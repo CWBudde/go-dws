@@ -251,6 +251,11 @@ func (e *Evaluator) assignToImplicitTarget(
 ) Value {
 	// Check Self context for fields, class vars, properties
 	if selfRaw, ok := ctx.Env().Get("Self"); ok {
+		// A nonvirtual accessor may enter with nil Self. As for an implicit
+		// read, report the dereference at the member inside the body.
+		if runtime.KindOf(selfRaw) == runtime.KindNil && e.identifierIsInstanceMember(targetName, ctx) {
+			return e.newError(target, "Object not instantiated")
+		}
 		if selfVal := selfRaw; runtime.KindOf(selfVal) == runtime.KindObject {
 			if result := e.assignToSelfMember(target, targetName, value, selfVal, ctx); result != nil {
 				return result

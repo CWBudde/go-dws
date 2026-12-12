@@ -68,7 +68,7 @@ func VariantToBool(val Value) bool {
 	default:
 		// Check by type name for types not in runtime package
 		switch runtime.KindOf(val) {
-		case runtime.KindNil, runtime.KindUnassigned:
+		case runtime.KindNil, runtime.KindUnassigned, runtime.KindNull:
 			return false
 		default:
 			// For objects, arrays, records, etc: non-nil → true

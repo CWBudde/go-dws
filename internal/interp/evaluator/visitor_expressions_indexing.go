@@ -122,6 +122,9 @@ func (e *Evaluator) indexCapturedBracket(value Value, nodes []*ast.IndexExpressi
 // readMemberIndexedProperty preserves the receiver dispatch order of a named
 // indexed property. An unhandled read falls back to ordinary member indexing.
 func (e *Evaluator) readMemberIndexedProperty(obj Value, member *ast.MemberAccessExpression, indices []ast.Expression, node *ast.IndexExpression, ctx *ExecutionContext) (Value, bool) {
+	if runtime.KindOf(obj) == runtime.KindNil {
+		return e.readNilIndexedProperty(obj, member.Object, member.Member.Value, indices, member.Member, ctx)
+	}
 	if record, ok := obj.(*runtime.RecordTypeValue); ok {
 		if prop := recordMetaProperty(record, member.Member.Value); prop != nil && prop.IsIndexed {
 			values, err := e.recordMetaPropertyIndices(indices, ctx)
@@ -185,6 +188,34 @@ func (e *Evaluator) readInterfaceMemberIndex(instance InterfaceInstanceValue, na
 	return underlying, nil, false
 }
 
+// A nonvirtual getter receives nil Self. Resolve it statically before
+// preparing the original index expressions, so fallback never repeats them.
+func (e *Evaluator) readNilIndexedProperty(obj Value, receiver ast.Expression, name string, expressions []ast.Expression, node ast.Node, ctx *ExecutionContext) (Value, bool) {
+	class := e.staticClassInfoForNilReceiver(obj, receiver)
+	if class == nil {
+		return nil, false
+	}
+	descriptor := indexedClassDescriptor(class, name)
+	if descriptor == nil {
+		return nil, false
+	}
+	prop, ok := unwrapPropertyInfo(descriptor)
+	if !ok || !prop.IsIndexed {
+		return nil, false
+	}
+	method := class.LookupMethod(prop.ReadSpec)
+	if method == nil || !isNonVirtualInstanceMethod(class, method) {
+		return e.newError(node, "%s", e.nilReceiverMessage(obj, receiver, ctx)), true
+	}
+	indices, err := e.preparePropertyIndices(prop, expressions, node, ctx)
+	if err != nil || ctx.Exception() != nil {
+		return err, true
+	}
+	return e.withResolvedPropertyContext(prop, node, ctx, func() Value {
+		return e.executeInheritedPropertyGetter(obj, class, method, prop, node, indices, ctx)
+	}), true
+}
+
 func (e *Evaluator) readObjectMemberIndex(obj Value, name string, indices []ast.Expression, node *ast.IndexExpression, ctx *ExecutionContext) (Value, bool) {
 	if accessor, ok := obj.(PropertyAccessor); ok {
 		if prop := accessor.LookupProperty(name); prop != nil && prop.IsIndexed {
@@ -234,6 +265,11 @@ func (e *Evaluator) indexResolvedValue(leftVal Value, node *ast.IndexExpression,
 		return e.newError(node, "index expression missing index")
 	}
 
+	if runtime.KindOf(leftVal) == runtime.KindNil {
+		if value, handled := e.readNilIndexedProperty(leftVal, node.Left, "", []ast.Expression{node.Index}, node, ctx); handled {
+			return value
+		}
+	}
 	// Default class properties need the original index expression to capture storage.
 	if runtime.KindOf(leftVal) == runtime.KindObject {
 		if accessor, ok := leftVal.(PropertyAccessor); ok {

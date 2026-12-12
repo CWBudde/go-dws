@@ -133,6 +133,8 @@ func (e *Evaluator) coerceToFloat(arg Value, funcName *ast.Identifier, ctx *Exec
 // Booleans are 0/1 and Strings must hold a decimal integer.
 func scalarToInt64(v Value) (int64, bool) {
 	switch v := v.(type) {
+	case *runtime.NullValue:
+		return 0, true
 	case *runtime.IntegerValue:
 		return v.Value, true
 	case *runtime.FloatValue:
@@ -152,6 +154,8 @@ func scalarToInt64(v Value) (int64, bool) {
 // scalarToFloat64 converts a Variant's scalar content to Float.
 func scalarToFloat64(v Value) (float64, bool) {
 	switch v := v.(type) {
+	case *runtime.NullValue:
+		return 0, true
 	case *runtime.FloatValue:
 		return v.Value, true
 	case *runtime.IntegerValue:
@@ -162,7 +166,15 @@ func scalarToFloat64(v Value) (float64, bool) {
 		}
 		return 0, true
 	case *runtime.StringValue:
-		f, err := strconv.ParseFloat(strings.TrimSpace(v.Value), 64)
+		// DWScript's TryStrToDouble accepts either decimal separator,
+		// but not Go's hex floats, digit separators or special values.
+		text := strings.TrimSpace(v.Value)
+		for _, c := range text {
+			if (c < '0' || c > '9') && !strings.ContainsRune(".,+-eE", c) {
+				return 0, false
+			}
+		}
+		f, err := strconv.ParseFloat(strings.Replace(text, ",", ".", 1), 64)
 		return f, err == nil
 	}
 	return 0, false

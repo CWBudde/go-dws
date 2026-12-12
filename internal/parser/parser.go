@@ -49,6 +49,7 @@ var precedences = map[lexer.TokenType]int{
 	lexer.DEC:               EQUALS,
 	lexer.NOT_EQ:            EQUALS,
 	lexer.EQ_EQ:             EQUALS,
+	lexer.EQ_EQ_EQ:          EQUALS,
 	lexer.EXCL_EQ:           EQUALS,
 	lexer.IN:                EQUALS, // Set membership test
 	lexer.IS:                EQUALS, // Type checking: obj is TClass

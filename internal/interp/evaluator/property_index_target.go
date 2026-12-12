@@ -198,12 +198,7 @@ func (e *Evaluator) captureNilIndexedSetter(obj Value, receiver ast.Expression, 
 	if class == nil {
 		return nil, e.newError(target, "%s", e.nilReceiverMessage(obj, receiver, ctx))
 	}
-	var descriptor *runtime.PropertyInfo
-	if name == "" {
-		descriptor = class.GetDefaultProperty()
-	} else {
-		descriptor = class.LookupProperty(name)
-	}
+	descriptor := indexedClassDescriptor(class, name)
 	if descriptor == nil {
 		return nil, e.newError(target, "indexed property '%s' not found", name)
 	}
@@ -215,21 +210,45 @@ func (e *Evaluator) captureNilIndexedSetter(obj Value, receiver ast.Expression, 
 	if err != nil || ctx.Exception() != nil {
 		return nil, err
 	}
-	method := class.LookupMethod(prop.WriteSpec)
 	return func(value Value) Value {
-		if method == nil || !isNonVirtualInstanceMethod(class, method) {
-			return e.newError(target, "%s", e.nilReceiverMessage(obj, receiver, ctx))
-		}
-		args, err := e.indexedAccessorArgs(prop, indices, target, value)
-		if err != nil {
-			return err
-		}
-		result := e.executeMethodWithClassInfo(obj, class, method, args, ctx)
-		if isError(result) {
-			return result
-		}
-		return value
+		return e.writeNilProperty(obj, receiver, class, prop, indices, value, target, ctx)
 	}, nil
+}
+
+func indexedClassDescriptor(class runtime.IClassInfo, name string) *runtime.PropertyInfo {
+	if name == "" {
+		return class.GetDefaultProperty()
+	}
+	return class.LookupProperty(name)
+}
+
+func (e *Evaluator) writeNilProperty(obj Value, receiver ast.Expression, class runtime.IClassInfo, prop *types.PropertyInfo, indices []Value, value Value, node ast.Node, ctx *ExecutionContext) Value {
+	if class == nil {
+		return e.newError(node, "%s", e.nilReceiverMessage(obj, receiver, ctx))
+	}
+	method := class.LookupMethod(prop.WriteSpec)
+	if method == nil || !isNonVirtualInstanceMethod(class, method) {
+		return e.newError(node, "%s", e.nilReceiverMessage(obj, receiver, ctx))
+	}
+	if !prop.IsIndexed {
+		value = e.coerceTypedStorageValue(value, prop.Type, ctx)
+		if isError(value) || ctx.Exception() != nil {
+			return value
+		}
+	}
+	args, err := e.indexedAccessorArgs(prop, indices, node, value)
+	if err != nil {
+		return err
+	}
+	propCtx := ctx.PropContext()
+	saved := propCtx.InPropertySetter
+	propCtx.InPropertySetter = true
+	defer func() { propCtx.InPropertySetter = saved }()
+	result := e.executeMethodWithClassInfo(obj, class, method, args, ctx)
+	if isError(result) {
+		return result
+	}
+	return value
 }
 
 // lookupIndexedPropertyDescriptor selects the named or default descriptor from
