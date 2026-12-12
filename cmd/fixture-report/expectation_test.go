@@ -43,6 +43,13 @@ func TestEvaluateOne_Expectations(t *testing.T) {
 	t.Run("Memory obj_local is silent at strict hints", func(t *testing.T) {
 		testMemoryFixtureExpectation(t, cli, root)
 	})
+	t.Run("build driver compile errors have no result section", func(t *testing.T) {
+		for _, name := range []string{"ctx_main", "scope_isolation"} {
+			base := filepath.Join(root, fixturesBase, "BuildScripts", name)
+			item := workItem{category: "BuildScripts", pasFile: base + ".dws", txtFile: base + ".txt"}
+			assertExpectationVerdict(t, evaluateOne(cli, item, expectationTestTimeout, true), true, false, false)
+		}
+	})
 	t.Run("dictionary diagnostics follow runner options", func(t *testing.T) {
 		base := filepath.Join(root, fixturesBase, "InterfacesPass", "intf_private")
 		item := workItem{category: "InterfacesPass", pasFile: base + ".pas", txtFile: base + ".txt"}

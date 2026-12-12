@@ -572,13 +572,13 @@ func scoreErrorFixture(compileResult *frontend.Result, expectedContent string) f
 
 // scoreSuccessFixture scores a success fixture against its expected program output.
 func scoreSuccessFixture(compileResult *frontend.Result, expectedContent, pasFile string) fixtureVerdict {
-	if compileResult.HasFatalDiagnostics() {
-		return fixtureVerdict{result: testResultFailed,
-			detail: "unexpected compile diagnostics:\n" + strings.Join(compileResult.DiagnosticStrings(), "\n")}
-	}
-	if compileResult.Analyzer != nil && !compileResult.SemanticSuccessful {
-		return fixtureVerdict{result: testResultFailed,
-			detail: "semantic analysis failed:\n" + strings.Join(compileResult.DiagnosticStrings(), "\n")}
+	if compileResult.HasFatalDiagnostics() || (compileResult.Analyzer != nil && !compileResult.SemanticSuccessful) {
+		category := filepath.Base(filepath.Dir(pasFile))
+		actual := fixtureconfig.CompileFailureOutput(category, strings.Join(compileResult.DiagnosticStrings(), "\n"))
+		if category == "BuildScripts" && normalizeOutput(actual) == normalizeOutput(expectedContent) {
+			return fixtureVerdict{result: testResultPassed}
+		}
+		return fixtureVerdict{result: testResultFailed, detail: "unexpected compile diagnostics:\n" + actual}
 	}
 
 	buf, value := evalFixture(compileResult, pasFile)

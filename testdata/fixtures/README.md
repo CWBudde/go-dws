@@ -89,6 +89,9 @@ Live per-category pass/skip numbers are generated into [TEST_STATUS.md](TEST_STA
 
 - **BuildScripts** (51 `.dws` drivers, 54 supporting `.pas` files) - Build/unit tests;
   the runners execute drivers and load their Pascal units, without JS transpilation.
+  For a failed driver compilation, both fixture runners prepend `Errors >>>>`
+  to the diagnostics and omit the result section, matching upstream `TBuildTests.Execution`.
+  Standalone CLI compile diagnostics remain flat.
   See the [execution audit](../../docs/architecture/execution-suite-triage-2026-09.md#buildscripts-runner-mismatch)
   for the earlier runner mismatch.
 - **JSFilterScripts** (59 files) - JavaScript filter scripts [requires JS transpilation]

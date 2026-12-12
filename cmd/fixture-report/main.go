@@ -224,6 +224,9 @@ func runOne(cli, category, pasFile string, timeout time.Duration) string {
 	if err != nil && !errors.As(err, &exitErr) {
 		return "__CLI_ERROR__: " + err.Error()
 	}
+	if exitErr != nil {
+		return fixtureconfig.CompileFailureOutput(category, string(out))
+	}
 	return string(out)
 }
 

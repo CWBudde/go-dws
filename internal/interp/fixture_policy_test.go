@@ -88,7 +88,7 @@ func TestFixtureBuildScriptsDrivers(t *testing.T) {
 				t.Fatalf("support unit selected as driver: %s", source)
 			}
 		}
-		for _, name := range []string{"const_inline", "conditionals_main"} {
+		for _, name := range []string{"const_inline", "conditionals_main", "ctx_main", "scope_isolation"} {
 			path := filepath.Join(fixturesRoot, "BuildScripts", name+".dws")
 			if got, detail := runFixtureTest(path, false, fixtureconfig.HintsLevel("BuildScripts")); got != testResultPassed {
 				t.Fatalf("%s driver: %v: %s", name, got, detail)

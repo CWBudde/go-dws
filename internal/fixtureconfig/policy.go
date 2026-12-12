@@ -5,6 +5,7 @@ package fixtureconfig
 import (
 	"errors"
 	"os"
+	"strings"
 
 	"github.com/cwbudde/go-dws/internal/encoding"
 	"github.com/cwbudde/go-dws/internal/semantic"
@@ -92,4 +93,13 @@ func ReadExpected(category, path string) (content string, scored bool, err error
 	default:
 		return "", true, nil
 	}
+}
+
+// CompileFailureOutput applies TBuildTests.Execution's errors-only envelope.
+// Runtime errors already have an envelope with a Result section.
+func CompileFailureOutput(category, diagnostics string) string {
+	if category == "BuildScripts" && !strings.HasPrefix(diagnostics, "Errors >>>>\n") {
+		return "Errors >>>>\n" + diagnostics
+	}
+	return diagnostics
 }
