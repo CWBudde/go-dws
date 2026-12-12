@@ -29,6 +29,9 @@ func (a *Analyzer) isDefaultNamespace(obj ast.Expression) bool {
 	if !ok || !ident.Equal(identExpr.Value, "Default") {
 		return false
 	}
+	if _, imported := a.importedUnitNamespace(identExpr.Value); imported {
+		return false
+	}
 	selected, found := a.symbols.resolveIdentity(identExpr.Value, true)
 	if !found || !selected.isUnitName || a.specialFunctionHasShadow(identExpr.Value) {
 		return false

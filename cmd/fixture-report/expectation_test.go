@@ -25,6 +25,11 @@ func TestEvaluateOne_Expectations(t *testing.T) {
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build CLI: %v\n%s", err, output)
 	}
+	t.Run("fixture include root", func(t *testing.T) {
+		base := filepath.Join(root, fixturesBase, "FailureScripts", "include_once")
+		item := workItem{category: "FailureScripts", pasFile: base + ".pas", txtFile: base + ".txt"}
+		assertExpectationVerdict(t, evaluateOne(cli, item, expectationTestTimeout, true), true, false, false)
+	})
 	t.Run("missing expectation scores actual execution", func(t *testing.T) {
 		testMissingFixtureExpectation(t, cli)
 	})

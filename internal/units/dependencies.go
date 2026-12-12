@@ -48,7 +48,7 @@ func (r *UnitRegistry) finishLoad(start int, loadErr error) error {
 	r.propagateRecovery(added)
 	for _, name := range added {
 		unit, _ := r.GetUnit(name)
-		if unit.RecoveryError == nil {
+		if !unit.Implicit && unit.RecoveryError == nil {
 			r.cache.Put(ident.Normalize(name), unit, unit.FilePath)
 		} else {
 			r.InvalidateCache(name)

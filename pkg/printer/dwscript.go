@@ -602,6 +602,11 @@ func (p *Printer) printRaiseStatement(rs *ast.RaiseStatement) {
 
 // printMethodModifiers prints method modifiers like virtual, override, etc.
 func (p *Printer) printMethodModifiers(fd *ast.FunctionDecl) {
+	if fd.IsOverload {
+		p.write(";")
+		p.requiredSpace()
+		p.write("overload")
+	}
 	if fd.IsVirtual {
 		p.write(";")
 		p.requiredSpace()
@@ -622,10 +627,10 @@ func (p *Printer) printMethodModifiers(fd *ast.FunctionDecl) {
 		p.requiredSpace()
 		p.write("abstract")
 	}
-	if fd.IsOverload {
+	if fd.IsFinal {
 		p.write(";")
 		p.requiredSpace()
-		p.write("overload")
+		p.write("final")
 	}
 }
 

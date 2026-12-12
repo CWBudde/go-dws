@@ -10,6 +10,7 @@ import (
 
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/internal/parser"
+	"github.com/cwbudde/go-dws/internal/semantic"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
@@ -149,6 +150,13 @@ func (r *UnitRegistry) loadUnit(name string, searchPaths []string, forAnalysis b
 
 	// Find the unit file
 	filePath, err := findUnitExcluding(name, paths, r.sourceFile)
+	if errors.Is(err, errUnitNotFound) && semantic.IsImplicitUnit(name) {
+		// Keep the dependency graph intact for explicit uses. Its builtins
+		// already live in the enclosing compiler and interpreter scopes.
+		unit := NewUnit(name, "")
+		unit.Implicit = true
+		return unit, r.RegisterUnit(name, unit)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("cannot load unit '%s': %w", name, err)
 	}

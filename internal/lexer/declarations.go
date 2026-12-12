@@ -58,6 +58,15 @@ const (
 	declStateBody
 )
 
+// A bare variable in an IF condition requires a constant-expression
+// diagnostic. Other names still participate in Declared lookups.
+type declKind uint8
+
+const (
+	declOther declKind = iota
+	declVariable
+)
+
 // declTracker records the names the lexer has seen declared so far.
 //
 // It is part of the lexer's mutable state and is deep-copied by SaveState/RestoreState:
@@ -67,7 +76,7 @@ const (
 type declTracker struct {
 	// names holds every declared name, normalized via ident.Normalize. Members are
 	// stored dotted ("thelper.proc"); bare member names are never inserted.
-	names map[string]struct{}
+	names map[string]declKind
 	// typeName is the type currently being declared.
 	typeName string
 	// helperTarget is the helped type of a "helper for" declaration, if any.
@@ -109,6 +118,7 @@ type declTracker struct {
 	// effect, so further names in the same section are recognized without repeating it
 	// ("var A : Integer; B : Integer;").
 	inVarSection bool
+	sectionKind  declKind
 	// expectSectionName marks the position just after a semicolon inside such a
 	// section, where another declaration may begin.
 	expectSectionName bool
@@ -123,7 +133,7 @@ var wellKnownTObjectMembers = []string{"Create", "Destroy", "Free", "ClassName",
 // always in scope.
 func newDeclTracker() *declTracker {
 	t := &declTracker{
-		names: make(map[string]struct{}),
+		names: make(map[string]declKind),
 		state: declStateIdle,
 	}
 	t.add("TObject")
@@ -138,7 +148,7 @@ func (t *declTracker) clone() *declTracker {
 	if t == nil {
 		return nil
 	}
-	names := make(map[string]struct{}, len(t.names))
+	names := make(map[string]declKind, len(t.names))
 	for k, v := range t.names {
 		names[k] = v
 	}
@@ -156,7 +166,7 @@ func (t *declTracker) add(name string) {
 	if name == "" {
 		return
 	}
-	t.names[ident.Normalize(name)] = struct{}{}
+	t.names[ident.Normalize(name)] = declOther
 }
 
 // addMember records a member of owner as the dotted name "owner.member". The bare member
@@ -165,7 +175,7 @@ func (t *declTracker) addMember(owner, member string) {
 	if owner == "" || member == "" {
 		return
 	}
-	t.names[ident.Normalize(owner)+"."+ident.Normalize(member)] = struct{}{}
+	t.names[ident.Normalize(owner)+"."+ident.Normalize(member)] = declOther
 }
 
 // isDeclared reports whether name (plain or dotted) has been declared at this point in
@@ -257,6 +267,9 @@ func (t *declTracker) feedFileScope(tok Token) {
 		t.declList = false
 		t.endVarSection()
 		t.inVarSection = t.declPending
+		if tok.Type == VAR {
+			t.sectionKind = declVariable
+		}
 	case FUNCTION, PROCEDURE:
 		t.inTypeSection = false
 		t.state = declStateIdle
@@ -267,7 +280,7 @@ func (t *declTracker) feedFileScope(tok Token) {
 	case IDENT:
 		switch {
 		case t.declPending:
-			t.add(tok.Literal)
+			t.names[ident.Normalize(tok.Literal)] = t.sectionKind
 			t.declPending = false
 			t.declList = true
 		case t.expectSectionName:
@@ -331,7 +344,7 @@ func (t *declTracker) commitTentative() {
 	if t.tentativeName == "" {
 		return
 	}
-	t.add(t.tentativeName)
+	t.names[ident.Normalize(t.tentativeName)] = t.sectionKind
 	t.tentativeName = ""
 	t.declList = true
 }
@@ -339,6 +352,7 @@ func (t *declTracker) commitTentative() {
 // endVarSection closes a file-scope var/const section and drops any unconfirmed name.
 func (t *declTracker) endVarSection() {
 	t.inVarSection = false
+	t.sectionKind = declOther
 	t.expectSectionName = false
 	t.tentativeName = ""
 }

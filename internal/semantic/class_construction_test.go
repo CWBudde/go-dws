@@ -608,7 +608,7 @@ type TA = class
 	end;
 end;`,
 			wantErr:       true,
-			errorContains: "no matching signature exists in parent class",
+			errorContains: "Parameter list doesn't match the inherited method",
 		},
 		{
 			name: "override of a non-virtual parent method stays diagnosed (parent last)",

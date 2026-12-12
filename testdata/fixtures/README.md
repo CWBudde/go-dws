@@ -121,7 +121,10 @@ Live per-category pass/skip numbers are generated into [TEST_STATUS.md](TEST_STA
 - **`.dll`** - Windows DLL dependencies (e.g., `sqlite3.dll`, `BeaEngine64.dll`)
 - **`.s3db`** - SQLite database files
 - **`.ply`** - 3D model files
-- **`.dfm`** / **`.inc`** - Delphi form and include files
+- **`.dfm`** / **`.inc`** - Delphi form and include files. Both runners use
+  `SimpleScripts` for top-level includes in the categories collected by
+  `UScriptTests.pas`, following `TScriptTests.DoInclude`. The CLI report passes
+  that directory to `run --include-dir`. Other runners use the fixture directory.
 
 ## Running Tests
 

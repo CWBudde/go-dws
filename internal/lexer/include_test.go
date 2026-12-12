@@ -233,3 +233,29 @@ func TestIncludeValueSubstitutionIsSkipped(t *testing.T) {
 		t.Fatalf("value substitution should not error: %v", l.Errors())
 	}
 }
+
+func TestIncludeOnceCaseWarning(t *testing.T) {
+	for _, initial := range []string{"include", "include_once"} {
+		input := "{$" + initial + " 'a.inc'}\n{$include_once 'A.INC'}\n{$include_once 'a.inc'}"
+		l := New(input, WithIncludeResolver(mapIncludeResolver(map[string]string{"a.inc": "7"})))
+		state := l.SaveState()
+		for pass := 0; pass < 2; pass++ {
+			if got := collectLiterals(l); len(got) != 1 || got[0] != "7" || len(l.IncludeErrors()) != 0 {
+				t.Fatalf("%s pass %d: tokens %v, errors %v", initial, pass, got, l.IncludeErrors())
+			}
+			diags := l.DirectiveDiagnostics()
+			if len(diags) != 1 || diags[0].Severity != SeverityWarning || diags[0].Pos.Line != 2 || diags[0].Pos.Column != 3 ||
+				diags[0].Message != `Filename case does not match: "A.INC" already included as "a.inc"` {
+				t.Fatalf("case warning = %+v", diags)
+			}
+			l.RestoreState(state)
+		}
+	}
+}
+
+func TestIncludeOnceWarningsOff(t *testing.T) {
+	l := New("{$warnings off}{$include_once 'a.inc'}{$include_once 'A.INC'}", WithIncludeResolver(mapIncludeResolver(map[string]string{"a.inc": "7"})))
+	if got := collectLiterals(l); len(got) != 1 || len(l.Errors()) != 0 {
+		t.Fatalf("tokens %v, diagnostics %v", got, l.Errors())
+	}
+}

@@ -35,7 +35,7 @@ func (e *Evaluator) isDefaultNamespaceObject(obj ast.Expression, ctx *ExecutionC
 		if info.IsDefaultNamespace(obj) {
 			return true
 		}
-		if info.GetResolvedType(obj) != nil {
+		if info.UnitReceiver(obj) != "" || info.GetResolvedType(obj) != nil {
 			return false
 		}
 	}

@@ -498,6 +498,7 @@ type MethodInfo struct {
 	IsDeprecated      bool
 	IsVirtual         bool
 	IsOverride        bool
+	IsFinal           bool
 	IsAbstract        bool
 	IsReintroduce     bool
 	IsForwarded       bool

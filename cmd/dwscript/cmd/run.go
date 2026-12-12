@@ -35,6 +35,7 @@ var (
 	hintsLevel                  string
 	symbolDictionaryDiagnostics bool
 	predefinedSymbols           []string
+	includeDir                  string
 
 	// diagnosticsMode selects "pretty" (default) or "plain" (DWScript wire format).
 	diagnosticsMode string
@@ -100,6 +101,7 @@ func init() {
 	runCmd.Flags().BoolVar(&bytecodeMode, "bytecode", false, "execute via bytecode VM instead of AST interpreter (experimental)")
 	runCmd.Flags().StringVar(&hintsLevel, "hints", "off", "print compiler hints/warnings to stderr, non-fatal: off|normal|strict|pedantic (pedantic includes case-mismatch hints)")
 	runCmd.Flags().BoolVar(&symbolDictionaryDiagnostics, "symbol-dictionary-diagnostics", true, "enable unused-symbol and unwritten reference-parameter hints (subject to --hints)")
+	runCmd.Flags().StringVar(&includeDir, "include-dir", "", "resolve top-level include files relative to this directory")
 	runCmd.Flags().StringArrayVar(&predefinedSymbols, "define", nil, "predefine a conditional compilation symbol (repeatable)")
 	runCmd.Flags().BoolVar(&compileOnly, "compile-only", false, "compile (parse, type-check) and report diagnostics without executing; every message is printed, hints included, in the DWScript wire format (implies --diagnostics=plain)")
 	runCmd.Flags().BoolVar(&memoryTestHost, "memory-test-host", false, "load the upstream Memory fixture classes (requires --test-envelope)")
@@ -278,11 +280,12 @@ type compiledScript struct {
 // fixture harness use) and reports its diagnostics. done is true when nothing is
 // left to execute (--compile-only); a non-nil error means compilation failed.
 func compileRunInput(input, filename string) (cs *compiledScript, done bool, err error) {
-	// {$INCLUDE} resolves relative to the script's directory; inline -e code has no
-	// include root.
+	// Without an explicit include root, only file inputs enable includes.
 	hintLevel, wantHints := parseHintsLevel(hintsLevel)
 	compileOpts := frontend.Options{Filename: filename, HintsLevel: hintLevel, Defines: predefinedSymbols, DisableSymbolDictionaryDiagnostics: !symbolDictionaryDiagnostics}
-	if evalExpr == "" {
+	if includeDir != "" {
+		compileOpts.IncludeDir = includeDir
+	} else if evalExpr == "" {
 		compileOpts.IncludeDir = filepath.Dir(filename)
 	}
 

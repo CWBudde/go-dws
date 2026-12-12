@@ -957,22 +957,6 @@ func (a *Analyzer) findMatchingOverloadInParent(methodName string, signature *ty
 	return a.findMatchingOverloadInParent(methodName, signature, parent.Parent)
 }
 
-// hasMethodWithName checks if a method with the given name exists in parent hierarchy
-// Returns true if ANY overload exists, regardless of signature
-func (a *Analyzer) hasMethodWithName(methodName string, parent *types.ClassType) bool {
-	if parent == nil {
-		return false
-	}
-
-	// Check if any overloads exist
-	if len(parent.GetMethodOverloads(methodName)) > 0 {
-		return true
-	}
-
-	// Recursively check grandparent
-	return a.hasMethodWithName(methodName, parent.Parent)
-}
-
 // findMatchingConstructorInParent finds a constructor overload in the parent class hierarchy
 // that matches the given signature
 // Note: For constructors, we only compare parameters, not return types, because derived class
@@ -998,22 +982,6 @@ func (a *Analyzer) findMatchingConstructorInParent(constructorName string, signa
 
 	// Recursively search in grandparent
 	return a.findMatchingConstructorInParent(constructorName, signature, parent.Parent)
-}
-
-// hasConstructorWithName checks if a constructor with the given name exists in parent hierarchy
-// Returns true if ANY overload exists, regardless of signature
-func (a *Analyzer) hasConstructorWithName(constructorName string, parent *types.ClassType) bool {
-	if parent == nil {
-		return false
-	}
-
-	// Check if any constructor overloads exist
-	if len(parent.GetConstructorOverloads(constructorName)) > 0 {
-		return true
-	}
-
-	// Recursively check grandparent
-	return a.hasConstructorWithName(constructorName, parent.Parent)
 }
 
 // isClassMethodInHierarchy reports whether the named method resolves to a class

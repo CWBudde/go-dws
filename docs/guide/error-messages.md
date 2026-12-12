@@ -665,6 +665,23 @@ interface type. If both operands have the wrong type, `Interface expected`
 comes before `Object expected` at the operator. A nil receiver returns
 false without evaluating the right operand.
 
+A method marked `override` must match an inherited virtual method.
+A missing or nonvirtual target reports the error at the method name.
+The compiler checks routine kind, class or instance status, result type,
+parameter list and finally the inherited `final` restriction. The first
+mismatch points to `override`. As an extension, go-dws permits renamed
+parameters in overrides. Inherited contracts bind arguments by position.
+Calls through a property retain the original accessor parameter names
+in diagnostics.
+Use `override; final;` to prevent further overrides. A misplaced `final`
+reports an error at the directive itself.
+
+Static classes pass that restriction on instances to descendants. Instance
+methods and constructors are diagnosed at their declarations. Calling
+a declared static-class constructor can produce two errors at the same
+location because the receiver and the constructor owner are checked
+independently. The abstract-class check runs between them.
+
 A script subclass of an external class may declare methods, but it cannot
 mark them `overload`. That restriction passes to descendants. A method
 marked `reintroduce` must hide a virtual method. A nearer nonvirtual
@@ -1402,7 +1419,8 @@ The message directives emit diagnostics straight from the lexer:
 
 `{$ERROR}` and `{$FATAL}` share a prefix and differ only in whether compilation continues.
 `{$FATAL}` halts tokenization immediately, so nothing after it is compiled, while every
-message recorded before it is still reported. Both `'…'` and `"…"` quoting is accepted.
+message recorded before it is still reported. The compiler skips pending
+implementation checks after a fatal directive. Both `'…'` and `"…"` quoting is accepted.
 
 The position is the directive *name* — the column of `{` plus two. Argument diagnostics
 (`String expected`, `ON/OFF expected`) anchor at the argument when one is present and at the
@@ -1412,6 +1430,17 @@ closing brace otherwise. A directive inside an inactive `{$IF}`/`{$IFDEF}` branc
 `{$R}`/`{$RESOURCE}` require a quoted string. An unrecognized switch reports
 `Compiler switch "NAME" unknown`, and a directive missing its closing brace reports
 `"}" expected`.
+
+For `dwscript run`, `--include-dir DIR` sets the top-level include directory.
+By default, file inputs use the script directory and inline inputs have
+no include directory. Nested paths resolve relative to the including file.
+`{$INCLUDE_ONCE 'a.inc'}` skips an already included file even when the
+first inclusion used `{$INCLUDE}`. A spelling that differs only in case
+warns at the directive name. Ordinary includes can repeat.
+
+Invalid conditional directives retain earlier diagnostics. The check for
+an unclosed conditional runs after the body and before missing implementations.
+A compiler stop in the body prevents that final balance check.
 
 Expression includes such as `{$I %LINE%}` substitute a literal token: LINE, TIME
 and DATE produce strings, while LINENUM and TIMESTAMP produce integers. A malformed

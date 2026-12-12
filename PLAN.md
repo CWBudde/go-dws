@@ -8,22 +8,23 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Finish override checks (4.4).** In `virtual1`, distinguish routine kind,
-   class versus instance, result type and parameter list. Check the error
-   positions against the `override` token and keep the final fatal directive.
-2. **Handle final methods (4.4).** In `final`, parse the method directive,
-   validate it after `override` and preserve the restriction through inheritance.
+1. **Trace the end of a variable declaration block (5.2c).** In
+   `func_ptr_property`, `mTemp:=TMyObject.Create` after the typed declaration
+   is an assignment. Keep the casing hint and run the event handler.
+2. **Check string appends in `class_operator3` (5.2c).** Dispatch reaches
+   `AppendStrings` but adding the first integer from `array of const` to
+   the string field fails. Verify integer, string and empty inputs.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,768 of 1,795** scored in-scope fixtures, with 27 failures
+Both runners agree on **1,774 of 1,795** scored in-scope fixtures, with 21 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 311 new passes since the trailing comma fix and no lost passes.
-The combined pass rate is 98.5%. Only LambdaFail remains below 90%.
+found 317 new passes since the trailing comma fix and no lost passes.
+The combined pass rate is 98.8%. Only LambdaFail remains below 90%.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 519 / 529 | 0 | 10 |
+| FailureScripts | 525 / 529 | 0 | 4 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | [Memory](docs/history/progress-log-2026-12.md#memory-fixture-host) | 13 / 13 | 0 | 0 |
 | LambdaFail | 1 / 6 | 5 | 5 |
@@ -34,9 +35,11 @@ LambdaFail needs all five remaining passes to reach 90%. These tests conflict
 with supported language extensions (4.5). Keep them scored while the
 compatibility policy stands. Exact diagnostic parity remains a separate goal.
 
-Of **15** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
+Of **9** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
+All nine remaining compile-only cases are tracked as compatibility decisions
+in 2.1, 4.2, 4.4 and 4.5. Keep them scored while working on execution.
 
 ### v1.0 goals and completion rules
 
@@ -488,11 +491,19 @@ parameters and helper names used as types.
   prohibited overload and the missing implementation.
 - [x] In `reintroduce`, resolve the nearest inherited name and retain all five
   unimplemented methods after the two invalid directives.
-- [ ] In `virtual1`, check the nonvirtual override at 12:17 and the four
+- [x] In `virtual1`, check the nonvirtual override at 12:17 and the four
   overlap warnings. Match all eight signature and method-kind errors on
   lines 30–41 before the fatal directive at 44:3.
-- [ ] In `final`, reject three uses without `override`, retain the overlap
+- [x] In `final`, reject three uses without `override`, retain the overlap
   warning and reject attempts to override a final method on lines 22 and 29.
+- [x] [Preserve the static class checks](docs/history/progress-log-2026-12.md#override-checks-and-compiler-directives)
+  in `static_class1`, including both constructor checks and six missing bodies.
+- [x] Emit all four `duplicate_uses` hints. Preserve file-backed units that
+  share a name with an implicit unit.
+- [x] Retain all six `switch_invalid2` diagnostics, including the final
+  balance error at the unclosed directive.
+- [x] Share the upstream include directory in both runners and warn on the
+  second spelling in `include_once`. Keep ordinary includes repeatable.
 - [x] Check flag values and overflow at the enum element (`enum_scoped2`, `enum_flags_overflow`).
 - [x] Stop label checks for a void selector and report the error at `of` (`case_error6`).
 - [x] Diagnose procedural type calls and empty casts (`func_ptr2`, `invalid_cast` through
@@ -634,12 +645,16 @@ close `array_properties2`. See also [array appends and helper receivers](docs/hi
 - [x] Check default property lookup in `property_sub_default`.
 - [x] Preserve the bound receiver when assigning a parameterless method to a
   callable property (`func_ptr_field_no_param`). Invoke factories exactly once.
-- [ ] **Callable values.** Investigate invocation before member access or argument
-  checking in `default_parameters` and `exception_nested_call2`. Check duplicate
-  declarations in `func_ptr_property`.
+- [ ] Trace invocation before member access in `default_parameters`.
+- [ ] Pass the result of `Test1` to `StrToInt` in `exception_nested_call2`.
+  Preserve the exception at 3:32 and both caller frames. Check the unused
+  result hint for a function whose body raises unconditionally.
+- [ ] In `func_ptr_property`, end the variable block before the assignment
+  at 31:1. Keep the casing hint at 33:7 and both lines of event output.
 - [x] [Fold `Trunc`](docs/history/progress-log-2026-12.md#constant-rounding-loop-variables-and-defined) for constant numeric arguments in `consts_expr`.
   Preserve the neighboring `Round` call and reject nonconstant arguments.
-- [ ] Inspect `++` recovery in `plus_plus_minus_minus`.
+- [ ] Check adjacent unary and binary signs in `plus_plus_minus_minus`.
+  Match all four ambiguity warnings and keep spaced signs unambiguous.
 - [ ] Trace nonvirtual property access on a nil receiver in
   `ifthenelse_optimize2`. Parsing succeeds. Execution stops at the indexed
   getter in `t.P[1].S` at 16:3, before the setter runs.
@@ -652,7 +667,8 @@ close `array_properties2`. See also [array appends and helper receivers](docs/hi
   Keep the original argument numeric for the caller.
 - [ ] Trace Variant handling in `variants_casts`, `variants_is_bool` and
   `variants_strict`.
-- [ ] Check addition in `class_operator3`.
+- [ ] In `class_operator3`, check `Field+=str[i]` at 15:7. The first call
+  should print `12`. The string and empty calls should both print `12abc`.
 - [x] Resolve named enum bounds in `const_array4` (5.2b).
 - Also counted here are three [known divergences](docs/decisions/known-divergences.md)
   (`for_in_str`, `for_in_str2`, `SimpleScripts/include_expr`). Keep those three parked.

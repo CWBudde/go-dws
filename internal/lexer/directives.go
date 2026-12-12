@@ -161,23 +161,11 @@ func (l *Lexer) processDirective() {
 	if _, known := knownSwitches[name]; known {
 		l.noteSkippedDirective(startPos)
 	}
-	arg := ""
-	if len(parts) > 1 {
-		arg = parts[1]
-	}
-
 	parentActive := !l.isSkippingTokens()
 
 	switch name {
-	case "define":
-		l.handleDefine(arg, parentActive, startPos)
-	case "undef":
-		l.handleUndef(arg, parentActive, startPos)
-	case "ifdef", "ifndef":
-		l.handleIfDef(name, arg, parentActive, startPos)
-		if arg != "" {
-			l.condStack[len(l.condStack)-1].skipPos = directiveArgPosition(content, startPos, closePos)
-		}
+	case "define", "undef", "ifdef", "ifndef":
+		l.handleSymbolSwitch(name, content, parentActive, startPos, closePos)
 	case "else":
 		l.handleElse(startPos)
 	case "endif", "ifend":
@@ -254,45 +242,36 @@ func (l *Lexer) readDirectiveContent(startPos Position) (string, Position) {
 	return content, closePos
 }
 
-// handleDefine handles {$DEFINE} directives.
-func (l *Lexer) handleDefine(arg string, parentActive bool, startPos Position) {
-	if arg == "" {
-		l.addError("name expected after $define", startPos)
-		return
-	}
+// handleSymbolSwitch checks for a name token, leaving the symbol table
+// unchanged on error. ReadInstrSwitch recovers with a true condition so
+// malformed IFDEF and IFNDEF still balance and expose later diagnostics.
+func (l *Lexer) handleSymbolSwitch(name, content string, parentActive bool, startPos, closePos Position) {
+	cond := true
+	pos := closePos
 	if parentActive {
-		l.define(arg)
+		scanner := New(content)
+		scanner.NextToken() // switch name
+		arg := scanner.NextToken()
+		if arg.Type != EOF {
+			pos = directiveTokenPosition(arg.Pos, startPos)
+		}
+		switch {
+		case arg.Type != IDENT:
+			l.addDirectiveDiagnostic("Name expected", pos, SeverityError, "")
+		case name == "define":
+			l.define(arg.Literal)
+		case name == "undef":
+			l.undefine(arg.Literal)
+		default:
+			cond = l.isDefined(arg.Literal) != (name == "ifndef")
+		}
 	}
-}
-
-// handleUndef handles {$UNDEF} directives.
-func (l *Lexer) handleUndef(arg string, parentActive bool, startPos Position) {
-	if arg == "" {
-		l.addError("name expected after $undef", startPos)
-		return
+	if name == "ifdef" || name == "ifndef" {
+		l.condStack = append(l.condStack, conditionalFrame{
+			cond: cond, parentActive: parentActive, active: parentActive && cond,
+			startPos: startPos, skipPos: pos,
+		})
 	}
-	if parentActive {
-		l.undefine(arg)
-	}
-}
-
-// handleIfDef handles {$IFDEF} and {$IFNDEF} directives.
-func (l *Lexer) handleIfDef(name, arg string, parentActive bool, startPos Position) {
-	if arg == "" {
-		l.addError("name expected after $"+name, startPos)
-		return
-	}
-	cond := l.isDefined(arg)
-	if name == "ifndef" {
-		cond = !cond
-	}
-	frame := conditionalFrame{
-		cond:         cond,
-		parentActive: parentActive,
-		active:       parentActive && cond,
-		startPos:     startPos,
-	}
-	l.condStack = append(l.condStack, frame)
 }
 
 // handleElse handles {$ELSE} directives.
@@ -339,7 +318,10 @@ func (l *Lexer) handleEndIf(startPos Position) {
 func (l *Lexer) handleIf(content, firstPart string, parentActive bool, startPos Position) {
 	base := directiveNameColumn(startPos)
 	base.Column += len(firstPart)
-	cond := l.evalIfExpression(strings.TrimPrefix(content, firstPart), base, parentActive)
+	cond := false
+	if parentActive {
+		cond = l.evalIfExpression(strings.TrimPrefix(content, firstPart), base, directiveNameColumn(startPos))
+	}
 	frame := conditionalFrame{
 		cond:         cond,
 		parentActive: parentActive,
@@ -433,12 +415,13 @@ func (l *Lexer) handleConstOther() {
 // and/or/not operators.
 //
 // base is the source position of offset 0 of expr, so that argument diagnostics can be
-// reported at their real column. active is false when the directive sits inside an
-// inactive conditional branch, in which case no diagnostic is emitted at all.
+// reported at their real column. The final type and constancy checks instead
+// point to the IF keyword, as in ReadInstrSwitch.
 //
 //nolint:gocyclo // Lexer complexity is acceptable for expression parsing
-func (l *Lexer) evalIfExpression(expr string, base Position, active bool) bool {
+func (l *Lexer) evalIfExpression(expr string, base, switchPos Position) bool {
 	tokens := lexIfExpression(expr)
+	nonConstant := false
 	pos := base
 	cur := 0
 
@@ -449,9 +432,6 @@ func (l *Lexer) evalIfExpression(expr string, base Position, active bool) bool {
 		return p
 	}
 	report := func(msg string, t ifToken) {
-		if !active {
-			return
-		}
 		l.addDirectiveDiagnostic(msg, posOf(t), SeverityError, "")
 	}
 
@@ -467,9 +447,9 @@ func (l *Lexer) evalIfExpression(expr string, base Position, active bool) bool {
 	var tok ifToken
 	advance := func() { tok = next() }
 
-	var parseExpr func() bool
-	var parseAnd func() bool
-	var parseUnary func() bool
+	var parseExpr func() ifValue
+	var parseAnd func() ifValue
+	var parseUnary func() ifValue
 
 	var parsePrimary = func() ifValue {
 		switch tok.typ {
@@ -526,7 +506,11 @@ func (l *Lexer) evalIfExpression(expr string, base Position, active bool) bool {
 				}
 				return ifValue{kind: ifValBool, boolVal: l.isDefined(arg.val)}
 			}
-			if v, ok := l.constValues[ident.Normalize(name)]; ok {
+			key := ident.Normalize(name)
+			if l.decls != nil && l.decls.names[key] == declVariable {
+				nonConstant = true
+			}
+			if v, ok := l.constValues[key]; ok {
 				return ifValue{kind: ifValInt, intVal: v}
 			}
 			return ifValue{kind: ifValBool, boolVal: l.isDefined(name)}
@@ -538,14 +522,14 @@ func (l *Lexer) evalIfExpression(expr string, base Position, active bool) bool {
 				return ifValue{kind: ifValBool, boolVal: false}
 			}
 			advance()
-			return ifValue{kind: ifValBool, boolVal: val}
+			return val
 		default:
 			l.addError("invalid $if expression", pos)
 			return ifValue{kind: ifValBool, boolVal: false}
 		}
 	}
 
-	parseEquality := func() bool {
+	parseEquality := func() ifValue {
 		left := parsePrimary()
 		for tok.typ == ifTokEq || tok.typ == ifTokNeq || tok.typ == ifTokLt || tok.typ == ifTokLte || tok.typ == ifTokGt || tok.typ == ifTokGte {
 			op := tok.typ
@@ -553,40 +537,48 @@ func (l *Lexer) evalIfExpression(expr string, base Position, active bool) bool {
 			right := parsePrimary()
 			left = ifValue{kind: ifValBool, boolVal: compareValues(op, left, right)}
 		}
-		return left.asBool()
+		return left
 	}
 
-	parseUnary = func() bool {
+	parseUnary = func() ifValue {
 		if tok.typ == ifTokNot {
 			advance()
-			return !parseUnary()
+			return ifValue{kind: ifValBool, boolVal: !parseUnary().asBool()}
 		}
 		return parseEquality()
 	}
 
-	parseAnd = func() bool {
+	parseAnd = func() ifValue {
 		left := parseUnary()
 		for tok.typ == ifTokAnd {
 			advance()
 			right := parseUnary()
-			left = left && right
+			left = ifValue{kind: ifValBool, boolVal: left.asBool() && right.asBool()}
 		}
 		return left
 	}
 
-	parseExpr = func() bool {
+	parseExpr = func() ifValue {
 		left := parseAnd()
 		for tok.typ == ifTokOr {
 			advance()
 			right := parseAnd()
-			left = left || right
+			left = ifValue{kind: ifValBool, boolVal: left.asBool() || right.asBool()}
 		}
 		return left
 	}
 
 	advance()
 	result := parseExpr()
-	return result
+	switch {
+	case nonConstant:
+		l.addDirectiveDiagnostic("Constant expression expected", switchPos, SeverityError, "")
+	case result.kind != ifValBool:
+		l.addDirectiveDiagnostic("Boolean expected", switchPos, SeverityError, "")
+	default:
+		return result.boolVal
+	}
+	return true
 }
 
 // compareValues compares two ifValues using the specified operator.

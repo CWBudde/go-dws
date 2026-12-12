@@ -12,10 +12,12 @@
 package lexer
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/encoding"
+	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
 // maxIncludeDepth bounds the include stack to guard against runaway recursion via
@@ -76,6 +78,11 @@ func NewFileIncludeResolver(baseDir string) IncludeResolver {
 	}
 }
 
+// A relative name can resolve to different files in different directories.
+type includeRequest struct {
+	dir, name string
+}
+
 // handleInclude processes an {$INCLUDE}/{$I}/{$INCLUDE_ONCE} directive. content is
 // the full directive body (e.g. `include 'foo.inc'`); name is the lower-cased
 // directive keyword.
@@ -105,21 +112,38 @@ func (l *Lexer) handleInclude(name, content string, parentActive bool, startPos,
 		return
 	}
 
+	// Check the source name before opening it. A differently cased repeat
+	// may not exist on a case-sensitive filesystem.
+	request := includeRequest{filepath.Dir(l.currentIncludePath), ident.Normalize(filename)}
+	if original, seen := l.includeNames[request]; name == "include_once" && seen {
+		if original != filename && l.severityEnabled(SeverityWarning) {
+			pos := directiveNameColumn(startPos)
+			message := fmt.Sprintf(`Filename case does not match: "%s" already included as "%s"`, filename, original)
+			rendered := fmt.Sprintf("Warning: %s [line: %d, column: %d]", message, pos.Line, pos.Column)
+			l.addDirectiveDiagnostic(message, pos, SeverityWarning, rendered)
+		}
+		return
+	}
+
 	includeContent, canonical, err := l.includeResolver(filename, l.currentIncludePath)
 	if err != nil {
 		l.addIncludeError("cannot open include file '"+filename+"': "+err.Error(), startPos)
 		return
 	}
 
-	if name == "include_once" {
-		if l.includedOnce == nil {
-			l.includedOnce = make(map[string]struct{})
-		}
-		if _, seen := l.includedOnce[canonical]; seen {
-			return
-		}
-		l.includedOnce[canonical] = struct{}{}
+	// Keep canonical identity as well, so aliases and recursive includes
+	// from another directory still resolve to a single source file.
+	if l.includedPaths == nil {
+		l.includedPaths = make(map[string]struct{})
+		l.includeNames = make(map[includeRequest]string)
 	}
+	if _, seen := l.includeNames[request]; !seen {
+		l.includeNames[request] = filename
+	}
+	if _, seen := l.includedPaths[canonical]; name == "include_once" && seen {
+		return
+	}
+	l.includedPaths[canonical] = struct{}{}
 
 	if len(l.includeStack) >= maxIncludeDepth {
 		l.addIncludeError("include nesting too deep (possible cyclic {$INCLUDE})", startPos)

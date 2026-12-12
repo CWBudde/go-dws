@@ -123,6 +123,9 @@ type SemanticError struct {
 	// AfterChildren preserves emission order against errors in the expression
 	// this diagnostic describes, even when its display position is earlier.
 	AfterChildren bool
+	// PreserveDuplicate marks a separate check that can legitimately emit
+	// the same text and location as an earlier diagnostic.
+	PreserveDuplicate bool
 	// Stop marks a diagnostic that abandons compilation after its child errors.
 	Stop bool
 	// Cursor is the scanner position upstream had reached when it raised this

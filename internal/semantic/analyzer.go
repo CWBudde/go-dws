@@ -103,6 +103,7 @@ type Analyzer struct {
 	semanticInfo          *ast.SemanticInfo
 	unitSymbols           map[string]*SymbolTable
 	availableUnitSymbols  map[string]*SymbolTable
+	interfaceUses         map[string]bool
 	currentNestedTypes    map[string]string
 	nestedTypeAliases     map[string]map[string]string
 	forwardMethodPos      map[string]token.Position
@@ -278,9 +279,9 @@ func NewAnalyzer() *Analyzer {
 	builtinSymbols := a.symbols
 	a.symbols = NewSymbolTable()
 	a.symbols.outer = builtinSymbols
-	a.symbols.registerUnitEntry("System")
-	a.symbols.registerUnitEntry("Internal")
-	a.symbols.registerUnitEntry("Default")
+	for _, name := range implicitUnitNames {
+		a.symbols.registerUnitEntry(name)
+	}
 	return a
 }
 

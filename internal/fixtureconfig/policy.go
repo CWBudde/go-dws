@@ -5,6 +5,7 @@ package fixtureconfig
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/encoding"
@@ -52,6 +53,16 @@ func HintsLevel(category string) semantic.HintsLevel {
 		return semantic.HintsLevelPedantic
 	}
 	return semantic.HintsLevelStrict
+}
+
+// IncludeDir mirrors TScriptTests.DoInclude, which reads shared files
+// from SimpleScripts for every category run by UScriptTests.
+func IncludeDir(category, source string) string {
+	dir := filepath.Dir(source)
+	if pedanticCategories[category] {
+		return filepath.Join(filepath.Dir(dir), "SimpleScripts")
+	}
+	return dir
 }
 
 // SourceExtension returns the upstream runner's source suffix for a category.

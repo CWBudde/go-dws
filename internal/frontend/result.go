@@ -67,6 +67,9 @@ type Diagnostic struct {
 	// semantic diagnostic; sortDiagnostics needs the origin to restore the order
 	// upstream's lazily pulled tokenizer would have produced.
 	lexerDirective bool
+	// atEOF distinguishes the balance check after a root block from
+	// errors encountered while reading a directive at the same position.
+	atEOF bool
 	// afterChildren retains semantic emission order for enclosing expressions.
 	afterChildren bool
 	// provisional marks a parser stop that semantic analysis decides and
@@ -449,7 +452,7 @@ func dropDiagnosticsAfterStop(diags []Diagnostic) []Diagnostic {
 	kept := diags[:0]
 	for _, diag := range diags {
 		pos := diag.position()
-		if positionBefore(cut, pos) ||
+		if diag.atEOF || positionBefore(cut, pos) ||
 			(pos == cut && stopPhase == PhaseSemantic && diag.Phase == PhaseParsing) {
 			continue
 		}
@@ -555,6 +558,12 @@ func sortDiagnostics(diags []Diagnostic) {
 	sort.SliceStable(diags, func(i, j int) bool {
 		left := diags[i]
 		right := diags[j]
+
+		// The root block checks its conditional depth after reading its
+		// contents, before forward declarations are checked.
+		if left.atEOF != right.atEOF {
+			return diagnosticDeferredBucket(left) < diagnosticDeferredBucket(right)
+		}
 
 		// A compiler-directive diagnostic is produced by the tokenizer, which
 		// upstream pulls lazily as the compiler advances, so it is emitted where
@@ -729,9 +738,12 @@ func diagnosticStaticClassPriority(diag Diagnostic) (int, bool) {
 // forwardNotImplementedBucket holds "was forward declared but not implemented",
 // which DWScript reports after reading the whole program, ordered by routine
 // name rather than by position.
-const forwardNotImplementedBucket = 2
+const forwardNotImplementedBucket = 3
 
 func diagnosticDeferredBucket(diag Diagnostic) int {
+	if diag.atEOF {
+		return 1
+	}
 	if diag.Phase == PhaseSemantic &&
 		strings.HasPrefix(strings.TrimPrefix(diag.Message, "Syntax Error: "), `The function "`) &&
 		strings.HasSuffix(diag.Message, `" was forward declared but not implemented`) {
@@ -742,7 +754,7 @@ func diagnosticDeferredBucket(diag Diagnostic) int {
 			(strings.HasPrefix(diag.Message, `Method "`) &&
 				strings.Contains(diag.Message, `" not implemented`)) ||
 			diag.Code == string(semantic.ErrorClassForward)) {
-		return 1
+		return 2
 	}
 	return 0
 }
@@ -797,7 +809,7 @@ func reachedLexerDiagnostics(errs []lexer.LexerError, parseErrs []*parser.Parser
 	}
 	kept := make([]lexer.LexerError, 0, len(errs))
 	for _, err := range errs {
-		if positionBefore(stop, err.Pos) {
+		if err.AtEOF || positionBefore(stop, err.Pos) {
 			continue
 		}
 		kept = append(kept, err)
@@ -827,6 +839,12 @@ func deferredIndexLexerDiagnostics(errs []lexer.LexerError, parseErrs []*parser.
 	}
 	var kept []lexer.LexerError
 	for _, err := range errs {
+		if err.AtEOF {
+			if definite.Line == 0 {
+				kept = append(kept, err)
+			}
+			continue
+		}
 		if positionBefore(provisional, err.Pos) && (definite.Line == 0 || !positionBefore(definite, err.Pos)) {
 			kept = append(kept, err)
 		}
@@ -853,6 +871,7 @@ func lexerDiagnostics(errs []lexer.LexerError, blocksSemantic bool) []Diagnostic
 		diags = append(diags, Diagnostic{
 			sourceHints:    errs[i].Pos.Hints,
 			lexerDirective: errs[i].Directive,
+			atEOF:          errs[i].AtEOF,
 			Stop:           errs[i].Stop,
 			Message:        errs[i].Message,
 			Rendered:       errs[i].Rendered,
@@ -1018,7 +1037,7 @@ func semanticDiagnostics(analyzer *semantic.Analyzer) []Diagnostic {
 				Severity:      severityFromSemantic(err.Severity),
 				Fatal:         err.Severity == semantic.SeverityError,
 			}
-			if _, ok := seen[diag.Render()]; ok {
+			if _, ok := seen[diag.Render()]; ok && !err.PreserveDuplicate {
 				continue
 			}
 			seen[diag.Render()] = struct{}{}

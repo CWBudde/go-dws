@@ -38,7 +38,9 @@ func (p *Parser) parseUnit() *ast.UnitDeclaration {
 	}
 
 	// Expect unit name
-	if !p.expectIdentifier() {
+	if p.cursor.Peek(1).Type == lexer.DEFAULT {
+		p.nextToken()
+	} else if !p.expectIdentifier() {
 		return nil
 	}
 	unitName := p.parseUnitName()
@@ -149,7 +151,7 @@ func (p *Parser) parseUsesClause() *ast.UsesClause {
 
 	// Expect at least one unit name
 	nextToken := p.cursor.Peek(1)
-	if !p.isIdentifierToken(nextToken.Type) {
+	if nextToken.Type != lexer.DEFAULT && !p.isIdentifierToken(nextToken.Type) {
 		p.addExpectedAt(nextToken, lexer.IDENT)
 		return nil
 	}
@@ -173,7 +175,7 @@ func (p *Parser) parseUsesClause() *ast.UsesClause {
 		p.cursor = p.cursor.Advance() // move to next unit name
 		currentToken = p.cursor.Current()
 
-		if !p.isIdentifierToken(currentToken.Type) {
+		if currentToken.Type != lexer.DEFAULT && !p.isIdentifierToken(currentToken.Type) {
 			p.addExpectedAt(currentToken, lexer.IDENT)
 			return nil
 		}

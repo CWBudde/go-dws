@@ -165,6 +165,9 @@ type FunctionDecl struct {
 	// anchors "Private virtual methods cannot be overridden" on the keyword
 	// rather than on the method name.
 	VirtualPos token.Position
+	// OverridePos and FinalPos anchor errors at the respective directive.
+	OverridePos token.Position
+	FinalPos    token.Position
 	// DefaultPos anchors constructor diagnostics at the default keyword.
 	DefaultPos token.Position
 	// AbstractPos anchors a misplaced abstract directive even after recovery.
@@ -174,6 +177,7 @@ type FunctionDecl struct {
 	IsDestructor  bool
 	IsVirtual     bool
 	IsOverride    bool
+	IsFinal       bool
 	IsReintroduce bool
 	IsAbstract    bool
 	IsStatic      bool
@@ -242,6 +246,9 @@ func (fd *FunctionDecl) String() string {
 
 	// Add modifiers
 	var modifiers []string
+	if fd.IsOverload {
+		modifiers = append(modifiers, "overload")
+	}
 	if fd.IsVirtual {
 		modifiers = append(modifiers, "virtual")
 	}
@@ -254,12 +261,13 @@ func (fd *FunctionDecl) String() string {
 	if fd.IsAbstract {
 		modifiers = append(modifiers, "abstract")
 	}
+	if fd.IsFinal {
+		modifiers = append(modifiers, "final")
+	}
 	if fd.IsStatic {
 		modifiers = append(modifiers, "static")
 	}
-	if fd.IsOverload {
-		modifiers = append(modifiers, "overload")
-	}
+
 	if fd.IsExternal {
 		external := "external"
 		if (fd.IsExport || fd.IsExternalProperty) && fd.ExternalName != "" {

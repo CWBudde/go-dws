@@ -545,7 +545,7 @@ func runFixtureTest(pasFile string, expectErrors bool, hintsLevel semantic.Hints
 	opts := frontend.Options{
 		Filename:                           pasFile,
 		AnonymousMain:                      expectErrors,
-		IncludeDir:                         filepath.Dir(pasFile),
+		IncludeDir:                         fixtureconfig.IncludeDir(category, pasFile),
 		Defines:                            fixtureconfig.InitialDefines(category),
 		HintsLevel:                         hintsLevel,
 		DisableSymbolDictionaryDiagnostics: !fixtureconfig.SymbolDictionaryDiagnostics(category),

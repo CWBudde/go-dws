@@ -352,6 +352,10 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 		if !isMetaclass {
 			a.warnConstructorOnInstance(expr.Method.Pos())
 		}
+		if classType.IsStatic {
+			a.rejectStaticConstructor(classType, methodName, expr.Method.Pos())
+			return classType
+		}
 
 		if classType.IsAbstract {
 			a.addStructuredError(NewAbstractInstantiationError(expr.Token.Pos))
@@ -503,6 +507,13 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 		}
 	}
 
+	if isMetaclass && len(overloads) > 0 {
+		target := selectedOverload
+		if target == nil {
+			target = overloads[0]
+		}
+		a.checkAbstractClassCall(expr.Object, expr.Method, target)
+	}
 	if selectedOverload != nil {
 		delete(a.unusedPrivateOverloads, selectedOverload)
 		if a.semanticInfo != nil && len(overloads) < allCandidates {
