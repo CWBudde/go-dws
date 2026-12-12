@@ -8,31 +8,28 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Keep grouped unit declarations visible (5.2a).** In `resourcestring`
-   the assignment sees an unknown `R1`. Check where the synthetic block for
-   several declarations acquires a scope. Preserve the unit-name warning.
-2. **Isolate unit storage (5.2a).** In `implem_variable` the unit increments
+1. **Isolate unit storage (5.2a).** In `implem_variable` the unit increments
    the driver's `dummy`. Keep the unit's variable alive across calls and verify
    that a fresh execution starts from its initializer.
-3. **Check overload visibility (3.3).** Compare the remaining `meth_overload_simple`
+2. **Check overload visibility (3.3).** Compare the remaining `meth_overload_simple`
    and `meth_private_public` cases with the passing hiding and override controls.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,583 of 1,795** scored in-scope fixtures, with 212 failures
+Both runners agree on **1,584 of 1,795** scored in-scope fixtures, with 211 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 126 new passes since the trailing comma fix and no lost passes.
+found 127 new passes since the trailing comma fix and no lost passes.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
 | FailureScripts | 423 / 529 | 54 | 106 |
-| BuildScripts | 32 / 49 | 13 | 17 |
+| BuildScripts | 33 / 49 | 12 | 16 |
 | Memory | 7 / 13 | 5 | 6 |
 | ArrayPass | 108 / 115 | 0 | 7 |
 | SimpleScripts | 402 / 443 | 0 | 41 |
 
 Nine `*Fail` suites still have failures (4.3–4.5). They need 32 of their 35 failures
-fixed to reach 90% in each. Across all categories that means **104 additional stable
+fixed to reach 90% in each. Across all categories that means **103 additional stable
 passes** in the right suites. Exact diagnostic parity remains a separate goal.
 
 Of **141** compile-only failures, 10 differ by one line and 19 produce no diagnostics.
@@ -570,7 +567,7 @@ The CLI comparison below groups the first observed mismatches across the four fa
 execution suites.
 Treat the descriptions as starting points. Recheck full output after the first fix.
 
-### 5.2a BuildScripts — 17 failures
+### 5.2a BuildScripts — 16 failures
 
 - [x] Stabilize initialization and reverse finalization in `init_order1`–`5` and preserve
   `init_order6` ([verification](docs/history/progress-log-2026-12.md)).
@@ -615,8 +612,9 @@ Treat the descriptions as starting points. Recheck full output after the first f
 - [ ] **Unit diagnostics.** Recover through invalid statements and the second
   implementation section in `sections_test`. Report the unfinished switch
   in `use_unfinished_directive` before the driver's unknown name.
-- [ ] **Declarations.** Keep grouped resource strings read-only and visible to
-  initialization in `resourcestring`. Resolve the merged type in `partial_class`.
+- [x] Keep grouped resource strings visible to initialization and report writes
+  at the identifier in `resourcestring` ([verification](docs/history/progress-log-2026-12.md)).
+- [ ] Resolve the merged type in `partial_class`.
 - [ ] **Storage and dispatch.** Separate private variables in `implem_variable`
   and same-named classes in `scope_class`. Check imported helper lookup in
   `helper_test4` (1.6).

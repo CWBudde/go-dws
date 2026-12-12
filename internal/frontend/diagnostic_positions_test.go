@@ -20,3 +20,21 @@ func TestCompile_DiagnosticPositions(t *testing.T) {
 		})
 	})
 }
+
+func TestCompile_ResourceStringAssignment(t *testing.T) {
+	for _, tc := range []struct {
+		name, declarations, target, column string
+	}{
+		{"single", "resourcestring A = 'one';", "A", "3"},
+		{"first", "resourcestring A = 'one'; B = 'two';", "A", "3"},
+		{"second", "resourcestring A = 'one'; B = 'two';", "B", "3"},
+		{"constant", "const A = 'one'; B = 'two';", "B", "5"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source := "unit Strings;\ninterface\n" + tc.declarations + "\nimplementation\ninitialization\nbegin\n  " + tc.target + " := 'changed';\nend;"
+			assertDiagnostics(t, source, "Strings.dws", []string{
+				"Syntax Error: Cannot assign a value to the left-side argument [line: 7, column: " + tc.column + "]",
+			})
+		})
+	}
+}

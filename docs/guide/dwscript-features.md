@@ -894,6 +894,8 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 - Inside an explicit implementation section, a routine can declare local
   procedures and functions before its `begin`. An explicit `forward` on an
   imported interface routine produces a hint when hints are enabled.
+- A unit's initialization section can read every entry in a grouped
+  `resourcestring` declaration. Assigning to an entry reports an error at its name.
 - Explicit `uses MyUnit as MU` aliases remain incomplete.
 
 ---

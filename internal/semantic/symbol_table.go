@@ -43,6 +43,7 @@ type Symbol struct {
 	HasOverloadDirective  bool
 	IsOverloadSet         bool
 	IsConst               bool
+	isResourceString      bool
 	IsDeprecated          bool
 	ReadOnly              bool
 	SuppressUnusedWarning bool
@@ -351,8 +352,8 @@ func (st *SymbolTable) DefineLoopVariable(name string, typ types.Type, pos token
 }
 
 // DefineConst defines a new constant symbol in the current scope
-func (st *SymbolTable) DefineConst(name string, typ types.Type, value interface{}, pos token.Position) {
-	st.put(name, &Symbol{
+func (st *SymbolTable) DefineConst(name string, typ types.Type, value interface{}, pos token.Position) *Symbol {
+	sym := &Symbol{
 		Name:                  name, // Keep original case for error messages
 		Type:                  typ,
 		ReadOnly:              true,
@@ -361,7 +362,9 @@ func (st *SymbolTable) DefineConst(name string, typ types.Type, value interface{
 		DeclPosition:          pos,
 		Usages:                make([]token.Position, 0),
 		SuppressUnusedWarning: true,
-	})
+	}
+	st.put(name, sym)
+	return sym
 }
 
 // DefineFunction defines a new function symbol in the current scope

@@ -367,7 +367,8 @@ func (a *Analyzer) analyzeConstDecl(stmt *ast.ConstDecl) {
 	}
 
 	// Add constant to symbol table with its compile-time value
-	a.symbols.DefineConst(stmt.Name.Value, constType, constValue, stmt.Name.Token.Pos)
+	constant := a.symbols.DefineConst(stmt.Name.Value, constType, constValue, stmt.Name.Token.Pos)
+	constant.isResourceString = stmt.IsResourceString
 	if stmt.IsDeprecated {
 		a.symbols.MarkDeprecated(stmt.Name.Value, stmt.DeprecatedMessage)
 	}
@@ -556,7 +557,13 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 			return
 		}
 
-		// Check if variable is read-only
+		// ReadInstruction reports a resource string at its name and still
+		// reads the RHS. Ordinary read-only data uses the assignment token.
+		if sym.isResourceString {
+			a.addStructuredError(NewGenericError(target.Pos(), "Cannot assign a value to the left-side argument"))
+			a.analyzeExpression(stmt.Value)
+			return
+		}
 		if sym.ReadOnly {
 			a.addError("Cannot assign a value to the left-side argument at %s", stmt.Token.Pos.String())
 			return
@@ -1063,7 +1070,7 @@ func (a *Analyzer) isConstOrVarDeclBlock(stmt *ast.BlockStatement) bool {
 	}
 
 	switch stmt.Token.Type {
-	case lexer.CONST:
+	case lexer.CONST, lexer.RESOURCESTRING:
 		for _, s := range stmt.Statements {
 			if _, ok := s.(*ast.ConstDecl); !ok {
 				return false

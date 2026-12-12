@@ -250,3 +250,19 @@ The full Go suite, vet and race tests for eight affected packages passed after
 restoring access to later private routines without a competing import and
 preserving user overloads of builtins. Changed lines had zero lint findings.
 The repository-wide lint check still reported 1,262 findings.
+
+## 2026-12-12 — Grouped resource strings (PLAN 5.2a)
+
+The parser wraps multiple resource strings in a declaration block. The analyzer
+now shares the enclosing scope for that block and preserves the resource string
+flag on each symbol. Writes point to the name. A control verifies that writes
+to ordinary constants still point to the assignment operator.
+
+Both full comparisons gained only `BuildScripts/resourcestring`, including
+the unit-name warning and the assignment error at line 24, column 5. Twelve
+more runs in each harness agreed on the remaining 16 names. The BuildScripts
+floor rose to 33/49, bringing the in-scope result to 1,584/1,795 and the full
+result to 1,584/2,014.
+
+The full Go suite passed. Vet and race checks passed for the frontend and
+semantic packages, and lint reported zero findings on changed lines.
