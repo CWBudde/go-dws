@@ -124,6 +124,19 @@ example, if the second parameter has a default, `Test(1)` uses it. Writing
 `Test(1, )` stops compilation with `Expression expected` at the closing parenthesis.
 The same rule applies to builtins such as `Inc` and to overloaded routines.
 
+A helper or interface method looks up constants in its default arguments
+where the method was declared. An inherited method keeps that scope.
+For example, if the interface declares `ReadIt(x: Integer = 7)`, calling
+`item.ReadIt()` through that interface supplies 7 even when the implementing
+class has a different default. Explicit arguments use the caller's scope.
+
+A `var` parameter needs writable storage. Passing a constant or a read-only
+parameter to a method, constructor, helper or procedure pointer is an error.
+An inherited method can update the caller's variable through `inherited Take(n)`.
+For a compatible routine parameter, `Change(@Get)` supplies a temporary
+reference. Reassigning it affects only that argument. Use `Change(callback)`
+to replace the callback stored in the caller's variable.
+
 Use `procedure Take(x: type Float)` to require an exact type match.
 `Take(1.0)` succeeds and `Take(1)` reports an Integer argument. An ordinary
 `x: Float` parameter accepts both calls. Likewise, `x: type Variant` accepts

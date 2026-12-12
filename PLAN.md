@@ -8,13 +8,14 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Protect constants passed by reference (1.7).** The
-   [call probes](docs/history/progress-log-2026-12.md#default-and-writable-argument-probes)
-   show that `obj.Take(n)` can change `const n = 3` to 4. Start with the
-   instance method and constructor paths. Keep the mutable variable control.
-2. **Restore inherited writes (1.7).** A base method receiving `var x`
-   increments its local copy. Preserve the reference in `inherited Take(n)`.
-   Then address helpers, procedure pointers and omitted arguments.
+1. **Fix name lookup inside methods (1.6).** The
+   [member call probes](docs/history/progress-log-2026-12.md#member-call-measurement-and-inherited-class-methods)
+   show that a recursive `ReadIt(v-1)` works in a record but fails in a
+   class. Keep the result variable writable while resolving the recursive call.
+   A local Integer named `Take` must block `Take(2)` in both contexts.
+2. **Check bare and grouped calls (1.6).** Compare `obj.ReadIt`,
+   `(obj.ReadIt)(2)` and `obj.ReadIt(2)` for a required Integer parameter
+   against the pinned compiler. Preserve valid routine references.
 
 ### Compatibility snapshot · 2026-12-12
 
@@ -41,7 +42,7 @@ The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 All nine remaining compile-only cases are tracked as compatibility decisions
 in 2.1, 4.2, 4.4 and 4.5. The three execution failures are tracked in 5.2c.
-Keep all twelve scored while working on the measured call failures.
+Keep all twelve scored while working on the measured member calls.
 
 ### v1.0 goals and completion rules
 
@@ -165,17 +166,17 @@ The original backlog was split into 1.5–1.8. PRs #449–#456 are recorded unde
 their owning subphases. Earlier history entries keep their original “Phase 1.5”
 labels.
 
-Use the checkboxes below as the progress record. Phase 2.1 landed in
-[#474](https://github.com/CWBudde/go-dws/pull/474). The remaining unmeasured helper
-and default-argument contexts need a failing fixture before implementation.
+Phase 2.1 landed in [#474](https://github.com/CWBudde/go-dws/pull/474).
+For the remaining call contexts, record a failing source and verify the
+upstream rule before changing behavior.
 
 ### 1.5 Declaration and intrinsic diagnostics — completed 2026-12-12
 
 The [declaration review](docs/history/progress-log-2026-12.md#parameter-groups-and-default-validation)
 covers `Swap`, immutable assignments, member headers, operator declarations and
-the four required defaults in `default_params1`. Record, helper, interface and
-routine-pointer declarations still accept some invalid default expressions.
-The measurement is complete. Reopen validation with a scored example.
+the four required defaults in `default_params1`. Section 1.7 added checks for
+constant interface defaults. Full validation of declaration modifiers and
+default expressions across callable types remains parked pending a scored case.
 
 ### 1.6 Member and helper call diagnostics — M per remaining batch
 
@@ -242,40 +243,17 @@ Pin complete diagnostic lists through `frontend.Compile`, including recovery typ
 - [x] Diagnose missing inherited methods through the implicit `TObject` parent
   (`inherited4`, `inherited6`).
 
-### 1.7 Default arguments and writable storage — M per remaining batch
+### 1.7 Default arguments and writable storage — completed 2026-12-12
 
-Owners: semantic signatures, helper/interface declarations, and runtime call/storage
-handling in `internal/interp/evaluator`. Runtime defaults must use declaration scope.
-Declaration-validation prerequisites live in 1.5; call diagnostic context lives in 1.6.
-
-- [x] Regular-routine default declarations ([#449](https://github.com/CWBudde/go-dws/pull/449)).
-  - [x] Validate default modifiers, constantness, type compatibility, and anchors (`params1`).
-  - [x] Preserve valid aggregate/pure-call defaults and required rejected parameters.
-- [x] Native record omitted-default execution ([#454](https://github.com/CWBudde/go-dws/pull/454)).
-  - [x] Retain defaults through inline/out-of-line and overloaded record signatures.
-  - [x] Resolve lexical/record constants at declaration scope and evaluate supplied arguments once.
-- [x] Regular var arguments and Self recovery ([#452](https://github.com/CWBudde/go-dws/pull/452)).
-  - [x] Close `passing_const_var`, `passing_const_var2`, `const_param2`, and `self_not_writable`.
-  - [x] Validate `Inc`/`Dec` argument zero and retain mutable field/array/property/JSON storage.
-- [x] [Measure defaults, writable arguments and routine references](docs/history/progress-log-2026-12.md#default-and-writable-argument-probes)
-  in direct and inherited calls. The following cases have reproducible failures.
-- [ ] Reject constants passed to `Take(var x: Integer)` in instance methods and
-  constructors. Preserve writes through a variable and the argument's position.
-- [ ] Apply the same storage check to bound and explicit helper calls. Account
-  for Self in the argument number and diagnostic position.
-- [ ] Check writable arguments through procedure pointers. Retain the parameter
-  name and zero-based index for the error.
-- [ ] Reject read-only arguments in `inherited Take(n)` and pass a reference
-  for a mutable `n`. Verify that incrementing 3 in the base method leaves 4.
-- [ ] Preserve defaults on helper signatures through lookup, including parent
-  helpers. Resolve an omitted constant at declaration scope.
-- [ ] Preserve defaults on interface signatures through interface inheritance.
-  Use the interface default even if the implementing class has none. For both
-  kinds of defaults verify 7 with a caller-local 42 and 9 with an explicit argument.
-- [ ] For an explicit `@Routine` passed by reference to a compatible routine
-  parameter, allocate one writable temporary per invocation. Verify that
-  rebinding it does not change the original routine or another invocation.
-  Keep variable arguments bound to their caller's slot.
+Regular routine defaults, native record defaults and regular `var` arguments
+shipped in [#449](https://github.com/CWBudde/go-dws/pull/449),
+[#454](https://github.com/CWBudde/go-dws/pull/454) and
+[#452](https://github.com/CWBudde/go-dws/pull/452). The
+[December checks for `05d0c19a`](docs/history/progress-log-2026-12.md#writable-arguments-and-declaration-scope)
+cover writable storage in member, helper, pointer and inherited calls,
+temporary routine references, and helper and interface defaults resolved
+in declaration scope. See the [original probes](docs/history/progress-log-2026-12.md#default-and-writable-argument-probes)
+for the failing examples.
 
 ### 1.8 Statements and remaining diagnostic vocabulary — completed 2026-12-12
 

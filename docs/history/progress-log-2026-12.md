@@ -1606,3 +1606,37 @@ The combined changes passed `go test -timeout 25m ./...`, targeted race
 tests, the complete fixture test under the race detector, vet on affected
 packages and changed-line lint. Repeated comparisons agreed on all
 remaining failures across the 41 in-scope suites.
+
+### Writable arguments and declaration scope
+
+The [December call probes](#default-and-writable-argument-probes) now have
+regression tests for all seven remaining PLAN §1.7 tasks.
+
+- An instance method, a constructor, bound and explicit helpers, a procedure
+  pointer and an inherited method all reject `const n = 3` passed by reference.
+  The corresponding mutable controls increment 3 to 4. The shared storage
+  check preserves the parameter's spelling, zero-based position and the
+  receiver offset for bound helpers. Tests also cover `new`, a read-only
+  parameter, an implicit receiver and a returned procedure pointer.
+- Inherited calls capture storage before dispatch. The selected signature
+  distinguishes an override from its ancestor. Tests cover forwarding a
+  reference through a grandchild, an indexed argument evaluated once,
+  overloaded calls, class methods and constructors.
+- Passing `@Get` to a compatible `var` routine parameter allocates a temporary
+  slot. Two occurrences in the same call remain independent. Passing a
+  callback variable instead preserves reassignment, and subsequent calls
+  through the parameter use its current value.
+- A helper or interface method with default `D = 7` receives 7 even inside
+  a caller declaring `D = 42`. Supplying 9 overrides the default.
+  Both direct and inherited signatures retain their defaults. Helper tests
+  cover explicit calls, equal-arity overloads, shadowed helper constants
+  and out-of-line implementations. Interface tests cover an implementation
+  with no default, a different default, a preceding reference parameter
+  and single evaluation of a receiver and supplied argument.
+
+Commit `05d0c19a` passed all 28 CLI probe checks, including exact diagnostic
+positions. The CLI report was byte-identical to the previous report. The Go
+runner agreed on every failing name across all 41 in-scope suites. The
+baseline remains 1,783/1,795. Verification included `go test -timeout 25m ./...`,
+targeted race tests including the fixture runner, vet on all six affected
+packages and changed-line lint.
