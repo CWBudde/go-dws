@@ -817,6 +817,8 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 - ✅ Unit declarations and program-level `uses`, with dependency-ordered semantic analysis
 - ✅ Exported types, constants, variables, and functions; implementation-private declarations
 - ✅ Unit initialization/finalization and qualified function calls
+  - Dependencies initialize before their importers. For independent units,
+    `uses A, B;` initializes B then A. Finalization runs in reverse order.
 - Embedding applications configure search directories with `dwscript.WithUnitSearchPaths`.
   The CLI searches the script directory and its configured unit paths. Compilation and
   execution share the analyzed unit ASTs, so unit programs receive type checking too.

@@ -60,3 +60,39 @@ func TestEngine_UnitCompileError(t *testing.T) {
 		t.Fatalf("expected type error, got %v", err)
 	}
 }
+
+func TestEngine_UnitInitializationOrder(t *testing.T) {
+	dir := filepath.Join("..", "..", "testdata", "fixtures", "BuildScripts")
+	for _, name := range []string{"init_order1", "init_order2", "init_order3", "init_order4", "init_order5", "init_order6"} {
+		t.Run(name, func(t *testing.T) {
+			read := func(ext string) string {
+				t.Helper()
+				data, err := os.ReadFile(filepath.Join(dir, name+ext))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return strings.ReplaceAll(string(data), "\r\n", "\n")
+			}
+			var output bytes.Buffer
+			engine, err := New(WithUnitSearchPaths(dir), WithOutput(&output))
+			if err != nil {
+				t.Fatal(err)
+			}
+			program, err := engine.Compile(read(".dws"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := read(".txt")
+			for range 3 {
+				output.Reset()
+				result, err := engine.Run(program)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !result.Success || output.String() != want {
+					t.Fatalf("got %q, want %q", output.String(), want)
+				}
+			}
+		})
+	}
+}

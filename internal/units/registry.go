@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/lexer"
@@ -17,6 +18,9 @@ import (
 type UnitRegistry struct {
 	// units maps unit names to loaded Unit instances (case-insensitive)
 	units *ident.Map[*Unit]
+
+	// registrationOrder retains uses traversal order for initialization ties.
+	registrationOrder []string
 
 	// loading tracks units currently being loaded to detect circular dependencies
 	loading map[string]bool
@@ -69,6 +73,7 @@ func (r *UnitRegistry) RegisterUnit(name string, unit *Unit) error {
 
 	// Register the unit
 	r.units.Set(name, unit)
+	r.registrationOrder = append(r.registrationOrder, name)
 	return nil
 }
 
@@ -97,8 +102,7 @@ func (r *UnitRegistry) LoadUnit(name string, searchPaths []string) (*Unit, error
 	// Check compilation cache before parsing
 	if cachedUnit, found := r.cache.Get(normalized); found {
 		// Unit found in cache and is still valid - use it
-		r.units.Set(name, cachedUnit)
-		return cachedUnit, nil
+		return cachedUnit, r.RegisterUnit(name, cachedUnit)
 	}
 
 	// Check for circular dependency
@@ -246,12 +250,16 @@ func (r *UnitRegistry) LoadUnit(name string, searchPaths []string) (*Unit, error
 // This is primarily useful for testing or when reloading a unit.
 func (r *UnitRegistry) UnregisterUnit(name string) {
 	r.units.Delete(name)
+	r.registrationOrder = slices.DeleteFunc(r.registrationOrder, func(key string) bool {
+		return ident.Equal(key, name)
+	})
 }
 
 // Clear removes all units from the registry.
 // This is primarily useful for testing.
 func (r *UnitRegistry) Clear() {
 	r.units.Clear()
+	r.registrationOrder = nil
 	r.loading = make(map[string]bool)
 }
 
@@ -283,7 +291,8 @@ func (r *UnitRegistry) ClearCache() {
 
 // ComputeInitializationOrder returns the order in which units should be initialized
 // using topological sort (Kahn's algorithm). Units with no dependencies are initialized
-// first, followed by units that depend on them.
+// first, followed by units that depend on them. Units that become ready together
+// are queued in reverse registration order, matching DWScript's uses precedence.
 //
 // Returns an error if a circular dependency is detected.
 //
@@ -291,47 +300,25 @@ func (r *UnitRegistry) ClearCache() {
 //
 //	If Unit B uses Unit A, and Unit C uses Unit B, the order will be: [A, B, C]
 func (r *UnitRegistry) ComputeInitializationOrder() ([]string, error) {
-	// Build dependency graph
-	// inDegree tracks how many dependencies each unit has (keyed by normalized name)
-	inDegree := make(map[string]int)
-	// adjacency list: unit -> units that depend on it (keyed by normalized name)
+	// LoadUnit visits uses clauses left to right, registering each dependency
+	// before its importer. Walk backwards for both the initial queue and each
+	// list of dependents so neither tie depends on Go map iteration.
+	inDegree := make(map[string]int, len(r.registrationOrder))
 	dependents := make(map[string][]string)
-
-	// Initialize in-degree for all units
-	r.units.Range(func(unitName string, _ *Unit) bool {
-		normalizedName := ident.Normalize(unitName)
-		inDegree[normalizedName] = 0
-		return true
-	})
-
-	// Build the graph
-	var buildErr error
-	r.units.Range(func(unitName string, unit *Unit) bool {
-		normalizedUnitName := ident.Normalize(unitName)
-		for _, depName := range unit.Uses {
-			normalizedDep := ident.Normalize(depName)
-
-			// Check if the dependency exists
-			if !r.units.Has(depName) {
-				buildErr = fmt.Errorf("unit '%s' depends on '%s', which is not loaded", unitName, depName)
-				return false
-			}
-
-			// Add edge: depName -> unitName (unitName depends on depName)
-			dependents[normalizedDep] = append(dependents[normalizedDep], normalizedUnitName)
-			inDegree[normalizedUnitName]++
+	queue := make([]string, 0, len(r.registrationOrder))
+	for _, name := range slices.Backward(r.registrationOrder) {
+		unit, _ := r.units.Get(name)
+		key := ident.Normalize(name)
+		inDegree[key] = len(unit.Uses)
+		if len(unit.Uses) == 0 {
+			queue = append(queue, key)
 		}
-		return true
-	})
-	if buildErr != nil {
-		return nil, buildErr
-	}
-
-	// Kahn's algorithm: start with units that have no dependencies
-	queue := make([]string, 0)
-	for unitName, degree := range inDegree {
-		if degree == 0 {
-			queue = append(queue, unitName)
+		for _, dep := range unit.Uses {
+			if !r.units.Has(dep) {
+				return nil, fmt.Errorf("unit '%s' depends on '%s', which is not loaded", name, dep)
+			}
+			depKey := ident.Normalize(dep)
+			dependents[depKey] = append(dependents[depKey], key)
 		}
 	}
 
@@ -361,8 +348,8 @@ func (r *UnitRegistry) ComputeInitializationOrder() ([]string, error) {
 	if len(initOrder) != r.units.Len() {
 		// Find a unit involved in the cycle for error reporting
 		remaining := make([]string, 0)
-		for unitName, degree := range inDegree {
-			if degree > 0 {
+		for _, unitName := range r.registrationOrder {
+			if inDegree[ident.Normalize(unitName)] > 0 {
 				remaining = append(remaining, unitName)
 			}
 		}
@@ -379,6 +366,7 @@ func (r *UnitRegistry) CloneForExecution() *UnitRegistry {
 	clone := NewUnitRegistry(append([]string(nil), r.searchPaths...))
 	clone.SetSourceFile(r.sourceFile)
 	clone.SetDefines(r.defines)
+	clone.registrationOrder = slices.Clone(r.registrationOrder)
 	r.units.Range(func(name string, unit *Unit) bool {
 		executionUnit := *unit
 		executionUnit.FunctionSymbols = ident.NewMap[[]*ast.FunctionDecl]()

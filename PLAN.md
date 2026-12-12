@@ -6,70 +6,75 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 1.3 checklist is retained as a Phase 1 milestone checkpoint. Documentation index:
 [`docs/README.md`](docs/README.md).
 
-**Goal (v1.0):**
+## Where to start
 
-1. `just fixture-report` and the Go harness both report **≥ 90 %** on every in-scope category and
-   agree with each other.
-2. All `*Fail` suites reproduce DWScript's diagnostics.
-3. One type representation, one evaluator, one compile pipeline.
-4. CI fails on any per-category regression (in place: `baselines.json` gate).
-5. No public API or CLI flag exposes a non-functional mode without saying so.
+1. **Close small, related diagnostic gaps.** Start with the four one-line FOR failures (1.8),
+   then the trailing arguments (4.2) and duplicate interface (3.2). Verify each group separately.
+2. **Tackle method checks (3.1)** starting with the two missing final diagnostics.
+   Consolidate property resolution (2.2) before extending it.
+3. **Work by fixture family across phases.** Use 4.5 to pick the next small suite. ArrayPass
+   needs one more stable pass for 90% (5.2b). Phase numbers indicate where each task is tracked.
 
-**Rules:**
+### Compatibility snapshot · 2026-12-12
 
-- A task closes only with a **passing fixture** or a test through the real user-facing
-  compile/run path. Write that test first.
-- **Definition of done: scope comes from fixtures.**
-  - Every open task names its target fixture(s), or a measured `--classify` shape count, when
-    it is opened.
-  - Work with no fixture is a ⚠️ measure item. If no fixture turns up, it moves to
-    [`known-divergences.md`](docs/decisions/known-divergences.md#behaviour-without-a-fixture-that-demands-it).
-  - Real-path tests are regression controls for fixture-backed work. They are not a closing
-    criterion on their own, except for refactors whose acceptance is "nothing regresses, the
-    named code is deleted".
-  - Once a task's fixtures pass, check it off. Contexts discovered along the way are not new
-    sub-items; they are parked.
-  - A checked item is one line plus its PR link. "Preserve X, Y, Z" lists belong in the tests
-    and the progress log.
-- Before adding a per-context file to a layer that already has one per context, consolidate
-  first (see 2.2).
-- Ratchet baselines after every improvement: `just fixture-update`.
-- Host-library categories ([`out-of-scope.md`](docs/decisions/out-of-scope.md)) are excluded from
-  every target. Declined work and deliberate divergences are in
-  [`known-divergences.md`](docs/decisions/known-divergences.md) — do not reopen without new evidence.
-- How to find, reproduce and measure a failure:
-  [`testdata/fixtures/README.md` → "Working on a failing fixture"](testdata/fixtures/README.md#working-on-a-failing-fixture).
-  Live numbers: `TEST_STATUS.md` (generated) and `just fixture-report --in-scope --classify`.
+After the [unit ordering fix](docs/history/progress-log-2026-12.md), the CLI and Go
+harness agree on **1,450 of 1,795** scored in-scope fixtures (345 failed, 26 skipped).
+BuildScripts gained five stable passes.
 
-**Legend:** `[ ]` open · `[x]` done (retained while the subphase is open) · ⏸️ gated, do not start · ⚠️ measure before implementing.
-Size: S (hours), M (days), L (week+). Line/fixture counts are sizing hints; regenerate them
-rather than trusting them.
+| Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
+| --- | ---: | ---: | ---: |
+| FailureScripts | 337 / 529 | 140 | 192 |
+| BuildScripts | 12 / 49 | 33 | 37 |
+| Memory | 7 / 13 | 5 | 6 |
+| ArrayPass | 103 / 115 | 1 | 12 |
+| SimpleScripts | 400 / 443 | 0 | 43 |
 
-**Ordering.** Phases 1–4 are the `*Fail` error-detection suites (the bulk of in-scope failures)
-and build on each other: vocabulary first, because most other diagnostic work only passes once
-the sentence is right. Phase 5 (execution suites) is independent and can run in parallel.
-Phase 6 is gated.
+The eleven remaining `*Fail` suites (4.3–4.5) need 51 of their 55 failures fixed to
+reach 90% in each. Across all categories that means **230 additional stable passes**
+in the right suites. Exact diagnostic parity is a separate, higher target.
 
-**Measured on 2026-10-09:**
-- In scope: 1,423 pass / 372 fail. FailureScripts is at 320/529 (60 %, 157 short of 90 %) and
-  BuildScripts at 7/49.
-- Of the 268 failing `*Fail` fixtures:
-  - 107 still print a go-native sentence (1.8);
-  - 96 are at distance 1;
-  - only a handful were blocked purely by compile stops (2.1, now +6).
+Of the **247** compile-only failures, 85 differ by one line and 32 produce no diagnostics.
+The one-line and empty sets overlap. A line edit can mean a missing check, a misplaced stop or a wrong
+anchor. The classifier's `Sole` column counts diagnostics-only failures with one shape on that
+side of the diff. Use the distance list for one-line failures.
+
+### v1.0 goals and completion rules
+
+- Reach **≥90% per scored in-scope category** in both runners, comparing fixture names
+  as well as counts. Use integer counts (`10 × passed ≥ 9 × scored`). Exclude skips and
+  [host-library suites](docs/decisions/out-of-scope.md) as defined by
+  `cmd/fixture-report/main.go`. AutoFormat and External have no scored fixtures.
+- Pursue exact diagnostics for FailureScripts and all in-scope `*Fail` suites.
+  [Documented divergences](docs/decisions/known-divergences.md) remain visible in scores.
+  Reopen only on new evidence.
+- Keep one production type model, evaluator and compile pipeline. Label experimental
+  API and CLI modes explicitly. CI enforces per-category pass-count floors in
+  [baselines.json](testdata/fixtures/baselines.json). A swap within a category can escape it.
+- **Behavior changes** start with a named failing fixture or measured shape. Pin the
+  failure through the real compile/run path first. Close when the named fixtures pass
+  with the complete expected output in both runners and no new failures. New contexts
+  without evidence stay parked. **Refactors** require unchanged behavior, passing
+  real-path controls and removal of the specified duplication.
+- **Measurement** ends with named targets or a documented reason to park. Unnamed
+  contexts in 1.5–1.7 are measurement only. A passing control alone cannot justify
+  expanding a feature. Keep completed entries concise and link the PR or evidence.
+- Ratchet stable gains with `just fixture-update`. Inspect the diff for unrelated changes
+  and repeat any inconsistent results before accepting it. See
+  [fixture workflow](testdata/fixtures/README.md#working-on-a-failing-fixture) and
+  [full-corpus status](testdata/fixtures/TEST_STATUS.md).
+
+**Legend** · [ ] open · [x] done · ⏸️ gated · ⚠️ measure first · S hours · M days · L week+.
+Unqualified diagnostic fixtures are in FailureScripts unless the section names another suite.
 
 ---
 
 ## Phase 1 — Diagnostic vocabulary
 
-Replace go-dws's invented diagnostic sentences with DWScript's. This is the precondition for the
-majority of failing `*Fail` fixtures; the parser is in it as much as the analyzer. Worklist with
-every missing/spurious shape, the fixtures it blocks and the emitting site:
-[`fail-shape-worklist-2026-09.md`](docs/architecture/fail-shape-worklist-2026-09.md)
-(regenerate with `--shape-top 0 --shape-fixtures`). Anchors must be measured per shape; the
-sentence is the easy half.
+Use the [September worklist](docs/architecture/fail-shape-worklist-2026-09.md) to locate
+emitting sites. Regenerate shapes before choosing a batch. Check severity, position,
+order and recovery alongside wording.
 
-### 1.3 `Cannot assign "X" to "Y"` — M
+### 1.3 `Cannot assign "X" to "Y"` — completed
 
 This completed checklist is retained as a Phase 1 milestone checkpoint. Details and validation:
 [`September progress log`](docs/history/progress-log-2026-09.md) and
@@ -155,26 +160,9 @@ The former origin-based backlog is split into 1.5–1.8 below. Eight merged batc
 (PRs #449–#456) shipped work that is now checked under its owning subphase. Earlier history entries
 keep their original “Phase 1.5” labels; their scope and validation remain the evidence.
 
-| Subphase | Scope | Completed tasks | Remaining tasks |
-| --- | --- | ---: | ---: |
-| 1.5 | Declarations and intrinsic diagnostics | 4 | 2 |
-| 1.6 | Member and helper call diagnostics | 5 | 8 |
-| 1.7 | Default arguments and writable storage | 3 | 4 |
-| 1.8 | Statements and remaining vocabulary | 0 | 6 |
-
-Counts are top-level checkboxes, not subtasks or estimates of effort. A parent
-stays open until all its subtasks pass. Update its checkbox and this table in the
-same PR; retain checked siblings until the subphase closes. Detailed evidence:
-[`October progress log`](docs/history/progress-log-2026-10.md).
-
-**Current track (after the 2026-10-09 Phase 2 review):**
-1. Phase 2.1, the compile-stop model.
-2. The 1.8 go-native sentence sweep, which has the largest measured yield.
-3. 2.3's fixture-backed parser gaps, in parallel.
-
-Do not extend reintroduced-property contexts (parked in 2.4). Default type/alias checks remain in
-4.2. The 1.6 mixed/inherited helper candidate measurement and 1.7 defaults/storage stay open,
-but they gained no fixtures in #458–#462, so each needs a named fixture before more work.
+Use the checkboxes below as the progress record. Phase 2.1 landed in
+[#474](https://github.com/CWBudde/go-dws/pull/474). The remaining unmeasured helper
+and default-argument contexts need a failing fixture before implementation.
 
 ### 1.5 Declaration and intrinsic diagnostics — M remaining
 
@@ -192,14 +180,11 @@ default-expression validation, and intrinsic argument checkers.
 - [x] Class, record, and helper member headers ([#451](https://github.com/CWBudde/go-dws/pull/451)).
   - [x] Match header/END compiler stops and retain earlier declaration diagnostics.
   - [x] Preserve record field recovery and helper visibility diagnostic ordering.
-- [ ] Remaining intrinsic argument diagnostics.
-  - [ ] Measure and implement `Assert` and remaining `Inc`/`Dec` sentences and anchors;
-    first-argument var validation is already done in 1.7.
-  - [ ] Close `Swap` zero/excess-argument and delimiter-stop recovery gaps.
-  - [ ] Inventory other intrinsic shapes and split each measured failure into a follow-up.
-- [ ] Default-expression declaration validation beyond regular routines.
-  - [ ] Validate method/record/helper defaults for constantness, types, and modifiers.
-  - [ ] Audit other parameter-declaration sentences; regular-routine `params1` is closed.
+- [ ] ⚠️ Check for intrinsic gaps beyond 4.2, including zero/excess `Swap` arguments and
+  delimiter recovery. Keep `swap1` and `swap2` passing. Route measured `Assert` and `Inc`
+  failures to 4.2.
+- [ ] ⚠️ Find method, record or helper defaults that bypass constant, type or modifier
+  validation. Use the passing regular-routine `params1` as a control.
 
 ### 1.6 Member and helper call diagnostics — M per remaining batch
 
@@ -240,35 +225,19 @@ Pin complete diagnostic lists through `frontend.Compile`, including recovery typ
     storage owner; retain local-name hiding for the parent-helper extension.
   - [x] Capture lexical helper-body and function-helper declaration identity, including
     shared helper labels and strict aliases; retain first-helper precedence within a target.
-  - [ ] Pin child analysis and receiver ownership across mixed/inherited overload sets;
-    distinguish target-class inheritance from the port's parent-helper syntax.
-  - [ ] Match measured ambiguity/tie and Variant conversion ranking; preserve contextual
-    routine arguments when multiple candidate signatures provide a common expectation.
-- [ ] Helper availability and target lookup.
-  - [ ] Audit imported-helper availability in the receiving analyzer across a unit boundary.
-  - [ ] Preserve metaclass helper targets during parenthesized receiver lookup and unwrapping.
-- [ ] Bare record/interface member contexts.
-  - [ ] Distinguish implicit invocation from a compatible routine reference.
-  - [ ] Measure grouped member callees, where the member is read before the outer call.
-- [ ] Noncallable record-name shadow fallback.
-  - [ ] Pin lexical noncallable shadows separately from recursive function Result aliases.
-  - [ ] Correct the fallback without changing the shipped Result-alias behavior.
-- [ ] Multiline child/type diagnostic ordering.
-  - [ ] Measure argument-child diagnostics versus supplied-type errors across lines.
-  - [ ] Preserve the expected ordering alongside count/overload recovery.
-- [ ] Excess bare-callable arguments.
-  - [ ] Analyze implicit calls beyond the member's declared parameter list.
-  - [ ] Retain the excess callable's own arity diagnostics before the outer call error.
-- [ ] Inherited-call arity, recovery and class-method execution.
-  - [ ] Measure unnamed inherited calls independently from shipped named calls.
-  - [ ] Repair named inherited class-method execution: a method body inherited by a
-    grandchild currently calls the dynamic parent's method instead of the lexical
-    method owner's parent (discovered during the 2.1 inherited-property batch).
-  - [ ] Match arity, anchors, and result recovery for each measured form.
-- [ ] Synthetic parameterless constructor ambiguity.
-  - [ ] Measure competition with inherited constructors whose parameters all have defaults.
-  - [ ] Resolve ambiguity while preserving upstream constructor candidate policy.
-- [ ] Distance-1 member sentences (2026-10-10).
+  - [ ] ⚠️ Find upstream cases that distinguish receiver ownership, ties, Variant
+    ranking or common argument expectations in mixed and inherited overload sets.
+    Separate target-class inheritance from the parent-helper extension.
+- [ ] Use `BuildScripts/helper_test4` (5.2a) to check imported helper availability.
+  Confirm the failing lookup before changing target selection.
+- [ ] ⚠️ Measure remaining call contexts before extending argument checking.
+  - Check metaclass helper targets, bare and grouped record/interface calls and
+    lexical noncallable shadows against existing Result-alias behavior.
+  - Check multiline child error order and excess implicit calls before outer errors.
+  - Separate unnamed inherited calls from the lexical-parent issue in inherited
+    class methods on grandchildren. Check synthetic parameterless constructors
+    against inherited constructors with defaults.
+- [ ] Member diagnostics (one line each except `enums`, which differs by two).
   - [ ] Member vs. method sentence (`class_var_scope1`, `enums_alias`), `Unknown name
     "TMyEnum.meBug"` without a stop (`enums`), `No parameters expected`
     (`string_builtin_methods1`), `Class method or constructor expected` for an instance field
@@ -291,49 +260,38 @@ Declaration-validation prerequisites live in 1.5; call diagnostic context lives 
 - [x] Regular var arguments and Self recovery ([#452](https://github.com/CWBudde/go-dws/pull/452)).
   - [x] Close `passing_const_var`, `passing_const_var2`, `const_param2`, and `self_not_writable`.
   - [x] Validate `Inc`/`Dec` argument zero and retain mutable field/array/property/JSON storage.
-- [ ] Helper default signatures and execution.
-  - [ ] Preserve declaration defaults in receiver-call signatures.
-  - [ ] Execute omitted defaults for ordinary, function, and inherited helpers.
-- [ ] Interface default signatures and execution.
-  - [ ] Preserve defaults in interface signatures, including inherited signatures.
-  - [ ] Execute omitted arguments using the interface declaration's defaults.
-- [ ] Var checks on remaining call paths.
-  - [ ] Extend checks to method/inherited/constructor calls and measure receiver-shifted anchors.
-  - [ ] Extend checks to helper/function-pointer calls and retain read-only signature bindings.
-- [ ] Writable callable-reference temporaries.
-  - [ ] Measure upstream writable routine-reference data and required runtime slots.
-  - [ ] Support temporary reference storage before changing the existing `@Routine` rejection.
+- [ ] ⚠️ Identify calls missing helper or interface defaults. Trace the signature
+  through inheritance and check omitted arguments against declaration scope.
+- [ ] ⚠️ Compare var checks and receiver-shifted anchors across methods, inherited
+  calls, constructors, helpers and function pointers. Preserve read-only bindings.
+- [ ] ⚠️ Establish upstream writable routine-reference behavior and required runtime
+  slots before changing the rejection of `@Routine`.
 
 ### 1.8 Statements and remaining diagnostic vocabulary — S per measured shape
 
-Work each batch largest shape first, mapping invented sentences to DWScript's
-(`expected ')' after parameter list` → `")" expected`, `unknown type 'X'` → `Type expected`).
-Owners: `analyze_statements.go`, remaining class semantic sites, frontend, lexer,
-and shared `internal/errors` builders. Remeasure the shape worklist before each sweep.
+Use the first divergent line to distinguish a missing check from a wording or
+position change. Start with the FOR group in `analyze_statements.go`.
 
-- [ ] ⏸️ Remaining parser shapes — after the relevant Phase 2 prerequisites.
+- [ ] Remaining parser shapes after #474.
   - [ ] Audit remaining punctuation and type sentences; coordinate overlapping Phase 2 work.
-  - [ ] Distance 1: `Unexpected "else"` (`else_unexpected2`), `Unexpected END`
-    (`end_implementation1`), `End of block expected` at EOF (`for_empty`), `String expected`
+  - [ ] Distance 1: `Unexpected "else"` (`else_unexpected2`), `End of block expected` at EOF (`for_empty`), `String expected`
     (`external2`), lexer number sentences (`binary_literal2`, `for_var_error4`).
 - [ ] Unknown statement types and failed inference.
-  - [ ] Match `Type expected` for unknown types.
+  - [ ] Check `Type expected` in `array_static_bounds` and `class_operator4` (see also 2.3).
   - [x] Reject valueless variable initializers with the ordinary no-return diagnostic;
     preserve inferred scanner lookahead, typed declaration-name anchors and declaration
     recovery (2.1 prerequisite; [#466](https://github.com/CWBudde/go-dws/pull/466)).
-  - [ ] Match `Type could not be inferenced` for failed inference.
+  - [ ] Match `Type could not be inferenced` in `nil_type_inference` (six lines).
 - [ ] FOR loop-variable stops from upstream `ReadForTo`: `For loop control variable must be
   simple local variable`, `Integer expected` and `Variable expected` at the `:=`; the stop
   also cuts the `Empty FOR loop` hint (`for_var_usage3`, `for_var_usage4`, `for_loopvar1`; 1 each).
-- [ ] FOR STEP diagnostics.
-  - [ ] Establish constant-folding prerequisites for `for_step` and its optimized sibling.
-  - [ ] Match type/positivity sentences and anchors after folding is available.
+- [ ] `for_step` (distance 1) needs `Integer expected` at 4:20. Preserve `Expression expected`
+  at 6:20. Constant-folded positivity belongs to the [unscored optimized expectation](testdata/fixtures/README.md#expected-output-variants-that-are-not-scored).
 - [ ] Break/Continue/Exit diagnostics.
   - [ ] Match `break_continue` and `break_in_finally` with finally nesting explicit.
   - [ ] Match `exit_result6` while preserving compiler-stop behavior.
-- [ ] Remaining class declaration vocabulary — coordinate with Phase 3.
-  - [ ] Map emitting sites in `analyze_classes*.go` to the Phase 3 declaration/forward tasks.
-  - [ ] Close measured leftover sentence/anchor gaps without duplicating Phase 3 ownership.
+- [ ] Match circular inheritance diagnostics in `class_loop` and `class_circular`.
+  Phase 3 owns declaration, forward and implementation checks.
 - [ ] Other semantic, frontend, lexer, and shared error-builder sites.
   - [ ] Close incompatible-type pairs in `coalesce`, `in_typecheck1`, and `property_default1`;
     the named former task 1.2 fixtures are closed.
@@ -341,57 +299,21 @@ and shared `internal/errors` builders. Remeasure the shape worklist before each 
   - [ ] Anchor-only distance-1 gaps, message already right: `property_error7`,
     `record_recursive2`, `resourcestring1`/`3`, `loop_infinite`,
     `InnerClassesFail/sub_outside_scope`.
-  - [ ] Inventory remaining invented sentences and split each measured shape into a task.
-- [ ] Go-native sentence sweep, largest shape first. 107 failing `*Fail` fixtures still print a
-  go-native sentence; in 66 of them it is the only difference.
-  - Top shapes (2026-10-09):
-    - `implementation signature … does not match forward declaration` (10);
-    - `method X not declared in class` (7);
-    - `unary - requires numeric operand` (6);
-    - `circular inheritance detected` (4).
-  - Regenerate the list with `just fixture-report --in-scope --classify --shape-fixtures --shape-top 0`.
-  - Distance 1 (2026-10-10): `method2` (`Unknown name "Result"` at the LHS), `exit_result2`,
-    `inherited1`, `new_class2`/`5`, `new_array` (`unknown type`), `not_untyped`,
-    `method_implem2`, `class_loop`, `class_operator1`/`2`, `read_self`, `class_const1` and
-    `helper_error2` (each an extra go-native line).
+- [ ] Match unary numeric operand errors in `neg_type` and `plus_non_numeric` (six extra
+  lines across two fixtures). Reclassify before opening a further vocabulary batch.
+  The ten forward-signature lines affect only `declaration_mismatch1` and
+  `declaration_mismatch2` (3.3). Route undeclared methods to 3.2.
+- [ ] Inspect remaining one-line differences in `method2`, `exit_result2`, `inherited1`,
+  `new_array`, `not_untyped`, `class_operator1`/`2`, `class_const1` and
+  `HelpersFail/helper_error2`. Check the first divergent diagnostic before changing wording.
 
 ---
 
-## Phase 2 — Frontend structure: compile stops and property resolution
+## Phase 2 — Frontend structure and parser recovery
 
-**Why this phase was restructured (2026-10-09 review).** The former 2.1 started as four
-fixture-backed items (`const_record1`, `special_funcs1`/`at_integer`, `debugbreak`,
-`property_reintroduce1`/`2`). All of them pass, along with `const_record4`, `special_funcs5`,
-`SimpleScripts/property_reintroduce`, `inherited1` and `inherited5`. Even so, the subphase grew
-from 4 open items to 20, because each PR added context sub-items that no fixture asks for. Nine
-PRs (#463–#471) gained 9 fixtures in total, and five of them gained none. A review from four
-angles (architecture, fixture leverage, history, docs) found three structural causes:
-
-1. **One feature, one code path per AST shape.** Upstream handles compatibility brackets in a
-   single function, `ReadPropertyExpr` (`dwsCompiler.pas`), which consumes `()` only after it
-   knows the symbol is a property. That one function serves five callers: inherited,
-   unqualified name, property-program, member and helper access.
-   - In go-dws the parser fixes the node shape first. Every shape then needs its own pieces:
-     five analyzer entry points (`property_reintroduce.go`, `property_indexed_compat.go`,
-     `property_implicit_indexed.go`), four `SemanticInfo` maps (`pkg/ast/metadata.go`) and
-     three evaluator executors.
-   - So every new context costs a PR across four layers.
-2. **Compile stops are spread over five mechanisms:**
-   - the parser's `stopped()` checks;
-   - three different ways of handling truncated calls (`nil` / `Incomplete` / `DeferredCall`);
-   - the analyzer's `compileStopped` flag, which only skips end-of-program checks;
-   - a frontend chain that matches message strings, cuts by position and re-sorts
-     (`internal/frontend/result.go`);
-   - the lexer cutoff.
-
-   Upstream raises `ECompileError` and unwinds. Hard cases were deferred to "2.4's carrier",
-   which was never built.
-3. **No definition of done.** The "or a test through the real path" rule let contexts with no
-   fixture behind them become closable tasks. See the definition of done under **Rules**.
-
-**Ordering.** The fixture-backed work in 2.1 is complete. Do 2.2 before any further
-property-access work. 2.3 is independent: its items are S-sized one-offs that can run in
-parallel. 2.4 is not work, it is the parking list.
+The [October review](docs/history/progress-log-2026-10.md#2026-10-09--phase-2-restructured-plan-review)
+explains the split. The compile-stop model is in place. Parser recovery can proceed
+independently of property resolution. Keep new property contexts parked (2.4).
 
 ### 2.1 Compile-stop model — completed
 
@@ -400,11 +322,11 @@ reached prefixes, the analyzer raises real stops, and the frontend cuts later di
 per source. The last carrier fixes keep the handler check in `try_except1` and the interface
 check in `class_error4`; class aliases are accepted in typed handlers.
 
-Measured yield: +11 fixtures.
+Measured yield was **10 stable gains** and one variable result.
 - `missing_parenthesis1`, `block_unfinished2`, `except_error4`, `except_error5`, `enums8`,
   `params3`, `class_cast`, `try_except1` and `class_error4` in FailureScripts (320 → 329).
 - `HelpersFail/strict`.
-- `BuildScripts/init_order4`, which is order-dependent, so it is not ratcheted.
+- `BuildScripts/init_order4`, which became stable in 5.2a and is counted there.
 
 Design, current mechanisms and broader unmeasured targets:
 [`compile-stops.md`](docs/architecture/compile-stops.md). Shipped behavior and verification:
@@ -414,42 +336,46 @@ former tails without fixture demand remain parked there.
 
 ### 2.2 Property-access consolidation — M (refactor, no new behaviour)
 
-Prerequisite for any further property-access work, including the parked contexts in 2.4 and
-#472's open property-index children. **No new per-context file in `internal/semantic` or
-`internal/interp/evaluator` until this lands.**
+Upstream `ReadPropertyExpr` resolves the symbol before consuming compatibility brackets.
+Here the parser has already chosen the AST shape. Keep those shapes and converge at
+resolution. No new per-context files in the analyzer or evaluator.
 
-Acceptance for both tasks: every fixture and existing test is unchanged, and the listed
-per-context code is deleted.
+- [ ] Route method calls, calls, inherited access and both index-over-call paths through
+  one resolver. Normalize receiver, optional parentheses with positions, bracket groups
+  and access mode. Remove duplicate case hints, `Not a method` stops, compatibility hints,
+  write-only and object-reference checks from the semantic property files.
+- [ ] Replace the four property maps in `pkg/ast/metadata.go` with one resolved binding
+  carrying the descriptor, accessor owner, receiver, indices and selected declaration as
+  applicable. Migrate producers and consumers together. Keep declaration identity and
+  source positions intact.
+- [ ] Execute checked reads from that binding. Remove `implicit_property_read.go`,
+  `inherited_property_read.go` and `indexed_property_compat.go` after migrating callers.
+  Preserve single receiver evaluation and the unchecked lookup fallback.
+- [ ] Replace the `"__helper_receiver:"+T` type-name channel with explicit receiver metadata.
+  Verify helper dispatch and shadowing independently.
 
-- [ ] M One analyzer property resolver: a direct port of `ReadPropertyExpr`, for example
-  `resolveProperty(receiver, prop, ctx, postfix)`.
-  - It works on a normalised postfix view: an optional paren group with positions, the bracket
-    groups, and read vs. write.
-  - Thin adapters at the five shape entry points feed it: method call, call, inherited, and the
-    two index-over-call shapes.
-  - The duplicated sequence (case hint, `Not a method` stop, compatibility hint, write-only
-    check, object-reference check) lives only in the resolver.
-- [ ] M One resolved-member binding: `SemanticInfo` records `{Kind, Descriptor, AccessorOwner,
-  Receiver, Indices, SelectedDecl}` per node.
-  - It replaces the four per-shape maps.
-  - One evaluator executor consumes it. Delete `implicit_property_read.go`,
-    `inherited_property_read.go`, `indexed_property_compat.go` and the
-    `"__helper_receiver:"+T` type-name channel.
-  - The runtime-kind lookup remains only as the unchecked-mode fallback.
-  - Order: property reads, then writes. Overload selection (5.3) and record member shadows
-    (5.2 `Ord`) reuse the same binding afterwards.
+For each step compare the failure sets and run existing semantic and evaluator tests.
+Keep `property_reintroduce1`/`2`, `SimpleScripts/property_reintroduce` and
+`SimpleScripts/inherited1`/`inherited5` passing. Preserve existing writes. New write
+forms and unrelated overload rules are outside this refactor.
 
 ### 2.3 Fixture-backed parser gaps — S each
 
-Each item names its fixture; the measured distance is in parentheses. Remeasure first and work
-nearest-first.
+Both runners confirm twelve gains from [#472](https://github.com/CWBudde/go-dws/pull/472) on top of #474.
 
-**Open:**
-- [ ] `var`/`const` in property index parameters (`array_params1` 4, `array_params2` 8,
-  `Parameters expected`). [#472](https://github.com/CWBudde/go-dws/pull/472) is in progress on
-  this. Its non-fixture children follow the definition of done.
-- [ ] `Invalid Operands` for a bare-special operand (`special_funcs2`, 1).
-- [ ] `array of const` (`open_array`, 2).
+- [x] Property index `var`/`const` modes (`array_params1`/`2`) and `property_description1`.
+- [x] PropertyExpressionsFail accessor recovery (`missing_reader_bracket`,
+  `null_read_expression`, `null_write_expression`).
+- [x] Directive and declaration recovery (`export`, `end_implementation1`, `conditionals2.1`,
+  `FailureScripts/include_expr`, `include_incorrect`).
+- [x] Verify `SimpleScripts/enum_to_integer` through execution.
+
+**Independent checks** (line distance in parentheses)
+
+- [ ] `special_funcs2` (1) needs `Invalid Operands` at 1:12 for `low(PrintLn(''))`.
+  Preserve the case hint at 1:8.
+- [ ] `open_array` (2) needs `Type expected` at 3:18 and 5:53 for variable and result
+  types. Preserve alias and parameter forms and the unused-result hint.
 - [ ] `Dot "." expected` where the parser must know `TTest` is a class (`method_implem6`, 2).
 - [ ] `unexpected "@"` in the remaining contexts (`dyn_array3`, `field_init1`, `func_ptr6`, 2
   each). `SetOfFail/invalid_operand` already passes.
@@ -460,15 +386,7 @@ nearest-first.
 - [ ] `interface helper for T` (`HelpersFail/mixed_helper`, 3; together with 4.3).
 - [ ] `OF OBJECT expected` and legacy hints (`legacy_proc_of_object`, 9).
 - [ ] An empty `()` group is `Expression expected`, not an empty array literal
-  (`member_of_void1`, 1). Recheck after #472's `null_read_expression`, which has the same root.
-
-**Landing in [#472](https://github.com/CWBudde/go-dws/pull/472)** (remove after merge):
-- `export` directive;
-- `property_description1`;
-- `missing_reader_bracket`;
-- `null_read_expression`/`null_write_expression`;
-- `include_incorrect`;
-- `conditionals2.1`.
+  (`member_of_void1`, 1). Use `null_read_expression` as a passing control.
 
 **Owned elsewhere:**
 - `special_funcs3` (`Name "X" is reserved`) is in 3.2.
@@ -476,14 +394,13 @@ nearest-first.
 
 ### 2.4 Parked: no fixture demands it
 
-These are moved to [`known-divergences.md`](docs/decisions/known-divergences.md#behaviour-without-a-fixture-that-demands-it).
+See also [`known-divergences.md`](docs/decisions/known-divergences.md#behaviour-without-a-fixture-that-demands-it).
 Each reopens only with new evidence (a fixture, a user report, or an upstream test), and only
 after 2.2:
 
 - Reintroduced-property compatibility-bracket contexts beyond what has shipped:
   explicit, unqualified and inherited scalar reads, and named and unqualified indexed reads.
-  Named inherited indexed reads are landing in
-  [#472](https://github.com/CWBudde/go-dws/pull/472); they stay parked if #472 drops them.
+  Preserve named inherited indexed reads from #472.
   Parked:
   - bare `Prop[i]`;
   - `Obj()[i]` and other default-property postfixes;
@@ -505,36 +422,40 @@ after 2.2:
 
 ## Phase 3 — Declaration and class diagnostics
 
-Still the largest single family (FailureScripts, OverloadsFail, InterfacesFail). One subtask per
-message shape; counts are lines (fixtures).
+Counts below are missing lines (distinct fixtures) from the in-scope CLI report.
+A fixture may need more than one shape.
 
 ### 3.1 Method implementation tracking — M
 
-`Method "X" of class "Y" not implemented` 34 (15).
+`Method "X" of class "Y" not implemented` occurs 34 times across 13 failures.
 
-- [ ] S ⚠️ Key forward tracking per overload symbol, not per name, for classes
-  (`ClassType.ForwardedMethods`, `analyze_classes_decl.go`) and helpers together. Upstream's
-  `TStructuredTypeSymbol.CheckMethodsImplemented` (dwsSymbols.pas) tests each method symbol's own
-  executable, so an unimplemented overload is still reported, sorted by declaration position.
-  Measure the per-overload wording and anchor first.
-- [ ] S Remaining fixtures of the shape, including `new_class3` (the unimplemented `default`
-  constructor is never reported) and `constructor_no_name` (recovery must keep the nameless
-  constructor).
+- [ ] Start with `new_class3` and `constructor_no_name` (one line each). Check which
+  declarations survive recovery and when earlier errors suppress the end-of-program
+  checks in `analyzer.go`. Report reached methods in declaration order. Preserve true
+  compile stops and avoid extra lines in `inherited3` and `method_implem6`.
+- [ ] Unblock parsing of the `flags` parameter in `OverloadsFail/overloads_not_implem`.
+  Verify the four expected `Match` entries. Track implementation per declared overload
+  instead of clearing a whole `ClassType.ForwardedMethods` name. Compare upstream
+  `TStructuredTypeSymbol.CheckMethodsImplemented` and test a partially implemented set.
+- [ ] Recheck `OverloadsFail/hide_virtual` and `overload_missing` with 3.3. Separate
+  `record_missing_imple` from class checks. Reclassify remaining fixtures before
+  extending tracking to helpers.
 
 ### 3.2 Declaration shapes — S each
 
-- [ ] `Name "X" already exists` 20 (12).
-- [ ] `Name "X" is reserved` for special-function declaration names, including
-  DebugBreak variables, parameters, and global routines; preserve allowed dotted methods.
-- [ ] `Class reference expected` 11 (9); distance 1: `new_class4`, `class_operator5` (comparing
-  a class reference with an object).
-- [ ] Interface-list checks: `"X" is not an interface` and `Interface "X" already implemented`
-  (`class_error4`, `class_error5`).
+- [ ] `Name "X" already exists` 17 (10), including `params2` and `InterfacesFail/interface_redefine`.
+- [ ] `Name "X" is reserved` 6 (2), `classname_already_exists` and `special_funcs3`.
+  Preserve allowed dotted methods.
+- [ ] `Class reference expected` 6 (6). Start with `new_class2`/`4`/`5` and
+  `class_operator5` (one line each). Recheck `new_class1` and `HelpersFail/mixed_helper`.
+- [x] Reject a non-interface in the class interface list (`class_error4`,
+  [#474](https://github.com/CWBudde/go-dws/pull/474)).
+- [ ] `class_error5` needs the duplicate `IInterface` error at 1:41 before `Name expected` at 1:51.
 - [ ] `Previous declaration of class was not "partial"` (`partial_class2`), and the type-end stop
   before `already declared` (`unit_prefix4`).
 - [ ] `Class "X" isn't defined completely` 9 (7), and the `Interface` variant 4 (3).
-- [ ] `There is already a field with name "X"` 8 (4).
-- [ ] `"X" is not a method of class "Y"` 7 (4).
+- [ ] `There is already a field with name "X"` 6 (3).
+- [ ] `"X" is not a method of class "Y"` 7 (4), including `method_implem2`.
 
 ### 3.3 Overload and forward rules — M
 
@@ -561,34 +482,39 @@ DWScript reports something; go-dws compiles clean or says something else. Mostly
 single-fixture work; the per-suite list is in
 [`fail-suite-audit-2026-09.md`](docs/architecture/fail-suite-audit-2026-09.md).
 
-### 4.1 Array diagnostics — M
+### 4.1 Array diagnostics
 
-- [ ] M Separate `const` `array of Variant` from `array of const`; the analyzer currently tells
-  them apart by declared type name.
+- [x] Distinguish dynamic `const array of Variant` parameters from open `array of const`
+  for argument checks ([`open_array2`](testdata/fixtures/FailureScripts/open_array2.txt),
+  [semantic control](internal/semantic/call_argument_diagnostics_test.go)).
+- [ ] Refactor the representation separately. Carry open-array intent in the signature
+  and remove the declared-name comparison in `isOpenArrayOfConstParam`. Keep both
+  call behaviors unchanged. Invalid declaration sites in `open_array` belong to 2.3.
 
 ### 4.2 Builtin-call checks — S each
 
 - [ ] `internal_unsupported`: `Length`/`Low`/`High` want `Invalid argument type` (reuse the
   `Assigned` check); `Inc` wants `Integer expected`.
 - [ ] `special_funcs4`, `default_params4`: `Expression expected` for an empty trailing argument
-  (`Inc(i, )`, `Test(1, )`).
+  (`Inc(i, )`, `Test(1, )`). Check `OverloadsFail/overload_param_missing` on the same path.
 - [ ] `assign_untyped`: `Assignment's right-side-argument has no return type`, and
   `Cannot assign a value to the left-side argument` when assigning to a procedure name.
 - [ ] `assert`, `enum_byname`: `Boolean expected` anchored at the argument, not the call;
-  `enum_byname` also wants `String expected`.
+  both need `String expected`. Preserve the final `")" expected` at 5:16 in `assert`.
 - [ ] `lazy_func_ptr`: `Lazy parameter cannot be a function pointer`.
 - [ ] `contracts_error2`: builtins must resolve inside a `require` clause.
-- [ ] Measure parenthesized `SizeOf` forms and supply the missing call support;
-  `SizeOf(Integer)` currently reports unknown name, while bare punctuation is closed in the former 2.1.
-- [ ] Validate Default type/alias, case-insensitive type-name, and value-argument forms;
-  aliases/lowercase types currently fail, and `Default(I)` returns nil for an Integer value.
+- [ ] `default_func1` must accept `Default(Integer)` and `Default(123)` and reject
+  only `Default()` at 3:18. ⚠️ Measure alias, lowercase and variable forms separately.
+- [ ] ⚠️ Reproduce the upstream [SizeOf test](testdata/fixtures/UCornerCasesTests.pas#L2573-L2583)
+  through the real compile/run path (integer, string, two-slot array yield `112`).
+  Establish a scored target before extending parenthesized calls.
 
-### 4.3 HelpersFail — S
+### 4.3 HelpersFail — five failures
 
-- [ ] Record the `for` keyword's position on `ast.HelperDecl` (`internal/parser/helpers.go`); all
-  six anchors of `mixed_helper` and `helper_of_delegate` are the `for` token.
-- [ ] Add an `IsInterfaceHelper` flag and the helper-kind checks (`mixed_helper`; needs 2.3's
-  `interface helper for T`).
+- [ ] Retain the `for` token on `ast.HelperDecl` and check helper kinds. Verify all five
+  anchors across `helper_of_delegate` and `mixed_helper` (the latter needs 2.3).
+- [ ] Check `Parameters expected` in `function_helper` and both invalid type uses
+  in `helper_as_type`. The one-line `helper_error2` gap belongs to 1.8.
 
 ### 4.4 Other FailureScripts validations — S each
 
@@ -607,72 +533,140 @@ single-fixture work; the per-suite list is in
   delegate), `enum_scoped2` (`Flags enumerations cannot have user values`).
 - [ ] Remaining silent FailureScripts fixtures from the audit; distance 1: `class_var_dyn1`/`2`,
   `external3`, `sealed`, `string_set`, `method1`, `method_implem7`.
+- [ ] Other silent failures include `method_implem8`, `ord`, `property_compound`,
+  `readonly_field` (two lines each), `proc_with_result` (three) and
+  `constructor_on_instance` (four). Check property paths after 2.2.
 
-### 4.5 Per-suite sweeps — M
+### 4.5 Per-suite checks — one family at a time
 
-Take each suite to zero after Phases 1–3 have landed, one-line near misses first
-(`just fixture-report --in-scope --classify --category <Cat> --list-fails`).
+Start with the listed examples. Rerun the whole category after each family and close
+its checkbox at zero failures. Reuse earlier fixes before adding suite-specific checks.
 
-- [ ] InterfacesFail, including explicit class-to-interface implementation checks
-  (`interface_inheritence1`: implementing a derived interface does not implicitly
-  declare its base interface on the class).
-- [ ] OverloadsFail.
-- [ ] GenericsFail — includes `implem_mismatch1`'s `T expected but u found` for a mismatched
-  out-of-line type-parameter name (substitution is positional today).
-- [ ] PropertyExpressionsFail.
-- [ ] JSONConnectorFail.
-- [ ] LambdaFail.
-- [ ] OperatorOverloadFail.
-- [ ] AssociativeFail, AttributesFail, InnerClassesFail.
+- [ ] InterfacesFail (9). Start with `interface_inheritence1` (implementing a derived
+  interface does not declare its base), `implement_interface1`, `intf_forwarded_not_implem1`,
+  `method_decl_syntax1` and `partial_declaration2`.
+- [ ] OverloadsFail (11). Check `func_ptr_overload`, then revisit after 3.1, 3.3 and 4.2.
+- [ ] GenericsFail (7). Start with `array1-2`. Check positional substitution against
+  `implem_mismatch1` (`T expected but u found` for the out-of-line parameter name).
+- [ ] PropertyExpressionsFail (4). Check `interface_property_auto_field`, `read_self`,
+  `expr_write_readonly_property` and `external_class`.
+- [ ] JSONConnectorFail (6). Start with `coalesce_typ` and isolate silent checks.
+- [ ] LambdaFail (6). Separate `no_arrow` and `no_begin` from capture and scope checks.
+- [ ] OperatorOverloadFail (2). Compare `operator_overload5` and `operator_overload6`.
+- [ ] AssociativeFail (2). Handle `delete` and `syntax1` independently.
+- [ ] AttributesFail (2). Check name resolution in `attribute_incorrect1` alongside 2.3's
+  `attribute_incorrect2` recovery.
+- [ ] InnerClassesFail (1). Verify the `sub_outside_scope` anchor from 1.8.
 
 ---
 
 ## Phase 5 — Execution suites
 
-In-scope failures in the suites that run a program (SimpleScripts, BuildScripts, ArrayPass, a few
-elsewhere). All previously triaged groups are closed; what remains is untriaged.
+### 5.1 Triage — completed 2026-12-12
 
-### 5.1 Triage — S
+The CLI comparison below groups the first observed mismatches across the four failing
+execution suites.
+Treat the descriptions as starting points. Recheck full output after the first fix.
 
-- [ ] Run `just fixture-report --in-scope --classify --list-fails` over the execution suites,
-  record the first blocker per fixture, and group them into tasks below (replace this list).
+### 5.2a BuildScripts — 37 failures
 
-### 5.2 Fix groups — sized after 5.1
+- [x] Stabilize initialization and reverse finalization in `init_order1`–`5` and preserve
+  `init_order6` ([verification](docs/history/progress-log-2026-12.md)).
+- [ ] **Driver output.** `ctx_main` and `scope_isolation` produce the right diagnostic but
+  lack the `Errors >>>>` header. Compare harness and CLI framing before editing semantics.
+- [ ] **Cycles.** Distinguish the illegal cycle in `circular_dependency1` from legal
+  dependencies in `circular_dependency2`, `circular_dependency3`, `cross_dependency1`,
+  `cross_dependency2`, `cross_dependency3`, `cross_dependency4`,
+  `helper_test2` and `helper_test3`.
+  Recheck `ImplementInWrongUnit` after loading succeeds.
+- [ ] **Unit discovery.** Match direct and transitive missing-unit diagnostics in
+  `missing_unit1`, `missing_unit2` and `unit_namespace_error2`. Check filename case before resolving
+  overloads in `overload_scope_simple` and `overload_scope_chain`.
+- [ ] **Names and aliases.** Parse dotted headers in `unit_alias_deprecated`,
+  `unit_namespace1` and `unit_namespace_error1`. Resolve qualified names in
+  `dotted_test`, `unit_prefix` and `empty_test`. Anchor `InvalidDottedName` at the dot.
+- [ ] **Unit diagnostics.** Keep source filenames and recovery order in `sections_test`,
+  `use_unfinished_directive`, `simple2` and `subproc_in_implementation`.
+- [ ] **Exports and storage.** Resolve missing declarations in `UnitMain`,
+  `UnitWithImplemVarMain` and `partial_class`. Check variable identity in `implem_variable`
+  and read-only resources in `resourcestring`.
+- [ ] **Scope.** Check visibility in both directions (`scope_to_main`, `scope_to_unit`),
+  dispatch in `scope_class` and imported helper lookup in `helper_test4` (1.6).
 
-- [ ] BuildScripts drivers.
-  - [ ] Make `init_order1`/`init_order2`/`init_order4`/`init_order5` initialization/finalization ordering deterministic;
-    their varying passes must not raise the stable BuildScripts baseline.
-- [ ] SimpleScripts.
-- [ ] ArrayPass.
-- [ ] Remaining categories.
-  - [ ] Allow direct calls through function-pointer record class variables and
-    properties (`R.Stored()` / `R.Factory()`); capturing the pointer into a
-    compatible variable already works.
-  - [ ] Preserve record member shadows of builtin names during bare-body execution;
-    `Ord` inside another record method compiles but invokes the ordinary builtin.
+### 5.2b ArrayPass — 12 failures
 
-### 5.3 Expected-type overload resolution — M
+- [ ] Compare nil and routine identity for `in` in `array_in_func_ptr` and
+  `array_in_func_ptr2`. Each misses one output line.
+- [ ] Restore the conversion error for `array_insert_var_in_float` (one line).
+- [ ] Check search results in `array_index_of` and `array_index_of_static`.
+- [ ] Separate parsing in `array_add_subclass` from type compatibility in
+  `array_assign_subclass`, `dynamic_array_assign` and callback typing in `array_map`.
+- [ ] Check enum bounds in `array_static_enum_index` alongside `SimpleScripts/const_array4`.
+- [ ] Trace runtime element typing in `array_of_metaclass` and write-only property
+  handling in `array_properties2` (after 2.2).
 
-- [ ] Return type is not part of overload identity (`types.SignaturesEqual`), so an expected type
-  can only be a last-resort tie-break. Resolving it in the analyzer alone would let the evaluator
-  pick a different overload at run time (`evaluator.ResolveOverloadMultiple` has no expected-type
-  channel). Either pass the call site's expected type to the evaluator or have it reuse the
-  analyzer's choice via `ast.SemanticInfo`. The note sits at the dispatch in
-  `internal/semantic/analyze_expressions.go`.
+### 5.2c SimpleScripts — 43 failures
+
+- [ ] **One-line output gaps.** Preserve the blank line in `print_multi_args`, resolve
+  `EDelphi` in `exception_scoping` and trace the missing `hello` in
+  `clear_ref_in_constructor assignment` and `clear_ref_in_destructor`.
+- [ ] **Declarations.** Check visibility and class receivers in `class_scoping1`,
+  `class_self`, `oop` and `static_class_array`. Compare hints in `nested_declarations`
+  and `ifthenelse_optimize3`.
+- [ ] **Constructors.** Check overload hints and abstract construction in
+  `constructor_overload`, `inherited_constructor` and `new_class2`. Trace runtime
+  receivers in `virtual_constructor` and `virtual_constructor2` and nil assignment in `nil_meta_parameter`.
+- [ ] **Properties after 2.2.** Check class storage in `class_const_as_prop`,
+  `class_var_as_prop` and `class_property`. Separate parsing in `property_of_as` from
+  receiver and name lookup in `property_sub_default`, `method_with_name_of_prop`
+  and `var_param_rec_method`.
+- [ ] **Callable values.** Investigate invocation before member access or argument
+  checking in `default_parameters` and `exception_nested_call2`. Check operand typing
+  in `func_ptr_field_no_param` and duplicate declarations in `func_ptr_property`.
+- [ ] **Parsing and constants.** Inspect `++` recovery in `plus_plus_minus_minus`, name
+  parsing in `ifthenelse_optimize2`, and constant evaluation in `consts_expr`.
+  Check `Defined` in `defined` and integer `Low` in `for_step_overflow`.
+- [ ] **Conversions.** Trace Variant handling in `ord`, `variants_casts`,
+  `variants_is_bool` and `variants_strict`. Check argument coercion in `params_autocast`,
+  addition in `class_operator3` and cast severity in `oop_is_as`.
+- Also counted here are `const_array4` (5.2b) and three [known divergences](docs/decisions/known-divergences.md)
+  (`for_in_str`, `for_in_str2`, `SimpleScripts/include_expr`). Keep those three parked.
+
+### 5.2d Memory — six failures
+
+This dependency belongs before the Phase 6 gate. Without it Memory stays at 7/13.
+The target is upstream script output. GC timing and Delphi leak counters stay excluded.
+
+- [ ] Reproduce the host setup in [UMemoryTests.pas](testdata/fixtures/UMemoryTests.pas) for both runners. Register
+  `TExposedClass` in the fixture environment and verify `external` first.
+- [ ] Check host cleanup (`OnCleanUp`) and reference behavior in `external_selfref`,
+  `external_cycle` and `external_bidicycle`.
+- [ ] Verify constructor exceptions with `TExposedBoomClass` and the exposed base
+  in `external_constructor_exception` and `external_constructor_exception2`.
+
+### 5.3 Measurement before dispatch changes
+
+- [ ] ⚠️ Find a failing call where an expected type breaks an argument-ranking tie.
+  Keep `OverloadsFail/overload_simple` ambiguous (3.3). Return type is outside
+  `types.SignaturesEqual`. If upstream evidence requires a tie-break, record the
+  chosen declaration in `ast.SemanticInfo` for checked execution. Verify the evaluator
+  executes that declaration, since `ResolveOverloadMultiple` has no expected-type input.
+- [ ] ⚠️ Locate corpus failures for direct record function-pointer calls (`R.Stored()`,
+  `R.Factory()`) and record methods shadowing `Ord`. The current `SimpleScripts/ord`
+  failure involves a Variant. Keep these contexts separate from that fix.
 
 ---
 
 ## Phase 6 — Gated
 
-Gate: **every in-scope fixture category ≥ 80 %** (harness and CLI). Do not start before.
+Gate closed. Every scored in-scope category must reach **≥80%** in both runners
+(`5 × passed ≥ 4 × scored`). This is a review threshold. Explicit exclusions remain
+in force unless their decision documents change.
 
 - ⏸️ **Bytecode VM decision.** Kept in tree, unmaintained, opt-in and labeled experimental
   (`run --bytecode`, `dwscript compile`, `pkg/dwscript.CompileModeBytecode`). Decide delete vs.
   rebuild; a rebuild must use `internal/builtins` and `internal/interp/runtime` values, not the
   current fork. See [`bytecode-vm.md`](docs/decisions/bytecode-vm.md).
-- ⏸️ **Host-registered external classes** for the six `Memory/external*` fixtures: upstream's
-  `SetUp` registers `TExposedClass` and `TExposedBoomClass` with host-side constructors and an
-  `OnCleanUp` hook (`UMemoryTests.pas`).
 - ⏸️ Host-library bindings (DB, Crypto, COM, Graphics, Web, Tabular, TimeSeries, DOM, Linq):
   [`out-of-scope.md`](docs/decisions/out-of-scope.md).
 - ⏸️ Sandbox / capabilities model (`AllowFileRead`, `AllowHTTP`, memory/time limits): design in
@@ -690,7 +684,10 @@ Gate: **every in-scope fixture category ≥ 80 %** (harness and CLI). Do not sta
 just fixture-report                                      # CLI ground truth (rebuilds bin/dwscript first)
 just fixture-report --in-scope --classify --list-fails   # distance-to-passing per failure
 just fixture-report --category SimpleScripts --list-fails
-go test ./internal/interp -run TestDWScriptFixtures -v   # Go harness (what CI gates on)
-FIXTURE_LIST_FAILS=1 go test ./internal/interp -run TestDWScriptFixtures -v
+go test -count=1 ./internal/interp -run TestDWScriptFixtures -v   # Go harness (what CI gates on)
+FIXTURE_LIST_FAILS=1 go test -count=1 ./internal/interp -run TestDWScriptFixtures -v
+just fixture-report --in-scope --classify --shape-fixtures --shape-top 0
+FIXTURE_LIST_FAILS=1 go test -count=12 ./internal/interp -run '^TestDWScriptFixtures$/^BuildScripts$' -v
+just fixture-report --category BuildScripts --list-fails # repeat and compare names
 just fixture-update                                      # regenerate TEST_STATUS.md, ratchet baselines
 ```

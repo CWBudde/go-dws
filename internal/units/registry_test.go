@@ -3,6 +3,7 @@ package units
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -430,24 +431,9 @@ func TestComputeInitializationOrder(t *testing.T) {
 			t.Fatalf("ComputeInitializationOrder() failed: %v", err)
 		}
 
-		// A must come first, D must come last
-		// B and C can be in any order (both depend only on A)
-		if len(order) != 4 {
-			t.Fatalf("Expected 4 units, got %d", len(order))
-		}
-
-		if order[0] != "A" {
-			t.Errorf("Expected 'A' first, got '%s'", order[0])
-		}
-
-		if order[3] != "D" {
-			t.Errorf("Expected 'D' last, got '%s'", order[3])
-		}
-
-		// B and C should be in the middle (positions 1 and 2)
-		middleUnits := map[string]bool{order[1]: true, order[2]: true}
-		if !middleUnits["B"] || !middleUnits["C"] {
-			t.Errorf("Expected B and C in middle positions, got %v", order[1:3])
+		// B and C become ready together when A finishes.
+		if want := []string{"A", "C", "B", "D"}; !slices.Equal(order, want) {
+			t.Fatalf("order = %v, want %v", order, want)
 		}
 	})
 
@@ -467,9 +453,21 @@ func TestComputeInitializationOrder(t *testing.T) {
 			t.Fatalf("ComputeInitializationOrder() failed: %v", err)
 		}
 
-		// All units can be in any order
-		if len(order) != 3 {
-			t.Fatalf("Expected 3 units, got %d", len(order))
+		if want := []string{"C", "B", "A"}; !slices.Equal(order, want) {
+			t.Fatalf("order = %v, want %v", order, want)
+		}
+
+		clone := registry.CloneForExecution()
+		registry.UnregisterUnit("b")
+		if err := registry.RegisterUnit("B", unitB); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := registry.ComputeInitializationOrder(); err != nil || !slices.Equal(got, []string{"B", "C", "A"}) {
+			t.Fatalf("after re-registration: order = %v, err = %v", got, err)
+		}
+		registry.Clear()
+		if got, err := clone.ComputeInitializationOrder(); err != nil || !slices.Equal(got, order) {
+			t.Fatalf("clone order = %v, err = %v, want %v", got, err, order)
 		}
 	})
 
