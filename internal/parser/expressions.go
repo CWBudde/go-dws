@@ -381,14 +381,8 @@ func (p *Parser) parseExpressionList() []ast.Expression {
 		if nextToken.Type == lexer.COMMA {
 			p.cursor = p.cursor.Advance() // consume comma
 
-			// Check for trailing comma before terminator
-			nextToken = p.cursor.Peek(1)
-			if nextToken.Type == lexer.RPAREN {
-				p.cursor = p.cursor.Advance() // consume terminator
-				break
-			}
-
-			// Advance to next expression
+			// A comma requires another expression. Let parseExpression report
+			// the usual compiler stop if the next token is ')'.
 			p.cursor = p.cursor.Advance()
 
 			// Parse next expression
@@ -464,7 +458,7 @@ func (p *Parser) parseGroupedExpression() ast.Expression {
 			recordLit.Fields = append(recordLit.Fields, field)
 
 			// Check if we should continue to next field
-			shouldContinue, ok := p.advanceToNextItem(lexer.RPAREN)
+			shouldContinue, ok := p.advanceToNextItem(lexer.RPAREN, true)
 			if !ok {
 				return nil
 			}

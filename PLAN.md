@@ -8,8 +8,8 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Close small, related diagnostic gaps.** Start with empty trailing arguments (4.2),
-   then the duplicate interface (3.2). Verify each group separately.
+1. **Check duplicate interfaces (3.2).** Start with the missing `IInterface` error in
+   `class_error5` and preserve the later `Name expected` diagnostic.
 2. **Tackle method checks (3.1)** starting with the two missing final diagnostics.
    Consolidate property resolution (2.2) before extending it.
 3. **Work by fixture family across phases.** Use 4.5 to pick the next small suite. ArrayPass
@@ -17,23 +17,23 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ### Compatibility snapshot · 2026-12-12
 
-The CLI and Go harness agree on **1,454 of 1,795** scored in-scope fixtures
-(341 failed, 26 skipped). The [December fixes](docs/history/progress-log-2026-12.md)
-added five stable BuildScripts passes and four FailureScripts passes.
+The CLI and Go harness agree on **1,457 of 1,795** scored in-scope fixtures
+(338 failed, 26 skipped). The [December fixes](docs/history/progress-log-2026-12.md)
+added five stable BuildScripts passes, six FailureScripts passes and one OverloadsFail pass.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 341 / 529 | 136 | 188 |
+| FailureScripts | 343 / 529 | 134 | 186 |
 | BuildScripts | 12 / 49 | 33 | 37 |
 | Memory | 7 / 13 | 5 | 6 |
 | ArrayPass | 103 / 115 | 1 | 12 |
 | SimpleScripts | 400 / 443 | 0 | 43 |
 
-The eleven remaining `*Fail` suites (4.3–4.5) need 51 of their 55 failures fixed to
-reach 90% in each. Across all categories that means **226 additional stable passes**
+The eleven remaining `*Fail` suites (4.3–4.5) need 50 of their 54 failures fixed to
+reach 90% in each. Across all categories that means **223 additional stable passes**
 in the right suites. Exact diagnostic parity is a separate, higher target.
 
-Of the **243** compile-only failures, 81 differ by one line and 32 produce no diagnostics.
+Of the **240** compile-only failures, 78 differ by one line and 30 produce no diagnostics.
 The one-line and empty sets overlap. A line edit can mean a missing check, a misplaced stop or a wrong
 anchor. The classifier's `Sole` column counts diagnostics-only failures with one shape on that
 side of the diff. Use the distance list for one-line failures.
@@ -390,7 +390,6 @@ Both runners confirm twelve gains from [#472](https://github.com/CWBudde/go-dws/
 
 **Owned elsewhere:**
 - `special_funcs3` (`Name "X" is reserved`) is in 3.2.
-- `special_funcs4` (`Inc(i, )`) is in 4.2.
 
 ### 2.4 Parked: no fixture demands it
 
@@ -491,12 +490,13 @@ single-fixture work; the per-suite list is in
   and remove the declared-name comparison in `isOpenArrayOfConstParam`. Keep both
   call behaviors unchanged. Invalid declaration sites in `open_array` belong to 2.3.
 
-### 4.2 Builtin-call checks — S each
+### 4.2 Call and builtin checks — S each
 
 - [ ] `internal_unsupported`: `Length`/`Low`/`High` want `Invalid argument type` (reuse the
   `Assigned` check); `Inc` wants `Integer expected`.
-- [ ] `special_funcs4`, `default_params4`: `Expression expected` for an empty trailing argument
-  (`Inc(i, )`, `Test(1, )`). Check `OverloadsFail/overload_param_missing` on the same path.
+- [x] Report `Expression expected` at the closing parenthesis after a trailing comma in
+  `special_funcs4`, `default_params4` and `OverloadsFail/overload_param_missing`
+  ([verification](docs/history/progress-log-2026-12.md)).
 - [ ] `assign_untyped`: `Assignment's right-side-argument has no return type`, and
   `Cannot assign a value to the left-side argument` when assigning to a procedure name.
 - [ ] `assert`, `enum_byname`: `Boolean expected` anchored at the argument, not the call;
@@ -545,7 +545,7 @@ its checkbox at zero failures. Reuse earlier fixes before adding suite-specific 
 - [ ] InterfacesFail (9). Start with `interface_inheritence1` (implementing a derived
   interface does not declare its base), `implement_interface1`, `intf_forwarded_not_implem1`,
   `method_decl_syntax1` and `partial_declaration2`.
-- [ ] OverloadsFail (11). Check `func_ptr_overload`, then revisit after 3.1, 3.3 and 4.2.
+- [ ] OverloadsFail (10). Check `func_ptr_overload`, then revisit after 3.1 and 3.3.
 - [ ] GenericsFail (7). Start with `array1-2`. Check positional substitution against
   `implem_mismatch1` (`T expected but u found` for the out-of-line parameter name).
 - [ ] PropertyExpressionsFail (4). Check `interface_property_auto_field`, `read_self`,

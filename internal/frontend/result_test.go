@@ -1493,3 +1493,14 @@ end;`
 		}
 	}
 }
+
+func TestCompile_TrailingCallComma(t *testing.T) {
+	for _, name := range []string{"special_funcs4", "default_params4", "../OverloadsFail/overload_param_missing"} {
+		t.Run(name, func(t *testing.T) {
+			assertDiagnostics(t, fixtureSource(t, name+".pas"), name+".pas", fixtureExpectation(t, name+".txt"))
+		})
+	}
+	t.Run("default omitted without a comma", func(t *testing.T) {
+		assertDiagnostics(t, "procedure P(A: Integer; B: Integer = 2); begin end; P(1);", "default.pas", nil)
+	})
+}

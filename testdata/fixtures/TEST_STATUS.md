@@ -11,10 +11,10 @@
 |---|---|
 | Categories | 61 |
 | Fixtures (total) | 2041 |
-| Passed | 1454 |
-| Failed | 560 |
+| Passed | 1457 |
+| Failed | 557 |
 | Skipped (no applicable expectation) | 27 |
-| **Scored pass rate** | **72%** (1454/2014) |
+| **Scored pass rate** | **72%** (1457/2014) |
 
 ## Per-category
 
@@ -40,7 +40,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | DelegateLib | 14 | 0 | 13 | 1 | 0% |
 | EncodingLib | 12 | 12 | 0 | 0 | 100% |
 | External | 1 | 0 | 0 | 1 | 0% |
-| FailureScripts | 542 | 341 | 188 | 13 | 64% |
+| FailureScripts | 542 | 343 | 186 | 13 | 65% |
 | FunctionsByteBuffer | 19 | 19 | 0 | 0 | 100% |
 | FunctionsDebug | 3 | 3 | 0 | 0 | 100% |
 | FunctionsFile | 15 | 0 | 15 | 0 | 0% |
@@ -73,7 +73,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | Memory | 13 | 7 | 6 | 0 | 54% |
 | OperatorOverloadFail | 6 | 4 | 2 | 0 | 67% |
 | OperatorOverloadPass | 8 | 8 | 0 | 0 | 100% |
-| OverloadsFail | 14 | 3 | 11 | 0 | 21% |
+| OverloadsFail | 14 | 4 | 10 | 0 | 29% |
 | OverloadsPass | 39 | 39 | 0 | 0 | 100% |
 | PropertyExpressionsFail | 10 | 6 | 4 | 0 | 60% |
 | PropertyExpressionsPass | 19 | 19 | 0 | 0 | 100% |

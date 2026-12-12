@@ -33,3 +33,17 @@ The step type error remains recoverable, preserving the later missing expression
 After #472 merged, both runners agreed on 1,450 passes before this change and
 1,454 afterward. Only `FailureScripts/for_var_usage3`, `for_var_usage4`, `for_loopvar1`
 and `for_step` changed. The FailureScripts floor rose from 337 to 341.
+
+## 2026-12-12 — Missing trailing call arguments (PLAN 4.2)
+
+The parser accepted a trailing comma in both ordinary argument lists and calls
+whose first identifier could introduce a record field. Both paths now require
+an expression after the comma. The compiler stops at the closing parenthesis
+and retains completed arguments on the truncated call. Record literals still
+accept trailing separators.
+
+The CLI and Go harness agreed on 1,457 in-scope passes and 338 failures. Only
+`FailureScripts/special_funcs4`, `FailureScripts/default_params4` and
+`OverloadsFail/overload_param_missing` changed. The first fixture preserves the
+earlier string diagnostic and suppresses the later directive error. The fixture
+floors rose from 341 to 343 for FailureScripts and from 3 to 4 for OverloadsFail.

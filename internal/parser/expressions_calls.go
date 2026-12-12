@@ -230,7 +230,7 @@ func (p *Parser) parseArgumentsOrFields(end lexer.TokenType) ([]*ast.FieldInitia
 		}
 
 		// Check if we should continue to next item
-		shouldContinue, ok := p.advanceToNextItem(end)
+		shouldContinue, ok := p.advanceToNextItem(end, allHaveColons)
 		if !ok {
 			return items, false
 		}
@@ -322,16 +322,16 @@ func (p *Parser) parseSingleArgumentOrField() (*ast.FieldInitializer, bool) {
 // - ok: true if no error occurred
 // PRE: cursor is at current item
 // POST: cursor is at next item (if shouldContinue), or at terminator (if !shouldContinue)
-func (p *Parser) advanceToNextItem(end lexer.TokenType) (bool, bool) {
+func (p *Parser) advanceToNextItem(end lexer.TokenType, allowTrailingSeparator bool) (bool, bool) {
 	nextToken := p.cursor.Peek(1)
 
 	// Check for separator (comma or semicolon)
 	if nextToken.Type == lexer.COMMA || nextToken.Type == lexer.SEMICOLON {
 		p.cursor = p.cursor.Advance() // consume separator
 
-		// Check for trailing separator before terminator
-		nextToken = p.cursor.Peek(1)
-		if nextToken.Type == end {
+		// Record fields allow a trailing separator. Positional calls must
+		// parse the next argument even when the next token is a closer.
+		if allowTrailingSeparator && p.cursor.Peek(1).Type == end {
 			p.cursor = p.cursor.Advance() // consume terminator
 			return false, true
 		}

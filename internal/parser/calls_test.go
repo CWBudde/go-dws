@@ -79,13 +79,17 @@ func TestCallExpressionWithStringArgument(t *testing.T) {
 	}
 }
 
-// TestCallExpressionTrailingComma validates parsing of trailing commas.
 func TestCallExpressionTrailingComma(t *testing.T) {
 	input := "Foo(1, 2,);"
 
 	p := testParser(input)
 	program := p.ParseProgram()
-	checkParserErrors(t, p)
+	if errs := p.Errors(); len(errs) != 1 || !errs[0].Stop || errs[0].Message != "Expression expected" || errs[0].Pos.Column != 10 {
+		t.Fatalf("want Expression expected stop at closing parenthesis, got %v", errs)
+	}
+	if len(program.Statements) != 1 {
+		t.Fatalf("want partial call, got %d statements", len(program.Statements))
+	}
 
 	stmt, ok := program.Statements[0].(*ast.ExpressionStatement)
 	if !ok {
@@ -97,6 +101,9 @@ func TestCallExpressionTrailingComma(t *testing.T) {
 		t.Fatalf("expression is not ast.CallExpression. got=%T", stmt.Expression)
 	}
 
+	if !call.Truncated {
+		t.Fatal("call with missing argument should be truncated")
+	}
 	if len(call.Arguments) != 2 {
 		t.Fatalf("wrong number of arguments. got=%d", len(call.Arguments))
 	}

@@ -72,6 +72,11 @@ still require a body. Interface method headers reject ordinary routine directive
 with an enclosing `END expected` stop; member, forward, external and unit-interface
 bodyless declarations retain their own contexts.
 
+To use a trailing parameter’s default, omit the argument and its comma. For
+example, if the second parameter has a default, `Test(1)` uses it. Writing
+`Test(1, )` stops compilation with `Expression expected` at the closing parenthesis.
+The same rule applies to builtins such as `Inc` and to overloaded routines.
+
 A lone explicitly overloaded forward can coexist with a new overload whose
 parameter types differ. The new overload can use `export`; a later implementation
 of the original signature needs no repeated `overload`. Only the selected forward
