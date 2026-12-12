@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/cwbudde/go-dws/internal/semantic"
+	"github.com/cwbudde/go-dws/pkg/printer"
 )
 
 // TestCompile_RoutineDeclarationDiagnostics pins DWScript's exact sentences,
@@ -347,5 +348,36 @@ end;`, "", []string{
 		if got := Compile(source, "", semantic.HintsLevelDisabled).DiagnosticStrings(); len(got) != 0 {
 			t.Fatalf("hints disabled: %v", got)
 		}
+	})
+}
+
+func TestCompile_ExternalPropertyDirective(t *testing.T) {
+	t.Run("named directive retained", func(t *testing.T) {
+		const source = "function Item(i: Integer): String; external 'it''s' property;"
+		result := Compile(source, "", semantic.HintsLevelPedantic)
+		if got := result.DiagnosticStrings(); len(got) != 0 {
+			t.Fatal(got)
+		}
+		rendered := printer.New(printer.DefaultOptions()).Print(result.Program)
+		if !strings.Contains(rendered, "external 'it''s' property;") {
+			t.Fatalf("lost external property directive in %q", rendered)
+		}
+		assertDiagnostics(t, rendered, "", nil)
+	})
+	t.Run("fixture", func(t *testing.T) {
+		assertDiagnostics(t, fixtureSource(t, "external_property.pas"), "", fixtureExpectation(t, "external_property.txt"))
+	})
+	t.Run("grouped parameters and missing result", func(t *testing.T) {
+		assertDiagnostics(t, "procedure P(a,b: Integer); external 'host'\n  property;\nprocedure Q; external;", "", []string{
+			"Syntax Error: External properties require a type [line: 2, column: 3]",
+			"Syntax Error: External properties can only have zero or one argument [line: 2, column: 3]",
+		})
+	})
+	t.Run("zero or one parameter", func(t *testing.T) {
+		assertDiagnostics(t, `function Count: Integer; external property;
+function Item(i: Integer): String; external 'value' property;
+type THost = class external
+  function Number: Integer; external property;
+end;`, "", nil)
 	})
 }

@@ -8,35 +8,33 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Close the five-pass gap in FailureScripts (4.4).** Start with
-   `property_error11` and `external_property`. Both have short diagnostic
-   lists and precise declaration anchors. Then check `property_error2`,
-   `property_unused` and `func_toomanyargs` against the existing controls.
-2. **Register the Memory test host (5.2d).** Share the fixture environment
-   across both runners. Verify `external` before tackling object cleanup and
-   constructor exceptions. Keep Delphi leak counters outside the Go gate.
+1. **Register the Memory test host (5.2d).** Share the fixture environment
+   across both runners. Verify `external` first.
+2. **Check cleanup and constructor exceptions (5.2d).** Compare script
+   output for self-references and cycles before testing the two throwing
+   constructors. Keep Delphi leak counters outside the Go gate.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,696 of 1,795** scored in-scope fixtures, with 99 failures
+Both runners agree on **1,702 of 1,795** scored in-scope fixtures, with 93 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 239 new passes since the trailing comma fix and no lost passes.
-The combined pass rate has reached 90%. Three suites remain below 90% individually.
+found 245 new passes since the trailing comma fix and no lost passes.
+The combined pass rate is 94.8%. Two suites remain below 90% individually.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 472 / 529 | 5 | 57 |
+| FailureScripts | 478 / 529 | 0 | 51 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | Memory | 7 / 13 | 5 | 6 |
 | ArrayPass | 115 / 115 | 0 | 0 |
 | SimpleScripts | 412 / 443 | 0 | 31 |
 
 LambdaFail is the only `*Fail` suite with failures (4.5). It needs all
-five remaining cases for 90%. Across all categories that means **15
+five remaining cases for 90%. Across all categories that means **10
 additional stable passes** in the right suites. Exact diagnostic parity
 remains a separate goal.
 
-Of **62** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
+Of **56** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -423,15 +421,16 @@ parameters and helper names used as types.
 - [x] [Stop at a write-only receiver](docs/history/progress-log-2026-12.md#class-storage-property-recovery-and-casts)
   before `.` or `[` in a statement target (`property_write5`). Preserve the original
   accessor diagnostics in `property_error1` and `property_read3`.
-- [ ] Report both property name collisions with a class constant and class
+- [x] [Report both property name collisions](docs/history/progress-log-2026-12.md#property-declarations-unused-reads-and-excess-arguments) with a class constant and class
   variable before the missing colon in `property_error11`.
-- [ ] Validate external property declarations at the directive
+- [x] Validate external property declarations at the directive
   (`external_property`). Check for a missing type and excess parameters.
-- [ ] Recover after a nonconstant index directive in `property_error2` and
+- [x] Recover after a nonconstant index directive in `property_error2` and
   check the indexed getter and setter kinds independently.
-- [ ] Check unused default and named property instructions in `property_unused`.
+- [x] Check unused default and named property instructions in `property_unused`
+  and the unused class-qualified read in `const_expr_1`.
   Preserve the field control and both unimplemented method errors.
-- [ ] Check arity and overload ordering for `IntToBin` and `StrToInt` in
+- [x] Check arity and overload ordering for `IntToBin` and `StrToInt` in
   `func_toomanyargs`. Keep the other three call diagnostics unchanged.
 - [x] Reject inline and out-of-line bodies for abstract methods
   ([`method_implem8`](docs/history/progress-log-2026-12.md#inline-fields-abstract-methods-and-conversion-addresses)).

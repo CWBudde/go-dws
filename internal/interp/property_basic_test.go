@@ -1150,3 +1150,19 @@ PrintLn(IntToStr(obj.Half));
 		t.Errorf("expected output '%s', got '%s'", expectedOutput, buf.String())
 	}
 }
+
+func TestPropertyIndexDirective_WithDeclaredIndex(t *testing.T) {
+	assertOutput(t, runQuickwinScript(t, `
+const Key = 7;
+type T = class
+ function Get(i: String; tag: Integer): String; begin Result := i+IntToStr(tag); end;
+ procedure Put(i: String; tag: Integer; v: String); begin PrintLn(i+IntToStr(tag)+v); end;
+ property P[i: String]: String index Key read Get write Put; default;
+end;
+var o := T.Create;
+PrintLn(o.P['a']);
+o.P['b'] := 'x';
+PrintLn(o['c']);
+o['d'] := 'y';
+`), "a7\nb7x\nc7\nd7y\n")
+}

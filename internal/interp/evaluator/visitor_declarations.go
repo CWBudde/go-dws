@@ -519,7 +519,13 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 		}
 		// Keep the declaration selected during checking. A scalar property
 		// can use class storage on just one side, even without a class directive.
-		if checked, ok := resolvedClass.GetProperty(propInfo.Name); ok && !propInfo.IsIndexed {
+		checked, hasBinding := resolvedClass.GetProperty(propInfo.Name)
+		if hasBinding && checked.HasIndexValue {
+			propInfo.HasIndexValue = true
+			propInfo.IndexValue = checked.IndexValue
+			propInfo.IndexValueType = checked.IndexValueType
+		}
+		if hasBinding && !propInfo.IsIndexed {
 			propInfo.ClassReader, propInfo.ClassWriter = checked.ClassReader, checked.ClassWriter
 			propInfo.ReadOwner, propInfo.WriteOwner = checked.ReadOwner, checked.WriteOwner
 			propInfo.ReadStorage = checked.ReadStorage

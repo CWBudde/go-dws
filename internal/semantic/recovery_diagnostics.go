@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/token"
 )
@@ -14,6 +15,28 @@ func statementTarget(stmt ast.Statement) ast.Expression {
 	default:
 		return nil
 	}
+}
+
+// ReadPropertyWriteExpr rejects a property used as the entire instruction
+// unless it can be called. Inner properties still supply values to the
+// surrounding expression, including subsequent member and index accesses.
+func (a *Analyzer) rejectUnusedProperty(expr ast.Expression, prop *types.PropertyInfo, pos token.Position, indices ...ast.Expression) bool {
+	stmt, ok := a.currentStatement.(*ast.ExpressionStatement)
+	if !ok || stmt.Expression != expr || isFunctionPointerType(prop.Type) {
+		return false
+	}
+	// Upstream reads the index arguments before looking for an assignment.
+	// A child stop prevents the unused-instruction diagnostic.
+	if list, indexed := expr.(*ast.IndexExpression); indexed {
+		a.warnDeprecatedPropertyUsage(prop, pos)
+		if _, stopped := a.readPropertyIndexArguments(prop, indices, list); stopped {
+			return true
+		}
+	}
+	a.addStructuredError(NewInvalidInstructionError(pos))
+	// The property declaration and its pending accessors are still intact.
+	a.recoverableRoutineErrors++
+	return true
 }
 
 // ReadPropertyWriteExpr requires a readable receiver before consuming the

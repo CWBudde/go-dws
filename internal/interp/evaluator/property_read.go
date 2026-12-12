@@ -520,6 +520,10 @@ func (e *Evaluator) executeIndexedPropertyGetterMethod(obj Value, objVal ObjectV
 		return e.newError(node, "indexed property '%s' getter method '%s' not found", pInfo.Name, methodName)
 	}
 
+	indices, errVal := e.indexedAccessorArgs(pInfo, indices, node)
+	if errVal != nil {
+		return errVal
+	}
 	if errVal := e.checkIndexedAccessorArity(pInfo, methodDecl, methodName, len(indices), "getter", node); errVal != nil {
 		return errVal
 	}
@@ -577,6 +581,26 @@ func indexedPropertyArity(pInfo *types.PropertyInfo) int {
 		return declared
 	}
 	return len(pInfo.IndexParamNames)
+}
+
+// indexedAccessorArgs preserves caller indices (including var references),
+// followed by the declaration's constant index and finally the setter value.
+func (e *Evaluator) indexedAccessorArgs(descriptor any, indices []Value, node ast.Node, value ...Value) ([]Value, Value) {
+	prop, ok := unwrapPropertyInfo(descriptor)
+	if !ok || !prop.HasIndexValue {
+		if len(value) == 0 {
+			return indices, nil
+		}
+		return append(append([]Value(nil), indices...), value...), nil
+	}
+	directive, err := e.buildIndexDirectiveArgs(prop)
+	if err != nil {
+		return nil, e.newError(node, "%s", err)
+	}
+	args := make([]Value, 0, len(indices)+len(directive)+len(value))
+	args = append(args, indices...)
+	args = append(args, directive...)
+	return append(args, value...), nil
 }
 
 // checkIndexedAccessorArity verifies an indexed property accessor takes exactly the
@@ -787,11 +811,10 @@ func (e *Evaluator) withInheritedPropertyContext(prop *types.PropertyInfo, node 
 }
 
 func (e *Evaluator) executeInheritedPropertyGetter(receiver Value, class runtime.IClassInfo, method *runtime.MethodMetadata, prop *types.PropertyInfo, node ast.Node, indices []Value, ctx *ExecutionContext) Value {
-	indexArgs, err := e.buildIndexDirectiveArgs(prop)
-	if err != nil {
-		return e.newError(node, "%s", err)
+	args, errVal := e.indexedAccessorArgs(prop, indices, node)
+	if errVal != nil {
+		return errVal
 	}
-	args := append(append([]Value(nil), indices...), indexArgs...)
 	if method.IsClassMethod {
 		value, err := e.typeSystem.CreateClassValue(class.GetName())
 		if err != nil {

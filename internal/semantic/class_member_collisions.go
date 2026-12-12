@@ -22,6 +22,10 @@ func (a *Analyzer) checkClassMemberCollisions(decl *ast.ClassDecl, owner *types.
 			seen[key] = current
 			continue
 		}
+		// Class variable registration already diagnoses duplicate names.
+		if prev.kind == "class variable" && current.kind == prev.kind {
+			continue
+		}
 		err := NewGenericError(current.id.Pos(), fmt.Sprintf(`There is already a %s with name "%s"`, prev.kind, prev.name))
 		err.Type = ErrorMemberCollision
 		a.addStructuredError(err)
@@ -61,6 +65,12 @@ type classMemberName struct {
 
 func existingClassMembers(owner *types.ClassType) map[string]classMemberName {
 	seen := make(map[string]classMemberName)
+	for name := range owner.Constants {
+		seen[ident.Normalize(name)] = classMemberName{name: name, kind: "class const"}
+	}
+	for key, name := range owner.ClassVarDeclNames {
+		seen[key] = classMemberName{name: name, kind: "class variable"}
+	}
 	for name := range owner.Fields {
 		seen[ident.Normalize(name)] = classMemberName{name: name, kind: "field"}
 	}
@@ -75,10 +85,15 @@ func existingClassMembers(owner *types.ClassType) map[string]classMemberName {
 
 func classMembersInOrder(decl *ast.ClassDecl) []classMemberName {
 	entries := make([]classMemberName, 0, len(decl.Fields)+len(decl.Properties)+len(decl.Methods))
+	for _, c := range decl.Constants {
+		entries = append(entries, classMemberName{c.Name, c.Name.Value, "class const"})
+	}
 	for _, f := range decl.Fields {
-		if !f.IsClassVar {
-			entries = append(entries, classMemberName{f.Name, f.Name.Value, "field"})
+		kind := "field"
+		if f.IsClassVar {
+			kind = "class variable"
 		}
+		entries = append(entries, classMemberName{f.Name, f.Name.Value, kind})
 	}
 	for _, p := range decl.Properties {
 		entries = append(entries, classMemberName{p.Name, p.Name.Value, "property"})

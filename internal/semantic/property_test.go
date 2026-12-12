@@ -322,13 +322,13 @@ end;`,
 			expectedError: "index directive must be an integer",
 		},
 		{
-			name: "index directive cannot mix with brackets",
+			name: "index directive requires an extra parameter after bracket indices",
 			input: `
 type TTest = class
 	function GetItem(i: Integer): String; begin Result := ''; end;
 	property Items[i: Integer]: String index 1 read GetItem;
 end;`,
-			expectedError: "cannot combine index parameters with an index directive",
+			expectedError: `Method "GetItem" has incompatible parameters`,
 		},
 	}
 

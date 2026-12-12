@@ -70,16 +70,16 @@ func (a *Analyzer) checkPropertyAccessorParameters(prop *ast.PropertyDecl, metho
 	if value != nil && !types.OperatorTypesEqual(method.Parameters[count-1], value) {
 		return false
 	}
-	offset := 0
+	explicit := len(indices)
 	if prop.IndexValue != nil {
-		if len(indices) == 0 || !types.OperatorTypesEqual(method.Parameters[0], indices[0]) {
+		explicit--
+		if explicit < 0 || !types.OperatorTypesEqual(method.Parameters[explicit], indices[explicit]) {
 			return false
 		}
-		offset = 1
 	}
 	compatible := true
-	for i, expected := range indices[offset:] {
-		actual := method.Parameters[i+offset]
+	for i, expected := range indices[:explicit] {
+		actual := method.Parameters[i]
 		if !propertyIndexTypesCompatible(expected, actual) {
 			a.addStructuredError(NewPropertyDeclarationTypeMismatchError(pos,
 				fmt.Sprintf(`Parameter %d - Type "%s" expected (instead of "%s")`, i, semanticTypeNameForDiagnostic(expected), semanticTypeNameForDiagnostic(actual))))
@@ -90,8 +90,8 @@ func (a *Analyzer) checkPropertyAccessorParameters(prop *ast.PropertyDecl, metho
 			continue // A pure index directive has no declared index parameters.
 		}
 		param := prop.IndexParams[i]
-		actualVar := i+offset < len(method.VarParams) && method.VarParams[i+offset]
-		actualConst := i+offset < len(method.ConstParams) && method.ConstParams[i+offset]
+		actualVar := i < len(method.VarParams) && method.VarParams[i]
+		actualConst := i < len(method.ConstParams) && method.ConstParams[i]
 		mode := propertyParameterModeMismatch(param, actualVar, actualConst)
 		if mode != "" {
 			a.addStructuredError(NewPropertyDeclarationTypeMismatchError(pos,
@@ -101,7 +101,7 @@ func (a *Analyzer) checkPropertyAccessorParameters(prop *ast.PropertyDecl, metho
 		}
 		// Property indices cannot declare defaults. Only explicit indices are
 		// compared; the index directive and setter Value keep their exemptions.
-		if i+offset < len(method.DefaultValues) && method.DefaultValues[i+offset] != nil {
+		if i < len(method.DefaultValues) && method.DefaultValues[i] != nil {
 			a.addStructuredError(NewPropertyDeclarationTypeMismatchError(pos,
 				fmt.Sprintf("Parameter %d (%s) - default value at implementation does not match declaration or forward", i, param.Name.Value)))
 			compatible = false

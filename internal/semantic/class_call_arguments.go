@@ -101,8 +101,5 @@ func (a *Analyzer) addMemberCallCountError(signature *types.FunctionType, count 
 	default:
 		return
 	}
-	err := NewGenericError(pos, message)
-	err.Type = ErrorArgumentCount
-	err.AfterChildren = true
-	a.addStructuredError(err)
+	a.addCallCountAfterChildren(pos, message)
 }

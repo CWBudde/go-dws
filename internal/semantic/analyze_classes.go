@@ -722,8 +722,11 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 	if propFound {
 		a.addIdentifierCaseHint(expr.Member, propInfo.Name)
 		a.warnDeprecatedPropertyUsage(propInfo, expr.Member.Token.Pos)
+		if a.rejectUnusedProperty(expr, propInfo, expr.Member.Token.Pos) {
+			return propInfo.Type
+		}
 		if propInfo.ReadKind == types.PropAccessNone {
-			if pos, ok := writeContinuation(a.statementTarget, expr); ok && !propInfo.IsIndexed {
+			if pos, ok := writeContinuation(statementTarget(a.currentStatement), expr); ok && !propInfo.IsIndexed {
 				// A failed reader declaration is distinct from a write-only property.
 				if propInfo.WriteKind == types.PropAccessNone {
 					return nil

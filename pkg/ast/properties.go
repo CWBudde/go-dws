@@ -40,6 +40,8 @@ type PropertyDecl struct {
 	Name                  *Identifier
 	IndexParams           []*Parameter
 	IndexValue            Expression
+	// AfterIndexPos is the token after the index directive expression.
+	AfterIndexPos token.Position
 	// DefaultValue is the constant before the semicolon, independent of IsDefault.
 	DefaultValue Expression
 	// DefaultValuePos records the keyword for constant conversion diagnostics.

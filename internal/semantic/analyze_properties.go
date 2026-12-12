@@ -136,50 +136,30 @@ func (a *Analyzer) analyzePropertyDecl(prop *ast.PropertyDecl, classType *types.
 		}
 	}
 
-	// Index directive (implicit index argument) - cannot be combined with explicit index params
-	var implicitIndexTypes []types.Type
+	// The directive follows the caller's indices and precedes setter Value.
+	totalIndexParamTypes := indexParamTypes
 	var indexLiteralValue int64
 	if prop.IndexValue != nil {
-		if isIndexed {
-			a.addStructuredError(NewPropertyDeclarationError(prop.Token.Pos,
-				"property '"+propName+"' cannot combine index parameters with an index directive"))
-			return
-		}
-
-		// Analyze the index expression type in a property context
-		savedClass := a.currentClass
-		savedInClassMethod := a.inClassMethod
-		a.currentClass = classType
-		a.inClassMethod = false
+		savedClass, savedInClassMethod := a.currentClass, a.inClassMethod
+		a.currentClass, a.inClassMethod = classType, false
 		idxType := a.analyzeExpression(prop.IndexValue)
-		a.currentClass = savedClass
-		a.inClassMethod = savedInClassMethod
-
+		a.currentClass, a.inClassMethod = savedClass, savedInClassMethod
 		if idxType == nil {
-			// Errors already recorded
 			return
 		}
-
-		// Currently support integer-typed index directives
 		if !idxType.Equals(types.INTEGER) {
 			a.addStructuredError(NewPropertyDeclarationTypeMismatchError(prop.Token.Pos,
 				"property '"+propName+"' index directive must be an integer literal, got "+idxType.String()))
 			return
 		}
-
-		val, ok := ast.ExtractIntegerLiteral(prop.IndexValue)
-		if !ok {
-			a.addStructuredError(NewPropertyDeclarationError(prop.Token.Pos,
-				"property '"+propName+"' index directive must be an integer literal"))
-			return
+		val, err := a.evaluateConstantInt(prop.IndexValue)
+		if err != nil {
+			// Retain the inferred index type so both accessors can still be checked.
+			a.addStructuredError(NewGenericError(prop.AfterIndexPos, "Constant expression expected"))
 		}
-
-		indexLiteralValue = val
-		implicitIndexTypes = append(implicitIndexTypes, idxType)
+		indexLiteralValue = int64(val)
+		totalIndexParamTypes = append(totalIndexParamTypes, idxType)
 	}
-
-	// Combine implicit index directive types with explicit index parameters for signature validation
-	totalIndexParamTypes := append(implicitIndexTypes, indexParamTypes...)
 
 	// Create PropertyInfo to store in class metadata
 	propInfo := &types.PropertyInfo{
@@ -246,8 +226,8 @@ func (a *Analyzer) analyzePropertyDecl(prop *ast.PropertyDecl, classType *types.
 
 // forwardedIndexSignatureMatches reports whether a property whose accessor
 // forwards to referenced passes the arguments that accessor expects. The
-// forwarding property's full index signature (index directive plus declared
-// index parameters, as given by indexParamTypes) must match the referenced
+// forwarding property's full index signature (declared indices followed by
+// the index directive, as given by indexParamTypes) must match the referenced
 // property's. Expression accessors bind the index parameters by name, so
 // indexed expression forwarding additionally requires identical names.
 func forwardedIndexSignatureMatches(propInfo, referenced *types.PropertyInfo, indexParamTypes []types.Type, kind types.PropAccessKind) bool {
@@ -260,10 +240,10 @@ func forwardedIndexSignatureMatches(propInfo, referenced *types.PropertyInfo, in
 		}
 	}
 	referencedTypes := make([]types.Type, 0, len(referenced.IndexParamTypes)+1)
+	referencedTypes = append(referencedTypes, referenced.IndexParamTypes...)
 	if referenced.HasIndexValue {
 		referencedTypes = append(referencedTypes, referenced.IndexValueType)
 	}
-	referencedTypes = append(referencedTypes, referenced.IndexParamTypes...)
 	if len(referencedTypes) != len(indexParamTypes) {
 		return false
 	}

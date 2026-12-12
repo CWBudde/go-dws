@@ -472,10 +472,10 @@ func (e *Evaluator) evalIndexedPropertyAssignmentDescriptor(baseObj Value, propD
 		return e.newError(stmt, "indexed property '%s' setter method '%s' not found", propName, propDesc.WriteSpec)
 	}
 
-	// Build argument list for setter: [indices..., value]
-	args := make([]Value, 0, len(indexValues)+1)
-	args = append(args, indexValues...)
-	args = append(args, value)
+	args, errVal := e.indexedAccessorArgs(propDesc, indexValues, stmt, value)
+	if errVal != nil {
+		return errVal
+	}
 
 	var result Value
 	if isClassMethod {
@@ -569,9 +569,10 @@ func (e *Evaluator) evalDefaultPropertyAssignment(
 		return e.newError(stmt, "default property setter method '%s' not found", propDesc.WriteSpec)
 	}
 
-	// Build argument list for setter: [index, value]
-	// Note: For default properties, we have a single index (not multi-index like named properties)
-	args := []Value{indexVal, value}
+	args, errVal := e.indexedAccessorArgs(propDesc, []Value{indexVal}, stmt, value)
+	if errVal != nil {
+		return errVal
+	}
 
 	var result Value
 	if isClassMethod {
@@ -742,9 +743,10 @@ func (e *Evaluator) evalClassMetaIndexedPropertyWriteDescriptor(obj Value, class
 			return e.newError(stmt, "indexed property '%s' setter '%s' is not a class method, so it cannot be written through class '%s'",
 				pInfo.Name, pInfo.WriteSpec, classMetaVal.GetClassName()), true
 		}
-		args := make([]Value, 0, len(indexValues)+1)
-		args = append(args, indexValues...)
-		args = append(args, value)
+		args, errVal := e.indexedAccessorArgs(pInfo, indexValues, stmt, value)
+		if errVal != nil {
+			return errVal, true
+		}
 		if errVal := e.checkIndexedAccessorArity(pInfo, method, pInfo.WriteSpec, len(args), "setter", stmt); errVal != nil {
 			return errVal, true
 		}

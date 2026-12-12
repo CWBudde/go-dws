@@ -114,6 +114,15 @@ func (a *Analyzer) checkBuiltinVarArgument(sig *builtins.FunctionSignature, name
 }
 
 func (a *Analyzer) reportBuiltinArity(sig *builtins.FunctionSignature, style builtinDiagnosticStyle, name string, count int, call *ast.CallExpression) {
+	if style.excessDiagnostic != excessDefault && sig.MaxArgs >= 0 && count > sig.MaxArgs {
+		pos := callNamePos(call.Function, call.Token.Pos)
+		if style.excessDiagnostic == excessOverload {
+			a.addNoOverloadedVersion(name, pos)
+		} else {
+			a.addTooManyArguments(pos)
+		}
+		return
+	}
 	if style.silentMissingArguments && count == 0 {
 		return
 	}

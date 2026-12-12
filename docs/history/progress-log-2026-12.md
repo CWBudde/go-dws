@@ -1017,3 +1017,29 @@ No passes were lost. Only these two floors changed in `just fixture-update`.
 The generated visitor explicitly skips the invalid expression's recovery
 receiver. The full Go suite, targeted vet and race checks, and changed-line
 lint passed.
+
+## Property declarations, unused reads and excess arguments
+
+- §4.4 `property_error11` preserves a property name when the colon is
+  missing. The compiler reports collisions with earlier class constants
+  and class variables in source order. Two class variables with the same
+  name keep their existing duplicate declaration diagnostic.
+- `external_property` checks the result type and parameter count at the
+  property directive. Source printing preserves the optional host name.
+- `property_error2` reports a nonconstant index and continues checking the
+  getter and setter independently. For a valid declaration, method calls
+  pass explicit indices first, then the constant integer index, then the
+  setter value. Execution tests cover named and default access.
+- `property_unused` and `const_expr_1` reject a standalone property read
+  while retaining pending method diagnostics. Callable values, fields
+  and properties used as receivers keep their existing behavior.
+- `func_toomanyargs` reports excess arguments for `IntToBin` and failed
+  overload selection for `StrToInt`. Errors in nested excess arguments
+  precede the outer call diagnostic.
+
+Two comparisons across all 41 in-scope suites produced identical CLI reports.
+Both runners agreed on all 93 failing names. FailureScripts gained six
+passes and reached 478/529 (90.4%). No other floor changed and no passes
+were lost. The totals are 1,702/1,795 in scope and 1,702/2,014 overall.
+
+The full Go suite, targeted race tests and vet, and changed-line lint passed.

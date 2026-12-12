@@ -20,10 +20,10 @@ func (a *Analyzer) analyzeStatement(stmt ast.Statement) {
 	if stmt == nil {
 		return
 	}
-	previous := a.statementTarget
-	a.statementTarget = statementTarget(stmt)
-	defer func() { a.statementTarget = previous }()
-	a.markStatementLeadingNameWritten(a.statementTarget)
+	previous := a.currentStatement
+	a.currentStatement = stmt
+	defer func() { a.currentStatement = previous }()
+	a.markStatementLeadingNameWritten(statementTarget(stmt))
 
 	switch s := stmt.(type) {
 	case *ast.VarDeclStatement:

@@ -106,6 +106,9 @@ func (a *Analyzer) analyzeIndexExpression(expr *ast.IndexExpression) types.Type 
 		if defaultProp := a.getDefaultClassProperty(classType); defaultProp != nil {
 			// Upstream anchors the warning for a default-property access at the
 			// bracket, since the property is never named at the call site.
+			if a.rejectUnusedProperty(expr, defaultProp, expr.Token.Pos, expr.Index) {
+				return defaultProp.Type
+			}
 			if propertyHasVarIndices(defaultProp) {
 				return a.analyzeVarClassPropertyArguments(expr, defaultProp, classType, []ast.Expression{expr.Index}, nil, false, nil)
 			}
@@ -318,6 +321,9 @@ func (a *Analyzer) analyzeIndexedPropertyAccess(memberAccess *ast.MemberAccessEx
 				// Not an indexed property – let general indexing rules apply to the property type
 				return nil, false
 			}
+			if a.rejectUnusedProperty(expr, propInfo, memberAccess.Member.Token.Pos, expr.Index) {
+				return propInfo.Type, true
+			}
 			if propertyHasVarIndices(propInfo) {
 				return a.analyzeVarClassPropertyArguments(expr, propInfo, classType, []ast.Expression{expr.Index}, memberAccess, isMetaclass, nil), true
 			}
@@ -391,6 +397,13 @@ func (a *Analyzer) analyzeMultiIndexPropertyAccess(expr *ast.IndexExpression) (t
 		return nil, false
 	}
 
+	pos := expr.Token.Pos
+	if memberAccess != nil {
+		pos = memberAccess.Member.Token.Pos
+	}
+	if a.rejectUnusedProperty(expr, propInfo, pos, indices...) {
+		return propInfo.Type, true
+	}
 	if propertyHasVarIndices(propInfo) {
 		return a.analyzeVarClassPropertyArguments(expr, propInfo, classType, indices, memberAccess, metaclass, nil), true
 	}

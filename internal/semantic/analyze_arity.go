@@ -25,13 +25,22 @@ func (a *Analyzer) addMoreArgumentsExpected(pos token.Position) {
 // routine accepts. Upstream uses this whenever the routine takes at least one
 // argument; see addNoArgumentsExpected for the parameterless case.
 func (a *Analyzer) addTooManyArguments(pos token.Position) {
-	a.addError("%s at %s", msgTooManyArguments, pos.String())
+	a.addCallCountAfterChildren(pos, msgTooManyArguments)
+}
+
+// The callee precedes its arguments in the source but its count diagnostic
+// follows all diagnostics from the argument reader, including later lines.
+func (a *Analyzer) addCallCountAfterChildren(pos token.Position, message string) {
+	err := NewGenericError(pos, message)
+	err.Type = ErrorArgumentCount
+	err.AfterChildren = true
+	a.addStructuredError(err)
 }
 
 // addNoArgumentsExpected reports arguments passed to a routine that declares
 // none.
 func (a *Analyzer) addNoArgumentsExpected(pos token.Position) {
-	a.addError("%s at %s", msgNoArgumentsExpected, pos.String())
+	a.addCallCountAfterChildren(pos, msgNoArgumentsExpected)
 }
 
 // addArgumentCountError picks the wording upstream uses for the given counts.
@@ -47,7 +56,9 @@ func (a *Analyzer) addNoArgumentsExpected(pos token.Position) {
 // diagnostic policy.
 func (a *Analyzer) addArgumentCountError(pos token.Position, got, minWanted, maxWanted int, routine ...*Symbol) {
 	if len(routine) > 0 && routine[0] != nil && routine[0].HasOverloadDirective {
-		a.addNoOverloadedVersion(routine[0].Name, pos)
+		err := NewNoOverloadMatchError(pos, routine[0].Name)
+		err.AfterChildren = true
+		a.addStructuredError(err)
 		return
 	}
 	switch {

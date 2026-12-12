@@ -624,6 +624,14 @@ failed property reads, right-hand sides, and compound operations skip the write.
 - An external class cannot declare parenthesized expression getters or setters.
   A property in an ordinary class can still combine an external JSON name
   with expression accessors.
+- A routine declared with `external property` needs a result type and accepts
+  zero or one parameter. The optional external name precedes `property`.
+- Reading a non-callable property as a standalone statement is invalid.
+  Use its value in an expression or assign to a writable property.
+- A class property declaration can combine explicit indices with a constant
+  integer directive, as in `property Items[I: String]: String index 7 read GetItem write SetItem;`.
+  The getter receives `I` and then `7`. The setter receives the assigned value
+  last. The same order applies when the property is the default indexer.
 - ✅ Indexed properties, including multi-index `Data[x, y: Integer]`
 - ✅ Class/interface/record index declarations preserve grouped `var`/`const` modes,
   validate accessor mode agreement and round-trip through source printing.

@@ -783,7 +783,14 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 	}
 
 	if argCountMismatch {
-		if len(a.errors) == diagnosticsBeforeArgs {
+		// ReadArguments still parses expressions beyond the last parameter.
+		// Their diagnostics precede the count error but only a mismatch in
+		// the declared arguments can replace it.
+		declaredArgsFit := !a.errorsSince(diagnosticsBeforeArgs)
+		for i := len(funcType.Parameters); i < len(expr.Arguments); i++ {
+			a.analyzeExpression(expr.Arguments[i])
+		}
+		if declaredArgsFit {
 			a.addArgumentCountError(funcIdent.Token.Pos, len(expr.Arguments),
 				requiredParams, len(funcType.Parameters), sym)
 			if expr == a.assignmentCallRecovery && !hasOverloads {

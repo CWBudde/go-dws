@@ -622,17 +622,27 @@ func (p *Printer) printMethodModifiers(fd *ast.FunctionDecl) {
 	}
 }
 
+func (p *Printer) printExternalDirective(fd *ast.FunctionDecl) {
+	p.write(";")
+	p.requiredSpace()
+	p.write("external")
+	if fd.ExternalName != "" {
+		p.requiredSpace()
+		p.printExportName(fd.ExternalName)
+	}
+	if fd.IsExternalProperty {
+		p.requiredSpace()
+		p.write("property")
+	}
+}
+
 // printFunctionDirectives prints function directives like calling convention, deprecated, forward, external.
 func (p *Printer) printFunctionDirectives(fd *ast.FunctionDecl) bool {
 	if fd.IsExport {
 		// Export follows linkage directives and precedes calling qualifiers,
 		// inline and deprecated, including declarations that have no body.
 		if fd.IsExternal {
-			p.write("; external")
-			if fd.ExternalName != "" {
-				p.requiredSpace()
-				p.printExportName(fd.ExternalName)
-			}
+			p.printExternalDirective(fd)
 		}
 		if fd.IsForward {
 			p.write("; forward")
@@ -690,13 +700,7 @@ func (p *Printer) printFunctionDirectives(fd *ast.FunctionDecl) bool {
 		return true // forward functions don't have bodies
 	}
 	if fd.IsExternal {
-		p.write(";")
-		p.requiredSpace()
-		p.write("external")
-		if fd.ExternalName != "" {
-			p.requiredSpace()
-			p.write(fmt.Sprintf("'%s'", fd.ExternalName))
-		}
+		p.printExternalDirective(fd)
 		return true // external functions don't have bodies
 	}
 

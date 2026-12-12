@@ -8,7 +8,7 @@ import (
 )
 
 func TestCompile_PropertyIndexDeclarationFixtures(t *testing.T) {
-	for _, name := range []string{"array_params1", "array_params2", "array_params3"} {
+	for _, name := range []string{"array_params1", "array_params2", "array_params3", "property_error11", "property_error2"} {
 		t.Run(name, func(t *testing.T) {
 			result := CompileWithOptions(fixtureSource(t, name+".pas"), Options{HintsLevel: semantic.HintsLevelPedantic})
 			want := fixtureExpectation(t, name+".txt")
@@ -148,4 +148,12 @@ func TestCompile_PropertyIndexModes_InterfacePriority(t *testing.T) {
 			assertDiagnostics(t, source, "<test>", want)
 		})
 	}
+}
+
+func TestCompile_ClassStorageCollisions(t *testing.T) {
+	const source = "type T = class\n class const ID = 1;\n class var Count: Integer;\n property Id: Integer read ID;\n property count: Integer read Count;\nend;"
+	assertDiagnostics(t, source, "<test>", []string{
+		`Syntax Error: There is already a class const with name "ID" [line: 4, column: 11]`,
+		`Syntax Error: There is already a class variable with name "Count" [line: 5, column: 11]`,
+	})
 }

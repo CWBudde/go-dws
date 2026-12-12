@@ -169,6 +169,18 @@ func (p *Parser) parseSingleDirective(fn *ast.FunctionDecl, nextTok lexer.Token,
 			p.recordStop(NewParserError(anchor.Pos, anchor.Length(), "String expected", ErrUnexpectedToken))
 			return false
 		}
+		// ReadProcDeclProperty checks both constraints at PROPERTY, after
+		// the optional host name. Keep the semicolon for normal recovery.
+		if p.peekTokenIs(lexer.PROPERTY) {
+			p.nextToken()
+			fn.IsExternalProperty = true
+			if fn.ReturnType == nil {
+				p.addError("External properties require a type", ErrInvalidSyntax)
+			}
+			if len(fn.Parameters) > 1 {
+				p.addError("External properties can only have zero or one argument", ErrInvalidSyntax)
+			}
+		}
 
 	case lexer.EXPORT:
 		if !allowExport || fn.IsExport || fn.IsHelper || fn.CallingConvention != "" || fn.IsInline || fn.IsDeprecated {

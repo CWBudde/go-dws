@@ -496,3 +496,35 @@ func TestCompile_PropertyIndexUseSite_SelectedAccessorRecovery(t *testing.T) {
 		})
 	}
 }
+
+func TestCompile_UnusedProperty(t *testing.T) {
+	t.Run("fixture", func(t *testing.T) {
+		assertDiagnostics(t, fixtureSource(t, "property_unused.pas"), "property_unused.pas", fixtureExpectation(t, "property_unused.txt"))
+	})
+	const prefix = `type TProc = procedure;
+type TBox = class
+ Field: Integer;
+ Handler: TProc;
+ function Get(i: Integer): Integer; begin Result := i; end;
+ procedure Put(i,v: Integer); begin Field := i+v; end;
+ property P: Integer read Field write Field;
+ property Action: TProc read Handler;
+ property Items[i: Integer]: Integer read Get write Put; default;
+end;
+var Box := new TBox;
+`
+	for _, test := range []struct {
+		body string
+		want []string
+	}{
+		{"Box.Field; Box.Action; Box.Action();", nil},
+		{"Box.P := 1; Box[2] := Box.P; Box.Items[3] := Box[4];", nil},
+		{"PrintLn(Box.P + Box[1] + Box.Items[2]);", nil},
+		{"Box[Missing];", []string{`Syntax Error: Unknown name "Missing" [line: 12, column: 5]`}},
+		{"Box.P;", []string{"Syntax Error: Invalid Instruction - function or assignment expected [line: 12, column: 5]"}},
+		{"Box.Items[1];", []string{"Syntax Error: Invalid Instruction - function or assignment expected [line: 12, column: 5]"}},
+		{"Box[1];", []string{"Syntax Error: Invalid Instruction - function or assignment expected [line: 12, column: 4]"}},
+	} {
+		t.Run(test.body, func(t *testing.T) { assertDiagnostics(t, prefix+test.body, "<test>", test.want) })
+	}
+}

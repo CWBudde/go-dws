@@ -601,6 +601,10 @@ func (e *Evaluator) evalClassMetaIndexedPropertyValues(
 			return e.newError(node, "indexed property '%s' getter '%s' is not a class method, so it cannot be read through class '%s'",
 				pInfo.Name, pInfo.ReadSpec, classMetaVal.GetClassName()), true
 		}
+		indexVals, errVal := e.indexedAccessorArgs(pInfo, indexVals, node)
+		if errVal != nil {
+			return errVal, true
+		}
 		if errVal := e.checkIndexedAccessorArity(pInfo, method, pInfo.ReadSpec, len(indexVals), "getter", node); errVal != nil {
 			return errVal, true
 		}

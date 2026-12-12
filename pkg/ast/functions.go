@@ -184,6 +184,8 @@ type FunctionDecl struct {
 	IsHelper      bool
 	IsInline      bool // "inline;" directive — advisory only, no code generation
 	IsEmpty       bool // "empty;" directive — routine has no body; call is a no-op
+	// IsExternalProperty records the property directive after an external routine name.
+	IsExternalProperty bool
 	// BodyMissingBegin marks a recovered header/local/contract prefix whose
 	// required BEGIN was not reached. Body contains only the reached locals;
 	// semantic child stops in this prefix precede the provisional body error.
@@ -256,8 +258,11 @@ func (fd *FunctionDecl) String() string {
 	}
 	if fd.IsExternal {
 		external := "external"
-		if fd.IsExport && fd.ExternalName != "" {
+		if (fd.IsExport || fd.IsExternalProperty) && fd.ExternalName != "" {
 			external += " " + quoteExportName(fd.ExternalName)
+		}
+		if fd.IsExternalProperty {
+			external += " property"
 		}
 		modifiers = append(modifiers, external)
 	}
@@ -295,7 +300,7 @@ func (fd *FunctionDecl) String() string {
 	if len(modifiers) > 0 {
 		result.WriteString("; ")
 		result.WriteString(strings.Join(modifiers, "; "))
-		if fd.IsExport {
+		if fd.IsExport || fd.IsExternalProperty {
 			result.WriteString(";")
 		}
 	}

@@ -426,6 +426,9 @@ func (p *Printer) printProgram(prog *ast.Program) {
 		if i < len(prog.Statements)-1 {
 			p.write(";")
 			p.newline()
+		} else if fn, ok := stmt.(*ast.FunctionDecl); ok && fn.IsExternalProperty && !fn.IsExport {
+			// A final external property still requires its directive terminator.
+			p.write(";")
 		}
 	}
 }

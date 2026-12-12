@@ -16,12 +16,21 @@ type builtinDiagnosticStyle struct {
 	groupFormat            string
 	aritySuffix            string
 	arityRecovery          builtinArityRecovery
+	excessDiagnostic       builtinExcessDiagnostic
 	analyzeAllFirst        bool
 	nilProcedureResult     bool
 	arityFormat            string
 	silentMissingArguments bool
 	variantArityResult     bool
 }
+
+type builtinExcessDiagnostic uint8
+
+const (
+	excessDefault builtinExcessDiagnostic = iota
+	excessCount
+	excessOverload
+)
 
 type builtinArityRecovery uint8
 

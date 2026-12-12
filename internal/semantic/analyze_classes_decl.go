@@ -573,6 +573,8 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 		return
 	}
 
+	conflicts := a.checkClassMemberCollisions(decl, classType)
+
 	// Analyze constants in two passes to allow forward references.
 	constantNames := make(map[string]bool)
 	type constInfo struct {
@@ -583,6 +585,9 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 
 	// First pass: Register constant names and resolve explicit types.
 	for _, constant := range decl.Constants {
+		if conflicts[constant.Name] {
+			continue
+		}
 		constantName := constant.Name.Value
 		if _, exists := classType.Constants[constantName]; exists || constantNames[constantName] {
 			a.addError("%s", errors.FormatNameAlreadyExists(constantName, constant.Token.Pos.Line, constant.Token.Pos.Column))
@@ -657,7 +662,6 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 
 	// Method bodies are deferred, so register their signatures before class
 	// variable initializers. An initializer may take a later method's address.
-	conflicts := a.checkClassMemberCollisions(decl, classType)
 	for _, method := range decl.Methods {
 		before := len(a.forwardMethodOrder)
 		a.analyzeMethodDecl(method, classType)
@@ -678,6 +682,9 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 		}
 		normalizedFieldName := ident.Normalize(originalFieldName)
 
+		if conflicts[field.Name] {
+			continue
+		}
 		if field.IsClassVar {
 			// Check for duplicate class variable names (case-insensitive)
 			// When merging partial classes, check if already exists in ClassType
@@ -733,9 +740,6 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 			}
 		} else {
 			// Handle instance fields.
-			if conflicts[field.Name] {
-				continue
-			}
 
 			var fieldType types.Type
 			if field.Type != nil {
@@ -794,7 +798,7 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 
 	// Analyze properties, operators, and validate class structure.
 	for _, property := range decl.Properties {
-		if !conflicts[property.Name] {
+		if !conflicts[property.Name] && (property.Type != nil || property.IsPromotion) {
 			a.analyzePropertyDecl(property, classType)
 		}
 	}

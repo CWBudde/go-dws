@@ -97,6 +97,13 @@ func (p *Parser) parsePropertyFor(owner propertyOwner) *ast.PropertyDecl {
 	// Expect colon before type
 	if !p.peekTokenIs(lexer.COLON) {
 		p.addExpectedStop(lexer.COLON)
+		// The name was already declared when the compiler reached the colon.
+		// Retain it for class member collision checks, without an accessor.
+		if owner != propertyOwnerInterface {
+			partial := &ast.PropertyDecl{BaseNode: ast.BaseNode{Token: propToken}, Name: propName, IndexParams: indexParams}
+			builder.Finish(partial)
+			return partial
+		}
 		return nil
 	}
 	p.nextToken()
@@ -134,6 +141,7 @@ parseDirectives:
 				return nil
 			}
 			indexValue = p.parseExpression(LOWEST)
+			prop.AfterIndexPos = p.foundToken().Pos
 		case p.peekTokenIs(lexer.EXTERNAL):
 			// external 'name' renames the property for JSON serialization.
 			p.nextToken() // move to 'external'
