@@ -96,7 +96,7 @@ func (a *Analyzer) resolveFunctionPointerTypeNode(node *ast.FunctionPointerTypeN
 		}
 	}
 	signature := types.NewFunctionPointerType(params, result)
-	setPointerParameterModifiers(signature, node.Parameters)
+	setPointerParameterMetadata(signature, node.Parameters)
 	if node.OfObject {
 		if first {
 			a.hintLegacyCallableModifier(node.OfObjectPos, "OF OBJECT")
@@ -522,13 +522,25 @@ func (a *Analyzer) analyzeFunctionPointerCallArgs(args []ast.Expression, calleeT
 
 	// Validate each argument type
 	for i, arg := range args {
-		argType := a.analyzeExpressionWithExpectedType(arg, funcPtr.Parameters[i])
+		expectedType := funcPtr.Parameters[i]
+		mark := len(a.errors)
+		argType := a.analyzeExpressionWithExpectedType(arg, expectedType)
 		if argType == nil {
 			continue
 		}
-		expectedType := funcPtr.Parameters[i]
-		if i < len(funcPtr.VarParams) && funcPtr.VarParams[i] && classVarMismatch(argType, expectedType) {
-			a.addArgumentTypeError(i, semanticTypeNameForDiagnostic(expectedType), argType, arg.Pos())
+		if i < len(funcPtr.VarParams) && funcPtr.VarParams[i] {
+			if a.errorsSince(mark) {
+				continue
+			}
+			if !a.argumentMatchesParameter(argType, expectedType, false) {
+				a.addArgumentTypeError(i, semanticTypeNameForDiagnostic(expectedType), argType, arg.Pos())
+				continue
+			}
+			var name string
+			if i < len(funcPtr.ParamNames) {
+				name = funcPtr.ParamNames[i]
+			}
+			a.checkVarParameter(i, name, arg, argType, expectedType, arg.Pos())
 		} else if !a.canAssign(argType, expectedType) {
 			a.addError("function pointer call argument %d type mismatch at %s: expected %s, got %s",
 				i+1, pos.String(), expectedType.String(), argType.String())
@@ -719,12 +731,16 @@ func parameterlessPointerTarget(t types.Type) *types.FunctionPointerType {
 	return ptr
 }
 
-// setPointerParameterModifiers records the parameter passing modes in an AST signature.
-func setPointerParameterModifiers(pointer *types.FunctionPointerType, params []*ast.Parameter) {
+// setPointerParameterMetadata records the names and passing modes in an AST signature.
+func setPointerParameterMetadata(pointer *types.FunctionPointerType, params []*ast.Parameter) {
+	pointer.ParamNames = make([]string, len(params))
 	pointer.VarParams = make([]bool, len(params))
 	pointer.ConstParams = make([]bool, len(params))
 	pointer.LazyParams = make([]bool, len(params))
 	for i, param := range params {
+		if param.Name != nil {
+			pointer.ParamNames[i] = param.Name.Value
+		}
 		pointer.VarParams[i] = param.ByRef
 		pointer.ConstParams[i] = param.IsConst
 		pointer.LazyParams[i] = param.IsLazy

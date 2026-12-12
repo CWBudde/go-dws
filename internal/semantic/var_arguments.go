@@ -21,6 +21,31 @@ func classVarMismatch(actual, expected types.Type) bool {
 	return class && !want.Equals(got)
 }
 
+// checkVarParameter checks a type-compatible argument against a declared var
+// parameter. A subclass slot can still have the wrong type for writes, and
+// the argument must independently supply storage.
+func (a *Analyzer) checkVarParameter(index int, name string, arg ast.Expression, actual, expected types.Type, pos token.Position) {
+	// A compatible @Routine supplies a fresh writable function reference.
+	// Restrict this exception to declared routine parameters, so Inc and
+	// untyped storage checks still require an actual variable.
+	if types.IsPointerType(expected) && types.IsPointerType(actual) {
+		for {
+			group, ok := arg.(*ast.GroupedExpression)
+			if !ok {
+				break
+			}
+			arg = group.Expression
+		}
+		if _, address := arg.(*ast.AddressOfExpression); address {
+			return
+		}
+	}
+	if classVarMismatch(actual, expected) {
+		a.addArgumentTypeError(index, semanticTypeNameForDiagnostic(expected), actual, pos)
+	}
+	a.checkVarArgument(index, name, arg, actual, pos)
+}
+
 // checkVarArgument preserves the parameter's declared name and the written
 // argument's position. Constants and read-only bindings are data expressions,
 // but cannot provide writable storage to a var parameter.
@@ -116,7 +141,6 @@ func (a *Analyzer) isWritableVarArgument(arg ast.Expression, argType types.Type)
 		return a.isWritableVarMember(expr)
 	default:
 		// Calls and explicit routine references have no caller-owned slot.
-		// Routine-reference temporaries require separate runtime support.
 		return false
 	}
 }

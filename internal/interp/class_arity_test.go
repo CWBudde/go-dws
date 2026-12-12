@@ -67,3 +67,18 @@ var o := GetCls().Create(n);
 PrintLn(n);
 `, "class_arity_hidden_var_constructor.dws", "child\n1\n")
 }
+
+func TestClassVarStorage(t *testing.T) {
+	assertOutput(t, runQuickwinScript(t, `
+type C = class
+ constructor Create(var x: Integer); begin Inc(x); end;
+ procedure Take(var x: Integer); overload; begin Inc(x); end;
+ procedure Take(x: String); overload; begin PrintLn(x); end;
+end;
+var n := 3;
+var obj := C.Create(n);
+PrintLn(n);
+obj.Take(n);
+PrintLn(n);
+obj.Take('value');`), "4\n5\nvalue\n")
+}

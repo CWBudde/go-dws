@@ -20,6 +20,8 @@ type FunctionPointerType struct {
 	IsClassMethod  bool
 	IsConstructor  bool
 	IsDestructor   bool
+	// ParamNames preserves the declared spelling for diagnostics only.
+	ParamNames []string
 	// Parameter modifiers are parallel to Parameters; omitted entries mean false.
 	VarParams   []bool
 	ConstParams []bool
@@ -67,7 +69,7 @@ func FunctionPointerFromFunctionType(ft *FunctionType) *FunctionPointerType {
 	return &FunctionPointerType{
 		Name: ft.Name, ReturnTypeName: ft.ReturnTypeName, IsClassMethod: ft.IsClassMethod,
 		IsConstructor: ft.IsConstructor, IsDestructor: ft.IsDestructor,
-		Parameters: ft.Parameters, ReturnType: ret,
+		Parameters: ft.Parameters, ParamNames: slices.Clone(ft.ParamNames), ReturnType: ret,
 		VarParams: slices.Clone(ft.VarParams), ConstParams: slices.Clone(ft.ConstParams),
 		LazyParams: slices.Clone(ft.LazyParams),
 	}

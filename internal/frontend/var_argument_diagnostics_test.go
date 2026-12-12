@@ -38,9 +38,7 @@ func TestCompile_VarArgumentRecovery(t *testing.T) {
 			"Syntax Error: Invalid Instruction - function or assignment expected [line: 3, column: 10]",
 			"Syntax Error: Argument 0 (v) cannot be passed as Var-parameter [line: 3, column: 6]",
 		}},
-		{"explicit routine reference", "type F = function: Integer;\nprocedure Take(var v: F); begin end;\nfunction Get: Integer; begin Result := 1; end;\nTake(@Get);", []string{
-			"Syntax Error: Argument 0 (v) cannot be passed as Var-parameter [line: 4, column: 6]",
-		}},
+		{"explicit routine reference", "type F = function: Integer;\nprocedure Take(var v: F); begin end;\nfunction Get: Integer; begin Result := 1; end;\nTake(@Get);", nil},
 		{"unqualified record constant", "procedure Take(var v: Integer); begin end;\ntype R = record const c = 1; procedure Test; begin Take(c); end; end;", []string{
 			"Syntax Error: Argument 0 (v) cannot be passed as Var-parameter [line: 2, column: 57]",
 		}},

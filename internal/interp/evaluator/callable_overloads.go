@@ -12,11 +12,24 @@ import (
 // Re-ranking by runtime argument types alone could prefer an inaccessible
 // overload. Match against the receiver's methods so overrides still dispatch.
 func (e *Evaluator) boundMethodOverloads(node ast.Node, methods []*runtime.MethodMetadata, ctx *ExecutionContext) []*runtime.MethodMetadata {
-	call, ok := node.(*ast.MethodCallExpression)
-	if !ok || call == nil || call.Method == nil || len(methods) < 2 || e.SemanticInfo() == nil {
+	if len(methods) < 2 || e.SemanticInfo() == nil {
 		return methods
 	}
-	if selected, ok := e.SemanticInfo().GetResolvedType(call.Method).(*types.FunctionType); ok && selected != nil {
+	var name *ast.Identifier
+	switch call := node.(type) {
+	case *ast.MethodCallExpression:
+		if call != nil {
+			name = call.Method
+		}
+	case *ast.InheritedExpression:
+		if call != nil {
+			name = call.Method
+		}
+	}
+	if name == nil {
+		return methods
+	}
+	if selected, ok := e.SemanticInfo().GetResolvedType(name).(*types.FunctionType); ok && selected != nil {
 		for i, method := range methods {
 			if signature := e.callableFunctionType(method, ctx); signature != nil && signature.Equals(selected) {
 				return methods[i : i+1]

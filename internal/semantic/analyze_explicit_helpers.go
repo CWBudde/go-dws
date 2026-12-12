@@ -85,18 +85,6 @@ func (a *Analyzer) analyzeExplicitHelperCall(helper *types.HelperType, member *a
 	// Self is a written argument through a helper name, so its index and
 	// position participate in the ordinary argument list without a shift.
 	a.analyzeMemberCallArguments(signature, args, member.Token.Pos, false)
-	if len(args) < requiredParamCount(signature) || len(args) > len(signature.Parameters) {
-		return signature.ReturnType, true
-	}
-	for i, arg := range args {
-		if signature.VarParams[i] {
-			a.markVarArgumentWritten(arg)
-			if !a.isLValue(arg) {
-				a.addError("var parameter %d to function '%s' requires a variable (identifier, array element, or field), got %s at %s",
-					i+1, member.Value, arg.String(), arg.Pos().String())
-			}
-		}
-	}
 	return signature.ReturnType, true
 }
 

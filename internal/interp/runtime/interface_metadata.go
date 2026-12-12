@@ -10,11 +10,12 @@ import (
 // and execution. It implements IInterfaceInfo while remaining directly mutable by the engine.
 type MutableInterfaceInfo struct {
 	// Type is the immutable semantic identity retained during registration.
-	Type       *types.InterfaceType
-	Parent     *MutableInterfaceInfo
-	Methods    map[string]*ast.FunctionDecl
-	Properties map[string]*types.PropertyInfo
-	Name       string
+	Type           *types.InterfaceType
+	Parent         *MutableInterfaceInfo
+	DeclarationEnv *Environment
+	Methods        map[string]*ast.FunctionDecl
+	Properties     map[string]*types.PropertyInfo
+	Name           string
 }
 
 var _ IInterfaceInfo = (*MutableInterfaceInfo)(nil)
@@ -49,14 +50,22 @@ func (ii *MutableInterfaceInfo) GetParent() IInterfaceInfo {
 
 // GetMethod finds a method in this interface or its ancestors.
 func (ii *MutableInterfaceInfo) GetMethod(name string) any {
-	normalizedName := ident.Normalize(name)
-	if method, exists := ii.Methods[normalizedName]; exists {
-		return method
+	method, _ := ii.MethodWithScope(name)
+	if method == nil {
+		return nil
 	}
-	if ii.Parent != nil {
-		return ii.Parent.GetMethod(name)
+	return method
+}
+
+// MethodWithScope returns the method and the scope declaring its defaults.
+func (ii *MutableInterfaceInfo) MethodWithScope(name string) (*ast.FunctionDecl, *Environment) {
+	key := ident.Normalize(name)
+	for owner := ii; owner != nil; owner = owner.Parent {
+		if method := owner.Methods[key]; method != nil {
+			return method, owner.DeclarationEnv
+		}
 	}
-	return nil
+	return nil, nil
 }
 
 // HasMethod reports whether the interface declares or inherits a method.

@@ -161,7 +161,7 @@ func (a *Analyzer) analyzeLambdaExpression(expr *ast.LambdaExpression) types.Typ
 		funcPtrReturnType = returnType
 	}
 	funcPtrType := types.NewFunctionPointerType(paramTypes, funcPtrReturnType)
-	setPointerParameterModifiers(funcPtrType, expr.Parameters)
+	setPointerParameterMetadata(funcPtrType, expr.Parameters)
 
 	// Set the type annotation on the expression
 	// Create a TypeAnnotation for the AST node
@@ -357,7 +357,7 @@ func (a *Analyzer) analyzeLambdaExpressionWithContext(expr *ast.LambdaExpression
 		funcPtrReturnType = returnType
 	}
 	funcPtrType := types.NewFunctionPointerType(paramTypes, funcPtrReturnType)
-	setPointerParameterModifiers(funcPtrType, expr.Parameters)
+	setPointerParameterMetadata(funcPtrType, expr.Parameters)
 
 	// When the lambda declares fewer parameters than the target function type
 	// (the surplus-arguments-ignored case), it is being adapted to the target.

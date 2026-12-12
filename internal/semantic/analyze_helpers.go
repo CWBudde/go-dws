@@ -223,9 +223,7 @@ func (a *Analyzer) analyzeFunctionHelperDecl(decl *ast.FunctionDecl, paramTypes 
 		funcType = types.NewFunctionType(methodParams, returnType)
 	}
 	if len(decl.Parameters) == len(paramTypes) {
-		for i, param := range decl.Parameters[1:] {
-			funcType.StrictParams[i] = isStrictTypeAnnotation(param.Type)
-		}
+		setHelperParameterMetadata(funcType, decl.Parameters[1:])
 	}
 	helperType.MethodDeclNames = map[string]string{ident.Normalize(methodName): methodName}
 	helperType.Methods[ident.Normalize(methodName)] = funcType
@@ -597,6 +595,19 @@ func (a *Analyzer) enterHelperMethodContext(decl *ast.FunctionDecl, helperType *
 	}
 }
 
+// Bound signatures omit Self. The argument checker applies the receiver
+// shift to diagnostic positions while reading metadata by declared parameter.
+func setHelperParameterMetadata(signature *types.FunctionType, params []*ast.Parameter) {
+	for i, param := range params {
+		signature.ParamNames[i] = param.Name.Value
+		signature.VarParams[i] = param.ByRef
+		signature.StrictParams[i] = isStrictTypeAnnotation(param.Type)
+		if param.DefaultValue != nil {
+			signature.DefaultValues[i] = param.DefaultValue
+		}
+	}
+}
+
 // analyzeHelperMethod analyzes a method in a helper.
 // Note: In helper methods, 'Self' refers to the target type instance.
 func (a *Analyzer) analyzeHelperMethod(method *ast.FunctionDecl, helperType *types.HelperType, helperName string) {
@@ -623,7 +634,7 @@ func (a *Analyzer) analyzeHelperMethod(method *ast.FunctionDecl, helperType *typ
 
 	// Create function type for the method
 	var paramTypes []types.Type
-	var strictParams []bool
+	var params []*ast.Parameter
 	for _, param := range method.Parameters {
 		paramType, err := a.resolveType(getTypeExpressionName(param.Type))
 		if err != nil {
@@ -632,7 +643,7 @@ func (a *Analyzer) analyzeHelperMethod(method *ast.FunctionDecl, helperType *typ
 			continue
 		}
 		paramTypes = append(paramTypes, paramType)
-		strictParams = append(strictParams, isStrictTypeAnnotation(param.Type))
+		params = append(params, param)
 	}
 
 	var returnType types.Type
@@ -652,7 +663,7 @@ func (a *Analyzer) analyzeHelperMethod(method *ast.FunctionDecl, helperType *typ
 	} else {
 		funcType = types.NewProcedureType(paramTypes)
 	}
-	funcType.StrictParams = strictParams
+	setHelperParameterMetadata(funcType, params)
 
 	// Add method to helper
 	if helperType.MethodDeclNames == nil {

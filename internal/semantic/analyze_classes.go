@@ -462,7 +462,7 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 		allMethods := types.GetAllInterfaceMethods(ifaceType)
 		if methodType, hasMethod := allMethods[memberName]; hasMethod {
 			a.addIdentifierCaseHint(expr.Member, a.declaredInterfaceMethodName(ifaceType, memberName))
-			if len(methodType.Parameters) == 0 {
+			if requiredParamCount(methodType) == 0 {
 				return methodType.ReturnType
 			}
 			return methodType

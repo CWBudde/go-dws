@@ -385,6 +385,11 @@ func (e *Evaluator) VisitInheritedExpression(node *ast.InheritedExpression, ctx 
 	if node.Method != nil {
 		// Explicit method name: inherited MethodName(args)
 		methodName = node.Method.Value
+		if len(node.Arguments) > 0 {
+			if result, handled := e.evalInheritedVarCall(self, node, ctx); handled {
+				return result
+			}
+		}
 	} else {
 		// Bare inherited: get current method name from environment
 		currentMethodVal, exists := ctx.Env().Get("__CurrentMethod__")

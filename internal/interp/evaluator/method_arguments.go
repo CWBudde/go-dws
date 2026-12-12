@@ -22,7 +22,10 @@ func (*methodArgumentReference) ValueKind() runtime.ValueKind { return runtime.K
 // virtual and statically bound method selection.
 func (e *Evaluator) prepareVarMethodArguments(obj Value, node *ast.MethodCallExpression, ctx *ExecutionContext) (*ast.FunctionDecl, []Value, bool, error) {
 	declarations := e.methodArgumentDeclarations(obj, node, ctx)
-	name := node.Method.Value
+	return e.prepareMethodReferences(node.Method.Value, declarations, node.Arguments, node, ctx)
+}
+
+func (e *Evaluator) prepareMethodReferences(name string, declarations []*ast.FunctionDecl, arguments []ast.Expression, node ast.Node, ctx *ExecutionContext) (*ast.FunctionDecl, []Value, bool, error) {
 	hasVar := false
 	for _, declaration := range declarations {
 		for _, parameter := range declaration.Parameters {
@@ -37,14 +40,14 @@ func (e *Evaluator) prepareVarMethodArguments(obj Value, node *ast.MethodCallExp
 	var err error
 	if len(declarations) == 1 {
 		selected = declarations[0]
-		cached, err = e.ResolveOverloadFast(selected, node.Arguments, ctx)
+		cached, err = e.ResolveOverloadFast(selected, arguments, ctx)
 	} else {
-		selected, cached, err = e.ResolveOverloadMultiple(name, declarations, node.Arguments, ctx)
+		selected, cached, err = e.ResolveOverloadMultiple(name, declarations, arguments, ctx)
 	}
 	if err != nil {
 		return nil, nil, true, err
 	}
-	prepared, err := e.PrepareUserFunctionArgs(selected, node.Arguments, cached, ctx, node)
+	prepared, err := e.PrepareUserFunctionArgs(selected, arguments, cached, ctx, node)
 	if err != nil {
 		return nil, nil, true, err
 	}
@@ -67,7 +70,6 @@ func (e *Evaluator) prepareVarMethodArguments(obj Value, node *ast.MethodCallExp
 
 // methodArgumentDeclarations collects the signatures visible to method dispatch.
 func (e *Evaluator) methodArgumentDeclarations(obj Value, node *ast.MethodCallExpression, ctx *ExecutionContext) []*ast.FunctionDecl {
-	var declarations []*ast.FunctionDecl
 	var methods []*runtime.MethodMetadata
 	name := node.Method.Value
 	switch receiver := obj.(type) {
@@ -76,9 +78,9 @@ func (e *Evaluator) methodArgumentDeclarations(obj Value, node *ast.MethodCallEx
 			return e.methodArgumentDeclarations(underlying, node, ctx)
 		}
 	case *runtime.RecordTypeValue:
-		declarations = receiver.ClassMethodOverloads[ident.Normalize(name)]
+		return receiver.ClassMethodOverloads[ident.Normalize(name)]
 	case *runtime.RecordValue:
-		declarations = receiver.GetRecordMethodOverloads(name)
+		return receiver.GetRecordMethodOverloads(name)
 	case *runtime.ObjectInstance:
 		if receiver.Class != nil {
 			if _, method := e.staticallyDispatchedMethod(receiver.Class, name, len(node.Arguments), node, ctx); method != nil {
@@ -96,10 +98,52 @@ func (e *Evaluator) methodArgumentDeclarations(obj Value, node *ast.MethodCallEx
 			methods = append(methods, class.GetClassMethodOverloads(name)...)
 		}
 	}
+	return e.boundMethodDeclarations(node, methods, ctx)
+}
+
+func (e *Evaluator) boundMethodDeclarations(node ast.Node, methods []*runtime.MethodMetadata, ctx *ExecutionContext) []*ast.FunctionDecl {
+	var declarations []*ast.FunctionDecl
 	for _, method := range e.boundMethodOverloads(node, methods, ctx) {
 		if declaration := runtime.MethodDeclaration(method); declaration != nil {
 			declarations = append(declarations, declaration)
 		}
 	}
 	return declarations
+}
+
+// evalInheritedVarCall captures storage using the lexical parent's declarations
+// before evaluating arguments. Invoke the selected body directly so a virtual
+// override on Self cannot intercept the inherited call.
+func (e *Evaluator) evalInheritedVarCall(self Value, node *ast.InheritedExpression, ctx *ExecutionContext) (Value, bool) {
+	parent, _ := e.inheritedBaseClass(ctx)
+	if parent == nil {
+		return nil, false
+	}
+	name := node.Method.Value
+	meta, classCall := self.(ClassMetaValue)
+	var methods []*runtime.MethodMetadata
+	if !classCall {
+		methods = parent.GetMethodOverloads(name)
+	}
+	if len(methods) == 0 {
+		methods = parent.GetClassMethodOverloads(name)
+	}
+	declarations := e.boundMethodDeclarations(node, methods, ctx)
+	selected, args, handled, err := e.prepareMethodReferences(name, declarations, node.Arguments, node, ctx)
+	if !handled {
+		return nil, false
+	}
+	if ctx.Exception() != nil {
+		return e.nilValue(), true
+	}
+	if err != nil {
+		return e.newError(node, "%s", err.Error()), true
+	}
+	// Resolve metadata against the parent. Looking up the declaration on
+	// Self by name and parameter types would select the override again.
+	method := classMethodMetadata(parent, selected)
+	if classCall {
+		return e.executeClassMethodDirect(meta, method, args, node, ctx), true
+	}
+	return e.executeObjectMethodDirect(self, method, args, node, ctx), true
 }
