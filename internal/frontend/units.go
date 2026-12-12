@@ -123,6 +123,11 @@ func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) err
 	var pending []func() error
 	for _, name := range order {
 		unit, _ := registry.GetUnit(name)
+		if unit.Implicit {
+			// Already in every analyzer's enclosing scope. Publishing an
+			// empty export table here would shadow the built-in members.
+			continue
+		}
 		directives := filterSourceHints(lexerDiagnostics(unit.DirectiveDiagnostics, false), opts.HintsLevel)
 		setDiagnosticSource(directives, unit.FilePath)
 		recovering := len(unit.SectionErrors) != 0
@@ -170,7 +175,10 @@ func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) err
 		available[ident.Normalize(unit.Name)] = unit.Symbols
 		// In an implementation cycle the peer interface may be published
 		// later in the order. Acyclic units retain their original check order.
-		if slices.ContainsFunc(unit.Uses, func(dep string) bool { return available[ident.Normalize(dep)] == nil }) {
+		if slices.ContainsFunc(unit.Uses, func(dep string) bool {
+			dependency, _ := registry.GetUnit(dep)
+			return !dependency.Implicit && available[ident.Normalize(dep)] == nil
+		}) {
 			pending = append(pending, complete)
 		} else if err := complete(); err != nil {
 			return err
@@ -182,6 +190,9 @@ func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) err
 		}
 	}
 	for _, name := range imports {
+		if unit, _ := registry.GetUnit(name.Value); unit.Implicit {
+			continue
+		}
 		if err := analyzer.ProvideUnitSymbols(name.Value, available[ident.Normalize(name.Value)]); err != nil {
 			return fail(err)
 		}
@@ -241,7 +252,7 @@ func (r *Result) mergeUnitDiagnostics(main []Diagnostic, level semantic.HintsLev
 	var visit func(string)
 	visit = func(name string) {
 		unit, ok := r.UnitRegistry.GetUnit(name)
-		if !ok || seen[unit] {
+		if !ok || unit.Implicit || seen[unit] {
 			return
 		}
 		seen[unit] = true

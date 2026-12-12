@@ -134,6 +134,12 @@ func (p *Parser) parseSingleDirective(fn *ast.FunctionDecl, nextTok lexer.Token,
 		cursor = cursor.Advance()
 		p.cursor = cursor
 		fn.IsOverride = true
+		fn.OverridePos = nextTok.Pos
+
+	case lexer.FINAL:
+		p.cursor = cursor.Advance()
+		fn.IsFinal = true
+		fn.FinalPos = nextTok.Pos
 
 	case lexer.REINTRODUCE:
 		cursor = cursor.Advance()
@@ -294,6 +300,14 @@ func (p *Parser) parseFunctionDirectives(fn *ast.FunctionDecl, allowExport bool,
 	}
 	for {
 		nextTok := p.cursor.Peek(1)
+		// FINAL follows the virtual qualifier and optional DEFAULT.
+		if fn.IsFinal {
+			switch nextTok.Type {
+			case lexer.VIRTUAL, lexer.OVERRIDE, lexer.ABSTRACT, lexer.DEFAULT, lexer.FINAL, lexer.OVERLOAD, lexer.REINTRODUCE:
+				p.addExpectedStop(lexer.IDENT)
+				return
+			}
+		}
 		// ReadMethodDecl consumes OVERLOAD before the virtual qualifier.
 		// A later OVERLOAD belongs to the next member's name check.
 		if nextTok.Type == lexer.OVERLOAD && (fn.IsVirtual || fn.IsOverride || fn.IsAbstract) {

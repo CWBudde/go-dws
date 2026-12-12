@@ -207,3 +207,50 @@ func TestIncludeMacro_BufferedTokenSnapshot(t *testing.T) {
 		}
 	}
 }
+
+func TestConditional_InvalidOperandsStayActive(t *testing.T) {
+	for _, tt := range []struct {
+		source, message string
+		column          int
+	}{
+		{"{$IF ('')}yes{$ELSE}no{$ENDIF}", "Boolean expected", 3},
+		{"{$IF 0}yes{$ELSE}no{$ENDIF}", "Boolean expected", 3},
+		{"var V: Boolean; {$IF v}yes{$ELSE}no{$ENDIF}", "Constant expression expected", 19},
+		{"var i: Integer; j: Integer; {$IF J = 3}yes{$ELSE}no{$ENDIF}", "Constant expression expected", 31},
+		{"{$IFDEF 0}yes{$ELSE}no{$ENDIF}", "Name expected", 9},
+		{"{$IFNDEF 'x'}yes{$ELSE}no{$ENDIF}", "Name expected", 10},
+		{"{$IFDEF}yes{$ELSE}no{$ENDIF}", "Name expected", 8},
+		{"{$DEFINE 12}yes", "Name expected", 10},
+		{"{$UNDEF 3.14}yes", "Name expected", 9},
+	} {
+		t.Run(tt.source, func(t *testing.T) {
+			l := New(tt.source)
+			var last string
+			for tok := l.NextToken(); tok.Type != EOF; tok = l.NextToken() {
+				last = tok.Literal
+			}
+			assertDirectiveContract(t, l, []string{tt.message}, 1, []int{tt.column})
+			if last != "yes" || l.isDefined("12") {
+				t.Fatalf("recovered token = %q, defines = %v", last, l.ConditionalDefines())
+			}
+		})
+	}
+}
+
+func TestConditional_ValidAndInactiveOperands(t *testing.T) {
+	for _, source := range []string{
+		"{$IF False}{$IF 'bad'}{$DEFINE 1}{$ENDIF}{$IFDEF 2}{$UNDEF 3}{$ENDIF}{$ELSE}yes{$ENDIF}",
+		"{$IF ('a' < 'b')}yes{$ELSE}no{$ENDIF}",
+		"const N = 5; {$IF N = 5}yes{$ELSE}no{$ENDIF}",
+		"var X: Integer; {$IF Declared(X)}yes{$ELSE}no{$ENDIF}",
+	} {
+		l := New(source)
+		var last string
+		for tok := l.NextToken(); tok.Type != EOF; tok = l.NextToken() {
+			last = tok.Literal
+		}
+		if last != "yes" || len(l.Errors()) != 0 {
+			t.Errorf("%s: last = %q, errors = %v", source, last, l.Errors())
+		}
+	}
+}

@@ -373,7 +373,7 @@ func (a *Analyzer) updateClassFlags(classType *types.ClassType, decl *ast.ClassD
 	classType.IsAbstract = decl.IsAbstract || classType.IsAbstract
 	classType.IsSealed = decl.IsSealed || classType.IsSealed
 	classType.IsExternal = decl.IsExternal || classType.IsExternal
-	classType.IsStatic = decl.IsStaticClass || classType.IsStatic
+	classType.IsStatic = decl.IsStaticClass || classType.IsStatic || (classType.Parent != nil && classType.Parent.IsStatic)
 	if decl.ExternalName != "" {
 		classType.ExternalName = decl.ExternalName
 	}
@@ -1178,6 +1178,9 @@ func (a *Analyzer) registerDefaultConstructor(owner *types.ClassType, method *as
 
 // analyzeMethodDecl analyzes a method declaration within a class.
 func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.ClassType) {
+	if classType.IsStatic && method.ClassName == nil && !method.IsClassMethod {
+		a.reportStaticClassError(NewStaticClassNoInstancesError(method.Name.Pos(), classType.Name))
+	}
 	if method.IsOverload && method.ClassName == nil && !allowsMethodOverloads(classType) {
 		a.addOverloadDeclarationError(method.Token.Pos, "Overload not allowed")
 	}
@@ -1319,6 +1322,7 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 		IsDeprecated:      method.IsDeprecated,
 		IsVirtual:         method.IsVirtual,
 		IsOverride:        method.IsOverride,
+		IsFinal:           method.IsFinal && method.IsOverride,
 		IsAbstract:        method.IsAbstract,
 		IsReintroduce:     method.IsReintroduce,
 		// An "empty;" method is a complete (no-op) definition, not a forward

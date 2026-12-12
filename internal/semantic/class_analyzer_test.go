@@ -476,7 +476,7 @@ func TestMethodOverridingParameterMismatch(t *testing.T) {
 			end;
 		end;
 	`
-	expectError(t, input, "method 'SetValue' marked as override, but no matching signature exists in parent class")
+	expectError(t, input, "Parameter list doesn't match the inherited method")
 }
 
 func TestMethodOverrideWithOverloadDirectiveRequiresMatch(t *testing.T) {
@@ -506,7 +506,7 @@ func TestMethodOverrideWithOverloadDirectiveRequiresMatch(t *testing.T) {
 		end;
 	`
 	// Should error because Test(Float) doesn't match any parent signature
-	expectError(t, input, "no matching signature")
+	expectError(t, input, `No method "Test" found in class: "override" not applicable`)
 }
 
 func TestNewMethodInDerivedClass(t *testing.T) {
@@ -793,7 +793,7 @@ func TestOverrideSignatureMismatch(t *testing.T) {
 		end;
 	`
 	// Should error: override signature doesn't match parent
-	expectError(t, input, "signature")
+	expectError(t, input, "Result type doesn't match the inherited method")
 }
 
 func TestOverrideNonExistentMethod(t *testing.T) {
@@ -874,7 +874,7 @@ func TestOverrideParameterMismatch(t *testing.T) {
 		end;
 	`
 	// Should error: override has different parameter count
-	expectError(t, input, "signature")
+	expectError(t, input, "Parameter list doesn't match the inherited method")
 }
 
 // ============================================================================

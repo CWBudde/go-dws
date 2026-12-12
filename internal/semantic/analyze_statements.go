@@ -113,7 +113,9 @@ func (a *Analyzer) analyzeStatement(stmt ast.Statement) {
 		a.analyzeTryStatement(s)
 	case *ast.UsesClause:
 		// Frontend loading provides metadata; source uses activates visibility.
+		seen := make(map[string]bool)
 		for _, unit := range s.Units {
+			a.hintRepeatedUse(unit, seen)
 			a.activateSourceUnit(unit)
 		}
 		return
@@ -298,7 +300,7 @@ func (a *Analyzer) analyzeVarDecl(stmt *ast.VarDeclStatement) {
 		if classType, ok := types.GetUnderlyingType(varType).(*types.ClassType); ok && classType.IsStatic {
 			pos := name.Token.Pos
 			pos.Column += len(name.Value) + 1
-			a.addStructuredError(NewStaticClassNoInstancesError(pos, classType.Name))
+			a.reportStaticClassError(NewStaticClassNoInstancesError(pos, classType.Name))
 		}
 		// CreateDataSymbol checks each name after the initializer, then
 		// registers it even after a collision so later lookups can recover.
@@ -1491,6 +1493,9 @@ func (a *Analyzer) analyzeUnitDeclaration(unit *ast.UnitDeclaration) {
 
 	// Analyze implementation section (function implementations, etc.)
 	if unit.ImplementationSection != nil {
+		previous := a.interfaceUses
+		a.interfaceUses = explicitUnitUses(unit.InterfaceSection)
+		defer func() { a.interfaceUses = previous }()
 		for _, stmt := range unit.ImplementationSection.Statements {
 			a.analyzeStatement(stmt)
 		}

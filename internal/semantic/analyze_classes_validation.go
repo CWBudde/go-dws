@@ -6,6 +6,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
+	"github.com/cwbudde/go-dws/pkg/token"
 )
 
 // validateMethodSignature validates that an out-of-line method implementation
@@ -69,81 +70,27 @@ func (a *Analyzer) validateMethodSignature(implDecl *ast.FunctionDecl, declaredT
 // validateVirtualOverride validates virtual/override method declarations.
 func (a *Analyzer) validateVirtualOverride(method *ast.FunctionDecl, classType *types.ClassType, methodType *types.FunctionType) {
 	methodName := method.Name.Value
-	isConstructor := method.IsConstructor
 
-	// If method is marked override, validate parent has virtual method with matching signature
 	if method.IsOverride {
-		if classType.Parent == nil {
-			a.addError("method '%s' marked as override, but class has no parent", methodName)
-			return
-		}
-
-		// Find matching overload in parent class hierarchy
-		var parentOverload *types.MethodInfo
-		if isConstructor {
-			parentOverload = a.findMatchingConstructorInParent(methodName, methodType, classType.Parent)
-		} else {
-			parentOverload = a.findMatchingOverloadInParent(methodName, methodType, classType.Parent)
-		}
-
-		if parentOverload == nil {
-			// Check if method/constructor with this name exists at all
-			var hasParentMember bool
-			if isConstructor {
-				hasParentMember = a.hasConstructorWithName(methodName, classType.Parent)
-			} else {
-				hasParentMember = a.hasMethodWithName(methodName, classType.Parent)
-			}
-
-			if hasParentMember {
-				// Method/constructor name exists but signature doesn't match any parent overload
-				a.addError("method '%s' marked as override, but no matching signature exists in parent class", methodName)
-			} else {
-				// Method/constructor name doesn't exist at all in parent
-				a.addStructuredError(NewInheritanceError(method.Name.Pos(),
-					fmt.Sprintf(`No method "%s" found in class: "override" not applicable`, methodName)))
-			}
-			return
-		}
-
-		// Check that parent method/constructor is virtual, override, or abstract
-		// Abstract methods are implicitly virtual and can be overridden
-		if !parentOverload.IsVirtual && !parentOverload.IsOverride && !parentOverload.IsAbstract {
+		parent := a.overrideTarget(method, methodType, classType.Parent)
+		switch {
+		case parent == nil:
+			a.addMethodDirectiveError(method, `No method "%s" found in class: "override" not applicable`)
+		case !parent.IsVirtual && !parent.IsOverride && !parent.IsAbstract:
 			a.addMethodDirectiveError(method, `Inherited method "%s" isn't virtual. "override" not applicable`)
+		default:
+			if message := overrideMismatch(method, methodType, parent); message != "" {
+				a.addStructuredError(NewInheritanceError(method.OverridePos, message))
+				a.recoverableRoutineErrors++
+				return
+			}
+			a.checkOverrideOverloadHint(method, classType)
 			return
 		}
-
-		// Check if there are other overloads of this method/constructor in the
-		// effective overload set. The PARENT's set is counted directly (not via
-		// the hierarchy lookup, whose constructor-hiding rule would exclude it):
-		// an override of a member of an overloaded parent set needs the
-		// directive even before its sibling declarations have been analyzed.
-		var currentOverloads []*types.MethodInfo
-		if isConstructor {
-			currentOverloads = append(currentOverloads, classType.GetConstructorOverloads(methodName)...)
-		} else {
-			currentOverloads = append(currentOverloads, classType.GetMethodOverloads(methodName)...)
-		}
-		for _, overload := range a.getMethodOverloadsInHierarchy(methodName, classType.Parent) {
-			if overload.IsSynthesized || overload.IsConstructor != isConstructor {
-				continue
-			}
-			duplicate := false
-			for _, own := range currentOverloads {
-				if a.parametersMatch(own.Signature, overload.Signature) {
-					duplicate = true
-					break
-				}
-			}
-			if !duplicate {
-				currentOverloads = append(currentOverloads, overload)
-			}
-		}
-
-		if len(currentOverloads) > 1 && !method.IsOverload {
-			a.addHintAt(method.Token.Pos, "Overloaded method \"%s\" should be marked with the \"overload\" directive [line: %d, column: %d]",
-				methodName, method.Token.Pos.Line, method.Token.Pos.Column)
-		}
+	}
+	if method.IsFinal {
+		a.addStructuredError(NewInheritanceError(method.FinalPos, `Cannot mark "final" without overriding`))
+		a.recoverableRoutineErrors++
 	}
 
 	if method.IsReintroduce && method.ClassName == nil {
@@ -153,6 +100,115 @@ func (a *Analyzer) validateVirtualOverride(method *ast.FunctionDecl, classType *
 	} else if a.overlapsVirtualMethod(method, classType, methodType) {
 		pos := method.Name.Pos()
 		a.addWarning(`Method "%s" overlaps a virtual method [line: %d, column: %d]`, methodName, pos.Line, pos.Column)
+	}
+}
+
+// ReadMethodDecl selects the inherited name before checking its signature.
+// Explicit overloads instead require an exact match in the inherited set.
+func (a *Analyzer) overrideTarget(method *ast.FunctionDecl, sig *types.FunctionType, parent *types.ClassType) *types.MethodInfo {
+	name := method.Name.Value
+	if method.IsOverload {
+		if method.IsConstructor {
+			return a.findMatchingConstructorInParent(name, sig, parent)
+		}
+		return a.findMatchingOverloadInParent(name, sig, parent)
+	}
+	for ; parent != nil; parent = parent.Parent {
+		var first *types.MethodInfo
+		for _, group := range [][]*types.MethodInfo{parent.GetMethodOverloads(name), parent.GetConstructorOverloads(name)} {
+			for _, candidate := range group {
+				if candidate.IsSynthesized {
+					continue
+				}
+				if first == nil {
+					first = candidate
+				}
+				if candidate.IsConstructor == method.IsConstructor && a.parametersMatch(sig, candidate.Signature) {
+					return candidate
+				}
+			}
+		}
+		if first != nil {
+			return first
+		}
+	}
+	return nil
+}
+
+func overrideTypeMatches(actual, inherited types.Type) bool {
+	actual, inherited = types.GetUnderlyingType(actual), types.GetUnderlyingType(inherited)
+	if actual == nil || inherited == nil {
+		return actual == inherited
+	}
+	if actual.Equals(inherited) {
+		return true
+	}
+	child, childClass := actual.(*types.ClassType)
+	parent, parentClass := inherited.(*types.ClassType)
+	return childClass && parentClass && types.IsSubclassOf(child, parent)
+}
+
+// Only the first mismatch is reported, at the override directive.
+func overrideMismatch(method *ast.FunctionDecl, sig *types.FunctionType, parent *types.MethodInfo) string {
+	inherited := parent.Signature
+	switch {
+	case parent.DeclarationKind != token.ILLEGAL && parent.DeclarationKind != method.Token.Type:
+		return fmt.Sprintf("Cannot override a %s with a %s", ident.Normalize(parent.DeclarationKind.String()), ident.Normalize(method.Token.Type.String()))
+	case method.IsClassMethod != parent.IsClassMethod:
+		return `"override" not applicable between class and instance methods`
+	case !method.IsConstructor && !overrideTypeMatches(sig.ReturnType, inherited.ReturnType):
+		return "Result type doesn't match the inherited method"
+	}
+	const wrongParams = "Parameter list doesn't match the inherited method"
+	if len(sig.Parameters) != len(inherited.Parameters) {
+		return wrongParams
+	}
+	// Inherited contracts and property accessors bind arguments by
+	// position in go-dws, so an override may rename parameters.
+	for i, param := range sig.Parameters {
+		if !overrideTypeMatches(param, inherited.Parameters[i]) {
+			return wrongParams
+		}
+	}
+	if parent.IsFinal {
+		return fmt.Sprintf(`Method "%s" marked as final. "override" not applicable`, method.Name.Value)
+	}
+	return ""
+}
+
+func (a *Analyzer) checkOverrideOverloadHint(method *ast.FunctionDecl, classType *types.ClassType) {
+	methodName := method.Name.Value
+	isConstructor := method.IsConstructor
+	// Check if there are other overloads of this method/constructor in the
+	// effective overload set. The PARENT's set is counted directly (not via
+	// the hierarchy lookup, whose constructor-hiding rule would exclude it):
+	// an override of a member of an overloaded parent set needs the
+	// directive even before its sibling declarations have been analyzed.
+	var currentOverloads []*types.MethodInfo
+	if isConstructor {
+		currentOverloads = append(currentOverloads, classType.GetConstructorOverloads(methodName)...)
+	} else {
+		currentOverloads = append(currentOverloads, classType.GetMethodOverloads(methodName)...)
+	}
+	for _, overload := range a.getMethodOverloadsInHierarchy(methodName, classType.Parent) {
+		if overload.IsSynthesized || overload.IsConstructor != isConstructor {
+			continue
+		}
+		duplicate := false
+		for _, own := range currentOverloads {
+			if a.parametersMatch(own.Signature, overload.Signature) {
+				duplicate = true
+				break
+			}
+		}
+		if !duplicate {
+			currentOverloads = append(currentOverloads, overload)
+		}
+	}
+
+	if len(currentOverloads) > 1 && !method.IsOverload {
+		a.addHintAt(method.Token.Pos, "Overloaded method \"%s\" should be marked with the \"overload\" directive [line: %d, column: %d]",
+			methodName, method.Token.Pos.Line, method.Token.Pos.Column)
 	}
 }
 
@@ -204,7 +260,7 @@ func (a *Analyzer) overlapsVirtualMethod(method *ast.FunctionDecl, class *types.
 		if inherited != nil && inherited.HasOverloadDirective {
 			return false
 		}
-	case class.OverrideMethods[name] || class.VirtualMethods[name] || class.ReintroduceMethods[name]:
+	case class.OverrideMethods[name] || class.ReintroduceMethods[name]:
 		return false
 	case method.IsConstructor:
 		inherited = a.findMatchingConstructorInParent(name, signature, class.Parent)

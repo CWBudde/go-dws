@@ -193,6 +193,15 @@ func TestFunctionModifiers(t *testing.T) {
 			expected: "function DoWork: Integer; virtual",
 		},
 		{
+			name: "final overloaded override",
+			fn: &ast.FunctionDecl{
+				BaseNode:   ast.BaseNode{Token: token.Token{Type: token.PROCEDURE, Literal: "procedure"}},
+				Name:       &ast.Identifier{Value: "P"},
+				IsOverload: true, IsOverride: true, IsFinal: true,
+			},
+			expected: "procedure P; overload; override; final",
+		},
+		{
 			name: "override method",
 			fn: &ast.FunctionDecl{
 				BaseNode: ast.BaseNode{

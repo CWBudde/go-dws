@@ -300,6 +300,7 @@ func (r *classInheritanceResolver) resolve(key string) {
 		return
 	}
 	classType.Parent = parentClass
+	classType.IsStatic = classType.IsStatic || parentClass.IsStatic
 }
 
 // reaches reports whether `ancestor` is reachable from `start` by walking the

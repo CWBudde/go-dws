@@ -97,21 +97,19 @@ func (l *Lexer) handleMessageDirective(
 	if !ok {
 		// A missing or unquoted argument is a syntax error anchored at the closing
 		// brace. {$FATAL} still stops, even when its argument is invalid.
-		l.addDirectiveDiagnostic("String expected",
-			directiveArgPosition(content, startPos, closePos), SeverityError, "")
-		if stop {
-			l.stopped = true
-		}
+		l.recordDirectiveDiagnostic(LexerError{
+			Message: "String expected", Pos: directiveArgPosition(content, startPos, closePos),
+			Severity: SeverityError, Directive: true, Stop: stop,
+		})
 		return
 	}
 
 	namePos := directiveNameColumn(startPos)
 	rendered := fmt.Sprintf("%s: %s [line: %d, column: %d]", prefix, message, namePos.Line, namePos.Column)
-	l.addDirectiveDiagnostic(message, namePos, severity, rendered)
-
-	if stop {
-		l.stopped = true
-	}
+	l.recordDirectiveDiagnostic(LexerError{
+		Message: message, Pos: namePos, Severity: severity, Rendered: rendered,
+		Directive: true, Stop: stop,
+	})
 }
 
 // handleSwitchToggle implements the plural on/off switches {$HINTS} and {$WARNINGS}.
@@ -287,8 +285,10 @@ func (l *Lexer) reportUnbalancedConditionals() {
 		// not diagnose the enclosing constructs truncated by that stop.
 		l.stopped = true
 	}
-	l.addDirectiveDiagnostic("Unbalanced conditional directive",
-		pos, SeverityError, "")
+	l.recordDirectiveDiagnostic(LexerError{
+		Message: "Unbalanced conditional directive", Pos: pos, Severity: SeverityError,
+		Directive: true, AtEOF: true,
+	})
 	l.condStack = nil
 }
 

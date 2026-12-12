@@ -1430,3 +1430,42 @@ No passes were lost. FailureScripts reached 519/529 and the totals are
 1,768/1,795 in scope and 1,768/2,014 overall. A fresh AST visitor matched
 the checked-in file. The full suite passed with `go test -timeout 25m ./...`.
 Targeted race tests, vet on affected packages and changed-line lint passed.
+
+## Override checks and compiler directives
+
+Six more FailureScripts cases match both runners in §4.4.
+
+- `virtual1` checks the inherited method name, then the routine kind,
+  class or instance status, result and parameters in
+  [ReadMethodDecl order](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L3774).
+  Tests cover parents declared later. The reference checks parameter
+  names too. go-dws retains positional matching for renamed parameters,
+  as required by the inherited contract and indexed property tests.
+- `final` preserves the directive in the AST, printer and method metadata.
+  Tests include a grandchild overriding through an intermediate class.
+  Both fixtures end with `{$FATAL}`. Its compiler stop now suppresses
+  pending implementation checks, including for a malformed argument.
+  `{$ERROR}` still permits those checks.
+- `static_class1` rejects instance declarations on a static class and its
+  descendant. The receiver and constructor owner checks both survive
+  diagnostic deduplication. Abstract class calls and six missing bodies
+  retain their respective positions.
+- `duplicate_uses` distinguishes a repeat in one clause from a name already
+  in the interface. Explicit references to System, Internal and Default
+  can use the existing implicit units. A matching source file takes
+  precedence, including for a qualified call through Default.
+- `switch_invalid2` checks symbol names and distinguishes non-Boolean from
+  nonconstant conditions. A malformed condition leaves its body active
+  for recovery. The balance check follows the body. Detection of variables
+  in directives uses the lexer's existing file-scope declaration tracking.
+- `include_once` uses the [shared include directory](../../testdata/fixtures/UScriptTests.pas#L126)
+  in both runners. The CLI accepts `run --include-dir DIR`. A repeated
+  spelling that differs only in case produces a warning before filesystem
+  lookup. Tests cover disabled warnings, plain includes and lexer rewind.
+
+Both runners agreed on all 21 remaining failures across 41 in-scope
+suites. No passes were lost. FailureScripts reached 525/529. The totals
+are 1,774/1,795 in scope and 1,774/2,014 overall. The generated visitor
+matched the checked-in file. The full suite passed with
+`go test -timeout 25m ./...`. Targeted race tests including contracts,
+vet on affected packages and changed-line lint also passed.

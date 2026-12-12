@@ -969,7 +969,7 @@ func implicitCallReturnTypeFromType(typ types.Type) types.Type {
 // Handles overload resolution, visibility, and argument validation.
 func (a *Analyzer) analyzeConstructorCall(expr *ast.CallExpression, classType *types.ClassType, constructorName string, isMetaclass bool) types.Type {
 	if classType.IsStatic {
-		a.addStructuredError(NewStaticClassInstantiationError(constructorCallPosition(expr), classType.Name))
+		a.rejectStaticConstructor(classType, constructorName, constructorCallPosition(expr))
 		return classType
 	}
 

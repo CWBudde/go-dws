@@ -310,17 +310,17 @@ func TestCompilerDirectiveErrors(t *testing.T) {
 		{
 			name:          "DEFINE without name",
 			input:         "{$DEFINE}\nx := 1;",
-			expectedError: "name expected after $define",
+			expectedError: "Name expected",
 		},
 		{
 			name:          "UNDEF without name",
 			input:         "{$UNDEF}\nx := 1;",
-			expectedError: "name expected after $undef",
+			expectedError: "Name expected",
 		},
 		{
 			name:          "IFDEF without name",
 			input:         "{$IFDEF}\nx := 1;",
-			expectedError: "name expected after $ifdef",
+			expectedError: "Name expected",
 		},
 		{
 			name:          "unbalanced ELSE",

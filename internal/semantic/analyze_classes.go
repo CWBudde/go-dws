@@ -182,7 +182,11 @@ func (a *Analyzer) analyzeNewExpression(expr *ast.NewExpression) types.Type {
 	}
 
 	if classType.IsStatic {
-		a.addStructuredError(NewStaticClassInstantiationError(expr.Pos(), classType.Name))
+		if expr.ConstructorPos.IsValid() {
+			a.rejectStaticConstructor(classType, "Create", expr.ConstructorPos)
+		} else {
+			a.reportStaticClassError(NewStaticClassInstantiationError(expr.Pos(), classType.Name))
+		}
 		return classType
 	}
 
@@ -794,7 +798,7 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 			}
 			a.recordClassMethodUsage(classType, memberName)
 			if classType.IsStatic {
-				a.addStructuredError(NewStaticClassInstantiationError(expr.Member.Token.Pos, classType.Name))
+				a.rejectStaticConstructor(classType, memberName, expr.Member.Pos())
 				return classType
 			}
 			if classType.IsAbstract || len(a.getUnimplementedAbstractMethods(classType)) > 0 {
@@ -848,6 +852,11 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 		a.semanticInfo.SetMethodMember(expr.Member)
 		// Parameterless methods are auto-invoked when accessed without parentheses
 		if len(methodType.Parameters) == 0 {
+			if isMetaclass && methodOwner != nil {
+				if methods := methodOwner.GetMethodOverloads(memberName); len(methods) > 0 {
+					a.checkAbstractClassCall(expr.Object, expr.Member, methods[0])
+				}
+			}
 			if methodType.ReturnType == nil {
 				return types.VOID
 			}

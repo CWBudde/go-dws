@@ -106,6 +106,9 @@ go build -o bin/dwscript ./cmd/dwscript
 # Diagnostics in the DWScript wire format (one message per line, no colors)
 ./bin/dwscript run --diagnostics=plain script.dws
 
+# Resolve top-level include files from a shared directory
+./bin/dwscript run --include-dir shared script.dws
+
 # Predefine a conditional-compilation symbol for the script and imported units
 ./bin/dwscript run --define CONDITION script.dws
 

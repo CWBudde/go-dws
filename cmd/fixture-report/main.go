@@ -207,6 +207,7 @@ func runOne(cli, category, pasFile string, timeout time.Duration) string {
 		mode = "--compile-only"
 	}
 	args := []string{"run", "--diagnostics=plain", mode, "--hints", hintsLevelFor(category),
+		"--include-dir", fixtureconfig.IncludeDir(category, pasFile),
 		fmt.Sprintf("--symbol-dictionary-diagnostics=%t", fixtureconfig.SymbolDictionaryDiagnostics(category))}
 	for _, name := range fixtureconfig.InitialDefines(category) {
 		args = append(args, "--define", name)

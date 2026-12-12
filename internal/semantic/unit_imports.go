@@ -8,6 +8,44 @@ import (
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
+var implicitUnitNames = []string{"System", "Internal", "Default"}
+
+// IsImplicitUnit reports whether the analyzer already provides this unit
+// when no file of that name exists.
+func IsImplicitUnit(name string) bool {
+	return ident.Contains(implicitUnitNames, name)
+}
+
+// explicitUnitUses collects only references actually written in the interface.
+// An implicit unit entry alone does not count as a prior declaration.
+func explicitUnitUses(section *ast.BlockStatement) map[string]bool {
+	if section == nil {
+		return nil
+	}
+	names := make(map[string]bool)
+	for _, stmt := range section.Statements {
+		if uses, ok := stmt.(*ast.UsesClause); ok {
+			for _, ref := range uses.Units {
+				names[ident.Normalize(ref.Value)] = true
+			}
+		}
+	}
+	return names
+}
+
+// ReadUses looks up the interface symbol case-insensitively, then checks
+// the exact spelling within this one list (TSimpleStringList.IndexOf).
+func (a *Analyzer) hintRepeatedUse(ref *ast.Identifier, seen map[string]bool) {
+	pos := ref.Pos()
+	if a.interfaceUses[ident.Normalize(ref.Value)] {
+		a.addHintAt(pos, `Unit "%s" already declared in interface section [line: %d, column: %d]`, ref.Value, pos.Line, pos.Column)
+	}
+	if seen[ref.Value] {
+		a.addHintAt(pos, `Unit "%s" redeclared [line: %d, column: %d]`, ref.Value, pos.Line, pos.Column)
+	}
+	seen[ref.Value] = true
+}
+
 // unitExport retains public dependencies in uses order for namespace units.
 type unitExport struct {
 	name              string
@@ -125,8 +163,13 @@ func (a *Analyzer) importUnitUses(section *ast.BlockStatement, available map[str
 		if !ok {
 			continue
 		}
+		seen := make(map[string]bool)
 		for _, name := range uses.Units {
+			a.hintRepeatedUse(name, seen)
 			symbols, ok := available[ident.Normalize(name.Value)]
+			if !ok && IsImplicitUnit(name.Value) {
+				continue
+			}
 			if !ok {
 				return fmt.Errorf("unit '%s' not found (required by uses clause)", name.Value)
 			}

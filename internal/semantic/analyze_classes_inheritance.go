@@ -42,7 +42,9 @@ func (a *Analyzer) inheritParentConstructors(childClass *types.ClassType, parent
 			// Create method info for the inherited constructor
 			childCtorInfo := &types.MethodInfo{
 				Signature:            childCtorType,
-				IsVirtual:            parentCtor.IsVirtual,
+				DeclarationKind:      parentCtor.DeclarationKind,
+				IsVirtual:            parentCtor.IsVirtual || parentCtor.IsOverride,
+				IsFinal:              parentCtor.IsFinal,
 				IsOverride:           false, // Inherited constructors are not marked as override
 				IsAbstract:           parentCtor.IsAbstract,
 				IsSynthesized:        parentCtor.IsSynthesized,

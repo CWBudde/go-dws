@@ -2,6 +2,7 @@ package lexer
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"strconv"
 	"strings"
@@ -46,7 +47,8 @@ type Lexer struct {
 	decls              *declTracker
 	constValues        map[string]int
 	defines            map[string]struct{}
-	includedOnce       map[string]struct{}
+	includedPaths      map[string]struct{}
+	includeNames       map[includeRequest]string
 	input              string
 	constPending       string
 	currentIncludePath string
@@ -83,9 +85,10 @@ type Lexer struct {
 // It can be saved and restored to enable backtracking during parsing.
 // This allows for efficient save/restore operations during lookahead.
 type LexerState struct {
-	hintsLevel   token.HintLevel
-	decls        *declTracker
-	includedOnce map[string]struct{}
+	hintsLevel    token.HintLevel
+	decls         *declTracker
+	includedPaths map[string]struct{}
+	includeNames  map[includeRequest]string
 	// stopped and directiveTruncated are directive side effects. A speculative read
 	// that runs past a {$FATAL} would otherwise leave the lexer permanently stopped,
 	// so the real parse would see an immediate EOF and lose every token in between.
@@ -337,14 +340,6 @@ func (l *Lexer) SaveState() LexerState {
 		includeStackCopy = make([]includeFrame, len(l.includeStack))
 		copy(includeStackCopy, l.includeStack)
 	}
-	var includedOnceCopy map[string]struct{}
-	if l.includedOnce != nil {
-		includedOnceCopy = make(map[string]struct{}, len(l.includedOnce))
-		for k, v := range l.includedOnce {
-			includedOnceCopy[k] = v
-		}
-	}
-
 	return LexerState{
 		hintsLevel:         l.hintsLevel,
 		position:           l.position,
@@ -358,7 +353,8 @@ func (l *Lexer) SaveState() LexerState {
 		condStack:          stackCopy,
 		input:              l.input,
 		includeStack:       includeStackCopy,
-		includedOnce:       includedOnceCopy,
+		includedPaths:      maps.Clone(l.includedPaths),
+		includeNames:       maps.Clone(l.includeNames),
 		currentIncludePath: l.currentIncludePath,
 		includeCount:       l.includeCount,
 		decls:              l.decls.clone(),
@@ -385,7 +381,8 @@ func (l *Lexer) RestoreState(s LexerState) {
 	l.condStack = s.condStack
 	l.input = s.input
 	l.includeStack = s.includeStack
-	l.includedOnce = s.includedOnce
+	l.includedPaths = s.includedPaths
+	l.includeNames = s.includeNames
 	l.currentIncludePath = s.currentIncludePath
 	l.includeCount = s.includeCount
 	// Cloned again so restoring the same saved state twice cannot alias a tracker that
@@ -1712,6 +1709,9 @@ type LexerError struct {
 	// diagnostic where the compiler reached the directive; the go-dws lexer runs
 	// ahead, so the front end needs the origin to restore that order.
 	Directive bool
+	// AtEOF marks a conditional balance check reached only after the root
+	// block. Its displayed position is the earlier opening switch.
+	AtEOF bool
 	// UnknownSwitch allows the frontend to continue after an unrecognized unit directive.
 	UnknownSwitch bool
 	// Stop suppresses deferred semantic checks after a compiler stop in a directive.

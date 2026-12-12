@@ -123,6 +123,9 @@ func (a *Analyzer) PrepareUnit(unit *ast.UnitDeclaration, availableUnits map[str
 		// Private declarations and implementation-only imports never become exports.
 		a.symbols = NewEnclosedSymbolTable(exports)
 		a.symbols.outerBeforeImports = true
+		previous := a.interfaceUses
+		a.interfaceUses = explicitUnitUses(publicSection)
+		defer func() { a.interfaceUses = previous }()
 		implemented := make(map[*ast.FunctionDecl]bool)
 		if err := a.analyzeUnitImplementationSection(implementationSection, normalizedUnits, imported, interfaceFunctions, implemented, recordBody); err != nil {
 			return err
