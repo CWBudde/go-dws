@@ -96,6 +96,9 @@ type stopContext struct {
 	currentSelfType          types.Type
 	mainStatement            ast.Statement
 	indexedWriteTargetMember ast.Expression
+	indexedAssignmentTarget  *ast.IndexExpression
+	inheritedIndexRecovery   *inheritedIndexRecovery
+	propertyTermMark         *int
 	currentProperty          string
 	deferredBody             deferredBodyErrorBounds
 	loopPosStack             int
@@ -140,6 +143,9 @@ func (a *Analyzer) saveStopContext() stopContext {
 		inExceptionHandler:       a.inExceptionHandler,
 		reservedRoutineResult:    a.reservedRoutineResult,
 		indexedWriteTargetMember: a.indexedWriteTargetMember,
+		indexedAssignmentTarget:  a.indexedAssignmentTarget,
+		inheritedIndexRecovery:   a.inheritedIndexRecovery,
+		propertyTermMark:         a.propertyTermMark,
 	}
 }
 
@@ -168,6 +174,9 @@ func (c stopContext) restore(a *Analyzer) {
 	a.inExceptionHandler = c.inExceptionHandler
 	a.reservedRoutineResult = c.reservedRoutineResult
 	a.indexedWriteTargetMember = c.indexedWriteTargetMember
+	a.indexedAssignmentTarget = c.indexedAssignmentTarget
+	a.inheritedIndexRecovery = c.inheritedIndexRecovery
+	a.propertyTermMark = c.propertyTermMark
 }
 
 // recoverCompileStop ends an analysis entry point at a compiler stop that no

@@ -72,6 +72,9 @@ type Diagnostic struct {
 	// provisional marks a parser stop that semantic analysis decides and
 	// reports itself (parser.ParserError.Provisional).
 	provisional bool
+	// deferredIndex marks a parser stop that stands unless analysis resolves
+	// the bracket group as declared property arguments.
+	deferredIndex *ast.IndexExpression
 	// cursorLine and cursorColumn locate the scanner position a stop was raised
 	// at, when it is past the displayed position (semantic.SemanticError.Cursor).
 	cursorLine, cursorColumn int
@@ -99,13 +102,15 @@ func (d Diagnostic) String() string {
 // Result is the shared front-end compile result for parser and semantic diagnostics.
 type Result struct {
 	// UnitRegistry retains the analyzed unit ASTs for execution.
-	UnitRegistry       *units.UnitRegistry
-	Program            *ast.Program
-	Analyzer           *semantic.Analyzer
-	SemanticInfo       *ast.SemanticInfo
-	Diagnostics        []Diagnostic
-	SemanticAttempted  bool
-	SemanticSuccessful bool
+	UnitRegistry             *units.UnitRegistry
+	Program                  *ast.Program
+	Analyzer                 *semantic.Analyzer
+	SemanticInfo             *ast.SemanticInfo
+	Diagnostics              []Diagnostic
+	SemanticAttempted        bool
+	SemanticSuccessful       bool
+	deferredLexerDiagnostics []Diagnostic
+	deferredUnitForwards     []deferredUnitForwardCheck
 }
 
 // HasFatalDiagnostics reports whether compilation produced fatal front-end diagnostics.
@@ -155,7 +160,7 @@ func (r *Result) HasSemanticBlockingDiagnosticsInPhase(phase Phase) bool {
 // afterwards — including the end-of-program checks — is reported.
 func (r *Result) HasParserStop() bool {
 	for _, diag := range r.Diagnostics {
-		if diag.Phase == PhaseParsing && diag.Stop && !diag.provisional {
+		if diag.Phase == PhaseParsing && diag.Stop && !diag.provisional && diag.deferredIndex == nil {
 			return true
 		}
 	}
@@ -247,10 +252,12 @@ func ParseWithOptions(source string, opts Options) *Result {
 	diags := lexerDiagnostics(p.LexerIncludeErrors(), true)
 	diags = append(diags, lexerDiagnostics(reachedLexerDiagnostics(p.LexerDirectiveDiagnostics(), p.Errors()), false)...)
 	diags = append(diags, parserDiagnostics(p.Errors())...)
+	deferredLexer := lexerDiagnostics(deferredIndexLexerDiagnostics(p.LexerDirectiveDiagnostics(), p.Errors()), false)
 
 	return &Result{
-		Program:     program,
-		Diagnostics: filterDiagnostics(diags),
+		Program:                  program,
+		Diagnostics:              filterDiagnostics(diags),
+		deferredLexerDiagnostics: deferredLexer,
 	}
 }
 
@@ -265,6 +272,8 @@ func AnalyzeParsed(result *Result, source string, opts Options) *Result {
 		}
 		return result
 	}
+	result.Diagnostics = append(result.Diagnostics, filterSourceHints(result.deferredLexerDiagnostics, opts.HintsLevel)...)
+	result.deferredLexerDiagnostics = nil
 	return compileParsedResult(result, source, opts)
 }
 
@@ -321,6 +330,7 @@ func compileParsedResult(result *Result, source string, opts Options) *Result {
 	analyzer.SetSource(source, opts.Filename)
 	analyzer.SetParseHadErrors(result.HasDiagnosticsInPhase(PhaseParsing))
 	analyzer.SetCompileStopped(result.HasParserStop())
+	analyzer.SetDeferredIndexStops(result.deferredIndexStops())
 	result.Analyzer = analyzer
 	result.SemanticAttempted = true
 
@@ -332,8 +342,11 @@ func compileParsedResult(result *Result, source string, opts Options) *Result {
 	err := safeAnalyzeWithUnits(analyzer, result, opts)
 	result.SemanticInfo = analyzer.GetSemanticInfo()
 	unitDiagnostics := result.Diagnostics[len(mainDiagnostics):]
-	mainDiagnostics = dropDiagnosticsAfterStop(append(dropProvisional(mainDiagnostics), semanticDiagnostics(analyzer)...))
+	mainDiagnostics = dropResolvedIndexStops(dropProvisional(mainDiagnostics), result.SemanticInfo)
+	mainDiagnostics = dropDiagnosticsAfterStop(append(mainDiagnostics, semanticDiagnostics(analyzer)...))
 	setDiagnosticSource(mainDiagnostics, opts.Filename)
+	deferredUnitDiagnostics := completeDeferredUnitIndexForwards(result, mainDiagnostics)
+	unitDiagnostics = append(unitDiagnostics, deferredUnitDiagnostics...)
 	restoreStatementWarningOrder(mainDiagnostics)
 	sortDiagnostics(mainDiagnostics)
 	restoreDeclarationDiagnosticOrder(mainDiagnostics)
@@ -344,9 +357,24 @@ func compileParsedResult(result *Result, source string, opts Options) *Result {
 	sortDiagnostics(result.Diagnostics)
 	result.Diagnostics = filterDiagnostics(result.Diagnostics)
 	sortDiagnostics(result.Diagnostics)
-	result.SemanticSuccessful = err == nil
+	result.SemanticSuccessful = err == nil && len(deferredUnitDiagnostics) == 0
 
 	return result
+}
+
+// dropResolvedIndexStops removes the provisional index stops whose bracket
+// group analysis resolved as declared property arguments. An unresolved one
+// stays and is the parser stop it was provisionally recorded as.
+func dropResolvedIndexStops(diags []Diagnostic, info *ast.SemanticInfo) []Diagnostic {
+	kept := diags[:0]
+	for _, diag := range diags {
+		if diag.deferredIndex != nil && info != nil &&
+			(info.IndexedPropertyRead(diag.deferredIndex) != nil || info.IsResolvedIndexedProperty(diag.deferredIndex)) {
+			continue
+		}
+		kept = append(kept, diag)
+	}
+	return kept
 }
 
 // dropProvisional removes the parser stops that the analyzer, having run,
@@ -739,6 +767,35 @@ func reachedLexerDiagnostics(errs []lexer.LexerError, parseErrs []*parser.Parser
 	return kept
 }
 
+// deferredIndexLexerDiagnostics retains only messages after a provisional index
+// stop and before any definite parser stop. Parse-only results keep their cutoff;
+// checked compilation restores these messages until the exact index is resolved.
+func deferredIndexLexerDiagnostics(errs []lexer.LexerError, parseErrs []*parser.ParserError) []lexer.LexerError {
+	provisional, definite := lexer.Position{}, lexer.Position{}
+	for _, err := range parseErrs {
+		if err == nil || !err.Stop {
+			continue
+		}
+		stop := &definite
+		if err.DeferredIndex != nil {
+			stop = &provisional
+		}
+		if stop.Line == 0 || positionBefore(err.Pos, *stop) {
+			*stop = err.Pos
+		}
+	}
+	if provisional.Line == 0 || (definite.Line != 0 && !positionBefore(provisional, definite)) {
+		return nil
+	}
+	var kept []lexer.LexerError
+	for _, err := range errs {
+		if positionBefore(provisional, err.Pos) && (definite.Line == 0 || !positionBefore(definite, err.Pos)) {
+			kept = append(kept, err)
+		}
+	}
+	return kept
+}
+
 // positionBefore reports whether a precedes b in the same source.
 func positionBefore(a, b lexer.Position) bool {
 	return a.Line < b.Line || (a.Line == b.Line && a.Column < b.Column)
@@ -820,6 +877,7 @@ func parserDiagnostics(errors []*parser.ParserError) []Diagnostic {
 			BlocksSemantic: parserDiagnosticBlocksSemantic(err),
 			Stop:           err.Stop,
 			provisional:    err.Provisional,
+			deferredIndex:  err.DeferredIndex,
 		})
 	}
 	return diags
@@ -1018,8 +1076,7 @@ func classifyDiagnosticForFilter(diag Diagnostic, filtered []Diagnostic, hasEarl
 		return true, -1
 	}
 	if colonExpectedByLine[diag.Line] &&
-		(strings.Contains(diag.Message, "variable declaration requires a type or initializer") ||
-			strings.Contains(diag.Message, "must have either a type annotation or an initializer")) {
+		strings.Contains(diag.Message, "variable declaration requires a type or initializer") {
 		return true, -1
 	}
 	if dotExpectedByLine[diag.Line] && strings.Contains(diag.Message, "already declared") {
