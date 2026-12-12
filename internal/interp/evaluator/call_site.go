@@ -62,11 +62,18 @@ func callSitePosOf(node ast.Node) *token.Position {
 // object reference, for instance) DWScript reports the parser position just past
 // the expression, which End() models.
 func raiseSitePos(expr ast.Expression) token.Position {
-	switch expr.(type) {
-	case *ast.NewExpression, *ast.CallExpression, *ast.MethodCallExpression:
-		return callSitePos(expr)
+	// Look through parentheses for calls, but keep the outer end for non-calls.
+	operand := expr
+	for {
+		switch n := operand.(type) {
+		case *ast.GroupedExpression:
+			operand = n.Expression
+		case *ast.NewExpression, *ast.CallExpression, *ast.MethodCallExpression:
+			return callSitePos(n)
+		default:
+			return expr.End()
+		}
 	}
-	return expr.End()
 }
 
 // qualifiedRoutineName renders the name DWScript puts on a stack frame: a method
