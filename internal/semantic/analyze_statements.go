@@ -590,7 +590,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 				for propName, propInfo := range class.Properties {
 					if ident.Equal(propName, target.Value) {
 						if a.inClassMethod && !propInfo.ClassWriter {
-							a.addStructuredError(NewObjectReferenceNeededError(target.Token.Pos))
+							a.reportImplicitPropertyReceiverError(target)
 							return
 						}
 						if isCompound && propInfo.ReadKind == types.PropAccessNone {

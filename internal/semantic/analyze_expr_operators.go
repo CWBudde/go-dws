@@ -177,7 +177,7 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 				}
 				if prop, ok := a.currentClass.GetProperty(identifier.Value); ok {
 					if !prop.ClassReader {
-						a.addStructuredError(NewObjectReferenceNeededError(identifier.Token.Pos))
+						a.reportImplicitPropertyReceiverError(identifier)
 						return nil
 					}
 					if prop.ReadKind == types.PropAccessNone {

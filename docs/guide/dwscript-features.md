@@ -604,7 +604,9 @@ unit have public access. Descendants in other units retain protected access.
 
 In a class method, `Self` refers to the receiver's actual class. A virtual
 call through `Self` can therefore reach an override on a descendant.
-Adding the `static` directive removes `Self`.
+Adding the `static` directive removes `Self`. In a static method, reading
+or writing an instance property by its bare name stops compilation.
+Use an object reference such as `obj.Prop` to access the property.
 
 Testing unrelated classes with `is` gives a warning and returns false.
 An object cast with `as` accepts `nil` and raises a catchable exception for

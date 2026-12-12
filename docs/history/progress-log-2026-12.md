@@ -1660,3 +1660,21 @@ The [pinned compiler](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3
 covers lexical lookup in `ReadName`, grouping in `ReadSymbol`, implicit calls
 in `WrapUpFunctionRead` and receiver selection in `ReadTypeHelper`.
 Both runners still pass 1,783/1,795. The CLI report is unchanged.
+
+## Static property stop
+
+The [pinned compiler's ReadName](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L4997-L5024)
+reports a recoverable field error when Self is absent or a metaclass.
+An implicit property with no Self stops compilation.
+[SetIsStatic](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L4939-L4947)
+clears Self. This explains why `FailureScripts/static_methods` reports both
+the field on line 22 and the property on line 23, then omits the fatal
+directive on line 26. The directive's indentation is irrelevant.
+
+Six frontend checks cover reads and writes in static and ordinary class
+methods. Both runners gained only `static_methods`, reaching 1,784/1,795.
+`just fixture-update` raised the FailureScripts floor from 525 to 526.
+
+Verification for this fix and §1.6 (`c9e95654`) included the full
+`go test -timeout 25m ./...` suite, targeted race tests including the
+fixture runner, vet across six packages and lint on changed lines.

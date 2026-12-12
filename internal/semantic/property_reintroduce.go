@@ -279,3 +279,14 @@ func (a *Analyzer) recoverWriteOnlyRead(r propertyReadRequest) types.Type {
 	a.addStructuredError(NewGenericError(r.nodes[len(r.nodes)-1].Token.Pos, "Array expected"))
 	return r.prop.Type
 }
+
+// ReadName stops on an implicit property when a static method has no Self.
+// An ordinary class method still has a metaclass Self and can recover.
+func (a *Analyzer) reportImplicitPropertyReceiverError(name *ast.Identifier) {
+	diagnostic := NewObjectReferenceNeededError(name.Token.Pos)
+	if scope := a.implicitPropertyMethodScope(name.Value); scope != nil && scope.classMethodStatic {
+		a.addCompilerStop(diagnostic)
+		return
+	}
+	a.addStructuredError(diagnostic)
+}
