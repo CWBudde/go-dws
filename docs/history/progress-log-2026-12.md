@@ -1640,3 +1640,23 @@ runner agreed on every failing name across all 41 in-scope suites. The
 baseline remains 1,783/1,795. Verification included `go test -timeout 25m ./...`,
 targeted race tests including the fixture runner, vet on all six affected
 packages and changed-line lint.
+
+## Member lookup and bare calls
+
+The last three §1.6 checks cover cases beyond the scored fixtures.
+
+- Only the synthetic method result alias allows a call to look past a
+  noncallable binding. A recursive call uses ordinary member argument
+  checks. The alias remains writable. A local Integer hides a method.
+- Bare record and interface members use zero arguments in value contexts.
+  A grouped call then checks whether the result is callable. The tests
+  cover missing and excess arguments, child diagnostics, record defaults
+  and a bound interface callback. Record dispatch reuses the receiver.
+- A helper for `class of T` takes precedence over a helper for `T` on a
+  class reference. An instance method on the former fails the receiver
+  check even when the latter offers a class method of the same name.
+
+The [pinned compiler](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas)
+covers lexical lookup in `ReadName`, grouping in `ReadSymbol`, implicit calls
+in `WrapUpFunctionRead` and receiver selection in `ReadTypeHelper`.
+Both runners still pass 1,783/1,795. The CLI report is unchanged.

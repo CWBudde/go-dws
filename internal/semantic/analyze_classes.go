@@ -448,12 +448,6 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 
 	// Handle record type (static methods or instance fields/methods)
 	if recordType, _ := recordReceiverType(objectTypeResolved); recordType != nil {
-		if recordType.HasClassMethod(memberName) {
-			classMethod := recordType.GetClassMethod(memberName)
-			if classMethod != nil {
-				return classMethod
-			}
-		}
 		return a.analyzeRecordFieldAccessWithExpectedType(expr.Object, expr.Member, expr, expected)
 	}
 
@@ -462,10 +456,9 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 		allMethods := types.GetAllInterfaceMethods(ifaceType)
 		if methodType, hasMethod := allMethods[memberName]; hasMethod {
 			a.addIdentifierCaseHint(expr.Member, a.declaredInterfaceMethodName(ifaceType, memberName))
-			if requiredParamCount(methodType) == 0 {
-				return methodType.ReturnType
-			}
-			return methodType
+			// Compatible references were handled by the pointer-context reader.
+			a.addMemberCallCountError(methodType, 0, expr.Member.Pos())
+			return methodType.ReturnType
 		}
 
 		// Interface properties resolve to their declared type.

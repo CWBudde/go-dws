@@ -1089,7 +1089,7 @@ func (a *Analyzer) analyzeRecordMethodBody(decl *ast.FunctionDecl, recordType *t
 			if a.inUnitDecl && decl.Body != nil && len(decl.Body.Statements) == 0 {
 				a.recordSymbolUsage("Result", resultPos)
 			}
-			a.symbols.defineInternal(decl.Name.Value, returnType, decl.Name.Token.Pos)
+			a.symbols.defineInternal(decl.Name.Value, returnType, decl.Name.Token.Pos).methodResultAlias = true
 		}
 	}
 
@@ -1558,7 +1558,7 @@ func (a *Analyzer) checkMethodBody(deferred deferredMethodBody) {
 		if a.inUnitDecl && method.Body != nil && len(method.Body.Statements) == 0 {
 			a.recordSymbolUsage("Result", resultPos)
 		}
-		a.symbols.defineInternal(method.Name.Value, returnType, method.Name.Token.Pos)
+		a.symbols.defineInternal(method.Name.Value, returnType, method.Name.Token.Pos).methodResultAlias = true
 	}
 
 	// Set context for body analysis.

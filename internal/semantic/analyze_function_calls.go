@@ -270,7 +270,7 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 	}
 
 	sym, ok := a.symbols.Resolve(funcIdent.Value)
-	if ok {
+	if ok && !sym.methodResultAlias {
 		a.addIdentifierCaseHint(funcIdent, sym.Name)
 		a.warnDeprecatedSymbolUsage(sym, funcIdent.Token.Pos)
 	}
@@ -301,7 +301,9 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 		if resultType, handled := a.analyzeImplicitHelperCall(funcIdent, expr.Arguments); handled {
 			return resultType
 		}
+	}
 
+	if !ok || sym.methodResultAlias {
 		// Check implicit Self method call within a class
 		if a.currentClass != nil {
 			methodNameLower := ident.Normalize(funcIdent.Value)
@@ -648,21 +650,12 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 		var ok bool
 		funcType, ok = sym.Type.(*types.FunctionType)
 		if !ok {
-			// A recursive record function's name is also its Result alias.
-			if a.currentRecord != nil {
-				if overloads := a.implicitRecordCallOverloads(funcIdent.Value); len(overloads) > 0 {
-					return a.analyzeRecordCall(overloads, expr.Arguments, funcIdent.Value, funcIdent.Token.Pos)
-				}
+			// Check type cast before reporting error
+			if castType, handled := a.analyzeTypeCast(funcIdent.Value, expr.Arguments, expr); handled {
+				return castType
 			}
-
-			if !ok {
-				// Check type cast before reporting error
-				if castType, handled := a.analyzeTypeCast(funcIdent.Value, expr.Arguments, expr); handled {
-					return castType
-				}
-				a.addError("'%s' is not a function at %s", funcIdent.Value, expr.Token.Pos.String())
-				return nil
-			}
+			a.addError("'%s' is not a function at %s", funcIdent.Value, expr.Token.Pos.String())
+			return nil
 		}
 	}
 

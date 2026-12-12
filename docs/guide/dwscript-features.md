@@ -115,6 +115,18 @@ Pedantic diagnostics report both modifiers as legacy. Assigning a compatible
 parameterless instance method to a callback property binds its receiver for
 later invocation. A factory that returns the callback runs at assignment time.
 
+Inside a class or record function, `ReadIt := 1` assigns the result and
+`ReadIt(v-1)` calls the method recursively. A local variable hides a method
+of the same name.
+
+In a value expression, `obj.ReadIt` calls a record or interface method with
+no arguments. Defaults apply. Use `obj.ReadIt(2)` to pass an argument.
+Writing `(obj.ReadIt)(2)` attempts to call the result of the first call.
+
+For a variable of type `class of T`, a helper declared for that reference
+type gets the first chance to supply a class method. Lookup falls back to
+`T` when the helper has no method of that name.
+
 Once a named parameter group has a default, every later group in that
 signature needs one. For example, `procedure P(a: Integer = 1; b: String);`
 reports `Default value required` at the closing parenthesis.

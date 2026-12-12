@@ -27,3 +27,18 @@ var t := n.ToUpper();`, "", semantic.HintsLevelDisabled)
 		}
 	}
 }
+
+func TestMetaclassHelperRejectsInstanceMethod(t *testing.T) {
+	assertDiagnostics(t, `type T = class end;
+type M = class of T;
+type H = helper for M
+   function Echo(v: Integer): Integer; begin Result := v; end;
+end;
+type BaseHelper = helper for T
+   class function Echo(v: Integer): Integer; begin Result := -v; end;
+end;
+var meta: M := T;
+PrintLn(meta.Echo(2));`, "metaclass_helper.pas", []string{
+		"Syntax Error: Class method or constructor expected [line: 10, column: 14]",
+	})
+}

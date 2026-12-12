@@ -8,14 +8,9 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Fix name lookup inside methods (1.6).** The
-   [member call probes](docs/history/progress-log-2026-12.md#member-call-measurement-and-inherited-class-methods)
-   show that a recursive `ReadIt(v-1)` works in a record but fails in a
-   class. Keep the result variable writable while resolving the recursive call.
-   A local Integer named `Take` must block `Take(2)` in both contexts.
-2. **Check bare and grouped calls (1.6).** Compare `obj.ReadIt`,
-   `(obj.ReadIt)(2)` and `obj.ReadIt(2)` for a required Integer parameter
-   against the pinned compiler. Preserve valid routine references.
+**Revisit the static property stop (2.1).** The pinned compiler reports a
+field error and then stops at the property access in `static_methods`.
+Check reads and writes, including the ordinary class method control.
 
 ### Compatibility snapshot · 2026-12-12
 
@@ -178,70 +173,14 @@ the four required defaults in `default_params1`. Section 1.7 added checks for
 constant interface defaults. Full validation of declaration modifiers and
 default expressions across callable types remains parked pending a scored case.
 
-### 1.6 Member and helper call diagnostics — M per remaining batch
+### 1.6 Member and helper call diagnostics — completed 2026-12-12
 
-Owners: `internal/semantic/analyze_function_calls.go`, `analyze_method_calls.go`,
-`analyze_helpers.go`, shared member argument checking, and frontend acceptance tests.
-Pin complete diagnostic lists through `frontend.Compile`, including recovery types.
-
-- [x] Class-member and constructor calls ([#453](https://github.com/CWBudde/go-dws/pull/453)).
-  - [x] Match explicit/implicit Self and named inherited count/overload diagnostics.
-  - [x] Check supplied types before count and preserve child errors, anchors, and recovery.
-- [x] Parenthesized native record calls ([#454](https://github.com/CWBudde/go-dws/pull/454)).
-  - [x] Cover instance/class/metatype receivers, implicit Self, and recursive Result aliases.
-  - [x] Preserve receiver-shifted numbering, overload policy, and all supplied child errors.
-- [x] Direct parenthesized native interface calls ([#455](https://github.com/CWBudde/go-dws/pull/455)).
-  - [x] Match count/type ordering and anchors for inherited and expression receivers.
-  - [x] Preserve contextual nil/[] arguments and result types during recovery (21 cases).
-- [x] Parenthesized receiver-helper calls ([#456](https://github.com/CWBudde/go-dws/pull/456)).
-  - [x] Cover primitive/record/class/interface targets and implicit Self fallback.
-  - [x] Preserve selected instance/class/static receiver roles and diagnostic ordering (70 cases).
-- [x] Remaining helper call contexts (both subtasks complete).
-  - [x] Match explicit helper-name calls and helper-body bound routine calls;
-    preserve the existing overload-candidate policy (see the October progress log).
-  - [x] Distinguish bare invocation from routine references, including grouped helper callees;
-    preserve receiver capture and selected reference declarations (66 compile cases, 13 run cases).
-- [x] Helper overload selection and measurement.
-  - [x] Measure candidate selection independently from selected-signature argument checking
-    ([pinned-source audit](docs/architecture/helper-overload-measurement-2026-10.md)).
-  - [x] Honor a lone `overload` declaration and anchor failed matches at the member;
-    a found helper owns its failure, without an inaccessible-member fallback.
-  - [x] Retain recoverable child diagnostics before outer no-match errors, declaration-case
-    hints, and independent receiver eligibility errors (63 compile cases, 4 run controls).
-  - [x] Keep checked runtime execution on the selected declaration through receiver,
-    explicit-name, and helper-body calls; unchecked dispatch ranks signatures instead of arity
-    ([#462](https://github.com/CWBudde/go-dws/pull/462)).
-  - [x] Prepare arguments using the selected declaration's lazy/var flags, preserving
-    static Variant selection and once-only receiver/ordinary-argument evaluation.
-  - [x] Preserve empty child/grandchild helpers' inherited overload sets and declaring
-    storage owner; retain local-name hiding for the parent-helper extension.
-  - [x] Capture lexical helper-body and function-helper declaration identity, including
-    shared helper labels and strict aliases; retain first-helper precedence within a target.
-  - [x] [Audit the four helper overload fixtures](docs/history/progress-log-2026-12.md#member-call-measurement-and-inherited-class-methods).
-    None distinguishes mixed receiver roles, inheritance, Variant ranking or
-    common argument expectations. Keep the existing policy until one does.
-- [x] Import public helpers in declaration order. Preserve the declared type and
-  folded value of helper constants (`BuildScripts/helper_test4`, 5.2a).
-  [Visibility controls](docs/history/progress-log-2026-12.md) cover private,
-  transitive and later imports.
-- [x] [Measure remaining call contexts](docs/history/progress-log-2026-12.md#member-call-measurement-and-inherited-class-methods).
-  Preserve multiline child order and inherited constructor defaults.
-- [x] Resolve named and unnamed inherited class methods from the declaring
-  class's parent. Preserve the grandchild as Self in the ancestor.
-- [ ] Distinguish an implicit recursive instance method call from a local
-  noncallable shadow. Match the record Result alias control and prevent
-  a record method from hiding a local variable at a call site.
-- [ ] Compare the pinned argument reader with bare and grouped record and
-  interface calls. A missing argument currently reaches execution for a
-  bare method and a grouped call fails before its arguments are checked.
-  Include an excess bare method argument in the recovery checks.
-- [ ] Check the upstream receiver rules for a helper targeting `class of T`.
-  An ordinary helper for `T` can already serve a class reference.
-- [x] Match member and method errors for class variables, enum names and aliases,
-  string pseudo-members and a class property using an instance method
-  (`class_var_scope1`, `enums`, `enums_alias`, `string_builtin_methods1`, `class_property3`).
-- [x] Diagnose missing inherited methods through the implicit `TObject` parent
-  (`inherited4`, `inherited6`).
+[Member lookup and bare calls](docs/history/progress-log-2026-12.md#member-lookup-and-bare-calls)
+close the remaining recursive, grouped and metaclass cases. See also
+[inherited dispatch](docs/history/progress-log-2026-12.md#member-call-measurement-and-inherited-class-methods)
+and the [helper overload audit](docs/architecture/helper-overload-measurement-2026-10.md).
+Retain the current helper overload policy until fixtures distinguish mixed
+receiver roles, inheritance, Variant ranking or common argument expectations.
 
 ### 1.7 Default arguments and writable storage — completed 2026-12-12
 
