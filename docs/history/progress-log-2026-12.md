@@ -1127,3 +1127,30 @@ to 482/529. No passes were lost. The totals are 1,715/1,795 in scope and
 1,715/2,014 overall.
 
 The full Go suite, targeted race tests and vet, and changed-line lint passed.
+
+## String indexing, conditional nil and record getters
+
+Four §4.4 fixtures now match the pinned compiler.
+
+- `string_get` reports a bad index at the closing bracket. Keeping the
+  String result lets the parser's later missing bracket reach the user.
+  The compiler accepts Integer and Variant indices. The CLI printed
+  `b` for `'abc'` indexed by a Variant containing 2.
+- `record_string_field` rejects character writes through record constants
+  and temporary records. The writable storage check resolves implicit
+  calls so `SimpleScripts/string_class_field_get_set` can still update
+  the object returned by a function.
+- `ifthenelse_expression4` reports incompatible nil branches in both
+  orders and keeps the other branch's type for subsequent checks.
+  Object and class references still accept nil.
+- `record_empty` checks the result of a named zero-argument getter at
+  the getter name. The fieldless record error follows at `end`, and the
+  later missing member remains visible. Valid method-only records and
+  indexed property diagnostics retain their existing behavior.
+
+Two comparisons across 41 in-scope suites produced identical CLI reports.
+Both runners agreed on all 76 failing names. Only FailureScripts advanced,
+from 482/529 to 486/529, with no lost passes. The totals are 1,719/1,795
+in scope and 1,719/2,014 overall.
+
+The full Go suite, targeted race tests and vet passed. Changed-line lint reported no issues.

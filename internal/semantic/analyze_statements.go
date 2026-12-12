@@ -966,6 +966,9 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 					a.addStructuredError(NewGenericError(target.Token.Pos, fmt.Sprintf("Input data of invalid size: %d instead of 1", size)))
 				}
 			}
+			if !a.isWritableVarArgument(target.Left, baseType) {
+				a.addStructuredError(NewGenericError(target.Token.Pos, "Cannot assign a value to the left-side argument"))
+			}
 		}
 
 		// For compound assignments, validate operator compatibility

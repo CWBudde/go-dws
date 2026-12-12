@@ -185,6 +185,16 @@ on the first match. Incompatible ranges produce one error per range.
 
 ### Expressions
 
+String indexing is one-based. An index can be an Integer or a Variant
+that converts to an integer at runtime. A character assignment such as
+`r.Name[1] := 'A'` requires writable storage. A function returning an
+object can supply a writable field. A function returning a record supplies
+a temporary copy, so changing one of its string characters is invalid.
+
+In an `if … then … else` expression, either branch may be `nil` when the
+other branch accepts it, including object and class references. Pairing
+`nil` with an Integer or String produces `Invalid argument combination`.
+
 #### Operators (All Implemented)
 - Arithmetic: `+`, `-`, `*`, `/`, `div`, `mod`, `**` (power)
 - Comparison: `=`, `<>`, `<`, `<=`, `>`, `>=`
@@ -308,9 +318,10 @@ field can be supplied once. Values must be constant and compatible with the
 field type. Omitted fields keep their defaults.
 
 DWScript checks record size at `end`. As an extension, go-dws accepts
-records with only valid methods or static members. A record containing
-only methods with ambiguous overloads also reports `Record has no field members`
-after the ambiguity errors.
+records with only valid methods, properties or static members. A named
+zero-argument getter must return a type compatible with its property.
+A fieldless record with an incompatible getter or ambiguous methods also
+reports `Record has no field members` after the declaration errors.
 
 Supply a body for each record method overload. Out-of-line implementations
 can appear in any order. Match the parameter types and repeat the `class`

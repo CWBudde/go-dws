@@ -128,7 +128,8 @@ type RecordPropertyDecl struct {
 	// ReadExpr holds an expression-based read specifier: read (2*Field).
 	// When set, ReadField is empty.
 	ReadExpr Expression
-	// ReadAccessorPos and WriteAccessorPos retain the scanner anchor after a named accessor.
+	// ReadAccessorPos points at the getter name for plain properties.
+	// Indexed getters and writers retain the position after the accessor.
 	ReadAccessorPos  token.Position
 	WriteAccessorPos token.Position
 	// WriteStmt holds a normalized expression-based write specifier.

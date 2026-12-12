@@ -541,6 +541,7 @@ func (p *Parser) parseRecordPropertyDeclaration() *ast.RecordPropertyDecl {
 			// A single-identifier expression behaves like a plain field/method read.
 			if identExpr, ok := readExpr.(*ast.Identifier); ok {
 				prop.ReadField = identExpr.Value
+				prop.ReadAccessorPos = identExpr.Pos()
 			} else {
 				prop.ReadExpr = readExpr
 			}
@@ -549,7 +550,10 @@ func (p *Parser) parseRecordPropertyDeclaration() *ast.RecordPropertyDecl {
 			cursor = cursor.Advance() // move to identifier
 			p.cursor = cursor
 			prop.ReadField = cursor.Current().Literal
-			prop.ReadAccessorPos = cursor.Current().End()
+			prop.ReadAccessorPos = cursor.Current().Pos
+			if len(prop.IndexParams) > 0 {
+				prop.ReadAccessorPos = cursor.Current().End()
+			}
 		default:
 			p.addExpected(lexer.IDENT)
 			return nil

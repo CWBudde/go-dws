@@ -8,23 +8,23 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Check string indexing (4.4).** Start with `string_get` and
-   `record_string_field`. Preserve the inferred type after a bad index
-   and check whether the receiver can be written through.
-2. **Check conditional and record diagnostics (4.4).** Compare
-   `ifthenelse_expression4` and `record_empty` with the pinned compiler.
-   Keep the existing valid method-only record tests passing.
+1. **Check abstract methods (4.4).** Start with `missing_member1`.
+   A nonvirtual method marked `abstract` loses both its declaration error
+   and its missing implementation error. Keep the valid virtual control.
+2. **Check inherited calls (4.4).** Compare bare `inherited` in an
+   override and an unrelated method (`inherited2`). Then check lookup
+   of `ClassType` before empty brackets in `inherited7`.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,715 of 1,795** scored in-scope fixtures, with 80 failures
+Both runners agree on **1,719 of 1,795** scored in-scope fixtures, with 76 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 258 new passes since the trailing comma fix and no lost passes.
-The combined pass rate is 95.5%. Only LambdaFail remains below 90%.
+found 262 new passes since the trailing comma fix and no lost passes.
+The combined pass rate is 95.8%. Only LambdaFail remains below 90%.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 482 / 529 | 0 | 47 |
+| FailureScripts | 486 / 529 | 0 | 43 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | [Memory](docs/history/progress-log-2026-12.md#memory-fixture-host) | 13 / 13 | 0 | 0 |
 | LambdaFail | 1 / 6 | 5 | 5 |
@@ -35,7 +35,7 @@ LambdaFail needs all five remaining passes to reach 90%. These tests conflict
 with supported language extensions (4.5). Keep them scored while the
 compatibility policy stands. Exact diagnostic parity remains a separate goal.
 
-Of **52** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
+Of **48** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -414,14 +414,24 @@ parameters and helper names used as types.
   diagnostic positions in `const_array3`.
 - [x] Report both uses of an instance field through a class reference in
   `class_property2`. Preserve the constant and class variable controls.
-- [ ] Report a non-integer string index at the closing bracket and preserve
-  the later missing bracket in `string_get`.
-- [ ] Reject string element writes through a temporary or constant record
+- [x] [Report a non-integer string index](docs/history/progress-log-2026-12.md#string-indexing-conditional-nil-and-record-getters)
+  at the closing bracket and preserve the later missing bracket in `string_get`.
+- [x] Reject string element writes through a temporary or constant record
   in `record_string_field`. Preserve the unused result hint and writable fields.
-- [ ] Match both incompatible nil branches in `ifthenelse_expression4`.
+- [x] Match both incompatible nil branches in `ifthenelse_expression4`.
   Preserve nil with compatible reference types.
-- [ ] Diagnose the incompatible getter and missing fields in `record_empty`.
+- [x] Diagnose the incompatible getter and missing fields in `record_empty`.
   Keep the later missing member error and valid method-only record extension.
+- [ ] Report invalid `abstract` on `Dummy2` before listing all three
+  unimplemented methods in `missing_member1`. Exclude the virtual abstract method.
+- [ ] Distinguish an abstract ancestor call from a missing inherited name
+  at the two semicolons in `inherited2`.
+- [ ] Resolve inherited `ClassType` and report the missing default property
+  once at the opening bracket in `inherited7`.
+- [ ] Check the first ancestor as a class in `class_error7`. Keep the second
+  name error and recover to the missing operator procedure.
+- [ ] Reject both inline and out-of-line method bodies in a unit interface
+  in `interface_implementation`. Preserve the following declarations.
 - [x] Check flag values and overflow at the enum element (`enum_scoped2`, `enum_flags_overflow`).
 - [x] Stop label checks for a void selector and report the error at `of` (`case_error6`).
 - [x] Diagnose procedural type calls and empty casts (`func_ptr2`, `invalid_cast` through

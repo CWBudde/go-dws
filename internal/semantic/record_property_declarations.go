@@ -11,11 +11,25 @@ import (
 
 // validateRecordPropertyDeclarations uses the record's own declaration view:
 // method AST parameters already exclude Self, including instance methods.
-func (a *Analyzer) validateRecordPropertyDeclarations(record *types.RecordType, props []ast.RecordPropertyDecl, methods []*ast.FunctionDecl) {
+// It reports invalid plain getters for the fieldless record diagnostic.
+func (a *Analyzer) validateRecordPropertyDeclarations(record *types.RecordType, props []ast.RecordPropertyDecl, methods []*ast.FunctionDecl) (invalidGetter bool) {
 	for i := range props {
 		prop := &props[i]
 		info := record.GetProperty(prop.Name.Value)
-		if info == nil || !info.IsIndexed || len(info.IndexParamTypes) != len(prop.IndexParams) {
+		if info == nil || len(info.IndexParamTypes) != len(prop.IndexParams) {
+			continue
+		}
+		if !info.IsIndexed {
+			// A plain property can read a field directly. Only a named
+			// getter needs the method result check here.
+			for _, method := range methods {
+				if method.Name != nil && len(method.Parameters) == 0 && ident.Equal(method.Name.Value, prop.ReadField) {
+					if !a.validateRecordPropertyMethod(prop, info, method, false) {
+						invalidGetter = true
+					}
+					break
+				}
+			}
 			continue
 		}
 		for _, write := range []bool{false, true} {
@@ -29,6 +43,7 @@ func (a *Analyzer) validateRecordPropertyDeclarations(record *types.RecordType, 
 			a.validateRecordPropertyMethod(prop, info, method, write)
 		}
 	}
+	return invalidGetter
 }
 
 func recordPropertyAccessor(props []ast.RecordPropertyDecl, methods []*ast.FunctionDecl, prop *ast.RecordPropertyDecl, write bool) (*ast.FunctionDecl, *ast.RecordPropertyDecl) {
@@ -66,7 +81,7 @@ func recordPropertyAccessor(props []ast.RecordPropertyDecl, methods []*ast.Funct
 	return nil, prop
 }
 
-func (a *Analyzer) validateRecordPropertyMethod(prop *ast.RecordPropertyDecl, info *types.RecordPropertyInfo, method *ast.FunctionDecl, write bool) {
+func (a *Analyzer) validateRecordPropertyMethod(prop *ast.RecordPropertyDecl, info *types.RecordPropertyInfo, method *ast.FunctionDecl, write bool) bool {
 	pos := recordPropertyAccessorPos(prop, write)
 	var result types.Type
 	if method.ReturnType != nil {
@@ -78,15 +93,17 @@ func (a *Analyzer) validateRecordPropertyMethod(prop *ast.RecordPropertyDecl, in
 	}
 	if write && method.ReturnType != nil {
 		a.addStructuredError(NewPropertyDeclarationTypeMismatchError(pos, "Procedure expected"))
-		return
+		return false
 	}
 	if !write && (result == nil || !recordPropertyResultCompatible(result, info.Type)) {
 		a.addStructuredError(NewPropertyDeclarationTypeMismatchError(pos, fmt.Sprintf(`Field/method "%s" has an incompatible type`, method.Name.Value)))
-		return
+		return false
 	}
 	if !a.checkRecordPropertyParameters(prop, info, method, write, pos) {
 		a.addStructuredError(NewPropertyDeclarationArgumentCountError(pos, fmt.Sprintf(`Method "%s" has incompatible parameters`, method.Name.Value)))
+		return false
 	}
+	return true
 }
 
 func (a *Analyzer) checkRecordPropertyParameters(prop *ast.RecordPropertyDecl, info *types.RecordPropertyInfo, method *ast.FunctionDecl, write bool, pos token.Position) bool {

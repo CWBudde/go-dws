@@ -155,13 +155,15 @@ func (a *Analyzer) analyzeIndexExpression(expr *ast.IndexExpression) types.Type 
 	if !ok {
 		// Also check for string indexing
 		if leftType.Equals(types.STRING) {
-			// String indexing returns a string (single character)
-			// Check index type
-			indexType := a.analyzeExpression(expr.Index)
-			if indexType != nil && !indexType.Equals(types.INTEGER) {
-				a.addStructuredError(NewArrayIndexError(expr.Index.Pos(), "Integer", semanticTypeNameForDiagnostic(indexType)))
-				return nil
+			indexType := types.GetUnderlyingType(a.analyzeExpression(expr.Index))
+			if indexType != nil && !indexType.Equals(types.INTEGER) && !indexType.Equals(types.VARIANT) {
+				pos := expr.MissingClosePos
+				if !pos.IsValid() {
+					pos = previousColumn(expr.End())
+				}
+				a.addStructuredError(NewGenericError(pos, "Integer expression expected"))
 			}
+			// Keep the character type for later uses even after an invalid index.
 			return types.STRING
 		}
 

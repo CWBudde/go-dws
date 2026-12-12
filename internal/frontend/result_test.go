@@ -205,7 +205,8 @@ x := x[0];
 	got := result.DiagnosticStrings()
 	want := []string{
 		`Syntax Error: Integer expression expected [line: 6, column: 20]`,
-		`Syntax Error: Array index expected "Integer" but got "String" [line: 8, column: 8]`,
+		`Syntax Error: Incompatible types: Cannot assign "String" to "Integer" [line: 8, column: 6]`,
+		`Syntax Error: Integer expression expected [line: 8, column: 15]`,
 		`Syntax Error: Array expected [line: 9, column: 7]`,
 	}
 

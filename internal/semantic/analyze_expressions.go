@@ -612,8 +612,19 @@ func (a *Analyzer) analyzeIfExpression(expr *ast.IfExpression) types.Type {
 			return nil
 		}
 
-		// Find common type between consequence and alternative
-		resultType = a.findCommonType(consequenceType, alternativeType)
+		// ReadIfExpr keeps the non-nil branch's type even when nil is
+		// incompatible, so subsequent expressions can still be checked.
+		switch {
+		case alternativeType.Equals(types.NIL):
+			resultType = consequenceType
+		case consequenceType.Equals(types.NIL):
+			resultType = alternativeType
+		}
+		if resultType == nil {
+			resultType = a.findCommonType(consequenceType, alternativeType)
+		} else if !types.IsCompatible(types.NIL, resultType) {
+			a.addError("Invalid argument combination at %s", expr.Token.Pos.String())
+		}
 		if resultType == nil {
 			a.addError("incompatible types in if-then-else: %s and %s at %s",
 				consequenceType.String(), alternativeType.String(), expr.Token.Pos.String())

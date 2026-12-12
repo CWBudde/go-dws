@@ -68,7 +68,9 @@ func (a *Analyzer) isWritableVarMember(expr *ast.MemberAccessExpression) bool {
 			return err == nil && sym != nil && isWritableVarSymbol(sym)
 		}
 	}
-	objectType := a.semanticInfo.GetResolvedType(expr.Object)
+	// A parameterless function may supply a writable object reference.
+	// Record fields still require storage for the receiver itself.
+	objectType := a.implicitCallTypePreview(expr.Object, a.semanticInfo.GetResolvedType(expr.Object))
 	baseType := types.GetUnderlyingType(objectType)
 	if types.IsJSONVariant(baseType) {
 		return true

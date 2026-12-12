@@ -388,13 +388,14 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 		recordType.Properties[lowerPropName] = propInfo
 	}
 
-	a.validateRecordPropertyDeclarations(recordType, decl.Properties, decl.Methods)
+	invalidGetter := a.validateRecordPropertyDeclarations(recordType, decl.Properties, decl.Methods)
 
 	// DWScript checks record size at END. Keep the go-dws extension for
-	// method-only records with a valid overload set. A conflicting set
-	// still incurs the missing-field diagnostic after the declaration errors.
-	methodsOnly := len(decl.Fields)+len(decl.ClassVars)+len(decl.Properties)+len(decl.Constants) == 0
-	if decl.EndKeywordPos.Line != 0 && methodsOnly && (len(decl.Methods) == 0 || ambiguousMethods) {
+	// method-only records and indexed properties. A bad plain getter
+	// still incurs the missing-field diagnostic after the type error.
+	fieldless := len(decl.Fields)+len(decl.ClassVars)+len(decl.Constants) == 0
+	invalidMethods := len(decl.Properties) == 0 && (len(decl.Methods) == 0 || ambiguousMethods)
+	if decl.EndKeywordPos.Line != 0 && fieldless && (invalidMethods || invalidGetter) {
 		a.addStructuredError(NewGenericError(decl.EndKeywordPos, "Record has no field members"))
 	}
 }
