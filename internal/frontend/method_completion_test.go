@@ -252,3 +252,28 @@ func TestCompile_MethodImplementationHeader(t *testing.T) {
 		})
 	})
 }
+
+func TestCompile_RecordMethodCompletion(t *testing.T) {
+	assertDiagnostics(t, fixtureSource(t, "record_missing_imple.pas"), "", fixtureExpectation(t, "record_missing_imple.txt"))
+	const declarations = `type R = record
+  procedure Run(i: Integer); overload;
+  procedure Run(s: String); overload;
+  class procedure Done;
+end;
+type T = class
+  procedure Finish;
+end;
+`
+	const bodies = `class procedure R.Done; begin end;
+procedure R.run(s: String); begin end;
+`
+	assertDiagnostics(t, declarations+bodies, "", []string{
+		`Syntax Error: Method "Run" of class "R" not implemented [line: 2, column: 13]`,
+		`Syntax Error: Method "Finish" of class "T" not implemented [line: 7, column: 13]`,
+	})
+	assertDiagnostics(t, declarations+bodies+`procedure T.Finish; begin end;
+procedure R.Run(i: Integer); begin end;`, "", nil)
+	assertDiagnostics(t, declarations+"PrintLn(1,);", "", []string{
+		`Syntax Error: Expression expected [line: 9, column: 11]`,
+	})
+}

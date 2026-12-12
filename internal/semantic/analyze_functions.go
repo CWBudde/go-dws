@@ -27,7 +27,7 @@ func (a *Analyzer) analyzeFunctionDecl(decl *ast.FunctionDecl) {
 		return
 	}
 
-	paramTypes, returnType, ok := a.registerFunctionSignature(decl)
+	paramTypes, returnType, ok := a.registerRoutineHeader(decl, false)
 	if !ok {
 		// Registration failed, or the decl was a helper that fully handles itself.
 		return
@@ -52,6 +52,18 @@ func (a *Analyzer) localMethodOwner(name string) bool {
 		}
 	}
 	return false
+}
+
+// A unit interface makes forward implicit even for external routines.
+func (a *Analyzer) registerRoutineHeader(decl *ast.FunctionDecl, unitInterface bool) ([]types.Type, types.Type, bool) {
+	if pos := decl.ForwardPos; pos.IsValid() {
+		if unitInterface {
+			a.addHintAt(pos, `"forward" is implicit here [line: %d, column: %d]`, pos.Line, pos.Column)
+		} else if decl.IsExternal {
+			a.addHintAt(pos, `"forward" is meaningless for external functions [line: %d, column: %d]`, pos.Line, pos.Column)
+		}
+	}
+	return a.registerFunctionSignature(decl)
 }
 
 // registerFunctionSignature resolves a regular (non-method) function's parameter

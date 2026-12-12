@@ -8,33 +8,33 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Finish record method tracking (3.1).** In `record_missing_imple`, recover
-   from the attempted implementation of a field and report both unimplemented
-   methods in declaration order. Preserve valid out-of-order implementations.
-2. **Check external declarations (3.2).** In `class_external`, retain the
-   earlier non-external method error and meaningless-forward hint before the
-   final `String expected` diagnostic.
+1. **Check reserved names (3.2).** Start with `special_funcs3`. All four
+   diagnostics are missing. Check field, class, variable and procedure names
+   separately and keep the property and dotted method controls legal.
+2. **Check class forwards (3.2).** In `classname_already_exists`, distinguish
+   reserved built-ins from duplicate forwards and definitions. Report incomplete
+   declarations last, in source order.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,620 of 1,795** scored in-scope fixtures, with 175 failures
+Both runners agree on **1,622 of 1,795** scored in-scope fixtures, with 173 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 163 new passes since the trailing comma fix and no lost passes.
+found 165 new passes since the trailing comma fix and no lost passes.
 The combined pass rate has reached 90%. Ten suites remain below 90% individually.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 437 / 529 | 40 | 92 |
+| FailureScripts | 439 / 529 | 38 | 90 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | Memory | 7 / 13 | 5 | 6 |
 | ArrayPass | 108 / 115 | 0 | 7 |
 | SimpleScripts | 402 / 443 | 0 | 41 |
 
 Eight `*Fail` suites still have failures (4.3–4.5). They need 27 of their 29 failures
-fixed to reach 90% in each. Across all categories that means **72 additional stable
+fixed to reach 90% in each. Across all categories that means **70 additional stable
 passes** in the right suites. Exact diagnostic parity remains a separate goal.
 
-Of **121** compile-only failures, 8 differ by one line and 17 produce no diagnostics.
+Of **119** compile-only failures, 8 differ by one line and 17 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -421,26 +421,12 @@ after 2.2:
 
 One fixture can expose several declaration errors. Check the full output after each change.
 
-### 3.1 Method implementation tracking — M
+### 3.1 Method implementation tracking — completed 2026-12-12
 
-- [x] Report reached declarations in source order after recoverable arity errors
-  (`new_class3`, `constructor_no_name`). Preserve compiler stops.
-- [x] A dot in expression position stops before method completion (`inherited3`).
-- [x] Parse `flags` in parameter and expression positions. Report each outstanding
-  declaration separately, including all four `Match` overloads in
-  `OverloadsFail/overloads_not_implem`. Cover partial implementations, constructors,
-  abstract siblings and implementations supplied out of order
-  ([tests](internal/frontend/method_completion_test.go)).
-- [x] Warn on virtual method hiding and retain both completion errors
-  (`OverloadsFail/hide_virtual`). An interface match alone does not supply a body.
-- [x] Suppress the missing implementation after the dot stop (`method_implem6`).
-- [x] Check the declared routine keyword and `class` modifier (`method_implem4`,
-  `declaration_mismatch3`). Recover the declared result type after an explicit
-  list and keep earlier errors before a nested implementation stop
-  (`method_implem5`, `nested_method`).
-- [ ] Track record prototypes independently. In `record_missing_imple`, diagnose
-  the undeclared `Field` implementation, then report missing `Test` and `Dummy`.
-  Helpers still track names. Require a failing helper overload before extending this.
+Class and record methods now track individual overloads in declaration order.
+See the [completion summary](docs/history/progress-log-2026-12.md#record-methods-and-external-declarations)
+and [regression tests](internal/frontend/method_completion_test.go). Helpers
+still track names. Require a failing helper overload before extending this.
 
 ### 3.2 Declaration shapes — S each
 
@@ -456,8 +442,8 @@ One fixture can expose several declaration errors. Check the full output after e
   while retaining the full signature ([`params2`](docs/history/progress-log-2026-12.md#ordinary-forward-diagnostics-and-defaults)).
 - [ ] Check reserved names in `classname_already_exists` and `special_funcs3`.
   Preserve allowed dotted methods and check class completion separately.
-- [ ] Preserve earlier declaration diagnostics at the external name stop
-  (`class_external`). Check both external and ordinary owners.
+- [x] Preserve the external owner error and redundant forward hint before
+  the external name stop (`class_external`). Cover unit interfaces and disabled hints.
 - [ ] Track incomplete classes and duplicate fields separately. Recheck remaining
   method signature mismatches against 3.1 and helper targets against 4.3.
 

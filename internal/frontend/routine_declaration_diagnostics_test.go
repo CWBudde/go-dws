@@ -318,3 +318,34 @@ func TestCompile_DuplicateParameterNames(t *testing.T) {
 		`Syntax Error: Name "x" already exists [line: 1, column: 28]`,
 	})
 }
+
+func TestCompile_ExternalDeclarations(t *testing.T) {
+	t.Run("preserve diagnostics before malformed name", func(t *testing.T) {
+		assertDiagnostics(t, fixtureSource(t, "class_external.pas"), "", fixtureExpectation(t, "class_external.txt"))
+	})
+	t.Run("external owner and standalone routine", func(t *testing.T) {
+		assertDiagnostics(t, `type THost = class external
+  procedure Named; external 'hello';
+  procedure Bare; external;
+  procedure Implicit;
+end;
+procedure FreeProc; external;`, "", nil)
+	})
+	t.Run("ordinary owner after another directive", func(t *testing.T) {
+		assertDiagnostics(t, `type TLocal = class
+  class procedure P; static;
+    external;
+end;`, "", []string{
+			`Syntax Error: "TLocal.P" is not external [line: 3, column: 5]`,
+		})
+	})
+	t.Run("external forward hint", func(t *testing.T) {
+		const source = "procedure Ext; external; forward;"
+		assertDiagnostics(t, source, "", []string{
+			`Hint: "forward" is meaningless for external functions [line: 1, column: 26]`,
+		})
+		if got := Compile(source, "", semantic.HintsLevelDisabled).DiagnosticStrings(); len(got) != 0 {
+			t.Fatalf("hints disabled: %v", got)
+		}
+	})
+}

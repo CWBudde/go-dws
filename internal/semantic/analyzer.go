@@ -490,7 +490,7 @@ func (a *Analyzer) Analyze(program *ast.Program) (err error) {
 			var paramTypes []types.Type
 			var returnType types.Type
 			var regOK bool
-			if a.analyzeUntilStop(func() { paramTypes, returnType, regOK = a.registerFunctionSignature(fd) }) {
+			if a.analyzeUntilStop(func() { paramTypes, returnType, regOK = a.registerRoutineHeader(fd, false) }) {
 				break
 			}
 			deferred[fd] = deferredProgramFunction{
@@ -689,14 +689,15 @@ func (a *Analyzer) canCheckMethodForwards() bool {
 	return count == 0
 }
 
-// Each declaration keeps the exact overload updated by analyzeMethodDecl.
+// Each declaration keeps the exact class or record overload awaiting a body.
 // A name or position alone cannot distinguish multiple pending overloads.
 type forwardMethod struct {
-	class    *types.ClassType
-	info     *types.MethodInfo
-	name     string
-	pos      token.Position
-	reported bool
+	ownerName string
+	class     *types.ClassType
+	info      *types.MethodInfo
+	name      string
+	pos       token.Position
+	reported  bool
 }
 
 func (a *Analyzer) validateForwardMethods() {
@@ -722,7 +723,7 @@ func (a *Analyzer) reportForwardMethod(method *forwardMethod) {
 	if method.reported || method.info.IsAbstract || !method.info.IsForwarded {
 		return
 	}
-	a.addStructuredError(NewMethodNotImplementedError(method.pos, method.name, method.class.Name))
+	a.addStructuredError(NewMethodNotImplementedError(method.pos, method.name, method.ownerName))
 	method.reported = true
 }
 

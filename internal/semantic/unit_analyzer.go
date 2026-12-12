@@ -172,13 +172,9 @@ func (a *Analyzer) analyzeUnitPublicSection(
 					a.addError("function declaration missing name")
 					continue
 				}
-				if publicSection.Token.Type == token.INTERFACE && decl.ForwardPos.Line > 0 {
-					pos := decl.ForwardPos
-					a.addHintAt(pos, `"forward" is implicit here [line: %d, column: %d]`, pos.Line, pos.Column)
-				}
 				// Recover here so bodies registered before this signature still
 				// run at their source-order diagnostic insertion points.
-				if a.analyzeUntilStop(func() { a.registerFunctionSignature(decl) }) {
+				if a.analyzeUntilStop(func() { a.registerRoutineHeader(decl, publicSection.Token.Type == token.INTERFACE) }) {
 					break
 				}
 				name := ident.Normalize(decl.Name.Value)
@@ -303,7 +299,7 @@ func (a *Analyzer) analyzeUnitImplementationSection(
 				continue
 			}
 			if !matched {
-				if a.analyzeUntilStop(func() { a.registerFunctionSignature(decl) }) {
+				if a.analyzeUntilStop(func() { a.registerRoutineHeader(decl, false) }) {
 					break
 				}
 				a.symbols.bindUnitBody(decl, decl)

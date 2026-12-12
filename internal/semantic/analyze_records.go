@@ -289,9 +289,16 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 		// Create MethodInfo for overload tracking
 		methodInfo := &types.MethodInfo{
 			Signature:            funcType,
+			IsForwarded:          method.Body == nil && !method.IsEmpty && !method.IsExternal,
 			IsClassMethod:        method.IsClassMethod,
 			HasOverloadDirective: method.IsOverload,
 			Visibility:           int(method.Visibility),
+		}
+
+		if methodInfo.IsForwarded {
+			a.forwardMethodOrder = append(a.forwardMethodOrder, forwardMethod{
+				ownerName: recordName, info: methodInfo, name: methodName, pos: method.Name.Token.Pos,
+			})
 		}
 
 		// Store in appropriate maps based on whether it's a class method (static)

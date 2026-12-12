@@ -851,37 +851,32 @@ func (a *Analyzer) analyzeRecordMethodImplementation(decl *ast.FunctionDecl, rec
 	methodName := decl.Name.Value
 	lowerMethodName := ident.Normalize(methodName)
 
-	// Find the declared method in the record, handling overloads.
-	var declaredMethod *types.FunctionType
-	var methodExists bool
+	overloads := recordType.GetMethodOverloads(lowerMethodName)
+	declaredMethod := recordType.Methods[lowerMethodName]
 	if decl.IsClassMethod {
-		overloads := recordType.GetClassMethodOverloads(lowerMethodName)
-		if len(overloads) > 0 {
-			declaredMethod, methodExists = a.findMatchingOverloadForImplementation(decl, overloads)
-		} else {
-			declaredMethod, methodExists = recordType.ClassMethods[lowerMethodName]
-		}
-	} else {
-		overloads := recordType.GetMethodOverloads(lowerMethodName)
-		if len(overloads) > 0 {
-			declaredMethod, methodExists = a.findMatchingOverloadForImplementation(decl, overloads)
-		} else {
-			declaredMethod, methodExists = recordType.Methods[lowerMethodName]
-		}
+		overloads = recordType.GetClassMethodOverloads(lowerMethodName)
+		declaredMethod = recordType.ClassMethods[lowerMethodName]
 	}
-
-	if !methodExists {
-		a.addError("%s '%s' not declared in record '%s'", "method", methodName, recordName)
+	if len(overloads) != 0 {
+		declaredMethod, _ = a.findMatchingOverloadForImplementation(decl, overloads)
+	}
+	if declaredMethod == nil {
+		a.addStructuredError(NewGenericError(decl.Name.Pos(),
+			fmt.Sprintf(`"%s" is not a method of class "%s"`, methodName, recordType.Name)))
+		a.recoverableRoutineErrors++
+		a.analyzeRecordMethodBody(decl, recordType)
 		return
 	}
 
-	// Validate the signature of non-overloaded methods.
-	isOverloaded := (decl.IsClassMethod && len(recordType.GetClassMethodOverloads(lowerMethodName)) > 1) ||
-		(!decl.IsClassMethod && len(recordType.GetMethodOverloads(lowerMethodName)) > 1)
-	if !isOverloaded {
-		if err := a.validateMethodSignature(decl, declaredMethod, recordName); err != nil {
-			a.addError("%s at %s", err.Error(), decl.Token.Pos.String())
-			return
+	// Arity alone can select a fallback. Only a validated signature supplies a body.
+	if err := a.validateMethodSignature(decl, declaredMethod, recordName); err != nil {
+		a.addError("%s at %s", err.Error(), decl.Token.Pos.String())
+		return
+	}
+	for _, method := range overloads {
+		if method.Signature == declaredMethod {
+			method.IsForwarded = false
+			break
 		}
 	}
 
@@ -1168,6 +1163,11 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 	funcType.ParamTypeNames = paramTypeNames
 	funcType.StrictParams = strictParams
 
+	if method.IsExternal && !classType.IsExternal && method.ClassName == nil {
+		a.addStructuredError(NewGenericError(method.ExternalPos,
+			fmt.Sprintf(`"%s.%s" is not external`, classType.Name, method.Name.Value)))
+	}
+
 	// Create method info and check for duplicate/ambiguous overloads.
 	methodInfo := &types.MethodInfo{
 		Signature:         funcType,
@@ -1299,7 +1299,7 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 	// implementation.
 	if !isImplementationOfForward && !recoveringMethod && method.Body == nil && !method.IsEmpty && !classType.IsExternal && !method.IsExternal {
 		a.forwardMethodOrder = append(a.forwardMethodOrder, forwardMethod{
-			class: classType, info: methodInfo, name: method.Name.Value, pos: method.Name.Token.Pos,
+			class: classType, ownerName: classType.Name, info: methodInfo, name: method.Name.Value, pos: method.Name.Token.Pos,
 		})
 	}
 	methodKey := ident.Normalize(method.Name.Value)

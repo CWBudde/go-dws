@@ -32,7 +32,9 @@ end;`, []string{ambiguous}},
 		{"different parameter types", `type T = record X: Integer;
   procedure Pick(x: Integer); overload;
   procedure Pick(y: String); overload;
-end;`, nil},
+end;
+procedure T.Pick(y: String); begin end;
+procedure T.Pick(x: Integer); begin end;`, nil},
 		{"qualified implementation", `type T = class
   procedure Pick(x: Integer); overload;
   procedure Pick(y: String); overload;

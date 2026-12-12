@@ -265,6 +265,12 @@ records with only valid methods or static members. A record containing
 only methods with ambiguous overloads also reports `Record has no field members`
 after the ambiguity errors.
 
+Supply a body for each record method overload. Out-of-line implementations
+can appear in any order. Match the parameter types and repeat the `class`
+modifier for static methods. Missing implementations are reported in
+declaration order. DWScript uses the word `class` even for a record in
+these diagnostics.
+
 #### DWScript Record Features
 - Record type declarations
 - Record fields
@@ -428,6 +434,10 @@ on the root method of an override chain.
 Declare instance fields before inline methods that use them. This applies to
 both bare names and `Self.Field`. Inherited fields remain visible. Out-of-line
 implementations can use fields declared anywhere in the class.
+
+Use `external` on a method only when its class is external. A standalone
+external routine needs no `forward` directive. With hints enabled, an explicit
+`forward` in a unit interface receives the usual implicit-forward hint.
 
 Leave abstract methods without a body. Even `empty` counts as an implementation.
 Supply a concrete override in a subclass.

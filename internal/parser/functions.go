@@ -154,6 +154,7 @@ func (p *Parser) parseSingleDirective(fn *ast.FunctionDecl, nextTok lexer.Token,
 		cursor = cursor.Advance()
 		p.cursor = cursor
 		fn.IsExternal = true
+		fn.ExternalPos = cursor.Current().Pos
 
 		// Check for optional external name string
 		switch name := cursor.Peek(1); name.Type {

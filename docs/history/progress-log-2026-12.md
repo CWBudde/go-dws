@@ -568,3 +568,29 @@ the full scored corpus.
 The full Go suite passed. Vet and race checks passed for frontend, parser,
 semantic analysis, AST, evaluator and embedding API packages. Changed-line
 lint reported zero issues.
+
+### Record methods and external declarations
+
+- Closed 3.1 with `record_missing_imple`. Attempting to implement a field
+  reports the error at the member name. The compiler then reports the missing
+  `Test` and `Dummy` bodies at their declarations. Record methods join the
+  class completion list in source order. A validated implementation resolves
+  only the matching instance or static overload.
+- Earlier 3.1 work covered recoverable arity errors, parser stops, constructors,
+  `flags` parameters, partial and out-of-order overload implementations,
+  abstract siblings, virtual hiding and interface matches. Method headers
+  check the routine keyword, class modifier and explicit result annotations.
+  The [frontend tests](../../internal/frontend/method_completion_test.go)
+  cover the ordering and recovery rules.
+- In 3.2, `class_external` now reports the invalid external method and the
+  meaningless forward hint before the final `String expected` stop. Unit
+  interfaces retain their implicit-forward hint.
+
+Two runs of both fixture runners agreed on all 173 remaining failures.
+These two new passes raised FailureScripts to 439/529, with no lost passes
+across the 41 categories. The totals reached 1,622/1,795 in scope and
+1,622/2,014 across the full scored corpus.
+
+The full Go suite passed. Vet and race checks passed for the frontend,
+parser, semantic analyzer, types, AST and embedding API. Changed-line lint
+reported zero issues.

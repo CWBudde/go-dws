@@ -344,6 +344,7 @@ func TestCompile_UnitInterfaceForwardHint(t *testing.T) {
 	const source = `unit Helpers;
 interface
 procedure Show; forward;
+procedure Host; external; forward;
 procedure Other;
 implementation
 procedure Show; begin end;
@@ -357,7 +358,8 @@ end.`
 			res := Compile(driver, filepath.Join(dir, "Driver.dws"), level)
 			want := ""
 			if level != semantic.HintsLevelDisabled {
-				want = `Hint: "forward" is implicit here [line: 3, column: 17, file: Helpers]`
+				want = `Hint: "forward" is implicit here [line: 3, column: 17, file: Helpers]
+Hint: "forward" is implicit here [line: 4, column: 27, file: Helpers]`
 			}
 			if got := strings.Join(res.DiagnosticStrings(), "\n"); got != want || !res.SemanticSuccessful {
 				t.Errorf("%s level %v: got %q want %q", driver, level, got, want)

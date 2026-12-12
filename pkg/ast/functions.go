@@ -149,6 +149,8 @@ type FunctionDecl struct {
 	AfterSignaturePos token.Position
 	// MissingHeaderSemicolon records a recovered signature immediately before BEGIN.
 	MissingHeaderSemicolon bool
+	// ExternalPos anchors the owner check even after earlier method directives.
+	ExternalPos token.Position
 	// ForwardPos is the position of the `forward` directive, if any.
 	ForwardPos token.Position
 	// ExportPos is the keyword anchor when a forward implementation repeats export.
