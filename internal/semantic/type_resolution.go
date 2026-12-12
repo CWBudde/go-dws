@@ -1038,6 +1038,7 @@ func (a *Analyzer) getMethodOverloadsInHierarchy(methodName string, classType *t
 			implicitConstructor := &types.MethodInfo{
 				Signature:     types.NewFunctionType([]types.Type{}, classType),
 				IsConstructor: true,
+				IsSynthesized: true,
 			}
 			result = append(result, implicitConstructor)
 		}
@@ -1168,7 +1169,30 @@ func (a *Analyzer) getUnimplementedAbstractMethods(classType *types.ClassType) [
 		}
 	}
 
+	// Constructors have separate overload sets. A concrete override only
+	// satisfies the abstract constructor with the same parameter list.
+	for owner := classType; owner != nil; owner = owner.Parent {
+		for name, constructors := range owner.ConstructorOverloads {
+			for _, ctor := range constructors {
+				if ctor.IsAbstract && !a.hasConstructorOverride(classType, owner, name, ctor.Signature) {
+					unimplemented = append(unimplemented, name)
+					break
+				}
+			}
+		}
+	}
 	return unimplemented
+}
+
+func (a *Analyzer) hasConstructorOverride(class, owner *types.ClassType, name string, signature *types.FunctionType) bool {
+	for ; class != owner; class = class.Parent {
+		for _, ctor := range class.GetConstructorOverloads(name) {
+			if ctor.IsOverride && a.parametersMatch(signature, ctor.Signature) {
+				return !ctor.IsAbstract
+			}
+		}
+	}
+	return false
 }
 
 // collectAbstractMethods recursively collects abstract methods that remain unimplemented
@@ -1193,12 +1217,6 @@ func (a *Analyzer) collectAbstractMethods(classType *types.ClassType) map[string
 			continue
 		}
 		delete(abstractMethods, methodName)
-	}
-
-	for methodName, isAbstract := range classType.AbstractMethods {
-		if isAbstract {
-			abstractMethods[methodName] = true
-		}
 	}
 
 	return abstractMethods

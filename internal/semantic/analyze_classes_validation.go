@@ -146,25 +146,47 @@ func (a *Analyzer) validateVirtualOverride(method *ast.FunctionDecl, classType *
 		}
 	}
 
-	// Warn if redefining virtual method without override or reintroduce keyword
-	methodNameLower := ident.Normalize(methodName)
-	isOverrideInClass := classType.OverrideMethods[methodNameLower]
-	isVirtualInClass := classType.VirtualMethods[methodNameLower]
-	isReintroduceInClass := classType.ReintroduceMethods[methodNameLower]
-	if !isOverrideInClass && !isVirtualInClass && !isReintroduceInClass && classType.Parent != nil {
-		// Check if any parent overload with matching signature is virtual
-		var parentOverload *types.MethodInfo
-		if isConstructor {
-			parentOverload = a.findMatchingConstructorInParent(methodName, methodType, classType.Parent)
-		} else {
-			parentOverload = a.findMatchingOverloadInParent(methodName, methodType, classType.Parent)
-		}
+	if a.overlapsVirtualMethod(method, classType, methodType) {
+		pos := method.Name.Pos()
+		a.addWarning(`Method "%s" overlaps a virtual method [line: %d, column: %d]`, methodName, pos.Line, pos.Column)
+	}
+}
 
-		if parentOverload != nil && (parentOverload.IsVirtual || parentOverload.IsOverride) {
-			pos := method.Name.Pos()
-			a.addWarning(`Method "%s" overlaps a virtual method [line: %d, column: %d]`, methodName, pos.Line, pos.Column)
+// overlapsVirtualMethod reports a declaration that hides an inherited virtual method.
+func (a *Analyzer) overlapsVirtualMethod(method *ast.FunctionDecl, class *types.ClassType, signature *types.FunctionType) bool {
+	name := ident.Normalize(method.Name.Value)
+	if class.Parent == nil || method.ClassName != nil || method.IsOverride || method.IsReintroduce {
+		return false
+	}
+	var inherited *types.MethodInfo
+	switch {
+	case method.IsConstructor && method.IsOverload:
+		// ReadMethodDecl checks the inherited name before matching signatures.
+		// An overload can hide a virtual constructor with different parameters.
+		inherited = firstDeclaredConstructor(class.Parent, name)
+		if inherited != nil && inherited.HasOverloadDirective {
+			return false
+		}
+	case class.OverrideMethods[name] || class.VirtualMethods[name] || class.ReintroduceMethods[name]:
+		return false
+	case method.IsConstructor:
+		inherited = a.findMatchingConstructorInParent(name, signature, class.Parent)
+	default:
+		inherited = a.findMatchingOverloadInParent(name, signature, class.Parent)
+	}
+	return inherited != nil && (inherited.IsVirtual || inherited.IsOverride)
+}
+
+// firstDeclaredConstructor skips implicit constructors introduced for calls.
+func firstDeclaredConstructor(class *types.ClassType, name string) *types.MethodInfo {
+	for ; class != nil; class = class.Parent {
+		for _, ctor := range class.GetConstructorOverloads(name) {
+			if !ctor.IsSynthesized {
+				return ctor
+			}
 		}
 	}
+	return nil
 }
 
 // checkVisibility checks if a member (field or method) is accessible from the current context

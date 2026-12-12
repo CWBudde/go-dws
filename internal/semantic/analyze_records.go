@@ -3,7 +3,6 @@ package semantic
 import (
 	"fmt"
 
-	"github.com/cwbudde/go-dws/internal/errors"
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -42,10 +41,9 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 
 	recordName := decl.Name.Value
 
-	// Check if record is already declared
-	// Use lowercase for case-insensitive duplicate check
+	// ReadTypeDecl checks the written name, which may follow TYPE on a new line.
 	if a.hasType(recordName) {
-		a.addError("%s", errors.FormatNameAlreadyExists(recordName, decl.Token.Pos.Line, decl.Token.Pos.Column))
+		a.addStructuredError(NewGenericError(decl.Name.Pos(), fmt.Sprintf(`Name "%s" already exists`, recordName)))
 		return
 	}
 

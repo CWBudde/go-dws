@@ -8,35 +8,35 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Count distinct constructor signatures (5.2c).** Both `new_class2` and
-   `inherited_constructor` print the correct output but emit extra overload
-   hints. Preserve the hint for the genuinely overloaded parent in
-   `OverloadsPass/overload_override`.
-2. **Check abstract constructor overrides (5.2c).** In `constructor_overload`,
-   inspect the effective constructor set on both derived classes. Match the
-   warning and hint, then verify all six calls execute.
+1. **Resolve a method hiding a property (5.2c).** In
+   `method_with_name_of_prop`, the third line prints 30 instead of 31.
+   Compare the declared type of the receiver with the runtime class.
+   The final base-class cast must still read 30.
+2. **Trace the implicit record receiver (5.2c).** In `var_param_rec_method`,
+   the compiler rejects `Prop := v` inside the record at 25:10. Check both
+   setter calls and the mutation of the local record between them.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,725 of 1,795** scored in-scope fixtures, with 70 failures
+Both runners agree on **1,730 of 1,795** scored in-scope fixtures, with 65 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 268 new passes since the trailing comma fix and no lost passes.
-The combined pass rate is 96.1%. Only LambdaFail remains below 90%.
+found 273 new passes since the trailing comma fix and no lost passes.
+The combined pass rate is 96.4%. Only LambdaFail remains below 90%.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 492 / 529 | 0 | 37 |
+| FailureScripts | 494 / 529 | 0 | 35 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | [Memory](docs/history/progress-log-2026-12.md#memory-fixture-host) | 13 / 13 | 0 | 0 |
 | LambdaFail | 1 / 6 | 5 | 5 |
 | ArrayPass | 115 / 115 | 0 | 0 |
-| SimpleScripts | 415 / 443 | 0 | 28 |
+| SimpleScripts | 418 / 443 | 0 | 25 |
 
 LambdaFail needs all five remaining passes to reach 90%. These tests conflict
 with supported language extensions (4.5). Keep them scored while the
 compatibility policy stands. Exact diagnostic parity remains a separate goal.
 
-Of **42** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
+Of **40** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -435,9 +435,9 @@ parameters and helper names used as types.
   in `interface_implementation`. Preserve the following declarations.
 - [x] Report the missing override target at the method name before the
   later parser stop in `virtual2`.
-- [ ] Report `Object expected` for both Boolean right operands in
+- [x] Report `Object expected` for both Boolean right operands in
   `in_operator5`. Preserve the two empty-block hints.
-- [ ] Check the two name positions in `nested_type2`. Preserve the
+- [x] Check the two name positions in `nested_type2`. Preserve the
   duplicate type error before the missing name.
 - [x] Check flag values and overflow at the enum element (`enum_scoped2`, `enum_flags_overflow`).
 - [x] Stop label checks for a void selector and report the error at `of` (`case_error6`).
@@ -544,7 +544,7 @@ Both runners pass all 115 fixtures. [Grouped assignment targets and indexed
 getters](docs/history/progress-log-2026-12.md#property-writers-and-grouped-receivers)
 close `array_properties2`. See also [array appends and helper receivers](docs/history/progress-log-2026-12.md#array-appends-and-helper-receivers).
 
-### 5.2c SimpleScripts — 28 failures
+### 5.2c SimpleScripts — 25 failures
 
 - [x] Preserve the blank line in `print_multi_args` and allow `Index` as a loop variable
   in `static_class_array`.
@@ -555,17 +555,20 @@ close `array_properties2`. See also [array appends and helper receivers](docs/hi
 - [ ] **Declarations.** Check visibility and class receivers in `class_scoping1`,
   `class_self` and `oop`. Compare hints in `nested_declarations`
   and `ifthenelse_optimize3`.
-- [ ] Remove spurious constructor overload hints in `inherited_constructor`
+- [x] [Remove spurious constructor overload hints](docs/history/progress-log-2026-12.md#constructor-overrides-and-operand-diagnostics) in `inherited_constructor`
   and `new_class2`. Keep the default constructor and inherited field behavior.
-- [ ] Resolve the abstract constructor override in `constructor_overload`.
+- [x] Resolve the abstract constructor override in `constructor_overload`.
   Preserve the virtual overlap warning and overload hint on separate declarations.
 - [x] [Preserve constructor receivers](docs/history/progress-log-2026-12.md#ordinal-values-fields-and-constructor-receivers)
   in `virtual_constructor` and `virtual_constructor2`. Accept `nil_meta_parameter` (5.2b).
 - [x] Assign fields and properties through a grouped cast in `property_of_as` (5.2b).
 - [x] [Resolve class storage and virtual accessors](docs/history/progress-log-2026-12.md#class-storage-property-recovery-and-casts)
   in `class_const_as_prop`, `class_var_as_prop` and `class_property`.
-- [ ] **Properties.** Check receiver and name lookup in `property_sub_default`,
-  `method_with_name_of_prop` and `var_param_rec_method`.
+- [ ] Resolve `TSub.Prop` as a method when it hides the base property.
+  Preserve reads through base references and casts in `method_with_name_of_prop`.
+- [ ] Resolve the implicit setter in `var_param_rec_method`. The two
+  assignments should print 12 and 24.
+- [ ] Check default property lookup in `property_sub_default`.
 - [x] Preserve the bound receiver when assigning a parameterless method to a
   callable property (`func_ptr_field_no_param`). Invoke factories exactly once.
 - [ ] **Callable values.** Investigate invocation before member access or argument

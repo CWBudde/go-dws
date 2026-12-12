@@ -1189,3 +1189,33 @@ The CLI reports were identical. FailureScripts advanced from 486/529 to
 
 The full Go suite, targeted race tests and vet passed. Changed-line lint
 reported no issues.
+
+## Constructor overrides and operand diagnostics
+
+Three SimpleScripts fixtures now pass in §5.2c.
+
+- `inherited_constructor` and `new_class2` keep their original output.
+  The compiler marks implicit parameterless constructors as synthesized
+  during lookup and inheritance. Overriding a single declared signature
+  no longer produces an extra overload hint. The real overload set in
+  `OverloadsPass/overload_override` still produces its hint.
+- `constructor_overload` checks abstract constructors by parameter list
+  across the inheritance chain. An overload that hides a virtual
+  constructor produces the warning at the name. The later override
+  produces the expected hint. Both `new` and explicit calls run, printing
+  `True`, `1`, `2`, `False`, `1`, `2` on separate lines. Regression tests
+  cover partial and complete overrides and a further descendant.
+
+Two §4.4 fixtures now pass. In `in_operator5`, the compiler reports
+`Object expected` for the computed right operands and preserves both
+empty-block hints. Tests distinguish folded constants and variables.
+In `nested_type2`, the duplicate record diagnostic points at the written
+type name and the invalid field name points at the second dot of `..`.
+
+Two comparisons across all 41 in-scope suites produced identical CLI
+reports. Both runners agreed on all 65 failing names. SimpleScripts
+advanced to 418/443 and FailureScripts to 494/529. No passes were lost.
+The totals are 1,730/1,795 in scope and 1,730/2,014 overall.
+
+The full Go suite, targeted race tests and vet passed. Changed-line lint
+reported no issues.

@@ -945,13 +945,30 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 			return types.BOOLEAN
 		}
 
-		// If none of the above, error
+		// ReadExprIn recovers with False when the right operand is not a
+		// data expression. Keep its Boolean type for subsequent statements.
+		if a.isComputedInOperand(expr.Right) {
+			a.addStructuredError(NewGenericError(expr.Token.Pos, "Object expected"))
+			return types.BOOLEAN
+		}
 		a.addStructuredError(NewIncompatibleOperandsError(expr.Token.Pos))
 		return nil
 	}
 
 	a.addError("unknown binary operator: %s at %s", operator, expr.Token.Pos.String())
 	return nil
+}
+
+// Unary and binary operators produce computed values, except when folded
+// into constants, which DWScript treats as data expressions.
+func (a *Analyzer) isComputedInOperand(expr ast.Expression) bool {
+	switch operand := expr.(type) {
+	case *ast.GroupedExpression:
+		return a.isComputedInOperand(operand.Expression)
+	case *ast.BinaryExpression, *ast.UnaryExpression:
+		return !a.isConstantScalar(operand)
+	}
+	return false
 }
 
 // expressionStart finds the first token of an operand, including the receiver

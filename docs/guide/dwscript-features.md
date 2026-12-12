@@ -492,6 +492,11 @@ An inherited constructor can be called without a local declaration. To supply
 an out-of-line implementation, declare it in the class first. Declare preconditions
 on the root method of an override chain.
 
+Override each abstract constructor with the same parameter list. A different
+overload leaves that constructor abstract. Descendants inherit completed
+overrides. An implicit parameterless constructor does not by itself trigger
+an overload hint for an override.
+
 Declare instance fields before inline methods that use them. This applies to
 both bare names and `Self.Field`. Inherited fields remain visible. Out-of-line
 implementations can use fields declared anywhere in the class.

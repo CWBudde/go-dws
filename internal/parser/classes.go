@@ -415,6 +415,14 @@ func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.Cl
 			p.addExpected(lexer.COLON)
 		}
 
+	case lexer.DOTDOT:
+		// ReadNameList uses the tokenizer's hot position. DWScript's
+		// caDotDot anchors the range token at its second dot.
+		pos := cursor.Current().Pos
+		pos.Column++
+		pos.Offset++
+		p.addExpectedStopAt(lexer.NewToken(lexer.DOT, ".", pos), lexer.IDENT)
+
 	default:
 		// ReadFieldsDecl enters ReadNameList for other member starts. A token
 		// that cannot name a field stops compilation instead of being skipped.
