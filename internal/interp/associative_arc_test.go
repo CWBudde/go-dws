@@ -31,9 +31,9 @@ var a : array [TTest] of TTest;
 a[k] := new TTest('alpha');
 a[k] := new TTest('beta');
 PrintLn('after');`,
-			// 'beta' is still in the map at program end, so it dies there; the
-			// key variable k outlives the map.
-			expected: "alpha\nafter\nbeta\n",
+			// The later variable k releases first. The map then drops
+			// its final references in key-before-value order.
+			expected: "alpha\nafter\nk\nbeta\n",
 		},
 		{
 			name: "delete destroys the value but not a still-referenced key",
@@ -41,7 +41,7 @@ PrintLn('after');`,
 a[k] := new TTest('alpha');
 a.Delete(k);
 PrintLn('after');`,
-			expected: "alpha\nafter\n",
+			expected: "alpha\nafter\nk\n",
 		},
 		{
 			name: "clear destroys remaining values and object keys",

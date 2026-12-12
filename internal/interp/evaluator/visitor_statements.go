@@ -20,23 +20,11 @@ import (
 func (e *Evaluator) VisitProgram(node *ast.Program, ctx *ExecutionContext) Value {
 	var result Value
 	ctx.SetProgramImports(units.ProgramImports(node))
-
-	// Program-scope finalization: associative arrays release the keys and
-	// values they own, running the destructors of objects the map outlived.
-	// Deferred so it also covers the error and uncaught-exception exits below.
-	// The environment is resolved inside the closure, because the program's
-	// own declarations are only defined after this function has been entered.
-	//
-	// Destructor bodies do not execute while an exception is still active, so
-	// the pending exception is parked for the duration of the finalization and
-	// restored afterwards. It has already been turned into the returned error
-	// at that point; restoring it only keeps the context state truthful.
-	defer func() {
-		pending := ctx.Exception()
-		ctx.SetException(nil)
-		e.releaseAssociativeBindings(ctx.Env())
-		ctx.SetException(pending)
-	}()
+	ctx.BeginProgramBindings(e.releaseValueForBinding)
+	// Imported units can still use program objects in their finalizers.
+	if e.UnitRegistry() == nil || len(ctx.ProgramImports()) == 0 {
+		defer ctx.ReleaseProgramBindings()
+	}
 
 	if result = e.predeclareProgramClassTypes(node, ctx); isError(result) {
 		return result
@@ -387,7 +375,7 @@ func (e *Evaluator) VisitVarDeclStatement(node *ast.VarDeclStatement, ctx *Execu
 		}
 
 		nameValue = e.retainValueForBinding(nameValue, ctx)
-		ctx.Env().Define(name.Value, nameValue)
+		ctx.DefineVariable(name.Value, nameValue)
 		lastValue = nameValue
 	}
 
@@ -1369,13 +1357,28 @@ func (e *Evaluator) VisitExitStatement(node *ast.ExitStatement, ctx *ExecutionCo
 		}
 
 		// Assign evaluated value to Result if it exists
-		if _, exists := ctx.Env().Get("Result"); exists {
-			ctx.Env().Set("Result", value)
-		}
+		e.storeReturnValue(ctx, value)
 		return value
 	}
 	// No explicit return value; function will rely on Result or default
 	return &runtime.NilValue{}
+}
+
+// Exit(value) and Return bind the same object slot as Result := value.
+func (e *Evaluator) storeReturnValue(ctx *ExecutionContext, value Value) {
+	old, exists := ctx.Env().Get("Result")
+	if !exists {
+		return
+	}
+	if mgr := ctx.RefCountManager(); mgr != nil {
+		if obj, ok := value.(*runtime.ObjectInstance); ok {
+			mgr.IncrementRef(obj)
+		}
+		if prev, ok := old.(*runtime.ObjectInstance); ok {
+			mgr.ReleaseObject(prev)
+		}
+	}
+	e.SetVar(ctx, "Result", value)
 }
 
 // VisitReturnStatement evaluates a return statement.
@@ -1414,9 +1417,7 @@ func (e *Evaluator) VisitReturnStatement(node *ast.ReturnStatement, ctx *Executi
 
 	// Assign to Result variable if it exists (for functions)
 	// This allows the function to return the value
-	if _, exists := ctx.Env().Get("Result"); exists {
-		ctx.Env().Set("Result", returnVal)
-	}
+	e.storeReturnValue(ctx, returnVal)
 
 	// Set exit signal to indicate early return
 	ctx.ControlFlow().SetExit()

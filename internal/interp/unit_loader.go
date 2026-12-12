@@ -186,6 +186,7 @@ func (i *Interpreter) InitializeUnits() error {
 //
 //	If initialization order was [A, B, C], finalization order is [C, B, A]
 func (i *Interpreter) FinalizeUnits() error {
+	defer i.ctx.ReleaseProgramBindings()
 	if i.unitRegistry() == nil {
 		// No units to finalize
 		return nil

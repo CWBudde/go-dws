@@ -5,6 +5,7 @@ import (
 
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/lexer"
+	"github.com/cwbudde/go-dws/internal/semantic"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 )
@@ -120,7 +121,6 @@ func (i *Interpreter) registerBuiltinExceptions() {
 		"EAssertionFailed",
 		"EInvalidOp",
 		"EScriptStackOverflow",
-		"EDelphi", // For Format() and other Delphi-compatible runtime errors
 	}
 
 	for _, excName := range standardExceptions {
@@ -141,6 +141,17 @@ func (i *Interpreter) registerBuiltinExceptions() {
 		// Use lowercase key for O(1) case-insensitive lookup
 		i.typeSystem.RegisterClassWithParent(excName, excClass, "Exception")
 	}
+
+	delphiType := semantic.NewDelphiExceptionType(exceptionClass.Type)
+	delphi := NewClassInfo(delphiType.Name)
+	delphi.SetResolvedType(delphiType)
+	delphi.SetParentClass(exceptionClass)
+	prop := delphiType.Properties["ExceptionClass"]
+	runtime.AddFieldToClass(delphi.Metadata, &runtime.FieldMetadata{
+		Name: prop.ReadSpec, Type: prop.Type, Visibility: runtime.FieldVisibilityProtected,
+	})
+	delphi.SetPropertyInfo(prop.Name, prop)
+	i.typeSystem.RegisterClassWithParent(delphi.Name, delphi, exceptionClass.Name)
 
 	// Register EHost exception wrapper for host runtime errors.
 	eHostClass := NewClassInfo("EHost")

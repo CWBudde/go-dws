@@ -163,3 +163,11 @@ func (fn objectProcedure) Call(args []Value) (Value, error) {
 	}
 	return &NilValue{}, fn(obj)
 }
+
+// RetainObject keeps a host-held object alive after the script drops its
+// binding. The host calls the returned function once to release its reference.
+func (i *Interpreter) RetainObject(obj *ObjectInstance) func() {
+	mgr := i.refCountManager()
+	mgr.IncrementRef(obj)
+	return func() { mgr.ReleaseObject(obj) }
+}

@@ -150,20 +150,3 @@ func (e *Evaluator) releaseAssociativeContents(assoc *runtime.AssociativeArrayVa
 		e.releaseValueForBinding(v)
 	}
 }
-
-// releaseAssociativeBindings runs the program-scope finalization for
-// associative arrays: every map still bound in env drops the references it
-// holds, so objects kept alive only by a map slot get their destructor at
-// program end. Plain object bindings are deliberately untouched here — global
-// object finalization is a separate concern.
-func (e *Evaluator) releaseAssociativeBindings(env *runtime.Environment) {
-	if env == nil || e.engineState == nil || e.engineState.RefCountManager == nil {
-		return
-	}
-	env.Range(func(_ string, value Value) bool {
-		if assoc, ok := value.(*runtime.AssociativeArrayValue); ok {
-			e.releaseAssociativeContents(assoc)
-		}
-		return true
-	})
-}

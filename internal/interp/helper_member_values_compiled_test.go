@@ -110,7 +110,7 @@ destructor T.Destroy; begin PrintLn('destroyed'); inherited; end;
 type H = helper for T function Take: String; begin Result := Self.Name; end; end;
 var obj := T.Create; obj.Name := 'kept';
 var p: function: String := obj.Take;
-obj := nil; PrintLn('cleared'); PrintLn(p());`, "cleared\nkept\n"},
+obj := nil; PrintLn('cleared'); PrintLn(p()); PrintLn('end');`, "cleared\nkept\nend\ndestroyed\n"},
 		{"reference uses dispatch-order helper", `type T = class end;
 type H1 = helper for T function Name: String; begin Result := 'H1'; end; end;
 type H2 = helper for T function Name: String; begin Result := 'H2'; end; end;

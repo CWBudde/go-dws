@@ -18,6 +18,9 @@ type RefCountManager interface {
 	// callback when the count reaches 0. Returns nil.
 	DecrementRef(val Value) Value
 
+	// TransferObjectResult moves a Result binding to an unbound expression.
+	TransferObjectResult(obj *ObjectInstance)
+
 	// ReleaseObject decrements the reference count if the object is not nil.
 	ReleaseObject(obj *ObjectInstance)
 
@@ -121,6 +124,17 @@ func (m *defaultRefCountManager) DecrementRef(val Value) Value {
 	}
 
 	return nil
+}
+
+// TransferObjectResult leaves the returned object in the same state as a
+// constructor expression. The caller can bind it or discard it. In particular,
+// zero bindings here must not trigger destruction before the caller uses it.
+func (m *defaultRefCountManager) TransferObjectResult(obj *ObjectInstance) {
+	m.refMu.Lock()
+	defer m.refMu.Unlock()
+	if obj != nil && obj.RefCount > 0 {
+		obj.RefCount--
+	}
 }
 
 // ReleaseObject decrements ref count for an object (convenience method).

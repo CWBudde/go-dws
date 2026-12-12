@@ -611,7 +611,7 @@ func evalFixture(compileResult *frontend.Result, pasFile string) (*bytes.Buffer,
 	interp := New(&buf)
 	if filepath.Base(filepath.Dir(pasFile)) == "Memory" {
 		var host fixtureconfig.MemoryHost
-		if err := host.Bind(interp.RegisterObjectProcedure); err != nil {
+		if err := host.Bind(interp.RegisterObjectProcedure, interp.RetainObject); err != nil {
 			return &buf, &ErrorValue{Message: err.Error()}
 		}
 		defer host.Close()

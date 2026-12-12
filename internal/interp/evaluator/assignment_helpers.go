@@ -598,6 +598,12 @@ func (e *Evaluator) evalReferenceAssignment(
 	// Clone copyable values
 	value = cloneIfCopyable(value)
 
+	// The first assignment through a function-name alias or var parameter
+	// can replace a typed nil. Later replacements take the object path above.
+	if obj, ok := value.(*runtime.ObjectInstance); ok && runtime.KindOf(currentVal) == runtime.KindNil {
+		ctx.RefCountManager().IncrementRef(obj)
+	}
+
 	// A map stored through a var parameter escapes the callee's scope, so the
 	// caller's slot becomes another owner of its entries.
 	if assoc, isAssoc := value.(*runtime.AssociativeArrayValue); isAssoc && Value(assoc) != currentVal {

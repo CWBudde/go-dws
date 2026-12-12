@@ -133,7 +133,12 @@ func TestRun_TestEnvelopeIncludesUnitFinalization(t *testing.T) {
 		t.Fatal(err)
 	}
 	main := filepath.Join(dir, "main.dws")
-	if err := os.WriteFile(main, []byte("uses U;\nHello;"), 0o644); err != nil {
+	if err := os.WriteFile(main, []byte(`uses U;
+ type TItem = class
+   destructor Destroy; override; begin PrintLn('drop'); end;
+ end;
+ var item := TItem.Create;
+ Hello;`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	for _, envelope := range []bool{false, true} {
@@ -141,7 +146,7 @@ func TestRun_TestEnvelopeIncludesUnitFinalization(t *testing.T) {
 		if err != nil {
 			t.Fatalf("envelope=%v: %v\n%s", envelope, err, out)
 		}
-		if out != "init U\nhello\nfinal U\n" {
+		if out != "init U\nhello\nfinal U\ndrop\n" {
 			t.Fatalf("envelope=%v: got %q", envelope, out)
 		}
 	}

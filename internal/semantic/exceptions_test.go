@@ -395,3 +395,16 @@ func parseProgram(t *testing.T, input string) *ast.Program {
 
 	return program
 }
+
+func TestEDelphiDeclaration(t *testing.T) {
+	for _, tc := range []struct{ source, want string }{
+		{"var e := EDelphi.Create('msg');", "More arguments expected"},
+		{"var e := EDelphi.Create('cls','msg'); PrintLn(e.FExceptionClass);", "FExceptionClass"},
+	} {
+		t.Run(tc.source, func(t *testing.T) {
+			if got := parseAndAnalyze(t, tc.source).Errors(); len(got) != 1 || !strings.Contains(got[0], tc.want) {
+				t.Fatalf("diagnostics: %v, want %q", got, tc.want)
+			}
+		})
+	}
+}

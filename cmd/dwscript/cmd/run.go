@@ -366,7 +366,7 @@ func executeScript(cs *compiledScript) error {
 	interpreter := interp.NewWithOptions(stdout, &simpleOptions{MaxRecursionDepth: maxRecursion})
 	if memoryTestHost {
 		var host fixtureconfig.MemoryHost
-		if err := host.Bind(interpreter.RegisterObjectProcedure); err != nil {
+		if err := host.Bind(interpreter.RegisterObjectProcedure, interpreter.RetainObject); err != nil {
 			return err
 		}
 		defer host.Close()

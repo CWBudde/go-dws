@@ -1071,3 +1071,32 @@ The comparison covers script output. It does not measure Delphi leak counters
 or rely on Go garbage collection timing.
 
 The full Go suite, targeted race tests and vet, and changed-line lint passed.
+
+## Exception scope and object lifetimes
+
+§5.2c gained three SimpleScripts passes.
+
+- `exception_scoping` resolves `EDelphi` in both the analyzer and the
+  interpreter. Its two-string constructor sets the wrapped class name and
+  message. A handler can shadow the outer variable without replacing it.
+  The protected backing field and writable property follow the pinned
+  [compiler declaration](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L15106).
+- `clear_ref_in_constructor assignment` releases an unused object result.
+  The result slot keeps the object alive through local cleanup. The caller
+  can discard it or bind the returned object without an extra retain.
+  Tests cover function-name assignment, `Exit(value)`, case-insensitive
+  `Result`, aliases and explicit release.
+- `clear_ref_in_destructor` runs the destructor when program bindings are
+  released. The interpreter follows the upstream
+  [finalization sequence](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsExprs.pas#L2131)
+  and [reverse stack order](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsStack.pas#L268).
+  The previous map-only cleanup missed program objects. The map key and
+  bound helper tests now check the final destructor output too. The Memory
+  host retains its own reference until shutdown, with one cleanup callback.
+
+Both runners agreed on the same 84 failures across all 41 in-scope suites.
+Repeated CLI reports matched byte for byte. Only SimpleScripts advanced,
+from 412/443 to 415/443. No passes were lost. The totals are 1,711/1,795
+in scope and 1,711/2,014 overall.
+
+The full Go suite, targeted race tests and vet, and changed-line lint passed.

@@ -21,7 +21,7 @@ func TestMemoryHostLifecycle(t *testing.T) {
  var v := TLink.Create; v.Next := v; v.KeepExternalRef;`, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			host, _ := runMemoryScript(t, tc.script)
+			host, calls := runMemoryScript(t, tc.script)
 			if host.kept == nil || len(host.live) != tc.live {
 				t.Fatalf("kept=%v, live=%d", host.kept != nil, len(host.live))
 			}
@@ -29,6 +29,9 @@ func TestMemoryHostLifecycle(t *testing.T) {
 			host.Close()
 			if len(host.live) != 0 || host.kept != kept || kept.Class.GetName() == "" {
 				t.Fatal("cleanup lost script reference or retained host objects")
+			}
+			if calls["MemoryCleanup"] != 1 || !kept.Destroyed {
+				t.Fatalf("expected exactly one destructor, calls=%v", calls)
 			}
 			if err := host.cleanup(kept); err == nil {
 				t.Fatal("duplicate cleanup accepted")
@@ -86,7 +89,7 @@ func runMemoryScript(t *testing.T, script string) (*MemoryHost, map[string]int) 
 			calls[name]++
 			return fn(obj)
 		})
-	})
+	}, engine.RetainObject)
 	if err != nil {
 		t.Fatal(err)
 	}

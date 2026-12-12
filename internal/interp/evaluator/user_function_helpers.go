@@ -450,9 +450,10 @@ func (e *Evaluator) ExecuteUserFunction(
 			}
 		}
 
-		// Returned runtime-owned values need a caller-owned retain before the
-		// callee environment is cleaned up.
-		returnValue = e.retainValueForBinding(returnValue, funcCtx)
+		// An object is already retained by Result through local cleanup.
+		if _, object := returnValue.(*runtime.ObjectInstance); !object {
+			returnValue = e.retainValueForBinding(returnValue, funcCtx)
+		}
 	} else {
 		// Procedure - no return value
 		returnValue = &runtime.NilValue{}
@@ -475,6 +476,15 @@ func (e *Evaluator) ExecuteUserFunction(
 	// Clean up interface references
 	if callbacks.InterfaceCleanup != nil {
 		callbacks.InterfaceCleanup(funcEnv)
+	}
+
+	if obj, ok := returnValue.(*runtime.ObjectInstance); ok && ctx.RefCountManager() != nil {
+		// A call used as the entire instruction discards its result.
+		if stmt, ok := ctx.CurrentStatement().(*ast.ExpressionStatement); ok && stmt.Expression == ctx.CurrentNode() {
+			ctx.RefCountManager().ReleaseObject(obj)
+		} else {
+			ctx.RefCountManager().TransferObjectResult(obj)
+		}
 	}
 
 	// Clear return type context

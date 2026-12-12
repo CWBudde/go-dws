@@ -10,6 +10,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/internal/units"
 	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
 // Value represents a runtime value in the DWScript interpreter.
@@ -625,7 +626,7 @@ func (e *Evaluator) cleanupInterfaceReferences(env *runtime.Environment) {
 		// Skip "Result" variable during function cleanup.
 		// Result is the return value and will be managed by the caller.
 		// Releasing it here would cause premature destructor calls.
-		if name == "Result" {
+		if ident.Equal(name, "Result") {
 			return true // continue (skip)
 		}
 

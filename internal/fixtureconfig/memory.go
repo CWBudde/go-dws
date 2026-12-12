@@ -51,12 +51,15 @@ func ParseMemory(source string, opts frontend.Options) *frontend.Result {
 
 // MemoryHost owns the host references created during one fixture execution.
 type MemoryHost struct {
-	live map[*runtime.ObjectInstance]bool
-	kept *runtime.ObjectInstance
+	live    map[*runtime.ObjectInstance]bool
+	kept    *runtime.ObjectInstance
+	retain  func(*runtime.ObjectInstance) func()
+	release func()
 }
 
 // Bind installs the callbacks used by the Memory test unit.
-func (h *MemoryHost) Bind(register func(string, func(*runtime.ObjectInstance) error) error) error {
+func (h *MemoryHost) Bind(register func(string, func(*runtime.ObjectInstance) error) error, retain func(*runtime.ObjectInstance) func()) error {
+	h.retain = retain
 	h.live = make(map[*runtime.ObjectInstance]bool)
 	for name, fn := range map[string]func(*runtime.ObjectInstance) error{
 		"MemoryCreate":  h.create,
@@ -83,6 +86,11 @@ func (h *MemoryHost) keep(obj *runtime.ObjectInstance) error {
 	if !h.live[obj] {
 		return errors.New("invalid external reference")
 	}
+	release := h.retain(obj)
+	if h.release != nil {
+		h.release()
+	}
+	h.release = release
 	h.kept = obj
 	return nil
 }
@@ -96,7 +104,12 @@ func (h *MemoryHost) cleanup(obj *runtime.ObjectInstance) error {
 }
 
 // Close releases remaining host objects, including cycles, at execution end.
-// A script reference retained by KeepExternalRef survives host cleanup.
+// KeepExternalRef owns a separate reference until this host shuts down.
 func (h *MemoryHost) Close() {
+	if h.release != nil {
+		h.release()
+		h.release = nil
+	}
+	h.retain = nil
 	clear(h.live)
 }

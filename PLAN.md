@@ -8,19 +8,19 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Resolve the exception type in `SimpleScripts/exception_scoping` (5.2c).**
-   Check upstream registration of `EDelphi` and preserve the outer variable
-   when a handler declares the same name.
-2. **Trace the two missing destructor messages (5.2c).** Compare
-   `clear_ref_in_constructor assignment` and `clear_ref_in_destructor`
-   against upstream object lifetime rules. Keep the Memory suite green.
+1. **Fix short declaration and range diagnostics (4.4).** Start with
+   `enums4` and `dotdot`. All remaining one-line failures are documented
+   divergences. Keep those scored and check the two-line cases next.
+2. **Check constant arrays and class properties (4.4).** Compare
+   `const_array3` and `class_property2` with the pinned compiler. Preserve
+   existing valid array constants and class-qualified property access.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,708 of 1,795** scored in-scope fixtures, with 87 failures
+Both runners agree on **1,711 of 1,795** scored in-scope fixtures, with 84 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 251 new passes since the trailing comma fix and no lost passes.
-The combined pass rate is 95.2%. Only LambdaFail remains below 90%.
+found 254 new passes since the trailing comma fix and no lost passes.
+The combined pass rate is 95.3%. Only LambdaFail remains below 90%.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
@@ -29,7 +29,7 @@ The combined pass rate is 95.2%. Only LambdaFail remains below 90%.
 | [Memory](docs/history/progress-log-2026-12.md#memory-fixture-host) | 13 / 13 | 0 | 0 |
 | LambdaFail | 1 / 6 | 5 | 5 |
 | ArrayPass | 115 / 115 | 0 | 0 |
-| SimpleScripts | 412 / 443 | 0 | 31 |
+| SimpleScripts | 415 / 443 | 0 | 28 |
 
 LambdaFail needs all five remaining passes to reach 90%. These tests conflict
 with supported language extensions (4.5). Keep them scored while the
@@ -406,6 +406,13 @@ parameters and helper names used as types.
 ### 4.4 Other FailureScripts validations — S each
 
 - [x] Reject an empty inferred array constant in a named class (`class_const4`).
+- [ ] Report both repeated names in `enums4` at their identifiers. Preserve
+  lookup across distinct enum types in `enums9` and `enums10`.
+- [ ] Stop at the comma after an incomplete range in `dotdot`.
+- [ ] Check the explicit dynamic array initializer and open array parameter
+  diagnostic positions in `const_array3`.
+- [ ] Report both uses of an instance field through a class reference in
+  `class_property2`. Preserve the constant and class variable controls.
 - [x] Check flag values and overflow at the enum element (`enum_scoped2`, `enum_flags_overflow`).
 - [x] Stop label checks for a void selector and report the error at `of` (`case_error6`).
 - [x] Diagnose procedural type calls and empty casts (`func_ptr2`, `invalid_cast` through
@@ -511,12 +518,14 @@ Both runners pass all 115 fixtures. [Grouped assignment targets and indexed
 getters](docs/history/progress-log-2026-12.md#property-writers-and-grouped-receivers)
 close `array_properties2`. See also [array appends and helper receivers](docs/history/progress-log-2026-12.md#array-appends-and-helper-receivers).
 
-### 5.2c SimpleScripts — 31 failures
+### 5.2c SimpleScripts — 28 failures
 
 - [x] Preserve the blank line in `print_multi_args` and allow `Index` as a loop variable
   in `static_class_array`.
-- [ ] Resolve `EDelphi` in `exception_scoping` and trace the missing `hello` in
-  `clear_ref_in_constructor assignment` and `clear_ref_in_destructor`.
+- [x] [Register `EDelphi` and preserve handler scope](docs/history/progress-log-2026-12.md#exception-scope-and-object-lifetimes)
+  in `exception_scoping`.
+- [x] Release discarded object results and finalize program variables after
+  units (`clear_ref_in_constructor assignment` and `clear_ref_in_destructor`).
 - [ ] **Declarations.** Check visibility and class receivers in `class_scoping1`,
   `class_self` and `oop`. Compare hints in `nested_declarations`
   and `ifthenelse_optimize3`.

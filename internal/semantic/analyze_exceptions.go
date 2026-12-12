@@ -3,11 +3,37 @@ package semantic
 import (
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
 // ============================================================================
 // Exception Statement Analysis
 // ============================================================================
+
+// NewDelphiExceptionType builds DWScript's EDelphi wrapper with the same
+// protected backing field and public property for analysis and execution.
+func NewDelphiExceptionType(parent *types.ClassType) *types.ClassType {
+	cls := types.NewClassType("EDelphi", parent)
+	const field = "FExceptionClass"
+	cls.Fields[field] = types.STRING
+	cls.FieldVisibility[ident.Normalize(field)] = int(ast.VisibilityProtected)
+	cls.Properties["ExceptionClass"] = &types.PropertyInfo{
+		Name:        "ExceptionClass",
+		Type:        types.STRING,
+		ReadSpec:    field,
+		WriteSpec:   field,
+		ReadOwner:   cls.Name,
+		WriteOwner:  cls.Name,
+		ReadKind:    types.PropAccessField,
+		WriteKind:   types.PropAccessField,
+		ReadStorage: types.PropStorageField,
+	}
+	cls.AddConstructorOverload("Create", &types.MethodInfo{
+		Signature:  &types.FunctionType{Parameters: []types.Type{types.STRING, types.STRING}, ReturnType: cls},
+		Visibility: int(ast.VisibilityPublic),
+	})
+	return cls
+}
 
 // Analyze raise statement
 func (a *Analyzer) analyzeRaiseStatement(stmt *ast.RaiseStatement) {

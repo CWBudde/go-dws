@@ -380,6 +380,8 @@ func (a *Analyzer) registerBuiltinExceptionTypes() {
 	})
 
 	a.registerBuiltinType("Exception", exceptionClass)
+	delphi := NewDelphiExceptionType(exceptionClass)
+	a.registerBuiltinType(delphi.Name, delphi)
 
 	// Standard exception types
 	standardExceptions := []string{

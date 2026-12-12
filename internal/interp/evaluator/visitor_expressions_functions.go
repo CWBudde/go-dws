@@ -1356,6 +1356,9 @@ func (e *Evaluator) VisitNewExpression(node *ast.NewExpression, ctx *ExecutionCo
 		} else {
 			obj.SetField("Message", &runtime.StringValue{Value: args[0].String()})
 		}
+	} else if len(args) == 2 && e.typeSystem.IsClassDescendantOf(className, "EDelphi") {
+		obj.SetFieldFromClass("FExceptionClass", args[0], "EDelphi")
+		obj.SetFieldFromClass("Message", args[1], "Exception")
 	} else if len(args) == 2 && e.typeSystem.IsClassDescendantOf(className, "EHost") {
 		excClass := args[0].String()
 		if strVal, ok := args[0].(*runtime.StringValue); ok {

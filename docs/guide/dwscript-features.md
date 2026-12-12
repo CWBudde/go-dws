@@ -520,6 +520,10 @@ introduces a flag enumeration.
 - Methods (functions, procedures)
 - Constructors: `constructor Create;`
 - Destructors: `destructor Destroy; override;`
+- A discarded object result releases its reference at the call. A variable
+  holding the same object keeps it alive. Program variables release their
+  references in reverse declaration order after unit finalization. An
+  explicit `Free` prevents a second destructor call during cleanup.
 - Virtual methods: `procedure Foo; virtual;`
 - Abstract methods: `procedure Bar; virtual; abstract;`
 - Abstract classes
@@ -952,6 +956,9 @@ through a single function pointer.
 - ✅ raise statement
 - ✅ Bare raise
 - ✅ Exception hierarchy
+- `EDelphi.Create(Cls, Msg)` sets `ExceptionClass` and `Message`. The
+  `ExceptionClass` property is writable. An `on e: EDelphi do` handler
+  shadows an outer `e` only for the duration of that handler.
 - ⏸️ StackTrace property (basic support)
 
 ---
