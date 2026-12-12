@@ -2109,7 +2109,8 @@
   ],
   "integer": [
     {"arguments": "", "result": ["true Integer", "function 'Ord' expects 1 argument, got 0 at 0:0"]},
-    {"arguments": "A,B,D,F,G,I,J,S,V,i,v", "result": ["true Integer"]},
+    {"arguments": "A,B,D,F,G,I,J,V,i,v", "result": ["true Integer"]},
+    {"arguments": "S", "result": ["true Integer", "Cannot cast this type to \"Integer\" at 0:0"]},
     {"arguments": "AA,BB,BU,DD,FF,FI,GG,II,IS,JJ,SF,SI,SS,SU,UB,US,UU,VI,VS,VV,ii,vv", "result": ["true Integer", "function 'Ord' expects 1 argument, got 2 at 0:0"]},
     {"arguments": "AAA,ASS,BBB,BFU,DDD,FFF,GGG,IFB,III,JJJ,SII,SSI,SSS,UBF,UFI,UUU,VVV,iii,vvv", "result": ["true Integer", "function 'Ord' expects 1 argument, got 3 at 0:0"]},
     {"arguments": "AAAA,ASSB,BBBB,DDDD,FFFF,GGGG,IIII,JJJJ,SSSB,SSSI,SSSS,UUUU,VVVV,iiii,vvvv", "result": ["true Integer", "function 'Ord' expects 1 argument, got 4 at 0:0"]},

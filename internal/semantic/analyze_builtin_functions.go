@@ -132,8 +132,11 @@ func (a *Analyzer) analyzeBuiltinFunction(name string, args []ast.Expression, ca
 		result, handled := a.analyzeRegisteredBuiltin(name, args, callExpr)
 		if handled && len(args) == 1 {
 			if argType := a.semanticInfo.GetResolvedType(args[0]); argType != nil {
-				if setType, isSet := types.GetUnderlyingType(argType).(*types.SetType); isSet {
+				source := types.GetUnderlyingType(argType)
+				if setType, isSet := source.(*types.SetType); isSet {
 					a.checkSetIntegerCastWidth(setType, args[0].Pos())
+				} else if message := scalarCastError(source, types.INTEGER); message != "" {
+					a.addStructuredError(NewGenericError(expressionStart(args[0]), message))
 				}
 			}
 		}

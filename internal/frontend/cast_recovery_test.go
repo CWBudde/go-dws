@@ -10,7 +10,7 @@ import (
 )
 
 func TestCompile_CastRecoveryFixtures(t *testing.T) {
-	for _, name := range []string{"as_error", "object_relops", "as_invalid_right"} {
+	for _, name := range []string{"as_error", "object_relops", "as_invalid_right", "cast_string", "cast_base_type"} {
 		t.Run(name, func(t *testing.T) {
 			root := filepath.Join("..", "..", "testdata", "fixtures", "FailureScripts", name)
 			source, err := os.ReadFile(root + ".pas")
@@ -115,5 +115,21 @@ PrintLn(Integer(1), String(2));`, "valid.pas", nil)
 			`Syntax Error: Function expected [line: 2, column: 1]`,
 			`Syntax Error: Function expected [line: 3, column: 1]`,
 		})
+	})
+}
+
+func TestCompile_ScalarCastControls(t *testing.T) {
+	assertDiagnostics(t, `
+var v: Variant;
+var s := String(42) + String(3.14) + String(v);
+var b := Boolean(1) and Boolean(0.5) and Boolean(v);
+var f := Float(1) + Float(v);
+var i := Integer(True) + Integer(v);
+`, "<test>", nil)
+	assertDiagnostics(t, "type TFlag = Boolean;\nvar flag: TFlag;\nvar s := String(flag and True);", "<test>", []string{
+		"Syntax Error: Simple type expected [line: 3, column: 17]",
+	})
+	assertDiagnostics(t, "type TRec = record X: Integer; end;\nvar v: Variant;\nvar r := TRec(v);\nMissing;", "<test>", []string{
+		"Syntax Error: Invalid typecast [line: 3, column: 15]",
 	})
 }

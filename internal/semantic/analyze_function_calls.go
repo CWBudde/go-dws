@@ -1078,7 +1078,13 @@ func (a *Analyzer) analyzeTypeCast(typeName string, args []ast.Expression, expr 
 		return nil, true
 	}
 
-	if !a.isValidCast(argType, targetType, args[0].Pos()) {
+	// ReadTypeCast recovers with a typed result for invalid scalar
+	// operands. Keep go-dws's numeric formatting extension for String.
+	if message := scalarCastError(types.GetUnderlyingType(argType), types.GetUnderlyingType(targetType)); message != "" {
+		a.addStructuredError(NewGenericError(expressionStart(args[0]), message))
+		return targetType, true
+	}
+	if !a.isValidCast(argType, targetType, expressionStart(args[0])) {
 		return nil, true
 	}
 	return targetType, true
@@ -1137,16 +1143,14 @@ func (a *Analyzer) isValidCast(sourceType, targetType types.Type, pos token.Posi
 		return true
 	}
 
-	// Boolean conversions
-	if targetType == types.BOOLEAN {
-		if sourceType == types.INTEGER || sourceType == types.FLOAT || sourceType == types.STRING {
-			return true
-		}
+	if targetType == types.BOOLEAN && a.isNumericType(sourceType) {
+		return true
 	}
-
-	// String conversions (most types can convert to string)
 	if targetType == types.STRING {
 		return true
+	}
+	if _, record := targetType.(*types.RecordType); record && sourceType == types.VARIANT {
+		a.addCompilerStop(NewGenericError(pos, "Invalid typecast"))
 	}
 
 	// Variant conversions
@@ -1233,6 +1237,30 @@ func (a *Analyzer) isValidCast(sourceType, targetType types.Type, pos token.Posi
 
 	a.addStructuredError(NewIncompatibleTypesPairError(pos, sourceType.String(), targetType.String()))
 	return false
+}
+
+// scalarCastError is shared by the registered Integer conversion and
+// casts resolved from type names. Inputs are unaliased.
+func scalarCastError(source, target types.Type) string {
+	switch target {
+	case types.INTEGER:
+		if source == types.STRING {
+			return `Cannot cast this type to "Integer"`
+		}
+	case types.FLOAT:
+		if source == types.BOOLEAN || source == types.STRING {
+			return "Numerical operand expected"
+		}
+	case types.BOOLEAN:
+		if source == types.STRING {
+			return "Boolean or integer operand expected"
+		}
+	case types.STRING:
+		if source == types.BOOLEAN {
+			return "Simple type expected"
+		}
+	}
+	return ""
 }
 
 // isNumericType checks if a type is Integer or Float.
