@@ -45,6 +45,17 @@ This document catalogs ALL features found in the original DWScript implementatio
 
 ---
 
+### Default values and routine arguments
+
+`Default(T)` returns the default value of type `T`. In checked scripts, `Default(expr)`
+uses the static type of the expression and leaves its side effects untouched.
+For example, `Default(Next())` yields zero for a function returning Integer without
+calling `Next`. An empty argument list is invalid.
+
+go-dws supports lazy factories returning callbacks. Each read of the lazy
+parameter can run the supplier again. Upstream DWScript rejects lazy routine
+pointers, so avoid this form in scripts that must run on both engines.
+
 ### Routine export directives
 
 Standalone procedures and functions accept `export;` or `export 'Name';` after
@@ -95,6 +106,14 @@ In a routine, use a local counter or declare one inline with `for var i := 1 to 
 Using a global counter inside a routine, a string counter or a type name stops
 compilation at `:=`. A non-integer step such as `step 2.5` reports `Integer expected`
 at the step expression and allows later diagnostics.
+
+`Break` and `Continue` require an enclosing loop within the current routine.
+They can target a loop inside a `finally` block but cannot jump out of that block.
+A procedure may use a bare `Exit`. Only a routine returning a value accepts a result
+expression. Numeric `case` labels can mix integers and floats.
+
+An indexed string assignment replaces one UTF-16 code unit. The compiler rejects
+an empty constant or a character that needs a surrogate pair at that position.
 
 **Test Evidence**: `SimpleScripts/`, Core test files
 
@@ -203,9 +222,15 @@ compiled type information.
 - ✅ Static arrays (custom bounds)
 - ✅ Dynamic arrays
 - ⏸️ Multi-dimensional syntax `[M, N]` (use `array of array` instead)
-- ⏸️ Open array parameters
-- ⏸️ Array of const (variadic)
+- Open array parameters and `array of const` argument checks. An open array type
+  cannot serve as a variable or function result type.
 - ✅ Associative arrays (see [Associative Arrays / Dictionaries](#associative-arrays--dictionaries))
+
+`IndexOf` uses declared indices for both its starting position and its result.
+For `array [3..5] of Integer`, the first element is at index 3. A start below
+3 searches from 3. A miss returns -1. Object searches compare instance identity.
+Membership checks on procedural arrays distinguish a nil reference from a routine.
+If a Variant cannot convert to Float, `Insert` fails before shifting any elements.
 
 Array elements passed to `var` parameters retain live storage. The array receiver
 and index are evaluated once, in argument order, including member-based indices
@@ -345,7 +370,7 @@ the same property and method declarations.
 - ✅ Scoped/unscoped access
 - ✅ Ord()
 - ⏸️ Enum helpers
-- ⏸️ Flags type
+- Flag declarations reject explicit values and report overflow at the offending element.
 - ⏸️ Low/High/Succ/Pred/Inc/Dec for enums
 
 ---
@@ -369,6 +394,15 @@ the same property and method declarations.
 ## Object-Oriented Programming
 
 ### Classes
+
+A class implementing a derived interface must list the base interface separately
+to implement both. A subclass inherits its parent class’s implemented interfaces.
+Listing the same interface twice is an error. Class declarations also reject cycles
+and inheritance from a sealed class.
+
+An inherited constructor can be called without a local declaration. To supply
+an out-of-line implementation, declare it in the class first. Declare preconditions
+on the root method of an override chain.
 
 **Test Evidence**: `ClassesLib/`, Core OOP tests
 

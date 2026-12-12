@@ -1340,11 +1340,9 @@ end;
 - Assignments
 - Exception raising
 
-**NOT Allowed in Finally**:
-- `Break` (compile error)
-- `Continue` (compile error)
-
-**Rationale**: Break/Continue would create ambiguous control flow when combined with try block's control flow.
+A `Break` or `Continue` inside `finally` may target a loop declared inside that
+block. The compiler rejects a transfer to an enclosing loop outside `finally`
+because it would leave the cleanup block early.
 
 ```pascal
 // ERROR: Break not allowed in finally

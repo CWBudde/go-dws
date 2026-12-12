@@ -11,10 +11,10 @@
 |---|---|
 | Categories | 61 |
 | Fixtures (total) | 2041 |
-| Passed | 1457 |
-| Failed | 557 |
+| Passed | 1559 |
+| Failed | 455 |
 | Skipped (no applicable expectation) | 27 |
-| **Scored pass rate** | **72%** (1457/2014) |
+| **Scored pass rate** | **77%** (1559/2014) |
 
 ## Per-category
 
@@ -24,13 +24,13 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | Category | Total | Pass | Fail | Skip | Pass% |
 |---|---:|---:|---:|---:|---:|
 | Algorithms | 53 | 53 | 0 | 0 | 100% |
-| ArrayPass | 115 | 103 | 12 | 0 | 90% |
-| AssociativeFail | 4 | 2 | 2 | 0 | 50% |
+| ArrayPass | 115 | 108 | 7 | 0 | 94% |
+| AssociativeFail | 4 | 3 | 1 | 0 | 75% |
 | AssociativePass | 27 | 27 | 0 | 0 | 100% |
 | AttributesFail | 2 | 0 | 2 | 0 | 0% |
 | AutoFormat | 10 | 0 | 0 | 10 | 0% |
 | BigInteger | 16 | 0 | 16 | 0 | 0% |
-| BuildScripts | 51 | 12 | 37 | 2 | 24% |
+| BuildScripts | 51 | 14 | 35 | 2 | 29% |
 | COMConnector | 19 | 0 | 19 | 0 | 0% |
 | COMConnectorFailure | 8 | 0 | 8 | 0 | 0% |
 | ClassesLib | 12 | 0 | 12 | 0 | 0% |
@@ -40,7 +40,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | DelegateLib | 14 | 0 | 13 | 1 | 0% |
 | EncodingLib | 12 | 12 | 0 | 0 | 100% |
 | External | 1 | 0 | 0 | 1 | 0% |
-| FailureScripts | 542 | 343 | 186 | 13 | 65% |
+| FailureScripts | 542 | 422 | 107 | 13 | 80% |
 | FunctionsByteBuffer | 19 | 19 | 0 | 0 | 100% |
 | FunctionsDebug | 3 | 3 | 0 | 0 | 100% |
 | FunctionsFile | 15 | 0 | 15 | 0 | 0% |
@@ -55,16 +55,16 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | GenericsFail | 8 | 1 | 7 | 0 | 12% |
 | GenericsPass | 23 | 23 | 0 | 0 | 100% |
 | GraphicsLib | 4 | 0 | 4 | 0 | 0% |
-| HelpersFail | 18 | 13 | 5 | 0 | 72% |
+| HelpersFail | 18 | 14 | 4 | 0 | 78% |
 | HelpersPass | 27 | 27 | 0 | 0 | 100% |
 | IniFileLib | 2 | 0 | 2 | 0 | 0% |
-| InnerClassesFail | 1 | 0 | 1 | 0 | 0% |
+| InnerClassesFail | 1 | 1 | 0 | 0 | 100% |
 | InnerClassesPass | 2 | 2 | 0 | 0 | 100% |
-| InterfacesFail | 19 | 10 | 9 | 0 | 53% |
+| InterfacesFail | 19 | 17 | 2 | 0 | 89% |
 | InterfacesPass | 33 | 33 | 0 | 0 | 100% |
 | JSFilterScripts | 2 | 2 | 0 | 0 | 100% |
 | JSFilterScriptsFail | 1 | 1 | 0 | 0 | 100% |
-| JSONConnectorFail | 9 | 3 | 6 | 0 | 33% |
+| JSONConnectorFail | 9 | 4 | 5 | 0 | 44% |
 | JSONConnectorPass | 82 | 82 | 0 | 0 | 100% |
 | LambdaFail | 6 | 0 | 6 | 0 | 0% |
 | LambdaPass | 6 | 6 | 0 | 0 | 100% |
@@ -73,13 +73,13 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | Memory | 13 | 7 | 6 | 0 | 54% |
 | OperatorOverloadFail | 6 | 4 | 2 | 0 | 67% |
 | OperatorOverloadPass | 8 | 8 | 0 | 0 | 100% |
-| OverloadsFail | 14 | 4 | 10 | 0 | 29% |
+| OverloadsFail | 14 | 5 | 9 | 0 | 36% |
 | OverloadsPass | 39 | 39 | 0 | 0 | 100% |
-| PropertyExpressionsFail | 10 | 6 | 4 | 0 | 60% |
+| PropertyExpressionsFail | 10 | 8 | 2 | 0 | 80% |
 | PropertyExpressionsPass | 19 | 19 | 0 | 0 | 100% |
 | SetOfFail | 14 | 14 | 0 | 0 | 100% |
 | SetOfPass | 25 | 25 | 0 | 0 | 100% |
-| SimpleScripts | 443 | 400 | 43 | 0 | 90% |
+| SimpleScripts | 443 | 402 | 41 | 0 | 91% |
 | SystemInfoLib | 3 | 0 | 3 | 0 | 0% |
 | TabularLib | 16 | 0 | 16 | 0 | 0% |
 | TimeSeriesLib | 5 | 0 | 5 | 0 | 0% |

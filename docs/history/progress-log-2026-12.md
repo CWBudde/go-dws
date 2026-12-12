@@ -47,3 +47,85 @@ The CLI and Go harness agreed on 1,457 in-scope passes and 338 failures. Only
 `OverloadsFail/overload_param_missing` changed. The first fixture preserves the
 earlier string diagnostic and suppresses the later directive error. The fixture
 floors rose from 341 to 343 for FailureScripts and from 3 to 4 for OverloadsFail.
+
+## 2026-12-12 — Diagnostic recovery, declarations and execution (PLAN 1.6–5.2)
+
+The runner fix in `15a04e21` and language changes in `61557a46` raised 11 suite floors.
+The CLI and Go harness agreed on the names of all 236 remaining in-scope
+failures. Compared with `b002fb6a`, 102 fixtures moved from failing to passing
+and none moved back. The in-scope score rose from 1,457 to 1,559 of 1,795.
+The 26 skips and the upstream expected files are unchanged. The full harness
+also counts host-library suites, bringing its denominator to 2,014.
+
+| Suite | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| FailureScripts | 343 | 422 | +79 |
+| InterfacesFail | 10 | 17 | +7 |
+| ArrayPass | 103 | 108 | +5 |
+| BuildScripts | 12 | 14 | +2 |
+| PropertyExpressionsFail | 6 | 8 | +2 |
+| SimpleScripts | 400 | 402 | +2 |
+| AssociativeFail | 2 | 3 | +1 |
+| HelpersFail | 13 | 14 | +1 |
+| InnerClassesFail | 0 | 1 | +1 |
+| JSONConnectorFail | 3 | 4 | +1 |
+| OverloadsFail | 4 | 5 | +1 |
+
+### Compiler and evaluator changes
+
+- The lexer accepts full-width binary literals and reports malformed numbers at
+  the offending token. The parser preserves positions for operators, declaration
+  names, argument separators and control statements. Recovery covers misplaced
+  `else`, missing block ends, unexpected `@`, empty groups and missing type names.
+  `Index` works as a loop variable outside property directives.
+- Loop transfers respect routine and finally boundaries. Exit diagnostics
+  distinguish procedures and functions. A void case selector stops label checks.
+  Numeric case labels compare across integer and floating-point types.
+- The analyzer checks unary operands, membership, constant types, open arrays,
+  class variables, flag enum limits, enum alias members, casts and indexed string
+  writes. Builtin argument checks preserve case hints and punctuation stops.
+  Checked `Default(expr)` uses the resolved type without running the expression.
+- Class checks cover cycles, sealed and partial declarations, class references,
+  duplicate interfaces, property accessors and implicit ancestors. An inherited
+  constructor is callable without declaring a local implementation. Method
+  completion follows declaration order after recoverable arity errors. Overloads
+  still share a completion key, tracked in 3.1.
+- Interface checks distinguish forward declarations, redeclarations and missing
+  implementations. A class must explicitly implement a base interface to claim it
+  through a derived interface. Subclasses still inherit implemented interfaces.
+- Contracts resolve builtins and class references, including `old TObject`.
+  Overrides cannot introduce preconditions. Class callback calls evaluate their receiver once.
+- Indexed records copy by value on initialization. Array membership recognizes
+  nil and routine identity. Searches honor static
+  bounds and object identity. Float insertion converts a Variant before shifting
+  the array. Associative deletion checks the key type. Coalescing JSON with an
+  ordinary scalar yields Variant, while two JSON branches preserve member access.
+- Both runners now apply the upstream errors-only envelope to failed BuildScripts
+  compilations (`15a04e21`). This accounts for `ctx_main` and `scope_isolation`.
+  SimpleScripts gained `print_multi_args` and `static_class_array`.
+
+### Verification and remaining work
+
+Compare the CLI report from `go run ./cmd/fixture-report --cli <binary> --in-scope
+--list-fails --classify` with `FIXTURE_LIST_FAILS=1 go test -count=1 ./internal/interp
+-run '^TestDWScriptFixtures$' -v`. Two runs produced identical CLI reports across all 41 in-scope categories.
+`just fixture-update` refreshed the status report and the suite floors.
+`go test ./...` and `go vet ./...` passed. Race checks passed for the frontend,
+semantic analyzer, evaluator, parser, lexer, type system and public DWScript API.
+
+Applying the upstream ban on lazy function pointers broke four existing interpreter
+test families covering lazy callback factories, repeated reads and exceptions.
+The change was withdrawn and `lazy_func_ptr` remains open in 4.2.
+
+The CLI probes used `var a := 1;` followed by one standalone call per script.
+`Swap()` and `Swap(a, a, a)` report argument counts. `Swap(a,)` reports a missing
+expression. `Swap(a a)` and `Swap(a` report a missing closing parenthesis.
+No failing fixture exercises those calls. Running `SizeOfSpecial` from
+`UCornerCasesTests.pas` through the CLI stops at the first call with
+`Unknown name "SizeOf"`. The upstream slot-count example expects `112`,
+but lies outside the scored scripts.
+
+Eleven compile-only failures differ by one line. These include overloaded
+routine selection, declaration visibility and property recovery. The conflicting
+repeat-loop anchors still need evidence. The next implementation batch should
+preserve declaration identity when matching an out-of-line method to one overload.
