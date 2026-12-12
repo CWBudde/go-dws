@@ -13,7 +13,6 @@ libraries, COM, databases, …) are in [`out-of-scope.md`](out-of-scope.md); the
 | `SimpleScripts/for_in_str`, `for_in_str2` | UTF-16 surrogate iteration; go-dws strings are UTF-8. See [`string-encoding.md`](string-encoding.md). | Never, by design. |
 | `Memory/*` leak assertions | Upstream checks `exec.ObjectCount = 0` and external-object counts, i.e. DWScript's reference counting, at a point where Go's GC has not necessarily run. Only "compiles and prints nothing" is portable. | Never, by design. |
 | `FailureScripts/static_methods` | Upstream's expectation omits the `Compile Error` line although `{$FATAL}` is present. The only difference from the three cases that do report it is that its `{$FATAL}` is not at column 1 — a 5/5 correlation with no plausible mechanism, so it is not encoded. | The upstream emit site explains it. |
-| `FailureScripts/class_deprecated` (4 of 8 warnings) | For a declaration's type annotation (`FField : TBase`, `property O : TOther`, …) upstream anchors the deprecation warning two columns before the type name; every expression-position use anchors at the identifier. All samples are written `: T`, so "the colon" and "type name minus two" are indistinguishable. Implementing the colon reading threads a colon position through nine `warnDeprecatedResolvedType` call sites. | The upstream emit site settles which reading is right. |
 
 ## Supported extensions
 
