@@ -209,6 +209,11 @@ func TestVariantToBool(t *testing.T) {
 
 		// Wrapped variants (tests unwrapping)
 		{
+			name:     "Variant wrapping Null",
+			value:    runtime.BoxVariant(&runtime.NullValue{}),
+			expected: false,
+		},
+		{
 			name:     "Variant wrapping True",
 			value:    &mockVariantValue{wrapped: &runtime.BooleanValue{Value: true}},
 			expected: true,

@@ -177,6 +177,7 @@ func (b *ParserBuilder) registerParseFunctions(p *Parser) {
 	// Register infix parse functions for comparison operators
 	p.registerInfix(lexer.EQ, func(left ast.Expression, _ lexer.Token) ast.Expression { return p.parseInfixExpression(left) })
 	p.registerInfix(lexer.NOT_EQ, func(left ast.Expression, _ lexer.Token) ast.Expression { return p.parseInfixExpression(left) })
+	p.registerInfix(lexer.EQ_EQ_EQ, func(left ast.Expression, _ lexer.Token) ast.Expression { return p.parseInfixExpression(left) })
 	p.registerInfix(lexer.EQ_EQ, func(left ast.Expression, _ lexer.Token) ast.Expression { return p.parseInfixExpression(left) })
 	p.registerInfix(lexer.EXCL_EQ, func(left ast.Expression, _ lexer.Token) ast.Expression { return p.parseInfixExpression(left) })
 	p.registerInfix(lexer.LESS, func(left ast.Expression, _ lexer.Token) ast.Expression { return p.parseInfixExpression(left) })

@@ -388,7 +388,7 @@ func (e *Evaluator) evaluateMemberAssignmentContainer(target ast.Expression, ctx
 	return e.Eval(target, ctx), nil, nil
 }
 
-// evalClassSetterAssignment captures the class receiver before its argument.
+// evalClassSetterAssignment captures the receiver before the setter argument.
 // Calling a class setter through nil fails before the RHS can have effects.
 func (e *Evaluator) evalClassSetterAssignment(target *ast.MemberAccessExpression, stmt *ast.AssignmentStatement, ctx *ExecutionContext) (Value, bool) {
 	if target.Member == nil {
@@ -396,7 +396,7 @@ func (e *Evaluator) evalClassSetterAssignment(target *ast.MemberAccessExpression
 	}
 	class := e.indexedPropertyReceiverClass(target.Object, ctx)
 	prop, ok := class.GetProperty(target.Member.Value)
-	if !ok || !prop.ClassWriter || prop.IsIndexed || prop.WriteKind != types.PropAccessMethod || prop.IsClassProperty {
+	if !ok || prop.IsIndexed || prop.WriteKind != types.PropAccessMethod || prop.IsClassProperty {
 		return nil, false
 	}
 	receiver := e.Eval(target.Object, ctx)
@@ -407,12 +407,17 @@ func (e *Evaluator) evalClassSetterAssignment(target *ast.MemberAccessExpression
 	if isError(receiver) || ctx.Exception() != nil {
 		return receiver, true
 	}
-	if receiver == nil || runtime.KindOf(receiver) == runtime.KindNil {
+	nilReceiver := receiver == nil || runtime.KindOf(receiver) == runtime.KindNil
+	if nilReceiver && prop.ClassWriter {
 		return e.newError(target.Member, "Object not instantiated"), true
 	}
 	value := e.Eval(stmt.Value, ctx)
 	if isError(value) || ctx.Exception() != nil {
 		return value, true
+	}
+	if nilReceiver {
+		owner := e.typeSystem.LookupClass(prop.WriteOwner)
+		return e.writeNilProperty(receiver, target.Object, owner, prop, nil, value, target.Member, ctx), true
 	}
 	return e.assignResolvedMember(target, value, stmt, receiver, nil, ctx), true
 }

@@ -43,6 +43,20 @@ func jsonComparisonScalar(value Value) Value {
 	}
 }
 
+// DWScript stores enum and integer subrange values as integers in a
+// Variant. Preserve the distinction between those integers and Floats.
+func strictComparisonScalar(value Value) Value {
+	value = jsonComparisonScalar(unwrapVariant(value))
+	switch v := value.(type) {
+	case *runtime.EnumValue:
+		return &runtime.IntegerValue{Value: int64(v.OrdinalValue)}
+	case *runtime.SubrangeValue:
+		return &runtime.IntegerValue{Value: int64(v.Value)}
+	default:
+		return value
+	}
+}
+
 // compareVariantScalars returns an unordered result for a number compared with
 // a nonnumeric string, as VarCompareSafe does. Two strings remain lexical.
 func compareVariantScalars(left, right Value) (order int, ordered, handled bool) {

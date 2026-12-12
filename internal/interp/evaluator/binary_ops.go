@@ -1201,10 +1201,6 @@ func (e *Evaluator) evalVariantBinaryOp(op string, left, right Value, node ast.N
 	case leftType == runtime.KindInteger && rightType == runtime.KindInteger:
 		return e.evalIntegerBinaryOp(op, leftVal, rightVal, node)
 
-	// Either is float → promote to float
-	case leftType == runtime.KindFloat || rightType == runtime.KindFloat:
-		return e.evalFloatBinaryOp(op, leftVal, rightVal, node)
-
 	// Both strings
 	case leftType == runtime.KindString && rightType == runtime.KindString:
 		return e.evalStringBinaryOp(op, leftVal, rightVal, node)
@@ -1213,11 +1209,15 @@ func (e *Evaluator) evalVariantBinaryOp(op string, left, right Value, node ast.N
 	case leftType == runtime.KindBoolean && rightType == runtime.KindBoolean:
 		return e.evalBooleanBinaryOp(op, leftVal, rightVal, node)
 
-	// String + any type → string concatenation (for + operator only)
+	// String concatenation takes precedence over Float promotion.
 	case op == "+" && (leftType == runtime.KindString || rightType == runtime.KindString):
 		leftStr := convertToString(leftVal)
 		rightStr := convertToString(rightVal)
 		return &runtime.StringValue{Value: leftStr + rightStr}
+
+	// Either is float → promote to float
+	case leftType == runtime.KindFloat || rightType == runtime.KindFloat:
+		return e.evalFloatBinaryOp(op, leftVal, rightVal, node)
 
 	// Numeric type mismatch → try conversion
 	case isNumericKind(leftType) && isNumericKind(rightType):

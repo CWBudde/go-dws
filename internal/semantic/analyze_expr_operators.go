@@ -695,6 +695,20 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 		return types.INTEGER
 	}
 
+	// Resolve user-defined == before falling back to ordinary equality.
+	if operator == "==" {
+		operator = "="
+	}
+	if operator == "===" {
+		// TSystemOperators registers only matching scalar or metaclass
+		// operands. A pair of Variants gets a second check at runtime.
+		kind := strictEqualityKind(leftType)
+		if kind == "" || kind != strictEqualityKind(rightType) {
+			a.addStructuredError(NewInvalidOperandsError(expr.Token.Pos))
+		}
+		return types.BOOLEAN
+	}
+
 	// Handle comparison operators
 	if operator == "=" || operator == "<>" || operator == "<" || operator == ">" || operator == "<=" || operator == ">=" {
 		if leftType == types.VOID || rightType == types.VOID {
@@ -1003,6 +1017,20 @@ func expressionStart(expr ast.Expression) token.Position {
 		return token.Position{}
 	}
 	return expr.Pos()
+}
+
+func strictEqualityKind(t types.Type) string {
+	kind := types.GetUnderlyingType(t).TypeKind()
+	switch kind {
+	case "INTEGER", "FLOAT", "BOOLEAN", "STRING", "CLASSOF", "VARIANT":
+		return kind
+	case "ENUM", "SUBRANGE":
+		return "INTEGER"
+	case "JSON_VARIANT":
+		return "VARIANT"
+	default:
+		return ""
+	}
 }
 
 // DWScript warns at the operator for an infix pair, but at the first

@@ -58,59 +58,73 @@ func (e *Evaluator) VisitBinaryExpression(node *ast.BinaryExpression, ctx *Execu
 		return e.evalInOperator(left, right, node, ctx)
 	}
 
+	// Keep the original symbol for overload resolution. Built-in ==
+	// shares the coercions of =, while === requires the same payload type.
+	op := node.Operator
+	switch op {
+	case "===":
+		left, right = strictComparisonScalar(left), strictComparisonScalar(right)
+		if !runtime.SameValueType(left, right) {
+			return &runtime.BooleanValue{Value: false}
+		}
+		op = "="
+	case "==":
+		op = "="
+	}
+
 	// Handle operations based on operand types
 	// Check for Variant FIRST (Variant operations take precedence)
 	if runtime.KindOf(left) == runtime.KindVariant || runtime.KindOf(right) == runtime.KindVariant ||
-		(isComparisonOperator(node.Operator) && (runtime.KindOf(left) == runtime.KindJSON || runtime.KindOf(right) == runtime.KindJSON)) {
-		return e.evalVariantBinaryOp(node.Operator, left, right, node)
+		(isComparisonOperator(op) && (runtime.KindOf(left) == runtime.KindJSON || runtime.KindOf(right) == runtime.KindJSON)) {
+		return e.evalVariantBinaryOp(op, left, right, node)
 	}
 
 	// Type-specific binary operations
 	switch {
 	case runtime.KindOf(left) == runtime.KindInteger && runtime.KindOf(right) == runtime.KindInteger:
-		return e.evalIntegerBinaryOp(node.Operator, left, right, node)
+		return e.evalIntegerBinaryOp(op, left, right, node)
 
 	case runtime.KindOf(left) == runtime.KindFloat || runtime.KindOf(right) == runtime.KindFloat:
-		return e.evalFloatBinaryOp(node.Operator, left, right, node)
+		return e.evalFloatBinaryOp(op, left, right, node)
 
 	case runtime.KindOf(left) == runtime.KindString && runtime.KindOf(right) == runtime.KindString:
-		return e.evalStringBinaryOp(node.Operator, left, right, node)
+		return e.evalStringBinaryOp(op, left, right, node)
 
 	case runtime.KindOf(left) == runtime.KindSet && runtime.KindOf(right) == runtime.KindSet:
-		return e.evalSetBinaryOp(node.Operator, left, right, node)
+		return e.evalSetBinaryOp(op, left, right, node)
 
 	// Array concatenation: array + array -> new dynamic array
 	case runtime.KindOf(left) == runtime.KindArray && runtime.KindOf(right) == runtime.KindArray:
-		return e.evalArrayBinaryOp(node.Operator, left, right, node)
+		return e.evalArrayBinaryOp(op, left, right, node)
 
 	// Allow string concatenation with RTTI_TYPEINFO
 	case (runtime.KindOf(left) == runtime.KindString && runtime.KindOf(right) == runtime.KindRTTITypeInfo) ||
 		(runtime.KindOf(left) == runtime.KindRTTITypeInfo && runtime.KindOf(right) == runtime.KindString):
-		if node.Operator == "+" {
+		if op == "+" {
 			return &runtime.StringValue{Value: left.String() + right.String()}
 		}
-		return e.newError(node, "type mismatch: %s %s %s", left.Type(), node.Operator, right.Type())
+		return e.newError(node, "type mismatch: %s %s %s", left.Type(), op, right.Type())
 
 	case runtime.KindOf(left) == runtime.KindBoolean && runtime.KindOf(right) == runtime.KindBoolean:
-		return e.evalBooleanBinaryOp(node.Operator, left, right, node)
+		return e.evalBooleanBinaryOp(op, left, right, node)
 
 	// Enum comparisons
 	case runtime.KindOf(left) == runtime.KindEnum && runtime.KindOf(right) == runtime.KindEnum:
-		return e.evalEnumBinaryOp(node.Operator, left, right, node)
+		return e.evalEnumBinaryOp(op, left, right, node)
 
 	// Object, interface, class, and nil comparisons (= and <>)
-	case node.Operator == "=" || node.Operator == "<>":
+	case op == "=" || op == "<>":
 		// An explicit class cast compares by the reference it wraps.
 		left, right = unwrapTypeCast(left), unwrapTypeCast(right)
 		// Validate type compatibility for equality operators
 		// Reject primitive type mismatches
 		if !areEqualityCompatible(left, right) {
-			return e.newError(node, "type mismatch: %s %s %s", left.Type(), node.Operator, right.Type())
+			return e.newError(node, "type mismatch: %s %s %s", left.Type(), op, right.Type())
 		}
-		return e.evalEqualityComparison(node.Operator, left, right, node)
+		return e.evalEqualityComparison(op, left, right, node)
 
 	default:
-		return e.newError(node, "type mismatch: %s %s %s", left.Type(), node.Operator, right.Type())
+		return e.newError(node, "type mismatch: %s %s %s", left.Type(), op, right.Type())
 	}
 }
 
