@@ -25,6 +25,11 @@ func (method *MethodMetadata) BindImplementation(decl *ast.FunctionDecl) {
 	if original := method.Declaration; original != nil {
 		inheritCallableFlags(&implementation, original)
 		implementation.Visibility = original.Visibility
+		// An abbreviated method header inherits its declared result. The
+		// evaluator uses the bound declaration to initialize Result.
+		if implementation.ReturnType == nil {
+			implementation.ReturnType = original.ReturnType
+		}
 		if implementation.PreConditions == nil {
 			implementation.PreConditions = original.PreConditions
 		}

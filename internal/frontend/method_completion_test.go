@@ -225,3 +225,30 @@ type TDerived = class(T)
 end;`, "", nil)
 	})
 }
+
+func TestCompile_MethodImplementationHeader(t *testing.T) {
+	for _, name := range []string{"method_implem4", "method_implem5", "nested_method", "declaration_mismatch3"} {
+		t.Run(name, func(t *testing.T) {
+			assertDiagnostics(t, fixtureSource(t, name+".pas"), "", fixtureExpectation(t, name+".txt"))
+		})
+	}
+	t.Run("omitted signature", func(t *testing.T) {
+		assertDiagnostics(t, "type T = class function Read: Integer; end;\nfunction T.Read; begin Result := 1; end;", "", nil)
+	})
+	t.Run("wrong class qualifier", func(t *testing.T) {
+		assertDiagnostics(t, "type T = class procedure Run; end;\nclass procedure T.Run; begin end;", "", []string{
+			`Syntax Error: Declaration shouldn't start with "class" [line: 2, column: 19]`,
+		})
+	})
+	t.Run("wrong keyword", func(t *testing.T) {
+		assertDiagnostics(t, "type T = class procedure Run; end;\nmethod T.Run; begin end;", "", []string{
+			`Syntax Error: Declaration should be "procedure" [line: 2, column: 13]`,
+		})
+	})
+	t.Run("explicit list with no result preserves result scope", func(t *testing.T) {
+		assertDiagnostics(t, "type T = class function Read: String; end;\nfunction T.Read(); begin Result := 'ok'; end;", "", []string{
+			`Syntax Error: Function type expected [line: 2, column: 18]`,
+			`Syntax Error: Result type should be "String" [line: 2, column: 18]`,
+		})
+	})
+}

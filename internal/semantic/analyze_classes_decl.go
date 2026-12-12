@@ -800,6 +800,7 @@ func (a *Analyzer) analyzeClassMethodImplementation(decl *ast.FunctionDecl, clas
 		a.analyzeMethodDecl(decl, classType)
 		return
 	}
+	decl = a.checkMethodHeader(decl, classType)
 	var declaredMethod *types.FunctionType
 	var methodExists bool
 
@@ -1135,6 +1136,15 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 		returnType = types.VOID
 	}
 
+	// An abbreviated implementation inherits the declared result type.
+	// Retain the same Result scope after a missing explicit result annotation.
+	if method.ClassName != nil && method.ReturnType == nil && !method.IsConstructor {
+		methods := classType.GetMethodOverloads(method.Name.Value)
+		if len(methods) == 1 && methods[0].IsForwarded && !methods[0].HasOverloadDirective {
+			returnType = methods[0].Signature.ReturnType
+		}
+	}
+
 	// Create the function type, handling variadic parameters.
 	var funcType *types.FunctionType
 	if len(paramTypes) > 0 {
@@ -1161,6 +1171,7 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 	// Create method info and check for duplicate/ambiguous overloads.
 	methodInfo := &types.MethodInfo{
 		Signature:         funcType,
+		DeclarationKind:   method.Token.Type,
 		DeprecatedMessage: method.DeprecatedMessage,
 		IsDeprecated:      method.IsDeprecated,
 		IsVirtual:         method.IsVirtual,

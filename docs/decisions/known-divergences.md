@@ -17,6 +17,14 @@ libraries, COM, databases, …) are in [`out-of-scope.md`](out-of-scope.md); the
 
 ## Supported extensions
 
+- **Local delegates.** `FailureScripts/func_ptr_local` expects a compiler error
+  for assigning a nested routine to a procedure variable. DWScript's
+  `WrapUpFunctionRead` rejects that conversion when `coAllowClosures` is disabled.
+  go-dws supports local references and returned callbacks in the same compile
+  pipeline. [Execution tests](../../internal/interp/routine_pointer_assignment_recovery_test.go)
+  require both to work. The fixture stays scored as a failure. Revisit if the
+  project adopts a configurable closure policy.
+
 - **Helper inheritance.** `helper(ParentHelper) for T` and
   `record helper(ParentHelper) for T` remain supported as deliberate extensions.
   Existing parser and runtime tests cover inherited methods, overrides, properties,

@@ -146,3 +146,30 @@ func TestCompile_RoutineContractCompletedBody(t *testing.T) {
 		t.Fatalf("completed body marked as recovery: %+v", fn)
 	}
 }
+
+func TestCompile_MissingMethodDot(t *testing.T) {
+	t.Run("method_implem6", func(t *testing.T) {
+		assertDiagnostics(t, fixtureSource(t, "method_implem6.pas"), "", fixtureExpectation(t, "method_implem6.txt"))
+	})
+	for _, tc := range []struct {
+		name, source, want string
+	}{
+		{"case and comment", "type T = class end; procedure t {comment} Run; begin end; Missing;", `Syntax Error: Dot "." expected [line: 1, column: 43]`},
+		{"line break", "type T = class end; procedure T\n  Run; begin end;", `Syntax Error: Dot "." expected [line: 2, column: 3]`},
+		{"record", "type T = record x: Integer; end; procedure T Run; begin end;", `Syntax Error: Dot "." expected [line: 1, column: 46]`},
+		{"end of input", "type T = class end; procedure T", `Syntax Error: Dot "." expected [line: 1, column: 31]`},
+		{"ordinary header after class name", "type T = class end; procedure T; begin end;", `Syntax Error: Dot "." expected [line: 1, column: 32]`},
+		{"unit interface owner", "unit U; interface type T = class procedure Run; end; implementation\nprocedure T Run; begin end; end.", `Syntax Error: Dot "." expected [line: 2, column: 13]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := Compile(tc.source, "", semantic.HintsLevelPedantic)
+			if len(result.Diagnostics) != 1 || !result.Diagnostics[0].Stop || result.DiagnosticStrings()[0] != tc.want {
+				t.Fatalf("got %q, want compiler stop %q", result.DiagnosticStrings(), tc.want)
+			}
+		})
+	}
+	assertDiagnostics(t, "procedure Missing Run; begin end;", "", []string{
+		`Syntax Error: ";" expected [line: 1, column: 19]`,
+	})
+	assertDiagnostics(t, "type T = class procedure Run; end; procedure T.Run; begin end;", "", nil)
+}

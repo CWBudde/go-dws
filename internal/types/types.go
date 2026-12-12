@@ -477,6 +477,9 @@ type PropertyInfo struct {
 // This allows tracking virtual/override/abstract/overload per method signature
 type MethodInfo struct {
 	Signature *FunctionType
+	// DeclarationKind preserves the source keyword, including METHOD, which
+	// cannot be inferred from the presence of a return value.
+	DeclarationKind token.TokenType
 	// DeprecatedMessage is the text of a `deprecated 'msg'` directive on the
 	// declaration; it is empty for a bare `deprecated;`, which still sets
 	// IsDeprecated.

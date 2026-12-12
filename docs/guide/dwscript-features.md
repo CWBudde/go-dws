@@ -430,6 +430,11 @@ Write `overload` before `virtual` or `override`. A later `overload` stops
 parsing with `Name expected`. Match the declared parameters, return type
 and `class` modifier in each out-of-line implementation.
 
+Separate a method owner from its name with a dot. For a single non-overloaded
+parameterless function declared as `function Read: Integer;`, the implementation
+header `function T.Read;` inherits the result type. Writing `function T.Read();`
+instead starts an explicit signature and requires the result annotation.
+
 Each concrete overload needs its own implementation, including overloaded
 constructors. Implementations may appear in any order. Matching an interface
 signature alone does not supply a method body. Hiding an inherited virtual
@@ -781,6 +786,10 @@ failed property reads, right-hand sides, and compound operations skip the write.
 - Call through pointer
 
 #### go-dws Status
+A nested routine can initialize a procedure variable through its name or
+explicit address. Both forms count as references. See the [local delegate
+compatibility note](../decisions/known-divergences.md#supported-extensions).
+
 Typed function pointers can select a signature for `@IntToStr`, `@StrToInt`
 and `@FloatToStr`. An inferred variable keeps both signatures until a typed
 use selects one. Reading the inferred variable directly in `Assigned` or calling

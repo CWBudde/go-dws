@@ -41,12 +41,31 @@ func (a *Analyzer) analyzeFunctionDecl(decl *ast.FunctionDecl) {
 	a.analyzeFunctionBody(decl, paramTypes, returnType)
 }
 
+// localMethodOwner follows ReadProcDecl's symbol lookup. Only declarations
+// reached in this compilation unit can turn a routine into a method header.
+// The type registry also contains later classes and imported names.
+func (a *Analyzer) localMethodOwner(name string) bool {
+	for scope := a.symbols; scope != nil; scope = scope.outer {
+		if sym, ok := scope.findLocalIdentity(name); ok {
+			_, class := sym.Type.(*types.ClassType)
+			return sym.IsRecordTypeName || (sym.lookupOnly && class)
+		}
+	}
+	return false
+}
+
 // registerFunctionSignature resolves a regular (non-method) function's parameter
 // and return types and registers its overload in the current symbol table. It does
 // NOT analyze the body. It returns the resolved parameter types, the return type,
 // and ok=true when a body pass can follow. A recoverable overload error can
 // leave a body to check without adding the rejected signature to the scope.
 func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes []types.Type, returnType types.Type, ok bool) {
+	if decl.Name != nil && decl.ClassName == nil && !decl.IsHelper && a.localMethodOwner(decl.Name.Value) {
+		if a.currentFunction != nil || a.inLambda {
+			a.addCompilerStop(NewGenericError(decl.Pos(), "Unexpected method implementation"))
+		}
+		a.addPunctuationStop(identifierLookaheadPos(decl.Name), `Dot "." expected`)
+	}
 	if decl.MissingHeaderSemicolon {
 		pos := decl.HeaderEndPos
 		a.addWarning(`";" expected [line: %d, column: %d]`, pos.Line, pos.Column)

@@ -499,3 +499,36 @@ passes. FailureScripts reached 428/529. All 41 in-scope floors matched, with
 Vet and race tests passed for the frontend, semantic analyzer, builtins,
 types and embedding API.
 The full Go suite passed and changed-line lint reported zero issues.
+
+## Method headers and local delegates
+
+Five FailureScripts fixtures closed in 2.3 and 3.1.
+
+- `method_implem6` stops at the token after a local class name when the dot
+  is absent. The semantic stop takes precedence over the parser's semicolon
+  error at that position and suppresses outstanding method checks. Tests
+  cover records, units, comments, line breaks and end of input.
+- `method_implem4` and `declaration_mismatch3` check the class modifier and
+  the declared keyword, including interchanged constructors and destructors.
+- `method_implem5` and `nested_method` report a missing function type after
+  an explicit parameter list. The checker retains the prototype's result
+  scope and keeps diagnostics before a later nested implementation stop.
+  A parameterless function with an abbreviated header inherits its declared
+  return type in the runtime as well. A compiled execution test exercises
+  both instance and class functions.
+
+In 4.4, initializing a delegate and taking a routine's address now count as
+references. An uninitialized variable still gets an unused hint. The expected
+file for `func_ptr_local` contains only the rejection of a nested procedure.
+The previous hint came from go-dws. Rejecting that assignment broke
+`TestRoutinePointerAssignment_LocalReferencesAndFactories`, so the fixture
+remains open under [local delegate compatibility](../decisions/known-divergences.md#supported-extensions).
+
+Both runners agreed on 179 remaining failures with no lost passes. All 41
+in-scope floors matched. FailureScripts reached 433/529. The combined total
+of 1,616/1,795 passes crosses 90%, with ten suites still below their individual
+thresholds. Across the full scored corpus, 1,616/2,014 pass.
+
+The full Go suite passed. Vet and race checks passed for the parser, frontend,
+semantic analyzer, types, interpreter, runtime and embedding API. Changed-line
+lint reported zero issues.

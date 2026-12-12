@@ -436,7 +436,9 @@ func (p *Parser) parseFunctionQualifiedName() (name, className *ast.Identifier, 
 			Value: parts[len(parts)-1],
 		}
 	} else {
-		// Simple (unqualified) name
+		// The analyzer may resolve this name to a method owner. Preserve
+		// the token where ReadMethodImpl would require a dot.
+		firstIdent.NextTokenPos = p.foundToken().Pos
 		name = firstIdent
 		className = nil
 	}

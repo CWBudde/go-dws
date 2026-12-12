@@ -266,6 +266,11 @@ func (a *Analyzer) analyzeVarDecl(stmt *ast.VarDeclStatement) {
 			a.addStructuredError(NewStaticClassNoInstancesError(pos, classType.Name))
 		}
 		a.symbols.Define(name.Value, varType, name.Token.Pos)
+		// CreateNamedVarDeclExpr records the initializer as a reference,
+		// so an initialized delegate is used even before its first call.
+		if stmt.Value != nil && types.IsPointerType(varType) {
+			a.recordSymbolUsage(name.Value, name.Token.Pos)
+		}
 	}
 }
 

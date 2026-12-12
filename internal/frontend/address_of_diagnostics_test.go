@@ -60,3 +60,28 @@ func TestCompile_OverloadedConversionAddress(t *testing.T) {
 		})
 	}
 }
+
+func TestCompile_LocalDelegateUsage(t *testing.T) {
+	// go-dws supports nested routine references, as in DWScript with
+	// coAllowClosures. Initializing a delegate counts as a reference.
+	const prefix = `type TProc = procedure;
+procedure Global; begin end;
+procedure Outer; begin
+  procedure Inner; begin end;
+`
+	for _, tc := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"bare local routine", "var p: TProc := Inner;", nil},
+		{"explicit local address", "var p: TProc := @Inner;", nil},
+		{"inferred local address", "var p := @Inner;", nil},
+		{"captured from outer routine", "procedure Nested; begin var p: TProc := Inner; end; Nested;", nil},
+		{"top-level reference", "Inner; var p: TProc := Global;", nil},
+		{"uninitialized pointer remains unused", "Inner; var p: TProc;", []string{`Hint: Variable "p" declared but not used [line: 5, column: 12]`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assertDiagnostics(t, prefix+tc.body+"\nend; Outer;", "", tc.want)
+		})
+	}
+}

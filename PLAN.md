@@ -8,32 +8,33 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Check qualified method headers (2.3 and 3.1).** In
-   `FailureScripts/method_implem6`, stop at the missing dot at 5:16. A
-   stopped header must suppress the later missing-implementation error.
-2. **Check local routine conversion (4.4).** In `FailureScripts/func_ptr_local`,
-   reject the local procedure at 12:23 and retain the unused-variable hint.
-   Keep the top-level procedure assignment valid.
+1. **Compare ordinary forward headers (3.3).** In `declaration_mismatch2`,
+   distinguish a parameter-count mismatch from a renamed parameter. Report
+   both at the start of the corresponding body and retain the forward binding.
+2. **Check defaults at implementation (3.3).** In `default_params2`, compare
+   the two constant values for both a method and a free function. Keep omitted
+   defaults valid and check equivalent expressions before reporting a difference.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,611 of 1,795** scored in-scope fixtures, with 184 failures
+Both runners agree on **1,616 of 1,795** scored in-scope fixtures, with 179 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 154 new passes since the trailing comma fix and no lost passes.
+found 159 new passes since the trailing comma fix and no lost passes.
+The combined pass rate has reached 90%. Ten suites remain below 90% individually.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 428 / 529 | 49 | 101 |
+| FailureScripts | 433 / 529 | 44 | 96 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | Memory | 7 / 13 | 5 | 6 |
 | ArrayPass | 108 / 115 | 0 | 7 |
 | SimpleScripts | 402 / 443 | 0 | 41 |
 
 Eight `*Fail` suites still have failures (4.3–4.5). They need 27 of their 29 failures
-fixed to reach 90% in each. Across all categories that means **81 additional stable
+fixed to reach 90% in each. Across all categories that means **76 additional stable
 passes** in the right suites. Exact diagnostic parity remains a separate goal.
 
-Of **130** compile-only failures, 8 differ by one line and 18 produce no diagnostics.
+Of **125** compile-only failures, 8 differ by one line and 19 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -376,7 +377,8 @@ Both runners confirm twelve gains from [#472](https://github.com/CWBudde/go-dws/
   parameters and the unused-result hint (`open_array`).
 - [x] Reject unexpected `@` in `dyn_array3`, `field_init1` and `func_ptr6`.
 - [x] Reject empty grouped expressions (`member_of_void1`) and preserve `null_read_expression`.
-- [ ] Match the missing dot after a class name in `method_implem6` and recheck 3.1.
+- [x] Preserve the lookahead after a local class or record name and stop at
+  the missing dot ([`method_implem6`](docs/history/progress-log-2026-12.md#method-headers-and-local-delegates)).
 
 - [ ] `Field has already been set` (`const_record2`, 3) and `Constant expression expected`
   (`const_record3`, 3) in record constants.
@@ -431,8 +433,11 @@ One fixture can expose several declaration errors. Check the full output after e
   ([tests](internal/frontend/method_completion_test.go)).
 - [x] Warn on virtual method hiding and retain both completion errors
   (`OverloadsFail/hide_virtual`). An interface match alone does not supply a body.
-- [ ] Recheck `method_implem6` after the missing-dot stop in 2.3. The current
-  semicolon diagnostic still allows a spurious missing implementation.
+- [x] Suppress the missing implementation after the dot stop (`method_implem6`).
+- [x] Check the declared routine keyword and `class` modifier (`method_implem4`,
+  `declaration_mismatch3`). Recover the declared result type after an explicit
+  list and keep earlier errors before a nested implementation stop
+  (`method_implem5`, `nested_method`).
 - [ ] Track record prototypes independently. In `record_missing_imple`, diagnose
   the undeclared `Field` implementation, then report missing `Test` and `Dummy`.
   Helpers still track names. Require a failing helper overload before extending this.
@@ -472,10 +477,12 @@ One fixture can expose several declaration errors. Check the full output after e
   and stop at the misplaced `overload` directive.
 - [x] Restore the missing directive hint and check unmatched implementation
   bodies before reporting outstanding declarations (`OverloadsFail/overload_missing`).
-- [ ] S Forward/implementation mismatch wording (`Declaration should be…`,
-  `Value-parameter expected`, default-value mismatch): `declaration_mismatch1`/`2`,
-  `default_params2` (needs a constant-folded comparison of two default-value expressions in
-  `mergeDefaultValues`).
+- [ ] S Check parameter counts and names in `declaration_mismatch2`. Preserve
+  the original forward when checking the rejected implementation body.
+- [ ] M Compare parameter modes, routine kinds and result types for ordinary
+  forwards in `declaration_mismatch1`. Retain the declaration's result scope.
+- [ ] S Compare constant defaults before merging them in `default_params2`.
+  Cover class methods and free routines, including omission and equal values.
 - [x] Check a routine body after a missing overload directive without publishing
   its signature. Report the `IntToHex` argument mismatch and both outstanding
   forwards in [`OverloadsFail/forwards_unit`](docs/history/progress-log-2026-12.md#rejected-overload-bodies-and-anonymous-compilation).
@@ -543,7 +550,11 @@ single-fixture work; the per-suite list is in
   String and Variant. Existing go-dws tests also require Integer and Float conversion
   in [typecast_test.go](internal/interp/typecast_test.go). Establish which conversions
   to retain before changing `isValidCast`.
-- [ ] Check local routine capture and delegate conversion in `func_ptr_local`.
+- [x] Check local delegate usage. An initializer and an explicit routine address
+  count as references. Preserve the hint for an unused uninitialized pointer.
+- [ ] ⏸️ `func_ptr_local` expects only a local delegate rejection at 12:23.
+  [Existing closure support](docs/decisions/known-divergences.md#supported-extensions)
+  requires the assignment to work. Revisit if closure policy changes.
 - [ ] After 2.2, stop at a write-only property followed by `.` or `[` in `property_write5`.
 - [x] Reject inline and out-of-line bodies for abstract methods
   ([`method_implem8`](docs/history/progress-log-2026-12.md#inline-fields-abstract-methods-and-conversion-addresses)).

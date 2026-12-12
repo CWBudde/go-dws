@@ -391,6 +391,7 @@ func (a *Analyzer) analyzeAddressOfFunction(funcName string, expr *ast.AddressOf
 		return nil
 	}
 
+	a.recordSymbolUsage(funcName, expr.Operator.Pos())
 	return a.buildFunctionPointerType(sym.Name, funcType, expr)
 }
 

@@ -503,3 +503,16 @@ end
 		t.Errorf("expected the nearest ancestor overload to win, got %q", output)
 	}
 }
+
+func TestMethodImplementation_AbbreviatedResult(t *testing.T) {
+	const source = `type T = class
+  function Read: Integer;
+  class function LabelText: String;
+end;
+function T.Read; begin Result := 42; end;
+class function T.LabelText; begin Result := 'read'; end;
+var obj := T.Create;
+PrintLn(T.LabelText());
+PrintLn(obj.Read());`
+	assertOutput(t, runQuickwinScript(t, source), "read\n42\n")
+}
