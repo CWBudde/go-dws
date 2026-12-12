@@ -68,7 +68,7 @@ func (a *Analyzer) implicitCallNeedsArguments(identifier *ast.Identifier) (token
 	// A method of the enclosing class, reachable by bare name.
 	if a.currentClass != nil {
 		if _, found := a.currentClass.GetMethod(identifier.Value); found {
-			return pos, !classAcceptsNoArguments(a.currentClass, identifier.Value)
+			return pos, !a.classAcceptsNoArguments(a.currentClass, identifier.Value)
 		}
 	}
 
@@ -115,7 +115,7 @@ func (a *Analyzer) implicitMemberCallNeedsArguments(expr *ast.MemberAccessExpres
 	if _, found := classType.GetMethod(expr.Member.Value); !found {
 		return pos, false
 	}
-	return pos, !classAcceptsNoArguments(classType, expr.Member.Value)
+	return pos, !a.classAcceptsNoArguments(classType, expr.Member.Value)
 }
 
 // implicitMemberReceiverType mirrors member analysis's implicit receiver calls
@@ -154,20 +154,11 @@ func (a *Analyzer) implicitBuiltinHelperCallNeedsArguments(objectType types.Type
 	return false
 }
 
-// classAcceptsNoArguments reports whether any method of that name in the class
-// hierarchy can be called without arguments. An overload set is spread across
-// the hierarchy — a subclass may add `Test(a: Integer)` while the parameterless
-// `Test` it overloads lives in a parent — so every level is consulted, not just
-// the one GetMethod stops at.
-func classAcceptsNoArguments(classType *types.ClassType, name string) bool {
-	for class := classType; class != nil; class = class.Parent {
-		for _, overload := range class.GetMethodOverloads(name) {
-			if overload != nil && requiredParamCount(overload.Signature) == 0 {
-				return true
-			}
-		}
-		if signature, found := class.Methods[ident.Normalize(name)]; found &&
-			requiredParamCount(signature) == 0 {
+// classAcceptsNoArguments applies the same hiding rules to a bare call as
+// to one with an explicit argument list.
+func (a *Analyzer) classAcceptsNoArguments(classType *types.ClassType, name string) bool {
+	for _, overload := range a.getMethodOverloadsInHierarchy(name, classType) {
+		if requiredParamCount(overload.Signature) == 0 {
 			return true
 		}
 	}

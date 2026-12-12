@@ -200,8 +200,8 @@ func (a *Analyzer) checkMethodOverriding(class, parent *types.ClassType) {
 				continue
 			}
 
-			// Case 3: Method without 'overload' or 'override' - must match parent signature
-			// exactly if parent method exists. This prevents accidental hiding of parent methods.
+			// A new parameter list hides inherited methods. Keep the existing
+			// return-type check when the parameters are identical.
 			parentMethodType, found := parent.GetMethod(methodName)
 			if !found {
 				// New method in child class - OK
@@ -209,7 +209,7 @@ func (a *Analyzer) checkMethodOverriding(class, parent *types.ClassType) {
 			}
 
 			childMethodType := childMethod.Signature
-			if !childMethodType.Equals(parentMethodType) {
+			if a.parametersMatch(childMethodType, parentMethodType) && !childMethodType.Equals(parentMethodType) {
 				a.addError("method '%s' signature mismatch in class '%s': expected %s, got %s",
 					methodName, class.Name, parentMethodType.String(), childMethodType.String())
 			}

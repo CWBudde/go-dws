@@ -1001,9 +1001,6 @@ func (a *Analyzer) hasConstructorWithName(constructorName string, parent *types.
 	return a.hasConstructorWithName(constructorName, parent.Parent)
 }
 
-// getMethodOverloadsInHierarchy collects all method overloads from the class hierarchy
-// Returns all overload variants for the given method name, searching up the inheritance chain
-// getMethodOverloadsInHierarchy also includes constructor overloads when the method name is a constructor.
 // isClassMethodInHierarchy reports whether the named method resolves to a class
 // method anywhere in the class's inheritance chain. It is used to validate access
 // through a metaclass value, where inherited class methods are not present in the
@@ -1018,6 +1015,10 @@ func (a *Analyzer) isClassMethodInHierarchy(classType *types.ClassType, methodNa
 	return false
 }
 
+// getMethodOverloadsInHierarchy collects visible method and constructor
+// candidates from the receiver outward. A plain method ends the overload
+// chain after contributing its own signature. An override can implicitly
+// continue an inherited overload set.
 func (a *Analyzer) getMethodOverloadsInHierarchy(methodName string, classType *types.ClassType) []*types.MethodInfo {
 	if classType == nil {
 		return nil
@@ -1062,9 +1063,8 @@ func (a *Analyzer) getMethodOverloadsInHierarchy(methodName string, classType *t
 	overloads := classType.GetMethodOverloads(methodName)
 	result = append(result, overloads...)
 
-	// Recursively collect from parent (child methods hide parent methods with same signature)
-	// In DWScript, child methods shadow parent methods regardless of override keyword.
-	// Only include parent methods with different signatures (true overloads).
+	hideParentMethods := len(overloads) == 1 && !overloads[0].HasOverloadDirective && !overloads[0].IsOverride
+
 	// Constructors participate in the hiding check too: inherited constructor
 	// copies already live in the child's ConstructorOverloads, so the parent's
 	// originals must not be duplicated (they differ only in return type).
@@ -1084,7 +1084,7 @@ func (a *Analyzer) getMethodOverloadsInHierarchy(methodName string, classType *t
 	if classType.Parent != nil {
 		parentOverloads := a.getMethodOverloadsInHierarchy(methodName, classType.Parent)
 		for _, parentOverload := range parentOverloads {
-			if hideParentConstructors && parentOverload.IsConstructor {
+			if (hideParentConstructors && parentOverload.IsConstructor) || (hideParentMethods && !parentOverload.IsConstructor) {
 				continue
 			}
 			hidden := false

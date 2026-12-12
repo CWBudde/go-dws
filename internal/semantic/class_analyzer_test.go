@@ -463,20 +463,20 @@ func TestMethodOverridingSignatureMismatch(t *testing.T) {
 func TestMethodOverridingParameterMismatch(t *testing.T) {
 	input := `
 		type TBase = class
-			procedure SetValue(val: Integer);
+			procedure SetValue(val: Integer); virtual;
 			begin
 				PrintLn(val);
 			end;
 		end;
 
 		type TDerived = class(TBase)
-			procedure SetValue(val: Integer; extra: String);
+			procedure SetValue(val: Integer; extra: String); override;
 			begin
 				PrintLn(val);
 			end;
 		end;
 	`
-	expectError(t, input, "method 'SetValue' signature mismatch")
+	expectError(t, input, "method 'SetValue' marked as override, but no matching signature exists in parent class")
 }
 
 func TestMethodOverrideWithOverloadDirectiveRequiresMatch(t *testing.T) {
