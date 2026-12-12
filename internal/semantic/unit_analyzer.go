@@ -151,6 +151,10 @@ func (a *Analyzer) analyzeUnitPublicSection(
 					a.addError("function declaration missing name")
 					continue
 				}
+				if publicSection.Token.Type == token.INTERFACE && decl.ForwardPos.Line > 0 {
+					pos := decl.ForwardPos
+					a.addHintAt(pos, `"forward" is implicit here [line: %d, column: %d]`, pos.Line, pos.Column)
+				}
 				// Recover here so bodies registered before this signature still
 				// run at their source-order diagnostic insertion points.
 				if a.analyzeUntilStop(func() { a.registerFunctionSignature(decl) }) {
@@ -159,6 +163,7 @@ func (a *Analyzer) analyzeUnitPublicSection(
 				name := ident.Normalize(decl.Name.Value)
 				interfaceFunctions[name] = append(interfaceFunctions[name], decl)
 				if decl.Body != nil {
+					a.symbols.bindUnitBody(decl, decl)
 					recordBody(decl)
 				}
 			} else {
@@ -243,6 +248,7 @@ func (a *Analyzer) analyzeUnitImplementationSection(
 						repeatedExport = true
 						break
 					}
+					a.symbols.outer.bindUnitBody(candidate, decl)
 					implemented[candidate] = true
 					matched = true
 					break
@@ -251,12 +257,15 @@ func (a *Analyzer) analyzeUnitImplementationSection(
 			if repeatedExport {
 				continue
 			}
-			if len(candidates) > 0 && !matched {
+			if len(candidates) > 0 && !matched && (!decl.IsOverload || !candidates[0].IsOverload) {
 				a.addError("implementation of '%s' doesn't match interface: %v", decl.Name.Value, a.validateFunctionSignatureMatch(candidates[0], decl))
 				continue
 			}
-			if !matched && a.analyzeUntilStop(func() { a.registerFunctionSignature(decl) }) {
-				break
+			if !matched {
+				if a.analyzeUntilStop(func() { a.registerFunctionSignature(decl) }) {
+					break
+				}
+				a.symbols.bindUnitBody(decl, decl)
 			}
 			recordBody(decl)
 		}

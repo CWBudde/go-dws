@@ -332,6 +332,19 @@ func (a *Analyzer) analyzeIdentifier(identifier *ast.Identifier) types.Type {
 		}
 	}
 
+	// A bare unit routine must use the visible zero-argument overload even
+	// when another loaded unit has a private routine of the same name.
+	if sym.IsOverloadSet {
+		for _, candidate := range sym.Overloads {
+			if fn, ok := candidate.Type.(*types.FunctionType); ok && candidate.unitBody != nil && requiredParamCount(fn) == 0 {
+				a.semanticInfo.SetUnitRoutine(identifier, candidate.unitBody)
+				break
+			}
+		}
+	} else if sym.unitBody != nil {
+		a.semanticInfo.SetUnitRoutine(identifier, sym.unitBody)
+	}
+
 	// Handle function/procedure references
 	if funcType, ok := sym.Type.(*types.FunctionType); ok {
 		// Inside function's own body: name is alias for Result

@@ -18,15 +18,33 @@ func isCallingConvention(literal string) bool {
 		ident.Equal(literal, "reference")
 }
 
-// parseFunctionLocalDeclarations parses local VAR and CONST declarations inside a function.
-// PRE: cursor position such that Peek(1) might be VAR or CONST
+// parseFunctionLocalDeclarations reads the declarations before a routine's BEGIN.
+// DWScript permits local routines here only in an explicit unit implementation.
+// PRE: cursor precedes any local declarations
 // POST: cursor is at last token of last declaration
 //
-//nolint:gocyclo // Local declaration parser handling var/const/type
+//nolint:gocyclo // Local declaration parser handling variables, constants and nested routines.
 func (p *Parser) parseFunctionLocalDeclarations(fn *ast.FunctionDecl) bool {
 	cursor := p.cursor
 
-	for cursor.Peek(1).Type == lexer.VAR || cursor.Peek(1).Type == lexer.CONST {
+	for {
+		next := cursor.Peek(1)
+		if p.inUnitImplementation && (next.Type == lexer.FUNCTION || next.Type == lexer.PROCEDURE) {
+			p.nextToken()
+			local := p.parseStatement()
+			if local == nil || p.stopped() {
+				return false
+			}
+			if fn.Body == nil {
+				fn.Body = &ast.BlockStatement{BaseNode: ast.BaseNode{Token: next}}
+			}
+			fn.Body.Statements = append(fn.Body.Statements, local)
+			cursor = p.cursor
+			continue
+		}
+		if next.Type != lexer.VAR && next.Type != lexer.CONST {
+			break
+		}
 		cursor = cursor.Advance() // move to 'var' or 'const'
 		p.cursor = cursor
 
@@ -564,7 +582,7 @@ func (p *Parser) parseFunctionDeclarationInContext(context routineDeclarationCon
 		return decl
 	}
 
-	// Parse local variable/constant declarations
+	// Parse the local declarations preceding BEGIN.
 	if !p.parseFunctionLocalDeclarations(fn) {
 		return nil
 	}

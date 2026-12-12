@@ -220,3 +220,33 @@ Twelve additional BuildScripts comparisons matched by fixture name. The full
 Go suite, go vet and race tests for the seven affected packages passed.
 Lint reported zero new findings on changed lines. The repository-wide check
 still stops at 1,262 findings.
+
+## 2026-12-12 — Unit overloads, lexical scope and main sources (PLAN 5.2a)
+
+The analyzer combines public overloads from direct imports. An implementation
+can add a private overload, and the evaluator uses the selected body for
+qualified and unqualified calls. A later private declaration cannot replace
+a builtin or an imported routine selected at an earlier call site. Tests cover
+both import orders and a public Variant overload competing with a private
+String overload. The drivers `overload_scope_simple`, `overload_scope_chain`,
+`scope_to_main` and `scope_to_unit` now match.
+
+The compiler uses the first import spelling for case hints and preserves their
+order against main-source diagnostics. The parser accepts nested routines in
+the declaration part of an explicit implementation routine. This closes
+`subproc_in_implementation`.
+
+The CLI, embedding API, loader and frontend share import discovery for programs
+and units. This closes `UnitWithImplemVarMain`, which previously passed only in
+the Go harness after frontend loading was fixed. The forward hint in an imported
+interface retains its filename in `UnitMain` and `simple2`.
+
+Both full comparisons matched across 41 in-scope categories, including the
+names of all 212 failures. All eight gains were in BuildScripts, now 32/49.
+No passes were lost. The in-scope score reached 1,583/1,795 with 26 skips.
+The full harness scored 1,583/2,014 with 27 skips.
+
+The full Go suite, vet and race tests for eight affected packages passed after
+restoring access to later private routines without a competing import and
+preserving user overloads of builtins. Changed lines had zero lint findings.
+The repository-wide lint check still reported 1,262 findings.

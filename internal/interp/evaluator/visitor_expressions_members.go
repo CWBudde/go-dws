@@ -111,7 +111,7 @@ func (e *Evaluator) readUnitQualifiedMember(node *ast.MemberAccessExpression, ct
 			return value, true
 		}
 	}
-	if overloads := e.typeSystem.LookupQualifiedFunction(unit, node.Member.Value); len(overloads) > 0 {
+	if overloads := e.visibleFunctions(unit, node.Member); len(overloads) > 0 {
 		if !wantMethodPointer {
 			for _, function := range overloads {
 				if allParametersHaveDefaults(function) {

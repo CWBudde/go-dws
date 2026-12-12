@@ -312,6 +312,11 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 		a.addIdentifierCaseHint(funcIdent, a.builtinDeclarationName(funcIdent.Value))
 		a.warnDeprecatedBuiltinUsage(funcIdent)
 		if resultType, isBuiltin := a.analyzeBuiltinFunction(funcIdent.Value, expr.Arguments, expr); isBuiltin {
+			// A later private declaration in a loaded unit cannot shadow
+			// the builtin selected at this source position.
+			if a.inUnitDecl || len(a.unitSymbols) > 0 {
+				a.semanticInfo.SetUnitRoutine(funcIdent, nil)
+			}
 			return resultType
 		}
 
@@ -660,6 +665,9 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 			return nil
 		}
 
+		if selected.unitBody != nil {
+			a.semanticInfo.SetUnitRoutine(funcIdent, selected.unitBody)
+		}
 		var ok bool
 		funcType, ok = selected.Type.(*types.FunctionType)
 		if !ok {
@@ -667,6 +675,9 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 			return nil
 		}
 	} else {
+		if sym.unitBody != nil {
+			a.semanticInfo.SetUnitRoutine(funcIdent, sym.unitBody)
+		}
 		// Check function pointer first
 		if funcPtrType := a.analyzeFunctionPointerCall(expr, sym.Type); funcPtrType != nil {
 			return funcPtrType

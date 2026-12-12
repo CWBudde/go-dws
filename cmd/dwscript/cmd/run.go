@@ -18,6 +18,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/semantic"
 	"github.com/cwbudde/go-dws/internal/units"
 	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/ident"
 	"github.com/cwbudde/go-dws/pkg/platform"
 	"github.com/spf13/cobra"
 )
@@ -609,17 +610,14 @@ func extractUsedUnits(program *ast.Program) []string {
 	var usedUnits []string
 	seen := make(map[string]bool)
 
-	for _, stmt := range program.Statements {
-		if usesClause, ok := stmt.(*ast.UsesClause); ok {
-			for _, unitIdent := range usesClause.Units {
-				if unitIdent == nil {
-					continue
-				}
-				if !seen[unitIdent.Value] {
-					usedUnits = append(usedUnits, unitIdent.Value)
-					seen[unitIdent.Value] = true
-				}
-			}
+	for _, ref := range units.ProgramImports(program) {
+		if ref == nil {
+			continue
+		}
+		key := ident.Normalize(ref.Value)
+		if !seen[key] {
+			usedUnits = append(usedUnits, ref.Value)
+			seen[key] = true
 		}
 	}
 

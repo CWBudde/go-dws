@@ -329,3 +329,30 @@ func TestCompile_UnitNamespace(t *testing.T) {
 		}
 	}
 }
+
+func TestCompile_UnitInterfaceForwardHint(t *testing.T) {
+	dir := t.TempDir()
+	const source = `unit Helpers;
+interface
+procedure Show; forward;
+procedure Other;
+implementation
+procedure Show; begin end;
+procedure Other; begin end;
+end.`
+	if err := os.WriteFile(filepath.Join(dir, "Helpers.pas"), []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, driver := range []string{"uses Helpers; Show;", "unit Driver; interface uses Helpers; implementation initialization Show; end.", "unit Driver; interface implementation uses Helpers; initialization Show; end."} {
+		for _, level := range []semantic.HintsLevel{semantic.HintsLevelDisabled, semantic.HintsLevelNormal} {
+			res := Compile(driver, filepath.Join(dir, "Driver.dws"), level)
+			want := ""
+			if level != semantic.HintsLevelDisabled {
+				want = `Hint: "forward" is implicit here [line: 3, column: 17, file: Helpers]`
+			}
+			if got := strings.Join(res.DiagnosticStrings(), "\n"); got != want || !res.SemanticSuccessful {
+				t.Errorf("%s level %v: got %q want %q", driver, level, got, want)
+			}
+		}
+	}
+}

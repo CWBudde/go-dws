@@ -322,7 +322,6 @@ func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext)
 
 	// Check if this identifier is a user-defined function name
 	// Functions are auto-invoked if they have zero parameters, or converted to function pointers if they have parameters
-	funcNameLower := ident.Normalize(node.Value)
 
 	// Semantic type information can tell us when a function identifier is used
 	// in a function-pointer context (e.g., arguments typed as TProc). In that
@@ -330,7 +329,7 @@ func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext)
 	// instead of auto-invoking them.
 	expectedTypeKind := e.resolvedExpressionTypeKind(node, ctx)
 
-	if overloads := e.FunctionRegistry().Lookup(funcNameLower); len(overloads) > 0 {
+	if overloads := e.visibleFunctions("", node); len(overloads) > 0 {
 		// Find the appropriate overload
 		var fn *ast.FunctionDecl
 		if len(overloads) == 1 {

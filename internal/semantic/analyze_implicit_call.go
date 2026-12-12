@@ -29,6 +29,10 @@ func (a *Analyzer) checkImplicitCallArity(expr ast.Expression) {
 		a.checkImplicitCallArity(e.Expression)
 	case *ast.Identifier:
 		if pos, missing := a.implicitCallNeedsArguments(e); missing {
+			if sym, ok := a.symbols.Resolve(e.Value); ok && len(sym.Overloads) > 0 && sym.Overloads[0].unitBody != nil {
+				a.addNoOverloadedVersion(sym.Name, pos)
+				return
+			}
 			if overloadedBuiltins[ident.Normalize(e.Value)] {
 				a.addNoOverloadedVersion(a.builtinCanonicalName(e.Value), pos)
 				return

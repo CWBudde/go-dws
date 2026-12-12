@@ -13,6 +13,8 @@ import (
 
 // Symbol represents a symbol in the symbol table (variable or function)
 type Symbol struct {
+	// unitBody is the implementation selected for a unit routine.
+	unitBody *ast.FunctionDecl
 	// forwardDefaultSignature captures scalar default expressions in the original
 	// declaration scope. It is immutable after successful forward registration.
 	forwardDefaultSignature *types.FunctionType
@@ -711,6 +713,7 @@ func (st *SymbolTable) addOverloadToSet(name string, existing *Symbol, funcType 
 		// Convert to overload set
 		firstOverload := &Symbol{
 			forwardDefaultSignature: existing.forwardDefaultSignature,
+			unitBody:                existing.unitBody,
 			Name:                    existing.Name,
 			Type:                    existing.Type,
 			ReadOnly:                false,
@@ -923,6 +926,9 @@ func (st *SymbolTable) resolveIdentity(name string, includeTypes bool) (*Symbol,
 		find = (*SymbolTable).findLocalIdentity
 	}
 	if sym, ok := find(st, name); ok {
+		if st.outerBeforeImports && sym.unitBody != nil {
+			return st.implementationRoutine(name, sym, includeTypes), true
+		}
 		return sym, true
 	}
 	if st.outerBeforeImports && st.outer != nil {
@@ -930,15 +936,48 @@ func (st *SymbolTable) resolveIdentity(name string, includeTypes bool) (*Symbol,
 			return sym, true
 		}
 	}
-	for _, parent := range st.importedParents {
-		if sym, ok := parent.resolveIdentity(name, includeTypes); ok {
-			return sym, true
-		}
+	if imported := st.resolveImports(name, includeTypes); imported != nil {
+		return imported, true
 	}
 	if st.outer != nil {
 		return st.outer.resolveIdentity(name, includeTypes)
 	}
 	return nil, false
+}
+
+// A later private routine remains callable from a deferred body unless an
+// import already supplied that name when the body was read.
+func (st *SymbolTable) implementationRoutine(name string, local *Symbol, includeTypes bool) *Symbol {
+	if st.sourceSnapshot != nil {
+		if _, declared := st.sourceSnapshot.find(name); !declared {
+			if imported := st.resolveImports(name, includeTypes); imported != nil {
+				return imported
+			}
+		}
+	}
+	if st.outer != nil && local.HasOverloadDirective {
+		if public, ok := st.outer.findLocal(name); ok && public.HasOverloadDirective {
+			return combineUnitOverloads(local, public)
+		}
+	}
+	return local
+}
+
+// resolveImports combines consecutive overload declarations in import precedence order.
+func (st *SymbolTable) resolveImports(name string, includeTypes bool) *Symbol {
+	var imported *Symbol
+	for _, parent := range st.importedParents {
+		if sym, ok := parent.resolveIdentity(name, includeTypes); ok {
+			if !sym.HasOverloadDirective {
+				if imported == nil {
+					return sym
+				}
+				break
+			}
+			imported = combineUnitOverloads(imported, sym)
+		}
+	}
+	return imported
 }
 
 // IsDeclaredInCurrentScope checks if a symbol is declared in the current scope (case-insensitive).

@@ -8,31 +8,31 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Match private overloads (5.2a).** Both overload drivers reach
-   `overloadB.pas`. Check the private String overload against the implemented
-   Integer signature before changing program-level candidate selection.
-2. **Track unit name casing (5.2a).** Compare the spelling of the first import
-   with the declaration. Only the chain driver expects a hint for `overloadA`.
-   Use `subproc_in_implementation` as a second check after fixing nested routines.
+1. **Keep grouped unit declarations visible (5.2a).** In `resourcestring`
+   the assignment sees an unknown `R1`. Check where the synthetic block for
+   several declarations acquires a scope. Preserve the unit-name warning.
+2. **Isolate unit storage (5.2a).** In `implem_variable` the unit increments
+   the driver's `dummy`. Keep the unit's variable alive across calls and verify
+   that a fresh execution starts from its initializer.
 3. **Check overload visibility (3.3).** Compare the remaining `meth_overload_simple`
    and `meth_private_public` cases with the passing hiding and override controls.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,575 of 1,795** scored in-scope fixtures, with 220 failures
+Both runners agree on **1,583 of 1,795** scored in-scope fixtures, with 212 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 118 new passes since the trailing comma fix and no lost passes.
+found 126 new passes since the trailing comma fix and no lost passes.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
 | FailureScripts | 423 / 529 | 54 | 106 |
-| BuildScripts | 24 / 49 | 21 | 25 |
+| BuildScripts | 32 / 49 | 13 | 17 |
 | Memory | 7 / 13 | 5 | 6 |
 | ArrayPass | 108 / 115 | 0 | 7 |
 | SimpleScripts | 402 / 443 | 0 | 41 |
 
 Nine `*Fail` suites still have failures (4.3–4.5). They need 32 of their 35 failures
-fixed to reach 90% in each. Across all categories that means **112 additional stable
+fixed to reach 90% in each. Across all categories that means **104 additional stable
 passes** in the right suites. Exact diagnostic parity remains a separate goal.
 
 Of **141** compile-only failures, 10 differ by one line and 19 produce no diagnostics.
@@ -570,7 +570,7 @@ The CLI comparison below groups the first observed mismatches across the four fa
 execution suites.
 Treat the descriptions as starting points. Recheck full output after the first fix.
 
-### 5.2a BuildScripts — 25 failures
+### 5.2a BuildScripts — 17 failures
 
 - [x] Stabilize initialization and reverse finalization in `init_order1`–`5` and preserve
   `init_order6` ([verification](docs/history/progress-log-2026-12.md)).
@@ -588,12 +588,10 @@ Treat the descriptions as starting points. Recheck full output after the first f
   and cache (`missing_unit1`, `missing_unit2`, `unit_namespace_error2`, `b6c4bae0`).
 - [x] Verify mixed-case file discovery in `overload_scope_simple` and
   `overload_scope_chain`. Both now reach semantic analysis.
-- [ ] Accept the private `Test(String)` overload in units B and C without
-  publishing it. Check that `ExecB` and `ExecC` each select their own body.
-- [ ] Combine directly imported public overloads. With the private declarations
-  removed in a probe, `overload_scope_simple` still missed A's parameterless
-  routine and `overload_scope_chain` missed B's two-argument routine. Keep A
-  hidden in the chain driver. Verify both original drivers in full.
+- [x] Keep each private `Test(String)` overload local to its implementing unit.
+  `ExecB` and `ExecC` call their own bodies in `overload_scope_simple`.
+- [x] Combine directly imported public overloads. Keep A's parameterless routine
+  hidden in `overload_scope_chain` and report the failed call at line 9.
 - [x] Report `Name expected` after a dot in `InvalidDottedName`
   ([verification](docs/history/progress-log-2026-12.md)).
 - [x] Accept contextual identifiers such as `Empty` in unit headers and imports
@@ -606,16 +604,22 @@ Treat the descriptions as starting points. Recheck full output after the first f
 - [x] Resolve dotted unit receivers and qualified class names, constructors,
   casts and ancestors (`dotted_test`, `unit_namespace1`, `unit_prefix`).
   [Verification and shadowing controls](docs/history/progress-log-2026-12.md).
-- [ ] Check the source name used for case-only unit hints in `overload_scope_chain`
-  and `subproc_in_implementation`. The latter currently stops at the nested
-  function declaration on line 15 of `subproc.pas`.
-- [ ] **Unit diagnostics.** Keep source filenames and recovery order in `sections_test`,
-  `use_unfinished_directive`, `simple2` and `subproc_in_implementation`.
-- [ ] **Exports and storage.** Resolve missing declarations in `UnitMain`,
-  `UnitWithImplemVarMain` and `partial_class`. Check variable identity in `implem_variable`
-  and read-only resources in `resourcestring`.
-- [ ] **Scope.** Check visibility in both directions (`scope_to_main`, `scope_to_unit`),
-  dispatch in `scope_class` and imported helper lookup in `helper_test4` (1.6).
+- [x] Preserve the first import spelling for case hints in `overload_scope_chain`
+  and `subproc_in_implementation`. Parse local routines before `begin` in explicit
+  unit implementations.
+- [x] Load dependencies when the main source is a unit (`UnitMain`,
+  `UnitWithImplemVarMain`). Render the implicit forward hint with its unit
+  filename (`simple2`, `UnitMain`).
+- [x] Resolve public, private and builtin calls in their declaration scopes
+  (`scope_to_main`, `scope_to_unit`, [verification](docs/history/progress-log-2026-12.md)).
+- [ ] **Unit diagnostics.** Recover through invalid statements and the second
+  implementation section in `sections_test`. Report the unfinished switch
+  in `use_unfinished_directive` before the driver's unknown name.
+- [ ] **Declarations.** Keep grouped resource strings read-only and visible to
+  initialization in `resourcestring`. Resolve the merged type in `partial_class`.
+- [ ] **Storage and dispatch.** Separate private variables in `implem_variable`
+  and same-named classes in `scope_class`. Check imported helper lookup in
+  `helper_test4` (1.6).
 
 ### 5.2b ArrayPass — seven failures
 

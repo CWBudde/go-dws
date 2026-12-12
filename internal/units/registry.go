@@ -199,19 +199,10 @@ func (r *UnitRegistry) LoadUnit(name string, searchPaths []string) (*Unit, error
 	// Keep the original identifiers until loading finishes. The dependency
 	// graph needs names only, but a missing import belongs to its uses token.
 	var imports []*ast.Identifier
-	for _, section := range []*ast.BlockStatement{unit.InterfaceSection, unit.ImplementationSection} {
-		if section == nil {
-			continue
-		}
-		for _, stmt := range section.Statements {
-			if clause, ok := stmt.(*ast.UsesClause); ok {
-				for _, ref := range clause.Units {
-					if !ident.Contains(unit.Uses, ref.Value) {
-						unit.Uses = append(unit.Uses, ref.Value)
-						imports = append(imports, ref)
-					}
-				}
-			}
+	for _, ref := range ProgramImports(program) {
+		if !ident.Contains(unit.Uses, ref.Value) {
+			unit.Uses = append(unit.Uses, ref.Value)
+			imports = append(imports, ref)
 		}
 	}
 	if err := r.loadImports(imports, paths, unit); err != nil {

@@ -94,6 +94,7 @@ type SemanticInfo struct {
 	implicitCalls             map[Expression]bool
 	defaultNamespace          map[Expression]bool
 	unitReceivers             map[Expression]string
+	unitRoutines              map[*Identifier]*FunctionDecl
 	mu                        sync.RWMutex
 }
 
@@ -244,6 +245,7 @@ func (si *SemanticInfo) Clear() {
 	si.implicitCalls = make(map[Expression]bool)
 	si.defaultNamespace = make(map[Expression]bool)
 	si.unitReceivers = nil
+	si.unitRoutines = nil
 }
 
 // GetResolvedType returns the analyzer's type object for an expression or type
@@ -290,6 +292,24 @@ func (si *SemanticInfo) IsImplicitCall(expr Expression) bool {
 	si.mu.RLock()
 	defer si.mu.RUnlock()
 	return si.implicitCalls[expr]
+}
+
+// SetUnitRoutine binds a call in unit scope. A nil body selects a builtin.
+func (si *SemanticInfo) SetUnitRoutine(name *Identifier, body *FunctionDecl) {
+	si.mu.Lock()
+	defer si.mu.Unlock()
+	if si.unitRoutines == nil {
+		si.unitRoutines = make(map[*Identifier]*FunctionDecl)
+	}
+	si.unitRoutines[name] = body
+}
+
+// UnitRoutine returns a lexical routine binding and whether one was recorded.
+func (si *SemanticInfo) UnitRoutine(name *Identifier) (*FunctionDecl, bool) {
+	si.mu.RLock()
+	defer si.mu.RUnlock()
+	body, ok := si.unitRoutines[name]
+	return body, ok
 }
 
 // SetUnitReceiver records a qualified unit name selected by lexical lookup.

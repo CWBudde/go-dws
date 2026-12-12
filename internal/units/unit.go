@@ -211,3 +211,27 @@ func (u *Unit) String() string {
 
 	return sb.String()
 }
+
+// ProgramImports lists direct uses clauses in source order. A compilation
+// target may itself be a unit, with imports in either declaration section.
+func ProgramImports(program *ast.Program) []*ast.Identifier {
+	var imports []*ast.Identifier
+	for _, stmt := range program.Statements {
+		switch node := stmt.(type) {
+		case *ast.UsesClause:
+			imports = append(imports, node.Units...)
+		case *ast.UnitDeclaration:
+			for _, section := range []*ast.BlockStatement{node.InterfaceSection, node.ImplementationSection} {
+				if section == nil {
+					continue
+				}
+				for _, decl := range section.Statements {
+					if uses, ok := decl.(*ast.UsesClause); ok {
+						imports = append(imports, uses.Units...)
+					}
+				}
+			}
+		}
+	}
+	return imports
+}

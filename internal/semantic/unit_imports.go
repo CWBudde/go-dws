@@ -117,23 +117,8 @@ func (a *Analyzer) importUnitUses(section *ast.BlockStatement, available map[str
 			if !ok {
 				return fmt.Errorf("unit '%s' not found (required by uses clause)", name.Value)
 			}
-			var conflict error
-			symbols.symbols.Range(func(key string, symbol *Symbol) bool {
-				key = ident.Normalize(key)
-				if previous, exists := imported[key]; exists && !ident.Equal(previous, name.Value) {
-					previousSymbol, _ := available[ident.Normalize(previous)].symbols.Get(key)
-					if symbol.EnumElement != nil && previousSymbol != nil && previousSymbol.EnumElement != nil {
-						imported[key] = name.Value
-						return true
-					}
-					conflict = fmt.Errorf("symbol conflict: '%s' is exported by both '%s' and '%s'", symbol.Name, previous, name.Value)
-					return false
-				}
-				imported[key] = name.Value
-				return true
-			})
-			if conflict != nil {
-				return conflict
+			if err := checkImportConflicts(name, symbols, available, imported); err != nil {
+				return err
 			}
 			a.warnDeprecatedUnit(name, symbols)
 			a.symbols.registerUnitEntry(name.Value)
@@ -143,6 +128,28 @@ func (a *Analyzer) importUnitUses(section *ast.BlockStatement, available map[str
 		}
 	}
 	return nil
+}
+
+func checkImportConflicts(name *ast.Identifier, symbols *SymbolTable, available map[string]*SymbolTable, imported map[string]string) error {
+	var conflict error
+	symbols.symbols.Range(func(key string, symbol *Symbol) bool {
+		key = ident.Normalize(key)
+		if previous, exists := imported[key]; exists && !ident.Equal(previous, name.Value) {
+			previousSymbol, _ := available[ident.Normalize(previous)].symbols.Get(key)
+			if symbol.HasOverloadDirective && previousSymbol != nil && previousSymbol.HasOverloadDirective {
+				return true
+			}
+			if symbol.EnumElement != nil && previousSymbol != nil && previousSymbol.EnumElement != nil {
+				imported[key] = name.Value
+				return true
+			}
+			conflict = fmt.Errorf("symbol conflict: '%s' is exported by both '%s' and '%s'", symbol.Name, previous, name.Value)
+			return false
+		}
+		imported[key] = name.Value
+		return true
+	})
+	return conflict
 }
 
 // importedUnitNamespace recognizes an active unit only when the receiver's
@@ -172,4 +179,36 @@ func (st *SymbolTable) exportedClass(name string) *types.ClassType {
 		}
 	}
 	return nil
+}
+
+// bindUnitBody links the signature in the declaration scope to its body, without
+// exposing implementation-only overloads in the published symbol table.
+func (st *SymbolTable) bindUnitBody(header, body *ast.FunctionDecl) {
+	sym, ok := st.symbols.Get(header.Name.Value)
+	if !ok {
+		return
+	}
+	for _, candidate := range unitCandidates(sym) {
+		if candidate.DeclPosition == header.Name.Pos() {
+			candidate.unitBody = body
+			return
+		}
+	}
+}
+
+func unitCandidates(sym *Symbol) []*Symbol {
+	if sym.IsOverloadSet {
+		return sym.Overloads
+	}
+	return []*Symbol{sym}
+}
+
+// combineUnitOverloads creates a lookup view. Neither source table is mutated.
+func combineUnitOverloads(first, next *Symbol) *Symbol {
+	if first == nil {
+		return next
+	}
+	candidates := append([]*Symbol(nil), unitCandidates(first)...)
+	candidates = append(candidates, unitCandidates(next)...)
+	return &Symbol{Name: first.Name, HasOverloadDirective: true, IsOverloadSet: true, Overloads: candidates}
 }

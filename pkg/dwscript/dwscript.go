@@ -521,13 +521,9 @@ func prepareProgramUnits(interpreter *interp.Interpreter, program *Program) erro
 		registry = units.NewUnitRegistry(program.options.UnitSearchPaths)
 	}
 	interpreter.SetUnitRegistry(registry)
-	for _, stmt := range program.ast.Statements {
-		if uses, ok := stmt.(*ast.UsesClause); ok {
-			for _, name := range uses.Units {
-				if _, err := interpreter.LoadUnit(name.Value, nil); err != nil {
-					return err
-				}
-			}
+	for _, name := range units.ProgramImports(program.ast) {
+		if _, err := interpreter.LoadUnit(name.Value, nil); err != nil {
+			return err
 		}
 	}
 	order, err := registry.ComputeInitializationOrder()

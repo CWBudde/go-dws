@@ -292,6 +292,9 @@ func (p *Parser) parseImplicitUnitSection() *ast.BlockStatement {
 // PRE: cursor is IMPLEMENTATION
 // POST: cursor is INITIALIZATION, FINALIZATION, or END
 func (p *Parser) parseImplementationSection() *ast.BlockStatement {
+	p.inUnitImplementation = true
+	defer func() { p.inUnitImplementation = false }()
+
 	block := &ast.BlockStatement{
 		BaseNode:   ast.BaseNode{Token: p.cursor.Current()}, // 'implementation' token
 		Statements: []ast.Statement{},

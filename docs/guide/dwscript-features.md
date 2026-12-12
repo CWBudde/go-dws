@@ -886,6 +886,14 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 - Dotted unit names can qualify calls. With both `Lib` and `Lib.Text` imported,
   `Lib.Text.FormatValue()` selects the routine in `Lib.Text`. A local variable
   named `Lib` takes precedence. Classes can use a qualified ancestor name.
+- A unit can serve as the main source. The CLI and embedding API load
+  dependencies from both its interface and implementation sections.
+- Public routines marked `overload` can contribute signatures from several
+  directly imported units. A private implementation overload remains local.
+  Calls retain the routine or builtin visible where the call was written.
+- Inside an explicit implementation section, a routine can declare local
+  procedures and functions before its `begin`. An explicit `forward` on an
+  imported interface routine produces a hint when hints are enabled.
 - Explicit `uses MyUnit as MU` aliases remain incomplete.
 
 ---

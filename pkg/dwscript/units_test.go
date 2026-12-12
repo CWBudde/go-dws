@@ -105,3 +105,69 @@ func testBuildDrivers(t *testing.T, names ...string) {
 		})
 	}
 }
+
+func TestEngine_UnitOverloadScope(t *testing.T) {
+	testBuildDrivers(t, "overload_scope_simple")
+	dir := filepath.Join("..", "..", "testdata", "fixtures", "BuildScripts")
+	for _, tc := range []struct{ name, source, want, fail string }{
+		{"private dispatch", "uses OverloadB, OverloadC; ExecB; ExecC;", "Hello ExecB From B\nHello ExecC From C\n", ""},
+		{"public overloads", "uses OverloadB, OverloadC; Test(1,2); Test(3);", "a,b: 1,2\nc: 3\n", ""},
+		{"reverse order", "uses OverloadC, OverloadB; Test(1,2); Test(3);", "a,b: 1,2\nc: 3\n", ""},
+		{"private hidden", "uses OverloadB, OverloadC; Test('private');", "", `There is no overloaded version of "Test"`},
+		{"transitive hidden", "uses OverloadB, OverloadC; Test;", "", `There is no overloaded version of "Test"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			engine, err := New(WithUnitSearchPaths(dir), WithOutput(&out))
+			if err != nil {
+				t.Fatal(err)
+			}
+			program, err := engine.Compile(tc.source)
+			if tc.fail != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.fail) {
+					t.Fatalf("expected %q, got %v", tc.fail, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := engine.Run(program)
+			if err != nil || !res.Success || out.String() != tc.want {
+				t.Fatalf("result %v, error %v, got %q want %q", res, err, out.String(), tc.want)
+			}
+		})
+	}
+}
+
+func TestEngine_PrivateOverloadCannotReplacePublicCall(t *testing.T) {
+	dir := t.TempDir()
+	const source = `unit U; interface
+procedure Show(v: Variant); overload;
+procedure Run;
+implementation
+procedure Show(v: Variant); begin PrintLn('public'); end;
+procedure Show(v: String); overload; begin PrintLn('private'); end;
+procedure Run; begin Show('x'); Show(1); end;
+end.`
+	if err := os.WriteFile(filepath.Join(dir, "U.pas"), []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	engine, err := New(WithUnitSearchPaths(dir), WithOutput(&out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, err := engine.Compile("uses U; Run; Show('x'); U.Show('x');")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := engine.Run(program)
+	if err != nil || !result.Success || out.String() != "private\npublic\npublic\npublic\n" {
+		t.Fatalf("result %v error %v got %q", result, err, out.String())
+	}
+}
+
+func TestEngine_UnitRoutineVisibility(t *testing.T) {
+	testBuildDrivers(t, "scope_to_main", "scope_to_unit")
+}

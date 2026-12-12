@@ -197,7 +197,7 @@ func (e *Evaluator) executeQualifiedFunctionCall(unitName string, member *ast.Id
 			return e.evalTypeCast(class.Name, argsExpr[0], ctx)
 		}
 	}
-	overloads := e.typeSystem.LookupQualifiedFunction(unitName, member.Value)
+	overloads := e.visibleFunctions(unitName, member)
 	if len(overloads) == 0 {
 		return e.newError(node, "function '%s' not found in unit '%s'", member.Value, unitName)
 	}
@@ -412,4 +412,29 @@ func (e *Evaluator) bindCurrentMethodIfNamed(ctx *ExecutionContext, methodName s
 	}
 	ctx.Env().Define("__CurrentMethod__", &runtime.StringValue{Value: methodName})
 	return func() {}
+}
+
+// visibleFunctions honors a compile-time selection before consulting the
+// runtime registry, which also holds private routines from other units.
+func (e *Evaluator) visibleFunctions(unit string, name *ast.Identifier) []*ast.FunctionDecl {
+	if info := e.SemanticInfo(); info != nil {
+		if body, bound := info.UnitRoutine(name); bound {
+			if body == nil {
+				// Explicit global overloads can extend builtins. Let the usual
+				// resolver compare them, excluding unrelated unit routines.
+				var extensions []*ast.FunctionDecl
+				for _, candidate := range e.FunctionRegistry().Lookup(name.Value) {
+					if owner, _ := e.typeSystem.NodeUnit(candidate); owner == "" && candidate.IsOverload {
+						extensions = append(extensions, candidate)
+					}
+				}
+				return extensions
+			}
+			return []*ast.FunctionDecl{body}
+		}
+	}
+	if unit != "" {
+		return e.typeSystem.LookupQualifiedFunction(unit, name.Value)
+	}
+	return e.FunctionRegistry().Lookup(name.Value)
 }

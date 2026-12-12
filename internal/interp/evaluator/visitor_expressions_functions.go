@@ -268,7 +268,7 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 
 	// User-defined functions with overload resolution
 	funcNameLower := ident.Normalize(funcName.Value)
-	if overloads := e.FunctionRegistry().Lookup(funcNameLower); len(overloads) > 0 {
+	if overloads := e.visibleFunctions("", funcName); len(overloads) > 0 {
 		// A user overload set can extend a same-named builtin: the builtin
 		// participates in resolution and wins on a strictly better match
 		// (e.g. IntToStr(Integer) beats a user IntToStr(Variant) overload).
