@@ -167,3 +167,31 @@ diagnostic. A fix needs to preserve the order of lexer and parser errors.
 Direct missing units currently expose the search paths. In `missing_unit2`,
 recursive loading returns on `DummyUnit` before reaching `Dummy`. The loader
 needs the original import positions, source filenames and recovery across errors.
+
+## 2026-12-12 — Import diagnostics, conditional stops and method hiding (5.2a, 4.5, 3.3)
+
+The loader keeps each import token until its dependencies have loaded. Missing
+units accumulate in source order across recursive calls. Search and read errors
+retain their original cause. A failed dependency prevents registration and caching
+of its importers. Exact spelling takes priority within each extension, followed
+by a case-insensitive search. Both overload drivers now reach the private String
+overload in `overloadB.pas`, which still fails semantic analysis.
+
+BuildScripts gained `missing_unit1`, `missing_unit2`, `unit_namespace_error2`,
+`empty_test` and `InvalidDottedName`. Unit names accept contextual identifiers
+such as `Empty`. In the last case the parser had accepted an operator
+as part of a unit name. It now stops on the token after the dot. Twelve runs
+per runner agreed on the same 19 passes and 30 failures, with two skips.
+
+InterfacesFail reached 19/19. In `method_decl_error2` the active conditional
+stops on the unexpected closing parenthesis before the parser can diagnose
+the truncated parameter list. A skipped branch still requires its closing brace.
+
+OverloadsFail reached 8/14. For `meth_overload_hide`, the plain declaration
+in the intermediate class hides the Float signature. The Integer and no-argument
+calls still resolve. The OverloadsPass control exposes all three candidates.
+
+Two full CLI and Go comparisons agreed on all 41 in-scope categories and
+every failing name. The seven gains bring the scored result to 1,570/1,795
+with 225 failures and 26 skips. The full harness recorded 1,570/2,014 with
+27 skips. Only the three category floors above changed.

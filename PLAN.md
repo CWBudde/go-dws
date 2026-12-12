@@ -8,35 +8,34 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Preserve unit references during loading (5.2a).** Retain each `uses` token
-   and its source file. Distinguish a missing dependency from a search or read
-   failure, then report both missing units in `missing_unit2` in source order.
-2. **Coordinate lexer and parser stops (4.5).** An unfinished `{$if` in a parameter
-   list also fails outside interfaces. Test the directive in isolation before
-   changing how the frontend orders its error against a synthetic end of input.
-3. **Check overload visibility (3.3).** Compare the candidate lists for all three
-   calls in `meth_overload_hide` before changing lookup across ancestors. Keep
-   property fixes gated on 2.2.
+1. **Parse namespace units (5.2a).** `Dotted.Both` fails at the `namespace`
+   modifier before the driver can report the missing `Dotted.bug` import in
+   `unit_namespace_error1`. Then check re-export and qualified lookup separately.
+2. **Match private overloads (5.2a).** Both overload drivers now reach
+   `overloadB.pas`. Check the private String overload against the implemented
+   Integer signature before changing program-level candidate selection.
+3. **Check overload visibility (3.3).** Compare the remaining `meth_overload_simple`
+   and `meth_private_public` cases with the passing hiding and override controls.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,563 of 1,795** scored in-scope fixtures, with 232 failures
+Both runners agree on **1,570 of 1,795** scored in-scope fixtures, with 225 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 106 new passes since the trailing comma fix and no lost passes.
+found 113 new passes since the trailing comma fix and no lost passes.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
 | FailureScripts | 423 / 529 | 54 | 106 |
-| BuildScripts | 14 / 49 | 31 | 35 |
+| BuildScripts | 19 / 49 | 26 | 30 |
 | Memory | 7 / 13 | 5 | 6 |
 | ArrayPass | 108 / 115 | 0 | 7 |
 | SimpleScripts | 402 / 443 | 0 | 41 |
 
-Ten `*Fail` suites still have failures (4.3–4.5). They need 33 of their 37 failures
-fixed to reach 90% in each. Across all categories that means **123 additional stable
+Nine `*Fail` suites still have failures (4.3–4.5). They need 32 of their 35 failures
+fixed to reach 90% in each. Across all categories that means **117 additional stable
 passes** in the right suites. Exact diagnostic parity remains a separate goal.
 
-Of **143** compile-only failures, 11 differ by one line and 19 produce no diagnostics.
+Of **141** compile-only failures, 10 differ by one line and 19 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -452,8 +451,10 @@ One fixture can expose several declaration errors. Check the full output after e
 ### 3.3 Overload and forward rules — M
 
 - [ ] M Overloads differing only in return type are ambiguous (`overload_simple`).
-- [ ] M Method overload hiding, visibility, `no overloaded version declared`
-  (`meth_overload_simple`, `meth_overload_hide`, `meth_private_public`).
+- [x] Stop collecting inherited overloads at a plain method for explicit and
+  implicit calls (`meth_overload_hide` in OverloadsFail and OverloadsPass, `00be56e3`).
+- [ ] M Method overload visibility, `no overloaded version declared`
+  (`meth_overload_simple`, `meth_private_public`).
 - [ ] M `overload_missing` only produces the line 11 directive error. Restore the
   earlier declaration hint, then recover through the mismatched implementations
   on lines 15 and 19 before checking which declaration still lacks a body.
@@ -539,10 +540,10 @@ its checkbox at zero failures. Reuse earlier fixes before adding suite-specific 
   unimplemented forwards, method syntax and partial declaration checks.
 - [x] Retain interface methods with unknown parameter names for accessor
   validation (`InterfacesFail/method_decl_error1`).
-- [ ] InterfacesFail (1). In `method_decl_error2`, report `Expression expected`
-  at 3:32 before parser recovery at the colon. Compare active and skipped directives.
+- [x] InterfacesFail passes 19/19. An active unfinished conditional in
+  `method_decl_error2` stops at 3:32. Skipped branches still require a closing brace (`b6c4bae0`).
 - [x] Match `OverloadsFail/func_ptr_overload`, `hide_virtual` and `overloads_not_implem`.
-- [ ] OverloadsFail (7). Check `overload_proc_value` separately from the six
+- [ ] OverloadsFail (6). Check `overload_proc_value` separately from the five
   declaration, visibility and unit cases in 3.3.
 - [ ] GenericsFail (7). Start with `array1-2`. Check positional substitution against
   `implem_mismatch1` (`T expected but u found` for the out-of-line parameter name).
@@ -569,7 +570,7 @@ The CLI comparison below groups the first observed mismatches across the four fa
 execution suites.
 Treat the descriptions as starting points. Recheck full output after the first fix.
 
-### 5.2a BuildScripts — 35 failures
+### 5.2a BuildScripts — 30 failures
 
 - [x] Stabilize initialization and reverse finalization in `init_order1`–`5` and preserve
   `init_order6` ([verification](docs/history/progress-log-2026-12.md)).
@@ -580,18 +581,27 @@ Treat the descriptions as starting points. Recheck full output after the first f
   `cross_dependency2`, `cross_dependency3`, `cross_dependency4`,
   `helper_test2` and `helper_test3`.
   Recheck `ImplementInWrongUnit` after loading succeeds.
-- [x] Trace direct and transitive missing units. The search error lists local paths.
-  The registry keeps dependency names and returns on the first failure.
-- [ ] **Unit discovery.** Carry source locations through recursive loading. Report
-  `Dummy` in `missing_unit1` and `DottedXY` in `unit_namespace_error2` at their
-  import tokens. In `missing_unit2`, report `DummyUnit` in file `Missing` before
-  `Dummy` in the driver. Keep incomplete units out of the registry and cache.
-- [ ] Check filename case before resolving overloads in `overload_scope_simple`
-  and `overload_scope_chain`.
-- [ ] **Names and aliases.** Parse dotted headers in `unit_alias_deprecated`,
-  `unit_namespace1` and `unit_namespace_error1`. Resolve qualified names in
-  `dotted_test`, `unit_prefix` and `empty_test`. Report `Name expected` at the token after
-  the dot in `InvalidDottedName`.
+- [x] Trace direct and transitive missing units. The old loader exposed local paths
+  and returned on the first failure.
+- [x] **Unit discovery.** Report direct and nested missing imports at their
+  source tokens, in traversal order. Keep incomplete units out of the registry
+  and cache (`missing_unit1`, `missing_unit2`, `unit_namespace_error2`, `b6c4bae0`).
+- [x] Verify mixed-case file discovery in `overload_scope_simple` and
+  `overload_scope_chain`. Both now reach semantic analysis.
+- [ ] Accept the private `Test(String)` overload in units B and C without
+  publishing it. Verify both overload drivers, including their unqualified calls.
+- [x] Report `Name expected` after a dot in `InvalidDottedName`
+  ([verification](docs/history/progress-log-2026-12.md)).
+- [x] Accept contextual identifiers such as `Empty` in unit headers and imports
+  (`empty_test`).
+- [ ] **Namespace headers.** Parse the optional `namespace` before the dotted
+  unit name. Verify the later unknown import in `unit_namespace_error1`.
+- [ ] **Namespace exports.** Expose the dependencies of `Dotted.Both` in
+  `unit_namespace1` while keeping ordinary transitive imports private. Preserve
+  the import-site deprecation warning and output in `unit_alias_deprecated`.
+- [ ] **Qualified names.** Resolve the longest visible unit prefix in
+  `dotted_test` and `unit_namespace1`. Respect local shadowing in analysis and
+  execution. Check qualified type names and constructors in `unit_prefix`.
 - [ ] **Unit diagnostics.** Keep source filenames and recovery order in `sections_test`,
   `use_unfinished_directive`, `simple2` and `subproc_in_implementation`.
 - [ ] **Exports and storage.** Resolve missing declarations in `UnitMain`,

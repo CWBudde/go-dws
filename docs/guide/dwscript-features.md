@@ -407,7 +407,9 @@ on the root method of an override chain.
 Each concrete overload needs its own implementation, including overloaded
 constructors. Implementations may appear in any order. Matching an interface
 signature alone does not supply a method body. Hiding an inherited virtual
-method without `override` or `reintroduce` produces a warning.
+method without `override` or `reintroduce` produces a warning. A plain method
+hides earlier overloads of that name. A subclass can extend the visible set with
+`overload`. Calls with omitted parentheses follow the same visibility rule.
 
 You can use `flags` as a parameter name and read it in the routine body.
 In a declaration such as `type TOptions = flags(Read, Write);`, it still
@@ -875,6 +877,9 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 - Embedding applications configure search directories with `dwscript.WithUnitSearchPaths`.
   The CLI searches the script directory and its configured unit paths. Compilation and
   execution share the analyzed unit ASTs, so unit programs receive type checking too.
+- Unit file lookup prefers exact spelling within each extension and accepts mixed
+  case. A missing dependency points to its name in the importing unit. The compiler
+  continues through the remaining imports so one run can report multiple missing units.
 - General namespaces and unit alias syntax remain incomplete.
 
 ---
