@@ -26,18 +26,33 @@ func (a *Analyzer) trackForwardClass(class *types.ClassType, decl *ast.ClassDecl
 		a.addStructuredError(NewGenericError(decl.CompletionPos,
 			fmt.Sprintf(`There is already a forward declaration of the "%s" class`, class.Name)))
 	} else {
+		class.IsPartial = decl.IsPartial
 		a.forwardTypes = append(a.forwardTypes, class)
 	}
 	class.ForwardPos = decl.CompletionPos
 }
 
-// Reserved system types must stay usable during recovery. Track a rejected
-// forward separately so it can still be completed by a later declaration.
-func (a *Analyzer) reservedClassDeclaration(decl *ast.ClassDecl, name string) bool {
+// Keep the original type available after a class name collision.
+func (a *Analyzer) rejectClassNameCollision(decl *ast.ClassDecl, name string) bool {
 	desc, ok := a.typeRegistry.ResolveDescriptor(name)
-	if !ok || !desc.builtin {
+	if !ok {
 		return false
 	}
+	if !desc.builtin {
+		if _, isClass := desc.Type.(*types.ClassType); isClass {
+			return false
+		}
+		// ReadClassDecl recovers with an anonymous class. A forward
+		// still needs its own completion check at the semicolon.
+		a.addStructuredError(NewGenericError(decl.Token.Pos, fmt.Sprintf(`Name "%s" already exists`, desc.Name)))
+		if decl.IsForward {
+			a.trackForwardClass(&types.ClassType{IsForward: true}, decl)
+		}
+		return true
+	}
+
+	// Track rejected system type forwards separately so a later
+	// declaration can still complete them.
 	a.addStructuredError(NewGenericError(decl.Name.Pos(), fmt.Sprintf(`Name "%s" is reserved`, name)))
 	for _, typ := range a.forwardTypes {
 		if class, ok := typ.(*types.ClassType); ok && ident.Equal(class.Name, name) {
@@ -75,33 +90,31 @@ func (a *Analyzer) handleExistingClass(
 	}
 
 	// Handle different redeclaration scenarios.
-	if existingClass.IsPartial && decl.IsPartial {
-		mergingPartialClass = true
-		if !a.validatePartialClassParent(existingClass, decl, className) {
-			return false, false, true
+	switch {
+	case existingClass.IsPartial && (decl.IsPartial || !isForwardDecl):
+		if decl.IsPartial {
+			a.checkPartialClassModifiers(existingClass, decl)
+		} else {
+			a.addHintAt(partialPos, `Previous declaration of class was "partial" [line: %d, column: %d]`,
+				partialPos.Line, partialPos.Column)
 		}
-	} else if existingClass.IsPartial && !decl.IsPartial && !isForwardDecl {
-		if !a.validatePartialClassParent(existingClass, decl, className) {
-			return false, false, true
-		}
-		a.addHintAt(partialPos, "Previous declaration of class was \"partial\" [line: %d, column: %d]",
-			partialPos.Line, partialPos.Column)
 		mergingPartialClass = true
-	} else if !existingClass.IsPartial && decl.IsPartial {
+		a.validatePartialClassParent(existingClass, decl)
+	case !existingClass.IsPartial && decl.IsPartial:
 		a.addError("%s", errors.FormatTypeAlreadyDefined(className, "Class", decl.Token.Pos.Line, decl.Token.Pos.Column))
 		if !isForwardDecl {
 			a.addStructuredError(NewGenericError(partialPos, `Previous declaration of class was not "partial"`))
 		}
 		return false, false, true
-	} else if existingClass.IsForward && !isForwardDecl {
+	case existingClass.IsForward && !isForwardDecl:
 		if !a.validateForwardDeclParent(existingClass, decl, className) {
 			return false, false, true
 		}
 		resolvingForwardDecl = true
-	} else if existingClass.IsForward && isForwardDecl {
+	case existingClass.IsForward && isForwardDecl:
 		a.trackForwardClass(existingClass, decl)
 		return false, false, true
-	} else {
+	default:
 		a.addStructuredError(NewGenericError(partialPos, fmt.Sprintf(`Class "%s" already defined`, existingClass.Name)))
 		return false, false, true
 	}
@@ -109,20 +122,21 @@ func (a *Analyzer) handleExistingClass(
 	return resolvingForwardDecl, mergingPartialClass, false
 }
 
-// validatePartialClassParent ensures partial class declarations have matching parents.
-func (a *Analyzer) validatePartialClassParent(
-	existingClass *types.ClassType,
-	decl *ast.ClassDecl,
-	className string,
-) bool {
-	if decl.Parent != nil && existingClass.Parent != nil {
-		if !ident.Equal(decl.Parent.Value, existingClass.Parent.Name) {
-			a.addError("partial class '%s' has conflicting parent classes at %s",
-				className, decl.Token.Pos.String())
-			return false
-		}
+// Keep the original parent for recovery and continue checking the members.
+func (a *Analyzer) validatePartialClassParent(existing *types.ClassType, decl *ast.ClassDecl) {
+	if decl.Parent == nil || existing.Parent == nil {
+		return
 	}
-	return true
+	name := decl.Parent.Value
+	if ident.Equal(name, existing.Name) {
+		a.addStructuredError(NewInheritanceError(decl.Parent.Pos(),
+			fmt.Sprintf(`Class "%s" isn't defined completely`, existing.Name)))
+		name = "TObject"
+	}
+	if !ident.Equal(name, existing.Parent.Name) {
+		a.addStructuredError(NewInheritanceError(decl.AncestryEndPos,
+			"Class ancestor does not match with previous declaration"))
+	}
 }
 
 // validateForwardDeclParent ensures a forward declaration and its implementation have matching parents.
@@ -255,7 +269,7 @@ func (a *Analyzer) initializeClassType(
 		}
 
 		// Handle implicit TObject parent.
-		if parentClass == nil && !ident.Equal(className, "TObject") && !decl.IsExternal {
+		if parentClass == nil && !ident.Equal(className, "TObject") && !decl.IsExternal && !classType.IsExternal {
 			parentClass = a.getClassType("TObject")
 			if parentClass == nil {
 				a.addError("implicit parent class 'TObject' not found at %s", decl.Token.Pos.String())
@@ -353,11 +367,13 @@ func (a *Analyzer) validateClassInheritance(
 	className string,
 ) bool {
 	// Validate external class inheritance rules.
-	if decl.IsExternal {
+	if classType.IsExternal {
 		if parentClass != nil && !parentClass.IsExternal {
-			a.addError("external class '%s' cannot inherit from non-external class '%s' at %s",
-				className, parentClass.Name, decl.Token.Pos.String())
-			return false
+			pos := decl.AncestryEndPos
+			if !pos.IsValid() {
+				pos = decl.PartialHintPos
+			}
+			a.addStructuredError(NewInheritanceError(pos, "External classes must inherit from an external class or Object"))
 		}
 	} else {
 		if parentClass != nil && parentClass.IsExternal {
@@ -482,7 +498,7 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 	a.checkClassVisibilitySections(decl)
 
 	className := classFullName(decl)
-	if a.reservedClassDeclaration(decl, className) {
+	if a.rejectClassNameCollision(decl, className) {
 		return
 	}
 	if classType := a.getClassType(className); classType != nil {
@@ -640,15 +656,19 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 
 	// Method bodies are deferred, so register their signatures before class
 	// variable initializers. An initializer may take a later method's address.
+	conflicts := a.checkClassMemberCollisions(decl, classType)
 	for _, method := range decl.Methods {
+		before := len(a.forwardMethodOrder)
 		a.analyzeMethodDecl(method, classType)
+		if conflicts[method.Name] && len(a.forwardMethodOrder) > before {
+			a.forwardMethodOrder[before].reported = true
+		}
 	}
 	if decl.Constructor != nil {
 		a.analyzeMethodDecl(decl.Constructor, classType)
 	}
 
 	// Analyze fields (instance and class variables).
-	fieldNames := make(map[string]bool)
 	classVarNames := make(map[string]bool)
 	for _, field := range decl.Fields {
 		originalFieldName := field.Name.Value
@@ -712,18 +732,9 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 			}
 		} else {
 			// Handle instance fields.
-			fieldExists := false
-			for existingName := range classType.Fields {
-				if ident.Equal(existingName, normalizedFieldName) {
-					fieldExists = true
-					break
-				}
-			}
-			if fieldExists || fieldNames[normalizedFieldName] {
-				a.addError("%s", errors.FormatNameAlreadyExists(originalFieldName, field.Token.Pos.Line, field.Token.Pos.Column))
+			if conflicts[field.Name] {
 				continue
 			}
-			fieldNames[normalizedFieldName] = true
 
 			var fieldType types.Type
 			if field.Type != nil {
@@ -772,7 +783,9 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 
 	// Analyze properties, operators, and validate class structure.
 	for _, property := range decl.Properties {
-		a.analyzePropertyDecl(property, classType)
+		if !conflicts[property.Name] {
+			a.analyzePropertyDecl(property, classType)
+		}
 	}
 	a.registerClassOperators(classType, decl)
 	a.deferClassTailValidation(decl, classType, parentClass)
@@ -1257,20 +1270,25 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 	}
 
 	recoveringMethod := false
-	if !method.IsConstructor && isOverloadedMethodSet(existingOverloads) {
-		if method.ClassName == nil && !method.IsOverload && !method.IsOverride {
+	implicitOverload := !method.IsConstructor && method.ClassName == nil && !method.IsOverload && len(existingOverloads) > 0
+	localOverloadHint := implicitOverload && (!method.IsOverride || !isOverloadedMethodSet(existingOverloads))
+	if implicitOverload {
+		// A second local declaration starts an implicit overload set. Only a
+		// qualified implementation can supply a body for a previous prototype.
+		if localOverloadHint {
 			pos := method.Name.Pos()
 			a.addHintAt(pos, `Overloaded method "%s" should be marked with the "overload" directive [line: %d, column: %d]`, method.Name.Value, pos.Line, pos.Column)
-			methodInfo.HasOverloadDirective = true
-		} else if method.ClassName != nil {
-			target, matched := a.selectMethodImplementation(method, funcType, existingOverloads)
-			if matched {
-				existingOverloads = []*types.MethodInfo{target}
-			} else {
-				// Check the body without installing its mismatched signature.
-				recoveringMethod = true
-				existingOverloads = nil
-			}
+		}
+		methodInfo.HasOverloadDirective = true
+		existingOverloads = nil
+	} else if !method.IsConstructor && method.ClassName != nil && isOverloadedMethodSet(existingOverloads) {
+		target, matched := a.selectMethodImplementation(method, funcType, existingOverloads)
+		if matched {
+			existingOverloads = []*types.MethodInfo{target}
+		} else {
+			// Check the body without installing its mismatched signature.
+			recoveringMethod = true
+			existingOverloads = nil
 		}
 	}
 
@@ -1372,7 +1390,14 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 	// every ancestor's members are registered. See class_construction.go.
 	// A recovered out-of-line method has no declaration to validate.
 	if method.ClassName == nil || isImplementationOfForward {
-		a.deferOverrideValidation(method, classType, funcType)
+		if localOverloadHint && method.IsOverride {
+			// The name-position hint already covered this local conflict.
+			checked := *method
+			checked.IsOverload = true
+			a.deferOverrideValidation(&checked, classType, funcType)
+		} else {
+			a.deferOverrideValidation(method, classType, funcType)
+		}
 	}
 
 	// ReadMethodDecl and ReadMethodImpl reject even empty bodies on

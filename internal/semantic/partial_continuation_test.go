@@ -72,7 +72,7 @@ type TTest = class(TB) end;`))
 	if err := analyzer.Analyze(program); err == nil {
 		t.Fatal("expected conflicting ancestor error")
 	}
-	if !strings.Contains(strings.Join(analyzer.Errors(), "\n"), "conflicting parent classes") {
+	if !strings.Contains(strings.Join(analyzer.Errors(), "\n"), "Class ancestor does not match with previous declaration") {
 		t.Errorf("missing conflicting parent error in %v", analyzer.Errors())
 	}
 }

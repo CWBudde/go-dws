@@ -116,7 +116,7 @@ func TestClassWithDuplicateFieldNames(t *testing.T) {
 			Name: Integer;
 		end;
 	`
-	expectError(t, input, "Name \"Name\" already exists")
+	expectError(t, input, `There is already a field with name "Name"`)
 }
 
 func TestClassRedeclaration(t *testing.T) {

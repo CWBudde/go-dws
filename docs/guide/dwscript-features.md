@@ -667,6 +667,15 @@ failed property reads, right-hand sides, and compound operations skip the write.
 - A declaration without `partial` can extend an existing partial class and emits
   the hint `Previous declaration of class was "partial"`.
 - The class remains partial, so later declarations can continue extending it.
+- Both `partial class` and `class partial` work. Put modifiers before the
+  trailing `partial`, as in `class abstract partial(TBase)`. Later declarations
+  may omit or repeat existing modifiers. Adding a modifier or changing the
+  ancestor reports an error.
+- Member names are case-insensitive across all parts. A field and a property
+  cannot share a name. The diagnostic names the earlier member.
+- Declare local method overloads with `overload`. A second local declaration
+  without the directive can trigger a hint even when both declarations use
+  `override`. Supply a body for each concrete prototype.
 
 ---
 

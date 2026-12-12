@@ -92,6 +92,8 @@ const (
 	ErrorArrayBounds       SemanticErrorType = "array_bounds"
 	ErrorArrayIndex        SemanticErrorType = "array_index"
 
+	// ErrorMemberCollision permits completion checks on unrelated methods.
+	ErrorMemberCollision SemanticErrorType = "member_collision"
 	// ErrorOverloadDeclaration leaves the declaration set available for forward checks.
 	ErrorOverloadDeclaration SemanticErrorType = "overload_declaration"
 

@@ -108,6 +108,7 @@ func (p *Parser) parseClassParentAndInterfaces(classDecl *ast.ClassDecl) {
 	// This helper is revisited after modifiers. Preserve the opening parenthesis
 	// once ancestry was parsed; otherwise advance the hint anchor past modifiers.
 	if classDecl.Parent == nil && len(classDecl.Interfaces) == 0 {
+		classDecl.ModifierEndPos = cursor.Current().Pos
 		classDecl.PartialHintPos = cursor.Peek(1).Pos
 	}
 
@@ -199,6 +200,7 @@ func (p *Parser) parseClassParentAndInterfaces(classDecl *ast.ClassDecl) {
 		}
 	}
 
+	classDecl.AncestryEndPos = cursor.Current().Pos
 }
 
 // isBuiltinClass checks if a class name is a built-in class that doesn't follow
@@ -484,6 +486,18 @@ func (p *Parser) parseClassDeclarationBody(nameIdent *ast.Identifier) *ast.Class
 			p.cursor = cursor
 		}
 		// Check again for parent/interfaces after external
+		p.parseClassParentAndInterfaces(classDecl)
+		cursor = p.cursor
+		if p.stopped() {
+			builder.Finish(classDecl)
+			return classDecl
+		}
+	}
+
+	// ReadClassDecl accepts partial after the other modifiers and before ancestry.
+	if cursor.Peek(1).Type == lexer.PARTIAL && !classDecl.AncestryEndPos.IsValid() {
+		p.cursor = cursor.Advance()
+		classDecl.IsPartial = true
 		p.parseClassParentAndInterfaces(classDecl)
 		cursor = p.cursor
 		if p.stopped() {

@@ -409,23 +409,7 @@ func (p *Parser) parseClassTypeKind(nameIdent *ast.Identifier, typeToken lexer.T
 		decl, _ := builder.Finish(typeDecl).(*ast.TypeDeclaration)
 		return decl
 	}
-	// Check if followed by 'partial': type TMyClass = class partial ... end;
-	if cursor.Peek(1).Type == lexer.PARTIAL {
-		p.cursor = p.cursor.Advance() // move to PARTIAL
-		classDecl := p.parseClassDeclarationBody(nameIdent)
-		if classDecl != nil {
-			classDecl.IsPartial = true
-		}
-		return classDecl
-	}
-	if cursor.Peek(1).Type == lexer.STATIC {
-		classDecl := p.parseClassDeclarationBody(nameIdent)
-		if classDecl != nil {
-			classDecl.IsStaticClass = true
-		}
-		return classDecl
-	}
-	// Regular class declaration: type TMyClass = class ... end;
+	// The body parser consumes all modifiers following the class keyword.
 	return p.parseClassDeclarationBody(nameIdent)
 }
 

@@ -621,3 +621,38 @@ The full Go suite passed. Vet and race checks passed for the frontend,
 parser, semantic analyzer, types, AST and embedding API. Changed-line lint
 reported zero issues. Renaming reserved identifiers preserved the lambda
 and unit examples' output and the inline-types example's existing diagnostics.
+
+### Partial classes and member collisions
+
+Six additional FailureScripts fixtures close the 3.2 checklist.
+
+- `method_duplicate_override` retains both unimplemented declarations and
+  gives the missing-overload hint at the second name. Qualified duplicate
+  implementations still report an error.
+- `member_duplicates` checks fields, properties and methods in source
+  order. A conflict with an earlier method suppresses its missing-body
+  diagnostic while unrelated declarations still need implementations.
+- `partial_class1` and `partial_class3` keep checking members after an
+  ancestor error, preserving the original parent and the later parser stop.
+- `partial_class4` reads trailing `partial` after class modifiers, compares
+  each part with the flags already in effect and checks external ancestry.
+- `partial_class5` retains the earlier type on a name collision. The
+  rejected forward declaration gets its own anonymous completion error.
+
+Earlier 3.2 work checked duplicate and invalid interfaces
+(`class_error4`, [#474](https://github.com/CWBudde/go-dws/pull/474),
+and `class_error5`), partial and missing interface declarations, class
+references (`new_class1`, `2`, `4`, `5` and `class_operator5`), type-end
+recovery (`partial_class2` and `unit_prefix4`), undeclared and nested
+implementations, [repeated parameters](#ordinary-forward-diagnostics-and-defaults),
+[external declarations](#record-methods-and-external-declarations) and
+[reserved names and class forwards](#reserved-names-and-class-forwards).
+
+Repeat comparisons of both runners agreed on all 163 remaining failures
+and all 41 category floors. No passes were lost. FailureScripts reached
+449/529, with 1,632/1,795 in scope and 1,632/2,014 across the scored corpus.
+
+The full Go suite passed. Vet passed for the frontend, parser, semantic
+analyzer, interpreter, types, AST and embedding API. Race checks covered
+the same packages, limited to partial continuation tests in the interpreter.
+Changed-line lint reported zero issues.

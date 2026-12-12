@@ -132,7 +132,7 @@ type TTest = class
 	property Value: Integer read FValue;
 	property Value: String read FValue;
 end;`,
-			expectedError: "duplicate property 'Value'",
+			expectedError: `There is already a property with name "Value"`,
 		},
 		{
 			name: "read field not found",

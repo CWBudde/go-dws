@@ -1,0 +1,91 @@
+package semantic
+
+import (
+	"fmt"
+	"sort"
+
+	"github.com/cwbudde/go-dws/internal/types"
+	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/ident"
+)
+
+// Member signatures are installed by kind, but a collision names the earlier
+// member in source order. Keep the first field or property for later lookup.
+// A method hidden by a conflicting field or property no longer needs a body.
+func (a *Analyzer) checkClassMemberCollisions(decl *ast.ClassDecl, owner *types.ClassType) map[*ast.Identifier]bool {
+	seen := existingClassMembers(owner)
+	var conflicts map[*ast.Identifier]bool
+	for _, current := range classMembersInOrder(decl) {
+		key := ident.Normalize(current.name)
+		prev, found := seen[key]
+		if !found || (prev.kind == "method" && current.kind == "method") {
+			seen[key] = current
+			continue
+		}
+		err := NewGenericError(current.id.Pos(), fmt.Sprintf(`There is already a %s with name "%s"`, prev.kind, prev.name))
+		err.Type = ErrorMemberCollision
+		a.addStructuredError(err)
+		if conflicts == nil {
+			conflicts = make(map[*ast.Identifier]bool)
+		}
+		if current.kind != "method" {
+			conflicts[current.id] = true
+		}
+		if prev.kind == "method" {
+			if prev.id == nil {
+				a.suppressConflictingForward(owner, prev.name)
+			} else {
+				conflicts[prev.id] = true
+			}
+		}
+	}
+	return conflicts
+}
+
+// A method in an earlier partial declaration has already been registered.
+func (a *Analyzer) suppressConflictingForward(owner *types.ClassType, name string) {
+	for i := len(a.forwardMethodOrder) - 1; i >= 0; i-- {
+		pending := &a.forwardMethodOrder[i]
+		if pending.class == owner && ident.Equal(pending.name, name) {
+			pending.reported = true
+			return
+		}
+	}
+}
+
+type classMemberName struct {
+	id   *ast.Identifier
+	name string
+	kind string
+}
+
+func existingClassMembers(owner *types.ClassType) map[string]classMemberName {
+	seen := make(map[string]classMemberName)
+	for name := range owner.Fields {
+		seen[ident.Normalize(name)] = classMemberName{name: name, kind: "field"}
+	}
+	for name := range owner.Properties {
+		seen[ident.Normalize(name)] = classMemberName{name: name, kind: "property"}
+	}
+	for key, name := range owner.MethodDeclNames {
+		seen[key] = classMemberName{name: name, kind: "method"}
+	}
+	return seen
+}
+
+func classMembersInOrder(decl *ast.ClassDecl) []classMemberName {
+	entries := make([]classMemberName, 0, len(decl.Fields)+len(decl.Properties)+len(decl.Methods))
+	for _, f := range decl.Fields {
+		if !f.IsClassVar {
+			entries = append(entries, classMemberName{f.Name, f.Name.Value, "field"})
+		}
+	}
+	for _, p := range decl.Properties {
+		entries = append(entries, classMemberName{p.Name, p.Name.Value, "property"})
+	}
+	for _, m := range decl.Methods {
+		entries = append(entries, classMemberName{m.Name, m.Name.Value, "method"})
+	}
+	sort.SliceStable(entries, func(i, j int) bool { return sourcePositionBefore(entries[i].id.Pos(), entries[j].id.Pos()) })
+	return entries
+}

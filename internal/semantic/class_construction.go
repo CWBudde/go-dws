@@ -56,22 +56,25 @@ const (
 // predeclareTopLevelClassTypes runs both phases of class construction over the
 // top-level statements of a program.
 func (a *Analyzer) predeclareTopLevelClassTypes(program *ast.Program) {
+	earlierTypes := make(map[string]bool)
 	for _, stmt := range program.Statements {
-		a.predeclareClassTypesInStatement(stmt)
+		a.predeclareClassTypesInStatement(stmt, earlierTypes)
 	}
 	a.resolveTopLevelClassInheritance(program)
 }
 
 // predeclareClassTypesInStatement is phase 1: it registers the class identity.
-func (a *Analyzer) predeclareClassTypesInStatement(stmt ast.Statement) {
+// Do not let a later class shell displace an earlier non-class declaration.
+// Those names still resolve at their ordinary declaration sites.
+func (a *Analyzer) predeclareClassTypesInStatement(stmt ast.Statement, earlierTypes map[string]bool) {
 	switch n := stmt.(type) {
 	case *ast.BlockStatement:
 		for _, inner := range n.Statements {
-			a.predeclareClassTypesInStatement(inner)
+			a.predeclareClassTypesInStatement(inner, earlierTypes)
 		}
 	case *ast.ClassDecl:
 		className := classFullName(n)
-		if className == "" || n.EnclosingClass != nil || a.typeRegistry.Has(className) {
+		if className == "" || n.EnclosingClass != nil || earlierTypes[ident.Normalize(className)] || a.typeRegistry.Has(className) {
 			return
 		}
 		classType := types.NewClassType(className, nil)
@@ -82,7 +85,29 @@ func (a *Analyzer) predeclareClassTypesInStatement(stmt ast.Statement) {
 			a.addError("failed to register type '%s': %v", className, err)
 		}
 		a.predeclaredClassTypes[ident.Normalize(className)] = true
+	default:
+		if name := nonClassTypeName(stmt); name != nil {
+			earlierTypes[ident.Normalize(name.Value)] = true
+		}
 	}
+}
+
+func nonClassTypeName(stmt ast.Statement) *ast.Identifier {
+	switch decl := stmt.(type) {
+	case *ast.TypeDeclaration:
+		return decl.Name
+	case *ast.RecordDecl:
+		return decl.Name
+	case *ast.InterfaceDecl:
+		return decl.Name
+	case *ast.EnumDecl:
+		return decl.Name
+	case *ast.ArrayDecl:
+		return decl.Name
+	case *ast.SetDecl:
+		return decl.Name
+	}
+	return nil
 }
 
 // resolveTopLevelClassInheritance is phase 2: it propagates class-level shape
@@ -171,6 +196,11 @@ func (r *classInheritanceResolver) applyShapeFlags(group *classDeclGroup) {
 			if decl.DeprecatedMessage != "" {
 				classType.DeprecatedMessage = decl.DeprecatedMessage
 			}
+		}
+		// Later parts must be checked against the flags already in effect.
+		// Pre-applying their flags would hide a modifier mismatch.
+		if decl.IsPartial {
+			break
 		}
 	}
 }

@@ -86,6 +86,10 @@ type ClassDecl struct {
 	CompletionPos token.Position
 	// PartialHintPos anchors a continuation hint after modifiers and before ancestry.
 	PartialHintPos token.Position
+	// ModifierEndPos marks the final modifier or class keyword before ancestry.
+	ModifierEndPos token.Position
+	// AncestryEndPos marks the closing parenthesis of an explicit ancestor list.
+	AncestryEndPos token.Position
 	IsAbstract     bool
 	IsSealed       bool
 	IsPartial      bool

@@ -8,33 +8,33 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Recover repeated overrides (3.2).** In `method_duplicate_override`,
-   emit the missing-overload hint at the second declaration and keep both
-   missing bodies. Preserve duplicate errors on qualified implementations.
-2. **Check partial class members (3.2).** Compare `partial_class1` and
-   `partial_class3`. Both require reporting field collisions after an
-   ancestor error. Keep the final parser stop in the latter.
+1. **Check generic argument counts (4.5).** In `GenericsFail/array1-2`,
+   keep the first and last diagnostics. Replace the unknown-type error
+   with the expected and supplied argument counts at the closing `>`.
+2. **Check malformed array bounds (1.8, 4.5).** In `AssociativeFail/syntax1`,
+   report the invalid bound at the comma and the missing expression at
+   the closing bracket. Check valid multidimensional arrays alongside it.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,626 of 1,795** scored in-scope fixtures, with 169 failures
+Both runners agree on **1,632 of 1,795** scored in-scope fixtures, with 163 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 169 new passes since the trailing comma fix and no lost passes.
+found 175 new passes since the trailing comma fix and no lost passes.
 The combined pass rate has reached 90%. Ten suites remain below 90% individually.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 443 / 529 | 34 | 86 |
+| FailureScripts | 449 / 529 | 28 | 80 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | Memory | 7 / 13 | 5 | 6 |
 | ArrayPass | 108 / 115 | 0 | 7 |
 | SimpleScripts | 402 / 443 | 0 | 41 |
 
 Eight `*Fail` suites still have failures (4.3–4.5). They need 27 of their 29 failures
-fixed to reach 90% in each. Across all categories that means **66 additional stable
+fixed to reach 90% in each. Across all categories that means **60 additional stable
 passes** in the right suites. Exact diagnostic parity remains a separate goal.
 
-Of **115** compile-only failures, 8 differ by one line and 16 produce no diagnostics.
+Of **109** compile-only failures, 8 differ by one line and 16 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -415,9 +415,9 @@ after 2.2:
 
 ---
 
-## Phase 3 — Declaration and class diagnostics
+## Phase 3 — Declaration and class diagnostics — completed 2026-12-12
 
-One fixture can expose several declaration errors. Check the full output after each change.
+The three checklists are closed. Remaining diagnostic families are tracked in Phases 2 and 4.
 
 ### 3.1 Method implementation tracking — completed 2026-12-12
 
@@ -426,36 +426,13 @@ See the [completion summary](docs/history/progress-log-2026-12.md#record-methods
 and [regression tests](internal/frontend/method_completion_test.go). Helpers
 still track names. Require a failing helper overload before extending this.
 
-### 3.2 Declaration shapes — S each
+### 3.2 Declaration shapes — completed 2026-12-12
 
-- [x] Diagnose duplicate interfaces by resolved identity and preserve the later
-  `Name expected` (`class_error5`). Reject non-interface entries (`class_error4`,
-  [#474](https://github.com/CWBudde/go-dws/pull/474)).
-- [x] Match redeclared, partial and unimplemented interface diagnostics (4.5).
-- [x] Match class reference errors in `new_class1`/`2`/`4`/`5` and `class_operator5`.
-- [x] Check partial declarations and type-end recovery (`partial_class2`, `unit_prefix4`).
-- [x] Diagnose undeclared implementations including inherited or implicit constructors,
-  and reject nested method implementations (`class_missing_decl`, `method_implem2`/`7`).
-- [x] Diagnose repeated parameter names within a group and across groups
-  while retaining the full signature ([`params2`](docs/history/progress-log-2026-12.md#ordinary-forward-diagnostics-and-defaults)).
-- [x] Check reserved system class names and special function names
-  (`classname_already_exists`, `special_funcs3`). Preserve dotted methods,
-  properties and external fields ([tests](internal/frontend/reserved_names_test.go)).
-- [x] Preserve the external owner error and redundant forward hint before
-  the external name stop (`class_external`). Cover unit interfaces and disabled hints.
-- [x] Track explicit class and interface forwards in declaration order. Diagnose
-  duplicate forwards and definitions, incomplete ancestors and premature class
-  member access (`classname_already_exists`, `missing_class2`, `class_not_defined`,
-  [history](docs/history/progress-log-2026-12.md#reserved-names-and-class-forwards)).
-- [ ] Check local implicit overloads in `method_duplicate_override` and
-  `partial_class1`. Distinguish overrides of inherited methods from conflicts
-  with a previous local declaration. Keep qualified duplicate body errors.
-- [ ] Recover after self-inheritance and conflicting partial ancestors. Diagnose
-  property and field collisions with existing fields (`partial_class1`, `partial_class3`).
-- [ ] Parse modifiers on partial continuations through the ancestor clause.
-  Check modifier consistency and external ancestry (`partial_class4`).
-- [ ] Preserve the earlier type on a partial class name collision and report
-  the incomplete anonymous class (`partial_class5`).
+The [December summary](docs/history/progress-log-2026-12.md#partial-classes-and-member-collisions)
+covers class and interface declarations, partial continuations, repeated
+overrides and member conflicts. The
+[member tests](internal/frontend/partial_members_test.go) check the order of
+recovered errors and outstanding method declarations.
 
 ### 3.3 Overload and forward rules — completed 2026-12-12
 

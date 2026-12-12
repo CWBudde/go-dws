@@ -229,7 +229,7 @@ end;
 begin
 end;`,
 			wantErr:       true,
-			errorContains: "conflicting parent",
+			errorContains: "Class ancestor does not match with previous declaration",
 		},
 		{
 			name: "partial class declared before its parent",
@@ -650,7 +650,7 @@ end;
 type TA = class
 end;`,
 			wantErr:       true,
-			errorContains: `There is already a method with name "Go"`,
+			errorContains: `Method "Go" of class "TC" not implemented`,
 		},
 		{
 			name: "declared but unimplemented method stays diagnosed (parent last)",
