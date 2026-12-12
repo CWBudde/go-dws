@@ -1,6 +1,8 @@
 package semantic
 
 import (
+	"slices"
+
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
@@ -516,9 +518,6 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 	}
 	if selectedOverload != nil {
 		delete(a.unusedPrivateOverloads, selectedOverload)
-		if a.semanticInfo != nil && len(overloads) < allCandidates {
-			a.semanticInfo.SetResolvedType(expr.Method, methodType)
-		}
 	} else if methodOwner != nil && len(overloads) > 0 {
 		visibility, hasVisibility := methodOwner.MethodVisibility[ident.Normalize(methodName)]
 		if hasVisibility && !a.checkVisibility(methodOwner, visibility, methodName, "method") {
@@ -533,6 +532,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 	if len(overloads) == 0 {
 		a.analyzeHelperCallArguments(objectType, methodName, methodType, expr.Arguments, expr.Method.Token.Pos)
 	} else {
+		a.bindMethodSignature(expr.Method, methodType, len(overloads) < allCandidates)
 		a.analyzeClassCallArguments(methodType, expr.Arguments, expr.Method.Token.Pos)
 	}
 
@@ -553,6 +553,15 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 		return classType
 	}
 	return methodType.ReturnType
+}
+
+// Keep the selected signature when access rules filter the overloads or
+// references require binding before evaluation. The runtime method table
+// can contain both an override and its ancestor with the same signature.
+func (a *Analyzer) bindMethodSignature(name *ast.Identifier, signature *types.FunctionType, filtered bool) {
+	if name != nil && a.semanticInfo != nil && (filtered || slices.Contains(signature.VarParams, true)) {
+		a.semanticInfo.SetResolvedType(name, signature)
+	}
 }
 
 // stopEnumerationTypeCall mirrors upstream's ReadEnumerationSymbolName: on an

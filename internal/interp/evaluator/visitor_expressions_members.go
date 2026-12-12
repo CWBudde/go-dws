@@ -471,19 +471,12 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 					return e.newError(node, "method '%s' not found", memberName)
 				}
 
-				// Try parameterless auto-invoke first
-				result, invoked := objVal.InvokeParameterlessMethod(memberName, func(_ *runtime.MethodMetadata) Value {
-					// Create synthetic method call - use original node.Object (the interface expression)
-					methodCall := &ast.MethodCallExpression{
-						BaseNode:  ast.BaseNode{Token: node.Token},
-						Object:    node.Object,
-						Method:    node.Member,
-						Arguments: []ast.Expression{},
+				// The interface decides which arguments may be omitted. Dispatch
+				// on the captured receiver so its expression runs only once.
+				if instance, ok := obj.(*runtime.InterfaceInstance); ok {
+					if method, ok := instance.Interface.GetMethod(memberName).(*ast.FunctionDecl); ok && method != nil && allParametersHaveDefaults(method) {
+						return e.dispatchInterfaceMethodDirect(instance, memberName, nil, node, ctx)
 					}
-					return e.VisitMethodCallExpression(methodCall, ctx)
-				})
-				if invoked {
-					return result
 				}
 
 				// Return function pointer for methods with parameters

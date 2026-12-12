@@ -174,6 +174,17 @@ func (e *Evaluator) registerHelperMethodImplementation(helperInfo *runtime.Mutab
 			// an out-of-line body. Preserve them without changing the parsed AST.
 			implementation := *node
 			implementation.IsStatic = candidate.IsStatic || node.IsStatic
+			// A body can omit the declaration's defaults. Preserve its own
+			// parameter names and attach defaults only to the runtime view.
+			implementation.Parameters = append([]*ast.Parameter(nil), node.Parameters...)
+			for i, param := range candidate.Parameters {
+				if param.DefaultValue == nil {
+					continue
+				}
+				p := *node.Parameters[i]
+				p.DefaultValue = param.DefaultValue
+				implementation.Parameters[i] = &p
+			}
 			node = &implementation
 			overloads[idx] = node
 			helperInfo.MethodOverloads[methodName] = overloads
@@ -614,6 +625,8 @@ func (e *Evaluator) VisitInterfaceDecl(node *ast.InterfaceDecl, ctx *ExecutionCo
 				"circular inheritance detected in interface '%s'", node.Name.Value)
 		}
 	}
+
+	interfaceInfo.DeclarationEnv = ctx.Env()
 
 	// Convert interface methods to FunctionDecl (no body)
 	for _, methodDecl := range node.Methods {
@@ -1436,6 +1449,17 @@ func (e *Evaluator) VisitHelperDecl(node *ast.HelperDecl, ctx *ExecutionContext)
 			return constValue
 		}
 		helperInfo.ClassConsts[ident.Normalize(classConst.Name.Value)] = constValue
+	}
+
+	// Resolve defaults against the declaring helper's constants, including
+	// inherited ones, before looking up constants in its lexical scope.
+	helperInfo.DeclarationEnv = runtime.NewEnclosedEnvironment(ctx.Env())
+	for owner := helperInfo; owner != nil; owner = owner.ParentHelper {
+		for name, value := range owner.ClassConsts {
+			if _, found := helperInfo.DeclarationEnv.GetLocal(name); !found {
+				helperInfo.DeclarationEnv.Define(name, value)
+			}
+		}
 	}
 
 	// Register helper in TypeSystem (skipping keys where this instance is

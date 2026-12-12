@@ -461,21 +461,15 @@ func (a *Analyzer) parseInlineParameters(paramsStr string) (*types.FunctionPoint
 			return nil, fmt.Errorf("unknown parameter type '%s'", typeName)
 		}
 
-		// Count how many parameters have this type (by counting commas + 1)
 		namesStr := strings.TrimSpace(parts[0])
 		isConst := ident.HasPrefix(namesStr, "const ")
 		byRef := ident.HasPrefix(namesStr, "var ")
 		isLazy := ident.HasPrefix(namesStr, "lazy ")
-		// Remove modifiers (const, var, lazy) from count
-		namesStr = strings.TrimPrefix(namesStr, "const ")
-		namesStr = strings.TrimPrefix(namesStr, "var ")
-		namesStr = strings.TrimPrefix(namesStr, "lazy ")
-		namesStr = strings.TrimSpace(namesStr)
-
-		paramCount := strings.Count(namesStr, ",") + 1
-
-		// Add the type for each parameter name
-		for i := 0; i < paramCount; i++ {
+		if isConst || byRef || isLazy {
+			_, namesStr, _ = strings.Cut(namesStr, " ")
+		}
+		for _, name := range strings.Split(namesStr, ",") {
+			pointer.ParamNames = append(pointer.ParamNames, strings.TrimSpace(name))
 			pointer.Parameters = append(pointer.Parameters, paramType)
 			pointer.ConstParams = append(pointer.ConstParams, isConst)
 			pointer.VarParams = append(pointer.VarParams, byRef)

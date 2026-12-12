@@ -42,6 +42,13 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 	if funcIdent, ok := node.Function.(*ast.Identifier); ok {
 		if valRaw, exists := ctx.Env().Get(funcIdent.Value); exists {
 			val := valRaw.(Value)
+			if _, byRef := val.(ReferenceAccessor); byRef {
+				// A var callback can be rebound between calls.
+				val = e.VisitIdentifier(funcIdent, ctx)
+				if isError(val) || ctx.Exception() != nil {
+					return val
+				}
+			}
 			if runtime.KindOf(val) == runtime.KindFunctionPointer || runtime.KindOf(val) == runtime.KindLambda || runtime.KindOf(val) == runtime.KindMethodPointer {
 				funcPtr, ok := val.(FunctionPointerCallable)
 				if !ok {
@@ -579,6 +586,15 @@ func (e *Evaluator) prepareByRefArgument(arg ast.Expression, ctx *ExecutionConte
 		}
 		arg = group.Expression
 	}
+	if address, ok := arg.(*ast.AddressOfExpression); ok {
+		// TAnonymousFuncRefExpr.GetDataPtr allocates a single writable
+		// slot for this evaluation. Nothing is written back to the routine.
+		pointer := e.Eval(address, ctx)
+		if err := argumentEvaluationError(pointer, ctx); err != nil {
+			return nil, err
+		}
+		return newAssignedReference(address.String(), pointer, nil), nil
+	}
 	if argIdent, ok := arg.(*ast.Identifier); ok {
 		varName := argIdent.Value
 		capturedEnv := ctx.Env()
@@ -641,7 +657,7 @@ func (e *Evaluator) prepareByRefArgument(arg ast.Expression, ctx *ExecutionConte
 }
 
 // newAssignedReference wraps an lvalue's current value and write-back callback
-// as a var-parameter reference.
+// as a var-parameter reference. A temporary has no write-back callback.
 func newAssignedReference(name string, current Value, assign AssignFunc) Value {
 	currentValue := current
 	var getter runtime.GetterCallback = func() (runtime.Value, error) {
@@ -655,8 +671,10 @@ func newAssignedReference(name string, current Value, assign AssignFunc) Value {
 		if !ok {
 			return fmt.Errorf("var parameter assignment requires runtime value, got %T", val)
 		}
-		if err := assign(value); err != nil {
-			return err
+		if assign != nil {
+			if err := assign(value); err != nil {
+				return err
+			}
 		}
 		currentValue = value
 		return nil

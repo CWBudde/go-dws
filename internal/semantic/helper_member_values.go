@@ -126,14 +126,12 @@ func (a *Analyzer) analyzeBareHelperMethod(expr *ast.MemberAccessExpression, rec
 		}
 	}
 	for _, candidate := range owner.MethodOverloads[ident.Normalize(expr.Member.Value)] {
-		if len(candidate.Parameters) == 0 {
+		if requiredParamCount(candidate) == 0 {
 			signature = candidate
-			_, declaration = a.helperSignatureDeclaration(receiver, expr.Member.Value, candidate)
 			break
 		}
 	}
-	required := requiredHelperDeclarationParams(declaration)
-	if required > 0 {
+	if requiredParamCount(signature) > 0 {
 		a.addMoreArgumentsExpected(expr.Member.Token.Pos)
 	}
 	a.semanticInfo.SetType(expr.Member, &ast.TypeAnnotation{Token: expr.Member.Token, Name: helperMemberAnnotation(owner, expr.Member.Value, signature)})
@@ -212,7 +210,8 @@ func (a *Analyzer) analyzeGroupedHelperValueCall(expr *ast.CallExpression, calle
 	default:
 		return nil, false
 	}
-	signature := types.NewFunctionTypeWithMetadata(pointer.Parameters, nil, nil, pointer.LazyParams, pointer.VarParams, pointer.ConstParams, functionPointerCallResult(pointer))
+	signature := types.NewFunctionTypeWithMetadata(pointer.Parameters, pointer.ParamNames, nil,
+		pointer.LazyParams, pointer.VarParams, pointer.ConstParams, functionPointerCallResult(pointer))
 	a.analyzeMemberCallArguments(signature, expr.Arguments, expr.Token.Pos, false)
 	return signature.ReturnType, true
 }
@@ -223,19 +222,6 @@ func helperMemberAnnotation(owner *types.HelperType, name string, signature *typ
 		index = 0
 	}
 	return "__helper_member:" + owner.Name + ":" + strconv.Itoa(index)
-}
-
-func requiredHelperDeclarationParams(declaration *ast.FunctionDecl) int {
-	required := 0
-	for i, parameter := range declaration.Parameters {
-		if declaration.IsHelper && i == 0 {
-			continue
-		}
-		if parameter.DefaultValue == nil {
-			required++
-		}
-	}
-	return required
 }
 
 // isHelperNativeSelfRead preserves Self.ClassName's native-member escape inside

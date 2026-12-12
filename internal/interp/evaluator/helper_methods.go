@@ -49,12 +49,14 @@ func helperASTMethodEffectiveParamCount(method *ast.FunctionDecl) int {
 	if method == nil {
 		return 0
 	}
-	count := len(method.Parameters)
-	if method.IsHelper {
-		count--
-	}
-	if count < 0 {
-		return 0
+	count := 0
+	for i, param := range method.Parameters {
+		if method.IsHelper && i == 0 {
+			continue
+		}
+		if param.DefaultValue == nil {
+			count++
+		}
 	}
 	return count
 }
@@ -519,14 +521,17 @@ func (e *Evaluator) CallASTHelperMethod(
 	if helper == nil {
 		return e.newError(node, "helper method not found")
 	}
-	// Check if the interface wraps a nil pointer
-
-	expectedArgCount := len(method.Parameters)
-	if method.IsHelper {
-		expectedArgCount--
-	}
-	if expectedArgCount < 0 {
-		expectedArgCount = 0
+	view := boundHelperCallView(method)
+	expectedArgCount := len(view.Parameters)
+	if len(args) < expectedArgCount {
+		var err error
+		args, err = e.evaluateDefaultsInEnv(helper.DeclarationEnv, &view, args, ctx)
+		if ctx.Exception() != nil {
+			return e.nilValue()
+		}
+		if err != nil {
+			return e.newError(node, "%s", err)
+		}
 	}
 	if len(args) != expectedArgCount {
 		return e.newError(node, "wrong number of arguments for helper method '%s': expected %d, got %d",
@@ -1047,6 +1052,7 @@ func (e *Evaluator) registerFunctionHelper(node *ast.FunctionDecl, ctx *Executio
 
 	helperInfo := runtime.NewMutableHelperInfo("__"+methodName+"FunctionHelper", targetType, false)
 	helperInfo.UnitName = ctx.CurrentUnit()
+	helperInfo.DeclarationEnv = ctx.Env()
 	methodKey := ident.Normalize(methodName)
 	helperInfo.Methods[methodKey] = node
 	helperInfo.MethodOverloads[methodKey] = append(helperInfo.MethodOverloads[methodKey], node)

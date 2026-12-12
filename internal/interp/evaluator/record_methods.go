@@ -276,12 +276,11 @@ func (e *Evaluator) tryMixedRecordCall(obj Value, name string, expressions []ast
 // evaluateRecordDefaults uses the record declaration's lexical constant scope.
 // Older unchecked metadata without a scope retains ordinary-function fallback.
 func (e *Evaluator) evaluateRecordDefaults(recordType *RecordTypeValue, method *ast.FunctionDecl, args []Value, ctx *ExecutionContext) ([]Value, error) {
-	if len(args) < len(method.Parameters) && recordType != nil && recordType.Metadata != nil && recordType.Metadata.DeclarationEnv != nil {
-		callerEnv := ctx.Env()
-		ctx.SetEnv(recordType.Metadata.DeclarationEnv)
-		defer ctx.SetEnv(callerEnv)
+	var env *runtime.Environment
+	if recordType != nil && recordType.Metadata != nil {
+		env = recordType.Metadata.DeclarationEnv
 	}
-	return e.EvaluateDefaultParameters(method, args, ctx)
+	return e.evaluateDefaultsInEnv(env, method, args, ctx)
 }
 
 // recordMethodAcceptsArgCount checks that every omitted parameter has a default.

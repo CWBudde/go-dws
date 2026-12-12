@@ -85,6 +85,7 @@ func (a *Analyzer) analyzeInheritedExpression(ie *ast.InheritedExpression) types
 			if selected == nil {
 				return types.VOID
 			}
+			a.bindMethodSignature(ie.Method, selected.Signature, false)
 			a.analyzeClassCallArguments(selected.Signature, ie.Arguments, callPos)
 
 			// Constructors don't have explicit return types in expressions
@@ -121,6 +122,7 @@ func (a *Analyzer) analyzeInheritedExpression(ie *ast.InheritedExpression) types
 				a.addStructuredError(NewInheritanceError(ie.AfterNamePos, "Trying to call an abstract method"))
 			}
 			methodType = selected.Signature
+			a.bindMethodSignature(ie.Method, methodType, false)
 			a.analyzeClassCallArguments(methodType, ie.Arguments, callPos)
 
 			// Return the method's return type

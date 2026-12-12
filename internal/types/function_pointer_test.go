@@ -814,12 +814,20 @@ func TestFunctionPointerFromFunctionType_Metadata(t *testing.T) {
 	fn.IsClassMethod = true
 	fn.IsDestructor = true
 	fn.ReturnTypeName = "void"
+	fn.ParamNames[0] = "Target"
 	fn.VarParams[0] = true
 	fn.ConstParams[1] = true
 	fn.LazyParams[2] = true
 	pointer := FunctionPointerFromFunctionType(fn)
 	if pointer.Name != fn.Name || !pointer.IsClassMethod || !pointer.IsDestructor || pointer.ReturnTypeName != "void" || !pointer.IsProcedure() {
 		t.Fatalf("routine metadata lost: %#v", pointer)
+	}
+	if len(pointer.ParamNames) != 3 || pointer.ParamNames[0] != "Target" {
+		t.Fatalf("parameter names lost: %v", pointer.ParamNames)
+	}
+	pointer.ParamNames[0] = "Changed"
+	if fn.ParamNames[0] != "Target" {
+		t.Fatal("pointer conversion shares mutable parameter names")
 	}
 	if !pointer.VarParams[0] || !pointer.ConstParams[1] || !pointer.LazyParams[2] {
 		t.Fatalf("parameter modifiers lost: %#v", pointer)

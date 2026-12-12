@@ -231,6 +231,21 @@ func (e *Evaluator) dispatchInterfaceMethodDirect(intfInst *runtime.InterfaceIns
 		return e.newError(node, "method '%s' not found in interface '%s'", methodName, intfInst.InterfaceName())
 	}
 
+	// Fill omissions from the declared interface before selecting a concrete
+	// implementation. The class may have different defaults or none at all.
+	if iface, ok := intfInst.Interface.(*runtime.MutableInterfaceInfo); ok {
+		if method, env := iface.MethodWithScope(methodName); method != nil && len(args) < len(method.Parameters) {
+			var err error
+			args, err = e.evaluateDefaultsInEnv(env, method, args, ctx)
+			if err != nil {
+				return e.newError(node, "%s", err.Error())
+			}
+			if ctx.Exception() != nil {
+				return e.nilValue()
+			}
+		}
+	}
+
 	objVal := intfInst.Object
 	classInfo := objVal.Class
 

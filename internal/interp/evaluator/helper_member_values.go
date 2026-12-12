@@ -84,9 +84,7 @@ func (e *Evaluator) captureHelperIdentifier(node *ast.Identifier, ctx *Execution
 	if method == nil || method.Method == nil {
 		return e.newError(node, "helper method not implemented"), true
 	}
-	if !info.IsImplicitCall(node) {
-		selectAnnotatedHelperMethod(method, annotation.Name)
-	}
+	selectAnnotatedHelperMethod(method, annotation.Name)
 	receiver, _ := ctx.Env().Get("Self")
 	var pointer *types.FunctionPointerType
 	if resolved, ok := info.GetResolvedType(node).(*types.FunctionPointerType); ok && !info.IsImplicitCall(node) {
@@ -172,15 +170,12 @@ func (e *Evaluator) helperValueMethod(ctx *ExecutionContext, node *ast.MemberAcc
 	if method == nil || method.Method == nil {
 		return helper, method
 	}
-	if signature, ok := e.SemanticInfo().GetResolvedType(node.Member).(*types.FunctionType); ok {
-		for _, candidate := range method.Overloads {
-			if len(candidate.Parameters) == len(signature.Parameters) {
-				method.Method = candidate
-				break
-			}
+	if e.SemanticInfo().IsImplicitCall(node) {
+		// Equal arity does not guarantee that the same arguments are optional.
+		if selected := zeroArgHelperOverload(method); selected != nil {
+			method.Method = selected
 		}
-	}
-	if !e.SemanticInfo().IsImplicitCall(node) {
+	} else {
 		selectAnnotatedHelperMethod(method, annotation)
 	}
 

@@ -52,3 +52,37 @@ reset(child);`, "pointer.pas", []string{
 		})
 	})
 }
+
+func TestCompile_ClassVarStorage(t *testing.T) {
+	const decl = `const n = 3;
+type C = class
+ constructor Create(var VaLuE: Integer); begin Inc(VaLuE); end;
+ procedure Take(var VaLuE: Integer); begin Inc(VaLuE); end;
+end;
+var obj: C;
+`
+	for _, tc := range []struct {
+		name, source, pos string
+	}{
+		{"method", "obj.Take(n);", "7, column: 10"},
+		{"constructor", "C.Create(n);", "7, column: 10"},
+		{"new", "var obj2 := new C(n);", "7, column: 19"},
+		{"const parameter", "procedure Run(const x: Integer); begin\nobj.Take(x); end;", "8, column: 10"},
+		{"literal suppresses arity", "obj.Take(4, 5);", "7, column: 10"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assertDiagnostics(t, decl+tc.source, "", []string{
+				"Syntax Error: Argument 0 (VaLuE) cannot be passed as Var-parameter [line: " + tc.pos + "]",
+			})
+		})
+	}
+	t.Run("implicit receiver checks storage once", func(t *testing.T) {
+		assertDiagnostics(t, `type C = class
+ procedure Take(var x: Integer); begin Inc(x); end;
+ procedure Run; begin Take(2); end;
+end;`, "", []string{"Syntax Error: Argument 0 (x) cannot be passed as Var-parameter [line: 3, column: 28]"})
+	})
+	t.Run("wrong type before storage", func(t *testing.T) {
+		assertDiagnostics(t, decl+"obj.Take(True);", "", []string{`Syntax Error: Argument 0 expects type "Integer" instead of "Boolean" [line: 7, column: 10]`})
+	})
+}

@@ -123,6 +123,7 @@ func (a *Analyzer) analyzeInterfaceMethodDecl(method *ast.InterfaceMethodDecl, i
 	funcType.Name = methodName
 	for i, param := range method.Parameters {
 		funcType.ParamNames[i] = param.Name.Value
+		funcType.DefaultValues[i] = a.analyzeParameterDefault(param, paramTypes[i])
 		funcType.VarParams[i] = param.ByRef
 		funcType.ConstParams[i] = param.IsConst
 		funcType.LazyParams[i] = param.IsLazy

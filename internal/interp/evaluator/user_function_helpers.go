@@ -17,8 +17,19 @@ func externalSymbolMessage(name string) string {
 	return fmt.Sprintf("Unhandled call to external symbol %q from", name)
 }
 
+// evaluateDefaultsInEnv evaluates only omitted arguments in the declaring
+// scope. Supplied arguments have already been evaluated in the caller.
+func (e *Evaluator) evaluateDefaultsInEnv(env *runtime.Environment, method *ast.FunctionDecl, args []Value, ctx *ExecutionContext) ([]Value, error) {
+	if len(args) < len(method.Parameters) && env != nil {
+		callerEnv := ctx.Env()
+		ctx.SetEnv(env)
+		defer ctx.SetEnv(callerEnv)
+	}
+	return e.EvaluateDefaultParameters(method, args, ctx)
+}
+
 // EvaluateDefaultParameters fills in missing optional arguments with default values.
-// Evaluates defaults in the caller's context for variables in caller's scope.
+// The active environment supplies names used in the default expressions.
 // Returns error if argument count is invalid or evaluation fails.
 func (e *Evaluator) EvaluateDefaultParameters(
 	fn *ast.FunctionDecl,
@@ -49,7 +60,6 @@ func (e *Evaluator) EvaluateDefaultParameters(
 	}
 
 	// Fill in missing optional arguments with default values
-	// Evaluate default expressions in the caller's environment (ctx)
 	result := make([]Value, len(fn.Parameters))
 	copy(result, args)
 
@@ -60,7 +70,6 @@ func (e *Evaluator) EvaluateDefaultParameters(
 			return nil, fmt.Errorf("internal error: missing required parameter at index %d", idx)
 		}
 
-		// Evaluate default value in caller's environment
 		defaultVal := e.Eval(param.DefaultValue, ctx)
 		if isError(defaultVal) {
 			return nil, fmt.Errorf("error evaluating default for parameter '%s': %v",

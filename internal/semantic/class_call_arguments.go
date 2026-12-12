@@ -75,18 +75,22 @@ func (a *Analyzer) analyzeMemberCallArguments(signature *types.FunctionType, arg
 		if failed[i] {
 			continue
 		}
-		isVar := i < len(signature.VarParams) && signature.VarParams[i]
-		if !a.argumentMatchesParameter(argType, signature.Parameters[i], strict) ||
-			isVar && classVarMismatch(argType, signature.Parameters[i]) {
-			index, argPos := i, args[i].Pos()
-			if hasSelfArgument {
-				index++
-				argPos = pos
-				if index < len(args) {
-					argPos = args[index].Pos()
-				}
+		index, argPos := i, args[i].Pos()
+		if hasSelfArgument {
+			index++
+			argPos = pos
+			if index < len(args) {
+				argPos = args[index].Pos()
 			}
-			a.addArgumentTypeError(index, semanticTypeNameForDiagnostic(signature.Parameters[i]), argType, argPos)
+		}
+
+		expected := signature.Parameters[i]
+		if !a.argumentMatchesParameter(argType, expected, strict) {
+			a.addArgumentTypeError(index, semanticTypeNameForDiagnostic(expected), argType, argPos)
+			continue
+		}
+		if i < len(signature.VarParams) && signature.VarParams[i] {
+			a.checkVarParameter(index, functionParameterName(signature, i), args[i], argType, expected, argPos)
 		}
 	}
 	if !a.errorsSince(mark) {

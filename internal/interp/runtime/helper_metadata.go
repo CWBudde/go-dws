@@ -8,8 +8,10 @@ import (
 
 // MutableHelperInfo holds runtime declarations and state for a type helper.
 type MutableHelperInfo struct {
-	TargetType      types.Type
-	ParentHelper    *MutableHelperInfo
+	TargetType   types.Type
+	ParentHelper *MutableHelperInfo
+	// DeclarationEnv resolves omitted arguments in the declaring helper's scope.
+	DeclarationEnv  *Environment
 	Methods         map[string]*ast.FunctionDecl
 	MethodOverloads map[string][]*ast.FunctionDecl
 	Properties      map[string]*types.PropertyInfo

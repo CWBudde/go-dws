@@ -237,29 +237,7 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 			return nil
 		}
 
-		if len(expr.Arguments) != len(funcType.Parameters) {
-			a.addError("method call expects %d argument(s), got %d at %s",
-				len(funcType.Parameters), len(expr.Arguments), expr.Token.Pos.String())
-		}
-
-		// Validate argument types
-		for i, arg := range expr.Arguments {
-			if i >= len(funcType.Parameters) {
-				break
-			}
-
-			if isVar := len(funcType.VarParams) > i && funcType.VarParams[i]; isVar {
-				a.markVarArgumentWritten(arg)
-				if !a.isLValue(arg) {
-					a.addError("var parameter %d requires a variable (identifier, array element, or field), got %s at %s",
-						i+1, arg.String(), arg.Pos().String())
-				}
-			}
-
-			paramType := funcType.Parameters[i]
-			a.analyzeCallArgument(i, arg, paramType, i < len(funcType.StrictParams) && funcType.StrictParams[i])
-		}
-
+		a.analyzeClassCallArguments(funcType, expr.Arguments, memberAccess.Member.Pos())
 		return funcType.ReturnType
 	}
 
@@ -390,20 +368,6 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 					}
 					delete(a.unusedPrivateOverloads, selectedMethod)
 					methodOwner.MarkMethodUsed(funcIdent.Value)
-				}
-
-				for i, arg := range expr.Arguments {
-					if i >= len(methodType.Parameters) {
-						break
-					}
-
-					if isVar := len(methodType.VarParams) > i && methodType.VarParams[i]; isVar {
-						a.markVarArgumentWritten(arg)
-						if !a.isLValue(arg) {
-							a.addError("var parameter %d requires a variable (identifier, array element, or field), got %s at %s",
-								i+1, arg.String(), arg.Pos().String())
-						}
-					}
 				}
 
 				a.analyzeClassCallArguments(methodType, expr.Arguments, funcIdent.Token.Pos)
@@ -575,15 +539,7 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 					}
 					a.recordClassMethodUsage(methodOwner, funcIdent.Value)
 				}
-				if len(expr.Arguments) != len(methodType.Parameters) {
-					a.addArgumentCountError(funcIdent.Token.Pos, len(expr.Arguments),
-						len(methodType.Parameters), len(methodType.Parameters))
-					return methodType.ReturnType
-				}
-				for i, arg := range expr.Arguments {
-					expectedType := methodType.Parameters[i]
-					a.analyzeCallArgument(i, arg, expectedType, i < len(methodType.StrictParams) && methodType.StrictParams[i])
-				}
+				a.analyzeClassCallArguments(methodType, expr.Arguments, funcIdent.Token.Pos)
 				return methodType.ReturnType
 			}
 		}
@@ -778,10 +734,7 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 		if !fits {
 			a.addArgumentTypeError(i, expectedName, argType, arg.Pos())
 		} else if isVar {
-			if classVarMismatch(argType, expectedType) {
-				a.addArgumentTypeError(i, expectedName, argType, arg.Pos())
-			}
-			a.checkVarArgument(i, functionParameterName(funcType, i), arg, argType, arg.Pos())
+			a.checkVarParameter(i, functionParameterName(funcType, i), arg, argType, expectedType, arg.Pos())
 		}
 	}
 

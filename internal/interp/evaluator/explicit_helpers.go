@@ -90,7 +90,7 @@ func (e *Evaluator) evalExplicitHelperCall(helper HelperInfo, member *ast.Identi
 	}
 	args, err := e.PrepareUserFunctionArgs(selected, expressions, cached, ctx, node)
 	if err == nil {
-		args, err = e.EvaluateDefaultParameters(selected, args, ctx)
+		args, err = e.evaluateDefaultsInEnv(helper.DeclarationEnv, selected, args, ctx)
 	}
 	if err != nil {
 		if ctx.Exception() != nil {
