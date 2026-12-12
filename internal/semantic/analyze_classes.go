@@ -784,15 +784,15 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 		if declaredCtor != "" && expr.Member.Value != declaredCtor {
 			a.addIdentifierCaseHint(expr.Member, declaredCtor)
 		}
-		// Check if parameterless (auto-invoked when accessed without parentheses)
-		hasParameterless := false
+		// Omitted parentheses also invoke constructors with all arguments defaulted.
+		acceptsNoArguments := false
 		for _, ctor := range constructorOverloads {
-			if len(ctor.Signature.Parameters) == 0 {
-				hasParameterless = true
+			if requiredParamCount(ctor.Signature) == 0 {
+				acceptsNoArguments = true
 				break
 			}
 		}
-		if hasParameterless {
+		if acceptsNoArguments {
 			if !isMetaclass {
 				a.warnConstructorOnInstance(expr.Member.Pos())
 			}
@@ -807,7 +807,7 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 			}
 			return classType
 		}
-		// Constructor has parameters - return method pointer for deferred invocation
+		// All overloads require arguments. Keep a method pointer for deferred invocation.
 		if len(constructorOverloads) == 1 {
 			return methodPointerFromFunctionType(constructorOverloads[0].Signature)
 		}

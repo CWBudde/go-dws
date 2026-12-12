@@ -499,6 +499,7 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 	}
 
 	leftType := a.analyzeExpression(expr.Left)
+	a.warnAmbiguousSign(expr.Token, nil)
 	if operator == "in" {
 		if leftType == nil {
 			return nil
@@ -1004,8 +1005,22 @@ func expressionStart(expr ast.Expression) token.Position {
 	return expr.Pos()
 }
 
+// DWScript warns at the operator for an infix pair, but at the first
+// operand token after consuming a prefix pair.
+func (a *Analyzer) warnAmbiguousSign(op token.Token, prefixOperand ast.Expression) {
+	if op.Type != token.INC && op.Type != token.DEC {
+		return
+	}
+	pos := op.Pos
+	if prefixOperand != nil {
+		pos = expressionStart(prefixOperand)
+	}
+	a.addWarning(`Operator "%s" is ambiguous [line: %d, column: %d]`, op.Literal, pos.Line, pos.Column)
+}
+
 // analyzeUnaryExpression analyzes a unary expression and returns its type
 func (a *Analyzer) analyzeUnaryExpression(expr *ast.UnaryExpression) types.Type {
+	a.warnAmbiguousSign(expr.Token, expr.Right)
 	// Analyze operand
 	operandType := a.analyzeExpression(expr.Right)
 	if operandType == nil {

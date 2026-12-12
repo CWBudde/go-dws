@@ -59,7 +59,7 @@ func (p *Parser) parseFunctionLocalDeclarations(fn *ast.FunctionDecl) bool {
 					break
 				}
 
-				varDecl := p.parseVarDeclaration()
+				varDecl := p.parseVarDeclaration(true)
 				if varDecl == nil {
 					break
 				}

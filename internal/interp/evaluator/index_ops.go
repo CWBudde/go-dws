@@ -61,9 +61,14 @@ func (e *Evaluator) IndexArray(arr *runtime.ArrayValue, index int, node ast.Node
 	elem := arr.Elements[physicalIndex]
 	if elem == nil {
 		// Return properly typed zero value for uninitialized elements
-		return e.getZeroValueForType(arr.ArrayType.ElementType, ctx)
+		elem = e.getZeroValueForType(arr.ArrayType.ElementType, ctx)
 	}
 
+	// An array of const parameter can borrow a typed array. Its elements
+	// read as Variants inside the callee, without changing caller storage.
+	if expr, ok := node.(*ast.IndexExpression); ok && types.GetUnderlyingType(e.resolvedSemanticType(expr.Left)) == types.ARRAY_OF_CONST {
+		return runtime.BoxVariant(elem)
+	}
 	return elem
 }
 

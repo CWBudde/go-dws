@@ -121,8 +121,9 @@ func (b *ParserBuilder) registerParseFunctions(p *Parser) {
 	p.registerPrefix(lexer.CHAR, func(_ lexer.Token) ast.Expression { return p.parseCharLiteral() })
 
 	// Register prefix parse functions for operators
-	p.registerPrefix(lexer.MINUS, func(_ lexer.Token) ast.Expression { return p.parsePrefixExpression() })
-	p.registerPrefix(lexer.PLUS, func(_ lexer.Token) ast.Expression { return p.parsePrefixExpression() })
+	for _, sign := range []lexer.TokenType{lexer.MINUS, lexer.PLUS, lexer.INC, lexer.DEC} {
+		p.registerPrefix(sign, func(_ lexer.Token) ast.Expression { return p.parsePrefixExpression() })
+	}
 	p.registerPrefix(lexer.NOT, func(_ lexer.Token) ast.Expression { return p.parsePrefixExpression() })
 
 	// Register prefix parse functions for grouping and collections
@@ -160,8 +161,9 @@ func (b *ParserBuilder) registerParseFunctions(p *Parser) {
 
 	// Register infix parse functions for operators
 	p.registerInfix(lexer.QUESTION_QUESTION, func(left ast.Expression, _ lexer.Token) ast.Expression { return p.parseInfixExpression(left) }) // Coalesce: a ?? b
-	p.registerInfix(lexer.PLUS, func(left ast.Expression, _ lexer.Token) ast.Expression { return p.parseInfixExpression(left) })
-	p.registerInfix(lexer.MINUS, func(left ast.Expression, _ lexer.Token) ast.Expression { return p.parseInfixExpression(left) })
+	for _, sign := range []lexer.TokenType{lexer.MINUS, lexer.PLUS, lexer.INC, lexer.DEC} {
+		p.registerInfix(sign, func(left ast.Expression, _ lexer.Token) ast.Expression { return p.parseInfixExpression(left) })
+	}
 	p.registerInfix(lexer.ASTERISK, func(left ast.Expression, _ lexer.Token) ast.Expression { return p.parseInfixExpression(left) })
 	p.registerInfix(lexer.SLASH, func(left ast.Expression, _ lexer.Token) ast.Expression { return p.parseInfixExpression(left) })
 	p.registerInfix(lexer.DIV, func(left ast.Expression, _ lexer.Token) ast.Expression { return p.parseInfixExpression(left) })

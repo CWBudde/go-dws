@@ -46,7 +46,7 @@ func (a *Analyzer) analyzeRegisteredBuiltin(name string, args []ast.Expression, 
 		actual := make([]types.Type, len(analyzedArgs))
 		for index, arg := range analyzedArgs {
 			mark := len(a.errors)
-			actual[index] = a.analyzeExpression(arg)
+			actual[index] = a.analyzeBuiltinArgument(sig, index, arg)
 			a.checkBuiltinVarArgument(sig, diagnosticName, index, arg)
 			if a.checkValuelessBuiltinArgument(sig, index, arg, actual[index], mark) {
 				actual[index] = nil
@@ -56,7 +56,7 @@ func (a *Analyzer) analyzeRegisteredBuiltin(name string, args []ast.Expression, 
 	} else {
 		for index, arg := range analyzedArgs {
 			mark := len(a.errors)
-			actual := a.analyzeExpression(arg)
+			actual := a.analyzeBuiltinArgument(sig, index, arg)
 			a.checkBuiltinVarArgument(sig, diagnosticName, index, arg)
 			if a.checkValuelessBuiltinArgument(sig, index, arg, actual, mark) {
 				continue
@@ -65,6 +65,21 @@ func (a *Analyzer) analyzeRegisteredBuiltin(name string, args []ast.Expression, 
 		}
 	}
 	return result, true
+}
+
+// A bare parameterless routine supplies its result when a builtin needs a
+// value. Preserve explicit addresses and arguments accepted as references.
+func (a *Analyzer) analyzeBuiltinArgument(sig *builtins.FunctionSignature, index int, arg ast.Expression) types.Type {
+	actual := a.analyzeExpression(arg)
+	if !types.IsPointerType(actual) || sig.IsVarParam(index) || sig.AcceptsArgument(index, actual) {
+		return actual
+	}
+	if _, _, result := a.resolveImplicitCall(arg); result != nil && result != types.VOID {
+		a.semanticInfo.SetImplicitCall(arg)
+		a.semanticInfo.SetResolvedType(arg, result)
+		return result
+	}
+	return actual
 }
 
 // checkValuelessBuiltinArgument reports a procedure call passed where a

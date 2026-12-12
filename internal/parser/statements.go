@@ -27,7 +27,7 @@ func (p *Parser) parseDefaultStatementCase(currentToken lexer.Token) ast.Stateme
 		if nextToken.Type == lexer.COLON {
 			// This is a var declaration in a var section
 			// Treat it like "var x: Type;"
-			return p.parseVarDeclaration()
+			return p.parseVarDeclaration(false)
 		}
 
 		return p.parseAssignmentOrExpression()
@@ -77,12 +77,22 @@ func (p *Parser) parseDestructorStatement() ast.Statement {
 // statements are scope-transparent for declarations, so the enum's members stay
 // visible to everything that follows.
 func (p *Parser) parseStatement() ast.Statement {
-	return p.parseStatementInContext(ordinaryRoutineDeclaration)
+	return p.parseStatementInContext(ordinaryRoutineDeclaration, p.inUnitDeclarations)
+}
+
+func isDeclarationStart(kind lexer.TokenType) bool {
+	switch kind {
+	case lexer.TYPE, lexer.PROCEDURE, lexer.FUNCTION, lexer.METHOD, lexer.CLASS,
+		lexer.CONSTRUCTOR, lexer.DESTRUCTOR, lexer.USES, lexer.VAR, lexer.CONST,
+		lexer.RESOURCESTRING, lexer.OPERATOR:
+		return true
+	}
+	return false
 }
 
 // parseStatementInContext supplies a routine declaration context while retaining
 // the common compiler-stop, nil normalization and implicit-type hoisting boundary.
-func (p *Parser) parseStatementInContext(context routineDeclarationContext) ast.Statement {
+func (p *Parser) parseStatementInContext(context routineDeclarationContext, declarationSection bool) ast.Statement {
 	// After a compiler stop upstream has abandoned the compilation: nothing that
 	// follows is read, so nothing that follows is built.
 	if p.stopped() {
@@ -97,14 +107,10 @@ func (p *Parser) parseStatementInContext(context routineDeclarationContext) ast.
 	// including statements inside a misplaced BEGIN block. Routine bodies
 	// and declaration initializers have their own execution context.
 	if p.inUnitDeclarations {
-		switch startToken.Type {
-		case lexer.TYPE, lexer.PROCEDURE, lexer.FUNCTION, lexer.METHOD, lexer.CLASS,
-			lexer.CONSTRUCTOR, lexer.DESTRUCTOR, lexer.USES, lexer.VAR, lexer.CONST,
-			lexer.RESOURCESTRING, lexer.OPERATOR:
+		if isDeclarationStart(startToken.Type) {
 			p.inUnitDeclarations = false
 			defer func() { p.inUnitDeclarations = true }()
-		case lexer.SEMICOLON:
-		default:
+		} else if startToken.Type != lexer.SEMICOLON {
 			p.addError("Unexpected statement", ErrUnitSection)
 		}
 	}
@@ -114,7 +120,7 @@ func (p *Parser) parseStatementInContext(context routineDeclarationContext) ast.
 		(startToken.Type == lexer.FUNCTION || startToken.Type == lexer.PROCEDURE) {
 		stmt = p.parseFunctionDeclarationInContext(context)
 	} else {
-		stmt = p.parseStatementInner()
+		stmt = p.parseStatementInner(declarationSection)
 	}
 
 	// Most statement parsers return a concrete node pointer rather than the
@@ -144,7 +150,7 @@ func (p *Parser) parseStatementInContext(context routineDeclarationContext) ast.
 }
 
 //nolint:gocyclo // Statement dispatcher with many statement types
-func (p *Parser) parseStatementInner() ast.Statement {
+func (p *Parser) parseStatementInner(declarationSection bool) ast.Statement {
 	// As we implement each statement cursor handler, they'll be added here
 
 	currentToken := p.cursor.Current()
@@ -169,7 +175,7 @@ func (p *Parser) parseStatementInner() ast.Statement {
 		return &ast.EmptyStatement{BaseNode: ast.BaseNode{Token: currentToken}}
 
 	case lexer.VAR:
-		return p.parseVarDeclaration()
+		return p.parseVarDeclaration(declarationSection)
 
 	case lexer.CONST:
 		return p.parseConstDeclaration()
@@ -265,13 +271,6 @@ func isAssignmentOperator(t lexer.TokenType) bool {
 // parseAssignmentOrExpression determines if we have an assignment or expression statement.
 // This handles both simple assignments (x := value), compound assignments (x += value),
 // and member assignments (obj.field := value).
-
-// looksLikeVarDeclaration performs lookahead to check if the next tokens form a var declaration.
-// A var declaration pattern is: IDENT followed by either:
-// - COLON (for typed declaration: x : Integer)
-// - COMMA (for multi-var declaration: x, y : Integer)
-// - ASSIGN/EQ when inference is explicitly allowed (block-style var sections)
-// This prevents mis-parsing function calls or assignments as var declarations.
 
 // looksLikeConstDeclaration performs lookahead to check if the next tokens form a const declaration.
 // A const declaration pattern is: IDENT followed by either:
@@ -529,44 +528,20 @@ func (p *Parser) parseBlockClosedBy(closers closerSet) *ast.BlockStatement {
 // ============================================================================
 // ============================================================================
 
-// looksLikeVarDeclaration performs lookahead using cursor to check if
-// the next tokens form a var declaration.
-// A var declaration pattern is: IDENT followed by either:
-// - COLON (for typed declaration: x : Integer)
-// - COMMA (for multi-var declaration: x, y : Integer)
-// This prevents mis-parsing function calls or assignments as var declarations.
+// A typed continuation is unambiguous. In executable code an identifier
+// followed by := or = starts a statement, regardless of whitespace.
 func (p *Parser) looksLikeVarDeclaration(cursor *TokenCursor, allowInferred bool) bool {
-	currentToken := cursor.Current()
-	nextToken := cursor.Peek(1)
-
-	if !p.isIdentifierToken(nextToken.Type) {
+	if !p.isIdentifierToken(cursor.Peek(1).Type) {
 		return false
 	}
-
-	// Check the token after the identifier
-	tokenAfterIdent := cursor.Peek(2)
-
-	// Only accept unambiguous var declaration patterns:
-	// - name : Type         (explicit type - always a declaration)
-	// - name, name2 : Type  (multi-var declaration)
-	if tokenAfterIdent.Type == lexer.COLON || tokenAfterIdent.Type == lexer.COMMA {
+	switch cursor.Peek(2).Type {
+	case lexer.COLON, lexer.COMMA:
 		return true
+	case lexer.ASSIGN, lexer.EQ:
+		return allowInferred
+	default:
+		return false
 	}
-
-	// Allow inferred declarations when we're in a block-style var section,
-	// but ONLY if they're on consecutive lines (no blank lines in between).
-	// A blank line terminates the var section.
-	if allowInferred && (tokenAfterIdent.Type == lexer.ASSIGN || tokenAfterIdent.Type == lexer.EQ) {
-		// Check if there's a line gap between current position and next identifier
-		// If current token is SEMICOLON and next token is on a non-consecutive line, it's not a continuation
-		if currentToken.Type == lexer.SEMICOLON && nextToken.Pos.Line > currentToken.Pos.Line+1 {
-			// Blank line detected - var section ends here
-			return false
-		}
-		return true
-	}
-
-	return false
 }
 
 // looksLikeConstDeclaration performs lookahead using cursor to check if
@@ -597,17 +572,9 @@ func (p *Parser) looksLikeConstDeclaration(cursor *TokenCursor) bool {
 // This function returns a BlockStatement containing all var declarations in the block.
 // PRE: cursor is on VAR token
 // POST: cursor is on last token of last declaration
-func (p *Parser) parseVarDeclaration() ast.Statement {
+func (p *Parser) parseVarDeclaration(allowInferredContinuation bool) ast.Statement {
 	blockToken := p.cursor.Current() // Save the initial VAR token for the block
 	statements := []ast.Statement{}
-
-	// Detect block-style var sections where the 'var' keyword is on its own line.
-	// In that case, allow inferred declarations (:=) in continuation lines.
-	allowInferredContinuation := false
-	if blockToken.Type == lexer.VAR {
-		nextToken := p.cursor.Peek(1)
-		allowInferredContinuation = nextToken.Pos.Line > blockToken.Pos.Line
-	}
 
 	// Parse first var declaration
 	firstStmt := p.parseSingleVarDeclaration()

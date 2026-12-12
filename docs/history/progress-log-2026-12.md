@@ -1469,3 +1469,30 @@ are 1,774/1,795 in scope and 1,774/2,014 overall. The generated visitor
 matched the checked-in file. The full suite passed with
 `go test -timeout 25m ./...`. Targeted race tests including contracts,
 vet on affected packages and changed-line lint also passed.
+
+### Declarations, implicit calls and operators
+
+Five SimpleScripts cases now pass under PLAN §5.2c.
+
+- `func_ptr_property` assigns to the existing variable after a typed declaration.
+  The parser uses the enclosing declaration section to decide whether another
+  inferred declaration may follow. The event fires and the casing hint stays
+  at 33:7. A block test also checks assignment to an outer variable.
+- `default_parameters` invokes a constructor before member access when every
+  parameter has a default. Field reads and method calls see one new instance.
+- `exception_nested_call2` passes the result of `Test1` to `StrToInt`. The
+  exception retains both caller frames. Tests cover explicit addresses,
+  single evaluation and suppression of later arguments on failure.
+- `class_operator3` reads elements through an `array of const` parameter as
+  Variants. The caller retains its typed storage. Ordinary String append
+  still rejects an Integer.
+- `plus_plus_minus_minus` treats paired signs
+  (`++` or `--`) as unary plus or addition. The original tokens give
+  all four warnings their upstream positions. Spaced signs stay separate.
+
+Two comparisons of the Go and CLI runners agreed on all 16 remaining failures
+across 41 in-scope suites. SimpleScripts rose from 431 to 436 of 443. No passes
+were lost. The totals are 1,779/1,795 in scope and 1,779/2,014 overall.
+The full suite passed with `go test -timeout 25m ./...`. Targeted race tests,
+vet on the selected packages and changed-line lint passed. The generated
+visitor matched the checked-in file.
