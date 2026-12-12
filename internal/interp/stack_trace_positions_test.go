@@ -1,6 +1,7 @@
 package interp
 
 import (
+	"fmt"
 	"testing"
 )
 
@@ -15,10 +16,19 @@ import (
 // TestStackTrace_RaiseSiteIsConstructorName pins the raise site to the `Create`
 // identifier rather than the class name or the closing paren.
 func TestStackTrace_RaiseSiteIsConstructorName(t *testing.T) {
-	runScriptTest(t, `
+	for _, tt := range []struct {
+		name, operand string
+		column        int
+	}{
+		{"plain", "Exception.Create('boom!')", 20},
+		{"grouped", "(Exception.Create('boom!'))", 21},
+		{"nested", "((Exception.Create('boom!')))", 22},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			runScriptTest(t, `
 procedure ThisOneBombs;
 begin
-   raise Exception.Create('boom!');
+   raise `+tt.operand+`;
 end;
 
 try
@@ -27,7 +37,9 @@ except
    on E: Exception do
       PrintLn(E.StackTrace);
 end;
-`, "ThisOneBombs [line: 4, column: 20]\n [line: 8, column: 4]")
+`, fmt.Sprintf("ThisOneBombs [line: 4, column: %d]\n [line: 8, column: 4]", tt.column))
+		})
+	}
 }
 
 // TestStackTrace_MethodCallSiteIsMemberName pins a method frame to the member
