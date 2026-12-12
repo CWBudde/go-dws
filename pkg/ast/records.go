@@ -225,8 +225,10 @@ func (pd RecordPropertyDecl) String() string {
 // DWScript syntax: fieldName: value
 // The Name can be nil for positional initialization (not yet implemented).
 type FieldInitializer struct {
-	Value Expression
-	Name  *Identifier
+	// ValueCheckPos is the token following a record field value.
+	ValueCheckPos token.Position
+	Value         Expression
+	Name          *Identifier
 	BaseNode
 }
 
@@ -258,8 +260,11 @@ func (fi *FieldInitializer) String() string {
 //   - const big : TSphere = (cx: 20; cy: 20; cz: 0; r: 20);
 //   - const small : TSphere = (cx: 7; cy: 7; cz: -10; r: 15);
 type RecordLiteralExpression struct {
-	TypeName *Identifier
-	Fields   []*FieldInitializer
+	// Truncated marks a literal interrupted by a compiler stop. Its prefix
+	// can supply diagnostics but cannot define a constant.
+	Truncated bool
+	TypeName  *Identifier
+	Fields    []*FieldInitializer
 	BaseNode
 }
 

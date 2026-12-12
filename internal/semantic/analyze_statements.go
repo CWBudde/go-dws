@@ -75,22 +75,30 @@ func (a *Analyzer) analyzeStatement(stmt ast.Statement) {
 	case *ast.ReturnStatement:
 		a.analyzeReturn(s)
 	case *ast.ClassDecl:
+		a.analyzeTypeAttributes(s.Name)
 		a.analyzeClassDecl(s)
 	case *ast.InterfaceDecl:
+		a.analyzeTypeAttributes(s.Name)
 		a.analyzeInterfaceDecl(s)
 	case *ast.OperatorDecl:
 		a.analyzeOperatorDecl(s)
 	case *ast.EnumDecl:
+		a.analyzeTypeAttributes(s.Name)
 		a.analyzeEnumDecl(s)
 	case *ast.RecordDecl:
+		a.analyzeTypeAttributes(s.Name)
 		a.analyzeRecordDecl(s)
 	case *ast.HelperDecl:
+		a.analyzeTypeAttributes(s.Name)
 		a.analyzeHelperDecl(s)
 	case *ast.SetDecl:
+		a.analyzeTypeAttributes(s.Name)
 		a.analyzeSetDecl(s)
 	case *ast.ArrayDecl:
+		a.analyzeTypeAttributes(s.Name)
 		a.analyzeArrayDecl(s)
 	case *ast.TypeDeclaration:
+		a.analyzeTypeAttributes(s.Name)
 		a.analyzeTypeDeclaration(s)
 	case *ast.RaiseStatement:
 		a.analyzeRaiseStatement(s)
@@ -352,6 +360,18 @@ func (a *Analyzer) analyzeConstDecl(stmt *ast.ConstDecl) {
 			return
 		}
 	}
+	if lit, ok := stmt.Value.(*ast.RecordLiteralExpression); ok && !stmt.IsResourceString {
+		if record, ok := types.GetUnderlyingType(constType).(*types.RecordType); ok && lit.TypeName == nil {
+			value := a.analyzeRecordConstant(lit, record)
+			if !lit.Truncated {
+				a.defineConstant(stmt, constType, value)
+			}
+			return
+		}
+		if lit.Truncated {
+			return
+		}
+	}
 	// Analyze the value expression
 	var valueType = a.analyzeExpressionWithExpectedType(stmt.Value, constType)
 	if valueType == nil {
@@ -387,7 +407,10 @@ func (a *Analyzer) analyzeConstDecl(stmt *ast.ConstDecl) {
 		return
 	}
 
-	// Add constant to symbol table with its compile-time value
+	a.defineConstant(stmt, constType, constValue)
+}
+
+func (a *Analyzer) defineConstant(stmt *ast.ConstDecl, constType types.Type, constValue any) {
 	constant := a.symbols.DefineConst(stmt.Name.Value, constType, constValue, stmt.Name.Token.Pos)
 	constant.isResourceString = stmt.IsResourceString
 	if stmt.IsDeprecated {

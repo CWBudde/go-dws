@@ -194,8 +194,11 @@ func (p *Parser) parseSingleConstDeclaration(isResourceStringSection bool) *ast.
 			stmt.Value = nil
 			return stmt
 		}
-		// A value cut short by a compiler stop: the declaration never existed
-		// upstream, so it is not analysed (const_record4).
+		// An interrupted record literal still owns the diagnostics of the
+		// fields read before the stop. Never register the partial constant.
+		if lit, ok := stmt.Value.(*ast.RecordLiteralExpression); ok && lit.Truncated && stmt.Type != nil {
+			return stmt
+		}
 		return nil
 	}
 

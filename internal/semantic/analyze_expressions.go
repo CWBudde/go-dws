@@ -300,7 +300,7 @@ func (a *Analyzer) analyzeExpressionWithExpectedType(expr ast.Expression, expect
 				// for builtins there. Annotate user-routine references too, so the
 				// evaluator produces a FunctionPointerValue instead of auto-invoking
 				// a parameterless routine (func_ptr1, func_ptr_var_param).
-				resultType := a.resolvePointerRead(e, a.analyzeIdentifier(e), expectedType)
+				resultType := a.resolvePointerRead(e, a.analyzeIdentifierWithExpectedType(e, expectedType), expectedType)
 				if types.IsPointerType(resultType) && a.isTypeMetaValueExpression(e) {
 					a.addStructuredError(NewGenericError(e.Pos(), "Function expected"))
 					return nil

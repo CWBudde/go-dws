@@ -330,6 +330,7 @@ func (a *Analyzer) registerBuiltinExceptionTypes() {
 	objectClass.MethodVisibility[ident.Normalize("ClassName")] = int(ast.VisibilityPublic)
 
 	a.registerBuiltinType("TObject", objectClass)
+	a.registerBuiltinType("TCustomAttribute", types.NewClassType("TCustomAttribute", objectClass))
 
 	// TClass is the built-in metaclass type
 	tclassAlias := &types.TypeAlias{

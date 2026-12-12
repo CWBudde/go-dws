@@ -91,7 +91,7 @@ type SemanticInfo struct {
 	inheritedPropertyReads    map[*InheritedExpression]*InheritedPropertyReadBinding
 	indexedPropertyReads      map[*IndexExpression]*IndexedPropertyReadBinding
 	resolvedIndexedProperties map[*IndexExpression]bool
-	implicitCalls             map[Expression]bool
+	callableReads             map[Expression]callableRead
 	defaultNamespace          map[Expression]bool
 	unitReceivers             map[Expression]string
 	unitRoutines              map[*Identifier]*FunctionDecl
@@ -111,7 +111,7 @@ func NewSemanticInfo() *SemanticInfo {
 		inheritedPropertyReads:    make(map[*InheritedExpression]*InheritedPropertyReadBinding),
 		indexedPropertyReads:      make(map[*IndexExpression]*IndexedPropertyReadBinding),
 		resolvedIndexedProperties: make(map[*IndexExpression]bool),
-		implicitCalls:             make(map[Expression]bool),
+		callableReads:             make(map[Expression]callableRead),
 		defaultNamespace:          make(map[Expression]bool),
 	}
 }
@@ -242,7 +242,7 @@ func (si *SemanticInfo) Clear() {
 	si.inheritedPropertyReads = make(map[*InheritedExpression]*InheritedPropertyReadBinding)
 	si.indexedPropertyReads = make(map[*IndexExpression]*IndexedPropertyReadBinding)
 	si.resolvedIndexedProperties = make(map[*IndexExpression]bool)
-	si.implicitCalls = make(map[Expression]bool)
+	si.callableReads = make(map[Expression]callableRead)
 	si.defaultNamespace = make(map[Expression]bool)
 	si.unitReceivers = nil
 	si.unitRoutines = nil
@@ -277,13 +277,35 @@ func (si *SemanticInfo) SetResolvedType(node Node, typ types.Type) {
 	}
 }
 
+type callableRead uint8
+
+const (
+	implicitCall callableRead = iota + 1
+	methodReference
+)
+
+// SetMethodReference records a method whose receiver must be bound now
+// and whose invocation is deferred until the resulting delegate is called.
+func (si *SemanticInfo) SetMethodReference(id *Identifier) {
+	si.mu.Lock()
+	defer si.mu.Unlock()
+	si.callableReads[id] = methodReference
+}
+
+// IsMethodReference distinguishes a bound method from a factory returning one.
+func (si *SemanticInfo) IsMethodReference(id *Identifier) bool {
+	si.mu.RLock()
+	defer si.mu.RUnlock()
+	return si.callableReads[id] == methodReference
+}
+
 // SetImplicitCall records a deliberate zero-argument call reading for a bare
 // expression. The evaluator must invoke the original callable once and preserve
 // its result, even when the result is itself callable. Set only during analysis.
 func (si *SemanticInfo) SetImplicitCall(expr Expression) {
 	si.mu.Lock()
 	defer si.mu.Unlock()
-	si.implicitCalls[expr] = true
+	si.callableReads[expr] = implicitCall
 }
 
 // IsImplicitCall reports an analyzed call reading, independently of result type.
@@ -291,7 +313,7 @@ func (si *SemanticInfo) SetImplicitCall(expr Expression) {
 func (si *SemanticInfo) IsImplicitCall(expr Expression) bool {
 	si.mu.RLock()
 	defer si.mu.RUnlock()
-	return si.implicitCalls[expr]
+	return si.callableReads[expr] == implicitCall
 }
 
 // SetUnitRoutine binds a call in unit scope. A nil body selects a builtin.

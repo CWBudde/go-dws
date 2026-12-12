@@ -1,6 +1,8 @@
 package semantic
 
 import (
+	"fmt"
+
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
@@ -775,4 +777,50 @@ func (a *Analyzer) checkSetElementBounds(elem ast.Expression, boundsType types.T
 	if ordinal < low || ordinal > high {
 		a.addError("Element is out of set bounds at %s", elem.Pos().String())
 	}
+}
+
+// analyzeRecordConstant mirrors ReadConstRecord. Lookup precedes reading the
+// value, and only an unknown field stops the entire declaration.
+func (a *Analyzer) analyzeRecordConstant(lit *ast.RecordLiteralExpression, record *types.RecordType) map[string]any {
+	a.semanticInfo.SetResolvedType(lit, record)
+	seen := make(map[string]bool)
+	values := make(map[string]any)
+	for _, field := range lit.Fields {
+		name := field.Name.Value
+		key := ident.Normalize(name)
+		expected, found := record.Fields[key]
+		if !found {
+			a.addCompilerStop(NewAccessibleMemberError(field.Name.Pos(), name, record.Name))
+		}
+		a.checkRecordMemberVisibility(record, key, name, field.Name.Pos())
+		if seen[key] {
+			a.addStructuredError(NewGenericError(field.Name.Pos(), "Field has already been set"))
+		}
+		seen[key] = true
+		if nested, ok := field.Value.(*ast.RecordLiteralExpression); ok {
+			if child, ok := types.GetUnderlyingType(expected).(*types.RecordType); ok && nested.TypeName == nil {
+				values[name] = a.analyzeRecordConstant(nested, child)
+				continue
+			}
+		}
+		actual := a.analyzeExpressionWithExpectedType(field.Value, expected)
+		if actual == nil {
+			continue
+		}
+		pos := field.ValueCheckPos
+		if !pos.IsValid() {
+			pos = field.Value.End()
+		}
+		value, err := a.evaluateConstant(field.Value)
+		switch {
+		case err != nil:
+			a.addStructuredError(NewGenericError(pos, "Constant expression expected"))
+		case !a.canAssign(actual, expected):
+			a.addStructuredError(NewGenericError(pos, fmt.Sprintf("Invalid const type %q expected %q",
+				semanticTypeNameForDiagnostic(actual), semanticTypeNameForDiagnostic(expected))))
+		default:
+			values[name] = value
+		}
+	}
+	return values
 }

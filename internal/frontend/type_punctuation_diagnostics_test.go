@@ -81,3 +81,27 @@ func TestCompile_TypeDirectedPunctuationValidControls(t *testing.T) {
 		})
 	}
 }
+
+func TestCompile_RecordConstantFields(t *testing.T) {
+	for _, name := range []string{"const_record2", "const_record3"} {
+		t.Run(name, func(t *testing.T) {
+			assertDiagnostics(t, fixtureSource(t, name+".pas"), "", fixtureExpectation(t, name+".txt"))
+		})
+	}
+	const decl = "type R = record X: Integer; Y: Float; end;\n"
+	t.Run("case insensitive duplicate and unknown member stop", func(t *testing.T) {
+		assertDiagnostics(t, decl+"const C: R = (X: 1; x: 2; Z: Unknown);\nMissing;", "", []string{
+			`Syntax Error: Field has already been set [line: 2, column: 21]`,
+			`Syntax Error: There is no accessible member with name "Z" for type R [line: 2, column: 27]`,
+		})
+	})
+	t.Run("retain completed fields across comments", func(t *testing.T) {
+		assertDiagnostics(t, decl+"const C: R = (X: 2.5 {gap}\n  ; Y);", "", []string{
+			`Syntax Error: Invalid const type "Float" expected "Integer" [line: 3, column: 3]`,
+			`Syntax Error: Colon ":" expected [line: 3, column: 6]`,
+		})
+	})
+	t.Run("alias partial and numeric widening", func(t *testing.T) {
+		assertDiagnostics(t, decl+"type A = R; const C: A = (Y: 3); PrintLn(C.Y);", "", nil)
+	})
+}

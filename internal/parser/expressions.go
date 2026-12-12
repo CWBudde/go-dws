@@ -430,36 +430,7 @@ func (p *Parser) parseGroupedExpression() ast.Expression {
 	nextToken := p.cursor.Peek(1)
 	secondToken := p.cursor.Peek(2)
 	if nextToken.Type == lexer.IDENT && secondToken.Type == lexer.COLON {
-		// Parse record literal inline
-		recordLit := &ast.RecordLiteralExpression{
-			BaseNode: ast.BaseNode{Token: lparenToken},
-			TypeName: nil, // Anonymous record
-			Fields:   []*ast.FieldInitializer{},
-		}
-
-		// Move to first field name
-		p.cursor = p.cursor.Advance()
-
-		// Parse fields in a loop
-		for p.cursor.Current().Type != lexer.RPAREN && p.cursor.Current().Type != lexer.EOF {
-			field := p.parseNamedFieldInitializer()
-			if field == nil {
-				return nil
-			}
-			recordLit.Fields = append(recordLit.Fields, field)
-
-			// Check if we should continue to next field
-			shouldContinue, ok := p.advanceToNextItem(lexer.RPAREN, true)
-			if !ok {
-				return nil
-			}
-			if !shouldContinue {
-				break
-			}
-		}
-
-		recordLit.EndPos = p.cursor.Current().End()
-		return recordLit
+		return p.parseAnonymousRecordLiteral(lparenToken)
 	}
 
 	// Move to first expression
@@ -550,4 +521,35 @@ func (p *Parser) parseGroupedExpression() ast.Expression {
 		Expression: exp,
 	}
 
+}
+
+// parseAnonymousRecordLiteral keeps completed fields for ReadConstRecord
+// diagnostics when a later field or closing parenthesis is malformed.
+func (p *Parser) parseAnonymousRecordLiteral(open lexer.Token) ast.Expression {
+	lit := &ast.RecordLiteralExpression{BaseNode: ast.BaseNode{Token: open}}
+	p.nextToken()
+	for !p.curTokenIs(lexer.RPAREN) && !p.curTokenIs(lexer.EOF) {
+		name := p.cursor.Current()
+		if !p.isMemberNameToken(name.Type) {
+			p.addExpectedStopCurrent(lexer.IDENT)
+			break
+		}
+		if !p.peekTokenIs(lexer.COLON) {
+			p.addExpectedStop(lexer.COLON)
+			break
+		}
+		field := p.parseNamedFieldInitializer()
+		if field == nil || p.stopped() {
+			break
+		}
+		field.ValueCheckPos = p.foundToken().Pos
+		lit.Fields = append(lit.Fields, field)
+		more, ok := p.advanceToNextItem(lexer.RPAREN, true)
+		if !ok || !more {
+			break
+		}
+	}
+	lit.Truncated = p.stopped()
+	lit.EndPos = p.cursor.Current().End()
+	return lit
 }

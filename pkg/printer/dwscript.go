@@ -1469,6 +1469,9 @@ func (p *Printer) printClassOfTypeNode(cotn *ast.ClassOfTypeNode) {
 }
 
 func (p *Printer) printFunctionPointerTypeNode(fptn *ast.FunctionPointerTypeNode) {
+	if fptn.ReferenceToPos.IsValid() {
+		p.write("reference to ")
+	}
 	if fptn.ReturnType != nil {
 		p.write("function")
 	} else {

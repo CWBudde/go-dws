@@ -25,6 +25,21 @@ libraries, COM, databases, …) are in [`out-of-scope.md`](out-of-scope.md); the
   require both to work. The fixture stays scored as a failure. Revisit if the
   project adopts a configurable closure policy.
 
+- **Lambda captures and statement bodies.** `LambdaFail/global_ref`,
+  `no_capture`, `no_local_func` and the first two errors in `invalid_expression`
+  require DWScript's closure restrictions. The pinned compiler checks these
+  when `coAllowClosures` is disabled. go-dws supports
+  [capture by reference](../guide/lambdas.md#closures-and-variable-capture),
+  including mutation and nested capture, as covered by the
+  [execution tests](../../internal/interp/lambda_test.go). Revisit those
+  expectations if a configurable closure policy is adopted. The remaining
+  anonymous function and expression diagnostics in `invalid_expression`
+  are separate gaps.
+  `LambdaFail/no_begin` expects another `end` after a statement lambda
+  containing a `begin … end` block. go-dws also accepts the documented
+  [single-block form](../guide/lambdas.md#procedure-lambda). Revisit if the
+  syntax policy changes. All five failures remain in the score.
+
 - **Helper inheritance.** `helper(ParentHelper) for T` and
   `record helper(ParentHelper) for T` remain supported as deliberate extensions.
   Existing parser and runtime tests cover inherited methods, overrides, properties,

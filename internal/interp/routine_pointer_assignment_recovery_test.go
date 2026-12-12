@@ -253,3 +253,48 @@ procedure Relay(lazy value: Integer); begin Capture(value ?? Fallback()); end;
 		})
 	}
 }
+
+func TestRoutinePointerAssignment_ImplicitMethodProperty(t *testing.T) {
+	t.Run("event fixture", func(t *testing.T) {
+		source, err := os.ReadFile(filepath.Join("..", "..", "testdata", "fixtures", "SimpleScripts", "func_ptr_field_no_param.pas"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertOutput(t, runQuickwinScript(t, string(source)), "passed\n")
+	})
+	for _, suffix := range []string{"", " of object"} {
+		t.Run("deferred call keeps original Self"+suffix, func(t *testing.T) {
+			assertOutput(t, runQuickwinScript(t, fmt.Sprintf(`
+type TCallback = function: Integer%s;
+type TSink = class
+ FCallback: TCallback;
+ property Callback: TCallback read FCallback write FCallback;
+ function ReadValue: Integer;
+ begin Result := FCallback; end;
+end;
+type TSource = class
+ Count: Integer;
+ function Next: Integer;
+ begin Inc(Count); Result := Count; end;
+ function Make: TCallback;
+ begin Inc(Count); Result := Next; end;
+ procedure InstallFactory(sink: TSink);
+ begin sink.Callback := Make; end;
+ procedure Install(sink: TSink);
+ begin sink.Callback := Next; end;
+end;
+var source := new TSource;
+var target := new TSink;
+source.Install(target);
+PrintLn(source.Count);
+source.Count := 10;
+PrintLn(target.ReadValue);
+PrintLn(target.ReadValue);
+PrintLn(source.Count);
+source.InstallFactory(target);
+PrintLn(source.Count);
+PrintLn(target.ReadValue);
+`, suffix)), "0\n11\n12\n12\n13\n14\n")
+		})
+	}
+}

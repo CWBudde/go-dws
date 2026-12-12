@@ -161,6 +161,13 @@ func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext)
 			// Check for method - auto-invoke if parameterless, or create method pointer
 			// Use ObjectValue interface for direct method check
 			if objVal, ok := selfVal.(ObjectValue); ok && objVal.HasMethod(node.Value) {
+				// A checked delegate context binds Self even when this method
+				// takes no arguments. Ordinary value reads still invoke it.
+				if e.engineState != nil && e.engineState.SemanticInfo != nil && e.engineState.SemanticInfo.IsMethodReference(node) {
+					if method := objVal.GetMethodDecl(node.Value); method != nil {
+						return e.createFunctionPointerFromDecl(method, selfVal, ctx)
+					}
+				}
 				// Use InvokeParameterlessMethod with callback pattern
 				if result, invoked := objVal.InvokeParameterlessMethod(node.Value, func(methodDecl *runtime.MethodMetadata) Value {
 					return e.executeObjectMethodDirect(selfVal, methodDecl, nil, node, ctx)

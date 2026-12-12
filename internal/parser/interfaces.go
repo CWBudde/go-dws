@@ -50,7 +50,7 @@ func (p *Parser) parseTypeDeclaration() ast.Statement {
 	// Continue parsing additional type declarations without the 'type' keyword
 	// As long as the next line looks like a type declaration
 	for p.looksLikeTypeDeclaration() {
-		p.cursor = p.cursor.Advance() // move to identifier
+		p.cursor = p.cursor.Advance() // move to attribute or identifier
 		typeStmt := p.parseSingleTypeDeclaration(typeToken)
 		if typeStmt == nil {
 			break
@@ -70,22 +70,13 @@ func (p *Parser) parseTypeDeclaration() ast.Statement {
 	}
 }
 
-// looksLikeTypeDeclaration checks if the current position looks like the start of
-// a type declaration (without the 'type' keyword).
-// Pattern: IDENT EQ (CLASS|INTERFACE|LPAREN|RECORD|SET|ARRAY|ENUM|FUNCTION|PROCEDURE|HELPER|...)
-//
-// This method uses lexer.Peek() to look ahead without modifying parser state.
-// PRE: cursor is SEMICOLON (after previous type decl)
-// POST: cursor is SEMICOLON (after previous type decl)
-
-// looksLikeTypeDeclaration checks if the current position looks like the start of
-// Pattern: IDENT EQ (CLASS|INTERFACE|LPAREN|RECORD|SET|ARRAY|ENUM|FUNCTION|PROCEDURE|HELPER|...)
-// PRE: cursor is on SEMICOLON (after previous type decl)
-// POST: cursor is on SEMICOLON (after previous type decl)
+// looksLikeTypeDeclaration checks for a continuation of a type section
+// after a semicolon. Attributes precede the name and its optional parameters.
 func (p *Parser) looksLikeTypeDeclaration() bool {
-	// After a type declaration, we're typically at a semicolon
-	// The next token should be an identifier (type name)
 	nextToken := p.cursor.Peek(1)
+	if nextToken.Type == lexer.LBRACK {
+		return true
+	}
 	if nextToken.Type != lexer.IDENT {
 		return false
 	}
@@ -96,14 +87,8 @@ func (p *Parser) looksLikeTypeDeclaration() bool {
 	return tokenAfterIdent.Type == lexer.EQ || tokenAfterIdent.Type == lexer.LESS
 }
 
-// parseSingleTypeDeclaration parses a single type declaration.
-// This is the core logic extracted from the original parseTypeDeclaration.
-// Assumes we're already positioned at the identifier (or TYPE token).
-// PRE: cursor is TYPE or type name IDENT
-// POST: cursor is SEMICOLON
-
-// PRE: cursor is at TYPE or type name IDENT
-// POST: cursor is at SEMICOLON
+// parseSingleTypeDeclaration starts on TYPE, an opening attribute bracket,
+// or a type name. A complete declaration ends on its semicolon.
 func (p *Parser) parseSingleTypeDeclaration(typeToken lexer.Token) ast.Statement {
 	builder := p.StartNode()
 
@@ -179,6 +164,20 @@ func (p *Parser) parseSingleTypeDeclaration(typeToken lexer.Token) ast.Statement
 			HighBound:  highBound,
 		}
 		decl, _ := builder.Finish(typeDecl).(*ast.TypeDeclaration)
+		return decl
+	}
+
+	if nextToken.Type == lexer.IDENT && ident.Equal(nextToken.Literal, "reference") {
+		p.nextToken()
+		signature := p.parseReferenceType()
+		if !p.expectPeek(lexer.SEMICOLON) || signature == nil {
+			return nil
+		}
+		decl := &ast.TypeDeclaration{
+			BaseNode: ast.BaseNode{Token: typeToken}, Name: nameIdent,
+			FunctionPointerType: signature, IsFunctionPointer: true,
+		}
+		builder.Finish(decl)
 		return decl
 	}
 
@@ -347,35 +346,34 @@ func (p *Parser) parseGenericConstraints(parameter int) []ast.GenericConstraint 
 	return constraints
 }
 
-// parseTypeNameIdentifier parses the identifier for a type name in a type declaration.
-// This helper function reduces the statement count of parseSingleTypeDeclaration.
-//
-// PRE: cursor is at TYPE token or identifier
-// POST: cursor is at the identifier token
+// parseTypeNameIdentifier retains leading attribute constructors and leaves
+// the cursor on the declared name.
 func (p *Parser) parseTypeNameIdentifier() *ast.Identifier {
-	cursor := p.cursor
-
-	// Check if we're already at the identifier (type section continuation)
-	// or if we need to advance to it (after 'type' keyword)
-	if cursor.Current().Type == lexer.TYPE {
-		// After 'type' keyword, expect identifier next
-		if !p.isIdentifierToken(cursor.Peek(1).Type) {
+	if p.curTokenIs(lexer.TYPE) {
+		if !p.peekTokenIs(lexer.LBRACK) && !p.isIdentifierToken(p.cursor.Peek(1).Type) {
 			p.addExpected(lexer.IDENT)
 			return nil
 		}
-		cursor = cursor.Advance() // move to identifier
-		p.cursor = cursor
-	} else if !p.isIdentifierToken(cursor.Current().Type) {
-		// Should already be at an identifier
+		p.nextToken()
+	}
+	var attributes []ast.Expression
+	for p.curTokenIs(lexer.LBRACK) {
+		attr := p.parseAttribute()
+		if attr == nil {
+			return nil
+		}
+		attributes = append(attributes, attr)
+		p.nextToken()
+	}
+	if !p.isIdentifierToken(p.cursor.Current().Type) {
 		p.addExpectedCurrent(lexer.IDENT)
 		return nil
 	}
-
+	name := p.cursor.Current()
 	return &ast.Identifier{
-		BaseNode: ast.BaseNode{
-			Token: cursor.Current(),
-		},
-		Value: cursor.Current().Literal,
+		BaseNode:   ast.BaseNode{Token: name},
+		Value:      name.Literal,
+		Attributes: attributes,
 	}
 }
 
@@ -644,21 +642,9 @@ func (p *Parser) parseFunctionPointerTypeDeclaration(nameIdent *ast.Identifier, 
 		endToken = p.cursor.Current()
 	}
 
-	// Check for "of object" clause (method pointers)
+	funcPtrType.EndPos = p.endPosFromToken(endToken)
 	if p.peekTokenIs(lexer.OF) {
-		p.nextToken() // move to OF
-		if !p.expectPeek(lexer.OBJECT) {
-			return nil
-		}
-		funcPtrType.OfObject = true
-
-		endToken = p.cursor.Current()
-
-		// EndPos is after "object" token
-		funcPtrType.EndPos = p.endPosFromToken(endToken)
-	} else {
-		// EndPos is after the last significant token (return type, RPAREN, or function/procedure keyword)
-		funcPtrType.EndPos = p.endPosFromToken(endToken)
+		p.parseOfObject(funcPtrType)
 	}
 
 	// Expect semicolon

@@ -25,6 +25,9 @@ type FunctionPointerTypeNode struct {
 	Token      token.Token    // The 'function' or 'procedure' token
 	OfObject   bool           // True for method pointers (procedure/function of object)
 	EndPos     token.Position
+	// ReferenceToPos and OfObjectPos anchor pedantic hints at "to" and "object".
+	ReferenceToPos token.Position
+	OfObjectPos    token.Position
 }
 
 // String returns a string representation of the function pointer type.
@@ -34,6 +37,10 @@ type FunctionPointerTypeNode struct {
 //   - "function(Integer): Boolean of object"
 func (fpt *FunctionPointerTypeNode) String() string {
 	var out bytes.Buffer
+
+	if fpt.ReferenceToPos.IsValid() {
+		out.WriteString("reference to ")
+	}
 
 	// Write function or procedure keyword
 	if fpt.ReturnType == nil {

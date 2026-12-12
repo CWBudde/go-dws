@@ -536,11 +536,26 @@ func (p *Parser) parseClassDeclarationBody(nameIdent *ast.Identifier) *ast.Class
 
 	// Default visibility is public
 	currentVisibility := ast.VisibilityPublic
+	var pendingAttributes []lexer.Token
 
 	for cursor.Current().Type != lexer.END && cursor.Current().Type != lexer.EOF {
 		// Skip semicolons
 		if cursor.Current().Type == lexer.SEMICOLON {
 			cursor = cursor.Advance()
+			p.cursor = cursor
+			continue
+		}
+
+		// A pending attribute without a declaration is diagnosed at class end.
+		if cursor.Current().Type == lexer.LBRACK {
+			p.cursor = cursor
+			open := cursor.Current()
+			if p.parseAttribute() == nil {
+				builder.Finish(classDecl)
+				return classDecl
+			}
+			pendingAttributes = append(pendingAttributes, open)
+			cursor = p.cursor.Advance()
 			p.cursor = cursor
 			continue
 		}
@@ -598,6 +613,9 @@ func (p *Parser) parseClassDeclarationBody(nameIdent *ast.Identifier) *ast.Class
 		return decl
 	}
 
+	for _, open := range pendingAttributes {
+		p.recordError(NewParserError(open.Pos, open.Length(), "Dangling attribute declaration", ErrInvalidSyntax))
+	}
 	classDecl.CompletionPos = cursor.Current().Pos
 
 	// Expect terminating semicolon

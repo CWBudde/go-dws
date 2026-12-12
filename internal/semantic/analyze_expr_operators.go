@@ -70,6 +70,30 @@ func implicitValueContextType(t types.Type) types.Type {
 }
 
 func (a *Analyzer) analyzeIdentifier(identifier *ast.Identifier) types.Type {
+	return a.analyzeIdentifierWithExpectedType(identifier, nil)
+}
+
+// A bare instance method can supply a bound delegate. If only its return
+// type matches, call the factory now even when it returns a method pointer.
+func (a *Analyzer) instanceMethodReadType(id *ast.Identifier, method *types.FunctionType, expected types.Type) types.Type {
+	if len(method.Parameters) > 0 {
+		return methodPointerFromFunctionType(method)
+	}
+	if types.IsPointerType(expected) {
+		pointer := methodPointerFromFunctionType(method)
+		if a.canAssignPointer(pointer, expected) {
+			a.semanticInfo.SetMethodReference(id)
+			return pointer
+		}
+	}
+	if method.ReturnType == nil {
+		return types.VOID
+	}
+	return method.ReturnType
+}
+
+//nolint:gocyclo // Existing identifier lookup chain preserves lexical and member precedence.
+func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier, expected types.Type) types.Type {
 	// Handle built-in type names as type meta-values (e.g., High(Integer), Low(Boolean))
 	switch identifier.Value {
 	case "Integer":
@@ -229,15 +253,7 @@ func (a *Analyzer) analyzeIdentifier(identifier *ast.Identifier) types.Type {
 						}
 						a.recordClassMethodUsage(methodOwner, identifier.Value)
 					}
-					// Parameterless methods: implicit call returning method's return type
-					if len(methodType.Parameters) == 0 {
-						if methodType.ReturnType == nil {
-							return types.VOID
-						}
-						return methodType.ReturnType
-					}
-					// Methods with parameters: return method pointer type
-					return methodPointerFromFunctionType(methodType)
+					return a.instanceMethodReadType(identifier, methodType, expected)
 				}
 
 				// Sibling constructor invoked by bare name from inside a method

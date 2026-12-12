@@ -83,6 +83,10 @@ func (i *Interpreter) registerBuiltinExceptions() {
 	// Use lowercase key for O(1) case-insensitive lookup
 	i.typeSystem.RegisterClass("TObject", objectClass)
 
+	attributeClass := NewClassInfo("TCustomAttribute")
+	attributeClass.SetParentClass(objectClass)
+	i.typeSystem.RegisterClassWithParent("TCustomAttribute", attributeClass, "TObject")
+
 	// Register Exception base class
 	exceptionClass := NewClassInfo("Exception")
 	exceptionClass.Parent = objectClass // Exception inherits from TObject

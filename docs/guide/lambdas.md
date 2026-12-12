@@ -41,7 +41,8 @@ printMessage('Hello!');  // Output: Message: Hello!
 
 ## Shorthand Syntax
 
-For simple expressions, use the arrow `=>` syntax:
+Use `=>` for an expression that returns a value. A call such as `PrintLn(msg)`
+has no result, so use a [procedure body](#procedure-lambda) for it.
 
 ```pascal
 var triple := lambda(x: Integer): Integer => x * 3;

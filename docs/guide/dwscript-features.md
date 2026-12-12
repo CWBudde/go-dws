@@ -84,6 +84,11 @@ still require a body. Interface method headers reject ordinary routine directive
 with an enclosing `END expected` stop; member, forward, external and unit-interface
 bodyless declarations retain their own contexts.
 
+A callable type can use `reference to procedure` or `function: Integer of object`.
+Pedantic diagnostics report both modifiers as legacy. Assigning a compatible
+parameterless instance method to a callback property binds its receiver for
+later invocation. A factory that returns the callback runs at assignment time.
+
 Once a named parameter group has a default, every later group in that
 signature needs one. For example, `procedure P(a: Integer = 1; b: String);`
 reports `Default value required` at the closing parenthesis.
@@ -273,6 +278,10 @@ reference; subsequent reads and writes check its current bounds.
 #### Records
 
 **Test Evidence**: Core tests, class tests
+
+In a record constant such as `const P: TPoint = (X: 2; Y: 3);`, each
+field can be supplied once. Values must be constant and compatible with the
+field type. Omitted fields keep their defaults.
 
 DWScript checks record size at `end`. As an extension, go-dws accepts
 records with only valid methods or static members. A record containing
@@ -962,7 +971,7 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 
 ### Attributes
 
-**Test Evidence**: `AttributesFail/` (suggests attributes exist)
+**Test Evidence**: `AttributesFail/`, `internal/frontend/attribute_diagnostics_test.go`
 
 #### DWScript Features
 - Attribute declarations: `[AttributeName]`
@@ -972,7 +981,10 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 - RTTI access to attributes
 
 #### go-dws Status
-- ⏸️ Attributes/annotations
+- The compiler checks bracketed constructors on type declarations. For
+  example, `[Audit]` can refer to an `AuditAttribute` class derived from
+  `TCustomAttribute`. Missing brackets and dangling attributes are diagnosed.
+- Attribute reflection, member attachment and printer round trips are incomplete.
 
 ---
 

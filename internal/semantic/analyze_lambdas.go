@@ -125,7 +125,7 @@ func (a *Analyzer) analyzeLambdaExpression(expr *ast.LambdaExpression) types.Typ
 	} else {
 		// No explicit return type - infer from body
 		// Note: Inference analyzes the body to determine the type
-		returnType = a.inferReturnTypeFromBody(expr.Body)
+		returnType = a.inferLambdaReturnType(expr, nil)
 		if returnType == nil {
 			a.addError("cannot infer return type for lambda at %s",
 				expr.Token.Pos.String())
@@ -302,7 +302,7 @@ func (a *Analyzer) analyzeLambdaExpressionWithContext(expr *ast.LambdaExpression
 		}
 	} else {
 		// No explicit return type - infer from body
-		returnType = a.inferReturnTypeFromBody(expr.Body)
+		returnType = a.inferLambdaReturnType(expr, expectedFuncType.ReturnType)
 		if returnType == nil {
 			a.addError("cannot infer return type for lambda at %s",
 				expr.Token.Pos.String())
@@ -378,6 +378,21 @@ func (a *Analyzer) analyzeLambdaExpressionWithContext(expr *ast.LambdaExpression
 	a.semanticInfo.SetType(expr, typeAnnotation)
 
 	return resultType
+}
+
+// inferLambdaReturnType distinguishes a statement body from the synthetic
+// return wrapping an arrow expression. ReadLambda rejects the latter when
+// neither the target nor the expression supplies a result.
+func (a *Analyzer) inferLambdaReturnType(expr *ast.LambdaExpression, expected types.Type) types.Type {
+	mark := len(a.errors)
+	result := a.inferReturnTypeFromBody(expr.Body)
+	if expr.IsShorthand && result == types.VOID && (expected == nil || expected == types.VOID) &&
+		!a.errorsSince(mark) && expr.Body != nil && len(expr.Body.Statements) == 1 {
+		if ret, ok := expr.Body.Statements[0].(*ast.ReturnStatement); ok && ret.ReturnValue != nil {
+			a.addStructuredError(NewGenericError(expressionStart(ret.ReturnValue), `Unexpected "=>" for a lambda statement`))
+		}
+	}
+	return result
 }
 
 // inferReturnTypeFromBody attempts to infer the return type from a lambda body

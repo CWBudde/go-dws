@@ -50,6 +50,9 @@ func (p *Parser) parseTypeExpressionInner() ast.TypeExpression {
 
 	switch currentToken.Type {
 	case lexer.IDENT:
+		if ident.Equal(currentToken.Literal, "reference") && p.peekTokenIs(lexer.TO) {
+			return p.parseReferenceType()
+		}
 		if isKnownUnitPrefixName(currentToken.Literal) && cursor.Peek(1).Type == lexer.SEMICOLON {
 			cursor = cursor.Advance()
 			p.cursor = cursor
@@ -404,29 +407,54 @@ func (p *Parser) parseFunctionPointerType() *ast.FunctionPointerTypeNode {
 	// Callable type nodes store EndPos directly rather than embedding BaseNode.
 	funcPtrType.EndPos = p.endPosFromToken(cursor.Current())
 
-	// Check for "of object" clause (method pointers)
-	if cursor.Peek(1).Type == lexer.OF {
-		cursor = cursor.Advance() // move to OF
-		if cursor.Peek(1).Type != lexer.OBJECT {
-			p.addError("expected 'object' after 'of' in function pointer type", ErrUnexpectedToken)
-			return nil
-		}
-		cursor = cursor.Advance() // move to OBJECT
-		p.cursor = cursor
-		funcPtrType.OfObject = true
-		funcPtrType.EndPos = p.endPosFromToken(cursor.Current())
-		// EndPos is after "object" token
-		result, _ := builder.Finish(funcPtrType).(*ast.FunctionPointerTypeNode)
-		return result
-	} else if funcPtrType.ReturnType != nil {
-		// EndPos is after return type for functions
-		result, _ := builder.FinishWithNode(funcPtrType, funcPtrType.ReturnType).(*ast.FunctionPointerTypeNode)
-		return result
-	} else {
-		// EndPos is after closing paren (if present) or function/procedure keyword
-		result, _ := builder.FinishWithToken(funcPtrType, endToken).(*ast.FunctionPointerTypeNode)
-		return result
+	switch {
+	case p.peekTokenIs(lexer.OF):
+		p.parseOfObject(funcPtrType)
+		builder.Finish(funcPtrType)
+	case funcPtrType.ReturnType != nil:
+		builder.FinishWithNode(funcPtrType, funcPtrType.ReturnType)
+	default:
+		builder.FinishWithToken(funcPtrType, endToken)
 	}
+	return funcPtrType
+}
+
+// parseOfObject handles the suffix of both inline and declared signatures.
+func (p *Parser) parseOfObject(node *ast.FunctionPointerTypeNode) {
+	p.nextToken()
+	if !p.peekTokenIs(lexer.OBJECT) {
+		found := p.foundToken()
+		p.addParserErrorAt(found.Pos, found.Length(), "OF OBJECT expected", ErrUnexpectedToken)
+		return
+	}
+	p.nextToken()
+	node.OfObject = true
+	node.OfObjectPos = p.cursor.Current().Pos
+	node.EndPos = p.endPosFromToken(p.cursor.Current())
+}
+
+// parseReferenceType reads the contextual reference prefix without reserving
+// the identifier in expressions. The signature still owns its nested types.
+func (p *Parser) parseReferenceType() *ast.FunctionPointerTypeNode {
+	var to lexer.Position
+	if p.peekTokenIs(lexer.TO) {
+		p.nextToken()
+		to = p.cursor.Current().Pos
+	} else {
+		p.addExpected(lexer.TO)
+	}
+	if !p.peekTokenIs(lexer.FUNCTION) && !p.peekTokenIs(lexer.PROCEDURE) {
+		found := p.foundToken()
+		p.addParserErrorAt(found.Pos, found.Length(), "PROCEDURE or FUNCTION expected", ErrUnexpectedToken)
+		p.addParserErrorAt(found.Pos, found.Length(), "Function type expected", ErrUnexpectedToken)
+		return nil
+	}
+	p.nextToken()
+	node := p.parseFunctionPointerType()
+	if node != nil {
+		node.ReferenceToPos = to
+	}
+	return node
 }
 
 // A dimension uses either a range or a bounded index type. In a list,

@@ -685,6 +685,11 @@ func walkHelperDecl(n *HelperDecl, v Visitor) {
 
 // walkIdentifier walks an Identifier node
 func walkIdentifier(n *Identifier, v Visitor) {
+	for _, item := range n.Attributes {
+		if item != nil {
+			Walk(v, item)
+		}
+	}
 	for _, item := range n.TypeArgs {
 		if item != nil {
 			Walk(v, item)

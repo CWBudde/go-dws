@@ -90,8 +90,10 @@ func (p *Program) End() token.Position {
 // stays the base name until the monomorphizer replaces it with the mangled
 // specialization name and clears TypeArgs.
 type Identifier struct {
-	Value    string
-	TypeArgs []TypeExpression
+	// Attributes holds the constructor expressions preceding a declared type name.
+	Attributes []Expression
+	Value      string
+	TypeArgs   []TypeExpression
 	BaseNode
 	// NextTokenPos is the parser's lookahead anchor for symbol-directed punctuation.
 	// At EOF it points to the last real token. Programmatically built nodes may omit it.

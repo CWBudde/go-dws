@@ -777,3 +777,43 @@ The full Go suite passed. Vet and race checks passed for the frontend,
 parser, generics, evaluator, semantic analyzer, types, AST, embedding API
 and printer. The membership execution tests also passed under the race
 detector. Changed-line lint reported zero issues.
+
+## Record constants, attributes and callable values
+
+- The parser retains completed record fields before a stop. The analyzer
+  checks each field in order and never registers a truncated constant.
+  `const_record2` reports a duplicate before stopping on the unknown field.
+  `const_record3` retains two errors before the missing colon. The
+  [frontend tests](../../internal/frontend/type_punctuation_diagnostics_test.go)
+  cover aliases, partial constants, numeric widening and intervening comments.
+- AttributesFail reached 2/2. Type declarations accept successive bracketed
+  constructors and abbreviated attribute names. The analyzer and runtime
+  register `TCustomAttribute`. Missing brackets report at the opening
+  bracket and dangling class attributes remain visible. These checks cover
+  [declaration diagnostics](../../internal/frontend/attribute_diagnostics_test.go).
+  Member attachment, reflection and printer support remain incomplete.
+- `legacy_proc_of_object` matches all nine diagnostics. The parser reads
+  `reference to` in callable type declarations and records the positions of
+  both legacy modifiers. The frontend emits their hints in source order at
+  the pedantic level.
+- `SimpleScripts/func_ptr_field_no_param` now prints `passed` with its four
+  expected hints. Semantic metadata distinguishes a bound method from a
+  zero-argument call. [Execution tests](../../internal/interp/routine_pointer_assignment_recovery_test.go)
+  verify the receiver survives assignment and a callback factory runs once
+  at assignment time for ordinary and `of object` signatures.
+- `LambdaFail/no_arrow` rejects a procedure call used as an arrow expression.
+  All six LambdaPass cases still pass. The five remaining LambdaFail scripts
+  stay scored, including the [documented extensions](../decisions/known-divergences.md#supported-extensions)
+  for statement blocks, captures and local delegates. `invalid_expression`
+  also needs anonymous function declarations and expression recovery.
+
+Two final comparisons agreed on all 135 remaining in-scope failures. Seven
+fixtures gained passes and none regressed. All 41 category floors matched.
+FailureScripts reached 461/529 and SimpleScripts reached 404/443. The totals
+are 1,660/1,795 in scope and 1,660/2,014 across the full scored corpus.
+
+The full Go suite passed. Vet and race checks passed for the frontend,
+parser, generics, evaluator, semantic analyzer, types, AST, embedding API
+and printer. The routine pointer, closure and lambda interpreter tests
+passed under the race detector. Changed-line lint found zero issues.
+The existing identifier lookup chain has a documented complexity exemption.

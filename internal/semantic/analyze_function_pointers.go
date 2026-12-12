@@ -73,6 +73,10 @@ func (a *Analyzer) analyzeFunctionPointerTypeDeclaration(decl *ast.TypeDeclarati
 // and method ownership on its own AST node. Named declarations add identity and
 // registration only after this shared construction.
 func (a *Analyzer) resolveFunctionPointerTypeNode(node *ast.FunctionPointerTypeNode) (types.Type, error) {
+	first := a.semanticInfo.GetResolvedType(node) == nil
+	if first {
+		a.hintLegacyCallableModifier(node.ReferenceToPos, "REFERENCE TO")
+	}
 	params := make([]types.Type, 0, len(node.Parameters))
 	for _, param := range node.Parameters {
 		paramType, err := a.resolveTypeExpression(param.Type)
@@ -94,6 +98,9 @@ func (a *Analyzer) resolveFunctionPointerTypeNode(node *ast.FunctionPointerTypeN
 	signature := types.NewFunctionPointerType(params, result)
 	setPointerParameterModifiers(signature, node.Parameters)
 	if node.OfObject {
+		if first {
+			a.hintLegacyCallableModifier(node.OfObjectPos, "OF OBJECT")
+		}
 		return &types.MethodPointerType{FunctionPointerType: *signature, OfObject: true}, nil
 	}
 	return signature, nil
@@ -719,5 +726,11 @@ func setPointerParameterModifiers(pointer *types.FunctionPointerType, params []*
 		pointer.VarParams[i] = param.ByRef
 		pointer.ConstParams[i] = param.IsConst
 		pointer.LazyParams[i] = param.IsLazy
+	}
+}
+
+func (a *Analyzer) hintLegacyCallableModifier(pos token.Position, name string) {
+	if pos.IsValid() && a.hintsLevelAt(pos) >= HintsLevelPedantic {
+		a.addHintAt(pos, "%s modifier is legacy and ignored [line: %d, column: %d]", name, pos.Line, pos.Column)
 	}
 }

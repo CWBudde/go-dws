@@ -8,33 +8,33 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Check lambda body syntax (4.5).** Compare the statement and expression
-   forms in `LambdaFail/no_arrow` and `no_begin`. Both currently produce no
-   diagnostics. Preserve valid expression lambdas.
-2. **Check record constants (2.3).** In `const_record2`, diagnose duplicate
-   fields before unknown members. In `const_record3`, retain earlier constant
-   and type errors before the missing colon.
+1. **Validate helper targets (2.3 and 4.3).** Parse `interface helper for T`,
+   keep the position of `for` and check the target type in `mixed_helper`
+   and `helper_of_delegate`. Preserve the supported parent-helper extension.
+2. **Check helper parameters and type names (4.3).** Compare the five
+   diagnostics in `function_helper` and the three invalid type uses in
+   `helper_as_type`. Keep all passing HelpersFail and HelpersPass cases.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,653 of 1,795** scored in-scope fixtures, with 142 failures
+Both runners agree on **1,660 of 1,795** scored in-scope fixtures, with 135 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 196 new passes since the trailing comma fix and no lost passes.
-The combined pass rate has reached 90%. Seven suites remain below 90% individually.
+found 203 new passes since the trailing comma fix and no lost passes.
+The combined pass rate has reached 90%. Six suites remain below 90% individually.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 458 / 529 | 19 | 71 |
+| FailureScripts | 461 / 529 | 16 | 68 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | Memory | 7 / 13 | 5 | 6 |
 | ArrayPass | 109 / 115 | 0 | 6 |
-| SimpleScripts | 403 / 443 | 0 | 40 |
+| SimpleScripts | 404 / 443 | 0 | 39 |
 
-Five `*Fail` suites still have failures (4.3–4.5). They need 17 of their 19 failures
-fixed to reach 90% in each. Across all categories that means **41 additional stable
+Four `*Fail` suites still have failures (4.3–4.5). They need 14 of their 16 failures
+fixed to reach 90% in each. Across all categories that means **35 additional stable
 passes** in the right suites. Exact diagnostic parity remains a separate goal.
 
-Of **90** compile-only failures, 6 differ by one line and 14 produce no diagnostics.
+Of **84** compile-only failures, 5 differ by one line and 13 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -337,12 +337,13 @@ Both runners confirm twelve gains from [#472](https://github.com/CWBudde/go-dws/
 - [x] Preserve the lookahead after a local class or record name and stop at
   the missing dot ([`method_implem6`](docs/history/progress-log-2026-12.md#method-headers-and-local-delegates)).
 
-- [ ] `Field has already been set` (`const_record2`, 3) and `Constant expression expected`
-  (`const_record3`, 3) in record constants.
-- [ ] Attribute `"]"` anchored at the `[`, plus `Dangling attribute declaration`
-  (`attribute_incorrect2`, 3).
+- [x] [Check record constants](docs/history/progress-log-2026-12.md#record-constants-attributes-and-callable-values).
+  Keep duplicate and constant-field errors before the first unknown member
+  or missing colon (`const_record2`, `const_record3`).
+- [x] Anchor a missing attribute bracket at `[` and report dangling
+  attributes (`attribute_incorrect2`).
 - [ ] `interface helper for T` (`HelpersFail/mixed_helper`, 3; together with 4.3).
-- [ ] `OF OBJECT expected` and legacy hints (`legacy_proc_of_object`, 9).
+- [x] Match the nine errors and pedantic hints in `legacy_proc_of_object`.
 
 ### 2.4 Parked: no fixture demands it
 
@@ -440,7 +441,7 @@ single-fixture work; the per-suite list is in
 
 - [ ] Retain the `for` token on `ast.HelperDecl` and check helper kinds. Verify all five
   anchors across `helper_of_delegate` and `mixed_helper` (the latter needs 2.3).
-- [ ] Check `Parameters expected` in `function_helper` and both invalid type uses
+- [ ] Check `Parameters expected` in `function_helper` and all three invalid type uses
   in `helper_as_type`. Keep `helper_error2` passing.
 
 ### 4.4 Other FailureScripts validations — S each
@@ -491,15 +492,20 @@ its checkbox at zero failures. Reuse earlier fixes before adding suite-specific 
 - [x] Widen mixed JSON coalescing to Variant (`JSONConnectorFail/coalesce_typ`).
 - [ ] JSONConnectorFail (5). Check method signatures in `add_error` and `parameters_check`
   separately from `create_static`, `extend` and `plus_assign_field`.
-- [ ] LambdaFail (6). Separate `no_arrow` and `no_begin` from capture and scope checks.
+- [x] Reject a valueless arrow expression in `LambdaFail/no_arrow`. All six
+  LambdaPass controls still pass.
+- [ ] ⏸️ LambdaFail (5). The [supported lambda forms](docs/decisions/known-divergences.md#supported-extensions)
+  conflict with `no_begin`, `global_ref`, `no_capture`, `no_local_func` and the
+  capture errors in `invalid_expression`. Keep them scored. The latter also
+  needs anonymous function syntax before its final malformed expression.
 - [x] [OperatorOverloadFail passes 6/6](docs/history/progress-log-2026-12.md#static-bounds-inference-and-operator-scope).
   Recover missing bindings in `operator_overload5` and check duplicate signatures
   in their declaring scope in `operator_overload6`.
 - [x] Check key types for `AssociativeFail/delete`.
 - [x] AssociativeFail passes 4/4. Keep the invalid bound at the comma and
   the expression stop at the closing bracket (`syntax1`).
-- [ ] AttributesFail (2). Check name resolution in `attribute_incorrect1` alongside 2.3's
-  `attribute_incorrect2` recovery.
+- [x] [AttributesFail passes 2/2](docs/history/progress-log-2026-12.md#record-constants-attributes-and-callable-values).
+  Check attribute constructors and inheritance, then recover malformed declarations.
 - [x] InnerClassesFail complete (`sub_outside_scope`, 1.8).
 
 ---
@@ -528,7 +534,7 @@ records the final ten cases and repeat checks.
 - [ ] Trace runtime element typing in `array_of_metaclass` and write-only property
   handling in `array_properties2` (after 2.2).
 
-### 5.2c SimpleScripts — 40 failures
+### 5.2c SimpleScripts — 39 failures
 
 - [x] Preserve the blank line in `print_multi_args` and allow `Index` as a loop variable
   in `static_class_array`.
@@ -544,9 +550,11 @@ records the final ten cases and repeat checks.
   `class_var_as_prop` and `class_property`. Separate parsing in `property_of_as` from
   receiver and name lookup in `property_sub_default`, `method_with_name_of_prop`
   and `var_param_rec_method`.
+- [x] Preserve the bound receiver when assigning a parameterless method to a
+  callable property (`func_ptr_field_no_param`). Invoke factories exactly once.
 - [ ] **Callable values.** Investigate invocation before member access or argument
-  checking in `default_parameters` and `exception_nested_call2`. Check operand typing
-  in `func_ptr_field_no_param` and duplicate declarations in `func_ptr_property`.
+  checking in `default_parameters` and `exception_nested_call2`. Check duplicate
+  declarations in `func_ptr_property`.
 - [ ] **Parsing and constants.** Inspect `++` recovery in `plus_plus_minus_minus`, name
   parsing in `ifthenelse_optimize2`, and constant evaluation in `consts_expr`.
   Check `Defined` in `defined` and integer `Low` in `for_step_overflow`.
