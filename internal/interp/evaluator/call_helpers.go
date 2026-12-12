@@ -251,7 +251,7 @@ func (e *Evaluator) executeInheritedCallDirect(self Value, methodName string, ar
 			// currently-executing method, not the receiver's dynamic class
 			// (otherwise a parent method calling `inherited` on a subclass
 			// instance would dispatch back to itself).
-			if parent, known := e.inheritedBaseClass(obj.Class, ctx); known {
+			if parent, known := e.inheritedBaseClass(ctx); known {
 				if parent != nil {
 					// Overload-aware inherited dispatch: when the parent's set has
 					// several overloads (constructors included), select by argument
@@ -290,16 +290,23 @@ func (e *Evaluator) executeInheritedCallDirect(self Value, methodName string, ar
 	}
 
 	if classMeta, ok := self.(ClassMetaValue); ok {
-		classInfo := classMeta.GetClassInfo()
-		if classInfo == nil || classInfo.GetParent() == nil {
+		// Inherited lookup starts above the declaring class. Keep the
+		// original metaclass as Self when invoking the ancestor body.
+		parent, known := e.inheritedBaseClass(ctx)
+		if !known {
+			if classInfo := classMeta.GetClassInfo(); classInfo != nil {
+				parent = classInfo.GetParent()
+			}
+		}
+		if parent == nil {
 			return e.newError(node, "class '%s' has no parent class", classMeta.GetClassName())
 		}
-		methodDecl := classInfo.GetParent().LookupClassMethod(methodName)
+		methodDecl := parent.LookupClassMethod(methodName)
 		if methodDecl == nil {
 			if value := e.inheritedObjectBuiltin(self, methodName, args, node); value != nil {
 				return value
 			}
-			return e.newError(node, "method, property, or field '%s' not found in parent class '%s'", methodName, classInfo.GetParent().GetName())
+			return e.newError(node, "method, property, or field '%s' not found in parent class '%s'", methodName, parent.GetName())
 		}
 		return e.executeClassMethodDirect(classMeta, methodDecl, args, node, ctx)
 	}
@@ -312,12 +319,10 @@ func (e *Evaluator) executeInheritedCallDirect(self Value, methodName string, ar
 // __CurrentMethodClass__). The second result reports whether the defining
 // class was known; when false, callers fall back to legacy dynamic-parent
 // resolution.
-func (e *Evaluator) inheritedBaseClass(dynamicClass runtime.IClassInfo, ctx *ExecutionContext) (runtime.IClassInfo, bool) {
-	if definingRaw, ok := ctx.Env().Get("__CurrentMethodClass__"); ok {
-		if definingName, ok := definingRaw.(*runtime.StringValue); ok {
-			if defining, ok := e.typeSystem.LookupClass(definingName.Value).(runtime.IClassInfo); ok && defining != nil {
-				return defining.GetParent(), true
-			}
+func (e *Evaluator) inheritedBaseClass(ctx *ExecutionContext) (runtime.IClassInfo, bool) {
+	if name := currentMethodClassName(ctx); name != "" {
+		if defining := e.typeSystem.LookupClass(name); defining != nil {
+			return defining.GetParent(), true
 		}
 	}
 	return nil, false
