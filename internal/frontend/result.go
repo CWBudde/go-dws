@@ -117,6 +117,7 @@ type Result struct {
 	Diagnostics              []Diagnostic
 	SemanticAttempted        bool
 	SemanticSuccessful       bool
+	conditionalDefines       []string
 	deferredLexerDiagnostics []Diagnostic
 	deferredUnitForwards     []deferredUnitForwardCheck
 	unitRecovery             map[*units.Unit][]Diagnostic
@@ -269,6 +270,7 @@ func ParseWithOptions(source string, opts Options) *Result {
 
 	return &Result{
 		Program:                  program,
+		conditionalDefines:       l.ConditionalDefines(),
 		Diagnostics:              filterDiagnostics(diags),
 		deferredLexerDiagnostics: deferredLexer,
 	}
@@ -338,6 +340,7 @@ func compileParsedResult(result *Result, source string, opts Options) *Result {
 	safeMonomorphize(result)
 
 	analyzer := semantic.NewAnalyzer()
+	analyzer.GetSemanticInfo().SetConditionalDefines(result.conditionalDefines)
 	analyzer.SetHintsLevel(opts.HintsLevel)
 	analyzer.SetSymbolDictionaryDiagnostics(!opts.DisableSymbolDictionaryDiagnostics)
 	location := opts.Filename

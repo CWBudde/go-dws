@@ -114,8 +114,15 @@ type TChildAlias = TChild;
 			want: []string{`Hint: Empty FOR loop [line: 10, column: 15]`},
 		},
 		{
-			name: "inline variable", element: "TBase", variable: "TChild", header: "for var c in a do ;",
+			name: "inline variable", element: "TBase", variable: "TChild", header: "for var x in a do ;",
 			want: []string{`Hint: Empty FOR loop [line: 10, column: 19]`},
+		},
+		{
+			name: "duplicate inline variable still infers element type", element: "TBase", variable: "TChild", header: "for var c in a do ;",
+			want: []string{
+				`Syntax Error: Name "c" already exists [line: 10, column: 9]`,
+				`Hint: Empty FOR loop [line: 10, column: 19]`,
+			},
 		},
 		{
 			name: "multiline header", element: "TBase", variable: "TChild", header: "for c in a\n    do ;",

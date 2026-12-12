@@ -132,10 +132,6 @@ func (a *Analyzer) analyzeVarDecl(stmt *ast.VarDeclStatement) {
 		if a.rejectResultDeclaration(name) {
 			return
 		}
-		if a.symbols.IsDeclaredInCurrentScope(name.Value) {
-			a.addError("%s", errors.FormatNameAlreadyExists(name.Value, stmt.Token.Pos.Line, stmt.Token.Pos.Column))
-			return
-		}
 	}
 
 	firstName := ""
@@ -275,6 +271,11 @@ func (a *Analyzer) analyzeVarDecl(stmt *ast.VarDeclStatement) {
 			pos := name.Token.Pos
 			pos.Column += len(name.Value) + 1
 			a.addStructuredError(NewStaticClassNoInstancesError(pos, classType.Name))
+		}
+		// CreateDataSymbol checks each name after the initializer, then
+		// registers it even after a collision so later lookups can recover.
+		if a.symbols.IsDeclaredInCurrentScope(name.Value) {
+			a.addStructuredError(NewGenericError(name.Pos(), fmt.Sprintf(`Name "%s" already exists`, name.Value)))
 		}
 		a.symbols.Define(name.Value, varType, name.Token.Pos)
 		// CreateNamedVarDeclExpr records the initializer as a reference,

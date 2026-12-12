@@ -1351,7 +1351,7 @@ distinctions.
 Unlike a failed `{$INCLUDE}`, these do not block semantic analysis: the source before a
 `{$FATAL}` parsed correctly, so its errors are still reported alongside the fatal.
 
-### `Declared()` and `ConditionalDefined()`
+### `Declared()`, `Defined()` and `ConditionalDefined()`
 
 `Declared('Name')` is a compile-time predicate available both as an ordinary expression and
 inside `{$IF}`. It takes a constant string, resolves it case-insensitively, and folds to a
@@ -1361,10 +1361,16 @@ through the helped type. Bare member names do not resolve: a record field `Dummy
 `Declared('dummy')` true. A non-String argument reports `String expected`, and a non-constant
 argument inside `{$IF}` reports `Constant expression expected`.
 
-`Defined('X')` is different and narrower: it asks only whether `X` is a `{$DEFINE}` symbol.
-`dwscript run --define X script.dws` adds that symbol before scanning both the script and
-its imported units; repeat `--define` for additional symbols.
+In a script, `Defined(value)` returns false for an unassigned or cleared
+Variant. An assigned value, including `Null`, returns true.
 
-Two limitations: `ConditionalDefined()` always folds to `False` because `{$DEFINE}` symbols are
-not reachable from the analyzer, and inside `{$IF}` the set of declared names comes from a
-forward-only scan of the token stream, so it sees only what precedes the directive.
+Inside `{$IF}`, `Defined('X')` checks the conditional symbols in effect at
+that point. In a script, `ConditionalDefined('X')` checks the final symbol
+set, so a later `{$UNDEF X}` makes even an earlier call return false.
+The argument can also be a String variable. A non-String argument reports
+`String expected`.
+
+`dwscript run --define X script.dws` supplies that symbol before scanning
+the script and its imported units. Repeat `--define` for additional symbols.
+Inside `{$IF}`, declared names still come from a forward-only scan of the
+token stream, so only names preceding the directive are visible.

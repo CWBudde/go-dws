@@ -725,6 +725,8 @@ func RegisterVariantFunctions(r *Registry) {
 		Sig([]types.Type{V}, I))
 	r.RegisterWithSignature("VarIsNull", VarIsNull, CategoryVariant, "Checks if Variant holds the Null value",
 		Sig([]types.Type{V}, B).WithConstraints(autoBoxedVariantParameter))
+	r.RegisterWithSignature("Defined", Defined, CategoryVariant, "Checks whether a value is assigned, including Null",
+		Sig([]types.Type{V}, B).WithConstraints(autoBoxedVariantParameter))
 	r.RegisterWithSignature("VarIsEmpty", VarIsEmpty, CategoryVariant, "Checks if Variant is empty (unassigned)",
 		Sig([]types.Type{V}, B).WithConstraints(autoBoxedVariantParameter))
 	r.RegisterWithSignature("VarIsClear", VarIsClear, CategoryVariant, "Checks if Variant is cleared (alias for VarIsEmpty)",

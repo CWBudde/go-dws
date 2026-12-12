@@ -4,6 +4,7 @@ import (
 	"sync"
 
 	"github.com/cwbudde/go-dws/internal/types"
+	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
 // ============================================================================
@@ -86,6 +87,7 @@ type SemanticInfo struct {
 	helperReceivers           map[*Identifier]types.Type
 	resolvedTypes             map[Node]types.Type
 	types                     map[Expression]*TypeAnnotation
+	conditionalDefines        map[string]struct{}
 	foldedPredicates          map[*Identifier]bool
 	propertyReads             map[Expression]*PropertyReadBinding
 	implicitRecordWriters     map[*Identifier]*types.RecordPropertyInfo
@@ -176,6 +178,24 @@ func (si *SemanticInfo) FoldedPredicate(ident *Identifier) (bool, bool) {
 	return value, ok
 }
 
+// SetConditionalDefines installs the final conditional symbols for the program.
+func (si *SemanticInfo) SetConditionalDefines(names []string) {
+	si.mu.Lock()
+	defer si.mu.Unlock()
+	si.conditionalDefines = make(map[string]struct{}, len(names))
+	for _, name := range names {
+		si.conditionalDefines[ident.Normalize(name)] = struct{}{}
+	}
+}
+
+// ConditionalDefined looks up a symbol in the program's final define set.
+func (si *SemanticInfo) ConditionalDefined(name string) bool {
+	si.mu.RLock()
+	defer si.mu.RUnlock()
+	_, found := si.conditionalDefines[ident.Normalize(name)]
+	return found
+}
+
 // SetFoldedPredicate records the compile-time result of a predicate intrinsic
 // such as Declared or ConditionalDefined. The value is keyed by the callee
 // identifier, which is unique per call site.
@@ -232,6 +252,7 @@ func (si *SemanticInfo) Clear() {
 	si.resolvedTypes = make(map[Node]types.Type)
 	si.enumElements = make(map[Expression]EnumElementBinding)
 	si.types = make(map[Expression]*TypeAnnotation)
+	si.conditionalDefines = nil
 	si.foldedPredicates = make(map[*Identifier]bool)
 	si.propertyReads = make(map[Expression]*PropertyReadBinding)
 	si.resolvedIndexedProperties = make(map[*IndexExpression]bool)

@@ -1248,3 +1248,36 @@ scope and 1,734/2,014 overall.
 
 The full Go suite, targeted race tests and vet passed. Changed-line lint
 reported no issues.
+
+## Constant rounding, loop variables and Defined
+
+Three §5.2c SimpleScripts fixtures and two §4.4 FailureScripts fixtures
+now pass.
+
+- `consts_expr` folds `Trunc(1024 / 5)` to 204 and `Round(1024 / 5)`
+  to 205. Signed Float constants keep their fractional parts until the
+  rounding operation. Ties round to even as they do at runtime. Integer
+  operands retain full precision and variables remain invalid in constants.
+- `for_step_overflow` prints all 42 expected lines on the native 64-bit
+  build. An Integer expression supplies its type to `Low` and `High`
+  without running any call used as their operand. Loop ordinals still
+  use native Go integers, so this check does not establish 32-bit behavior.
+- `defined` distinguishes a conditional directive at its source position
+  from the program's final conditional symbols. `ConditionalDefined` can
+  take a literal or a String variable. The CLI returned true for
+  `ConditionalDefined('host')` with `--define HOST`. In script expressions,
+  `Defined` is false for an empty or cleared Variant and true for Null.
+- `var_block1` checks each name when registering its declaration. Recovery
+  retains the new type and position, including the unused-variable hint.
+- `for_var_overwrite1` checks the surrounding scope before introducing
+  the iterator. Tests cover routine boundaries, parameters, nested blocks,
+  numeric loops and `for-in`. The existing class assignment control now
+  uses a fresh loop name and keeps the original duplicate as a separate case.
+
+Both runners agreed twice on all 56 failing names across 41 in-scope
+suites. The CLI reports were identical. FailureScripts advanced to 496/529
+and SimpleScripts to 425/443. No passes were lost. The totals are
+1,739/1,795 in scope and 1,739/2,014 overall.
+
+The full Go suite, targeted race tests and vet passed. Changed-line lint
+reported no issues.

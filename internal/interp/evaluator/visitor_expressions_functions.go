@@ -2,6 +2,7 @@ package evaluator
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/cwbudde/go-dws/internal/builtins"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
@@ -358,7 +359,7 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 	case "divmod":
 		return e.builtinDivMod(node.Arguments, ctx)
 	case "declared", "conditionaldefined":
-		return e.builtinCompileTimePredicate(funcName, node)
+		return e.builtinCompileTimePredicate(funcName, node, ctx)
 	case "tryreadglobalvar":
 		return e.builtinTryReadGlobalVar(node.Arguments, node, ctx)
 	case "readprivatevar":
@@ -383,6 +384,16 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 	// External (Go) functions with potential var parameters
 	if e.ExternalFunctions() != nil && e.ExternalFunctions().Has(funcName.Value) {
 		return e.callExternalFunction(funcName.Value, node.Arguments, node, ctx)
+	}
+
+	// Integer bounds depend only on the argument's static type. Even a
+	// function call supplying that type must not run.
+	if (funcNameLower == "low" || funcNameLower == "high") && len(node.Arguments) == 1 &&
+		types.GetUnderlyingType(e.resolvedSemanticType(node.Arguments[0])) == types.INTEGER {
+		if funcNameLower == "low" {
+			return &runtime.IntegerValue{Value: math.MinInt64}
+		}
+		return &runtime.IntegerValue{Value: math.MaxInt64}
 	}
 
 	// Default uses the static result type and never evaluates its operand.

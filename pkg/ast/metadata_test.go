@@ -480,3 +480,17 @@ func TestSemanticInfo_MemberSelectionLifetime(t *testing.T) {
 		}
 	}
 }
+
+func TestSemanticInfo_ConditionalDefines(t *testing.T) {
+	info := NewSemanticInfo()
+	names := []string{"Debug"}
+	info.SetConditionalDefines(names)
+	names[0] = "Other"
+	if !info.ConditionalDefined("DEBUG") || info.ConditionalDefined("Other") {
+		t.Fatal("conditional symbol lookup must use a case-insensitive snapshot")
+	}
+	info.Clear()
+	if info.ConditionalDefined("Debug") {
+		t.Fatal("Clear retained a conditional symbol")
+	}
+}

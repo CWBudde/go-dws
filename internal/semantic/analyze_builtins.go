@@ -74,7 +74,7 @@ func (a *Analyzer) isBuiltinFunction(name string) bool {
 		"comparedatetime", "parsejson", "tojson", "tojsonformatted",
 		"jsonhasfield", "jsonkeys", "jsonvalues", "jsonlength",
 		"getstacktrace", "getcallstack",
-		"declared", "conditionaldefined":
+		"declared", "defined", "conditionaldefined":
 		return true
 	default:
 		return false

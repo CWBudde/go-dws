@@ -87,6 +87,16 @@ func (v ifValue) asBool() bool {
 	}
 }
 
+// ConditionalDefines snapshots the active symbols after scanning the source.
+// Unlike a directive, ConditionalDefined reads the final program-wide set.
+func (l *Lexer) ConditionalDefines() []string {
+	names := make([]string, 0, len(l.defines))
+	for name := range l.defines {
+		names = append(names, name)
+	}
+	return names
+}
+
 // isDefined reports whether name is a conditional-compilation symbol, i.e. whether it was
 // introduced by {$DEFINE} (or is one of the built-ins) and not since removed by {$UNDEF}.
 //

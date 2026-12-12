@@ -152,6 +152,15 @@ func VarIsNull(ctx Context, args []Value) Value {
 	return &runtime.BooleanValue{Value: runtime.KindOf(val) == runtime.KindNull}
 }
 
+// Defined reports whether a script value is different from an empty Variant.
+// The preprocessor handles the separate directive form of Defined.
+func Defined(ctx Context, args []Value) Value {
+	if len(args) != 1 {
+		return ctx.NewError("Defined() expects exactly 1 argument, got %d", len(args))
+	}
+	return &runtime.BooleanValue{Value: !isUnassignedVariant(ctx.UnwrapVariant(args[0]))}
+}
+
 // VarIsEmpty checks if a Variant is empty (unassigned).
 // VarIsEmpty(v: Variant): Boolean
 //

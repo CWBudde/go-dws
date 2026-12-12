@@ -144,6 +144,11 @@ Using a global counter inside a routine, a string counter or a type name stops
 compilation at `:=`. A non-integer step such as `step 2.5` reports `Integer expected`
 at the step expression and allows later diagnostics.
 
+An inline loop variable can hide a global inside a routine. Reusing a name
+in the same scope or a parameter name reports a duplicate. A nested block
+can produce an ambiguity hint for an outer local. For an Integer expression,
+`Low` and `High` return the signed 64-bit bounds without evaluating the expression.
+
 `Break` and `Continue` require an enclosing loop within the current routine.
 They can target a loop inside a `finally` block but cannot jump out of that block.
 A procedure may use a bare `Exit`. Only a routine returning a value accepts a result
@@ -1236,6 +1241,9 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 
 #### go-dws Status
 - ✅ Abs, Sqrt, Sin, Cos, Tan, Ln, Exp, Round, Trunc, Random, Randomize
+- Numeric constants support `Trunc`, `Round`, `Ceil` and `Floor`. `Trunc`
+  discards the fractional part toward zero. `Round` rounds ties to the
+  nearest even integer, so `Round(2.5)` is 2 and `Round(3.5)` is 4.
 - ✅ `Abs` of a Variant; `Succ`/`Pred(x, delta)` and `Inc`/`Dec` with Variant deltas; `Haversine` radius; `RandG(mean, stdDev)`
 - ✅ RandomInt, SetRandSeed, RandSeed (deprecated, warns like upstream): the generator is
   DWScript's xorshift64, so a seeded script reproduces upstream's sequence exactly. An unseeded

@@ -20,7 +20,7 @@ const internalUnitName = "Internal"
 // analysis. The folded value is published through the semantic metadata table so
 // the evaluator can return it without repeating the lookup at run time.
 func (a *Analyzer) analyzeDeclared(name string, args []ast.Expression, callExpr *ast.CallExpression) types.Type {
-	literal, ok := a.compileTimeStringArgument(name, args, callExpr)
+	literal, ok := a.predicateStringArgument(name, args, callExpr, true)
 	if !ok {
 		a.foldCompileTimePredicate(callExpr, false)
 		return types.BOOLEAN
@@ -29,25 +29,18 @@ func (a *Analyzer) analyzeDeclared(name string, args []ast.Expression, callExpr 
 	return types.BOOLEAN
 }
 
-// analyzeConditionalDefined analyzes a `ConditionalDefined(s: String): Boolean`
-// call.
-//
-// Limitation: the conditional symbols established by `{$DEFINE}` live in the
-// lexer's preprocessor state, which the analyzer cannot reach. The call is
-// therefore always folded to False. The argument is still validated, so a
-// non-constant or non-String argument is reported exactly as DWScript does.
+// analyzeConditionalDefined folds constant names against the final defines.
+// A dynamic String expression uses the same symbol set during evaluation.
 func (a *Analyzer) analyzeConditionalDefined(name string, args []ast.Expression, callExpr *ast.CallExpression) types.Type {
-	a.compileTimeStringArgument(name, args, callExpr)
-	a.foldCompileTimePredicate(callExpr, false)
+	if literal, ok := a.predicateStringArgument(name, args, callExpr, false); ok {
+		a.foldCompileTimePredicate(callExpr, a.semanticInfo.ConditionalDefined(literal))
+	}
 	return types.BOOLEAN
 }
 
-// compileTimeStringArgument validates the single argument of a compile-time
-// predicate and returns its constant string value.
-//
-// Anything that is not a constant string expression is reported as
-// "String expected" at the argument's own position, matching DWScript.
-func (a *Analyzer) compileTimeStringArgument(name string, args []ast.Expression, callExpr *ast.CallExpression) (string, bool) {
+// predicateStringArgument checks the shared String argument and returns
+// its value when known. Only Declared requires the name at compile time.
+func (a *Analyzer) predicateStringArgument(name string, args []ast.Expression, callExpr *ast.CallExpression, requireConstant bool) (string, bool) {
 	if len(args) != 1 {
 		a.addError("function '%s' expects 1 argument, got %d at %s",
 			name, len(args), callExpr.Token.Pos.String())
@@ -60,11 +53,11 @@ func (a *Analyzer) compileTimeStringArgument(name string, args []ast.Expression,
 	arg := args[0]
 	argType := a.analyzeExpression(arg)
 	literal, ok := a.constantStringValue(arg)
-	if !ok || (argType != nil && !argType.Equals(types.STRING)) {
+	if (requireConstant && !ok) || (argType != nil && !types.GetUnderlyingType(argType).Equals(types.STRING)) {
 		a.addError("String expected at %s", arg.Pos().String())
 		return "", false
 	}
-	return literal, true
+	return literal, ok
 }
 
 // constantStringValue returns the compile-time value of a constant string

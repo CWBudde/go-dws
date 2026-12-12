@@ -95,8 +95,6 @@ fixture, a user report, or an upstream test).
     `")" expected` errors without the compatibility hint, and `t.Prop2(` at EOF reports
     `";" expected` before `")" expected`. The shipped `t.Prop2(;` recovery passes
     (`property_reintroduce1`/`2`).
-- `ConditionalDefined(s)` always folds to `False`: `{$DEFINE}` symbols live in preprocessor state
-  the analyzer cannot reach. Argument validation is complete.
 
 ## Known analyzer limitations
 

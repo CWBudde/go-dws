@@ -79,7 +79,6 @@ func (a *Analyzer) evaluateConstant(expr ast.Expression) (interface{}, error) {
 		return sym.Value, nil
 
 	case *ast.UnaryExpression:
-		// Delegate to evaluateConstantInt for integer unary ops
 		if e.Operator == "-" || e.Operator == "+" {
 			operand, err := a.evaluateConstant(e.Right)
 			if err != nil {
@@ -89,11 +88,18 @@ func (a *Analyzer) evaluateConstant(expr ast.Expression) (interface{}, error) {
 				// A bogus null constant remains constant under an operator.
 				return nil, nil
 			}
-			val, err := a.evaluateConstantInt(expr)
-			if err != nil {
-				return nil, err
+			switch v := operand.(type) {
+			case int:
+				if e.Operator == "-" {
+					return -v, nil
+				}
+				return v, nil
+			case float64:
+				if e.Operator == "-" {
+					return -v, nil
+				}
+				return v, nil
 			}
-			return val, nil
 		}
 		return nil, fmt.Errorf("non-constant unary expression")
 
@@ -430,11 +436,13 @@ func (a *Analyzer) evaluateConstantFunction(call *ast.CallExpression) (interface
 	case "log2":
 		return a.evaluateConstantLog2(call.Arguments)
 	case "floor":
-		return a.evaluateConstantFloor(call.Arguments)
+		return a.foldIntegerResult("Floor", call.Arguments, math.Floor)
 	case "ceil":
-		return a.evaluateConstantCeil(call.Arguments)
+		return a.foldIntegerResult("Ceil", call.Arguments, math.Ceil)
 	case "round":
-		return a.evaluateConstantRound(call.Arguments)
+		return a.foldIntegerResult("Round", call.Arguments, math.RoundToEven)
+	case "trunc":
+		return a.foldIntegerResult("Trunc", call.Arguments, math.Trunc)
 	case "ord":
 		return a.evaluateConstantOrd(call.Arguments)
 	case "chr":
@@ -554,72 +562,23 @@ func (a *Analyzer) evaluateConstantLog2(args []ast.Expression) (interface{}, err
 	return math.Log2(floatVal), nil
 }
 
-// evaluateConstantFloor evaluates Floor() at compile time.
-func (a *Analyzer) evaluateConstantFloor(args []ast.Expression) (interface{}, error) {
+// foldIntegerResult applies a rounding builtin to a numeric constant.
+// Keep integers exact even when their magnitude exceeds float64 precision.
+func (a *Analyzer) foldIntegerResult(name string, args []ast.Expression, round func(float64) float64) (int, error) {
 	if len(args) != 1 {
-		return nil, fmt.Errorf("Floor() expects exactly 1 argument")
+		return 0, fmt.Errorf("%s() expects exactly 1 argument", name)
 	}
-
-	// Evaluate argument
 	val, err := a.evaluateConstant(args[0])
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
-
-	// Convert to float64 and apply floor
 	switch v := val.(type) {
 	case int:
-		return v, nil // Already an integer
+		return v, nil
 	case float64:
-		return int(math.Floor(v)), nil
+		return int(round(v)), nil
 	default:
-		return nil, fmt.Errorf("Floor() expects numeric argument")
-	}
-}
-
-// evaluateConstantCeil evaluates Ceil() at compile time.
-func (a *Analyzer) evaluateConstantCeil(args []ast.Expression) (interface{}, error) {
-	if len(args) != 1 {
-		return nil, fmt.Errorf("Ceil() expects exactly 1 argument")
-	}
-
-	// Evaluate argument
-	val, err := a.evaluateConstant(args[0])
-	if err != nil {
-		return nil, err
-	}
-
-	// Convert to float64 and apply ceil
-	switch v := val.(type) {
-	case int:
-		return v, nil // Already an integer
-	case float64:
-		return int(math.Ceil(v)), nil
-	default:
-		return nil, fmt.Errorf("Ceil() expects numeric argument")
-	}
-}
-
-// evaluateConstantRound evaluates Round() at compile time.
-func (a *Analyzer) evaluateConstantRound(args []ast.Expression) (interface{}, error) {
-	if len(args) != 1 {
-		return nil, fmt.Errorf("Round() expects exactly 1 argument")
-	}
-
-	// Evaluate argument
-	val, err := a.evaluateConstant(args[0])
-	if err != nil {
-		return nil, err
-	}
-
-	// Convert to float64 and apply round
-	switch v := val.(type) {
-	case int:
-		return v, nil // Already an integer
-	case float64:
-		return int(math.Round(v)), nil
-	default:
-		return nil, fmt.Errorf("Round() expects numeric argument")
+		return 0, fmt.Errorf("%s() expects numeric argument", name)
 	}
 }
 

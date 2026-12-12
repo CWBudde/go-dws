@@ -34,6 +34,16 @@ func TestConstantArithmetic_PrecisionAndNumericContracts(t *testing.T) {
 		{float64(1.5), "1 * 1.5"},
 		{float64(9007199254740992), "9007199254740993 + 0.0"},
 		{float64(1.5), "3 / 2"},
+		{int(204), "Trunc(1024 / 5)"},
+		{int(-204), "tRuNc(-(1024 / 5))"},
+		{int(0), "Trunc(-0.75)"},
+		{int(-3), "Trunc(-3.75)"},
+		{int(9007199254740993), "Trunc(9007199254740993)"},
+		{int(2), "Round(2.5)"},
+		{int(-2), "Round(-2.5)"},
+		{int(4), "Round(3.5)"},
+		{int(-4), "Floor(-3.75)"},
+		{int(-3), "Ceil(-3.75)"},
 		{float64(0), "5 mod 2.5"},
 		{float64(1.5), "5.5 mod 2"},
 		{float64(1.5), "5.5 mod 2.0"},
@@ -118,5 +128,12 @@ func TestConstantArithmetic_ZeroAndRejectedOperandContracts(t *testing.T) {
 	analyzer, err := analyzeSource(t, "const C = 5.5 div 2;")
 	if err == nil || !reflect.DeepEqual(analyzer.Errors(), []string{"Syntax Error: Invalid Operands at 1:15"}) {
 		t.Fatalf("mixed Float div diagnostics: %v", analyzer.Errors())
+	}
+}
+
+func TestConstantArithmetic_TruncRejectsVariable(t *testing.T) {
+	analyzer, err := analyzeSource(t, "var v := 3.75; const C = Trunc(v);")
+	if err == nil || !reflect.DeepEqual(analyzer.Errors(), []string{"Constant expression expected at 1:26"}) {
+		t.Fatalf("complete diagnostics: %v", analyzer.Errors())
 	}
 }

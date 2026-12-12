@@ -8,34 +8,35 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Check constant folding (5.2c).** In `consts_expr`, the compiler accepts
-   `Round(X / 5)` but rejects `Trunc(X / 5)`. Verify the two results, 205
-   and 204, and check negative values against runtime truncation.
-2. **Check duplicate variable recovery (4.4).** Start with `var_block1`,
-   where a rejected declaration changes the later assignment diagnostic.
-   Then compare the three scopes in `for_var_overwrite1`.
+1. **Check incomplete loop bodies (4.4).** In `for_var_usage5`, the parser
+   reports a missing block end at `begin`. Preserve the casing hint and
+   loop-variable warning at `inc(i)` before reporting the missing end.
+2. **Check class declaration recovery (4.4).** Start with `missing_class1`.
+   A failed ancestor lookup currently hides a constructor warning and a
+   second unknown name. Then check nested name collisions in
+   `class_duplicate_subtype`.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,734 of 1,795** scored in-scope fixtures, with 61 failures
+Both runners agree on **1,739 of 1,795** scored in-scope fixtures, with 56 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 277 new passes since the trailing comma fix and no lost passes.
-The combined pass rate is 96.6%. Only LambdaFail remains below 90%.
+found 282 new passes since the trailing comma fix and no lost passes.
+The combined pass rate is 96.9%. Only LambdaFail remains below 90%.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 494 / 529 | 0 | 35 |
+| FailureScripts | 496 / 529 | 0 | 33 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | [Memory](docs/history/progress-log-2026-12.md#memory-fixture-host) | 13 / 13 | 0 | 0 |
 | LambdaFail | 1 / 6 | 5 | 5 |
 | ArrayPass | 115 / 115 | 0 | 0 |
-| SimpleScripts | 422 / 443 | 0 | 21 |
+| SimpleScripts | 425 / 443 | 0 | 18 |
 
 LambdaFail needs all five remaining passes to reach 90%. These tests conflict
 with supported language extensions (4.5). Keep them scored while the
 compatibility policy stands. Exact diagnostic parity remains a separate goal.
 
-Of **40** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
+Of **38** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -438,10 +439,16 @@ parameters and helper names used as types.
   `in_operator5`. Preserve the two empty-block hints.
 - [x] Check the two name positions in `nested_type2`. Preserve the
   duplicate type error before the missing name.
-- [ ] Keep both duplicate-name errors in `var_block1`. Resolve the
+- [x] Keep both duplicate-name errors in `var_block1`. Resolve the
   assignment with the recovered types and anchor the unused hint at 5:4.
-- [ ] Distinguish a hidden global, an ambiguous nested local and a duplicate
+- [x] Distinguish a hidden global, an ambiguous nested local and a duplicate
   global loop variable in `for_var_overwrite1`.
+- [ ] Keep the final statement in an unterminated loop body and report
+  the missing block end at the last semicolon in `for_var_usage5`.
+- [ ] Report both unknown class names in `missing_class1`. Preserve the
+  constructor-on-instance warning between them.
+- [ ] Check nested class, field and type names in `class_duplicate_subtype`.
+  Preserve the ambiguity hint before both duplicate-name errors.
 - [x] Check flag values and overflow at the enum element (`enum_scoped2`, `enum_flags_overflow`).
 - [x] Stop label checks for a void selector and report the error at `of` (`case_error6`).
 - [x] Diagnose procedural type calls and empty casts (`func_ptr2`, `invalid_cast` through
@@ -547,7 +554,7 @@ Both runners pass all 115 fixtures. [Grouped assignment targets and indexed
 getters](docs/history/progress-log-2026-12.md#property-writers-and-grouped-receivers)
 close `array_properties2`. See also [array appends and helper receivers](docs/history/progress-log-2026-12.md#array-appends-and-helper-receivers).
 
-### 5.2c SimpleScripts — 21 failures
+### 5.2c SimpleScripts — 18 failures
 
 - [x] Preserve the blank line in `print_multi_args` and allow `Index` as a loop variable
   in `static_class_array`.
@@ -577,11 +584,14 @@ close `array_properties2`. See also [array appends and helper receivers](docs/hi
 - [ ] **Callable values.** Investigate invocation before member access or argument
   checking in `default_parameters` and `exception_nested_call2`. Check duplicate
   declarations in `func_ptr_property`.
-- [ ] Fold `Trunc` for constant numeric arguments in `consts_expr`.
+- [x] [Fold `Trunc`](docs/history/progress-log-2026-12.md#constant-rounding-loop-variables-and-defined) for constant numeric arguments in `consts_expr`.
   Preserve the neighboring `Round` call and reject nonconstant arguments.
 - [ ] Inspect `++` recovery in `plus_plus_minus_minus` and name parsing in
   `ifthenelse_optimize2`.
-- [ ] Check `Defined` in `defined` and integer `Low` in `for_step_overflow`.
+- [x] Distinguish runtime `Defined`, final `ConditionalDefined` and point-of-use
+  `{$IF Defined(...)}` in `defined`.
+- [x] Resolve Integer `Low` and `High` by type in `for_step_overflow`. Verify
+  all 42 iterations and leave the operand unevaluated.
 - [x] Unwrap Variant values in `ord` and round floating-point payloads.
 - [x] Convert numeric Variants at String parameter boundaries in `params_autocast`.
   Keep the original argument numeric for the caller.

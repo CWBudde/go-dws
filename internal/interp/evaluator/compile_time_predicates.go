@@ -3,20 +3,27 @@ package evaluator
 import (
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
-// builtinCompileTimePredicate returns the value the semantic analyzer folded for
-// a compile-time predicate call such as Declared or ConditionalDefined.
-//
-// Those intrinsics answer questions about the compilation itself, so they are
-// resolved during semantic analysis and published per call site through the
-// semantic metadata table. The evaluator only reads the folded answer; without
-// semantic information the call cannot be answered at all.
-func (e *Evaluator) builtinCompileTimePredicate(funcName *ast.Identifier, node ast.Node) Value {
-	if info := e.SemanticInfo(); info != nil {
+// builtinCompileTimePredicate uses the compiler's answer for constant names.
+// Dynamic conditional names are evaluated once, against the same final set.
+func (e *Evaluator) builtinCompileTimePredicate(funcName *ast.Identifier, node *ast.CallExpression, ctx *ExecutionContext) Value {
+	info := e.SemanticInfo()
+	if info != nil {
 		if folded, ok := info.FoldedPredicate(funcName); ok {
 			return &runtime.BooleanValue{Value: folded}
 		}
+	}
+	if info != nil && ident.Equal(funcName.Value, "ConditionalDefined") && len(node.Arguments) == 1 {
+		arg := e.Eval(node.Arguments[0], ctx)
+		if isError(arg) || ctx.Exception() != nil {
+			return arg
+		}
+		if name, ok := arg.(*runtime.StringValue); ok {
+			return &runtime.BooleanValue{Value: info.ConditionalDefined(name.Value)}
+		}
+		return e.newError(node, "String expected")
 	}
 	return e.newError(node, "%s is a compile-time function and requires semantic analysis", funcName.Value)
 }
