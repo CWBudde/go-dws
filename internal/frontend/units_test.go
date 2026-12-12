@@ -27,7 +27,7 @@ func TestCompile_UnitDependencies(t *testing.T) {
 		{"program type error", `uses Numbers; var n: Integer := 'bad';`, "Cannot assign String to Integer"},
 		{"private declaration", `uses Facade; PrintLn(Secret);`, `Unknown name "Secret"`},
 		{"unimported transitive declaration", `uses Facade; PrintLn(Offset);`, `Unknown name "Offset"`},
-		{"missing unit", `uses Missing;`, "cannot load unit"},
+		{"missing unit", `uses Missing;`, `Unknown unit "Missing"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			res := Compile(tc.source, filepath.Join(dir, "Main.pas"), semantic.HintsLevelDisabled)
@@ -223,5 +223,79 @@ func TestCompile_UnitDirectivesCutAtStop(t *testing.T) {
 	got := strings.Join(res.DiagnosticStrings(), "\n")
 	if !strings.Contains(got, "early") || !strings.Contains(got, `"(" expected`) || strings.Contains(got, "late") {
 		t.Fatalf("diagnostics = %s", got)
+	}
+}
+
+func TestCompile_MissingUnitTraversal(t *testing.T) {
+	dir := t.TempDir()
+	for name, source := range map[string]string{
+		"Facade": "unit Facade; interface uses Inner; implementation end.",
+		"Inner":  "unit Inner;\ninterface\nuses Absent; implementation uses Other; end.",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name+".pas"), []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res := Compile("uses Facade, Dummy;", filepath.Join(dir, "Main.dws"), semantic.HintsLevelDisabled)
+	want := `Syntax Error: Unit "Absent" referenced in unit "Inner" not found [line: 3, column: 6, file: Inner]
+Syntax Error: Unit "Other" referenced in unit "Inner" not found [line: 3, column: 34, file: Inner]
+Syntax Error: Unknown unit "Dummy" [line: 1, column: 14]`
+	if got := strings.Join(res.DiagnosticStrings(), "\n"); got != want || res.SemanticSuccessful {
+		t.Errorf("missing import diagnostics:\n%s", got)
+	}
+	for _, name := range []string{"inner", "facade"} {
+		if _, ok := res.UnitRegistry.GetUnit(name); ok {
+			t.Errorf("registered incomplete %s", name)
+		}
+		if _, ok := res.UnitRegistry.GetCache().Get(name); ok {
+			t.Errorf("cached incomplete %s", name)
+		}
+	}
+}
+
+func TestCompile_MixedCaseUnitFile(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "overloadA.pas"), []byte("unit OverloadA; interface const Value = 1; implementation end."), 0600); err != nil {
+		t.Fatal(err)
+	}
+	res := Compile("uses OverloadA; PrintLn(Value);", filepath.Join(dir, "Main.dws"), semantic.HintsLevelDisabled)
+	if !res.SemanticSuccessful {
+		t.Fatal(res.DiagnosticStrings())
+	}
+}
+
+func TestCompile_InvalidUnitName(t *testing.T) {
+	for _, source := range []string{"unit foo.+bar;", "uses foo.+bar;"} {
+		res := CompileWithOptions(source, Options{})
+		if got := strings.Join(res.DiagnosticStrings(), "\n"); got != "Syntax Error: Name expected [line: 1, column: 10]" {
+			t.Errorf("%s: %s", source, got)
+		}
+	}
+}
+
+func TestCompile_UnitSearchFailure(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "Broken.pas")
+	if err := os.Symlink(path, path); err != nil {
+		t.Skip(err)
+	}
+	res := Compile("uses Broken;", filepath.Join(dir, "Main.dws"), semantic.HintsLevelDisabled)
+	if got := strings.Join(res.DiagnosticStrings(), "\n"); !strings.Contains(got, "cannot load unit") || strings.Contains(got, "Unknown unit") {
+		t.Fatalf("search failure classified as missing: %s", got)
+	}
+}
+
+func TestCompile_ContextualUnitName(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"Empty", "Lib"} {
+		if err := os.WriteFile(filepath.Join(dir, name+".pas"), []byte("unit "+name+";"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, source := range []string{"uses Empty;", "uses Lib, Empty;"} {
+		res := Compile(source, filepath.Join(dir, "Main.dws"), semantic.HintsLevelDisabled)
+		if !res.SemanticSuccessful || res.HasFatalDiagnostics() {
+			t.Errorf("%s: %v", source, res.DiagnosticStrings())
+		}
 	}
 }

@@ -32,13 +32,19 @@ func (l *Lexer) DirectiveDiagnostics() []LexerError {
 // Parser backtracking can re-lex the same directive, so identical diagnostics at the same
 // position are recorded only once.
 func (l *Lexer) addDirectiveDiagnostic(msg string, pos Position, severity Severity, rendered string) {
+	l.recordDirectiveDiagnostic(LexerError{Message: msg, Pos: pos, Severity: severity, Rendered: rendered, Directive: true})
+}
+
+func (l *Lexer) recordDirectiveDiagnostic(diag LexerError) {
+	if diag.Stop {
+		l.stopped = true
+	}
 	for i := range l.directiveDiags {
 		existing := &l.directiveDiags[i]
-		if existing.Message == msg && existing.Pos.Line == pos.Line && existing.Pos.Column == pos.Column {
+		if existing.Message == diag.Message && existing.Pos.Line == diag.Pos.Line && existing.Pos.Column == diag.Pos.Column {
 			return
 		}
 	}
-	diag := LexerError{Message: msg, Pos: pos, Severity: severity, Rendered: rendered, Directive: true}
 	l.directiveDiags = append(l.directiveDiags, diag)
 	l.errors = append(l.errors, diag)
 }

@@ -1,10 +1,12 @@
 package frontend
 
 import (
+	"errors"
 	"fmt"
 	"runtime/debug"
 	"strings"
 
+	dwserrors "github.com/cwbudde/go-dws/internal/errors"
 	"github.com/cwbudde/go-dws/internal/generics"
 	"github.com/cwbudde/go-dws/internal/semantic"
 	"github.com/cwbudde/go-dws/internal/units"
@@ -78,10 +80,26 @@ func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) err
 		result.Diagnostics = append(result.Diagnostics, Diagnostic{Message: err.Error(), Phase: PhaseSemantic, Severity: SeverityError, Fatal: true})
 		return err
 	}
-	for _, name := range imports {
-		if _, err := registry.LoadUnit(name.Value, nil); err != nil {
+	if err := registry.LoadImports(imports); err != nil {
+		var missing units.MissingImports
+		if !errors.As(err, &missing) {
 			return fail(err)
 		}
+		for _, item := range missing {
+			pos := item.Reference.Pos()
+			message := fmt.Sprintf(`Unknown unit "%s"`, item.Reference.Value)
+			rendered := dwserrors.FormatDWScriptError(message, pos.Line, pos.Column)
+			if item.UnitName != "" {
+				message = fmt.Sprintf(`Unit "%s" referenced in unit "%s" not found`, item.Reference.Value, item.UnitName)
+				rendered = fmt.Sprintf("Syntax Error: %s [line: %d, column: %d, file: %s]", message, pos.Line, pos.Column, item.UnitName)
+			}
+			result.Diagnostics = append(result.Diagnostics, Diagnostic{
+				Message: message, Rendered: rendered, Code: "E_UNIT_MISSING",
+				Phase: PhaseSemantic, Severity: SeverityError, Fatal: true,
+				Line: pos.Line, Column: pos.Column, sourceFile: &item.FilePath,
+			})
+		}
+		return err
 	}
 	order, err := registry.ComputeInitializationOrder()
 	if err != nil {

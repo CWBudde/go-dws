@@ -1712,6 +1712,8 @@ type LexerError struct {
 	// diagnostic where the compiler reached the directive; the go-dws lexer runs
 	// ahead, so the front end needs the origin to restore that order.
 	Directive bool
+	// Stop suppresses deferred semantic checks after a compiler stop in a directive.
+	Stop bool
 }
 
 func (e *LexerError) Error() string {

@@ -209,18 +209,7 @@ func (l *Lexer) reportUnterminatedDirective(raw string, startPos Position) {
 
 	namePos := directiveNameColumn(startPos)
 
-	name := raw
-	argOffset := len(raw)
-	if idx := strings.IndexFunc(raw, func(r rune) bool {
-		return r == ' ' || r == '\t' || r == '\r' || r == '\n'
-	}); idx >= 0 {
-		name = raw[:idx]
-		argOffset = idx
-		for argOffset < len(raw) && (raw[argOffset] == ' ' || raw[argOffset] == '\t') {
-			argOffset++
-		}
-	}
-
+	name, argOffset := splitDirectiveArgument(raw)
 	normalized := ident.Normalize(strings.TrimSpace(name))
 	if normalized == "" {
 		l.addDirectiveDiagnostic(`"}" expected`, namePos, SeverityError, "")
@@ -240,6 +229,22 @@ func (l *Lexer) reportUnterminatedDirective(raw string, startPos Position) {
 		}
 	}
 
+	// ReadInstrSwitch reads an active IF expression before testing its closing
+	// brace. A right parenthesis in operand position stops that read. Inactive
+	// branches skip the expression and still require the brace.
+	if normalized == "if" && !l.isSkippingTokens() {
+		scanner := New(raw)
+		scanner.NextToken() // IF
+		scanner.skipWhitespace()
+		if scanner.ch == ')' {
+			l.recordDirectiveDiagnostic(LexerError{
+				Message: "Expression expected", Pos: directiveTokenPosition(scanner.currentPos(), startPos),
+				Severity: SeverityError, Directive: true, Stop: true,
+			})
+			return
+		}
+	}
+
 	// The brace is expected where the argument starts, or at the switch name when the
 	// directive has no argument.
 	bracePos := namePos
@@ -247,6 +252,22 @@ func (l *Lexer) reportUnterminatedDirective(raw string, startPos Position) {
 		bracePos.Column = namePos.Column + argOffset
 	}
 	l.addDirectiveDiagnostic(`"}" expected`, bracePos, SeverityError, "")
+}
+
+func splitDirectiveArgument(raw string) (string, int) {
+	name := raw
+	argOffset := len(raw)
+	if idx := strings.IndexFunc(raw, func(r rune) bool {
+		return r == ' ' || r == '\t' || r == '\r' || r == '\n'
+	}); idx >= 0 {
+		name = raw[:idx]
+		argOffset = idx
+		for argOffset < len(raw) && (raw[argOffset] == ' ' || raw[argOffset] == '\t') {
+			argOffset++
+		}
+	}
+
+	return name, argOffset
 }
 
 // reportUnbalancedConditionals reports conditional directives still open at end of input.

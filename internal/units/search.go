@@ -1,6 +1,7 @@
 package units
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +10,8 @@ import (
 
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
+
+var errUnitNotFound = errors.New("unit file not found")
 
 // FindUnit searches for a unit file by name in the given search paths.
 // It tries common DWScript file extensions (.dws, .pas) and supports both
@@ -36,92 +39,55 @@ func findUnitExcluding(name string, paths []string, sourceFile string) (string, 
 	sourceFile = absoluteSourcePath(sourceFile)
 	paths = withDefaultPath(paths)
 
-	// Common DWScript file extensions
-	extensions := []string{".dws", ".pas"}
-
-	// Track all attempted paths for error message
-	attempted := []string{}
-
-	// Try each search path
-	for _, searchPath := range paths {
-		// Handle empty path
-		if searchPath == "" {
+	var attempted []string
+	var searchErr error
+	for _, dir := range paths {
+		if dir == "" {
 			continue
 		}
-
-		// Convert to absolute path for consistency
-		absPath, err := filepath.Abs(searchPath)
+		root, err := filepath.Abs(dir)
 		if err != nil {
-			// Skip invalid paths
+			searchErr = err
 			continue
 		}
-
-		// Check if the path exists and is a directory
-		info, err := os.Stat(absPath)
-		if err != nil || !info.IsDir() {
-			// Skip non-existent or non-directory paths
-			continue
-		}
-
-		// Try each extension
-		for _, ext := range extensions {
-			// Build the full file path
-			fileName := name + ext
-			fullPath := filepath.Join(absPath, fileName)
-			attempted = append(attempted, fullPath)
-
-			// Check if file exists
-			if fileExistsExcept(fullPath, sourceFile) {
-				return fullPath, nil
+		// Prefer the exact spelling within each extension. ReadDir returns
+		// sorted names, so mixed-case fallback is deterministic on Unix too.
+		var entries []os.DirEntry
+		for _, ext := range []string{".dws", ".pas"} {
+			filename := name + ext
+			path := filepath.Join(root, filename)
+			attempted = append(attempted, path)
+			if found, err := unitFileExists(path, sourceFile); found {
+				return path, nil
+			} else if err != nil {
+				searchErr = err
 			}
-
-			// Also try with capitalized first letter (common convention)
-			if len(name) > 0 {
-				capitalizedName := strings.ToUpper(name[:1]) + ident.Normalize(name[1:])
-				if capitalizedName != name {
-					capitalizedFileName := capitalizedName + ext
-					capitalizedFullPath := filepath.Join(absPath, capitalizedFileName)
-					attempted = append(attempted, capitalizedFullPath)
-
-					if fileExistsExcept(capitalizedFullPath, sourceFile) {
-						return capitalizedFullPath, nil
+			if entries == nil {
+				entries, err = os.ReadDir(root)
+				if err != nil {
+					if !os.IsNotExist(err) {
+						searchErr = err
 					}
+					continue
 				}
 			}
-
-			// Also try all lowercase (another common convention)
-			lowercaseName := ident.Normalize(name)
-			if lowercaseName != name {
-				lowercaseFileName := lowercaseName + ext
-				lowercaseFullPath := filepath.Join(absPath, lowercaseFileName)
-				attempted = append(attempted, lowercaseFullPath)
-
-				if fileExistsExcept(lowercaseFullPath, sourceFile) {
-					return lowercaseFullPath, nil
+			for _, entry := range entries {
+				if !ident.Equal(entry.Name(), filename) {
+					continue
 				}
-			}
-
-			// Also try all uppercase
-			uppercaseName := strings.ToUpper(name)
-			if uppercaseName != name {
-				uppercaseFileName := uppercaseName + ext
-				uppercaseFullPath := filepath.Join(absPath, uppercaseFileName)
-				attempted = append(attempted, uppercaseFullPath)
-
-				if fileExistsExcept(uppercaseFullPath, sourceFile) {
-					return uppercaseFullPath, nil
+				candidate := filepath.Join(root, entry.Name())
+				if found, err := unitFileExists(candidate, sourceFile); found {
+					return candidate, nil
+				} else if err != nil {
+					searchErr = err
 				}
 			}
 		}
 	}
-
-	// Unit not found in any search path
-	return "", fmt.Errorf(
-		"unit file not found: '%s' (searched %d locations: %s)",
-		name,
-		len(attempted),
-		strings.Join(attempted[:min(5, len(attempted))], ", "), // Show first 5 attempts
-	)
+	if searchErr != nil {
+		return "", searchErr
+	}
+	return "", fmt.Errorf("%w: '%s' (searched %d locations: %s)", errUnitNotFound, name, len(attempted), strings.Join(attempted[:min(5, len(attempted))], ", "))
 }
 
 func withDefaultPath(paths []string) []string {
@@ -142,17 +108,18 @@ func absoluteSourcePath(path string) string {
 	return absolute
 }
 
-func fileExistsExcept(path, excluded string) bool {
-	return path != excluded && fileExists(path)
-}
-
-// fileExists checks if a file exists and is not a directory.
-func fileExists(path string) bool {
-	info, err := os.Stat(path)
-	if err != nil {
-		return false
+func unitFileExists(path, excluded string) (bool, error) {
+	if path == excluded {
+		return false, nil
 	}
-	return !info.IsDir()
+	info, err := os.Stat(path)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return !info.IsDir(), nil
 }
 
 // dirExists checks if a path exists and is a directory.

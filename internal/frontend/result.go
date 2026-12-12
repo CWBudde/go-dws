@@ -555,6 +555,10 @@ func sortDiagnostics(diags []Diagnostic) {
 			return false
 		}
 
+		// A recursive uses traversal interleaves files with unrelated line numbers.
+		if left.Code == "E_UNIT_MISSING" && right.Code == "E_UNIT_MISSING" {
+			return false
+		}
 		leftBucket := diagnosticDeferredBucket(left)
 		rightBucket := diagnosticDeferredBucket(right)
 		if leftBucket != rightBucket {
@@ -816,6 +820,7 @@ func lexerDiagnostics(errs []lexer.LexerError, blocksSemantic bool) []Diagnostic
 		diags = append(diags, Diagnostic{
 			sourceHints:    errs[i].Pos.Hints,
 			lexerDirective: errs[i].Directive,
+			Stop:           errs[i].Stop,
 			Message:        errs[i].Message,
 			Rendered:       errs[i].Rendered,
 			Phase:          PhaseParsing,

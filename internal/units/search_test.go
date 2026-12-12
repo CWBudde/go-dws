@@ -298,7 +298,10 @@ func TestFileExists(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := fileExists(tt.path)
+			result, err := unitFileExists(tt.path, "")
+			if err != nil {
+				t.Fatal(err)
+			}
 			if result != tt.exists {
 				t.Errorf("fileExists(%s) = %v, expected %v", tt.path, result, tt.exists)
 			}

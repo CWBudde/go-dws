@@ -1,6 +1,7 @@
 package units
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -195,44 +196,26 @@ func (r *UnitRegistry) LoadUnit(name string, searchPaths []string) (*Unit, error
 	unit.InitializationSection = unitDecl.InitSection
 	unit.FinalizationSection = unitDecl.FinalSection
 
-	// Extract uses clauses from interface section
-	if unitDecl.InterfaceSection != nil {
-		for _, stmt := range unitDecl.InterfaceSection.Statements {
-			if usesClause, ok := stmt.(*ast.UsesClause); ok {
-				for _, unitIdent := range usesClause.Units {
-					unit.Uses = append(unit.Uses, unitIdent.Value)
-				}
-			}
+	// Keep the original identifiers until loading finishes. The dependency
+	// graph needs names only, but a missing import belongs to its uses token.
+	var imports []*ast.Identifier
+	for _, section := range []*ast.BlockStatement{unit.InterfaceSection, unit.ImplementationSection} {
+		if section == nil {
+			continue
 		}
-	}
-
-	// Extract uses clauses from implementation section
-	if unitDecl.ImplementationSection != nil {
-		for _, stmt := range unitDecl.ImplementationSection.Statements {
-			if usesClause, ok := stmt.(*ast.UsesClause); ok {
-				for _, unitIdent := range usesClause.Units {
-					// Only add if not already in the uses list from interface
-					found := false
-					for _, existing := range unit.Uses {
-						if ident.Equal(existing, unitIdent.Value) {
-							found = true
-							break
-						}
-					}
-					if !found {
-						unit.Uses = append(unit.Uses, unitIdent.Value)
+		for _, stmt := range section.Statements {
+			if clause, ok := stmt.(*ast.UsesClause); ok {
+				for _, ref := range clause.Units {
+					if !ident.Contains(unit.Uses, ref.Value) {
+						unit.Uses = append(unit.Uses, ref.Value)
+						imports = append(imports, ref)
 					}
 				}
 			}
 		}
 	}
-
-	// Load dependencies recursively (if any)
-	for _, depName := range unit.Uses {
-		_, err := r.LoadUnit(depName, paths)
-		if err != nil {
-			return nil, fmt.Errorf("failed to load dependency '%s' for unit '%s': %w", depName, name, err)
-		}
+	if err := r.loadImports(imports, paths, unit); err != nil {
+		return nil, err
 	}
 
 	// Register the unit
@@ -244,6 +227,59 @@ func (r *UnitRegistry) LoadUnit(name string, searchPaths []string) (*Unit, error
 	r.cache.Put(normalized, unit, filePath)
 
 	return unit, nil
+}
+
+// MissingImport identifies an unresolved reference in a program or unit.
+type MissingImport struct {
+	Reference *ast.Identifier
+	UnitName  string
+	FilePath  string
+}
+
+// MissingImports collects unresolved references in depth-first source order.
+type MissingImports []MissingImport
+
+func (m MissingImports) Error() string {
+	var messages []string
+	for _, missing := range m {
+		messages = append(messages, fmt.Sprintf("cannot load unit '%s'", missing.Reference.Value))
+	}
+	return strings.Join(messages, ", ")
+}
+
+// LoadImports loads program imports, continuing past absent units only.
+func (r *UnitRegistry) LoadImports(imports []*ast.Identifier) error {
+	return r.loadImports(imports, nil, nil)
+}
+
+func (r *UnitRegistry) loadImports(imports []*ast.Identifier, paths []string, owner *Unit) error {
+	var missing MissingImports
+	for _, ref := range imports {
+		_, err := r.LoadUnit(ref.Value, paths)
+		var nested MissingImports
+		switch {
+		case err == nil:
+			continue
+		case errors.As(err, &nested):
+			missing = append(missing, nested...)
+		case errors.Is(err, errUnitNotFound):
+			item := MissingImport{Reference: ref, FilePath: r.sourceFile}
+			if owner != nil {
+				item.UnitName = owner.Name
+				item.FilePath = owner.FilePath
+			}
+			missing = append(missing, item)
+		default:
+			if owner != nil {
+				return fmt.Errorf("failed to load dependency '%s' for unit '%s': %w", ref.Value, owner.Name, err)
+			}
+			return err
+		}
+	}
+	if len(missing) > 0 {
+		return missing
+	}
+	return nil
 }
 
 // UnregisterUnit removes a unit from the registry.
