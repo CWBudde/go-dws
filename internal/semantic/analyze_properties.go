@@ -218,6 +218,8 @@ func (a *Analyzer) analyzePropertyDecl(prop *ast.PropertyDecl, classType *types.
 		a.validateWriteExprSpec(prop, classType, propInfo)
 	}
 
+	a.analyzePropertyDefault(prop, propInfo)
+
 	// Validate default property restrictions
 	if prop.IsDefault {
 		// Default properties must be indexed
@@ -841,4 +843,25 @@ func propertyReadMethodOwner(class *types.ClassType, name string, signature *typ
 func (a *Analyzer) warnNullPropertyWriter(stmt ast.Statement) {
 	pos := stmt.Pos()
 	a.addWarning("Property writer does nothing [line: %d, column: %d]", pos.Line, pos.Column)
+}
+
+// analyzePropertyDefault retains the constant as declaration metadata.
+// It neither assigns the backing field nor selects the default indexer.
+func (a *Analyzer) analyzePropertyDefault(prop *ast.PropertyDecl, info *types.PropertyInfo) {
+	expr := prop.DefaultValue
+	if expr == nil {
+		return
+	}
+	mark := len(a.errors)
+	actual := a.analyzeExpressionWithExpectedType(expr, info.Type)
+	if actual == nil || a.errorsSince(mark) || !a.checkConstantType(expr, prop.DefaultValuePos, info.Type, actual) {
+		return
+	}
+	value, err := a.evaluateConstant(expr)
+	if err != nil {
+		a.addStructuredError(NewGenericError(expr.Pos(), "Constant expression expected"))
+		return
+	}
+	info.DefaultValue = value
+	info.HasDefaultValue = true
 }

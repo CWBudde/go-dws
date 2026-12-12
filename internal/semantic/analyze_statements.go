@@ -288,6 +288,22 @@ func (a *Analyzer) checkInferredFieldType(field *ast.FieldDecl, typ types.Type) 
 	a.checkInferredType(typ, pos)
 }
 
+// checkConstantType follows ReadConstSymbol for typed constants and
+// property defaults. Folded scalar expressions have no position upstream,
+// so their conversion error belongs to the preceding "=" or "default".
+func (a *Analyzer) checkConstantType(expr ast.Expression, separator lexer.Position, expected, actual types.Type) bool {
+	if a.canAssign(actual, expected) {
+		return true
+	}
+	pos := expr.Pos()
+	if separator.IsValid() && a.isConstantScalar(expr) {
+		pos = separator
+	}
+	a.addStructuredError(NewIncompatibleTypesPairError(pos,
+		semanticTypeNameForDiagnostic(expected), semanticTypeNameForDiagnostic(actual)))
+	return false
+}
+
 // analyzeConstDecl analyzes a const declaration statement
 func (a *Analyzer) analyzeConstDecl(stmt *ast.ConstDecl) {
 	// An interrupted initializer retained by the parser is only a syntax
@@ -361,22 +377,8 @@ func (a *Analyzer) analyzeConstDecl(stmt *ast.ConstDecl) {
 			constType = types.NewStaticArrayType(types.VARIANT, 0, -1)
 			a.semanticInfo.SetResolvedType(stmt.Value, constType)
 		}
-	} else {
-		// Check that value type is compatible with declared type
-		if !a.canAssign(valueType, constType) {
-			pos := stmt.Value.Pos()
-			// Constant scalar expressions have no ScriptPos upstream; the
-			// conversion uses the '=' token saved by ReadConstSymbol instead.
-			if stmt.ValueSeparatorPos.Line > 0 && a.isConstantScalar(stmt.Value) {
-				pos = stmt.ValueSeparatorPos
-			}
-			a.addStructuredError(NewIncompatibleTypesPairError(
-				pos,
-				semanticTypeNameForDiagnostic(constType),
-				semanticTypeNameForDiagnostic(valueType),
-			))
-			return
-		}
+	} else if !a.checkConstantType(stmt.Value, stmt.ValueSeparatorPos, constType, valueType) {
+		return
 	}
 
 	constValue, err := a.evaluateConstant(stmt.Value)
@@ -1202,9 +1204,11 @@ func (a *Analyzer) analyzeRepeat(stmt *ast.RepeatStatement) {
 	if stmt == nil {
 		return
 	}
-	// Enter loop for infinite loop detection BEFORE analyzing body
-	// But use condition's position (matches DWScript behavior - reports warning at 'until' keyword)
-	condPos := stmt.Condition.Pos()
+	// ReadRepeat records the position of "until" before reading its condition.
+	condPos := stmt.UntilPos
+	if !condPos.IsValid() && stmt.Condition != nil {
+		condPos = stmt.Condition.Pos()
+	}
 	a.enterLoop(condPos)
 
 	// Set loop context before analyzing body
@@ -1229,7 +1233,7 @@ func (a *Analyzer) analyzeRepeat(stmt *ast.RepeatStatement) {
 	if condType != nil && !isBooleanCompatible(condType) {
 		// Anchored at `until`, which owns the condition, not at `repeat`
 		// (repeat2, column 8).
-		a.addBooleanExpected(stmt.UntilPos)
+		a.addBooleanExpected(condPos)
 	}
 
 	// Check if loop is potentially exitable based on condition
@@ -1272,39 +1276,8 @@ func (a *Analyzer) analyzeCase(stmt *ast.CaseStatement) {
 
 	// Analyze each case branch
 	for _, branch := range stmt.Cases {
-		// Check that case values are compatible with case expression
 		for _, value := range branch.Values {
-			// Check if this is a range expression
-			if rangeExpr, isRange := value.(*ast.RangeExpression); isRange {
-				startType := a.analyzeRangeBound(rangeExpr.Start)
-				endType := a.analyzeRangeBound(rangeExpr.RangeEnd)
-				if startType == nil || endType == nil {
-					continue
-				}
-				if !compatibleRangeTypes(startType, endType, true) {
-					a.addStructuredError(NewRangeTypeMismatchError(rangeExpr.Start.Pos(), startType.String(), endType.String()))
-					continue
-				}
-				if caseType != nil {
-					if !a.canAssign(startType, caseType) {
-						a.addStructuredError(NewIncompatibleTypesPairError(rangeExpr.Start.Pos(), caseType.String(), startType.String()))
-					}
-					if !a.canAssign(endType, caseType) {
-						a.addStructuredError(NewIncompatibleTypesPairError(rangeExpr.RangeEnd.Pos(), caseType.String(), endType.String()))
-					}
-				}
-				a.hintReversedCaseRange(rangeExpr)
-			} else {
-				// Regular value (not a range)
-				valueType := a.analyzeExpression(value)
-				if caseType != nil && valueType != nil {
-					// Scalar labels compare for equality, without assigning to the selector.
-					numeric := types.IsNumericType(caseType) && types.IsNumericType(valueType)
-					if !numeric && !a.canAssign(valueType, caseType) {
-						a.addStructuredError(NewIncompatibleTypesPairError(value.Pos(), caseType.String(), valueType.String()))
-					}
-				}
-			}
+			a.analyzeCaseCondition(caseType, value, lexer.Position{})
 		}
 		// Analyze the branch statement
 		a.analyzeStatement(branch.Statement)

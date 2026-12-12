@@ -725,58 +725,56 @@ func (p *Parser) parseFunctionDeclarationInContext(context routineDeclarationCon
 	}
 }
 
-// parseParameterList parses a function parameter list.
-// Syntax: (param: Type; var param: Type; a, b, c: Type)
-// PRE: cursor is LPAREN
-// POST: cursor is RPAREN
-
-// Syntax: (param: Type; var param: Type; a, b, c: Type)
-// PRE: cursor is at LPAREN
-// POST: cursor is at RPAREN
+// parseParameterList starts on the opening parenthesis.
 func (p *Parser) parseParameterList() []*ast.Parameter {
-	cursor := p.cursor
-	params := []*ast.Parameter{}
-
-	cursor = cursor.Advance() // move past '('
-	p.cursor = cursor
-
-	// Check for empty parameter list
-	if cursor.Current().Type == lexer.RPAREN {
-		return params
+	p.cursor = p.cursor.Advance()
+	if p.cursor.Current().Type == lexer.RPAREN {
+		return []*ast.Parameter{}
 	}
+	return p.parseParameterListAtToken(make(map[string]bool))
+}
 
-	// ReadParams checks each name against all earlier groups. Retain the
-	// duplicate parameter so later signature and call checks see its slot.
-	seen := make(map[string]bool)
+// parseParameterListAtToken reads named groups in routine declarations and
+// function pointer types, from the first parameter to the closing parenthesis.
+// Function pointer types check names during semantic analysis and pass nil.
+func (p *Parser) parseParameterListAtToken(seen map[string]bool) []*ast.Parameter {
+	var params []*ast.Parameter
+	var defaultsRequired bool
 	for {
 		group := p.parseParameterGroup()
 		if group == nil {
 			return nil
 		}
-		for _, param := range group {
-			name := param.Name
-			key := ident.Normalize(name.Value)
-			if seen[key] {
-				p.addParserErrorAt(name.Pos(), name.Token.Length(), `Name "`+name.Value+`" already exists`, ErrInvalidSyntax)
+		// ReadParams requires a default once any earlier group used "=",
+		// even if that initializer failed validation. Diagnose the group once.
+		if len(group) > 0 && group[0].DefaultValueSeparatorPos.IsValid() {
+			defaultsRequired = true
+		} else if defaultsRequired {
+			anchor := p.foundToken()
+			p.recordError(NewParserError(anchor.Pos, anchor.Length(), "Default value required", ErrInvalidSyntax))
+		}
+		if seen != nil {
+			for _, param := range group {
+				name := param.Name
+				key := ident.Normalize(name.Value)
+				if seen[key] {
+					p.addParserErrorAt(name.Pos(), name.Token.Length(), `Name "`+name.Value+`" already exists`, ErrInvalidSyntax)
+				}
+				seen[key] = true
 			}
-			seen[key] = true
 		}
 		params = append(params, group...)
-		cursor = p.cursor
-		if cursor.Peek(1).Type != lexer.SEMICOLON {
+		if p.cursor.Peek(1).Type != lexer.SEMICOLON {
 			break
 		}
-		p.cursor = cursor.Advance().Advance()
+		p.cursor = p.cursor.Advance().Advance()
 	}
 
-	// Expect closing parenthesis
-	if cursor.Peek(1).Type != lexer.RPAREN {
+	if p.cursor.Peek(1).Type != lexer.RPAREN {
 		p.addExpectedStop(lexer.RPAREN)
 		return nil
 	}
-	cursor = cursor.Advance() // move to RPAREN
-	p.cursor = cursor
-
+	p.cursor = p.cursor.Advance()
 	return params
 }
 
@@ -977,51 +975,6 @@ func (p *Parser) addParameterDefaultModifierError(equals lexer.Token, isLazy, by
 		return
 	}
 	p.recordError(NewParserError(equals.Pos, equals.Length(), message, ErrInvalidSyntax))
-}
-
-// positioned at the first parameter token (not at LPAREN).
-// This is a wrapper used by function pointer type parsing.
-// Syntax: name: Type; name2: Type; ...
-// PRE: cursor is first parameter token (VAR, CONST, LAZY, or IDENT)
-// POST: cursor is RPAREN
-func (p *Parser) parseParameterListAtToken() []*ast.Parameter {
-	params := []*ast.Parameter{}
-
-	// Parse first parameter group (we're already at first token)
-	groupParams := p.parseParameterGroup()
-	if groupParams == nil {
-		return nil
-	}
-	params = append(params, groupParams...)
-
-	// Update cursor after parameter group parsing
-	cursor := p.cursor
-
-	// Parse remaining parameter groups separated by semicolons
-	for cursor.Peek(1).Type == lexer.SEMICOLON {
-		cursor = cursor.Advance() // move to ';'
-		cursor = cursor.Advance() // move past ';'
-		p.cursor = cursor
-
-		groupParams = p.parseParameterGroup()
-		if groupParams == nil {
-			return nil
-		}
-		params = append(params, groupParams...)
-
-		// Update cursor after parameter group parsing
-		cursor = p.cursor
-	}
-
-	// Expect closing parenthesis
-	if cursor.Peek(1).Type != lexer.RPAREN {
-		p.addExpectedStop(lexer.RPAREN)
-		return nil
-	}
-	cursor = cursor.Advance() // move to RPAREN
-	p.cursor = cursor
-
-	return params
 }
 
 // Used for shorthand function pointer syntax: function(Integer, String): Boolean

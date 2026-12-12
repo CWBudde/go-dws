@@ -753,6 +753,7 @@ func (a *Analyzer) analyzeHelperProperty(prop *ast.PropertyDecl, helperType *typ
 		propInfo.WriteKind = types.PropAccessExpression
 	}
 
+	a.analyzePropertyDefault(prop, propInfo)
 	propNameLower := ident.Normalize(propName)
 	helperType.Properties[propNameLower] = propInfo
 }

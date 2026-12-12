@@ -142,6 +142,12 @@ func IsInRange(value, start, end Value) bool {
 		return false
 	}
 
+	// Mixed numeric bounds follow the same promotion as scalar labels.
+	if isNumericKind(runtime.KindOf(start)) && isNumericKind(runtime.KindOf(end)) {
+		low, lowOK, _ := compareVariantScalars(value, start)
+		high, highOK, _ := compareVariantScalars(value, end)
+		return lowOK && highOK && low >= 0 && high <= 0
+	}
 	return false
 }
 

@@ -206,6 +206,19 @@ parseDirectives:
 		prop.IsAutoProperty = true
 	}
 
+	// A default constant precedes the semicolon. The indexed property
+	// marker after the semicolon is a separate directive.
+	if p.peekTokenIs(lexer.DEFAULT) {
+		p.nextToken()
+		prop.DefaultValuePos = p.cursor.Current().Pos
+		p.nextToken()
+		prop.DefaultValue = p.parseExpression(LOWEST)
+		if p.stopped() || isInvalidExpression(prop.DefaultValue) {
+			builder.Finish(prop)
+			return prop
+		}
+	}
+
 	// ReadPropertyDecl accepts a literal description before reintroduce. Leave
 	// an invalid value untouched for semicolon and class-member recovery.
 	if p.peekTokenIs(lexer.DESCRIPTION) {

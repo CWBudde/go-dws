@@ -471,36 +471,27 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 		return leftType
 	}
 
-	// Special handling for IN operator (allows array-to-set literal conversion)
-	var leftType, rightType types.Type
+	leftType := a.analyzeExpression(expr.Left)
 	if operator == "in" {
-		// Analyze left operand first to infer the set element type
-		leftType = a.analyzeExpression(expr.Left)
 		if leftType == nil {
 			return nil
 		}
-
-		// For IN operator, the right operand should be a set
-		// If left is an ordinal type, expect a set of that type
-		var expectedSetType types.Type
-		if types.IsOrdinalType(leftType) {
-			expectedSetType = types.NewSetType(leftType)
+		if elements, positions, ok := ast.BracketElements(expr.Right); ok {
+			for i, elem := range elements {
+				// ReadCaseConditions sees the first token after the initial
+				// closing-bracket probe, then the comma before each later item.
+				var pos token.Position
+				if i > 0 && i < len(positions) {
+					pos = previousColumn(positions[i])
+				}
+				a.analyzeCaseCondition(leftType, elem, pos)
+			}
+			return types.BOOLEAN
 		}
-
-		// Analyze right operand with expected set type
-		rightType = a.analyzeExpressionWithExpectedType(expr.Right, expectedSetType)
-		if rightType == nil {
-			return nil
-		}
-	} else {
-		// For other operators, analyze both operands without type context
-		leftType = a.analyzeExpression(expr.Left)
-		rightType = a.analyzeExpression(expr.Right)
-
-		if leftType == nil || rightType == nil {
-			// Errors already reported
-			return nil
-		}
+	}
+	rightType := a.analyzeExpression(expr.Right)
+	if leftType == nil || rightType == nil {
+		return nil
 	}
 
 	if operator == "+" {

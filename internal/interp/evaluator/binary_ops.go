@@ -836,30 +836,9 @@ func (e *Evaluator) tryBinaryOperator(operator string, left, right Value, leftEx
 	return e.evalTryBinaryOperator(operator, left, right, leftExpr, rightExpr, node, ctx)
 }
 
-// evalStringInBracketList evaluates 'str in [a..b, c, ...]' with string
-// comparison semantics. DWScript compiles a bracket list on the right of 'in'
-// into ordered comparisons when the left side is a string: ranges match when
-// start <= str <= end lexicographically, single elements match on equality
-// (e.g. 'alpha' in ['a'..'z'] is True, '---' in ['-'] is False).
-// Returns (result, true) when handled, or (nil, false) to fall through to the
-// regular set/array membership path (non-string left side, non-bracket right
-// side, or non-string list elements).
-func (e *Evaluator) evalStringInBracketList(left Value, rightExpr ast.Expression, ctx *ExecutionContext) (Value, bool) {
-	_, stringLeft := unwrapVariant(left).(*runtime.StringValue)
-	if !stringLeft && !isVariantComparisonValue(left) {
-		return nil, false
-	}
-	var elements []ast.Expression
-	switch lit := rightExpr.(type) {
-	case *ast.SetLiteral:
-		elements = lit.Elements
-	case *ast.ArrayLiteralExpression:
-		elements = lit.Elements
-	default:
-		return nil, false
-	}
-	// Once evaluation starts, finish here: falling back would evaluate list
-	// elements a second time when a Variant contains a non-string value.
+// evalInBracketList compares conditions in source order. Materializing a set
+// would discard nonordinal ranges and evaluate entries after a match.
+func (e *Evaluator) evalInBracketList(left Value, elements []ast.Expression, ctx *ExecutionContext) Value {
 	for _, elem := range elements {
 		var equal Value
 		if interval, ok := elem.(*ast.RangeExpression); ok {
@@ -867,18 +846,18 @@ func (e *Evaluator) evalStringInBracketList(left Value, rightExpr ast.Expression
 		} else {
 			value := e.Eval(elem, ctx)
 			if isError(value) {
-				return value, true
+				return value
 			}
 			equal = e.membershipEqual(left, value, elem)
 		}
 		if isError(equal) {
-			return equal, true
+			return equal
 		}
 		if VariantToBool(equal) {
-			return equal, true
+			return equal
 		}
 	}
-	return &runtime.BooleanValue{Value: false}, true
+	return &runtime.BooleanValue{Value: false}
 }
 
 // evalInOperator evaluates the 'in' operator for membership testing.

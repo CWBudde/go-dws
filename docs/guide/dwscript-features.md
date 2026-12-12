@@ -84,6 +84,10 @@ still require a body. Interface method headers reject ordinary routine directive
 with an enclosing `END expected` stop; member, forward, external and unit-interface
 bodyless declarations retain their own contexts.
 
+Once a named parameter group has a default, every later group in that
+signature needs one. For example, `procedure P(a: Integer = 1; b: String);`
+reports `Default value required` at the closing parenthesis.
+
 To use a trailing parameter’s default, omit the argument and its comma. For
 example, if the second parameter has a default, `Test(1)` uses it. Writing
 `Test(1, )` stops compilation with `Expression expected` at the closing parenthesis.
@@ -157,9 +161,13 @@ an empty constant or a character that needs a surrogate pair at that position.
 #### NOT in go-dws
 - ⏸️ `with` statement
 - ⏸️ `goto` and labels
-- ⏸️ Range matching in case: `1..10:`
-- ⏸️ Multiple values per case branch: `1, 3, 5:`
-- ⏸️ String case values
+
+#### Case labels and membership lists
+
+A `case` branch can list several values and ranges, including strings.
+Both `case` and `in` compare each entry with the selector. Integer and
+Float values can mix, so `3 in [2.5..3.5, 5]` is true. Evaluation stops
+on the first match. Incompatible ranges produce one error per range.
 
 ---
 
@@ -556,6 +564,10 @@ failed property reads, right-hand sides, and compound operations skip the write.
 - ✅ Read-only, write-only
 - ✅ Auto-properties (a bare `property Alpha: Integer;` gets a synthesized `FAlpha`)
 - ✅ Property inheritance
+- A property can declare a constant such as `property Size: Integer read FSize default 7;`.
+  The compiler checks it against the property type and retains it as metadata.
+  The backing field keeps its own initial value. A separate `; default;` after
+  an indexed property makes it the default indexer.
 - ✅ Indexed properties, including multi-index `Data[x, y: Integer]`
 - ✅ Class/interface/record index declarations preserve grouped `var`/`const` modes,
   validate accessor mode agreement and round-trip through source printing.

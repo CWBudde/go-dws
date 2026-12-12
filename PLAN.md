@@ -8,33 +8,33 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Check property defaults (1.8).** In `property_default1`, type-check the
-   constant after `default` against the property type. Keep the separate
-   `; default;` marker for indexed properties working.
-2. **Check membership lists (1.8).** In `in_typecheck1`, compare each range
-   and single value with the left operand. Preserve mixed numeric comparisons
-   and report one error per incompatible entry.
+1. **Check lambda body syntax (4.5).** Compare the statement and expression
+   forms in `LambdaFail/no_arrow` and `no_begin`. Both currently produce no
+   diagnostics. Preserve valid expression lambdas.
+2. **Check record constants (2.3).** In `const_record2`, diagnose duplicate
+   fields before unknown members. In `const_record3`, retain earlier constant
+   and type errors before the missing colon.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,647 of 1,795** scored in-scope fixtures, with 148 failures
+Both runners agree on **1,653 of 1,795** scored in-scope fixtures, with 142 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 190 new passes since the trailing comma fix and no lost passes.
+found 196 new passes since the trailing comma fix and no lost passes.
 The combined pass rate has reached 90%. Seven suites remain below 90% individually.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 452 / 529 | 25 | 77 |
+| FailureScripts | 458 / 529 | 19 | 71 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | Memory | 7 / 13 | 5 | 6 |
 | ArrayPass | 109 / 115 | 0 | 6 |
 | SimpleScripts | 403 / 443 | 0 | 40 |
 
 Five `*Fail` suites still have failures (4.3–4.5). They need 17 of their 19 failures
-fixed to reach 90% in each. Across all categories that means **47 additional stable
+fixed to reach 90% in each. Across all categories that means **41 additional stable
 passes** in the right suites. Exact diagnostic parity remains a separate goal.
 
-Of **96** compile-only failures, 7 differ by one line and 14 produce no diagnostics.
+Of **90** compile-only failures, 6 differ by one line and 14 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -156,36 +156,21 @@ This completed checklist is retained as a Phase 1 milestone checkpoint. Details 
 
 ### Diagnostic progress: former Phase 1.5
 
-The former origin-based backlog is split into 1.5–1.8 below. Eight merged batches
-(PRs #449–#456) shipped work that is now checked under its owning subphase. Earlier history entries
-keep their original “Phase 1.5” labels; their scope and validation remain the evidence.
+The original backlog was split into 1.5–1.8. PRs #449–#456 are recorded under
+their owning subphases. Earlier history entries keep their original “Phase 1.5”
+labels.
 
 Use the checkboxes below as the progress record. Phase 2.1 landed in
 [#474](https://github.com/CWBudde/go-dws/pull/474). The remaining unmeasured helper
 and default-argument contexts need a failing fixture before implementation.
 
-### 1.5 Declaration and intrinsic diagnostics — M remaining
+### 1.5 Declaration and intrinsic diagnostics — completed 2026-12-12
 
-Owners: parser declaration recovery, `internal/semantic/analyze_classes*.go`,
-default-expression validation, and intrinsic argument checkers.
-
-- [x] `Swap` data-argument and type diagnostics ([#449](https://github.com/CWBudde/go-dws/pull/449)).
-  - [x] Validate writable data arguments, canonical type pairs, and one-argument punctuation.
-  - [x] Preserve valid field/array storage and reject immutable/temporary storage (`swap1`, `swap2`).
-- [x] Immutable assignment diagnostics ([#449](https://github.com/CWBudde/go-dws/pull/449)).
-  - [x] Use the left-side assignment sentence for read-only bindings and class constants.
-- [x] Property accessors and operator declarations ([#450](https://github.com/CWBudde/go-dws/pull/450)).
-  - [x] Match missing accessor names, getter/setter signatures, and measured anchors.
-  - [x] Preserve invalid operator recovery and validate global operator bindings.
-- [x] Class, record, and helper member headers ([#451](https://github.com/CWBudde/go-dws/pull/451)).
-  - [x] Match header/END compiler stops and retain earlier declaration diagnostics.
-  - [x] Preserve record field recovery and helper visibility diagnostic ordering.
-- [x] Measure zero and excess `Swap` arguments and delimiter recovery. The only
-  compile-only fixture exercising standalone `Swap` is `FailureScripts/swap1`,
-  which passes. Park further wording changes until a scored case requires them.
-  See the [CLI probes](docs/history/progress-log-2026-12.md) and 4.2.
-- [ ] ⚠️ Find method, record or helper defaults that bypass constant, type or modifier
-  validation. Use the passing regular-routine `params1` as a control.
+The [declaration review](docs/history/progress-log-2026-12.md#parameter-groups-and-default-validation)
+covers `Swap`, immutable assignments, member headers, operator declarations and
+the four required defaults in `default_params1`. Record, helper, interface and
+routine-pointer declarations still accept some invalid default expressions.
+The measurement is complete. Reopen validation with a scored example.
 
 ### 1.6 Member and helper call diagnostics — M per remaining batch
 
@@ -268,41 +253,12 @@ Declaration-validation prerequisites live in 1.5; call diagnostic context lives 
 - [ ] ⚠️ Establish upstream writable routine-reference behavior and required runtime
   slots before changing the rejection of `@Routine`.
 
-### 1.8 Statements and remaining diagnostic vocabulary — S per measured shape
+### 1.8 Statements and remaining diagnostic vocabulary — completed 2026-12-12
 
-Use the first divergent line to distinguish a missing check from a wording or
-position change. See the [December results](docs/history/progress-log-2026-12.md)
-for verified changes across phases 1–5.
-
-- [x] Match misplaced `else`, EOF, external names and malformed binary and decimal
-  literals (`else_unexpected2`, `for_empty`, `external2`, `binary_literal1`/`2`, `for_var_error4`).
-- [x] [Unknown statement types and failed inference](docs/history/progress-log-2026-12.md#static-bounds-inference-and-operator-scope).
-  - [x] Match `Type expected` in `class_operator4`.
-  - [x] In `array_static_bounds`, distinguish nonconstant from nonordinal bounds,
-    anchor both ends of a range and retain the missing element type diagnostic.
-  - [x] Reject valueless variable initializers with the ordinary no-return diagnostic;
-    preserve inferred scanner lookahead, typed declaration-name anchors and declaration
-    recovery (2.1 prerequisite; [#466](https://github.com/CWBudde/go-dws/pull/466)).
-  - [x] Match `Type could not be inferenced` in `nil_type_inference` (six lines).
-- [x] Stop at `:=` for invalid FOR control variables in `for_var_usage3`, `for_var_usage4`
-  and `for_loopvar1`. Suppress the empty-loop hint and later diagnostics.
-- [x] Report `Integer expected` at 4:20 in `for_step` and preserve `Expression expected`
-  at 6:20 ([verification](docs/history/progress-log-2026-12.md)). Constant-folded positivity
-  belongs to the [unscored optimized expectation](testdata/fixtures/README.md#expected-output-variants-that-are-not-scored).
-- [x] Validate loop transfers across `finally`, preserve nested loops and check
-  procedure and function exits (`break_continue`, `break_in_finally`, `exit_result2`/`6`).
-- [x] Report circular inheritance in `class_loop` and `class_circular`.
-- [x] Accept mixed numeric case labels (`case_typecheck`). Check unary numeric
-  operands in `neg_type` and `plus_non_numeric`.
-- [x] Correct anchors in `property_error7`, `record_recursive2`, `resourcestring1`/`3`
-  and `InnerClassesFail/sub_outside_scope`.
-- [x] Match `method2`, `inherited1`, `new_array`, `not_untyped`, `in_operator3`,
-  `class_operator1`/`2`, `class_const1`/`2`, `class_field_type` and `HelpersFail/helper_error2`.
-- [x] Match all five `coalesce` diagnostics, including the enclosing print argument.
-- [ ] Check the type of the default constant in `property_default1`.
-- [ ] Check each entry and its diagnostic position in `in_typecheck1`.
-- [ ] ⏸️ Resolve the conflicting repeat-loop warning positions in `loop_infinite`
-  and `infinite_loop` only with new evidence. Preserve the passing control.
+[Property defaults, membership lists and repeat warnings](docs/history/progress-log-2026-12.md#property-defaults-membership-lists-and-repeat-warnings)
+close the remaining cases. Both repeat-loop expectations now match the pinned
+upstream files. Earlier inference, loop transfer, declaration and expression
+checks are recorded in the [December log](docs/history/progress-log-2026-12.md).
 
 ---
 
@@ -485,7 +441,7 @@ single-fixture work; the per-suite list is in
 - [ ] Retain the `for` token on `ast.HelperDecl` and check helper kinds. Verify all five
   anchors across `helper_of_delegate` and `mixed_helper` (the latter needs 2.3).
 - [ ] Check `Parameters expected` in `function_helper` and both invalid type uses
-  in `helper_as_type`. The `helper_error2` fix is recorded in 1.8.
+  in `helper_as_type`. Keep `helper_error2` passing.
 
 ### 4.4 Other FailureScripts validations — S each
 

@@ -107,7 +107,7 @@ func (e *Evaluator) membershipEqual(left, right Value, node ast.Node) Value {
 		!isReferenceComparisonValue(left) && !isReferenceComparisonValue(right) {
 		return e.evalVariantBinaryOp("=", left, right, node)
 	}
-	return &runtime.BooleanValue{Value: ValuesEqual(left, right)}
+	return &runtime.BooleanValue{Value: caseLabelMatches(left, right)}
 }
 
 func isReferenceComparisonValue(value Value) bool {

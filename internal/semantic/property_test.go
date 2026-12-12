@@ -1055,3 +1055,28 @@ end;
 		})
 	}
 }
+
+func TestPropertyDefaultConstant(t *testing.T) {
+	const input = `const Base = 3;
+type TTest = class
+ Field: String;
+ Count: Integer;
+ property Prop: String read Field default "hello";
+ property Size: Integer read Count default Base + 2;
+end;`
+	p := parser.New(lexer.New(input))
+	program := p.ParseProgram()
+	if errors := p.Errors(); len(errors) != 0 {
+		t.Fatal(errors)
+	}
+	a := NewAnalyzer()
+	if err := a.Analyze(program); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]any{"Prop": "hello", "Size": 5} {
+		prop := a.GetClasses()["ttest"].Properties[name]
+		if prop == nil || prop.IsDefault || !prop.HasDefaultValue || prop.DefaultValue != want {
+			t.Errorf("%s: property %+v, want constant %v", name, prop, want)
+		}
+	}
+}

@@ -76,11 +76,11 @@ func TestCompile_DiagnosticsKeepSourceEmissionOrder(t *testing.T) {
 				"   Break;\n" +
 				"until 1=1;\n",
 			want: []string{
-				`Warning: Infinite loop [line: 6, column: 13]`,
+				`Warning: Infinite loop [line: 6, column: 7]`,
 				`Warning: Infinite loop [line: 3, column: 4]`,
 				`Warning: Infinite loop [line: 19, column: 1]`,
 				`Warning: Infinite loop [line: 21, column: 1]`,
-				`Warning: Infinite loop [line: 35, column: 7]`,
+				`Warning: Infinite loop [line: 35, column: 1]`,
 			},
 		},
 		{
@@ -227,4 +227,15 @@ func TestCompile_DiagnosticsKeepSourceEmissionOrder(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCompile_RepeatWarningPosition(t *testing.T) {
+	for _, name := range []string{"loop_infinite", "infinite_loop"} {
+		t.Run(name, func(t *testing.T) {
+			assertDiagnostics(t, fixtureSource(t, name+".pas"), "", fixtureExpectation(t, name+".txt"))
+		})
+	}
+	assertDiagnostics(t, "repeat begin end until {gap}\n  False;", "", []string{
+		"Warning: Infinite loop [line: 1, column: 18]",
+	})
 }

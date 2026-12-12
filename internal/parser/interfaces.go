@@ -604,7 +604,7 @@ func (p *Parser) parseFunctionPointerTypeDeclaration(nameIdent *ast.Identifier, 
 
 			if isFullSyntax {
 				// Full syntax with parameter names
-				funcPtrType.Parameters = p.parseParameterListAtToken()
+				funcPtrType.Parameters = p.parseParameterListAtToken(nil)
 			} else {
 				// Shorthand syntax with only types
 				funcPtrType.Parameters = p.parseTypeOnlyParameterListAtToken()

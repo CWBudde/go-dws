@@ -432,6 +432,8 @@ const (
 // Fields: Name, Type, ReadSpec, WriteSpec, IsIndexed, IsDefault
 // Properties provide syntactic sugar for getter/setter access.
 type PropertyInfo struct {
+	// DefaultValue holds the folded declaration constant, not an initializer.
+	DefaultValue   any
 	IndexValue     any
 	ReadExpr       any
 	WriteExpr      any
@@ -465,6 +467,7 @@ type PropertyInfo struct {
 	ReadKind        PropAccessKind
 	WriteKind       PropAccessKind
 	HasIndexValue   bool
+	HasDefaultValue bool
 	IsIndexed       bool
 	IsDeprecated    bool
 	IsDefault       bool

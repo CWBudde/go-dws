@@ -77,6 +77,13 @@ func (p *Printer) printPropertyDecl(pd *ast.PropertyDecl) {
 		p.write(")")
 	}
 
+	if pd.DefaultValue != nil {
+		p.space()
+		p.write("default")
+		p.space()
+		p.printDWScript(pd.DefaultValue)
+	}
+
 	if pd.HasDescription {
 		p.space()
 		p.write("description \"")

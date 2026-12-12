@@ -141,6 +141,21 @@ type ArrayLiteralExpression struct {
 	BaseNode
 }
 
+// BracketElements returns a bracket list and its scanner positions regardless
+// of whether the parser classified it as an array or a set. Parenthesized
+// array constructors do not introduce a list of conditions after "in".
+func BracketElements(expr Expression) ([]Expression, []token.Position, bool) {
+	switch lit := expr.(type) {
+	case *SetLiteral:
+		return lit.Elements, lit.ElementPositions, true
+	case *ArrayLiteralExpression:
+		if lit.Token.Type == token.LBRACK {
+			return lit.Elements, lit.ElementPositions, true
+		}
+	}
+	return nil, nil, false
+}
+
 // expressionNode implements the Expression interface
 func (al *ArrayLiteralExpression) expressionNode() {}
 

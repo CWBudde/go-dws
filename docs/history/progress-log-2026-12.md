@@ -717,3 +717,63 @@ The full Go suite passed after the lazy factory regression was fixed.
 Vet and race tests passed for the frontend, parser, generics, evaluator,
 semantic analyzer, types, AST and embedding API. Changed-line lint found
 zero issues.
+
+## Parameter groups and default validation
+
+The last §1.5 measurement used the seven diagnostics in `params1` as a
+control. Earlier work covered `Swap` and immutable assignments in
+[#449](https://github.com/CWBudde/go-dws/pull/449), accessor and operator
+checks in [#450](https://github.com/CWBudde/go-dws/pull/450), and member
+headers in [#451](https://github.com/CWBudde/go-dws/pull/451). The standalone
+`Swap` fixture passes. No scored failure calls for more arity wording changes.
+
+CLI probes compiled six declaration forms with pedantic hints. Each rejected
+defaults on lazy, var and const parameters. Ordinary routines and class
+methods also rejected `a: Float = Random` and `a: Integer = f` with
+`const f: Float = 1.5`. Records, Integer helpers, interfaces and routine
+pointers accepted both invalid expressions. Keep those validation gaps
+parked until a scored fixture calls for them. The execution failure in
+`SimpleScripts/default_parameters` involves a chained call and remains in §5.
+
+The scored declaration failure was `default_params1`. The shared named
+parameter parser now follows upstream `ReadParams`. After the first equals
+sign each later parameter group needs a default, even when the earlier
+initializer was rejected. The compiler retains the signature and emits
+one error per missing group. [Frontend tests](../../internal/frontend/required_default_test.go)
+cover all four declaration forms in the fixture, grouped names, rejected
+modifiers and valid trailing defaults. Function pointer name checks stay
+in semantic analysis.
+
+## Property defaults, membership lists and repeat warnings
+
+The last §1.8 cases close the statement and expression work following the
+earlier checks on declaration recovery, literal syntax, invalid loop transfers,
+inference and operand types. The earlier cases include `helper_error2`,
+`sub_outside_scope` and the [static bound and inference checks](#static-bounds-inference-and-operator-scope).
+
+- `property_default1` now reports the type mismatch at the default keyword.
+  A constant before the semicolon is independent of the indexed property
+  marker after it. The compiler folds the value into property metadata.
+  [The printer test](../../pkg/printer/property_description_test.go) checks
+  both forms together with a description.
+- `in_typecheck1`, `in_operator_order` and `case_range_typecheck` use the
+  same condition checks. Each range produces a single comparison against
+  the selector. [Execution tests](../../internal/interp/membership_list_test.go)
+  cover mixed numeric comparisons, evaluation count and stopping at a match.
+- Both [infinite_loop](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Test/FailureScripts/infinite_loop.txt)
+  and [loop_infinite](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Test/FailureScripts/loop_infinite.txt)
+  point to `until` in the pinned upstream revision. Local commit `1732d536`
+  had moved two warnings to the condition. Restoring positions 6:7 and 35:1
+  makes `infinite_loop.txt` byte-identical to import `bc2d7060`. The analyzer
+  uses the retained keyword position even across a line break. Both scripts
+  pass with their original expectations.
+
+The CLI and Go runners agreed on the same 142 remaining failures in two runs.
+All six gains were in FailureScripts, now at 458/529. No passes were lost.
+All 41 in-scope floors matched. The totals are 1,653/1,795 in scope and
+1,653/2,014 across the full scored corpus.
+
+The full Go suite passed. Vet and race checks passed for the frontend,
+parser, generics, evaluator, semantic analyzer, types, AST, embedding API
+and printer. The membership execution tests also passed under the race
+detector. Changed-line lint reported zero issues.

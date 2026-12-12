@@ -231,6 +231,7 @@ func (a *Analyzer) analyzeInterfacePropertyDecl(prop *ast.PropertyDecl, iface *t
 		return
 	}
 	a.validateInterfacePropertyAccessors(prop, propInfo, iface)
+	a.analyzePropertyDefault(prop, propInfo)
 	a.validateInterfaceDefaultProperty(prop, propInfo, iface)
 
 	iface.Properties[propKey] = propInfo

@@ -334,7 +334,7 @@ func (p *Parser) parseFunctionPointerType() *ast.FunctionPointerTypeNode {
 
 			if isFullSyntax {
 				// Full syntax with parameter names
-				funcPtrType.Parameters = p.parseParameterListAtToken()
+				funcPtrType.Parameters = p.parseParameterListAtToken(nil)
 			} else {
 				// Shorthand syntax with only types
 				funcPtrType.Parameters = p.parseTypeOnlyParameterListAtToken()

@@ -990,6 +990,9 @@ func walkPropertyDecl(n *PropertyDecl, v Visitor) {
 	if n.IndexValue != nil {
 		Walk(v, n.IndexValue)
 	}
+	if n.DefaultValue != nil {
+		Walk(v, n.DefaultValue)
+	}
 }
 
 // walkRaiseStatement walks a RaiseStatement node

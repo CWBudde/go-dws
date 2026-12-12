@@ -70,6 +70,7 @@ func TestCompile_RejectedDefaultKeepsParameterRequired(t *testing.T) {
 	source := "procedure P(a: Integer = Random; b: Integer); external;\nP(1, 2);"
 	assertDiagnostics(t, source, "<test>", []string{
 		`Syntax Error: Constant expression expected [line: 1, column: 32]`,
+		`Syntax Error: Default value required [line: 1, column: 44]`,
 	})
 }
 

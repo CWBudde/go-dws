@@ -58,3 +58,27 @@ func TestPrint_PropertyDescriptionRoundTrip(t *testing.T) {
 		})
 	}
 }
+
+func TestPrint_PropertyDefaultValueRoundTrip(t *testing.T) {
+	const source = `type T = class
+ function GetItem(I: Integer): Integer; begin Result := I; end;
+ property Items[I: Integer]: Integer read GetItem default 7 description 'items'; default;
+end;
+var O := new T;
+PrintLn(O[3]);`
+	p := parser.New(lexer.New(source))
+	tree := p.ParseProgram()
+	if errors := p.Errors(); len(errors) != 0 {
+		t.Fatal(errors)
+	}
+	output := printer.New(printer.DefaultOptions()).Print(tree)
+	p = parser.New(lexer.New(output))
+	reparsed := p.ParseProgram()
+	if errors := p.Errors(); len(errors) != 0 {
+		t.Fatalf("%v\n%s", errors, output)
+	}
+	prop := reparsed.Statements[0].(*ast.ClassDecl).Properties[0]
+	if !prop.IsDefault || prop.Description != "items" || prop.DefaultValue == nil || prop.DefaultValue.String() != "7" {
+		t.Fatalf("lost property directives in %s", output)
+	}
+}

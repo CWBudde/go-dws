@@ -40,6 +40,10 @@ type PropertyDecl struct {
 	Name                  *Identifier
 	IndexParams           []*Parameter
 	IndexValue            Expression
+	// DefaultValue is the constant before the semicolon, independent of IsDefault.
+	DefaultValue Expression
+	// DefaultValuePos records the keyword for constant conversion diagnostics.
+	DefaultValuePos token.Position
 	// ExternalName holds the quoted external name, which replaces the declared
 	// name when the object is serialized (JSON.Stringify).
 	ExternalName string
@@ -129,6 +133,10 @@ func (pd *PropertyDecl) String() string {
 		out.WriteString(")")
 	}
 
+	if pd.DefaultValue != nil {
+		out.WriteString(" default ")
+		out.WriteString(pd.DefaultValue.String())
+	}
 	if pd.HasDescription {
 		out.WriteString(" description \"")
 		out.WriteString(strings.ReplaceAll(pd.Description, "\"", "\"\""))

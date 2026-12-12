@@ -21,8 +21,8 @@ func TestParameterDefaults_ModifierDiagnosticsRecover(t *testing.T) {
 			input := "procedure Dummy1(" + tt.modifier + " a : Integer = 1 + 2; b: Integer); external;\nprocedure Next; external;"
 			p := testParser(input)
 			program := p.ParseProgram()
-			if len(p.errors) != 1 {
-				t.Fatalf("errors = %v, want one modifier diagnostic", p.errors)
+			if len(p.errors) != 2 || p.errors[1].Message != "Default value required" || p.errors[1].Stop {
+				t.Fatalf("errors = %v, want modifier and missing default diagnostics", p.errors)
 			}
 			err := p.errors[0]
 			if err.Message != tt.message || err.Pos.Line != 1 || err.Pos.Column != tt.column || err.Stop {
@@ -88,7 +88,10 @@ func TestParameterDefaults_SeparatorPositionAcrossLines(t *testing.T) {
 	input := "procedure Test(a, b: Integer = // initializer follows\n  1; c: Integer); external;"
 	p := testParser(input)
 	program := p.ParseProgram()
-	checkParserErrors(t, p)
+	if len(p.errors) != 1 || p.errors[0].Message != "Default value required" ||
+		p.errors[0].Pos.Line != 2 || p.errors[0].Pos.Column != 16 {
+		t.Fatalf("expected a missing default at 2:16, got %v", p.errors)
+	}
 	fn, ok := program.Statements[0].(*ast.FunctionDecl)
 	if !ok || len(fn.Parameters) != 3 {
 		t.Fatalf("declaration = %+v, want three parameters", program.Statements[0])

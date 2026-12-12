@@ -3,6 +3,7 @@ package semantic
 import (
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/token"
 )
 
 // analyzeRangeBound applies the value reading of a routine name: a range
@@ -42,7 +43,41 @@ func compatibleRangeTypes(start, end types.Type, allowNumeric bool) bool {
 	return types.IsOrdinalType(start) && types.IsOrdinalType(end) && start.Equals(end)
 }
 
-func (a *Analyzer) hintReversedCaseRange(expr *ast.RangeExpression) {
+// analyzeCaseCondition checks one case label or one entry in an "in" list.
+// A range is a single comparison condition once its endpoints agree.
+func (a *Analyzer) analyzeCaseCondition(selector types.Type, value ast.Expression, pos token.Position) {
+	var actual types.Type
+	if interval, ok := value.(*ast.RangeExpression); ok {
+		if !pos.IsValid() {
+			pos = expressionStart(interval.Start)
+		}
+		start := a.analyzeRangeBound(interval.Start)
+		end := a.analyzeRangeBound(interval.RangeEnd)
+		if start == nil || end == nil {
+			return
+		}
+		if !compatibleRangeTypes(start, end, true) {
+			a.addStructuredError(NewRangeTypeMismatchError(pos, start.String(), end.String()))
+			return
+		}
+		a.hintReversedCaseRange(interval, pos)
+		actual = start
+	} else {
+		if !pos.IsValid() {
+			pos = expressionStart(value)
+		}
+		actual = a.analyzeExpression(value)
+	}
+	if selector == nil || actual == nil {
+		return
+	}
+	numeric := types.IsNumericType(selector) && types.IsNumericType(actual)
+	if !numeric && !a.canAssign(actual, selector) {
+		a.addStructuredError(NewIncompatibleTypesPairError(pos, selector.String(), actual.String()))
+	}
+}
+
+func (a *Analyzer) hintReversedCaseRange(expr *ast.RangeExpression, pos token.Position) {
 	// Preserve the existing enum-range diagnostics: descending enum bounds
 	// simply never match. The reversed-bound hint applies to primitive bounds.
 	if boundType := a.semanticInfo.GetResolvedType(expr.Start); boundType != nil {
@@ -59,7 +94,6 @@ func (a *Analyzer) hintReversedCaseRange(expr *ast.RangeExpression) {
 		return
 	}
 	if reversedCaseBounds(lower, upper) {
-		pos := expr.Start.Pos()
 		a.addHintAt(pos, "Case range condition lower bound is greater than higher bound [line: %d, column: %d]", pos.Line, pos.Column)
 	}
 }
