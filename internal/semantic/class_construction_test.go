@@ -476,6 +476,7 @@ func TestClassConstruction_ValidationAfterSignaturesComplete(t *testing.T) {
 		name          string
 		input         string
 		errorContains string
+		warning       string
 		wantErr       bool
 	}{
 		{
@@ -638,8 +639,7 @@ type TA = class
 	begin
 	end;
 end;`,
-			wantErr:       true,
-			errorContains: "hides virtual parent method",
+			warning: `Warning: Method "Go" overlaps a virtual method [line: 2, column: 12]`,
 		},
 		{
 			name: "duplicate member stays diagnosed",
@@ -697,7 +697,10 @@ PrintLn(3);`,
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := analyzeSource(t, tt.input)
+			analyzer, err := analyzeSource(t, tt.input)
+			if tt.warning != "" && !containsDiagnostic(analyzer.Errors(), tt.warning) {
+				t.Fatalf("want %q, got %v", tt.warning, analyzer.Errors())
+			}
 
 			if tt.wantErr {
 				if err == nil {

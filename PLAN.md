@@ -8,33 +8,35 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Track method implementations per overload (3.1).** Parse the `flags` parameter
-   in `OverloadsFail/overloads_not_implem`, then test a partially implemented overload set.
-   Today one implementation can clear every outstanding overload of the same name.
-2. **Separate interface recovery from property validation (4.5).** Reproduce the malformed
-   conditional in `method_decl_error2` independently of the bad signatures in `method_decl_error1`.
-3. **Trace unit loading (5.2a).** Compare direct and transitive missing units before
-   changing how the loader reports source files and positions. Keep property fixes gated on 2.2.
+1. **Preserve unit references during loading (5.2a).** Retain each `uses` token
+   and its source file. Distinguish a missing dependency from a search or read
+   failure, then report both missing units in `missing_unit2` in source order.
+2. **Coordinate lexer and parser stops (4.5).** An unfinished `{$if` in a parameter
+   list also fails outside interfaces. Test the directive in isolation before
+   changing how the frontend orders its error against a synthetic end of input.
+3. **Check overload visibility (3.3).** Compare the candidate lists for all three
+   calls in `meth_overload_hide` before changing lookup across ancestors. Keep
+   property fixes gated on 2.2.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,559 of 1,795** scored in-scope fixtures, with 236 failures
+Both runners agree on **1,563 of 1,795** scored in-scope fixtures, with 232 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 102 new passes since the trailing comma fix and no lost passes.
+found 106 new passes since the trailing comma fix and no lost passes.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 422 / 529 | 55 | 107 |
+| FailureScripts | 423 / 529 | 54 | 106 |
 | BuildScripts | 14 / 49 | 31 | 35 |
 | Memory | 7 / 13 | 5 | 6 |
 | ArrayPass | 108 / 115 | 0 | 7 |
 | SimpleScripts | 402 / 443 | 0 | 41 |
 
-Ten `*Fail` suites still have failures (4.3–4.5). They need 36 of their 40 failures
-fixed to reach 90% in each. Across all categories that means **127 additional stable
+Ten `*Fail` suites still have failures (4.3–4.5). They need 33 of their 37 failures
+fixed to reach 90% in each. Across all categories that means **123 additional stable
 passes** in the right suites. Exact diagnostic parity remains a separate goal.
 
-Of **147** compile-only failures, 11 differ by one line and 19 produce no diagnostics.
+Of **143** compile-only failures, 11 differ by one line and 19 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -418,14 +420,19 @@ One fixture can expose several declaration errors. Check the full output after e
 
 - [x] Report reached declarations in source order after recoverable arity errors
   (`new_class3`, `constructor_no_name`). Preserve compiler stops.
-- [ ] Recheck completion after earlier errors in `inherited3` and `method_implem6`.
-- [ ] Unblock parsing of the `flags` parameter in `OverloadsFail/overloads_not_implem`.
-  Verify the four expected `Match` entries. Track implementation per declared overload
-  instead of clearing a whole `ClassType.ForwardedMethods` name. Compare upstream
-  `TStructuredTypeSymbol.CheckMethodsImplemented` and test a partially implemented set.
-- [ ] Recheck `OverloadsFail/hide_virtual` and `overload_missing` with 3.3. Separate
-  `record_missing_imple` from class checks. Reclassify remaining fixtures before
-  extending tracking to helpers.
+- [x] A dot in expression position stops before method completion (`inherited3`).
+- [x] Parse `flags` in parameter and expression positions. Report each outstanding
+  declaration separately, including all four `Match` overloads in
+  `OverloadsFail/overloads_not_implem`. Cover partial implementations, constructors,
+  abstract siblings and implementations supplied out of order
+  ([tests](internal/frontend/method_completion_test.go)).
+- [x] Warn on virtual method hiding and retain both completion errors
+  (`OverloadsFail/hide_virtual`). An interface match alone does not supply a body.
+- [ ] Recheck `method_implem6` after the missing-dot stop in 2.3. The current
+  semicolon diagnostic still allows a spurious missing implementation.
+- [ ] Track record prototypes independently. In `record_missing_imple`, diagnose
+  the undeclared `Field` implementation, then report missing `Test` and `Dummy`.
+  Helpers still track names. Require a failing helper overload before extending this.
 
 ### 3.2 Declaration shapes — S each
 
@@ -446,7 +453,10 @@ One fixture can expose several declaration errors. Check the full output after e
 
 - [ ] M Overloads differing only in return type are ambiguous (`overload_simple`).
 - [ ] M Method overload hiding, visibility, `no overloaded version declared`
-  (`meth_overload_simple`, `meth_overload_hide`, `meth_private_public`, `overload_missing`).
+  (`meth_overload_simple`, `meth_overload_hide`, `meth_private_public`).
+- [ ] M `overload_missing` only produces the line 11 directive error. Restore the
+  earlier declaration hint, then recover through the mismatched implementations
+  on lines 15 and 19 before checking which declaration still lacks a body.
 - [ ] S Forward/implementation mismatch wording (`Declaration should be…`,
   `Value-parameter expected`, default-value mismatch): `declaration_mismatch1`/`2`,
   `default_params2` (needs a constant-folded comparison of two default-value expressions in
@@ -527,10 +537,13 @@ its checkbox at zero failures. Reuse earlier fixes before adding suite-specific 
 
 - [x] InterfacesFail now passes inheritance, implementation, redeclaration, both
   unimplemented forwards, method syntax and partial declaration checks.
-- [ ] InterfacesFail (2). Resolve unknown parameter types and accessor checks in
-  `method_decl_error1` and malformed conditional recovery in `method_decl_error2`.
-- [x] Match `OverloadsFail/func_ptr_overload`.
-- [ ] OverloadsFail (9). Revisit after 3.1 and 3.3.
+- [x] Retain interface methods with unknown parameter names for accessor
+  validation (`InterfacesFail/method_decl_error1`).
+- [ ] InterfacesFail (1). In `method_decl_error2`, report `Expression expected`
+  at 3:32 before parser recovery at the colon. Compare active and skipped directives.
+- [x] Match `OverloadsFail/func_ptr_overload`, `hide_virtual` and `overloads_not_implem`.
+- [ ] OverloadsFail (7). Check `overload_proc_value` separately from the six
+  declaration, visibility and unit cases in 3.3.
 - [ ] GenericsFail (7). Start with `array1-2`. Check positional substitution against
   `implem_mismatch1` (`T expected but u found` for the out-of-line parameter name).
 - [x] Match `PropertyExpressionsFail/interface_property_auto_field` and `read_self`.
@@ -567,9 +580,14 @@ Treat the descriptions as starting points. Recheck full output after the first f
   `cross_dependency2`, `cross_dependency3`, `cross_dependency4`,
   `helper_test2` and `helper_test3`.
   Recheck `ImplementInWrongUnit` after loading succeeds.
-- [ ] **Unit discovery.** Match direct and transitive missing-unit diagnostics in
-  `missing_unit1`, `missing_unit2` and `unit_namespace_error2`. Check filename case before resolving
-  overloads in `overload_scope_simple` and `overload_scope_chain`.
+- [x] Trace direct and transitive missing units. The search error lists local paths.
+  The registry keeps dependency names and returns on the first failure.
+- [ ] **Unit discovery.** Carry source locations through recursive loading. Report
+  `Dummy` in `missing_unit1` and `DottedXY` in `unit_namespace_error2` at their
+  import tokens. In `missing_unit2`, report `DummyUnit` in file `Missing` before
+  `Dummy` in the driver. Keep incomplete units out of the registry and cache.
+- [ ] Check filename case before resolving overloads in `overload_scope_simple`
+  and `overload_scope_chain`.
 - [ ] **Names and aliases.** Parse dotted headers in `unit_alias_deprecated`,
   `unit_namespace1` and `unit_namespace_error1`. Resolve qualified names in
   `dotted_test`, `unit_prefix` and `empty_test`. Report `Name expected` at the token after

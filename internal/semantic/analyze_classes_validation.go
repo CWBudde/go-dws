@@ -160,7 +160,8 @@ func (a *Analyzer) validateVirtualOverride(method *ast.FunctionDecl, classType *
 		}
 
 		if parentOverload != nil && (parentOverload.IsVirtual || parentOverload.IsOverride) {
-			a.addError("method '%s' hides virtual parent method; use 'override' or 'reintroduce' keyword", methodName)
+			pos := method.Name.Pos()
+			a.addWarning(`Method "%s" overlaps a virtual method [line: %d, column: %d]`, methodName, pos.Line, pos.Column)
 		}
 	}
 }

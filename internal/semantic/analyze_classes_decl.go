@@ -797,13 +797,7 @@ func (a *Analyzer) analyzeClassMethodImplementation(decl *ast.FunctionDecl, clas
 		}
 	}
 
-	// Mark the forward-declared method as implemented.
-	forwardKey := ident.Normalize(classType.Name) + "." + ident.Normalize(methodName)
-	delete(classType.ForwardedMethods, ident.Normalize(methodName))
-	delete(a.forwardMethodPos, forwardKey)
-	delete(a.forwardMethodNames, forwardKey)
-
-	// Analyze the method body.
+	// analyzeMethodDecl clears IsForwarded on the matching overload only.
 	a.analyzeMethodDecl(decl, classType)
 }
 
@@ -1202,11 +1196,9 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 	// by the script, so it is not a forward declaration awaiting an
 	// implementation.
 	if !isImplementationOfForward && method.Body == nil && !method.IsEmpty && !classType.IsExternal && !method.IsExternal {
-		forwardKey := ident.Normalize(classType.Name) + "." + ident.Normalize(method.Name.Value)
-		a.forwardMethodOrder = append(a.forwardMethodOrder, forwardMethod{classType, method.Name.Value})
-		classType.ForwardedMethods[ident.Normalize(method.Name.Value)] = true
-		a.forwardMethodPos[forwardKey] = method.Name.Token.Pos
-		a.forwardMethodNames[forwardKey] = method.Name.Value
+		a.forwardMethodOrder = append(a.forwardMethodOrder, forwardMethod{
+			class: classType, info: methodInfo, name: method.Name.Value, pos: method.Name.Token.Pos,
+		})
 	}
 	methodKey := ident.Normalize(method.Name.Value)
 	if _, exists := classType.MethodVisibility[methodKey]; !exists {

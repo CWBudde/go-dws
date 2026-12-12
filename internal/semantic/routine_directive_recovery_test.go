@@ -28,7 +28,7 @@ func TestAnalyze_RoutineRecoveryBindsQualifiedPrototype(t *testing.T) {
 	}
 	class := a.getClassType("T")
 	overloads := class.GetMethodOverloads("P")
-	if len(overloads) != 1 || overloads[0].IsForwarded || class.ForwardedMethods["p"] {
+	if len(overloads) != 1 || overloads[0].IsForwarded {
 		t.Fatalf("prototype not bound: %+v", class)
 	}
 	checkRoutineRecoveredPrototypeMetadata(t, overloads[0])

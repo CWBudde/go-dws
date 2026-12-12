@@ -90,11 +90,18 @@ func (a *Analyzer) analyzeInterfaceMethodDecl(method *ast.InterfaceMethodDecl, i
 	for _, param := range method.Parameters {
 		paramType, err := a.resolveType(getTypeExpressionName(param.Type))
 		if err != nil {
-			if !isRefusedTypeExpression(param.Type) {
+			if isRefusedTypeExpression(param.Type) {
+				return
+			}
+			name, ok := param.Type.(*ast.TypeAnnotation)
+			if !ok || name.InlineType != nil || len(name.TypeArgs) != 0 {
 				a.addError("unknown parameter type '%s' in interface method '%s' at %s",
 					getTypeExpressionName(param.Type), methodName, method.Token.Pos.String())
+				return
 			}
-			return
+			a.addStructuredError(NewUnknownNameError(name.Pos(), name.Name))
+			// Retain the method and its arity for subsequent accessor checks.
+			paramType = types.VARIANT
 		}
 		paramTypes = append(paramTypes, paramType)
 	}
@@ -304,12 +311,6 @@ func (a *Analyzer) missingInterfaceMethod(classType *types.ClassType, iface *typ
 					break
 				}
 			}
-			// Clear the forward flag since this method implements the interface
-			// Methods implementing interfaces are complete implementations, not forward declarations
-			forwardKey := ident.Normalize(classType.Name) + "." + ident.Normalize(methodName)
-			delete(classType.ForwardedMethods, ident.Normalize(methodName))
-			delete(a.forwardMethodPos, forwardKey)
-			delete(a.forwardMethodNames, forwardKey)
 		}
 	}
 	return ""

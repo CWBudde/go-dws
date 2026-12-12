@@ -833,9 +833,10 @@ func TestVirtualMethodHidingWarning(t *testing.T) {
 			end;
 		end;
 	`
-	// Should warn: redefining virtual method without override
-	// For now we'll expect an error for strict enforcement
-	expectError(t, input, "override")
+	analyzer, err := analyzeSource(t, input)
+	if err != nil || !containsDiagnostic(analyzer.Errors(), `Warning: Method "DoWork" overlaps a virtual method [line: 10, column: 13]`) {
+		t.Fatalf("expected a nonfatal warning, got %v, %v", err, analyzer.Errors())
+	}
 }
 
 func TestValidOverride(t *testing.T) {

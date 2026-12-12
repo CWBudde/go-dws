@@ -4,7 +4,7 @@ import "testing"
 
 func TestCompile_InterfaceDeclarationDiagnostics(t *testing.T) {
 	for _, name := range []string{
-		"implement_interface1", "method_decl_syntax1", "intf_forwarded_not_implem1",
+		"implement_interface1", "method_decl_error1", "method_decl_syntax1", "intf_forwarded_not_implem1",
 		"intf_forwarded_not_implem2", "interface_redefine",
 	} {
 		t.Run(name, func(t *testing.T) {

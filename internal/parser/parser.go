@@ -200,12 +200,12 @@ func (p *Parser) expectPeek(t lexer.TokenType) bool {
 }
 
 // isIdentifierToken returns true for IDENT and contextual keywords (STEP, SELF,
-// HELPER, INDEX, OLD). OLD is a soft keyword: it only has special meaning as `old(expr)`
+// HELPER, INDEX, FLAGS, OLD). OLD is a soft keyword: it only has special meaning as `old(expr)`
 // inside contract postconditions (parsed via its prefix function), so it is a
 // valid ordinary identifier in name positions (e.g. `var old : TFunc`).
 func (p *Parser) isIdentifierToken(t lexer.TokenType) bool {
 	return t == lexer.IDENT || t == lexer.STEP || t == lexer.SELF || t == lexer.HELPER || t == lexer.OLD ||
-		t == lexer.EMPTY || t == lexer.INLINE || t == lexer.INDEX
+		t == lexer.EMPTY || t == lexer.INLINE || t == lexer.INDEX || t == lexer.FLAGS
 }
 
 // isMemberNameToken returns true for tokens that DWScript allows after a dot.
@@ -369,20 +369,16 @@ func (p *Parser) addStructuredStop(structErr *StructuredParserError) {
 // noPrefixParseFnError adds a localized syntax error for tokens that cannot start an expression.
 func (p *Parser) noPrefixParseFnError(tok lexer.Token) {
 	var msg string
-	code := ErrInvalidExpression
 
 	switch tok.Type {
-	case lexer.EOF, lexer.SEMICOLON, lexer.RPAREN, lexer.RBRACK, lexer.END, lexer.ELSE, lexer.THEN, lexer.DO, lexer.OF:
+	case lexer.EOF, lexer.SEMICOLON, lexer.RPAREN, lexer.RBRACK, lexer.END, lexer.ELSE, lexer.THEN, lexer.DO, lexer.OF, lexer.DOT:
 		msg = "Expression expected"
-	case lexer.DOT:
-		msg = "Name expected"
-		code = ErrExpectedIdent
 	default:
 		msg = fmt.Sprintf("Expression expected before %s", tok.Type)
 	}
 
 	anchor := p.anchorFor(tok)
-	err := NewParserError(anchor.Pos, anchor.Length(), msg, code)
+	err := NewParserError(anchor.Pos, anchor.Length(), msg, ErrInvalidExpression)
 	if msg == "Expression expected" {
 		// ReadTerm's "no expression found" is an AddCompilerStop upstream.
 		p.recordStop(err)

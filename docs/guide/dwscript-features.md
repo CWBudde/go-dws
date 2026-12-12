@@ -404,6 +404,15 @@ An inherited constructor can be called without a local declaration. To supply
 an out-of-line implementation, declare it in the class first. Declare preconditions
 on the root method of an override chain.
 
+Each concrete overload needs its own implementation, including overloaded
+constructors. Implementations may appear in any order. Matching an interface
+signature alone does not supply a method body. Hiding an inherited virtual
+method without `override` or `reintroduce` produces a warning.
+
+You can use `flags` as a parameter name and read it in the routine body.
+In a declaration such as `type TOptions = flags(Read, Write);`, it still
+introduces a flag enumeration.
+
 **Test Evidence**: `ClassesLib/`, Core OOP tests
 
 #### DWScript Class Features

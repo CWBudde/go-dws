@@ -129,3 +129,41 @@ Eleven compile-only failures differ by one line. These include overloaded
 routine selection, declaration visibility and property recovery. The conflicting
 repeat-loop anchors still need evidence. The next implementation batch should
 preserve declaration identity when matching an out-of-line method to one overload.
+
+## 2026-12-12 — Class overload completion and interface recovery (PLAN 3.1, 4.5)
+
+A class used to keep one pending entry per method name. Implementing one overload
+cleared its siblings, and the final diagnostic could point at a different declaration.
+The analyzer now retains the original name, position and method metadata for each
+declaration. It checks each method's implementation and abstract status in declaration
+order, following upstream `TCompositeTypeSymbol.CheckMethodsImplemented`. An early
+setter diagnostic marks only the declarations it reports. Helper and record tracking
+remain separate.
+
+- `OverloadsFail/overloads_not_implem` now parses the `flags` parameter and reports
+  the unused private field before six missing bodies, including four `Match` overloads.
+- `OverloadsFail/hide_virtual` warns at the method name and then checks both classes.
+- `FailureScripts/inherited3` stops at a dot where the argument expression should
+  start, suppressing the later missing-body error.
+- `InterfacesFail/method_decl_error1` reports unknown parameter types at their names.
+  A recovery signature preserves arity so both property accessors can be checked.
+  Implementing an interface still requires concrete method bodies.
+
+Two comparisons across all 41 in-scope categories agreed on 1,563 passes,
+232 failures and 26 skips. The four gains above are the only changes from
+`b30c9344`. InterfacesFail reached 18/19, OverloadsFail 7/14 and FailureScripts
+423/529. The latter is one pass short of the 80% gate despite rounding to 80%.
+
+Verification included `go test ./...`, `go vet ./...`, `just fixture-update`
+and `go test -count=1 -race ./internal/frontend ./internal/semantic ./internal/parser ./internal/types`.
+
+### Remaining dependencies
+
+`procedure Hello(s : {$if );` reproduces the remaining interface fixture's
+failure without an interface. The unfinished directive consumes the remaining
+source. Parser recovery stops at the colon and filters out the later directive
+diagnostic. A fix needs to preserve the order of lexer and parser errors.
+
+Direct missing units currently expose the search paths. In `missing_unit2`,
+recursive loading returns on `DummyUnit` before reaching `Dummy`. The loader
+needs the original import positions, source filenames and recovery across errors.

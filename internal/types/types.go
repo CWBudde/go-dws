@@ -503,7 +503,6 @@ type MethodInfo struct {
 type ClassType struct {
 	FieldUsages         map[string]bool
 	MethodUsages        map[string]bool
-	ForwardedMethods    map[string]bool
 	ReintroduceMethods  map[string]bool
 	Fields              map[string]Type
 	ClassVars           map[string]Type
@@ -926,7 +925,6 @@ func NewClassType(name string, parent *ClassType) *ClassType {
 		VirtualMethods:       make(map[string]bool),
 		OverrideMethods:      make(map[string]bool),
 		AbstractMethods:      make(map[string]bool),
-		ForwardedMethods:     make(map[string]bool),
 		ReintroduceMethods:   make(map[string]bool),
 		Operators:            NewOperatorRegistry(),
 		Constructors:         make(map[string]*FunctionType),

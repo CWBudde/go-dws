@@ -519,6 +519,13 @@ func (a *Analyzer) Analyze(program *ast.Program) (err error) {
 	a.reportUnimplementedForwards(a.symbols)
 	a.validateForwardDeclarations()
 
+	// Private member hints precede missing implementations. A missing
+	// method body must not suppress a hint already earned by its class.
+	for _, classType := range a.pendingClassWarnings {
+		a.errors = append(a.errors, a.collectUnusedPrivateClassMemberWarnings(classType)...)
+	}
+	a.pendingClassWarnings = nil
+
 	hasActualErrors := a.hasActualErrors()
 	if !hasActualErrors || a.onlyArgumentCountErrors() {
 		a.validateForwardMethods()
@@ -527,11 +534,6 @@ func (a *Analyzer) Analyze(program *ast.Program) (err error) {
 		a.validateForwardHelperMethods()
 		hasActualErrors = a.hasActualErrors()
 	}
-
-	for _, classType := range a.pendingClassWarnings {
-		a.errors = append(a.errors, a.collectUnusedPrivateClassMemberWarnings(classType)...)
-	}
-	a.pendingClassWarnings = nil
 
 	// Return errors if any (hints and warnings don't prevent success)
 	if hasActualErrors {
@@ -682,46 +684,41 @@ func (a *Analyzer) onlyArgumentCountErrors() bool {
 	return count == 0
 }
 
+// Each declaration keeps the exact overload updated by analyzeMethodDecl.
+// A name or position alone cannot distinguish multiple pending overloads.
 type forwardMethod struct {
-	class *types.ClassType
-	name  string
+	class    *types.ClassType
+	info     *types.MethodInfo
+	name     string
+	pos      token.Position
+	reported bool
 }
 
 func (a *Analyzer) validateForwardMethods() {
 	if a.compileStopped() {
 		return
 	}
-	// The class and method maps have no source order. Visit declarations in
-	// registration order and check which ones still need an implementation.
-	for _, method := range a.forwardMethodOrder {
-		a.addForwardMethodNotImplementedIfForwarded(method.class, method.name)
+	for i := range a.forwardMethodOrder {
+		a.reportForwardMethod(&a.forwardMethodOrder[i])
 	}
 }
 
+// A property write can diagnose a missing setter before final validation.
 func (a *Analyzer) addForwardMethodNotImplementedIfForwarded(classType *types.ClassType, methodName string) {
-	if classType == nil {
-		return
-	}
-	normalizedMethodName := ident.Normalize(methodName)
-	if !classType.ForwardedMethods[normalizedMethodName] {
-		return
-	}
-	if overloads := classType.GetMethodOverloads(methodName); len(overloads) > 0 {
-		if overloads[0].IsAbstract {
-			return
+	for i := range a.forwardMethodOrder {
+		method := &a.forwardMethodOrder[i]
+		if method.class == classType && ident.Equal(method.name, methodName) {
+			a.reportForwardMethod(method)
 		}
 	}
-	key := ident.Normalize(classType.Name) + "." + normalizedMethodName
-	if a.forwardMethodReported[key] {
+}
+
+func (a *Analyzer) reportForwardMethod(method *forwardMethod) {
+	if method.reported || method.info.IsAbstract || !method.info.IsForwarded {
 		return
 	}
-	pos := a.forwardMethodPos[key]
-	methodDisplayName := a.forwardMethodNames[key]
-	if methodDisplayName == "" {
-		methodDisplayName = methodName
-	}
-	a.addStructuredError(NewMethodNotImplementedError(pos, methodDisplayName, classType.Name))
-	a.forwardMethodReported[key] = true
+	a.addStructuredError(NewMethodNotImplementedError(method.pos, method.name, method.class.Name))
+	method.reported = true
 }
 
 // spliceBack moves list[from:] to position at (at <= from), keeping the moved

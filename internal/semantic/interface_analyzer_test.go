@@ -163,8 +163,8 @@ func TestClassImplementsInterface(t *testing.T) {
 
 		type TMyClass = class(IMyInterface)
 		public
-			procedure DoSomething; virtual;
-			function GetValue: Integer; virtual;
+			procedure DoSomething; virtual; begin end;
+			function GetValue: Integer; virtual; begin end;
 		end;
 	`
 	expectNoErrors(t, input)
@@ -208,8 +208,8 @@ func TestMultipleInterfaces(t *testing.T) {
 
 		type TBuffer = class(IReadable, IWritable)
 		public
-			function GetData: String; virtual;
-			procedure SetData(value: String); virtual;
+			function GetData: String; virtual; begin end;
+			procedure SetData(value: String); virtual; begin end;
 		end;
 	`
 	expectNoErrors(t, input)

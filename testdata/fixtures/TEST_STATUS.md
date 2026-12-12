@@ -11,10 +11,10 @@
 |---|---|
 | Categories | 61 |
 | Fixtures (total) | 2041 |
-| Passed | 1559 |
-| Failed | 455 |
+| Passed | 1563 |
+| Failed | 451 |
 | Skipped (no applicable expectation) | 27 |
-| **Scored pass rate** | **77%** (1559/2014) |
+| **Scored pass rate** | **78%** (1563/2014) |
 
 ## Per-category
 
@@ -40,7 +40,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | DelegateLib | 14 | 0 | 13 | 1 | 0% |
 | EncodingLib | 12 | 12 | 0 | 0 | 100% |
 | External | 1 | 0 | 0 | 1 | 0% |
-| FailureScripts | 542 | 422 | 107 | 13 | 80% |
+| FailureScripts | 542 | 423 | 106 | 13 | 80% |
 | FunctionsByteBuffer | 19 | 19 | 0 | 0 | 100% |
 | FunctionsDebug | 3 | 3 | 0 | 0 | 100% |
 | FunctionsFile | 15 | 0 | 15 | 0 | 0% |
@@ -60,7 +60,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | IniFileLib | 2 | 0 | 2 | 0 | 0% |
 | InnerClassesFail | 1 | 1 | 0 | 0 | 100% |
 | InnerClassesPass | 2 | 2 | 0 | 0 | 100% |
-| InterfacesFail | 19 | 17 | 2 | 0 | 89% |
+| InterfacesFail | 19 | 18 | 1 | 0 | 95% |
 | InterfacesPass | 33 | 33 | 0 | 0 | 100% |
 | JSFilterScripts | 2 | 2 | 0 | 0 | 100% |
 | JSFilterScriptsFail | 1 | 1 | 0 | 0 | 100% |
@@ -73,7 +73,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | Memory | 13 | 7 | 6 | 0 | 54% |
 | OperatorOverloadFail | 6 | 4 | 2 | 0 | 67% |
 | OperatorOverloadPass | 8 | 8 | 0 | 0 | 100% |
-| OverloadsFail | 14 | 5 | 9 | 0 | 36% |
+| OverloadsFail | 14 | 7 | 7 | 0 | 50% |
 | OverloadsPass | 39 | 39 | 0 | 0 | 100% |
 | PropertyExpressionsFail | 10 | 8 | 2 | 0 | 80% |
 | PropertyExpressionsPass | 19 | 19 | 0 | 0 | 100% |

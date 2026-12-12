@@ -675,7 +675,7 @@ type HelperType struct {
 	BuiltinMethods       map[string]string
 	// ForwardedMethods holds the normalized names of methods declared in the
 	// helper body without a body of their own; an out-of-line implementation
-	// clears the entry. Mirrors ClassType.ForwardedMethods.
+	// clears the entry.
 	ForwardedMethods map[string]bool
 	// ClassMethods marks, by normalized name, the methods declared with the
 	// `class` prefix. Only those are reachable through a type name or a class

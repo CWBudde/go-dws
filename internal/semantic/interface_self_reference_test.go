@@ -51,7 +51,7 @@ func TestInterfaceSelfReference_InvalidNames(t *testing.T) {
 		want   string
 	}{
 		{"unknown return", `type INode = interface function Next: IMissing; end;`, "unknown return type 'IMissing'"},
-		{"unknown parameter", `type INode = interface procedure Link(other: IMissing); end;`, "unknown parameter type 'IMissing'"},
+		{"unknown parameter", `type INode = interface procedure Link(other: IMissing); end;`, `Unknown name "IMissing"`},
 		{"unknown property", `type INode = interface property Child: IMissing read Next; end;`, "unknown type 'IMissing'"},
 		{"self parent", `type INode = interface(INode) end;`, "parent interface 'INode' not found"},
 		{"future interface", `type INode = interface function Next: IFuture; end; type IFuture = interface end;`, "unknown return type 'IFuture'"},
