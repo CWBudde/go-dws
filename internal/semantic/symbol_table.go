@@ -444,11 +444,14 @@ func (st *SymbolTable) DefineOverload(
 	// An ordinary forward binds by name, including mismatching headers. A lone
 	// explicit overload must select its signature before replacement clears the
 	// pending forward; otherwise a genuinely new overload consumes that forward.
-	if !existing.IsOverloadSet && existing.IsForward && !isForward {
-		existingFunc, ok := existing.Type.(*types.FunctionType) // ensureFunctionSymbol checked this above
-		if ok && (!existing.HasOverloadDirective || forwardSignaturesMatch(existingFunc, funcType)) {
-			return st.replaceForwardWithImplementation(name, existing, funcType, hasOverloadDirective)
+	if !existing.IsOverloadSet && !isForward && existing.matchesForward(funcType, false) {
+		// The analyzer checks ordinary headers against this declaration.
+		// Even after a mismatch, keep the original signature for calls.
+		existing.IsForward = false
+		if !existing.HasOverloadDirective && hasOverloadDirective {
+			return fmt.Errorf("implementation has 'overload' directive but forward declaration does not for '%s'", name)
 		}
+		return nil
 	}
 
 	if !existing.IsForward && isForward {
@@ -531,45 +534,6 @@ func (st *SymbolTable) ensureFunctionSymbol(name string, existing *Symbol) error
 	return nil
 }
 
-func (st *SymbolTable) replaceForwardWithImplementation(name string, existing *Symbol, funcType *types.FunctionType, hasOverloadDirective bool) error {
-	// This is an implementation following a forward declaration
-	existingFunc, ok := existing.Type.(*types.FunctionType)
-	if !ok {
-		return fmt.Errorf("symbol '%s' is not a function type", name)
-	}
-
-	// The implementation binds to the forward even when the headers disagree:
-	// DWScript reports the mismatch, not a second "forward declared but not
-	// implemented" (fixtures FailureScripts/declaration_mismatch1/2).
-	existing.IsForward = false
-
-	// Validate that signatures match (including default parameters)
-	if !SignaturesEqual(existingFunc, funcType) {
-		return fmt.Errorf("implementation signature for '%s' does not match forward declaration", name)
-	}
-	if !existingFunc.ReturnType.Equals(funcType.ReturnType) {
-		return fmt.Errorf("implementation return type for '%s' does not match forward declaration", name)
-	}
-	if !existing.HasOverloadDirective && !defaultParametersMatch(existingFunc, funcType) {
-		return fmt.Errorf("implementation signature for '%s' does not match forward declaration", name)
-	}
-
-	// Validate overload directive consistency
-	// Forward can have 'overload' and implementation can omit it (DWScript allows this)
-	// But if forward omits 'overload', implementation should too
-	if !existing.HasOverloadDirective && hasOverloadDirective {
-		return fmt.Errorf("implementation has 'overload' directive but forward declaration does not for '%s'", name)
-	}
-	// Note: We allow existing.HasOverloadDirective && !hasOverloadDirective (forward has overload, impl doesn't)
-
-	// Replace forward declaration with implementation
-	if !existing.HasOverloadDirective {
-		existing.Type = funcType // Ordinary forwards retain their name-bound policy.
-	}
-	// Explicit overloads retain the original signature and declared defaults.
-	return nil
-}
-
 func (st *SymbolTable) validateOverloadDirectives(name string, existing *Symbol, hasOverloadDirective, isForward bool) error {
 	if isForward {
 		// Current is a forward - check all existing overloads for directive consistency
@@ -643,8 +607,7 @@ func (st *SymbolTable) checkSignaturesAndResolveForward(
 
 					// Forward + implementation pair: check if default parameters match
 					if overload.IsForward && !isForward {
-						if overload.HasOverloadDirective && !forwardSignaturesMatch(existingFunc, funcType) ||
-							!overload.HasOverloadDirective && !defaultParametersMatch(existingFunc, funcType) {
+						if !overload.matchesForward(funcType, true) {
 							continue
 						}
 						// Forward can have 'overload'; implementation can omit it
@@ -1117,8 +1080,7 @@ func hasDefaultParameters(sig *types.FunctionType) bool {
 	return false
 }
 
-// defaultParametersMatch compares symmetric default presence for ordinary forward
-// binding and the existing duplicate-signature policy.
+// defaultParametersMatch compares default presence for duplicate signatures.
 func defaultParametersMatch(sig1, sig2 *types.FunctionType) bool {
 	if len(sig1.Parameters) != len(sig2.Parameters) {
 		return false

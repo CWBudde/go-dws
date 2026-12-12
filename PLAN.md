@@ -8,33 +8,33 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Compare ordinary forward headers (3.3).** In `declaration_mismatch2`,
-   distinguish a parameter-count mismatch from a renamed parameter. Report
-   both at the start of the corresponding body and retain the forward binding.
-2. **Check defaults at implementation (3.3).** In `default_params2`, compare
-   the two constant values for both a method and a free function. Keep omitted
-   defaults valid and check equivalent expressions before reporting a difference.
+1. **Finish record method tracking (3.1).** In `record_missing_imple`, recover
+   from the attempted implementation of a field and report both unimplemented
+   methods in declaration order. Preserve valid out-of-order implementations.
+2. **Check external declarations (3.2).** In `class_external`, retain the
+   earlier non-external method error and meaningless-forward hint before the
+   final `String expected` diagnostic.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,616 of 1,795** scored in-scope fixtures, with 179 failures
+Both runners agree on **1,620 of 1,795** scored in-scope fixtures, with 175 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 159 new passes since the trailing comma fix and no lost passes.
+found 163 new passes since the trailing comma fix and no lost passes.
 The combined pass rate has reached 90%. Ten suites remain below 90% individually.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 433 / 529 | 44 | 96 |
+| FailureScripts | 437 / 529 | 40 | 92 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | Memory | 7 / 13 | 5 | 6 |
 | ArrayPass | 108 / 115 | 0 | 7 |
 | SimpleScripts | 402 / 443 | 0 | 41 |
 
 Eight `*Fail` suites still have failures (4.3–4.5). They need 27 of their 29 failures
-fixed to reach 90% in each. Across all categories that means **76 additional stable
+fixed to reach 90% in each. Across all categories that means **72 additional stable
 passes** in the right suites. Exact diagnostic parity remains a separate goal.
 
-Of **125** compile-only failures, 8 differ by one line and 19 produce no diagnostics.
+Of **121** compile-only failures, 8 differ by one line and 17 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -299,7 +299,7 @@ for verified changes across phases 1–5.
 - [x] Match `method2`, `inherited1`, `new_array`, `not_untyped`, `in_operator3`,
   `class_operator1`/`2`, `class_const1`/`2`, `class_field_type` and `HelpersFail/helper_error2`.
 - [ ] Check incompatible types and recovery in `coalesce`, `in_typecheck1` and
-  `property_default1`. Forward signature diagnostics belong to 3.3.
+  `property_default1`. Forward signature checks are covered in 3.3.
 - [ ] ⏸️ Resolve the conflicting repeat-loop warning positions in `loop_infinite`
   and `infinite_loop` only with new evidence. Preserve the passing control.
 
@@ -452,47 +452,22 @@ One fixture can expose several declaration errors. Check the full output after e
 - [x] Check partial declarations and type-end recovery (`partial_class2`, `unit_prefix4`).
 - [x] Diagnose undeclared implementations including inherited or implicit constructors,
   and reject nested method implementations (`class_missing_decl`, `method_implem2`/`7`).
-- [ ] Separate duplicate names (`params2`) from reserved names (`classname_already_exists`,
-  `special_funcs3`). Preserve allowed dotted methods.
+- [x] Diagnose repeated parameter names within a group and across groups
+  while retaining the full signature ([`params2`](docs/history/progress-log-2026-12.md#ordinary-forward-diagnostics-and-defaults)).
+- [ ] Check reserved names in `classname_already_exists` and `special_funcs3`.
+  Preserve allowed dotted methods and check class completion separately.
+- [ ] Preserve earlier declaration diagnostics at the external name stop
+  (`class_external`). Check both external and ordinary owners.
 - [ ] Track incomplete classes and duplicate fields separately. Recheck remaining
   method signature mismatches against 3.1 and helper targets against 4.3.
 
-### 3.3 Overload and forward rules — M
+### 3.3 Overload and forward rules — completed 2026-12-12
 
-- [x] Check [strict arguments](docs/history/progress-log-2026-12.md#strict-arguments-and-duplicate-routines)
-  before implicit conversion in single routines. Preserve ordinary Float promotion
-  and strict overload selection (`strict_parameter_type`).
-- [x] Anchor a duplicate plain routine at its name. Check the second body for
-  deprecation warnings (`func_external`). The external routines are valid.
-- [x] Report return-only ambiguity and duplicate bodies separately. Check the
-  rejected body for unused results and anchor failed calls on the identifier
-  ([`overload_simple`](docs/history/progress-log-2026-12.md#overload-diagnostics-and-recovery)).
-- [x] Stop collecting inherited overloads at a plain method for explicit and
-  implicit calls (`meth_overload_hide` in OverloadsFail and OverloadsPass, `00be56e3`).
-- [x] Filter inaccessible overloads before ranking conversions. Keep the
-  selected signature through dispatch and track private overload usage
-  separately ([`meth_private_public` in both suites](docs/history/progress-log-2026-12.md#private-method-overloads)).
-- [x] Report ambiguous record and class overloads at the second declaration
-  in `OverloadsFail/meth_overload_simple`. Preserve the fieldless record error
-  and stop at the misplaced `overload` directive.
-- [x] Restore the missing directive hint and check unmatched implementation
-  bodies before reporting outstanding declarations (`OverloadsFail/overload_missing`).
-- [ ] S Check parameter counts and names in `declaration_mismatch2`. Preserve
-  the original forward when checking the rejected implementation body.
-- [ ] M Compare parameter modes, routine kinds and result types for ordinary
-  forwards in `declaration_mismatch1`. Retain the declaration's result scope.
-- [ ] S Compare constant defaults before merging them in `default_params2`.
-  Cover class methods and free routines, including omission and equal values.
-- [x] Check a routine body after a missing overload directive without publishing
-  its signature. Report the `IntToHex` argument mismatch and both outstanding
-  forwards in [`OverloadsFail/forwards_unit`](docs/history/progress-log-2026-12.md#rejected-overload-bodies-and-anonymous-compilation).
-- [x] Match the upstream anonymous main source in compile-only mode. Preserve
-  the filename warning in `OverloadsPass/forwards_unit` and BuildScripts.
-- [x] Limit inline methods to fields visible at their declaration. Keep inherited
-  fields and check out-of-line bodies against the complete class (`method_implem`).
-- [x] Report ambiguity for inferred `@IntToStr` at its use in `Assigned`.
-  Preserve addresses resolved by an explicit delegate type (`func_ptr_constant_ambiguous`).
-- [x] Reject preconditions on overrides while checking the conditions (`contracts_precondition`).
+Both runners pass all 14 OverloadsFail and 39 OverloadsPass cases. The
+[December summary](docs/history/progress-log-2026-12.md#ordinary-forward-diagnostics-and-defaults)
+records the completed checks, including ordinary forward headers and scalar
+defaults. Exact matching of explicit overloads outside those fixtures and
+composite default comparisons remain unverified.
 
 ---
 

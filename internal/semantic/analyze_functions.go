@@ -223,9 +223,9 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 	isForward := decl.IsForward && !decl.IsExternal
 	var matchedForward *Symbol
 	if !isForward {
-		matchedForward = a.symbols.matchingExplicitForward(decl.Name.Value, funcType)
+		matchedForward = a.symbols.matchingForward(decl.Name.Value, funcType)
 	}
-	repeatedExport := decl.IsExport && !isForward && a.symbols.exportImplementsForward(decl.Name.Value, funcType)
+	repeatedExport := decl.IsExport && matchedForward != nil
 	if conventionHintPending && !decl.IsForward {
 		conventionHintPending = false
 		if !repeatedExport {
@@ -237,6 +237,12 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 		// separate body pass for them.
 		a.analyzeFunctionHelperDecl(decl, paramTypes, returnType)
 		return nil, nil, false
+	}
+	if matchedForward != nil && !matchedForward.HasOverloadDirective {
+		if original, ok := matchedForward.Type.(*types.FunctionType); ok {
+			a.checkOrdinaryForward(decl, original, funcType)
+			paramTypes, returnType = original.Parameters, original.ReturnType
+		}
 	}
 	// ReadProcDecl reports an ambiguous overload at the declaration keyword.
 	// Keep registering it so a later repeat also diagnoses the duplicate body.
@@ -285,12 +291,18 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 	if matchedForward != nil {
 		// Keep the source header unchanged. Runtime registration uses a separate
 		// view of this successfully bound declaration with the original defaults.
-		if matchedForward.forwardDefaultSignature != nil {
-			a.semanticInfo.SetResolvedType(decl, matchedForward.forwardDefaultSignature)
+		if bound := matchedForward.forwardDefaultSignature; bound != nil {
+			if matchedForward.HasOverloadDirective {
+				// Explicit overload selection can match a differently named
+				// implementation parameter. Keep its lexical name in the body.
+				funcType.DefaultValues = bound.DefaultValues
+				bound = funcType
+			}
+			a.semanticInfo.SetResolvedType(decl, bound)
 		}
 	}
-	if isForward && decl.IsOverload {
-		if forward := a.symbols.matchingExplicitForward(decl.Name.Value, funcType); forward != nil {
+	if isForward {
+		if forward := a.symbols.matchingForward(decl.Name.Value, funcType); forward != nil {
 			forward.forwardDefaultSignature = a.bindForwardDefaultSignature(funcType)
 		}
 	}
@@ -351,13 +363,19 @@ func (a *Analyzer) analyzeFunctionBody(decl *ast.FunctionDecl, paramTypes []type
 	a.retainScope(a.symbols, decl.Name.Value)
 	defer func() { a.symbols = oldSymbols }()
 
-	// Add parameters to function scope
-	for i, param := range decl.Parameters {
-		// Const and lazy parameters cannot provide writable storage.
-		if param.IsConst || param.IsLazy {
-			a.symbols.DefineParameter(param.Name.Value, paramTypes[i], param.Name.Token.Pos, true)
-		} else {
-			a.symbols.DefineParameter(param.Name.Value, paramTypes[i], param.Name.Token.Pos, false)
+	// The forward owns parameter names and modes, including when a rejected
+	// implementation has fewer parameters than the declaration.
+	if signature, ok := a.semanticInfo.GetResolvedType(decl).(*types.FunctionType); ok && len(signature.Parameters) == len(paramTypes) {
+		for i, typ := range signature.Parameters {
+			pos := decl.Name.Pos()
+			if i < len(decl.Parameters) {
+				pos = decl.Parameters[i].Name.Pos()
+			}
+			a.symbols.DefineParameter(signature.ParamNames[i], typ, pos, signature.ConstParams[i] || signature.LazyParams[i])
+		}
+	} else {
+		for i, param := range decl.Parameters {
+			a.symbols.DefineParameter(param.Name.Value, paramTypes[i], param.Name.Pos(), param.IsConst || param.IsLazy)
 		}
 	}
 

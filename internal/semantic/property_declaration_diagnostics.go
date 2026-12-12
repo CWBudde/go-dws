@@ -133,14 +133,18 @@ func propertyIndexTypesCompatible(expected, actual types.Type) bool {
 
 // propertyParameterModeMismatch preserves CheckParams' var/value/const priority.
 func propertyParameterModeMismatch(param *ast.Parameter, actualVar, actualConst bool) string {
+	return parameterModeMismatch(param.ByRef, param.IsConst, actualVar, actualConst)
+}
+
+func parameterModeMismatch(wantVar, wantConst, actualVar, actualConst bool) string {
 	switch {
-	case param.ByRef && !actualVar:
+	case wantVar && !actualVar:
 		return "Var"
-	case !param.ByRef && actualVar:
+	case !wantVar && actualVar:
 		return "Value"
-	case param.IsConst && !actualConst:
+	case wantConst && !actualConst:
 		return "Const"
-	case !param.IsConst && actualConst:
+	case !wantConst && actualConst:
 		return "Value"
 	}
 	return ""

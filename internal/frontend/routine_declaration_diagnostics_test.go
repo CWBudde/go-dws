@@ -125,7 +125,7 @@ begin
 end;
 `,
 			want: []string{
-				`Syntax Error: implementation signature for 'Test1' does not match forward declaration [line: 3, column: 1]`,
+				`Syntax Error: Expected 0 parameters (instead of 1) [line: 4, column: 1]`,
 			},
 		},
 		{
@@ -273,5 +273,48 @@ func TestCompile_PlainRoutineNameConflict(t *testing.T) {
 	assertDiagnostics(t, "procedure Pick; begin end;\nprocedure pICK; begin Missing; end;", "", []string{
 		`Syntax Error: Name "pICK" already exists [line: 2, column: 11]`,
 		`Syntax Error: Unknown name "Missing" [line: 2, column: 23]`,
+	})
+}
+
+func TestCompile_OrdinaryForwardHeaders(t *testing.T) {
+	for _, name := range []string{"declaration_mismatch1", "declaration_mismatch2", "default_params2"} {
+		t.Run(name, func(t *testing.T) {
+			assertDiagnostics(t, fixtureSource(t, name+".pas"), "", fixtureExpectation(t, name+".txt"))
+		})
+	}
+	t.Run("case insensitive and equivalent constant", func(t *testing.T) {
+		assertDiagnostics(t, "procedure P(X: Integer = 1+2); forward; procedure P(x: Integer = 3); begin end; P();", "", nil)
+	})
+	t.Run("parameter diagnostic priority and original body scope", func(t *testing.T) {
+		assertDiagnostics(t, `procedure P(var value: Integer; text: String); forward;
+procedure P(other: String; var text: Integer);
+  begin PrintLn(value); PrintLn(text); end;`, "", []string{
+			`Syntax Error: Parameter 0 - Name "value" expected [line: 3, column: 3]`,
+			`Syntax Error: Parameter 1 - Type "String" expected (instead of "Integer") [line: 3, column: 3]`,
+		})
+	})
+	t.Run("count mismatch checks body and preserves calls", func(t *testing.T) {
+		assertDiagnostics(t, `procedure P(x: Integer); forward;
+procedure P;
+begin PrintLn(x); end;
+P(1);`, "", []string{
+			`Syntax Error: Expected 1 parameters (instead of 0) [line: 3, column: 1]`,
+		})
+	})
+	t.Run("before local declarations", func(t *testing.T) {
+		assertDiagnostics(t, "procedure P(x: Integer); forward;\nprocedure P(y: Integer); {header}\nvar i: Integer; begin i := x; PrintLn(i); end;", "", []string{
+			`Syntax Error: Parameter 0 - Name "x" expected [line: 3, column: 1]`,
+		})
+	})
+}
+
+func TestCompile_DuplicateParameterNames(t *testing.T) {
+	assertDiagnostics(t, fixtureSource(t, "params2.pas"), "", fixtureExpectation(t, "params2.txt"))
+	assertDiagnostics(t, "procedure P(x: Integer; X: String); begin end;\nprocedure Q(X: Integer); begin end;\nP(1, 'ok');", "", []string{
+		`Syntax Error: Name "X" already exists [line: 1, column: 25]`,
+	})
+	assertDiagnostics(t, "procedure P(x, X: Integer; x: Boolean); begin end;", "", []string{
+		`Syntax Error: Name "X" already exists [line: 1, column: 16]`,
+		`Syntax Error: Name "x" already exists [line: 1, column: 28]`,
 	})
 }

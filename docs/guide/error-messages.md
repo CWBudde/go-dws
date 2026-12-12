@@ -505,7 +505,15 @@ binding and ambiguity parity remain open. Overloads with identical parameters
 and different results produce an ambiguity error at the declaration keyword.
 A duplicate body can also trigger a separate error and an unused-result hint.
 Failed overload selection points to the called routine's name.
-Ordinary nonexplicit forwards retain their name-bound mismatch diagnostics.
+
+An ordinary forward binds by name. Header mismatches point at the first
+token after the implementation signature's semicolon, including a local
+declaration or `export`. The compiler checks the routine kind and result
+before the parameter count. When the counts agree, each parameter gets at
+most one mismatch, in order of name, type, passing mode and default value.
+The original signature remains visible to the body and subsequent calls.
+A repeated parameter name is reported at the repeated identifier itself.
+
 Unit-local lexer cutoff and the broader unknown-expression stop policy remain
 separate work.
 

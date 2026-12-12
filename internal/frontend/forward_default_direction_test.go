@@ -26,7 +26,7 @@ func TestCompile_ForwardDefaultDirectionDiagnostics(t *testing.T) {
 			{"unmarked different type", "procedure P(X: Integer = 1); overload; forward;\nprocedure P(X: String); export; begin end;\nprocedure P(X: Integer); begin end;", "Syntax Error: Overloaded procedure \"P\" must be marked with the \"overload\" directive [line: 2, column: 1]", false},
 			{"default conflict original resolved later", "procedure P(X: Integer = 1); overload; forward;\nprocedure P(X: String = 's'); overload; export; begin end;\nprocedure P(X: Integer); begin end;", "Syntax Error: Overload of \"P\" will be ambiguous with a previously declared version [line: 2, column: 1]", false},
 			{"another forward terminal", "procedure P(X: Integer = 1); overload; forward;\nprocedure P(X: Boolean); overload; forward;\nprocedure P(X: Integer); begin end;", "Syntax Error: The function \"P\" was forward declared but not implemented [line: 2, column: 11]", false},
-			{"ordinary default omission policy", "procedure P(X: Integer = 1); forward;\nprocedure P(X: Integer); export; begin Bad; end; Later;", "Syntax Error: implementation signature for 'P' does not match forward declaration [line: 2, column: 1]\nSyntax Error: BEGIN expected [line: 2, column: 26]", true},
+			{"ordinary default omission policy", "procedure P(X: Integer = 1); forward;\nprocedure P(X: Integer); export; begin Bad; end; Later;", "Syntax Error: BEGIN expected [line: 2, column: 26]", true},
 		} {
 			t.Run(fmt.Sprintf("%s/%d", tt.name, level), func(t *testing.T) {
 				result := CompileWithOptions(tt.source, Options{HintsLevel: level, DisableSymbolDictionaryDiagnostics: true})

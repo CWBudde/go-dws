@@ -144,6 +144,9 @@ type FunctionDecl struct {
 	// already a method with name": the header's ';' when no directive follows,
 	// otherwise the first token after the last directive's ';'.
 	HeaderEndPos token.Position
+	// AfterSignaturePos is the first token after the signature semicolon,
+	// before directives or local declarations. Forward checks use this anchor.
+	AfterSignaturePos token.Position
 	// MissingHeaderSemicolon records a recovered signature immediately before BEGIN.
 	MissingHeaderSemicolon bool
 	// ForwardPos is the position of the `forward` directive, if any.

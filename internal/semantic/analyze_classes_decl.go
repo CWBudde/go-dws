@@ -1230,6 +1230,9 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 				methodInfo.IsOverride = methodInfo.IsOverride || existing.IsOverride
 				// The implementation may omit parameter defaults declared in the
 				// class declaration ("default not respecified"); keep them.
+				if method.ClassName != nil && !existing.HasOverloadDirective {
+					a.checkMethodDefaults(method, existing.Signature, funcType)
+				}
 				mergeDefaultValues(funcType, existing.Signature)
 				// Likewise a `type` (strict) modifier on the declaration binds
 				// callers even when the implementation spells the plain type.

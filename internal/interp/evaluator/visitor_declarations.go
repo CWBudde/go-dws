@@ -69,7 +69,7 @@ func (e *Evaluator) VisitFunctionDecl(node *ast.FunctionDecl, ctx *ExecutionCont
 	return &runtime.NilValue{}
 }
 
-// forwardDefaultRuntimeView restores defaults from the selected explicit forward
+// forwardDefaultRuntimeView restores defaults from the selected forward
 // without changing the source declaration, its parameters or its printed header.
 func (e *Evaluator) forwardDefaultRuntimeView(node *ast.FunctionDecl) *ast.FunctionDecl {
 	info := e.SemanticInfo()

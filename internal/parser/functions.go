@@ -552,6 +552,8 @@ func (p *Parser) parseFunctionDeclarationInContext(context routineDeclarationCon
 		return decl
 	}
 
+	fn.AfterSignaturePos = p.foundToken().Pos
+
 	// Parse directives (static, virtual, override, etc.)
 	allowExport := context != memberRoutineDeclaration && fn.ClassName == nil &&
 		(fn.Token.Type == lexer.PROCEDURE || fn.Token.Type == lexer.FUNCTION)
@@ -714,30 +716,28 @@ func (p *Parser) parseParameterList() []*ast.Parameter {
 		return params
 	}
 
-	// Parse first parameter group
-	groupParams := p.parseParameterGroup()
-	if groupParams == nil {
-		return nil
-	}
-	params = append(params, groupParams...)
-
-	// Update cursor after parameter group parsing
-	cursor = p.cursor
-
-	// Parse remaining parameter groups separated by semicolons
-	for cursor.Peek(1).Type == lexer.SEMICOLON {
-		cursor = cursor.Advance() // move to ';'
-		cursor = cursor.Advance() // move past ';'
-		p.cursor = cursor
-
-		groupParams = p.parseParameterGroup()
-		if groupParams == nil {
+	// ReadParams checks each name against all earlier groups. Retain the
+	// duplicate parameter so later signature and call checks see its slot.
+	seen := make(map[string]bool)
+	for {
+		group := p.parseParameterGroup()
+		if group == nil {
 			return nil
 		}
-		params = append(params, groupParams...)
-
-		// Update cursor after parameter group parsing
+		for _, param := range group {
+			name := param.Name
+			key := ident.Normalize(name.Value)
+			if seen[key] {
+				p.addParserErrorAt(name.Pos(), name.Token.Length(), `Name "`+name.Value+`" already exists`, ErrInvalidSyntax)
+			}
+			seen[key] = true
+		}
+		params = append(params, group...)
 		cursor = p.cursor
+		if cursor.Peek(1).Type != lexer.SEMICOLON {
+			break
+		}
+		p.cursor = cursor.Advance().Advance()
 	}
 
 	// Expect closing parenthesis

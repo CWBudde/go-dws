@@ -98,15 +98,21 @@ makes a declaration ambiguous. Neither a procedure call without a result nor
 a procedure address matches a Variant overload. Use a typed procedure
 parameter to accept a callback.
 
+An ordinary routine implementation must match its forward declaration.
+Parameter names are case-insensitive and unique across the full list.
+An implementation may omit a declared default. For ordinary forwards and
+non-overloaded class methods, repeating a scalar default with an equivalent
+constant expression is valid. Adding or changing the default is an error.
+
 A lone explicitly overloaded forward can coexist with a new overload whose
 parameter types differ. The new overload can use `export`; a later implementation
 of the original signature needs no repeated `overload`. Only the selected forward
 is consumed. Its matching implementation may omit declared defaults: omitted calls
 retain the original scalar values, while supplied arguments override them. Constants
 in the covered defaults retain their declaration meaning through caller shadows;
-source printing keeps the implementation's omitted defaults. Exact parameter-name
-and default-value matching, broader default-expression binding and ambiguity parity
-remain incomplete.
+source printing keeps the implementation's omitted defaults. Explicit overload
+selection still permits renamed parameters. Exact default-value matching for
+overloads and comparisons of composite defaults remain incomplete.
 
 ---
 

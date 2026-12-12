@@ -532,3 +532,39 @@ thresholds. Across the full scored corpus, 1,616/2,014 pass.
 The full Go suite passed. Vet and race checks passed for the parser, frontend,
 semantic analyzer, types, interpreter, runtime and embedding API. Changed-line
 lint reported zero issues.
+
+## Ordinary forward diagnostics and defaults
+
+The final three fixtures in 3.3 passed together with `params2` in 3.2.
+
+- `declaration_mismatch2` distinguishes a parameter-count error from a
+  parameter-name error. Both point to the first token after the signature.
+- `declaration_mismatch1` checks the routine kind, result and parameter
+  modes. The forward still binds after an error, so the body and subsequent
+  calls see its original signature. A repeated `export` still stops compilation.
+- `default_params2` rejects changed defaults for class methods and free
+  routines. Checks compare folded scalar values and allow omission. An
+  execution test verifies that a caller's local variable cannot rebind the
+  constant in an omitted forward default. Explicit overload selection still
+  permits renamed parameters. Composite and unevaluable defaults need
+  separate evidence before extending comparison.
+- `params2` reports repeated names across comma and semicolon groups, without
+  dropping arguments or changing the signature seen by later calls.
+
+This closes the 3.3 checklist. Earlier batches covered method hiding,
+[private overloads](#private-method-overloads), [rejected bodies and anonymous
+compilation](#rejected-overload-bodies-and-anonymous-compilation),
+[ambiguity and recovery](#overload-diagnostics-and-recovery),
+[strict arguments and duplicates](#strict-arguments-and-duplicate-routines),
+[inline fields and conversion addresses](#inline-fields-abstract-methods-and-conversion-addresses)
+and override preconditions (`contracts_precondition`). OverloadsFail remains
+at 14/14 and OverloadsPass at 39/39.
+
+Repeat CLI and Go comparisons agreed on all 175 remaining in-scope failures.
+No passes were lost. All 41 category floors matched, including FailureScripts
+at 437/529. The totals reached 1,620/1,795 in scope and 1,620/2,014 across
+the full scored corpus.
+
+The full Go suite passed. Vet and race checks passed for frontend, parser,
+semantic analysis, AST, evaluator and embedding API packages. Changed-line
+lint reported zero issues.

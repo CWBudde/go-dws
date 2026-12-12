@@ -80,8 +80,8 @@ func TestSingletonOverloadForward_RejectedControls(t *testing.T) {
 		{"ambiguous defaults preserve original", "procedure P(x: Integer = 1); overload; forward;\nprocedure P(x: String = 's'); overload; export; begin end;\nprocedure P(x: Integer = 1); begin end;", []diagnostic{{"Syntax Error: Overload of \"P\" will be ambiguous with a previously declared version", 2, 1}}},
 		{"matched export cutoff", "procedure P(x: Integer); overload; forward;\nprocedure P(x: Integer); export; cdecl; begin Bad; end; Later;", []diagnostic{{"BEGIN expected", 2, 26}}},
 		{"matched export EOF", "procedure P(x: Integer); overload; forward;\nprocedure P(x: Integer); export;", []diagnostic{{"BEGIN expected", 2, 26}}},
-		{"ordinary mismatch", "procedure P(x: Integer); forward;\nprocedure P(x: String); begin end;", []diagnostic{{"Syntax Error: implementation signature for 'P' does not match forward declaration", 2, 1}}},
-		{"ordinary mismatch export cutoff", "procedure P(x: Integer); forward;\nprocedure P(x: String); export; begin Bad; end; Later;", []diagnostic{{"Syntax Error: implementation signature for 'P' does not match forward declaration", 2, 1}, {"BEGIN expected", 2, 25}}},
+		{"ordinary mismatch", "procedure P(x: Integer); forward;\nprocedure P(x: String); begin end;", []diagnostic{{`Parameter 0 - Type "Integer" expected (instead of "String")`, 2, 25}}},
+		{"ordinary mismatch export cutoff", "procedure P(x: Integer); forward;\nprocedure P(x: String); export; begin Bad; end; Later;", []diagnostic{{`Parameter 0 - Type "Integer" expected (instead of "String")`, 2, 25}, {"BEGIN expected", 2, 25}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			engine, err := New()

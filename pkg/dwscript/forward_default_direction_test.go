@@ -321,3 +321,39 @@ func TestForwardDefaultDirection_FloatModuloConstantDeclarationScope(t *testing.
 		t.Fatalf("declaration-bound output %q", got)
 	}
 }
+
+func TestForwardDefaultDirection_OrdinaryForward(t *testing.T) {
+	const source = `const Base = 3;
+procedure P(X: Integer = Base + 1); forward;
+procedure P(X: Integer); begin PrintLn(X); end;
+procedure Caller; begin var Base := 10; P(); P(Base); end;
+Caller;`
+	var output bytes.Buffer
+	engine, err := New(WithOutput(&output))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := engine.Eval(source); err != nil {
+		t.Fatal(err)
+	}
+	if got := output.String(); got != "4\n10\n" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestForwardDefaultDirection_OverloadBodyNames(t *testing.T) {
+	// Explicit overload matching currently allows different names. Its body
+	// uses the implementation name even when it inherits a default.
+	const source = "procedure P(X: Integer = 2); overload; forward; procedure P(Y: Integer); begin PrintLn(Y); end; P();"
+	var output bytes.Buffer
+	engine, err := New(WithOutput(&output))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := engine.Eval(source); err != nil {
+		t.Fatal(err)
+	}
+	if got := output.String(); got != "2\n" {
+		t.Fatalf("got %q", got)
+	}
+}
