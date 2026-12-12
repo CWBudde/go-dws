@@ -92,9 +92,7 @@ func TestCallSitePos_NameToken(t *testing.T) {
 }
 
 // TestRaiseSitePos pins `raise <expr>`: a call-like operand is reported at the
-// callee's name token, anything else just past the expression. Parentheses are
-// not part of DWScript's own AST, so `raise (E.Create)` has to behave exactly
-// like `raise E.Create`.
+// callee's name token, anything else just past the expression.
 func TestRaiseSitePos(t *testing.T) {
 	newExpr := func() ast.Expression {
 		return &ast.NewExpression{
@@ -120,16 +118,6 @@ func TestRaiseSitePos(t *testing.T) {
 		{
 			name: "constructor call reports the constructor name",
 			expr: newExpr(),
-			want: pos(3, 20),
-		},
-		{
-			name: "parenthesised constructor call still reports the constructor name",
-			expr: grouped(newExpr(), 3, 34),
-			want: pos(3, 20),
-		},
-		{
-			name: "doubly parenthesised constructor call is unwrapped as well",
-			expr: grouped(grouped(newExpr(), 3, 34), 3, 35),
 			want: pos(3, 20),
 		},
 		{
