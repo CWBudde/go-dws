@@ -387,7 +387,7 @@ func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.Cl
 			// Supports: FieldName: Type; or FieldName := Value; or FieldName: Type := Value;
 			fields := p.parseFieldDeclarations(currentVisibility)
 			if fields != nil && p.curTokenIs(lexer.SEMICOLON) {
-				p.parseClassFieldQualifiers()
+				p.parseClassFieldQualifiers(fields)
 			}
 
 			for _, field := range fields {
@@ -411,7 +411,7 @@ func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.Cl
 
 // parseClassFieldQualifiers owns the directives after a successfully terminated
 // class instance field. Shared helper/class-var readers have separate grammar.
-func (p *Parser) parseClassFieldQualifiers() {
+func (p *Parser) parseClassFieldQualifiers(fields []*ast.FieldDecl) {
 	if p.peekTokenIs(lexer.EXTERNAL) {
 		p.nextToken()
 		if p.peekTokenIs(lexer.STRING) {
@@ -425,6 +425,11 @@ func (p *Parser) parseClassFieldQualifiers() {
 	// Without its following semicolon, readonly can be a member name.
 	if p.peekTokenIs(lexer.READONLY) && p.cursor.Peek(2).Type == lexer.SEMICOLON {
 		p.cursor = p.cursor.AdvanceN(2)
+		for _, field := range fields {
+			if field != nil {
+				field.ReadOnly = true
+			}
+		}
 	}
 }
 

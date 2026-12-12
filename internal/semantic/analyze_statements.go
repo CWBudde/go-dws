@@ -508,6 +508,9 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 						return
 					}
 					a.recordClassFieldUsage(fieldOwner, target.Value)
+					if a.rejectReadOnlyFieldWrite(fieldOwner, target.Value, stmt) {
+						return
+					}
 				}
 
 				valueType := a.analyzeAssignmentValue(stmt, fieldType)
@@ -576,6 +579,9 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 
 		a.addIdentifierCaseHint(target, sym.Name)
 		a.recordResolvedSymbolFieldUsage(sym)
+		if a.rejectReadOnlyFieldWrite(sym.ClassFieldOwner, target.Value, stmt) {
+			return
+		}
 
 		if sym.IsLoopVariable {
 			a.warnForLoopVariableAssignment(target.Token.Pos)
@@ -803,6 +809,11 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 		targetType := a.analyzeExpression(target)
 		if targetType == nil {
 			return
+		}
+		if class, ok := types.GetUnderlyingType(objectType).(*types.ClassType); ok {
+			if a.rejectReadOnlyFieldWrite(a.getFieldOwner(class, target.Member.Value), target.Member.Value, stmt) {
+				return
+			}
 		}
 
 		if a.rejectBareTypeValue(stmt, isCompound) {

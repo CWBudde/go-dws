@@ -131,6 +131,18 @@ func TestPrintFieldDecl(t *testing.T) {
 		contains string
 	}{
 		{
+			name: "class with readonly field",
+			node: &ast.ClassDecl{
+				Name: &ast.Identifier{Value: "TTest"},
+				Fields: []*ast.FieldDecl{{
+					Name:     &ast.Identifier{Value: "Value"},
+					Type:     &ast.TypeAnnotation{Name: "Integer"},
+					ReadOnly: true,
+				}},
+			},
+			contains: "Value: Integer; readonly;",
+		},
+		{
 			name: "class with private field",
 			node: &ast.ClassDecl{
 				BaseNode: ast.BaseNode{

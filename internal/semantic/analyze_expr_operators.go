@@ -259,6 +259,7 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 				// Sibling constructor invoked by bare name from inside a method
 				// body (e.g. "Create;" inside another constructor).
 				if a.currentClass.HasConstructor(identifier.Value) {
+					a.warnConstructorOnInstance(identifier.Pos())
 					return types.VOID
 				}
 			}

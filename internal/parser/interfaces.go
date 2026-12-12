@@ -629,12 +629,13 @@ func (p *Parser) parseFunctionPointerTypeDeclaration(nameIdent *ast.Identifier, 
 		endToken = p.cursor.Current()
 	}
 
-	// Parse return type for functions (not procedures)
-	if isFunction {
+	if isFunction || p.peekTokenIs(lexer.COLON) {
 		// Expect colon and return type
 		if !p.expectPeek(lexer.COLON) {
 			return nil
 		}
+
+		p.checkResultColon(funcOrProcToken.Type, p.cursor.Current())
 
 		// Use the same recursive type reader as inline signatures. A nested
 		// callable owns its own "of object" suffix and complete source span.
@@ -869,10 +870,6 @@ func (p *Parser) parseInterfaceMethodDecl() *ast.InterfaceMethodDecl {
 		},
 	}
 
-	// Determine if this is a procedure or function
-	isProcedure := cursor.Current().Type == lexer.PROCEDURE
-	isMethod := cursor.Current().Type == lexer.METHOD
-
 	// Expect method name identifier
 	if cursor.Peek(1).Type != lexer.IDENT {
 		p.addExpected(lexer.IDENT)
@@ -897,8 +894,7 @@ func (p *Parser) parseInterfaceMethodDecl() *ast.InterfaceMethodDecl {
 		cursor = p.cursor
 	}
 
-	// Parse return type for functions
-	if !isProcedure && (!isMethod || cursor.Peek(1).Type == lexer.COLON) {
+	if methodDecl.Token.Type == lexer.FUNCTION || cursor.Peek(1).Type == lexer.COLON {
 		// Expect ':' for return type
 		if cursor.Peek(1).Type != lexer.COLON {
 			p.addExpected(lexer.COLON)
@@ -906,6 +902,8 @@ func (p *Parser) parseInterfaceMethodDecl() *ast.InterfaceMethodDecl {
 		}
 		cursor = cursor.Advance() // move to ':'
 		p.cursor = cursor
+
+		p.checkResultColon(methodDecl.Token.Type, cursor.Current())
 
 		// Expect type identifier
 		if cursor.Peek(1).Type != lexer.IDENT {

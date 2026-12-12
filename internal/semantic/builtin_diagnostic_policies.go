@@ -5,7 +5,7 @@ package semantic
 func init() {
 	for name, style := range map[string]builtinDiagnosticStyle{
 		"inttostr":               {arityFormat: `There is no overloaded version of "IntToStr" that can be called with these arguments at %s`, silentMissingArguments: true, variantArityResult: true, argumentFormats: []string{"function 'IntToStr' expects Integer as first argument, got %s at %s", "function 'IntToStr' expects Integer as second argument (base), got %s at %s"}},
-		"ord":                    {},
+		"ord":                    {invalidOperands: true},
 		"integer":                {name: "Ord"},
 		"inttobin":               {optionalOr: true, argumentFormats: []string{"function 'IntToBin' expects Integer as first argument, got %s at %s", "function 'IntToBin' expects Integer as second argument, got %s at %s"}},
 		"inttohex":               {optionalOr: true, argumentTypeErrors: true},

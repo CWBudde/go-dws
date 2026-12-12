@@ -8,6 +8,7 @@ type builtinDiagnosticStyle struct {
 	arguments          []string
 	noArguments        bool
 	optionalOr         bool
+	invalidOperands    bool // Report Invalid Operands at the start of the argument.
 	argumentTypeErrors bool // Report parameter types at the individual argument tokens.
 	// Formats control presentation only; constraints are evaluated by the registry.
 	argumentFormats        []string

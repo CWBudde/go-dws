@@ -292,6 +292,14 @@ func (p *Parser) parseFunctionDirectives(fn *ast.FunctionDecl, allowExport bool,
 	}
 }
 
+// checkResultColon mirrors ReadFuncResultType. Keep parsing the result type
+// after the diagnostic so that the body can still refer to Result.
+func (p *Parser) checkResultColon(kind lexer.TokenType, colon lexer.Token) {
+	if kind == lexer.PROCEDURE {
+		p.addParserErrorAt(colon.Pos, colon.Length(), "No result type expected", ErrInvalidSyntax)
+	}
+}
+
 // parseFunctionReturnType parses and converts a return type expression to TypeAnnotation.
 // PRE: cursor is at type expression
 // POST: cursor is at last token of type expression
@@ -549,9 +557,9 @@ func (p *Parser) parseFunctionDeclarationInContext(context routineDeclarationCon
 		}
 	}
 
-	// Parse return type for functions (not procedures)
 	if cursor.Peek(1).Type == lexer.COLON {
 		cursor = cursor.Advance() // move to ':'
+		p.checkResultColon(fn.Token.Type, cursor.Current())
 		cursor = cursor.Advance() // move past ':' to type expression
 		p.cursor = cursor
 

@@ -5,7 +5,22 @@ import (
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/ident"
 )
+
+// Only a constructor of the declaring class can write a readonly field.
+// Read the RHS even after an invalid write to preserve subsequent diagnostics.
+func (a *Analyzer) rejectReadOnlyFieldWrite(owner *types.ClassType, name string, stmt *ast.AssignmentStatement) bool {
+	if owner == nil || !owner.ReadOnlyFields[ident.Normalize(name)] {
+		return false
+	}
+	if owner == a.currentClass && a.currentFunction != nil && a.currentFunction.IsConstructor && !a.inLambda {
+		return false
+	}
+	a.addStructuredError(NewGenericError(stmt.Token.Pos, "Cannot assign a value to the left-side argument"))
+	a.analyzeExpression(stmt.Value)
+	return true
+}
 
 func isStaticArraySizeMismatch(expected, got types.Type) bool {
 	expectedArray, ok := types.GetUnderlyingType(expected).(*types.ArrayType)

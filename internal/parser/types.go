@@ -370,8 +370,7 @@ func (p *Parser) parseFunctionPointerType() *ast.FunctionPointerTypeNode {
 		endToken = funcOrProcToken
 	}
 
-	// Parse return type for functions (not procedures)
-	if isFunction {
+	if isFunction || cursor.Peek(1).Type == lexer.COLON {
 		// Expect colon and return type
 		if cursor.Peek(1).Type != lexer.COLON {
 			p.addExpected(lexer.COLON)
@@ -379,6 +378,8 @@ func (p *Parser) parseFunctionPointerType() *ast.FunctionPointerTypeNode {
 		}
 		cursor = cursor.Advance() // move to COLON
 		p.cursor = cursor
+
+		p.checkResultColon(funcOrProcToken.Type, cursor.Current())
 
 		// Parse return type (can be any type expression)
 		cursor = cursor.Advance() // move to return type

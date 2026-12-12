@@ -352,6 +352,9 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 		if !selectedInfo.IsConstructor {
 			return methodType.ReturnType
 		}
+		if !isMetaclass {
+			a.warnConstructorOnInstance(expr.Method.Pos())
+		}
 
 		if classType.IsAbstract {
 			a.addStructuredError(NewAbstractInstantiationError(expr.Token.Pos))

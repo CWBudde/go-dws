@@ -635,8 +635,10 @@ func RegisterConversionFunctions(r *Registry) {
 		Sig([]types.Type{S}, I))
 	r.RegisterWithSignature("StrToBool", StrToBool, CategoryConversion, "Converts string to boolean",
 		Sig([]types.Type{S}, B))
-	r.RegisterWithSignature("Ord", Ord, CategoryConversion, "Returns ordinal value of enum/boolean/char",
-		Sig([]types.Type{V}, I).WithConstraints(ParameterConstraint{Any: true}))
+	r.RegisterWithSignature("Ord", Ord, CategoryConversion, "Returns the ordinal value of an ordinal or Variant operand",
+		Sig([]types.Type{V}, I).WithConstraints(ParameterConstraint{
+			Types: []types.Type{I, B, S, V}, ResolveAliases: true, AllowEnum: true, AllowIntegerSubrange: true,
+		}))
 
 	// Ordinal functions
 	r.RegisterWithSignature("Succ", Succ, CategoryConversion, "Returns the successor of an ordinal value",

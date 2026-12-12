@@ -467,6 +467,18 @@ func (e *Evaluator) coerceSingleElement(val Value, valueTypes []types.Type, idx 
 		return e.handleNilElement(val, idx, targetType, node)
 	}
 
+	// A class reference carries the class metadata, not an instance.
+	// Preserve its identity while checking the declared metaclass bound.
+	if target, ok := targetType.(*types.ClassOfType); ok {
+		if meta, ok := val.(ClassMetaValue); ok {
+			class := meta.GetClassInfo()
+			if class != nil && target.IsAssignableFrom(class.GetClassType()) {
+				return val, nil
+			}
+			return nil, e.elementError(node, idx, "array element %d has incompatible class reference (expected %s)", idx+1, target.String())
+		}
+	}
+
 	// Get source type
 	var valType types.Type
 	if idx < len(valueTypes) && valueTypes[idx] != nil {
@@ -528,7 +540,7 @@ func (e *Evaluator) coerceCompatibleArrayElement(val Value, sourceType, targetTy
 // handleNilElement validates and returns nil values for reference types.
 func (e *Evaluator) handleNilElement(val Value, idx int, targetType types.Type, node *ast.ArrayLiteralExpression) (Value, Value) {
 	switch targetType.TypeKind() {
-	case "CLASS", "INTERFACE", "ARRAY":
+	case "CLASS", "CLASSOF", "INTERFACE", "ARRAY":
 		return val, nil
 	default:
 		return nil, e.elementError(node, idx, "cannot assign nil to %s", targetType.String())

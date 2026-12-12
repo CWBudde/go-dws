@@ -57,6 +57,13 @@ go-dws supports lazy factories returning callbacks. Each read of the lazy
 parameter can run the supplier again. Upstream DWScript rejects lazy routine
 pointers, so avoid this form in scripts that must run on both engines.
 
+### Procedure declarations
+
+A `procedure` has no result type. Use `function` for a routine that returns
+a value. This applies to standalone declarations, interface methods and
+routine pointer types. The compiler reports a result type on a procedure
+at the colon and continues parsing the declaration.
+
 ### Routine export directives
 
 Standalone procedures and functions accept `export;` or `export 'Name';` after
@@ -529,8 +536,19 @@ introduces a flag enumeration.
 - ✅ is/as operators
 - ⏸️ `reintroduce` keyword
 - ⏸️ `published` visibility
-- ⏸️ Virtual constructors
+- ✅ Virtual constructors
 - ✅ Constructor calls through class-reference (metaclass) variables
+
+Calling a constructor on an existing instance runs its body and returns
+the same instance. A virtual constructor dispatches through the runtime
+class. The compiler warns about instance calls outside constructors.
+A class reference such as `TClass` can also be stored in an array. Its
+elements can hold a compatible class or `nil`.
+
+A declaration such as `Count: Integer; readonly;` allows initialization
+and assignment in the declaring class's constructor. Other methods and
+descendant constructors cannot assign the field directly. A property can
+read the field but cannot name it as its writer.
 
 Constructor results can receive a field or property assignment directly:
 `TItem.Create.Value := 42` and `TItem.Create().Value := 42` both construct an

@@ -8,34 +8,34 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Check `FailureScripts/ord` (4.4).** Reject class references and object
-   instances at the operand of the built-in `Ord`. Preserve ordinary ordinal
-   arguments and user-defined methods named `Ord`.
-2. **Check `FailureScripts/readonly_field` (4.4).** Preserve initialization in
-   the constructor. Diagnose the invalid property writer at its field name
-   and the external write at the assignment operator.
+1. **Check array append diagnostics (4.1).** `array_plus_assign` reports
+   unsupported operators for a mismatched element and array. Check the
+   operand types and keep the existing diagnostic for a procedure call.
+2. **Check a valueless array call in an assignment (4.1).** In
+   `array_assign_add`, preserve the argument error before the missing
+   expression diagnostic. Verify the anonymous record display name.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,669 of 1,795** scored in-scope fixtures, with 126 failures
+Both runners agree on **1,678 of 1,795** scored in-scope fixtures, with 117 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 212 new passes since the trailing comma fix and no lost passes.
+found 221 new passes since the trailing comma fix and no lost passes.
 The combined pass rate has reached 90%. Four suites remain below 90% individually.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 461 / 529 | 16 | 68 |
+| FailureScripts | 465 / 529 | 12 | 64 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | Memory | 7 / 13 | 5 | 6 |
-| ArrayPass | 109 / 115 | 0 | 6 |
-| SimpleScripts | 404 / 443 | 0 | 39 |
+| ArrayPass | 110 / 115 | 0 | 5 |
+| SimpleScripts | 408 / 443 | 0 | 35 |
 
 Two `*Fail` suites still have failures (4.5). PropertyExpressionsFail needs
 one of two remaining passes and LambdaFail needs all five to reach 90%.
-Across all categories that means **27 additional stable passes** in the
+Across all categories that means **23 additional stable passes** in the
 right suites. Exact diagnostic parity remains a separate goal.
 
-Of **75** compile-only failures, 5 differ by one line and 9 produce no diagnostics.
+Of **71** compile-only failures, 5 differ by one line and 5 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -392,6 +392,11 @@ single-fixture work; the per-suite list is in
 - [x] Distinguish dynamic `const array of Variant` parameters from open `array of const`
   for argument checks ([`open_array2`](testdata/fixtures/FailureScripts/open_array2.txt),
   [semantic control](internal/semantic/call_argument_diagnostics_test.go)).
+- [ ] In `array_plus_assign`, report an incompatible parameter at `+=` for
+  both a String and an array of String appended to an Integer array.
+  Keep the third diagnostic for a valueless operand.
+- [ ] In `array_assign_add`, report the anonymous record parameter mismatch
+  at 7:12 and the missing expression at 7:14.
 - [ ] Refactor the representation separately. Carry open-array intent in the signature
   and remove the declared-name comparison in `isOpenArrayOfConstParam`. Keep both
   call behaviors unchanged. Invalid declaration sites in `open_array` belong to 2.3.
@@ -443,9 +448,14 @@ parameters and helper names used as types.
 - [x] Reject inline and out-of-line bodies for abstract methods
   ([`method_implem8`](docs/history/progress-log-2026-12.md#inline-fields-abstract-methods-and-conversion-addresses)).
   Check `empty` bodies and preserve concrete overloads and overrides.
-- [ ] Other silent failures include `ord`, `property_compound`,
-  `readonly_field` (two lines each), `proc_with_result` (three) and
-  `constructor_on_instance` (four). Check property paths after 2.2.
+- [x] [Reject invalid Ord operands](docs/history/progress-log-2026-12.md#ordinal-values-fields-and-constructor-receivers)
+  and preserve ordinary calls to record methods named `Ord`.
+- [x] Check readonly field writers and assignment outside the declaring
+  constructor (`readonly_field`).
+- [x] Diagnose procedure result types at the colon (`proc_with_result`).
+- [x] Warn on explicit and implicit constructor calls on existing objects
+  outside constructors (`constructor_on_instance`).
+- [ ] After 2.2, check both missing diagnostics in `property_compound`.
 
 ### 4.5 Per-suite checks — one family at a time
 
@@ -503,7 +513,7 @@ Both runners pass all 49 scored drivers. Two remain skipped. The
 [December log](docs/history/progress-log-2026-12.md#unit-dependency-cycles-and-helper-lookup)
 records the final ten cases and repeat checks.
 
-### 5.2b ArrayPass — six failures
+### 5.2b ArrayPass — five failures
 
 - [x] Compare nil and routine identity for `in` in `array_in_func_ptr` and `array_in_func_ptr2`.
 - [x] Convert Variant inputs before modifying a Float array (`array_insert_var_in_float`).
@@ -511,10 +521,11 @@ records the final ten cases and repeat checks.
 - [ ] Separate parsing in `array_add_subclass` from type compatibility in
   `array_assign_subclass`, `dynamic_array_assign` and callback typing in `array_map`.
 - [x] Support enum dimensions in inline and named arrays (`array_static_enum_index`, `SimpleScripts/const_array4`).
-- [ ] Trace runtime element typing in `array_of_metaclass` and write-only property
-  handling in `array_properties2` (after 2.2).
+- [x] Check class reference elements against the metaclass bound in
+  `array_of_metaclass` and accept `nil` in `SimpleScripts/nil_meta_parameter`.
+- [ ] Check write-only property handling in `array_properties2` after 2.2.
 
-### 5.2c SimpleScripts — 39 failures
+### 5.2c SimpleScripts — 35 failures
 
 - [x] Preserve the blank line in `print_multi_args` and allow `Index` as a loop variable
   in `static_class_array`.
@@ -524,8 +535,9 @@ records the final ten cases and repeat checks.
   `class_self` and `oop`. Compare hints in `nested_declarations`
   and `ifthenelse_optimize3`.
 - [ ] **Constructors.** Check overload hints and abstract construction in
-  `constructor_overload`, `inherited_constructor` and `new_class2`. Trace runtime
-  receivers in `virtual_constructor` and `virtual_constructor2` and nil assignment in `nil_meta_parameter`.
+  `constructor_overload`, `inherited_constructor` and `new_class2`.
+- [x] [Preserve constructor receivers](docs/history/progress-log-2026-12.md#ordinal-values-fields-and-constructor-receivers)
+  in `virtual_constructor` and `virtual_constructor2`. Accept `nil_meta_parameter` (5.2b).
 - [ ] **Properties after 2.2.** Check class storage in `class_const_as_prop`,
   `class_var_as_prop` and `class_property`. Separate parsing in `property_of_as` from
   receiver and name lookup in `property_sub_default`, `method_with_name_of_prop`
@@ -538,7 +550,8 @@ records the final ten cases and repeat checks.
 - [ ] **Parsing and constants.** Inspect `++` recovery in `plus_plus_minus_minus`, name
   parsing in `ifthenelse_optimize2`, and constant evaluation in `consts_expr`.
   Check `Defined` in `defined` and integer `Low` in `for_step_overflow`.
-- [ ] **Conversions.** Trace Variant handling in `ord`, `variants_casts`,
+- [x] Unwrap Variant values in `ord` and round floating-point payloads.
+- [ ] **Conversions.** Trace Variant handling in `variants_casts`,
   `variants_is_bool` and `variants_strict`. Check argument coercion in `params_autocast`,
   addition in `class_operator3` and cast severity in `oop_is_as`.
 - [x] Resolve named enum bounds in `const_array4` (5.2b).
@@ -565,8 +578,9 @@ The target is upstream script output. GC timing and Delphi leak counters stay ex
   chosen declaration in `ast.SemanticInfo` for checked execution. Verify the evaluator
   executes that declaration, since `ResolveOverloadMultiple` has no expected-type input.
 - [ ] ⚠️ Locate corpus failures for direct record function-pointer calls (`R.Stored()`,
-  `R.Factory()`) and record methods shadowing `Ord`. The current `SimpleScripts/ord`
-  failure involves a Variant. Keep these contexts separate from that fix.
+  `R.Factory()`) and record methods shadowing `Ord`. The Variant case in
+  `SimpleScripts/ord` passes independently. Keep the record method control
+  in [ord_test.go](internal/frontend/ord_test.go).
 
 ---
 

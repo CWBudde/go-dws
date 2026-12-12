@@ -427,49 +427,8 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 			}
 		}
 
-		// Method access: auto-invoke if parameterless, else return function pointer
-		if objVal.HasMethod(memberName) {
-			if wantMethodPointer {
-				if methodDecl := objVal.GetMethodDecl(memberName); methodDecl != nil {
-					return e.createFunctionPointerFromDecl(methodDecl, obj, ctx)
-				}
-				return e.newError(node, "method '%s' not found", memberName)
-			}
-
-			// Try parameterless auto-invoke first
-			result, invoked := objVal.InvokeParameterlessMethod(memberName, func(_ *runtime.MethodMetadata) Value {
-				return e.executeCapturedParameterlessMember(obj, node, ctx)
-			})
-			if invoked {
-				return result
-			}
-
-			// Return function pointer for methods with parameters
-			result, created := objVal.CreateMethodPointer(memberName, func(methodDecl *runtime.MethodMetadata) Value {
-				return e.createFunctionPointerFromDecl(methodDecl, obj, ctx)
-			})
-			if created {
-				return result
-			}
-		}
-
-		// Class (static) method accessed through an instance. DWScript allows
-		// class methods to be invoked on instances; dispatch through the method-call
-		// path (which resolves class methods and binds the metaclass as Self).
-		if classMethodDecl := objVal.GetClassMethodDecl(memberName); classMethodDecl != nil {
-			// A class method observes Self as the metaclass, not the instance it was
-			// reached through. Bind the receiver's class value so a class method using
-			// Self (e.g. Self.Create or returning Self) behaves the same as the
-			// TClass.Method() path. The zero-parameter auto-invoke below uses the
-			// existing method dispatch policy on the captured receiver.
-			classSelf := e.classSelfForInstance(objVal, obj)
-			if wantMethodPointer {
-				return e.createFunctionPointerFromDecl(classMethodDecl, classSelf, ctx)
-			}
-			if len(classMethodDecl.Parameters) == 0 {
-				return e.executeCapturedParameterlessMember(obj, node, ctx)
-			}
-			return e.createFunctionPointerFromDecl(classMethodDecl, classSelf, ctx)
+		if result, found := e.readObjectMethod(objVal, node, wantMethodPointer, ctx); found {
+			return result
 		}
 
 		// Helper methods (parameterless auto-invoke)
@@ -684,31 +643,8 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 				}
 			}
 
-			// Method dispatch on wrapped object
-			if objVal.HasMethod(memberName) {
-				// Try parameterless auto-invoke
-				result, invoked := objVal.InvokeParameterlessMethod(memberName, func(_ *runtime.MethodMetadata) Value {
-					// Create synthetic method call - use original node.Object (the cast expression)
-					// so that the method call sees the cast wrapper
-					methodCall := &ast.MethodCallExpression{
-						BaseNode:  ast.BaseNode{Token: node.Token},
-						Object:    node.Object,
-						Method:    node.Member,
-						Arguments: []ast.Expression{},
-					}
-					return e.VisitMethodCallExpression(methodCall, ctx)
-				})
-				if invoked {
-					return result
-				}
-
-				// Return function pointer for methods with parameters
-				result, created := objVal.CreateMethodPointer(memberName, func(methodDecl *runtime.MethodMetadata) Value {
-					return e.createFunctionPointerFromDecl(methodDecl, wrappedValue, ctx)
-				})
-				if created {
-					return result
-				}
+			if result, found := e.readObjectMethod(objVal, node, wantMethodPointer, ctx); found {
+				return result
 			}
 		}
 
@@ -1174,4 +1110,45 @@ func (e *Evaluator) executeCapturedParameterlessMember(obj Value, member *ast.Me
 		Method:   member.Member,
 	}
 	return e.DispatchMethodCall(obj, member.Member.Value, nil, call, ctx)
+}
+
+// readObjectMethod resolves a method on a captured receiver. A cast remains
+// in the call AST for static lookup without evaluating the receiver twice.
+func (e *Evaluator) readObjectMethod(obj ObjectValue, node *ast.MemberAccessExpression, wantMethodPointer bool, ctx *ExecutionContext) (Value, bool) {
+	memberName := node.Member.Value
+	// Method access: auto-invoke if parameterless, else return function pointer
+	if obj.HasMethod(memberName) {
+		if wantMethodPointer {
+			if methodDecl := obj.GetMethodDecl(memberName); methodDecl != nil {
+				return e.createFunctionPointerFromDecl(methodDecl, obj, ctx), true
+			}
+			return e.newError(node, "method '%s' not found", memberName), true
+		}
+
+		// Try parameterless auto-invoke first
+		result, invoked := obj.InvokeParameterlessMethod(memberName, func(_ *runtime.MethodMetadata) Value {
+			return e.executeCapturedParameterlessMember(obj, node, ctx)
+		})
+		if invoked {
+			return result, true
+		}
+
+		// Return function pointer for methods with parameters
+		result, created := obj.CreateMethodPointer(memberName, func(methodDecl *runtime.MethodMetadata) Value {
+			return e.createFunctionPointerFromDecl(methodDecl, obj, ctx)
+		})
+		if created {
+			return result, true
+		}
+	}
+
+	// A class method pointer binds the metaclass as Self. For an implicit
+	// call, dispatch on the instance to retain the declared receiver type.
+	if method := obj.GetClassMethodDecl(memberName); method != nil {
+		if !wantMethodPointer && len(method.Parameters) == 0 {
+			return e.executeCapturedParameterlessMember(obj, node, ctx), true
+		}
+		return e.createFunctionPointerFromDecl(method, e.classSelfForInstance(obj, obj), ctx), true
+	}
+	return nil, false
 }

@@ -614,11 +614,15 @@ func (a *Analyzer) validateWriteSpec(prop *ast.PropertyDecl, classType *types.Cl
 		if found {
 			fieldOwner := a.getFieldOwner(classType, writeSpecName)
 			if fieldOwner != nil {
-				visibility, hasVisibility := fieldOwner.FieldVisibility[pkgident.Normalize(writeSpecName)]
+				key := pkgident.Normalize(writeSpecName)
+				visibility, hasVisibility := fieldOwner.FieldVisibility[key]
 				if hasVisibility && !a.checkVisibility(fieldOwner, visibility, writeSpecName, "field") {
 					a.addStructuredError(NewPropertyDeclarationError(prop.Token.Pos,
 						fmt.Sprintf(`Field/method "%s" not found`, writeSpecName)))
 					return
+				}
+				if fieldOwner.ReadOnlyFields[key] {
+					a.addStructuredError(NewGenericError(ident.Pos(), fmt.Sprintf(`Field "%s" is readonly`, fieldOwner.FieldDeclNames[key])))
 				}
 			}
 		}

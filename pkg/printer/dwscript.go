@@ -963,6 +963,11 @@ func (p *Printer) printFieldDecl(fd *ast.FieldDecl) {
 		p.space()
 		p.printDWScript(fd.InitValue)
 	}
+	if fd.ReadOnly {
+		p.write(";")
+		p.space()
+		p.write("readonly")
+	}
 }
 
 func (p *Printer) printRecordDecl(rd *ast.RecordDecl) {

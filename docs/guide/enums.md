@@ -108,6 +108,13 @@ PrintLn(Ord(Monday));    // Output: 0
 PrintLn(Ord(Sunday));    // Output: 6
 ```
 
+`Ord` also accepts integers, booleans, strings and Variants. An empty
+string gives zero. A string gives the first Unicode code point, while a
+string held in a Variant gives its first UTF-16 code unit. A Float held
+in a Variant rounds to the nearest integer, with ties going to the even
+integer. The compiler rejects direct Float, object and class reference
+arguments.
+
 ### Integer()
 
 Converts an enum to its integer value (same as Ord for enums):

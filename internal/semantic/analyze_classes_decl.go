@@ -770,6 +770,12 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 			classType.Fields[originalFieldName] = fieldType
 			classType.FieldVisibility[normalizedFieldName] = int(field.Visibility)
 			classType.SetFieldDeclPosition(originalFieldName, field.Pos())
+			if field.ReadOnly {
+				if classType.ReadOnlyFields == nil {
+					classType.ReadOnlyFields = make(map[string]bool)
+				}
+				classType.ReadOnlyFields[normalizedFieldName] = true
+			}
 		}
 	}
 

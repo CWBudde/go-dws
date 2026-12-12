@@ -1,6 +1,10 @@
 package builtins
 
 import (
+	"math"
+	"unicode/utf16"
+	"unicode/utf8"
+
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 )
 
@@ -29,6 +33,7 @@ import (
 //   - Integer: returns the value unchanged
 //   - String (character): returns Unicode code point of first character
 //   - Empty string: returns 0
+//   - Variant: inspect its value and round floating-point values to the nearest even integer on ties
 //
 // Example:
 //
@@ -40,6 +45,13 @@ func Ord(ctx Context, args []Value) Value {
 	}
 
 	arg := args[0]
+	v, variant := arg.(*runtime.VariantValue)
+	if variant {
+		arg = v.UnwrapVariant()
+		if f, ok := arg.(*runtime.FloatValue); ok {
+			return &runtime.IntegerValue{Value: int64(math.RoundToEven(f.Value))}
+		}
+	}
 
 	// Handle enum values (using Context helper to avoid circular dependency)
 	if ordinal, ok := ctx.GetEnumOrdinal(arg); ok {
@@ -66,9 +78,13 @@ func Ord(ctx Context, args []Value) Value {
 			// Empty string returns 0
 			return &runtime.IntegerValue{Value: 0}
 		}
-		// Return the Unicode code point of the first character
-		runes := []rune(strVal.Value)
-		return &runtime.IntegerValue{Value: int64(runes[0])}
+		// TOrdExpr reads one WideChar from a Variant. TOrdStrExpr
+		// combines the surrogate pair for a statically typed string.
+		first, _ := utf8.DecodeRuneInString(strVal.Value)
+		if variant && first > 0xffff {
+			first, _ = utf16.EncodeRune(first)
+		}
+		return &runtime.IntegerValue{Value: int64(first)}
 	}
 
 	return ctx.NewError("Ord() expects enum, boolean, integer, or string, got %s", arg.Type())

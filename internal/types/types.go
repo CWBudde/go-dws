@@ -523,6 +523,7 @@ type ClassType struct {
 	FieldDeclPositions  map[string]token.Position
 	MethodDeclPositions map[string]token.Position
 	FieldDeclNames      map[string]string
+	ReadOnlyFields      map[string]bool // Normalized names declared readonly in this class.
 	MethodDeclNames     map[string]string
 	AbstractMethods     map[string]bool
 	OverrideMethods     map[string]bool

@@ -204,9 +204,9 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 			return a.analyzeByteBufferMethodResult(memberAccess.Member.Value, expr.Arguments)
 		}
 
-		// Constructor call: TClass.Create(args)
+		// Constructor call on an instance: obj.Create(args)
 		if classType, isClassType := objectType.(*types.ClassType); isClassType {
-			return a.analyzeConstructorCall(expr, classType, memberAccess.Member.Value)
+			return a.analyzeConstructorCall(expr, classType, memberAccess.Member.Value, false)
 		}
 
 		// Static method call on record: TRecord.Method(args)
@@ -221,7 +221,7 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 
 		// Constructor via metaclass variable: cls.Create(args)
 		if metaclassType, isMetaclassType := objectType.(*types.ClassOfType); isMetaclassType {
-			return a.analyzeConstructorCall(expr, metaclassType.ClassType, memberAccess.Member.Value)
+			return a.analyzeConstructorCall(expr, metaclassType.ClassType, memberAccess.Member.Value, true)
 		}
 
 		// Normal method call
@@ -375,6 +375,9 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 					return nil
 				}
 				a.addIdentifierCaseHint(funcIdent, a.declaredMethodName(a.currentClass, funcIdent.Value))
+				if selectedMethod.IsConstructor && !a.inClassMethod {
+					a.warnConstructorOnInstance(funcIdent.Pos())
+				}
 				methodType := selectedMethod.Signature
 
 				if a.semanticInfo != nil && len(overloads) < allCandidates {
@@ -954,7 +957,7 @@ func implicitCallReturnTypeFromType(typ types.Type) types.Type {
 
 // analyzeConstructorCall analyzes constructor calls like TClass.Create(args).
 // Handles overload resolution, visibility, and argument validation.
-func (a *Analyzer) analyzeConstructorCall(expr *ast.CallExpression, classType *types.ClassType, constructorName string) types.Type {
+func (a *Analyzer) analyzeConstructorCall(expr *ast.CallExpression, classType *types.ClassType, constructorName string, isMetaclass bool) types.Type {
 	if classType.IsStatic {
 		a.addStructuredError(NewStaticClassInstantiationError(constructorCallPosition(expr), classType.Name))
 		return classType
@@ -983,25 +986,21 @@ func (a *Analyzer) analyzeConstructorCall(expr *ast.CallExpression, classType *t
 	if selectedConstructor == nil {
 		return classType
 	}
+	if selectedConstructor.IsConstructor && !isMetaclass {
+		a.warnConstructorOnInstance(constructorCallPosition(expr))
+	}
 	selectedSignature := selectedConstructor.Signature
 
-	// Check visibility
-	var ownerClass *types.ClassType
-	for class := classType; class != nil; class = class.Parent {
-		if class.HasConstructor(constructorName) {
-			ownerClass = class
-			break
-		}
-	}
-	if ownerClass != nil && selectedConstructor != nil {
+	// HasConstructor includes inherited constructors.
+	if classType.HasConstructor(constructorName) {
 		visibility := selectedConstructor.Visibility
-		if !a.checkVisibility(ownerClass, visibility, constructorName, "constructor") {
+		if !a.checkVisibility(classType, visibility, constructorName, "constructor") {
 			visibilityStr := ast.Visibility(visibility).String()
 			a.addError("cannot access %s constructor '%s' of class '%s' at %s",
-				visibilityStr, constructorName, ownerClass.Name, expr.Token.Pos.String())
+				visibilityStr, constructorName, classType.Name, expr.Token.Pos.String())
 			return classType
 		}
-		a.recordClassMethodUsage(ownerClass, constructorName)
+		a.recordClassMethodUsage(classType, constructorName)
 	}
 
 	a.analyzeClassCallArguments(selectedSignature, expr.Arguments, callNamePos(expr.Function, expr.Token.Pos))

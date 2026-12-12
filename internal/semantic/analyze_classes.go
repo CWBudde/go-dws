@@ -321,6 +321,15 @@ func helperCreateMethodCall(expr *ast.NewExpression) *ast.MethodCallExpression {
 	}
 }
 
+// warnConstructorOnInstance mirrors CreateMethodExpr for an object receiver.
+// Calling another constructor on an existing instance is valid constructor chaining.
+func (a *Analyzer) warnConstructorOnInstance(pos token.Position) {
+	if a.currentFunction != nil && a.currentFunction.IsConstructor {
+		return
+	}
+	a.addWarning("Constructor invoked on instance outside of constructor [line: %d, column: %d]", pos.Line, pos.Column)
+}
+
 func constructorCallPosition(expr *ast.CallExpression) token.Position {
 	if expr == nil {
 		return token.Position{}
@@ -767,6 +776,9 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 			}
 		}
 		if hasParameterless {
+			if !isMetaclass {
+				a.warnConstructorOnInstance(expr.Member.Pos())
+			}
 			a.recordClassMethodUsage(classType, memberName)
 			if classType.IsStatic {
 				a.addStructuredError(NewStaticClassInstantiationError(expr.Member.Token.Pos, classType.Name))

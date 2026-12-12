@@ -250,6 +250,7 @@ type FieldDecl struct {
 	BaseNode
 	Visibility Visibility
 	IsClassVar bool
+	ReadOnly   bool // Instance field marked readonly after its declaration.
 }
 
 func (fd *FieldDecl) statementNode()       {}
@@ -269,6 +270,9 @@ func (fd *FieldDecl) String() string {
 	if fd.InitValue != nil {
 		out.WriteString(" := ")
 		out.WriteString(fd.InitValue.String())
+	}
+	if fd.ReadOnly {
+		out.WriteString("; readonly")
 	}
 
 	return out.String()

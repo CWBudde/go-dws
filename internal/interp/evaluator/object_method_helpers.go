@@ -64,7 +64,13 @@ func (e *Evaluator) executeMethodWithClassInfo(
 	}
 	e.bindClassConstantsForMethod(classInfo, ctx)
 
-	return e.ExecuteUserFunctionDirect(method, args, ctx)
+	result := e.ExecuteUserFunctionDirect(method, args, ctx)
+	// Static and virtual constructors invoked on an object return that
+	// same instance after the body succeeds.
+	if callable.IsConstructor && !isError(result) && ctx.Exception() == nil {
+		return self
+	}
+	return result
 }
 
 // methodDeclOwner is implemented by class infos that can report whether they

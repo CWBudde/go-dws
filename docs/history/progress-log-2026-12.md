@@ -849,3 +849,38 @@ The full Go suite passed. Vet and race checks passed for the frontend,
 parser, generics, evaluator, semantic analyzer, types, AST, embedding API
 and printer. Helper and JSON interpreter tests passed under the race
 detector. Changed-line lint found zero issues.
+
+## Ordinal values, fields and constructor receivers
+
+- The registry now constrains `Ord` to integer values and subranges,
+  booleans, enums, strings and Variants. `FailureScripts/ord` reports both
+  invalid operands at their source locations. The compatibility matrix
+  records the new diagnostics for arrays, Float and JSONVariant. A record
+  method named `Ord` keeps its own signature.
+- `SimpleScripts/ord` reads boxed values. A floating-point Variant rounds
+  ties to even. For strings the pinned `TOrdExpr` reads a WideChar and
+  `TOrdStrExpr` combines surrogate pairs. A supplementary character in
+  a Variant now has a regression test.
+- `readonly_field` retains the field qualifier through parsing and printing.
+  The analyzer checks the declaring class when validating constructor
+  writes and rejects a readonly field used as a property writer.
+- `proc_with_result` reports each colon on a procedure with a result
+  type. The parser consumes the type to keep the body in sync. Existing
+  semantic validation of constructor result types remains in place.
+- `constructor_on_instance` warns outside constructor chaining. In
+  `virtual_constructor2` the constructor returns its original instance.
+  Cast receivers share method lookup with ordinary object receivers,
+  fixing `virtual_constructor` and avoiding a second receiver evaluation.
+- `ArrayPass/array_of_metaclass` checks each class reference against the
+  declared bound. `SimpleScripts/nil_meta_parameter` accepts a nil entry.
+
+Two CLI and Go runner comparisons agreed on all 117 remaining failures.
+Nine passes were gained with no losses. All 41 in-scope floors match the
+reports. FailureScripts reached 465/529, SimpleScripts 408/443 and ArrayPass
+110/115. The totals are 1,678/1,795 in scope and 1,678/2,014 overall.
+
+The full Go suite passed. Vet and race checks passed for builtins, frontend,
+parser, generics, evaluator, semantic analysis, types, AST, embedding and
+printer packages. The interpreter's constructor, ordinal, class method,
+cast and readonly test selection passed under the race detector. Changed-line
+lint reported zero issues.

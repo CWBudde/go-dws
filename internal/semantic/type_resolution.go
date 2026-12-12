@@ -1224,8 +1224,7 @@ func (a *Analyzer) addParentFieldsToScope(parent *types.ClassType) {
 			if ok && visibility == int(ast.VisibilityPrivate) {
 				continue
 			}
-			// Use zero position for synthesized parent field bindings
-			a.symbols.Define(fieldName, fieldType, token.Position{})
+			a.symbols.DefineClassField(fieldName, fieldType, parent)
 		}
 	}
 
