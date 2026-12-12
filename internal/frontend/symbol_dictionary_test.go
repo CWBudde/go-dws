@@ -107,3 +107,58 @@ end.`), 0600); err != nil {
 		}
 	}
 }
+
+func TestPrivateOverloadDiagnostics(t *testing.T) {
+	base := filepath.Join("..", "..", "testdata", "fixtures", "OverloadsFail", "meth_private_public")
+	source, err := os.ReadFile(base + ".pas")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected, err := os.ReadFile(base + ".txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.TrimSpace(strings.ReplaceAll(string(expected), "\r\n", "\n"))
+	for _, disabled := range []bool{false, true} {
+		res := CompileWithOptions(string(source), Options{HintsLevel: semantic.HintsLevelPedantic, DisableSymbolDictionaryDiagnostics: disabled})
+		if disabled {
+			want, _, _ = strings.Cut(want, "\nHint:")
+		}
+		if got := strings.Join(res.DiagnosticStrings(), "\n"); got != want || !res.HasFatalDiagnostics() {
+			t.Errorf("disabled=%t: got %q, want %q", disabled, got, want)
+		}
+	}
+}
+
+func TestPrivateOverloadUsage(t *testing.T) {
+	const prefix = `type T = class
+private
+ procedure Test(x: Integer); overload; begin end;
+ procedure Test(x: Boolean); overload; begin end;
+public
+ procedure Test(x: String); overload; begin end;
+ procedure Run; begin `
+	for _, tc := range []struct{ call, line string }{
+		{"Test(1)", "4"}, {"Self.Test(1)", "4"}, {"Test(True)", "3"}, {"Self.Test(True)", "3"},
+	} {
+		r := Compile(prefix+tc.call+"; end; end; var obj := new T; obj.Test('ok'); obj.Run();", "", semantic.HintsLevelPedantic)
+		want := `Hint: Private method "Test" declared but never used [line: ` + tc.line + `, column: 12]`
+		if got := strings.Join(r.DiagnosticStrings(), "\n"); got != want || r.HasFatalDiagnostics() {
+			t.Errorf("%s: got %q, want %q", tc.call, got, want)
+		}
+	}
+}
+
+func TestPrivateOverloadIndirectUsage(t *testing.T) {
+	for _, source := range []string{
+		`type I = interface procedure Run; end;
+type T = class(TObject, I) private procedure Run; overload; begin end; end;`,
+		`type T = class private procedure Run; overload; begin end;
+public procedure Invoke; begin Self.Run; end; end;`,
+	} {
+		r := Compile(source, "", semantic.HintsLevelPedantic)
+		if got := r.DiagnosticStrings(); len(got) > 0 {
+			t.Errorf("%s: %v", source, got)
+		}
+	}
+}

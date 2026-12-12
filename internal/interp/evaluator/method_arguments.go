@@ -96,7 +96,7 @@ func (e *Evaluator) methodArgumentDeclarations(obj Value, node *ast.MethodCallEx
 			methods = append(methods, class.GetClassMethodOverloads(name)...)
 		}
 	}
-	for _, method := range methods {
+	for _, method := range e.boundMethodOverloads(node, methods, ctx) {
 		if declaration := runtime.MethodDeclaration(method); declaration != nil {
 			declarations = append(declarations, declaration)
 		}

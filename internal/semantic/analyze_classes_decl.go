@@ -1209,6 +1209,12 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 			}
 		} else {
 			classType.AddMethodOverload(method.Name.Value, methodInfo)
+			if method.IsOverload && method.Visibility == ast.VisibilityPrivate {
+				if a.unusedPrivateOverloads == nil {
+					a.unusedPrivateOverloads = make(map[*types.MethodInfo]*ast.Identifier)
+				}
+				a.unusedPrivateOverloads[methodInfo] = method.Name
+			}
 		}
 		// Store metadata for new declarations.
 		methodKey := ident.Normalize(method.Name.Value)

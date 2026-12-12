@@ -1,6 +1,8 @@
 package semantic
 
 import (
+	"slices"
+
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
@@ -89,4 +91,21 @@ func mergeDefaultValues(impl, decl *types.FunctionType) {
 			impl.DefaultValues[i] = def
 		}
 	}
+}
+
+// visibleMethodOverloads filters after inheritance and hiding, before
+// ranking argument conversions. An inherited overload retains its owner's
+// access rules even when a descendant adds another signature.
+func (a *Analyzer) visibleMethodOverloads(class *types.ClassType, name string, overloads []*types.MethodInfo) []*types.MethodInfo {
+	return slices.DeleteFunc(overloads, func(method *types.MethodInfo) bool {
+		if method.IsConstructor || method.Visibility == int(ast.VisibilityPublic) {
+			return false
+		}
+		for owner := class; owner != nil; owner = owner.Parent {
+			if slices.Contains(owner.GetMethodOverloads(name), method) {
+				return !a.checkVisibility(owner, method.Visibility, name, "method")
+			}
+		}
+		return false
+	})
 }

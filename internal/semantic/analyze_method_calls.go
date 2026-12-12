@@ -371,10 +371,11 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 	var selectedOverload *types.MethodInfo
 	methodOwner := a.getMethodOwner(classType, methodName)
 	overloads := a.getMethodOverloadsInHierarchy(methodName, classType)
+	allCandidates := len(overloads)
 
 	switch {
 	case len(overloads) > 1 || (len(overloads) == 1 && overloads[0].HasOverloadDirective):
-		// Method is overloaded - resolve based on argument types
+		overloads = a.visibleMethodOverloads(classType, methodName, overloads)
 		// Analyze argument types first
 		argTypes := make([]types.Type, len(expr.Arguments))
 		valueTypes := make([]types.Type, len(expr.Arguments))
@@ -502,15 +503,13 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 		}
 	}
 
-	// Check method visibility. Overloads carry their own visibility, so the
-	// SELECTED overload's visibility governs (overloads of one name can mix
-	// private and public sections).
-	if methodOwner != nil && len(overloads) > 0 {
-		// Use lowercase key for case-insensitive lookup
-		visibility, hasVisibility := methodOwner.MethodVisibility[ident.Normalize(methodName)]
-		if selectedOverload != nil {
-			visibility, hasVisibility = selectedOverload.Visibility, true
+	if selectedOverload != nil {
+		delete(a.unusedPrivateOverloads, selectedOverload)
+		if a.semanticInfo != nil && len(overloads) < allCandidates {
+			a.semanticInfo.SetResolvedType(expr.Method, methodType)
 		}
+	} else if methodOwner != nil && len(overloads) > 0 {
+		visibility, hasVisibility := methodOwner.MethodVisibility[ident.Normalize(methodName)]
 		if hasVisibility && !a.checkVisibility(methodOwner, visibility, methodName, "method") {
 			a.addStructuredError(NewVisibilityScopeError(expr.Method.Token.Pos, expr.Method.Value))
 			if methodOwner.HasConstructor(methodName) {

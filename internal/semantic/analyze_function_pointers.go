@@ -278,7 +278,8 @@ func (a *Analyzer) bindMethodAddress(
 		}
 	}
 
-	a.recordClassMethodUsage(classType, methodName)
+	delete(a.unusedPrivateOverloads, method)
+	classType.MarkMethodUsed(methodName)
 
 	methodPtrType := methodPointerFromFunctionType(method.Signature)
 	if name := a.declaredMethodName(classType, methodName); name != "" {

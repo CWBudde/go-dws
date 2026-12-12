@@ -307,7 +307,7 @@ func (a *Analyzer) missingInterfaceMethod(classType *types.ClassType, iface *typ
 			// inherited private implementation is exempt too.
 			for owner := classType; owner != nil; owner = owner.Parent {
 				if _, declared := owner.Methods[ident.Normalize(methodName)]; declared {
-					owner.MarkMethodUsed(methodName)
+					a.recordClassMethodUsage(owner, methodName)
 					break
 				}
 			}

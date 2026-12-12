@@ -11,10 +11,10 @@
 |---|---|
 | Categories | 61 |
 | Fixtures (total) | 2041 |
-| Passed | 1600 |
-| Failed | 414 |
+| Passed | 1601 |
+| Failed | 413 |
 | Skipped (no applicable expectation) | 27 |
-| **Scored pass rate** | **79%** (1600/2014) |
+| **Scored pass rate** | **79%** (1601/2014) |
 
 ## Per-category
 
@@ -73,7 +73,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | Memory | 13 | 7 | 6 | 0 | 54% |
 | OperatorOverloadFail | 6 | 4 | 2 | 0 | 67% |
 | OperatorOverloadPass | 8 | 8 | 0 | 0 | 100% |
-| OverloadsFail | 14 | 8 | 6 | 0 | 57% |
+| OverloadsFail | 14 | 9 | 5 | 0 | 64% |
 | OverloadsPass | 39 | 39 | 0 | 0 | 100% |
 | PropertyExpressionsFail | 10 | 8 | 2 | 0 | 80% |
 | PropertyExpressionsPass | 19 | 19 | 0 | 0 | 100% |

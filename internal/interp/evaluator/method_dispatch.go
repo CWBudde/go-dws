@@ -318,6 +318,7 @@ func (e *Evaluator) dispatchMethodOnNilObject(obj Value, methodName string, args
 		// With overloads, pick the best match for the argument types rather than
 		// whatever LookupMethod happens to return first.
 		if overloads := classInfo.GetMethodOverloads(methodName); len(overloads) > 1 {
+			overloads = e.boundMethodOverloads(node, overloads, ctx)
 			if selected, err := e.selectCallableOverload(classInfo.GetName(), methodName, overloads, args, ctx); err == nil {
 				method = selected
 			}

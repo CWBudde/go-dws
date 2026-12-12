@@ -5,7 +5,26 @@ import (
 
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
+	"github.com/cwbudde/go-dws/pkg/ast"
 )
+
+// boundMethodOverloads preserves the signature selected in the caller's scope.
+// Re-ranking by runtime argument types alone could prefer an inaccessible
+// overload. Match against the receiver's methods so overrides still dispatch.
+func (e *Evaluator) boundMethodOverloads(node ast.Node, methods []*runtime.MethodMetadata, ctx *ExecutionContext) []*runtime.MethodMetadata {
+	call, ok := node.(*ast.MethodCallExpression)
+	if !ok || call == nil || call.Method == nil || len(methods) < 2 || e.SemanticInfo() == nil {
+		return methods
+	}
+	if selected, ok := e.SemanticInfo().GetResolvedType(call.Method).(*types.FunctionType); ok && selected != nil {
+		for i, method := range methods {
+			if signature := e.callableFunctionType(method, ctx); signature != nil && signature.Equals(selected) {
+				return methods[i : i+1]
+			}
+		}
+	}
+	return methods
+}
 
 // selectCallableOverload keeps the selected canonical binding through dispatch.
 func (e *Evaluator) selectCallableOverload(className, methodName string, overloads []*runtime.MethodMetadata, args []Value, ctx *ExecutionContext) (*runtime.MethodMetadata, error) {

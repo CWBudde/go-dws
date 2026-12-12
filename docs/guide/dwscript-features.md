@@ -411,6 +411,12 @@ method without `override` or `reintroduce` produces a warning. A plain method
 hides earlier overloads of that name. A subclass can extend the visible set with
 `overload`. Calls with omitted parentheses follow the same visibility rule.
 
+For a method call with arguments, the compiler first excludes inaccessible
+overloads. If a class has a private `Pick(Integer)` and a public `Pick(Float)`,
+an outside call to `obj.Pick(1)` uses the public method. The same call inside
+the declaring class can use the private method. Pedantic unused-method hints
+track private overloads separately.
+
 You can use `flags` as a parameter name and read it in the routine body.
 In a declaration such as `type TOptions = flags(Read, Write);`, it still
 introduces a flag enumeration.

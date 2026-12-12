@@ -200,6 +200,7 @@ func (e *Evaluator) dispatchObjectMethodOverloaded(obj *runtime.ObjectInstance, 
 	overloads := classInfo.GetMethodOverloads(methodName)
 	merged := append(append([]*runtime.MethodMetadata{}, overloads...), classInfo.GetClassMethodOverloads(methodName)...)
 	if len(merged) > 0 {
+		merged = e.boundMethodOverloads(node, merged, ctx)
 		method, err := e.selectCallableOverload(classInfo.GetName(), methodName, merged, args, ctx)
 		if err != nil {
 			return e.newError(node, "%s", err.Error())
@@ -475,6 +476,7 @@ func (e *Evaluator) dispatchClassMethodOverloaded(classMeta ClassMetaValue, clas
 	if len(overloads) == 0 {
 		return e.newError(node, "class method '%s' not found in '%s'", methodName, classInfo.GetName())
 	}
+	overloads = e.boundMethodOverloads(node, overloads, ctx)
 	method, err := e.selectCallableOverload(classInfo.GetName(), methodName, overloads, args, ctx)
 	if err != nil {
 		return e.newError(node, "%s", err.Error())

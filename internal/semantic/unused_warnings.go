@@ -148,6 +148,12 @@ func (a *Analyzer) recordClassMethodUsage(classType *types.ClassType, name strin
 	if classType == nil {
 		return
 	}
+	// Name-based access (including an interface implementation or a
+	// parenthesis-free call) resolves through ClassType.Methods, which
+	// contains the first declaration. Ranked calls credit their own choice.
+	if methods := classType.GetMethodOverloads(name); len(methods) != 0 {
+		delete(a.unusedPrivateOverloads, methods[0])
+	}
 	classType.MarkMethodUsed(name)
 }
 
@@ -168,12 +174,6 @@ func (a *Analyzer) collectUnusedPrivateClassMemberWarnings(classType *types.Clas
 	if a.compileStopped() || !a.symbolDictionaryDiagnosticsEnabled() || classType == nil {
 		return nil
 	}
-	for _, err := range a.errors {
-		if !strings.HasPrefix(err, "Hint:") && !strings.HasPrefix(err, "Warning:") {
-			return nil
-		}
-	}
-
 	type memberWarning struct {
 		message string
 		pos     token.Position
@@ -181,8 +181,11 @@ func (a *Analyzer) collectUnusedPrivateClassMemberWarnings(classType *types.Clas
 
 	warnings := make([]memberWarning, 0)
 
+	// A rejected overload call does not use any of its private candidates.
+	// Retain the existing error suppression for name-based usage records.
+	hasErrors := a.hasActualErrors()
 	for name, vis := range classType.FieldVisibility {
-		if vis != int(ast.VisibilityPrivate) {
+		if hasErrors || vis != int(ast.VisibilityPrivate) {
 			continue
 		}
 		if classType.FieldUsed(name) {
@@ -203,7 +206,19 @@ func (a *Analyzer) collectUnusedPrivateClassMemberWarnings(classType *types.Clas
 	}
 
 	for name, vis := range classType.MethodVisibility {
-		if vis != int(ast.VisibilityPrivate) {
+		overloads := classType.GetMethodOverloads(name)
+		if len(overloads) > 0 && overloads[0].HasOverloadDirective {
+			for _, method := range overloads {
+				if decl := a.unusedPrivateOverloads[method]; decl != nil {
+					warnings = append(warnings, memberWarning{
+						pos:     decl.Pos(),
+						message: fmt.Sprintf("Private method %q declared but never used", decl.Value),
+					})
+				}
+			}
+			continue
+		}
+		if hasErrors || vis != int(ast.VisibilityPrivate) {
 			continue
 		}
 		if classType.MethodUsed(name) {

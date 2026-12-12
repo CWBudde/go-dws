@@ -110,6 +110,9 @@ type Analyzer struct {
 	sourceCode            string
 	sourceFile            string
 	pendingClassWarnings  []*types.ClassType
+
+	// Overloads have independent declaration positions and usage, unlike name-keyed members.
+	unusedPrivateOverloads map[*types.MethodInfo]*ast.Identifier
 	// assignmentCallRecovery scopes bad-arity result recovery to the exact RHS call.
 	assignmentCallRecovery *ast.CallExpression
 

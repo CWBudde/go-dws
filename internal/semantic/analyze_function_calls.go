@@ -330,6 +330,7 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 			overloads := a.getMethodOverloadsInHierarchy(methodNameLower, a.currentClass)
 			if len(overloads) > 0 {
 				var selectedMethod *types.MethodInfo
+				allCandidates := len(overloads)
 				if len(overloads) == 1 && !overloads[0].HasOverloadDirective {
 					selectedMethod = overloads[0]
 				} else {
@@ -347,6 +348,7 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 						return nil
 					}
 
+					overloads = a.visibleMethodOverloads(a.currentClass, methodNameLower, overloads)
 					candidates := make([]*Symbol, len(overloads))
 					for i, overload := range overloads {
 						candidates[i] = &Symbol{Type: overload.Signature}
@@ -375,17 +377,16 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 				a.addIdentifierCaseHint(funcIdent, a.declaredMethodName(a.currentClass, funcIdent.Value))
 				methodType := selectedMethod.Signature
 
-				// Check visibility (the selected overload's own visibility governs)
-				methodOwner := a.getMethodOwner(a.currentClass, methodNameLower)
-				if methodOwner != nil {
-					// selectedMethod is guaranteed non-nil above, so its own
-					// visibility governs the check.
-					visibility, hasVisibility := selectedMethod.Visibility, true
-					if hasVisibility && !a.checkVisibility(methodOwner, visibility, funcIdent.Value, "method") {
+				if a.semanticInfo != nil && len(overloads) < allCandidates {
+					a.semanticInfo.SetResolvedType(funcIdent, methodType)
+				}
+				if methodOwner := a.getMethodOwner(a.currentClass, methodNameLower); methodOwner != nil {
+					if allCandidates == 1 && !selectedMethod.HasOverloadDirective && !a.checkVisibility(methodOwner, selectedMethod.Visibility, funcIdent.Value, "method") {
 						a.addStructuredError(NewVisibilityScopeError(funcIdent.Token.Pos, funcIdent.Value))
 						return nil
 					}
-					a.recordClassMethodUsage(methodOwner, funcIdent.Value)
+					delete(a.unusedPrivateOverloads, selectedMethod)
+					methodOwner.MarkMethodUsed(funcIdent.Value)
 				}
 
 				for i, arg := range expr.Arguments {

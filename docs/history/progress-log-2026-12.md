@@ -375,3 +375,27 @@ and omits the main script's unrelated source line. The final rebuilt CLI
 and Go harness agreed by failure name across all 41 in-scope categories.
 `go test ./...` passed. Vet and race checks passed for the affected packages,
 and changed-line lint found no issues.
+
+## Private method overloads
+
+2026-12-12 · PLAN 3.3
+
+The compiler now checks the visibility of each overload against its declaring
+class before ranking conversions. When this narrows the candidates, argument
+preparation and dispatch use the selected signature. A public Float method
+can therefore accept an integer outside its class even when a private Integer
+method would be an exact match. Calls within the class retain that exact match.
+
+`OverloadsFail/meth_private_public` now reports both failed calls followed by
+two unused-method hints at the private declarations. Disabling symbol
+dictionary diagnostics preserves both errors. Tests cover two private overloads
+with one used, interface dispatch, omitted parentheses, both declaration orders,
+an inherited call, a class method, a nil receiver and a private var parameter.
+
+Two complete CLI and Go comparisons agreed on all 194 in-scope failures.
+The only gain was `OverloadsFail/meth_private_public`. OverloadsFail rose
+to 9/14, OverloadsPass stayed at 39/39 and the totals reached 1,601/1,795
+in scope and 1,601/2,014 across the full corpus.
+
+The full Go suite passed. Vet and race checks passed for the frontend,
+semantic analyzer, evaluator and embedding API. Changed-line lint was clean.
