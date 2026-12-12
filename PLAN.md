@@ -8,31 +8,32 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Register the Memory test host (5.2d).** Share the fixture environment
-   across both runners. Verify `external` first.
-2. **Check cleanup and constructor exceptions (5.2d).** Compare script
-   output for self-references and cycles before testing the two throwing
-   constructors. Keep Delphi leak counters outside the Go gate.
+1. **Resolve the exception type in `SimpleScripts/exception_scoping` (5.2c).**
+   Check upstream registration of `EDelphi` and preserve the outer variable
+   when a handler declares the same name.
+2. **Trace the two missing destructor messages (5.2c).** Compare
+   `clear_ref_in_constructor assignment` and `clear_ref_in_destructor`
+   against upstream object lifetime rules. Keep the Memory suite green.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,702 of 1,795** scored in-scope fixtures, with 93 failures
+Both runners agree on **1,708 of 1,795** scored in-scope fixtures, with 87 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 245 new passes since the trailing comma fix and no lost passes.
-The combined pass rate is 94.8%. Two suites remain below 90% individually.
+found 251 new passes since the trailing comma fix and no lost passes.
+The combined pass rate is 95.2%. Only LambdaFail remains below 90%.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
 | FailureScripts | 478 / 529 | 0 | 51 |
 | BuildScripts | 49 / 49 | 0 | 0 |
-| Memory | 7 / 13 | 5 | 6 |
+| [Memory](docs/history/progress-log-2026-12.md#memory-fixture-host) | 13 / 13 | 0 | 0 |
+| LambdaFail | 1 / 6 | 5 | 5 |
 | ArrayPass | 115 / 115 | 0 | 0 |
 | SimpleScripts | 412 / 443 | 0 | 31 |
 
-LambdaFail is the only `*Fail` suite with failures (4.5). It needs all
-five remaining cases for 90%. Across all categories that means **10
-additional stable passes** in the right suites. Exact diagnostic parity
-remains a separate goal.
+LambdaFail needs all five remaining passes to reach 90%. These tests conflict
+with supported language extensions (4.5). Keep them scored while the
+compatibility policy stands. Exact diagnostic parity remains a separate goal.
 
 Of **56** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
@@ -544,17 +545,11 @@ close `array_properties2`. See also [array appends and helper receivers](docs/hi
 - Also counted here are three [known divergences](docs/decisions/known-divergences.md)
   (`for_in_str`, `for_in_str2`, `SimpleScripts/include_expr`). Keep those three parked.
 
-### 5.2d Memory — six failures
+### 5.2d Memory — complete
 
-This dependency belongs before the Phase 6 gate. Without it Memory stays at 7/13.
-The target is upstream script output. GC timing and Delphi leak counters stay excluded.
-
-- [ ] Reproduce the host setup in [UMemoryTests.pas](testdata/fixtures/UMemoryTests.pas) for both runners. Register
-  `TExposedClass` in the fixture environment and verify `external` first.
-- [ ] Check host cleanup (`OnCleanUp`) and reference behavior in `external_selfref`,
-  `external_cycle` and `external_bidicycle`.
-- [ ] Verify constructor exceptions with `TExposedBoomClass` and the exposed base
-  in `external_constructor_exception` and `external_constructor_exception2`.
+[All 13 scripts pass in both runners](docs/history/progress-log-2026-12.md#memory-fixture-host).
+The shared host covers external object lifetimes and throwing constructors.
+The gate compares script output independently of GC timing and Delphi leak counters.
 
 ### 5.3 Measurement before dispatch changes
 
@@ -572,7 +567,7 @@ The target is upstream script output. GC timing and Delphi leak counters stay ex
 
 ## Phase 6 — Gated
 
-Gate closed. Every scored in-scope category must reach **≥80%** in both runners
+Gate closed. LambdaFail needs four more passes to reach 5/6. Every scored in-scope category must reach **≥80%** in both runners
 (`5 × passed ≥ 4 × scored`). This is a review threshold. Explicit exclusions remain
 in force unless their decision documents change.
 

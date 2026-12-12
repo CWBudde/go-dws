@@ -46,7 +46,7 @@
   "LambdaPass": 6,
   "Linq": 0,
   "LinqJSON": 0,
-  "Memory": 7,
+  "Memory": 13,
   "OperatorOverloadFail": 6,
   "OperatorOverloadPass": 8,
   "OverloadsFail": 14,

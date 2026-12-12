@@ -1155,8 +1155,10 @@ func (e *Evaluator) VisitTryStatement(node *ast.TryStatement, ctx *ExecutionCont
 		}()
 	}
 
-	// Execute try block
+	// Try locals go out of scope before either handler runs.
+	ctx.PushEnv()
 	tryResult := e.Eval(node.TryBlock, ctx)
+	ctx.PopEnv()
 
 	// Runtime errors (ErrorValue) raised inside the try block are catchable in
 	// DWScript: convert them into a script exception so except handlers see them.

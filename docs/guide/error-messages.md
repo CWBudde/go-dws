@@ -1183,7 +1183,11 @@ Two further flags exist for test harnesses and imply `--diagnostics=plain`:
   filename therefore produces no warning in this mode. Relative includes and unit
   imports still resolve from the script directory.
 
-`cmd/fixture-report` uses exactly these flags, so its numbers match the Go harness.
+For the Memory suite, `cmd/fixture-report` adds `--memory-test-host` to
+`--test-envelope`. This loads the same `TExposedClass` and `TExposedBoomClass`
+callbacks used by the Go harness. The option requires execution and cannot be
+combined with `--compile-only` or `--bytecode`.
+
 Both runners use pedantic hints for the categories upstream's `UScriptTests` collects, and
 strict hints (the compiler default) everywhere else; see
 [the fixture README](../../testdata/fixtures/README.md#evidence-for-case-mismatch-hint-settings). Missing `.txt` expectations mean empty output except for the documented

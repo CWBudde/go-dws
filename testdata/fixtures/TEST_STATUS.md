@@ -11,10 +11,10 @@
 |---|---|
 | Categories | 61 |
 | Fixtures (total) | 2041 |
-| Passed | 1702 |
-| Failed | 312 |
+| Passed | 1708 |
+| Failed | 306 |
 | Skipped (no applicable expectation) | 27 |
-| **Scored pass rate** | **85%** (1702/2014) |
+| **Scored pass rate** | **85%** (1708/2014) |
 
 ## Per-category
 
@@ -70,7 +70,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | LambdaPass | 6 | 6 | 0 | 0 | 100% |
 | Linq | 7 | 0 | 7 | 0 | 0% |
 | LinqJSON | 6 | 0 | 6 | 0 | 0% |
-| Memory | 13 | 7 | 6 | 0 | 54% |
+| Memory | 13 | 13 | 0 | 0 | 100% |
 | OperatorOverloadFail | 6 | 6 | 0 | 0 | 100% |
 | OperatorOverloadPass | 8 | 8 | 0 | 0 | 100% |
 | OverloadsFail | 14 | 14 | 0 | 0 | 100% |

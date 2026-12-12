@@ -141,3 +141,25 @@ func (e *ExternalFunctionValue) Type() string {
 func (e *ExternalFunctionValue) String() string {
 	return fmt.Sprintf("<external function %s>", e.Name)
 }
+
+// RegisterObjectProcedure binds a host procedure taking one TObject by value.
+// The host receives the actual script object, including its dynamic class.
+func (i *Interpreter) RegisterObjectProcedure(name string, fn func(*ObjectInstance) error) error {
+	return i.externalFunctions().Register(name, objectProcedure(fn))
+}
+
+type objectProcedure func(*ObjectInstance) error
+
+func (objectProcedure) SetInterpreter(*Interpreter) {}
+func (objectProcedure) GetParamTypes() []string     { return []string{"TObject"} }
+func (objectProcedure) GetVarParams() []bool        { return []bool{false} }
+func (fn objectProcedure) Call(args []Value) (Value, error) {
+	if len(args) != 1 {
+		return nil, fmt.Errorf("expected one object, got %d arguments", len(args))
+	}
+	obj, ok := args[0].(*ObjectInstance)
+	if !ok || obj == nil {
+		return nil, fmt.Errorf("expected a non-nil object, got %T", args[0])
+	}
+	return &NilValue{}, fn(obj)
+}

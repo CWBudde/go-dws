@@ -169,7 +169,7 @@ func (p *Parser) parseTryStatement() *ast.TryStatement {
 
 	// Parse try block
 	p.cursor = p.cursor.Advance() // move past 'try'
-	stmt.TryBlock = p.parseBlockStatementForTry()
+	stmt.TryBlock = p.parseBlockStatementForTry(tryToken)
 	if p.stopped() {
 		builder.FinishWithToken(stmt, p.cursor.Current())
 		return stmt
@@ -248,8 +248,9 @@ func (p *Parser) parseTryStatement() *ast.TryStatement {
 
 // PRE: cursor is on first statement token
 // POST: cursor is on EXCEPT, FINALLY, or END
-func (p *Parser) parseBlockStatementForTry() *ast.BlockStatement {
-	startToken := p.cursor.Current()
+// Anchor at TRY so a body containing only a var declaration does not
+// masquerade as a declaration section sharing the enclosing scope.
+func (p *Parser) parseBlockStatementForTry(startToken lexer.Token) *ast.BlockStatement {
 	block := &ast.BlockStatement{
 		BaseNode: ast.BaseNode{Token: startToken},
 	}

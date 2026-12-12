@@ -533,7 +533,8 @@ func runFixtureTest(pasFile string, expectErrors bool, hintsLevel semantic.Hints
 
 	// The shared policy also scores missing expectations as silence for output suites.
 	txtFile := strings.TrimSuffix(pasFile, filepath.Ext(pasFile)) + ".txt"
-	expectedContent, scored, err := fixtureconfig.ReadExpected(filepath.Base(filepath.Dir(pasFile)), txtFile)
+	category := filepath.Base(filepath.Dir(pasFile))
+	expectedContent, scored, err := fixtureconfig.ReadExpected(category, txtFile)
 	if err != nil {
 		return testResultFailed, fmt.Sprintf("failed to read expected output: %v", err)
 	}
@@ -541,14 +542,19 @@ func runFixtureTest(pasFile string, expectErrors bool, hintsLevel semantic.Hints
 		return testResultSkipped, ""
 	}
 
-	compileResult := frontend.CompileWithOptions(source, frontend.Options{
+	opts := frontend.Options{
 		Filename:                           pasFile,
 		AnonymousMain:                      expectErrors,
 		IncludeDir:                         filepath.Dir(pasFile),
-		Defines:                            fixtureconfig.InitialDefines(filepath.Base(filepath.Dir(pasFile))),
+		Defines:                            fixtureconfig.InitialDefines(category),
 		HintsLevel:                         hintsLevel,
-		DisableSymbolDictionaryDiagnostics: !fixtureconfig.SymbolDictionaryDiagnostics(filepath.Base(filepath.Dir(pasFile))),
-	})
+		DisableSymbolDictionaryDiagnostics: !fixtureconfig.SymbolDictionaryDiagnostics(category),
+	}
+	parse := frontend.ParseWithOptions
+	if category == "Memory" {
+		parse = fixtureconfig.ParseMemory
+	}
+	compileResult := frontend.AnalyzeParsed(parse(source, opts), source, opts)
 
 	var v fixtureVerdict
 	if expectErrors {
@@ -603,6 +609,13 @@ func scoreSuccessFixture(compileResult *frontend.Result, expectedContent, pasFil
 func evalFixture(compileResult *frontend.Result, pasFile string) (*bytes.Buffer, Value) {
 	var buf bytes.Buffer
 	interp := New(&buf)
+	if filepath.Base(filepath.Dir(pasFile)) == "Memory" {
+		var host fixtureconfig.MemoryHost
+		if err := host.Bind(interp.RegisterObjectProcedure); err != nil {
+			return &buf, &ErrorValue{Message: err.Error()}
+		}
+		defer host.Close()
+	}
 	restoreClock, err := configureFixtureClock(interp, pasFile)
 	if err != nil {
 		return &buf, &ErrorValue{Message: err.Error()}

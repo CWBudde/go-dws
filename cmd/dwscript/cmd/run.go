@@ -11,6 +11,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/bytecode"
 	"github.com/cwbudde/go-dws/internal/encoding"
 	"github.com/cwbudde/go-dws/internal/errors"
+	"github.com/cwbudde/go-dws/internal/fixtureconfig"
 	"github.com/cwbudde/go-dws/internal/frontend"
 	"github.com/cwbudde/go-dws/internal/interp"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
@@ -38,7 +39,8 @@ var (
 	// diagnosticsMode selects "pretty" (default) or "plain" (DWScript wire format).
 	diagnosticsMode string
 	// testEnvelope wraps output in the DWScript test-harness framing.
-	testEnvelope bool
+	testEnvelope   bool
+	memoryTestHost bool
 	// compileOnly stops after compilation and reports its diagnostics.
 	compileOnly bool
 )
@@ -49,7 +51,7 @@ type simpleOptions struct {
 }
 
 func (o *simpleOptions) GetExternalFunctions() *interp.ExternalFunctionRegistry {
-	return nil // CLI doesn't use external functions
+	return nil // Use the per-interpreter registry.
 }
 
 func (o *simpleOptions) GetMaxRecursionDepth() int {
@@ -100,6 +102,7 @@ func init() {
 	runCmd.Flags().BoolVar(&symbolDictionaryDiagnostics, "symbol-dictionary-diagnostics", true, "enable unused-symbol and unwritten reference-parameter hints (subject to --hints)")
 	runCmd.Flags().StringArrayVar(&predefinedSymbols, "define", nil, "predefine a conditional compilation symbol (repeatable)")
 	runCmd.Flags().BoolVar(&compileOnly, "compile-only", false, "compile (parse, type-check) and report diagnostics without executing; every message is printed, hints included, in the DWScript wire format (implies --diagnostics=plain)")
+	runCmd.Flags().BoolVar(&memoryTestHost, "memory-test-host", false, "load the upstream Memory fixture classes (requires --test-envelope)")
 	runCmd.Flags().BoolVar(&testEnvelope, "test-envelope", false, "wrap output in DWScript's test-harness 'Errors >>>>' / 'Result >>>>' framing when there are messages; buffers all program output until exit (implies --diagnostics=plain)")
 	runCmd.Flags().StringVar(&diagnosticsMode, "diagnostics", "pretty", "diagnostic output style: pretty (source excerpt, colors on a terminal) or plain (DWScript wire format, one message per line)")
 }
@@ -220,6 +223,9 @@ func runScript(cmd *cobra.Command, args []string) error {
 // normalizeDiagnosticsMode validates --diagnostics and applies the plain mode that
 // the harness flags --test-envelope and --compile-only imply.
 func normalizeDiagnosticsMode() error {
+	if memoryTestHost && (!testEnvelope || compileOnly) {
+		return fmt.Errorf("--memory-test-host requires --test-envelope and execution")
+	}
 	if bytecodeMode && (testEnvelope || compileOnly) {
 		return fmt.Errorf("--test-envelope and --compile-only are not supported with --bytecode")
 	}
@@ -280,7 +286,11 @@ func compileRunInput(input, filename string) (cs *compiledScript, done bool, err
 		compileOpts.IncludeDir = filepath.Dir(filename)
 	}
 
-	parsed := frontend.ParseWithOptions(input, compileOpts)
+	parse := frontend.ParseWithOptions
+	if memoryTestHost {
+		parse = fixtureconfig.ParseMemory
+	}
+	parsed := parse(input, compileOpts)
 	if parsed.HasSemanticBlockingDiagnosticsInPhase(frontend.PhaseParsing) {
 		return nil, false, reportCompileFailure(parsed, input, filename)
 	}
@@ -354,6 +364,13 @@ func executeScript(cs *compiledScript) error {
 		stdout = &progOut
 	}
 	interpreter := interp.NewWithOptions(stdout, &simpleOptions{MaxRecursionDepth: maxRecursion})
+	if memoryTestHost {
+		var host fixtureconfig.MemoryHost
+		if err := host.Bind(interpreter.RegisterObjectProcedure); err != nil {
+			return err
+		}
+		defer host.Close()
+	}
 	interpreter.SetSource(cs.input, cs.filename)
 	if cs.result.Analyzer != nil {
 		// Enables type inference for empty arrays and carries helper declarations over.

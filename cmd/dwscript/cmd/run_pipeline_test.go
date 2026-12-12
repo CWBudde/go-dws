@@ -13,6 +13,9 @@ import (
 // Inline source is passed through -e unless configure sets evalExpr = "" and provides args.
 func captureRun(t *testing.T, source string, args []string, configure func()) (string, error) {
 	t.Helper()
+	savedHost := memoryTestHost
+	memoryTestHost = false
+	t.Cleanup(func() { memoryTestHost = savedHost })
 	saved := struct {
 		evalExpr                    string
 		hintsLevel                  string
@@ -180,5 +183,21 @@ func TestRun_UnitProgramRejectsTypeErrors(t *testing.T) {
 	out, err := captureRun(t, "", []string{main}, func() { evalExpr = ""; typeCheck = true })
 	if err == nil || !strings.Contains(out, "Cannot assign String to Integer") {
 		t.Fatalf("err=%v output=%s", err, out)
+	}
+}
+
+func TestRunMemoryHost(t *testing.T) {
+	const script = "try TExposedBoomClass.Create; except on E: Exception do PrintLn(E.Message); end;"
+	out, err := captureRun(t, script, nil, func() { testEnvelope = true })
+	if err == nil || !strings.Contains(out, "Unknown name") {
+		t.Fatalf("host leaked into standard envelope: %q, %v", out, err)
+	}
+	out, err = captureRun(t, script, nil, func() { testEnvelope = true; memoryTestHost = true })
+	if err != nil || out != "boom\n" {
+		t.Fatalf("host exception: %q, %v", out, err)
+	}
+	_, err = captureRun(t, script, nil, func() { memoryTestHost = true })
+	if err == nil || !strings.Contains(err.Error(), "--test-envelope") {
+		t.Fatalf("host outside test mode: %v", err)
 	}
 }

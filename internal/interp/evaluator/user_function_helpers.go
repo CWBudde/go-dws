@@ -285,6 +285,18 @@ func (e *Evaluator) ExecuteUserFunction(
 		}
 	}
 
+	// The declared overload has already prepared its arguments. Dispatch
+	// the bound external symbol without evaluating the arguments again.
+	if fn.IsExternal && e.ExternalFunctions() != nil {
+		name := fn.ExternalName
+		if name == "" {
+			name = fn.Name.Value
+		}
+		if e.ExternalFunctions().Has(name) {
+			return e.callExternalFunctionViaEngineState(name, args, fn), nil
+		}
+	}
+
 	// Create new environment for function scope
 	parent := ctx.Env()
 	if fn.ClassName == nil {

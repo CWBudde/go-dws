@@ -1043,3 +1043,31 @@ passes and reached 478/529 (90.4%). No other floor changed and no passes
 were lost. The totals are 1,702/1,795 in scope and 1,702/2,014 overall.
 
 The full Go suite, targeted race tests and vet, and changed-line lint passed.
+
+## Memory fixture host
+
+§5.2d is complete. Both runners now supply the two classes registered by
+[UMemoryTests.pas](../../testdata/fixtures/UMemoryTests.pas). The CLI report
+selects `--memory-test-host` only for Memory. The host declarations are
+parsed separately so original fixture line numbers remain intact.
+
+- `external`, `external_selfref`, `external_cycle` and `external_bidicycle`
+  all run silently. Host tests count the real constructor calls, check
+  explicit release and drop remaining host references at execution end.
+  `KeepExternalRef` preserves the script reference through host cleanup.
+- `external_constructor_exception` creates the external object before
+  a script constructor raises. `external_constructor_exception2` exercises
+  a Go error delivered as a catchable host exception three times directly
+  and three times through an inherited constructor.
+- Declared external routines now call registered host implementations with
+  their prepared arguments. Unbound declarations keep their existing error.
+  A `try` body containing a single variable declaration has its own scope.
+  Its locals are out of scope before the handler or finalizer runs.
+
+Both runners agreed twice on the same 87 failing names across 41 in-scope
+suites. CLI reports were identical. Only Memory advanced, from 7/13 to
+13/13. The totals reached 1,708/1,795 in scope and 1,708/2,014 overall.
+The comparison covers script output. It does not measure Delphi leak counters
+or rely on Go garbage collection timing.
+
+The full Go suite, targeted race tests and vet, and changed-line lint passed.

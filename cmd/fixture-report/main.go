@@ -211,6 +211,9 @@ func runOne(cli, category, pasFile string, timeout time.Duration) string {
 	for _, name := range fixtureconfig.InitialDefines(category) {
 		args = append(args, "--define", name)
 	}
+	if category == "Memory" {
+		args = append(args, "--memory-test-host")
+	}
 	args = append(args, pasFile)
 	cmd := exec.CommandContext(ctx, cli, args...)
 	cmd.Env = append(os.Environ(), "NO_COLOR=1", "TZ="+fixtureTimeZone)

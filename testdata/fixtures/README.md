@@ -82,7 +82,12 @@ Live per-category pass/skip numbers are generated into [TEST_STATUS.md](TEST_STA
 ### Advanced Features
 
 - **BigInteger** (16 tests) - Arbitrary precision integers
-- **Memory** (13 tests) - Memory management tests
+- **Memory** (13 tests) - Memory management tests. Both runners load the
+  [shared test host](../../internal/fixtureconfig/memory.go) for this suite.
+  To reproduce a single case, run
+  `dwscript run --test-envelope --memory-test-host --hints strict testdata/fixtures/Memory/external_constructor_exception2.pas`.
+  The score compares script output. Separate Go tests check callback counts,
+  explicit cleanup, cycles and retained references.
 - **AutoFormat** (10 tests) - Code auto-formatting
 
 ### Codegen Tests (Stage 12)
