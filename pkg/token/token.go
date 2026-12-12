@@ -328,7 +328,8 @@ const (
 	FAT_ARROW         // => (lambda arrow)
 
 	// Compiler directives
-	SWITCH // {$directive} compiler switch
+	SWITCH        // {$directive} compiler switch
+	FunctionMacro // %FUNCTION% becomes a string in the enclosing parser scope
 )
 
 // String returns the string representation of a TokenType.
@@ -341,7 +342,7 @@ func (tt TokenType) String() string {
 
 // IsLiteral returns true if the token type is a literal value.
 func (tt TokenType) IsLiteral() bool {
-	return tt > EOF && tt < literalEnd
+	return (tt > EOF && tt < literalEnd) || tt == FunctionMacro
 }
 
 // IsKeyword returns true if the token type is a keyword.
@@ -583,7 +584,8 @@ var tokenTypeStrings = [...]string{
 	FAT_ARROW:         "FAT_ARROW",
 
 	// Compiler directives
-	SWITCH: "SWITCH",
+	SWITCH:        "SWITCH",
+	FunctionMacro: "FUNCTION_MACRO",
 }
 
 // keywords maps DWScript keyword strings to their TokenType.

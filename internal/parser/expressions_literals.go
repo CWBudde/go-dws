@@ -83,9 +83,16 @@ func (p *Parser) parseFloatLiteral() ast.Expression {
 }
 
 // parseStringLiteral parses a string literal.
-// POST: cursor is STRING (unchanged)
+// POST: cursor is STRING or FunctionMacro (unchanged)
 func (p *Parser) parseStringLiteral() ast.Expression {
 	currentToken := p.cursor.Current()
+	endPos := p.endPosFromToken(currentToken)
+	if currentToken.Type == lexer.FunctionMacro {
+		currentToken.Type = lexer.STRING
+		if p.routineName != "" {
+			currentToken.Literal = p.routineName
+		}
+	}
 
 	// The lexer has already processed the string (quote removal and
 	// unescaping of doubled quotes), so the token literal is the final value.
@@ -96,7 +103,7 @@ func (p *Parser) parseStringLiteral() ast.Expression {
 	return &ast.StringLiteral{
 		BaseNode: ast.BaseNode{
 			Token:  currentToken,
-			EndPos: p.endPosFromToken(currentToken),
+			EndPos: endPos,
 		},
 		Value: value,
 	}

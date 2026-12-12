@@ -113,6 +113,7 @@ func (b *ParserBuilder) registerParseFunctions(p *Parser) {
 	p.registerPrefix(lexer.INT, func(_ lexer.Token) ast.Expression { return p.parseIntegerLiteral() })
 	p.registerPrefix(lexer.FLOAT, func(_ lexer.Token) ast.Expression { return p.parseFloatLiteral() })
 	p.registerPrefix(lexer.STRING, func(_ lexer.Token) ast.Expression { return p.parseStringLiteral() })
+	p.registerPrefix(lexer.FunctionMacro, func(_ lexer.Token) ast.Expression { return p.parseStringLiteral() })
 	p.registerPrefix(lexer.TRUE, func(_ lexer.Token) ast.Expression { return p.parseBooleanLiteral() })
 	p.registerPrefix(lexer.FALSE, func(_ lexer.Token) ast.Expression { return p.parseBooleanLiteral() })
 	p.registerPrefix(lexer.NIL, func(_ lexer.Token) ast.Expression { return p.parseNilLiteral() })

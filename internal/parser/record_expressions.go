@@ -55,7 +55,7 @@ func (p *Parser) parseAnonymousRecordExpression() ast.Expression {
 			p.cursor = p.cursor.Advance()
 			continue
 		case lexer.FUNCTION, lexer.PROCEDURE:
-			method := p.parseFunctionDeclarationInContext(memberRoutineDeclaration)
+			method := p.parseFunctionDeclarationInContext(memberRoutineDeclaration, nil)
 			if method == nil {
 				return nil
 			}

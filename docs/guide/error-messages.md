@@ -1442,14 +1442,22 @@ Invalid conditional directives retain earlier diagnostics. The check for
 an unclosed conditional runs after the body and before missing implementations.
 A compiler stop in the body prevents that final balance check.
 
-Expression includes such as `{$I %LINE%}` substitute a literal token: LINE, TIME
-and DATE produce strings, while LINENUM and TIMESTAMP produce integers. A malformed
-macro reports `Include item expected`; an unknown name reports
+Expression includes such as `{$I %LINE%}` substitute a literal. `LINE`, `TIME`
+and `DATE` produce strings. `LINENUM` and `TIMESTAMP` produce integers.
+A malformed macro reports `Include item expected`. An unknown name reports
 `Include item "NAME" unknown`, then recovers as an empty string. A missing closing
 brace stops compilation at the next token, or the last consumed token at EOF.
-FILE, MAINFILE, FUNCTION and EXEVERSION retain their existing unsupported value
-behavior because the lexer does not yet receive the required source, routine or
-executable context.
+
+- `%FILE%` gives `*MainModule*` in the main source and the requested name
+  inside an include. Returning from a nested include restores the parent name.
+- `%MAINFILE%` keeps the main filename throughout the script. File inputs
+  under `run --test-envelope` use the Delphi harness name, for example
+  `Test\Example.pas`. Compile-only mode uses an anonymous main source.
+  Diagnostics and include resolution keep their original paths.
+- `%FUNCTION%` gives `*Main*` at top level, the routine name in a function
+  or procedure, and a qualified name such as `TBox.ReadIt` in a method.
+
+`%EXEVERSION%` remains unsupported.
 
 An inactive conditional reaching EOF after skipped tokens reports the condition's
 argument position, updated to the last encountered known switch in a nested scan.

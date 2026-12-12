@@ -262,7 +262,7 @@ func (p *Parser) handleVisibilityKeyword(
 // classes. Otherwise a misplaced directive leaves an ordinary method that
 // still needs an implementation.
 func (p *Parser) parseClassMethod(owner *ast.ClassDecl) *ast.FunctionDecl {
-	method := p.parseFunctionDeclarationInContext(memberRoutineDeclaration)
+	method := p.parseFunctionDeclarationInContext(memberRoutineDeclaration, owner.Name)
 	if method != nil && method.IsAbstract && !method.IsVirtual && !owner.IsAbstract {
 		p.addParserErrorAt(method.AbstractPos, len("abstract"), `"abstract" is only valid for virtual methods`, ErrInvalidSyntax)
 		method.IsAbstract = false

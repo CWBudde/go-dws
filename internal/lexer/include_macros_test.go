@@ -44,3 +44,25 @@ func TestConditional_BooleanLiteralsSelectBranches(t *testing.T) {
 		t.Fatalf("branch tokens = %v, want true branch followed by false ELSE branch", got)
 	}
 }
+
+func TestIncludeMacro_LogicalSourceNames(t *testing.T) {
+	resolve := func(name, from string) (string, string, error) {
+		if name == "dir/a.inc" && from == "" {
+			return "{$I %FILE%} {$I 'b.inc'} {$I %FILE%}", "/root/dir/a.inc", nil
+		}
+		if name == "b.inc" && from == "/root/dir/a.inc" {
+			return "{$I %FiLe%} {$INCLUDE %MAINFILE%}", "/root/dir/b.inc", nil
+		}
+		t.Fatalf("unexpected include %q from %q", name, from)
+		return "", "", nil
+	}
+	l := New("{$I %FILE%} {$I 'dir/a.inc'} {$I %FILE%}", WithIncludeResolver(resolve))
+	want := []string{"*MainModule*", "dir/a.inc", "b.inc", "", "dir/a.inc", "*MainModule*"}
+	state := l.SaveState()
+	for range 2 {
+		if got := collectLiterals(l); !slices.Equal(got, want) {
+			t.Fatalf("logical names = %q, want %q", got, want)
+		}
+		l.RestoreState(state)
+	}
+}

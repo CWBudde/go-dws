@@ -51,6 +51,7 @@ type Lexer struct {
 	includeNames       map[includeRequest]string
 	input              string
 	constPending       string
+	mainFileName       string
 	currentIncludePath string
 	includeErrors      []LexerError
 	directiveDiags     []LexerError

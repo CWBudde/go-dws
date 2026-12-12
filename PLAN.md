@@ -8,16 +8,16 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-**Complete include expressions (5.2c).** The Delphi harness supplies a
-logical filename separately from the main module name. Preserve physical
-paths for include resolution and diagnostics. Check both runners against
-the complete `include_expr` output.
+**Handle anonymous functions in expressions (4.5).** The compiler currently
+rejects `function : Integer` at line 3 of `LambdaFail/invalid_expression`.
+Check execution of the valid prefix and reach the malformed expression at
+line 23. Keep capture by reference enabled.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,784 of 1,795** scored in-scope fixtures, with 11 failures
+Both runners agree on **1,785 of 1,795** scored in-scope fixtures, with 10 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 327 new passes since the trailing comma fix and no lost passes.
+found 328 new passes since the trailing comma fix and no lost passes.
 The combined pass rate is 99.4%. Only LambdaFail remains below 90%.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
@@ -27,7 +27,7 @@ The combined pass rate is 99.4%. Only LambdaFail remains below 90%.
 | [Memory](docs/history/progress-log-2026-12.md#memory-fixture-host) | 13 / 13 | 0 | 0 |
 | LambdaFail | 1 / 6 | 5 | 5 |
 | ArrayPass | 115 / 115 | 0 | 0 |
-| SimpleScripts | 440 / 443 | 0 | 3 |
+| SimpleScripts | 441 / 443 | 0 | 2 |
 
 LambdaFail needs all five remaining passes to reach 90%. These tests conflict
 with supported language extensions (4.5). Keep them scored while the
@@ -37,8 +37,8 @@ Of **8** compile-only failures, 2 differ by one line and 4 produce no diagnostic
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 All eight remaining compile-only cases are tracked as compatibility decisions
-in 4.2, 4.4 and 4.5. The three execution failures are tracked in 5.2c.
-Keep all eleven scored.
+in 4.2, 4.4 and 4.5. The two execution failures are tracked in 5.2c.
+Keep all ten scored.
 
 ### v1.0 goals and completion rules
 
@@ -513,10 +513,14 @@ its checkbox at zero failures. Reuse earlier fixes before adding suite-specific 
   All 82 JSONConnectorPass cases pass.
 - [x] Reject a valueless arrow expression in `LambdaFail/no_arrow`. All six
   LambdaPass controls still pass.
+- [ ] Parse and execute an anonymous `function : Integer ... end` assigned
+  to a routine variable. Verify `Result` in the body and preserve subsequent
+  lambda assignments in the valid prefix of `invalid_expression`.
+- [ ] Match `Expression expected` at line 23, column 24 of `invalid_expression`
+  without consuming the following statement as an operand.
 - [ ] ⏸️ LambdaFail (5). The [supported lambda forms](docs/decisions/known-divergences.md#supported-extensions)
   conflict with `no_begin`, `global_ref`, `no_capture`, `no_local_func` and the
-  capture errors in `invalid_expression`. Keep them scored. The latter also
-  needs anonymous function syntax before its final malformed expression.
+  capture errors in `invalid_expression`. Keep them scored.
 - [x] [OperatorOverloadFail passes 6/6](docs/history/progress-log-2026-12.md#static-bounds-inference-and-operator-scope).
   Recover missing bindings in `operator_overload5` and check duplicate signatures
   in their declaring scope in `operator_overload6`.
@@ -549,23 +553,12 @@ Both runners pass all 115 fixtures. [Grouped assignment targets and indexed
 getters](docs/history/progress-log-2026-12.md#property-writers-and-grouped-receivers)
 close `array_properties2`. See also [array appends and helper receivers](docs/history/progress-log-2026-12.md#array-appends-and-helper-receivers).
 
-### 5.2c SimpleScripts — include expressions
+### 5.2c SimpleScripts — active fixes completed 2026-12-12
 
-Both runners pass 440 of 443. The [last four fixes](docs/history/progress-log-2026-12.md#variant-conversions-equality-and-nil-accessors)
-cover `variants_casts`, `variants_is_bool`, `variants_strict` and
-`ifthenelse_optimize2`. The [known divergences](docs/decisions/known-divergences.md#fixtures-that-cannot-pass-as-written)
-remain scored. Keep `for_in_str` and `for_in_str2` parked under the string
-encoding decision.
-
-- [x] [Expand line and clock macros](internal/lexer/include_macros.go).
-  `%LINE%` produces a string, `%LINENUM%` an integer and `%DATE%` the
-  compilation date. [Tests](internal/lexer/include_macros_test.go) cover
-  line numbers in included files.
-- [ ] Supply the harness's logical filename for `%MAINFILE%`. Expand
-  `%FILE%` to `*MainModule*` or the current include name.
-  Keep diagnostic and resolver paths separate.
-- [ ] Resolve `%FUNCTION%` in the enclosing routine, including qualified
-  methods and the main program. Verify both runners without rewriting output.
+Both runners pass 441 of 443. [Include expressions](docs/history/progress-log-2026-12.md#include-expressions)
+close `include_expr` after the [Variant and property fixes](docs/history/progress-log-2026-12.md#variant-conversions-equality-and-nil-accessors).
+The two [string iteration divergences](docs/decisions/known-divergences.md#fixtures-that-cannot-pass-as-written)
+remain scored under the UTF-8 decision.
 
 ### 5.2d Memory — complete
 

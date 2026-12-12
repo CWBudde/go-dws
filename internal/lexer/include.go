@@ -41,6 +41,7 @@ type IncludeResolver func(name, fromPath string) (content string, canonical stri
 // includeFrame captures the lexer's scan state at the point an included file was
 // entered, so the parent file can be resumed once the include is exhausted.
 type includeFrame struct {
+	name         string // Logical name of the child, as requested by the directive.
 	input        string
 	path         string
 	ch           rune
@@ -150,7 +151,7 @@ func (l *Lexer) handleInclude(name, content string, parentActive bool, startPos,
 		return
 	}
 
-	l.enterInclude(includeContent, canonical)
+	l.enterInclude(includeContent, canonical, filename)
 }
 
 // enterInclude pushes the current scan state and switches the lexer to lex the
@@ -158,8 +159,9 @@ func (l *Lexer) handleInclude(name, content string, parentActive bool, startPos,
 // directive's closing '}', so the parent resumes there once the include ends.
 // canonical is the resolved path of the included file, tracked so that relative
 // includes nested inside it resolve against its own directory.
-func (l *Lexer) enterInclude(content, canonical string) {
+func (l *Lexer) enterInclude(content, canonical, name string) {
 	l.includeStack = append(l.includeStack, includeFrame{
+		name:         name,
 		input:        l.input,
 		path:         l.currentIncludePath,
 		position:     l.position,

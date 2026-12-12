@@ -283,6 +283,10 @@ func compileRunInput(input, filename string) (cs *compiledScript, done bool, err
 	// Without an explicit include root, only file inputs enable includes.
 	hintLevel, wantHints := parseHintsLevel(hintsLevel)
 	compileOpts := frontend.Options{Filename: filename, HintsLevel: hintLevel, Defines: predefinedSymbols, DisableSymbolDictionaryDiagnostics: !symbolDictionaryDiagnostics}
+	compileOpts.AnonymousMain = compileOnly
+	if testEnvelope && evalExpr == "" {
+		compileOpts.MainFileName = fixtureconfig.MainFileName(filename)
+	}
 	if includeDir != "" {
 		compileOpts.IncludeDir = includeDir
 	} else if evalExpr == "" {
@@ -303,7 +307,6 @@ func compileRunInput(input, filename string) (cs *compiledScript, done bool, err
 
 	// Unit search paths (shared by interpreter + bytecode modes)
 	cs.searchPaths = resolveUnitSearchPaths(filename)
-	compileOpts.AnonymousMain = compileOnly
 	compileOpts.SkipTypeCheck = !typeCheck
 	compileOpts.UnitSearchPaths = cs.searchPaths
 	cs.result = frontend.AnalyzeParsed(parsed, input, compileOpts)

@@ -39,7 +39,7 @@ func (l *Lexer) handleIncludeMacro(raw string, startPos Position, terminated boo
 		replacement = &tok // upstream simulates an empty string after this error
 	} else {
 		var known bool
-		replacement, known = includeMacroValue(name, macroPos.Line, directiveNameColumn(startPos))
+		replacement, known = l.includeMacroValue(name, macroPos.Line, directiveNameColumn(startPos))
 		if !known {
 			l.addDirectiveDiagnostic(fmt.Sprintf("Include item %q unknown", name), macroPos, SeverityError, "")
 			tok := NewToken(STRING, "", directiveNameColumn(startPos))
@@ -112,10 +112,13 @@ func directiveTokenPosition(pos, startPos Position) Position {
 	return pos
 }
 
-// includeMacroValue implements source-line and clock substitutions. Other known
-// macros need source identity, enclosing routine or executable version context
-// not supplied to this package and retain their existing unsupported behavior.
-func includeMacroValue(name string, line int, pos Position) (*Token, bool) {
+// WithMainFileName supplies the logical %MAINFILE% value independently of
+// the paths used to resolve included files.
+func WithMainFileName(name string) LexerOption {
+	return func(l *Lexer) { l.mainFileName = name }
+}
+
+func (l *Lexer) includeMacroValue(name string, line int, pos Position) (*Token, bool) {
 	var value string
 	kind := STRING
 	switch ident.Normalize(name) {
@@ -129,7 +132,17 @@ func includeMacroValue(name string, line int, pos Position) (*Token, bool) {
 		value = time.Now().Format("2006-01-02")
 	case "timestamp":
 		value, kind = strconv.FormatInt(time.Now().Unix(), 10), INT
-	case "file", "mainfile", "function", "exeversion":
+	case "file":
+		value = "*MainModule*"
+		if depth := len(l.includeStack); depth > 0 {
+			value = l.includeStack[depth-1].name
+		}
+	case "mainfile":
+		value = l.mainFileName
+	case "function":
+		// Lookahead may scan past a routine boundary before the parser enters it.
+		value, kind = "*Main*", FunctionMacro
+	case "exeversion":
 		return nil, true
 	default:
 		return nil, false
