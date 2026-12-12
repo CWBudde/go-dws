@@ -290,6 +290,7 @@ func compileRunInput(input, filename string) (cs *compiledScript, done bool, err
 
 	// Unit search paths (shared by interpreter + bytecode modes)
 	cs.searchPaths = resolveUnitSearchPaths(filename)
+	compileOpts.AnonymousMain = compileOnly
 	compileOpts.SkipTypeCheck = !typeCheck
 	compileOpts.UnitSearchPaths = cs.searchPaths
 	cs.result = frontend.AnalyzeParsed(parsed, input, compileOpts)

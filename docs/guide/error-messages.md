@@ -1149,8 +1149,11 @@ Two further flags exist for test harnesses and imply `--diagnostics=plain`:
 
 - `--test-envelope`: program output is wrapped in DWScript's test-runner framing when there is at
   least one message (`Errors >>>>`, hints/warnings, the runtime error, `Result >>>>`, output).
-- `--compile-only`: parse and type-check without executing; prints the compiler's full message
-  list (hints included at the chosen `--hints` level), which is what the `*Fail` fixture suites expect.
+- `--compile-only` parses and type-checks without executing. It prints the full message
+  list, including hints at the chosen `--hints` level. Like DWScript's failure runner,
+  it compiles the main source anonymously. A unit name that differs from the main
+  filename therefore produces no warning in this mode. Relative includes and unit
+  imports still resolve from the script directory.
 
 `cmd/fixture-report` uses exactly these flags, so its numbers match the Go harness.
 Both runners use pedantic hints for the categories upstream's `UScriptTests` collects, and

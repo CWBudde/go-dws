@@ -543,6 +543,7 @@ func runFixtureTest(pasFile string, expectErrors bool, hintsLevel semantic.Hints
 
 	compileResult := frontend.CompileWithOptions(source, frontend.Options{
 		Filename:                           pasFile,
+		AnonymousMain:                      expectErrors,
 		IncludeDir:                         filepath.Dir(pasFile),
 		Defines:                            fixtureconfig.InitialDefines(filepath.Base(filepath.Dir(pasFile))),
 		HintsLevel:                         hintsLevel,

@@ -1195,9 +1195,10 @@ const (
 // reproduced verbatim (including its leading capital) because scripts and the
 // fixture suites observe it.
 type scriptDiagnostic struct {
-	msg    string
-	anchor diagnosticAnchor
-	stop   bool
+	msg       string
+	anchor    diagnosticAnchor
+	stop      bool
+	checkBody bool // The header failed, but the resolved parameters still scope its body.
 }
 
 func (d *scriptDiagnostic) Error() string { return d.msg }
@@ -1239,7 +1240,7 @@ func errDuplicateForward() error {
 // errOverloadDirectiveMissing reports an overload that lacks the "overload"
 // directive; kind is "procedure" or "function" (of the first overload).
 func errOverloadDirectiveMissing(kind, name string) error {
-	return &scriptDiagnostic{msg: fmt.Sprintf("Overloaded %s \"%s\" must be marked with the \"overload\" directive", kind, name)}
+	return &scriptDiagnostic{checkBody: true, msg: fmt.Sprintf("Overloaded %s \"%s\" must be marked with the \"overload\" directive", kind, name)}
 }
 
 // errOverloadAmbiguous reports an overload whose default parameters make it

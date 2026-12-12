@@ -4,10 +4,11 @@ package semantic
 // argument counts, parameter types, and results. These descriptions do not
 // participate in validation; AST-dependent rules belong in explicit analyzers.
 type builtinDiagnosticStyle struct {
-	name        string
-	arguments   []string
-	noArguments bool
-	optionalOr  bool
+	name               string
+	arguments          []string
+	noArguments        bool
+	optionalOr         bool
+	argumentTypeErrors bool // Report parameter types at the individual argument tokens.
 	// Formats control presentation only; constraints are evaluated by the registry.
 	argumentFormats        []string
 	arrayElementFormat     string

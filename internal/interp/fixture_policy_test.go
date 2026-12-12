@@ -98,3 +98,16 @@ func TestFixtureBuildScriptsDrivers(t *testing.T) {
 	}
 	t.Fatal("BuildScripts category missing")
 }
+
+func TestFixtureUnitSourceLocation(t *testing.T) {
+	// UScriptTests.CompilationFailure compiles source.Text alone. The execution
+	// runner supplies the filename and expects the mismatch warning.
+	for _, suite := range []string{"OverloadsFail", "OverloadsPass"} {
+		t.Run(suite, func(t *testing.T) {
+			path := filepath.Join(fixturesRoot, suite, "forwards_unit.pas")
+			if got, detail := runFixtureTest(path, isErrorCategory(suite), fixtureconfig.HintsLevel(suite)); got != testResultPassed {
+				t.Fatalf("forwards_unit: %v: %s", got, detail)
+			}
+		})
+	}
+}

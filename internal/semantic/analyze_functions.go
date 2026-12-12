@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/cwbudde/go-dws/internal/types"
@@ -43,11 +44,8 @@ func (a *Analyzer) analyzeFunctionDecl(decl *ast.FunctionDecl) {
 // registerFunctionSignature resolves a regular (non-method) function's parameter
 // and return types and registers its overload in the current symbol table. It does
 // NOT analyze the body. It returns the resolved parameter types, the return type,
-// and ok=true when the signature was registered and a body pass should follow.
-//
-// ok=false means either registration failed (an error was already recorded) or the
-// declaration was a helper function that is fully analyzed by analyzeFunctionHelperDecl;
-// in both cases the caller must not run a body pass.
+// and ok=true when a body pass can follow. A recoverable overload error can
+// leave a body to check without adding the rejected signature to the scope.
 func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes []types.Type, returnType types.Type, ok bool) {
 	if decl.MissingHeaderSemicolon {
 		pos := decl.HeaderEndPos
@@ -242,6 +240,10 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 		}
 		if repeatedExport {
 			a.addPunctuationStop(decl.ExportPos, "BEGIN expected")
+		}
+		var diagnostic *scriptDiagnostic
+		if errors.As(err, &diagnostic) && diagnostic.checkBody && decl.Body != nil {
+			return paramTypes, returnType, true
 		}
 		return nil, nil, false
 	}

@@ -8,18 +8,18 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Recover a rejected unit implementation (3.3).** In
-   `OverloadsFail/forwards_unit`, keep the overload error and two missing bodies.
-   Check the rejected body for the missing `IntToHex` argument error and trace
-   the extra filename warning separately.
-2. **Check duplicate overloads (3.3).** Compare identical parameter lists and
-   return-type-only differences in records and classes in `meth_overload_simple`.
+1. **Check procedure values in overload resolution (4.5).** In
+   `OverloadsFail/overload_proc_value`, both `log(cwd)` and `log(@cwd)` should
+   fail at `log`. Preserve the successful `log(1)` call.
+2. **Check duplicate overloads (3.3).** Start with `OverloadsFail/overload_simple`.
+   Trace return-type-only ambiguity separately from duplicate bodies and the
+   position of the final failed call.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,601 of 1,795** scored in-scope fixtures, with 194 failures
+Both runners agree on **1,602 of 1,795** scored in-scope fixtures, with 193 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 144 new passes since the trailing comma fix and no lost passes.
+found 145 new passes since the trailing comma fix and no lost passes.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
@@ -29,11 +29,11 @@ found 144 new passes since the trailing comma fix and no lost passes.
 | ArrayPass | 108 / 115 | 0 | 7 |
 | SimpleScripts | 402 / 443 | 0 | 41 |
 
-Nine `*Fail` suites still have failures (4.3–4.5). They need 31 of their 34 failures
-fixed to reach 90% in each. Across all categories that means **90 additional stable
+Nine `*Fail` suites still have failures (4.3–4.5). They need 30 of their 33 failures
+fixed to reach 90% in each. Across all categories that means **89 additional stable
 passes** in the right suites. Exact diagnostic parity remains a separate goal.
 
-Of **140** compile-only failures, 10 differ by one line and 19 produce no diagnostics.
+Of **139** compile-only failures, 10 differ by one line and 19 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -473,14 +473,11 @@ One fixture can expose several declaration errors. Check the full output after e
   `Value-parameter expected`, default-value mismatch): `declaration_mismatch1`/`2`,
   `default_params2` (needs a constant-folded comparison of two default-value expressions in
   `mergeDefaultValues`).
-- [ ] S Recover the rejected routine body in `OverloadsFail/forwards_unit`.
-  `registerFunctionSignature` currently returns before `analyzeFunctionDecl` can
-  check `IntToHex` on line 23. Use the resolved parameters for the body without
-  publishing the rejected signature or satisfying either unmatched forward.
-- [ ] S Check the unit name and source filename used by the upstream fixture
-  runner for `OverloadsFail/forwards_unit`. Upstream `CheckUnitName` skips an
-  empty source location. Preserve the warning in `OverloadsPass/forwards_unit`
-  and the BuildScripts controls.
+- [x] Check a routine body after a missing overload directive without publishing
+  its signature. Report the `IntToHex` argument mismatch and both outstanding
+  forwards in [`OverloadsFail/forwards_unit`](docs/history/progress-log-2026-12.md#rejected-overload-bodies-and-anonymous-compilation).
+- [x] Match the upstream anonymous main source in compile-only mode. Preserve
+  the filename warning in `OverloadsPass/forwards_unit` and BuildScripts.
 - [ ] S `@IntToStr` is ambiguous (`func_ptr_constant_ambiguous`), and an inline method body
   must not see a field declared after it (`method_implem`).
 - [x] Reject preconditions on overrides while checking the conditions (`contracts_precondition`).
@@ -559,8 +556,11 @@ its checkbox at zero failures. Reuse earlier fixes before adding suite-specific 
 - [x] InterfacesFail passes 19/19. An active unfinished conditional in
   `method_decl_error2` stops at 3:32. Skipped branches still require a closing brace (`b6c4bae0`).
 - [x] Match `OverloadsFail/func_ptr_overload`, `hide_virtual` and `overloads_not_implem`.
-- [ ] OverloadsFail (5). Check `overload_proc_value` separately from the four
-  declaration and unit cases in 3.3.
+- [ ] OverloadsFail (4). Three declaration cases are in 3.3. In
+  `overload_proc_value`, distinguish a valueless procedure call from an explicit
+  procedure address. The Variant candidate currently yields an argument error
+  on line 6 and accepts the address on line 8. Both calls should fail overload
+  selection at column 1. Keep ordinary Variant arguments working.
 - [ ] GenericsFail (7). Start with `array1-2`. Check positional substitution against
   `implem_mismatch1` (`T expected but u found` for the out-of-line parameter name).
 - [x] Match `PropertyExpressionsFail/interface_property_auto_field` and `read_self`.

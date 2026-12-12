@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -151,5 +153,42 @@ func TestRun_FatalDirectiveKeepsEarlierErrors(t *testing.T) {
 	}
 	if !strings.Contains(out, "Compile Error: stop [line: 3, column: 3]") {
 		t.Fatalf("fatal message missing: %q", out)
+	}
+}
+
+func TestRun_CompileOnlyUnitSourceLocation(t *testing.T) {
+	for _, suite := range []string{"OverloadsFail", "OverloadsPass"} {
+		t.Run(suite, func(t *testing.T) {
+			base := filepath.Join("..", "..", "..", "testdata", "fixtures", suite, "forwards_unit")
+			want, err := os.ReadFile(base + ".txt")
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := captureRun(t, "", []string{base + ".pas"}, func() {
+				compileOnly = suite == "OverloadsFail"
+				testEnvelope = !compileOnly
+				hintsLevel = "pedantic"
+			})
+			if (err != nil) != compileOnly || strings.TrimSpace(out) != strings.TrimSpace(strings.ReplaceAll(string(want), "\r\n", "\n")) {
+				t.Fatalf("error %v, got %q, want %q", err, out, want)
+			}
+		})
+	}
+}
+
+func TestRun_CompileOnlyResolvesRelativeFiles(t *testing.T) {
+	dir := t.TempDir()
+	for name, source := range map[string]string{
+		"main.pas":  "unit Different; interface uses Other; {$I 'api.inc'} implementation end.",
+		"Other.pas": "unit Other; interface const Number = 42; implementation end.",
+		"api.inc":   "const Answer = Number;",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := captureRun(t, "", []string{filepath.Join(dir, "main.pas")}, func() { compileOnly = true })
+	if err != nil || out != "" {
+		t.Fatalf("error %v, output %q", err, out)
 	}
 }

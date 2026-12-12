@@ -399,3 +399,29 @@ in scope and 1,601/2,014 across the full corpus.
 
 The full Go suite passed. Vet and race checks passed for the frontend,
 semantic analyzer, evaluator and embedding API. Changed-line lint was clean.
+
+## Rejected overload bodies and anonymous compilation
+
+2026-12-12 · PLAN 3.3
+
+A missing overload directive leaves the rejected signature out of the symbol
+table but retains its parameter and result types for body analysis. A regression
+test calls that rejected signature from initialization and checks that the call
+fails and both interface forwards remain unresolved. The compiler reports
+`IntToHex` type mismatches at each argument using zero-based parameter numbers.
+The internal builtin diagnostic expectations changed only for these messages.
+
+Upstream `UScriptTests.pas` passes the filename for execution and only
+`source.Text` for compilation failures. Both runners now compile the main
+source anonymously in compile-only mode. They retain the source path for
+relative imports and includes. The paired `forwards_unit` tests verify the
+four errors in OverloadsFail and the filename warning in OverloadsPass.
+
+Two full comparisons agreed on all 193 in-scope failures. The only gain was
+`OverloadsFail/forwards_unit`, raising the suite to 10/14. OverloadsPass stayed
+at 39/39 and BuildScripts at 49/49. Totals reached 1,602/1,795 in scope
+and 1,602/2,014 across the full corpus.
+
+The full Go suite passed. Vet and race checks passed for the CLI command
+package, frontend, semantic analyzer and interpreter. Changed-line lint
+reported zero issues.

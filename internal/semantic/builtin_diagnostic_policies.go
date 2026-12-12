@@ -8,7 +8,7 @@ func init() {
 		"ord":                    {},
 		"integer":                {name: "Ord"},
 		"inttobin":               {optionalOr: true, argumentFormats: []string{"function 'IntToBin' expects Integer as first argument, got %s at %s", "function 'IntToBin' expects Integer as second argument, got %s at %s"}},
-		"inttohex":               {optionalOr: true, argumentFormats: []string{"function 'IntToHex' expects Integer as first argument, got %s at %s", "function 'IntToHex' expects Integer as second argument, got %s at %s"}},
+		"inttohex":               {optionalOr: true, argumentTypeErrors: true},
 		"strtoint":               {optionalOr: true, argumentFormats: []string{"function 'StrToInt' expects String as first argument, got %s at %s", "function 'StrToInt' expects Integer as second argument (base), got %s at %s"}},
 		"booltostr":              {argumentFormats: []string{"function 'BoolToStr' expects Boolean as argument, got %s at %s"}},
 		"floattostr":             {optionalOr: true, argumentFormats: []string{"function 'FloatToStr' expects Float as argument, got %s at %s", "function 'FloatToStr' expects Integer precision as second argument, got %s at %s"}},

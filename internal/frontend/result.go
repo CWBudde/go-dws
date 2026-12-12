@@ -217,6 +217,10 @@ type Options struct {
 	UnitSearchPaths []string
 	// Filename is recorded in diagnostics and passed to the analyzer; it may be "" or "<eval>".
 	Filename string
+	// AnonymousMain compiles the main source without a logical unit filename,
+	// as in DWScript's CompilationFailure harness. Filename still identifies
+	// the physical source for imports and diagnostics.
+	AnonymousMain bool
 	// IncludeDir roots {$INCLUDE} resolution. Empty disables include resolution; it is
 	// deliberately not derived from Filename so that a display name such as "<eval>"
 	// never enables CWD-relative includes (Compile derives it for real file names).
@@ -336,7 +340,11 @@ func compileParsedResult(result *Result, source string, opts Options) *Result {
 	analyzer := semantic.NewAnalyzer()
 	analyzer.SetHintsLevel(opts.HintsLevel)
 	analyzer.SetSymbolDictionaryDiagnostics(!opts.DisableSymbolDictionaryDiagnostics)
-	analyzer.SetSource(source, opts.Filename)
+	location := opts.Filename
+	if opts.AnonymousMain {
+		location = ""
+	}
+	analyzer.SetSource(source, location)
 	analyzer.SetParseHadErrors(result.HasDiagnosticsInPhase(PhaseParsing))
 	analyzer.SetCompileStopped(result.HasParserStop())
 	analyzer.SetDeferredIndexStops(result.deferredIndexStops())

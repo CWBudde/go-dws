@@ -205,6 +205,9 @@ Error messages include precise `[line: X, column: Y]` position information.
   divergences are in [`docs/decisions/known-divergences.md`](../../docs/decisions/known-divergences.md).
 - **`*Fail` suites are compile-only**, like upstream's `CompilationFailure` runner: the expectation
   is the compiler's message list, hints included, with no envelope, and nothing is executed.
+  [UScriptTests.pas](UScriptTests.pas) passes only `source.Text` on line 322.
+  Execution tests pass the filename too. The two `forwards_unit` fixtures exercise
+  the resulting difference in unit name warnings.
   Reproduce one with `dwscript run --diagnostics=plain --compile-only --hints pedantic <file>`.
 - **Find what is closest to passing** with `just fixture-report --in-scope --classify`
   (add `--category <Cat> --list-fails` to narrow it). It reports each failure's distance in lines,

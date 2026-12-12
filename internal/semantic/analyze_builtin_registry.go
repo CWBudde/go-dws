@@ -181,6 +181,10 @@ func (a *Analyzer) checkBuiltinArgument(sig *builtins.FunctionSignature, style b
 	if paramIndex < 0 || sig.AcceptsArgument(paramIndex, actual) {
 		return
 	}
+	if style.argumentTypeErrors {
+		a.addArgumentTypeError(index, semanticTypeNameForDiagnostic(sig.ParamTypes[paramIndex]), actual, call.Arguments[index].Pos())
+		return
+	}
 	pos := call.Token.Pos.String()
 	if style.arrayElementFormat != "" && paramIndex == 0 {
 		if array, ok := actual.(*types.ArrayType); ok {

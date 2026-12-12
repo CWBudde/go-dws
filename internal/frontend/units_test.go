@@ -472,3 +472,28 @@ func TestCompile_ImportedMethodOwnerDot(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
+
+func TestRejectedUnitOverloadBody(t *testing.T) {
+	const source = `unit U;
+interface
+procedure P; overload;
+procedure P(n: Integer); overload;
+implementation
+procedure P(s: String);
+begin
+  PrintLn(IntToHex(s, 'bad'));
+end;
+initialization
+  P('bad');
+end.`
+	res := Compile(source, "U.pas", semantic.HintsLevelPedantic)
+	const want = `Syntax Error: Overloaded procedure "P" must be marked with the "overload" directive [line: 6, column: 1]
+Syntax Error: Argument 0 expects type "Integer" instead of "String" [line: 8, column: 20]
+Syntax Error: Argument 1 expects type "Integer" instead of "String" [line: 8, column: 23]
+Syntax Error: There is no overloaded version of "P" that can be called with these arguments [line: 11, column: 4]
+Syntax Error: The function "P" was forward declared but not implemented [line: 4, column: 11]
+Syntax Error: The function "P" was forward declared but not implemented [line: 3, column: 11]`
+	if got := strings.Join(res.DiagnosticStrings(), "\n"); got != want || !res.HasFatalDiagnostics() {
+		t.Fatalf("got\n%s\nwant\n%s", got, want)
+	}
+}
