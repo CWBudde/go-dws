@@ -40,7 +40,7 @@ func TestFunctionRedeclaration(t *testing.T) {
 			Result := x + y;
 		end;
 	`
-	expectError(t, input, "already a method")
+	expectError(t, input, `Name "Add" already exists`)
 }
 
 func TestFunctionWithUnknownParameterType(t *testing.T) {

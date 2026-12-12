@@ -289,3 +289,10 @@ procedure cwd; begin end;
 		})
 	}
 }
+
+func TestCompile_StrictRoutineArguments(t *testing.T) {
+	assertDiagnostics(t, fixtureSource(t, "strict_parameter_type.pas"), "", fixtureExpectation(t, "strict_parameter_type.txt"))
+	assertDiagnostics(t, "procedure Take(x: type Variant); begin end;\nvar v: Variant; Take(v);\nTake(1);", "", []string{
+		`Syntax Error: Argument 0 expects type "Variant" instead of "Integer" [line: 3, column: 6]`,
+	})
+}

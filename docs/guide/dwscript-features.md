@@ -88,6 +88,11 @@ example, if the second parameter has a default, `Test(1)` uses it. Writing
 `Test(1, )` stops compilation with `Expression expected` at the closing parenthesis.
 The same rule applies to builtins such as `Inc` and to overloaded routines.
 
+Use `procedure Take(x: type Float)` to require an exact type match.
+`Take(1.0)` succeeds and `Take(1)` reports an Integer argument. An ordinary
+`x: Float` parameter accepts both calls. Likewise, `x: type Variant` accepts
+a Variant variable and rejects a plain Integer literal.
+
 Overloads must differ in their parameters. Changing only the return type
 makes a declaration ambiguous. Neither a procedure call without a result nor
 a procedure address matches a Variant overload. Use a typed procedure

@@ -267,3 +267,11 @@ PrintLn(1 + );
 		t.Fatalf("unit diagnostic dropped by the main file's stop position: %q", got)
 	}
 }
+
+func TestCompile_PlainRoutineNameConflict(t *testing.T) {
+	assertDiagnostics(t, fixtureSource(t, "func_external.pas"), "", fixtureExpectation(t, "func_external.txt"))
+	assertDiagnostics(t, "procedure Pick; begin end;\nprocedure pICK; begin Missing; end;", "", []string{
+		`Syntax Error: Name "pICK" already exists [line: 2, column: 11]`,
+		`Syntax Error: Unknown name "Missing" [line: 2, column: 23]`,
+	})
+}

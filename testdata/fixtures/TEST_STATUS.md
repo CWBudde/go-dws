@@ -11,10 +11,10 @@
 |---|---|
 | Categories | 61 |
 | Fixtures (total) | 2041 |
-| Passed | 1606 |
-| Failed | 408 |
+| Passed | 1608 |
+| Failed | 406 |
 | Skipped (no applicable expectation) | 27 |
-| **Scored pass rate** | **80%** (1606/2014) |
+| **Scored pass rate** | **80%** (1608/2014) |
 
 ## Per-category
 
@@ -40,7 +40,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | DelegateLib | 14 | 0 | 13 | 1 | 0% |
 | EncodingLib | 12 | 12 | 0 | 0 | 100% |
 | External | 1 | 0 | 0 | 1 | 0% |
-| FailureScripts | 542 | 423 | 106 | 13 | 80% |
+| FailureScripts | 542 | 425 | 104 | 13 | 80% |
 | FunctionsByteBuffer | 19 | 19 | 0 | 0 | 100% |
 | FunctionsDebug | 3 | 3 | 0 | 0 | 100% |
 | FunctionsFile | 15 | 0 | 15 | 0 | 0% |

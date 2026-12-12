@@ -8,31 +8,32 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Check strict argument types (3.3).** In `FailureScripts/strict_parameter_type`,
-   reject the integer in `Test2(1)` at 7:7. Keep ordinary Float promotion and
-   the two strict overload errors on lines 21 and 23.
-2. **Check external name conflicts (3.3).** In `FailureScripts/func_external`,
-   report the duplicate name at 18:11 and retain both deprecation warnings.
+1. **Check inline method visibility (3.3).** In `FailureScripts/method_implem`,
+   preserve the duplicate-body error on line 7 and reject the later field
+   `FField2` at 17:13. Keep inherited `FField` visible.
+2. **Check ambiguous function addresses (3.3).** In
+   `FailureScripts/func_ptr_constant_ambiguous`, trace the inferred address
+   through `Assigned(p)`. Preserve the case hint and report ambiguity at 3:13.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,606 of 1,795** scored in-scope fixtures, with 189 failures
+Both runners agree on **1,608 of 1,795** scored in-scope fixtures, with 187 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 149 new passes since the trailing comma fix and no lost passes.
+found 151 new passes since the trailing comma fix and no lost passes.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 423 / 529 | 54 | 106 |
+| FailureScripts | 425 / 529 | 52 | 104 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | Memory | 7 / 13 | 5 | 6 |
 | ArrayPass | 108 / 115 | 0 | 7 |
 | SimpleScripts | 402 / 443 | 0 | 41 |
 
 Eight `*Fail` suites still have failures (4.3–4.5). They need 27 of their 29 failures
-fixed to reach 90% in each. Across all categories that means **86 additional stable
+fixed to reach 90% in each. Across all categories that means **84 additional stable
 passes** in the right suites. Exact diagnostic parity remains a separate goal.
 
-Of **135** compile-only failures, 12 differ by one line and 19 produce no diagnostics.
+Of **133** compile-only failures, 10 differ by one line and 19 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -453,10 +454,11 @@ One fixture can expose several declaration errors. Check the full output after e
 
 ### 3.3 Overload and forward rules — M
 
-- [ ] S Apply strict parameter types to single routines as well as overloads
-  (`strict_parameter_type`). Check both Integer promotion and Variant conversion.
-- [ ] S Distinguish an external name conflict from a duplicate implementation
-  (`func_external`). Anchor the error on the identifier.
+- [x] Check [strict arguments](docs/history/progress-log-2026-12.md#strict-arguments-and-duplicate-routines)
+  before implicit conversion in single routines. Preserve ordinary Float promotion
+  and strict overload selection (`strict_parameter_type`).
+- [x] Anchor a duplicate plain routine at its name. Check the second body for
+  deprecation warnings (`func_external`). The external routines are valid.
 - [x] Report return-only ambiguity and duplicate bodies separately. Check the
   rejected body for unused results and anchor failed calls on the identifier
   ([`overload_simple`](docs/history/progress-log-2026-12.md#overload-diagnostics-and-recovery)).
@@ -479,8 +481,10 @@ One fixture can expose several declaration errors. Check the full output after e
   forwards in [`OverloadsFail/forwards_unit`](docs/history/progress-log-2026-12.md#rejected-overload-bodies-and-anonymous-compilation).
 - [x] Match the upstream anonymous main source in compile-only mode. Preserve
   the filename warning in `OverloadsPass/forwards_unit` and BuildScripts.
-- [ ] S `@IntToStr` is ambiguous (`func_ptr_constant_ambiguous`), and an inline method body
-  must not see a field declared after it (`method_implem`).
+- [ ] S Limit inline methods to fields visible at their declaration. Keep inherited
+  fields and check out-of-line bodies against the complete class (`method_implem`).
+- [ ] S Report ambiguity for inferred `@IntToStr` at its use in `Assigned`.
+  Preserve addresses resolved by an explicit delegate type (`func_ptr_constant_ambiguous`).
 - [x] Reject preconditions on overrides while checking the conditions (`contracts_precondition`).
 
 ---

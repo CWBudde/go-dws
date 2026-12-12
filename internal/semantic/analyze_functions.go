@@ -227,6 +227,8 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 	if err := a.symbols.DefineOverload(decl.Name.Value, funcType, decl.IsOverload, isForward, decl.Name.Token.Pos); err != nil {
 		pos := decl.Token.Pos
 		switch declarationAnchor(err) {
+		case anchorRoutineName:
+			pos = decl.Name.Pos()
 		case anchorHeaderEnd:
 			if decl.HeaderEndPos.Line > 0 {
 				pos = decl.HeaderEndPos

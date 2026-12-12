@@ -86,6 +86,11 @@ Unmarked routines retain `More arguments expected`, `Too many arguments`, or
 `There is already a method with name "X"` at the completed header: its semicolon
 when no directive follows, otherwise the token after the last directive.
 
+Repeating a plain routine implementation with the same signature reports
+`Name "X" already exists` at the second identifier. The compiler still checks
+the second body for errors and warnings. A repeated overload uses the completed
+header position like a duplicate class method.
+
 Class member calls, including implicit `Self`, named `inherited` calls, and
 constructors, use `More arguments expected` or `Too many arguments` for unmarked
 signatures. Parameterless class members use `Too many arguments`; specialized

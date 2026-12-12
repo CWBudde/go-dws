@@ -453,3 +453,24 @@ The full Go suite passed. Vet and race tests passed for the embedding API,
 frontend, parser, semantic and types packages. Changed-line lint reported
 zero issues. The embedding API retains the existing `Syntax Error` prefix
 for missing overload directives.
+
+## Strict arguments and duplicate routines
+
+Two FailureScripts cases closed in 3.3. In `strict_parameter_type`, a single
+routine now checks the original argument type before contextual conversion.
+An Integer literal fails against `type Float` and `type Variant`. Ordinary
+Float promotion and strict overload selection keep their existing behavior.
+
+In `func_external`, the duplicate is the second implementation of `Deprec`.
+The compiler reports the repeated name at 18:11 and checks both bodies,
+preserving the warnings about `Dummy`. Duplicate class methods and overloads
+retain their completed-header diagnostic. The change preserves go-dws support
+for distinct signatures without an explicit initial overload directive,
+including helper methods.
+
+Both runners agreed twice on all 187 remaining failures with no lost passes.
+FailureScripts reached 425/529. All 41 in-scope floors matched the comparison,
+with 1,608/1,795 passing in scope and 1,608/2,014 across the full scored corpus.
+Vet and race tests passed for the frontend, semantic analyzer and embedding
+API. Changed-line lint reported zero issues.
+The full Go suite passed with `go test ./...`.

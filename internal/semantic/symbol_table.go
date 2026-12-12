@@ -688,14 +688,17 @@ func (st *SymbolTable) checkSignaturesAndResolveForward(
 				hasDefaults1 := hasDefaultParameters(existingFunc)
 				hasDefaults2 := hasDefaultParameters(funcType)
 
-				if hasDefaults1 && !hasDefaults2 {
-					return false, errMethodAlreadyExists(name)
-				} else if !hasDefaults1 && hasDefaults2 {
-					// New adds default parameters - this will be caught by ambiguity check
-				} else {
-					if defaultParametersMatch(existingFunc, funcType) {
-						return false, errMethodAlreadyExists(name)
+				if (hasDefaults1 && !hasDefaults2) || defaultParametersMatch(existingFunc, funcType) {
+					// ReadProcDecl checks ordinary names at the identifier. An
+					// overload instead reaches the body redefinition check.
+					if !existing.HasOverloadDirective {
+						return false, &scriptDiagnostic{
+							msg:       fmt.Sprintf(`Name "%s" already exists`, name),
+							anchor:    anchorRoutineName,
+							checkBody: true,
+						}
 					}
+					return false, errMethodAlreadyExists(name)
 				}
 			}
 		}
@@ -1203,6 +1206,7 @@ type diagnosticAnchor int
 const (
 	// anchorDecl is the declaration's first token (`procedure`/`function`).
 	anchorDecl diagnosticAnchor = iota
+	anchorRoutineName
 	// anchorHeaderEnd is ast.FunctionDecl.HeaderEndPos.
 	anchorHeaderEnd
 	// anchorForward is the `forward` directive.

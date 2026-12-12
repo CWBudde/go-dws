@@ -740,9 +740,10 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 			a.markVarArgumentWritten(arg)
 		}
 
+		strict := !hasOverloads && i < len(funcType.StrictParams) && funcType.StrictParams[i]
 		expectedName := semanticFunctionParamTypeName(funcType, i, expectedType)
 		mark := len(a.errors)
-		argType := a.analyzeExpressionWithExpectedType(arg, expectedType)
+		argType := a.analyzeArgumentForParameter(arg, expectedType, strict)
 		if isLazy {
 			// Lazy: check type without evaluating; a parameterless function
 			// is an implicit call.
@@ -754,7 +755,7 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 			continue
 		}
 		if isLazy {
-			if !a.argumentMatchesParameter(argType, expectedType, false) {
+			if !a.argumentMatchesParameter(argType, expectedType, strict) {
 				a.addArgumentTypeError(i, expectedName, argType, arg.Pos())
 			}
 			continue
@@ -770,7 +771,6 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 			a.checkVarArgument(i, functionParameterName(funcType, i), arg, argType, arg.Pos())
 			continue
 		}
-		strict := !hasOverloads && i < len(funcType.StrictParams) && funcType.StrictParams[i]
 		fits := a.argumentMatchesParameter(argType, expectedType, strict)
 		if !fits {
 			a.addArgumentTypeError(i, expectedName, argType, arg.Pos())

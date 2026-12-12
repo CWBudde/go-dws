@@ -62,7 +62,7 @@ func TestCompile_RoutineRecoveryScopeControls(t *testing.T) {
 		{"ordinary complete body unknown unchanged", "procedure P; begin PrintLn(Missing); end;\nLater;", "Syntax Error: Unknown name \"Missing\" [line: 1, column: 28]", true},
 		{"genuine qualified duplicate", "type T = class procedure P; begin end; end;\nprocedure T.P; export; begin end;", "Syntax Error: There is already a method with name \"P\" [line: 2, column: 14]\nSyntax Error: BEGIN expected [line: 2, column: 16]", true},
 		{"qualified mismatched signature", "type T = class procedure P(X: Integer); end;\nprocedure T.P(X: String); export; begin end;", "Syntax Error: method 'T.P' parameter 1 has type String in implementation, but Integer in declaration [line: 2, column: 1]\nSyntax Error: BEGIN expected [line: 2, column: 27]", true},
-		{"ordinary duplicate remains nonstopping", "procedure P; begin end;\nprocedure P; begin end;\nvar Wrong: Integer := 'x';", "Syntax Error: There is already a method with name \"P\" [line: 2, column: 12]\nSyntax Error: Cannot assign String to Integer variable 'Wrong' [line: 3, column: 1]", false},
+		{"ordinary duplicate remains nonstopping", "procedure P; begin end;\nprocedure P; begin end;\nvar Wrong: Integer := 'x';", "Syntax Error: Name \"P\" already exists [line: 2, column: 11]\nSyntax Error: Cannot assign String to Integer variable 'Wrong' [line: 3, column: 1]", false},
 		{"nested prefix", "procedure Outer; begin\nprocedure Inner;\nconst X = Missing;\nexport; begin Bad; end; end; Later;", "Syntax Error: Unknown name \"Missing\" [line: 3, column: 11]", true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
