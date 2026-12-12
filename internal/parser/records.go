@@ -325,7 +325,7 @@ func (p *Parser) parseRecordFieldDeclarations(visibility ast.Visibility) []*ast.
 			if cursor.Peek(1).Type == lexer.SEMICOLON {
 				p.cursor = cursor.Advance()
 			}
-			return fieldsFromRecordFieldNames(fieldNames, fieldType, nil, visibility)
+			return fieldsFromNames(fieldNames, fieldType, nil, visibility, lexer.Position{})
 		}
 		cursor = cursor.Advance() // move to ':'
 		cursor = cursor.Advance() // move to type
@@ -338,7 +338,7 @@ func (p *Parser) parseRecordFieldDeclarations(visibility ast.Visibility) []*ast.
 		}
 		if p.stopped() {
 			// Keep a partial inline type so its earlier member diagnostics survive.
-			return fieldsFromRecordFieldNames(fieldNames, fieldType, nil, visibility)
+			return fieldsFromNames(fieldNames, fieldType, nil, visibility, lexer.Position{})
 		}
 
 		// Parse optional field initializer
@@ -350,7 +350,7 @@ func (p *Parser) parseRecordFieldDeclarations(visibility ast.Visibility) []*ast.
 	if cursor.Peek(1).Type != lexer.SEMICOLON {
 		if cursor.Peek(1).Type == lexer.END {
 			p.cursor = cursor
-			return fieldsFromRecordFieldNames(fieldNames, fieldType, initValue, visibility)
+			return fieldsFromNames(fieldNames, fieldType, initValue, visibility, cursor.Peek(1).Pos)
 		}
 		p.addExpected(lexer.SEMICOLON)
 		return nil
@@ -358,15 +358,19 @@ func (p *Parser) parseRecordFieldDeclarations(visibility ast.Visibility) []*ast.
 	cursor = cursor.Advance() // move to SEMICOLON
 	p.cursor = cursor
 
-	return fieldsFromRecordFieldNames(fieldNames, fieldType, initValue, visibility)
+	return fieldsFromNames(fieldNames, fieldType, initValue, visibility, cursor.Current().Pos)
 }
 
-func fieldsFromRecordFieldNames(
+func fieldsFromNames(
 	fieldNames []*ast.Identifier,
 	fieldType ast.TypeExpression,
 	initValue ast.Expression,
 	visibility ast.Visibility,
+	checkPos lexer.Position,
 ) []*ast.FieldDecl {
+	if initValue == nil {
+		checkPos = lexer.Position{}
+	}
 	// Create a FieldDecl for each field name
 	var fields []*ast.FieldDecl
 	for _, name := range fieldNames {
@@ -374,10 +378,11 @@ func fieldsFromRecordFieldNames(
 			BaseNode: ast.BaseNode{
 				Token: name.Token,
 			},
-			Name:       name,
-			Type:       fieldType,
-			Visibility: visibility,
-			InitValue:  initValue,
+			Name:         name,
+			Type:         fieldType,
+			Visibility:   visibility,
+			InitValue:    initValue,
+			InitCheckPos: checkPos,
 		})
 	}
 

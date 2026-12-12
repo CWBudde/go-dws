@@ -101,6 +101,7 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 					fieldName, recordName, field.Token.Pos.String())
 				continue
 			}
+			a.checkInferredFieldType(field, initType)
 			fieldType = initType
 		} else {
 			a.addError("field '%s' in record '%s' must have either a type or initializer at %s",

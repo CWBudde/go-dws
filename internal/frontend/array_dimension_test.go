@@ -45,3 +45,17 @@ var G: Grid;
 G[X,True] := 3;
 PrintLn(G[Y,False]);`, "", nil)
 }
+
+func TestCompile_StaticArrayBounds(t *testing.T) {
+	assertDiagnostics(t, fixtureSource(t, "array_static_bounds.pas"), "", fixtureExpectation(t, "array_static_bounds.txt"))
+	assertDiagnostics(t, `var i: Integer;
+type Grid = array[1..3, {second}
+  i..4] of Boolean;
+var a: array[1.. {upper}
+  '2'] of Integer;
+var b: array[3.. 1] of Integer;`, "", []string{
+		`Syntax Error: Bound isn't a constant expression [line: 2, column: 23]`,
+		`Syntax Error: Bound isn't of an ordinal type [line: 4, column: 16]`,
+		`Syntax Error: Lower bound is greater than upper bound [line: 6, column: 16]`,
+	})
+}

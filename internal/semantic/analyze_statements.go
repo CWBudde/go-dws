@@ -223,13 +223,7 @@ func (a *Analyzer) analyzeVarDecl(stmt *ast.VarDeclStatement) {
 		}
 
 		if varType == nil {
-			underlying := types.GetUnderlyingType(initType)
-			if _, isNil := underlying.(*types.NilType); isNil {
-				a.addError("cannot infer type for variable '%s' from nil initializer at %s",
-					firstName, stmt.Token.Pos.String())
-				return
-			}
-			// Type inference: use initializer's type
+			a.checkInferredType(initType, identifierLookaheadPos(stmt.Names[0]))
 			varType = initType
 		} else {
 			// Check that initializer type is compatible with declared type
@@ -274,6 +268,24 @@ func (a *Analyzer) analyzeVarDecl(stmt *ast.VarDeclStatement) {
 			a.recordSymbolUsage(name.Value, name.Token.Pos)
 		}
 	}
+}
+
+// checkInferredType keeps the nil type for recovery so later references
+// resolve without an additional unknown-name diagnostic.
+func (a *Analyzer) checkInferredType(typ types.Type, pos lexer.Position) {
+	if _, isNil := types.GetUnderlyingType(typ).(*types.NilType); isNil {
+		diagnostic := NewGenericError(pos, "Type could not be inferenced")
+		diagnostic.AfterChildren = true
+		a.addStructuredError(diagnostic)
+	}
+}
+
+func (a *Analyzer) checkInferredFieldType(field *ast.FieldDecl, typ types.Type) {
+	pos := field.InitCheckPos
+	if !pos.IsValid() {
+		pos = field.InitValue.End()
+	}
+	a.checkInferredType(typ, pos)
 }
 
 // analyzeConstDecl analyzes a const declaration statement
@@ -1054,8 +1066,7 @@ func (a *Analyzer) isTypeDeclarationBlock(stmt *ast.BlockStatement) bool {
 	for _, s := range stmt.Statements {
 		switch s.(type) {
 		case *ast.EnumDecl, *ast.ClassDecl, *ast.InterfaceDecl, *ast.RecordDecl,
-			*ast.SetDecl, *ast.ArrayDecl, *ast.TypeDeclaration, *ast.HelperDecl,
-			*ast.OperatorDecl:
+			*ast.SetDecl, *ast.ArrayDecl, *ast.TypeDeclaration, *ast.HelperDecl:
 			// These are type declarations
 			continue
 		default:

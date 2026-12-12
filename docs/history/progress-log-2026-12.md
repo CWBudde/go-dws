@@ -686,3 +686,34 @@ ArrayPass reached 109/115 and SimpleScripts reached 403/443. Totals reached
 The full Go suite passed. Vet and race checks passed for the frontend,
 parser, generics, evaluator, semantic analyzer, types, AST and embedding
 API. Changed-line lint reported zero issues.
+
+## Static bounds, inference and operator scope
+
+- [Static array tests](../../internal/frontend/array_dimension_test.go) cover
+  nonconstant variables, string literals, reversed ranges and missing element
+  types. Named and inline arrays preserve the opening bracket, comma and range
+  separator across comments and line breaks.
+- [Nil inference tests](../../internal/frontend/nil_inference_test.go) cover all
+  six errors in `nil_type_inference`. An inferred variable or field initialized
+  with `nil` keeps its name for recovery. Explicit reference types accept
+  `nil` through constant aliases.
+- `coalesce` now matches all five errors. The analyzer rejects a procedure
+  used as a scalar and checks class references before reporting an enclosing
+  print argument error. Compatible routine pointers retain their types when
+  forwarding a lazy factory. The eight SimpleScripts coalescing cases still pass.
+- [Operator declaration tests](../../internal/frontend/property_operator_diagnostics_test.go)
+  cover missing bindings and duplicates. Semantic lookup follows enclosing
+  scopes. An operator inside a routine or block no longer conflicts with a
+  later global declaration. The duplicate at line 18 of `operator_overload6`
+  remains an error. Runtime dispatch still uses a global registry.
+
+Both runners agreed on all 148 remaining failures in two comparisons. Five
+fixtures gained passes and none regressed. FailureScripts reached 452/529,
+OperatorOverloadFail reached 6/6 and OperatorOverloadPass stayed at 8/8.
+All 41 in-scope category floors matched. Totals reached 1,647/1,795 in scope
+and 1,647/2,014 across the full scored corpus.
+
+The full Go suite passed after the lazy factory regression was fixed.
+Vet and race tests passed for the frontend, parser, generics, evaluator,
+semantic analyzer, types, AST and embedding API. Changed-line lint found
+zero issues.

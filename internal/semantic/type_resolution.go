@@ -3,7 +3,6 @@ package semantic
 import (
 	"fmt"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/cwbudde/go-dws/internal/errors"
 	"github.com/cwbudde/go-dws/internal/types"
@@ -43,6 +42,7 @@ func (a *Analyzer) resolveTypeExpression(typeExpr ast.TypeExpression) (resolvedT
 			IndexDelimiter:     annotation.HighBoundSeparator,
 			LowBound:           annotation.LowBound,
 			HighBound:          annotation.HighBound,
+			LowBoundDelimiter:  annotation.LowBoundDelimiter,
 			HighBoundSeparator: annotation.HighBoundSeparator,
 			Token:              annotation.Token,
 		})
@@ -635,7 +635,7 @@ func (a *Analyzer) resolveArrayTypeNode(arrayNode *ast.ArrayTypeNode) (types.Typ
 		}
 	} else if arrayNode.IsStatic() {
 		var ok bool
-		lowBound, highBound, indexType, ok = a.resolveOrdinalArrayBounds(arrayNode.LowBound, arrayNode.HighBound, arrayNode.HighBoundSeparator)
+		lowBound, highBound, indexType, ok = a.resolveOrdinalArrayBounds(arrayNode)
 		if !ok {
 			return nil, nil
 		}
@@ -668,22 +668,24 @@ func (a *Analyzer) resolveArrayTypeNode(arrayNode *ast.ArrayTypeNode) (types.Typ
 	return types.NewStaticArrayType(elementType, lowBound, highBound), nil
 }
 
-func (a *Analyzer) resolveOrdinalArrayBounds(lowExpr, highExpr ast.Expression, separator token.Position) (int, int, types.Type, bool) {
-	separatorEnd := token.Position{}
+func (a *Analyzer) resolveOrdinalArrayBounds(node *ast.ArrayTypeNode) (int, int, types.Type, bool) {
+	lowExpr, highExpr := node.LowBound, node.HighBound
+	separator := node.HighBoundSeparator
+	separatorEnd := previousColumn(highExpr.Pos())
 	if separator.Line != 0 {
 		separatorEnd = separator
 		separatorEnd.Column++
 		separatorEnd.Offset++
 	}
-	if a.rejectPrimitiveArrayBoundType(lowExpr, highExpr, separatorEnd) {
+	if a.rejectPrimitiveArrayBoundType(lowExpr, separatorEnd) {
 		return 0, 0, nil, false
 	}
-	lowValue, lowType, ok := a.resolveOrdinalArrayBound(lowExpr, true, token.Position{})
+	lowValue, lowType, ok := a.resolveOrdinalArrayBound(lowExpr, node.LowBoundDelimiter)
 	if !ok {
 		return 0, 0, nil, false
 	}
 
-	highValue, highType, ok := a.resolveOrdinalArrayBound(highExpr, false, separatorEnd)
+	highValue, highType, ok := a.resolveOrdinalArrayBound(highExpr, separatorEnd)
 	if !ok {
 		return 0, 0, nil, false
 	}
@@ -693,17 +695,12 @@ func (a *Analyzer) resolveOrdinalArrayBounds(lowExpr, highExpr ast.Expression, s
 	}
 
 	if !lowType.Equals(highType) {
-		pos := previousColumn(highExpr.Pos())
-		a.addStructuredError(NewArrayBoundsError(pos, "Array bounds are of different types"))
+		a.addStructuredError(NewArrayBoundsError(separatorEnd, "Array bounds are of different types"))
 		return 0, 0, nil, false
 	}
 
 	if lowValue > highValue {
-		pos := highExpr.Pos()
-		if pos.Column > 0 {
-			pos.Column--
-		}
-		a.addStructuredError(NewArrayBoundsError(pos, "Lower bound is greater than upper bound"))
+		a.addStructuredError(NewArrayBoundsError(separatorEnd, "Lower bound is greater than upper bound"))
 		return 0, 0, nil, false
 	}
 
@@ -713,9 +710,9 @@ func (a *Analyzer) resolveOrdinalArrayBounds(lowExpr, highExpr ast.Expression, s
 // rejectPrimitiveArrayBoundType handles unbounded primitive type names used
 // where a lower bound value is required. DWScript reports the range separator
 // where it expected a closing bracket; class expressions use normal analysis.
-func (a *Analyzer) rejectPrimitiveArrayBoundType(lowExpr, highExpr ast.Expression, separatorEnd token.Position) bool {
+func (a *Analyzer) rejectPrimitiveArrayBoundType(lowExpr ast.Expression, pos token.Position) bool {
 	name, ok := lowExpr.(*ast.Identifier)
-	if !ok || highExpr == nil {
+	if !ok {
 		return false
 	}
 	if _, value := a.symbols.Resolve(name.Value); value {
@@ -728,16 +725,12 @@ func (a *Analyzer) rejectPrimitiveArrayBoundType(lowExpr, highExpr ast.Expressio
 	if typ.TypeKind() != "STRING" && typ.TypeKind() != "FLOAT" {
 		return false
 	}
-	pos := previousColumn(highExpr.Pos())
-	if separatorEnd.Line != 0 {
-		pos = separatorEnd
-	}
 	a.addStructuredError(NewArrayBoundsError(pos, "Bound isn't of an ordinal type"))
 	a.addStructuredError(NewArrayBoundsError(pos, `"]" expected`))
 	return true
 }
 
-func (a *Analyzer) resolveOrdinalArrayBound(expr ast.Expression, anchorBefore bool, separatorEnd token.Position) (int, types.Type, bool) {
+func (a *Analyzer) resolveOrdinalArrayBound(expr ast.Expression, pos token.Position) (int, types.Type, bool) {
 	if expr == nil {
 		return 0, nil, false
 	}
@@ -745,29 +738,25 @@ func (a *Analyzer) resolveOrdinalArrayBound(expr ast.Expression, anchorBefore bo
 		return 0, nil, false
 	}
 
+	if !pos.IsValid() {
+		pos = previousColumn(expr.Pos())
+	}
 	boundType := a.analyzeExpression(expr)
 	if pointer, ok := types.GetUnderlyingType(boundType).(*types.FunctionPointerType); ok && (pointer.IsProcedure() || pointer.ReturnType.TypeKind() == "VOID") {
 		a.addStructuredError(NewTypeExpectedError(expr.Pos(), "Function"))
-		pos := arrayBoundErrorPos(expr, anchorBefore)
-		if separatorEnd.Line != 0 {
-			pos = separatorEnd
-		}
 		a.addStructuredError(NewArrayBoundsError(pos, "Bound isn't of an ordinal type"))
 		return 0, nil, false
 	}
-	if boundType == nil || !types.IsOrdinalType(boundType) {
-		pos := arrayBoundErrorPos(expr, anchorBefore)
+	if boundType == nil || !types.IsOrdinalType(boundType) || types.GetUnderlyingType(boundType).TypeKind() == "STRING" {
 		a.addStructuredError(NewArrayBoundsError(pos, "Bound isn't of an ordinal type"))
 		return 0, nil, false
 	}
 
 	value, err := a.evaluateConstant(expr)
 	if err != nil {
-		pos := arrayBoundErrorPos(expr, anchorBefore)
-		a.addStructuredError(NewArrayBoundsError(pos, "Bound isn't of an ordinal type"))
+		a.addStructuredError(NewArrayBoundsError(pos, "Bound isn't a constant expression"))
 		return 0, nil, false
 	}
-
 	switch v := value.(type) {
 	case int:
 		return v, boundType, true
@@ -776,24 +765,10 @@ func (a *Analyzer) resolveOrdinalArrayBound(expr ast.Expression, anchorBefore bo
 			return 1, boundType, true
 		}
 		return 0, boundType, true
-	case string:
-		if utf8.RuneCountInString(v) == 1 {
-			r, _ := utf8.DecodeRuneInString(v)
-			return int(r), boundType, true
-		}
 	}
 
-	pos := arrayBoundErrorPos(expr, anchorBefore)
-	a.addStructuredError(NewArrayBoundsError(pos, "Bound isn't of an ordinal type"))
+	a.addStructuredError(NewArrayBoundsError(pos, "Bound isn't a constant expression"))
 	return 0, nil, false
-}
-
-func arrayBoundErrorPos(expr ast.Expression, anchorBefore bool) token.Position {
-	pos := expr.Pos()
-	if anchorBefore && pos.Column > 0 {
-		pos.Column--
-	}
-	return pos
 }
 
 // resolveSetTypeNode resolves a SetTypeNode directly from the AST.

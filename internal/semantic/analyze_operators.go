@@ -99,13 +99,13 @@ func (a *Analyzer) analyzeOperatorDecl(decl *ast.OperatorDecl) {
 				}
 			}
 		}
-		a.addError("binding '%s' for operator '%s' not found at %s", decl.Binding.Value, decl.OperatorSymbol, decl.Token.Pos.String())
+		a.reportOperatorDeclarationError(decl.Binding.Pos(), "Function expected")
 		return
 	}
 
 	funcType, ok := sym.Type.(*types.FunctionType)
 	if !ok {
-		a.addError("binding '%s' for operator '%s' is not a function at %s", decl.Binding.Value, decl.OperatorSymbol, decl.Token.Pos.String())
+		a.reportOperatorDeclarationError(decl.Binding.Pos(), "Function expected")
 		return
 	}
 
@@ -177,7 +177,7 @@ func (a *Analyzer) analyzeOperatorDecl(decl *ast.OperatorDecl) {
 		Binding:      decl.Binding.Value,
 	}
 
-	if err := a.globalOperators.Register(sig); err != nil {
+	if err := a.operatorRegistryForDeclaration().Register(sig); err != nil {
 		a.reportOperatorDeclarationError(decl.Pos(), "An overload already exists for this operator and types")
 	}
 }
@@ -268,12 +268,32 @@ func (a *Analyzer) analyzeHelperOperatorBinding(decl *ast.OperatorDecl, operands
 			a.reportOperatorDeclarationError(decl.Pos(), "An overload already exists for this operator and types")
 			return
 		}
-		if err := a.globalOperators.Register(&types.OperatorSignature{Operator: decl.OperatorSymbol, OperandTypes: operands, ResultType: result, Binding: decl.BindingHelper.Value + "." + decl.Binding.Value}); err != nil {
+		if err := a.operatorRegistryForDeclaration().Register(&types.OperatorSignature{Operator: decl.OperatorSymbol, OperandTypes: operands, ResultType: result, Binding: decl.BindingHelper.Value + "." + decl.Binding.Value}); err != nil {
 			a.addError("operator '%s' already defined for operand types (%s) at %s", decl.OperatorSymbol, types.FormatTypeList(operands), decl.Token.Pos.String())
 		}
 		return
 	}
 	a.addError("binding '%s.%s' for operator '%s' has no matching overload at %s", decl.BindingHelper.Value, decl.Binding.Value, decl.OperatorSymbol, decl.Token.Pos.String())
+}
+
+// Keep valid bindings in the declaring scope, just like rejected signatures.
+// A nested declaration can shadow an outer binding until its block ends.
+func (a *Analyzer) operatorRegistryForDeclaration() *types.OperatorRegistry {
+	if a.symbols.localOperators == nil {
+		a.symbols.localOperators = types.NewOperatorRegistry()
+	}
+	return a.symbols.localOperators
+}
+
+func (a *Analyzer) lookupOperator(operator string, operands []types.Type) (*types.OperatorSignature, bool) {
+	for scope := a.symbols; scope != nil; scope = scope.outer {
+		if scope.localOperators != nil {
+			if sig, found := scope.localOperators.Lookup(operator, operands); found {
+				return sig, true
+			}
+		}
+	}
+	return nil, false
 }
 
 func (a *Analyzer) resolveBinaryOperator(operator string, leftType, rightType types.Type) (*types.OperatorSignature, bool) {
@@ -287,10 +307,7 @@ func (a *Analyzer) resolveBinaryOperator(operator string, leftType, rightType ty
 			return sig, true
 		}
 	}
-	if sig, found := a.globalOperators.Lookup(operator, []types.Type{leftType, rightType}); found {
-		return sig, true
-	}
-	return nil, false
+	return a.lookupOperator(operator, []types.Type{leftType, rightType})
 }
 
 func (a *Analyzer) resolveUnaryOperator(operator string, operand types.Type) (*types.OperatorSignature, bool) {
@@ -299,10 +316,7 @@ func (a *Analyzer) resolveUnaryOperator(operator string, operand types.Type) (*t
 			return sig, true
 		}
 	}
-	if sig, found := a.globalOperators.Lookup(operator, []types.Type{operand}); found {
-		return sig, true
-	}
-	return nil, false
+	return a.lookupOperator(operator, []types.Type{operand})
 }
 
 func (a *Analyzer) registerClassOperators(classType *types.ClassType, decl *ast.ClassDecl) {

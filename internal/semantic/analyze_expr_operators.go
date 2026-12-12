@@ -410,7 +410,14 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 			return nil
 		}
 
-		// Check if types are compatible (either equal or one can be assigned to the other)
+		// TBaseVariantSymbol does not accept class references, even
+		// though ordinary Variant assignment here is permissive.
+		if _, meta := types.GetUnderlyingType(rightType).(*types.ClassOfType); meta &&
+			(leftType.TypeKind() == "VARIANT" || types.IsJSONVariant(leftType)) {
+			a.addStructuredError(NewIncompatibleTypesPairError(expr.Token.Pos,
+				semanticTypeNameForDiagnostic(leftType), semanticTypeNameForDiagnostic(rightType)))
+			return leftType
+		}
 		if leftType.Equals(rightType) {
 			return leftType
 		}
@@ -421,6 +428,14 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 		}
 		if a.canAssign(rightType, leftType) {
 			return leftType
+		}
+
+		// Compatible routine pointers above are values, including lazy
+		// factories. A procedure used as a scalar supplies no value.
+		if leftType == types.VOID || rightType == types.VOID ||
+			implicitValueContextType(leftType) == types.VOID || implicitValueContextType(rightType) == types.VOID {
+			a.addStructuredError(NewIncompatibleOperandsError(expr.Token.Pos))
+			return nil
 		}
 
 		// DWScript converts the right operand to the left operand's type.

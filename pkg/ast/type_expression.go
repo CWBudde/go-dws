@@ -107,6 +107,8 @@ type ArrayTypeNode struct {
 	ElementType TypeExpression
 	LowBound    Expression
 	HighBound   Expression
+	// LowBoundDelimiter records the opening bracket or preceding comma.
+	LowBoundDelimiter token.Position
 	// HighBoundSeparator is the position of the range separator before HighBound.
 	HighBoundSeparator token.Position
 	IndexType          TypeExpression // For enum-indexed arrays: array[TEnum] of Type

@@ -72,7 +72,7 @@ func TestVarTypeInferenceEmptyArray(t *testing.T) {
 }
 
 func TestVarTypeInferenceNilInitializerError(t *testing.T) {
-	expectError(t, "var n = nil;", "cannot infer type for variable 'n' from nil initializer")
+	expectError(t, "var n = nil;", "Type could not be inferenced")
 }
 
 // ============================================================================

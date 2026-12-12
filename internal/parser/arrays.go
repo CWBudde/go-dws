@@ -382,10 +382,10 @@ func (p *Parser) parseArrayDeclaration(nameIdent *ast.Identifier, typeToken lexe
 	if cursor.Peek(1).Type == lexer.LBRACK {
 		cursor = cursor.Advance() // move to '['
 
-		// Parse first dimension
+		delimiter := cursor.Current().Pos
 		cursor = cursor.Advance() // move to start of expression
 		p.cursor = cursor
-		dimensions = p.parseArrayBoundsFromCurrent()
+		dimensions = p.parseArrayBoundsFromCurrent(delimiter)
 		if dimensions == nil {
 			return nil
 		}
@@ -453,6 +453,7 @@ func (p *Parser) parseArrayDeclaration(nameIdent *ast.Identifier, typeToken lexe
 				ElementType:        currentElementType,
 				LowBound:           dimensions[i].low,
 				HighBound:          dimensions[i].high,
+				LowBoundDelimiter:  dimensions[i].delimiter,
 				HighBoundSeparator: dimensions[i].separator,
 				IndexType:          dimensions[i].indexType,
 			}
@@ -494,6 +495,7 @@ func (p *Parser) recoverArrayDeclaration(decl *ast.ArrayDecl, tok lexer.Token, d
 		decl.ArrayType = &ast.ArrayTypeAnnotation{
 			Token: node.Token, EndPos: node.EndPos, ElementType: node.ElementType,
 			LowBound: node.LowBound, HighBound: node.HighBound,
+			LowBoundDelimiter:  node.LowBoundDelimiter,
 			HighBoundSeparator: node.HighBoundSeparator, IndexType: node.IndexType,
 		}
 	} else {

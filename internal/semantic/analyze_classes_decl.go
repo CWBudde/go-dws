@@ -759,6 +759,7 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 					}
 					continue
 				}
+				a.checkInferredFieldType(field, initType)
 				fieldType = initType
 			} else {
 				a.addError("field '%s' missing type annotation", originalFieldName)

@@ -45,6 +45,9 @@ func (a *Analyzer) evaluateConstant(expr ast.Expression) (interface{}, error) {
 		// The parser keeps grouping around names, e.g. const B = (A);
 		return a.evaluateConstant(e.Expression)
 
+	case *ast.NilLiteral:
+		return nil, nil
+
 	case *ast.IntegerLiteral:
 		return int(e.Value), nil
 

@@ -8,33 +8,33 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Check static array bounds (1.8).** In `array_static_bounds`, distinguish
-   nonconstant variables from nonordinal literals. Check the separator position
-   on each side of the range and the final missing element type.
-2. **Check operator visibility (4.5).** In `operator_overload6`, a declaration
-   inside a function or a block should not collide with a later global
-   declaration. Preserve the duplicate at line 18.
+1. **Check property defaults (1.8).** In `property_default1`, type-check the
+   constant after `default` against the property type. Keep the separate
+   `; default;` marker for indexed properties working.
+2. **Check membership lists (1.8).** In `in_typecheck1`, compare each range
+   and single value with the left operand. Preserve mixed numeric comparisons
+   and report one error per incompatible entry.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,642 of 1,795** scored in-scope fixtures, with 153 failures
+Both runners agree on **1,647 of 1,795** scored in-scope fixtures, with 148 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 185 new passes since the trailing comma fix and no lost passes.
-The combined pass rate has reached 90%. Eight suites remain below 90% individually.
+found 190 new passes since the trailing comma fix and no lost passes.
+The combined pass rate has reached 90%. Seven suites remain below 90% individually.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 449 / 529 | 28 | 80 |
+| FailureScripts | 452 / 529 | 25 | 77 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | Memory | 7 / 13 | 5 | 6 |
 | ArrayPass | 109 / 115 | 0 | 6 |
 | SimpleScripts | 403 / 443 | 0 | 40 |
 
-Six `*Fail` suites still have failures (4.3–4.5). They need 19 of their 21 failures
-fixed to reach 90% in each. Across all categories that means **52 additional stable
+Five `*Fail` suites still have failures (4.3–4.5). They need 17 of their 19 failures
+fixed to reach 90% in each. Across all categories that means **47 additional stable
 passes** in the right suites. Exact diagnostic parity remains a separate goal.
 
-Of **101** compile-only failures, 7 differ by one line and 14 produce no diagnostics.
+Of **96** compile-only failures, 7 differ by one line and 14 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -276,14 +276,14 @@ for verified changes across phases 1–5.
 
 - [x] Match misplaced `else`, EOF, external names and malformed binary and decimal
   literals (`else_unexpected2`, `for_empty`, `external2`, `binary_literal1`/`2`, `for_var_error4`).
-- [ ] Unknown statement types and failed inference.
+- [x] [Unknown statement types and failed inference](docs/history/progress-log-2026-12.md#static-bounds-inference-and-operator-scope).
   - [x] Match `Type expected` in `class_operator4`.
-  - [ ] In `array_static_bounds`, distinguish nonconstant from nonordinal bounds,
+  - [x] In `array_static_bounds`, distinguish nonconstant from nonordinal bounds,
     anchor both ends of a range and retain the missing element type diagnostic.
   - [x] Reject valueless variable initializers with the ordinary no-return diagnostic;
     preserve inferred scanner lookahead, typed declaration-name anchors and declaration
     recovery (2.1 prerequisite; [#466](https://github.com/CWBudde/go-dws/pull/466)).
-  - [ ] Match `Type could not be inferenced` in `nil_type_inference` (six lines).
+  - [x] Match `Type could not be inferenced` in `nil_type_inference` (six lines).
 - [x] Stop at `:=` for invalid FOR control variables in `for_var_usage3`, `for_var_usage4`
   and `for_loopvar1`. Suppress the empty-loop hint and later diagnostics.
 - [x] Report `Integer expected` at 4:20 in `for_step` and preserve `Expression expected`
@@ -298,8 +298,9 @@ for verified changes across phases 1–5.
   and `InnerClassesFail/sub_outside_scope`.
 - [x] Match `method2`, `inherited1`, `new_array`, `not_untyped`, `in_operator3`,
   `class_operator1`/`2`, `class_const1`/`2`, `class_field_type` and `HelpersFail/helper_error2`.
-- [ ] Check incompatible types and recovery in `coalesce`, `in_typecheck1` and
-  `property_default1`. Forward signature checks are covered in 3.3.
+- [x] Match all five `coalesce` diagnostics, including the enclosing print argument.
+- [ ] Check the type of the default constant in `property_default1`.
+- [ ] Check each entry and its diagnostic position in `in_typecheck1`.
 - [ ] ⏸️ Resolve the conflicting repeat-loop warning positions in `loop_infinite`
   and `infinite_loop` only with new evidence. Preserve the passing control.
 
@@ -535,7 +536,9 @@ its checkbox at zero failures. Reuse earlier fixes before adding suite-specific 
 - [ ] JSONConnectorFail (5). Check method signatures in `add_error` and `parameters_check`
   separately from `create_static`, `extend` and `plus_assign_field`.
 - [ ] LambdaFail (6). Separate `no_arrow` and `no_begin` from capture and scope checks.
-- [ ] OperatorOverloadFail (2). Compare `operator_overload5` and `operator_overload6`.
+- [x] [OperatorOverloadFail passes 6/6](docs/history/progress-log-2026-12.md#static-bounds-inference-and-operator-scope).
+  Recover missing bindings in `operator_overload5` and check duplicate signatures
+  in their declaring scope in `operator_overload6`.
 - [x] Check key types for `AssociativeFail/delete`.
 - [x] AssociativeFail passes 4/4. Keep the invalid bound at the comma and
   the expression stop at the closing bracket (`syntax1`).

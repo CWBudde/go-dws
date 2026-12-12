@@ -30,7 +30,8 @@ This document catalogs ALL features found in the original DWScript implementatio
 
 - `var` declarations with explicit type: `var x: Integer;`
 - `var` with initialization: `var x := 42;`
-- Type inference from initializer
+- Type inference from initializer. Give variables and fields an explicit reference
+  type when initializing them with `nil`, as in `var obj: TObject := nil;`.
 - `const` declarations: `const PI = 3.14159;`
 - Multiple variables in one declaration: `var x, y, z: Integer;`
 - Inline variable declarations (in for loops): `for var i := 1 to 10 do`
@@ -235,7 +236,9 @@ compiled type information.
 - Associative arrays (maps): `array[String] of Integer`
 
 #### go-dws Status
-- ✅ Static arrays (custom bounds)
+- Static array ranges require constant bounds of the same ordinal type.
+  Integer, Boolean and enumeration values work. A one-character string
+  is invalid as a bound.
 - ✅ Dynamic arrays
 - Multidimensional arrays can combine ranges and bounded ordinal types.
   For example, `type Grid = array[TAxis, Boolean] of Integer;` accepts an
@@ -733,6 +736,8 @@ failed property reads, right-hand sides, and compound operations skip the write.
 - ✅ Implicit/explicit conversions
 - ✅ `in` operator
 - ✅ Global and class operators
+- The compiler checks local operator declarations in their enclosing block
+  or routine. Runtime dispatch still uses a global registry.
 - ✅ `==`, `!=`, `<<`, and `>>` expressions with matching operator overloads
 - ✅ Qualified helper bindings (`uses THelper.Method`) and builtin conversion bindings
 - ⏸️ `**` (power) operator

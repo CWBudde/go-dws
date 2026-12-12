@@ -11,10 +11,10 @@
 |---|---|
 | Categories | 61 |
 | Fixtures (total) | 2041 |
-| Passed | 1642 |
-| Failed | 372 |
+| Passed | 1647 |
+| Failed | 367 |
 | Skipped (no applicable expectation) | 27 |
-| **Scored pass rate** | **82%** (1642/2014) |
+| **Scored pass rate** | **82%** (1647/2014) |
 
 ## Per-category
 
@@ -40,7 +40,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | DelegateLib | 14 | 0 | 13 | 1 | 0% |
 | EncodingLib | 12 | 12 | 0 | 0 | 100% |
 | External | 1 | 0 | 0 | 1 | 0% |
-| FailureScripts | 542 | 449 | 80 | 13 | 85% |
+| FailureScripts | 542 | 452 | 77 | 13 | 85% |
 | FunctionsByteBuffer | 19 | 19 | 0 | 0 | 100% |
 | FunctionsDebug | 3 | 3 | 0 | 0 | 100% |
 | FunctionsFile | 15 | 0 | 15 | 0 | 0% |
@@ -71,7 +71,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | Linq | 7 | 0 | 7 | 0 | 0% |
 | LinqJSON | 6 | 0 | 6 | 0 | 0% |
 | Memory | 13 | 7 | 6 | 0 | 54% |
-| OperatorOverloadFail | 6 | 4 | 2 | 0 | 67% |
+| OperatorOverloadFail | 6 | 6 | 0 | 0 | 100% |
 | OperatorOverloadPass | 8 | 8 | 0 | 0 | 100% |
 | OverloadsFail | 14 | 14 | 0 | 0 | 100% |
 | OverloadsPass | 39 | 39 | 0 | 0 | 100% |

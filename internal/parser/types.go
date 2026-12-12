@@ -432,9 +432,9 @@ func (p *Parser) parseFunctionPointerType() *ast.FunctionPointerTypeNode {
 // A dimension uses either a range or a bounded index type. In a list,
 // separator records the range operator or the delimiter after a type.
 type dimensionPair struct {
-	low, high ast.Expression
-	indexType ast.TypeExpression
-	separator lexer.Position
+	low, high            ast.Expression
+	indexType            ast.TypeExpression
+	delimiter, separator lexer.Position
 }
 
 // Supports both dynamic and static arrays:
@@ -460,13 +460,14 @@ func (p *Parser) parseArrayType() ast.TypeExpression {
 		cursor = cursor.Advance() // move to '['
 		p.cursor = cursor
 
+		delimiter := cursor.Current().Pos
 		cursor = cursor.Advance() // first dimension
 		p.cursor = cursor
 		if cursor.Current().Type == lexer.IDENT && cursor.Peek(1).Type == lexer.RBRACK {
 			// A lone type may also name an associative key.
 			indexType = p.arrayIndexType()
 		} else {
-			dimensions = p.parseArrayBoundsFromCurrent()
+			dimensions = p.parseArrayBoundsFromCurrent(delimiter)
 			if dimensions == nil {
 				return nil
 			}
@@ -644,6 +645,7 @@ func (dim dimensionPair) arrayNode(tok lexer.Token, element ast.TypeExpression) 
 		node.IndexDelimiter = dim.separator
 	} else {
 		node.LowBound, node.HighBound = dim.low, dim.high
+		node.LowBoundDelimiter = dim.delimiter
 		node.HighBoundSeparator = dim.separator
 	}
 	return node
@@ -658,7 +660,7 @@ func (p *Parser) arrayIndexType() ast.TypeExpression {
 
 // parseArrayBoundsFromCurrent starts at the first bound. A type name may
 // occupy a whole dimension alongside ranges in the same bracket pair.
-func (p *Parser) parseArrayBoundsFromCurrent() []dimensionPair {
+func (p *Parser) parseArrayBoundsFromCurrent(delimiter lexer.Position) []dimensionPair {
 	var dimensions []dimensionPair
 	for {
 		next := p.cursor.Peek(1)
@@ -673,7 +675,7 @@ func (p *Parser) parseArrayBoundsFromCurrent() []dimensionPair {
 			if !p.peekTokenIs(lexer.DOTDOT) {
 				p.addPeekTokenError(`".." expected`, ErrUnexpectedToken)
 				return append(dimensions, dimensionPair{
-					low: low,
+					low: low, delimiter: delimiter,
 					high: &ast.InvalidExpression{
 						Reason:   "missing upper array bound",
 						BaseNode: ast.BaseNode{Token: p.cursor.Peek(1)},
@@ -688,12 +690,13 @@ func (p *Parser) parseArrayBoundsFromCurrent() []dimensionPair {
 				p.addError("invalid array upper bound expression", ErrInvalidExpression)
 				return nil
 			}
-			dimensions = append(dimensions, dimensionPair{low: low, high: high, separator: separator})
+			dimensions = append(dimensions, dimensionPair{low: low, high: high, delimiter: delimiter, separator: separator})
 		}
 		if !p.peekTokenIs(lexer.COMMA) {
 			return dimensions
 		}
 		p.nextToken()
+		delimiter = p.cursor.Current().Pos
 		p.nextToken()
 		if p.cursor.Current().Type == lexer.RBRACK {
 			p.noPrefixParseFnError(p.cursor.Current())

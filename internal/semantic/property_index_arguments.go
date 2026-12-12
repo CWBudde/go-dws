@@ -184,7 +184,7 @@ func (a *Analyzer) checkPropertyAccessorArguments(args []propertyIndexArgument, 
 	}
 }
 
-func (a *Analyzer) addPropertyIndexTypeError(index int, expected, actual types.Type, pos token.Position) {
+func (a *Analyzer) addArgumentTypeErrorAfterChildren(index int, expected, actual types.Type, pos token.Position) {
 	message := fmt.Sprintf("Argument %d expects type %q instead of %q", index, semanticTypeNameForDiagnostic(expected), semanticTypeNameForDiagnostic(actual))
 	if _, void := actual.(*types.VoidType); void {
 		message = fmt.Sprintf("Argument %d expects type %q", index, semanticTypeNameForDiagnostic(expected))
@@ -201,7 +201,7 @@ func (a *Analyzer) checkPropertyIndexArgument(arg propertyIndexArgument, index i
 	expected := signature.Parameters[index]
 	name := functionParameterName(signature, index)
 	if !a.argumentMatchesParameter(arg.typ, expected, false) {
-		a.addPropertyIndexTypeError(index, expected, arg.typ, pos)
+		a.addArgumentTypeErrorAfterChildren(index, expected, arg.typ, pos)
 		return
 	}
 	if index >= len(signature.VarParams) || !signature.VarParams[index] {
@@ -213,7 +213,7 @@ func (a *Analyzer) checkPropertyIndexArgument(arg propertyIndexArgument, index i
 	_, actualClass := actualBase.(*types.ClassType)
 	_, expectedClass := expectedBase.(*types.ClassType)
 	if actualClass && expectedClass && !expectedBase.Equals(actualBase) {
-		a.addPropertyIndexTypeError(index, expected, arg.typ, pos)
+		a.addArgumentTypeErrorAfterChildren(index, expected, arg.typ, pos)
 	}
 	// Implicit Integer -> Float conversion is a value, even for writable input.
 	widened := actualBase.Equals(types.INTEGER) && expectedBase.Equals(types.FLOAT)

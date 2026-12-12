@@ -751,7 +751,7 @@ func (p *Parser) parseFieldDeclarations(visibility ast.Visibility) []*ast.FieldD
 		}
 		if p.stopped() {
 			// Keep a partial inline type so its earlier member diagnostics survive.
-			return fieldsFromRecordFieldNames(fieldNames, fieldType, nil, visibility)
+			return fieldsFromNames(fieldNames, fieldType, nil, visibility, lexer.Position{})
 		}
 
 		// Parse optional field initializer after type
@@ -786,22 +786,7 @@ func (p *Parser) parseFieldDeclarations(visibility ast.Visibility) []*ast.FieldD
 	cursor = cursor.Advance() // move to SEMICOLON
 	p.cursor = cursor
 
-	// Create a FieldDecl for each field name with the same type
-	fields := make([]*ast.FieldDecl, 0, len(fieldNames))
-	for _, name := range fieldNames {
-		field := &ast.FieldDecl{
-			BaseNode: ast.BaseNode{
-				Token: name.Token,
-			},
-			Name:       name,
-			Type:       fieldType, // May be nil for type inference
-			Visibility: visibility,
-			InitValue:  initValue, // May be nil if no initialization
-		}
-		fields = append(fields, field)
-	}
-
-	return fields
+	return fieldsFromNames(fieldNames, fieldType, initValue, visibility, cursor.Current().Pos)
 }
 
 // Handles obj.field, obj.method(), and TClass.Create() syntax.

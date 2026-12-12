@@ -959,6 +959,10 @@ func normalizeParserDiagnosticMessage(message string) string {
 		return "Not a method"
 	}
 
+	if message == "expected type expression after 'array of'" {
+		return "Type expected"
+	}
+
 	if message == "expected 'end' to close block" {
 		return "End of block expected"
 	}

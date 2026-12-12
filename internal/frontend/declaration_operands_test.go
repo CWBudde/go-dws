@@ -15,3 +15,8 @@ func TestCompile_JSONCoalesce(t *testing.T) {
 	const name = "../JSONConnectorFail/coalesce_typ"
 	assertDiagnostics(t, fixtureSource(t, name+".pas"), "coalesce_typ.pas", fixtureExpectation(t, name+".txt"))
 }
+
+func TestCompile_CoalesceOperands(t *testing.T) {
+	assertDiagnostics(t, fixtureSource(t, "coalesce.pas"), "coalesce.pas", fixtureExpectation(t, "coalesce.txt"))
+	assertDiagnostics(t, "var v: Variant; PrintLn(v ?? 1); PrintLn('abc' ?? Null);", "valid.pas", nil)
+}

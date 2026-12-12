@@ -3,12 +3,14 @@ package frontend
 import (
 	"sort"
 	"strings"
+
+	"github.com/cwbudde/go-dws/internal/parser"
 )
 
-// restoreDeclarationDiagnosticOrder places declaration visibility diagnostics
-// and parser stops at their source boundaries. Other diagnostics retain their
-// relative order, including child-first errors and deferred checks. The caller
-// must pass diagnostics from one source before merging imported units.
+// restoreDeclarationDiagnosticOrder places declaration visibility diagnostics,
+// recovered names and parser stops at their source boundaries. Other diagnostics
+// retain their relative order, including child-first errors and deferred checks.
+// Pass diagnostics from one source before merging imported units.
 func restoreDeclarationDiagnosticOrder(diags []Diagnostic) {
 	// A token may fail several consecutive expectations. Move the whole
 	// group with the parser stop, so earlier hints precede all of them.
@@ -23,7 +25,8 @@ func restoreDeclarationDiagnosticOrder(diags []Diagnostic) {
 	remaining := make([]Diagnostic, 0, len(diags))
 	for _, diag := range diags {
 		atStop := diag.Phase == PhaseParsing && stop != nil && diag.position() == stop.position()
-		if isDeclarationVisibilityDiagnostic(diag) || atStop {
+		missingName := diag.Phase == PhaseParsing && diag.Code == parser.ErrExpectedIdent && diag.Message == "Name expected"
+		if isDeclarationVisibilityDiagnostic(diag) || atStop || missingName {
 			boundaries = append(boundaries, diag)
 		} else {
 			remaining = append(remaining, diag)

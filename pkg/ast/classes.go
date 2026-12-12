@@ -242,9 +242,11 @@ func (cd *ClassDecl) String() string {
 //	class var Count: Integer := 42;   // class variable with initialization
 //	property PropertyName: Type read FFieldName write FFieldName;
 type FieldDecl struct {
-	Type      TypeExpression
-	InitValue Expression
-	Name      *Identifier
+	// InitCheckPos is the token after the initializer, where DWScript checks inference.
+	InitCheckPos token.Position
+	Type         TypeExpression
+	InitValue    Expression
+	Name         *Identifier
 	BaseNode
 	Visibility Visibility
 	IsClassVar bool

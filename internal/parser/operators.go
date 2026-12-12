@@ -81,12 +81,18 @@ func (p *Parser) parseOperatorDeclaration() *ast.OperatorDecl {
 
 	// Expect 'uses' clause
 	if cursor.Peek(1).Type != lexer.USES {
-		p.addExpected(lexer.USES)
+		p.addExpectedStop(lexer.USES)
 		return nil
 	}
 	cursor = cursor.Advance() // move to 'uses'
 	if cursor.Peek(1).Type != lexer.IDENT {
-		p.addExpected(lexer.IDENT)
+		anchor := p.anchorFor(cursor.Peek(1))
+		p.recordError(NewParserError(anchor.Pos, anchor.Length(), expectedSentence(lexer.IDENT), ErrExpectedIdent))
+		// A missing binding is recoverable. Leave the following declaration intact.
+		p.cursor = cursor
+		if cursor.Peek(1).Type == lexer.SEMICOLON {
+			p.cursor = cursor.Advance()
+		}
 		return nil
 	}
 	cursor = cursor.Advance() // move to identifier

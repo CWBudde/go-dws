@@ -12,6 +12,7 @@ func TestCompile_PropertyOperatorDiagnostics(t *testing.T) {
 	for _, fixture := range []string{
 		"FailureScripts/property_error3", "FailureScripts/property_error4",
 		"FailureScripts/class_operator3", "OperatorOverloadFail/operator_overload1",
+		"OperatorOverloadFail/operator_overload5", "OperatorOverloadFail/operator_overload6",
 	} {
 		t.Run(fixture, func(t *testing.T) {
 			base := filepath.Join("../../testdata/fixtures", fixture)
@@ -128,4 +129,26 @@ func TestCompile_VariantPropertyIndexSignature(t *testing.T) {
 func TestCompile_OperatorBindingRejectsArrayElementConversion(t *testing.T) {
 	source := "function F(a,b: Integer): array of Integer; begin Result := [a]; end;\noperator + (Integer, Integer): array of Variant uses F;"
 	assertDiagnostics(t, source, "<test>", []string{`Syntax Error: Result type should be "array of Variant" [line: 2, column: 54]`})
+}
+
+func TestCompile_OperatorBindingRecovery(t *testing.T) {
+	assertDiagnostics(t, `operator + (Integer, Integer): Integer uses
+  {comment} ;
+operator - (Integer, Integer): Integer uses
+  Unknown;
+operator * (Integer, Integer): Integer
+  ;
+Missing;`, "<test>", []string{
+		`Syntax Error: Name expected [line: 2, column: 13]`,
+		`Syntax Error: Function expected [line: 4, column: 3]`,
+		`Syntax Error: "USES" expected [line: 6, column: 3]`,
+	})
+}
+
+func TestCompile_OperatorLocalScope(t *testing.T) {
+	const prefix = "function F(a,b: TObject): Integer; begin Result := 0; end;\n"
+	const decl = "operator + (TObject,TObject): Integer uses F;\n"
+	assertDiagnostics(t, prefix+decl+"begin\n"+decl+decl+"end;", "<test>", []string{
+		`Syntax Error: An overload already exists for this operator and types [line: 5, column: 1]`,
+	})
 }

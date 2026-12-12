@@ -67,6 +67,7 @@ type Symbol struct {
 // Unlike the interpreter's symbol table, this one tracks compile-time
 // type information for variables and functions.
 type SymbolTable struct {
+	localOperators *types.OperatorRegistry
 	// routineBoundary separates locals (including nested blocks) from captured names.
 	routineBoundary bool
 	// classMethodOwner marks the boundary between method locals and outer names.

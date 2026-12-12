@@ -178,6 +178,13 @@ func (a *Analyzer) checkBuiltinArgument(sig *builtins.FunctionSignature, style b
 	if paramIndex >= len(sig.ParamTypes) && (sig.IsVariadic || style.arityRecovery == recoverAllArguments) {
 		paramIndex = len(sig.ParamTypes) - 1
 	}
+	// Print and PrintLn take Variant values. A class reference cannot
+	// be boxed, including one retained after a coalescing error.
+	if _, meta := types.GetUnderlyingType(actual).(*types.ClassOfType); meta &&
+		(ident.Equal(name, "Print") || ident.Equal(name, "PrintLn")) {
+		a.addArgumentTypeErrorAfterChildren(index, types.VARIANT, actual, expressionStart(call.Arguments[index]))
+		return
+	}
 	if paramIndex < 0 || sig.AcceptsArgument(paramIndex, actual) {
 		return
 	}

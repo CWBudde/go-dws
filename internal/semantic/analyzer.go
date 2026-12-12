@@ -80,9 +80,8 @@ type Analyzer struct {
 	caseHintIdentifiers map[*ast.Identifier]bool
 	currentSelfType     types.Type
 	forwardMethodNames  map[string]string
-	globalOperators     *types.OperatorRegistry
 	// operatorDeclarations retains source-local signatures even when a binding
-	// fails validation. Only valid bindings enter globalOperators.
+	// fails validation. Only valid bindings enter the local registry.
 	operatorDeclarations  map[*SymbolTable][]*types.OperatorSignature
 	subranges             map[string]*types.SubrangeType
 	functionPointers      map[string]*types.FunctionPointerType
@@ -211,7 +210,6 @@ func NewAnalyzer() *Analyzer {
 		subranges:               make(map[string]*types.SubrangeType),
 		functionPointers:        make(map[string]*types.FunctionPointerType),
 		helpers:                 make(map[string][]*types.HelperType),
-		globalOperators:         types.NewOperatorRegistry(),
 		conversionRegistry:      types.NewConversionRegistry(),
 		builtinRegistry:         builtins.DefaultRegistry,
 		semanticInfo:            ast.NewSemanticInfo(),
@@ -1386,7 +1384,7 @@ func (a *Analyzer) validateFieldInitializer(field *ast.FieldDecl, fieldName stri
 	if field.InitValue != nil {
 		initType := a.analyzeExpressionWithExpectedType(field.InitValue, fieldType)
 		if initType != nil && fieldType != nil {
-			if !types.IsAssignableFrom(fieldType, initType) {
+			if !types.IsAssignableFrom(fieldType, initType) && !a.canAssignNil(initType, fieldType) {
 				a.addError("cannot initialize field '%s' of type '%s' with value of type '%s' at %s",
 					fieldName, fieldType.String(), initType.String(), field.Token.Pos.String())
 			}

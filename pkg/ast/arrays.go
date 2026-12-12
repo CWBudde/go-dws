@@ -61,6 +61,8 @@ type ArrayTypeAnnotation struct {
 	ElementType TypeExpression // Can be TypeAnnotation, ArrayTypeNode, FunctionPointerTypeNode, etc.
 	LowBound    Expression
 	HighBound   Expression
+	// LowBoundDelimiter records the opening bracket or preceding comma.
+	LowBoundDelimiter token.Position
 	// HighBoundSeparator is the position of the range separator before HighBound.
 	HighBoundSeparator token.Position
 	Token              token.Token

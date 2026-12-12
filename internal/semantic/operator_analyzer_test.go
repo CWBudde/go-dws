@@ -133,7 +133,7 @@ func TestInvalidBindingFunction(t *testing.T) {
 		input := `
 			operator + (String, Integer) : String uses NonExistentFunction;
 		`
-		expectError(t, input, "not found")
+		expectError(t, input, "Function expected")
 	})
 
 	// Test 2: Binding is not a function (bound to a variable)
@@ -143,7 +143,7 @@ func TestInvalidBindingFunction(t *testing.T) {
 
 			operator + (String, Integer) : String uses NotAFunction;
 		`
-		expectError(t, input, "not a function")
+		expectError(t, input, "Function expected")
 	})
 
 	// Test 3: Class operator binding method not found
@@ -169,7 +169,7 @@ func TestGlobalOperatorRejectedBindingRecovery(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "An overload already exists for this operator and types") {
 		t.Fatalf("errors = %v", err)
 	}
-	if sig, found := analyzer.globalOperators.Lookup("+", []types.Type{types.INTEGER, types.INTEGER}); found && sig.Binding == "Bad" {
+	if sig, found := analyzer.lookupOperator("+", []types.Type{types.INTEGER, types.INTEGER}); found && sig.Binding == "Bad" {
 		t.Fatal("rejected binding is executable")
 	}
 }
@@ -182,7 +182,7 @@ func TestGlobalOperatorWrongOperandCountDoesNotReserveSignature(t *testing.T) {
 	if err == nil || strings.Contains(err.Error(), "An overload already exists") {
 		t.Fatalf("errors = %v", err)
 	}
-	if sig, found := analyzer.globalOperators.Lookup("+", []types.Type{types.INTEGER, types.INTEGER}); !found || sig.Binding != "F" {
+	if sig, found := analyzer.lookupOperator("+", []types.Type{types.INTEGER, types.INTEGER}); !found || sig.Binding != "F" {
 		t.Fatal("valid later declaration was lost")
 	}
 }
@@ -205,8 +205,16 @@ func TestGlobalOperatorRejectedBindingIsLocalToScope(t *testing.T) {
 	if len(analyzer.Errors()) != count {
 		t.Fatalf("unrelated scope inherited duplicate: %v", analyzer.Errors())
 	}
-	if _, found := analyzer.globalOperators.Lookup("+", []types.Type{types.INTEGER, types.INTEGER}); !found {
+	if _, found := analyzer.resolveBinaryOperator("+", types.INTEGER, types.INTEGER); !found {
 		t.Fatal("valid binding was not registered")
+	}
+	analyzer.symbols = NewEnclosedSymbolTable(analyzer.symbols)
+	if _, found := analyzer.resolveBinaryOperator("+", types.INTEGER, types.INTEGER); !found {
+		t.Fatal("binding not visible in nested scope")
+	}
+	analyzer.symbols = root
+	if _, found := analyzer.resolveBinaryOperator("+", types.INTEGER, types.INTEGER); found {
+		t.Fatal("binding leaked into enclosing scope")
 	}
 }
 
@@ -216,7 +224,7 @@ func TestGlobalOperatorWrongOperandCountDoesNotRegisterHelper(t *testing.T) {
 	if err == nil {
 		t.Fatal("invalid operand count accepted")
 	}
-	if _, found := analyzer.globalOperators.Lookup("+", []types.Type{types.INTEGER}); found {
+	if _, found := analyzer.lookupOperator("+", []types.Type{types.INTEGER}); found {
 		t.Fatal("invalid helper binding became executable")
 	}
 }
@@ -230,7 +238,7 @@ func TestGlobalOperatorRejectedBindingConflictsWithHelper(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "An overload already exists for this operator and types") {
 		t.Fatalf("errors = %v", err)
 	}
-	if _, found := analyzer.globalOperators.Lookup("+", []types.Type{types.INTEGER, types.INTEGER}); found {
+	if _, found := analyzer.lookupOperator("+", []types.Type{types.INTEGER, types.INTEGER}); found {
 		t.Fatal("duplicate helper was registered")
 	}
 }
