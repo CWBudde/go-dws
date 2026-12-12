@@ -151,7 +151,10 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 	// which is how analyzeMemberAccessExpression reads it as well.
 	if metaclassType, ok := types.GetUnderlyingType(objectType).(*types.ClassOfType); ok {
 		isMetaclass = true
-		if metaclassType.ClassType != nil {
+		// ReadTypeHelper checks the reference type itself first. Keep it
+		// intact for helper dispatch, falling back to the represented class
+		// only when no metaclass helper declares this method.
+		if metaclassType.ClassType != nil && a.helperCallOwner(objectType, methodName) == nil {
 			objectType = metaclassType.ClassType
 		}
 	}
@@ -210,12 +213,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 		if recordType, isMeta := recordReceiverType(objectType); recordType != nil {
 			a.addIdentifierCaseHint(expr.Method, a.declaredRecordMethodName(recordType, methodName))
 
-			// Class-side methods can be called through either a record meta value
-			// or an instance; instance methods only join the latter's candidate set.
-			overloads := recordType.GetClassMethodOverloads(methodNameLower)
-			if !isMeta {
-				overloads = append(append([]*types.MethodInfo{}, overloads...), recordType.GetMethodOverloads(methodNameLower)...)
-			}
+			overloads := recordCallOverloads(recordType, methodNameLower, isMeta)
 			if len(overloads) > 0 {
 				return a.analyzeRecordCall(overloads, expr.Arguments, methodName, expr.Method.Token.Pos)
 			}
@@ -294,7 +292,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 
 		// Receiver eligibility is established before overload selection upstream.
 		a.addIdentifierCaseHint(expr.Method, a.declaredHelperCallName(objectType, methodName))
-		invalidHelperReceiver := a.isTypeMetaValueExpression(expr.Object) &&
+		invalidHelperReceiver := (isMetaclass || a.isTypeMetaValueExpression(expr.Object)) &&
 			a.helperCallOwner(objectType, methodName) != nil && !a.isHelperCallClassMethod(objectType, methodName)
 		if invalidHelperReceiver {
 			a.addStructuredError(NewClassMethodOrConstructorExpectedError(expr.Method.Token.Pos))

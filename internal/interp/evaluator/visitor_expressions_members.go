@@ -185,6 +185,13 @@ func (e *Evaluator) normalizeMemberReceiver(obj Value, expression ast.Expression
 	return obj
 }
 
+// Dispatch on the captured receiver so bare calls use ordinary overloads
+// and defaults without evaluating the receiver expression twice.
+func (e *Evaluator) dispatchBareRecordMethod(obj Value, node *ast.MemberAccessExpression, ctx *ExecutionContext) Value {
+	call := &ast.MethodCallExpression{BaseNode: node.BaseNode, Object: node.Object, Method: node.Member}
+	return e.DispatchMethodCall(obj, node.Member.Value, nil, call, ctx)
+}
+
 // readResolvedMember preserves the original expression's static dispatch and
 // source positions while reading from an already evaluated receiver.
 //
@@ -233,18 +240,11 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 			return fieldVal
 		}
 
-		// Method reference: parameterless auto-invokes, with params requires ()
 		if recVal.HasRecordMethod(memberName) {
-			methodDecl, found := recVal.GetRecordMethod(memberName)
-			if !found {
-				return e.newError(node, "internal error: method '%s' not retrievable", memberName)
+			if result, handled := e.tryMixedRecordCall(obj, memberName, nil, node, ctx); handled {
+				return result
 			}
-			if len(methodDecl.Parameters) > 0 {
-				return e.newError(node,
-					"method '%s' of record '%s' requires %d parameter(s); use parentheses to call",
-					memberName, recVal.GetRecordTypeName(), len(methodDecl.Parameters))
-			}
-			return e.callRecordMethod(recVal, methodDecl, []Value{}, node, ctx)
+			return e.dispatchBareRecordMethod(obj, node, ctx)
 		}
 
 		if rec, ok := obj.(*runtime.RecordValue); ok && rec.RecordType != nil {
@@ -258,13 +258,7 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 					return val
 				}
 				if recordType.HasStaticMethod(memberName) {
-					methodCall := &ast.MethodCallExpression{
-						BaseNode:  ast.BaseNode{Token: node.Token},
-						Object:    node.Object,
-						Method:    node.Member,
-						Arguments: []ast.Expression{},
-					}
-					return e.VisitMethodCallExpression(methodCall, ctx)
+					return e.dispatchBareRecordMethod(obj, node, ctx)
 				}
 			}
 		}
@@ -531,15 +525,7 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 
 		// Static methods (Class Methods)
 		if recTypeVal.HasStaticMethod(memberName) {
-			// Try parameterless auto-invoke first
-			// Create synthetic method call
-			methodCall := &ast.MethodCallExpression{
-				BaseNode:  ast.BaseNode{Token: node.Token},
-				Object:    node.Object,
-				Method:    node.Member,
-				Arguments: []ast.Expression{},
-			}
-			return e.VisitMethodCallExpression(methodCall, ctx)
+			return e.dispatchBareRecordMethod(obj, node, ctx)
 		}
 
 		// Helper class consts/vars/methods declared for the record type

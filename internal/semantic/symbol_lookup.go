@@ -270,8 +270,9 @@ func (snapshot sourceScopeSnapshot) activate() func() {
 
 // defineInternal records Result, Self, or a compatibility alias without adding
 // a source local. DWScript stores Result/Self in ordered internal parameters.
-func (st *SymbolTable) defineInternal(name string, typ types.Type, pos token.Position) {
+func (st *SymbolTable) defineInternal(name string, typ types.Type, pos token.Position) *Symbol {
 	sym := &Symbol{Name: name, Type: typ, DeclPosition: pos}
 	st.symbols.Set(name, sym)
 	st.internalParameters.add(sym)
+	return sym
 }

@@ -538,42 +538,18 @@ func (a *Analyzer) analyzeRecordFieldAccessWithExpectedType(obj ast.Expression, 
 		return classVarType
 	}
 
-	// Check if it's an instance method of the record
-	methodType, methodExists := recordType.Methods[lowerFieldName]
-	if methodExists && !isMeta {
-		if declaredName := recordType.MethodNames[lowerFieldName]; declaredName != "" &&
-			declaredName != fieldName && ident.Equal(declaredName, fieldName) {
-			a.addIdentifierCaseHint(field, declaredName)
-		}
-		// If method is parameterless, it will be auto-invoked by the interpreter
-		// Return the method's return type, not the method type itself
-		if len(methodType.Parameters) == 0 {
-			if methodType.ReturnType != nil {
-				return methodType.ReturnType
+	// A bare method is a zero-argument call unless the context requests a
+	// routine reference. Use the same candidate set as an explicit call.
+	if overloads := recordCallOverloads(recordType, lowerFieldName, isMeta); len(overloads) > 0 {
+		a.addIdentifierCaseHint(field, a.declaredRecordMethodName(recordType, fieldName))
+		if expected != nil && types.IsPointerType(expected) {
+			for _, candidate := range overloads {
+				if a.canAssign(candidate.Signature, expected) {
+					return candidate.Signature
+				}
 			}
-			return types.VOID
 		}
-		// Method has parameters - return function type for deferred invocation
-		return methodType
-	}
-
-	// Check if it's a class method (can be called on instances)
-	classMethodType, classMethodExists := recordType.ClassMethods[lowerFieldName]
-	if classMethodExists {
-		if declaredName := recordType.ClassMethodNames[lowerFieldName]; declaredName != "" &&
-			declaredName != fieldName && ident.Equal(declaredName, fieldName) {
-			a.addIdentifierCaseHint(field, declaredName)
-		}
-		// Class methods can be accessed on instances
-		// If parameterless, will be auto-invoked
-		if len(classMethodType.Parameters) == 0 {
-			if classMethodType.ReturnType != nil {
-				return classMethodType.ReturnType
-			}
-			return types.VOID
-		}
-		// Method has parameters - return function type
-		return classMethodType
+		return a.analyzeRecordCall(overloads, nil, fieldName, field.Pos())
 	}
 
 	// Check if it's a property of the record

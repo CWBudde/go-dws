@@ -24,6 +24,7 @@ type Symbol struct {
 	lookupOnly bool
 	// methodScopeMember identifies a synthesized member, rather than a lexical local.
 	methodScopeMember bool
+	methodResultAlias bool // Writable by name, but a call still resolves the method.
 	isUnitName        bool
 	Type              types.Type
 	// ClassFieldOwner is set only on the synthesized bindings that make a class's
