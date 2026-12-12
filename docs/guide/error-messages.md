@@ -231,6 +231,19 @@ calls such as `F(;` retain `Expression expected`. An initializer interrupted aft
 its opening parenthesis retains the parser's own stop. Retained scalar initializer
 fragments do not acquire additional declaration checks.
 
+Checked compilation reserves the special function names below and
+`DebugBreak` for variable, ordinary class field, class and standalone routine
+declarations. The check ignores case. Rename the declaration and its uses.
+Methods, properties and external class fields can still use these names.
+`Default` is exempt. During error recovery a rejected declaration can still
+resolve later references, avoiding extra punctuation errors.
+
+A forward class declaration such as `type T = class;` needs a definition.
+The final diagnostic points to its semicolon. A repeated forward also
+reports a duplicate at the later semicolon. Declare the class body before
+accessing members such as `T.ClassName`. A short subclass declaration such
+as `type TChild = class(TBase);` is already complete.
+
 Unqualified special functions require `(`: `Assert`, `Assigned`, `High`,
 `Length`, `Low`, `Ord`, `SizeOf`, `Defined`, `Declared`, `Inc`, `Dec`, `Succ`,
 `Pred`, `Include`, `Exclude`, `Swap`, and `ConditionalDefined`. A casing hint

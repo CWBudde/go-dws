@@ -86,6 +86,7 @@ const (
 	ErrorInheritance       SemanticErrorType = "inheritance"
 	ErrorAbstractClass     SemanticErrorType = "abstract_class"
 	ErrorInterface         SemanticErrorType = "interface"
+	ErrorClassForward      SemanticErrorType = "class_forward"
 	ErrorInterfaceForward  SemanticErrorType = "interface_forward"
 	ErrorGeneric           SemanticErrorType = "generic"
 	ErrorArrayBounds       SemanticErrorType = "array_bounds"

@@ -540,13 +540,15 @@ type ClassType struct {
 	Name                 string
 	DeprecatedMessage    string
 	Interfaces           []*InterfaceType
-	IsAbstract           bool
-	IsSealed             bool
-	IsExternal           bool
-	IsStatic             bool
-	IsForward            bool
-	IsPartial            bool
-	IsDeprecated         bool
+	// ForwardPos distinguishes an explicit forward declaration from a predeclared shell.
+	ForwardPos   token.Position
+	IsAbstract   bool
+	IsSealed     bool
+	IsExternal   bool
+	IsStatic     bool
+	IsForward    bool
+	IsPartial    bool
+	IsDeprecated bool
 }
 
 // String returns the string representation of the class type

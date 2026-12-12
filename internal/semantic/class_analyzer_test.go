@@ -1028,7 +1028,7 @@ func TestDuplicateForwardClassDeclaration(t *testing.T) {
 		type TChild = class;
 		type TChild = class;
 	`
-	expectError(t, input, "Class \"TChild\" already defined")
+	expectError(t, input, `There is already a forward declaration of the "TChild" class`)
 }
 
 func TestForwardDeclarationThenFullImplementation(t *testing.T) {

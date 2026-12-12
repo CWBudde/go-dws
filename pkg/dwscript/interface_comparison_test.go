@@ -58,20 +58,20 @@ type TChild = class(TBoth) end;
 type TChildAlias = TChild;
 var Obj: TChildAlias := TChild.Create;
 var Initialized: IAliasChain := Obj;
-var Assigned: ILeftAlias;
-Assigned := Obj;
+var AssignedValue: ILeftAlias;
+AssignedValue := Obj;
 var Underlying: ILeft := Initialized;
 var Copied: ILeftAlias := Underlying;
 PrintLn(Initialized.LeftValue);
-PrintLn(Assigned.LeftValue);
+PrintLn(AssignedValue.LeftValue);
 PrintLn(Copied.LeftValue);
-PrintLn(Initialized); PrintLn(Assigned);
+PrintLn(Initialized); PrintLn(AssignedValue);
 PrintLn(Obj = Initialized); PrintLn(Initialized = Obj);
-PrintLn(Initialized = Assigned); PrintLn(Initialized <> Copied);
-Assigned := nil;
-PrintLn(Assigned = nil);
-Assigned := Obj;
-PrintLn(Assigned.LeftValue);`,
+PrintLn(Initialized = AssignedValue); PrintLn(Initialized <> Copied);
+AssignedValue := nil;
+PrintLn(AssignedValue = nil);
+AssignedValue := Obj;
+PrintLn(AssignedValue.LeftValue);`,
 			want: "1\n1\n1\nTInterfaceSymbol\nTInterfaceSymbol\nTrue\nTrue\nTrue\nFalse\nTrue\n1\n",
 		},
 		{

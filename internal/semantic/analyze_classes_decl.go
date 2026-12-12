@@ -19,6 +19,42 @@ func (a *Analyzer) isForwardDeclaration(decl *ast.ClassDecl) bool {
 	return decl.IsForward
 }
 
+// A repeated forward updates the eventual completion diagnostic without
+// changing the original declaration's identity or spelling.
+func (a *Analyzer) trackForwardClass(class *types.ClassType, decl *ast.ClassDecl) {
+	if class.ForwardPos.IsValid() {
+		a.addStructuredError(NewGenericError(decl.CompletionPos,
+			fmt.Sprintf(`There is already a forward declaration of the "%s" class`, class.Name)))
+	} else {
+		a.forwardTypes = append(a.forwardTypes, class)
+	}
+	class.ForwardPos = decl.CompletionPos
+}
+
+// Reserved system types must stay usable during recovery. Track a rejected
+// forward separately so it can still be completed by a later declaration.
+func (a *Analyzer) reservedClassDeclaration(decl *ast.ClassDecl, name string) bool {
+	desc, ok := a.typeRegistry.ResolveDescriptor(name)
+	if !ok || !desc.builtin {
+		return false
+	}
+	a.addStructuredError(NewGenericError(decl.Name.Pos(), fmt.Sprintf(`Name "%s" is reserved`, name)))
+	for _, typ := range a.forwardTypes {
+		if class, ok := typ.(*types.ClassType); ok && ident.Equal(class.Name, name) {
+			if decl.IsForward {
+				a.trackForwardClass(class, decl)
+			} else {
+				class.ForwardPos = token.Position{}
+			}
+			return true
+		}
+	}
+	if decl.IsForward {
+		a.trackForwardClass(&types.ClassType{Name: name, IsForward: true}, decl)
+	}
+	return true
+}
+
 // handleExistingClass handles conflicts when a class is redeclared.
 // It returns flags indicating if it's resolving a forward declaration, merging a partial class, or if analysis should stop.
 func (a *Analyzer) handleExistingClass(
@@ -63,10 +99,10 @@ func (a *Analyzer) handleExistingClass(
 		}
 		resolvingForwardDecl = true
 	} else if existingClass.IsForward && isForwardDecl {
-		a.addError("%s", errors.FormatTypeAlreadyDefined(className, "Class", decl.Token.Pos.Line, decl.Token.Pos.Column))
+		a.trackForwardClass(existingClass, decl)
 		return false, false, true
 	} else {
-		a.addError("%s", errors.FormatTypeAlreadyDefined(className, "Class", decl.Token.Pos.Line, decl.Token.Pos.Column))
+		a.addStructuredError(NewGenericError(partialPos, fmt.Sprintf(`Class "%s" already defined`, existingClass.Name)))
 		return false, false, true
 	}
 
@@ -135,6 +171,7 @@ func (a *Analyzer) createForwardDeclaration(decl *ast.ClassDecl, className strin
 
 	classType := types.NewClassType(className, parentClass)
 	classType.IsForward = true
+	a.trackForwardClass(classType, decl)
 	classType.IsAbstract = decl.IsAbstract
 	classType.IsSealed = decl.IsSealed
 	classType.IsExternal = decl.IsExternal
@@ -162,6 +199,7 @@ func (a *Analyzer) completePredeclaredForwardDeclaration(decl *ast.ClassDecl, cl
 	}
 
 	classType.IsForward = true
+	a.trackForwardClass(classType, decl)
 	classType.IsAbstract = decl.IsAbstract
 	classType.IsSealed = decl.IsSealed
 	classType.IsExternal = decl.IsExternal
@@ -292,6 +330,7 @@ func (a *Analyzer) setupNestedTypes(decl *ast.ClassDecl, className string) {
 // updateClassFlags merges class modifiers across declarations.
 func (a *Analyzer) updateClassFlags(classType *types.ClassType, decl *ast.ClassDecl) {
 	classType.IsForward = false
+	classType.ForwardPos = token.Position{}
 
 	if decl.IsPartial {
 		classType.IsPartial = true
@@ -348,6 +387,14 @@ func (a *Analyzer) validateClassInheritance(
 		}
 		a.addStructuredError(NewInheritanceError(pos, fmt.Sprintf(`Class "%s" isn't defined completely`, parentClass.Name)))
 		return false
+	}
+
+	// Keep support for parents completed later in this program. If no
+	// declaration remains, diagnose the use as well as the missing body.
+	if decl.Parent != nil && parentClass != nil && parentClass.ForwardPos.IsValid() &&
+		a.pendingClassMemberDecls[ident.Normalize(parentClass.Name)] == 0 {
+		a.addStructuredError(NewInheritanceError(decl.Parent.Pos(),
+			fmt.Sprintf(`Class "%s" isn't defined completely`, parentClass.Name)))
 	}
 
 	// A sealed ancestor is an ordinary error. Keep checking the class body.
@@ -435,6 +482,9 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 	a.checkClassVisibilitySections(decl)
 
 	className := classFullName(decl)
+	if a.reservedClassDeclaration(decl, className) {
+		return
+	}
 	if classType := a.getClassType(className); classType != nil {
 		a.symbols.registerTypeEntry(className, classType, decl.Token.Pos)
 	}
@@ -442,6 +492,10 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 
 	// Handle existing class declarations (forward/partial).
 	existingClass := a.getClassType(className)
+	// ReadTypeDecl checks the new name after its members, once per type.
+	if decl.CompletionPos.IsValid() && (existingClass == nil || a.isPredeclaredClassType(className)) {
+		defer a.checkSpecialName(className, decl.CompletionPos)
+	}
 	resolvingForwardDecl := false
 	mergingPartialClass := false
 	if existingClass != nil && a.isPredeclaredClassType(className) {
@@ -598,6 +652,9 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 	classVarNames := make(map[string]bool)
 	for _, field := range decl.Fields {
 		originalFieldName := field.Name.Value
+		if !classType.IsExternal {
+			a.checkSpecialName(originalFieldName, field.Name.Pos())
+		}
 		normalizedFieldName := ident.Normalize(originalFieldName)
 
 		if field.IsClassVar {
@@ -719,6 +776,7 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 	}
 	a.registerClassOperators(classType, decl)
 	a.deferClassTailValidation(decl, classType, parentClass)
+
 	if !a.deferClassMethodBodies {
 		a.runDeferredMethodBodies()
 	}

@@ -17,6 +17,7 @@ import (
 type TypeDescriptor struct {
 	// importedFrom gates unit types during deferred source-scope replay.
 	importedFrom string
+	builtin      bool
 	Type         types.Type     // Actual type instance
 	Name         string         // Canonical type name
 	Position     token.Position // Source location
@@ -338,7 +339,12 @@ func (r *TypeRegistry) Has(name string) bool {
 // RegisterBuiltIn is a convenience method for registering built-in types
 // that don't have a source position. It uses position 0:0 and public visibility (2).
 func (r *TypeRegistry) RegisterBuiltIn(name string, typ types.Type) error {
-	return r.Register(name, typ, token.Position{Line: 0, Column: 0, Offset: 0}, 2)
+	if err := r.Register(name, typ, token.Position{}, 2); err != nil {
+		return err
+	}
+	descriptor, _ := r.types.Get(name)
+	descriptor.builtin = true
+	return nil
 }
 
 // MustRegisterBuiltIn registers a built-in type and panics if registration fails.

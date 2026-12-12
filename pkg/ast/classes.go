@@ -82,6 +82,8 @@ type ClassDecl struct {
 	// because the two carry the same information.
 	VisibilitySections []RecordVisibilitySection `ast:"skip"`
 	BaseNode
+	// CompletionPos marks end or the semicolon of a short declaration.
+	CompletionPos token.Position
 	// PartialHintPos anchors a continuation hint after modifiers and before ancestry.
 	PartialHintPos token.Position
 	IsAbstract     bool

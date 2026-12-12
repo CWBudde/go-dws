@@ -1,8 +1,11 @@
 package semantic
 
 import (
+	"fmt"
+
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
+	"github.com/cwbudde/go-dws/pkg/token"
 )
 
 // specialFunctionName identifies the intrinsics whose bare names require '('.
@@ -19,6 +22,14 @@ func isSpecialKeywordName(name string) bool {
 		return true
 	}
 	return ident.Equal(name, "Default") || ident.Equal(name, "DebugBreak")
+}
+
+// CheckSpecialName exempts Default. Keep the declaration in scope so
+// references to it do not cause secondary punctuation errors.
+func (a *Analyzer) checkSpecialName(name string, pos token.Position) {
+	if isSpecialKeywordName(name) && !ident.Equal(name, "Default") {
+		a.addStructuredError(NewGenericError(pos, fmt.Sprintf(`Name "%s" is reserved`, name)))
+	}
 }
 
 var requiredSpecialFunctionNames = map[string]string{

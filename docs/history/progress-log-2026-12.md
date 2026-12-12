@@ -594,3 +594,30 @@ across the 41 categories. The totals reached 1,622/1,795 in scope and
 The full Go suite passed. Vet and race checks passed for the frontend,
 parser, semantic analyzer, types, AST and embedding API. Changed-line lint
 reported zero issues.
+
+### Reserved names and class forwards
+
+- Checked compilation now diagnoses reserved special names on variable,
+  ordinary class field, class and standalone routine declarations
+  (`special_funcs3`). The class diagnostic follows the field error at
+  the closing `end`. Recovery retains bindings for subsequent expressions.
+  Tests cover this separately from unchecked evaluation, which still
+  supports lexical shadowing. Dotted methods and property names remain legal.
+- Reserved class declarations leave built-in types available. Class and
+  interface forwards share a source-ordered list. Repeated forwards retain
+  their original identity and update the completion position. A duplicate
+  definition reports at the start of its body (`classname_already_exists`).
+- Access through an unfinished class reports the incomplete class before
+  the missing member stop (`class_not_defined`). An unresolved ancestor
+  produces both use-site and final errors (`missing_class2`). The port
+  still accepts a parent completed later in the same program.
+
+Repeated CLI and Go fixture comparisons agreed on all 169 remaining
+failures. The four gains raised FailureScripts to 443/529. All 41 category
+floors matched with no regressions. Totals reached 1,626/1,795 in scope
+and 1,626/2,014 across the full scored corpus.
+
+The full Go suite passed. Vet and race checks passed for the frontend,
+parser, semantic analyzer, types, AST and embedding API. Changed-line lint
+reported zero issues. Renaming reserved identifiers preserved the lambda
+and unit examples' output and the inline-types example's existing diagnostics.

@@ -91,7 +91,8 @@ func TestCompile_SpecialFunctionPunctuationRecovery(t *testing.T) {
 		{"earlier error retained", "var I: Integer; I := 'x';\nvar X := Length;", "Syntax Error: Incompatible types: Cannot assign \"String\" to \"Integer\" [line: 1, column: 22]\nSyntax Error: \"(\" expected [line: 2, column: 16]"},
 		{"Default has no intrinsic hint or parenthesis requirement", "var X := default;", `Syntax Error: Unknown name "default" [line: 1, column: 10]`},
 		{"instance method address from class method", "type T = class function Length: Integer; begin Result := 7; end; class procedure Test; begin var P := @Length; end; end;", `Syntax Error: Class method or constructor expected [line: 1, column: 104]`},
-		{"field address from class method", "type T = class High: Integer; class procedure Test; begin var P := @High; end; end;", `Syntax Error: Object reference needed to read/write an object field [line: 1, column: 69]`},
+		{"field address from class method", "type T = class High: Integer; class procedure Test; begin var P := @High; end; end;", `Syntax Error: Name "High" is reserved [line: 1, column: 16]
+Syntax Error: Object reference needed to read/write an object field [line: 1, column: 69]`},
 		{"class constant address", "type T = class const Length = 3; class procedure Test; begin var P := @Length; end; end;", `Syntax Error: unexpected "@" [line: 1, column: 71]`},
 	}
 	for _, tt := range tests {
@@ -109,21 +110,15 @@ func TestCompile_SpecialFunctionPunctuationControls(t *testing.T) {
 		"var X := Length('abc'); var Y := Ord('a'); PrintLn(X, Y);",
 		"var I := 1; Inc(I); Dec(I); Assert(I = 1); PrintLn(Succ(I), Pred(I));",
 		"var X := Declared('Integer'); var Y := ConditionalDefined('X'); PrintLn(X, Y);",
-		"var Low: Integer := 3; PrintLn(Low);",
-		"function Low: Integer; begin Result := 3; end; PrintLn(Low);",
 		"procedure P(Ord: Integer); begin PrintLn(Ord); end; P(5);",
 		"type R = record function Ord: Integer; begin Result := 8; end; function Test: Integer; begin Result := Ord; end; end; var V: R; PrintLn(V.Test());",
 		"type T = class function Length: Integer; begin Result := 7; end; function Test: Integer; begin Result := Length; end; end; var O := T.Create; PrintLn(O.Test());",
 		"type H = helper for Integer function Succ: Integer; begin Result := Self+1; end; function Test: Integer; begin Result := Succ; end; end; PrintLn(7.Test());",
 		"type T = class function Length: Integer; begin Result := 7; end; procedure Test; begin var P := @Length; end; end;",
 		"type F = function: Integer of object; type T = class function Length: Integer; begin Result := 7; end; procedure Test; begin var P: F := @Length; end; end;",
-		"type F = function(X: Integer): Integer; function Length(X: Integer): Integer; begin Result := X+1; end; var P: F := @Length; PrintLn(P(7));",
 		"var P := @Abs; PrintLn(P(-3)); var F := IntToStr; PrintLn(F(4));",
 		"function Default: Integer; begin Result := 7; end; PrintLn(Default);",
 		"var X := Default(Integer); Default.PrintLn(X);",
-		"function Length: Integer; begin Result := 1; end; case 1 of Length..2: PrintLn(1); end;",
-		"function Low: Integer; begin Result := 1; end; PrintLn(1 in [Low..2]);",
-		"var Length := 3; Length := 4; Length += 1; PrintLn(Length);",
 		"DebugBreak; DebugBreak();",
 	} {
 		t.Run(source, func(t *testing.T) {

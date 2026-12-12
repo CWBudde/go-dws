@@ -69,8 +69,6 @@ func TestCompile_TypeDirectedPunctuationValidControls(t *testing.T) {
 	for _, source := range []string{
 		"type R = record X: Integer; end; const C: R = (X: 3); PrintLn(C.X);",
 		"var I := Low(Integer); PrintLn(I);",
-		"var Low: Integer := 3; var I := Low; PrintLn(I);",
-		"function Low: Integer; begin Result := 3; end; var I := Low; PrintLn(I);",
 		"function F: Integer; begin Result := 3; end; var P := @F; PrintLn(P());",
 		"var P := @Abs; PrintLn(P(-3));",
 		"type T = function: Integer; function F: Integer; begin Result := 3; end; var P: T := @F; var Q := @P; PrintLn(Q());",

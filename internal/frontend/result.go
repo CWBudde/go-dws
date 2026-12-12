@@ -723,8 +723,7 @@ func diagnosticDeferredBucket(diag Diagnostic) int {
 		(diag.Code == string(semantic.ErrorInterfaceForward) ||
 			(strings.HasPrefix(diag.Message, `Method "`) &&
 				strings.Contains(diag.Message, `" not implemented`)) ||
-			(strings.HasPrefix(diag.Message, `Class "`) &&
-				strings.Contains(diag.Message, ` isn't defined completely`))) {
+			diag.Code == string(semantic.ErrorClassForward)) {
 		return 1
 	}
 	return 0

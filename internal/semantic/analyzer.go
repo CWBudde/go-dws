@@ -95,7 +95,7 @@ type Analyzer struct {
 	symbols               *SymbolTable
 	forwardMethodReported map[string]bool
 	forwardMethodOrder    []forwardMethod
-	forwardInterfaces     []*types.InterfaceType
+	forwardTypes          []types.Type
 	conversionRegistry    *types.ConversionRegistry
 	builtinRegistry       *builtins.Registry
 	semanticInfo          *ast.SemanticInfo
@@ -649,22 +649,21 @@ func (a *Analyzer) validateForwardDeclarations() {
 	if a.compileStopped() {
 		return
 	}
-	for _, iface := range a.forwardInterfaces {
-		if iface.ForwardPos.IsValid() {
-			err := NewInterfaceError(iface.ForwardPos, fmt.Sprintf(`Interface "%s" isn't defined completely`, iface.Name))
-			err.Type = ErrorInterfaceForward
-			a.addStructuredError(err)
-		}
-	}
-	for _, t := range a.typeRegistry.AllTypes() {
-		if classType, ok := t.(*types.ClassType); ok {
-			if classType.IsForward {
-				// Treat short-form empty classes (class with parent and no body) as complete.
-				if classType.Parent != nil {
-					classType.IsForward = false
-					continue
-				}
-				a.addError("Class \"%s\" isn't defined completely", classType.Name)
+	// Only explicit forwards enter this list. The registry also contains
+	// provisional class shells for later declarations, in no source order.
+	for _, typ := range a.forwardTypes {
+		switch t := typ.(type) {
+		case *types.InterfaceType:
+			if t.ForwardPos.IsValid() {
+				err := NewInterfaceError(t.ForwardPos, fmt.Sprintf(`Interface "%s" isn't defined completely`, t.Name))
+				err.Type = ErrorInterfaceForward
+				a.addStructuredError(err)
+			}
+		case *types.ClassType:
+			if t.ForwardPos.IsValid() {
+				err := NewInheritanceError(t.ForwardPos, fmt.Sprintf(`Class "%s" isn't defined completely`, t.Name))
+				err.Type = ErrorClassForward
+				a.addStructuredError(err)
 			}
 		}
 	}

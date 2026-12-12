@@ -112,6 +112,7 @@ func (a *Analyzer) analyzeStatement(stmt ast.Statement) {
 // analyzeVarDecl analyzes a variable declaration
 func (a *Analyzer) analyzeVarDecl(stmt *ast.VarDeclStatement) {
 	for _, name := range stmt.Names {
+		a.checkSpecialName(name.Value, name.Pos())
 		if a.rejectResultDeclaration(name) {
 			return
 		}

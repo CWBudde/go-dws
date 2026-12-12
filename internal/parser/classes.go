@@ -495,6 +495,7 @@ func (p *Parser) parseClassDeclarationBody(nameIdent *ast.Identifier) *ast.Class
 	// Check for forward declaration: type TForward = class;
 	if cursor.Peek(1).Type == lexer.SEMICOLON {
 		cursor = cursor.Advance() // move to semicolon
+		classDecl.CompletionPos = cursor.Current().Pos
 		p.cursor = cursor
 		p.parseClassDeprecatedDirective(classDecl)
 		// A bare "class;" with no parent/interfaces is a forward declaration whose
@@ -582,6 +583,8 @@ func (p *Parser) parseClassDeclarationBody(nameIdent *ast.Identifier) *ast.Class
 		annotateDeclaringClass(decl)
 		return decl
 	}
+
+	classDecl.CompletionPos = cursor.Current().Pos
 
 	// Expect terminating semicolon
 	if cursor.Peek(1).Type != lexer.SEMICOLON {

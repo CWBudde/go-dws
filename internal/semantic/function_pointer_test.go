@@ -758,14 +758,14 @@ func TestImplicitFunctionToPointerConversion(t *testing.T) {
 					Result := x * 2;
 				end;
 
-				function Inc(x: Integer): Integer;
+				function Increment(x: Integer): Integer;
 				begin
 					Result := x + 1;
 				end;
 
 				var result: Integer;
 				begin
-					result := Apply(Double, Inc, 5);
+					result := Apply(Double, Increment, 5);
 				end.
 			`,
 		},

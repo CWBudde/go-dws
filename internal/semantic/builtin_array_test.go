@@ -224,8 +224,8 @@ func TestBuiltinDelete_InvalidIndexType(t *testing.T) {
 func TestBuiltinArray_LowHighLength(t *testing.T) {
 	input := `
 		var arr: array of Integer := [1, 2, 3, 4, 5];
-		var low := Low(arr);
-		var high := High(arr);
+		var lowerBound := Low(arr);
+		var upperBound := High(arr);
 		var len := Length(arr);
 	`
 	expectNoErrors(t, input)
@@ -286,8 +286,8 @@ func TestBuiltinArray_MultidimensionalLength(t *testing.T) {
 func TestBuiltinArray_EmptyArray(t *testing.T) {
 	input := `
 		var arr: array of Integer;
-		var low := Low(arr);
-		var high := High(arr);
+		var lowerBound := Low(arr);
+		var upperBound := High(arr);
 		var len := Length(arr);
 	`
 	expectNoErrors(t, input)

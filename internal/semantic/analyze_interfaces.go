@@ -58,7 +58,7 @@ func (a *Analyzer) analyzeInterfaceDecl(decl *ast.InterfaceDecl) {
 	}
 	if decl.IsForward {
 		interfaceType.ForwardPos = pos
-		a.forwardInterfaces = append(a.forwardInterfaces, interfaceType)
+		a.forwardTypes = append(a.forwardTypes, interfaceType)
 		return
 	}
 	interfaceType.ForwardPos = token.Position{}

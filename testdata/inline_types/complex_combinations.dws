@@ -14,12 +14,12 @@ end;
 var operations: array of function(x: Integer): Integer;
 
 // Simple operations
-function Inc(x: Integer): Integer;
+function Increment(x: Integer): Integer;
 begin
   Result := x + 1;
 end;
 
-function Dec(x: Integer): Integer;
+function Decrement(x: Integer): Integer;
 begin
   Result := x - 1;
 end;
@@ -35,7 +35,7 @@ function GetTransformers(): array of function(x: Integer): Integer;
 begin
   var result: array of function(x: Integer): Integer;
   SetLength(result, 2);
-  result[0] := @Inc;
+  result[0] := @Increment;
   result[1] := @Sq;
   Result := result;
 end;
@@ -77,8 +77,8 @@ end;
 function CreateStaticOpArray(): array[1..3] of function(x: Integer): Integer;
 begin
   var result: array[1..3] of function(x: Integer): Integer;
-  result[1] := @Inc;
-  result[2] := @Dec;
+  result[1] := @Increment;
+  result[2] := @Decrement;
   result[3] := @Sq;
   Result := result;
 end;
@@ -90,8 +90,8 @@ begin
   // Test 1: Basic array of function pointers
   PrintLn('Test 1: Array of function pointers');
   SetLength(operations, 3);
-  operations[0] := @Inc;
-  operations[1] := @Dec;
+  operations[0] := @Increment;
+  operations[1] := @Decrement;
   operations[2] := @Sq;
 
   PrintLn('Inc(5): ' + IntToStr(operations[0](5)));   // 6
@@ -116,7 +116,7 @@ begin
 
   var ops: array of function(x: Integer): Integer;
   SetLength(ops, 2);
-  ops[0] := @Inc;
+  ops[0] := @Increment;
   ops[1] := @Sq;
 
   var results: array of Integer := ApplyOperations(inputVals, ops);

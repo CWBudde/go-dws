@@ -4,7 +4,7 @@ interface
 
 function Concat(a, b: String): String;
 function Uppercase(s: String): String;
-function Length(s: String): Integer;
+function TextLength(s: String): Integer;
 
 implementation
 
@@ -19,7 +19,7 @@ begin
   Result := s;
 end;
 
-function Length(s: String): Integer;
+function TextLength(s: String): Integer;
 begin
   // Note: Actual implementation would use built-in function
   Result := 0;

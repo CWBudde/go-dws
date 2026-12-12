@@ -73,10 +73,10 @@ PrintLn('');
 // Test 4: Multiple lambdas sharing outer variable
 PrintLn('Test 4: Multiple lambdas sharing variable');
 var shared := 0;
-var inc := lambda() begin
+var incrementCounter := lambda() begin
   shared := shared + 1;
 end;
-var dec := lambda() begin
+var decrementCounter := lambda() begin
   shared := shared - 1;
 end;
 var get := lambda(): Integer => shared;
@@ -85,11 +85,11 @@ var reset := lambda() begin
 end;
 
 PrintLn('Initial: ' + IntToStr(get()));
-inc();
-inc();
-inc();
+incrementCounter();
+incrementCounter();
+incrementCounter();
 PrintLn('After 3 increments: ' + IntToStr(get()));
-dec();
+decrementCounter();
 PrintLn('After 1 decrement: ' + IntToStr(get()));
 reset();
 PrintLn('After reset: ' + IntToStr(get()));

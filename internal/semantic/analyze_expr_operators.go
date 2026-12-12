@@ -1,6 +1,8 @@
 package semantic
 
 import (
+	"fmt"
+
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	ident "github.com/cwbudde/go-dws/pkg/ident"
@@ -100,6 +102,10 @@ func (a *Analyzer) analyzeIdentifier(identifier *ast.Identifier) types.Type {
 	if !ok {
 		// Class name as identifier -> metaclass reference
 		if classType := a.getClassType(identifier.Value); classType != nil {
+			if classType.ForwardPos.IsValid() {
+				a.addStructuredError(NewInheritanceError(identifier.Pos(),
+					fmt.Sprintf(`Class "%s" isn't defined completely`, classType.Name)))
+			}
 			a.warnDeprecatedClassUsage(classType, identifier.Token.Pos)
 			if classType.Name != identifier.Value && ident.Equal(classType.Name, identifier.Value) {
 				a.addCaseMismatchHint(identifier.Value, classType.Name, identifier.Token.Pos)

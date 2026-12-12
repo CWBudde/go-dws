@@ -587,6 +587,12 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 		return nil
 	}
 
+	// A forward declaration has no inherited TObject members yet.
+	if isMetaclass && classType.ForwardPos.IsValid() {
+		a.addCompilerStop(NewAccessibleMemberError(expr.Member.Pos(), expr.Member.Value, objectType.String()))
+		return nil
+	}
+
 	// Helpers can override built-in TObject members and can also provide class
 	// members when accessed through a metaclass value (TType.HelperMember).
 	helperLookupType := objectType

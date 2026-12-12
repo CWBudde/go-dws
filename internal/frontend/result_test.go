@@ -986,6 +986,7 @@ func TestSortDiagnostics_DeferredClassIncompleteComesLast(t *testing.T) {
 	diags := []Diagnostic{
 		{
 			Message:  `Class "TMyClass" isn't defined completely`,
+			Code:     string(semantic.ErrorClassForward),
 			Phase:    PhaseSemantic,
 			Line:     3,
 			Column:   1,

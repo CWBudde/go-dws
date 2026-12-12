@@ -56,6 +56,9 @@ func (a *Analyzer) localMethodOwner(name string) bool {
 
 // A unit interface makes forward implicit even for external routines.
 func (a *Analyzer) registerRoutineHeader(decl *ast.FunctionDecl, unitInterface bool) ([]types.Type, types.Type, bool) {
+	if decl.Name != nil && decl.ClassName == nil && !decl.IsHelper {
+		a.checkSpecialName(decl.Name.Value, decl.Name.Pos())
+	}
 	if pos := decl.ForwardPos; pos.IsValid() {
 		if unitInterface {
 			a.addHintAt(pos, `"forward" is implicit here [line: %d, column: %d]`, pos.Line, pos.Column)
