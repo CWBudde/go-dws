@@ -30,6 +30,17 @@ func (a *Analyzer) evaluateConstant(expr ast.Expression) (interface{}, error) {
 	}
 
 	switch e := expr.(type) {
+	case *ast.MemberAccessExpression:
+		if a.helperReceiverIsTypeReference(e.Object) {
+			receiver := a.semanticInfo.GetResolvedType(e.Object)
+			if helper, _ := a.hasHelperClassConst(receiver, e.Member.Value); helper != nil {
+				if value, ok := helper.ClassConsts[pkgident.Normalize(e.Member.Value)]; ok {
+					return value, nil
+				}
+			}
+		}
+		return nil, fmt.Errorf("member is not a compile-time constant")
+
 	case *ast.GroupedExpression:
 		// The parser keeps grouping around names, e.g. const B = (A);
 		return a.evaluateConstant(e.Expression)

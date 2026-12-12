@@ -291,3 +291,23 @@ The three gains raised BuildScripts to 36/49 and the overall results to
 BuildScripts runs in each harness matched by name. The full Go suite passed,
 as did race tests and vet for five affected packages. Lint found no issues on
 changed lines.
+
+## 2026-12-12 — Imported helper constants (PLAN 1.6 and 5.2a)
+
+`HelperUser.pas` failed at line 6 because the importing analyzer lacked
+`HelperLib`'s public helper. Registering it exposed a second failure during
+constant evaluation. The helper now retains the declared type and the value
+folded in its original scope. Both the block constant and the class constant
+can read `TMyArray.Hello`, and `helper_test4` prints `Hello`.
+
+Embedding tests also cover an Integer helper whose String constant depends
+on a unit constant, mixed-case access and string concatenation. Private
+helpers, ordinary transitive imports and imports after a routine declaration
+remain unavailable in that routine's source scope.
+
+Both complete comparisons gained only `BuildScripts/helper_test4`. Twelve
+more BuildScripts runs in each harness agreed on the 12 remaining failures.
+The floor rose to 37/49, bringing the totals to 1,588/1,795 in scope and
+1,588/2,014 across the full corpus. The full Go suite passed. Vet and race
+tests passed for semantic analysis, types and the embedding API. Lint
+reported zero issues on changed lines.

@@ -468,7 +468,7 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 			return helperClassVar
 		}
 		if _, helperConst := a.hasHelperClassConst(objectType, memberName); helperConst != nil {
-			return objectType
+			return helperConst
 		}
 
 		a.addCompilerStop(NewAccessibleMemberError(expr.Member.Token.Pos, expr.Member.Value, objectType.String()))
@@ -553,12 +553,8 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 			return helperClassVar
 		}
 
-		_, helperConst := a.hasHelperClassConst(objectType, memberName)
-		if helperConst != nil {
-			if _, isEnum := objectTypeResolved.(*types.EnumType); isEnum {
-				return objectType
-			}
-			return objectType
+		if _, helperConst := a.hasHelperClassConst(objectType, memberName); helperConst != nil {
+			return helperConst
 		}
 
 		if enumType, isEnum := objectTypeResolved.(*types.EnumType); isEnum {
@@ -625,7 +621,7 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 		return helperClassVar
 	}
 	if _, helperConst := a.hasHelperClassConst(helperLookupType, memberName); helperConst != nil {
-		return helperLookupType
+		return helperConst
 	}
 
 	// Handle built-in properties on all objects (inherited from TObject).

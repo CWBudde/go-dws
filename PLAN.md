@@ -8,29 +8,28 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Trace imported helper constants (1.6, 5.2a).** In `helper_test4`,
-   `HelperUser.pas` fails at the first `TMyArray.Hello` (line 6, column 27).
-   Check what `HelperLib` exports and whether both constant expressions can
-   use the helper on the named array type.
+1. **Preserve unit diagnostics (5.2a).** In `use_unfinished_directive`, the
+   registry replaces the positioned switch diagnostic with a load error.
+   Preserve its filename and order before the driver's unknown `!` at line 5.
 2. **Check overload visibility (3.3).** Compare the remaining `meth_overload_simple`
    and `meth_private_public` cases with the passing hiding and override controls.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,587 of 1,795** scored in-scope fixtures, with 208 failures
+Both runners agree on **1,588 of 1,795** scored in-scope fixtures, with 207 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 130 new passes since the trailing comma fix and no lost passes.
+found 131 new passes since the trailing comma fix and no lost passes.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
 | FailureScripts | 423 / 529 | 54 | 106 |
-| BuildScripts | 36 / 49 | 9 | 13 |
+| BuildScripts | 37 / 49 | 8 | 12 |
 | Memory | 7 / 13 | 5 | 6 |
 | ArrayPass | 108 / 115 | 0 | 7 |
 | SimpleScripts | 402 / 443 | 0 | 41 |
 
 Nine `*Fail` suites still have failures (4.3–4.5). They need 32 of their 35 failures
-fixed to reach 90% in each. Across all categories that means **100 additional stable
+fixed to reach 90% in each. Across all categories that means **99 additional stable
 passes** in the right suites. Exact diagnostic parity remains a separate goal.
 
 Of **141** compile-only failures, 10 differ by one line and 19 produce no diagnostics.
@@ -228,8 +227,10 @@ Pin complete diagnostic lists through `frontend.Compile`, including recovery typ
   - [ ] ⚠️ Find upstream cases that distinguish receiver ownership, ties, Variant
     ranking or common argument expectations in mixed and inherited overload sets.
     Separate target-class inheritance from the parent-helper extension.
-- [ ] Use `BuildScripts/helper_test4` (5.2a) to check imported helper availability.
-  Confirm the failing lookup before changing target selection.
+- [x] Import public helpers in declaration order. Preserve the declared type and
+  folded value of helper constants (`BuildScripts/helper_test4`, 5.2a).
+  [Visibility controls](docs/history/progress-log-2026-12.md) cover private,
+  transitive and later imports.
 - [ ] ⚠️ Measure remaining call contexts before extending argument checking.
   - Check metaclass helper targets, bare and grouped record/interface calls and
     lexical noncallable shadows against existing Result-alias behavior.
@@ -568,7 +569,7 @@ The CLI comparison below groups the first observed mismatches across the four fa
 execution suites.
 Treat the descriptions as starting points. Recheck full output after the first fix.
 
-### 5.2a BuildScripts — 13 failures
+### 5.2a BuildScripts — 12 failures
 
 - [x] Stabilize initialization and reverse finalization in `init_order1`–`5` and preserve
   `init_order6` ([verification](docs/history/progress-log-2026-12.md)).
@@ -620,7 +621,7 @@ Treat the descriptions as starting points. Recheck full output after the first f
 - [x] Isolate implementation variables per unit and execution in `implem_variable`.
   Preserve the declaring unit's private class and receiver identity for instance
   and class calls in `scope_class` ([verification](docs/history/progress-log-2026-12.md)).
-- [ ] Resolve imported helper constants in `helper_test4` (1.6).
+- [x] Resolve both uses of `TMyArray.Hello` in `helper_test4` (1.6).
 
 ### 5.2b ArrayPass — seven failures
 

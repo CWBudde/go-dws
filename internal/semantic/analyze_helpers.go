@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"slices"
 	"sort"
 
 	"github.com/cwbudde/go-dws/internal/errors"
@@ -108,14 +109,7 @@ func (a *Analyzer) analyzeHelperDecl(decl *ast.HelperDecl) {
 		a.analyzeHelperClassConst(classConst, helperType, helperName)
 	}
 
-	// Register the helper
-	// Multiple helpers can extend the same type, so we store them in a list
-	targetTypeName = ident.Normalize(targetType.String())
-	a.registerHelper(targetTypeName, helperType)
-	declaredTargetName := ident.Normalize(getTypeExpressionName(decl.ForType))
-	if declaredTargetName != "" && declaredTargetName != targetTypeName {
-		a.registerHelper(declaredTargetName, helperType)
-	}
+	a.registerDeclaredHelper(helperType, decl)
 
 	// Also register the helper type itself in the symbol table
 	// so it can be referenced by name (e.g., TStringHelper.PI)
@@ -204,11 +198,9 @@ func (a *Analyzer) getHelperType(name string) *types.HelperType {
 			return helperType
 		}
 	}
-	for _, helpers := range a.helpers {
-		for _, helper := range helpers {
-			if ident.Equal(helper.Name, name) {
-				return helper
-			}
+	for _, helper := range a.visibleHelpers(a.helperOrder) {
+		if ident.Equal(helper.Name, name) {
+			return helper
 		}
 	}
 	return nil
@@ -399,10 +391,8 @@ func (a *Analyzer) analyzeHelperMethodBodyWithOverloads(decl *ast.FunctionDecl, 
 	for name, varType := range helperType.ClassVars {
 		a.symbols.Define(name, varType, token.Position{})
 	}
-	for name, constType := range helperType.ClassConsts {
-		if typ, ok := constType.(types.Type); ok {
-			a.symbols.DefineConst(name, typ, nil, token.Position{})
-		}
+	for name, typ := range helperType.ClassConstTypes {
+		a.symbols.DefineConst(name, typ, helperType.ClassConsts[name], token.Position{})
 	}
 	a.defineHelperOverloadsInScope(helperType, visibleOverloads)
 	a.defineHelperTargetMembersInScope(helperType, decl.IsClassMethod)
@@ -831,9 +821,9 @@ func (a *Analyzer) analyzeHelperClassConst(classConst *ast.ConstDecl, helperType
 
 	constName := classConst.Name.Value
 
-	// Check for duplicate class consts. ClassConsts is keyed by the normalized
+	// Check for duplicate class consts. ClassConstTypes is keyed by the normalized
 	// name, so the lookup has to normalize too.
-	if _, exists := helperType.ClassConsts[ident.Normalize(constName)]; exists {
+	if _, exists := helperType.ClassConstTypes[ident.Normalize(constName)]; exists {
 		a.addError("%s", errors.FormatNameAlreadyExists(constName, classConst.Name.Token.Pos.Line, classConst.Name.Token.Pos.Column))
 		return
 	}
@@ -868,9 +858,22 @@ func (a *Analyzer) analyzeHelperClassConst(classConst *ast.ConstDecl, helperType
 		}
 	}
 
-	// Store the constant type
-	constNameLower := ident.Normalize(constName)
-	helperType.ClassConsts[constNameLower] = constType
+	// Fold in the declaring scope, before a unit exports its helper.
+	key := ident.Normalize(constName)
+	helperType.ClassConstTypes[key] = constType
+	if value, err := a.evaluateConstant(classConst.Value); err == nil {
+		helperType.ClassConsts[key] = value
+	}
+}
+
+// registerDeclaredHelper indexes local and imported helpers under the same
+// resolved and source target names, including named array types.
+func (a *Analyzer) registerDeclaredHelper(helper *types.HelperType, decl *ast.HelperDecl) {
+	target := ident.Normalize(helper.TargetType.String())
+	a.registerHelper(target, helper)
+	if name := ident.Normalize(getTypeExpressionName(decl.ForType)); name != "" && name != target {
+		a.registerHelper(name, helper)
+	}
 }
 
 // registerHelper records helper under key and, the first time the helper is
@@ -886,6 +889,22 @@ func (a *Analyzer) registerHelper(key string, helper *types.HelperType) {
 	}
 	a.helpers[key] = append(a.helpers[key], helper)
 	a.helperOrder = append(a.helperOrder, helper)
+}
+
+// visibleHelpers respects the import set restored for a deferred body.
+// Copy only when a later import actually needs to be hidden.
+func (a *Analyzer) visibleHelpers(helpers []*types.HelperType) []*types.HelperType {
+	if len(a.helperImports) == 0 {
+		return helpers
+	}
+	hidden := func(helper *types.HelperType) bool {
+		unit, imported := a.helperImports[helper]
+		return imported && !a.typeRegistry.activeImports[unit]
+	}
+	if !slices.ContainsFunc(helpers, hidden) {
+		return helpers
+	}
+	return slices.DeleteFunc(slices.Clone(helpers), hidden)
 }
 
 // getHelpersForType returns all helpers that extend the given type.
@@ -956,6 +975,7 @@ func (a *Analyzer) getHelpersForType(typ types.Type) []*types.HelperType {
 		}
 	}
 
+	helpers = a.visibleHelpers(helpers)
 	if recordMeta {
 		return recordMetaHelperOrder(helpers, typ)
 	}
@@ -986,7 +1006,7 @@ func (a *Analyzer) metaclassHelpersFor(classType *types.ClassType, have []*types
 	}
 
 	var candidates []candidate
-	for _, helper := range a.helperOrder {
+	for _, helper := range a.visibleHelpers(a.helperOrder) {
 		if helper == nil || helper.TargetType == nil || seen[helper] {
 			continue
 		}
@@ -1235,8 +1255,8 @@ func (a *Analyzer) hasHelperClassVar(typ types.Type, varName string) (*types.Hel
 }
 
 // hasHelperClassConst checks if any helper for the given type defines the specified class constant.
-// Returns the helper type and constant value if found.
-func (a *Analyzer) hasHelperClassConst(typ types.Type, constName string) (*types.HelperType, interface{}) {
+// Returns the owner and the type of the constant.
+func (a *Analyzer) hasHelperClassConst(typ types.Type, constName string) (*types.HelperType, types.Type) {
 	helpers := a.getHelpersForType(typ)
 	if helpers == nil {
 		return nil, nil
@@ -1246,8 +1266,12 @@ func (a *Analyzer) hasHelperClassConst(typ types.Type, constName string) (*types
 	constNameLower := ident.Normalize(constName)
 	for idx := len(helpers) - 1; idx >= 0; idx-- {
 		helper := helpers[idx]
-		if constVal, ok := helper.ClassConsts[constNameLower]; ok {
-			return helper, constVal
+		if constType, ok := helper.ClassConstTypes[constNameLower]; ok {
+			return helper, constType
+		}
+		// Synthesized enum helpers carry ordinal values of the receiver type.
+		if _, ok := helper.ClassConsts[constNameLower]; ok {
+			return helper, typ
 		}
 	}
 

@@ -13,6 +13,7 @@ type unitExport struct {
 	name              string
 	deprecatedMessage string
 	reexports         []*SymbolTable
+	helpers           []*types.HelperType
 	deprecated        bool
 }
 
@@ -85,7 +86,19 @@ func (a *Analyzer) importUnitTree(name string, symbols *SymbolTable, seen map[*S
 		}
 	}
 	a.symbols.importedParents = parents
-	a.typeRegistry.activeImports[ident.Normalize(name)] = true
+	unitKey := ident.Normalize(name)
+	if u := symbols.unitExport; u != nil && !a.typeRegistry.activeImports[unitKey] {
+		for _, helper := range u.helpers {
+			if decl, ok := helper.Decl.(*ast.HelperDecl); ok {
+				if a.helperImports == nil {
+					a.helperImports = make(map[*types.HelperType]string)
+				}
+				a.helperImports[helper] = unitKey
+				a.registerDeclaredHelper(helper, decl)
+			}
+		}
+	}
+	a.typeRegistry.activeImports[unitKey] = true
 	for enumType, elements := range symbols.enumNamespaces {
 		a.enumElements[enumType] = elements
 	}

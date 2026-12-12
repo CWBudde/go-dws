@@ -672,6 +672,7 @@ type HelperType struct {
 	Properties           map[string]*PropertyInfo
 	ClassVars            map[string]Type
 	ClassConsts          map[string]any
+	ClassConstTypes      map[string]Type
 	BuiltinMethods       map[string]string
 	// ForwardedMethods holds the normalized names of methods declared in the
 	// helper body without a body of their own; an out-of-line implementation
@@ -810,6 +811,7 @@ func NewHelperType(name string, targetType Type, isRecordHelper bool) *HelperTyp
 		Properties:           make(map[string]*PropertyInfo),
 		ClassVars:            make(map[string]Type),
 		ClassConsts:          make(map[string]interface{}),
+		ClassConstTypes:      make(map[string]Type),
 		BuiltinMethods:       make(map[string]string),
 		ForwardedMethods:     make(map[string]bool),
 		ClassMethods:         make(map[string]bool),

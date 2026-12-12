@@ -246,3 +246,53 @@ func TestEngine_UnitPartialClass(t *testing.T) {
 		t.Fatalf("expected a hidden transitive class, got %v", err)
 	}
 }
+
+func TestEngine_UnitHelperConstants(t *testing.T) {
+	testBuildDrivers(t, "helper_test4")
+	dir := t.TempDir()
+	for name, source := range map[string]string{
+		"Labels.pas": `unit Labels; interface
+const Prefix = 'unit';
+type TLabels = helper for Integer
+  class const Greeting: String = Prefix + '!';
+end;
+implementation
+type TPrivate = helper for Integer
+  class const Secret = 'hidden';
+end;
+end.`,
+		"Facade.pas": "unit Facade; interface uses Labels; implementation end.",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct{ name, source, missing string }{
+		{"direct", "uses Labels; const Msg: String = Integer.greeting + '?'; PrintLn(Msg);", ""},
+		{"private", "uses Labels; PrintLn(Integer.Secret);", "Secret"},
+		{"before import", "procedure Early; begin PrintLn(Integer.Greeting); end; uses Labels; Early;", "Greeting"},
+		{"transitive", "uses Facade; PrintLn(Integer.Greeting);", "Greeting"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			engine, err := New(WithUnitSearchPaths(dir), WithOutput(&out))
+			if err != nil {
+				t.Fatal(err)
+			}
+			program, err := engine.Compile(tc.source)
+			if tc.missing != "" {
+				if err == nil || !strings.Contains(err.Error(), `no accessible member with name "`+tc.missing+`"`) {
+					t.Fatalf("expected hidden member %s, got %v", tc.missing, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			result, err := engine.Run(program)
+			if err != nil || !result.Success || out.String() != "unit!?\n" {
+				t.Fatalf("result %v error %v got %q", result, err, out.String())
+			}
+		})
+	}
+}

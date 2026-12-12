@@ -195,6 +195,18 @@ func (a *Analyzer) publishUnitSymbols(unit *ast.UnitDeclaration, exports *Symbol
 	publicSymbols.unitExport = &unitExport{
 		name: unit.Name.Value, deprecated: unit.IsDeprecated, deprecatedMessage: unit.DeprecatedMessage,
 	}
+	// Keep declaration order and export each local helper once, even when
+	// indexed under both its named target and its underlying type.
+	seen := make(map[*types.HelperType]bool)
+	for _, helper := range a.helperOrder {
+		if helper.Decl == nil || seen[helper] {
+			continue
+		}
+		if local, ok := exports.symbols.Get(helper.Name); ok && local.Type == helper {
+			publicSymbols.unitExport.helpers = append(publicSymbols.unitExport.helpers, helper)
+			seen[helper] = true
+		}
+	}
 	if unit.IsNamespace && unit.InterfaceSection != nil {
 		for _, stmt := range unit.InterfaceSection.Statements {
 			if uses, ok := stmt.(*ast.UsesClause); ok {

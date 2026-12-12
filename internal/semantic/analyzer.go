@@ -90,6 +90,7 @@ type Analyzer struct {
 	currentRecord         *types.RecordType
 	helpers               map[string][]*types.HelperType
 	helperOrder           []*types.HelperType
+	helperImports         map[*types.HelperType]string
 	currentHelperType     *types.HelperType
 	symbols               *SymbolTable
 	forwardMethodReported map[string]bool

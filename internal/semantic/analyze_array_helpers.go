@@ -761,11 +761,11 @@ func (a *Analyzer) checkDynamicArrayOnlyHelper(arrayType *types.ArrayType, metho
 	return true
 }
 
-// arrayReceiverIsTypeReference reports whether an array helper was reached
-// through the array *type* rather than through a value of it, as in
+// helperReceiverIsTypeReference reports whether a helper was reached
+// through the *type* rather than through a value of it, as in
 // `TStrings.Add(...)`. A local of the same name shadows the type, so the symbol
 // table is consulted first.
-func (a *Analyzer) arrayReceiverIsTypeReference(object ast.Expression) bool {
+func (a *Analyzer) helperReceiverIsTypeReference(object ast.Expression) bool {
 	objIdent, ok := object.(*ast.Identifier)
 	if !ok {
 		return false
@@ -773,7 +773,8 @@ func (a *Analyzer) arrayReceiverIsTypeReference(object ast.Expression) bool {
 	if _, shadowed := a.symbols.Resolve(objIdent.Value); shadowed {
 		return false
 	}
-	return a.hasType(objIdent.Value)
+	_, err := types.TypeFromString(objIdent.Value)
+	return err == nil || a.hasType(objIdent.Value)
 }
 
 // typeOnlyArrayHelpers are the helpers answerable from the array type alone.
@@ -796,7 +797,7 @@ func (a *Analyzer) checkArrayInstanceReceiver(object ast.Expression, arrayType *
 	// Only the intrinsic helpers are restricted. A user helper's class function
 	// is *meant* to be called on the type (`TIntArray.Series(3)`), so a name the
 	// intrinsic table does not know must fall through untouched.
-	if !isBuiltinHelper || arrayType == nil || method == nil || !a.arrayReceiverIsTypeReference(object) {
+	if !isBuiltinHelper || arrayType == nil || method == nil || !a.helperReceiverIsTypeReference(object) {
 		return false
 	}
 	if typeOnlyArrayHelper(op, arrayType.IsStatic()) {

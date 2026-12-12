@@ -593,9 +593,7 @@ func (a *Analyzer) analyzeRecordFieldAccessWithExpectedType(obj ast.Expression, 
 	}
 
 	if _, constType := a.hasHelperClassConst(objType, fieldName); constType != nil {
-		if t, ok := constType.(types.Type); ok {
-			return t
-		}
+		return constType
 	}
 	if _, varType := a.hasHelperClassVar(objType, fieldName); varType != nil {
 		return varType

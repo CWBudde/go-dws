@@ -632,7 +632,12 @@ failed property reads, right-hand sides, and compound operations skip the write.
 #### go-dws Status
 - ⏸️ Class helpers
 - ⏸️ Record helpers
-- ⏸️ Type helpers
+- Public type helpers become available through a unit's `uses` clause.
+  A helper's `class const` can initialize another constant through the target
+  type, as in `const Message = TMyArray.Hello;`. The constant keeps its own
+  type and uses the values in scope where the helper was declared.
+- Private helpers and helpers from ordinary transitive dependencies stay
+  hidden. A routine declared before an import cannot use that import's helper.
 
 ---
 
