@@ -11,10 +11,10 @@
 |---|---|
 | Categories | 61 |
 | Fixtures (total) | 2041 |
-| Passed | 1588 |
-| Failed | 426 |
+| Passed | 1590 |
+| Failed | 424 |
 | Skipped (no applicable expectation) | 27 |
-| **Scored pass rate** | **79%** (1588/2014) |
+| **Scored pass rate** | **79%** (1590/2014) |
 
 ## Per-category
 
@@ -30,7 +30,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | AttributesFail | 2 | 0 | 2 | 0 | 0% |
 | AutoFormat | 10 | 0 | 0 | 10 | 0% |
 | BigInteger | 16 | 0 | 16 | 0 | 0% |
-| BuildScripts | 51 | 37 | 12 | 2 | 76% |
+| BuildScripts | 51 | 39 | 10 | 2 | 80% |
 | COMConnector | 19 | 0 | 19 | 0 | 0% |
 | COMConnectorFailure | 8 | 0 | 8 | 0 | 0% |
 | ClassesLib | 12 | 0 | 12 | 0 | 0% |

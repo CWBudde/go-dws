@@ -120,7 +120,12 @@ func (p *Parser) parseSingleConstDeclaration(isResourceStringSection bool) *ast.
 
 	// We should now be at the identifier
 	if !p.isIdentifierToken(currentToken.Type) {
-		p.addExpectedCurrent(lexer.IDENT)
+		if isResourceString {
+			// ReadResourceStringDecl stops before the orphaned initializer.
+			p.addExpectedStopCurrent(lexer.IDENT)
+		} else {
+			p.addExpectedCurrent(lexer.IDENT)
+		}
 		return nil
 	}
 

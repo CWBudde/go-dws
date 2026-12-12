@@ -8,28 +8,29 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Preserve unit diagnostics (5.2a).** In `use_unfinished_directive`, the
-   registry replaces the positioned switch diagnostic with a load error.
-   Preserve its filename and order before the driver's unknown `!` at line 5.
+1. **Separate interface and implementation dependencies (5.2a).** All ten
+   remaining BuildScripts drivers encounter cycles. Start with the illegal
+   interface loop in `circular_dependency1`, then publish interfaces before
+   checking mutually dependent implementations. Verify both import orders.
 2. **Check overload visibility (3.3).** Compare the remaining `meth_overload_simple`
    and `meth_private_public` cases with the passing hiding and override controls.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,588 of 1,795** scored in-scope fixtures, with 207 failures
+Both runners agree on **1,590 of 1,795** scored in-scope fixtures, with 205 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 131 new passes since the trailing comma fix and no lost passes.
+found 133 new passes since the trailing comma fix and no lost passes.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
 | FailureScripts | 423 / 529 | 54 | 106 |
-| BuildScripts | 37 / 49 | 8 | 12 |
+| BuildScripts | 39 / 49 | 6 | 10 |
 | Memory | 7 / 13 | 5 | 6 |
 | ArrayPass | 108 / 115 | 0 | 7 |
 | SimpleScripts | 402 / 443 | 0 | 41 |
 
 Nine `*Fail` suites still have failures (4.3–4.5). They need 32 of their 35 failures
-fixed to reach 90% in each. Across all categories that means **99 additional stable
+fixed to reach 90% in each. Across all categories that means **97 additional stable
 passes** in the right suites. Exact diagnostic parity remains a separate goal.
 
 Of **141** compile-only failures, 10 differ by one line and 19 produce no diagnostics.
@@ -569,17 +570,22 @@ The CLI comparison below groups the first observed mismatches across the four fa
 execution suites.
 Treat the descriptions as starting points. Recheck full output after the first fix.
 
-### 5.2a BuildScripts — 12 failures
+### 5.2a BuildScripts — 10 failures
 
 - [x] Stabilize initialization and reverse finalization in `init_order1`–`5` and preserve
   `init_order6` ([verification](docs/history/progress-log-2026-12.md)).
 - [x] Include the errors-only envelope in both runners for failed driver compilations
   (`ctx_main`, `scope_isolation`, commit `15a04e21`).
-- [ ] **Cycles.** Distinguish the illegal cycle in `circular_dependency1` from legal
-  dependencies in `circular_dependency2`, `circular_dependency3`, `cross_dependency1`,
-  `cross_dependency2`, `cross_dependency3`, `cross_dependency4`,
-  `helper_test2` and `helper_test3`.
-  Recheck `ImplementInWrongUnit` after loading succeeds.
+- [ ] Report the closing interface import in `circular_dependency1` at
+  `CircularC` line 5, column 6. Keep incomplete units out of the cache.
+- [ ] Publish interfaces before checking implementation imports. Exercise the
+  mutual implementation uses in `circular_dependency2` and `circular_dependency3`.
+- [ ] Resolve a public ancestor across a mixed interface/implementation cycle
+  in `cross_dependency1`–`4`. Check both import orders and each single-unit driver.
+- [ ] Recheck helper visibility in `helper_test2` and `helper_test3` once the
+  mixed cycle loads. Preserve the existing `helper_test1` and `helper_test4` passes.
+- [ ] Recheck the misplaced implementation header in `ImplementInWrongUnit`
+  once the two implementations can import each other.
 - [x] Trace direct and transitive missing units. The old loader exposed local paths
   and returned on the first failure.
 - [x] **Unit discovery.** Report direct and nested missing imports at their
@@ -611,9 +617,11 @@ Treat the descriptions as starting points. Recheck full output after the first f
   filename (`simple2`, `UnitMain`).
 - [x] Resolve public, private and builtin calls in their declaration scopes
   (`scope_to_main`, `scope_to_unit`, [verification](docs/history/progress-log-2026-12.md)).
-- [ ] **Unit diagnostics.** Recover through invalid statements and the second
-  implementation section in `sections_test`. Report the unfinished switch
-  in `use_unfinished_directive` before the driver's unknown name.
+- [x] Report misplaced statements and the second implementation section before
+  the outstanding forward in `sections_test`.
+- [x] Preserve the unfinished switch and its unit filename before the driver's
+  unknown name in `use_unfinished_directive`
+  ([recovery and cache checks](docs/history/progress-log-2026-12.md)).
 - [x] Keep grouped resource strings visible to initialization and report writes
   at the identifier in `resourcestring` ([verification](docs/history/progress-log-2026-12.md)).
 - [x] Publish the merged class when the interface declares its own continuation

@@ -3,7 +3,6 @@
 package lexer
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 	"unicode"
@@ -197,9 +196,7 @@ func (l *Lexer) processDirective() {
 		// Gated on parentActive: an unknown switch inside a dead {$IFDEF} branch is
 		// not reported (FailureScripts/switch_invalid3).
 		if parentActive {
-			l.addDirectiveDiagnostic(
-				fmt.Sprintf("Compiler switch %q unknown", strings.ToUpper(name)),
-				directiveNameColumn(startPos), SeverityError, "")
+			l.reportUnknownSwitch(name, directiveNameColumn(startPos))
 		}
 	}
 }

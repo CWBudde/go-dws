@@ -356,3 +356,69 @@ end.`
 		}
 	}
 }
+
+func TestCompile_UnitRecoveryDiagnostics(t *testing.T) {
+	dir := filepath.Join("..", "..", "testdata", "fixtures", "BuildScripts")
+	for _, name := range []string{"use_unfinished_directive", "sections_test"} {
+		t.Run(name, func(t *testing.T) {
+			read := func(ext string) string {
+				t.Helper()
+				data, err := os.ReadFile(filepath.Join(dir, name+ext))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return strings.ReplaceAll(string(data), "\r\n", "\n")
+			}
+			result := Compile(read(".dws"), filepath.Join(dir, name+".dws"), semantic.HintsLevelPedantic)
+			want := strings.TrimSuffix(strings.TrimPrefix(read(".txt"), "Errors >>>>\n"), "\n")
+			if got := strings.Join(result.DiagnosticStrings(), "\n"); got != want || !result.HasFatalDiagnostics() {
+				t.Fatalf("got %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestCompile_UnitSwitchAtImport(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "Inner.pas"), []byte("unit Inner;\ninterface\n\n\n\n{$UNKNOWN}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "Outer.pas"), []byte("unit Outer; uses Inner;"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	result := Compile("{$WARNING 'first'}\nuses Outer;\n!invalid", filepath.Join(dir, "Main.dws"), semantic.HintsLevelPedantic)
+	want := `Warning: first [line: 1, column: 3]
+Syntax Error: Compiler switch "UNKNOWN" unknown [line: 6, column: 3, file: Inner]
+Syntax Error: Unknown name "!" [line: 3, column: 1]`
+	if got := strings.Join(result.DiagnosticStrings(), "\n"); got != want || !result.HasFatalDiagnostics() {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if _, cached := result.UnitRegistry.GetCache().Get("Outer"); cached {
+		t.Fatal("cached importer of invalid unit")
+	}
+}
+
+func TestCompile_UnitRecoveryWithValidDriver(t *testing.T) {
+	dir := t.TempDir()
+	for _, tc := range []struct{ name, source, want string }{
+		{"SwitchError", "unit SwitchError; interface {$BADSWITCH}", `Compiler switch "BADSWITCH" unknown`},
+		{"Extra", "unit Extra; interface implementation implementation end.", `Unexpected section declaration "implementation"`},
+		{"Statement", "unit Statement; interface PrintLn(1); implementation end.", "Unexpected statement"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(dir, tc.name+".pas"), []byte(tc.source), 0600); err != nil {
+				t.Fatal(err)
+			}
+			result := Compile("uses "+tc.name+"; PrintLn(42);", filepath.Join(dir, "Main.dws"), semantic.HintsLevelDisabled)
+			if result.SemanticSuccessful || !result.HasFatalDiagnostics() || len(result.Diagnostics) != 1 || result.Diagnostics[0].Message != tc.want {
+				t.Fatalf("unexpected recovery result: %v", result.DiagnosticStrings())
+			}
+			if _, cached := result.UnitRegistry.GetCache().Get(tc.name); cached {
+				t.Fatal("cached unit with source errors")
+			}
+			if _, err := result.UnitRegistry.LoadUnit(tc.name, nil); err == nil {
+				t.Fatal("strict load accepted unit with source errors")
+			}
+		})
+	}
+}

@@ -311,3 +311,32 @@ The floor rose to 37/49, bringing the totals to 1,588/1,795 in scope and
 1,588/2,014 across the full corpus. The full Go suite passed. Vet and race
 tests passed for semantic analysis, types and the embedding API. Lint
 reported zero issues on changed lines.
+
+## 2026-12-12 — Recoverable unit diagnostics (PLAN 5.2a)
+
+The frontend keeps source positions for unknown unit switches, including a
+switch cut off at EOF. It emits these errors at the import, before later
+driver diagnostics. In `use_unfinished_directive` the unknown DEF switch in
+`UnfinishedDirective` precedes the unknown `!` in the main file. A nested
+import test puts the two messages on different lines in reverse numeric order.
+
+The parser diagnoses executable statements in explicit declaration sections
+and continues past a duplicate implementation header. In `sections_test`
+the six misplaced statements and the header error precede the missing
+implementation of `Stuff`. A malformed resource string still stops at the
+missing name, preserving the single diagnostic in `resourcestring2`.
+
+Strict unit loads reject recovered units. The cache excludes those units
+and their importers. Existing tests for explicit ERROR and FATAL directives,
+malformed literals and valid routine bodies still pass.
+
+The CLI reported circular dependencies for all ten remaining BuildScripts
+drivers. Only `circular_dependency1` expects an interface cycle error.
+The others need implementation imports resolved after publishing interfaces.
+
+Two complete comparisons gained only `sections_test` and
+`use_unfinished_directive`. Twelve additional BuildScripts comparisons in
+each runner matched by name. The floor is 39/49, with 1,590/1,795 passing
+in scope and 1,590/2,014 across the full corpus. The full Go suite passed.
+Vet and race tests passed for the lexer, parser, unit registry and frontend.
+Lint reported zero issues on changed lines.

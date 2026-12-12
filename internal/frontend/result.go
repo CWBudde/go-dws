@@ -111,6 +111,7 @@ type Result struct {
 	SemanticSuccessful       bool
 	deferredLexerDiagnostics []Diagnostic
 	deferredUnitForwards     []deferredUnitForwardCheck
+	unitRecovery             map[*units.Unit][]Diagnostic
 }
 
 // HasFatalDiagnostics reports whether compilation produced fatal front-end diagnostics.
@@ -350,7 +351,6 @@ func compileParsedResult(result *Result, source string, opts Options) *Result {
 	restoreStatementWarningOrder(mainDiagnostics)
 	sortDiagnostics(mainDiagnostics)
 	restoreDeclarationDiagnosticOrder(mainDiagnostics)
-	mainDiagnostics = result.mergeUnitNameHints(mainDiagnostics, opts.HintsLevel)
 	merged := make([]Diagnostic, 0, len(mainDiagnostics)+len(unitDiagnostics))
 	merged = append(merged, mainDiagnostics...)
 	merged = append(merged, unitDiagnostics...)
@@ -358,7 +358,8 @@ func compileParsedResult(result *Result, source string, opts Options) *Result {
 	sortDiagnostics(result.Diagnostics)
 	result.Diagnostics = filterDiagnostics(result.Diagnostics)
 	sortDiagnostics(result.Diagnostics)
-	result.SemanticSuccessful = err == nil && len(deferredUnitDiagnostics) == 0
+	result.Diagnostics = result.mergeUnitDiagnostics(result.Diagnostics, opts.HintsLevel)
+	result.SemanticSuccessful = err == nil && len(deferredUnitDiagnostics) == 0 && len(result.unitRecovery) == 0
 
 	return result
 }
@@ -894,7 +895,7 @@ func parserDiagnosticBlocksSemantic(err *parser.ParserError) bool {
 	}
 
 	switch err.Code {
-	case parser.ErrUnexpectedToken,
+	case parser.ErrUnexpectedToken, parser.ErrUnitSection,
 		parser.ErrMissingSemicolon,
 		parser.ErrMissingLParen,
 		parser.ErrMissingRParen,

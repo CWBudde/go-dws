@@ -906,6 +906,10 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
   Running the compiled program again starts with fresh values.
 - A private class can share its name with a public class in another unit.
   A unit that continues a partial class in its interface exports the merged class.
+- Executable statements belong in routine bodies, initialization or finalization
+  when a unit has explicit sections. The compiler reports misplaced statements
+  and repeated implementation sections, then checks for missing routine bodies.
+  Unknown compiler switches in imported units include the unit name and position.
 - Explicit `uses MyUnit as MU` aliases remain incomplete.
 
 ---

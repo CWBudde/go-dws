@@ -48,6 +48,9 @@ const (
 	// ErrUnexpectedToken indicates an unexpected token was encountered
 	ErrUnexpectedToken = "E_UNEXPECTED_TOKEN"
 
+	// ErrUnitSection identifies a misplaced statement or repeated unit section.
+	ErrUnitSection = "E_UNIT_SECTION"
+
 	// ErrMissingSemicolon indicates a missing semicolon
 	ErrMissingSemicolon = "E_MISSING_SEMICOLON"
 

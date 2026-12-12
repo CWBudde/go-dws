@@ -106,6 +106,7 @@ type Parser struct {
 	parsingLambdaParameters bool
 	parsingPostCondition    bool
 	inUnitImplementation    bool
+	inUnitDeclarations      bool
 }
 
 // ParserState is a heavyweight snapshot for speculative parsing with full backtracking.

@@ -217,9 +217,7 @@ func (l *Lexer) reportUnterminatedDirective(raw string, startPos Position) {
 	}
 
 	if _, ok := knownSwitches[normalized]; !ok {
-		l.addDirectiveDiagnostic(
-			fmt.Sprintf("Compiler switch %q unknown", strings.ToUpper(strings.TrimSpace(name))),
-			namePos, SeverityError, "")
+		l.reportUnknownSwitch(strings.TrimSpace(name), namePos)
 		return
 	}
 
@@ -317,4 +315,12 @@ func (l *Lexer) setSeveritySwitch(name string, enabled bool) {
 	case "warnings":
 		l.warningsEnabled = enabled
 	}
+}
+
+// reportUnknownSwitch keeps the switch position for both closed and truncated directives.
+func (l *Lexer) reportUnknownSwitch(name string, pos Position) {
+	l.recordDirectiveDiagnostic(LexerError{
+		Message: fmt.Sprintf("Compiler switch %q unknown", strings.ToUpper(name)),
+		Pos:     pos, Severity: SeverityError, Directive: true, UnknownSwitch: true,
+	})
 }

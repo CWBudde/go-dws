@@ -203,6 +203,8 @@ func (p *Parser) parseUsesClause() *ast.UsesClause {
 // PRE: cursor is INTERFACE
 // POST: cursor is IMPLEMENTATION, INITIALIZATION, FINALIZATION, or END
 func (p *Parser) parseInterfaceSection() *ast.BlockStatement {
+	p.inUnitDeclarations = true
+	defer func() { p.inUnitDeclarations = false }()
 	block := &ast.BlockStatement{
 		BaseNode:   ast.BaseNode{Token: p.cursor.Current()}, // 'interface' token
 		Statements: []ast.Statement{},
@@ -292,8 +294,8 @@ func (p *Parser) parseImplicitUnitSection() *ast.BlockStatement {
 // PRE: cursor is IMPLEMENTATION
 // POST: cursor is INITIALIZATION, FINALIZATION, or END
 func (p *Parser) parseImplementationSection() *ast.BlockStatement {
-	p.inUnitImplementation = true
-	defer func() { p.inUnitImplementation = false }()
+	p.inUnitImplementation, p.inUnitDeclarations = true, true
+	defer func() { p.inUnitImplementation, p.inUnitDeclarations = false, false }()
 
 	block := &ast.BlockStatement{
 		BaseNode:   ast.BaseNode{Token: p.cursor.Current()}, // 'implementation' token
@@ -318,6 +320,12 @@ func (p *Parser) parseImplementationSection() *ast.BlockStatement {
 
 		// Skip semicolons
 		if p.curTokenIs(lexer.SEMICOLON) {
+			p.nextToken()
+			continue
+		}
+
+		if p.curTokenIs(lexer.IMPLEMENTATION) {
+			p.addError(`Unexpected section declaration "implementation"`, ErrUnitSection)
 			p.nextToken()
 			continue
 		}

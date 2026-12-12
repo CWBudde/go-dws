@@ -93,10 +93,17 @@ func (r *UnitRegistry) GetUnit(name string) (*Unit, bool) {
 //   - A circular dependency is detected
 //   - A dependency cannot be loaded
 func (r *UnitRegistry) LoadUnit(name string, searchPaths []string) (*Unit, error) {
+	return r.loadUnit(name, searchPaths, false)
+}
+
+func (r *UnitRegistry) loadUnit(name string, searchPaths []string, forAnalysis bool) (*Unit, error) {
 	normalized := ident.Normalize(name)
 
 	// Check if already loaded in registry
 	if unit, exists := r.units.Get(name); exists {
+		if !forAnalysis && unit.RecoveryError != nil {
+			return nil, unit.RecoveryError
+		}
 		return unit, nil
 	}
 
@@ -136,10 +143,32 @@ func (r *UnitRegistry) LoadUnit(name string, searchPaths []string) (*Unit, error
 		return nil, fmt.Errorf("cannot load unit '%s': %w", name, err)
 	}
 
+	unit, imports, err := r.readUnit(name, filePath, forAnalysis)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.loadImports(imports, paths, unit, forAnalysis); err != nil {
+		return nil, err
+	}
+
+	// Register the unit
+	if err := r.RegisterUnit(name, unit); err != nil {
+		return nil, err
+	}
+
+	// Recovered units belong only to the failing compilation.
+	if unit.RecoveryError == nil {
+		r.cache.Put(normalized, unit, filePath)
+	}
+
+	return unit, nil
+}
+
+func (r *UnitRegistry) readUnit(name, filePath string, forAnalysis bool) (*Unit, []*ast.Identifier, error) {
 	// Read the source file
 	source, err := os.ReadFile(filePath)
 	if err != nil {
-		return nil, fmt.Errorf("cannot read unit file '%s': %w", filePath, err)
+		return nil, nil, fmt.Errorf("cannot read unit file '%s': %w", filePath, err)
 	}
 
 	// Parse the unit file
@@ -147,48 +176,29 @@ func (r *UnitRegistry) LoadUnit(name string, searchPaths []string) (*Unit, error
 	p := parser.New(l)
 	program := p.ParseProgram()
 
-	if errs := p.LexerIncludeErrors(); len(errs) > 0 {
-		return nil, fmt.Errorf("include errors in unit '%s': %v", name, errs)
-	}
-
-	// Preserve fatal directive messages even when {$FATAL} truncates the unit
-	// and the parser consequently reports missing sections. Malformed string and
-	// char constants share this channel but are not directives: they carry a
-	// source position the front end renders like any other constant diagnostic,
-	// so they are left to unit.DirectiveDiagnostics instead of being wrapped in
-	// a positionless load failure here.
-	for _, diagnostic := range p.LexerDirectiveDiagnostics() {
-		if diagnostic.Severity == lexer.SeverityError && !diagnostic.Constant {
-			return nil, fmt.Errorf("compiler directive error in unit %q: %s", name, diagnostic.Error())
-		}
-	}
-
-	// Check for parsing errors
-	if len(p.Errors()) > 0 {
-		errorMessages := make([]string, len(p.Errors()))
-		for i, err := range p.Errors() {
-			errorMessages[i] = err.Error()
-		}
-		return nil, fmt.Errorf("parse errors in unit '%s': %s", name, strings.Join(errorMessages, "; "))
+	unit := NewUnit(name, filePath)
+	if err := checkUnitSource(unit, p, forAnalysis); err != nil {
+		return nil, nil, err
 	}
 
 	// Extract the unit declaration from the program
 	// A unit file should have exactly one statement: the UnitDeclaration
 	if len(program.Statements) == 0 {
-		return nil, fmt.Errorf("unit file '%s' is empty", filePath)
+		return nil, nil, fmt.Errorf("unit file '%s' is empty", filePath)
 	}
 
 	unitDecl, ok := program.Statements[0].(*ast.UnitDeclaration)
 	if !ok {
 		// This might be a program file, not a unit file
-		return nil, fmt.Errorf("file '%s' is not a unit (expected 'unit' declaration)", filePath)
+		return nil, nil, fmt.Errorf("file '%s' is not a unit (expected 'unit' declaration)", filePath)
 	}
 
 	// Create the unit from the parsed declaration
-	unit := NewUnit(unitDecl.Name.Value, filePath)
+	unit.Name = unitDecl.Name.Value
 	unit.Declaration = unitDecl
 	unit.Source = string(source)
 	unit.DirectiveDiagnostics = p.LexerDirectiveDiagnostics()
+	unit.SectionErrors = p.Errors()
 
 	// Extract sections from the parsed AST
 	unit.InterfaceSection = unitDecl.InterfaceSection
@@ -205,19 +215,50 @@ func (r *UnitRegistry) LoadUnit(name string, searchPaths []string) (*Unit, error
 			imports = append(imports, ref)
 		}
 	}
-	if err := r.loadImports(imports, paths, unit); err != nil {
-		return nil, err
+	return unit, imports, nil
+}
+
+// checkUnitSource limits recovery to errors that leave a usable declaration tree.
+func checkUnitSource(unit *Unit, p *parser.Parser, forAnalysis bool) error {
+	name := unit.Name
+	if errs := p.LexerIncludeErrors(); len(errs) > 0 {
+		return fmt.Errorf("include errors in unit '%s': %v", name, errs)
 	}
 
-	// Register the unit
-	if err := r.RegisterUnit(name, unit); err != nil {
-		return nil, err
+	// Preserve fatal directive messages even when {$FATAL} truncates the unit
+	// and the parser consequently reports missing sections. Malformed string and
+	// char constants share this channel but are not directives: they carry a
+	// source position the front end renders like any other constant diagnostic,
+	// so they are left to unit.DirectiveDiagnostics instead of being wrapped in
+	// a positionless load failure here.
+	for _, diagnostic := range p.LexerDirectiveDiagnostics() {
+		if diagnostic.Severity != lexer.SeverityError || diagnostic.Constant {
+			continue
+		}
+		err := fmt.Errorf("compiler directive error in unit %q: %s", name, diagnostic.Error())
+		if !forAnalysis || !diagnostic.UnknownSwitch {
+			return err
+		}
+		unit.RecoveryError = err
 	}
 
-	// Add to compilation cache
-	r.cache.Put(normalized, unit, filePath)
+	// Misplaced statements and duplicate sections leave the declarations
+	// intact, so the frontend can still check outstanding forwards.
+	if errs := p.Errors(); len(errs) != 0 {
+		messages := make([]string, len(errs))
+		recoverable := forAnalysis
+		for i, err := range errs {
+			messages[i] = err.Error()
+			recoverable = recoverable && err.Code == parser.ErrUnitSection
+		}
+		err := fmt.Errorf("parse errors in unit '%s': %s", name, strings.Join(messages, "; "))
+		if !recoverable {
+			return err
+		}
+		unit.RecoveryError = err
+	}
 
-	return unit, nil
+	return nil
 }
 
 // MissingImport identifies an unresolved reference in a program or unit.
@@ -238,19 +279,22 @@ func (m MissingImports) Error() string {
 	return strings.Join(messages, ", ")
 }
 
-// LoadImports loads program imports, continuing past absent units only.
+// LoadImports loads program imports for frontend analysis, retaining recoverable diagnostics.
 func (r *UnitRegistry) LoadImports(imports []*ast.Identifier) error {
-	return r.loadImports(imports, nil, nil)
+	return r.loadImports(imports, nil, nil, true)
 }
 
-func (r *UnitRegistry) loadImports(imports []*ast.Identifier, paths []string, owner *Unit) error {
+func (r *UnitRegistry) loadImports(imports []*ast.Identifier, paths []string, owner *Unit, forAnalysis bool) error {
 	var missing MissingImports
 	for _, ref := range imports {
-		_, err := r.LoadUnit(ref.Value, paths)
+		dep, err := r.loadUnit(ref.Value, paths, forAnalysis)
 		var nested MissingImports
 		switch {
 		case err == nil:
-			continue
+			// A strict load cannot reuse an importer of a recovered unit either.
+			if owner != nil && dep.RecoveryError != nil {
+				owner.RecoveryError = fmt.Errorf("failed to load dependency '%s' for unit '%s': %w", ref.Value, owner.Name, dep.RecoveryError)
+			}
 		case errors.As(err, &nested):
 			missing = append(missing, nested...)
 		case errors.Is(err, errUnitNotFound):

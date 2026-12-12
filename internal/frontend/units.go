@@ -8,6 +8,7 @@ import (
 
 	dwserrors "github.com/cwbudde/go-dws/internal/errors"
 	"github.com/cwbudde/go-dws/internal/generics"
+	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/internal/semantic"
 	"github.com/cwbudde/go-dws/internal/units"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -111,8 +112,13 @@ func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) err
 		unit, _ := registry.GetUnit(name)
 		directives := filterSourceHints(lexerDiagnostics(unit.DirectiveDiagnostics, false), opts.HintsLevel)
 		setDiagnosticSource(directives, unit.FilePath)
-		for _, diagnostic := range directives {
-			if diagnostic.Fatal {
+		recovering := len(unit.SectionErrors) != 0
+		for _, diagnostic := range unit.DirectiveDiagnostics {
+			if diagnostic.UnknownSwitch {
+				recovering = true
+				continue
+			}
+			if diagnostic.Constant && diagnostic.Severity == lexer.SeverityError {
 				result.Diagnostics = append(result.Diagnostics, directives...)
 				return fmt.Errorf("compiler directive error in unit %q", name)
 			}
@@ -136,13 +142,13 @@ func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) err
 		diagnostics := semanticDiagnostics(unitAnalyzer)
 		for i := range diagnostics {
 			diag := &diagnostics[i]
-			if diag.Severity == SeverityHint && diag.Line > 0 && strings.HasSuffix(diag.Rendered, "]") {
+			if !recovering && diag.Severity == SeverityHint && diag.Line > 0 && strings.HasSuffix(diag.Rendered, "]") {
 				diag.Rendered = strings.TrimSuffix(diag.Rendered, "]") + ", file: " + unit.Name + "]"
 			}
 		}
-		// A unit that loaded has no parser errors, so its stops come from the
-		// analyzer. Cut the unit's own directive diagnostics at the earliest one,
-		// as reachedLexerDiagnostics does for the main file's parser stops.
+		// Section errors preserve the declaration tree and do not stop the
+		// compiler. A semantic stop still cuts later messages in this file.
+		directives = append(directives, parserDiagnostics(unit.SectionErrors)...)
 		unitDiagnostics := dropDiagnosticsAfterStop(append(directives, diagnostics...))
 		setDiagnosticSource(unitDiagnostics, unit.FilePath)
 		if len(indexStops) != 0 {
@@ -150,7 +156,15 @@ func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) err
 				analyzer: unitAnalyzer, source: unit.FilePath, diagnosticCount: len(diagnostics),
 			})
 		}
-		result.Diagnostics = append(result.Diagnostics, unitDiagnostics...)
+		if recovering {
+			if result.unitRecovery == nil {
+				result.unitRecovery = make(map[*units.Unit][]Diagnostic)
+			}
+			sortDiagnostics(unitDiagnostics)
+			result.unitRecovery[unit] = unitDiagnostics
+		} else {
+			result.Diagnostics = append(result.Diagnostics, unitDiagnostics...)
+		}
 		if err != nil {
 			fatal := false
 			for _, diagnostic := range diagnostics {
@@ -172,11 +186,11 @@ func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) err
 	return nil
 }
 
-// mergeUnitNameHints reads imports in source order. The first uses spelling,
+// mergeUnitDiagnostics reads imports in source order. The first uses spelling,
 // including a transitive import, supplies the logical filename in DWScript.
-// A unit's declaration position is local to that file, so insert the hint at
-// the triggering import before combining diagnostics from unrelated sources.
-func (r *Result) mergeUnitNameHints(main []Diagnostic, level semantic.HintsLevel) []Diagnostic {
+// A unit's declaration position is local to that file, so insert case hints and
+// recovered source errors at the import after sorting within each source.
+func (r *Result) mergeUnitDiagnostics(main []Diagnostic, level semantic.HintsLevel) []Diagnostic {
 	if r.UnitRegistry == nil {
 		return main
 	}
@@ -189,19 +203,15 @@ func (r *Result) mergeUnitNameHints(main []Diagnostic, level semantic.HintsLevel
 			return
 		}
 		seen[unit] = true
-		if name != unit.Name && ident.Equal(name, unit.Name) {
-			pos := unit.Declaration.Name.Pos()
-			if pos.Hints != token.HintLevelDisabled && (pos.Hints != token.HintLevelDefault || level != semantic.HintsLevelDisabled) {
-				const message = "Unit name case does not match file name"
-				merged = append(merged, Diagnostic{
-					Message: message, Phase: PhaseSemantic, Severity: SeverityHint,
-					Rendered: fmt.Sprintf("Hint: %s [line: %d, column: %d, file: %s]", message, pos.Line, pos.Column, name),
-					Line:     pos.Line, Column: pos.Column, sourceFile: &unit.FilePath,
-				})
-			}
-		}
+		merged = appendUnitCaseHint(merged, unit, name, level)
 		for _, dep := range unit.Uses {
 			visit(dep)
+		}
+		for _, diag := range r.unitRecovery[unit] {
+			if rendered := diag.Render(); diag.Line > 0 && strings.HasSuffix(rendered, "]") {
+				diag.Rendered = strings.TrimSuffix(rendered, "]") + ", file: " + name + "]"
+			}
+			merged = append(merged, diag)
 		}
 	}
 	for _, ref := range units.ProgramImports(r.Program) {
@@ -215,4 +225,20 @@ func (r *Result) mergeUnitNameHints(main []Diagnostic, level semantic.HintsLevel
 		visit(ref.Value)
 	}
 	return append(merged, main...)
+}
+
+func appendUnitCaseHint(diags []Diagnostic, unit *units.Unit, name string, level semantic.HintsLevel) []Diagnostic {
+	if name == unit.Name || !ident.Equal(name, unit.Name) {
+		return diags
+	}
+	pos := unit.Declaration.Name.Pos()
+	if pos.Hints == token.HintLevelDisabled || (pos.Hints == token.HintLevelDefault && level == semantic.HintsLevelDisabled) {
+		return diags
+	}
+	const message = "Unit name case does not match file name"
+	return append(diags, Diagnostic{
+		Message: message, Phase: PhaseSemantic, Severity: SeverityHint,
+		Rendered: fmt.Sprintf("Hint: %s [line: %d, column: %d, file: %s]", message, pos.Line, pos.Column, name),
+		Line:     pos.Line, Column: pos.Column, sourceFile: &unit.FilePath,
+	})
 }

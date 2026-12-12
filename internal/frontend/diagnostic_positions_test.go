@@ -6,7 +6,7 @@ func TestCompile_DiagnosticPositions(t *testing.T) {
 	for _, name := range []string{
 		"property_error7", "property_read1",
 		"record_recursive2", "record_recursive1",
-		"resourcestring1", "resourcestring3",
+		"resourcestring1", "resourcestring2", "resourcestring3",
 		"../InnerClassesFail/sub_outside_scope",
 	} {
 		t.Run(name, func(t *testing.T) {

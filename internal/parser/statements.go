@@ -92,6 +92,22 @@ func (p *Parser) parseStatementInContext(context routineDeclarationContext) ast.
 	p.pendingTypeDecls = nil
 	startToken := p.cursor.Current()
 
+	// ReadStatement diagnoses each executable statement at unit level,
+	// including statements inside a misplaced BEGIN block. Routine bodies
+	// and declaration initializers have their own execution context.
+	if p.inUnitDeclarations {
+		switch startToken.Type {
+		case lexer.TYPE, lexer.PROCEDURE, lexer.FUNCTION, lexer.METHOD, lexer.CLASS,
+			lexer.CONSTRUCTOR, lexer.DESTRUCTOR, lexer.USES, lexer.VAR, lexer.CONST,
+			lexer.RESOURCESTRING, lexer.OPERATOR:
+			p.inUnitDeclarations = false
+			defer func() { p.inUnitDeclarations = true }()
+		case lexer.SEMICOLON:
+		default:
+			p.addError("Unexpected statement", ErrUnitSection)
+		}
+	}
+
 	var stmt ast.Statement
 	if context == unitInterfaceRoutineDeclaration &&
 		(startToken.Type == lexer.FUNCTION || startToken.Type == lexer.PROCEDURE) {
@@ -137,6 +153,10 @@ func (p *Parser) parseStatementInner() ast.Statement {
 		// A statement was required (e.g. after DO), but no body follows.
 		anchor := p.anchorFor(currentToken)
 		p.recordStop(NewParserError(anchor.Pos, anchor.Length(), "End of block expected", ErrMissingEnd))
+		return nil
+
+	case lexer.EXCLAMATION:
+		p.recordStop(NewParserError(currentToken.Pos, currentToken.Length(), `Unknown name "!"`, ErrUnexpectedToken))
 		return nil
 
 	case lexer.BEGIN:

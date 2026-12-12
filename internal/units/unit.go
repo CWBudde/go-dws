@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/lexer"
+	"github.com/cwbudde/go-dws/internal/parser"
 	"github.com/cwbudde/go-dws/internal/semantic"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
@@ -36,6 +37,10 @@ import (
 type Unit struct {
 	// DirectiveDiagnostics retains lexer messages for the shared compile frontend.
 	DirectiveDiagnostics []lexer.LexerError
+	// SectionErrors retain recoverable errors for the compile frontend.
+	SectionErrors []*parser.ParserError
+	// RecoveryError prevents a strict load from reusing a unit kept only for analysis.
+	RecoveryError error
 	// Declaration and Source preserve the exact parsed input for semantic analysis.
 	Declaration *ast.UnitDeclaration
 	Source      string
