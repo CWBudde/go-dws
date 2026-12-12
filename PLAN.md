@@ -8,20 +8,21 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-**Revisit the static property stop (2.1).** The pinned compiler reports a
-field error and then stops at the property access in `static_methods`.
-Check reads and writes, including the ordinary class method control.
+**Complete include expressions (5.2c).** The Delphi harness supplies a
+logical filename separately from the main module name. Preserve physical
+paths for include resolution and diagnostics. Check both runners against
+the complete `include_expr` output.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,783 of 1,795** scored in-scope fixtures, with 12 failures
+Both runners agree on **1,784 of 1,795** scored in-scope fixtures, with 11 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 326 new passes since the trailing comma fix and no lost passes.
-The combined pass rate is 99.3%. Only LambdaFail remains below 90%.
+found 327 new passes since the trailing comma fix and no lost passes.
+The combined pass rate is 99.4%. Only LambdaFail remains below 90%.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 525 / 529 | 0 | 4 |
+| FailureScripts | 526 / 529 | 0 | 3 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | [Memory](docs/history/progress-log-2026-12.md#memory-fixture-host) | 13 / 13 | 0 | 0 |
 | LambdaFail | 1 / 6 | 5 | 5 |
@@ -32,12 +33,12 @@ LambdaFail needs all five remaining passes to reach 90%. These tests conflict
 with supported language extensions (4.5). Keep them scored while the
 compatibility policy stands. Exact diagnostic parity remains a separate goal.
 
-Of **9** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
+Of **8** compile-only failures, 2 differ by one line and 4 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
-All nine remaining compile-only cases are tracked as compatibility decisions
-in 2.1, 4.2, 4.4 and 4.5. The three execution failures are tracked in 5.2c.
-Keep all twelve scored while working on the measured member calls.
+All eight remaining compile-only cases are tracked as compatibility decisions
+in 4.2, 4.4 and 4.5. The three execution failures are tracked in 5.2c.
+Keep all eleven scored.
 
 ### v1.0 goals and completion rules
 
@@ -229,8 +230,8 @@ Measured yield was **10 stable gains** and one variable result.
 Design, current mechanisms and broader unmeasured targets:
 [`compile-stops.md`](docs/architecture/compile-stops.md). Shipped behavior and verification:
 [October progress log](docs/history/progress-log-2026-10.md#2026-10-10--retained-try-and-class-header-checks-plan-21).
-`static_methods` remains a [known divergence](docs/decisions/known-divergences.md#fixtures-that-cannot-pass-as-written);
-former tails without fixture demand remain parked there.
+The [static property stop](docs/history/progress-log-2026-12.md#static-property-stop)
+closes `static_methods`. Other cases without fixture demand remain parked.
 
 ### 2.2 Property-access consolidation — completed 2026-12-12
 
@@ -548,13 +549,23 @@ Both runners pass all 115 fixtures. [Grouped assignment targets and indexed
 getters](docs/history/progress-log-2026-12.md#property-writers-and-grouped-receivers)
 close `array_properties2`. See also [array appends and helper receivers](docs/history/progress-log-2026-12.md#array-appends-and-helper-receivers).
 
-### 5.2c SimpleScripts — active fixes completed 2026-12-12
+### 5.2c SimpleScripts — include expressions
 
 Both runners pass 440 of 443. The [last four fixes](docs/history/progress-log-2026-12.md#variant-conversions-equality-and-nil-accessors)
 cover `variants_casts`, `variants_is_bool`, `variants_strict` and
 `ifthenelse_optimize2`. The [known divergences](docs/decisions/known-divergences.md#fixtures-that-cannot-pass-as-written)
 remain scored. Keep `for_in_str` and `for_in_str2` parked under the string
-encoding decision. Revisit `include_expr` if the harness normalizes paths.
+encoding decision.
+
+- [x] [Expand line and clock macros](internal/lexer/include_macros.go).
+  `%LINE%` produces a string, `%LINENUM%` an integer and `%DATE%` the
+  compilation date. [Tests](internal/lexer/include_macros_test.go) cover
+  line numbers in included files.
+- [ ] Supply the harness's logical filename for `%MAINFILE%`. Expand
+  `%FILE%` to `*MainModule*` or the current include name.
+  Keep diagnostic and resolver paths separate.
+- [ ] Resolve `%FUNCTION%` in the enclosing routine, including qualified
+  methods and the main program. Verify both runners without rewriting output.
 
 ### 5.2d Memory — complete
 

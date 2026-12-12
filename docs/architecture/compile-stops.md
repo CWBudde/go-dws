@@ -293,7 +293,7 @@ preserve them.
 | `FailureScripts/array_of_proc2` | Must keep passing | Passes: the array-element stop cuts at its `Cursor` (§2.3) |
 | `FailureScripts/try_except1` | Reached handler type check before missing `END` | Passes |
 | `FailureScripts/class_error4` | Reached interface check before missing `)` | Passes |
-| `FailureScripts/static_methods` | Known divergence, not a target | Upstream omits its own `{$FATAL}` line (`docs/decisions/known-divergences.md`) |
+| `FailureScripts/static_methods` | Static method without Self | Passes. The field error recovers, then the implicit property stops compilation before `{$FATAL}` |
 
 Run `--classify` after each step, and move the newly isolated first-diagnostic gaps into
 Phase 1 or Phase 4.

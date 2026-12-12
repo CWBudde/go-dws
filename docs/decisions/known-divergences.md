@@ -9,10 +9,13 @@ libraries, COM, databases, …) are in [`out-of-scope.md`](out-of-scope.md); the
 
 | Fixture | Why | Reopen when |
 | --- | --- | --- |
-| `SimpleScripts/include_expr` (`{$I %FILE%}` value substitution) | The expected output hardcodes the Delphi runner's paths (`Test\include_expr.pas`, `*MainModule*`), and neither runner normalizes paths. `%FUNCTION%` is not knowable at lex time. | The harness normalizes paths. |
 | `SimpleScripts/for_in_str`, `for_in_str2` | UTF-16 surrogate iteration; go-dws strings are UTF-8. See [`string-encoding.md`](string-encoding.md). | Never, by design. |
 | `Memory/*` leak assertions | Upstream checks `exec.ObjectCount = 0` and external-object counts, i.e. DWScript's reference counting, at a point where Go's GC has not necessarily run. Only "compiles and prints nothing" is portable. | Never, by design. |
-| `FailureScripts/static_methods` | Upstream's expectation omits the `Compile Error` line although `{$FATAL}` is present. The only difference from the three cases that do report it is that its `{$FATAL}` is not at column 1 — a 5/5 correlation with no plausible mechanism, so it is not encoded. | The upstream emit site explains it. |
+
+The [static property stop](../history/progress-log-2026-12.md#static-property-stop)
+resolved `static_methods`. The Delphi harness supplies a logical filename
+in `testdata/fixtures/UScriptTests.pas` (lines 151 and 200), so `include_expr`
+is now actionable in [§5.2c](../../PLAN.md#52c-simplescripts--include-expressions).
 
 ## Supported extensions
 
