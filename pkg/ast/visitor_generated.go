@@ -731,6 +731,9 @@ func walkImplementsExpression(n *ImplementsExpression, v Visitor) {
 	if n.TargetType != nil {
 		Walk(v, n.TargetType)
 	}
+	if n.Right != nil {
+		Walk(v, n.Right)
+	}
 }
 
 // walkIndexExpression walks an IndexExpression node

@@ -73,7 +73,7 @@ func TestCompile_DeferredOverrideErrorPrecedesBody(t *testing.T) {
 		t.Run(body, func(t *testing.T) {
 			source := "type TChild = class(TBase)\n procedure M; override;\n begin\n  " + body +
 				"\n end;\nend;\ntype TBase = class\n procedure M; begin end;\nend;"
-			want := []string{"method 'M' marked as override, but parent method is not virtual"}
+			want := []string{`Syntax Error: Inherited method "M" isn't virtual. "override" not applicable [line: 2, column: 12]`}
 			if body == "while True do ;" {
 				want = append(want, "Warning: Infinite loop [line: 4, column: 3]")
 			}

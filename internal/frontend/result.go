@@ -541,10 +541,10 @@ func setDiagnosticSource(diags []Diagnostic, filename string) {
 }
 
 // These checks report an earlier name after reading a potentially multiline
-// argument list or enum initializer. Keep their semantic emission order.
+// argument list, operand or enum initializer. Keep their semantic emission order.
 func followsMultilineChildren(d Diagnostic) bool {
 	switch semantic.SemanticErrorType(d.Code) {
-	case semantic.ErrorArgumentCount, semantic.ErrorVarArgument, semantic.ErrorRedeclaration:
+	case semantic.ErrorArgumentCount, semantic.ErrorVarArgument, semantic.ErrorRedeclaration, semantic.ErrorTypeMismatch:
 		return d.afterChildren
 	default:
 		return false

@@ -379,30 +379,31 @@ func (a *Analyzer) updateClassFlags(classType *types.ClassType, decl *ast.ClassD
 	}
 }
 
+// hasExternalRoot follows ExternalRoot after inheritance cycles have been rejected.
+func hasExternalRoot(class *types.ClassType) bool {
+	for ; class != nil; class = class.Parent {
+		if class.IsExternal {
+			return true
+		}
+	}
+	return false
+}
+
+// A script subclass of an external class loses overload support and
+// passes that restriction down to all descendants (TClassSymbol.InheritFrom).
+func allowsMethodOverloads(class *types.ClassType) bool {
+	for class != nil && class.IsExternal {
+		class = class.Parent
+	}
+	return !hasExternalRoot(class)
+}
+
 // validateClassInheritance checks for valid inheritance rules (e.g., external, circular).
 func (a *Analyzer) validateClassInheritance(
 	classType *types.ClassType,
 	parentClass *types.ClassType,
 	decl *ast.ClassDecl,
-	className string,
 ) bool {
-	// Validate external class inheritance rules.
-	if classType.IsExternal {
-		if parentClass != nil && !parentClass.IsExternal {
-			pos := decl.AncestryEndPos
-			if !pos.IsValid() {
-				pos = decl.PartialHintPos
-			}
-			a.addStructuredError(NewInheritanceError(pos, "External classes must inherit from an external class or Object"))
-		}
-	} else {
-		if parentClass != nil && parentClass.IsExternal {
-			a.addError("non-external class '%s' cannot inherit from external class '%s' at %s",
-				className, parentClass.Name, decl.Token.Pos.String())
-			return false
-		}
-	}
-
 	if classType.IsStatic && parentClass != nil && !parentClass.IsStatic && !ident.Equal(parentClass.Name, "TObject") {
 		pos := decl.Token.Pos
 		if decl.Parent != nil {
@@ -423,6 +424,14 @@ func (a *Analyzer) validateClassInheritance(
 		}
 		a.addStructuredError(NewInheritanceError(pos, fmt.Sprintf(`Class "%s" isn't defined completely`, parentClass.Name)))
 		return false
+	}
+
+	if classType.IsExternal && parentClass != nil && !hasExternalRoot(parentClass) {
+		pos := decl.AncestryEndPos
+		if !pos.IsValid() {
+			pos = decl.PartialHintPos
+		}
+		a.addStructuredError(NewInheritanceError(pos, "External classes must inherit from an external class or Object"))
 	}
 
 	// Keep support for parents completed later in this program. If no
@@ -565,7 +574,7 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 	classType.SpecializationPos = decl.SpecializationPos
 	classType.IsDeprecated = decl.IsDeprecated
 	classType.DeprecatedMessage = decl.DeprecatedMessage
-	if !a.validateClassInheritance(classType, parentClass, decl, className) {
+	if !a.validateClassInheritance(classType, parentClass, decl) {
 		return
 	}
 	// ReadClass checks each ancestry name before reading the body. These
@@ -1169,6 +1178,9 @@ func (a *Analyzer) registerDefaultConstructor(owner *types.ClassType, method *as
 
 // analyzeMethodDecl analyzes a method declaration within a class.
 func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.ClassType) {
+	if method.IsOverload && method.ClassName == nil && !allowsMethodOverloads(classType) {
+		a.addOverloadDeclarationError(method.Token.Pos, "Overload not allowed")
+	}
 	a.checkPrivateVirtualMethod(method)
 	a.addCallConventionHint(method)
 	if method.IsStatic && !method.IsClassMethod {

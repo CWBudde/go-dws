@@ -289,8 +289,10 @@ func (ge *GroupedExpression) String() string {
 // Used primarily in set literals to specify a range of enum values.
 // Example: [A..C] or [one..five]
 type RangeExpression struct {
-	Start    Expression
-	RangeEnd Expression
+	// AfterBoundPos is the next token after an array constructor's upper bound.
+	AfterBoundPos token.Position
+	Start         Expression
+	RangeEnd      Expression
 	BaseNode
 }
 
@@ -464,6 +466,7 @@ func (ae *AsExpression) String() string {
 type ImplementsExpression struct {
 	Left       Expression
 	TargetType TypeExpression
+	Right      Expression // Value operand when the target is not a type name.
 	BaseNode
 }
 
@@ -472,13 +475,16 @@ func (ie *ImplementsExpression) expressionNode() {}
 // Pos returns the start position from the Left expression.
 func (ie *ImplementsExpression) Pos() token.Position { return ie.Left.Pos() }
 
-// End returns the end position, preferring TargetType if EndPos not set.
+// End returns the end position, preferring TargetType or Right if EndPos not set.
 func (ie *ImplementsExpression) End() token.Position {
 	if ie.EndPos.Line != 0 {
 		return ie.EndPos
 	}
 	if ie.TargetType != nil {
 		return ie.TargetType.End()
+	}
+	if ie.Right != nil {
+		return ie.Right.End()
 	}
 	return ie.Token.Pos
 }
@@ -488,7 +494,11 @@ func (ie *ImplementsExpression) String() string {
 	out.WriteString("(")
 	out.WriteString(ie.Left.String())
 	out.WriteString(" implements ")
-	out.WriteString(ie.TargetType.String())
+	if ie.TargetType != nil {
+		out.WriteString(ie.TargetType.String())
+	} else if ie.Right != nil {
+		out.WriteString(ie.Right.String())
+	}
 	out.WriteString(")")
 	return out.String()
 }

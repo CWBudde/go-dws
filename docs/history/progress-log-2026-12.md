@@ -1392,3 +1392,41 @@ The generated AST visitor remained identical in a temporary directory.
 The CLI package exceeded the default ten-minute test timeout. The full
 suite passed with `go test -timeout 20m ./...`. Targeted race tests,
 vet on the affected packages and changed-line lint also passed.
+
+## Conditional expressions, ranges and method directives
+
+Seven FailureScripts cases now match in §4.4.
+
+- `ifthenelse_expression3` and `operator1` preserve diagnostics from the
+  [conditional branches](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L12047)
+  before an assignment or comparison fails. A missing statement `then`
+  stops after the condition. Tests cover multiline initializers and
+  assignments. The first comparison caught a regression in
+  SimpleScripts/`ifthenelse_expression4`. Explicit procedure addresses
+  remain callable values and its four calls still produce the expected output.
+- `implements_error` accepts expression targets in the parser, validates
+  both operands and retains all three empty-branch hints. The AST visitor
+  and printer handle the new operand. The evaluator skips it for a nil
+  receiver. Tests cover an interface-valued factory and its side effects.
+- `enums2` distinguishes a nonconstant initializer from a Float, including
+  a typed Float with an integer payload. The parser preserves earlier
+  elements when an invalid name stops the declaration. Boolean and
+  single-character ordinal extensions remain available.
+- `array_range1` checks both endpoints before comparing their types and
+  enforces the [1,024 distance limit](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L8026)
+  in either direction. Constant evaluation handles shifts and enum values.
+  The shift by 32 was verified on a 64-bit host only.
+- `external_overload` follows the [class inheritance rule](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L5746).
+  Script subclasses of external classes cannot declare overloads. Tests
+  cover parents declared before and after the child and a further descendant.
+- `reintroduce` checks the nearest inherited name. Invalid directives
+  leave the method prototypes available for the missing-body checks.
+  The embedding tests also require shadowing a reintroduced property or
+  its getter. That extension preserves inherited reads of the original
+  descriptor.
+
+Both runners agreed on all 27 remaining failures in 41 in-scope suites.
+No passes were lost. FailureScripts reached 519/529 and the totals are
+1,768/1,795 in scope and 1,768/2,014 overall. A fresh AST visitor matched
+the checked-in file. The full suite passed with `go test -timeout 25m ./...`.
+Targeted race tests, vet on affected packages and changed-line lint passed.

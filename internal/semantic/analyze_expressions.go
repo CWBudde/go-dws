@@ -524,47 +524,52 @@ func (a *Analyzer) analyzeAsExpression(expr *ast.AsExpression) types.Type {
 // Checks whether the object's class implements the target interface.
 // Always returns Boolean type.
 func (a *Analyzer) analyzeImplementsExpression(expr *ast.ImplementsExpression) types.Type {
-	// Analyze the left expression (the object or class being checked)
-	leftType := a.analyzeExpression(expr.Left)
-	if leftType == nil {
-		return nil
-	}
-
-	// Resolve the target type (should be an interface type)
-	targetType, err := a.resolveTypeExpression(expr.TargetType)
-	if err != nil || targetType == nil {
-		a.addError("cannot resolve target type in 'implements' expression at %s: %v", expr.Token.Pos.String(), err)
-		return nil
-	}
-
-	// Validate that target type is an interface
-	_, ok := types.GetUnderlyingType(targetType).(*types.InterfaceType)
-	if !ok {
-		a.addError("'implements' operator requires interface type, got %s at %s",
-			targetType.String(), expr.Token.Pos.String())
-		return nil
-	}
-
-	// Instances, class names and metaclass variables all support implementation
-	// checks. The evaluator resolves their runtime class metadata.
-	if leftType != types.NIL {
-		leftUnderlying := types.GetUnderlyingType(leftType)
-		switch leftUnderlying.(type) {
-		case *types.ClassType, *types.ClassOfType:
-		default:
-			a.addError("'implements' operator requires class instance or class reference, got %s at %s",
-				leftType.String(), expr.Token.Pos.String())
-			return nil
+	left := a.analyzeExpression(expr.Left)
+	if name, ok := expr.TargetType.(*ast.TypeAnnotation); ok {
+		id := &ast.Identifier{BaseNode: ast.BaseNode{Token: name.Token, EndPos: name.EndPos}, Value: name.Name}
+		if a.hasLexicalValueReceiver(id) {
+			expr.TargetType, expr.Right = nil, id
 		}
 	}
+	right := a.analyzeCastTarget(expr.TargetType, expr.Right)
 
-	// Set the expression type annotation to Boolean
-	a.semanticInfo.SetType(expr, &ast.TypeAnnotation{
-		Token: expr.Token,
-		Name:  "Boolean",
-	})
+	// ReadExpr checks the interface first and keeps the Boolean result
+	// even when both operands are invalid.
+	if _, ok := types.GetUnderlyingType(right).(*types.InterfaceType); !ok {
+		a.addStructuredError(NewGenericError(expr.Token.Pos, "Interface expected"))
+	}
+	if left != types.NIL {
+		switch types.GetUnderlyingType(left).(type) {
+		case *types.ClassType, *types.ClassOfType:
+		default:
+			a.addStructuredError(NewGenericError(expr.Token.Pos, "Object expected"))
+		}
+	}
+	return a.annotateCastResult(expr, types.BOOLEAN)
+}
 
-	return types.BOOLEAN
+// checkConditionalBranch reports a call with no result at its script
+// position. An implicit procedure call uses the token after the name.
+func (a *Analyzer) checkConditionalBranch(branch ast.Expression, typ types.Type) types.Type {
+	// Explicit addresses and returned procedure pointers are values.
+	switch branch.(type) {
+	case *ast.Identifier, *ast.MemberAccessExpression:
+		if implicitValueContextType(typ) == types.VOID {
+			typ = types.VOID
+		}
+	}
+	if typ != types.VOID {
+		return typ
+	}
+	pos := branch.Pos()
+	switch b := branch.(type) {
+	case *ast.Identifier:
+		pos = identifierLookaheadPos(b)
+	case *ast.CallExpression:
+		pos = callNamePos(b.Function, pos)
+	}
+	a.addStructuredError(NewGenericError(pos, "Expression expected"))
+	return types.VOID
 }
 
 // analyzeIfExpression analyzes an inline if-then-else conditional expression.
@@ -588,6 +593,7 @@ func (a *Analyzer) analyzeIfExpression(expr *ast.IfExpression) types.Type {
 		return nil
 	}
 
+	consequenceType = a.checkConditionalBranch(expr.Consequence, consequenceType)
 	var resultType types.Type
 
 	// Analyze alternative if present
@@ -615,6 +621,11 @@ func (a *Analyzer) analyzeIfExpression(expr *ast.IfExpression) types.Type {
 			return nil
 		}
 
+		alternativeType = a.checkConditionalBranch(expr.Alternative, alternativeType)
+		if consequenceType == types.VOID || alternativeType == types.VOID {
+			return types.VOID
+		}
+
 		// ReadIfExpr keeps the non-nil branch's type even when nil is
 		// incompatible, so subsequent expressions can still be checked.
 		switch {
@@ -629,9 +640,8 @@ func (a *Analyzer) analyzeIfExpression(expr *ast.IfExpression) types.Type {
 			a.addError("Invalid argument combination at %s", expr.Token.Pos.String())
 		}
 		if resultType == nil {
-			a.addError("incompatible types in if-then-else: %s and %s at %s",
-				consequenceType.String(), alternativeType.String(), expr.Token.Pos.String())
-			return nil
+			a.addError("Invalid argument combination at %s", expr.Token.Pos.String())
+			resultType = consequenceType
 		}
 	} else {
 		// No else clause - result type is the consequence type

@@ -28,6 +28,9 @@ func (is *IfStatement) String() string {
 
 	out.WriteString("if ")
 	out.WriteString(is.Condition.String())
+	if is.Consequence == nil { // Compiler stop while reading the condition or THEN.
+		return out.String()
+	}
 	out.WriteString(" then ")
 	out.WriteString(is.Consequence.String())
 

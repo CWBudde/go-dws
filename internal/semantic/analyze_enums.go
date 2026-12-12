@@ -76,10 +76,7 @@ func (a *Analyzer) analyzeEnumDecl(decl *ast.EnumDecl) {
 			a.addStructuredError(NewGenericError(enumValue.ValueSeparatorPos, "Flags enumerations cannot have user values"))
 		}
 		if explicit {
-			value, err := a.enumOrdinalValue(enumValue)
-			if err != nil {
-				a.addError("enum value '%s': %v", valueName, err)
-			} else if !decl.Flags {
+			if value, ok := a.enumOrdinalValue(enumValue); ok && !decl.Flags {
 				currentOrdinal = value
 			}
 		}
@@ -148,30 +145,41 @@ func (a *Analyzer) analyzeEnumDecl(decl *ast.EnumDecl) {
 
 // enumOrdinalValue re-evaluates source expressions against semantic bindings;
 // parser convenience ordinals cannot capture duplicate-preserving lookup.
-func (a *Analyzer) enumOrdinalValue(value ast.EnumValue) (int, error) {
+func (a *Analyzer) enumOrdinalValue(value ast.EnumValue) (int, bool) {
 	if value.ValueExpr == nil {
-		return *value.Value, nil
+		return *value.Value, true
 	}
-	a.analyzeExpression(value.ValueExpr)
+	typ := a.analyzeExpression(value.ValueExpr)
+	pos := value.AfterValuePos
+	if !pos.IsValid() {
+		pos = value.ValueExpr.End()
+	}
 	constant, err := a.evaluateConstant(value.ValueExpr)
 	if err != nil {
-		return 0, fmt.Errorf("must be constant: %w", err)
+		a.addStructuredError(NewGenericError(pos, "Constant expression expected"))
+		return 0, false
 	}
 	switch v := constant.(type) {
 	case int:
-		return v, nil
+		// A typed constant such as "const F: Float = 2" can retain an
+		// integer payload. ReadEnumeration checks its declared type.
+		if typ != nil && types.IsOrdinalType(typ) {
+			return v, true
+		}
+	// go-dws also accepts Boolean and single-character ordinal constants.
 	case bool:
 		if v {
-			return 1, nil
+			return 1, true
 		}
-		return 0, nil
+		return 0, true
 	case string:
 		runes := []rune(v)
 		if len(runes) == 1 {
-			return int(runes[0]), nil
+			return int(runes[0]), true
 		}
 	}
-	return 0, fmt.Errorf("must be ordinal")
+	a.addStructuredError(NewGenericError(pos, "Integer expression expected"))
+	return 0, false
 }
 
 // createEnumScopedAccessHelper creates an implicit helper for an enum type

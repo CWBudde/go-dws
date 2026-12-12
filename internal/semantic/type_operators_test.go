@@ -272,7 +272,7 @@ func TestTypeOperator_Implements_InvalidLeftOperand(t *testing.T) {
 		var n := 42;
 		var result := n implements IMyInterface;
 	`
-	expectError(t, input, "class")
+	expectError(t, input, "Object expected")
 }
 
 func TestTypeOperator_Implements_InvalidRightOperand(t *testing.T) {
@@ -283,7 +283,7 @@ func TestTypeOperator_Implements_InvalidRightOperand(t *testing.T) {
 		var obj := TBase.Create();
 		var result := obj implements TBase;
 	`
-	expectError(t, input, "interface")
+	expectError(t, input, "Interface expected")
 }
 
 func TestTypeOperator_Implements_NilObject(t *testing.T) {

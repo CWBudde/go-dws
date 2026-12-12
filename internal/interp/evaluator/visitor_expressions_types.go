@@ -167,22 +167,35 @@ func (e *Evaluator) VisitAsExpression(node *ast.AsExpression, ctx *ExecutionCont
 func (e *Evaluator) VisitImplementsExpression(node *ast.ImplementsExpression, ctx *ExecutionContext) Value {
 	// Evaluate the left expression (the object or class to check)
 	left := e.Eval(node.Left, ctx)
-	if isError(left) {
+	if isError(left) || ctx.Exception() != nil {
 		return left
 	}
 
-	// Get the target interface name from the type expression
-	targetInterfaceName := ""
-	if typeAnnotation, ok := node.TargetType.(*ast.TypeAnnotation); ok {
-		targetInterfaceName = typeAnnotation.Name
-	} else {
-		return e.newError(node, "cannot determine target interface type")
+	// A nil receiver skips evaluation of the interface operand.
+	if left == nil || runtime.KindOf(left) == runtime.KindNil {
+		return &runtime.BooleanValue{Value: false}
 	}
-
-	// Use evaluator's checkImplements helper (no adapter)
-	if target, err := e.resolveTypeName(targetInterfaceName, ctx); err == nil {
-		if iface, ok := types.GetUnderlyingType(target).(*types.InterfaceType); ok {
-			targetInterfaceName = iface.Name
+	targetInterfaceName := ""
+	if node.Right != nil {
+		value := e.Eval(node.Right, ctx)
+		if isError(value) || ctx.Exception() != nil {
+			return value
+		}
+		iface, ok := types.GetUnderlyingType(e.resolvedSemanticType(node.Right)).(*types.InterfaceType)
+		if !ok {
+			return e.newError(node, "cannot determine target interface type")
+		}
+		targetInterfaceName = iface.Name
+	} else {
+		annotation, ok := node.TargetType.(*ast.TypeAnnotation)
+		if !ok {
+			return e.newError(node, "cannot determine target interface type")
+		}
+		targetInterfaceName = annotation.Name
+		if target, err := e.resolveTypeName(targetInterfaceName, ctx); err == nil {
+			if iface, ok := types.GetUnderlyingType(target).(*types.InterfaceType); ok {
+				targetInterfaceName = iface.Name
+			}
 		}
 	}
 	result, err := e.checkImplements(left, targetInterfaceName)

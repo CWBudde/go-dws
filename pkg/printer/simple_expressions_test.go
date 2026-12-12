@@ -395,4 +395,10 @@ func TestImplementsExpression(t *testing.T) {
 	if !strings.Contains(result, "implements") || !strings.Contains(result, "IInterface") {
 		t.Errorf("Print() = %q, expected to contain 'implements' and 'IInterface'", result)
 	}
+
+	expr.TargetType = nil
+	expr.Right = &ast.Identifier{Value: "target"}
+	if got := printer.New(printer.DefaultOptions()).Print(expr); got != "obj implements target" {
+		t.Errorf("value target printed as %q", got)
+	}
 }

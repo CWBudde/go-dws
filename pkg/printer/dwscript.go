@@ -159,7 +159,11 @@ func (p *Printer) printImplementsExpression(ie *ast.ImplementsExpression) {
 	p.space()
 	p.write("implements")
 	p.space()
-	p.printDWScript(ie.TargetType)
+	if ie.TargetType != nil {
+		p.printDWScript(ie.TargetType)
+	} else {
+		p.printDWScript(ie.Right)
+	}
 }
 
 func (p *Printer) printRecordLiteral(rl *ast.RecordLiteralExpression) {
@@ -324,6 +328,9 @@ func (p *Printer) printIfStatement(is *ast.IfStatement) {
 	p.write("if")
 	p.space()
 	p.printDWScript(is.Condition)
+	if is.Consequence == nil {
+		return
+	}
 	p.space()
 	p.write("then")
 

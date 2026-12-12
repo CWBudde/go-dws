@@ -653,6 +653,25 @@ classification and malformed record boundaries remain open. Printing preserves
 successful writer grouping, including record expression accessors after reparse.
 Broader completed-routine hint ordering is still an open compile-stop task.
 
+An inline `if` needs a value from each branch. A procedure call used as a
+branch reports `Expression expected` before the enclosing assignment or
+comparison error. To select a procedure without calling it, use explicit
+addresses such as `if flag then @First else @Second`. Incompatible branch
+types report `Invalid argument combination` at the `if`. An `if` statement
+missing `then` retains errors from its condition and stops at `THEN expected`.
+
+The `implements` operator accepts an interface name or an expression of
+interface type. If both operands have the wrong type, `Interface expected`
+comes before `Object expected` at the operator. A nil receiver returns
+false without evaluating the right operand.
+
+A script subclass of an external class may declare methods, but it cannot
+mark them `overload`. That restriction passes to descendants. A method
+marked `reintroduce` must hide a virtual method. A nearer nonvirtual
+declaration hides a more distant virtual ancestor. The property extension
+also permits a method to shadow a reintroduced property or its getter.
+Invalid directives can still leave a method awaiting an implementation.
+
 When a variable declaration lacks a semicolon, hints from its initializer
 appear before the missing terminator. At end of input the error points to
 the last token. A missing semicolon before `begin`, `var` or `const` in a
@@ -792,6 +811,13 @@ With `--diagnostics=plain`, array diagnostics use DWScript's sentences and
 `Array expected`; each excess comma-separated index reports `Too many indices`
 at its comma. Constant indices outside a static array's bounds report
 `Lower bound exceeded! Index N` or `Upper bound exceeded! Index N`.
+
+Array constructor ranges require constant ordinal endpoints. Each endpoint
+is checked separately. A difference greater than 1,024 in either direction
+reports `Range is too large` at the token after the second endpoint. Enum
+initializers likewise report a nonconstant or noninteger value at the
+following separator. Boolean and single-character enum constants remain
+supported extensions.
 
 Incompatible range endpoints report
 `Range start and range stop are of incompatible types: "X" and "Y"` in array

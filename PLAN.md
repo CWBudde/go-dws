@@ -8,23 +8,22 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Check conditional expressions (4.4).** Start with `ifthenelse_expression3`.
-   Both procedure-valued branches need a diagnostic at the operand and
-   another at the assignment. Then check the nested condition in `operator1`.
-2. **Check both operands of `implements` (4.4).** In `implements_error`, a
-   string or call on the right currently derails type parsing. Preserve the
-   empty-branch hints and check the order when both operands are invalid.
+1. **Finish override checks (4.4).** In `virtual1`, distinguish routine kind,
+   class versus instance, result type and parameter list. Check the error
+   positions against the `override` token and keep the final fatal directive.
+2. **Handle final methods (4.4).** In `final`, parse the method directive,
+   validate it after `override` and preserve the restriction through inheritance.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,761 of 1,795** scored in-scope fixtures, with 34 failures
+Both runners agree on **1,768 of 1,795** scored in-scope fixtures, with 27 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 304 new passes since the trailing comma fix and no lost passes.
-The combined pass rate is 98.1%. Only LambdaFail remains below 90%.
+found 311 new passes since the trailing comma fix and no lost passes.
+The combined pass rate is 98.5%. Only LambdaFail remains below 90%.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 512 / 529 | 0 | 17 |
+| FailureScripts | 519 / 529 | 0 | 10 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | [Memory](docs/history/progress-log-2026-12.md#memory-fixture-host) | 13 / 13 | 0 | 0 |
 | LambdaFail | 1 / 6 | 5 | 5 |
@@ -35,7 +34,7 @@ LambdaFail needs all five remaining passes to reach 90%. These tests conflict
 with supported language extensions (4.5). Keep them scored while the
 compatibility policy stands. Exact diagnostic parity remains a separate goal.
 
-Of **22** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
+Of **15** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -475,12 +474,25 @@ parameters and helper names used as types.
 - [x] [Recover missing routine semicolons](docs/history/progress-log-2026-12.md#class-types-and-missing-semicolons)
   in `proc_semi_warning`. Warn at all four body starts and keep local
   declarations in scope.
-- [ ] In `ifthenelse_expression3`, report the invalid argument combination
+- [x] In `ifthenelse_expression3`, report the invalid argument combination
   at 1:10. Check the void branches on lines 5 and 7 before the assignment errors.
-- [ ] In `operator1`, report the missing expression at 4:17, invalid operands
+- [x] In `operator1`, report the missing expression at 4:17, invalid operands
   at 3:6 and missing `THEN` at 4:26 in that order.
-- [ ] In `implements_error`, check the interface operand before the object
+- [x] In `implements_error`, check the interface operand before the object
   at 6:14. Retain all three empty-branch hints.
+- [x] [Check both array range bounds](docs/history/progress-log-2026-12.md#conditional-expressions-ranges-and-method-directives)
+  in `array_range1`. Accept an endpoint distance of 1,024 in either direction.
+- [x] Report both invalid enum initializers before the missing name in
+  `enums2`. Preserve the Boolean and character extensions.
+- [x] In `external_overload`, permit the script subclass and report both the
+  prohibited overload and the missing implementation.
+- [x] In `reintroduce`, resolve the nearest inherited name and retain all five
+  unimplemented methods after the two invalid directives.
+- [ ] In `virtual1`, check the nonvirtual override at 12:17 and the four
+  overlap warnings. Match all eight signature and method-kind errors on
+  lines 30–41 before the fatal directive at 44:3.
+- [ ] In `final`, reject three uses without `override`, retain the overlap
+  warning and reject attempts to override a final method on lines 22 and 29.
 - [x] Check flag values and overflow at the enum element (`enum_scoped2`, `enum_flags_overflow`).
 - [x] Stop label checks for a void selector and report the error at `of` (`case_error6`).
 - [x] Diagnose procedural type calls and empty casts (`func_ptr2`, `invalid_cast` through

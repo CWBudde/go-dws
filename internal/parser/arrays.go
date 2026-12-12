@@ -209,6 +209,7 @@ func (p *Parser) parseArrayLiteral() ast.Expression {
 			}
 
 			rangeExpr := &ast.RangeExpression{
+				AfterBoundPos: p.cursor.Peek(1).Pos,
 				BaseNode: ast.BaseNode{
 					Token:  rangeToken,
 					EndPos: endExpr.End(),

@@ -31,6 +31,11 @@ func (a *Analyzer) evaluateConstant(expr ast.Expression) (interface{}, error) {
 
 	switch e := expr.(type) {
 	case *ast.MemberAccessExpression:
+		if e.Member != nil && pkgident.Equal(e.Member.Value, "Value") {
+			if _, enum := types.GetUnderlyingType(a.semanticInfo.GetResolvedType(e.Object)).(*types.EnumType); enum {
+				return a.evaluateConstant(e.Object)
+			}
+		}
 		if a.helperReceiverIsTypeReference(e.Object) {
 			receiver := a.semanticInfo.GetResolvedType(e.Object)
 			if helper, _ := a.hasHelperClassConst(receiver, e.Member.Value); helper != nil {
@@ -143,7 +148,7 @@ func (a *Analyzer) evaluateConstant(expr ast.Expression) (interface{}, error) {
 			// operands to float64. Use the already evaluated values so mixed
 			// expressions producing integers retain their accepted operand domain.
 			switch e.Operator {
-			case "+", "-", "*", "div", "mod":
+			case "+", "-", "*", "div", "mod", "shl", "shr", "sar":
 				return evaluateIntegerConstantBinary(e.Operator, leftInt, rightInt)
 			}
 		}
@@ -401,6 +406,14 @@ func evaluateIntegerConstantBinary(operator string, left, right int) (int, error
 			return 0, fmt.Errorf("division by zero")
 		}
 		return left / right, nil
+	case "shl", "shr", "sar":
+		if right < 0 {
+			return 0, fmt.Errorf("negative shift amount")
+		}
+		if operator == "shl" {
+			return left << uint(right), nil
+		}
+		return left >> uint(right), nil
 	case "mod":
 		if right == 0 {
 			return 0, fmt.Errorf("modulo by zero")

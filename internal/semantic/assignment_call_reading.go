@@ -201,6 +201,16 @@ func hasCallableMemberStorage(receiver types.Type, name string) bool {
 	return false
 }
 
+func (a *Analyzer) reportValuelessAssignment(pos token.Position) {
+	a.addStructuredError(&SemanticError{
+		Type:          ErrorTypeMismatch,
+		Message:       "Syntax Error: Assignment's right-side-argument has no return type",
+		Pos:           pos,
+		Severity:      SeverityError,
+		AfterChildren: true,
+	})
+}
+
 // reportAssignmentValueRecovery terminates enclosing checks once the RHS has
 // no value, and keeps pointer-target operand errors after the child's errors.
 func (a *Analyzer) reportAssignmentValueRecovery(stmt *ast.AssignmentStatement, expected, actual types.Type) bool {
@@ -218,13 +228,7 @@ func (a *Analyzer) reportAssignmentValueRecovery(stmt *ast.AssignmentStatement, 
 		return true
 	}
 	if valueless {
-		a.addStructuredError(&SemanticError{
-			Type:          ErrorTypeMismatch,
-			Message:       "Syntax Error: Assignment's right-side-argument has no return type",
-			Pos:           stmt.Token.Pos,
-			Severity:      SeverityError,
-			AfterChildren: true,
-		})
+		a.reportValuelessAssignment(stmt.Token.Pos)
 		return true
 	}
 	if pointerOperandMismatch {

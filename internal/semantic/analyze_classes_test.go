@@ -107,22 +107,8 @@ end;
 type TRegular = class(TExternal)
 end;
 `
-		analyzer, err := analyzeSource(t, input)
-		if err == nil {
-			t.Error("Expected error for non-external class inheriting from external class")
-			return
-		}
-
-		errors := analyzer.Errors()
-		found := false
-		for _, errMsg := range errors {
-			if containsString(errMsg, "external") && containsString(errMsg, "inherit") {
-				found = true
-				break
-			}
-		}
-		if !found {
-			t.Errorf("Expected error message about non-external class inheriting from external, got: %v", errors)
+		if _, err := analyzeSource(t, input); err != nil {
+			t.Fatalf("script subclass of external class: %v", err)
 		}
 	})
 }

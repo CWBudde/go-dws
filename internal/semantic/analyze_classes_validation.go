@@ -109,7 +109,7 @@ func (a *Analyzer) validateVirtualOverride(method *ast.FunctionDecl, classType *
 		// Check that parent method/constructor is virtual, override, or abstract
 		// Abstract methods are implicitly virtual and can be overridden
 		if !parentOverload.IsVirtual && !parentOverload.IsOverride && !parentOverload.IsAbstract {
-			a.addError("method '%s' marked as override, but parent method is not virtual", methodName)
+			a.addMethodDirectiveError(method, `Inherited method "%s" isn't virtual. "override" not applicable`)
 			return
 		}
 
@@ -146,10 +146,47 @@ func (a *Analyzer) validateVirtualOverride(method *ast.FunctionDecl, classType *
 		}
 	}
 
-	if a.overlapsVirtualMethod(method, classType, methodType) {
+	if method.IsReintroduce && method.ClassName == nil {
+		if !canReintroduceMethod(classType.Parent, method) {
+			a.addMethodDirectiveError(method, `Method "%s" isn't overlapping a virtual method`)
+		}
+	} else if a.overlapsVirtualMethod(method, classType, methodType) {
 		pos := method.Name.Pos()
 		a.addWarning(`Method "%s" overlaps a virtual method [line: %d, column: %d]`, methodName, pos.Line, pos.Column)
 	}
+}
+
+// A rejected directive leaves the prototype available for implementation.
+func (a *Analyzer) addMethodDirectiveError(method *ast.FunctionDecl, format string) {
+	a.addStructuredError(NewInheritanceError(method.Name.Pos(), fmt.Sprintf(format, method.Name.Value)))
+	a.recoverableRoutineErrors++
+}
+
+// ReadMethodDecl checks the nearest inherited name before overload matching.
+// A nonvirtual declaration hides a virtual method further up the hierarchy.
+func canReintroduceMethod(parent *types.ClassType, method *ast.FunctionDecl) bool {
+	for ; parent != nil; parent = parent.Parent {
+		// The property compatibility extension keeps a reintroduced
+		// descriptor and its accessor available to inherited reads.
+		if !method.IsConstructor {
+			for _, prop := range parent.Properties {
+				if prop.IsReintroduce && (ident.Equal(prop.Name, method.Name.Value) ||
+					(prop.ReadKind == types.PropAccessMethod && ident.Equal(prop.ReadSpec, method.Name.Value))) {
+					return true
+				}
+			}
+		}
+		methods := parent.GetMethodOverloads(method.Name.Value)
+		if method.IsConstructor {
+			methods = parent.GetConstructorOverloads(method.Name.Value)
+		}
+		for _, inherited := range methods {
+			if !inherited.IsSynthesized {
+				return inherited.IsVirtual || inherited.IsOverride || inherited.IsAbstract
+			}
+		}
+	}
+	return false
 }
 
 // overlapsVirtualMethod reports a declaration that hides an inherited virtual method.

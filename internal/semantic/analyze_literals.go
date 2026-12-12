@@ -312,19 +312,48 @@ func (a *Analyzer) stopArrayLiteral(lit *ast.ArrayLiteralExpression, index int, 
 	a.addCompilerStop(err)
 }
 
-// analyzeArrayRangeElement validates an ordinal range element of an array
-// constructor and returns its element type.
-func (a *Analyzer) analyzeArrayRangeElement(rangeExpr *ast.RangeExpression) types.Type {
-	startType := a.analyzeRangeBound(rangeExpr.Start)
-	endType := a.analyzeRangeBound(rangeExpr.RangeEnd)
+// ReadArrayConstantRange checks each endpoint before comparing their types.
+// The tokenizer points to the second dot, then the comma or closing bracket.
+func (a *Analyzer) analyzeArrayRangeElement(expr *ast.RangeExpression) types.Type {
+	pos := expr.AfterBoundPos
+	if !pos.IsValid() {
+		pos = expr.End()
+	}
+	first, startType := a.arrayRangeConstant(expr.Start, previousColumn(expr.Token.End()))
+	last, endType := a.arrayRangeConstant(expr.RangeEnd, pos)
 	if startType == nil || endType == nil {
 		return nil
 	}
 	if !compatibleRangeTypes(startType, endType, false) {
-		a.addStructuredError(NewRangeTypeMismatchError(rangeExpr.RangeEnd.End(), startType.String(), endType.String()))
+		a.addStructuredError(NewRangeTypeMismatchError(pos, startType.String(), endType.String()))
+		return nil
+	}
+	// cMaxArrayItemRange limits the distance in either direction. Subtract
+	// unsigned values to avoid signed overflow across the integer extremes.
+	const maxArrayItemRange = 1024
+	if uint(max(first, last))-uint(min(first, last)) > maxArrayItemRange {
+		a.addStructuredError(NewGenericError(pos, "Range is too large"))
 		return nil
 	}
 	return startType
+}
+
+func (a *Analyzer) arrayRangeConstant(expr ast.Expression, pos token.Position) (int, types.Type) {
+	typ := a.analyzeRangeBound(expr)
+	if typ == nil {
+		return 0, nil
+	}
+	switch types.GetUnderlyingType(typ).TypeKind() {
+	case "INTEGER", "ENUM", "SUBRANGE":
+		value, err := a.evaluateConstant(expr)
+		if ordinal, ok := value.(int); ok && err == nil {
+			return ordinal, typ
+		}
+		a.addStructuredError(NewGenericError(pos, "Constant expression expected"))
+	default:
+		a.addStructuredError(NewGenericError(pos, "Ordinal expression expected"))
+	}
+	return 0, nil
 }
 
 // analyzeRecordLiteral analyzes a record literal expression.
