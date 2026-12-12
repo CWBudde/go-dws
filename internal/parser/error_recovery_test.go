@@ -104,7 +104,7 @@ func TestErrorRecoveryIfStatement(t *testing.T) {
 				Print('big');
 			`,
 			expectErrors:  1,
-			errorContains: []string{"expected 'then'", "if block"},
+			errorContains: []string{"THEN expected"},
 		},
 		{
 			name: "missing condition",
@@ -126,15 +126,15 @@ func TestErrorRecoveryIfStatement(t *testing.T) {
 			errorContains: []string{},
 		},
 		{
-			name: "multiple if errors",
+			name: "missing then stops before the next if",
 			input: `
 			if x > 10
 				y := 20; // missing then
 			if z < 5 then
 			// missing statement after then
 			`,
-			expectErrors:  2,
-			errorContains: []string{"if block"},
+			expectErrors:  1,
+			errorContains: []string{"THEN expected"},
 		},
 	}
 
@@ -151,6 +151,10 @@ func TestErrorRecoveryIfStatement(t *testing.T) {
 					t.Logf("  Error: %s", err.Message)
 				}
 				return
+			}
+
+			if len(errors) > 0 && errors[0].Code == ErrMissingThen && (!errors[0].Stop || len(errors) != 1) {
+				t.Fatalf("missing THEN should stop compilation, got %v", errors)
 			}
 
 			// Check that error messages contain expected strings
@@ -1128,5 +1132,13 @@ func TestEmptyRepeatBodyParses(t *testing.T) {
 			t.Logf("  Error: %s", err.Message)
 		}
 		t.Fatalf("expected no parse errors, got %d", len(errs))
+	}
+}
+
+func TestMissingThenRetainsPrintableCondition(t *testing.T) {
+	p := New(lexer.New("if True ;"))
+	program := p.ParseProgram()
+	if got := program.String(); !strings.Contains(got, "if True") {
+		t.Fatalf("recovered condition = %q", got)
 	}
 }

@@ -38,8 +38,8 @@ func TestInterfaceImplements_RejectsInvalidOperands(t *testing.T) {
 	for _, tc := range []struct {
 		name, source, diagnostic string
 	}{
-		{"scalar", "type ITest = interface end; PrintLn(42 implements ITest);", "requires class"},
-		{"target", "PrintLn(TObject implements Integer);", "requires interface type"},
+		{"scalar", "type ITest = interface end; PrintLn(42 implements ITest);", "Object expected"},
+		{"target", "PrintLn(TObject implements Integer);", "Interface expected"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assertCompileError(t, tc.source, tc.diagnostic)
@@ -61,4 +61,22 @@ func TestInterfaceCompatibility_Fixtures(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestInterfaceImplements_ExpressionTarget(t *testing.T) {
+	const source = `
+type ITest = interface end;
+type TSupported = class(TObject, ITest) end;
+function Target: ITest;
+begin
+   PrintLn('target');
+   Result := TSupported.Create;
+end;
+var obj: TObject;
+PrintLn(obj implements Target());
+PrintLn(TSupported implements Target());
+obj := TSupported.Create;
+PrintLn(obj implements Target);
+`
+	assertOutput(t, runQuickwinScript(t, source), "False\ntarget\nTrue\ntarget\nTrue\n")
 }

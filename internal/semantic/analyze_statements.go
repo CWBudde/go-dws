@@ -252,9 +252,7 @@ func (a *Analyzer) analyzeVarDecl(stmt *ast.VarDeclStatement) {
 			if stmt.Type == nil {
 				pos = identifierLookaheadPos(stmt.Names[0])
 			}
-			diagnostic := NewGenericError(pos, "Assignment's right-side-argument has no return type")
-			diagnostic.AfterChildren = true
-			a.addStructuredError(diagnostic)
+			a.reportValuelessAssignment(pos)
 			// Keep the declaration available to later statements after rejecting
 			// its valueless initializer. Inferred declarations recover as Variant.
 			initType = varType

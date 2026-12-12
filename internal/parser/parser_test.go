@@ -51,7 +51,7 @@ func TestParserErrors(t *testing.T) {
 		{
 			name:          "missing then keyword in if",
 			input:         "if x > 0 x := 1;",
-			expectedError: "expected 'then' after if condition",
+			expectedError: "THEN expected",
 		},
 		{
 			name:          "missing do keyword in while",

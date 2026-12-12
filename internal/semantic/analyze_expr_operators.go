@@ -696,6 +696,12 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 
 	// Handle comparison operators
 	if operator == "=" || operator == "<>" || operator == "<" || operator == ">" || operator == "<=" || operator == ">=" {
+		if leftType == types.VOID || rightType == types.VOID {
+			diagnostic := NewInvalidOperandsError(expr.Token.Pos)
+			diagnostic.AfterChildren = true
+			a.addStructuredError(diagnostic)
+			return types.BOOLEAN
+		}
 		// Set comparisons: = / <> (equality), <= (subset), >= (superset).
 		// DWScript does not define proper subset/superset (< and >) for sets.
 		leftSetType, leftIsSetCmp := types.GetUnderlyingType(leftType).(*types.SetType)

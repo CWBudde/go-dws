@@ -17,6 +17,7 @@ type EnumValue struct {
 	Name              string
 	NamePos           token.Position // Element identifier.
 	ValueSeparatorPos token.Position // Optional '=' before an explicit ordinal.
+	AfterValuePos     token.Position // Token following an explicit ordinal expression.
 	Value             *int           // Simple integer value (backward compatible)
 	ValueExpr         Expression     // Constant expression (Ord('A'), 1+2, etc.)
 	DeprecatedMessage string         // Optional message if deprecated

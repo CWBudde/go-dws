@@ -73,7 +73,7 @@ func (p *Parser) parseEnumDeclaration(nameIdent *ast.Identifier, typeToken lexer
 				// Allow boolean keywords as enum value names
 				valueName = p.cursor.Current().Literal
 			} else {
-				p.addExpectedCurrent(lexer.IDENT)
+				p.addExpectedStopCurrent(lexer.IDENT)
 				return false
 			}
 
@@ -108,6 +108,7 @@ func (p *Parser) parseEnumDeclaration(nameIdent *ast.Identifier, typeToken lexer
 					return false
 				}
 				enumValue.ValueExpr = expr
+				enumValue.AfterValuePos = p.foundToken().Pos
 
 				// Backward compatibility: populate Value field for simple cases
 				if intLit, ok := expr.(*ast.IntegerLiteral); ok {
@@ -133,6 +134,12 @@ func (p *Parser) parseEnumDeclaration(nameIdent *ast.Identifier, typeToken lexer
 
 	// Check if parsing succeeded
 	if count == -1 {
+		// ReadEnumeration checks each initializer before reading the next
+		// name. Preserve completed elements for analysis up to the stop.
+		if p.stopped() && len(enumDecl.Values) > 0 {
+			builder.Finish(enumDecl)
+			return enumDecl
+		}
 		return nil
 	}
 

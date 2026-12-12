@@ -204,26 +204,12 @@ func (p *Parser) parseIfStatement() *ast.IfStatement {
 		return nil
 	}
 
-	// Expect 'then' keyword
-	nextToken := p.cursor.Peek(1)
-	if nextToken.Type != lexer.THEN {
-		// Use structured error for missing 'then'
-		err := NewStructuredError(ErrKindMissing).
-			WithCode(ErrMissingThen).
-			WithMessage("expected 'then' after if condition").
-			WithPosition(nextToken.Pos, nextToken.Length()).
-			WithExpected(lexer.THEN).
-			WithActual(nextToken.Type, nextToken.Literal).
-			WithSuggestion("add 'then' keyword after the condition").
-			WithNote("DWScript if statements require: if <condition> then <statement>").
-			WithParsePhase("if statement").
-			Build()
-		p.addStructuredError(err)
-		// Synchronize to recover
-		p.synchronize([]lexer.TokenType{lexer.THEN, lexer.ELSE, lexer.END})
-		if p.cursor.Current().Type != lexer.THEN {
-			return nil
-		}
+	// ReadIf stops after checking the condition. Keep the condition in
+	// the AST so its diagnostics precede the missing THEN.
+	if p.cursor.Peek(1).Type != lexer.THEN {
+		p.addExpectedStop(lexer.THEN)
+		builder.FinishWithNode(stmt, stmt.Condition)
+		return stmt
 	}
 
 	// Advance past 'then'
@@ -282,7 +268,7 @@ func (p *Parser) parseIfStatement() *ast.IfStatement {
 		return stmt
 	}
 
-	nextToken = p.cursor.Peek(1)
+	nextToken := p.cursor.Peek(1)
 	if nextToken.Type == lexer.ELSE {
 		p.cursor = p.cursor.Advance() // move to 'else'
 		p.cursor = p.cursor.Advance() // move to statement after 'else'

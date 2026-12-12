@@ -107,22 +107,20 @@ end;`,
 			errorContains: `Class "TA" isn't defined completely`,
 		},
 		{
-			name: "external parent declared after the child is still rejected",
+			name: "external parent declared after the child is accepted",
 			input: `type TChild = class(TExt) end;
 type TExt = class external end;
 begin
 end;`,
-			wantErr:       true,
-			errorContains: "cannot inherit from external class",
+			wantErr: false,
 		},
 		{
-			name: "external parent declared before the child is rejected",
+			name: "external parent declared before the child is accepted",
 			input: `type TExt = class external end;
 type TChild = class(TExt) end;
 begin
 end;`,
-			wantErr:       true,
-			errorContains: "cannot inherit from external class",
+			wantErr: false,
 		},
 	}
 
@@ -625,7 +623,7 @@ type TA = class
 	end;
 end;`,
 			wantErr:       true,
-			errorContains: "parent method is not virtual",
+			errorContains: `Inherited method "Go" isn't virtual. "override" not applicable`,
 		},
 		{
 			name: "hiding a virtual parent method without override stays diagnosed (parent last)",

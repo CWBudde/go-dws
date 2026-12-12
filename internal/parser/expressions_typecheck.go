@@ -103,7 +103,7 @@ func (p *Parser) parseAsExpression(left ast.Expression) ast.Expression {
 // This creates an ImplementsExpression AST node that will be evaluated
 // to check whether the object's class implements the interface.
 // PRE: cursor is on IMPLEMENTS token
-// POST: cursor is on last token of target type
+// POST: cursor is on last token of target operand
 func (p *Parser) parseImplementsExpression(left ast.Expression) ast.Expression {
 	builder := p.StartNode()
 	implementsToken := p.cursor.Current()
@@ -114,14 +114,21 @@ func (p *Parser) parseImplementsExpression(left ast.Expression) ast.Expression {
 
 	p.cursor = p.cursor.Advance()
 
-	// Parse the target type (should be an interface type)
-	expression.TargetType = p.parseTypeExpression()
-	if isInvalidTypeExpression(expression.TargetType) {
-		p.addError("expected type after 'implements' operator", ErrExpectedType)
-		return expression
+	// Keep named and generic interfaces as types. DWScript's ReadExprAdd
+	// also permits a value operand, including a call or an additive expression.
+	if p.cursor.Current().Type == lexer.IDENT {
+		state := p.saveState()
+		target := p.parseTypeExpression()
+		if !isInvalidTypeExpression(target) && getPrecedence(p.cursor.Peek(1).Type) <= LESSGREATER {
+			expression.TargetType = target
+			builder.FinishWithNode(expression, target)
+			return expression
+		}
+		p.restoreState(state)
 	}
-
-	builder.FinishWithNode(expression, expression.TargetType)
-
+	expression.Right = p.parseExpression(LESSGREATER)
+	if expression.Right != nil {
+		builder.FinishWithNode(expression, expression.Right)
+	}
 	return expression
 }
