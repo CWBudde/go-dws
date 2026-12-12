@@ -60,6 +60,8 @@ func (v Visibility) String() string {
 //	  // partial class (can be declared multiple times)
 //	end;
 type ClassDecl struct {
+	// SpecializationPos anchors diagnostics at the first use of a concrete generic class.
+	SpecializationPos token.Position
 	Constructor       *FunctionDecl
 	Name              *Identifier
 	EnclosingClass    *Identifier
@@ -76,6 +78,7 @@ type ClassDecl struct {
 	NestedTypes       []Statement
 	Properties        []*PropertyDecl
 	TypeParams        []string
+	TypeConstraints   []GenericConstraint
 	// VisibilitySections records every visibility specifier written in the class
 	// body, in source order, so the analyzer can diagnose a section that repeats
 	// the visibility already in effect. It shares the record body's element type
@@ -288,7 +291,11 @@ func (fd *FieldDecl) String() string {
 //   - ClassDeclaration: for class type definitions
 //   - ConstructorDeclaration: for constructor method definitions
 type NewExpression struct {
-	ClassName *Identifier
+	// MissingTypeArgs marks a generic class used without a parameter list.
+	MissingTypeArgs bool
+	// InvalidTypeArgs marks a construction rejected by the generic arity check.
+	InvalidTypeArgs bool
+	ClassName       *Identifier
 	// Operand holds a parenthesized operand expression for the forms
 	// `new (Type)(args)` / `new (classRefExpr)(args)` where the constructed
 	// class is given by an arbitrary expression (a parenthesized type/alias,

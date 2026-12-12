@@ -46,7 +46,8 @@ type RecordDecl struct {
 	// TypeParams holds the generic type-parameter names for a generic record
 	// (e.g. ["A", "B"] for `type TRec<A,B> = record ... end;`). Empty for
 	// non-generic records. Generic records are monomorphized before analysis.
-	TypeParams []string
+	TypeParams      []string
+	TypeConstraints []GenericConstraint
 	// VisibilitySections lists the visibility specifiers written inside the
 	// record body, in source order. It carries no child nodes.
 	VisibilitySections []RecordVisibilitySection `ast:"skip"`

@@ -141,7 +141,7 @@ func (p *Parser) parseNewExpression() ast.Expression {
 	// Generic instantiation: new TTest<Integer, String>(...)
 	var typeArgs []ast.TypeExpression
 	if p.cursor.Peek(1).Type == lexer.LESS {
-		typeArgs = p.parseTypeArguments()
+		typeArgs = p.parseTypeArguments(&typeName.EndPos)
 		if typeArgs == nil {
 			return nil
 		}

@@ -46,6 +46,7 @@ func (a *Analyzer) analyzeStatement(stmt ast.Statement) {
 			a.hintConstantInstruction(s.Expression)
 		}
 	case *ast.EmptyStatement:
+		a.checkGeneric(s.Pos(), s.GenericCheck)
 		return
 	case *ast.BlockStatement:
 		a.analyzeBlock(s)

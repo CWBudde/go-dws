@@ -656,3 +656,33 @@ The full Go suite passed. Vet passed for the frontend, parser, semantic
 analyzer, interpreter, types, AST and embedding API. Race checks covered
 the same packages, limited to partial continuation tests in the interpreter.
 Changed-line lint reported zero issues.
+
+### Generic diagnostics and array dimensions
+
+- GenericsFail reached 8/8 and GenericsPass stayed at 23/23. The parser
+  retains parameter constraints and the delimiters that anchor argument
+  diagnostics. Specialization preserves compile-time checks in source order
+  even when a template has no uses. The analyzer checks arity, duplicate
+  names, invalid constraint names, class ancestry and record arguments.
+- Out-of-line generic method headers compare names by position, report case
+  hints and diagnose a duplicate implementation once across specializations.
+  Failed class operator specialization reports at the concrete use before
+  the enclosing assignment error in the template. The
+  [constraint tests](../../internal/frontend/generic_constraints_test.go) and
+  [method tests](../../internal/frontend/generic_method_headers_test.go)
+  cover valid, invalid and unused declarations.
+- Named and inline arrays now share dimension parsing. Each dimension can
+  supply a bounded ordinal type or an explicit range. The analyzer retains
+  earlier bound errors across a missing dimension. AssociativeFail reached
+  4/4 with `syntax1`, while AssociativePass stayed at 27/27. The execution
+  runners agree on `ArrayPass/array_static_enum_index` and
+  `SimpleScripts/const_array4`.
+
+Two full comparisons agreed on all 153 remaining in-scope failures. Ten
+fixtures gained passes and none regressed. All 41 category floors matched.
+ArrayPass reached 109/115 and SimpleScripts reached 403/443. Totals reached
+1,642/1,795 in scope and 1,642/2,014 across the full scored corpus.
+
+The full Go suite passed. Vet and race checks passed for the frontend,
+parser, generics, evaluator, semantic analyzer, types, AST and embedding
+API. Changed-line lint reported zero issues.

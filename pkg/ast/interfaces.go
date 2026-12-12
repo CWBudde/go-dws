@@ -94,7 +94,8 @@ type InterfaceDecl struct {
 	// TypeParams holds the generic type-parameter names for a generic
 	// interface (e.g. ["T"] for `type ITest<T> = interface ... end;`).
 	// Empty otherwise.
-	TypeParams []string
+	TypeParams      []string
+	TypeConstraints []GenericConstraint
 	BaseNode
 	// HeaderPos is the token after interface, the semicolon for a forward declaration.
 	HeaderPos  token.Position

@@ -58,6 +58,12 @@ func (a *Analyzer) classTypeFromNewOperand(name *ast.Identifier) *types.ClassTyp
 // analyzeNewExpression analyzes object creation (new TClass(args) or TClass.Create(args))
 // with constructor overload resolution and visibility checking.
 func (a *Analyzer) analyzeNewExpression(expr *ast.NewExpression) types.Type {
+	if expr.MissingTypeArgs {
+		a.addCompilerStop(NewGenericError(expr.ClassName.Pos(), "Generic parameters list expected"))
+	}
+	if expr.InvalidTypeArgs {
+		return types.VARIANT
+	}
 	if expr.Truncated {
 		return a.analyzeTruncatedCall(expr.Arguments)
 	}

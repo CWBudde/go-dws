@@ -39,6 +39,8 @@ func (a *Analyzer) resolveTypeExpression(typeExpr ast.TypeExpression) (resolvedT
 	if annotation, ok := typeExpr.(*ast.ArrayTypeAnnotation); ok {
 		return a.resolveTypeExpression(&ast.ArrayTypeNode{
 			ElementType:        annotation.ElementType,
+			IndexType:          annotation.IndexType,
+			IndexDelimiter:     annotation.HighBoundSeparator,
 			LowBound:           annotation.LowBound,
 			HighBound:          annotation.HighBound,
 			HighBoundSeparator: annotation.HighBoundSeparator,
@@ -605,7 +607,33 @@ func (a *Analyzer) resolveArrayTypeNode(arrayNode *ast.ArrayTypeNode) (types.Typ
 	// when parser recovery left the element type invalid.
 	var lowBound, highBound int
 	var indexType types.Type
-	if arrayNode.IsStatic() && !arrayNode.IsEnumIndexed() {
+	var associative bool
+	if arrayNode.IsEnumIndexed() {
+		name := getTypeExpressionName(arrayNode.IndexType)
+		var err error
+		indexType, err = a.resolveType(name)
+		if err != nil {
+			// In a dimension list a value starts a range, even if a later
+			// dimension is missing. Its separator is needed before continuing.
+			if arrayNode.IndexDelimiter.IsValid() {
+				if _, value := a.symbols.Resolve(name); value {
+					a.addPunctuationStop(arrayNode.IndexDelimiter, `".." expected`)
+				}
+			}
+			return nil, fmt.Errorf("unknown array index type '%s': %w", name, err)
+		}
+		a.addCaseMismatchHint(name, indexType.String(), arrayNode.IndexType.Pos())
+
+		// A bare, unbounded index type is an associative key only when
+		// it occupies the entire bracket pair.
+		var bounded bool
+		lowBound, highBound, bounded = types.OrdinalBounds(indexType)
+		associative = !bounded
+		if associative && arrayNode.IndexDelimiter.IsValid() {
+			a.addStructuredError(NewArrayBoundsError(arrayNode.IndexDelimiter, "Bound isn't of an ordinal type"))
+			return nil, nil
+		}
+	} else if arrayNode.IsStatic() {
 		var ok bool
 		lowBound, highBound, indexType, ok = a.resolveOrdinalArrayBounds(arrayNode.LowBound, arrayNode.HighBound, arrayNode.HighBoundSeparator)
 		if !ok {
@@ -631,28 +659,9 @@ func (a *Analyzer) resolveArrayTypeNode(arrayNode *ast.ArrayTypeNode) (types.Typ
 		return types.NewDynamicArrayType(elementType), nil
 	}
 
-	// Handle enum/ordinal-indexed arrays (extended to all bounded ordinals)
-	if arrayNode.IsEnumIndexed() {
-		// Resolve the index type
-		indexTypeName := getTypeExpressionName(arrayNode.IndexType)
-		indexType, err := a.resolveType(indexTypeName)
-		if err != nil {
-			return nil, fmt.Errorf("unknown array index type '%s': %w", indexTypeName, err)
-		}
-		a.addCaseMismatchHint(indexTypeName, indexType.String(), arrayNode.IndexType.Pos())
-
-		// A bounded ordinal index (Boolean, Enum, Subrange) is a dense
-		// enum-indexed static array. Any other index type (Integer, String,
-		// Float, record, object, static array) makes this an associative array
-		// (sparse map keyed by that type).
-		lowBound, highBound, ok := types.OrdinalBounds(indexType)
-		if !ok {
-			return types.NewAssociativeArrayType(indexType, elementType), nil
-		}
-
-		return types.NewStaticArrayTypeWithIndexType(elementType, indexType, lowBound, highBound), nil
+	if associative {
+		return types.NewAssociativeArrayType(indexType, elementType), nil
 	}
-
 	if indexType != nil && indexType.TypeKind() != "INTEGER" {
 		return types.NewStaticArrayTypeWithIndexType(elementType, indexType, lowBound, highBound), nil
 	}

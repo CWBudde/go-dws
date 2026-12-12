@@ -110,8 +110,11 @@ type ArrayTypeNode struct {
 	// HighBoundSeparator is the position of the range separator before HighBound.
 	HighBoundSeparator token.Position
 	IndexType          TypeExpression // For enum-indexed arrays: array[TEnum] of Type
-	Token              token.Token
-	EndPos             token.Position
+	// IndexDelimiter marks the comma or closing bracket after a type in
+	// a multidimensional list. A lone index type may also be associative.
+	IndexDelimiter token.Position
+	Token          token.Token
+	EndPos         token.Position
 }
 
 // String returns a string representation of the array type.

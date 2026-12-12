@@ -8,33 +8,33 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Check generic argument counts (4.5).** In `GenericsFail/array1-2`,
-   keep the first and last diagnostics. Replace the unknown-type error
-   with the expected and supplied argument counts at the closing `>`.
-2. **Check malformed array bounds (1.8, 4.5).** In `AssociativeFail/syntax1`,
-   report the invalid bound at the comma and the missing expression at
-   the closing bracket. Check valid multidimensional arrays alongside it.
+1. **Check static array bounds (1.8).** In `array_static_bounds`, distinguish
+   nonconstant variables from nonordinal literals. Check the separator position
+   on each side of the range and the final missing element type.
+2. **Check operator visibility (4.5).** In `operator_overload6`, a declaration
+   inside a function or a block should not collide with a later global
+   declaration. Preserve the duplicate at line 18.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,632 of 1,795** scored in-scope fixtures, with 163 failures
+Both runners agree on **1,642 of 1,795** scored in-scope fixtures, with 153 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 175 new passes since the trailing comma fix and no lost passes.
-The combined pass rate has reached 90%. Ten suites remain below 90% individually.
+found 185 new passes since the trailing comma fix and no lost passes.
+The combined pass rate has reached 90%. Eight suites remain below 90% individually.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
 | FailureScripts | 449 / 529 | 28 | 80 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | Memory | 7 / 13 | 5 | 6 |
-| ArrayPass | 108 / 115 | 0 | 7 |
-| SimpleScripts | 402 / 443 | 0 | 41 |
+| ArrayPass | 109 / 115 | 0 | 6 |
+| SimpleScripts | 403 / 443 | 0 | 40 |
 
-Eight `*Fail` suites still have failures (4.3–4.5). They need 27 of their 29 failures
-fixed to reach 90% in each. Across all categories that means **60 additional stable
+Six `*Fail` suites still have failures (4.3–4.5). They need 19 of their 21 failures
+fixed to reach 90% in each. Across all categories that means **52 additional stable
 passes** in the right suites. Exact diagnostic parity remains a separate goal.
 
-Of **109** compile-only failures, 8 differ by one line and 16 produce no diagnostics.
+Of **101** compile-only failures, 7 differ by one line and 14 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -526,8 +526,9 @@ its checkbox at zero failures. Reuse earlier fixes before adding suite-specific 
 - [x] [OverloadsFail passes 14/14](docs/history/progress-log-2026-12.md#overload-diagnostics-and-recovery).
   In `overload_proc_value`, reject both the valueless call and procedure
   address for Variant overloads. Preserve ordinary Variant arguments.
-- [ ] GenericsFail (7). Start with `array1-2`. Check positional substitution against
-  `implem_mismatch1` (`T expected but u found` for the out-of-line parameter name).
+- [x] [GenericsFail passes 8/8](docs/history/progress-log-2026-12.md#generic-diagnostics-and-array-dimensions).
+  Check arity, constraints, method headers and operator specialization. Keep all
+  23 GenericsPass fixtures passing.
 - [x] Match `PropertyExpressionsFail/interface_property_auto_field` and `read_self`.
 - [ ] PropertyExpressionsFail (2). Check `expr_write_readonly_property` and `external_class` after 2.2.
 - [x] Widen mixed JSON coalescing to Variant (`JSONConnectorFail/coalesce_typ`).
@@ -536,7 +537,8 @@ its checkbox at zero failures. Reuse earlier fixes before adding suite-specific 
 - [ ] LambdaFail (6). Separate `no_arrow` and `no_begin` from capture and scope checks.
 - [ ] OperatorOverloadFail (2). Compare `operator_overload5` and `operator_overload6`.
 - [x] Check key types for `AssociativeFail/delete`.
-- [ ] AssociativeFail (1). Trace malformed array bounds in `syntax1` alongside 1.8.
+- [x] AssociativeFail passes 4/4. Keep the invalid bound at the comma and
+  the expression stop at the closing bracket (`syntax1`).
 - [ ] AttributesFail (2). Check name resolution in `attribute_incorrect1` alongside 2.3's
   `attribute_incorrect2` recovery.
 - [x] InnerClassesFail complete (`sub_outside_scope`, 1.8).
@@ -556,18 +558,18 @@ Both runners pass all 49 scored drivers. Two remain skipped. The
 [December log](docs/history/progress-log-2026-12.md#unit-dependency-cycles-and-helper-lookup)
 records the final ten cases and repeat checks.
 
-### 5.2b ArrayPass — seven failures
+### 5.2b ArrayPass — six failures
 
 - [x] Compare nil and routine identity for `in` in `array_in_func_ptr` and `array_in_func_ptr2`.
 - [x] Convert Variant inputs before modifying a Float array (`array_insert_var_in_float`).
 - [x] Respect declared bounds and starting positions in `array_index_of` and `array_index_of_static`.
 - [ ] Separate parsing in `array_add_subclass` from type compatibility in
   `array_assign_subclass`, `dynamic_array_assign` and callback typing in `array_map`.
-- [ ] Check enum bounds in `array_static_enum_index` alongside `SimpleScripts/const_array4`.
+- [x] Support enum dimensions in inline and named arrays (`array_static_enum_index`, `SimpleScripts/const_array4`).
 - [ ] Trace runtime element typing in `array_of_metaclass` and write-only property
   handling in `array_properties2` (after 2.2).
 
-### 5.2c SimpleScripts — 41 failures
+### 5.2c SimpleScripts — 40 failures
 
 - [x] Preserve the blank line in `print_multi_args` and allow `Index` as a loop variable
   in `static_class_array`.
@@ -592,7 +594,8 @@ records the final ten cases and repeat checks.
 - [ ] **Conversions.** Trace Variant handling in `ord`, `variants_casts`,
   `variants_is_bool` and `variants_strict`. Check argument coercion in `params_autocast`,
   addition in `class_operator3` and cast severity in `oop_is_as`.
-- Also counted here are `const_array4` (5.2b) and three [known divergences](docs/decisions/known-divergences.md)
+- [x] Resolve named enum bounds in `const_array4` (5.2b).
+- Also counted here are three [known divergences](docs/decisions/known-divergences.md)
   (`for_in_str`, `for_in_str2`, `SimpleScripts/include_expr`). Keep those three parked.
 
 ### 5.2d Memory — six failures

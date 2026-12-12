@@ -385,79 +385,14 @@ func (p *Parser) parseArrayDeclaration(nameIdent *ast.Identifier, typeToken lexe
 		// Parse first dimension
 		cursor = cursor.Advance() // move to start of expression
 		p.cursor = cursor
-		lowBound := p.parseExpression(LOWEST)
-		cursor = p.cursor // Update cursor after parseExpression
-		if isInvalidExpression(lowBound) {
-			p.addError("invalid array lower bound expression", ErrInvalidExpression)
+		dimensions = p.parseArrayBoundsFromCurrent()
+		if dimensions == nil {
 			return nil
 		}
-
-		// Expect '..'
-		if cursor.Peek(1).Type != lexer.DOTDOT {
-			p.cursor = cursor
-			p.addPeekTokenError("\"..\" expected", ErrUnexpectedToken)
-			dimensions = append(dimensions, dimensionPair{
-				low: lowBound,
-				high: &ast.InvalidExpression{
-					Reason:   "missing upper array bound",
-					BaseNode: ast.BaseNode{Token: cursor.Peek(1)},
-				},
-			})
-		} else {
-			cursor = cursor.Advance() // move to '..'
-			separator := cursor.Current().Pos
-
-			// Parse high bound expression
-			cursor = cursor.Advance() // move to start of expression
-			p.cursor = cursor
-			highBound := p.parseExpression(LOWEST)
-			cursor = p.cursor // Update cursor after parseExpression
-			if isInvalidExpression(highBound) {
-				p.addError("invalid array upper bound expression", ErrInvalidExpression)
-				return nil
-			}
-
-			dimensions = append(dimensions, dimensionPair{low: lowBound, high: highBound, separator: separator})
+		if p.stopped() {
+			return p.recoverArrayDeclaration(arrayDecl, arrayToken, dimensions)
 		}
-
-		// Parse additional dimensions (comma-separated)
-		for cursor.Peek(1).Type == lexer.COMMA {
-			cursor = cursor.Advance() // consume comma
-			cursor = cursor.Advance() // move to next low bound
-			p.cursor = cursor
-			lowBound := p.parseExpression(LOWEST)
-			cursor = p.cursor // Update cursor after parseExpression
-			if isInvalidExpression(lowBound) {
-				p.addError("invalid array lower bound expression in multi-dimensional array", ErrInvalidExpression)
-				return nil
-			}
-
-			if cursor.Peek(1).Type != lexer.DOTDOT {
-				p.cursor = cursor
-				p.addPeekTokenError("\"..\" expected", ErrUnexpectedToken)
-				dimensions = append(dimensions, dimensionPair{
-					low: lowBound,
-					high: &ast.InvalidExpression{
-						Reason:   "missing upper array bound",
-						BaseNode: ast.BaseNode{Token: cursor.Peek(1)},
-					},
-				})
-				break
-			}
-			cursor = cursor.Advance() // move to '..'
-			separator := cursor.Current().Pos
-
-			cursor = cursor.Advance() // move to high bound
-			p.cursor = cursor
-			highBound := p.parseExpression(LOWEST)
-			cursor = p.cursor // Update cursor after parseExpression
-			if isInvalidExpression(highBound) {
-				p.addError("invalid array upper bound expression in multi-dimensional array", ErrInvalidExpression)
-				return nil
-			}
-
-			dimensions = append(dimensions, dimensionPair{low: lowBound, high: highBound, separator: separator})
-		}
+		cursor = p.cursor
 
 		// Expect ']'
 		if cursor.Peek(1).Type != lexer.RBRACK {
@@ -519,6 +454,7 @@ func (p *Parser) parseArrayDeclaration(nameIdent *ast.Identifier, typeToken lexe
 				LowBound:           dimensions[i].low,
 				HighBound:          dimensions[i].high,
 				HighBoundSeparator: dimensions[i].separator,
+				IndexType:          dimensions[i].indexType,
 			}
 
 			// For the next iteration, wrap this array type as a TypeAnnotation
@@ -558,7 +494,7 @@ func (p *Parser) recoverArrayDeclaration(decl *ast.ArrayDecl, tok lexer.Token, d
 		decl.ArrayType = &ast.ArrayTypeAnnotation{
 			Token: node.Token, EndPos: node.EndPos, ElementType: node.ElementType,
 			LowBound: node.LowBound, HighBound: node.HighBound,
-			HighBoundSeparator: node.HighBoundSeparator,
+			HighBoundSeparator: node.HighBoundSeparator, IndexType: node.IndexType,
 		}
 	} else {
 		decl.ArrayType = &ast.ArrayTypeAnnotation{Token: tok, ElementType: partial}

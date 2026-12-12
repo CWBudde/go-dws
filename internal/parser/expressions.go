@@ -188,7 +188,7 @@ func (p *Parser) parseIdentifier() ast.Expression {
 			},
 			Value: currentToken.Literal,
 		}
-		typeArgs := p.parseTypeArguments()
+		typeArgs := p.parseTypeArguments(&base.EndPos)
 		if typeArgs != nil {
 			return &ast.GenericTypeRef{
 				BaseNode: ast.BaseNode{Token: currentToken},

@@ -453,8 +453,7 @@ func TestCompile_DWScriptExpectedSentences(t *testing.T) {
 			want:   nil,
 		},
 		{
-			// Only the first token of a generic constraint has to begin a type;
-			// the rest is read to the ',' or '>' and dropped.
+			// A qualified constraint can precede another constrained parameter.
 			name:   "qualified generic constraint produces nothing",
 			source: "type TBox<X: System.TObject> = class end;\ntype TPair<A: System.TObject, B: System.TObject> = class end;",
 			want:   nil,

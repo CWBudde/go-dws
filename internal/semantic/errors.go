@@ -92,6 +92,8 @@ const (
 	ErrorArrayBounds       SemanticErrorType = "array_bounds"
 	ErrorArrayIndex        SemanticErrorType = "array_index"
 
+	// ErrorGenericOperator refers to a specialization site outside its template.
+	ErrorGenericOperator SemanticErrorType = "generic_operator"
 	// ErrorMemberCollision permits completion checks on unrelated methods.
 	ErrorMemberCollision SemanticErrorType = "member_collision"
 	// ErrorOverloadDeclaration leaves the declaration set available for forward checks.

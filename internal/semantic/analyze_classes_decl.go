@@ -549,6 +549,7 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 	a.setupNestedTypes(decl, className)
 	defer func() { a.currentNestedTypes = nil }()
 	a.updateClassFlags(classType, decl)
+	classType.SpecializationPos = decl.SpecializationPos
 	classType.IsDeprecated = decl.IsDeprecated
 	classType.DeprecatedMessage = decl.DeprecatedMessage
 	if !a.validateClassInheritance(classType, parentClass, decl, className) {

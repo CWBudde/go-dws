@@ -238,6 +238,9 @@ func walkArrayLiteralExpression(n *ArrayLiteralExpression, v Visitor) {
 
 // walkArrayTypeAnnotation walks an ArrayTypeAnnotation node
 func walkArrayTypeAnnotation(n *ArrayTypeAnnotation, v Visitor) {
+	if n.IndexType != nil {
+		Walk(v, n.IndexType)
+	}
 	if n.ElementType != nil {
 		Walk(v, n.ElementType)
 	}

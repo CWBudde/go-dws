@@ -128,6 +128,10 @@ type FunctionDecl struct {
 	// and the monomorphizer clears it when the body is specialized. ClassName
 	// stays the base name (TTest) until then.
 	ClassTypeParams []string
+	// ClassTypeParamPositions and ClassTypeParamEnd retain owner parameter names'
+	// source positions and the closing angle bracket before specialization.
+	ClassTypeParamPositions []token.Position
+	ClassTypeParamEnd       token.Position
 	// DeclaringClassName is the name of the class whose body declares this
 	// routine, for methods written *inline* in the class declaration. An
 	// out-of-line implementation (`procedure TFoo.Bar;`) carries the qualifier

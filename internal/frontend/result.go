@@ -597,6 +597,13 @@ func sortDiagnostics(diags []Diagnostic) {
 			// position is on the preceding line (a comma before a newline).
 			return false
 		}
+		// A generic operator fails at its specialization site before the
+		// enclosing assignment reports the missing value inside the template.
+		if left.Phase == PhaseSemantic && right.Phase == PhaseSemantic &&
+			((left.afterChildren && right.Code == string(semantic.ErrorGenericOperator)) ||
+				(right.afterChildren && left.Code == string(semantic.ErrorGenericOperator))) {
+			return false
+		}
 		if left.Phase == PhaseSemantic && right.Phase == PhaseSemantic &&
 			((left.afterChildren && left.Code == string(semantic.ErrorArgumentCount)) ||
 				(right.afterChildren && right.Code == string(semantic.ErrorArgumentCount))) {

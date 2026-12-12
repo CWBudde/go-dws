@@ -39,39 +39,14 @@ func (a *Analyzer) analyzeArrayDecl(decl *ast.ArrayDecl) {
 		return
 	}
 
-	// Preserve bound diagnostics when recovery left the element type invalid.
-	var lowBound, highBound int
-	var indexType types.Type
-	if !arrayType.IsDynamic() {
-		var ok bool
-		lowBound, highBound, indexType, ok = a.resolveOrdinalArrayBounds(arrayType.LowBound, arrayType.HighBound, arrayType.HighBoundSeparator)
-		if !ok {
-			return
-		}
-	}
-
-	// Resolve the structural annotation so anonymous record elements retain
-	// their fields and nested types.
-	elementTypeName := getTypeExpressionName(arrayType.ElementType)
-	elementType, err := a.resolveTypeExpression(arrayType.ElementType)
+	// Use the same ordinal-index and range checks as inline array types.
+	arrType, err := a.resolveTypeExpression(arrayType)
 	if err != nil {
-		a.addError("unknown type '%s' at %s", elementTypeName, decl.Token.Pos.String())
+		a.addError("unknown type '%s' at %s", getTypeExpressionName(arrayType.ElementType), decl.Token.Pos.String())
 		return
 	}
-	if elementType == nil {
+	if arrType == nil {
 		return
-	}
-
-	// Create the array type
-	var arrType *types.ArrayType
-	if arrayType.IsDynamic() {
-		arrType = types.NewDynamicArrayType(elementType)
-	} else {
-		if indexType != nil && indexType.TypeKind() != "INTEGER" {
-			arrType = types.NewStaticArrayTypeWithIndexType(elementType, indexType, lowBound, highBound)
-		} else {
-			arrType = types.NewStaticArrayType(elementType, lowBound, highBound)
-		}
 	}
 
 	// Register the array type in the arrays registry

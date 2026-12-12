@@ -237,7 +237,10 @@ compiled type information.
 #### go-dws Status
 - ✅ Static arrays (custom bounds)
 - ✅ Dynamic arrays
-- ⏸️ Multi-dimensional syntax `[M, N]` (use `array of array` instead)
+- Multidimensional arrays can combine ranges and bounded ordinal types.
+  For example, `type Grid = array[TAxis, Boolean] of Integer;` accepts an
+  enumeration `TAxis`. Index a value with `G[X, True]`. An unbounded key
+  such as `String` must occupy its own bracket pair.
 - Open array parameters and `array of const` argument checks. An open array type
   cannot serve as a variable or function result type.
 - ✅ Associative arrays (see [Associative Arrays / Dictionaries](#associative-arrays--dictionaries))
@@ -758,10 +761,19 @@ failed property reads, right-hand sides, and compound operations skip the write.
   (`class (ITest<Integer>)`); generic function-pointer types; and out-of-line
   generic method bodies (`function TTest<T>.Foo`), including constructors and
   class methods. Measured: GenericsPass 23/23.
-- ⏸️ Type constraints (`<T: TObject>`) are parsed and ignored — no constraint
-  checking. Generic *methods* on a non-generic type (`function Max<T>(a, b: T): T`)
-  are not supported; only generic types are. Error-detection parity for generics
-  (`GenericsFail`) is tracked in PLAN.md §4.
+- Use `T: record` for a record argument or `T: TBase` for a class and its
+  descendants. Separate constrained parameters with a semicolon, as in
+  `TPair<T: TBase; U: record>`. The compiler checks argument counts, repeated
+  parameter names and constraint names. A failed operator specialization
+  in a generic class can point to the instantiation and then to the assignment
+  in the original body.
+- Repeat the declared type parameter names in an out-of-line method header.
+  A spelling mismatch reports an error even on an unused template. Case-only
+  differences can produce a hint.
+- Generic types pass all 23 GenericsPass and eight GenericsFail fixtures.
+  Generic methods on a non-generic type such as `function Max<T>(a, b: T): T`
+  remain unsupported. The fixtures do not establish full type inference or
+  coverage of all combinations of constraints.
 
 ---
 

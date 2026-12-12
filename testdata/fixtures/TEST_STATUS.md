@@ -11,10 +11,10 @@
 |---|---|
 | Categories | 61 |
 | Fixtures (total) | 2041 |
-| Passed | 1632 |
-| Failed | 382 |
+| Passed | 1642 |
+| Failed | 372 |
 | Skipped (no applicable expectation) | 27 |
-| **Scored pass rate** | **81%** (1632/2014) |
+| **Scored pass rate** | **82%** (1642/2014) |
 
 ## Per-category
 
@@ -24,8 +24,8 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | Category | Total | Pass | Fail | Skip | Pass% |
 |---|---:|---:|---:|---:|---:|
 | Algorithms | 53 | 53 | 0 | 0 | 100% |
-| ArrayPass | 115 | 108 | 7 | 0 | 94% |
-| AssociativeFail | 4 | 3 | 1 | 0 | 75% |
+| ArrayPass | 115 | 109 | 6 | 0 | 95% |
+| AssociativeFail | 4 | 4 | 0 | 0 | 100% |
 | AssociativePass | 27 | 27 | 0 | 0 | 100% |
 | AttributesFail | 2 | 0 | 2 | 0 | 0% |
 | AutoFormat | 10 | 0 | 0 | 10 | 0% |
@@ -52,7 +52,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | FunctionsString | 58 | 58 | 0 | 0 | 100% |
 | FunctionsTime | 30 | 30 | 0 | 0 | 100% |
 | FunctionsVariant | 10 | 10 | 0 | 0 | 100% |
-| GenericsFail | 8 | 1 | 7 | 0 | 12% |
+| GenericsFail | 8 | 8 | 0 | 0 | 100% |
 | GenericsPass | 23 | 23 | 0 | 0 | 100% |
 | GraphicsLib | 4 | 0 | 4 | 0 | 0% |
 | HelpersFail | 18 | 14 | 4 | 0 | 78% |
@@ -79,7 +79,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | PropertyExpressionsPass | 19 | 19 | 0 | 0 | 100% |
 | SetOfFail | 14 | 14 | 0 | 0 | 100% |
 | SetOfPass | 25 | 25 | 0 | 0 | 100% |
-| SimpleScripts | 443 | 402 | 41 | 0 | 91% |
+| SimpleScripts | 443 | 403 | 40 | 0 | 91% |
 | SystemInfoLib | 3 | 0 | 3 | 0 | 0% |
 | TabularLib | 16 | 0 | 16 | 0 | 0% |
 | TimeSeriesLib | 5 | 0 | 5 | 0 | 0% |

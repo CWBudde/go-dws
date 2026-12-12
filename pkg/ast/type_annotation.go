@@ -6,8 +6,10 @@ import "github.com/cwbudde/go-dws/pkg/token"
 // This is used for variable declarations, parameters, and return types.
 // Example: `: Integer` in `var x: Integer := 5;`
 type TypeAnnotation struct {
-	InlineType TypeExpression
-	Name       string
+	// ArgumentSeparator is the preceding < or comma in a generic argument list.
+	ArgumentSeparator token.Position
+	InlineType        TypeExpression
+	Name              string
 	// TypeArgs holds generic type arguments for a specialized type reference
 	// such as `TTest<Integer, String>`. Nil for ordinary type names. When Name
 	// refers to a collected generic template, monomorphization rewrites Name to
@@ -84,7 +86,8 @@ type TypeDeclaration struct {
 	FunctionPointerType *FunctionPointerTypeNode
 	// TypeParams holds the generic type-parameter names for a generic alias/array
 	// type (e.g. ["T"] for `type TArr<T> = array of T;`). Empty otherwise.
-	TypeParams []string
+	TypeParams      []string
+	TypeConstraints []GenericConstraint
 	BaseNode
 	IsAlias           bool
 	IsSubrange        bool

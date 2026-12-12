@@ -346,7 +346,7 @@ func (p *Parser) parseFunctionReturnType() *ast.TypeAnnotation {
 //
 // Unlike looksLikeGenericTypeRef, any token is allowed inside the brackets, so
 // constrained headers like `TTest<T: TObject>.Test` are recognized too —
-// parseTypeParameters already parses and ignores constraints.
+// parseGenericParameters accepts constraints on an owner.
 //
 // PRE/POST: cursor unchanged.
 func (p *Parser) looksLikeMethodTypeParams() bool {
@@ -376,6 +376,31 @@ func (p *Parser) looksLikeMethodTypeParams() bool {
 	return false
 }
 
+// A missing '>' can hide the qualified header from looksLikeMethodTypeParams.
+// CheckGenericParameters reads consecutive names, so a comma left by the
+// malformed list is seen again by both the '>' and method-dot checks.
+func (p *Parser) stopMalformedGenericOwner() bool {
+	c := p.cursor
+	if c.Peek(1).Type != lexer.LESS || !p.isIdentifierToken(c.Peek(2).Type) || c.Peek(3).Type != lexer.COMMA {
+		return false
+	}
+	for i := 4; i < 64 && p.isIdentifierToken(c.Peek(i).Type); i += 2 {
+		switch c.Peek(i + 1).Type {
+		case lexer.COMMA:
+			continue
+		case lexer.DOT:
+			comma := c.Peek(3)
+			p.addExpectedAt(comma, lexer.IDENT)
+			p.addExpectedAt(comma, lexer.GREATER)
+			p.addExpectedStopAt(comma, lexer.DOT)
+			return true
+		default:
+			return false
+		}
+	}
+	return false
+}
+
 // parseFunctionQualifiedName parses a function name, which may be qualified
 // (ClassName.MethodName), and where the class name may carry a generic
 // type-parameter list (`TTest<T>.Method`). The returned typeParams are the
@@ -384,7 +409,7 @@ func (p *Parser) looksLikeMethodTypeParams() bool {
 //
 // PRE: cursor is at function/procedure name
 // POST: cursor is at function name (last identifier)
-func (p *Parser) parseFunctionQualifiedName() (name, className *ast.Identifier, typeParams []string) {
+func (p *Parser) parseFunctionQualifiedName(fn *ast.FunctionDecl) (name, className *ast.Identifier, typeParams []string) {
 	cursor := p.cursor
 
 	firstIdent := &ast.Identifier{
@@ -401,12 +426,15 @@ func (p *Parser) parseFunctionQualifiedName() (name, className *ast.Identifier, 
 	for {
 		p.cursor = cursor
 		if p.looksLikeMethodTypeParams() {
-			params := p.parseTypeParameters()
+			params, _ := p.parseGenericParameters(fn)
 			if params == nil {
-				return nil, nil, nil // parseTypeParameters recorded the error
+				return nil, nil, nil // parseGenericParameters recorded the error
 			}
 			typeParams = append(typeParams, params...)
+			fn.ClassTypeParamEnd = p.cursor.Current().Pos
 			cursor = p.cursor
+		} else if p.stopMalformedGenericOwner() {
+			return nil, nil, nil
 		}
 		if cursor.Peek(1).Type == lexer.DOT && !p.isMemberNameToken(cursor.Peek(2).Type) {
 			// A qualified name that ends in its dot: "Name expected" at the
@@ -492,7 +520,7 @@ func (p *Parser) parseFunctionDeclarationInContext(context routineDeclarationCon
 		cursor = cursor.Advance() // move to name
 		p.cursor = cursor
 
-		fn.Name, fn.ClassName, fn.ClassTypeParams = p.parseFunctionQualifiedName()
+		fn.Name, fn.ClassName, fn.ClassTypeParams = p.parseFunctionQualifiedName(fn)
 		if fn.Name == nil {
 			return nil // malformed generic type-parameter list; error already recorded
 		}

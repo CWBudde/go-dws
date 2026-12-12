@@ -10,10 +10,20 @@ import (
 // relative order, including child-first errors and deferred checks. The caller
 // must pass diagnostics from one source before merging imported units.
 func restoreDeclarationDiagnosticOrder(diags []Diagnostic) {
+	// A token may fail several consecutive expectations. Move the whole
+	// group with the parser stop, so earlier hints precede all of them.
+	var stop *Diagnostic
+	for i := range diags {
+		if diags[i].Phase == PhaseParsing && diags[i].Stop {
+			stop = &diags[i]
+			break
+		}
+	}
 	boundaries := make([]Diagnostic, 0)
 	remaining := make([]Diagnostic, 0, len(diags))
 	for _, diag := range diags {
-		if isDeclarationVisibilityDiagnostic(diag) || (diag.Phase == PhaseParsing && diag.Stop) {
+		atStop := diag.Phase == PhaseParsing && stop != nil && diag.position() == stop.position()
+		if isDeclarationVisibilityDiagnostic(diag) || atStop {
 			boundaries = append(boundaries, diag)
 		} else {
 			remaining = append(remaining, diag)

@@ -22,7 +22,8 @@ type ArrayDecl struct {
 	ArrayType *ArrayTypeAnnotation
 	// TypeParams holds the generic type-parameter names for a generic array
 	// type (e.g. ["T"] for `type TArr<T> = array of T;`). Empty otherwise.
-	TypeParams []string
+	TypeParams      []string
+	TypeConstraints []GenericConstraint
 	BaseNode
 }
 
@@ -55,6 +56,8 @@ func (ad *ArrayDecl) String() string {
 //   - array[1..10] of Integer (static, with bounds)
 //   - array of String (dynamic, no bounds)
 type ArrayTypeAnnotation struct {
+	// IndexType is a bounded ordinal type written in place of a range.
+	IndexType   TypeExpression
 	ElementType TypeExpression // Can be TypeAnnotation, ArrayTypeNode, FunctionPointerTypeNode, etc.
 	LowBound    Expression
 	HighBound   Expression
@@ -84,7 +87,11 @@ func (ata *ArrayTypeAnnotation) String() string {
 
 	out.WriteString("array")
 
-	if ata.LowBound != nil && ata.HighBound != nil {
+	if ata.IndexType != nil {
+		out.WriteString("[")
+		out.WriteString(ata.IndexType.String())
+		out.WriteString("]")
+	} else if ata.LowBound != nil && ata.HighBound != nil {
 		out.WriteString("[")
 		out.WriteString(ata.LowBound.String())
 		out.WriteString("..")
@@ -107,7 +114,7 @@ func (ata *ArrayTypeAnnotation) Pos() token.Position {
 
 // IsDynamic returns true if this is a dynamic array (no bounds)
 func (ata *ArrayTypeAnnotation) IsDynamic() bool {
-	return ata.LowBound == nil && ata.HighBound == nil
+	return ata.IndexType == nil && ata.LowBound == nil && ata.HighBound == nil
 }
 
 // IsStatic returns true if this is a static array (with bounds)

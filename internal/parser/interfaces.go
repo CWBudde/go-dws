@@ -1,8 +1,11 @@
 package parser
 
 import (
+	"fmt"
+
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
 // parseTypeDeclaration parses one or more type declarations in a type section.
@@ -112,8 +115,9 @@ func (p *Parser) parseSingleTypeDeclaration(typeToken lexer.Token) ast.Statement
 
 	// Optional generic type parameters: type TTest<A, B> = ...
 	var typeParams []string
+	var constraints []ast.GenericConstraint
 	if p.cursor.Peek(1).Type == lexer.LESS {
-		typeParams = p.parseTypeParameters()
+		typeParams, constraints = p.parseGenericParameters(nil)
 		if typeParams == nil {
 			return nil
 		}
@@ -203,7 +207,7 @@ func (p *Parser) parseSingleTypeDeclaration(typeToken lexer.Token) ast.Statement
 			Name:        nameIdent,
 			IsAlias:     true,
 			AliasedType: aliasedType,
-			TypeParams:  typeParams,
+			TypeParams:  typeParams, TypeConstraints: constraints,
 		}
 		decl, _ := builder.Finish(typeDecl).(*ast.TypeDeclaration)
 		return decl
@@ -217,7 +221,7 @@ func (p *Parser) parseSingleTypeDeclaration(typeToken lexer.Token) ast.Statement
 		// statement list, where later phases would dereference it.
 		return nil
 	}
-	attachTypeParams(result, typeParams)
+	attachTypeParams(result, typeParams, constraints)
 	return result
 }
 
@@ -252,91 +256,95 @@ func isNilDecl(stmt ast.Statement) bool {
 //
 // A failed body parse returns a typed-nil declaration, which is a non-nil
 // ast.Statement, so every case guards against a nil pointer.
-func attachTypeParams(stmt ast.Statement, params []string) {
+func attachTypeParams(stmt ast.Statement, params []string, constraints []ast.GenericConstraint) {
 	if len(params) == 0 {
 		return
 	}
 	switch d := stmt.(type) {
 	case *ast.ClassDecl:
 		if d != nil {
-			d.TypeParams = params
+			d.TypeParams, d.TypeConstraints = params, constraints
 		}
 	case *ast.RecordDecl:
 		if d != nil {
-			d.TypeParams = params
+			d.TypeParams, d.TypeConstraints = params, constraints
 		}
 	case *ast.InterfaceDecl:
 		if d != nil {
-			d.TypeParams = params
+			d.TypeParams, d.TypeConstraints = params, constraints
 		}
 	case *ast.ArrayDecl:
 		if d != nil {
-			d.TypeParams = params
+			d.TypeParams, d.TypeConstraints = params, constraints
 		}
 	case *ast.TypeDeclaration:
 		if d != nil {
-			d.TypeParams = params
+			d.TypeParams, d.TypeConstraints = params, constraints
 		}
 	}
 }
 
-// parseTypeParameters parses a generic type-parameter list `<T1, T2, ...>` in a
-// type declaration. Optional constraints (`<T: constraint>`) are parsed and
-// ignored — constraint checking is not yet implemented.
-//
-// PRE:  p.cursor.Peek(1) is LESS ('<').
-// POST: p.cursor is at the closing GREATER ('>').
-//
-// Returns nil (and records an error) on malformed input.
-func (p *Parser) parseTypeParameters() []string {
-	p.cursor = p.cursor.Advance() // move to '<'
-
+// parseGenericParameters reads declaration groups separated by commas or
+// semicolons. After a colon, commas introduce further constraints until a
+// semicolon or a new explicitly constrained parameter.
+func (p *Parser) parseGenericParameters(owner *ast.FunctionDecl) ([]string, []ast.GenericConstraint) {
+	p.cursor = p.cursor.Advance()
 	var params []string
+	var constraints []ast.GenericConstraint
 	for {
 		if !p.isIdentifierToken(p.cursor.Peek(1).Type) {
 			p.addExpectedStop(lexer.IDENT)
-			return nil
+			return nil, nil
 		}
-		p.cursor = p.cursor.Advance() // move to parameter identifier
-		params = append(params, p.cursor.Current().Literal)
-
-		// Optional constraint: `<T: SomeConstraint>`. Consume the constraint
-		// tokens up to the next ',' or '>' and ignore them.
+		p.cursor = p.cursor.Advance()
+		name := p.cursor.Current()
+		if owner != nil {
+			owner.ClassTypeParamPositions = append(owner.ClassTypeParamPositions, name.Pos)
+		} else if ident.Contains(params, name.Literal) {
+			p.addParserErrorAt(name.Pos, name.Length(), fmt.Sprintf(`Name "%s" already exists`, name.Literal), ErrUnexpectedToken)
+		}
+		params = append(params, name.Literal)
 		if p.cursor.Peek(1).Type == lexer.COLON {
-			p.cursor = p.cursor.Advance() // consume ':'
-			if !p.canStartTypeExpression(p.cursor.Peek(1).Type) {
-				// "Type expected" at the token found, which stays where it is
-				// so the ">" check then sees the same token
-				// (declaration_params_error1).
-				p.addTypeExpectedAt(p.cursor.Peek(1))
-			} else {
-				// A constraint that did start is read to the next ',' or '>'
-				// and dropped. Only its first token has to begin a type: the
-				// rest may be qualified or otherwise compound
-				// (`X: MyUnit.TBase`).
-				for {
-					nt := p.cursor.Peek(1).Type
-					if nt == lexer.COMMA || nt == lexer.GREATER || nt == lexer.EOF {
-						break
-					}
-					p.cursor = p.cursor.Advance()
-				}
-			}
+			p.cursor = p.cursor.Advance()
+			constraints = append(constraints, p.parseGenericConstraints(len(params)-1)...)
 		}
-
 		switch p.cursor.Peek(1).Type {
-		case lexer.COMMA:
-			p.cursor = p.cursor.Advance() // consume ','
+		case lexer.COMMA, lexer.SEMICOLON:
+			p.cursor = p.cursor.Advance()
 		case lexer.GREATER:
-			p.cursor = p.cursor.Advance() // consume '>'
-			return params
+			p.cursor = p.cursor.Advance()
+			return params, constraints
 		default:
-			// An ordinary error upstream (declaration_params_error1): the
-			// declaration is read on from the token found.
 			p.addExpected(lexer.GREATER)
-			return params
+			return params, constraints
 		}
 	}
+}
+
+func (p *Parser) parseGenericConstraints(parameter int) []ast.GenericConstraint {
+	var constraints []ast.GenericConstraint
+	for {
+		start := p.cursor.Peek(1)
+		if !p.canStartTypeExpression(start.Type) {
+			p.addTypeExpectedAt(start)
+			break
+		}
+		p.cursor = p.cursor.Advance()
+		name := start.Literal
+		if start.Type != lexer.RECORD {
+			typ := p.parseTypeExpression()
+			if typ == nil {
+				break
+			}
+			name = typ.String()
+		}
+		constraints = append(constraints, ast.GenericConstraint{Name: name, Pos: start.Pos, Parameter: parameter})
+		if p.cursor.Peek(1).Type != lexer.COMMA || p.cursor.Peek(3).Type == lexer.COLON {
+			break
+		}
+		p.cursor = p.cursor.Advance()
+	}
+	return constraints
 }
 
 // parseTypeNameIdentifier parses the identifier for a type name in a type declaration.
@@ -730,7 +738,7 @@ func (p *Parser) parseInterfaceDeclarationBody(nameIdent *ast.Identifier) *ast.I
 		// specialization name and clears TypeArgs, as for class inheritance.
 		if cursor.Peek(1).Type == lexer.LESS {
 			p.cursor = cursor
-			args := p.parseTypeArguments()
+			args := p.parseTypeArguments(&interfaceDecl.Parent.EndPos)
 			if args == nil {
 				return nil // parseTypeArguments already recorded the error
 			}

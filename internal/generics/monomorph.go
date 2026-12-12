@@ -31,6 +31,7 @@ import (
 
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
+	"github.com/cwbudde/go-dws/pkg/token"
 )
 
 // Monomorphize rewrites generic type usage in prog into concrete specializations.
@@ -67,8 +68,9 @@ func Monomorphize(prog *ast.Program) (err error) {
 }
 
 type templateInfo struct {
-	decl   ast.Statement
-	params []string
+	decl        ast.Statement
+	params      []string
+	constraints []ast.GenericConstraint
 }
 
 type monomorphizer struct {
@@ -77,7 +79,8 @@ type monomorphizer struct {
 	// methods holds out-of-line implementations of generic type methods, keyed
 	// by the normalized base type name. Every specialization gets its own
 	// substituted clone of each entry.
-	methods map[string][]*ast.FunctionDecl
+	methods          map[string][]*ast.FunctionDecl
+	duplicateMethods map[*ast.FunctionDecl]bool
 	// out is the statement list being built for the current pass; specialized
 	// declarations are appended here just before the statement that uses them.
 	out []ast.Statement
@@ -93,11 +96,11 @@ func (m *monomorphizer) collectTemplates(stmts []ast.Statement) {
 			continue
 		}
 		if params := typeParamsOf(stmt); len(params) > 0 {
-			m.templates[ident.Normalize(declName(stmt))] = templateInfo{decl: stmt, params: params}
+			m.templates[ident.Normalize(declName(stmt))] = templateInfo{decl: stmt, params: params, constraints: typeConstraintsOf(stmt)}
 			continue
 		}
 		if fn, base, ok := genericMethodImpl(stmt); ok {
-			m.methods[ident.Normalize(base)] = append(m.methods[ident.Normalize(base)], fn)
+			m.collectMethod(ident.Normalize(base), fn)
 		}
 	}
 }
@@ -119,9 +122,11 @@ func (m *monomorphizer) rewriteStatements(stmts []ast.Statement) []ast.Statement
 	m.out = make([]ast.Statement, 0, len(stmts))
 	for _, stmt := range stmts {
 		if isTemplateDecl(stmt) {
+			m.checkDeclaration(stmt)
 			continue // templates are replaced by their specializations
 		}
-		if _, base, ok := genericMethodImpl(stmt); ok && m.isTemplate(base) {
+		if fn, base, ok := genericMethodImpl(stmt); ok && m.isTemplate(base) {
+			m.checkMethodHeader(fn, m.templates[ident.Normalize(base)].params)
 			// Emitted once per specialization by ensureSpecialized. A header
 			// naming a type that is not a template is left in place so the
 			// analyzer reports it normally.
@@ -153,7 +158,7 @@ func (m *monomorphizer) isTemplate(name string) bool {
 // returns the mangled specialized name. Newly generated declarations — and any
 // nested specializations they require — are appended to m.out in dependency
 // order, before the statement currently being rewritten.
-func (m *monomorphizer) ensureSpecialized(base string, args []ast.TypeExpression) string {
+func (m *monomorphizer) ensureSpecialized(base string, args []ast.TypeExpression, start, end token.Position) string {
 	tpl, ok := m.templates[ident.Normalize(base)]
 	if !ok {
 		// Not a generic template: leave the reference untouched.
@@ -162,13 +167,18 @@ func (m *monomorphizer) ensureSpecialized(base string, args []ast.TypeExpression
 
 	mangled := ast.MangleGenericName(base, args)
 
-	// Reject arity mismatches: a wrong number of type arguments is a
-	// compile-time error in DWScript. We do not emit a specialization, so the
-	// rewritten reference names a type that was never declared and the semantic
-	// analyzer reports it as an unknown type rather than silently producing a
-	// misleading concrete type.
+	// Check every source occurrence, including uses of an existing specialization.
+	if len(args) != len(tpl.params) || len(tpl.constraints) > 0 {
+		if end.Column > 1 {
+			end.Column--
+			end.Offset--
+		}
+		m.emitCheck(end, &ast.GenericCheck{Expected: len(tpl.params), Arguments: args, Constraints: tpl.constraints})
+	}
 	if len(args) != len(tpl.params) {
-		return mangled
+		// Keep checking the surrounding declaration without creating a bogus
+		// specialization or issuing an additional unknown-type diagnostic.
+		return "Variant"
 	}
 
 	key := ident.Normalize(mangled)
@@ -190,6 +200,9 @@ func (m *monomorphizer) ensureSpecialized(base string, args []ast.TypeExpression
 		return mangled
 	}
 	specializeDecl(clone, mangled)
+	if class, ok := clone.(*ast.ClassDecl); ok {
+		class.SpecializationPos = start
+	}
 
 	// Rewrite any generic references inside the freshly specialized declaration,
 	// emitting their dependencies before it.
@@ -230,6 +243,8 @@ func (m *monomorphizer) emitMethodBodies(base, mangled string, args []ast.TypeEx
 			body.ClassName.Value = mangled
 		}
 		body.ClassTypeParams = nil
+		body.ClassTypeParamPositions = nil
+		body.ClassTypeParamEnd = token.Position{}
 		// Emit any nested specializations the body needs ahead of it.
 		m.rewrite(reflect.ValueOf(body))
 		m.out = append(m.out, body)
@@ -272,7 +287,7 @@ func (m *monomorphizer) rewriteInterface(v reflect.Value) {
 	}
 	concrete := v.Elem()
 	if gtr, ok := concrete.Interface().(*ast.GenericTypeRef); ok {
-		mangled := m.ensureSpecialized(gtr.Base.Value, gtr.TypeArgs)
+		mangled := m.ensureSpecialized(gtr.Base.Value, gtr.TypeArgs, gtr.Base.Pos(), gtr.Base.End())
 		if v.CanSet() {
 			v.Set(reflect.ValueOf(identForMangled(gtr, mangled)))
 		}
@@ -291,13 +306,18 @@ func (m *monomorphizer) rewritePtr(v reflect.Value) {
 	case *ast.TypeAnnotation:
 		m.rewrite(v.Elem()) // rewrite children (InlineType, nested TypeArgs) first
 		if len(node.TypeArgs) > 0 && m.isTemplate(node.Name) {
-			node.Name = m.ensureSpecialized(node.Name, node.TypeArgs)
+			node.Name = m.ensureSpecialized(node.Name, node.TypeArgs, node.Pos(), node.End())
 			node.TypeArgs = nil
 		}
 	case *ast.NewExpression:
 		m.rewrite(v.Elem())
-		if len(node.TypeArgs) > 0 && node.ClassName != nil && m.isTemplate(node.ClassName.Value) {
-			node.ClassName.Value = m.ensureSpecialized(node.ClassName.Value, node.TypeArgs)
+		if node.ClassName != nil && m.isTemplate(node.ClassName.Value) {
+			if len(node.TypeArgs) == 0 {
+				node.MissingTypeArgs = true
+				return
+			}
+			node.InvalidTypeArgs = len(node.TypeArgs) != len(m.templates[ident.Normalize(node.ClassName.Value)].params)
+			node.ClassName.Value = m.ensureSpecialized(node.ClassName.Value, node.TypeArgs, node.ClassName.Pos(), node.ClassName.End())
 			node.TypeArgs = nil
 		}
 	case *ast.Identifier:
@@ -306,7 +326,7 @@ func (m *monomorphizer) rewritePtr(v reflect.Value) {
 		// list, e.g. `class (ITest<Integer>)`.
 		m.rewrite(v.Elem())
 		if len(node.TypeArgs) > 0 && m.isTemplate(node.Value) {
-			node.Value = m.ensureSpecialized(node.Value, node.TypeArgs)
+			node.Value = m.ensureSpecialized(node.Value, node.TypeArgs, node.Pos(), node.End())
 			node.TypeArgs = nil
 		}
 	default:

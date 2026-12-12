@@ -73,11 +73,12 @@ func (p *Parser) parseTypeExpressionInner() ast.TypeExpression {
 		}
 		// Generic type arguments: TTest<Integer, String>
 		if p.cursor.Peek(1).Type == lexer.LESS {
-			args := p.parseTypeArguments()
+			args := p.parseTypeArguments(&typeAnnotation.EndPos)
 			if args == nil {
 				return invalidTypeExpression(currentToken, "invalid generic type arguments")
 			}
 			typeAnnotation.TypeArgs = args
+			return typeAnnotation
 		}
 		result, _ := builder.Finish(typeAnnotation).(*ast.TypeAnnotation)
 		return result
@@ -193,7 +194,7 @@ func (p *Parser) recoverArrayType() {
 // Returns nil (and records an error) on malformed input. Adjacent closing
 // brackets in nested generics (`TA<TB<Integer>>`) are handled by splitting the
 // lexer's single `>>` shift token into two `>` closers.
-func (p *Parser) parseTypeArguments() []ast.TypeExpression {
+func (p *Parser) parseTypeArguments(end *lexer.Position) []ast.TypeExpression {
 	p.cursor = p.cursor.Advance() // move to '<'
 
 	var args []ast.TypeExpression
@@ -210,10 +211,14 @@ func (p *Parser) parseTypeArguments() []ast.TypeExpression {
 			p.addExpectedStop(lexer.GREATER)
 			return nil
 		}
+		separator := p.cursor.Current().Pos
 		p.cursor = p.cursor.Advance() // move to first token of the type expression
 		arg := p.parseTypeExpression()
 		if arg == nil {
 			return nil
+		}
+		if ref, ok := arg.(*ast.TypeAnnotation); ok {
+			ref.ArgumentSeparator = separator
 		}
 		args = append(args, arg)
 
@@ -222,12 +227,14 @@ func (p *Parser) parseTypeArguments() []ast.TypeExpression {
 			p.cursor = p.cursor.Advance() // consume ','
 		case lexer.GREATER:
 			p.cursor = p.cursor.Advance() // consume '>'
+			*end = p.endPosFromToken(p.cursor.Current())
 			return args
 		case lexer.GREATER_GREATER:
 			// `>>` closes this list and the enclosing one. Take the first '>' and
 			// leave the second in the buffer for the caller; do not advance, so
 			// the enclosing list sees it as its own closer.
 			p.cursor.SplitGreaterGreater(1)
+			*end = p.cursor.Peek(1).Pos
 			return args
 		default:
 			p.addExpectedStop(lexer.GREATER)
@@ -422,9 +429,11 @@ func (p *Parser) parseFunctionPointerType() *ast.FunctionPointerTypeNode {
 	}
 }
 
-// dimensionPair represents a single dimension of an array with low and high bounds.
+// A dimension uses either a range or a bounded index type. In a list,
+// separator records the range operator or the delimiter after a type.
 type dimensionPair struct {
 	low, high ast.Expression
+	indexType ast.TypeExpression
 	separator lexer.Position
 }
 
@@ -451,62 +460,24 @@ func (p *Parser) parseArrayType() ast.TypeExpression {
 		cursor = cursor.Advance() // move to '['
 		p.cursor = cursor
 
-		// Check for enum-indexed array: array[TEnum] of Type
-		if cursor.Peek(1).Type == lexer.IDENT {
-			cursor = cursor.Advance() // move to identifier
-			p.cursor = cursor
-
-			// Check if next token is ']' (enum-indexed) or something else
-			if cursor.Peek(1).Type == lexer.RBRACK {
-				// This is an enum-indexed array: array[TEnum] of Type
-				typeBuilder := p.StartNode()
-				indexType = typeBuilder.Finish(&ast.TypeAnnotation{
-					Token: cursor.Current(),
-					Name:  cursor.Current().Literal,
-				}).(*ast.TypeAnnotation)
-
-				// Move to ']'
-				cursor = cursor.Advance()
-				p.cursor = cursor
-			} else {
-				// Not enum-indexed, parse as normal bounds
-				// We've already moved to the identifier, so this will be the low bound
-				dimensions = p.parseArrayBoundsFromCurrent()
-				if dimensions == nil {
-					return nil
-				}
-
-				// Update cursor after bounds parsing
-				cursor = p.cursor
-
-				// Now expect ']'
-				if cursor.Peek(1).Type != lexer.RBRACK {
-					p.addPeekTokenError("\"]\" expected", ErrMissingRBracket)
-					p.recoverArrayType()
-					return p.partialArrayType(arrayToken, dimensions, indexType)
-				}
-				cursor = cursor.Advance() // move to ']'
-				p.cursor = cursor
-			}
+		cursor = cursor.Advance() // first dimension
+		p.cursor = cursor
+		if cursor.Current().Type == lexer.IDENT && cursor.Peek(1).Type == lexer.RBRACK {
+			// A lone type may also name an associative key.
+			indexType = p.arrayIndexType()
 		} else {
-			// Not starting with identifier, parse normally
-			cursor = cursor.Advance() // move to low bound
-			p.cursor = cursor
-
 			dimensions = p.parseArrayBoundsFromCurrent()
 			if dimensions == nil {
 				return nil
 			}
-
-			// Update cursor after bounds parsing
+			if p.stopped() {
+				return p.partialArrayType(arrayToken, dimensions, nil)
+			}
 			cursor = p.cursor
-
-			// Now expect ']'
 			if cursor.Peek(1).Type != lexer.RBRACK {
-				// Use structured error for missing closing bracket
 				err := NewStructuredError(ErrKindMissing).
 					WithCode(ErrMissingRBracket).
-					WithMessage("\"]\" expected").
+					WithMessage(`"]" expected`).
 					WithPosition(cursor.Peek(1).Pos, cursor.Peek(1).Length()).
 					WithExpected(lexer.RBRACK).
 					WithActual(cursor.Peek(1).Type, cursor.Peek(1).Literal).
@@ -515,11 +486,11 @@ func (p *Parser) parseArrayType() ast.TypeExpression {
 					Build()
 				p.addStructuredError(err)
 				p.recoverArrayType()
-				return p.partialArrayType(arrayToken, dimensions, indexType)
+				return p.partialArrayType(arrayToken, dimensions, nil)
 			}
-			cursor = cursor.Advance() // move to ']'
-			p.cursor = cursor
 		}
+		cursor = cursor.Advance() // move to ']'
+		p.cursor = cursor
 	}
 
 	// Expect 'of' keyword
@@ -620,13 +591,7 @@ func (p *Parser) parseArrayType() ast.TypeExpression {
 	result := elementType
 	for i := len(dimensions) - 1; i >= 0; i-- {
 		dimBuilder := p.StartNode()
-		arrayNode := &ast.ArrayTypeNode{
-			Token:              arrayToken,
-			ElementType:        result,
-			LowBound:           dimensions[i].low,
-			HighBound:          dimensions[i].high,
-			HighBoundSeparator: dimensions[i].separator,
-		}
+		arrayNode := dimensions[i].arrayNode(arrayToken, result)
 		// EndPos is after the element type (which could be nested)
 		result = dimBuilder.FinishWithNode(arrayNode, result).(*ast.ArrayTypeNode)
 	}
@@ -640,12 +605,9 @@ func (p *Parser) parseArrayType() ast.TypeExpression {
 func (p *Parser) partialArrayType(tok lexer.Token, dimensions []dimensionPair, indexType ast.TypeExpression) ast.TypeExpression {
 	var result ast.TypeExpression = invalidTypeExpression(tok, "invalid array type")
 	for i := len(dimensions) - 1; i >= 0; i-- {
-		result = &ast.ArrayTypeNode{
-			Token: tok, ElementType: result,
-			LowBound: dimensions[i].low, HighBound: dimensions[i].high,
-			HighBoundSeparator: dimensions[i].separator,
-			EndPos:             p.cursor.Current().Pos,
-		}
+		node := dimensions[i].arrayNode(tok, result)
+		node.EndPos = p.cursor.Current().Pos
+		result = node
 	}
 	if len(dimensions) == 0 && indexType != nil {
 		result = &ast.ArrayTypeNode{Token: tok, ElementType: result, IndexType: indexType}
@@ -675,77 +637,69 @@ func (p *Parser) parseArrayBound() ast.Expression {
 	return p.parseExpression(LOWEST)
 }
 
-// parseArrayBoundsFromCurrent parses array dimensions starting from the current token.
-// Returns a slice of dimension pairs (low, high) or nil on error.
+func (dim dimensionPair) arrayNode(tok lexer.Token, element ast.TypeExpression) *ast.ArrayTypeNode {
+	node := &ast.ArrayTypeNode{Token: tok, ElementType: element}
+	if dim.indexType != nil {
+		node.IndexType = dim.indexType
+		node.IndexDelimiter = dim.separator
+	} else {
+		node.LowBound, node.HighBound = dim.low, dim.high
+		node.HighBoundSeparator = dim.separator
+	}
+	return node
+}
+
+func (p *Parser) arrayIndexType() ast.TypeExpression {
+	tok := p.cursor.Current()
+	index := &ast.TypeAnnotation{Token: tok, Name: tok.Literal}
+	p.StartNode().Finish(index)
+	return index
+}
+
+// parseArrayBoundsFromCurrent starts at the first bound. A type name may
+// occupy a whole dimension alongside ranges in the same bracket pair.
 func (p *Parser) parseArrayBoundsFromCurrent() []dimensionPair {
 	var dimensions []dimensionPair
-
-	// Parse first dimension
-	lowBound := p.parseArrayBound()
-	if isInvalidExpression(lowBound) {
-		p.addError("invalid array lower bound expression", ErrInvalidExpression)
-		return nil
-	}
-
-	// Expect '..'
-	if !p.peekTokenIs(lexer.DOTDOT) {
-		p.addPeekTokenError("\"..\" expected", ErrUnexpectedToken)
-		return []dimensionPair{{
-			low: lowBound,
-			high: &ast.InvalidExpression{
-				Reason:   "missing upper array bound",
-				BaseNode: ast.BaseNode{Token: p.cursor.Peek(1)},
-			},
-		}}
-	}
-	p.nextToken()
-	separator := p.cursor.Current().Pos
-
-	// Parse high bound expression
-	p.nextToken() // move to high bound
-	highBound := p.parseArrayBound()
-	if isInvalidExpression(highBound) {
-		p.addError("invalid array upper bound expression", ErrInvalidExpression)
-		return nil
-	}
-
-	dimensions = append(dimensions, dimensionPair{low: lowBound, high: highBound, separator: separator})
-
-	// Parse additional dimensions (comma-separated)
-	for p.peekTokenIs(lexer.COMMA) {
-		p.nextToken() // consume comma
-		p.nextToken() // move to next low bound
-		lowBound := p.parseArrayBound()
-		if isInvalidExpression(lowBound) {
-			p.addError("invalid array lower bound expression in multi-dimensional array", ErrInvalidExpression)
-			return nil
+	for {
+		next := p.cursor.Peek(1)
+		if p.cursor.Current().Type == lexer.IDENT && (next.Type == lexer.COMMA || next.Type == lexer.RBRACK) {
+			dimensions = append(dimensions, dimensionPair{indexType: p.arrayIndexType(), separator: next.Pos})
+		} else {
+			low := p.parseArrayBound()
+			if isInvalidExpression(low) {
+				p.addError("invalid array lower bound expression", ErrInvalidExpression)
+				return nil
+			}
+			if !p.peekTokenIs(lexer.DOTDOT) {
+				p.addPeekTokenError(`".." expected`, ErrUnexpectedToken)
+				return append(dimensions, dimensionPair{
+					low: low,
+					high: &ast.InvalidExpression{
+						Reason:   "missing upper array bound",
+						BaseNode: ast.BaseNode{Token: p.cursor.Peek(1)},
+					},
+				})
+			}
+			p.nextToken()
+			separator := p.cursor.Current().Pos
+			p.nextToken()
+			high := p.parseArrayBound()
+			if isInvalidExpression(high) {
+				p.addError("invalid array upper bound expression", ErrInvalidExpression)
+				return nil
+			}
+			dimensions = append(dimensions, dimensionPair{low: low, high: high, separator: separator})
 		}
-
-		if !p.peekTokenIs(lexer.DOTDOT) {
-			p.addPeekTokenError("\"..\" expected", ErrUnexpectedToken)
-			dimensions = append(dimensions, dimensionPair{
-				low: lowBound,
-				high: &ast.InvalidExpression{
-					Reason:   "missing upper array bound",
-					BaseNode: ast.BaseNode{Token: p.cursor.Peek(1)},
-				},
-			})
+		if !p.peekTokenIs(lexer.COMMA) {
 			return dimensions
 		}
 		p.nextToken()
-		separator := p.cursor.Current().Pos
-
-		p.nextToken() // move to high bound
-		highBound := p.parseArrayBound()
-		if isInvalidExpression(highBound) {
-			p.addError("invalid array upper bound expression in multi-dimensional array", ErrInvalidExpression)
-			return nil
+		p.nextToken()
+		if p.cursor.Current().Type == lexer.RBRACK {
+			p.noPrefixParseFnError(p.cursor.Current())
+			return dimensions
 		}
-
-		dimensions = append(dimensions, dimensionPair{low: lowBound, high: highBound, separator: separator})
 	}
-
-	return dimensions
 }
 
 // Syntax: class of ClassName

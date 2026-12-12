@@ -24,6 +24,20 @@ func isProcedureLikeOperandType(t types.Type) bool {
 	return isFuncPtr
 }
 
+// A failed specialization is reported at its use. Returning void lets
+// assignment analysis diagnose the missing result at the template site.
+func (a *Analyzer) invalidBinaryOperands(expr *ast.BinaryExpression, left, right types.Type) types.Type {
+	if a.currentClass != nil && a.currentClass.SpecializationPos.IsValid() {
+		err := NewGenericError(a.currentClass.SpecializationPos, fmt.Sprintf(
+			`No available specialization of operator "%s" for types "%s" and "%s"`, expr.Operator, semanticTypeNameForDiagnostic(left), semanticTypeNameForDiagnostic(right)))
+		err.Type = ErrorGenericOperator
+		a.addStructuredError(err)
+		return types.VOID
+	}
+	a.addOperandMismatchError(expr.Token.Pos, left, right)
+	return nil
+}
+
 func (a *Analyzer) addOperandMismatchError(pos token.Position, leftType, rightType types.Type) {
 	if isProcedureLikeOperandType(leftType) || isProcedureLikeOperandType(rightType) {
 		a.addStructuredError(NewIncompatibleOperandsError(pos))
@@ -541,8 +555,7 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 		rightArrayType, rightIsArray := types.GetUnderlyingType(rightType).(*types.ArrayType)
 		if leftIsArray || rightIsArray {
 			if operator != "+" {
-				a.addOperandMismatchError(expr.Token.Pos, leftType, rightType)
-				return nil
+				return a.invalidBinaryOperands(expr, leftType, rightType)
 			}
 			if !leftIsArray || !rightIsArray {
 				a.addStructuredError(NewIncompatibleTypesPairError(expr.Token.Pos, leftType.String(), rightType.String()))
@@ -575,8 +588,7 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 			if !leftIsVariant && !rightIsVariant {
 				// String concatenation
 				if !leftType.Equals(types.STRING) || !rightType.Equals(types.STRING) {
-					a.addOperandMismatchError(expr.Token.Pos, leftType, rightType)
-					return nil
+					return a.invalidBinaryOperands(expr, leftType, rightType)
 				}
 			}
 			// If Variant is involved, return Variant; otherwise return STRING
@@ -588,14 +600,12 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 
 		// Numeric arithmetic (allow Variant in numeric operations)
 		if (leftIsVariant && rightType.Equals(types.STRING)) || (rightIsVariant && leftType.Equals(types.STRING)) {
-			a.addOperandMismatchError(expr.Token.Pos, leftType, rightType)
-			return nil
+			return a.invalidBinaryOperands(expr, leftType, rightType)
 		}
 
 		if !leftIsVariant && !rightIsVariant {
 			if !types.IsNumericType(leftType) || !types.IsNumericType(rightType) {
-				a.addOperandMismatchError(expr.Token.Pos, leftType, rightType)
-				return nil
+				return a.invalidBinaryOperands(expr, leftType, rightType)
 			}
 		}
 
@@ -613,8 +623,7 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 
 		if !leftIsVariant && !rightIsVariant {
 			if !leftType.Equals(types.INTEGER) || !rightType.Equals(types.INTEGER) {
-				a.addOperandMismatchError(expr.Token.Pos, leftType, rightType)
-				return nil
+				return a.invalidBinaryOperands(expr, leftType, rightType)
 			}
 		}
 
@@ -632,8 +641,7 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 
 		if !leftIsVariant && !rightIsVariant {
 			if !types.IsNumericType(leftType) || !types.IsNumericType(rightType) {
-				a.addOperandMismatchError(expr.Token.Pos, leftType, rightType)
-				return nil
+				return a.invalidBinaryOperands(expr, leftType, rightType)
 			}
 		}
 
@@ -648,8 +656,7 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 	// Handle bitwise shift operators
 	if operator == "shl" || operator == "shr" || operator == "sar" {
 		if !leftType.Equals(types.INTEGER) || !rightType.Equals(types.INTEGER) {
-			a.addOperandMismatchError(expr.Token.Pos, leftType, rightType)
-			return nil
+			return a.invalidBinaryOperands(expr, leftType, rightType)
 		}
 		return types.INTEGER
 	}
@@ -662,8 +669,7 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 		rightSetType, rightIsSetCmp := types.GetUnderlyingType(rightType).(*types.SetType)
 		if leftIsSetCmp || rightIsSetCmp {
 			if !leftIsSetCmp || !rightIsSetCmp {
-				a.addOperandMismatchError(expr.Token.Pos, leftType, rightType)
-				return nil
+				return a.invalidBinaryOperands(expr, leftType, rightType)
 			}
 			if !leftSetType.ElementType.Equals(rightSetType.ElementType) {
 				a.addError("incompatible types in set comparison: set of %s and set of %s at %s",
@@ -674,8 +680,7 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 			case "=", "<>", "<=", ">=":
 				return types.BOOLEAN
 			default:
-				a.addOperandMismatchError(expr.Token.Pos, leftType, rightType)
-				return nil
+				return a.invalidBinaryOperands(expr, leftType, rightType)
 			}
 		}
 
@@ -833,8 +838,7 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 			return nil
 		}
 
-		a.addOperandMismatchError(expr.Token.Pos, leftType, rightType)
-		return nil
+		return a.invalidBinaryOperands(expr, leftType, rightType)
 	}
 
 	// Handle 'in' operator for set/string/array membership

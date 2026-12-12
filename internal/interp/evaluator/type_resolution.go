@@ -109,6 +109,7 @@ func (e *Evaluator) ResolveTypeFromAnnotation(typeExpr ast.TypeExpression, ctx *
 	case *ast.ArrayTypeAnnotation:
 		return e.ResolveTypeFromAnnotation(&ast.ArrayTypeNode{
 			ElementType:        node.ElementType,
+			IndexType:          node.IndexType,
 			LowBound:           node.LowBound,
 			HighBound:          node.HighBound,
 			HighBoundSeparator: node.HighBoundSeparator,

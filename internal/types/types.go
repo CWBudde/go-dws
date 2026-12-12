@@ -540,6 +540,8 @@ type ClassType struct {
 	Name                 string
 	DeprecatedMessage    string
 	Interfaces           []*InterfaceType
+	// SpecializationPos records the source use that instantiated a generic class.
+	SpecializationPos token.Position
 	// ForwardPos distinguishes an explicit forward declaration from a predeclared shell.
 	ForwardPos   token.Position
 	IsAbstract   bool

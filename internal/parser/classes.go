@@ -172,7 +172,7 @@ func (p *Parser) parseClassParentAndInterfaces(classDecl *ast.ClassDecl) {
 		// mangled specialization name and clears TypeArgs.
 		if cursor.Peek(1).Type == lexer.LESS {
 			p.cursor = cursor
-			args := p.parseTypeArguments()
+			args := p.parseTypeArguments(&entry.EndPos)
 			if args == nil {
 				return // parseTypeArguments already recorded the error
 			}
