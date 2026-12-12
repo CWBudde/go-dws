@@ -8,19 +8,19 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Trace the end of a variable declaration block (5.2c).** In
-   `func_ptr_property`, `mTemp:=TMyObject.Create` after the typed declaration
-   is an assignment. Keep the casing hint and run the event handler.
-2. **Check string appends in `class_operator3` (5.2c).** Dispatch reaches
-   `AppendStrings` but adding the first integer from `array of const` to
-   the string field fails. Verify integer, string and empty inputs.
+1. **Check numeric Variant conversions (5.2c).** In `variants_casts`,
+   `FloatToStr(v)` accepts `'123.5'` but stops on `'12,35'` at 42:9.
+   Keep the conversion local to Variants and verify the final two zeros.
+2. **Check Variant truth tests and string concatenation (5.2c).** In
+   `variants_is_bool`, Null already gives the wrong result before the first
+   Float stops execution. Test those paths independently.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,774 of 1,795** scored in-scope fixtures, with 21 failures
+Both runners agree on **1,779 of 1,795** scored in-scope fixtures, with 16 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 317 new passes since the trailing comma fix and no lost passes.
-The combined pass rate is 98.8%. Only LambdaFail remains below 90%.
+found 322 new passes since the trailing comma fix and no lost passes.
+The combined pass rate is 99.1%. Only LambdaFail remains below 90%.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
@@ -29,7 +29,7 @@ The combined pass rate is 98.8%. Only LambdaFail remains below 90%.
 | [Memory](docs/history/progress-log-2026-12.md#memory-fixture-host) | 13 / 13 | 0 | 0 |
 | LambdaFail | 1 / 6 | 5 | 5 |
 | ArrayPass | 115 / 115 | 0 | 0 |
-| SimpleScripts | 431 / 443 | 0 | 12 |
+| SimpleScripts | 436 / 443 | 0 | 7 |
 
 LambdaFail needs all five remaining passes to reach 90%. These tests conflict
 with supported language extensions (4.5). Keep them scored while the
@@ -609,7 +609,7 @@ Both runners pass all 115 fixtures. [Grouped assignment targets and indexed
 getters](docs/history/progress-log-2026-12.md#property-writers-and-grouped-receivers)
 close `array_properties2`. See also [array appends and helper receivers](docs/history/progress-log-2026-12.md#array-appends-and-helper-receivers).
 
-### 5.2c SimpleScripts — 12 failures
+### 5.2c SimpleScripts — 7 failures
 
 - [x] Preserve the blank line in `print_multi_args` and allow `Index` as a loop variable
   in `static_class_array`.
@@ -645,15 +645,16 @@ close `array_properties2`. See also [array appends and helper receivers](docs/hi
 - [x] Check default property lookup in `property_sub_default`.
 - [x] Preserve the bound receiver when assigning a parameterless method to a
   callable property (`func_ptr_field_no_param`). Invoke factories exactly once.
-- [ ] Trace invocation before member access in `default_parameters`.
-- [ ] Pass the result of `Test1` to `StrToInt` in `exception_nested_call2`.
-  Preserve the exception at 3:32 and both caller frames. Check the unused
-  result hint for a function whose body raises unconditionally.
-- [ ] In `func_ptr_property`, end the variable block before the assignment
+- [x] [Invoke constructors with default arguments](docs/history/progress-log-2026-12.md#declarations-implicit-calls-and-operators)
+  before member access in `default_parameters`. Evaluate the receiver once.
+- [x] Pass the result of `Test1` to `StrToInt` in `exception_nested_call2`.
+  Preserve the exception at 3:32 and both caller frames. SimpleScripts
+  disables symbol dictionary hints, including the unused result hint.
+- [x] In `func_ptr_property`, end the variable block before the assignment
   at 31:1. Keep the casing hint at 33:7 and both lines of event output.
 - [x] [Fold `Trunc`](docs/history/progress-log-2026-12.md#constant-rounding-loop-variables-and-defined) for constant numeric arguments in `consts_expr`.
   Preserve the neighboring `Round` call and reject nonconstant arguments.
-- [ ] Check adjacent unary and binary signs in `plus_plus_minus_minus`.
+- [x] Check adjacent unary and binary signs in `plus_plus_minus_minus`.
   Match all four ambiguity warnings and keep spaced signs unambiguous.
 - [ ] Trace nonvirtual property access on a nil receiver in
   `ifthenelse_optimize2`. Parsing succeeds. Execution stops at the indexed
@@ -665,9 +666,15 @@ close `array_properties2`. See also [array appends and helper receivers](docs/hi
 - [x] Unwrap Variant values in `ord` and round floating-point payloads.
 - [x] Convert numeric Variants at String parameter boundaries in `params_autocast`.
   Keep the original argument numeric for the caller.
-- [ ] Trace Variant handling in `variants_casts`, `variants_is_bool` and
-  `variants_strict`.
-- [ ] In `class_operator3`, check `Field+=str[i]` at 15:7. The first call
+- [ ] Accept both decimal separators in numeric Variant conversions in
+  `variants_casts`. Check `IntToStr` for Null and False and reject malformed input.
+- [ ] In `variants_is_bool`, make `Null is False` true. Check Undefined, zero,
+  nonzero numbers and strings. Preserve the Float labels at 18:23 when
+  concatenating a String with a numeric Variant.
+- [ ] Distinguish `=`, `==` and `===` in `variants_strict`. Check tokenization,
+  semantic analysis and evaluation for Integer, Float and String pairs,
+  including all three self-comparisons.
+- [x] In `class_operator3`, check `Field+=str[i]` at 15:7. The first call
   should print `12`. The string and empty calls should both print `12abc`.
 - [x] Resolve named enum bounds in `const_array4` (5.2b).
 - Also counted here are three [known divergences](docs/decisions/known-divergences.md)

@@ -15,8 +15,12 @@ import (
 // evaluator and the bytecode compiler all switch on this string. Folding it once
 // here keeps them all case-insensitive without a per-consumer normalization.
 //
-// Symbolic operators pass through unchanged; they have no letters to fold.
+// DWScript treats both ++ and -- as positive signs or addition. Keep the
+// original token on the node for ambiguity warnings.
 func operatorSpelling(operator lexer.Token) string {
+	if operator.Type == lexer.INC || operator.Type == lexer.DEC {
+		return "+"
+	}
 	return ident.Normalize(operator.Literal)
 }
 

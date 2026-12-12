@@ -491,4 +491,28 @@ func TestMultiIdentifierVarDeclarations(t *testing.T) {
 	}
 }
 
-// TestAssignmentStatements tests parsing of assignment statements.
+func TestVarSectionBoundary(t *testing.T) {
+	for _, tt := range []struct {
+		name, source string
+		declaration  bool
+	}{
+		{"script assignment", "var\n x: Integer;\n x := 7;", false},
+		{"script assignment to different name", "var\n x: Integer;\n y := 7;", false},
+		{"script typed continuation", "var x: Integer; y: String;", true},
+		{"program inferred continuation", "program P; var x: Integer; y := 7; begin end.", true},
+		{"program with blank line", "program P; var\n x: Integer;\n\n y := 7; begin end.", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p := newTestParser(tt.source)
+			program := p.ParseProgram()
+			if len(p.Errors()) > 0 || len(program.Statements) < 2 {
+				t.Fatalf("statements = %d, errors = %v", len(program.Statements), p.Errors())
+			}
+			_, decl := program.Statements[1].(*ast.VarDeclStatement)
+			_, assign := program.Statements[1].(*ast.AssignmentStatement)
+			if decl != tt.declaration || assign == tt.declaration {
+				t.Fatalf("second statement = %T, want declaration = %v", program.Statements[1], tt.declaration)
+			}
+		})
+	}
+}

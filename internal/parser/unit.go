@@ -235,7 +235,7 @@ func (p *Parser) parseInterfaceSection() *ast.BlockStatement {
 			continue
 		}
 
-		stmt := p.parseStatementInContext(unitInterfaceRoutineDeclaration)
+		stmt := p.parseStatementInContext(unitInterfaceRoutineDeclaration, true)
 		if stmt != nil {
 			// Interface-section function declarations have no body: they are
 			// forward declarations implemented in the implementation section

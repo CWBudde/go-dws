@@ -45,6 +45,11 @@ variable or constant. The compiler hints at the ambiguity. When the block
 ends, the outer name becomes visible again. An assignment without a new
 declaration still updates the enclosing variable.
 
+In executable code, `var x: Integer; x := 7;` declares one variable and
+then assigns it. Line breaks after `var` do not change this. In a named
+program's declaration section, `var x: Integer; y := 7;` declares both
+variables and infers the type of `y`.
+
 A routine starts a new scope. Redeclaring a parameter as a local in that
 routine reports a duplicate name, including inside nested blocks. Unit-level
 variables can also be private to the implementation section.
@@ -57,6 +62,15 @@ variables can also be private to the implementation section.
 uses the static type of the expression and leaves its side effects untouched.
 For example, `Default(Next())` yields zero for a function returning Integer without
 calling `Next`. An empty argument list is invalid.
+
+When all constructor arguments have defaults, you can omit the parentheses
+before reading a field or calling a method. For example, `TBox.Make.Value`
+calls `Make` once with its defaults and reads the new object's `Value`.
+A built-in such as `StrToInt` can also take a parameterless function's
+result by name. Use `@` to pass an explicit function reference.
+
+An `array of const` parameter exposes its elements as Variants. Reading
+an element this way leaves the caller's typed array unchanged.
 
 go-dws supports lazy factories returning callbacks. Each read of the lazy
 parameter can run the supplier again. Upstream DWScript rejects lazy routine
@@ -209,7 +223,11 @@ In an `if … then … else` expression, either branch may be `nil` when the
 other branch accepts it, including object and class references. Pairing
 `nil` with an Integer or String produces `Invalid argument combination`.
 
-#### Operators (All Implemented)
+Adjacent signs `++` and `--` produce an ambiguity warning. Both act as
+unary plus before an operand or as addition between operands. They leave
+the operands unchanged. Write `a + +b` or `a - -b` for separate signs.
+
+#### Operators
 - Arithmetic: `+`, `-`, `*`, `/`, `div`, `mod`, `**` (power)
 - Comparison: `=`, `<>`, `<`, `<=`, `>`, `>=`
 - Logical: `and`, `or`, `xor`, `not`, `implies`

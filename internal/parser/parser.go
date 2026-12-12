@@ -45,6 +45,8 @@ var precedences = map[lexer.TokenType]int{
 	lexer.XOR:               OR,
 	lexer.AND:               AND,
 	lexer.EQ:                EQUALS,
+	lexer.INC:               EQUALS, // DWScript reads ++ and -- alongside comparisons.
+	lexer.DEC:               EQUALS,
 	lexer.NOT_EQ:            EQUALS,
 	lexer.EQ_EQ:             EQUALS,
 	lexer.EXCL_EQ:           EQUALS,
@@ -619,8 +621,10 @@ func (p *Parser) ParseProgram() *ast.Program {
 		return program
 	}
 
-	// If the file starts with 'program', parse and skip it
-	if p.curTokenIs(lexer.PROGRAM) {
+	// Only a named program starts in a declaration section. ReadStatement
+	// switches to mixed declarations and statements at the first instruction.
+	programDeclarations := p.curTokenIs(lexer.PROGRAM)
+	if programDeclarations {
 		p.parseProgramDeclaration()
 		p.nextToken()
 	}
@@ -660,7 +664,8 @@ func (p *Parser) ParseProgram() *ast.Program {
 			break
 		}
 
-		stmt := p.parseStatement()
+		programDeclarations = programDeclarations && isDeclarationStart(p.cursor.Current().Type)
+		stmt := p.parseStatementInContext(ordinaryRoutineDeclaration, programDeclarations)
 		if stmt != nil {
 			// Unwrap var declaration blocks to avoid extra scope nesting
 			if blockStmt, ok := stmt.(*ast.BlockStatement); ok && p.isVarDeclBlock(blockStmt) {
