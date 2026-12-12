@@ -7,9 +7,9 @@ import (
 	"github.com/cwbudde/go-dws/pkg/token"
 )
 
-// propertyForCompatibilityCall respects a descendant's ordinary member shadow,
+// visibleClassProperty respects a descendant's ordinary member shadow,
 // including class constants (keyed by declared spelling, hence ident.Equal).
-func propertyForCompatibilityCall(class *types.ClassType, name string) *types.PropertyInfo {
+func visibleClassProperty(class *types.ClassType, name string) *types.PropertyInfo {
 	key := ident.Normalize(name)
 	for current := class; current != nil; current = current.Parent {
 		for propName, prop := range current.Properties {
@@ -112,7 +112,7 @@ func explicitPropertyRead(call *ast.MethodCallExpression, class *types.ClassType
 }
 
 func (a *Analyzer) analyzePropertyCompatibilityRead(call *ast.MethodCallExpression, class *types.ClassType) (types.Type, bool) {
-	prop := propertyForCompatibilityCall(class, call.Method.Value)
+	prop := visibleClassProperty(class, call.Method.Value)
 	if prop == nil || prop.IsIndexed || isFunctionPointerType(prop.Type) {
 		return nil, false
 	}
@@ -127,7 +127,7 @@ func (a *Analyzer) analyzeImplicitPropertyCompatibilityRead(call *ast.CallExpres
 	if scope == nil || a.hasHelperMethod(a.currentImplicitSelfType(), name.Value) != nil {
 		return nil, false
 	}
-	prop := propertyForCompatibilityCall(a.currentClass, name.Value)
+	prop := visibleClassProperty(a.currentClass, name.Value)
 	if prop == nil || prop.IsIndexed != (len(nodes) > 0) || isFunctionPointerType(prop.Type) {
 		return nil, false
 	}
@@ -142,7 +142,7 @@ func (a *Analyzer) analyzeInheritedPropertyRead(expr *ast.InheritedExpression, p
 	if expr.Method == nil || len(expr.Arguments) != 0 {
 		return nil, false
 	}
-	prop := propertyForCompatibilityCall(parent, expr.Method.Value)
+	prop := visibleClassProperty(parent, expr.Method.Value)
 	if prop == nil || isFunctionPointerType(prop.Type) || (len(nodes) > 0 && !prop.IsIndexed) {
 		return nil, false
 	}

@@ -31,7 +31,10 @@ type Symbol struct {
 	// expression accessor. It names the declaring class, so a bare-name reference
 	// can be attributed back to the field for unused-private-field tracking; a
 	// local that shadows a field is an ordinary symbol and leaves it nil.
-	ClassFieldOwner       *types.ClassType
+	ClassFieldOwner *types.ClassType
+	// recordProperty identifies an implicit instance property in a record
+	// method. Parameters and locals that shadow it carry no such binding.
+	recordProperty        *types.RecordPropertyInfo
 	Value                 interface{}
 	Name                  string
 	DeprecationMessage    string

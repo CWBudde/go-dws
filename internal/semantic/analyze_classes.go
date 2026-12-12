@@ -718,8 +718,7 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 	}
 
 	// Look up property (including inherited properties)
-	propInfo, propFound := classType.GetProperty(memberName)
-	if propFound {
+	if propInfo := visibleClassProperty(classType, memberName); propInfo != nil {
 		a.addIdentifierCaseHint(expr.Member, propInfo.Name)
 		a.warnDeprecatedPropertyUsage(propInfo, expr.Member.Token.Pos)
 		if a.rejectUnusedProperty(expr, propInfo, expr.Member.Token.Pos) {
@@ -844,6 +843,9 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 			}
 			a.recordClassMethodUsage(methodOwner, memberName)
 		}
+		// Preserve the selected member kind independently of its result.
+		// A nearer method can hide a property of the same name.
+		a.semanticInfo.SetMethodMember(expr.Member)
 		// Parameterless methods are auto-invoked when accessed without parentheses
 		if len(methodType.Parameters) == 0 {
 			if methodType.ReturnType == nil {
@@ -959,6 +961,7 @@ func (a *Analyzer) analyzeMethodReferenceInPointerContext(expr *ast.MemberAccess
 		ptrType.Name = name
 	}
 	ptrType.IsClassMethod = a.isClassMethodInHierarchy(classType, memberName)
+	a.semanticInfo.SetMethodMember(expr.Member)
 	a.annotateMemberPointerType(expr, ptrType)
 	return ptrType, true
 }

@@ -215,6 +215,7 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 
 	// Process methods if any
 	ambiguousMethods := false
+	var inlineMethods []*ast.FunctionDecl
 	for _, method := range decl.Methods {
 		methodName := method.Name.Value
 		lowerMethodName := ident.Normalize(methodName)
@@ -317,9 +318,8 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 				recordType.MethodOverloads[lowerMethodName], methodInfo)
 		}
 
-		// Analyze method body if present (inline method)
 		if method.Body != nil {
-			a.analyzeRecordMethodBody(method, recordType)
+			inlineMethods = append(inlineMethods, method)
 		}
 	}
 
@@ -384,6 +384,12 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 
 		// Store with lowercase key for case-insensitive lookup
 		recordType.Properties[lowerPropName] = propInfo
+	}
+
+	// Inline bodies need the same implicit property bindings as out-of-line
+	// implementations. Install the properties before opening method scopes.
+	for _, method := range inlineMethods {
+		a.analyzeRecordMethodBody(method, recordType)
 	}
 
 	invalidGetter := a.validateRecordPropertyDeclarations(recordType, decl.Properties, decl.Methods)

@@ -8,20 +8,19 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Resolve a method hiding a property (5.2c).** In
-   `method_with_name_of_prop`, the third line prints 30 instead of 31.
-   Compare the declared type of the receiver with the runtime class.
-   The final base-class cast must still read 30.
-2. **Trace the implicit record receiver (5.2c).** In `var_param_rec_method`,
-   the compiler rejects `Prop := v` inside the record at 25:10. Check both
-   setter calls and the mutation of the local record between them.
+1. **Check constant folding (5.2c).** In `consts_expr`, the compiler accepts
+   `Round(X / 5)` but rejects `Trunc(X / 5)`. Verify the two results, 205
+   and 204, and check negative values against runtime truncation.
+2. **Check duplicate variable recovery (4.4).** Start with `var_block1`,
+   where a rejected declaration changes the later assignment diagnostic.
+   Then compare the three scopes in `for_var_overwrite1`.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,730 of 1,795** scored in-scope fixtures, with 65 failures
+Both runners agree on **1,734 of 1,795** scored in-scope fixtures, with 61 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 273 new passes since the trailing comma fix and no lost passes.
-The combined pass rate is 96.4%. Only LambdaFail remains below 90%.
+found 277 new passes since the trailing comma fix and no lost passes.
+The combined pass rate is 96.6%. Only LambdaFail remains below 90%.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
@@ -30,7 +29,7 @@ The combined pass rate is 96.4%. Only LambdaFail remains below 90%.
 | [Memory](docs/history/progress-log-2026-12.md#memory-fixture-host) | 13 / 13 | 0 | 0 |
 | LambdaFail | 1 / 6 | 5 | 5 |
 | ArrayPass | 115 / 115 | 0 | 0 |
-| SimpleScripts | 418 / 443 | 0 | 25 |
+| SimpleScripts | 422 / 443 | 0 | 21 |
 
 LambdaFail needs all five remaining passes to reach 90%. These tests conflict
 with supported language extensions (4.5). Keep them scored while the
@@ -439,6 +438,10 @@ parameters and helper names used as types.
   `in_operator5`. Preserve the two empty-block hints.
 - [x] Check the two name positions in `nested_type2`. Preserve the
   duplicate type error before the missing name.
+- [ ] Keep both duplicate-name errors in `var_block1`. Resolve the
+  assignment with the recovered types and anchor the unused hint at 5:4.
+- [ ] Distinguish a hidden global, an ambiguous nested local and a duplicate
+  global loop variable in `for_var_overwrite1`.
 - [x] Check flag values and overflow at the enum element (`enum_scoped2`, `enum_flags_overflow`).
 - [x] Stop label checks for a void selector and report the error at `of` (`case_error6`).
 - [x] Diagnose procedural type calls and empty casts (`func_ptr2`, `invalid_cast` through
@@ -544,7 +547,7 @@ Both runners pass all 115 fixtures. [Grouped assignment targets and indexed
 getters](docs/history/progress-log-2026-12.md#property-writers-and-grouped-receivers)
 close `array_properties2`. See also [array appends and helper receivers](docs/history/progress-log-2026-12.md#array-appends-and-helper-receivers).
 
-### 5.2c SimpleScripts — 25 failures
+### 5.2c SimpleScripts — 21 failures
 
 - [x] Preserve the blank line in `print_multi_args` and allow `Index` as a loop variable
   in `static_class_array`.
@@ -564,23 +567,26 @@ close `array_properties2`. See also [array appends and helper receivers](docs/hi
 - [x] Assign fields and properties through a grouped cast in `property_of_as` (5.2b).
 - [x] [Resolve class storage and virtual accessors](docs/history/progress-log-2026-12.md#class-storage-property-recovery-and-casts)
   in `class_const_as_prop`, `class_var_as_prop` and `class_property`.
-- [ ] Resolve `TSub.Prop` as a method when it hides the base property.
+- [x] [Resolve `TSub.Prop`](docs/history/progress-log-2026-12.md#property-lookup-and-string-parameters) as a method when it hides the base property.
   Preserve reads through base references and casts in `method_with_name_of_prop`.
-- [ ] Resolve the implicit setter in `var_param_rec_method`. The two
+- [x] Resolve the implicit setter in `var_param_rec_method`. The two
   assignments should print 12 and 24.
-- [ ] Check default property lookup in `property_sub_default`.
+- [x] Check default property lookup in `property_sub_default`.
 - [x] Preserve the bound receiver when assigning a parameterless method to a
   callable property (`func_ptr_field_no_param`). Invoke factories exactly once.
 - [ ] **Callable values.** Investigate invocation before member access or argument
   checking in `default_parameters` and `exception_nested_call2`. Check duplicate
   declarations in `func_ptr_property`.
-- [ ] **Parsing and constants.** Inspect `++` recovery in `plus_plus_minus_minus`, name
-  parsing in `ifthenelse_optimize2`, and constant evaluation in `consts_expr`.
-  Check `Defined` in `defined` and integer `Low` in `for_step_overflow`.
+- [ ] Fold `Trunc` for constant numeric arguments in `consts_expr`.
+  Preserve the neighboring `Round` call and reject nonconstant arguments.
+- [ ] Inspect `++` recovery in `plus_plus_minus_minus` and name parsing in
+  `ifthenelse_optimize2`.
+- [ ] Check `Defined` in `defined` and integer `Low` in `for_step_overflow`.
 - [x] Unwrap Variant values in `ord` and round floating-point payloads.
-- [ ] **Conversions.** Trace Variant handling in `variants_casts`,
-  `variants_is_bool` and `variants_strict`. Check argument coercion in `params_autocast`,
-  addition in `class_operator3` and cast severity in `oop_is_as`.
+- [x] Convert numeric Variants at String parameter boundaries in `params_autocast`.
+  Keep the original argument numeric for the caller.
+- [ ] Trace Variant handling in `variants_casts`, `variants_is_bool` and
+  `variants_strict`. Check addition in `class_operator3` and cast severity in `oop_is_as`.
 - [x] Resolve named enum bounds in `const_array4` (5.2b).
 - Also counted here are three [known divergences](docs/decisions/known-divergences.md)
   (`for_in_str`, `for_in_str2`, `SimpleScripts/include_expr`). Keep those three parked.

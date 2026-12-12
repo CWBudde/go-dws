@@ -1219,3 +1219,32 @@ The totals are 1,730/1,795 in scope and 1,730/2,014 overall.
 
 The full Go suite, targeted race tests and vet passed. Changed-line lint
 reported no issues.
+
+## Property lookup and String parameters
+
+Four more SimpleScripts fixtures pass in §5.2c.
+
+- `method_with_name_of_prop` uses the declared receiver to choose a
+  method hiding an inherited property. The evaluator preserves that choice
+  without selecting a specific overload prematurely. Reads through a base
+  variable or cast still select the property. Checks include a method with
+  a different result type and a class method hiding a class property.
+- `var_param_rec_method` resolves property writers in inline record methods.
+  The two assignments print 12 and 24. A local variable shadows the property,
+  which in turn shadows an outer variable. Read-only and incompatible writes
+  remain errors.
+- `property_sub_default` selects both a named indexer and the default
+  property on a member result. Receiver, index and value run in order.
+  A nonvirtual setter may run with nil Self. A virtual call or a field
+  access on nil still fails.
+- `params_autocast` converts boxed scalars passed to String parameters.
+  The two concatenations print 22 and 33. Tests include a const alias
+  and confirm that the original Variant retains numeric addition.
+
+Both runners agreed twice on all 61 failing names across 41 in-scope
+suites. The CLI reports were identical. SimpleScripts advanced from
+418/443 to 422/443 with no lost passes. The totals are 1,734/1,795 in
+scope and 1,734/2,014 overall.
+
+The full Go suite, targeted race tests and vet passed. Changed-line lint
+reported no issues.

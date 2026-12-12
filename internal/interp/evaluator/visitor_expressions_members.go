@@ -392,7 +392,7 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 		// Property access (with recursion protection)
 		propCtx := ctx.PropContext()
 		if propCtx == nil || (!propCtx.InPropertyGetter && !propCtx.InPropertySetter) {
-			if objVal.HasProperty(memberName) {
+			if objVal.HasProperty(memberName) && !e.memberSelectsMethod(node) {
 				propValue := objVal.ReadProperty(memberName, func(propInfo any) Value {
 					return e.executePropertyRead(obj, propInfo, node, ctx)
 				})
@@ -615,7 +615,7 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 			// Class properties are statically bound, like the fields above:
 			// TBase(child).ClassProp reads TBase's declaration even when child's
 			// dynamic class redeclares the same name.
-			if pInfo := e.staticClassPropertyOf(objVal, memberName, typeCastVal.GetStaticTypeName()); pInfo != nil {
+			if pInfo := e.staticClassPropertyOf(objVal, memberName, typeCastVal.GetStaticTypeName()); pInfo != nil && !e.memberSelectsMethod(node) {
 				// A field-backed class property resolves its read specifier against
 				// the cast's static class too. Going through executePropertyRead
 				// with the wrapped receiver would hit the child's GetClassVar and
@@ -627,7 +627,7 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 				}
 				return e.executePropertyRead(wrappedValue, pInfo, node, ctx)
 			}
-			if objVal.HasProperty(memberName) {
+			if objVal.HasProperty(memberName) && !e.memberSelectsMethod(node) {
 				propValue := objVal.ReadProperty(memberName, func(propInfo any) Value {
 					return e.executePropertyRead(wrappedValue, propInfo, node, ctx)
 				})
@@ -961,30 +961,32 @@ func (e *Evaluator) resolveClassMetaMember(obj Value, classMetaVal ClassMetaValu
 		return val
 	}
 
-	// Class properties (class property Counter: Integer read FCounter)
-	if result, found := classMetaVal.ReadClassProperty(memberName, func(propInfo any) Value {
-		classInfo := classMetaVal.GetClassInfo()
-		if classInfo == nil {
-			return e.newError(node, "class metadata unavailable for class property read")
+	if !e.memberSelectsMethod(node) {
+		// Class properties (class property Counter: Integer read FCounter)
+		if result, found := classMetaVal.ReadClassProperty(memberName, func(propInfo any) Value {
+			classInfo := classMetaVal.GetClassInfo()
+			if classInfo == nil {
+				return e.newError(node, "class metadata unavailable for class property read")
+			}
+			typedPropInfo, ok := propInfo.(*types.PropertyInfo)
+			if !ok {
+				return e.newError(node, "invalid property info type for class property read")
+			}
+			return e.evalClassPropertyRead(classInfo, typedPropInfo, node, ctx)
+		}); found {
+			return result
 		}
-		typedPropInfo, ok := propInfo.(*types.PropertyInfo)
-		if !ok {
-			return e.newError(node, "invalid property info type for class property read")
-		}
-		return e.evalClassPropertyRead(classInfo, typedPropInfo, node, ctx)
-	}); found {
-		return result
-	}
 
-	// Instance properties backed by class vars/consts accessed via class name
-	if classInfo := classMetaVal.GetClassInfo(); classInfo != nil {
-		if propDesc := classInfo.LookupProperty(memberName); propDesc != nil {
-			if propInfo, ok := propDesc.Impl.(*types.PropertyInfo); ok && !propInfo.IsClassProperty && propInfo.ReadKind == types.PropAccessField {
-				if val, found := classMetaVal.GetClassVar(propInfo.ReadSpec); found {
-					return val
-				}
-				if val, found := classMetaVal.GetClassConstant(propInfo.ReadSpec); found {
-					return val
+		// Instance properties backed by class vars/consts accessed via class name
+		if classInfo := classMetaVal.GetClassInfo(); classInfo != nil {
+			if propDesc := classInfo.LookupProperty(memberName); propDesc != nil {
+				if propInfo, ok := propDesc.Impl.(*types.PropertyInfo); ok && !propInfo.IsClassProperty && propInfo.ReadKind == types.PropAccessField {
+					if val, found := classMetaVal.GetClassVar(propInfo.ReadSpec); found {
+						return val
+					}
+					if val, found := classMetaVal.GetClassConstant(propInfo.ReadSpec); found {
+						return val
+					}
 				}
 			}
 		}
@@ -1103,6 +1105,15 @@ func (e *Evaluator) executeCapturedParameterlessMember(obj Value, member *ast.Me
 		Method:   member.Member,
 	}
 	return e.DispatchMethodCall(obj, member.Member.Value, nil, call, ctx)
+}
+
+// memberSelectsMethod preserves the static receiver's method selection when
+// the runtime object also exposes an inherited property of the same name.
+func (e *Evaluator) memberSelectsMethod(node *ast.MemberAccessExpression) bool {
+	if info := e.SemanticInfo(); info != nil && node != nil {
+		return info.IsMethodMember(node.Member)
+	}
+	return false
 }
 
 // readObjectMethod resolves a method on a captured receiver. A cast remains

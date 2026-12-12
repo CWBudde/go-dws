@@ -110,6 +110,10 @@ Use `procedure Take(x: type Float)` to require an exact type match.
 `x: Float` parameter accepts both calls. Likewise, `x: type Variant` accepts
 a Variant variable and rejects a plain Integer literal.
 
+A numeric Variant passed to a String value or `const` parameter converts
+to text for the call. For a Variant containing 2, `s + s` inside the routine
+produces `'22'`. The caller's Variant still adds numerically.
+
 Overloads must differ in their parameters. Changing only the return type
 makes a declaration ambiguous. Neither a procedure call without a result nor
 a procedure address matches a Variant overload. Use a typed procedure
@@ -646,6 +650,13 @@ failed property reads, right-hand sides, and compound operations skip the write.
   a class reference. A class constant or class variable can supply that
   reference through the class name.
 - ✅ Property inheritance
+- A subclass method can hide an inherited property. A receiver declared
+  as the base class or cast to it still selects the property.
+- Inside a record method, `Prop := value` uses the record's setter unless a
+  local declaration shadows the property.
+- For `outer.Sub[key] := value`, the receiver is evaluated once before the
+  index and value. A nonvirtual indexed setter can run with nil `Self` if
+  it does not touch instance data. A virtual setter requires an instance.
 - Checked reads of reintroduced properties accept empty parentheses in
   `obj.Prop()`, `Prop()` and `inherited Prop()`. For an indexed property,
   `obj.Prop()[i, j]` supplies both arguments to the getter. A subsequent

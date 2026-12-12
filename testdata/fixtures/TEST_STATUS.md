@@ -11,10 +11,10 @@
 |---|---|
 | Categories | 61 |
 | Fixtures (total) | 2041 |
-| Passed | 1730 |
-| Failed | 284 |
+| Passed | 1734 |
+| Failed | 280 |
 | Skipped (no applicable expectation) | 27 |
-| **Scored pass rate** | **86%** (1730/2014) |
+| **Scored pass rate** | **86%** (1734/2014) |
 
 ## Per-category
 
@@ -79,7 +79,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | PropertyExpressionsPass | 19 | 19 | 0 | 0 | 100% |
 | SetOfFail | 14 | 14 | 0 | 0 | 100% |
 | SetOfPass | 25 | 25 | 0 | 0 | 100% |
-| SimpleScripts | 443 | 418 | 25 | 0 | 94% |
+| SimpleScripts | 443 | 422 | 21 | 0 | 95% |
 | SystemInfoLib | 3 | 0 | 3 | 0 | 0% |
 | TabularLib | 16 | 0 | 16 | 0 | 0% |
 | TimeSeriesLib | 5 | 0 | 5 | 0 | 0% |

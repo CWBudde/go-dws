@@ -460,3 +460,23 @@ func TestSemanticInfo_HelperReceiver(t *testing.T) {
 		t.Fatal("Clear retained helper receiver")
 	}
 }
+
+func TestSemanticInfo_MemberSelectionLifetime(t *testing.T) {
+	for _, info := range []*SemanticInfo{{}, NewSemanticInfo()} {
+		method := &Identifier{Value: "Prop"}
+		writer := &Identifier{Value: "Prop"}
+		prop := &types.RecordPropertyInfo{Name: "Prop"}
+		info.SetMethodMember(method)
+		info.SetImplicitRecordWriter(writer, prop)
+		if !info.IsMethodMember(method) || info.ImplicitRecordWriter(writer) != prop {
+			t.Fatal("member selection was lost")
+		}
+		if info.IsMethodMember(writer) || info.ImplicitRecordWriter(method) != nil || info.GetResolvedType(method) != nil {
+			t.Fatal("selection leaked to a sibling or chose a specific overload")
+		}
+		info.Clear()
+		if info.IsMethodMember(method) || info.ImplicitRecordWriter(writer) != nil {
+			t.Fatal("Clear retained a member selection")
+		}
+	}
+}

@@ -91,7 +91,7 @@ func (a *Analyzer) indexedCompatibilityReceiver(call *ast.MethodCallExpression) 
 	}
 	var prop *types.PropertyInfo
 	if ok && a.hasHelperMethod(objectType, call.Method.Value) == nil {
-		prop = propertyForCompatibilityCall(class, call.Method.Value)
+		prop = visibleClassProperty(class, call.Method.Value)
 	}
 	if prop == nil || !prop.IsIndexed || isFunctionPointerType(prop.Type) {
 		if a.probedReceivers == nil {

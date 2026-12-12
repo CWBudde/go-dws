@@ -122,25 +122,37 @@ func (e *Evaluator) captureIndexedPropertyTarget(target *ast.IndexExpression, st
 	return e.captureIndexedClassPropertyTarget(target, stmt, ctx)
 }
 
+// indexedClassPropertyTarget distinguishes a named writer (obj.Entries[i])
+// from a default writer on a scalar member result (outer.Sub[i]). Neither
+// classification may execute the receiver.
+func (e *Evaluator) indexedClassPropertyTarget(target *ast.IndexExpression, ctx *ExecutionContext) (ast.Expression, string, []ast.Expression) {
+	base, indices := CollectIndices(target)
+	if member, ok := base.(*ast.MemberAccessExpression); ok {
+		if e.indexedClassPropertyKnown(member.Object, member.Member.Value, ctx) {
+			return member.Object, member.Member.Value, indices
+		}
+	}
+	// Preserve the existing one-index default-property boundary.
+	if e.indexedClassPropertyKnown(target.Left, "", ctx) {
+		return target.Left, "", []ast.Expression{target.Index}
+	}
+	return nil, "", nil
+}
+
 // captureIndexedClassPropertyTarget retains the selected descriptor and caller
 // storage through RHS evaluation. Unsupported targets remain on the old path.
 func (e *Evaluator) captureIndexedClassPropertyTarget(target *ast.IndexExpression, stmt *ast.AssignmentStatement, ctx *ExecutionContext) (func(Value) Value, Value) {
-	base, expressions := CollectIndices(target)
-	receiver := target.Left
-	name := ""
-	if member, ok := base.(*ast.MemberAccessExpression); ok {
-		receiver, name = member.Object, member.Member.Value
-	} else {
-		// Preserve the existing one-index default-property boundary.
-		expressions = []ast.Expression{target.Index}
-	}
-	if !e.indexedClassPropertyKnown(receiver, name, ctx) {
+	receiver, name, expressions := e.indexedClassPropertyTarget(target, ctx)
+	if receiver == nil {
 		return nil, nil
 	}
 	obj := e.Eval(receiver, ctx)
 	obj = e.normalizeMemberReceiver(obj, receiver, target, ctx)
 	if isError(obj) || ctx.Exception() != nil {
 		return nil, obj
+	}
+	if runtime.KindOf(obj) == runtime.KindNil {
+		return e.captureNilIndexedSetter(obj, receiver, name, expressions, target, ctx)
 	}
 	descriptor := lookupIndexedPropertyDescriptor(obj, name)
 	class, isClass := obj.(ClassMetaValue)
@@ -175,6 +187,48 @@ func (e *Evaluator) captureIndexedClassPropertyTarget(target *ast.IndexExpressio
 	}
 	return func(value Value) Value {
 		return e.evalIndexedPropertyAssignmentDescriptor(obj, descriptor, indices, value, stmt, ctx)
+	}, nil
+}
+
+// A nonvirtual indexed setter can be dispatched statically with nil Self.
+// Evaluate the index arguments before the RHS, then enter the method with
+// the original nil receiver so any field access still fails in the body.
+func (e *Evaluator) captureNilIndexedSetter(obj Value, receiver ast.Expression, name string, expressions []ast.Expression, target *ast.IndexExpression, ctx *ExecutionContext) (func(Value) Value, Value) {
+	class := e.staticClassInfoForNilReceiver(obj, receiver)
+	if class == nil {
+		return nil, e.newError(target, "%s", e.nilReceiverMessage(obj, receiver, ctx))
+	}
+	var descriptor *runtime.PropertyInfo
+	if name == "" {
+		descriptor = class.GetDefaultProperty()
+	} else {
+		descriptor = class.LookupProperty(name)
+	}
+	if descriptor == nil {
+		return nil, e.newError(target, "indexed property '%s' not found", name)
+	}
+	prop, ok := unwrapPropertyInfo(descriptor)
+	if !ok {
+		return nil, e.newError(target, "invalid property info type")
+	}
+	indices, err := e.preparePropertyIndices(prop, expressions, target, ctx)
+	if err != nil || ctx.Exception() != nil {
+		return nil, err
+	}
+	method := class.LookupMethod(prop.WriteSpec)
+	return func(value Value) Value {
+		if method == nil || !isNonVirtualInstanceMethod(class, method) {
+			return e.newError(target, "%s", e.nilReceiverMessage(obj, receiver, ctx))
+		}
+		args, err := e.indexedAccessorArgs(prop, indices, target, value)
+		if err != nil {
+			return err
+		}
+		result := e.executeMethodWithClassInfo(obj, class, method, args, ctx)
+		if isError(result) {
+			return result
+		}
+		return value
 	}, nil
 }
 

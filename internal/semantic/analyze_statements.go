@@ -607,6 +607,13 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 		}
 
 		a.addIdentifierCaseHint(target, sym.Name)
+		if prop := sym.recordProperty; prop != nil && !isCompound {
+			if prop.WriteKind == types.PropAccessNone {
+				a.addStructuredError(NewReadOnlyPropertyError(target.Pos(), target.Value))
+				return
+			}
+			a.semanticInfo.SetImplicitRecordWriter(target, prop)
+		}
 		a.recordResolvedSymbolFieldUsage(sym)
 		if a.rejectReadOnlyFieldWrite(sym.ClassFieldOwner, target.Value, stmt) {
 			return

@@ -88,6 +88,7 @@ type SemanticInfo struct {
 	types                     map[Expression]*TypeAnnotation
 	foldedPredicates          map[*Identifier]bool
 	propertyReads             map[Expression]*PropertyReadBinding
+	implicitRecordWriters     map[*Identifier]*types.RecordPropertyInfo
 	resolvedIndexedProperties map[*IndexExpression]bool
 	callableReads             map[Expression]callableRead
 	defaultNamespace          map[Expression]bool
@@ -236,6 +237,7 @@ func (si *SemanticInfo) Clear() {
 	si.resolvedIndexedProperties = make(map[*IndexExpression]bool)
 	si.callableReads = make(map[Expression]callableRead)
 	si.defaultNamespace = make(map[Expression]bool)
+	si.implicitRecordWriters = nil
 	si.helperReceivers = nil
 	si.unitReceivers = nil
 	si.unitRoutines = nil
@@ -275,7 +277,26 @@ type callableRead uint8
 const (
 	implicitCall callableRead = iota + 1
 	methodReference
+	methodMember
 )
+
+// SetMethodMember records that a member read selected a method, without
+// committing a bare name to a specific overload.
+func (si *SemanticInfo) SetMethodMember(id *Identifier) {
+	si.mu.Lock()
+	defer si.mu.Unlock()
+	if si.callableReads == nil {
+		si.callableReads = make(map[Expression]callableRead)
+	}
+	si.callableReads[id] = methodMember
+}
+
+// IsMethodMember reports whether the static receiver selected a method.
+func (si *SemanticInfo) IsMethodMember(id *Identifier) bool {
+	si.mu.RLock()
+	defer si.mu.RUnlock()
+	return si.callableReads[id] == methodMember
+}
 
 // SetMethodReference records a method whose receiver must be bound now
 // and whose invocation is deferred until the resulting delegate is called.
@@ -442,6 +463,23 @@ func (si *SemanticInfo) PropertyRead(expr Expression) *PropertyReadBinding {
 	si.mu.RLock()
 	defer si.mu.RUnlock()
 	return si.propertyReads[expr]
+}
+
+// SetImplicitRecordWriter binds a bare assignment target to its record property.
+func (si *SemanticInfo) SetImplicitRecordWriter(target *Identifier, prop *types.RecordPropertyInfo) {
+	si.mu.Lock()
+	defer si.mu.Unlock()
+	if si.implicitRecordWriters == nil {
+		si.implicitRecordWriters = make(map[*Identifier]*types.RecordPropertyInfo)
+	}
+	si.implicitRecordWriters[target] = prop
+}
+
+// ImplicitRecordWriter returns the checked property for an implicit Self write.
+func (si *SemanticInfo) ImplicitRecordWriter(target *Identifier) *types.RecordPropertyInfo {
+	si.mu.RLock()
+	defer si.mu.RUnlock()
+	return si.implicitRecordWriters[target]
 }
 
 // MarkResolvedIndexedProperty records that analysis actually selected an indexed

@@ -997,6 +997,11 @@ func (a *Analyzer) analyzeRecordMethodBody(decl *ast.FunctionDecl, recordType *t
 			continue
 		}
 		a.symbols.Define(propInfo.Name, propInfo.Type, token.Position{})
+		if !decl.IsClassMethod && !propInfo.IsIndexed && !recordPropertyIsStatic(recordType, propInfo) {
+			if sym, ok := a.symbols.Resolve(propInfo.Name); ok {
+				sym.recordProperty = propInfo
+			}
+		}
 	}
 	for _, constInfo := range recordType.Constants {
 		a.symbols.DefineConst(constInfo.Name, constInfo.Type, constInfo.Value, token.Position{})

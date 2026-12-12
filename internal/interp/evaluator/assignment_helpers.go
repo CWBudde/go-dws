@@ -59,6 +59,15 @@ func (e *Evaluator) evalSimpleAssignmentDirect(
 ) Value {
 	targetName := target.Value
 
+	// A checked setter takes precedence over an outer variable or a
+	// reference exposing the property's read field inside the method.
+	if info := e.SemanticInfo(); info != nil {
+		if prop := info.ImplicitRecordWriter(target); prop != nil {
+			self, _ := ctx.Env().Get("Self")
+			return e.executeRecordPropertyWrite(self, prop, value, stmt, ctx)
+		}
+	}
+
 	existingValRaw, exists := ctx.Env().Get(targetName)
 	if !exists {
 		return e.assignToImplicitTarget(target, targetName, value, ctx)

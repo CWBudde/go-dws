@@ -206,12 +206,19 @@ func (e *Evaluator) TryImplicitConversion(value Value, targetType types.Type, ct
 		}
 	}
 
-	// Variant → Integer/Float: a Variant stored into a typed numeric location
-	// takes that type (VariantToInt64/VariantToFloat). Content that does not
-	// convert is left as-is.
+	// A Variant bound to a typed scalar takes the destination type before
+	// the callee uses it. In particular, String parameters must concatenate
+	// even when the caller supplied a boxed number.
 	if wrapper, ok := value.(runtime.VariantWrapper); ok {
 		inner := wrapper.UnwrapVariant()
 		switch {
+		case types.OperatorTypesEqual(targetType, types.STRING):
+			if text, ok := inner.(*runtime.StringValue); ok {
+				return text, true
+			}
+			if text, _ := coerceToString(inner); text != nil {
+				return text, true
+			}
 		case types.OperatorTypesEqual(targetType, types.INTEGER):
 			if n, ok := scalarToInt64(inner); ok {
 				return &runtime.IntegerValue{Value: n}, true
