@@ -11,96 +11,35 @@ import (
 // Array Built-in Function Analysis
 // ============================================================================
 
-// analyzeLow analyzes the Low built-in function.
-// Low takes one argument (array, enum, or type meta-value) and returns a value of the appropriate type.
-func (a *Analyzer) analyzeLow(args []ast.Expression, callExpr *ast.CallExpression) types.Type {
+// analyzeBound checks the shared Low and High operand and result types.
+func (a *Analyzer) analyzeBound(name string, args []ast.Expression, callExpr *ast.CallExpression) types.Type {
 	if len(args) != 1 {
-		a.addError("function 'Low' expects 1 argument, got %d at %s",
-			len(args), callExpr.Token.Pos.String())
+		a.addError("function '%s' expects 1 argument, got %d at %s",
+			name, len(args), callExpr.Token.Pos.String())
 		return types.INTEGER
 	}
-	// Analyze the argument
+	mark := len(a.errors)
 	argType := a.analyzeExpression(args[0])
-	// Verify it's an array, enum, or basic type (type meta-value)
-	if argType != nil {
-		if _, isArray := types.GetUnderlyingType(argType).(*types.ArrayType); isArray {
-			// For arrays, return Integer
-			return types.INTEGER
-		}
-		if enumType, isEnum := types.GetUnderlyingType(argType).(*types.EnumType); isEnum {
-			// For enums, return the same enum type
-			return enumType
-		}
-		if argType == types.STRING {
-			return types.INTEGER
-		}
-		if argType == types.INTEGER || argType == types.BOOLEAN {
-			return argType
-		}
-
-		// Handle type meta-values (Integer, Float, Boolean, String)
-		if a.isTypeMetaValueExpression(args[0]) {
-			switch argType {
-			case types.INTEGER:
-				return types.INTEGER
-			case types.FLOAT:
-				return types.FLOAT
-			case types.BOOLEAN:
-				return types.BOOLEAN
-			case types.STRING:
-				return types.INTEGER
-			}
-		}
-		// Neither array, enum, nor type meta-value
-		a.addError("function 'Low' expects array, enum, or type name, got %s at %s",
-			argType.String(), callExpr.Token.Pos.String())
-	}
-	return types.INTEGER
-}
-
-// analyzeHigh analyzes the High built-in function.
-// High takes one argument (array, enum, or type meta-value) and returns a value of the appropriate type.
-func (a *Analyzer) analyzeHigh(args []ast.Expression, callExpr *ast.CallExpression) types.Type {
-	if len(args) != 1 {
-		a.addError("function 'High' expects 1 argument, got %d at %s",
-			len(args), callExpr.Token.Pos.String())
+	if argType == nil || a.errorsSince(mark) {
 		return types.INTEGER
 	}
-	// Analyze the argument
-	argType := a.analyzeExpression(args[0])
-	// Verify it's an array, enum, or basic type (type meta-value)
-	if argType != nil {
-		if _, isArray := types.GetUnderlyingType(argType).(*types.ArrayType); isArray {
-			// For arrays, return Integer
-			return types.INTEGER
-		}
-		if enumType, isEnum := types.GetUnderlyingType(argType).(*types.EnumType); isEnum {
-			// For enums, return the same enum type
-			return enumType
-		}
-		if argType == types.STRING {
-			return types.INTEGER
-		}
-		if argType == types.INTEGER || argType == types.BOOLEAN {
-			return argType
-		}
-		// Handle type meta-values (Integer, Float, Boolean, String)
-		if a.isTypeMetaValueExpression(args[0]) {
-			switch argType {
-			case types.INTEGER:
-				return types.INTEGER
-			case types.FLOAT:
-				return types.FLOAT
-			case types.BOOLEAN:
-				return types.BOOLEAN
-			case types.STRING:
-				return types.INTEGER
-			}
-		}
-		// Neither array, enum, nor type meta-value
-		a.addError("function 'High' expects array, enum, or type name, got %s at %s",
-			argType.String(), callExpr.Token.Pos.String())
+	switch t := types.GetUnderlyingType(argType).(type) {
+	case *types.ArrayType:
+		return types.INTEGER
+	case *types.EnumType:
+		return t
 	}
+	switch argType {
+	case types.STRING:
+		return types.INTEGER
+	case types.INTEGER, types.BOOLEAN:
+		return argType
+	case types.FLOAT:
+		if a.isTypeMetaValueExpression(args[0]) {
+			return types.FLOAT
+		}
+	}
+	a.reportInvalidSpecialArgument(args[0], argType)
 	return types.INTEGER
 }
 

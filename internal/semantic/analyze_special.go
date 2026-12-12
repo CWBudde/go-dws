@@ -21,7 +21,7 @@ func (a *Analyzer) analyzeInheritedExpression(ie *ast.InheritedExpression) types
 
 	// Validate that we're in a method context (must have currentClass set)
 	if a.currentClass == nil {
-		a.addError("'inherited' can only be used inside a class method at %s", ie.Token.Pos.String())
+		a.addStructuredError(NewInheritanceError(ie.Token.Pos, `"inherited" only allowed in methods`))
 		return nil
 	}
 
@@ -139,10 +139,11 @@ func (a *Analyzer) analyzeInheritedExpression(ie *ast.InheritedExpression) types
 		return fieldType
 	}
 
-	// Member not found in parent class
-	// If parent is TObject and member not found, treat as "no meaningful parent"
-	isTObjectParent := ident.Equal(parentClass.Name, "TObject")
-	if isTObjectParent {
+	// A named lookup reports the missing method even when the only
+	// ancestor searched was the implicit TObject.
+	if ie.Method != nil {
+		a.addStructuredError(NewInheritanceError(callPos, `Method "`+memberName+`" not found in ancestor class`))
+	} else if ident.Equal(parentClass.Name, "TObject") {
 		a.addError("'inherited' cannot be used in class '%s' which has no parent class at %s",
 			a.currentClass.Name, ie.Token.Pos.String())
 	} else {

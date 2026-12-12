@@ -445,16 +445,6 @@ func TestParseParenthesizedArrayLiteral(t *testing.T) {
 			},
 		},
 		{
-			name:         "Empty",
-			input:        `var arrEmpty := ();`,
-			wantElements: 0,
-			assert: func(t *testing.T, lit *ast.ArrayLiteralExpression) {
-				if len(lit.Elements) != 0 {
-					t.Fatalf("len(Elements) = %d, want 0", len(lit.Elements))
-				}
-			},
-		},
-		{
 			name:         "TrailingComma",
 			input:        `var arr := (1, 2, 3, );`,
 			wantElements: 3,
@@ -501,6 +491,14 @@ func TestParseParenthesizedArrayLiteral(t *testing.T) {
 				tt.assert(t, arrayLit)
 			}
 		})
+	}
+}
+
+func TestEmptyParenthesesRequireExpression(t *testing.T) {
+	p := testParser("var arrEmpty := ();")
+	p.ParseProgram()
+	if errs := p.Errors(); len(errs) != 1 || !errs[0].Stop || errs[0].Message != "Expression expected" || errs[0].Pos.Column != 18 {
+		t.Fatalf("want Expression expected at closing parenthesis, got %v", errs)
 	}
 }
 

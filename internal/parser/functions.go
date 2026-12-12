@@ -138,10 +138,17 @@ func (p *Parser) parseSingleDirective(fn *ast.FunctionDecl, nextTok lexer.Token,
 		fn.IsExternal = true
 
 		// Check for optional external name string
-		if cursor.Peek(1).Type == lexer.STRING {
+		switch name := cursor.Peek(1); name.Type {
+		case lexer.STRING:
 			cursor = cursor.Advance()
 			p.cursor = cursor
 			fn.ExternalName = cursor.Current().Literal
+		case lexer.SEMICOLON, lexer.PROPERTY, lexer.ARRAY:
+			// ReadExternalName permits a bare directive and dedicated forms.
+		default:
+			anchor := p.anchorFor(name)
+			p.recordStop(NewParserError(anchor.Pos, anchor.Length(), "String expected", ErrUnexpectedToken))
+			return false
 		}
 
 	case lexer.EXPORT:
@@ -464,6 +471,13 @@ func (p *Parser) parseFunctionDeclarationInContext(context routineDeclarationCon
 		cursor = p.cursor // reload cursor after parsing qualified name
 	}
 
+	// Outside a member declaration METHOD must name the owning class.
+	if context == ordinaryRoutineDeclaration && fn.Token.Type == lexer.METHOD && fn.ClassName == nil {
+		tok := fn.Name.Token
+		p.recordStop(NewParserError(tok.Pos, tok.Length(), "Class name expected", ErrExpectedIdent))
+		return nil
+	}
+
 	// Parse parameter list (if present)
 	if cursor.Peek(1).Type == lexer.LPAREN {
 		cursor = cursor.Advance() // move to '('
@@ -492,8 +506,15 @@ func (p *Parser) parseFunctionDeclarationInContext(context routineDeclarationCon
 		cursor = p.cursor
 	}
 
-	// Expect semicolon after signature
-	if cursor.Peek(1).Type != lexer.SEMICOLON {
+	// ReadProcDecl warns when the body starts without the header semicolon.
+	// Keep BEGIN in lookahead so the regular body reader handles any stops.
+	headerSemicolonPos := cursor.Peek(1).Pos
+	if cursor.Peek(1).Type == lexer.SEMICOLON {
+		cursor = cursor.Advance()
+		p.cursor = cursor
+	} else if cursor.Peek(1).Type == lexer.BEGIN && context == ordinaryRoutineDeclaration && fn.ClassName == nil {
+		fn.MissingHeaderSemicolon = true
+	} else {
 		p.addExpected(lexer.SEMICOLON)
 		for p.cursor.Current().Type != lexer.SEMICOLON &&
 			p.cursor.Current().Type != lexer.END &&
@@ -503,9 +524,6 @@ func (p *Parser) parseFunctionDeclarationInContext(context routineDeclarationCon
 		decl, _ := builder.Finish(fn).(*ast.FunctionDecl)
 		return decl
 	}
-	cursor = cursor.Advance() // move to SEMICOLON
-	p.cursor = cursor
-	headerSemicolonPos := cursor.Current().Pos
 
 	// Parse directives (static, virtual, override, etc.)
 	allowExport := context != memberRoutineDeclaration && fn.ClassName == nil &&

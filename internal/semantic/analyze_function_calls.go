@@ -139,6 +139,19 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 	if expr.Truncated {
 		return a.analyzeTruncatedCall(expr.Arguments)
 	}
+	// The parser represents old P(...) with old P as the callee. ReadNameOld
+	// checks the complete call and substitutes a Variant for a missing value.
+	if old, ok := expr.Function.(*ast.OldExpression); ok && old.Identifier != nil {
+		call := *expr
+		call.Function = old.Identifier
+		mark := len(a.errors)
+		result := a.analyzeCallExpression(&call)
+		if result == types.VOID || result == nil && !a.errorsSince(mark) {
+			a.addStructuredError(NewGenericError(expr.End(), "Function or value expected"))
+			return types.VARIANT
+		}
+		return result
+	}
 	// Handle member access expressions (method calls like obj.Method())
 	if memberAccess, ok := expr.Function.(*ast.MemberAccessExpression); ok {
 		if name, ok := memberAccess.Object.(*ast.Identifier); ok {
@@ -391,28 +404,8 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 			}
 		}
 
-		// Assert: Boolean or Variant condition with optional String message.
-		// The evaluator converts Variant arguments to the Boolean signature.
 		if ident.Equal(funcIdent.Value, "Assert") {
-			if len(expr.Arguments) < 1 || len(expr.Arguments) > 2 {
-				a.addError("function 'Assert' expects 1-2 arguments, got %d at %s",
-					len(expr.Arguments), expr.Token.Pos.String())
-				return types.VOID
-			}
-			condType := a.analyzeExpression(expr.Arguments[0])
-			conditionType := types.GetUnderlyingType(condType)
-			if condType != nil && conditionType != types.BOOLEAN && conditionType != types.VARIANT {
-				a.addError("function 'Assert' first argument must be Boolean, got %s at %s",
-					condType.String(), expr.Token.Pos.String())
-			}
-			if len(expr.Arguments) == 2 {
-				msgType := a.analyzeExpression(expr.Arguments[1])
-				if msgType != nil && msgType != types.STRING {
-					a.addError("function 'Assert' second argument must be String, got %s at %s",
-						msgType.String(), expr.Token.Pos.String())
-				}
-			}
-			return types.VOID
+			return a.analyzeAssert(expr)
 		}
 
 		// Insert: Insert(source, targetVar, position)
@@ -598,6 +591,19 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 					len(expr.Arguments), expr.Token.Pos.String())
 			}
 			return types.NewDynamicArrayType(types.VARIANT)
+		}
+
+		// A direct empty call retains its closing token. Only consider
+		// types after ruling out callable values and implicit methods.
+		if len(expr.Arguments) == 0 && expr.ParenPos.IsValid() {
+			if target, err := a.resolveType(funcIdent.Value); err == nil {
+				if types.IsPointerType(target) {
+					a.addStructuredError(NewGenericError(funcIdent.Pos(), "Function expected"))
+				} else {
+					a.addPunctuationStop(expr.Token.Pos, "Expression expected")
+				}
+				return nil
+			}
 		}
 
 		// Type cast: TypeName(expression)
@@ -1001,6 +1007,9 @@ func (a *Analyzer) analyzeOldExpression(expr *ast.OldExpression) types.Type {
 	}
 	sym, ok := a.symbols.Resolve(expr.Identifier.Value)
 	if !ok {
+		if class := a.getClassType(expr.Identifier.Value); class != nil {
+			return types.NewClassOfType(class)
+		}
 		return nil
 	}
 	return sym.Type
@@ -1224,4 +1233,42 @@ func (a *Analyzer) analyzeRecordStaticMethodCall(expr *ast.CallExpression, recor
 		return nil
 	}
 	return a.analyzeRecordCall(overloads, expr.Arguments, methodName, member.Token.Pos)
+}
+
+// analyzeAssert follows ReadSpecialFunction. Check the condition and optional
+// message before diagnosing an unexpected comma. The evaluator converts a
+// Variant condition to Boolean.
+func (a *Analyzer) analyzeAssert(expr *ast.CallExpression) types.Type {
+	args := expr.Arguments
+	if len(args) == 0 {
+		a.addPunctuationStop(expr.Token.Pos, "Expression expected")
+		return types.VOID
+	}
+	switch types.GetUnderlyingType(a.analyzeExpression(args[0])) {
+	case nil, types.BOOLEAN, types.VARIANT:
+	case types.VOID:
+		a.addCompilerStop(NewInvalidOperandsError(expressionStart(args[0])))
+	default:
+		a.addBooleanExpected(expressionStart(args[0]))
+	}
+	if len(args) >= 2 {
+		msg := types.GetUnderlyingType(a.analyzeExpression(args[1]))
+		if msg != nil && msg != types.STRING {
+			a.addStringExpected(expressionStart(args[1]))
+		}
+	}
+	if len(args) > 2 {
+		a.stopExtraIntrinsicArgument(args, expr.ArgumentCommas, 2)
+	}
+	return types.VOID
+}
+
+// stopExtraIntrinsicArgument anchors a missing closer at its separating comma.
+// Synthetic calls without parser punctuation use the extra argument itself.
+func (a *Analyzer) stopExtraIntrinsicArgument(args []ast.Expression, commas []token.Position, limit int) {
+	pos := expressionStart(args[limit])
+	if len(commas) >= limit {
+		pos = commas[limit-1]
+	}
+	a.addPunctuationStop(pos, `")" expected`)
 }

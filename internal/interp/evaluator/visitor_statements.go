@@ -216,11 +216,17 @@ func (e *Evaluator) VisitExpressionStatement(node *ast.ExpressionStatement, ctx 
 
 	// Auto-invoke parameterless function pointers
 	// Example: var fp := @SomeProc; fp; // auto-invokes SomeProc
-	// Built-in function pointers (IntToStr, etc.) always take arguments, so they
-	// are never auto-invoked here even though their AST-free value reports no
-	// declared parameters.
 	if funcPtr, ok := val.(FunctionPointerCallable); ok {
-		if funcPtr.ParamCount() == 0 && funcPtr.GetBuiltinName() == "" {
+		// Print and PrintLn accept zero arguments in statement position.
+		// Only invoke a direct name here. A stored builtin pointer may
+		// require arguments even though it has no AST parameter list.
+		if builtin := funcPtr.GetBuiltinName(); builtin != "" {
+			if name, ok := node.Expression.(*ast.Identifier); ok && ident.Equal(name.Value, builtin) && isDefaultOutputMember(builtin) {
+				return e.executeFunctionPointerDirect(val, nil, node, ctx)
+			}
+			return val
+		}
+		if funcPtr.ParamCount() == 0 {
 			if funcPtr.IsNil() {
 				pos := node.Expression.End()
 				msg := fmt.Sprintf("Function pointer is nil [line: %d, column: %d]", pos.Line, pos.Column)
@@ -361,12 +367,9 @@ func (e *Evaluator) VisitVarDeclStatement(node *ast.VarDeclStatement, ctx *Execu
 		var nameValue Value
 
 		if node.Value != nil {
-			// Clone copyable values (arrays, records) unless it's an index expression
-			if _, isIndexExpr := node.Value.(*ast.IndexExpression); isIndexExpr {
-				nameValue = value
-			} else {
-				nameValue = cloneIfCopyable(value)
-			}
+			// Indexed records are values too. Dynamic arrays retain their
+			// reference semantics through cloneIfCopyable.
+			nameValue = cloneIfCopyable(value)
 
 			if node.Type != nil {
 				nameValue = e.wrapDeclaredInterfaceValue(nameValue, node, ctx)
@@ -1025,6 +1028,16 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 	return result
 }
 
+// caseLabelMatches promotes mixed numeric operands as for equality.
+// Keep exact integer comparisons and reference identity for other labels.
+func caseLabelMatches(selector, label Value) bool {
+	left, right := runtime.KindOf(selector), runtime.KindOf(label)
+	if left != right && isNumericKind(left) && isNumericKind(right) {
+		return variantComparisonFloat(selector) == variantComparisonFloat(label)
+	}
+	return ValuesEqual(selector, label)
+}
+
 // VisitCaseStatement evaluates a case statement (switch).
 func (e *Evaluator) VisitCaseStatement(node *ast.CaseStatement, ctx *ExecutionContext) Value {
 	// Evaluate the case expression
@@ -1063,7 +1076,7 @@ func (e *Evaluator) VisitCaseStatement(node *ast.CaseStatement, ctx *ExecutionCo
 				}
 
 				// Check if values match
-				if ValuesEqual(caseValue, branchValue) {
+				if caseLabelMatches(caseValue, branchValue) {
 					// Execute this branch's statement
 					return e.Eval(branch.Statement, ctx)
 				}

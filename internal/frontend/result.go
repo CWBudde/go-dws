@@ -700,8 +700,9 @@ func diagnosticDeferredBucket(diag Diagnostic) int {
 		return forwardNotImplementedBucket
 	}
 	if diag.Phase == PhaseSemantic &&
-		((strings.HasPrefix(diag.Message, `Method "`) &&
-			strings.Contains(diag.Message, `" not implemented`)) ||
+		(diag.Code == string(semantic.ErrorInterfaceForward) ||
+			(strings.HasPrefix(diag.Message, `Method "`) &&
+				strings.Contains(diag.Message, `" not implemented`)) ||
 			(strings.HasPrefix(diag.Message, `Class "`) &&
 				strings.Contains(diag.Message, ` isn't defined completely`))) {
 		return 1

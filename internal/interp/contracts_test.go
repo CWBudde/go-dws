@@ -893,3 +893,15 @@ func TestContract_InheritedConditionSeesDeclaringClassField(t *testing.T) {
 		end;
 	`, "Pre-condition failed in TBase.Check [line: 6, column: 5], base limit 0")
 }
+
+func TestContract_OldClassReference(t *testing.T) {
+	runScriptTestWithSemantic(t, `
+procedure Test;
+begin
+  PrintLn('ok');
+ensure
+  TObject = old TObject;
+end;
+Test;
+`, "ok")
+}

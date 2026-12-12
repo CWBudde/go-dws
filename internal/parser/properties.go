@@ -19,9 +19,14 @@ import (
 //
 // PRE: cursor is PROPERTY
 // POST: cursor is SEMICOLON
+func (p *Parser) parsePropertyDeclaration() *ast.PropertyDecl {
+	return p.parsePropertyWithAutoField(true)
+}
+
+// Interfaces cannot synthesize a backing field.
 //
 //nolint:gocyclo // Property parser handling multiple directives and indexed params
-func (p *Parser) parsePropertyDeclaration() *ast.PropertyDecl {
+func (p *Parser) parsePropertyWithAutoField(allowAutoField bool) *ast.PropertyDecl {
 	builder := p.StartNode()
 	propToken := p.cursor.Current() // 'property' token
 
@@ -180,7 +185,12 @@ parseDirectives:
 
 	// If neither read nor write was specified, generate auto-property
 	// Auto-property generates backing field FName (F + property name)
-	if prop.ReadSpec == nil && prop.WriteSpec == nil && prop.WriteStmt == nil {
+	missingAccessors := prop.ReadSpec == nil && prop.WriteSpec == nil && prop.WriteStmt == nil
+	if missingAccessors && !allowAutoField {
+		anchor := p.foundToken()
+		p.recordError(NewParserError(anchor.Pos, anchor.Length(), `Neither "read" nor "write" directive found`, ErrUnexpectedToken))
+	}
+	if missingAccessors && allowAutoField {
 		// Generate backing field name: F + property name
 		backingFieldName := "F" + propName.Value
 		backingField := &ast.Identifier{

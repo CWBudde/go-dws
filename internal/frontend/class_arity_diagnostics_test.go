@@ -179,3 +179,30 @@ func TestCompile_ClassOverloadChildBeforeFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestCompile_InheritedLookupDiagnostics(t *testing.T) {
+	for _, name := range []string{"inherited1", "inherited4", "inherited6"} {
+		t.Run(name, func(t *testing.T) {
+			assertDiagnostics(t, fixtureSource(t, name+".pas"), name+".pas", fixtureExpectation(t, name+".txt"))
+		})
+	}
+	t.Run("explicit ancestor", func(t *testing.T) {
+		assertDiagnostics(t, `type TBase = class end;
+type TDerived = class(TBase)
+  procedure Run;
+  begin
+    inherited Missing();
+  end;
+end;`, "parent.pas", []string{
+			`Syntax Error: Method "Missing" not found in ancestor class [line: 5, column: 15]`,
+		})
+	})
+	t.Run("implicit TObject member", func(t *testing.T) {
+		assertDiagnostics(t, `type TBase = class
+  procedure Run;
+  begin
+    PrintLn(inherited ClassName);
+  end;
+end;`, "root.pas", nil)
+	})
+}

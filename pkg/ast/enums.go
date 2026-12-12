@@ -15,10 +15,12 @@ import (
 // Example: Red, Green = 5, Blue, Alpha = Ord('A')
 type EnumValue struct {
 	Name              string
-	Value             *int       // Simple integer value (backward compatible)
-	ValueExpr         Expression // Constant expression (Ord('A'), 1+2, etc.)
-	DeprecatedMessage string     // Optional message if deprecated
-	IsDeprecated      bool       // True if marked as deprecated
+	NamePos           token.Position // Element identifier.
+	ValueSeparatorPos token.Position // Optional '=' before an explicit ordinal.
+	Value             *int           // Simple integer value (backward compatible)
+	ValueExpr         Expression     // Constant expression (Ord('A'), 1+2, etc.)
+	DeprecatedMessage string         // Optional message if deprecated
+	IsDeprecated      bool           // True if marked as deprecated
 }
 
 // EnumDecl represents an enum type declaration.

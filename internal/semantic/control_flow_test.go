@@ -25,7 +25,7 @@ func TestBreakOutsideLoop(t *testing.T) {
 		t.Fatal("Expected semantic error for break outside loop, got nil")
 	}
 
-	if !strings.Contains(err.Error(), "break statement not allowed outside loop") {
+	if !strings.Contains(err.Error(), `"Break" outside of loop`) {
 		t.Errorf("Expected error about break outside loop, got: %v", err)
 	}
 }
@@ -52,7 +52,7 @@ func TestBreakInFinallyBlock(t *testing.T) {
 		t.Fatal("Expected semantic error for break in finally block, got nil")
 	}
 
-	if !strings.Contains(err.Error(), "break statement not allowed in finally block") {
+	if !strings.Contains(err.Error(), `Direct "Break" or "Continue" not allowed in "Finally" block`) {
 		t.Errorf("Expected error about break in finally block, got: %v", err)
 	}
 }
@@ -166,7 +166,7 @@ func TestContinueOutsideLoop(t *testing.T) {
 		t.Fatal("Expected semantic error for continue outside loop, got nil")
 	}
 
-	if !strings.Contains(err.Error(), "continue statement not allowed outside loop") {
+	if !strings.Contains(err.Error(), `"Continue" outside of loop`) {
 		t.Errorf("Expected error about continue outside loop, got: %v", err)
 	}
 }
@@ -193,7 +193,7 @@ func TestContinueInFinallyBlock(t *testing.T) {
 		t.Fatal("Expected semantic error for continue in finally block, got nil")
 	}
 
-	if !strings.Contains(err.Error(), "continue statement not allowed in finally block") {
+	if !strings.Contains(err.Error(), `Direct "Break" or "Continue" not allowed in "Finally" block`) {
 		t.Errorf("Expected error about continue in finally block, got: %v", err)
 	}
 }
@@ -356,7 +356,7 @@ func TestExitInFinallyBlock(t *testing.T) {
 		t.Fatal("Expected semantic error for exit in finally block, got nil")
 	}
 
-	if !strings.Contains(err.Error(), "exit statement not allowed in finally block") {
+	if !strings.Contains(err.Error(), `"Exit" not allowed in "Finally" block`) {
 		t.Errorf("Expected error about exit in finally block, got: %v", err)
 	}
 }

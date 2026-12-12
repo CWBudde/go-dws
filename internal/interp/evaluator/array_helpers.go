@@ -8,6 +8,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/ident"
 	"github.com/cwbudde/go-dws/pkg/token"
 )
 
@@ -846,7 +847,20 @@ func (e *Evaluator) evalArrayInsert(selfValue Value, args []Value, node ast.Node
 
 	value := args[1]
 	if arrVal.ArrayType != nil {
-		value = e.coerceTypedStorageValue(value, arrVal.ArrayType.ElementType, ctx)
+		element := arrVal.ArrayType.ElementType
+		// Convert before growing or shifting the array so failed casts
+		// leave every element in place.
+		if _, boxed := value.(*runtime.VariantValue); boxed && types.GetUnderlyingType(element) == types.FLOAT {
+			value = unwrapVariant(value)
+			converted, failure := e.coerceToFloat(value, nil, ctx)
+			if failure != nil {
+				return failure
+			}
+			if converted != nil {
+				value = converted
+			}
+		}
+		value = e.coerceTypedStorageValue(value, element, ctx)
 	}
 	if isError(value) || (ctx != nil && ctx.Exception() != nil) {
 		return value
@@ -1389,7 +1403,7 @@ func (e *Evaluator) evalArrayIndexOf(selfValue Value, args []Value, node ast.Nod
 		return e.newError(node, "Array.IndexOf requires array receiver")
 	}
 
-	startIndex := 0
+	startIndex := arrVal.LowBound()
 	if len(args) == 2 {
 		startIndexVal, ok := args[1].(*runtime.IntegerValue)
 		if !ok {
@@ -1572,7 +1586,14 @@ func ValuesEqual(a, b Value) bool {
 		return false
 	}
 
-	// Type must match
+	// A default procedural variable holds an empty pointer wrapper.
+	if ptr, ok := b.(*runtime.FunctionPointerValue); ok && runtime.IsNil(a) {
+		return ptr.IsNil()
+	}
+	if ptr, ok := a.(*runtime.FunctionPointerValue); ok && runtime.IsNil(b) {
+		return ptr.IsNil()
+	}
+
 	if !runtime.SameValueType(a, b) {
 		return false
 	}
@@ -1593,6 +1614,18 @@ func compareValuesByType(a, b Value) bool {
 		return compareBoolean(left, b)
 	case *runtime.NilValue:
 		return true
+	case *runtime.FunctionPointerValue:
+		right, ok := b.(*runtime.FunctionPointerValue)
+		if !ok || left == right {
+			return ok
+		}
+		if left.IsNil() || right.IsNil() {
+			return left.IsNil() && right.IsNil()
+		}
+		if left.Function != nil || right.Function != nil {
+			return left.Function == right.Function && left.SelfObject == right.SelfObject
+		}
+		return left.BuiltinName != "" && ident.Equal(left.BuiltinName, right.BuiltinName)
 	case *runtime.RecordValue:
 		return compareRecord(left, b)
 	case *runtime.ObjectInstance:

@@ -53,7 +53,7 @@ func TestCircularInheritance(t *testing.T) {
 			Y: Integer;
 		end;
 	`
-	expectError(t, input, "circular inheritance detected")
+	expectError(t, input, `Class "TA" isn't defined completely`)
 }
 
 func TestClassCanInheritFromLaterDeclaration(t *testing.T) {
@@ -106,7 +106,7 @@ func TestClassWithInvalidFieldType(t *testing.T) {
 			Name: UnknownType;
 		end;
 	`
-	expectError(t, input, "unknown type 'UnknownType'")
+	expectError(t, input, `Unknown name "UnknownType" at 3:10`)
 }
 
 func TestClassWithDuplicateFieldNames(t *testing.T) {

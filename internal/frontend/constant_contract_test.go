@@ -62,3 +62,40 @@ func TestCompile_NonconstantContracts(t *testing.T) {
 		t.Fatalf("unexpected diagnostics: %q", got)
 	}
 }
+
+func TestCompile_MethodAndOldContracts(t *testing.T) {
+	for _, name := range []string{"contracts_precondition", "contracts_old"} {
+		t.Run(name, func(t *testing.T) {
+			assertDiagnostics(t, fixtureSource(t, name+".pas"), name+".pas", fixtureExpectation(t, name+".txt"))
+		})
+	}
+	t.Run("out of line override", func(t *testing.T) {
+		assertDiagnostics(t, `type TBase = class procedure Check(i: Integer); virtual; abstract; end;
+type TDerived = class(TBase) procedure Check(i: Integer); override; end;
+procedure TDerived.Check(i: Integer);
+require i > 0;
+begin
+end;`, "override.pas", []string{
+			`Syntax Error: Preconditions must be defined in the root method only [line: 4, column: 1]`,
+		})
+	})
+	t.Run("ordinary procedure as old value", func(t *testing.T) {
+		assertDiagnostics(t, `procedure P; begin end;
+procedure Test(i: Integer);
+begin
+ensure
+  i = old P();
+end;`, "old.pas", []string{
+			`Syntax Error: Function or value expected [line: 5, column: 14]`,
+		})
+	})
+}
+
+func TestCompile_BareBuiltinContract(t *testing.T) {
+	t.Run("contracts_error2", func(t *testing.T) {
+		assertDiagnostics(t, fixtureSource(t, "contracts_error2.pas"), "contracts_error2.pas", fixtureExpectation(t, "contracts_error2.txt"))
+	})
+	t.Run("parameter shadows builtin", func(t *testing.T) {
+		assertDiagnostics(t, "procedure P(Sleep: Boolean);\nrequire Sleep;\nbegin end;", "shadow.pas", nil)
+	})
+}

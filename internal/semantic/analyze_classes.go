@@ -119,7 +119,11 @@ func (a *Analyzer) analyzeNewExpression(expr *ast.NewExpression) types.Type {
 			// metaclass value / class type rather than a registered class name.
 			classType = a.classTypeFromNewOperand(expr.ClassName)
 			if classType == nil {
-				a.addStructuredError(NewUnknownNameError(expr.Token.Pos, className))
+				if sym, found := a.symbols.Resolve(className); found && !sym.lookupOnly && ident.Equal(expr.Token.Literal, "new") {
+					a.addCompilerStop(NewGenericError(expr.ClassName.Pos(), "Class reference expected"))
+				} else {
+					a.addStructuredError(NewUnknownNameError(expr.ClassName.Token.Pos, className))
+				}
 				return nil
 			}
 		}
@@ -135,7 +139,7 @@ func (a *Analyzer) analyzeNewExpression(expr *ast.NewExpression) types.Type {
 		}
 		classType = metaExprClassType(t)
 		if classType == nil {
-			a.addError("'new' requires a class or class reference at %s", expr.Token.Pos.String())
+			a.addCompilerStop(NewGenericError(expr.OperandPos, "Class reference expected"))
 			return nil
 		}
 		className = classType.Name
@@ -207,6 +211,10 @@ func (a *Analyzer) analyzeNewExpression(expr *ast.NewExpression) types.Type {
 	}
 
 	if len(constructorOverloads) == 0 {
+		if classType.IsExternal && ident.Equal(expr.Token.Literal, "new") {
+			a.addCompilerStop(NewGenericError(newExpressionNamePos(expr), `Class "`+classType.Name+`" has no default constructor`))
+			return nil
+		}
 		// No explicit constructor - use implicit default constructor (no arguments allowed)
 		if len(expr.Arguments) > 0 {
 			a.addError("class '%s' has no constructor, cannot pass arguments at %s",
@@ -548,8 +556,14 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 			return objectType
 		}
 
-		if _, isEnum := objectTypeResolved.(*types.EnumType); isEnum {
+		if enumType, isEnum := objectTypeResolved.(*types.EnumType); isEnum {
 			pos := expr.Member.Token.Pos
+			if a.enumTypeReceiver(expr.Object) != nil {
+				// ReadEnumerationSymbolName recovers with a typed zero so a
+				// missing element does not hide later diagnostics.
+				a.addStructuredError(NewUnknownNameError(pos, enumType.Name+"."+expr.Member.Value))
+				return enumType
+			}
 			a.addCompilerStop(NewAccessibleMemberError(pos, expr.Member.Value, objectType.String()))
 			return nil
 		}
@@ -676,7 +690,11 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 		if classVarOwner != nil {
 			visibility, hasVisibility := classVarOwner.ClassVarVisibility[memberName]
 			if hasVisibility && !a.checkVisibility(classVarOwner, visibility, memberName, "class variable") {
-				a.addStructuredError(NewVisibilityScopeError(expr.Member.Token.Pos, expr.Member.Value))
+				if isMetaclass {
+					a.addStructuredError(NewAccessibleMemberError(expr.Member.Pos(), expr.Member.Value, "class of "+classType.Name))
+				} else {
+					a.addStructuredError(NewVisibilityScopeError(expr.Member.Token.Pos, expr.Member.Value))
+				}
 				return nil
 			}
 		}
@@ -814,7 +832,7 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 	}
 
 	// Check for class constants (including inherited constants)
-	if constType := a.findClassConstantWithVisibility(classType, memberName, expr.Token.Pos.String()); constType != nil {
+	if constType := a.findClassConstantWithVisibility(classType, memberName); constType != nil {
 		return constType
 	}
 

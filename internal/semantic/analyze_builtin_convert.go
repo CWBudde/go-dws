@@ -54,9 +54,7 @@ func (a *Analyzer) analyzeFloatToStrF(args []ast.Expression, callExpr *ast.CallE
 	return types.STRING
 }
 
-// analyzeDefault analyzes the Default built-in function.
-// Default takes one argument (a type identifier) and returns the default value for that type.
-// Default(Integer) returns 0, Default(String) returns "", Default(Boolean) returns False, etc.
+// analyzeDefault resolves the static type without evaluating the operand.
 func (a *Analyzer) analyzeDefault(args []ast.Expression, callExpr *ast.CallExpression) types.Type {
 	if len(args) != 1 {
 		a.addError("function 'Default' expects 1 argument, got %d at %s",
@@ -64,44 +62,30 @@ func (a *Analyzer) analyzeDefault(args []ast.Expression, callExpr *ast.CallExpre
 		return types.NIL
 	}
 
-	// The argument should be a type identifier
-	// For now, we'll handle it as an identifier and look up the type
-	ident, ok := args[0].(*ast.Identifier)
-	if !ok {
-		a.addError("function 'Default' expects a type name as argument at %s",
-			callExpr.Token.Pos.String())
-		return types.NIL
-	}
-
-	// Look up the type by name
-	typeName := ident.Value
-
-	// Return the appropriate type based on the type name
-	switch typeName {
-	case "Integer", "Int64", "Byte", "Word", "Cardinal", "SmallInt", "ShortInt", "LongWord":
-		return types.INTEGER
-	case "Float", "Double", "Single", "Extended", "Currency":
-		return types.FLOAT
-	case "String", "UnicodeString", "AnsiString":
-		return types.STRING
-	case "Boolean":
-		return types.BOOLEAN
-	case "Variant":
-		return types.VARIANT
-	default:
-		// Check if it's a valid type in the symbol table
-		// This could be a class, record, enum, or other custom type
-		lowerName := pkgident.Normalize(typeName)
-		if _, exists := a.symbols.Resolve(lowerName); exists {
-			// Valid custom type - all default to nil/zero values
-			// Return VARIANT as a safe fallback type for analysis
-			return types.VARIANT
+	if id, ok := args[0].(*ast.Identifier); ok {
+		if sym, found := a.symbols.Resolve(id.Value); found && !sym.lookupOnly && !sym.IsEnumTypeName {
+			return a.analyzeExpression(id)
 		}
-		// Unknown type - report error instead of silently succeeding
-		a.addError("function 'Default' received unknown type '%s' at %s",
-			typeName, callExpr.Token.Pos.String())
+		if typ, err := a.resolveType(id.Value); err == nil {
+			return types.GetUnderlyingType(typ)
+		}
+		// Compatibility spellings accepted by Default outside the type registry.
+		switch pkgident.Normalize(id.Value) {
+		case "int64", "byte", "word", "cardinal", "smallint", "shortint", "longword":
+			return types.INTEGER
+		case "double", "single", "extended", "currency":
+			return types.FLOAT
+		case "unicodestring", "ansistring":
+			return types.STRING
+		}
+		a.addError("function 'Default' received unknown type '%s' at %s", id.Value, callExpr.Token.Pos.String())
 		return types.NIL
 	}
+	typ := a.analyzeExpression(args[0])
+	if typ == types.VOID {
+		a.addCompilerStop(NewInvalidOperandsError(expressionStart(args[0])))
+	}
+	return types.GetUnderlyingType(typ)
 }
 
 // analyzeTryStrToInt analyzes the TryStrToInt built-in function.

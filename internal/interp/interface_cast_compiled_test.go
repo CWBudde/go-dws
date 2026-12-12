@@ -145,10 +145,23 @@ func TestInterfaceAsCast_CompileErrors(t *testing.T) {
 		{"implicit root downcast", `type ITest = interface end; var Root: IInterface; var Ref: ITest; Ref := Root;`, "Cannot assign"},
 		{"implicit alias root downcast", `type ITest = interface end; type IRootAlias = IInterface; var Root: IRootAlias; var Ref: ITest; Ref := Root;`, "Cannot assign"},
 		{"implicit derived downcast", `type IBase = interface end; type IChild = interface(IBase) end; var Base: IBase; var Child: IChild; Child := Base;`, "Cannot assign"},
-		{"incomplete implementation", `type ITest = interface procedure Work; end; type TTest = class(TObject, ITest) end;`, "does not implement interface method"},
+		{"incomplete implementation", `type ITest = interface procedure Work; end; type TTest = class(TObject, ITest) end;`, "Missing matching method"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			assertCompileError(t, tt.source, tt.diagnostic)
 		})
 	}
+}
+
+func TestInterfaceForwardCompletion(t *testing.T) {
+	const source = `
+type IFoo = interface;
+var f: IFoo;
+type IFoo = interface procedure Test; end;
+type TFoo = class(TObject, IFoo)
+   procedure Test; begin PrintLn('ok'); end;
+end;
+f := TFoo.Create;
+f.Test;`
+	assertOutput(t, runQuickwinScript(t, source), "ok\n")
 }

@@ -111,6 +111,13 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 			return result
 		}
 	}
+	// ReadStringMethod accepts optional empty parentheses on pseudo-members.
+	if types.GetUnderlyingType(propertyReceiver) == types.STRING && len(expr.Arguments) > 0 {
+		switch ident.Normalize(expr.Method.Value) {
+		case "length", "low", "high":
+			a.addCompilerStop(NewGenericError(expressionStart(expr.Arguments[0]), "No parameters expected"))
+		}
+	}
 	if expr.Truncated {
 		// Upstream resolves the member before ReadArguments stops, so its
 		// casing hint precedes the stop (FailureScripts/params3).
@@ -118,6 +125,10 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 			a.addIdentifierCaseHint(expr.Method, a.declaredClassMemberName(propertyClass, expr.Method.Value))
 		}
 		return a.analyzeTruncatedCall(expr.Arguments)
+	}
+
+	if ident.Equal(expr.Method.Value, "ByName") && a.enumTypeReceiver(expr.Object) != nil {
+		return a.analyzeEnumByName(expr)
 	}
 
 	// Method call on a JSONVariant receiver: v.TypeName(), v.Add(x), ...
@@ -453,16 +464,21 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 		if invalidHelperReceiver || (found && helperMethod == nil) {
 			return nil
 		}
-		if isMetaclass {
-			// Metaclass target availability remains a separate lookup audit.
-			if !found || !a.isHelperCallClassMethod(objectType, methodName) {
+		if found {
+			if isMetaclass && !a.isHelperCallClassMethod(objectType, methodName) {
 				a.addStructuredError(NewClassMethodOrConstructorExpectedError(expr.Method.Token.Pos))
 				return nil
 			}
 			methodType = helperMethod
-		} else if found {
-			methodType = helperMethod
 		} else if callableType := a.classCallableMemberType(classType, methodName); callableType != nil {
+			if isMetaclass {
+				prop, hasProperty := classType.GetProperty(methodName)
+				_, classVar := classType.GetClassVar(methodName)
+				if !classVar && (!hasProperty || !prop.IsClassProperty) {
+					a.addStructuredError(NewClassMethodOrConstructorExpectedError(expr.Method.Token.Pos))
+					return nil
+				}
+			}
 			// A private/protected proc-typed field or class var must not become
 			// callable from outside its scope just by adding parentheses.
 			if !a.classCallableMemberVisible(classType, methodName, expr.Method) {
@@ -479,6 +495,9 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 				a.semanticInfo.SetResolvedType(expr.Method, callableType)
 			}
 			return a.analyzeFunctionPointerCallArgs(expr.Arguments, callableType, expr.Token.Pos)
+		} else if isMetaclass {
+			a.addStructuredError(NewClassMethodOrConstructorExpectedError(expr.Method.Token.Pos))
+			return nil
 		} else {
 			a.addCompilerStop(NewAccessibleMemberError(expr.Method.Token.Pos, expr.Method.Value, objectType.String()))
 			return nil
@@ -536,19 +555,30 @@ func (a *Analyzer) stopEnumerationTypeCall(expr *ast.MethodCallExpression) {
 	if !expr.Truncated && len(expr.Arguments) == 0 {
 		return
 	}
-	name, ok := expr.Object.(*ast.Identifier)
-	if !ok || expr.Method == nil || ident.Equal(expr.Method.Value, "ByName") {
+	if expr.Method == nil || ident.Equal(expr.Method.Value, "ByName") {
 		return
 	}
-	// Only the type's own name: a variable, parameter or member of that
-	// enumeration type resolves to an ordinary symbol.
-	symbol, found := a.symbols.Resolve(name.Value)
-	if !found || !symbol.IsEnumTypeName {
-		return
-	}
-	enumType, ok := symbol.Type.(*types.EnumType)
-	if !ok {
+	enumType := a.enumTypeReceiver(expr.Object)
+	if enumType == nil {
 		return
 	}
 	a.addCompilerStop(NewUnknownMethodForTypeError(expr.Method.Token.Pos, expr.Method.Value, enumType.Name))
+}
+
+// analyzeEnumByName mirrors ReadEnumerationSymbolName's ReadByName: read one
+// expression and its closing parenthesis before checking the string type.
+func (a *Analyzer) analyzeEnumByName(expr *ast.MethodCallExpression) types.Type {
+	if len(expr.Arguments) == 0 {
+		a.addPunctuationStop(expr.FirstArgumentToken.Pos, "Expression expected")
+		return types.INTEGER
+	}
+	arg := expr.Arguments[0]
+	typ := types.GetUnderlyingType(a.analyzeExpression(arg))
+	if len(expr.Arguments) > 1 {
+		a.stopExtraIntrinsicArgument(expr.Arguments, expr.ArgumentCommas, 1)
+	}
+	if typ != nil && typ != types.STRING {
+		a.addStringExpected(expressionStart(arg))
+	}
+	return types.INTEGER
 }

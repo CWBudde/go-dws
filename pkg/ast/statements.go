@@ -117,6 +117,8 @@ func (as *AssignmentStatement) String() string {
 //	Add(3, 5)
 //	Foo()
 type CallExpression struct {
+	// ArgumentCommas preserves separator positions for intrinsic closing-parenthesis checks.
+	ArgumentCommas []token.Position `ast:"skip"`
 	// ParenPos retains the opening position of a direct empty call.
 	ParenPos token.Position
 	// Truncated marks a call whose argument list was cut short by a compiler

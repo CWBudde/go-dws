@@ -605,7 +605,7 @@ end;
 		`Syntax Error: Cannot read a write only property [line: 20, column: 14]`,
 		`Syntax Error: Incompatible types: Cannot assign "String" to "Integer" [line: 21, column: 18]`,
 		`Syntax Error: Object reference needed to read/write an object field [line: 22, column: 15]`,
-		`Syntax Error: Object reference needed to read/write an object field [line: 23, column: 10]`,
+		`Syntax Error: Object reference needed to read/write an object field [line: 23, column: 16]`,
 		`Syntax Error: Argument 0 expects type "Integer" instead of "String" [line: 24, column: 15]`,
 	}
 
@@ -697,7 +697,7 @@ end;
 
 	got := result.DiagnosticStrings()
 	want := []string{
-		`Syntax Error: Object reference needed to read/write an object field [line: 8, column: 8]`,
+		`Syntax Error: Object reference needed to read/write an object field [line: 8, column: 14]`,
 	}
 
 	if len(got) != len(want) {
@@ -774,7 +774,7 @@ x := TTest.Hidden;
 	got := result.DiagnosticStrings()
 	want := []string{
 		`Syntax Error: Member symbol "Helper" is not visible from this scope [line: 16, column: 8]`,
-		`Syntax Error: Member symbol "Hidden" is not visible from this scope [line: 17, column: 12]`,
+		`Syntax Error: There is no accessible member with name "Hidden" for type class of TTest [line: 17, column: 12]`,
 	}
 
 	if len(got) != len(want) {
@@ -1202,7 +1202,7 @@ end;
 	result := Compile(source, "mixed_semantic_sources.pas", semantic.HintsLevelPedantic)
 	got := result.DiagnosticStrings()
 	want := []string{
-		`Syntax Error: Object reference needed to read/write an object field [line: 11, column: 8]`,
+		`Syntax Error: Object reference needed to read/write an object field [line: 11, column: 14]`,
 		`Syntax Error: Incompatible types: Cannot assign "String" to "Integer" [line: 12, column: 7]`,
 	}
 
@@ -1503,4 +1503,16 @@ func TestCompile_TrailingCallComma(t *testing.T) {
 	t.Run("default omitted without a comma", func(t *testing.T) {
 		assertDiagnostics(t, "procedure P(A: Integer; B: Integer = 2); begin end; P(1);", "default.pas", nil)
 	})
+}
+
+func TestCompile_CaseLabelCompatibility(t *testing.T) {
+	assertDiagnostics(t, fixtureSource(t, "case_typecheck.pas"), "case_typecheck.pas", fixtureExpectation(t, "case_typecheck.txt"))
+}
+
+func TestCompile_LoopTransfers(t *testing.T) {
+	for _, name := range []string{"break_continue", "break_in_finally"} {
+		t.Run(name, func(t *testing.T) {
+			assertDiagnostics(t, fixtureSource(t, name+".pas"), name+".pas", fixtureExpectation(t, name+".txt"))
+		})
+	}
 }

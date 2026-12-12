@@ -85,6 +85,7 @@ type ClassDecl struct {
 	// PartialHintPos anchors a continuation hint after modifiers and before ancestry.
 	PartialHintPos token.Position
 	IsAbstract     bool
+	IsSealed       bool
 	IsPartial      bool
 	IsForward      bool
 	IsDeprecated   bool
@@ -125,6 +126,9 @@ func (cd *ClassDecl) String() string {
 	// Add modifiers after "class"
 	if cd.IsAbstract {
 		out.WriteString(" abstract")
+	}
+	if cd.IsSealed {
+		out.WriteString(" sealed")
 	}
 	if cd.IsExternal {
 		out.WriteString(" external")
@@ -285,8 +289,9 @@ type NewExpression struct {
 	// a class-reference variable, or a call returning a metaclass) rather than
 	// a bare class-name identifier. Nil for the common `new ClassName(...)`
 	// form, in which case ClassName is used. When Operand is set, ClassName is nil.
-	Operand   Expression
-	Arguments []Expression
+	Operand    Expression
+	OperandPos token.Position // Opening parenthesis of new (expr)
+	Arguments  []Expression
 	// Truncated marks a call whose argument list was cut short by a compiler
 	// stop. Arguments then holds only the arguments completed before the stop;
 	// the call itself is never resolved (see Parser.parseCallArguments).
@@ -403,6 +408,8 @@ func (ma *MemberAccessExpression) String() string {
 //	obj.MethodName(arg1, arg2)
 //	obj.MethodName()
 type MethodCallExpression struct {
+	// ArgumentCommas preserves separator positions for intrinsic closing-parenthesis checks.
+	ArgumentCommas []token.Position `ast:"skip"`
 	// ParenPos and FirstArgumentToken retain punctuation before type resolution.
 	ParenPos           token.Position
 	FirstArgumentToken token.Token

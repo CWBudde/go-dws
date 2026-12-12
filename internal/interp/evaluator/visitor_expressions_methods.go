@@ -244,12 +244,16 @@ func (e *Evaluator) methodNameIsCallableMember(method *ast.Identifier, ctx *Exec
 }
 
 // readCallableMemberValue reads a proc-typed member (readable property, field,
-// or class var) from an already-evaluated object receiver, so a proc-typed
+// or class var) from an already-evaluated receiver, so a proc-typed
 // member call (o.FEvent(1)) does not re-evaluate the receiver expression. The
 // member kinds and precedence mirror VisitMemberAccessExpression's object case.
-// It returns (value, true) for an object receiver and (nil, false) for any other
+// It returns (value, true) for object and metaclass receivers and (nil, false) for any other
 // receiver kind, so the caller can fall back to member-access evaluation.
 func (e *Evaluator) readCallableMemberValue(obj Value, node *ast.MethodCallExpression, ctx *ExecutionContext) (Value, bool) {
+	if meta, ok := obj.(ClassMetaValue); ok {
+		member := &ast.MemberAccessExpression{BaseNode: node.BaseNode, Object: node.Object, Member: node.Method}
+		return e.resolveClassMetaMember(obj, meta, node.Method.Value, member, ctx), true
+	}
 	objVal, ok := obj.(ObjectValue)
 	if !ok {
 		return nil, false

@@ -30,6 +30,8 @@ type ConstDecl struct {
 	// IsResourceString marks a declaration written with the `resourcestring`
 	// keyword. Such constants must have a String value.
 	IsResourceString bool
+	// ResourceStringCheckPos is the token after a resourcestring initializer.
+	ResourceStringCheckPos token.Position
 	// ValueSeparatorPos is the '=' or ':=' before the constant expression.
 	ValueSeparatorPos token.Position
 	// ValueStartPos and ValueStartsWithParen preserve the first initializer token,

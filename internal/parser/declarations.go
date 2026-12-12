@@ -194,6 +194,10 @@ func (p *Parser) parseSingleConstDeclaration(isResourceStringSection bool) *ast.
 		return nil
 	}
 
+	if stmt.IsResourceString {
+		stmt.ResourceStringCheckPos = p.foundToken().Pos
+	}
+
 	// Check for optional 'deprecated' keyword
 	nextToken = p.cursor.Peek(1)
 	if nextToken.Type == lexer.DEPRECATED {

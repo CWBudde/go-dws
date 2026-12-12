@@ -847,7 +847,7 @@ func (l *Lexer) readNumber() (TokenType, string) {
 			return l.readHexNumber0x(startPos)
 		}
 		if nextCh == 'b' || nextCh == 'B' {
-			return l.readBinaryNumber0b(startPos)
+			return l.readBinaryNumber(startPos)
 		}
 	}
 
@@ -864,41 +864,35 @@ func (l *Lexer) readHexNumber(startPos int) (TokenType, string) {
 	return INT, l.input[startPos:l.position]
 }
 
-// readBinaryNumber reads a binary number starting with % (e.g., %1010).
+// readBinaryNumber reads % and 0b literals. DWScript's BinToInt64 accepts
+// a full 64-bit pattern, including the sign bit. HandleBin re-raises an
+// overflow directly, so the wire message omits the location.
 func (l *Lexer) readBinaryNumber(startPos int) (TokenType, string) {
-	pos := l.currentPos() // Save position for error reporting
-	l.readChar()          // skip %
-
-	digitStart := l.position
-	for l.ch == '0' || l.ch == '1' || l.ch == '_' {
+	pos := l.currentPos()
+	if l.ch == '0' {
 		l.readChar()
 	}
-
-	// Validate that at least one binary digit was present
-	if l.position == digitStart {
-		l.addError("binary literal requires at least one digit after '%'", pos)
-	}
-
-	return INT, l.input[startPos:l.position]
-}
-
-// readBinaryNumber0b reads a binary number starting with 0b (e.g., 0b1010).
-func (l *Lexer) readBinaryNumber0b(startPos int) (TokenType, string) {
-	pos := l.currentPos() // Save position for error reporting
-	l.readChar()          // skip 0
-	l.readChar()          // skip b
-
+	l.readChar()
 	digitStart := l.position
+	bits := 0
 	for l.ch == '0' || l.ch == '1' || l.ch == '_' {
+		if l.ch == '1' || (l.ch == '0' && bits > 0) {
+			bits++
+		}
 		l.readChar()
 	}
-
-	// Validate that at least one binary digit was present
+	literal := l.input[startPos:l.position]
 	if l.position == digitStart {
-		l.addError("binary literal requires at least one digit after '0b'", pos)
+		l.addFatalConstantError(fmt.Sprintf("Binary digit expected (found %q)", string(l.ch)), l.currentPos())
+		return EOF, ""
 	}
-
-	return INT, l.input[startPos:l.position]
+	if bits > 64 {
+		msg := fmt.Sprintf("Invalid integer constant %q", literal)
+		l.addRenderedConstantError(msg, pos, "Syntax Error: "+msg)
+		l.stopped = true
+		return EOF, ""
+	}
+	return INT, literal
 }
 
 // readHexNumber0x reads a hexadecimal number starting with 0x (e.g., 0xFF).
@@ -925,6 +919,13 @@ func (l *Lexer) readDecimalNumber(startPos int) (TokenType, string) {
 	// Read decimal digits
 	for isDigit(l.ch) || l.ch == '_' {
 		l.readChar()
+	}
+
+	// A letter other than an exponent marker cannot follow decimal digits
+	// directly. Stop at that letter before exposing a partial number.
+	if isLetter(l.ch) && l.ch != 'e' && l.ch != 'E' {
+		l.addFatalConstantError(fmt.Sprintf("Number, point or exponent expected (found %q)", string(l.ch)), l.currentPos())
+		return EOF, ""
 	}
 
 	// Check for float (decimal point or exponent)
@@ -1700,7 +1701,7 @@ type LexerError struct {
 	// Rendered, when non-empty, is the exact DWScript-formatted message the front end
 	// must print verbatim instead of applying the default "Syntax Error:" framing.
 	Rendered string
-	// Constant marks a malformed string or char constant. Such an error travels the
+	// Constant marks a malformed literal. Such an error travels the
 	// same channel as compiler directives but is not one: it carries a source
 	// position of its own, so the unit loader must not turn it into a positionless
 	// "compiler directive error" load failure (see units.UnitRegistry.LoadUnit).

@@ -1116,7 +1116,7 @@ func TestClassTypeImplementsInterface(t *testing.T) {
 		}
 	})
 
-	t.Run("Implements parent interface", func(t *testing.T) {
+	t.Run("Derived interface alone does not declare its parent", func(t *testing.T) {
 		parentIface := NewInterfaceType("IParent")
 		childIface := NewInterfaceType("IChild")
 		childIface.Parent = parentIface
@@ -1124,8 +1124,8 @@ func TestClassTypeImplementsInterface(t *testing.T) {
 		classType := NewClassType("TMyClass", nil)
 		classType.Interfaces = []*InterfaceType{childIface}
 
-		if !classType.ImplementsInterface(parentIface) {
-			t.Error("Should implement parent interface")
+		if classType.ImplementsInterface(parentIface) {
+			t.Error("a parent interface must be declared separately")
 		}
 	})
 

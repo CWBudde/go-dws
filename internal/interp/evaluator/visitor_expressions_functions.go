@@ -391,8 +391,12 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 		return e.callExternalFunction(funcName.Value, node.Arguments, node, ctx)
 	}
 
-	// Default(TypeName) - expects unevaluated type identifier
+	// Default uses the static result type and never evaluates its operand.
 	if funcNameLower == "default" && len(node.Arguments) == 1 {
+		if typ := e.resolvedSemanticType(node); typ != nil {
+			return e.createZeroValueForResolvedType(typ, ctx)
+		}
+		// Unchecked callers have only the original type-name spelling.
 		return e.builtinDefault(node.Arguments)
 	}
 

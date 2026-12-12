@@ -49,6 +49,10 @@ func (a *Analyzer) analyzeFunctionDecl(decl *ast.FunctionDecl) {
 // declaration was a helper function that is fully analyzed by analyzeFunctionHelperDecl;
 // in both cases the caller must not run a body pass.
 func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes []types.Type, returnType types.Type, ok bool) {
+	if decl.MissingHeaderSemicolon {
+		pos := decl.HeaderEndPos
+		a.addWarning(`";" expected [line: %d, column: %d]`, pos.Line, pos.Column)
+	}
 	// Export qualifiers are reached only after forward binding allows EXPORT.
 	// Preserve convention hints on ordinary routines and early header failures.
 	conventionHintPending := decl.IsExport || decl.IsForward
@@ -157,6 +161,7 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 	// Determine return type
 	if decl.ReturnType != nil {
 		var err error
+		a.checkOpenArrayStorage(decl.ReturnType)
 		returnType, err = a.resolveTypeExpression(decl.ReturnType)
 		if err != nil {
 			a.addError("unknown return type '%s' in function '%s': %v",
@@ -412,6 +417,19 @@ func (a *Analyzer) analyzeReturn(stmt *ast.ReturnStatement) {
 // Contract Analysis (Design by Contract)
 // ============================================================================
 
+// ReadConditions reads a Boolean value. A bare registered procedure in
+// this position is a call even if it requires arguments (contracts_error2).
+func (a *Analyzer) analyzeContractTest(test ast.Expression) types.Type {
+	if id, ok := test.(*ast.Identifier); ok && specialFunctionName(id.Value) == "" && !a.specialFunctionHasShadow(id.Value) {
+		if sig, found := a.builtinRegistry.GetSignature(id.Value); found && sig.ReturnType == nil && sig.MinArgs > 0 {
+			a.addIdentifierCaseHint(id, a.builtinDeclarationName(id.Value))
+			a.recordAssignmentCall(id, types.VOID, sig.MinArgs)
+			return types.VOID
+		}
+	}
+	return a.analyzeExpression(test)
+}
+
 // checkPreconditions validates precondition (require) expressions are boolean
 func (a *Analyzer) checkPreconditions(preconds *ast.PreConditions, funcName string) {
 	if preconds == nil {
@@ -419,7 +437,7 @@ func (a *Analyzer) checkPreconditions(preconds *ast.PreConditions, funcName stri
 	}
 
 	for _, cond := range preconds.Conditions {
-		testType := a.analyzeExpression(cond.Test)
+		testType := a.analyzeContractTest(cond.Test)
 		if testType != nil && !isBooleanCompatible(testType) {
 			a.addBooleanExpected(cond.Token.Pos)
 		}
@@ -445,7 +463,7 @@ func (a *Analyzer) checkPostconditions(postconds *ast.PostConditions, funcName s
 	}
 
 	for _, cond := range postconds.Conditions {
-		testType := a.analyzeExpression(cond.Test)
+		testType := a.analyzeContractTest(cond.Test)
 		if testType != nil && !isBooleanCompatible(testType) {
 			a.addBooleanExpected(cond.Token.Pos)
 		}
@@ -486,7 +504,7 @@ func (a *Analyzer) validateOldExpressions(expr ast.Expression, funcName string) 
 	switch e := expr.(type) {
 	case *ast.OldExpression:
 		if e.Identifier != nil {
-			if _, ok := a.symbols.Resolve(e.Identifier.Value); !ok {
+			if _, ok := a.symbols.Resolve(e.Identifier.Value); !ok && a.getClassType(e.Identifier.Value) == nil {
 				a.addError("old() references undefined identifier '%s' in function '%s' at %s",
 					e.Identifier.Value, funcName, e.Token.Pos.String())
 			}

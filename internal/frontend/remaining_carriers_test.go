@@ -90,7 +90,7 @@ func TestSortDiagnostics_ReachedSemanticBeforeParserStopMixedSources(t *testing.
 }
 
 func TestCompile_RemainingCarrierFixtures(t *testing.T) {
-	for _, name := range []string{"try_except1", "class_error4", "class_error2", "class_error3"} {
+	for _, name := range []string{"try_except1", "class_error4", "class_error5", "class_error2", "class_error3"} {
 		t.Run(name, func(t *testing.T) {
 			result := Compile(fixtureSource(t, name+".pas"), name+".pas", semantic.HintsLevelPedantic)
 			want := fixtureExpectation(t, name+".txt")
@@ -142,6 +142,9 @@ func TestCompile_RemainingCarrierControls(t *testing.T) {
 		{"complete ancestry check precedes body stop", "type TTest = class(TObject, Integer)\nF: Integer := Missing;\nend;", []string{
 			`Syntax Error: "Integer" is not an interface [line: 1, column: 29]`,
 			`Syntax Error: Unknown name "Missing" [line: 2, column: 15]`,
+		}},
+		{"duplicate interface by identity", "type TTest = class(TObject, IInterface, iinterface) end;", []string{
+			`Syntax Error: Interface "IInterface" already implemented [line: 1, column: 41]`,
 		}},
 		{"complete valid ancestry", "type ITest = interface end;\ntype TTest = class(TObject, ITest) end;", nil},
 		{"truncated routine with try skips completion hints", "procedure P;\nbegin\ntry\nvar unused: Integer;\nexcept\non e: Exception do ;", []string{

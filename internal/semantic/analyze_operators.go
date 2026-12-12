@@ -330,7 +330,16 @@ func (a *Analyzer) registerClassOperators(classType *types.ClassType, decl *ast.
 		methodInfo := methodOverloads[0]
 		methodType := methodInfo.Signature
 
-		isClassMethod := methodInfo.IsClassMethod
+		// Extended operators can declare an explicit receiver as their sole operand.
+		single := false
+		switch opDecl.OperatorToken.Type {
+		case token.IN, token.PLUS_ASSIGN, token.MINUS_ASSIGN, token.TIMES_ASSIGN, token.DIVIDE_ASSIGN, token.CARET_ASSIGN:
+			single = len(opDecl.OperandTypes) == 1 && !methodInfo.IsClassMethod
+		}
+		if single && isRefusedTypeExpression(opDecl.OperandTypes[0]) {
+			a.checkClassOperatorMethod(opDecl, methodType, nil)
+			continue
+		}
 
 		operandTypes := make([]types.Type, 0, len(opDecl.OperandTypes)+1)
 		includesClass := false
@@ -351,7 +360,8 @@ func (a *Analyzer) registerClassOperators(classType *types.ClassType, decl *ast.
 			continue
 		}
 
-		if !includesClass {
+		declaredOperands := operandTypes
+		if single || !includesClass {
 			if ident.Equal(opDecl.OperatorSymbol, "in") {
 				operandTypes = append(operandTypes, classType)
 			} else {
@@ -359,37 +369,11 @@ func (a *Analyzer) registerClassOperators(classType *types.ClassType, decl *ast.
 			}
 		}
 
-		expectedParams := len(operandTypes)
-		if !isClassMethod {
-			expectedParams--
-		}
-		if len(methodType.Parameters) != expectedParams {
-			a.addError("binding '%s' for class operator '%s' expects %d parameters, got %d at %s",
-				opDecl.Binding.Value, opDecl.OperatorSymbol, expectedParams, len(methodType.Parameters), opDecl.Token.Pos.String())
-			continue
-		}
-
-		paramIdx := 0
-		mismatch := false
-		for _, operandType := range operandTypes {
-			if !isClassMethod && operandType.Equals(classType) {
+		if single {
+			if !a.checkClassOperatorMethod(opDecl, methodType, declaredOperands[0]) {
 				continue
 			}
-			if paramIdx >= len(methodType.Parameters) {
-				a.addError("binding '%s' parameter count mismatch for operator '%s' at %s",
-					opDecl.Binding.Value, opDecl.OperatorSymbol, opDecl.Token.Pos.String())
-				mismatch = true
-				break
-			}
-			if !methodType.Parameters[paramIdx].Equals(operandType) {
-				a.addError("binding '%s' parameter %d type %s does not match operator operand type %s at %s",
-					opDecl.Binding.Value, paramIdx+1, methodType.Parameters[paramIdx].String(), operandType.String(), opDecl.Token.Pos.String())
-				mismatch = true
-				break
-			}
-			paramIdx++
-		}
-		if mismatch {
+		} else if !a.checkExtendedClassOperator(opDecl, classType, methodInfo, operandTypes) {
 			continue
 		}
 
@@ -416,8 +400,66 @@ func (a *Analyzer) registerClassOperators(classType *types.ClassType, decl *ast.
 		}
 
 		if err := classType.RegisterOperator(sig); err != nil {
+			if single {
+				a.addStructuredError(NewGenericError(opDecl.OperandTypes[0].Pos(),
+					fmt.Sprintf(`Class operator already defined for type "%s"`, semanticTypeNameForDiagnostic(declaredOperands[0]))))
+				continue
+			}
 			a.addError("class operator '%s' already defined for class '%s' at %s",
 				opDecl.OperatorSymbol, classType.Name, opDecl.Token.Pos.String())
 		}
 	}
+}
+
+// checkClassOperatorMethod applies ReadClassOperatorDecl's binding rules to
+// a single declared operand. A refused operand still reaches the uses clause.
+func (a *Analyzer) checkClassOperatorMethod(op *ast.OperatorDecl, method *types.FunctionType, operand types.Type) bool {
+	pos := op.Binding.Pos()
+	if len(method.Parameters) != 1 {
+		a.addCompilerStop(NewGenericError(pos, "Single parameter expected"))
+	}
+	valid := operand != nil && method.Parameters[0].Equals(operand)
+	if !valid {
+		a.addStructuredError(NewGenericError(pos, fmt.Sprintf(`Method "%s" has an incompatible parameter type`, method.Name)))
+	}
+	if ident.Equal(op.OperatorSymbol, "in") && !types.BOOLEAN.Equals(method.ReturnType) {
+		a.addStructuredError(NewGenericError(pos, fmt.Sprintf(`Invalid type "%s" for function result`, semanticTypeNameForDiagnostic(method.ReturnType))))
+		valid = false
+	}
+	return valid
+}
+
+// checkExtendedClassOperator handles declarations with explicit receiver
+// parameters and operators implemented by class methods.
+func (a *Analyzer) checkExtendedClassOperator(opDecl *ast.OperatorDecl, classType *types.ClassType, methodInfo *types.MethodInfo, operandTypes []types.Type) bool {
+	methodType := methodInfo.Signature
+	isClassMethod := methodInfo.IsClassMethod
+	expectedParams := len(operandTypes)
+	if !isClassMethod {
+		expectedParams--
+	}
+	if len(methodType.Parameters) != expectedParams {
+		a.addError("binding '%s' for class operator '%s' expects %d parameters, got %d at %s",
+			opDecl.Binding.Value, opDecl.OperatorSymbol, expectedParams, len(methodType.Parameters), opDecl.Token.Pos.String())
+		return false
+	}
+
+	paramIdx := 0
+	for _, operandType := range operandTypes {
+		if !isClassMethod && operandType.Equals(classType) {
+			continue
+		}
+		if paramIdx >= len(methodType.Parameters) {
+			a.addError("binding '%s' parameter count mismatch for operator '%s' at %s",
+				opDecl.Binding.Value, opDecl.OperatorSymbol, opDecl.Token.Pos.String())
+			return false
+		}
+		if !methodType.Parameters[paramIdx].Equals(operandType) {
+			a.addError("binding '%s' parameter %d type %s does not match operator operand type %s at %s",
+				opDecl.Binding.Value, paramIdx+1, methodType.Parameters[paramIdx].String(), operandType.String(), opDecl.Token.Pos.String())
+			return false
+		}
+		paramIdx++
+	}
+	return true
 }

@@ -36,9 +36,9 @@ func TestRun_ExitValueResultUsageStaysInScope(t *testing.T) {
 func TestRun_ExitValueValidation(t *testing.T) {
 	for _, tt := range []struct{ source, want string }{
 		{"Exit(1);", "exit with value not allowed at program level"},
-		{"procedure P; begin Exit(1) end; P;", "exit with value not allowed in procedure"},
+		{"procedure P; begin Exit(1) end; P;", "No result required"},
 		{"function F: Integer; begin Exit('bad') end; PrintLn(F);", "incompatible with function return type"},
-		{"function F: Integer; begin try Result := 1 finally Exit(2) end end; PrintLn(F);", "exit statement not allowed in finally block"},
+		{"function F: Integer; begin try Result := 1 finally Exit(2) end end; PrintLn(F);", `"Exit" not allowed in "Finally" block`},
 	} {
 		out, err := captureRun(t, tt.source, nil, func() { diagnosticsMode = "plain" })
 		if err == nil || !strings.Contains(out, tt.want) {

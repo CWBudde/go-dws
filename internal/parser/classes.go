@@ -450,12 +450,12 @@ func (p *Parser) parseClassDeclarationBody(nameIdent *ast.Identifier) *ast.Class
 		return classDecl
 	}
 
-	// Check for 'abstract' keyword
-	if cursor.Peek(1).Type == lexer.ABSTRACT {
-		cursor = cursor.Advance() // move to 'abstract'
+	// ABSTRACT and SEALED share a single modifier slot before ancestry.
+	if modifier := cursor.Peek(1).Type; modifier == lexer.ABSTRACT || modifier == lexer.SEALED {
+		cursor = cursor.Advance()
 		p.cursor = cursor
-		classDecl.IsAbstract = true
-		// Check again for parent/interfaces after abstract
+		classDecl.IsAbstract = modifier == lexer.ABSTRACT
+		classDecl.IsSealed = modifier == lexer.SEALED
 		p.parseClassParentAndInterfaces(classDecl)
 		cursor = p.cursor
 		if p.stopped() {
@@ -848,7 +848,7 @@ func (p *Parser) parseMemberAccess(left ast.Expression) ast.Expression {
 			}
 
 			// Parse arguments - cursor will be at RPAREN after parseExpressionList
-			newExpr.Arguments, newExpr.Truncated = p.parseCallArguments()
+			newExpr.Arguments, newExpr.Truncated, _ = p.parseCallArguments()
 
 			expr := builder.Finish(newExpr).(*ast.NewExpression)
 
@@ -886,7 +886,7 @@ func (p *Parser) parseMemberAccess(left ast.Expression) ast.Expression {
 			builder.Finish(methodCall)
 			return methodCall
 		}
-		methodCall.Arguments, methodCall.Truncated = p.parseCallArguments()
+		methodCall.Arguments, methodCall.Truncated, methodCall.ArgumentCommas = p.parseCallArguments()
 
 		expr := builder.Finish(methodCall).(*ast.MethodCallExpression)
 

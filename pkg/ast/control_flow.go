@@ -326,6 +326,7 @@ func (cb *CaseBranch) String() string {
 //	  PrintLn('other');
 //	end;
 type CaseStatement struct {
+	OfPos      token.Position // OF token following the selector
 	Expression Expression
 	Else       Statement
 	Cases      []*CaseBranch
@@ -419,6 +420,8 @@ func (cs *ContinueStatement) String() string {
 type ExitStatement struct {
 	ReturnValue Expression
 	BaseNode
+	// ArgumentPos is the opening parenthesis or first token of an inline value.
+	ArgumentPos token.Position
 }
 
 func (es *ExitStatement) statementNode() {}

@@ -29,7 +29,7 @@ func TestEnumBindingSourceIdentity(t *testing.T) {
 		{"constant array", enums + `var a1: TEnum1; var a2: TEnum1; const values: array of TEnum1=[Hello]; PrintLn(Ord(values[0]));`, "1\n"},
 		{"class source order", enums + `PrintLn(Ord(Hello)); type AClass=class end; PrintLn(Ord(Hello));`, "2\n1\n"},
 		{"alias source order", enums + `PrintLn(Ord(Hello)); type AAlias=TEnum1; PrintLn(Ord(Hello));`, "2\n1\n"},
-		{"scoped", `type TScoped=enum(Hello=5); type TFlags=flags(Hello=8); PrintLn(Ord(TScoped.Hello)); PrintLn(Ord(TFlags.Hello));`, "5\n8\n"},
+		{"scoped", `type TScoped=enum(Hello=5); type TFlags=flags(A,B,C,Hello); PrintLn(Ord(TScoped.Hello)); PrintLn(Ord(TFlags.Hello));`, "5\n8\n"},
 		{"case collisions", `type TEnum1=(Hello=1); type TEnum2=(hELLo=2); var a1: TEnum1; var a2: TEnum1; PrintLn(Ord(HELLO));`, "1\n"},
 		{"overload registrations", enums + `procedure AProc(x: Integer); overload; begin end; PrintLn(Ord(Hello)); procedure AProc(x: String); overload; begin end; PrintLn(Ord(Hello)); procedure AProc(x: Boolean); overload; begin end; PrintLn(Ord(Hello));`, "1\n1\n2\n"},
 		{"forward identity", enums + `procedure AProc; forward; PrintLn(Ord(Hello)); procedure AProc; begin end; PrintLn(Ord(Hello));`, "1\n1\n"},

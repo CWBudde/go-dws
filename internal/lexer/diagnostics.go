@@ -69,18 +69,22 @@ const (
 	msgInvalidCharConstantQuote = "Invalid char constant %q"
 )
 
-// addConstantError records a malformed string or char constant error. It is surfaced
+// addConstantError records a malformed constant error. It is surfaced
 // by the front end through the same channel as directive diagnostics, marked as a
 // constant error (see LexerError.Constant). Identical errors at the same position,
 // from re-lexing after parser backtracking, are recorded once.
 func (l *Lexer) addConstantError(msg string, pos Position) {
+	l.addRenderedConstantError(msg, pos, "")
+}
+
+func (l *Lexer) addRenderedConstantError(msg string, pos Position, rendered string) {
 	for i := range l.directiveDiags {
 		existing := &l.directiveDiags[i]
 		if existing.Message == msg && existing.Pos.Line == pos.Line && existing.Pos.Column == pos.Column {
 			return
 		}
 	}
-	diag := LexerError{Message: msg, Pos: pos, Severity: SeverityError, Constant: true}
+	diag := LexerError{Message: msg, Pos: pos, Severity: SeverityError, Constant: true, Rendered: rendered}
 	l.directiveDiags = append(l.directiveDiags, diag)
 	l.errors = append(l.errors, diag)
 }

@@ -96,6 +96,9 @@ type InterfaceDecl struct {
 	// Empty otherwise.
 	TypeParams []string
 	BaseNode
+	// HeaderPos is the token after interface, the semicolon for a forward declaration.
+	HeaderPos  token.Position
+	IsForward  bool
 	IsExternal bool
 }
 

@@ -885,6 +885,10 @@ func (p *Printer) printClassDecl(cd *ast.ClassDecl) {
 	}
 
 	p.write("class")
+	if cd.IsSealed {
+		p.space()
+		p.write("sealed")
+	}
 
 	// Print parent and interfaces
 	if cd.Parent != nil || len(cd.Interfaces) > 0 {

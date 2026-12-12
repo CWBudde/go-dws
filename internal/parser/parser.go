@@ -200,12 +200,12 @@ func (p *Parser) expectPeek(t lexer.TokenType) bool {
 }
 
 // isIdentifierToken returns true for IDENT and contextual keywords (STEP, SELF,
-// HELPER, OLD). OLD is a soft keyword: it only has special meaning as `old(expr)`
+// HELPER, INDEX, OLD). OLD is a soft keyword: it only has special meaning as `old(expr)`
 // inside contract postconditions (parsed via its prefix function), so it is a
 // valid ordinary identifier in name positions (e.g. `var old : TFunc`).
 func (p *Parser) isIdentifierToken(t lexer.TokenType) bool {
 	return t == lexer.IDENT || t == lexer.STEP || t == lexer.SELF || t == lexer.HELPER || t == lexer.OLD ||
-		t == lexer.EMPTY || t == lexer.INLINE
+		t == lexer.EMPTY || t == lexer.INLINE || t == lexer.INDEX
 }
 
 // isMemberNameToken returns true for tokens that DWScript allows after a dot.
@@ -298,9 +298,9 @@ func (p *Parser) stoppedSince(mark int) bool {
 // arguments (see parseExpressionList).
 // PRE: cursor is LPAREN
 // POST: cursor is RPAREN, or where the stop left it
-func (p *Parser) parseCallArguments() (args []ast.Expression, truncated bool) {
-	args = p.parseExpressionList()
-	return args, p.stopped()
+func (p *Parser) parseCallArguments() (args []ast.Expression, truncated bool, commas []lexer.Position) {
+	args, commas = p.parseExpressionList()
+	return args, p.stopped(), commas
 }
 
 // completedArgument reports whether an argument parsed since mark may be kept in
@@ -642,6 +642,17 @@ func (p *Parser) ParseProgram() *ast.Program {
 			}
 			p.nextToken()
 			continue
+		}
+
+		// A detached ELSE or OVERLOAD has no owner at statement level.
+		if p.curTokenIs(lexer.ELSE) || p.curTokenIs(lexer.OVERLOAD) {
+			tok := p.cursor.Current()
+			message := `Unexpected "else"`
+			if tok.Type == lexer.OVERLOAD {
+				message = `Unexpected "overload"`
+			}
+			p.recordStop(NewParserError(tok.Pos, tok.Length(), message, ErrUnexpectedToken))
+			break
 		}
 
 		// A DOT after the main program block terminates parsing

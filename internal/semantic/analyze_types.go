@@ -771,7 +771,7 @@ func (a *Analyzer) analyzeTypeDeclaration(decl *ast.TypeDeclaration) {
 		}
 	}()
 
-	if decl == nil {
+	if decl == nil || isRefusedTypeExpression(decl.AliasedType) {
 		return
 	}
 

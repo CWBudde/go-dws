@@ -130,6 +130,11 @@ func (e *Evaluator) findOldExpressions(expr ast.Expression, ctx *ExecutionContex
 		if _, exists := oldValues[identName]; !exists {
 			// Only capture once per identifier
 			val, ok := ctx.Env().Get(identName)
+			if !ok && e.typeSystem.HasClass(identName) {
+				// Class references live in the type system, outside the local environment.
+				oldValues[identName] = e.VisitIdentifier(node.Identifier, ctx)
+				return
+			}
 			if ok {
 				// If the value is a reference (var parameter), dereference it
 				// to capture the actual value, not the reference itself

@@ -67,7 +67,7 @@ func (p *Parser) parseInheritedExpression() ast.Expression {
 			inheritedExpr.IsCall = true
 
 			// Parse arguments
-			inheritedExpr.Arguments, inheritedExpr.Truncated = p.parseCallArguments()
+			inheritedExpr.Arguments, inheritedExpr.Truncated, _ = p.parseCallArguments()
 			// Set end position after closing parenthesis (cursor is now at RPAREN)
 			return builder.Finish(inheritedExpr).(ast.Expression)
 		} else {
@@ -104,7 +104,8 @@ func (p *Parser) parseNewExpression() ast.Expression {
 
 	// Expect a type name (identifier)
 	if nextToken.Type != lexer.IDENT {
-		p.addError("expected type name after 'new'", ErrExpectedIdent)
+		anchor := p.anchorFor(nextToken)
+		p.recordStop(NewParserError(anchor.Pos, anchor.Length(), "Class reference expected", ErrExpectedIdent))
 		return nil
 	}
 
@@ -189,7 +190,7 @@ func (p *Parser) parseNewClassExpression(newToken lexer.Token, className *ast.Id
 	p.cursor = p.cursor.Advance()
 
 	// Parse constructor arguments
-	newExpr.Arguments, newExpr.Truncated = p.parseCallArguments()
+	newExpr.Arguments, newExpr.Truncated, _ = p.parseCallArguments()
 
 	// Record the end position (one past the closing parenthesis) so that
 	// End() reflects the whole expression, e.g. for raise-position reporting.
@@ -232,14 +233,15 @@ func (p *Parser) parseNewOperandExpression(newToken lexer.Token) ast.Expression 
 		BaseNode: ast.BaseNode{
 			Token: newToken,
 		},
-		Operand:   operand,
-		Arguments: []ast.Expression{},
+		Operand:    operand,
+		OperandPos: lparenToken.Pos,
+		Arguments:  []ast.Expression{},
 	}
 
 	// Optional trailing constructor arguments: new (operand)(args)
 	if p.cursor.Peek(1).Type == lexer.LPAREN {
 		p.cursor = p.cursor.Advance() // move to '('
-		newExpr.Arguments, newExpr.Truncated = p.parseCallArguments()
+		newExpr.Arguments, newExpr.Truncated, _ = p.parseCallArguments()
 	}
 
 	newExpr.EndPos = p.endPosFromToken(p.cursor.Current())

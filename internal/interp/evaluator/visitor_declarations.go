@@ -567,6 +567,11 @@ func (e *Evaluator) VisitInterfaceDecl(node *ast.InterfaceDecl, ctx *ExecutionCo
 	interfaceName := node.Name.Value
 	interfaceInfo := runtime.NewMutableInterfaceInfo(interfaceName)
 	if resolved, ok := e.resolvedSemanticType(node).(*types.InterfaceType); ok {
+		// Values declared between a forward and its definition already point
+		// at the registered metadata. Populate that same object on completion.
+		if prior := e.typeSystem.LookupInterface(interfaceName); !node.IsForward && prior != nil && prior.Type == resolved {
+			interfaceInfo = prior
+		}
 		interfaceInfo.Type = resolved
 	}
 

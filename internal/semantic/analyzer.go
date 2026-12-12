@@ -93,6 +93,8 @@ type Analyzer struct {
 	currentHelperType     *types.HelperType
 	symbols               *SymbolTable
 	forwardMethodReported map[string]bool
+	forwardMethodOrder    []forwardMethod
+	forwardInterfaces     []*types.InterfaceType
 	conversionRegistry    *types.ConversionRegistry
 	builtinRegistry       *builtins.Registry
 	semanticInfo          *ast.SemanticInfo
@@ -518,8 +520,10 @@ func (a *Analyzer) Analyze(program *ast.Program) (err error) {
 	a.validateForwardDeclarations()
 
 	hasActualErrors := a.hasActualErrors()
-	if !hasActualErrors {
+	if !hasActualErrors || a.onlyArgumentCountErrors() {
 		a.validateForwardMethods()
+	}
+	if !hasActualErrors {
 		a.validateForwardHelperMethods()
 		hasActualErrors = a.hasActualErrors()
 	}
@@ -567,9 +571,13 @@ func (a *Analyzer) hasActualErrors() bool {
 	return containsActualError(a.errors)
 }
 
+func isActualError(message string) bool {
+	return !strings.HasPrefix(message, "Hint:") && !strings.HasPrefix(message, "Warning:")
+}
+
 func containsActualError(diagnostics []string) bool {
 	for _, err := range diagnostics {
-		if !strings.HasPrefix(err, "Hint:") && !strings.HasPrefix(err, "Warning:") {
+		if isActualError(err) {
 			return true
 		}
 	}
@@ -630,11 +638,16 @@ func (a *Analyzer) reportUnimplementedForwards(scopes ...*SymbolTable) {
 
 // validateForwardDeclarations ensures all forward-declared types have implementations.
 func (a *Analyzer) validateForwardDeclarations() {
-	// An abandoned compile never reaches the end-of-program checks. This one
-	// reports without a position, so dropDiagnosticsAfterStop cannot prune it
-	// afterwards — it has to be skipped here.
+	// An abandoned compile never reaches the end-of-program checks.
 	if a.compileStopped() {
 		return
+	}
+	for _, iface := range a.forwardInterfaces {
+		if iface.ForwardPos.IsValid() {
+			err := NewInterfaceError(iface.ForwardPos, fmt.Sprintf(`Interface "%s" isn't defined completely`, iface.Name))
+			err.Type = ErrorInterfaceForward
+			a.addStructuredError(err)
+		}
 	}
 	for _, t := range a.typeRegistry.AllTypes() {
 		if classType, ok := t.(*types.ClassType); ok {
@@ -650,23 +663,43 @@ func (a *Analyzer) validateForwardDeclarations() {
 	}
 }
 
+// Argument count errors leave the method declarations intact.
+// Other errors can still mean incomplete class or implementation recovery.
+// Each structured error also contributes one entry to the legacy list, so
+// account for both lists to avoid overlooking an unstructured error.
+func (a *Analyzer) onlyArgumentCountErrors() bool {
+	count := 0
+	for _, diagnostic := range a.structuredErrors {
+		if diagnostic.Type == ErrorArgumentCount {
+			count++
+		}
+	}
+	for _, message := range a.errors {
+		if isActualError(message) {
+			count--
+		}
+	}
+	return count == 0
+}
+
+type forwardMethod struct {
+	class *types.ClassType
+	name  string
+}
+
 func (a *Analyzer) validateForwardMethods() {
 	if a.compileStopped() {
 		return
 	}
-	for _, t := range a.typeRegistry.AllTypes() {
-		classType, ok := t.(*types.ClassType)
-		if !ok || classType == nil {
-			continue
-		}
-		for methodName := range classType.ForwardedMethods {
-			a.addForwardMethodNotImplementedIfForwarded(classType, methodName)
-		}
+	// The class and method maps have no source order. Visit declarations in
+	// registration order and check which ones still need an implementation.
+	for _, method := range a.forwardMethodOrder {
+		a.addForwardMethodNotImplementedIfForwarded(method.class, method.name)
 	}
 }
 
 func (a *Analyzer) addForwardMethodNotImplementedIfForwarded(classType *types.ClassType, methodName string) {
-	if classType == nil || methodName == "" {
+	if classType == nil {
 		return
 	}
 	normalizedMethodName := ident.Normalize(methodName)

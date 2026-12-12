@@ -17,13 +17,13 @@ func TestAssertConditionTypes(t *testing.T) {
 
 func TestAssertRejectsInvalidArguments(t *testing.T) {
 	for _, tt := range []struct{ source, diagnostic string }{
-		{`Assert(1);`, "first argument must be Boolean"},
-		{`Assert('true');`, "first argument must be Boolean"},
-		{`Assert(1.0);`, "first argument must be Boolean"},
-		{`Assert(True, 1);`, "second argument must be String"},
-		{`var v: Variant := True; Assert(v, 1);`, "second argument must be String"},
-		{`Assert();`, "expects 1-2 arguments"},
-		{`Assert(True, 'message', 1);`, "expects 1-2 arguments"},
+		{`Assert(1);`, "Boolean expected"},
+		{`Assert('true');`, "Boolean expected"},
+		{`Assert(1.0);`, "Boolean expected"},
+		{`Assert(True, 1);`, "String expected"},
+		{`var v: Variant := True; Assert(v, 1);`, "String expected"},
+		{`Assert();`, "Expression expected"},
+		{`Assert(True, 'message', 1);`, `")" expected`},
 	} {
 		t.Run(tt.source, func(t *testing.T) { expectError(t, tt.source, tt.diagnostic) })
 	}

@@ -39,7 +39,7 @@ func (p *Parser) parseCallExpression(function ast.Expression) ast.Expression {
 		return builder.Finish(exp).(ast.Expression)
 	}
 
-	exp.Arguments, exp.Truncated = p.parseCallArguments()
+	exp.Arguments, exp.Truncated, exp.ArgumentCommas = p.parseCallArguments()
 	return builder.Finish(exp).(ast.Expression) // cursor is now at RPAREN
 }
 
@@ -62,14 +62,16 @@ func (p *Parser) parseCallOrRecordLiteral(typeName *ast.Identifier) ast.Expressi
 
 	// We have: TypeName(IDENT ...
 	// Parse arguments/fields and determine type based on whether ALL have colons
-	items, allHaveColons := p.parseArgumentsOrFields(lexer.RPAREN)
+	items, allHaveColons, commas := p.parseArgumentsOrFields(lexer.RPAREN)
 	if p.stopped() {
 		// The list was cut short by a compiler stop. A partial record literal
 		// is not retained; a call keeps its completed positional arguments.
 		if allHaveColons {
 			return nil
 		}
-		return p.buildTruncatedCallFromFields(typeName, items)
+		call := p.buildTruncatedCallFromFields(typeName, items)
+		call.ArgumentCommas = commas
+		return call
 	}
 
 	if allHaveColons {
@@ -78,7 +80,9 @@ func (p *Parser) parseCallOrRecordLiteral(typeName *ast.Identifier) ast.Expressi
 	}
 
 	// Some or no items had colons -> function call
-	return p.buildCallExpressionFromFields(typeName, items)
+	call := p.buildCallExpressionFromFields(typeName, items)
+	call.ArgumentCommas = commas
+	return call
 }
 
 // parseEmptyCall creates a call expression with no arguments.
@@ -117,7 +121,7 @@ func (p *Parser) parseCallWithExpressionList(typeName *ast.Identifier) *ast.Call
 		Function: typeName,
 	}
 
-	exp.Arguments, exp.Truncated = p.parseCallArguments()
+	exp.Arguments, exp.Truncated, exp.ArgumentCommas = p.parseCallArguments()
 
 	// Set end position to RPAREN
 	expr, _ := builder.Finish(exp).(*ast.CallExpression)
@@ -174,7 +178,8 @@ func (p *Parser) buildTruncatedCallFromFields(typeName *ast.Identifier, items []
 // Returns the parsed items and whether ALL of them were colon-based fields.
 // PRE: cursor is on LPAREN
 // POST: cursor is on end token
-func (p *Parser) parseArgumentsOrFields(end lexer.TokenType) ([]*ast.FieldInitializer, bool) {
+func (p *Parser) parseArgumentsOrFields(end lexer.TokenType) ([]*ast.FieldInitializer, bool, []lexer.Position) {
+	var commas []lexer.Position
 	errorStart := len(p.errors)
 	var items []*ast.FieldInitializer
 	allHaveColons := true
@@ -183,7 +188,7 @@ func (p *Parser) parseArgumentsOrFields(end lexer.TokenType) ([]*ast.FieldInitia
 	nextToken := p.cursor.Peek(1)
 	if nextToken.Type == end {
 		p.cursor = p.cursor.Advance() // consume end token
-		return items, true            // empty list
+		return items, true, commas    // empty list
 	}
 
 	// Move to first element
@@ -194,11 +199,11 @@ func (p *Parser) parseArgumentsOrFields(end lexer.TokenType) ([]*ast.FieldInitia
 		mark := len(p.errors)
 		item, hasColon := p.parseSingleArgumentOrField()
 		if p.confirmDeferredCallStops(errorStart) {
-			return items, false
+			return items, false, commas
 		}
 		if item == nil || !p.completedArgument(item.Value, mark) {
 			// Missing, or cut short by a compiler stop: not a completed argument.
-			return items, false
+			return items, false, commas
 		}
 
 		if !hasColon {
@@ -226,20 +231,23 @@ func (p *Parser) parseArgumentsOrFields(end lexer.TokenType) ([]*ast.FieldInitia
 		// (`TMyObject(m;`, FailureScripts/class_cast).
 		if !hasColon && p.cursor.Peek(1).Type == lexer.SEMICOLON {
 			p.addExpectedStop(end)
-			return items, false
+			return items, false, commas
 		}
 
+		if next := p.cursor.Peek(1); next.Type == lexer.COMMA {
+			commas = append(commas, next.Pos)
+		}
 		// Check if we should continue to next item
 		shouldContinue, ok := p.advanceToNextItem(end, allHaveColons)
 		if !ok {
-			return items, false
+			return items, false, commas
 		}
 		if !shouldContinue {
 			break
 		}
 	}
 
-	return items, allHaveColons
+	return items, allHaveColons, commas
 }
 
 // parseNamedFieldInitializer parses a field initializer: name : value

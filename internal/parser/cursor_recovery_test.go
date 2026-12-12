@@ -10,7 +10,7 @@ import (
 func TestParseExpressionList_PreservesCursorOnRecoveredMissingArgument(t *testing.T) {
 	p := testParser("(, 2)")
 
-	args := p.parseExpressionList()
+	args, _ := p.parseExpressionList()
 
 	if len(args) != 2 {
 		t.Fatalf("expected 2 arguments, got %d", len(args))

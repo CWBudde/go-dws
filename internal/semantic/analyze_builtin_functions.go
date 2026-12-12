@@ -58,9 +58,9 @@ func (a *Analyzer) analyzeBuiltinFunction(name string, args []ast.Expression, ca
 
 	// Array Functions
 	case "low":
-		return a.analyzeLow(args, callExpr), true
+		return a.analyzeBound("Low", args, callExpr), true
 	case "high":
-		return a.analyzeHigh(args, callExpr), true
+		return a.analyzeBound("High", args, callExpr), true
 	case "setlength":
 		return a.analyzeSetLength(args, callExpr), true
 	case "add":
@@ -125,6 +125,10 @@ func (a *Analyzer) analyzeBuiltinFunction(name string, args []ast.Expression, ca
 	// Integer() reaches a set through the conversion registry rather than the
 	// type-cast path, so the set's bitmask-width rule is applied here.
 	case "integer":
+		if len(args) == 0 && callExpr.ParenPos.IsValid() {
+			// Let empty casts report a missing operand at the closing token.
+			return nil, false
+		}
 		result, handled := a.analyzeRegisteredBuiltin(name, args, callExpr)
 		if handled && len(args) == 1 {
 			if argType := a.semanticInfo.GetResolvedType(args[0]); argType != nil {
@@ -182,7 +186,18 @@ func (a *Analyzer) analyzeAssigned(name string, args []ast.Expression, callExpr 
 	case *types.ClassType, *types.InterfaceType, *types.ClassOfType, *types.NilType,
 		*types.FunctionPointerType, *types.MethodPointerType, *types.FunctionType, *types.VariantType:
 	default:
-		a.addError("Invalid argument type at %s", args[0].Pos().String())
+		a.reportInvalidSpecialArgument(args[0], argType)
 	}
 	return types.BOOLEAN
+}
+
+// reportInvalidSpecialArgument follows ReadSpecialFunction. A procedure call
+// has no operand type and stops compilation. A value of an unsupported type
+// allows subsequent checks to run.
+func (a *Analyzer) reportInvalidSpecialArgument(arg ast.Expression, typ types.Type) {
+	pos := expressionStart(arg)
+	if typ == types.VOID {
+		a.addCompilerStop(NewInvalidOperandsError(pos))
+	}
+	a.addError("Invalid argument type at %s", pos.String())
 }

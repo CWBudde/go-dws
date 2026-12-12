@@ -36,8 +36,7 @@ func (a *Analyzer) analyzeInc(args []ast.Expression, callExpr *ast.CallExpressio
 	if len(args) == 2 {
 		deltaType := a.analyzeExpression(args[1])
 		if !isOrdinalDeltaType(deltaType) {
-			a.addError("function 'Inc' delta must be Integer, got %s at %s",
-				deltaType.String(), callExpr.Token.Pos.String())
+			a.addError("Integer expected at %s", callExpr.Token.Pos.String())
 		}
 	}
 	return types.INTEGER

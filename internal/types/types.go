@@ -539,6 +539,7 @@ type ClassType struct {
 	DeprecatedMessage    string
 	Interfaces           []*InterfaceType
 	IsAbstract           bool
+	IsSealed             bool
 	IsExternal           bool
 	IsStatic             bool
 	IsForward            bool
@@ -877,7 +878,8 @@ func (ct *ClassType) GetClassVar(name string) (Type, bool) {
 }
 
 // ImplementsInterface checks if this class implements the given interface.
-// It checks both the class itself and its parent classes.
+// A class inherits its parent class's declarations. Declaring a derived
+// interface alone does not declare its base interface on the class.
 func (ct *ClassType) ImplementsInterface(iface *InterfaceType) bool {
 	if ct == nil || iface == nil {
 		return false
@@ -886,10 +888,6 @@ func (ct *ClassType) ImplementsInterface(iface *InterfaceType) bool {
 	// Check direct implementation
 	for _, implemented := range ct.Interfaces {
 		if implemented == iface || implemented.Equals(iface) {
-			return true
-		}
-		// Check if implemented interface inherits from target interface
-		if implemented.InheritsFrom(iface) {
 			return true
 		}
 	}
@@ -1032,6 +1030,8 @@ func NewClassOfType(classType *ClassType) *ClassOfType {
 // InterfaceType represents an interface type in DWScript.
 // Interfaces define a contract of methods that implementing classes must provide.
 type InterfaceType struct {
+	ForwardPos      token.Position    // Cleared when the full definition is reached.
+	MethodOrder     []string          // Normalized keys in local declaration order.
 	MethodDeclNames map[string]string // Original source spelling of interface methods.
 	Parent          *InterfaceType
 	Methods         map[string]*FunctionType

@@ -131,8 +131,8 @@ func TestUnaryOperationsError(t *testing.T) {
 		input string
 		error string
 	}{
-		{"var x := -'hello';", "numeric operand"},
-		{"var x := not 'hello';", "Boolean, Integer, or Variant operand"}, // String not supported for NOT
+		{"var x := -'hello';", "Numerical operand expected"},
+		{"var x := not 'hello';", "Boolean or integer operand expected"}, // String not supported for NOT
 	}
 
 	for _, tt := range tests {

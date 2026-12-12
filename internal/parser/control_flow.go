@@ -563,6 +563,7 @@ func (p *Parser) parseExitStatement() *ast.ExitStatement {
 
 	// Check if there's a parenthesized return value: exit(value)
 	nextToken := p.cursor.Peek(1)
+	exitArgumentPos := nextToken.Pos
 	if nextToken.Type == lexer.LPAREN {
 		p.cursor = p.cursor.Advance() // move to '('
 		p.cursor = p.cursor.Advance() // move to expression
@@ -611,6 +612,10 @@ func (p *Parser) parseExitStatement() *ast.ExitStatement {
 				return nil
 			}
 		}
+	}
+
+	if stmt.ReturnValue != nil {
+		stmt.ArgumentPos = exitArgumentPos
 	}
 
 	// Expect semicolon after exit or exit(value)
@@ -1145,6 +1150,7 @@ func (p *Parser) parseCaseStatement() *ast.CaseStatement {
 		return nil
 	}
 
+	stmt.OfPos = nextToken.Pos
 	p.cursor = p.cursor.Advance() // move to 'of'
 
 	// Parse case branches

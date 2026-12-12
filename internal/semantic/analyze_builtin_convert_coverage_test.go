@@ -107,8 +107,7 @@ func TestAnalyzeDefault(t *testing.T) {
 		{
 			name:        "Default with non-identifier argument",
 			code:        `var x: Variant; x := Default(42);`,
-			expectError: true,
-			errorMsg:    "expects a type name",
+			expectError: false,
 		},
 	}
 

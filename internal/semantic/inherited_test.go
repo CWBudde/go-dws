@@ -155,10 +155,10 @@ begin
 	inherited DoSomething;
 end.
 `
-		expectAnalysisError(t, input, "inherited", "class method")
+		expectAnalysisError(t, input, `"inherited" only allowed in methods`)
 	})
 
-	t.Run("inherited in class with no parent", func(t *testing.T) {
+	t.Run("inherited member absent from implicit TObject", func(t *testing.T) {
 		input := `
 type TBase = class
 	procedure DoSomething;
@@ -166,10 +166,10 @@ end;
 
 procedure TBase.DoSomething;
 begin
-	inherited DoSomething;  // Error: TBase has no parent (except TObject)
+	inherited DoSomething;  // Error: TObject has no DoSomething
 end;
 `
-		expectAnalysisError(t, input, "parent")
+		expectAnalysisError(t, input, `Method "DoSomething" not found in ancestor class`)
 	})
 
 	t.Run("bare inherited outside method context", func(t *testing.T) {
@@ -191,7 +191,7 @@ begin
 	inherited;  // Error: bare inherited needs method context
 end.
 `
-		expectAnalysisError(t, input, "inherited", "class method")
+		expectAnalysisError(t, input, `"inherited" only allowed in methods`)
 	})
 
 	t.Run("inherited method not found in parent", func(t *testing.T) {

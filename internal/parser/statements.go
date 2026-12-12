@@ -133,6 +133,12 @@ func (p *Parser) parseStatementInner() ast.Statement {
 	currentToken := p.cursor.Current()
 
 	switch currentToken.Type {
+	case lexer.EOF:
+		// A statement was required (e.g. after DO), but no body follows.
+		anchor := p.anchorFor(currentToken)
+		p.recordStop(NewParserError(anchor.Pos, anchor.Length(), "End of block expected", ErrMissingEnd))
+		return nil
+
 	case lexer.BEGIN:
 		return p.parseBlockStatement()
 

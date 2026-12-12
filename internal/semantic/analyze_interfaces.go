@@ -1,10 +1,15 @@
 package semantic
 
 import (
+	"fmt"
+	"maps"
+	"slices"
+
 	"github.com/cwbudde/go-dws/internal/errors"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
+	"github.com/cwbudde/go-dws/pkg/token"
 )
 
 // ============================================================================
@@ -16,25 +21,47 @@ func (a *Analyzer) analyzeInterfaceDecl(decl *ast.InterfaceDecl) {
 	interfaceName := decl.Name.Value
 	defer a.recordDeclaredType(decl, interfaceName)
 
-	// Check if interface is already declared (use lowercase for case-insensitive duplicate check)
+	// Complete a forward in place so earlier type references retain its identity.
+	pos := decl.HeaderPos
+	if !pos.IsValid() {
+		pos = decl.Pos()
+	}
+	var interfaceType *types.InterfaceType
 	if a.hasType(interfaceName) {
-		a.addError("%s", errors.FormatNameAlreadyExists(interfaceName, decl.Token.Pos.Line, decl.Token.Pos.Column))
-		return
+		interfaceType = a.getInterfaceType(interfaceName)
+		switch {
+		case interfaceType == nil:
+			a.addError("%s", errors.FormatNameAlreadyExists(interfaceName, pos.Line, pos.Column))
+			return
+		case !interfaceType.ForwardPos.IsValid():
+			a.addStructuredError(NewInterfaceError(pos, fmt.Sprintf(`Interface "%s" already defined`, interfaceType.Name)))
+			return
+		case decl.IsForward:
+			a.addStructuredError(NewInterfaceError(pos, fmt.Sprintf(`There is already a forward declaration of the "%s" interface`, interfaceType.Name)))
+			return
+		}
 	}
 
 	// Resolve parent interface if specified
 	var parentInterface *types.InterfaceType
 	if decl.Parent != nil {
-		parentName := decl.Parent.Value
-		parentInterface = a.getInterfaceType(parentName)
+		parentInterface = a.resolveAncestryInterface(decl.Parent, decl)
 		if parentInterface == nil {
-			a.addError("parent interface '%s' not found at %s", parentName, decl.Token.Pos.String())
 			return
 		}
 	}
 
-	// Create new interface type
-	interfaceType := types.NewInterfaceType(interfaceName)
+	// Register only after checking ancestry, before checking self-referencing methods.
+	if interfaceType == nil {
+		interfaceType = types.NewInterfaceType(interfaceName)
+		a.registerTypeWithPos(interfaceName, interfaceType, decl.Token.Pos)
+	}
+	if decl.IsForward {
+		interfaceType.ForwardPos = pos
+		a.forwardInterfaces = append(a.forwardInterfaces, interfaceType)
+		return
+	}
+	interfaceType.ForwardPos = token.Position{}
 	interfaceType.Parent = parentInterface
 
 	// Set external flag and name if specified
@@ -42,11 +69,6 @@ func (a *Analyzer) analyzeInterfaceDecl(decl *ast.InterfaceDecl) {
 		interfaceType.IsExternal = true
 		interfaceType.ExternalName = decl.ExternalName
 	}
-
-	// Member signatures may refer to the interface being declared. Register
-	// its canonical type before resolving those signatures, after validating
-	// the parent so an interface cannot inherit from itself.
-	a.registerTypeWithPos(interfaceName, interfaceType, decl.Token.Pos)
 
 	// Analyze each method in the interface
 	for _, method := range decl.Methods {
@@ -104,7 +126,7 @@ func (a *Analyzer) analyzeInterfaceMethodDecl(method *ast.InterfaceMethodDecl, i
 
 	// Check if method already exists in this interface
 	if _, exists := iface.Methods[methodKey]; exists {
-		a.addError("%s", errors.FormatNameAlreadyExists(methodName, method.Token.Pos.Line, method.Token.Pos.Column))
+		a.addStructuredError(NewInterfaceError(method.Name.Pos(), fmt.Sprintf(`There is already a method with name "%s"`, methodName)))
 		return
 	}
 
@@ -119,6 +141,7 @@ func (a *Analyzer) analyzeInterfaceMethodDecl(method *ast.InterfaceMethodDecl, i
 
 	// Add method to interface
 	iface.Methods[methodKey] = funcType
+	iface.MethodOrder = append(iface.MethodOrder, methodKey)
 	if iface.MethodDeclNames == nil {
 		iface.MethodDeclNames = make(map[string]string)
 	}
@@ -206,12 +229,16 @@ func (a *Analyzer) analyzeInterfacePropertyDecl(prop *ast.PropertyDecl, iface *t
 	iface.Properties[propKey] = propInfo
 }
 
-// resolveClassInterface validates one reached interface name in class ancestry.
-// It is independent of the class body, which may not have been read yet.
-func (a *Analyzer) resolveClassInterface(ifaceIdent *ast.Identifier, decl *ast.ClassDecl) *types.InterfaceType {
+// resolveAncestryInterface checks an implemented interface or an interface's
+// parent before any member checks, including when a later parser stop interrupted the body.
+func (a *Analyzer) resolveAncestryInterface(ifaceIdent *ast.Identifier, decl ast.Statement) *types.InterfaceType {
 	ifaceName := ifaceIdent.Value
 	ifaceType := a.getInterfaceType(ifaceName)
 	if ifaceType != nil {
+		if ifaceType.ForwardPos.IsValid() {
+			a.addStructuredError(NewInterfaceError(ifaceIdent.Pos(), fmt.Sprintf(`Interface "%s" isn't defined completely`, ifaceType.Name)))
+			return nil
+		}
 		return ifaceType
 	}
 	if typ, err := a.resolveType(ifaceName); err == nil && typ != nil {
@@ -221,8 +248,10 @@ func (a *Analyzer) resolveClassInterface(ifaceIdent *ast.Identifier, decl *ast.C
 			Pos:      ifaceIdent.Token.Pos,
 			Severity: SeverityError,
 		})
+	} else if _, parent := decl.(*ast.InterfaceDecl); parent {
+		a.addError("parent interface '%s' not found at %s", ifaceName, decl.Pos().String())
 	} else {
-		a.addError("interface '%s' not found at %s", ifaceName, decl.Token.Pos.String())
+		a.addError("interface '%s' not found at %s", ifaceName, decl.Pos().String())
 	}
 	return nil
 }
@@ -236,46 +265,52 @@ func (a *Analyzer) validateInterfaceImplementation(classType *types.ClassType, d
 		// The ancestry name was checked before member analysis. Completion
 		// checks only consume successfully resolved interfaces here.
 		ifaceType := a.getInterfaceType(ifaceName)
-		if ifaceType == nil {
+		if ifaceType == nil || ifaceType.ForwardPos.IsValid() || slices.Contains(classType.Interfaces, ifaceType) {
 			continue
 		}
 
-		// Store interface in class type's Interfaces list
+		if missing := a.missingInterfaceMethod(classType, ifaceType); missing != "" {
+			a.addStructuredError(NewInterfaceError(ifaceIdent.Pos(),
+				fmt.Sprintf(`Missing matching method "%s" for interface "%s"`, missing, ifaceType.Name)))
+			continue
+		}
 		classType.Interfaces = append(classType.Interfaces, ifaceType)
+	}
+}
 
-		// Check that class implements all interface methods
-		allMethods := types.GetAllInterfaceMethods(ifaceType)
-		for methodName, ifaceMethod := range allMethods {
-			// Check if class has this method
-			classMethod, hasMethod := classType.GetMethod(methodName)
-			if !hasMethod {
-				a.addError("class '%s' does not implement interface method '%s' from interface '%s' at %s",
-					classType.Name, methodName, ifaceName, decl.Token.Pos.String())
-				continue
-			}
-
-			// Check that signatures match
-			// Use existing methodSignaturesMatch from analyzer.go:1038
-			if !a.methodSignaturesMatch(classMethod, ifaceMethod) {
-				a.addError("method '%s' in class '%s' does not match interface signature from '%s' at %s",
-					methodName, classType.Name, ifaceName, decl.Token.Pos.String())
-			} else {
-				// Interface dispatch references the implementation even when no
-				// class-typed call names it. Credit its declaring owner so an
-				// inherited private implementation is exempt too.
-				for owner := classType; owner != nil; owner = owner.Parent {
-					if _, declared := owner.Methods[ident.Normalize(methodName)]; declared {
-						owner.MarkMethodUsed(methodName)
-						break
-					}
+// missingInterfaceMethod follows TClassSymbol.AddInterface: check the derived
+// interface first and stop at the first unmatched method in declaration order.
+func (a *Analyzer) missingInterfaceMethod(classType *types.ClassType, iface *types.InterfaceType) string {
+	for current := iface; current != nil; current = current.Parent {
+		names := current.MethodOrder
+		if len(names) != len(current.Methods) {
+			// Hand-built interfaces may have no source declaration order.
+			names = slices.Sorted(maps.Keys(current.Methods))
+		}
+		for _, methodName := range names {
+			classMethod, found := classType.GetMethod(methodName)
+			if !found || !a.methodSignaturesMatch(classMethod, current.Methods[methodName]) {
+				if declared := current.MethodDeclNames[methodName]; declared != "" {
+					return declared
 				}
-				// Clear the forward flag since this method implements the interface
-				// Methods implementing interfaces are complete implementations, not forward declarations
-				forwardKey := ident.Normalize(classType.Name) + "." + ident.Normalize(methodName)
-				delete(classType.ForwardedMethods, ident.Normalize(methodName))
-				delete(a.forwardMethodPos, forwardKey)
-				delete(a.forwardMethodNames, forwardKey)
+				return methodName
 			}
+			// Interface dispatch references the implementation even when no
+			// class-typed call names it. Credit its declaring owner so an
+			// inherited private implementation is exempt too.
+			for owner := classType; owner != nil; owner = owner.Parent {
+				if _, declared := owner.Methods[ident.Normalize(methodName)]; declared {
+					owner.MarkMethodUsed(methodName)
+					break
+				}
+			}
+			// Clear the forward flag since this method implements the interface
+			// Methods implementing interfaces are complete implementations, not forward declarations
+			forwardKey := ident.Normalize(classType.Name) + "." + ident.Normalize(methodName)
+			delete(classType.ForwardedMethods, ident.Normalize(methodName))
+			delete(a.forwardMethodPos, forwardKey)
+			delete(a.forwardMethodNames, forwardKey)
 		}
 	}
+	return ""
 }

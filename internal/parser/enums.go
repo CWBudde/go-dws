@@ -78,8 +78,9 @@ func (p *Parser) parseEnumDeclaration(nameIdent *ast.Identifier, typeToken lexer
 			}
 
 			enumValue := ast.EnumValue{
-				Name:  valueName,
-				Value: nil, // Default to implicit value
+				Name:    valueName,
+				NamePos: p.cursor.Current().Pos,
+				Value:   nil, // Default to implicit value
 			}
 
 			// Check for optional 'deprecated' keyword (must come before the value assignment, if any)
@@ -97,6 +98,7 @@ func (p *Parser) parseEnumDeclaration(nameIdent *ast.Identifier, typeToken lexer
 			// Check for explicit value: Name [deprecated] = Value
 			if p.peekTokenIs(lexer.EQ) {
 				p.nextToken() // move to '='
+				enumValue.ValueSeparatorPos = p.cursor.Current().Pos
 				p.nextToken() // move to value expression
 
 				// Parse expression (Ord('A'), 1+2, etc.) instead of just integer

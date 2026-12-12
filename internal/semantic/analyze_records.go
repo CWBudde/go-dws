@@ -129,7 +129,10 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 
 		if a.recordFieldContainsRecordByValue(fieldType, recordType, make(map[*types.RecordType]bool)) {
 			pos := field.Token.Pos
-			if field.Type != nil {
+			if array, ok := field.Type.(*ast.ArrayTypeNode); ok && array.ElementType != nil {
+				// Array element completeness is checked at the type name.
+				pos = array.ElementType.Pos()
+			} else if field.Type != nil {
 				pos = field.Type.End()
 			}
 			a.addCompilerStop(NewGenericError(pos, fmt.Sprintf(`Record type "%s" is not fully defined`, recordName)))

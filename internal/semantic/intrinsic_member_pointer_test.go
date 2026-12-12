@@ -115,7 +115,7 @@ func TestIntrinsicMemberPointer_Rejected(t *testing.T) {
 				end;
 				var p := @TThing.Value;
 			`,
-			expectedErr: "unbound method pointers",
+			expectedErr: "Class method or constructor expected",
 		},
 	}
 

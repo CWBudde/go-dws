@@ -55,7 +55,7 @@ func TestInterfaceSelfReference_InvalidNames(t *testing.T) {
 		{"unknown property", `type INode = interface property Child: IMissing read Next; end;`, "unknown type 'IMissing'"},
 		{"self parent", `type INode = interface(INode) end;`, "parent interface 'INode' not found"},
 		{"future interface", `type INode = interface function Next: IFuture; end; type IFuture = interface end;`, "unknown return type 'IFuture'"},
-		{"duplicate declaration", `type INode = interface function Next: INode; end; type inode = interface end;`, "already exists"},
+		{"duplicate declaration", `type INode = interface function Next: INode; end; type inode = interface end;`, `Interface "INode" already defined`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			expectError(t, tc.source, tc.want)

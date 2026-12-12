@@ -86,7 +86,7 @@ type TB = class(TA) end;
 begin
 end;`,
 			wantErr:       true,
-			errorContains: "circular inheritance",
+			errorContains: `Class "TA" isn't defined completely`,
 		},
 		{
 			name: "three class inheritance cycle reports a diagnostic",
@@ -96,7 +96,7 @@ type TC = class(TA) end;
 begin
 end;`,
 			wantErr:       true,
-			errorContains: "circular inheritance",
+			errorContains: `Class "TA" isn't defined completely`,
 		},
 		{
 			name: "self inheritance reports a diagnostic",
@@ -104,7 +104,7 @@ end;`,
 begin
 end;`,
 			wantErr:       true,
-			errorContains: "circular inheritance",
+			errorContains: `Class "TA" isn't defined completely`,
 		},
 		{
 			name: "external parent declared after the child is still rejected",

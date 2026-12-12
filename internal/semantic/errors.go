@@ -86,6 +86,7 @@ const (
 	ErrorInheritance       SemanticErrorType = "inheritance"
 	ErrorAbstractClass     SemanticErrorType = "abstract_class"
 	ErrorInterface         SemanticErrorType = "interface"
+	ErrorInterfaceForward  SemanticErrorType = "interface_forward"
 	ErrorGeneric           SemanticErrorType = "generic"
 	ErrorArrayBounds       SemanticErrorType = "array_bounds"
 	ErrorArrayIndex        SemanticErrorType = "array_index"
@@ -211,9 +212,7 @@ func NewOperatorTypeMismatch(pos lexer.Position, operator string, left, right ty
 // language (`if`, `while`, `until`, the if-then-else expression, `require` and
 // `ensure`); `String expected` covers the message half of a contract.
 //
-// `Assert` wants both sentences too — and anchored at the argument rather than
-// at the call (FailureScripts/assert) — but it still emits its own
-// `function 'Assert' ...` wording and does not route through here yet.
+// Assert anchors each diagnostic at the argument that failed its check.
 func NewTypeExpectedError(pos lexer.Position, typeName string) *SemanticError {
 	return &SemanticError{
 		Type:     ErrorTypeMismatch,

@@ -72,6 +72,17 @@ func declaresArrayOfConst(typeExpr ast.TypeExpression) bool {
 	return ident.Equal(strings.Join(strings.Fields(getTypeExpressionName(typeExpr)), " "), "array of const")
 }
 
+// A literal array of const can name an alias or a parameter, but cannot
+// declare variable storage or a routine result. Keep the type for recovery.
+func (a *Analyzer) checkOpenArrayStorage(expr ast.TypeExpression) {
+	if annotation, ok := expr.(*ast.TypeAnnotation); ok && annotation != nil {
+		expr = annotation.InlineType
+	}
+	if array, ok := expr.(*ast.ArrayTypeNode); ok && declaresArrayOfConst(array) {
+		a.addStructuredError(NewGenericError(array.ElementType.Pos(), "Type expected"))
+	}
+}
+
 // isOpenArrayOfConstParam reports whether parameter index of fn was declared
 // `array of const` (not a `const` parameter of type `array of Variant`, which
 // shares the analyzer's type but is a dynamic array).

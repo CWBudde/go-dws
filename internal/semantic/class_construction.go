@@ -151,6 +151,9 @@ func (r *classInheritanceResolver) applyShapeFlags(group *classDeclGroup) {
 		if decl.IsAbstract {
 			classType.IsAbstract = true
 		}
+		if decl.IsSealed {
+			classType.IsSealed = true
+		}
 		if decl.IsExternal {
 			classType.IsExternal = true
 		}
@@ -220,8 +223,8 @@ func (r *classInheritanceResolver) resolve(key string) {
 	case classResolveDone:
 		return
 	case classResolveInProgress:
-		// Inheritance cycle: leave every class on the cycle unlinked here and let
-		// analyzeClassDecl emit the existing "circular inheritance" diagnostic.
+		// Leave the cycle-closing edge unlinked. analyzeClassDecl will
+		// diagnose the incomplete ancestor when it reaches that edge.
 		return
 	}
 	r.state[key] = classResolveInProgress

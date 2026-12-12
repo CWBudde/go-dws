@@ -77,6 +77,13 @@ func (a *Analyzer) analyzeRegisteredBuiltin(name string, args []ast.Expression, 
 // names it cannot resolve as void, and an argument that already failed has
 // been reported (FailureScripts/array_error6).
 func (a *Analyzer) checkValuelessBuiltinArgument(sig *builtins.FunctionSignature, index int, arg ast.Expression, actual types.Type, mark int) bool {
+	// Output procedures read a bare parameterless routine as a call.
+	// Keep explicit addresses and variables holding procedure pointers intact.
+	if sig.IsVariadic && sig.ReturnType == nil && types.IsPointerType(actual) {
+		if _, _, result := a.resolveImplicitCall(arg); result == types.VOID {
+			actual = result
+		}
+	}
 	if _, valueless := actual.(*types.VoidType); !valueless || !a.isProcedureCall(arg) || a.errorsSince(mark) {
 		return false
 	}

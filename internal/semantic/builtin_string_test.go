@@ -32,7 +32,7 @@ func TestBuiltinLength_InvalidArgument(t *testing.T) {
 		var x := 42;
 		var len := Length(x);
 	`
-	expectError(t, input, "length")
+	expectError(t, input, "Invalid argument type at 3:21")
 }
 
 // Copy function tests

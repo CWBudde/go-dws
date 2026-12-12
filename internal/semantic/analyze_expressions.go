@@ -301,6 +301,10 @@ func (a *Analyzer) analyzeExpressionWithExpectedType(expr ast.Expression, expect
 				// evaluator produces a FunctionPointerValue instead of auto-invoking
 				// a parameterless routine (func_ptr1, func_ptr_var_param).
 				resultType := a.analyzeIdentifier(e)
+				if types.IsPointerType(resultType) && a.isTypeMetaValueExpression(e) {
+					a.addStructuredError(NewGenericError(e.Pos(), "Function expected"))
+					return nil
+				}
 				a.checkPointerContextArity(e, resultType, expectedType)
 				if a.semanticInfo != nil && resultType != nil && a.semanticInfo.GetType(e) == nil {
 					resultUnderlying := types.GetUnderlyingType(resultType)

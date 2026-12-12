@@ -56,7 +56,9 @@ func (a *Analyzer) analyzeAssociativeArrayMethodCall(expr *ast.MethodCallExpress
 		}
 		if argType := a.analyzeExpressionWithExpectedType(expr.Arguments[0], assoc.KeyType); argType != nil &&
 			!types.GetUnderlyingType(argType).Equals(types.VARIANT) && !a.canAssign(argType, assoc.KeyType) {
-			a.addParameterTypeExpectedAt(expr.Arguments[0].Pos(), assoc.KeyType, argType)
+			// ReadAssociativeArrayMethod checks KeyType but renders
+			// arraySym.Typ (the value type) in the mismatch diagnostic.
+			a.addParameterTypeExpectedAt(expr.Arguments[0].Pos(), assoc.ElementType, argType)
 		}
 		return types.BOOLEAN
 	}

@@ -3,6 +3,7 @@ package semantic
 import (
 	"fmt"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/cwbudde/go-dws/internal/errors"
 	"github.com/cwbudde/go-dws/internal/lexer"
@@ -34,12 +35,16 @@ func (a *Analyzer) analyzeStatement(stmt ast.Statement) {
 			a.analyzeDebugBreak(debugBreak, true)
 			return
 		}
+		mark := len(a.errors)
 		exprType := a.analyzeExpression(s.Expression)
 		if _, indexed := s.Expression.(*ast.IndexExpression); indexed && exprType == nil {
 			a.addStructuredError(NewInvalidInstructionError(s.Expression.Pos()))
 		}
 		a.checkImplicitCallArity(s.Expression)
-		a.hintConstantInstruction(s.Expression)
+		// A rejected overload has no constant result to discard.
+		if !a.errorsSince(mark) {
+			a.hintConstantInstruction(s.Expression)
+		}
 	case *ast.EmptyStatement:
 		return
 	case *ast.BlockStatement:
@@ -127,6 +132,7 @@ func (a *Analyzer) analyzeVarDecl(stmt *ast.VarDeclStatement) {
 
 	if stmt.Type != nil {
 		// Explicit type annotation - resolve the type expression directly
+		a.checkOpenArrayStorage(stmt.Type)
 		varType, err = a.resolveTypeExpression(stmt.Type)
 		if err == nil && varType == nil {
 			return
@@ -301,6 +307,9 @@ func (a *Analyzer) analyzeConstDecl(stmt *ast.ConstDecl) {
 			a.addError("unknown type '%s' at %s", typeDesc, stmt.Token.Pos.String())
 			return
 		}
+		if types.IsPointerType(constType) {
+			a.addCompilerStop(NewGenericError(stmt.Type.Pos(), `Invalid const type "`+semanticTypeNameForDiagnostic(constType)+`"`))
+		}
 	}
 	if stmt.ValueStartPos.IsValid() && !stmt.ValueStartsWithParen {
 		if _, record := types.GetUnderlyingType(constType).(*types.RecordType); record {
@@ -315,10 +324,13 @@ func (a *Analyzer) analyzeConstDecl(stmt *ast.ConstDecl) {
 		return
 	}
 
-	// A `resourcestring` must have a String value (DWScript rejects any other
-	// type). Enforce it against the analyzed value type.
+	// ReadResourceStringDecl checks the value after reading the whole expression.
+	checkPos := stmt.Value.Pos()
+	if stmt.IsResourceString && stmt.ResourceStringCheckPos.IsValid() {
+		checkPos = stmt.ResourceStringCheckPos
+	}
 	if stmt.IsResourceString && !valueType.Equals(types.STRING) {
-		a.addError("String expected at %s", stmt.Value.Pos().String())
+		a.addError("String expected at %s", checkPos.String())
 		return
 	}
 
@@ -350,7 +362,7 @@ func (a *Analyzer) analyzeConstDecl(stmt *ast.ConstDecl) {
 
 	constValue, err := a.evaluateConstant(stmt.Value)
 	if err != nil {
-		a.addError("Constant expression expected at %s", stmt.Value.Pos().String())
+		a.addError("Constant expression expected at %s", checkPos.String())
 		return
 	}
 
@@ -514,8 +526,8 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 			if !a.specialFunctionHasShadow(target.Value) && a.stopBareSpecialFunction(target) {
 				return
 			}
-			a.addStructuredError(NewUndefinedVariable(stmt.Token.Pos, target.Value))
-			return
+			// ReadName stops on the unknown target before reading the assignment.
+			a.addCompilerStop(NewUnknownNameError(target.Pos(), target.Value))
 		}
 
 		a.addIdentifierCaseHint(target, sym.Name)
@@ -534,6 +546,14 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 		// auto-boxing a scalar into a JSONVariant — can consult it.
 		if sym.Type != nil {
 			a.semanticInfo.SetType(target, &ast.TypeAnnotation{Token: target.Token, Name: sym.Type.String()})
+		}
+
+		// A procedure declaration has no writable storage. Read the RHS
+		// independently after the diagnostic, as ReadInstruction does.
+		if routine, ok := sym.Type.(*types.FunctionType); ok && routine.IsProcedure() {
+			a.addStructuredError(NewGenericError(stmt.Token.Pos, "Cannot assign a value to the left-side argument"))
+			a.analyzeExpression(stmt.Value)
+			return
 		}
 
 		// Check if variable is read-only
@@ -643,7 +663,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 			}
 			// Check if it's a class constant
 			if classType, ok := objectTypeResolved.(*types.ClassType); ok {
-				if constType := a.findClassConstantWithVisibility(classType, memberName, stmt.Token.Pos.String()); constType != nil {
+				if constType := a.findClassConstantWithVisibility(classType, memberName); constType != nil {
 					a.addError("Cannot assign a value to the left-side argument at %s", stmt.Token.Pos.String())
 					return
 				}
@@ -661,7 +681,11 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 					}
 					if isMetaclass && !propInfo.IsClassProperty {
 						switch propInfo.WriteKind {
-						case types.PropAccessField, types.PropAccessExpression, types.PropAccessBuiltin:
+						case types.PropAccessField:
+							// ReadProperty has consumed the assignment operator at this check.
+							a.addStructuredError(NewObjectReferenceNeededError(stmt.Token.Pos))
+							return
+						case types.PropAccessExpression, types.PropAccessBuiltin:
 							a.addStructuredError(NewObjectReferenceNeededError(target.Member.Token.Pos))
 							return
 						case types.PropAccessMethod:
@@ -831,6 +855,19 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 		valueType := a.analyzeAssignmentValue(stmt, targetType)
 		if valueType == nil {
 			return
+		}
+
+		if !isCompound && types.GetUnderlyingType(baseType) == types.STRING {
+			if text, ok := a.constantStringValue(stmt.Value); ok {
+				// DWScript string indexing addresses a single UTF-16 code unit.
+				size := 0
+				for _, r := range text {
+					size += utf16.RuneLen(r)
+				}
+				if size != 1 {
+					a.addStructuredError(NewGenericError(target.Token.Pos, fmt.Sprintf("Input data of invalid size: %d instead of 1", size)))
+				}
+			}
 		}
 
 		// For compound assignments, validate operator compatibility
@@ -1202,6 +1239,11 @@ func (a *Analyzer) analyzeCase(stmt *ast.CaseStatement) {
 	a.checkRedundantCaseElseBegin(stmt)
 	// Analyze the case expression
 	caseType := a.analyzeExpression(stmt.Expression)
+	if caseType == types.VOID || implicitValueContextType(caseType) == types.VOID {
+		a.addStructuredError(NewGenericError(stmt.OfPos, "Expression expected"))
+		// Still analyze the branches for independent errors.
+		caseType = nil
+	}
 
 	// Analyze each case branch
 	for _, branch := range stmt.Cases {
@@ -1231,7 +1273,9 @@ func (a *Analyzer) analyzeCase(stmt *ast.CaseStatement) {
 				// Regular value (not a range)
 				valueType := a.analyzeExpression(value)
 				if caseType != nil && valueType != nil {
-					if !a.canAssign(valueType, caseType) {
+					// Scalar labels compare for equality, without assigning to the selector.
+					numeric := types.IsNumericType(caseType) && types.IsNumericType(valueType)
+					if !numeric && !a.canAssign(valueType, caseType) {
 						a.addStructuredError(NewIncompatibleTypesPairError(value.Pos(), caseType.String(), valueType.String()))
 					}
 				}
@@ -1247,52 +1291,37 @@ func (a *Analyzer) analyzeCase(stmt *ast.CaseStatement) {
 	}
 }
 
-// analyzeBreakStatement analyzes a break statement
+// A loop entered inside finally is a valid target. A transfer across
+// the finally boundary is illegal, even if an enclosing loop exists.
+func (a *Analyzer) checkLoopTransfer(stmt ast.Statement, name string) bool {
+	if a.inLoop {
+		return true
+	}
+	message := `"` + name + `" outside of loop`
+	if a.inFinallyBlock {
+		message = `Direct "Break" or "Continue" not allowed in "Finally" block`
+	}
+	a.addStructuredError(NewGenericError(stmt.Pos(), message))
+	return false
+}
+
 func (a *Analyzer) analyzeBreakStatement(stmt *ast.BreakStatement) {
-	// Check if we're inside a finally block
-	if a.inFinallyBlock {
-		a.addError("break statement not allowed in finally block at %s", stmt.Token.Pos.String())
-		return
+	if a.checkLoopTransfer(stmt, "Break") {
+		a.markLoopExitable(LoopExitBreak)
 	}
-
-	// Check if we're inside a loop
-	if !a.inLoop {
-		a.addError("break statement not allowed outside loop at %s", stmt.Token.Pos.String())
-		return
-	}
-
-	// Mark the current loop as exitable via Break
-	a.markLoopExitable(LoopExitBreak)
 }
 
-// analyzeContinueStatement analyzes a continue statement
 func (a *Analyzer) analyzeContinueStatement(stmt *ast.ContinueStatement) {
-	// Check if we're inside a finally block
-	if a.inFinallyBlock {
-		a.addError("continue statement not allowed in finally block at %s", stmt.Token.Pos.String())
-		return
-	}
-
-	// Check if we're inside a loop
-	if !a.inLoop {
-		a.addError("continue statement not allowed outside loop at %s", stmt.Token.Pos.String())
-		return
-	}
-
-	// Continue doesn't make the loop exitable (it just restarts the iteration)
-	// So we don't call markLoopExitable here
+	a.checkLoopTransfer(stmt, "Continue")
 }
 
-// analyzeExitStatement analyzes an exit statement
 func (a *Analyzer) analyzeExitStatement(stmt *ast.ExitStatement) {
-	// Check if we're inside a finally block
+	// Even an invalid Exit suppresses cascading infinite-loop warnings.
+	a.markLoopExitable(LoopExitExit)
 	if a.inFinallyBlock {
-		a.addError("exit statement not allowed in finally block at %s", stmt.Token.Pos.String())
+		a.addStructuredError(NewGenericError(stmt.Pos(), `"Exit" not allowed in "Finally" block`))
 		return
 	}
-
-	// Mark ALL loops in the stack as exitable (Exit exits the entire function)
-	a.markLoopExitable(LoopExitExit)
 
 	// If we're at the top level (not in a function), only allow exit without a value
 	if a.currentFunction == nil {
@@ -1320,16 +1349,21 @@ func (a *Analyzer) analyzeExitStatement(stmt *ast.ExitStatement) {
 
 	// If exit has a return value, analyze it
 	if stmt.ReturnValue != nil {
+		pos := stmt.ArgumentPos
+		if pos.Line == 0 {
+			pos = stmt.ReturnValue.Pos()
+		}
 		if expectedType == types.VOID {
-			// Procedure (no return type) - exit should not have a value
-			a.addError("exit with value not allowed in procedure at %s", stmt.Token.Pos.String())
-			return
+			// ReadExit stops before reading an argument in a procedure.
+			a.addCompilerStop(NewGenericError(pos, "No result required"))
 		}
 
 		// Exit(value) supplies the implicit function result without naming Result.
 		a.recordSymbolUsage("Result", stmt.Token.Pos)
 		valueType := a.analyzeExpression(stmt.ReturnValue)
-		if valueType != nil && !a.canAssign(valueType, expectedType) {
+		if valueType == types.VOID {
+			a.addStructuredError(NewGenericError(pos, "Invalid Exit argument"))
+		} else if valueType != nil && !a.canAssign(valueType, expectedType) {
 			a.addError("exit value type %s incompatible with function return type %s at %s",
 				valueType.String(), expectedType.String(), stmt.Token.Pos.String())
 		}

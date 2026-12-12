@@ -155,3 +155,18 @@ func TestCompile_CallableDynamicSlotValuelessAssignment(t *testing.T) {
 		}
 	}
 }
+
+func TestCompile_ProcedureNameValueDiagnostics(t *testing.T) {
+	t.Run("assign_untyped", func(t *testing.T) {
+		assertDiagnostics(t, fixtureSource(t, "assign_untyped.pas"), "assign_untyped.pas", fixtureExpectation(t, "assign_untyped.txt"))
+	})
+	t.Run("bad target still analyzes value", func(t *testing.T) {
+		assertDiagnostics(t, "procedure P; begin end;\nP := Missing;", "target.pas", []string{
+			`Syntax Error: Cannot assign a value to the left-side argument [line: 2, column: 3]`,
+			`Syntax Error: Unknown name "Missing" [line: 2, column: 6]`,
+		})
+	})
+	t.Run("writable procedure pointer", func(t *testing.T) {
+		assertDiagnostics(t, "procedure P; begin end;\nvar callback: procedure;\ncallback := P;\ncallback();", "callback.pas", nil)
+	})
+}

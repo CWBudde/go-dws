@@ -1344,33 +1344,19 @@ func (a *Analyzer) getConstantOwner(class *types.ClassType, constantName string)
 // findClassConstantWithVisibility searches for a class constant by name (case-insensitive)
 // in the given class and its parent hierarchy, checking visibility permissions.
 // Returns the constant's type if found and accessible, nil otherwise.
-// If the constant is found but not accessible, an error is added to the analyzer.
-func (a *Analyzer) findClassConstantWithVisibility(startClass *types.ClassType, name string, errorPos string) types.Type {
-	if startClass == nil {
-		return nil
-	}
-
-	// Check current class and all parent classes for constants
+// The caller reports an inaccessible name in the context of the lookup.
+func (a *Analyzer) findClassConstantWithVisibility(startClass *types.ClassType, name string) types.Type {
 	for class := startClass; class != nil; class = class.Parent {
 		for constName, constType := range class.ConstantTypes {
-			if ident.Equal(constName, name) {
-				// Check visibility - find which class owns this constant
-				constantOwner := a.getConstantOwner(startClass, constName)
-				if constantOwner != nil {
-					visibility, hasVisibility := constantOwner.ConstantVisibility[constName]
-					if hasVisibility && !a.checkVisibility(constantOwner, visibility, constName, "constant") {
-						visibilityStr := ast.Visibility(visibility).String()
-						a.addError("cannot access %s constant '%s' of class '%s' at %s",
-							visibilityStr, constName, constantOwner.Name, errorPos)
-						return nil
-					}
-				}
-				// Return the constant's type
-				return constType
+			if !ident.Equal(constName, name) {
+				continue
 			}
+			if visibility, ok := class.ConstantVisibility[constName]; ok && !a.checkVisibility(class, visibility, constName, "constant") {
+				return nil
+			}
+			return constType
 		}
 	}
-
 	return nil
 }
 

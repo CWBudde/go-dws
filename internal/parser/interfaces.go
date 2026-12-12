@@ -704,7 +704,9 @@ func (p *Parser) parseInterfaceDeclarationBody(nameIdent *ast.Identifier) *ast.I
 		BaseNode: ast.BaseNode{
 			Token: cursor.Current(), // 'interface' token
 		},
-		Name: nameIdent,
+		Name:      nameIdent,
+		HeaderPos: p.anchorFor(cursor.Peek(1)).Pos,
+		IsForward: cursor.Peek(1).Type == lexer.SEMICOLON,
 		// Initialize slices to avoid nil checks downstream
 		Properties: []*ast.PropertyDecl{},
 	}
@@ -808,7 +810,7 @@ func (p *Parser) parseInterfaceDeclarationBody(nameIdent *ast.Identifier) *ast.I
 			cursor = p.cursor
 		case lexer.PROPERTY:
 			// Parse property declaration
-			property := p.parsePropertyDeclaration()
+			property := p.parsePropertyWithAutoField(false)
 			if property != nil {
 				interfaceDecl.Properties = append(interfaceDecl.Properties, property)
 			}

@@ -106,7 +106,6 @@ func (p *Parser) parseHelperDeclarationWithOptions(nameIdent *ast.Identifier, is
 
 	helperDecl.ForType = p.parseTypeExpression()
 	if isInvalidTypeExpression(helperDecl.ForType) {
-		p.addError("expected type name after 'for' in helper declaration", ErrExpectedType)
 		return nil
 	}
 	cursor = p.cursor

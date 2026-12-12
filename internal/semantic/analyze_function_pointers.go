@@ -150,9 +150,13 @@ func (a *Analyzer) analyzeAddressOfExpression(expr *ast.AddressOfExpression) typ
 		// Bound method reference: @instance.MethodName
 		return a.analyzeAddressOfMethod(target, expr)
 
+	case *ast.AddressOfExpression:
+		// ReadAt has already requested a routine when it reaches the next @.
+		a.addCompilerStop(NewGenericError(target.Pos(), `unexpected "@"`))
+		return nil
+
 	default:
-		a.addError("address-of operator (@) requires a function or procedure name at %s",
-			expr.Token.Pos.String())
+		a.addUnexpectedAddressOf(expr.Pos())
 		return nil
 	}
 }
@@ -160,9 +164,7 @@ func (a *Analyzer) analyzeAddressOfExpression(expr *ast.AddressOfExpression) typ
 // analyzeAddressOfMethod resolves a bound method reference (@instance.Method)
 // and produces a method pointer type describing the method's signature.
 //
-// Only instance receivers are supported: taking the address of a method through
-// a class name (@TClass.Method) yields an unbound method reference, which is a
-// separate feature and is rejected here with an explicit diagnostic.
+// Through a class name, the target must support a class receiver.
 func (a *Analyzer) analyzeAddressOfMethod(target *ast.MemberAccessExpression, expr *ast.AddressOfExpression) types.Type {
 	if target.Member == nil {
 		a.addError("address-of operator (@) requires a method name at %s", expr.Token.Pos.String())
@@ -199,8 +201,7 @@ func (a *Analyzer) analyzeAddressOfMethod(target *ast.MemberAccessExpression, ex
 			a.addError("Destructor can only be invoked on instance at %s", target.Member.Token.Pos.String())
 			classMethodsOnly = false
 		} else {
-			a.addError("unbound method pointers (@TClass.%s) are not supported at %s",
-				methodName, expr.Token.Pos.String())
+			a.addStructuredError(NewClassMethodOrConstructorExpectedError(target.Member.Pos()))
 			return nil
 		}
 	}

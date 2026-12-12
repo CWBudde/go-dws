@@ -154,13 +154,14 @@ func (a *Analyzer) analyzeExceptionHandler(handler *ast.ExceptionHandler) {
 func (a *Analyzer) analyzeFinallyClause(clause *ast.FinallyClause) {
 	if clause.Block != nil {
 		// Set finally block context for control flow validation
-		oldInFinallyBlock := a.inFinallyBlock
+		oldInFinallyBlock, oldInLoop := a.inFinallyBlock, a.inLoop
+		a.inLoop = false
 		a.inFinallyBlock = true
 
 		a.analyzeBlock(clause.Block)
 
 		// Restore previous context
-		a.inFinallyBlock = oldInFinallyBlock
+		a.inFinallyBlock, a.inLoop = oldInFinallyBlock, oldInLoop
 	}
 }
 

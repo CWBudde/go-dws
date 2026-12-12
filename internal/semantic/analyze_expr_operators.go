@@ -127,6 +127,10 @@ func (a *Analyzer) analyzeIdentifier(identifier *ast.Identifier) types.Type {
 					a.addStructuredError(NewObjectReferenceNeededError(identifier.Token.Pos))
 					return nil
 				}
+				if a.currentClass.HasMethod(identifier.Value) && !a.isClassMethodInHierarchy(a.currentClass, identifier.Value) {
+					a.addStructuredError(NewClassMethodOrConstructorExpectedError(identifier.Pos()))
+					return nil
+				}
 				for class := a.currentClass; class != nil; class = class.Parent {
 					for propName, propInfo := range class.Properties {
 						if ident.Equal(propName, identifier.Value) && !propInfo.IsClassProperty {
@@ -175,7 +179,7 @@ func (a *Analyzer) analyzeIdentifier(identifier *ast.Identifier) types.Type {
 					for propName, propInfo := range class.Properties {
 						if ident.Equal(propName, identifier.Value) {
 							if a.inPropertyExpr && ident.Equal(propName, a.currentProperty) {
-								a.addError("property '%s' cannot be read-accessed at %s", identifier.Value, identifier.Token.Pos.String())
+								a.addStructuredError(NewGenericError(identifier.Pos(), "Property cannot be read-accessed"))
 								return nil
 							}
 							if propInfo.ReadKind == types.PropAccessNone {
@@ -226,8 +230,12 @@ func (a *Analyzer) analyzeIdentifier(identifier *ast.Identifier) types.Type {
 
 		// Check if identifier is a class constant (accessible from both instance and class methods)
 		if a.currentClass != nil {
-			if constType := a.findClassConstantWithVisibility(a.currentClass, identifier.Value, identifier.Token.Pos.String()); constType != nil {
+			if constType := a.findClassConstantWithVisibility(a.currentClass, identifier.Value); constType != nil {
 				return constType
+			}
+			if a.getConstantOwner(a.currentClass, identifier.Value) != nil {
+				a.addStructuredError(NewVisibilityScopeError(identifier.Pos(), identifier.Value))
+				return nil
 			}
 		}
 
@@ -360,6 +368,11 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 		// Check if types are compatible (either equal or one can be assigned to the other)
 		if leftType.Equals(rightType) {
 			return leftType
+		}
+		// The JSON connector survives coalescing only when both branches
+		// support dynamic member access. Otherwise ReadExpr returns Variant.
+		if types.IsJSONVariant(leftType) && !types.IsJSONVariant(rightType) && a.canAssign(rightType, types.VARIANT) {
+			return types.VARIANT
 		}
 		if a.canAssign(rightType, leftType) {
 			return leftType
@@ -649,7 +662,10 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 				}
 			}
 			lc, rc := category(leftType), category(rightType)
-			if lc != rc && (lc != "" || rc != "") && !a.canAssign(leftType, rightType) && !a.canAssign(rightType, leftType) {
+			// Object-to-metaclass assignment is allowed, but equality compares
+			// references of the same kind.
+			mixedClassRefs := lc == "Object" && rc == "Class reference" || lc == "Class reference" && rc == "Object"
+			if lc != rc && (mixedClassRefs || !a.canAssign(leftType, rightType) && !a.canAssign(rightType, leftType)) {
 				if lc == "" {
 					lc = rc
 				}
@@ -839,6 +855,12 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 		// Check for array type - allows element membership
 		if rightArrayType, isArray := rightType.(*types.ArrayType); isArray {
 			elementType := rightArrayType.ElementType
+			// A bare routine in a procedural array search denotes the
+			// routine itself, even when it takes no arguments.
+			if id, ok := expr.Left.(*ast.Identifier); ok && types.IsPointerType(elementType) && types.IsPointerType(leftType) {
+				a.semanticInfo.SetType(id, &ast.TypeAnnotation{Token: id.Token, Name: leftType.String()})
+				a.semanticInfo.SetResolvedType(id, leftType)
+			}
 			if elementType != nil && !elementType.Equals(types.VARIANT) && !leftType.Equals(types.VARIANT) {
 				if !a.canAssign(leftType, elementType) {
 					a.addStructuredError(NewIncompatibleTypesPairError(expr.Token.Pos, leftType.String(), elementType.String()))
@@ -857,6 +879,33 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 
 	a.addError("unknown binary operator: %s at %s", operator, expr.Token.Pos.String())
 	return nil
+}
+
+// expressionStart finds the first token of an operand, including the receiver
+// in a member access or call whose own position points to the operator.
+func expressionStart(expr ast.Expression) token.Position {
+	switch e := expr.(type) {
+	case *ast.BinaryExpression:
+		return expressionStart(e.Left)
+	case *ast.IsExpression:
+		return expressionStart(e.Left)
+	case *ast.AsExpression:
+		return expressionStart(e.Left)
+	case *ast.ImplementsExpression:
+		return expressionStart(e.Left)
+	case *ast.MemberAccessExpression:
+		return expressionStart(e.Object)
+	case *ast.IndexExpression:
+		return expressionStart(e.Left)
+	case *ast.CallExpression:
+		return expressionStart(e.Function)
+	case *ast.MethodCallExpression:
+		return expressionStart(e.Object)
+	}
+	if expr == nil {
+		return token.Position{}
+	}
+	return expr.Pos()
 }
 
 // analyzeUnaryExpression analyzes a unary expression and returns its type
@@ -885,8 +934,7 @@ func (a *Analyzer) analyzeUnaryExpression(expr *ast.UnaryExpression) types.Type 
 		}
 
 		if !types.IsNumericType(operandType) {
-			a.addError("unary %s requires numeric operand, got %s at %s",
-				operator, operandType.String(), expr.Token.Pos.String())
+			a.addStructuredError(NewGenericError(expressionStart(expr.Right), "Numerical operand expected"))
 			return nil
 		}
 		return operandType
@@ -906,8 +954,7 @@ func (a *Analyzer) analyzeUnaryExpression(expr *ast.UnaryExpression) types.Type 
 		if types.IsJSONVariant(operandType) {
 			return types.BOOLEAN
 		}
-		a.addError("unary not requires Boolean, Integer, or Variant operand, got %s at %s",
-			operandType.String(), expr.Token.Pos.String())
+		a.addStructuredError(NewGenericError(expr.Token.Pos, "Boolean or integer operand expected"))
 		return nil
 	}
 

@@ -73,7 +73,7 @@ func propertySurfaceOperator(expr ast.Expression) (ast.Expression, token.Positio
 func propertyUnaryTermPrefix(expr *ast.UnaryExpression) (ast.Expression, token.Position) {
 	reached, boundary := propertyTermPrefix(expr.Right)
 	// The parser also wraps infix 'not in/is/as' in UnaryExpression.
-	if propertyPositionBefore(propertySurfaceStart(expr.Right), expr.Token.Pos) {
+	if propertyPositionBefore(expressionStart(expr.Right), expr.Token.Pos) {
 		if boundary.IsValid() && propertyPositionBefore(boundary, expr.Token.Pos) {
 			return reached, boundary
 		}
@@ -85,31 +85,6 @@ func propertyUnaryTermPrefix(expr *ast.UnaryExpression) (ast.Expression, token.P
 		return &projected, boundary
 	}
 	return expr, token.Position{}
-}
-
-func propertySurfaceStart(expr ast.Expression) token.Position {
-	switch e := expr.(type) {
-	case *ast.BinaryExpression:
-		return propertySurfaceStart(e.Left)
-	case *ast.IsExpression:
-		return propertySurfaceStart(e.Left)
-	case *ast.AsExpression:
-		return propertySurfaceStart(e.Left)
-	case *ast.ImplementsExpression:
-		return propertySurfaceStart(e.Left)
-	case *ast.MemberAccessExpression:
-		return propertySurfaceStart(e.Object)
-	case *ast.IndexExpression:
-		return propertySurfaceStart(e.Left)
-	case *ast.CallExpression:
-		return propertySurfaceStart(e.Function)
-	case *ast.MethodCallExpression:
-		return propertySurfaceStart(e.Object)
-	}
-	if expr == nil {
-		return token.Position{}
-	}
-	return expr.Pos()
 }
 
 func propertyPositionBefore(left, right token.Position) bool {

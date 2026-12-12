@@ -603,7 +603,7 @@ func TestNewArrayExpressionErrors(t *testing.T) {
 			input: `
 				var arr := new TUnknownType[10];
 			`,
-			expectedError: "unknown type 'TUnknownType'",
+			expectedError: `Unknown name "TUnknownType"`,
 		},
 		{
 			name: "undefined variable in dimension",

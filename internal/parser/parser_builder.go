@@ -145,6 +145,8 @@ func (b *ParserBuilder) registerParseFunctions(p *Parser) {
 	// else they are ordinary identifiers (e.g. const empty = '';).
 	p.registerPrefix(lexer.EMPTY, func(_ lexer.Token) ast.Expression { return p.parseIdentifier() })
 	p.registerPrefix(lexer.INLINE, func(_ lexer.Token) ast.Expression { return p.parseIdentifier() })
+	// INDEX introduces a property directive only after the property signature.
+	p.registerPrefix(lexer.INDEX, func(_ lexer.Token) ast.Expression { return p.parseIdentifier() })
 
 	// Register contextual keywords that can be used as identifiers
 	if b.config.AllowReservedKeywordsAsIdentifiers {

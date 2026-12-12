@@ -69,7 +69,7 @@ func TestCompile_EnumBindingUnitParents(t *testing.T) {
 
 func TestCompile_EnumBindingImportedScopedMetadata(t *testing.T) {
 	dir := t.TempDir()
-	source := `unit AUnit; interface type TScoped=enum(Hello deprecated 'scoped'=5); type TFlags=flags(Hello deprecated 'flags'=8); implementation end.`
+	source := `unit AUnit; interface type TScoped=enum(Hello deprecated 'scoped'=5); type TFlags=flags(A,B,C,Hello deprecated 'flags'); implementation end.`
 	if err := os.WriteFile(filepath.Join(dir, "AUnit.pas"), []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}

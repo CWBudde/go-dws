@@ -61,7 +61,7 @@ func TestCompile_InlineMethodsRespectEarlierErrors(t *testing.T) {
 	source := "type A = class\n procedure M; begin\n  var x := 1; x := x;\n end;\nend;\nMissing := 1;\ntype B = class\n procedure M; begin\n  var y := 1; y := y;\n end;\nend;"
 	want := []string{
 		"Hint: Assigning x to itself [line: 3, column: 17]",
-		"Syntax Error: Undefined variable 'Missing' [line: 6, column: 9]",
+		`Syntax Error: Unknown name "Missing" [line: 6, column: 1]`,
 	}
 	if got := Compile(source, "<test>", semantic.HintsLevelNormal).DiagnosticStrings(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %q\nwant %q", got, want)

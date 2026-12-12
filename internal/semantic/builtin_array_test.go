@@ -40,7 +40,7 @@ func TestBuiltinLow_InvalidType(t *testing.T) {
 		var x := 42.0;
 		var lowIndex := Low(x);
 	`
-	expectError(t, input, "array")
+	expectError(t, input, "Invalid argument type at 3:23")
 }
 
 // High function tests
@@ -73,7 +73,7 @@ func TestBuiltinHigh_InvalidType(t *testing.T) {
 		var x := 42.0;
 		var highIndex := High(x);
 	`
-	expectError(t, input, "array")
+	expectError(t, input, "Invalid argument type at 3:25")
 }
 
 // SetLength function tests

@@ -167,8 +167,13 @@ func (p *Parser) parseClassOperatorDeclaration(classToken lexer.Token, visibilit
 		decl.OperandTypes = p.parseOperatorOperandTypes()
 		cursor = p.cursor // Update cursor after helper
 		decl.Arity = len(decl.OperandTypes)
+	} else if cursor.Peek(1).Type == lexer.USES {
+		// Keep the binding available for signature checks after the missing type.
+		p.addTypeExpectedAt(cursor.Peek(1))
+		decl.OperandTypes = []ast.TypeExpression{invalidTypeExpression(cursor.Peek(1), "type expected")}
+		decl.Arity = 1
 	} else {
-		if cursor.Peek(1).Type == lexer.USES || cursor.Peek(1).Type == lexer.SEMICOLON || cursor.Peek(1).Type == lexer.COLON {
+		if cursor.Peek(1).Type == lexer.SEMICOLON || cursor.Peek(1).Type == lexer.COLON {
 			p.addError("expected operand type in class operator declaration", ErrExpectedType)
 			return nil
 		}

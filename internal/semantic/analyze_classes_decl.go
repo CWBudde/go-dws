@@ -33,6 +33,10 @@ func (a *Analyzer) handleExistingClass(
 
 	resolvingForwardDecl := false
 	mergingPartialClass := false
+	partialPos := decl.PartialHintPos
+	if !partialPos.IsValid() {
+		partialPos = decl.Token.Pos
+	}
 
 	// Handle different redeclaration scenarios.
 	if existingClass.IsPartial && decl.IsPartial {
@@ -44,15 +48,14 @@ func (a *Analyzer) handleExistingClass(
 		if !a.validatePartialClassParent(existingClass, decl, className) {
 			return false, false, true
 		}
-		pos := decl.PartialHintPos
-		if pos.Line == 0 {
-			pos = decl.Token.Pos
-		}
-		a.addHintAt(pos, "Previous declaration of class was \"partial\" [line: %d, column: %d]",
-			pos.Line, pos.Column)
+		a.addHintAt(partialPos, "Previous declaration of class was \"partial\" [line: %d, column: %d]",
+			partialPos.Line, partialPos.Column)
 		mergingPartialClass = true
 	} else if !existingClass.IsPartial && decl.IsPartial {
 		a.addError("%s", errors.FormatTypeAlreadyDefined(className, "Class", decl.Token.Pos.Line, decl.Token.Pos.Column))
+		if !isForwardDecl {
+			a.addStructuredError(NewGenericError(partialPos, `Previous declaration of class was not "partial"`))
+		}
 		return false, false, true
 	} else if existingClass.IsForward && !isForwardDecl {
 		if !a.validateForwardDeclParent(existingClass, decl, className) {
@@ -133,6 +136,7 @@ func (a *Analyzer) createForwardDeclaration(decl *ast.ClassDecl, className strin
 	classType := types.NewClassType(className, parentClass)
 	classType.IsForward = true
 	classType.IsAbstract = decl.IsAbstract
+	classType.IsSealed = decl.IsSealed
 	classType.IsExternal = decl.IsExternal
 	classType.ExternalName = decl.ExternalName
 	classType.IsDeprecated = decl.IsDeprecated
@@ -159,6 +163,7 @@ func (a *Analyzer) completePredeclaredForwardDeclaration(decl *ast.ClassDecl, cl
 
 	classType.IsForward = true
 	classType.IsAbstract = decl.IsAbstract
+	classType.IsSealed = decl.IsSealed
 	classType.IsExternal = decl.IsExternal
 	classType.ExternalName = decl.ExternalName
 	classType.IsDeprecated = decl.IsDeprecated
@@ -281,7 +286,7 @@ func (a *Analyzer) setupNestedTypes(decl *ast.ClassDecl, className string) {
 	a.currentNestedTypes = nestedAliases
 }
 
-// updateClassFlags updates flags for partial, abstract, and external classes.
+// updateClassFlags merges class modifiers across declarations.
 func (a *Analyzer) updateClassFlags(classType *types.ClassType, decl *ast.ClassDecl) {
 	classType.IsForward = false
 
@@ -290,6 +295,7 @@ func (a *Analyzer) updateClassFlags(classType *types.ClassType, decl *ast.ClassD
 	}
 
 	classType.IsAbstract = decl.IsAbstract || classType.IsAbstract
+	classType.IsSealed = decl.IsSealed || classType.IsSealed
 	classType.IsExternal = decl.IsExternal || classType.IsExternal
 	classType.IsStatic = decl.IsStaticClass || classType.IsStatic
 	if decl.ExternalName != "" {
@@ -329,10 +335,22 @@ func (a *Analyzer) validateClassInheritance(
 		return false
 	}
 
-	// Check for circular inheritance.
+	// Reject the edge that closes the cycle. Keeping it would report the
+	// same cycle on every descendant and leave parent walks unsafe.
 	if parentClass != nil && a.hasCircularInheritance(classType) {
-		a.addError("circular inheritance detected in class '%s' at %s", className, decl.Token.Pos.String())
+		classType.Parent = nil
+		pos := decl.Token.Pos
+		if decl.Parent != nil {
+			pos = decl.Parent.Pos()
+		}
+		a.addStructuredError(NewInheritanceError(pos, fmt.Sprintf(`Class "%s" isn't defined completely`, parentClass.Name)))
 		return false
+	}
+
+	// A sealed ancestor is an ordinary error. Keep checking the class body.
+	if decl.Parent != nil && parentClass != nil && parentClass.IsSealed {
+		a.addStructuredError(NewInheritanceError(decl.Parent.Pos(),
+			fmt.Sprintf(`Class "%s" is sealed, inheriting is not allowed`, parentClass.Name)))
 	}
 
 	return true
@@ -378,9 +396,10 @@ func (a *Analyzer) collectNestedAliases(aliases map[string]string, stmt ast.Stat
 // analyzeClassMemberInitializer gives an initializer the class members that
 // have already been declared, without leaking those names into the outer scope.
 func (a *Analyzer) analyzeClassMemberInitializer(expr ast.Expression, classType *types.ClassType) types.Type {
-	outer := a.symbols
+	outer, wasClassMethod := a.symbols, a.inClassMethod
 	a.symbols = NewEnclosedSymbolTable(outer)
-	defer func() { a.symbols = outer }()
+	a.inClassMethod = true
+	defer func() { a.symbols, a.inClassMethod = outer, wasClassMethod }()
 	for name, typ := range classType.ConstantTypes {
 		if typ != nil {
 			a.symbols.Define(name, typ, token.Position{})
@@ -464,8 +483,16 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 	}
 	// ReadClass checks each ancestry name before reading the body. These
 	// ordinary errors must survive a later header or member compiler stop.
+	seenInterfaces := make(map[*types.InterfaceType]bool)
 	for _, ifaceIdent := range decl.Interfaces {
-		a.resolveClassInterface(ifaceIdent, decl)
+		iface := a.resolveAncestryInterface(ifaceIdent, decl)
+		if iface == nil {
+			continue
+		}
+		if seenInterfaces[iface] {
+			a.addStructuredError(NewGenericError(ifaceIdent.Pos(), `Interface "`+iface.Name+`" already implemented`))
+		}
+		seenInterfaces[iface] = true
 	}
 	if decl.AncestryTruncated {
 		// A stopped header has no body or implementation checks.
@@ -530,6 +557,11 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 
 		if constType == nil && constant.Value != nil {
 			constType = a.analyzeExpression(constant.Value)
+			// An inferred empty literal has zero storage in a named class.
+			// Explicitly typed dynamic arrays have their own storage.
+			if literal, ok := constant.Value.(*ast.ArrayLiteralExpression); ok && len(literal.Elements) == 0 && !a.errorsSince(0) {
+				a.addStructuredError(NewGenericError(literal.End(), "Constant Instruction - has no effect"))
+			}
 			if constType == nil {
 				a.addError("unable to determine type for constant '%s' at %s", constantName, constant.Token.Pos.String())
 				continue
@@ -581,9 +613,12 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 				}
 				fieldType = resolvedType
 			} else if field.InitValue != nil {
+				mark := len(a.errors)
 				initType := a.analyzeClassMemberInitializer(field.InitValue, classType)
 				if initType == nil {
-					a.addError("cannot infer type for class var '%s' at %s", originalFieldName, field.Token.Pos.String())
+					if !a.errorsSince(mark) {
+						a.addError("cannot infer type for class var '%s' at %s", originalFieldName, field.Token.Pos.String())
+					}
 					continue
 				}
 				fieldType = initType
@@ -627,14 +662,21 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 				typeName := getTypeExpressionName(field.Type)
 				resolvedType, err := a.resolveTypeExpression(field.Type)
 				if err != nil {
-					a.addError("unknown type '%s' for field '%s' at %s", typeName, originalFieldName, field.Token.Pos.String())
+					if name := fieldTypeName(field.Type); name != nil {
+						a.addStructuredError(NewUnknownNameError(name.Pos(), name.Name))
+					} else {
+						a.addError("unknown type '%s' for field '%s' at %s", typeName, originalFieldName, field.Token.Pos.String())
+					}
 					continue
 				}
 				fieldType = resolvedType
 			} else if field.InitValue != nil {
+				mark := len(a.errors)
 				initType := a.analyzeExpression(field.InitValue)
 				if initType == nil {
-					a.addError("cannot infer type for field '%s' at %s", originalFieldName, field.Token.Pos.String())
+					if !a.errorsSince(mark) {
+						a.addError("cannot infer type for field '%s' at %s", originalFieldName, field.Token.Pos.String())
+					}
 					continue
 				}
 				fieldType = initType
@@ -654,7 +696,7 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 	if len(classType.Constructors) == 0 && len(classType.ConstructorOverloads) == 0 {
 		if parentClass != nil && len(parentClass.Constructors) > 0 {
 			a.inheritParentConstructors(classType, parentClass)
-		} else {
+		} else if !classType.IsExternal {
 			a.synthesizeDefaultConstructor(classType)
 		}
 	}
@@ -674,6 +716,11 @@ func (a *Analyzer) analyzeMethodImplementation(decl *ast.FunctionDecl) {
 
 	// Check if it's a class method.
 	if classType := a.getClassType(typeName); classType != nil {
+		// ReadProcDecl stops at the nested routine keyword before binding
+		// the qualified implementation or analyzing its body.
+		if a.currentFunction != nil || a.inLambda {
+			a.addCompilerStop(NewGenericError(decl.Token.Pos, "Unexpected method implementation"))
+		}
 		a.analyzeClassMethodImplementation(decl, classType, typeName)
 		return
 	}
@@ -713,11 +760,6 @@ func (a *Analyzer) analyzeClassMethodImplementation(decl *ast.FunctionDecl, clas
 		}
 	}
 
-	if !methodExists {
-		a.addError("method '%s' not declared in class '%s' at %s", methodName, className, decl.Token.Pos.String())
-		return
-	}
-
 	// Set up the class context for analysis.
 	previousClass := a.currentClass
 	a.currentClass = classType
@@ -731,6 +773,20 @@ func (a *Analyzer) analyzeClassMethodImplementation(decl *ast.FunctionDecl, clas
 		a.currentClass = previousClass
 		a.currentNestedTypes = prevNested
 	}()
+
+	if !methodExists {
+		if len(classType.GetMethodOverloads(methodName)) != 0 || len(classType.GetConstructorOverloads(methodName)) != 0 {
+			// A mismatched implementation must not introduce a new overload.
+			a.addError("method '%s' not declared in class '%s' at %s", methodName, className, decl.Token.Pos.String())
+			return
+		}
+		// ReadMethodImpl recovers an undeclared method as a new member and
+		// still checks the body in its owner's scope.
+		a.addStructuredError(NewGenericError(decl.Name.Pos(),
+			fmt.Sprintf(`"%s" is not a method of class "%s"`, methodName, classType.Name)))
+		a.analyzeMethodDecl(decl, classType)
+		return
+	}
 
 	// Validate method signature.
 	isOverloaded := len(classType.GetMethodOverloads(methodName)) > 1 || len(classType.GetConstructorOverloads(methodName)) > 1
@@ -1074,6 +1130,7 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 	}
 
 	isImplementationOfForward := false
+	recoveringConstructor := false
 	for _, existing := range existingOverloads {
 		if a.methodSignaturesMatch(funcType, existing.Signature) {
 			// This is an implementation for a forward declaration.
@@ -1083,6 +1140,7 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 				existing.IsForwarded = false
 				// A static implementation normally omits the declaration directive.
 				methodInfo.IsStatic = methodInfo.IsStatic || existing.IsStatic
+				methodInfo.IsOverride = methodInfo.IsOverride || existing.IsOverride
 				// The implementation may omit parameter defaults declared in the
 				// class declaration ("default not respecified"); keep them.
 				mergeDefaultValues(funcType, existing.Signature)
@@ -1091,6 +1149,15 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 				mergeStrictParams(funcType, existing.Signature)
 				existing.Signature = funcType
 				isImplementationOfForward = true
+				break
+			}
+			// A callable inherited or implicit constructor is not a local
+			// prototype. Check the body without registering a second overload.
+			_, local := classType.MethodDeclPositions[ident.Normalize(method.Name.Value)]
+			if method.IsConstructor && method.ClassName != nil && (existing.IsSynthesized || !local) {
+				a.addStructuredError(NewGenericError(method.Name.Pos(),
+					fmt.Sprintf(`"%s" is not a method of class "%s"`, method.Name.Value, classType.Name)))
+				recoveringConstructor = true
 				break
 			}
 			pos := method.HeaderEndPos
@@ -1107,7 +1174,7 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 	}
 
 	// Add new overload if it's not an implementation of a forward declaration.
-	if !isImplementationOfForward {
+	if !isImplementationOfForward && !recoveringConstructor {
 		if method.IsConstructor {
 			classType.AddConstructorOverload(method.Name.Value, methodInfo)
 			if method.IsDefault {
@@ -1136,6 +1203,7 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 	// implementation.
 	if !isImplementationOfForward && method.Body == nil && !method.IsEmpty && !classType.IsExternal && !method.IsExternal {
 		forwardKey := ident.Normalize(classType.Name) + "." + ident.Normalize(method.Name.Value)
+		a.forwardMethodOrder = append(a.forwardMethodOrder, forwardMethod{classType, method.Name.Value})
 		classType.ForwardedMethods[ident.Normalize(method.Name.Value)] = true
 		a.forwardMethodPos[forwardKey] = method.Name.Token.Pos
 		a.forwardMethodNames[forwardKey] = method.Name.Value
@@ -1144,11 +1212,23 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 	if _, exists := classType.MethodVisibility[methodKey]; !exists {
 		classType.MethodVisibility[methodKey] = int(method.Visibility)
 	}
-	classType.SetMethodDeclPosition(method.Name.Value, method.Name.Token.Pos)
+	if !recoveringConstructor {
+		classType.SetMethodDeclPosition(method.Name.Value, method.Name.Token.Pos)
+	}
 
 	// Phase 4 of class construction: ancestor-dependent validation waits until
 	// every ancestor's members are registered. See class_construction.go.
-	a.deferOverrideValidation(method, classType, funcType)
+	// A recovered out-of-line method has no declaration to validate.
+	if method.ClassName == nil || isImplementationOfForward {
+		a.deferOverrideValidation(method, classType, funcType)
+	}
+
+	// ReadProcBody rejects REQUIRE on an override but still checks each
+	// condition. Match the actual overload, including out-of-line bodies.
+	if method.PreConditions != nil && methodInfo.IsOverride {
+		a.addStructuredError(NewInheritanceError(method.PreConditions.Pos(),
+			"Preconditions must be defined in the root method only"))
+	}
 
 	// Phase 3 of class construction: the signature is registered above, in source
 	// order; the body is checked only once every class member signature exists.
@@ -1274,3 +1354,19 @@ func (a *Analyzer) defineMethodScopeMembers(method *ast.FunctionDecl, classType 
 
 // Suppress unused import error for fmt
 var _ = fmt.Sprint
+
+// fieldTypeName locates the named type in a field or array element declaration.
+func fieldTypeName(expr ast.TypeExpression) *ast.TypeAnnotation {
+	switch node := expr.(type) {
+	case *ast.ArrayTypeNode:
+		return fieldTypeName(node.ElementType)
+	case *ast.TypeAnnotation:
+		if node.InlineType != nil {
+			return fieldTypeName(node.InlineType)
+		}
+		if len(node.TypeArgs) == 0 {
+			return node
+		}
+	}
+	return nil
+}

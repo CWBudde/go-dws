@@ -13,6 +13,21 @@ import (
 // Enum Analysis
 // ============================================================================
 
+// enumTypeReceiver identifies named enum types and their aliases without
+// treating a variable or parameter of enum type as the type itself.
+func (a *Analyzer) enumTypeReceiver(expr ast.Expression) *types.EnumType {
+	name, ok := expr.(*ast.Identifier)
+	if !ok {
+		return nil
+	}
+	sym, found := a.symbols.resolveIdentity(name.Value, true)
+	if !found || (!sym.IsEnumTypeName && !sym.lookupOnly) {
+		return nil
+	}
+	enum, _ := types.GetUnderlyingType(sym.Type).(*types.EnumType)
+	return enum
+}
+
 // analyzeEnumDecl analyzes an enum type declaration
 func (a *Analyzer) analyzeEnumDecl(decl *ast.EnumDecl) {
 	defer func() {
@@ -51,7 +66,7 @@ func (a *Analyzer) analyzeEnumDecl(decl *ast.EnumDecl) {
 	a.symbols.enumNamespaces[enumType] = elements
 	// Register enum values and calculate ordinal values
 	currentOrdinal := 0
-	flagBitPosition := 0               // For flags enums, track the bit position (2^n)
+	var nextFlag int64 = 1
 	usedNames := make(map[string]bool) // Track used names to detect duplicates
 
 	for _, enumValue := range decl.Values {
@@ -64,40 +79,32 @@ func (a *Analyzer) analyzeEnumDecl(decl *ast.EnumDecl) {
 		}
 		usedNames[ident.Normalize(valueName)] = true
 
-		// Determine ordinal value (explicit or implicit)
-		var ordinalValue int
-		if enumValue.ValueExpr != nil || enumValue.Value != nil {
-			var err error
-			ordinalValue, err = a.enumOrdinalValue(enumValue)
+		explicit := enumValue.ValueExpr != nil || enumValue.Value != nil
+		if decl.Flags && explicit {
+			a.addStructuredError(NewGenericError(enumValue.ValueSeparatorPos, "Flags enumerations cannot have user values"))
+		}
+		if explicit {
+			value, err := a.enumOrdinalValue(enumValue)
 			if err != nil {
 				a.addError("enum value '%s': %v", valueName, err)
 				continue
 			}
+			if !decl.Flags {
+				currentOrdinal = value
+			}
+		}
 
-			if decl.Flags {
-				// For flags, update bit position based on explicit value
-				// Find the bit position of the explicit value
-				for bitPos := 0; bitPos < 64; bitPos++ {
-					if (1 << bitPos) == ordinalValue {
-						flagBitPosition = bitPos + 1
-						break
-					}
-				}
-			} else {
-				// For regular enums, update current ordinal
-				currentOrdinal = ordinalValue + 1
+		ordinalValue := currentOrdinal
+		if decl.Flags {
+			// DWScript doubles a signed Int64, even after an illegal explicit
+			// value. Only the transition into the sign bit reports overflow.
+			if nextFlag < 0 && !explicit {
+				a.addStructuredError(NewGenericError(enumValue.NamePos, "Enumeration element overflow"))
 			}
+			ordinalValue = int(nextFlag)
+			nextFlag <<= 1
 		} else {
-			// Implicit value
-			if decl.Flags {
-				// Flags use power-of-2 values: 1, 2, 4, 8, 16, ...
-				ordinalValue = 1 << flagBitPosition
-				flagBitPosition++
-			} else {
-				// Regular enums use sequential values
-				ordinalValue = currentOrdinal
-				currentOrdinal++
-			}
+			currentOrdinal++
 		}
 
 		// Register the enum value

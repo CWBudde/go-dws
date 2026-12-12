@@ -306,7 +306,8 @@ func (p *Parser) parseInfixExpression(left ast.Expression) ast.Expression {
 // parseExpressionList parses a comma-separated list of expressions.
 // PRE: cursor is before the list (at opening delimiter)
 // POST: cursor is at terminator (RPAREN)
-func (p *Parser) parseExpressionList() []ast.Expression {
+func (p *Parser) parseExpressionList() ([]ast.Expression, []lexer.Position) {
+	var commas []lexer.Position
 	errorStart := len(p.errors)
 	list := []ast.Expression{}
 
@@ -314,7 +315,7 @@ func (p *Parser) parseExpressionList() []ast.Expression {
 	nextToken := p.cursor.Peek(1)
 	if nextToken.Type == lexer.RPAREN {
 		p.cursor = p.cursor.Advance() // consume terminator
-		return list
+		return list, commas
 	}
 
 	// Advance to first item
@@ -329,7 +330,7 @@ func (p *Parser) parseExpressionList() []ast.Expression {
 		list = append(list, expr)
 	}
 	if confirmed {
-		return list
+		return list, commas
 	}
 
 	// Parse remaining expressions (separated by commas)
@@ -366,7 +367,7 @@ func (p *Parser) parseExpressionList() []ast.Expression {
 				list = append(list, expr)
 			}
 			if confirmed {
-				return list
+				return list, commas
 			}
 			continue
 		}
@@ -379,6 +380,7 @@ func (p *Parser) parseExpressionList() []ast.Expression {
 
 		// Check for comma separator
 		if nextToken.Type == lexer.COMMA {
+			commas = append(commas, nextToken.Pos)
 			p.cursor = p.cursor.Advance() // consume comma
 
 			// A comma requires another expression. Let parseExpression report
@@ -393,7 +395,7 @@ func (p *Parser) parseExpressionList() []ast.Expression {
 				list = append(list, expr)
 			}
 			if confirmed {
-				return list
+				return list, commas
 			}
 			continue
 		}
@@ -408,7 +410,7 @@ func (p *Parser) parseExpressionList() []ast.Expression {
 		break
 	}
 
-	return list
+	return list, commas
 }
 
 // parseGroupedExpression parses a grouped expression (parentheses).
@@ -423,20 +425,9 @@ func (p *Parser) parseExpressionList() []ast.Expression {
 func (p *Parser) parseGroupedExpression() ast.Expression {
 	lparenToken := p.cursor.Current()
 
-	// Handle empty parentheses: () -> empty array literal
+	// Only calls may have empty parentheses. An empty group reaches
+	// parseExpression below and stops at the closing parenthesis.
 	nextToken := p.cursor.Peek(1)
-	if nextToken.Type == lexer.RPAREN {
-		p.cursor = p.cursor.Advance() // move to RPAREN
-		return &ast.ArrayLiteralExpression{
-			BaseNode: ast.BaseNode{
-				Token:  lparenToken,
-				EndPos: p.cursor.Current().End(),
-			},
-			Elements: []ast.Expression{},
-		}
-	}
-
-	// Check if this is a record literal: (IDENT : ...)
 	secondToken := p.cursor.Peek(2)
 	if nextToken.Type == lexer.IDENT && secondToken.Type == lexer.COLON {
 		// Parse record literal inline

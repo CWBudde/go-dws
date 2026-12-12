@@ -82,7 +82,7 @@ func TestBuiltinAnalysis_SpecializedDiagnostics(t *testing.T) {
 		{"filter arity", `Filter();`, "expects 2 arguments (array, predicate)"},
 		{"reduce arity", `Reduce();`, "expects 3 arguments (array, lambda, initial)"},
 		{"slice arity", `Slice();`, "expects 3 arguments (array, start, end)"},
-		{"assert condition", `Assert(1);`, "first argument must be Boolean"},
+		{"assert condition", `Assert(1);`, "Boolean expected"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) { runBuiltinTest(t, tt.code, true, tt.want) })

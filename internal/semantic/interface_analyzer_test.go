@@ -30,7 +30,7 @@ func TestInterfaceRedeclaration(t *testing.T) {
 			function GetValue: Integer;
 		end;
 	`
-	expectError(t, input, "already exists")
+	expectError(t, input, "already defined")
 }
 
 // ============================================================================
@@ -45,7 +45,7 @@ func TestInterfaceDuplicateMethodSameCase(t *testing.T) {
 			function GetValue(): String;
 		end;
 	`
-	expectError(t, input, "already exists")
+	expectError(t, input, "There is already a method with name")
 }
 
 // TestInterfaceDuplicateMethodDifferentCase tests that duplicate methods with different case are rejected
@@ -56,7 +56,7 @@ func TestInterfaceDuplicateMethodDifferentCase(t *testing.T) {
 			function getvalue(): String;
 		end;
 	`
-	expectError(t, input, "already exists")
+	expectError(t, input, "There is already a method with name")
 }
 
 // TestInterfaceDuplicateMethodMixedCase tests various case combinations are all rejected
@@ -67,7 +67,7 @@ func TestInterfaceDuplicateMethodMixedCase(t *testing.T) {
 			procedure DoSomething;
 		end;
 	`
-	expectError(t, input, "already exists")
+	expectError(t, input, "There is already a method with name")
 }
 
 // ============================================================================
@@ -188,7 +188,7 @@ func TestClassMissingInterfaceMethod(t *testing.T) {
 			// Missing GetValue method
 		end;
 	`
-	expectError(t, input, "class 'TMyClass' does not implement interface method 'GetValue'")
+	expectError(t, input, `Missing matching method "GetValue" for interface "IMyInterface"`)
 }
 
 // ============================================================================

@@ -224,6 +224,21 @@ PrintLn(v);
 	assertOutput(t, got, "hi\nbye\n")
 }
 
+func TestBareOutputProcedure(t *testing.T) {
+	for _, tt := range []struct {
+		name, source, want string
+	}{
+		{"multi-argument output", `PrintLn('hello', ' ', 'world'); Print(1,2); PrintLn(3,4); PrintLn; PrintLn('one=', 1);`, "hello world\n1234\n\none=1\n"},
+		{"case insensitive", `Print; pRiNtLn; PrintLn();`, "\n\n"},
+		{"procedure reference", `var p : procedure(v : Variant); p := PrintLn; p('ok');`, "ok\n"},
+		{"user procedure", `procedure PrintLn; begin Print('local'); end; PrintLn;`, "local"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assertOutput(t, runQuickwinScript(t, tt.source), tt.want)
+		})
+	}
+}
+
 func TestDefaultNamespaceBuiltinCalls(t *testing.T) {
 	got := runQuickwinScript(t, `
 Default.Print('a');
@@ -398,4 +413,28 @@ func TestSwapWritableDataArguments(t *testing.T) {
 
 func TestPrintReferenceUsesVariantSignature(t *testing.T) {
 	assertOutput(t, runQuickwinScript(t, "var p: procedure(v: Variant) := @Print; p('hello');"), "hello")
+}
+
+func TestCallableClassProperty(t *testing.T) {
+	assertOutput(t, runQuickwinScript(t, `
+ type TFunc = function: String;
+ function Hello: String; begin Result := 'ok'; end;
+ type TObj = class
+   class var Fn: TFunc := @Hello;
+   class property Callback: TFunc read Fn;
+ end;
+ PrintLn(TObj.Callback());`), "ok\n")
+}
+
+func TestDefaultUsesStaticType(t *testing.T) {
+	assertOutput(t, runQuickwinScript(t, `
+ type TCount = Integer;
+ var s := 'text';
+ function Next: Integer; begin PrintLn('evaluated'); Result:=5; end;
+ PrintLn(Default(123));
+ PrintLn(Default(integer));
+ PrintLn(Default(TCount));
+ PrintLn('[' + Default(s) + ']');
+ PrintLn(Default(Next()));
+ `), "0\n0\n0\n[]\n0\n")
 }
