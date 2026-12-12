@@ -197,6 +197,12 @@ func (p *Parser) parseArrayLiteral() ast.Expression {
 			rangeToken := p.cursor.Current()
 
 			p.cursor = p.cursor.Advance() // move to end expression
+			// A range needs its upper bound before the list can resume.
+			// Ordinary missing arguments can still recover at a comma.
+			if tok := p.cursor.Current(); tok.Type == lexer.COMMA {
+				p.recordStop(NewParserError(tok.Pos, tok.Length(), "Expression expected", ErrInvalidExpression))
+				return nil
+			}
 			endExpr := p.parseExpression(LOWEST)
 			if isInvalidExpression(endExpr) {
 				return nil

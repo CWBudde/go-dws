@@ -67,17 +67,9 @@ func (a *Analyzer) analyzeEnumDecl(decl *ast.EnumDecl) {
 	// Register enum values and calculate ordinal values
 	currentOrdinal := 0
 	var nextFlag int64 = 1
-	usedNames := make(map[string]bool) // Track used names to detect duplicates
 
 	for _, enumValue := range decl.Values {
 		valueName := enumValue.Name
-
-		// Check for duplicate value names
-		if usedNames[ident.Normalize(valueName)] {
-			a.addError("%s", errors.FormatNameAlreadyExists(valueName, decl.Token.Pos.Line, decl.Token.Pos.Column))
-			continue
-		}
-		usedNames[ident.Normalize(valueName)] = true
 
 		explicit := enumValue.ValueExpr != nil || enumValue.Value != nil
 		if decl.Flags && explicit {
@@ -87,11 +79,20 @@ func (a *Analyzer) analyzeEnumDecl(decl *ast.EnumDecl) {
 			value, err := a.enumOrdinalValue(enumValue)
 			if err != nil {
 				a.addError("enum value '%s': %v", valueName, err)
-				continue
-			}
-			if !decl.Flags {
+			} else if !decl.Flags {
 				currentOrdinal = value
 			}
+		}
+
+		// ReadEnumeration checks the initializer before the name and still
+		// advances the ordinal after a duplicate.
+		key := ident.Normalize(valueName)
+		_, duplicate := elements[key]
+		if duplicate {
+			err := NewGenericError(enumValue.NamePos, fmt.Sprintf(`Name "%s" already exists`, valueName))
+			err.Type = ErrorRedeclaration
+			err.AfterChildren = explicit
+			a.addStructuredError(err)
 		}
 
 		ordinalValue := currentOrdinal
@@ -105,6 +106,10 @@ func (a *Analyzer) analyzeEnumDecl(decl *ast.EnumDecl) {
 			nextFlag <<= 1
 		} else {
 			currentOrdinal++
+		}
+
+		if duplicate {
+			continue
 		}
 
 		// Register the enum value
@@ -121,7 +126,7 @@ func (a *Analyzer) analyzeEnumDecl(decl *ast.EnumDecl) {
 			SuppressUnusedWarning: true, DeclPosition: decl.Token.Pos, EnumElement: &binding,
 			IsDeprecated: binding.IsDeprecated, DeprecationMessage: binding.DeprecationMessage,
 		}
-		elements[ident.Normalize(valueName)] = sym
+		elements[key] = sym
 		if !decl.Scoped {
 			a.symbols.put(valueName, sym)
 		}

@@ -8,23 +8,23 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Fix short declaration and range diagnostics (4.4).** Start with
-   `enums4` and `dotdot`. All remaining one-line failures are documented
-   divergences. Keep those scored and check the two-line cases next.
-2. **Check constant arrays and class properties (4.4).** Compare
-   `const_array3` and `class_property2` with the pinned compiler. Preserve
-   existing valid array constants and class-qualified property access.
+1. **Check string indexing (4.4).** Start with `string_get` and
+   `record_string_field`. Preserve the inferred type after a bad index
+   and check whether the receiver can be written through.
+2. **Check conditional and record diagnostics (4.4).** Compare
+   `ifthenelse_expression4` and `record_empty` with the pinned compiler.
+   Keep the existing valid method-only record tests passing.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,711 of 1,795** scored in-scope fixtures, with 84 failures
+Both runners agree on **1,715 of 1,795** scored in-scope fixtures, with 80 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 254 new passes since the trailing comma fix and no lost passes.
-The combined pass rate is 95.3%. Only LambdaFail remains below 90%.
+found 258 new passes since the trailing comma fix and no lost passes.
+The combined pass rate is 95.5%. Only LambdaFail remains below 90%.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 478 / 529 | 0 | 51 |
+| FailureScripts | 482 / 529 | 0 | 47 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | [Memory](docs/history/progress-log-2026-12.md#memory-fixture-host) | 13 / 13 | 0 | 0 |
 | LambdaFail | 1 / 6 | 5 | 5 |
@@ -35,7 +35,7 @@ LambdaFail needs all five remaining passes to reach 90%. These tests conflict
 with supported language extensions (4.5). Keep them scored while the
 compatibility policy stands. Exact diagnostic parity remains a separate goal.
 
-Of **56** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
+Of **52** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -406,13 +406,22 @@ parameters and helper names used as types.
 ### 4.4 Other FailureScripts validations — S each
 
 - [x] Reject an empty inferred array constant in a named class (`class_const4`).
-- [ ] Report both repeated names in `enums4` at their identifiers. Preserve
+- [x] [Report both repeated names](docs/history/progress-log-2026-12.md#enum-elements-ranges-arrays-and-class-properties)
+  in `enums4` at their identifiers. Preserve
   lookup across distinct enum types in `enums9` and `enums10`.
-- [ ] Stop at the comma after an incomplete range in `dotdot`.
-- [ ] Check the explicit dynamic array initializer and open array parameter
+- [x] Stop at the comma after an incomplete range in `dotdot`.
+- [x] Check the explicit dynamic array initializer and open array parameter
   diagnostic positions in `const_array3`.
-- [ ] Report both uses of an instance field through a class reference in
+- [x] Report both uses of an instance field through a class reference in
   `class_property2`. Preserve the constant and class variable controls.
+- [ ] Report a non-integer string index at the closing bracket and preserve
+  the later missing bracket in `string_get`.
+- [ ] Reject string element writes through a temporary or constant record
+  in `record_string_field`. Preserve the unused result hint and writable fields.
+- [ ] Match both incompatible nil branches in `ifthenelse_expression4`.
+  Preserve nil with compatible reference types.
+- [ ] Diagnose the incompatible getter and missing fields in `record_empty`.
+  Keep the later missing member error and valid method-only record extension.
 - [x] Check flag values and overflow at the enum element (`enum_scoped2`, `enum_flags_overflow`).
 - [x] Stop label checks for a void selector and report the error at `of` (`case_error6`).
 - [x] Diagnose procedural type calls and empty casts (`func_ptr2`, `invalid_cast` through

@@ -738,7 +738,17 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 		}
 		if isMetaclass && !propInfo.ClassReader {
 			switch propInfo.ReadKind {
-			case types.PropAccessField, types.PropAccessExpression, types.PropAccessBuiltin:
+			case types.PropAccessField:
+				// ReadPropertyWriteExpr has reached the next dot or bracket
+				// when it reads a receiver. ReadPropertyReadExpr uses the name.
+				// Both retain the field type so the assignment can continue.
+				pos := expr.Member.Token.Pos
+				if continuation, ok := writeContinuation(statementTarget(a.currentStatement), expr); ok {
+					pos = continuation
+				}
+				a.addStructuredError(NewObjectReferenceNeededError(pos))
+				return propInfo.Type
+			case types.PropAccessExpression, types.PropAccessBuiltin:
 				a.addStructuredError(NewObjectReferenceNeededError(expr.Member.Token.Pos))
 				return nil
 			case types.PropAccessMethod:

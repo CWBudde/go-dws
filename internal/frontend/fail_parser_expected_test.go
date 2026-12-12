@@ -483,3 +483,11 @@ func TestCompile_DWScriptExpectedSentences(t *testing.T) {
 		})
 	}
 }
+
+func TestCompile_RangeOperand(t *testing.T) {
+	assertDiagnostics(t, fixtureSource(t, "dotdot.pas"), "dotdot.pas", fixtureExpectation(t, "dotdot.txt"))
+	assertDiagnostics(t, "const c = [0..\n  ,1]; Missing;", "range.pas", []string{
+		"Syntax Error: Expression expected [line: 2, column: 3]",
+	})
+	assertDiagnostics(t, "const c = [0..2, 4];", "range.pas", nil)
+}

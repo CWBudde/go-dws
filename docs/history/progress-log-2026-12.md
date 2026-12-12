@@ -1100,3 +1100,30 @@ from 412/443 to 415/443. No passes were lost. The totals are 1,711/1,795
 in scope and 1,711/2,014 overall.
 
 The full Go suite, targeted race tests and vet, and changed-line lint passed.
+
+## Enum elements, ranges, arrays and class properties
+
+- §4.4 `enums4` reports each repeated identifier at its own position.
+  Duplicate detection uses the current enum's element table. Flag initializer
+  errors precede duplicate names, even on separate lines. Each entry consumes
+  its ordinal during recovery, including a duplicate before overflow.
+- `dotdot` stops at the comma after an unfinished range. Calls, grouped
+  expressions and index lists retain their missing-argument recovery.
+- `const_array3` rejects a nonempty array constructor when a dynamic array
+  constant would need a runtime conversion. The compiler retains the symbol
+  for subsequent declarations. A reference to an open `array of const`
+  parameter uses the initializer separator for the constant error. A
+  `const` parameter of type `array of Variant` retains its use position.
+  The enum binding execution test now uses a fixed-size constant and keeps
+  its original ordinal assertion. Tests also cover inferred and empty
+  constants, dynamic aliases and dynamic variable initializers.
+- `class_property2` keeps the property type after an invalid field read via
+  a class reference. The left side reports the continuation token, while
+  the right side reports the property name. Both diagnostics survive.
+
+Both runners agreed twice on all 80 failing names across 41 in-scope suites.
+The CLI reports were identical. Only FailureScripts advanced, from 478/529
+to 482/529. No passes were lost. The totals are 1,715/1,795 in scope and
+1,715/2,014 overall.
+
+The full Go suite, targeted race tests and vet, and changed-line lint passed.

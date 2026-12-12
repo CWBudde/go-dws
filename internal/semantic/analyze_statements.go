@@ -408,8 +408,24 @@ func (a *Analyzer) analyzeConstDecl(stmt *ast.ConstDecl) {
 		return
 	}
 
+	// ReadConstSymbol converts a nonempty static constructor to a dynamic
+	// array at runtime. Only the empty constructor is directly compatible.
+	// Keep the declared symbol for subsequent constants during recovery.
+	if stmt.Type != nil && isDynamicArrayType(constType) && isBracketLiteral(stmt.Value) && !isEmptyBracketLiteral(stmt.Value) {
+		a.addError("Constant expression expected at %s", checkPos.String())
+		a.defineConstant(stmt, constType, nil)
+		return
+	}
+
 	constValue, err := a.evaluateConstant(stmt.Value)
 	if err != nil {
+		// GetConstByRefParamExpr has no source position, so ReadConstSymbol
+		// keeps the '=' position for an open array parameter.
+		if id, ok := stmt.Value.(*ast.Identifier); ok && stmt.ValueSeparatorPos.IsValid() {
+			if sym, ok := a.symbols.Resolve(id.Value); ok && sym.openArrayParameter {
+				checkPos = stmt.ValueSeparatorPos
+			}
+		}
 		a.addError("Constant expression expected at %s", checkPos.String())
 		return
 	}

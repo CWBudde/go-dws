@@ -1024,12 +1024,7 @@ func (a *Analyzer) analyzeRecordMethodBody(decl *ast.FunctionDecl, recordType *t
 			}
 			continue
 		}
-		if param.IsConst {
-			if arrayType, ok := paramType.(*types.ArrayType); ok && arrayType.ElementType == types.VARIANT {
-				paramType = types.ARRAY_OF_CONST
-			}
-		}
-		a.symbols.DefineParameter(param.Name.Value, paramType, param.Name.Token.Pos, false)
+		a.symbols.defineDeclaredParameter(param, paramType, false)
 	}
 
 	// Bind 'Result' variable for functions. Constructors return Self implicitly
@@ -1485,12 +1480,7 @@ func (a *Analyzer) checkMethodBody(deferred deferredMethodBody) {
 	// Add parameters and 'Result' variable to scope.
 	for i, param := range method.Parameters {
 		paramType := paramTypes[i]
-		if param.IsConst {
-			if arrayType, ok := paramType.(*types.ArrayType); ok && arrayType.ElementType == types.VARIANT {
-				paramType = types.ARRAY_OF_CONST
-			}
-		}
-		a.symbols.DefineParameter(param.Name.Value, paramType, param.Name.Token.Pos, false)
+		a.symbols.defineDeclaredParameter(param, paramType, false)
 	}
 	if returnType != types.VOID && (!method.IsConstructor || !wasExplicitConstructor) {
 		resultPos := method.Name.Token.Pos

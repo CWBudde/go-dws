@@ -11,7 +11,7 @@ import (
 )
 
 func TestCompile_EnumBindingDiagnostics(t *testing.T) {
-	for _, name := range []string{"enums9", "enums10"} {
+	for _, name := range []string{"enums4", "enums9", "enums10"} {
 		t.Run(name, func(t *testing.T) {
 			result := Compile(fixtureSource(t, name+".pas"), name+".pas", semantic.HintsLevelPedantic)
 			if got, want := result.DiagnosticStrings(), fixtureExpectation(t, name+".txt"); !reflect.DeepEqual(got, want) {
@@ -49,9 +49,13 @@ func TestCompile_EnumBindingDeprecation(t *testing.T) {
 }
 
 func TestCompile_EnumBindingCaseDuplicate(t *testing.T) {
-	result := Compile(`type TEnum=(Hello, hello);`, "duplicate.pas", semantic.HintsLevelNormal)
-	if result.SemanticSuccessful {
-		t.Fatal("case-insensitive duplicate was accepted")
+	for _, style := range []string{"", "enum", "flags"} {
+		t.Run("style="+style, func(t *testing.T) {
+			assertDiagnostics(t, "type TEnum = "+style+"(Hello,\n  hELLo, HELLO);", "duplicate.pas", []string{
+				`Syntax Error: Name "hELLo" already exists [line: 2, column: 3]`,
+				`Syntax Error: Name "HELLO" already exists [line: 2, column: 10]`,
+			})
+		})
 	}
 }
 

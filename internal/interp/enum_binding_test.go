@@ -26,7 +26,7 @@ func TestEnumBindingSourceIdentity(t *testing.T) {
 		{"type name shadow", `type TEnum1 = (Hello = 1); type TEnum2 = (Hello = 2); procedure P(TEnum1: TEnum2); begin PrintLn(Ord(TEnum1.Hello)); end; P(TEnum2.Hello);`, "2\n"},
 		{"inner enum", enums + `procedure P; begin type TLocal=(Hello=3); PrintLn(Ord(Hello)); end; P; PrintLn(Ord(TEnum1.Hello));`, "3\n1\n"},
 		{"constant", enums + `var a1: TEnum1; var a2: TEnum1; const chosen=Hello; PrintLn(Ord(chosen));`, "1\n"},
-		{"constant array", enums + `var a1: TEnum1; var a2: TEnum1; const values: array of TEnum1=[Hello]; PrintLn(Ord(values[0]));`, "1\n"},
+		{"constant array", enums + `var a1: TEnum1; var a2: TEnum1; const values: array[0..0] of TEnum1=[Hello]; PrintLn(Ord(values[0]));`, "1\n"},
 		{"class source order", enums + `PrintLn(Ord(Hello)); type AClass=class end; PrintLn(Ord(Hello));`, "2\n1\n"},
 		{"alias source order", enums + `PrintLn(Ord(Hello)); type AAlias=TEnum1; PrintLn(Ord(Hello));`, "2\n1\n"},
 		{"scoped", `type TScoped=enum(Hello=5); type TFlags=flags(A,B,C,Hello); PrintLn(Ord(TScoped.Hello)); PrintLn(Ord(TFlags.Hello));`, "5\n8\n"},

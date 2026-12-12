@@ -537,6 +537,12 @@ func setDiagnosticSource(diags []Diagnostic, filename string) {
 	}
 }
 
+// These checks report an earlier name after reading a potentially multiline
+// argument list or enum initializer. Keep their semantic emission order.
+func followsMultilineChildren(d Diagnostic) bool {
+	return d.afterChildren && (d.Code == string(semantic.ErrorArgumentCount) || d.Code == string(semantic.ErrorRedeclaration))
+}
+
 func sortDiagnostics(diags []Diagnostic) {
 	sort.SliceStable(diags, func(i, j int) bool {
 		left := diags[i]
@@ -605,10 +611,7 @@ func sortDiagnostics(diags []Diagnostic) {
 			return false
 		}
 		if left.Phase == PhaseSemantic && right.Phase == PhaseSemantic &&
-			((left.afterChildren && left.Code == string(semantic.ErrorArgumentCount)) ||
-				(right.afterChildren && right.Code == string(semantic.ErrorArgumentCount))) {
-			// Arity follows the argument reader even when a child appears on
-			// a later line than the displayed callee position.
+			(followsMultilineChildren(left) || followsMultilineChildren(right)) {
 			return false
 		}
 		if left.Line != right.Line {

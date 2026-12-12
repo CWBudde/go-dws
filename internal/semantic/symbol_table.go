@@ -47,6 +47,9 @@ type Symbol struct {
 	IsDeprecated          bool
 	ReadOnly              bool
 	SuppressUnusedWarning bool
+	// openArrayParameter distinguishes an open array from a const Variant
+	// array after both have been normalized to ARRAY_OF_CONST.
+	openArrayParameter bool
 	// Written records that an assignment stored into this symbol. It backs the
 	// "reference type passed as VAR, but never written to" hint; a read alone
 	// leaves it false (see Usages for read-or-write tracking).
@@ -323,7 +326,7 @@ func (st *SymbolTable) DefineReadOnly(name string, typ types.Type, pos token.Pos
 }
 
 // DefineParameter defines a new parameter symbol in the current scope.
-func (st *SymbolTable) DefineParameter(name string, typ types.Type, pos token.Position, readOnly bool) {
+func (st *SymbolTable) DefineParameter(name string, typ types.Type, pos token.Position, readOnly bool) *Symbol {
 	sym := &Symbol{
 		Name:                  name,
 		Type:                  typ,
@@ -335,6 +338,17 @@ func (st *SymbolTable) DefineParameter(name string, typ types.Type, pos token.Po
 	}
 	st.symbols.Set(name, sym)
 	st.parameters.add(sym)
+	return sym
+}
+
+// defineDeclaredParameter binds a parameter when its source declaration
+// supplies the modes directly, without a resolved forward signature.
+func (st *SymbolTable) defineDeclaredParameter(param *ast.Parameter, typ types.Type, readOnly bool) {
+	if array, ok := typ.(*types.ArrayType); ok && param.IsConst && array.ElementType == types.VARIANT {
+		typ = types.ARRAY_OF_CONST
+	}
+	sym := st.DefineParameter(param.Name.Value, typ, param.Name.Pos(), readOnly)
+	sym.openArrayParameter = declaresArrayOfConst(param.Type)
 }
 
 // DefineLoopVariable defines a new loop control variable that should not

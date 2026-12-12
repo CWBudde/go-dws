@@ -389,11 +389,12 @@ func (a *Analyzer) analyzeFunctionBody(decl *ast.FunctionDecl, paramTypes []type
 			if i < len(decl.Parameters) {
 				pos = decl.Parameters[i].Name.Pos()
 			}
-			a.symbols.DefineParameter(signature.ParamNames[i], typ, pos, signature.ConstParams[i] || signature.LazyParams[i])
+			sym := a.symbols.DefineParameter(signature.ParamNames[i], typ, pos, signature.ConstParams[i] || signature.LazyParams[i])
+			sym.openArrayParameter = isOpenArrayOfConstParam(signature, i)
 		}
 	} else {
 		for i, param := range decl.Parameters {
-			a.symbols.DefineParameter(param.Name.Value, paramTypes[i], param.Name.Pos(), param.IsConst || param.IsLazy)
+			a.symbols.defineDeclaredParameter(param, paramTypes[i], param.IsConst || param.IsLazy)
 		}
 	}
 

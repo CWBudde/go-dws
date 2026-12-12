@@ -260,6 +260,10 @@ compiled type information.
   Integer, Boolean and enumeration values work. A one-character string
   is invalid as a bound.
 - ✅ Dynamic arrays
+- For a nonempty constant, use `const Items = [1, 2]` or a fixed size such
+  as `const Items: array[0..1] of Integer = [1, 2]`. A nonempty literal
+  needs a runtime conversion to become a dynamic array. Use a variable
+  for that conversion. An empty literal works with a dynamic array constant.
 - Multidimensional arrays can combine ranges and bounded ordinal types.
   For example, `type Grid = array[TAxis, Boolean] of Integer;` accepts an
   enumeration `TAxis`. Index a value with `G[X, True]`. An unbounded key
@@ -440,6 +444,9 @@ the same property and method declarations.
 - ✅ Scoped/unscoped access
 - ✅ Ord()
 - ⏸️ Enum helpers
+- Within an enumeration, each repeated name is an error at that element,
+  including names that differ only in case. Separate enumerations can
+  declare the same element name.
 - Flag declarations reject explicit values and report overflow at the offending element.
 - ⏸️ Low/High/Succ/Pred/Inc/Dec for enums
 
@@ -613,6 +620,9 @@ failed property reads, right-hand sides, and compound operations skip the write.
   invoke a class method. The getter and setter are checked independently.
   An instance field still needs an object. Class storage belongs to its
   declaring class, while virtual class accessors dispatch on the receiver.
+- A field-backed instance property needs an object even when it returns
+  a class reference. A class constant or class variable can supply that
+  reference through the class name.
 - ✅ Property inheritance
 - Checked reads of reintroduced properties accept empty parentheses in
   `obj.Prop()`, `Prop()` and `inherited Prop()`. For an indexed property,
