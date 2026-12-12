@@ -207,15 +207,12 @@ func (a *Analyzer) checkPropertyIndexArgument(arg propertyIndexArgument, index i
 	if index >= len(signature.VarParams) || !signature.VarParams[index] {
 		return
 	}
-	actualBase, expectedBase := types.GetUnderlyingType(arg.typ), types.GetUnderlyingType(expected)
-	// Compatible class assignment can still fail the var parameter's IsOfType.
-	// Storage is checked afterward even when that additional type check fails.
-	_, actualClass := actualBase.(*types.ClassType)
-	_, expectedClass := expectedBase.(*types.ClassType)
-	if actualClass && expectedClass && !expectedBase.Equals(actualBase) {
+	// Storage is checked even when the reverse class type check fails.
+	if classVarMismatch(arg.typ, expected) {
 		a.addArgumentTypeErrorAfterChildren(index, expected, arg.typ, pos)
 	}
 	// Implicit Integer -> Float conversion is a value, even for writable input.
+	actualBase, expectedBase := types.GetUnderlyingType(arg.typ), types.GetUnderlyingType(expected)
 	widened := actualBase.Equals(types.INTEGER) && expectedBase.Equals(types.FLOAT)
 	if !widened && a.isWritableVarArgument(arg.expression, arg.typ) {
 		a.markVarArgumentWritten(arg.expression)

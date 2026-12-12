@@ -1304,3 +1304,33 @@ failures across 41 in-scope suites. No passes were lost. FailureScripts
 rose from 496/529 to 500/529. The totals are 1,743/1,795 in scope and
 1,743/2,014 overall. Targeted race tests, vet and changed-line lint passed.
 The full Go suite passed with `go test ./...`.
+
+## Default constructors, property visibility and reference arguments
+
+Six FailureScripts cases now pass in PLAN 4.2 and 4.4.
+
+- `default_constructor` reports both errors at the respective `default`
+  keywords before the fatal directive. Constructor lookup walks ancestors
+  without copying the inherited choice into a subclass. A CLI check of a
+  partial subclass with its own default printed `42`.
+- `property_promotion` distinguishes a missing member from a visible
+  non-property. Equal or wider visibility preserves inherited accessors.
+  A rejected demotion leaves the base property readable.
+- `var_object` requires matching class types for reference parameters.
+  Tests cover aliases, ordinary value and const arguments, member calls,
+  procedure pointers and a temporary of the wrong class.
+- `lazy` reports writes at the parameter name, preserves inner and outer
+  reference errors in evaluation order and stops at a second modifier.
+- `passing_prop_var` and `passing_prop_var2` distinguish class fields from
+  properties. The compiler reports the missing assignment at the property
+  and then the argument's lack of writable storage. The existing constant
+  reader test now checks both diagnostics. The interpreter still supports
+  captured field-backed properties on freshly constructed objects. Tests
+  cover both constructor spellings and an unrelated field with the same
+  name as a constructor.
+
+Two final comparisons of the CLI and Go runners agreed on all 46 remaining
+failures across 41 in-scope suites. No passes were lost. FailureScripts
+rose to 506/529, with 1,749/1,795 passing in scope and 1,749/2,014 overall.
+The full Go suite, targeted race tests, vet and changed-line lint passed.
+Generating the AST visitor in a temporary directory produced an identical file.

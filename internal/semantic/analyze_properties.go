@@ -44,7 +44,6 @@ func formatInt(v int) string {
 	return strconv.Itoa(v)
 }
 
-// analyzePropertyDecl validates a property declaration and registers it in the class metadata.
 // propertyIndexParamNames returns the declared index parameter names in order.
 func propertyIndexParamNames(params []*ast.Parameter) []string {
 	if len(params) == 0 {
@@ -60,6 +59,58 @@ func propertyIndexParamNames(params []*ast.Parameter) []string {
 	return names
 }
 
+// promotionTarget finds the nearest inherited member visible to a subclass.
+// A field or method can hide a property further up the ancestor chain.
+func promotionTarget(parent *types.ClassType, name string) (property *types.PropertyInfo, other string) {
+	key := pkgident.Normalize(name)
+	const minimum = int(ast.VisibilityProtected)
+	for owner := parent; owner != nil; owner = owner.Parent {
+		for declared, prop := range owner.Properties {
+			if pkgident.Equal(declared, name) && prop.Visibility >= minimum {
+				return prop, ""
+			}
+		}
+		if owner.FieldVisibility[key] >= minimum {
+			return nil, owner.FieldDeclNames[key]
+		}
+		if owner.ClassVarVisibility[key] >= minimum {
+			return nil, owner.ClassVarDeclNames[key]
+		}
+		for _, overloads := range [][]*types.MethodInfo{owner.MethodOverloads[key], owner.ConstructorOverloads[key]} {
+			for _, method := range overloads {
+				if method.Visibility >= minimum && owner.MethodDeclNames[key] != "" {
+					return nil, owner.MethodDeclNames[key]
+				}
+			}
+		}
+		for declared, visibility := range owner.ConstantVisibility {
+			if pkgident.Equal(declared, name) && visibility >= minimum {
+				return nil, declared
+			}
+		}
+	}
+	return nil, ""
+}
+
+func (a *Analyzer) promoteProperty(prop *ast.PropertyDecl, owner *types.ClassType) {
+	name, pos := prop.Name.Value, prop.Name.Pos()
+	parent, other := promotionTarget(owner.Parent, name)
+	switch {
+	case other != "":
+		a.addStructuredError(NewPropertyDeclarationError(pos, fmt.Sprintf(`"%s" is not a property`, other)))
+	case parent == nil:
+		a.addStructuredError(NewAccessibleMemberError(pos, name, owner.Name))
+	case parent.Visibility > int(prop.Visibility):
+		a.addStructuredError(NewPropertyDeclarationError(pos, "Cannot demote property visibility"))
+	default:
+		promoted := *parent
+		promoted.Visibility = int(prop.Visibility)
+		owner.Properties[promoted.Name] = &promoted
+		a.copyPropertyWriterSignature(&promoted, parent)
+	}
+}
+
+// analyzePropertyDecl validates a property declaration and registers it in the class metadata.
 func (a *Analyzer) analyzePropertyDecl(prop *ast.PropertyDecl, classType *types.ClassType) {
 	propName := prop.Name.Value
 
@@ -82,19 +133,8 @@ func (a *Analyzer) analyzePropertyDecl(prop *ast.PropertyDecl, classType *types.
 		return
 	}
 
-	// Bare promotion `property Prop;` — redeclare an inherited property under the
-	// current (typically wider) visibility, inheriting its type and accessors.
 	if prop.IsPromotion {
-		parentProp, found := classType.GetProperty(propName)
-		if !found {
-			a.addStructuredError(NewPropertyDeclarationError(prop.Token.Pos,
-				"promoted property '"+propName+"' not found in an ancestor of class '"+classType.Name+"'"))
-			return
-		}
-		inherited := *parentProp // copy the inherited PropertyInfo into this class
-		inherited.Name = propName
-		classType.Properties[propName] = &inherited
-		a.copyPropertyWriterSignature(&inherited, parentProp)
+		a.promoteProperty(prop, classType)
 		return
 	}
 
@@ -164,6 +204,7 @@ func (a *Analyzer) analyzePropertyDecl(prop *ast.PropertyDecl, classType *types.
 	// Create PropertyInfo to store in class metadata
 	propInfo := &types.PropertyInfo{
 		Name:              propName,
+		Visibility:        int(prop.Visibility),
 		ReadOwner:         classType.Name,
 		Type:              propType,
 		IsIndexed:         isIndexed,

@@ -302,6 +302,7 @@ func (p *Parser) parseClassLevelMember(cursor *TokenCursor, classDecl *ast.Class
 		// Class property: class property Name: Type read GetName write SetName;
 		property := p.parseClassProperty(classDecl)
 		if property != nil {
+			property.Visibility = currentVisibility
 			property.IsClassProperty = true // Mark as class property
 			classDecl.Properties = append(classDecl.Properties, property)
 			p.addAutoPropertyBackingField(classDecl, property)
@@ -370,8 +371,7 @@ func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.Cl
 		// Property declaration
 		property := p.parseClassProperty(classDecl)
 		if property != nil {
-			// Note: We could track visibility here if needed
-			// For now, properties are parsed without explicit visibility tracking
+			property.Visibility = currentVisibility
 			classDecl.Properties = append(classDecl.Properties, property)
 			p.addAutoPropertyBackingField(classDecl, property)
 		}

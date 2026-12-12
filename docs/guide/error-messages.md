@@ -65,12 +65,29 @@ Regular named routines reject nonvariables and immutable storage with
 declared casing, a zero-based index, and the written argument's position.
 Constants, `const` and `lazy` parameters, and object `Self` cannot supply a
 writable slot. Record `Self` fields, mutable array elements, JSON members,
-helper class variables and field-backed properties retain their storage semantics. A
-type mismatch or an error inside the argument suppresses an additional
-reference diagnostic; array compatibility recovery still checks storage.
+helper class variables and record static fields retain their storage semantics.
+A bare non-callable class property passed to a regular `var` parameter
+produces `Invalid Instruction - function or assignment expected` at the
+property name, followed by the reference error at the argument. This also
+applies when both accessors use the same field. Pass the field itself or
+use a temporary variable and assign its value back to the property.
+Go-dws preserves a special case for a field-backed property on a freshly
+constructed receiver, such as `Mutate(TTarget.Create().Prop)`. The evaluator
+captures the new instance once for both the read and the write.
+
+A class variable passed by reference must have the declared parameter type.
+A type alias works. Passing a subclass variable to a base-class `var`
+parameter would allow the callee to store a different subclass in that slot.
+Ordinary value and `const` arguments still accept subclasses.
 
 `Inc` and `Dec` use the same reference sentence for their first argument,
-with index zero and parameter name `a`. Assignments to object `Self` report
+with index zero and parameter name `a`. A writable operand of the wrong type
+reports `Integer expected` at that operand. Nested calls report the inner
+storage error first. An assignment to a `lazy` parameter reports the error
+at its name. Combining parameter modifiers, as in `lazy var`, stops at the
+second modifier with `Name expected`.
+
+Assignments to object `Self` report
 `Cannot assign a value to the left-side argument` at the assignment operator
 and continue semantic analysis, preserving surrounding diagnostics and hints.
 Broader method/constructor/helper/indirect-call reference checks remain under
@@ -339,6 +356,15 @@ An unknown ancestor reports `Unknown name` at the written name. The compiler
 uses `TObject` to check subsequent members. Nested class and type names share
 the member namespace with fields. A nested class named after its owner can
 draw an ambiguity hint before a later duplicate-name error.
+
+Only a constructor can carry the `default` directive. A second default in
+the same class reports the first constructor's name at the second directive.
+A subclass can select its own default or inherit its parent's choice.
+
+A bare declaration such as `property Value;` keeps an inherited property's
+accessors and may widen its visibility. Reducing visibility reports
+`Cannot demote property visibility` at the name. A visible field or method
+with that name produces a separate error saying it is not a property.
 
 Use `type TInner = class ... end;` for a nested class. Without `type`, the
 compiler reads an anonymous class initializer and reports the disabled

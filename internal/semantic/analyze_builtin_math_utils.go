@@ -11,6 +11,28 @@ import (
 // Math Utility Built-in Function Analysis
 // ============================================================================
 
+// analyzeIncDecTarget checks storage before the ordinal type. A call result
+// cannot supply storage even when the inner call reported an argument error.
+func (a *Analyzer) analyzeIncDecTarget(arg ast.Expression) bool {
+	mark := len(a.errors)
+	typ := a.analyzeExpression(arg)
+	if typ == nil {
+		return false
+	}
+	if _, call := arg.(*ast.CallExpression); !call && a.errorsSince(mark) {
+		return false
+	}
+	if !a.checkVarArgument(0, "a", arg, typ, arg.Pos()) {
+		return false
+	}
+	underlying := types.GetUnderlyingType(typ)
+	if _, enum := underlying.(*types.EnumType); !enum && underlying != types.INTEGER {
+		a.addStructuredError(NewGenericError(arg.Pos(), "Integer expected"))
+		return false
+	}
+	return true
+}
+
 // analyzeInc analyzes the Inc built-in procedure.
 // Inc takes 1-2 arguments: variable and optional delta.
 func (a *Analyzer) analyzeInc(args []ast.Expression, callExpr *ast.CallExpression) types.Type {
@@ -19,19 +41,8 @@ func (a *Analyzer) analyzeInc(args []ast.Expression, callExpr *ast.CallExpressio
 			len(args), callExpr.Token.Pos.String())
 		return types.VOID
 	}
-	mark := len(a.errors)
-	varType := a.analyzeExpression(args[0])
-	if varType == nil || a.errorsSince(mark) {
+	if !a.analyzeIncDecTarget(args[0]) {
 		return types.INTEGER
-	}
-	if !a.checkVarArgument(0, "a", args[0], varType, args[0].Pos()) {
-		return types.INTEGER
-	}
-	if varType != types.INTEGER {
-		if _, isEnum := varType.(*types.EnumType); !isEnum {
-			a.addError("function 'Inc' expects Integer or Enum variable, got %s at %s",
-				varType.String(), callExpr.Token.Pos.String())
-		}
 	}
 	if len(args) == 2 {
 		deltaType := a.analyzeExpression(args[1])
@@ -51,19 +62,8 @@ func (a *Analyzer) analyzeDec(args []ast.Expression, callExpr *ast.CallExpressio
 			len(args), callExpr.Token.Pos.String())
 		return types.VOID
 	}
-	mark := len(a.errors)
-	varType := a.analyzeExpression(args[0])
-	if varType == nil || a.errorsSince(mark) {
+	if !a.analyzeIncDecTarget(args[0]) {
 		return types.INTEGER
-	}
-	if !a.checkVarArgument(0, "a", args[0], varType, args[0].Pos()) {
-		return types.INTEGER
-	}
-	if varType != types.INTEGER {
-		if _, isEnum := varType.(*types.EnumType); !isEnum {
-			a.addError("function 'Dec' expects Integer or Enum variable, got %s at %s",
-				varType.String(), callExpr.Token.Pos.String())
-		}
 	}
 	if len(args) == 2 {
 		deltaType := a.analyzeExpression(args[1])

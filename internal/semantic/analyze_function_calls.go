@@ -778,6 +778,9 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 		if !fits {
 			a.addArgumentTypeError(i, expectedName, argType, arg.Pos())
 		} else if isVar {
+			if classVarMismatch(argType, expectedType) {
+				a.addArgumentTypeError(i, expectedName, argType, arg.Pos())
+			}
 			a.checkVarArgument(i, functionParameterName(funcType, i), arg, argType, arg.Pos())
 		}
 	}

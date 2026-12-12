@@ -60,6 +60,8 @@ type PropertyDecl struct {
 	BaseNode
 	// DefaultPos is the position immediately following the default directive.
 	DefaultPos token.Position
+	// Visibility is the access level of the enclosing class section.
+	Visibility Visibility
 	IsDefault  bool
 	// IsExternal is true for `property Name: Type external 'JsonKey' ...`.
 	IsExternal      bool

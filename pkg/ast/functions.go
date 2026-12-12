@@ -165,6 +165,8 @@ type FunctionDecl struct {
 	// anchors "Private virtual methods cannot be overridden" on the keyword
 	// rather than on the method name.
 	VirtualPos token.Position
+	// DefaultPos anchors constructor diagnostics at the default keyword.
+	DefaultPos token.Position
 	// AbstractPos anchors a misplaced abstract directive even after recovery.
 	AbstractPos   token.Position
 	Visibility    Visibility

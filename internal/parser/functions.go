@@ -144,6 +144,7 @@ func (p *Parser) parseSingleDirective(fn *ast.FunctionDecl, nextTok lexer.Token,
 		cursor = cursor.Advance()
 		p.cursor = cursor
 		fn.IsDefault = true
+		fn.DefaultPos = cursor.Current().Pos
 
 	case lexer.ABSTRACT:
 		cursor = cursor.Advance()
@@ -834,43 +835,14 @@ func (p *Parser) parseParameterGroup() []*ast.Parameter {
 	cursor := p.cursor
 	params := []*ast.Parameter{}
 
-	// Parse optional modifiers
-	isConst := false
-	isLazy := false
-	byRef := false
-
-	// Check for 'const' keyword (pass by const-reference)
-	if cursor.Current().Type == lexer.CONST {
-		isConst = true
-		cursor = cursor.Advance() // move past 'const'
+	// ReadParams consumes one modifier, then ReadNameList requires a name.
+	modifier := cursor.Current().Type
+	isConst := modifier == lexer.CONST
+	isLazy := modifier == lexer.LAZY
+	byRef := modifier == lexer.VAR
+	if isConst || isLazy || byRef {
+		cursor = cursor.Advance()
 		p.cursor = cursor
-	}
-
-	// Check for 'lazy' keyword (expression capture)
-	if cursor.Current().Type == lexer.LAZY {
-		isLazy = true
-		cursor = cursor.Advance() // move past 'lazy'
-		p.cursor = cursor
-	}
-
-	// Check for 'var' keyword (pass by reference)
-	if cursor.Current().Type == lexer.VAR {
-		byRef = true
-		cursor = cursor.Advance() // move past 'var'
-		p.cursor = cursor
-	}
-
-	// Check for mutually exclusive modifiers
-	if (isLazy && byRef) || (isConst && byRef) || (isConst && isLazy) {
-		err := NewStructuredError(ErrKindInvalid).
-			WithCode(ErrInvalidSyntax).
-			WithMessage("parameter modifiers are mutually exclusive").
-			WithPosition(cursor.Current().Pos, cursor.Current().Length()).
-			WithSuggestion("use only one of: var, const, or lazy").
-			WithParsePhase("function parameter").
-			Build()
-		p.addStructuredError(err)
-		return nil
 	}
 
 	// Parse identifier list (name1, name2, name3)
@@ -878,7 +850,7 @@ func (p *Parser) parseParameterGroup() []*ast.Parameter {
 
 	// First identifier (allow contextual keywords like STEP)
 	if !p.isIdentifierToken(cursor.Current().Type) {
-		p.addExpectedCurrent(lexer.IDENT)
+		p.addExpectedStopCurrent(lexer.IDENT)
 		return nil
 	}
 

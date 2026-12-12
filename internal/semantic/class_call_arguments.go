@@ -72,7 +72,12 @@ func (a *Analyzer) analyzeMemberCallArguments(signature *types.FunctionType, arg
 			break
 		}
 		strict := i < len(signature.StrictParams) && signature.StrictParams[i]
-		if !failed[i] && !a.argumentMatchesParameter(argType, signature.Parameters[i], strict) {
+		if failed[i] {
+			continue
+		}
+		isVar := i < len(signature.VarParams) && signature.VarParams[i]
+		if !a.argumentMatchesParameter(argType, signature.Parameters[i], strict) ||
+			isVar && classVarMismatch(argType, signature.Parameters[i]) {
 			index, argPos := i, args[i].Pos()
 			if hasSelfArgument {
 				index++

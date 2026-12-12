@@ -527,7 +527,9 @@ func (a *Analyzer) analyzeFunctionPointerCallArgs(args []ast.Expression, calleeT
 			continue
 		}
 		expectedType := funcPtr.Parameters[i]
-		if !a.canAssign(argType, expectedType) {
+		if i < len(funcPtr.VarParams) && funcPtr.VarParams[i] && classVarMismatch(argType, expectedType) {
+			a.addArgumentTypeError(i, semanticTypeNameForDiagnostic(expectedType), argType, arg.Pos())
+		} else if !a.canAssign(argType, expectedType) {
 			a.addError("function pointer call argument %d type mismatch at %s: expected %s, got %s",
 				i+1, pos.String(), expectedType.String(), argType.String())
 		}

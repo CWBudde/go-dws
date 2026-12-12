@@ -35,6 +35,7 @@ func TestCompile_VarArgumentRecovery(t *testing.T) {
 			"Syntax Error: Argument 0 (v) cannot be passed as Var-parameter [line: 3, column: 6]",
 		}},
 		{"class constant reader", "type C = class const c = 1; property p: Integer read c; end;\nprocedure Take(var v: Integer); begin end; var obj: C;\nTake(obj.p);", []string{
+			"Syntax Error: Invalid Instruction - function or assignment expected [line: 3, column: 10]",
 			"Syntax Error: Argument 0 (v) cannot be passed as Var-parameter [line: 3, column: 6]",
 		}},
 		{"explicit routine reference", "type F = function: Integer;\nprocedure Take(var v: F); begin end;\nfunction Get: Integer; begin Result := 1; end;\nTake(@Get);", []string{

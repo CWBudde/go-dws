@@ -643,9 +643,10 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 			return
 		}
 
-		// ReadInstruction reports a resource string at its name and still
-		// reads the RHS. Ordinary read-only data uses the assignment token.
-		if sym.isResourceString {
+		// Resource strings and lazy parameters are expressions. ReadInstruction
+		// reports their name and reads the RHS independently. Ordinary read-only
+		// data uses the assignment token.
+		if sym.isResourceString || sym.lazyParameter {
 			a.addStructuredError(NewGenericError(target.Pos(), "Cannot assign a value to the left-side argument"))
 			a.analyzeExpression(stmt.Value)
 			return

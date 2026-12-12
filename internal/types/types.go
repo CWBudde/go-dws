@@ -465,6 +465,8 @@ type PropertyInfo struct {
 	// IndexParamModes parallels the declared indices and is immutable after registration.
 	// A missing slice on legacy metadata denotes value parameters.
 	IndexParamModes []PropertyIndexMode
+	// Visibility is the ast.Visibility of the class declaration or promotion.
+	Visibility      int
 	ReadStorage     PropertyStorageKind
 	ReadKind        PropAccessKind
 	WriteKind       PropAccessKind

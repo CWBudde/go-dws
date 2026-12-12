@@ -1125,6 +1125,20 @@ func (a *Analyzer) ambiguousMethodOverload(method *ast.FunctionDecl, signature *
 	return false
 }
 
+// registerDefaultConstructor checks only defaults declared by this class.
+// getDefaultConstructorName walks the parent chain for inherited defaults.
+func (a *Analyzer) registerDefaultConstructor(owner *types.ClassType, method *ast.FunctionDecl) {
+	switch {
+	case !method.IsConstructor:
+		a.addStructuredError(NewGenericError(method.DefaultPos, "Only a constructor can be marked as default"))
+	case owner.DefaultConstructor != "":
+		a.addStructuredError(NewGenericError(method.DefaultPos,
+			fmt.Sprintf(`Class "%s" already has "%s" as default constructor`, owner.Name, owner.DefaultConstructor)))
+	default:
+		owner.DefaultConstructor = method.Name.Value
+	}
+}
+
 // analyzeMethodDecl analyzes a method declaration within a class.
 func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.ClassType) {
 	a.checkPrivateVirtualMethod(method)
@@ -1361,15 +1375,6 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 	if !isImplementationOfForward && !recoveringMethod {
 		if method.IsConstructor {
 			classType.AddConstructorOverload(method.Name.Value, methodInfo)
-			if method.IsDefault {
-				if classType.DefaultConstructor != "" {
-					a.addError(
-						"class '%s' already has default constructor '%s'; cannot declare another default constructor '%s'",
-						classType.Name, classType.DefaultConstructor, method.Name.Value)
-					return
-				}
-				classType.DefaultConstructor = method.Name.Value
-			}
 		} else {
 			classType.AddMethodOverload(method.Name.Value, methodInfo)
 			if methodInfo.HasOverloadDirective && method.Visibility == ast.VisibilityPrivate {
@@ -1378,6 +1383,9 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 				}
 				a.unusedPrivateOverloads[methodInfo] = method.Name
 			}
+		}
+		if method.IsDefault {
+			a.registerDefaultConstructor(classType, method)
 		}
 		// Store metadata for new declarations.
 		methodKey := ident.Normalize(method.Name.Value)

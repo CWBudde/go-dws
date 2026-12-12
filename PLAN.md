@@ -8,23 +8,25 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Check default constructor declarations (4.4).** In `default_constructor`,
-   the duplicate error has no position and the procedure modifier goes
-   unreported. Both errors should precede the final compile directive.
-2. **Check inherited property declarations (4.4).** In `property_promotion`,
-   distinguish an unknown name from a field and reject reduced visibility.
-   The final read should still resolve through the base class.
+1. **Check variable shadowing (4.4 and 5.2c).** Compare
+   `var_ambiguous_in_scope` with `nested_declarations`. A parameter and a
+   local in the same routine conflict. A declaration in a nested block can
+   hide an outer variable with an ambiguity hint. Preserve unused hints
+   and the printed loop values.
+2. **Check same-unit access (5.2c).** In `class_scoping1`, two visibility
+   errors prevent execution. Compare access from the defining unit,
+   an unrelated unit and a descendant before changing visibility rules.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,743 of 1,795** scored in-scope fixtures, with 52 failures
+Both runners agree on **1,749 of 1,795** scored in-scope fixtures, with 46 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 286 new passes since the trailing comma fix and no lost passes.
-The combined pass rate is 97.1%. Only LambdaFail remains below 90%.
+found 292 new passes since the trailing comma fix and no lost passes.
+The combined pass rate is 97.4%. Only LambdaFail remains below 90%.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 500 / 529 | 0 | 29 |
+| FailureScripts | 506 / 529 | 0 | 23 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | [Memory](docs/history/progress-log-2026-12.md#memory-fixture-host) | 13 / 13 | 0 | 0 |
 | LambdaFail | 1 / 6 | 5 | 5 |
@@ -35,7 +37,7 @@ LambdaFail needs all five remaining passes to reach 90%. These tests conflict
 with supported language extensions (4.5). Keep them scored while the
 compatibility policy stands. Exact diagnostic parity remains a separate goal.
 
-Of **34** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
+Of **28** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -385,6 +387,13 @@ The `open_array` and `open_array2` controls still pass.
   ([verification](docs/history/progress-log-2026-12.md)).
 - [x] Check both sides of an assignment involving untyped procedures (`assign_untyped`).
 - [x] Check `assert` and `enum_byname` argument types, positions and final punctuation stops.
+- [x] [Check class arguments passed by reference](docs/history/progress-log-2026-12.md#default-constructors-property-visibility-and-reference-arguments)
+  in `var_object`. Keep value and const widening and accept type aliases.
+- [x] Distinguish bare class properties from writable fields in
+  `passing_prop_var` and `passing_prop_var2`. Preserve the member error
+  before the argument error for both direct and method-backed readers.
+- [x] Match `lazy` assignment positions, both nested `Inc` errors and the
+  stop at a second parameter modifier.
 - [ ] ⏸️ Resolve the conflict between `lazy_func_ptr` and the lazy factory behavior
   covered in 1.3. Upstream rejects all lazy routine pointers. Applying that rule
   breaks checked factory calls, exception propagation and coalescing. Preserve
@@ -450,10 +459,13 @@ parameters and helper names used as types.
   Preserve the ambiguity hint before both duplicate-name errors.
 - [x] [Recover an anonymous class initializer](docs/history/progress-log-2026-12.md#incomplete-blocks-and-class-declarations)
   in `class_nested`. Consume the inner body before diagnosing the missing outer member.
-- [ ] Report the duplicate default at 4:26 and the invalid procedure modifier
+- [x] Report the duplicate default at 4:26 and the invalid procedure modifier
   at 10:24 in `default_constructor`. Allow a subclass to set its own default.
-- [ ] Anchor all three `property_promotion` errors on the member names.
+- [x] Anchor all three `property_promotion` errors on the member names.
   Preserve valid promotions and inherited access after a rejected demotion.
+- [ ] In `var_ambiguous_in_scope`, report duplicate names on lines 5 and 11,
+  ambiguity on lines 19 and 32, and unused variables in scope-exit order.
+  Keep the nested routine `Proc5` out of the unused-variable list.
 - [x] Check flag values and overflow at the enum element (`enum_scoped2`, `enum_flags_overflow`).
 - [x] Stop label checks for a void selector and report the error at `of` (`case_error6`).
 - [x] Diagnose procedural type calls and empty casts (`func_ptr2`, `invalid_cast` through
@@ -567,9 +579,12 @@ close `array_properties2`. See also [array appends and helper receivers](docs/hi
   in `exception_scoping`.
 - [x] Release discarded object results and finalize program variables after
   units (`clear_ref_in_constructor assignment` and `clear_ref_in_destructor`).
-- [ ] **Declarations.** Check visibility and class receivers in `class_scoping1`,
-  `class_self` and `oop`. Compare hints in `nested_declarations`
-  and `ifthenelse_optimize3`.
+- [ ] Preserve both shadowing hints in `nested_declarations` at 16:7 and
+  24:7. Check the output of both loops against the fixture.
+- [ ] Allow the same-unit member accesses in `class_scoping1` while keeping
+  its unit name warning. Guard against widening access across units.
+- [ ] Check class receivers in `class_self` and `oop`. Compare hints in
+  `ifthenelse_optimize3`.
 - [x] [Remove spurious constructor overload hints](docs/history/progress-log-2026-12.md#constructor-overrides-and-operand-diagnostics) in `inherited_constructor`
   and `new_class2`. Keep the default constructor and inherited field behavior.
 - [x] Resolve the abstract constructor override in `constructor_overload`.

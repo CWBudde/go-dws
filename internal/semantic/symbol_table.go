@@ -47,6 +47,7 @@ type Symbol struct {
 	IsOverloadSet         bool
 	IsConst               bool
 	isResourceString      bool
+	lazyParameter         bool
 	IsDeprecated          bool
 	ReadOnly              bool
 	SuppressUnusedWarning bool
@@ -350,7 +351,8 @@ func (st *SymbolTable) defineDeclaredParameter(param *ast.Parameter, typ types.T
 	if array, ok := typ.(*types.ArrayType); ok && param.IsConst && array.ElementType == types.VARIANT {
 		typ = types.ARRAY_OF_CONST
 	}
-	sym := st.DefineParameter(param.Name.Value, typ, param.Name.Pos(), readOnly)
+	sym := st.DefineParameter(param.Name.Value, typ, param.Name.Pos(), readOnly || param.IsLazy)
+	sym.lazyParameter = param.IsLazy
 	sym.openArrayParameter = declaresArrayOfConst(param.Type)
 }
 

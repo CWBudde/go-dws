@@ -589,7 +589,7 @@ func TestParameterErrors(t *testing.T) {
 		{
 			name:          "lazy and var are mutually exclusive",
 			input:         "function Test(lazy var x: Integer): Integer; begin end;",
-			errorContains: "parameter modifiers are mutually exclusive",
+			errorContains: "Name expected",
 		},
 	}
 

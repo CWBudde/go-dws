@@ -788,5 +788,5 @@ constructor TExample.CreateWithValue(AValue: Integer);
 begin
 end;
 `
-	expectError(t, input, "already has default constructor 'Create'; cannot declare another default constructor 'CreateWithValue'")
+	expectError(t, input, `Class "TExample" already has "Create" as default constructor`)
 }

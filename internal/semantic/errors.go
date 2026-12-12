@@ -83,6 +83,7 @@ const (
 	ErrorInvalidContinue   SemanticErrorType = "invalid_continue"
 	ErrorMissingReturn     SemanticErrorType = "missing_return"
 	ErrorArgumentCount     SemanticErrorType = "argument_count"
+	ErrorVarArgument       SemanticErrorType = "var_argument"
 	ErrorInheritance       SemanticErrorType = "inheritance"
 	ErrorAbstractClass     SemanticErrorType = "abstract_class"
 	ErrorInterface         SemanticErrorType = "interface"

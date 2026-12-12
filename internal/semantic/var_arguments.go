@@ -9,6 +9,18 @@ import (
 	"github.com/cwbudde/go-dws/pkg/token"
 )
 
+// classVarMismatch enforces the reverse type check in DWScript's
+// TypeCheckArguments. A callee could write any instance of the declared
+// class into the caller's slot, so a subclass slot cannot be widened.
+func classVarMismatch(actual, expected types.Type) bool {
+	want, class := types.GetUnderlyingType(expected).(*types.ClassType)
+	if !class {
+		return false
+	}
+	got, class := types.GetUnderlyingType(actual).(*types.ClassType)
+	return class && !want.Equals(got)
+}
+
 // checkVarArgument preserves the parameter's declared name and the written
 // argument's position. Constants and read-only bindings are data expressions,
 // but cannot provide writable storage to a var parameter.
@@ -16,7 +28,11 @@ func (a *Analyzer) checkVarArgument(index int, name string, arg ast.Expression, 
 	if group, ok := arg.(*ast.GroupedExpression); ok {
 		return a.checkVarArgument(index, name, group.Expression, argType, pos)
 	}
-	if a.isWritableVarArgument(arg, argType) {
+	if member, ok := arg.(*ast.MemberAccessExpression); ok && a.classPropertyVarTarget(member) {
+		// ReadPropertyWriteExpr expects an assignment here. Its recovery
+		// value has the property's type but cannot supply a variable slot.
+		a.addStructuredError(NewInvalidInstructionError(member.Member.Pos()))
+	} else if a.isWritableVarArgument(arg, argType) {
 		a.markVarArgumentWritten(arg)
 		// Passing the control variable itself by reference can rebind it.
 		// A member or index reached through that variable cannot.
@@ -27,9 +43,55 @@ func (a *Analyzer) checkVarArgument(index int, name string, arg ast.Expression, 
 		}
 		return true
 	}
-	a.addStructuredError(NewGenericError(pos,
-		fmt.Sprintf("Argument %d (%s) cannot be passed as Var-parameter", index, name)))
+	a.addStructuredError(&SemanticError{
+		Type:          ErrorVarArgument,
+		Message:       fmt.Sprintf("Argument %d (%s) cannot be passed as Var-parameter", index, name),
+		Pos:           pos,
+		Severity:      SeverityError,
+		AfterChildren: true,
+	})
 	return false
+}
+
+// classPropertyVarTarget distinguishes a bare class property from a field
+// or a property used as the receiver of another access. Callable properties
+// follow the ordinary read path in ReadPropertyWriteExpr.
+func (a *Analyzer) classPropertyVarTarget(expr *ast.MemberAccessExpression) bool {
+	receiver := a.implicitCallTypePreview(expr.Object, a.semanticInfo.GetResolvedType(expr.Object))
+	class, _ := propertyIndexClassReceiver(receiver)
+	if class == nil {
+		return false
+	}
+	prop := visibleClassProperty(class, expr.Member.Value)
+	if prop == nil {
+		return false
+	}
+	_, callable := types.GetUnderlyingType(prop.Type).(*types.FunctionType)
+	return !callable && !a.constructedVarReceiver(expr.Object)
+}
+
+// constructedVarReceiver preserves go-dws's captured property references on
+// fresh instances. The evaluator binds this receiver once for read and write.
+func (a *Analyzer) constructedVarReceiver(receiver ast.Expression) bool {
+	var owner ast.Expression
+	var name string
+	switch expr := receiver.(type) {
+	case *ast.NewExpression:
+		return true
+	case *ast.GroupedExpression:
+		return a.constructedVarReceiver(expr.Expression)
+	case *ast.CallExpression:
+		return a.constructedVarReceiver(expr.Function)
+	case *ast.MemberAccessExpression:
+		owner, name = expr.Object, expr.Member.Value
+	case *ast.MethodCallExpression:
+		owner, name = expr.Object, expr.Method.Value
+	default:
+		return false
+	}
+	class, _ := propertyIndexClassReceiver(a.semanticInfo.GetResolvedType(owner))
+	_, constructor := class.GetConstructor(name)
+	return constructor
 }
 
 func (a *Analyzer) isWritableVarArgument(arg ast.Expression, argType types.Type) bool {
