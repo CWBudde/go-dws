@@ -1496,3 +1496,113 @@ were lost. The totals are 1,779/1,795 in scope and 1,779/2,014 overall.
 The full suite passed with `go test -timeout 25m ./...`. Targeted race tests,
 vet on the selected packages and changed-line lint passed. The generated
 visitor matched the checked-in file.
+
+### Dispatch measurement
+
+For PLAN §5.3, the Go and CLI reports at `5aabaa71` agreed on 16 failing
+in-scope files. None declared overloads. Only `FailureScripts/static_methods`
+declared a record. Its members are an Integer field and two procedures.
+No failing script calls a record function pointer or a record method named
+`Ord`. The control in [ord_test.go](../../internal/frontend/ord_test.go) checks
+a Float argument accepted by a record's own method.
+
+The [pinned call reader](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L7669-L7700)
+passes nil as the expected signature for an ordinary call. A routine reference
+can supply an expected parameter list. [ResolveOverload](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L7340-L7496)
+ranks argument conversions, checks omitted defaults and favors deeper methods
+on equal distance. A remaining tie produces a hint. There is no result-type
+tie-break to implement. `OverloadsFail/overload_simple` still checks ambiguous
+declarations. Both dispatch proposals are parked.
+
+### Default and writable argument probes
+
+The following PLAN §1.7 measurements used the CLI built from `5aabaa71`.
+
+- Declare `function ReadIt(x: Integer = D): Integer` with global `D = 7`.
+  Use an Integer helper or an interface implemented by a method returning
+  `x` without its own default. Call from a procedure declaring `D = 42`.
+  Repeat with literal 7, with an empty child interface and with an empty
+  child helper. All eight omitted calls report `More arguments expected`.
+  All eight calls supplying 9 print 9. Both [helper](../../internal/semantic/analyze_helpers.go)
+  and [interface](../../internal/semantic/analyze_interfaces.go) signature
+  builders omit defaults. The [upstream checker](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompilerUtils.pas#L664-L673)
+  supplies a typed constant from the declared parameter.
+- Call `Take(var x: Integer)` with body `Inc(x)` on `const n = 3` and
+  `var n := 3`. Ordinary routines reject the constant. An instance method,
+  a constructor, bound and explicit Integer helpers and a procedure pointer
+  all print 4 for both bindings. A derived method calling `inherited Take(n)`
+  prints 3 for both. [checkVarArgument](../../internal/semantic/var_arguments.go)
+  checks storage in regular calls. A syntactic lvalue check alone misses constants.
+- With Boolean in place of Integer, `obj.Take(n)` on a class reports argument
+  0 at the argument. On an Integer helper it reports argument 1 at `Take`,
+  moving to the second argument when present. Explicit `H.Take(obj, n)`
+  reports argument 1 at `n`. The [upstream argument loop](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompilerUtils.pas#L683-L728)
+  indexes written positions by parameter number and falls back to the call.
+- With `F = function: Integer`, `Take(var v: F)` rejects `Take(@Get)` in
+  go-dws. In the pinned compiler [ReadAt](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L11828-L11855)
+  reads a routine reference. [TFuncRefExpr](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsExprs.pas#L1101-L1123)
+  inherits [writable data](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsExprs.pas#L4416-L4419)
+  and [allocates one temporary slot](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsExprs.pas#L5751-L5755).
+  The default compiler options matter here. A variables-only option adds
+  an extra restriction. The Go evaluator needs a per-call reference before
+  relaxing the existing [rejection test](../../internal/frontend/var_argument_diagnostics_test.go).
+
+### Variant conversions, equality and nil accessors
+
+Commit `b321f259` closes the final four active PLAN §5.2c cases.
+
+- `variants_casts` accepts a decimal comma or point when a Variant supplies
+  a Float argument. A Null Variant supplies numeric zero. The caller retains
+  its original value. Mixed and repeated separators raise catchable errors.
+- `variants_is_bool` treats Null as false. String concatenation precedes
+  numeric promotion when a Variant contains a Float, in either operand order.
+- `variants_strict` compares values for `=` and `==`. For `===`, compare
+  the stored types before comparing the values. Enum and integer subrange
+  payloads use the integer representation. Each operand runs once.
+- `ifthenelse_optimize2` executes nonvirtual indexed getters and scalar
+  setters with nil Self. Tests cover named and default properties, evaluation
+  order, field dereferences in accessor bodies and virtual dispatch.
+
+SimpleScripts reached 440/443. Three documented execution divergences and
+nine compile-only cases remain scored. Both runners agree on 1,783/1,795
+in scope, with no lost passes. The full corpus stands at 1,783/2,014.
+
+### Member call measurement and inherited class methods
+
+PLAN §1.6 covered the following call contexts through the CLI.
+
+- A search for both `helper` and `overload` in the fixture Pascal files
+  found four scripts and a host unit with unrelated examples. The
+  `array_helper` and `class_function_overload` sets differ by arity.
+  `helper_as_overload` selects vector or scalar addition.
+  `helper_overload_error` checks declaration order. None mixes receiver
+  roles within one overload set or distinguishes inherited owners, Variant
+  rankings, ties or common argument expectations. The existing
+  [Go controls](../../internal/interp/helper_overload_execution_compiled_test.go)
+  for `helper(H)` cover a go-dws extension. Inheritance of the target class
+  is separate. Retain the [measured policy](../architecture/helper-overload-measurement-2026-10.md).
+- With `function ReadIt(v: Integer): Integer`, `obj.ReadIt(2)` returns 2
+  for both a record and an interface. `PrintLn(obj.ReadIt)` fails at
+  runtime for the record and prints a bound method for the interface.
+  Both reject `(obj.ReadIt)(2)` and `(obj.ReadIt)(True)` with `Not a method`.
+  Two multiline Boolean child mismatches precede the outer excess-argument
+  diagnostic in source order. A bare excess `obj.ReadIt` produces only
+  the outer error. Verify the reference behavior before changing recovery.
+- A recursive `ReadIt(v-1)` within the function body reaches its base case
+  for a record. In a class the analyzer calls `ReadIt` a nonfunction.
+  Conversely a local Integer named `Take` blocks `Take(2)` in a class and
+  falls through to the record method in a record.
+- A class helper for `T` handles a class reference's `meta.Echo(2)`. A
+  helper declared for `M = class of T` reports `Class method or constructor
+  expected`. An inherited constructor with default 7 prints 7, 7 and 8 for
+  `C.Create`, `C.Create()` and `C.Create(8)` through two empty subclasses.
+- Calling `B.Run` directly reached `A.Run`, but calling the same override
+  through grandchild `C` recursed until the configured limit. Both
+  `inherited` and `inherited Run` now search above the declaring class B (commit `50907a50`).
+  [The regression test](../../internal/interp/inherited_class_type_test.go)
+  checks both call forms and both dynamic receivers.
+
+The combined changes passed `go test -timeout 25m ./...`, targeted race
+tests, the complete fixture test under the race detector, vet on affected
+packages and changed-line lint. Repeated comparisons agreed on all
+remaining failures across the 41 in-scope suites.

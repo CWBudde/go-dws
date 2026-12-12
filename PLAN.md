@@ -8,19 +8,20 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Check numeric Variant conversions (5.2c).** In `variants_casts`,
-   `FloatToStr(v)` accepts `'123.5'` but stops on `'12,35'` at 42:9.
-   Keep the conversion local to Variants and verify the final two zeros.
-2. **Check Variant truth tests and string concatenation (5.2c).** In
-   `variants_is_bool`, Null already gives the wrong result before the first
-   Float stops execution. Test those paths independently.
+1. **Protect constants passed by reference (1.7).** The
+   [call probes](docs/history/progress-log-2026-12.md#default-and-writable-argument-probes)
+   show that `obj.Take(n)` can change `const n = 3` to 4. Start with the
+   instance method and constructor paths. Keep the mutable variable control.
+2. **Restore inherited writes (1.7).** A base method receiving `var x`
+   increments its local copy. Preserve the reference in `inherited Take(n)`.
+   Then address helpers, procedure pointers and omitted arguments.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,779 of 1,795** scored in-scope fixtures, with 16 failures
+Both runners agree on **1,783 of 1,795** scored in-scope fixtures, with 12 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 322 new passes since the trailing comma fix and no lost passes.
-The combined pass rate is 99.1%. Only LambdaFail remains below 90%.
+found 326 new passes since the trailing comma fix and no lost passes.
+The combined pass rate is 99.3%. Only LambdaFail remains below 90%.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
@@ -29,7 +30,7 @@ The combined pass rate is 99.1%. Only LambdaFail remains below 90%.
 | [Memory](docs/history/progress-log-2026-12.md#memory-fixture-host) | 13 / 13 | 0 | 0 |
 | LambdaFail | 1 / 6 | 5 | 5 |
 | ArrayPass | 115 / 115 | 0 | 0 |
-| SimpleScripts | 436 / 443 | 0 | 7 |
+| SimpleScripts | 440 / 443 | 0 | 3 |
 
 LambdaFail needs all five remaining passes to reach 90%. These tests conflict
 with supported language extensions (4.5). Keep them scored while the
@@ -39,7 +40,8 @@ Of **9** compile-only failures, 3 differ by one line and 4 produce no diagnostic
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 All nine remaining compile-only cases are tracked as compatibility decisions
-in 2.1, 4.2, 4.4 and 4.5. Keep them scored while working on execution.
+in 2.1, 4.2, 4.4 and 4.5. The three execution failures are tracked in 5.2c.
+Keep all twelve scored while working on the measured call failures.
 
 ### v1.0 goals and completion rules
 
@@ -198,7 +200,7 @@ Pin complete diagnostic lists through `frontend.Compile`, including recovery typ
     preserve the existing overload-candidate policy (see the October progress log).
   - [x] Distinguish bare invocation from routine references, including grouped helper callees;
     preserve receiver capture and selected reference declarations (66 compile cases, 13 run cases).
-- [ ] Helper overload selection.
+- [x] Helper overload selection and measurement.
   - [x] Measure candidate selection independently from selected-signature argument checking
     ([pinned-source audit](docs/architecture/helper-overload-measurement-2026-10.md)).
   - [x] Honor a lone `overload` declaration and anchor failed matches at the member;
@@ -214,20 +216,26 @@ Pin complete diagnostic lists through `frontend.Compile`, including recovery typ
     storage owner; retain local-name hiding for the parent-helper extension.
   - [x] Capture lexical helper-body and function-helper declaration identity, including
     shared helper labels and strict aliases; retain first-helper precedence within a target.
-  - [ ] ⚠️ Find upstream cases that distinguish receiver ownership, ties, Variant
-    ranking or common argument expectations in mixed and inherited overload sets.
-    Separate target-class inheritance from the parent-helper extension.
+  - [x] [Audit the four helper overload fixtures](docs/history/progress-log-2026-12.md#member-call-measurement-and-inherited-class-methods).
+    None distinguishes mixed receiver roles, inheritance, Variant ranking or
+    common argument expectations. Keep the existing policy until one does.
 - [x] Import public helpers in declaration order. Preserve the declared type and
   folded value of helper constants (`BuildScripts/helper_test4`, 5.2a).
   [Visibility controls](docs/history/progress-log-2026-12.md) cover private,
   transitive and later imports.
-- [ ] ⚠️ Measure remaining call contexts before extending argument checking.
-  - Check metaclass helper targets, bare and grouped record/interface calls and
-    lexical noncallable shadows against existing Result-alias behavior.
-  - Check multiline child error order and excess implicit calls before outer errors.
-  - Separate unnamed inherited calls from the lexical-parent issue in inherited
-    class methods on grandchildren. Check synthetic parameterless constructors
-    against inherited constructors with defaults.
+- [x] [Measure remaining call contexts](docs/history/progress-log-2026-12.md#member-call-measurement-and-inherited-class-methods).
+  Preserve multiline child order and inherited constructor defaults.
+- [x] Resolve named and unnamed inherited class methods from the declaring
+  class's parent. Preserve the grandchild as Self in the ancestor.
+- [ ] Distinguish an implicit recursive instance method call from a local
+  noncallable shadow. Match the record Result alias control and prevent
+  a record method from hiding a local variable at a call site.
+- [ ] Compare the pinned argument reader with bare and grouped record and
+  interface calls. A missing argument currently reaches execution for a
+  bare method and a grouped call fails before its arguments are checked.
+  Include an excess bare method argument in the recovery checks.
+- [ ] Check the upstream receiver rules for a helper targeting `class of T`.
+  An ordinary helper for `T` can already serve a class reference.
 - [x] Match member and method errors for class variables, enum names and aliases,
   string pseudo-members and a class property using an instance method
   (`class_var_scope1`, `enums`, `enums_alias`, `string_builtin_methods1`, `class_property3`).
@@ -249,12 +257,25 @@ Declaration-validation prerequisites live in 1.5; call diagnostic context lives 
 - [x] Regular var arguments and Self recovery ([#452](https://github.com/CWBudde/go-dws/pull/452)).
   - [x] Close `passing_const_var`, `passing_const_var2`, `const_param2`, and `self_not_writable`.
   - [x] Validate `Inc`/`Dec` argument zero and retain mutable field/array/property/JSON storage.
-- [ ] ⚠️ Identify calls missing helper or interface defaults. Trace the signature
-  through inheritance and check omitted arguments against declaration scope.
-- [ ] ⚠️ Compare var checks and receiver-shifted anchors across methods, inherited
-  calls, constructors, helpers and function pointers. Preserve read-only bindings.
-- [ ] ⚠️ Establish upstream writable routine-reference behavior and required runtime
-  slots before changing the rejection of `@Routine`.
+- [x] [Measure defaults, writable arguments and routine references](docs/history/progress-log-2026-12.md#default-and-writable-argument-probes)
+  in direct and inherited calls. The following cases have reproducible failures.
+- [ ] Reject constants passed to `Take(var x: Integer)` in instance methods and
+  constructors. Preserve writes through a variable and the argument's position.
+- [ ] Apply the same storage check to bound and explicit helper calls. Account
+  for Self in the argument number and diagnostic position.
+- [ ] Check writable arguments through procedure pointers. Retain the parameter
+  name and zero-based index for the error.
+- [ ] Reject read-only arguments in `inherited Take(n)` and pass a reference
+  for a mutable `n`. Verify that incrementing 3 in the base method leaves 4.
+- [ ] Preserve defaults on helper signatures through lookup, including parent
+  helpers. Resolve an omitted constant at declaration scope.
+- [ ] Preserve defaults on interface signatures through interface inheritance.
+  Use the interface default even if the implementing class has none. For both
+  kinds of defaults verify 7 with a caller-local 42 and 9 with an explicit argument.
+- [ ] For an explicit `@Routine` passed by reference to a compatible routine
+  parameter, allocate one writable temporary per invocation. Verify that
+  rebinding it does not change the original routine or another invocation.
+  Keep variable arguments bound to their caller's slot.
 
 ### 1.8 Statements and remaining diagnostic vocabulary — completed 2026-12-12
 
@@ -594,8 +615,9 @@ its checkbox at zero failures. Reuse earlier fixes before adding suite-specific 
 
 ### 5.1 Triage — completed 2026-12-12
 
-The CLI comparison below groups the first observed mismatches across the three
-remaining execution suites. Recheck full output after the first fix.
+Both runners now agree on all remaining execution failures. Only the three
+documented SimpleScripts divergences remain. Use the commands below to
+verify each batch against the same fixture names.
 
 ### 5.2a BuildScripts — completed 2026-12-12
 
@@ -609,76 +631,13 @@ Both runners pass all 115 fixtures. [Grouped assignment targets and indexed
 getters](docs/history/progress-log-2026-12.md#property-writers-and-grouped-receivers)
 close `array_properties2`. See also [array appends and helper receivers](docs/history/progress-log-2026-12.md#array-appends-and-helper-receivers).
 
-### 5.2c SimpleScripts — 7 failures
+### 5.2c SimpleScripts — active fixes completed 2026-12-12
 
-- [x] Preserve the blank line in `print_multi_args` and allow `Index` as a loop variable
-  in `static_class_array`.
-- [x] [Register `EDelphi` and preserve handler scope](docs/history/progress-log-2026-12.md#exception-scope-and-object-lifetimes)
-  in `exception_scoping`.
-- [x] Release discarded object results and finalize program variables after
-  units (`clear_ref_in_constructor assignment` and `clear_ref_in_destructor`).
-- [x] Preserve both shadowing hints in `nested_declarations` at 16:7 and
-  24:7. Check the output of both loops against the fixture.
-- [x] Allow the same-unit member accesses in `class_scoping1` while keeping
-  its unit name warning. Guard against widening access across units.
-- [x] [Preserve class receivers](docs/history/progress-log-2026-12.md#block-scope-class-receivers-and-casts)
-  in `class_self`. Pass the dynamic class to virtual calls through `Self`.
-- [x] Bind abbreviated method implementations to their declared parameters
-  and check inherited calls in `oop`.
-- [x] Keep both ambiguity hints in `ifthenelse_optimize3`. Restore the outer
-  constant after each branch and verify every printed value.
-- [x] Warn on unrelated `is` operands in `oop_is_as`. Catch failed `as` casts
-  at runtime and preserve nonvirtual calls through the cast's static type.
-- [x] [Remove spurious constructor overload hints](docs/history/progress-log-2026-12.md#constructor-overrides-and-operand-diagnostics) in `inherited_constructor`
-  and `new_class2`. Keep the default constructor and inherited field behavior.
-- [x] Resolve the abstract constructor override in `constructor_overload`.
-  Preserve the virtual overlap warning and overload hint on separate declarations.
-- [x] [Preserve constructor receivers](docs/history/progress-log-2026-12.md#ordinal-values-fields-and-constructor-receivers)
-  in `virtual_constructor` and `virtual_constructor2`. Accept `nil_meta_parameter` (5.2b).
-- [x] Assign fields and properties through a grouped cast in `property_of_as` (5.2b).
-- [x] [Resolve class storage and virtual accessors](docs/history/progress-log-2026-12.md#class-storage-property-recovery-and-casts)
-  in `class_const_as_prop`, `class_var_as_prop` and `class_property`.
-- [x] [Resolve `TSub.Prop`](docs/history/progress-log-2026-12.md#property-lookup-and-string-parameters) as a method when it hides the base property.
-  Preserve reads through base references and casts in `method_with_name_of_prop`.
-- [x] Resolve the implicit setter in `var_param_rec_method`. The two
-  assignments should print 12 and 24.
-- [x] Check default property lookup in `property_sub_default`.
-- [x] Preserve the bound receiver when assigning a parameterless method to a
-  callable property (`func_ptr_field_no_param`). Invoke factories exactly once.
-- [x] [Invoke constructors with default arguments](docs/history/progress-log-2026-12.md#declarations-implicit-calls-and-operators)
-  before member access in `default_parameters`. Evaluate the receiver once.
-- [x] Pass the result of `Test1` to `StrToInt` in `exception_nested_call2`.
-  Preserve the exception at 3:32 and both caller frames. SimpleScripts
-  disables symbol dictionary hints, including the unused result hint.
-- [x] In `func_ptr_property`, end the variable block before the assignment
-  at 31:1. Keep the casing hint at 33:7 and both lines of event output.
-- [x] [Fold `Trunc`](docs/history/progress-log-2026-12.md#constant-rounding-loop-variables-and-defined) for constant numeric arguments in `consts_expr`.
-  Preserve the neighboring `Round` call and reject nonconstant arguments.
-- [x] Check adjacent unary and binary signs in `plus_plus_minus_minus`.
-  Match all four ambiguity warnings and keep spaced signs unambiguous.
-- [ ] Trace nonvirtual property access on a nil receiver in
-  `ifthenelse_optimize2`. Parsing succeeds. Execution stops at the indexed
-  getter in `t.P[1].S` at 16:3, before the setter runs.
-- [x] Distinguish runtime `Defined`, final `ConditionalDefined` and point-of-use
-  `{$IF Defined(...)}` in `defined`.
-- [x] Resolve Integer `Low` and `High` by type in `for_step_overflow`. Verify
-  all 42 iterations and leave the operand unevaluated.
-- [x] Unwrap Variant values in `ord` and round floating-point payloads.
-- [x] Convert numeric Variants at String parameter boundaries in `params_autocast`.
-  Keep the original argument numeric for the caller.
-- [ ] Accept both decimal separators in numeric Variant conversions in
-  `variants_casts`. Check `IntToStr` for Null and False and reject malformed input.
-- [ ] In `variants_is_bool`, make `Null is False` true. Check Undefined, zero,
-  nonzero numbers and strings. Preserve the Float labels at 18:23 when
-  concatenating a String with a numeric Variant.
-- [ ] Distinguish `=`, `==` and `===` in `variants_strict`. Check tokenization,
-  semantic analysis and evaluation for Integer, Float and String pairs,
-  including all three self-comparisons.
-- [x] In `class_operator3`, check `Field+=str[i]` at 15:7. The first call
-  should print `12`. The string and empty calls should both print `12abc`.
-- [x] Resolve named enum bounds in `const_array4` (5.2b).
-- Also counted here are three [known divergences](docs/decisions/known-divergences.md)
-  (`for_in_str`, `for_in_str2`, `SimpleScripts/include_expr`). Keep those three parked.
+Both runners pass 440 of 443. The [last four fixes](docs/history/progress-log-2026-12.md#variant-conversions-equality-and-nil-accessors)
+cover `variants_casts`, `variants_is_bool`, `variants_strict` and
+`ifthenelse_optimize2`. The [known divergences](docs/decisions/known-divergences.md#fixtures-that-cannot-pass-as-written)
+remain scored. Keep `for_in_str` and `for_in_str2` parked under the string
+encoding decision. Revisit `include_expr` if the harness normalizes paths.
 
 ### 5.2d Memory — complete
 
@@ -686,17 +645,13 @@ close `array_properties2`. See also [array appends and helper receivers](docs/hi
 The shared host covers external object lifetimes and throwing constructors.
 The gate compares script output independently of GC timing and Delphi leak counters.
 
-### 5.3 Measurement before dispatch changes
+### 5.3 Dispatch measurement — completed 2026-12-12
 
-- [ ] ⚠️ Find a failing call where an expected type breaks an argument-ranking tie.
-  Keep the passing ambiguity test `OverloadsFail/overload_simple` (3.3). Return type is outside
-  `types.SignaturesEqual`. If upstream evidence requires a tie-break, record the
-  chosen declaration in `ast.SemanticInfo` for checked execution. Verify the evaluator
-  executes that declaration, since `ResolveOverloadMultiple` has no expected-type input.
-- [ ] ⚠️ Locate corpus failures for direct record function-pointer calls (`R.Stored()`,
-  `R.Factory()`) and record methods shadowing `Ord`. The Variant case in
-  `SimpleScripts/ord` passes independently. Keep the record method control
-  in [ord_test.go](internal/frontend/ord_test.go).
+The [dispatch audit](docs/history/progress-log-2026-12.md#dispatch-measurement)
+found no remaining in-scope failure involving a record callable field, a record
+method shadowing `Ord` or overload selection by result type. The pinned compiler
+uses an expected routine signature when taking a reference. Ordinary calls rank
+arguments without a result-type tie-break. Reopen on a named failure.
 
 ---
 

@@ -133,6 +133,12 @@ A numeric Variant passed to a String value or `const` parameter converts
 to text for the call. For a Variant containing 2, `s + s` inside the routine
 produces `'22'`. The caller's Variant still adds numerically.
 
+A Variant supplying a Float argument accepts decimal text with a point or
+comma. For example, `FloatToStr(v)` prints `12.35` when `v` contains
+`'12,35'`. Mixed separators raise a conversion error. A Null Variant
+converts to zero for Integer and Float arguments and tests as False.
+Adding a string to a Variant containing a Float concatenates their text.
+
 Overloads must differ in their parameters. Changing only the return type
 makes a declaration ambiguous. Neither a procedure call without a result nor
 a procedure address matches a Variant overload. Use a typed procedure
@@ -227,9 +233,14 @@ Adjacent signs `++` and `--` produce an ambiguity warning. Both act as
 unary plus before an operand or as addition between operands. They leave
 the operands unchanged. Write `a + +b` or `a - -b` for separate signs.
 
+For two Variants, `=` and `==` compare values with conversions. Strict
+equality (`===`) checks the stored types too. A Variant holding Integer 1
+compares equal to one holding Float 1.0, but strict equality returns False.
+Two ordinary operands of different numeric types are invalid with `===`.
+
 #### Operators
 - Arithmetic: `+`, `-`, `*`, `/`, `div`, `mod`, `**` (power)
-- Comparison: `=`, `<>`, `<`, `<=`, `>`, `>=`
+- Comparison: `=`, `==`, `===`, `<>`, `<`, `<=`, `>`, `>=`
 - Logical: `and`, `or`, `xor`, `not`, `implies`
 - Bitwise: `shl`, `shr`, `and`, `or`, `xor`
 - String: `+` (concatenation)
@@ -276,7 +287,6 @@ compiled type information.
 - ⏸️ `Int64` (only Integer/32-bit)
 - ⏸️ `Char` (use single-char String)
 - ⏸️ `Byte` (could map to uint8)
-- ⏸️ `Variant` type
 - ⏸️ `Currency` type
 - ⏸️ Pointer types
 
@@ -603,7 +613,10 @@ introduces a flag enumeration.
 - Method override: `procedure Foo; override;`
   A bare `inherited` calls the overridden method. Calling an abstract
   ancestor method is an error. For an explicit `inherited ClassType`,
-  the result identifies the dynamic class of the receiver.
+  the result identifies the dynamic class of the receiver. If `C` inherits
+  `B.Run` and `B` overrides `A.Run`, calling `C.Run` enters `B.Run`.
+  Both `inherited` and `inherited Run` there reach `A.Run` with `C` as
+  the class receiver.
 - `reintroduce` keyword
 - Static fields: `class var FCount: Integer;`
 - Class methods such as `class function GetCount: Integer;` can also be declared `static`.
@@ -698,8 +711,9 @@ failed property reads, right-hand sides, and compound operations skip the write.
 - Inside a record method, `Prop := value` uses the record's setter unless a
   local declaration shadows the property.
 - For `outer.Sub[key] := value`, the receiver is evaluated once before the
-  index and value. A nonvirtual indexed setter can run with nil `Self` if
-  it does not touch instance data. A virtual setter requires an instance.
+  index and value. A nonvirtual indexed getter or method-backed setter
+  can run with nil `Self`. Accessing an instance field inside the method
+  raises an error. Virtual accessors require an instance.
 - Checked reads of reintroduced properties accept empty parentheses in
   `obj.Prop()`, `Prop()` and `inherited Prop()`. For an indexed property,
   `obj.Prop()[i, j]` supplies both arguments to the getter. A subsequent
