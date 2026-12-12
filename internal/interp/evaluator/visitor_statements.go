@@ -599,6 +599,13 @@ func (e *Evaluator) VisitBlockStatement(node *ast.BlockStatement, ctx *Execution
 		return &runtime.NilValue{}
 	}
 
+	// Lifecycle sections run directly in the unit scope. Routine bodies
+	// already have a call frame containing their parameters and locals.
+	if node.Token.Type == token.INITIALIZATION || node.Token.Type == token.FINALIZATION {
+		defer ctx.SetEnv(ctx.Env())
+		ctx.SetEnv(ctx.UnitEnv(node))
+	}
+
 	var result Value
 
 	for _, stmt := range node.Statements {

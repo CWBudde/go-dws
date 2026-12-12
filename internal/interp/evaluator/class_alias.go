@@ -1,10 +1,29 @@
 package evaluator
 
 import (
+	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
+
+// classRegistryKey keeps private classes distinct without changing ClassName.
+// The separator cannot occur in a source identifier or a dotted unit name.
+func classRegistryKey(unit, name string) string {
+	if unit == "" {
+		return name
+	}
+	return unit + "#" + name
+}
+
+func (e *Evaluator) lookupVisibleClass(name string, ctx *ExecutionContext) runtime.IClassInfo {
+	if unit := ctx.CurrentUnit(); unit != "" {
+		if class := e.typeSystem.LookupClass(classRegistryKey(unit, name)); class != nil {
+			return class
+		}
+	}
+	return e.typeSystem.LookupClass(name)
+}
 
 // resolveParentClass resolves a class declaration's ancestor: the named parent,
 // or the implicit TObject when none is named. It returns the runtime class, the
@@ -32,7 +51,7 @@ func (e *Evaluator) resolveParentClass(
 			name = resolved.Name
 		}
 	}
-	parent := e.typeSystem.LookupClass(name)
+	parent := e.lookupVisibleClass(name, ctx)
 	if parent == nil {
 		// The parent may be named through an alias (`type TMyControl =
 		// TObject;`), which the class registry does not carry. Resolve the

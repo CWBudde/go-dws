@@ -171,3 +171,78 @@ end.`
 func TestEngine_UnitRoutineVisibility(t *testing.T) {
 	testBuildDrivers(t, "scope_to_main", "scope_to_unit")
 }
+
+func TestEngine_UnitPrivateStorage(t *testing.T) {
+	testBuildDrivers(t, "implem_variable")
+	dir := t.TempDir()
+	for name, source := range map[string]string{
+		"First.pas": `unit First; interface
+type TCounter = class
+  procedure Advance;
+  class procedure Show;
+end;
+function Take(delta: Integer): Integer;
+implementation
+var counter := 1;
+procedure TCounter.Advance; begin Inc(counter); end;
+class procedure TCounter.Show; begin PrintLn(counter); end;
+function Take(delta: Integer): Integer;
+begin counter += delta; Result := counter; end;
+initialization Inc(counter);
+finalization PrintLn(counter);
+end.`,
+		"Second.pas": `unit Second; interface
+function Next: Integer;
+implementation
+var counter := 10;
+function Next: Integer;
+begin Inc(counter); Result := counter; end;
+end.`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out bytes.Buffer
+	engine, err := New(WithUnitSearchPaths(dir), WithOutput(&out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, err := engine.Compile(`uses First, Second;
+procedure Probe(counter: Integer);
+begin PrintLn(First.Take(3)); PrintLn(Next); PrintLn(counter); end;
+var counter := 20;
+Probe(40); TCounter.Create.Advance; TCounter.Show; PrintLn(Second.Next()); PrintLn(Take(2)); PrintLn(counter);`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "5\n11\n40\n6\n12\n8\n20\n8\n"
+	for range 2 {
+		out.Reset()
+		result, err := engine.Run(program)
+		if err != nil || !result.Success || out.String() != want {
+			t.Fatalf("result %v error %v got %q want %q", result, err, out.String(), want)
+		}
+	}
+}
+
+func TestEngine_UnitPrivateClass(t *testing.T) {
+	testBuildDrivers(t, "scope_class")
+}
+
+func TestEngine_UnitPartialClass(t *testing.T) {
+	testBuildDrivers(t, "partial_class")
+
+	// Merely importing the class does not publish it.
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "Facade.pas"), []byte("unit Facade; interface uses PartialA; implementation end."), 0600); err != nil {
+		t.Fatal(err)
+	}
+	engine, err := New(WithUnitSearchPaths(dir, filepath.Join("..", "..", "testdata", "fixtures", "BuildScripts")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := engine.Compile("uses Facade; var t := new TTest;"); err == nil || !strings.Contains(err.Error(), `Unknown name "TTest"`) {
+		t.Fatalf("expected a hidden transitive class, got %v", err)
+	}
+}

@@ -21,7 +21,8 @@ type Environment struct {
 	// in accordance with DWScript semantics.
 	store *ident.Map[Value]
 	// outer references the enclosing (parent) environment for nested scopes
-	outer *Environment
+	outer       *Environment
+	privateUnit string
 }
 
 // NewEnvironment creates a new root-level environment with no outer scope.
@@ -45,6 +46,16 @@ func NewEnclosedEnvironment(outer *Environment) *Environment {
 		outer: outer,
 	}
 }
+
+// NewUnitEnvironment creates the private declaration scope of an explicit implementation.
+func NewUnitEnvironment(outer *Environment, unit string) *Environment {
+	env := NewEnclosedEnvironment(outer)
+	env.privateUnit = unit
+	return env
+}
+
+// PrivateUnit returns the unit owning this declaration scope, if any.
+func (e *Environment) PrivateUnit() string { return e.privateUnit }
 
 // NewEnclosed creates a new enclosed environment. This breaks the circular import dependency
 // and allows the evaluator package to create proper scopes without importing interp.

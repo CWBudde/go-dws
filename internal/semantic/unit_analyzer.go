@@ -177,6 +177,14 @@ func (a *Analyzer) analyzeUnitPublicSection(
 func (a *Analyzer) publishUnitSymbols(unit *ast.UnitDeclaration, exports *SymbolTable, beforeTypes map[string]types.Type) {
 	exports.exportedTypes = make(map[string]types.Type)
 	for name, typ := range a.typeRegistry.AllTypes() {
+		// A partial continuation reuses the imported class descriptor. Publish
+		// it only when this interface declares its own part of the class.
+		if class, ok := typ.(*types.ClassType); ok && class.IsPartial {
+			if local, found := exports.declarations.find(name); found && local.Type == class {
+				exports.exportedTypes[name] = class
+				continue
+			}
+		}
 		if descriptor, ok := a.typeRegistry.ResolveDescriptor(name); ok && descriptor.importedFrom == "" {
 			if _, existed := beforeTypes[name]; !existed {
 				exports.exportedTypes[name] = typ

@@ -1077,7 +1077,7 @@ func (e *Evaluator) resolveNewMetaclass(node *ast.NewExpression, ctx *ExecutionC
 
 	case node.ClassName != nil:
 		name := node.ClassName.Value
-		if e.typeSystem.LookupClass(name) != nil {
+		if e.lookupVisibleClass(name, ctx) != nil {
 			return nil, "", false, false, nil // ordinary class name — normal path
 		}
 		if v, ok := ctx.Env().Get(name); ok {
@@ -1246,7 +1246,7 @@ func (e *Evaluator) VisitNewExpression(node *ast.NewExpression, ctx *ExecutionCo
 
 	// Look up class in type system (unless a metaclass reference already resolved it)
 	if classInfoAny == nil {
-		classInfoAny = e.typeSystem.LookupClass(className)
+		classInfoAny = e.lookupVisibleClass(className, ctx)
 	}
 	if classInfoAny == nil {
 		if recordTypeRaw := e.typeSystem.LookupRecord(className); recordTypeRaw != nil {

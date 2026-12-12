@@ -25,10 +25,10 @@ func (e *Evaluator) executeObjectMethodDirect(
 	method := callable.Declaration
 
 	if method.IsClassMethod {
-		if classVal, err := e.typeSystem.CreateClassValue(classInfo.GetName()); err == nil && classVal != nil {
-			if classMeta, ok := classVal.(ClassMetaValue); ok {
-				return e.executeClassMethodDirect(classMeta, method, args, node, ctx)
-			}
+		// The receiver already identifies the class. Looking it up by its
+		// display name can select a different unit's class.
+		if concrete, ok := classInfo.(*runtime.ClassInfo); ok {
+			return e.executeClassMethodDirect(&runtime.ClassValue{ClassInfo: concrete}, method, args, node, ctx)
 		}
 		return e.newError(node, "class method execution requires runtime class value")
 	}
@@ -51,7 +51,7 @@ func (e *Evaluator) executeMethodWithClassInfo(
 	if method == nil {
 		return e.newError(nil, "method has no executable declaration")
 	}
-	ctx.PushEnv()
+	ctx.PushEnvWithParent(ctx.UnitEnv(method.Body))
 	defer ctx.PopEnv()
 
 	ctx.Env().Define("Self", self)
@@ -59,10 +59,8 @@ func (e *Evaluator) executeMethodWithClassInfo(
 	if defining := definingClassOf(classInfo, method); defining != nil {
 		ctx.Env().Define("__CurrentMethodClass__", &runtime.StringValue{Value: defining.GetName()})
 	}
-	if classVal, err := e.typeSystem.CreateClassValue(classInfo.GetName()); err == nil && classVal != nil {
-		if classMeta, ok := classVal.(ClassMetaValue); ok {
-			ctx.Env().Define("__CurrentClass__", classMeta)
-		}
+	if concrete, ok := classInfo.(*runtime.ClassInfo); ok {
+		ctx.Env().Define("__CurrentClass__", &runtime.ClassValue{ClassInfo: concrete})
 	}
 	e.bindClassConstantsForMethod(classInfo, ctx)
 
@@ -152,15 +150,13 @@ func (e *Evaluator) executeClassMethodDirect(
 	if defining := definingClassOf(classInfo, method); defining != nil {
 		if callable.IsStatic {
 			bindClassInfo = defining
-			if definingValue, err := e.typeSystem.CreateClassValue(defining.GetName()); err == nil && definingValue != nil {
-				if value, ok := definingValue.(Value); ok {
-					classValue = value
-				}
+			if concrete, ok := defining.(*runtime.ClassInfo); ok {
+				classValue = &runtime.ClassValue{ClassInfo: concrete}
 			}
 		}
 	}
 
-	ctx.PushEnv()
+	ctx.PushEnvWithParent(ctx.UnitEnv(method.Body))
 	defer ctx.PopEnv()
 
 	ctx.Env().Define("Self", classValue)

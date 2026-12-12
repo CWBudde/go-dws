@@ -436,7 +436,7 @@ func (e *Evaluator) staticReceiverClassInfo(node ast.Node, ctx *ExecutionContext
 	if resolved := e.resolveClassAliasName(className, ctx); resolved != "" {
 		className = resolved
 	}
-	return e.typeSystem.LookupClass(className)
+	return e.lookupVisibleClass(className, ctx)
 }
 
 // staticallyDispatchedMethod returns the method a call must run when the

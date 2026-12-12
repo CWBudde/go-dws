@@ -266,3 +266,28 @@ result to 1,584/2,014.
 
 The full Go suite passed. Vet and race checks passed for the frontend and
 semantic packages, and lint reported zero findings on changed lines.
+
+## 2026-12-12 — Unit storage, class identity and partial exports (PLAN 5.2a)
+
+Explicit implementations have their own environment for each execution.
+The evaluator binds routine bodies, initialization and finalization to that
+environment. The body survives the declaration copy made when binding a method.
+The `implem_variable` driver now prints 20, 10, 20, 11, 0. A two-unit control
+also checks a caller parameter, instance and class methods, finalization and
+a second execution of the same compiled program.
+
+Private classes have unit-specific registry keys and retain their source names
+at runtime. In `scope_class`, the base unit constructs its private `TChild`.
+Both its instance method and class method use the base implementation. The
+driver still reaches the public child's overrides.
+
+In `partial_class`, the second interface continues the imported class and now
+exports it with both units' members. A facade that only imports the first unit
+keeps the class hidden from the driver.
+
+Two complete comparisons agreed on all 208 remaining in-scope failures.
+The three gains raised BuildScripts to 36/49 and the overall results to
+1,587/1,795 in scope and 1,587/2,014 across the full corpus. Twelve additional
+BuildScripts runs in each harness matched by name. The full Go suite passed,
+as did race tests and vet for five affected packages. Lint found no issues on
+changed lines.

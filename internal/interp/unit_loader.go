@@ -3,8 +3,10 @@ package interp
 import (
 	"fmt"
 
+	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/units"
 	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/token"
 )
 
 // LoadUnit loads a DWScript unit by name, using the interpreter's unit registry.
@@ -290,6 +292,23 @@ func (i *Interpreter) ImportUnitSymbols(unit *units.Unit) error {
 	// The implementation section contains the actual function implementations
 	// that correspond to the declarations in the interface section
 	if unit.ImplementationSection != nil {
+		// Section-less units publish their declarations in the importing scope.
+		// Explicit implementations share private storage across calls and lifecycle blocks.
+		if unit.ImplementationSection.Token.Type == token.IMPLEMENTATION {
+			defer i.RestoreEnvironment(i.Env())
+			env := runtime.NewUnitEnvironment(i.Env(), unit.Name)
+			i.SetEnvironment(env)
+			for _, block := range []*ast.BlockStatement{unit.InitializationSection, unit.FinalizationSection} {
+				if block != nil {
+					i.ctx.BindUnitEnv(block, env)
+				}
+			}
+			for _, stmt := range unit.ImplementationSection.Statements {
+				if fn, ok := stmt.(*ast.FunctionDecl); ok && fn.Body != nil {
+					i.ctx.BindUnitEnv(fn.Body, env)
+				}
+			}
+		}
 		for _, stmt := range unit.ImplementationSection.Statements {
 			// Skip uses clauses
 			if _, ok := stmt.(*ast.UsesClause); ok {

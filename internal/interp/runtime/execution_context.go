@@ -139,6 +139,7 @@ type ExecutionContext struct {
 	controlFlow               *ControlFlow
 	propContext               *PropertyEvalContext
 	env                       *Environment
+	unitEnvs                  map[*ast.BlockStatement]*Environment
 	recordTypeContext         *types.RecordType
 	currentFunctionReturnType types.Type
 	envStack                  []*Environment
@@ -187,11 +188,35 @@ func (ctx *ExecutionContext) SetEnv(env *Environment) {
 	ctx.env = env
 }
 
+// BindUnitEnv associates a routine body or lifecycle block with this run's storage.
+// Method binding can copy the declaration while keeping the original body.
+// Nested routines keep their enclosing call frame.
+func (ctx *ExecutionContext) BindUnitEnv(node *ast.BlockStatement, env *Environment) {
+	if ctx.unitEnvs == nil {
+		ctx.unitEnvs = make(map[*ast.BlockStatement]*Environment)
+	}
+	ctx.unitEnvs[node] = env
+}
+
+// UnitEnv returns the lexical environment for a unit entry point, falling
+// back to the current scope for nodes without a unit binding.
+func (ctx *ExecutionContext) UnitEnv(node *ast.BlockStatement) *Environment {
+	if env := ctx.unitEnvs[node]; env != nil {
+		return env
+	}
+	return ctx.env
+}
+
 // PushEnv creates a new enclosed environment and pushes the current environment onto the stack.
 // Used for entering a new scope (loops, blocks, try-except handlers).
 func (ctx *ExecutionContext) PushEnv() *Environment {
+	return ctx.PushEnvWithParent(ctx.env)
+}
+
+// PushEnvWithParent saves the caller and opens a scope over a lexical parent.
+func (ctx *ExecutionContext) PushEnvWithParent(parent *Environment) *Environment {
 	ctx.envStack = append(ctx.envStack, ctx.env)
-	newEnv := NewEnclosedEnvironment(ctx.env)
+	newEnv := NewEnclosedEnvironment(parent)
 	ctx.env = newEnv
 	return newEnv
 }
@@ -402,6 +427,7 @@ func (ctx *ExecutionContext) Clone() *ExecutionContext {
 
 	return &ExecutionContext{
 		currentUnit:               ctx.currentUnit,
+		unitEnvs:                  ctx.unitEnvs,
 		env:                       ctx.env,
 		envStack:                  envStackCopy,
 		callStack:                 ctx.callStack,
@@ -422,6 +448,7 @@ func (ctx *ExecutionContext) Clone() *ExecutionContext {
 // Reset clears the execution context state for reuse.
 func (ctx *ExecutionContext) Reset() {
 	ctx.currentUnit = ""
+	ctx.unitEnvs = nil
 	ctx.envStack = make([]*Environment, 0)
 	ctx.callStack.Clear()
 	ctx.controlFlow.Clear()

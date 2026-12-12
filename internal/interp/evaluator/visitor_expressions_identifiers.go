@@ -491,7 +491,7 @@ func (e *Evaluator) invokeParameterlessUserFunction(fn *ast.FunctionDecl, node a
 	defer ctx.SetCurrentUnit(previousUnit)
 
 	// 1. Create new enclosed environment (evaluator-native stack pattern)
-	ctx.PushEnv()
+	ctx.PushEnvWithParent(ctx.UnitEnv(fn.Body))
 	defer ctx.PopEnv()
 
 	// 2. Check recursion depth

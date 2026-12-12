@@ -24,7 +24,7 @@ func (e *Evaluator) VisitFunctionDecl(node *ast.FunctionDecl, ctx *ExecutionCont
 	if node.ClassName != nil {
 		typeName := node.ClassName.Value
 
-		if classInfoAny := e.typeSystem.LookupClass(typeName); classInfoAny != nil {
+		if classInfoAny := e.lookupVisibleClass(typeName, ctx); classInfoAny != nil {
 			if classInfo, ok := classInfoAny.(classDeclarationInfo); ok {
 				classInfo.RegisterMethodImplementation(node, e.typeSystem.AllClasses())
 				e.resolveClassCallableTypes(classInfo.GetMetadata(), node, ctx)
@@ -217,6 +217,7 @@ func (e *Evaluator) fullClassNameFromDecl(cd *ast.ClassDecl) string {
 }
 
 type classDeclarationInfo interface {
+	runtime.IClassInfo
 	GetMetadata() *runtime.ClassMetadata
 	IsPartialClass() bool
 	SetPartialClass(isPartial bool)
@@ -258,7 +259,8 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 
 	// Handle partial class merging or create new class
 	var classInfo classDeclarationInfo
-	existingClass := e.typeSystem.LookupClass(className)
+	registryKey := classRegistryKey(ctx.Env().PrivateUnit(), className)
+	existingClass := e.typeSystem.LookupClass(registryKey)
 
 	// Forward declaration ("type TFoo = class;"): register a bare placeholder so
 	// the name resolves as a type, then let the later full definition complete it.
@@ -276,7 +278,7 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 			return e.newError(node, "internal error: invalid class type for '%s'", className)
 		}
 		ci.SetForwardClass(true)
-		ci.RegisterInTypeSystem(e.typeSystem, "")
+		e.typeSystem.RegisterClassWithParent(registryKey, ci, "")
 		ci.DefineInEnv(ctx.Env())
 		return &runtime.NilValue{}
 	}
@@ -551,7 +553,7 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 
 	// Build VMT and register in TypeSystem
 	classInfo.BuildVirtualMethodTableDirect()
-	classInfo.RegisterInTypeSystem(e.typeSystem, parentClassName)
+	e.typeSystem.RegisterClassWithParent(registryKey, classInfo, parentClassName)
 	classInfo.DefineInEnv(savedEnv)
 
 	return &runtime.NilValue{}

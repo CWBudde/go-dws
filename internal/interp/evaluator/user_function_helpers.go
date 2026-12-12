@@ -286,7 +286,12 @@ func (e *Evaluator) ExecuteUserFunction(
 	}
 
 	// Create new environment for function scope
-	funcEnv := runtime.NewEnclosedEnvironment(ctx.Env())
+	parent := ctx.Env()
+	if fn.ClassName == nil {
+		// Methods already have a receiver scope over their declaration environment.
+		parent = ctx.UnitEnv(fn.Body)
+	}
+	funcEnv := runtime.NewEnclosedEnvironment(parent)
 
 	// Create new context with function environment.
 	// Clone preserves shared execution state while allowing the environment
