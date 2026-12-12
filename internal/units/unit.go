@@ -226,15 +226,18 @@ func ProgramImports(program *ast.Program) []*ast.Identifier {
 		case *ast.UsesClause:
 			imports = append(imports, node.Units...)
 		case *ast.UnitDeclaration:
-			for _, section := range []*ast.BlockStatement{node.InterfaceSection, node.ImplementationSection} {
-				if section == nil {
-					continue
-				}
-				for _, decl := range section.Statements {
-					if uses, ok := decl.(*ast.UsesClause); ok {
-						imports = append(imports, uses.Units...)
-					}
-				}
+			imports = sectionImports(imports, node.InterfaceSection)
+			imports = sectionImports(imports, node.ImplementationSection)
+		}
+	}
+	return imports
+}
+
+func sectionImports(imports []*ast.Identifier, section *ast.BlockStatement) []*ast.Identifier {
+	if section != nil {
+		for _, decl := range section.Statements {
+			if uses, ok := decl.(*ast.UsesClause); ok {
+				imports = append(imports, uses.Units...)
 			}
 		}
 	}

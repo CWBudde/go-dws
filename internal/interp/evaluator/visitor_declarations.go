@@ -1271,6 +1271,7 @@ func (e *Evaluator) VisitHelperDecl(node *ast.HelperDecl, ctx *ExecutionContext)
 		helperInfo.TargetType = targetType
 		helperInfo.IsRecordHelper = node.IsRecordHelper
 	}
+	helperInfo.UnitName = ctx.CurrentUnit()
 	helperInfo.IsClassHelper = node.IsClassHelper
 	helperInfo.IsStrict = node.IsStrict
 

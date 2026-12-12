@@ -328,7 +328,7 @@ func (e *Evaluator) executeInheritedHelperCallDirect(self Value, helperName, met
 		return nil
 	}
 
-	candidates := e.inheritedHelperCandidates(self, currentHelper)
+	candidates := e.inheritedHelperCandidates(ctx, self, currentHelper)
 	for _, helper := range candidates {
 		if helper == nil {
 			continue
@@ -382,7 +382,7 @@ func (e *Evaluator) executeInheritedHelperCallDirect(self Value, helperName, met
 	return e.newError(node, "method, property, or field '%s' not found for inherited helper lookup", methodName)
 }
 
-func (e *Evaluator) inheritedHelperCandidates(self Value, currentHelper *runtime.MutableHelperInfo) []HelperInfo {
+func (e *Evaluator) inheritedHelperCandidates(ctx *ExecutionContext, self Value, currentHelper *runtime.MutableHelperInfo) []HelperInfo {
 	seen := make(map[string]bool)
 	var candidates []HelperInfo
 	add := func(helper HelperInfo) {
@@ -400,7 +400,7 @@ func (e *Evaluator) inheritedHelperCandidates(self Value, currentHelper *runtime
 	if parentAny := currentHelper.GetParentHelper(); parentAny != nil {
 		add(parentAny)
 	}
-	for _, helper := range orderedHelpersForLookup(e.getHelpersForValue(self)) {
+	for _, helper := range e.orderedHelpersForLookup(ctx, e.getHelpersForValue(self)) {
 		add(helper)
 	}
 	return candidates

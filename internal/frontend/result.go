@@ -80,6 +80,14 @@ type Diagnostic struct {
 	cursorLine, cursorColumn int
 }
 
+// SourceFile returns the diagnostic's source path when known.
+func (d Diagnostic) SourceFile() string {
+	if d.sourceFile == nil {
+		return ""
+	}
+	return *d.sourceFile
+}
+
 // Render returns the centralized rendered form of the diagnostic.
 func (d Diagnostic) Render() string {
 	if d.Rendered != "" {

@@ -633,6 +633,8 @@ failed property reads, right-hand sides, and compound operations skip the write.
 - ⏸️ Class helpers
 - ⏸️ Record helpers
 - Public type helpers become available through a unit's `uses` clause.
+  Among unrelated helpers, local declarations take priority, followed by
+  directly imported helpers and then helpers from transitive dependencies.
   A helper's `class const` can initialize another constant through the target
   type, as in `const Message = TMyArray.Hello;`. The constant keeps its own
   type and uses the values in scope where the helper was declared.
@@ -877,8 +879,14 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 - ✅ Unit declarations and program-level `uses`, with dependency-ordered semantic analysis
 - ✅ Exported types, constants, variables, and functions; implementation-private declarations
 - ✅ Unit initialization/finalization and qualified function calls
-  - Dependencies initialize before their importers. For independent units,
+  - Acyclic dependencies initialize before their importers. For independent units,
     `uses A, B;` initializes B then A. Finalization runs in reverse order.
+- Units may import each other when at least one import in each cycle is in an
+  explicit `implementation` section. The compiler makes the required interfaces
+  available before checking routine bodies. An interface-only cycle reports
+  the import that closes the loop.
+- A method body belongs in the unit that declares its class. A local
+  continuation of a partial class can implement methods there.
 - Embedding applications configure search directories with `dwscript.WithUnitSearchPaths`.
   The CLI searches the script directory and its configured unit paths. Compilation and
   execution share the analyzed unit ASTs, so unit programs receive type checking too.

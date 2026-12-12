@@ -54,7 +54,7 @@ func (e *Evaluator) captureHelperMember(node *ast.MemberAccessExpression, ctx *E
 	if isError(receiver) || ctx.Exception() != nil {
 		return receiver, true
 	}
-	helper, method := e.helperValueMethod(node, helper, receiver, annotation.Name)
+	helper, method := e.helperValueMethod(ctx, node, helper, receiver, annotation.Name)
 	if method == nil || method.Method == nil {
 		return e.newError(node, "helper method not implemented"), true
 	}
@@ -114,17 +114,17 @@ func selectAnnotatedHelperMethod(method *HelperMethodResult, annotation string) 
 	}
 }
 
-func (e *Evaluator) implicitHelperValueMethod(node *ast.MemberAccessExpression, receiver Value) *HelperMethodResult {
+func (e *Evaluator) implicitHelperValueMethod(ctx *ExecutionContext, node *ast.MemberAccessExpression, receiver Value) *HelperMethodResult {
 	// Preserve the existing runtime declaration-order policy and static alias,
 	// field and property binding while the general selection audit stays open.
 	if receiverType := e.SemanticInfo().GetResolvedType(node.Object); receiverType != nil {
-		for _, candidate := range orderedHelpersForLookup(e.typeSystem.LookupHelpers(receiverType.String())) {
+		for _, candidate := range e.orderedHelpersForLookup(ctx, e.typeSystem.LookupHelpers(receiverType.String())) {
 			if method := e.findHelperMethodInHelper(candidate, node.Member.Value); method != nil && method.Method != nil {
 				return method
 			}
 		}
 	}
-	return e.FindHelperMethod(receiver, node.Member.Value)
+	return e.FindHelperMethod(ctx, receiver, node.Member.Value)
 }
 
 func (e *Evaluator) helperValuePointerType(node *ast.MemberAccessExpression, method *ast.FunctionDecl, ctx *ExecutionContext) *types.FunctionPointerType {
@@ -162,10 +162,10 @@ func (pointer *helperMethodPointer) GetFunctionDecl() any {
 	return &declaration
 }
 
-func (e *Evaluator) helperValueMethod(node *ast.MemberAccessExpression, helper HelperInfo, receiver Value, annotation string) (HelperInfo, *HelperMethodResult) {
+func (e *Evaluator) helperValueMethod(ctx *ExecutionContext, node *ast.MemberAccessExpression, helper HelperInfo, receiver Value, annotation string) (HelperInfo, *HelperMethodResult) {
 	method := e.findHelperMethodInHelper(helper, node.Member.Value)
 	if e.SemanticInfo().IsImplicitCall(node) {
-		if selected := e.implicitHelperValueMethod(node, receiver); selected != nil && selected.Method != nil {
+		if selected := e.implicitHelperValueMethod(ctx, node, receiver); selected != nil && selected.Method != nil {
 			method, helper = selected, selected.OwnerHelper
 		}
 	}

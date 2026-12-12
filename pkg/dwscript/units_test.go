@@ -296,3 +296,9 @@ end.`,
 		})
 	}
 }
+
+func TestEngine_UnitImplementationCycles(t *testing.T) {
+	testBuildDrivers(t, "circular_dependency2", "circular_dependency3",
+		"cross_dependency1", "cross_dependency2", "cross_dependency3", "cross_dependency4",
+		"helper_test1", "helper_test2", "helper_test3")
+}

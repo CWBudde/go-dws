@@ -116,20 +116,18 @@ func helperIsBuiltin(helper HelperInfo) bool {
 	return ident.HasSuffix(name, "IntrinsicHelper") || ident.Equal(name, "TArrayHelper")
 }
 
-func orderedHelpersForLookup(helpers []HelperInfo) []HelperInfo {
-	if len(helpers) <= 1 {
+func (e *Evaluator) orderedHelpersForLookup(ctx *ExecutionContext, helpers []HelperInfo) []HelperInfo {
+	if len(helpers) == 0 || len(helpers) == 1 && helpers[0] == nil {
+		return nil
+	}
+	if len(helpers) == 1 {
 		return helpers
 	}
 	// User-declared helpers are searched in declaration order (the first
 	// declared helper wins, matching DWScript; see HelpersPass/helper_precedence),
 	// except that a helper inheriting from an earlier one overrides its
 	// ancestor. Built-in helpers are fallback.
-	var user []HelperInfo
-	for _, helper := range helpers {
-		if !helperIsBuiltin(helper) {
-			user = append(user, helper)
-		}
-	}
+	user := e.helpersByScope(ctx, helpers)
 	// Move descendants ahead of their ancestors, keeping declaration order
 	// among unrelated helpers.
 	ordered := make([]HelperInfo, 0, len(helpers))
@@ -151,6 +149,33 @@ func orderedHelpersForLookup(helpers []HelperInfo) []HelperInfo {
 		}
 	}
 	return ordered
+}
+
+func (e *Evaluator) helpersByScope(ctx *ExecutionContext, helpers []HelperInfo) []HelperInfo {
+	// Registration follows initialization order, so a dependency can be
+	// registered before the helper explicitly imported by the caller.
+	imports := ctx.ProgramImports()
+	owner := ctx.CurrentUnit()
+	if owner != "" && e.UnitRegistry() != nil {
+		if unit, ok := e.UnitRegistry().GetUnit(owner); ok {
+			imports = unit.Uses
+		}
+	}
+	var user, direct, indirect []HelperInfo
+	for _, helper := range helpers {
+		switch {
+		case helper == nil || helperIsBuiltin(helper):
+			continue
+		case ident.Equal(helper.UnitName, owner):
+			user = append(user, helper)
+		case ident.Contains(imports, helper.UnitName):
+			direct = append(direct, helper)
+		default:
+			indirect = append(indirect, helper)
+		}
+	}
+	user = append(user, direct...)
+	return append(user, indirect...)
 }
 
 // helperDescendsFrom reports whether helper inherits (directly or
@@ -279,15 +304,15 @@ func (e *Evaluator) getHelpersForValue(val Value) []HelperInfo {
 
 // FindHelperMethod searches all applicable helpers for a method with the given name.
 // Returns the owning helper, method declaration (if any), and builtin spec identifier.
-// Later helpers override earlier ones; AST methods are checked before builtin-only.
-func (e *Evaluator) FindHelperMethod(val Value, methodName string) *HelperMethodResult {
-	helpers := e.getHelpersForValue(val)
+// AST methods are checked before builtin-only entries.
+func (e *Evaluator) FindHelperMethod(ctx *ExecutionContext, val Value, methodName string) *HelperMethodResult {
+	helpers := e.orderedHelpersForLookup(ctx, e.getHelpersForValue(val))
 	if helpers == nil {
 		return nil
 	}
 
 	// User-declared helpers keep declaration order; built-in helpers are fallback.
-	for _, helper := range orderedHelpersForLookup(helpers) {
+	for _, helper := range helpers {
 
 		if overloads, ownerHelperAny, ok := helper.GetMethodOverloads(methodName); ok && len(overloads) > 0 {
 			if _, meta := val.(*runtime.RecordTypeValue); meta {
@@ -326,7 +351,7 @@ func (e *Evaluator) FindHelperMethod(val Value, methodName string) *HelperMethod
 	}
 
 	// If no declared method, check for builtin-only entries
-	for _, helper := range orderedHelpersForLookup(helpers) {
+	for _, helper := range helpers {
 		if spec, ownerHelperAny, ok := helper.GetBuiltinMethod(methodName); ok {
 			ownerHelper := ownerHelperAny
 			if ownerHelper == nil {
@@ -673,12 +698,12 @@ func containsHelperInfo(helpers []HelperInfo, target HelperInfo) bool {
 // class variable with the given name. It is used to resolve helper class members
 // accessed through a type's metaclass value (e.g. `String.Hello`, `TMyArray.ByeBye`).
 // Class constants take precedence over class variables.
-func (e *Evaluator) findHelperClassMember(val Value, name string) (Value, bool) {
+func (e *Evaluator) findHelperClassMember(ctx *ExecutionContext, val Value, name string) (Value, bool) {
 	helpers := e.getHelpersForValue(val)
 	if helpers == nil {
 		return nil, false
 	}
-	for _, helper := range orderedHelpersForLookup(helpers) {
+	for _, helper := range e.orderedHelpersForLookup(ctx, helpers) {
 		if helper == nil {
 			continue
 		}
@@ -697,13 +722,13 @@ func (e *Evaluator) findHelperClassMember(val Value, name string) (Value, bool) 
 }
 
 // FindHelperProperty searches all applicable helpers for a property with the given name.
-func (e *Evaluator) FindHelperProperty(val Value, propName string) (HelperInfo, *types.PropertyInfo) {
+func (e *Evaluator) FindHelperProperty(ctx *ExecutionContext, val Value, propName string) (HelperInfo, *types.PropertyInfo) {
 	helpers := e.getHelpersForValue(val)
 	if helpers == nil {
 		return nil, nil
 	}
 
-	for _, helper := range orderedHelpersForLookup(helpers) {
+	for _, helper := range e.orderedHelpersForLookup(ctx, helpers) {
 
 		// Use GetProperty which searches the inheritance chain and returns the owner helper
 		if propInfo, ownerHelperAny, found := helper.GetProperty(propName); found && propInfo != nil {
@@ -1021,6 +1046,7 @@ func (e *Evaluator) registerFunctionHelper(node *ast.FunctionDecl, ctx *Executio
 	}
 
 	helperInfo := runtime.NewMutableHelperInfo("__"+methodName+"FunctionHelper", targetType, false)
+	helperInfo.UnitName = ctx.CurrentUnit()
 	methodKey := ident.Normalize(methodName)
 	helperInfo.Methods[methodKey] = node
 	helperInfo.MethodOverloads[methodKey] = append(helperInfo.MethodOverloads[methodKey], node)

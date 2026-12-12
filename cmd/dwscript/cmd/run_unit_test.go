@@ -532,19 +532,11 @@ PrintLn('Should not get here');`
 	buf.ReadFrom(r)
 	stderrOutput := buf.String()
 
-	// Should fail with circular dependency error
 	if err == nil {
-		t.Error("Expected error for circular dependency, but got none")
-	} else {
-		t.Logf("Got expected error: %v", err)
+		t.Fatal("expected a circular dependency error")
 	}
-
-	// Verify error message mentions circular dependency
-	errorOutput := stderrOutput + err.Error()
-	if !strings.Contains(errorOutput, "circular") && !strings.Contains(errorOutput, "cycle") {
-		t.Logf("Stderr output: %s", stderrOutput)
-		t.Logf("Error: %v", err)
-		t.Error("Expected error message to mention circular dependency or cycle")
+	if !strings.Contains(stderrOutput, "UnitB.dws:5:6") || !strings.Contains(stderrOutput, "Circular referencing units detected") {
+		t.Fatalf("expected the closing import in UnitB, got %q", stderrOutput)
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/internal/types"
+	"github.com/cwbudde/go-dws/internal/units"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
 	"github.com/cwbudde/go-dws/pkg/token"
@@ -18,6 +19,7 @@ import (
 // VisitProgram evaluates a program (the root node).
 func (e *Evaluator) VisitProgram(node *ast.Program, ctx *ExecutionContext) Value {
 	var result Value
+	ctx.SetProgramImports(units.ProgramImports(node))
 
 	// Program-scope finalization: associative arrays release the keys and
 	// values they own, running the destructors of objects the map outlived.

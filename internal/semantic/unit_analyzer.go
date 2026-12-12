@@ -49,9 +49,20 @@ func (a *Analyzer) AnalyzeUnit(unit *ast.UnitDeclaration) error {
 //  5. Types are valid and consistent
 //
 // The analyzed unit's exported symbols (and imported symbols) are added to the analyzer's symbol table.
-func (a *Analyzer) AnalyzeUnitWithDependencies(unit *ast.UnitDeclaration, availableUnits map[string]*SymbolTable) (err error) {
+func (a *Analyzer) AnalyzeUnitWithDependencies(unit *ast.UnitDeclaration, availableUnits map[string]*SymbolTable) error {
+	finish, err := a.PrepareUnit(unit, availableUnits)
+	if err != nil {
+		return err
+	}
+	return finish()
+}
+
+// PrepareUnit publishes the interface and returns the implementation pass.
+// The caller may add peer interfaces to availableUnits before calling finish.
+// Each unit has its own analyzer and both passes use the same source nodes.
+func (a *Analyzer) PrepareUnit(unit *ast.UnitDeclaration, availableUnits map[string]*SymbolTable) (finish func() error, err error) {
 	if unit == nil {
-		return fmt.Errorf("cannot analyze nil unit")
+		return nil, fmt.Errorf("cannot analyze nil unit")
 	}
 	defer a.recoverCompileStop(&err)
 
@@ -76,7 +87,7 @@ func (a *Analyzer) AnalyzeUnitWithDependencies(unit *ast.UnitDeclaration, availa
 		implementationSection != nil && implementationSection.Token.Type != token.IMPLEMENTATION {
 		// The synthetic leading uses block precedes section-less declarations.
 		if err := a.importUnitUses(publicSection, normalizedUnits, imported); err != nil {
-			return err
+			return nil, err
 		}
 		publicSection = implementationSection
 		implementationSection = nil
@@ -96,34 +107,44 @@ func (a *Analyzer) AnalyzeUnitWithDependencies(unit *ast.UnitDeclaration, availa
 		bodyLookups[decl] = a.captureSourceScope(a.symbols)
 	}
 	if err := a.analyzeUnitPublicSection(publicSection, normalizedUnits, imported, interfaceFunctions, recordBody); err != nil {
-		return err
+		return nil, err
 	}
 	a.publishUnitSymbols(unit, exports, beforeTypes)
 
-	// Private declarations and implementation-only imports never become exports.
-	a.symbols = NewEnclosedSymbolTable(exports)
-	a.symbols.outerBeforeImports = true
-	implemented := make(map[*ast.FunctionDecl]bool)
-	if err := a.analyzeUnitImplementationSection(implementationSection, normalizedUnits, imported, interfaceFunctions, implemented, recordBody); err != nil {
-		return err
-	}
-	a.analyzeUnitRoutineBodies(bodies, bodyInsertions, bodyLookups)
-	// Interface implementations were matched above rather than through
-	// DefineOverload, so settle their forward state here; what remains
-	// forward was never implemented.
-	for decl := range implemented {
-		exports.resolveForwardAt(decl.Name.Value, decl.Name.Token.Pos)
-	}
-	a.analyzeUnitLifecycleSections(unit)
-	// DWScript checks forwards once the whole unit has been read, so these
-	// follow the unit's other diagnostics.
-	a.reportUnimplementedForwards(exports, a.symbols)
-	// The importing program must not report them again.
-	exports.resolveForwards()
-	if a.hasActualErrors() {
-		return &AnalysisError{Errors: a.errors}
-	}
-	return nil
+	return func() (err error) {
+		defer a.recoverCompileStop(&err)
+		a.inUnitDecl = true
+		defer func() { a.inUnitDecl = previousInUnit }()
+		for name, symbols := range availableUnits {
+			key := ident.Normalize(name)
+			normalizedUnits[key] = symbols
+			a.availableUnitSymbols[key] = symbols
+		}
+		// Private declarations and implementation-only imports never become exports.
+		a.symbols = NewEnclosedSymbolTable(exports)
+		a.symbols.outerBeforeImports = true
+		implemented := make(map[*ast.FunctionDecl]bool)
+		if err := a.analyzeUnitImplementationSection(implementationSection, normalizedUnits, imported, interfaceFunctions, implemented, recordBody); err != nil {
+			return err
+		}
+		a.analyzeUnitRoutineBodies(bodies, bodyInsertions, bodyLookups)
+		// Interface implementations were matched above rather than through
+		// DefineOverload, so settle their forward state here; what remains
+		// forward was never implemented.
+		for decl := range implemented {
+			exports.resolveForwardAt(decl.Name.Value, decl.Name.Token.Pos)
+		}
+		a.analyzeUnitLifecycleSections(unit)
+		// DWScript checks forwards once the whole unit has been read, so these
+		// follow the unit's other diagnostics.
+		a.reportUnimplementedForwards(exports, a.symbols)
+		// The importing program must not report them again.
+		exports.resolveForwards()
+		if a.hasActualErrors() {
+			return &AnalysisError{Errors: a.errors}
+		}
+		return nil
+	}, nil
 }
 
 // analyzeUnitPublicSection registers public declarations in source order and

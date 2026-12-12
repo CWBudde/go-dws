@@ -340,3 +340,38 @@ each runner matched by name. The floor is 39/49, with 1,590/1,795 passing
 in scope and 1,590/2,014 across the full corpus. The full Go suite passed.
 Vet and race tests passed for the lexer, parser, unit registry and frontend.
 Lint reported zero issues on changed lines.
+
+## Unit dependency cycles and helper lookup
+
+2026-12-12 · PLAN 5.2a completed
+
+The loader validates interface imports after discovering the graph.
+`circular_dependency1` reports the closing reference in `CircularC` at line 5,
+column 6. A failed graph leaves no new registrations or cache entries.
+A recovered source error also prevents strict reuse of its importers,
+including peers reached through an implementation cycle. Clearing the
+registry and loading either cached peer restores the whole graph.
+
+The frontend publishes each interface before checking implementations that
+need it. Both `circular_dependency2` and `circular_dependency3` run, as do
+`cross_dependency1`–`4` with either import order or a single direct import.
+Initialization preserves acyclic dependencies and interface prerequisites.
+The evaluator resolves unrelated helpers in the caller's scope, so a
+transitive dependency registered earlier no longer wins in `helper_test2`
+and `helper_test3`.
+
+In `ImplementInWrongUnit`, the warning and compiler stop point at the dot
+after the imported class name. A regression test separates the dot from
+the identifier with spaces. A locally continued partial class can still
+implement its own methods.
+
+Two complete CLI and Go comparisons gained exactly these ten drivers and
+lost no passes. Twelve further BuildScripts runs per runner matched at
+49/49 with two skips. Only the BuildScripts floor changed. The in-scope
+total reached 1,600/1,795 and the full corpus reached 1,600/2,014.
+
+The CLI's pretty output identifies the file containing the closing import
+and omits the main script's unrelated source line. The final rebuilt CLI
+and Go harness agreed by failure name across all 41 in-scope categories.
+`go test ./...` passed. Vet and race checks passed for the affected packages,
+and changed-line lint found no issues.

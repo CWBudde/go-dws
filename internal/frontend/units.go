@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime/debug"
+	"slices"
 	"strings"
 
 	dwserrors "github.com/cwbudde/go-dws/internal/errors"
@@ -83,6 +84,17 @@ func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) err
 		return err
 	}
 	if err := registry.LoadImports(imports); err != nil {
+		var cycle *units.InterfaceCycle
+		if errors.As(err, &cycle) {
+			pos := cycle.Reference.Pos()
+			const message = "Circular referencing units detected"
+			result.Diagnostics = append(result.Diagnostics, Diagnostic{
+				Message: message, Code: "E_UNIT_CYCLE", Phase: PhaseSemantic, Severity: SeverityError, Fatal: true,
+				Rendered: fmt.Sprintf("Syntax Error: %s [line: %d, column: %d, file: %s]", message, pos.Line, pos.Column, cycle.Owner.Name),
+				Line:     pos.Line, Column: pos.Column, sourceFile: &cycle.Owner.FilePath,
+			})
+			return err
+		}
 		var missing units.MissingImports
 		if !errors.As(err, &missing) {
 			return fail(err)
@@ -108,6 +120,7 @@ func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) err
 		return fail(err)
 	}
 	available := make(map[string]*semantic.SymbolTable)
+	var pending []func() error
 	for _, name := range order {
 		unit, _ := registry.GetUnit(name)
 		directives := filterSourceHints(lexerDiagnostics(unit.DirectiveDiagnostics, false), opts.HintsLevel)
@@ -138,45 +151,35 @@ func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) err
 		indexStops := result.deferredIndexStops()
 		unitAnalyzer.SetDeferredIndexStops(indexStops)
 		unitAnalyzer.SetSource(unit.Source, unit.FilePath)
-		err := unitAnalyzer.AnalyzeUnitWithDependencies(unit.Declaration, available)
-		diagnostics := semanticDiagnostics(unitAnalyzer)
-		for i := range diagnostics {
-			diag := &diagnostics[i]
-			if !recovering && diag.Severity == SeverityHint && diag.Line > 0 && strings.HasSuffix(diag.Rendered, "]") {
-				diag.Rendered = strings.TrimSuffix(diag.Rendered, "]") + ", file: " + unit.Name + "]"
+		finish, prepareErr := unitAnalyzer.PrepareUnit(unit.Declaration, available)
+		complete := func() error {
+			err := prepareErr
+			if err == nil {
+				err = finish()
 			}
-		}
-		// Section errors preserve the declaration tree and do not stop the
-		// compiler. A semantic stop still cuts later messages in this file.
-		directives = append(directives, parserDiagnostics(unit.SectionErrors)...)
-		unitDiagnostics := dropDiagnosticsAfterStop(append(directives, diagnostics...))
-		setDiagnosticSource(unitDiagnostics, unit.FilePath)
-		if len(indexStops) != 0 {
-			result.deferredUnitForwards = append(result.deferredUnitForwards, deferredUnitForwardCheck{
-				analyzer: unitAnalyzer, source: unit.FilePath, diagnosticCount: len(diagnostics),
-			})
-		}
-		if recovering {
-			if result.unitRecovery == nil {
-				result.unitRecovery = make(map[*units.Unit][]Diagnostic)
-			}
-			sortDiagnostics(unitDiagnostics)
-			result.unitRecovery[unit] = unitDiagnostics
-		} else {
-			result.Diagnostics = append(result.Diagnostics, unitDiagnostics...)
-		}
-		if err != nil {
-			fatal := false
-			for _, diagnostic := range diagnostics {
-				fatal = fatal || diagnostic.Fatal
-			}
-			if !fatal {
+			fatal := result.collectUnitDiagnostics(unit, unitAnalyzer, directives, recovering, len(indexStops) != 0)
+			if err != nil && !fatal {
 				return fail(err)
 			}
 			return err
 		}
+		if prepareErr != nil {
+			return complete()
+		}
 		unit.Symbols = unitAnalyzer.GetUnitSymbols(unit.Name)
 		available[ident.Normalize(unit.Name)] = unit.Symbols
+		// In an implementation cycle the peer interface may be published
+		// later in the order. Acyclic units retain their original check order.
+		if slices.ContainsFunc(unit.Uses, func(dep string) bool { return available[ident.Normalize(dep)] == nil }) {
+			pending = append(pending, complete)
+		} else if err := complete(); err != nil {
+			return err
+		}
+	}
+	for _, complete := range pending {
+		if err := complete(); err != nil {
+			return err
+		}
 	}
 	for _, name := range imports {
 		if err := analyzer.ProvideUnitSymbols(name.Value, available[ident.Normalize(name.Value)]); err != nil {
@@ -184,6 +187,45 @@ func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) err
 		}
 	}
 	return nil
+}
+
+// collectUnitDiagnostics records one unit's messages and reports whether a
+// fatal diagnostic already explains an analysis failure.
+func (r *Result) collectUnitDiagnostics(unit *units.Unit, unitAnalyzer *semantic.Analyzer, directives []Diagnostic, recovering, deferred bool) bool {
+	diagnostics := semanticDiagnostics(unitAnalyzer)
+	// A malformed header can be recognized only after resolving its owner.
+	// Keep the warning and stop at the same token together at the import.
+	for i, diag := range diagnostics {
+		if diag.Stop && i > 0 && diagnostics[i-1].Severity == SeverityWarning && diagnostics[i-1].position() == diag.position() {
+			recovering = true
+		}
+	}
+	for i := range diagnostics {
+		diag := &diagnostics[i]
+		if !recovering && diag.Severity == SeverityHint && diag.Line > 0 && strings.HasSuffix(diag.Rendered, "]") {
+			diag.Rendered = strings.TrimSuffix(diag.Rendered, "]") + ", file: " + unit.Name + "]"
+		}
+	}
+	// Section errors preserve the declaration tree and do not stop the
+	// compiler. A semantic stop still cuts later messages in this file.
+	directives = append(directives, parserDiagnostics(unit.SectionErrors)...)
+	unitDiagnostics := dropDiagnosticsAfterStop(append(directives, diagnostics...))
+	setDiagnosticSource(unitDiagnostics, unit.FilePath)
+	if deferred {
+		r.deferredUnitForwards = append(r.deferredUnitForwards, deferredUnitForwardCheck{
+			analyzer: unitAnalyzer, source: unit.FilePath, diagnosticCount: len(diagnostics),
+		})
+	}
+	if recovering {
+		if r.unitRecovery == nil {
+			r.unitRecovery = make(map[*units.Unit][]Diagnostic)
+		}
+		sortDiagnostics(unitDiagnostics)
+		r.unitRecovery[unit] = unitDiagnostics
+	} else {
+		r.Diagnostics = append(r.Diagnostics, unitDiagnostics...)
+	}
+	return slices.ContainsFunc(diagnostics, func(d Diagnostic) bool { return d.Fatal })
 }
 
 // mergeUnitDiagnostics reads imports in source order. The first uses spelling,

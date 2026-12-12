@@ -1260,7 +1260,7 @@ func (e *Evaluator) VisitNewExpression(node *ast.NewExpression, ctx *ExecutionCo
 		if node.ConstructorPos.Line > 0 {
 			if receiver, found := ctx.Env().Get(className); found {
 				if meta, ok := receiver.(*runtime.TypeMetaValue); ok {
-					if helper := e.FindHelperMethod(meta, "Create"); helper != nil && helper.Method != nil && helper.Method.IsClassMethod {
+					if helper := e.FindHelperMethod(ctx, meta, "Create"); helper != nil && helper.Method != nil && helper.Method.IsClassMethod {
 						methodToken := node.ClassName.Token
 						methodToken.Pos = node.ConstructorPos
 						methodToken.Literal = "Create"

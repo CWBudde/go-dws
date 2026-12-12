@@ -151,11 +151,19 @@ func reportCompileFailure(res *frontend.Result, source, filename string) error {
 // errors (which carry the Expected:/Got: detail lines), falling back to the rendered
 // diagnostics when no structured errors exist.
 func prettyCompilerErrors(res *frontend.Result, source, filename string) []*errors.CompilerError {
+	fromDiagnostic := func(d frontend.Diagnostic) *errors.CompilerError {
+		text, file := source, filename
+		// Unit positions belong to their own source. Never annotate an
+		// unrelated line from the main script after a failed unit load.
+		if path := d.SourceFile(); path != "" && path != filename {
+			text, file = "", path
+		}
+		return errors.NewCompilerError(lexer.Position{Line: d.Line, Column: d.Column}, d.Message, text, file)
+	}
 	var out []*errors.CompilerError
 	for _, d := range res.Diagnostics {
 		if d.Severity == frontend.SeverityError && d.Phase == frontend.PhaseParsing {
-			out = append(out, errors.NewCompilerError(
-				lexer.Position{Line: d.Line, Column: d.Column}, d.Message, source, filename))
+			out = append(out, fromDiagnostic(d))
 		}
 	}
 	if res.Analyzer != nil && len(res.Analyzer.StructuredErrors()) > 0 {
@@ -166,8 +174,7 @@ func prettyCompilerErrors(res *frontend.Result, source, filename string) []*erro
 	}
 	for _, d := range res.Diagnostics {
 		if d.Severity == frontend.SeverityError && d.Phase != frontend.PhaseParsing {
-			out = append(out, errors.NewCompilerError(
-				lexer.Position{Line: d.Line, Column: d.Column}, d.Message, source, filename))
+			out = append(out, fromDiagnostic(d))
 		}
 	}
 	return out

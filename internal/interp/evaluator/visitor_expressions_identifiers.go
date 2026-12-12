@@ -299,7 +299,7 @@ func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext)
 
 	if selfRaw, selfOk := ctx.Env().Get("Self"); selfOk && !isCurrentHelperMethod(ctx, node.Value) {
 		if selfVal, ok := selfRaw.(Value); ok {
-			if helperResult := e.FindHelperMethod(selfVal, node.Value); helperResult != nil {
+			if helperResult := e.FindHelperMethod(ctx, selfVal, node.Value); helperResult != nil {
 				if helperResult.Method != nil && helperASTMethodEffectiveParamCount(helperResult.Method) == 0 {
 					callExpr := &ast.CallExpression{
 						BaseNode:  ast.BaseNode{Token: node.Token},
@@ -426,7 +426,7 @@ func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext)
 	// before builtins so the helper's own methods shadow same-named builtins.
 	if _, inHelper := ctx.Env().Get("__CurrentHelperName__"); inHelper {
 		if selfVal, ok := ctx.Env().Get("Self"); ok {
-			if helperResult := e.FindHelperMethod(selfVal, node.Value); helperResult != nil {
+			if helperResult := e.FindHelperMethod(ctx, selfVal, node.Value); helperResult != nil {
 				if zeroArg := zeroArgHelperOverload(helperResult); zeroArg != nil && helperResult.BuiltinSpec == "" {
 					callResult := *helperResult
 					callResult.Method = zeroArg

@@ -496,3 +496,26 @@ func TestComputeInitializationOrder(t *testing.T) {
 		}
 	})
 }
+
+func TestLoadUnit_CachedMixedCycle(t *testing.T) {
+	dir := t.TempDir()
+	for name, source := range map[string]string{
+		"A.pas": "unit A; interface implementation uses B; end.",
+		"B.pas": "unit B; interface uses A; implementation end.",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	registry := NewUnitRegistry([]string{dir})
+	for _, root := range []string{"A", "B", "A"} {
+		registry.Clear()
+		if _, err := registry.LoadUnit(root, nil); err != nil {
+			t.Fatal(err)
+		}
+		order, err := registry.ComputeInitializationOrder()
+		if err != nil || !slices.Equal(order, []string{"A", "B"}) {
+			t.Fatalf("loading %s: order %v, error %v", root, order, err)
+		}
+	}
+}

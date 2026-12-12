@@ -17,6 +17,7 @@ type MutableHelperInfo struct {
 	ClassConsts     map[string]Value
 	BuiltinMethods  map[string]string
 	Name            string
+	UnitName        string
 	IsRecordHelper  bool
 	IsClassHelper   bool
 	IsStrict        bool

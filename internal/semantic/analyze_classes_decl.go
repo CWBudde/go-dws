@@ -724,6 +724,13 @@ func (a *Analyzer) analyzeMethodImplementation(decl *ast.FunctionDecl) {
 		if a.currentFunction != nil || a.inLambda {
 			a.addCompilerStop(NewGenericError(decl.Token.Pos, "Unexpected method implementation"))
 		}
+		// ReadProcDecl only recognizes a method owner declared in this unit.
+		// An imported class starts an ordinary routine header that ends at the dot.
+		if a.isImportedMethodOwner(typeName, classType) {
+			pos := identifierLookaheadPos(decl.ClassName)
+			a.addWarning(`";" expected [line: %d, column: %d]`, pos.Line, pos.Column)
+			a.addPunctuationStop(pos, "BEGIN expected")
+		}
 		a.analyzeClassMethodImplementation(decl, classType, typeName)
 		return
 	}
@@ -740,6 +747,23 @@ func (a *Analyzer) analyzeMethodImplementation(decl *ast.FunctionDecl) {
 	}
 
 	a.addError("unknown type '%s' at %s", typeName, decl.Token.Pos.String())
+}
+
+func (a *Analyzer) isImportedMethodOwner(name string, class *types.ClassType) bool {
+	owner, ok := a.typeRegistry.ResolveDescriptor(name)
+	if !ok || owner.importedFrom == "" {
+		return false
+	}
+	// A partial class can share its imported descriptor with a local
+	// declaration in the interface or implementation section.
+	if class.IsPartial {
+		for scope := a.symbols; scope != nil; scope = scope.outer {
+			if local, found := scope.declarations.find(name); found && local.Type == class {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // analyzeClassMethodImplementation handles out-of-line class method implementations.

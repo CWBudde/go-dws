@@ -37,7 +37,7 @@ func (e *Evaluator) evalArrayMathCall(self Value, node *ast.MethodCallExpression
 	if _, ok := self.(*runtime.ArrayValue); !ok {
 		return nil, false
 	}
-	helper := e.FindHelperMethod(self, node.Method.Value)
+	helper := e.FindHelperMethod(ctx, self, node.Method.Value)
 	if helper == nil {
 		return nil, false
 	}

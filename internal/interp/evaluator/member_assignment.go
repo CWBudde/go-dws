@@ -160,7 +160,7 @@ func (e *Evaluator) assignResolvedMember(
 		// Properties contributed by a record helper. Like the object path below,
 		// this must precede the field setter, which would otherwise create a field
 		// of that name and swallow the write.
-		if helper, propInfo := e.FindHelperProperty(objVal, fieldName); propInfo != nil {
+		if helper, propInfo := e.FindHelperProperty(ctx, objVal, fieldName); propInfo != nil {
 			return e.executeHelperPropertyWrite(helper, propInfo, objVal, value, stmt, ctx)
 		}
 
@@ -244,7 +244,7 @@ func (e *Evaluator) assignResolvedMember(
 		// writes through TBase's helper, not the dynamic class's.
 		if staticCast != nil {
 			if staticMeta := e.staticClassMetaOf(staticCast); staticMeta != nil {
-				if helper, propInfo := e.FindHelperProperty(staticMeta, fieldName); propInfo != nil && propInfo.IsClassProperty {
+				if helper, propInfo := e.FindHelperProperty(ctx, staticMeta, fieldName); propInfo != nil && propInfo.IsClassProperty {
 					return e.executeHelperPropertyWrite(helper, propInfo, staticMeta, value, stmt, ctx)
 				}
 			}
@@ -254,7 +254,7 @@ func (e *Evaluator) assignResolvedMember(
 		// assignment below: that fallback creates an instance field on the fly, so
 		// an unrecognized helper property would be silently swallowed rather than
 		// written or diagnosed.
-		if helper, propInfo := e.FindHelperProperty(objVal, fieldName); propInfo != nil {
+		if helper, propInfo := e.FindHelperProperty(ctx, objVal, fieldName); propInfo != nil {
 			return e.executeHelperPropertyWrite(helper, propInfo, objVal, value, stmt, ctx)
 		}
 
@@ -292,7 +292,7 @@ func (e *Evaluator) assignResolvedMember(
 				return e.recordMetaPropertyWrite(recordType, propInfo, nil, value, stmt, ctx)
 			}
 		}
-		if helper, prop := e.FindHelperProperty(objVal, fieldName); prop != nil {
+		if helper, prop := e.FindHelperProperty(ctx, objVal, fieldName); prop != nil {
 			return e.executeHelperPropertyWrite(helper, prop, objVal, value, stmt, ctx)
 		}
 		return e.newError(stmt, "record class member '%s' not found in record '%s'", fieldName, recordType.GetRecordTypeName())
@@ -326,7 +326,7 @@ func (e *Evaluator) assignResolvedMember(
 
 			// Class properties contributed by a class helper. As on the read side,
 			// only class properties are reachable through a class name.
-			if helper, propInfo := e.FindHelperProperty(objVal, fieldName); propInfo != nil && propInfo.IsClassProperty {
+			if helper, propInfo := e.FindHelperProperty(ctx, objVal, fieldName); propInfo != nil && propInfo.IsClassProperty {
 				return e.executeHelperPropertyWrite(helper, propInfo, objVal, value, stmt, ctx)
 			}
 
@@ -337,10 +337,10 @@ func (e *Evaluator) assignResolvedMember(
 		return e.newError(stmt, "cannot assign to member of class type value")
 	}
 
-	if helper, propInfo := e.FindHelperProperty(objVal, fieldName); propInfo != nil {
+	if helper, propInfo := e.FindHelperProperty(ctx, objVal, fieldName); propInfo != nil {
 		return e.executeHelperPropertyWrite(helper, propInfo, objVal, value, stmt, ctx)
 	}
-	helpers := orderedHelpersForLookup(e.getHelpersForValue(objVal))
+	helpers := e.orderedHelpersForLookup(ctx, e.getHelpersForValue(objVal))
 	for _, helper := range helpers {
 		for name := range helper.GetClassVars() {
 			if ident.Equal(name, fieldName) {

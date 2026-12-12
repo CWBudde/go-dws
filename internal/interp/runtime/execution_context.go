@@ -130,6 +130,7 @@ func NewPropertyEvalContext() *PropertyEvalContext {
 //nolint:govet // Keep layout stable and readable; alignment optimization is not worth the churn here.
 type ExecutionContext struct {
 	currentUnit               string
+	programImports            []string // Direct uses of the main module, shared read-only by call frames.
 	handlerException          any
 	exception                 any
 	currentNode               ast.Node
@@ -177,6 +178,17 @@ func (ctx *ExecutionContext) CurrentUnit() string { return ctx.currentUnit }
 
 // SetCurrentUnit updates the lexical execution scope.
 func (ctx *ExecutionContext) SetCurrentUnit(name string) { ctx.currentUnit = name }
+
+// SetProgramImports stores the main module's direct imports for helper lookup.
+func (ctx *ExecutionContext) SetProgramImports(imports []*ast.Identifier) {
+	ctx.programImports = nil
+	for _, ref := range imports {
+		ctx.programImports = append(ctx.programImports, ref.Value)
+	}
+}
+
+// ProgramImports returns the direct imports shared read-only by call frames.
+func (ctx *ExecutionContext) ProgramImports() []string { return ctx.programImports }
 
 // Env returns the current runtime environment.
 func (ctx *ExecutionContext) Env() *Environment {
@@ -427,6 +439,7 @@ func (ctx *ExecutionContext) Clone() *ExecutionContext {
 
 	return &ExecutionContext{
 		currentUnit:               ctx.currentUnit,
+		programImports:            ctx.programImports,
 		unitEnvs:                  ctx.unitEnvs,
 		env:                       ctx.env,
 		envStack:                  envStackCopy,
@@ -448,6 +461,7 @@ func (ctx *ExecutionContext) Clone() *ExecutionContext {
 // Reset clears the execution context state for reuse.
 func (ctx *ExecutionContext) Reset() {
 	ctx.currentUnit = ""
+	ctx.programImports = nil
 	ctx.unitEnvs = nil
 	ctx.envStack = make([]*Environment, 0)
 	ctx.callStack.Clear()

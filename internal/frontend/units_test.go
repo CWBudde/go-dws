@@ -113,8 +113,17 @@ func TestCompile_UnitCircularDependency(t *testing.T) {
 		}
 	}
 	res := CompileWithOptions("uses A;", Options{UnitSearchPaths: []string{dir}})
-	if !res.HasFatalDiagnostics() || !strings.Contains(strings.Join(res.DiagnosticStrings(), "\n"), "circular dependency") {
+	want := "Syntax Error: Circular referencing units detected [line: 1, column: 24, file: B]"
+	if !res.HasFatalDiagnostics() || strings.Join(res.DiagnosticStrings(), "\n") != want {
 		t.Fatalf("expected cycle diagnostic: %v", res.DiagnosticStrings())
+	}
+	for _, name := range []string{"a", "b"} {
+		if _, ok := res.UnitRegistry.GetUnit(name); ok {
+			t.Errorf("registered cyclic unit %s", name)
+		}
+		if _, ok := res.UnitRegistry.GetCache().Get(name); ok {
+			t.Errorf("cached cyclic unit %s", name)
+		}
 	}
 }
 
@@ -359,7 +368,7 @@ end.`
 
 func TestCompile_UnitRecoveryDiagnostics(t *testing.T) {
 	dir := filepath.Join("..", "..", "testdata", "fixtures", "BuildScripts")
-	for _, name := range []string{"use_unfinished_directive", "sections_test"} {
+	for _, name := range []string{"use_unfinished_directive", "sections_test", "circular_dependency1", "ImplementInWrongUnit"} {
 		t.Run(name, func(t *testing.T) {
 			read := func(ext string) string {
 				t.Helper()
@@ -420,5 +429,46 @@ func TestCompile_UnitRecoveryWithValidDriver(t *testing.T) {
 				t.Fatal("strict load accepted unit with source errors")
 			}
 		})
+	}
+}
+
+func TestCompile_RecoveryAcrossImplementationCycle(t *testing.T) {
+	dir := t.TempDir()
+	for name, source := range map[string]string{
+		"A.pas": "unit A; interface {$BADSWITCH} implementation uses B; end.",
+		"B.pas": "unit B; interface uses A; implementation end.",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res := CompileWithOptions("uses A;", Options{UnitSearchPaths: []string{dir}})
+	if len(res.Diagnostics) != 1 || res.Diagnostics[0].Message != `Compiler switch "BADSWITCH" unknown` {
+		t.Fatalf("unexpected diagnostics: %v", res.DiagnosticStrings())
+	}
+	for _, name := range []string{"a", "b"} {
+		if _, cached := res.UnitRegistry.GetCache().Get(name); cached {
+			t.Errorf("cached invalid unit %s", name)
+		}
+		if _, err := res.UnitRegistry.LoadUnit(name, nil); err == nil {
+			t.Errorf("strict load accepted %s", name)
+		}
+	}
+}
+
+func TestCompile_ImportedMethodOwnerDot(t *testing.T) {
+	dir := t.TempDir()
+	for name, source := range map[string]string{
+		"A.pas": "unit A; interface type TTest = class procedure Hello; end; implementation procedure TTest.Hello; begin end; end.",
+		"B.pas": "unit B; interface uses A; implementation\nprocedure TTest  .Hello; begin end; end.",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res := CompileWithOptions("uses B;", Options{UnitSearchPaths: []string{dir}})
+	want := "Warning: \";\" expected [line: 2, column: 18, file: B]\nSyntax Error: BEGIN expected [line: 2, column: 18, file: B]"
+	if got := strings.Join(res.DiagnosticStrings(), "\n"); got != want || !res.HasFatalDiagnostics() {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }

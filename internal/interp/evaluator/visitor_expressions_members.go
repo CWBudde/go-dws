@@ -220,7 +220,7 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 		if annot := e.SemanticInfo().GetType(node.Member); annot != nil && strings.HasPrefix(annot.Name, "__helper_receiver:") {
 			target := strings.TrimPrefix(annot.Name, "__helper_receiver:")
 			if helpersAny := e.typeSystem.LookupHelpers(ident.Normalize(target)); helpersAny != nil {
-				for _, helper := range orderedHelpersForLookup(helpersAny) {
+				for _, helper := range e.orderedHelpersForLookup(ctx, helpersAny) {
 					if helperResult := e.findHelperMethodInHelper(helper, memberName); helperResult != nil {
 						if zeroArg := zeroArgHelperOverload(helperResult); zeroArg != nil && helperResult.BuiltinSpec == "" {
 							callResult := *helperResult
@@ -289,13 +289,13 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 		}
 
 		// Helper properties
-		if helper, propInfo := e.FindHelperProperty(obj, memberName); propInfo != nil {
+		if helper, propInfo := e.FindHelperProperty(ctx, obj, memberName); propInfo != nil {
 			return e.executeHelperPropertyRead(helper, propInfo, obj, node, ctx)
 		}
 
 		// Helper methods (parameterless auto-invoke)
 		if !isCurrentHelperMethod(ctx, memberName) {
-			helperResult := e.FindHelperMethod(obj, memberName)
+			helperResult := e.FindHelperMethod(ctx, obj, memberName)
 			if helperResult != nil {
 				if helperResult.Method != nil && helperASTMethodEffectiveParamCount(helperResult.Method) == 0 {
 					return e.CallHelperMethod(helperResult, obj, []Value{}, node, ctx)
@@ -307,7 +307,7 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 		}
 
 		// Helper class consts/vars accessed through a record instance
-		if val, found := e.findHelperClassMember(obj, memberName); found {
+		if val, found := e.findHelperClassMember(ctx, obj, memberName); found {
 			return val
 		}
 
@@ -332,7 +332,7 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 			return e.newError(node.Member, "Object already destroyed")
 		}
 
-		helpers := orderedHelpersForLookup(e.getHelpersForValue(obj))
+		helpers := e.orderedHelpersForLookup(ctx, e.getHelpersForValue(obj))
 		for _, helper := range helpers {
 			for name, value := range helper.GetClassConsts() {
 				if ident.Equal(name, memberName) {
@@ -474,7 +474,7 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 
 		// Helper methods (parameterless auto-invoke)
 		if !isCurrentHelperMethod(ctx, memberName) {
-			helperResult := e.FindHelperMethod(obj, memberName)
+			helperResult := e.FindHelperMethod(ctx, obj, memberName)
 			if helperResult != nil {
 				if helperResult.Method != nil && helperASTMethodEffectiveParamCount(helperResult.Method) == 0 {
 					return e.CallHelperMethod(helperResult, obj, []Value{}, node, ctx)
@@ -599,7 +599,7 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 
 		// Helper class consts/vars/methods declared for the record type
 		if helpersAny := e.getHelpersForValue(obj); helpersAny != nil {
-			for _, helper := range orderedHelpersForLookup(helpersAny) {
+			for _, helper := range e.orderedHelpersForLookup(ctx, helpersAny) {
 				for name, v := range helper.GetClassConsts() {
 					if ident.Equal(name, memberName) {
 						return v
@@ -620,7 +620,7 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 			}
 		}
 
-		if helper, prop := e.FindHelperProperty(obj, memberName); prop != nil {
+		if helper, prop := e.FindHelperProperty(ctx, obj, memberName); prop != nil {
 			return e.executeHelperPropertyRead(helper, prop, obj, node, ctx)
 		}
 		return e.newError(node, "member '%s' not found in record type '%s'", memberName, recTypeVal.GetRecordTypeName())
@@ -714,7 +714,7 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 
 		// Helper methods on wrapped value
 		if wrappedValue != nil {
-			helperResult := e.FindHelperMethod(wrappedValue, memberName)
+			helperResult := e.FindHelperMethod(ctx, wrappedValue, memberName)
 			if helperResult != nil {
 				if helperResult.Method != nil && helperASTMethodEffectiveParamCount(helperResult.Method) == 0 {
 					return e.CallHelperMethod(helperResult, wrappedValue, []Value{}, node, ctx)
@@ -729,14 +729,14 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 		// like the class properties above: TBase(child).HelperClassProp must read the
 		// helper declared for TBase even when child's own helper redeclares the name.
 		if staticMeta := e.staticClassMetaOf(typeCastVal); staticMeta != nil {
-			if helper, pInfo := e.FindHelperProperty(staticMeta, memberName); pInfo != nil && pInfo.IsClassProperty {
+			if helper, pInfo := e.FindHelperProperty(ctx, staticMeta, memberName); pInfo != nil && pInfo.IsClassProperty {
 				return e.executeHelperPropertyRead(helper, pInfo, staticMeta, node, ctx)
 			}
 		}
 
 		// Instance helper properties still take the wrapped receiver.
 		if wrappedValue != nil {
-			if helper, pInfo := e.FindHelperProperty(wrappedValue, memberName); pInfo != nil && !pInfo.IsClassProperty {
+			if helper, pInfo := e.FindHelperProperty(ctx, wrappedValue, memberName); pInfo != nil && !pInfo.IsClassProperty {
 				return e.executeHelperPropertyRead(helper, pInfo, wrappedValue, node, ctx)
 			}
 		}
@@ -777,17 +777,17 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 					}
 				}
 			}
-			if helper, propInfo := e.FindHelperProperty(obj, memberName); propInfo != nil {
+			if helper, propInfo := e.FindHelperProperty(ctx, obj, memberName); propInfo != nil {
 				return e.executeHelperPropertyRead(helper, propInfo, obj, node, ctx)
 			}
 			// Helper class consts and class vars accessed through a type's metaclass
 			// (e.g. `String.Hello`, `TMyArray.ByeBye`).
-			if val, found := e.findHelperClassMember(obj, memberName); found {
+			if val, found := e.findHelperClassMember(ctx, obj, memberName); found {
 				return val
 			}
 			// Helper class methods reachable through the target type's meta
 			// value (e.g. `IMy.SayHello`, `TObject.ClassName`).
-			for _, helper := range orderedHelpersForLookup(e.getHelpersForValue(obj)) {
+			for _, helper := range e.orderedHelpersForLookup(ctx, e.getHelpersForValue(obj)) {
 				if !isCurrentHelperMethod(ctx, memberName) {
 					helperResult := e.findHelperMethodInHelper(helper, memberName)
 					if helperResult != nil {
@@ -904,7 +904,7 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 
 		// Helper methods (.Name, .ToString, etc.)
 		if !isCurrentHelperMethod(ctx, memberName) {
-			helperResult := e.FindHelperMethod(obj, memberName)
+			helperResult := e.FindHelperMethod(ctx, obj, memberName)
 			if helperResult != nil {
 				if helperResult.Method != nil && helperASTMethodEffectiveParamCount(helperResult.Method) == 0 {
 					return e.CallHelperMethod(helperResult, obj, []Value{}, node, ctx)
@@ -937,7 +937,7 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 				helpers = append(e.typeSystem.LookupHelpers(alias.Name), helpers...)
 			}
 		}
-		helpers = orderedHelpersForLookup(helpers)
+		helpers = e.orderedHelpersForLookup(ctx, helpers)
 		for _, helper := range helpers {
 			for name, value := range helper.GetClassConsts() {
 				if ident.Equal(name, memberName) {
@@ -1114,7 +1114,7 @@ func (e *Evaluator) resolveClassMetaMember(obj Value, classMetaVal ClassMetaValu
 	}
 
 	if !isCurrentHelperMethod(ctx, memberName) {
-		if helperResult := e.FindHelperMethod(obj, memberName); helperResult != nil {
+		if helperResult := e.FindHelperMethod(ctx, obj, memberName); helperResult != nil {
 			if helperResult.Method != nil && helperASTMethodEffectiveParamCount(helperResult.Method) == 0 {
 				return e.CallHelperMethod(helperResult, obj, []Value{}, node, ctx)
 			}
@@ -1127,7 +1127,7 @@ func (e *Evaluator) resolveClassMetaMember(obj Value, classMetaVal ClassMetaValu
 	// Class properties contributed by a class helper. Only class properties are
 	// reachable this way: an instance property declared in a helper still needs an
 	// instance receiver, so it falls through to the not-found error below.
-	if helper, propInfo := e.FindHelperProperty(obj, memberName); propInfo != nil && propInfo.IsClassProperty {
+	if helper, propInfo := e.FindHelperProperty(ctx, obj, memberName); propInfo != nil && propInfo.IsClassProperty {
 		return e.executeHelperPropertyRead(helper, propInfo, obj, node, ctx)
 	}
 

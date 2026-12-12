@@ -90,10 +90,15 @@ func (r *UnitRegistry) GetUnit(name string) (*Unit, bool) {
 // Returns an error if:
 //   - The unit file cannot be found
 //   - The unit file cannot be parsed
-//   - A circular dependency is detected
+//   - An interface-only cycle is detected
 //   - A dependency cannot be loaded
 func (r *UnitRegistry) LoadUnit(name string, searchPaths []string) (*Unit, error) {
-	return r.loadUnit(name, searchPaths, false)
+	start := len(r.registrationOrder)
+	unit, err := r.loadUnit(name, searchPaths, false)
+	if err := r.finishLoad(start, err); err != nil {
+		return nil, err
+	}
+	return unit, nil
 }
 
 func (r *UnitRegistry) loadUnit(name string, searchPaths []string, forAnalysis bool) (*Unit, error) {
@@ -105,12 +110,6 @@ func (r *UnitRegistry) loadUnit(name string, searchPaths []string, forAnalysis b
 			return nil, unit.RecoveryError
 		}
 		return unit, nil
-	}
-
-	// Check compilation cache before parsing
-	if cachedUnit, found := r.cache.Get(normalized); found {
-		// Unit found in cache and is still valid - use it
-		return cachedUnit, r.RegisterUnit(name, cachedUnit)
 	}
 
 	// Check for circular dependency
@@ -137,6 +136,17 @@ func (r *UnitRegistry) loadUnit(name string, searchPaths []string, forAnalysis b
 		paths = r.searchPaths
 	}
 
+	// Clear keeps the parse cache. Rebuild the dependency graph even on
+	// cache hits so validation and initialization see every peer.
+	if cached, found := r.cache.Get(normalized); found {
+		imports := sectionImports(nil, cached.InterfaceSection)
+		imports = sectionImports(imports, cached.ImplementationSection)
+		if err := r.loadImports(imports, paths, cached, forAnalysis); err != nil {
+			return nil, err
+		}
+		return cached, r.RegisterUnit(name, cached)
+	}
+
 	// Find the unit file
 	filePath, err := findUnitExcluding(name, paths, r.sourceFile)
 	if err != nil {
@@ -154,11 +164,6 @@ func (r *UnitRegistry) loadUnit(name string, searchPaths []string, forAnalysis b
 	// Register the unit
 	if err := r.RegisterUnit(name, unit); err != nil {
 		return nil, err
-	}
-
-	// Recovered units belong only to the failing compilation.
-	if unit.RecoveryError == nil {
-		r.cache.Put(normalized, unit, filePath)
 	}
 
 	return unit, nil
@@ -281,20 +286,22 @@ func (m MissingImports) Error() string {
 
 // LoadImports loads program imports for frontend analysis, retaining recoverable diagnostics.
 func (r *UnitRegistry) LoadImports(imports []*ast.Identifier) error {
-	return r.loadImports(imports, nil, nil, true)
+	start := len(r.registrationOrder)
+	return r.finishLoad(start, r.loadImports(imports, nil, nil, true))
 }
 
 func (r *UnitRegistry) loadImports(imports []*ast.Identifier, paths []string, owner *Unit, forAnalysis bool) error {
 	var missing MissingImports
 	for _, ref := range imports {
-		dep, err := r.loadUnit(ref.Value, paths, forAnalysis)
+		// Defer back edges until all interface declarations are available.
+		if owner != nil && r.loading[ident.Normalize(ref.Value)] {
+			continue
+		}
+		_, err := r.loadUnit(ref.Value, paths, forAnalysis)
 		var nested MissingImports
 		switch {
 		case err == nil:
-			// A strict load cannot reuse an importer of a recovered unit either.
-			if owner != nil && dep.RecoveryError != nil {
-				owner.RecoveryError = fmt.Errorf("failed to load dependency '%s' for unit '%s': %w", ref.Value, owner.Name, dep.RecoveryError)
-			}
+			continue
 		case errors.As(err, &nested):
 			missing = append(missing, nested...)
 		case errors.Is(err, errUnitNotFound):
@@ -365,7 +372,8 @@ func (r *UnitRegistry) ClearCache() {
 // first, followed by units that depend on them. Units that become ready together
 // are queued in reverse registration order, matching DWScript's uses precedence.
 //
-// Returns an error if a circular dependency is detected.
+// Implementation edges within cycles do not constrain initialization.
+// Returns an error if the remaining dependencies contain a cycle.
 //
 // Example:
 //
@@ -380,11 +388,12 @@ func (r *UnitRegistry) ComputeInitializationOrder() ([]string, error) {
 	for _, name := range slices.Backward(r.registrationOrder) {
 		unit, _ := r.units.Get(name)
 		key := ident.Normalize(name)
-		inDegree[key] = len(unit.Uses)
-		if len(unit.Uses) == 0 {
+		deps := r.orderingDependencies(unit)
+		inDegree[key] = len(deps)
+		if len(deps) == 0 {
 			queue = append(queue, key)
 		}
-		for _, dep := range unit.Uses {
+		for _, dep := range deps {
 			if !r.units.Has(dep) {
 				return nil, fmt.Errorf("unit '%s' depends on '%s', which is not loaded", name, dep)
 			}

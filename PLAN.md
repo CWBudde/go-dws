@@ -8,29 +8,29 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Separate interface and implementation dependencies (5.2a).** All ten
-   remaining BuildScripts drivers encounter cycles. Start with the illegal
-   interface loop in `circular_dependency1`, then publish interfaces before
-   checking mutually dependent implementations. Verify both import orders.
-2. **Check overload visibility (3.3).** Compare the remaining `meth_overload_simple`
-   and `meth_private_public` cases with the passing hiding and override controls.
+1. **Filter inaccessible overloads before resolving calls (3.3).** Start with
+   `OverloadsFail/meth_private_public`. Both calls select a private method and
+   report a visibility error. Expect two failed overload matches followed by
+   two unused-private-method hints. Check both declaration orders.
+2. **Check duplicate overloads (3.3).** Compare identical parameter lists and
+   return-type-only differences in records and classes in `meth_overload_simple`.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,590 of 1,795** scored in-scope fixtures, with 205 failures
+Both runners agree on **1,600 of 1,795** scored in-scope fixtures, with 195 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 133 new passes since the trailing comma fix and no lost passes.
+found 143 new passes since the trailing comma fix and no lost passes.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
 | FailureScripts | 423 / 529 | 54 | 106 |
-| BuildScripts | 39 / 49 | 6 | 10 |
+| BuildScripts | 49 / 49 | 0 | 0 |
 | Memory | 7 / 13 | 5 | 6 |
 | ArrayPass | 108 / 115 | 0 | 7 |
 | SimpleScripts | 402 / 443 | 0 | 41 |
 
 Nine `*Fail` suites still have failures (4.3–4.5). They need 32 of their 35 failures
-fixed to reach 90% in each. Across all categories that means **97 additional stable
+fixed to reach 90% in each. Across all categories that means **91 additional stable
 passes** in the right suites. Exact diagnostic parity remains a separate goal.
 
 Of **141** compile-only failures, 10 differ by one line and 19 produce no diagnostics.
@@ -310,6 +310,10 @@ The [October review](docs/history/progress-log-2026-10.md#2026-10-09--phase-2-re
 explains the split. The compile-stop model is in place. Parser recovery can proceed
 independently of property resolution. Keep new property contexts parked (2.4).
 
+Unit loading now checks interface dependencies separately. The frontend publishes
+interfaces before checking mutually dependent implementations. Acyclic units
+retain their initialization order (5.2a).
+
 ### 2.1 Compile-stop model — completed
 
 Completed in [#474](https://github.com/CWBudde/go-dws/pull/474). The parser retains
@@ -453,8 +457,12 @@ One fixture can expose several declaration errors. Check the full output after e
 - [ ] M Overloads differing only in return type are ambiguous (`overload_simple`).
 - [x] Stop collecting inherited overloads at a plain method for explicit and
   implicit calls (`meth_overload_hide` in OverloadsFail and OverloadsPass, `00be56e3`).
-- [ ] M Method overload visibility, `no overloaded version declared`
-  (`meth_overload_simple`, `meth_private_public`).
+- [ ] M Exclude private overloads outside their declaring class and preserve
+  unused-method hints (`OverloadsFail/meth_private_public`). Keep hiding and
+  override controls passing.
+- [ ] M Report ambiguous record and class overloads at the second declaration
+  on lines 4, 8, 14 and 18 of `OverloadsFail/meth_overload_simple`.
+  Preserve the fieldless record error and the final `Name expected` stop.
 - [ ] M `overload_missing` only produces the line 11 directive error. Restore the
   earlier declaration hint, then recover through the mismatched implementations
   on lines 15 and 19 before checking which declaration still lacks a body.
@@ -566,70 +574,14 @@ its checkbox at zero failures. Reuse earlier fixes before adding suite-specific 
 
 ### 5.1 Triage — completed 2026-12-12
 
-The CLI comparison below groups the first observed mismatches across the four failing
-execution suites.
-Treat the descriptions as starting points. Recheck full output after the first fix.
+The CLI comparison below groups the first observed mismatches across the three
+remaining execution suites. Recheck full output after the first fix.
 
-### 5.2a BuildScripts — 10 failures
+### 5.2a BuildScripts — completed 2026-12-12
 
-- [x] Stabilize initialization and reverse finalization in `init_order1`–`5` and preserve
-  `init_order6` ([verification](docs/history/progress-log-2026-12.md)).
-- [x] Include the errors-only envelope in both runners for failed driver compilations
-  (`ctx_main`, `scope_isolation`, commit `15a04e21`).
-- [ ] Report the closing interface import in `circular_dependency1` at
-  `CircularC` line 5, column 6. Keep incomplete units out of the cache.
-- [ ] Publish interfaces before checking implementation imports. Exercise the
-  mutual implementation uses in `circular_dependency2` and `circular_dependency3`.
-- [ ] Resolve a public ancestor across a mixed interface/implementation cycle
-  in `cross_dependency1`–`4`. Check both import orders and each single-unit driver.
-- [ ] Recheck helper visibility in `helper_test2` and `helper_test3` once the
-  mixed cycle loads. Preserve the existing `helper_test1` and `helper_test4` passes.
-- [ ] Recheck the misplaced implementation header in `ImplementInWrongUnit`
-  once the two implementations can import each other.
-- [x] Trace direct and transitive missing units. The old loader exposed local paths
-  and returned on the first failure.
-- [x] **Unit discovery.** Report direct and nested missing imports at their
-  source tokens, in traversal order. Keep incomplete units out of the registry
-  and cache (`missing_unit1`, `missing_unit2`, `unit_namespace_error2`, `b6c4bae0`).
-- [x] Verify mixed-case file discovery in `overload_scope_simple` and
-  `overload_scope_chain`. Both now reach semantic analysis.
-- [x] Keep each private `Test(String)` overload local to its implementing unit.
-  `ExecB` and `ExecC` call their own bodies in `overload_scope_simple`.
-- [x] Combine directly imported public overloads. Keep A's parameterless routine
-  hidden in `overload_scope_chain` and report the failed call at line 9.
-- [x] Report `Name expected` after a dot in `InvalidDottedName`
-  ([verification](docs/history/progress-log-2026-12.md)).
-- [x] Accept contextual identifiers such as `Empty` in unit headers and imports
-  (`empty_test`).
-- [x] Parse namespace headers and reach the later unknown import in
-  `unit_namespace_error1`.
-- [x] Re-export public dependencies of namespace units while keeping ordinary
-  transitive imports private. Preserve the deprecation warning at the import
-  (`unit_namespace1`, `unit_alias_deprecated`).
-- [x] Resolve dotted unit receivers and qualified class names, constructors,
-  casts and ancestors (`dotted_test`, `unit_namespace1`, `unit_prefix`).
-  [Verification and shadowing controls](docs/history/progress-log-2026-12.md).
-- [x] Preserve the first import spelling for case hints in `overload_scope_chain`
-  and `subproc_in_implementation`. Parse local routines before `begin` in explicit
-  unit implementations.
-- [x] Load dependencies when the main source is a unit (`UnitMain`,
-  `UnitWithImplemVarMain`). Render the implicit forward hint with its unit
-  filename (`simple2`, `UnitMain`).
-- [x] Resolve public, private and builtin calls in their declaration scopes
-  (`scope_to_main`, `scope_to_unit`, [verification](docs/history/progress-log-2026-12.md)).
-- [x] Report misplaced statements and the second implementation section before
-  the outstanding forward in `sections_test`.
-- [x] Preserve the unfinished switch and its unit filename before the driver's
-  unknown name in `use_unfinished_directive`
-  ([recovery and cache checks](docs/history/progress-log-2026-12.md)).
-- [x] Keep grouped resource strings visible to initialization and report writes
-  at the identifier in `resourcestring` ([verification](docs/history/progress-log-2026-12.md)).
-- [x] Publish the merged class when the interface declares its own continuation
-  in `partial_class`. Keep ordinary transitive imports hidden.
-- [x] Isolate implementation variables per unit and execution in `implem_variable`.
-  Preserve the declaring unit's private class and receiver identity for instance
-  and class calls in `scope_class` ([verification](docs/history/progress-log-2026-12.md)).
-- [x] Resolve both uses of `TMyArray.Hello` in `helper_test4` (1.6).
+Both runners pass all 49 scored drivers. Two remain skipped. The
+[December log](docs/history/progress-log-2026-12.md#unit-dependency-cycles-and-helper-lookup)
+records the final ten cases and repeat checks.
 
 ### 5.2b ArrayPass — seven failures
 

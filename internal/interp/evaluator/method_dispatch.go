@@ -164,7 +164,7 @@ func (e *Evaluator) DispatchMethodCall(obj Value, methodName string, args []Valu
 		if recordType.HasStaticMethod(methodName) {
 			return e.callRecordStaticMethod(recordType, methodName, args, node, ctx)
 		}
-		if helper := e.FindHelperMethod(obj, methodName); helper != nil && helper.Method != nil && helper.Method.IsClassMethod {
+		if helper := e.FindHelperMethod(ctx, obj, methodName); helper != nil && helper.Method != nil && helper.Method.IsClassMethod {
 			return e.CallHelperMethod(helper, obj, args, node, ctx)
 		}
 		return e.newError(node, "static method '%s' not found in record type '%s'", methodName, recordType.GetRecordTypeName())
@@ -189,7 +189,7 @@ func (e *Evaluator) DispatchMethodCall(obj Value, methodName string, args []Valu
 				}
 			}
 		}
-		if helperResult := e.FindHelperMethod(obj, methodName); helperResult != nil {
+		if helperResult := e.FindHelperMethod(ctx, obj, methodName); helperResult != nil {
 			return e.CallHelperMethod(helperResult, obj, args, node, ctx)
 		}
 		return e.newError(node, "method '%s' not found for type '%s'", methodName, obj.Type())
@@ -208,7 +208,7 @@ func (e *Evaluator) DispatchMethodCall(obj Value, methodName string, args []Valu
 		return e.DispatchByteBufferMethod(obj, methodName, args, node, ctx)
 
 	case runtime.KindTypeMeta:
-		if helperResult := e.FindHelperMethod(obj, methodName); helperResult != nil {
+		if helperResult := e.FindHelperMethod(ctx, obj, methodName); helperResult != nil {
 			return e.CallHelperMethod(helperResult, obj, args, node, ctx)
 		}
 		if normalizedMethod == "classname" && len(args) == 0 {
@@ -249,7 +249,7 @@ func (e *Evaluator) DispatchMethodCall(obj Value, methodName string, args []Valu
 			return e.newError(node, "internal error: INTERFACE value is not *runtime.InterfaceInstance")
 		}
 		result := e.dispatchInterfaceMethodDirect(intfInst, methodName, args, node, ctx)
-		if helperResult := e.FindHelperMethod(obj, methodName); helperResult != nil && shouldFallbackToHelper(result) {
+		if helperResult := e.FindHelperMethod(ctx, obj, methodName); helperResult != nil && shouldFallbackToHelper(result) {
 			return e.CallHelperMethod(helperResult, obj, args, node, ctx)
 		}
 		return result
@@ -259,7 +259,7 @@ func (e *Evaluator) DispatchMethodCall(obj Value, methodName string, args []Valu
 		if !ok {
 			return e.newError(node, "internal error: %s value does not implement ClassMetaValue", obj.Type())
 		}
-		if helperResult := e.FindHelperMethod(obj, methodName); helperResult != nil {
+		if helperResult := e.FindHelperMethod(ctx, obj, methodName); helperResult != nil {
 			return e.CallHelperMethod(helperResult, obj, args, node, ctx)
 		}
 		// Handle overloaded class methods via evaluator-owned dispatch
@@ -293,7 +293,7 @@ func (e *Evaluator) DispatchMethodCall(obj Value, methodName string, args []Valu
 
 	default:
 		// Try helper method lookup first (might be a custom type with helpers)
-		helperResult := e.FindHelperMethod(obj, methodName)
+		helperResult := e.FindHelperMethod(ctx, obj, methodName)
 		if helperResult != nil {
 			return e.CallHelperMethod(helperResult, obj, args, node, ctx)
 		}
@@ -331,7 +331,7 @@ func (e *Evaluator) dispatchMethodOnNilObject(obj Value, methodName string, args
 		if method == nil {
 			for info := classInfo; info != nil; info = info.GetParent() {
 				if helpersAny := e.typeSystem.LookupHelpers(info.GetName()); helpersAny != nil {
-					for _, helper := range orderedHelpersForLookup(helpersAny) {
+					for _, helper := range e.orderedHelpersForLookup(ctx, helpersAny) {
 						if result := e.findHelperMethodInHelper(helper, methodName); result != nil {
 							return e.CallHelperMethod(result, obj, args, node, ctx)
 						}
@@ -809,7 +809,7 @@ func (e *Evaluator) dispatchHelperMethod(obj Value, methodName string, args []Va
 		if annot := e.SemanticInfo().GetType(node.Method); annot != nil && strings.HasPrefix(annot.Name, "__helper_receiver:") {
 			target := strings.TrimPrefix(annot.Name, "__helper_receiver:")
 			if helpersAny := e.typeSystem.LookupHelpers(ident.Normalize(target)); helpersAny != nil {
-				for _, helper := range orderedHelpersForLookup(helpersAny) {
+				for _, helper := range e.orderedHelpersForLookup(ctx, helpersAny) {
 					if result := e.findHelperMethodInHelper(helper, methodName); result != nil {
 						return e.CallHelperMethod(result, obj, args, node, ctx)
 					}
@@ -818,7 +818,7 @@ func (e *Evaluator) dispatchHelperMethod(obj Value, methodName string, args []Va
 		}
 	}
 
-	helperResult := e.FindHelperMethod(obj, methodName)
+	helperResult := e.FindHelperMethod(ctx, obj, methodName)
 	if helperResult == nil {
 		return e.newError(node, "cannot call method '%s' on type '%s' (no helper found)", methodName, obj.Type())
 	}
@@ -896,7 +896,7 @@ func (e *Evaluator) dispatchObjectMethod(obj Value, methodName string, args []Va
 	}
 
 	// Helper method fallback (type helpers extend built-in and user-defined types)
-	if helperResult := e.FindHelperMethod(obj, methodName); helperResult != nil {
+	if helperResult := e.FindHelperMethod(ctx, obj, methodName); helperResult != nil {
 		return e.CallHelperMethod(helperResult, obj, args, node, ctx)
 	}
 

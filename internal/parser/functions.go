@@ -411,6 +411,7 @@ func (p *Parser) parseFunctionQualifiedName() (name, className *ast.Identifier, 
 		if cursor.Peek(1).Type != lexer.DOT {
 			break
 		}
+		firstIdent.NextTokenPos = p.anchorFor(cursor.Peek(1)).Pos
 		cursor = cursor.Advance() // move to '.'
 		cursor = cursor.Advance() // move to next ident
 		p.cursor = cursor
