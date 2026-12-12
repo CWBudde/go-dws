@@ -576,6 +576,14 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 		}
 	}
 
+	// A local class can be declared while the enclosing method queue is
+	// draining. Give it its own queue so its earlier fields exist at lookup.
+	if !a.deferClassMethodBodies {
+		outer := a.deferredMethodBodies
+		a.deferredMethodBodies = nil
+		defer func() { a.deferredMethodBodies = outer }()
+	}
+
 	// Method bodies are deferred, so register their signatures before class
 	// variable initializers. An initializer may take a later method's address.
 	for _, method := range decl.Methods {
@@ -711,6 +719,9 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 	}
 	a.registerClassOperators(classType, decl)
 	a.deferClassTailValidation(decl, classType, parentClass)
+	if !a.deferClassMethodBodies {
+		a.runDeferredMethodBodies()
+	}
 }
 
 // analyzeMethodImplementation analyzes an out-of-line method implementation.
@@ -1203,6 +1214,7 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 				// when recovery retained only the header before a body stop.
 				existing.IsForwarded = false
 				// A static implementation normally omits the declaration directive.
+				methodInfo.IsAbstract = existing.IsAbstract
 				methodInfo.IsStatic = methodInfo.IsStatic || existing.IsStatic
 				methodInfo.IsOverride = methodInfo.IsOverride || existing.IsOverride
 				// The implementation may omit parameter defaults declared in the
@@ -1291,6 +1303,13 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 		a.deferOverrideValidation(method, classType, funcType)
 	}
 
+	// ReadMethodDecl and ReadMethodImpl reject even empty bodies on
+	// abstract methods. Continue checking the body for independent errors.
+	if methodInfo.IsAbstract && (method.Body != nil || method.IsEmpty || method.ClassName != nil) {
+		a.addStructuredError(NewGenericError(method.Name.Pos(),
+			fmt.Sprintf(`"%s.%s" is declared "abstract", no implementation allowed`, classType.Name, method.Name.Value)))
+	}
+
 	// ReadProcBody rejects REQUIRE on an override but still checks each
 	// condition. Match the actual overload, including out-of-line bodies.
 	if method.PreConditions != nil && methodInfo.IsOverride {
@@ -1318,6 +1337,7 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 // method scope. It is called either immediately from deferMethodBody or later,
 // when the deferred-body queue is drained.
 func (a *Analyzer) checkMethodBody(deferred deferredMethodBody) {
+	defer deferred.enterFieldScope()()
 	method := deferred.method
 	classType := deferred.classType
 	paramTypes := deferred.paramTypes

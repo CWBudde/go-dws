@@ -102,6 +102,10 @@ type FunctionSignature struct {
 	// MaxArgs is the maximum number of arguments (-1 for unlimited/variadic).
 	MaxArgs int
 
+	// Overloaded distinguishes multiple callable signatures from a single
+	// declaration with default arguments when taking a routine address.
+	Overloaded bool
+
 	// IsVariadic indicates the function accepts variable arguments (like Print, PrintLn).
 	// Variadic functions cannot be used with function pointers.
 	IsVariadic bool
@@ -128,6 +132,13 @@ func SigOptional(params []types.Type, ret types.Type, minArgs int) *FunctionSign
 		MinArgs:    minArgs,
 		MaxArgs:    len(params),
 	}
+}
+
+// SigOverloaded represents one overload per accepted prefix of params.
+func SigOverloaded(params []types.Type, ret types.Type, minArgs int) *FunctionSignature {
+	sig := SigOptional(params, ret, minArgs)
+	sig.Overloaded = true
+	return sig
 }
 
 // SigVariadic creates a FunctionSignature for a variadic function.

@@ -419,6 +419,13 @@ An inherited constructor can be called without a local declaration. To supply
 an out-of-line implementation, declare it in the class first. Declare preconditions
 on the root method of an override chain.
 
+Declare instance fields before inline methods that use them. This applies to
+both bare names and `Self.Field`. Inherited fields remain visible. Out-of-line
+implementations can use fields declared anywhere in the class.
+
+Leave abstract methods without a body. Even `empty` counts as an implementation.
+Supply a concrete override in a subclass.
+
 Write `overload` before `virtual` or `override`. A later `overload` stops
 parsing with `Name expected`. Match the declared parameters, return type
 and `class` modifier in each out-of-line implementation.
@@ -774,7 +781,24 @@ failed property reads, right-hand sides, and compound operations skip the write.
 - Call through pointer
 
 #### go-dws Status
-- ⏸️ Function/method pointers
+Typed function pointers can select a signature for `@IntToStr`, `@StrToInt`
+and `@FloatToStr`. An inferred variable keeps both signatures until a typed
+use selects one. Reading the inferred variable directly in `Assigned` or calling
+it without first selecting a signature reports ambiguous overloads.
+
+```pascal
+type TDecimal = function(i: Integer): String;
+type TBase = function(i, base: Integer): String;
+var p := @IntToStr;
+var decimal: TDecimal := p;
+var convert: TBase := p;
+PrintLn(decimal(5));    // 5
+PrintLn(convert(5, 2)); // 101
+```
+
+This selection applies to these three builtins. User-defined overload sets
+still need separate dispatch support. `IntToHex` accepts optional arguments
+through a single function pointer.
 
 ---
 

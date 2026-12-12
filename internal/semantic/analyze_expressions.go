@@ -44,7 +44,7 @@ func (a *Analyzer) analyzeExpression(expr ast.Expression) (resolvedType types.Ty
 		if result, handled := a.analyzeBareBoundHelper(e, nil); handled {
 			return result
 		}
-		return a.analyzeIdentifier(e)
+		return a.resolvePointerRead(e, a.analyzeIdentifier(e), nil)
 	case *ast.BinaryExpression:
 		return a.analyzeBinaryExpression(e)
 	case *ast.UnaryExpression:
@@ -233,8 +233,8 @@ func (a *Analyzer) analyzeExpressionWithExpectedType(expr ast.Expression, expect
 		// `@Test` is a routine reference like a bare name, and upstream subjects
 		// it to the same rule: where the reference does not fit the expected
 		// pointer type, the call reading stands and a routine with required
-		// parameters is short of arguments. The expected type reaches no other
-		// part of the address-of analysis, which resolves the operand on its own.
+		// parameters is short of arguments. Resolve the operand on its own,
+		// then let the delegate type select a matching overload if needed.
 		if expectedType != nil && !types.IsPointerType(expectedType) && !expectedType.Equals(types.VARIANT) {
 			a.addError("unexpected \"@\" at %s", e.Token.Pos.String())
 			resultType := a.analyzeExpression(e)
@@ -248,7 +248,7 @@ func (a *Analyzer) analyzeExpressionWithExpectedType(expr ast.Expression, expect
 			// enclosing argument checker reports its own mismatch and continues.
 			return types.NIL
 		}
-		resultType := a.analyzeExpression(e)
+		resultType := a.resolvePointerRead(e, a.analyzeExpression(e), expectedType)
 		a.checkPointerContextArity(e, resultType, expectedType)
 		return resultType
 	case *ast.CallExpression:
@@ -291,7 +291,7 @@ func (a *Analyzer) analyzeExpressionWithExpectedType(expr ast.Expression, expect
 				// required parameters is short of them — `Test([Test])` against
 				// `array of Integer` reports it for the inner name
 				// (const_procedure_array).
-				resultType := a.analyzeIdentifier(e)
+				resultType := a.resolvePointerRead(e, a.analyzeIdentifier(e), expectedType)
 				a.checkPointerContextArity(e, resultType, expectedType)
 				return resultType
 			} else {
@@ -300,7 +300,7 @@ func (a *Analyzer) analyzeExpressionWithExpectedType(expr ast.Expression, expect
 				// for builtins there. Annotate user-routine references too, so the
 				// evaluator produces a FunctionPointerValue instead of auto-invoking
 				// a parameterless routine (func_ptr1, func_ptr_var_param).
-				resultType := a.analyzeIdentifier(e)
+				resultType := a.resolvePointerRead(e, a.analyzeIdentifier(e), expectedType)
 				if types.IsPointerType(resultType) && a.isTypeMetaValueExpression(e) {
 					a.addStructuredError(NewGenericError(e.Pos(), "Function expected"))
 					return nil
@@ -318,7 +318,7 @@ func (a *Analyzer) analyzeExpressionWithExpectedType(expr ast.Expression, expect
 				return resultType
 			}
 		}
-		return a.analyzeIdentifier(e)
+		return a.resolvePointerRead(e, a.analyzeIdentifier(e), nil)
 	default:
 		return a.analyzeExpression(expr)
 	}

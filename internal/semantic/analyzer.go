@@ -473,9 +473,9 @@ func (a *Analyzer) Analyze(program *ast.Program) (err error) {
 
 	// Pass 1: register signatures, analyze non-function declarations and top-level statements.
 	// Inline class method bodies are deferred until the last top-level class
-	// declaration has been analyzed (phase 3 of class construction), so that a
-	// body may refer to any class and any class member regardless of source
-	// order. See class_construction.go.
+	// declaration has been analyzed (phase 3 of class construction), so a body
+	// can resolve later classes and methods. Its own instance fields retain
+	// declaration order. See class_construction.go.
 	a.deferClassMethodBodies = true
 	lastClassDecl := lastTopLevelClassDeclIndex(program)
 	var reach reachabilityState

@@ -612,17 +612,17 @@ func RegisterConversionFunctions(r *Registry) {
 	B := types.BOOLEAN
 	V := types.VARIANT
 	r.RegisterWithSignature("IntToStr", IntToStr, CategoryConversion, "Converts integer to string",
-		SigOptional([]types.Type{I, I}, S, 1).WithConstraints(
+		SigOverloaded([]types.Type{I, I}, S, 1).WithConstraints(
 			ParameterConstraint{Exact: true, ResolveAliases: true, AllowEnum: true, AllowVariant: true, AllowIntegerSubrange: true},
-			ParameterConstraint{Exact: true, ResolveAliases: true, AllowIntegerSubrange: true})) // Optional base parameter
+			ParameterConstraint{Exact: true, ResolveAliases: true, AllowIntegerSubrange: true}))
 	r.RegisterWithSignature("IntToBin", IntToBin, CategoryConversion, "Converts integer to binary string",
 		SigOptional([]types.Type{I, I}, S, 1).WithConstraints(ParameterConstraint{Exact: true, AllowIntegerSubrange: true, AllowVariant: true}, integerRangeParameter))
 	r.RegisterWithSignature("StrToInt", StrToInt, CategoryConversion, "Converts string to integer",
-		SigOptional([]types.Type{S, I}, I, 1).WithConstraints(ParameterConstraint{Exact: true, AllowVariant: true}, integerRangeParameter))
+		SigOverloaded([]types.Type{S, I}, I, 1).WithConstraints(ParameterConstraint{Exact: true, AllowVariant: true}, integerRangeParameter))
 	r.RegisterWithSignature("StrToFloat", StrToFloat, CategoryConversion, "Converts string to float",
 		Sig([]types.Type{S}, F))
 	r.RegisterWithSignature("FloatToStr", FloatToStr, CategoryConversion, "Converts float to string",
-		SigOptional([]types.Type{F, I}, S, 1).WithConstraints(ParameterConstraint{Exact: true, ResolveAliases: true, Numeric: true, AllowVariant: true}, ParameterConstraint{ResolveAliases: true}))
+		SigOverloaded([]types.Type{F, I}, S, 1).WithConstraints(ParameterConstraint{Exact: true, ResolveAliases: true, Numeric: true, AllowVariant: true}, ParameterConstraint{ResolveAliases: true}))
 	r.RegisterWithSignature("BoolToStr", BoolToStr, CategoryConversion, "Converts boolean to string",
 		Sig([]types.Type{B}, S).WithConstraints(ParameterConstraint{Exact: true, AllowVariant: true}))
 

@@ -73,8 +73,8 @@ func propertySurfaceOperator(expr ast.Expression) (ast.Expression, token.Positio
 func propertyUnaryTermPrefix(expr *ast.UnaryExpression) (ast.Expression, token.Position) {
 	reached, boundary := propertyTermPrefix(expr.Right)
 	// The parser also wraps infix 'not in/is/as' in UnaryExpression.
-	if propertyPositionBefore(expressionStart(expr.Right), expr.Token.Pos) {
-		if boundary.IsValid() && propertyPositionBefore(boundary, expr.Token.Pos) {
+	if sourcePositionBefore(expressionStart(expr.Right), expr.Token.Pos) {
+		if boundary.IsValid() && sourcePositionBefore(boundary, expr.Token.Pos) {
 			return reached, boundary
 		}
 		return reached, expr.Token.Pos
@@ -85,16 +85,6 @@ func propertyUnaryTermPrefix(expr *ast.UnaryExpression) (ast.Expression, token.P
 		return &projected, boundary
 	}
 	return expr, token.Position{}
-}
-
-func propertyPositionBefore(left, right token.Position) bool {
-	if !left.IsValid() || !right.IsValid() {
-		return false
-	}
-	if left.Offset != 0 && right.Offset != 0 {
-		return left.Offset < right.Offset
-	}
-	return left.Line < right.Line || left.Line == right.Line && left.Column < right.Column
 }
 
 func (a *Analyzer) propertyArgumentsStopped(mark int) bool {

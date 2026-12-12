@@ -27,6 +27,11 @@ type FunctionPointerType struct {
 	ReturnType  Type
 	Parameters  []Type
 
+	// Overloaded marks an address whose signature still needs to be selected
+	// by a typed delegate context. Each accepted arity denotes a distinct
+	// prefix of Parameters.
+	Overloaded bool
+
 	// MinArgs is the number of leading parameters a call must supply. Zero
 	// means every parameter is required, which is the common case. It is
 	// non-zero only for pointers to builtins that declare optional

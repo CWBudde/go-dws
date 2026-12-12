@@ -474,3 +474,28 @@ with 1,608/1,795 passing in scope and 1,608/2,014 across the full scored corpus.
 Vet and race tests passed for the frontend, semantic analyzer and embedding
 API. Changed-line lint reported zero issues.
 The full Go suite passed with `go test ./...`.
+
+## Inline fields, abstract methods and conversion addresses
+
+Three FailureScripts cases closed in 3.3 and 4.4.
+
+- `method_implem` retains the duplicate implementation diagnostic and reports
+  the later field at 17:13. Inline bodies see earlier and inherited fields.
+  Local classes defer their own bodies until their fields are registered.
+  Qualified implementations retain the complete field list.
+- `method_implem8` rejects inline and qualified implementations of abstract
+  methods. Recovery checks the rejected body. Tests cover `empty`, a concrete
+  sibling overload and a derived override.
+- `func_ptr_constant_ambiguous` preserves the case hint and reports ambiguity
+  at the read in `Assigned(p)`. The builtin registry distinguishes the overloads
+  of `IntToStr`, `StrToInt` and `FloatToStr` from optional arguments. The CLI
+  printed `5` and `101` through two typed callbacks from one inferred address.
+  User-defined overloaded addresses remain separate work. Existing optional
+  argument handling for `IntToHex`, `Pos` and `Trim` is unchanged.
+
+Two CLI and Go comparisons agreed on all 184 remaining failures with no lost
+passes. FailureScripts reached 428/529. All 41 in-scope floors matched, with
+1,611/1,795 passing in scope and 1,611/2,014 across the full scored corpus.
+Vet and race tests passed for the frontend, semantic analyzer, builtins,
+types and embedding API.
+The full Go suite passed and changed-line lint reported zero issues.

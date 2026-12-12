@@ -8,32 +8,32 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Check inline method visibility (3.3).** In `FailureScripts/method_implem`,
-   preserve the duplicate-body error on line 7 and reject the later field
-   `FField2` at 17:13. Keep inherited `FField` visible.
-2. **Check ambiguous function addresses (3.3).** In
-   `FailureScripts/func_ptr_constant_ambiguous`, trace the inferred address
-   through `Assigned(p)`. Preserve the case hint and report ambiguity at 3:13.
+1. **Check qualified method headers (2.3 and 3.1).** In
+   `FailureScripts/method_implem6`, stop at the missing dot at 5:16. A
+   stopped header must suppress the later missing-implementation error.
+2. **Check local routine conversion (4.4).** In `FailureScripts/func_ptr_local`,
+   reject the local procedure at 12:23 and retain the unused-variable hint.
+   Keep the top-level procedure assignment valid.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,608 of 1,795** scored in-scope fixtures, with 187 failures
+Both runners agree on **1,611 of 1,795** scored in-scope fixtures, with 184 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 151 new passes since the trailing comma fix and no lost passes.
+found 154 new passes since the trailing comma fix and no lost passes.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 425 / 529 | 52 | 104 |
+| FailureScripts | 428 / 529 | 49 | 101 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | Memory | 7 / 13 | 5 | 6 |
 | ArrayPass | 108 / 115 | 0 | 7 |
 | SimpleScripts | 402 / 443 | 0 | 41 |
 
 Eight `*Fail` suites still have failures (4.3–4.5). They need 27 of their 29 failures
-fixed to reach 90% in each. Across all categories that means **84 additional stable
+fixed to reach 90% in each. Across all categories that means **81 additional stable
 passes** in the right suites. Exact diagnostic parity remains a separate goal.
 
-Of **133** compile-only failures, 10 differ by one line and 19 produce no diagnostics.
+Of **130** compile-only failures, 8 differ by one line and 18 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -481,9 +481,9 @@ One fixture can expose several declaration errors. Check the full output after e
   forwards in [`OverloadsFail/forwards_unit`](docs/history/progress-log-2026-12.md#rejected-overload-bodies-and-anonymous-compilation).
 - [x] Match the upstream anonymous main source in compile-only mode. Preserve
   the filename warning in `OverloadsPass/forwards_unit` and BuildScripts.
-- [ ] S Limit inline methods to fields visible at their declaration. Keep inherited
+- [x] Limit inline methods to fields visible at their declaration. Keep inherited
   fields and check out-of-line bodies against the complete class (`method_implem`).
-- [ ] S Report ambiguity for inferred `@IntToStr` at its use in `Assigned`.
+- [x] Report ambiguity for inferred `@IntToStr` at its use in `Assigned`.
   Preserve addresses resolved by an explicit delegate type (`func_ptr_constant_ambiguous`).
 - [x] Reject preconditions on overrides while checking the conditions (`contracts_precondition`).
 
@@ -545,7 +545,10 @@ single-fixture work; the per-suite list is in
   to retain before changing `isValidCast`.
 - [ ] Check local routine capture and delegate conversion in `func_ptr_local`.
 - [ ] After 2.2, stop at a write-only property followed by `.` or `[` in `property_write5`.
-- [ ] Other silent failures include `method_implem8`, `ord`, `property_compound`,
+- [x] Reject inline and out-of-line bodies for abstract methods
+  ([`method_implem8`](docs/history/progress-log-2026-12.md#inline-fields-abstract-methods-and-conversion-addresses)).
+  Check `empty` bodies and preserve concrete overloads and overrides.
+- [ ] Other silent failures include `ord`, `property_compound`,
   `readonly_field` (two lines each), `proc_with_result` (three) and
   `constructor_on_instance` (four). Check property paths after 2.2.
 

@@ -111,6 +111,10 @@ func (a *Analyzer) assignmentCallableResult(actual, expected types.Type, readRej
 		required = requiredParamCount(declared)
 		namedRoutine = true
 	case *types.FunctionPointerType:
+		if declared.Overloaded {
+			// Let resolvePointerRead select a signature at the identifier.
+			return nil, 0, false
+		}
 		pointer = declared
 		actual = declared
 		required = declared.RequiredParamCount()

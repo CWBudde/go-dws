@@ -146,3 +146,82 @@ end;`, "body.pas", []string{
 		`Syntax Error: Unknown name "Missing" [line: 7, column: 3]`,
 	})
 }
+
+func TestCompile_InlineFieldVisibility(t *testing.T) {
+	t.Run("method_implem", func(t *testing.T) {
+		assertDiagnostics(t, fixtureSource(t, "method_implem.pas"), "", fixtureExpectation(t, "method_implem.txt"))
+	})
+	for _, tc := range []struct {
+		name, source string
+		want         []string
+	}{
+		{"local class", `procedure Test; begin
+type T = class
+  Early: Integer;
+  procedure Run; begin
+    PrintLn(Early);
+    PrintLn(Late);
+  end;
+  Late: Integer;
+end;
+end;
+Test;`, []string{
+			`Syntax Error: Unknown name "Late" [line: 6, column: 13]`,
+		}},
+		{"bare assignment", "type T = class\nprocedure Run; begin Late := 1; end;\nLate: Integer; end;", []string{
+			`Syntax Error: Unknown name "Late" [line: 2, column: 22]`,
+		}},
+		{"explicit self", "type T = class\nprocedure Run; begin PrintLn(Self.Late); end;\nLate: Integer; end;", []string{
+			`Syntax Error: There is no accessible member with name "Late" for type T [line: 2, column: 35]`,
+		}},
+		{"same line", "type T = class procedure Run; begin PrintLn(Late); end; Late: Integer; end;", []string{
+			`Syntax Error: Unknown name "Late" [line: 1, column: 45]`,
+		}},
+		{"earlier inherited and out of line", `type TBase = class Value: Integer; end;
+type T = class(TBase)
+  procedure Run;
+  Extra: Integer;
+  procedure Show; begin PrintLn(Value + Extra); end;
+end;
+procedure T.Run; begin Self.Extra := Value; end;`, nil},
+		{"parameter shadows later field", "type T = class procedure Run(Late: String); begin PrintLn(Late); end; Late: Integer; end;", nil},
+		{"restore field after inline body", `type T = class
+  procedure Run; begin PrintLn('ok'); end;
+  Late: Integer;
+  procedure Show; begin PrintLn(Self.Late); end;
+end;
+var obj: T;
+obj.Late := 1;`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assertDiagnostics(t, tc.source, "", tc.want)
+		})
+	}
+}
+
+func TestCompile_AbstractMethodBodies(t *testing.T) {
+	t.Run("method_implem8", func(t *testing.T) {
+		assertDiagnostics(t, fixtureSource(t, "method_implem8.pas"), "", fixtureExpectation(t, "method_implem8.txt"))
+	})
+	t.Run("empty", func(t *testing.T) {
+		assertDiagnostics(t, "type T = class\n  procedure Run; virtual; abstract; empty;\nend;", "", []string{
+			`Syntax Error: "T.Run" is declared "abstract", no implementation allowed [line: 2, column: 13]`,
+		})
+	})
+	t.Run("body still checked", func(t *testing.T) {
+		assertDiagnostics(t, "type T = class procedure Run; virtual; abstract; end;\nprocedure T.Run; begin Missing; end;", "", []string{
+			`Syntax Error: "T.Run" is declared "abstract", no implementation allowed [line: 2, column: 13]`,
+			`Syntax Error: Unknown name "Missing" [line: 2, column: 24]`,
+		})
+	})
+	t.Run("concrete overload and override", func(t *testing.T) {
+		assertDiagnostics(t, `type T = class
+  procedure Run; overload; virtual; abstract;
+  procedure Run(x: Integer); overload;
+end;
+procedure T.Run(x: Integer); begin PrintLn(x); end;
+type TDerived = class(T)
+  procedure Run; overload; override; begin end;
+end;`, "", nil)
+	})
+}

@@ -408,6 +408,7 @@ func (a *Analyzer) buildFunctionPointerTypeFromBuiltin(funcName string, sig *bui
 	// count so a call through the pointer keeps every arity the builtin itself
 	// accepts instead of demanding the fully expanded parameter list.
 	funcPtrType.MinArgs = sig.MinArgs
+	funcPtrType.Overloaded = sig.Overloaded
 	// Disjoint arities (Trim's 1 or 3, RandG's 0 or 2) must survive as well,
 	// or a call through the pointer could use a count the builtin rejects.
 	funcPtrType.AllowedArgCounts = slices.Clone(sig.AllowedArgCounts)
@@ -417,6 +418,30 @@ func (a *Analyzer) buildFunctionPointerTypeFromBuiltin(funcName string, sig *bui
 	a.semanticInfo.SetType(expr, typeAnnotation)
 
 	return funcPtrType
+}
+
+// resolvePointerRead follows ReadImplicitCall. Taking an overloaded address
+// can defer selection, but reading the inferred value needs a delegate type.
+// Check a copy so selecting one signature never narrows the original variable.
+func (a *Analyzer) resolvePointerRead(expr ast.Expression, actual, expected types.Type) types.Type {
+	ptr, ok := types.GetUnderlyingType(actual).(*types.FunctionPointerType)
+	if !ok || !ptr.Overloaded {
+		return actual
+	}
+	if target, ok := types.GetUnderlyingType(expected).(*types.FunctionPointerType); ok && ptr.AcceptsArgCount(len(target.Parameters)) {
+		selected := *ptr
+		selected.Parameters = ptr.Parameters[:len(target.Parameters)]
+		selected.MinArgs = 0
+		selected.AllowedArgCounts = nil
+		selected.Overloaded = false
+		if selected.Equals(target) {
+			return &selected
+		}
+	}
+	if _, takingAddress := expr.(*ast.AddressOfExpression); !takingAddress {
+		a.addCompilerStop(NewGenericError(expr.Pos(), fmt.Sprintf(`Ambiguous matching overloads of "%s"`, ptr.Name)))
+	}
+	return actual
 }
 
 // buildFunctionPointerType creates a FunctionPointerType from a function signature.
@@ -446,6 +471,7 @@ func (a *Analyzer) buildFunctionPointerType(funcName string, funcType *types.Fun
 // analyzeFunctionPointerCall analyzes a call to a function pointer variable.
 // Validates argument types and infers the return type from the function pointer.
 func (a *Analyzer) analyzeFunctionPointerCall(callExpr *ast.CallExpression, calleeType types.Type) types.Type {
+	calleeType = a.resolvePointerRead(callExpr.Function, calleeType, nil)
 	return a.analyzeFunctionPointerCallArgs(callExpr.Arguments, calleeType, callExpr.Token.Pos)
 }
 

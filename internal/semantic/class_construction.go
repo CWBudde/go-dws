@@ -1,9 +1,12 @@
 package semantic
 
 import (
+	"maps"
+
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
+	"github.com/cwbudde/go-dws/pkg/token"
 )
 
 // ============================================================================
@@ -304,10 +307,8 @@ func (r *classInheritanceResolver) reaches(start, target *types.ClassType) bool 
 // once every class has all of its fields, class vars, constants, methods and
 // properties registered on its single shared `*types.ClassType`.
 //
-// This makes an inline body independent of declaration order in both
-// directions: a body may refer to a class declared later in the file, and it
-// may refer to a member of its own class declared further down (a property, or
-// a method declared after it).
+// An inline body may refer to a later class, method or property. Instance
+// fields of the enclosing class follow declaration order even when deferred.
 //
 // Out-of-line implementations (`procedure TFoo.P;` at top level) are already
 // written after the type section and are left alone.
@@ -330,11 +331,46 @@ type deferredMethodBody struct {
 	wasExplicitConstructor bool
 }
 
-// deferMethodBody queues an inline method body, or checks it immediately when
-// body deferral is not active (local classes declared inside a function body,
-// and callers that analyze a class outside the top-level program pass).
+func sourcePositionBefore(left, right token.Position) bool {
+	if !left.IsValid() || !right.IsValid() {
+		return false
+	}
+	if left.Offset != 0 && right.Offset != 0 {
+		return left.Offset < right.Offset
+	}
+	return left.Line < right.Line || left.Line == right.Line && left.Column < right.Column
+}
+
+// enterFieldScope keeps the canonical class identity for Self, type references
+// and implicit lookup. Like sourceScopeSnapshot.activate, it restores the full
+// view when analysis leaves the body, even on a compiler stop.
+func (body deferredMethodBody) enterFieldScope() func() {
+	if body.method.ClassName != nil {
+		return func() {}
+	}
+	class := body.classType
+	all := class.Fields
+	var visible map[string]types.Type
+	for name := range all {
+		pos := class.FieldDeclPositions[ident.Normalize(name)]
+		if sourcePositionBefore(body.method.Pos(), pos) {
+			if visible == nil {
+				visible = maps.Clone(all)
+			}
+			delete(visible, name)
+		}
+	}
+	if visible == nil {
+		return func() {}
+	}
+	class.Fields = visible
+	return func() { class.Fields = all }
+}
+
+// deferMethodBody queues inline bodies. Out-of-line implementations after
+// the class declaration pass can be checked immediately.
 func (a *Analyzer) deferMethodBody(body deferredMethodBody) {
-	if !a.deferClassMethodBodies {
+	if !a.deferClassMethodBodies && body.method.ClassName != nil {
 		a.checkMethodBody(body)
 		return
 	}
@@ -343,8 +379,8 @@ func (a *Analyzer) deferMethodBody(body deferredMethodBody) {
 	a.deferredMethodBodies = append(a.deferredMethodBodies, body)
 }
 
-// runDeferredMethodBodies drains the queue. Checking a body may itself declare a
-// local class, so the queue is walked by index and re-read on every iteration.
+// runDeferredMethodBodies checks the current queue. A local class saves and
+// restores that queue while its own bodies run.
 func (a *Analyzer) runDeferredMethodBodies() {
 	for i := 0; i < len(a.deferredMethodBodies); i++ {
 		body := a.deferredMethodBodies[i]
