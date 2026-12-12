@@ -1154,3 +1154,38 @@ from 482/529 to 486/529, with no lost passes. The totals are 1,719/1,795
 in scope and 1,719/2,014 overall.
 
 The full Go suite, targeted race tests and vet passed. Changed-line lint reported no issues.
+
+## Class methods and unit interfaces
+
+Six §4.4 fixtures now match the pinned compiler.
+
+- `missing_member1` reports a misplaced `abstract` and keeps the ordinary
+  method in the implementation checklist. Virtual abstract methods remain
+  exempt. Explicitly abstract classes retain the shorthand used by the
+  project examples. An out-of-line implementation satisfies the recovered
+  declaration.
+- `virtual2` reports a missing override target at the method name before
+  the parser stops on the next routine. Both parent declaration orders
+  have coverage.
+- `inherited2` uses the resolved override signature when checking a bare
+  inherited call. The compiler distinguishes calls to abstract ancestors
+  from calls that need an explicit name.
+- `inherited7` resolves `ClassType` on TObject and stops at the opening
+  bracket when the metaclass has no default property. Execution tests
+  check the dynamic class on instance and class method calls.
+- `class_error7` checks the first ancestor as a possible class or interface
+  and accepts bare operator declarations. A missing procedure for the
+  compound assignment operator stops compilation at the binding name.
+- `interface_implementation` reports inline and qualified method bodies
+  in the unit interface, then resumes parsing. The private variable test
+  now declares its method bodies in the implementation section. The enum
+  scope test checks the public binding in an interface field initializer
+  before a private enum introduces the same element name.
+
+Both comparisons agreed on all 70 failing names across 41 in-scope suites.
+The CLI reports were identical. FailureScripts advanced from 486/529 to
+492/529, with no lost passes. The totals are 1,725/1,795 in scope and
+1,725/2,014 overall.
+
+The full Go suite, targeted race tests and vet passed. Changed-line lint
+reported no issues.

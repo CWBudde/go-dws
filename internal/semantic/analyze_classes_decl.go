@@ -1435,7 +1435,7 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 		paramTypes:             paramTypes,
 		returnType:             returnType,
 		inUnitDecl:             a.inUnitDecl,
-		isStatic:               methodInfo.IsStatic,
+		methodInfo:             methodInfo,
 		wasExplicitConstructor: wasExplicitConstructor,
 	})
 }
@@ -1466,7 +1466,7 @@ func (a *Analyzer) checkMethodBody(deferred deferredMethodBody) {
 	oldSymbols := a.symbols
 	a.symbols = newRoutineScope(deferred.outerSymbols)
 	a.symbols.classMethodOwner = classType
-	a.symbols.classMethodStatic = deferred.isStatic
+	a.symbols.classMethodStatic = deferred.methodInfo.IsStatic
 	defer func() { a.symbols = oldSymbols }()
 	defer a.emitUnusedWarningsOnCompletion()
 
@@ -1497,9 +1497,9 @@ func (a *Analyzer) checkMethodBody(deferred deferredMethodBody) {
 	}
 
 	// Set context for body analysis.
-	previousFunc := a.currentFunction
-	a.currentFunction = method
-	defer func() { a.currentFunction = previousFunc }()
+	previousFunc, previousMethod := a.currentFunction, a.currentClassMethod
+	a.currentFunction, a.currentClassMethod = method, deferred.methodInfo
+	defer func() { a.currentFunction, a.currentClassMethod = previousFunc, previousMethod }()
 	previousInClassMethod := a.inClassMethod
 	a.inClassMethod = method.IsClassMethod
 	defer func() { a.inClassMethod = previousInClassMethod }()

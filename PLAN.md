@@ -8,23 +8,24 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Check abstract methods (4.4).** Start with `missing_member1`.
-   A nonvirtual method marked `abstract` loses both its declaration error
-   and its missing implementation error. Keep the valid virtual control.
-2. **Check inherited calls (4.4).** Compare bare `inherited` in an
-   override and an unrelated method (`inherited2`). Then check lookup
-   of `ClassType` before empty brackets in `inherited7`.
+1. **Count distinct constructor signatures (5.2c).** Both `new_class2` and
+   `inherited_constructor` print the correct output but emit extra overload
+   hints. Preserve the hint for the genuinely overloaded parent in
+   `OverloadsPass/overload_override`.
+2. **Check abstract constructor overrides (5.2c).** In `constructor_overload`,
+   inspect the effective constructor set on both derived classes. Match the
+   warning and hint, then verify all six calls execute.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,719 of 1,795** scored in-scope fixtures, with 76 failures
+Both runners agree on **1,725 of 1,795** scored in-scope fixtures, with 70 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 262 new passes since the trailing comma fix and no lost passes.
-The combined pass rate is 95.8%. Only LambdaFail remains below 90%.
+found 268 new passes since the trailing comma fix and no lost passes.
+The combined pass rate is 96.1%. Only LambdaFail remains below 90%.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 486 / 529 | 0 | 43 |
+| FailureScripts | 492 / 529 | 0 | 37 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | [Memory](docs/history/progress-log-2026-12.md#memory-fixture-host) | 13 / 13 | 0 | 0 |
 | LambdaFail | 1 / 6 | 5 | 5 |
@@ -35,7 +36,7 @@ LambdaFail needs all five remaining passes to reach 90%. These tests conflict
 with supported language extensions (4.5). Keep them scored while the
 compatibility policy stands. Exact diagnostic parity remains a separate goal.
 
-Of **48** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
+Of **42** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -422,16 +423,22 @@ parameters and helper names used as types.
   Preserve nil with compatible reference types.
 - [x] Diagnose the incompatible getter and missing fields in `record_empty`.
   Keep the later missing member error and valid method-only record extension.
-- [ ] Report invalid `abstract` on `Dummy2` before listing all three
+- [x] [Report invalid `abstract`](docs/history/progress-log-2026-12.md#class-methods-and-unit-interfaces) on `Dummy2` before listing all three
   unimplemented methods in `missing_member1`. Exclude the virtual abstract method.
-- [ ] Distinguish an abstract ancestor call from a missing inherited name
+- [x] Distinguish an abstract ancestor call from a missing inherited name
   at the two semicolons in `inherited2`.
-- [ ] Resolve inherited `ClassType` and report the missing default property
+- [x] Resolve inherited `ClassType` and report the missing default property
   once at the opening bracket in `inherited7`.
-- [ ] Check the first ancestor as a class in `class_error7`. Keep the second
+- [x] Check the first ancestor as a class in `class_error7`. Keep the second
   name error and recover to the missing operator procedure.
-- [ ] Reject both inline and out-of-line method bodies in a unit interface
+- [x] Reject both inline and out-of-line method bodies in a unit interface
   in `interface_implementation`. Preserve the following declarations.
+- [x] Report the missing override target at the method name before the
+  later parser stop in `virtual2`.
+- [ ] Report `Object expected` for both Boolean right operands in
+  `in_operator5`. Preserve the two empty-block hints.
+- [ ] Check the two name positions in `nested_type2`. Preserve the
+  duplicate type error before the missing name.
 - [x] Check flag values and overflow at the enum element (`enum_scoped2`, `enum_flags_overflow`).
 - [x] Stop label checks for a void selector and report the error at `of` (`case_error6`).
 - [x] Diagnose procedural type calls and empty casts (`func_ptr2`, `invalid_cast` through
@@ -548,8 +555,10 @@ close `array_properties2`. See also [array appends and helper receivers](docs/hi
 - [ ] **Declarations.** Check visibility and class receivers in `class_scoping1`,
   `class_self` and `oop`. Compare hints in `nested_declarations`
   and `ifthenelse_optimize3`.
-- [ ] **Constructors.** Check overload hints and abstract construction in
-  `constructor_overload`, `inherited_constructor` and `new_class2`.
+- [ ] Remove spurious constructor overload hints in `inherited_constructor`
+  and `new_class2`. Keep the default constructor and inherited field behavior.
+- [ ] Resolve the abstract constructor override in `constructor_overload`.
+  Preserve the virtual overlap warning and overload hint on separate declarations.
 - [x] [Preserve constructor receivers](docs/history/progress-log-2026-12.md#ordinal-values-fields-and-constructor-receivers)
   in `virtual_constructor` and `virtual_constructor2`. Accept `nil_meta_parameter` (5.2b).
 - [x] Assign fields and properties through a grouped cast in `property_of_as` (5.2b).

@@ -203,8 +203,8 @@ func (p *Parser) parseUsesClause() *ast.UsesClause {
 // PRE: cursor is INTERFACE
 // POST: cursor is IMPLEMENTATION, INITIALIZATION, FINALIZATION, or END
 func (p *Parser) parseInterfaceSection() *ast.BlockStatement {
-	p.inUnitDeclarations = true
-	defer func() { p.inUnitDeclarations = false }()
+	p.inUnitInterface, p.inUnitDeclarations = true, true
+	defer func() { p.inUnitInterface, p.inUnitDeclarations = false, false }()
 	block := &ast.BlockStatement{
 		BaseNode:   ast.BaseNode{Token: p.cursor.Current()}, // 'interface' token
 		Statements: []ast.Statement{},

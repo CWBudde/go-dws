@@ -46,6 +46,21 @@ func (a *Analyzer) analyzeInheritedExpression(ie *ast.InheritedExpression) types
 			return nil
 		}
 		memberName = a.currentFunction.Name.Value
+		// ReadInherited uses the overridden declaration, even for an
+		// out-of-line body that omits its override directive.
+		method := a.currentClassMethod
+		if method == nil || !method.IsOverride {
+			a.addCompilerStop(NewInheritanceError(ie.AfterNamePos, `Name expected after "inherited"`))
+			return nil
+		}
+		if !method.IsConstructor {
+			if parent := a.findMatchingOverloadInParent(memberName, method.Signature, parentClass); parent != nil {
+				if parent.IsAbstract {
+					a.addStructuredError(NewInheritanceError(ie.AfterNamePos, "Trying to call an abstract method"))
+				}
+				return parent.Signature.ReturnType
+			}
+		}
 	}
 
 	callPos := ie.Token.Pos
@@ -101,6 +116,9 @@ func (a *Analyzer) analyzeInheritedExpression(ie *ast.InheritedExpression) types
 			selected := a.selectMemberCallOverload(overloads, ie.Arguments, memberName, callPos)
 			if selected == nil {
 				return nil
+			}
+			if selected.IsAbstract {
+				a.addStructuredError(NewInheritanceError(ie.AfterNamePos, "Trying to call an abstract method"))
 			}
 			methodType = selected.Signature
 			a.analyzeClassCallArguments(methodType, ie.Arguments, callPos)

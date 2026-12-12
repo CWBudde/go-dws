@@ -250,6 +250,12 @@ func (a *Analyzer) resolveAncestryInterface(ifaceIdent *ast.Identifier, decl ast
 		return ifaceType
 	}
 	if typ, err := a.resolveType(ifaceName); err == nil && typ != nil {
+		// The first entry can name a class or an interface. ReadClass
+		// diagnoses a non-ancestor there as an invalid base class.
+		if class, ok := decl.(*ast.ClassDecl); ok && class.Parent == nil && len(class.Interfaces) > 0 && class.Interfaces[0] == ifaceIdent {
+			a.addStructuredError(NewInheritanceError(ifaceIdent.Pos(), fmt.Sprintf(`"%s" is not a class`, semanticTypeNameForDiagnostic(typ))))
+			return nil
+		}
 		a.addStructuredError(&SemanticError{
 			Type:     ErrorInterface,
 			Message:  `"` + ifaceName + `" is not an interface`,

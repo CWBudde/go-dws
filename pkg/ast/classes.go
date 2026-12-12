@@ -482,7 +482,7 @@ func (mc *MethodCallExpression) String() string {
 type InheritedExpression struct {
 	// ParenPos retains the opening position of an explicit inherited call.
 	ParenPos token.Position
-	// AfterNamePos retains the lookahead after a named inherited member.
+	// AfterNamePos retains the lookahead after the member name or bare keyword.
 	AfterNamePos token.Position
 	Method       *Identifier
 	Arguments    []Expression

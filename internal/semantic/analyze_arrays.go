@@ -129,6 +129,12 @@ func (a *Analyzer) analyzeIndexExpression(expr *ast.IndexExpression) types.Type 
 		return nil
 	}
 
+	// The metaclass reference itself has no default indexed property.
+	if _, ok := types.GetUnderlyingType(leftType).(*types.ClassOfType); ok {
+		a.addCompilerStop(NewNoDefaultPropertyError(expr.Token.Pos, leftType.String()))
+		return nil
+	}
+
 	// A provisional unread invalid RHS can belong to an ordinary array. Read
 	// its genuinely reached prefix, then retain the original parser stop.
 	if a.analyzeDeferredIndexPrefix(expr) {

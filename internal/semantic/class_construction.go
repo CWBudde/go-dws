@@ -357,7 +357,7 @@ type deferredMethodBody struct {
 	returnType             types.Type
 	paramTypes             []types.Type
 	inUnitDecl             bool
-	isStatic               bool
+	methodInfo             *types.MethodInfo
 	wasExplicitConstructor bool
 }
 

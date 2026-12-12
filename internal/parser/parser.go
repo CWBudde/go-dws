@@ -105,6 +105,7 @@ type Parser struct {
 	// where a parameter may omit its type.
 	parsingLambdaParameters bool
 	parsingPostCondition    bool
+	inUnitInterface         bool
 	inUnitImplementation    bool
 	inUnitDeclarations      bool
 }

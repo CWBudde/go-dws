@@ -274,10 +274,8 @@ func (e *Evaluator) executeInheritedCallDirect(self Value, methodName string, ar
 				if ident.Equal(methodName, "Create") || ident.Equal(methodName, "Destroy") || ident.Equal(methodName, "Free") {
 					return &runtime.NilValue{}
 				}
-				// inherited ClassName resolves to TObject's built-in, which
-				// reports the instance's actual class name.
-				if ident.Equal(methodName, "ClassName") {
-					return &runtime.StringValue{Value: objVal.ClassName()}
+				if value := e.inheritedObjectBuiltin(self, methodName, args, node); value != nil {
+					return value
 				}
 				parentName := "TObject"
 				if parent != nil {
@@ -298,6 +296,9 @@ func (e *Evaluator) executeInheritedCallDirect(self Value, methodName string, ar
 		}
 		methodDecl := classInfo.GetParent().LookupClassMethod(methodName)
 		if methodDecl == nil {
+			if value := e.inheritedObjectBuiltin(self, methodName, args, node); value != nil {
+				return value
+			}
 			return e.newError(node, "method, property, or field '%s' not found in parent class '%s'", methodName, classInfo.GetParent().GetName())
 		}
 		return e.executeClassMethodDirect(classMeta, methodDecl, args, node, ctx)
@@ -355,6 +356,15 @@ func (e *Evaluator) executeInheritedHelperCallDirect(self Value, helperName, met
 		}
 	}
 
+	if value := e.inheritedObjectBuiltin(self, methodName, args, node); value != nil {
+		return value
+	}
+	return e.newError(node, "method, property, or field '%s' not found for inherited helper lookup", methodName)
+}
+
+// inheritedObjectBuiltin resolves TObject's class queries against the dynamic
+// receiver after inherited method lookup has exhausted the declared members.
+func (e *Evaluator) inheritedObjectBuiltin(self Value, methodName string, args []Value, node ast.Node) Value {
 	if objVal, ok := self.(ObjectValue); ok {
 		if ident.Equal(methodName, "ClassName") && len(args) == 0 {
 			return &runtime.StringValue{Value: objVal.ClassName()}
@@ -379,7 +389,7 @@ func (e *Evaluator) executeInheritedHelperCallDirect(self Value, helperName, met
 		}
 	}
 
-	return e.newError(node, "method, property, or field '%s' not found for inherited helper lookup", methodName)
+	return nil
 }
 
 func (e *Evaluator) inheritedHelperCandidates(ctx *ExecutionContext, self Value, currentHelper *runtime.MutableHelperInfo) []HelperInfo {

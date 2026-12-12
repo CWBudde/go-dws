@@ -149,6 +149,7 @@ func (p *Parser) parseSingleDirective(fn *ast.FunctionDecl, nextTok lexer.Token,
 		cursor = cursor.Advance()
 		p.cursor = cursor
 		fn.IsAbstract = true
+		fn.AbstractPos = cursor.Current().Pos
 
 	case lexer.EXTERNAL:
 		cursor = cursor.Advance()
@@ -609,9 +610,22 @@ func (p *Parser) parseFunctionDeclarationInContext(context routineDeclarationCon
 		(fn.Token.Type == lexer.PROCEDURE || fn.Token.Type == lexer.FUNCTION)
 	p.parseFunctionDirectives(fn, allowExport, context)
 	cursor = p.cursor
-	// All unit interface routines are implicitly forwarded.
-	if context == unitInterfaceRoutineDeclaration && !fn.IsExternal {
+	// A qualified name starts a method implementation, even in an interface.
+	// Only unqualified top-level routines are implicitly forwarded.
+	if context == unitInterfaceRoutineDeclaration && fn.ClassName == nil && !fn.IsExternal {
 		fn.IsForward = true
+	}
+	if p.inUnitInterface && !fn.IsForward && !fn.IsExternal && !fn.IsEmpty {
+		// ReadProcBody sees the header semicolon for a qualified method
+		// and the first body token for a method declared inline. Keep
+		// parsing the body so later declarations stay in their section.
+		anchor := cursor.Peek(1)
+		if fn.ClassName != nil {
+			anchor = cursor.Current()
+		}
+		if fn.ClassName != nil || (context == memberRoutineDeclaration && (anchor.Type == lexer.BEGIN || anchor.Type == lexer.REQUIRE)) {
+			p.addParserErrorAt(anchor.Pos, anchor.Length(), "Unexpected implementation in interface section", ErrUnitSection)
+		}
 	}
 
 	// DWScript checks a routine's name against earlier declarations once the

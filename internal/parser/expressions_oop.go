@@ -75,7 +75,8 @@ func (p *Parser) parseInheritedExpression() ast.Expression {
 			return builder.FinishWithNode(inheritedExpr, inheritedExpr.Method).(ast.Expression)
 		}
 	} else {
-		// Bare 'inherited' keyword - end at the keyword itself
+		// A bare inherited diagnostic points to the following token.
+		inheritedExpr.AfterNamePos = nextToken.Pos
 		return builder.Finish(inheritedExpr).(ast.Expression)
 	}
 }

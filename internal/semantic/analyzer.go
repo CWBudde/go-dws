@@ -88,6 +88,7 @@ type Analyzer struct {
 	subranges             map[string]*types.SubrangeType
 	functionPointers      map[string]*types.FunctionPointerType
 	currentFunction       *ast.FunctionDecl
+	currentClassMethod    *types.MethodInfo
 	currentRecord         *types.RecordType
 	helpers               map[string][]*types.HelperType
 	helperOrder           []*types.HelperType
@@ -347,6 +348,14 @@ func (a *Analyzer) registerBuiltinExceptionTypes() {
 		AliasedType: types.NewClassOfType(objectClass),
 	}
 	a.registerBuiltinType("TClass", tclassAlias)
+	// Like ClassName, inherited ClassType resolves through TObject.
+	objectClass.AddMethodOverload("ClassType", &types.MethodInfo{
+		Signature:     types.NewFunctionType(nil, tclassAlias),
+		IsSynthesized: true,
+		IsClassMethod: true,
+		Visibility:    int(ast.VisibilityPublic),
+	})
+	objectClass.MethodVisibility[ident.Normalize("ClassType")] = int(ast.VisibilityPublic)
 
 	exceptionClass := &types.ClassType{
 		Name:                 "Exception",

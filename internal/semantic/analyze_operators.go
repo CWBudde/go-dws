@@ -331,9 +331,18 @@ func (a *Analyzer) registerClassOperators(classType *types.ClassType, decl *ast.
 			continue
 		}
 
-		// Look up method using overload system
+		// ReadClassOperatorDecl stops at the uses name for a missing
+		// method. Extended operators have their own binding diagnostics.
+		single := false
+		switch opDecl.OperatorToken.Type {
+		case token.IN, token.PLUS_ASSIGN, token.MINUS_ASSIGN, token.TIMES_ASSIGN, token.DIVIDE_ASSIGN, token.CARET_ASSIGN:
+			single = len(opDecl.OperandTypes) == 1
+		}
 		methodOverloads := classType.GetMethodOverloads(opDecl.Binding.Value)
 		if len(methodOverloads) == 0 {
+			if single {
+				a.addCompilerStop(NewGenericError(opDecl.Binding.Pos(), "Procedure expected"))
+			}
 			a.addError("binding '%s' for class operator '%s' not found in class '%s' at %s",
 				opDecl.Binding.Value, opDecl.OperatorSymbol, classType.Name, opDecl.Token.Pos.String())
 			continue
@@ -345,11 +354,7 @@ func (a *Analyzer) registerClassOperators(classType *types.ClassType, decl *ast.
 		methodType := methodInfo.Signature
 
 		// Extended operators can declare an explicit receiver as their sole operand.
-		single := false
-		switch opDecl.OperatorToken.Type {
-		case token.IN, token.PLUS_ASSIGN, token.MINUS_ASSIGN, token.TIMES_ASSIGN, token.DIVIDE_ASSIGN, token.CARET_ASSIGN:
-			single = len(opDecl.OperandTypes) == 1 && !methodInfo.IsClassMethod
-		}
+		single = single && !methodInfo.IsClassMethod
 		if single && isRefusedTypeExpression(opDecl.OperandTypes[0]) {
 			a.checkClassOperatorMethod(opDecl, methodType, nil)
 			continue

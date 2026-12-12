@@ -100,7 +100,8 @@ func (a *Analyzer) validateVirtualOverride(method *ast.FunctionDecl, classType *
 				a.addError("method '%s' marked as override, but no matching signature exists in parent class", methodName)
 			} else {
 				// Method/constructor name doesn't exist at all in parent
-				a.addError("method '%s' marked as override, but no such method exists in parent class", methodName)
+				a.addStructuredError(NewInheritanceError(method.Name.Pos(),
+					fmt.Sprintf(`No method "%s" found in class: "override" not applicable`, methodName)))
 			}
 			return
 		}

@@ -580,7 +580,7 @@ type TC = class(TA)
 	end;
 end;`,
 			wantErr:       true,
-			errorContains: "no such method exists in parent class",
+			errorContains: `No method "Nope" found in class: "override" not applicable`,
 		},
 		{
 			name: "override with no such parent method stays diagnosed (parent last)",
@@ -595,7 +595,7 @@ type TA = class
 	end;
 end;`,
 			wantErr:       true,
-			errorContains: "no such method exists in parent class",
+			errorContains: `No method "Nope" found in class: "override" not applicable`,
 		},
 		{
 			name: "override with a mismatched signature stays diagnosed (parent last)",

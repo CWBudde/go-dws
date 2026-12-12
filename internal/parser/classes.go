@@ -258,11 +258,26 @@ func (p *Parser) handleVisibilityKeyword(
 	return true
 }
 
+// parseClassMethod keeps the abstract shorthand used by explicit abstract
+// classes. Otherwise a misplaced directive leaves an ordinary method that
+// still needs an implementation.
+func (p *Parser) parseClassMethod(owner *ast.ClassDecl) *ast.FunctionDecl {
+	method := p.parseFunctionDeclarationInContext(memberRoutineDeclaration)
+	if method != nil && method.IsAbstract && !method.IsVirtual && !owner.IsAbstract {
+		p.addParserErrorAt(method.AbstractPos, len("abstract"), `"abstract" is only valid for virtual methods`, ErrInvalidSyntax)
+		method.IsAbstract = false
+	}
+	return method
+}
+
 // parseClassLevelMember parses class-level members (class var/const/property/method/operator).
 func (p *Parser) parseClassLevelMember(cursor *TokenCursor, classDecl *ast.ClassDecl, currentVisibility ast.Visibility) *TokenCursor {
+	// Operators can be introduced by either "operator" or "class operator".
 	classToken := cursor.Current()
-	cursor = cursor.Advance() // move past 'class'
-	p.cursor = cursor
+	if classToken.Type == lexer.CLASS {
+		cursor = cursor.Advance()
+		p.cursor = cursor
+	}
 
 	if cursor.Current().Type == lexer.VAR {
 		// Class variable: class var FieldName: Type;
@@ -298,7 +313,7 @@ func (p *Parser) parseClassLevelMember(cursor *TokenCursor, classDecl *ast.Class
 		}
 	} else if cursor.Current().Type == lexer.FUNCTION || cursor.Current().Type == lexer.PROCEDURE || cursor.Current().Type == lexer.METHOD {
 		// Class method: class function/procedure/method ...
-		method := p.parseFunctionDeclarationInContext(memberRoutineDeclaration)
+		method := p.parseClassMethod(classDecl)
 		if method != nil {
 			method.IsClassMethod = true // Mark as class method
 			method.Visibility = currentVisibility
@@ -327,7 +342,7 @@ func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.Cl
 
 	case lexer.FUNCTION, lexer.PROCEDURE, lexer.METHOD:
 		// Regular instance method declaration
-		method := p.parseFunctionDeclarationInContext(memberRoutineDeclaration)
+		method := p.parseClassMethod(classDecl)
 		if method != nil {
 			method.Visibility = currentVisibility
 			classDecl.Methods = append(classDecl.Methods, method)
@@ -335,7 +350,7 @@ func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.Cl
 
 	case lexer.CONSTRUCTOR:
 		// Constructor declaration
-		method := p.parseFunctionDeclarationInContext(memberRoutineDeclaration)
+		method := p.parseClassMethod(classDecl)
 		if method != nil {
 			method.IsConstructor = true
 			method.Visibility = currentVisibility
@@ -344,7 +359,7 @@ func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.Cl
 
 	case lexer.DESTRUCTOR:
 		// Destructor declaration
-		method := p.parseFunctionDeclarationInContext(memberRoutineDeclaration)
+		method := p.parseClassMethod(classDecl)
 		if method != nil {
 			method.IsDestructor = true
 			method.Visibility = currentVisibility
@@ -585,8 +600,7 @@ func (p *Parser) parseClassDeclarationBody(nameIdent *ast.Identifier) *ast.Class
 			continue
 		}
 
-		// Check for 'class var', 'class const', 'class property', or 'class function' / 'class procedure'
-		if cursor.Current().Type == lexer.CLASS {
+		if cursor.Current().Type == lexer.CLASS || cursor.Current().Type == lexer.OPERATOR {
 			cursor = p.parseClassLevelMember(cursor, classDecl, currentVisibility)
 		} else {
 			cursor = p.parseInstanceLevelMember(cursor, classDecl, currentVisibility)

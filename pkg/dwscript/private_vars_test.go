@@ -214,13 +214,14 @@ interface
 function ReadHelper: Integer;
 type TPrivateRecord = record
   function ReadValue: Integer;
-  begin Result := ReadPrivateVar('value'); end;
 end;
+implementation
+function TPrivateRecord.ReadValue: Integer;
+begin Result := ReadPrivateVar('value'); end;
 type TPrivateHelper = helper for Integer
   function PrivateValue: Integer;
   begin Result := ReadPrivateVar('value') + Self; end;
 end;
-implementation
 function ReadHelper: Integer;
 begin var number := 2; Result := number.PrivateValue(); end;
 initialization CleanupPrivateVars; WritePrivateVar('value', 21);

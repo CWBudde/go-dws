@@ -544,8 +544,14 @@ introduces a flag enumeration.
   explicit `Free` prevents a second destructor call during cleanup.
 - Virtual methods: `procedure Foo; virtual;`
 - Abstract methods: `procedure Bar; virtual; abstract;`
+  A bare `abstract` in an ordinary class reports a declaration error and
+  leaves the method in need of an implementation. Explicitly abstract
+  classes accept the shorter form as a go-dws extension.
 - Abstract classes
 - Method override: `procedure Foo; override;`
+  A bare `inherited` calls the overridden method. Calling an abstract
+  ancestor method is an error. For an explicit `inherited ClassType`,
+  the result identifies the dynamic class of the receiver.
 - `reintroduce` keyword
 - Static fields: `class var FCount: Integer;`
 - Static methods: `class function GetCount: Integer;`
@@ -1110,6 +1116,9 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 - Public routines marked `overload` can contribute signatures from several
   directly imported units. A private implementation overload remains local.
   Calls retain the routine or builtin visible where the call was written.
+- Declare methods in the unit interface and put their bodies in the
+  implementation section. Inline and qualified method bodies in the
+  interface both produce a diagnostic.
 - Inside an explicit implementation section, a routine can declare local
   procedures and functions before its `begin`. An explicit `forward` on an
   imported interface routine produces a hint when hints are enabled.
