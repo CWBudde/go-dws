@@ -263,3 +263,29 @@ func TestCompile_DuplicateClassMethodDiagnostics(t *testing.T) {
 		})
 	}
 }
+
+func TestCompile_ProcedureOverloadArguments(t *testing.T) {
+	const prefix = `procedure log(data: Variant); overload; begin end;
+procedure log(const data: array of const); overload; begin end;
+procedure cwd; begin end;
+`
+	const noMatch = `Syntax Error: There is no overloaded version of "log" that can be called with these arguments`
+	for _, tc := range []struct {
+		name, source string
+		want         []string
+	}{
+		{"bare procedure and address", "log(cwd);\nlog(1);\nlog(@cwd);", []string{
+			noMatch + " [line: 4, column: 1]", noMatch + " [line: 6, column: 1]",
+		}},
+		{"explicit call", "  log(cwd());", []string{noMatch + " [line: 4, column: 3]"}},
+		{"typed callback", "procedure log(callback: procedure); overload; begin end; log(@cwd); log(cwd);", nil},
+		{"ordinary values", "var v: Variant := 1; log(v); log('text'); log([1, 2]);", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Compile(prefix+tc.source, "<test>", semantic.HintsLevelDisabled).DiagnosticStrings()
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

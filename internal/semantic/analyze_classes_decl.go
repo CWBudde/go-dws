@@ -769,6 +769,26 @@ func (a *Analyzer) isImportedMethodOwner(name string, class *types.ClassType) bo
 // analyzeClassMethodImplementation handles out-of-line class method implementations.
 func (a *Analyzer) analyzeClassMethodImplementation(decl *ast.FunctionDecl, classType *types.ClassType, className string) {
 	methodName := decl.Name.Value
+	// Set up the class context for analysis.
+	previousClass := a.currentClass
+	a.currentClass = classType
+	prevNested := a.currentNestedTypes
+	if aliases, ok := a.nestedTypeAliases[ident.Normalize(decl.ClassName.Value)]; ok {
+		a.currentNestedTypes = aliases
+	} else if aliases, ok := a.nestedTypeAliases[ident.Normalize(classType.Name)]; ok {
+		a.currentNestedTypes = aliases
+	}
+	defer func() {
+		a.currentClass = previousClass
+		a.currentNestedTypes = prevNested
+	}()
+
+	// Resolve overloaded implementations after building their full signature,
+	// including class membership and parameter modes, even on an arity mismatch.
+	if !decl.IsConstructor && isOverloadedMethodSet(classType.GetMethodOverloads(methodName)) {
+		a.analyzeMethodDecl(decl, classType)
+		return
+	}
 	var declaredMethod *types.FunctionType
 	var methodExists bool
 
@@ -786,20 +806,6 @@ func (a *Analyzer) analyzeClassMethodImplementation(decl *ast.FunctionDecl, clas
 			declaredMethod, methodExists = classType.Methods[methodName]
 		}
 	}
-
-	// Set up the class context for analysis.
-	previousClass := a.currentClass
-	a.currentClass = classType
-	prevNested := a.currentNestedTypes
-	if aliases, ok := a.nestedTypeAliases[ident.Normalize(decl.ClassName.Value)]; ok {
-		a.currentNestedTypes = aliases
-	} else if aliases, ok := a.nestedTypeAliases[ident.Normalize(classType.Name)]; ok {
-		a.currentNestedTypes = aliases
-	}
-	defer func() {
-		a.currentClass = previousClass
-		a.currentNestedTypes = prevNested
-	}()
 
 	if !methodExists {
 		if len(classType.GetMethodOverloads(methodName)) != 0 || len(classType.GetConstructorOverloads(methodName)) != 0 {
@@ -1007,6 +1013,22 @@ func (a *Analyzer) findMatchingOverloadForImplementation(implDecl *ast.FunctionD
 	return matchingCount[0].Signature, true
 }
 
+// ambiguousMethodOverload compares declarations in the same member scope.
+// The result type cannot distinguish two overloads. A qualified definition
+// instead binds the matching forward, even if it repeats the directive.
+func (a *Analyzer) ambiguousMethodOverload(method *ast.FunctionDecl, signature *types.FunctionType, existing []*types.MethodInfo) bool {
+	if !method.IsOverload || method.ClassName != nil || method.IsConstructor {
+		return false
+	}
+	for _, prev := range existing {
+		if prev.HasOverloadDirective && types.SignaturesEqual(prev.Signature, signature) {
+			a.addStructuredError(NewGenericError(method.Token.Pos, errOverloadAmbiguous(method.Name.Value).Error()))
+			return true
+		}
+	}
+	return false
+}
+
 // analyzeMethodDecl analyzes a method declaration within a class.
 func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.ClassType) {
 	a.checkPrivateVirtualMethod(method)
@@ -1150,8 +1172,29 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 		existingOverloads = classType.GetConstructorOverloads(method.Name.Value)
 	}
 
+	if a.ambiguousMethodOverload(method, funcType, existingOverloads) {
+		return
+	}
+
+	recoveringMethod := false
+	if !method.IsConstructor && isOverloadedMethodSet(existingOverloads) {
+		if method.ClassName == nil && !method.IsOverload && !method.IsOverride {
+			pos := method.Name.Pos()
+			a.addHintAt(pos, `Overloaded method "%s" should be marked with the "overload" directive [line: %d, column: %d]`, method.Name.Value, pos.Line, pos.Column)
+			methodInfo.HasOverloadDirective = true
+		} else if method.ClassName != nil {
+			target, matched := a.selectMethodImplementation(method, funcType, existingOverloads)
+			if matched {
+				existingOverloads = []*types.MethodInfo{target}
+			} else {
+				// Check the body without installing its mismatched signature.
+				recoveringMethod = true
+				existingOverloads = nil
+			}
+		}
+	}
+
 	isImplementationOfForward := false
-	recoveringConstructor := false
 	for _, existing := range existingOverloads {
 		if a.methodSignaturesMatch(funcType, existing.Signature) {
 			// This is an implementation for a forward declaration.
@@ -1178,7 +1221,7 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 			if method.IsConstructor && method.ClassName != nil && (existing.IsSynthesized || !local) {
 				a.addStructuredError(NewGenericError(method.Name.Pos(),
 					fmt.Sprintf(`"%s" is not a method of class "%s"`, method.Name.Value, classType.Name)))
-				recoveringConstructor = true
+				recoveringMethod = true
 				break
 			}
 			pos := method.HeaderEndPos
@@ -1195,7 +1238,7 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 	}
 
 	// Add new overload if it's not an implementation of a forward declaration.
-	if !isImplementationOfForward && !recoveringConstructor {
+	if !isImplementationOfForward && !recoveringMethod {
 		if method.IsConstructor {
 			classType.AddConstructorOverload(method.Name.Value, methodInfo)
 			if method.IsDefault {
@@ -1209,7 +1252,7 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 			}
 		} else {
 			classType.AddMethodOverload(method.Name.Value, methodInfo)
-			if method.IsOverload && method.Visibility == ast.VisibilityPrivate {
+			if methodInfo.HasOverloadDirective && method.Visibility == ast.VisibilityPrivate {
 				if a.unusedPrivateOverloads == nil {
 					a.unusedPrivateOverloads = make(map[*types.MethodInfo]*ast.Identifier)
 				}
@@ -1228,7 +1271,7 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 	// A body-less method of an external class is implemented by the host, not
 	// by the script, so it is not a forward declaration awaiting an
 	// implementation.
-	if !isImplementationOfForward && method.Body == nil && !method.IsEmpty && !classType.IsExternal && !method.IsExternal {
+	if !isImplementationOfForward && !recoveringMethod && method.Body == nil && !method.IsEmpty && !classType.IsExternal && !method.IsExternal {
 		a.forwardMethodOrder = append(a.forwardMethodOrder, forwardMethod{
 			class: classType, info: methodInfo, name: method.Name.Value, pos: method.Name.Token.Pos,
 		})
@@ -1237,7 +1280,7 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 	if _, exists := classType.MethodVisibility[methodKey]; !exists {
 		classType.MethodVisibility[methodKey] = int(method.Visibility)
 	}
-	if !recoveringConstructor {
+	if !recoveringMethod {
 		classType.SetMethodDeclPosition(method.Name.Value, method.Name.Token.Pos)
 	}
 

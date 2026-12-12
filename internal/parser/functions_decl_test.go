@@ -914,7 +914,7 @@ func TestOverloadDirective(t *testing.T) {
 		},
 		{
 			name:  "class member with virtual and overload directives",
-			input: "type T = class function DoWork(): Integer; virtual; overload; begin end; end;",
+			input: "type T = class function DoWork(): Integer; overload; virtual; begin end; end;",
 			expected: func(t *testing.T, fn *ast.FunctionDecl) {
 				if fn.Name.Value != "DoWork" {
 					t.Errorf("function name = %q, want 'DoWork'", fn.Name.Value)
@@ -1011,7 +1011,7 @@ func TestOverloadDirectiveComprehensive(t *testing.T) {
 			name: "class method with virtual and overload directives",
 			input: `type TBase = class
 				public
-					function Process(x: Integer): String; virtual; overload;
+					function Process(x: Integer): String; overload; virtual;
 				end;`,
 			expected: func(t *testing.T, node ast.Node) {
 				prog, ok := node.(*ast.Program)
@@ -1163,7 +1163,7 @@ function Helper(x: Float): String; overload; forward;`,
 			name: "overload with override directive",
 			input: `type TDerived = class
 				public
-					function DoWork(x: Integer): String; override; overload;
+					function DoWork(x: Integer): String; overload; override;
 				end;`,
 			expected: func(t *testing.T, node ast.Node) {
 				prog, ok := node.(*ast.Program)
@@ -1184,7 +1184,7 @@ function Helper(x: Float): String; overload; forward;`,
 			name: "abstract method with overload directive",
 			input: `type TShape = class abstract
 				public
-					function Area(scale: Float): Float; abstract; overload;
+					function Area(scale: Float): Float; overload; abstract;
 				end;`,
 			expected: func(t *testing.T, node ast.Node) {
 				prog, ok := node.(*ast.Program)

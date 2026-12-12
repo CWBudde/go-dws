@@ -399,6 +399,26 @@ func (st *SymbolTable) MarkDeprecated(name, message string) {
 	}
 }
 
+// hasReturnTypeConflict checks other local routines at the same scope level.
+// Changing only the result cannot distinguish a call by its arguments.
+func (st *SymbolTable) hasReturnTypeConflict(name string, signature *types.FunctionType) bool {
+	existing, ok := st.symbols.Get(name)
+	if !ok {
+		return false
+	}
+	candidates := existing.Overloads
+	if !existing.IsOverloadSet {
+		candidates = []*Symbol{existing}
+	}
+	for _, candidate := range candidates {
+		other, ok := candidate.Type.(*types.FunctionType)
+		if ok && SignaturesEqual(other, signature) && !other.ReturnType.Equals(signature.ReturnType) {
+			return true
+		}
+	}
+	return false
+}
+
 // DefineOverload defines a new function overload or adds to an existing overload set.
 // Returns error if function exists without overload directive, has duplicate signature,
 // is ambiguous with default parameters, or forward declaration doesn't match implementation.
@@ -653,7 +673,7 @@ func (st *SymbolTable) checkSignaturesAndResolveForward(
 						continue
 					}
 				}
-				// Signatures match but return types differ - this is a valid overload
+				// The declaration pass diagnoses return-only differences before registration.
 			}
 		}
 	} else {
@@ -802,14 +822,12 @@ func (st *SymbolTable) checkAmbiguousOverload(name string, newSig *types.Functio
 	return nil
 }
 
-// isAmbiguous checks if two function signatures are ambiguous due to default parameters
-// Two signatures are ambiguous if there's a call that could match both
-// Note: In DWScript, same signature with different return types is allowed (not ambiguous)
+// isAmbiguous checks whether default parameters let two signatures match
+// the same argument list. Return-only conflicts are diagnosed separately,
+// keeping both declarations available for duplicate and forward checks.
 func isAmbiguous(sig1, sig2 *types.FunctionType) bool {
-	// If only return types differ, not ambiguous (DWScript allows this)
-	// The disambiguation happens based on the context where the result is used
 	if SignaturesEqual(sig1, sig2) && !sig1.ReturnType.Equals(sig2.ReturnType) {
-		return false // Not ambiguous - only return types differ
+		return false
 	}
 
 	// Get the parameter counts and minimum required counts
@@ -1223,8 +1241,9 @@ func declarationStopsCompilation(err error) bool {
 // errMethodAlreadyExists reports a redeclaration with an identical signature.
 func errMethodAlreadyExists(name string) error {
 	return &scriptDiagnostic{
-		msg:    fmt.Sprintf("There is already a method with name \"%s\"", name),
-		anchor: anchorHeaderEnd,
+		msg:       fmt.Sprintf("There is already a method with name \"%s\"", name),
+		anchor:    anchorHeaderEnd,
+		checkBody: true,
 	}
 }
 

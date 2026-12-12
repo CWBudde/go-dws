@@ -496,8 +496,10 @@ the reverse addition as a match. Successful binding retains the original scalar
 defaults for actual omitted calls; EXPORT uses the same directional selection.
 Parameter types, modes and returns retain their existing checks. Exact parameter
 names/default data, remaining kind/options/level criteria, wider default-expression
-binding and ambiguity parity remain open. Return-only new overloads retain Go's
-existing policy; they do not establish source-exact matching.
+binding and ambiguity parity remain open. Overloads with identical parameters
+and different results produce an ambiguity error at the declaration keyword.
+A duplicate body can also trigger a separate error and an unused-result hint.
+Failed overload selection points to the called routine's name.
 Ordinary nonexplicit forwards retain their name-bound mismatch diagnostics.
 Unit-local lexer cutoff and the broader unknown-expression stop policy remain
 separate work.

@@ -662,7 +662,9 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 
 		selected, err := ResolveOverload(candidates, argTypes)
 		if err != nil {
-			a.addStructuredError(NewNoOverloadMatchError(expr.Token.Pos, funcIdent.Value))
+			diagnostic := NewNoOverloadMatchError(funcIdent.Token.Pos, funcIdent.Value)
+			diagnostic.AfterChildren = true
+			a.addStructuredError(diagnostic)
 			return nil
 		}
 

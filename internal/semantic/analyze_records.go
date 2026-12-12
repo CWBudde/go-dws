@@ -26,18 +26,6 @@ func (a *Analyzer) checkRecordVisibilitySections(sections []ast.RecordVisibility
 		})
 }
 
-// recordHasNoMembers reports whether a record body declares no members of any
-// kind: no fields, no class vars, no methods (instance or class), no
-// properties and no constants. Visibility specifiers alone do not count as
-// members.
-func recordHasNoMembers(decl *ast.RecordDecl) bool {
-	return len(decl.Fields) == 0 &&
-		len(decl.ClassVars) == 0 &&
-		len(decl.Methods) == 0 &&
-		len(decl.Properties) == 0 &&
-		len(decl.Constants) == 0
-}
-
 // analyzeRecordDecl analyzes a record type declaration.
 func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 	defer func() {
@@ -51,13 +39,6 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 	}
 
 	a.checkRecordVisibilitySections(decl.VisibilitySections)
-
-	// DWScript rejects a record whose body declares no members at all. A record
-	// that only declares static members (class vars, class methods), methods,
-	// properties or constants is legal.
-	if recordHasNoMembers(decl) && decl.EndKeywordPos.Line != 0 {
-		a.addStructuredError(NewGenericError(decl.EndKeywordPos, "Record has no field members"))
-	}
 
 	recordName := decl.Name.Value
 
@@ -234,6 +215,7 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 	}
 
 	// Process methods if any
+	ambiguousMethods := false
 	for _, method := range decl.Methods {
 		methodName := method.Name.Value
 		lowerMethodName := ident.Normalize(methodName)
@@ -293,6 +275,15 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 			if param.DefaultValue != nil {
 				funcType.DefaultValues[i] = param.DefaultValue
 			}
+		}
+
+		overloads := recordType.GetMethodOverloads(lowerMethodName)
+		if method.IsClassMethod {
+			overloads = recordType.GetClassMethodOverloads(lowerMethodName)
+		}
+		if len(paramTypes) == len(method.Parameters) && a.ambiguousMethodOverload(method, funcType, overloads) {
+			ambiguousMethods = true
+			continue
 		}
 
 		// Create MethodInfo for overload tracking
@@ -391,7 +382,13 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 
 	a.validateRecordPropertyDeclarations(recordType, decl.Properties, decl.Methods)
 
-	// Record type already registered above (after fields, before methods)
+	// DWScript checks record size at END. Keep the go-dws extension for
+	// method-only records with a valid overload set. A conflicting set
+	// still incurs the missing-field diagnostic after the declaration errors.
+	methodsOnly := len(decl.Fields)+len(decl.ClassVars)+len(decl.Properties)+len(decl.Constants) == 0
+	if decl.EndKeywordPos.Line != 0 && methodsOnly && (len(decl.Methods) == 0 || ambiguousMethods) {
+		a.addStructuredError(NewGenericError(decl.EndKeywordPos, "Record has no field members"))
+	}
 }
 
 func (a *Analyzer) recordFieldContainsRecordByValue(fieldType types.Type, target *types.RecordType, seen map[*types.RecordType]bool) bool {

@@ -278,6 +278,12 @@ func (p *Parser) parseFunctionDirectives(fn *ast.FunctionDecl, allowExport bool,
 	}
 	for {
 		nextTok := p.cursor.Peek(1)
+		// ReadMethodDecl consumes OVERLOAD before the virtual qualifier.
+		// A later OVERLOAD belongs to the next member's name check.
+		if nextTok.Type == lexer.OVERLOAD && (fn.IsVirtual || fn.IsOverride || fn.IsAbstract) {
+			p.addExpectedStop(lexer.IDENT)
+			return
+		}
 		if !p.parseSingleDirective(fn, nextTok, allowExport) {
 			break
 		}

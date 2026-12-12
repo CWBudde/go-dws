@@ -144,6 +144,7 @@ type Analyzer struct {
 	reservedRoutineResult              bool
 	loopPosStack                       []token.Position
 	structuredErrors                   []*SemanticError
+	recoverableRoutineErrors           int
 	loopExitabilityStack               []LoopExitability
 	loopDepth                          int
 	hintsLevel                         HintsLevel
@@ -531,7 +532,7 @@ func (a *Analyzer) Analyze(program *ast.Program) (err error) {
 	a.pendingClassWarnings = nil
 
 	hasActualErrors := a.hasActualErrors()
-	if !hasActualErrors || a.onlyArgumentCountErrors() {
+	if !hasActualErrors || a.canCheckMethodForwards() {
 		a.validateForwardMethods()
 	}
 	if !hasActualErrors {
@@ -669,14 +670,14 @@ func (a *Analyzer) validateForwardDeclarations() {
 	}
 }
 
-// Argument count errors leave the method declarations intact.
+// Argument count and recoverable overload errors leave method declarations intact.
 // Other errors can still mean incomplete class or implementation recovery.
 // Each structured error also contributes one entry to the legacy list, so
 // account for both lists to avoid overlooking an unstructured error.
-func (a *Analyzer) onlyArgumentCountErrors() bool {
-	count := 0
+func (a *Analyzer) canCheckMethodForwards() bool {
+	count := a.recoverableRoutineErrors
 	for _, diagnostic := range a.structuredErrors {
-		if diagnostic.Type == ErrorArgumentCount {
+		if diagnostic.Type == ErrorArgumentCount || diagnostic.Type == ErrorOverloadDeclaration {
 			count++
 		}
 	}

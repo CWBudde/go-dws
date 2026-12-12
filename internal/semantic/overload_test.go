@@ -138,7 +138,8 @@ func TestDefineOverload_ThreeOverloads(t *testing.T) {
 func TestDefineOverload_DifferentReturnTypes(t *testing.T) {
 	st := NewSymbolTable()
 
-	// In DWScript, overloads can differ only in return type is allowed
+	// The analyzer diagnoses return-only differences. Keep both declarations
+	// in the table so later duplicate implementations are still detected.
 	// Get(key: String): String
 	func1 := types.NewFunctionTypeWithMetadata([]types.Type{types.STRING}, // params
 		[]string{"key"}, nil, // names

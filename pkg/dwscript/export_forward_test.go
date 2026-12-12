@@ -71,7 +71,6 @@ func TestExport_ForwardContextLegalExecution(t *testing.T) {
 	for _, tt := range []struct{ name, source, want string }{
 		{"exported forward ordinary implementation", "procedure P; forward; export 'PublicP'; procedure P; begin PrintLn('P'); end; P;", "P\n"},
 		{"different new overload", "procedure P(X: Integer); overload; forward; procedure P(X: String); overload; forward; procedure P(X: Float); overload; export; begin PrintLn('float'); end; procedure P(X: Integer); begin PrintLn('int'); end; procedure P(X: String); begin PrintLn('string'); end; P(1); P('x'); P(1.5);", "int\nstring\nfloat\n"},
-		{"new overload return type", "function F(X: Integer): Integer; overload; forward; function F(X: String): Integer; overload; forward; function F(X: Integer): String; overload; export; begin Result := 'new'; end; function F(X: Integer): Integer; begin Result := 1; end; function F(X: String): Integer; begin Result := 2; end;", ""},
 		{"nested shadow", "procedure P; forward; procedure Outer; begin procedure P; export; begin PrintLn('nested'); end; P; end; procedure P; begin PrintLn('outer'); end; Outer; P;", "nested\nouter\n"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -87,5 +86,26 @@ func TestExport_ForwardContextLegalExecution(t *testing.T) {
 				t.Fatalf("got %q; want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestExport_ReturnOnlyOverloadIsAmbiguous(t *testing.T) {
+	const source = `function F(X: Integer): Integer; overload; forward;
+function F(X: String): Integer; overload; forward;
+function F(X: Integer): String; overload; export; begin Result := 'new'; end;
+function F(X: Integer): Integer; begin Result := 1; end;
+function F(X: String): Integer; begin Result := 2; end;`
+	engine, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, err := engine.Compile(source)
+	var compileErr *CompileError
+	if program != nil || !errors.As(err, &compileErr) || len(compileErr.Errors) != 1 {
+		t.Fatalf("program %v, error %v", program, err)
+	}
+	got := compileErr.Errors[0]
+	if got.Message != `Overload of "F" will be ambiguous with a previously declared version` || got.Line != 3 || got.Column != 1 || !got.IsError() {
+		t.Fatalf("unexpected ambiguity diagnostic: %+v", got)
 	}
 }

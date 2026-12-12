@@ -219,6 +219,11 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 		a.analyzeFunctionHelperDecl(decl, paramTypes, returnType)
 		return nil, nil, false
 	}
+	// ReadProcDecl reports an ambiguous overload at the declaration keyword.
+	// Keep registering it so a later repeat also diagnoses the duplicate body.
+	if decl.IsOverload && a.symbols.hasReturnTypeConflict(decl.Name.Value, funcType) {
+		a.addStructuredError(NewGenericError(decl.Pos(), errOverloadAmbiguous(decl.Name.Value).Error()))
+	}
 	if err := a.symbols.DefineOverload(decl.Name.Value, funcType, decl.IsOverload, isForward, decl.Name.Token.Pos); err != nil {
 		pos := decl.Token.Pos
 		switch declarationAnchor(err) {
@@ -232,17 +237,22 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 			}
 		case anchorDecl:
 		}
+		var diagnostic *scriptDiagnostic
+		checkBody := errors.As(err, &diagnostic) && diagnostic.checkBody
 		if declarationStopsCompilation(err) {
 			conventionHintPending = false
 			a.addPunctuationStop(pos, err.Error())
 		} else {
+			// Preserve the legacy Syntax Error prefix exposed by the embedding API.
 			a.addError("Syntax Error: %s [line: %d, column: %d]", err.Error(), pos.Line, pos.Column)
+			if checkBody {
+				a.recoverableRoutineErrors++
+			}
 		}
 		if repeatedExport {
 			a.addPunctuationStop(decl.ExportPos, "BEGIN expected")
 		}
-		var diagnostic *scriptDiagnostic
-		if errors.As(err, &diagnostic) && diagnostic.checkBody && decl.Body != nil {
+		if checkBody && decl.Body != nil {
 			return paramTypes, returnType, true
 		}
 		return nil, nil, false

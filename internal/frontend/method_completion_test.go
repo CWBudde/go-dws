@@ -65,7 +65,7 @@ constructor T.Create(x: Integer); begin end;`, "ctor.pas", []string{
 	})
 	t.Run("abstract sibling", func(t *testing.T) {
 		assertDiagnostics(t, `type T = class abstract
-  procedure Run(x: Integer); virtual; abstract; overload;
+  procedure Run(x: Integer); overload; virtual; abstract;
   procedure Run(x: String); overload;
 end;`, "abstract.pas", []string{
 			`Syntax Error: Method "Run" of class "T" not implemented [line: 3, column: 13]`,
@@ -84,5 +84,65 @@ type T = class(I)
   procedure Run;
 end;`, "interface.pas", []string{
 		`Syntax Error: Method "Run" of class "T" not implemented [line: 3, column: 13]`,
+	})
+}
+
+func TestCompile_LateMethodOverload(t *testing.T) {
+	// ReadMethodDecl reads OVERLOAD before the virtual qualifier. An
+	// out-of-order token starts a new member, stopping at its missing name.
+	assertDiagnostics(t, `type T = class
+  procedure Run; virtual; overload;
+  procedure Later;
+end;
+Unknown();`, "late.pas", []string{
+		`Syntax Error: Name expected [line: 2, column: 27]`,
+	})
+	assertDiagnostics(t, `type T = class
+  procedure Run; overload; virtual; begin end;
+end;`, "ordered.pas", nil)
+}
+
+func TestCompile_MethodOverloadSimple(t *testing.T) {
+	const name = "../OverloadsFail/meth_overload_simple"
+	assertDiagnostics(t, fixtureSource(t, name+".pas"), "meth_overload_simple.pas", fixtureExpectation(t, name+".txt"))
+}
+
+func TestCompile_MissingMethodOverloadDirective(t *testing.T) {
+	const name = "../OverloadsFail/overload_missing"
+	assertDiagnostics(t, fixtureSource(t, name+".pas"), "overload_missing.pas", fixtureExpectation(t, name+".txt"))
+}
+
+func TestCompile_UnmatchedMethodOverload(t *testing.T) {
+	const prefix = `type T = class
+  procedure Run(x: String); overload;
+  procedure Run(x: Integer); overload;
+end;
+`
+	// Recovery uses the last declaration, leaving the other forward intact.
+	// An implementation with different arguments must not add a new overload.
+	assertDiagnostics(t, prefix+`procedure T.Run(x: Boolean); begin end;
+var obj := new T;
+obj.Run(True);`, "mismatch.pas", []string{
+		`Syntax Error: There is no overloaded version of "Run" declared with these arguments [line: 5, column: 13]`,
+		`Syntax Error: There is no overloaded version of "Run" that can be called with these arguments [line: 7, column: 5]`,
+		`Syntax Error: Method "Run" of class "T" not implemented [line: 2, column: 13]`,
+	})
+	assertDiagnostics(t, prefix+`procedure T.Run; begin end;
+procedure T.Run(x: String); begin end;`, "arity.pas", []string{
+		`Syntax Error: There is no overloaded version of "Run" declared with these arguments [line: 5, column: 13]`,
+	})
+}
+
+func TestCompile_UnmatchedOverloadRetainsBody(t *testing.T) {
+	assertDiagnostics(t, `type T = class
+  procedure Run(x: String); overload;
+  procedure Run(x: Integer); overload;
+end;
+procedure T.Run(x: Boolean);
+begin
+  Missing;
+end;`, "body.pas", []string{
+		`Syntax Error: There is no overloaded version of "Run" declared with these arguments [line: 5, column: 13]`,
+		`Syntax Error: Unknown name "Missing" [line: 7, column: 3]`,
 	})
 }

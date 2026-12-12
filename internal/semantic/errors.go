@@ -91,6 +91,9 @@ const (
 	ErrorArrayBounds       SemanticErrorType = "array_bounds"
 	ErrorArrayIndex        SemanticErrorType = "array_index"
 
+	// ErrorOverloadDeclaration leaves the declaration set available for forward checks.
+	ErrorOverloadDeclaration SemanticErrorType = "overload_declaration"
+
 	// Warnings (non-critical issues that should be addressed)
 	WarningUnusedVariable  SemanticErrorType = "unused_variable"
 	WarningUnusedParameter SemanticErrorType = "unused_parameter"

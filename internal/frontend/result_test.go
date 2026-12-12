@@ -904,7 +904,7 @@ Pick(True);
 	result := Compile(source, "no_overload.pas", semantic.HintsLevelPedantic)
 	got := result.DiagnosticStrings()
 	want := []string{
-		`Syntax Error: There is no overloaded version of "Pick" that can be called with these arguments [line: 12, column: 5]`,
+		`Syntax Error: There is no overloaded version of "Pick" that can be called with these arguments [line: 12, column: 1]`,
 	}
 
 	if len(got) != len(want) {

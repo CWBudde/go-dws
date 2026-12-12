@@ -425,3 +425,31 @@ and 1,602/2,014 across the full corpus.
 The full Go suite passed. Vet and race checks passed for the CLI command
 package, frontend, semantic analyzer and interpreter. Changed-line lint
 reported zero issues.
+
+## Overload diagnostics and recovery
+
+Four fixtures closed the remaining OverloadsFail gaps in 3.3 and 4.5.
+
+- `overload_proc_value` rejects a valueless procedure call and a procedure
+  address when selecting a Variant overload. Typed callbacks remain valid.
+- `overload_simple` reports ambiguity for signatures differing only by result,
+  checks a duplicate body for unused results and points failed calls at the name.
+- `meth_overload_simple` reports class and record conflicts at the declaration
+  keyword and stops on a misplaced `overload` after `virtual`. The record
+  error follows the ambiguous methods at `end`. The existing go-dws extension
+  for valid method-only or static-only records remains in place.
+- `overload_missing` restores the directive hint and checks implementations
+  against the declared signatures. After a mismatch, the analyzer checks the
+  body against the latest local declaration without replacing its signature.
+  This preserves subsequent call diagnostics and missing-body checks.
+
+Two repeat CLI and Go comparisons agreed on all 189 remaining in-scope
+failures. Only these four cases changed from failing to passing. OverloadsFail
+reached 14/14 and OverloadsPass stayed at 39/39. The updated floors match all
+41 in-scope categories, with 1,606/1,795 passing in scope and 1,606/2,014
+across the full scored corpus.
+
+The full Go suite passed. Vet and race tests passed for the embedding API,
+frontend, parser, semantic and types packages. Changed-line lint reported
+zero issues. The embedding API retains the existing `Syntax Error` prefix
+for missing overload directives.

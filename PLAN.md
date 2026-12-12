@@ -8,18 +8,17 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Check procedure values in overload resolution (4.5).** In
-   `OverloadsFail/overload_proc_value`, both `log(cwd)` and `log(@cwd)` should
-   fail at `log`. Preserve the successful `log(1)` call.
-2. **Check duplicate overloads (3.3).** Start with `OverloadsFail/overload_simple`.
-   Trace return-type-only ambiguity separately from duplicate bodies and the
-   position of the final failed call.
+1. **Check strict argument types (3.3).** In `FailureScripts/strict_parameter_type`,
+   reject the integer in `Test2(1)` at 7:7. Keep ordinary Float promotion and
+   the two strict overload errors on lines 21 and 23.
+2. **Check external name conflicts (3.3).** In `FailureScripts/func_external`,
+   report the duplicate name at 18:11 and retain both deprecation warnings.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,602 of 1,795** scored in-scope fixtures, with 193 failures
+Both runners agree on **1,606 of 1,795** scored in-scope fixtures, with 189 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 145 new passes since the trailing comma fix and no lost passes.
+found 149 new passes since the trailing comma fix and no lost passes.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
@@ -29,11 +28,11 @@ found 145 new passes since the trailing comma fix and no lost passes.
 | ArrayPass | 108 / 115 | 0 | 7 |
 | SimpleScripts | 402 / 443 | 0 | 41 |
 
-Nine `*Fail` suites still have failures (4.3–4.5). They need 30 of their 33 failures
-fixed to reach 90% in each. Across all categories that means **89 additional stable
+Eight `*Fail` suites still have failures (4.3–4.5). They need 27 of their 29 failures
+fixed to reach 90% in each. Across all categories that means **86 additional stable
 passes** in the right suites. Exact diagnostic parity remains a separate goal.
 
-Of **139** compile-only failures, 10 differ by one line and 19 produce no diagnostics.
+Of **135** compile-only failures, 12 differ by one line and 19 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -454,21 +453,23 @@ One fixture can expose several declaration errors. Check the full output after e
 
 ### 3.3 Overload and forward rules — M
 
-- [ ] M Report return-type-only ambiguity on lines 17 and 21 of
-  `OverloadsFail/overload_simple`. Keep the duplicate-body error on line 22,
-  recover the unused-result hint on line 23 and anchor the final failed call
-  on the identifier at column 1.
+- [ ] S Apply strict parameter types to single routines as well as overloads
+  (`strict_parameter_type`). Check both Integer promotion and Variant conversion.
+- [ ] S Distinguish an external name conflict from a duplicate implementation
+  (`func_external`). Anchor the error on the identifier.
+- [x] Report return-only ambiguity and duplicate bodies separately. Check the
+  rejected body for unused results and anchor failed calls on the identifier
+  ([`overload_simple`](docs/history/progress-log-2026-12.md#overload-diagnostics-and-recovery)).
 - [x] Stop collecting inherited overloads at a plain method for explicit and
   implicit calls (`meth_overload_hide` in OverloadsFail and OverloadsPass, `00be56e3`).
 - [x] Filter inaccessible overloads before ranking conversions. Keep the
   selected signature through dispatch and track private overload usage
   separately ([`meth_private_public` in both suites](docs/history/progress-log-2026-12.md#private-method-overloads)).
-- [ ] M Report ambiguous record and class overloads at the second declaration
-  on lines 4, 8, 14 and 18 of `OverloadsFail/meth_overload_simple`.
-  Preserve the fieldless record error and the final `Name expected` stop.
-- [ ] M `OverloadsFail/overload_missing` only produces the line 11 directive error. Restore the
-  earlier declaration hint, then recover through the mismatched implementations
-  on lines 15 and 19 before checking which declaration still lacks a body.
+- [x] Report ambiguous record and class overloads at the second declaration
+  in `OverloadsFail/meth_overload_simple`. Preserve the fieldless record error
+  and stop at the misplaced `overload` directive.
+- [x] Restore the missing directive hint and check unmatched implementation
+  bodies before reporting outstanding declarations (`OverloadsFail/overload_missing`).
 - [ ] S Forward/implementation mismatch wording (`Declaration should be…`,
   `Value-parameter expected`, default-value mismatch): `declaration_mismatch1`/`2`,
   `default_params2` (needs a constant-folded comparison of two default-value expressions in
@@ -556,11 +557,9 @@ its checkbox at zero failures. Reuse earlier fixes before adding suite-specific 
 - [x] InterfacesFail passes 19/19. An active unfinished conditional in
   `method_decl_error2` stops at 3:32. Skipped branches still require a closing brace (`b6c4bae0`).
 - [x] Match `OverloadsFail/func_ptr_overload`, `hide_virtual` and `overloads_not_implem`.
-- [ ] OverloadsFail (4). Three declaration cases are in 3.3. In
-  `overload_proc_value`, distinguish a valueless procedure call from an explicit
-  procedure address. The Variant candidate currently yields an argument error
-  on line 6 and accepts the address on line 8. Both calls should fail overload
-  selection at column 1. Keep ordinary Variant arguments working.
+- [x] [OverloadsFail passes 14/14](docs/history/progress-log-2026-12.md#overload-diagnostics-and-recovery).
+  In `overload_proc_value`, reject both the valueless call and procedure
+  address for Variant overloads. Preserve ordinary Variant arguments.
 - [ ] GenericsFail (7). Start with `array1-2`. Check positional substitution against
   `implem_mismatch1` (`T expected but u found` for the out-of-line parameter name).
 - [x] Match `PropertyExpressionsFail/interface_property_auto_field` and `read_self`.
@@ -645,7 +644,7 @@ The target is upstream script output. GC timing and Delphi leak counters stay ex
 ### 5.3 Measurement before dispatch changes
 
 - [ ] ⚠️ Find a failing call where an expected type breaks an argument-ranking tie.
-  Keep `OverloadsFail/overload_simple` ambiguous (3.3). Return type is outside
+  Keep the passing ambiguity test `OverloadsFail/overload_simple` (3.3). Return type is outside
   `types.SignaturesEqual`. If upstream evidence requires a tie-break, record the
   chosen declaration in `ast.SemanticInfo` for checked execution. Verify the evaluator
   executes that declaration, since `ResolveOverloadMultiple` has no expected-type input.

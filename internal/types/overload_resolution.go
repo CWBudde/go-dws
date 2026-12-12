@@ -2,18 +2,8 @@ package types
 
 import "fmt"
 
-// SignaturesEqual checks if two function signatures are identical for overload detection.
-// Two signatures are equal if they have:
-// - Same parameter count (excluding optional parameters with defaults)
-// - Same parameter types
-// - Same parameter modifiers (var/const/lazy)
-// - Same variadic status
-//
-// Return type is NOT considered for signature equality (DWScript allows same signature
-// with different return types if marked with overload directive).
-//
-// This is used to detect duplicate overload declarations and ensure each overload
-// has a unique signature.
+// SignaturesEqual compares parameter types, modifiers and variadic status
+// for overload detection. A return type alone cannot distinguish overloads.
 func SignaturesEqual(sig1, sig2 *FunctionType) bool {
 	// Check parameter count
 	if len(sig1.Parameters) != len(sig2.Parameters) {
@@ -142,6 +132,19 @@ func SignatureDistance(argTypes []Type, signature *FunctionType) int {
 	return totalDistance
 }
 
+func isProcedureReference(t Type) bool {
+	switch routine := t.(type) {
+	case *FunctionType:
+		return routine.ReturnType == nil || routine.IsProcedure()
+	case *FunctionPointerType:
+		return routine.IsProcedure()
+	case *MethodPointerType:
+		return routine.IsProcedure()
+	default:
+		return false
+	}
+}
+
 // typeDistance calculates the conversion distance between two
 // Returns -1 if no conversion is possible.
 func typeDistance(from, to Type) int {
@@ -213,12 +216,17 @@ func typeDistance(from, to Type) int {
 		return 1
 	}
 
-	// Variant conversions: any type <-> Variant. Boxing INTO a Variant
+	// Variant conversions. Boxing into a Variant
 	// parameter is ranked worse than element-wise/shape conversions so an
 	// "array of Variant" parameter beats a plain "Variant" one for array
 	// arguments (see fixture OverloadsPass/arrays).
 	if toKind == "VARIANT" {
-		return 4 // Any type can be converted to Variant
+		// A procedure invocation has no value to box. A reference to the
+		// procedure can still match a typed callback parameter above.
+		if fromKind == "VOID" || isProcedureReference(from) {
+			return -1
+		}
+		return 4
 	}
 	if fromKind == "VARIANT" {
 		return 2 // Variant can be converted to any type (runtime checked)

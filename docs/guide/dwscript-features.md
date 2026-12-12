@@ -88,6 +88,11 @@ example, if the second parameter has a default, `Test(1)` uses it. Writing
 `Test(1, )` stops compilation with `Expression expected` at the closing parenthesis.
 The same rule applies to builtins such as `Inc` and to overloaded routines.
 
+Overloads must differ in their parameters. Changing only the return type
+makes a declaration ambiguous. Neither a procedure call without a result nor
+a procedure address matches a Variant overload. Use a typed procedure
+parameter to accept a callback.
+
 A lone explicitly overloaded forward can coexist with a new overload whose
 parameter types differ. The new overload can use `export`; a later implementation
 of the original signature needs no repeated `overload`. Only the selected forward
@@ -243,6 +248,11 @@ reference; subsequent reads and writes check its current bounds.
 #### Records
 
 **Test Evidence**: Core tests, class tests
+
+DWScript checks record size at `end`. As an extension, go-dws accepts
+records with only valid methods or static members. A record containing
+only methods with ambiguous overloads also reports `Record has no field members`
+after the ambiguity errors.
 
 #### DWScript Record Features
 - Record type declarations
@@ -403,6 +413,10 @@ and inheritance from a sealed class.
 An inherited constructor can be called without a local declaration. To supply
 an out-of-line implementation, declare it in the class first. Declare preconditions
 on the root method of an override chain.
+
+Write `overload` before `virtual` or `override`. A later `overload` stops
+parsing with `Name expected`. Match the declared parameters, return type
+and `class` modifier in each out-of-line implementation.
 
 Each concrete overload needs its own implementation, including overloaded
 constructors. Implementations may appear in any order. Matching an interface
