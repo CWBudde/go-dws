@@ -136,6 +136,9 @@ type Analyzer struct {
 	deferredClassChecks      []deferredClassCheck
 	pendingClassMemberDecls  map[string]int
 	errors                   []string
+	// Each unit has its own analyzer. Keep local class identities separate
+	// from imported types, including those available through aliases.
+	unitClasses map[*types.ClassType]bool
 	// deferredBody bounds the diagnostics that precede, in source order, the
 	// top-level routine body pass 2 is currently analyzing. Pass 2 runs the
 	// bodies after every other top-level statement and only splices each one
@@ -711,6 +714,7 @@ func (a *Analyzer) canCheckMethodForwards() bool {
 // Each declaration keeps the exact class or record overload awaiting a body.
 // A name or position alone cannot distinguish multiple pending overloads.
 type forwardMethod struct {
+	prototype *ast.FunctionDecl
 	ownerName string
 	class     *types.ClassType
 	info      *types.MethodInfo

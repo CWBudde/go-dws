@@ -446,6 +446,12 @@ func (c *ClassInfo) findCallableDeclaration(fn *ast.FunctionDecl) *MethodMetadat
 	default:
 		candidates = c.MethodOverloads[name]
 	}
+	// A bare implementation header inherits the sole non-overloaded signature.
+	if fn.ClassName != nil && fn.Parameters == nil && fn.ReturnType == nil && len(candidates) == 1 {
+		if prototype := MethodDeclaration(candidates[0]); prototype != nil && !prototype.IsOverload {
+			return candidates[0]
+		}
+	}
 	for _, candidate := range candidates {
 		if candidate != nil && candidate.Declaration != nil && parameterTypesEqualFold(candidate.Declaration.Parameters, fn.Parameters) {
 			return candidate

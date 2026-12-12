@@ -125,6 +125,36 @@ func (a *Analyzer) analyzeStatement(stmt ast.Statement) {
 	}
 }
 
+// checkVariableName mirrors CheckName before defining a local or inline
+// loop variable. Parameters stay local through nested blocks. Other outer
+// declarations can only cause ambiguity within the same routine.
+func (a *Analyzer) checkVariableName(variable *ast.Identifier) {
+	name, pos := variable.Value, variable.Pos()
+	duplicate, ambiguous := false, false
+	for scope := a.symbols; scope != nil; scope = scope.outer {
+		// Type and unit lookup entries do not occupy variable storage.
+		if sym, ok := scope.declarations.find(name); ok && !sym.lookupOnly {
+			if scope == a.symbols {
+				duplicate = true
+			} else {
+				ambiguous = true
+			}
+		}
+		if scope.routineBoundary {
+			_, param := scope.parameters.find(name)
+			_, internal := scope.internalParameters.find(name)
+			duplicate = duplicate || param || internal
+			break
+		}
+	}
+	if duplicate {
+		a.addStructuredError(NewGenericError(pos, fmt.Sprintf(`Name "%s" already exists`, name)))
+	}
+	if ambiguous {
+		a.addHintAt(pos, `Name "%s" could be ambiguous in its scope context [line: %d, column: %d]`, name, pos.Line, pos.Column)
+	}
+}
+
 // analyzeVarDecl analyzes a variable declaration
 func (a *Analyzer) analyzeVarDecl(stmt *ast.VarDeclStatement) {
 	for _, name := range stmt.Names {
@@ -274,9 +304,7 @@ func (a *Analyzer) analyzeVarDecl(stmt *ast.VarDeclStatement) {
 		}
 		// CreateDataSymbol checks each name after the initializer, then
 		// registers it even after a collision so later lookups can recover.
-		if a.symbols.IsDeclaredInCurrentScope(name.Value) {
-			a.addStructuredError(NewGenericError(name.Pos(), fmt.Sprintf(`Name "%s" already exists`, name.Value)))
-		}
+		a.checkVariableName(name)
 		a.symbols.Define(name.Value, varType, name.Token.Pos)
 		// CreateNamedVarDeclExpr records the initializer as a reference,
 		// so an initialized delegate is used even before its first call.

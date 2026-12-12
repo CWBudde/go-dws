@@ -592,11 +592,15 @@ func (e *Evaluator) VisitBlockStatement(node *ast.BlockStatement, ctx *Execution
 		return &runtime.NilValue{}
 	}
 
-	// Lifecycle sections run directly in the unit scope. Routine bodies
-	// already have a call frame containing their parameters and locals.
+	// Lifecycle sections run directly in the unit scope. A source block
+	// with local declarations must restore outer bindings on every exit.
 	if node.Token.Type == token.INITIALIZATION || node.Token.Type == token.FINALIZATION {
 		defer ctx.SetEnv(ctx.Env())
 		ctx.SetEnv(ctx.UnitEnv(node))
+	} else if node.HasLocalBindings {
+		ctx.PushEnv()
+		defer ctx.PopEnv()
+		defer e.cleanupInterfaceReferences(ctx.Env())
 	}
 
 	var result Value
@@ -1357,7 +1361,7 @@ func (e *Evaluator) VisitExitStatement(node *ast.ExitStatement, ctx *ExecutionCo
 		}
 
 		// Assign evaluated value to Result if it exists
-		e.storeReturnValue(ctx, value)
+		e.storeReturnValue(ctx, node.ReturnValue, value)
 		return value
 	}
 	// No explicit return value; function will rely on Result or default
@@ -1365,7 +1369,7 @@ func (e *Evaluator) VisitExitStatement(node *ast.ExitStatement, ctx *ExecutionCo
 }
 
 // Exit(value) and Return bind the same object slot as Result := value.
-func (e *Evaluator) storeReturnValue(ctx *ExecutionContext, value Value) {
+func (e *Evaluator) storeReturnValue(ctx *ExecutionContext, source ast.Expression, value Value) {
 	old, exists := ctx.Env().Get("Result")
 	if !exists {
 		return
@@ -1374,8 +1378,12 @@ func (e *Evaluator) storeReturnValue(ctx *ExecutionContext, value Value) {
 		if obj, ok := value.(*runtime.ObjectInstance); ok {
 			mgr.IncrementRef(obj)
 		}
-		if prev, ok := old.(*runtime.ObjectInstance); ok {
+		retainInterfaceSource(source, value, ctx)
+		switch prev := old.(type) {
+		case *runtime.ObjectInstance:
 			mgr.ReleaseObject(prev)
+		case *runtime.InterfaceInstance:
+			mgr.ReleaseInterface(prev)
 		}
 	}
 	e.SetVar(ctx, "Result", value)
@@ -1417,7 +1425,7 @@ func (e *Evaluator) VisitReturnStatement(node *ast.ReturnStatement, ctx *Executi
 
 	// Assign to Result variable if it exists (for functions)
 	// This allows the function to return the value
-	e.storeReturnValue(ctx, returnVal)
+	e.storeReturnValue(ctx, node.ReturnValue, returnVal)
 
 	// Set exit signal to indicate early return
 	ctx.ControlFlow().SetExit()

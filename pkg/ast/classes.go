@@ -18,11 +18,10 @@ import (
 type Visibility int
 
 const (
-	// VisibilityPrivate means the member is only accessible within the same class.
+	// VisibilityPrivate allows access from the declaring class and peer classes in its named unit.
 	VisibilityPrivate Visibility = iota
 
-	// VisibilityProtected means the member is accessible within the same class
-	// and all descendant classes.
+	// VisibilityProtected extends private access to descendant classes in other units and scripts.
 	VisibilityProtected
 
 	// VisibilityPublic means the member is accessible from anywhere.

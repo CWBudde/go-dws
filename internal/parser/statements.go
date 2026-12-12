@@ -161,7 +161,9 @@ func (p *Parser) parseStatementInner() ast.Statement {
 		return nil
 
 	case lexer.BEGIN:
-		return p.parseBlockStatement()
+		block := p.parseBlockStatement()
+		block.HasLocalBindings = hasBlockBindings(block)
+		return block
 
 	case lexer.SEMICOLON:
 		return &ast.EmptyStatement{BaseNode: ast.BaseNode{Token: currentToken}}
@@ -407,6 +409,26 @@ func (p *Parser) parseAssignmentOrExpression() ast.Statement {
 
 // ============================================================================
 // ============================================================================
+
+// hasBlockBindings examines only the declarations owned by this block.
+// Synthetic declaration groups share the enclosing scope. Nested source
+// blocks and routine bodies manage their own bindings.
+func hasBlockBindings(block *ast.BlockStatement) bool {
+	for _, stmt := range block.Statements {
+		switch decl := stmt.(type) {
+		case *ast.VarDeclStatement, *ast.ConstDecl, *ast.FunctionDecl:
+			return true
+		case *ast.BlockStatement:
+			if decl.SharesEnclosingScope || decl.Token.Type == lexer.VAR ||
+				decl.Token.Type == lexer.CONST || decl.Token.Type == lexer.RESOURCESTRING {
+				if hasBlockBindings(decl) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
 
 // PRE: cursor is on BEGIN token
 // POST: cursor is on END token

@@ -1334,3 +1334,38 @@ failures across 41 in-scope suites. No passes were lost. FailureScripts
 rose to 506/529, with 1,749/1,795 passing in scope and 1,749/2,014 overall.
 The full Go suite, targeted race tests, vet and changed-line lint passed.
 Generating the AST visitor in a temporary directory produced an identical file.
+
+## Block scope, class receivers and casts
+
+Eight fixtures now pass in PLAN 4.4 and 5.2c.
+
+- `var_ambiguous_in_scope` and `nested_declarations` share the variable-name
+  checks used by inline loop variables. A routine boundary ends the search
+  for shadowed locals. Parameters remain local throughout the routine.
+  Nested procedure declarations no longer trigger unused-variable hints.
+- `ifthenelse_optimize3` retains both ambiguity hints. The branch-local
+  `b` no longer replaces the Boolean constant `B` in later conditions.
+  The parser marks statement blocks with local bindings. Routine bodies
+  retain their call frames. Tests cover nested writes and an interface
+  surviving block exit through assignment, `Result` and `Exit`.
+- `class_scoping1` retains its unit name warning. Classes in the same
+  named unit can use each other's private and protected members. Tests
+  distinguish a script, a free routine, an imported peer and a descendant.
+- `class_self` checks the dynamic class of a nonstatic class method's
+  receiver. Static declarations still reject `Self`.
+- `oop` binds abbreviated method headers to a single non-overloaded
+  prototype. Tests cover parameter modes, omitted defaults, virtual and
+  inherited calls and the explicit empty parameter list.
+- `is_always_false` and `oop_is_as` distinguish an unrelated class test
+  from a checked object cast. The [compiler](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L11155)
+  warns for `is`. The [object cast](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsConvExprs.pas#L693)
+  accepts nil and checks a non-nil instance at runtime. The previous
+  compile-error control now checks a direct conversion. Separate runtime
+  tests cover the exception and method dispatch through a grouped cast.
+
+Two comparisons of the CLI and Go runners agreed on all 38 remaining
+failures across 41 in-scope suites. No passes were lost. FailureScripts
+rose to 508/529 and SimpleScripts to 431/443. The totals are 1,757/1,795
+in scope and 1,757/2,014 overall. Generating the AST visitor in a temporary
+directory produced an identical file.
+The full Go suite, targeted race tests, vet and changed-line lint passed.

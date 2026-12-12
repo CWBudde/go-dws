@@ -286,8 +286,7 @@ func helperPropertyType(helperType *types.HelperType, name string) types.Type {
 }
 
 // analyzeSelfExpression analyzes a Self expression and returns its type.
-// Self refers to the current instance in instance methods.
-// Self is NOT allowed in class methods (static methods).
+// Class methods receive a metaclass Self unless explicitly marked static.
 func (a *Analyzer) analyzeSelfExpression(se *ast.SelfExpression) types.Type {
 	// Inside a property read/write expression, Self is available even though no
 	// method frame is active. Class properties see the metaclass; instance
@@ -334,13 +333,13 @@ func (a *Analyzer) analyzeSelfExpression(se *ast.SelfExpression) types.Type {
 		return a.currentRecord
 	}
 
-	// Class methods (static methods) cannot access Self
 	if a.inClassMethod {
-		if len(a.getHelpersForType(a.currentClass)) > 0 {
-			return a.currentClass
+		// IsStatic can come from the prototype of an out-of-line method.
+		if a.currentClassMethod != nil && a.currentClassMethod.IsStatic {
+			a.addCompilerStop(NewUnknownNameError(se.Token.Pos, "Self"))
+			return nil
 		}
-		a.addError("'Self' cannot be used in class methods (static methods) at %s", se.Token.Pos.String())
-		return nil
+		return types.NewClassOfType(a.currentClass)
 	}
 
 	// For instance methods, Self has the type of the class

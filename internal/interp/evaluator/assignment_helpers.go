@@ -89,6 +89,7 @@ func (e *Evaluator) evalSimpleAssignmentDirect(
 		return e.evalSubrangeAssignment(subrangeVal, value, target)
 	}
 	if ifaceInst, isIface := existingVal.(*runtime.InterfaceInstance); isIface {
+		retainInterfaceSource(stmt.Value, value, ctx)
 		return e.assignToInterfaceVar(ifaceInst, value, targetName, ctx)
 	}
 	if _, isSrcIface := value.(*runtime.InterfaceInstance); isSrcIface {
@@ -370,6 +371,27 @@ func (e *Evaluator) errorForExternalVar(existingVal Value, target *ast.Identifie
 	return e.newError(target, "Unsupported external variable assignment")
 }
 
+// retainInterfaceSource takes a reference for a copy of a named interface
+// before releasing the destination. A call transfers its existing reference.
+func retainInterfaceSource(source ast.Expression, value Value, ctx *ExecutionContext) {
+	intf, ok := value.(*runtime.InterfaceInstance)
+	if !ok {
+		return
+	}
+	for {
+		group, grouped := source.(*ast.GroupedExpression)
+		if !grouped {
+			break
+		}
+		source = group.Expression
+	}
+	if id, ok := source.(*ast.Identifier); ok {
+		if bound, found := ctx.Env().Get(id.Value); found && bound == intf {
+			ctx.RefCountManager().IncrementRef(intf)
+		}
+	}
+}
+
 // assignToInterfaceVar handles assignment to an interface variable with ref counting.
 func (e *Evaluator) assignToInterfaceVar(
 	ifaceInst *runtime.InterfaceInstance,
@@ -385,7 +407,7 @@ func (e *Evaluator) assignToInterfaceVar(
 	case *runtime.ObjectInstance:
 		value = refMgr.WrapInInterface(ifaceInst.Interface, v)
 	case *runtime.InterfaceInstance:
-		// Reuse source interface WITHOUT incrementing refcount
+		// The caller supplies one owned reference.
 		value = &runtime.InterfaceInstance{
 			Interface: ifaceInst.Interface,
 			Object:    v.Object,

@@ -133,3 +133,8 @@ var i := Integer(True) + Integer(v);
 		"Syntax Error: Invalid typecast [line: 3, column: 15]",
 	})
 }
+
+func TestCompile_UnrelatedClassChecks(t *testing.T) {
+	const name = "is_always_false"
+	assertDiagnostics(t, fixtureSource(t, name+".pas"), name+".pas", fixtureExpectation(t, name+".txt"))
+}

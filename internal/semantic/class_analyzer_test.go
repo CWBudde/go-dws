@@ -674,7 +674,7 @@ func TestClassMethodAccessingClassVariable(t *testing.T) {
 	expectNoErrors(t, input)
 }
 
-func TestClassMethodCannotAccessSelf(t *testing.T) {
+func TestStaticClassMethodCannotAccessSelf(t *testing.T) {
 	input := `
 		type TExample = class
 			Value: Integer;
@@ -685,8 +685,7 @@ func TestClassMethodCannotAccessSelf(t *testing.T) {
 			end;
 		end;
 	`
-	// Class methods should not be able to access Self
-	expectError(t, input, "Self' cannot be used in class methods")
+	expectError(t, input, `Unknown name "Self"`)
 }
 
 func TestClassMethodCannotAccessInstanceField(t *testing.T) {

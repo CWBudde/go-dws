@@ -504,6 +504,10 @@ type BlockStatement struct {
 	// `var s : set of (a, b)`.
 	SharesEnclosingScope bool
 
+	// HasLocalBindings marks a source statement block that needs its own
+	// environment. Routine bodies already own a call frame for their locals.
+	HasLocalBindings bool
+
 	// Truncated marks a block cut short by a compiler stop: it holds the
 	// statements read before the stop, and its own end — the closing "end" and
 	// the checks made on leaving its scope — was never reached.

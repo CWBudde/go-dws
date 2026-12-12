@@ -38,11 +38,16 @@ This document catalogs ALL features found in the original DWScript implementatio
 - Global variables
 - Unit-level variables
 
-#### NOT in go-dws
+#### Scope in go-dws
 
-- ⏸️ `const` declarations
-- ⏸️ Inline variable declarations (scoped var in blocks)
-- ✅ Unit-level variables, including implementation-private declarations
+A variable declared in a nested `begin … end` block can hide an outer
+variable or constant. The compiler hints at the ambiguity. When the block
+ends, the outer name becomes visible again. An assignment without a new
+declaration still updates the enclosing variable.
+
+A routine starts a new scope. Redeclaring a parameter as a local in that
+routine reports a duplicate name, including inside nested blocks. Unit-level
+variables can also be private to the implementation section.
 
 ---
 
@@ -522,9 +527,10 @@ parsing with `Name expected`. Match the declared parameters, return type
 and `class` modifier in each out-of-line implementation.
 
 Separate a method owner from its name with a dot. For a single non-overloaded
-parameterless function declared as `function Read: Integer;`, the implementation
-header `function T.Read;` inherits the result type. Writing `function T.Read();`
-instead starts an explicit signature and requires the result annotation.
+method declared as `function Read(n: Integer): Integer;`, the implementation
+header `function T.Read;` inherits the parameters and result type. Writing
+`function T.Read();` declares an explicit empty parameter list and requires
+the result annotation.
 
 Each concrete overload needs its own implementation, including overloaded
 constructors. Implementations may appear in any order. Matching an interface
@@ -538,6 +544,20 @@ overloads. If a class has a private `Pick(Integer)` and a public `Pick(Float)`,
 an outside call to `obj.Pick(1)` uses the public method. The same call inside
 the declaring class can use the private method. Pedantic unused-method hints
 track private overloads separately.
+
+Classes declared in the same named unit can access each other's private
+and protected members. Free routines and unrelated classes outside the
+unit have public access. Descendants in other units retain protected access.
+
+In a class method, `Self` refers to the receiver's actual class. A virtual
+call through `Self` can therefore reach an override on a descendant.
+Adding the `static` directive removes `Self`.
+
+Testing unrelated classes with `is` gives a warning and returns false.
+An object cast with `as` accepts `nil` and raises a catchable exception for
+an incompatible instance. A nonvirtual call such as `(obj as TBase).Show`
+uses the implementation selected by `TBase`. Virtual calls still dispatch
+on the instance.
 
 You can use `flags` as a parameter name and read it in the routine body.
 In a declaration such as `type TOptions = flags(Read, Write);`, it still
@@ -568,7 +588,7 @@ introduces a flag enumeration.
   the result identifies the dynamic class of the receiver.
 - `reintroduce` keyword
 - Static fields: `class var FCount: Integer;`
-- Static methods: `class function GetCount: Integer;`
+- Class methods such as `class function GetCount: Integer;` can also be declared `static`.
 - Visibility: `public`, `private`, `protected`, `published`
 - Forward class declarations
 - `Self` reference

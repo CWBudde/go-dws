@@ -532,16 +532,17 @@ func forwardSignaturesMatch(forward, implementation *types.FunctionType) bool {
 
 func (st *SymbolTable) defineNewSymbol(name string, funcType *types.FunctionType, hasOverloadDirective, isForward bool, pos token.Position) {
 	st.put(name, &Symbol{
-		Name:                 name,
-		Type:                 funcType,
-		ReadOnly:             false,
-		IsConst:              false,
-		IsOverloadSet:        false, // Not an overload set yet
-		Overloads:            nil,
-		HasOverloadDirective: hasOverloadDirective,
-		IsForward:            isForward, // Track if this is a forward declaration
-		DeclPosition:         pos,
-		Usages:               make([]token.Position, 0),
+		Name:                  name,
+		Type:                  funcType,
+		ReadOnly:              false,
+		IsConst:               false,
+		SuppressUnusedWarning: true,  // A nested routine is not a local variable.
+		IsOverloadSet:         false, // Not an overload set yet
+		Overloads:             nil,
+		HasOverloadDirective:  hasOverloadDirective,
+		IsForward:             isForward, // Track if this is a forward declaration
+		DeclPosition:          pos,
+		Usages:                make([]token.Position, 0),
 	})
 }
 

@@ -17,8 +17,12 @@ func (method *MethodMetadata) BindImplementation(decl *ast.FunctionDecl) {
 		return
 	}
 	implementation := *decl
-	implementation.Parameters = make([]*ast.Parameter, len(decl.Parameters))
-	for index, parameter := range decl.Parameters {
+	parameters := decl.Parameters
+	if parameters == nil && decl.ReturnType == nil && method.Declaration != nil {
+		parameters = method.Declaration.Parameters
+	}
+	implementation.Parameters = make([]*ast.Parameter, len(parameters))
+	for index, parameter := range parameters {
 		copyParameter := *parameter
 		implementation.Parameters[index] = &copyParameter
 	}

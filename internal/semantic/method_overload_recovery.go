@@ -89,3 +89,30 @@ func (a *Analyzer) checkMissingMethodResult(decl *ast.FunctionDecl, target *type
 			fmt.Sprintf(`Result type should be "%s"`, semanticTypeNameForDiagnostic(result))))
 	}
 }
+
+// bindAbbreviatedMethod implements ReadMethodImpl's bare semicolon form.
+// The declaration already resolved the parameter types and defaults in its
+// own scope. Reuse them without changing either source header.
+func (a *Analyzer) bindAbbreviatedMethod(decl *ast.FunctionDecl, owner *types.ClassType) bool {
+	if decl.Parameters != nil || decl.ReturnType != nil {
+		return false
+	}
+	methods := owner.GetMethodOverloads(decl.Name.Value)
+	if decl.IsConstructor {
+		methods = owner.GetConstructorOverloads(decl.Name.Value)
+	}
+	if len(methods) != 1 || !methods[0].IsForwarded || methods[0].HasOverloadDirective || len(methods[0].Signature.Parameters) == 0 {
+		return false
+	}
+	target := methods[0]
+	for _, pending := range a.forwardMethodOrder {
+		if pending.info == target && pending.class == owner {
+			implementation := *decl
+			implementation.Parameters = pending.prototype.Parameters
+			target.IsForwarded = false
+			a.queueClassMethodBody(&implementation, owner, target, decl.IsConstructor)
+			return true
+		}
+	}
+	return false
+}

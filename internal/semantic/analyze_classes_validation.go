@@ -189,48 +189,20 @@ func firstDeclaredConstructor(class *types.ClassType, name string) *types.Method
 	return nil
 }
 
-// checkVisibility checks if a member (field or method) is accessible from the current context
-// Returns true if accessible, false otherwise.
-//
-// Visibility rules:
-//   - Private: only accessible from the same class
-//   - Protected: accessible from the same class and all descendants
-//   - Public: accessible from anywhere
-//
-// Parameters:
-//   - memberClass: the class that owns the member
-//   - visibility: the visibility level of the member (ast.Visibility as int)
-//   - memberName: the name of the member (for error messages)
-//   - memberType: "field" or "method" (for error messages)
+// checkVisibility follows TMembersSymbolTable.VisibilityFromScope. A class
+// can see private members of another class in the same named unit. Free
+// routines and classes declared in a script have no such privilege.
 func (a *Analyzer) checkVisibility(memberClass *types.ClassType, visibility int, _, _ string) bool {
-	// Public is always accessible
 	if visibility == int(ast.VisibilityPublic) {
 		return true
 	}
-
-	// If we're analyzing code outside any class context, only public members are accessible
 	if a.currentClass == nil {
 		return false
 	}
-
-	// Private members are only accessible from the same class
-	if visibility == int(ast.VisibilityPrivate) {
-		return a.currentClass.Name == memberClass.Name
+	if a.currentClass == memberClass || (a.unitClasses[a.currentClass] && a.unitClasses[memberClass]) {
+		return true
 	}
-
-	// Protected members are accessible from the same class and descendants
-	if visibility == int(ast.VisibilityProtected) {
-		// Same class?
-		if a.currentClass.Name == memberClass.Name {
-			return true
-		}
-
-		// Check if current class inherits from member's class
-		return a.isDescendantOf(a.currentClass, memberClass)
-	}
-
-	// Should not reach here, but default to false for safety
-	return false
+	return visibility == int(ast.VisibilityProtected) && a.isDescendantOf(a.currentClass, memberClass)
 }
 
 // validateAbstractClass validates abstract class rules:

@@ -549,6 +549,12 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 		return
 	}
 
+	if a.inUnitDecl {
+		if a.unitClasses == nil {
+			a.unitClasses = make(map[*types.ClassType]bool)
+		}
+		a.unitClasses[classType] = true
+	}
 	a.updateClassFlags(classType, decl)
 	classType.SpecializationPos = decl.SpecializationPos
 	classType.IsDeprecated = decl.IsDeprecated
@@ -890,6 +896,9 @@ func (a *Analyzer) analyzeClassMethodImplementation(decl *ast.FunctionDecl, clas
 		return
 	}
 	decl = a.checkMethodHeader(decl, classType)
+	if a.bindAbbreviatedMethod(decl, classType) {
+		return
+	}
 	var declaredMethod *types.FunctionType
 	var methodExists bool
 
@@ -1402,6 +1411,7 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 	if !isImplementationOfForward && !recoveringMethod && method.Body == nil && !method.IsEmpty && !classType.IsExternal && !method.IsExternal {
 		a.forwardMethodOrder = append(a.forwardMethodOrder, forwardMethod{
 			class: classType, ownerName: classType.Name, info: methodInfo, name: method.Name.Value, pos: method.Name.Token.Pos,
+			prototype: method,
 		})
 	}
 	methodKey := ident.Normalize(method.Name.Value)
@@ -1426,6 +1436,10 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 		}
 	}
 
+	a.queueClassMethodBody(method, classType, methodInfo, wasExplicitConstructor)
+}
+
+func (a *Analyzer) queueClassMethodBody(method *ast.FunctionDecl, classType *types.ClassType, methodInfo *types.MethodInfo, wasExplicitConstructor bool) {
 	// ReadMethodDecl and ReadMethodImpl reject even empty bodies on
 	// abstract methods. Continue checking the body for independent errors.
 	if methodInfo.IsAbstract && (method.Body != nil || method.IsEmpty || method.ClassName != nil) {
@@ -1448,8 +1462,8 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 		classType:              classType,
 		outerSymbols:           a.symbols,
 		nestedTypes:            a.currentNestedTypes,
-		paramTypes:             paramTypes,
-		returnType:             returnType,
+		paramTypes:             methodInfo.Signature.Parameters,
+		returnType:             methodInfo.Signature.ReturnType,
 		inUnitDecl:             a.inUnitDecl,
 		methodInfo:             methodInfo,
 		wasExplicitConstructor: wasExplicitConstructor,

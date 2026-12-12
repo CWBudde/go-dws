@@ -453,8 +453,13 @@ func (a *Analyzer) analyzeIsExpression(expr *ast.IsExpression) types.Type {
 			return a.annotateCastResult(expr, types.BOOLEAN)
 		}
 	}
-	switch types.GetUnderlyingType(right).(type) {
-	case *types.ClassOfType, *types.InterfaceType:
+	switch target := types.GetUnderlyingType(right).(type) {
+	case *types.ClassOfType:
+		if source, ok := types.GetUnderlyingType(left).(*types.ClassType); ok && target.ClassType != nil && !types.IsClassRelated(source, target.ClassType) {
+			pos := expr.Token.Pos
+			a.addWarning(`Incompatible types: "%s" and "%s" [line: %d, column: %d]`, source.Name, target.ClassType.Name, pos.Line, pos.Column)
+		}
+	case *types.InterfaceType:
 	default:
 		a.addError("Class reference expected at %s", expr.Token.Pos.String())
 	}
@@ -488,10 +493,8 @@ func (a *Analyzer) analyzeAsExpression(expr *ast.AsExpression) types.Type {
 	switch source := types.GetUnderlyingType(left).(type) {
 	case *types.ClassType, *types.InterfaceType:
 		if isMeta {
+			// TObjAsClassExpr accepts nil and checks the instance at runtime.
 			result = meta.ClassType
-			if class, ok := source.(*types.ClassType); ok && !types.IsClassRelated(class, meta.ClassType) {
-				a.addStructuredError(NewIncompatibleTypesPairError(expr.Token.Pos, class.Name, meta.ClassType.Name))
-			}
 		} else if !isInterface {
 			a.addError("Class reference expected at %s", expr.Token.Pos.String())
 			result = a.getClassType("TObject")

@@ -431,6 +431,12 @@ func (e *Evaluator) staticReceiverClassInfo(node ast.Node, ctx *ExecutionContext
 	}
 	annotation := e.SemanticInfo().GetType(call.Object)
 	if annotation == nil || annotation.Name == "" {
+		// Grouped receivers retain the resolved class even when only the
+		// inner expression has a written type annotation.
+		resolved := types.GetUnderlyingType(e.SemanticInfo().GetResolvedType(call.Object))
+		if class, ok := resolved.(*types.ClassType); ok {
+			return e.lookupVisibleClass(class.Name, ctx)
+		}
 		return nil
 	}
 	className := annotation.Name
@@ -615,10 +621,9 @@ func methodDeclaringClass(from runtime.IClassInfo, method *runtime.MethodMetadat
 	return nil
 }
 
-// executeStaticallyDispatchedMethod runs a method bound to the receiver's
-// declared class. It cannot go through executeObjectMethodDirect, which
-// re-resolves the method name against the *runtime* class and would undo the
-// static binding.
+// executeStaticallyDispatchedMethod keeps the selected method body. A class
+// method still receives the instance's actual class as Self, so virtual calls
+// made through Self can select a descendant override.
 func (e *Evaluator) executeStaticallyDispatchedMethod(
 	self Value,
 	staticClass runtime.IClassInfo,
@@ -628,15 +633,11 @@ func (e *Evaluator) executeStaticallyDispatchedMethod(
 	ctx *ExecutionContext,
 ) Value {
 	if method.IsClassMethod {
-		classVal, err := e.typeSystem.CreateClassValue(staticClass.GetName())
-		if err != nil || classVal == nil {
-			return e.newError(node, "class method execution requires runtime class value")
-		}
-		classMeta, ok := classVal.(ClassMetaValue)
+		actual, ok := e.classInfoForMethodSelf(self).(*runtime.ClassInfo)
 		if !ok {
 			return e.newError(node, "class method execution requires runtime class value")
 		}
-		return e.executeClassMethodDirect(classMeta, method, args, node, ctx)
+		return e.executeClassMethodDirect(&runtime.ClassValue{ClassInfo: actual}, method, args, node, ctx)
 	}
 	return e.executeMethodWithClassInfo(self, staticClass, method, args, ctx)
 }

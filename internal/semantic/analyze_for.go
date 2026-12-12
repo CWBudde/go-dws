@@ -1,41 +1,10 @@
 package semantic
 
 import (
-	"fmt"
-
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 )
-
-// checkInlineLoopName mirrors ReadFor's CheckName before the loop opens
-// its own scope. Parameters stay local through nested blocks. Other outer
-// declarations can only cause ambiguity within the same routine.
-func (a *Analyzer) checkInlineLoopName(variable *ast.Identifier) {
-	name, pos := variable.Value, variable.Pos()
-	duplicate, ambiguous := false, false
-	for scope := a.symbols; scope != nil; scope = scope.outer {
-		if _, ok := scope.declarations.find(name); ok {
-			if scope == a.symbols {
-				duplicate = true
-			} else {
-				ambiguous = true
-			}
-		}
-		if scope.routineBoundary {
-			_, param := scope.parameters.find(name)
-			_, internal := scope.internalParameters.find(name)
-			duplicate = duplicate || param || internal
-			break
-		}
-	}
-	if duplicate {
-		a.addStructuredError(NewGenericError(pos, fmt.Sprintf(`Name "%s" already exists`, name)))
-	}
-	if ambiguous {
-		a.addHintAt(pos, `Name "%s" could be ambiguous in its scope context [line: %d, column: %d]`, name, pos.Line, pos.Column)
-	}
-}
 
 // checkForControlVariable runs before either bound. A bad control variable
 // stops compilation at :=, while reusing an enclosing loop variable only warns.
@@ -78,7 +47,7 @@ func (a *Analyzer) analyzeFor(stmt *ast.ForStatement) {
 		if a.rejectResultDeclaration(stmt.Variable) {
 			return
 		}
-		a.checkInlineLoopName(stmt.Variable)
+		a.checkVariableName(stmt.Variable)
 	}
 	// Create a new scope for the loop variable
 	oldSymbols := a.symbols

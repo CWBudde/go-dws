@@ -19,7 +19,7 @@ func (a *Analyzer) analyzeForIn(stmt *ast.ForInStatement) {
 		if a.rejectResultDeclaration(stmt.Variable) {
 			return
 		}
-		a.checkInlineLoopName(stmt.Variable)
+		a.checkVariableName(stmt.Variable)
 	}
 	// Create a new scope for the loop variable
 	oldSymbols := a.symbols

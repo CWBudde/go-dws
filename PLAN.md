@@ -8,36 +8,34 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Check variable shadowing (4.4 and 5.2c).** Compare
-   `var_ambiguous_in_scope` with `nested_declarations`. A parameter and a
-   local in the same routine conflict. A declaration in a nested block can
-   hide an outer variable with an ambiguity hint. Preserve unused hints
-   and the printed loop values.
-2. **Check same-unit access (5.2c).** In `class_scoping1`, two visibility
-   errors prevent execution. Compare access from the defining unit,
-   an unrelated unit and a descendant before changing visibility rules.
+1. **Check class type diagnostics (4.4).** Start with `class_of`. Separate
+   an invalid class, an unknown name and a missing identifier. Then compare
+   the order and positions of declaration warnings in `class_deprecated`.
+2. **Check missing semicolons (4.4).** In `missing_semi1`, both declaration
+   errors currently appear before both casing hints. Preserve the order in
+   which the compiler reads the initializers and their terminators.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,749 of 1,795** scored in-scope fixtures, with 46 failures
+Both runners agree on **1,757 of 1,795** scored in-scope fixtures, with 38 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 292 new passes since the trailing comma fix and no lost passes.
-The combined pass rate is 97.4%. Only LambdaFail remains below 90%.
+found 300 new passes since the trailing comma fix and no lost passes.
+The combined pass rate is 97.9%. Only LambdaFail remains below 90%.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 506 / 529 | 0 | 23 |
+| FailureScripts | 508 / 529 | 0 | 21 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | [Memory](docs/history/progress-log-2026-12.md#memory-fixture-host) | 13 / 13 | 0 | 0 |
 | LambdaFail | 1 / 6 | 5 | 5 |
 | ArrayPass | 115 / 115 | 0 | 0 |
-| SimpleScripts | 425 / 443 | 0 | 18 |
+| SimpleScripts | 431 / 443 | 0 | 12 |
 
 LambdaFail needs all five remaining passes to reach 90%. These tests conflict
 with supported language extensions (4.5). Keep them scored while the
 compatibility policy stands. Exact diagnostic parity remains a separate goal.
 
-Of **28** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
+Of **26** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -463,9 +461,17 @@ parameters and helper names used as types.
   at 10:24 in `default_constructor`. Allow a subclass to set its own default.
 - [x] Anchor all three `property_promotion` errors on the member names.
   Preserve valid promotions and inherited access after a rejected demotion.
-- [ ] In `var_ambiguous_in_scope`, report duplicate names on lines 5 and 11,
+- [x] In `var_ambiguous_in_scope`, report duplicate names on lines 5 and 11,
   ambiguity on lines 19 and 32, and unused variables in scope-exit order.
   Keep the nested routine `Proc5` out of the unused-variable list.
+- [x] Report all six warnings for unrelated classes in `is_always_false`.
+  Preserve the twelve empty-branch hints in source order.
+- [ ] Report invalid and unknown targets at 1:20 and 2:20 in `class_of`.
+  Preserve both missing-name and semicolon diagnostics at 3:20.
+- [ ] In `class_deprecated`, check the field, result, property and variable
+  type warnings against the source. Keep all later class-use warnings.
+- [ ] Interleave each `inttostr` casing hint with its missing terminator in
+  `missing_semi1`, including the final error at 2:24.
 - [x] Check flag values and overflow at the enum element (`enum_scoped2`, `enum_flags_overflow`).
 - [x] Stop label checks for a void selector and report the error at `of` (`case_error6`).
 - [x] Diagnose procedural type calls and empty casts (`func_ptr2`, `invalid_cast` through
@@ -571,7 +577,7 @@ Both runners pass all 115 fixtures. [Grouped assignment targets and indexed
 getters](docs/history/progress-log-2026-12.md#property-writers-and-grouped-receivers)
 close `array_properties2`. See also [array appends and helper receivers](docs/history/progress-log-2026-12.md#array-appends-and-helper-receivers).
 
-### 5.2c SimpleScripts — 18 failures
+### 5.2c SimpleScripts — 12 failures
 
 - [x] Preserve the blank line in `print_multi_args` and allow `Index` as a loop variable
   in `static_class_array`.
@@ -579,12 +585,18 @@ close `array_properties2`. See also [array appends and helper receivers](docs/hi
   in `exception_scoping`.
 - [x] Release discarded object results and finalize program variables after
   units (`clear_ref_in_constructor assignment` and `clear_ref_in_destructor`).
-- [ ] Preserve both shadowing hints in `nested_declarations` at 16:7 and
+- [x] Preserve both shadowing hints in `nested_declarations` at 16:7 and
   24:7. Check the output of both loops against the fixture.
-- [ ] Allow the same-unit member accesses in `class_scoping1` while keeping
+- [x] Allow the same-unit member accesses in `class_scoping1` while keeping
   its unit name warning. Guard against widening access across units.
-- [ ] Check class receivers in `class_self` and `oop`. Compare hints in
-  `ifthenelse_optimize3`.
+- [x] [Preserve class receivers](docs/history/progress-log-2026-12.md#block-scope-class-receivers-and-casts)
+  in `class_self`. Pass the dynamic class to virtual calls through `Self`.
+- [x] Bind abbreviated method implementations to their declared parameters
+  and check inherited calls in `oop`.
+- [x] Keep both ambiguity hints in `ifthenelse_optimize3`. Restore the outer
+  constant after each branch and verify every printed value.
+- [x] Warn on unrelated `is` operands in `oop_is_as`. Catch failed `as` casts
+  at runtime and preserve nonvirtual calls through the cast's static type.
 - [x] [Remove spurious constructor overload hints](docs/history/progress-log-2026-12.md#constructor-overrides-and-operand-diagnostics) in `inherited_constructor`
   and `new_class2`. Keep the default constructor and inherited field behavior.
 - [x] Resolve the abstract constructor override in `constructor_overload`.
@@ -616,7 +628,8 @@ close `array_properties2`. See also [array appends and helper receivers](docs/hi
 - [x] Convert numeric Variants at String parameter boundaries in `params_autocast`.
   Keep the original argument numeric for the caller.
 - [ ] Trace Variant handling in `variants_casts`, `variants_is_bool` and
-  `variants_strict`. Check addition in `class_operator3` and cast severity in `oop_is_as`.
+  `variants_strict`.
+- [ ] Check addition in `class_operator3`.
 - [x] Resolve named enum bounds in `const_array4` (5.2b).
 - Also counted here are three [known divergences](docs/decisions/known-divergences.md)
   (`for_in_str`, `for_in_str2`, `SimpleScripts/include_expr`). Keep those three parked.

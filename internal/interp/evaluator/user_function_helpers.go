@@ -450,8 +450,10 @@ func (e *Evaluator) ExecuteUserFunction(
 			}
 		}
 
-		// An object is already retained by Result through local cleanup.
-		if _, object := returnValue.(*runtime.ObjectInstance); !object {
+		// Result owns the object or interface through local cleanup.
+		switch returnValue.(type) {
+		case *runtime.ObjectInstance, *runtime.InterfaceInstance:
+		default:
 			returnValue = e.retainValueForBinding(returnValue, funcCtx)
 		}
 	} else {
