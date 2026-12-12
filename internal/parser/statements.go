@@ -40,7 +40,7 @@ func (p *Parser) parseClassStatement() ast.Statement {
 	nextToken := p.cursor.Peek(1)
 	if nextToken.Type == lexer.FUNCTION || nextToken.Type == lexer.PROCEDURE || nextToken.Type == lexer.METHOD {
 		p.cursor = p.cursor.Advance() // move to function/procedure/method token
-		fn := p.parseFunctionDeclarationInContext(memberRoutineDeclaration)
+		fn := p.parseFunctionDeclarationInContext(memberRoutineDeclaration, nil)
 		if fn != nil {
 			fn.IsClassMethod = true
 		}
@@ -118,7 +118,7 @@ func (p *Parser) parseStatementInContext(context routineDeclarationContext, decl
 	var stmt ast.Statement
 	if context == unitInterfaceRoutineDeclaration &&
 		(startToken.Type == lexer.FUNCTION || startToken.Type == lexer.PROCEDURE) {
-		stmt = p.parseFunctionDeclarationInContext(context)
+		stmt = p.parseFunctionDeclarationInContext(context, nil)
 	} else {
 		stmt = p.parseStatementInner(declarationSection)
 	}

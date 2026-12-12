@@ -214,7 +214,8 @@ const (
 	QUESTION_DOT      = token.QUESTION_DOT
 	FAT_ARROW         = token.FAT_ARROW
 
-	SWITCH = token.SWITCH
+	SWITCH        = token.SWITCH
+	FunctionMacro = token.FunctionMacro
 )
 
 // Re-export token functions

@@ -13,9 +13,8 @@ libraries, COM, databases, …) are in [`out-of-scope.md`](out-of-scope.md); the
 | `Memory/*` leak assertions | Upstream checks `exec.ObjectCount = 0` and external-object counts, i.e. DWScript's reference counting, at a point where Go's GC has not necessarily run. Only "compiles and prints nothing" is portable. | Never, by design. |
 
 The [static property stop](../history/progress-log-2026-12.md#static-property-stop)
-resolved `static_methods`. The Delphi harness supplies a logical filename
-in `testdata/fixtures/UScriptTests.pas` (lines 151 and 200), so `include_expr`
-is now actionable in [§5.2c](../../PLAN.md#52c-simplescripts--include-expressions).
+resolved `static_methods`. Both runners now supply the logical source
+name used by [include expressions](../history/progress-log-2026-12.md#include-expressions).
 
 ## Supported extensions
 

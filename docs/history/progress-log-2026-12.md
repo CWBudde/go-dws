@@ -1678,3 +1678,24 @@ methods. Both runners gained only `static_methods`, reaching 1,784/1,795.
 Verification for this fix and §1.6 (`c9e95654`) included the full
 `go test -timeout 25m ./...` suite, targeted race tests including the
 fixture runner, vet across six packages and lint on changed lines.
+
+## Include expressions
+
+The lexer already substituted lines and dates. It now keeps the requested
+include name separate from the canonical resolver path. The frontend passes
+the logical main filename independently of the source path. Both execution
+harnesses mirror `UScriptTests.pas` lines 151 and 200 by supplying
+`Test\` followed by the basename. Ordinary file runs keep the supplied path.
+
+The parser converts the deferred `%FUNCTION%` token to a string literal in
+the enclosing routine, preserving scope through nested declarations and
+lookahead. Tests cover main code, local declarations, inline and qualified
+methods, helpers, records, nested includes and lexer rewind.
+
+Both runners gained only `SimpleScripts/include_expr`. They agree on all
+ten remaining failures and 1,785/1,795 passes. `just fixture-update`
+raised the SimpleScripts floor from 440 to 441.
+
+Verification included `go test -timeout 25m ./...`, targeted race tests,
+vet on the affected packages and changed-line lint. The final CLI report
+matched the first successful comparison byte for byte.

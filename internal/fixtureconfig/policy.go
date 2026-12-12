@@ -55,6 +55,12 @@ func HintsLevel(category string) semantic.HintsLevel {
 	return semantic.HintsLevelStrict
 }
 
+// MainFileName mirrors the logical source name passed to Compile by
+// UScriptTests.pas, independent of the host operating system.
+func MainFileName(source string) string {
+	return `Test\` + filepath.Base(source)
+}
+
 // IncludeDir mirrors TScriptTests.DoInclude, which reads shared files
 // from SimpleScripts for every category run by UScriptTests.
 func IncludeDir(category, source string) string {

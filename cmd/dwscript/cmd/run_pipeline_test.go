@@ -206,3 +206,29 @@ func TestRunMemoryHost(t *testing.T) {
 		t.Fatalf("host outside test mode: %v", err)
 	}
 }
+
+func TestRun_IncludeSourceIdentity(t *testing.T) {
+	dir := t.TempDir()
+	main := filepath.Join(dir, "Example.pas")
+	if err := os.WriteFile(main, []byte(`PrintLn({$I %FILE%}); {$I 'child.inc'} PrintLn({$I %MAINFILE%});`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "child.inc"), []byte(`PrintLn({$I %FILE%}); PrintLn({$I %MAINFILE%});`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, logical string
+		envelope      bool
+	}{
+		{"regular", main, false},
+		{"harness", `Test\Example.pas`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, err := captureRun(t, "", []string{main}, func() { testEnvelope = tc.envelope })
+			want := "*MainModule*\nchild.inc\n" + tc.logical + "\n" + tc.logical + "\n"
+			if err != nil || out != want {
+				t.Fatalf("run err=%v, output=%q, want %q", err, out, want)
+			}
+		})
+	}
+}

@@ -94,6 +94,7 @@ type BlockContext struct {
 
 // Parser represents the DWScript parser.
 type Parser struct {
+	routineName          string
 	l                    *lexer.Lexer
 	prefixParseFns       map[lexer.TokenType]prefixParseFn
 	infixParseFns        map[lexer.TokenType]infixParseFn
@@ -222,7 +223,7 @@ func (p *Parser) isMemberNameToken(t lexer.TokenType) bool {
 	}
 
 	switch t {
-	case lexer.SEMICOLON, lexer.INT, lexer.FLOAT, lexer.STRING,
+	case lexer.SEMICOLON, lexer.INT, lexer.FLOAT, lexer.STRING, lexer.FunctionMacro,
 		lexer.LPAREN, lexer.RPAREN, lexer.LBRACK, lexer.RBRACK,
 		lexer.COMMA, lexer.COLON, lexer.DOT, lexer.EOF:
 		return false

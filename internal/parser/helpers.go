@@ -193,7 +193,7 @@ func (p *Parser) parseHelperDeclaration(nameIdent *ast.Identifier, qualifier lex
 				p.cursor = cursor
 				continue
 			case lexer.FUNCTION, lexer.PROCEDURE:
-				method := p.parseFunctionDeclarationInContext(memberRoutineDeclaration)
+				method := p.parseFunctionDeclarationInContext(memberRoutineDeclaration, nameIdent)
 				if method != nil {
 					method.IsClassMethod = true
 					helperDecl.Methods = append(helperDecl.Methods, method)
@@ -231,7 +231,7 @@ func (p *Parser) parseHelperDeclaration(nameIdent *ast.Identifier, qualifier lex
 
 		// Check for method declarations (function/procedure)
 		if cursor.Current().Type == lexer.FUNCTION || cursor.Current().Type == lexer.PROCEDURE {
-			method := p.parseFunctionDeclarationInContext(memberRoutineDeclaration)
+			method := p.parseFunctionDeclarationInContext(memberRoutineDeclaration, nameIdent)
 			if method != nil {
 				helperDecl.Methods = append(helperDecl.Methods, method)
 				if currentSection != nil {

@@ -519,7 +519,7 @@ func (p *Parser) parseFunctionQualifiedName(fn *ast.FunctionDecl) (name, classNa
 // PRE: cursor is FUNCTION or PROCEDURE
 // POST: cursor is END or SEMICOLON (forward declaration) or last token of body
 func (p *Parser) parseFunctionDeclaration() *ast.FunctionDecl {
-	return p.parseFunctionDeclarationInContext(ordinaryRoutineDeclaration)
+	return p.parseFunctionDeclarationInContext(ordinaryRoutineDeclaration, nil)
 }
 
 type routineDeclarationContext uint8
@@ -535,7 +535,7 @@ const (
 // PRE/POST: same cursor contract as parseFunctionDeclaration.
 //
 //nolint:gocyclo // Function declaration parser with multiple optional clauses
-func (p *Parser) parseFunctionDeclarationInContext(context routineDeclarationContext) *ast.FunctionDecl {
+func (p *Parser) parseFunctionDeclarationInContext(context routineDeclarationContext, owner *ast.Identifier) *ast.FunctionDecl {
 	cursor := p.cursor
 	builder := p.StartNode()
 
@@ -653,6 +653,18 @@ func (p *Parser) parseFunctionDeclarationInContext(context routineDeclarationCon
 	} else {
 		fn.HeaderEndPos = cursor.Peek(1).Pos
 	}
+
+	// %FUNCTION% follows the body being read, including its local declarations
+	// and contracts. Restore the outer routine after a nested declaration.
+	outerRoutine := p.routineName
+	p.routineName = fn.Name.Value
+	if fn.ClassName != nil {
+		owner = fn.ClassName
+	}
+	if owner != nil && owner.Value != "" {
+		p.routineName = owner.Value + "." + p.routineName
+	}
+	defer func() { p.routineName = outerRoutine }()
 
 	// Parse preconditions (require block) if present.
 	unfinishedPreconditionsAtEOF := false
