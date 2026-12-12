@@ -69,6 +69,20 @@ func (a *Analyzer) registerRoutineHeader(decl *ast.FunctionDecl, unitInterface b
 	return a.registerFunctionSignature(decl)
 }
 
+// ReadMethodImpl uses ReadSemiColon (an error) for an undeclared method.
+// Declared methods and ordinary routines only warn at the first body token.
+func (a *Analyzer) checkRoutineSemicolon(decl *ast.FunctionDecl, declared bool) {
+	if !decl.MissingHeaderSemicolon {
+		return
+	}
+	pos := decl.HeaderEndPos
+	if declared {
+		a.addWarning(`";" expected [line: %d, column: %d]`, pos.Line, pos.Column)
+	} else {
+		a.addStructuredError(NewGenericError(pos, `";" expected`))
+	}
+}
+
 // registerFunctionSignature resolves a regular (non-method) function's parameter
 // and return types and registers its overload in the current symbol table. It does
 // NOT analyze the body. It returns the resolved parameter types, the return type,
@@ -81,10 +95,7 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 		}
 		a.addPunctuationStop(identifierLookaheadPos(decl.Name), `Dot "." expected`)
 	}
-	if decl.MissingHeaderSemicolon {
-		pos := decl.HeaderEndPos
-		a.addWarning(`";" expected [line: %d, column: %d]`, pos.Line, pos.Column)
-	}
+	a.checkRoutineSemicolon(decl, true)
 	// Export qualifiers are reached only after forward binding allows EXPORT.
 	// Preserve convention hints on ordinary routines and early header failures.
 	conventionHintPending := decl.IsExport || decl.IsForward

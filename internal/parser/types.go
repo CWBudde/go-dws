@@ -74,6 +74,11 @@ func (p *Parser) parseTypeExpressionInner() ast.TypeExpression {
 			EndPos: typeIdent.End(),
 			Strict: strictPrefix,
 		}
+		// ReadType saves the last consumed token before reading the name.
+		// Capture the colon itself even when comments or newlines intervene.
+		if cursor.index > 0 && cursor.tokens[cursor.index-1].Type == lexer.COLON {
+			typeAnnotation.ColonPos = cursor.tokens[cursor.index-1].Pos
+		}
 		// Generic type arguments: TTest<Integer, String>
 		if p.cursor.Peek(1).Type == lexer.LESS {
 			args := p.parseTypeArguments(&typeAnnotation.EndPos)

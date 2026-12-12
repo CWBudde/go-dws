@@ -6,6 +6,8 @@ import "github.com/cwbudde/go-dws/pkg/token"
 // This is used for variable declarations, parameters, and return types.
 // Example: `: Integer` in `var x: Integer := 5;`
 type TypeAnnotation struct {
+	// ColonPos is the declaration separator preceding a named type, when present.
+	ColonPos token.Position
 	// ArgumentSeparator is the preceding < or comma in a generic argument list.
 	ArgumentSeparator token.Position
 	InlineType        TypeExpression

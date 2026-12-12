@@ -107,6 +107,7 @@ type Analyzer struct {
 	nestedTypeAliases     map[string]map[string]string
 	forwardMethodPos      map[string]token.Position
 	currentClass          *types.ClassType
+	memberTypeWarnings    []memberTypeWarning
 	typeRegistry          *TypeRegistry
 	currentProperty       string
 	sourceCode            string

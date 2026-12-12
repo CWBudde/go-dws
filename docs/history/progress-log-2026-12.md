@@ -1369,3 +1369,26 @@ rose to 508/529 and SimpleScripts to 431/443. The totals are 1,757/1,795
 in scope and 1,757/2,014 overall. Generating the AST visitor in a temporary
 directory produced an identical file.
 The full Go suite, targeted race tests, vet and changed-line lint passed.
+
+## Class types and missing semicolons
+
+Four more FailureScripts cases now match the reference diagnostics in §4.4.
+
+- `class_of` distinguishes a non-class type from an unknown name and
+  recovers with `TObject`. A missing target at the end of the fixture
+  produces both errors at 3:20.
+- `class_deprecated` preserves the colon before each named type, including
+  across comments and line breaks. Consecutive class member warnings follow
+  source order. The later use warnings and missing implementation stay intact.
+- `missing_semi1` places initializer hints before their respective missing
+  terminators, including the final error at the last real token.
+- `proc_semi_warning` warns at the first body token on lines 2, 6, 20 and
+  25. Local variables and constants stay in scope. An undeclared method
+  retains its missing-semicolon error.
+
+Both runners gained all four passes and lost none. FailureScripts reached
+512/529. The totals are 1,761/1,795 in scope and 1,761/2,014 overall.
+The generated AST visitor remained identical in a temporary directory.
+The CLI package exceeded the default ten-minute test timeout. The full
+suite passed with `go test -timeout 20m ./...`. Targeted race tests,
+vet on the affected packages and changed-line lint also passed.

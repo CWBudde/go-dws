@@ -151,7 +151,7 @@ type FunctionDecl struct {
 	// AfterSignaturePos is the first token after the signature semicolon,
 	// before directives or local declarations. Forward checks use this anchor.
 	AfterSignaturePos token.Position
-	// MissingHeaderSemicolon records a recovered signature immediately before BEGIN.
+	// MissingHeaderSemicolon records a recovered signature before locals or BEGIN.
 	MissingHeaderSemicolon bool
 	// ExternalPos anchors the owner check even after earlier method directives.
 	ExternalPos token.Position

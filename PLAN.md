@@ -8,23 +8,23 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Check class type diagnostics (4.4).** Start with `class_of`. Separate
-   an invalid class, an unknown name and a missing identifier. Then compare
-   the order and positions of declaration warnings in `class_deprecated`.
-2. **Check missing semicolons (4.4).** In `missing_semi1`, both declaration
-   errors currently appear before both casing hints. Preserve the order in
-   which the compiler reads the initializers and their terminators.
+1. **Check conditional expressions (4.4).** Start with `ifthenelse_expression3`.
+   Both procedure-valued branches need a diagnostic at the operand and
+   another at the assignment. Then check the nested condition in `operator1`.
+2. **Check both operands of `implements` (4.4).** In `implements_error`, a
+   string or call on the right currently derails type parsing. Preserve the
+   empty-branch hints and check the order when both operands are invalid.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,757 of 1,795** scored in-scope fixtures, with 38 failures
+Both runners agree on **1,761 of 1,795** scored in-scope fixtures, with 34 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 300 new passes since the trailing comma fix and no lost passes.
-The combined pass rate is 97.9%. Only LambdaFail remains below 90%.
+found 304 new passes since the trailing comma fix and no lost passes.
+The combined pass rate is 98.1%. Only LambdaFail remains below 90%.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 508 / 529 | 0 | 21 |
+| FailureScripts | 512 / 529 | 0 | 17 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | [Memory](docs/history/progress-log-2026-12.md#memory-fixture-host) | 13 / 13 | 0 | 0 |
 | LambdaFail | 1 / 6 | 5 | 5 |
@@ -35,7 +35,7 @@ LambdaFail needs all five remaining passes to reach 90%. These tests conflict
 with supported language extensions (4.5). Keep them scored while the
 compatibility policy stands. Exact diagnostic parity remains a separate goal.
 
-Of **26** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
+Of **22** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -466,12 +466,21 @@ parameters and helper names used as types.
   Keep the nested routine `Proc5` out of the unused-variable list.
 - [x] Report all six warnings for unrelated classes in `is_always_false`.
   Preserve the twelve empty-branch hints in source order.
-- [ ] Report invalid and unknown targets at 1:20 and 2:20 in `class_of`.
+- [x] Report invalid and unknown targets at 1:20 and 2:20 in `class_of`.
   Preserve both missing-name and semicolon diagnostics at 3:20.
-- [ ] In `class_deprecated`, check the field, result, property and variable
-  type warnings against the source. Keep all later class-use warnings.
-- [ ] Interleave each `inttostr` casing hint with its missing terminator in
+- [x] In `class_deprecated`, warn at the field, result, property and variable
+  colons in declaration order. Keep all later class-use warnings.
+- [x] Interleave each `inttostr` casing hint with its missing terminator in
   `missing_semi1`, including the final error at 2:24.
+- [x] [Recover missing routine semicolons](docs/history/progress-log-2026-12.md#class-types-and-missing-semicolons)
+  in `proc_semi_warning`. Warn at all four body starts and keep local
+  declarations in scope.
+- [ ] In `ifthenelse_expression3`, report the invalid argument combination
+  at 1:10. Check the void branches on lines 5 and 7 before the assignment errors.
+- [ ] In `operator1`, report the missing expression at 4:17, invalid operands
+  at 3:6 and missing `THEN` at 4:26 in that order.
+- [ ] In `implements_error`, check the interface operand before the object
+  at 6:14. Retain all three empty-branch hints.
 - [x] Check flag values and overflow at the enum element (`enum_scoped2`, `enum_flags_overflow`).
 - [x] Stop label checks for a void selector and report the error at `of` (`case_error6`).
 - [x] Diagnose procedural type calls and empty casts (`func_ptr2`, `invalid_cast` through
@@ -618,8 +627,10 @@ close `array_properties2`. See also [array appends and helper receivers](docs/hi
   declarations in `func_ptr_property`.
 - [x] [Fold `Trunc`](docs/history/progress-log-2026-12.md#constant-rounding-loop-variables-and-defined) for constant numeric arguments in `consts_expr`.
   Preserve the neighboring `Round` call and reject nonconstant arguments.
-- [ ] Inspect `++` recovery in `plus_plus_minus_minus` and name parsing in
-  `ifthenelse_optimize2`.
+- [ ] Inspect `++` recovery in `plus_plus_minus_minus`.
+- [ ] Trace nonvirtual property access on a nil receiver in
+  `ifthenelse_optimize2`. Parsing succeeds. Execution stops at the indexed
+  getter in `t.P[1].S` at 16:3, before the setter runs.
 - [x] Distinguish runtime `Defined`, final `ConditionalDefined` and point-of-use
   `{$IF Defined(...)}` in `defined`.
 - [x] Resolve Integer `Low` and `High` by type in `for_step_overflow`. Verify

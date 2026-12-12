@@ -78,7 +78,7 @@ func (a *Analyzer) resolveTypeExpression(typeExpr ast.TypeExpression) (resolvedT
 	typeName := getTypeExpressionName(typeExpr)
 	resolved, err := a.resolveType(typeName)
 	if err == nil && resolved != nil {
-		a.warnDeprecatedResolvedType(typeExpr.Pos(), resolved)
+		a.warnDeprecatedResolvedType(typeExpr, resolved)
 	}
 	return resolved, err
 }
@@ -194,16 +194,43 @@ func (a *Analyzer) resolveRecordTypeNode(recordNode *ast.RecordTypeNode) (types.
 	return recordType, nil
 }
 
-func (a *Analyzer) warnDeprecatedResolvedType(pos token.Position, resolved types.Type) {
+type memberTypeWarning struct {
+	pos   token.Position
+	index int
+}
+
+func (a *Analyzer) warnDeprecatedResolvedType(expr ast.TypeExpression, resolved types.Type) {
 	if resolved == nil {
 		return
 	}
 
+	pos := expr.Pos()
+	if named, ok := expr.(*ast.TypeAnnotation); ok && named.ColonPos.IsValid() {
+		pos = named.ColonPos
+	}
+	before := len(a.errors)
 	switch t := types.GetUnderlyingType(resolved).(type) {
 	case *types.ClassType:
 		a.warnDeprecatedClassUsage(t, pos)
 	case *types.ClassOfType:
 		a.warnDeprecatedClassUsage(t.ClassType, pos)
+	}
+	if a.memberTypeWarnings == nil || len(a.errors) == before {
+		return
+	}
+
+	// Class signatures are registered before fields and properties. Restore
+	// ReadType order within each run of deprecations, never crossing another
+	// diagnostic or changing a deferred body's insertion point.
+	a.memberTypeWarnings = append(a.memberTypeWarnings, memberTypeWarning{pos, before})
+	warnings := a.memberTypeWarnings
+	for i := len(warnings) - 1; i > 0; i-- {
+		left, right := &warnings[i-1], &warnings[i]
+		if left.index+1 != right.index || !sourcePositionBefore(right.pos, left.pos) {
+			break
+		}
+		a.errors[left.index], a.errors[right.index] = a.errors[right.index], a.errors[left.index]
+		left.pos, right.pos = right.pos, left.pos
 	}
 }
 

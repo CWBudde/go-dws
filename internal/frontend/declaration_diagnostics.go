@@ -8,7 +8,7 @@ import (
 )
 
 // restoreDeclarationDiagnosticOrder places visibility and legacy modifier diagnostics,
-// recovered names and parser stops at their source boundaries. Other diagnostics
+// recovered names, semicolons and parser stops at their source boundaries. Other diagnostics
 // retain their relative order, including child-first errors and deferred checks.
 // Pass diagnostics from one source before merging imported units.
 func restoreDeclarationDiagnosticOrder(diags []Diagnostic) {
@@ -26,7 +26,8 @@ func restoreDeclarationDiagnosticOrder(diags []Diagnostic) {
 	for _, diag := range diags {
 		atStop := diag.Phase == PhaseParsing && stop != nil && diag.position() == stop.position()
 		missingName := diag.Phase == PhaseParsing && diag.Code == parser.ErrExpectedIdent && diag.Message == "Name expected"
-		if isDeclarationBoundaryDiagnostic(diag) || atStop || missingName {
+		missingSemi := diag.Phase == PhaseParsing && diag.Code == parser.ErrMissingSemicolon
+		if isDeclarationBoundaryDiagnostic(diag) || atStop || missingName || missingSemi {
 			boundaries = append(boundaries, diag)
 		} else {
 			remaining = append(remaining, diag)

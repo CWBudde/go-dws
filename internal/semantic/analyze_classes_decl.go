@@ -146,13 +146,19 @@ func (a *Analyzer) validatePartialClassParent(existing *types.ClassType, decl *a
 // declaredParent follows ReadClass: an unknown ancestor is an ordinary
 // error. Keep TObject's members visible while checking the rest of the class.
 func (a *Analyzer) declaredParent(name *ast.Identifier) *types.ClassType {
-	if class := a.getClassType(name.Value); class != nil {
+	return a.declaredClass(name.Value, name.Pos())
+}
+
+// declaredClass follows ReadClassName for both ancestors and metaclass targets.
+// Keep TObject visible after diagnosing an invalid class reference.
+func (a *Analyzer) declaredClass(name string, pos token.Position) *types.ClassType {
+	if class := a.getClassType(name); class != nil {
 		return class
 	}
-	if typ, err := a.resolveType(name.Value); err == nil && typ != nil {
-		a.addStructuredError(NewInheritanceError(name.Pos(), fmt.Sprintf(`"%s" is not a class`, semanticTypeNameForDiagnostic(typ))))
+	if typ, err := a.resolveType(name); err == nil && typ != nil {
+		a.addStructuredError(NewInheritanceError(pos, fmt.Sprintf(`"%s" is not a class`, semanticTypeNameForDiagnostic(types.GetUnderlyingType(typ)))))
 	} else {
-		a.addStructuredError(NewUnknownNameError(name.Pos(), name.Value))
+		a.addStructuredError(NewUnknownNameError(pos, name))
 	}
 	return a.getClassType("TObject")
 }
@@ -584,6 +590,10 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 	a.setupNestedTypes(decl, className, conflicts)
 	defer func() { a.currentNestedTypes = nil }()
 
+	outerWarnings := a.memberTypeWarnings
+	a.memberTypeWarnings = []memberTypeWarning{}
+	defer func() { a.memberTypeWarnings = outerWarnings }()
+
 	// Analyze constants in two passes to allow forward references.
 	constantNames := make(map[string]bool)
 	type constInfo struct {
@@ -613,7 +623,7 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 				a.addError("unknown type '%s' for constant '%s' at %s", typeName, constantName, constant.Token.Pos.String())
 				continue
 			}
-			a.warnDeprecatedResolvedType(constant.Type.Pos(), info.explType)
+			a.warnDeprecatedResolvedType(constant.Type, info.explType)
 		}
 		// Register constant with a placeholder type.
 		classType.Constants[constantName] = nil
@@ -811,6 +821,7 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 			a.analyzePropertyDecl(property, classType)
 		}
 	}
+	a.memberTypeWarnings = nil
 	a.registerClassOperators(classType, decl)
 	a.deferClassTailValidation(decl, classType, parentClass)
 
@@ -848,6 +859,7 @@ func (a *Analyzer) analyzeMethodImplementation(decl *ast.FunctionDecl) {
 	}
 
 	if helperType := a.getHelperType(typeName); helperType != nil {
+		a.checkRoutineSemicolon(decl, len(helperType.MethodOverloads[ident.Normalize(decl.Name.Value)]) > 0)
 		a.analyzeHelperMethodImplementation(decl, helperType)
 		return
 	}
@@ -889,6 +901,10 @@ func (a *Analyzer) analyzeClassMethodImplementation(decl *ast.FunctionDecl, clas
 		a.currentNestedTypes = prevNested
 	}()
 
+	if decl.MissingHeaderSemicolon && (len(classType.GetMethodOverloads(methodName)) != 0 || len(classType.GetConstructorOverloads(methodName)) != 0) {
+		a.checkRoutineSemicolon(decl, true)
+	}
+
 	// Resolve overloaded implementations after building their full signature,
 	// including class membership and parameter modes, even on an arity mismatch.
 	if !decl.IsConstructor && isOverloadedMethodSet(classType.GetMethodOverloads(methodName)) {
@@ -927,6 +943,7 @@ func (a *Analyzer) analyzeClassMethodImplementation(decl *ast.FunctionDecl, clas
 		// still checks the body in its owner's scope.
 		a.addStructuredError(NewGenericError(decl.Name.Pos(),
 			fmt.Sprintf(`"%s" is not a method of class "%s"`, methodName, classType.Name)))
+		a.checkRoutineSemicolon(decl, false)
 		a.analyzeMethodDecl(decl, classType)
 		return
 	}
@@ -961,11 +978,13 @@ func (a *Analyzer) analyzeRecordMethodImplementation(decl *ast.FunctionDecl, rec
 	if declaredMethod == nil {
 		a.addStructuredError(NewGenericError(decl.Name.Pos(),
 			fmt.Sprintf(`"%s" is not a method of class "%s"`, methodName, recordType.Name)))
+		a.checkRoutineSemicolon(decl, false)
 		a.recoverableRoutineErrors++
 		a.analyzeRecordMethodBody(decl, recordType)
 		return
 	}
 
+	a.checkRoutineSemicolon(decl, true)
 	// Arity alone can select a fallback. Only a validated signature supplies a body.
 	if err := a.validateMethodSignature(decl, declaredMethod, recordName); err != nil {
 		a.addError("%s at %s", err.Error(), decl.Token.Pos.String())
@@ -1189,7 +1208,7 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 		} else {
 			paramType, err = a.resolveType(paramTypeName)
 			if err == nil {
-				a.warnDeprecatedResolvedType(param.Type.Pos(), paramType)
+				a.warnDeprecatedResolvedType(param.Type, paramType)
 			}
 		}
 		if err != nil {

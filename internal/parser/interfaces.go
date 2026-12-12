@@ -388,8 +388,18 @@ func (p *Parser) parseClassTypeKind(nameIdent *ast.Identifier, typeToken lexer.T
 	// Check if this is a metaclass type alias: type TBaseClass = class of TBase;
 	// or a class declaration: type TMyClass = class ... end;
 	if cursor.Peek(1).Type == lexer.OF {
-		// Metaclass type alias: type TBaseClass = class of TBase;
-		// Parse as type expression (class of ...)
+		// ReadAliasedNameSymbol consumes the offending token even when it
+		// is the terminator. Check for the declaration's semicolon after it.
+		if cursor.Peek(2).Type != lexer.IDENT {
+			p.cursor = cursor.Advance().Advance()
+			p.addExpectedCurrent(lexer.IDENT)
+			if p.cursor.Peek(1).Type != lexer.SEMICOLON {
+				p.addExpected(lexer.SEMICOLON)
+			} else {
+				p.cursor = p.cursor.Advance()
+			}
+			return nil
+		}
 		classOfType := p.parseClassOfType()
 		if classOfType == nil {
 			return nil

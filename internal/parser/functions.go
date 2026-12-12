@@ -585,15 +585,17 @@ func (p *Parser) parseFunctionDeclarationInContext(context routineDeclarationCon
 		cursor = p.cursor
 	}
 
-	// ReadProcDecl warns when the body starts without the header semicolon.
-	// Keep BEGIN in lookahead so the regular body reader handles any stops.
-	headerSemicolonPos := cursor.Peek(1).Pos
-	if cursor.Peek(1).Type == lexer.SEMICOLON {
+	// ReadProcDecl and ReadMethodImpl keep the first body token in lookahead
+	// when the header semicolon is missing, including local declarations.
+	next := cursor.Peek(1)
+	headerSemicolonPos := next.Pos
+	switch {
+	case next.Type == lexer.SEMICOLON:
 		cursor = cursor.Advance()
 		p.cursor = cursor
-	} else if cursor.Peek(1).Type == lexer.BEGIN && context == ordinaryRoutineDeclaration && fn.ClassName == nil {
+	case context == ordinaryRoutineDeclaration && (next.Type == lexer.BEGIN || next.Type == lexer.VAR || next.Type == lexer.CONST):
 		fn.MissingHeaderSemicolon = true
-	} else {
+	default:
 		p.addExpected(lexer.SEMICOLON)
 		for p.cursor.Current().Type != lexer.SEMICOLON &&
 			p.cursor.Current().Type != lexer.END &&

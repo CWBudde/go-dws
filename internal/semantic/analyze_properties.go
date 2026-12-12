@@ -153,7 +153,7 @@ func (a *Analyzer) analyzePropertyDecl(prop *ast.PropertyDecl, classType *types.
 			"unknown type '"+getTypeExpressionName(prop.Type)+"' for property '"+propName+"' in class '"+classType.Name+"'"))
 		return
 	}
-	a.warnDeprecatedResolvedType(prop.Type.Pos(), propType)
+	a.warnDeprecatedResolvedType(prop.Type, propType)
 
 	// Validate indexed property parameters have valid types
 	isIndexed := prop.IndexParams != nil && len(prop.IndexParams) > 0
@@ -171,7 +171,7 @@ func (a *Analyzer) analyzePropertyDecl(prop *ast.PropertyDecl, classType *types.
 					"unknown type '"+getTypeExpressionName(param.Type)+"' for index parameter '"+param.Name.Value+"' in property '"+propName+"'"))
 				return
 			}
-			a.warnDeprecatedResolvedType(param.Type.Pos(), paramType)
+			a.warnDeprecatedResolvedType(param.Type, paramType)
 			indexParamTypes = append(indexParamTypes, paramType)
 		}
 	}

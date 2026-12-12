@@ -653,6 +653,19 @@ classification and malformed record boundaries remain open. Printing preserves
 successful writer grouping, including record expression accessors after reparse.
 Broader completed-routine hint ordering is still an open compile-stop task.
 
+When a variable declaration lacks a semicolon, hints from its initializer
+appear before the missing terminator. At end of input the error points to
+the last token. A missing semicolon before `begin`, `var` or `const` in a
+routine implementation usually produces a warning at that keyword. Local
+declarations stay in the routine. An undeclared method also receives a
+syntax error for the missing semicolon.
+
+In a `class of` alias, the compiler distinguishes an unknown name from a
+known type that is not a class. A bare `class of ;` consumes the semicolon
+while looking for the name, so both `Name expected` and `";" expected` can
+point to the same token. A deprecated class used as a declared type warns
+at the colon, even when a comment separates the colon from the type name.
+
 A property `description` directive requires a string literal. If it is missing,
 `String expected` anchors at the next token and leaves that token available for
 ordinary semicolon and class-member recovery. A reached property retains its

@@ -798,12 +798,12 @@ func (a *Analyzer) analyzeTypeDeclaration(decl *ast.TypeDeclaration) {
 
 	// Handle type aliases
 	if decl.IsAlias {
-		var aliasedType types.Type
-		var err error
-
-		// Resolve the aliased type expression
-		aliasedType, err = a.resolveTypeExpression(decl.AliasedType)
-		if err != nil {
+		aliasedType, err := a.resolveTypeExpression(decl.AliasedType)
+		if meta, ok := decl.AliasedType.(*ast.ClassOfTypeNode); ok && err != nil {
+			target := a.declaredClass(getTypeExpressionName(meta.ClassType), meta.ClassType.Pos())
+			aliasedType = &types.ClassOfType{ClassType: target}
+			a.semanticInfo.SetResolvedType(meta, aliasedType)
+		} else if err != nil {
 			typeName := getTypeExpressionName(decl.AliasedType)
 			if strings.Contains(typeName, ".") {
 				pos := decl.AliasedType.Pos()
