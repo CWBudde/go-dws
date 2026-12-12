@@ -8,8 +8,8 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Close small, related diagnostic gaps.** Start with the four one-line FOR failures (1.8),
-   then the trailing arguments (4.2) and duplicate interface (3.2). Verify each group separately.
+1. **Close small, related diagnostic gaps.** Start with empty trailing arguments (4.2),
+   then the duplicate interface (3.2). Verify each group separately.
 2. **Tackle method checks (3.1)** starting with the two missing final diagnostics.
    Consolidate property resolution (2.2) before extending it.
 3. **Work by fixture family across phases.** Use 4.5 to pick the next small suite. ArrayPass
@@ -17,23 +17,23 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ### Compatibility snapshot · 2026-12-12
 
-After the [unit ordering fix](docs/history/progress-log-2026-12.md), the CLI and Go
-harness agree on **1,450 of 1,795** scored in-scope fixtures (345 failed, 26 skipped).
-BuildScripts gained five stable passes.
+The CLI and Go harness agree on **1,454 of 1,795** scored in-scope fixtures
+(341 failed, 26 skipped). The [December fixes](docs/history/progress-log-2026-12.md)
+added five stable BuildScripts passes and four FailureScripts passes.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 337 / 529 | 140 | 192 |
+| FailureScripts | 341 / 529 | 136 | 188 |
 | BuildScripts | 12 / 49 | 33 | 37 |
 | Memory | 7 / 13 | 5 | 6 |
 | ArrayPass | 103 / 115 | 1 | 12 |
 | SimpleScripts | 400 / 443 | 0 | 43 |
 
 The eleven remaining `*Fail` suites (4.3–4.5) need 51 of their 55 failures fixed to
-reach 90% in each. Across all categories that means **230 additional stable passes**
+reach 90% in each. Across all categories that means **226 additional stable passes**
 in the right suites. Exact diagnostic parity is a separate, higher target.
 
-Of the **247** compile-only failures, 85 differ by one line and 32 produce no diagnostics.
+Of the **243** compile-only failures, 81 differ by one line and 32 produce no diagnostics.
 The one-line and empty sets overlap. A line edit can mean a missing check, a misplaced stop or a wrong
 anchor. The classifier's `Sole` column counts diagnostics-only failures with one shape on that
 side of the diff. Use the distance list for one-line failures.
@@ -270,7 +270,7 @@ Declaration-validation prerequisites live in 1.5; call diagnostic context lives 
 ### 1.8 Statements and remaining diagnostic vocabulary — S per measured shape
 
 Use the first divergent line to distinguish a missing check from a wording or
-position change. Start with the FOR group in `analyze_statements.go`.
+position change.
 
 - [ ] Remaining parser shapes after #474.
   - [ ] Audit remaining punctuation and type sentences; coordinate overlapping Phase 2 work.
@@ -282,11 +282,11 @@ position change. Start with the FOR group in `analyze_statements.go`.
     preserve inferred scanner lookahead, typed declaration-name anchors and declaration
     recovery (2.1 prerequisite; [#466](https://github.com/CWBudde/go-dws/pull/466)).
   - [ ] Match `Type could not be inferenced` in `nil_type_inference` (six lines).
-- [ ] FOR loop-variable stops from upstream `ReadForTo`: `For loop control variable must be
-  simple local variable`, `Integer expected` and `Variable expected` at the `:=`; the stop
-  also cuts the `Empty FOR loop` hint (`for_var_usage3`, `for_var_usage4`, `for_loopvar1`; 1 each).
-- [ ] `for_step` (distance 1) needs `Integer expected` at 4:20. Preserve `Expression expected`
-  at 6:20. Constant-folded positivity belongs to the [unscored optimized expectation](testdata/fixtures/README.md#expected-output-variants-that-are-not-scored).
+- [x] Stop at `:=` for invalid FOR control variables in `for_var_usage3`, `for_var_usage4`
+  and `for_loopvar1`. Suppress the empty-loop hint and later diagnostics.
+- [x] Report `Integer expected` at 4:20 in `for_step` and preserve `Expression expected`
+  at 6:20 ([verification](docs/history/progress-log-2026-12.md)). Constant-folded positivity
+  belongs to the [unscored optimized expectation](testdata/fixtures/README.md#expected-output-variants-that-are-not-scored).
 - [ ] Break/Continue/Exit diagnostics.
   - [ ] Match `break_continue` and `break_in_finally` with finally nesting explicit.
   - [ ] Match `exit_result6` while preserving compiler-stop behavior.

@@ -384,7 +384,7 @@ func (a *Analyzer) analyzeHelperMethodBodyWithOverloads(decl *ast.FunctionDecl, 
 	}
 
 	oldSymbols := a.symbols
-	a.symbols = NewEnclosedSymbolTable(oldSymbols)
+	a.symbols = newRoutineScope(oldSymbols)
 	defer func() { a.symbols = oldSymbols }()
 
 	// A static class method has no Self: it is invoked without an instance and

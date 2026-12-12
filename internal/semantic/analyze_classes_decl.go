@@ -802,7 +802,7 @@ func (a *Analyzer) analyzeRecordMethodBody(decl *ast.FunctionDecl, recordType *t
 	defer func() { a.currentRecord = previousRecord }()
 
 	oldSymbols := a.symbols
-	a.symbols = NewEnclosedSymbolTable(oldSymbols)
+	a.symbols = newRoutineScope(oldSymbols)
 	defer func() { a.symbols = oldSymbols }()
 	defer a.emitUnusedWarningsOnCompletion()
 
@@ -1189,7 +1189,7 @@ func (a *Analyzer) checkMethodBody(deferred deferredMethodBody) {
 
 	// Analyze method body in a new scope.
 	oldSymbols := a.symbols
-	a.symbols = NewEnclosedSymbolTable(deferred.outerSymbols)
+	a.symbols = newRoutineScope(deferred.outerSymbols)
 	a.symbols.classMethodOwner = classType
 	a.symbols.classMethodStatic = deferred.isStatic
 	defer func() { a.symbols = oldSymbols }()

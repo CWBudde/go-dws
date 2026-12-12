@@ -21,3 +21,15 @@ failures in BuildScripts (two skipped). The full in-scope comparison agreed on
 1,438 passes and 357 failures. The five ordering drivers were the only changed
 results relative to the old floor. `just fixture-update` raised BuildScripts from
 7 to 12 with all other category floors unchanged.
+
+## 2026-12-12 — FOR header diagnostics (PLAN 1.8)
+
+The frontend regression test reproduced three empty-loop hints in place of
+compiler stops and a step error anchored at the start of the loop. The analyzer
+now checks the control variable before reading either bound. It tracks routine
+boundaries so nested blocks can use a local counter even when it shadows a global.
+The step type error remains recoverable, preserving the later missing expression.
+
+After #472 merged, both runners agreed on 1,450 passes before this change and
+1,454 afterward. Only `FailureScripts/for_var_usage3`, `for_var_usage4`, `for_loopvar1`
+and `for_step` changed. The FailureScripts floor rose from 337 to 341.

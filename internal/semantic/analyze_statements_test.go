@@ -252,7 +252,7 @@ func TestForStatementStepFloatError(t *testing.T) {
 		for i := 1 to 10 step 2.5 do
 			PrintLn(i);
 	`
-	expectError(t, input, "step must be Integer")
+	expectError(t, input, "Integer expected")
 }
 
 func TestForStatementStepStringError(t *testing.T) {
@@ -260,7 +260,7 @@ func TestForStatementStepStringError(t *testing.T) {
 		for i := 1 to 10 step "text" do
 			PrintLn(i);
 	`
-	expectError(t, input, "step must be Integer")
+	expectError(t, input, "Integer expected")
 }
 
 func TestForStatementStepZeroError(t *testing.T) {

@@ -86,6 +86,11 @@ remain incomplete.
 
 ### Control Flow
 
+In a routine, use a local counter or declare one inline with `for var i := 1 to 10 do`.
+Using a global counter inside a routine, a string counter or a type name stops
+compilation at `:=`. A non-integer step such as `step 2.5` reports `Integer expected`
+at the step expression and allows later diagnostics.
+
 **Test Evidence**: `SimpleScripts/`, Core test files
 
 #### Implemented in DWScript

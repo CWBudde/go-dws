@@ -86,7 +86,7 @@ func (a *Analyzer) analyzeLambdaExpression(expr *ast.LambdaExpression) types.Typ
 
 	// Create new scope for lambda body
 	oldSymbols := a.symbols
-	lambdaScope := NewEnclosedSymbolTable(oldSymbols)
+	lambdaScope := newRoutineScope(oldSymbols)
 	a.retainScope(lambdaScope, "lambda")
 	a.symbols = lambdaScope
 	defer func() { a.symbols = oldSymbols }()
@@ -254,7 +254,7 @@ func (a *Analyzer) analyzeLambdaExpressionWithContext(expr *ast.LambdaExpression
 
 	// Create new scope for lambda body
 	oldSymbols := a.symbols
-	lambdaScope := NewEnclosedSymbolTable(oldSymbols)
+	lambdaScope := newRoutineScope(oldSymbols)
 	a.retainScope(lambdaScope, "lambda")
 	a.symbols = lambdaScope
 	defer func() { a.symbols = oldSymbols }()

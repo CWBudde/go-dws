@@ -309,7 +309,7 @@ func (a *Analyzer) analyzeFunctionBody(decl *ast.FunctionDecl, paramTypes []type
 	defer a.enterResultScope(returnType != nil && returnType != types.VOID)()
 	// Analyze function body in new scope
 	oldSymbols := a.symbols
-	a.symbols = NewEnclosedSymbolTable(oldSymbols)
+	a.symbols = newRoutineScope(oldSymbols)
 	a.retainScope(a.symbols, decl.Name.Value)
 	defer func() { a.symbols = oldSymbols }()
 

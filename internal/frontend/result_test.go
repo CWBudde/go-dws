@@ -1344,6 +1344,34 @@ func assertDiagnostics(t *testing.T, source, filename string, want []string) {
 	}
 }
 
+func TestCompile_ForHeaderDiagnostics(t *testing.T) {
+	for _, name := range []string{"for_var_usage3", "for_var_usage4", "for_loopvar1", "for_step"} {
+		t.Run(name, func(t *testing.T) {
+			assertDiagnostics(t, fixtureSource(t, name+".pas"), name+".pas", fixtureExpectation(t, name+".txt"))
+		})
+	}
+
+	t.Run("local shadows global in nested block", func(t *testing.T) {
+		assertDiagnostics(t, `var i: String;
+procedure Test;
+var i: Integer;
+begin
+  begin
+    for i := 1 to 2 do PrintLn(i);
+  end;
+end;
+Test;`, "local.pas", nil)
+	})
+
+	t.Run("stop drops later statements", func(t *testing.T) {
+		assertDiagnostics(t, `var s: String;
+for s := 1 to 2 do PrintLn(missing);
+PrintLn(alsoMissing);`, "stop.pas", []string{
+			`Syntax Error: Integer expected [line: 2, column: 7]`,
+		})
+	})
+}
+
 func TestCompile_WarnsOnAssignmentToForLoopVariable(t *testing.T) {
 	// The anchor differs by the shape of the write: an ordinary assignment is
 	// reported at its target, while a loop header that reuses an enclosing

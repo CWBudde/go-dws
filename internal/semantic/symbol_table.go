@@ -64,6 +64,8 @@ type Symbol struct {
 // Unlike the interpreter's symbol table, this one tracks compile-time
 // type information for variables and functions.
 type SymbolTable struct {
+	// routineBoundary separates locals (including nested blocks) from captured names.
+	routineBoundary bool
 	// classMethodOwner marks the boundary between method locals and outer names.
 	classMethodOwner   *types.ClassType
 	classMethodStatic  bool
@@ -138,6 +140,26 @@ func NewEnclosedSymbolTable(outer *SymbolTable) *SymbolTable {
 		}
 	}
 	return st
+}
+
+func newRoutineScope(outer *SymbolTable) *SymbolTable {
+	st := NewEnclosedSymbolTable(outer)
+	st.routineBoundary = true
+	return st
+}
+
+// isRoutineLocal checks the resolved symbol's identity so that shadowing and
+// deferred source snapshots use the same lookup rules as the loop header.
+func (st *SymbolTable) isRoutineLocal(name string, sym *Symbol) bool {
+	for scope := st; scope != nil; scope = scope.outer {
+		if local, ok := scope.findLocal(name); ok {
+			return local == sym
+		}
+		if scope.routineBoundary {
+			return false
+		}
+	}
+	return false
 }
 
 // Retain marks this scope, and every scope later nested inside it, as surviving
