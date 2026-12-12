@@ -8,19 +8,19 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Validate helper targets (2.3 and 4.3).** Parse `interface helper for T`,
-   keep the position of `for` and check the target type in `mixed_helper`
-   and `helper_of_delegate`. Preserve the supported parent-helper extension.
-2. **Check helper parameters and type names (4.3).** Compare the five
-   diagnostics in `function_helper` and the three invalid type uses in
-   `helper_as_type`. Keep all passing HelpersFail and HelpersPass cases.
+1. **Check `FailureScripts/ord` (4.4).** Reject class references and object
+   instances at the operand of the built-in `Ord`. Preserve ordinary ordinal
+   arguments and user-defined methods named `Ord`.
+2. **Check `FailureScripts/readonly_field` (4.4).** Preserve initialization in
+   the constructor. Diagnose the invalid property writer at its field name
+   and the external write at the assignment operator.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,660 of 1,795** scored in-scope fixtures, with 135 failures
+Both runners agree on **1,669 of 1,795** scored in-scope fixtures, with 126 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 203 new passes since the trailing comma fix and no lost passes.
-The combined pass rate has reached 90%. Six suites remain below 90% individually.
+found 212 new passes since the trailing comma fix and no lost passes.
+The combined pass rate has reached 90%. Four suites remain below 90% individually.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
@@ -30,11 +30,12 @@ The combined pass rate has reached 90%. Six suites remain below 90% individually
 | ArrayPass | 109 / 115 | 0 | 6 |
 | SimpleScripts | 404 / 443 | 0 | 39 |
 
-Four `*Fail` suites still have failures (4.3–4.5). They need 14 of their 16 failures
-fixed to reach 90% in each. Across all categories that means **35 additional stable
-passes** in the right suites. Exact diagnostic parity remains a separate goal.
+Two `*Fail` suites still have failures (4.5). PropertyExpressionsFail needs
+one of two remaining passes and LambdaFail needs all five to reach 90%.
+Across all categories that means **27 additional stable passes** in the
+right suites. Exact diagnostic parity remains a separate goal.
 
-Of **84** compile-only failures, 5 differ by one line and 13 produce no diagnostics.
+Of **75** compile-only failures, 5 differ by one line and 9 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -316,34 +317,12 @@ Keep `property_reintroduce1`/`2`, `SimpleScripts/property_reintroduce` and
 `SimpleScripts/inherited1`/`inherited5` passing. Preserve existing writes. New write
 forms and unrelated overload rules are outside this refactor.
 
-### 2.3 Fixture-backed parser gaps — S each
+### 2.3 Fixture-backed parser gaps — completed 2026-12-12
 
-Both runners confirm twelve gains from [#472](https://github.com/CWBudde/go-dws/pull/472) on top of #474.
-
-- [x] Property index `var`/`const` modes (`array_params1`/`2`) and `property_description1`.
-- [x] PropertyExpressionsFail accessor recovery (`missing_reader_bracket`,
-  `null_read_expression`, `null_write_expression`).
-- [x] Directive and declaration recovery (`export`, `end_implementation1`, `conditionals2.1`,
-  `FailureScripts/include_expr`, `include_incorrect`).
-- [x] Verify `SimpleScripts/enum_to_integer` through execution.
-
-**Independent checks**
-
-- [x] Preserve the case hint before `Invalid Operands` in `special_funcs2`.
-- [x] Reject open arrays as variable and result types while preserving aliases,
-  parameters and the unused-result hint (`open_array`).
-- [x] Reject unexpected `@` in `dyn_array3`, `field_init1` and `func_ptr6`.
-- [x] Reject empty grouped expressions (`member_of_void1`) and preserve `null_read_expression`.
-- [x] Preserve the lookahead after a local class or record name and stop at
-  the missing dot ([`method_implem6`](docs/history/progress-log-2026-12.md#method-headers-and-local-delegates)).
-
-- [x] [Check record constants](docs/history/progress-log-2026-12.md#record-constants-attributes-and-callable-values).
-  Keep duplicate and constant-field errors before the first unknown member
-  or missing colon (`const_record2`, `const_record3`).
-- [x] Anchor a missing attribute bracket at `[` and report dangling
-  attributes (`attribute_incorrect2`).
-- [ ] `interface helper for T` (`HelpersFail/mixed_helper`, 3; together with 4.3).
-- [x] Match the nine errors and pedantic hints in `legacy_proc_of_object`.
+The parser handles property index modes and accessor recovery, directives,
+local method headers, grouped expressions, record constants, attributes and
+legacy procedure modifiers. [Interface helper declarations](docs/history/progress-log-2026-12.md#helper-targets-and-json-connectors)
+close the final gap. See also [#472](https://github.com/CWBudde/go-dws/pull/472).
 
 ### 2.4 Parked: no fixture demands it
 
@@ -437,12 +416,11 @@ single-fixture work; the per-suite list is in
   prints `112` for an integer, string and two-element array. No scored script
   uses it. Park implementation until there is a scored target.
 
-### 4.3 HelpersFail — four failures
+### 4.3 HelpersFail — completed 2026-12-12
 
-- [ ] Retain the `for` token on `ast.HelperDecl` and check helper kinds. Verify all five
-  anchors across `helper_of_delegate` and `mixed_helper` (the latter needs 2.3).
-- [ ] Check `Parameters expected` in `function_helper` and all three invalid type uses
-  in `helper_as_type`. Keep `helper_error2` passing.
+[HelpersFail passes 18/18 and HelpersPass passes 27/27](docs/history/progress-log-2026-12.md#helper-targets-and-json-connectors).
+The compiler checks target kinds, delegate aliases, missing receiver
+parameters and helper names used as types.
 
 ### 4.4 Other FailureScripts validations — S each
 
@@ -490,8 +468,10 @@ its checkbox at zero failures. Reuse earlier fixes before adding suite-specific 
 - [x] Match `PropertyExpressionsFail/interface_property_auto_field` and `read_self`.
 - [ ] PropertyExpressionsFail (2). Check `expr_write_readonly_property` and `external_class` after 2.2.
 - [x] Widen mixed JSON coalescing to Variant (`JSONConnectorFail/coalesce_typ`).
-- [ ] JSONConnectorFail (5). Check method signatures in `add_error` and `parameters_check`
-  separately from `create_static`, `extend` and `plus_assign_field`.
+- [x] [JSONConnectorFail passes 9/9](docs/history/progress-log-2026-12.md#helper-targets-and-json-connectors).
+  Check method signatures in `add_error`, `parameters_check` and `extend`,
+  static class use in `create_static` and compound writes in `plus_assign_field`.
+  All 82 JSONConnectorPass cases pass.
 - [x] Reject a valueless arrow expression in `LambdaFail/no_arrow`. All six
   LambdaPass controls still pass.
 - [ ] ⏸️ LambdaFail (5). The [supported lambda forms](docs/decisions/known-divergences.md#supported-extensions)

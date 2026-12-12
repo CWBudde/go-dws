@@ -51,6 +51,7 @@ import (
 //	PrintLn(s.ToUpper());  // Calls TStringHelper.ToUpper with s as Self
 type HelperDecl struct {
 	ForType        TypeExpression
+	ForPos         token.Position // Position of the for keyword for target diagnostics.
 	Name           *Identifier
 	ParentHelper   *Identifier
 	Methods        []*FunctionDecl
@@ -63,9 +64,10 @@ type HelperDecl struct {
 	// including those parsed before an unterminated helper body.
 	VisibilitySections []RecordVisibilitySection `ast:"skip"`
 	BaseNode
-	IsRecordHelper bool
-	IsClassHelper  bool
-	IsStrict       bool
+	IsRecordHelper    bool
+	IsClassHelper     bool
+	IsInterfaceHelper bool
+	IsStrict          bool
 }
 
 func (h *HelperDecl) End() token.Position {
@@ -83,15 +85,10 @@ func (hd *HelperDecl) String() string {
 	out.WriteString(hd.Name.String())
 	out.WriteString(" = ")
 
-	if hd.IsRecordHelper {
-		out.WriteString("record ")
-	} else if hd.IsClassHelper {
-		out.WriteString("class ")
+	if qualifier := hd.Qualifier(); qualifier != "" {
+		out.WriteString(qualifier)
+		out.WriteByte(' ')
 	}
-	if hd.IsStrict {
-		out.WriteString("strict ")
-	}
-
 	out.WriteString("helper")
 
 	// Include parent helper if present
@@ -171,4 +168,20 @@ func (hd *HelperDecl) String() string {
 	out.WriteString("end")
 
 	return out.String()
+}
+
+// Qualifier returns the keyword preceding helper, or "" for a plain helper.
+func (h *HelperDecl) Qualifier() string {
+	switch {
+	case h.IsClassHelper:
+		return "class"
+	case h.IsRecordHelper:
+		return "record"
+	case h.IsInterfaceHelper:
+		return "interface"
+	case h.IsStrict:
+		return "strict"
+	default:
+		return ""
+	}
 }

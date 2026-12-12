@@ -1,9 +1,13 @@
 package semantic
 
 import (
+	"fmt"
+	"slices"
+
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
+	"github.com/cwbudde/go-dws/pkg/token"
 )
 
 // isJSONNamespace reports whether obj is the built-in `JSON` static class used as
@@ -68,26 +72,89 @@ func (a *Analyzer) analyzeJSONNamespaceResult(methodName string, args []ast.Expr
 	return jsonNamespaceMemberType(methodName)
 }
 
-// analyzeJSONMethodResult analyzes the arguments of a method call on a JSONVariant
-// receiver (v.TypeName(), v.Add(x), ...) and returns the connector method's result
-// type.
-func (a *Analyzer) analyzeJSONMethodResult(methodName string, args []ast.Expression) types.Type {
-	for _, arg := range args {
-		a.analyzeExpression(arg)
+// Connector calls are checked after reading the arguments, at the opening
+// parenthesis. Bare members remain dynamic even when they share a method name.
+func (a *Analyzer) analyzeJSONMethodResult(name string, args []ast.Expression, pos token.Position) types.Type {
+	argTypes := make([]types.Type, len(args))
+	for i, arg := range args {
+		argTypes[i] = a.analyzeExpression(arg)
 	}
-	switch ident.Normalize(methodName) {
-	case "typename", "elementname", "tostring":
+
+	fail := func(message string) types.Type {
+		err := NewGenericError(pos, message)
+		err.AfterChildren = true
+		a.addStructuredError(err)
+		return types.VARIANT
+	}
+	badCount := func(want int) types.Type {
+		return fail(fmt.Sprintf("Expected %d parameters (instead of %d)", want, len(args)))
+	}
+	badType := func(i int, want string) types.Type {
+		return fail(fmt.Sprintf(`Parameter %d - Type "%s" expected (instead of "%s")`, i, want, semanticTypeNameForDiagnostic(argTypes[i])))
+	}
+
+	// Fixed signatures check only the first argument, even for Swap,
+	// matching TdwsJSONConnectorType.HasMethod.
+	fixed := func(count int, result types.Type, want string, kinds ...string) types.Type {
+		if len(argTypes) != count {
+			return badCount(count)
+		}
+		if first := argTypes[0]; first != nil && !slices.Contains(kinds, types.GetUnderlyingType(first).TypeKind()) {
+			return badType(0, want)
+		}
+		return result
+	}
+	method := ident.Normalize(name)
+	switch method {
+	case "add", "push":
+		if len(args) == 0 {
+			return badCount(1)
+		}
+		if i := a.invalidJSONValueIndex(argTypes); i >= 0 {
+			return badType(i, "JSONVariant")
+		}
+		return types.INTEGER
+	case "extend", "addfrom":
+		return fixed(1, types.VOID, "JSONVariant", "JSON_VARIANT")
+	case "delete":
+		return fixed(1, types.VOID, "String or Integer", "INTEGER", "STRING")
+	case "elementname":
+		return fixed(1, types.STRING, "Integer", "INTEGER")
+	case "swap":
+		return fixed(2, types.VOID, "Integer", "INTEGER")
+	}
+
+	if len(args) != 0 {
+		return fail("No parameters expected")
+	}
+	if result := jsonNullaryMethodType(method); result != nil {
+		return result
+	}
+	return fail(fmt.Sprintf(`Method "%s" not found in connector "JSON Connector 2.0"`, name))
+}
+
+// invalidJSONValueIndex reports the first argument Add or Push cannot store.
+// Skip unresolved arguments because their expressions already have diagnostics.
+func (a *Analyzer) invalidJSONValueIndex(args []types.Type) int {
+	for i, typ := range args {
+		if typ != nil && !a.canAssignJSONVariant(typ, types.JSON_VARIANT) {
+			return i
+		}
+	}
+	return -1
+}
+
+func jsonNullaryMethodType(method string) types.Type {
+	switch method {
+	case "typename", "tostring":
 		return types.STRING
 	case "defined":
 		return types.BOOLEAN
-	case "length", "low", "high", "add", "push":
+	case "length", "low", "high":
 		return types.INTEGER
 	case "clone":
 		return types.JSON_VARIANT
-	case "extend", "addfrom", "delete", "swap":
-		return types.VOID
 	default:
-		// Unknown method on a JSONVariant: treat as a browsable value.
-		return types.JSON_VARIANT
+		return nil
 	}
 }

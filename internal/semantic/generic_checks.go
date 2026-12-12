@@ -2,7 +2,6 @@ package semantic
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -47,7 +46,7 @@ func (a *Analyzer) checkGenericDeclaration(constraint ast.GenericConstraint) {
 		return
 	}
 	if _, err := a.resolveType(constraint.Name); err != nil {
-		if strings.HasSuffix(err.Error(), " is not a Type") {
+		if _, ok := err.(notATypeError); ok {
 			a.addStructuredError(NewGenericError(constraint.Pos, err.Error()))
 		} else {
 			a.addStructuredError(NewUnknownNameError(constraint.Pos, constraint.Name))

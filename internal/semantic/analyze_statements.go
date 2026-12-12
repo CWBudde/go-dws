@@ -2,7 +2,6 @@ package semantic
 
 import (
 	"fmt"
-	"strings"
 	"unicode/utf16"
 
 	"github.com/cwbudde/go-dws/internal/errors"
@@ -150,8 +149,8 @@ func (a *Analyzer) analyzeVarDecl(stmt *ast.VarDeclStatement) {
 		if err != nil {
 			// Get type name for error message
 			typeName := getTypeExpressionName(stmt.Type)
-			if strings.Contains(err.Error(), "is not a Type") {
-				a.addError("Syntax Error: %s [line: %d, column: %d]", err.Error(), stmt.Type.Pos().Line, stmt.Type.Pos().Column)
+			if _, ok := err.(notATypeError); ok {
+				a.addStructuredError(NewGenericError(stmt.Type.Pos(), err.Error()))
 				varType = types.VARIANT
 			} else {
 				a.addError("unknown type '%s' at %s", typeName, stmt.Type.Pos().String())
@@ -682,6 +681,13 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 			}
 			memberName := ident.Normalize(target.Member.Value)
 			objectTypeResolved := types.GetUnderlyingType(objectType)
+			// ReadConnectorSym only consumes := as a connector write. A
+			// compound operator sees a read expression without writable storage.
+			if isCompound && types.IsJSONVariant(objectTypeResolved) {
+				a.addStructuredError(NewGenericError(stmt.Token.Pos, "Cannot assign a value to the left-side argument"))
+				a.analyzeExpression(stmt.Value)
+				return
+			}
 			isMetaclass := false
 
 			// Handle metaclass type

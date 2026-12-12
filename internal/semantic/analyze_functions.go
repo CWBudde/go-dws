@@ -145,6 +145,10 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 			return nil, nil, false
 		}
 		paramType, err := a.resolveTypeExpression(param.Type)
+		if _, ok := err.(notATypeError); ok {
+			a.addStructuredError(NewGenericError(param.Type.Pos(), err.Error()))
+			paramType, err = types.VARIANT, nil
+		}
 		if err == nil && paramType == nil {
 			return nil, nil, false
 		}

@@ -11,10 +11,10 @@
 |---|---|
 | Categories | 61 |
 | Fixtures (total) | 2041 |
-| Passed | 1660 |
-| Failed | 354 |
+| Passed | 1669 |
+| Failed | 345 |
 | Skipped (no applicable expectation) | 27 |
-| **Scored pass rate** | **82%** (1660/2014) |
+| **Scored pass rate** | **83%** (1669/2014) |
 
 ## Per-category
 
@@ -55,7 +55,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | GenericsFail | 8 | 8 | 0 | 0 | 100% |
 | GenericsPass | 23 | 23 | 0 | 0 | 100% |
 | GraphicsLib | 4 | 0 | 4 | 0 | 0% |
-| HelpersFail | 18 | 14 | 4 | 0 | 78% |
+| HelpersFail | 18 | 18 | 0 | 0 | 100% |
 | HelpersPass | 27 | 27 | 0 | 0 | 100% |
 | IniFileLib | 2 | 0 | 2 | 0 | 0% |
 | InnerClassesFail | 1 | 1 | 0 | 0 | 100% |
@@ -64,7 +64,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | InterfacesPass | 33 | 33 | 0 | 0 | 100% |
 | JSFilterScripts | 2 | 2 | 0 | 0 | 100% |
 | JSFilterScriptsFail | 1 | 1 | 0 | 0 | 100% |
-| JSONConnectorFail | 9 | 4 | 5 | 0 | 44% |
+| JSONConnectorFail | 9 | 9 | 0 | 0 | 100% |
 | JSONConnectorPass | 82 | 82 | 0 | 0 | 100% |
 | LambdaFail | 6 | 1 | 5 | 0 | 17% |
 | LambdaPass | 6 | 6 | 0 | 0 | 100% |

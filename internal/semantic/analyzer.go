@@ -332,6 +332,13 @@ func (a *Analyzer) registerBuiltinExceptionTypes() {
 	a.registerBuiltinType("TObject", objectClass)
 	a.registerBuiltinType("TCustomAttribute", types.NewClassType("TCustomAttribute", objectClass))
 
+	// TdwsJSONLanguageExtension.CreateSystemSymbols declares JSON as a
+	// sealed static class. JSONVariant is the separate connector value type.
+	jsonClass := types.NewClassType("JSON", objectClass)
+	jsonClass.IsStatic = true
+	jsonClass.IsSealed = true
+	a.registerBuiltinType("JSON", jsonClass)
+
 	// TClass is the built-in metaclass type
 	tclassAlias := &types.TypeAlias{
 		Name:        "TClass",

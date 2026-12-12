@@ -1,6 +1,6 @@
 # Helpers
 
-**Status:** ✅ Fully Implemented (Tasks 9.74-9.92)
+**Fixture coverage** — 27 HelpersPass and 18 HelpersFail cases pass.
 
 Helpers are a powerful DWScript feature that allows you to extend existing types (basic types, records, and classes) with additional methods and properties without modifying the original type declarations. This is similar to extension methods in C# or Swift.
 
@@ -26,7 +26,7 @@ Multiple helpers can extend the same type, and all their methods will be availab
 
 ## Syntax
 
-There are two syntax variants for declaring helpers:
+Use a plain helper for a general target or a qualified helper to require a specific kind of target.
 
 ### Basic Helper Syntax
 
@@ -44,7 +44,16 @@ type THelperName = record helper for TargetType
 end;
 ```
 
-Both syntax variants are functionally equivalent. The `record helper` syntax is provided for compatibility with the original DWScript.
+A `record helper` accepts records and primitive types such as `String` and
+`Integer`. A `class helper` requires a class or class reference, and an
+`interface helper` requires an interface. For example, given an interface
+`IExample`, declare `type H = interface helper for IExample end;`.
+
+The compiler rejects helpers for delegates and function pointers, including
+aliases. It reports an incompatible target at `for`. A helper name can
+identify a parent helper in `helper(TParent)`. Using that name as a variable
+type, parameter type or target after `for` produces an error at the name.
+A standalone routine marked `helper` needs a first parameter for the receiver.
 
 ## Features
 

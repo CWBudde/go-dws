@@ -793,9 +793,10 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 		return classType
 	}
 
-	// Look up method (including inherited methods)
+	// A rejected static-class variable remains in scope for recovery, but
+	// cannot expose inherited instance methods such as TObject.Destroy.
 	methodType, found := classType.GetMethod(memberName)
-	if found {
+	if found && (!classType.IsStatic || isMetaclass || a.isClassMethodInHierarchy(classType, memberName)) {
 		a.addIdentifierCaseHint(expr.Member, a.declaredMethodName(classType, memberName))
 		a.warnDeprecatedMethodUsage(classType, memberName, expr.Member.Token.Pos)
 		// A method accessed through a metaclass value must be a class method. Resolve the

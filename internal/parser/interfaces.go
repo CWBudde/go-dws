@@ -429,6 +429,10 @@ func (p *Parser) parseTypeKind(nameIdent *ast.Identifier, typeToken lexer.Token,
 
 	switch nextToken.Type {
 	case lexer.INTERFACE:
+		if cursor.Peek(2).Type == lexer.HELPER {
+			p.cursor = cursor.Advance().Advance()
+			return p.parseHelperDeclaration(nameIdent, lexer.INTERFACE)
+		}
 		// Interface declaration: type IMyInterface = interface ... end;
 		cursor = cursor.Advance() // move to INTERFACE
 		p.cursor = cursor
@@ -474,7 +478,7 @@ func (p *Parser) parseTypeKind(nameIdent *ast.Identifier, typeToken lexer.Token,
 			cursor = cursor.Advance() // move to CLASS
 			cursor = cursor.Advance() // move to HELPER
 			p.cursor = cursor
-			return p.parseHelperDeclarationWithOptions(nameIdent, false, true, false)
+			return p.parseHelperDeclaration(nameIdent, lexer.CLASS)
 		}
 		cursor = cursor.Advance() // move to CLASS
 		p.cursor = cursor
@@ -484,7 +488,7 @@ func (p *Parser) parseTypeKind(nameIdent *ast.Identifier, typeToken lexer.Token,
 			cursor = cursor.Advance() // move to STRICT
 			cursor = cursor.Advance() // move to HELPER
 			p.cursor = cursor
-			return p.parseHelperDeclarationWithOptions(nameIdent, false, false, true)
+			return p.parseHelperDeclaration(nameIdent, lexer.STRICT)
 		}
 	case lexer.RECORD:
 		// Could be either:
@@ -529,7 +533,7 @@ func (p *Parser) parseTypeKind(nameIdent *ast.Identifier, typeToken lexer.Token,
 		// type THelper = helper for TypeName ... end;
 		cursor = cursor.Advance() // move to HELPER
 		p.cursor = cursor
-		return p.parseHelperDeclaration(nameIdent, false)
+		return p.parseHelperDeclaration(nameIdent, lexer.HELPER)
 	}
 
 	// Nothing that can start a type: "Type expected" at the token found, and the

@@ -392,6 +392,15 @@ func TestPrintHelperDecl(t *testing.T) {
 		contains string
 	}{
 		{
+			name: "interface helper",
+			node: &ast.HelperDecl{
+				Name:              &ast.Identifier{Value: "THelper"},
+				IsInterfaceHelper: true,
+				ForType:           &ast.TypeAnnotation{Name: "IExample"},
+			},
+			contains: "type THelper = interface helper for IExample",
+		},
+		{
 			name: "simple helper",
 			node: &ast.HelperDecl{
 				BaseNode: ast.BaseNode{

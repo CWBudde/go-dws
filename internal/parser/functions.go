@@ -203,6 +203,7 @@ func (p *Parser) parseSingleDirective(fn *ast.FunctionDecl, nextTok lexer.Token,
 		cursor = cursor.Advance()
 		p.cursor = cursor
 		fn.IsHelper = true
+		fn.HelperPos = cursor.Current().Pos
 		if p.isIdentifierToken(cursor.Peek(1).Type) {
 			cursor = cursor.Advance()
 			p.cursor = cursor

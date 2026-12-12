@@ -87,3 +87,11 @@ func assertHelperCallDiagnostics(t *testing.T, source string, want []string) {
 		t.Fatalf("diagnostics:\n got %q\nwant %q", got, want)
 	}
 }
+
+func TestCompile_FunctionHelperReceiver(t *testing.T) {
+	const fixture = "../HelpersFail/function_helper"
+	assertDiagnostics(t, fixtureSource(t, fixture+".pas"), "", fixtureExpectation(t, fixture+".txt"))
+	assertDiagnostics(t, "procedure P; export;\n  helper;\nbegin end;", "", []string{
+		"Syntax Error: Parameters expected [line: 2, column: 3]",
+	})
+}

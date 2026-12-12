@@ -15,6 +15,10 @@ import (
 // Type Resolution
 // ============================================================================
 
+type notATypeError string
+
+func (name notATypeError) Error() string { return string(name) + " is not a Type" }
+
 // resolveTypeExpression resolves a TypeExpression directly from the AST to a Type.
 // This is preferred over resolveType(getTypeExpressionName()) because it avoids
 // string conversion issues with complex expressions like negative array bounds.
@@ -310,10 +314,10 @@ func (a *Analyzer) resolveType(typeName string) (types.Type, error) {
 	}
 
 	if sym, found := a.symbols.Resolve(typeName); found && sym != nil {
-		return nil, fmt.Errorf("%s is not a Type", sym.Name)
+		return nil, notATypeError(sym.Name)
 	}
 	if a.isBuiltinFunction(typeName) {
-		return nil, fmt.Errorf("%s is not a Type", typeName)
+		return nil, notATypeError(typeName)
 	}
 
 	return nil, fmt.Errorf("unknown type: %s", typeName)

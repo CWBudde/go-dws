@@ -131,7 +131,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 
 	// Method call on a JSONVariant receiver: v.TypeName(), v.Add(x), ...
 	if types.IsJSONVariant(objectType) {
-		return a.analyzeJSONMethodResult(expr.Method.Value, expr.Arguments)
+		return a.analyzeJSONMethodResult(expr.Method.Value, expr.Arguments, expr.ParenPos)
 	}
 
 	// Method call on a ByteBuffer receiver: b.SetLength(4), b.GetByte(0), ...

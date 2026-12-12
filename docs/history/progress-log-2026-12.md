@@ -817,3 +817,35 @@ parser, generics, evaluator, semantic analyzer, types, AST, embedding API
 and printer. The routine pointer, closure and lambda interpreter tests
 passed under the race detector. Changed-line lint found zero issues.
 The existing identifier lookup chain has a documented complexity exemption.
+
+## Helper targets and JSON connectors
+
+This closes the fixture-backed parser gaps in §2.3 and the HelpersFail
+checklist in §4.3. It also closes the JSONConnectorFail family in §4.5.
+
+- The parser accepts `interface helper` and preserves the qualifier and
+  `for` position. The source printer retains class, record, interface and
+  strict qualifiers. `mixed_helper` and `helper_of_delegate` match all five
+  errors at `for`, including an inline function type. Additional tests cover
+  aliases, comments before the target, metaclasses and valid interfaces.
+- `helper_as_type` reports invalid variable, target and parameter types at
+  the offending identifiers. The rejected helper name remains available
+  for diagnostics without registering its methods on Variant. In
+  `function_helper`, a missing receiver is diagnosed at the helper directive.
+- JSON connector calls check the signature after analyzing arguments.
+  `add_error`, `parameters_check` and `extend` cover argument counts,
+  permitted types and error order. Bare dynamic members remain accessible.
+- `create_static` checks the sealed static JSON class separately from
+  JSONVariant values. `plus_assign_field` rejects a compound field write
+  while nested ordinary assignments still work.
+
+HelpersFail reached 18/18 and JSONConnectorFail reached 9/9. HelpersPass
+and JSONConnectorPass stayed at 27/27 and 82/82. The CLI and Go runners
+agreed on all 126 remaining in-scope failures across 41 categories. Nine
+fixtures gained passes and none regressed. The new totals are 1,669/1,795
+in scope and 1,669/2,014 across the full scored corpus.
+
+The full Go suite passed. Vet and race checks passed for the frontend,
+parser, generics, evaluator, semantic analyzer, types, AST, embedding API
+and printer. Helper and JSON interpreter tests passed under the race
+detector. Changed-line lint found zero issues.

@@ -157,6 +157,8 @@ type FunctionDecl struct {
 	ExternalPos token.Position
 	// ForwardPos is the position of the `forward` directive, if any.
 	ForwardPos token.Position
+	// HelperPos anchors a missing receiver diagnostic at the helper directive.
+	HelperPos token.Position
 	// ExportPos is the keyword anchor when a forward implementation repeats export.
 	ExportPos token.Position
 	// VirtualPos is the position of the `virtual` directive, if any. DWScript

@@ -35,6 +35,33 @@ func findMethodCaseInsensitive(methods map[string]*types.FunctionType, name stri
 	return nil
 }
 
+// checkHelperTarget reports each qualifier mismatch at the for keyword.
+func (a *Analyzer) checkHelperTarget(decl *ast.HelperDecl, target types.Type) {
+	if types.IsPointerType(target) {
+		a.addStructuredError(NewGenericError(decl.ForPos, "Helpers not allowed for delegates or function pointers"))
+	}
+	target = types.GetUnderlyingType(target)
+	switch {
+	case decl.IsClassHelper:
+		switch target.(type) {
+		case *types.ClassType, *types.ClassOfType:
+		default:
+			a.addStructuredError(NewGenericError(decl.ForPos, "Class reference expected"))
+		}
+	case decl.IsInterfaceHelper:
+		if _, ok := target.(*types.InterfaceType); !ok {
+			a.addStructuredError(NewGenericError(decl.ForPos, "Interface expected"))
+		}
+	case decl.IsRecordHelper:
+		switch target.(type) {
+		case *types.RecordType, *types.IntegerType, *types.StringType, *types.FloatType,
+			*types.BooleanType, *types.VariantType, *types.DateTimeType:
+		default:
+			a.addStructuredError(NewGenericError(decl.ForPos, "Record type expected"))
+		}
+	}
+}
+
 // analyzeHelperDecl analyzes a helper type declaration.
 // Helpers extend existing types with additional methods, properties, and class members.
 func (a *Analyzer) analyzeHelperDecl(decl *ast.HelperDecl) {
@@ -42,22 +69,32 @@ func (a *Analyzer) analyzeHelperDecl(decl *ast.HelperDecl) {
 		return
 	}
 
-	a.checkVisibilitySectionRedundancy(decl.VisibilitySections, visibilityInEffectInRecord, HintsLevelNormal,
-		func(section ast.RecordVisibilitySection) {
-			a.addStructuredError(NewGenericError(section.Pos,
-				`Helpers do not supported "protected" visibility specifier`))
-		})
-
 	helperName := decl.Name.Value
 
 	// Resolve the target type (the type being extended)
 	targetTypeName := getTypeExpressionName(decl.ForType)
-	targetType, err := a.resolveType(targetTypeName)
+	targetType, err := a.resolveTypeExpression(decl.ForType)
+	if _, ok := err.(notATypeError); ok {
+		a.addStructuredError(NewGenericError(decl.ForType.Pos(), err.Error()))
+		// Preserve the name for later diagnostics without extending Variant.
+		a.symbols.Define(helperName, types.NewHelperType(helperName, types.VARIANT, decl.IsRecordHelper), decl.Token.Pos)
+		return
+	}
 	if err != nil {
 		a.addError("unknown target type '%s' for helper '%s' at %s",
 			targetTypeName, helperName, decl.Token.Pos.String())
 		return
 	}
+
+	if targetType == nil {
+		return
+	}
+	a.checkHelperTarget(decl, targetType)
+	a.checkVisibilitySectionRedundancy(decl.VisibilitySections, visibilityInEffectInRecord, HintsLevelNormal,
+		func(section ast.RecordVisibilitySection) {
+			a.addStructuredError(NewGenericError(section.Pos,
+				`Helpers do not supported "protected" visibility specifier`))
+		})
 
 	// Create the helper type
 	helperType := types.NewHelperType(helperName, targetType, decl.IsRecordHelper)
@@ -157,7 +194,11 @@ func (a *Analyzer) analyzeFunctionHelperDecl(decl *ast.FunctionDecl, paramTypes 
 		return
 	}
 	if len(paramTypes) == 0 {
-		a.addError("helper function '%s' must declare at least one parameter", decl.Name.Value)
+		pos := decl.HelperPos
+		if !pos.IsValid() {
+			pos = decl.Pos()
+		}
+		a.addStructuredError(NewGenericError(pos, "Parameters expected"))
 		return
 	}
 

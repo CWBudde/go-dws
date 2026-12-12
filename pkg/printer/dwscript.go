@@ -1253,6 +1253,10 @@ func (p *Printer) printHelperDecl(hd *ast.HelperDecl) {
 	p.space()
 	p.write("=")
 	p.space()
+	if qualifier := hd.Qualifier(); qualifier != "" {
+		p.write(qualifier)
+		p.space()
+	}
 	p.write("helper")
 
 	if hd.ParentHelper != nil {

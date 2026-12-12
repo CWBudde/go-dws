@@ -319,7 +319,7 @@ these diagnostics.
   `class property` backed by a `class var`
 - ⏸️ Record constructors
 - ⏸️ Record operators
-- ⏸️ Record helpers
+- Record helpers can extend records and primitive types.
 
 #### Anonymous records: two forms
 
@@ -663,7 +663,7 @@ failed property reads, right-hand sides, and compound operations skip the write.
 - ⏸️ GUIDs
 - ⏸️ `implements` (delegation)
 - ⏸️ Method resolution clauses
-- ⏸️ Interface helpers
+- The compiler checks the target of an `interface helper` declaration.
 
 ---
 
@@ -711,7 +711,7 @@ failed property reads, right-hand sides, and compound operations skip the write.
 **Test Evidence**: `HelpersPass/`, `HelpersFail/`
 
 #### DWScript Helper Features
-- Class helpers: `type TStringHelper = class helper for String`
+- Class helpers: `type TObjectHelper = class helper for TObject`
 - Record helpers: `type TPointHelper = record helper for TPoint`
 - Type helpers: Extend primitive types
 - Helper methods
@@ -719,8 +719,7 @@ failed property reads, right-hand sides, and compound operations skip the write.
 - Multiple helpers (last wins)
 
 #### go-dws Status
-- ⏸️ Class helpers
-- ⏸️ Record helpers
+- [Helper declarations](helpers.md#syntax) check class, record and interface targets.
 - Public type helpers become available through a unit's `uses` clause.
   Among unrelated helpers, local declarations take priority, followed by
   directly imported helpers and then helpers from transitive dependencies.
@@ -1293,7 +1292,12 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 - JSON object manipulation
 
 #### go-dws Status
-- ⏸️ JSON support
+- Use `JSON.NewObject` or `JSON.NewArray` to create a `JSONVariant`. The
+  sealed static class `JSON` cannot be instantiated or used as a variable type.
+- Connector calls check argument counts and types. For example, `v.Add(1, 2)`
+  accepts multiple values and `v.Extend(other)` requires one JSONVariant.
+- Bare members remain dynamic. Use `v.count := v.count + 1` to update a field.
+  Compound assignment such as `v.count += 1` is rejected.
 
 ---
 
@@ -1445,7 +1449,7 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 - ⏸️ DateTime, file I/O, variant, LINQ, advanced string/math
 
 **Libraries**: ~5% implemented
-- ⏸️ Most libraries not started (JSON, crypto, encoding, web, etc.)
+- ⏸️ Library coverage varies. See the JSON connector section above.
 
 ### Priority Assessment
 

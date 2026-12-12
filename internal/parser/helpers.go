@@ -6,8 +6,8 @@ import (
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
-// parseHelperDeclaration parses a helper type declaration (dispatcher).
-
+// parseHelperDeclaration parses a helper type declaration.
+//
 // Helper syntax variants:
 //   - type THelper = record helper for TypeName ... end;
 //   - type THelper = helper for TypeName ... end;
@@ -15,8 +15,7 @@ import (
 //
 // Current token should be positioned at HELPER keyword on entry.
 // nameIdent is the helper's type name.
-// typeToken is the original TYPE token.
-// isRecordHelper indicates if "record" keyword preceded "helper".
+// qualifier is RECORD, CLASS, INTERFACE, STRICT or HELPER for an unqualified declaration.
 //
 // Example:
 //
@@ -40,11 +39,7 @@ import (
 // POST: cursor is SEMICOLON
 //
 //nolint:gocyclo // Parser functions handling complex language constructs have inherent complexity
-func (p *Parser) parseHelperDeclaration(nameIdent *ast.Identifier, isRecordHelper bool) *ast.HelperDecl {
-	return p.parseHelperDeclarationWithOptions(nameIdent, isRecordHelper, false, false)
-}
-
-func (p *Parser) parseHelperDeclarationWithOptions(nameIdent *ast.Identifier, isRecordHelper bool, isClassHelper bool, isStrict bool) *ast.HelperDecl {
+func (p *Parser) parseHelperDeclaration(nameIdent *ast.Identifier, qualifier lexer.TokenType) *ast.HelperDecl {
 	builder := p.StartNode()
 	cursor := p.cursor
 
@@ -52,16 +47,17 @@ func (p *Parser) parseHelperDeclarationWithOptions(nameIdent *ast.Identifier, is
 		BaseNode: ast.BaseNode{
 			Token: cursor.Current(), // The HELPER token
 		},
-		Name:           nameIdent,
-		IsRecordHelper: isRecordHelper,
-		Methods:        []*ast.FunctionDecl{},
-		Properties:     []*ast.PropertyDecl{},
-		ClassVars:      []*ast.FieldDecl{},
-		ClassConsts:    []*ast.ConstDecl{},
-		PrivateMembers: []ast.Statement{},
-		PublicMembers:  []ast.Statement{},
-		IsClassHelper:  isClassHelper,
-		IsStrict:       isStrict,
+		Name:              nameIdent,
+		IsRecordHelper:    qualifier == lexer.RECORD,
+		IsInterfaceHelper: qualifier == lexer.INTERFACE,
+		Methods:           []*ast.FunctionDecl{},
+		Properties:        []*ast.PropertyDecl{},
+		ClassVars:         []*ast.FieldDecl{},
+		ClassConsts:       []*ast.ConstDecl{},
+		PrivateMembers:    []ast.Statement{},
+		PublicMembers:     []ast.Statement{},
+		IsClassHelper:     qualifier == lexer.CLASS,
+		IsStrict:          qualifier == lexer.STRICT,
 	}
 
 	// Check for optional parent helper: helper(TParentHelper)
@@ -99,6 +95,7 @@ func (p *Parser) parseHelperDeclarationWithOptions(nameIdent *ast.Identifier, is
 		return nil
 	}
 	cursor = cursor.Advance() // move to FOR
+	helperDecl.ForPos = cursor.Current().Pos
 	p.cursor = cursor
 
 	cursor = cursor.Advance() // move to target type expression
