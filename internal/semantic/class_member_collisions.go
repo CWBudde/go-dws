@@ -18,7 +18,12 @@ func (a *Analyzer) checkClassMemberCollisions(decl *ast.ClassDecl, owner *types.
 	for _, current := range classMembersInOrder(decl) {
 		key := ident.Normalize(current.name)
 		prev, found := seen[key]
-		if !found || (prev.kind == "method" && current.kind == "method") {
+		if !found && current.kind == "class" {
+			a.checkNestedClassShadow(current.id)
+		}
+		// Nested classes can complete a forward or merge partial bodies.
+		// The class declaration handles both cases and genuine redefinitions.
+		if !found || (prev.kind == current.kind && (current.kind == "method" || current.kind == "class")) {
 			seen[key] = current
 			continue
 		}
@@ -26,7 +31,7 @@ func (a *Analyzer) checkClassMemberCollisions(decl *ast.ClassDecl, owner *types.
 		if prev.kind == "class variable" && current.kind == prev.kind {
 			continue
 		}
-		err := NewGenericError(current.id.Pos(), fmt.Sprintf(`There is already a %s with name "%s"`, prev.kind, prev.name))
+		err := NewGenericError(current.id.Pos(), current.collisionMessage(prev))
 		err.Type = ErrorMemberCollision
 		a.addStructuredError(err)
 		if conflicts == nil {
@@ -35,7 +40,7 @@ func (a *Analyzer) checkClassMemberCollisions(decl *ast.ClassDecl, owner *types.
 		if current.kind != "method" {
 			conflicts[current.id] = true
 		}
-		if prev.kind == "method" {
+		if prev.kind == "method" && !current.isType() {
 			if prev.id == nil {
 				a.suppressConflictingForward(owner, prev.name)
 			} else {
@@ -44,6 +49,13 @@ func (a *Analyzer) checkClassMemberCollisions(decl *ast.ClassDecl, owner *types.
 		}
 	}
 	return conflicts
+}
+
+func (a *Analyzer) checkNestedClassShadow(id *ast.Identifier) {
+	if _, shadow := a.symbols.declarations.find(id.Value); shadow {
+		pos := id.Pos()
+		a.addHintAt(pos, `Name "%s" could be ambiguous in its scope context [line: %d, column: %d]`, id.Value, pos.Line, pos.Column)
+	}
 }
 
 // A method in an earlier partial declaration has already been registered.
@@ -61,6 +73,23 @@ type classMemberName struct {
 	id   *ast.Identifier
 	name string
 	kind string
+}
+
+func (m classMemberName) isType() bool {
+	return m.kind == "type" || m.kind == "class"
+}
+
+// ReadTypeDecl checks the new spelling. Other members report the name
+// already stored in the class's symbol table.
+func (m classMemberName) collisionMessage(prev classMemberName) string {
+	switch {
+	case m.isType():
+		return fmt.Sprintf(`Name "%s" already exists`, m.name)
+	case prev.isType():
+		return fmt.Sprintf(`Name "%s" already exists`, prev.name)
+	default:
+		return fmt.Sprintf(`There is already a %s with name "%s"`, prev.kind, prev.name)
+	}
 }
 
 func existingClassMembers(owner *types.ClassType) map[string]classMemberName {
@@ -83,8 +112,23 @@ func existingClassMembers(owner *types.ClassType) map[string]classMemberName {
 	return seen
 }
 
+func nestedTypeMember(stmt ast.Statement) classMemberName {
+	switch n := stmt.(type) {
+	case *ast.ClassDecl:
+		return classMemberName{n.Name, n.Name.Value, "class"}
+	case *ast.TypeDeclaration:
+		return classMemberName{n.Name, n.Name.Value, "type"}
+	}
+	return classMemberName{}
+}
+
 func classMembersInOrder(decl *ast.ClassDecl) []classMemberName {
 	entries := make([]classMemberName, 0, len(decl.Fields)+len(decl.Properties)+len(decl.Methods))
+	for _, nested := range decl.NestedTypes {
+		if member := nestedTypeMember(nested); member.id != nil {
+			entries = append(entries, member)
+		}
+	}
 	for _, c := range decl.Constants {
 		entries = append(entries, classMemberName{c.Name, c.Name.Value, "class const"})
 	}

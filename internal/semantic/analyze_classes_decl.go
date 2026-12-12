@@ -27,7 +27,11 @@ func (a *Analyzer) trackForwardClass(class *types.ClassType, decl *ast.ClassDecl
 			fmt.Sprintf(`There is already a forward declaration of the "%s" class`, class.Name)))
 	} else {
 		class.IsPartial = decl.IsPartial
-		a.forwardTypes = append(a.forwardTypes, class)
+		// TClassSymbol.Initialize checks the enclosing class's methods but
+		// does not initialize nested types as program-level forwards.
+		if decl.EnclosingClass == nil {
+			a.forwardTypes = append(a.forwardTypes, class)
+		}
 	}
 	class.ForwardPos = decl.CompletionPos
 }
@@ -139,33 +143,43 @@ func (a *Analyzer) validatePartialClassParent(existing *types.ClassType, decl *a
 	}
 }
 
+// declaredParent follows ReadClass: an unknown ancestor is an ordinary
+// error. Keep TObject's members visible while checking the rest of the class.
+func (a *Analyzer) declaredParent(name *ast.Identifier) *types.ClassType {
+	if class := a.getClassType(name.Value); class != nil {
+		return class
+	}
+	if typ, err := a.resolveType(name.Value); err == nil && typ != nil {
+		a.addStructuredError(NewInheritanceError(name.Pos(), fmt.Sprintf(`"%s" is not a class`, semanticTypeNameForDiagnostic(typ))))
+	} else {
+		a.addStructuredError(NewUnknownNameError(name.Pos(), name.Value))
+	}
+	return a.getClassType("TObject")
+}
+
 // validateForwardDeclParent ensures a forward declaration and its implementation have matching parents.
 func (a *Analyzer) validateForwardDeclParent(
 	existingClass *types.ClassType,
 	decl *ast.ClassDecl,
 	className string,
 ) bool {
-	var fullImplParent *types.ClassType
-	if decl.Parent != nil {
-		parentName := decl.Parent.Value
-		fullImplParent = a.getClassType(parentName)
-		if fullImplParent == nil {
-			a.addError("parent class '%s' not found at %s", parentName, decl.Token.Pos.String())
-			return false
-		}
+	// A forward without a parent leaves resolution to initializeClassType.
+	if existingClass.Parent == nil {
+		return true
 	}
-
-	// If forward decl had a parent, implementation must match.
-	if existingClass.Parent != nil {
-		if fullImplParent == nil {
-			a.addError("class '%s' forward declared with parent '%s', but implementation has no parent at %s",
-				className, existingClass.Parent.Name, decl.Token.Pos.String())
-			return false
-		} else if existingClass.Parent.Name != fullImplParent.Name {
-			a.addError("class '%s' forward declared with parent '%s', but implementation specifies different parent '%s' at %s",
-				className, existingClass.Parent.Name, fullImplParent.Name, decl.Token.Pos.String())
-			return false
-		}
+	if decl.Parent == nil {
+		a.addError("class '%s' forward declared with parent '%s', but implementation has no parent at %s",
+			className, existingClass.Parent.Name, decl.Token.Pos.String())
+		return false
+	}
+	fullImplParent := a.declaredParent(decl.Parent)
+	if fullImplParent == nil {
+		return false
+	}
+	if existingClass.Parent != fullImplParent {
+		a.addError("class '%s' forward declared with parent '%s', but implementation specifies different parent '%s' at %s",
+			className, existingClass.Parent.Name, fullImplParent.Name, decl.Token.Pos.String())
+		return false
 	}
 	return true
 }
@@ -174,10 +188,8 @@ func (a *Analyzer) validateForwardDeclParent(
 func (a *Analyzer) createForwardDeclaration(decl *ast.ClassDecl, className string) {
 	var parentClass *types.ClassType
 	if decl.Parent != nil {
-		parentName := decl.Parent.Value
-		parentClass = a.getClassType(parentName)
+		parentClass = a.declaredParent(decl.Parent)
 		if parentClass == nil {
-			a.addError("parent class '%s' not found at %s", parentName, decl.Token.Pos.String())
 			return
 		}
 		a.warnDeprecatedClassUsage(parentClass, decl.Parent.Token.Pos)
@@ -202,10 +214,8 @@ func (a *Analyzer) completePredeclaredForwardDeclaration(decl *ast.ClassDecl, cl
 	}
 
 	if decl.Parent != nil {
-		parentName := decl.Parent.Value
-		parentClass := a.getClassType(parentName)
+		parentClass := a.declaredParent(decl.Parent)
 		if parentClass == nil {
-			a.addError("parent class '%s' not found at %s", parentName, decl.Token.Pos.String())
 			return false
 		}
 		a.warnDeprecatedClassUsage(parentClass, decl.Parent.Token.Pos)
@@ -250,10 +260,8 @@ func (a *Analyzer) initializeClassType(
 
 		// Update parent if specified in a partial declaration.
 		if decl.Parent != nil && parentClass == nil {
-			parentName := decl.Parent.Value
-			parentClass = a.getClassType(parentName)
+			parentClass = a.declaredParent(decl.Parent)
 			if parentClass == nil {
-				a.addError("parent class '%s' not found at %s", parentName, decl.Token.Pos.String())
 				return nil, nil
 			}
 			classType.Parent = parentClass
@@ -296,10 +304,8 @@ func (a *Analyzer) initializeClassType(
 // Returns nil if no parent, which is valid for TObject or external classes.
 func (a *Analyzer) resolveParentClass(decl *ast.ClassDecl, className string) *types.ClassType {
 	if decl.Parent != nil {
-		parentName := decl.Parent.Value
-		parentClass := a.getClassType(parentName)
+		parentClass := a.declaredParent(decl.Parent)
 		if parentClass == nil {
-			a.addError("parent class '%s' not found at %s", parentName, decl.Token.Pos.String())
 			return nil
 		}
 		a.warnDeprecatedClassUsage(parentClass, decl.Parent.Token.Pos)
@@ -330,12 +336,20 @@ func (a *Analyzer) resolveParentClass(decl *ast.ClassDecl, className string) *ty
 }
 
 // setupNestedTypes builds a map of nested type aliases and analyzes nested declarations.
-func (a *Analyzer) setupNestedTypes(decl *ast.ClassDecl, className string) {
-	nestedAliases := a.buildNestedAliasMap(decl)
+func (a *Analyzer) setupNestedTypes(decl *ast.ClassDecl, className string, conflicts map[*ast.Identifier]bool) {
+	nestedAliases := make(map[string]string)
 	a.nestedTypeAliases[ident.Normalize(className)] = nestedAliases
 
+	// Make all valid sibling names available before analyzing any body.
 	for _, nested := range decl.NestedTypes {
-		a.analyzeStatement(nested)
+		if !conflicts[nestedTypeMember(nested).id] {
+			a.collectNestedAliases(nestedAliases, nested, className)
+		}
+	}
+	for _, nested := range decl.NestedTypes {
+		if !conflicts[nestedTypeMember(nested).id] {
+			a.analyzeStatement(nested)
+		}
 	}
 
 	a.currentNestedTypes = nestedAliases
@@ -431,16 +445,6 @@ func classFullName(decl *ast.ClassDecl) string {
 		return decl.EnclosingClass.Value + "." + decl.Name.Value
 	}
 	return decl.Name.Value
-}
-
-// buildNestedAliasMap creates a map of simple names to fully qualified names for nested types.
-func (a *Analyzer) buildNestedAliasMap(decl *ast.ClassDecl) map[string]string {
-	aliases := make(map[string]string)
-	outer := classFullName(decl)
-	for _, nested := range decl.NestedTypes {
-		a.collectNestedAliases(aliases, nested, outer)
-	}
-	return aliases
 }
 
 // collectNestedAliases recursively builds the alias map from nested type statements.
@@ -545,9 +549,6 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 		return
 	}
 
-	// Setup nested types, flags, and validate inheritance.
-	a.setupNestedTypes(decl, className)
-	defer func() { a.currentNestedTypes = nil }()
 	a.updateClassFlags(classType, decl)
 	classType.SpecializationPos = decl.SpecializationPos
 	classType.IsDeprecated = decl.IsDeprecated
@@ -574,6 +575,8 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 	}
 
 	conflicts := a.checkClassMemberCollisions(decl, classType)
+	a.setupNestedTypes(decl, className, conflicts)
+	defer func() { a.currentNestedTypes = nil }()
 
 	// Analyze constants in two passes to allow forward references.
 	constantNames := make(map[string]bool)

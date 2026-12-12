@@ -390,6 +390,18 @@ func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.Cl
 		nextType := cursor.Peek(1).Type
 		switch nextType {
 		case lexer.EQ:
+			if cursor.Peek(2).Type == lexer.CLASS {
+				// Without "type", ReadFieldsDecl reads an anonymous class
+				// initializer. Consume its body so the outer member loop
+				// resumes after the inner end, even when closures are disabled.
+				p.cursor = cursor.AdvanceN(2)
+				p.addError("Anonymous class not allowed by compiler options", ErrInvalidExpression)
+				body := p.parseClassDeclarationBody(&ast.Identifier{})
+				if body != nil && !body.IsForward && !p.stopped() {
+					p.addError("Constant expression expected", ErrInvalidExpression)
+				}
+				return p.cursor
+			}
 			// Bare "Name = Value;" declares a class constant, same as
 			// "const Name = Value;" (DWScript semantics). Field initializers
 			// use ":=" instead.

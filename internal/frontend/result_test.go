@@ -1268,8 +1268,8 @@ begin
 
 	got := result.DiagnosticStrings()
 	want := []string{
-		`Syntax Error: End of block expected [line: 3, column: 1]`,
 		`Syntax Error: Incompatible types: Cannot assign "String" to "Integer" [line: 4, column: 7]`,
+		`Syntax Error: End of block expected [line: 4, column: 13]`,
 	}
 
 	if len(got) != len(want) {

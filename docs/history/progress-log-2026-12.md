@@ -1281,3 +1281,26 @@ and SimpleScripts to 425/443. No passes were lost. The totals are
 
 The full Go suite, targeted race tests and vet passed. Changed-line lint
 reported no issues.
+
+## Incomplete blocks and class declarations
+
+Four more FailureScripts cases match the reference compiler in PLAN 4.4.
+
+- `for_var_usage5` keeps the casing hint and control-variable warning before
+  the missing block end. Nested blocks stop once at the last token. The
+  tests distinguish writes through `Inc`, `Dec` and a user-defined `var`
+  parameter from reads of a loop variable.
+- `missing_class1` reports the missing ancestor at its name. Falling back
+  to `TObject` preserves the constructor warning before the second unknown
+  name and keeps the class's own fields available.
+- `class_duplicate_subtype` reports an ambiguous nested name and two
+  collisions in source order. A nested forward can still be completed
+  inside its owner. The final forward check covers program-level classes.
+- `class_nested` consumes the anonymous class body before reporting an
+  invalid constant initializer. An explicit nested type remains legal.
+
+Two comparisons of the Go and CLI runners produced the same 52 remaining
+failures across 41 in-scope suites. No passes were lost. FailureScripts
+rose from 496/529 to 500/529. The totals are 1,743/1,795 in scope and
+1,743/2,014 overall. Targeted race tests, vet and changed-line lint passed.
+The full Go suite passed with `go test ./...`.

@@ -40,7 +40,7 @@ func TestClassWithUndefinedParent(t *testing.T) {
 			Name: String;
 		end;
 	`
-	expectError(t, input, "parent class 'TUndefined' not found")
+	expectError(t, input, `Unknown name "TUndefined"`)
 }
 
 func TestCircularInheritance(t *testing.T) {

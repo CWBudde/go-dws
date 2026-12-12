@@ -13,8 +13,18 @@ import (
 // argument's position. Constants and read-only bindings are data expressions,
 // but cannot provide writable storage to a var parameter.
 func (a *Analyzer) checkVarArgument(index int, name string, arg ast.Expression, argType types.Type, pos token.Position) bool {
+	if group, ok := arg.(*ast.GroupedExpression); ok {
+		return a.checkVarArgument(index, name, group.Expression, argType, pos)
+	}
 	if a.isWritableVarArgument(arg, argType) {
 		a.markVarArgumentWritten(arg)
+		// Passing the control variable itself by reference can rebind it.
+		// A member or index reached through that variable cannot.
+		if id, ok := arg.(*ast.Identifier); ok {
+			if sym, found := a.symbols.Resolve(id.Value); found && sym.IsLoopVariable {
+				a.warnForLoopVariableAssignment(pos)
+			}
+		}
 		return true
 	}
 	a.addStructuredError(NewGenericError(pos,

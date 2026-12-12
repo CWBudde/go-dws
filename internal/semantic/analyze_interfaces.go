@@ -265,7 +265,7 @@ func (a *Analyzer) resolveAncestryInterface(ifaceIdent *ast.Identifier, decl ast
 	} else if _, parent := decl.(*ast.InterfaceDecl); parent {
 		a.addError("parent interface '%s' not found at %s", ifaceName, decl.Pos().String())
 	} else {
-		a.addError("interface '%s' not found at %s", ifaceName, decl.Pos().String())
+		a.addStructuredError(NewUnknownNameError(ifaceIdent.Pos(), ifaceName))
 	}
 	return nil
 }

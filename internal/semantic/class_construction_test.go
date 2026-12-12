@@ -77,7 +77,7 @@ end;`,
 			name:          "unknown parent reports a diagnostic",
 			input:         `type TChild = class(TNope) end;` + "\nbegin\nend;",
 			wantErr:       true,
-			errorContains: "parent class 'TNope' not found",
+			errorContains: `Unknown name "TNope"`,
 		},
 		{
 			name: "two class inheritance cycle reports a diagnostic",

@@ -335,6 +335,16 @@ the offending token and stops compilation. This also applies to top-level
 `class` routine headers. At EOF, the diagnostic anchors at the final real
 token, including when comments or whitespace follow it.
 
+An unknown ancestor reports `Unknown name` at the written name. The compiler
+uses `TObject` to check subsequent members. Nested class and type names share
+the member namespace with fields. A nested class named after its owner can
+draw an ambiguity hint before a later duplicate-name error.
+
+Use `type TInner = class ... end;` for a nested class. Without `type`, the
+compiler reads an anonymous class initializer and reports the disabled
+anonymous class at `class`. It consumes the inner body before resuming the
+outer declaration.
+
 Unterminated record and helper bodies report `END expected` as compiler
 stops. A helper body also expects `END` where an unsupported member starts.
 Earlier declaration errors and visibility hints remain before the stop;
@@ -705,6 +715,13 @@ Typed constants and incompatible coalesce operands report
 `Incompatible types: "X" and "Y"`, with the declared or left-hand type first.
 Dynamic-array coalescing accepts derived-class elements on the right when the
 left array holds their base class; the reverse direction is rejected.
+
+Passing a loop control variable to `Inc`, `Dec` or a checked `var` parameter
+produces `Assignment to FOR-Loop variable` at the argument. Reading it as a
+delta or passing it to `Succ` leaves it unchanged and produces no warning.
+If the file ends inside a `begin` block, the compiler retains diagnostics
+from its statements and reports `End of block expected` once at the last
+token, ignoring trailing comments.
 
 For-in loops report class narrowing as
 `Incompatible types: Cannot assign "TBase" to "TChild"`, with the collection's
