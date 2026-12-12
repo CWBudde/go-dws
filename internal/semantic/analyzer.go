@@ -803,7 +803,7 @@ func (a *Analyzer) promoteUnresolvedIndexStops() {
 
 func (a *Analyzer) hasUnresolvedIndexStop() bool {
 	for _, index := range a.deferredIndexStops {
-		if a.semanticInfo.IndexedPropertyRead(index) == nil && !a.semanticInfo.IsResolvedIndexedProperty(index) {
+		if a.semanticInfo.PropertyRead(index) == nil && !a.semanticInfo.IsResolvedIndexedProperty(index) {
 			return true
 		}
 	}

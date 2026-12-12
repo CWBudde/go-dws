@@ -8,14 +8,13 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Consolidate indexed property reads (2.2).** Start with the shared
-   checks for `obj.Prop()[i]` and `Prop()[i]`. Keep receiver lookup separate
-   until the analyzer knows which declaration is visible. Preserve static
-   caller errors, local shadows and single evaluation.
-2. **Bring inherited reads through the same checks (2.2).** Preserve their
-   lexical owner, write-only recovery and diagnostic positions. Compare
-   failure names before changing property metadata or evaluator dispatch.
-   This work precedes the final ArrayPass case and both PropertyExpressionsFail cases.
+1. **Check expression accessors on external classes (4.5).** In
+   `PropertyExpressionsFail/external_class`, report both prohibited anonymous
+   methods at the accessor parentheses. Preserve ordinary class expressions
+   and external property names. This would bring the suite to 9/10.
+2. **Trace parenthesized assignment targets (5.2b).** In `array_properties2`,
+   compare `(t).Sub[0].Prop := ...` with the passing ungrouped form. Keep
+   genuine reads of a write-only property invalid. This is the last ArrayPass case.
 
 ### Compatibility snapshot · 2026-12-12
 
@@ -268,8 +267,8 @@ checks are recorded in the [December log](docs/history/progress-log-2026-12.md).
 ## Phase 2 — Frontend structure and parser recovery
 
 The [October review](docs/history/progress-log-2026-10.md#2026-10-09--phase-2-restructured-plan-review)
-explains the split. The compile-stop model is in place. Parser recovery can proceed
-independently of property resolution. Keep new property contexts parked (2.4).
+explains the split. The compile-stop model, property read consolidation and
+fixture-backed parser recovery are complete. Keep new property contexts parked (2.4).
 
 Unit loading now checks interface dependencies separately. The frontend publishes
 interfaces before checking mutually dependent implementations. Acyclic units
@@ -294,32 +293,14 @@ Design, current mechanisms and broader unmeasured targets:
 `static_methods` remains a [known divergence](docs/decisions/known-divergences.md#fixtures-that-cannot-pass-as-written);
 former tails without fixture demand remain parked there.
 
-### 2.2 Property-access consolidation — M (refactor, no new behaviour)
+### 2.2 Property-access consolidation — completed 2026-12-12
 
-Upstream `ReadPropertyExpr` resolves the symbol before consuming compatibility brackets.
-Here the parser has already chosen the AST shape. Keep those shapes and converge at
-resolution. No new per-context files in the analyzer or evaluator.
-
-- [ ] Route method calls, calls, inherited access and both index-over-call paths through
-  one resolver. Normalize receiver, optional parentheses with positions, bracket groups
-  and access mode. Remove duplicate case hints, `Not a method` stops, compatibility hints,
-  write-only and object-reference checks from the semantic property files.
-- [ ] Replace the four property maps in `pkg/ast/metadata.go` with one resolved binding
-  carrying the descriptor, accessor owner, receiver, indices and selected declaration as
-  applicable. Migrate producers and consumers together. Keep declaration identity and
-  source positions intact.
-- [ ] Execute checked reads from that binding. Remove `implicit_property_read.go`,
-  `inherited_property_read.go` and `indexed_property_compat.go` after migrating callers.
-  Preserve single receiver evaluation and the unchecked lookup fallback.
-- [x] [Store the static helper receiver in semantic metadata](docs/history/progress-log-2026-12.md#array-appends-and-helper-receivers).
-  Bare and parenthesized calls preserve aliases. The evaluator no longer
-  decodes receiver types from annotation names. Strict helper shadowing,
-  overloads and the unchecked fallback retain their existing behavior.
-
-For each step compare the failure sets and run existing semantic and evaluator tests.
-Keep `property_reintroduce1`/`2`, `SimpleScripts/property_reintroduce` and
-`SimpleScripts/inherited1`/`inherited5` passing. Preserve existing writes. New write
-forms and unrelated overload rules are outside this refactor.
+[Checked property reads](docs/history/progress-log-2026-12.md#checked-property-reads)
+share one resolver, one semantic binding and one evaluator entry point for
+explicit, implicit and inherited compatibility reads. The
+[static helper receiver](docs/history/progress-log-2026-12.md#array-appends-and-helper-receivers)
+also lives in semantic metadata. The fixture failure sets are unchanged.
+Existing writes and unchecked lookup retain their previous behavior.
 
 ### 2.3 Fixture-backed parser gaps — completed 2026-12-12
 
@@ -331,8 +312,7 @@ close the final gap. See also [#472](https://github.com/CWBudde/go-dws/pull/472)
 ### 2.4 Parked: no fixture demands it
 
 See also [`known-divergences.md`](docs/decisions/known-divergences.md#behaviour-without-a-fixture-that-demands-it).
-Each reopens only with new evidence (a fixture, a user report, or an upstream test), and only
-after 2.2:
+Each reopens only with new evidence (a fixture, a user report, or an upstream test).
 
 - Reintroduced-property compatibility-bracket contexts beyond what has shipped:
   explicit, unqualified and inherited scalar reads, and named and unqualified indexed reads.
@@ -441,7 +421,7 @@ parameters and helper names used as types.
 - [ ] ⏸️ `func_ptr_local` expects only a local delegate rejection at 12:23.
   [Existing closure support](docs/decisions/known-divergences.md#supported-extensions)
   requires the assignment to work. Revisit if closure policy changes.
-- [ ] After 2.2, stop at a write-only property followed by `.` or `[` in `property_write5`.
+- [ ] Stop at a write-only property followed by `.` or `[` in `property_write5`.
 - [x] Reject inline and out-of-line bodies for abstract methods
   ([`method_implem8`](docs/history/progress-log-2026-12.md#inline-fields-abstract-methods-and-conversion-addresses)).
   Check `empty` bodies and preserve concrete overloads and overrides.
@@ -452,7 +432,7 @@ parameters and helper names used as types.
 - [x] Diagnose procedure result types at the colon (`proc_with_result`).
 - [x] Warn on explicit and implicit constructor calls on existing objects
   outside constructors (`constructor_on_instance`).
-- [ ] After 2.2, check both missing diagnostics in `property_compound`.
+- [ ] Check both missing diagnostics in `property_compound`.
 
 ### 4.5 Per-suite checks — one family at a time
 
@@ -473,7 +453,7 @@ its checkbox at zero failures. Reuse earlier fixes before adding suite-specific 
   Check arity, constraints, method headers and operator specialization. Keep all
   23 GenericsPass fixtures passing.
 - [x] Match `PropertyExpressionsFail/interface_property_auto_field` and `read_self`.
-- [ ] PropertyExpressionsFail (2). Check `expr_write_readonly_property` and `external_class` after 2.2.
+- [ ] PropertyExpressionsFail (2). Check `expr_write_readonly_property` and `external_class`.
 - [x] Widen mixed JSON coalescing to Variant (`JSONConnectorFail/coalesce_typ`).
 - [x] [JSONConnectorFail passes 9/9](docs/history/progress-log-2026-12.md#helper-targets-and-json-connectors).
   Check method signatures in `add_error`, `parameters_check` and `extend`,
@@ -522,7 +502,7 @@ records the final ten cases and repeat checks.
 - [x] Support enum dimensions in inline and named arrays (`array_static_enum_index`, `SimpleScripts/const_array4`).
 - [x] Check class reference elements against the metaclass bound in
   `array_of_metaclass` and accept `nil` in `SimpleScripts/nil_meta_parameter`.
-- [ ] Check write-only property handling in `array_properties2` after 2.2.
+- [ ] Check write-only property handling in `array_properties2`.
 
 ### 5.2c SimpleScripts — 35 failures
 
@@ -537,7 +517,7 @@ records the final ten cases and repeat checks.
   `constructor_overload`, `inherited_constructor` and `new_class2`.
 - [x] [Preserve constructor receivers](docs/history/progress-log-2026-12.md#ordinal-values-fields-and-constructor-receivers)
   in `virtual_constructor` and `virtual_constructor2`. Accept `nil_meta_parameter` (5.2b).
-- [ ] **Properties after 2.2.** Check class storage in `class_const_as_prop`,
+- [ ] **Properties.** Check class storage in `class_const_as_prop`,
   `class_var_as_prop` and `class_property`. Separate parsing in `property_of_as` from
   receiver and name lookup in `property_sub_default`, `method_with_name_of_prop`
   and `var_param_rec_method`.

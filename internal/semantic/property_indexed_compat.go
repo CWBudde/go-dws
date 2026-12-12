@@ -21,48 +21,30 @@ func (a *Analyzer) analyzeIndexedCompatibilityRead(expr *ast.IndexExpression) (t
 		nodes = append(nodes, inner)
 		root = inner.Left
 	}
-	if inherited, ok := root.(*ast.InheritedExpression); ok {
-		return a.analyzeInheritedIndexedPropertyRead(expr, inherited, nodes)
-	}
-	if call, ok := root.(*ast.CallExpression); ok {
-		return a.analyzeImplicitIndexedCompatibilityRead(expr, call, nodes)
-	}
-	call, ok := root.(*ast.MethodCallExpression)
-	if !ok || call.Truncated || len(call.Arguments) != 0 {
+	switch call := root.(type) {
+	case *ast.InheritedExpression:
+		if a.currentClass == nil || a.currentHelperType != nil {
+			return nil, false
+		}
+		return a.analyzeInheritedPropertyRead(call, a.currentClass.Parent, nodes)
+	case *ast.CallExpression:
+		name, ok := call.Function.(*ast.Identifier)
+		if !ok || call.Token.Type != token.RPAREN {
+			return nil, false
+		}
+		return a.analyzeImplicitPropertyCompatibilityRead(call, name, nodes)
+	case *ast.MethodCallExpression:
+		if call.Truncated || len(call.Arguments) != 0 {
+			return nil, false
+		}
+		class, prop, metaclass, ok := a.indexedCompatibilityReceiver(call)
+		if !ok || (prop.IsReintroduce && call.FirstArgumentToken.Type != token.RPAREN) {
+			return nil, false
+		}
+		return a.resolvePropertyRead(explicitPropertyRead(call, class, prop, metaclass, nodes)), true
+	default:
 		return nil, false
 	}
-	class, prop, metaclass, ok := a.indexedCompatibilityReceiver(call)
-	if !ok {
-		return nil, false
-	}
-	if !prop.IsReintroduce {
-		a.analyzeOrdinaryIndexedPropertyCall(call, prop)
-		return nil, true
-	}
-	if call.FirstArgumentToken.Type != token.RPAREN {
-		return nil, false
-	}
-	a.addIdentifierCaseHint(call.Method, prop.Name)
-	a.warnDeprecatedPropertyUsage(prop, call.Method.Token.Pos)
-	a.addPropertyBracketHint(prop, call.ParenPos)
-	pos := call.End()
-	pos.Column--
-	pos.Offset-- // Upstream captures the consumed compatibility ')'.
-	if prop.ReadKind == types.PropAccessNone {
-		a.addStructuredError(NewWriteOnlyPropertyError(pos, prop.Name))
-		// Scalar recovery never reads declared indices after a missing getter.
-		a.addStructuredError(NewGenericError(nodes[len(nodes)-1].Token.Pos, "Array expected"))
-		return prop.Type, true
-	}
-	indices := indexedPropertyArguments(nodes)
-	if !a.checkIndexedCompatibilityArguments(class, prop, indices, pos, metaclass, expr) {
-		return nil, true
-	}
-	read := &ast.MemberAccessExpression{BaseNode: call.BaseNode, Object: call.Object, Member: call.Method}
-	a.semanticInfo.SetIndexedPropertyRead(expr, &ast.IndexedPropertyReadBinding{
-		Read: &ast.InheritedPropertyReadBinding{Read: read, Property: prop, Owner: compatibilityPropertyOwner(class, prop)}, Indices: indices,
-	})
-	return prop.Type, true
 }
 
 func indexedPropertyArguments(nodes []*ast.IndexExpression) []ast.Expression {
@@ -78,17 +60,6 @@ func indexedPropertyArguments(nodes []*ast.IndexExpression) []ast.Expression {
 
 func (a *Analyzer) addPropertyBracketHint(prop *types.PropertyInfo, pos token.Position) {
 	a.addHintAt(pos, "Property %q reintroduced a method, you should remove empty brackets () [line: %d, column: %d]", prop.Name, pos.Line, pos.Column)
-}
-
-func (a *Analyzer) analyzeOrdinaryIndexedPropertyCall(call *ast.MethodCallExpression, prop *types.PropertyInfo) {
-	a.addIdentifierCaseHint(call.Method, prop.Name)
-	a.warnDeprecatedPropertyUsage(prop, call.Method.Token.Pos)
-	if prop.ReadKind == types.PropAccessNone {
-		a.addStructuredError(NewWriteOnlyPropertyError(call.Method.Token.Pos, prop.Name))
-	} else {
-		a.addMemberCallCountError(&types.FunctionType{Parameters: prop.IndexParamTypes}, 0, call.Method.Token.Pos)
-	}
-	a.addPunctuationStop(call.ParenPos, "Not a method")
 }
 
 func indexedCompatibilityClassReader(class *types.ClassType, prop *types.PropertyInfo) bool {
@@ -167,4 +138,23 @@ func (a *Analyzer) checkIndexedCompatibilityArguments(class *types.ClassType, pr
 	}
 	a.checkPropertyReadArguments(prop, args, a.propertyClassAccessor(class, prop, false), pos)
 	return true
+}
+
+type inheritedIndexRecovery struct {
+	expression *ast.InheritedExpression
+	result     types.Type
+}
+
+func (a *Analyzer) isInheritedIndexWriteTarget(expr *ast.IndexExpression, inherited *ast.InheritedExpression) bool {
+	for target := a.indexedAssignmentTarget; target != nil; {
+		if target == expr || (expr == nil && target.Left == inherited) {
+			return true
+		}
+		inner, ok := target.Left.(*ast.IndexExpression)
+		if !ok {
+			break
+		}
+		target = inner
+	}
+	return false
 }

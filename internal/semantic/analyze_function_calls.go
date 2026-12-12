@@ -287,7 +287,7 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 		return nil
 	}
 
-	if result, handled := a.analyzeImplicitPropertyCompatibilityRead(expr, funcIdent); handled {
+	if result, handled := a.analyzeImplicitPropertyCompatibilityRead(expr, funcIdent, nil); handled {
 		return result
 	}
 

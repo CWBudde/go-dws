@@ -87,10 +87,7 @@ type SemanticInfo struct {
 	resolvedTypes             map[Node]types.Type
 	types                     map[Expression]*TypeAnnotation
 	foldedPredicates          map[*Identifier]bool
-	propertyReads             map[*MethodCallExpression]*MemberAccessExpression
-	implicitPropertyReads     map[*CallExpression]*ImplicitPropertyReadBinding
-	inheritedPropertyReads    map[*InheritedExpression]*InheritedPropertyReadBinding
-	indexedPropertyReads      map[*IndexExpression]*IndexedPropertyReadBinding
+	propertyReads             map[Expression]*PropertyReadBinding
 	resolvedIndexedProperties map[*IndexExpression]bool
 	callableReads             map[Expression]callableRead
 	defaultNamespace          map[Expression]bool
@@ -107,10 +104,7 @@ func NewSemanticInfo() *SemanticInfo {
 		enumElements:              make(map[Expression]EnumElementBinding),
 		types:                     make(map[Expression]*TypeAnnotation),
 		foldedPredicates:          make(map[*Identifier]bool),
-		propertyReads:             make(map[*MethodCallExpression]*MemberAccessExpression),
-		implicitPropertyReads:     make(map[*CallExpression]*ImplicitPropertyReadBinding),
-		inheritedPropertyReads:    make(map[*InheritedExpression]*InheritedPropertyReadBinding),
-		indexedPropertyReads:      make(map[*IndexExpression]*IndexedPropertyReadBinding),
+		propertyReads:             make(map[Expression]*PropertyReadBinding),
 		resolvedIndexedProperties: make(map[*IndexExpression]bool),
 		callableReads:             make(map[Expression]callableRead),
 		defaultNamespace:          make(map[Expression]bool),
@@ -238,10 +232,7 @@ func (si *SemanticInfo) Clear() {
 	si.enumElements = make(map[Expression]EnumElementBinding)
 	si.types = make(map[Expression]*TypeAnnotation)
 	si.foldedPredicates = make(map[*Identifier]bool)
-	si.propertyReads = make(map[*MethodCallExpression]*MemberAccessExpression)
-	si.implicitPropertyReads = make(map[*CallExpression]*ImplicitPropertyReadBinding)
-	si.inheritedPropertyReads = make(map[*InheritedExpression]*InheritedPropertyReadBinding)
-	si.indexedPropertyReads = make(map[*IndexExpression]*IndexedPropertyReadBinding)
+	si.propertyReads = make(map[Expression]*PropertyReadBinding)
 	si.resolvedIndexedProperties = make(map[*IndexExpression]bool)
 	si.callableReads = make(map[Expression]callableRead)
 	si.defaultNamespace = make(map[Expression]bool)
@@ -412,102 +403,45 @@ func (si *SemanticInfo) HelperReceiver(member *Identifier) types.Type {
 	return si.helperReceivers[member]
 }
 
-// SetPropertyRead binds an empty legacy property call to its resolved read.
-// The read and its receiver are immutable after semantic analysis.
-func (si *SemanticInfo) SetPropertyRead(call *MethodCallExpression, read *MemberAccessExpression) {
-	si.mu.Lock()
-	defer si.mu.Unlock()
-	if si.propertyReads == nil {
-		si.propertyReads = make(map[*MethodCallExpression]*MemberAccessExpression)
-	}
-	si.propertyReads[call] = read
-}
+// PropertyReadMode identifies how a checked property read selected its receiver.
+type PropertyReadMode uint8
 
-// PropertyRead returns the property read bound to a legacy empty call, if any.
-// It is safe for concurrent reads.
-func (si *SemanticInfo) PropertyRead(call *MethodCallExpression) *MemberAccessExpression {
-	si.mu.RLock()
-	defer si.mu.RUnlock()
-	return si.propertyReads[call]
-}
+const (
+	// PropertyReadExplicit uses an explicitly supplied receiver.
+	PropertyReadExplicit PropertyReadMode = iota
+	// PropertyReadImplicit uses Self in the lexical method scope.
+	PropertyReadImplicit
+	// PropertyReadInherited selects a parent member while retaining dynamic Self.
+	PropertyReadInherited
+)
 
-// ImplicitPropertyReadBinding preserves the declaring property owner and the
-// receiver for a checked unqualified compatibility call. Owner selects the
-// descriptor; the receiver retains virtual getter dispatch.
-type ImplicitPropertyReadBinding struct {
-	Read  *MemberAccessExpression
-	Owner string
-}
-
-// SetImplicitPropertyRead binds a direct empty property call to its implicit-Self read.
-// The read is immutable after semantic analysis.
-func (si *SemanticInfo) SetImplicitPropertyRead(call *CallExpression, read *ImplicitPropertyReadBinding) {
-	si.mu.Lock()
-	defer si.mu.Unlock()
-	if si.implicitPropertyReads == nil {
-		si.implicitPropertyReads = make(map[*CallExpression]*ImplicitPropertyReadBinding)
-	}
-	si.implicitPropertyReads[call] = read
-}
-
-// ImplicitPropertyRead returns the bound implicit-Self property read, if any.
-// It is safe for concurrent reads.
-func (si *SemanticInfo) ImplicitPropertyRead(call *CallExpression) *ImplicitPropertyReadBinding {
-	si.mu.RLock()
-	defer si.mu.RUnlock()
-	return si.implicitPropertyReads[call]
-}
-
-// InheritedPropertyReadBinding retains the selected property and its resolved
-// accessor identity, independently from dynamic Self used for virtual dispatch.
-type InheritedPropertyReadBinding struct {
+// PropertyReadBinding keeps the original receiver and member positions in Read.
+// Owner declares the property, while Property.ReadOwner declares its accessor.
+// Indices contains only the arguments of the property's own bracket group.
+type PropertyReadBinding struct {
 	Read     *MemberAccessExpression
 	Property *types.PropertyInfo
 	Owner    string
+	Indices  []Expression
+	Mode     PropertyReadMode
 }
 
-// SetInheritedPropertyRead binds a named inherited scalar read to its parent descriptor.
-// The binding retains implicit Self so a virtual accessor keeps dynamic dispatch.
-func (si *SemanticInfo) SetInheritedPropertyRead(expr *InheritedExpression, read *InheritedPropertyReadBinding) {
-	si.mu.Lock()
-	defer si.mu.Unlock()
-	if si.inheritedPropertyReads == nil {
-		si.inheritedPropertyReads = make(map[*InheritedExpression]*InheritedPropertyReadBinding)
-	}
-	si.inheritedPropertyReads[expr] = read
-}
-
-// InheritedPropertyRead returns the selected parent property read, if any.
-func (si *SemanticInfo) InheritedPropertyRead(expr *InheritedExpression) *InheritedPropertyReadBinding {
-	si.mu.RLock()
-	defer si.mu.RUnlock()
-	return si.inheritedPropertyReads[expr]
-}
-
-// IndexedPropertyReadBinding retains the selected descriptor and one declared
-// bracket group's arguments for a checked compatibility read.
-type IndexedPropertyReadBinding struct {
-	Read    *InheritedPropertyReadBinding
-	Indices []Expression
-}
-
-// SetIndexedPropertyRead binds an explicitly named indexed compatibility read.
+// SetPropertyRead associates a checked read with its original expression.
 // The binding and its expressions are immutable after analysis.
-func (si *SemanticInfo) SetIndexedPropertyRead(expr *IndexExpression, read *IndexedPropertyReadBinding) {
+func (si *SemanticInfo) SetPropertyRead(expr Expression, binding *PropertyReadBinding) {
 	si.mu.Lock()
 	defer si.mu.Unlock()
-	if si.indexedPropertyReads == nil {
-		si.indexedPropertyReads = make(map[*IndexExpression]*IndexedPropertyReadBinding)
+	if si.propertyReads == nil {
+		si.propertyReads = make(map[Expression]*PropertyReadBinding)
 	}
-	si.indexedPropertyReads[expr] = read
+	si.propertyReads[expr] = binding
 }
 
-// IndexedPropertyRead returns a bound indexed compatibility read, if any.
-// It is safe for concurrent reads.
-func (si *SemanticInfo) IndexedPropertyRead(expr *IndexExpression) *IndexedPropertyReadBinding {
+// PropertyRead returns the checked read for expr, or nil for an unbound expression.
+func (si *SemanticInfo) PropertyRead(expr Expression) *PropertyReadBinding {
 	si.mu.RLock()
 	defer si.mu.RUnlock()
-	return si.indexedPropertyReads[expr]
+	return si.propertyReads[expr]
 }
 
 // MarkResolvedIndexedProperty records that analysis actually selected an indexed

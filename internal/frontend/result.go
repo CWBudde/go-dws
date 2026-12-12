@@ -387,7 +387,7 @@ func dropResolvedIndexStops(diags []Diagnostic, info *ast.SemanticInfo) []Diagno
 	kept := diags[:0]
 	for _, diag := range diags {
 		if diag.deferredIndex != nil && info != nil &&
-			(info.IndexedPropertyRead(diag.deferredIndex) != nil || info.IsResolvedIndexedProperty(diag.deferredIndex)) {
+			(info.PropertyRead(diag.deferredIndex) != nil || info.IsResolvedIndexedProperty(diag.deferredIndex)) {
 			continue
 		}
 		kept = append(kept, diag)

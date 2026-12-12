@@ -606,6 +606,10 @@ failed property reads, right-hand sides, and compound operations skip the write.
 - ✅ Read-only, write-only
 - ✅ Auto-properties (a bare `property Alpha: Integer;` gets a synthesized `FAlpha`)
 - ✅ Property inheritance
+- Checked reads of reintroduced properties accept empty parentheses in
+  `obj.Prop()`, `Prop()` and `inherited Prop()`. For an indexed property,
+  `obj.Prop()[i, j]` supplies both arguments to the getter. A subsequent
+  bracket group indexes its result. The receiver is evaluated once.
 - A property can declare a constant such as `property Size: Integer read FSize default 7;`.
   The compiler checks it against the property type and retains it as metadata.
   The backing field keeps its own initial value. A separate `; default;` after

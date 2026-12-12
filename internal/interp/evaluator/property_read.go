@@ -2,6 +2,7 @@ package evaluator
 
 import (
 	"fmt"
+	"strconv"
 
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
@@ -584,4 +585,242 @@ func (e *Evaluator) checkIndexedAccessorArity(
 	}
 	return e.newError(node, "indexed property '%s' %s method '%s' expects %d parameter(s), got %d argument(s)",
 		pInfo.Name, role, methodName, len(methodDecl.Parameters), argCount)
+}
+
+// evalBoundPropertyRead executes checked calls and index groups. Visitors keep
+// their ordinary lookup paths when semantic analysis supplied no binding.
+func (e *Evaluator) evalBoundPropertyRead(expr ast.Expression, ctx *ExecutionContext) (Value, bool) {
+	info := e.SemanticInfo()
+	if info == nil {
+		return nil, false
+	}
+	binding := info.PropertyRead(expr)
+	if binding == nil {
+		return nil, false
+	}
+	// Explicit scalar reads retain the ordinary member's dispatch semantics.
+	// Let that visitor evaluate the receiver exactly once.
+	if !binding.Property.IsIndexed && binding.Mode == ast.PropertyReadExplicit {
+		return e.Eval(binding.Read, ctx), true
+	}
+
+	receiver := e.Eval(binding.Read.Object, ctx)
+	if isError(receiver) || ctx.Exception() != nil {
+		return receiver, true
+	}
+	var indices []Value
+	if binding.Property.IsIndexed {
+		var err Value
+		indices, err = e.preparePropertyIndices(binding.Property, binding.Indices, binding.Read, ctx)
+		if err != nil || ctx.Exception() != nil {
+			return err, true
+		}
+	} else if binding.Mode == ast.PropertyReadImplicit {
+		return e.evalImplicitPropertyRead(binding, receiver, ctx), true
+	}
+	return e.evalResolvedPropertyRead(binding, receiver, indices, ctx), true
+}
+
+// Generic member lookup could rediscover a descendant's property or suppress
+// a nested read while another accessor is active. Keep the lexical descriptor.
+func (e *Evaluator) evalImplicitPropertyRead(binding *ast.PropertyReadBinding, receiver Value, ctx *ExecutionContext) Value {
+	read := binding.Read
+	// Runtime declarations give identifier readers field-first lookup and
+	// provide the descriptor identity used by the property recursion guard.
+	owner := e.typeSystem.LookupClass(binding.Owner)
+	if owner == nil {
+		return e.newError(read, "property owner '%s' not found", binding.Owner)
+	}
+	descriptor := owner.LookupProperty(binding.Property.Name)
+	if descriptor == nil {
+		return e.newError(read, "property '%s' not found in '%s'", read.Member.Value, binding.Owner)
+	}
+	prop, ok := unwrapPropertyInfo(descriptor.Impl)
+	if !ok {
+		return e.newError(read, "invalid property info type")
+	}
+	if prop.IsClassProperty {
+		class := e.helperReceiverClassInfo(receiver)
+		if class == nil {
+			return e.newError(read, "class property requires a class receiver")
+		}
+		// Storage belongs to the declaring class. Getter methods retain the dynamic
+		// metaclass so virtual dispatch still selects descendant overrides.
+		if prop.ReadKind == types.PropAccessField {
+			if storage, _ := owner.LookupClassVar(prop.ReadSpec); storage != nil {
+				return e.evalClassPropertyRead(owner, prop, read, ctx)
+			}
+		}
+		return e.evalClassPropertyRead(class, prop, read, ctx)
+	}
+	object, ok := receiver.(ObjectValue)
+	if !ok {
+		return e.newError(read, "property requires an object receiver")
+	}
+	if prop.ReadKind == types.PropAccessField {
+		if value := getFieldWithStaticClass(object, prop.ReadSpec, binding.Owner); value != nil {
+			return value
+		}
+	}
+	return e.executePropertyRead(receiver, prop, read, ctx)
+}
+
+func (e *Evaluator) evalResolvedPropertyRead(binding *ast.PropertyReadBinding, receiver Value, indices []Value, ctx *ExecutionContext) Value {
+	prop := binding.Property
+	owner := e.typeSystem.LookupClass(prop.ReadOwner)
+	if owner == nil {
+		return e.newError(binding.Read, "property accessor owner '%s' not found", prop.ReadOwner)
+	}
+	if prop.ReadKind == types.PropAccessExpression {
+		return e.withResolvedPropertyContext(prop, binding.Read, ctx, func() Value {
+			return e.evalInheritedPropertyExpression(receiver, owner, prop, binding.Read, indices, ctx)
+		})
+	}
+	if prop.ReadStorage != types.PropStorageNone {
+		return e.evalInheritedPropertyStorage(receiver, owner, prop, binding.Read)
+	}
+	method := owner.LookupMethod(prop.ReadSpec)
+	if method == nil {
+		method = owner.LookupClassMethod(prop.ReadSpec)
+	}
+	if method == nil {
+		return e.newError(binding.Read, "property getter '%s' not found", prop.ReadSpec)
+	}
+	dynamicClass := e.helperReceiverClassInfo(receiver)
+	if dynamicClass == nil {
+		if method.IsVirtual || method.IsOverride || method.IsAbstract {
+			return e.newError(binding.Read, "Object not instantiated")
+		}
+		dynamicClass = owner
+		if _, currentClass, ok := currentClassMetaValue(ctx); ok {
+			dynamicClass = currentClass.GetClassInfo()
+		}
+	}
+	method = inheritedPropertyGetter(owner, dynamicClass, method)
+	return e.withResolvedPropertyContext(prop, binding.Read, ctx, func() Value {
+		return e.executeInheritedPropertyGetter(receiver, dynamicClass, method, prop, binding.Read, indices, ctx)
+	})
+}
+
+func (e *Evaluator) evalInheritedPropertyStorage(receiver Value, owner runtime.IClassInfo, prop *types.PropertyInfo, node ast.Node) Value {
+	switch prop.ReadStorage {
+	case types.PropStorageField:
+		if object, ok := receiver.(ObjectValue); ok {
+			if value := getFieldWithStaticClass(object, prop.ReadSpec, owner.GetName()); value != nil {
+				return value
+			}
+		}
+		return e.newError(node, "Object not instantiated")
+	case types.PropStorageClassVar:
+		if value, _ := owner.LookupClassVar(prop.ReadSpec); value != nil {
+			return value
+		}
+	case types.PropStorageConstant:
+		if constants, ok := owner.(runtime.ClassConstantProvider); ok {
+			if value, found := constants.GetClassConstant(prop.ReadSpec); found {
+				return value
+			}
+		}
+	}
+	return e.newError(node, "property reader '%s' not found", prop.ReadSpec)
+}
+
+// Walk past restarted chains to retain the most-derived override of the
+// original slot. A name lookup or fallback to the original declaration would
+// either enter the new chain or lose overrides preceding its restart.
+func inheritedPropertyGetter(owner, dynamicClass runtime.IClassInfo, method *runtime.MethodMetadata) *runtime.MethodMetadata {
+	if !method.IsVirtual && !method.IsOverride && !method.IsAbstract {
+		return method
+	}
+	signature := ident.Normalize(method.Name) + "_" + strconv.Itoa(len(method.Parameters))
+	original := owner.GetVirtualMethodTable()[signature]
+	for current := dynamicClass; current != nil; current = current.GetParent() {
+		entry := current.GetVirtualMethodTable()[signature]
+		if entry != nil && entry.Method != nil && !isDifferentVirtualChain(entry, original) {
+			return entry.Method
+		}
+	}
+	return method
+}
+
+// Indexed getters can recurse with different indices or receivers. Preserve
+// their ordinary getter flag without scalar descriptor-cycle rejection.
+func (e *Evaluator) withResolvedPropertyContext(prop *types.PropertyInfo, node ast.Node, ctx *ExecutionContext, read func() Value) Value {
+	if !prop.IsIndexed {
+		return e.withInheritedPropertyContext(prop, node, ctx, read)
+	}
+	propCtx := ctx.PropContext()
+	saved := propCtx.InPropertyGetter
+	propCtx.InPropertyGetter = true
+	defer func() { propCtx.InPropertyGetter = saved }()
+	return read()
+}
+
+func (e *Evaluator) withInheritedPropertyContext(prop *types.PropertyInfo, node ast.Node, ctx *ExecutionContext, read func() Value) Value {
+	propCtx := ctx.PropContext()
+	key := fmt.Sprintf("%p", prop)
+	for _, active := range propCtx.PropertyChain {
+		if active == key {
+			return e.newError(node, "circular property reference detected: %s", prop.Name)
+		}
+	}
+	propCtx.PropertyChain = append(propCtx.PropertyChain, key)
+	savedInGetter := propCtx.InPropertyGetter
+	propCtx.InPropertyGetter = true
+	defer func() {
+		propCtx.PropertyChain = propCtx.PropertyChain[:len(propCtx.PropertyChain)-1]
+		propCtx.InPropertyGetter = savedInGetter
+	}()
+	return read()
+}
+
+func (e *Evaluator) executeInheritedPropertyGetter(receiver Value, class runtime.IClassInfo, method *runtime.MethodMetadata, prop *types.PropertyInfo, node ast.Node, indices []Value, ctx *ExecutionContext) Value {
+	indexArgs, err := e.buildIndexDirectiveArgs(prop)
+	if err != nil {
+		return e.newError(node, "%s", err)
+	}
+	args := append(append([]Value(nil), indices...), indexArgs...)
+	if method.IsClassMethod {
+		value, err := e.typeSystem.CreateClassValue(class.GetName())
+		if err != nil {
+			return e.newError(node, "%s", err)
+		}
+		if meta, ok := value.(ClassMetaValue); ok {
+			return e.executeClassMethodDirect(meta, method, args, node, ctx)
+		}
+		return e.newError(node, "class getter requires a class receiver")
+	}
+	return e.executeMethodWithClassInfo(receiver, class, method, args, ctx)
+}
+
+func (e *Evaluator) evalInheritedPropertyExpression(receiver Value, owner runtime.IClassInfo, prop *types.PropertyInfo, node ast.Node, indices []Value, ctx *ExecutionContext) Value {
+	expression, ok := prop.ReadExpr.(ast.Expression)
+	if !ok {
+		return e.newError(node, "invalid property expression")
+	}
+	ctx.PushEnv()
+	defer ctx.PopEnv()
+	scope := newBindingScope()
+	defer scope.cleanup(e, ctx.Env())
+	scope.defineExposed(ctx, "Self", receiver)
+	scope.defineExposed(ctx, "__CurrentMethodClass__", &runtime.StringValue{Value: owner.GetName()})
+	e.bindClassVarsForProperty(owner, ctx, scope)
+	e.bindClassConstantsForMethod(owner, ctx)
+	if object, ok := receiver.(ObjectValue); ok {
+		for _, class := range classInfoHierarchy(owner) {
+			if metadata := class.GetMetadata(); metadata != nil {
+				for name := range metadata.Fields {
+					if value := getFieldWithStaticClass(object, name, owner.GetName()); value != nil {
+						scope.defineExposed(ctx, name, value)
+					}
+				}
+			}
+		}
+	}
+	if prop.IsIndexed {
+		if err := e.bindIndexedPropertyParams(prop.IndexParamNames, indices, ctx); err != nil {
+			return err
+		}
+	}
+	return e.Eval(expression, ctx)
 }

@@ -35,69 +35,6 @@ func propertyForCompatibilityCall(class *types.ClassType, name string) *types.Pr
 	return nil
 }
 
-func (a *Analyzer) analyzePropertyCompatibilityRead(expr *ast.MethodCallExpression, class *types.ClassType) (types.Type, bool) {
-	prop := propertyForCompatibilityCall(class, expr.Method.Value)
-	if prop == nil || prop.IsIndexed || isFunctionPointerType(prop.Type) {
-		return nil, false
-	}
-	read := &ast.MemberAccessExpression{BaseNode: expr.BaseNode, Object: expr.Object, Member: expr.Method}
-	a.addIdentifierCaseHint(expr.Method, prop.Name)
-	if !prop.IsReintroduce {
-		a.addPunctuationStop(expr.ParenPos, "Not a method")
-		return nil, true
-	}
-	// ReadPropertyExpr consumes a compatibility pair before performing the read.
-	a.addHintAt(expr.ParenPos, "Property %q reintroduced a method, you should remove empty brackets () [line: %d, column: %d]", prop.Name, expr.ParenPos.Line, expr.ParenPos.Column)
-	if expr.FirstArgumentToken.Type != token.RPAREN {
-		a.addStructuredError(NewGenericError(expr.FirstArgumentToken.Pos, `")" expected`))
-	}
-	result := a.analyzeMemberAccessExpression(read)
-	a.semanticInfo.SetPropertyRead(expr, read)
-	return result, true
-}
-
-// analyzeImplicitPropertyCompatibilityRead handles only a directly written empty
-// pair. Nonempty lists and malformed boundaries need separate parser recovery.
-func (a *Analyzer) analyzeImplicitPropertyCompatibilityRead(call *ast.CallExpression, name *ast.Identifier) (types.Type, bool) {
-	if a.currentClass == nil || call.ParenPos.Line == 0 || len(call.Arguments) != 0 {
-		return nil, false
-	}
-	scope := a.implicitPropertyMethodScope(name.Value)
-	if scope == nil || a.hasHelperMethod(a.currentImplicitSelfType(), name.Value) != nil {
-		return nil, false
-	}
-	prop := propertyForCompatibilityCall(a.currentClass, name.Value)
-	if prop == nil || prop.IsIndexed || isFunctionPointerType(prop.Type) {
-		return nil, false
-	}
-	a.addIdentifierCaseHint(name, prop.Name)
-	if scope.classMethodStatic {
-		a.addPunctuationStop(call.ParenPos, "Object reference needed to read/write an object field")
-		return nil, true
-	}
-	if !prop.IsReintroduce {
-		a.addPunctuationStop(call.ParenPos, "Not a method")
-		return nil, true
-	}
-	a.addHintAt(call.ParenPos, "Property %q reintroduced a method, you should remove empty brackets () [line: %d, column: %d]", prop.Name, call.ParenPos.Line, call.ParenPos.Column)
-	a.warnDeprecatedPropertyUsage(prop, name.Token.Pos)
-	if prop.ReadKind == types.PropAccessNone {
-		a.addStructuredError(NewWriteOnlyPropertyError(name.Token.Pos, name.Value))
-		return nil, true
-	}
-	if a.inClassMethod && !prop.IsClassProperty {
-		a.addStructuredError(NewObjectReferenceNeededError(name.Token.Pos))
-		return nil, true
-	}
-	// Runtime Self retains the dynamic metaclass in class methods. Spelling the
-	// declaring class as a receiver would lose virtual class-getter dispatch.
-	read := &ast.MemberAccessExpression{BaseNode: call.BaseNode, Object: &ast.SelfExpression{BaseNode: name.BaseNode}, Member: name}
-	a.semanticInfo.SetImplicitPropertyRead(call, &ast.ImplicitPropertyReadBinding{
-		Owner: compatibilityPropertyOwner(a.currentClass, prop), Read: read,
-	})
-	return prop.Type, true
-}
-
 // implicitPropertyMethodScope ignores synthesized fields/class variables so the
 // ordinary class hierarchy can decide whether they hide a property. Real local
 // bindings and parameters still stop the lookup.
@@ -127,54 +64,6 @@ func compatibilityPropertyOwner(class *types.ClassType, prop *types.PropertyInfo
 	return ""
 }
 
-// analyzeInheritedPropertyRead binds named scalar reads and delegates an indexed
-// read's omitted argument group. Nonempty/function-valued calls remain separate.
-func (a *Analyzer) analyzeInheritedPropertyRead(expr *ast.InheritedExpression, parent *types.ClassType) (types.Type, bool) {
-	if expr.Method == nil || len(expr.Arguments) != 0 {
-		return nil, false
-	}
-	prop := propertyForCompatibilityCall(parent, expr.Method.Value)
-	if prop == nil || isFunctionPointerType(prop.Type) {
-		return nil, false
-	}
-	if prop.IsIndexed {
-		return a.analyzeInheritedIndexedPropertyRead(nil, expr, nil)
-	}
-	a.warnDeprecatedPropertyUsage(prop, expr.Method.Token.Pos)
-	if expr.IsCall {
-		if !prop.IsReintroduce {
-			if prop.ReadKind == types.PropAccessNone {
-				a.addStructuredError(NewWriteOnlyPropertyError(expr.Method.Token.Pos, prop.Name))
-			}
-			a.addPunctuationStop(expr.ParenPos, "Not a method")
-			return nil, true
-		}
-		a.addHintAt(expr.ParenPos, "Property %q reintroduced a method, you should remove empty brackets () [line: %d, column: %d]", prop.Name, expr.ParenPos.Line, expr.ParenPos.Column)
-	}
-	if prop.ReadKind == types.PropAccessNone {
-		pos := expr.Method.Token.Pos
-		if prop.IsReintroduce {
-			pos = expr.AfterNamePos
-			if expr.IsCall {
-				pos = expr.End()
-				pos.Column-- // End is exclusive; upstream anchors at the consumed ')'.
-				pos.Offset--
-			}
-		}
-		a.addStructuredError(NewWriteOnlyPropertyError(pos, prop.Name))
-		return prop.Type, true
-	}
-	if a.inClassMethod && !a.inheritedPropertyHasClassReader(prop) {
-		a.addStructuredError(NewObjectReferenceNeededError(expr.Method.Token.Pos))
-		return prop.Type, true
-	}
-	read := &ast.MemberAccessExpression{BaseNode: expr.BaseNode, Object: &ast.SelfExpression{BaseNode: expr.BaseNode}, Member: expr.Method}
-	a.semanticInfo.SetInheritedPropertyRead(expr, &ast.InheritedPropertyReadBinding{
-		Owner: compatibilityPropertyOwner(parent, prop), Read: read, Property: prop,
-	})
-	return prop.Type, true
-}
-
 func (a *Analyzer) inheritedPropertyHasClassReader(prop *types.PropertyInfo) bool {
 	if prop.ReadStorage == types.PropStorageConstant || prop.ReadStorage == types.PropStorageClassVar {
 		return true
@@ -190,4 +79,203 @@ func (a *Analyzer) inheritedPropertyHasClassReader(prop *types.PropertyInfo) boo
 		}
 	}
 	return false
+}
+
+// propertyReadRequest describes a named property after lexical lookup. The
+// parser represents one comma-separated group as nested indices, outermost
+// first. A later bracket group belongs to the result of this read.
+type propertyReadRequest struct {
+	root                      ast.Expression
+	read                      *ast.MemberAccessExpression
+	class                     *types.ClassType
+	prop                      *types.PropertyInfo
+	nodes                     []*ast.IndexExpression
+	paren                     token.Position
+	afterName                 token.Position
+	mode                      ast.PropertyReadMode
+	called, metaclass, static bool
+}
+
+func (r propertyReadRequest) index() *ast.IndexExpression {
+	if len(r.nodes) == 0 {
+		return nil
+	}
+	return r.nodes[0]
+}
+
+func explicitPropertyRead(call *ast.MethodCallExpression, class *types.ClassType, prop *types.PropertyInfo, metaclass bool, nodes []*ast.IndexExpression) propertyReadRequest {
+	return propertyReadRequest{
+		root: call, class: class, prop: prop, nodes: nodes, mode: ast.PropertyReadExplicit,
+		read:   &ast.MemberAccessExpression{BaseNode: call.BaseNode, Object: call.Object, Member: call.Method},
+		called: true, paren: call.ParenPos, metaclass: metaclass,
+	}
+}
+
+func (a *Analyzer) analyzePropertyCompatibilityRead(call *ast.MethodCallExpression, class *types.ClassType) (types.Type, bool) {
+	prop := propertyForCompatibilityCall(class, call.Method.Value)
+	if prop == nil || prop.IsIndexed || isFunctionPointerType(prop.Type) {
+		return nil, false
+	}
+	return a.resolvePropertyRead(explicitPropertyRead(call, class, prop, false, nil)), true
+}
+
+func (a *Analyzer) analyzeImplicitPropertyCompatibilityRead(call *ast.CallExpression, name *ast.Identifier, nodes []*ast.IndexExpression) (types.Type, bool) {
+	if a.currentClass == nil || call.ParenPos.Line == 0 || len(call.Arguments) != 0 {
+		return nil, false
+	}
+	scope := a.implicitPropertyMethodScope(name.Value)
+	if scope == nil || a.hasHelperMethod(a.currentImplicitSelfType(), name.Value) != nil {
+		return nil, false
+	}
+	prop := propertyForCompatibilityCall(a.currentClass, name.Value)
+	if prop == nil || prop.IsIndexed != (len(nodes) > 0) || isFunctionPointerType(prop.Type) {
+		return nil, false
+	}
+	return a.resolvePropertyRead(propertyReadRequest{
+		root: call, class: a.currentClass, prop: prop, nodes: nodes, mode: ast.PropertyReadImplicit,
+		read:   &ast.MemberAccessExpression{BaseNode: call.BaseNode, Object: &ast.SelfExpression{BaseNode: name.BaseNode}, Member: name},
+		called: true, paren: call.ParenPos, metaclass: a.inClassMethod, static: scope.classMethodStatic,
+	}), true
+}
+
+func (a *Analyzer) analyzeInheritedPropertyRead(expr *ast.InheritedExpression, parent *types.ClassType, nodes []*ast.IndexExpression) (types.Type, bool) {
+	if expr.Method == nil || len(expr.Arguments) != 0 {
+		return nil, false
+	}
+	prop := propertyForCompatibilityCall(parent, expr.Method.Value)
+	if prop == nil || isFunctionPointerType(prop.Type) || (len(nodes) > 0 && !prop.IsIndexed) {
+		return nil, false
+	}
+	r := propertyReadRequest{
+		root: expr, class: parent, prop: prop, nodes: nodes, mode: ast.PropertyReadInherited,
+		read:   &ast.MemberAccessExpression{BaseNode: expr.BaseNode, Object: &ast.SelfExpression{BaseNode: expr.BaseNode}, Member: expr.Method},
+		called: expr.IsCall, paren: expr.ParenPos, afterName: expr.AfterNamePos, metaclass: a.inClassMethod,
+	}
+	if prop.IsIndexed {
+		if a.inheritedIndexRecovery != nil && a.inheritedIndexRecovery.expression == expr || a.isInheritedIndexWriteTarget(r.index(), expr) {
+			return nil, false
+		}
+		for scope := a.symbols; scope != nil; scope = scope.outer {
+			if scope.classMethodOwner != nil {
+				if scope.classMethodStatic {
+					return nil, false
+				}
+				break
+			}
+		}
+	}
+	return a.resolvePropertyRead(r), true
+}
+
+// checkPropertyCall preserves the diagnostic order of ReadName, ReadInherited
+// and ReadPropertyExpr. Only implicit scalar reads warn after consuming ().
+// Explicit scalar reads delegate deprecation to ordinary member analysis.
+func (a *Analyzer) checkPropertyCall(r propertyReadRequest) {
+	name, prop := r.read.Member, r.prop
+	if r.mode != ast.PropertyReadInherited {
+		a.addIdentifierCaseHint(name, prop.Name)
+	}
+	if r.static {
+		pos := r.paren
+		if prop.IsIndexed {
+			pos = name.Token.Pos
+		}
+		a.addPunctuationStop(pos, "Object reference needed to read/write an object field")
+	}
+	checkBeforeCall := prop.IsIndexed || r.mode == ast.PropertyReadInherited
+	if checkBeforeCall {
+		a.warnDeprecatedPropertyUsage(prop, name.Token.Pos)
+	}
+	if !r.called {
+		return
+	}
+	if !prop.IsReintroduce {
+		if checkBeforeCall && prop.ReadKind == types.PropAccessNone {
+			a.addStructuredError(NewWriteOnlyPropertyError(name.Token.Pos, prop.Name))
+		} else if prop.IsIndexed {
+			params := prop.IndexParamTypes
+			if r.mode == ast.PropertyReadInherited {
+				params = a.getIndexedPropertyParamTypes(prop, r.class)
+			}
+			a.addMemberCallCountError(&types.FunctionType{Parameters: params}, 0, name.Token.Pos)
+		}
+		a.addPunctuationStop(r.paren, "Not a method")
+	}
+	a.addPropertyBracketHint(prop, r.paren)
+	if !checkBeforeCall && r.mode == ast.PropertyReadImplicit {
+		a.warnDeprecatedPropertyUsage(prop, name.Token.Pos)
+	}
+}
+
+func (r propertyReadRequest) diagnosticPosition() token.Position {
+	if r.prop.IsReintroduce && (r.prop.IsIndexed || r.mode == ast.PropertyReadInherited) {
+		if r.called {
+			return previousColumn(r.root.End())
+		}
+		return r.afterName
+	}
+	return r.read.Member.Token.Pos
+}
+
+func (a *Analyzer) resolvePropertyRead(r propertyReadRequest) types.Type {
+	a.checkPropertyCall(r)
+	prop := r.prop
+	target := r.root
+	result := prop.Type
+	var indices []ast.Expression
+	switch {
+	case !prop.IsIndexed && r.mode == ast.PropertyReadExplicit:
+		if call, ok := r.root.(*ast.MethodCallExpression); ok && call.FirstArgumentToken.Type != token.RPAREN {
+			a.addStructuredError(NewGenericError(call.FirstArgumentToken.Pos, `")" expected`))
+		}
+		result = a.analyzeMemberAccessExpression(r.read)
+	case prop.ReadKind == types.PropAccessNone:
+		return a.recoverWriteOnlyRead(r)
+	case prop.IsIndexed:
+		indices = indexedPropertyArguments(r.nodes)
+		if !a.checkIndexedCompatibilityArguments(r.class, prop, indices, r.diagnosticPosition(), r.metaclass, r.index()) {
+			return nil
+		}
+		if r.index() != nil {
+			target = r.index()
+		}
+	case r.metaclass:
+		classReader := prop.IsClassProperty
+		if r.mode == ast.PropertyReadInherited {
+			classReader = a.inheritedPropertyHasClassReader(prop)
+		}
+		if !classReader {
+			a.addStructuredError(NewObjectReferenceNeededError(r.read.Member.Token.Pos))
+			if r.mode == ast.PropertyReadImplicit {
+				return nil
+			}
+			return result
+		}
+	}
+	a.semanticInfo.SetPropertyRead(target, &ast.PropertyReadBinding{
+		Read: r.read, Property: prop, Owner: compatibilityPropertyOwner(r.class, prop), Indices: indices, Mode: r.mode,
+	})
+	return result
+}
+
+func (a *Analyzer) recoverWriteOnlyRead(r propertyReadRequest) types.Type {
+	name := r.prop.Name
+	if !r.prop.IsIndexed && r.mode == ast.PropertyReadImplicit {
+		name = r.read.Member.Value
+	}
+	a.addStructuredError(NewWriteOnlyPropertyError(r.diagnosticPosition(), name))
+	if r.index() == nil {
+		if r.mode == ast.PropertyReadImplicit {
+			return nil
+		}
+		return r.prop.Type
+	}
+	if inherited, ok := r.root.(*ast.InheritedExpression); ok {
+		previous := a.inheritedIndexRecovery
+		a.inheritedIndexRecovery = &inheritedIndexRecovery{expression: inherited, result: r.prop.Type}
+		defer func() { a.inheritedIndexRecovery = previous }()
+		return a.analyzeIndexExpression(r.index())
+	}
+	a.addStructuredError(NewGenericError(r.nodes[len(r.nodes)-1].Token.Pos, "Array expected"))
+	return r.prop.Type
 }

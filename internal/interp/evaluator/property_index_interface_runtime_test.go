@@ -69,8 +69,14 @@ func TestPropertyIndexRuntime_OriginalFailures(t *testing.T) {
 					}
 					result = err
 				} else {
-					read := &ast.InheritedPropertyReadBinding{Read: &ast.MemberAccessExpression{Object: receiver, Member: &ast.Identifier{Value: "P"}}, Property: prop, Owner: "Lexical"}
-					result = e.evalIndexedCompatibilityRead(&ast.IndexedPropertyReadBinding{Read: read, Indices: indices}, ctx)
+					info := ast.NewSemanticInfo()
+					read := &ast.MemberAccessExpression{Object: receiver, Member: &ast.Identifier{Value: "P"}}
+					node := &ast.IndexExpression{Left: read, Index: indices[0]}
+					info.SetPropertyRead(node, &ast.PropertyReadBinding{
+						Read: read, Property: prop, Owner: "Lexical", Indices: indices, Mode: ast.PropertyReadExplicit,
+					})
+					e.SetSemanticInfo(info)
+					result = e.VisitIndexExpression(node, ctx)
 				}
 				assertPropertyIndexFailureIdentity(t, ctx, kind, result, original, exception)
 			})

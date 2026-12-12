@@ -33,10 +33,8 @@ import (
 //
 // See method_dispatch.go for comprehensive documentation of dispatch architecture.
 func (e *Evaluator) VisitMethodCallExpression(node *ast.MethodCallExpression, ctx *ExecutionContext) Value {
-	if e.SemanticInfo() != nil {
-		if read := e.SemanticInfo().PropertyRead(node); read != nil {
-			return e.Eval(read, ctx)
-		}
+	if value, bound := e.evalBoundPropertyRead(node, ctx); bound {
+		return value
 	}
 	if node.Truncated {
 		return e.newError(node, "incomplete member call")
@@ -366,10 +364,8 @@ func hasVarOrLazyParams(decl *ast.FunctionDecl) bool {
 //
 // See comprehensive documentation in visitor_expressions.go for full details.
 func (e *Evaluator) VisitInheritedExpression(node *ast.InheritedExpression, ctx *ExecutionContext) Value {
-	if info := e.SemanticInfo(); info != nil {
-		if read := info.InheritedPropertyRead(node); read != nil {
-			return e.evalInheritedPropertyRead(read, ctx)
-		}
+	if value, bound := e.evalBoundPropertyRead(node, ctx); bound {
+		return value
 	}
 
 	// Get Self from environment - must be in a method context

@@ -420,22 +420,28 @@ func TestSemanticInfo_ResolvedTypeLifetime(t *testing.T) {
 	}
 }
 
-// Binding one implicit-Self expression kind must not erase another kind, even
-// when a caller uses a zero-value SemanticInfo before clearing/reusing it.
+// Every call shape has its own binding, even on a zero-value SemanticInfo.
 func TestSemanticInfo_PropertyBindingsIndependent(t *testing.T) {
 	for _, info := range []*SemanticInfo{{}, NewSemanticInfo()} {
-		inherited := &InheritedExpression{}
-		call := &CallExpression{}
-		binding := &ImplicitPropertyReadBinding{Owner: "TBase"}
-		inheritedBinding := &InheritedPropertyReadBinding{Owner: "TBase"}
-		info.SetInheritedPropertyRead(inherited, inheritedBinding)
-		info.SetImplicitPropertyRead(call, binding)
-		if info.InheritedPropertyRead(inherited) != inheritedBinding || info.ImplicitPropertyRead(call) != binding {
-			t.Fatal("binding one expression kind erased another")
+		bindings := map[Expression]*PropertyReadBinding{
+			&MethodCallExpression{}: {Mode: PropertyReadExplicit},
+			&CallExpression{}:       {Mode: PropertyReadImplicit},
+			&InheritedExpression{}:  {Mode: PropertyReadInherited},
+			&IndexExpression{}:      {Mode: PropertyReadInherited, Property: &types.PropertyInfo{IsIndexed: true}, Indices: []Expression{&Identifier{Value: "i"}}},
+		}
+		for expr, binding := range bindings {
+			info.SetPropertyRead(expr, binding)
+		}
+		for expr, binding := range bindings {
+			if info.PropertyRead(expr) != binding {
+				t.Fatalf("lost binding for %T", expr)
+			}
 		}
 		info.Clear()
-		if info.InheritedPropertyRead(inherited) != nil || info.ImplicitPropertyRead(call) != nil {
-			t.Fatal("Clear retained a property binding")
+		for expr := range bindings {
+			if info.PropertyRead(expr) != nil {
+				t.Fatalf("Clear retained a binding for %T", expr)
+			}
 		}
 	}
 }

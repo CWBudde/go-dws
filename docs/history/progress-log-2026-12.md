@@ -925,3 +925,31 @@ frontend, parser, generics, evaluator, semantic, types, AST, embedding and
 printer packages. The interpreter's array, Sqr, enum, metaclass, helper
 and shadowing tests passed under the race detector. Changed-line lint
 reported zero issues.
+
+## Checked property reads
+
+§2.2 is complete. After lexical lookup, one resolver checks explicit,
+implicit and inherited property reads. It retains the original punctuation
+for diagnostics, including the closing parenthesis of a compatibility call.
+Inherited write-only recovery still analyzes the remaining brackets.
+
+The Go API in `pkg/ast` now uses `SemanticInfo.PropertyRead(expr)` and
+`SetPropertyRead(expr, binding)` for all four former maps. Callers that
+previously used the separate implicit, inherited or indexed methods should
+use `PropertyReadBinding`. Its `Read` field carries the member expression,
+`Mode` records receiver selection and `Indices` preserves the original
+arguments. The declaration owner and the getter owner can differ.
+
+The evaluator checks this binding before ordinary dispatch. Explicit
+scalar reads retain member dispatch. Implicit scalar reads select the
+runtime descriptor on the lexical owner for storage and recursion checks.
+Indexed and inherited reads keep the selected accessor and dynamic Self.
+The unchecked lookup path and property writes are unchanged.
+
+A semantic test covers all six combinations of receiver and scalar or
+indexed access. An evaluator test checks that index errors and exceptions
+retain their identity through the visitor. Both fixture runners reproduced
+the same 111 failures across 41 suites, with 1,684 of 1,795 passing. The
+CLI reports matched byte for byte and the fixture floors did not change.
+
+The full Go suite, targeted vet and race checks, and changed-line lint passed.
