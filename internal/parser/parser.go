@@ -273,7 +273,7 @@ func (p *Parser) recordStop(err *ParserError) {
 // error list so speculative parses that restore an earlier error list also undo it.
 func (p *Parser) stopped() bool {
 	for i := len(p.errors) - 1; i >= 0; i-- {
-		if p.errors[i].Stop && !p.errors[i].Provisional {
+		if p.errors[i].Stop && !p.errors[i].Provisional && p.errors[i].DeferredIndex == nil {
 			return true
 		}
 	}
@@ -284,7 +284,7 @@ func (p *Parser) stopped() bool {
 // error-list mark (a len(p.errors) taken earlier).
 func (p *Parser) stoppedSince(mark int) bool {
 	for i := len(p.errors) - 1; i >= mark && i >= 0; i-- {
-		if p.errors[i].Stop && !p.errors[i].Provisional {
+		if p.errors[i].Stop && !p.errors[i].Provisional && p.errors[i].DeferredIndex == nil {
 			return true
 		}
 	}
@@ -629,6 +629,17 @@ func (p *Parser) ParseProgram() *ast.Program {
 	// Otherwise, parse as a regular program
 	for !p.curTokenIs(lexer.EOF) {
 		if p.curTokenIs(lexer.SEMICOLON) {
+			p.nextToken()
+			continue
+		}
+
+		// Block readers consume their own END. At the root, ReadRootStatement
+		// reports it as an ordinary error and continues with later statements.
+		if p.curTokenIs(lexer.END) {
+			if !p.stopped() {
+				tok := p.cursor.Current()
+				p.recordError(NewParserError(tok.Pos, tok.Length(), "Unexpected END", ErrUnexpectedToken))
+			}
 			p.nextToken()
 			continue
 		}

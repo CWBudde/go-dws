@@ -640,8 +640,8 @@ elsewhere). All previously triaged groups are closed; what remains is untriaged.
 ### 5.2 Fix groups — sized after 5.1
 
 - [ ] BuildScripts drivers.
-  - [ ] Make `init_order2` initialization/finalization ordering deterministic;
-    its varying pass must not raise the stable BuildScripts baseline.
+  - [ ] Make `init_order1`/`init_order2`/`init_order4`/`init_order5` initialization/finalization ordering deterministic;
+    their varying passes must not raise the stable BuildScripts baseline.
 - [ ] SimpleScripts.
 - [ ] ArrayPass.
 - [ ] Remaining categories.

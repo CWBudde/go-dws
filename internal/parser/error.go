@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/cwbudde/go-dws/internal/lexer"
+	"github.com/cwbudde/go-dws/pkg/ast"
 )
 
 // ParserError represents a structured parsing error with position information.
@@ -20,6 +21,11 @@ type ParserError struct {
 	// parser keeps going past it and semantic analysis, when it runs, decides
 	// and reports it instead. An enclosing stopped call confirms it.
 	Provisional bool
+	// DeferredIndex retains punctuation whose meaning depends on whether the
+	// bracket group supplies declared property arguments or indexes a value.
+	// The stop stands unless semantic analysis resolves the group as property
+	// arguments.
+	DeferredIndex *ast.IndexExpression
 }
 
 // Error implements the error interface.
