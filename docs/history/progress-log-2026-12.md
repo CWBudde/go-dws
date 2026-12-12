@@ -195,3 +195,28 @@ Two full CLI and Go comparisons agreed on all 41 in-scope categories and
 every failing name. The seven gains bring the scored result to 1,570/1,795
 with 225 failures and 26 skips. The full harness recorded 1,570/2,014 with
 27 skips. Only the three category floors above changed.
+
+## 2026-12-12 — Namespace units and qualified receivers (PLAN 5.2a)
+
+The parser accepts namespace units and either placement of the deprecation
+directive around the header semicolon. The printer retains the modifier and
+message. A namespace unit exposes its public dependencies when imported.
+Tests cover nested and shared dependencies, private implementation imports,
+ordinary units and the warning position at the importing name.
+
+The analyzer selects the active unit for a dotted receiver and records that
+choice for execution. A local declaration can shadow the prefix. Qualified
+classes now work as constructor receivers, cast targets and ancestors.
+String addition reads the results of parameterless functions on either side.
+
+Two full CLI and Go comparisons agreed on all 41 in-scope categories and every
+failure name. BuildScripts gained `unit_namespace_error1`, `unit_alias_deprecated`,
+`unit_namespace1`, `dotted_test` and `unit_prefix`, reaching 24/49. No existing
+pass was lost. Only the BuildScripts floor changed. The in-scope score is
+1,575/1,795 with 220 failures and 26 skips. The full harness scored 1,575/2,014
+with 27 skips.
+
+Twelve additional BuildScripts comparisons matched by fixture name. The full
+Go suite, go vet and race tests for the seven affected packages passed.
+Lint reported zero new findings on changed lines. The repository-wide check
+still stops at 1,262 findings.

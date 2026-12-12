@@ -98,7 +98,7 @@ func (a *Analyzer) analyzeStatement(stmt ast.Statement) {
 	case *ast.UsesClause:
 		// Frontend loading provides metadata; source uses activates visibility.
 		for _, unit := range s.Units {
-			a.activateSourceUnit(unit.Value)
+			a.activateSourceUnit(unit)
 		}
 		return
 	case *ast.UnitDeclaration:

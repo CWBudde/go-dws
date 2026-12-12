@@ -8,31 +8,31 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Parse namespace units (5.2a).** `Dotted.Both` fails at the `namespace`
-   modifier before the driver can report the missing `Dotted.bug` import in
-   `unit_namespace_error1`. Then check re-export and qualified lookup separately.
-2. **Match private overloads (5.2a).** Both overload drivers now reach
+1. **Match private overloads (5.2a).** Both overload drivers reach
    `overloadB.pas`. Check the private String overload against the implemented
    Integer signature before changing program-level candidate selection.
+2. **Track unit name casing (5.2a).** Compare the spelling of the first import
+   with the declaration. Only the chain driver expects a hint for `overloadA`.
+   Use `subproc_in_implementation` as a second check after fixing nested routines.
 3. **Check overload visibility (3.3).** Compare the remaining `meth_overload_simple`
    and `meth_private_public` cases with the passing hiding and override controls.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,570 of 1,795** scored in-scope fixtures, with 225 failures
+Both runners agree on **1,575 of 1,795** scored in-scope fixtures, with 220 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 113 new passes since the trailing comma fix and no lost passes.
+found 118 new passes since the trailing comma fix and no lost passes.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
 | FailureScripts | 423 / 529 | 54 | 106 |
-| BuildScripts | 19 / 49 | 26 | 30 |
+| BuildScripts | 24 / 49 | 21 | 25 |
 | Memory | 7 / 13 | 5 | 6 |
 | ArrayPass | 108 / 115 | 0 | 7 |
 | SimpleScripts | 402 / 443 | 0 | 41 |
 
 Nine `*Fail` suites still have failures (4.3–4.5). They need 32 of their 35 failures
-fixed to reach 90% in each. Across all categories that means **117 additional stable
+fixed to reach 90% in each. Across all categories that means **112 additional stable
 passes** in the right suites. Exact diagnostic parity remains a separate goal.
 
 Of **141** compile-only failures, 10 differ by one line and 19 produce no diagnostics.
@@ -570,7 +570,7 @@ The CLI comparison below groups the first observed mismatches across the four fa
 execution suites.
 Treat the descriptions as starting points. Recheck full output after the first fix.
 
-### 5.2a BuildScripts — 30 failures
+### 5.2a BuildScripts — 25 failures
 
 - [x] Stabilize initialization and reverse finalization in `init_order1`–`5` and preserve
   `init_order6` ([verification](docs/history/progress-log-2026-12.md)).
@@ -589,19 +589,26 @@ Treat the descriptions as starting points. Recheck full output after the first f
 - [x] Verify mixed-case file discovery in `overload_scope_simple` and
   `overload_scope_chain`. Both now reach semantic analysis.
 - [ ] Accept the private `Test(String)` overload in units B and C without
-  publishing it. Verify both overload drivers, including their unqualified calls.
+  publishing it. Check that `ExecB` and `ExecC` each select their own body.
+- [ ] Combine directly imported public overloads. With the private declarations
+  removed in a probe, `overload_scope_simple` still missed A's parameterless
+  routine and `overload_scope_chain` missed B's two-argument routine. Keep A
+  hidden in the chain driver. Verify both original drivers in full.
 - [x] Report `Name expected` after a dot in `InvalidDottedName`
   ([verification](docs/history/progress-log-2026-12.md)).
 - [x] Accept contextual identifiers such as `Empty` in unit headers and imports
   (`empty_test`).
-- [ ] **Namespace headers.** Parse the optional `namespace` before the dotted
-  unit name. Verify the later unknown import in `unit_namespace_error1`.
-- [ ] **Namespace exports.** Expose the dependencies of `Dotted.Both` in
-  `unit_namespace1` while keeping ordinary transitive imports private. Preserve
-  the import-site deprecation warning and output in `unit_alias_deprecated`.
-- [ ] **Qualified names.** Resolve the longest visible unit prefix in
-  `dotted_test` and `unit_namespace1`. Respect local shadowing in analysis and
-  execution. Check qualified type names and constructors in `unit_prefix`.
+- [x] Parse namespace headers and reach the later unknown import in
+  `unit_namespace_error1`.
+- [x] Re-export public dependencies of namespace units while keeping ordinary
+  transitive imports private. Preserve the deprecation warning at the import
+  (`unit_namespace1`, `unit_alias_deprecated`).
+- [x] Resolve dotted unit receivers and qualified class names, constructors,
+  casts and ancestors (`dotted_test`, `unit_namespace1`, `unit_prefix`).
+  [Verification and shadowing controls](docs/history/progress-log-2026-12.md).
+- [ ] Check the source name used for case-only unit hints in `overload_scope_chain`
+  and `subproc_in_implementation`. The latter currently stops at the nested
+  function declaration on line 15 of `subproc.pas`.
 - [ ] **Unit diagnostics.** Keep source filenames and recovery order in `sections_test`,
   `use_unfinished_directive`, `simple2` and `subproc_in_implementation`.
 - [ ] **Exports and storage.** Resolve missing declarations in `UnitMain`,

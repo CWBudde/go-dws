@@ -75,6 +75,8 @@ type SymbolTable struct {
 	sourceSnapshot     *declarationTable
 	importedParents    []*SymbolTable
 	outerBeforeImports bool
+	// unitExport is set only on the public symbol table of a compiled unit.
+	unitExport *unitExport
 	// exportedTypes accompanies a unit interface scope when it is imported.
 	exportedTypes  map[string]types.Type
 	enumNamespaces map[*types.EnumType]map[string]*Symbol

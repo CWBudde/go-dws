@@ -26,12 +26,15 @@ import (
 //	  // Cleanup code
 //	end.
 type UnitDeclaration struct {
+	DeprecatedMessage     string
 	Name                  *Identifier
 	InterfaceSection      *BlockStatement
 	ImplementationSection *BlockStatement
 	InitSection           *BlockStatement
 	FinalSection          *BlockStatement
 	BaseNode
+	IsNamespace  bool
+	IsDeprecated bool
 }
 
 func (ud *UnitDeclaration) statementNode() {}
@@ -40,7 +43,16 @@ func (ud *UnitDeclaration) String() string {
 
 	// Unit declaration
 	out.WriteString("unit ")
+	if ud.IsNamespace {
+		out.WriteString("namespace ")
+	}
 	out.WriteString(ud.Name.String())
+	if ud.IsDeprecated {
+		out.WriteString(" deprecated")
+		if ud.DeprecatedMessage != "" {
+			out.WriteString(" '" + strings.ReplaceAll(ud.DeprecatedMessage, "'", "''") + "'")
+		}
+	}
 	out.WriteString(";\n\n")
 
 	// Interface section

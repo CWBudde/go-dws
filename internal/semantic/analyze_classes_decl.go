@@ -234,6 +234,9 @@ func (a *Analyzer) initializeClassType(
 		classType = types.NewClassType(className, parentClass)
 	}
 
+	if decl.Parent != nil && parentClass != nil {
+		a.semanticInfo.SetResolvedType(decl.Parent, parentClass)
+	}
 	return classType, parentClass
 }
 

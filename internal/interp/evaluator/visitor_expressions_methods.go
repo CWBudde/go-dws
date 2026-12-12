@@ -62,16 +62,8 @@ func (e *Evaluator) VisitMethodCallExpression(node *ast.MethodCallExpression, ct
 		return e.evalDefaultNamespaceCall(node.Method, node.Arguments, node, ctx)
 	}
 
-	if identObj, ok := node.Object.(*ast.Identifier); ok {
-		if _, exists := ctx.Env().Get(identObj.Value); !exists {
-			unitExists := false
-			if e.UnitRegistry() != nil {
-				_, unitExists = e.UnitRegistry().GetUnit(identObj.Value)
-			}
-			if unitExists {
-				return e.executeQualifiedFunctionCall(identObj.Value, node.Method, node.Arguments, node, ctx)
-			}
-		}
+	if unit := e.unitReceiver(node.Object, ctx); unit != "" {
+		return e.executeQualifiedFunctionCall(unit, node.Method, node.Arguments, node, ctx)
 	}
 
 	// Evaluate the object first. A receiver reached through an index is

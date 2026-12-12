@@ -107,15 +107,11 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 			return e.evalDefaultNamespaceCall(memberAccess.Member, node.Arguments, node, ctx)
 		}
 
+		if unit := e.unitReceiver(memberAccess.Object, ctx); unit != "" {
+			return e.executeQualifiedFunctionCall(unit, memberAccess.Member, node.Arguments, node, ctx)
+		}
 		if identNode, ok := memberAccess.Object.(*ast.Identifier); ok {
 			if _, exists := ctx.Env().Get(identNode.Value); !exists {
-				// Unit-qualified function call
-				if e.UnitRegistry() != nil {
-					if _, exists := e.UnitRegistry().GetUnit(identNode.Value); exists {
-						return e.executeQualifiedFunctionCall(identNode.Value, memberAccess.Member, node.Arguments, node, ctx)
-					}
-				}
-
 				// Class constructor or static method
 				if e.typeSystem.HasClass(identNode.Value) {
 					mc := &ast.MethodCallExpression{

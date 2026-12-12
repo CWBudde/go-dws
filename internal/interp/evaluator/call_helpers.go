@@ -192,6 +192,11 @@ func (e *Evaluator) executeQualifiedFunctionCall(unitName string, member *ast.Id
 		return e.newError(node, "unit '%s' not loaded", unitName)
 	}
 
+	if info := e.SemanticInfo(); info != nil && len(argsExpr) == 1 {
+		if class, ok := info.GetResolvedType(member).(*types.ClassType); ok {
+			return e.evalTypeCast(class.Name, argsExpr[0], ctx)
+		}
+	}
 	overloads := e.typeSystem.LookupQualifiedFunction(unitName, member.Value)
 	if len(overloads) == 0 {
 		return e.newError(node, "function '%s' not found in unit '%s'", member.Value, unitName)

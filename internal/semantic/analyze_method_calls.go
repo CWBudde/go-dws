@@ -32,17 +32,15 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 			return a.analyzeTruncatedCall(expr.Arguments)
 		}
 	}
-	if name, ok := expr.Object.(*ast.Identifier); ok {
-		if _, imported := a.importedUnitNamespace(name.Value); imported {
-			if expr.Truncated {
-				return a.analyzeTruncatedCall(expr.Arguments)
-			}
-			return a.analyzeCallExpression(&ast.CallExpression{
-				BaseNode:  expr.BaseNode,
-				Function:  &ast.MemberAccessExpression{BaseNode: expr.BaseNode, Object: expr.Object, Member: expr.Method},
-				Arguments: expr.Arguments,
-			})
+	if _, unit := a.unitReceiver(expr.Object); unit != nil {
+		if expr.Truncated {
+			return a.analyzeTruncatedCall(expr.Arguments)
 		}
+		return a.analyzeCallExpression(&ast.CallExpression{
+			BaseNode:  expr.BaseNode,
+			Function:  &ast.MemberAccessExpression{BaseNode: expr.BaseNode, Object: expr.Object, Member: expr.Method},
+			Arguments: expr.Arguments,
+		})
 	}
 	// JSON namespace method call: JSON.Parse(s), JSON.Stringify(x). Recognized
 	// before `JSON` is analyzed as an ordinary (undefined) identifier.

@@ -62,8 +62,17 @@ func TestEngine_UnitCompileError(t *testing.T) {
 }
 
 func TestEngine_UnitInitializationOrder(t *testing.T) {
+	testBuildDrivers(t, "init_order1", "init_order2", "init_order3", "init_order4", "init_order5", "init_order6")
+}
+
+func TestEngine_QualifiedUnits(t *testing.T) {
+	testBuildDrivers(t, "unit_namespace1", "dotted_test", "unit_prefix")
+}
+
+func testBuildDrivers(t *testing.T, names ...string) {
+	t.Helper()
 	dir := filepath.Join("..", "..", "testdata", "fixtures", "BuildScripts")
-	for _, name := range []string{"init_order1", "init_order2", "init_order3", "init_order4", "init_order5", "init_order6"} {
+	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
 			read := func(ext string) string {
 				t.Helper()

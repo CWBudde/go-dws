@@ -299,3 +299,33 @@ func TestCompile_ContextualUnitName(t *testing.T) {
 		}
 	}
 }
+
+func TestCompile_UnitNamespace(t *testing.T) {
+	dir := t.TempDir()
+	for name, source := range map[string]string{
+		"Lib.Value":   "unit Lib.Value; interface const Answer = 42; implementation end.",
+		"Lib.All":     "unit namespace Lib.All; uses Lib.Value;",
+		"Lib.Other":   "unit namespace Lib.Other; uses Lib.Value;",
+		"Lib.Diamond": "unit namespace Lib.Diamond; uses Lib.All, Lib.Other;",
+		"Old":         "unit namespace Old deprecated 'Use Lib.All'; uses Lib.All;",
+		"Plain":       "unit Plain; interface uses Lib.Value; implementation end.",
+		"PrivateLib":  "unit namespace PrivateLib; interface implementation uses Lib.Value; end.",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name+".pas"), []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct{ source, want string }{
+		{"uses Lib.All; PrintLn(Answer);", ""},
+		{"uses Lib.Diamond; PrintLn(Answer);", ""},
+		{"uses Old; PrintLn(Answer);", `Warning: "Old" has been deprecated: Use Lib.All [line: 1, column: 6]`},
+		{"uses Lib.All;\nuses Lib.Missing;", `Syntax Error: Unknown unit "Lib.Missing" [line: 2, column: 6]`},
+		{"uses Plain; PrintLn(Answer);", `Syntax Error: Unknown name "Answer" [line: 1, column: 21]`},
+		{"uses PrivateLib; PrintLn(Answer);", `Syntax Error: Unknown name "Answer" [line: 1, column: 26]`},
+	} {
+		res := Compile(tc.source, filepath.Join(dir, "Driver.dws"), semantic.HintsLevelDisabled)
+		if got := strings.Join(res.DiagnosticStrings(), "\n"); got != tc.want {
+			t.Errorf("%s: got %q want %q", tc.source, got, tc.want)
+		}
+	}
+}

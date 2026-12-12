@@ -3,9 +3,24 @@ package semantic
 import (
 	"fmt"
 
+	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
+
+// unitExport retains public dependencies in uses order for namespace units.
+type unitExport struct {
+	name              string
+	deprecatedMessage string
+	reexports         []*SymbolTable
+	deprecated        bool
+}
+
+func (a *Analyzer) warnDeprecatedUnit(ref *ast.Identifier, symbols *SymbolTable) {
+	if u := symbols.unitExport; u != nil && u.deprecated {
+		a.warnDeprecated(u.name, u.deprecatedMessage, ref.Pos())
+	}
+}
 
 // SetSemanticInfo shares the compilation's metadata across unit analyzers.
 func (a *Analyzer) SetSemanticInfo(info *ast.SemanticInfo) { a.semanticInfo = info }
@@ -25,9 +40,11 @@ func (a *Analyzer) ProvideUnitSymbols(name string, symbols *SymbolTable) error {
 	return nil
 }
 
-func (a *Analyzer) activateSourceUnit(name string) {
+func (a *Analyzer) activateSourceUnit(ref *ast.Identifier) {
+	name := ref.Value
 	a.symbols.registerUnitEntry(name)
 	if symbols, ok := a.availableUnitSymbols[ident.Normalize(name)]; ok {
+		a.warnDeprecatedUnit(ref, symbols)
 		if err := a.ImportUnitSymbols(name, symbols); err != nil {
 			a.addError("%v", err)
 		}
@@ -38,6 +55,24 @@ func (a *Analyzer) activateSourceUnit(name string) {
 func (a *Analyzer) ImportUnitSymbols(name string, symbols *SymbolTable) error {
 	if symbols == nil {
 		return fmt.Errorf("unit '%s' has no analyzed symbols", name)
+	}
+	return a.importUnitTree(name, symbols, make(map[*SymbolTable]bool))
+}
+
+// Visit shared dependencies once when namespaces form a diamond.
+func (a *Analyzer) importUnitTree(name string, symbols *SymbolTable, seen map[*SymbolTable]bool) error {
+	if seen[symbols] {
+		return nil
+	}
+	seen[symbols] = true
+	if u := symbols.unitExport; u != nil {
+		for _, dep := range u.reexports {
+			depName := dep.unitExport.name
+			a.symbols.registerUnitEntry(depName)
+			if err := a.importUnitTree(depName, dep, seen); err != nil {
+				return err
+			}
+		}
 	}
 	a.unitSymbols[ident.Normalize(name)] = symbols
 	// Imported declarations remain in their own lookup table: their names must
@@ -100,6 +135,7 @@ func (a *Analyzer) importUnitUses(section *ast.BlockStatement, available map[str
 			if conflict != nil {
 				return conflict
 			}
+			a.warnDeprecatedUnit(name, symbols)
 			a.symbols.registerUnitEntry(name.Value)
 			if err := a.ImportUnitSymbols(name.Value, symbols); err != nil {
 				return err
@@ -120,4 +156,20 @@ func (a *Analyzer) importedUnitNamespace(name string) (*SymbolTable, bool) {
 		return nil, false
 	}
 	return unit, true
+}
+
+// exportedClass resolves a public class through its owning unit's interface.
+func (st *SymbolTable) exportedClass(name string) *types.ClassType {
+	if st == nil {
+		return nil
+	}
+	for key, typ := range st.exportedTypes {
+		if ident.Equal(name, key) {
+			if class, ok := typ.(*types.ClassType); ok {
+				return class
+			}
+			return nil
+		}
+	}
+	return nil
 }

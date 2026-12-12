@@ -59,12 +59,8 @@ func (a *Analyzer) analyzeCallableValue(value ast.Expression, expected types.Typ
 // probing can mistake its name for a value. Named routines use the same
 // reference-versus-result selection as unqualified identifiers.
 func (a *Analyzer) analyzeAssignmentUnitMember(member *ast.MemberAccessExpression, expected types.Type, readRejectedReference bool) (types.Type, bool) {
-	name, ok := member.Object.(*ast.Identifier)
-	if !ok || a.hasLexicalValueReceiver(member.Object) {
-		return nil, false
-	}
-	unit, active := a.importedUnitNamespace(name.Value)
-	if !active {
+	_, unit := a.unitReceiver(member.Object)
+	if unit == nil {
 		return nil, false
 	}
 	actual := a.analyzeExpression(member)

@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"strings"
+
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	pkgident "github.com/cwbudde/go-dws/pkg/ident"
@@ -127,7 +129,8 @@ func (p *Parser) parseClassParentAndInterfaces(classDecl *ast.ClassDecl) {
 		}
 		firstIdent := identifiers[0]
 		firstChar := firstIdent.Value[0]
-		if isBuiltinClass(firstIdent.Value) || firstChar == 'T' || firstChar == 't' {
+		// Let semantic lookup distinguish qualified classes from interfaces.
+		if !strings.Contains(firstIdent.Value, ".") && (isBuiltinClass(firstIdent.Value) || firstChar == 'T' || firstChar == 't') {
 			if classDecl.Parent == nil {
 				classDecl.Parent = firstIdent
 			}
@@ -157,12 +160,11 @@ func (p *Parser) parseClassParentAndInterfaces(classDecl *ast.ClassDecl) {
 		cursor = cursor.Advance() // move to IDENT
 		p.cursor = cursor
 
-		entry := &ast.Identifier{
-			BaseNode: ast.BaseNode{
-				Token: cursor.Current(),
-			},
-			Value: cursor.Current().Literal,
+		entry, ok := p.parseQualifiedIdentifierAtCurrent()
+		if !ok {
+			return
 		}
+		cursor = p.cursor
 
 		// Generic instantiation in the inheritance list: class (ITest<Integer>).
 		// Value stays the base name; the monomorphizer replaces it with the

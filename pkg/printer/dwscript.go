@@ -1175,7 +1175,18 @@ func (p *Printer) printTypeDeclaration(td *ast.TypeDeclaration) {
 func (p *Printer) printUnitDeclaration(ud *ast.UnitDeclaration) {
 	p.write("unit")
 	p.space()
+	if ud.IsNamespace {
+		p.write("namespace")
+		p.space()
+	}
 	p.printDWScript(ud.Name)
+	if ud.IsDeprecated {
+		p.write(" deprecated")
+		if ud.DeprecatedMessage != "" {
+			p.space()
+			p.printExportName(ud.DeprecatedMessage)
+		}
+	}
 	p.write(";")
 	p.newline()
 	p.newline()

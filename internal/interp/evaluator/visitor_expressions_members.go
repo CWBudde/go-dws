@@ -98,31 +98,56 @@ func (e *Evaluator) readUnitQualifiedMember(node *ast.MemberAccessExpression, ct
 	if e.SemanticInfo() != nil && e.SemanticInfo().IsImplicitCall(node) {
 		wantMethodPointer = true
 	}
-	// Unit-qualified access (UnitName.Symbol) should not evaluate the unit identifier.
-	if identObj, ok := node.Object.(*ast.Identifier); ok {
-		if _, exists := ctx.Env().Get(identObj.Value); !exists && e.UnitRegistry() != nil {
-			if _, exists := e.UnitRegistry().GetUnit(identObj.Value); exists {
-				if overloads := e.typeSystem.LookupQualifiedFunction(identObj.Value, node.Member.Value); len(overloads) > 0 {
-					if !wantMethodPointer {
-						for _, function := range overloads {
-							if allParametersHaveDefaults(function) {
-								return e.executeQualifiedFunctionCall(identObj.Value, node.Member, nil, node, ctx), true
-							}
-						}
-					}
-					return createFunctionPointerFromDecl(overloads[0], ctx.Env()), true
+	unit := e.unitReceiver(node.Object, ctx)
+	if unit == "" {
+		return nil, false
+	}
+	if info := e.SemanticInfo(); info != nil {
+		if class, ok := info.GetResolvedType(node.Member).(*types.ClassType); ok {
+			value, err := e.typeSystem.CreateClassValue(class.Name)
+			if err != nil {
+				return e.newError(node, "%s", err.Error()), true
+			}
+			return value, true
+		}
+	}
+	if overloads := e.typeSystem.LookupQualifiedFunction(unit, node.Member.Value); len(overloads) > 0 {
+		if !wantMethodPointer {
+			for _, function := range overloads {
+				if allParametersHaveDefaults(function) {
+					return e.executeQualifiedFunctionCall(unit, node.Member, nil, node, ctx), true
 				}
-				if value, ok := ctx.Env().Get(node.Member.Value); ok {
-					if value != nil {
-						return value, true
-					}
-				}
-				return e.newError(node, "qualified name '%s.%s' cannot be used as a value (functions must be called)", identObj.Value, node.Member.Value), true
+			}
+		}
+		return createFunctionPointerFromDecl(overloads[0], ctx.Env()), true
+	}
+	if value, ok := ctx.Env().Get(node.Member.Value); ok && value != nil {
+		return value, true
+	}
+	return e.newError(node, "qualified name '%s.%s' cannot be used as a value (functions must be called)", unit, node.Member.Value), true
+}
+
+// unitReceiver consumes the analyzer's lexical binding. A dotted name must
+// have been selected during analysis, since loaded units may be private to
+// other units and the caller's environment can shadow an imported prefix.
+func (e *Evaluator) unitReceiver(object ast.Expression, ctx *ExecutionContext) string {
+	if e.UnitRegistry() == nil {
+		return ""
+	}
+	if info := e.SemanticInfo(); info != nil {
+		if unit := info.UnitReceiver(object); unit != "" {
+			return unit
+		}
+	}
+	// Direct evaluator callers may supply unannotated single-name receivers.
+	if name, ok := object.(*ast.Identifier); ok {
+		if _, exists := ctx.Env().Get(name.Value); !exists {
+			if _, exists := e.UnitRegistry().GetUnit(name.Value); exists {
+				return name.Value
 			}
 		}
 	}
-
-	return nil, false
+	return ""
 }
 
 // normalizeMemberReceiver dereferences storage and invokes an implicit callable

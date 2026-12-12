@@ -179,6 +179,20 @@ func (a *Analyzer) publishUnitSymbols(unit *ast.UnitDeclaration, exports *Symbol
 		}
 	}
 	publicSymbols := NewSymbolTable()
+	publicSymbols.unitExport = &unitExport{
+		name: unit.Name.Value, deprecated: unit.IsDeprecated, deprecatedMessage: unit.DeprecatedMessage,
+	}
+	if unit.IsNamespace && unit.InterfaceSection != nil {
+		for _, stmt := range unit.InterfaceSection.Statements {
+			if uses, ok := stmt.(*ast.UsesClause); ok {
+				for _, ref := range uses.Units {
+					if dep := a.GetUnitSymbols(ref.Value); dep != nil && dep.unitExport != nil {
+						publicSymbols.unitExport.reexports = append(publicSymbols.unitExport.reexports, dep)
+					}
+				}
+			}
+		}
+	}
 	publicSymbols.exportedTypes = exports.exportedTypes
 	publicSymbols.declarations = exports.declarations.snapshot()
 	publicSymbols.enumNamespaces = exports.enumNamespaces

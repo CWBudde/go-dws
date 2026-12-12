@@ -351,6 +351,18 @@ func (a *Analyzer) analyzeIdentifier(identifier *ast.Identifier) types.Type {
 	return sym.Type
 }
 
+// additionOperandType reads a named parameterless function once. Bare names
+// are typed as function pointers while unit-qualified names retain a signature.
+func (a *Analyzer) additionOperandType(operand ast.Expression, actual types.Type) types.Type {
+	result := a.implicitCallTypePreview(operand, actual)
+	if result != actual && result != types.VOID {
+		a.semanticInfo.SetImplicitCall(operand)
+		a.semanticInfo.SetResolvedType(operand, result)
+		return result
+	}
+	return actual
+}
+
 // analyzeBinaryExpression analyzes a binary expression and returns its type
 func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Type {
 	operator := expr.Operator
@@ -441,6 +453,11 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 			// Errors already reported
 			return nil
 		}
+	}
+
+	if operator == "+" {
+		leftType = a.additionOperandType(expr.Left, leftType)
+		rightType = a.additionOperandType(expr.Right, rightType)
 	}
 
 	if sig, ok := a.resolveBinaryOperator(operator, leftType, rightType); ok {

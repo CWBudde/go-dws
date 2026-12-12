@@ -93,6 +93,7 @@ type SemanticInfo struct {
 	resolvedIndexedProperties map[*IndexExpression]bool
 	implicitCalls             map[Expression]bool
 	defaultNamespace          map[Expression]bool
+	unitReceivers             map[Expression]string
 	mu                        sync.RWMutex
 }
 
@@ -242,6 +243,7 @@ func (si *SemanticInfo) Clear() {
 	si.resolvedIndexedProperties = make(map[*IndexExpression]bool)
 	si.implicitCalls = make(map[Expression]bool)
 	si.defaultNamespace = make(map[Expression]bool)
+	si.unitReceivers = nil
 }
 
 // GetResolvedType returns the analyzer's type object for an expression or type
@@ -288,6 +290,23 @@ func (si *SemanticInfo) IsImplicitCall(expr Expression) bool {
 	si.mu.RLock()
 	defer si.mu.RUnlock()
 	return si.implicitCalls[expr]
+}
+
+// SetUnitReceiver records a qualified unit name selected by lexical lookup.
+func (si *SemanticInfo) SetUnitReceiver(receiver Expression, name string) {
+	si.mu.Lock()
+	defer si.mu.Unlock()
+	if si.unitReceivers == nil {
+		si.unitReceivers = make(map[Expression]string)
+	}
+	si.unitReceivers[receiver] = name
+}
+
+// UnitReceiver returns the unit bound to a receiver, or "" for a value expression.
+func (si *SemanticInfo) UnitReceiver(receiver Expression) string {
+	si.mu.RLock()
+	defer si.mu.RUnlock()
+	return si.unitReceivers[receiver]
 }
 
 // SetDefaultNamespace records a receiver bound to the standard result unit.

@@ -332,25 +332,30 @@ func (a *Analyzer) analyzeMemberAccessExpression(expr *ast.MemberAccessExpressio
 
 //nolint:gocyclo // Existing multi-kind member resolver; helper value policy is delegated.
 func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExpression, expected types.Type) types.Type {
-	if identExpr, ok := expr.Object.(*ast.Identifier); ok && !a.hasLexicalValueReceiver(expr.Object) {
-		if unit, imported := a.importedUnitNamespace(identExpr.Value); imported {
-			if identity, found := unit.resolveIdentity(expr.Member.Value, true); found && identity.lookupOnly {
-				if meta := types.NewRecordMetaType(identity.Type); meta != nil {
-					a.addIdentifierCaseHint(expr.Member, identity.Name)
-					a.warnDeprecatedSymbolUsage(identity, expr.Member.Token.Pos)
-					return meta
-				}
-			}
-			if sym, err := a.ResolveQualifiedSymbol(identExpr.Value, expr.Member.Value); err == nil {
-				if sym.EnumElement != nil {
-					a.semanticInfo.SetEnumElementBinding(expr, *sym.EnumElement)
-					a.warnDeprecatedSymbolUsage(sym, expr.Member.Token.Pos)
-				}
-				return sym.Type
-			}
-			a.addCompilerStop(NewUnknownNameError(expr.Member.Token.Pos, identExpr.Value+"."+expr.Member.Value))
-			return nil
+	if name, unit := a.unitReceiver(expr.Object); unit != nil {
+		if class := unit.exportedClass(expr.Member.Value); class != nil {
+			a.semanticInfo.SetResolvedType(expr.Member, class)
+			a.warnDeprecatedClassUsage(class, expr.Member.Pos())
+			return types.NewClassOfType(class)
 		}
+		if identity, found := unit.resolveIdentity(expr.Member.Value, true); found && identity.lookupOnly {
+			if meta := types.NewRecordMetaType(identity.Type); meta != nil {
+				a.addIdentifierCaseHint(expr.Member, identity.Name)
+				a.warnDeprecatedSymbolUsage(identity, expr.Member.Token.Pos)
+				return meta
+			}
+		}
+		if sym, err := a.ResolveQualifiedSymbol(name, expr.Member.Value); err == nil {
+			if sym.EnumElement != nil {
+				a.semanticInfo.SetEnumElementBinding(expr, *sym.EnumElement)
+				a.warnDeprecatedSymbolUsage(sym, expr.Member.Token.Pos)
+			}
+			return sym.Type
+		}
+		a.addCompilerStop(NewUnknownNameError(expr.Member.Token.Pos, name+"."+expr.Member.Value))
+		return nil
+	}
+	if identExpr, ok := expr.Object.(*ast.Identifier); ok && !a.hasLexicalValueReceiver(expr.Object) {
 		switch ident.Normalize(identExpr.Value) {
 		case "system", "internal":
 			if a.stopUnitQualifiedSpecialName(expr.Object, expr.Member) {

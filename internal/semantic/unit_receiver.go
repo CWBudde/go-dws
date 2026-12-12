@@ -1,0 +1,53 @@
+package semantic
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/cwbudde/go-dws/pkg/ast"
+)
+
+// unitReceiver resolves the entire receiver before analyzing individual member
+// reads. In A.B.F with both A and A.B imported, B is part of the unit name.
+// A lexical declaration of A hides the whole namespace.
+func (a *Analyzer) unitReceiver(object ast.Expression) (string, *SymbolTable) {
+	if len(a.unitSymbols) == 0 {
+		return "", nil
+	}
+	var name string
+	switch node := object.(type) {
+	case *ast.Identifier:
+		name = node.Value
+	case *ast.MemberAccessExpression:
+		var parts []string
+		for {
+			if node.Member == nil {
+				return "", nil
+			}
+			parts = append(parts, node.Member.Value)
+			parent, nested := node.Object.(*ast.MemberAccessExpression)
+			if !nested {
+				break
+			}
+			node = parent
+		}
+		root, ok := node.Object.(*ast.Identifier)
+		if !ok {
+			return "", nil
+		}
+		if symbol, found := a.symbols.resolveIdentity(root.Value, true); found && !symbol.isUnitName {
+			return "", nil
+		}
+		parts = append(parts, root.Value)
+		slices.Reverse(parts)
+		name = strings.Join(parts, ".")
+	default:
+		return "", nil
+	}
+	unit, active := a.importedUnitNamespace(name)
+	if !active {
+		return "", nil
+	}
+	a.semanticInfo.SetUnitReceiver(object, name)
+	return name, unit
+}

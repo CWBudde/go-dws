@@ -136,10 +136,8 @@ func (a *Analyzer) indexedCompatibilityReceiver(call *ast.MethodCallExpression) 
 // isNamespaceReceiver mirrors the receivers analyzeMethodCallExpression
 // resolves as namespaces before analyzing them as expressions.
 func (a *Analyzer) isNamespaceReceiver(object ast.Expression) bool {
-	if name, ok := object.(*ast.Identifier); ok {
-		if _, imported := a.importedUnitNamespace(name.Value); imported {
-			return true
-		}
+	if _, unit := a.unitReceiver(object); unit != nil {
+		return true
 	}
 	return a.isJSONNamespace(object) || a.isDefaultNamespace(object)
 }

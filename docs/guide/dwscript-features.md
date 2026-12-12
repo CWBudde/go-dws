@@ -880,7 +880,13 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 - Unit file lookup prefers exact spelling within each extension and accepts mixed
   case. A missing dependency points to its name in the importing unit. The compiler
   continues through the remaining imports so one run can report multiple missing units.
-- General namespaces and unit alias syntax remain incomplete.
+- A namespace unit such as `unit namespace Lib.All; uses Lib.Text, Lib.Math;`
+  makes its public dependencies visible to importers. Ordinary units keep those
+  dependencies private. An import of a deprecated unit produces a warning.
+- Dotted unit names can qualify calls. With both `Lib` and `Lib.Text` imported,
+  `Lib.Text.FormatValue()` selects the routine in `Lib.Text`. A local variable
+  named `Lib` takes precedence. Classes can use a qualified ancestor name.
+- Explicit `uses MyUnit as MU` aliases remain incomplete.
 
 ---
 

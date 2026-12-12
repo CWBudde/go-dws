@@ -27,6 +27,11 @@ func (e *Evaluator) resolveParentClass(
 	}
 
 	name := node.Parent.Value
+	if info := e.SemanticInfo(); info != nil {
+		if resolved, ok := info.GetResolvedType(node.Parent).(*types.ClassType); ok {
+			name = resolved.Name
+		}
+	}
 	parent := e.typeSystem.LookupClass(name)
 	if parent == nil {
 		// The parent may be named through an alias (`type TMyControl =

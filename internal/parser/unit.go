@@ -32,6 +32,11 @@ func (p *Parser) parseUnit() *ast.UnitDeclaration {
 		BaseNode: ast.BaseNode{Token: p.cursor.Current()}, // 'unit' token
 	}
 
+	if p.cursor.Peek(1).Type == lexer.NAMESPACE {
+		p.nextToken()
+		unitDecl.IsNamespace = true
+	}
+
 	// Expect unit name
 	if !p.expectIdentifier() {
 		return nil
@@ -42,12 +47,7 @@ func (p *Parser) parseUnit() *ast.UnitDeclaration {
 		return nil
 	}
 
-	// Expect semicolon after unit name. A missing one is an ordinary error
-	// upstream: the sections are still read (end_implementation2).
-	// expectPeek consumes the semicolon when it is there and records the error
-	// when it is not; either way the next token begins the sections.
-	p.expectPeek(lexer.SEMICOLON)
-	p.nextToken()
+	p.parseUnitHeaderEnd(unitDecl)
 
 	// Parse interface section (optional but common)
 	if p.curTokenIs(lexer.INTERFACE) {
@@ -110,6 +110,24 @@ func (p *Parser) parseUnit() *ast.UnitDeclaration {
 	decl, _ := builder.Finish(unitDecl).(*ast.UnitDeclaration)
 
 	return decl
+}
+
+// parseUnitHeaderEnd accepts deprecated on either side of the header semicolon.
+// A missing semicolon is recoverable so the following sections can still be read.
+func (p *Parser) parseUnitHeaderEnd(unit *ast.UnitDeclaration) {
+	if p.cursor.Peek(1).Type != lexer.DEPRECATED {
+		p.expectPeek(lexer.SEMICOLON)
+	}
+	if p.cursor.Peek(1).Type == lexer.DEPRECATED {
+		p.nextToken()
+		unit.IsDeprecated = true
+		if p.cursor.Peek(1).Type == lexer.STRING {
+			p.nextToken()
+			unit.DeprecatedMessage = p.cursor.Current().Literal
+		}
+		p.expectPeek(lexer.SEMICOLON)
+	}
+	p.nextToken()
 }
 
 // parseUsesClause parses a uses statement.
