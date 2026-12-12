@@ -184,7 +184,7 @@ func (c *ClassInfoValue) ReadClassProperty(name string, executor func(propInfo a
 	}
 	// Look up property in hierarchy
 	propInfo := c.ClassInfo.lookupProperty(name)
-	if propInfo == nil || !propInfo.IsClassProperty {
+	if propInfo == nil || (!propInfo.IsClassProperty && !propInfo.ClassReader) {
 		return nil, false
 	}
 	return executor(propInfo), true
@@ -225,7 +225,7 @@ func (c *ClassInfoValue) WriteClassProperty(name string, value Value, executor f
 		return nil, false
 	}
 	propInfo, ok := propDesc.Impl.(*types.PropertyInfo)
-	if !ok || !propInfo.IsClassProperty {
+	if !ok || (!propInfo.IsClassProperty && !propInfo.ClassWriter) {
 		return nil, false
 	}
 	// Check if property is writable

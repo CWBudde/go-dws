@@ -286,6 +286,16 @@ func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext)
 			return classVarValue
 		}
 
+		if result, found := classMetaVal.ReadClassProperty(node.Value, func(info any) Value {
+			prop, ok := unwrapPropertyInfo(info)
+			if !ok {
+				return e.newError(node, "invalid class property descriptor")
+			}
+			return e.evalClassPropertyRead(classMetaVal.GetClassInfo(), prop, node, ctx)
+		}); found {
+			return result
+		}
+
 		// A sibling class method invoked by bare name inside a class method body
 		// (`SayHello;` inside `Hello`): auto-invoke if parameterless, else pointer.
 		// Dispatch is virtual on the bound class-meta.

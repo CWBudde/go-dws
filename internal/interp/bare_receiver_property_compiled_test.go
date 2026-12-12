@@ -76,3 +76,76 @@ begin PrintLn('index'); Result := 7; end;
 (Make()).Items[Next()].Prop := 42;
 `), "receiver\nindex\n7\n42\n")
 }
+
+func TestClassStorage_Fixtures(t *testing.T) {
+	for _, name := range []string{"class_const_as_prop", "class_var_as_prop", "class_property"} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(fixturesRoot, "SimpleScripts", name+".pas")
+			result, detail := runFixtureTest(path, false, fixtureconfig.HintsLevel("SimpleScripts"))
+			if result != testResultPassed {
+				t.Fatalf("%v: %s", result, detail)
+			}
+		})
+	}
+}
+
+func TestClassStorage_DeclaringClass(t *testing.T) {
+	assertOutput(t, runQuickwinScript(t, `
+type TBase = class
+ class var Store: Integer;
+ property P: Integer read Store write Store;
+end;
+type TChild = class(TBase)
+ class var Store: Integer;
+end;
+var obj := TChild.Create;
+TChild.Store := 12;
+TChild.P := 42;
+PrintLn(TBase.Store);
+PrintLn(obj.P);
+obj.P := 8;
+PrintLn(TBase.P);
+PrintLn(TChild.Store);
+`), "42\n42\n8\n12\n")
+}
+
+func TestClassStorage_MixedAccessors(t *testing.T) {
+	const prefix = `
+type TBase = class
+ class var Store: Integer;
+ Field: Integer;
+ property A: Integer read Store write Field;
+ property B: Integer read Field write Store;
+end;`
+	assertOutput(t, runQuickwinScript(t, prefix+`
+var obj := TBase.Create;
+TBase.B := 42;
+obj.A := 7;
+PrintLn(TBase.A);
+PrintLn(obj.B);
+`), "42\n7\n")
+	for _, stmt := range []string{"TBase.A := 7;", "PrintLn(TBase.B);"} {
+		assertCompileError(t, prefix+stmt, "Object reference needed")
+	}
+}
+
+func TestClassStorage_CaptureClassSetterReceiver(t *testing.T) {
+	assertOutput(t, runQuickwinScript(t, `
+type TBase = class
+ class procedure SetValue(v: Integer); virtual; begin PrintLn(v); end;
+ property P: Integer write SetValue;
+end;
+var obj := TBase.Create;
+function Next: Integer;
+begin PrintLn('rhs'); Result := 7; end;
+function Pick: TBase;
+begin PrintLn('receiver'); Result := obj; end;
+Pick().P := Next();
+obj := nil;
+try
+ obj.P := Next();
+except
+ PrintLn('nil');
+end;
+`), "receiver\nrhs\n7\nnil\n")
+}

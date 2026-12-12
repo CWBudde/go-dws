@@ -983,3 +983,37 @@ and `just fixture-update` changed only the three affected floors. That gives
 1,688/1,795 in scope and 1,688/2,014 across the full scored corpus.
 
 The full Go suite, targeted vet and race checks, and changed-line lint passed.
+
+## Class storage, property recovery and casts
+
+- §4.4 `property_write5` retains the receiver before a dangling dot.
+  A write-only property used as the receiver of another statement target
+  stops at the dot or bracket. Ordinary reads retain the write-only error.
+  At EOF the missing-name diagnostic uses the last token. The controls
+  also cover a semicolon, a comment before the dot and a right-hand read.
+- `property_error1` anchors a missing writer at its identifier.
+  `property_read3` retains the name of a field whose type failed to resolve.
+  This distinguishes an incompatible reader from an absent field and avoids
+  treating a failed declaration as a write-only property.
+- `cast_string` and `cast_base_type` diagnose invalid scalar conversions at
+  the operand and preserve the target type during recovery. Casting Variant
+  to a record stops compilation. The builtin compatibility table now expects
+  the Integer-from-String error. Numeric formatting with `String` remains
+  available, as required by the Go interpreter tests.
+- §5.2c `class_const_as_prop`, `class_var_as_prop` and `class_property`
+  resolve the getter and setter independently. Shared storage uses its
+  declaring class. Virtual accessors keep the dynamic receiver. A nil
+  class-method setter receiver fails before evaluating the right-hand
+  side. The instance-property test now accepts a class variable as backing
+  storage. Controls cover mixed accessors, shadowed storage, inherited
+  instance fields and unimplemented forwarded setters.
+
+Both fixture runners agreed twice on the same 99 failures across all 41
+in-scope suites. The two CLI reports matched byte for byte. Five new passes
+in FailureScripts (472/529) and three in SimpleScripts (412/443) raised the
+totals to 1,696/1,795 in scope and 1,696/2,014 across the full scored corpus.
+No passes were lost. Only these two floors changed in `just fixture-update`.
+
+The generated visitor explicitly skips the invalid expression's recovery
+receiver. The full Go suite, targeted vet and race checks, and changed-line
+lint passed.

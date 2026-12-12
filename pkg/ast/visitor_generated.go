@@ -797,7 +797,7 @@ func walkInterfaceMethodDecl(n *InterfaceMethodDecl, v Visitor) {
 
 // walkInvalidExpression walks an InvalidExpression node
 func walkInvalidExpression(n *InvalidExpression, v Visitor) {
-	// No children to walk
+	// MemberReceiver skipped (ast:"skip" tag)
 }
 
 // walkInvalidTypeExpression walks an InvalidTypeExpression node

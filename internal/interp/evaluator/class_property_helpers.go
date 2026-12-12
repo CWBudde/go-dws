@@ -17,6 +17,16 @@ func (e *Evaluator) evalClassPropertyRead(
 		return e.newError(node, "indexed class property '%s' requires index arguments", propInfo.Name)
 	}
 
+	if propInfo.ReadStorage == types.PropStorageClassVar || propInfo.ReadStorage == types.PropStorageConstant {
+		owner := e.typeSystem.LookupClass(propInfo.ReadOwner)
+		if owner == nil {
+			return e.newError(node, "property reader owner '%s' not found", propInfo.ReadOwner)
+		}
+		return e.evalInheritedPropertyStorage(nil, owner, propInfo, node)
+	}
+	if propInfo.ClassReader && propInfo.ReadKind == types.PropAccessMethod && !propInfo.IsClassProperty {
+		return e.callClassAccessor(classInfo, propInfo.ReadOwner, propInfo.ReadSpec, nil, node, ctx)
+	}
 	switch propInfo.ReadKind {
 	case types.PropAccessField:
 		if classVarValue, _ := classInfo.LookupClassVar(propInfo.ReadSpec); classVarValue != nil {
@@ -99,8 +109,17 @@ func (e *Evaluator) evalClassPropertyWrite(
 		return value
 	}
 
+	if propInfo.ClassWriter && propInfo.WriteKind == types.PropAccessMethod && !propInfo.IsClassProperty {
+		return e.callClassAccessor(classInfo, propInfo.WriteOwner, propInfo.WriteSpec, []Value{value}, node, ctx)
+	}
 	switch propInfo.WriteKind {
 	case types.PropAccessField:
+		if propInfo.WriteOwner != "" {
+			classInfo = e.typeSystem.LookupClass(propInfo.WriteOwner)
+			if classInfo == nil {
+				return e.newError(node, "property writer owner '%s' not found", propInfo.WriteOwner)
+			}
+		}
 		if e.setClassVarValue(classInfo, propInfo.WriteSpec, value) {
 			return value
 		}
@@ -303,4 +322,27 @@ func classInfoHierarchy(classInfo runtime.IClassInfo) []runtime.IClassInfo {
 		hierarchy = append(hierarchy, reversed[idx])
 	}
 	return hierarchy
+}
+
+// callClassAccessor selects the original virtual slot and retains the dynamic
+// metaclass for Self and implicit property reads in the accessor body.
+func (e *Evaluator) callClassAccessor(class runtime.IClassInfo, ownerName, name string, args []Value, node ast.Node, ctx *ExecutionContext) Value {
+	owner := e.typeSystem.LookupClass(ownerName)
+	if owner == nil {
+		return e.newError(node, "property accessor owner '%s' not found", ownerName)
+	}
+	method := owner.LookupClassMethod(name)
+	if method == nil {
+		return e.newError(node, "class property accessor '%s' not found", name)
+	}
+	method = inheritedPropertyGetter(owner, class, method)
+	value, err := e.typeSystem.CreateClassValue(class.GetName())
+	if err != nil {
+		return e.newError(node, "%s", err)
+	}
+	meta, ok := value.(ClassMetaValue)
+	if !ok {
+		return e.newError(node, "property accessor requires a class receiver")
+	}
+	return e.executeClassMethodDirect(meta, method, args, node, ctx)
 }

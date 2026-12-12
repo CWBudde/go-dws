@@ -605,6 +605,10 @@ failed property reads, right-hand sides, and compound operations skip the write.
 - ✅ Simple properties (field/method-backed)
 - ✅ Read-only, write-only
 - ✅ Auto-properties (a bare `property Alpha: Integer;` gets a synthesized `FAlpha`)
+- An ordinary property can read a class constant, use a class variable or
+  invoke a class method. The getter and setter are checked independently.
+  An instance field still needs an object. Class storage belongs to its
+  declaring class, while virtual class accessors dispatch on the receiver.
 - ✅ Property inheritance
 - Checked reads of reintroduced properties accept empty parentheses in
   `obj.Prop()`, `Prop()` and `inherited Prop()`. For an indexed property,
@@ -1127,6 +1131,10 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 - `StringReplace(s, old, new)` - Replace substring
 - `Format(fmt, args)` - String formatting
 - `IntToStr(i)`, `FloatToStr(f)`, `BoolToStr(b)` - Type to string
+- Use `StrToInt`, `StrToFloat` and `StrToBool` to parse strings. A direct
+  cast from String to those scalar types is a compile error. go-dws retains
+  `String(42)` and `String(3.14)` for numeric formatting. Use `BoolToStr`
+  for Boolean values.
 - `StrToInt(s)`, `StrToFloat(s)`, `StrToBool(s)` - String to type
 - `Chr(i)`, `Ord(c)` - Char/ASCII conversion
 - `StringOfChar(c, count)` - Repeat character

@@ -840,13 +840,17 @@ func (p *Parser) parseMemberAccess(left ast.Expression) ast.Expression {
 		// Upstream reports this from ReadSymbolMemberExpr via AddCompilerStop
 		// (dwsCompiler.pas), which raises ECompileError and abandons the
 		// compilation, so nothing after the dot is compiled or tokenized.
-		p.recordStop(NewParserError(p.cursor.Current().Pos, p.cursor.Current().Length(), "Name expected", ErrExpectedIdent))
+		anchor := p.anchorFor(memberToken)
+		p.recordStop(NewParserError(anchor.Pos, anchor.Length(), "Name expected", ErrExpectedIdent))
 		p.synchronize([]lexer.TokenType{lexer.SEMICOLON, lexer.END, lexer.EOF})
+		var receiver *ast.MemberAccessExpression
+		if member, ok := left.(*ast.MemberAccessExpression); ok {
+			receiver = member
+		}
 		return builder.Finish(&ast.InvalidExpression{
-			BaseNode: ast.BaseNode{
-				Token: dotToken,
-			},
-			Reason: "name expected after dot",
+			BaseNode:       ast.BaseNode{Token: dotToken},
+			MemberReceiver: receiver,
+			Reason:         "name expected after dot",
 		}).(ast.Expression)
 	}
 

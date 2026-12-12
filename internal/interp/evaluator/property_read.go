@@ -59,6 +59,12 @@ func (e *Evaluator) executePropertyRead(obj Value, propInfo any, node ast.Node, 
 		return e.newError(node, "cannot read property from non-object value")
 	}
 
+	if pInfo.ClassReader && !pInfo.IsClassProperty {
+		if class := e.classInfoForMethodSelf(obj); class != nil {
+			return e.evalClassPropertyRead(class, pInfo, node, ctx)
+		}
+	}
+
 	// Get property context for circular reference tracking
 	propCtx := ctx.PropContext()
 
@@ -200,6 +206,12 @@ func readRecordTypePropertyValue(recordType *RecordTypeValue, propInfo *types.Re
 // executeFieldBackedPropertyRead handles PropAccessField property reads.
 // At runtime, checks in order: class vars → constants → fields → methods
 func (e *Evaluator) executeFieldBackedPropertyRead(obj Value, objVal ObjectValue, pInfo *types.PropertyInfo, node ast.Node, ctx *ExecutionContext) Value {
+	// A selected field may shadow class storage with the same spelling.
+	if pInfo.ReadStorage == types.PropStorageField {
+		if value := getFieldWithStaticClass(objVal, pInfo.ReadSpec, pInfo.ReadOwner); value != nil {
+			return value
+		}
+	}
 	// 1. Try as a class variable (case-insensitive)
 	if classVarValue, found := objVal.GetClassVar(pInfo.ReadSpec); found {
 		return classVarValue

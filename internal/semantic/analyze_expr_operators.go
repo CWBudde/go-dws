@@ -175,13 +175,16 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 					a.addStructuredError(NewClassMethodOrConstructorExpectedError(identifier.Pos()))
 					return nil
 				}
-				for class := a.currentClass; class != nil; class = class.Parent {
-					for propName, propInfo := range class.Properties {
-						if ident.Equal(propName, identifier.Value) && !propInfo.IsClassProperty {
-							a.addStructuredError(NewObjectReferenceNeededError(identifier.Token.Pos))
-							return nil
-						}
+				if prop, ok := a.currentClass.GetProperty(identifier.Value); ok {
+					if !prop.ClassReader {
+						a.addStructuredError(NewObjectReferenceNeededError(identifier.Token.Pos))
+						return nil
 					}
+					if prop.ReadKind == types.PropAccessNone {
+						a.addStructuredError(NewWriteOnlyPropertyError(identifier.Token.Pos, identifier.Value))
+						return nil
+					}
+					return prop.Type
 				}
 			}
 

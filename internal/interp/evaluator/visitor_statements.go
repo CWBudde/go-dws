@@ -553,6 +553,9 @@ func (e *Evaluator) VisitAssignmentStatement(node *ast.AssignmentStatement, ctx 
 			// Pattern: Read current value → apply operation → write back
 			return e.evalCompoundMemberAssignment(target, node, ctx)
 		}
+		if result, handled := e.evalClassSetterAssignment(target, node, ctx); handled {
+			return result
+		}
 
 		value := e.Eval(node.Value, ctx)
 		if isError(value) {

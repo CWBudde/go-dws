@@ -140,7 +140,7 @@ end;`,
 type TTest = class
 	property Name: String read FName;
 end;`,
-			expectedError: "read specifier 'FName' not found",
+			expectedError: `Field/method "FName" not found`,
 		},
 		{
 			name: "write field not found",
@@ -148,7 +148,7 @@ end;`,
 type TTest = class
 	property Name: String write FName;
 end;`,
-			expectedError: "write specifier 'FName' not found",
+			expectedError: `Field/method "FName" not found`,
 		},
 		{
 			name: "read method not found",
@@ -156,7 +156,7 @@ end;`,
 type TTest = class
 	property Count: Integer read GetCount;
 end;`,
-			expectedError: "read specifier 'GetCount' not found",
+			expectedError: `Field/method "GetCount" not found`,
 		},
 		{
 			name: "write method not found",
@@ -164,7 +164,7 @@ end;`,
 type TTest = class
 	property Count: Integer write SetCount;
 end;`,
-			expectedError: "write specifier 'SetCount' not found",
+			expectedError: `Field/method "SetCount" not found`,
 		},
 		{
 			name: "read field type mismatch",
@@ -652,7 +652,7 @@ type TTest = class
 	class var FCount: Integer;
 	property Count: Integer read FCount;
 end;`,
-			expectedError: "read specifier 'FCount' not found",
+			expectError: false,
 		},
 		{
 			// DWScript permits an instance property to be backed by a class

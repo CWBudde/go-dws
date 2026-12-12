@@ -52,7 +52,7 @@ func (e *Evaluator) executePropertyWrite(obj Value, propInfo any, value Value, n
 	// same meaning as through the metaclass: it is backed by class vars and its
 	// accessor expression sees class state, not instance state. Delegate to the
 	// class-property path so both spellings share one implementation.
-	if pInfo.IsClassProperty {
+	if pInfo.IsClassProperty || pInfo.ClassWriter {
 		if classInfo := e.classInfoForMethodSelf(obj); classInfo != nil {
 			return e.evalClassPropertyWrite(classInfo, pInfo, value, node, ctx)
 		}

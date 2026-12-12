@@ -441,9 +441,11 @@ type PropertyInfo struct {
 	Type           Type
 	// ReadOwner names the class that declares the resolved reader, including forwarding.
 	ReadOwner string
-	ReadSpec  string
-	WriteSpec string
-	Name      string
+	// WriteOwner names the declaring class of a class variable or setter.
+	WriteOwner string
+	ReadSpec   string
+	WriteSpec  string
+	Name       string
 	// ExternalName, when set by an `external 'name'` clause, replaces the
 	// declared name when the object is serialized.
 	ExternalName string
@@ -472,6 +474,10 @@ type PropertyInfo struct {
 	IsDeprecated    bool
 	IsDefault       bool
 	IsClassProperty bool
+	// ClassReader and ClassWriter describe access through a metaclass independently.
+	// An ordinary property can mix shared storage with an instance accessor.
+	ClassReader bool
+	ClassWriter bool
 	// IsReintroduce allows legacy empty brackets before reading this property.
 	IsReintroduce bool
 }

@@ -723,10 +723,17 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 		a.addIdentifierCaseHint(expr.Member, propInfo.Name)
 		a.warnDeprecatedPropertyUsage(propInfo, expr.Member.Token.Pos)
 		if propInfo.ReadKind == types.PropAccessNone {
+			if pos, ok := writeContinuation(a.statementTarget, expr); ok && !propInfo.IsIndexed {
+				// A failed reader declaration is distinct from a write-only property.
+				if propInfo.WriteKind == types.PropAccessNone {
+					return nil
+				}
+				a.addPunctuationStop(pos, "Constant expression expected")
+			}
 			a.addStructuredError(NewWriteOnlyPropertyError(expr.Member.Token.Pos, expr.Member.Value))
 			return nil
 		}
-		if isMetaclass && !propInfo.IsClassProperty {
+		if isMetaclass && !propInfo.ClassReader {
 			switch propInfo.ReadKind {
 			case types.PropAccessField, types.PropAccessExpression, types.PropAccessBuiltin:
 				a.addStructuredError(NewObjectReferenceNeededError(expr.Member.Token.Pos))

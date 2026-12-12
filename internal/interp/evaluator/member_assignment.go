@@ -387,3 +387,32 @@ func (e *Evaluator) evaluateMemberAssignmentContainer(target ast.Expression, ctx
 	}
 	return e.Eval(target, ctx), nil, nil
 }
+
+// evalClassSetterAssignment captures the class receiver before its argument.
+// Calling a class setter through nil fails before the RHS can have effects.
+func (e *Evaluator) evalClassSetterAssignment(target *ast.MemberAccessExpression, stmt *ast.AssignmentStatement, ctx *ExecutionContext) (Value, bool) {
+	if target.Member == nil {
+		return nil, false
+	}
+	class := e.indexedPropertyReceiverClass(target.Object, ctx)
+	prop, ok := class.GetProperty(target.Member.Value)
+	if !ok || !prop.ClassWriter || prop.IsIndexed || prop.WriteKind != types.PropAccessMethod || prop.IsClassProperty {
+		return nil, false
+	}
+	receiver := e.Eval(target.Object, ctx)
+	if isError(receiver) || ctx.Exception() != nil {
+		return receiver, true
+	}
+	receiver = e.normalizeMemberReceiver(receiver, target.Object, stmt, ctx)
+	if isError(receiver) || ctx.Exception() != nil {
+		return receiver, true
+	}
+	if receiver == nil || runtime.KindOf(receiver) == runtime.KindNil {
+		return e.newError(target.Member, "Object not instantiated"), true
+	}
+	value := e.Eval(stmt.Value, ctx)
+	if isError(value) || ctx.Exception() != nil {
+		return value, true
+	}
+	return e.assignResolvedMember(target, value, stmt, receiver, nil, ctx), true
+}

@@ -8,36 +8,35 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Check the stop in `property_write5` (4.4).** The parser reports a missing
-   member after the final dot. Upstream stops at the dot itself when a
-   write-only property supplies the receiver of another assignment target.
-   Keep the missing-name error for readable receivers.
-2. **Trace class storage through properties (5.2c).** Compare
-   `class_const_as_prop` and `class_var_as_prop` with `class_property`.
-   Distinguish storage on the declaring class from an instance field and
-   preserve virtual method dispatch.
+1. **Close the five-pass gap in FailureScripts (4.4).** Start with
+   `property_error11` and `external_property`. Both have short diagnostic
+   lists and precise declaration anchors. Then check `property_error2`,
+   `property_unused` and `func_toomanyargs` against the existing controls.
+2. **Register the Memory test host (5.2d).** Share the fixture environment
+   across both runners. Verify `external` before tackling object cleanup and
+   constructor exceptions. Keep Delphi leak counters outside the Go gate.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,688 of 1,795** scored in-scope fixtures, with 107 failures
+Both runners agree on **1,696 of 1,795** scored in-scope fixtures, with 99 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 231 new passes since the trailing comma fix and no lost passes.
+found 239 new passes since the trailing comma fix and no lost passes.
 The combined pass rate has reached 90%. Three suites remain below 90% individually.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 467 / 529 | 10 | 62 |
+| FailureScripts | 472 / 529 | 5 | 57 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | Memory | 7 / 13 | 5 | 6 |
 | ArrayPass | 115 / 115 | 0 | 0 |
-| SimpleScripts | 409 / 443 | 0 | 34 |
+| SimpleScripts | 412 / 443 | 0 | 31 |
 
 LambdaFail is the only `*Fail` suite with failures (4.5). It needs all
-five remaining cases for 90%. Across all categories that means **20
+five remaining cases for 90%. Across all categories that means **15
 additional stable passes** in the right suites. Exact diagnostic parity
 remains a separate goal.
 
-Of **67** compile-only failures, 5 differ by one line and 4 produce no diagnostics.
+Of **62** compile-only failures, 3 differ by one line and 4 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -413,16 +412,27 @@ parameters and helper names used as types.
 - [x] Diagnose procedural type calls and empty casts (`func_ptr2`, `invalid_cast` through
   `invalid_cast3`), invalid constant types (`const_3`) and invalid `old` operands (`contracts_old`).
 - [x] Match `class_var_dyn1`/`2`, `external3`, `sealed`, `string_set`, `method1` and `method_implem7`.
-- [ ] Check `cast_string` alongside `cast_base_type`. The upstream String cast accepts
-  String and Variant. Existing go-dws tests also require Integer and Float conversion
-  in [typecast_test.go](internal/interp/typecast_test.go). Establish which conversions
-  to retain before changing `isValidCast`.
+- [x] [Match `cast_string` and `cast_base_type`](docs/history/progress-log-2026-12.md#class-storage-property-recovery-and-casts).
+  Keep Integer and Float formatting through `String` and recover the target type
+  after a scalar cast error. Stop on a Variant-to-record cast.
 - [x] Check local delegate usage. An initializer and an explicit routine address
   count as references. Preserve the hint for an unused uninitialized pointer.
 - [ ] ⏸️ `func_ptr_local` expects only a local delegate rejection at 12:23.
   [Existing closure support](docs/decisions/known-divergences.md#supported-extensions)
   requires the assignment to work. Revisit if closure policy changes.
-- [ ] Stop at a write-only property followed by `.` or `[` in `property_write5`.
+- [x] [Stop at a write-only receiver](docs/history/progress-log-2026-12.md#class-storage-property-recovery-and-casts)
+  before `.` or `[` in a statement target (`property_write5`). Preserve the original
+  accessor diagnostics in `property_error1` and `property_read3`.
+- [ ] Report both property name collisions with a class constant and class
+  variable before the missing colon in `property_error11`.
+- [ ] Validate external property declarations at the directive
+  (`external_property`). Check for a missing type and excess parameters.
+- [ ] Recover after a nonconstant index directive in `property_error2` and
+  check the indexed getter and setter kinds independently.
+- [ ] Check unused default and named property instructions in `property_unused`.
+  Preserve the field control and both unimplemented method errors.
+- [ ] Check arity and overload ordering for `IntToBin` and `StrToInt` in
+  `func_toomanyargs`. Keep the other three call diagnostics unchanged.
 - [x] Reject inline and out-of-line bodies for abstract methods
   ([`method_implem8`](docs/history/progress-log-2026-12.md#inline-fields-abstract-methods-and-conversion-addresses)).
   Check `empty` bodies and preserve concrete overloads and overrides.
@@ -501,7 +511,7 @@ Both runners pass all 115 fixtures. [Grouped assignment targets and indexed
 getters](docs/history/progress-log-2026-12.md#property-writers-and-grouped-receivers)
 close `array_properties2`. See also [array appends and helper receivers](docs/history/progress-log-2026-12.md#array-appends-and-helper-receivers).
 
-### 5.2c SimpleScripts — 34 failures
+### 5.2c SimpleScripts — 31 failures
 
 - [x] Preserve the blank line in `print_multi_args` and allow `Index` as a loop variable
   in `static_class_array`.
@@ -515,9 +525,10 @@ close `array_properties2`. See also [array appends and helper receivers](docs/hi
 - [x] [Preserve constructor receivers](docs/history/progress-log-2026-12.md#ordinal-values-fields-and-constructor-receivers)
   in `virtual_constructor` and `virtual_constructor2`. Accept `nil_meta_parameter` (5.2b).
 - [x] Assign fields and properties through a grouped cast in `property_of_as` (5.2b).
-- [ ] **Properties.** Check class storage in `class_const_as_prop`,
-  `class_var_as_prop` and `class_property`. Check receiver and name lookup in `property_sub_default`, `method_with_name_of_prop`
-  and `var_param_rec_method`.
+- [x] [Resolve class storage and virtual accessors](docs/history/progress-log-2026-12.md#class-storage-property-recovery-and-casts)
+  in `class_const_as_prop`, `class_var_as_prop` and `class_property`.
+- [ ] **Properties.** Check receiver and name lookup in `property_sub_default`,
+  `method_with_name_of_prop` and `var_param_rec_method`.
 - [x] Preserve the bound receiver when assigning a parameterless method to a
   callable property (`func_ptr_field_no_param`). Invoke factories exactly once.
 - [ ] **Callable values.** Investigate invocation before member access or argument

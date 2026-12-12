@@ -20,7 +20,10 @@ func (a *Analyzer) analyzeStatement(stmt ast.Statement) {
 	if stmt == nil {
 		return
 	}
-	a.markStatementLeadingNameWritten(stmt)
+	previous := a.statementTarget
+	a.statementTarget = statementTarget(stmt)
+	defer func() { a.statementTarget = previous }()
+	a.markStatementLeadingNameWritten(a.statementTarget)
 
 	switch s := stmt.(type) {
 	case *ast.VarDeclStatement:
@@ -30,6 +33,11 @@ func (a *Analyzer) analyzeStatement(stmt ast.Statement) {
 	case *ast.AssignmentStatement:
 		a.analyzeAssignment(s)
 	case *ast.ExpressionStatement:
+		if invalid, ok := s.Expression.(*ast.InvalidExpression); ok && invalid.MemberReceiver != nil {
+			// Resolve the prefix before accepting the parser's missing-name stop.
+			a.analyzeExpression(invalid.MemberReceiver)
+			return
+		}
 		if debugBreak, ok := s.Expression.(*ast.DebugBreakExpression); ok {
 			a.analyzeDebugBreak(debugBreak, true)
 			return
@@ -536,7 +544,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 			for class := a.currentClass; class != nil; class = class.Parent {
 				for propName, propInfo := range class.Properties {
 					if ident.Equal(propName, target.Value) {
-						if a.inClassMethod && !propInfo.IsClassProperty {
+						if a.inClassMethod && !propInfo.ClassWriter {
 							a.addStructuredError(NewObjectReferenceNeededError(target.Token.Pos))
 							return
 						}
@@ -747,7 +755,8 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 						a.reportUnconsumedPropertyValue(stmt)
 						return
 					}
-					if isMetaclass && !propInfo.IsClassProperty {
+					sharedField := propInfo.ClassWriter && propInfo.WriteKind == types.PropAccessField
+					if isMetaclass && !propInfo.IsClassProperty && !sharedField {
 						switch propInfo.WriteKind {
 						case types.PropAccessField:
 							// ReadProperty has consumed the assignment operator at this check.
@@ -757,7 +766,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 							a.addStructuredError(NewObjectReferenceNeededError(target.Member.Token.Pos))
 							return
 						case types.PropAccessMethod:
-							if propInfo.WriteSpec != "" && classType.ClassMethodFlags != nil && classType.ClassMethodFlags[ident.Normalize(propInfo.WriteSpec)] {
+							if propInfo.ClassWriter {
 								if a.rejectBareTypeValue(stmt, isCompound) {
 									return
 								}
@@ -771,7 +780,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 								a.addForwardMethodNotImplementedIfForwarded(classType, propInfo.WriteSpec)
 								return
 							}
-							if propInfo.WriteSpec != "" && (classType.ClassMethodFlags == nil || !classType.ClassMethodFlags[ident.Normalize(propInfo.WriteSpec)]) {
+							if propInfo.WriteSpec != "" {
 								a.addStructuredError(NewPropertyWriteShouldBeStaticMethodError(target.Member.Token.Pos))
 								a.addStructuredError(NewClassMethodOrConstructorExpectedError(target.Member.Token.Pos))
 								a.addForwardMethodNotImplementedIfForwarded(classType, propInfo.WriteSpec)

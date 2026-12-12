@@ -1,6 +1,46 @@
 package semantic
 
-import "github.com/cwbudde/go-dws/pkg/ast"
+import (
+	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/token"
+)
+
+func statementTarget(stmt ast.Statement) ast.Expression {
+	switch s := stmt.(type) {
+	case *ast.AssignmentStatement:
+		return s.Target
+	case *ast.ExpressionStatement:
+		return s.Expression
+	default:
+		return nil
+	}
+}
+
+// ReadPropertyWriteExpr requires a readable receiver before consuming the
+// next dot or bracket. Only follow the statement's target, never arguments,
+// index values or an assignment's right side.
+func writeContinuation(target ast.Expression, member *ast.MemberAccessExpression) (token.Position, bool) {
+	for {
+		var receiver ast.Expression
+		var pos token.Position
+		switch n := target.(type) {
+		case *ast.InvalidExpression:
+			return n.Token.Pos, n.MemberReceiver == member
+		case *ast.MemberAccessExpression:
+			receiver, pos = n.Object, n.Token.Pos
+		case *ast.MethodCallExpression:
+			receiver, pos = n.Object, n.Token.Pos
+		case *ast.IndexExpression:
+			receiver, pos = n.Left, n.Token.Pos
+		default:
+			return token.Position{}, false
+		}
+		if receiver == member {
+			return pos, true
+		}
+		target = receiver
+	}
+}
 
 // containsParserRecovery reports whether expr holds an *ast.InvalidExpression, the
 // placeholder the parser leaves where it reported "Expression expected", or a call

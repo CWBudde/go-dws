@@ -76,7 +76,9 @@ type Analyzer struct {
 
 	// mainStatement is the top-level main-program statement being analyzed, if any;
 	// see reportUnconsumedPropertyValue.
-	mainStatement       ast.Statement
+	mainStatement ast.Statement
+	// statementTarget bounds the member chain read in write context.
+	statementTarget     ast.Expression
 	caseHintIdentifiers map[*ast.Identifier]bool
 	currentSelfType     types.Type
 	forwardMethodNames  map[string]string

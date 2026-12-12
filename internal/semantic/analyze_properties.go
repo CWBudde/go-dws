@@ -189,6 +189,8 @@ func (a *Analyzer) analyzePropertyDecl(prop *ast.PropertyDecl, classType *types.
 		IsIndexed:         isIndexed,
 		IsDefault:         prop.IsDefault,
 		IsClassProperty:   prop.IsClassProperty,
+		ClassReader:       prop.IsClassProperty,
+		ClassWriter:       prop.IsClassProperty,
 		IsReintroduce:     prop.IsReintroduce,
 		ExternalName:      prop.ExternalName,
 		DeprecatedMessage: prop.DeprecatedMessage,
@@ -341,42 +343,35 @@ func (a *Analyzer) validateReadSpec(prop *ast.PropertyDecl, classType *types.Cla
 			propInfo.ReadExpr = referenced.ReadExpr
 			propInfo.ReadOwner = referenced.ReadOwner
 			propInfo.ReadStorage = referenced.ReadStorage
+			propInfo.ClassReader = referenced.ClassReader
 			return
 		}
 
 		// Check class-level members first: class vars, then constants, then instance fields
 
-		// 1. Check if it's a class variable (only for class properties)
-		// GetClassVar walks the inheritance chain: a subclass property may be
-		// backed by a class var declared on an ancestor.
-		if fieldType, found := classType.GetClassVar(readSpecName); found {
-			fieldOwner := a.getClassVarOwner(classType, readSpecName)
-			if fieldOwner != nil {
-				visibility, hasVisibility := fieldOwner.ClassVarVisibility[pkgident.Normalize(readSpecName)]
-				if hasVisibility && !a.checkVisibility(fieldOwner, visibility, readSpecName, "class variable") {
-					a.addStructuredError(NewPropertyDeclarationError(ident.Token.Pos,
-						fmt.Sprintf(`Field/method "%s" not found`, readSpecName)))
-					return
-				}
-			}
-			// Only class properties can read from class variables
-			if propInfo.IsClassProperty {
-				if !propType.Equals(fieldType) {
-					a.reportPropertyAccessorTypeMismatch(prop, classType, readSpecName, false)
-					return
-				}
-				if propInfo.IsIndexed {
-					a.addStructuredError(NewGenericError(ident.Token.Pos, "Function expected"))
-					return
-				}
-				a.recordClassFieldUsage(classType, readSpecName)
-				propInfo.ReadOwner = fieldOwner.Name
-				propInfo.ReadStorage = types.PropStorageClassVar
-				propInfo.ReadKind = types.PropAccessField
-				propInfo.ReadSpec = readSpecName
+		// 1. A class variable can back either kind of property.
+		if fieldType, fieldOwner := propertyClassVariable(classType, readSpecName); fieldOwner != nil {
+			visibility, hasVisibility := fieldOwner.ClassVarVisibility[pkgident.Normalize(readSpecName)]
+			if hasVisibility && !a.checkVisibility(fieldOwner, visibility, readSpecName, "class variable") {
+				a.addStructuredError(NewPropertyDeclarationError(ident.Token.Pos,
+					fmt.Sprintf(`Field/method "%s" not found`, readSpecName)))
 				return
 			}
-			// Instance property cannot read from class variable - skip this match
+			if !propType.Equals(fieldType) {
+				a.reportPropertyAccessorTypeMismatch(prop, classType, readSpecName, false)
+				return
+			}
+			if propInfo.IsIndexed {
+				a.addStructuredError(NewGenericError(ident.Token.Pos, "Function expected"))
+				return
+			}
+			a.recordClassFieldUsage(classType, readSpecName)
+			propInfo.ReadOwner = fieldOwner.Name
+			propInfo.ClassReader = true
+			propInfo.ReadStorage = types.PropStorageClassVar
+			propInfo.ReadKind = types.PropAccessField
+			propInfo.ReadSpec = readSpecName
+			return
 		}
 
 		// 2. Check if it's a constant
@@ -390,6 +385,7 @@ func (a *Analyzer) validateReadSpec(prop *ast.PropertyDecl, classType *types.Cla
 				return
 			}
 			propInfo.ReadOwner = a.getConstantOwner(classType, readSpecName).Name
+			propInfo.ClassReader = true
 			propInfo.ReadStorage = types.PropStorageConstant
 			propInfo.ReadKind = types.PropAccessField // Constants are treated like fields
 			propInfo.ReadSpec = readSpecName
@@ -450,8 +446,9 @@ func (a *Analyzer) validateReadSpec(prop *ast.PropertyDecl, classType *types.Cla
 		// If method, verify method exists with correct signature
 		if methodType, found := classType.GetMethod(pkgident.Normalize(readSpecName)); found {
 			// Validate the selected signature, not a different same-named overload.
-			owner := propertyReadMethodOwner(classType, readSpecName, methodType)
+			owner := propertyMethodOwner(classType, readSpecName, methodType)
 			propInfo.ReadOwner = owner.Name
+			propInfo.ClassReader = owner.ClassMethodFlags[pkgident.Normalize(readSpecName)]
 			if propInfo.IsClassProperty {
 				isClassMethod := owner.ClassMethodFlags[pkgident.Normalize(readSpecName)]
 				if !isClassMethod {
@@ -486,8 +483,11 @@ func (a *Analyzer) validateReadSpec(prop *ast.PropertyDecl, classType *types.Cla
 		}
 
 		// Neither field nor method found
-		a.addStructuredError(NewPropertyDeclarationError(prop.Token.Pos,
-			"property '"+propName+"' read specifier '"+readSpecName+"' not found in class '"+classType.Name+"'"))
+		if declared := classType.FieldDeclNames[pkgident.Normalize(readSpecName)]; declared != "" {
+			a.reportPropertyAccessorTypeMismatch(prop, classType, declared, false)
+			return
+		}
+		a.addStructuredError(NewPropertyDeclarationError(ident.Pos(), fmt.Sprintf(`Field/method "%s" not found`, readSpecName)))
 		return
 	}
 
@@ -580,36 +580,25 @@ func (a *Analyzer) validateWriteSpec(prop *ast.PropertyDecl, classType *types.Cl
 		propInfo.WriteKind = referenced.WriteKind
 		propInfo.WriteSpec = referenced.WriteSpec
 		propInfo.WriteExpr = referenced.WriteExpr
+		propInfo.ClassWriter = referenced.ClassWriter
+		propInfo.WriteOwner = referenced.WriteOwner
 		a.copyPropertyWriterSignature(propInfo, referenced)
 		return
 	}
 
-	// Check if it's a field (instance or class field)
-	// For class properties, look in ClassVars; for instance properties, look in Fields
-	var fieldType types.Type
-	var found bool
-
-	if propInfo.IsClassProperty {
-		// Class property must use class variable
-		// GetClassVar walks the inheritance chain (see validateReadSpec).
-		fieldType, found = classType.GetClassVar(writeSpecName)
-		if found {
-			fieldOwner := a.getClassVarOwner(classType, writeSpecName)
-			if fieldOwner != nil {
-				visibility, hasVisibility := fieldOwner.ClassVarVisibility[pkgident.Normalize(writeSpecName)]
-				if hasVisibility && !a.checkVisibility(fieldOwner, visibility, writeSpecName, "class variable") {
-					a.addStructuredError(NewPropertyDeclarationError(prop.Token.Pos,
-						fmt.Sprintf(`Field/method "%s" not found`, writeSpecName)))
-					return
-				}
-			}
-		}
-		if found && !propType.Equals(fieldType) {
-			a.reportPropertyAccessorTypeMismatch(prop, classType, writeSpecName, true)
+	// A writer can target a class variable even when its reader needs an object.
+	fieldType, fieldOwner := propertyClassVariable(classType, writeSpecName)
+	found := fieldOwner != nil
+	if found {
+		propInfo.WriteOwner = fieldOwner.Name
+		propInfo.ClassWriter = true
+		visibility, hasVisibility := fieldOwner.ClassVarVisibility[pkgident.Normalize(writeSpecName)]
+		if hasVisibility && !a.checkVisibility(fieldOwner, visibility, writeSpecName, "class variable") {
+			a.addStructuredError(NewPropertyDeclarationError(prop.Token.Pos,
+				fmt.Sprintf(`Field/method "%s" not found`, writeSpecName)))
 			return
 		}
-	} else {
-		// Instance property can only use instance field
+	} else if !propInfo.IsClassProperty {
 		fieldType, found = classType.GetField(pkgident.Normalize(writeSpecName))
 		if found {
 			fieldOwner := a.getFieldOwner(classType, writeSpecName)
@@ -626,13 +615,13 @@ func (a *Analyzer) validateWriteSpec(prop *ast.PropertyDecl, classType *types.Cl
 				}
 			}
 		}
-		if found && !propType.Equals(fieldType) {
-			a.reportPropertyAccessorTypeMismatch(prop, classType, writeSpecName, true)
-			return
-		}
 	}
 
 	if found {
+		if !propType.Equals(fieldType) {
+			a.reportPropertyAccessorTypeMismatch(prop, classType, writeSpecName, true)
+			return
+		}
 		// The backing field is referenced by this accessor; mark it used
 		// so it is not flagged as an unused private field.
 		a.recordClassFieldUsage(a.getFieldOwner(classType, writeSpecName), writeSpecName)
@@ -658,10 +647,11 @@ func (a *Analyzer) validateWriteSpec(prop *ast.PropertyDecl, classType *types.Cl
 
 	// If method, verify method exists with correct signature
 	if methodType, found := classType.GetMethod(pkgident.Normalize(writeSpecName)); found {
-		// For class properties, verify the method is a class method
+		owner := propertyMethodOwner(classType, writeSpecName, methodType)
+		propInfo.WriteOwner = owner.Name
+		propInfo.ClassWriter = owner.ClassMethodFlags[pkgident.Normalize(writeSpecName)]
 		if propInfo.IsClassProperty {
-			isClassMethod := classType.ClassMethodFlags != nil && classType.ClassMethodFlags[pkgident.Normalize(writeSpecName)]
-			if !isClassMethod {
+			if !propInfo.ClassWriter {
 				a.addStructuredError(NewClassMethodOrConstructorExpectedError(ident.Token.Pos))
 				return
 			}
@@ -693,8 +683,7 @@ func (a *Analyzer) validateWriteSpec(prop *ast.PropertyDecl, classType *types.Cl
 	}
 
 	// Neither field nor method found
-	a.addStructuredError(NewPropertyDeclarationError(prop.Token.Pos,
-		"property '"+propName+"' write specifier '"+writeSpecName+"' not found in class '"+classType.Name+"'"))
+	a.addStructuredError(NewPropertyDeclarationError(ident.Pos(), fmt.Sprintf(`Field/method "%s" not found`, writeSpecName)))
 }
 
 // validateWriteExprSpec validates an expression-based write specifier (a
@@ -838,9 +827,9 @@ func (a *Analyzer) getConstantType(classType *types.ClassType, constantName stri
 	return nil, false
 }
 
-// propertyReadMethodOwner locates the class whose method signature was selected
+// propertyMethodOwner locates the class whose method signature was selected
 // by GetMethod. Other surviving overloads must not contribute its class flags.
-func propertyReadMethodOwner(class *types.ClassType, name string, signature *types.FunctionType) *types.ClassType {
+func propertyMethodOwner(class *types.ClassType, name string, signature *types.FunctionType) *types.ClassType {
 	for current := class; current != nil; current = current.Parent {
 		if current.Methods[pkgident.Normalize(name)] == signature {
 			return current
@@ -875,4 +864,21 @@ func (a *Analyzer) analyzePropertyDefault(prop *ast.PropertyDecl, info *types.Pr
 	}
 	info.DefaultValue = value
 	info.HasDefaultValue = true
+}
+
+// propertyClassVariable stops at a nearer instance field that hides an
+// ancestor's class variable. Both accessors must select the same storage.
+func propertyClassVariable(class *types.ClassType, name string) (types.Type, *types.ClassType) {
+	key := pkgident.Normalize(name)
+	for current := class; current != nil; current = current.Parent {
+		if typ, ok := current.ClassVars[key]; ok {
+			return typ, current
+		}
+		for field := range current.Fields {
+			if pkgident.Equal(field, name) {
+				return nil, nil
+			}
+		}
+	}
+	return nil, nil
 }

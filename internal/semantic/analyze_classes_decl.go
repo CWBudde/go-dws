@@ -742,6 +742,9 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 				typeName := getTypeExpressionName(field.Type)
 				resolvedType, err := a.resolveTypeExpression(field.Type)
 				if err != nil {
+					// Keep the declaration for accessor diagnostics even when
+					// the field has no usable type.
+					classType.SetFieldDeclPosition(originalFieldName, field.Pos())
 					if name := fieldTypeName(field.Type); name != nil {
 						a.addStructuredError(NewUnknownNameError(name.Pos(), name.Name))
 					} else {

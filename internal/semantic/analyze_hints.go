@@ -230,17 +230,8 @@ func qualifiedSymbolName(sym *Symbol, written string) string {
 //
 // A variable handed on as another routine's `var` argument is recorded by
 // markVarArgumentWritten instead, from the call analyzer.
-func (a *Analyzer) markStatementLeadingNameWritten(stmt ast.Statement) {
-	if a == nil || a.symbols == nil {
-		return
-	}
-	var leading ast.Expression
-	switch s := stmt.(type) {
-	case *ast.AssignmentStatement:
-		leading = s.Target
-	case *ast.ExpressionStatement:
-		leading = s.Expression
-	default:
+func (a *Analyzer) markStatementLeadingNameWritten(leading ast.Expression) {
+	if a == nil || a.symbols == nil || leading == nil {
 		return
 	}
 	name := leadingIdentifier(leading)

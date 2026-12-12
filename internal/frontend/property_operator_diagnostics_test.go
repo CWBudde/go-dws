@@ -10,7 +10,7 @@ import (
 
 func TestCompile_PropertyOperatorDiagnostics(t *testing.T) {
 	for _, fixture := range []string{
-		"FailureScripts/property_error3", "FailureScripts/property_error4",
+		"FailureScripts/property_error1", "FailureScripts/property_read3", "FailureScripts/property_write5", "FailureScripts/property_error3", "FailureScripts/property_error4",
 		"FailureScripts/class_operator3", "OperatorOverloadFail/operator_overload1",
 		"OperatorOverloadFail/operator_overload5", "OperatorOverloadFail/operator_overload6",
 	} {
@@ -151,4 +151,21 @@ func TestCompile_OperatorLocalScope(t *testing.T) {
 	assertDiagnostics(t, prefix+decl+"begin\n"+decl+decl+"end;", "<test>", []string{
 		`Syntax Error: An overload already exists for this operator and types [line: 5, column: 1]`,
 	})
+}
+
+func TestCompile_WriteOnlyContinuation(t *testing.T) {
+	const prefix = "type T = class F: Integer; property W: Integer write F; property R: Integer read F; end;\nvar O := new T;\n"
+	for _, tt := range []struct{ name, body, want string }{
+		{"incomplete", "O.W.", "Constant expression expected [line: 3, column: 4]"},
+		{"readable EOF", "O.R.", "Name expected [line: 3, column: 4]"},
+		{"readable token", "O.R.;", "Name expected [line: 3, column: 5]"},
+		{"target", "O.W {skip}.Next := Missing; Later;", "Constant expression expected [line: 3, column: 11]"},
+		{"index", "O.W[Missing] := 2; Later;", "Constant expression expected [line: 3, column: 4]"},
+		{"value", "PrintLn(O.W);", "Cannot read a write only property [line: 3, column: 11]"},
+		{"assignment", "O.W := O.W;", "Cannot read a write only property [line: 3, column: 10]"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assertDiagnostics(t, prefix+tt.body, "<test>", []string{"Syntax Error: " + tt.want})
+		})
+	}
 }

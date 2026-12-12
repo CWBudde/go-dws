@@ -323,10 +323,9 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 		classInfo.SetExternalClass(true, node.ExternalName)
 	}
 
-	if concrete, ok := classInfo.(*runtime.ClassInfo); ok {
-		if resolved, ok := e.resolvedSemanticType(node).(*types.ClassType); ok {
-			concrete.SetResolvedType(resolved)
-		}
+	resolvedClass, checkedClass := e.resolvedSemanticType(node).(*types.ClassType)
+	if concrete, ok := classInfo.(*runtime.ClassInfo); ok && checkedClass {
+		concrete.SetResolvedType(resolvedClass)
 	}
 
 	// Setup temporary environment for nested class context
@@ -517,6 +516,19 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 		propInfo := e.convertPropertyDecl(classInfo, propDecl, ctx)
 		if propInfo == nil {
 			return e.newError(propDecl, "failed to add property '%s' to class '%s'", propDecl.Name.Value, className)
+		}
+		// Keep the declaration selected during checking. A scalar property
+		// can use class storage on just one side, even without a class directive.
+		if checked, ok := resolvedClass.GetProperty(propInfo.Name); ok && !propInfo.IsIndexed {
+			propInfo.ClassReader, propInfo.ClassWriter = checked.ClassReader, checked.ClassWriter
+			propInfo.ReadOwner, propInfo.WriteOwner = checked.ReadOwner, checked.WriteOwner
+			propInfo.ReadStorage = checked.ReadStorage
+			if checked.ClassReader {
+				propInfo.ReadKind = checked.ReadKind
+			}
+			if checked.ClassWriter {
+				propInfo.WriteKind = checked.WriteKind
+			}
 		}
 		classInfo.SetPropertyInfo(propDecl.Name.Value, propInfo)
 	}
