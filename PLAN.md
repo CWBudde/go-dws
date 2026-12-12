@@ -8,34 +8,36 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Check array append diagnostics (4.1).** `array_plus_assign` reports
-   unsupported operators for a mismatched element and array. Check the
-   operand types and keep the existing diagnostic for a procedure call.
-2. **Check a valueless array call in an assignment (4.1).** In
-   `array_assign_add`, preserve the argument error before the missing
-   expression diagnostic. Verify the anonymous record display name.
+1. **Consolidate indexed property reads (2.2).** Start with the shared
+   checks for `obj.Prop()[i]` and `Prop()[i]`. Keep receiver lookup separate
+   until the analyzer knows which declaration is visible. Preserve static
+   caller errors, local shadows and single evaluation.
+2. **Bring inherited reads through the same checks (2.2).** Preserve their
+   lexical owner, write-only recovery and diagnostic positions. Compare
+   failure names before changing property metadata or evaluator dispatch.
+   This work precedes the final ArrayPass case and both PropertyExpressionsFail cases.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,678 of 1,795** scored in-scope fixtures, with 117 failures
+Both runners agree on **1,684 of 1,795** scored in-scope fixtures, with 111 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 221 new passes since the trailing comma fix and no lost passes.
+found 227 new passes since the trailing comma fix and no lost passes.
 The combined pass rate has reached 90%. Four suites remain below 90% individually.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
-| FailureScripts | 465 / 529 | 12 | 64 |
+| FailureScripts | 467 / 529 | 10 | 62 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | Memory | 7 / 13 | 5 | 6 |
-| ArrayPass | 110 / 115 | 0 | 5 |
+| ArrayPass | 114 / 115 | 0 | 1 |
 | SimpleScripts | 408 / 443 | 0 | 35 |
 
 Two `*Fail` suites still have failures (4.5). PropertyExpressionsFail needs
 one of two remaining passes and LambdaFail needs all five to reach 90%.
-Across all categories that means **23 additional stable passes** in the
+Across all categories that means **21 additional stable passes** in the
 right suites. Exact diagnostic parity remains a separate goal.
 
-Of **71** compile-only failures, 5 differ by one line and 5 produce no diagnostics.
+Of **69** compile-only failures, 5 differ by one line and 5 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -309,8 +311,10 @@ resolution. No new per-context files in the analyzer or evaluator.
 - [ ] Execute checked reads from that binding. Remove `implicit_property_read.go`,
   `inherited_property_read.go` and `indexed_property_compat.go` after migrating callers.
   Preserve single receiver evaluation and the unchecked lookup fallback.
-- [ ] Replace the `"__helper_receiver:"+T` type-name channel with explicit receiver metadata.
-  Verify helper dispatch and shadowing independently.
+- [x] [Store the static helper receiver in semantic metadata](docs/history/progress-log-2026-12.md#array-appends-and-helper-receivers).
+  Bare and parenthesized calls preserve aliases. The evaluator no longer
+  decodes receiver types from annotation names. Strict helper shadowing,
+  overloads and the unchecked fallback retain their existing behavior.
 
 For each step compare the failure sets and run existing semantic and evaluator tests.
 Keep `property_reintroduce1`/`2`, `SimpleScripts/property_reintroduce` and
@@ -387,19 +391,12 @@ DWScript reports something; go-dws compiles clean or says something else. Mostly
 single-fixture work; the per-suite list is in
 [`fail-suite-audit-2026-09.md`](docs/architecture/fail-suite-audit-2026-09.md).
 
-### 4.1 Array diagnostics
+### 4.1 Array diagnostics — completed 2026-12-12
 
-- [x] Distinguish dynamic `const array of Variant` parameters from open `array of const`
-  for argument checks ([`open_array2`](testdata/fixtures/FailureScripts/open_array2.txt),
-  [semantic control](internal/semantic/call_argument_diagnostics_test.go)).
-- [ ] In `array_plus_assign`, report an incompatible parameter at `+=` for
-  both a String and an array of String appended to an Integer array.
-  Keep the third diagnostic for a valueless operand.
-- [ ] In `array_assign_add`, report the anonymous record parameter mismatch
-  at 7:12 and the missing expression at 7:14.
-- [ ] Refactor the representation separately. Carry open-array intent in the signature
-  and remove the declared-name comparison in `isOpenArrayOfConstParam`. Keep both
-  call behaviors unchanged. Invalid declaration sites in `open_array` belong to 2.3.
+[Append diagnostics and open-array signatures](docs/history/progress-log-2026-12.md#array-appends-and-helper-receivers)
+now pass both runners. The analyzer distinguishes a literal `array of const`
+parameter from a `const` dynamic Variant array without reading diagnostic names.
+The `open_array` and `open_array2` controls still pass.
 
 ### 4.2 Call and builtin checks — S each
 
@@ -513,13 +510,15 @@ Both runners pass all 49 scored drivers. Two remain skipped. The
 [December log](docs/history/progress-log-2026-12.md#unit-dependency-cycles-and-helper-lookup)
 records the final ten cases and repeat checks.
 
-### 5.2b ArrayPass — five failures
+### 5.2b ArrayPass — one failure
 
 - [x] Compare nil and routine identity for `in` in `array_in_func_ptr` and `array_in_func_ptr2`.
 - [x] Convert Variant inputs before modifying a Float array (`array_insert_var_in_float`).
 - [x] Respect declared bounds and starting positions in `array_index_of` and `array_index_of_static`.
-- [ ] Separate parsing in `array_add_subclass` from type compatibility in
-  `array_assign_subclass`, `dynamic_array_assign` and callback typing in `array_map`.
+- [x] [Resolve named metaclass values](docs/history/progress-log-2026-12.md#array-appends-and-helper-receivers)
+  in `array_add_subclass` and accept descendant arrays in `array_assign_subclass`.
+- [x] Convert ordinal elements in `dynamic_array_assign` and select the
+  Integer overload of `Sqr` for `array_map`.
 - [x] Support enum dimensions in inline and named arrays (`array_static_enum_index`, `SimpleScripts/const_array4`).
 - [x] Check class reference elements against the metaclass bound in
   `array_of_metaclass` and accept `nil` in `SimpleScripts/nil_meta_parameter`.

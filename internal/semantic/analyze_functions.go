@@ -116,8 +116,9 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 	varParams := make([]bool, 0, len(decl.Parameters))
 	constParams := make([]bool, 0, len(decl.Parameters))
 	strictParams := make([]bool, 0, len(decl.Parameters))
+	var openArrayParams []bool
 
-	for _, param := range decl.Parameters {
+	for i, param := range decl.Parameters {
 		// Validate that lazy, var, and const are mutually exclusive
 		exclusiveCount := 0
 		if param.IsLazy {
@@ -157,6 +158,15 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 				getTypeExpressionName(param.Type), decl.Name.Value, err)
 			return nil, nil, false
 		}
+		// Open arrays and named aliases can resolve to the same type.
+		// Capture the declaration before normalizing const Variant arrays.
+		openArray := declaresArrayOfConst(param.Type)
+		if openArray {
+			if openArrayParams == nil {
+				openArrayParams = make([]bool, len(decl.Parameters))
+			}
+			openArrayParams[i] = true
+		}
 		if param.IsConst {
 			if arrayType, ok := paramType.(*types.ArrayType); ok && arrayType.ElementType == types.VARIANT {
 				paramType = types.ARRAY_OF_CONST
@@ -164,7 +174,7 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 		}
 
 		defaultValue := a.analyzeParameterDefault(param, paramType)
-		if !param.IsConst && declaresArrayOfConst(param.Type) {
+		if !param.IsConst && openArray {
 			pos := param.Type.Pos()
 			if array, ok := param.Type.(*ast.ArrayTypeNode); ok {
 				pos = array.ElementType.Pos()
@@ -223,6 +233,7 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 	funcType.IsDestructor = decl.IsDestructor
 	funcType.ParamTypeNames = paramTypeNames
 	funcType.StrictParams = strictParams
+	funcType.OpenArrayParams = openArrayParams
 
 	// Register function/overload with position info for error messages
 	// `forward` is meaningless on an external routine (the host implements it),

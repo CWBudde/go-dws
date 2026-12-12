@@ -31,6 +31,9 @@ func semanticTypeNameForDiagnostic(t types.Type) string {
 	if t.Equals(types.VOID) {
 		return "void"
 	}
+	if record, ok := t.(*types.RecordType); ok && record.Name == "" {
+		return "anonymous record"
+	}
 	switch fn := types.GetUnderlyingType(t).(type) {
 	case *types.FunctionPointerType:
 		return semanticFunctionPointerName(fn)
@@ -87,8 +90,7 @@ func (a *Analyzer) checkOpenArrayStorage(expr ast.TypeExpression) {
 // `array of const` (not a `const` parameter of type `array of Variant`, which
 // shares the analyzer's type but is a dynamic array).
 func isOpenArrayOfConstParam(fn *types.FunctionType, index int) bool {
-	return isArrayOfConstType(fn.Parameters[index]) &&
-		semanticFunctionParamTypeName(fn, index, fn.Parameters[index]) == "array of const"
+	return index >= 0 && index < len(fn.OpenArrayParams) && fn.OpenArrayParams[index]
 }
 
 func semanticFunctionParamTypeName(fn *types.FunctionType, index int, fallback types.Type) string {
@@ -410,6 +412,21 @@ func (a *Analyzer) analyzeArrayMemberAccess(expr *ast.MemberAccessExpression, ar
 	return nil
 }
 
+// checkArrayAppend checks both the single element and sequence forms of
+// Add, Push and +=. An array can itself be one element of a nested array.
+func (a *Analyzer) checkArrayAppend(array *types.ArrayType, value types.Type, pos token.Position) bool {
+	if array.ElementType == nil || value == nil || a.canAssign(value, array.ElementType) {
+		return true
+	}
+	if seq, ok := types.GetUnderlyingType(value).(*types.ArrayType); ok {
+		if seq.IsStatic() && seq.Size() == 0 || a.canAssign(seq.ElementType, array.ElementType) {
+			return true
+		}
+	}
+	a.addParameterTypeExpectedAt(pos, array.ElementType, value)
+	return false
+}
+
 func (a *Analyzer) analyzeArrayMethodCall(expr *ast.MethodCallExpression, arrayType *types.ArrayType) types.Type {
 	if expr == nil || expr.Method == nil {
 		return nil
@@ -447,24 +464,7 @@ func (a *Analyzer) analyzeArrayMethodCall(expr *ast.MethodCallExpression, arrayT
 				}
 			}
 			argType := a.analyzeExpressionWithExpectedType(arg, expected)
-			if argType == nil {
-				continue
-			}
-			if argArrayType, isArray := types.GetUnderlyingType(argType).(*types.ArrayType); isArray {
-				// The argument may be a single element (when elements are
-				// themselves arrays) or an array of elements to append.
-				if elementType != nil && a.canAssign(argType, elementType) {
-					continue
-				}
-				if argArrayType.ElementType != nil && elementType != nil && a.canAssign(argArrayType.ElementType, elementType) {
-					continue
-				}
-				a.addParameterTypeExpectedAt(arg.Pos(), elementType, argType)
-				continue
-			}
-			if elementType != nil && !a.canAssign(argType, elementType) {
-				a.addParameterTypeExpectedAt(arg.Pos(), elementType, argType)
-			}
+			a.checkArrayAppend(arrayType, argType, arg.Pos())
 		}
 		return types.VOID
 	case types.HelperArraySetLength:

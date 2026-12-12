@@ -311,7 +311,7 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 				a.addIdentifierCaseHint(identifier, declName)
 			}
 			// Check if builtin can be used as a function reference (for Map, Filter, etc.)
-			if funcPtrType := a.getBuiltinFunctionPointerType(identifier.Value); funcPtrType != nil {
+			if funcPtrType := a.builtinPointerForContext(identifier.Value, expected); funcPtrType != nil {
 				// Store the function pointer type in semantic info so the evaluator knows
 				// to create a FunctionPointerValue instead of auto-invoking
 				if a.semanticInfo != nil {
@@ -413,6 +413,22 @@ func (a *Analyzer) additionOperandType(operand ast.Expression, actual types.Type
 	return actual
 }
 
+// canWidenClassArray implements DWScript's directional element check for
+// dynamic class arrays in argument and coalescing contexts. This does not
+// change array identity or permit element conversions such as Integer to Float.
+func (a *Analyzer) canWidenClassArray(from, to types.Type) bool {
+	source, ok := types.GetUnderlyingType(from).(*types.ArrayType)
+	if !ok || !source.IsDynamic() {
+		return false
+	}
+	target, ok := types.GetUnderlyingType(to).(*types.ArrayType)
+	if !ok || !target.IsDynamic() {
+		return false
+	}
+	base, ok := types.GetUnderlyingType(target.ElementType).(*types.ClassType)
+	return ok && a.canAssignClass(source.ElementType, base)
+}
+
 // analyzeBinaryExpression analyzes a binary expression and returns its type
 func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Type {
 	operator := expr.Operator
@@ -455,17 +471,8 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 			return nil
 		}
 
-		// DWScript converts the right operand to the left operand's type.
-		// Dynamic arrays use their element's directional compatibility here,
-		// including a derived-class element assigned to its base-class slot.
-		if leftArray, ok := types.GetUnderlyingType(leftType).(*types.ArrayType); ok && leftArray.IsDynamic() {
-			if rightArray, ok := types.GetUnderlyingType(rightType).(*types.ArrayType); ok && rightArray.IsDynamic() {
-				leftClass, leftIsClass := types.GetUnderlyingType(leftArray.ElementType).(*types.ClassType)
-				rightClass, rightIsClass := types.GetUnderlyingType(rightArray.ElementType).(*types.ClassType)
-				if leftIsClass && rightIsClass && a.canAssignClass(rightClass, leftClass) {
-					return leftType
-				}
-			}
+		if a.canWidenClassArray(rightType, leftType) {
+			return leftType
 		}
 
 		// Class operands may widen to their nearest common ancestor.

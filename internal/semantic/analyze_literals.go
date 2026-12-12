@@ -162,6 +162,11 @@ func (a *Analyzer) analyzeArrayLiteral(lit *ast.ArrayLiteralExpression, expected
 				continue
 			}
 
+			// TAssignArrayConstantExpr also accepts an enum destination
+			// whose base type matches the constructor's integer elements.
+			if expectedArrayType.IsDynamic() && elemTypeUnderlying.TypeKind() == "ENUM" && types.GetUnderlyingType(elemType) == types.INTEGER {
+				continue
+			}
 			if !a.canAssign(elemType, expectedArrayType.ElementType) {
 				// nil would otherwise defer to the other elements' type and let
 				// the constructor pass the assignment check.

@@ -439,3 +439,18 @@ func TestSemanticInfo_PropertyBindingsIndependent(t *testing.T) {
 		}
 	}
 }
+
+func TestSemanticInfo_HelperReceiver(t *testing.T) {
+	var info SemanticInfo
+	member := &Identifier{Value: "ToUpper"}
+	alias := &types.TypeAlias{Name: "LabelText", AliasedType: types.STRING}
+	info.SetHelperReceiver(member, alias)
+	info.SetResolvedType(member, types.STRING)
+	if info.HelperReceiver(member) != alias || info.GetResolvedType(member) != types.STRING {
+		t.Fatal("helper receiver must keep its own identity")
+	}
+	info.Clear()
+	if info.HelperReceiver(member) != nil {
+		t.Fatal("Clear retained helper receiver")
+	}
+}

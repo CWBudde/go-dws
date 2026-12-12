@@ -1,6 +1,6 @@
 {
   "Algorithms": 53,
-  "ArrayPass": 110,
+  "ArrayPass": 114,
   "AssociativeFail": 4,
   "AssociativePass": 27,
   "AttributesFail": 2,
@@ -16,7 +16,7 @@
   "DelegateLib": 0,
   "EncodingLib": 12,
   "External": 0,
-  "FailureScripts": 465,
+  "FailureScripts": 467,
   "FunctionsByteBuffer": 19,
   "FunctionsDebug": 3,
   "FunctionsFile": 0,

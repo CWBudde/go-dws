@@ -282,7 +282,8 @@ func (a *Analyzer) isTypeMetaValueExpression(expr ast.Expression) bool {
 
 // isBareTypeValue reports whether expr is a bare non-class type name used where a value
 // is required (`v := TEnum`). DWScript reads such a name as the start of a cast and stops
-// with `"(" expected`. Class names are excluded: they are valid metaclass values.
+// with `"(" expected`. Both a class and a named `class of` type denote a class
+// reference in value position (ReadTypeExpr).
 //
 // Enum type names are registered as symbols (so High(TEnum) and TEnum.Value work), which
 // isTypeMetaValueExpression deliberately skips; they are recognised here by that
@@ -294,6 +295,9 @@ func (a *Analyzer) isBareTypeValue(expr ast.Expression) bool {
 	if a.isTypeMetaValueExpression(expr) {
 		if id, ok := expr.(*ast.Identifier); ok {
 			if typ, err := a.resolveType(id.Value); err == nil {
+				if _, ok := types.GetUnderlyingType(typ).(*types.ClassOfType); ok {
+					return false
+				}
 				if record, _ := recordReceiverType(typ); record != nil {
 					return false
 				}

@@ -17,7 +17,7 @@ func (a *Analyzer) argumentMatchesParameter(argType, paramType types.Type, stric
 	if strict {
 		return types.IsIdentical(argType, paramType)
 	}
-	return a.canAssign(argType, paramType)
+	return a.canAssign(argType, paramType) || a.canWidenClassArray(argType, paramType)
 }
 
 // addArgumentTypeError reports an argument that does not fit its parameter in

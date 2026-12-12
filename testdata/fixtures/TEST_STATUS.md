@@ -11,10 +11,10 @@
 |---|---|
 | Categories | 61 |
 | Fixtures (total) | 2041 |
-| Passed | 1678 |
-| Failed | 336 |
+| Passed | 1684 |
+| Failed | 330 |
 | Skipped (no applicable expectation) | 27 |
-| **Scored pass rate** | **83%** (1678/2014) |
+| **Scored pass rate** | **84%** (1684/2014) |
 
 ## Per-category
 
@@ -24,7 +24,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | Category | Total | Pass | Fail | Skip | Pass% |
 |---|---:|---:|---:|---:|---:|
 | Algorithms | 53 | 53 | 0 | 0 | 100% |
-| ArrayPass | 115 | 110 | 5 | 0 | 96% |
+| ArrayPass | 115 | 114 | 1 | 0 | 99% |
 | AssociativeFail | 4 | 4 | 0 | 0 | 100% |
 | AssociativePass | 27 | 27 | 0 | 0 | 100% |
 | AttributesFail | 2 | 2 | 0 | 0 | 100% |
@@ -40,7 +40,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | DelegateLib | 14 | 0 | 13 | 1 | 0% |
 | EncodingLib | 12 | 12 | 0 | 0 | 100% |
 | External | 1 | 0 | 0 | 1 | 0% |
-| FailureScripts | 542 | 465 | 64 | 13 | 88% |
+| FailureScripts | 542 | 467 | 62 | 13 | 88% |
 | FunctionsByteBuffer | 19 | 19 | 0 | 0 | 100% |
 | FunctionsDebug | 3 | 3 | 0 | 0 | 100% |
 | FunctionsFile | 15 | 0 | 15 | 0 | 0% |

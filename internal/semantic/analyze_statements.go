@@ -998,19 +998,8 @@ func (a *Analyzer) isCompoundOperatorValid(op lexer.TokenType, targetType, value
 	// Preserve dynamic array += append and its element compatibility checks.
 	if op == lexer.PLUS_ASSIGN {
 		if arrType, ok := types.GetUnderlyingType(targetType).(*types.ArrayType); ok && arrType.IsDynamic() {
-			if a.canAssign(valueType, targetType) {
-				return true, true
-			}
-			if arrType.ElementType != nil && a.canAssign(valueType, arrType.ElementType) {
-				return true, true
-			}
-			if valArr, isArr := types.GetUnderlyingType(valueType).(*types.ArrayType); isArr &&
-				valArr.ElementType != nil && arrType.ElementType != nil &&
-				a.canAssign(valArr.ElementType, arrType.ElementType) {
-				return true, true
-			}
-			a.addError("operator += not supported for type %s at %s", targetType.String(), pos.String())
-			return false, false
+			valid := a.checkArrayAppend(arrType, valueType, pos)
+			return valid, valid
 		}
 	}
 

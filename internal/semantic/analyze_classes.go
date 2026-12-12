@@ -555,10 +555,7 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 			// honors alias-specific (strict) helpers over the underlying
 			// type's helpers.
 			if a.semanticInfo != nil && expr.Member != nil {
-				a.semanticInfo.SetType(expr.Member, &ast.TypeAnnotation{
-					Token: expr.Member.Token,
-					Name:  "__helper_receiver:" + objectType.String(),
-				})
+				a.semanticInfo.SetHelperReceiver(expr.Member, objectType)
 			}
 			return a.analyzeBareHelperMethod(expr, objectType, helperMethod, expected)
 		}
@@ -628,10 +625,7 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 		// Record the receiver's static class so runtime helper dispatch binds
 		// helpers by the declared type (strict helper semantics).
 		if a.semanticInfo != nil && expr.Member != nil {
-			a.semanticInfo.SetType(expr.Member, &ast.TypeAnnotation{
-				Token: expr.Member.Token,
-				Name:  "__helper_receiver:" + helperLookupType.String(),
-			})
+			a.semanticInfo.SetHelperReceiver(expr.Member, helperLookupType)
 		}
 		return a.analyzeBareHelperMethod(expr, helperLookupType, helperMethod, expected)
 	}

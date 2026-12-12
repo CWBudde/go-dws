@@ -884,3 +884,44 @@ parser, generics, evaluator, semantic analysis, types, AST, embedding and
 printer packages. The interpreter's constructor, ordinal, class method,
 cast and readonly test selection passed under the race detector. Changed-line
 lint reported zero issues.
+
+## Array appends and helper receivers
+
+This closes §4.1. The two remaining append diagnostics now match DWScript.
+The array execution work in §5.2b leaves only `array_properties2` open.
+
+- `array_plus_assign` checks the same element and sequence forms as
+  `Add` and `Push`. Mismatches name the expected element and the actual
+  operand at `+=`. A procedure on the right keeps its no-result diagnostic.
+- `array_assign_add` reports the anonymous record argument mismatch first,
+  then `Expression expected` after the call. Tests cover assignment to a
+  scalar and an indexed slot and a user-defined function named `Add`.
+- Routine signatures retain the open-array parameter flag independently
+  of diagnostic spelling. Controls include forward declarations, aliases,
+  mixed signatures and deliberately changed display names.
+- A named metaclass in value position resolves to its bound class
+  (`array_add_subclass`). Dynamic arrays of descendants can satisfy a
+  base-class array parameter (`array_assign_subclass`). Existing strict
+  and by-reference checks remain in place.
+- `dynamic_array_assign` preserves enum identities and integer ordinals
+  in typed constructors. A sparse enum alias round trip checks both
+  directions. `array_map` selects the Integer signature for `Sqr` and
+  passes the mapped values to a second callback. Float input still
+  selects the Float signature.
+
+The independent helper receiver step of §2.2 now stores the receiver type
+on the member identifier in `ast.SemanticInfo`. Bare reads and explicit calls
+share the evaluator lookup. Tests check alias identity, separate result
+metadata and clearing. The pre-refactor report and two post-refactor reports
+matched byte for byte. Other helper overload annotations remain separate.
+
+The Go and CLI runners agreed on all 111 remaining failures and all 41
+in-scope floors. Six fixtures gained passes and none regressed. ArrayPass
+reached 114/115 and FailureScripts reached 467/529. The totals are
+1,684/1,795 in scope and 1,684/2,014 across the full scored corpus.
+
+The full Go suite passed. Vet and race checks passed for the builtin,
+frontend, parser, generics, evaluator, semantic, types, AST, embedding and
+printer packages. The interpreter's array, Sqr, enum, metaclass, helper
+and shadowing tests passed under the race detector. Changed-line lint
+reported zero issues.

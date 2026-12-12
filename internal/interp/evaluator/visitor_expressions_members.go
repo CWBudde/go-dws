@@ -1,8 +1,6 @@
 package evaluator
 
 import (
-	"strings"
-
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -216,18 +214,13 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 	// Alias/static-type helper binding: the analyzer records the receiver's
 	// static type when a helper resolved against it (strict helper semantics
 	// dispatch on the declared type, not the dynamic one).
-	if node.Member != nil && e.SemanticInfo() != nil && !isCurrentHelperMethod(ctx, memberName) {
-		if annot := e.SemanticInfo().GetType(node.Member); annot != nil && strings.HasPrefix(annot.Name, "__helper_receiver:") {
-			target := strings.TrimPrefix(annot.Name, "__helper_receiver:")
-			if helpersAny := e.typeSystem.LookupHelpers(ident.Normalize(target)); helpersAny != nil {
-				for _, helper := range e.orderedHelpersForLookup(ctx, helpersAny) {
-					if helperResult := e.findHelperMethodInHelper(helper, memberName); helperResult != nil {
-						if zeroArg := zeroArgHelperOverload(helperResult); zeroArg != nil && helperResult.BuiltinSpec == "" {
-							callResult := *helperResult
-							callResult.Method = zeroArg
-							return e.CallHelperMethod(&callResult, obj, []Value{}, node, ctx)
-						}
-					}
+	if !isCurrentHelperMethod(ctx, memberName) {
+		for _, helper := range e.staticReceiverHelpers(node.Member, ctx) {
+			if result := e.findHelperMethodInHelper(helper, memberName); result != nil {
+				if zeroArg := zeroArgHelperOverload(result); zeroArg != nil && result.BuiltinSpec == "" {
+					callResult := *result
+					callResult.Method = zeroArg
+					return e.CallHelperMethod(&callResult, obj, nil, node, ctx)
 				}
 			}
 		}

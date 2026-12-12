@@ -127,6 +127,21 @@ func (a *Analyzer) getBuiltinFunctionPointerType(name string) *types.FunctionPoi
 	return pointer
 }
 
+// builtinPointerForContext selects the integer Sqr overload when the
+// receiving signature supplies an integer parameter, including Array.Map.
+// The ordinary reference retains the floating-point signature.
+func (a *Analyzer) builtinPointerForContext(name string, expected types.Type) *types.FunctionPointerType {
+	if ident.Equal(name, "Sqr") {
+		target, ok := types.GetUnderlyingType(expected).(*types.FunctionPointerType)
+		if ok && len(target.Parameters) == 1 && types.GetUnderlyingType(target.Parameters[0]) == types.INTEGER {
+			pointer := types.NewFunctionPointerType([]types.Type{types.INTEGER}, types.INTEGER)
+			pointer.Name = a.builtinDeclarationName(name)
+			return pointer
+		}
+	}
+	return a.getBuiltinFunctionPointerType(name)
+}
+
 // builtinFunctionPointerSignature returns the callable signature of a bare builtin reference.
 func (a *Analyzer) builtinFunctionPointerSignature(name string) *types.FunctionPointerType {
 	switch ident.Normalize(name) {

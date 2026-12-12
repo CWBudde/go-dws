@@ -252,7 +252,7 @@ compiled type information.
 - Multi-dimensional arrays: `array[1..10, 1..10] of Integer`
 - Open array parameters: `procedure Foo(arr: array of Integer)`
 - Array constants: `[1, 2, 3]`
-- Array of const (variadic): `procedure Print(args: array of const)`
+- Array of const (variadic): `procedure Log(const args: array of const)`
 - Associative arrays (maps): `array[String] of Integer`
 
 #### go-dws Status
@@ -264,9 +264,22 @@ compiled type information.
   For example, `type Grid = array[TAxis, Boolean] of Integer;` accepts an
   enumeration `TAxis`. Index a value with `G[X, True]`. An unbounded key
   such as `String` must occupy its own bracket pair.
-- Open array parameters and `array of const` argument checks. An open array type
-  cannot serve as a variable or function result type.
+- An `array of const` parameter accepts a bracket literal such as
+  `[1, 'two']`. Use `const items: array of Variant` to accept a dynamic Variant
+  array. An open array type cannot serve as a variable or function result type.
+- A dynamic array of subclasses can be passed to a value parameter expecting
+  a dynamic array of the base class. The reverse direction is invalid.
+- Assigning `[1, 3]` to a dynamic enum array stores those ordinals as enum
+  values. Assigning a bracket literal of enum values to a dynamic Integer
+  array stores their ordinals. The conversion applies to array constructors.
+- For an Integer array `a`, `a.Map(Sqr)` produces an Integer array. The Float
+  overload is selected for Float elements.
 - ✅ Associative arrays (see [Associative Arrays / Dictionaries](#associative-arrays--dictionaries))
+
+Dynamic arrays accept a single element or a compatible sequence with
+`+=`, `Add` and `Push`. For example, `a += 1` followed by `a.Add([2, 3])`
+appends three integers. Use `Add` and `Push` as statements. Neither produces
+a value for an assignment.
 
 `IndexOf` uses declared indices for both its starting position and its result.
 For `array [3..5] of Integer`, the first element is at index 3. A start below
@@ -542,7 +555,9 @@ introduces a flag enumeration.
 Calling a constructor on an existing instance runs its body and returns
 the same instance. A virtual constructor dispatches through the runtime
 class. The compiler warns about instance calls outside constructors.
-A class reference such as `TClass` can also be stored in an array. Its
+A named metaclass type such as `type TRef = class of TItem` denotes its
+bound class when used as a value. For example, `var c := TRef` allows
+`c.Create()` to construct a TItem. An array can also store class references. Its
 elements can hold a compatible class or `nil`.
 
 A declaration such as `Count: Integer; readonly;` allows initialization

@@ -44,6 +44,12 @@ func (a *Analyzer) analyzeCallableValue(value ast.Expression, expected types.Typ
 		}
 	}
 	actual := a.analyzeExpressionWithExpectedType(value, expected)
+	if actual == types.VOID && a.rejectArrayStatementValue(value) {
+		if expected != nil {
+			return expected
+		}
+		return types.VARIANT
+	}
 	// Member analysis may already have invoked a method. Only storage reads or
 	// annotated method references supply an original callable here.
 	if a.isAssignmentCallableReference(value) {
@@ -271,4 +277,22 @@ func (a *Analyzer) analyzeCompoundAssignmentExpression(value ast.Expression, tar
 // a named routine needs a compatible pointer context to remain a reference.
 func (a *Analyzer) assignmentAcceptsCallableReference(actual, expected types.Type, namedRoutine bool) bool {
 	return a.canAssign(actual, expected) && (types.IsPointerType(expected) || !namedRoutine)
+}
+
+// rejectArrayStatementValue follows ReadTerm for array pseudo-methods
+// without a result. An ordinary procedure call keeps its own diagnostics.
+func (a *Analyzer) rejectArrayStatementValue(value ast.Expression) bool {
+	call, ok := value.(*ast.MethodCallExpression)
+	if !ok || call.Method == nil {
+		return false
+	}
+	receiver := a.semanticInfo.GetResolvedType(call.Object)
+	if _, array := types.GetUnderlyingType(receiver).(*types.ArrayType); !array {
+		return false
+	}
+	if _, builtin := types.LookupBuiltinHelper("array", call.Method.Value); !builtin {
+		return false
+	}
+	a.addStructuredError(NewGenericError(call.End(), "Expression expected"))
+	return true
 }

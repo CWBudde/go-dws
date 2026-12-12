@@ -36,7 +36,11 @@ type FunctionType struct {
 	VarParams      []bool
 	ConstParams    []bool
 	StrictParams   []bool
-	IsVariadic     bool
+	// OpenArrayParams records literal array-of-const parameters. It is nil
+	// when none are declared. Const arrays of Variant share the same element
+	// representation but accept dynamic arrays at call sites.
+	OpenArrayParams []bool
+	IsVariadic      bool
 }
 
 // String returns a string representation of the function type.

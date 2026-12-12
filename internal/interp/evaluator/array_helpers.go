@@ -501,6 +501,15 @@ func (e *Evaluator) coerceSingleElement(val Value, valueTypes []types.Type, idx 
 		return val, nil
 	}
 
+	// Store the destination representation, so indexing an enum array
+	// retains its member names and indexing an Integer array yields numbers.
+	if enum, ok := targetType.(*types.EnumType); ok && valType == types.INTEGER {
+		return e.castToEnum(val, enum, enum.Name), nil
+	}
+	if enum, ok := val.(*runtime.EnumValue); ok && targetType == types.INTEGER {
+		return &runtime.IntegerValue{Value: int64(enum.OrdinalValue)}, nil
+	}
+
 	// Handle numeric promotion (Integer → Float)
 	if targetType.Equals(types.FLOAT) && valType.Equals(types.INTEGER) {
 		return e.castToFloat(val), nil

@@ -1009,7 +1009,7 @@ func (a *Analyzer) getHelpersForType(typ types.Type) []*types.HelperType {
 	}
 
 	// For enum types, also include generic enum helpers
-	if _, isEnum := typ.(*types.EnumType); isEnum {
+	if _, isEnum := types.GetUnderlyingType(typ).(*types.EnumType); isEnum {
 		enumHelpers := a.helpers["enum"]
 		if enumHelpers != nil {
 			// Combine type-specific helpers with generic enum helpers

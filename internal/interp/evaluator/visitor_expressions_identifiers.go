@@ -99,6 +99,10 @@ func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext)
 			return e.finishImplicitCallableRead(actualVal, node, ctx, implicitCall)
 		}
 
+		if meta, ok := val.(*runtime.TypeMetaValue); ok {
+			return e.readTypeIdentifier(node, meta)
+		}
+
 		// Variable found - return the value directly
 		// All value types (primitives, arrays, objects, records) can be returned as-is
 		return e.finishImplicitCallableRead(val, node, ctx, implicitCall)
@@ -422,10 +426,10 @@ func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext)
 				return &aliasValue
 			}
 		}
-		return &runtime.TypeMetaValue{
+		return e.readTypeIdentifier(node, &runtime.TypeMetaValue{
 			TypeInfo: resolvedType,
 			TypeName: resolvedType.String(),
-		}
+		})
 	}
 
 	// Helper method invoked by bare name on the implicit Self inside a helper
@@ -654,4 +658,14 @@ func (e *Evaluator) finishImplicitCallableRead(value Value, node ast.Expression,
 		return value
 	}
 	return e.executeFunctionPointerDirect(value, nil, node, ctx)
+}
+
+// readTypeIdentifier mirrors ReadTypeExpr. A named class-of type denotes
+// its bound class in a value context. Resolve it on use so forward declarations
+// can be completed between the type declaration and its first access.
+func (e *Evaluator) readTypeIdentifier(node *ast.Identifier, meta *runtime.TypeMetaValue) Value {
+	if ref, ok := types.GetUnderlyingType(meta.TypeInfo).(*types.ClassOfType); ok && ref.ClassType != nil {
+		return e.makeClassValue(node, ref.ClassType.Name)
+	}
+	return meta
 }

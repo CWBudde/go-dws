@@ -795,6 +795,20 @@ func (e *Evaluator) dispatchEnumTypeMetaMethod(obj Value, normalizedMethod, meth
 	}
 }
 
+// staticReceiverHelpers looks up helpers using the receiver chosen by
+// semantic analysis. Unchecked calls fall back to ordinary value lookup.
+func (e *Evaluator) staticReceiverHelpers(member *ast.Identifier, ctx *ExecutionContext) []HelperInfo {
+	info := e.SemanticInfo()
+	if member == nil || info == nil {
+		return nil
+	}
+	receiver := info.HelperReceiver(member)
+	if receiver == nil {
+		return nil
+	}
+	return e.orderedHelpersForLookup(ctx, e.typeSystem.LookupHelpers(ident.Normalize(receiver.String())))
+}
+
 // dispatchHelperMethod handles method calls via helper methods (type extensions).
 // Helper methods extend built-in types with additional functionality.
 //
@@ -803,18 +817,10 @@ func (e *Evaluator) dispatchEnumTypeMetaMethod(obj Value, normalizedMethod, meth
 //   - arr.Push(x) - Array helper
 //   - num.ToString() - Integer helper
 func (e *Evaluator) dispatchHelperMethod(obj Value, methodName string, args []Value, node *ast.MethodCallExpression, ctx *ExecutionContext) Value {
-	// The analyzer records the receiver's static type when a helper resolves
-	// against it; prefer helpers registered for that exact (alias) type so
-	// strict helpers dispatch on the declared type rather than the dynamic one.
-	if node != nil && node.Method != nil && e.SemanticInfo() != nil {
-		if annot := e.SemanticInfo().GetType(node.Method); annot != nil && strings.HasPrefix(annot.Name, "__helper_receiver:") {
-			target := strings.TrimPrefix(annot.Name, "__helper_receiver:")
-			if helpersAny := e.typeSystem.LookupHelpers(ident.Normalize(target)); helpersAny != nil {
-				for _, helper := range e.orderedHelpersForLookup(ctx, helpersAny) {
-					if result := e.findHelperMethodInHelper(helper, methodName); result != nil {
-						return e.CallHelperMethod(result, obj, args, node, ctx)
-					}
-				}
+	if node != nil {
+		for _, helper := range e.staticReceiverHelpers(node.Method, ctx) {
+			if result := e.findHelperMethodInHelper(helper, methodName); result != nil {
+				return e.CallHelperMethod(result, obj, args, node, ctx)
 			}
 		}
 	}

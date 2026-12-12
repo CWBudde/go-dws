@@ -83,6 +83,7 @@ type EnumElementBinding struct {
 // concurrent interpretation/compilation (reads).
 type SemanticInfo struct {
 	enumElements              map[Expression]EnumElementBinding
+	helperReceivers           map[*Identifier]types.Type
 	resolvedTypes             map[Node]types.Type
 	types                     map[Expression]*TypeAnnotation
 	foldedPredicates          map[*Identifier]bool
@@ -244,6 +245,7 @@ func (si *SemanticInfo) Clear() {
 	si.resolvedIndexedProperties = make(map[*IndexExpression]bool)
 	si.callableReads = make(map[Expression]callableRead)
 	si.defaultNamespace = make(map[Expression]bool)
+	si.helperReceivers = nil
 	si.unitReceivers = nil
 	si.unitRoutines = nil
 }
@@ -386,6 +388,28 @@ func (si *SemanticInfo) EnumElementBinding(expr Expression) (EnumElementBinding,
 	defer si.mu.RUnlock()
 	binding, ok := si.enumElements[expr]
 	return binding, ok
+}
+
+// SetHelperReceiver records the static type used to resolve a helper member.
+// Keep the original alias so strict helpers can distinguish it at execution.
+func (si *SemanticInfo) SetHelperReceiver(member *Identifier, receiver types.Type) {
+	if member == nil || receiver == nil {
+		return
+	}
+	si.mu.Lock()
+	defer si.mu.Unlock()
+	if si.helperReceivers == nil {
+		si.helperReceivers = make(map[*Identifier]types.Type)
+	}
+	si.helperReceivers[member] = receiver
+}
+
+// HelperReceiver returns the read-only static helper receiver, or nil when
+// the member has no such binding.
+func (si *SemanticInfo) HelperReceiver(member *Identifier) types.Type {
+	si.mu.RLock()
+	defer si.mu.RUnlock()
+	return si.helperReceivers[member]
 }
 
 // SetPropertyRead binds an empty legacy property call to its resolved read.

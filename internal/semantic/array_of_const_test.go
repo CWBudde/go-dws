@@ -2,6 +2,8 @@ package semantic
 
 import (
 	"testing"
+
+	"github.com/cwbudde/go-dws/internal/types"
 )
 
 // TestArrayOfConstParameter tests that functions can have array of const parameters
@@ -175,4 +177,46 @@ func TestClassOperatorCompoundAssignmentWithEmptyArray(t *testing.T) {
 		end.
 	`
 	expectNoErrors(t, input)
+}
+
+// The diagnostic spelling can change independently of parameter compatibility.
+func TestArrayOfConstSignatureIgnoresDisplayNames(t *testing.T) {
+	a := NewAnalyzer()
+	program := parseProgram(t, `procedure Check(const values: array of Variant; const items: array of const);
+begin end;
+var data: array of Variant;
+Check(data, [1, 'ok']);`)
+	if err := a.Analyze(program); err != nil {
+		t.Fatalf("analyzing valid call: %v", a.Errors())
+	}
+	sym, ok := a.symbols.Resolve("Check")
+	if !ok {
+		t.Fatal("missing Check signature")
+	}
+	sig := sym.Type.(*types.FunctionType)
+	sig.ParamTypeNames = []string{"array of const", "OpenItems"}
+	call := parseProgram(t, "Check(data, data);")
+	a.analyzeStatement(call.Statements[0])
+	const want = `Syntax Error: Argument 1 expects type "OpenItems" instead of "array of Variant" [line: 1, column: 13]`
+	if got := a.Errors(); len(got) != 1 || got[0] != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// Only the literal open-array declaration rejects a dynamic argument.
+// Keep the check when a matching implementation replaces a forward.
+func TestArrayOfConstForwardAndAlias(t *testing.T) {
+	got := analyzeTolerant(t, `type TArgs = array of const;
+procedure AliasPass(const items: TArgs); begin end;
+procedure OpenPass(const items: array of const); forward;
+procedure DynamicPass(const items: array of Variant); begin end;
+procedure OpenPass(const items: array of const); begin end;
+var data: array of Variant;
+AliasPass(data);
+OpenPass(data);
+DynamicPass(data);`)
+	const want = `Syntax Error: Argument 0 expects type "array of const" instead of "array of Variant" [line: 8, column: 10]`
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
 }

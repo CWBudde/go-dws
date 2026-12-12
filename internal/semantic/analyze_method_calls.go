@@ -318,10 +318,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 		// Record the receiver's static type so runtime helper dispatch honors
 		// alias-specific (strict) helpers over the underlying type's helpers.
 		if a.semanticInfo != nil && expr.Method != nil && !a.hasHelperCallBinding(expr.Method) {
-			a.semanticInfo.SetType(expr.Method, &ast.TypeAnnotation{
-				Token: expr.Method.Token,
-				Name:  "__helper_receiver:" + objectType.String(),
-			})
+			a.semanticInfo.SetHelperReceiver(expr.Method, objectType)
 		}
 
 		a.analyzeHelperCallArguments(objectType, methodName, helperMethod, expr.Arguments, expr.Method.Token.Pos)
