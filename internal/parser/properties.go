@@ -20,13 +20,36 @@ import (
 // PRE: cursor is PROPERTY
 // POST: cursor is SEMICOLON
 func (p *Parser) parsePropertyDeclaration() *ast.PropertyDecl {
-	return p.parsePropertyWithAutoField(true)
+	return p.parsePropertyFor(propertyOwnerClass)
+}
+
+type propertyOwner uint8
+
+const (
+	propertyOwnerClass propertyOwner = iota
+	propertyOwnerExternalClass
+	propertyOwnerInterface
+)
+
+func (p *Parser) parseClassProperty(class *ast.ClassDecl) *ast.PropertyDecl {
+	if class.IsExternal {
+		return p.parsePropertyFor(propertyOwnerExternalClass)
+	}
+	return p.parsePropertyDeclaration()
+}
+
+// Parenthesized accessors create anonymous methods on their owner.
+// An external name on the property itself only changes serialization.
+func (p *Parser) checkExpressionAccessor(owner propertyOwner) {
+	if owner == propertyOwnerExternalClass {
+		p.addError("Anonymous methods not allowed here", ErrInvalidSyntax)
+	}
 }
 
 // Interfaces cannot synthesize a backing field.
 //
 //nolint:gocyclo // Property parser handling multiple directives and indexed params
-func (p *Parser) parsePropertyWithAutoField(allowAutoField bool) *ast.PropertyDecl {
+func (p *Parser) parsePropertyFor(owner propertyOwner) *ast.PropertyDecl {
 	builder := p.StartNode()
 	propToken := p.cursor.Current() // 'property' token
 
@@ -131,6 +154,7 @@ parseDirectives:
 			if p.curTokenIs(lexer.LPAREN) {
 				// The accessor owns its outer parentheses. Inner groups still use
 				// ReadBracket's stopping expression grammar.
+				p.checkExpressionAccessor(owner)
 				prop.ReadSpec = p.parsePropertyReadExpression()
 				if p.stopped() {
 					builder.Finish(prop)
@@ -159,6 +183,7 @@ parseDirectives:
 
 			switch {
 			case p.curTokenIs(lexer.LPAREN):
+				p.checkExpressionAccessor(owner)
 				if !p.parsePropertyWriteClause(prop) {
 					builder.Finish(prop)
 					return prop
@@ -186,11 +211,11 @@ parseDirectives:
 	// If neither read nor write was specified, generate auto-property
 	// Auto-property generates backing field FName (F + property name)
 	missingAccessors := prop.ReadSpec == nil && prop.WriteSpec == nil && prop.WriteStmt == nil
-	if missingAccessors && !allowAutoField {
+	if missingAccessors && owner == propertyOwnerInterface {
 		anchor := p.foundToken()
 		p.recordError(NewParserError(anchor.Pos, anchor.Length(), `Neither "read" nor "write" directive found`, ErrUnexpectedToken))
 	}
-	if missingAccessors && allowAutoField {
+	if missingAccessors && owner != propertyOwnerInterface {
 		// Generate backing field name: F + property name
 		backingFieldName := "F" + propName.Value
 		backingField := &ast.Identifier{
@@ -312,7 +337,9 @@ func (p *Parser) parsePropertyWriteInstruction() (ast.Statement, ast.Expression,
 	default:
 		if p.isMemberNameToken(p.cursor.Peek(1).Type) || p.peekTokenIs(lexer.LPAREN) {
 			p.nextToken()
-			lhs := p.parseExpression(LOWEST)
+			// ReadInstr consumes a single term before looking for an assignment.
+			// Calls, member access and indexing bind more tightly than PREFIX.
+			lhs := p.parseExpression(PREFIX)
 			if p.stopped() || lhs == nil {
 				return nil, nil, nil
 			}

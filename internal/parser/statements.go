@@ -9,9 +9,10 @@ import (
 // POST: cursor is on last token of statement
 // parseDefaultStatementCase handles the complex default case logic for statement parsing.
 func (p *Parser) parseDefaultStatementCase(currentToken lexer.Token) ast.Statement {
-	// Check for assignment (simple or member assignment)
-	// Handle SELF and INHERITED which can be assignment targets (e.g., Self.X := value)
-	if currentToken.Type == lexer.SELF || currentToken.Type == lexer.INHERITED {
+	// A grouped receiver can still lead to an assignable member or index.
+	// Validate the full target after parsing the postfix chain.
+	switch currentToken.Type {
+	case lexer.SELF, lexer.INHERITED, lexer.LPAREN:
 		return p.parseAssignmentOrExpression()
 	}
 

@@ -17,6 +17,14 @@ libraries, COM, databases, …) are in [`out-of-scope.md`](out-of-scope.md); the
 
 ## Supported extensions
 
+- **Compound property assignments.** `FailureScripts/property_compound`
+  expects errors for both scalar and indexed `+=`. DWScript's
+  `ReadPropertyWriteExpr` rejects combined assignment before selecting
+  the writer. go-dws tests require [scalar dispatch](../../internal/interp/compound_receiver_test.go)
+  and [single evaluation of indexed targets](../../internal/interp/compound_index_once_test.go).
+  Keep this failure scored. Revisit if the project adopts a mode that rejects
+  compound property writes.
+
 - **Local delegates.** `FailureScripts/func_ptr_local` expects a compiler error
   for assigning a nested routine to a procedure variable. DWScript's
   `WrapUpFunctionRead` rejects that conversion when `coAllowClosures` is disabled.

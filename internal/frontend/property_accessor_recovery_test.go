@@ -308,3 +308,36 @@ func TestCompile_PropertyNullWriterWarningOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestCompile_PropertyAccessorRestrictions(t *testing.T) {
+	for _, name := range []string{"external_class", "expr_write_readonly_property"} {
+		t.Run(name, func(t *testing.T) {
+			base := filepath.Join("../../testdata/fixtures/PropertyExpressionsFail", name)
+			source, err := os.ReadFile(base + ".pas")
+			if err != nil {
+				t.Fatal(err)
+			}
+			expected, err := os.ReadFile(base + ".txt")
+			if err != nil {
+				t.Fatal(err)
+			}
+			result := CompileWithOptions(string(source), Options{HintsLevel: semantic.HintsLevelPedantic})
+			if got, want := strings.Join(result.DiagnosticStrings(), "\n"), strings.TrimSpace(string(expected)); got != want {
+				t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+			}
+		})
+	}
+}
+
+func TestCompile_PropertyAccessorControls(t *testing.T) {
+	for _, source := range []string{
+		"type TTest = class external Field: Integer; property P: Integer read Field write Field; property Auto: Boolean; end;",
+		"type TTest = class Field: Integer; property P: Integer external 'key' read (Field*2) write (Field:=Value div 2); end;",
+		"type TTest = class Field: Integer; property P: Integer read Field write Field; property Other: Integer write (P); end;",
+	} {
+		result := CompileWithOptions(source, Options{HintsLevel: semantic.HintsLevelPedantic})
+		if got := result.DiagnosticStrings(); len(got) != 0 {
+			t.Errorf("%s: %v", source, got)
+		}
+	}
+}

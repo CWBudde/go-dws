@@ -362,6 +362,17 @@ func (e *Evaluator) evaluateMemberAssignmentContainer(target ast.Expression, ctx
 	if member, ok := target.(*ast.MemberAccessExpression); ok {
 		return e.evaluateMemberTarget(member, ctx, true)
 	}
+	// In obj.Items[i].Field := v the indexed getter supplies the receiver.
+	// Check the declaration without executing obj or i. Ordinary array slots
+	// still need the lvalue path below for writeback and auto-initialization.
+	if index, ok := target.(*ast.IndexExpression); ok {
+		if member, ok := index.Left.(*ast.MemberAccessExpression); ok {
+			class := e.indexedPropertyReceiverClass(member.Object, ctx)
+			if prop, found := class.GetProperty(member.Member.Value); found && prop.IsIndexed {
+				return e.Eval(index, ctx), nil, nil
+			}
+		}
+	}
 	if identifier, ok := target.(*ast.Identifier); ok {
 		// A bare function name is a computed receiver, not writable storage.
 		// Existing variables (including the function-name alias for Result)

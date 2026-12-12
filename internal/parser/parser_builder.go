@@ -147,6 +147,8 @@ func (b *ParserBuilder) registerParseFunctions(p *Parser) {
 	p.registerPrefix(lexer.INLINE, func(_ lexer.Token) ast.Expression { return p.parseIdentifier() })
 	// FLAGS introduces an enumeration only in type declarations.
 	p.registerPrefix(lexer.FLAGS, func(_ lexer.Token) ast.Expression { return p.parseIdentifier() })
+	// READONLY can also be the name of a property.
+	p.registerPrefix(lexer.READONLY, func(_ lexer.Token) ast.Expression { return p.parseIdentifier() })
 	// INDEX introduces a property directive only after the property signature.
 	p.registerPrefix(lexer.INDEX, func(_ lexer.Token) ast.Expression { return p.parseIdentifier() })
 

@@ -953,3 +953,33 @@ the same 111 failures across 41 suites, with 1,684 of 1,795 passing. The
 CLI reports matched byte for byte and the fixture floors did not change.
 
 The full Go suite, targeted vet and race checks, and changed-line lint passed.
+
+## Property writers and grouped receivers
+
+- §4.5 PropertyExpressionsFail passes 10/10. In `external_class` each
+  parenthesized accessor needs an anonymous method, which an external class
+  cannot supply. Diagnostics point to the respective opening parentheses.
+  Ordinary property aliases and external JSON names remain valid.
+- `expr_write_readonly_property` checks the complete diagnostic sequence.
+  A setter takes one instruction. A read-only target leaves the setter
+  empty, a discarded class constant produces a hint and a warning, and a
+  trailing binary operator remains available for delimiter recovery.
+- §5.2b ArrayPass passes 115/115. In `array_properties2`, grouping the
+  receiver no longer forces an assignment through the expression-statement
+  parser. A named indexed getter can supply the object for a nested setter.
+  Tests verify that the receiver, index and getter each run once. Read and
+  compound access to write-only properties still fail.
+- §5.2c `SimpleScripts/property_of_as` uses the same assignment path for a
+  grouped class cast. It now writes both fields and properties. SimpleScripts
+  passes 409/443.
+- §4.4 `property_compound` remains scored. The upstream compiler rejects
+  combined property assignments before choosing the setter. The Go tests
+  require working compound property dispatch, including single evaluation
+  of an indexed target. See [supported extensions](../decisions/known-divergences.md#supported-extensions).
+
+Three comparisons of both runners agreed on all 107 remaining failures.
+The CLI reports were identical. Four fixtures gained passes, none regressed
+and `just fixture-update` changed only the three affected floors. That gives
+1,688/1,795 in scope and 1,688/2,014 across the full scored corpus.
+
+The full Go suite, targeted vet and race checks, and changed-line lint passed.

@@ -44,7 +44,9 @@ func (a *Analyzer) hintConstantInstruction(expr ast.Expression) {
 	// recovers a bare `)` into one — and upstream, having stopped at the syntax
 	// error, never reaches the hint. Suppressing it here keeps recovery noise out
 	// of the output.
-	if a.parseHadErrors {
+	// A property writer owns its instruction, even when a later declaration
+	// fails to parse. It cannot be a stray top-level recovery expression.
+	if a.parseHadErrors && !a.inPropertyExpr {
 		return
 	}
 	if !a.isConstantInstruction(expr) {

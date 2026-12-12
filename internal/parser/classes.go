@@ -285,7 +285,7 @@ func (p *Parser) parseClassLevelMember(cursor *TokenCursor, classDecl *ast.Class
 		}
 	} else if cursor.Current().Type == lexer.PROPERTY {
 		// Class property: class property Name: Type read GetName write SetName;
-		property := p.parsePropertyDeclaration()
+		property := p.parseClassProperty(classDecl)
 		if property != nil {
 			property.IsClassProperty = true // Mark as class property
 			classDecl.Properties = append(classDecl.Properties, property)
@@ -353,7 +353,7 @@ func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.Cl
 
 	case lexer.PROPERTY:
 		// Property declaration
-		property := p.parsePropertyDeclaration()
+		property := p.parseClassProperty(classDecl)
 		if property != nil {
 			// Note: We could track visibility here if needed
 			// For now, properties are parsed without explicit visibility tracking

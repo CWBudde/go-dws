@@ -614,6 +614,12 @@ failed property reads, right-hand sides, and compound operations skip the write.
   The compiler checks it against the property type and retains it as metadata.
   The backing field keeps its own initial value. A separate `; default;` after
   an indexed property makes it the default indexer.
+- A grouped receiver can be an assignment target, as in
+  `(obj as TTest).Prop := 2` or `(obj).Items[i].Prop := 42`. The latter
+  evaluates the receiver and index once before calling the setter.
+- An external class cannot declare parenthesized expression getters or setters.
+  A property in an ordinary class can still combine an external JSON name
+  with expression accessors.
 - ✅ Indexed properties, including multi-index `Data[x, y: Integer]`
 - ✅ Class/interface/record index declarations preserve grouped `var`/`const` modes,
   validate accessor mode agreement and round-trip through source printing.

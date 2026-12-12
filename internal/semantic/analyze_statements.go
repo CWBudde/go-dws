@@ -547,6 +547,11 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 						// Check if property is writable
 						if propInfo.WriteKind == types.PropAccessNone {
 							a.addStructuredError(NewReadOnlyPropertyError(target.Token.Pos, target.Value))
+							// An implicit setter assignment has no instruction left
+							// after its target is rejected.
+							if a.inPropertyExpr && stmt.Token.Type == lexer.LPAREN {
+								a.warnNullPropertyWriter(stmt)
+							}
 							a.reportUnconsumedPropertyValue(stmt)
 							return
 						}

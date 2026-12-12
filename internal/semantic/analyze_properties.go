@@ -800,6 +800,13 @@ func (a *Analyzer) bindClassPropertyExprScope(classType *types.ClassType, isClas
 		}
 	}
 
+	// A bare constant in a writer is a discarded instruction, not a target.
+	for name, typ := range classType.ConstantTypes {
+		if typ != nil {
+			a.symbols.DefineConst(name, typ, classType.Constants[name], token.Position{})
+		}
+	}
+
 	// ClassVars is keyed by normalized name; bind the declared casing so a use
 	// spelled as declared does not trip the case-mismatch hint.
 	for classVarName, classVarType := range classType.ClassVars {

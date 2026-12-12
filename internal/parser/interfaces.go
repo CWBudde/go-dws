@@ -793,7 +793,7 @@ func (p *Parser) parseInterfaceDeclarationBody(nameIdent *ast.Identifier) *ast.I
 			cursor = p.cursor
 		case lexer.PROPERTY:
 			// Parse property declaration
-			property := p.parsePropertyWithAutoField(false)
+			property := p.parsePropertyFor(propertyOwnerInterface)
 			if property != nil {
 				interfaceDecl.Properties = append(interfaceDecl.Properties, property)
 			}

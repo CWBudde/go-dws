@@ -11,10 +11,10 @@
 |---|---|
 | Categories | 61 |
 | Fixtures (total) | 2041 |
-| Passed | 1684 |
-| Failed | 330 |
+| Passed | 1688 |
+| Failed | 326 |
 | Skipped (no applicable expectation) | 27 |
-| **Scored pass rate** | **84%** (1684/2014) |
+| **Scored pass rate** | **84%** (1688/2014) |
 
 ## Per-category
 
@@ -24,7 +24,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | Category | Total | Pass | Fail | Skip | Pass% |
 |---|---:|---:|---:|---:|---:|
 | Algorithms | 53 | 53 | 0 | 0 | 100% |
-| ArrayPass | 115 | 114 | 1 | 0 | 99% |
+| ArrayPass | 115 | 115 | 0 | 0 | 100% |
 | AssociativeFail | 4 | 4 | 0 | 0 | 100% |
 | AssociativePass | 27 | 27 | 0 | 0 | 100% |
 | AttributesFail | 2 | 2 | 0 | 0 | 100% |
@@ -75,11 +75,11 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | OperatorOverloadPass | 8 | 8 | 0 | 0 | 100% |
 | OverloadsFail | 14 | 14 | 0 | 0 | 100% |
 | OverloadsPass | 39 | 39 | 0 | 0 | 100% |
-| PropertyExpressionsFail | 10 | 8 | 2 | 0 | 80% |
+| PropertyExpressionsFail | 10 | 10 | 0 | 0 | 100% |
 | PropertyExpressionsPass | 19 | 19 | 0 | 0 | 100% |
 | SetOfFail | 14 | 14 | 0 | 0 | 100% |
 | SetOfPass | 25 | 25 | 0 | 0 | 100% |
-| SimpleScripts | 443 | 408 | 35 | 0 | 92% |
+| SimpleScripts | 443 | 409 | 34 | 0 | 92% |
 | SystemInfoLib | 3 | 0 | 3 | 0 | 0% |
 | TabularLib | 16 | 0 | 16 | 0 | 0% |
 | TimeSeriesLib | 5 | 0 | 5 | 0 | 0% |

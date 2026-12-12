@@ -8,35 +8,36 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-1. **Check expression accessors on external classes (4.5).** In
-   `PropertyExpressionsFail/external_class`, report both prohibited anonymous
-   methods at the accessor parentheses. Preserve ordinary class expressions
-   and external property names. This would bring the suite to 9/10.
-2. **Trace parenthesized assignment targets (5.2b).** In `array_properties2`,
-   compare `(t).Sub[0].Prop := ...` with the passing ungrouped form. Keep
-   genuine reads of a write-only property invalid. This is the last ArrayPass case.
+1. **Check the stop in `property_write5` (4.4).** The parser reports a missing
+   member after the final dot. Upstream stops at the dot itself when a
+   write-only property supplies the receiver of another assignment target.
+   Keep the missing-name error for readable receivers.
+2. **Trace class storage through properties (5.2c).** Compare
+   `class_const_as_prop` and `class_var_as_prop` with `class_property`.
+   Distinguish storage on the declaring class from an instance field and
+   preserve virtual method dispatch.
 
 ### Compatibility snapshot · 2026-12-12
 
-Both runners agree on **1,684 of 1,795** scored in-scope fixtures, with 111 failures
+Both runners agree on **1,688 of 1,795** scored in-scope fixtures, with 107 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 227 new passes since the trailing comma fix and no lost passes.
-The combined pass rate has reached 90%. Four suites remain below 90% individually.
+found 231 new passes since the trailing comma fix and no lost passes.
+The combined pass rate has reached 90%. Three suites remain below 90% individually.
 
 | Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
 | --- | ---: | ---: | ---: |
 | FailureScripts | 467 / 529 | 10 | 62 |
 | BuildScripts | 49 / 49 | 0 | 0 |
 | Memory | 7 / 13 | 5 | 6 |
-| ArrayPass | 114 / 115 | 0 | 1 |
-| SimpleScripts | 408 / 443 | 0 | 35 |
+| ArrayPass | 115 / 115 | 0 | 0 |
+| SimpleScripts | 409 / 443 | 0 | 34 |
 
-Two `*Fail` suites still have failures (4.5). PropertyExpressionsFail needs
-one of two remaining passes and LambdaFail needs all five to reach 90%.
-Across all categories that means **21 additional stable passes** in the
-right suites. Exact diagnostic parity remains a separate goal.
+LambdaFail is the only `*Fail` suite with failures (4.5). It needs all
+five remaining cases for 90%. Across all categories that means **20
+additional stable passes** in the right suites. Exact diagnostic parity
+remains a separate goal.
 
-Of **69** compile-only failures, 5 differ by one line and 5 produce no diagnostics.
+Of **67** compile-only failures, 5 differ by one line and 4 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 
@@ -432,7 +433,9 @@ parameters and helper names used as types.
 - [x] Diagnose procedure result types at the colon (`proc_with_result`).
 - [x] Warn on explicit and implicit constructor calls on existing objects
   outside constructors (`constructor_on_instance`).
-- [ ] Check both missing diagnostics in `property_compound`.
+- [ ] ⏸️ `property_compound` expects two errors for combined property writes.
+  [Existing execution tests](docs/decisions/known-divergences.md#supported-extensions)
+  require these writes to work. Keep it scored and revisit if compatibility policy changes.
 
 ### 4.5 Per-suite checks — one family at a time
 
@@ -453,7 +456,9 @@ its checkbox at zero failures. Reuse earlier fixes before adding suite-specific 
   Check arity, constraints, method headers and operator specialization. Keep all
   23 GenericsPass fixtures passing.
 - [x] Match `PropertyExpressionsFail/interface_property_auto_field` and `read_self`.
-- [ ] PropertyExpressionsFail (2). Check `expr_write_readonly_property` and `external_class`.
+- [x] [PropertyExpressionsFail passes 10/10](docs/history/progress-log-2026-12.md#property-writers-and-grouped-receivers).
+  Reject expression accessors in `external_class` and preserve writer diagnostics
+  through recovery in `expr_write_readonly_property`.
 - [x] Widen mixed JSON coalescing to Variant (`JSONConnectorFail/coalesce_typ`).
 - [x] [JSONConnectorFail passes 9/9](docs/history/progress-log-2026-12.md#helper-targets-and-json-connectors).
   Check method signatures in `add_error`, `parameters_check` and `extend`,
@@ -490,21 +495,13 @@ Both runners pass all 49 scored drivers. Two remain skipped. The
 [December log](docs/history/progress-log-2026-12.md#unit-dependency-cycles-and-helper-lookup)
 records the final ten cases and repeat checks.
 
-### 5.2b ArrayPass — one failure
+### 5.2b ArrayPass — completed 2026-12-12
 
-- [x] Compare nil and routine identity for `in` in `array_in_func_ptr` and `array_in_func_ptr2`.
-- [x] Convert Variant inputs before modifying a Float array (`array_insert_var_in_float`).
-- [x] Respect declared bounds and starting positions in `array_index_of` and `array_index_of_static`.
-- [x] [Resolve named metaclass values](docs/history/progress-log-2026-12.md#array-appends-and-helper-receivers)
-  in `array_add_subclass` and accept descendant arrays in `array_assign_subclass`.
-- [x] Convert ordinal elements in `dynamic_array_assign` and select the
-  Integer overload of `Sqr` for `array_map`.
-- [x] Support enum dimensions in inline and named arrays (`array_static_enum_index`, `SimpleScripts/const_array4`).
-- [x] Check class reference elements against the metaclass bound in
-  `array_of_metaclass` and accept `nil` in `SimpleScripts/nil_meta_parameter`.
-- [ ] Check write-only property handling in `array_properties2`.
+Both runners pass all 115 fixtures. [Grouped assignment targets and indexed
+getters](docs/history/progress-log-2026-12.md#property-writers-and-grouped-receivers)
+close `array_properties2`. See also [array appends and helper receivers](docs/history/progress-log-2026-12.md#array-appends-and-helper-receivers).
 
-### 5.2c SimpleScripts — 35 failures
+### 5.2c SimpleScripts — 34 failures
 
 - [x] Preserve the blank line in `print_multi_args` and allow `Index` as a loop variable
   in `static_class_array`.
@@ -517,9 +514,9 @@ records the final ten cases and repeat checks.
   `constructor_overload`, `inherited_constructor` and `new_class2`.
 - [x] [Preserve constructor receivers](docs/history/progress-log-2026-12.md#ordinal-values-fields-and-constructor-receivers)
   in `virtual_constructor` and `virtual_constructor2`. Accept `nil_meta_parameter` (5.2b).
+- [x] Assign fields and properties through a grouped cast in `property_of_as` (5.2b).
 - [ ] **Properties.** Check class storage in `class_const_as_prop`,
-  `class_var_as_prop` and `class_property`. Separate parsing in `property_of_as` from
-  receiver and name lookup in `property_sub_default`, `method_with_name_of_prop`
+  `class_var_as_prop` and `class_property`. Check receiver and name lookup in `property_sub_default`, `method_with_name_of_prop`
   and `var_param_rec_method`.
 - [x] Preserve the bound receiver when assigning a parameterless method to a
   callable property (`func_ptr_field_no_param`). Invoke factories exactly once.
