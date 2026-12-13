@@ -23,7 +23,7 @@
 // PLAN.md §4/F8 rather than the ranked head of it.
 //
 // The CLI is run in harness mode with the same per-category hint level as
-// TestDWScriptFixtures: `run --diagnostics=plain --test-envelope --hints LEVEL` for
+// TestDWScriptFixtures: `run --dwscript-compatibility --diagnostics=plain --test-envelope --hints LEVEL` for
 // execution suites (runtime errors and hints inside the "Errors >>>>" envelope) and
 // `run --diagnostics=plain --compile-only --hints LEVEL` for the *Fail error-detection
 // suites (the compiler's message list, nothing executed), so both runners score on the
@@ -206,7 +206,7 @@ func runOne(cli, category, pasFile string, timeout time.Duration) string {
 	if isErrorCategory(category) {
 		mode = "--compile-only"
 	}
-	args := []string{"run", "--diagnostics=plain", mode, "--hints", hintsLevelFor(category),
+	args := []string{"run", "--dwscript-compatibility", "--diagnostics=plain", mode, "--hints", hintsLevelFor(category),
 		"--include-dir", fixtureconfig.IncludeDir(category, pasFile),
 		fmt.Sprintf("--symbol-dictionary-diagnostics=%t", fixtureconfig.SymbolDictionaryDiagnostics(category))}
 	for _, name := range fixtureconfig.InitialDefines(category) {

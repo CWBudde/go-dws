@@ -87,8 +87,16 @@ func (p *Parser) parseLambdaExpression() ast.Expression {
 		lambdaExpr.Parameters = []*ast.Parameter{}
 	}
 
-	// Check which syntax is being used: shorthand (=>) or full (begin/end)
 	nextToken = p.cursor.Peek(1)
+	if p.dwscriptCompatibility && nextToken.Type != lexer.FAT_ARROW {
+		lambdaExpr.Body = p.parseDWScriptLambdaBody(currentToken)
+		if p.stopped() {
+			return nil
+		}
+		builder.Finish(lambdaExpr)
+		return lambdaExpr
+	}
+
 	switch nextToken.Type {
 	case lexer.FAT_ARROW:
 		// Shorthand syntax: lambda(x) => expression
@@ -184,6 +192,21 @@ func (p *Parser) parseLambdaExpression() ast.Expression {
 		// Set end position to the 'end' keyword
 		return builder.Finish(lambdaExpr).(ast.Expression)
 	}
+}
+
+// parseDWScriptLambdaBody starts a statement list directly after the header,
+// as in ReadProcBody. A leading begin/end is one nested statement and does
+// not close that list. The cursor is just before the first statement.
+func (p *Parser) parseDWScriptLambdaBody(header lexer.Token) *ast.BlockStatement {
+	body := p.parseRoutineBodyBlock()
+	// Keep the single-block representation used for result inference.
+	if len(body.Statements) == 1 {
+		if inner, ok := body.Statements[0].(*ast.BlockStatement); ok {
+			return inner
+		}
+	}
+	body.Token = header
+	return body
 }
 
 // parseLambdaParameterList parses the parameter list for a lambda expression.

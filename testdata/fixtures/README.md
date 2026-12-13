@@ -85,7 +85,7 @@ Live per-category pass/skip numbers are generated into [TEST_STATUS.md](TEST_STA
 - **Memory** (13 tests) - Memory management tests. Both runners load the
   [shared test host](../../internal/fixtureconfig/memory.go) for this suite.
   To reproduce a single case, run
-  `dwscript run --test-envelope --memory-test-host --hints strict testdata/fixtures/Memory/external_constructor_exception2.pas`.
+  `dwscript run --dwscript-compatibility --test-envelope --memory-test-host --hints strict testdata/fixtures/Memory/external_constructor_exception2.pas`.
   The score compares script output. Separate Go tests check callback counts,
   explicit cleanup, cycles and retained references.
 - **AutoFormat** (10 tests) - Code auto-formatting
@@ -207,6 +207,11 @@ Error messages include precise `[line: X, column: Y]` position information.
 
 ## Working on a failing fixture
 
+Both runners enable DWScript compatibility for every category. When reproducing
+a fixture manually, pass `--dwscript-compatibility` to `dwscript run` to apply
+the same [language restrictions](../../docs/decisions/known-divergences.md#supported-extensions).
+The flag is independent of diagnostic formatting and hint level.
+
 - **Scope.** The host-library categories listed in
   [`docs/decisions/out-of-scope.md`](../../docs/decisions/out-of-scope.md) are scored but excluded
   from every target; `just fixture-report --in-scope` leaves them out. Deliberate per-fixture
@@ -216,7 +221,7 @@ Error messages include precise `[line: X, column: Y]` position information.
   [UScriptTests.pas](UScriptTests.pas) passes only `source.Text` on line 322.
   Execution tests pass the filename too. The two `forwards_unit` fixtures exercise
   the resulting difference in unit name warnings.
-  Reproduce one with `dwscript run --diagnostics=plain --compile-only --hints pedantic <file>`.
+  Reproduce one with `dwscript run --dwscript-compatibility --diagnostics=plain --compile-only --hints pedantic <file>`.
 - **Find what is closest to passing** with `just fixture-report --in-scope --classify`
   (add `--category <Cat> --list-fails` to narrow it). It reports each failure's distance in lines,
   whether a diagnostic or the program's output differs, and which message shapes recur.

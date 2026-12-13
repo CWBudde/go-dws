@@ -309,6 +309,11 @@ func (a *Analyzer) analyzeVarDecl(stmt *ast.VarDeclStatement) {
 		// CreateNamedVarDeclExpr records the initializer as a reference,
 		// so an initialized delegate is used even before its first call.
 		if stmt.Value != nil && types.IsPointerType(varType) {
+			if _, lambda := stmt.Value.(*ast.LambdaExpression); a.dwscriptCompatibility && lambda && stmt.Type == nil {
+				if sym, ok := a.symbols.findLocal(name.Value); ok {
+					sym.localLambda = true
+				}
+			}
 			a.recordSymbolUsage(name.Value, name.Token.Pos)
 		}
 	}
@@ -489,12 +494,30 @@ func (a *Analyzer) isConstantScalar(expr ast.Expression) bool {
 	}
 }
 
+func isCompoundAssignment(stmt *ast.AssignmentStatement) bool {
+	return stmt.Operator != lexer.ASSIGN && stmt.Operator != lexer.TokenType(0)
+}
+
+// checkPropertyAssignmentOperator returns whether the write still needs a read.
+// ReadPropertyWriteExpr reports a combined operator and recovers as a plain
+// write, so a write-only property needs no getter in compatibility mode.
+func (a *Analyzer) checkPropertyAssignmentOperator(stmt *ast.AssignmentStatement) bool {
+	if !isCompoundAssignment(stmt) {
+		return false
+	}
+	if a.dwscriptCompatibility {
+		a.addStructuredError(NewGenericError(stmt.Token.Pos, "Cannot use combined assignment on property"))
+		return false
+	}
+	return true
+}
+
 // analyzeAssignment analyzes an assignment statement
 func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 	a.checkSelfAssignment(stmt)
 
 	// Determine if this is a compound assignment
-	isCompound := stmt.Operator != lexer.ASSIGN && stmt.Operator != lexer.TokenType(0)
+	isCompound := isCompoundAssignment(stmt)
 
 	// Handle different target types
 	switch target := stmt.Target.(type) {
@@ -593,6 +616,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 							a.reportImplicitPropertyReceiverError(target)
 							return
 						}
+						isCompound = a.checkPropertyAssignmentOperator(stmt)
 						if isCompound && propInfo.ReadKind == types.PropAccessNone {
 							a.addStructuredError(NewWriteOnlyPropertyError(target.Token.Pos, target.Value))
 							return
@@ -636,6 +660,9 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 		}
 
 		a.addIdentifierCaseHint(target, sym.Name)
+		if sym.recordProperty != nil {
+			isCompound = a.checkPropertyAssignmentOperator(stmt)
+		}
 		if prop := sym.recordProperty; prop != nil && !isCompound {
 			if prop.WriteKind == types.PropAccessNone {
 				a.addStructuredError(NewReadOnlyPropertyError(target.Pos(), target.Value))
@@ -768,8 +795,14 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 				objectTypeResolved = metaclassType.ClassType
 			}
 
+			if record, meta := recordReceiverType(objectTypeResolved); record != nil {
+				if prop := record.GetProperty(memberName); prop != nil && (!meta || recordPropertyIsStatic(record, prop)) {
+					isCompound = a.checkPropertyAssignmentOperator(stmt)
+				}
+			}
 			if iface, ok := objectTypeResolved.(*types.InterfaceType); ok {
 				if prop := iface.GetProperty(memberName); prop != nil {
+					isCompound = a.checkPropertyAssignmentOperator(stmt)
 					if !a.checkInterfacePropertyAccess(prop, target.Member, true, isCompound) {
 						return
 					}
@@ -799,6 +832,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 				if propInfo, found := classType.GetProperty(memberName); found {
 					a.addIdentifierCaseHint(target.Member, propInfo.Name)
 					a.warnDeprecatedPropertyUsage(propInfo, target.Member.Token.Pos)
+					isCompound = a.checkPropertyAssignmentOperator(stmt)
 					if isCompound && propInfo.ReadKind == types.PropAccessNone {
 						a.addStructuredError(NewWriteOnlyPropertyError(target.Member.Token.Pos, target.Member.Value))
 						return
@@ -908,7 +942,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 		}
 
 	case *ast.IndexExpression:
-		if !isCompound && a.analyzeVarIndexedClassAssignment(target, stmt) {
+		if (!isCompound || a.dwscriptCompatibility) && a.analyzeIndexedClassAssignment(target, stmt, isCompound) {
 			return
 		}
 		previousTarget := a.indexedAssignmentTarget
@@ -956,6 +990,9 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 		targetType := a.analyzeExpression(target)
 		if targetType == nil {
 			return
+		}
+		if isCompound && a.dwscriptCompatibility && a.semanticInfo.IsResolvedIndexedProperty(target) {
+			isCompound = a.checkPropertyAssignmentOperator(stmt)
 		}
 		if a.indexedPropertyOfMemberAccess(target.Left) == nil {
 			// The target walk already analyzed its base. Reuse that result so

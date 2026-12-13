@@ -34,6 +34,7 @@ var (
 	bytecodeMode                bool
 	hintsLevel                  string
 	symbolDictionaryDiagnostics bool
+	dwscriptCompatibility       bool
 	predefinedSymbols           []string
 	includeDir                  string
 
@@ -100,6 +101,7 @@ func init() {
 	runCmd.Flags().IntVar(&maxRecursion, "max-recursion", 1024, "maximum recursion depth (default: 1024)")
 	runCmd.Flags().BoolVar(&bytecodeMode, "bytecode", false, "execute via bytecode VM instead of AST interpreter (experimental)")
 	runCmd.Flags().StringVar(&hintsLevel, "hints", "off", "print compiler hints/warnings to stderr, non-fatal: off|normal|strict|pedantic (pedantic includes case-mismatch hints)")
+	runCmd.Flags().BoolVar(&dwscriptCompatibility, "dwscript-compatibility", false, "apply DWScript restrictions on closures, statement lambdas, lazy callbacks and compound property assignments")
 	runCmd.Flags().BoolVar(&symbolDictionaryDiagnostics, "symbol-dictionary-diagnostics", true, "enable unused-symbol and unwritten reference-parameter hints (subject to --hints)")
 	runCmd.Flags().StringVar(&includeDir, "include-dir", "", "resolve top-level include files relative to this directory")
 	runCmd.Flags().StringArrayVar(&predefinedSymbols, "define", nil, "predefine a conditional compilation symbol (repeatable)")
@@ -283,6 +285,7 @@ func compileRunInput(input, filename string) (cs *compiledScript, done bool, err
 	// Without an explicit include root, only file inputs enable includes.
 	hintLevel, wantHints := parseHintsLevel(hintsLevel)
 	compileOpts := frontend.Options{Filename: filename, HintsLevel: hintLevel, Defines: predefinedSymbols, DisableSymbolDictionaryDiagnostics: !symbolDictionaryDiagnostics}
+	compileOpts.DWScriptCompatibility = dwscriptCompatibility
 	compileOpts.AnonymousMain = compileOnly
 	if testEnvelope && evalExpr == "" {
 		compileOpts.MainFileName = fixtureconfig.MainFileName(filename)

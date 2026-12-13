@@ -18,6 +18,7 @@ import (
 // UnitRegistry manages loaded units and handles unit dependencies.
 // It caches compiled units to avoid reloading and detects circular dependencies.
 type UnitRegistry struct {
+	dwscriptCompatibility bool
 	// units maps unit names to loaded Unit instances (case-insensitive)
 	units *ident.Map[*Unit]
 
@@ -43,6 +44,11 @@ type UnitRegistry struct {
 // SetSourceFile excludes the top-level source from subsequent unit lookup.
 func (r *UnitRegistry) SetSourceFile(path string) {
 	r.sourceFile = path
+}
+
+// SetDWScriptCompatibility applies the main program's parser rules to imported units.
+func (r *UnitRegistry) SetDWScriptCompatibility(enabled bool) {
+	r.dwscriptCompatibility = enabled
 }
 
 // SetDefines configures initial conditional symbols for loaded unit sources.
@@ -186,7 +192,7 @@ func (r *UnitRegistry) readUnit(name, filePath string, forAnalysis bool) (*Unit,
 
 	// Parse the unit file
 	l := lexer.New(string(source), lexer.WithIncludeResolver(lexer.NewFileIncludeResolver(filepath.Dir(filePath))), lexer.WithDefines(r.defines...))
-	p := parser.New(l)
+	p := parser.NewParserBuilder(l).WithStrictMode(r.dwscriptCompatibility).Build()
 	program := p.ParseProgram()
 
 	unit := NewUnit(name, filePath)
@@ -454,6 +460,7 @@ func (r *UnitRegistry) CloneForExecution() *UnitRegistry {
 	clone := NewUnitRegistry(append([]string(nil), r.searchPaths...))
 	clone.SetSourceFile(r.sourceFile)
 	clone.SetDefines(r.defines)
+	clone.SetDWScriptCompatibility(r.dwscriptCompatibility)
 	clone.registrationOrder = slices.Clone(r.registrationOrder)
 	r.units.Range(func(name string, unit *Unit) bool {
 		executionUnit := *unit

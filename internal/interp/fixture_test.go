@@ -544,6 +544,7 @@ func runFixtureTest(pasFile string, expectErrors bool, hintsLevel semantic.Hints
 
 	opts := frontend.Options{
 		Filename:                           pasFile,
+		DWScriptCompatibility:              true,
 		MainFileName:                       fixtureconfig.MainFileName(pasFile),
 		AnonymousMain:                      expectErrors,
 		IncludeDir:                         fixtureconfig.IncludeDir(category, pasFile),

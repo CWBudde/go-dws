@@ -1,3 +1,4 @@
+// Package cmd defines the dwscript command-line interface.
 package cmd
 
 import (

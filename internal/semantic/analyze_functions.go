@@ -184,7 +184,7 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 			}
 		}
 
-		defaultValue := a.analyzeParameterDefault(param, paramType)
+		defaultValue := a.analyzeParameterDeclaration(param, paramType)
 		if !param.IsConst && openArray {
 			pos := param.Type.Pos()
 			if array, ok := param.Type.(*ast.ArrayTypeNode); ok {
@@ -685,10 +685,26 @@ func (a *Analyzer) isConstantParameterDefaultCall(expr *ast.CallExpression) bool
 	return false
 }
 
-// analyzeParameterDefault validates the retained initializer without making a
+// ReadParams rejects a lazy callable after resolving its type, including
+// aliases. Several names can share one type annotation in a parameter group.
+func (a *Analyzer) checkLazyCallback(param *ast.Parameter, typ types.Type) {
+	if !a.dwscriptCompatibility || !param.IsLazy || param.Type == nil || !types.IsPointerType(typ) {
+		return
+	}
+	if a.reportedLazyTypes == nil {
+		a.reportedLazyTypes = make(map[ast.TypeExpression]bool)
+	}
+	if !a.reportedLazyTypes[param.Type] {
+		a.reportedLazyTypes[param.Type] = true
+		a.addStructuredError(NewGenericError(param.Type.Pos(), "Lazy parameter cannot be a function pointer"))
+	}
+}
+
+// analyzeParameterDeclaration checks lazy callbacks and validates the initializer without making a
 // rejected or modified default optional. Errors remain after child diagnostics
 // and before calls in subsequent declarations/instructions on the same line.
-func (a *Analyzer) analyzeParameterDefault(param *ast.Parameter, paramType types.Type) interface{} {
+func (a *Analyzer) analyzeParameterDeclaration(param *ast.Parameter, paramType types.Type) interface{} {
+	a.checkLazyCallback(param, paramType)
 	var defaultValue interface{}
 	if param.DefaultValue != nil {
 		mark := len(a.errors)

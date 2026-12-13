@@ -13,7 +13,7 @@ type ParserConfig struct {
 	// in contexts where they're unambiguous (e.g., 'step' as a variable name)
 	AllowReservedKeywordsAsIdentifiers bool
 
-	// StrictMode enables stricter parsing rules (future use)
+	// StrictMode enforces DWScript statement-lambda termination.
 	StrictMode bool
 
 	// MaxRecursionDepth sets the maximum recursion depth for expression parsing
@@ -85,12 +85,13 @@ func (b *ParserBuilder) WithMaxRecursionDepth(depth int) *ParserBuilder {
 func (b *ParserBuilder) Build() *Parser {
 	// Create parser with basic configuration
 	p := &Parser{
-		l:              b.lexer,
-		errors:         []*ParserError{},
-		prefixParseFns: make(map[lexer.TokenType]prefixParseFn),
-		infixParseFns:  make(map[lexer.TokenType]infixParseFn),
-		blockStack:     []BlockContext{},
-		ctx:            NewParseContext(),
+		dwscriptCompatibility: b.config.StrictMode,
+		l:                     b.lexer,
+		errors:                []*ParserError{},
+		prefixParseFns:        make(map[lexer.TokenType]prefixParseFn),
+		infixParseFns:         make(map[lexer.TokenType]infixParseFn),
+		blockStack:            []BlockContext{},
+		ctx:                   NewParseContext(),
 	}
 
 	p.cursor = NewTokenCursor(b.lexer)

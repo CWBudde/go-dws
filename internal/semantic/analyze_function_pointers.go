@@ -84,6 +84,7 @@ func (a *Analyzer) resolveFunctionPointerTypeNode(node *ast.FunctionPointerTypeN
 			return nil, fmt.Errorf("unknown parameter type '%s' in function pointer type at %s",
 				getTypeExpressionName(param.Type), param.Type.Pos().String())
 		}
+		a.checkLazyCallback(param, paramType)
 		params = append(params, paramType)
 	}
 	var result types.Type
@@ -148,6 +149,7 @@ func (a *Analyzer) analyzeAddressOfExpression(expr *ast.AddressOfExpression) typ
 			a.addUnexpectedAddressOf(expr.Token.Pos)
 			return nil
 		}
+		a.checkLocalDelegate(target)
 		return a.analyzeAddressOfFunction(target.Value, expr)
 
 	case *ast.MemberAccessExpression:

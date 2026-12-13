@@ -21,7 +21,8 @@ type Symbol struct {
 	// EnumElement marks an enum constant; enum-typed variables leave it nil.
 	EnumElement *ast.EnumElementBinding
 	// lookupOnly marks type/unit identities whose existing APIs own value typing.
-	lookupOnly bool
+	lookupOnly  bool
+	localLambda bool // Type inferred from a nested anonymous routine.
 	// methodScopeMember identifies a synthesized member, rather than a lexical local.
 	methodScopeMember bool
 	methodResultAlias bool // Writable by name, but a call still resolves the method.

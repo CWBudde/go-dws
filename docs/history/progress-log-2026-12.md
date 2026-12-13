@@ -1750,3 +1750,43 @@ and zero unexpected ones.
 All 41 in-scope pass counts matched the checked-in floors. Verification
 included `go test -timeout 55m ./...`, targeted race tests including the
 fixture runner, vet across four packages and changed-line lint.
+
+## DWScript compatibility checks
+
+On 2026-12-13 the last eight compile-only differences closed in PLAN.md
+4.2, 4.4 and 4.5. The CLI exposes `run --dwscript-compatibility` and the
+Go API exposes `dwscript.WithDWScriptCompatibility(true)`. The setting follows
+the main program into imported units. Both fixture runners opt in uniformly.
+Normal use retains the existing extensions. Semantic checks require type
+checking. The [reference compiler](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas)
+provides the declaration, property, closure and statement-list rules.
+
+- `lazy_func_ptr` rejects a lazy callable once per shared type annotation
+  and retains the three case hints. Tests cover aliases, grouped parameters,
+  routine types, methods, helpers and ordinary lazy arguments.
+- `property_compound` diagnoses both property writes. Tests distinguish
+  indexed properties from writes into arrays returned by properties.
+- `func_ptr_local` rejects a nested routine as a delegate. Tests retain direct
+  calls, addresses of global routines and shadowing inside nested blocks.
+- `global_ref`, `no_capture`, `no_local_func` and `invalid_expression`
+  diagnose captures and local routine references in lambda bodies.
+  `no_begin` requires a closing `end` after the nested statement block.
+
+With compatibility disabled, both runners reproduced the original ten
+failing names and 1,785 passes. With it enabled, the Go harness and
+`fixture-report --in-scope --list-fails --classify` agreed on 1,793/1,795
+with 26 skips. The eight gains bring the increase since the trailing comma
+fix to 336. All 641 scored compile-only fixtures pass. The only output
+differences remain `SimpleScripts/for_in_str` and `for_in_str2` under the
+[UTF-8 decision](../decisions/string-encoding.md). `just fixture-update`
+raised only FailureScripts (526 to 529) and LambdaFail (1 to 6).
+
+All 39 scored in-scope categories cleared both the 90% target and the
+Phase 6 review threshold. The two unscored categories are AutoFormat and
+External. The review retained the bytecode owner decision and the existing
+scope boundaries. The [full corpus](../../testdata/fixtures/TEST_STATUS.md)
+includes host suites and scores 1,793/2,014 with 27 skips.
+
+Verification passed with `go test -timeout 55m ./...`, targeted race tests,
+`go vet` on all eight affected packages and changed-code lint. The closure
+tests passed 50 repetitions and the LambdaFail fixture group passed 20.

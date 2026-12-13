@@ -72,7 +72,9 @@ const (
 
 // Analyzer performs semantic analysis on a DWScript program.
 type Analyzer struct {
-	enumElements map[*types.EnumType]map[string]*Symbol
+	reportedLazyTypes     map[ast.TypeExpression]bool
+	dwscriptCompatibility bool
+	enumElements          map[*types.EnumType]map[string]*Symbol
 
 	// mainStatement is the top-level main-program statement being analyzed, if any;
 	// see reportUnconsumedPropertyValue.

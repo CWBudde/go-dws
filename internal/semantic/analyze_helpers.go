@@ -642,6 +642,7 @@ func (a *Analyzer) analyzeHelperMethod(method *ast.FunctionDecl, helperType *typ
 				getTypeExpressionName(param.Type), param.Name.Value, helperName, methodName, param.Token.Pos.String())
 			continue
 		}
+		a.checkLazyCallback(param, paramType)
 		paramTypes = append(paramTypes, paramType)
 		params = append(params, param)
 	}

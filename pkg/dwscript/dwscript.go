@@ -66,9 +66,10 @@ func New(opts ...Option) (*Engine, error) {
 // as it avoids re-parsing and re-checking the source code.
 func (e *Engine) Compile(source string) (*Program, error) {
 	result := frontend.CompileWithOptions(source, frontend.Options{
-		HintsLevel:      semantic.HintsLevelPedantic,
-		SkipTypeCheck:   !e.options.TypeCheck,
-		UnitSearchPaths: e.options.UnitSearchPaths,
+		DWScriptCompatibility: e.options.DWScriptCompatibility,
+		HintsLevel:            semantic.HintsLevelPedantic,
+		SkipTypeCheck:         !e.options.TypeCheck,
+		UnitSearchPaths:       e.options.UnitSearchPaths,
 	})
 
 	if result.HasFatalDiagnostics() {
@@ -142,7 +143,7 @@ func (e *Engine) Compile(source string) (*Program, error) {
 //	    }
 //	}
 func (e *Engine) Parse(source string) (*ast.Program, error) {
-	result := frontend.Parse(source)
+	result := frontend.ParseWithOptions(source, frontend.Options{DWScriptCompatibility: e.options.DWScriptCompatibility})
 	program := result.Program
 
 	// Always return the AST (even if there are errors)

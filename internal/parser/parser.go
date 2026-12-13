@@ -94,17 +94,18 @@ type BlockContext struct {
 
 // Parser represents the DWScript parser.
 type Parser struct {
-	routineName          string
-	l                    *lexer.Lexer
-	prefixParseFns       map[lexer.TokenType]prefixParseFn
-	infixParseFns        map[lexer.TokenType]infixParseFn
-	ctx                  *ParseContext
-	cursor               *TokenCursor
-	errors               []*ParserError
-	blockStack           []BlockContext
-	pendingTypeDecls     []ast.Statement
-	parsingInlineEnum    bool
-	parsingParameterList bool
+	dwscriptCompatibility bool
+	routineName           string
+	l                     *lexer.Lexer
+	prefixParseFns        map[lexer.TokenType]prefixParseFn
+	infixParseFns         map[lexer.TokenType]infixParseFn
+	ctx                   *ParseContext
+	cursor                *TokenCursor
+	errors                []*ParserError
+	blockStack            []BlockContext
+	pendingTypeDecls      []ast.Statement
+	parsingInlineEnum     bool
+	parsingParameterList  bool
 	// parsingLambdaParameters is set while a lambda's parameter list is read,
 	// where a parameter may omit its type.
 	parsingLambdaParameters bool

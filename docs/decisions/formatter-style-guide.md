@@ -1,4 +1,4 @@
-> **⏸️ Parked.** The AST-driven formatter is deferred until non-host fixture categories reach ≥ 80% (`PLAN.md` §5). This spec is kept as the design input for that work.
+> **Parked.** The [Phase 6 review](../../PLAN.md#phase-6--scope-reviewed-2026-12-13) retained this design input for a separate formatter project.
 
 # DWScript Formatter Style Guide (Phase 12.1.1)
 

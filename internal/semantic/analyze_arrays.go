@@ -54,6 +54,14 @@ func (a *Analyzer) analyzeArrayDecl(decl *ast.ArrayDecl) {
 	a.registerTypeWithPos(arrayName, arrType, decl.Token.Pos)
 }
 
+// Retain the selected property when a write falls through to ordinary index
+// analysis. A nested property returning an array is not itself the target.
+func (a *Analyzer) markIndexedAssignmentProperty(expr *ast.IndexExpression) {
+	if a.dwscriptCompatibility && a.indexedAssignmentTarget == expr {
+		a.semanticInfo.MarkResolvedIndexedProperty(expr)
+	}
+}
+
 // analyzeIndexExpression analyzes an array/string indexing expression
 func (a *Analyzer) analyzeIndexExpression(expr *ast.IndexExpression) types.Type {
 	if expr == nil {
@@ -70,6 +78,7 @@ func (a *Analyzer) analyzeIndexExpression(expr *ast.IndexExpression) types.Type 
 
 	recordPropertyType, recordProperty, leftType, baseAnalyzed := a.analyzeRecordMetaIndex(expr)
 	if recordProperty {
+		a.markIndexedAssignmentProperty(expr)
 		return recordPropertyType
 	}
 
@@ -104,6 +113,9 @@ func (a *Analyzer) analyzeIndexExpression(expr *ast.IndexExpression) types.Type 
 	// Allow default indexed properties on classes (obj[index] -> obj.DefaultProperty[index])
 	if classType, ok := types.GetUnderlyingType(leftType).(*types.ClassType); ok {
 		if defaultProp := a.getDefaultClassProperty(classType); defaultProp != nil {
+			if defaultProp.IsIndexed {
+				a.markIndexedAssignmentProperty(expr)
+			}
 			// Upstream anchors the warning for a default-property access at the
 			// bracket, since the property is never named at the call site.
 			if a.rejectUnusedProperty(expr, defaultProp, expr.Token.Pos, expr.Index) {
@@ -200,6 +212,9 @@ func (a *Analyzer) analyzeIndexExpression(expr *ast.IndexExpression) types.Type 
 			}
 
 			if defaultProp != nil {
+				if defaultProp.IsIndexed {
+					a.markIndexedAssignmentProperty(expr)
+				}
 				expectedIndexTypes := a.getIndexedRecordPropertyParamTypes(defaultProp, recordType)
 				if len(expectedIndexTypes) > 0 {
 					indexType := a.analyzeExpressionWithExpectedType(expr.Index, expectedIndexTypes[0])

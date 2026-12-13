@@ -18,43 +18,26 @@ name used by [include expressions](../history/progress-log-2026-12.md#include-ex
 
 ## Supported extensions
 
-- **Lazy callbacks.** `FailureScripts/lazy_func_ptr` expects the declaration
-  of a lazy routine pointer to fail. The [execution tests](../../internal/interp/lazy_callback_test.go)
-  require callback invocation, forwarding and repeated reads. The
-  [factory tests](../../internal/interp/routine_pointer_assignment_recovery_test.go)
-  also require delayed suppliers and exception propagation. Both runners
-  retain the three case hints and lack only the declaration error.
-  Revisit if the compiler gains a mode that rejects lazy routine pointers.
+The following extensions are enabled by default. Both fixture runners opt
+into [DWScript compatibility](../history/progress-log-2026-12.md#dwscript-compatibility-checks)
+for every script. All eight affected compile-only fixtures now pass.
 
-- **Compound property assignments.** `FailureScripts/property_compound`
-  expects errors for both scalar and indexed `+=`. DWScript's
-  `ReadPropertyWriteExpr` rejects combined assignment before selecting
-  the writer. go-dws tests require [scalar dispatch](../../internal/interp/compound_receiver_test.go)
-  and [single evaluation of indexed targets](../../internal/interp/compound_index_once_test.go).
-  Keep this failure scored. Revisit if the project adopts a mode that rejects
-  compound property writes.
-
-- **Local delegates.** `FailureScripts/func_ptr_local` expects a compiler error
-  for assigning a nested routine to a procedure variable. DWScript's
-  `WrapUpFunctionRead` rejects that conversion when `coAllowClosures` is disabled.
-  go-dws supports local references and returned callbacks in the same compile
-  pipeline. [Execution tests](../../internal/interp/routine_pointer_assignment_recovery_test.go)
-  require both to work. The fixture stays scored as a failure. Revisit if the
-  project adopts a configurable closure policy.
-
-- **Lambda captures and statement bodies.** `LambdaFail/global_ref`,
-  `no_capture`, `no_local_func` and the first two errors in `invalid_expression`
-  require DWScript's closure restrictions. The pinned compiler checks these
-  when `coAllowClosures` is disabled. go-dws supports
-  [capture by reference](../guide/lambdas.md#closures-and-variable-capture),
-  including mutation and nested capture, as covered by the
-  [execution tests](../../internal/interp/lambda_test.go). Revisit those
-  expectations if a configurable closure policy is adopted. The [anonymous function and malformed operand](../history/progress-log-2026-12.md#anonymous-functions-and-arrow-results)
-  in `invalid_expression` now match. Only the two capture errors remain.
-  `LambdaFail/no_begin` expects another `end` after a statement lambda
-  containing a `begin … end` block. go-dws also accepts the documented
-  [single-block form](../guide/lambdas.md#procedure-lambda). Revisit if the
-  syntax policy changes. All five failures remain in the score.
+- **Lazy callbacks.** Compatibility mode rejects the routine pointer declaration
+  in `FailureScripts/lazy_func_ptr`. Default [callback](../../internal/interp/lazy_callback_test.go)
+  and [factory](../../internal/interp/routine_pointer_assignment_recovery_test.go)
+  tests cover repeated reads, forwarding and exception propagation.
+- **Compound property assignments.** Compatibility mode rejects scalar and
+  indexed writes in `FailureScripts/property_compound`. Default behavior retains
+  [scalar dispatch](../../internal/interp/compound_receiver_test.go) and
+  [single evaluation of indexed targets](../../internal/interp/compound_index_once_test.go).
+- **Local delegates and captures.** Compatibility mode applies restrictions
+  corresponding to disabled `coAllowClosures` in `FailureScripts/func_ptr_local`
+  and LambdaFail's `global_ref`, `no_capture`, `no_local_func` and
+  `invalid_expression`. The default supports [capture by reference](../guide/lambdas.md#closures-and-variable-capture)
+  and [returned callbacks](../../internal/interp/routine_pointer_assignment_recovery_test.go).
+- **Statement lambdas.** In compatibility mode a nested block needs its own
+  terminator before the lambda's `end` (`LambdaFail/no_begin`). The default
+  accepts the [single-block form](../guide/lambdas.md#procedure-lambda).
 
 - **Helper inheritance.** `helper(ParentHelper) for T` and
   `record helper(ParentHelper) for T` remain supported as deliberate extensions.

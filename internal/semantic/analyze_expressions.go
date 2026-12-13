@@ -306,6 +306,9 @@ func (a *Analyzer) analyzeExpressionWithExpectedType(expr ast.Expression, expect
 					return nil
 				}
 				a.checkPointerContextArity(e, resultType, expectedType)
+				if a.dwscriptCompatibility && types.IsPointerType(resultType) && a.canAssign(resultType, expectedType) {
+					a.checkLocalDelegate(e)
+				}
 				if a.semanticInfo != nil && resultType != nil && a.semanticInfo.GetType(e) == nil {
 					resultUnderlying := types.GetUnderlyingType(resultType)
 					if rk := resultUnderlying.TypeKind(); rk == "FUNCTION_POINTER" || rk == "METHOD_POINTER" {
