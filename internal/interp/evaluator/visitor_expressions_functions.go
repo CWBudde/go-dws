@@ -42,8 +42,10 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 	if funcIdent, ok := node.Function.(*ast.Identifier); ok {
 		if valRaw, exists := ctx.Env().Get(funcIdent.Value); exists {
 			val := valRaw.(Value)
-			if _, byRef := val.(ReferenceAccessor); byRef {
-				// A var callback can be rebound between calls.
+			switch val.(type) {
+			case ReferenceAccessor, LazyEvaluator:
+				// Read the callback at each invocation. A var can be rebound
+				// and a lazy argument can supply a different callback each time.
 				val = e.VisitIdentifier(funcIdent, ctx)
 				if isError(val) || ctx.Exception() != nil {
 					return val
