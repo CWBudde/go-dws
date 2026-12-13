@@ -378,6 +378,12 @@ func (p *Parser) noPrefixParseFnError(tok lexer.Token) {
 	var msg string
 
 	switch tok.Type {
+	case lexer.DOTDOT:
+		// The range token leaves the scanner on its second dot.
+		tok.Pos.Column++
+		tok.Pos.Offset++
+		tok.Literal = "."
+		msg = "Expression expected"
 	case lexer.EOF, lexer.SEMICOLON, lexer.RPAREN, lexer.RBRACK, lexer.END, lexer.ELSE, lexer.THEN, lexer.DO, lexer.OF, lexer.DOT:
 		msg = "Expression expected"
 	default:

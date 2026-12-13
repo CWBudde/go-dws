@@ -536,3 +536,18 @@ func TestPrintMethodCallExpressionEmptyArgs(t *testing.T) {
 		})
 	}
 }
+
+func TestAnonymousFunctionSource(t *testing.T) {
+	fn := &ast.LambdaExpression{
+		BaseNode:   ast.BaseNode{Token: token.Token{Type: token.FUNCTION, Literal: "function"}},
+		ReturnType: &ast.TypeAnnotation{Name: "Integer"},
+		Body:       &ast.BlockStatement{},
+	}
+	if got := fn.String(); got != "function(): Integer begin end" {
+		t.Errorf("AST source = %q", got)
+	}
+	p := printer.New(printer.Options{Format: printer.FormatDWScript, Style: printer.StyleCompact})
+	if got := p.Print(fn); got != "function:Integer begin end" {
+		t.Errorf("compact source = %q", got)
+	}
+}

@@ -1435,8 +1435,13 @@ func (e *Evaluator) VisitNewArrayExpression(node *ast.NewArrayExpression, ctx *E
 // VisitLambdaExpression evaluates a lambda expression (closure).
 // Captures the current environment in the lambda's closure.
 func (e *Evaluator) VisitLambdaExpression(node *ast.LambdaExpression, ctx *ExecutionContext) Value {
-	return &runtime.FunctionPointerValue{
-		Lambda:  node,
-		Closure: ctx.Env(),
+	// Keep the checked signature when the closure becomes a value, including
+	// inside typed array literals whose elements are coerced after evaluation.
+	closure := &runtime.FunctionPointerValue{Lambda: node, Closure: ctx.Env()}
+	if info := e.SemanticInfo(); info != nil {
+		if signature, ok := info.GetResolvedType(node).(*types.FunctionPointerType); ok {
+			closure.PointerType = signature
+		}
 	}
+	return closure
 }

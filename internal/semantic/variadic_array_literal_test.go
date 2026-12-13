@@ -8,11 +8,6 @@ import (
 )
 
 // TestVariadicArrayLiterals verifies array literal support for variadic function calls
-//
-// This test documents what works and what doesn't:
-// ✓ Lambdas in array literals for variadic parameters
-// ✓ Mixed types in array literal for 'array of const'
-// ✗ Inline function expressions (parser limitation TODO)
 func TestVariadicArrayLiterals(t *testing.T) {
 	t.Run("lambdas in array literal for variadic parameter", func(t *testing.T) {
 		// This should work - lambdas are supported
@@ -83,7 +78,6 @@ func TestVariadicArrayLiterals(t *testing.T) {
 	})
 
 	t.Run("inline function expressions in array literal", func(t *testing.T) {
-		// This is expected to FAIL at parse time - inline function expressions not supported
 		input := `
 			type TIntMapper = function(x: Integer): Integer;
 
@@ -101,15 +95,13 @@ func TestVariadicArrayLiterals(t *testing.T) {
 
 		l := lexer.New(input)
 		p := parser.New(l)
-		_ = p.ParseProgram()
-
-		if len(p.Errors()) > 0 {
-			t.Log("✗ Inline function expressions: NOT SUPPORTED (parser limitation)")
-			t.Log("  Parser errors:", p.Errors()[0])
-			return // Expected failure
+		program := p.ParseProgram()
+		if len(p.Errors()) != 0 {
+			t.Fatalf("parser errors: %v", p.Errors())
 		}
-
-		// If we get here, the parser unexpectedly succeeded
-		t.Fatal("Unexpected: parser accepted inline function expressions")
+		analyzer := NewAnalyzer()
+		if err := analyzer.Analyze(program); err != nil || len(analyzer.Errors()) != 0 {
+			t.Fatalf("analyze inline functions: %v, diagnostics: %v", err, analyzer.Errors())
+		}
 	})
 }

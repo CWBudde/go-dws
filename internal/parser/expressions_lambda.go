@@ -7,6 +7,39 @@ import (
 	"github.com/cwbudde/go-dws/pkg/ast"
 )
 
+// parseAnonymousFunction reads an unnamed routine in expression position.
+// Its single closing END belongs to the routine, even inside another block.
+func (p *Parser) parseAnonymousFunction() ast.Expression {
+	builder := p.StartNode()
+	expr := &ast.LambdaExpression{BaseNode: ast.BaseNode{Token: p.cursor.Current()}}
+	if p.cursor.Peek(1).Type == lexer.LPAREN {
+		p.cursor = p.cursor.Advance()
+		expr.Parameters = p.parseParameterList()
+		if p.cursor.Current().Type != lexer.RPAREN {
+			p.addExpectedStop(lexer.RPAREN)
+			return nil
+		}
+	}
+	if p.cursor.Peek(1).Type != lexer.COLON {
+		p.addExpectedStop(lexer.COLON)
+		return nil
+	}
+	p.cursor = p.cursor.Advance().Advance()
+	result := p.parseFunctionReturnType()
+	if result == nil {
+		return nil
+	}
+	expr.ReturnType = result
+	if p.cursor.Peek(1).Type != lexer.BEGIN {
+		p.addExpectedStop(lexer.BEGIN)
+		return nil
+	}
+	p.cursor = p.cursor.Advance()
+	expr.Body = p.parseRoutineBodyBlock()
+	builder.FinishWithNode(expr, expr.Body)
+	return expr
+}
+
 // parseLambdaExpression parses a lambda/anonymous function expression.
 // Supports both full and shorthand syntax:
 //   - Full: lambda(x: Integer): Integer begin Result := x * 2; end
@@ -64,6 +97,10 @@ func (p *Parser) parseLambdaExpression() ast.Expression {
 
 		// Parse the expression
 		expr := p.parseExpression(LOWEST)
+		// A truncated operand cannot supply a return type for this lambda.
+		if p.stopped() {
+			return nil
+		}
 		if expr == nil {
 			p.addError("expected expression after '=>'", ErrInvalidExpression)
 			return nil

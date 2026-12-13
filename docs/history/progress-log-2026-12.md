@@ -1699,3 +1699,33 @@ raised the SimpleScripts floor from 440 to 441.
 Verification included `go test -timeout 25m ./...`, targeted race tests,
 vet on the affected packages and changed-line lint. The final CLI report
 matched the first successful comparison byte for byte.
+
+## Anonymous functions and arrow results
+
+On 2026-12-13, §4.5 reached the malformed operand in
+`LambdaFail/invalid_expression`. The [reference compiler](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L11693-L11759)
+reads an anonymous function as a routine and gives an arrow expression
+the expected result type. The parser now accepts an unnamed function with
+typed parameters and an explicit result in expression position. It consumes
+one closing `end` and both source printers preserve the function signature.
+
+The range token at the start of an operand stops compilation on the second
+dot, matching the tokenizer's `caDotDot` position. A truncated arrow body
+no longer generates a spurious Void result error. Inferred returns count as
+uses of Result. `invalid_expression` now reports just the expected expression
+error at 23:24. Its other two expected errors require disabling captures.
+
+A reduced `no_local_func` calls a captured local function before and after the
+outer procedure returns. Both calls print 456. A callback factory test checks
+that the target result type controls invocation and that returning a callback
+does not run it prematurely.
+
+Both runners retain 1,785/1,795 and the same ten failing names. Six of eight
+compile-only mismatches now produce no diagnostics. The pass floors are unchanged.
+
+The variadic array test now requires inline functions to parse and type-check.
+The evaluator retains their checked signatures so a typed array can store
+and invoke both functions. CLI checks with anonymous functions and arrow
+lambdas both printed 6 and 4. Verification included `go test -timeout 45m ./...`,
+targeted race tests including the fixture runner, vet across seven packages
+and changed-line lint.

@@ -190,8 +190,13 @@ func (p *Printer) printRecordLiteral(rl *ast.RecordLiteralExpression) {
 }
 
 func (p *Printer) printLambdaExpression(le *ast.LambdaExpression) {
-	p.write("lambda")
-	p.space()
+	anonymous := le.Token.Type == token.FUNCTION
+	if anonymous {
+		p.write("function")
+	} else {
+		p.write("lambda")
+		p.space()
+	}
 	if len(le.Parameters) > 0 {
 		p.write("(")
 		for i, param := range le.Parameters {
@@ -202,9 +207,22 @@ func (p *Printer) printLambdaExpression(le *ast.LambdaExpression) {
 			}
 		}
 		p.write(")")
+		if !anonymous {
+			p.space()
+		}
+	}
+	if anonymous {
+		p.write(":")
 		p.space()
+		p.printDWScript(le.ReturnType)
+		p.requiredSpace()
 	}
 	if le.Body != nil {
+		if anonymous && p.opts.Style == StyleCompact {
+			p.write("begin ")
+			p.printBlockAfterBegin(le.Body)
+			return
+		}
 		p.printDWScript(le.Body)
 	}
 }
@@ -214,6 +232,10 @@ func (p *Printer) printLambdaExpression(le *ast.LambdaExpression) {
 
 func (p *Printer) printBlockStatement(bs *ast.BlockStatement) {
 	p.write("begin")
+	p.printBlockAfterBegin(bs)
+}
+
+func (p *Printer) printBlockAfterBegin(bs *ast.BlockStatement) {
 	p.newline()
 	p.incIndent()
 
