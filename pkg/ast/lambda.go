@@ -4,6 +4,8 @@ package ast
 import (
 	"bytes"
 	"strings"
+
+	"github.com/cwbudde/go-dws/pkg/token"
 )
 
 // LambdaExpression represents a lambda/anonymous function expression.
@@ -43,7 +45,11 @@ func (le *LambdaExpression) expressionNode() {}
 func (le *LambdaExpression) String() string {
 	var out bytes.Buffer
 
-	out.WriteString("lambda")
+	if le.Token.Type == token.FUNCTION {
+		out.WriteString("function")
+	} else {
+		out.WriteString("lambda")
+	}
 
 	// Write parameter list
 	out.WriteString("(")

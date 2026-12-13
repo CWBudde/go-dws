@@ -135,6 +135,7 @@ func (b *ParserBuilder) registerParseFunctions(p *Parser) {
 	p.registerPrefix(lexer.NEW, func(_ lexer.Token) ast.Expression { return p.parseNewExpression() })
 	p.registerPrefix(lexer.DEFAULT, func(_ lexer.Token) ast.Expression { return p.parseDefaultExpression() })
 	p.registerPrefix(lexer.AT, func(_ lexer.Token) ast.Expression { return p.parseAddressOfExpression() })
+	p.registerPrefix(lexer.FUNCTION, func(_ lexer.Token) ast.Expression { return p.parseAnonymousFunction() })
 	p.registerPrefix(lexer.LAMBDA, func(_ lexer.Token) ast.Expression { return p.parseLambdaExpression() })
 	p.registerPrefix(lexer.OLD, func(_ lexer.Token) ast.Expression { return p.parseOldExpression() })
 	p.registerPrefix(lexer.INHERITED, func(_ lexer.Token) ast.Expression { return p.parseInheritedExpression() })

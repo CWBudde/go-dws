@@ -41,9 +41,8 @@ name used by [include expressions](../history/progress-log-2026-12.md#include-ex
   [capture by reference](../guide/lambdas.md#closures-and-variable-capture),
   including mutation and nested capture, as covered by the
   [execution tests](../../internal/interp/lambda_test.go). Revisit those
-  expectations if a configurable closure policy is adopted. The remaining
-  anonymous function and expression diagnostics in `invalid_expression`
-  are separate gaps.
+  expectations if a configurable closure policy is adopted. The [anonymous function and malformed operand](../history/progress-log-2026-12.md#anonymous-functions-and-arrow-results)
+  in `invalid_expression` now match. Only the two capture errors remain.
   `LambdaFail/no_begin` expects another `end` after a statement lambda
   containing a `begin … end` block. go-dws also accepts the documented
   [single-block form](../guide/lambdas.md#procedure-lambda). Revisit if the

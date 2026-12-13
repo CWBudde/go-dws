@@ -15,6 +15,25 @@ Lambda expressions (also called anonymous functions or closures) allow you to de
 
 ## Basic Syntax
 
+### Anonymous functions
+
+Assign an unnamed function directly to a routine variable. Declare its
+result type and assign `Result` in the body. The closing `end` completes
+the function.
+
+```pascal
+var f: function(i: Integer): Integer;
+f := function(i: Integer): Integer begin Result := i + i end;
+PrintLn(f(3));  // 6
+f := lambda (i) => i + 1;
+PrintLn(f(3));  // 4
+```
+
+When a typed arrow expression returns a bare routine name, the target
+result type determines whether to call the routine. For example,
+`lambda => GetVal` calls `GetVal` when the expected result is an Integer
+and returns the callback itself when its signature matches the result type.
+
 ### Full Syntax
 
 Define a lambda using the `lambda` keyword with a `begin/end` block:

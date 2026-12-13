@@ -8,12 +8,11 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-**Handle anonymous functions in expressions (4.5).** The compiler currently
-rejects `function : Integer` at line 3 of `LambdaFail/invalid_expression`.
-Check execution of the valid prefix and reach the malformed expression at
-line 23. Keep capture by reference enabled.
+**Check lazy callback arguments (4.2).** In a reduced `lazy_func_ptr`,
+`Take(Hello)` rejects a matching procedure and both `Take(@Hello)` and
+`Take(p)` fail inside `action()`. Preserve the existing lazy factory tests.
 
-### Compatibility snapshot · 2026-12-12
+### Compatibility snapshot · 2026-12-13
 
 Both runners agree on **1,785 of 1,795** scored in-scope fixtures, with 10 failures
 and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
@@ -33,7 +32,7 @@ LambdaFail needs all five remaining passes to reach 90%. These tests conflict
 with supported language extensions (4.5). Keep them scored while the
 compatibility policy stands. Exact diagnostic parity remains a separate goal.
 
-Of **8** compile-only failures, 2 differ by one line and 4 produce no diagnostics.
+Of **8** compile-only failures, 2 differ by one line and 6 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 All eight remaining compile-only cases are tracked as compatibility decisions
@@ -333,6 +332,11 @@ The `open_array` and `open_array2` controls still pass.
   before the argument error for both direct and method-backed readers.
 - [x] Match `lazy` assignment positions, both nested `Inc` errors and the
   stop at a second parameter modifier.
+- [ ] Accept a matching named procedure as a lazy callback argument.
+  Compare an explicit address and a callback variable. Check that the
+  procedure body runs only when invoked.
+- [ ] Resolve a lazy callback before calling it by name. Check bare and
+  parenthesized invocations, repeated reads and forwarding in the interpreter.
 - [ ] ⏸️ Resolve the conflict between `lazy_func_ptr` and the lazy factory behavior
   covered in 1.3. Upstream rejects all lazy routine pointers. Applying that rule
   breaks checked factory calls, exception propagation and coalescing. Preserve
@@ -513,11 +517,14 @@ its checkbox at zero failures. Reuse earlier fixes before adding suite-specific 
   All 82 JSONConnectorPass cases pass.
 - [x] Reject a valueless arrow expression in `LambdaFail/no_arrow`. All six
   LambdaPass controls still pass.
-- [ ] Parse and execute an anonymous `function : Integer ... end` assigned
+- [x] Parse and execute an anonymous `function : Integer ... end` assigned
   to a routine variable. Verify `Result` in the body and preserve subsequent
   lambda assignments in the valid prefix of `invalid_expression`.
-- [ ] Match `Expression expected` at line 23, column 24 of `invalid_expression`
+- [x] Match `Expression expected` at line 23, column 24 of `invalid_expression`
   without consuming the following statement as an operand.
+- [x] [Use the target return type in arrow expressions](docs/history/progress-log-2026-12.md#anonymous-functions-and-arrow-results).
+  A bare function supplies a scalar result or a compatible callback.
+  Keep local routine calls working after the enclosing procedure returns.
 - [ ] ⏸️ LambdaFail (5). The [supported lambda forms](docs/decisions/known-divergences.md#supported-extensions)
   conflict with `no_begin`, `global_ref`, `no_capture`, `no_local_func` and the
   capture errors in `invalid_expression`. Keep them scored.

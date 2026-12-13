@@ -131,15 +131,7 @@ func (a *Analyzer) analyzeLambdaExpression(expr *ast.LambdaExpression) types.Typ
 				expr.Token.Pos.String())
 			return nil
 		}
-		// Add Result variable now that we know the type
-		// Note: The body was already analyzed during inference, so we don't need to analyze it again
-		if returnType != types.VOID {
-			resultPos := expr.Token.Pos
-			if expr.End().Line != 0 {
-				resultPos = blockEndStart(expr.End())
-			}
-			a.symbols.defineInternal("Result", returnType, resultPos)
-		}
+		a.defineInferredLambdaResult(expr, returnType)
 	}
 
 	a.reservedRoutineResult = returnType != nil && returnType != types.VOID
@@ -319,14 +311,7 @@ func (a *Analyzer) analyzeLambdaExpressionWithContext(expr *ast.LambdaExpression
 			}
 		}
 
-		// Add Result variable now that we know the type
-		if returnType != types.VOID {
-			resultPos := expr.Token.Pos
-			if expr.Body != nil {
-				resultPos = blockEndStart(expr.Body.End())
-			}
-			a.symbols.defineInternal("Result", returnType, resultPos)
-		}
+		a.defineInferredLambdaResult(expr, returnType)
 	}
 
 	// A function lambda (one that yields a value) cannot satisfy a procedure-typed
@@ -380,10 +365,31 @@ func (a *Analyzer) analyzeLambdaExpressionWithContext(expr *ast.LambdaExpression
 	return resultType
 }
 
+// A non-void inferred result comes from a return or an assignment already
+// analyzed before the Result binding existed. Account for that use here.
+func (a *Analyzer) defineInferredLambdaResult(expr *ast.LambdaExpression, result types.Type) {
+	if result == types.VOID {
+		return
+	}
+	pos := expr.Token.Pos
+	if expr.End().Line != 0 {
+		pos = blockEndStart(expr.End())
+	}
+	a.symbols.defineInternal("Result", result, pos)
+	a.recordSymbolUsage("Result", pos)
+}
+
 // inferLambdaReturnType distinguishes a statement body from the synthetic
 // return wrapping an arrow expression. ReadLambda rejects the latter when
 // neither the target nor the expression supplies a result.
 func (a *Analyzer) inferLambdaReturnType(expr *ast.LambdaExpression, expected types.Type) types.Type {
+	// ReadLambda reads the arrow expression with the target result type.
+	// A bare routine can supply either a value or a compatible callback.
+	if expr.IsShorthand && expected != nil && expected != types.VOID && expr.Body != nil && len(expr.Body.Statements) == 1 {
+		if ret, ok := expr.Body.Statements[0].(*ast.ReturnStatement); ok && ret.ReturnValue != nil {
+			return a.analyzeCallableValue(ret.ReturnValue, expected, true)
+		}
+	}
 	mark := len(a.errors)
 	result := a.inferReturnTypeFromBody(expr.Body)
 	if expr.IsShorthand && result == types.VOID && (expected == nil || expected == types.VOID) &&
