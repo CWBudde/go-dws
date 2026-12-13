@@ -18,6 +18,14 @@ name used by [include expressions](../history/progress-log-2026-12.md#include-ex
 
 ## Supported extensions
 
+- **Lazy callbacks.** `FailureScripts/lazy_func_ptr` expects the declaration
+  of a lazy routine pointer to fail. The [execution tests](../../internal/interp/lazy_callback_test.go)
+  require callback invocation, forwarding and repeated reads. The
+  [factory tests](../../internal/interp/routine_pointer_assignment_recovery_test.go)
+  also require delayed suppliers and exception propagation. Both runners
+  retain the three case hints and lack only the declaration error.
+  Revisit if the compiler gains a mode that rejects lazy routine pointers.
+
 - **Compound property assignments.** `FailureScripts/property_compound`
   expects errors for both scalar and indexed `+=`. DWScript's
   `ReadPropertyWriteExpr` rejects combined assignment before selecting
@@ -71,15 +79,15 @@ fixture, a user report, or an upstream test).
 - Subrange bounds are not checked at compile time; no fixture declares a subrange type.
 - Reintroduced-property compatibility brackets (`Prop()`) beyond the shipped read contexts.
   - Shipped: explicit, unqualified and named-inherited scalar reads; named and unqualified
-    indexed reads. Named inherited indexed reads are in open PR #472 and remain parked until
-    it merges.
+    indexed reads. [Named inherited indexed reads](../../internal/frontend/property_inherited_indexed_test.go)
+    shipped in [#472](https://github.com/CWBudde/go-dws/pull/472).
   - Only three fixtures use `property … reintroduce` (`property_reintroduce1`/`2`,
     `SimpleScripts/property_reintroduce`), and all three pass.
   - Parked: bare `Prop[i]`; `Obj()[i]` and other default-property postfixes; `index` directive
     combined with index parameters; `F.Prop()[i]`; writes; function-valued properties;
     unchecked execution; visibility promotions and generic specialisations; helper-property
     precedence and deprecation ordering; private-access/static/write-only call ordering.
-  - Reopen only after the property-resolver consolidation (PLAN 2.2).
+  - The resolver consolidation is complete (PLAN 2.2). Reopen parked contexts on new evidence.
 - Qualified builtin calls through `Internal`/`System` (`Internal.Abs(-3)`), and method-call
   syntax on those qualifiers.
 - Former PLAN 2.1 tails, measured against the truncated-call carrier (October 2026). No fixture
@@ -102,9 +110,10 @@ fixture, a user report, or an upstream test).
   declaration misses the abstract-instantiation error, because class checks run in source order.
   The multi-pass design in [`../architecture/semantic-passes.md`](../architecture/semantic-passes.md)
   would fix it; nothing currently requires it.
-- **Unused-private hints next to a compile error** are suppressed wholesale
-  (`internal/semantic/unused_warnings.go`). `OverloadsFail/overloads_not_implem` contradicts this
-  but fails to parse for unrelated reasons; revisit once it parses.
+- **Unused-private hints** depend on when errors are reported.
+  [The collector](../../internal/semantic/unused_warnings.go) suppresses field
+  and name-based method hints after an error. `OverloadsFail/overloads_not_implem`
+  passes because the field hint precedes six missing-body errors.
 
 ## Hint configuration
 

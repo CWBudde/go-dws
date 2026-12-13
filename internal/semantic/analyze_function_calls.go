@@ -695,12 +695,17 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 		strict := !hasOverloads && i < len(funcType.StrictParams) && funcType.StrictParams[i]
 		expectedName := semanticFunctionParamTypeName(funcType, i, expectedType)
 		mark := len(a.errors)
-		argType := a.analyzeArgumentForParameter(arg, expectedType, strict)
-		if isLazy {
-			// Lazy: check type without evaluating; a parameterless function
-			// is an implicit call.
-			if implicitType := a.getImplicitCallType(arg); implicitType != nil {
-				argType = implicitType
+		var argType types.Type
+		if isLazy && !strict && types.IsPointerType(expectedType) {
+			// Preserve a matching callback. If a bare factory supplies the
+			// callback, record its implicit call inside the delayed expression.
+			argType = a.analyzeCallableValue(arg, expectedType, false)
+		} else {
+			argType = a.analyzeArgumentForParameter(arg, expectedType, strict)
+			if isLazy {
+				if implicitType := a.getImplicitCallType(arg); implicitType != nil {
+					argType = implicitType
+				}
 			}
 		}
 		if argType == nil || a.errorsSince(mark) {

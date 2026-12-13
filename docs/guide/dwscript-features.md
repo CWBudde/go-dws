@@ -72,8 +72,12 @@ result by name. Use `@` to pass an explicit function reference.
 An `array of const` parameter exposes its elements as Variants. Reading
 an element this way leaves the caller's typed array unchanged.
 
-go-dws supports lazy factories returning callbacks. Each read of the lazy
-parameter can run the supplier again. Upstream DWScript rejects lazy routine
+A lazy callback parameter accepts a matching procedure name, its address,
+a callback variable or a factory that returns the callback. With
+`procedure Take(lazy action: TProc)`, each `action()` reads the argument
+again before invoking it. For a parameterless procedure, `action;` also
+invokes it. A factory runs once per read, even when the argument passes
+through another lazy parameter. Upstream DWScript rejects lazy routine
 pointers, so avoid this form in scripts that must run on both engines.
 
 ### Procedure declarations

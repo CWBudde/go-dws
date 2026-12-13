@@ -1729,3 +1729,24 @@ and invoke both functions. CLI checks with anonymous functions and arrow
 lambdas both printed 6 and 4. Verification included `go test -timeout 45m ./...`,
 targeted race tests including the fixture runner, vet across seven packages
 and changed-line lint.
+
+## Lazy callback invocation
+
+On 2026-12-13, §4.2 removed the last unexpected diagnostic from the scored
+comparison. A matching procedure stays a reference. A bare factory returning
+the requested callback records its implicit call inside the delayed expression.
+Both bare and parenthesized invocations read the current callback. Tests cover
+direct and forwarded arguments, rebinding, supplier exceptions, incompatible
+signatures and callbacks with arguments.
+
+Executing `FailureScripts/lazy_func_ptr` prints two greetings each for
+the variable, named procedure and explicit address. Compilation retains
+all three case hints. Only the upstream ban on the declaration differs.
+The ten failing names and 1,785/1,795 score are unchanged. Of the eight
+compile-only failures, six emit no diagnostics and two emit a subset of
+the expected lines. The classifier finds five missing diagnostic shapes
+and zero unexpected ones.
+
+All 41 in-scope pass counts matched the checked-in floors. Verification
+included `go test -timeout 55m ./...`, targeted race tests including the
+fixture runner, vet across four packages and changed-line lint.

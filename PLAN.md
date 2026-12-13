@@ -8,9 +8,19 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 
 ## Where to start
 
-**Check lazy callback arguments (4.2).** In a reduced `lazy_func_ptr`,
-`Take(Hello)` rejects a matching procedure and both `Take(@Hello)` and
-`Take(p)` fail inside `action()`. Preserve the existing lazy factory tests.
+**Resolve compatibility policy before changing language behavior.** Both
+runners agree on the same ten failures. The classifier reports no unexpected
+diagnostics. The eight compile-only failures expect restrictions on syntax
+or behavior supported by go-dws. The two execution failures assume UTF-16.
+
+The highest-impact decision concerns closures (4.4 and 4.5). Disabling
+captures and local delegates affects five fixtures, four in LambdaFail.
+Those four would bring LambdaFail to the Phase 6 review threshold. The
+remaining `no_begin` case needs a separate statement-body rule to reach
+90%. Preserve the current default and existing execution tests. A separate
+DWScript compatibility mode could enforce those restrictions alongside
+the lazy pointer and combined property assignment rules (4.2 and 4.4).
+Keep every fixture scored and verify each runner against the same settings.
 
 ### Compatibility snapshot · 2026-12-13
 
@@ -32,7 +42,7 @@ LambdaFail needs all five remaining passes to reach 90%. These tests conflict
 with supported language extensions (4.5). Keep them scored while the
 compatibility policy stands. Exact diagnostic parity remains a separate goal.
 
-Of **8** compile-only failures, 2 differ by one line and 6 produce no diagnostics.
+Of **8** compile-only failures, 3 differ by one line and 6 produce no diagnostics.
 The sets overlap. Use the classifier's distance list to find one-line failures.
 Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
 All eight remaining compile-only cases are tracked as compatibility decisions
@@ -270,8 +280,9 @@ Each reopens only with new evidence (a fixture, a user report, or an upstream te
 - Qualified builtin calls through `Internal`/`System` (`Internal.Abs(-3)`) and method-call
   syntax on those qualifiers.
 - The follow-up diagnostic upstream reports inside `begin…end` for a value left unconsumed after
-  a read-only property assignment. No fixture measures it:
-  `expr_write_readonly_property` fails for an unrelated reason, `write (expr)` parsing.
+  a read-only property assignment. The passing `expr_write_readonly_property`
+  covers [expression setters](docs/history/progress-log-2026-12.md#property-writers-and-grouped-receivers)
+  and does not exercise this block context.
 
 ---
 
@@ -332,10 +343,10 @@ The `open_array` and `open_array2` controls still pass.
   before the argument error for both direct and method-backed readers.
 - [x] Match `lazy` assignment positions, both nested `Inc` errors and the
   stop at a second parameter modifier.
-- [ ] Accept a matching named procedure as a lazy callback argument.
+- [x] [Accept a matching named procedure as a lazy callback argument](docs/history/progress-log-2026-12.md#lazy-callback-invocation).
   Compare an explicit address and a callback variable. Check that the
   procedure body runs only when invoked.
-- [ ] Resolve a lazy callback before calling it by name. Check bare and
+- [x] Resolve a lazy callback before calling it by name. Check bare and
   parenthesized invocations, repeated reads and forwarding in the interpreter.
 - [ ] ⏸️ Resolve the conflict between `lazy_func_ptr` and the lazy factory behavior
   covered in 1.3. Upstream rejects all lazy routine pointers. Applying that rule
@@ -544,7 +555,7 @@ its checkbox at zero failures. Reuse earlier fixes before adding suite-specific 
 
 ### 5.1 Triage — completed 2026-12-12
 
-Both runners now agree on all remaining execution failures. Only the three
+Both runners now agree on all remaining execution failures. Only the two
 documented SimpleScripts divergences remain. Use the commands below to
 verify each batch against the same fixture names.
 
