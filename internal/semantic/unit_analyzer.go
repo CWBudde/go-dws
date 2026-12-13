@@ -403,6 +403,7 @@ func (a *Analyzer) buildFunctionType(decl *ast.FunctionDecl) (*types.FunctionTyp
 			return nil, fmt.Errorf("unknown type '%s' for parameter '%s': %v", getTypeExpressionName(param.Type), param.Name.Value, err)
 		}
 
+		a.checkLazyCallback(param, paramType)
 		funcType.Parameters = append(funcType.Parameters, paramType)
 	}
 

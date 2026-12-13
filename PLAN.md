@@ -6,48 +6,31 @@ checklist and retain the write-up in `docs/history/progress-log-<date>.md`. The 
 1.3 checklist is retained as a Phase 1 milestone checkpoint. Documentation index:
 [`docs/README.md`](docs/README.md).
 
-## Where to start
+## v1.0 compatibility review · 2026-12-13
 
-**Resolve compatibility policy before changing language behavior.** Both
-runners agree on the same ten failures. The classifier reports no unexpected
-diagnostics. The eight compile-only failures expect restrictions on syntax
-or behavior supported by go-dws. The two execution failures assume UTF-16.
+- [x] Both runners exceed 90% in all 39 scored in-scope categories.
+- [x] All scored in-scope compile-only fixtures match their expected diagnostics.
+- [x] Review Phase 6 scope and retain the documented exclusions.
 
-The highest-impact decision concerns closures (4.4 and 4.5). Disabling
-captures and local delegates affects five fixtures, four in LambdaFail.
-Those four would bring LambdaFail to the Phase 6 review threshold. The
-remaining `no_begin` case needs a separate statement-body rule to reach
-90%. Preserve the current default and existing execution tests. A separate
-DWScript compatibility mode could enforce those restrictions alongside
-the lazy pointer and combined property assignment rules (4.2 and 4.4).
-Keep every fixture scored and verify each runner against the same settings.
+Both fixture runners enable [DWScript compatibility](docs/history/progress-log-2026-12.md#dwscript-compatibility-checks)
+for every category. They agree on **1,793 of 1,795** scored in-scope fixtures
+(99.9%), with 26 skips. The two failures are `SimpleScripts/for_in_str` and
+`for_in_str2`. Both remain scored under the [UTF-8 decision](docs/decisions/string-encoding.md).
+The full corpus includes excluded host suites and has a [separate score](testdata/fixtures/TEST_STATUS.md).
 
-### Compatibility snapshot · 2026-12-13
+| Suite | Passed / scored |
+| --- | ---: |
+| FailureScripts | 529 / 529 |
+| LambdaFail | 6 / 6 |
+| BuildScripts | 49 / 49 |
+| [Memory](docs/history/progress-log-2026-12.md#memory-fixture-host) | 13 / 13 |
+| ArrayPass | 115 / 115 |
+| SimpleScripts | 441 / 443 |
 
-Both runners agree on **1,785 of 1,795** scored in-scope fixtures, with 10 failures
-and 26 skips. The [December comparison](docs/history/progress-log-2026-12.md)
-found 328 new passes since the trailing comma fix and no lost passes.
-The combined pass rate is 99.4%. Only LambdaFail remains below 90%.
-
-| Suite | Floor / scored | More passes for 90% | Remaining failures at floor |
-| --- | ---: | ---: | ---: |
-| FailureScripts | 526 / 529 | 0 | 3 |
-| BuildScripts | 49 / 49 | 0 | 0 |
-| [Memory](docs/history/progress-log-2026-12.md#memory-fixture-host) | 13 / 13 | 0 | 0 |
-| LambdaFail | 1 / 6 | 5 | 5 |
-| ArrayPass | 115 / 115 | 0 | 0 |
-| SimpleScripts | 441 / 443 | 0 | 2 |
-
-LambdaFail needs all five remaining passes to reach 90%. These tests conflict
-with supported language extensions (4.5). Keep them scored while the
-compatibility policy stands. Exact diagnostic parity remains a separate goal.
-
-Of **8** compile-only failures, 3 differ by one line and 6 produce no diagnostics.
-The sets overlap. Use the classifier's distance list to find one-line failures.
-Its `Sole` column counts diagnostics-only failures with one shape on that side of the diff.
-All eight remaining compile-only cases are tracked as compatibility decisions
-in 4.2, 4.4 and 4.5. The two execution failures are tracked in 5.2c.
-Keep all ten scored.
+Ordinary CLI and Go API use keeps the extensions enabled by default.
+Without compatibility checks the same corpus passes 1,785 of 1,795.
+Keep comparing failing names when updating floors. Reopen language work
+when a new failure or user report identifies a specific gap.
 
 ### v1.0 goals and completion rules
 
@@ -74,7 +57,6 @@ Keep all ten scored.
   [fixture workflow](testdata/fixtures/README.md#working-on-a-failing-fixture) and
   [full-corpus status](testdata/fixtures/TEST_STATUS.md).
 
-**Legend** · [ ] open · [x] done · ⏸️ gated · ⚠️ measure first · S hours · M days · L week+.
 Unqualified diagnostic fixtures are in FailureScripts unless the section names another suite.
 
 ---
@@ -315,11 +297,10 @@ composite default comparisons remain unverified.
 
 ---
 
-## Phase 4 — Missing validations
+## Phase 4 — Validation complete
 
-DWScript reports something; go-dws compiles clean or says something else. Mostly
-single-fixture work; the per-suite list is in
-[`fail-suite-audit-2026-09.md`](docs/architecture/fail-suite-audit-2026-09.md).
+See the [original suite audit](docs/architecture/fail-suite-audit-2026-09.md)
+and [December progress log](docs/history/progress-log-2026-12.md).
 
 ### 4.1 Array diagnostics — completed 2026-12-12
 
@@ -328,37 +309,14 @@ now pass both runners. The analyzer distinguishes a literal `array of const`
 parameter from a `const` dynamic Variant array without reading diagnostic names.
 The `open_array` and `open_array2` controls still pass.
 
-### 4.2 Call and builtin checks — S each
+### 4.2 Call and builtin checks — completed 2026-12-13
 
-- [x] Check `Length`, `Low`, `High` and `Inc` operands (`internal_unsupported`).
-- [x] Report `Expression expected` at the closing parenthesis after a trailing comma in
-  `special_funcs4`, `default_params4` and `OverloadsFail/overload_param_missing`
-  ([verification](docs/history/progress-log-2026-12.md)).
-- [x] Check both sides of an assignment involving untyped procedures (`assign_untyped`).
-- [x] Check `assert` and `enum_byname` argument types, positions and final punctuation stops.
-- [x] [Check class arguments passed by reference](docs/history/progress-log-2026-12.md#default-constructors-property-visibility-and-reference-arguments)
-  in `var_object`. Keep value and const widening and accept type aliases.
-- [x] Distinguish bare class properties from writable fields in
-  `passing_prop_var` and `passing_prop_var2`. Preserve the member error
-  before the argument error for both direct and method-backed readers.
-- [x] Match `lazy` assignment positions, both nested `Inc` errors and the
-  stop at a second parameter modifier.
-- [x] [Accept a matching named procedure as a lazy callback argument](docs/history/progress-log-2026-12.md#lazy-callback-invocation).
-  Compare an explicit address and a callback variable. Check that the
-  procedure body runs only when invoked.
-- [x] Resolve a lazy callback before calling it by name. Check bare and
-  parenthesized invocations, repeated reads and forwarding in the interpreter.
-- [ ] ⏸️ Resolve the conflict between `lazy_func_ptr` and the lazy factory behavior
-  covered in 1.3. Upstream rejects all lazy routine pointers. Applying that rule
-  breaks checked factory calls, exception propagation and coalescing. Preserve
-  those controls until the compatibility policy is settled.
-- [x] Resolve builtins inside a `require` clause (`contracts_error2`).
-- [x] Allow types and expressions in `Default` without evaluating the argument.
-  Reject `Default()` at the closing parenthesis (`default_func1`).
-- [x] Measure the upstream [SizeOf test](testdata/fixtures/UCornerCasesTests.pas#L2573-L2583)
-  through the CLI. Compilation stops at `SizeOf` on line 1, column 7. Upstream
-  prints `112` for an integer, string and two-element array. No scored script
-  uses it. Park implementation until there is a scored target.
+[Lazy callback invocation](docs/history/progress-log-2026-12.md#lazy-callback-invocation)
+remains available by default. [Compatibility checks](docs/history/progress-log-2026-12.md#dwscript-compatibility-checks)
+reject lazy routine pointers in `lazy_func_ptr` and preserve all three hints.
+The [SizeOf measurement](testdata/fixtures/UCornerCasesTests.pas#L2573-L2583)
+found no scored use. The CLI stops at line 1, column 7 where upstream
+prints `112`. Reopen on a scored example.
 
 ### 4.3 HelpersFail — completed 2026-12-12
 
@@ -366,188 +324,16 @@ The `open_array` and `open_array2` controls still pass.
 The compiler checks target kinds, delegate aliases, missing receiver
 parameters and helper names used as types.
 
-### 4.4 Other FailureScripts validations — S each
+### 4.4 Other FailureScripts validations — completed 2026-12-13
 
-- [x] Reject an empty inferred array constant in a named class (`class_const4`).
-- [x] [Report both repeated names](docs/history/progress-log-2026-12.md#enum-elements-ranges-arrays-and-class-properties)
-  in `enums4` at their identifiers. Preserve
-  lookup across distinct enum types in `enums9` and `enums10`.
-- [x] Stop at the comma after an incomplete range in `dotdot`.
-- [x] Check the explicit dynamic array initializer and open array parameter
-  diagnostic positions in `const_array3`.
-- [x] Report both uses of an instance field through a class reference in
-  `class_property2`. Preserve the constant and class variable controls.
-- [x] [Report a non-integer string index](docs/history/progress-log-2026-12.md#string-indexing-conditional-nil-and-record-getters)
-  at the closing bracket and preserve the later missing bracket in `string_get`.
-- [x] Reject string element writes through a temporary or constant record
-  in `record_string_field`. Preserve the unused result hint and writable fields.
-- [x] Match both incompatible nil branches in `ifthenelse_expression4`.
-  Preserve nil with compatible reference types.
-- [x] Diagnose the incompatible getter and missing fields in `record_empty`.
-  Keep the later missing member error and valid method-only record extension.
-- [x] [Report invalid `abstract`](docs/history/progress-log-2026-12.md#class-methods-and-unit-interfaces) on `Dummy2` before listing all three
-  unimplemented methods in `missing_member1`. Exclude the virtual abstract method.
-- [x] Distinguish an abstract ancestor call from a missing inherited name
-  at the two semicolons in `inherited2`.
-- [x] Resolve inherited `ClassType` and report the missing default property
-  once at the opening bracket in `inherited7`.
-- [x] Check the first ancestor as a class in `class_error7`. Keep the second
-  name error and recover to the missing operator procedure.
-- [x] Reject both inline and out-of-line method bodies in a unit interface
-  in `interface_implementation`. Preserve the following declarations.
-- [x] Report the missing override target at the method name before the
-  later parser stop in `virtual2`.
-- [x] Report `Object expected` for both Boolean right operands in
-  `in_operator5`. Preserve the two empty-block hints.
-- [x] Check the two name positions in `nested_type2`. Preserve the
-  duplicate type error before the missing name.
-- [x] Keep both duplicate-name errors in `var_block1`. Resolve the
-  assignment with the recovered types and anchor the unused hint at 5:4.
-- [x] Distinguish a hidden global, an ambiguous nested local and a duplicate
-  global loop variable in `for_var_overwrite1`.
-- [x] Keep the final statement in an unterminated loop body and report
-  the missing block end at the last semicolon in `for_var_usage5`.
-- [x] Report both unknown class names in `missing_class1`. Preserve the
-  constructor-on-instance warning between them.
-- [x] Check nested class, field and type names in `class_duplicate_subtype`.
-  Preserve the ambiguity hint before both duplicate-name errors.
-- [x] [Recover an anonymous class initializer](docs/history/progress-log-2026-12.md#incomplete-blocks-and-class-declarations)
-  in `class_nested`. Consume the inner body before diagnosing the missing outer member.
-- [x] Report the duplicate default at 4:26 and the invalid procedure modifier
-  at 10:24 in `default_constructor`. Allow a subclass to set its own default.
-- [x] Anchor all three `property_promotion` errors on the member names.
-  Preserve valid promotions and inherited access after a rejected demotion.
-- [x] In `var_ambiguous_in_scope`, report duplicate names on lines 5 and 11,
-  ambiguity on lines 19 and 32, and unused variables in scope-exit order.
-  Keep the nested routine `Proc5` out of the unused-variable list.
-- [x] Report all six warnings for unrelated classes in `is_always_false`.
-  Preserve the twelve empty-branch hints in source order.
-- [x] Report invalid and unknown targets at 1:20 and 2:20 in `class_of`.
-  Preserve both missing-name and semicolon diagnostics at 3:20.
-- [x] In `class_deprecated`, warn at the field, result, property and variable
-  colons in declaration order. Keep all later class-use warnings.
-- [x] Interleave each `inttostr` casing hint with its missing terminator in
-  `missing_semi1`, including the final error at 2:24.
-- [x] [Recover missing routine semicolons](docs/history/progress-log-2026-12.md#class-types-and-missing-semicolons)
-  in `proc_semi_warning`. Warn at all four body starts and keep local
-  declarations in scope.
-- [x] In `ifthenelse_expression3`, report the invalid argument combination
-  at 1:10. Check the void branches on lines 5 and 7 before the assignment errors.
-- [x] In `operator1`, report the missing expression at 4:17, invalid operands
-  at 3:6 and missing `THEN` at 4:26 in that order.
-- [x] In `implements_error`, check the interface operand before the object
-  at 6:14. Retain all three empty-branch hints.
-- [x] [Check both array range bounds](docs/history/progress-log-2026-12.md#conditional-expressions-ranges-and-method-directives)
-  in `array_range1`. Accept an endpoint distance of 1,024 in either direction.
-- [x] Report both invalid enum initializers before the missing name in
-  `enums2`. Preserve the Boolean and character extensions.
-- [x] In `external_overload`, permit the script subclass and report both the
-  prohibited overload and the missing implementation.
-- [x] In `reintroduce`, resolve the nearest inherited name and retain all five
-  unimplemented methods after the two invalid directives.
-- [x] In `virtual1`, check the nonvirtual override at 12:17 and the four
-  overlap warnings. Match all eight signature and method-kind errors on
-  lines 30–41 before the fatal directive at 44:3.
-- [x] In `final`, reject three uses without `override`, retain the overlap
-  warning and reject attempts to override a final method on lines 22 and 29.
-- [x] [Preserve the static class checks](docs/history/progress-log-2026-12.md#override-checks-and-compiler-directives)
-  in `static_class1`, including both constructor checks and six missing bodies.
-- [x] Emit all four `duplicate_uses` hints. Preserve file-backed units that
-  share a name with an implicit unit.
-- [x] Retain all six `switch_invalid2` diagnostics, including the final
-  balance error at the unclosed directive.
-- [x] Share the upstream include directory in both runners and warn on the
-  second spelling in `include_once`. Keep ordinary includes repeatable.
-- [x] Check flag values and overflow at the enum element (`enum_scoped2`, `enum_flags_overflow`).
-- [x] Stop label checks for a void selector and report the error at `of` (`case_error6`).
-- [x] Diagnose procedural type calls and empty casts (`func_ptr2`, `invalid_cast` through
-  `invalid_cast3`), invalid constant types (`const_3`) and invalid `old` operands (`contracts_old`).
-- [x] Match `class_var_dyn1`/`2`, `external3`, `sealed`, `string_set`, `method1` and `method_implem7`.
-- [x] [Match `cast_string` and `cast_base_type`](docs/history/progress-log-2026-12.md#class-storage-property-recovery-and-casts).
-  Keep Integer and Float formatting through `String` and recover the target type
-  after a scalar cast error. Stop on a Variant-to-record cast.
-- [x] Check local delegate usage. An initializer and an explicit routine address
-  count as references. Preserve the hint for an unused uninitialized pointer.
-- [ ] ⏸️ `func_ptr_local` expects only a local delegate rejection at 12:23.
-  [Existing closure support](docs/decisions/known-divergences.md#supported-extensions)
-  requires the assignment to work. Revisit if closure policy changes.
-- [x] [Stop at a write-only receiver](docs/history/progress-log-2026-12.md#class-storage-property-recovery-and-casts)
-  before `.` or `[` in a statement target (`property_write5`). Preserve the original
-  accessor diagnostics in `property_error1` and `property_read3`.
-- [x] [Report both property name collisions](docs/history/progress-log-2026-12.md#property-declarations-unused-reads-and-excess-arguments) with a class constant and class
-  variable before the missing colon in `property_error11`.
-- [x] Validate external property declarations at the directive
-  (`external_property`). Check for a missing type and excess parameters.
-- [x] Recover after a nonconstant index directive in `property_error2` and
-  check the indexed getter and setter kinds independently.
-- [x] Check unused default and named property instructions in `property_unused`
-  and the unused class-qualified read in `const_expr_1`.
-  Preserve the field control and both unimplemented method errors.
-- [x] Check arity and overload ordering for `IntToBin` and `StrToInt` in
-  `func_toomanyargs`. Keep the other three call diagnostics unchanged.
-- [x] Reject inline and out-of-line bodies for abstract methods
-  ([`method_implem8`](docs/history/progress-log-2026-12.md#inline-fields-abstract-methods-and-conversion-addresses)).
-  Check `empty` bodies and preserve concrete overloads and overrides.
-- [x] [Reject invalid Ord operands](docs/history/progress-log-2026-12.md#ordinal-values-fields-and-constructor-receivers)
-  and preserve ordinary calls to record methods named `Ord`.
-- [x] Check readonly field writers and assignment outside the declaring
-  constructor (`readonly_field`).
-- [x] Diagnose procedure result types at the colon (`proc_with_result`).
-- [x] Warn on explicit and implicit constructor calls on existing objects
-  outside constructors (`constructor_on_instance`).
-- [ ] ⏸️ `property_compound` expects two errors for combined property writes.
-  [Existing execution tests](docs/decisions/known-divergences.md#supported-extensions)
-  require these writes to work. Keep it scored and revisit if compatibility policy changes.
+[Local delegates and compound property writes](docs/history/progress-log-2026-12.md#dwscript-compatibility-checks)
+close `func_ptr_local` and `property_compound`. Both runners pass 529/529.
 
-### 4.5 Per-suite checks — one family at a time
+### 4.5 Per-suite checks — completed 2026-12-13
 
-Start with the listed examples. Rerun the whole category after each family and close
-its checkbox at zero failures. Reuse earlier fixes before adding suite-specific checks.
-
-- [x] InterfacesFail now passes inheritance, implementation, redeclaration, both
-  unimplemented forwards, method syntax and partial declaration checks.
-- [x] Retain interface methods with unknown parameter names for accessor
-  validation (`InterfacesFail/method_decl_error1`).
-- [x] InterfacesFail passes 19/19. An active unfinished conditional in
-  `method_decl_error2` stops at 3:32. Skipped branches still require a closing brace (`b6c4bae0`).
-- [x] Match `OverloadsFail/func_ptr_overload`, `hide_virtual` and `overloads_not_implem`.
-- [x] [OverloadsFail passes 14/14](docs/history/progress-log-2026-12.md#overload-diagnostics-and-recovery).
-  In `overload_proc_value`, reject both the valueless call and procedure
-  address for Variant overloads. Preserve ordinary Variant arguments.
-- [x] [GenericsFail passes 8/8](docs/history/progress-log-2026-12.md#generic-diagnostics-and-array-dimensions).
-  Check arity, constraints, method headers and operator specialization. Keep all
-  23 GenericsPass fixtures passing.
-- [x] Match `PropertyExpressionsFail/interface_property_auto_field` and `read_self`.
-- [x] [PropertyExpressionsFail passes 10/10](docs/history/progress-log-2026-12.md#property-writers-and-grouped-receivers).
-  Reject expression accessors in `external_class` and preserve writer diagnostics
-  through recovery in `expr_write_readonly_property`.
-- [x] Widen mixed JSON coalescing to Variant (`JSONConnectorFail/coalesce_typ`).
-- [x] [JSONConnectorFail passes 9/9](docs/history/progress-log-2026-12.md#helper-targets-and-json-connectors).
-  Check method signatures in `add_error`, `parameters_check` and `extend`,
-  static class use in `create_static` and compound writes in `plus_assign_field`.
-  All 82 JSONConnectorPass cases pass.
-- [x] Reject a valueless arrow expression in `LambdaFail/no_arrow`. All six
-  LambdaPass controls still pass.
-- [x] Parse and execute an anonymous `function : Integer ... end` assigned
-  to a routine variable. Verify `Result` in the body and preserve subsequent
-  lambda assignments in the valid prefix of `invalid_expression`.
-- [x] Match `Expression expected` at line 23, column 24 of `invalid_expression`
-  without consuming the following statement as an operand.
-- [x] [Use the target return type in arrow expressions](docs/history/progress-log-2026-12.md#anonymous-functions-and-arrow-results).
-  A bare function supplies a scalar result or a compatible callback.
-  Keep local routine calls working after the enclosing procedure returns.
-- [ ] ⏸️ LambdaFail (5). The [supported lambda forms](docs/decisions/known-divergences.md#supported-extensions)
-  conflict with `no_begin`, `global_ref`, `no_capture`, `no_local_func` and the
-  capture errors in `invalid_expression`. Keep them scored.
-- [x] [OperatorOverloadFail passes 6/6](docs/history/progress-log-2026-12.md#static-bounds-inference-and-operator-scope).
-  Recover missing bindings in `operator_overload5` and check duplicate signatures
-  in their declaring scope in `operator_overload6`.
-- [x] Check key types for `AssociativeFail/delete`.
-- [x] AssociativeFail passes 4/4. Keep the invalid bound at the comma and
-  the expression stop at the closing bracket (`syntax1`).
-- [x] [AttributesFail passes 2/2](docs/history/progress-log-2026-12.md#record-constants-attributes-and-callable-values).
-  Check attribute constructors and inheritance, then recover malformed declarations.
-- [x] InnerClassesFail complete (`sub_outside_scope`, 1.8).
+[Lambda capture and statement-body checks](docs/history/progress-log-2026-12.md#dwscript-compatibility-checks)
+bring LambdaFail to 6/6. All six LambdaPass cases still pass.
+Every scored in-scope `*Fail` suite now matches its expected diagnostics.
 
 ---
 
@@ -594,24 +380,21 @@ arguments without a result-type tie-break. Reopen on a named failure.
 
 ---
 
-## Phase 6 — Gated
+## Phase 6 — Scope reviewed 2026-12-13
 
-Gate closed. LambdaFail needs four more passes to reach 5/6. Every scored in-scope category must reach **≥80%** in both runners
-(`5 × passed ≥ 4 × scored`). This is a review threshold. Explicit exclusions remain
-in force unless their decision documents change.
+Both runners cleared the 80% review threshold in every scored in-scope
+category. The review leaves these projects outside the v1.0 compatibility work.
 
-- ⏸️ **Bytecode VM decision.** Kept in tree, unmaintained, opt-in and labeled experimental
-  (`run --bytecode`, `dwscript compile`, `pkg/dwscript.CompileModeBytecode`). Decide delete vs.
-  rebuild; a rebuild must use `internal/builtins` and `internal/interp/runtime` values, not the
-  current fork. See [`bytecode-vm.md`](docs/decisions/bytecode-vm.md).
-- ⏸️ Host-library bindings (DB, Crypto, COM, Graphics, Web, Tabular, TimeSeries, DOM, Linq):
-  [`out-of-scope.md`](docs/decisions/out-of-scope.md).
-- ⏸️ Sandbox / capabilities model (`AllowFileRead`, `AllowHTTP`, memory/time limits): design in
-  [`out-of-scope.md`](docs/decisions/out-of-scope.md).
-- ⏸️ Compiler backends (Go/AOT, JavaScript, LLVM, WebAssembly AOT): backlog in
-  `docs/archive/CodeGenTODO.md`, `docs/archive/CodeGenJSGoal.md`.
-- ⏸️ AST-driven formatter: [`formatter-style-guide.md`](docs/decisions/formatter-style-guide.md),
-  [`formatter-ast-audit.md`](docs/decisions/formatter-ast-audit.md).
+- Keep the [bytecode VM](docs/decisions/bytecode-vm.md) experimental, opt-in and
+  unmaintained. It still duplicates runtime values and builtins. Deletion or
+  a rebuild would require a separate owner decision.
+- Keep [host-library bindings and the capabilities model](docs/decisions/out-of-scope.md)
+  outside the language target. The two remaining failures concern string iteration.
+- Keep additional compiler backends archived in [CodeGenTODO](docs/archive/CodeGenTODO.md)
+  and [CodeGenJSGoal](docs/archive/CodeGenJSGoal.md).
+- Retain the formatter [style guide](docs/decisions/formatter-style-guide.md)
+  and [AST audit](docs/decisions/formatter-ast-audit.md) as design inputs.
+  A formatter needs its own tests for preserving comments and directives.
 
 ---
 

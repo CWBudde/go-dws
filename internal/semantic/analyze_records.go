@@ -246,6 +246,7 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 					getTypeExpressionName(param.Type), param.Name.Value, methodName, param.Token.Pos.String())
 				continue
 			}
+			a.checkLazyCallback(param, paramType)
 			paramTypes = append(paramTypes, paramType)
 			strictParams = append(strictParams, isStrictTypeAnnotation(param.Type))
 		}

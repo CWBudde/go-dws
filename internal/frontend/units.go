@@ -78,6 +78,7 @@ func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) err
 	registry := units.NewUnitRegistry(paths)
 	registry.SetSourceFile(opts.Filename)
 	registry.SetDefines(opts.Defines)
+	registry.SetDWScriptCompatibility(opts.DWScriptCompatibility)
 	result.UnitRegistry = registry
 	fail := func(err error) error {
 		result.Diagnostics = append(result.Diagnostics, Diagnostic{Message: err.Error(), Phase: PhaseSemantic, Severity: SeverityError, Fatal: true})
@@ -146,6 +147,7 @@ func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) err
 			return fail(err)
 		}
 		unitAnalyzer := semantic.NewAnalyzer()
+		unitAnalyzer.SetDWScriptCompatibility(opts.DWScriptCompatibility)
 		unitAnalyzer.SetSemanticInfo(analyzer.GetSemanticInfo())
 		unitAnalyzer.SetHintsLevel(opts.HintsLevel)
 		unitAnalyzer.SetSymbolDictionaryDiagnostics(!opts.DisableSymbolDictionaryDiagnostics)

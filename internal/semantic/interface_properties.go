@@ -146,7 +146,7 @@ func (a *Analyzer) analyzeInterfaceIndexedProperty(expr *ast.IndexExpression, wr
 		return nil, false
 	}
 	a.semanticInfo.MarkResolvedIndexedProperty(expr)
-	if propertyHasVarIndices(prop) || len(indices) != len(prop.IndexParamTypes) {
+	if (compound && a.dwscriptCompatibility) || propertyHasVarIndices(prop) || len(indices) != len(prop.IndexParamTypes) {
 		return a.analyzeInterfacePropertyArguments(expr, prop, contract, indices, write, compound, stmt), true
 	}
 
@@ -184,6 +184,9 @@ func (a *Analyzer) analyzeInterfacePropertyArguments(expr *ast.IndexExpression, 
 	args, stopped := a.readPropertyIndexArguments(prop, indices, expr)
 	if stopped {
 		return nil
+	}
+	if write {
+		compound = a.checkPropertyAssignmentOperator(stmt)
 	}
 	if !a.checkInterfacePropertyAccess(prop, expr, write, compound) {
 		return nil

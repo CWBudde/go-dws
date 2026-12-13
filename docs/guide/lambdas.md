@@ -2,6 +2,13 @@
 
 Lambda expressions (also called anonymous functions or closures) allow you to define inline functions without declaring them separately. This document describes lambda support in go-dws.
 
+With `run --dwscript-compatibility` or `dwscript.WithDWScriptCompatibility(true)`,
+a statement lambda has its own closing `end`. A nested `begin … end` block
+needs a second `end` to close the lambda. Arrow expressions keep their usual
+syntax. With type checking enabled, the compiler also diagnoses captures
+of outer variables and use of local routines as delegates. The examples
+below use the default settings, which allow closures.
+
 ## Table of Contents
 
 - [Basic Syntax](#basic-syntax)

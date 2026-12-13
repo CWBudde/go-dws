@@ -504,6 +504,8 @@ func (a *Analyzer) analyzeCapturedVariables(body *ast.BlockStatement, lambdaScop
 		return nil
 	}
 
+	a.checkLambdaCaptures(body, lambdaScope)
+
 	// Collect all identifiers used in the body
 	identifiers := a.collectIdentifiers(body)
 

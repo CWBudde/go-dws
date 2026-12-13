@@ -276,6 +276,9 @@ func (a *Analyzer) analyzeVarClassPropertyArguments(expr *ast.IndexExpression, p
 	if stopped {
 		return nil
 	}
+	if write {
+		a.checkPropertyAssignmentOperator(stmt)
+	}
 	if !a.checkVarClassPropertyAccess(prop, class, member, metaclass, write, pos) {
 		return prop.Type
 	}
@@ -307,7 +310,9 @@ func (a *Analyzer) checkVarClassPropertyAccess(prop *types.PropertyInfo, class *
 	return true
 }
 
-func (a *Analyzer) analyzeVarIndexedClassAssignment(expr *ast.IndexExpression, stmt *ast.AssignmentStatement) bool {
+// Var indices and strict combined writes need the setter path so the compiler
+// reaches the assignment operator only after reading all index arguments.
+func (a *Analyzer) analyzeIndexedClassAssignment(expr *ast.IndexExpression, stmt *ast.AssignmentStatement, compound bool) bool {
 	nodes := []*ast.IndexExpression{expr}
 	root := expr.Left
 	for nodes[len(nodes)-1].CommaPos.IsValid() {
@@ -328,7 +333,7 @@ func (a *Analyzer) analyzeVarIndexedClassAssignment(expr *ast.IndexExpression, s
 	if _, inherited := root.(*ast.InheritedExpression); inherited {
 		return false
 	}
-	if !a.varClassAssignmentCandidate(receiver, member) {
+	if !a.indexedClassAssignmentCandidate(receiver, member, compound) {
 		return false
 	}
 	objectType := a.analyzeExpression(receiver)
@@ -347,7 +352,7 @@ func (a *Analyzer) analyzeVarIndexedClassAssignment(expr *ast.IndexExpression, s
 	} else {
 		prop = a.getDefaultClassProperty(class)
 	}
-	if prop == nil || !prop.IsIndexed || !propertyHasVarIndices(prop) {
+	if prop == nil || !prop.IsIndexed || (!compound && !propertyHasVarIndices(prop)) {
 		return false
 	}
 	a.analyzeVarClassPropertyArguments(expr, prop, class, indexedPropertyArguments(nodes), member, metaclass, stmt)
@@ -377,7 +382,7 @@ func (a *Analyzer) checkPropertyWriteArguments(stmt *ast.AssignmentStatement, pr
 	a.checkPropertyAccessorArguments(args, propertyAccessorSignature(prop, signature, true), pos)
 }
 
-func (a *Analyzer) varClassAssignmentCandidate(receiver ast.Expression, member *ast.MemberAccessExpression) bool {
+func (a *Analyzer) indexedClassAssignmentCandidate(receiver ast.Expression, member *ast.MemberAccessExpression, compound bool) bool {
 	inferred := a.inferMemberObjectType(receiver)
 	if inferred == nil {
 		return true
@@ -392,7 +397,7 @@ func (a *Analyzer) varClassAssignmentCandidate(receiver ast.Expression, member *
 	} else {
 		prop = a.getDefaultClassProperty(class)
 	}
-	return prop != nil && prop.IsIndexed && propertyHasVarIndices(prop)
+	return prop != nil && prop.IsIndexed && (compound || propertyHasVarIndices(prop))
 }
 
 // Copies declaration-selected immutable signatures, including forwarding and

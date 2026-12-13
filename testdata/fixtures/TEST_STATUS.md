@@ -3,7 +3,7 @@
 > **Generated file — do not edit by hand.**
 > Regenerate with `just fixture-update` (`FIXTURE_UPDATE_BASELINE=1 go test ./internal/interp -run TestDWScriptFixtures`).
 
-**Generated**: 2026-12-12
+**Generated**: 2026-12-13
 
 ## Overall
 
@@ -11,10 +11,10 @@
 |---|---|
 | Categories | 61 |
 | Fixtures (total) | 2041 |
-| Passed | 1785 |
-| Failed | 229 |
+| Passed | 1793 |
+| Failed | 221 |
 | Skipped (no applicable expectation) | 27 |
-| **Scored pass rate** | **89%** (1785/2014) |
+| **Scored pass rate** | **89%** (1793/2014) |
 
 ## Per-category
 
@@ -40,7 +40,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | DelegateLib | 14 | 0 | 13 | 1 | 0% |
 | EncodingLib | 12 | 12 | 0 | 0 | 100% |
 | External | 1 | 0 | 0 | 1 | 0% |
-| FailureScripts | 542 | 526 | 3 | 13 | 99% |
+| FailureScripts | 542 | 529 | 0 | 13 | 100% |
 | FunctionsByteBuffer | 19 | 19 | 0 | 0 | 100% |
 | FunctionsDebug | 3 | 3 | 0 | 0 | 100% |
 | FunctionsFile | 15 | 0 | 15 | 0 | 0% |
@@ -66,7 +66,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | JSFilterScriptsFail | 1 | 1 | 0 | 0 | 100% |
 | JSONConnectorFail | 9 | 9 | 0 | 0 | 100% |
 | JSONConnectorPass | 82 | 82 | 0 | 0 | 100% |
-| LambdaFail | 6 | 1 | 5 | 0 | 17% |
+| LambdaFail | 6 | 6 | 0 | 0 | 100% |
 | LambdaPass | 6 | 6 | 0 | 0 | 100% |
 | Linq | 7 | 0 | 7 | 0 | 0% |
 | LinqJSON | 6 | 0 | 6 | 0 | 0% |

@@ -72,7 +72,14 @@ result by name. Use `@` to pass an explicit function reference.
 An `array of const` parameter exposes its elements as Variants. Reading
 an element this way leaves the caller's typed array unchanged.
 
-A lazy callback parameter accepts a matching procedure name, its address,
+The CLI option `run --dwscript-compatibility` and the Go option
+`dwscript.WithDWScriptCompatibility(true)` apply to the script and imported
+units. They enable [DWScript lambda rules](lambdas.md), reject lazy routine
+pointers and reject compound assignments such as `obj.Prop += 1` on scalar
+and indexed properties. Leave type checking enabled for semantic checks.
+These options are off by default. String iteration still uses UTF-8.
+
+By default, a lazy callback parameter accepts a matching procedure name, its address,
 a callback variable or a factory that returns the callback. With
 `procedure Take(lazy action: TProc)`, each `action()` reads the argument
 again before invoking it. For a parameterless procedure, `action;` also

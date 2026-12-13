@@ -106,6 +106,9 @@ go build -o bin/dwscript ./cmd/dwscript
 # Diagnostics in the DWScript wire format (one message per line, no colors)
 ./bin/dwscript run --diagnostics=plain script.dws
 
+# Check for DWScript restrictions on callbacks, lambdas and property writes
+./bin/dwscript run --dwscript-compatibility --compile-only script.dws
+
 # Resolve top-level include files from a shared directory
 ./bin/dwscript run --include-dir shared script.dws
 
@@ -198,6 +201,14 @@ Use the **AST interpreter** — the default and only fully-supported execution m
 ```
 
 ## Configuration
+
+### DWScript compatibility
+
+Use `run --dwscript-compatibility` or pass `dwscript.WithDWScriptCompatibility(true)`
+to the Go engine to check scripts and imported units against the
+[DWScript rules for callbacks, lambdas and property assignments](docs/guide/dwscript-features.md).
+Both fixture runners use these checks. Normal builds allow the go-dws extensions
+by default. Keep type checking enabled for semantic diagnostics.
 
 ### Recursion Limits
 

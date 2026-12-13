@@ -214,6 +214,9 @@ func (r *Result) HintStrings() []string {
 
 // Options configures the shared compile pipeline.
 type Options struct {
+	// DWScriptCompatibility applies upstream restrictions on closures,
+	// statement lambdas, lazy callbacks and combined property assignments.
+	DWScriptCompatibility bool
 	// Defines are conditional symbols available before {$IFDEF} processing.
 	Defines []string
 	// UnitSearchPaths configures uses resolution. Empty uses the source directory,
@@ -266,7 +269,7 @@ func ParseWithOptions(source string, opts Options) *Result {
 	}
 	lexerOptions = append(lexerOptions, lexer.WithDefines(opts.Defines...), lexer.WithMainFileName(mainFile))
 	l := lexer.New(source, lexerOptions...)
-	p := parser.New(l)
+	p := parser.NewParserBuilder(l).WithStrictMode(opts.DWScriptCompatibility).Build()
 	program := p.ParseProgram()
 
 	// Include-resolution failures (e.g. an unresolvable {$INCLUDE}) are otherwise
@@ -352,6 +355,7 @@ func compileParsedResult(result *Result, source string, opts Options) *Result {
 	safeMonomorphize(result)
 
 	analyzer := semantic.NewAnalyzer()
+	analyzer.SetDWScriptCompatibility(opts.DWScriptCompatibility)
 	analyzer.GetSemanticInfo().SetConditionalDefines(result.conditionalDefines)
 	analyzer.SetHintsLevel(opts.HintsLevel)
 	analyzer.SetSymbolDictionaryDiagnostics(!opts.DisableSymbolDictionaryDiagnostics)

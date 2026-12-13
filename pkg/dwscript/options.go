@@ -45,6 +45,8 @@ type Options struct {
 	CompileMode       CompileMode
 	TypeCheck         bool
 	Trace             bool
+	// DWScriptCompatibility applies upstream restrictions during compilation.
+	DWScriptCompatibility bool
 }
 
 // Option is a function that configures an Engine's Options.
@@ -58,6 +60,16 @@ func defaultOptions() Options {
 		Trace:             false,
 		MaxRecursionDepth: 1024, // Default matches DWScript's cDefaultMaxRecursionDepth
 		CompileMode:       CompileModeAST,
+	}
+}
+
+// WithDWScriptCompatibility enables DWScript restrictions on closure capture,
+// local delegates, statement lambda syntax, lazy callbacks and compound property
+// assignments. It defaults to false. Semantic checks require type checking.
+func WithDWScriptCompatibility(enabled bool) Option {
+	return func(opts *Options) error {
+		opts.DWScriptCompatibility = enabled
+		return nil
 	}
 }
 
