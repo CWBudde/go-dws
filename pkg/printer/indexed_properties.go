@@ -17,7 +17,7 @@ func (p *Printer) printIndexExpression(ie *ast.IndexExpression) {
 		indices = append(indices, inner.Index)
 		first = inner
 	}
-	p.printDWScript(first.Left)
+	p.printReceiver(first.Left)
 	p.write("[")
 	for i := len(indices) - 1; i >= 0; i-- {
 		if i < len(indices)-1 {

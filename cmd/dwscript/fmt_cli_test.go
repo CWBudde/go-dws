@@ -65,7 +65,6 @@ func checkFmtFile(t *testing.T, path, want string) {
 func TestFmtWrite(t *testing.T) {
 	for _, tt := range []struct{ name, source, reason string }{
 		{"unterminated comment", "var i:=1; (* keep", "comment"},
-		{"comment and changed expression", "// keep\nPrintLn(1 not in [0,2]);", "token"},
 		{"location macro", "var i:=1;PrintLn({$I %LINE%});", "directive"},
 		{"inactive macro", "var i:=1;PrintLn(i);{$IFDEF TEST} PrintLn({$include %LineNum%}); {$ENDIF}", "directive"},
 		{"unbalanced conditional", "{$IFDEF TEST}PrintLn(1);", "conditional"},
@@ -73,7 +72,6 @@ func TestFmtWrite(t *testing.T) {
 		{"parse error", "var i := ;", "Parse"},
 		{"embedded NUL", "PrintLn(1);\x00PrintLn(2);", "NUL"},
 		{"NUL in output", "PrintLn('a'#0'b');", "output"},
-		{"changed expression", "PrintLn(1 not in [0,2]);", "token"},
 		{"unsupported string", "PrintLn('say \"hi\"');", "output"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -104,6 +102,26 @@ func TestFmtWrite(t *testing.T) {
 			checkFmtFile(t, path, want)
 		}
 	})
+}
+
+func TestFmtWriteNotIn(t *testing.T) {
+	for _, tt := range []struct{ name, source, want string }{
+		{"plain", "PrintLn(1 not in [0,2]);", "PrintLn(1 not in [0, 2]);"},
+		{"leading comment", "// keep\nPrintLn(1 not in [0,2]);", "// keep\nPrintLn(1 not in [0, 2]);"},
+		{"inline comment", "PrintLn(1 not {keep} in [0,2]);", "PrintLn(1 not {keep} in [0, 2]);"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := fmtInput(t, t.TempDir(), "input.dws", tt.source)
+			for range 2 {
+				runFmtCLI(t, "", 0, "-w", path)
+				checkFmtFile(t, path, tt.want)
+			}
+			out, stderr := runFmtTestCommand(t, "run", "", 0, path)
+			if out != "True\n" || stderr != "" {
+				t.Fatalf("run: got %q, %q, want True", out, stderr)
+			}
+		})
+	}
 }
 
 func TestFmtWriteReplacesFile(t *testing.T) {
