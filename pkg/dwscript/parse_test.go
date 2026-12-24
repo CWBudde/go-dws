@@ -384,6 +384,9 @@ func TestParse_PhysicalTokenEnds(t *testing.T) {
 		{"LF", "PrintLn(\"a\né\");", "\"a\né\"", "a\né", 2, 3, false},
 		{"CRLF", "PrintLn(\"a\r\né\");", "\"a\r\né\"", "a\r\né", 2, 3, false},
 		{"dedented", "PrintLn('''\n  a\n  ''');", "'''\n  a\n  '''", "a", 3, 6, false},
+		{"include macro", "PrintLn({$I %LINE%});", "{$I %LINE%}", "1", 1, 20, false},
+		{"long macro value", "PrintLn({$I %FILE%});", "{$I %FILE%}", "*MainModule*", 1, 20, false},
+		{"multiline macro", "PrintLn({$I\n%FUNCTION%});", "{$I\n%FUNCTION%}", "*Main*", 2, 12, false},
 		{"partial AST", "PrintLn('abc'); var b := ;", "'abc'", "abc", 1, 14, true},
 	}
 	for _, tt := range tests {

@@ -860,6 +860,10 @@ doubled apostrophe. The decoded value is `it's`. Use `Token.End()` for the
 source boundary. `Token.Length()` counts runes in the decoded value.
 `Engine.Parse` can still return a partial tree with a syntax error.
 
+The value of an expression include such as `{$I %LINE%}` does not appear in the
+source. Its slice is the whole directive, including both braces. The start offset
+is at the opening brace, while the start column is that of the directive name.
+
 ### Unexpected NUL byte
 
 A raw zero byte in the source stops compilation at that character. For example,

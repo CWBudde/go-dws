@@ -38,6 +38,31 @@ func TestIncludeMacro_LookaheadAndRewind(t *testing.T) {
 	}
 }
 
+// The substituted value can be shorter or longer than its directive, so only
+// the directive itself is a usable source span.
+func TestIncludeMacro_SourceSpans(t *testing.T) {
+	for _, tt := range []struct{ source, literal, raw string }{
+		{"{$I %LINENUM%} x", "1", "{$I %LINENUM%}"},
+		{"{$I %FILE%}", "*MainModule*", "{$I %FILE%}"},
+		{"{$I %BOGUS%} x", "", "{$I %BOGUS%}"},
+		{"{$I} x", ";", "}"}, // statement boundary after a missing file name
+	} {
+		for _, lookahead := range []bool{false, true} {
+			l := New(tt.source)
+			if lookahead {
+				l.Peek(1)
+			}
+			tok := l.NextToken()
+			if tok.Literal != tt.literal {
+				t.Fatalf("%q: literal = %q, want %q", tt.source, tok.Literal, tt.literal)
+			}
+			if start, end := tok.Pos.Offset, tok.End().Offset; end > len(tt.source) || tt.source[start:end] != tt.raw {
+				t.Errorf("%q: span = [%d:%d], want %q", tt.source, start, end, tt.raw)
+			}
+		}
+	}
+}
+
 func TestConditional_BooleanLiteralsSelectBranches(t *testing.T) {
 	l := New("{$IF True} 1 {$ELSE} 2 {$ENDIF}\n{$IF False} 3 {$ELSE} 4 {$ENDIF}")
 	if got := collectLiterals(l); !slices.Equal(got, []string{"1", "4"}) {

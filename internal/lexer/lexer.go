@@ -1432,6 +1432,7 @@ func (l *Lexer) NextToken() Token {
 
 // scanToken records each token once, before Peek can buffer it. The scanner
 // points just past the original spelling, even when Literal has been decoded.
+// Tokens substituted for a directive end after its closing brace.
 func (l *Lexer) scanToken() Token {
 	tok := l.nextTokenInternal()
 	tok.EndPos = l.currentPos()
