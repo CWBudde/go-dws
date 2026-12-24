@@ -259,3 +259,34 @@ func TestIncludeOnceWarningsOff(t *testing.T) {
 		t.Fatalf("tokens %v, diagnostics %v", got, l.Errors())
 	}
 }
+
+func TestIncludeDiagnosticReplay(t *testing.T) {
+	files := map[string]string{
+		"outer": "{$I 'inner'} {$WARNING 'same'}",
+		"inner": "{$WARNING 'same'}",
+		"other": "{$WARNING 'same'}",
+	}
+	l := New("{$I 'outer'} {$I 'outer'} {$I 'other'}", WithIncludeResolver(mapIncludeResolver(files)))
+	saved := l.SaveState()
+	for attempt := 1; attempt <= 2; attempt++ {
+		collectLiterals(l)
+		if got := l.DirectiveDiagnostics(); len(got) != 5 {
+			t.Fatalf("scan %d: got %v, want five independent warnings", attempt, got)
+		}
+		l.RestoreState(saved)
+	}
+}
+
+func TestDiagnosticIdentity(t *testing.T) {
+	l := New("")
+	pos := Position{Line: 1, Column: 1}
+	for range 2 {
+		l.addDirectiveDiagnostic("same", pos, SeverityWarning, "")
+		l.addDirectiveDiagnostic("same", pos, SeverityError, "")
+		l.addConstantError("same", pos)
+	}
+	got := l.DirectiveDiagnostics()
+	if len(got) != 3 || got[0].Severity != SeverityWarning || !got[1].Directive || !got[2].Constant {
+		t.Fatalf("wanted distinct warning, error and constant diagnostics, got %+v", got)
+	}
+}

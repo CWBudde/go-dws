@@ -97,7 +97,7 @@ func (l *Lexer) handleMessageDirective(
 	if !ok {
 		// A missing or unquoted argument is a syntax error anchored at the closing
 		// brace. {$FATAL} still stops, even when its argument is invalid.
-		l.recordDirectiveDiagnostic(LexerError{
+		l.recordDiagnostic(LexerError{
 			Message: "String expected", Pos: directiveArgPosition(content, startPos, closePos),
 			Severity: SeverityError, Directive: true, Stop: stop,
 		})
@@ -106,7 +106,7 @@ func (l *Lexer) handleMessageDirective(
 
 	namePos := directiveNameColumn(startPos)
 	rendered := fmt.Sprintf("%s: %s [line: %d, column: %d]", prefix, message, namePos.Line, namePos.Column)
-	l.recordDirectiveDiagnostic(LexerError{
+	l.recordDiagnostic(LexerError{
 		Message: message, Pos: namePos, Severity: severity, Rendered: rendered,
 		Directive: true, Stop: stop,
 	})
@@ -233,7 +233,7 @@ func (l *Lexer) reportUnterminatedDirective(raw string, startPos Position) {
 		scanner.NextToken() // IF
 		scanner.skipWhitespace()
 		if scanner.ch == ')' {
-			l.recordDirectiveDiagnostic(LexerError{
+			l.recordDiagnostic(LexerError{
 				Message: "Expression expected", Pos: directiveTokenPosition(scanner.currentPos(), startPos),
 				Severity: SeverityError, Directive: true, Stop: true,
 			})
@@ -285,7 +285,7 @@ func (l *Lexer) reportUnbalancedConditionals() {
 		// not diagnose the enclosing constructs truncated by that stop.
 		l.stopped = true
 	}
-	l.recordDirectiveDiagnostic(LexerError{
+	l.recordDiagnostic(LexerError{
 		Message: "Unbalanced conditional directive", Pos: pos, Severity: SeverityError,
 		Directive: true, AtEOF: true,
 	})
@@ -319,7 +319,7 @@ func (l *Lexer) setSeveritySwitch(name string, enabled bool) {
 
 // reportUnknownSwitch keeps the switch position for both closed and truncated directives.
 func (l *Lexer) reportUnknownSwitch(name string, pos Position) {
-	l.recordDirectiveDiagnostic(LexerError{
+	l.recordDiagnostic(LexerError{
 		Message: fmt.Sprintf("Compiler switch %q unknown", strings.ToUpper(name)),
 		Pos:     pos, Severity: SeverityError, Directive: true, UnknownSwitch: true,
 	})

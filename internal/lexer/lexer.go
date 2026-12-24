@@ -55,6 +55,7 @@ type Lexer struct {
 	currentIncludePath string
 	includeErrors      []LexerError
 	directiveDiags     []LexerError
+	seenDiagnostics    map[diagnosticKey]struct{}
 	directiveToken     *Token
 	includeStack       []includeFrame
 	condStack          []conditionalFrame

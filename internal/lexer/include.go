@@ -44,6 +44,7 @@ type includeFrame struct {
 	name         string // Logical name of the child, as requested by the directive.
 	input        string
 	path         string
+	occurrence   int // Child sequence number, stable across lexer rewinds.
 	ch           rune
 	position     int
 	readPosition int
@@ -160,7 +161,9 @@ func (l *Lexer) handleInclude(name, content string, parentActive bool, startPos,
 // canonical is the resolved path of the included file, tracked so that relative
 // includes nested inside it resolve against its own directory.
 func (l *Lexer) enterInclude(content, canonical, name string) {
+	l.includeCount++
 	l.includeStack = append(l.includeStack, includeFrame{
+		occurrence:   l.includeCount,
 		name:         name,
 		input:        l.input,
 		path:         l.currentIncludePath,
@@ -170,7 +173,6 @@ func (l *Lexer) enterInclude(content, canonical, name string) {
 		column:       l.column,
 		ch:           l.ch,
 	})
-	l.includeCount++
 
 	l.input = content
 	l.currentIncludePath = canonical

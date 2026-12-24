@@ -256,3 +256,18 @@ func TestStateIndependence(t *testing.T) {
 		t.Errorf("state2 should have 0 errors, got %d", len(p.errors))
 	}
 }
+
+func TestDirectiveDiagnosticAfterRewind(t *testing.T) {
+	p := New(lexer.New("var i := 1; {$WARNING 'once'} PrintLn(i);"))
+	saved := p.saveState()
+	if got := p.LexerDirectiveDiagnostics(); len(got) != 0 {
+		t.Fatalf("unexpected diagnostics before lookahead: %v", got)
+	}
+	for range 2 {
+		p.ParseProgram()
+		if got := p.LexerDirectiveDiagnostics(); len(got) != 1 || got[0].Message != "once" {
+			t.Fatalf("wanted exactly one warning, got %v", got)
+		}
+		p.restoreState(saved)
+	}
+}

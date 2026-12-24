@@ -232,3 +232,21 @@ func TestRun_IncludeSourceIdentity(t *testing.T) {
 		})
 	}
 }
+
+func TestRun_IndependentIncludeDiagnostics(t *testing.T) {
+	dir := t.TempDir()
+	for file, source := range map[string]string{
+		"warning.inc": "{$WARNING 'same'}",
+		"error.inc":   "{$ERROR 'same'}",
+		"main.dws":    "{$I 'warning.inc'} {$I 'error.inc'} PrintLn(999);",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := captureRun(t, "", []string{filepath.Join(dir, "main.dws")}, func() { diagnosticsMode = "plain" })
+	const want = "Warning: same [line: 1, column: 3]\nCompile Error: same [line: 1, column: 3]\n"
+	if err == nil || out != want {
+		t.Fatalf("wanted compilation failure with both diagnostics and no script output, got %q, %v", out, err)
+	}
+}
