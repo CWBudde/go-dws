@@ -445,13 +445,10 @@ Node integration suite from 10.7 against that binary using the matching Go runti
 
 ### Test execution and fixture accounting
 
-- [ ] 10.1 **P1 · Build the CLI once per integration test process.** In
-  `cmd/dwscript/main_test.go`, provide a shared temporary executable through TestMain and
-  migrate the repeated builds and hard-coded binary paths in `cmd/dwscript/*_test.go`.
-  Preserve test exit status, clean up after the run and print compiler diagnostics on failure.
-  Run `go test -count=1 ./cmd/dwscript` on the project drive twice. Verify one build per
-  process, no writes to `bin/dwscript`, no shared temporary path between processes and no
-  timeout increase. Record elapsed time with the filesystem and VCS settings held constant.
+- [x] 10.1 **P1 · Build the CLI once per integration test process.** TestMain
+  builds in a private temporary directory. Two measured project-drive runs used
+  distinct paths, cleaned up and preserved the project binary.
+  [#493](https://github.com/CWBudde/go-dws/pull/493)
 - [ ] 10.2 **P1 · Detect fixture identity swaps.** Extend `internal/interp/fixture_test.go`
   and the baseline update path to retain stable category and fixture identities alongside
   counts. Simulate one new pass and one regression in the same category. Fail on the lost
@@ -473,6 +470,15 @@ Node integration suite from 10.7 against that binary using the matching Go runti
   with real scripts or link equivalent active coverage before removing duplicates. Cover
   indexed, multi-index and default properties including errors. Parsing a required valid
   reference script must fail the test on regression. Document genuinely optional inputs.
+
+- [ ] 10.11 **P2 · Verify skipped CLI array cases.** `TestArrayFunctions` skips
+  Copy, Search, Reverse and Sort because `testdata/array_functions/` lacks the
+  expected `.out` files. Verify the four outputs independently and require each
+  execution to match, or link equivalent coverage before retiring a duplicate.
+- [ ] 10.12 **P3 · Check abnormal CLI test exits.** Go exits directly on an invalid
+  `-test.run` pattern before deferred cleanup. Check whether the CLI build can be
+  delayed until test selection succeeds without duplicating testing package logic.
+  Preserve normal compilation diagnostics, exit status and the one-build guarantee.
 
 ### Cross-path checks and automation
 

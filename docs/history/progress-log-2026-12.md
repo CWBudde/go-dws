@@ -1979,3 +1979,25 @@ Review added coverage for trailing conditional expressions, qualified comparison
 and ambiguous identifier operands in `TestIsComparisonGrouping`. The tests run
 each expression and check the second print. Phase checks and the race suite
 passed. Both fixture runners retained the same failing names.
+
+## 2026-12-24 — Shared CLI integration binary (PLAN 10.1)
+
+[PR #493](https://github.com/CWBudde/go-dws/pull/493) removes 71 builds across
+22 test files. The focused array tests used to build twice in one process.
+TestMain now creates one temporary executable and returns the suite status
+after cleanup. The formatter subprocesses still run the instrumented test
+binary and skip the CLI build on re-entry.
+
+Two runs of `go test -count=1 ./cmd/dwscript` on the same NTFS/FUSE project
+checkout took 19.224 and 15.411 seconds wall time (16.470 and 13.891 seconds
+reported by Go). Both used the default VCS settings, four Go processors and
+the same overlay of 54 changed Go files from the temporary worktree. A
+transparent launcher counted one build per process under different temporary
+directories. Both directories were removed. The project binary retained its
+inode, size, modification time and SHA-256 digest. The timeout was unchanged.
+
+Injected compiler and test failures printed diagnostics, returned status 1
+and cleaned up. A malformed test-selection regex exited inside Go's test
+runner and needed manual cleanup. The four array execution cases skipped
+for missing expected output. Both findings are tracked separately.
+The full race suite passed and fixture failure lists stayed unchanged.
