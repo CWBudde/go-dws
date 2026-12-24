@@ -1,4 +1,4 @@
-// Node smoke test for the custom filesystem bridge (PLAN.md §3.4).
+// Node smoke test for the custom filesystem bridge (pkg/wasm/fsbridge.go).
 //
 // Loads a freshly built dwscript.wasm and exercises the JavaScript-facing
 // contract of setFileSystem() / init({fs}): a well-formed synchronous

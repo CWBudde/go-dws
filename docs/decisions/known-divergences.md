@@ -70,10 +70,36 @@ fixture, a user report, or an upstream test).
     combined with index parameters; `F.Prop()[i]`; writes; function-valued properties;
     unchecked execution; visibility promotions and generic specialisations; helper-property
     precedence and deprecation ordering; private-access/static/write-only call ordering.
-  - The resolver consolidation is complete (PLAN 2.2). Reopen parked contexts on new evidence.
+  - Checked property reads share one resolver, semantic binding and evaluator entry point.
+    Reopen parked contexts on new evidence.
+- Inherited constructor sets can be ambiguous when a synthetic parameterless constructor competes
+  with an all-optional signature (candidate policy; see the
+  [error-message guide](../guide/error-messages.md)).
+- Record indexed properties beyond declarations: caller references, expression accessors,
+  forwarding and receiver capture at run time (see the [records guide](../guide/records.md)).
 - Qualified builtin calls through `Internal`/`System` (`Internal.Abs(-3)`), and method-call
   syntax on those qualifiers.
-- Former PLAN 2.1 tails, measured against the truncated-call carrier (October 2026). No fixture
+- After a write to a read-only property inside `begin…end`, upstream reports a follow-up
+  diagnostic for the value left unconsumed; go-dws reports only `Cannot set a value for a
+  read-only property`. `PropertyExpressionsFail/expr_write_readonly_property` covers
+  expression setters and does not exercise this block context.
+- Full validation of declaration modifiers and default expressions across all callable types.
+  Regular routine, native record, helper and interface defaults are checked.
+- Helper overloads: the overload policy is unchanged until fixtures distinguish mixed receiver
+  roles, inheritance, Variant ranking or common argument expectations (see the
+  [helper overload measurement](../architecture/helper-overload-measurement-2026-10.md)).
+  Outstanding helper method bodies are tracked by name (`HelperType.ForwardedMethods`), while
+  class and record methods are tracked per overload in declaration order.
+- Exact matching of explicit overloads outside OverloadsFail/OverloadsPass, and comparison of
+  composite (non-scalar) defaults between forward and implementing declarations.
+- `SizeOf`: upstream expresses sizes in Variant slots (`UCornerCasesTests.pas`, the `SizeOf`
+  test prints `112`); go-dws has no `SizeOf` and stops with `Unknown name "SizeOf"` at line 1,
+  column 7 of that script. No scored fixture uses it.
+- Overload selection by result type. Ordinary calls rank arguments with no result-type
+  tie-break; taking a routine reference uses the expected routine signature, as the pinned
+  upstream compiler does. No in-scope failure involves a record callable field or a record
+  method shadowing `Ord` either.
+- Truncated-call recovery tails, measured against the truncated-call carrier. No fixture
   contains these shapes:
   - `Default.Low(;` reports the parser's `Expression expected` at the `;`. Upstream stops
     earlier with `Unknown name "Default.Low"` at the member token, as the completed
@@ -109,7 +135,8 @@ recover the runner configuration first.
 
 Measured and declined:
 
-- Clearing source `// TODO` markers as a task in itself: the real ones are tracked in `PLAN.md`.
+- Clearing source `// TODO` markers as a task in itself: a marker becomes work only under the
+  [acceptance rules](v1-compatibility-target.md#accepting-work).
 - Converting panics to errors: panics are not used for control flow.
 - Splitting `visitor_statements.go` / `visitor_declarations.go` by size alone: each is one
   cohesive dispatch.

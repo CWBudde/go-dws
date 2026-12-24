@@ -267,4 +267,3 @@ go test ./semantic -run TestEnum -v
 
 - DWScript enum documentation: https://www.delphitools.info/dwscript/
 - DWScript reference tests: `reference/dwscript-original/Test/SimpleScripts/enum*.pas`
-- Implementation tasks: PLAN.md (Stage 8, Tasks 8.30-8.52)

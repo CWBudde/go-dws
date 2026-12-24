@@ -8,8 +8,8 @@ import (
 )
 
 // TestCompile_DWScriptRecoverySentences pins the complete diagnostic output for inputs
-// where go-dws used to add recovery sentences of its own after DWScript's (PLAN.md §4,
-// F9). Each case mirrors a fixture; the expectation is the fixture's `.txt` verbatim.
+// where go-dws used to add recovery sentences of its own after DWScript's.
+// Each case mirrors a fixture; the expectation is the fixture's `.txt` verbatim.
 func TestCompile_DWScriptRecoverySentences(t *testing.T) {
 	tests := []struct {
 		name   string

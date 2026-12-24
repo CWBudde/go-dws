@@ -549,7 +549,7 @@ func TestContractWithProcedure(t *testing.T) {
 }
 
 // ============================================================================
-// Method contracts: naming and inheritance (PLAN.md §3.2.3)
+// Method contracts: naming and inheritance
 // ============================================================================
 
 // TestContract_InlineMethodNameIsClassQualified verifies that a method whose

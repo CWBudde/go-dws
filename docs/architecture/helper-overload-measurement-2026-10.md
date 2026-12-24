@@ -1,7 +1,7 @@
 # Helper overload candidate measurement — October 2026
 
-This note records the source evidence for the first candidate-selection batch in
-PLAN.md §1.6. The acceptance matrix describes intended compile diagnostics;
+This note records the source evidence for the first candidate-selection batch for
+member and helper call diagnostics. The acceptance matrix describes intended compile diagnostics;
 verification results belong in the progress log. It does not establish complete
 helper overload compatibility or runtime dispatch parity.
 

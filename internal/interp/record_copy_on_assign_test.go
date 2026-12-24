@@ -4,7 +4,7 @@ import "testing"
 
 // TestRecordCopyOnAssign covers DWScript record value semantics: every assignment
 // of a record-typed value stores an independent copy, so a later mutation of the
-// source is never observable through the destination (PLAN.md §3.3).
+// source is never observable through the destination.
 func TestRecordCopyOnAssign(t *testing.T) {
 	tests := []struct {
 		name   string

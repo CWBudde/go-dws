@@ -60,7 +60,7 @@ const (
 
 // TestDWScriptFixtures runs the comprehensive DWScript test suite (~2,100 tests) and
 // enforces a per-category pass-count baseline so that a green CI run means "the language
-// works", not "the parts we test work" (see PLAN.md §P0).
+// works", not "the parts we test work".
 //
 // Categories are auto-discovered from testdata/fixtures/, so no category can be silently
 // omitted. Every category is exercised on every run; individual fixture failures are

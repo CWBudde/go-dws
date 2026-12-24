@@ -11,8 +11,8 @@ import (
 )
 
 // TestCompile_RoutineDeclarationDiagnostics pins DWScript's exact sentences,
-// anchors and ordering for overload and forward-declaration errors (PLAN.md §4
-// F7). Each case mirrors a fixture under testdata/fixtures.
+// anchors and ordering for overload and forward-declaration errors.
+// Each case mirrors a fixture under testdata/fixtures.
 func TestCompile_RoutineDeclarationDiagnostics(t *testing.T) {
 	tests := []struct {
 		name   string

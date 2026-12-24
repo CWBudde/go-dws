@@ -1,4 +1,4 @@
-> **Parked.** The [Phase 6 review](../../PLAN.md#phase-6--scope-reviewed-2026-12-13) retained this design input for a separate formatter project.
+> **Parked.** The [v1.0 scope review](v1-compatibility-target.md#outside-the-v10-target) retained this design input for a separate formatter project.
 
 # AST Position & Trivia Audit (Phase 12.1.2)
 

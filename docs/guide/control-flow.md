@@ -540,8 +540,6 @@ While exit at program level is valid, exit at unit level (outside any function) 
 - **Semantic Analysis**: Not yet implemented
 - **Interpreter**: Not yet implemented
 
-See `PLAN.md` tasks 8.228-8.255 for implementation roadmap.
-
 ## References
 
 - Reference implementation: `reference/dwscript-original/Test/SimpleScripts/break_continue.pas`

@@ -10,7 +10,7 @@ import (
 
 // TestIndexImplicitFunctionCall covers `Test['toto']` where `Test` is a
 // parameterless function whose result is an array, associative array or
-// string (PLAN.md §3.3).
+// string.
 func TestIndexImplicitFunctionCall(t *testing.T) {
 	tests := []struct {
 		name  string

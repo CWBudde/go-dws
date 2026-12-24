@@ -4,7 +4,7 @@ A port of [DWScript](https://github.com/EricGrange/DWScript) (Delphi Web Script)
 
 ## Overview
 
-go-dws is an in-progress port of the DWScript scripting language to Go, leveraging Go's modern language features and ecosystem. Full compatibility with DWScript is the goal, not the current state: the lexer, parser, semantic analyzer, and AST interpreter cover a substantial subset of the language, but many features are still incomplete. See [PLAN.md](PLAN.md) for the measured, per-category compatibility status and roadmap.
+go-dws is an in-progress port of the DWScript scripting language to Go, leveraging Go's modern language features and ecosystem. Full compatibility with DWScript is the goal, not the current state: the lexer, parser, semantic analyzer, and AST interpreter cover a substantial subset of the language, but many features are still incomplete. The measured per-category status is in [TEST_STATUS.md](testdata/fixtures/TEST_STATUS.md), the target in [docs/decisions/v1-compatibility-target.md](docs/decisions/v1-compatibility-target.md) and open work in [PLAN.md](PLAN.md).
 
 **DWScript** is a full-featured Object Pascal-based scripting language featuring:
 
@@ -21,7 +21,7 @@ go-dws is an in-progress port of the DWScript scripting language to Go, leveragi
 
 🚧 **Work in Progress** - This project is under active development.
 
-See [PLAN.md](PLAN.md) for the complete implementation roadmap and current progress.
+See [PLAN.md](PLAN.md) for open work and [TEST_STATUS.md](testdata/fixtures/TEST_STATUS.md) for current progress.
 
 ## 🚀 Try It Online - Web Playground
 
@@ -141,8 +141,8 @@ go build -o bin/dwscript ./cmd/dwscript
 > verified performance advantage** over the AST interpreter — earlier "5–6× faster"
 > claims were not backed by a fair benchmark. Use the AST interpreter (the default
 > `run` command) for real work; the bytecode path is retained for development only.
-> See [PLAN.md](PLAN.md) Phase 6 for the pending decision to either rebuild it on the shared runtime
-> or remove it.
+> See [docs/decisions/bytecode-vm.md](docs/decisions/bytecode-vm.md) for its status; rebuilding it on the
+> shared runtime or removing it needs a separate owner decision.
 
 ```bash
 # Compile a script to bytecode (subset of the language only)
@@ -662,11 +662,11 @@ go-dws/
 
 ## Development Roadmap
 
-For the current, measured per-category compatibility status and the prioritized roadmap, see [PLAN.md](PLAN.md). A detailed graded review of the codebase is in [docs/history/CODEBASE_REVIEW_2026-07.md](docs/history/CODEBASE_REVIEW_2026-07.md).
+For the current, measured per-category compatibility status see [TEST_STATUS.md](testdata/fixtures/TEST_STATUS.md); open work is in [PLAN.md](PLAN.md). A detailed graded review of the codebase is in [docs/history/CODEBASE_REVIEW_2026-07.md](docs/history/CODEBASE_REVIEW_2026-07.md).
 
 ## Design Philosophy
 
-1. **Full Language Compatibility (goal)**: Faithfully reproduce DWScript syntax and semantics — the target the project is working toward, tracked by fixture pass rate in [PLAN.md](PLAN.md)
+1. **Full Language Compatibility (goal)**: Faithfully reproduce DWScript syntax and semantics — the target the project is working toward, tracked by fixture pass rate against the [v1.0 compatibility target](docs/decisions/v1-compatibility-target.md)
 2. **Incremental Development**: Each stage produces testable, working components
 3. **Idiomatic Go**: Use Go best practices while honoring the original design
 4. **Comprehensive Testing**: Mirror DWScript's extensive test suite
@@ -678,7 +678,7 @@ Contributions are welcome! This project is in very early stages.
 
 ### Getting Started
 
-1. Read [PLAN.md](PLAN.md) to understand the implementation roadmap
+1. Read [PLAN.md](PLAN.md) for open work
 2. Review the [reference/](reference/) directory for DWScript original source
 3. Check open issues for tasks marked "good first issue"
 4. Follow Go best practices and write tests for all changes
@@ -754,9 +754,9 @@ The platform abstraction layer (`pkg/platform/`) enables DWScript to run seamles
 
 Planned enhancements may include:
 
-- A rebuilt bytecode VM with a verified performance advantage (the current experimental VM does not provide one — see [PLAN.md](PLAN.md) Phase 6)
+- A rebuilt bytecode VM with a verified performance advantage (the current experimental VM does not provide one — see [docs/decisions/bytecode-vm.md](docs/decisions/bytecode-vm.md))
 - JIT compilation (if feasible in Go)
-- JavaScript transpilation backend
+- JavaScript, WebAssembly and LLVM compiler backends (open work in [PLAN.md](PLAN.md))
 - Additional platform targets (mobile, embedded)
 
 ## WebAssembly & Browser Support
@@ -852,7 +852,7 @@ This project is a port/reimplementation and will respect the original DWScript l
 
 ### go-dws Documentation
 
-- [Implementation Plan](PLAN.md)
+- [Open work (PLAN.md)](PLAN.md)
 - [Project Goals](goal.md)
 
 ### Web Playground & WebAssembly

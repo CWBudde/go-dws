@@ -121,7 +121,7 @@ when the argument is on a later line. Omitted default parameters remain optional
 and execute normally. Constructor dispatch respects an unmarked constructor's
 hiding of same-named ancestor constructors. Inherited constructor sets can still
 be ambiguous when a synthetic parameterless constructor competes with an
-all-optional signature; that candidate-policy issue remains open in PLAN.md.
+all-optional signature; that candidate-policy issue is [parked](../decisions/known-divergences.md#behaviour-without-a-fixture-that-demands-it).
 
 Count and overload diagnostics anchor at the method or constructor name,
 including the name following `inherited`. For `new T(...)`, the anchor is `T`
@@ -487,7 +487,7 @@ malformed/nonempty unqualified/inherited calls, static inherited property contex
 ordinary bare unqualified `Prop[i]` reads,
 remaining default-property call contexts,
 combined index parameters and `index` directives, writes, flagged function-valued
-properties and unchecked execution remain open in PLAN.md. These need their own parsing/dispatch acceptance;
+properties and unchecked execution are [parked](../decisions/known-divergences.md#behaviour-without-a-fixture-that-demands-it). These need their own parsing/dispatch acceptance;
 passing the scalar fixtures does not close the full property item. Parser-only
 clients retain the provisional `Expression expected` stop for a malformed boundary
 call until semantic analysis resolves its property identity.

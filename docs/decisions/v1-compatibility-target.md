@@ -1,0 +1,57 @@
+# v1.0 compatibility target and acceptance rules
+
+go-dws measures compatibility against the upstream DWScript fixture corpus in
+[`testdata/fixtures/`](../../testdata/fixtures/). This page defines the v1.0 target, the scope it
+covers and the rules any new work must meet. Current numbers are generated, never hand-written:
+see [`TEST_STATUS.md`](../../testdata/fixtures/TEST_STATUS.md) and the pass-count floors in
+[`baselines.json`](../../testdata/fixtures/baselines.json).
+
+## Target
+
+- **≥90 % per scored in-scope category in both runners**: the Go harness
+  (`TestDWScriptFixtures`, which CI gates on) and the CLI report (`cmd/fixture-report`). Use
+  integer counts: a category meets the target when `10 × passed ≥ 9 × scored`.
+- **Compare fixture names, not only counts.** CI enforces per-category floors in `baselines.json`,
+  so a swap inside a category (one fixture starts passing, another stops) can slip past it.
+- **Scored** excludes skipped fixtures. **In scope** excludes the
+  [host-library suites](out-of-scope.md), as listed in `outOfScopeCategories` in
+  [`cmd/fixture-report/main.go`](../../cmd/fixture-report/main.go); `just fixture-report --in-scope`
+  leaves them out. AutoFormat and External have no scored fixtures.
+- **Exact diagnostics** for FailureScripts and every in-scope `*Fail` suite: the compiler's message
+  list, hints included. [Documented divergences](known-divergences.md) stay visible in the scores.
+- **One production pipeline**: one type model, one evaluator and one compile pipeline.
+  Experimental API and CLI modes are labelled as such.
+
+Both runners enable DWScript compatibility checks for every category
+([supported extensions](known-divergences.md#supported-extensions)). Ordinary CLI and Go API use
+keeps the extensions enabled by default.
+
+## Accepting work
+
+- **Behaviour changes** start from a named failing fixture, a user report or a measured shape.
+  Pin the failure through the real compile/run path first. The work is done when the named
+  fixtures pass with the complete expected output in both runners and nothing new fails. New
+  contexts without evidence stay parked (see
+  [behaviour without a fixture](known-divergences.md#behaviour-without-a-fixture-that-demands-it)).
+- **Refactors** keep behaviour unchanged, keep the real-path controls passing and remove the
+  duplication they set out to remove.
+- **Measurement** ends with named targets or a documented reason to park. A passing control alone
+  does not justify widening a feature.
+- **Ratchet** stable gains with `just fixture-update`. Inspect the diff for unrelated changes and
+  repeat any inconsistent result before accepting it. The workflow and commands are in
+  [working on a failing fixture](../../testdata/fixtures/README.md#working-on-a-failing-fixture).
+
+Unqualified diagnostic fixture names in plans and logs refer to FailureScripts.
+
+## Outside the v1.0 target
+
+- **Bytecode VM**: experimental, opt-in and unmaintained; it still duplicates runtime values and
+  builtins. Deleting or rebuilding it needs a separate owner decision. See
+  [`bytecode-vm.md`](bytecode-vm.md).
+- **Host-library bindings and the capabilities model**: outside the language target. See
+  [`out-of-scope.md`](out-of-scope.md).
+- **Compiler backends** (JavaScript, WebAssembly, LLVM): separate targets that build on the
+  interpreter, tracked in [`PLAN.md`](../../PLAN.md). A backend is scored against the evaluator's
+  output for the same fixtures.
+- **Formatter**: the [style guide](formatter-style-guide.md) and [AST audit](formatter-ast-audit.md)
+  remain design inputs. A formatter needs its own tests for preserving comments and directives.

@@ -8,8 +8,8 @@ import (
 )
 
 // TestCompile_SetOfFailSentences pins the complete diagnostic output for the
-// SetOfFail fixtures whose sentences are produced by semantic analysis
-// (PLAN.md §4, F7). Each case mirrors a fixture; the expectation is that
+// SetOfFail fixtures whose sentences are produced by semantic analysis.
+// Each case mirrors a fixture; the expectation is that
 // fixture's `.txt` verbatim.
 func TestCompile_SetOfFailSentences(t *testing.T) {
 	tests := []struct {

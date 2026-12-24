@@ -723,13 +723,11 @@ Run tests:
 - **DWScript Documentation**: https://www.delphitools.info/dwscript/
 - **Delphi Variant Reference**: https://docwiki.embarcadero.com/Libraries/en/System.Variants
 - **Original Implementation**: `reference/dwscript-original/Source/dwsVariant.pas`
-- **Implementation Tasks**: PLAN.md Tasks 9.220-9.239
 
 ## Related Documentation
 
 - `docs/guide/enums.md` - Enumerated types and Ord() function
 - `AGENTS.md` - Project overview and architecture
-- `PLAN.md` - Full task breakdown and progress
 
 ---
 

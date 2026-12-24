@@ -485,7 +485,6 @@ go test ./cmd/dwscript -run TestHelpers
 ## References
 
 - Original DWScript Documentation: https://www.delphitools.info/2012/05/02/helpers-added-to-dwscript/
-- Implementation Tasks: PLAN.md (Tasks 9.74-9.92)
 - AST Definition: `internal/ast/helper.go`
 - Parser: `internal/parser/helpers.go`
 - Semantic Analyzer: `internal/semantic/analyze_helpers.go`

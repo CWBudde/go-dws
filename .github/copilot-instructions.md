@@ -133,15 +133,15 @@ go mod tidy
 
 ## Commit & Planning Integration
 - **Conventional Commits**: `feat(parser): ...`, `fix: ...`, `docs: ...`
-- **Task Tracking**: Include stage/task IDs from `PLAN.md` in commits
-- **Planning**: Update `PLAN.md` before structural changes, sync with `docs/` and `goal.md`
+- **Task Tracking**: Include task IDs from `PLAN.md` (e.g. `2.1`) in commits
+- **Planning**: Update `PLAN.md` before structural changes; new work follows `docs/decisions/v1-compatibility-target.md`
 - **Testing**: Mirror DWScript's original test suite, reference upstream cases in comments
 
 ## Key Reference Files
-- **`PLAN.md`**: Complete 511-task roadmap with current progress
+- **`PLAN.md`**: Open work only
 - **`AGENTS.md`**: Repository guidelines (build, test, style, testing, commits)
 - **`CLAUDE.md`**: Detailed architecture and development guide
 - **`testdata/*.dws`**: DWScript test scripts for regression testing
 - **`reference/dwscript-original/`**: Upstream DWScript source (read-only)
 
-Always consult `PLAN.md` for current stage requirements before implementing features or making architectural changes.
+Always consult `PLAN.md` and `docs/decisions/v1-compatibility-target.md` before implementing features or making architectural changes.

@@ -6,7 +6,7 @@ package main
 // table cannot tell a fixture that is one line from passing from one that produces
 // nothing at all. This diffs every failing fixture against its expectation, buckets
 // it by distance and by what kind of line differs, and reduces the differing
-// diagnostics to message *shapes* so the recurring ones can be counted (PLAN.md T8).
+// diagnostics to message *shapes* so the recurring ones can be counted.
 
 import (
 	"fmt"
@@ -312,7 +312,7 @@ func tallyShapes(classes []classification, side func(classification) []string) [
 
 // shapeTopNDefault is how many message shapes the report ranks unless --shape-top
 // says otherwise. The tail is a long list of one-offs; the head is where the work is,
-// and the worklist behind PLAN.md §4/F8 is the whole tail printed with --shape-top 0.
+// and docs/architecture/fail-shape-worklist-2026-09.md is the whole tail printed with --shape-top 0.
 const shapeTopNDefault = 20
 
 // printClassification renders the classification section: where each category's

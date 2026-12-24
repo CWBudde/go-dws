@@ -3,7 +3,7 @@
 ## Status
 
 - **Owner decision (2026-07-04):** keep `internal/bytecode` in the tree, unmaintained and opt-in. Do not extend it.
-- The delete-versus-rebuild question is open. Revisit it after the type-system collapse (`PLAN.md` item A6), because a rebuilt VM would have to sit on the shared `internal/interp/runtime` values and the `internal/builtins` registry rather than its own forks.
+- The delete-versus-rebuild question is open and needs a separate owner decision. A rebuilt VM would have to sit on the shared `internal/interp/runtime` values and the `internal/builtins` registry rather than its own forks.
 - The AST evaluator (`internal/interp/evaluator`) is the only production execution path. Every fixture number in `testdata/fixtures/TEST_STATUS.md` is measured on it.
 
 ## What exists
@@ -71,7 +71,7 @@ Tests: `go test ./internal/bytecode` passes; `TestVMParity` covers the subset th
 - the `dwscript compile` subcommand (`cmd/dwscript/cmd/compile.go`)
 - `pkg/dwscript.CompileModeBytecode` and `WithCompileMode` (`pkg/dwscript/options.go`, `dwscript.go`)
 
-`PLAN.md` item A11 tracks marking these as experimental in help text and godoc. They must not be presented as a production mode.
+Their help text and godoc mark them as experimental. They must not be presented as a production mode.
 
 ## Design history
 

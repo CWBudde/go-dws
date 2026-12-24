@@ -7,8 +7,8 @@ import (
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 )
 
-// TestNestedLValueVivification covers PLAN.md §3.3 "nested lvalue vivification
-// through a key or index": reaching a missing associative-array key from an
+// TestNestedLValueVivification covers nested lvalue vivification through a key
+// or index: reaching a missing associative-array key from an
 // lvalue (or from a receiver whose method mutates it in place) must insert the
 // slot, so the nested write lands in the map instead of in a throwaway zero
 // value. A pure rvalue read must still leave the map untouched.

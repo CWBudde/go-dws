@@ -1,7 +1,7 @@
 # Compile stops
 
 How a compiler stop ends compilation in upstream DWScript, how go-dws implements it today,
-and the broader target behind the fixture-backed work completed in `PLAN.md` §2.1. Line references are as of branch
+and the broader target behind the fixture-backed compile-stop work. Line references are as of branch
 `feat/compile-stop-model` (October 2026). Upstream references are to
 `DWScript-Language-Server/DWScript/Source`.
 
@@ -215,7 +215,7 @@ analyzed.
 tokenization instead (`StoppedByFatal`), and the parser suppresses the truncation noise
 (§2.1). Semantic diagnostics positioned after a `{$FATAL}` are not cut by position.
 
-## 3. Target model (PLAN §2.1)
+## 3. Target model
 
 1. **One parser carrier.** Every call form keeps its node when the argument list is cut short:
    `CallExpression`, `NewExpression`, `MethodCallExpression`, `inherited`, and statement-boundary
@@ -258,7 +258,7 @@ closure tasks:
 
 ## 4. Invariants
 
-These come from the old PLAN 2.4 text (`git show febda4cd:PLAN.md`). Any change here must
+These come from an earlier plan text (`git show febda4cd:PLAN.md`, section 2.4). Any change here must
 preserve them.
 
 - **§1.3 enum lookup.** Snapshotting constant bindings must preserve source declaration order
