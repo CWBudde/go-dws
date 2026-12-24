@@ -279,3 +279,22 @@ func TestRun_UnsupportedConditionalConstant(t *testing.T) {
 		t.Fatalf("wanted positioned rejection with no execution, got %q, %v", out, err)
 	}
 }
+
+func TestRun_EmbeddedNUL(t *testing.T) {
+	const input = "PrintLn(1);\x00PrintLn(2);"
+	for _, mode := range []string{"run", "compile-only"} {
+		t.Run(mode, func(t *testing.T) {
+			out, err := captureRun(t, input, nil, func() {
+				compileOnly = mode == "compile-only"
+				diagnosticsMode = "plain"
+			})
+			if err == nil || out != "Syntax Error: Unexpected NUL byte [line: 1, column: 12]\n" {
+				t.Fatalf("wanted positioned rejection with no execution, got %q, %v", out, err)
+			}
+		})
+	}
+	out, err := captureRun(t, "PrintLn('a'#0'b');", nil, nil)
+	if err != nil || out != "a\x00b\n" {
+		t.Fatalf("legal escape got %q, %v", out, err)
+	}
+}

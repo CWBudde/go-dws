@@ -202,3 +202,27 @@ func BenchmarkLexerStrings(b *testing.B) {
 		}
 	}
 }
+
+func TestEmbeddedNUL(t *testing.T) {
+	for _, tt := range []struct {
+		source               string
+		offset, line, column int
+	}{
+		{"\x00x", 0, 1, 1},
+		{"x\x00", 1, 1, 2},
+		{"é\r\n \x00y", 5, 2, 2},
+		{"// comment\x00y", 10, 1, 11},
+		{"'x\x00y'", 2, 1, 3},
+		{"{$I 'child'}y", 1, 1, 2},
+	} {
+		t.Run(tt.source, func(t *testing.T) {
+			l := New(tt.source, WithIncludeResolver(mapIncludeResolver(map[string]string{"child": "x\x00z"})))
+			collectLiterals(l)
+			ds := l.DirectiveDiagnostics()
+			if len(ds) == 0 || ds[0].Message != "Unexpected NUL byte" || ds[0].Severity != SeverityError ||
+				ds[0].Pos.Offset != tt.offset || ds[0].Pos.Line != tt.line || ds[0].Pos.Column != tt.column {
+				t.Fatalf("wrong NUL diagnostic: %+v", ds)
+			}
+		})
+	}
+}

@@ -69,7 +69,7 @@ type Lexer struct {
 	preserveComments   bool
 	rawComments        bool
 	tracing            bool
-	// stopped is set by {$FATAL} and compiler stops in directive processing:
+	// stopped is set by fatal lexical errors and directive compiler stops:
 	// tokenization ends immediately, so nothing after the stop is compiled.
 	stopped bool
 	// directiveTruncated records that a directive was left unterminated, which
@@ -221,6 +221,14 @@ func (l *Lexer) readChar() {
 		l.position = l.readPosition
 		l.readPosition += size
 		l.column++
+		// A zero decoded from the source is not our synthetic EOF. Report
+		// it here so comments, strings and includes cannot hide truncation.
+		// The legal #0 escape is decoded later, inside a literal.
+		if r == 0 {
+			l.recordDiagnostic(LexerError{
+				Message: "Unexpected NUL byte", Pos: l.currentPos(), Severity: SeverityError, Stop: true,
+			})
+		}
 		// Check for invalid UTF-8 encoding after updating position
 		if r == utf8.RuneError && size == 1 {
 			l.addError("invalid UTF-8 encoding", l.currentPos())
@@ -1724,7 +1732,7 @@ type LexerError struct {
 	AtEOF bool
 	// UnknownSwitch allows the frontend to continue after an unrecognized unit directive.
 	UnknownSwitch bool
-	// Stop suppresses deferred semantic checks after a compiler stop in a directive.
+	// Stop suppresses deferred semantic checks after a lexical compiler stop.
 	Stop bool
 }
 

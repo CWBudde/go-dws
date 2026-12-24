@@ -26,10 +26,9 @@ type diagnosticKey struct {
 	occurrence int
 }
 
-// DirectiveDiagnostics returns the subset of lexer diagnostics produced by compiler
-// directives ({$HINT}, {$WARNING}, {$ERROR}, {$FATAL}, and malformed conditional
-// directives). Unlike the general advisory error list these are surfaced by the front
-// end, so a script using them reports DWScript-compatible messages.
+// DirectiveDiagnostics returns lexer diagnostics surfaced by the frontend,
+// including compiler directives, malformed constants and raw NUL bytes.
+// Other lexer errors remain advisory.
 func (l *Lexer) DirectiveDiagnostics() []LexerError {
 	return l.directiveDiags
 }
