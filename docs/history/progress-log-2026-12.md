@@ -2012,6 +2012,22 @@ handlers. Item 8.13 covers checked `EHost` handlers.
 The phase and full race tests, lint and vet passed. The CLI and Go fixture
 runs retained the same failing names and 1,793 of 1,795 scored passes in scope.
 
+## 2026-12-24 — Checked host exception handlers (PLAN 8.13)
+
+[PR #507](https://github.com/CWBudde/go-dws/pull/507) registered the runtime's
+`EHost` class with the type checker. `TestEHostDeclaration` checks the
+constructor, `ExceptionClass` and inherited `Message`. `TestCheckedEHostHandler` checks the exact
+Go type and message and verifies that a script exception reaches the outer
+handler. `TestRegisterFunctionWithError`, `TestConcreteHostErrors`,
+`TestConcreteHostPanic` and `TestFFIRealGoFunctions/FileOperations` now run
+with default checking. Item 10.15 tracks the file test's shared path.
+
+All eight handler examples in the [quick start](../guide/ffi-guide.md#error-handling)
+and [FFI reference](../guide/ffi.md#error-handling) ran with default checking,
+a temporary directory and a local HTTP stub. Both race suites, lint and vet
+passed. The CLI and Go fixture runs retained the same failing names and
+1,793 of 1,795 scored passes in scope.
+
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 
 The [unit job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)
