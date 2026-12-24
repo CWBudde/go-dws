@@ -5,11 +5,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -27,9 +29,10 @@ import (
 const (
 	fixturesRoot        = "../../testdata/fixtures"
 	fixtureBaselinePath = fixturesRoot + "/baselines.json"
+	fixturePassesPath   = fixturesRoot + "/interpreter-passes.json"
 	fixtureStatusPath   = fixturesRoot + "/TEST_STATUS.md"
-	// Set FIXTURE_UPDATE_BASELINE=1 to regenerate baselines.json and TEST_STATUS.md
-	// from the current pass counts instead of gating against them.
+	// Set FIXTURE_UPDATE_BASELINE=1 to refresh the interpreter baselines
+	// and TEST_STATUS.md from the current run instead of gating against them.
 	fixtureUpdateEnv = "FIXTURE_UPDATE_BASELINE"
 	// fixtureWorkerEnv marks a re-executed test binary as a fixture worker (see
 	// TestFixtureWorkerMain). It is an implementation detail of the sandboxing scheme.
@@ -58,15 +61,9 @@ const (
 	fixtureTimeZone = "Europe/Berlin"
 )
 
-// TestDWScriptFixtures runs the comprehensive DWScript test suite (~2,100 tests) and
-// enforces a per-category pass-count baseline so that a green CI run means "the language
-// works", not "the parts we test work".
-//
-// Categories are auto-discovered from testdata/fixtures/, so no category can be silently
-// omitted. Every category is exercised on every run; individual fixture failures are
-// recorded but do NOT fail the build. The build fails only when a category's pass count
-// drops below the baseline recorded in testdata/fixtures/baselines.json — i.e. a
-// regression. Improvements are logged with a nudge to raise the baseline.
+// TestDWScriptFixtures runs the DWScript test suite. For each discovered category,
+// enforce both its pass-count floor and the identities of previously passing sources.
+// A new pass cannot offset a lost one. Gains alone are logged for the next update.
 //
 // Each fixture is executed inside a re-executed worker subprocess (see TestFixtureWorkerMain)
 // so that a runaway loop or a pathological allocation is killed and isolated instead of
@@ -94,7 +91,8 @@ func TestDWScriptFixtures(t *testing.T) {
 		t.Fatalf("Failed to discover fixture categories: %v", err)
 	}
 
-	baselines := loadFixtureBaselines(t, updateMode)
+	baselines := loadFixtureBaseline[int](t, fixtureBaselinePath, updateMode)
+	passes := loadFixtureBaseline[[]string](t, fixturePassesPath, updateMode)
 
 	// Run every fixture across all categories through the worker pool, then tally per category.
 	results := runFixturesInWorkers(t, buildFixtureWorkList(categories))
@@ -113,7 +111,7 @@ func TestDWScriptFixtures(t *testing.T) {
 		outcomes = append(outcomes, outcome)
 
 		t.Run(category.name, func(t *testing.T) {
-			gateCategory(t, outcome, baselines[category.name], updateMode)
+			gateCategory(t, outcome, baselines[category.name], passes[category.name], updateMode)
 		})
 	}
 
@@ -122,12 +120,12 @@ func TestDWScriptFixtures(t *testing.T) {
 
 	if updateMode {
 		if err := writeFixtureBaselines(outcomes); err != nil {
-			t.Fatalf("Failed to write %s: %v", fixtureBaselinePath, err)
+			t.Fatalf("Failed to write interpreter baselines: %v", err)
 		}
 		if err := writeFixtureStatus(outcomes, totalPassed, totalFailed, totalSkipped, totalTests); err != nil {
 			t.Fatalf("Failed to write %s: %v", fixtureStatusPath, err)
 		}
-		t.Logf("Updated %s and %s from current pass counts.", fixtureBaselinePath, fixtureStatusPath)
+		t.Logf("Updated %s, %s and %s.", fixtureBaselinePath, fixturePassesPath, fixtureStatusPath)
 	}
 }
 
@@ -149,12 +147,12 @@ func buildFixtureWorkList(categories []fixtureCategory) []fixtureRequest {
 
 // tallyCategory aggregates worker results for one category into a categoryOutcome.
 func tallyCategory(category fixtureCategory, results map[string]fixtureResponse) categoryOutcome {
-	outcome := categoryOutcome{category: category}
+	outcome := categoryOutcome{category: category, passNames: make([]string, 0, len(category.sourceFiles))}
 	for _, pf := range category.sourceFiles {
 		outcome.total++
 		switch testResult(results[pf].Result) {
 		case testResultPassed:
-			outcome.passed++
+			outcome.passNames = append(outcome.passNames, filepath.Base(pf))
 		case testResultSkipped:
 			outcome.skipped++
 		default:
@@ -162,12 +160,43 @@ func tallyCategory(category fixtureCategory, results map[string]fixtureResponse)
 			outcome.failNames = append(outcome.failNames, strings.TrimSuffix(filepath.Base(pf), filepath.Ext(pf)))
 		}
 	}
+	outcome.passed = len(outcome.passNames)
+	sort.Strings(outcome.passNames)
 	return outcome
 }
 
-// gateCategory logs the category result and, outside update mode, fails the build if the
-// pass count dropped below the recorded baseline.
-func gateCategory(t *testing.T, outcome categoryOutcome, baseline int, updateMode bool) {
+// checkPasses compares exact source basenames within a category. Failed, skipped
+// and renamed sources all lose their previously recorded pass.
+func (o categoryOutcome) checkPasses(expected []string) error {
+	if slices.Equal(o.passNames, expected) {
+		return nil
+	}
+
+	missing := make(map[string]bool, len(expected))
+	for _, name := range expected {
+		missing[name] = true
+	}
+	var gained []string
+	for _, name := range o.passNames {
+		if missing[name] {
+			delete(missing, name)
+		} else {
+			gained = append(gained, name)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	lost := slices.Sorted(maps.Keys(missing))
+	message := fmt.Sprintf("lost passes %v", lost)
+	if len(gained) > 0 {
+		message += fmt.Sprintf(", new passes %v", gained)
+	}
+	return fmt.Errorf("REGRESSION in %s: %s", o.category.name, message)
+}
+
+// gateCategory logs the category result and enforces both interpreter baselines outside update mode.
+func gateCategory(t *testing.T, outcome categoryOutcome, baseline int, expected []string, updateMode bool) {
 	t.Helper()
 	if os.Getenv(fixtureListFailsEnv) == "1" && len(outcome.failNames) > 0 {
 		t.Logf("Failing in %s: %s", outcome.category.name, strings.Join(outcome.failNames, " "))
@@ -179,13 +208,17 @@ func gateCategory(t *testing.T, outcome categoryOutcome, baseline int, updateMod
 		return
 	}
 
+	identityErr := outcome.checkPasses(expected)
+	if identityErr != nil {
+		t.Error(identityErr)
+	}
 	switch {
 	case outcome.passed < baseline:
 		t.Errorf("REGRESSION in %s: %d fixtures pass but baseline is %d (%d newly broken). "+
 			"Sample failures: %s\nIf this drop is intentional run `just fixture-update` to reset the baseline.",
 			outcome.category.name, outcome.passed, baseline, baseline-outcome.passed,
 			sampleFailures(outcome.failNames))
-	case outcome.passed > baseline:
+	case outcome.passed > baseline && identityErr == nil:
 		t.Logf("IMPROVEMENT in %s: %d fixtures pass (baseline %d). "+
 			"Run `just fixture-update` to raise the baseline and lock in the gain.",
 			outcome.category.name, outcome.passed, baseline)
@@ -204,6 +237,7 @@ type fixtureCategory struct {
 
 // categoryOutcome captures the measured result of running a category.
 type categoryOutcome struct {
+	passNames []string
 	failNames []string
 	category  fixtureCategory
 	total     int
@@ -701,10 +735,11 @@ func sampleFailures(names []string) string {
 	return strings.Join(names[:max], ", ") + fmt.Sprintf(", … (+%d more)", len(names)-max)
 }
 
-// loadFixtureBaselines reads the per-category baseline pass counts. A missing file is only
+// loadFixtureBaseline reads per-category pass counts or identities. A missing file is only
 // tolerated in update mode (the very first run that creates it).
-func loadFixtureBaselines(t *testing.T, updateMode bool) map[string]int {
-	data, err := os.ReadFile(fixtureBaselinePath)
+func loadFixtureBaseline[T any](t *testing.T, path string, updateMode bool) map[string]T {
+	t.Helper()
+	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			// Outside update mode a missing baseline would gate every category against
@@ -713,32 +748,41 @@ func loadFixtureBaselines(t *testing.T, updateMode bool) map[string]int {
 			// update-mode run is allowed to proceed without it.
 			if !updateMode {
 				t.Fatalf("baseline file %s not found; the regression gate cannot run. "+
-					"Run `just fixture-update` (FIXTURE_UPDATE_BASELINE=1) to create it.", fixtureBaselinePath)
+					"Run `just fixture-update` (FIXTURE_UPDATE_BASELINE=1) to create it.", path)
 			}
-			return map[string]int{}
+			return map[string]T{}
 		}
-		t.Fatalf("Failed to read %s: %v", fixtureBaselinePath, err)
+		t.Fatalf("Failed to read %s: %v", path, err)
 	}
 
-	baselines := map[string]int{}
+	baselines := map[string]T{}
 	if err := json.Unmarshal(data, &baselines); err != nil {
-		t.Fatalf("Failed to parse %s: %v", fixtureBaselinePath, err)
+		t.Fatalf("Failed to parse %s: %v", path, err)
 	}
 	return baselines
 }
 
-// writeFixtureBaselines persists the measured per-category pass counts as the new baseline.
+// writeFixtureBaselines records the counts and sorted source names from the same run.
 func writeFixtureBaselines(outcomes []categoryOutcome) error {
-	baselines := make(map[string]int, len(outcomes))
+	counts := make(map[string]int, len(outcomes))
+	passes := make(map[string][]string, len(outcomes))
 	for _, o := range outcomes {
-		baselines[o.category.name] = o.passed
+		counts[o.category.name] = o.passed
+		passes[o.category.name] = o.passNames
 	}
-	data, err := json.MarshalIndent(baselines, "", "  ")
+	if err := writeFixtureBaseline(fixtureBaselinePath, counts); err != nil {
+		return err
+	}
+	return writeFixtureBaseline(fixturePassesPath, passes)
+}
+
+func writeFixtureBaseline(path string, values any) error {
+	data, err := json.MarshalIndent(values, "", "  ")
 	if err != nil {
 		return err
 	}
 	data = append(data, '\n')
-	return os.WriteFile(fixtureBaselinePath, data, 0o644)
+	return os.WriteFile(path, data, 0o644)
 }
 
 // writeFixtureStatus regenerates testdata/fixtures/TEST_STATUS.md from the current run.

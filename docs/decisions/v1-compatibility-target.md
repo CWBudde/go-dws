@@ -11,8 +11,10 @@ see [`TEST_STATUS.md`](../../testdata/fixtures/TEST_STATUS.md) and the pass-coun
 - **≥90 % per scored in-scope category in both runners**: the Go harness
   (`TestDWScriptFixtures`, which CI gates on) and the CLI report (`cmd/fixture-report`). Use
   integer counts: a category meets the target when `10 × passed ≥ 9 × scored`.
-- **Compare fixture names, not only counts.** CI enforces per-category floors in `baselines.json`,
-  so a swap inside a category (one fixture starts passing, another stops) can slip past it.
+- **Compare fixture names across both runners.** The Go harness enforces the category
+  floors in `baselines.json` and the individual passes in
+  [`interpreter-passes.json`](../../testdata/fixtures/interpreter-passes.json).
+  A new pass cannot compensate for losing a recorded pass in the same category.
 - **Scored** excludes skipped fixtures. **In scope** excludes the
   [host-library suites](out-of-scope.md), as listed in `outOfScopeCategories` in
   [`cmd/fixture-report/main.go`](../../cmd/fixture-report/main.go); `just fixture-report --in-scope`
