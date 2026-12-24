@@ -2139,5 +2139,9 @@ for `-test.run=[`. The process now prints the diagnostic and exits 1 with
 an empty temporary directory. A logging launcher counted zero builds for
 invalid, empty and formatter-only selections. Two shuffled passes through
 the entire CLI package built once. An injected compiler error produced one
-diagnostic, exit 1 and no leftover files. The shuffled race run passed twice,
-and both fixture runners retained the same counts and failure lists.
+diagnostic, exit 1 and no leftover files. The shuffled race run passed twice.
+
+One in-scope CLI run lost `FunctionsGlobalVars/inc_expire`. The full CLI
+report and the Go harness agreed with their baselines. All ten focused CLI
+reruns passed 16/16, the Go clock tests passed ten times, and the complete
+recheck matched the previous failure lists. See 10.13 for the timing follow-up.
