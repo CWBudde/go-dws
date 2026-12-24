@@ -45,12 +45,11 @@ type Lexer struct {
 	hintsLevel         token.HintLevel
 	includeResolver    IncludeResolver
 	decls              *declTracker
-	constValues        map[string]int
+	constants          constTracker
 	defines            map[string]struct{}
 	includedPaths      map[string]struct{}
 	includeNames       map[includeRequest]string
 	input              string
-	constPending       string
 	mainFileName       string
 	currentIncludePath string
 	includeErrors      []LexerError
@@ -80,14 +79,13 @@ type Lexer struct {
 	// whether {$HINT} and {$WARNING} record a diagnostic. Both start enabled.
 	hintsEnabled    bool
 	warningsEnabled bool
-	constBlock      bool
-	constWait       bool
 }
 
 // LexerState represents the complete state of the Lexer at a specific point in time.
 // It can be saved and restored to enable backtracking during parsing.
 // This allows for efficient save/restore operations during lookahead.
 type LexerState struct {
+	constants     constTracker
 	hintsLevel    token.HintLevel
 	decls         *declTracker
 	includedPaths map[string]struct{}
@@ -195,7 +193,6 @@ func New(input string, opts ...LexerOption) *Lexer {
 		defines: map[string]struct{}{
 			ident.Normalize("DWSCRIPT"): {},
 		},
-		constValues:     make(map[string]int),
 		decls:           newDeclTracker(),
 		hintsEnabled:    true,
 		warningsEnabled: true,
@@ -353,6 +350,7 @@ func (l *Lexer) SaveState() LexerState {
 		copy(includeStackCopy, l.includeStack)
 	}
 	return LexerState{
+		constants:          l.constants.clone(),
 		hintsLevel:         l.hintsLevel,
 		position:           l.position,
 		readPosition:       l.readPosition,
@@ -381,6 +379,7 @@ func (l *Lexer) SaveState() LexerState {
 // This is used after lookahead operations or parser backtracking to return to the original position.
 // Restores the tokenBuffer to prevent token duplication or skipping.
 func (l *Lexer) RestoreState(s LexerState) {
+	l.constants = s.constants.clone()
 	l.hintsLevel = s.hintsLevel
 	l.position = s.position
 	l.readPosition = s.readPosition
@@ -1419,7 +1418,6 @@ func (l *Lexer) NextToken() Token {
 		// Return the first buffered token and remove it
 		tok := l.tokenBuffer[0]
 		l.tokenBuffer = l.tokenBuffer[1:]
-		l.trackConst(tok)
 		return tok
 	}
 
