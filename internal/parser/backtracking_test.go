@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/cwbudde/go-dws/internal/lexer"
@@ -269,5 +270,21 @@ func TestDirectiveDiagnosticAfterRewind(t *testing.T) {
 			t.Fatalf("wanted exactly one warning, got %v", got)
 		}
 		p.restoreState(saved)
+	}
+}
+
+func TestIncludeErrorAfterTypeRewind(t *testing.T) {
+	missing := func(name, _ string) (string, string, error) {
+		return "", "", errors.New("not found: " + name)
+	}
+	for _, src := range []string{
+		"if x is Foo.Bar {$I 'missing.inc'} then PrintLn(1);",
+		"if x is Foo {$I 'missing.inc'} (1) then PrintLn(1);",
+	} {
+		p := New(lexer.New(src, lexer.WithIncludeResolver(missing)))
+		p.ParseProgram()
+		if got := p.LexerIncludeErrors(); len(got) != 1 {
+			t.Errorf("%s: wanted exactly one include error, got %v", src, got)
+		}
 	}
 }

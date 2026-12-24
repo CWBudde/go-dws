@@ -46,25 +46,37 @@ func (l *Lexer) recordDiagnostic(diag LexerError) {
 	if diag.Stop {
 		l.stopped = true
 	}
+	if !l.firstReport(diag) {
+		return
+	}
+	l.directiveDiags = append(l.directiveDiags, diag)
+	l.errors = append(l.errors, diag)
+}
+
+// firstReport marks diag as seen at the current include occurrence. It returns
+// false when a parser rewind replays a diagnostic that was already recorded.
+func (l *Lexer) firstReport(diag LexerError) bool {
 	key := diagnosticKey{source: l.currentIncludePath, diag: diag}
 	if n := len(l.includeStack); n > 0 {
 		key.occurrence = l.includeStack[n-1].occurrence
 	}
 	if _, seen := l.seenDiagnostics[key]; seen {
-		return
+		return false
 	}
 	if l.seenDiagnostics == nil {
 		l.seenDiagnostics = make(map[diagnosticKey]struct{})
 	}
 	l.seenDiagnostics[key] = struct{}{}
-	l.directiveDiags = append(l.directiveDiags, diag)
-	l.errors = append(l.errors, diag)
+	return true
 }
 
 // addIncludeError records an include-resolution failure. It is tracked both in the
-// general error list and in the dedicated include-error list.
+// general error list and in the dedicated include-error list, once per occurrence.
 func (l *Lexer) addIncludeError(msg string, pos Position) {
 	err := LexerError{Message: msg, Pos: pos}
+	if !l.firstReport(err) {
+		return
+	}
 	l.errors = append(l.errors, err)
 	l.includeErrors = append(l.includeErrors, err)
 }

@@ -277,6 +277,19 @@ func TestIncludeDiagnosticReplay(t *testing.T) {
 	}
 }
 
+func TestIncludeErrorReplay(t *testing.T) {
+	files := map[string]string{"outer": "{$I 'missing'}"}
+	l := New("{$I 'missing'} {$I 'outer'} {$I 'outer'}", WithIncludeResolver(mapIncludeResolver(files)))
+	saved := l.SaveState()
+	for attempt := 1; attempt <= 2; attempt++ {
+		collectLiterals(l)
+		if got := l.IncludeErrors(); len(got) != 3 || len(l.Errors()) != 3 || len(l.DirectiveDiagnostics()) != 0 {
+			t.Fatalf("scan %d: include errors %v, all %v; want three independent errors", attempt, got, l.Errors())
+		}
+		l.RestoreState(saved)
+	}
+}
+
 func TestDiagnosticIdentity(t *testing.T) {
 	l := New("")
 	pos := Position{Line: 1, Column: 1}
