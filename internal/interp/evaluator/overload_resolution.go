@@ -297,6 +297,7 @@ func (e *Evaluator) ResolveOverloadMultiple(funcName string, overloads []*ast.Fu
 	}
 
 	argTypes := make([]types.Type, len(argExprs))
+	storageTypes := make([]types.Type, len(argExprs))
 	argValues := make([]Value, len(argExprs))
 	capturedArrays := make([]*capturedArrayArgument, len(argExprs))
 	previousArrayContext := ctx.ArrayTypeContext()
@@ -308,18 +309,19 @@ func (e *Evaluator) ResolveOverloadMultiple(funcName string, overloads []*ast.Fu
 		if err != nil {
 			return nil, nil, err
 		}
+		argValues[idx], argTypes[idx], capturedArrays[idx] = argument.value, argument.typ, argument.captured
 		// A writable slot keeps its declared type even when its current
-		// value is nil or a subclass. Only value arguments discriminate
-		// dynamically when a checked var overload is in play.
-		if anyVar && e.engineState != nil {
+		// value is nil or a subclass. Value parameters still discriminate
+		// dynamically, so both types are needed to rank the candidates.
+		storageTypes[idx] = argument.typ
+		if hasVar && e.engineState != nil {
 			if declared := e.resolvedExpressionType(expr, ctx); declared != nil {
-				argument.typ = declared
+				storageTypes[idx] = declared
 			}
 		}
-		argValues[idx], argTypes[idx], capturedArrays[idx] = argument.value, argument.typ, argument.captured
 	}
 	ctx.SetArrayTypeContext(previousArrayContext)
-	selected, err := types.ResolveOverload(candidates, argTypes)
+	selected, err := types.ResolveOverloadWithStorage(candidates, argTypes, storageTypes)
 	if err != nil {
 		return nil, nil, fmt.Errorf("There is no overloaded version of %q that can be called with these arguments", funcName) //nolint:staticcheck // Preserve the DWScript diagnostic capitalization.
 	}

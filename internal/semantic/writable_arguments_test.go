@@ -14,6 +14,7 @@ func TestWritableArgumentCompatibility(t *testing.T) {
 		integer   = "var n: Integer := 7;\n"
 		observe   = "PrintLn(n); PrintLn(VarType(n) = varInt64);"
 		overload  = "procedure P(var v: Float); overload; begin v := 1.5; end;\n"
+		classes   = "type Base = class end; type Child = class(Base) end;\n"
 		storage   = "Argument 0 (v) cannot be passed as Var-parameter"
 	)
 	for _, tc := range []struct {
@@ -47,6 +48,25 @@ var n: Base := new Child;
 P(n); PrintLn(n <> nil);
 var c: Child;
 P(c); PrintLn(c = nil);`, "base\nTrue\nchild\nTrue\n"},
+		{"unrelated var overload keeps dynamic value ranking", classes + `procedure P(var x: Integer); overload; begin PrintLn('int'); end;
+procedure P(x: Base); overload; begin PrintLn('base'); end;
+procedure P(x: Child); overload; begin PrintLn('child'); end;
+var n: Base := new Child; P(n);
+n := new Base; P(n);
+n := nil; P(n);`, "child\nbase\nbase\n"},
+		{"var overload excluded by another argument", classes + `procedure P(var x: Base; s: String); overload; begin PrintLn('var base'); end;
+procedure P(x: Base; i: Integer); overload; begin PrintLn('base'); end;
+procedure P(x: Child; i: Integer); overload; begin PrintLn('child'); end;
+var n: Base := new Child; P(n, 1); P(n, 'a');`, "child\nvar base\n"},
+		{"declared slot type breaks a tie", classes + `procedure P(var x: Base); overload; begin PrintLn('var base'); x := nil; end;
+procedure P(x: Child); overload; begin PrintLn('child'); end;
+var n: Base := new Child; P(n); PrintLn(n = nil);`, "var base\nTrue\n"},
+		{"method keeps dynamic value ranking", classes + `type C = class
+  procedure P(var x: Integer); overload; begin PrintLn('int'); end;
+  procedure P(x: Base); overload; begin PrintLn('base'); end;
+  procedure P(x: Child); overload; begin PrintLn('child'); end;
+end;
+var o := new C; var n: Base := new Child; o.P(n);`, "child\n"},
 		{"alias storage", "type RealNum = Float;\n" + procedure + "var n: RealNum := 7.0; P(n); PrintLn(n);", "1.5\n"},
 		{"variant storage", "procedure P(var v: Variant); begin v := 'x'; end; var n: Variant := 7; P(n); PrintLn(n);", "x\n"},
 		{"delegate element", procedure + "var cb := @P; var a: array of Float := [7.0]; cb(a[0]); PrintLn(a[0]);", "1.5\n"},

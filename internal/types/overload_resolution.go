@@ -69,6 +69,12 @@ func SignaturesEqual(sig1, sig2 *FunctionType) bool {
 // This is used to rank overload candidates when multiple overloads could match
 // the provided arguments.
 func SignatureDistance(argTypes []Type, signature *FunctionType) int {
+	return signatureDistance(argTypes, argTypes, signature)
+}
+
+// signatureDistance checks var parameters against storageTypes and all other
+// parameters against argTypes. Both slices describe the same arguments.
+func signatureDistance(argTypes, storageTypes []Type, signature *FunctionType) int {
 	// If this is a variadic function and the caller supplies exactly as many
 	// arguments as declared parameters, treat the variadic parameter as a
 	// regular parameter (e.g., passing an array literal to an open array).
@@ -117,8 +123,11 @@ func SignatureDistance(argTypes []Type, signature *FunctionType) int {
 
 		// A conversion cannot produce writable storage. Exclude such
 		// candidates before ranking so a valid value overload can win.
-		if i < len(signature.VarParams) && signature.VarParams[i] && !SameStorageType(argType, paramType) {
-			return -1
+		if i < len(signature.VarParams) && signature.VarParams[i] {
+			argType = storageTypes[i]
+			if !SameStorageType(argType, paramType) {
+				return -1
+			}
 		}
 		if i < len(signature.StrictParams) && signature.StrictParams[i] {
 			if !IsIdentical(argType, paramType) {
@@ -312,6 +321,17 @@ func arrayDistance(from, to *ArrayType) int {
 //  4. Prefer a sole non-variadic candidate in a tie; otherwise report ambiguity
 //  5. If no compatible candidates, return no match error
 func ResolveOverload(candidates []Type, argTypes []Type) (int, error) {
+	return ResolveOverloadWithStorage(candidates, argTypes, argTypes)
+}
+
+// ResolveOverloadWithStorage is ResolveOverload for arguments whose current
+// value has a narrower type than the slot holding it. Value parameters rank by
+// argTypes, while var parameters must match the declared storageTypes. Equally
+// good candidates are separated by how well they fit the declared types.
+func ResolveOverloadWithStorage(candidates, argTypes, storageTypes []Type) (int, error) {
+	if len(argTypes) != len(storageTypes) {
+		return -1, fmt.Errorf("got %d argument types but %d storage types", len(argTypes), len(storageTypes))
+	}
 	if len(candidates) == 0 {
 		return -1, fmt.Errorf("no overload candidates provided")
 	}
@@ -323,7 +343,7 @@ func ResolveOverload(candidates []Type, argTypes []Type) (int, error) {
 		if !ok {
 			return -1, fmt.Errorf("candidate is not a function type")
 		}
-		dist := SignatureDistance(argTypes, funcType)
+		dist := signatureDistance(argTypes, storageTypes, funcType)
 		if dist < 0 {
 			return -1, fmt.Errorf("no matching overload for argument types")
 		}
@@ -343,7 +363,7 @@ func ResolveOverload(candidates []Type, argTypes []Type) (int, error) {
 			continue // Skip non-function types
 		}
 
-		dist := SignatureDistance(argTypes, funcType)
+		dist := signatureDistance(argTypes, storageTypes, funcType)
 		if dist >= 0 {
 			compatible = append(compatible, candidateWithDistance{
 				index:    index,
@@ -373,6 +393,8 @@ func ResolveOverload(candidates []Type, argTypes []Type) (int, error) {
 		}
 	}
 
+	bestMatches = closestToStorage(candidates, bestMatches, storageTypes)
+
 	// Exactly one best match
 	if len(bestMatches) == 1 {
 		return bestMatches[0], nil
@@ -393,6 +415,31 @@ func ResolveOverload(candidates []Type, argTypes []Type) (int, error) {
 	// Ambiguous: multiple equally good matches
 	return -1, fmt.Errorf("ambiguous overload call: %d candidates with equal distance %d for argument types: %s",
 		len(bestMatches), minDist, formatArgTypes(argTypes))
+}
+
+// closestToStorage keeps the matches that fit the declared argument types best.
+// It returns all matches when none of them accepts the declared types.
+func closestToStorage(candidates []Type, matches []int, storageTypes []Type) []int {
+	var closest []int
+	minDist := -1
+	for _, match := range matches {
+		signature, ok := candidates[match].(*FunctionType)
+		if !ok {
+			continue
+		}
+		dist := SignatureDistance(storageTypes, signature)
+		if dist < 0 || (minDist >= 0 && dist > minDist) {
+			continue
+		}
+		if dist != minDist {
+			minDist, closest = dist, nil
+		}
+		closest = append(closest, match)
+	}
+	if len(closest) == 0 {
+		return matches
+	}
+	return closest
 }
 
 // formatArgTypes formats argument types for error messages
