@@ -27,7 +27,7 @@ func (a *Analyzer) selectMemberCallOverload(overloads []*types.MethodInfo, args 
 	for i, method := range overloads {
 		candidates[i] = &Symbol{Type: method.Signature}
 	}
-	selected, err := ResolveOverload(candidates, argTypes)
+	selected, err := resolveCallOverload(candidates, args, argTypes)
 	if err != nil {
 		diagnostic := NewNoOverloadMatchError(pos, name)
 		diagnostic.AfterChildren = true

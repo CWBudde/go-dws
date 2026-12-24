@@ -279,38 +279,44 @@ func (a *Analyzer) analyzeUnitImplementationSection(
 				continue
 			}
 			candidates := interfaceFunctions[ident.Normalize(decl.Name.Value)]
-			matched := false
-			repeatedExport := false
-			for _, candidate := range candidates {
-				if a.validateFunctionSignatureMatch(candidate, decl) == nil {
-					if decl.IsExport && candidate.IsForward && !candidate.IsExternal {
-						a.addPunctuationStop(decl.ExportPos, "BEGIN expected")
-						repeatedExport = true
-						break
-					}
-					a.symbols.outer.bindUnitBody(candidate, decl)
-					implemented[candidate] = true
-					matched = true
-					break
-				}
+			var bound bool
+			if a.analyzeUntilStop(func() { bound = a.bindUnitImplementation(decl, candidates, implemented) }) {
+				break
 			}
-			if repeatedExport {
-				continue
+			if bound {
+				recordBody(decl)
 			}
-			if len(candidates) > 0 && !matched && (!decl.IsOverload || !candidates[0].IsOverload) {
-				a.addError("implementation of '%s' doesn't match interface: %v", decl.Name.Value, a.validateFunctionSignatureMatch(candidates[0], decl))
-				continue
-			}
-			if !matched {
-				if a.analyzeUntilStop(func() { a.registerRoutineHeader(decl, false) }) {
-					break
-				}
-				a.symbols.bindUnitBody(decl, decl)
-			}
-			recordBody(decl)
 		}
 	}
 	return nil
+}
+
+// bindUnitImplementation tries the public overloads before registering a
+// private routine. Keep the first mismatch for the diagnostic if none match.
+func (a *Analyzer) bindUnitImplementation(decl *ast.FunctionDecl, candidates []*ast.FunctionDecl, implemented map[*ast.FunctionDecl]bool) bool {
+	var mismatch error
+	for i, candidate := range candidates {
+		if err := a.validateFunctionSignatureMatch(candidate, decl); err != nil {
+			if i == 0 {
+				mismatch = err
+			}
+			continue
+		}
+		if decl.IsExport && candidate.IsForward && !candidate.IsExternal {
+			a.addPunctuationStop(decl.ExportPos, "BEGIN expected")
+		}
+		a.symbols.outer.bindUnitBody(candidate, decl)
+		implemented[candidate] = true
+		return true
+	}
+	if len(candidates) > 0 && (!decl.IsOverload || !candidates[0].IsOverload) {
+		a.addStructuredError(NewGenericError(decl.Name.Pos(), fmt.Sprintf(
+			"implementation of '%s' doesn't match interface: %v", decl.Name.Value, mismatch)))
+		return false
+	}
+	a.registerRoutineHeader(decl, false)
+	a.symbols.bindUnitBody(decl, decl)
+	return true
 }
 
 func (a *Analyzer) analyzeUnitRoutineBodies(
@@ -398,7 +404,7 @@ func (a *Analyzer) buildFunctionType(decl *ast.FunctionDecl) (*types.FunctionTyp
 			return nil, fmt.Errorf("parameter '%s' missing type", param.Name.Value)
 		}
 
-		paramType, err := a.resolveTypeExpression(param.Type)
+		paramType, err := a.unitSignatureType(param.Type)
 		if err != nil {
 			return nil, fmt.Errorf("unknown type '%s' for parameter '%s': %v", getTypeExpressionName(param.Type), param.Name.Value, err)
 		}
@@ -409,7 +415,7 @@ func (a *Analyzer) buildFunctionType(decl *ast.FunctionDecl) (*types.FunctionTyp
 
 	// Resolve return type
 	if decl.ReturnType != nil {
-		returnType, err := a.resolveTypeExpression(decl.ReturnType)
+		returnType, err := a.unitSignatureType(decl.ReturnType)
 		if err != nil {
 			return nil, fmt.Errorf("unknown return type '%s': %v", getTypeExpressionName(decl.ReturnType), err)
 		}
@@ -419,36 +425,63 @@ func (a *Analyzer) buildFunctionType(decl *ast.FunctionDecl) (*types.FunctionTyp
 	return funcType, nil
 }
 
-// validateFunctionSignatureMatch checks that two function declarations have matching signatures.
-// Used to verify interface declarations match their implementations.
-func (a *Analyzer) validateFunctionSignatureMatch(interfaceDecl, implDecl *ast.FunctionDecl) error {
-	// Check parameter count
-	if len(interfaceDecl.Parameters) != len(implDecl.Parameters) {
+// unitSignatureType resolves an implementation annotation in its declaration
+// scope once, even when testing several overloads and later checking the body.
+func (a *Analyzer) unitSignatureType(expr ast.TypeExpression) (types.Type, error) {
+	if resolved := a.semanticInfo.GetResolvedType(expr); resolved != nil {
+		return resolved, nil
+	}
+	return a.resolveTypeExpression(expr)
+}
+
+func unitParameterMode(param *ast.Parameter) string {
+	switch {
+	case param.ByRef:
+		return "var"
+	case param.IsConst:
+		return "const"
+	case param.IsLazy:
+		return "lazy"
+	default:
+		return "value"
+	}
+}
+
+// validateFunctionSignatureMatch uses the types recorded in the public scope.
+// Implementation-only imports must not change the meaning of the interface.
+func (a *Analyzer) validateFunctionSignatureMatch(header, body *ast.FunctionDecl) error {
+	if len(header.Parameters) != len(body.Parameters) {
 		return fmt.Errorf("parameter count mismatch: interface has %d, implementation has %d",
-			len(interfaceDecl.Parameters), len(implDecl.Parameters))
+			len(header.Parameters), len(body.Parameters))
 	}
 
-	// Check each parameter type
-	for i := 0; i < len(interfaceDecl.Parameters); i++ {
-		interfaceParam := interfaceDecl.Parameters[i]
-		implParam := implDecl.Parameters[i]
-
-		// Compare types (case-insensitive)
-		if !ident.Equal(getTypeExpressionName(interfaceParam.Type), getTypeExpressionName(implParam.Type)) {
+	for i, param := range header.Parameters {
+		impl := body.Parameters[i]
+		actual, err := a.unitSignatureType(impl.Type)
+		if err != nil {
+			return err
+		}
+		if !types.OperatorTypesEqual(a.semanticInfo.GetResolvedType(param.Type), actual) {
 			return fmt.Errorf("parameter %d type mismatch: interface has '%s', implementation has '%s'",
-				i+1, getTypeExpressionName(interfaceParam.Type), getTypeExpressionName(implParam.Type))
+				i+1, getTypeExpressionName(param.Type), getTypeExpressionName(impl.Type))
+		}
+		if want, got := unitParameterMode(param), unitParameterMode(impl); want != got {
+			return fmt.Errorf("parameter %d mode mismatch: interface has '%s', implementation has '%s'", i+1, want, got)
 		}
 	}
 
-	// Check return type
-	if interfaceDecl.ReturnType != nil && implDecl.ReturnType != nil {
-		if !ident.Equal(getTypeExpressionName(interfaceDecl.ReturnType), getTypeExpressionName(implDecl.ReturnType)) {
-			return fmt.Errorf("return type mismatch: interface has '%s', implementation has '%s'",
-				getTypeExpressionName(interfaceDecl.ReturnType), getTypeExpressionName(implDecl.ReturnType))
-		}
-	} else if interfaceDecl.ReturnType != nil || implDecl.ReturnType != nil {
+	if (header.ReturnType == nil) != (body.ReturnType == nil) {
 		return fmt.Errorf("return type mismatch: one has return type, the other doesn't")
 	}
-
+	if body.ReturnType != nil {
+		actual, err := a.unitSignatureType(body.ReturnType)
+		if err != nil {
+			return err
+		}
+		if !types.OperatorTypesEqual(a.semanticInfo.GetResolvedType(header.ReturnType), actual) {
+			return fmt.Errorf("return type mismatch: interface has '%s', implementation has '%s'",
+				getTypeExpressionName(header.ReturnType), getTypeExpressionName(body.ReturnType))
+		}
+	}
 	return nil
 }

@@ -36,7 +36,7 @@ func (a *Analyzer) selectHelperCallOverload(candidates []*types.FunctionType, ma
 	}
 	selected := -1
 	if !failed {
-		if index, err := types.ResolveOverload(signatures, argTypes); err == nil {
+		if index, err := types.ResolveOverloadWithStorage(signatures, argTypes, argumentStorageTypes(args, argTypes)); err == nil {
 			selected = index
 		}
 	}

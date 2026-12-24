@@ -23,9 +23,8 @@
 package generics
 
 import (
-	"reflect"
-
 	"fmt"
+	"reflect"
 	"runtime/debug"
 	"strings"
 
@@ -36,6 +35,8 @@ import (
 
 // Monomorphize rewrites generic type usage in prog into concrete specializations.
 // If the program declares no generic templates it is left unchanged.
+// Exceeding the per-program expansion limits returns a *LimitError. Callers
+// must discard the partially rewritten program on error.
 //
 // It reports a panic as an error rather than letting it escape. Monomorphization
 // walks every top-level statement, so it is the first pass to touch whatever
@@ -44,7 +45,27 @@ import (
 // A compiler may say it does not understand a program; it may not die on one.
 // Guarding here rather than at each call site is what keeps that true for a
 // caller added later.
-func Monomorphize(prog *ast.Program) (err error) {
+func Monomorphize(prog *ast.Program) error {
+	return monomorphizeWithLimits(prog, specializationLimits{
+		depth: 32, count: 1024, nameBytes: 1 << 20,
+	})
+}
+
+// LimitError points to the type reference that exhausted a specialization budget.
+type LimitError struct {
+	Message string
+	Pos     token.Position
+}
+
+func (e *LimitError) Error() string {
+	return fmt.Sprintf("%s at %s", e.Message, e.Pos)
+}
+
+type specializationLimits struct {
+	depth, count, nameBytes int
+}
+
+func monomorphizeWithLimits(prog *ast.Program, limits specializationLimits) (err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			err = fmt.Errorf("generic specialization panic: %v\n%s", recovered, strings.TrimSpace(string(debug.Stack())))
@@ -55,6 +76,7 @@ func Monomorphize(prog *ast.Program) (err error) {
 		return nil
 	}
 	m := &monomorphizer{
+		limits:    limits,
 		templates: make(map[string]templateInfo),
 		emitted:   make(map[string]bool),
 		methods:   make(map[string][]*ast.FunctionDecl),
@@ -64,7 +86,7 @@ func Monomorphize(prog *ast.Program) (err error) {
 		return nil
 	}
 	m.run(prog)
-	return nil
+	return m.err
 }
 
 type templateInfo struct {
@@ -81,9 +103,13 @@ type monomorphizer struct {
 	// substituted clone of each entry.
 	methods          map[string][]*ast.FunctionDecl
 	duplicateMethods map[*ast.FunctionDecl]bool
+	err              error
 	// out is the statement list being built for the current pass; specialized
 	// declarations are appended here just before the statement that uses them.
 	out []ast.Statement
+
+	limits           specializationLimits
+	depth, nameBytes int
 }
 
 // collectTemplates records every generic template declaration by its base name.
@@ -121,6 +147,9 @@ func (m *monomorphizer) rewriteStatements(stmts []ast.Statement) []ast.Statement
 	saved := m.out
 	m.out = make([]ast.Statement, 0, len(stmts))
 	for _, stmt := range stmts {
+		if m.err != nil {
+			break
+		}
 		if isTemplateDecl(stmt) {
 			m.checkDeclaration(stmt)
 			continue // templates are replaced by their specializations
@@ -154,18 +183,63 @@ func (m *monomorphizer) isTemplate(name string) bool {
 	return ok
 }
 
+// Charge only cache misses. Depth bounds growing dependency chains, count
+// bounds independent branches, and cumulative key bytes catch arguments
+// that double in size at each step well before they hit the depth bound.
+func (m *monomorphizer) reserve(key string, pos token.Position) bool {
+	switch {
+	case m.depth >= m.limits.depth:
+		m.fail(pos, "Generic specialization depth exceeds %d", m.limits.depth)
+	case len(m.emitted) >= m.limits.count:
+		m.fail(pos, "Generic specialization count exceeds %d", m.limits.count)
+	case len(key) > m.limits.nameBytes-m.nameBytes:
+		m.failNameBytes(pos)
+	default:
+		m.emitted[key] = true
+		m.nameBytes += len(key)
+		return true
+	}
+	return false
+}
+
+func (m *monomorphizer) fail(pos token.Position, format string, limit int) {
+	m.err = &LimitError{Message: fmt.Sprintf(format, limit), Pos: pos}
+}
+
+func (m *monomorphizer) failNameBytes(pos token.Position) {
+	m.fail(pos, "Generic specialization names exceed %d bytes", m.limits.nameBytes)
+}
+
+// mangle renders the specialized name of base<args>. The arguments may repeat
+// a long name many times, so their size is checked before anything is rendered.
+// It is compared with the whole budget because a cached name costs nothing,
+// however little of the budget is left; reserve charges the exact size later.
+func (m *monomorphizer) mangle(base string, args []ast.TypeExpression, pos token.Position) (string, bool) {
+	left := m.limits.nameBytes - len(base)
+	for _, arg := range args {
+		left = chargeNames(arg, left)
+	}
+	if left < 0 {
+		m.failNameBytes(pos)
+		return base, false
+	}
+	return ast.MangleGenericName(base, args), true
+}
+
 // ensureSpecialized generates (once) the concrete declaration for base<args> and
 // returns the mangled specialized name. Newly generated declarations — and any
 // nested specializations they require — are appended to m.out in dependency
 // order, before the statement currently being rewritten.
 func (m *monomorphizer) ensureSpecialized(base string, args []ast.TypeExpression, start, end token.Position) string {
+	if m.err != nil {
+		return base
+	}
 	tpl, ok := m.templates[ident.Normalize(base)]
 	if !ok {
 		// Not a generic template: leave the reference untouched.
-		return ast.MangleGenericName(base, args)
+		name, _ := m.mangle(base, args, start)
+		return name
 	}
-
-	mangled := ast.MangleGenericName(base, args)
 
 	// Check every source occurrence, including uses of an existing specialization.
 	if len(args) != len(tpl.params) || len(tpl.constraints) > 0 {
@@ -181,12 +255,17 @@ func (m *monomorphizer) ensureSpecialized(base string, args []ast.TypeExpression
 		return "Variant"
 	}
 
+	mangled, ok := m.mangle(base, args, start)
+	if !ok {
+		return base
+	}
 	key := ident.Normalize(mangled)
-	if m.emitted[key] {
+	// Reserve before recursing so a self-reference reuses its own entry.
+	if m.emitted[key] || !m.reserve(key, start) {
 		return mangled
 	}
-	// Mark before recursing so a self-referential generic terminates.
-	m.emitted[key] = true
+	m.depth++
+	defer func() { m.depth-- }()
 
 	subst := make(map[string]ast.TypeExpression, len(tpl.params))
 	for i, p := range tpl.params {
@@ -195,7 +274,12 @@ func (m *monomorphizer) ensureSpecialized(base string, args []ast.TypeExpression
 		}
 	}
 
-	clone, ok := cloneNode(reflect.ValueOf(tpl.decl), subst).Interface().(ast.Statement)
+	budget := &nameBudget{left: m.limits.nameBytes}
+	clone, ok := cloneNode(reflect.ValueOf(tpl.decl), subst, budget).Interface().(ast.Statement)
+	if budget.left < 0 {
+		m.failNameBytes(budget.exceededAt)
+		return base
+	}
 	if !ok {
 		return mangled
 	}
@@ -219,6 +303,9 @@ func (m *monomorphizer) ensureSpecialized(base string, args []ast.TypeExpression
 // that first uses the specialization.
 func (m *monomorphizer) emitMethodBodies(base, mangled string, args []ast.TypeExpression) {
 	for _, impl := range m.methods[ident.Normalize(base)] {
+		if m.err != nil {
+			return
+		}
 		// The header may name its parameters differently from the declaration
 		// (`procedure TTest<u>.Dummy` against `TTest<T>`), so substitution is
 		// keyed on the header's own names, mapped positionally onto args.
@@ -230,14 +317,14 @@ func (m *monomorphizer) emitMethodBodies(base, mangled string, args []ast.TypeEx
 			subst[ident.Normalize(p)] = args[i]
 		}
 
-		body, ok := cloneNode(reflect.ValueOf(impl), subst).Interface().(*ast.FunctionDecl)
+		budget := &nameBudget{left: m.limits.nameBytes}
+		body, ok := cloneMethod(impl, m.templates[ident.Normalize(base)].decl, subst, budget).Interface().(*ast.FunctionDecl)
+		if budget.left < 0 {
+			m.failNameBytes(budget.exceededAt)
+			return
+		}
 		if !ok {
 			continue
-		}
-		// A method whose own name matches a type parameter must keep its name.
-		if impl.Name != nil {
-			named := *impl.Name
-			body.Name = &named
 		}
 		if body.ClassName != nil {
 			body.ClassName.Value = mangled
@@ -255,6 +342,9 @@ func (m *monomorphizer) emitMethodBodies(base, mangled string, args []ast.TypeEx
 // replacing GenericTypeRef expression nodes with plain identifiers carrying the
 // mangled name.
 func (m *monomorphizer) rewrite(v reflect.Value) {
+	if m.err != nil {
+		return
+	}
 	switch v.Kind() {
 	case reflect.Interface:
 		m.rewriteInterface(v)

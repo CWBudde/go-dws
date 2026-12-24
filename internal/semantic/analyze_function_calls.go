@@ -333,7 +333,7 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 					for i, overload := range overloads {
 						candidates[i] = &Symbol{Type: overload.Signature}
 					}
-					selected, err := ResolveOverload(candidates, argTypes)
+					selected, err := resolveCallOverload(candidates, expr.Arguments, argTypes)
 					if err != nil {
 						diagnostic := NewNoOverloadMatchError(funcIdent.Token.Pos, funcIdent.Value)
 						diagnostic.AfterChildren = true
@@ -621,7 +621,7 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 			argTypes[i] = argType
 		}
 
-		selected, err := ResolveOverload(candidates, argTypes)
+		selected, err := resolveCallOverload(candidates, expr.Arguments, argTypes)
 		if err != nil {
 			diagnostic := NewNoOverloadMatchError(funcIdent.Token.Pos, funcIdent.Value)
 			diagnostic.AfterChildren = true
@@ -717,18 +717,16 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 			}
 			continue
 		}
-		if isArrayOfConstType(expectedType) {
+		if !isVar && isArrayOfConstType(expectedType) {
 			if _, isLiteral := arg.(*ast.ArrayLiteralExpression); !isLiteral {
 				a.checkArrayOfConstArgument(i, expectedName, isOpenArrayOfConstParam(funcType, i), arg, argType, expr.Token.Pos)
 				continue
 			}
 		}
-		// Allow compatible array types for var parameters
-		if isVar && !a.canAssign(argType, expectedType) && a.areArrayTypesCompatibleForVarParam(argType, expectedType) {
-			a.checkVarArgument(i, functionParameterName(funcType, i), arg, argType, arg.Pos())
-			continue
-		}
-		fits := a.argumentMatchesParameter(argType, expectedType, strict)
+		// Convertible arrays still receive the var diagnostic, but the
+		// element types and bounds must match to share storage.
+		fits := a.argumentMatchesParameter(argType, expectedType, strict) ||
+			(isVar && a.areArrayTypesCompatibleForVarParam(argType, expectedType))
 		if !fits {
 			a.addArgumentTypeError(i, expectedName, argType, arg.Pos())
 		} else if isVar {

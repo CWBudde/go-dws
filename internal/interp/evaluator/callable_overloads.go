@@ -41,6 +41,20 @@ func (e *Evaluator) boundMethodOverloads(node ast.Node, methods []*runtime.Metho
 
 // selectCallableOverload keeps the selected canonical binding through dispatch.
 func (e *Evaluator) selectCallableOverload(className, methodName string, overloads []*runtime.MethodMetadata, args []Value, ctx *ExecutionContext) (*runtime.MethodMetadata, error) {
+	return e.selectWrittenOverload(className, methodName, overloads, args, nil, ctx)
+}
+
+// selectConstructorOverload also reads the written arguments of node. Overloaded
+// constructors evaluate them by value, so @Routine leaves no reference behind.
+func (e *Evaluator) selectConstructorOverload(className, name string, overloads []*runtime.MethodMetadata, args []Value, node ast.Node, ctx *ExecutionContext) (*runtime.MethodMetadata, error) {
+	var written []ast.Expression
+	if call, ok := node.(*ast.NewExpression); ok && call != nil {
+		written = call.Arguments
+	}
+	return e.selectWrittenOverload(className, name, overloads, args, written, ctx)
+}
+
+func (e *Evaluator) selectWrittenOverload(className, methodName string, overloads []*runtime.MethodMetadata, args []Value, written []ast.Expression, ctx *ExecutionContext) (*runtime.MethodMetadata, error) {
 	if len(overloads) == 0 {
 		return nil, fmt.Errorf("method '%s' not found in class '%s'", methodName, className)
 	}
@@ -51,6 +65,7 @@ func (e *Evaluator) selectCallableOverload(className, methodName string, overloa
 	for i, argument := range args {
 		argumentTypes[i] = e.runtimeValueType(argument)
 	}
+	storageTypes := preparedStorageTypes(args, argumentTypes, written)
 	candidates := make([]types.Type, 0, len(overloads))
 	bindings := make([]*runtime.MethodMetadata, 0, len(overloads))
 	for _, method := range overloads {
@@ -60,7 +75,7 @@ func (e *Evaluator) selectCallableOverload(className, methodName string, overloa
 		}
 	}
 	if len(candidates) != 0 {
-		if selected, err := types.ResolveOverload(candidates, argumentTypes); err == nil {
+		if selected, err := types.ResolveOverloadWithStorage(candidates, argumentTypes, storageTypes); err == nil {
 			return bindings[selected], nil
 		}
 	}

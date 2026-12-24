@@ -69,6 +69,12 @@ calls `Make` once with its defaults and reads the new object's `Value`.
 A built-in such as `StrToInt` can also take a parameterless function's
 result by name. Use `@` to pass an explicit function reference.
 
+A typed `var` parameter shares the caller's writable storage. In checked scripts,
+a variable declared as `Integer` can supply a `Float` value argument, but passing
+it to `procedure P(var v: Float)` fails at compile time. Use a `Float` variable
+or a type alias for `Float` to receive the updated value. The same rule applies
+to array elements and calls through a method or a procedure pointer.
+
 An `array of const` parameter exposes its elements as Variants. Reading
 an element this way leaves the caller's typed array unchanged.
 
@@ -1005,6 +1011,17 @@ failed property reads, right-hand sides, and compound operations skip the write.
 - Repeat the declared type parameter names in an out-of-line method header.
   A spelling mismatch reports an error even on an unused template. Case-only
   differences can produce a hint.
+- In `TBox<T>`, the compiler substitutes the concrete type for `T` in type
+  references such as `Default(T)`. A selector such as `item.T` keeps its
+  original name. Local variables can shadow a type parameter in expressions.
+- A specialization may refer to itself. For example, a field of type
+  `TG<T>` in `TG<T>` reuses the current specialization. A field of type
+  `TG<TG<T>>` keeps demanding new ones. The compiler allows up to 32 active
+  expansions, 1,024 distinct specializations and 1 MiB of normalized
+  specialization names per program. Structured type arguments copied into a
+  single specialization are limited to 1 MiB of names as well. The compiler
+  reports `E_GENERICS_LIMIT` at the reference that exceeds a limit, even with
+  type checking disabled.
 - Generic types pass all 23 GenericsPass and eight GenericsFail fixtures.
   Generic methods on a non-generic type such as `function Max<T>(a, b: T): T`
   remain unsupported. The fixtures do not establish full type inference or
@@ -1237,6 +1254,10 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
   named `Lib` takes precedence. Classes can use a qualified ancestor name.
 - A unit can serve as the main source. The CLI and embedding API load
   dependencies from both its interface and implementation sections.
+- A routine implementation must match its interface declaration in parameter
+  order, resolved types, parameter modes (value, `var`, `const` or `lazy`) and
+  result type. A type alias is allowed. Adding `var` only in the implementation
+  produces a compile error even when the caller passes a variable.
 - Public routines marked `overload` can contribute signatures from several
   directly imported units. A private implementation overload remains local.
   Calls retain the routine or builtin visible where the call was written.

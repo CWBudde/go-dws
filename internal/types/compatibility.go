@@ -10,6 +10,14 @@ func IsIdentical(a, b Type) bool {
 	return a.Equals(b)
 }
 
+// SameStorageType reports whether a var parameter can share the caller's
+// storage. Aliases are transparent, but even a bidirectional conversion
+// (such as boxing and unboxing a Variant) would need a temporary.
+func SameStorageType(actual, expected Type) bool {
+	actual, expected = GetUnderlyingType(actual), GetUnderlyingType(expected)
+	return actual != nil && expected != nil && actual.Equals(expected)
+}
+
 // ============================================================================
 // Type Compatibility (Assignment Compatibility)
 // ============================================================================

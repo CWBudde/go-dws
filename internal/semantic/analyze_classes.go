@@ -1029,7 +1029,7 @@ func (a *Analyzer) analyzeRecordStaticMethodCallFromNew(expr *ast.NewExpression,
 		}
 	}
 
-	selected, err := ResolveOverload(candidates, argTypes)
+	selected, err := resolveCallOverload(candidates, expr.Arguments, argTypes)
 	if err != nil {
 		a.addStructuredError(NewNoOverloadMatchError(expr.Token.Pos, methodName))
 		return nil

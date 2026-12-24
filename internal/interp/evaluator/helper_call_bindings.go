@@ -28,7 +28,7 @@ func (e *Evaluator) resolveHelperOverload(overloads []*ast.FunctionDecl, args []
 			return nil
 		}
 	}
-	selected, err := types.ResolveOverload(signatures, argTypes)
+	selected, err := types.ResolveOverloadWithStorage(signatures, argTypes, preparedStorageTypes(args, argTypes, nil))
 	if err != nil {
 		return nil
 	}

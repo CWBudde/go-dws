@@ -131,7 +131,7 @@ func (e *Evaluator) executeConstructorForObject(obj *runtime.ObjectInstance, con
 	} else if len(overloads) > 1 {
 		// Select the best match by argument types (falls back internally to
 		// arg-count and default-parameter matching).
-		if selected, err := e.selectCallableOverload(classInfo.GetName(), constructorName, overloads, args, ctx); err == nil {
+		if selected, err := e.selectConstructorOverload(classInfo.GetName(), constructorName, overloads, args, node, ctx); err == nil {
 			constructor = selected
 		}
 		if constructor == nil {
@@ -448,7 +448,7 @@ func (e *Evaluator) selectOverload(className, methodName string, overloads []*as
 	}
 
 	if len(candidates) > 0 {
-		selected, err := types.ResolveOverload(candidates, argTypes)
+		selected, err := types.ResolveOverloadWithStorage(candidates, argTypes, preparedStorageTypes(args, argTypes, nil))
 		if err == nil {
 			return candidateDecls[selected], nil
 		}
