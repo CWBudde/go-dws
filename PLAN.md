@@ -295,10 +295,10 @@ corresponding preservation tests pass.
   nested directives, includes and inactive branches between their original tokens.
   Verify both TEST configurations and refuse unsupported expression includes.
   [#486](https://github.com/CWBudde/go-dws/pull/486)
-- [ ] 7.8 **P0 · R9 · Preserve expression grouping.** In `pkg/printer/dwscript.go`, emit
-  parentheses according to precedence and associativity, including synthesized unary operands.
-  `PrintLn(1 not in [0,2])` must stay True. Cover nested comparisons, subtraction, division,
-  unary operators and explicit grouping in every supported style.
+- [x] 7.8 **P0 · R9 · Preserve expression grouping.** Retain infix negation and
+  explicit parentheses. Group constructed operands by precedence and associativity.
+  All three styles preserve the result of `1 not in [0,2]`.
+  [#487](https://github.com/CWBudde/go-dws/pull/487)
 - [ ] 7.9 **P1 · R15 · Encode string literals safely.** In `pkg/printer/printer.go`,
   round-trip `'say "hi"'`, doubled apostrophes, empty strings, Unicode, newlines and
   `'a'#0'b'`. Reparse to identical values without writing raw NUL into the source.
