@@ -186,6 +186,7 @@ func (i *Interpreter) InitializeUnits() error {
 //
 //	If initialization order was [A, B, C], finalization order is [C, B, A]
 func (i *Interpreter) FinalizeUnits() error {
+	defer i.suspendOutputException()()
 	defer i.ctx.ReleaseProgramBindings()
 	if i.unitRegistry() == nil {
 		// No units to finalize
@@ -201,9 +202,14 @@ func (i *Interpreter) FinalizeUnits() error {
 
 	var firstError error
 
+	// A failed write may have interrupted initialization partway through.
+	initializedOnly := i.ctx.OutputFailure() != nil
 	// Finalize in reverse order (LIFO)
 	for idx := len(order) - 1; idx >= 0; idx-- {
 		unitName := order[idx]
+		if initializedOnly && !i.initializedUnits()[unitName] {
+			continue
+		}
 
 		// Get the unit from the registry
 		unit, exists := i.unitRegistry().GetUnit(unitName)

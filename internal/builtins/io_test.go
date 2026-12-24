@@ -19,12 +19,14 @@ func newMockIOContext() *mockIOContext {
 	}
 }
 
-func (m *mockIOContext) Write(s string) {
+func (m *mockIOContext) Write(s string) Value {
 	m.output.WriteString(s)
+	return nil
 }
 
-func (m *mockIOContext) WriteLine(s string) {
+func (m *mockIOContext) WriteLine(s string) Value {
 	m.output.WriteString(s + "\n")
+	return nil
 }
 
 func TestPrint(t *testing.T) {

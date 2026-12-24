@@ -253,6 +253,12 @@ func extractPositionFromError(errStr string) (int, int, string) {
 // If execution fails, including during unit initialization or finalization,
 // Run returns both the error and a result with Success false and any
 // output captured during this call.
+//
+// In the AST interpreter, a failed Print or PrintLn raises a script error.
+// Run still reports the first write failure if the script handles it. Use
+// errors.As to obtain a *RuntimeError and errors.Is to check the writer's
+// error (io.ErrShortWrite for a short write with no error). The writer keeps
+// any bytes it accepted and receives no further writes during this run.
 func (e *Engine) Run(program *Program) (*Result, error) {
 	if program == nil {
 		return nil, fmt.Errorf("program is nil")
@@ -285,7 +291,7 @@ func (e *Engine) Run(program *Program) (*Result, error) {
 	return result, err
 }
 
-func (e *Engine) runInterpreter(program *Program, output io.Writer) (*Result, error) {
+func (e *Engine) runInterpreter(program *Program, output io.Writer) (result *Result, err error) {
 	options := e.options
 	options.ExternalFunctions = e.externalFunctions
 	interpreter := interp.NewWithOptions(output, &options)
@@ -298,17 +304,29 @@ func (e *Engine) runInterpreter(program *Program, output io.Writer) (*Result, er
 		return nil, &RuntimeError{Message: err.Error()}
 	}
 
-	// Importing symbols can execute unit declarations.
+	// Importing symbols can execute unit declarations. Check for a write
+	// failure on every exit, including handled exceptions and cleanup errors.
+	defer func() {
+		if failure := interpreter.OutputFailure(); failure != nil {
+			result = &Result{}
+			err = &outputError{RuntimeError: &RuntimeError{Message: failure.ScriptError.String()}, cause: failure.Cause}
+		}
+	}()
+
 	for _, name := range order {
 		unit, _ := interpreter.GetUnitRegistry().GetUnit(name)
 		if err := interpreter.ImportUnitSymbols(unit); err != nil {
 			return &Result{}, &RuntimeError{Message: err.Error()}
 		}
 	}
-	if err := interpreter.InitializeUnits(); err != nil {
+	var value runtime.Value
+	if err := interpreter.InitializeUnits(); err == nil {
+		value = interpreter.Eval(program.ast)
+	} else if interpreter.OutputFailure() == nil {
 		return &Result{}, &RuntimeError{Message: err.Error()}
 	}
-	value := interpreter.Eval(program.ast)
+	// A write failure during initialization still requires cleanup of units
+	// that finished initializing. Skip the main program in that case.
 	if err := interpreter.FinalizeUnits(); err != nil {
 		return &Result{}, &RuntimeError{Message: err.Error()}
 	}
@@ -455,6 +473,15 @@ func (e *CompileError) HasWarnings() bool {
 	}
 	return false
 }
+
+// Only output failures wrap a host writer error. Keep the public RuntimeError
+// layout and the concrete type of other interpreter errors unchanged.
+type outputError struct {
+	*RuntimeError
+	cause error
+}
+
+func (e *outputError) Unwrap() []error { return []error{e.RuntimeError, e.cause} }
 
 // RuntimeError is returned when a program fails during execution.
 type RuntimeError struct {

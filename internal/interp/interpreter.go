@@ -119,6 +119,11 @@ func NewWithDeps(
 	return interp
 }
 
+// OutputFailure returns the first failed script write during this execution.
+func (i *Interpreter) OutputFailure() *runtime.OutputFailure {
+	return i.ctx.OutputFailure()
+}
+
 // GetException returns the current active exception, or nil if none.
 // This is used by the CLI to detect and report unhandled exceptions.
 func (i *Interpreter) GetException() *runtime.ExceptionValue {

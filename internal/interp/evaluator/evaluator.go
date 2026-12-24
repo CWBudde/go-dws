@@ -389,6 +389,23 @@ func (e *Evaluator) SetVar(ctx *ExecutionContext, name string, value Value) bool
 
 // Eval evaluates an AST node using the visitor pattern.
 func (e *Evaluator) Eval(node ast.Node, ctx *ExecutionContext) Value {
+	// Only unwind nodes already evaluating when the write failed. Handlers,
+	// finally blocks and finalizers entered later must still be able to run.
+	if ctx == nil || ctx.OutputFailure() != nil {
+		return e.evalNode(node, ctx)
+	}
+	result := e.evalNode(node, ctx)
+	// A routine can return nil with a pending exception, and automatic
+	// destructors discard return values. Propagate the original error through
+	// those boundaries so callers stop before evaluating sibling expressions.
+	if failure := ctx.OutputFailure(); failure != nil && !failure.Handled {
+		return failure.ScriptError
+	}
+	return result
+}
+
+//nolint:gocyclo // Existing AST dispatch, with one case per visitor.
+func (e *Evaluator) evalNode(node ast.Node, ctx *ExecutionContext) Value {
 	if program, ok := node.(*ast.Program); ok && program != nil {
 		if _, registered := e.typeSystem.NodeUnit(program); !registered {
 			e.typeSystem.RegisterNodeUnit(program, "")

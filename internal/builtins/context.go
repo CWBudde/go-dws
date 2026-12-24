@@ -121,10 +121,12 @@ type Context interface {
 	CreateVariantArray(values []Value) Value
 
 	// Write writes a string to the output without a newline.
-	Write(s string)
+	// Returns nil on success, or an error value on failure.
+	Write(s string) Value
 
 	// WriteLine writes a string to the output followed by a newline.
-	WriteLine(s string)
+	// Returns nil on success, or an error value on failure.
+	WriteLine(s string) Value
 
 	// GetEnumOrdinal returns the ordinal value of an enum Value.
 	// Returns (ordinal, true) if the value is an enum, (0, false) otherwise.

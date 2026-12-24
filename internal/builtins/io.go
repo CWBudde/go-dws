@@ -27,11 +27,12 @@ import (
 // This corresponds to DWScript's Write() function.
 func Print(ctx Context, args []Value) Value {
 	for _, arg := range args {
-		// Handle nil arguments
-		if arg == nil {
-			ctx.Write("<nil>")
-		} else {
-			ctx.Write(arg.String())
+		text := "<nil>"
+		if arg != nil {
+			text = arg.String()
+		}
+		if failure := ctx.Write(text); failure != nil {
+			return failure
 		}
 	}
 	return &runtime.NilValue{}
@@ -56,7 +57,8 @@ func PrintLn(ctx Context, args []Value) Value {
 			output += arg.String()
 		}
 	}
-	// Write with newline
-	ctx.WriteLine(output)
+	if failure := ctx.WriteLine(output); failure != nil {
+		return failure
+	}
 	return &runtime.NilValue{}
 }

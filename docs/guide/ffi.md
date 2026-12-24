@@ -36,6 +36,22 @@ unit initialization, the main script and finalization. Compilation
 and binding checks can fail before execution, in which case there is no
 result. Check for a nil result before reading partial output.
 
+### Failed writes
+
+In the default AST interpreter, a failed `Print` or `PrintLn` interrupts
+the current block. The script can handle the exception and run cleanup
+code. Even if it handles the exception, `Run` and `Eval` report the first
+write failure and return a result with `Success` set to `false`. The
+interpreter makes no further writes to that writer during the run.
+
+The writer keeps any bytes it accepted, including part of a line.
+For example, if a stream accepts `ab` from `PrintLn('abc')` and then
+fails, the stream contains `ab` and `Result.Output` stays empty.
+Use `errors.Is(err, io.ErrClosedPipe)` to check for a closed pipe.
+If the writer accepts fewer bytes than requested and returns a nil error,
+check for `io.ErrShortWrite` instead. Use `errors.As` with a
+`*dwscript.RuntimeError` variable to inspect the script error.
+
 ### Sharing a configured engine
 
 Finish `RegisterFunction`, `RegisterMethod` and `SetOutput` before starting

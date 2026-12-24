@@ -146,12 +146,12 @@ func (m *mockContext) CreateVariantArray(values []Value) Value {
 	return &runtime.StringValue{Value: "mock array"}
 }
 
-func (m *mockContext) Write(s string) {
-	// Simple mock - no-op for testing
+func (m *mockContext) Write(string) Value {
+	return nil
 }
 
-func (m *mockContext) WriteLine(s string) {
-	// Simple mock - no-op for testing
+func (m *mockContext) WriteLine(string) Value {
+	return nil
 }
 
 func (m *mockContext) GetEnumOrdinal(value Value) (int64, bool) {
