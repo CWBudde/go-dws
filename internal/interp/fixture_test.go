@@ -30,6 +30,7 @@ const (
 	fixturesRoot        = "../../testdata/fixtures"
 	fixtureBaselinePath = fixturesRoot + "/baselines.json"
 	fixturePassesPath   = fixturesRoot + "/interpreter-passes.json"
+	fixtureSourcesPath  = fixturesRoot + "/interpreter-sources.json"
 	fixtureStatusPath   = fixturesRoot + "/TEST_STATUS.md"
 	// Set FIXTURE_UPDATE_BASELINE=1 to refresh the interpreter baselines
 	// and TEST_STATUS.md from the current run instead of gating against them.
@@ -61,8 +62,8 @@ const (
 	fixtureTimeZone = "Europe/Berlin"
 )
 
-// TestDWScriptFixtures runs the DWScript test suite. For each discovered category,
-// enforce both its pass-count floor and the identities of previously passing sources.
+// TestDWScriptFixtures runs the DWScript test suite. Check category and source coverage,
+// then enforce each category's pass-count floor and previously passing filenames.
 // A new pass cannot offset a lost one. Gains alone are logged for the next update.
 //
 // Each fixture is executed inside a re-executed worker subprocess (see TestFixtureWorkerMain)
@@ -91,8 +92,14 @@ func TestDWScriptFixtures(t *testing.T) {
 		t.Fatalf("Failed to discover fixture categories: %v", err)
 	}
 
-	baselines := loadFixtureBaseline[int](t, fixtureBaselinePath, updateMode)
-	passes := loadFixtureBaseline[[]string](t, fixturePassesPath, updateMode)
+	baselines := fixtureBaselines{
+		counts:  loadFixtureBaseline[int](t, fixtureBaselinePath, updateMode),
+		passes:  loadFixtureBaseline[[]string](t, fixturePassesPath, updateMode),
+		sources: loadFixtureBaseline[[]string](t, fixtureSourcesPath, updateMode),
+	}
+	if !updateMode {
+		baselines.gateUndiscovered(t, categories)
+	}
 
 	// Run every fixture across all categories through the worker pool, then tally per category.
 	results := runFixturesInWorkers(t, buildFixtureWorkList(categories))
@@ -111,7 +118,7 @@ func TestDWScriptFixtures(t *testing.T) {
 		outcomes = append(outcomes, outcome)
 
 		t.Run(category.name, func(t *testing.T) {
-			gateCategory(t, outcome, baselines[category.name], passes[category.name], updateMode)
+			gateCategory(t, outcome, baselines, updateMode)
 		})
 	}
 
@@ -125,7 +132,7 @@ func TestDWScriptFixtures(t *testing.T) {
 		if err := writeFixtureStatus(outcomes, totalPassed, totalFailed, totalSkipped, totalTests); err != nil {
 			t.Fatalf("Failed to write %s: %v", fixtureStatusPath, err)
 		}
-		t.Logf("Updated %s, %s and %s.", fixtureBaselinePath, fixturePassesPath, fixtureStatusPath)
+		t.Logf("Updated %s, %s, %s and %s.", fixtureBaselinePath, fixturePassesPath, fixtureSourcesPath, fixtureStatusPath)
 	}
 }
 
@@ -165,29 +172,33 @@ func tallyCategory(category fixtureCategory, results map[string]fixtureResponse)
 	return outcome
 }
 
-// checkPasses compares exact source basenames within a category. Failed, skipped
-// and renamed sources all lose their previously recorded pass.
-func (o categoryOutcome) checkPasses(expected []string) error {
-	if slices.Equal(o.passNames, expected) {
-		return nil
+// fixtureNameChanges compares the sorted basenames in one category.
+func fixtureNameChanges(expected, actual []string) (lost, gained []string) {
+	if slices.Equal(actual, expected) {
+		return nil, nil
 	}
 
 	missing := make(map[string]bool, len(expected))
 	for _, name := range expected {
 		missing[name] = true
 	}
-	var gained []string
-	for _, name := range o.passNames {
+	for _, name := range actual {
 		if missing[name] {
 			delete(missing, name)
 		} else {
 			gained = append(gained, name)
 		}
 	}
-	if len(missing) == 0 {
+	return slices.Sorted(maps.Keys(missing)), gained
+}
+
+// checkPasses compares exact source basenames within a category. Failed, skipped
+// and renamed sources all lose their previously recorded pass.
+func (o categoryOutcome) checkPasses(expected []string) error {
+	lost, gained := fixtureNameChanges(expected, o.passNames)
+	if len(lost) == 0 {
 		return nil
 	}
-	lost := slices.Sorted(maps.Keys(missing))
 	message := fmt.Sprintf("lost passes %v", lost)
 	if len(gained) > 0 {
 		message += fmt.Sprintf(", new passes %v", gained)
@@ -195,8 +206,70 @@ func (o categoryOutcome) checkPasses(expected []string) error {
 	return fmt.Errorf("REGRESSION in %s: %s", o.category.name, message)
 }
 
-// gateCategory logs the category result and enforces both interpreter baselines outside update mode.
-func gateCategory(t *testing.T, outcome categoryOutcome, baseline int, expected []string, updateMode bool) {
+type fixtureBaselines struct {
+	counts  map[string]int
+	passes  map[string][]string
+	sources map[string][]string
+}
+
+// gateUndiscovered gives missing categories their own subtests so -run filters
+// select them just as they would select a category that is still on disk.
+func (b fixtureBaselines) gateUndiscovered(t *testing.T, categories []fixtureCategory) {
+	t.Helper()
+	missing := make(map[string]bool)
+	for name := range b.counts {
+		missing[name] = true
+	}
+	for name := range b.passes {
+		missing[name] = true
+	}
+	for name := range b.sources {
+		missing[name] = true
+	}
+	for _, category := range categories {
+		delete(missing, category.name)
+	}
+	for _, name := range slices.Sorted(maps.Keys(missing)) {
+		t.Run(name, func(t *testing.T) {
+			if info, err := os.Stat(filepath.Join(fixturesRoot, name)); err == nil && info.IsDir() {
+				t.Errorf("%s: no eligible sources (*%s). Restore them or run `just fixture-update` for an intentional removal.",
+					name, fixtureconfig.SourceExtension(name))
+				return
+			}
+			t.Errorf("missing category %s. Restore it or run `just fixture-update` for an intentional removal.", name)
+		})
+	}
+}
+
+// checkCoverage distinguishes a new suite from an incomplete registration.
+// Only registered suites have a pass-count floor and identities to enforce.
+func (b fixtureBaselines) checkCoverage(t *testing.T, category fixtureCategory) bool {
+	t.Helper()
+	name := category.name
+	_, hasCount := b.counts[name]
+	_, hasPasses := b.passes[name]
+	sources, hasSources := b.sources[name]
+	if !hasCount && !hasPasses && !hasSources {
+		t.Errorf("new category %s. Run `just fixture-update` to record it.", name)
+		return false
+	}
+	if !hasCount {
+		t.Errorf("%s: missing baseline key in %s", name, filepath.Base(fixtureBaselinePath))
+	}
+	if !hasPasses {
+		t.Errorf("%s: missing baseline key in %s", name, filepath.Base(fixturePassesPath))
+	}
+	if !hasSources {
+		t.Errorf("%s: missing baseline key in %s", name, filepath.Base(fixtureSourcesPath))
+	}
+	if lost, _ := fixtureNameChanges(sources, category.sourceNames()); len(lost) > 0 {
+		t.Errorf("%s: missing sources %v. Restore them or run `just fixture-update` for an intentional removal.", name, lost)
+	}
+	return hasCount && hasPasses
+}
+
+// gateCategory logs the category result and enforces interpreter baselines outside update mode.
+func gateCategory(t *testing.T, outcome categoryOutcome, baselines fixtureBaselines, updateMode bool) {
 	t.Helper()
 	if os.Getenv(fixtureListFailsEnv) == "1" && len(outcome.failNames) > 0 {
 		t.Logf("Failing in %s: %s", outcome.category.name, strings.Join(outcome.failNames, " "))
@@ -204,10 +277,12 @@ func gateCategory(t *testing.T, outcome categoryOutcome, baseline int, expected 
 	t.Logf("Category %s: %d passed, %d failed, %d skipped (%s)",
 		outcome.category.name, outcome.passed, outcome.failed, outcome.skipped, outcome.category.description)
 
-	if updateMode {
+	if updateMode || !baselines.checkCoverage(t, outcome.category) {
 		return
 	}
 
+	baseline := baselines.counts[outcome.category.name]
+	expected := baselines.passes[outcome.category.name]
 	identityErr := outcome.checkPasses(expected)
 	if identityErr != nil {
 		t.Error(identityErr)
@@ -233,6 +308,16 @@ type fixtureCategory struct {
 	sourceFiles  []string
 	hintsLevel   semantic.HintsLevel
 	expectErrors bool
+}
+
+// sourceNames includes failed and skipped fixtures as well as passes.
+func (c fixtureCategory) sourceNames() []string {
+	names := make([]string, len(c.sourceFiles))
+	for i, path := range c.sourceFiles {
+		names[i] = filepath.Base(path)
+	}
+	slices.Sort(names)
+	return names
 }
 
 // categoryOutcome captures the measured result of running a category.
@@ -281,14 +366,20 @@ func discoverFixtureCategories(root string) ([]fixtureCategory, error) {
 		name := entry.Name()
 		dir := filepath.Join(root, name)
 
-		sourceFiles, err := filepath.Glob(filepath.Join(dir, "*"+fixtureconfig.SourceExtension(name)))
+		files, err := os.ReadDir(dir)
 		if err != nil {
 			return nil, err
+		}
+		ext := fixtureconfig.SourceExtension(name)
+		var sourceFiles []string
+		for _, file := range files {
+			if !file.IsDir() && strings.HasSuffix(file.Name(), ext) {
+				sourceFiles = append(sourceFiles, filepath.Join(dir, file.Name()))
+			}
 		}
 		if len(sourceFiles) == 0 {
 			continue
 		}
-		sort.Strings(sourceFiles)
 
 		description := categoryDescriptions[name]
 		if description == "" {
@@ -735,7 +826,7 @@ func sampleFailures(names []string) string {
 	return strings.Join(names[:max], ", ") + fmt.Sprintf(", … (+%d more)", len(names)-max)
 }
 
-// loadFixtureBaseline reads per-category pass counts or identities. A missing file is only
+// loadFixtureBaseline reads per-category counts or filenames. A missing file is only
 // tolerated in update mode (the very first run that creates it).
 func loadFixtureBaseline[T any](t *testing.T, path string, updateMode bool) map[string]T {
 	t.Helper()
@@ -766,14 +857,19 @@ func loadFixtureBaseline[T any](t *testing.T, path string, updateMode bool) map[
 func writeFixtureBaselines(outcomes []categoryOutcome) error {
 	counts := make(map[string]int, len(outcomes))
 	passes := make(map[string][]string, len(outcomes))
+	sources := make(map[string][]string, len(outcomes))
 	for _, o := range outcomes {
 		counts[o.category.name] = o.passed
 		passes[o.category.name] = o.passNames
+		sources[o.category.name] = o.category.sourceNames()
 	}
 	if err := writeFixtureBaseline(fixtureBaselinePath, counts); err != nil {
 		return err
 	}
-	return writeFixtureBaseline(fixturePassesPath, passes)
+	if err := writeFixtureBaseline(fixturePassesPath, passes); err != nil {
+		return err
+	}
+	return writeFixtureBaseline(fixtureSourcesPath, sources)
 }
 
 func writeFixtureBaseline(path string, values any) error {

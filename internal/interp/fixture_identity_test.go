@@ -55,13 +55,17 @@ func fixtureTestDir(t *testing.T) string {
 	return dir
 }
 
-func runFixtureGate(t *testing.T, dir string, update bool) (string, int) {
+func runFixtureGate(t *testing.T, dir string, update bool, filter string) (string, int) {
 	t.Helper()
 	binary, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), binary, "-test.run=^TestDWScriptFixtures$", "-test.v")
+	pattern := "^TestDWScriptFixtures$"
+	if filter != "" {
+		pattern += "/" + filter
+	}
+	cmd := exec.CommandContext(t.Context(), binary, "-test.run="+pattern, "-test.v")
 	cmd.Dir = dir
 	mode := "0"
 	if update {
@@ -92,14 +96,14 @@ func TestFixturePassIdentityGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	const score = "Category SimpleScripts: 1 passed, 1 failed, 0 skipped"
-	if output, code := runFixtureGate(t, dir, true); code != 0 || !strings.Contains(output, score) {
+	if output, code := runFixtureGate(t, dir, true, ""); code != 0 || !strings.Contains(output, score) {
 		t.Fatalf("baseline update exited %d:\n%s", code, output)
 	}
 
 	if err := os.Rename(old, filepath.Join(category, "new.txt")); err != nil {
 		t.Fatal(err)
 	}
-	output, code := runFixtureGate(t, dir, false)
+	output, code := runFixtureGate(t, dir, false, "")
 	const regression = "REGRESSION in SimpleScripts: lost passes [old.pas], new passes [new.pas]"
 	if code != 1 || !strings.Contains(output, score) || !strings.Contains(output, regression) {
 		t.Fatalf("expected the equal-count swap to fail and name both changes, exit %d:\n%s", code, output)
@@ -127,6 +131,15 @@ func TestFixturePassIdentityUpdate(t *testing.T) {
 		fixturePassesPath: `{
   "BuildScripts": [
     "a.dws",
+    "z.dws"
+  ],
+  "Empty": []
+}
+`,
+		fixtureSourcesPath: `{
+  "BuildScripts": [
+    "a.dws",
+    "b.dws",
     "z.dws"
   ],
   "Empty": []
