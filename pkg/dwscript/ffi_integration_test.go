@@ -238,7 +238,10 @@ func TestFFIRealGoFunctions(t *testing.T) {
 	})
 
 	t.Run("FileOperations", func(t *testing.T) {
-		engine, _ := New(WithTypeCheck(false))
+		engine, err := New()
+		if err != nil {
+			t.Fatal(err)
+		}
 
 		// Set up output capture
 		var buf strings.Builder

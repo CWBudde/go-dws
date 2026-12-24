@@ -45,7 +45,7 @@ func TestRegisterSimpleFunction(t *testing.T) {
 
 // TestRegisterFunctionWithError tests error handling in external functions.
 func TestRegisterFunctionWithError(t *testing.T) {
-	engine, err := New(WithTypeCheck(false))
+	engine, err := New()
 	if err != nil {
 		t.Fatalf("failed to create engine: %v", err)
 	}

@@ -365,11 +365,10 @@ Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./p
 - [x] 8.7 **P2 · Handle concrete Go errors.** Both return paths preserve struct error
   messages in `EHost`. Tests distinguish nil pointers from interfaces holding typed nils
   and verify genuine host panics. [#506](https://github.com/CWBudde/go-dws/pull/506)
-- [ ] 8.13 **P2 · Resolve EHost in checked handlers.** The interpreter raises `EHost`,
-  but compiling `on E: EHost do` reports an unknown exception type. Test a registered
-  function returning an error under default checking. Verify that a specific handler
-  catches the host error, preserves its message and lets unrelated exceptions through.
-  Recheck the file operations example and the FFI guide.
+- [x] 8.13 **P2 · Resolve EHost in checked handlers.** Checked handlers see the
+  original Go type and message and let unrelated exceptions propagate. The file
+  operations test and eight guide examples passed with default checking.
+  [#507](https://github.com/CWBudde/go-dws/pull/507)
 - [ ] 8.14 **P3 · Check legacy FFI examples for name collisions.** With type checking
   enabled, `isEven` shadows `IsEven` in `testdata/ffi/basic_ffi.dws`, and
   `TestFFIMethodsWithCallbacks` declares both `greaterThanThree` and `GreaterThanThree`.
@@ -519,6 +518,11 @@ Node integration suite from 10.7 against that binary using the matching Go runti
   check constant folding on both architectures. Run
   `GOARCH=386 CGO_ENABLED=0 go test ./internal/semantic ./internal/interp`
   and repeat on amd64. Record any remaining architecture-specific differences.
+- [ ] 10.15 **P2 · Isolate the FFI file operations test.** The `FileOperations`
+  subtest of `TestFFIRealGoFunctions` writes and removes `/tmp/ffi_test_file.txt`.
+  Two runs can interfere or overwrite an unrelated file. Use a private path under
+  `t.TempDir()` and keep the checked script's create, read and removal assertions.
+  Run two uncached copies concurrently and verify they use separate paths.
 - [ ] 10.10 **P2 · Verify the complete review set.** Map each closed item to its named test
   and PR in the progress log. From a clean checkout run the commands below, the phase 9
   bridge checks and the CI race job. Report newly failing names, remaining skips, exact

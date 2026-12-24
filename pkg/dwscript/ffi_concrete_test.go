@@ -29,6 +29,36 @@ func (hostMapError) Error() string   { return "map failure" }
 func (hostFuncError) Error() string  { return "func failure" }
 func (hostChanError) Error() string  { return "chan failure" }
 
+func TestCheckedEHostHandler(t *testing.T) {
+	engine := typedHostEngine(t, map[string]any{
+		"HostCall": func() error { return hostValueError{} },
+	})
+	result, err := engine.Eval(`
+		try
+			HostCall();
+		except
+			on E: EHost do PrintLn(E.ExceptionClass + ': ' + E.Message);
+		end;
+
+		try
+			try
+				raise Exception.Create('script failure');
+			except
+				on E: EHost do PrintLn('unexpected host exception');
+			end;
+		except
+			on E: Exception do PrintLn(E.Message);
+		end;
+	`)
+	if err != nil || !result.Success {
+		t.Fatalf("Eval = %+v, %v", result, err)
+	}
+	const want = "dwscript.hostValueError: struct failure\nscript failure\n"
+	if result.Output != want {
+		t.Fatalf("output = %q, want %q", result.Output, want)
+	}
+}
+
 func TestConcreteHostErrors(t *testing.T) {
 	const proc = "HostCall(); PrintLn('ok');"
 	const fn = "PrintLn(HostCall());"
@@ -56,11 +86,7 @@ func TestConcreteHostErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, handler := range []string{"Exception", "EHost"} {
 				t.Run(handler, func(t *testing.T) {
-					var opts []Option
-					if handler == "EHost" {
-						opts = append(opts, WithTypeCheck(false))
-					}
-					engine := typedHostEngine(t, map[string]any{"HostCall": tc.host}, opts...)
+					engine := typedHostEngine(t, map[string]any{"HostCall": tc.host})
 					result, err := engine.Eval("try " + tc.call + " except on E: " + handler + " do PrintLn(E.Message); end;")
 					if err != nil || !result.Success {
 						t.Fatalf("Eval = %+v, %v", result, err)
@@ -77,7 +103,7 @@ func TestConcreteHostErrors(t *testing.T) {
 func TestConcreteHostPanic(t *testing.T) {
 	engine := typedHostEngine(t, map[string]any{
 		"HostCall": func() hostValueError { panic(hostValueError{}) },
-	}, WithTypeCheck(false))
+	})
 	result, err := engine.Eval("try HostCall(); except on E: EHost do PrintLn(E.Message); end;")
 	if err != nil || !result.Success || !strings.HasPrefix(result.Output, "panic: struct failure\n") {
 		t.Fatalf("Eval = %+v, %v", result, err)

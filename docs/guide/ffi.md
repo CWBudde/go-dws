@@ -222,7 +222,9 @@ engine.RegisterFunction("ReadFile", func(filename string) (string, error) {
 })
 ```
 
-In DWScript, catch these exceptions:
+With default type checking, an `EHost` handler catches host exceptions
+and lets unrelated script exceptions propagate. Use the base class
+`Exception` to catch both.
 
 ```pascal
 try
