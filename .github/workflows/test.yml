@@ -3,14 +3,59 @@ name: test
 on:
   push:
 
+# On main every push gets its own group: `changes` only looks at the files of that
+# push, so a docs push must not cancel the still-running tests of a code push.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || 'latest' }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
+  # Decides whether the expensive test jobs are needed. They are skipped only when
+  # every changed file is documentation; any doubt (no base, empty diff) runs them.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          # The merge base with main has to be reachable.
+          fetch-depth: 0
+
+      - name: Detect non-documentation changes
+        id: filter
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # Branches are compared with main, not with the previous push: otherwise a
+          # docs commit on top of a failing code commit would turn the branch green.
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            base="$BEFORE"
+          else
+            base="$(git merge-base origin/main HEAD || true)"
+          fi
+
+          # --no-renames lists both sides, so moving code into docs/ counts as code.
+          if ! files="$(git -c core.quotePath=false diff --name-only --no-renames "$base" HEAD --)"; then
+            files=""
+          fi
+
+          code=false
+          [ -n "$files" ] || code=true
+          while IFS= read -r file; do
+            case "$file" in
+              "" | *.md | docs/*) ;;
+              *) code=true; echo "non-doc change: $file" ;;
+            esac
+          done <<< "$files"
+
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
+  # Required status check: must always run, a skipped call never reports it.
   test-can-build:
     uses: ./.github/workflows/test-can-build.yaml
 
@@ -21,7 +66,11 @@ jobs:
     uses: ./.github/workflows/test-lint.yaml
 
   test-unit:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     uses: ./.github/workflows/test-unit.yaml
 
   test-fixtures:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     uses: ./.github/workflows/test-fixtures.yaml
