@@ -518,8 +518,8 @@ func handleReturnValues(results []reflect.Value) (interp.Value, error) {
 
 	if len(results) == 1 {
 		// Check if it's an error
-		if results[0].Type().Implements(reflect.TypeOf((*error)(nil)).Elem()) {
-			if results[0].IsNil() {
+		if results[0].Type().Implements(reflect.TypeFor[error]()) {
+			if isNilHostError(results[0]) {
 				return interp.NewNilValue(), nil
 			}
 			return nil, results[0].Interface().(error)
@@ -531,7 +531,7 @@ func handleReturnValues(results []reflect.Value) (interp.Value, error) {
 	// Two return values: (result, error)
 	if len(results) == 2 {
 		// Check error first
-		if !results[1].IsNil() {
+		if !isNilHostError(results[1]) {
 			return nil, results[1].Interface().(error)
 		}
 		// Return the result value
@@ -539,4 +539,15 @@ func handleReturnValues(results []reflect.Value) (interp.Value, error) {
 	}
 
 	return nil, fmt.Errorf("unexpected number of return values: %d", len(results))
+}
+
+// isNilHostError checks the declared return value before converting it to error.
+// A nil pointer is a success, but an interface holding that pointer is non-nil.
+func isNilHostError(v reflect.Value) bool {
+	switch v.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return v.IsNil()
+	default:
+		return false
+	}
 }
