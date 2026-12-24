@@ -133,6 +133,22 @@ go build -o bin/dwscript ./cmd/dwscript
 ./bin/dwscript version
 ```
 
+### Formatting source files
+
+Preview changes with `dwscript fmt -d script.dws`. Use `dwscript fmt -w script.dws`
+to apply supported changes. The formatter can lose comments, includes and conditional
+branches or alter expressions and strings. Write mode [refuses unsafe changes](docs/guide/error-messages.md#formatter-refusals).
+Keep the original file when reviewing preview output.
+
+| Command | When formatting differs | When unchanged |
+| --- | --- | --- |
+| `dwscript fmt -d` | Prints a unified diff and exits 1 | Silent, exits 0 |
+| `dwscript fmt -l` | Prints the filename and exits 0 | Silent, exits 0 |
+
+Without paths, both modes read standard input and use `<stdin>` as the filename.
+Errors go to stderr and cause a nonzero exit. With `-r`, the formatter continues
+through the other `.dws` files, so a failed run can still update supported files.
+
 ### Bytecode Compilation (experimental)
 
 > **Status: experimental and incomplete.** The bytecode compiler/VM does not yet

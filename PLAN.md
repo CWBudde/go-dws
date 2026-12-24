@@ -256,16 +256,12 @@ Run `go test -count=1 ./internal/semantic ./internal/generics ./internal/units .
 
 ### Protect source files first
 
-- [ ] 7.1 **P0 · R9 · Prevent destructive writes.** In `cmd/dwscript/cmd/fmt.go`, refuse
-  in-place output for constructs that cannot yet be preserved. Detect them before preprocessing
-  discards source. Require an actionable diagnostic and byte-identical input on rejection,
-  parse failure or failed validation. Exercise `-w` on temporary copies containing comments,
-  includes, inactive branches, malformed strings and unsupported syntax. Update CLI help to
-  describe the full risk. Keep ordinary supported files usable.
-- [ ] 7.2 **P2 · R17 · Report recursive formatting failures.** Accumulate per-file errors in
-  `processDirectory` while visiting the remaining files. A directory containing only
-  `var i := ;` must make `fmt -r -d` exit nonzero. Test mixed directories, unchanged files and
-  stdin. Make diff and list behavior on stdin explicit and test their exit codes.
+- [x] 7.1 **P0 · R9 · Prevent destructive writes.** Refuse unsafe in-place formatting
+  before opening the file for writing. Preserve the original bytes on rejection.
+  [#483](https://github.com/CWBudde/go-dws/pull/483)
+- [x] 7.2 **P2 · R17 · Report recursive formatting failures.** Continue through sibling
+  files, return errors to the CLI and honor diff and list modes on stdin.
+  [#483](https://github.com/CWBudde/go-dws/pull/483)
 
 ### Lexical diagnostics and source positions
 

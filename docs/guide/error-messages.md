@@ -847,6 +847,25 @@ from bounds or elements parsed before the error. An error inside an expression
 is reported before the enclosing bound or range error, even when its displayed
 column is later.
 
+### Formatter refusals
+
+`dwscript fmt -w` leaves a file untouched if parsing or validation fails. For
+example, a file starting with `{$IFDEF TEST}` produces this diagnostic.
+
+```text
+Error processing check.dws: refusing to overwrite file (edit manually or preview with -d): cannot preserve compiler directive at 1:1
+Error: formatting failed for one or more files
+```
+
+Edit files with comments, includes or compiler directives manually. Formatting
+a preprocessed program can discard inactive branches. A marker inside a string
+such as `'// example'` is ordinary text.
+
+A token mismatch means the formatter changed the order, kind, value or number
+of tokens. Even a valid rewrite can trigger this conservative check. Inspect
+the diff with `-d` when available. Fix any parse errors in the original file
+before retrying. Avoid redirecting preview output over the source file.
+
 ### 1. Syntax Errors (Parser)
 
 **When**: During parsing, when source code doesn't match DWScript grammar
