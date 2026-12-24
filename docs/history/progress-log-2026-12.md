@@ -1889,3 +1889,19 @@ and `SimpleScripts/for_in_str2` failed in scope. No fixture baseline changed.
 After #483 merged, the phase checks, race suite, vet, build, format, tidy and
 changed-code lint passed on top of `8c3296b1`. The CLI reports and Go fixture
 failure lists matched that base. No fixture baseline changed.
+
+## 2026-12-24 — Physical token ends (PLAN 7.6)
+
+[PR #485](https://github.com/CWBudde/go-dws/pull/485) records exclusive source
+ends in the scanner before lookahead can buffer the token. In
+`TestParse_PhysicalTokenEnds`, the identifier `é` previously yielded only its first
+byte, `'abc'` yielded `'ab` and both LF and CRLF strings ended on the first line.
+The public parser now recovers the original spelling, including doubled quotes
+and indentation, even for complete nodes before a syntax error. Review caught a
+truncated nested method owner. Its span now includes all owner segments.
+
+The new `token.Token.EndPos` field requires callers using positional struct
+literals to switch to keyed fields or `token.NewToken`. The constructor and
+decoded rune count are unchanged. The race suite, phase checks and vet passed.
+Both fixture runners retained the failing names from `9580f865`, with 1,793 of
+1,795 scored fixtures passing in scope.
