@@ -396,6 +396,18 @@ func parseProgram(t *testing.T, input string) *ast.Program {
 	return program
 }
 
+func TestEHostDeclaration(t *testing.T) {
+	a := parseAndAnalyze(t, `
+		var host := EHost.Create('kind', 'message');
+		var exc: Exception := host;
+		var kind: String := host.ExceptionClass;
+		var msg: String := host.Message;
+	`)
+	if got := a.Errors(); len(got) != 0 {
+		t.Fatalf("unexpected diagnostics: %v", got)
+	}
+}
+
 func TestEDelphiDeclaration(t *testing.T) {
 	for _, tc := range []struct{ source, want string }{
 		{"var e := EDelphi.Create('msg');", "More arguments expected"},

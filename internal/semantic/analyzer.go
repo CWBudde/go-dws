@@ -401,6 +401,15 @@ func (a *Analyzer) registerBuiltinExceptionTypes() {
 	delphi := NewDelphiExceptionType(exceptionClass)
 	a.registerBuiltinType(delphi.Name, delphi)
 
+	// EHost inherits Message and exposes the original Go error type.
+	host := types.NewClassType("EHost", exceptionClass)
+	host.Fields["ExceptionClass"] = types.STRING
+	host.AddConstructorOverload("Create", &types.MethodInfo{
+		Signature:  types.NewFunctionType([]types.Type{types.STRING, types.STRING}, host),
+		Visibility: int(ast.VisibilityPublic),
+	})
+	a.registerBuiltinType(host.Name, host)
+
 	// Standard exception types
 	standardExceptions := []string{
 		"EConvertError",

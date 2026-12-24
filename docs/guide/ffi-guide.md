@@ -73,10 +73,12 @@ var result := Double(21);  // 42
 
 ### Error Handling
 
-The interpreter raises `EHost` for Go errors. The type checker currently
-recognizes the base class `Exception` in handlers but does not recognize
-`EHost`. The examples catch `Exception`, which also handles other script
-exceptions. A compilation error occurs before the script can catch it.
+With default type checking, use `on E: EHost do` to catch errors and
+panics from registered Go functions. For a returned error, `E.Message`
+contains the Go error text and `E.ExceptionClass` gives its Go type.
+Other script exceptions pass through this handler. Catch the base class
+`Exception` if you want to handle those too. Compilation errors occur
+before the script runs.
 
 ```go
 engine.RegisterFunction("Divide", func(a, b int64) (int64, error) {
@@ -91,7 +93,7 @@ engine.RegisterFunction("Divide", func(a, b int64) (int64, error) {
 try
     var result := Divide(10, 0);
 except
-    on E: Exception do
+    on E: EHost do
         PrintLn('Error: ' + E.Message);
 end;
 ```
@@ -167,7 +169,7 @@ engine.RegisterFunction("MightPanic", func(trigger bool) string {
 try
     var result := MightPanic(true);
 except
-    on E: Exception do
+    on E: EHost do
         PrintLn('Caught panic: ' + E.Message);
 end;
 ```
@@ -187,7 +189,7 @@ try
     var num := ParseInt('42');
     PrintLn(IntToStr(num));
 except
-    on E: Exception do
+    on E: EHost do
         PrintLn('Parse error');
 end;
 ```
@@ -211,7 +213,7 @@ try
     var content := ReadFile('test.txt');
     PrintLn(content);
 except
-    on E: Exception do
+    on E: EHost do
         PrintLn('File error: ' + E.Message);
 end;
 ```
@@ -236,7 +238,7 @@ try
     var html := HttpGet('https://example.com');
     PrintLn('Got ' + IntToStr(Length(html)) + ' bytes');
 except
-    on E: Exception do
+    on E: EHost do
         PrintLn('HTTP error: ' + E.Message);
 end;
 ```
@@ -261,7 +263,7 @@ try
     var data := ParseJSON('{"name":"Alice","age":30}');
     PrintLn(data.name);
 except
-    on E: Exception do
+    on E: EHost do
         PrintLn('JSON error');
 end;
 ```
