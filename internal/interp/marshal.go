@@ -25,68 +25,33 @@ import (
 // Pass nil if callbacks are not needed.
 func MarshalToGo(dwsValue Value, targetType reflect.Type, interp *Interpreter) (any, error) {
 	switch targetType.Kind() {
-	case reflect.Int64:
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		goVal, err := GoInt(dwsValue)
 		if err != nil {
 			return nil, fmt.Errorf("expected Integer, got %s", dwsValue.Type())
 		}
-		return goVal, nil
+		return reflect.ValueOf(goVal).Convert(targetType).Interface(), nil
 
-	case reflect.Int:
-		goVal, err := GoInt(dwsValue)
-		if err != nil {
-			return nil, fmt.Errorf("expected Integer, got %s", dwsValue.Type())
-		}
-		return int(goVal), nil
-
-	case reflect.Int32:
-		goVal, err := GoInt(dwsValue)
-		if err != nil {
-			return nil, fmt.Errorf("expected Integer, got %s", dwsValue.Type())
-		}
-		return int32(goVal), nil
-
-	case reflect.Int16:
-		goVal, err := GoInt(dwsValue)
-		if err != nil {
-			return nil, fmt.Errorf("expected Integer, got %s", dwsValue.Type())
-		}
-		return int16(goVal), nil
-
-	case reflect.Int8:
-		goVal, err := GoInt(dwsValue)
-		if err != nil {
-			return nil, fmt.Errorf("expected Integer, got %s", dwsValue.Type())
-		}
-		return int8(goVal), nil
-
-	case reflect.Float64:
+	case reflect.Float32, reflect.Float64:
 		goVal, err := GoFloat(dwsValue)
 		if err != nil {
 			return nil, fmt.Errorf("expected Float, got %s", dwsValue.Type())
 		}
-		return goVal, nil
-
-	case reflect.Float32:
-		goVal, err := GoFloat(dwsValue)
-		if err != nil {
-			return nil, fmt.Errorf("expected Float, got %s", dwsValue.Type())
-		}
-		return float32(goVal), nil
+		return reflect.ValueOf(goVal).Convert(targetType).Interface(), nil
 
 	case reflect.String:
 		goVal, err := GoString(dwsValue)
 		if err != nil {
 			return nil, fmt.Errorf("expected String, got %s", dwsValue.Type())
 		}
-		return goVal, nil
+		return reflect.ValueOf(goVal).Convert(targetType).Interface(), nil
 
 	case reflect.Bool:
 		goVal, err := GoBool(dwsValue)
 		if err != nil {
 			return nil, fmt.Errorf("expected Boolean, got %s", dwsValue.Type())
 		}
-		return goVal, nil
+		return reflect.ValueOf(goVal).Convert(targetType).Interface(), nil
 
 	case reflect.Slice:
 		// Convert DWScript array to Go slice
@@ -114,33 +79,7 @@ func MarshalToGo(dwsValue Value, targetType reflect.Type, interp *Interpreter) (
 		return goSlice.Interface(), nil
 
 	case reflect.Map:
-		// Convert DWScript record to Go map[string]T
-		if targetType.Key().Kind() != reflect.String {
-			return nil, fmt.Errorf("only map[string]T is supported")
-		}
-
-		if runtime.KindOf(dwsValue) != runtime.KindRecord {
-			return nil, fmt.Errorf("expected RECORD, got %s", dwsValue.Type())
-		}
-		recordVal, ok := dwsValue.(*RecordValue)
-		if !ok {
-			return nil, fmt.Errorf("expected RecordValue, got %T", dwsValue)
-		}
-
-		// Create a map of the target type
-		elemType := targetType.Elem()
-		goMap := reflect.MakeMap(targetType)
-
-		// Convert each field
-		for key, fieldVal := range recordVal.Fields {
-			goElem, err := MarshalToGo(fieldVal, elemType, interp)
-			if err != nil {
-				return nil, fmt.Errorf("record field %s: %w", key, err)
-			}
-			goMap.SetMapIndex(reflect.ValueOf(key), reflect.ValueOf(goElem))
-		}
-
-		return goMap.Interface(), nil
+		return marshalRecordToGo(dwsValue, targetType, interp)
 
 	case reflect.Pointer:
 		// Handle pointer parameters (var parameters)
@@ -164,7 +103,7 @@ func MarshalToGo(dwsValue Value, targetType reflect.Type, interp *Interpreter) (
 		ptrValue := reflect.New(elemType)
 		ptrValue.Elem().Set(reflect.ValueOf(elemValue))
 
-		return ptrValue.Interface(), nil
+		return ptrValue.Convert(targetType).Interface(), nil
 
 	case reflect.Func:
 		// Marshal DWScript function pointers to Go callbacks
@@ -189,6 +128,115 @@ func MarshalToGo(dwsValue Value, targetType reflect.Type, interp *Interpreter) (
 	}
 }
 
+func marshalRecordToGo(dwsValue Value, targetType reflect.Type, interp *Interpreter) (any, error) {
+	// Convert DWScript record to Go map[string]T
+	if targetType.Key().Kind() != reflect.String {
+		return nil, fmt.Errorf("only map[string]T is supported")
+	}
+
+	dwsValue = unwrapVariant(dwsValue)
+	if runtime.KindOf(dwsValue) != runtime.KindRecord {
+		return nil, fmt.Errorf("expected RECORD, got %s", dwsValue.Type())
+	}
+	recordVal, ok := dwsValue.(*RecordValue)
+	if !ok {
+		return nil, fmt.Errorf("expected RecordValue, got %T", dwsValue)
+	}
+
+	// Create a map of the target type
+	elemType := targetType.Elem()
+	goMap := reflect.MakeMapWithSize(targetType, len(recordVal.Fields))
+	var path map[Value]bool
+	if elemType.Kind() == reflect.Interface && elemType.NumMethod() == 0 {
+		path = map[Value]bool{recordVal: true}
+	}
+	for key, fieldVal := range recordVal.Fields {
+		var goElem any
+		var err error
+		if path != nil {
+			goElem, err = marshalDynamicValue(fieldVal, path)
+		} else {
+			goElem, err = MarshalToGo(fieldVal, elemType, interp)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("record field %s: %w", key, err)
+		}
+		elem := reflect.ValueOf(goElem)
+		if !elem.IsValid() {
+			// A zero reflect.Value deletes a key. Preserve nil map entries.
+			elem = reflect.Zero(elemType)
+		}
+		goMap.SetMapIndex(reflect.ValueOf(key).Convert(targetType.Key()), elem)
+	}
+
+	return goMap.Interface(), nil
+}
+
+// marshalDynamicValue converts a map[string]any field using the actual
+// script value, recursively retaining mixed arrays and nested records.
+func marshalDynamicValue(val Value, path map[Value]bool) (any, error) {
+	val = unwrapVariant(val)
+	switch val.(type) {
+	case *ArrayValue, *RecordValue:
+		if path[val] {
+			return nil, fmt.Errorf("cycle in dynamic DWScript value")
+		}
+		path[val] = true
+		defer delete(path, val)
+	}
+	switch v := val.(type) {
+	case *IntegerValue:
+		return v.Value, nil
+	case *FloatValue:
+		return v.Value, nil
+	case *StringValue:
+		return v.Value, nil
+	case *BooleanValue:
+		return v.Value, nil
+	case nil, *NilValue, *NullValue, *UnassignedValue:
+		return nil, nil
+	case *ArrayValue:
+		result := make([]any, len(v.Elements))
+		for i, elem := range v.Elements {
+			goElem, err := marshalDynamicValue(elem, path)
+			if err != nil {
+				return nil, fmt.Errorf("array element %d: %w", i, err)
+			}
+			result[i] = goElem
+		}
+		return result, nil
+	case *RecordValue:
+		result := make(map[string]any, len(v.Fields))
+		for key, fieldVal := range v.Fields {
+			goField, err := marshalDynamicValue(fieldVal, path)
+			if err != nil {
+				return nil, fmt.Errorf("record field %s: %w", key, err)
+			}
+			result[key] = goField
+		}
+		return result, nil
+	default:
+		return nil, fmt.Errorf("unsupported DWScript type for dynamic map: %s", val.Type())
+	}
+}
+
+// GoScalarType maps a supported Go scalar kind to its script type.
+// Registration and returned slices must agree even when a slice is empty.
+func GoScalarType(kind reflect.Kind) types.Type {
+	switch kind {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return types.INTEGER
+	case reflect.Float32, reflect.Float64:
+		return types.FLOAT
+	case reflect.String:
+		return types.STRING
+	case reflect.Bool:
+		return types.BOOLEAN
+	default:
+		return nil
+	}
+}
+
 // MarshalToDWS converts a Go value to a DWScript Value.
 // This function handles the conversion from Go native types to DWScript runtime values
 // for use in FFI (Foreign Function Interface) return values.
@@ -202,6 +250,17 @@ func MarshalToGo(dwsValue Value, targetType reflect.Type, interp *Interpreter) (
 //   - map[string]T → RECORD
 //   - nil → NIL
 func MarshalToDWS(goValue any) (Value, error) {
+	return marshalToDWS(goValue, make(map[goContainer]bool))
+}
+
+// Overlapping slices may start at the same address with different lengths.
+type goContainer struct {
+	typ     reflect.Type
+	pointer uintptr
+	length  int
+}
+
+func marshalToDWS(goValue any, path map[goContainer]bool) (Value, error) {
 	// Handle nil
 	if goValue == nil {
 		return NewNilValue(), nil
@@ -209,6 +268,14 @@ func MarshalToDWS(goValue any) (Value, error) {
 
 	// Use reflection to handle more complex types
 	v := reflect.ValueOf(goValue)
+	if v.Kind() == reflect.Map || v.Kind() == reflect.Slice {
+		key := goContainer{v.Type(), v.Pointer(), v.Len()}
+		if path[key] {
+			return nil, fmt.Errorf("cycle in Go value of type %s", v.Type())
+		}
+		path[key] = true
+		defer delete(path, key)
+	}
 
 	switch v.Kind() {
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
@@ -224,69 +291,72 @@ func MarshalToDWS(goValue any) (Value, error) {
 		return NewBooleanValue(v.Bool()), nil
 
 	case reflect.Slice:
-		// Convert Go slice to DWScript array
-		elements := make([]Value, v.Len())
-		for i := 0; i < v.Len(); i++ {
-			elem, err := MarshalToDWS(v.Index(i).Interface())
-			if err != nil {
-				return nil, fmt.Errorf("slice element %d: %w", i, err)
-			}
-			elements[i] = elem
-		}
-
-		// Determine element type from first element (if any)
-		var elemType types.Type = types.NIL
-		if len(elements) > 0 {
-			switch runtime.KindOf(elements[0]) {
-			case runtime.KindInteger:
-				elemType = types.INTEGER
-			case runtime.KindFloat:
-				elemType = types.FLOAT
-			case runtime.KindString:
-				elemType = types.STRING
-			case runtime.KindBoolean:
-				elemType = types.BOOLEAN
-			}
-		} else {
-			// Empty array - try to infer from Go type
-			if v.Type().Elem().Kind() == reflect.Int64 {
-				elemType = types.INTEGER
-			}
-		}
-
-		return &ArrayValue{
-			ArrayType: &types.ArrayType{
-				ElementType: elemType,
-				LowBound:    nil, // Dynamic array
-				HighBound:   nil,
-			},
-			Elements: elements,
-		}, nil
-
+		return marshalSliceToDWS(v, path)
 	case reflect.Map:
-		// Convert Go map[string]T to DWScript record
-		if v.Type().Key().Kind() != reflect.String {
-			return nil, fmt.Errorf("only map[string]T is supported for marshaling")
-		}
-
-		fields := make(map[string]Value)
-		for _, key := range v.MapKeys() {
-			keyStr := key.String()
-			val, err := MarshalToDWS(v.MapIndex(key).Interface())
-			if err != nil {
-				return nil, fmt.Errorf("map field %s: %w", keyStr, err)
-			}
-			fields[keyStr] = val
-		}
-
-		return &RecordValue{
-			RecordType: nil, // Anonymous record
-			Fields:     fields,
-		}, nil
-
+		return marshalMapToDWS(v, path)
 	default:
 		return nil, fmt.Errorf("unsupported Go return type: %T", goValue)
 	}
+}
+
+func marshalSliceToDWS(v reflect.Value, path map[goContainer]bool) (Value, error) {
+	// Convert Go slice to DWScript array
+	elements := make([]Value, v.Len())
+	for i := 0; i < v.Len(); i++ {
+		elem, err := marshalToDWS(v.Index(i).Interface(), path)
+		if err != nil {
+			return nil, fmt.Errorf("slice element %d: %w", i, err)
+		}
+		elements[i] = elem
+	}
+
+	elemType := goElementType(v.Type().Elem(), map[reflect.Type]bool{v.Type(): true})
+	return &ArrayValue{ArrayType: types.NewDynamicArrayType(elemType), Elements: elements}, nil
+}
+
+// goElementType preserves the declared shape for SetLength, even when the
+// returned slice is empty. A dynamic map can contain mixed or recursively
+// declared slices, so stop at a Variant for unknown or repeated types.
+func goElementType(t reflect.Type, path map[reflect.Type]bool) types.Type {
+	if scalar := GoScalarType(t.Kind()); scalar != nil {
+		return scalar
+	}
+	if path[t] {
+		return types.VARIANT
+	}
+	path[t] = true
+	defer delete(path, t)
+	switch t.Kind() {
+	case reflect.Slice:
+		return types.NewDynamicArrayType(goElementType(t.Elem(), path))
+	case reflect.Map:
+		if t.Key().Kind() == reflect.String {
+			return &types.RecordType{MapElement: goElementType(t.Elem(), path)}
+		}
+	}
+	return types.VARIANT
+}
+
+func marshalMapToDWS(v reflect.Value, path map[goContainer]bool) (Value, error) {
+	// Convert Go map[string]T to DWScript record
+	if v.Type().Key().Kind() != reflect.String {
+		return nil, fmt.Errorf("only map[string]T is supported for marshaling")
+	}
+
+	fields := make(map[string]Value)
+	for _, key := range v.MapKeys() {
+		keyStr := key.String()
+		val, err := marshalToDWS(v.MapIndex(key).Interface(), path)
+		if err != nil {
+			return nil, fmt.Errorf("map field %s: %w", keyStr, err)
+		}
+		fields[keyStr] = val
+	}
+
+	return &RecordValue{
+		RecordType: nil, // Anonymous record
+		Fields:     fields,
+	}, nil
 }
 
 // UnmarshalFromGoPtr reads a value from a Go pointer and converts it back to DWScript.

@@ -473,6 +473,11 @@ func (e *Evaluator) VisitRecordLiteralExpression(node *ast.RecordLiteralExpressi
 		// The enclosing map or slice knows only the field value type.
 		// Each checked literal carries the names to actually initialize.
 		recordType = literal
+		// Array literals in the fields have their own checked types, even
+		// when this map is itself an element of an enclosing array.
+		previous := ctx.ArrayTypeContext()
+		ctx.SetArrayTypeContext(nil)
+		defer ctx.SetArrayTypeContext(previous)
 	case ctx.RecordTypeContext() != nil:
 		recordType = ctx.RecordTypeContext()
 		recordTypeName = recordType.Name

@@ -2,6 +2,7 @@ package interp
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/cwbudde/go-dws/internal/types"
@@ -203,7 +204,7 @@ func TestMarshalToDWS(t *testing.T) {
 			goValue: []string{},
 			expected: &ArrayValue{
 				ArrayType: &types.ArrayType{
-					ElementType: types.NIL, // Empty array
+					ElementType: types.STRING,
 					LowBound:    nil,
 					HighBound:   nil,
 				},
@@ -388,5 +389,56 @@ func TestMarshalRoundTrip(t *testing.T) {
 				t.Errorf("type mismatch: expected %s, got %s", tc.original.Type(), result.Type())
 			}
 		})
+	}
+}
+
+func TestExactGoDynamicMapCycles(t *testing.T) {
+	fields := map[string]any{}
+	fields["self"] = fields
+	items := make([]any, 1)
+	items[0] = items
+	for _, field := range []any{fields, items} {
+		if _, err := MarshalToDWS(map[string]any{"data": field}); err == nil || !strings.Contains(err.Error(), "cycle") {
+			t.Errorf("Go %T cycle: %v", field, err)
+		}
+	}
+
+	record := &RecordValue{Fields: map[string]Value{}}
+	record.Fields["self"] = record
+	array := &ArrayValue{}
+	array.Elements = []Value{BoxVariant(array)}
+	for _, field := range []Value{record, array} {
+		root := &RecordValue{Fields: map[string]Value{"data": field}}
+		if _, err := MarshalToGo(root, reflect.TypeFor[map[string]any](), nil); err == nil || !strings.Contains(err.Error(), "cycle") {
+			t.Errorf("DWScript %T cycle: %v", field, err)
+		}
+	}
+}
+
+func TestExactGoDynamicMapSharedValues(t *testing.T) {
+	shared := []any{int64(5), "abc"}
+	fields := map[string]any{"left": shared, "right": shared}
+	value, err := MarshalToDWS(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := value.(*RecordValue)
+	record.Fields["right"] = record.Fields["left"]
+	got, err := MarshalToGo(record, reflect.TypeOf(fields), nil)
+	if err != nil || !reflect.DeepEqual(got, fields) {
+		t.Fatalf("shared values: got %#v, %v", got, err)
+	}
+}
+
+func TestExactGoDynamicSliceMetadata(t *testing.T) {
+	type Recursive []Recursive
+	for _, slice := range []any{Recursive{}, []any{int64(1), true}} {
+		value, err := MarshalToDWS(slice)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := value.(*ArrayValue).ArrayType.ElementType; got != types.VARIANT {
+			t.Errorf("%T element = %v, want Variant", slice, got)
+		}
 	}
 }

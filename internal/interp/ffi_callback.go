@@ -3,8 +3,6 @@ package interp
 import (
 	"fmt"
 	"reflect"
-
-	"github.com/cwbudde/go-dws/internal/interp/runtime"
 )
 
 // callDWScriptFunction invokes a DWScript function from Go context.
@@ -29,12 +27,13 @@ import (
 //	ForEach([1, 2, 3], lambda(x: Integer) begin PrintLn(IntToStr(x)); end);
 func (i *Interpreter) callDWScriptFunction(
 	funcPtr *FunctionPointerValue,
-	goArgs []any,
+	goArgs []reflect.Value,
+	resultType reflect.Type,
 ) (any, error) {
 	// 1. Marshal Go arguments to DWScript values
 	dwsArgs := make([]Value, len(goArgs))
 	for idx, arg := range goArgs {
-		val, err := MarshalToDWS(arg)
+		val, err := MarshalToDWS(arg.Interface())
 		if err != nil {
 			return nil, fmt.Errorf("callback argument %d: %w", idx, err)
 		}
@@ -68,9 +67,13 @@ func (i *Interpreter) callDWScriptFunction(
 		return nil, fmt.Errorf("DWScript callback exception [%s]: %s", exceptionClass, exceptionMsg)
 	}
 
-	// 5. Marshal return value to Go
-	// The result is a DWScript Value; we need to convert it to a Go value
-	return marshalValueToGo(result)
+	if isError(result) {
+		return nil, fmt.Errorf("DWScript callback: %s", result.String())
+	}
+	if resultType == nil {
+		return nil, nil
+	}
+	return MarshalToGo(result, resultType, i)
 }
 
 // callDWScriptFunctionSafe is a wrapper around callDWScriptFunction with panic recovery.
@@ -79,7 +82,8 @@ func (i *Interpreter) callDWScriptFunction(
 // we catch it and convert to a Go error rather than crashing the Go program.
 func (i *Interpreter) callDWScriptFunctionSafe(
 	funcPtr *FunctionPointerValue,
-	goArgs []any,
+	goArgs []reflect.Value,
+	resultType reflect.Type,
 ) (result any, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -87,159 +91,32 @@ func (i *Interpreter) callDWScriptFunctionSafe(
 		}
 	}()
 
-	return i.callDWScriptFunction(funcPtr, goArgs)
+	return i.callDWScriptFunction(funcPtr, goArgs, resultType)
 }
 
-// marshalValueToGo converts a DWScript Value to a Go any value.
-// This is used for callback return values.
-//
-// Unlike MarshalToGo which requires a target type, this function
-// infers the Go type from the DWScript value type.
-func marshalValueToGo(val Value) (any, error) {
-	switch runtime.KindOf(val) {
-	case runtime.KindInteger:
-		return GoInt(val)
-	case runtime.KindFloat:
-		return GoFloat(val)
-	case runtime.KindString:
-		return GoString(val)
-	case runtime.KindBoolean:
-		return GoBool(val)
-	case runtime.KindNil:
-		return nil, nil
-	case runtime.KindArray:
-		// Convert array to []any
-		arrayVal, ok := val.(*ArrayValue)
-		if !ok {
-			return nil, fmt.Errorf("expected ArrayValue, got %T", val)
-		}
-
-		result := make([]any, len(arrayVal.Elements))
-		for i, elem := range arrayVal.Elements {
-			goElem, err := marshalValueToGo(elem)
-			if err != nil {
-				return nil, fmt.Errorf("array element %d: %w", i, err)
-			}
-			result[i] = goElem
-		}
-		return result, nil
-
-	case runtime.KindRecord:
-		// Convert record to map[string]any
-		recordVal, ok := val.(*RecordValue)
-		if !ok {
-			return nil, fmt.Errorf("expected RecordValue, got %T", val)
-		}
-
-		result := make(map[string]any)
-		for key, fieldVal := range recordVal.Fields {
-			goField, err := marshalValueToGo(fieldVal)
-			if err != nil {
-				return nil, fmt.Errorf("record field %s: %w", key, err)
-			}
-			result[key] = goField
-		}
-		return result, nil
-
-	default:
-		return nil, fmt.Errorf("unsupported DWScript type for callback return: %s", val.Type())
+// createGoFunctionWrapper binds callback arguments and results to the declared
+// Go signature, with a trailing error for callbacks that can report failures.
+func createGoFunctionWrapper(funcPtr *FunctionPointerValue, targetType reflect.Type, interp *Interpreter) any {
+	n := targetType.NumOut()
+	hasError := n > 0 && targetType.Out(n-1).Implements(reflect.TypeFor[error]())
+	var resultType reflect.Type
+	if n == 2 || (n == 1 && !hasError) {
+		resultType = targetType.Out(0)
 	}
-}
-
-// createGoFunctionWrapper creates a Go function that calls back into DWScript.
-//
-// This function uses reflection to create a Go function value with the correct
-// signature that wraps a DWScript function pointer. When the Go function is called,
-// it marshals the arguments to DWScript, calls the DWScript function, and returns
-// the result.
-//
-// Parameters:
-//   - funcPtr: The DWScript function pointer to wrap
-//   - targetType: The Go function type to create (e.g., func(int64) int64)
-//   - interp: The interpreter instance for executing the callback
-//
-// Returns:
-//   - A Go function value that can be passed to Go functions expecting callbacks
-//
-// Example:
-//
-//	// DWScript function pointer: lambda(x: Integer): Integer
-//	// Target type: func(int64) int64
-//	// Returns: Go function that calls the lambda
-func createGoFunctionWrapper(
-	funcPtr *FunctionPointerValue,
-	targetType reflect.Type,
-	interp *Interpreter,
-) any {
-	// Validate that targetType is a function
-	if targetType.Kind() != reflect.Func {
-		panic(fmt.Sprintf("createGoFunctionWrapper: targetType must be a function, got %s", targetType.Kind()))
-	}
-
-	// Use reflection to create a function with the correct signature
-	fn := reflect.MakeFunc(targetType, func(args []reflect.Value) []reflect.Value {
-		// Convert reflect.Value arguments to []any for marshaling
-		goArgs := make([]any, len(args))
-		for i, arg := range args {
-			goArgs[i] = arg.Interface()
-		}
-
-		// Call DWScript function with panic recovery
-		result, err := interp.callDWScriptFunctionSafe(funcPtr, goArgs)
-
-		// Handle error according to Go function signature
-		if err != nil {
-			// Check if function returns error as last return value
-			numOut := targetType.NumOut()
-			if numOut >= 2 {
-				lastOut := targetType.Out(numOut - 1)
-				errorType := reflect.TypeOf((*error)(nil)).Elem()
-				if lastOut.Implements(errorType) {
-					// Function signature includes error return: (T, error) or just (error)
-					if numOut == 2 {
-						// (T, error) - return zero value and error
-						return []reflect.Value{
-							reflect.Zero(targetType.Out(0)),
-							reflect.ValueOf(err),
-						}
-					} else {
-						// Just (error)
-						return []reflect.Value{reflect.ValueOf(err)}
-					}
-				}
-			}
-
-			// No error return in signature - panic (Go convention)
+	return reflect.MakeFunc(targetType, func(args []reflect.Value) []reflect.Value {
+		result, err := interp.callDWScriptFunctionSafe(funcPtr, args, resultType)
+		if err != nil && !hasError {
 			panic(fmt.Sprintf("callback error: %v", err))
 		}
-
-		// Marshal result(s) based on function signature
-		numOut := targetType.NumOut()
-
-		if numOut == 0 {
-			// Procedure (no return value)
-			return []reflect.Value{}
+		results := make([]reflect.Value, n)
+		for i := range results {
+			results[i] = reflect.Zero(targetType.Out(i))
 		}
-
-		// Check if last return is error type
-		hasErrorReturn := false
-		if numOut >= 2 {
-			lastOut := targetType.Out(numOut - 1)
-			errorType := reflect.TypeOf((*error)(nil)).Elem()
-			hasErrorReturn = lastOut.Implements(errorType)
+		if err != nil {
+			results[n-1] = reflect.ValueOf(err)
+		} else if resultType != nil {
+			results[0] = reflect.ValueOf(result)
 		}
-
-		if hasErrorReturn {
-			// Function returns (T, error)
-			return []reflect.Value{
-				reflect.ValueOf(result),
-				reflect.Zero(targetType.Out(1)), // nil error
-			}
-		}
-
-		// Function returns single value
-		return []reflect.Value{reflect.ValueOf(result)}
-	})
-
-	return fn.Interface()
+		return results
+	}).Interface()
 }

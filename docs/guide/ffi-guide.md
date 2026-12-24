@@ -54,6 +54,7 @@ Recompile if you intend to change how a call resolves.
 | `[]int64` | `array of Integer` | `func(arr []int64)` |
 | `[]string` | `array of String` | `func(arr []string)` |
 | `map[string]T` | Record with fields of type `T` | `func() map[string]int64` |
+| `map[string]any` | Record with mixed fields | `func(config map[string]any) string` |
 | `error` | Exception (EHost) | `func() (T, error)` |
 
 ## Examples
@@ -325,20 +326,21 @@ engine.RegisterFunction("F1", ...)
 
 ## Common Patterns
 
-### Factory Function
+### Mixed record fields
 
 ```go
-engine.RegisterFunction("NewCounter", func(start int64) map[string]interface{} {
-    count := start
-    return map[string]interface{}{
-        "value": count,
-        "increment": func() int64 {
-            count++
-            return count
-        },
-    }
+engine.RegisterFunction("Describe", func(config map[string]any) string {
+    return fmt.Sprintf("%v on port %v", config["host"], config["port"])
 })
 ```
+
+```pascal
+PrintLn(Describe((host:'localhost'; port:8080)));  // localhost on port 8080
+```
+
+In this example, Go receives a `string` and an `int64`. A returned
+`map[string]any` can also contain mixed values. See the
+[collection type mappings](ffi.md#collection-types) for nested values.
 
 ### Builder Pattern
 
@@ -396,8 +398,8 @@ panic(42)                             // → EHost: panic: 42
 ## Limitations
 
 - No support for Go channels (use callbacks or polling)
-- No support for Go interfaces (use concrete types)
-- No support for Go generics (use `interface{}` or specific types)
+- Use concrete parameter types, with `map[string]any` for mixed records.
+- Register functions with supported concrete input and result types.
 
 ## See Also
 

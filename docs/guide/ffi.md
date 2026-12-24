@@ -88,12 +88,36 @@ The FFI automatically converts between Go and DWScript types:
 | `string` | `String` | Direct string mapping |
 | `bool` | `Boolean` | Direct boolean mapping |
 
+Named Go types keep their declared type when values enter Go. For example,
+the compiler sees an `Integer` parameter here, and Go receives a `Units`
+value. The same rule applies to slice elements, map keys and values,
+variadic arguments, writable parameters and callback results.
+
+```go
+type Units int64
+
+engine.RegisterFunction("AddUnit", func(n Units) Units { return n + 1 })
+```
+
+```pascal
+PrintLn(AddUnit(5));  // 6
+```
+
 ### Collection Types
 
 | Go Type | DWScript Type | Notes |
 |---------|---------------|-------|
 | `[]T` | `array of T` | Dynamic arrays, element type must be supported |
 | `map[string]T` | `record` | String-keyed maps become records |
+| `map[string]any` | Record with dynamic fields | Accepts mixed values in both directions |
+
+Use a typed map when every field has the same type. With `map[string]any`,
+Go receives script integers as `int64`, floats as `float64`, strings as
+`string`, booleans as `bool` and nil as `nil`. Arrays become `[]any` and
+records become `map[string]any` recursively. On the way back, the engine
+converts each field according to its actual Go value. An unsupported
+dynamic value or a circular reference produces a conversion error at
+runtime. Two fields may refer to the same array or record.
 
 ### Supported Pointer Types (Var Parameters)
 
@@ -108,14 +132,15 @@ See [Var Parameters](#var-parameters-by-reference) for details.
 
 ### Unsupported Types
 
-The following Go types are not currently supported:
+Registration checks the declared types, including collection elements
+and callback signatures. It rejects the following types.
+
 - Complex numbers (`complex64`, `complex128`)
 - Channels (`chan T`)
-- Functions (`func`)
-- Interfaces (except `error`)
-- Pointers to unsupported types (e.g., `*struct`)
-- Structs (use maps or slices instead)
-- Custom types
+- Function results that return another Go function
+- Arbitrary interface parameters outside the dynamic map case
+- Pointer results and pointers to unsupported types
+- Structs as data values
 
 ## Function Signatures
 
@@ -348,15 +373,15 @@ if FileExists('config.txt') then
 ```go
 import "encoding/json"
 
-engine.RegisterFunction("ParseJSON", func(jsonStr string) (map[string]interface{}, error) {
-    var data map[string]interface{}
+engine.RegisterFunction("ParseJSON", func(jsonStr string) (map[string]any, error) {
+    var data map[string]any
     err := json.Unmarshal([]byte(jsonStr), &data)
     return data, err
 })
 
-engine.RegisterFunction("ToJSON", func(data map[string]interface{}) (string, error) {
+engine.RegisterFunction("ToJSON", func(data map[string]any) (string, error) {
     jsonBytes, err := json.Marshal(data)
-    return string(jsonBytes), nil
+    return string(jsonBytes), err
 })
 ```
 
@@ -364,15 +389,9 @@ DWScript usage:
 
 ```pascal
 var user := ParseJSON('{"name": "Alice", "age": 30}');
-PrintLn('Name: ' + user['name']);
-PrintLn('Age: ' + IntToStr(user['age']));
-
-var person := record
-    name: 'Bob';
-    age: 25;
-end;
-var json := ToJSON(person);
-PrintLn(json);
+PrintLn(user.name);
+PrintLn(ToJSON(user));
+PrintLn(ToJSON((name:'Bob'; age:25)));
 ```
 
 ## Advanced Features
@@ -402,25 +421,18 @@ PrintLn(IntToStr(total)); // Output: 15
 Use DWScript records as map parameters:
 
 ```go
-engine.RegisterFunction("ProcessConfig", func(config map[string]interface{}) string {
-    debug := config["debug"].(bool)
-    port := int(config["port"].(float64)) // JSON numbers come as float64
-
-    if debug {
-        return fmt.Sprintf("Debug mode enabled on port %d", port)
+engine.RegisterFunction("ProcessConfig", func(config map[string]any) (string, error) {
+    debug, hasDebug := config["debug"].(bool)
+    port, hasPort := config["port"].(int64)
+    if !hasDebug || !hasPort {
+        return "", fmt.Errorf("expected a Boolean debug flag and an Integer port")
     }
-    return fmt.Sprintf("Production mode on port %d", port)
+    return fmt.Sprintf("port=%d debug=%t", port, debug), nil
 })
 ```
 
 ```pascal
-var config := record
-    debug: true;
-    port: 8080;
-end;
-
-var status := ProcessConfig(config);
-PrintLn(status);
+PrintLn(ProcessConfig((debug:true; port:8080)));  // port=8080 debug=true
 ```
 
 ### Var Parameters (By-Reference)
@@ -911,7 +923,7 @@ func ProcessData(data interface{}) interface{}
 
 ### Current Limitations
 
-1. **Limited type support**: Structs, interfaces (except `error` results), channels, unsigned integers and complex numbers are not supported as parameter or result types
+1. **Type support** follows the [mapping table](#type-mapping). Use `map[string]any` for mixed fields and `error` for host failures.
 2. **Synchronous callbacks only**: Callback isolation is not guaranteed when Go retains a callback after the host call or invokes it from another goroutine; see [Synchronous script callbacks](#synchronous-script-callbacks)
 3. **No method calls on Go objects**: Scripts cannot hold a Go object and call its methods; [register each method](#registering-go-methods) as a function instead
 

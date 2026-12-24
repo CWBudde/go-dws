@@ -1956,6 +1956,28 @@ checking. The focused tests, phase checks, full race suite, vet and
 changed-code lint passed. Both fixture runners retained the same failing
 names, with 1,793 of 1,795 scored fixtures passing in scope.
 
+## 2026-12-24 — Exact Go types and mixed maps (PLAN 8.5)
+
+[PR #504](https://github.com/CWBudde/go-dws/pull/504) fixes a reflection
+panic when a host function expected `type Units int64` and received a plain
+`int64`. `TestExactGoTypes` verifies that the argument is `Units(5)` and
+the script prints `6`. It also covers typed keys, collections, pointers,
+callbacks and variadics. `TestExactGoCallbackErrors` checks how failures
+reach Go. `TestExactGoRejectUnsupported` verifies failed registrations
+leave the name available.
+
+`TestExactGoDynamicMap` and `TestExactGoDynamicMapErrors` cover mixed
+records in both directions, including nil entries, nested literals and
+Variant values. `TestExactGoDynamicMapCycles` rejects circular references
+and `TestExactGoDynamicMapSharedValues` accepts shared fields.
+`TestExactGoEmptySliceGrowth` and `TestExactGoDynamicSliceMetadata`
+cover scalar and nested element types when a returned slice grows.
+
+The [guide examples](../guide/ffi.md#type-mapping) ran with default
+checking, including a JSON round trip. Phase tests, the full race suite,
+changed-code lint and vet passed. The CLI and Go fixture runs retained
+the same failing names and 1,793 of 1,795 scored passes in scope.
+
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 
 The [unit job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)

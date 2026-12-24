@@ -112,12 +112,11 @@ type referenceArg interface {
 //	var sum := Add(40, 2);
 //	var scores := GetScores();
 func (e *Engine) RegisterFunction(name string, fn any) error {
-	if fn == nil {
-		return fmt.Errorf("cannot register nil function")
-	}
-
 	// Use reflection to analyze the function
 	fnValue := reflect.ValueOf(fn)
+	if !fnValue.IsValid() || (fnValue.Kind() == reflect.Func && fnValue.IsNil()) {
+		return fmt.Errorf("cannot register nil function")
+	}
 	fnType := fnValue.Type()
 
 	// Validate it's actually a function
@@ -126,7 +125,7 @@ func (e *Engine) RegisterFunction(name string, fn any) error {
 	}
 
 	// Detect the signature
-	sig, err := detectSignature(name, fnType, make(map[reflect.Type]bool))
+	sig, err := detectSignature(name, fnType, make(map[reflect.Type]bool), false)
 	if err != nil {
 		return fmt.Errorf("invalid function signature for %s: %w", name, err)
 	}
@@ -399,20 +398,23 @@ func hostTypeName(t types.Type) string {
 
 // detectSignature builds the same typed signature for a host function and
 // for a callback. A trailing error is the exception channel in both directions.
-func detectSignature(name string, fn reflect.Type, path map[reflect.Type]bool) (*types.FunctionType, error) {
+func detectSignature(name string, fn reflect.Type, path map[reflect.Type]bool, callback bool) (*types.FunctionType, error) {
 	sig := types.NewFunctionType(make([]types.Type, fn.NumIn()), types.VOID)
 	sig.Name = name
 	for i := range fn.NumIn() {
 		param := fn.In(i)
-		t, err := goTypeToDWS(param, path)
+		// Only fixed host arguments can be writable. Their contents must
+		// also marshal back into the script after the call.
+		if !callback && param.Kind() == reflect.Pointer {
+			sig.VarParams[i] = true
+			sig.ParamNames[i] = fmt.Sprintf("arg%d", i)
+			param = param.Elem()
+		}
+		t, err := goTypeToDWS(param, path, !callback && !sig.VarParams[i])
 		if err != nil {
 			return nil, fmt.Errorf("parameter %d: %w", i, err)
 		}
 		sig.Parameters[i] = t
-		sig.VarParams[i] = param.Kind() == reflect.Pointer
-		if sig.VarParams[i] {
-			sig.ParamNames[i] = fmt.Sprintf("arg%d", i)
-		}
 	}
 	if fn.IsVariadic() {
 		tail, ok := sig.Parameters[fn.NumIn()-1].(*types.ArrayType)
@@ -422,44 +424,53 @@ func detectSignature(name string, fn reflect.Type, path map[reflect.Type]bool) (
 		sig.IsVariadic = true
 		sig.VariadicType = tail.ElementType
 	}
+	result, err := hostResultType(fn, path, callback)
+	if err != nil {
+		return nil, err
+	}
+	sig.ReturnType = result
+	return sig, nil
+}
+
+func hostResultType(fn reflect.Type, path map[reflect.Type]bool, callback bool) (types.Type, error) {
 	n := fn.NumOut()
 	if n > 2 {
 		return nil, fmt.Errorf("functions can return at most 2 values (result, error)")
 	}
 	if n > 0 && fn.Out(n-1).Implements(reflect.TypeFor[error]()) {
+		if callback && !reflect.TypeFor[error]().AssignableTo(fn.Out(n-1)) {
+			return nil, fmt.Errorf("callback error result must accept error, got %s", fn.Out(n-1))
+		}
 		n--
 	}
 	if n == 2 {
 		return nil, fmt.Errorf("second return value must be error type")
 	}
 	if n == 1 {
-		t, err := goTypeToDWS(fn.Out(0), path)
+		t, err := goTypeToDWS(fn.Out(0), path, callback)
 		if err != nil {
 			return nil, fmt.Errorf("return type: %w", err)
 		}
-		sig.ReturnType = t
+		return t, nil
 	}
-	return sig, nil
+	return types.VOID, nil
 }
 
-func goTypeToDWS(t reflect.Type, path map[reflect.Type]bool) (types.Type, error) {
+// goTypeToDWS validates each nested type in its direction of travel.
+// Only script-to-Go conversions can construct Go callbacks.
+func goTypeToDWS(t reflect.Type, path map[reflect.Type]bool, toGo bool) (types.Type, error) {
 	// A named callback or container may refer back to itself.
 	if path[t] {
-		return types.VARIANT, nil
+		return nil, fmt.Errorf("unsupported recursive Go type: %s", t)
 	}
 	path[t] = true
 	defer delete(path, t)
+	if scalar := interp.GoScalarType(t.Kind()); scalar != nil {
+		return scalar, nil
+	}
 	switch t.Kind() {
-	case reflect.Int, reflect.Int64, reflect.Int32, reflect.Int16, reflect.Int8:
-		return types.INTEGER, nil
-	case reflect.Float64, reflect.Float32:
-		return types.FLOAT, nil
-	case reflect.String:
-		return types.STRING, nil
-	case reflect.Bool:
-		return types.BOOLEAN, nil
 	case reflect.Slice:
-		elem, err := goTypeToDWS(t.Elem(), path)
+		elem, err := goTypeToDWS(t.Elem(), path, toGo)
 		if err != nil {
 			return nil, fmt.Errorf("slice element: %w", err)
 		}
@@ -468,21 +479,21 @@ func goTypeToDWS(t reflect.Type, path map[reflect.Type]bool) (types.Type, error)
 		if t.Key().Kind() != reflect.String {
 			return nil, fmt.Errorf("only map[string]T is supported, got %s", t)
 		}
-		elem, err := goTypeToDWS(t.Elem(), path)
-		if err != nil { // Registration historically accepts opaque map values.
-			elem = types.VARIANT
+		if t.Elem().Kind() == reflect.Interface && t.Elem().NumMethod() == 0 {
+			return &types.RecordType{MapElement: types.VARIANT}, nil
+		}
+		elem, err := goTypeToDWS(t.Elem(), path, toGo)
+		if err != nil {
+			return nil, fmt.Errorf("map element: %w", err)
 		}
 		return &types.RecordType{MapElement: elem}, nil
-	case reflect.Pointer:
-		elem, err := goTypeToDWS(t.Elem(), path)
-		if err != nil {
-			return nil, fmt.Errorf("pointer element: %w", err)
-		}
-		return elem, nil
 	case reflect.Func:
-		sig, err := detectSignature("", t, path)
-		if err != nil { // Leave opaque callbacks to the existing marshaler.
-			return types.VARIANT, nil
+		if !toGo {
+			return nil, fmt.Errorf("unsupported Go type: %s", t)
+		}
+		sig, err := detectSignature("", t, path, true)
+		if err != nil {
+			return nil, fmt.Errorf("callback: %w", err)
 		}
 		return types.FunctionPointerFromFunctionType(sig), nil
 	default:
