@@ -207,6 +207,9 @@ Run `go test -count=1 ./internal/interp/... ./internal/builtins ./internal/jsonv
 
 ## 6. Types, units and generics
 
+[Type and generic fixes and regression results](docs/history/progress-log-2026-12.md#2026-12-24--critical-type-and-generic-fixes)
+cover 6.1, 6.2, 6.4 and 6.5 ([#482](https://github.com/CWBudde/go-dws/pull/482)).
+
 ### Writable arguments and unit contracts
 
 - [x] 6.1 **P0 · R3 · Check writable storage compatibility.** In
