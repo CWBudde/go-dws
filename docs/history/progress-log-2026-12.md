@@ -1814,3 +1814,35 @@ Changed-code lint reported no issues. Both fixture runners retained the same fai
 names. The Go harness passed 1,793 of 2,014 scored cases overall. The in-scope CLI
 passed 1,793 of 1,795, with only `SimpleScripts/for_in_str` and `for_in_str2` failing.
 No baseline changed.
+
+## 2026-12-24 — Critical type and generic fixes
+
+- **6.1** `TestWritableArgumentCompatibility` reproduced an Integer changing from
+  7 to 1.5 through a Float `var` parameter. Checked calls now reject that conversion
+  before execution. Value widening still works. For writable overloads a Base slot
+  holding a Child selects the Base overload, and a nil Child slot selects Child.
+- **6.2** `TestEngine_UnitSignatureMismatch` reproduced a unit accepting a constant
+  through a value declaration backed by a writable implementation. Matching checks
+  parameter modes in both directions, parameter order and resolved types including
+  the result. `TestEngine_UnitSignatureOverloads` runs reordered overloads with aliases.
+- **6.4** `TestGenericSubstitution` reproduced `o.T` returning the value of
+  `o.Integer` (12 instead of 7). The clone pass respects selectors, declaration
+  names and local bindings. `TestMonomorphize_BoundTypeParameters` checks both
+  Integer and String specializations against an unchanged template and method.
+- **6.5** `TestCompile_ExpandingGeneric` timed out after five seconds before the fix.
+  A field `Next: TG<TG<T>>` in `TG<T>` now reports `E_GENERICS_LIMIT` at line 2,
+  column 9 in the regression, with type checking on or off. Self-references and
+  finite nesting compile. `TestMonomorphize_Budgets` runs small limits in a
+  separate process under the same deadline.
+
+Instrumenting the original specialization pass across the 23 GenericsPass programs
+showed per-program maxima of one active expansion, three unique specializations
+and 39 bytes of normalized keys. The limits of 32 active expansions, 1,024 unique
+specializations and 1 MiB of cumulative key bytes leave room for larger applications.
+The depth bound catches growing dependency chains, the count bounds independent
+branches and the byte budget catches rapidly growing type names. Cache hits are free.
+
+Both fixture runners retained the same failing names as the base commit `24a4ba00`.
+The Go harness recorded 1,793 passes, 221 failures and 27 skips across all categories.
+The in-scope CLI passed 1,793 of 1,795 scored fixtures. Only `SimpleScripts/for_in_str`
+and `SimpleScripts/for_in_str2` failed in scope. No fixture baseline changed.

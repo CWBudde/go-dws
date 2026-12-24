@@ -209,12 +209,12 @@ Run `go test -count=1 ./internal/interp/... ./internal/builtins ./internal/jsonv
 
 ### Writable arguments and unit contracts
 
-- [ ] 6.1 **P0 · R3 · Check writable storage compatibility.** In
+- [x] 6.1 **P0 · R3 · Check writable storage compatibility.** In
   `internal/semantic/{analyze_function_calls,var_arguments}.go`, reject passing an Integer
   variable to `P(var v: Float)` before execution. Keep ordinary value widening valid. Test
   variants, aliases, class hierarchies, array elements, methods, overloaded calls and delegates.
   Assert that a rejected call cannot change the caller's value or runtime type.
-- [ ] 6.2 **P0 · R4 · Validate complete unit signatures.** In
+- [x] 6.2 **P0 · R4 · Validate complete unit signatures.** In
   `internal/semantic/unit_analyzer.go`, compare parameter modes alongside resolved types,
   parameter order and result types. An interface declaring `P(x: Integer)` and implementation
   declaring `P(var x: Integer)` must fail even when the caller passes a variable. Pin the
@@ -226,12 +226,12 @@ Run `go test -count=1 ./internal/interp/... ./internal/builtins ./internal/jsonv
 
 ### Generic specialization
 
-- [ ] 6.4 **P0 · R5 · Substitute only bound type parameters.** In
+- [x] 6.4 **P0 · R5 · Substitute only bound type parameters.** In
   `internal/generics/clone.go`, distinguish type references from fields, locals, method names
   and qualified identifiers. For `TBox<Integer>` accessing `o.T` with `o.T=7` and
   `o.Integer=12`, require 7. Cover nested scopes, case variants and out-of-line methods.
   Verify that a second specialization leaves the original template unchanged.
-- [ ] 6.5 **P0 · R11 · Bound expanding specializations.** In
+- [x] 6.5 **P0 · R11 · Bound expanding specializations.** In
   `internal/generics/monomorph.go`, distinguish repeated keys from continually growing type
   arguments such as `TG<T>` containing `TG<TG<T>>`. Choose and document depth and total-work
   bounds using valid corpus measurements. Exercise small test limits in a bounded subprocess.
