@@ -348,7 +348,7 @@ Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./p
   metadata, shared host state and fresh unit variables after success and failure.
   [#500](https://github.com/CWBudde/go-dws/pull/500)
 
-### Typed host calls
+### Typed host calls — ✅ DONE (2026-12-24)
 
 - [x] 8.4 **P1 · Resolve registered functions during compilation.** Checked scripts and units
   resolve case-insensitive Go calls, methods, callbacks, typed maps, writable parameters
@@ -373,10 +373,10 @@ Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./p
   callback examples use distinct local names and pass with default checking.
   Their exact output and the unchecked error tests are unchanged.
   [#509](https://github.com/CWBudde/go-dws/pull/509)
-- [ ] 8.15 **P3 · Verify parameterless host calls.** Compare `PrintLn(HostFn)` and
-  `PrintLn(HostFn())` with equivalent script functions. The checked host call currently
-  requires parentheses. Specify the supported syntax and cover ambiguous names and
-  callback references before extending implicit calls.
+- [x] 8.15 **P3 · Verify parameterless host calls.** Checked Go calls require
+  parentheses. Tests cover both script call forms, name collisions, rejected host
+  references and [script callbacks](docs/guide/ffi.md#parameterless-calls-and-callbacks).
+  [#510](https://github.com/CWBudde/go-dws/pull/510)
 
 ### Output, platform and documentation
 

@@ -4,7 +4,9 @@ The Foreign Function Interface (FFI) enables DWScript scripts to call Go functio
 
 ## Overview
 
-FFI works by registering Go functions with the DWScript engine. Once registered, these functions can be called from DWScript scripts just like regular DWScript functions. The engine automatically handles type conversion between Go and DWScript types, as well as error propagation.
+Register Go functions with the DWScript engine before compiling a script.
+The engine checks calls against the registered signatures, converts values
+between Go and DWScript types and propagates Go errors as exceptions.
 
 ## Basic Usage
 
@@ -65,7 +67,7 @@ engine.RegisterFunction("ReadFile", func(filename string) (string, error) {
 
 ### Calling from DWScript
 
-Once registered, functions can be called like any DWScript function:
+Call a registered Go function by name with its arguments in parentheses.
 
 ```pascal
 var sum := Add(40, 2);
@@ -74,6 +76,37 @@ PrintLn(IntToStr(sum)); // Output: 42
 var content := ReadFile('example.txt');
 PrintLn(content);
 ```
+
+### Parameterless calls and callbacks
+
+With default type checking, keep the parentheses on a call to a
+registered Go function, even when it takes no arguments. Suppose the
+engine registers `HostFn` as `func() int64` and `Apply` as
+`func(f func() int64) int64`, where `Apply` calls `f` once.
+
+```pascal
+function Wrap: Integer;
+begin
+    Result := HostFn();
+end;
+
+PrintLn(HostFn());
+PrintLn(Wrap);
+PrintLn(Wrap());
+PrintLn(Apply(@Wrap));
+```
+
+Each `PrintLn` calls Go's `HostFn` once. The script function `Wrap` supports
+both call forms. Pass `@Wrap` to supply a callback that calls Go when
+`Apply` invokes it. Registration alone does not make `HostFn` a script
+variable or function reference. Both `PrintLn(HostFn)` and
+`Apply(@HostFn)` fail during compilation.
+
+Script functions and variables take precedence, regardless of case. If
+the script declares a parameterless function named `hostfn`, both `HostFn`
+and `HostFn()` in `PrintLn` call that script function. If it declares an
+integer variable named `hostfn`, `PrintLn(HostFn)` prints its value and
+`HostFn()` fails type checking.
 
 ## Type Mapping
 

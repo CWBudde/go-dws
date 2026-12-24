@@ -31,6 +31,44 @@ func TestTypedHostDefaultEngine(t *testing.T) {
 	}
 }
 
+func TestTypedHostParameterlessCalls(t *testing.T) {
+	for _, tc := range []struct {
+		name, source, output, compileErr string
+		hostCalls, applyCalls            int
+	}{
+		{"script calls", `function ScriptFn: Integer; begin Result:=42; end;
+			PrintLn(ScriptFn); PrintLn(ScriptFn());`, "42\n42\n", "", 0, 0},
+		{"host call", `PrintLn(HostFn());`, "42\n", "", 1, 0},
+		{"bare host", `PrintLn(HostFn);`, "", `Unknown name "HostFn"`, 0, 0},
+		{"script shadows host", `function hOSTfn: Integer; begin Result:=7; end;
+			PrintLn(HostFn); PrintLn(HostFn());`, "7\n7\n", "", 0, 0},
+		{"variable shadows host", `var hOSTfn:=7; PrintLn(HostFn);`, "7\n", "", 0, 0},
+		{"variable is not callable", `var hOSTfn:=HostFn(); PrintLn(HostFn());`, "", "is not a function", 0, 0},
+		{"script wrapper reference", `function Wrap: Integer; begin Result:=HostFn(); end;
+			PrintLn(HostApply(@Wrap));`, "42\n", "", 1, 1},
+		{"host reference", `PrintLn(HostApply(@HostFn));`, "", `Unknown name "HostFn"`, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			hostCalls, applyCalls := 0, 0
+			engine := typedHostEngine(t, map[string]any{
+				"HostFn":    func() int64 { hostCalls++; return 42 },
+				"HostApply": func(f func() int64) int64 { applyCalls++; return f() },
+			})
+			result, err := engine.Eval(tc.source)
+			if tc.compileErr != "" {
+				if _, ok := err.(*CompileError); !ok || !strings.Contains(err.Error(), tc.compileErr) {
+					t.Errorf("want compile error containing %q, got %v", tc.compileErr, err)
+				}
+			} else if err != nil || !result.Success || result.Output != tc.output {
+				t.Errorf("Eval = %+v, %v, want %q", result, err, tc.output)
+			}
+			if hostCalls != tc.hostCalls || applyCalls != tc.applyCalls {
+				t.Errorf("HostFn and HostApply calls = %d, %d, want %d, %d", hostCalls, applyCalls, tc.hostCalls, tc.applyCalls)
+			}
+		})
+	}
+}
+
 func TestTypedHostCalls(t *testing.T) {
 	engine, err := New(WithOutput(nil))
 	if err != nil {

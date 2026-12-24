@@ -2043,6 +2043,20 @@ and `TestFFICallbacksWithErrors` still exercise unchecked execution.
 Both race suites, lint and vet passed. The CLI and Go fixture runs matched
 the merged baseline, including 1,793 of 1,795 scored passes in scope.
 
+## 2026-12-24 — Parameterless host calls (PLAN 8.15)
+
+[PR #510](https://github.com/CWBudde/go-dws/pull/510) documents the existing
+checked syntax. `TestTypedHostParameterlessCalls` verifies that `HostFn()`
+calls Go once. A bare name or direct callback reference to the registered
+function fails compilation before Go runs. Parameterless script functions
+accept either spelling in `PrintLn`. The tests also check same-name script
+functions and variables with different capitalization.
+
+The [wrapper example](../guide/ffi.md#parameterless-calls-and-callbacks)
+ran with four calls to `HostFn` and one to `Apply`. The phase and full race
+tests, lint and vet passed. The CLI and Go fixture runs retained the same
+failing names and 1,793 of 1,795 scored passes in scope.
+
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 
 The [unit job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)
