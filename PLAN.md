@@ -369,11 +369,10 @@ Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./p
   original Go type and message and let unrelated exceptions propagate. The file
   operations test and eight guide examples passed with default checking.
   [#507](https://github.com/CWBudde/go-dws/pull/507)
-- [ ] 8.14 **P3 · Check legacy FFI examples for name collisions.** With type checking
-  enabled, `isEven` shadows `IsEven` in `testdata/ffi/basic_ffi.dws`, and
-  `TestFFIMethodsWithCallbacks` declares both `greaterThanThree` and `GreaterThanThree`.
-  Use distinct variable names and verify the same output with default checking.
-  Preserve the tests that intentionally exercise unchecked runtime errors.
+- [x] 8.14 **P3 · Check legacy FFI examples for name collisions.** The basic and
+  callback examples use distinct local names and pass with default checking.
+  Their exact output and the unchecked error tests are unchanged.
+  [#509](https://github.com/CWBudde/go-dws/pull/509)
 - [ ] 8.15 **P3 · Verify parameterless host calls.** Compare `PrintLn(HostFn)` and
   `PrintLn(HostFn())` with equivalent script functions. The checked host call currently
   requires parentheses. Specify the supported syntax and cover ambiguous names and
