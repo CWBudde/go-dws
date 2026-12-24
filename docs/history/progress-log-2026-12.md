@@ -2057,6 +2057,25 @@ ran with four calls to `HostFn` and one to `Apply`. The phase and full race
 tests, lint and vet passed. The CLI and Go fixture runs retained the same
 failing names and 1,793 of 1,795 scored passes in scope.
 
+## 2026-12-24 — Per-run output (PLAN 8.8)
+
+Before [PR #511](https://github.com/CWBudde/go-dws/pull/511), printing
+`1` then `2` into a buffer starting with `prefix:` returned `prefix:12`
+on the second call. The buffer still holds `prefix:12`, while the results
+now contain `1` and `2` separately. `TestEngine_OutputPerRun` checks
+`Run` and `Eval` with both engines and all five
+[output settings](../guide/ffi.md#output-from-separate-evaluations).
+`TestEngine_OutputExcludesHostWrites` distinguishes script output from
+direct host writes to the same buffer.
+
+`TestEngine_OutputUnitFailure` verifies partial output on initialization
+and finalization errors. `TestEngine_OutputBeforeExecution` checks that
+compilation and invalid program errors leave the writer untouched.
+Both README examples and the basic, repeated-run and host function GoDoc
+examples printed the expected text. The phase and full race tests, lint
+and vet passed. The CLI and Go fixture runs retained the same failing
+names and 1,793 of 1,795 scored passes in scope.
+
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 
 The [unit job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)

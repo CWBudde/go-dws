@@ -380,11 +380,11 @@ Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./p
 
 ### Output, platform and documentation
 
-- [ ] 8.8 **P2 · Specify per-run output.** Reconcile `pkg/dwscript/{options,dwscript,doc}.go`
-  and examples. Decide and document default stdout forwarding, capture with nil and external
-  writers and partial output on error. Test Run and Eval with default settings, a prefilled
-  buffer, repeated prints of 1 then 2, and a non-buffer writer. A captured second result must
-  never include earlier output or pre-existing bytes. Preserve caller-owned writer contents.
+- [x] 8.8 **P2 · Specify per-run output.** `Run` and `Eval` capture this run's script
+  output with nil or a `*bytes.Buffer`, including partial output on runtime errors.
+  Caller buffers retain prior contents. Standard output and other writers forward
+  without capture. [Output settings](docs/guide/ffi.md#output-from-separate-evaluations)
+  · [#511](https://github.com/CWBudde/go-dws/pull/511)
 - [ ] 8.9 **P1 · Surface failed writes.** In `internal/interp/evaluator/context_methods.go`
   and the engine result path, propagate failures from Print and PrintLn. Test a writer returning
   `io.ErrClosedPipe`, a short writer and a failure after successful output. Require an error,
