@@ -13,6 +13,9 @@ import (
 // ClassInfo Tests
 // ============================================================================
 
+// TestClassMetadataPopulation and TestClassMetadataInheritance below verify
+// field registration and parent links from parsed class declarations.
+
 func TestClassInfoCreation(t *testing.T) {
 	// Create a simple class: TPoint with X, Y fields
 	classInfo := NewClassInfo("TPoint")
@@ -32,14 +35,6 @@ func TestClassInfoCreation(t *testing.T) {
 	if classInfo.GetMethodsMap() == nil {
 		t.Error("classInfo.Methods should be initialized")
 	}
-}
-
-func TestClassInfoWithInheritance(t *testing.T) {
-	t.Skip("Test uses deprecated direct Fields map manipulation - Fields now expects *ast.FieldDecl")
-}
-
-func TestClassInfoAddField(t *testing.T) {
-	t.Skip("Test uses deprecated direct Fields map manipulation - Fields now expects *ast.FieldDecl")
 }
 
 func TestClassInfoAddMethod(t *testing.T) {
@@ -83,20 +78,28 @@ func TestClassInfoAddMethod(t *testing.T) {
 // ObjectInstance Tests
 // ============================================================================
 
-func TestObjectInstanceCreation(t *testing.T) {
-	t.Skip("Test uses deprecated direct Fields map manipulation - Fields now expects *ast.FieldDecl")
-}
-
-func TestObjectInstanceGetSetField(t *testing.T) {
-	t.Skip("Test uses deprecated direct Fields map manipulation - Fields now expects *ast.FieldDecl")
-}
-
-func TestObjectInstanceGetUndefinedField(t *testing.T) {
-	t.Skip("Test uses deprecated direct Fields map manipulation - Fields now expects *ast.FieldDecl")
-}
-
+// TestObjectInstanceInitializeFields exercises construction, reads and writes
+// across both declaring classes. TestFieldNotFound in class_simple_test.go
+// covers the corresponding undefined-field error.
 func TestObjectInstanceInitializeFields(t *testing.T) {
-	t.Skip("Test uses deprecated direct Fields map manipulation - Fields now expects *ast.FieldDecl")
+	runScriptTestWithSemantic(t, `
+		type TBase = class
+			Count: Integer := 7;
+		end;
+		type TChild = class(TBase)
+			Name: String := 'new';
+			Total: Integer;
+		end;
+
+		var a := TChild.Create();
+		var b := TChild.Create();
+		PrintLn(a.Count, '/', a.Name, '/', a.Total);
+		a.Count := 11;
+		a.Name := 'changed';
+		a.Total := 23;
+		PrintLn(a.Count, '/', a.Name, '/', a.Total);
+		PrintLn(b.Count, '/', b.Name, '/', b.Total);
+	`, "7/new/0\n11/changed/23\n7/new/0")
 }
 
 // ============================================================================

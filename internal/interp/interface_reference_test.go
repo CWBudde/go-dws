@@ -11,109 +11,58 @@ import (
 	"github.com/cwbudde/go-dws/internal/parser"
 )
 
-// formatRuntimeError converts an error value to DWScript expected format
-func formatRuntimeError(errVal Value) string {
-	return FormatRuntimeErrorValue(errVal)
-}
-
-// TestInterfaceReferenceTests runs all ported DWScript interface tests from testdata/interfaces/
+// TestInterfaceReferenceTests runs all ported DWScript interface tests from testdata/interfaces/.
 func TestInterfaceReferenceTests(t *testing.T) {
 	interfaceDir := filepath.Join("../../testdata", "interfaces")
-
-	// Get all .pas files in the interfaces directory
 	pasFiles, err := filepath.Glob(filepath.Join(interfaceDir, "*.pas"))
 	if err != nil {
-		t.Fatalf("Failed to read interface test files: %v", err)
+		t.Fatal(err)
 	}
-
 	if len(pasFiles) == 0 {
-		t.Skip("No .pas test files found in testdata/interfaces/ - reference tests not available")
+		t.Fatalf("no interface reference scripts in %s", interfaceDir)
 	}
 
-	// Track statistics
-	passed := 0
-	failed := 0
-	skipped := 0
+	// Only these declaration-only scripts ship without a .txt file.
+	// They must parse and execute without emitting even a blank line.
+	silent := map[string]bool{
+		"declare_emtpy_interface":          true, //nolint:misspell // Match the upstream .pas filename.
+		"declare_interface":                true,
+		"implement_interface1":             true,
+		"interface_inheritance_declare":    true,
+		"interface_inheritance_declare_ex": true,
+	}
 
 	for _, pasFile := range pasFiles {
-		testName := filepath.Base(pasFile)
-		testName = strings.TrimSuffix(testName, ".pas")
-
+		testName := strings.TrimSuffix(filepath.Base(pasFile), ".pas")
 		t.Run(testName, func(t *testing.T) {
-			// Read the .pas source file
 			source, err := os.ReadFile(pasFile)
 			if err != nil {
-				t.Fatalf("Failed to read %s: %v", pasFile, err)
+				t.Fatal(err)
 			}
-
-			// Check if there's an expected output file (.txt)
+			program := parseProgram(t, string(source))
 			txtFile := strings.TrimSuffix(pasFile, ".pas") + ".txt"
-			var expectedOutput string
-			var hasExpectedOutput bool
-
-			if _, err := os.Stat(txtFile); err == nil {
-				outputBytes, err := os.ReadFile(txtFile)
-				if err != nil {
-					t.Fatalf("Failed to read expected output %s: %v", txtFile, err)
-				}
-				expectedOutput = string(outputBytes)
-				hasExpectedOutput = true
+			expected, err := os.ReadFile(txtFile)
+			if err != nil && (!silent[testName] || !os.IsNotExist(err)) {
+				t.Fatalf("reading expected output: %v", err)
 			}
 
-			// Parse the source
-			l := lexer.New(string(source))
-			p := parser.New(l)
-			program := p.ParseProgram()
-
-			// Check for parse errors
-			if len(p.Errors()) > 0 {
-				// Some tests might be expected to fail parsing
-				// For now, skip tests that don't parse
-				t.Skipf("Parse errors in %s: %v", testName, p.Errors())
-				skipped++
-				return
-			}
-
-			// Execute the program and capture output
 			var buf bytes.Buffer
-			interp := New(&buf)
-			result := interp.Eval(program)
-
-			// Prepare actual output
-			var actualOutput string
-			if result != nil && result.Type() == "ERROR" {
-				// Check if expected output contains "Errors >>>>" - if so, format accordingly
-				if hasExpectedOutput && strings.Contains(expectedOutput, "Errors >>>>") {
-					// Format runtime error output to match DWScript expected format
-					formattedError := formatRuntimeError(result)
-					actualOutput = "Errors >>>>\n" + formattedError + "\nResult >>>>\n" + buf.String()
-				} else {
-					// Unexpected runtime error
-					t.Errorf("Runtime error in %s: %v", testName, result.String())
-					failed++
-					return
+			result := New(&buf).Eval(program)
+			actual := buf.String()
+			if isError(result) {
+				if !bytes.Contains(expected, []byte("Errors >>>>")) {
+					t.Fatalf("unexpected runtime error: %s", result.String())
 				}
-			} else {
-				actualOutput = buf.String()
+				actual = "Errors >>>>\n" + FormatRuntimeErrorValue(result) + "\nResult >>>>\n" + actual
 			}
-
-			// Compare output if we have expected output
-			if hasExpectedOutput {
-				if normalizeOutput(actualOutput) != normalizeOutput(expectedOutput) {
-					t.Errorf("Output mismatch for %s:\nExpected:\n%s\nActual:\n%s",
-						testName, expectedOutput, actualOutput)
-					failed++
-					return
-				}
+			if silent[testName] && actual != "" {
+				t.Fatalf("expected no output, got %q", actual)
 			}
-
-			passed++
+			if normalizeOutput(actual) != normalizeOutput(string(expected)) {
+				t.Errorf("output mismatch:\nExpected:\n%s\nActual:\n%s", expected, actual)
+			}
 		})
 	}
-
-	// Report summary
-	t.Logf("Interface Reference Tests Summary: %d passed, %d failed, %d skipped (out of %d total)",
-		passed, failed, skipped, len(pasFiles))
 }
 
 // normalizeOutput normalizes output for comparison by trimming whitespace

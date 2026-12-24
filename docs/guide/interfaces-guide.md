@@ -1143,6 +1143,14 @@ options for dictionary-dependent hints, compatible mixed class/interface compari
 direct object assignment to interface aliases are covered by fixtures and compile/run regressions.
 See [the September progress log](../history/progress-log-2026-09.md).
 
-The older tests in `testdata/interfaces/` exercise the interpreter directly and do not measure
-semantic analysis or diagnostic compatibility. See the generated
+The [direct interpreter tests](../../internal/interp/interface_reference_test.go) use
+[`testdata/interfaces/`](../../testdata/interfaces/). They exercise parsing and execution
+separately from semantic analysis. The directory must contain scripts, and every script
+must parse, including `intf_in_record.pas`, which expects a runtime error.
+
+Five declaration scripts omit the expected `.txt` file and must produce no output.
+They are `declare_emtpy_interface.pas`, `declare_interface.pas`, `implement_interface1.pas`,
+`interface_inheritance_declare.pas` and `interface_inheritance_declare_ex.pas`.
+The spelling of `emtpy` matches the upstream filename. The other scripts require
+their expected output files. See the generated
 [fixture status](../../testdata/fixtures/TEST_STATUS.md) for current compatibility counts.
