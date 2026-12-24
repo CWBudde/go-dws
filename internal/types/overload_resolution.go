@@ -75,67 +75,17 @@ func SignatureDistance(argTypes []Type, signature *FunctionType) int {
 // signatureDistance checks var parameters against storageTypes and all other
 // parameters against argTypes. Both slices describe the same arguments.
 func signatureDistance(argTypes, storageTypes []Type, signature *FunctionType) int {
-	// If this is a variadic function and the caller supplies exactly as many
-	// arguments as declared parameters, treat the variadic parameter as a
-	// regular parameter (e.g., passing an array literal to an open array).
-	useVariadicAsSlice := signature.IsVariadic && len(argTypes) == len(signature.Parameters)
-
-	// Handle variadic functions: minimum number of parameters is len(Parameters)-1
-	minParams := len(signature.Parameters)
-	if signature.IsVariadic {
-		minParams = len(signature.Parameters) - 1
-	} else if len(signature.DefaultValues) == len(signature.Parameters) {
-		// Parameters with default values are optional: only count required ones.
-		required := 0
-		for _, def := range signature.DefaultValues {
-			if def == nil {
-				required++
-			}
-		}
-		minParams = required
-	}
-
-	// Check argument count compatibility
-	if len(argTypes) < minParams {
+	if len(argTypes) < minArgumentCount(signature) {
 		return -1 // Too few arguments
 	}
-
-	// Check if too many arguments for non-variadic function
 	if !signature.IsVariadic && len(argTypes) > len(signature.Parameters) {
 		return -1 // Too many arguments
 	}
 
 	totalDistance := 0
-
-	// Calculate distance for each argument
 	for i, argType := range argTypes {
-		var paramType Type
-
-		// For variadic functions, arguments beyond the last parameter use variadic element type
-		if signature.IsVariadic && !useVariadicAsSlice && i >= len(signature.Parameters)-1 {
-			paramType = signature.VariadicType
-		} else if i < len(signature.Parameters) {
-			paramType = signature.Parameters[i]
-		} else {
-			// Too many arguments (shouldn't happen due to check above)
-			return -1
-		}
-
-		// A conversion cannot produce writable storage. Exclude such
-		// candidates before ranking so a valid value overload can win.
-		if i < len(signature.VarParams) && signature.VarParams[i] {
-			argType = storageTypes[i]
-			if !SameStorageType(argType, paramType) {
-				return -1
-			}
-		}
-		if i < len(signature.StrictParams) && signature.StrictParams[i] {
-			if !IsIdentical(argType, paramType) {
-				return -1
-			}
-			continue
-		}
-		dist := typeDistance(argType, paramType)
+		paramType := parameterTypeAt(signature, i, len(argTypes))
+		dist := argumentDistance(argType, storageTypes[i], paramType, signature, i)
 		if dist < 0 {
 			return -1 // Incompatible
 		}
@@ -143,6 +93,58 @@ func signatureDistance(argTypes, storageTypes []Type, signature *FunctionType) i
 	}
 
 	return totalDistance
+}
+
+// minArgumentCount returns how many arguments a call must supply at least.
+func minArgumentCount(signature *FunctionType) int {
+	if signature.IsVariadic {
+		return len(signature.Parameters) - 1
+	}
+	if len(signature.DefaultValues) != len(signature.Parameters) {
+		return len(signature.Parameters)
+	}
+	// Parameters with default values are optional: only count required ones.
+	required := 0
+	for _, def := range signature.DefaultValues {
+		if def == nil {
+			required++
+		}
+	}
+	return required
+}
+
+// parameterTypeAt returns the type that argument i of a call with argCount
+// arguments must match. The argument count must already fit the signature.
+func parameterTypeAt(signature *FunctionType, i, argCount int) Type {
+	// If the caller supplies exactly as many arguments as declared parameters,
+	// treat the variadic parameter as a regular parameter (e.g., passing an
+	// array literal to an open array). Otherwise the arguments from the last
+	// parameter on use the variadic element type.
+	last := len(signature.Parameters) - 1
+	if signature.IsVariadic && argCount != len(signature.Parameters) && i >= last {
+		return signature.VariadicType
+	}
+	return signature.Parameters[i]
+}
+
+// argumentDistance ranks argument i against its parameter, honoring the var and
+// strict modifiers. It returns -1 if the parameter cannot take the argument.
+func argumentDistance(argType, storageType, paramType Type, signature *FunctionType, i int) int {
+	// A conversion cannot produce writable storage. Exclude such
+	// candidates before ranking so a valid value overload can win.
+	if i < len(signature.VarParams) && signature.VarParams[i] {
+		argType = storageType
+		if !SameStorageType(argType, paramType) {
+			return -1
+		}
+	}
+	if i < len(signature.StrictParams) && signature.StrictParams[i] {
+		if !IsIdentical(argType, paramType) {
+			return -1
+		}
+		return 0
+	}
+	return typeDistance(argType, paramType)
 }
 
 func isProcedureReference(t Type) bool {
@@ -350,47 +352,9 @@ func ResolveOverloadWithStorage(candidates, argTypes, storageTypes []Type) (int,
 		return 0, nil
 	}
 
-	// Calculate distance for each candidate
-	type candidateWithDistance struct {
-		index    int
-		distance int
-	}
-	var compatible []candidateWithDistance
-
-	for index, candidate := range candidates {
-		funcType, ok := candidate.(*FunctionType)
-		if !ok {
-			continue // Skip non-function types
-		}
-
-		dist := signatureDistance(argTypes, storageTypes, funcType)
-		if dist >= 0 {
-			compatible = append(compatible, candidateWithDistance{
-				index:    index,
-				distance: dist,
-			})
-		}
-	}
-
-	// No compatible overloads
-	if len(compatible) == 0 {
+	bestMatches, minDist := closestCandidates(candidates, argTypes, storageTypes)
+	if len(bestMatches) == 0 {
 		return -1, fmt.Errorf("no matching overload for argument types: %s", formatArgTypes(argTypes))
-	}
-
-	// Find minimum distance
-	minDist := compatible[0].distance
-	for _, c := range compatible[1:] {
-		if c.distance < minDist {
-			minDist = c.distance
-		}
-	}
-
-	// Collect all candidates with minimum distance
-	var bestMatches []int
-	for _, c := range compatible {
-		if c.distance == minDist {
-			bestMatches = append(bestMatches, c.index)
-		}
 	}
 
 	bestMatches = closestToStorage(candidates, bestMatches, storageTypes)
@@ -415,6 +379,27 @@ func ResolveOverloadWithStorage(candidates, argTypes, storageTypes []Type) (int,
 	// Ambiguous: multiple equally good matches
 	return -1, fmt.Errorf("ambiguous overload call: %d candidates with equal distance %d for argument types: %s",
 		len(bestMatches), minDist, formatArgTypes(argTypes))
+}
+
+// closestCandidates returns the indexes of the compatible candidates with the
+// smallest distance, and that distance. Non-function candidates are skipped.
+func closestCandidates(candidates, argTypes, storageTypes []Type) (closest []int, minDist int) {
+	minDist = -1
+	for index, candidate := range candidates {
+		signature, ok := candidate.(*FunctionType)
+		if !ok {
+			continue
+		}
+		dist := signatureDistance(argTypes, storageTypes, signature)
+		if dist < 0 || (minDist >= 0 && dist > minDist) {
+			continue
+		}
+		if dist != minDist {
+			minDist, closest = dist, nil
+		}
+		closest = append(closest, index)
+	}
+	return closest, minDist
 }
 
 // closestToStorage keeps the matches that fit the declared argument types best.
