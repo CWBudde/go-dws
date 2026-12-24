@@ -2064,3 +2064,19 @@ The focused tests also cover skips, renames, gains and sorted updates. Two full
 updates in a temporary copy reproduced the same 1,793 names across 61 categories
 and left all numeric floors identical. The race suite passed and both runners
 retained the same failing names.
+
+## 2026-12-24 — Fixture coverage and registration (PLAN 10.3)
+
+[PR #495](https://github.com/CWBudde/go-dws/pull/495) records every eligible
+source in `interpreter-sources.json`. The 61 suites include 221 failures and
+27 skips that the pass list alone could not protect. New suites need explicit
+registration. Additional sources in an existing suite still run immediately.
+
+Deleting Algorithms previously removed 53 passing scripts without failing
+`just fixture-check`. Both the normal gate and a focused Algorithms run now
+fail. A focused SimpleScripts run still passes. The `TestFixtureCoverage`
+tests also cover empty suites, zero floors, missing keys and individual files.
+
+In an isolated checkout, registering and then retiring a new suite required
+an explicit update at each step. All three JSON files returned to their
+original bytes. The race suite passed and fixture failure lists stayed unchanged.

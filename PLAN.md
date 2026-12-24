@@ -452,11 +452,10 @@ Node integration suite from 10.7 against that binary using the matching Go runti
   passing filenames alongside 61 category floors. An equal-count swap exits 1
   and names both changes. Tests cover skips, renames and deterministic updates.
   [#494](https://github.com/CWBudde/go-dws/pull/494)
-- [ ] 10.3 **P1 · Detect missing coverage.** Compare expected and discovered categories in
-  both directions, including empty directories, missing source files, missing baseline keys
-  and legitimate newly added suites. Verify that deleting a previously passing category
-  fails the normal gate. Keep focused runs usable and require an explicit baseline update
-  for intentional removals. Document the procedure in `testdata/fixtures/README.md`.
+- [x] 10.3 **P1 · Detect missing coverage.** The harness checks 2,041 sources,
+  including failures and skips. Missing suites stay selectable. New suites and
+  intentional removals require [explicit registration](testdata/fixtures/README.md#registering-a-suite-or-changing-coverage).
+  [#495](https://github.com/CWBudde/go-dws/pull/495)
 - [ ] 10.4 **P3 · Report honest percentages.** In `cmd/fixture-report/main.go` and
   `internal/interp/fixture_test.go`, share the display rule for category and total scores.
   Test 1,793/1,795, 441/443, perfect scores, a single loss in a large suite and zero scored

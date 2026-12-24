@@ -247,9 +247,28 @@ and belongs to one category. A failure, skip or rename loses a recorded pass. If
 different fixture starts passing, the error lists both names even when the count stays
 the same. A gain alone passes the check.
 
-Compare both runners before accepting a stable gain. Run `just fixture-update` and review
-the diffs of both baselines and `TEST_STATUS.md` together. Investigate every removed name
-before committing. These pass expectations apply only to the interpreter.
+[`interpreter-sources.json`](interpreter-sources.json) also records failed and skipped
+sources. The harness looks for `.dws` in BuildScripts and `.pas` elsewhere. Removing a
+recorded source, deleting or emptying a registered suite, or losing a category key in
+any of the three baselines fails the check. Directories with no eligible sources and
+no baseline entries are ignored.
+
+### Registering a suite or changing coverage
+
+1. Run `just fixture-check` before updating. A new suite must be registered explicitly.
+   An additional file in an existing suite runs immediately and joins the inventory on
+   the next update. To investigate one suite, use
+   `go test -count=1 -v ./internal/interp -run '^TestDWScriptFixtures$/^Algorithms$'`.
+   This also reports a missing Algorithms suite.
+2. Restore accidental deletions or missing baseline entries from version control.
+   For an intentional removal or rename, verify every affected source and explain
+   the change in the PR. Compare both runners before accepting any change in passes.
+3. Run `just fixture-update` on the complete fixture tree. Review `baselines.json`,
+   `interpreter-passes.json`, `interpreter-sources.json` and `TEST_STATUS.md` together.
+   The update accepts the current results for every suite. Investigate unrelated
+   changes before committing.
+4. Run `just fixture-check` again and commit the fixture changes with the updated
+   files. These baselines apply only to the interpreter.
 
 Use the following commands to compare the runners.
 

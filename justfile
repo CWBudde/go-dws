@@ -45,11 +45,11 @@ test-verbose:
 test-unit:
     go test -v -race ./...
 
-# Enforce category pass counts and individual interpreter passes
+# Check registered suites, source files, pass counts and individual interpreter passes
 fixture-check:
     go test ./internal/interp -run TestDWScriptFixtures
 
-# Refresh baselines.json, interpreter-passes.json and TEST_STATUS.md from the same run
+# Refresh the count, pass and source baselines and TEST_STATUS.md from the same run
 fixture-update:
     FIXTURE_UPDATE_BASELINE=1 go test ./internal/interp -run TestDWScriptFixtures
 
