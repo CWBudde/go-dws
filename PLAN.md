@@ -339,10 +339,10 @@ Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./p
   interpreter and capture nil output separately for each evaluation. Concurrent
   calls compile independent programs. Shared Program use still needs synchronization.
   [#488](https://github.com/CWBudde/go-dws/pull/488)
-- [ ] 8.2 **P0 · R10 · Isolate FFI callback context.** In `pkg/dwscript/ffi.go` and
-  `internal/interp/{function_calls,external_functions}.go`, remove per-call interpreter state
-  from shared wrappers. Interleave two executions calling the same registered function and
-  re-entering script callbacks. Each must observe only its own arguments, variables and errors.
+- [x] 8.2 **P0 · R10 · Isolate FFI callback context.** Pass the calling interpreter
+  directly to the wrapper. Interleaved callbacks keep distinct variables, output
+  and exceptions while sharing a registered host function.
+  [#489](https://github.com/CWBudde/go-dws/pull/489)
 - [ ] 8.3 **P1 · Verify remaining shared state.** Audit registry mutation, option slices,
   `SetOutput`, cached program metadata, host writers and callback lifetimes. Document which
   configuration operations require synchronization in `pkg/dwscript/doc.go`. Test all supported

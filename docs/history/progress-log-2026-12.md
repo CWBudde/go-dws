@@ -1881,6 +1881,20 @@ four goroutines evaluating ten distinct scripts per output mode. The phase
 race checks and full suite passed, with no change in fixture identities.
 Concurrent use of a shared program remains outside this guarantee.
 
+## 2026-12-24 — Synchronous FFI callback isolation (PLAN 8.2)
+
+[PR #489](https://github.com/CWBudde/go-dws/pull/489) passes the interpreter
+into each host invocation. Fixed and variadic calls share argument conversion.
+The public `ExternalFunction.Call` signature is unchanged.
+
+`TestFFICallback_ExecutionIsolation` previously detected two writes to the
+same wrapper in `SetInterpreter`. The serial control passed. The interleaved
+case waits until both calls enter the same registered function. One script
+prints 101 three times and succeeds. The other prints 202 and alone reports
+`failed-202`. The test uses separate evaluations and disables type checking
+pending 8.4. Twenty focused race runs, the phase checks and the full race
+suite passed. Neither fixture runner changed its failure list.
+
 ## 2026-12-24 — Lexical diagnostics and conditional constants
 
 [PR #484](https://github.com/CWBudde/go-dws/pull/484) covers three phase 7 regressions.
