@@ -1998,6 +1998,20 @@ Two 386 test package build failures are tracked in 10.14.
 The full amd64 race tests, lint and vet passed. The CLI and Go fixture
 runs retained the same failing names and 1,793 of 1,795 scored passes in scope.
 
+## 2026-12-24 — Concrete Go errors (PLAN 8.7)
+
+Before [PR #506](https://github.com/CWBudde/go-dws/pull/506), returning a
+struct error alone or alongside a result caused a reflection panic.
+`TestConcreteHostErrors` verifies the original message in both cases and
+covers [nil error returns](../guide/ffi.md#error-return). A separate public
+API check printed `main.fault failed with 43` from the exception's Go type
+and message. `TestConcreteHostPanic` verifies the panic prefix for a real
+host panic. These tests use checked `Exception` and unchecked `EHost`
+handlers. Item 8.13 covers checked `EHost` handlers.
+
+The phase and full race tests, lint and vet passed. The CLI and Go fixture
+runs retained the same failing names and 1,793 of 1,795 scored passes in scope.
+
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 
 The [unit job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)

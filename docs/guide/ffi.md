@@ -157,7 +157,8 @@ See [Var Parameters](#var-parameters-by-reference) for details.
 ### Unsupported Types
 
 Registration checks the declared types, including collection elements
-and callback signatures. It rejects the following types.
+and callback signatures. It rejects the following types as data values.
+The [error return](#error-return) has separate rules.
 
 - Complex numbers (`complex64`, `complex128`)
 - Channels (`chan T`)
@@ -182,6 +183,16 @@ func(a, b int64) int64  // Returns a value
 func(filename string) (string, error)  // Returns value and error
 func() error                           // Returns only error (procedure)
 ```
+
+The final return type of a registered Go function can also be a concrete
+type that implements `error`. A struct always signals failure, even at its
+zero value. DWScript raises `EHost` with the message from `Error()` and
+discards any accompanying result.
+
+A nil `error` interface or a nil returned directly as a concrete pointer,
+map, slice, channel or function means success. Go treats an `error`
+interface holding a typed nil pointer as a non-nil error. Return a plain
+`nil` for success when the declared return type is `error`.
 
 ### Procedures (No Return)
 

@@ -362,10 +362,9 @@ Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./p
   before calling Go and preserve writable arguments on propagated callback overflow.
   Verified the [conversion limits](docs/guide/ffi.md#integer-ranges) on linux/amd64
   and linux/386. [#505](https://github.com/CWBudde/go-dws/pull/505)
-- [ ] 8.7 **P2 · Handle concrete Go errors.** In `handleReturnValues`, call reflection nil
-  checks only for nil-capable kinds. Test a struct implementing error, an error interface,
-  typed nil pointers, `(T,error)` and real host panics. Preserve the host error message as
-  EHost without an internal reflection panic.
+- [x] 8.7 **P2 · Handle concrete Go errors.** Both return paths preserve struct error
+  messages in `EHost`. Tests distinguish nil pointers from interfaces holding typed nils
+  and verify genuine host panics. [#506](https://github.com/CWBudde/go-dws/pull/506)
 - [ ] 8.13 **P2 · Resolve EHost in checked handlers.** The interpreter raises `EHost`,
   but compiling `on E: EHost do` reports an unknown exception type. Test a registered
   function returning an error under default checking. Verify that a specific handler
