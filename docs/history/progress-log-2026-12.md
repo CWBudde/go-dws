@@ -2112,3 +2112,17 @@ Only complete scores display 100%.
 exercise both renderers. The full CLI and generated page agree across 61
 categories and on 89.0% overall (1,793/2,014). The integer checks and all
 three JSON baselines are unchanged. The race suite passed.
+
+## 2026-12-24 — CLI array output checks (PLAN 10.11)
+
+[PR #498](https://github.com/CWBudde/go-dws/pull/498) supplies the four
+missing output files for Copy, Search, Reverse and Sort. Two independent
+readings of the scripts produced the same expected bytes. The CLI matched
+them exactly, including the final newline, with no stderr output.
+
+`TestArrayFunctions` previously passed with all four cases skipped. It now
+checks successful execution with the existing `--type-check=false` flag.
+In a temporary checkout, a missing expected output, an extra blank line,
+two swapped values and a missing script each failed the corresponding test.
+`TestArrayFunctionsParsing` also failed on the missing script. All eight
+unaltered cases passed without skips. The race suite and fixture checks passed.
