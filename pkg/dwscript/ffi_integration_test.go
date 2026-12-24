@@ -10,7 +10,7 @@ import (
 
 // TestFFIBasicIntegration tests basic FFI functionality using test scripts.
 func TestFFIBasicIntegration(t *testing.T) {
-	engine, err := New(WithTypeCheck(false))
+	engine, err := New()
 	if err != nil {
 		t.Fatalf("failed to create engine: %v", err)
 	}
@@ -535,7 +535,7 @@ func (cp *ComplexProcessor) ProcessWithStats(
 
 // TestFFIMethodsWithCallbacks tests calling Go methods that accept callbacks.
 func TestFFIMethodsWithCallbacks(t *testing.T) {
-	engine, err := New(WithTypeCheck(false))
+	engine, err := New()
 	if err != nil {
 		t.Fatalf("failed to create engine: %v", err)
 	}
@@ -573,10 +573,10 @@ func TestFFIMethodsWithCallbacks(t *testing.T) {
 			raise Exception.Create('FilterWith values wrong');
 
 		// Test FilterWith with different predicate (should return [4, 5])
-		var greaterThanThree := FilterWith(@GreaterThanThree);
-		if Length(greaterThanThree) <> 2 then
+		var valuesAboveThree := FilterWith(@GreaterThanThree);
+		if Length(valuesAboveThree) <> 2 then
 			raise Exception.Create('FilterWith >3 length wrong');
-		if greaterThanThree[0] <> 4 or greaterThanThree[1] <> 5 then
+		if valuesAboveThree[0] <> 4 or valuesAboveThree[1] <> 5 then
 			raise Exception.Create('FilterWith >3 values wrong');
 
 		// Test FindFirst (should return 2, the first even number)
