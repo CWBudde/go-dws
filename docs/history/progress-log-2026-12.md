@@ -1931,6 +1931,35 @@ initialization, private state and finalization through a successful run,
 a missing-file failure and recovery. Ten focused race runs, the phase
 checks and the full race suite passed. Fixture failure lists stayed unchanged.
 
+## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
+
+The [unit job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)
+on [PR #500](https://github.com/CWBudde/go-dws/pull/500) ran all six tests
+below at `958b3e49`. The existing `test-unit.yaml` workflow calls
+`just test-unit`, which runs `go test -v -race ./...`. Ten focused local
+runs also passed for each test.
+
+```sh
+go test -race -count=10 -v -run '^(TestEngineEval_OutputIsolation|TestFFICallback_ExecutionIsolation|TestEngine_ConcurrentDistinctPrograms|TestEngine_SharedMethodAndWriter|TestEngine_RunFreshUnitAfterSuccessAndFailure|TestEngine_SetOutputBetweenRuns)$' ./pkg/dwscript
+```
+
+These tests cover independent programs, nil output capture, synchronized
+host callbacks and writers, output changes between runs and unit state
+after a failed execution. Concurrent use of the same compiled program
+still requires caller synchronization.
+
+To reproduce the original failure, extract `411e8e5f` (before
+[#488](https://github.com/CWBudde/go-dws/pull/488)) into a temporary
+directory and copy only `pkg/dwscript/engine_isolation_test.go` from
+`81f4855d` into the same path there. In that directory, run
+
+```sh
+go test -race -count=1 -run '^TestEngineEval_OutputIsolation$/^concurrent_discard$' ./pkg/dwscript
+```
+
+The detector reported a write in `Engine.runInterpreter` at
+`dwscript.go:284` racing with a read in `Options.GetExternalFunctions`.
+
 ## 2026-12-24 — Lexical diagnostics and conditional constants
 
 [PR #484](https://github.com/CWBudde/go-dws/pull/484) covers three phase 7 regressions.
