@@ -408,7 +408,7 @@ func TestFFICallbackReentrancyLimit(t *testing.T) {
 func TestFFICallback_ExecutionIsolation(t *testing.T) {
 	for _, mode := range []string{"serial", "interleaved"} {
 		t.Run(mode, func(t *testing.T) {
-			engine, err := New(WithTypeCheck(false), WithOutput(nil))
+			engine, err := New(WithOutput(nil))
 			if err != nil {
 				t.Fatal(err)
 			}

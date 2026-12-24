@@ -182,6 +182,8 @@ type RecordPropertyInfo struct {
 //	  Y: Integer;
 //	end;
 type RecordType struct {
+	// MapElement is the value type of a host map[string]T with runtime field names.
+	MapElement           Type
 	Fields               map[string]Type
 	FieldNames           map[string]string        // Normalized field name -> original casing
 	Methods              map[string]*FunctionType // Instance methods (primary signature)
@@ -201,6 +203,9 @@ type RecordType struct {
 
 // String returns a string representation of the record type
 func (rt *RecordType) String() string {
+	if rt.MapElement != nil {
+		return "record of " + rt.MapElement.String()
+	}
 	if rt.Name != "" {
 		return rt.Name
 	}
@@ -243,6 +248,9 @@ func (rt *RecordType) Equals(other Type) bool {
 		return false
 	}
 
+	if rt.MapElement != nil || otherRecord.MapElement != nil {
+		return rt.MapElement != nil && otherRecord.MapElement != nil && rt.MapElement.Equals(otherRecord.MapElement)
+	}
 	// If both have names, names must match (nominal typing)
 	if rt.Name != "" && otherRecord.Name != "" {
 		return rt.Name == otherRecord.Name
@@ -268,12 +276,18 @@ func (rt *RecordType) Equals(other Type) bool {
 
 // HasField checks if the record has a field with the given name
 func (rt *RecordType) HasField(name string) bool {
+	if rt.MapElement != nil {
+		return true
+	}
 	_, exists := rt.Fields[ident.Normalize(name)]
 	return exists
 }
 
 // GetFieldType returns the type of a field, or nil if not found
 func (rt *RecordType) GetFieldType(name string) Type {
+	if rt.MapElement != nil {
+		return rt.MapElement
+	}
 	return rt.Fields[ident.Normalize(name)]
 }
 

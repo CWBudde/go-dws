@@ -2,6 +2,7 @@ package contracts
 
 import (
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
+	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/internal/units"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/platform"
@@ -48,6 +49,7 @@ type ExternalFunctionSignature struct {
 // EngineState holds interpreter-runtime state that must not be owned by both
 // interpreter and evaluator independently.
 type EngineState struct {
+	HostCalls              map[*ast.Identifier]*types.FunctionType
 	ExternalFunctions      ExternalFunctionRegistry
 	RefCountManager        runtime.RefCountManager
 	UnitRegistry           *units.UnitRegistry

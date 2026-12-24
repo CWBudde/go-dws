@@ -132,6 +132,12 @@ func (i *Interpreter) SetSemanticInfo(info *ast.SemanticInfo) {
 	i.engineState.SemanticInfo = info
 }
 
+// SetHostCalls restricts host dispatch to calls bound by the compiler.
+// A nil table retains dynamic lookup for unchecked and interpreter-only uses.
+func (i *Interpreter) SetHostCalls(calls map[*ast.Identifier]*types.FunctionType) {
+	i.engineState.HostCalls = calls
+}
+
 // GetCallStack returns a copy of the current call stack.
 // Returns stack frames in the order they were called (oldest to newest).
 func (i *Interpreter) GetCallStack() errors.StackTrace {

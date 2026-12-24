@@ -147,6 +147,7 @@ func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) err
 			return fail(err)
 		}
 		unitAnalyzer := semantic.NewAnalyzer()
+		unitAnalyzer.SetHostFunctions(opts.HostFunctions, opts.HostCalls)
 		unitAnalyzer.SetDWScriptCompatibility(opts.DWScriptCompatibility)
 		unitAnalyzer.SetSemanticInfo(analyzer.GetSemanticInfo())
 		unitAnalyzer.SetHintsLevel(opts.HintsLevel)
