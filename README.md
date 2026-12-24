@@ -136,8 +136,10 @@ go build -o bin/dwscript ./cmd/dwscript
 ### Formatting source files
 
 Preview changes with `dwscript fmt -d script.dws`. Use `dwscript fmt -w script.dws`
-to apply supported changes. The formatter can lose comments, includes and conditional
-branches or alter expressions and strings. Write mode [refuses unsafe changes](docs/guide/error-messages.md#formatter-refusals).
+to apply supported changes. The formatter keeps comments, conditional branches
+and include directives in place. It does not open included files. Preview output
+can still change expressions or strings. Write mode
+[refuses unsafe changes](docs/guide/error-messages.md#formatter-refusals).
 Keep the original file when reviewing preview output.
 
 | Command | When formatting differs | When unchanged |

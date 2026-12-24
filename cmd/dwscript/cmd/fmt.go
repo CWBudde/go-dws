@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/lexer"
@@ -39,10 +40,13 @@ var fmtCmd = &cobra.Command{
 The formatter reads DWScript source code, parses it into an AST,
 and then pretty-prints it back to source code with consistent formatting.
 
-Preview output can lose comments, includes and inactive branches or change
-expressions, strings and token boundaries. Inspect the diff with -d first.
-Write mode (-w) refuses comments, compiler directives and any result that
-fails to parse or changes the program's tokens. Rejected files stay unchanged.
+Comments, directives and inactive branches stay between their original tokens.
+Includes are kept as written and their files are not loaded. Expression macros
+and comments that cannot be safely placed cause an error.
+
+Preview output can change expressions, strings and token boundaries. Inspect
+the diff with -d first. Write mode (-w) refuses results that fail to parse or
+change the program's tokens. Rejected files stay unchanged.
 
 Usage:
   dwscript fmt file.dws              # Format to stdout
@@ -257,39 +261,102 @@ func previewFormat(filename, original string, opts printer.Options) error {
 	return err
 }
 
-// formatSource parses and formats source code
 func formatSource(source string, opts printer.Options) (string, error) {
+	return formatSourceChecked(source, opts, false)
+}
+
+// formatSourceChecked validates all writes and any preview that restores source
+// text omitted from the AST. Plain previews retain the existing printer behavior.
+func formatSourceChecked(source string, opts printer.Options, write bool) (string, error) {
+	raw, err := rawFormatTokens(source)
+	if err != nil {
+		return "", err
+	}
 	program, err := parseFormatSource(source)
 	if err != nil {
 		return "", err
 	}
 	formatted := printer.New(opts).Print(program)
+	hasTrivia := false
 	if opts.Format == printer.FormatDWScript {
-		// The printer omits the final separator, even for declarations that
-		// require it. Keep previews and writes consistent and parseable.
-		if formatted != "" && !strings.HasSuffix(formatted, ";") && endsWithSemicolon(source) {
-			formatted += ";"
+		hasTrivia = slices.ContainsFunc(raw, func(tok lexer.Token) bool { return tok.Type == lexer.COMMENT })
+		formatted, err = restoreSourceText(source, formatted, raw, hasTrivia)
+		if err != nil {
+			return "", err
 		}
-		if strings.HasPrefix(source, "\uFEFF") {
-			formatted = "\uFEFF" + formatted
+	}
+	if write || hasTrivia {
+		if _, err := checkFormatTokens(raw, formatted); err != nil {
+			return "", err
+		}
+		if _, err := parseFormatSource(formatted); err != nil {
+			return "", fmt.Errorf("invalid formatter output: %w", err)
 		}
 	}
 	return formatted, nil
 }
 
-// endsWithSemicolon reports whether the last token is a semicolon, ignoring
-// any comments or directives that follow it.
-func endsWithSemicolon(source string) bool {
-	l := lexer.New(source)
-	last := lexer.EOF
-	for tok := l.NextToken(); tok.Type != lexer.EOF; tok = l.NextToken() {
-		last = tok.Type
+// restoreSourceText puts back the source elements that the AST printer omits.
+func restoreSourceText(source, formatted string, raw []lexer.Token, hasTrivia bool) (string, error) {
+	active := raw
+	if hasTrivia {
+		active = activeFormatTokens(source)
 	}
-	return last == lexer.SEMICOLON
+	// The printer omits the final separator, even for declarations that
+	// require it. Keep previews and writes consistent and parseable.
+	endsWithSemicolon := len(active) > 0 && active[len(active)-1].Type == lexer.SEMICOLON
+	if endsWithSemicolon && formatted != "" && !strings.HasSuffix(formatted, ";") {
+		formatted += ";"
+	}
+	if hasTrivia {
+		printed, err := checkFormatTokens(active, formatted)
+		if err != nil {
+			return "", err
+		}
+		// Lexer byte offsets exclude the BOM.
+		formatted = restoreTrivia(strings.TrimPrefix(source, "\uFEFF"), formatted, active, printed)
+	}
+	if strings.HasPrefix(source, "\uFEFF") {
+		formatted = "\uFEFF" + formatted
+	}
+	return formatted, nil
 }
 
-// parseFormatSource skips comments because the parser does not accept COMMENT
-// tokens. Previews show their loss; formatForWrite rejects them beforehand.
+// Match the parser's active tokens without resolving any include files.
+func activeFormatTokens(source string) []lexer.Token {
+	l := lexer.New(source)
+	var active []lexer.Token
+	for tok := l.NextToken(); tok.Type != lexer.EOF; tok = l.NextToken() {
+		active = append(active, tok)
+	}
+	return active
+}
+
+// restoreTrivia pairs the active tokens with their verified printed equivalents.
+// Keep the original gap whenever it contains more than whitespace, including
+// surrounding newlines so line comments cannot swallow the following token.
+func restoreTrivia(source, formatted string, active, printed []lexer.Token) string {
+	var out strings.Builder
+	srcEnd, printEnd := 0, 0
+	for i, tok := range active {
+		next := printed[i]
+		gap := source[srcEnd:tok.Pos.Offset]
+		if strings.TrimSpace(gap) == "" {
+			gap = formatted[printEnd:next.Pos.Offset]
+		}
+		out.WriteString(gap)
+		srcEnd, printEnd = tok.End().Offset, next.End().Offset
+		out.WriteString(formatted[next.Pos.Offset:printEnd])
+	}
+	if tail := source[srcEnd:]; strings.TrimSpace(tail) != "" {
+		out.WriteString(tail)
+	} else {
+		out.WriteString(formatted[printEnd:])
+	}
+	return out.String()
+}
+
+// parseFormatSource skips comments because the parser does not accept COMMENT tokens.
 func parseFormatSource(source string) (*ast.Program, error) {
 	p := parser.New(lexer.New(source))
 	program := p.ParseProgram()
@@ -345,9 +412,9 @@ func FormatFile(filename string, opts printer.Options) (bool, error) {
 	}
 
 	original := string(src)
-	formatted, err := formatForWrite(original, opts)
+	formatted, err := formatSourceChecked(original, opts, true)
 	if err != nil {
-		return false, fmt.Errorf("refusing to overwrite file (edit manually or preview with -d): %w", err)
+		return false, fmt.Errorf("refusing to overwrite file (edit manually or try -d where supported): %w", err)
 	}
 	if original == formatted {
 		return false, nil
