@@ -81,6 +81,10 @@ func endsInConditional(node ast.Node) bool {
 			node = e.Right
 		case *ast.IsExpression:
 			node = e.Right
+		case *ast.AsExpression:
+			node = e.Right
+		case *ast.ImplementsExpression:
+			node = e.Right
 		default:
 			return false
 		}

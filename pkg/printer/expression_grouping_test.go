@@ -63,6 +63,36 @@ func TestIsComparisonGrouping(t *testing.T) {
 	})
 }
 
+// A conditional value operand ends each type operator, so an operator that
+// follows would otherwise be read into its else branch.
+func TestTypeOperatorConditionalGrouping(t *testing.T) {
+	const setup = "type IFoo = interface end; type TFoo = class(TObject, IFoo) end; type TFooClass = class of TFoo; " +
+		"var obj := new TFoo; var cls: TFooClass := TFoo; var intf: IFoo := obj; "
+	name, boolean := ast.NewTestIdentifier, ast.NewTestBooleanLiteral
+	conditional := func(value ast.Expression) ast.Expression {
+		return &ast.IfExpression{Condition: boolean(true), Consequence: value, Alternative: value}
+	}
+	equals := func(left, right ast.Expression) ast.Expression {
+		return ast.NewTestBinaryExpression(left, "=", right)
+	}
+	checkGroupings(t, setup, []groupingCase{
+		{"is", equals(&ast.IsExpression{Left: boolean(true), Right: conditional(boolean(false))}, boolean(false)),
+			"(true is if true then false else false) = false", "True"},
+		{"as", equals(&ast.AsExpression{Left: name("obj"), Right: conditional(name("cls"))}, name("obj")),
+			"(obj as if true then cls else cls) = obj", "True"},
+		{"as receiver", &ast.MemberAccessExpression{
+			Object: &ast.AsExpression{Left: name("obj"), Right: conditional(name("cls"))},
+			Member: name("ClassName"),
+		}, "(obj as if true then cls else cls).ClassName", "TFoo"},
+		{"implements", equals(&ast.ImplementsExpression{Left: name("obj"), Right: conditional(name("intf"))}, boolean(true)),
+			"(obj implements if true then intf else intf) = true", "True"},
+		{"named targets", equals(&ast.ImplementsExpression{
+			Left:       &ast.AsExpression{Left: name("obj"), TargetType: &ast.TypeAnnotation{Name: "TFooClass"}},
+			TargetType: &ast.TypeAnnotation{Name: "IFoo"},
+		}, boolean(true)), "obj as TFooClass implements IFoo = true", "True"},
+	})
+}
+
 func checkGroupings(t *testing.T, setup string, cases []groupingCase) {
 	t.Helper()
 	engine, err := dwscript.New(dwscript.WithOutput(nil))
