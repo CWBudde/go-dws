@@ -64,7 +64,7 @@ func (e *Evaluator) executeMethodWithClassInfo(
 	}
 	e.bindClassConstantsForMethod(classInfo, ctx)
 
-	result := e.ExecuteUserFunctionDirect(method, args, ctx)
+	result := e.callWithParent(method, args, ctx, ctx.Env())
 	// Static and virtual constructors invoked on an object return that
 	// same instance after the body succeeds.
 	if callable.IsConstructor && !isError(result) && ctx.Exception() == nil {
@@ -173,7 +173,7 @@ func (e *Evaluator) executeClassMethodDirect(
 	}
 	e.bindClassConstantsForMethod(bindClassInfo, ctx)
 
-	return e.ExecuteUserFunctionDirect(method, args, ctx)
+	return e.callWithParent(method, args, ctx, ctx.Env())
 }
 
 // currentMethodClassName returns the name of the class that declares the

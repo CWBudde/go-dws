@@ -116,24 +116,12 @@ func Copy(ctx Context, args []Value) Value {
 		}
 	}
 
-	// Handle 1-based indexing
+	// Validate the one-based index before subtracting or adding.
+	if indexInt < 1 || indexInt > strLen || countInt <= 0 {
+		return &runtime.StringValue{Value: ""}
+	}
 	index := indexInt - 1
-	count := countInt
-
-	// Bounds checking
-	if index < 0 || count < 0 {
-		return &runtime.StringValue{Value: ""}
-	}
-
-	if index >= strLen {
-		return &runtime.StringValue{Value: ""}
-	}
-
-	// Calculate end position
-	end := index + count
-	if end > strLen {
-		end = strLen
-	}
+	end := index + min(countInt, strLen-index)
 
 	// Extract substring
 	result := string(runes[index:end])
@@ -468,10 +456,10 @@ func Delete(ctx Context, args []Value) Value {
 		return ctx.NewError("Delete() expects integer as second argument, got %T", args[1])
 	}
 
-	index := int(indexInt)
+	index := indexInt
 
 	// Validate index bounds (0-based for dynamic arrays)
-	if index < 0 || index >= len(arrayVal.Elements) {
+	if index < 0 || index >= int64(len(arrayVal.Elements)) {
 		return ctx.NewError("Delete() index out of bounds: %d (array length is %d)", index, len(arrayVal.Elements))
 	}
 
@@ -617,41 +605,7 @@ func Slice(ctx Context, args []Value) Value {
 		return ctx.NewError("Slice() third argument (end) must be an Integer, got %T", args[2])
 	}
 
-	// Get the low bound of the array
-	lowBound := int64(0)
-	if arrayVal.ArrayType != nil && arrayVal.ArrayType.LowBound != nil {
-		lowBound = int64(*arrayVal.ArrayType.LowBound)
-	}
-
-	// Adjust indices to be relative to the array's low bound
-	start := int(startInt - lowBound)
-	end := int(endInt - lowBound)
-
-	// Validate indices
-	if start < 0 {
-		start = 0
-	}
-	if end < 0 {
-		end = 0
-	}
-	if end > len(arrayVal.Elements) {
-		end = len(arrayVal.Elements)
-	}
-	if start > end {
-		start = end
-	}
-
-	// Extract the slice
-	resultElements := make([]Value, end-start)
-	for idx, elem := range arrayVal.Elements[start:end] {
-		resultElements[idx] = runtime.CopyValue(elem)
-	}
-
-	// Create and return new array with sliced elements
-	return &runtime.ArrayValue{
-		Elements:  resultElements,
-		ArrayType: arrayVal.ArrayType,
-	}
+	return runtime.ArrayHelperSlice(arrayVal, startInt, endInt)
 }
 
 // valuesEqual compares two Value instances for equality.

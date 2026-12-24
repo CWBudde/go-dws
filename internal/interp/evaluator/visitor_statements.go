@@ -801,7 +801,7 @@ func (e *Evaluator) VisitForStatement(node *ast.ForStatement, ctx *ExecutionCont
 			ctx.Env().Define(loopVarName, currentVal)
 
 			result = e.Eval(node.Body, ctx)
-			if isError(result) {
+			if isError(result) || ctx.Exception() != nil {
 				return result
 			}
 
@@ -830,7 +830,7 @@ func (e *Evaluator) VisitForStatement(node *ast.ForStatement, ctx *ExecutionCont
 			ctx.Env().Define(loopVarName, currentVal)
 
 			result = e.Eval(node.Body, ctx)
-			if isError(result) {
+			if isError(result) || ctx.Exception() != nil {
 				return result
 			}
 
@@ -1114,141 +1114,105 @@ func (e *Evaluator) VisitTryStatement(node *ast.TryStatement, ctx *ExecutionCont
 			savedFlow := ctx.ControlFlow().Kind()
 			ctx.ControlFlow().Clear()
 
-			// Set ExceptObject to the current exception in finally block
-			oldExceptObject, _ := ctx.Env().Get("ExceptObject")
 			if savedExc != nil {
-				excInstance := e.getExceptionInstance(savedExc)
-				if excInstance != nil {
-					ctx.Env().Set("ExceptObject", excInstance)
-				}
+				restore := bindExceptObject(ctx.Env(), e.getExceptionInstance(savedExc))
+				defer restore()
 			}
 
 			// Clear exception so finally block can execute
 			ctx.SetException(nil)
 
-			e.Eval(node.FinallyClause.Block, ctx)
+			e.evalTryPart(node.FinallyClause.Block, ctx)
 
-			// If finally raised a new exception, keep it (replaces original)
-			// If finally completed normally, restore the original exception
+			// A cleanup failure takes precedence over the pending exception or exit.
 			if ctx.Exception() == nil {
-				// Finally completed normally, restore original exception
 				ctx.SetException(savedExc)
 			}
-			// else: finally raised an exception, keep it (it replaces the original)
-
-			// Re-arm the suspended control-flow signal unless the finally
-			// block itself raised a new one (which takes precedence).
-			if !ctx.ControlFlow().IsActive() {
+			if ctx.Exception() == nil && !ctx.ControlFlow().IsActive() {
 				ctx.ControlFlow().Restore(savedFlow)
 			}
-
-			// Restore ExceptObject
-			ctx.Env().Set("ExceptObject", oldExceptObject)
 		}()
 	}
 
 	// Try locals go out of scope before either handler runs.
 	ctx.PushEnv()
-	tryResult := e.Eval(node.TryBlock, ctx)
+	e.evalTryPart(node.TryBlock, ctx)
 	ctx.PopEnv()
 
-	// Runtime errors (ErrorValue) raised inside the try block are catchable in
-	// DWScript: convert them into a script exception so except handlers see them.
-	if isError(tryResult) && ctx.Exception() == nil {
-		e.raiseErrorValueAsException(tryResult, currentRoutineName(ctx), ctx)
-	}
-
-	// If an exception occurred, try to handle it
-	if ctx.Exception() != nil {
-		if node.ExceptClause != nil {
-			e.evalExceptClause(node.ExceptClause, ctx)
-		}
+	if ctx.Exception() != nil && node.ExceptClause != nil {
+		e.evalExceptClause(node.ExceptClause, ctx)
 	}
 
 	return nil
 }
 
-// evalExceptClause evaluates an except clause.
-func (e *Evaluator) evalExceptClause(clause *ast.ExceptClause, ctx *ExecutionContext) {
-	if ctx.Exception() == nil {
-		// No exception to handle
-		return
+// evalTryPart makes returned runtime errors catchable in every part of a try
+// statement. An explicit raise has already supplied the exception object.
+func (e *Evaluator) evalTryPart(stmt ast.Statement, ctx *ExecutionContext) {
+	result := e.Eval(stmt, ctx)
+	if isError(result) && ctx.Exception() == nil {
+		e.raiseErrorValueAsException(result, currentRoutineName(ctx), ctx)
 	}
+}
 
-	// Save the current exception
-	exc := ctx.Exception()
-
-	// If no handlers, this is a bare except - catches all
-	if len(clause.Handlers) == 0 {
-		ctx.SetException(nil) // Clear the exception
-		return
-	}
-
-	// Try each handler in order
-	for _, handler := range clause.Handlers {
-		if e.matchesExceptionType(exc, handler.ExceptionType, ctx) {
-			// Create new scope for exception variable
-			ctx.PushEnv()
-			defer ctx.PopEnv()
-
-			// Get exception instance once (for both variable binding and ExceptObject)
-			excInstance := e.getExceptionInstance(exc)
-
-			// Populate the exception's StackTrace field from the raise-time call
-			// stack so `E.StackTrace` reads the DWScript-format trace.
-			if ev, ok := exc.(*runtime.ExceptionValue); ok {
-				if inst, ok := excInstance.(*runtime.ObjectInstance); ok {
-					inst.SetField("StackTrace", &runtime.StringValue{Value: ev.StackTraceString()})
-				}
-			}
-
-			// Bind exception variable
-			if handler.Variable != nil {
-				if excInstance != nil {
-					ctx.Env().Define(handler.Variable.Value, excInstance)
-				}
-			}
-
-			// Save the current handlerException (for nested handlers)
-			savedHandlerException := ctx.HandlerException()
-
-			// Save exception for bare raise to access
-			ctx.SetHandlerException(exc)
-
-			// Set ExceptObject to the current exception
-			// Save old ExceptObject value to restore later
-			oldExceptObject, _ := ctx.Env().Get("ExceptObject")
-			if excInstance != nil {
-				ctx.Env().Set("ExceptObject", excInstance)
-			}
-
-			// Temporarily clear exception to allow handler to execute
-			ctx.SetException(nil)
-
-			e.Eval(handler.Statement, ctx)
-
-			// After handler executes:
-			// - If ctx.Exception() is still nil, handler completed normally
-			// - If ctx.Exception() is not nil, handler raised/re-raised
-
-			// Restore handler exception context (for nested handlers)
-			ctx.SetHandlerException(savedHandlerException)
-
-			// Restore ExceptObject
-			ctx.Env().Set("ExceptObject", oldExceptObject)
-
-			// If handler raised an exception (including bare raise), it's now in ctx.Exception()
-			// If handler completed normally, ctx.Exception() is nil
-			// Either way, we're done with this handler
-			return
+// bindExceptObject updates the existing binding so routines called from a
+// handler see the exception even when their lexical parent is the global scope.
+func bindExceptObject(env *runtime.Environment, instance Value) func() {
+	for scope := env; scope != nil && instance != nil; scope = scope.Outer() {
+		if previous, ok := scope.GetLocal("ExceptObject"); ok {
+			scope.Define("ExceptObject", instance)
+			return func() { scope.Define("ExceptObject", previous) }
 		}
 	}
+	return func() {}
+}
 
-	// No handler matched - execute else block if present
-	if clause.ElseBlock != nil {
-		ctx.SetException(nil)
-		e.Eval(clause.ElseBlock, ctx)
+// evalExceptClause evaluates the first matching handler or the fallback block.
+func (e *Evaluator) evalExceptClause(clause *ast.ExceptClause, ctx *ExecutionContext) {
+	exc := ctx.Exception()
+	if exc == nil {
+		return
 	}
+
+	var stmt ast.Statement
+	var variable *ast.Identifier
+	for _, handler := range clause.Handlers {
+		if e.matchesExceptionType(exc, handler.ExceptionType, ctx) {
+			stmt, variable = handler.Statement, handler.Variable
+			break
+		}
+	}
+	if stmt == nil {
+		if clause.ElseBlock == nil {
+			if len(clause.Handlers) == 0 {
+				ctx.SetException(nil) // Empty except catches all.
+			}
+			return
+		}
+		stmt = clause.ElseBlock
+	}
+
+	ctx.PushEnv()
+	defer ctx.PopEnv()
+	instance := e.getExceptionInstance(exc)
+	if ev, ok := exc.(*runtime.ExceptionValue); ok {
+		if obj, ok := instance.(*runtime.ObjectInstance); ok {
+			obj.SetField("StackTrace", &runtime.StringValue{Value: ev.StackTraceString()})
+		}
+	}
+	if variable != nil && instance != nil {
+		ctx.Env().Define(variable.Value, instance)
+	}
+
+	// Both typed and fallback handlers expose the caught object and support
+	// bare raise. Restore the enclosing handler without clearing a new failure.
+	savedHandler := ctx.HandlerException()
+	restore := bindExceptObject(ctx.Env(), instance)
+	defer restore()
+	ctx.SetHandlerException(exc)
+	ctx.SetException(nil)
+	e.evalTryPart(stmt, ctx)
+	ctx.SetHandlerException(savedHandler)
 }
 
 // matchesExceptionType checks if an exception matches a handler's exception type.

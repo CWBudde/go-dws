@@ -109,7 +109,7 @@ which runs the interpreter itself in the browser.
 
 The 2026-12-24 review found failures outside the upstream corpus. The goal is to preserve
 program meaning across compilation, execution, formatting and host APIs. The review's numbered
-findings appear as R1–R27. Later findings are identified by topic. All tasks remain open.
+findings appear as R1–R27. Later findings are identified by topic.
 
 | Phase | Deliverable | Start and dependencies |
 | --- | --- | --- |
@@ -146,15 +146,18 @@ from a source inspection concern. Record the actual result before changing behav
 
 ## 5. Execution correctness
 
+[Runtime fixes and regression results](docs/history/progress-log-2026-12.md#2026-12-24--critical-runtime-fixes)
+cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/480)).
+
 ### Bindings and equality
 
-- [ ] 5.1 **P0 · R1 · Resolve routine names lexically.** In
+- [x] 5.1 **P0 · R1 · Resolve routine names lexically.** In
   `internal/interp/runtime/execution_context.go` and `internal/interp/evaluator/user_function_helpers.go`,
   trace declaration, call and identifier lookup through `UnitEnv`. Bind program routines to
   their declaration environment. With global `i=7`, caller-local `i=8` and a global procedure
   assigning `i:=9`, the caller must print 8 and the program 9. Cover recursion, nested captures,
   methods and unit routines, including a second execution of the same compiled program.
-- [ ] 5.2 **P0 · R2 · Preserve object identity in array operations.** Compare two distinct
+- [x] 5.2 **P0 · R2 · Preserve object identity in array operations.** Compare two distinct
   instances of the same class with identical display strings. For `[a]`, searching for `b`
   must return −1, membership must be false and removal must leave `a` intact. Check a true
   alias as well. Replace the display-string fallback used by `runtime/helpers.go` and reconcile
@@ -168,11 +171,11 @@ from a source inspection concern. Record the actual result before changing behav
 
 ### Exceptions and control flow
 
-- [ ] 5.4 **P0 · R6 · Stop counted loops on pending exceptions.** In
+- [x] 5.4 **P0 · R6 · Stop counted loops on pending exceptions.** In
   `internal/interp/evaluator/visitor_statements.go`, check the outcome after every body execution.
   Increment a counter then raise on iteration one of three. Both `to` and `downto` must enter
   the handler with counter 1. Include explicit steps, nested loops and a host callback counter.
-- [ ] 5.5 **P0 · R7 · Propagate handler and cleanup failures.** In the same visitor, capture
+- [x] 5.5 **P0 · R7 · Propagate handler and cleanup failures.** In the same visitor, capture
   results from `finally`, typed handlers and `except ... else`. A variable-zero division in
   each must reach an outer handler. A new cleanup exception supersedes the pending exception,
   normal cleanup preserves it, and bare re-raise restores the correct exception object.
@@ -184,7 +187,7 @@ from a source inspection concern. Record the actual result before changing behav
 
 ### Bounds and data representation
 
-- [ ] 5.7 **P0 · R8 · Bound slice arithmetic.** Fix `internal/builtins/array.go` and
+- [x] 5.7 **P0 · R8 · Bound slice arithmetic.** Fix `internal/builtins/array.go` and
   `internal/interp/evaluator/{string_helpers,array_helpers}.go`. Validate the start and compare
   the count with remaining length before adding or narrowing. Both forms of
   `Copy('abcd',2,High(Integer))` must return `bcd`. Deleting from index 1 with the same count

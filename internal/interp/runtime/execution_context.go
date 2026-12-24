@@ -242,17 +242,31 @@ func (ctx *ExecutionContext) SetEnv(env *Environment) {
 // Method binding can copy the declaration while keeping the original body.
 // Nested routines keep their enclosing call frame.
 func (ctx *ExecutionContext) BindUnitEnv(node *ast.BlockStatement, env *Environment) {
+	// Forward declarations have no body. A nested declaration can have
+	// multiple live bindings, one for each activation of the outer routine.
+	if node == nil || ctx.GetCallStack().Depth() != 0 {
+		return
+	}
 	if ctx.unitEnvs == nil {
 		ctx.unitEnvs = make(map[*ast.BlockStatement]*Environment)
 	}
 	ctx.unitEnvs[node] = env
 }
 
-// UnitEnv returns the lexical environment for a unit entry point, falling
-// back to the current scope for nodes without a unit binding.
+// UnitEnv returns the declaration environment for a program or unit routine
+// or a unit lifecycle block. Nested routines supply their own enclosing frame.
 func (ctx *ExecutionContext) UnitEnv(node *ast.BlockStatement) *Environment {
+	return ctx.RoutineEnv(node, nil)
+}
+
+// RoutineEnv prefers a top-level declaration binding over the scope where a
+// pointer was taken. Nested routines capture a particular activation instead.
+func (ctx *ExecutionContext) RoutineEnv(node *ast.BlockStatement, captured *Environment) *Environment {
 	if env := ctx.unitEnvs[node]; env != nil {
 		return env
+	}
+	if captured != nil {
+		return captured
 	}
 	return ctx.env
 }

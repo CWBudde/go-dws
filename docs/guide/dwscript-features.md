@@ -94,6 +94,11 @@ a value. This applies to standalone declarations, interface methods and
 routine pointer types. The compiler reports a result type on a procedure
 at the colon and continues parsing the declaration.
 
+Routines resolve names in their declaration scope. If a global procedure
+assigns to a global variable, a caller's local variable with the same name
+stays unchanged. A nested routine captures the enclosing call that declared
+it, including when passed to another routine as a callback.
+
 ### Routine export directives
 
 Standalone procedures and functions accept `export;` or `export 'Name';` after
@@ -375,7 +380,15 @@ a value for an assignment.
 
 `IndexOf` uses declared indices for both its starting position and its result.
 For `array [3..5] of Integer`, the first element is at index 3. A start below
-3 searches from 3. A miss returns -1. Object searches compare instance identity.
+3 searches from 3. A miss returns -1. For arrays of objects, the methods
+`IndexOf`, `Contains` and `Remove` compare instance identity. Removing a
+different instance of the same class returns -1 and leaves the array intact.
+An alias of a stored object matches that object.
+
+For a valid start, string and dynamic array `Copy` and dynamic array
+`Delete` limit an oversized count to the remaining characters or elements.
+For example, `'abcd'.Copy(2, High(Integer))` returns `'bcd'`.
+
 Membership checks on procedural arrays distinguish a nil reference from a routine.
 If a Variant cannot convert to Float, `Insert` fails before shifting any elements.
 

@@ -42,8 +42,8 @@ func (e *Evaluator) callRecordMethod(
 	}
 	defer ctx.GetCallStack().Pop()
 
-	// 2. Create method environment (child of current context)
-	ctx.PushEnv()
+	// 2. Create the receiver scope over the declaration environment.
+	ctx.PushEnvWithParent(ctx.UnitEnv(method.Body))
 	defer ctx.PopEnv()
 	scope := newBindingScope()
 	defer scope.cleanup(e, ctx.Env())
@@ -128,7 +128,7 @@ func (e *Evaluator) executeRecordStaticMethod(recordType *RecordTypeValue, metho
 		return e.newError(node, "%s", err.Error())
 	}
 
-	ctx.PushEnv()
+	ctx.PushEnvWithParent(ctx.UnitEnv(method.Body))
 	defer ctx.PopEnv()
 	scope := newBindingScope()
 	defer scope.cleanup(e, ctx.Env())

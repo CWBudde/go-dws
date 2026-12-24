@@ -538,6 +538,16 @@ end;
 
 ## Control Flow Interactions
 
+A raised exception stops a counted loop immediately, including a descending
+loop or one with an explicit step. The handler sees the changes made before
+the exception. Later iterations do not run.
+
+A runtime error inside a handler or a `finally` block reaches the enclosing
+handler. If cleanup fails while another exception is pending, the cleanup
+failure takes precedence. Successful cleanup preserves the original exception.
+After a nested handler finishes, `ExceptObject` and a bare `raise` refer to
+the enclosing handler's exception again.
+
 ### Exit in Finally
 
 `finally` blocks execute even when using `Exit` statement.

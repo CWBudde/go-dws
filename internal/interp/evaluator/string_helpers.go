@@ -225,7 +225,9 @@ func (e *Evaluator) evalStringCopy(selfValue Value, args []Value, node ast.Node)
 		return e.newError(node, "String.Copy start must be Integer, got %s", args[0].Type())
 	}
 
-	length := int64(2147483647)
+	runes := []rune(strVal.Value)
+	size := int64(len(runes))
+	length := size
 	if len(args) == 2 {
 		lengthVal, ok := args[1].(*runtime.IntegerValue)
 		if !ok {
@@ -234,20 +236,12 @@ func (e *Evaluator) evalStringCopy(selfValue Value, args []Value, node ast.Node)
 		length = lengthVal.Value
 	}
 
-	runes := []rune(strVal.Value)
-	start := int(startVal.Value) - 1
-	if start < 0 {
-		start = 0
-	}
-	if start >= len(runes) || length <= 0 {
+	// The helper clamps indices below one to the first character.
+	start := max(startVal.Value, 1) - 1
+	if start >= size || length <= 0 {
 		return &runtime.StringValue{Value: ""}
 	}
-
-	end := start + int(length)
-	if end > len(runes) {
-		end = len(runes)
-	}
-
+	end := start + min(length, size-start)
 	return &runtime.StringValue{Value: string(runes[start:end])}
 }
 
@@ -290,13 +284,14 @@ func (e *Evaluator) evalStringTrim(selfValue Value, args []Value, node ast.Node)
 		if !lok || !rok {
 			return e.newError(node, "String.Trim expects integer counts")
 		}
-		left := clampNonNegative(int(leftVal.Value))
-		right := clampNonNegative(int(rightVal.Value))
+		left := max(leftVal.Value, 0)
+		right := max(rightVal.Value, 0)
 		runes := []rune(strVal.Value)
-		if left+right >= len(runes) {
+		size := int64(len(runes))
+		if left >= size || right >= size-left {
 			return &runtime.StringValue{Value: ""}
 		}
-		return &runtime.StringValue{Value: string(runes[left : len(runes)-right])}
+		return &runtime.StringValue{Value: string(runes[left : size-right])}
 	default:
 		return e.newError(node, "String.Trim expects 0 or 2 arguments")
 	}
@@ -316,7 +311,7 @@ func (e *Evaluator) evalStringTrimLeft(selfValue Value, args []Value, node ast.N
 		if !ok {
 			return e.newError(node, "String.TrimLeft expects Integer argument, got %s", args[0].Type())
 		}
-		return &runtime.StringValue{Value: trimLeftCount(strVal.Value, int(countVal.Value))}
+		return &runtime.StringValue{Value: trimLeftCount(strVal.Value, countVal.Value)}
 	default:
 		return e.newError(node, "String.TrimLeft expects 0 or 1 argument")
 	}
@@ -336,7 +331,7 @@ func (e *Evaluator) evalStringTrimRight(selfValue Value, args []Value, node ast.
 		if !ok {
 			return e.newError(node, "String.TrimRight expects Integer argument, got %s", args[0].Type())
 		}
-		return &runtime.StringValue{Value: trimRightCount(strVal.Value, int(countVal.Value))}
+		return &runtime.StringValue{Value: trimRightCount(strVal.Value, countVal.Value)}
 	default:
 		return e.newError(node, "String.TrimRight expects 0 or 1 argument")
 	}
@@ -498,22 +493,22 @@ func evalPosEx(needle, haystack string, offset int64) int64 {
 	return 0
 }
 
-func trimLeftCount(s string, count int) string {
+func trimLeftCount(s string, count int64) string {
 	runes := []rune(s)
-	count = clampNonNegative(count)
-	if count >= len(runes) {
+	count = max(count, 0)
+	if count >= int64(len(runes)) {
 		return ""
 	}
 	return string(runes[count:])
 }
 
-func trimRightCount(s string, count int) string {
+func trimRightCount(s string, count int64) string {
 	runes := []rune(s)
-	count = clampNonNegative(count)
-	if count >= len(runes) {
+	count = max(count, 0)
+	if count >= int64(len(runes)) {
 		return ""
 	}
-	return string(runes[:len(runes)-count])
+	return string(runes[:int64(len(runes))-count])
 }
 
 func htmlEncode(s string) string {
@@ -650,11 +645,4 @@ func wildcardMatchRunes(str, pattern []rune, si, pi int) bool {
 		return wildcardMatchRunes(str, pattern, si+1, pi+1)
 	}
 	return false
-}
-
-func clampNonNegative(value int) int {
-	if value < 0 {
-		return 0
-	}
-	return value
 }

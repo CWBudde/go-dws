@@ -204,6 +204,11 @@ func (o *ObjectInstance) Type() string {
 	return "OBJECT"
 }
 
+// Equals compares object references by identity, even when their display names match.
+func (o *ObjectInstance) Equals(other Value) (bool, error) {
+	return o == other, nil
+}
+
 // String returns a string representation of the object instance.
 // Format: "TClassName instance"
 func (o *ObjectInstance) String() string {

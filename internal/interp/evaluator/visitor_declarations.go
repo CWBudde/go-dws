@@ -20,6 +20,8 @@ func (e *Evaluator) VisitFunctionDecl(node *ast.FunctionDecl, ctx *ExecutionCont
 		return e.newError(nil, "nil function declaration")
 	}
 
+	ctx.BindUnitEnv(node.Body, ctx.Env())
+
 	// Method implementations require ClassInfo internals (VMT rebuild, etc.)
 	if node.ClassName != nil {
 		typeName := node.ClassName.Value
@@ -438,6 +440,7 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 	// Register method declarations first: class variable initializers can take
 	// the address of a method written later in the class body.
 	for _, method := range node.Methods {
+		ctx.BindUnitEnv(method.Body, savedEnv)
 		if !classInfo.AddMethodDeclaration(method, className, e.EngineState().MethodRegistry) {
 			return e.newError(method, "failed to add method '%s' to class '%s'", method.Name.Value, className)
 		}
@@ -1125,6 +1128,7 @@ func (e *Evaluator) VisitRecordDecl(node *ast.RecordDecl, ctx *ExecutionContext)
 	methodOverloads := make(map[string][]*ast.FunctionDecl)
 	staticMethodOverloads := make(map[string][]*ast.FunctionDecl)
 	for _, method := range node.Methods {
+		ctx.BindUnitEnv(method.Body, ctx.Env())
 		methodKey := ident.Normalize(method.Name.Value)
 		if method.IsClassMethod {
 			if _, exists := staticMethods[methodKey]; !exists {
@@ -1329,6 +1333,7 @@ func (e *Evaluator) VisitHelperDecl(node *ast.HelperDecl, ctx *ExecutionContext)
 	// Register methods (idempotent: a reused instance already carries the same
 	// declarations from the semantic-transfer path)
 	for _, method := range node.Methods {
+		ctx.BindUnitEnv(method.Body, ctx.Env())
 		methodName := ident.Normalize(method.Name.Value)
 		helperInfo.Methods[methodName] = method
 		if !containsFunctionDecl(helperInfo.MethodOverloads[methodName], method) {

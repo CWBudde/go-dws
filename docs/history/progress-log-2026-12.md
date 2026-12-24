@@ -1790,3 +1790,27 @@ includes host suites and scores 1,793/2,014 with 27 skips.
 Verification passed with `go test -timeout 55m ./...`, targeted race tests,
 `go vet` on all eight affected packages and changed-code lint. The closure
 tests passed 50 repetitions and the LambdaFail fixture group passed 20.
+
+## 2026-12-24 — Critical runtime fixes
+
+Five public engine regression tests in `pkg/dwscript` cover the phase 5 review cases.
+
+- **5.1** `TestRoutineDeclarationScope` checks declaration scopes and receiver bindings
+  across two runs of each program. The shadowing example now prints 8 then 9. Nested
+  routines and callbacks retain the enclosing activation, including during recursion.
+- **5.2** `TestArrayObjectIdentity` checks that IndexOf, Contains and Remove compare
+  object references by identity. Removing an absent instance leaves the array unchanged.
+- **5.4** `TestCountedLoopPendingException` checks that raising on the first iteration
+  stops ascending, descending, stepped and nested loops after one host call.
+- **5.5** `TestExceptionClausePropagation` checks that failures in handlers and cleanup
+  reach outer handlers, including exception replacement and nested re-raise.
+- **5.7** `TestEngine_SliceBounds` checks oversized counts, invalid indices, empty
+  inputs and static arrays with positive and negative lower bounds. Copy, Delete
+  and Trim bound counts before addition. Slice shares one offset calculation.
+
+The full native Go suite and `go vet ./...` passed on a temporary ext4 copy with
+VCS stamping disabled. The five tests passed three runs under the race detector.
+Changed-code lint reported no issues. Both fixture runners retained the same failing
+names. The Go harness passed 1,793 of 2,014 scored cases overall. The in-scope CLI
+passed 1,793 of 1,795, with only `SimpleScripts/for_in_str` and `for_in_str2` failing.
+No baseline changed.

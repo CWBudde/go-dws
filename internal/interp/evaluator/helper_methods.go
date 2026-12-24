@@ -538,8 +538,8 @@ func (e *Evaluator) CallASTHelperMethod(
 			method.Name.Value, expectedArgCount, len(args))
 	}
 
-	// Create method environment (enclosed scope)
-	ctx.PushEnv()
+	// Create the receiver scope over the declaration environment.
+	ctx.PushEnvWithParent(ctx.UnitEnv(method.Body))
 	defer ctx.PopEnv()
 	scope := newBindingScope()
 	defer scope.cleanup(e, ctx.Env())
