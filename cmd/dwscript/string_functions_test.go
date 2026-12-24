@@ -9,14 +9,6 @@ import (
 
 // TestStringFunctions tests the CLI with string function scripts
 func TestStringFunctions(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	tests := []struct {
 		name         string
 		scriptFile   string
@@ -69,7 +61,7 @@ func TestStringFunctions(t *testing.T) {
 			expectedOutput := string(expectedBytes)
 
 			// Run the CLI with the script
-			cmd := exec.Command(binary, "run", tt.scriptFile)
+			cmd := exec.Command(testCLI, "run", tt.scriptFile)
 			output, err := cmd.CombinedOutput()
 
 			// Check exit code
@@ -99,14 +91,6 @@ func TestStringFunctions(t *testing.T) {
 
 // TestStringFunctionsParsing tests that string function scripts parse correctly
 func TestStringFunctionsParsing(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	scripts := []string{
 		"../../testdata/string_functions/trim.dws",
 		"../../testdata/string_functions/insert_delete.dws",
@@ -122,7 +106,7 @@ func TestStringFunctionsParsing(t *testing.T) {
 			}
 
 			// Parse the script
-			cmd := exec.Command(binary, "parse", script)
+			cmd := exec.Command(testCLI, "parse", script)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {
@@ -139,14 +123,6 @@ func TestStringFunctionsParsing(t *testing.T) {
 
 // TestStringFunctionsInlineCode tests string functions with inline code
 func TestStringFunctionsInlineCode(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	tests := []struct {
 		name         string
 		code         string
@@ -206,7 +182,7 @@ PrintLn(StringReplace(s, 'l', 'L'));
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cmd := exec.Command(binary, "run", "-e", tt.code)
+			cmd := exec.Command(testCLI, "run", "-e", tt.code)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {

@@ -11,14 +11,6 @@ import (
 
 // TestControlFlowIntegration tests the CLI with control flow scripts
 func TestControlFlowIntegration(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	tests := []struct {
 		name        string
 		scriptFile  string
@@ -139,7 +131,7 @@ func TestControlFlowIntegration(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(binary, "run", tt.scriptFile)
+			cmd := exec.Command(testCLI, "run", tt.scriptFile)
 			var out bytes.Buffer
 			var errOut bytes.Buffer
 			cmd.Stdout = &out
@@ -202,14 +194,6 @@ func TestControlFlowScriptsExist(t *testing.T) {
 
 // TestControlFlowParsing tests that all control flow scripts parse correctly
 func TestControlFlowParsing(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	scripts := []string{
 		"../../testdata/if_else.dws",
 		"../../testdata/while_loop.dws",
@@ -225,7 +209,7 @@ func TestControlFlowParsing(t *testing.T) {
 			}
 
 			// Parse the script
-			cmd := exec.Command(binary, "parse", script)
+			cmd := exec.Command(testCLI, "parse", script)
 			var errOut bytes.Buffer
 			cmd.Stderr = &errOut
 

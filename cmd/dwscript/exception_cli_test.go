@@ -10,14 +10,6 @@ import (
 
 // TestExceptionHandlingIntegration tests the CLI with exception handling scripts
 func TestExceptionHandlingIntegration(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	tests := []struct {
 		name           string
 		scriptFile     string
@@ -190,7 +182,7 @@ func TestExceptionHandlingIntegration(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(binary, "run", tt.scriptFile)
+			cmd := exec.Command(testCLI, "run", tt.scriptFile)
 			var out bytes.Buffer
 			var errOut bytes.Buffer
 			cmd.Stdout = &out
@@ -256,14 +248,6 @@ func TestExceptionHandlingIntegration(t *testing.T) {
 
 // TestExceptionMessages verifies that exception messages are properly displayed
 func TestExceptionMessages(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	tests := []struct {
 		name             string
 		code             string
@@ -325,7 +309,7 @@ func TestExceptionMessages(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cmd := exec.Command(binary, "run", "-e", tt.code)
+			cmd := exec.Command(testCLI, "run", "-e", tt.code)
 			var out bytes.Buffer
 			var errOut bytes.Buffer
 			cmd.Stdout = &out
@@ -357,14 +341,6 @@ func TestExceptionMessages(t *testing.T) {
 
 // TestUnhandledExceptionStackTrace verifies that unhandled exceptions show stack traces
 func TestUnhandledExceptionStackTrace(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	tests := []struct {
 		name              string
 		code              string
@@ -427,7 +403,7 @@ func TestUnhandledExceptionStackTrace(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cmd := exec.Command(binary, "run", "-e", tt.code)
+			cmd := exec.Command(testCLI, "run", "-e", tt.code)
 			var out bytes.Buffer
 			var errOut bytes.Buffer
 			cmd.Stdout = &out

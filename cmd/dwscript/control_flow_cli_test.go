@@ -9,14 +9,6 @@ import (
 
 // TestControlFlowStatements tests the CLI with control flow scripts
 func TestControlFlowStatements(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	tests := []struct {
 		name        string
 		scriptFile  string
@@ -132,7 +124,7 @@ func TestControlFlowStatements(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(binary, "run", tt.scriptFile)
+			cmd := exec.Command(testCLI, "run", tt.scriptFile)
 			output, err := cmd.CombinedOutput()
 			if err != nil {
 				t.Fatalf("Failed to run script: %v\nOutput: %s", err, string(output))
@@ -158,14 +150,6 @@ func TestControlFlowStatements(t *testing.T) {
 
 // TestControlFlowWithExpectedOutput compares actual output with expected output files
 func TestControlFlowWithExpectedOutput(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	tests := []struct {
 		name           string
 		scriptFile     string
@@ -204,7 +188,7 @@ func TestControlFlowWithExpectedOutput(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(binary, "run", tt.scriptFile)
+			cmd := exec.Command(testCLI, "run", tt.scriptFile)
 			actualOutput, err := cmd.CombinedOutput()
 			if err != nil {
 				t.Fatalf("Failed to run script: %v\nOutput: %s", err, string(actualOutput))

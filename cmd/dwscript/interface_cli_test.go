@@ -11,12 +11,6 @@ import (
 
 // TestCLI_InterfaceScripts tests running interface test scripts via CLI
 func TestCLI_InterfaceScripts(t *testing.T) {
-	// Build the CLI if needed
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping CLI tests: failed to build CLI: %v", err)
-	}
-
 	// Get list of .pas files in testdata/interfaces/
 	interfaceDir := filepath.Join("../../testdata", "interfaces")
 	pasFiles, err := filepath.Glob(filepath.Join(interfaceDir, "*.pas"))
@@ -62,7 +56,7 @@ func TestCLI_InterfaceScripts(t *testing.T) {
 			}
 
 			// Run the CLI with parse command to test parsing
-			parseCmd := exec.Command("../../bin/dwscript", "parse", pasFile)
+			parseCmd := exec.Command(testCLI, "parse", pasFile)
 			parseOutput, parseErr := parseCmd.CombinedOutput()
 
 			if parseErr != nil {
@@ -74,7 +68,7 @@ func TestCLI_InterfaceScripts(t *testing.T) {
 
 			// If we expect output, try running the script
 			if hasExpectedOutput {
-				runCmd := exec.Command("../../bin/dwscript", "run", pasFile)
+				runCmd := exec.Command(testCLI, "run", pasFile)
 				runOutput, runErr := runCmd.CombinedOutput()
 
 				if runErr != nil {
@@ -104,12 +98,6 @@ func TestCLI_InterfaceScripts(t *testing.T) {
 
 // TestCLI_InterfaceParseCommand tests parsing interface declarations via CLI
 func TestCLI_InterfaceParseCommand(t *testing.T) {
-	// Build the CLI if needed
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping CLI tests: failed to build CLI: %v", err)
-	}
-
 	testCases := []struct {
 		name        string
 		source      string
@@ -166,7 +154,7 @@ func TestCLI_InterfaceParseCommand(t *testing.T) {
 			tmpFile.Close()
 
 			// Run parse command
-			cmd := exec.Command("../../bin/dwscript", "parse", tmpFile.Name())
+			cmd := exec.Command(testCLI, "parse", tmpFile.Name())
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldParse {
@@ -185,12 +173,6 @@ func TestCLI_InterfaceParseCommand(t *testing.T) {
 // TestCLI_InterfaceErrorHandling tests error handling for invalid interface usage
 func TestCLI_InterfaceErrorHandling(t *testing.T) {
 	t.Skip("interface CLI validation pending")
-	// Build the CLI if needed
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping CLI tests: failed to build CLI: %v", err)
-	}
-
 	testCases := []struct {
 		name        string
 		source      string
@@ -235,7 +217,7 @@ func TestCLI_InterfaceErrorHandling(t *testing.T) {
 			tmpFile.Close()
 
 			// Run parse command
-			cmd := exec.Command("../../bin/dwscript", "parse", tmpFile.Name())
+			cmd := exec.Command(testCLI, "parse", tmpFile.Name())
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldError {
@@ -260,14 +242,6 @@ func normalizeOutput(s string) string {
 
 // TestInterfacesIntegration tests the CLI with interface scripts
 func TestInterfacesIntegration(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	tests := []struct {
 		name        string
 		scriptFile  string
@@ -308,7 +282,7 @@ func TestInterfacesIntegration(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(binary, "run", tt.scriptFile)
+			cmd := exec.Command(testCLI, "run", tt.scriptFile)
 			var out bytes.Buffer
 			var errOut bytes.Buffer
 			cmd.Stdout = &out

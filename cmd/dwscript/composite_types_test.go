@@ -36,14 +36,6 @@ func TestCompositeTypesScriptsExist(t *testing.T) {
 
 // TestCompositeTypesParsing tests that all composite types scripts parse correctly
 func TestCompositeTypesParsing(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	scripts := []string{
 		"../../testdata/enums.dws",
 		"../../testdata/records.dws",
@@ -59,7 +51,7 @@ func TestCompositeTypesParsing(t *testing.T) {
 			}
 
 			// Parse the script
-			cmd := exec.Command(binary, "parse", script)
+			cmd := exec.Command(testCLI, "parse", script)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {
@@ -76,12 +68,6 @@ func TestCompositeTypesParsing(t *testing.T) {
 
 // TestEnumFeatures tests enum parsing via CLI
 func TestEnumFeatures(t *testing.T) {
-	// Build the CLI if needed
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping CLI tests: failed to build CLI: %v", err)
-	}
-
 	testCases := []struct {
 		name        string
 		source      string
@@ -126,11 +112,9 @@ func TestEnumFeatures(t *testing.T) {
 		},
 	}
 
-	binary := "../../bin/dwscript"
-
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := exec.Command(binary, "parse", "-e", tc.source)
+			cmd := exec.Command(testCLI, "parse", "-e", tc.source)
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldParse {
@@ -148,12 +132,6 @@ func TestEnumFeatures(t *testing.T) {
 
 // TestRecordFeatures tests record parsing via CLI
 func TestRecordFeatures(t *testing.T) {
-	// Build the CLI if needed
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping CLI tests: failed to build CLI: %v", err)
-	}
-
 	testCases := []struct {
 		name        string
 		source      string
@@ -205,11 +183,9 @@ func TestRecordFeatures(t *testing.T) {
 		},
 	}
 
-	binary := "../../bin/dwscript"
-
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := exec.Command(binary, "parse", "-e", tc.source)
+			cmd := exec.Command(testCLI, "parse", "-e", tc.source)
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldParse {
@@ -227,12 +203,6 @@ func TestRecordFeatures(t *testing.T) {
 
 // TestSetFeatures tests set parsing via CLI
 func TestSetFeatures(t *testing.T) {
-	// Build the CLI if needed
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping CLI tests: failed to build CLI: %v", err)
-	}
-
 	testCases := []struct {
 		name        string
 		source      string
@@ -287,11 +257,9 @@ func TestSetFeatures(t *testing.T) {
 		},
 	}
 
-	binary := "../../bin/dwscript"
-
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := exec.Command(binary, "parse", "-e", tc.source)
+			cmd := exec.Command(testCLI, "parse", "-e", tc.source)
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldParse {
@@ -309,12 +277,6 @@ func TestSetFeatures(t *testing.T) {
 
 // TestArrayFeatures tests array parsing via CLI
 func TestArrayFeatures(t *testing.T) {
-	// Build the CLI if needed
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping CLI tests: failed to build CLI: %v", err)
-	}
-
 	testCases := []struct {
 		name        string
 		source      string
@@ -358,11 +320,9 @@ func TestArrayFeatures(t *testing.T) {
 		},
 	}
 
-	binary := "../../bin/dwscript"
-
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := exec.Command(binary, "parse", "-e", tc.source)
+			cmd := exec.Command(testCLI, "parse", "-e", tc.source)
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldParse {
@@ -380,14 +340,6 @@ func TestArrayFeatures(t *testing.T) {
 
 // TestOperatorOverloading tests operator overloading feature via CLI
 func TestOperatorOverloading(t *testing.T) {
-	// Build the CLI if needed
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping CLI tests: failed to build CLI: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	testCases := []struct {
 		name                 string
 		scriptFile           string
@@ -445,7 +397,7 @@ func TestOperatorOverloading(t *testing.T) {
 
 			if tc.isErrorTest {
 				// For error tests, just parse and expect errors
-				cmd := exec.Command(binary, "parse", tc.scriptFile)
+				cmd := exec.Command(testCLI, "parse", tc.scriptFile)
 				output, err := cmd.CombinedOutput()
 
 				if tc.shouldSucceed {
@@ -463,7 +415,7 @@ func TestOperatorOverloading(t *testing.T) {
 				}
 			} else {
 				// For success tests, run the script and verify output
-				cmd := exec.Command(binary, "run", tc.scriptFile)
+				cmd := exec.Command(testCLI, "run", tc.scriptFile)
 				output, err := cmd.CombinedOutput()
 
 				if err != nil {
@@ -507,12 +459,6 @@ func TestOperatorOverloading(t *testing.T) {
 
 // TestOperatorOverloadingParsing tests that operator overloading scripts parse correctly
 func TestOperatorOverloadingParsing(t *testing.T) {
-	// Build the CLI if needed
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping CLI tests: failed to build CLI: %v", err)
-	}
-
 	testCases := []struct {
 		name        string
 		source      string
@@ -578,11 +524,9 @@ func TestOperatorOverloadingParsing(t *testing.T) {
 		},
 	}
 
-	binary := "../../bin/dwscript"
-
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := exec.Command(binary, "parse", "-e", tc.source)
+			cmd := exec.Command(testCLI, "parse", "-e", tc.source)
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldParse {

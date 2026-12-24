@@ -36,14 +36,6 @@ func TestLazyParamsScriptsExist(t *testing.T) {
 // TestLazyParamsParsing tests that lazy parameter scripts parse correctly
 // This validates AST, parser, and semantic analysis for lazy parameters
 func TestLazyParamsParsing(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	scripts := []string{
 		"../../testdata/lazy_params/jensens_device.dws",
 		"../../testdata/lazy_params/conditional_eval.dws",
@@ -60,7 +52,7 @@ func TestLazyParamsParsing(t *testing.T) {
 			}
 
 			// Parse the script
-			cmd := exec.Command(binary, "parse", script)
+			cmd := exec.Command(testCLI, "parse", script)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {
@@ -82,14 +74,6 @@ func TestLazyParamsParsing(t *testing.T) {
 
 // TestLazyParamsExecution validates that lazy parameter scripts produce expected output
 func TestLazyParamsExecution(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	testCases := []struct {
 		script   string
 		outFile  string
@@ -133,7 +117,7 @@ func TestLazyParamsExecution(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(binary, "run", tc.script)
+			cmd := exec.Command(testCLI, "run", tc.script)
 			actualOutput, err := cmd.CombinedOutput()
 
 			if err != nil {
@@ -159,20 +143,13 @@ func TestLazyParamsExecution(t *testing.T) {
 // TestJensensDevice tests the canonical Jensen's Device example
 // This is the classic use case for lazy parameters
 func TestJensensDevice(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
 	script := "../../testdata/lazy_params/jensens_device.dws"
 
 	if _, err := os.Stat(script); os.IsNotExist(err) {
 		t.Skipf("Jensen's Device script does not exist, skipping")
 	}
 
-	cmd := exec.Command(binary, "run", script)
+	cmd := exec.Command(testCLI, "run", script)
 	output, err := cmd.CombinedOutput()
 
 	if err != nil {
@@ -205,20 +182,13 @@ func TestJensensDevice(t *testing.T) {
 // TestLazyEvaluationCount verifies re-evaluation on each access
 // Lazy parameters should be evaluated each time they're accessed, not once
 func TestLazyEvaluationCount(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
 	script := "../../testdata/lazy_params/multiple_access.dws"
 
 	if _, err := os.Stat(script); os.IsNotExist(err) {
 		t.Skipf("Multiple access script does not exist, skipping")
 	}
 
-	cmd := exec.Command(binary, "run", script)
+	cmd := exec.Command(testCLI, "run", script)
 	output, err := cmd.CombinedOutput()
 
 	if err != nil {
@@ -253,20 +223,13 @@ func TestLazyEvaluationCount(t *testing.T) {
 // TestLazyConditional verifies lazy expressions not evaluated when skipped
 // This tests that lazy parameters provide true conditional evaluation
 func TestLazyConditional(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
 	script := "../../testdata/lazy_params/conditional_eval.dws"
 
 	if _, err := os.Stat(script); os.IsNotExist(err) {
 		t.Skipf("Conditional evaluation script does not exist, skipping")
 	}
 
-	cmd := exec.Command(binary, "run", script)
+	cmd := exec.Command(testCLI, "run", script)
 	output, err := cmd.CombinedOutput()
 
 	if err != nil {
@@ -305,14 +268,6 @@ func TestLazyConditional(t *testing.T) {
 // TestLazyParameterSyntax tests various lazy parameter syntax via CLI
 // Validates parser support for lazy keyword in different contexts
 func TestLazyParameterSyntax(t *testing.T) {
-	// Build the CLI if needed
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping CLI tests: failed to build CLI: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	testCases := []struct {
 		name        string
 		source      string
@@ -368,7 +323,7 @@ func TestLazyParameterSyntax(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Use eval mode to test inline code
-			cmd := exec.Command(binary, "parse", "-e", tc.source)
+			cmd := exec.Command(testCLI, "parse", "-e", tc.source)
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldParse {

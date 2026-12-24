@@ -9,14 +9,6 @@ import (
 
 // TestArrayFunctions tests the CLI with array function scripts
 func TestArrayFunctions(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	tests := []struct {
 		name         string
 		scriptFile   string
@@ -69,7 +61,7 @@ func TestArrayFunctions(t *testing.T) {
 			expectedOutput := string(expectedBytes)
 
 			// Run the CLI with the script (disable type checking for now)
-			cmd := exec.Command(binary, "run", "--type-check=false", tt.scriptFile)
+			cmd := exec.Command(testCLI, "run", "--type-check=false", tt.scriptFile)
 			output, err := cmd.CombinedOutput()
 
 			// Check exit code
@@ -99,14 +91,6 @@ func TestArrayFunctions(t *testing.T) {
 
 // TestArrayFunctionsParsing tests that array function scripts parse correctly
 func TestArrayFunctionsParsing(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	scripts := []string{
 		"../../testdata/array_functions/copy.dws",
 		"../../testdata/array_functions/search.dws",
@@ -122,7 +106,7 @@ func TestArrayFunctionsParsing(t *testing.T) {
 			}
 
 			// Try to parse the script
-			cmd := exec.Command(binary, "parse", scriptFile)
+			cmd := exec.Command(testCLI, "parse", scriptFile)
 			output, err := cmd.CombinedOutput()
 
 			// Check exit code

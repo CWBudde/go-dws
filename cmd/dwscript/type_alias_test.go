@@ -9,14 +9,6 @@ import (
 
 // TestTypeAliases tests the CLI with type alias scripts
 func TestTypeAliases(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	tests := []struct {
 		name         string
 		scriptFile   string
@@ -66,7 +58,7 @@ func TestTypeAliases(t *testing.T) {
 			}
 
 			// Run the CLI with the script
-			cmd := exec.Command(binary, "run", tt.scriptFile)
+			cmd := exec.Command(testCLI, "run", tt.scriptFile)
 			output, err := cmd.CombinedOutput()
 
 			// Check exit code

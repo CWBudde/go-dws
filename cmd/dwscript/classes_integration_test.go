@@ -10,14 +10,6 @@ import (
 
 // TestClassesIntegration tests the CLI with class feature scripts
 func TestClassesIntegration(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	tests := []struct {
 		name        string
 		scriptFile  string
@@ -69,7 +61,7 @@ func TestClassesIntegration(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(binary, "run", "--type-check=false", tt.scriptFile)
+			cmd := exec.Command(testCLI, "run", "--type-check=false", tt.scriptFile)
 			var out bytes.Buffer
 			var errOut bytes.Buffer
 			cmd.Stdout = &out
@@ -109,12 +101,6 @@ func TestClassesIntegration(t *testing.T) {
 
 // TestClassParseCommand tests parsing class features via CLI
 func TestClassParseCommand(t *testing.T) {
-	// Build the CLI if needed
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping CLI tests: failed to build CLI: %v", err)
-	}
-
 	testCases := []struct {
 		name        string
 		source      string
@@ -168,7 +154,7 @@ func TestClassParseCommand(t *testing.T) {
 			tmpFile.Close()
 
 			// Run parse command
-			cmd := exec.Command("../../bin/dwscript", "parse", tmpFile.Name())
+			cmd := exec.Command(testCLI, "parse", tmpFile.Name())
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldParse {
@@ -186,12 +172,6 @@ func TestClassParseCommand(t *testing.T) {
 
 // TestClassCommandOutput tests that class commands produce expected output formats
 func TestClassCommandOutput(t *testing.T) {
-	// Build the CLI if needed
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping CLI tests: failed to build CLI: %v", err)
-	}
-
 	testCases := []struct {
 		name           string
 		source         string
@@ -250,7 +230,7 @@ func TestClassCommandOutput(t *testing.T) {
 			tmpFile.Close()
 
 			// Run the script
-			cmd := exec.Command("../../bin/dwscript", "run", tmpFile.Name())
+			cmd := exec.Command(testCLI, "run", tmpFile.Name())
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {
