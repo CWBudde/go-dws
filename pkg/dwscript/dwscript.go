@@ -281,8 +281,9 @@ func (e *Engine) Run(program *Program) (*Result, error) {
 }
 
 func (e *Engine) runInterpreter(program *Program, output io.Writer) (*Result, error) {
-	e.options.ExternalFunctions = e.externalFunctions
-	interpreter := interp.NewWithOptions(output, &e.options)
+	options := e.options
+	options.ExternalFunctions = e.externalFunctions
+	interpreter := interp.NewWithOptions(output, &options)
 	if program.semanticInfo != nil {
 		interpreter.SetSemanticInfo(program.semanticInfo)
 	}
@@ -351,22 +352,12 @@ func extractOutput(output io.Writer) string {
 // For better performance when executing the same code multiple times,
 // use Compile() once and then call Run() multiple times.
 //
-// The output is captured and returned in the Result. If you want output to go
-// to a specific writer, use WithOutput option when creating the engine.
+// Use WithOutput(nil) to capture each call's output separately in Result.Output.
+// WithOutput(io.Discard) discards the output and leaves Result.Output empty.
 func (e *Engine) Eval(source string) (*Result, error) {
 	program, err := e.Compile(source)
 	if err != nil {
 		return nil, err
-	}
-
-	// If no output was specified, capture to a buffer
-	if e.options.Output == nil {
-		var buf bytes.Buffer
-		oldOutput := e.options.Output
-		e.options.Output = &buf
-		result, err := e.Run(program)
-		e.options.Output = oldOutput
-		return result, err
 	}
 
 	return e.Run(program)
