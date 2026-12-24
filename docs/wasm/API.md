@@ -122,7 +122,7 @@ Compile DWScript source code without executing it.
 - `source` (String) - DWScript source code
 
 **Returns:** `Program` object
-- `id` (Number) - Program identifier
+- `id` (Number) - Program identifier local to this instance
 - `success` (Boolean) - Compilation status
 
 **Throws:** Error object with `type` and `message` on compilation failure
@@ -145,7 +145,16 @@ try {
 
 #### `run(program)`
 
-Execute a previously compiled program.
+Pass the original object returned by `compile()` to the same instance's
+`run()` method. Keep that object to run the program again. Two instances can
+assign the same numeric ID to different programs. Copying a handle with
+`{ ...program }` or recreating it from JSON loses its identity.
+
+An invalid handle returns an `Error` before script execution or output callbacks.
+Check `result instanceof Error` before reading the execution result.
+A missing or malformed ID returns `ArgumentError`. An unknown ID, a copy
+or a handle from another instance returns `ProgramError`. Disposing the
+owner invalidates its handles.
 
 **Parameters:**
 - `program` (Program) - Program object from `compile()`
@@ -161,7 +170,9 @@ Execute a previously compiled program.
 const program = dws.compile('PrintLn("Hello!");');
 const result = dws.run(program);
 
-if (result.success) {
+if (result instanceof Error) {
+    console.error(result.type, result.message);
+} else if (result.success) {
     console.log('Output:', result.output);
     console.log('Took:', result.executionTime, 'ms');
 } else {
@@ -366,7 +377,7 @@ Object representing a compiled program.
 
 ```typescript
 interface Program {
-    id: number;        // Unique program identifier
+    id: number;        // Identifier local to the compiling instance
     success: boolean;  // Compilation status
 }
 ```

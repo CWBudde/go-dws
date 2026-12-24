@@ -404,10 +404,10 @@ tracks generated WebAssembly separately.
 
 ### Instance ownership and resource lifetime
 
-- [ ] 9.1 **P0 · Validate program ownership.** In `pkg/wasm/api.go`, bind compiled handles
-  to their originating instance. Compile 42 in A and 10 in B as their first programs.
-  `b.run(programFromA)` must fail without executing either script or firing output callbacks.
-  Test valid handles, unknown IDs, malformed objects and disposed owners in Node.
+- [x] 9.1 **P0 · Validate program ownership.** Require the original handle from
+  the compiling instance. Node tests check that invalid handles trigger neither
+  filesystem writes nor output callbacks, even when two instances reuse an ID.
+  [#490](https://github.com/CWBudde/go-dws/pull/490)
 - [ ] 9.2 **P1 · Preserve the default virtual filesystem.** Resolve the default platform
   once per engine across `pkg/dwscript/dwscript.go`, `internal/interp/new.go` and
   `internal/interp/contracts/platform_wasm.go`. In a Go-on-WASM test, write sample.txt through

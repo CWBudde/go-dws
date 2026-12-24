@@ -8,6 +8,7 @@ export interface RuntimeError extends Error {
     executionTime?: number;
 }
 
+/** Keep the original compile result. Its id is local to the instance that produced it. */
 export interface Program {
     id: number;
     success: boolean;
