@@ -19,6 +19,17 @@ Finish configuration before running scripts concurrently. Keep each compiled
 program and result local to its caller. Isolating the output buffer does not
 isolate mutable state in host functions.
 
+### Synchronous script callbacks
+
+Two scripts can call the same registered Go function at the same time. When the
+function calls back into DWScript, the callback runs in the execution that
+supplied it. Each script sees its own arguments, variables and exceptions.
+Synchronize any mutable Go state that the registered function shares.
+
+Call the script function synchronously during the host call. This guarantee
+does not cover retaining a callback after the call or invoking it from
+another goroutine.
+
 ### Registering Functions
 
 Use `engine.RegisterFunction(name, func)` to register a Go function:
@@ -114,6 +125,14 @@ func() error                           // Returns only error (procedure)
 ```go
 func(message string)  // No return value
 ```
+
+### Variadic Parameters
+
+```go
+func(label string, nums ...int64) int64  // Called as Total('sum', 1, 2, 3)
+```
+
+Pass variadic arguments individually. A DWScript array is not expanded into them; use a `[]T` parameter to accept an array.
 
 ## Error Handling
 
@@ -878,17 +897,15 @@ func ProcessData(data interface{}) interface{}
 
 ### Current Limitations
 
-1. **No variadic functions**: Use slices instead of `...T` parameters
-2. **Limited type support**: Only basic types and collections are supported
-3. **No callbacks**: DWScript functions cannot be passed to Go functions
-4. **No method calls**: Cannot call methods on Go objects directly
+1. **Limited type support**: Structs, interfaces (except `error` results), channels, unsigned integers and complex numbers are not supported as parameter or result types
+2. **Synchronous callbacks only**: Callback isolation is not guaranteed when Go retains a callback after the host call or invokes it from another goroutine; see [Synchronous script callbacks](#synchronous-script-callbacks)
+3. **No method calls on Go objects**: Scripts cannot hold a Go object and call its methods; [register each method](#registering-go-methods) as a function instead
 
 ### Future Enhancements
 
 The FFI is designed to be extensible. Future versions may add:
 
 - Support for more Go types (structs, interfaces)
-- Callback functions (DWScript → Go)
 - Method registration on Go objects
 - Performance optimizations
 - Advanced type mappings

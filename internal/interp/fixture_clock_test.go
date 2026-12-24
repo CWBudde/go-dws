@@ -34,7 +34,7 @@ func configureFixtureClock(interp *Interpreter, path string) (func(), error) {
 
 type fixtureScriptClock struct{ now time.Time }
 
-func (c *fixtureScriptClock) Call(args []Value) (Value, error) {
+func (c *fixtureScriptClock) CallWithInterpreter(_ *Interpreter, args []Value) (Value, error) {
 	if len(args) != 1 {
 		return nil, fmt.Errorf("Sleep() expects exactly 1 argument, got %d", len(args))
 	}
@@ -48,9 +48,8 @@ func (c *fixtureScriptClock) Call(args []Value) (Value, error) {
 	return &NilValue{}, nil
 }
 
-func (*fixtureScriptClock) GetVarParams() []bool          { return []bool{false} }
-func (*fixtureScriptClock) SetInterpreter(_ *Interpreter) {}
-func (*fixtureScriptClock) GetParamTypes() []string       { return []string{"Integer"} }
+func (*fixtureScriptClock) GetVarParams() []bool    { return []bool{false} }
+func (*fixtureScriptClock) GetParamTypes() []string { return []string{"Integer"} }
 
 // Delaying the first print reliably takes longer than inc_expire's 1ms TTL,
 // reproducing a slow CI host without changing the upstream script.

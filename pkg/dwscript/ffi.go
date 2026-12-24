@@ -220,130 +220,21 @@ func (e *Engine) RegisterMethod(name string, receiver any, methodName string) er
 // externalFunctionWrapper wraps a Go function with marshaling logic.
 type externalFunctionWrapper struct {
 	signature *FunctionSignature
-	interp    *interp.Interpreter
 	goFunc    reflect.Value
 	name      string
 }
 
-// Call implements ExternalFunction.Call
+// Call implements ExternalFunction.Call for calls without script callbacks.
 func (w *externalFunctionWrapper) Call(args []interp.Value) (interp.Value, error) {
-	fnType := w.goFunc.Type()
-	numParams := fnType.NumIn()
+	return w.CallWithInterpreter(nil, args)
+}
 
-	// Validate argument count
-	if w.signature.IsVariadic {
-		// For variadic functions, we need at least (numParams - 1) arguments
-		// The last parameter is the variadic slice, which can be empty
-		minArgs := numParams - 1
-		if len(args) < minArgs {
-			return nil, fmt.Errorf("function %s expects at least %d arguments, got %d",
-				w.name, minArgs, len(args))
-		}
-	} else {
-		// Non-variadic functions must have exact argument count
-		if len(args) != numParams {
-			return nil, fmt.Errorf("function %s expects %d arguments, got %d",
-				w.name, numParams, len(args))
-		}
-	}
-
-	// Marshal DWScript values to Go values.
-	// Track var parameters and their references for updating after the call.
-	var goArgs []reflect.Value
-	varParamRefs := make([]referenceArg, numParams)
-
-	if w.signature.IsVariadic {
-		// Handle variadic function: pack extra arguments into a slice
-		numRequiredParams := numParams - 1
-		goArgs = make([]reflect.Value, numParams)
-
-		// Marshal required (non-variadic) parameters
-		for i := 0; i < numRequiredParams; i++ {
-			paramType := fnType.In(i)
-			isVarParam := i < len(w.signature.VarParams) && w.signature.VarParams[i]
-
-			if isVarParam {
-				// Handle var parameter (pointer).
-				// Extract the reference and dereference it.
-				refVal, ok := args[i].(referenceArg)
-				if !ok {
-					return nil, fmt.Errorf("var parameter %d must be a reference, got %T", i, args[i])
-				}
-				varParamRefs[i] = refVal
-
-				// Get the actual value from the reference
-				actualVal, err := refVal.Dereference()
-				if err != nil {
-					return nil, fmt.Errorf("var parameter %d: %w", i, err)
-				}
-
-				// Marshal to Go pointer
-				goArg, err := interp.MarshalToGo(actualVal, paramType, w.interp)
-				if err != nil {
-					return nil, fmt.Errorf("argument %d: %w", i, err)
-				}
-				goArgs[i] = reflect.ValueOf(goArg)
-			} else {
-				// Regular parameter
-				goArg, err := interp.MarshalToGo(args[i], paramType, w.interp)
-				if err != nil {
-					return nil, fmt.Errorf("argument %d: %w", i, err)
-				}
-				goArgs[i] = reflect.ValueOf(goArg)
-			}
-		}
-
-		// Pack variadic arguments into a slice
-		variadicType := fnType.In(numRequiredParams).Elem() // Get element type of slice
-		numVariadicArgs := len(args) - numRequiredParams
-		variadicSlice := reflect.MakeSlice(fnType.In(numRequiredParams), numVariadicArgs, numVariadicArgs)
-
-		for i := 0; i < numVariadicArgs; i++ {
-			argIdx := numRequiredParams + i
-			goArg, err := interp.MarshalToGo(args[argIdx], variadicType, w.interp)
-			if err != nil {
-				return nil, fmt.Errorf("variadic argument %d: %w", i, err)
-			}
-			variadicSlice.Index(i).Set(reflect.ValueOf(goArg))
-		}
-
-		goArgs[numRequiredParams] = variadicSlice
-	} else {
-		// Non-variadic function: marshal arguments normally
-		goArgs = make([]reflect.Value, numParams)
-		for i := 0; i < numParams; i++ {
-			paramType := fnType.In(i)
-			isVarParam := i < len(w.signature.VarParams) && w.signature.VarParams[i]
-
-			if isVarParam {
-				// Extract the reference and dereference it.
-				refVal, ok := args[i].(referenceArg)
-				if !ok {
-					return nil, fmt.Errorf("var parameter %d must be a reference, got %T", i, args[i])
-				}
-				varParamRefs[i] = refVal
-
-				// Get the actual value from the reference
-				actualVal, err := refVal.Dereference()
-				if err != nil {
-					return nil, fmt.Errorf("var parameter %d: %w", i, err)
-				}
-
-				// Marshal to Go pointer
-				goArg, err := interp.MarshalToGo(actualVal, paramType, w.interp)
-				if err != nil {
-					return nil, fmt.Errorf("argument %d: %w", i, err)
-				}
-				goArgs[i] = reflect.ValueOf(goArg)
-			} else {
-				// Regular parameter
-				goArg, err := interp.MarshalToGo(args[i], paramType, w.interp)
-				if err != nil {
-					return nil, fmt.Errorf("argument %d: %w", i, err)
-				}
-				goArgs[i] = reflect.ValueOf(goArg)
-			}
-		}
+// CallWithInterpreter binds callbacks to the calling execution. The wrapper is
+// shared by all executions on the engine, so it must not retain the interpreter.
+func (w *externalFunctionWrapper) CallWithInterpreter(caller *interp.Interpreter, args []interp.Value) (interp.Value, error) {
+	goArgs, varParamRefs, err := w.marshalArguments(caller, args)
+	if err != nil {
+		return nil, err
 	}
 
 	// Call the Go function
@@ -356,15 +247,15 @@ func (w *externalFunctionWrapper) Call(args []interp.Value) (interp.Value, error
 	}
 
 	// Update var parameters with modified values
-	for i := 0; i < numParams; i++ {
-		if varParamRefs[i] != nil {
+	for i, ref := range varParamRefs {
+		if ref != nil {
 			// This was a var parameter - read the modified value and update the reference
 			modifiedVal, err := interp.UnmarshalFromGoPtr(goArgs[i])
 			if err != nil {
 				return nil, fmt.Errorf("unmarshaling var parameter %d: %w", i, err)
 			}
 			// Update the DWScript variable through the reference
-			if err := varParamRefs[i].Assign(modifiedVal); err != nil {
+			if err := ref.Assign(modifiedVal); err != nil {
 				return nil, fmt.Errorf("updating var parameter %d: %w", i, err)
 			}
 		}
@@ -372,6 +263,62 @@ func (w *externalFunctionWrapper) Call(args []interp.Value) (interp.Value, error
 
 	// Handle return values
 	return handleReturnValues(results)
+}
+
+// marshalArguments uses the same caller for fixed and variadic callbacks and
+// keeps references for writing back var parameters after the host call.
+func (w *externalFunctionWrapper) marshalArguments(caller *interp.Interpreter, args []interp.Value) ([]reflect.Value, []referenceArg, error) {
+	fnType := w.goFunc.Type()
+	fixed := fnType.NumIn()
+	if w.signature.IsVariadic {
+		fixed--
+		if len(args) < fixed {
+			return nil, nil, fmt.Errorf("function %s expects at least %d arguments, got %d",
+				w.name, fixed, len(args))
+		}
+	} else if len(args) != fixed {
+		return nil, nil, fmt.Errorf("function %s expects %d arguments, got %d",
+			w.name, fixed, len(args))
+	}
+
+	goArgs := make([]reflect.Value, fnType.NumIn())
+	varParamRefs := make([]referenceArg, fixed)
+	for i, arg := range args[:fixed] {
+		if i < len(w.signature.VarParams) && w.signature.VarParams[i] {
+			ref, ok := arg.(referenceArg)
+			if !ok {
+				return nil, nil, fmt.Errorf("var parameter %d must be a reference, got %T", i, arg)
+			}
+			varParamRefs[i] = ref
+			actual, err := ref.Dereference()
+			if err != nil {
+				return nil, nil, fmt.Errorf("var parameter %d: %w", i, err)
+			}
+			arg = actual
+		}
+
+		goArg, err := interp.MarshalToGo(arg, fnType.In(i), caller)
+		if err != nil {
+			return nil, nil, fmt.Errorf("argument %d: %w", i, err)
+		}
+		goArgs[i] = reflect.ValueOf(goArg)
+	}
+
+	if w.signature.IsVariadic {
+		extra := args[fixed:]
+		sliceType := fnType.In(fixed)
+		packed := reflect.MakeSlice(sliceType, len(extra), len(extra))
+		for i, arg := range extra {
+			goArg, err := interp.MarshalToGo(arg, sliceType.Elem(), caller)
+			if err != nil {
+				return nil, nil, fmt.Errorf("variadic argument %d: %w", i, err)
+			}
+			packed.Index(i).Set(reflect.ValueOf(goArg))
+		}
+		goArgs[fixed] = packed
+	}
+
+	return goArgs, varParamRefs, nil
 }
 
 // Signature implements ExternalFunction.Signature
@@ -389,12 +336,6 @@ func (w *externalFunctionWrapper) GetVarParams() []bool {
 // Returns the parameter type names for type inference during argument evaluation.
 func (w *externalFunctionWrapper) GetParamTypes() []string {
 	return w.signature.ParamTypes
-}
-
-// SetInterpreter implements ExternalFunctionWrapper.SetInterpreter
-// Stores interpreter reference for callback support.
-func (w *externalFunctionWrapper) SetInterpreter(interp *interp.Interpreter) {
-	w.interp = interp
 }
 
 // detectSignature analyzes a Go function's type and creates a FunctionSignature.
