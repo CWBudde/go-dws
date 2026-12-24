@@ -265,20 +265,15 @@ Run `go test -count=1 ./internal/semantic ./internal/generics ./internal/units .
 
 ### Lexical diagnostics and source positions
 
-- [ ] 7.3 **P1 · R12 · Preserve independent diagnostics.** In `internal/lexer/diagnostics.go`,
-  distinguish source, include occurrence, severity, kind and position when suppressing replayed
-  diagnostics. Include a warning and an error with identical text at line 1 in separate files.
-  Both must survive, compilation must fail and the script must produce no output. Rewinding
-  the parser across one directive must still emit it only once.
-- [ ] 7.4 **P1 · R13 · Evaluate complete conditional constants.** Replace first-integer
-  tracking in `internal/lexer/directives.go` with complete evaluation for supported constant
-  expressions. For `const N=1+1`, the `{$IF N=1}` branch must be inactive and N must print 2.
-  Test `1_000`, signs, precedence and references to prior constants. Diagnose unsupported
-  forms with a position instead of silently choosing a branch.
-- [ ] 7.5 **P1 · R14 · Distinguish embedded NUL from EOF.** In `internal/lexer/lexer.go`,
-  test two print statements separated by a raw zero byte. Reject invalid input at the byte
-  or consume it according to the lexical rules. Never accept a truncated prefix. Cover run,
-  compile-only, public Parse and formatting. Keep the legal `#0` string escape working.
+- [x] 7.3 **P1 · R12 · Preserve independent diagnostics.** Distinguish sources, include
+  occurrences, severity, kind and position while suppressing parser replays.
+  [#484](https://github.com/CWBudde/go-dws/pull/484)
+- [x] 7.4 **P1 · R13 · Evaluate complete conditional constants.** Evaluate supported
+  expressions and prior constants in full. Diagnose unsupported values on use.
+  [#484](https://github.com/CWBudde/go-dws/pull/484)
+- [x] 7.5 **P1 · R14 · Distinguish embedded NUL from EOF.** Reject raw NUL at its
+  source position across run, compile-only, public Parse and formatting. Keep `#0` valid.
+  [#484](https://github.com/CWBudde/go-dws/pull/484)
 - [ ] 7.6 **P2 · R18 · Record physical token ends.** In `internal/lexer/lexer.go`,
   `pkg/token/` and `internal/parser/parser.go`, capture source extents before decoding.
   Through `Engine.Parse` and `ast.Inspect`, assert that byte slices recover the complete

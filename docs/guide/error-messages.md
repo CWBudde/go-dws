@@ -847,6 +847,15 @@ from bounds or elements parsed before the error. An error inside an expression
 is reported before the enclosing bound or range error, even when its displayed
 column is later.
 
+### Unexpected NUL byte
+
+A raw zero byte in the source stops compilation at that character. For example,
+a zero byte immediately after `PrintLn(1);` reports `Unexpected NUL byte` at line 1,
+column 12. The script produces no output. The formatter rejects the same input.
+`Engine.Parse` can return a partial tree along with the error.
+
+To include a zero in a string, use the DWScript escape `'a'#0'b'`.
+
 ### Formatter refusals
 
 `dwscript fmt -w` leaves a file untouched if parsing or validation fails. For
@@ -1461,7 +1470,10 @@ By default, file inputs use the script directory and inline inputs have
 no include directory. Nested paths resolve relative to the including file.
 `{$INCLUDE_ONCE 'a.inc'}` skips an already included file even when the
 first inclusion used `{$INCLUDE}`. A spelling that differs only in case
-warns at the directive name. Ordinary includes can repeat.
+warns at the directive name. Ordinary includes can repeat. Each inclusion
+can emit its own diagnostics. A warning and an error with the same text and
+position in separate includes both appear, and the error prevents execution.
+Parser lookahead and backtracking report each occurrence only once.
 
 Invalid conditional directives retain earlier diagnostics. The check for
 an unclosed conditional runs after the body and before missing implementations.
@@ -1494,6 +1506,28 @@ distinctions.
 
 Unlike a failed `{$INCLUDE}`, these do not block semantic analysis: the source before a
 `{$FATAL}` parsed correctly, so its errors are still reported alongside the fatal.
+
+### Constants in conditional directives
+
+An active `{$IF}` can refer to earlier constants after their terminating semicolon.
+For example, this script prints `2`.
+
+```pascal
+const N = 1 + 1;
+{$IF N = 1}
+  PrintLn(99);
+{$ELSE}
+  PrintLn(N);
+{$ENDIF}
+```
+
+The evaluator supports integer literals with separators, unary signs, parentheses,
+`+`, `-`, `*`, `div`, `mod`, comparisons and Boolean conditions. It applies
+multiplication and integer division before addition and subtraction. Unsupported
+constant values such as `1 / 2` produce `Constant expression expected` at the
+reference in an active condition. An unused declaration or an inactive branch
+does not trigger this check. Conditional expression parsing has a recursion
+limit of 256 to bound nested input.
 
 ### `Declared()`, `Defined()` and `ConditionalDefined()`
 
