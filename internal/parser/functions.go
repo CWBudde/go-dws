@@ -461,6 +461,8 @@ func (p *Parser) parseFunctionQualifiedName(fn *ast.FunctionDecl) (name, classNa
 	// Advance through any ".Ident" segments to build the qualified class name,
 	// allowing a generic type-parameter list on each class-name segment.
 	for {
+		// The owner identifier ends before its optional type parameters.
+		segmentEnd := cursor.Current().End()
 		p.cursor = cursor
 		if p.looksLikeMethodTypeParams() {
 			params, _ := p.parseGenericParameters(fn)
@@ -483,6 +485,7 @@ func (p *Parser) parseFunctionQualifiedName(fn *ast.FunctionDecl) (name, classNa
 		if cursor.Peek(1).Type != lexer.DOT {
 			break
 		}
+		firstIdent.EndPos = segmentEnd
 		firstIdent.NextTokenPos = p.anchorFor(cursor.Peek(1)).Pos
 		cursor = cursor.Advance() // move to '.'
 		cursor = cursor.Advance() // move to next ident

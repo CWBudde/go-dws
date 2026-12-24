@@ -331,3 +331,14 @@ func TestPositionIsValid(t *testing.T) {
 		})
 	}
 }
+
+func TestBaseNode_PhysicalTokenEnd(t *testing.T) {
+	n := ast.BaseNode{Token: lexer.New("'abc'").NextToken()}
+	if end := n.End(); end.Offset != 5 || end.Column != 6 {
+		t.Errorf("leaf end = %v at byte %d, want 1:6 at byte 5", end, end.Offset)
+	}
+	n.EndPos = token.Position{Line: 2, Column: 1, Offset: 6}
+	if end := n.End(); end != n.EndPos {
+		t.Errorf("explicit end ignored, got %v", end)
+	}
+}

@@ -531,10 +531,7 @@ func (p *Parser) addErrorWithContext(msg string, code string) {
 
 // endPosFromToken calculates the end position of a token for AST EndPos fields.
 func (p *Parser) endPosFromToken(tok lexer.Token) lexer.Position {
-	pos := tok.Pos
-	pos.Column += tok.Length()
-	pos.Offset += tok.Length()
-	return pos
+	return tok.End()
 }
 
 // ListParseOptions configures parseSeparatedList behavior.

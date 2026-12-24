@@ -422,9 +422,7 @@ func (l *Lexer) Peek(n int) Token {
 	// Ensure we have buffered enough tokens
 	for len(l.tokenBuffer) <= n {
 		// Generate and buffer the next token
-		tok := l.nextTokenInternal()
-		l.trackConst(tok)
-		l.trackDeclaration(tok)
+		tok := l.scanToken()
 		l.tokenBuffer = append(l.tokenBuffer, tok)
 	}
 
@@ -1429,12 +1427,16 @@ func (l *Lexer) NextToken() Token {
 		return tok
 	}
 
-	// No buffered tokens, generate the next one
+	return l.scanToken()
+}
+
+// scanToken records each token once, before Peek can buffer it. The scanner
+// points just past the original spelling, even when Literal has been decoded.
+// Tokens substituted for a directive end after its closing brace.
+func (l *Lexer) scanToken() Token {
 	tok := l.nextTokenInternal()
+	tok.EndPos = l.currentPos()
 	l.trackConst(tok)
-	// Only freshly generated tokens are tracked: a token handed out from the Peek
-	// buffer was already tracked when it was generated, and re-feeding it would replay
-	// it out of order into the declaration state machine.
 	l.trackDeclaration(tok)
 	return tok
 }
@@ -1595,7 +1597,6 @@ func (l *Lexer) handleLeftParen(pos Position) Token {
 }
 
 // nextTokenInternal generates the next token from the input.
-// This is the internal tokenization logic, called by both NextToken() and Peek().
 //
 //nolint:gocyclo // Lexer complexity is acceptable for token dispatching
 func (l *Lexer) nextTokenInternal() Token {

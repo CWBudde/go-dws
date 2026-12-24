@@ -50,6 +50,7 @@ type Token struct {
 	Literal string
 	Pos     Position
 	Type    TokenType
+	EndPos  Position // Exclusive source end, zero for tokens without a recorded span.
 }
 
 // String returns a string representation of the token for debugging.
@@ -64,18 +65,18 @@ func (t Token) String() string {
 	return fmt.Sprintf("%s(%q) at %d:%d", t.Type, t.Literal, t.Pos.Line, t.Pos.Column)
 }
 
-// Length returns the length of the token in characters (runes).
-// This is useful for error reporting and LSP integration, allowing tools
-// to highlight the exact span of code represented by this token.
-// For byte length, use len(t.Literal).
+// Length returns the rune count of the decoded literal. Use End for the
+// source extent, which can include delimiters, escapes and line breaks.
 func (t Token) Length() int {
 	return utf8.RuneCountInString(t.Literal)
 }
 
-// End returns the position immediately after this token.
-// Column is calculated using rune count to match the lexer's rune-based column tracking.
-// Offset uses byte length for correct byte position in the source.
+// End returns the position immediately after the token in the source.
+// For synthesized tokens, fall back to the literal's rune and byte lengths.
 func (t Token) End() Position {
+	if t.EndPos.IsValid() {
+		return t.EndPos
+	}
 	return Position{
 		Hints:  t.Pos.Hints,
 		Line:   t.Pos.Line,

@@ -21,16 +21,10 @@ func (n *BaseNode) Pos() token.Position {
 	return n.Token.Pos
 }
 
-// End returns the end position for the node. When EndPos is set explicitly it
-// takes precedence. Otherwise we advance the token's starting position by the
-// literal length as a sensible default for leaf nodes.
+// End returns the explicit node end, falling back to the token's source end.
 func (n *BaseNode) End() token.Position {
-	if n.EndPos.Line != 0 {
+	if n.EndPos.IsValid() {
 		return n.EndPos
 	}
-	pos := n.Token.Pos
-	literalLen := len(n.Token.Literal)
-	pos.Column += literalLen
-	pos.Offset += literalLen
-	return pos
+	return n.Token.End()
 }

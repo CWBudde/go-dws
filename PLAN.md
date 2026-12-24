@@ -274,11 +274,15 @@ Run `go test -count=1 ./internal/semantic ./internal/generics ./internal/units .
 - [x] 7.5 **P1 · R14 · Distinguish embedded NUL from EOF.** Reject raw NUL at its
   source position across run, compile-only, public Parse and formatting. Keep `#0` valid.
   [#484](https://github.com/CWBudde/go-dws/pull/484)
-- [ ] 7.6 **P2 · R18 · Record physical token ends.** In `internal/lexer/lexer.go`,
-  `pkg/token/` and `internal/parser/parser.go`, capture source extents before decoding.
-  Through `Engine.Parse` and `ast.Inspect`, assert that byte slices recover the complete
-  identifier `é`, quoted literal `'abc'`, doubled quotes and multiline literals. Check end
-  line and column after LF and CRLF, and preserve partial ASTs on syntax errors.
+- [x] 7.6 **P2 · R18 · Record physical token ends.** Preserve original byte spans and
+  rune columns through lookahead, decoding, multiline strings and partial AST recovery.
+  [#485](https://github.com/CWBudde/go-dws/pull/485)
+- [ ] 7.15 **P2 · Verify compound type spans.** Review of 7.6 found that
+  `internal/parser/expressions_oop.go` retains only the last token of a qualified
+  constructor name. Check `new TOuter.TInner()` through `Engine.Parse` and `ast.Inspect`.
+  Verify the slice starts at `TOuter` and ends after `TInner`. Check the
+  `pkg/ast/type_annotation.go` fallback for Unicode columns against a parsed type
+  and a synthesized annotation. Preserve diagnostic anchors when correcting spans.
 
 ### Formatter round trips
 
