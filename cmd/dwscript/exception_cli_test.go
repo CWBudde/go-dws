@@ -182,7 +182,7 @@ func TestExceptionHandlingIntegration(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(testCLI, "run", tt.scriptFile)
+			cmd := exec.Command(testCLI(t), "run", tt.scriptFile)
 			var out bytes.Buffer
 			var errOut bytes.Buffer
 			cmd.Stdout = &out
@@ -309,7 +309,7 @@ func TestExceptionMessages(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cmd := exec.Command(testCLI, "run", "-e", tt.code)
+			cmd := exec.Command(testCLI(t), "run", "-e", tt.code)
 			var out bytes.Buffer
 			var errOut bytes.Buffer
 			cmd.Stdout = &out
@@ -403,7 +403,7 @@ func TestUnhandledExceptionStackTrace(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cmd := exec.Command(testCLI, "run", "-e", tt.code)
+			cmd := exec.Command(testCLI(t), "run", "-e", tt.code)
 			var out bytes.Buffer
 			var errOut bytes.Buffer
 			cmd.Stdout = &out

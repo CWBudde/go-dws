@@ -47,7 +47,7 @@ func TestHelpersParsing(t *testing.T) {
 			}
 
 			// Parse the script
-			cmd := exec.Command(testCLI, "parse", script)
+			cmd := exec.Command(testCLI(t), "parse", script)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {
@@ -146,7 +146,7 @@ func TestHelpersExecution(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(testCLI, "run", "--type-check=false", tc.script)
+			cmd := exec.Command(testCLI(t), "run", "--type-check=false", tc.script)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {
@@ -235,7 +235,7 @@ end.
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := exec.Command(testCLI, "run", "-e", tc.code)
+			cmd := exec.Command(testCLI(t), "run", "-e", tc.code)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {
@@ -298,7 +298,7 @@ end.
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := exec.Command(testCLI, "run", "-e", tc.code)
+			cmd := exec.Command(testCLI(t), "run", "-e", tc.code)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {

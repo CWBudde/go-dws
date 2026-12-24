@@ -46,7 +46,7 @@ func TestFunctionPointerParsing(t *testing.T) {
 			}
 
 			// Parse the script
-			cmd := exec.Command(testCLI, "parse", script)
+			cmd := exec.Command(testCLI(t), "parse", script)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {
@@ -181,7 +181,7 @@ func TestFunctionPointerFeatures(t *testing.T) {
 			}
 
 			// Run parse command
-			cmd := exec.Command(testCLI, "parse", tmpfile.Name())
+			cmd := exec.Command(testCLI(t), "parse", tmpfile.Name())
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldParse {
@@ -262,7 +262,7 @@ func TestFunctionPointerInvalidCases(t *testing.T) {
 			}
 
 			// Run parse command
-			cmd := exec.Command(testCLI, "parse", tmpfile.Name())
+			cmd := exec.Command(testCLI(t), "parse", tmpfile.Name())
 			output, err := cmd.CombinedOutput()
 
 			if tc.expectError {
@@ -310,7 +310,7 @@ func TestFunctionPointerExecution(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(testCLI, "run", scriptPath)
+			cmd := exec.Command(testCLI(t), "run", scriptPath)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {

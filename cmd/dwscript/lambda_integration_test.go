@@ -44,7 +44,7 @@ func TestLambdaParsing(t *testing.T) {
 			}
 
 			// Parse the script
-			cmd := exec.Command(testCLI, "parse", script)
+			cmd := exec.Command(testCLI(t), "parse", script)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {
@@ -195,7 +195,7 @@ func TestLambdaFeatures(t *testing.T) {
 			}
 
 			// Run parse command
-			cmd := exec.Command(testCLI, "parse", tmpfile.Name())
+			cmd := exec.Command(testCLI(t), "parse", tmpfile.Name())
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldParse {
@@ -242,7 +242,7 @@ func TestLambdaExecution(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(testCLI, "run", scriptPath)
+			cmd := exec.Command(testCLI(t), "run", scriptPath)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {

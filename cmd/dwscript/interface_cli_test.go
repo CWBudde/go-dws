@@ -56,7 +56,7 @@ func TestCLI_InterfaceScripts(t *testing.T) {
 			}
 
 			// Run the CLI with parse command to test parsing
-			parseCmd := exec.Command(testCLI, "parse", pasFile)
+			parseCmd := exec.Command(testCLI(t), "parse", pasFile)
 			parseOutput, parseErr := parseCmd.CombinedOutput()
 
 			if parseErr != nil {
@@ -68,7 +68,7 @@ func TestCLI_InterfaceScripts(t *testing.T) {
 
 			// If we expect output, try running the script
 			if hasExpectedOutput {
-				runCmd := exec.Command(testCLI, "run", pasFile)
+				runCmd := exec.Command(testCLI(t), "run", pasFile)
 				runOutput, runErr := runCmd.CombinedOutput()
 
 				if runErr != nil {
@@ -154,7 +154,7 @@ func TestCLI_InterfaceParseCommand(t *testing.T) {
 			tmpFile.Close()
 
 			// Run parse command
-			cmd := exec.Command(testCLI, "parse", tmpFile.Name())
+			cmd := exec.Command(testCLI(t), "parse", tmpFile.Name())
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldParse {
@@ -217,7 +217,7 @@ func TestCLI_InterfaceErrorHandling(t *testing.T) {
 			tmpFile.Close()
 
 			// Run parse command
-			cmd := exec.Command(testCLI, "parse", tmpFile.Name())
+			cmd := exec.Command(testCLI(t), "parse", tmpFile.Name())
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldError {
@@ -282,7 +282,7 @@ func TestInterfacesIntegration(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(testCLI, "run", tt.scriptFile)
+			cmd := exec.Command(testCLI(t), "run", tt.scriptFile)
 			var out bytes.Buffer
 			var errOut bytes.Buffer
 			cmd.Stdout = &out

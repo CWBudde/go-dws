@@ -58,7 +58,7 @@ func TestTypeAliases(t *testing.T) {
 			}
 
 			// Run the CLI with the script
-			cmd := exec.Command(testCLI, "run", tt.scriptFile)
+			cmd := exec.Command(testCLI(t), "run", tt.scriptFile)
 			output, err := cmd.CombinedOutput()
 
 			// Check exit code

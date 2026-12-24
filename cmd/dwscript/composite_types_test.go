@@ -51,7 +51,7 @@ func TestCompositeTypesParsing(t *testing.T) {
 			}
 
 			// Parse the script
-			cmd := exec.Command(testCLI, "parse", script)
+			cmd := exec.Command(testCLI(t), "parse", script)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {
@@ -114,7 +114,7 @@ func TestEnumFeatures(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := exec.Command(testCLI, "parse", "-e", tc.source)
+			cmd := exec.Command(testCLI(t), "parse", "-e", tc.source)
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldParse {
@@ -185,7 +185,7 @@ func TestRecordFeatures(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := exec.Command(testCLI, "parse", "-e", tc.source)
+			cmd := exec.Command(testCLI(t), "parse", "-e", tc.source)
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldParse {
@@ -259,7 +259,7 @@ func TestSetFeatures(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := exec.Command(testCLI, "parse", "-e", tc.source)
+			cmd := exec.Command(testCLI(t), "parse", "-e", tc.source)
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldParse {
@@ -322,7 +322,7 @@ func TestArrayFeatures(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := exec.Command(testCLI, "parse", "-e", tc.source)
+			cmd := exec.Command(testCLI(t), "parse", "-e", tc.source)
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldParse {
@@ -397,7 +397,7 @@ func TestOperatorOverloading(t *testing.T) {
 
 			if tc.isErrorTest {
 				// For error tests, just parse and expect errors
-				cmd := exec.Command(testCLI, "parse", tc.scriptFile)
+				cmd := exec.Command(testCLI(t), "parse", tc.scriptFile)
 				output, err := cmd.CombinedOutput()
 
 				if tc.shouldSucceed {
@@ -415,7 +415,7 @@ func TestOperatorOverloading(t *testing.T) {
 				}
 			} else {
 				// For success tests, run the script and verify output
-				cmd := exec.Command(testCLI, "run", tc.scriptFile)
+				cmd := exec.Command(testCLI(t), "run", tc.scriptFile)
 				output, err := cmd.CombinedOutput()
 
 				if err != nil {
@@ -526,7 +526,7 @@ func TestOperatorOverloadingParsing(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := exec.Command(testCLI, "parse", "-e", tc.source)
+			cmd := exec.Command(testCLI(t), "parse", "-e", tc.source)
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldParse {

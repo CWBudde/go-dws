@@ -45,7 +45,7 @@ func TestPropertyParsing(t *testing.T) {
 			}
 
 			// Parse the script
-			cmd := exec.Command(testCLI, "parse", script)
+			cmd := exec.Command(testCLI(t), "parse", script)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {
@@ -136,7 +136,7 @@ end;
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := exec.Command(testCLI, "parse", "-e", tc.source)
+			cmd := exec.Command(testCLI(t), "parse", "-e", tc.source)
 			output, err := cmd.CombinedOutput()
 
 			hasError := err != nil || strings.Contains(string(output), "error")
@@ -202,7 +202,7 @@ end;
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := exec.Command(testCLI, "parse", "-e", tc.source)
+			cmd := exec.Command(testCLI(t), "parse", "-e", tc.source)
 			output, err := cmd.CombinedOutput()
 
 			hasError := err != nil || strings.Contains(string(output), "error")
@@ -238,7 +238,7 @@ begin
 end
 `
 
-	cmd := exec.Command(testCLI, "parse", "-e", source)
+	cmd := exec.Command(testCLI(t), "parse", "-e", source)
 	output, err := cmd.CombinedOutput()
 
 	if err != nil {
@@ -259,7 +259,7 @@ func TestIndexedProperty(t *testing.T) {
 		t.Skipf("Script %s does not exist, skipping", script)
 	}
 
-	cmd := exec.Command(testCLI, "run", script)
+	cmd := exec.Command(testCLI(t), "run", script)
 	output, err := cmd.CombinedOutput()
 
 	if err != nil {
@@ -292,7 +292,7 @@ func TestExpressionProperty(t *testing.T) {
 		t.Skipf("Script %s does not exist, skipping", script)
 	}
 
-	cmd := exec.Command(testCLI, "run", script)
+	cmd := exec.Command(testCLI(t), "run", script)
 	output, err := cmd.CombinedOutput()
 
 	if err != nil {
@@ -338,7 +338,7 @@ func TestDefaultProperty(t *testing.T) {
 		t.Skipf("Script %s does not exist, skipping", script)
 	}
 
-	cmd := exec.Command(testCLI, "run", script)
+	cmd := exec.Command(testCLI(t), "run", script)
 	output, err := cmd.CombinedOutput()
 
 	if err != nil {

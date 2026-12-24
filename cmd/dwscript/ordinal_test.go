@@ -61,7 +61,7 @@ func TestOrdinalFunctions(t *testing.T) {
 			expectedOutput := string(expectedBytes)
 
 			// Run the CLI with the script
-			cmd := exec.Command(testCLI, "run", tt.scriptFile)
+			cmd := exec.Command(testCLI(t), "run", tt.scriptFile)
 			output, err := cmd.CombinedOutput()
 
 			// Check exit code
@@ -106,7 +106,7 @@ func TestOrdinalFunctionsParsing(t *testing.T) {
 			}
 
 			// Parse the script
-			cmd := exec.Command(testCLI, "parse", script)
+			cmd := exec.Command(testCLI(t), "parse", script)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {
@@ -175,7 +175,7 @@ PrintLn(High(c));
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cmd := exec.Command(testCLI, "run", "-e", tt.code)
+			cmd := exec.Command(testCLI(t), "run", "-e", tt.code)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {

@@ -50,7 +50,7 @@ func TestNewArrayExpressions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Run the script
-			cmd := exec.Command(testCLI, "run", tt.scriptFile)
+			cmd := exec.Command(testCLI(t), "run", tt.scriptFile)
 			output, err := cmd.CombinedOutput()
 
 			// Check exit code

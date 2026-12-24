@@ -48,7 +48,7 @@ func TestInheritanceIntegration(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(testCLI, "run", tt.scriptFile)
+			cmd := exec.Command(testCLI(t), "run", tt.scriptFile)
 			var out bytes.Buffer
 			var errOut bytes.Buffer
 			cmd.Stdout = &out
@@ -127,7 +127,7 @@ func TestInheritanceScripts(t *testing.T) {
 			}
 
 			// Parse the script first
-			parseCmd := exec.Command(testCLI, "parse", script.file)
+			parseCmd := exec.Command(testCLI(t), "parse", script.file)
 			parseOutput, parseErr := parseCmd.CombinedOutput()
 
 			if parseErr != nil {
@@ -136,7 +136,7 @@ func TestInheritanceScripts(t *testing.T) {
 			}
 
 			// Try to run the script
-			runCmd := exec.Command(testCLI, "run", script.file)
+			runCmd := exec.Command(testCLI(t), "run", script.file)
 			runOutput, runErr := runCmd.CombinedOutput()
 
 			if runErr != nil {
@@ -227,7 +227,7 @@ func TestInheritanceParseCommand(t *testing.T) {
 			tmpFile.Close()
 
 			// Run parse command
-			cmd := exec.Command(testCLI, "parse", tmpFile.Name())
+			cmd := exec.Command(testCLI(t), "parse", tmpFile.Name())
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldParse {
@@ -290,7 +290,7 @@ func TestInheritanceErrorHandling(t *testing.T) {
 			tmpFile.Close()
 
 			// Run parse command
-			cmd := exec.Command(testCLI, "parse", tmpFile.Name())
+			cmd := exec.Command(testCLI(t), "parse", tmpFile.Name())
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldError {

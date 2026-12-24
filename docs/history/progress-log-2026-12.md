@@ -2126,3 +2126,22 @@ In a temporary checkout, a missing expected output, an extra blank line,
 two swapped values and a missing script each failed the corresponding test.
 `TestArrayFunctionsParsing` also failed on the missing script. All eight
 unaltered cases passed without skips. The race suite and fixture checks passed.
+
+## 2026-12-24 — CLI build after test selection (PLAN 10.12)
+
+[PR #499](https://github.com/CWBudde/go-dws/pull/499) defers the shared build
+until the first test launches the CLI. All 78 launch sites retain their
+arguments and data paths. The formatter subprocess still runs the instrumented
+test binary. Go handles selection and reports invalid expressions.
+
+`TestInvalidRunPatternLeavesNoCLIDirectory` reproduced a leaked directory
+for `-test.run=[`. The process now prints the diagnostic and exits 1 with
+an empty temporary directory. A logging launcher counted zero builds for
+invalid, empty and formatter-only selections. Two shuffled passes through
+the entire CLI package built once. An injected compiler error produced one
+diagnostic, exit 1 and no leftover files. The shuffled race run passed twice.
+
+One in-scope CLI run lost `FunctionsGlobalVars/inc_expire`. The full CLI
+report and the Go harness agreed with their baselines. All ten focused CLI
+reruns passed 16/16, the Go clock tests passed ten times, and the complete
+recheck matched the previous failure lists. See 10.13 for the timing follow-up.
