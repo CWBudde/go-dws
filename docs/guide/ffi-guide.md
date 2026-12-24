@@ -25,6 +25,11 @@ would be a duplicate. Calling `HostFn(1)` or assigning `HostFn()` to a
 `String` fails during compilation, before the Go function runs.
 Use parentheses even when the host function takes no arguments.
 
+Use different names for local variables and functions.
+For example, `var isEven := IsEven(4);` hides the registered function
+on the next call to `IsEven(5)`. Use `var fourIsEven := IsEven(4);`
+to keep the function visible.
+
 For a Go parameter such as `*int64`, pass writable `Integer` storage.
 A literal or an expression such as `x + 1` cannot receive a write back.
 A variadic parameter such as `...string` accepts zero or more individual

@@ -20,8 +20,8 @@ if lower <> 'world' then
   raise Exception.Create('ToLower failed');
 
 // Boolean functions
-var isEven := IsEven(4);
-if not isEven then
+var fourIsEven := IsEven(4);
+if not fourIsEven then
   raise Exception.Create('IsEven(4) failed');
 
 var isOdd := IsEven(5);
@@ -29,8 +29,8 @@ if isOdd then
   raise Exception.Create('IsEven(5) should be false');
 
 // Float functions
-var circleArea := CircleArea(1.0);
-if (circleArea < 3.14) or (circleArea > 3.15) then
+var unitCircleArea := CircleArea(1.0);
+if (unitCircleArea < 3.14) or (unitCircleArea > 3.15) then
   raise Exception.Create('CircleArea failed');
 
 PrintLn('All basic FFI tests passed');

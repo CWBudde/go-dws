@@ -2028,6 +2028,21 @@ a temporary directory and a local HTTP stub. Both race suites, lint and vet
 passed. The CLI and Go fixture runs retained the same failing names and
 1,793 of 1,795 scored passes in scope.
 
+## 2026-12-24 — Checked FFI examples (PLAN 8.14)
+
+Enabling default checking in `TestFFIBasicIntegration` exposed a local
+`isEven` that hid the registered `IsEven` on its second call. In
+`TestFFIMethodsWithCallbacks`, the result variable `greaterThanThree`
+duplicated the callback name. [PR #509](https://github.com/CWBudde/go-dws/pull/509)
+uses `fourIsEven` and `valuesAboveThree` and avoids the same naming issue
+with `CircleArea`. The [FFI quick start](../guide/ffi-guide.md#register-before-compiling)
+explains how to keep a registered function visible.
+
+Both tests passed with their original output. `TestFFIErrorIntegration`
+and `TestFFICallbacksWithErrors` still exercise unchecked execution.
+Both race suites, lint and vet passed. The CLI and Go fixture runs matched
+the merged baseline, including 1,793 of 1,795 scored passes in scope.
+
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 
 The [unit job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)
