@@ -267,7 +267,7 @@ func formatSource(source string, opts printer.Options) (string, error) {
 	if opts.Format == printer.FormatDWScript {
 		// The printer omits the final separator, even for declarations that
 		// require it. Keep previews and writes consistent and parseable.
-		if formatted != "" && strings.HasSuffix(strings.TrimSpace(source), ";") && !strings.HasSuffix(formatted, ";") {
+		if formatted != "" && !strings.HasSuffix(formatted, ";") && endsWithSemicolon(source) {
 			formatted += ";"
 		}
 		if strings.HasPrefix(source, "\uFEFF") {
@@ -277,8 +277,21 @@ func formatSource(source string, opts printer.Options) (string, error) {
 	return formatted, nil
 }
 
+// endsWithSemicolon reports whether the last token is a semicolon, ignoring
+// any comments or directives that follow it.
+func endsWithSemicolon(source string) bool {
+	l := lexer.New(source)
+	last := lexer.EOF
+	for tok := l.NextToken(); tok.Type != lexer.EOF; tok = l.NextToken() {
+		last = tok.Type
+	}
+	return last == lexer.SEMICOLON
+}
+
+// parseFormatSource skips comments because the parser does not accept COMMENT
+// tokens. Previews show their loss; formatForWrite rejects them beforehand.
 func parseFormatSource(source string) (*ast.Program, error) {
-	p := parser.New(lexer.New(source, lexer.WithPreserveComments(true)))
+	p := parser.New(lexer.New(source))
 	program := p.ParseProgram()
 
 	// Check for parse errors. Fatal lexer diagnostics (a malformed string constant,
@@ -339,7 +352,7 @@ func FormatFile(filename string, opts printer.Options) (bool, error) {
 	if original == formatted {
 		return false, nil
 	}
-	if err := os.WriteFile(filename, []byte(formatted), 0644); err != nil {
+	if err := replaceFile(filename, []byte(formatted)); err != nil {
 		return false, err
 	}
 	return true, nil

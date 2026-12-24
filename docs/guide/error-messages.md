@@ -859,7 +859,13 @@ Error: formatting failed for one or more files
 
 Edit files with comments, includes or compiler directives manually. Formatting
 a preprocessed program can discard inactive branches. A marker inside a string
-such as `'// example'` is ordinary text.
+such as `'// example'` is ordinary text. The `-d` preview works for these files
+and shows what formatting would remove.
+
+Accepted changes go to a temporary file in the same directory, which then replaces
+the original. An interrupted or failed write leaves the original intact. This needs
+write access to the directory. Mode, owner and symbolic links are kept, but other
+hard links to the file keep the old content.
 
 A token mismatch means the formatter changed the order, kind, value or number
 of tokens. Even a valid rewrite can trigger this conservative check. Inspect

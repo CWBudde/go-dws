@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -101,6 +102,73 @@ func TestFmtWrite(t *testing.T) {
 	})
 }
 
+func TestFmtWriteReplacesFile(t *testing.T) {
+	const input, want = "var i:=1;", "var i := 1;"
+
+	t.Run("keeps mode and symbolic link", func(t *testing.T) {
+		dir := t.TempDir()
+		path := fmtInput(t, dir, "target.dws", input)
+		if err := os.Chmod(path, 0750); err != nil {
+			t.Fatal(err)
+		}
+		before, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		link := filepath.Join(t.TempDir(), "link.dws")
+		if err := os.Symlink(path, link); err != nil {
+			t.Skipf("symbolic links unavailable: %v", err)
+		}
+		runFmtCLI(t, "", 0, "-w", link)
+		checkFmtFile(t, path, want)
+		if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("link was replaced: %v, %v", info, err)
+		}
+		after, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if after.Mode() != before.Mode() {
+			t.Errorf("mode changed from %v to %v", before.Mode(), after.Mode())
+		}
+		// A new file proves that the original was never truncated in place.
+		if os.SameFile(before, after) {
+			t.Error("file was rewritten in place")
+		}
+		checkDirEntries(t, dir, "target.dws")
+	})
+
+	t.Run("refuses read-only file", func(t *testing.T) {
+		dir := t.TempDir()
+		path := fmtInput(t, dir, "readonly.dws", input)
+		if err := os.Chmod(path, 0400); err != nil {
+			t.Fatal(err)
+		}
+		if f, err := os.OpenFile(path, os.O_WRONLY, 0); err == nil {
+			f.Close()
+			t.Skip("file permissions are not enforced for this user")
+		}
+		runFmtCLI(t, "", 1, "-w", path)
+		checkFmtFile(t, path, input)
+		checkDirEntries(t, dir, "readonly.dws")
+	})
+}
+
+func checkDirEntries(t *testing.T, dir string, want ...string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, entry := range entries {
+		got = append(got, entry.Name())
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("%s contains %v, want %v", dir, got, want)
+	}
+}
+
 func TestFmtRecursive(t *testing.T) {
 	dir := t.TempDir()
 	const invalid = "var i := ;"
@@ -152,6 +220,10 @@ func TestFmtStdin(t *testing.T) {
 		{"diff unchanged", stable, "", []string{"-d"}, 0},
 		{"list changes", changed, "<stdin>\n", []string{"-l"}, 0},
 		{"list unchanged", stable, "", []string{"-l"}, 0},
+		{"line comment", "// lost\nvar i:=1; // lost", stable, nil, 0},
+		{"block comments", "{ lost } var i:= (* lost *) 1; /* lost */", stable, nil, 0},
+		{"diff comment", "var i := 1; // lost\n", "--- <stdin> (original)\n+++ <stdin> (formatted)\n@@ -1 +1 @@\n-var i := 1; // lost\n+var i := 1;\n\\ No newline at end of file\n", []string{"-d"}, 1},
+		{"list comment", "var i := 1; // lost", "<stdin>\n", []string{"-l"}, 0},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			stdout, stderr := runFmtCLI(t, tt.input, tt.code, tt.flags...)
