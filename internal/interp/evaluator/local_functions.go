@@ -25,6 +25,7 @@ const localFunctionSetPrefix = "__localfns_"
 type LocalFunctionSet struct {
 	Name  string
 	Decls []*ast.FunctionDecl
+	env   *runtime.Environment
 }
 
 // Type implements Value.
@@ -63,7 +64,7 @@ func (e *Evaluator) defineLocalFunction(node *ast.FunctionDecl, ctx *ExecutionCo
 			return
 		}
 	}
-	ctx.Env().Define(key, &LocalFunctionSet{Name: node.Name.Value, Decls: []*ast.FunctionDecl{node}})
+	ctx.Env().Define(key, &LocalFunctionSet{env: ctx.Env(), Name: node.Name.Value, Decls: []*ast.FunctionDecl{node}})
 }
 
 // lookupLocalFunctions returns the nested function overload set visible from
@@ -233,7 +234,9 @@ func (e *Evaluator) callLocalFunctionSet(set *LocalFunctionSet, argExprs []ast.E
 	if err != nil {
 		return e.newError(node, "%s", err.Error())
 	}
-	return e.ExecuteUserFunctionDirect(fn, args, ctx)
+	// Evaluate arguments in the caller, then use the activation that declared
+	// this overload set. Recursive outer calls each have their own set.
+	return e.callWithParent(fn, args, ctx, set.env)
 }
 
 func callableWithNoArgs(method *runtime.MethodMetadata) bool {

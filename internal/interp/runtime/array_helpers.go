@@ -26,16 +26,9 @@ func (arr *ArrayValue) LowBound() int {
 func ArrayHelperIndexOf(arr *ArrayValue, value Value, startIndex int) Value {
 	low := arr.LowBound()
 	for idx := max(startIndex, low); idx < low+len(arr.Elements); idx++ {
-		element := arr.Elements[idx-low]
-		// Object display names are shared by all instances of a class.
-		if obj, ok := element.(*ObjectInstance); ok {
-			if obj != value {
-				continue
-			}
-		} else if !ValuesEqual(element, value) {
-			continue
+		if ValuesEqual(arr.Elements[idx-low], value) {
+			return &IntegerValue{Value: int64(idx)}
 		}
-		return &IntegerValue{Value: int64(idx)}
 	}
 	return &IntegerValue{Value: -1}
 }
@@ -105,26 +98,17 @@ func ArrayHelperSort(arr *ArrayValue) Value {
 // ArrayHelperSlice extracts a slice from an array.
 // Indices are adjusted relative to the array's low bound.
 func ArrayHelperSlice(arr *ArrayValue, startIdx, endIdx int64) Value {
-	lowBound := int64(0)
-	if arr.ArrayType != nil && arr.ArrayType.LowBound != nil {
-		lowBound = int64(*arr.ArrayType.LowBound)
+	low := int64(arr.LowBound())
+	offset := func(index int64) int {
+		if index <= low {
+			return 0
+		}
+		// The distance between ordered signed indices can exceed MaxInt64.
+		distance := uint64(index) - uint64(low)
+		return int(min(distance, uint64(len(arr.Elements))))
 	}
-
-	start := int(startIdx - lowBound)
-	end := int(endIdx - lowBound)
-
-	if start < 0 {
-		start = 0
-	}
-	if end < 0 {
-		end = 0
-	}
-	if end > len(arr.Elements) {
-		end = len(arr.Elements)
-	}
-	if start > end {
-		start = end
-	}
+	end := offset(endIdx)
+	start := min(offset(startIdx), end)
 
 	resultElements := make([]Value, end-start)
 	for idx, elem := range arr.Elements[start:end] {

@@ -80,7 +80,7 @@ func (e *Evaluator) ExecuteConversionFunction(
 	}
 
 	// Execute the conversion function
-	result, err := e.ExecuteUserFunction(fn, args, ctx, userCallbacks)
+	result, err := e.ExecuteUserFunction(fn, args, ctx, userCallbacks, ctx.UnitEnv(fn.Body))
 	if err != nil {
 		return nil, fmt.Errorf("conversion function '%s' failed: %w", fn.Name.Value, err)
 	}

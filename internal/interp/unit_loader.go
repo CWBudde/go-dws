@@ -304,10 +304,10 @@ func (i *Interpreter) ImportUnitSymbols(unit *units.Unit) error {
 					i.ctx.BindUnitEnv(block, env)
 				}
 			}
-			for _, stmt := range unit.ImplementationSection.Statements {
-				if fn, ok := stmt.(*ast.FunctionDecl); ok && fn.Body != nil {
-					i.ctx.BindUnitEnv(fn.Body, env)
-				}
+		}
+		for _, stmt := range unit.ImplementationSection.Statements {
+			if fn, ok := stmt.(*ast.FunctionDecl); ok {
+				i.ctx.BindUnitEnv(fn.Body, i.Env())
 			}
 		}
 		for _, stmt := range unit.ImplementationSection.Statements {

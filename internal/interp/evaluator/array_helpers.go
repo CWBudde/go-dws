@@ -651,7 +651,7 @@ func arrayMethodNamePos(node ast.Node) token.Position {
 // raiseArrayBoundExceeded sets a catchable "bound exceeded" exception, matching
 // DWScript's message format, and returns nil so the surrounding try/except can
 // intercept it.
-func (e *Evaluator) raiseArrayBoundExceeded(node ast.Node, index int, upper bool, ctx *ExecutionContext) Value {
+func (e *Evaluator) raiseArrayBoundExceeded(node ast.Node, index int64, upper bool, ctx *ExecutionContext) Value {
 	pos := arrayMethodNamePos(node)
 	boundWord := "Lower"
 	if upper {
@@ -714,7 +714,7 @@ func (e *Evaluator) raiseIndexBoundExceededAt(pos token.Position, index int, upp
 
 // raisePositiveCountExpected sets a catchable exception for a negative count
 // argument, matching DWScript's message format.
-func (e *Evaluator) raisePositiveCountExpected(node ast.Node, count int, ctx *ExecutionContext) Value {
+func (e *Evaluator) raisePositiveCountExpected(node ast.Node, count int64, ctx *ExecutionContext) Value {
 	pos := arrayMethodNamePos(node)
 	message := fmt.Sprintf("Positive count expected (got %d) [line: %d, column: %d]", count, pos.Line, pos.Column)
 	if ctx != nil {
@@ -745,9 +745,9 @@ func (e *Evaluator) evalArrayMove(selfValue Value, args []Value, node ast.Node, 
 		return e.newError(node, "Array.Move second argument must be Integer, got %s", args[1].Type())
 	}
 
-	from := int(fromInt.Value)
-	to := int(toInt.Value)
-	arrayLen := len(arrVal.Elements)
+	from := fromInt.Value
+	to := toInt.Value
+	arrayLen := int64(len(arrVal.Elements))
 
 	if from < 0 {
 		return e.raiseArrayBoundExceeded(node, from, false, ctx)
@@ -856,8 +856,8 @@ func (e *Evaluator) evalArrayInsert(selfValue Value, args []Value, node ast.Node
 	if !ok {
 		return e.newError(node, "Array.Insert index must be Integer, got %s", args[0].Type())
 	}
-	index := int(indexInt.Value)
-	arrayLen := len(arrVal.Elements)
+	index := indexInt.Value
+	arrayLen := int64(len(arrVal.Elements))
 
 	if index < 0 {
 		return e.raiseArrayBoundExceeded(node, index, false, ctx)
@@ -909,24 +909,24 @@ func (e *Evaluator) evalArrayCopyMethod(selfValue Value, args []Value, node ast.
 		return e.newError(node, "Array.Copy requires array receiver")
 	}
 
-	arrayLen := len(arrVal.Elements)
+	arrayLen := int64(len(arrVal.Elements))
 
-	start := 0
+	start := int64(0)
 	if len(args) >= 1 {
 		startInt, ok := args[0].(*runtime.IntegerValue)
 		if !ok {
 			return e.newError(node, "Array.Copy startIndex must be Integer, got %s", args[0].Type())
 		}
-		start = int(startInt.Value)
+		start = startInt.Value
 	}
 
-	count := arrayLen - start
+	count := arrayLen
 	if len(args) == 2 {
 		countInt, ok := args[1].(*runtime.IntegerValue)
 		if !ok {
 			return e.newError(node, "Array.Copy count must be Integer, got %s", args[1].Type())
 		}
-		count = int(countInt.Value)
+		count = countInt.Value
 	}
 
 	// Validate the start index against the array bounds. A whole-array copy of an
@@ -944,10 +944,7 @@ func (e *Evaluator) evalArrayCopyMethod(selfValue Value, args []Value, node ast.
 		return e.raisePositiveCountExpected(node, count, ctx)
 	}
 
-	end := start + count
-	if end > arrayLen {
-		end = arrayLen
-	}
+	end := start + min(count, arrayLen-start)
 
 	var elementType types.Type = types.VARIANT
 	if arrVal.ArrayType != nil && arrVal.ArrayType.ElementType != nil {
@@ -1385,18 +1382,18 @@ func (e *Evaluator) evalArrayDelete(selfValue Value, args []Value, node ast.Node
 	if !ok {
 		return e.newError(node, "Array.Delete index must be Integer, got %s", args[0].Type())
 	}
-	index := int(indexInt.Value)
+	index := indexInt.Value
 
-	count := 1
+	count := int64(1)
 	if len(args) == 2 {
 		countInt, ok := args[1].(*runtime.IntegerValue)
 		if !ok {
 			return e.newError(node, "Array.Delete count must be Integer, got %s", args[1].Type())
 		}
-		count = int(countInt.Value)
+		count = countInt.Value
 	}
 
-	arrayLen := len(arrVal.Elements)
+	arrayLen := int64(len(arrVal.Elements))
 	if index < 0 || index >= arrayLen {
 		return e.newError(node, "Array.Delete index %d out of bounds (0..%d)", index, arrayLen-1)
 	}
@@ -1404,10 +1401,7 @@ func (e *Evaluator) evalArrayDelete(selfValue Value, args []Value, node ast.Node
 		return e.newError(node, "Array.Delete count must be non-negative, got %d", count)
 	}
 
-	endIndex := index + count
-	if endIndex > arrayLen {
-		endIndex = arrayLen
-	}
+	endIndex := index + min(count, arrayLen-index)
 
 	arrVal.Elements = append(arrVal.Elements[:index], arrVal.Elements[endIndex:]...)
 
@@ -1874,39 +1868,5 @@ func ArrayHelperConcatArrays(arrays []*runtime.ArrayValue) Value {
 // Value-semantic elements are copied before storage to avoid aliasing.
 // Indices are adjusted relative to the array's low bound (e.g., low bound 1: start=1 extracts first element).
 func ArrayHelperSlice(arr *runtime.ArrayValue, startIdx, endIdx int64) Value {
-	// Get the low bound of the array
-	lowBound := int64(0)
-	if arr.ArrayType != nil && arr.ArrayType.LowBound != nil {
-		lowBound = int64(*arr.ArrayType.LowBound)
-	}
-
-	// Adjust indices to be relative to the array's low bound
-	start := int(startIdx - lowBound)
-	end := int(endIdx - lowBound)
-
-	// Validate indices
-	if start < 0 {
-		start = 0
-	}
-	if end < 0 {
-		end = 0
-	}
-	if end > len(arr.Elements) {
-		end = len(arr.Elements)
-	}
-	if start > end {
-		start = end
-	}
-
-	// Extract the slice
-	resultElements := make([]runtime.Value, end-start)
-	for idx, elem := range arr.Elements[start:end] {
-		resultElements[idx] = runtime.CopyValue(elem)
-	}
-
-	// Create and return new array with sliced elements
-	return &runtime.ArrayValue{
-		Elements:  resultElements,
-		ArrayType: arr.ArrayType,
-	}
+	return runtime.ArrayHelperSlice(arr, startIdx, endIdx)
 }

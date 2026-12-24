@@ -52,7 +52,7 @@ func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext)
 			kind = e.resolvedExpressionTypeKind(node, ctx)
 		}
 		if (kind == "FUNCTION_POINTER" || kind == "METHOD_POINTER") && len(set.Decls) > 0 {
-			return createFunctionPointerFromDecl(set.Decls[0], ctx.Env())
+			return createFunctionPointerFromDecl(set.Decls[0], set.env)
 		}
 		return e.callLocalFunctionSet(set, nil, node, ctx)
 	}

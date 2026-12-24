@@ -60,21 +60,23 @@ func (e *Evaluator) executeFunctionPointerDirect(funcPtr Value, args []Value, no
 		return e.executeObjectMethodDirect(pointer.SelfObject, pointer.Callable, args, node, ctx)
 	}
 
-	callCtx := ctx
 	if selfObj := callable.GetSelfObject(); selfObj != nil {
 		if fn, _ := callable.GetFunctionDecl().(*ast.FunctionDecl); fn != nil && fn.IsClassMethod {
 			if classMeta, ok := selfObj.(ClassMetaValue); ok {
 				return e.executeClassMethodDirect(classMeta, fn, args, node, ctx)
 			}
 		}
-		callCtx = ctx.Clone()
-		callCtx.SetEnv(runtime.NewEnclosedEnvironment(ctx.Env()))
+		callCtx := ctx.Clone()
+		callCtx.SetEnv(runtime.NewEnclosedEnvironment(ctx.UnitEnv(fn.Body)))
 		callCtx.Env().Define("Self", selfObj)
 		restore := e.bindCurrentMethodIfNamed(callCtx, fn.Name.Value)
 		defer restore()
+		return e.callWithParent(fn, args, callCtx, callCtx.Env())
 	}
-
-	return e.ExecuteUserFunctionDirect(fn, args, callCtx)
+	if closure, ok := callable.GetClosure().(*runtime.Environment); ok {
+		return e.callWithParent(fn, args, ctx, ctx.RoutineEnv(fn.Body, closure))
+	}
+	return e.ExecuteUserFunctionDirect(fn, args, ctx)
 }
 
 func (e *Evaluator) evalValueContextExpression(expr ast.Expression, ctx *ExecutionContext) Value {

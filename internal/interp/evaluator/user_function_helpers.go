@@ -241,7 +241,14 @@ func (e *Evaluator) raiseRecursionExceeded(ctx *ExecutionContext) Value {
 }
 
 func (e *Evaluator) ExecuteUserFunctionDirect(fn *ast.FunctionDecl, args []Value, ctx *ExecutionContext) Value {
-	result, err := e.ExecuteUserFunction(fn, args, ctx, e.defaultUserFunctionCallbacks(ctx))
+	return e.callWithParent(fn, args, ctx, ctx.UnitEnv(fn.Body))
+}
+
+// callWithParent keeps argument evaluation in the caller and supplies the
+// lexical parent explicitly. Inline methods can lack a ClassName, so only
+// the dispatch site knows when the receiver scope is already installed.
+func (e *Evaluator) callWithParent(fn *ast.FunctionDecl, args []Value, ctx *ExecutionContext, parent *runtime.Environment) Value {
+	result, err := e.ExecuteUserFunction(fn, args, ctx, e.defaultUserFunctionCallbacks(ctx), parent)
 	if err != nil {
 		if err.Error() == "maximum recursion depth exceeded" {
 			return e.raiseRecursionExceeded(ctx)
@@ -253,12 +260,14 @@ func (e *Evaluator) ExecuteUserFunctionDirect(fn *ast.FunctionDecl, args []Value
 
 // ExecuteUserFunction executes a user-defined function with all necessary setup and cleanup.
 // Handles parameter binding, result initialization, preconditions, body execution,
-// postconditions, and cleanup via callbacks.
+// postconditions, and cleanup via callbacks. The parent supplies lexical bindings
+// while the caller's context remains available for argument evaluation.
 func (e *Evaluator) ExecuteUserFunction(
 	fn *ast.FunctionDecl,
 	args []Value,
 	ctx *ExecutionContext,
 	callbacks *UserFunctionCallbacks,
+	parent *runtime.Environment,
 ) (Value, error) {
 	// Validate argument count
 	requiredParams := 0
@@ -307,11 +316,6 @@ func (e *Evaluator) ExecuteUserFunction(
 	}
 
 	// Create new environment for function scope
-	parent := ctx.Env()
-	if fn.ClassName == nil {
-		// Methods already have a receiver scope over their declaration environment.
-		parent = ctx.UnitEnv(fn.Body)
-	}
 	funcEnv := runtime.NewEnclosedEnvironment(parent)
 
 	// Create new context with function environment.
