@@ -103,13 +103,14 @@ func setIdentValue(id *ast.Identifier, value string) {
 }
 
 // cloneNode deep-copies a template. A nil substitution makes a plain copy.
-func cloneNode(v reflect.Value, subst map[string]ast.TypeExpression) reflect.Value {
-	return cloneScope{types: subst, expressions: subst}.clone(v)
+// Substitution stops once budget, if given, is exceeded; discard the copy then.
+func cloneNode(v reflect.Value, subst map[string]ast.TypeExpression, budget *nameBudget) reflect.Value {
+	return cloneScope{types: subst, expressions: subst, budget: budget}.clone(v)
 }
 
 // Out-of-line implementations see the same members as inline method bodies.
-func cloneMethod(fn *ast.FunctionDecl, owner ast.Statement, subst map[string]ast.TypeExpression) reflect.Value {
-	scope := cloneScope{types: subst, expressions: subst}
+func cloneMethod(fn *ast.FunctionDecl, owner ast.Statement, subst map[string]ast.TypeExpression, budget *nameBudget) reflect.Value {
+	scope := cloneScope{types: subst, expressions: subst, budget: budget}
 	scope.bindMembers(owner)
 	return scope.clone(reflect.ValueOf(fn))
 }
@@ -136,7 +137,7 @@ func (s cloneScope) clone(v reflect.Value) reflect.Value {
 		// Declarations and selectors such as o.T are concrete *Identifier
 		// fields and never pass through an expression slot.
 		if id, ok := inner.Interface().(*ast.Identifier); ok {
-			substituteIdent(id, s.expressions)
+			s.substituteIdent(id, s.expressions)
 		}
 		out := reflect.New(v.Type()).Elem()
 		out.Set(inner)
@@ -205,28 +206,28 @@ func (s cloneScope) cloneStruct(v reflect.Value) reflect.Value {
 func (s cloneScope) applyTypeRefs(node any) {
 	switch n := node.(type) {
 	case *ast.TypeAnnotation:
-		if arg, ok := s.types[ident.Normalize(n.Name)]; ok && len(n.TypeArgs) == 0 {
+		if arg, ok := s.types[ident.Normalize(n.Name)]; ok && len(n.TypeArgs) == 0 && s.budget.allows(arg, n.Pos()) {
 			applyTypeArg(n, arg)
 		}
 	case *ast.NewExpression:
-		substituteIdent(n.ClassName, s.types)
+		s.substituteIdent(n.ClassName, s.types)
 	case *ast.NewArrayExpression:
-		substituteIdent(n.ElementTypeName, s.types)
+		s.substituteIdent(n.ElementTypeName, s.types)
 	case *ast.RecordLiteralExpression:
-		substituteIdent(n.TypeName, s.types)
+		s.substituteIdent(n.TypeName, s.types)
 	case *ast.ClassDecl:
-		substituteIdent(n.Parent, s.types)
+		s.substituteIdent(n.Parent, s.types)
 		for _, iface := range n.Interfaces {
-			substituteIdent(iface, s.types)
+			s.substituteIdent(iface, s.types)
 		}
 	case *ast.InterfaceDecl:
-		substituteIdent(n.Parent, s.types)
+		s.substituteIdent(n.Parent, s.types)
 	}
 }
 
-func substituteIdent(id *ast.Identifier, subst map[string]ast.TypeExpression) {
+func (s cloneScope) substituteIdent(id *ast.Identifier, subst map[string]ast.TypeExpression) {
 	if id != nil && len(id.TypeArgs) == 0 {
-		if arg, ok := subst[ident.Normalize(id.Value)]; ok {
+		if arg, ok := subst[ident.Normalize(id.Value)]; ok && s.budget.allows(arg, id.Pos()) {
 			id.Value = renderTypeName(arg)
 		}
 	}
@@ -236,7 +237,7 @@ func substituteIdent(id *ast.Identifier, subst map[string]ast.TypeExpression) {
 // type argument, preserving any nested generic arguments so they can be
 // specialized in turn.
 func applyTypeArg(node *ast.TypeAnnotation, arg ast.TypeExpression) {
-	cloned := cloneNode(reflect.ValueOf(arg), nil).Interface()
+	cloned := cloneNode(reflect.ValueOf(arg), nil, nil).Interface()
 	if ta, ok := cloned.(*ast.TypeAnnotation); ok {
 		node.Name = ta.Name
 		node.TypeArgs = ta.TypeArgs

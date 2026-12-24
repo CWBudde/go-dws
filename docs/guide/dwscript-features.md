@@ -1018,8 +1018,10 @@ failed property reads, right-hand sides, and compound operations skip the write.
   `TG<T>` in `TG<T>` reuses the current specialization. A field of type
   `TG<TG<T>>` keeps demanding new ones. The compiler allows up to 32 active
   expansions, 1,024 distinct specializations and 1 MiB of normalized
-  specialization names per program. It reports `E_GENERICS_LIMIT` at the
-  reference that exceeds a limit, even with type checking disabled.
+  specialization names per program. Structured type arguments copied into a
+  single specialization are limited to 1 MiB of names as well. The compiler
+  reports `E_GENERICS_LIMIT` at the reference that exceeds a limit, even with
+  type checking disabled.
 - Generic types pass all 23 GenericsPass and eight GenericsFail fixtures.
   Generic methods on a non-generic type such as `function Max<T>(a, b: T): T`
   remain unsupported. The fixtures do not establish full type inference or

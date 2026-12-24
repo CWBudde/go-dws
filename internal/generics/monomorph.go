@@ -187,21 +187,43 @@ func (m *monomorphizer) isTemplate(name string) bool {
 // bounds independent branches, and cumulative key bytes catch arguments
 // that double in size at each step well before they hit the depth bound.
 func (m *monomorphizer) reserve(key string, pos token.Position) bool {
-	var message string
 	switch {
 	case m.depth >= m.limits.depth:
-		message = fmt.Sprintf("Generic specialization depth exceeds %d", m.limits.depth)
+		m.fail(pos, "Generic specialization depth exceeds %d", m.limits.depth)
 	case len(m.emitted) >= m.limits.count:
-		message = fmt.Sprintf("Generic specialization count exceeds %d", m.limits.count)
+		m.fail(pos, "Generic specialization count exceeds %d", m.limits.count)
 	case len(key) > m.limits.nameBytes-m.nameBytes:
-		message = fmt.Sprintf("Generic specialization names exceed %d bytes", m.limits.nameBytes)
+		m.failNameBytes(pos)
 	default:
 		m.emitted[key] = true
 		m.nameBytes += len(key)
 		return true
 	}
-	m.err = &LimitError{Message: message, Pos: pos}
 	return false
+}
+
+func (m *monomorphizer) fail(pos token.Position, format string, limit int) {
+	m.err = &LimitError{Message: fmt.Sprintf(format, limit), Pos: pos}
+}
+
+func (m *monomorphizer) failNameBytes(pos token.Position) {
+	m.fail(pos, "Generic specialization names exceed %d bytes", m.limits.nameBytes)
+}
+
+// mangle renders the specialized name of base<args>. The arguments may repeat
+// a long name many times, so their size is checked before anything is rendered.
+// It is compared with the whole budget because a cached name costs nothing,
+// however little of the budget is left; reserve charges the exact size later.
+func (m *monomorphizer) mangle(base string, args []ast.TypeExpression, pos token.Position) (string, bool) {
+	left := m.limits.nameBytes - len(base)
+	for _, arg := range args {
+		left = chargeNames(arg, left)
+	}
+	if left < 0 {
+		m.failNameBytes(pos)
+		return base, false
+	}
+	return ast.MangleGenericName(base, args), true
 }
 
 // ensureSpecialized generates (once) the concrete declaration for base<args> and
@@ -215,10 +237,9 @@ func (m *monomorphizer) ensureSpecialized(base string, args []ast.TypeExpression
 	tpl, ok := m.templates[ident.Normalize(base)]
 	if !ok {
 		// Not a generic template: leave the reference untouched.
-		return ast.MangleGenericName(base, args)
+		name, _ := m.mangle(base, args, start)
+		return name
 	}
-
-	mangled := ast.MangleGenericName(base, args)
 
 	// Check every source occurrence, including uses of an existing specialization.
 	if len(args) != len(tpl.params) || len(tpl.constraints) > 0 {
@@ -234,6 +255,10 @@ func (m *monomorphizer) ensureSpecialized(base string, args []ast.TypeExpression
 		return "Variant"
 	}
 
+	mangled, ok := m.mangle(base, args, start)
+	if !ok {
+		return base
+	}
 	key := ident.Normalize(mangled)
 	// Reserve before recursing so a self-reference reuses its own entry.
 	if m.emitted[key] || !m.reserve(key, start) {
@@ -249,7 +274,12 @@ func (m *monomorphizer) ensureSpecialized(base string, args []ast.TypeExpression
 		}
 	}
 
-	clone, ok := cloneNode(reflect.ValueOf(tpl.decl), subst).Interface().(ast.Statement)
+	budget := &nameBudget{left: m.limits.nameBytes}
+	clone, ok := cloneNode(reflect.ValueOf(tpl.decl), subst, budget).Interface().(ast.Statement)
+	if budget.left < 0 {
+		m.failNameBytes(budget.exceededAt)
+		return base
+	}
 	if !ok {
 		return mangled
 	}
@@ -287,7 +317,12 @@ func (m *monomorphizer) emitMethodBodies(base, mangled string, args []ast.TypeEx
 			subst[ident.Normalize(p)] = args[i]
 		}
 
-		body, ok := cloneMethod(impl, m.templates[ident.Normalize(base)].decl, subst).Interface().(*ast.FunctionDecl)
+		budget := &nameBudget{left: m.limits.nameBytes}
+		body, ok := cloneMethod(impl, m.templates[ident.Normalize(base)].decl, subst, budget).Interface().(*ast.FunctionDecl)
+		if budget.left < 0 {
+			m.failNameBytes(budget.exceededAt)
+			return
+		}
 		if !ok {
 			continue
 		}

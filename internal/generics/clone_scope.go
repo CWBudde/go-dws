@@ -12,6 +12,7 @@ import (
 // their maps until a declaration actually shadows a type parameter.
 type cloneScope struct {
 	types, expressions map[string]ast.TypeExpression
+	budget             *nameBudget
 }
 
 func withoutParam(params map[string]ast.TypeExpression, name string) map[string]ast.TypeExpression {
