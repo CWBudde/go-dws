@@ -151,7 +151,7 @@ func TestIsFormattedCorrectly(t *testing.T) {
 		{
 			name:    "already formatted",
 			source:  "var x: Integer := 42;",
-			want:    false, // Will be false because printer removes trailing semicolon
+			want:    true,
 			wantErr: false,
 		},
 		{
@@ -208,7 +208,7 @@ func TestFormatFile_ReadWrite(t *testing.T) {
 			name:        "already formatted file (but with trailing semicolon)",
 			filename:    "formatted.dws",
 			content:     "begin\n  x := 1;\n  y := 2;\nend;",
-			wantChanged: true, // Will change because printer removes trailing semicolon
+			wantChanged: false,
 			wantErr:     false,
 		},
 		{
@@ -425,9 +425,6 @@ func TestComplexConstructs(t *testing.T) {
 }
 
 // Test idempotency - formatting the same source multiple times produces same output
-// NOTE: Currently limited because printer doesn't output trailing semicolons,
-// which means the output isn't always parseable again. This needs to be fixed
-// in pkg/printer for true idempotency.
 func TestIdempotency(t *testing.T) {
 	// Use sources that parse and format correctly when repeated
 	sources := []string{
@@ -627,5 +624,19 @@ end;
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		_, _ = formatSource(source, opts)
+	}
+}
+
+func TestFmtWriteFormatFile(t *testing.T) {
+	const input = "{$I 'important.inc'} PrintLn(1);\n"
+	path := filepath.Join(t.TempDir(), "input.dws")
+	if err := os.WriteFile(path, []byte(input), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := FormatFile(path, printer.DefaultOptions()); changed || err == nil {
+		t.Errorf("FormatFile = %v, %v, want refusal", changed, err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != input {
+		t.Fatalf("got %q, %v, want unchanged file", got, err)
 	}
 }

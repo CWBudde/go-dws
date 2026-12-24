@@ -67,6 +67,7 @@ type Lexer struct {
 	column             int
 	ch                 rune
 	preserveComments   bool
+	rawComments        bool
 	tracing            bool
 	// stopped is set by {$FATAL} and compiler stops in directive processing:
 	// tokenization ends immediately, so nothing after the stop is compiled.
@@ -134,6 +135,15 @@ func WithDefines(names ...string) LexerOption {
 func WithPreserveComments(preserve bool) LexerOption {
 	return func(l *Lexer) {
 		l.preserveComments = preserve
+	}
+}
+
+// WithRawComments returns comments and compiler directives as COMMENT tokens.
+// Source tools can inspect the original text before includes or conditionals run.
+func WithRawComments() LexerOption {
+	return func(l *Lexer) {
+		l.preserveComments = true
+		l.rawComments = true
 	}
 }
 
@@ -1598,7 +1608,7 @@ func (l *Lexer) nextTokenInternal() Token {
 
 		pos := l.currentPos()
 
-		if l.ch == '{' && l.peekChar() == '$' {
+		if !l.rawComments && l.ch == '{' && l.peekChar() == '$' {
 			l.processDirective()
 			if l.directiveToken != nil {
 				tok := *l.directiveToken
