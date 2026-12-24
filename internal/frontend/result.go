@@ -352,7 +352,9 @@ func compileParsedResult(result *Result, source string, opts Options) *Result {
 
 	// Monomorphize generic types into concrete specializations before semantic
 	// analysis, so the analyzer and evaluator only ever see ordinary types.
-	safeMonomorphize(result)
+	if !safeMonomorphize(result) {
+		return result
+	}
 
 	analyzer := semantic.NewAnalyzer()
 	analyzer.SetDWScriptCompatibility(opts.DWScriptCompatibility)
@@ -494,8 +496,23 @@ func (d Diagnostic) cutPosition() lexer.Position {
 // The recovery itself lives in generics.Monomorphize, so the paths outside this
 // package — unit loading and `dwscript compile` — are covered too. This turns
 // the reported error into the wire-format diagnostic a frontend caller expects.
-func safeMonomorphize(result *Result) {
-	if err := generics.Monomorphize(result.Program); err != nil {
+func safeMonomorphize(result *Result) bool {
+	err := generics.Monomorphize(result.Program)
+	if err == nil {
+		return true
+	}
+	if limit, ok := err.(*generics.LimitError); ok {
+		result.Diagnostics = append(result.Diagnostics, Diagnostic{
+			Message:  limit.Message,
+			Rendered: dwserrors.FormatDWScriptError(limit.Message, limit.Pos.Line, limit.Pos.Column),
+			Line:     limit.Pos.Line,
+			Column:   limit.Pos.Column,
+			Code:     "E_GENERICS_LIMIT",
+			Phase:    PhaseSemantic,
+			Severity: SeverityError,
+			Fatal:    true,
+		})
+	} else {
 		result.Diagnostics = append(result.Diagnostics, Diagnostic{
 			Message:  "internal generic specialization panic",
 			Rendered: "internal generic specialization panic: " + err.Error(),
@@ -505,6 +522,7 @@ func safeMonomorphize(result *Result) {
 			Fatal:    true,
 		})
 	}
+	return false
 }
 
 func safeAnalyze(analyzer *semantic.Analyzer, result *Result) (err error) {

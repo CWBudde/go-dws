@@ -102,20 +102,28 @@ func setIdentValue(id *ast.Identifier, value string) {
 	}
 }
 
-// cloneNode performs a deep copy of an AST value, applying generic type-parameter
-// substitution: any TypeAnnotation or Identifier whose name matches a key in
-// subst is replaced by the corresponding concrete type argument. Pass a nil subst
-// for a plain deep copy.
+// cloneNode deep-copies a template. A nil substitution makes a plain copy.
 func cloneNode(v reflect.Value, subst map[string]ast.TypeExpression) reflect.Value {
+	return cloneScope{types: subst, expressions: subst}.clone(v)
+}
+
+// Out-of-line implementations see the same members as inline method bodies.
+func cloneMethod(fn *ast.FunctionDecl, owner ast.Statement, subst map[string]ast.TypeExpression) reflect.Value {
+	scope := cloneScope{types: subst, expressions: subst}
+	scope.bindMembers(owner)
+	return scope.clone(reflect.ValueOf(fn))
+}
+
+func (s cloneScope) clone(v reflect.Value) reflect.Value {
 	switch v.Kind() {
 	case reflect.Pointer:
 		if v.IsNil() {
 			return v
 		}
 		cp := reflect.New(v.Elem().Type())
-		cp.Elem().Set(cloneNode(v.Elem(), subst))
-		if len(subst) > 0 {
-			applySubst(cp.Interface(), subst)
+		cp.Elem().Set(s.clone(v.Elem()))
+		if len(s.types) > 0 {
+			s.applyTypeRefs(cp.Interface())
 		}
 		return cp
 
@@ -123,20 +131,19 @@ func cloneNode(v reflect.Value, subst map[string]ast.TypeExpression) reflect.Val
 		if v.IsNil() {
 			return v
 		}
-		inner := cloneNode(v.Elem(), subst)
+		inner := s.clone(v.Elem())
+		// Bare expressions can denote types (Default(T), T(x), T.Create).
+		// Declarations and selectors such as o.T are concrete *Identifier
+		// fields and never pass through an expression slot.
+		if id, ok := inner.Interface().(*ast.Identifier); ok {
+			substituteIdent(id, s.expressions)
+		}
 		out := reflect.New(v.Type()).Elem()
 		out.Set(inner)
 		return out
 
 	case reflect.Slice:
-		if v.IsNil() {
-			return v
-		}
-		cp := reflect.MakeSlice(v.Type(), v.Len(), v.Cap())
-		for i := 0; i < v.Len(); i++ {
-			cp.Index(i).Set(cloneNode(v.Index(i), subst))
-		}
-		return cp
+		return s.cloneSlice(v)
 
 	case reflect.Map:
 		if v.IsNil() {
@@ -145,37 +152,82 @@ func cloneNode(v reflect.Value, subst map[string]ast.TypeExpression) reflect.Val
 		cp := reflect.MakeMapWithSize(v.Type(), v.Len())
 		iter := v.MapRange()
 		for iter.Next() {
-			cp.SetMapIndex(iter.Key(), cloneNode(iter.Value(), subst))
+			cp.SetMapIndex(iter.Key(), s.clone(iter.Value()))
 		}
 		return cp
 
 	case reflect.Struct:
-		cp := reflect.New(v.Type()).Elem()
-		for i := 0; i < v.NumField(); i++ {
-			f := v.Field(i)
-			if !f.CanInterface() {
-				continue // skip unexported fields (not part of the decl tree)
-			}
-			cp.Field(i).Set(cloneNode(f, subst))
-		}
-		return cp
+		return s.cloneStruct(v)
 
 	default:
 		return v
 	}
 }
 
-// applySubst rewrites a freshly-cloned TypeAnnotation or Identifier node in place
-// when its name matches a generic type parameter.
-func applySubst(node any, subst map[string]ast.TypeExpression) {
+func (s cloneScope) cloneSlice(v reflect.Value) reflect.Value {
+	if v.IsNil() {
+		return v
+	}
+	cp := reflect.MakeSlice(v.Type(), v.Len(), v.Cap())
+	stmts, statementList := v.Interface().([]ast.Statement)
+	for i := 0; i < v.Len(); i++ {
+		cp.Index(i).Set(s.clone(v.Index(i)))
+		if statementList && len(s.types) > 0 {
+			s.bindDeclaration(stmts[i])
+		}
+	}
+	return cp
+}
+
+func (s cloneScope) cloneStruct(v reflect.Value) reflect.Value {
+	outer := s
+	var initializer *ast.Expression
+	if len(s.types) > 0 && v.CanAddr() {
+		initializer = s.enter(v.Addr().Interface())
+	}
+	cp := reflect.New(v.Type()).Elem()
+	for i := 0; i < v.NumField(); i++ {
+		f := v.Field(i)
+		if !f.CanInterface() {
+			continue // skip unexported fields (not part of the decl tree)
+		}
+		scope := s
+		if initializer != nil && f.Addr().Interface() == initializer {
+			scope = outer
+		}
+		cp.Field(i).Set(scope.clone(f))
+	}
+	return cp
+}
+
+// A few type references are stored as identifiers instead of TypeAnnotations.
+// Only rewrite those specific fields, never every identifier of a given spelling.
+func (s cloneScope) applyTypeRefs(node any) {
 	switch n := node.(type) {
 	case *ast.TypeAnnotation:
-		if arg, ok := subst[ident.Normalize(n.Name)]; ok {
+		if arg, ok := s.types[ident.Normalize(n.Name)]; ok && len(n.TypeArgs) == 0 {
 			applyTypeArg(n, arg)
 		}
-	case *ast.Identifier:
-		if arg, ok := subst[ident.Normalize(n.Value)]; ok {
-			n.Value = renderTypeName(arg)
+	case *ast.NewExpression:
+		substituteIdent(n.ClassName, s.types)
+	case *ast.NewArrayExpression:
+		substituteIdent(n.ElementTypeName, s.types)
+	case *ast.RecordLiteralExpression:
+		substituteIdent(n.TypeName, s.types)
+	case *ast.ClassDecl:
+		substituteIdent(n.Parent, s.types)
+		for _, iface := range n.Interfaces {
+			substituteIdent(iface, s.types)
+		}
+	case *ast.InterfaceDecl:
+		substituteIdent(n.Parent, s.types)
+	}
+}
+
+func substituteIdent(id *ast.Identifier, subst map[string]ast.TypeExpression) {
+	if id != nil && len(id.TypeArgs) == 0 {
+		if arg, ok := subst[ident.Normalize(id.Value)]; ok {
+			id.Value = renderTypeName(arg)
 		}
 	}
 }
