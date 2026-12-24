@@ -60,7 +60,7 @@ func TestAssertIntegration(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(testCLI, "run", tt.scriptFile)
+			cmd := exec.Command(testCLI(t), "run", tt.scriptFile)
 			output, err := cmd.CombinedOutput()
 
 			if tt.shouldFail {
@@ -110,7 +110,7 @@ end;
 	tmpFile.Close()
 
 	// Run the script
-	cmd := exec.Command(testCLI, "run", tmpFile.Name())
+	cmd := exec.Command(testCLI(t), "run", tmpFile.Name())
 	output, err := cmd.CombinedOutput()
 
 	if err != nil {
@@ -156,7 +156,7 @@ end;
 	tmpFile.Close()
 
 	// Run the script
-	cmd := exec.Command(testCLI, "run", tmpFile.Name())
+	cmd := exec.Command(testCLI(t), "run", tmpFile.Name())
 	output, err := cmd.CombinedOutput()
 
 	if err != nil {

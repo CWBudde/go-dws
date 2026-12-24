@@ -52,7 +52,7 @@ func TestLazyParamsParsing(t *testing.T) {
 			}
 
 			// Parse the script
-			cmd := exec.Command(testCLI, "parse", script)
+			cmd := exec.Command(testCLI(t), "parse", script)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {
@@ -117,7 +117,7 @@ func TestLazyParamsExecution(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(testCLI, "run", tc.script)
+			cmd := exec.Command(testCLI(t), "run", tc.script)
 			actualOutput, err := cmd.CombinedOutput()
 
 			if err != nil {
@@ -149,7 +149,7 @@ func TestJensensDevice(t *testing.T) {
 		t.Skipf("Jensen's Device script does not exist, skipping")
 	}
 
-	cmd := exec.Command(testCLI, "run", script)
+	cmd := exec.Command(testCLI(t), "run", script)
 	output, err := cmd.CombinedOutput()
 
 	if err != nil {
@@ -188,7 +188,7 @@ func TestLazyEvaluationCount(t *testing.T) {
 		t.Skipf("Multiple access script does not exist, skipping")
 	}
 
-	cmd := exec.Command(testCLI, "run", script)
+	cmd := exec.Command(testCLI(t), "run", script)
 	output, err := cmd.CombinedOutput()
 
 	if err != nil {
@@ -229,7 +229,7 @@ func TestLazyConditional(t *testing.T) {
 		t.Skipf("Conditional evaluation script does not exist, skipping")
 	}
 
-	cmd := exec.Command(testCLI, "run", script)
+	cmd := exec.Command(testCLI(t), "run", script)
 	output, err := cmd.CombinedOutput()
 
 	if err != nil {
@@ -323,7 +323,7 @@ func TestLazyParameterSyntax(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Use eval mode to test inline code
-			cmd := exec.Command(testCLI, "parse", "-e", tc.source)
+			cmd := exec.Command(testCLI(t), "parse", "-e", tc.source)
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldParse {

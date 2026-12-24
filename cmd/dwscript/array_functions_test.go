@@ -43,7 +43,7 @@ func TestArrayFunctions(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			cmd := exec.Command(testCLI, "run", "--type-check=false", tt.scriptFile)
+			cmd := exec.Command(testCLI(t), "run", "--type-check=false", tt.scriptFile)
 			got, err := cmd.CombinedOutput()
 			if err != nil {
 				t.Fatalf("run %s: %v\n%s", tt.scriptFile, err, got)
@@ -67,7 +67,7 @@ func TestArrayFunctionsParsing(t *testing.T) {
 
 	for _, scriptFile := range scripts {
 		t.Run(scriptFile, func(t *testing.T) {
-			cmd := exec.Command(testCLI, "parse", scriptFile)
+			cmd := exec.Command(testCLI(t), "parse", scriptFile)
 			if output, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("parse %s: %v\n%s", scriptFile, err, output)
 			}

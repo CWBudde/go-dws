@@ -51,7 +51,7 @@ func TestForStepIntegration(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(testCLI, "run", tt.scriptFile)
+			cmd := exec.Command(testCLI(t), "run", tt.scriptFile)
 			var out bytes.Buffer
 			var errOut bytes.Buffer
 			cmd.Stdout = &out
@@ -112,7 +112,7 @@ func TestForStepParsing(t *testing.T) {
 			}
 
 			// Parse the script
-			cmd := exec.Command(testCLI, "parse", script)
+			cmd := exec.Command(testCLI(t), "parse", script)
 			var errOut bytes.Buffer
 			cmd.Stderr = &errOut
 
@@ -155,7 +155,7 @@ func TestForStepErrorCases(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Run the script
-			cmd := exec.Command(testCLI, "run", "-e", tt.script)
+			cmd := exec.Command(testCLI(t), "run", "-e", tt.script)
 			var out bytes.Buffer
 			var errOut bytes.Buffer
 			cmd.Stdout = &out

@@ -61,7 +61,7 @@ func TestClassesIntegration(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(testCLI, "run", "--type-check=false", tt.scriptFile)
+			cmd := exec.Command(testCLI(t), "run", "--type-check=false", tt.scriptFile)
 			var out bytes.Buffer
 			var errOut bytes.Buffer
 			cmd.Stdout = &out
@@ -154,7 +154,7 @@ func TestClassParseCommand(t *testing.T) {
 			tmpFile.Close()
 
 			// Run parse command
-			cmd := exec.Command(testCLI, "parse", tmpFile.Name())
+			cmd := exec.Command(testCLI(t), "parse", tmpFile.Name())
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldParse {
@@ -230,7 +230,7 @@ func TestClassCommandOutput(t *testing.T) {
 			tmpFile.Close()
 
 			// Run the script
-			cmd := exec.Command(testCLI, "run", tmpFile.Name())
+			cmd := exec.Command(testCLI(t), "run", tmpFile.Name())
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {

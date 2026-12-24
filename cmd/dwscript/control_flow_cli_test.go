@@ -124,7 +124,7 @@ func TestControlFlowStatements(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(testCLI, "run", tt.scriptFile)
+			cmd := exec.Command(testCLI(t), "run", tt.scriptFile)
 			output, err := cmd.CombinedOutput()
 			if err != nil {
 				t.Fatalf("Failed to run script: %v\nOutput: %s", err, string(output))
@@ -188,7 +188,7 @@ func TestControlFlowWithExpectedOutput(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(testCLI, "run", tt.scriptFile)
+			cmd := exec.Command(testCLI(t), "run", tt.scriptFile)
 			actualOutput, err := cmd.CombinedOutput()
 			if err != nil {
 				t.Fatalf("Failed to run script: %v\nOutput: %s", err, string(actualOutput))

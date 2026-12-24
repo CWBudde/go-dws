@@ -10,7 +10,7 @@ import (
 func TestMultiIndexCommaSyntax(t *testing.T) {
 	t.Run("Parse multi-index comma syntax", func(t *testing.T) {
 		// Test that the parser can parse comma-separated array indices
-		cmd := exec.Command(testCLI, "parse", "../../testdata/multi_index_comma.dws")
+		cmd := exec.Command(testCLI(t), "parse", "../../testdata/multi_index_comma.dws")
 		output, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("Failed to parse multi_index_comma.dws: %v\nOutput: %s", err, string(output))
@@ -29,7 +29,7 @@ func TestMultiIndexCommaSyntax(t *testing.T) {
 	})
 
 	t.Run("Parse Yin_and_yang.dws with comma syntax", func(t *testing.T) {
-		cmd := exec.Command(testCLI, "parse", "../../examples/rosetta/Yin_and_yang.dws")
+		cmd := exec.Command(testCLI(t), "parse", "../../examples/rosetta/Yin_and_yang.dws")
 		output, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("Failed to parse Yin_and_yang.dws: %v\nOutput: %s", err, string(output))
@@ -48,7 +48,7 @@ func TestMultiIndexCommaSyntax(t *testing.T) {
 	})
 
 	t.Run("Parse Levenshtein_distance.dws with comma syntax", func(t *testing.T) {
-		cmd := exec.Command(testCLI, "parse", "../../examples/rosetta/Levenshtein_distance.dws")
+		cmd := exec.Command(testCLI(t), "parse", "../../examples/rosetta/Levenshtein_distance.dws")
 		output, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("Failed to parse Levenshtein_distance.dws: %v\nOutput: %s", err, string(output))
@@ -68,7 +68,7 @@ func TestMultiIndexCommaSyntax(t *testing.T) {
 
 	t.Run("Preserve comma and bracket syntax", func(t *testing.T) {
 		for _, want := range []string{"arr[i, j]", "arr[i][j]", "arr[i, j][k]"} {
-			output, err := exec.Command(testCLI, "parse", "-e", want+";").CombinedOutput()
+			output, err := exec.Command(testCLI(t), "parse", "-e", want+";").CombinedOutput()
 			if err != nil {
 				t.Fatalf("parse %s: %v\n%s", want, err, output)
 			}
@@ -81,7 +81,7 @@ func TestMultiIndexCommaSyntax(t *testing.T) {
 	t.Run("Equivalent array execution", func(t *testing.T) {
 		const prefix = "var arr: array of array of Integer := [[1, 2], [3, 4]]; "
 		for _, index := range []string{"arr[1, 0]", "arr[1][0]"} {
-			output, err := exec.Command(testCLI, "run", "-e", prefix+"PrintLn("+index+");").CombinedOutput()
+			output, err := exec.Command(testCLI(t), "run", "-e", prefix+"PrintLn("+index+");").CombinedOutput()
 			if err != nil {
 				t.Fatalf("run %s: %v\n%s", index, err, output)
 			}
