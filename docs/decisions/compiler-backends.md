@@ -16,15 +16,16 @@ anything.
 
 ## Decision
 
-All backends share **one target-neutral mid-level IR** that is lowered from the analyzed AST.
-No backend walks the AST itself.
+All backends share **one target-neutral mid-level IR in SSA form** that is lowered from the
+analyzed AST. No backend walks the AST itself.
 
 ```plain
 Source → frontend (lexer, parser, semantic analyzer) → frontend.Result
-       → lowering → IR → verifier
-                      ├→ JavaScript emitter
-                      ├→ WebAssembly emitter
-                      └→ LLVM emitter
+       → lowering → SSA IR → verifier
+                          ├→ structuring (out of SSA, control-flow recovery)
+                          │     ├→ JavaScript emitter
+                          │     └→ WebAssembly emitter
+                          └→ LLVM emitter
 ```
 
 Why not one AST walker per backend: three walkers would each implement the language decisions
@@ -32,7 +33,7 @@ listed above, and would drift apart, as the bytecode VM did when it became a for
 evaluator with its own values and builtins.
 With a shared IR they are lowered once, verified once and covered by one set of golden tests.
 The cost is that the IR package and the lowering (PLAN 1.2 and 1.3) must exist before the
-first JavaScript output runs.
+first JavaScript output runs. After that, the three backends are developed in parallel.
 
 The [archived Stage 11 design](../archive/CodeGenTODO.md) (its "MIR") is design input for the
 IR. Its task list and numbering are not used.
@@ -42,13 +43,18 @@ IR. Its task list and numbering are not used.
 - **Explicit**: every call names its resolved target (routine, overload, method slot or
   interface method), every implicit conversion, implicit call and default argument is spelled
   out, and every variable has a resolved type.
-- **Structured into a control-flow graph** of basic blocks per routine, with exception regions
-  for `try`/`except`/`finally`.
+- **SSA control-flow graph**: basic blocks per routine, values in static single assignment
+  form with phi nodes, and exception regions for `try`/`except`/`finally`. LLVM consumes this
+  form directly.
+- **Structuring for JS and WebAssembly**: neither has `goto`, so one shared pass leaves SSA
+  (phi nodes become variable copies) and recovers `if`, loops, `break`/`continue` and `try`
+  from the graph (relooper or stackifier), with a fallback for irreducible flow. Both emitters
+  read its output, not the raw CFG.
 - **Target-neutral**: no JavaScript, WebAssembly or LLVM concepts. Memory management
   (reference counting, as in [`refcounting-design.md`](refcounting-design.md)) is expressed as
   IR operations, and a backend whose host has a garbage collector may drop them.
-- **Checkable**: a verifier rejects malformed IR, and a readable text dump is the format for
-  golden tests.
+- **Checkable**: a verifier rejects malformed IR (types, dominance, phi operands), and a
+  readable text dump is the format for golden tests.
 
 ## Lowering input
 
@@ -69,7 +75,8 @@ the analysis.
 A known gap of this kind: `SemanticInfo` does not record which overload a call selects.
 `internal/semantic/overload_resolution.go` resolves overloads for diagnostics, and the
 evaluator selects again at run time (`internal/interp/evaluator/overload_resolution.go`).
-PLAN 1.3 records the analyzer's choice in `SemanticInfo` before it lowers overloaded calls.
+The analyzer stores its selection per call in `SemanticInfo` (PLAN 1.3) before overloaded
+calls are lowered.
 
 ## Relation to the bytecode VM and `pkg/wasm`
 
@@ -90,13 +97,18 @@ PLAN 1.3 records the analyzer's choice in `SemanticInfo` before it lowers overlo
 - Backend fixture floors are kept separate from the interpreter's
   [`baselines.json`](../../testdata/fixtures/baselines.json).
 
-## Open follow-up decisions
+## Backend decisions
 
-Each is decided and recorded on its own:
-
-- PLAN 2.4: the string model of generated JavaScript (UTF-16 strings versus the interpreter's
-  [UTF-8 decision](string-encoding.md)).
-- PLAN 3.1: the WebAssembly target model (WasmGC or linear memory with its own runtime), the host
-  interface and the test runtime.
-- PLAN 4.1: the LLVM toolchain (`github.com/llir/llvm` or CGo bindings), the CI tools and the
-  language of the runtime library.
+- **JavaScript strings** (PLAN 2.4): generated code uses native JS strings, which are UTF-16 as
+  in upstream DWScript and its `.jstxt` expectations. On non-ASCII text, `Length`, indexing and
+  `Copy` can therefore differ from the interpreter's [UTF-8 strings](string-encoding.md). Such
+  fixtures are recorded as backend divergences, not worked around in the runtime.
+- **WebAssembly** (PLAN 3.1): modules use WasmGC, so objects, strings and arrays are managed by
+  the engine and no allocator is shipped. Host access (output, time, builtins that need the
+  host) goes through JS imports. Tests run modules with Node.js, which the JavaScript backend
+  needs anyway.
+- **LLVM** (PLAN 4.1): IR text is emitted with `github.com/llir/llvm`, so the compiler builds
+  without CGo. The runtime library (strings, dynamic arrays, objects, interfaces, reference
+  counting, exceptions) is written in Go. Still open: how that runtime is built and linked with
+  the emitted IR (TinyGo, or the gc toolchain with `-buildmode=c-archive`), and which LLVM tools
+  CI installs.
