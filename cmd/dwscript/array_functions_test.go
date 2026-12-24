@@ -1,9 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
-	"strings"
 	"testing"
 )
 
@@ -13,77 +13,44 @@ func TestArrayFunctions(t *testing.T) {
 		name         string
 		scriptFile   string
 		expectedFile string
-		wantExitCode int
 	}{
 		{
 			name:         "Copy Function",
 			scriptFile:   "../../testdata/array_functions/copy.dws",
 			expectedFile: "../../testdata/array_functions/copy.out",
-			wantExitCode: 0,
 		},
 		{
 			name:         "Search Functions (IndexOf and Contains)",
 			scriptFile:   "../../testdata/array_functions/search.dws",
 			expectedFile: "../../testdata/array_functions/search.out",
-			wantExitCode: 0,
 		},
 		{
 			name:         "Reverse Function",
 			scriptFile:   "../../testdata/array_functions/reverse.dws",
 			expectedFile: "../../testdata/array_functions/reverse.out",
-			wantExitCode: 0,
 		},
 		{
 			name:         "Sort Function",
 			scriptFile:   "../../testdata/array_functions/sort.dws",
 			expectedFile: "../../testdata/array_functions/sort.out",
-			wantExitCode: 0,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Check if script file exists
-			if _, err := os.Stat(tt.scriptFile); os.IsNotExist(err) {
-				t.Skipf("Script file not found: %s", tt.scriptFile)
-			}
-
-			// Check if expected output file exists
-			if _, err := os.Stat(tt.expectedFile); os.IsNotExist(err) {
-				t.Skipf("Expected output file not found: %s", tt.expectedFile)
-			}
-
-			// Read expected output
-			expectedBytes, err := os.ReadFile(tt.expectedFile)
+			want, err := os.ReadFile(tt.expectedFile)
 			if err != nil {
-				t.Fatalf("Failed to read expected output file: %v", err)
+				t.Fatal(err)
 			}
-			expectedOutput := string(expectedBytes)
 
-			// Run the CLI with the script (disable type checking for now)
 			cmd := exec.Command(testCLI, "run", "--type-check=false", tt.scriptFile)
-			output, err := cmd.CombinedOutput()
-
-			// Check exit code
-			exitCode := 0
+			got, err := cmd.CombinedOutput()
 			if err != nil {
-				if exitError, ok := err.(*exec.ExitError); ok {
-					exitCode = exitError.ExitCode()
-				}
+				t.Fatalf("run %s: %v\n%s", tt.scriptFile, err, got)
 			}
 
-			if exitCode != tt.wantExitCode {
-				t.Errorf("Expected exit code %d, got %d. Output:\n%s",
-					tt.wantExitCode, exitCode, string(output))
-			}
-
-			// Compare actual output with expected output
-			actualOutput := strings.TrimSpace(string(output))
-			expectedOutput = strings.TrimSpace(expectedOutput)
-
-			if actualOutput != expectedOutput {
-				t.Errorf("Output mismatch:\n=== Expected ===\n%s\n\n=== Got ===\n%s\n",
-					expectedOutput, actualOutput)
+			if !bytes.Equal(got, want) {
+				t.Errorf("output mismatch:\nwant %q\n got %q", want, got)
 			}
 		})
 	}
@@ -100,26 +67,9 @@ func TestArrayFunctionsParsing(t *testing.T) {
 
 	for _, scriptFile := range scripts {
 		t.Run(scriptFile, func(t *testing.T) {
-			// Check if script file exists
-			if _, err := os.Stat(scriptFile); os.IsNotExist(err) {
-				t.Skipf("Script file not found: %s", scriptFile)
-			}
-
-			// Try to parse the script
 			cmd := exec.Command(testCLI, "parse", scriptFile)
-			output, err := cmd.CombinedOutput()
-
-			// Check exit code
-			exitCode := 0
-			if err != nil {
-				if exitError, ok := err.(*exec.ExitError); ok {
-					exitCode = exitError.ExitCode()
-				}
-			}
-
-			if exitCode != 0 {
-				t.Errorf("Parse failed with exit code %d. Output:\n%s",
-					exitCode, string(output))
+			if output, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("parse %s: %v\n%s", scriptFile, err, output)
 			}
 		})
 	}

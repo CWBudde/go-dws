@@ -464,10 +464,10 @@ Node integration suite from 10.7 against that binary using the matching Go runti
   four property stubs. The interface harness requires successful parsing and
   verifies silence for the five declaration scripts without output files.
   [#496](https://github.com/CWBudde/go-dws/pull/496)
-- [ ] 10.11 **P2 · Verify skipped CLI array cases.** `TestArrayFunctions` skips
-  Copy, Search, Reverse and Sort because `testdata/array_functions/` lacks the
-  expected `.out` files. Verify the four outputs independently and require each
-  execution to match, or link equivalent coverage before retiring a duplicate.
+- [x] 10.11 **P2 · Verify skipped CLI array cases.** Copy, Search, Reverse and
+  Sort now require successful execution and exact, independently verified output.
+  All four execution and four parsing cases run without skips.
+  [#498](https://github.com/CWBudde/go-dws/pull/498)
 - [ ] 10.12 **P3 · Check abnormal CLI test exits.** Go exits directly on an invalid
   `-test.run` pattern before deferred cleanup. Check whether the CLI build can be
   delayed until test selection succeeds without duplicating testing package logic.

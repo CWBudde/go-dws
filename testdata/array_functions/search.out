@@ -1,0 +1,29 @@
+=== IndexOf() and Contains() Tests ===
+
+Test 1: IndexOf with duplicates
+Array: [10, 20, 30, 20, 40]
+IndexOf(nums, 20) = 1 (first occurrence)
+
+Test 2: IndexOf value not found
+IndexOf(nums, 99) = -1 (not found)
+
+Test 3: IndexOf with start index
+IndexOf(nums, 20, 2) = 3 (second occurrence)
+
+Test 4: Contains existing value
+Contains(nums, 30) = true
+
+Test 5: Contains non-existing value
+Contains(nums, 99) = false
+
+Test 6: String array search
+Array: [apple, banana, cherry, date]
+IndexOf(words, 'cherry') = 2
+Contains(words, 'banana') = true
+Contains(words, 'grape') = false
+
+Test 7: Empty array search
+IndexOf(empty, 42) = -1
+Contains(empty, 42) = false
+
+=== All search tests complete ===
