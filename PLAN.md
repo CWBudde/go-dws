@@ -147,7 +147,7 @@ from a source inspection concern. Record the actual result before changing behav
 ## 5. Execution correctness
 
 [Runtime fixes and regression results](docs/history/progress-log-2026-12.md#2026-12-24--critical-runtime-fixes)
-cover 5.1, 5.2, 5.4, 5.5 and 5.7.
+cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/480)).
 
 ### Bindings and equality
 
