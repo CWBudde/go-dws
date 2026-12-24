@@ -115,7 +115,11 @@ func SignatureDistance(argTypes []Type, signature *FunctionType) int {
 			return -1
 		}
 
-		// Calculate distance for this argument-parameter pair
+		// A conversion cannot produce writable storage. Exclude such
+		// candidates before ranking so a valid value overload can win.
+		if i < len(signature.VarParams) && signature.VarParams[i] && !SameStorageType(argType, paramType) {
+			return -1
+		}
 		if i < len(signature.StrictParams) && signature.StrictParams[i] {
 			if !IsIdentical(argType, paramType) {
 				return -1

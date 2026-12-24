@@ -308,6 +308,14 @@ func (e *Evaluator) ResolveOverloadMultiple(funcName string, overloads []*ast.Fu
 		if err != nil {
 			return nil, nil, err
 		}
+		// A writable slot keeps its declared type even when its current
+		// value is nil or a subclass. Only value arguments discriminate
+		// dynamically when a checked var overload is in play.
+		if anyVar && e.engineState != nil {
+			if declared := e.resolvedExpressionType(expr, ctx); declared != nil {
+				argument.typ = declared
+			}
+		}
 		argValues[idx], argTypes[idx], capturedArrays[idx] = argument.value, argument.typ, argument.captured
 	}
 	ctx.SetArrayTypeContext(previousArrayContext)

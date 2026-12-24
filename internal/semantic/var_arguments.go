@@ -21,9 +21,8 @@ func classVarMismatch(actual, expected types.Type) bool {
 	return class && !want.Equals(got)
 }
 
-// checkVarParameter checks a type-compatible argument against a declared var
-// parameter. A subclass slot can still have the wrong type for writes, and
-// the argument must independently supply storage.
+// checkVarParameter checks storage after ordinary value compatibility.
+// A conversion produces a value, even if its operand was a variable.
 func (a *Analyzer) checkVarParameter(index int, name string, arg ast.Expression, actual, expected types.Type, pos token.Position) {
 	// A compatible @Routine supplies a fresh writable function reference.
 	// Restrict this exception to declared routine parameters, so Inc and
@@ -41,7 +40,12 @@ func (a *Analyzer) checkVarParameter(index int, name string, arg ast.Expression,
 		}
 	}
 	if classVarMismatch(actual, expected) {
+		// DWScript checks the reverse class assignment separately, then
+		// still diagnoses a missing variable for a temporary object.
 		a.addArgumentTypeError(index, semanticTypeNameForDiagnostic(expected), actual, pos)
+	} else if !types.SameStorageType(actual, expected) {
+		a.addVarArgumentError(index, name, pos)
+		return
 	}
 	a.checkVarArgument(index, name, arg, actual, pos)
 }
@@ -68,6 +72,11 @@ func (a *Analyzer) checkVarArgument(index int, name string, arg ast.Expression, 
 		}
 		return true
 	}
+	a.addVarArgumentError(index, name, pos)
+	return false
+}
+
+func (a *Analyzer) addVarArgumentError(index int, name string, pos token.Position) {
 	a.addStructuredError(&SemanticError{
 		Type:          ErrorVarArgument,
 		Message:       fmt.Sprintf("Argument %d (%s) cannot be passed as Var-parameter", index, name),
@@ -75,7 +84,6 @@ func (a *Analyzer) checkVarArgument(index int, name string, arg ast.Expression, 
 		Severity:      SeverityError,
 		AfterChildren: true,
 	})
-	return false
 }
 
 // classPropertyVarTarget distinguishes a bare class property from a field
