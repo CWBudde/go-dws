@@ -111,14 +111,11 @@ func (r *ExternalFunctionRegistry) List() []string {
 // ExternalFunctionWrapper is an interface for wrapping Go functions.
 // The public API (pkg/dwscript) provides the implementation.
 type ExternalFunctionWrapper interface {
-	// Call invokes the wrapped function with DWScript values.
-	Call(args []Value) (Value, error)
+	// CallWithInterpreter invokes the wrapped function with the current execution's callback context.
+	CallWithInterpreter(caller *Interpreter, args []Value) (Value, error)
 
 	// GetVarParams returns a slice indicating which parameters are by-reference (var parameters).
 	GetVarParams() []bool
-
-	// SetInterpreter sets the interpreter reference for callback support.
-	SetInterpreter(interp *Interpreter)
 
 	// GetParamTypes returns the parameter type names (e.g., "Integer", "array of String").
 	// Used for type inference when evaluating function arguments.
@@ -150,10 +147,9 @@ func (i *Interpreter) RegisterObjectProcedure(name string, fn func(*ObjectInstan
 
 type objectProcedure func(*ObjectInstance) error
 
-func (objectProcedure) SetInterpreter(*Interpreter) {}
-func (objectProcedure) GetParamTypes() []string     { return []string{"TObject"} }
-func (objectProcedure) GetVarParams() []bool        { return []bool{false} }
-func (fn objectProcedure) Call(args []Value) (Value, error) {
+func (objectProcedure) GetParamTypes() []string { return []string{"TObject"} }
+func (objectProcedure) GetVarParams() []bool    { return []bool{false} }
+func (fn objectProcedure) CallWithInterpreter(_ *Interpreter, args []Value) (Value, error) {
 	if len(args) != 1 {
 		return nil, fmt.Errorf("expected one object, got %d arguments", len(args))
 	}

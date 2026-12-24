@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 // TestCallback tests basic callback functionality
@@ -400,5 +402,76 @@ func TestFFICallbackReentrancyLimit(t *testing.T) {
 	// If we get here, check that the exception handler ran
 	if !result.Success {
 		t.Fatal("execution was not successful")
+	}
+}
+
+func TestFFICallback_ExecutionIsolation(t *testing.T) {
+	for _, mode := range []string{"serial", "interleaved"} {
+		t.Run(mode, func(t *testing.T) {
+			engine, err := New(WithTypeCheck(false), WithOutput(nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Both runs must enter the same registered function before either callback runs.
+			peer := make(chan struct{})
+			err = engine.RegisterFunction("HostApply", func(n int64, callback func(int64) (int64, error)) (int64, error) {
+				if mode == "interleaved" {
+					select {
+					case peer <- struct{}{}:
+					case <-peer:
+					case <-time.After(5 * time.Second):
+						return 0, fmt.Errorf("timed out waiting for the other host call")
+					}
+				}
+				return callback(n)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			const source = `
+				var total := %d;
+				function Add(n: Integer): Integer;
+				begin
+					total += n;
+					PrintLn(total);
+					if n = 2 then raise Exception.Create('failed-' + IntToStr(total));
+					Result := total;
+				end;
+				PrintLn(HostApply(%d, @Add));
+				PrintLn(total);
+			`
+			var wg sync.WaitGroup
+			for _, tc := range []struct {
+				wantOutput, wantError string
+				initial, arg          int
+			}{
+				{"101\n101\n101\n", "", 100, 1},
+				{"202\n", "failed-202", 200, 2},
+			} {
+				run := func() {
+					// Eval compiles a separate program for each execution.
+					got, err := engine.Eval(fmt.Sprintf(source, tc.initial, tc.arg))
+					if (err == nil) != (tc.wantError == "") || err != nil && !strings.Contains(err.Error(), tc.wantError) {
+						t.Errorf("argument %d: error = %v, want %q", tc.arg, err, tc.wantError)
+					}
+					want := Result{Success: tc.wantError == "", Output: tc.wantOutput}
+					if got == nil || *got != want {
+						t.Errorf("argument %d: result = %+v, want %+v", tc.arg, got, want)
+					}
+				}
+				if mode == "serial" {
+					run()
+				} else {
+					wg.Add(1)
+					go func() {
+						defer wg.Done()
+						run()
+					}()
+				}
+			}
+			wg.Wait()
+		})
 	}
 }

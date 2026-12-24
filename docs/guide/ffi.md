@@ -19,6 +19,17 @@ Finish configuration before running scripts concurrently. Keep each compiled
 program and result local to its caller. Isolating the output buffer does not
 isolate mutable state in host functions.
 
+### Synchronous script callbacks
+
+Two scripts can call the same registered Go function at the same time. When the
+function calls back into DWScript, the callback runs in the execution that
+supplied it. Each script sees its own arguments, variables and exceptions.
+Synchronize any mutable Go state that the registered function shares.
+
+Call the script function synchronously during the host call. This guarantee
+does not cover retaining a callback after the call or invoking it from
+another goroutine.
+
 ### Registering Functions
 
 Use `engine.RegisterFunction(name, func)` to register a Go function:
@@ -880,7 +891,7 @@ func ProcessData(data interface{}) interface{}
 
 1. **No variadic functions**: Use slices instead of `...T` parameters
 2. **Limited type support**: Only basic types and collections are supported
-3. **No callbacks**: DWScript functions cannot be passed to Go functions
+3. Use [synchronous callbacks](#synchronous-script-callbacks) during the host call.
 4. **No method calls**: Cannot call methods on Go objects directly
 
 ### Future Enhancements
@@ -888,7 +899,6 @@ func ProcessData(data interface{}) interface{}
 The FFI is designed to be extensible. Future versions may add:
 
 - Support for more Go types (structs, interfaces)
-- Callback functions (DWScript → Go)
 - Method registration on Go objects
 - Performance optimizations
 - Advanced type mappings

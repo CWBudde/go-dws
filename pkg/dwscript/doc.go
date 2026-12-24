@@ -236,8 +236,9 @@
 // writer is shared across calls, it must support concurrent writes.
 //
 // Finish configuration before starting concurrent calls. Synchronize access
-// to shared Program and Result instances. This guarantee does not cover
-// concurrent calls through the same registered host function.
+// to shared Program and Result instances. Separate executions can call the
+// same registered Go function. Synchronous script callbacks re-enter their
+// originating execution. Host code must synchronize its own shared state.
 //
 // # Compatibility
 //
