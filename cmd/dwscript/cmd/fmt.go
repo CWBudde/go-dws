@@ -1,7 +1,7 @@
 package cmd
 
 import (
-	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -10,6 +10,7 @@ import (
 
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/internal/parser"
+	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/printer"
 	"github.com/spf13/cobra"
 )
@@ -38,9 +39,10 @@ var fmtCmd = &cobra.Command{
 The formatter reads DWScript source code, parses it into an AST,
 and then pretty-prints it back to source code with consistent formatting.
 
-⚠️  WARNING: Comment preservation is not yet fully implemented. Comments
-will be stripped from the formatted output. Use -d (diff) or -l (list) to
-preview changes before using -w (write) to avoid losing comments permanently.
+Preview output can lose comments, includes and inactive branches or change
+expressions, strings and token boundaries. Inspect the diff with -d first.
+Write mode (-w) refuses comments, compiler directives and any result that
+fails to parse or changes the program's tokens. Rejected files stay unchanged.
 
 Usage:
   dwscript fmt file.dws              # Format to stdout
@@ -51,7 +53,10 @@ Usage:
 
 By default, fmt formats the files named on the command line and writes
 the result to standard output. If no path is provided, it reads from
-standard input.
+standard input. With stdin, -l prints <stdin> only when formatting differs
+and exits zero on success. With -d, differences produce a unified diff and
+exit status 1. Unchanged input produces no output in either mode.
+Recursive formatting continues after errors and exits nonzero if any file failed.
 
 Flags:
   -w         write result to (source) file instead of stdout
@@ -132,12 +137,13 @@ func runFmt(cmd *cobra.Command, args []string) error {
 		UseSpaces:   !fmtUseTabs,
 	}
 
-	// If no files specified, read from stdin
+	cmd.SilenceUsage = true
 	if len(args) == 0 {
-		return formatStdin(opts)
+		if err := formatStdin(opts); err != nil {
+			return err
+		}
 	}
 
-	// Process each file/directory
 	hasErrors := false
 	for _, path := range args {
 		if err := processPath(path, opts); err != nil {
@@ -153,7 +159,6 @@ func runFmt(cmd *cobra.Command, args []string) error {
 	// Exit non-zero when -d reported differences, so CI checks can rely on the
 	// exit status. The diff itself is the diagnostic, so nothing more is printed.
 	if fmtDiffFound {
-		cmd.SilenceUsage = true
 		return ErrSilent
 	}
 
@@ -177,76 +182,62 @@ func processPath(path string, opts printer.Options) error {
 	return formatFile(path, opts)
 }
 
-// processDirectory recursively processes all .dws files in a directory
+// Keep visiting siblings after a read, parse or validation failure.
 func processDirectory(dir string, opts printer.Options) error {
-	return filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
+	var failures []error
+	walkErr := filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
-			return err
-		}
-
-		// Skip directories
-		if info.IsDir() {
+			failures = append(failures, err)
 			return nil
 		}
-
-		// Only process .dws files
-		if !strings.HasSuffix(path, ".dws") {
+		if info.IsDir() || !strings.HasSuffix(path, ".dws") {
 			return nil
 		}
-
 		if err := formatFile(path, opts); err != nil {
-			fmt.Fprintf(os.Stderr, "Error formatting %s: %v\n", path, err)
-			// Continue processing other files
+			failures = append(failures, fmt.Errorf("%s: %w", path, err))
 		}
-
 		return nil
 	})
+	return errors.Join(append(failures, walkErr)...)
 }
 
-// formatStdin reads from stdin, formats it, and writes to stdout
 func formatStdin(opts printer.Options) error {
-	// Read all input
 	src, err := io.ReadAll(os.Stdin)
 	if err != nil {
 		return fmt.Errorf("error reading stdin: %w", err)
 	}
-
-	// Format the source
-	formatted, err := formatSource(string(src), opts)
-	if err != nil {
-		return err
-	}
-
-	// Write to stdout
-	fmt.Print(formatted)
-	return nil
+	return previewFormat("<stdin>", string(src), opts)
 }
 
 // formatFile formats a single file
 func formatFile(filename string, opts printer.Options) error {
+	if fmtWrite {
+		changed, err := FormatFile(filename, opts)
+		if changed && verbose {
+			fmt.Printf("Formatted %s\n", filename)
+		}
+		return err
+	}
+
 	// Read the file
 	src, err := os.ReadFile(filename)
 	if err != nil {
 		return fmt.Errorf("error reading file: %w", err)
 	}
 
-	original := string(src)
+	return previewFormat(filename, string(src), opts)
+}
 
-	// Format the source
+func previewFormat(filename, original string, opts printer.Options) error {
 	formatted, err := formatSource(original, opts)
 	if err != nil {
 		return err
 	}
 
-	// Check if formatting changed the file
-	changed := original != formatted
-
-	// Handle different output modes
 	switch {
 	case fmtList:
-		// List mode: only print filename if formatting would change it
-		if changed {
-			fmt.Println(filename)
+		if original != formatted {
+			_, err = fmt.Println(filename)
 		}
 
 	case fmtDiff:
@@ -259,36 +250,48 @@ func formatFile(filename string, opts printer.Options) error {
 			fmtDiffFound = true
 		}
 
-	case fmtWrite:
-		// Write mode: overwrite the file if changed
-		if changed {
-			if err := os.WriteFile(filename, []byte(formatted), 0644); err != nil {
-				return fmt.Errorf("error writing file: %w", err)
-			}
-			if verbose {
-				fmt.Printf("Formatted %s\n", filename)
-			}
-		}
-
 	default:
-		// Default mode: write to stdout
-		fmt.Print(formatted)
+		_, err = fmt.Print(formatted)
 	}
 
-	return nil
+	return err
 }
 
 // formatSource parses and formats source code
 func formatSource(source string, opts printer.Options) (string, error) {
-	// Tokenize
-	l := lexer.New(source)
-	// Note: Comment preservation is enabled but not yet fully implemented.
-	// The lexer will preserve comments, but the parser and printer don't yet
-	// collect or output them. This is a known limitation being addressed.
-	l.SetPreserveComments(true)
+	program, err := parseFormatSource(source)
+	if err != nil {
+		return "", err
+	}
+	formatted := printer.New(opts).Print(program)
+	if opts.Format == printer.FormatDWScript {
+		// The printer omits the final separator, even for declarations that
+		// require it. Keep previews and writes consistent and parseable.
+		if formatted != "" && !strings.HasSuffix(formatted, ";") && endsWithSemicolon(source) {
+			formatted += ";"
+		}
+		if strings.HasPrefix(source, "\uFEFF") {
+			formatted = "\uFEFF" + formatted
+		}
+	}
+	return formatted, nil
+}
 
-	// Parse
-	p := parser.New(l)
+// endsWithSemicolon reports whether the last token is a semicolon, ignoring
+// any comments or directives that follow it.
+func endsWithSemicolon(source string) bool {
+	l := lexer.New(source)
+	last := lexer.EOF
+	for tok := l.NextToken(); tok.Type != lexer.EOF; tok = l.NextToken() {
+		last = tok.Type
+	}
+	return last == lexer.SEMICOLON
+}
+
+// parseFormatSource skips comments because the parser does not accept COMMENT
+// tokens. Previews show their loss; formatForWrite rejects them beforehand.
+func parseFormatSource(source string) (*ast.Program, error) {
+	p := parser.New(lexer.New(source))
 	program := p.ParseProgram()
 
 	// Check for parse errors. Fatal lexer diagnostics (a malformed string constant,
@@ -309,14 +312,10 @@ func formatSource(source string, opts printer.Options) (string, error) {
 		for _, err := range p.Errors() {
 			fmt.Fprintf(&errMsg, "  %s\n", err)
 		}
-		return "", fmt.Errorf("%s", errMsg.String())
+		return nil, fmt.Errorf("%s", errMsg.String())
 	}
 
-	// Format using the printer
-	pr := printer.New(opts)
-	formatted := pr.Print(program)
-
-	return formatted, nil
+	return program, nil
 }
 
 // isFormattedCorrectly checks if a file is already correctly formatted
@@ -328,8 +327,7 @@ func isFormattedCorrectly(source string, opts printer.Options) (bool, error) {
 	return source == formatted, nil
 }
 
-// FormatBytes formats source code provided as bytes
-// This is useful for integration with other tools
+// FormatBytes produces a preview. Use FormatFile for checked in-place writes.
 func FormatBytes(src []byte, opts printer.Options) ([]byte, error) {
 	formatted, err := formatSource(string(src), opts)
 	if err != nil {
@@ -338,25 +336,24 @@ func FormatBytes(src []byte, opts printer.Options) ([]byte, error) {
 	return []byte(formatted), nil
 }
 
-// FormatFile is a convenience function to format a file in-place
-// Returns true if the file was modified
+// FormatFile formats a file in place and reports whether it changed.
+// It refuses to overwrite sources that cannot be safely round-tripped.
 func FormatFile(filename string, opts printer.Options) (bool, error) {
 	src, err := os.ReadFile(filename)
 	if err != nil {
 		return false, err
 	}
 
-	formatted, err := FormatBytes(src, opts)
+	original := string(src)
+	formatted, err := formatForWrite(original, opts)
 	if err != nil {
+		return false, fmt.Errorf("refusing to overwrite file (edit manually or preview with -d): %w", err)
+	}
+	if original == formatted {
+		return false, nil
+	}
+	if err := replaceFile(filename, []byte(formatted)); err != nil {
 		return false, err
 	}
-
-	changed := !bytes.Equal(src, formatted)
-	if changed {
-		if err := os.WriteFile(filename, formatted, 0644); err != nil {
-			return false, err
-		}
-	}
-
-	return changed, nil
+	return true, nil
 }

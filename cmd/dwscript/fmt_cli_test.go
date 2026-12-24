@@ -1,0 +1,241 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// Re-enter the actual CLI with fresh flags, without rebuilding it for each case.
+func TestFmtCLIProcess(_ *testing.T) {
+	if len(os.Args) < 4 || os.Args[2] != "--" || os.Args[3] != "fmt" {
+		return
+	}
+	os.Args = append([]string{"dwscript"}, os.Args[3:]...)
+	main()
+	os.Exit(0)
+}
+
+func runFmtCLI(t *testing.T, input string, wantCode int, args ...string) (string, string) {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), os.Args[0], append([]string{"-test.run=^TestFmtCLIProcess$", "--", "fmt"}, args...)...)
+	cmd.Env = append(os.Environ(), "GORACE=atexit_sleep_ms=0")
+	cmd.Stdin = strings.NewReader(input)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	if cmd.ProcessState == nil {
+		t.Fatal(err)
+	}
+	if got := cmd.ProcessState.ExitCode(); got != wantCode {
+		t.Errorf("fmt %v exited %d, want %d (stdout %q, stderr %q)", args, got, wantCode, stdout.String(), stderr.String())
+	}
+	return stdout.String(), stderr.String()
+}
+
+func fmtInput(t *testing.T, dir, name, source string) string {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func checkFmtFile(t *testing.T, path, want string) {
+	t.Helper()
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != want {
+		t.Errorf("%s contains %q, want %q", path, got, want)
+	}
+}
+
+func TestFmtWrite(t *testing.T) {
+	for _, tt := range []struct{ name, source, reason string }{
+		{"line comment", "PrintLn(1); // keep\r\n", "comment"},
+		{"brace comment", "{keep} PrintLn(1);", "comment"},
+		{"inline comment", "PrintLn((* keep *)1);", "comment"},
+		{"C style comment", "/* keep */ PrintLn(1);", "comment"},
+		{"include", "{$I 'part.inc'} PrintLn(1);", "directive"},
+		{"inactive branch", "{$IFDEF TEST}PrintLn(1);{$ELSE}PrintLn(2);{$ENDIF}", "directive"},
+		{"malformed string", "PrintLn(1); 'oops\nPrintLn(2);", "string"},
+		{"parse error", "var i := ;", "Parse"},
+		{"embedded NUL", "PrintLn(1);\x00PrintLn(2);", "NUL"},
+		{"NUL in output", "PrintLn('a'#0'b');", "output"},
+		{"changed expression", "PrintLn(1 not in [0,2]);", "token"},
+		{"unsupported string", "PrintLn('say \"hi\"');", "output"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := fmtInput(t, t.TempDir(), "input.dws", tt.source)
+			_, stderr := runFmtCLI(t, "", 1, "-w", path)
+			checkFmtFile(t, path, tt.source)
+			if !strings.Contains(stderr, path) || !strings.Contains(stderr, tt.reason) || !strings.Contains(stderr, "-d") {
+				t.Errorf("expected filename, %q and preview advice, got %q", tt.reason, stderr)
+			}
+		})
+	}
+
+	t.Run("joined tokens in compact mode", func(t *testing.T) {
+		const input = "var i := 1; if i = 1 then PrintLn(i);"
+		path := fmtInput(t, t.TempDir(), "compact.dws", input)
+		_, stderr := runFmtCLI(t, "", 1, "-w", "--style", "compact", path)
+		checkFmtFile(t, path, input)
+		if !strings.Contains(stderr, "token") {
+			t.Errorf("missing token mismatch: %q", stderr)
+		}
+	})
+
+	t.Run("safe declaration and quoted delimiters", func(t *testing.T) {
+		path := fmtInput(t, t.TempDir(), "safe.dws", "\uFEFFVar s:='// (* { $ /* {$I x}';")
+		const want = "\uFEFFvar s := \"// (* { $ /* {$I x}\";"
+		for range 2 {
+			runFmtCLI(t, "", 0, "-w", path)
+			checkFmtFile(t, path, want)
+		}
+	})
+}
+
+func TestFmtWriteReplacesFile(t *testing.T) {
+	const input, want = "var i:=1;", "var i := 1;"
+
+	t.Run("keeps mode and symbolic link", func(t *testing.T) {
+		dir := t.TempDir()
+		path := fmtInput(t, dir, "target.dws", input)
+		if err := os.Chmod(path, 0750); err != nil {
+			t.Fatal(err)
+		}
+		before, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		link := filepath.Join(t.TempDir(), "link.dws")
+		if err := os.Symlink(path, link); err != nil {
+			t.Skipf("symbolic links unavailable: %v", err)
+		}
+		runFmtCLI(t, "", 0, "-w", link)
+		checkFmtFile(t, path, want)
+		if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("link was replaced: %v, %v", info, err)
+		}
+		after, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if after.Mode() != before.Mode() {
+			t.Errorf("mode changed from %v to %v", before.Mode(), after.Mode())
+		}
+		// A new file proves that the original was never truncated in place.
+		if os.SameFile(before, after) {
+			t.Error("file was rewritten in place")
+		}
+		checkDirEntries(t, dir, "target.dws")
+	})
+
+	t.Run("refuses read-only file", func(t *testing.T) {
+		dir := t.TempDir()
+		path := fmtInput(t, dir, "readonly.dws", input)
+		if err := os.Chmod(path, 0400); err != nil {
+			t.Fatal(err)
+		}
+		if f, err := os.OpenFile(path, os.O_WRONLY, 0); err == nil {
+			f.Close()
+			t.Skip("file permissions are not enforced for this user")
+		}
+		runFmtCLI(t, "", 1, "-w", path)
+		checkFmtFile(t, path, input)
+		checkDirEntries(t, dir, "readonly.dws")
+	})
+}
+
+func checkDirEntries(t *testing.T, dir string, want ...string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, entry := range entries {
+		got = append(got, entry.Name())
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("%s contains %v, want %v", dir, got, want)
+	}
+}
+
+func TestFmtRecursive(t *testing.T) {
+	dir := t.TempDir()
+	const invalid = "var i := ;"
+	bad := fmtInput(t, dir, "bad.dws", invalid)
+	stdout, stderr := runFmtCLI(t, "", 1, "-r", "-d", dir)
+	if stdout != "" || !strings.Contains(stderr, bad) {
+		t.Fatalf("single invalid input: stdout %q, stderr %q", stdout, stderr)
+	}
+
+	nested := filepath.Join(dir, "nested")
+	if err := os.Mkdir(nested, 0700); err != nil {
+		t.Fatal(err)
+	}
+	second := fmtInput(t, nested, "bad2.dws", invalid)
+	changed := fmtInput(t, nested, "changed.dws", "var i:=1;")
+	const stable = "var x := 2;"
+	unchanged := fmtInput(t, nested, "stable.dws", stable)
+	ignored := fmtInput(t, dir, "ignored.txt", invalid)
+	stdout, stderr = runFmtCLI(t, "", 1, "-r", "-l", dir)
+	if stdout != changed+"\n" || !strings.Contains(stderr, bad) || !strings.Contains(stderr, second) || strings.Contains(stderr, ignored) {
+		t.Errorf("mixed directory: stdout %q, stderr %q", stdout, stderr)
+	}
+	checkFmtFile(t, changed, "var i:=1;")
+	runFmtCLI(t, "", 1, "-r", "-w", dir)
+	checkFmtFile(t, bad, invalid)
+	checkFmtFile(t, second, invalid)
+	checkFmtFile(t, changed, "var i := 1;")
+	checkFmtFile(t, unchanged, stable)
+	checkFmtFile(t, ignored, invalid)
+
+	clean := t.TempDir()
+	fmtInput(t, clean, "clean.dws", stable)
+	stdout, stderr = runFmtCLI(t, "", 0, "-r", "-d", clean)
+	if stdout != "" || stderr != "" {
+		t.Errorf("unchanged directory: stdout %q, stderr %q", stdout, stderr)
+	}
+}
+
+func TestFmtStdin(t *testing.T) {
+	const changed = "var i:=1;"
+	const stable = "var i := 1;"
+	for _, tt := range []struct {
+		name, input, want string
+		flags             []string
+		code              int
+	}{
+		{"default", changed, stable, nil, 0},
+		{"diff changes", changed, "--- <stdin> (original)\n+++ <stdin> (formatted)\n@@ -1 +1 @@\n-var i:=1;\n\\ No newline at end of file\n+var i := 1;\n\\ No newline at end of file\n", []string{"-d"}, 1},
+		{"diff unchanged", stable, "", []string{"-d"}, 0},
+		{"list changes", changed, "<stdin>\n", []string{"-l"}, 0},
+		{"list unchanged", stable, "", []string{"-l"}, 0},
+		{"line comment", "// lost\nvar i:=1; // lost", stable, nil, 0},
+		{"block comments", "{ lost } var i:= (* lost *) 1; /* lost */", stable, nil, 0},
+		{"diff comment", "var i := 1; // lost\n", "--- <stdin> (original)\n+++ <stdin> (formatted)\n@@ -1 +1 @@\n-var i := 1; // lost\n+var i := 1;\n\\ No newline at end of file\n", []string{"-d"}, 1},
+		{"list comment", "var i := 1; // lost", "<stdin>\n", []string{"-l"}, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			stdout, stderr := runFmtCLI(t, tt.input, tt.code, tt.flags...)
+			if stdout != tt.want || stderr != "" {
+				t.Errorf("stdout %q, want %q, stderr %q", stdout, tt.want, stderr)
+			}
+		})
+	}
+	for _, flag := range []string{"-l", "-d"} {
+		stdout, stderr := runFmtCLI(t, "var i := ;", 1, flag)
+		if stdout != "" || !strings.Contains(stderr, "Parse errors") {
+			t.Errorf("%s invalid input: stdout %q, stderr %q", flag, stdout, stderr)
+		}
+	}
+}

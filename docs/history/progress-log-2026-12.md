@@ -1791,6 +1791,26 @@ Verification passed with `go test -timeout 55m ./...`, targeted race tests,
 `go vet` on all eight affected packages and changed-code lint. The closure
 tests passed 50 repetitions and the LambdaFail fixture group passed 20.
 
+## 2026-12-24 — Formatter write protection and exit status
+
+[PR #483](https://github.com/CWBudde/go-dws/pull/483) covers PLAN 7.1 and 7.2.
+
+- `TestFmtWrite` reproduced dropped includes and conditional branches, truncation
+  at a raw NUL, changed expression grouping and broken string quoting. Write mode
+  and `FormatFile` inspect raw comments and directives before preprocessing, compare
+  the tokens and reparse the output. The tests check rejected files byte for byte
+  and run a supported declaration twice, preserving its BOM and final semicolon.
+  Writes go through a temporary file and an atomic rename. `TestFmtWriteReplacesFile`
+  checks the mode, symbolic links and read-only files.
+- `TestFmtRecursive` reproduced exit 0 for a directory containing only `var i := ;`.
+  Recursive formatting now reports failures and continues through siblings.
+  `TestFmtStdin` checks the diff, list and default modes with the CLI entry point,
+  including sources with comments, which previews now show as lost.
+
+The phase 7 package checks, full race suite, build, vet, format, tidy and changed-code
+lint passed. The fixture gate passed and the CLI report matched the baseline byte
+for byte. The printer still needs the preservation work tracked in 7.7–7.11.
+
 ## 2026-12-24 — Critical runtime fixes
 
 Five public engine regression tests in `pkg/dwscript` cover the phase 5 review cases.
