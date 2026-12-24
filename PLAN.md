@@ -354,10 +354,10 @@ Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./p
   resolve case-insensitive Go calls, methods, callbacks, typed maps, writable parameters
   and variadics. Before execution, `Run` rejects missing or incompatible bindings and
   accepts compatible engines. [#503](https://github.com/CWBudde/go-dws/pull/503)
-- [ ] 8.5 **P1 · Marshal exact Go types.** Align registration in `pkg/dwscript/ffi.go` with
-  `internal/interp/marshal.go`. Pass 5 to a parameter declared `type Units int64` and verify
-  the exact Go type and returned value. Test named primitives, slices, map values, pointers,
-  callbacks and variadic elements. Reject unsupported signatures at registration.
+- [x] 8.5 **P1 · Marshal exact Go types.** Preserve named types across primitives,
+  collections, pointers, callbacks and variadic arguments. Convert `map[string]any`
+  in both directions. Reject unsupported signatures at registration and circular
+  values during conversion. [#504](https://github.com/CWBudde/go-dws/pull/504)
 - [ ] 8.6 **P2 · Verify narrowing semantics.** Test each supported integer width at its limits
   and one step beyond. Define checked conversion behavior for arguments, callback results and
   writable parameters. Return a useful conversion error on unrepresentable inputs without
