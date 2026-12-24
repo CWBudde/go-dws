@@ -12,19 +12,38 @@ between Go and DWScript types and propagates Go errors as exceptions.
 
 ### Output from separate evaluations
 
-With `dwscript.WithOutput(nil)`, each `Eval` call compiles its own program and
-captures its output in a fresh buffer. Read that call's `Result.Output` for
-its text. Use `dwscript.WithOutput(io.Discard)` to discard output instead.
-A custom writer shared across goroutines must support concurrent writes.
+`Run` and `Eval` use the same output settings. Configure the writer with
+`dwscript.WithOutput` when creating the engine or call `engine.SetOutput`
+between runs, even if the program is already compiled.
+
+| Setting | Where the text goes | `Result.Output` |
+|---|---|---|
+| Default | Standard output | Empty |
+| `nil` | A fresh capture for each run | This run's text |
+| `*bytes.Buffer` | Appended to the caller's buffer | This run's text |
+| `io.Discard` | Discarded | Empty |
+| Other `io.Writer` | Forwarded to the writer | Empty |
+
+For example, if a buffer starts with `prefix:` and two calls print `1`
+and `2`, the buffer ends with `prefix:12`. The two results contain
+`"1"` and `"2"`. A run that prints nothing returns an empty string.
+If a Go callback writes directly to the buffer, those bytes stay in
+the buffer and are excluded from `Result.Output`.
+
+If execution fails, `Run` or `Eval` returns both an error and a result
+with `Success` set to `false`. Captured text includes any output from
+unit initialization, the main script and finalization. Compilation
+and binding checks can fail before execution, in which case there is no
+result. Check for a nil result before reading partial output.
 
 ### Sharing a configured engine
 
 Finish `RegisterFunction`, `RegisterMethod` and `SetOutput` before starting
 concurrent calls. Wait for those calls to finish before changing the engine
 again. Protect mutable state in registered functions, method receivers and
-custom platforms. A shared `*bytes.Buffer` needs synchronization around the
-entire execution, including the engine's read of the buffer for `Result.Output`.
-Use `WithOutput(nil)` for independent captures.
+custom platforms. Shared writers must support concurrent writes. Serialize
+entire runs that share a `*bytes.Buffer`. Use `WithOutput(nil)` for
+independent captures.
 
 Keep each compiled program and result local to one caller, or synchronize
 access to them. `Program.AST()` returns a read-only view of the same tree

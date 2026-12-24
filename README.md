@@ -79,11 +79,24 @@ go get github.com/cwbudde/go-dws/pkg/dwscript
 Then import and use in your Go code:
 
 ```go
-import "github.com/cwbudde/go-dws/pkg/dwscript"
+package main
 
-engine, _ := dwscript.New()
-result, _ := engine.Eval(`PrintLn('Hello from Go!');`)
-fmt.Print(result.Output)
+import (
+    "log"
+
+    "github.com/cwbudde/go-dws/pkg/dwscript"
+)
+
+func main() {
+    engine, err := dwscript.New()
+    if err != nil {
+        log.Fatal(err)
+    }
+    // The default engine writes directly to stdout.
+    if _, err := engine.Eval(`PrintLn('Hello from Go!');`); err != nil {
+        log.Fatal(err)
+    }
+}
 ```
 
 ## Usage
@@ -307,8 +320,8 @@ import (
 )
 
 func main() {
-    // Create a new engine
-    engine, err := dwscript.New()
+    // Capture this evaluation's output in result.Output.
+    engine, err := dwscript.New(dwscript.WithOutput(nil))
     if err != nil {
         log.Fatal(err)
     }
@@ -326,7 +339,11 @@ func main() {
 }
 ```
 
-For more examples and API documentation, see the [pkg/dwscript](https://pkg.go.dev/github.com/cwbudde/go-dws/pkg/dwscript) package documentation.
+By default, the engine prints to stdout and leaves `Result.Output` empty.
+Use `WithOutput(nil)` to capture text for each run, as above. Passing a
+`*bytes.Buffer` appends to the buffer and returns only the current run's
+text. See [output handling](docs/guide/ffi.md#output-from-separate-evaluations)
+and the [pkg/dwscript](https://pkg.go.dev/github.com/cwbudde/go-dws/pkg/dwscript) package documentation.
 
 For scripts that import units, configure their directories with
 `dwscript.New(dwscript.WithUnitSearchPaths("./scripts", "./lib"))`. Compilation

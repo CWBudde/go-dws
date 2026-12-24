@@ -34,7 +34,8 @@ func (m CompileMode) String() string {
 // Options configures the behavior of the DWScript engine.
 type Options struct {
 	// UnitSearchPaths lists directories used to resolve uses clauses.
-	UnitSearchPaths   []string
+	UnitSearchPaths []string
+	// Output controls forwarding and capture. See [WithOutput].
 	Output            io.Writer
 	ExternalFunctions *interp.ExternalFunctionRegistry
 	// Platform supplies the filesystem, console and clock the script sees.
@@ -85,10 +86,18 @@ func WithTypeCheck(enabled bool) Option {
 	}
 }
 
-// WithOutput sets the output writer for program output.
-// Use nil for separate capture in each run. Writers shared by concurrent runs
-// must support concurrent writes. For a *bytes.Buffer, serialize entire runs
-// because the engine also reads the buffer to populate [Result.Output].
+// WithOutput sets the destination for Print and PrintLn. By default, the
+// engine writes to os.Stdout and leaves [Result.Output] empty.
+//
+//   - With nil, the engine captures output in [Result.Output] only.
+//   - With a *bytes.Buffer, the engine appends to the buffer and also
+//     captures just this run's script output in [Result.Output].
+//   - With any other writer, including io.Discard, the engine forwards
+//     output to the writer and leaves [Result.Output] empty.
+//
+// Capture includes partial output on execution errors. Writers shared by
+// concurrent runs must support concurrent writes. Serialize runs that share
+// a *bytes.Buffer and any other access to that buffer.
 //
 // Example:
 //
