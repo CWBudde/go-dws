@@ -1,0 +1,31 @@
+=== Sort() Array Function Tests ===
+
+Test 1: Sort unsorted integers
+Before: 42, 15, 87, 3, 56
+After:  3, 15, 42, 56, 87
+
+Test 2: Sort with duplicates
+Before: 5, 2, 8, 2, 1, 5
+After:  1, 2, 2, 5, 5, 8
+
+Test 3: Sort already sorted array
+Before: 1, 2, 3, 4
+After:  1, 2, 3, 4
+
+Test 4: Sort string array
+Before: zebra, apple, mango, banana, cherry
+After:  apple, banana, cherry, mango, zebra
+
+Test 5: Sort float array
+Before: 3.14, 1.41, 2.71, 0.99, 4.2
+After:  0.99, 1.41, 2.71, 3.14, 4.2
+
+Test 6: Single element array
+Before: 99
+After:  99
+
+Test 7: Empty array
+Sorting empty array...
+Empty array sorted, length = 0
+
+=== All Sort() tests complete ===

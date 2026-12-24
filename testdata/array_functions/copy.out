@@ -1,0 +1,18 @@
+=== Copy() Array Function Tests ===
+
+Test 1: Basic integer array copy
+Original: 10, 20, 30
+Copy: 10, 20, 30
+
+Test 2: Independence test
+Original after modifying copy: 10, 20, 30
+Modified copy: 10, 999, 30
+
+Test 3: String array copy
+Original: apple, banana, cherry
+Copy: apple, banana, cherry
+
+Test 4: Empty array copy
+Empty array copied, length = 0
+
+=== All Copy() tests complete ===
