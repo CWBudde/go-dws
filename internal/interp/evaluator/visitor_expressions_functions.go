@@ -391,8 +391,14 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 	}
 
 	// External (Go) functions with potential var parameters
-	if e.ExternalFunctions() != nil && e.ExternalFunctions().Has(funcName.Value) {
-		return e.callExternalFunction(funcName.Value, node.Arguments, node, ctx)
+	// A name can resolve to a script method at one site and a host at another.
+	// Only unchecked or interpreter-only calls use dynamic registry lookup.
+	if calls := e.engineState.HostCalls; calls != nil {
+		if checked := calls[funcName]; checked != nil {
+			return e.callExternalFunction(funcName.Value, node, checked, ctx)
+		}
+	} else if e.ExternalFunctions() != nil && e.ExternalFunctions().Has(funcName.Value) {
+		return e.callExternalFunction(funcName.Value, node, nil, ctx)
 	}
 
 	// Integer bounds depend only on the argument's static type. Even a
@@ -961,10 +967,11 @@ func (e *Evaluator) wrapLazyArg(arg ast.Expression, ctx *ExecutionContext, eval 
 // then delegates value-level invocation to the interpreter shell.
 func (e *Evaluator) callExternalFunction(
 	funcName string,
-	argExprs []ast.Expression,
-	node ast.Node,
+	node *ast.CallExpression,
+	checked *types.FunctionType,
 	ctx *ExecutionContext,
 ) Value {
+	argExprs := node.Arguments
 	registry := e.ExternalFunctions()
 	if registry == nil {
 		return e.newError(node, "external function registry not initialized")
@@ -988,14 +995,20 @@ func (e *Evaluator) callExternalFunction(
 		}
 
 		var val Value
-		if idx < len(signature.ParamTypes) {
+		switch {
+		case checked != nil:
+			val = e.evalHostArgument(arg, idx, checked, ctx)
+			if ctx.Exception() != nil {
+				return e.nilValue()
+			}
+		case idx < len(signature.ParamTypes):
 			expectedType, err := e.ResolveTypeFromAnnotation(signature.ParamTypes[idx], ctx)
 			if err == nil {
 				val = e.evalWithExpectedType(arg, expectedType, ctx)
 			} else {
 				val = e.Eval(arg, ctx)
 			}
-		} else {
+		default:
 			val = e.Eval(arg, ctx)
 		}
 		if isError(val) {
@@ -1005,6 +1018,41 @@ func (e *Evaluator) callExternalFunction(
 	}
 
 	return e.callExternalFunctionViaEngineState(funcName, args, node)
+}
+
+// Checked calls carry concrete record literal fields and the element
+// context for every individual variadic argument.
+func (e *Evaluator) evalHostArgument(arg ast.Expression, index int, fn *types.FunctionType, ctx *ExecutionContext) Value {
+	val := e.evalWithExpectedType(arg, e.resolvedSemanticType(arg), ctx)
+	if isError(val) || ctx.Exception() != nil {
+		return val
+	}
+	expected := fn.VariadicType
+	if !fn.IsVariadic || index < len(fn.Parameters)-1 {
+		expected = fn.Parameters[index]
+	}
+	return e.convertHostArgument(val, expected, ctx)
+}
+
+// convertHostArgument applies the same value conversions accepted by the
+// analyzer. A record passed to a Go map is converted field by field without
+// changing the caller's storage, including when a field itself holds a map.
+func (e *Evaluator) convertHostArgument(val Value, expected types.Type, ctx *ExecutionContext) Value {
+	if dst, ok := expected.(*types.RecordType); ok && dst.MapElement != nil {
+		if record, ok := val.(*runtime.RecordValue); ok {
+			fields := make(map[string]Value, len(record.Fields))
+			for key, field := range record.Fields {
+				converted := e.convertHostArgument(field, dst.MapElement, ctx)
+				if isError(converted) || ctx.Exception() != nil {
+					return converted
+				}
+				fields[key] = converted
+			}
+			return &runtime.RecordValue{Fields: fields, RecordType: dst}
+		}
+	}
+	converted, _ := e.TryImplicitConversion(val, expected, ctx)
+	return converted
 }
 
 func (e *Evaluator) evalWithExpectedType(node ast.Node, expectedType types.Type, ctx *ExecutionContext) Value {

@@ -1931,6 +1931,31 @@ initialization, private state and finalization through a successful run,
 a missing-file failure and recovery. Ten focused race runs, the phase
 checks and the full race suite passed. Fixture failure lists stayed unchanged.
 
+## 2026-12-24 — Checked Go calls in scripts and units (PLAN 8.4)
+
+Before [PR #503](https://github.com/CWBudde/go-dws/pull/503), the default
+engine reported an unknown name for a registered `HostFn`. The
+[FFI quick start](../guide/ffi-guide.md#register-before-compiling) now
+prints `123` with checking enabled. `TestTypedHostDefaultEngine` checks
+case-insensitive lookup and duplicate rejection. `TestTypedHostCalls`,
+`TestTypedHostInvalidCalls` and `TestTypedHostUnit` cover methods, arity,
+argument and return types, writable storage, variadics, callbacks and maps.
+The compiler knows the value type of a Go map. `TestTypedHostMissingMapKey`
+checks that a missing key fails at runtime.
+
+Review reproduced a String result in an Integer variable when a different
+engine supplied the function. `TestTypedHostBindingMismatch` and
+`TestTypedHostUnitBindings` now require failure before output, initialization
+or Go calls. `TestTypedHostCompatibleBindings` permits compatible
+implementations and unrelated registrations. `TestTypedHostLateRegistration`,
+`TestTypedHostCastBinding` and `TestTypedHostImplicitRecordMethod` cover
+collisions with built-ins, casts and script methods.
+
+The callback and shared-method race tests from 8.2 and 8.3 now use default
+checking. The focused tests, phase checks, full race suite, vet and
+changed-code lint passed. Both fixture runners retained the same failing
+names, with 1,793 of 1,795 scored fixtures passing in scope.
+
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 
 The [unit job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)

@@ -2,6 +2,47 @@
 
 Practical examples for using the Foreign Function Interface.
 
+## Register before compiling
+
+The default engine checks calls to registered Go functions and bound methods
+when it compiles a script. Register them before calling `Compile` or `Eval`.
+This example uses the standard AST interpreter and writes `123` to stdout.
+
+```go
+engine, err := dwscript.New()
+if err != nil {
+    return err
+}
+if err := engine.RegisterFunction("HostFn", func() int64 { return 123 }); err != nil {
+    return err
+}
+_, err = engine.Eval("PrintLn(hostfn());")
+return err
+```
+
+Script names are case-insensitive. Registering `HOSTFN` on the same engine
+would be a duplicate. Calling `HostFn(1)` or assigning `HostFn()` to a
+`String` fails during compilation, before the Go function runs.
+Use parentheses even when the host function takes no arguments.
+
+For a Go parameter such as `*int64`, pass writable `Integer` storage.
+A literal or an expression such as `x + 1` cannot receive a write back.
+A variadic parameter such as `...string` accepts zero or more individual
+strings after the fixed arguments.
+
+### Reusing a checked program
+
+You can run a compiled program on another engine with compatible functions.
+For example, the second engine can supply its own `HostFn() int64`. It can
+also register extra functions that the program never calls.
+
+Before executing the program or initializing its units, `Run` checks the
+calls against the running engine. A missing function, an incompatible
+signature or a new registration that would take over a built-in call
+causes `Run` to return an error before any host function runs. This also
+applies when you register a function on the original engine after compilation.
+Recompile if you intend to change how a call resolves.
+
 ## Type Mapping Quick Reference
 
 | Go Type | DWScript Type | Example |
@@ -12,7 +53,7 @@ Practical examples for using the Foreign Function Interface.
 | `bool` | `Boolean` | `func(b bool) bool` |
 | `[]int64` | `array of Integer` | `func(arr []int64)` |
 | `[]string` | `array of String` | `func(arr []string)` |
-| `map[string]T` | Record/associative array | `func() map[string]int64` |
+| `map[string]T` | Record with fields of type `T` | `func() map[string]int64` |
 | `error` | Exception (EHost) | `func() (T, error)` |
 
 ## Examples
@@ -31,6 +72,11 @@ var result := Double(21);  // 42
 
 ### Error Handling
 
+The interpreter raises `EHost` for Go errors. The type checker currently
+recognizes the base class `Exception` in handlers but does not recognize
+`EHost`. The examples catch `Exception`, which also handles other script
+exceptions. A compilation error occurs before the script can catch it.
+
 ```go
 engine.RegisterFunction("Divide", func(a, b int64) (int64, error) {
     if b == 0 {
@@ -44,7 +90,7 @@ engine.RegisterFunction("Divide", func(a, b int64) (int64, error) {
 try
     var result := Divide(10, 0);
 except
-    on E: EHost do
+    on E: Exception do
         PrintLn('Error: ' + E.Message);
 end;
 ```
@@ -100,6 +146,11 @@ PrintLn(cfg.host);  // "localhost"
 PrintLn(cfg.port);  // "8080"
 ```
 
+The compiler knows that both fields are strings. When a Go function takes
+a `map[string]T`, the compiler checks the known fields of the supplied
+record against `T`. Only the running program can tell which keys a returned
+map contains. Reading a missing field raises a runtime error.
+
 ### Panic Recovery
 
 ```go
@@ -115,7 +166,7 @@ engine.RegisterFunction("MightPanic", func(trigger bool) string {
 try
     var result := MightPanic(true);
 except
-    on E: EHost do
+    on E: Exception do
         PrintLn('Caught panic: ' + E.Message);
 end;
 ```
@@ -135,7 +186,7 @@ try
     var num := ParseInt('42');
     PrintLn(IntToStr(num));
 except
-    on E: EHost do
+    on E: Exception do
         PrintLn('Parse error');
 end;
 ```
@@ -159,7 +210,7 @@ try
     var content := ReadFile('test.txt');
     PrintLn(content);
 except
-    on E: EHost do
+    on E: Exception do
         PrintLn('File error: ' + E.Message);
 end;
 ```
@@ -184,7 +235,7 @@ try
     var html := HttpGet('https://example.com');
     PrintLn('Got ' + IntToStr(Length(html)) + ' bytes');
 except
-    on E: EHost do
+    on E: Exception do
         PrintLn('HTTP error: ' + E.Message);
 end;
 ```
@@ -209,7 +260,7 @@ try
     var data := ParseJSON('{"name":"Alice","age":30}');
     PrintLn(data.name);
 except
-    on E: EHost do
+    on E: Exception do
         PrintLn('JSON error');
 end;
 ```

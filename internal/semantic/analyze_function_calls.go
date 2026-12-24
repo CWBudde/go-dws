@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"cmp"
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/errors"
@@ -9,6 +10,57 @@ import (
 	"github.com/cwbudde/go-dws/pkg/ident"
 	"github.com/cwbudde/go-dws/pkg/token"
 )
+
+// SetHostFunctions installs the immutable signature snapshot shared by the
+// program and its units. Each analyzer records its lookups in calls.
+func (a *Analyzer) SetHostFunctions(functions map[string]*types.FunctionType, calls map[*ast.Identifier]*types.FunctionType) {
+	a.hostFunctions = functions
+	a.hostCalls = calls
+}
+
+// hostFunction follows VisitCallExpression: special calls that prepare their
+// own arguments take precedence over Go, ordinary builtins come afterwards.
+func (a *Analyzer) hostFunction(callee *ast.Identifier, argc int) *types.FunctionType {
+	if a.hostCalls == nil && len(a.hostFunctions) == 0 {
+		return nil
+	}
+	key := ident.Normalize(callee.Value)
+	switch key {
+	case "inc", "dec", "setlength", "insert", "swap", "varclear", "include", "exclude", "divmod",
+		"declared", "conditionaldefined", "tryreadglobalvar", "readprivatevar", "globalqueuepull",
+		"globalqueuepop", "globalqueuefirst", "globalqueuepeek", "trystrtoint", "trystrtofloat",
+		"decodedate", "decodetime":
+		return nil
+	case "currentsourcecodelocation", "callersourcecodelocation", "currentstacktrace":
+		if argc == 0 {
+			return nil
+		}
+	case "delete":
+		if argc == 3 {
+			return nil
+		}
+	}
+	sig := a.hostFunctions[key]
+	if a.hostCalls != nil {
+		// A miss matters too. A later registration could intercept a
+		// builtin that was selected when this call was checked.
+		a.hostCalls[callee] = sig
+	}
+	return sig
+}
+
+func (a *Analyzer) analyzeHostCall(callee *ast.Identifier, expr *ast.CallExpression) (types.Type, bool) {
+	host := a.hostFunction(callee, len(expr.Arguments))
+	if host == nil {
+		return nil, false
+	}
+	a.addIdentifierCaseHint(callee, host.Name)
+	a.semanticInfo.SetResolvedType(callee, host)
+	if a.inUnitDecl || len(a.unitSymbols) > 0 {
+		a.semanticInfo.SetUnitRoutine(callee, nil)
+	}
+	return a.checkFunctionArguments(expr, callee, host, nil, false), true
+}
 
 func (a *Analyzer) argumentMatchesParameter(argType, paramType types.Type, strict bool) bool {
 	if _, valueless := types.GetUnderlyingType(argType).(*types.VoidType); valueless {
@@ -285,6 +337,9 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 		}
 	}
 	if !ok {
+		if result, handled := a.analyzeHostCall(funcIdent, expr); handled {
+			return result
+		}
 		// Check built-in functions. The callee's case-mismatch hint is emitted
 		// before the arguments are analyzed so hints appear in source order.
 		a.addIdentifierCaseHint(funcIdent, a.builtinDeclarationName(funcIdent.Value))
@@ -650,6 +705,13 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 		var ok bool
 		funcType, ok = sym.Type.(*types.FunctionType)
 		if !ok {
+			// Some declared types resolve as symbols, unlike builtin types.
+			// Go dispatch still precedes the evaluator's type cast fallback.
+			if _, err := a.resolveType(funcIdent.Value); err == nil {
+				if result, handled := a.analyzeHostCall(funcIdent, expr); handled {
+					return result
+				}
+			}
 			// Check type cast before reporting error
 			if castType, handled := a.analyzeTypeCast(funcIdent.Value, expr.Arguments, expr); handled {
 				return castType
@@ -662,100 +724,97 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 	overloadSet := a.symbols.GetOverloadSet(funcIdent.Value)
 	hasOverloads := sym.IsOverloadSet || len(overloadSet) > 1
 
-	// Check argument count (handles optional parameters). requiredParamCount
-	// treats absent default-value metadata as "all parameters required", which a
-	// bare count of nil entries would read as "all optional".
-	requiredParams := requiredParamCount(funcType)
+	return a.checkFunctionArguments(expr, funcIdent, funcType, sym, hasOverloads)
+}
 
-	// Upstream type-checks the arguments it was handed before it counts them:
-	// `Test('')` against `Test(a: Integer; b: String)` reports the unusable first
-	// argument and stays silent about the missing second one. Only a call whose
-	// supplied arguments all fit draws the count diagnostic.
-	//
-	// Native class/record calls share this type-before-count policy. Helper
-	// and function-pointer paths retain their separately tracked policies.
-	argCountMismatch := len(expr.Arguments) < requiredParams || len(expr.Arguments) > len(funcType.Parameters)
-	diagnosticsBeforeArgs := len(a.errors)
-
-	// Check argument types (handles lazy and var parameters)
-	for i, arg := range expr.Arguments {
-		if i >= len(funcType.Parameters) {
-			break
-		}
-		expectedType := funcType.Parameters[i]
-		isLazy := len(funcType.LazyParams) > i && funcType.LazyParams[i]
-		isVar := len(funcType.VarParams) > i && funcType.VarParams[i]
-
-		// Var parameters must be lvalues, and the caller's variable counts as
-		// written because the callee may rebind it.
-		if isVar {
-			a.markVarArgumentWritten(arg)
-		}
-
-		strict := !hasOverloads && i < len(funcType.StrictParams) && funcType.StrictParams[i]
-		expectedName := semanticFunctionParamTypeName(funcType, i, expectedType)
-		mark := len(a.errors)
-		var argType types.Type
-		if isLazy && !strict && types.IsPointerType(expectedType) {
-			// Preserve a matching callback. If a bare factory supplies the
-			// callback, record its implicit call inside the delayed expression.
-			argType = a.analyzeCallableValue(arg, expectedType, false)
-		} else {
-			argType = a.analyzeArgumentForParameter(arg, expectedType, strict)
-			if isLazy {
-				if implicitType := a.getImplicitCallType(arg); implicitType != nil {
-					argType = implicitType
-				}
-			}
-		}
-		if argType == nil || a.errorsSince(mark) {
-			continue
-		}
-		if isLazy {
-			if !a.argumentMatchesParameter(argType, expectedType, strict) {
-				a.addArgumentTypeError(i, expectedName, argType, arg.Pos())
-			}
-			continue
-		}
-		if !isVar && isArrayOfConstType(expectedType) {
-			if _, isLiteral := arg.(*ast.ArrayLiteralExpression); !isLiteral {
-				a.checkArrayOfConstArgument(i, expectedName, isOpenArrayOfConstParam(funcType, i), arg, argType, expr.Token.Pos)
-				continue
-			}
-		}
-		// Convertible arrays still receive the var diagnostic, but the
-		// element types and bounds must match to share storage.
-		fits := a.argumentMatchesParameter(argType, expectedType, strict) ||
-			(isVar && a.areArrayTypesCompatibleForVarParam(argType, expectedType))
-		if !fits {
-			a.addArgumentTypeError(i, expectedName, argType, arg.Pos())
-		} else if isVar {
-			a.checkVarParameter(i, functionParameterName(funcType, i), arg, argType, expectedType, arg.Pos())
-		}
+// checkFunctionArguments shares script and host argument checking, including
+// the storage checks for var parameters. Only Go variadics accept a spread of
+// individual arguments. A script's final dynamic array remains one argument.
+func (a *Analyzer) checkFunctionArguments(expr *ast.CallExpression, funcIdent *ast.Identifier, funcType *types.FunctionType, sym *Symbol, hasOverloads bool) types.Type {
+	required, fixed := requiredParamCount(funcType), len(funcType.Parameters)
+	variadic := sym == nil && funcType.IsVariadic
+	if variadic {
+		fixed--
+		required = fixed
 	}
 
-	if argCountMismatch {
-		// ReadArguments still parses expressions beyond the last parameter.
-		// Their diagnostics precede the count error but only a mismatch in
-		// the declared arguments can replace it.
-		declaredArgsFit := !a.errorsSince(diagnosticsBeforeArgs)
-		for i := len(funcType.Parameters); i < len(expr.Arguments); i++ {
-			a.analyzeExpression(expr.Arguments[i])
+	// A type mismatch in a supplied argument takes precedence over a
+	// missing argument. Analyze excess expressions before the count error.
+	mark := len(a.errors)
+	count := len(expr.Arguments)
+	for i := range min(count, fixed) {
+		strict := !hasOverloads && i < len(funcType.StrictParams) && funcType.StrictParams[i]
+		a.checkFixedArgument(expr, funcType, i, strict)
+	}
+	if variadic {
+		for i := fixed; i < count; i++ {
+			a.analyzeCallArgument(i, expr.Arguments[i], funcType.VariadicType)
 		}
-		if declaredArgsFit {
-			a.addArgumentCountError(funcIdent.Token.Pos, len(expr.Arguments),
-				requiredParams, len(funcType.Parameters), sym)
-			if expr == a.assignmentCallRecovery && !hasOverloads {
-				if funcType.ReturnType == nil {
-					return types.VOID
-				}
-				return funcType.ReturnType
-			}
-		}
+	}
+	if count >= required && (variadic || count <= fixed) {
+		return funcType.ReturnType
+	}
+	declaredArgsFit := !a.errorsSince(mark)
+	for i := fixed; i < count; i++ {
+		a.analyzeExpression(expr.Arguments[i])
+	}
+	if !declaredArgsFit {
 		return nil
 	}
+	a.addArgumentCountError(funcIdent.Token.Pos, count, required, fixed, sym)
+	if expr == a.assignmentCallRecovery && !hasOverloads {
+		return cmp.Or[types.Type](funcType.ReturnType, types.VOID)
+	}
+	return nil
+}
 
-	return funcType.ReturnType
+func (a *Analyzer) checkFixedArgument(expr *ast.CallExpression, fn *types.FunctionType, i int, strict bool) {
+	arg, expected := expr.Arguments[i], fn.Parameters[i]
+	isVar := i < len(fn.VarParams) && fn.VarParams[i]
+	if isVar {
+		a.markVarArgumentWritten(arg)
+	}
+	if i < len(fn.LazyParams) && fn.LazyParams[i] {
+		a.checkLazyArgument(arg, fn, i, strict)
+		return
+	}
+
+	mark := len(a.errors)
+	actual := a.analyzeArgumentForParameter(arg, expected, strict)
+	if actual == nil || a.errorsSince(mark) {
+		return
+	}
+	expectedName := semanticFunctionParamTypeName(fn, i, expected)
+	if _, literal := arg.(*ast.ArrayLiteralExpression); !literal && !isVar && isArrayOfConstType(expected) {
+		a.checkArrayOfConstArgument(i, expectedName, isOpenArrayOfConstParam(fn, i), arg, actual, expr.Token.Pos)
+		return
+	}
+	// Convertible arrays still receive the var diagnostic, but the
+	// element types and bounds must match to share storage.
+	fits := a.argumentMatchesParameter(actual, expected, strict) || (isVar && a.areArrayTypesCompatibleForVarParam(actual, expected))
+	if !fits {
+		a.addArgumentTypeError(i, expectedName, actual, arg.Pos())
+	} else if isVar {
+		a.checkVarParameter(i, functionParameterName(fn, i), arg, actual, expected, arg.Pos())
+	}
+}
+
+func (a *Analyzer) checkLazyArgument(arg ast.Expression, fn *types.FunctionType, i int, strict bool) {
+	expected := fn.Parameters[i]
+	mark := len(a.errors)
+	var actual types.Type
+	if !strict && types.IsPointerType(expected) {
+		// A bare factory may supply the callback within the delayed expression.
+		actual = a.analyzeCallableValue(arg, expected, false)
+	} else {
+		actual = a.analyzeArgumentForParameter(arg, expected, strict)
+		if implicit := a.getImplicitCallType(arg); implicit != nil {
+			actual = implicit
+		}
+	}
+	if actual != nil && !a.errorsSince(mark) && !a.argumentMatchesParameter(actual, expected, strict) {
+		a.addArgumentTypeError(i, semanticFunctionParamTypeName(fn, i, expected), actual, arg.Pos())
+	}
 }
 
 func (a *Analyzer) currentImplicitSelfType() types.Type {

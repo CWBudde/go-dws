@@ -508,8 +508,7 @@ func (a *Analyzer) analyzeRecordFieldAccessWithExpectedType(obj ast.Expression, 
 	lowerFieldName := ident.Normalize(fieldName)
 
 	// Check if the field exists
-	fieldType, exists := recordType.Fields[lowerFieldName]
-	if exists && !isMeta {
+	if fieldType := recordType.GetFieldType(lowerFieldName); fieldType != nil && !isMeta {
 		if declaredName := recordType.FieldNames[lowerFieldName]; declaredName != "" &&
 			declaredName != fieldName && ident.Equal(declaredName, fieldName) {
 			a.addIdentifierCaseHint(field, declaredName)

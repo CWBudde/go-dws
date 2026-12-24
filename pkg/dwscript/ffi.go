@@ -3,8 +3,11 @@ package dwscript
 import (
 	"fmt"
 	"reflect"
+	"slices"
 
 	"github.com/cwbudde/go-dws/internal/interp"
+	"github.com/cwbudde/go-dws/internal/types"
+	"github.com/cwbudde/go-dws/pkg/ast"
 )
 
 // FunctionSignature describes the type signature of an external function.
@@ -123,16 +126,17 @@ func (e *Engine) RegisterFunction(name string, fn any) error {
 	}
 
 	// Detect the signature
-	sig, err := detectSignature(name, fnType)
+	sig, err := detectSignature(name, fnType, make(map[reflect.Type]bool))
 	if err != nil {
 		return fmt.Errorf("invalid function signature for %s: %w", name, err)
 	}
 
 	// Create a wrapper that handles marshaling
 	wrapper := &externalFunctionWrapper{
-		name:      name,
-		goFunc:    fnValue,
-		signature: sig,
+		name:         name,
+		goFunc:       fnValue,
+		signature:    publicSignature(sig),
+		functionType: sig,
 	}
 
 	// Register with the engine's registry
@@ -141,6 +145,29 @@ func (e *Engine) RegisterFunction(name string, fn any) error {
 	}
 
 	return e.externalFunctions.Register(name, wrapper)
+}
+
+// validateHostCalls runs before unit initialization or any script effects.
+// Unchecked programs have no recorded bindings. Compare DWScript signatures
+// so a different receiver or implementation with the same contract is valid.
+func (e *Engine) validateHostCalls(calls map[*ast.Identifier]*types.FunctionType) error {
+	for callee, want := range calls {
+		name := callee.Value
+		fn, found := e.externalFunctions.Get(name)
+		switch {
+		case want == nil && found:
+			return &RuntimeError{Message: fmt.Sprintf("host function %q shadows a compiled call", name)}
+		case want == nil:
+			continue
+		case !found:
+			return &RuntimeError{Message: fmt.Sprintf("host function %q is not registered", name)}
+		}
+		wrapper, ok := fn.Wrapper.(*externalFunctionWrapper)
+		if !ok || !want.Equals(wrapper.functionType) || !slices.Equal(want.VarParams, wrapper.functionType.VarParams) {
+			return &RuntimeError{Message: fmt.Sprintf("host function %q has an incompatible signature", name)}
+		}
+	}
+	return nil
 }
 
 // RegisterMethod registers a Go method from a struct to be callable from DWScript.
@@ -224,9 +251,10 @@ func (e *Engine) RegisterMethod(name string, receiver any, methodName string) er
 
 // externalFunctionWrapper wraps a Go function with marshaling logic.
 type externalFunctionWrapper struct {
-	signature *FunctionSignature
-	goFunc    reflect.Value
-	name      string
+	signature    *FunctionSignature
+	functionType *types.FunctionType
+	goFunc       reflect.Value
+	name         string
 }
 
 // Call implements ExternalFunction.Call for calls without script callbacks.
@@ -343,110 +371,122 @@ func (w *externalFunctionWrapper) GetParamTypes() []string {
 	return w.signature.ParamTypes
 }
 
-// detectSignature analyzes a Go function's type and creates a FunctionSignature.
-func detectSignature(name string, fnType reflect.Type) (*FunctionSignature, error) {
-	sig := &FunctionSignature{
-		Name:       name,
-		ParamTypes: make([]string, 0, fnType.NumIn()),
-		ReturnType: "Void",
-		IsVariadic: fnType.IsVariadic(),
-		VarParams:  make([]bool, 0, fnType.NumIn()),
+// FunctionType exposes the checked signature without exposing the Go callable.
+func (w *externalFunctionWrapper) FunctionType() *types.FunctionType { return w.functionType }
+
+// publicSignature keeps the textual API and unchecked evaluator descriptors
+// separate from the richer record and callback types used by the compiler.
+func publicSignature(fn *types.FunctionType) *FunctionSignature {
+	sig := &FunctionSignature{Name: fn.Name, ReturnType: hostTypeName(fn.ReturnType), ParamTypes: make([]string, len(fn.Parameters)), VarParams: fn.VarParams, IsVariadic: fn.IsVariadic}
+	for i, param := range fn.Parameters {
+		sig.ParamTypes[i] = hostTypeName(param)
 	}
+	return sig
+}
 
-	// Analyze parameters
-	for i := 0; i < fnType.NumIn(); i++ {
-		paramType := fnType.In(i)
+func hostTypeName(t types.Type) string {
+	switch t := t.(type) {
+	case *types.RecordType:
+		return "record"
+	case *types.FunctionPointerType:
+		return "function"
+	case *types.ArrayType:
+		return "array of " + hostTypeName(t.ElementType)
+	default:
+		return t.String()
+	}
+}
 
-		// Check if this parameter is a pointer (var parameter)
-		isVarParam := paramType.Kind() == reflect.Pointer
-		sig.VarParams = append(sig.VarParams, isVarParam)
-
-		dwsType, err := goTypeToDWS(paramType)
+// detectSignature builds the same typed signature for a host function and
+// for a callback. A trailing error is the exception channel in both directions.
+func detectSignature(name string, fn reflect.Type, path map[reflect.Type]bool) (*types.FunctionType, error) {
+	sig := types.NewFunctionType(make([]types.Type, fn.NumIn()), types.VOID)
+	sig.Name = name
+	for i := range fn.NumIn() {
+		param := fn.In(i)
+		t, err := goTypeToDWS(param, path)
 		if err != nil {
 			return nil, fmt.Errorf("parameter %d: %w", i, err)
 		}
-		sig.ParamTypes = append(sig.ParamTypes, dwsType)
-	}
-
-	// Analyze return type(s)
-	numOut := fnType.NumOut()
-	if numOut > 2 {
-		return nil, fmt.Errorf("functions can return at most 2 values (result, error)")
-	}
-
-	if numOut >= 1 {
-		// Check if last return is error
-		lastType := fnType.Out(numOut - 1)
-		isError := lastType.Implements(reflect.TypeOf((*error)(nil)).Elem())
-
-		switch numOut {
-		case 1:
-			if isError {
-				// func() error -> Void (error raised as exception)
-				sig.ReturnType = "Void"
-			} else {
-				// func() T -> T
-				dwsType, err := goTypeToDWS(lastType)
-				if err != nil {
-					return nil, fmt.Errorf("return type: %w", err)
-				}
-				sig.ReturnType = dwsType
-			}
-		case 2:
-			if !isError {
-				return nil, fmt.Errorf("second return value must be error type")
-			}
-			// func() (T, error) -> T
-			dwsType, err := goTypeToDWS(fnType.Out(0))
-			if err != nil {
-				return nil, fmt.Errorf("return type: %w", err)
-			}
-			sig.ReturnType = dwsType
+		sig.Parameters[i] = t
+		sig.VarParams[i] = param.Kind() == reflect.Pointer
+		if sig.VarParams[i] {
+			sig.ParamNames[i] = fmt.Sprintf("arg%d", i)
 		}
 	}
-
+	if fn.IsVariadic() {
+		tail, ok := sig.Parameters[fn.NumIn()-1].(*types.ArrayType)
+		if !ok {
+			return nil, fmt.Errorf("variadic parameter must be a slice")
+		}
+		sig.IsVariadic = true
+		sig.VariadicType = tail.ElementType
+	}
+	n := fn.NumOut()
+	if n > 2 {
+		return nil, fmt.Errorf("functions can return at most 2 values (result, error)")
+	}
+	if n > 0 && fn.Out(n-1).Implements(reflect.TypeFor[error]()) {
+		n--
+	}
+	if n == 2 {
+		return nil, fmt.Errorf("second return value must be error type")
+	}
+	if n == 1 {
+		t, err := goTypeToDWS(fn.Out(0), path)
+		if err != nil {
+			return nil, fmt.Errorf("return type: %w", err)
+		}
+		sig.ReturnType = t
+	}
 	return sig, nil
 }
 
-// goTypeToDWS maps Go types to DWScript type names.
-func goTypeToDWS(goType reflect.Type) (string, error) {
-	switch goType.Kind() {
+func goTypeToDWS(t reflect.Type, path map[reflect.Type]bool) (types.Type, error) {
+	// A named callback or container may refer back to itself.
+	if path[t] {
+		return types.VARIANT, nil
+	}
+	path[t] = true
+	defer delete(path, t)
+	switch t.Kind() {
 	case reflect.Int, reflect.Int64, reflect.Int32, reflect.Int16, reflect.Int8:
-		return "Integer", nil
+		return types.INTEGER, nil
 	case reflect.Float64, reflect.Float32:
-		return "Float", nil
+		return types.FLOAT, nil
 	case reflect.String:
-		return "String", nil
+		return types.STRING, nil
 	case reflect.Bool:
-		return "Boolean", nil
+		return types.BOOLEAN, nil
 	case reflect.Slice:
-		// []T -> "array of T"
-		elemType, err := goTypeToDWS(goType.Elem())
+		elem, err := goTypeToDWS(t.Elem(), path)
 		if err != nil {
-			return "", fmt.Errorf("slice element: %w", err)
+			return nil, fmt.Errorf("slice element: %w", err)
 		}
-		return "array of " + elemType, nil
+		return types.NewDynamicArrayType(elem), nil
 	case reflect.Map:
-		// map[string]T -> "record" (associative array)
-		if goType.Key().Kind() != reflect.String {
-			return "", fmt.Errorf("only map[string]T is supported, got %s", goType)
+		if t.Key().Kind() != reflect.String {
+			return nil, fmt.Errorf("only map[string]T is supported, got %s", t)
 		}
-		// Could include value type info, but "record" is generic enough
-		return "record", nil
+		elem, err := goTypeToDWS(t.Elem(), path)
+		if err != nil { // Registration historically accepts opaque map values.
+			elem = types.VARIANT
+		}
+		return &types.RecordType{MapElement: elem}, nil
 	case reflect.Pointer:
-		// *T -> var T (by-reference parameter)
-		// Pointers indicate var parameters that can be modified by the Go function
-		elemType, err := goTypeToDWS(goType.Elem())
+		elem, err := goTypeToDWS(t.Elem(), path)
 		if err != nil {
-			return "", fmt.Errorf("pointer element: %w", err)
+			return nil, fmt.Errorf("pointer element: %w", err)
 		}
-		return elemType, nil // Return the pointed-to type
+		return elem, nil
 	case reflect.Func:
-		// For callbacks, we just return "function" as the type descriptor
-		// The actual marshaling will handle signature matching at runtime
-		return "function", nil
+		sig, err := detectSignature("", t, path)
+		if err != nil { // Leave opaque callbacks to the existing marshaler.
+			return types.VARIANT, nil
+		}
+		return types.FunctionPointerFromFunctionType(sig), nil
 	default:
-		return "", fmt.Errorf("unsupported Go type: %s", goType)
+		return nil, fmt.Errorf("unsupported Go type: %s", t)
 	}
 }
 

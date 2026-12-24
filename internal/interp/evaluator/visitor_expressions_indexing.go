@@ -460,6 +460,7 @@ func (e *Evaluator) VisitRecordLiteralExpression(node *ast.RecordLiteralExpressi
 	var recordType *types.RecordType
 	var metadata *runtime.RecordMetadata
 	var fieldDecls map[string]*ast.FieldDecl
+	literal, isRecord := e.resolvedSemanticType(node).(*types.RecordType)
 	switch {
 	case node.TypeName != nil:
 		recordTypeName = node.TypeName.Value
@@ -468,6 +469,10 @@ func (e *Evaluator) VisitRecordLiteralExpression(node *ast.RecordLiteralExpressi
 				recordType = resolvedRecord
 			}
 		}
+	case isRecord && literal.MapElement != nil:
+		// The enclosing map or slice knows only the field value type.
+		// Each checked literal carries the names to actually initialize.
+		recordType = literal
 	case ctx.RecordTypeContext() != nil:
 		recordType = ctx.RecordTypeContext()
 		recordTypeName = recordType.Name

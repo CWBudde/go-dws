@@ -385,7 +385,7 @@ func (a *Analyzer) analyzeRecordLiteral(lit *ast.RecordLiteralExpression, expect
 		// If expectedType is provided, verify it matches
 		if expectedType != nil {
 			if expectedRecordType, ok := types.GetUnderlyingType(expectedType).(*types.RecordType); ok {
-				if expectedRecordType.Name != recordType.Name {
+				if expectedRecordType.MapElement == nil && expectedRecordType.Name != recordType.Name {
 					a.addError("record literal type '%s' does not match expected type '%s'",
 						recordType.Name, expectedRecordType.Name)
 					return nil
@@ -406,6 +406,20 @@ func (a *Analyzer) analyzeRecordLiteral(lit *ast.RecordLiteralExpression, expect
 			a.addError("record literal requires a record type, got %s", expectedType.String())
 			return nil
 		}
+	}
+
+	// Give each literal its own concrete field list. The host signature is
+	// shared by all calls and only describes the element type.
+	if recordType.MapElement != nil {
+		fields := make(map[string]types.Type, len(lit.Fields))
+		for _, field := range lit.Fields {
+			if field.Name != nil {
+				fields[field.Name.Value] = recordType.MapElement
+			}
+		}
+		literal := types.NewRecordType("", fields)
+		literal.MapElement = recordType.MapElement
+		recordType = literal
 	}
 
 	// Track which fields have been initialized
@@ -450,8 +464,12 @@ func (a *Analyzer) analyzeRecordLiteral(lit *ast.RecordLiteralExpression, expect
 
 		// Check type compatibility
 		if !a.canAssign(actualType, expectedFieldType) {
-			a.addError("cannot assign %s to %s in field '%s'",
-				actualType.String(), expectedFieldType.String(), fieldName)
+			msg := fmt.Sprintf("cannot assign %s to %s in field '%s'", actualType.String(), expectedFieldType.String(), fieldName)
+			if recordType.MapElement != nil {
+				a.addStructuredError(NewGenericError(field.Value.Pos(), msg))
+			} else {
+				a.addError("%s", msg)
+			}
 		}
 	}
 

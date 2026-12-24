@@ -350,11 +350,10 @@ Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./p
 
 ### Typed host calls
 
-- [ ] 8.4 **P1 · Resolve registered functions during compilation.** Pass registered signatures
-  from `pkg/dwscript` into `internal/frontend` and semantic lookup. A default engine registering
-  `HostFn() int64` must compile and print 123 without disabling type checking. Cover methods,
-  case-insensitive lookup, wrong arity, argument and return types, writable parameters from
-  6.1 and variadics. Invalid calls must fail before invoking Go. Update `docs/guide/ffi-guide.md`.
+- [x] 8.4 **P1 · Resolve registered functions during compilation.** Checked scripts and units
+  resolve case-insensitive Go calls, methods, callbacks, typed maps, writable parameters
+  and variadics. Before execution, `Run` rejects missing or incompatible bindings and
+  accepts compatible engines. [#503](https://github.com/CWBudde/go-dws/pull/503)
 - [ ] 8.5 **P1 · Marshal exact Go types.** Align registration in `pkg/dwscript/ffi.go` with
   `internal/interp/marshal.go`. Pass 5 to a parameter declared `type Units int64` and verify
   the exact Go type and returned value. Test named primitives, slices, map values, pointers,
@@ -368,6 +367,20 @@ Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./p
   checks only for nil-capable kinds. Test a struct implementing error, an error interface,
   typed nil pointers, `(T,error)` and real host panics. Preserve the host error message as
   EHost without an internal reflection panic.
+- [ ] 8.13 **P2 · Resolve EHost in checked handlers.** The interpreter raises `EHost`,
+  but compiling `on E: EHost do` reports an unknown exception type. Test a registered
+  function returning an error under default checking. Verify that a specific handler
+  catches the host error, preserves its message and lets unrelated exceptions through.
+  Recheck the file operations example and the FFI guide.
+- [ ] 8.14 **P3 · Check legacy FFI examples for name collisions.** With type checking
+  enabled, `isEven` shadows `IsEven` in `testdata/ffi/basic_ffi.dws`, and
+  `TestFFIMethodsWithCallbacks` declares both `greaterThanThree` and `GreaterThanThree`.
+  Use distinct variable names and verify the same output with default checking.
+  Preserve the tests that intentionally exercise unchecked runtime errors.
+- [ ] 8.15 **P3 · Verify parameterless host calls.** Compare `PrintLn(HostFn)` and
+  `PrintLn(HostFn())` with equivalent script functions. The checked host call currently
+  requires parentheses. Specify the supported syntax and cover ambiguous names and
+  callback references before extending implicit calls.
 
 ### Output, platform and documentation
 

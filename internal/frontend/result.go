@@ -17,6 +17,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/internal/parser"
 	"github.com/cwbudde/go-dws/internal/semantic"
+	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/internal/units"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/token"
@@ -214,6 +215,11 @@ func (r *Result) HintStrings() []string {
 
 // Options configures the shared compile pipeline.
 type Options struct {
+	// HostFunctions holds registered Go signatures keyed by normalized name.
+	HostFunctions map[string]*types.FunctionType
+	// HostCalls optionally collects checked lookups by callee node from
+	// all units and the main program. A nil signature denotes a lookup miss.
+	HostCalls map[*ast.Identifier]*types.FunctionType
 	// DWScriptCompatibility applies upstream restrictions on closures,
 	// statement lambdas, lazy callbacks and combined property assignments.
 	DWScriptCompatibility bool
@@ -357,6 +363,7 @@ func compileParsedResult(result *Result, source string, opts Options) *Result {
 	}
 
 	analyzer := semantic.NewAnalyzer()
+	analyzer.SetHostFunctions(opts.HostFunctions, opts.HostCalls)
 	analyzer.SetDWScriptCompatibility(opts.DWScriptCompatibility)
 	analyzer.GetSemanticInfo().SetConditionalDefines(result.conditionalDefines)
 	analyzer.SetHintsLevel(opts.HintsLevel)

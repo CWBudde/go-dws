@@ -72,6 +72,8 @@ const (
 
 // Analyzer performs semantic analysis on a DWScript program.
 type Analyzer struct {
+	hostFunctions         map[string]*types.FunctionType
+	hostCalls             map[*ast.Identifier]*types.FunctionType
 	reportedLazyTypes     map[ast.TypeExpression]bool
 	dwscriptCompatibility bool
 	enumElements          map[*types.EnumType]map[string]*Symbol
@@ -994,6 +996,21 @@ func (a *Analyzer) canAssign(from, to types.Type) bool {
 	}
 	if types.IsCompatible(from, to) {
 		return true
+	}
+	// A map receives every record field. Its unknown keys put no constraint
+	// on the names, but all statically known values must fit the Go element.
+	if dst, ok := types.GetUnderlyingType(to).(*types.RecordType); ok && dst.MapElement != nil {
+		if src, ok := types.GetUnderlyingType(from).(*types.RecordType); ok {
+			if src.MapElement != nil {
+				return a.canAssign(src.MapElement, dst.MapElement)
+			}
+			for _, field := range src.Fields {
+				if !a.canAssign(field, dst.MapElement) {
+					return false
+				}
+			}
+			return true
+		}
 	}
 	if a.canAssignNil(from, to) {
 		return true

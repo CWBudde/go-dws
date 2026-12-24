@@ -479,6 +479,18 @@ func (e *Evaluator) coerceSingleElement(val Value, valueTypes []types.Type, idx 
 		}
 	}
 
+	// A checked host map accepts any record with compatible fields. The
+	// runtime value of a returned Go map carries no declared record type.
+	if dst, ok := targetType.(*types.RecordType); ok && dst.MapElement != nil {
+		if _, record := val.(*runtime.RecordValue); record {
+			converted := e.convertHostArgument(val, dst, ctx)
+			if isError(converted) || ctx.Exception() != nil {
+				return nil, converted
+			}
+			return converted, nil
+		}
+	}
+
 	// Get source type
 	var valType types.Type
 	if idx < len(valueTypes) && valueTypes[idx] != nil {

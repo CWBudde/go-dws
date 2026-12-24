@@ -30,6 +30,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/interp/contracts"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/semantic"
+	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/internal/units"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/platform"
@@ -65,11 +66,14 @@ func New(opts ...Option) (*Engine, error) {
 // This is useful when you want to compile once and run many times,
 // as it avoids re-parsing and re-checking the source code.
 func (e *Engine) Compile(source string) (*Program, error) {
+	hostCalls := make(map[*ast.Identifier]*types.FunctionType)
 	result := frontend.CompileWithOptions(source, frontend.Options{
+		HostCalls:             hostCalls,
 		DWScriptCompatibility: e.options.DWScriptCompatibility,
 		HintsLevel:            semantic.HintsLevelPedantic,
 		SkipTypeCheck:         !e.options.TypeCheck,
 		UnitSearchPaths:       e.options.UnitSearchPaths,
+		HostFunctions:         e.externalFunctions.FunctionTypes(),
 	})
 
 	if result.HasFatalDiagnostics() {
@@ -97,6 +101,7 @@ func (e *Engine) Compile(source string) (*Program, error) {
 	}
 
 	return &Program{
+		hostCalls:     hostCalls,
 		ast:           program,
 		unitRegistry:  result.UnitRegistry,
 		analyzer:      analyzer,
@@ -267,6 +272,10 @@ func (e *Engine) Run(program *Program) (*Result, error) {
 		return nil, fmt.Errorf("program is nil")
 	}
 
+	if err := e.validateHostCalls(program.hostCalls); err != nil {
+		return nil, err
+	}
+
 	// Determine output writer
 	output := e.options.Output
 	if output == nil {
@@ -286,6 +295,7 @@ func (e *Engine) runInterpreter(program *Program, output io.Writer) (*Result, er
 	interpreter := interp.NewWithOptions(output, &options)
 	if program.semanticInfo != nil {
 		interpreter.SetSemanticInfo(program.semanticInfo)
+		interpreter.SetHostCalls(program.hostCalls)
 	}
 	if err := prepareProgramUnits(interpreter, program); err != nil {
 		return nil, &RuntimeError{Message: err.Error()}
@@ -366,6 +376,7 @@ func (e *Engine) Eval(source string) (*Result, error) {
 // Program represents a compiled DWScript program.
 // It can be executed multiple times without re-compilation.
 type Program struct {
+	hostCalls     map[*ast.Identifier]*types.FunctionType
 	unitRegistry  *units.UnitRegistry
 	ast           *ast.Program
 	analyzer      *semantic.Analyzer

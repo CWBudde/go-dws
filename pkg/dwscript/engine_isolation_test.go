@@ -123,7 +123,7 @@ func (w *synchronizedWriter) Write(p []byte) (int, error) {
 }
 
 func TestEngine_SharedMethodAndWriter(t *testing.T) {
-	engine, err := New(WithTypeCheck(false), WithOutput(nil))
+	engine, err := New(WithOutput(nil))
 	if err != nil {
 		t.Fatal(err)
 	}

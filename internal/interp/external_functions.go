@@ -7,7 +7,9 @@ import (
 	"github.com/cwbudde/go-dws/internal/interp/contracts"
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/internal/parser"
+	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
 // ExternalFunctionRegistry stores external Go functions registered for DWScript.
@@ -32,7 +34,8 @@ func (r *ExternalFunctionRegistry) Register(name string, wrapper ExternalFunctio
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	if _, exists := r.functions[name]; exists {
+	key := ident.Normalize(name)
+	if _, exists := r.functions[key]; exists {
 		return fmt.Errorf("function %s is already registered", name)
 	}
 
@@ -50,10 +53,10 @@ func (r *ExternalFunctionRegistry) Register(name string, wrapper ExternalFunctio
 				}
 			}
 		}
-		r.parameterTypes[name] = descriptors
+		r.parameterTypes[key] = descriptors
 	}
 
-	r.functions[name] = &ExternalFunctionValue{
+	r.functions[key] = &ExternalFunctionValue{
 		Name:    name,
 		Wrapper: wrapper,
 	}
@@ -67,7 +70,7 @@ func (r *ExternalFunctionRegistry) Get(name string) (*ExternalFunctionValue, boo
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	fn, exists := r.functions[name]
+	fn, exists := r.functions[ident.Normalize(name)]
 	return fn, exists
 }
 
@@ -76,7 +79,7 @@ func (r *ExternalFunctionRegistry) Has(name string) bool {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	_, exists := r.functions[name]
+	_, exists := r.functions[ident.Normalize(name)]
 	return exists
 }
 
@@ -85,15 +88,35 @@ func (r *ExternalFunctionRegistry) Signature(name string) (contracts.ExternalFun
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	fn, exists := r.functions[name]
+	fn, exists := r.functions[ident.Normalize(name)]
 	if !exists || fn.Wrapper == nil {
 		return contracts.ExternalFunctionSignature{}, false
 	}
 
 	return contracts.ExternalFunctionSignature{
 		VarParams:  fn.Wrapper.GetVarParams(),
-		ParamTypes: r.parameterTypes[name],
+		ParamTypes: r.parameterTypes[ident.Normalize(name)],
 	}, true
+}
+
+// FunctionTypes snapshots the checked signatures by normalized name.
+// Interpreter-only wrappers can still supply just the runtime descriptors.
+func (r *ExternalFunctionRegistry) FunctionTypes() map[string]*types.FunctionType {
+	if r == nil {
+		return nil
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if len(r.functions) == 0 {
+		return nil
+	}
+	result := make(map[string]*types.FunctionType, len(r.functions))
+	for name, fn := range r.functions {
+		if typed, ok := fn.Wrapper.(interface{ FunctionType() *types.FunctionType }); ok {
+			result[name] = typed.FunctionType()
+		}
+	}
+	return result
 }
 
 // List returns the names of all registered external functions.
@@ -102,8 +125,8 @@ func (r *ExternalFunctionRegistry) List() []string {
 	defer r.mu.RUnlock()
 
 	names := make([]string, 0, len(r.functions))
-	for name := range r.functions {
-		names = append(names, name)
+	for _, fn := range r.functions {
+		names = append(names, fn.Name)
 	}
 	return names
 }
