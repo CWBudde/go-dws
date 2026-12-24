@@ -1867,6 +1867,20 @@ The Go harness recorded 1,793 passes, 221 failures and 27 skips across all categ
 The in-scope CLI passed 1,793 of 1,795 scored fixtures. Only `SimpleScripts/for_in_str`
 and `SimpleScripts/for_in_str2` failed in scope. No fixture baseline changed.
 
+## 2026-12-24 — Engine configuration and captured output (PLAN 8.1)
+
+[PR #488](https://github.com/CWBudde/go-dws/pull/488) removes writes to shared
+engine options from `Eval` and `runInterpreter`. The interpreter gets a local
+options copy. `Eval` uses the private buffer that `Run` already allocates when
+the configured writer is nil.
+
+Before the fix, `TestEngineEval_OutputIsolation` detected a race with
+`io.Discard`. Two workers' markers also appeared in one captured result.
+The serial control passed. Ten runs under the race detector now pass with
+four goroutines evaluating ten distinct scripts per output mode. The phase
+race checks and full suite passed, with no change in fixture identities.
+Concurrent use of a shared program remains outside this guarantee.
+
 ## 2026-12-24 — Lexical diagnostics and conditional constants
 
 [PR #484](https://github.com/CWBudde/go-dws/pull/484) covers three phase 7 regressions.

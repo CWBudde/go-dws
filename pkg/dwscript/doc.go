@@ -231,9 +231,13 @@
 //
 // # Thread Safety
 //
-// Engine instances are safe for concurrent use. However, Program and Result
-// instances are not thread-safe and should not be shared across goroutines
-// without external synchronization.
+// Concurrent Eval calls on a configured engine compile separate programs.
+// WithOutput(nil) captures each call's output in a separate buffer. If a
+// writer is shared across calls, it must support concurrent writes.
+//
+// Finish configuration before starting concurrent calls. Synchronize access
+// to shared Program and Result instances. This guarantee does not cover
+// concurrent calls through the same registered host function.
 //
 // # Compatibility
 //

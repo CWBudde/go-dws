@@ -335,11 +335,10 @@ Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./p
 
 ### Per-execution ownership
 
-- [ ] 8.1 **P0 · R10 · Isolate engine configuration.** In `pkg/dwscript/dwscript.go`, stop
-  writing shared options in `runInterpreter` and `Eval`. Use per-run settings and buffers.
-  Add a race test with four goroutines calling Eval ten times on one engine, separate programs
-  and `io.Discard`. Repeat with nil output and distinct markers. Assert exact per-run results,
-  no races and no cross-run output. Keep shared Program use outside the documented guarantee.
+- [x] 8.1 **P0 · R10 · Isolate engine configuration.** Pass local options to the
+  interpreter and capture nil output separately for each evaluation. Concurrent
+  calls compile independent programs. Shared Program use still needs synchronization.
+  [#488](https://github.com/CWBudde/go-dws/pull/488)
 - [ ] 8.2 **P0 · R10 · Isolate FFI callback context.** In `pkg/dwscript/ffi.go` and
   `internal/interp/{function_calls,external_functions}.go`, remove per-call interpreter state
   from shared wrappers. Interleave two executions calling the same registered function and

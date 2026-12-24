@@ -8,6 +8,17 @@ FFI works by registering Go functions with the DWScript engine. Once registered,
 
 ## Basic Usage
 
+### Output from separate evaluations
+
+With `dwscript.WithOutput(nil)`, each `Eval` call compiles its own program and
+captures its output in a fresh buffer. Read that call's `Result.Output` for
+its text. Use `dwscript.WithOutput(io.Discard)` to discard output instead.
+A custom writer shared across goroutines must support concurrent writes.
+
+Finish configuration before running scripts concurrently. Keep each compiled
+program and result local to its caller. Isolating the output buffer does not
+isolate mutable state in host functions.
+
 ### Registering Functions
 
 Use `engine.RegisterFunction(name, func)` to register a Go function:
