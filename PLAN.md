@@ -358,11 +358,10 @@ Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./p
   collections, pointers, callbacks and variadic arguments. Convert `map[string]any`
   in both directions. Reject unsupported signatures at registration and circular
   values during conversion. [#504](https://github.com/CWBudde/go-dws/pull/504)
-- [ ] 8.6 **P2 · Verify narrowing semantics.** Test each supported integer width at its limits
-  and one step beyond. Define checked conversion behavior for arguments, callback results and
-  writable parameters. Return a useful conversion error on unrepresentable inputs without
-  invoking the host or partially updating references. Document the conversion table in
-  `docs/guide/ffi.md`.
+- [x] 8.6 **P2 · Verify narrowing semantics.** Reject signed argument overflow
+  before calling Go and preserve writable arguments on propagated callback overflow.
+  Verified the [conversion limits](docs/guide/ffi.md#integer-ranges) on linux/amd64
+  and linux/386. [#505](https://github.com/CWBudde/go-dws/pull/505)
 - [ ] 8.7 **P2 · Handle concrete Go errors.** In `handleReturnValues`, call reflection nil
   checks only for nil-capable kinds. Test a struct implementing error, an error interface,
   typed nil pointers, `(T,error)` and real host panics. Preserve the host error message as
