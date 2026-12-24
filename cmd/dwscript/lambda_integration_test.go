@@ -29,14 +29,6 @@ func TestLambdaScriptsExist(t *testing.T) {
 // TestLambdaParsing tests that lambda scripts parse correctly
 // This validates AST, parser, and semantic analysis for lambdas
 func TestLambdaParsing(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	scripts := []string{
 		"../../testdata/lambdas/basic_lambda.dws",
 		"../../testdata/lambdas/closure.dws",
@@ -52,7 +44,7 @@ func TestLambdaParsing(t *testing.T) {
 			}
 
 			// Parse the script
-			cmd := exec.Command(binary, "parse", script)
+			cmd := exec.Command(testCLI, "parse", script)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {
@@ -75,12 +67,6 @@ func TestLambdaParsing(t *testing.T) {
 // TestLambdaFeatures tests lambda syntax via CLI parse command
 // Validates shorthand/full syntax, closures, and various signatures
 func TestLambdaFeatures(t *testing.T) {
-	// Build the CLI if needed
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping CLI tests: failed to build CLI: %v", err)
-	}
-
 	testCases := []struct {
 		name        string
 		source      string
@@ -209,7 +195,7 @@ func TestLambdaFeatures(t *testing.T) {
 			}
 
 			// Run parse command
-			cmd := exec.Command("../../bin/dwscript", "parse", tmpfile.Name())
+			cmd := exec.Command(testCLI, "parse", tmpfile.Name())
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldParse {
@@ -234,12 +220,6 @@ func TestLambdaFeatures(t *testing.T) {
 // TestLambdaExecution tests runtime execution of lambda expressions
 // Validates interpreter support for lambdas, closures, and higher-order functions
 func TestLambdaExecution(t *testing.T) {
-	// Build the CLI if needed
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping execution tests: failed to build CLI: %v", err)
-	}
-
 	scripts := map[string]string{
 		"basic_lambda.dws": "../../testdata/lambdas/basic_lambda.txt",
 		"closure.dws":      "../../testdata/lambdas/closure.txt",
@@ -262,7 +242,7 @@ func TestLambdaExecution(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command("../../bin/dwscript", "run", scriptPath)
+			cmd := exec.Command(testCLI, "run", scriptPath)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {

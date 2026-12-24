@@ -11,14 +11,6 @@ import (
 
 // TestForStepIntegration tests the CLI with for loop step scripts
 func TestForStepIntegration(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	tests := []struct {
 		name       string
 		scriptFile string
@@ -59,7 +51,7 @@ func TestForStepIntegration(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(binary, "run", tt.scriptFile)
+			cmd := exec.Command(testCLI, "run", tt.scriptFile)
 			var out bytes.Buffer
 			var errOut bytes.Buffer
 			cmd.Stdout = &out
@@ -105,14 +97,6 @@ func TestForStepScriptsExist(t *testing.T) {
 
 // TestForStepParsing tests that all for step scripts parse correctly
 func TestForStepParsing(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	scripts := []string{
 		"../../testdata/for_step/basic_step.dws",
 		"../../testdata/for_step/step_expressions.dws",
@@ -128,7 +112,7 @@ func TestForStepParsing(t *testing.T) {
 			}
 
 			// Parse the script
-			cmd := exec.Command(binary, "parse", script)
+			cmd := exec.Command(testCLI, "parse", script)
 			var errOut bytes.Buffer
 			cmd.Stderr = &errOut
 
@@ -146,14 +130,6 @@ func TestForStepParsing(t *testing.T) {
 
 // TestForStepErrorCases tests error cases for invalid step values
 func TestForStepErrorCases(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	tests := []struct {
 		name        string
 		script      string
@@ -179,7 +155,7 @@ func TestForStepErrorCases(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Run the script
-			cmd := exec.Command(binary, "run", "-e", tt.script)
+			cmd := exec.Command(testCLI, "run", "-e", tt.script)
 			var out bytes.Buffer
 			var errOut bytes.Buffer
 			cmd.Stdout = &out

@@ -9,14 +9,6 @@ import (
 
 // TestMathFunctions tests the CLI with math function scripts
 func TestMathFunctions(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	tests := []struct {
 		name         string
 		scriptFile   string
@@ -63,7 +55,7 @@ func TestMathFunctions(t *testing.T) {
 			expectedOutput := string(expectedBytes)
 
 			// Run the CLI with the script
-			cmd := exec.Command(binary, "run", tt.scriptFile)
+			cmd := exec.Command(testCLI, "run", tt.scriptFile)
 			output, err := cmd.CombinedOutput()
 
 			// Check exit code
@@ -93,13 +85,6 @@ func TestMathFunctions(t *testing.T) {
 
 // TestRandomIntFunction tests RandomInt separately since it produces random output
 func TestRandomIntFunction(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
 	scriptFile := "../../testdata/math_functions/random_int.dws"
 
 	// Check if script file exists
@@ -108,7 +93,7 @@ func TestRandomIntFunction(t *testing.T) {
 	}
 
 	// Run the CLI with the script
-	cmd := exec.Command(binary, "run", scriptFile)
+	cmd := exec.Command(testCLI, "run", scriptFile)
 	output, err := cmd.CombinedOutput()
 
 	// Check exit code
@@ -145,14 +130,6 @@ func TestRandomIntFunction(t *testing.T) {
 
 // TestMathFunctionsParsing tests that math function scripts parse correctly
 func TestMathFunctionsParsing(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	scripts := []string{
 		"../../testdata/math_functions/min_max.dws",
 		"../../testdata/math_functions/sqr_power.dws",
@@ -168,7 +145,7 @@ func TestMathFunctionsParsing(t *testing.T) {
 			}
 
 			// Parse the script
-			cmd := exec.Command(binary, "parse", script)
+			cmd := exec.Command(testCLI, "parse", script)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {
@@ -185,14 +162,6 @@ func TestMathFunctionsParsing(t *testing.T) {
 
 // TestMathFunctionsInlineCode tests math functions with inline code
 func TestMathFunctionsInlineCode(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	tests := []struct {
 		name         string
 		code         string
@@ -269,7 +238,7 @@ end
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cmd := exec.Command(binary, "run", "-e", tt.code)
+			cmd := exec.Command(testCLI, "run", "-e", tt.code)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {

@@ -9,14 +9,6 @@ import (
 
 // TestOrdinalFunctions tests the CLI with ordinal function scripts
 func TestOrdinalFunctions(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	tests := []struct {
 		name         string
 		scriptFile   string
@@ -69,7 +61,7 @@ func TestOrdinalFunctions(t *testing.T) {
 			expectedOutput := string(expectedBytes)
 
 			// Run the CLI with the script
-			cmd := exec.Command(binary, "run", tt.scriptFile)
+			cmd := exec.Command(testCLI, "run", tt.scriptFile)
 			output, err := cmd.CombinedOutput()
 
 			// Check exit code
@@ -99,14 +91,6 @@ func TestOrdinalFunctions(t *testing.T) {
 
 // TestOrdinalFunctionsParsing tests that ordinal function scripts parse correctly
 func TestOrdinalFunctionsParsing(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	scripts := []string{
 		"../../testdata/ordinal_functions/inc_dec.dws",
 		"../../testdata/ordinal_functions/succ_pred.dws",
@@ -122,7 +106,7 @@ func TestOrdinalFunctionsParsing(t *testing.T) {
 			}
 
 			// Parse the script
-			cmd := exec.Command(binary, "parse", script)
+			cmd := exec.Command(testCLI, "parse", script)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {
@@ -139,14 +123,6 @@ func TestOrdinalFunctionsParsing(t *testing.T) {
 
 // TestOrdinalFunctionsInlineCode tests ordinal functions with inline code
 func TestOrdinalFunctionsInlineCode(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	tests := []struct {
 		name         string
 		code         string
@@ -199,7 +175,7 @@ PrintLn(High(c));
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cmd := exec.Command(binary, "run", "-e", tt.code)
+			cmd := exec.Command(testCLI, "run", "-e", tt.code)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {

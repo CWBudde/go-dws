@@ -237,6 +237,11 @@ func TestParseWhileStatement(t *testing.T) {
 
 ### Integration Tests
 
+Run `go test -count=1 ./cmd/dwscript` to exercise the CLI. The package builds
+one temporary executable per test process. Use `testCLI` in new integration
+tests and leave `bin/dwscript` untouched. Formatter subprocesses re-enter
+the test binary so that `go test -race` also instruments their CLI path.
+
 - Test complete workflows (lex → parse → execute)
 - Use real DWScript programs from `testdata/`
 - Compare outputs with expected results

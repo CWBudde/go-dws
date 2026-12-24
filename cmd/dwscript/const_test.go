@@ -9,14 +9,6 @@ import (
 
 // TestConstDeclarations tests the CLI with const declaration scripts
 func TestConstDeclarations(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	tests := []struct {
 		name        string
 		scriptFile  string
@@ -103,7 +95,7 @@ func TestConstDeclarations(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(binary, "run", tt.scriptFile)
+			cmd := exec.Command(testCLI, "run", tt.scriptFile)
 			output, err := cmd.CombinedOutput()
 			if err != nil {
 				t.Fatalf("Failed to run script %s: %v\nOutput: %s", tt.scriptFile, err, string(output))

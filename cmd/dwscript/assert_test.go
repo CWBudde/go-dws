@@ -9,14 +9,6 @@ import (
 
 // TestAssertIntegration tests the CLI with Assert function scripts
 func TestAssertIntegration(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	tests := []struct {
 		name        string
 		scriptFile  string
@@ -68,7 +60,7 @@ func TestAssertIntegration(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(binary, "run", tt.scriptFile)
+			cmd := exec.Command(testCLI, "run", tt.scriptFile)
 			output, err := cmd.CombinedOutput()
 
 			if tt.shouldFail {
@@ -95,14 +87,6 @@ func TestAssertIntegration(t *testing.T) {
 
 // TestAssertFailureMessage tests that assertion failures include position information
 func TestAssertFailureMessage(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	// Create a simple test script
 	script := `
 try
@@ -126,7 +110,7 @@ end;
 	tmpFile.Close()
 
 	// Run the script
-	cmd := exec.Command(binary, "run", tmpFile.Name())
+	cmd := exec.Command(testCLI, "run", tmpFile.Name())
 	output, err := cmd.CombinedOutput()
 
 	if err != nil {
@@ -149,14 +133,6 @@ end;
 
 // TestAssertWithCustomMessage tests that custom messages are included
 func TestAssertWithCustomMessage(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	// Create a test script with custom message
 	script := `
 try
@@ -180,7 +156,7 @@ end;
 	tmpFile.Close()
 
 	// Run the script
-	cmd := exec.Command(binary, "run", tmpFile.Name())
+	cmd := exec.Command(testCLI, "run", tmpFile.Name())
 	output, err := cmd.CombinedOutput()
 
 	if err != nil {

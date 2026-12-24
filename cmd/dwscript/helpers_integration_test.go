@@ -30,14 +30,6 @@ func TestHelpersScriptsExist(t *testing.T) {
 
 // TestHelpersParsing tests that all helpers scripts parse correctly
 func TestHelpersParsing(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	scripts := []string{
 		"../../testdata/helpers/string_helper.dws",
 		"../../testdata/helpers/integer_helper.dws",
@@ -55,7 +47,7 @@ func TestHelpersParsing(t *testing.T) {
 			}
 
 			// Parse the script
-			cmd := exec.Command(binary, "parse", script)
+			cmd := exec.Command(testCLI, "parse", script)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {
@@ -72,14 +64,6 @@ func TestHelpersParsing(t *testing.T) {
 
 // TestHelpersExecution tests that helpers scripts execute correctly
 func TestHelpersExecution(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	testCases := []struct {
 		script         string
 		expectedOutput []string // Strings that should appear in output
@@ -162,7 +146,7 @@ func TestHelpersExecution(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(binary, "run", "--type-check=false", tc.script)
+			cmd := exec.Command(testCLI, "run", "--type-check=false", tc.script)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {
@@ -189,13 +173,6 @@ func TestHelpersExecution(t *testing.T) {
 
 // TestHelperMethodDispatch tests that helper methods are properly dispatched
 func TestHelperMethodDispatch(t *testing.T) {
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	testCases := []struct {
 		name           string
 		code           string
@@ -258,7 +235,7 @@ end.
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := exec.Command(binary, "run", "-e", tc.code)
+			cmd := exec.Command(testCLI, "run", "-e", tc.code)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {
@@ -278,13 +255,6 @@ end.
 
 // TestHelperSyntaxVariations tests both "helper for" and "record helper for" syntax
 func TestHelperSyntaxVariations(t *testing.T) {
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	testCases := []struct {
 		name string
 		code string
@@ -328,7 +298,7 @@ end.
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := exec.Command(binary, "run", "-e", tc.code)
+			cmd := exec.Command(testCLI, "run", "-e", tc.code)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {

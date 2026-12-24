@@ -30,14 +30,6 @@ func TestFunctionPointerScriptsExist(t *testing.T) {
 
 // TestFunctionPointerParsing tests that function pointer scripts parse correctly
 func TestFunctionPointerParsing(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	scripts := []string{
 		"../../testdata/function_pointers/basic_function_pointer.dws",
 		"../../testdata/function_pointers/callback.dws",
@@ -54,7 +46,7 @@ func TestFunctionPointerParsing(t *testing.T) {
 			}
 
 			// Parse the script
-			cmd := exec.Command(binary, "parse", script)
+			cmd := exec.Command(testCLI, "parse", script)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {
@@ -77,12 +69,6 @@ func TestFunctionPointerParsing(t *testing.T) {
 // TestFunctionPointerFeatures tests function pointer syntax via CLI parse command
 // Validates type declarations, address-of operator, and various signatures
 func TestFunctionPointerFeatures(t *testing.T) {
-	// Build the CLI if needed
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping CLI tests: failed to build CLI: %v", err)
-	}
-
 	testCases := []struct {
 		name        string
 		source      string
@@ -195,7 +181,7 @@ func TestFunctionPointerFeatures(t *testing.T) {
 			}
 
 			// Run parse command
-			cmd := exec.Command("../../bin/dwscript", "parse", tmpfile.Name())
+			cmd := exec.Command(testCLI, "parse", tmpfile.Name())
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldParse {
@@ -225,12 +211,6 @@ func TestFunctionPointerInvalidCases(t *testing.T) {
 	// The parser's job is just to build the AST structure, even for semantically invalid code.
 
 	t.Skip("Invalid cases are tested at the semantic analyzer level (internal/semantic/function_pointer_test.go)")
-
-	// Build the CLI if needed
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skip invalid cases tests: failed to build CLI: %v", err)
-	}
 
 	// These test cases parse successfully but fail during semantic analysis
 	testCases := []struct {
@@ -282,7 +262,7 @@ func TestFunctionPointerInvalidCases(t *testing.T) {
 			}
 
 			// Run parse command
-			cmd := exec.Command("../../bin/dwscript", "parse", tmpfile.Name())
+			cmd := exec.Command(testCLI, "parse", tmpfile.Name())
 			output, err := cmd.CombinedOutput()
 
 			if tc.expectError {
@@ -302,12 +282,6 @@ func TestFunctionPointerInvalidCases(t *testing.T) {
 func TestFunctionPointerExecution(t *testing.T) {
 	// TODO: Implement function pointers
 	t.Skip("Function pointer execution not yet implemented in interpreter")
-
-	// Build the CLI if needed
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping execution tests: failed to build CLI: %v", err)
-	}
 
 	// TODO: Once interpreter supports function pointers, add execution tests here
 	// The tests should verify that scripts produce expected output
@@ -336,7 +310,7 @@ func TestFunctionPointerExecution(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command("../../bin/dwscript", "run", scriptPath)
+			cmd := exec.Command(testCLI, "run", scriptPath)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {

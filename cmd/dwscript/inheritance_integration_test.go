@@ -10,14 +10,6 @@ import (
 
 // TestInheritanceIntegration tests the CLI with inheritance and polymorphism scripts
 func TestInheritanceIntegration(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	tests := []struct {
 		name        string
 		scriptFile  string
@@ -56,7 +48,7 @@ func TestInheritanceIntegration(t *testing.T) {
 			}
 
 			// Run the script
-			cmd := exec.Command(binary, "run", tt.scriptFile)
+			cmd := exec.Command(testCLI, "run", tt.scriptFile)
 			var out bytes.Buffer
 			var errOut bytes.Buffer
 			cmd.Stdout = &out
@@ -96,14 +88,6 @@ func TestInheritanceIntegration(t *testing.T) {
 
 // TestInheritanceScripts tests existing inheritance demo scripts
 func TestInheritanceScripts(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	scripts := []struct {
 		name     string
 		file     string
@@ -143,7 +127,7 @@ func TestInheritanceScripts(t *testing.T) {
 			}
 
 			// Parse the script first
-			parseCmd := exec.Command(binary, "parse", script.file)
+			parseCmd := exec.Command(testCLI, "parse", script.file)
 			parseOutput, parseErr := parseCmd.CombinedOutput()
 
 			if parseErr != nil {
@@ -152,7 +136,7 @@ func TestInheritanceScripts(t *testing.T) {
 			}
 
 			// Try to run the script
-			runCmd := exec.Command(binary, "run", script.file)
+			runCmd := exec.Command(testCLI, "run", script.file)
 			runOutput, runErr := runCmd.CombinedOutput()
 
 			if runErr != nil {
@@ -167,12 +151,6 @@ func TestInheritanceScripts(t *testing.T) {
 
 // TestInheritanceParseCommand tests parsing inheritance features via CLI
 func TestInheritanceParseCommand(t *testing.T) {
-	// Build the CLI if needed
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping CLI tests: failed to build CLI: %v", err)
-	}
-
 	testCases := []struct {
 		name        string
 		source      string
@@ -249,7 +227,7 @@ func TestInheritanceParseCommand(t *testing.T) {
 			tmpFile.Close()
 
 			// Run parse command
-			cmd := exec.Command("../../bin/dwscript", "parse", tmpFile.Name())
+			cmd := exec.Command(testCLI, "parse", tmpFile.Name())
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldParse {
@@ -267,12 +245,6 @@ func TestInheritanceParseCommand(t *testing.T) {
 
 // TestInheritanceErrorHandling tests error handling for invalid inheritance usage
 func TestInheritanceErrorHandling(t *testing.T) {
-	// Build the CLI if needed
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping CLI tests: failed to build CLI: %v", err)
-	}
-
 	testCases := []struct {
 		name        string
 		source      string
@@ -318,7 +290,7 @@ func TestInheritanceErrorHandling(t *testing.T) {
 			tmpFile.Close()
 
 			// Run parse command
-			cmd := exec.Command("../../bin/dwscript", "parse", tmpFile.Name())
+			cmd := exec.Command(testCLI, "parse", tmpFile.Name())
 			output, err := cmd.CombinedOutput()
 
 			if tc.shouldError {

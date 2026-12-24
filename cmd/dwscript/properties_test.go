@@ -29,14 +29,6 @@ func TestPropertyScriptsExist(t *testing.T) {
 
 // TestPropertyParsing tests that all property scripts parse correctly
 func TestPropertyParsing(t *testing.T) {
-	// Build the binary first
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Fatalf("Failed to build dwscript: %v", err)
-	}
-
-	binary := "../../bin/dwscript"
-
 	scripts := []string{
 		"../../testdata/properties/basic_property.dws",
 		"../../testdata/properties/property_inheritance.dws",
@@ -53,7 +45,7 @@ func TestPropertyParsing(t *testing.T) {
 			}
 
 			// Parse the script
-			cmd := exec.Command(binary, "parse", script)
+			cmd := exec.Command(testCLI, "parse", script)
 			output, err := cmd.CombinedOutput()
 
 			if err != nil {
@@ -70,12 +62,6 @@ func TestPropertyParsing(t *testing.T) {
 
 // TestPropertyParseCommand tests parsing property features via CLI
 func TestPropertyParseCommand(t *testing.T) {
-	// Build the CLI if needed
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping CLI tests: failed to build CLI: %v", err)
-	}
-
 	testCases := []struct {
 		name        string
 		source      string
@@ -150,7 +136,7 @@ end;
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := exec.Command("../../bin/dwscript", "parse", "-e", tc.source)
+			cmd := exec.Command(testCLI, "parse", "-e", tc.source)
 			output, err := cmd.CombinedOutput()
 
 			hasError := err != nil || strings.Contains(string(output), "error")
@@ -168,11 +154,6 @@ end;
 
 // TestPropertyComplexSyntax tests more complex property declarations
 func TestPropertyComplexSyntax(t *testing.T) {
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping CLI tests: failed to build CLI: %v", err)
-	}
-
 	testCases := []struct {
 		name        string
 		source      string
@@ -221,7 +202,7 @@ end;
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := exec.Command("../../bin/dwscript", "parse", "-e", tc.source)
+			cmd := exec.Command(testCLI, "parse", "-e", tc.source)
 			output, err := cmd.CombinedOutput()
 
 			hasError := err != nil || strings.Contains(string(output), "error")
@@ -239,11 +220,6 @@ end;
 
 // TestPropertyInheritance tests property inheritance through CLI
 func TestPropertyInheritance(t *testing.T) {
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping CLI tests: failed to build CLI: %v", err)
-	}
-
 	source := `
 type TBase = class
 	FValue: Integer;
@@ -262,7 +238,7 @@ begin
 end
 `
 
-	cmd := exec.Command("../../bin/dwscript", "parse", "-e", source)
+	cmd := exec.Command(testCLI, "parse", "-e", source)
 	output, err := cmd.CombinedOutput()
 
 	if err != nil {
@@ -276,11 +252,6 @@ end
 
 // TestIndexedProperty tests indexed property functionality via CLI
 func TestIndexedProperty(t *testing.T) {
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping CLI tests: failed to build CLI: %v", err)
-	}
-
 	script := "../../testdata/properties/indexed_property.dws"
 
 	// Check if script exists
@@ -288,7 +259,7 @@ func TestIndexedProperty(t *testing.T) {
 		t.Skipf("Script %s does not exist, skipping", script)
 	}
 
-	cmd := exec.Command("../../bin/dwscript", "run", script)
+	cmd := exec.Command(testCLI, "run", script)
 	output, err := cmd.CombinedOutput()
 
 	if err != nil {
@@ -314,11 +285,6 @@ func TestIndexedProperty(t *testing.T) {
 
 // TestExpressionProperty tests expression-based property getters via CLI
 func TestExpressionProperty(t *testing.T) {
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping CLI tests: failed to build CLI: %v", err)
-	}
-
 	script := "../../testdata/properties/expression_property.dws"
 
 	// Check if script exists
@@ -326,7 +292,7 @@ func TestExpressionProperty(t *testing.T) {
 		t.Skipf("Script %s does not exist, skipping", script)
 	}
 
-	cmd := exec.Command("../../bin/dwscript", "run", script)
+	cmd := exec.Command(testCLI, "run", script)
 	output, err := cmd.CombinedOutput()
 
 	if err != nil {
@@ -365,11 +331,6 @@ func TestExpressionProperty(t *testing.T) {
 func TestDefaultProperty(t *testing.T) {
 	t.Skip("Default property implementation (obj[index] syntax for objects with default properties) is pending")
 
-	buildCmd := exec.Command("go", "build", "-o", "../../bin/dwscript", ".")
-	if err := buildCmd.Run(); err != nil {
-		t.Skipf("Skipping CLI tests: failed to build CLI: %v", err)
-	}
-
 	script := "../../testdata/properties/default_property.dws"
 
 	// Check if script exists
@@ -377,7 +338,7 @@ func TestDefaultProperty(t *testing.T) {
 		t.Skipf("Script %s does not exist, skipping", script)
 	}
 
-	cmd := exec.Command("../../bin/dwscript", "run", script)
+	cmd := exec.Command(testCLI, "run", script)
 	output, err := cmd.CombinedOutput()
 
 	if err != nil {
