@@ -21,17 +21,22 @@ prints for the same fixture.
 
 ## 1. Shared backend groundwork
 
-- [ ] 1.1 Decide the backend architecture and record it in `docs/decisions/compiler-backends.md`.
+- [x] 1.1 Decide the backend architecture and record it in `docs/decisions/compiler-backends.md`.
+  (2026-12-24) — [decided](docs/decisions/compiler-backends.md): one shared IR lowered from
+  `frontend.Result` and `SemanticInfo`, no dependency on `internal/interp` or the bytecode VM.
   - A shared, target-neutral mid-level IR lowered from the analyzed AST (archived Stage 11.1)
     versus one AST walker per backend. Three backends favour the shared IR.
   - Which semantic information the lowering reads: the frontend result and `SemanticInfo`, not
     evaluator runtime structures.
   - How backends relate to the [bytecode VM](docs/decisions/bytecode-vm.md), which stays
     experimental and is not a backend base.
-- [ ] 1.2 IR package (if 1.1 picks the shared IR): type system, instructions and control-flow
-  graph, builder API, verifier, human-readable dump. Golden tests for dumps.
+- [ ] 1.2 IR package: type system, instructions and control-flow graph, builder API, verifier,
+  human-readable dump. Golden tests for dumps.
 - [ ] 1.3 Lower the analyzed AST to the IR for the execution suites, starting with SimpleScripts.
   The verifier must accept every lowered fixture; track which constructs are not lowered yet.
+  - Record the analyzer's overload selection in `SemanticInfo` before lowering overloaded
+    calls; today the choice is not stored and the evaluator selects again at run time
+    ([lowering input](docs/decisions/compiler-backends.md#lowering-input)).
 - [ ] 1.4 Backend fixture runner.
   - Compile a category through a backend, run the result and score it like `cmd/fixture-report`,
     with per-backend expectation lookup (JS: `.jstxt`, then `.txt`; other backends: `.txt`).
