@@ -459,22 +459,14 @@ func printReport(order []string, stats map[string]*categoryStat) {
 	var tPass, tFail, tNoExp, tTot int
 	for _, cat := range order {
 		st := stats[cat]
-		scored := st.pass + st.fail
-		pct := 0.0
-		if scored > 0 {
-			pct = 100 * float64(st.pass) / float64(scored)
-		}
-		fmt.Printf("%-26s%5d%6d%6d%6d%6.0f%%\n", cat, st.total, st.pass, st.fail, st.noExp, pct)
+		pct := fixtureconfig.FormatPassRate(st.pass, st.pass+st.fail)
+		fmt.Printf("%-26s%5d%6d%6d%6d%7s\n", cat, st.total, st.pass, st.fail, st.noExp, pct)
 		tPass += st.pass
 		tFail += st.fail
 		tNoExp += st.noExp
 		tTot += st.total
 	}
-	scored := tPass + tFail
-	total := 0.0
-	if scored > 0 {
-		total = 100 * float64(tPass) / float64(scored)
-	}
+	total := fixtureconfig.FormatPassRate(tPass, tPass+tFail)
 	fmt.Println(strings.Repeat("-", 56))
-	fmt.Printf("%-26s%5d%6d%6d%6d%6.0f%%\n", "TOTAL", tTot, tPass, tFail, tNoExp, total)
+	fmt.Printf("%-26s%5d%6d%6d%6d%7s\n", "TOTAL", tTot, tPass, tFail, tNoExp, total)
 }

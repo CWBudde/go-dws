@@ -270,6 +270,18 @@ no baseline entries are ignored.
 4. Run `just fixture-check` again and commit the fixture changes with the updated
    files. These baselines apply only to the interpreter.
 
+### Reading the report
+
+The CLI and [generated status](TEST_STATUS.md) calculate each pass rate from
+passes divided by passes plus failures. Skips are excluded. The total uses the
+combined counts across the selected suites. `--in-scope` limits the CLI to the
+compatibility target, while the status page includes all suites.
+
+`N/A` means no fixtures were scored. `0%` means all scored fixtures failed.
+Partial scores use one decimal place. For example, 441 passes out of 443 show
+`99.5%`. A partial score that would round to 100% displays `>99.9%`.
+Only a perfect score displays `100%`. The regression checks use exact counts.
+
 Use the following commands to compare the runners.
 
 ```bash

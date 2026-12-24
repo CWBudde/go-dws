@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -197,5 +198,27 @@ func TestBinaryIsStale_RemovedFromDirectory(t *testing.T) {
 func TestBinaryIsStale_MissingBinary(t *testing.T) {
 	if _, _, err := binaryIsStale(filepath.Join(t.TempDir(), "missing"), nil); err == nil {
 		t.Fatal("expected an error for a missing binary")
+	}
+}
+
+func TestPrintReport_ScoredPassRates(t *testing.T) {
+	stats := map[string]*categoryStat{
+		"SimpleScripts": {total: 443, pass: 441, fail: 2},
+		"Other":         {total: 1353, pass: 1352, noExp: 1},
+		"Unscored":      {total: 10, noExp: 10},
+	}
+	out := captureStdout(t, func() {
+		printReport([]string{"SimpleScripts", "Other", "Unscored"}, stats)
+	})
+	rows := strings.Join(strings.Fields(out), " ")
+	for _, want := range []string{
+		"SimpleScripts 443 441 2 0 99.5%",
+		"Other 1353 1352 0 1 100%",
+		"Unscored 10 0 0 10 N/A",
+		"TOTAL 1806 1793 2 11 99.9%",
+	} {
+		if !strings.Contains(rows, want) {
+			t.Errorf("missing %q in report:\n%s", want, out)
+		}
 	}
 }
