@@ -418,10 +418,10 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 		var selected *Symbol
 		var err error
 		if hasImplicitCallable {
-			selected, err = ResolveOverload(candidates, valueTypes)
+			selected, err = resolveCallOverload(candidates, expr.Arguments, valueTypes)
 		}
 		if !hasImplicitCallable || err != nil {
-			selected, err = ResolveOverload(candidates, argTypes)
+			selected, err = resolveCallOverload(candidates, expr.Arguments, argTypes)
 		}
 		if err != nil {
 			diagnostic := NewNoOverloadMatchError(expr.Method.Token.Pos, methodName)

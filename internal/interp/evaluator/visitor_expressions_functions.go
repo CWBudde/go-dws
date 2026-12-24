@@ -1319,7 +1319,7 @@ func (e *Evaluator) VisitNewExpression(node *ast.NewExpression, ctx *ExecutionCo
 				return errVal
 			}
 			merged := append(classInfo.GetConstructorOverloads("Create"), classOverloads...)
-			if selected, err := e.selectCallableOverload(classInfo.GetName(), "Create", merged, args, ctx); err == nil &&
+			if selected, err := e.selectConstructorOverload(classInfo.GetName(), "Create", merged, args, node, ctx); err == nil &&
 				selected.IsClassMethod && !selected.IsConstructor {
 				classValAny, cvErr := e.typeSystem.CreateClassValue(classInfo.GetName())
 				if cvErr != nil {

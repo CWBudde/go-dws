@@ -235,7 +235,7 @@ func (e *Evaluator) resolveRecordMethodOverload(overloads []*ast.FunctionDecl, a
 		return nil
 	}
 
-	selected, err := types.ResolveOverload(candidates, argTypes)
+	selected, err := types.ResolveOverloadWithStorage(candidates, argTypes, preparedStorageTypes(args, argTypes, nil))
 	if err != nil {
 		return nil
 	}

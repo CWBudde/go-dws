@@ -2,6 +2,7 @@ package evaluator
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
@@ -314,7 +315,9 @@ func (e *Evaluator) ResolveOverloadMultiple(funcName string, overloads []*ast.Fu
 		// value is nil or a subclass. Value parameters still discriminate
 		// dynamically, so both types are needed to rank the candidates.
 		storageTypes[idx] = argument.typ
-		if hasVar && e.engineState != nil {
+		if isRoutineAddress(expr) {
+			storageTypes[idx] = nil
+		} else if hasVar && e.engineState != nil {
 			if declared := e.resolvedExpressionType(expr, ctx); declared != nil {
 				storageTypes[idx] = declared
 			}
@@ -355,8 +358,43 @@ func (e *Evaluator) selectStaticVarOverload(candidates []types.Type, args []ast.
 			return 0, false
 		}
 	}
-	selected, err := types.ResolveOverload(candidates, staticTypes)
+	storageTypes := slices.Clone(staticTypes)
+	for idx, expr := range args {
+		if isRoutineAddress(expr) {
+			storageTypes[idx] = nil
+		}
+	}
+	selected, err := types.ResolveOverloadWithStorage(candidates, staticTypes, storageTypes)
 	return selected, err == nil
+}
+
+// isRoutineAddress reports whether arg is written as @Routine, which supplies
+// a fresh slot to a var parameter instead of an existing variable.
+func isRoutineAddress(arg ast.Expression) bool {
+	for {
+		group, ok := arg.(*ast.GroupedExpression)
+		if !ok {
+			break
+		}
+		arg = group.Expression
+	}
+	_, address := arg.(*ast.AddressOfExpression)
+	return address
+}
+
+// preparedStorageTypes describes already prepared arguments for a repeated
+// overload selection. A reference was bound for a var parameter by the first
+// selection, so its slot is known to fit and needs no identical routine type.
+// written holds the source expressions of arguments evaluated by value, if any.
+func preparedStorageTypes(args []Value, argTypes []types.Type, written []ast.Expression) []types.Type {
+	storageTypes := slices.Clone(argTypes)
+	for idx, arg := range args {
+		_, bound := arg.(ReferenceAccessor)
+		if bound || idx < len(written) && isRoutineAddress(written[idx]) {
+			storageTypes[idx] = nil
+		}
+	}
+	return storageTypes
 }
 
 // overloadArgumentModes excludes candidates incompatible with a concrete

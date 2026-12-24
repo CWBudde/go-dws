@@ -1,6 +1,9 @@
 package types
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 // SignaturesEqual compares parameter types, modifiers and variadic status
 // for overload detection. A return type alone cannot distinguish overloads.
@@ -73,7 +76,8 @@ func SignatureDistance(argTypes []Type, signature *FunctionType) int {
 }
 
 // signatureDistance checks var parameters against storageTypes and all other
-// parameters against argTypes. Both slices describe the same arguments.
+// parameters against argTypes. Both slices describe the same arguments. A nil
+// storage type marks an argument that gets a fresh slot, such as @Routine.
 func signatureDistance(argTypes, storageTypes []Type, signature *FunctionType) int {
 	if len(argTypes) < minArgumentCount(signature) {
 		return -1 // Too few arguments
@@ -133,8 +137,12 @@ func argumentDistance(argType, storageType, paramType Type, signature *FunctionT
 	// A conversion cannot produce writable storage. Exclude such
 	// candidates before ranking so a valid value overload can win.
 	if i < len(signature.VarParams) && signature.VarParams[i] {
-		argType = storageType
-		if !SameStorageType(argType, paramType) {
+		// A fresh slot takes any routine reference the parameter type accepts.
+		fresh := storageType == nil && IsPointerType(argType) && IsPointerType(paramType)
+		if storageType != nil {
+			argType = storageType
+		}
+		if !fresh && !SameStorageType(argType, paramType) {
 			return -1
 		}
 	}
@@ -330,6 +338,10 @@ func ResolveOverload(candidates []Type, argTypes []Type) (int, error) {
 // value has a narrower type than the slot holding it. Value parameters rank by
 // argTypes, while var parameters must match the declared storageTypes. Equally
 // good candidates are separated by how well they fit the declared types.
+//
+// A nil storage type marks an argument without a slot of its own. @Routine is
+// one: the call supplies a fresh reference, so a var parameter accepts every
+// compatible routine type instead of only the identical one.
 func ResolveOverloadWithStorage(candidates, argTypes, storageTypes []Type) (int, error) {
 	if len(argTypes) != len(storageTypes) {
 		return -1, fmt.Errorf("got %d argument types but %d storage types", len(argTypes), len(storageTypes))
@@ -357,7 +369,7 @@ func ResolveOverloadWithStorage(candidates, argTypes, storageTypes []Type) (int,
 		return -1, fmt.Errorf("no matching overload for argument types: %s", formatArgTypes(argTypes))
 	}
 
-	bestMatches = closestToStorage(candidates, bestMatches, storageTypes)
+	bestMatches = closestToStorage(candidates, bestMatches, argTypes, storageTypes)
 
 	// Exactly one best match
 	if len(bestMatches) == 1 {
@@ -404,7 +416,13 @@ func closestCandidates(candidates, argTypes, storageTypes []Type) (closest []int
 
 // closestToStorage keeps the matches that fit the declared argument types best.
 // It returns all matches when none of them accepts the declared types.
-func closestToStorage(candidates []Type, matches []int, storageTypes []Type) []int {
+func closestToStorage(candidates []Type, matches []int, argTypes, storageTypes []Type) []int {
+	declaredTypes := slices.Clone(storageTypes)
+	for i, declared := range declaredTypes {
+		if declared == nil {
+			declaredTypes[i] = argTypes[i]
+		}
+	}
 	var closest []int
 	minDist := -1
 	for _, match := range matches {
@@ -412,7 +430,7 @@ func closestToStorage(candidates []Type, matches []int, storageTypes []Type) []i
 		if !ok {
 			continue
 		}
-		dist := SignatureDistance(storageTypes, signature)
+		dist := signatureDistance(declaredTypes, storageTypes, signature)
 		if dist < 0 || (minDist >= 0 && dist > minDist) {
 			continue
 		}

@@ -26,6 +26,32 @@ func ResolveOverload(candidates []*Symbol, argTypes []types.Type) (*Symbol, erro
 	return candidates[index], nil
 }
 
+// resolveCallOverload is ResolveOverload for written arguments, whose form
+// decides which var parameters they can fill.
+func resolveCallOverload(candidates []*Symbol, args []ast.Expression, argTypes []types.Type) (*Symbol, error) {
+	signatures := make([]types.Type, len(candidates))
+	for index, candidate := range candidates {
+		signatures[index] = candidate.Type
+	}
+	index, err := types.ResolveOverloadWithStorage(signatures, argTypes, argumentStorageTypes(args, argTypes))
+	if err != nil {
+		return nil, err
+	}
+	return candidates[index], nil
+}
+
+// argumentStorageTypes returns the slot type of each argument, or nil for
+// @Routine, which supplies a fresh slot (see checkVarParameter).
+func argumentStorageTypes(args []ast.Expression, argTypes []types.Type) []types.Type {
+	storageTypes := slices.Clone(argTypes)
+	for i, arg := range args {
+		if isRoutineAddress(arg) {
+			storageTypes[i] = nil
+		}
+	}
+	return storageTypes
+}
+
 // declaredMethodName returns the original-cased declared name of a method or
 // constructor in the class hierarchy, or "" if unknown.
 func (a *Analyzer) declaredMethodName(classType *types.ClassType, name string) string {

@@ -333,7 +333,7 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 					for i, overload := range overloads {
 						candidates[i] = &Symbol{Type: overload.Signature}
 					}
-					selected, err := ResolveOverload(candidates, argTypes)
+					selected, err := resolveCallOverload(candidates, expr.Arguments, argTypes)
 					if err != nil {
 						diagnostic := NewNoOverloadMatchError(funcIdent.Token.Pos, funcIdent.Value)
 						diagnostic.AfterChildren = true
@@ -621,7 +621,7 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 			argTypes[i] = argType
 		}
 
-		selected, err := ResolveOverload(candidates, argTypes)
+		selected, err := resolveCallOverload(candidates, expr.Arguments, argTypes)
 		if err != nil {
 			diagnostic := NewNoOverloadMatchError(funcIdent.Token.Pos, funcIdent.Value)
 			diagnostic.AfterChildren = true

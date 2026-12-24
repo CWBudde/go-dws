@@ -27,17 +27,8 @@ func (a *Analyzer) checkVarParameter(index int, name string, arg ast.Expression,
 	// A compatible @Routine supplies a fresh writable function reference.
 	// Restrict this exception to declared routine parameters, so Inc and
 	// untyped storage checks still require an actual variable.
-	if types.IsPointerType(expected) && types.IsPointerType(actual) {
-		for {
-			group, ok := arg.(*ast.GroupedExpression)
-			if !ok {
-				break
-			}
-			arg = group.Expression
-		}
-		if _, address := arg.(*ast.AddressOfExpression); address {
-			return
-		}
+	if types.IsPointerType(expected) && types.IsPointerType(actual) && isRoutineAddress(arg) {
+		return
 	}
 	if classVarMismatch(actual, expected) {
 		// DWScript checks the reverse class assignment separately, then
@@ -48,6 +39,19 @@ func (a *Analyzer) checkVarParameter(index int, name string, arg ast.Expression,
 		return
 	}
 	a.checkVarArgument(index, name, arg, actual, pos)
+}
+
+// isRoutineAddress reports whether arg is written as @Routine.
+func isRoutineAddress(arg ast.Expression) bool {
+	for {
+		group, ok := arg.(*ast.GroupedExpression)
+		if !ok {
+			break
+		}
+		arg = group.Expression
+	}
+	_, address := arg.(*ast.AddressOfExpression)
+	return address
 }
 
 // checkVarArgument preserves the parameter's declared name and the written

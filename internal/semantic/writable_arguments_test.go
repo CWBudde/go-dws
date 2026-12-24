@@ -15,7 +15,11 @@ func TestWritableArgumentCompatibility(t *testing.T) {
 		observe   = "PrintLn(n); PrintLn(VarType(n) = varInt64);"
 		overload  = "procedure P(var v: Float); overload; begin v := 1.5; end;\n"
 		classes   = "type Base = class end; type Child = class(Base) end;\n"
-		storage   = "Argument 0 (v) cannot be passed as Var-parameter"
+		routines  = `type TFunc = function(i: Integer): Integer;
+type C = class function M(i: Integer): Integer; begin Result := i + 1; end; end;
+function G(i: Integer): Integer; begin Result := i + 2; end;
+`
+		storage = "Argument 0 (v) cannot be passed as Var-parameter"
 	)
 	for _, tc := range []struct {
 		name, source, message string
@@ -31,6 +35,7 @@ func TestWritableArgumentCompatibility(t *testing.T) {
 		{"method", "type C = class " + procedure + "end; var obj := new C;\n" + integer + "obj.P(n);", storage, 4, 7},
 		{"delegate", procedure + "type Callback = procedure(var slot: Float); var cb: Callback := @P;\n" + integer + "cb(n);", "Argument 0 (slot) cannot be passed as Var-parameter", 4, 4},
 		{"overloaded", overload + "procedure P(v: String); overload; begin PrintLn(v); end;\n" + integer + "P(n);", `There is no overloaded version of "P" that can be called with these arguments`, 4, 1},
+		{"method pointer variable", routines + "procedure P(s: String); overload; begin end;\nprocedure P(var f: TFunc); overload; begin end;\nvar o := new C; var m := @o.M;\nP(m);", `There is no overloaded version of "P" that can be called with these arguments`, 7, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assertRejectedVarCall(t, tc.source, tc.message, tc.line, tc.column)
@@ -54,6 +59,38 @@ procedure P(x: Child); overload; begin PrintLn('child'); end;
 var n: Base := new Child; P(n);
 n := new Base; P(n);
 n := nil; P(n);`, "child\nbase\nbase\n"},
+		{"routine address fills a var overload", routines + `procedure P(s: String); overload; begin PrintLn('string'); end;
+procedure P(var f: TFunc); overload; begin PrintLn(f(1)); end;
+var o := new C; P(@G); P(@o.M); P((@o.M));`, "3\n2\n2\n"},
+		{"routine address ranks before boxing", routines + `procedure P(v: Variant); overload; begin PrintLn('variant'); end;
+procedure P(var f: TFunc); overload; begin PrintLn(f(1)); end;
+var o := new C; P(@o.M);`, "2\n"},
+		{"method pointer variable keeps its own type", routines + `procedure P(v: Variant); overload; begin PrintLn('variant'); end;
+procedure P(var f: TFunc); overload; begin PrintLn('var'); end;
+var o := new C; var m := @o.M; P(m);`, "variant\n"},
+		{"routine address in member overloads", routines + `type D = class(C)
+  constructor Create(s: String); overload; begin PrintLn('string'); end;
+  constructor Create(var f: TFunc); overload; begin PrintLn(f(10)); end;
+  procedure P(s: String); overload; begin PrintLn('string'); end;
+  procedure P(var f: TFunc); overload; begin PrintLn(f(20)); end;
+  class procedure S(s: String); overload; begin PrintLn('string'); end;
+  class procedure S(var f: TFunc); overload; begin PrintLn(f(30)); end;
+  procedure Run; begin P(@M); S(@M); end;
+end;
+type H = helper for Integer
+  procedure P(s: String); overload; begin PrintLn('string'); end;
+  procedure P(var f: TFunc); overload; begin PrintLn(f(40)); end;
+end;
+type R = record
+  x: Integer;
+  procedure P(s: String); overload; begin PrintLn('string'); end;
+  procedure P(var f: TFunc); overload; begin PrintLn(f(50)); end;
+end;
+var o := new C;
+var d := new D(@o.M); d := D.Create(@o.M);
+d.P(@o.M); D.S(@o.M); d.Run;
+var n := 1; n.P(@o.M);
+var r1: R; r1.P(@o.M);`, "11\n11\n21\n31\n21\n31\n41\n51\n"},
 		{"var overload excluded by another argument", classes + `procedure P(var x: Base; s: String); overload; begin PrintLn('var base'); end;
 procedure P(x: Base; i: Integer); overload; begin PrintLn('base'); end;
 procedure P(x: Child; i: Integer); overload; begin PrintLn('child'); end;
