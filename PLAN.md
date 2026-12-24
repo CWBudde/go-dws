@@ -461,13 +461,10 @@ Node integration suite from 10.7 against that binary using the matching Go runti
   Test 1,793/1,795, 441/443, perfect scores, a single loss in a large suite and zero scored
   tests. Reserve 100% for exact completion, show unscored categories distinctly and keep
   integer threshold checks unchanged. Verify generated status and CLI output agree.
-- [ ] 10.5 **P2 · Review skipped tests.** Inventory unconditional and parse-error skips in
-  `internal/interp/class_test.go`, `internal/interp/evaluator/index_assignment_test.go` and
-  `internal/interp/interface_reference_test.go`. Replace obsolete field-map and mock tests
-  with real scripts or link equivalent active coverage before removing duplicates. Cover
-  indexed, multi-index and default properties including errors. Parsing a required valid
-  reference script must fail the test on regression. Document genuinely optional inputs.
-
+- [x] 10.5 **P2 · Review skipped tests.** Real scripts cover the six class and
+  four property stubs. The interface harness requires successful parsing and
+  verifies silence for the five declaration scripts without output files.
+  [#496](https://github.com/CWBudde/go-dws/pull/496)
 - [ ] 10.11 **P2 · Verify skipped CLI array cases.** `TestArrayFunctions` skips
   Copy, Search, Reverse and Sort because `testdata/array_functions/` lacks the
   expected `.out` files. Verify the four outputs independently and require each

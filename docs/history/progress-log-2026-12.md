@@ -2080,3 +2080,22 @@ tests also cover empty suites, zero floors, missing keys and individual files.
 In an isolated checkout, registering and then retiring a new suite required
 an explicit update at each step. All three JSON files returned to their
 original bytes. The race suite passed and fixture failure lists stayed unchanged.
+
+## 2026-12-24 — Skipped interpreter tests (PLAN 10.5)
+
+[PR #496](https://github.com/CWBudde/go-dws/pull/496) replaces ten unconditional
+skips with real script coverage and removes both interface harness skips.
+
+| Former skips | Active tests |
+| --- | --- |
+| Field registration and inheritance | `TestClassMetadataPopulation`, `TestClassMetadataInheritance` |
+| Construction, initialization, field reads, writes and undefined fields | `TestObjectInstanceInitializeFields`, `TestFieldNotFound` |
+| Indexed, multi-index and default writes | `TestIndexedPropertyWrite`, `TestMultiIndexPropertyWrite`, `TestDefaultPropertyWrite` |
+| Invalid indexed assignments | `TestIndexedPropertyAssignmentErrors`, `TestIndexedPropertyAssignmentTypeErrors`, `TestIndexedPropertyReadOnlyError`, `TestIndexedPropertyWriteFieldBackedError` |
+| Empty corpus and parse failures | `TestInterfaceReferenceTests` |
+
+All 33 interface scripts passed. In an isolated test directory, a parse
+error, missing required output, unexpected declaration output and an empty
+directory each changed from exit 0 to exit 1. The [interface guide](../guide/interfaces-guide.md#compatibility)
+lists the five scripts that require silence. The race suite passed and
+neither fixture runner changed its failure list.
