@@ -3,7 +3,7 @@
 > **Generated file — do not edit by hand.**
 > Regenerate with `just fixture-update` (`FIXTURE_UPDATE_BASELINE=1 go test ./internal/interp -run TestDWScriptFixtures`).
 
-**Generated**: 2026-12-13
+**Generated**: 2026-12-24
 
 ## Overall
 
@@ -14,7 +14,7 @@
 | Passed | 1793 |
 | Failed | 221 |
 | Skipped (no applicable expectation) | 27 |
-| **Scored pass rate** | **89%** (1793/2014) |
+| **Scored pass rate** | **89.0%** (1793/2014) |
 
 ## Per-category
 
@@ -28,7 +28,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | AssociativeFail | 4 | 4 | 0 | 0 | 100% |
 | AssociativePass | 27 | 27 | 0 | 0 | 100% |
 | AttributesFail | 2 | 2 | 0 | 0 | 100% |
-| AutoFormat | 10 | 0 | 0 | 10 | 0% |
+| AutoFormat | 10 | 0 | 0 | 10 | N/A |
 | BigInteger | 16 | 0 | 16 | 0 | 0% |
 | BuildScripts | 51 | 49 | 0 | 2 | 100% |
 | COMConnector | 19 | 0 | 19 | 0 | 0% |
@@ -39,7 +39,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | DataBaseLib | 36 | 0 | 36 | 0 | 0% |
 | DelegateLib | 14 | 0 | 13 | 1 | 0% |
 | EncodingLib | 12 | 12 | 0 | 0 | 100% |
-| External | 1 | 0 | 0 | 1 | 0% |
+| External | 1 | 0 | 0 | 1 | N/A |
 | FailureScripts | 542 | 529 | 0 | 13 | 100% |
 | FunctionsByteBuffer | 19 | 19 | 0 | 0 | 100% |
 | FunctionsDebug | 3 | 3 | 0 | 0 | 100% |
@@ -79,7 +79,7 @@ See [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for e
 | PropertyExpressionsPass | 19 | 19 | 0 | 0 | 100% |
 | SetOfFail | 14 | 14 | 0 | 0 | 100% |
 | SetOfPass | 25 | 25 | 0 | 0 | 100% |
-| SimpleScripts | 443 | 441 | 2 | 0 | 100% |
+| SimpleScripts | 443 | 441 | 2 | 0 | 99.5% |
 | SystemInfoLib | 3 | 0 | 3 | 0 | 0% |
 | TabularLib | 16 | 0 | 16 | 0 | 0% |
 | TimeSeriesLib | 5 | 0 | 5 | 0 | 0% |

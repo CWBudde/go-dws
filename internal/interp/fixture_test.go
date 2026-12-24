@@ -891,10 +891,7 @@ func writeFixtureStatus(outcomes []categoryOutcome, totalPassed, totalFailed, to
 	fmt.Fprintf(&b, "**Generated**: %s\n\n", time.Now().UTC().Format("2006-01-02"))
 
 	scored := totalPassed + totalFailed
-	pct := 0.0
-	if scored > 0 {
-		pct = 100 * float64(totalPassed) / float64(scored)
-	}
+	pct := fixtureconfig.FormatPassRate(totalPassed, scored)
 	b.WriteString("## Overall\n\n")
 	b.WriteString("| Metric | Value |\n|---|---|\n")
 	fmt.Fprintf(&b, "| Categories | %d |\n", len(outcomes))
@@ -902,19 +899,15 @@ func writeFixtureStatus(outcomes []categoryOutcome, totalPassed, totalFailed, to
 	fmt.Fprintf(&b, "| Passed | %d |\n", totalPassed)
 	fmt.Fprintf(&b, "| Failed | %d |\n", totalFailed)
 	fmt.Fprintf(&b, "| Skipped (no applicable expectation) | %d |\n", totalSkipped)
-	fmt.Fprintf(&b, "| **Scored pass rate** | **%.0f%%** (%d/%d) |\n\n", pct, totalPassed, scored)
+	fmt.Fprintf(&b, "| **Scored pass rate** | **%s** (%d/%d) |\n\n", pct, totalPassed, scored)
 
 	b.WriteString("## Per-category\n\n")
 	b.WriteString("Pass% is over *scored* fixtures: a sibling `.txt`, or an empty expectation for output suites.\nSee [README.md](README.md#a-missing-txt-means-must-print-nothing-upstream) for exclusions.\n\n")
 	b.WriteString("| Category | Total | Pass | Fail | Skip | Pass% |\n")
 	b.WriteString("|---|---:|---:|---:|---:|---:|\n")
 	for _, o := range outcomes {
-		catScored := o.passed + o.failed
-		catPct := 0.0
-		if catScored > 0 {
-			catPct = 100 * float64(o.passed) / float64(catScored)
-		}
-		fmt.Fprintf(&b, "| %s | %d | %d | %d | %d | %.0f%% |\n",
+		catPct := fixtureconfig.FormatPassRate(o.passed, o.passed+o.failed)
+		fmt.Fprintf(&b, "| %s | %d | %d | %d | %d | %s |\n",
 			o.category.name, o.total, o.passed, o.failed, o.skipped, catPct)
 	}
 
