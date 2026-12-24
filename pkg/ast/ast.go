@@ -103,18 +103,13 @@ type Identifier struct {
 func (i *Identifier) expressionNode() {}
 func (i *Identifier) String() string  { return i.Value }
 
-// End returns the end position calculated from the identifier's Value length.
-// This override is necessary because the identifier's actual length may differ from
-// the token literal (e.g., in case-insensitive contexts).
+// End prefers the parsed span or physical token end. For synthesized
+// identifiers, use Value, which can differ from the token's literal.
 func (i *Identifier) End() token.Position {
-	if i.EndPos.Line != 0 {
-		return i.EndPos
+	if i.EndPos.IsValid() || i.Token.EndPos.IsValid() {
+		return i.BaseNode.End()
 	}
-	// Calculate end position from start + length of identifier
-	pos := i.Token.Pos
-	pos.Column += len(i.Value)
-	pos.Offset += len(i.Value)
-	return pos
+	return token.NewToken(token.IDENT, i.Value, i.Token.Pos).End()
 }
 
 // IntegerLiteral represents an integer literal value.

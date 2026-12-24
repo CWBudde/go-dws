@@ -226,3 +226,16 @@ func TestEmbeddedNUL(t *testing.T) {
 		})
 	}
 }
+
+func TestPhysicalTokenEnds_Peek(t *testing.T) {
+	const input = "'é'#10'it''s'  x"
+	l := New(input)
+	l.Peek(1)
+	tok := l.NextToken()
+	if tok.Literal != "é\nit's" || tok.Length() != 6 {
+		t.Fatalf("decoded literal %q, length %d", tok.Literal, tok.Length())
+	}
+	if end := tok.End(); end.Offset != len(input)-3 || end.Line != 1 || end.Column != 14 {
+		t.Errorf("End = %v at byte %d, want 1:14 at byte %d", end, end.Offset, len(input)-3)
+	}
+}

@@ -847,6 +847,19 @@ from bounds or elements parsed before the error. An error inside an expression
 is reported before the enclosing bound or range error, even when its displayed
 column is later.
 
+### Source spans in Go
+
+For a parsed identifier or string literal in the current source, use
+`source[node.Pos().Offset:node.End().Offset]` to get its original spelling.
+The offsets count bytes and the end is exclusive. Lines and columns start at
+one. Columns count Unicode code points, so `é` takes two bytes and one column.
+A multiline literal ends on the line containing its closing delimiter.
+
+For example, the source slice of `'it''s'` includes both delimiters and the
+doubled apostrophe. The decoded value is `it's`. Use `Token.End()` for the
+source boundary. `Token.Length()` counts runes in the decoded value.
+`Engine.Parse` can still return a partial tree with a syntax error.
+
 ### Unexpected NUL byte
 
 A raw zero byte in the source stops compilation at that character. For example,

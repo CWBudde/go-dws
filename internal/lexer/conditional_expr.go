@@ -17,6 +17,7 @@ func (l *Lexer) evalIfExpression(content string, start Position) bool {
 	scanner.NextToken() // IF
 	for tok := scanner.NextToken(); tok.Type != EOF; tok = scanner.NextToken() {
 		tok.Pos = directiveTokenPosition(tok.Pos, start)
+		tok.EndPos = directiveTokenPosition(tok.EndPos, start)
 		expr.tokens = append(expr.tokens, tok)
 	}
 	if errs := scanner.Errors(); len(errs) != 0 {

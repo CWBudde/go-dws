@@ -362,3 +362,63 @@ func TestParse_EmbeddedNUL(t *testing.T) {
 		t.Fatalf("legal escape rejected: %v", err)
 	}
 }
+
+func TestParse_PhysicalTokenEnds(t *testing.T) {
+	engine, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name, source, raw, value string
+		line, column             int
+		wantError                bool
+	}{
+		{"ASCII", "PrintLn(x);", "x", "x", 1, 10, false},
+		{"identifier", "PrintLn(é);", "é", "é", 1, 10, false},
+		{"declaration", "var é := 1;", "é", "é", 1, 6, false},
+		{"nested owner", "procedure TOuter.TInner.PrintMe; begin end;", "TOuter.TInner", "TOuter.TInner", 1, 24, false},
+		{"generic owner", "procedure TTest<T>.PrintMe; begin end;", "TTest", "TTest", 1, 16, false},
+		{"escaped declaration", "var &begin := 1;", "&begin", "begin", 1, 11, false},
+		{"quoted", "PrintLn('abc');", "'abc'", "abc", 1, 14, false},
+		{"doubled quote", "PrintLn('it''s');", "'it''s'", "it's", 1, 16, false},
+		{"LF", "PrintLn(\"a\né\");", "\"a\né\"", "a\né", 2, 3, false},
+		{"CRLF", "PrintLn(\"a\r\né\");", "\"a\r\né\"", "a\r\né", 2, 3, false},
+		{"dedented", "PrintLn('''\n  a\n  ''');", "'''\n  a\n  '''", "a", 3, 6, false},
+		{"partial AST", "PrintLn('abc'); var b := ;", "'abc'", "abc", 1, 14, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tree, err := engine.Parse(tt.source)
+			if tree == nil || (err != nil) != tt.wantError {
+				t.Fatalf("Parse returned nil tree %t, error %v", tree == nil, err)
+			}
+			found := false
+			ast.Inspect(tree, func(n ast.Node) bool {
+				var value string
+				switch node := n.(type) {
+				case *ast.Identifier:
+					value = node.Value
+				case *ast.StringLiteral:
+					value = node.Value
+				default:
+					return true
+				}
+				if value != tt.value {
+					return true
+				}
+				found = true
+				start, end := n.Pos(), n.End()
+				if got := tt.source[start.Offset:end.Offset]; got != tt.raw {
+					t.Errorf("source[%d:%d] = %q, want %q", start.Offset, end.Offset, got, tt.raw)
+				}
+				if end.Line != tt.line || end.Column != tt.column {
+					t.Errorf("End = %v, want %d:%d", end, tt.line, tt.column)
+				}
+				return true
+			})
+			if !found {
+				t.Fatalf("missing node with value %q", tt.value)
+			}
+		})
+	}
+}
