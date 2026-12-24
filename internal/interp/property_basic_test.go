@@ -7,6 +7,7 @@ import (
 
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/internal/parser"
+	"github.com/cwbudde/go-dws/internal/semantic"
 )
 
 // ============================================================================
@@ -934,10 +935,65 @@ arr.Items[0] := 'test';
 		t.Fatalf("expected error for field-backed indexed property write, got %v", result)
 	}
 
-	errorMsg := result.(*ErrorValue).Message
-	// Check that the error message indicates indexed properties require a setter method
-	if !strings.Contains(errorMsg, "indexed property") && !strings.Contains(errorMsg, "setter method") {
-		t.Errorf("expected error about indexed property requiring setter method, got '%s'", errorMsg)
+	const want = "indexed property 'Items' setter method 'FData' not found [line: 9, column: 14]"
+	if got := result.(*ErrorValue).Message; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// Exercise the evaluator's assignment errors directly, including those a
+// semantic check would normally catch before the setter is reached.
+func TestIndexedPropertyAssignmentErrors(t *testing.T) {
+	const decl = `
+		type TGrid = class
+			FSize: Integer;
+			function GetRow(i: Integer): Integer; begin Result := i; end;
+			function GetCell(x, y: Integer): Integer; begin Result := x + y; end;
+			property Size: Integer read FSize write FSize;
+			property Cells[x, y: Integer]: Integer read GetCell;
+			property Rows[i: Integer]: Integer read GetRow; default;
+		end;
+		var grid := TGrid.Create();
+	`
+	for _, tt := range []struct {
+		name, assignment, want string
+	}{
+		{"unknown member", "grid.Missing[0] := 1;", "field 'Missing' not found"},
+		{"scalar property", "grid.Size[0] := 1;", "is not an indexed property"},
+		{"read-only multi-index", "grid.Cells[1, 2] := 3;", "read-only"},
+		{"read-only default", "grid[0] := 1;", "read-only"},
+		{"no default", "var obj := TObject.Create(); obj[0] := 1;", "has no default indexed property"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			result := runScript(t, New(nil), decl+tt.assignment)
+			if !isError(result) || !strings.Contains(result.String(), tt.want) {
+				t.Fatalf("got %v, want error containing %q", result, tt.want)
+			}
+		})
+	}
+}
+
+func TestIndexedPropertyAssignmentTypeErrors(t *testing.T) {
+	const decl = `
+		type TGrid = class
+			procedure SetCell(x, y, value: Integer); begin end;
+			property Cells[x, y: Integer]: Integer write SetCell;
+		end;
+		var grid := TGrid.Create();
+	`
+	for _, tt := range []struct {
+		name, assignment, want string
+	}{
+		{"second index", "grid.Cells[1, 'bad'] := 3;", `Array index expected "Integer" but got "String"`},
+		{"assigned value", "grid.Cells[1, 2] := 'bad';", `Cannot assign "String" to "Integer"`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			program := parseProgram(t, decl+tt.assignment)
+			err := semantic.NewAnalyzer().Analyze(program)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("got %v, want error containing %q", err, tt.want)
+			}
+		})
 	}
 }
 
