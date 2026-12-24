@@ -347,7 +347,6 @@ panic(42)                             // → EHost: panic: 42
 - No support for Go channels (use callbacks or polling)
 - No support for Go interfaces (use concrete types)
 - No support for Go generics (use `interface{}` or specific types)
-- Variadic functions not directly supported (use slices)
 
 ## See Also
 
