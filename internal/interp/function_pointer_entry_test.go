@@ -2,6 +2,7 @@ package interp
 
 import (
 	"bytes"
+	"reflect"
 	"testing"
 
 	"github.com/cwbudde/go-dws/internal/builtins"
@@ -17,7 +18,7 @@ func TestFunctionPointerEntry_Builtin(t *testing.T) {
 	if isError(result) {
 		t.Fatalf("direct call: %s", result.String())
 	}
-	_, err := engine.callDWScriptFunction(pointer, []any{"callback"})
+	_, err := engine.callDWScriptFunction(pointer, []reflect.Value{reflect.ValueOf("callback")}, nil)
 	if err != nil {
 		t.Fatalf("host callback: %v", err)
 	}
@@ -59,7 +60,7 @@ func TestFunctionPointerEntry_CapturedClosure(t *testing.T) {
 		t.Fatalf("callback type = %T", value)
 	}
 	for _, want := range []int64{42, 44} {
-		got, err := engine.callDWScriptFunction(pointer, []any{int64(2)})
+		got, err := engine.callDWScriptFunction(pointer, []reflect.Value{reflect.ValueOf(int64(2))}, reflect.TypeFor[int64]())
 		if err != nil {
 			t.Fatalf("callback: %v", err)
 		}

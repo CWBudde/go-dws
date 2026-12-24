@@ -39,6 +39,22 @@ func arrayLiteralExpectedElementCount(arrayType *types.ArrayType) int {
 // - Record literals
 // - Set literals
 
+// A dynamic host map supplies type context for anonymous records even
+// inside heterogeneous arrays. Keep that context local to map literals so
+// ordinary Variant expressions retain their usual inference rules.
+var dynamicMapArray = types.NewDynamicArrayType(types.VARIANT)
+
+func dynamicMapValueType(expr ast.Expression) types.Type {
+	switch expr.(type) {
+	case *ast.RecordLiteralExpression:
+		return &types.RecordType{MapElement: types.VARIANT}
+	case *ast.ArrayLiteralExpression, *ast.SetLiteral:
+		return dynamicMapArray
+	default:
+		return types.VARIANT
+	}
+}
+
 // analyzeArrayLiteral analyzes an array literal expression.
 // Type inference, element validation, numeric promotion.
 func (a *Analyzer) analyzeArrayLiteral(lit *ast.ArrayLiteralExpression, expectedType types.Type) (resolvedType types.Type) {
@@ -96,7 +112,9 @@ func (a *Analyzer) analyzeArrayLiteral(lit *ast.ArrayLiteralExpression, expected
 
 	for idx, elem := range lit.Elements {
 		var elementExpected types.Type
-		if expectedArrayType != nil {
+		if expectedArrayType == dynamicMapArray {
+			elementExpected = dynamicMapValueType(elem)
+		} else if expectedArrayType != nil {
 			elementExpected = expectedArrayType.ElementType
 		}
 
@@ -457,7 +475,11 @@ func (a *Analyzer) analyzeRecordLiteral(lit *ast.RecordLiteralExpression, expect
 		}
 
 		// Type-check the field value
-		actualType := a.analyzeExpressionWithExpectedType(field.Value, expectedFieldType)
+		context := expectedFieldType
+		if recordType.MapElement == types.VARIANT {
+			context = dynamicMapValueType(field.Value)
+		}
+		actualType := a.analyzeExpressionWithExpectedType(field.Value, context)
 		if actualType == nil {
 			continue
 		}
