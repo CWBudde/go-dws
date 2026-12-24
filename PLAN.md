@@ -350,11 +350,10 @@ Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./p
 
 ### Typed host calls
 
-- [ ] 8.4 **P1 · Resolve registered functions during compilation.** Pass registered signatures
-  from `pkg/dwscript` into `internal/frontend` and semantic lookup. A default engine registering
-  `HostFn() int64` must compile and print 123 without disabling type checking. Cover methods,
-  case-insensitive lookup, wrong arity, argument and return types, writable parameters from
-  6.1 and variadics. Invalid calls must fail before invoking Go. Update `docs/guide/ffi-guide.md`.
+- [x] 8.4 **P1 · Resolve registered functions during compilation.** Checked scripts and units
+  resolve case-insensitive Go calls, methods, callbacks, typed maps, writable parameters
+  and variadics. Before execution, `Run` rejects missing or incompatible bindings and
+  accepts compatible engines. [#503](https://github.com/CWBudde/go-dws/pull/503)
 - [ ] 8.5 **P1 · Marshal exact Go types.** Align registration in `pkg/dwscript/ffi.go` with
   `internal/interp/marshal.go`. Pass 5 to a parameter declared `type Units int64` and verify
   the exact Go type and returned value. Test named primitives, slices, map values, pointers,
