@@ -1964,3 +1964,18 @@ unchanged. Tests also cover UTF-8 byte order marks, CRLF, inline comments,
 nested conditionals, preview modes and rejected writes. The phase checks,
 race suite, vet and changed-code lint passed. Both fixture runners retained
 the same failing names as the base of the stack.
+
+## 2026-12-24 — Expression grouping in formatted code (PLAN 7.8)
+
+[PR #487](https://github.com/CWBudde/go-dws/pull/487) keeps the parsed spelling
+of infix negation. All three printer styles previously turned `1 not in [0,2]`
+into `not 1 in [0,2]`, changing True to False. The CLI now accepts checked
+writes of the original expression with leading and inline comments intact.
+
+`TestExpressionGrouping` exercises both parsed and constructed trees. Right-nested
+subtraction and division previously yielded 3 and 4 instead of 5 and 16.
+The printer now adds the required parentheses and keeps explicit groups.
+Review added coverage for trailing conditional expressions, qualified comparisons
+and ambiguous identifier operands in `TestIsComparisonGrouping`. The tests run
+each expression and check the second print. Phase checks and the race suite
+passed. Both fixture runners retained the same failing names.

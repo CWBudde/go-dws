@@ -887,6 +887,12 @@ back. It then checks the entire token sequence, including inactive code, and
 reparses the result. These checks also apply to previews of files with comments
 or directives. If a check fails, edit the file manually.
 
+All three styles keep `1 not in [0,2]` as an infix comparison. Moving `not`
+before `1` would negate the integer and change the result from `True` to
+`False`. A comment between `not` and `in` stays in place. Explicit parentheses
+survive formatting, and the printer adds them when needed for a constructed
+expression such as `8 - (4 - 1)`.
+
 Expression includes can depend on their location. For example, formatting
 `var i:=1;PrintLn({$I %LINE%});` could move the call to a different line.
 Both preview and write mode refuse expression includes, even in inactive branches.

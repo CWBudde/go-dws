@@ -307,7 +307,7 @@ func TestPrintIfExpression(t *testing.T) {
 					Value: 0,
 				},
 			},
-			expected: "iftruethen1else0",
+			expected: "if true then 1 else 0",
 		},
 		{
 			name: "if expression without alternative",
@@ -328,7 +328,7 @@ func TestPrintIfExpression(t *testing.T) {
 					Value: 42,
 				},
 			},
-			expected: "iftruethen42",
+			expected: "if true then 42",
 		},
 	}
 

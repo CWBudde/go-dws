@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/cwbudde/go-dws/internal/parser"
 	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/ident"
 	"github.com/cwbudde/go-dws/pkg/token"
 )
 
@@ -14,22 +16,52 @@ import (
 // Expression printing methods
 // ============================================================================
 
+func (p *Printer) printOperand(node ast.Node, grouped bool) {
+	if grouped {
+		p.write("(")
+		p.printDWScript(node)
+		p.write(")")
+		return
+	}
+	p.printDWScript(node)
+}
+
 func (p *Printer) printBinaryExpression(be *ast.BinaryExpression) {
-	p.printDWScript(be.Left)
-	// Always add spaces around binary operators, even in compact mode
-	p.buf.WriteByte(' ')
-	p.write(be.Operator)
-	p.buf.WriteByte(' ')
-	p.printDWScript(be.Right)
+	p.printInfix(be.Left, be.Operator, be.Right)
+}
+
+func (p *Printer) printInfix(left ast.Expression, op string, right ast.Node) {
+	prec := binaryPrecedence(op)
+	p.printOperand(left, expressionPrecedence(left) < prec || endsInConditional(left))
+	p.requiredSpace()
+	p.write(op)
+	p.requiredSpace()
+
+	// Infix operators associate left, so an equal-precedence right operand
+	// needs parentheses. The parser reads narrower value operands for two
+	// type operators (see expressions_typecheck.go).
+	groupValue := false
+	switch ident.Normalize(op) {
+	case "is", "not is":
+		groupValue = ambiguousIsValue(right)
+	case "as", "not as":
+		prec = parser.PRODUCT
+	case "implements":
+		prec = parser.LESSGREATER
+	}
+	p.printOperand(right, groupValue || expressionPrecedence(right) <= prec)
 }
 
 func (p *Printer) printUnaryExpression(ue *ast.UnaryExpression) {
+	if left, op, right := infixNot(ue); op != "" {
+		p.printInfix(left, op, right)
+		return
+	}
 	p.write(ue.Operator)
-	// Add space for keyword operators (required for parsing)
-	if ue.Operator == "not" {
+	if ident.Equal(ue.Operator, "not") {
 		p.requiredSpace()
 	}
-	p.printDWScript(ue.Right)
+	p.printOperand(ue.Right, expressionPrecedence(ue.Right) < parser.PREFIX)
 }
 
 func (p *Printer) printRangeExpression(re *ast.RangeExpression) {
@@ -38,8 +70,13 @@ func (p *Printer) printRangeExpression(re *ast.RangeExpression) {
 	p.printDWScript(re.RangeEnd)
 }
 
+// Calls, indexes and member accesses chain left to right.
+func (p *Printer) printReceiver(expr ast.Expression) {
+	p.printOperand(expr, expressionPrecedence(expr) < parser.CALL || endsInConditional(expr))
+}
+
 func (p *Printer) printCallExpression(ce *ast.CallExpression) {
-	p.printDWScript(ce.Function)
+	p.printReceiver(ce.Function)
 	p.write("(")
 	for i, arg := range ce.Arguments {
 		p.printDWScript(arg)
@@ -114,13 +151,13 @@ func (p *Printer) printNewExpression(ne *ast.NewExpression) {
 }
 
 func (p *Printer) printMemberAccessExpression(mae *ast.MemberAccessExpression) {
-	p.printDWScript(mae.Object)
+	p.printReceiver(mae.Object)
 	p.write(".")
 	p.printDWScript(mae.Member)
 }
 
 func (p *Printer) printMethodCallExpression(mce *ast.MethodCallExpression) {
-	p.printDWScript(mce.Object)
+	p.printReceiver(mce.Object)
 	p.write(".")
 	p.printDWScript(mce.Method)
 	p.write("(")
@@ -135,35 +172,15 @@ func (p *Printer) printMethodCallExpression(mce *ast.MethodCallExpression) {
 }
 
 func (p *Printer) printIsExpression(ie *ast.IsExpression) {
-	p.printDWScript(ie.Left)
-	p.space()
-	p.write("is")
-	p.space()
-	if ie.TargetType != nil {
-		p.printDWScript(ie.TargetType)
-	} else if ie.Right != nil {
-		p.printDWScript(ie.Right)
-	}
+	p.printInfix(ie.Left, "is", comparisonTarget(ie.TargetType, ie.Right))
 }
 
 func (p *Printer) printAsExpression(ae *ast.AsExpression) {
-	p.printDWScript(ae.Left)
-	p.space()
-	p.write("as")
-	p.space()
-	p.printDWScript(ae.TargetType)
+	p.printInfix(ae.Left, "as", comparisonTarget(ae.TargetType, ae.Right))
 }
 
 func (p *Printer) printImplementsExpression(ie *ast.ImplementsExpression) {
-	p.printDWScript(ie.Left)
-	p.space()
-	p.write("implements")
-	p.space()
-	if ie.TargetType != nil {
-		p.printDWScript(ie.TargetType)
-	} else {
-		p.printDWScript(ie.Right)
-	}
+	p.printInfix(ie.Left, "implements", comparisonTarget(ie.TargetType, ie.Right))
 }
 
 func (p *Printer) printRecordLiteral(rl *ast.RecordLiteralExpression) {
@@ -395,16 +412,16 @@ func (p *Printer) printIfStatement(is *ast.IfStatement) {
 
 func (p *Printer) printIfExpression(ie *ast.IfExpression) {
 	p.write("if")
-	p.space()
+	p.requiredSpace()
 	p.printDWScript(ie.Condition)
-	p.space()
+	p.requiredSpace()
 	p.write("then")
-	p.space()
+	p.requiredSpace()
 	p.printDWScript(ie.Consequence)
 	if ie.Alternative != nil {
-		p.space()
+		p.requiredSpace()
 		p.write("else")
-		p.space()
+		p.requiredSpace()
 		p.printDWScript(ie.Alternative)
 	}
 }
