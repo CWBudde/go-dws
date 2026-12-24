@@ -1874,11 +1874,13 @@ and `SimpleScripts/for_in_str2` failed in scope. No fixture baseline changed.
 - **7.3** `TestRun_IndependentIncludeDiagnostics` previously printed 999 because
   a warning suppressed a matching error in another file. Both messages now
   survive and compilation fails. Tests cover repeated nested includes and
-  parser rewinds across a warning.
+  parser rewinds across a warning or a missing include.
 - **7.4** `TestRun_ConditionalConstants` reproduced the wrong branch for `1+1`,
   signs, separators, precedence and references to earlier constants. The
   lexer evaluates complete declarations and active conditions with the same
   expression evaluator. The parser and lexer share integer literal decoding.
+  `not` binds to a single term, as in DWScript, and a `deprecated` suffix is
+  excluded from the value.
 - **7.5** `TestRun_EmbeddedNUL` previously printed the first statement and exited
   successfully. Run and compile-only now report the raw byte at line 1, column 12.
   Public Parse, Compile and formatter tests cover rejection, partial trees,

@@ -261,6 +261,8 @@ func TestRun_ConditionalConstants(t *testing.T) {
 		{"const A = 4; N = (a+2)*3 div 2 mod 5;", "N <> 4", "4\n"},
 		{"const N: Integer = $10 + %11;", "N <> 19", "19\n"},
 		{"const N = 5;", "N <> 5", "5\n"},
+		{"const N = 2;", "not N = 1", "2\n"},
+		{"const N = 1 deprecated;", "N <> 1", "1\n"},
 	} {
 		t.Run(tt.declaration, func(t *testing.T) {
 			source := tt.declaration + " {$IF " + tt.condition + "}PrintLn(999);{$ELSE}PrintLn(N);{$ENDIF}"

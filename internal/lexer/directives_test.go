@@ -991,6 +991,16 @@ func TestConditionalConstantExpressions(t *testing.T) {
 		"const N = 1_000; {$IF N = 1_000}",
 		"const A = -2; B = +A * 3; {$IF b = -6}",
 		"const N = 5; {$IF N + 1 = 2 * 3}",
+		"const B = not False > True; {$IF B = False}",
+		"const B = not True >= False; {$IF B}",
+		"const B = not 1 = 2; {$IF B = False}",
+		"const B = not (1 = 2); {$IF B}",
+		"const N = not 5; {$IF N = -6}",
+		"const N = 1; {$IF not N = -2}",
+		"const N = 2; {$IF (not N = 1) = False}",
+		"{$IF not Defined(MISSING) and not False}",
+		"const N = 1 deprecated; {$IF N = 1}",
+		"const N: Integer = 1 + 1 deprecated 'use M'; M = N; {$IF M = 2}",
 		"const N = 1 / 2; {$IF Declared(N)}",
 		"const N = 1 / 2; {$IF False}{$IF N = 1}bad{$ENDIF}{$ENDIF}{$IF True}",
 	} {
@@ -1018,6 +1028,8 @@ func TestConditionalConstantRejectsPartialValues(t *testing.T) {
 		"const N = 1; {$IF N = 1 @}",
 		"const N = 1; {$IF N = 1 +}",
 		"const N = 1; {$IF N = 1 2}",
+		"const N = 1 deprecated 2; {$IF N = 1}",
+		"const N = 1; {$IF N = 1 deprecated}",
 	} {
 		t.Run(source, func(t *testing.T) {
 			l := New(source + "yes{$ELSE}no{$ENDIF}")

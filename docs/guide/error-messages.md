@@ -1473,7 +1473,8 @@ first inclusion used `{$INCLUDE}`. A spelling that differs only in case
 warns at the directive name. Ordinary includes can repeat. Each inclusion
 can emit its own diagnostics. A warning and an error with the same text and
 position in separate includes both appear, and the error prevents execution.
-Parser lookahead and backtracking report each occurrence only once.
+Parser lookahead and backtracking report each occurrence only once, including
+a missing include file.
 
 Invalid conditional directives retain earlier diagnostics. The check for
 an unclosed conditional runs after the body and before missing implementations.
@@ -1523,7 +1524,9 @@ const N = 1 + 1;
 
 The evaluator supports integer literals with separators, unary signs, parentheses,
 `+`, `-`, `*`, `div`, `mod`, comparisons and Boolean conditions. It applies
-multiplication and integer division before addition and subtraction. Unsupported
+multiplication and integer division before addition and subtraction. `not` binds to
+the next term only, so `not N = 1` means `(not N) = 1`. Write `not (N = 1)` to negate
+the comparison. A `deprecated` suffix on a constant does not affect its value. Unsupported
 constant values such as `1 / 2` produce `Constant expression expected` at the
 reference in an active condition. An unused declaration or an inactive branch
 does not trigger this check. Conditional expression parsing has a recursion

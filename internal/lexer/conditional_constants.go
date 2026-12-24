@@ -62,6 +62,19 @@ func (l *Lexer) trackConst(tok Token) {
 	}
 	// Leave unsupported declarations available to Declared. Report an
 	// error only when an active condition actually needs their value.
-	expr := conditionalExpr{lexer: l, tokens: decl[assign+1:]}
+	expr := conditionalExpr{lexer: l, tokens: trimDeprecated(decl[assign+1:])}
 	c.values[ident.Normalize(decl[0].Literal)] = expr.evaluate()
+}
+
+// trimDeprecated drops the optional `deprecated ['message']` suffix, which
+// follows the value of a constant declaration but is not part of it.
+func trimDeprecated(value []Token) []Token {
+	n := len(value)
+	if n > 1 && value[n-1].Type == STRING && value[n-2].Type == DEPRECATED {
+		return value[:n-2]
+	}
+	if n > 0 && value[n-1].Type == DEPRECATED {
+		return value[:n-1]
+	}
+	return value
 }

@@ -132,10 +132,14 @@ func (e *conditionalExpr) primary(depth int) ifValue {
 			return v
 		}
 	case NOT:
-		// As in the original $IF evaluator, NOT binds to the comparison.
-		v := e.parse(3, depth+1)
-		if v.kind == ifValBool {
+		// NOT binds to a single term, as in the parser and DWScript's ReadNotTerm.
+		v := e.parse(7, depth+1)
+		switch v.kind {
+		case ifValBool:
 			v.boolVal = !v.boolVal
+			return v
+		case ifValInt:
+			v.intVal = ^v.intVal
 			return v
 		}
 	}
