@@ -2099,3 +2099,16 @@ error, missing required output, unexpected declaration output and an empty
 directory each changed from exit 0 to exit 1. The [interface guide](../guide/interfaces-guide.md#compatibility)
 lists the five scripts that require silence. The race suite passed and
 neither fixture runner changed its failure list.
+
+## 2026-12-24 — Fixture score display (PLAN 10.4)
+
+[PR #497](https://github.com/CWBudde/go-dws/pull/497) fixes two rounded
+100% results. The in-scope report now shows 99.9% for 1,793/1,795 and
+SimpleScripts shows 99.5% for 441/443. AutoFormat and External show N/A.
+Only complete scores display 100%.
+
+`TestFormatPassRate` covers the rounding boundary, including one loss in
+10,000. `TestPrintReport_ScoredPassRates` and `TestWriteFixtureStatus_ScoredPassRates`
+exercise both renderers. The full CLI and generated page agree across 61
+categories and on 89.0% overall (1,793/2,014). The integer checks and all
+three JSON baselines are unchanged. The race suite passed.

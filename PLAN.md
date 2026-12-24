@@ -456,11 +456,10 @@ Node integration suite from 10.7 against that binary using the matching Go runti
   including failures and skips. Missing suites stay selectable. New suites and
   intentional removals require [explicit registration](testdata/fixtures/README.md#registering-a-suite-or-changing-coverage).
   [#495](https://github.com/CWBudde/go-dws/pull/495)
-- [ ] 10.4 **P3 · Report honest percentages.** In `cmd/fixture-report/main.go` and
-  `internal/interp/fixture_test.go`, share the display rule for category and total scores.
-  Test 1,793/1,795, 441/443, perfect scores, a single loss in a large suite and zero scored
-  tests. Reserve 100% for exact completion, show unscored categories distinctly and keep
-  integer threshold checks unchanged. Verify generated status and CLI output agree.
+- [x] 10.4 **P3 · Report honest percentages.** The CLI and generated status
+  share one decimal place for partial scores, reserve 100% for exact completion
+  and show N/A for unscored suites. All 61 rows and the total agree.
+  [#497](https://github.com/CWBudde/go-dws/pull/497)
 - [x] 10.5 **P2 · Review skipped tests.** Real scripts cover the six class and
   four property stubs. The interface harness requires successful parsing and
   verifies silence for the five declaration scripts without output files.
