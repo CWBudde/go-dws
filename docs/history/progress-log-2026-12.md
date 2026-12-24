@@ -1835,6 +1835,21 @@ names. The Go harness passed 1,793 of 2,014 scored cases overall. The in-scope C
 passed 1,793 of 1,795, with only `SimpleScripts/for_in_str` and `for_in_str2` failing.
 No baseline changed.
 
+## 2026-12-24 — WASM program ownership (PLAN 9.1)
+
+In `build/wasm/smoke-programs.mjs`, A compiled a script that prints 42 and B
+one that prints 10. The first program in each instance had the same ID.
+Before [PR #490](https://github.com/CWBudde/go-dws/pull/490), passing A's
+handle to B executed B's script and wrote `/10` to a test filesystem.
+
+Each instance now checks the original JavaScript object before execution.
+The Node test covers copies, changed IDs, unknown IDs, throwing getters,
+malformed inputs and a disposed owner's handle. Invalid calls leave both
+filesystem writes and output callbacks empty. Both valid scripts still run.
+WASM unit tests used a minimal environment with `GOMAXPROCS=1`. Both smoke
+suites, the native race suite, vet and changed-code lint passed. Fixture
+failure lists were unchanged.
+
 ## 2026-12-24 — Critical type and generic fixes
 
 - **6.1** `TestWritableArgumentCompatibility` reproduced an Integer changing from
