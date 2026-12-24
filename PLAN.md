@@ -22,7 +22,7 @@ prints for the same fixture.
 ## 1. Shared backend groundwork
 
 - [x] 1.1 Decide the backend architecture and record it in `docs/decisions/compiler-backends.md`.
-  (2026-12-24) — [decided](docs/decisions/compiler-backends.md): one shared IR lowered from
+  (2026-12-24, [#477](https://github.com/CWBudde/go-dws/pull/477)) — [decided](docs/decisions/compiler-backends.md): one shared IR lowered from
   `frontend.Result` and `SemanticInfo`, no dependency on `internal/interp` or the bytecode VM.
   - A shared, target-neutral mid-level IR lowered from the analyzed AST (archived Stage 11.1)
     versus one AST walker per backend. Three backends favour the shared IR.
