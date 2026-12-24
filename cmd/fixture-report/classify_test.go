@@ -329,7 +329,7 @@ func TestPrintShapes_TopNAndFixtureNames(t *testing.T) {
 }
 
 func TestPrintShapes_DefaultTopNIsUnchanged(t *testing.T) {
-	// The default table is quoted by docs/ and by PLAN.md, so --shape-top's default
+	// The default table is quoted by docs/, so --shape-top's default
 	// has to reproduce it exactly.
 	tallies := make([]shapeTally, 0, shapeTopNDefault+5)
 	for i := 0; i < shapeTopNDefault+5; i++ {

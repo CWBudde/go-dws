@@ -433,7 +433,7 @@ func runScriptTest(t *testing.T, script, expectedOutput string) {
 }
 
 // ============================================================================
-// Class-hierarchy distance in overload resolution (PLAN.md §3.4)
+// Class-hierarchy distance in overload resolution
 // ============================================================================
 
 // TestOverload_ClassHierarchyDistance pins that an argument whose class is

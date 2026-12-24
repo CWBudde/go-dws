@@ -11,7 +11,7 @@ import (
 )
 
 // TestCompile_HelperDiagnostics pins the complete diagnostic output for helper
-// declarations and helper member access that DWScript rejects (PLAN.md §4, F5).
+// declarations and helper member access that DWScript rejects.
 // Each case mirrors a fixture in testdata/fixtures/HelpersFail; the expectation is
 // that fixture's `.txt` verbatim.
 func TestCompile_HelperDiagnostics(t *testing.T) {

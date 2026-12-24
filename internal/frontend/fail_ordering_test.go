@@ -8,7 +8,7 @@ import (
 )
 
 // TestCompile_DiagnosticsKeepSourceEmissionOrder pins the complete diagnostic output
-// for inputs whose only failure used to be ordering (PLAN.md §4, F1). Upstream compiles
+// for inputs whose only failure used to be ordering. Upstream compiles
 // in a single pass, so diagnostics come out in the order the compiler reached the code
 // that produced them. Two go-dws design choices break that order on the way out and
 // are repaired here:

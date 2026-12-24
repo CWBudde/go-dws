@@ -43,7 +43,7 @@ func fixtureExpectation(t *testing.T, name string) []string {
 }
 
 // TestCompile_DWScriptHints pins the complete diagnostic output of the fixtures that
-// carry the hints added for PLAN.md §4 / F1. The expectation is the fixture's `.txt`
+// carry DWScript's hints. The expectation is the fixture's `.txt`
 // verbatim: a hint that arrives with an extra diagnostic in tow is still a failure.
 func TestCompile_DWScriptHints(t *testing.T) {
 	fixtures := []string{

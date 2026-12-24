@@ -97,8 +97,8 @@ accessor while retaining their own index signature. Record property printing
 preserves class/default flags and index groups.
 
 This declaration support does not complete record index execution. Caller
-references, expression accessors, forwarding and receiver capture remain open
-in [PLAN.md](../../PLAN.md). Missing composite array element types and completed
+references, expression accessors, forwarding and receiver capture are
+[parked](../decisions/known-divergences.md#behaviour-without-a-fixture-that-demands-it). Missing composite array element types and completed
 property type failures in complete-inline/anonymous records also have separate
 recovery follow-ups; they are not covered by declaration acceptance.
 

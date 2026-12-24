@@ -375,4 +375,3 @@ Run tests with:
 
 - [Design by Contract (Wikipedia)](https://en.wikipedia.org/wiki/Design_by_contract)
 - [DWScript Language Reference](https://www.delphitools.info/dwscript/)
-- PLAN.md: Contract implementation tasks (lines 425-627)

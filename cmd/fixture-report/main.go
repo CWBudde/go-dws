@@ -17,10 +17,11 @@
 // each one is from passing, what kind of line differs, and which message shapes recur
 // across the suite — the measurement baselines.json cannot make, because it holds
 // pass-count floors and so cannot see a fixture swap one wrong line for another.
-// --in-scope drops the host-library categories excluded from every PLAN.md target.
+// --in-scope drops the host-library categories excluded from the compatibility target
+// (docs/decisions/v1-compatibility-target.md).
 // --shape-top caps each shape table (0 prints every shape) and --shape-fixtures names
-// the fixtures each shape blocks: together they print the message-shape worklist behind
-// PLAN.md §4/F8 rather than the ranked head of it.
+// the fixtures each shape blocks: together they print the whole message-shape worklist
+// rather than the ranked head of it.
 //
 // The CLI is run in harness mode with the same per-category hint level as
 // TestDWScriptFixtures: `run --dwscript-compatibility --diagnostics=plain --test-envelope --hints LEVEL` for
@@ -68,12 +69,13 @@ const timeoutSentinel = "__TIMEOUT__"
 // constant of the same name in internal/interp/fixture_test.go.
 const fixtureTimeZone = "Europe/Berlin"
 
-// outOfScopeCategories are the host-library suites excluded from every target in
-// PLAN.md, per docs/decisions/out-of-scope.md: they bind Windows COM, a database, a
+// outOfScopeCategories are the host-library suites excluded from the compatibility
+// target (docs/decisions/v1-compatibility-target.md), per docs/decisions/out-of-scope.md: they bind Windows COM, a database, a
 // filesystem, a GUI or Delphi RTTI, none of which a portable scripting engine
 // provides. They are counted in the headline pass rate — the honest denominator
 // includes everything upstream ships — but they are noise in any measurement meant
-// to direct work, which is what --in-scope is for. Keep in sync with PLAN.md §0.
+// to direct work, which is what --in-scope is for. Keep in sync with
+// docs/decisions/out-of-scope.md.
 var outOfScopeCategories = map[string]bool{
 	"BigInteger": true, "COMConnector": true, "COMConnectorFailure": true,
 	"ClassesLib": true, "CryptoLib": true, "DOMParser": true, "DataBaseLib": true,
@@ -268,7 +270,7 @@ func run() int {
 	category := flag.String("category", "", "only run this category")
 	listFails := flag.Bool("list-fails", false, "print failing fixture names")
 	classifyFails := flag.Bool("classify", false, "classify each failure by distance, kind and message shape")
-	inScope := flag.Bool("in-scope", false, "skip the host-library categories excluded from every PLAN.md target")
+	inScope := flag.Bool("in-scope", false, "skip the host-library categories excluded from the compatibility target")
 	shapeTop := flag.Int("shape-top", shapeTopNDefault, "with --classify, how many message shapes to rank (0 = all of them)")
 	shapeFixtures := flag.Bool("shape-fixtures", false, "with --classify, name the fixtures each message shape blocks")
 	timeoutSecs := flag.Int("timeout", 20, "per-fixture timeout in seconds")

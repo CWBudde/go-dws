@@ -254,8 +254,8 @@ These are NOT out of scope, just low priority currently:
 
 ### Delayed to Later Stages
 
-- **Generics**: ✅ shipped (monomorphization pass, `internal/generics`); remaining gaps tracked in `PLAN.md` §3
-- **Lambdas/Anonymous Methods**: ✅ shipped; remaining gaps tracked in `PLAN.md` §3
+- **Generics**: ✅ shipped (monomorphization pass, `internal/generics`); remaining gaps reopen on a failing fixture ([known divergences](known-divergences.md))
+- **Lambdas/Anonymous Methods**: ✅ shipped; remaining gaps reopen on a failing fixture
 - **LINQ**: still deferred (`Linq`, `LinqJSON` fixture categories at 0%)
 - **Delegates**: still deferred (`DelegateLib` at 0%)
 - **Attributes**: still deferred (`AttributesFail` at 0%)

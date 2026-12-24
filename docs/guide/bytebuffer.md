@@ -1,6 +1,6 @@
 # ByteBuffer
 
-**Status**: Implemented (PLAN.md §3.3, `FunctionsByteBuffer` 19/19)
+**Status**: Implemented (`FunctionsByteBuffer`; see the generated [fixture status](../../testdata/fixtures/TEST_STATUS.md))
 
 `ByteBuffer` is a built-in, resizable block of raw bytes with a read/write
 cursor. It is the type to reach for when a script has to build or pick apart a

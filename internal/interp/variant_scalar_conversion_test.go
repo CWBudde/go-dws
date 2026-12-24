@@ -2,7 +2,7 @@ package interp
 
 import "testing"
 
-// TestVariantToScalarAtDeclaredTypes covers PLAN.md E14: a Variant stored into
+// TestVariantToScalarAtDeclaredTypes: a Variant stored into
 // an Integer or Float location takes the destination's type, as DWScript's
 // VariantToInt64 does. Float-to-Integer rounds half to even (Delphi's Round).
 func TestVariantToScalarAtDeclaredTypes(t *testing.T) {

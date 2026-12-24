@@ -357,8 +357,6 @@ end);
 5. **BoolToStr not implemented** (Task 9.245)
    - Workaround: Use `if/then/else` to print booleans
 
-See `PLAN.md` tasks 9.239-9.245 for detailed information and workarounds.
-
 ## Implementation Status
 
 ### Completed Features
@@ -399,4 +397,4 @@ See `testdata/lambdas/` for comprehensive examples:
 ## See Also
 
 - **Built-in Functions**: `docs/guide/builtins.md`
-- **PLAN.md** §3 for open lambda items; `docs/history/progress-log-2026-07.md` for what was built
+- `docs/history/progress-log-2026-07.md` for what was built

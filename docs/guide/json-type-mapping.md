@@ -647,7 +647,7 @@ if JSONHasField(obj, 'a') then
 ### Related Documentation
 
 - **`docs/guide/variant.md`**: Variant type system and boxing/unboxing
-- **`PLAN.md`** §3: open JSON connector items; **`docs/history/progress-log-2026-07.md`**: what was built
+- **`docs/history/progress-log-2026-07.md`**: what was built
 - **`README.md`**: User-facing JSON examples
 
 ---

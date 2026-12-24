@@ -6,7 +6,7 @@ import (
 )
 
 // ============================================================================
-// Stack-frame positions (PLAN.md §3.3)
+// Stack-frame positions
 //
 // A frame is positioned at the *name token* of the thing being called, and a
 // method frame is class-qualified. The bottom frame's label is empty: its call

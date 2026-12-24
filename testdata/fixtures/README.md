@@ -238,6 +238,23 @@ The flag is independent of diagnostic formatting and hint level.
 - **Close work through the real path.** Write the failing test through the real compile/run path
   first, then fix, then ratchet with `just fixture-update`.
 
+Commands for measuring both runners and comparing failing names:
+
+```bash
+just fixture-report                                      # CLI ground truth (rebuilds bin/dwscript first)
+just fixture-report --in-scope --classify --list-fails   # distance-to-passing per failure
+just fixture-report --category SimpleScripts --list-fails
+go test -count=1 ./internal/interp -run TestDWScriptFixtures -v   # Go harness (what CI gates on)
+FIXTURE_LIST_FAILS=1 go test -count=1 ./internal/interp -run TestDWScriptFixtures -v
+just fixture-report --in-scope --classify --shape-fixtures --shape-top 0
+FIXTURE_LIST_FAILS=1 go test -count=12 ./internal/interp -run '^TestDWScriptFixtures$/^BuildScripts$' -v
+just fixture-report --category BuildScripts --list-fails # repeat and compare names
+just fixture-update                                      # regenerate TEST_STATUS.md, ratchet baselines
+```
+
+The target these numbers are measured against is in
+[`docs/decisions/v1-compatibility-target.md`](../../docs/decisions/v1-compatibility-target.md).
+
 ## Current Implementation Status
 
 See `TEST_STATUS.md` for detailed pass/fail counts per category and known issues.
@@ -293,7 +310,7 @@ When fixing failing tests:
 
 - Original DWScript: https://www.delphitools.info/dwscript/
 - DWScript Language Reference: https://www.delphitools.info/dwscript/language/
-- Project PLAN.md: See `../../PLAN.md` for implementation roadmap
+- Open work: [`../../PLAN.md`](../../PLAN.md)
 
 ## Expected-output variants that are not scored
 

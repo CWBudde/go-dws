@@ -1,6 +1,6 @@
 # Global Variables, Private Variables, and Global Queues
 
-**Status**: Implemented (PLAN.md §3.3)
+**Status**: Implemented
 **Fixtures**: `testdata/fixtures/FunctionsGlobalVars/` — see the generated [fixture status](../../testdata/fixtures/TEST_STATUS.md)
 **Source**: `internal/builtins/globalvars*.go`, `internal/builtins/privatevars*.go`
 

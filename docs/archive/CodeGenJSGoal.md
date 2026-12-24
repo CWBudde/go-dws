@@ -1,4 +1,4 @@
-> **⏸️ Parked backlog (archived 2026-09).** Gated on non-host fixture categories reaching ≥ 80% — see `PLAN.md` §5. Not maintained.
+> **Archived design input.** The compiler backends are open work in [`PLAN.md`](../../PLAN.md) groups 1–4; this file's task numbering is not used. Not maintained.
 
 # Implementing a JSCodeGen for DWScript in Go (go-dws)
 

@@ -8,7 +8,7 @@ import (
 )
 
 // TestCompile_DWScriptExpectedSentences pins the complete diagnostic output for inputs
-// where a delimiter, name, type or keyword is missing (PLAN.md §4, F3 + F8). DWScript
+// where a delimiter, name, type or keyword is missing. DWScript
 // words these as `"X" expected`, `Name expected`, `Type expected` or `DO expected`,
 // anchored at the token found instead of X — or, once the input has run out, at the
 // last token of the input. Each case mirrors a fixture; the expectation is the

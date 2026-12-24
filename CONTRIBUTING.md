@@ -5,7 +5,7 @@ Thank you for your interest in contributing to go-dws! This document provides gu
 ## Getting Started
 
 1. **Read the documentation**
-   - [PLAN.md](PLAN.md) - Detailed implementation roadmap
+   - [PLAN.md](PLAN.md) - Open work
    - [goal.md](goal.md) - High-level project goals
    - [README.md](README.md) - Project overview
 
@@ -24,7 +24,7 @@ Thank you for your interest in contributing to go-dws! This document provides gu
 
 ### 1. Choose a Task
 
-- Check the [PLAN.md](PLAN.md) for uncompleted tasks
+- Check [PLAN.md](PLAN.md) for open tasks and [docs/decisions/v1-compatibility-target.md](docs/decisions/v1-compatibility-target.md) for the acceptance rules
 - Look for issues labeled "good first issue" or "help wanted"
 - Coordinate with maintainers to avoid duplicate work
 
@@ -76,7 +76,7 @@ Add lexer support for hex literals
 - Add tests for various hex patterns
 - Update lexer documentation
 
-Relates to PLAN.md Stage 1 task 1.19
+Relates to PLAN.md 2.1
 ```
 
 ### 6. Submit a Pull Request

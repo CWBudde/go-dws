@@ -384,13 +384,14 @@ When implementing new stages/tasks:
 - Add comprehensive tests
 - Update CLI if applicable
 - Record what shipped in `docs/history/progress-log-<date>.md` and update the relevant `docs/guide/` page
-- Check the closed task in `PLAN.md`; remove the checklist once its whole subphase closes
+- Check the closed task in `PLAN.md`; remove the checklist once its whole group closes
 
-Before large refactors, update `PLAN.md` §2 with the affected items. When an item is closed by a passing fixture, record what shipped in `docs/history/progress-log-<date>.md` and check it in `PLAN.md` (with a link to the PR); checked tasks stay visible while their subphase is open and are deleted when the whole subphase closes; ratchet `testdata/fixtures/baselines.json` with `just fixture-update`.
+Before large refactors, add the affected items to `PLAN.md`. New work must meet the acceptance rules in `docs/decisions/v1-compatibility-target.md`. When an item is closed by a passing fixture, record what shipped in `docs/history/progress-log-<date>.md` and check it in `PLAN.md` (with a link to the PR); checked tasks stay visible while their group is open and are deleted when the whole group closes; ratchet `testdata/fixtures/baselines.json` with `just fixture-update`.
 
 ## Important Files
 
-- `PLAN.md`: Open work (open subphases keep their checked tasks for progress tracking), ordered by leverage (measurement, architecture, language, diagnostics)
+- `PLAN.md`: Open work only (open groups keep their checked tasks for progress tracking), ordered by what unblocks what
+- `docs/decisions/v1-compatibility-target.md`: The compatibility target, scope and acceptance rules for new work
 - `goal.md`: Detailed strategy and rationale for the port
 - `README.md`: User-facing documentation
 - `CONTRIBUTING.md`: Contribution guidelines

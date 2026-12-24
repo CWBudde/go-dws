@@ -52,10 +52,10 @@ Status figures are generated, never hand-edited:
 | [`architecture/interp-evaluator-boundary.md`](architecture/interp-evaluator-boundary.md) | The one-way import rule `interp` ↛ `evaluator` and its single exception |
 | [`architecture/audit-2026-09.md`](architecture/audit-2026-09.md) | Measured September 2026 architecture audit: sizes, dead code, import graph, type-system triplication, two compile pipelines, ranked refactoring candidates |
 | [`architecture/fail-suite-audit-2026-09.md`](architecture/fail-suite-audit-2026-09.md) | Measured audit of the `*Fail` suites: every `*Fail` fixture diffed against its expectation — distance-to-passing, message-shape inventories, the invented-vocabulary list, the one-line near-misses |
-| [`architecture/fail-shape-worklist-2026-09.md`](architecture/fail-shape-worklist-2026-09.md) | The whole tail of that audit's inventories: every `*Fail` message shape with the fixtures it blocks, and each spurious shape's emitting site, grouped by origin (`PLAN.md` Phase 1) |
+| [`architecture/fail-shape-worklist-2026-09.md`](architecture/fail-shape-worklist-2026-09.md) | The whole tail of that audit's inventories: every `*Fail` message shape with the fixtures it blocks, and each spurious shape's emitting site, grouped by origin |
 | [`architecture/pass-suite-audit-2026-09.md`](architecture/pass-suite-audit-2026-09.md) | Measured audit of the execution suites: the same for the suites that *run* a program — why 111 of 151 failures are one fault reported twice, and what the execution suites are actually missing |
 | [`architecture/execution-suite-triage-2026-09.md`](architecture/execution-suite-triage-2026-09.md) | E10a/E10b: remaining math and small execution-suite blockers, runner corrections, ownership and exclusions |
-| [`architecture/compile-stops.md`](architecture/compile-stops.md) | Compile stops: upstream's `AddCompilerStop` → `ECompileError` model, go-dws's five current stop mechanisms, the PLAN §2.1 target model and its invariants |
+| [`architecture/compile-stops.md`](architecture/compile-stops.md) | Compile stops: upstream's `AddCompilerStop` → `ECompileError` model, go-dws's five current stop mechanisms, the target model and its invariants |
 | [`architecture/implicit-self-resolution.md`](architecture/implicit-self-resolution.md) | How identifiers and implicit `Self` resolve inside methods |
 | [`architecture/token-cursor.md`](architecture/token-cursor.md) | Parser token-cursor design |
 | [`architecture/comment-preservation.md`](architecture/comment-preservation.md) | Lexer/AST comment and trivia preservation |
@@ -67,6 +67,7 @@ Status figures are generated, never hand-edited:
 
 | File | Decision |
 | --- | --- |
+| [`decisions/v1-compatibility-target.md`](decisions/v1-compatibility-target.md) | The v1.0 compatibility target, its scope, the acceptance rules for new work and what lies outside it |
 | [`decisions/out-of-scope.md`](decisions/out-of-scope.md) | What go-dws will not implement (COM, DB, graphics, file I/O, …); defines the excluded fixture categories |
 | [`decisions/known-divergences.md`](decisions/known-divergences.md) | Deliberate per-fixture divergences, measured-and-declined features and refactors, and what would reopen each |
 | [`decisions/string-encoding.md`](decisions/string-encoding.md) | UTF-8-native strings (intentional divergence from UTF-16 upstream) |
@@ -118,6 +119,6 @@ Status figures are generated, never hand-edited:
 - A doc in `guide/`, `architecture/`, or `decisions/` must describe the code as it is. If it stops
   being true, fix it or move it to `archive/` with a banner.
 - Completed work is written up once in `history/progress-log-<date>.md`. Keep its
-  checked task in `PLAN.md` while the subphase is open; remove the checklist when
-  the whole subphase closes. The completed 1.3 milestone remains as a checkpoint.
+  checked task in `PLAN.md` while the group is open; remove the checklist when
+  the whole group closes.
 - Do not hand-edit status numbers anywhere; link to the generated files instead.
