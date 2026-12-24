@@ -23,7 +23,10 @@ return err
 Script names are case-insensitive. Registering `HOSTFN` on the same engine
 would be a duplicate. Calling `HostFn(1)` or assigning `HostFn()` to a
 `String` fails during compilation, before the Go function runs.
-Use parentheses even when the host function takes no arguments.
+Use `PrintLn(HostFn())` even when the host function takes no arguments.
+The bare name in `PrintLn(HostFn)` requires a script declaration.
+To pass a registered function as a callback, use a
+[script wrapper](ffi.md#parameterless-calls-and-callbacks).
 
 Use different names for local variables and functions.
 For example, `var isEven := IsEven(4);` hides the registered function
