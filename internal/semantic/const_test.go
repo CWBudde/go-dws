@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"math"
 	"testing"
 )
 
@@ -75,6 +76,26 @@ func TestConstWithVariableReference(t *testing.T) {
 func TestConstWithHighFunction(t *testing.T) {
 	input := `const MAX = High(Integer);`
 	expectNoErrors(t, input)
+}
+
+func TestConstIntegerLimits(t *testing.T) {
+	a, err := analyzeSource(t, "const LowerBound = Low(Integer); const UpperBound = High(Integer);")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]int64{"LowerBound": math.MinInt64, "UpperBound": math.MaxInt64} {
+		sym, ok := a.symbols.Resolve(name)
+		if !ok {
+			t.Fatalf("missing constant %s", name)
+		}
+		got := sym.Value
+		if n, ok := got.(int); ok {
+			got = int64(n)
+		}
+		if got != want {
+			t.Errorf("%s = %T(%v), want %d", name, sym.Value, sym.Value, want)
+		}
+	}
 }
 
 func TestConstWithFloorFunction(t *testing.T) {

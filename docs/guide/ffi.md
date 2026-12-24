@@ -103,6 +103,30 @@ engine.RegisterFunction("AddUnit", func(n Units) Units { return n + 1 })
 PrintLn(AddUnit(5));  // 6
 ```
 
+### Integer ranges
+
+DWScript `Integer` is signed and 64 bits wide. When a value enters Go,
+the runtime checks it against the destination type, including named types.
+These limits also apply when you disable compile-time type checking.
+
+| Go destination | Minimum | Maximum |
+|---|---:|---:|
+| `int8` | -128 | 127 |
+| `int16` | -32,768 | 32,767 |
+| `int32` or 32-bit `int` | -2,147,483,648 | 2,147,483,647 |
+| `int64` or 64-bit `int` | -9,223,372,036,854,775,808 | 9,223,372,036,854,775,807 |
+
+For example, passing `128` to an `int8` parameter fails before the host
+function runs. The same check applies to writable arguments, variadic
+arguments, slice elements and typed map values. A failed argument conversion
+leaves the script's writable arguments unchanged.
+
+A script callback runs after the host has started. If its result is too
+large or too small for the declared Go type, a callback with an `error`
+result returns the zero value and an error. A callback without an error
+result uses the host panic recovery path. If the host propagates the
+conversion error, the wrapper leaves writable arguments unchanged.
+
 ### Collection Types
 
 | Go Type | DWScript Type | Notes |

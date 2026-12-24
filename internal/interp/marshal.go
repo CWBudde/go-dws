@@ -1,12 +1,16 @@
 package interp
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
 )
+
+// ErrIntegerOverflow identifies a script Integer outside the requested Go type's range.
+var ErrIntegerOverflow = errors.New("integer out of range")
 
 // MarshalToGo converts a DWScript Value to a Go value of the target type.
 // This function handles the conversion from DWScript runtime values to Go native types
@@ -29,6 +33,9 @@ func MarshalToGo(dwsValue Value, targetType reflect.Type, interp *Interpreter) (
 		goVal, err := GoInt(dwsValue)
 		if err != nil {
 			return nil, fmt.Errorf("expected Integer, got %s", dwsValue.Type())
+		}
+		if targetType.OverflowInt(goVal) {
+			return nil, fmt.Errorf("%w: %d does not fit %s", ErrIntegerOverflow, goVal, targetType)
 		}
 		return reflect.ValueOf(goVal).Convert(targetType).Interface(), nil
 

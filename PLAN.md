@@ -514,6 +514,13 @@ Node integration suite from 10.7 against that binary using the matching Go runti
   category reruns passed. Compare both runners under a controlled host delay
   before the first `Sleep`. Coordinate with 8.10 on clock injection and keep
   normal CLI time, upstream scripts, expectations and thresholds intact.
+- [ ] 10.14 **P2 · Restore 32-bit test builds.** The 8.6 public FFI tests run on
+  linux/386, but `internal/semantic/constant_arithmetic_precision_test.go` uses
+  values too large for native `int`, and `internal/interp/builtins_core_test.go`
+  passes untyped 64-bit limits to `t.Errorf`. Keep full-width expectations and
+  check constant folding on both architectures. Run
+  `GOARCH=386 CGO_ENABLED=0 go test ./internal/semantic ./internal/interp`
+  and repeat on amd64. Record any remaining architecture-specific differences.
 - [ ] 10.10 **P2 · Verify the complete review set.** Map each closed item to its named test
   and PR in the progress log. From a clean checkout run the commands below, the phase 9
   bridge checks and the CI race job. Report newly failing names, remaining skips, exact
