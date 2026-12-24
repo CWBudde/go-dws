@@ -471,6 +471,15 @@ func (a *Analyzer) evaluateConstantFunction(call *ast.CallExpression) (interface
 	}
 }
 
+// integerLimitConstant preserves the int used by constant folding when it
+// can represent the full DWScript Integer range.
+func integerLimitConstant(value int64) any {
+	if math.MaxInt == math.MaxInt64 {
+		return int(value)
+	}
+	return value
+}
+
 // evaluateConstantHigh evaluates High() at compile time.
 func (a *Analyzer) evaluateConstantHigh(args []ast.Expression) (interface{}, error) {
 	if len(args) != 1 {
@@ -482,7 +491,7 @@ func (a *Analyzer) evaluateConstantHigh(args []ast.Expression) (interface{}, err
 		typeName := pkgident.Normalize(ident.Value)
 		switch typeName {
 		case "integer":
-			return math.MaxInt64, nil
+			return integerLimitConstant(math.MaxInt64), nil
 		case "boolean":
 			return true, nil
 		default:
@@ -519,7 +528,7 @@ func (a *Analyzer) evaluateConstantLow(args []ast.Expression) (interface{}, erro
 		typeName := pkgident.Normalize(ident.Value)
 		switch typeName {
 		case "integer":
-			return math.MinInt64, nil
+			return integerLimitConstant(math.MinInt64), nil
 		case "boolean":
 			return false, nil
 		default:

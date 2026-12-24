@@ -1978,6 +1978,26 @@ checking, including a JSON round trip. Phase tests, the full race suite,
 changed-code lint and vet passed. The CLI and Go fixture runs retained
 the same failing names and 1,793 of 1,795 scored passes in scope.
 
+## 2026-12-24 — Signed host conversions (PLAN 8.6)
+
+Before [PR #505](https://github.com/CWBudde/go-dws/pull/505), an `int8`
+parameter received `-128` for `128`. `TestNarrowIntegerLimits` covers both
+endpoints and out-of-range values for signed Go types and their named
+counterparts. `TestNarrowIntegerLiterals` checks the parser boundary beyond
+signed 64-bit values. `TestNarrowCollectionsAndVariadics` checks the failing
+argument path. `TestNarrowWriteback` verifies that propagating an overflow
+from a callback leaves references unchanged, including wrapped errors.
+
+The public narrowing tests passed on linux/amd64 and linux/386. A separate
+public API check passed both `Low(Integer)` and `High(Integer)` through an
+`int64` host function on each architecture. `TestConstIntegerLimits`
+checks both constant values. Keeping native `int` where it fits preserved
+the existing arithmetic and `Log2` folding used by `Algorithms/lucas_lehmer`.
+Two 386 test package build failures are tracked in 10.14.
+
+The full amd64 race tests, lint and vet passed. The CLI and Go fixture
+runs retained the same failing names and 1,793 of 1,795 scored passes in scope.
+
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 
 The [unit job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)

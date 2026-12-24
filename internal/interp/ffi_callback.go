@@ -73,7 +73,11 @@ func (i *Interpreter) callDWScriptFunction(
 	if resultType == nil {
 		return nil, nil
 	}
-	return MarshalToGo(result, resultType, i)
+	value, err := MarshalToGo(result, resultType, i)
+	if err != nil {
+		return nil, fmt.Errorf("callback result: %w", err)
+	}
+	return value, nil
 }
 
 // callDWScriptFunctionSafe is a wrapper around callDWScriptFunction with panic recovery.

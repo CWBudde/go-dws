@@ -1,6 +1,7 @@
 package dwscript
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -278,6 +279,14 @@ func (w *externalFunctionWrapper) CallWithInterpreter(caller *interp.Interpreter
 		results = w.goFunc.Call(goArgs)
 	}
 
+	// A callback can fail to narrow its result after the host has already
+	// modified its pointer arguments. Skip writeback if the host propagates
+	// that failure, but preserve writeback on ordinary host errors.
+	result, callErr := handleReturnValues(results)
+	if callErr != nil && slices.Contains(w.signature.VarParams, true) && errors.Is(callErr, interp.ErrIntegerOverflow) {
+		return nil, callErr
+	}
+
 	// Update var parameters with modified values
 	for i, ref := range varParamRefs {
 		if ref != nil {
@@ -293,8 +302,7 @@ func (w *externalFunctionWrapper) CallWithInterpreter(caller *interp.Interpreter
 		}
 	}
 
-	// Handle return values
-	return handleReturnValues(results)
+	return result, callErr
 }
 
 // marshalArguments uses the same caller for fixed and variadic callbacks and
