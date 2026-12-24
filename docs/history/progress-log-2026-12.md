@@ -2051,3 +2051,16 @@ and cleaned up. A malformed test-selection regex exited inside Go's test
 runner and needed manual cleanup. The four array execution cases skipped
 for missing expected output. Both findings are tracked separately.
 The full race suite passed and fixture failure lists stayed unchanged.
+
+## 2026-12-24 — Interpreter fixture identities (PLAN 10.2)
+
+[PR #494](https://github.com/CWBudde/go-dws/pull/494) records passing source
+filenames per category alongside the numeric floors. A new pass previously hid
+a lost pass in the same suite. `TestFixturePassIdentityGate` moves one expected
+output between two scripts. Both runs show one pass and one failure. The second
+now exits 1 and names both the lost and the new pass.
+
+The focused tests also cover skips, renames, gains and sorted updates. Two full
+updates in a temporary copy reproduced the same 1,793 names across 61 categories
+and left all numeric floors identical. The race suite passed and both runners
+retained the same failing names.

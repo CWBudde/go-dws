@@ -238,7 +238,20 @@ The flag is independent of diagnostic formatting and hint level.
 - **Close work through the real path.** Write the failing test through the real compile/run path
   first, then fix, then ratchet with `just fixture-update`.
 
-Commands for measuring both runners and comparing failing names:
+### Checking interpreter regressions
+
+`just fixture-check` checks each discovered category against its pass-count floor in
+[`baselines.json`](baselines.json) and the sorted source filenames in
+[`interpreter-passes.json`](interpreter-passes.json). Each name includes its extension
+and belongs to one category. A failure, skip or rename loses a recorded pass. If a
+different fixture starts passing, the error lists both names even when the count stays
+the same. A gain alone passes the check.
+
+Compare both runners before accepting a stable gain. Run `just fixture-update` and review
+the diffs of both baselines and `TEST_STATUS.md` together. Investigate every removed name
+before committing. These pass expectations apply only to the interpreter.
+
+Use the following commands to compare the runners.
 
 ```bash
 just fixture-report                                      # CLI ground truth (rebuilds bin/dwscript first)

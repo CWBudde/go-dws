@@ -45,11 +45,11 @@ test-verbose:
 test-unit:
     go test -v -race ./...
 
-# Enforce the per-category fixture pass-count baselines (regression gate)
+# Enforce category pass counts and individual interpreter passes
 fixture-check:
     go test ./internal/interp -run TestDWScriptFixtures
 
-# Regenerate testdata/fixtures/baselines.json and TEST_STATUS.md from current pass counts
+# Refresh baselines.json, interpreter-passes.json and TEST_STATUS.md from the same run
 fixture-update:
     FIXTURE_UPDATE_BASELINE=1 go test ./internal/interp -run TestDWScriptFixtures
 

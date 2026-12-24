@@ -448,11 +448,10 @@ Node integration suite from 10.7 against that binary using the matching Go runti
   builds in a private temporary directory. Two measured project-drive runs used
   distinct paths, cleaned up and preserved the project binary.
   [#493](https://github.com/CWBudde/go-dws/pull/493)
-- [ ] 10.2 **P1 · Detect fixture identity swaps.** Extend `internal/interp/fixture_test.go`
-  and the baseline update path to retain stable category and fixture identities alongside
-  counts. Simulate one new pass and one regression in the same category. Fail on the lost
-  pass and name both changes. Cover pass-to-skip, renames and deterministic sorted updates.
-  Keep existing floors and separate backend expectations from 1.4.
+- [x] 10.2 **P1 · Detect fixture identity swaps.** The interpreter checks 1,793
+  passing filenames alongside 61 category floors. An equal-count swap exits 1
+  and names both changes. Tests cover skips, renames and deterministic updates.
+  [#494](https://github.com/CWBudde/go-dws/pull/494)
 - [ ] 10.3 **P1 · Detect missing coverage.** Compare expected and discovered categories in
   both directions, including empty directories, missing source files, missing baseline keys
   and legitimate newly added suites. Verify that deleting a previously passing category
