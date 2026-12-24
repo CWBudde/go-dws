@@ -52,7 +52,10 @@ IR. Its task list and numbering are not used.
   read its output, not the raw CFG.
 - **Target-neutral**: no JavaScript, WebAssembly or LLVM concepts. Memory management
   (reference counting, as in [`refcounting-design.md`](refcounting-design.md)) is expressed as
-  IR operations, and a backend whose host has a garbage collector may drop them.
+  IR operations. A backend whose host has a garbage collector may drop only bookkeeping without
+  an observable effect. When the last reference to an object is released, the runtime calls
+  its `Destroy` (`internal/interp/runtime/refcount.go`), so every backend keeps that release
+  and its destructor call at the same point, also on JavaScript and WasmGC.
 - **Checkable**: a verifier rejects malformed IR (types, dominance, phi operands), and a
   readable text dump is the format for golden tests.
 
@@ -77,6 +80,13 @@ A known gap of this kind: `SemanticInfo` does not record which overload a call s
 evaluator selects again at run time (`internal/interp/evaluator/overload_resolution.go`).
 The analyzer stores its selection per call in `SemanticInfo` (PLAN 1.3) before overloaded
 calls are lowered.
+
+Overload selection in the IR is static, as in upstream DWScript, which resolves overloads at
+compile time from the declared argument types. Virtual methods are the only run-time dispatch.
+The evaluator selects some overloads from the run-time types of the argument values (for
+example an object's actual class). Where its choice differs from the analyzer's, the
+difference is an evaluator divergence: it is pinned against upstream and fixed in the
+evaluator, and the IR gets no run-time overload dispatch.
 
 ## Relation to the bytecode VM and `pkg/wasm`
 

@@ -40,6 +40,9 @@ prints for the same fixture.
   - Store the analyzer's overload selection per call in `SemanticInfo` before lowering
     overloaded calls; today the choice is not stored and the evaluator selects again at run time
     ([lowering input](docs/decisions/compiler-backends.md#lowering-input)).
+  - Selection stays static, as upstream. List the fixtures where the evaluator's run-time
+    choice (from argument value types) differs from the analyzer's, and pin and fix each as an
+    evaluator divergence instead of adding run-time overload dispatch to the IR.
 - [ ] 1.4 Backend fixture runner.
   - Compile a category through a backend, run the result and score it like `cmd/fixture-report`,
     with per-backend expectation lookup (JS: `.jstxt`, then `.txt`; other backends: `.txt`).
