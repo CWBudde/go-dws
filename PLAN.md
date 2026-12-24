@@ -291,11 +291,10 @@ Use the [style guide](docs/decisions/formatter-style-guide.md) and
 `pkg/ast` structures before adding metadata. Extend 7.1's supported cases only after the
 corresponding preservation tests pass.
 
-- [ ] 7.7 **P0 · R9 · Preserve directives, includes and comments.** After 7.6, retain original
-  conditional branches, nested directives, include text and leading, trailing and inline
-  comments through formatting. Run the same formatted driver with TEST defined and undefined.
-  Both configurations must match their respective original output and include effects.
-  Keep unsupported forms protected by 7.1.
+- [x] 7.7 **P0 · R9 · Preserve directives, includes and comments.** Keep comments,
+  nested directives, includes and inactive branches between their original tokens.
+  Verify both TEST configurations and refuse unsupported expression includes.
+  [#486](https://github.com/CWBudde/go-dws/pull/486)
 - [ ] 7.8 **P0 · R9 · Preserve expression grouping.** In `pkg/printer/dwscript.go`, emit
   parentheses according to precedence and associativity, including synthesized unary operands.
   `PrintLn(1 not in [0,2])` must stay True. Cover nested comparisons, subtraction, division,

@@ -1905,3 +1905,19 @@ literals to switch to keyed fields or `token.NewToken`. The constructor and
 decoded rune count are unchanged. The race suite, phase checks and vet passed.
 Both fixture runners retained the failing names from `9580f865`, with 1,793 of
 1,795 scored fixtures passing in scope.
+
+## 2026-12-24 — Preserve formatter source text (PLAN 7.7)
+
+Before [PR #486](https://github.com/CWBudde/go-dws/pull/486), previews in
+`TestFmtPreservesDirectives` dropped every comment, the include and the inactive
+branch. Checked writes refused the file. The formatter now uses the physical
+token ends from 7.6 to retain source text between matched tokens. It compares
+the complete raw token stream and reparses the result. Expression include
+macros remain unsupported because moving a call can change its value.
+
+The same driver printed 23 without `TEST` and 13 with it before and after
+two writes. The include contributed 3 in each case and its bytes stayed
+unchanged. Tests also cover UTF-8 byte order marks, CRLF, inline comments,
+nested conditionals, preview modes and rejected writes. The phase checks,
+race suite, vet and changed-code lint passed. Both fixture runners retained
+the same failing names as the base of the stack.
