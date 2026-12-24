@@ -15,9 +15,23 @@ captures its output in a fresh buffer. Read that call's `Result.Output` for
 its text. Use `dwscript.WithOutput(io.Discard)` to discard output instead.
 A custom writer shared across goroutines must support concurrent writes.
 
-Finish configuration before running scripts concurrently. Keep each compiled
-program and result local to its caller. Isolating the output buffer does not
-isolate mutable state in host functions.
+### Sharing a configured engine
+
+Finish `RegisterFunction`, `RegisterMethod` and `SetOutput` before starting
+concurrent calls. Wait for those calls to finish before changing the engine
+again. Protect mutable state in registered functions, method receivers and
+custom platforms. A shared `*bytes.Buffer` needs synchronization around the
+entire execution, including the engine's read of the buffer for `Result.Output`.
+Use `WithOutput(nil)` for independent captures.
+
+Keep each compiled program and result local to one caller, or synchronize
+access to them. `Program.AST()` returns a read-only view of the same tree
+used by the interpreter. Editing that tree can change later executions.
+Use `Engine.Parse` to obtain a separate tree for transformations.
+
+Running a compiled program again starts with fresh ordinary unit variables,
+even after a failed execution. Host state and the process-wide global and
+private variable stores can outlive an execution.
 
 ### Synchronous script callbacks
 

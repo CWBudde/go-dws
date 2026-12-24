@@ -231,14 +231,30 @@
 //
 // # Thread Safety
 //
-// Concurrent Eval calls on a configured engine compile separate programs.
-// WithOutput(nil) captures each call's output in a separate buffer. If a
-// writer is shared across calls, it must support concurrent writes.
+// With the default AST interpreter, goroutines can share a configured [Engine]
+// for Parse, Compile, Eval and Run. Each Eval compiles a separate program.
+// Use a distinct [Program] for each concurrent Run. Serialize access to a
+// shared Program, including AST inspection, Symbols and TypeAt. Synchronize
+// access to a shared [Result] if any caller modifies it.
 //
-// Finish configuration before starting concurrent calls. Synchronize access
-// to shared Program and Result instances. Separate executions can call the
-// same registered Go function. Synchronous script callbacks re-enter their
-// originating execution. Host code must synchronize its own shared state.
+// Finish [Engine.RegisterFunction], [Engine.RegisterMethod] and
+// [Engine.SetOutput] before starting concurrent work. Serialize configuration
+// changes with each other and with engine use. A custom [Option] must not
+// retain the *Options pointer or mutate shared configuration later through
+// aliases, including slices supplied by the option.
+// [WithUnitSearchPaths] copies the paths when [New] applies the option.
+//
+// WithOutput(nil) captures output separately for each execution. Shared
+// writers must support concurrent writes, which may interleave. Serialize
+// entire calls that share a *bytes.Buffer because the engine also reads it.
+// The host must synchronize mutable state shared by platform services,
+// registered functions and method receivers. Invoke script callbacks
+// synchronously in the calling goroutine during the host call. Do not
+// retain them.
+//
+// Each Run starts with fresh ordinary unit variables, even after a failed
+// run. Host state and the process-wide GlobalVar and PrivateVar stores can
+// persist across executions.
 //
 // # Compatibility
 //

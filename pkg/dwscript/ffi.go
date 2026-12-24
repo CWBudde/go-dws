@@ -55,6 +55,9 @@ type referenceArg interface {
 
 // RegisterFunction registers a Go function to be callable from DWScript.
 // The function's signature is automatically detected via reflection.
+// Register before concurrent engine use. Executions may call fn concurrently.
+// Invoke script callbacks synchronously on the calling goroutine before fn
+// returns. Each callback re-enters the execution that supplied it.
 //
 // Calling Convention:
 // Go functions are called with type-safe marshaling. Arguments are automatically
@@ -148,6 +151,8 @@ func (e *Engine) RegisterFunction(name string, fn any) error {
 // registered using the existing RegisterFunction infrastructure. The receiver
 // is automatically bound to the method (captured in a closure), so when DWScript
 // calls the function, it operates on the original receiver instance.
+// The concurrency and callback rules of [Engine.RegisterFunction] apply.
+// Synchronize access to mutable state on a shared receiver.
 //
 // Parameters:
 //   - name: The name to register the function under in DWScript

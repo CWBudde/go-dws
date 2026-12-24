@@ -333,7 +333,7 @@ Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./p
 
 ## 8. Go embedding and host services
 
-### Per-execution ownership
+### Per-execution ownership — ✅ DONE (2026-12-24)
 
 - [x] 8.1 **P0 · R10 · Isolate engine configuration.** Pass local options to the
   interpreter and capture nil output separately for each evaluation. Concurrent
@@ -343,11 +343,10 @@ Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./p
   directly to the wrapper. Interleaved callbacks keep distinct variables, output
   and exceptions while sharing a registered host function.
   [#489](https://github.com/CWBudde/go-dws/pull/489)
-- [ ] 8.3 **P1 · Verify remaining shared state.** Audit registry mutation, option slices,
-  `SetOutput`, cached program metadata, host writers and callback lifetimes. Document which
-  configuration operations require synchronization in `pkg/dwscript/doc.go`. Test all supported
-  concurrent operations under the race detector and repeated sequential Run with fresh unit
-  state after both successful and failed executions.
+- [x] 8.3 **P1 · Verify remaining shared state.** Documented configuration,
+  callback and read-only AST ownership. Ten race runs covered distinct programs,
+  metadata, shared host state and fresh unit variables after success and failure.
+  [#500](https://github.com/CWBudde/go-dws/pull/500)
 
 ### Typed host calls
 

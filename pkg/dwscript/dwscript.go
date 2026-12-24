@@ -376,11 +376,9 @@ type Program struct {
 
 // AST returns the Abstract Syntax Tree of the compiled program.
 //
-// This method provides read-only access to the parsed and type-checked AST.
-// The AST can be used for static analysis, code transformation, or tooling.
-//
-// Note: Modifications to the returned AST will not affect program execution,
-// as the interpreter works with the original AST captured during compilation.
+// Treat the returned tree as read-only. The AST interpreter executes this
+// same tree, and cached semantic information refers to its nodes. Serialize
+// inspection with other uses of the program, including [Engine.Run].
 //
 // Example usage:
 //
@@ -500,7 +498,8 @@ func (e *Engine) FS() platform.FileSystem {
 }
 
 // SetOutput sets the writer where program output (PrintLn, etc.) will be written.
-// This is used internally by the engine but exposed for advanced use cases.
+// It affects subsequent runs, including runs of previously compiled programs.
+// Serialize changes with other uses of the engine. See [WithOutput].
 func (e *Engine) SetOutput(w io.Writer) {
 	e.options.Output = w
 }
