@@ -442,7 +442,7 @@ Node integration suite from 10.7 against that binary using the matching Go runti
 
 ## 10. Regression tests and CI
 
-### Test execution and fixture accounting
+### Test execution and fixture accounting — ✅ DONE (2026-12-24)
 
 - [x] 10.1 **P1 · Build the CLI once per integration test process.** TestMain
   builds in a private temporary directory. Two measured project-drive runs used
@@ -468,10 +468,10 @@ Node integration suite from 10.7 against that binary using the matching Go runti
   Sort now require successful execution and exact, independently verified output.
   All four execution and four parsing cases run without skips.
   [#498](https://github.com/CWBudde/go-dws/pull/498)
-- [ ] 10.12 **P3 · Check abnormal CLI test exits.** Go exits directly on an invalid
-  `-test.run` pattern before deferred cleanup. Check whether the CLI build can be
-  delayed until test selection succeeds without duplicating testing package logic.
-  Preserve normal compilation diagnostics, exit status and the one-build guarantee.
+- [x] 10.12 **P3 · Check abnormal CLI test exits.** The first launch builds
+  the shared CLI. Invalid selections exit 1 without building or leaving files.
+  Build failures emit one diagnostic and fail the suite.
+  [#499](https://github.com/CWBudde/go-dws/pull/499)
 
 ### Cross-path checks and automation
 
