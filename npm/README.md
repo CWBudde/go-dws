@@ -102,6 +102,13 @@ Once created, the `DWScript` instance supports the same methods documented in th
 - `version()` returns `{ version, build: 'wasm', platform: 'javascript' }`
 - `dispose()` cleans up callbacks and Go handles
 
+Keep the original `compile()` result for repeated `run()` calls on the same instance.
+The numeric ID is local to that instance. Copies, unknown IDs and handles from
+another instance return a `ProgramError`. A malformed ID returns an `ArgumentError`.
+Check `result instanceof Error` before using the execution result. Rejected handles
+do not run a script or fire output callbacks. Disposing an instance invalidates
+its programs.
+
 TypeScript definitions live in `typescript/index.d.ts` and describe the helper options, runtime handles, and VFS interface.
 
 ## Runtime Options

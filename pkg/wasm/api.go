@@ -59,7 +59,7 @@ func newDWScriptInstance(this js.Value, args []js.Value) interface{} {
 		platform:     wasmPlat.(*wasm.WASMPlatform),
 		outputBuffer: &outputBuffer,
 		callbacks:    callbacks,
-		programs:     make(map[int]*dwscript.Program),
+		programs:     make(map[int]compiledProgram),
 		funcRefs:     make([]js.Func, 0),
 	}
 
@@ -79,13 +79,20 @@ func newDWScriptInstance(this js.Value, args []js.Value) interface{} {
 	return obj
 }
 
+// Program IDs are local to an instance. Keep the original JavaScript object
+// alongside the program so another object with the same ID cannot select it.
+type compiledProgram struct {
+	handle  js.Value
+	program *dwscript.Program
+}
+
 // Context holds the state for a DWScript instance.
 type Context struct {
 	engine       *dwscript.Engine
 	platform     *wasm.WASMPlatform
 	outputBuffer *bytes.Buffer
 	callbacks    *Callbacks
-	programs     map[int]*dwscript.Program
+	programs     map[int]compiledProgram
 	nextID       int
 	funcRefs     []js.Func // Store func references for proper cleanup
 }
@@ -144,7 +151,7 @@ func initFunc(ctx *Context, args []js.Value) interface{} {
 	return promise.Call("resolve", js.Null())
 }
 
-// compileFunc compiles DWScript source code and returns a program ID.
+// compileFunc compiles DWScript source code and returns an instance-bound handle.
 // JavaScript usage: program = dws.compile(sourceCode)
 func compileFunc(ctx *Context, args []js.Value) interface{} {
 	if len(args) < 1 {
@@ -161,16 +168,31 @@ func compileFunc(ctx *Context, args []js.Value) interface{} {
 		})
 	}
 
-	// Store program and assign ID
 	ctx.nextID++
-	programID := ctx.nextID
-	ctx.programs[programID] = program
+	handle := js.Global().Get("Object").New()
+	handle.Set("id", ctx.nextID)
+	handle.Set("success", true)
+	ctx.programs[ctx.nextID] = compiledProgram{handle: handle, program: program}
+	return handle
+}
 
-	// Return program object
-	result := js.Global().Get("Object").New()
-	result.Set("id", programID)
-	result.Set("success", true)
-	return result
+// programHandleID returns zero for malformed handles. As in jsGetProperty,
+// use a guarded Reflect.get so a throwing getter cannot unwind through WASM.
+// Discard the exception without inspecting it, since JS can throw any value.
+func programHandleID(handle js.Value) (id int) {
+	defer func() {
+		if recover() != nil {
+			id = 0
+		}
+	}()
+	if handle.Type() != js.TypeObject {
+		return 0
+	}
+	value := js.Global().Get("Reflect").Call("get", handle, "id")
+	if !js.Global().Get("Number").Call("isSafeInteger", value).Bool() || value.Float() < 1 {
+		return 0
+	}
+	return value.Int()
 }
 
 // runFunc executes a previously compiled program.
@@ -180,15 +202,13 @@ func runFunc(ctx *Context, args []js.Value) interface{} {
 		return CreateErrorObject("ArgumentError", "run requires 1 argument: program object", nil)
 	}
 
-	programObj := args[0]
-	if !programObj.Get("id").Truthy() {
+	programID := programHandleID(args[0])
+	if programID == 0 {
 		return CreateErrorObject("ArgumentError", "invalid program object", nil)
 	}
 
-	programID := programObj.Get("id").Int()
-
-	program, exists := ctx.programs[programID]
-	if !exists {
+	entry, exists := ctx.programs[programID]
+	if !exists || !entry.handle.Equal(args[0]) {
 		return CreateErrorObject("ProgramError", fmt.Sprintf("program not found: %d", programID), nil)
 	}
 
@@ -197,7 +217,7 @@ func runFunc(ctx *Context, args []js.Value) interface{} {
 
 	// Execute program
 	startTime := time.Now()
-	_, err := ctx.engine.Run(program)
+	_, err := ctx.engine.Run(entry.program)
 	executionTime := time.Since(startTime).Milliseconds()
 
 	// Emit output event if there's output
