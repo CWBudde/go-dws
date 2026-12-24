@@ -627,17 +627,34 @@ end;
 	}
 }
 
-func TestFmtWriteFormatFile(t *testing.T) {
-	const input = "{$I 'important.inc'} PrintLn(1);\n"
-	path := filepath.Join(t.TempDir(), "input.dws")
-	if err := os.WriteFile(path, []byte(input), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if changed, err := FormatFile(path, printer.DefaultOptions()); changed || err == nil {
-		t.Errorf("FormatFile = %v, %v, want refusal", changed, err)
-	}
-	if got, err := os.ReadFile(path); err != nil || string(got) != input {
-		t.Fatalf("got %q, %v, want unchanged file", got, err)
+func TestFormatFile_Trivia(t *testing.T) {
+	for _, tt := range []struct{ name, input, want string }{
+		{"unresolved include", "{$I 'missing.inc'} var n:=1;", "{$I 'missing.inc'} var n := 1;"},
+		{"BOM and decoded literal", "\uFEFF{Δ} Var s:='it''s'#33(*é*); // ok\r\n", "\uFEFF{Δ} var s := \"it's!\"(*é*); // ok\r\n"},
+		{"inline conditional", "var n:={$IFDEF TEST}  42 {$ELSE}1{$ENDIF};", "var n :={$IFDEF TEST}  42 {$ELSE}1{$ENDIF};"},
+		{"comment only", "// only\r\n{ eof }", "// only\r\n{ eof }"},
+		{"no active tokens", "{$IFDEF TEST}n:=3;{$ENDIF}", "{$IFDEF TEST}n:=3;{$ENDIF}"},
+		{"trailing directive", "var x:=3;{$INCLUDE_ONCE 'x.inc'}", "var x := 3;{$INCLUDE_ONCE 'x.inc'}"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "input.dws")
+			if err := os.WriteFile(path, []byte(tt.input), 0600); err != nil {
+				t.Fatal(err)
+			}
+			opts := printer.DefaultOptions()
+			preview, err := FormatBytes([]byte(tt.input), opts)
+			if err != nil || string(preview) != tt.want {
+				t.Errorf("preview %q, %v, want %q", preview, err, tt.want)
+			}
+			for _, wantChanged := range []bool{tt.input != tt.want, false} {
+				if changed, err := FormatFile(path, opts); err != nil || changed != wantChanged {
+					t.Fatalf("FormatFile = %v, %v, want changed=%v", changed, err, wantChanged)
+				}
+				if got, err := os.ReadFile(path); err != nil || string(got) != tt.want {
+					t.Fatalf("got %q, %v, want %q", got, err, tt.want)
+				}
+			}
+		})
 	}
 }
 

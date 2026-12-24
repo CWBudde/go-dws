@@ -851,8 +851,9 @@ column is later.
 
 For a parsed identifier or string literal in the current source, use
 `source[node.Pos().Offset:node.End().Offset]` to get its original spelling.
-The offsets count bytes and the end is exclusive. Lines and columns start at
-one. Columns count Unicode code points, so `é` takes two bytes and one column.
+Strip any leading UTF-8 byte order mark before slicing. The offsets count bytes
+and the end is exclusive. Lines and columns start at one. Columns count Unicode
+code points, so `é` takes two bytes and one column.
 A multiline literal ends on the line containing its closing delimiter.
 
 For example, the source slice of `'it''s'` includes both delimiters and the
@@ -875,18 +876,26 @@ To include a zero in a string, use the DWScript escape `'a'#0'b'`.
 
 ### Formatter refusals
 
-`dwscript fmt -w` leaves a file untouched if parsing or validation fails. For
-example, a file starting with `{$IFDEF TEST}` produces this diagnostic.
+`dwscript fmt -w` leaves a file untouched if parsing or validation fails.
+The formatter keeps comments between their original tokens, including the
+newline after a line comment. It preserves nested directives and inactive
+branches as written. Include directives such as `{$I 'part.inc'}` stay in the
+driver. Formatting does not load or validate the contents of included files.
+
+The formatter checks the printed tokens before putting comments and directives
+back. It then checks the entire token sequence, including inactive code, and
+reparses the result. These checks also apply to previews of files with comments
+or directives. If a check fails, edit the file manually.
+
+Expression includes can depend on their location. For example, formatting
+`var i:=1;PrintLn({$I %LINE%});` could move the call to a different line.
+Both preview and write mode refuse expression includes, even in inactive branches.
+The write command reports the following error.
 
 ```text
-Error processing check.dws: refusing to overwrite file (edit manually or preview with -d): cannot preserve compiler directive at 1:1
+Error processing check.dws: refusing to overwrite file (edit manually or try -d where supported): cannot preserve expression include directive at 1:18
 Error: formatting failed for one or more files
 ```
-
-Edit files with comments, includes or compiler directives manually. Formatting
-a preprocessed program can discard inactive branches. A marker inside a string
-such as `'// example'` is ordinary text. The `-d` preview works for these files
-and shows what formatting would remove.
 
 Accepted changes go to a temporary file in the same directory, which then replaces
 the original. An interrupted or failed write leaves the original intact. This needs

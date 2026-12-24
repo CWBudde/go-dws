@@ -12,7 +12,7 @@ import (
 
 // Re-enter the actual CLI with fresh flags, without rebuilding it for each case.
 func TestFmtCLIProcess(_ *testing.T) {
-	if len(os.Args) < 4 || os.Args[2] != "--" || os.Args[3] != "fmt" {
+	if len(os.Args) < 4 || os.Args[2] != "--" || (os.Args[3] != "fmt" && os.Args[3] != "run") {
 		return
 	}
 	os.Args = append([]string{"dwscript"}, os.Args[3:]...)
@@ -22,7 +22,12 @@ func TestFmtCLIProcess(_ *testing.T) {
 
 func runFmtCLI(t *testing.T, input string, wantCode int, args ...string) (string, string) {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), os.Args[0], append([]string{"-test.run=^TestFmtCLIProcess$", "--", "fmt"}, args...)...)
+	return runFmtTestCommand(t, "fmt", input, wantCode, args...)
+}
+
+func runFmtTestCommand(t *testing.T, command, input string, wantCode int, args ...string) (string, string) {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), os.Args[0], append([]string{"-test.run=^TestFmtCLIProcess$", "--", command}, args...)...)
 	cmd.Env = append(os.Environ(), "GORACE=atexit_sleep_ms=0")
 	cmd.Stdin = strings.NewReader(input)
 	var stdout, stderr bytes.Buffer
@@ -32,7 +37,7 @@ func runFmtCLI(t *testing.T, input string, wantCode int, args ...string) (string
 		t.Fatal(err)
 	}
 	if got := cmd.ProcessState.ExitCode(); got != wantCode {
-		t.Errorf("fmt %v exited %d, want %d (stdout %q, stderr %q)", args, got, wantCode, stdout.String(), stderr.String())
+		t.Errorf("%s %v exited %d, want %d (stdout %q, stderr %q)", command, args, got, wantCode, stdout.String(), stderr.String())
 	}
 	return stdout.String(), stderr.String()
 }
@@ -59,12 +64,11 @@ func checkFmtFile(t *testing.T, path, want string) {
 
 func TestFmtWrite(t *testing.T) {
 	for _, tt := range []struct{ name, source, reason string }{
-		{"line comment", "PrintLn(1); // keep\r\n", "comment"},
-		{"brace comment", "{keep} PrintLn(1);", "comment"},
-		{"inline comment", "PrintLn((* keep *)1);", "comment"},
-		{"C style comment", "/* keep */ PrintLn(1);", "comment"},
-		{"include", "{$I 'part.inc'} PrintLn(1);", "directive"},
-		{"inactive branch", "{$IFDEF TEST}PrintLn(1);{$ELSE}PrintLn(2);{$ENDIF}", "directive"},
+		{"unterminated comment", "var i:=1; (* keep", "comment"},
+		{"comment and changed expression", "// keep\nPrintLn(1 not in [0,2]);", "token"},
+		{"location macro", "var i:=1;PrintLn({$I %LINE%});", "directive"},
+		{"inactive macro", "var i:=1;PrintLn(i);{$IFDEF TEST} PrintLn({$include %LineNum%}); {$ENDIF}", "directive"},
+		{"unbalanced conditional", "{$IFDEF TEST}PrintLn(1);", "conditional"},
 		{"malformed string", "PrintLn(1); 'oops\nPrintLn(2);", "string"},
 		{"parse error", "var i := ;", "Parse"},
 		{"embedded NUL", "PrintLn(1);\x00PrintLn(2);", "NUL"},
@@ -220,10 +224,10 @@ func TestFmtStdin(t *testing.T) {
 		{"diff unchanged", stable, "", []string{"-d"}, 0},
 		{"list changes", changed, "<stdin>\n", []string{"-l"}, 0},
 		{"list unchanged", stable, "", []string{"-l"}, 0},
-		{"line comment", "// lost\nvar i:=1; // lost", stable, nil, 0},
-		{"block comments", "{ lost } var i:= (* lost *) 1; /* lost */", stable, nil, 0},
-		{"diff comment", "var i := 1; // lost\n", "--- <stdin> (original)\n+++ <stdin> (formatted)\n@@ -1 +1 @@\n-var i := 1; // lost\n+var i := 1;\n\\ No newline at end of file\n", []string{"-d"}, 1},
-		{"list comment", "var i := 1; // lost", "<stdin>\n", []string{"-l"}, 0},
+		{"line comment", "// keep\nvar i:=1; // keep", "// keep\nvar i := 1; // keep", nil, 0},
+		{"block comments", "{ keep } var i:= (* keep *) 1; /* keep */", "{ keep } var i := (* keep *) 1; /* keep */", nil, 0},
+		{"diff comment", "var i := 1; // keep\n", "", []string{"-d"}, 0},
+		{"list comment", "var i := 1; // keep", "", []string{"-l"}, 0},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			stdout, stderr := runFmtCLI(t, tt.input, tt.code, tt.flags...)
@@ -238,4 +242,43 @@ func TestFmtStdin(t *testing.T) {
 			t.Errorf("%s invalid input: stdout %q, stderr %q", flag, stdout, stderr)
 		}
 	}
+}
+
+func TestFmtPreservesDirectives(t *testing.T) {
+	dir := t.TempDir()
+	const part = "n:=n+3; // included\n"
+	include := fmtInput(t, dir, "part.inc", part)
+	const inactive = "{$IFDEF TEST}\n{$ifndef OTHER}\nn:=  10; (* kept *)\n{$else}n:=100;{$endif}\n{$ELSE}\n"
+	const driver = "// top\nvar n:=0; // start\n" + inactive +
+		"n:=20;\n{$ENDIF}\n{$I 'part.inc'}\nPrintLn({value}n); /* end */\n"
+	path := fmtInput(t, dir, "driver.dws", driver)
+	checkRuns := func() {
+		t.Helper()
+		for _, tc := range []struct {
+			want string
+			args []string
+		}{
+			{"23\n", []string{path}},
+			{"13\n", []string{"--define", "TEST", path}},
+		} {
+			out, stderr := runFmtTestCommand(t, "run", "", 0, tc.args...)
+			if out != tc.want || stderr != "" {
+				t.Fatalf("run %v: got %q, %q, want %q", tc.args, out, stderr, tc.want)
+			}
+		}
+	}
+	checkRuns()
+	want := strings.Replace(driver, "var n:=0;", "var n := 0;", 1)
+	want = strings.Replace(want, "n:=20;", "n := 20;", 1)
+	preview, _ := runFmtCLI(t, "", 0, path)
+	if preview != want {
+		t.Errorf("preview %q, want %q", preview, want)
+	}
+	checkFmtFile(t, path, driver)
+	for range 2 {
+		runFmtCLI(t, "", 0, "-w", path)
+		checkFmtFile(t, path, want)
+		checkFmtFile(t, include, part)
+	}
+	checkRuns()
 }
