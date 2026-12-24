@@ -31,6 +31,12 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: |
+          # Tags mark releases: always test them, even if the tagged commit is docs-only.
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "code=true" | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
           # Branches are compared with main, not with the previous push: otherwise a
           # docs commit on top of a failing code commit would turn the branch green.
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then
