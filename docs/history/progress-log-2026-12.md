@@ -1910,6 +1910,27 @@ prints 101 three times and succeeds. The other prints 202 and alone reports
 pending 8.4. Twenty focused race runs, the phase checks and the full race
 suite passed. Neither fixture runner changed its failure list.
 
+## 2026-12-24 — Engine ownership and cached units (PLAN 8.3)
+
+[PR #500](https://github.com/CWBudde/go-dws/pull/500) documents which
+operations callers must serialize. `Program.AST()` exposes the tree used
+by the interpreter. Removing a statement from that view in a scratch
+program changed the next run's output. Callers must treat it as read-only.
+The [FFI guide](../guide/ffi.md#sharing-a-configured-engine) covers shared
+writers, receivers, configuration and synchronous callback lifetimes.
+
+`TestEngine_ConcurrentDistinctPrograms` checks symbols, output and four
+different types at the same source position before and after execution.
+`TestEngine_SharedMethodAndWriter` verifies synchronized host state with
+type checking disabled pending 8.4. `TestEngine_SetOutputBetweenRuns`
+switches from a caller-owned buffer to independent capture between runs.
+
+`TestEngine_RunFreshUnitAfterSuccessAndFailure` verifies when the search
+path is copied. It removes the unit source after compilation and checks
+initialization, private state and finalization through a successful run,
+a missing-file failure and recovery. Ten focused race runs, the phase
+checks and the full race suite passed. Fixture failure lists stayed unchanged.
+
 ## 2026-12-24 — Lexical diagnostics and conditional constants
 
 [PR #484](https://github.com/CWBudde/go-dws/pull/484) covers three phase 7 regressions.
