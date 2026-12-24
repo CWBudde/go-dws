@@ -427,7 +427,7 @@ func TestCompilerDirectiveCaseInsensitive(t *testing.T) {
 
 // TestCompilerDirectiveConstTracking tests constant value tracking for $IF expressions.
 // Note: Const tracking works by monitoring the token stream, so consts must appear
-// BEFORE directives, and only simple "const NAME = INTEGER" patterns are tracked.
+// BEFORE directives.
 func TestCompilerDirectiveConstTracking(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -435,7 +435,7 @@ func TestCompilerDirectiveConstTracking(t *testing.T) {
 		expected []string
 	}{
 		{
-			name: "const before directive - not yet implemented",
+			name: "constant followed by assignment",
 			input: `const VERSION = 5;
 x := 1;`,
 			expected: []string{"VERSION", "x"},
@@ -980,5 +980,75 @@ func TestHintsSwitchIsRewoundByRestoreState(t *testing.T) {
 	l.RestoreState(state)
 	if !l.hintsEnabled {
 		t.Fatal("RestoreState did not rewind the {$HINTS} switch")
+	}
+}
+
+func TestConditionalConstantExpressions(t *testing.T) {
+	for _, src := range []string{
+		"const N = 1 + 2 * 3; {$IF N = 7}",
+		"const N = (1 + 2) * 3; {$IF N = 9}",
+		"const N = 10 - 3 - 2; {$IF N = 5}",
+		"const N = 1_000; {$IF N = 1_000}",
+		"const A = -2; B = +A * 3; {$IF b = -6}",
+		"const N = 5; {$IF N + 1 = 2 * 3}",
+		"const B = not False > True; {$IF B = False}",
+		"const B = not True >= False; {$IF B}",
+		"const B = not 1 = 2; {$IF B = False}",
+		"const B = not (1 = 2); {$IF B}",
+		"const N = not 5; {$IF N = -6}",
+		"const N = 1; {$IF not N = -2}",
+		"const N = 2; {$IF (not N = 1) = False}",
+		"{$IF not Defined(MISSING) and not False}",
+		"const N = 1 deprecated; {$IF N = 1}",
+		"const N: Integer = 1 + 1 deprecated 'use M'; M = N; {$IF M = 2}",
+		"const N = 1 / 2; {$IF Declared(N)}",
+		"const N = 1 / 2; {$IF False}{$IF N = 1}bad{$ENDIF}{$ENDIF}{$IF True}",
+	} {
+		t.Run(src, func(t *testing.T) {
+			l := New(src + "yes{$ELSE}no{$ENDIF}")
+			l.Peek(2)
+			saved := l.SaveState()
+			for range 2 {
+				got := collectLiterals(l)
+				if len(got) == 0 || got[len(got)-1] != "yes" || len(l.Errors()) != 0 {
+					t.Fatalf("tokens %v, errors %v", got, l.Errors())
+				}
+				l.RestoreState(saved)
+			}
+		})
+	}
+}
+
+func TestConditionalConstantRejectsPartialValues(t *testing.T) {
+	for _, source := range []string{
+		"const N = 1 / 2; {$IF N = 1}",
+		"const N = 3 div 0; {$IF N = 3}",
+		"const N = 3 mod 0; {$IF N = 3}",
+		"const N = 3 + unknown; {$IF N = 3}",
+		"const N = 1; {$IF N = 1 @}",
+		"const N = 1; {$IF N = 1 +}",
+		"const N = 1; {$IF N = 1 2}",
+		"const N = 1 deprecated 2; {$IF N = 1}",
+		"const N = 1; {$IF N = 1 deprecated}",
+	} {
+		t.Run(source, func(t *testing.T) {
+			l := New(source + "yes{$ELSE}no{$ENDIF}")
+			collectLiterals(l)
+			if ds := l.DirectiveDiagnostics(); len(ds) != 1 || ds[0].Severity != SeverityError || ds[0].Pos.Column <= 1 {
+				t.Fatalf("expected one positioned error, got %v", ds)
+			}
+		})
+	}
+}
+
+func TestConditionalConstantRewind(t *testing.T) {
+	l := New("{$IF Declared(N)}early;{$ENDIF} const N = 1+1; {$IF N = 2}late;{$ENDIF}")
+	state := l.SaveState()
+	for range 2 {
+		got := collectLiterals(l)
+		if len(got) < 2 || got[0] != "const" || got[len(got)-2] != "late" {
+			t.Fatalf("unexpected visibility across rewind: %v", got)
+		}
+		l.RestoreState(state)
 	}
 }

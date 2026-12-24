@@ -340,3 +340,25 @@ func Example_parse() {
 	// Statement at line: 1
 	// Parse successful
 }
+
+func TestParse_EmbeddedNUL(t *testing.T) {
+	engine, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const input = "PrintLn('é');\x00PrintLn(2);"
+	tree, err := engine.Parse(input)
+	compileErr, ok := err.(*CompileError)
+	if tree == nil || !ok || len(compileErr.Errors) != 1 {
+		t.Fatalf("expected partial AST and one parse error, got %v, %v", tree, err)
+	}
+	if d := compileErr.Errors[0]; d.Message != "Unexpected NUL byte" || d.Line != 1 || d.Column != 14 {
+		t.Fatalf("wrong NUL diagnostic: %+v", d)
+	}
+	if _, err := engine.Compile(input); err == nil {
+		t.Fatal("Compile accepted a truncated program")
+	}
+	if _, err := engine.Parse("PrintLn('a'#0'b');"); err != nil {
+		t.Fatalf("legal escape rejected: %v", err)
+	}
+}

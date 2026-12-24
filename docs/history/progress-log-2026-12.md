@@ -1866,3 +1866,26 @@ Both fixture runners retained the same failing names as the base commit `24a4ba0
 The Go harness recorded 1,793 passes, 221 failures and 27 skips across all categories.
 The in-scope CLI passed 1,793 of 1,795 scored fixtures. Only `SimpleScripts/for_in_str`
 and `SimpleScripts/for_in_str2` failed in scope. No fixture baseline changed.
+
+## 2026-12-24 — Lexical diagnostics and conditional constants
+
+[PR #484](https://github.com/CWBudde/go-dws/pull/484) covers three phase 7 regressions.
+
+- **7.3** `TestRun_IndependentIncludeDiagnostics` previously printed 999 because
+  a warning suppressed a matching error in another file. Both messages now
+  survive and compilation fails. Tests cover repeated nested includes and
+  parser rewinds across a warning or a missing include.
+- **7.4** `TestRun_ConditionalConstants` reproduced the wrong branch for `1+1`,
+  signs, separators, precedence and references to earlier constants. The
+  lexer evaluates complete declarations and active conditions with the same
+  expression evaluator. The parser and lexer share integer literal decoding.
+  `not` binds to a single term, as in DWScript, and a `deprecated` suffix is
+  excluded from the value.
+- **7.5** `TestRun_EmbeddedNUL` previously printed the first statement and exited
+  successfully. Run and compile-only now report the raw byte at line 1, column 12.
+  Public Parse, Compile and formatter tests cover rejection, partial trees,
+  unchanged files and the legal `#0` string escape.
+
+After #483 merged, the phase checks, race suite, vet, build, format, tidy and
+changed-code lint passed on top of `8c3296b1`. The CLI reports and Go fixture
+failure lists matched that base. No fixture baseline changed.

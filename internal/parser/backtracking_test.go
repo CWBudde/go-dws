@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/cwbudde/go-dws/internal/lexer"
@@ -254,5 +255,36 @@ func TestStateIndependence(t *testing.T) {
 	p.restoreState(state2)
 	if len(p.errors) != 0 {
 		t.Errorf("state2 should have 0 errors, got %d", len(p.errors))
+	}
+}
+
+func TestDirectiveDiagnosticAfterRewind(t *testing.T) {
+	p := New(lexer.New("var i := 1; {$WARNING 'once'} PrintLn(i);"))
+	saved := p.saveState()
+	if got := p.LexerDirectiveDiagnostics(); len(got) != 0 {
+		t.Fatalf("unexpected diagnostics before lookahead: %v", got)
+	}
+	for range 2 {
+		p.ParseProgram()
+		if got := p.LexerDirectiveDiagnostics(); len(got) != 1 || got[0].Message != "once" {
+			t.Fatalf("wanted exactly one warning, got %v", got)
+		}
+		p.restoreState(saved)
+	}
+}
+
+func TestIncludeErrorAfterTypeRewind(t *testing.T) {
+	missing := func(name, _ string) (string, string, error) {
+		return "", "", errors.New("not found: " + name)
+	}
+	for _, src := range []string{
+		"if x is Foo.Bar {$I 'missing.inc'} then PrintLn(1);",
+		"if x is Foo {$I 'missing.inc'} (1) then PrintLn(1);",
+	} {
+		p := New(lexer.New(src, lexer.WithIncludeResolver(missing)))
+		p.ParseProgram()
+		if got := p.LexerIncludeErrors(); len(got) != 1 {
+			t.Errorf("%s: wanted exactly one include error, got %v", src, got)
+		}
 	}
 }

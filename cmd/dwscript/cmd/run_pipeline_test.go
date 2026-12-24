@@ -232,3 +232,71 @@ func TestRun_IncludeSourceIdentity(t *testing.T) {
 		})
 	}
 }
+
+func TestRun_IndependentIncludeDiagnostics(t *testing.T) {
+	dir := t.TempDir()
+	for file, source := range map[string]string{
+		"warning.inc": "{$WARNING 'same'}",
+		"error.inc":   "{$ERROR 'same'}",
+		"main.dws":    "{$I 'warning.inc'} {$I 'error.inc'} PrintLn(999);",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := captureRun(t, "", []string{filepath.Join(dir, "main.dws")}, func() { diagnosticsMode = "plain" })
+	const want = "Warning: same [line: 1, column: 3]\nCompile Error: same [line: 1, column: 3]\n"
+	if err == nil || out != want {
+		t.Fatalf("wanted compilation failure with both diagnostics and no script output, got %q, %v", out, err)
+	}
+}
+
+func TestRun_ConditionalConstants(t *testing.T) {
+	for _, tt := range []struct{ declaration, condition, want string }{
+		{"const N = 1+1;", "N = 1", "2\n"},
+		{"const N = 1_000;", "N <> 1000", "1000\n"},
+		{"const N = -2;", "N <> -2", "-2\n"},
+		{"const N = +3;", "N <> 3", "3\n"},
+		{"const N = 1 + 2 * 3;", "N <> 7", "7\n"},
+		{"const A = 4; N = (a+2)*3 div 2 mod 5;", "N <> 4", "4\n"},
+		{"const N: Integer = $10 + %11;", "N <> 19", "19\n"},
+		{"const N = 5;", "N <> 5", "5\n"},
+		{"const N = 2;", "not N = 1", "2\n"},
+		{"const N = 1 deprecated;", "N <> 1", "1\n"},
+	} {
+		t.Run(tt.declaration, func(t *testing.T) {
+			source := tt.declaration + " {$IF " + tt.condition + "}PrintLn(999);{$ELSE}PrintLn(N);{$ENDIF}"
+			out, err := captureRun(t, source, nil, nil)
+			if err != nil || out != tt.want {
+				t.Fatalf("got %q, %v, want %q", out, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestRun_UnsupportedConditionalConstant(t *testing.T) {
+	const input = "const N = 1 / 2;\n{$IF N = 1} PrintLn(999); {$ELSE} PrintLn(888); {$ENDIF}"
+	out, err := captureRun(t, input, nil, func() { diagnosticsMode = "plain" })
+	if err == nil || out != "Syntax Error: Constant expression expected [line: 2, column: 6]\n" {
+		t.Fatalf("wanted positioned rejection with no execution, got %q, %v", out, err)
+	}
+}
+
+func TestRun_EmbeddedNUL(t *testing.T) {
+	const input = "PrintLn(1);\x00PrintLn(2);"
+	for _, mode := range []string{"run", "compile-only"} {
+		t.Run(mode, func(t *testing.T) {
+			out, err := captureRun(t, input, nil, func() {
+				compileOnly = mode == "compile-only"
+				diagnosticsMode = "plain"
+			})
+			if err == nil || out != "Syntax Error: Unexpected NUL byte [line: 1, column: 12]\n" {
+				t.Fatalf("wanted positioned rejection with no execution, got %q, %v", out, err)
+			}
+		})
+	}
+	out, err := captureRun(t, "PrintLn('a'#0'b');", nil, nil)
+	if err != nil || out != "a\x00b\n" {
+		t.Fatalf("legal escape got %q, %v", out, err)
+	}
+}

@@ -51,9 +51,6 @@ func formatForWrite(source string, opts printer.Options) (string, error) {
 // Scan without preprocessing so even directives that emit no tokens are
 // visible. The lexer decodes strings, so equivalent quote styles compare equal.
 func writeTokens(source string) ([]lexer.Token, error) {
-	if offset := strings.IndexByte(source, 0); offset >= 0 {
-		return nil, fmt.Errorf("raw NUL at byte %d can truncate the source", offset)
-	}
 	l := lexer.New(source, lexer.WithRawComments())
 	var tokens []lexer.Token
 	for {

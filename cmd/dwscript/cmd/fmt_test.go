@@ -640,3 +640,11 @@ func TestFmtWriteFormatFile(t *testing.T) {
 		t.Fatalf("got %q, %v, want unchanged file", got, err)
 	}
 }
+
+func TestFormatBytes_EmbeddedNUL(t *testing.T) {
+	input := []byte("PrintLn(1);\x00PrintLn(2);")
+	out, err := FormatBytes(input, printer.DefaultOptions())
+	if err == nil || !strings.Contains(err.Error(), "Unexpected NUL byte at 1:12") || len(out) != 0 {
+		t.Fatalf("wanted a positioned error and no truncated preview, got %q, %v", out, err)
+	}
+}

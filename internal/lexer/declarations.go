@@ -70,7 +70,7 @@ const (
 // declTracker records the names the lexer has seen declared so far.
 //
 // It is part of the lexer's mutable state and is deep-copied by SaveState/RestoreState:
-// unlike constValues (whose map inserts are idempotent), the state-machine fields below
+// the state-machine fields below
 // are position-dependent, so parser backtracking must rewind them along with the input
 // position or a replayed token run would be interpreted in the wrong state.
 type declTracker struct {

@@ -18,10 +18,17 @@ const (
 	SeverityHint
 )
 
-// DirectiveDiagnostics returns the subset of lexer diagnostics produced by compiler
-// directives ({$HINT}, {$WARNING}, {$ERROR}, {$FATAL}, and malformed conditional
-// directives). Unlike the general advisory error list these are surfaced by the front
-// end, so a script using them reports DWScript-compatible messages.
+// Include sequence numbers rewind with the input. The diagnostic set stays
+// live across rewinds, so a replay matches only its original occurrence.
+type diagnosticKey struct {
+	source     string
+	diag       LexerError
+	occurrence int
+}
+
+// DirectiveDiagnostics returns lexer diagnostics surfaced by the frontend,
+// including compiler directives, malformed constants and raw NUL bytes.
+// Other lexer errors remain advisory.
 func (l *Lexer) DirectiveDiagnostics() []LexerError {
 	return l.directiveDiags
 }
@@ -32,27 +39,44 @@ func (l *Lexer) DirectiveDiagnostics() []LexerError {
 // Parser backtracking can re-lex the same directive, so identical diagnostics at the same
 // position are recorded only once.
 func (l *Lexer) addDirectiveDiagnostic(msg string, pos Position, severity Severity, rendered string) {
-	l.recordDirectiveDiagnostic(LexerError{Message: msg, Pos: pos, Severity: severity, Rendered: rendered, Directive: true})
+	l.recordDiagnostic(LexerError{Message: msg, Pos: pos, Severity: severity, Rendered: rendered, Directive: true})
 }
 
-func (l *Lexer) recordDirectiveDiagnostic(diag LexerError) {
+func (l *Lexer) recordDiagnostic(diag LexerError) {
 	if diag.Stop {
 		l.stopped = true
 	}
-	for i := range l.directiveDiags {
-		existing := &l.directiveDiags[i]
-		if existing.Message == diag.Message && existing.Pos.Line == diag.Pos.Line && existing.Pos.Column == diag.Pos.Column {
-			return
-		}
+	if !l.firstReport(diag) {
+		return
 	}
 	l.directiveDiags = append(l.directiveDiags, diag)
 	l.errors = append(l.errors, diag)
 }
 
+// firstReport marks diag as seen at the current include occurrence. It returns
+// false when a parser rewind replays a diagnostic that was already recorded.
+func (l *Lexer) firstReport(diag LexerError) bool {
+	key := diagnosticKey{source: l.currentIncludePath, diag: diag}
+	if n := len(l.includeStack); n > 0 {
+		key.occurrence = l.includeStack[n-1].occurrence
+	}
+	if _, seen := l.seenDiagnostics[key]; seen {
+		return false
+	}
+	if l.seenDiagnostics == nil {
+		l.seenDiagnostics = make(map[diagnosticKey]struct{})
+	}
+	l.seenDiagnostics[key] = struct{}{}
+	return true
+}
+
 // addIncludeError records an include-resolution failure. It is tracked both in the
-// general error list and in the dedicated include-error list.
+// general error list and in the dedicated include-error list, once per occurrence.
 func (l *Lexer) addIncludeError(msg string, pos Position) {
 	err := LexerError{Message: msg, Pos: pos}
+	if !l.firstReport(err) {
+		return
+	}
 	l.errors = append(l.errors, err)
 	l.includeErrors = append(l.includeErrors, err)
 }
@@ -84,15 +108,7 @@ func (l *Lexer) addConstantError(msg string, pos Position) {
 }
 
 func (l *Lexer) addRenderedConstantError(msg string, pos Position, rendered string) {
-	for i := range l.directiveDiags {
-		existing := &l.directiveDiags[i]
-		if existing.Message == msg && existing.Pos.Line == pos.Line && existing.Pos.Column == pos.Column {
-			return
-		}
-	}
-	diag := LexerError{Message: msg, Pos: pos, Severity: SeverityError, Constant: true, Rendered: rendered}
-	l.directiveDiags = append(l.directiveDiags, diag)
-	l.errors = append(l.errors, diag)
+	l.recordDiagnostic(LexerError{Message: msg, Pos: pos, Severity: SeverityError, Constant: true, Rendered: rendered})
 }
 
 // addFatalConstantError records a constant error that DWScript treats as a compiler
