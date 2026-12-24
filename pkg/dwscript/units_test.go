@@ -302,3 +302,64 @@ func TestEngine_UnitImplementationCycles(t *testing.T) {
 		"cross_dependency1", "cross_dependency2", "cross_dependency3", "cross_dependency4",
 		"helper_test1", "helper_test2", "helper_test3")
 }
+
+func TestEngine_RunFreshUnitAfterSuccessAndFailure(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "Counter.pas")
+	const unit = `unit Counter; interface
+function Take: Integer;
+implementation
+var count := 0;
+function Take: Integer;
+begin Inc(count); Result := count; end;
+initialization Inc(count);
+finalization PrintLn(count);
+end.`
+	if err := os.WriteFile(path, []byte(unit), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fs := newMemFS()
+	paths := []string{t.TempDir()}
+	search := WithUnitSearchPaths(paths...)
+	// New copies the paths when applying the option. Later changes must
+	// leave this engine's search path intact.
+	paths[0] = dir
+	engine, err := New(search, WithPlatform(&memPlatform{fs: fs}), WithOutput(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths[0] = t.TempDir()
+	program, err := engine.Compile(`uses Counter;
+PrintLn(Take());
+PrintLn(LoadTextFromFile('input.txt'));
+PrintLn(Take());`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Require every execution to use the cached type-checked unit.
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, input, output string
+	}{
+		{"success", "first", "2\nfirst\n3\n3\n"},
+		{"failure_after_success", "", "2\n2\n"},
+		{"success_after_failure", "last", "2\nlast\n3\n3\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			delete(fs.files, "input.txt")
+			if tc.input != "" {
+				fs.files["input.txt"] = []byte(tc.input)
+			}
+			result, err := engine.Run(program)
+			want := Result{Success: tc.input != "", Output: tc.output}
+			if want.Success && err != nil || !want.Success && (err == nil || !strings.Contains(err.Error(), "input.txt")) {
+				t.Fatalf("unexpected Run error: %v", err)
+			}
+			if result == nil || *result != want {
+				t.Fatalf("Run = %+v, want %+v", result, want)
+			}
+		})
+	}
+}

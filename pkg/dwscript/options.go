@@ -86,6 +86,9 @@ func WithTypeCheck(enabled bool) Option {
 }
 
 // WithOutput sets the output writer for program output.
+// Use nil for separate capture in each run. Writers shared by concurrent runs
+// must support concurrent writes. For a *bytes.Buffer, serialize entire runs
+// because the engine also reads the buffer to populate [Result.Output].
 //
 // Example:
 //
@@ -150,6 +153,8 @@ func (o *Options) GetMaxRecursionDepth() int {
 }
 
 // WithUnitSearchPaths sets directories searched for units, in priority order.
+// Each [New] call copies paths when it applies this option. Keep the slice
+// stable while applying the option, including when reusing it.
 func WithUnitSearchPaths(paths ...string) Option {
 	return func(opts *Options) error {
 		opts.UnitSearchPaths = append([]string(nil), paths...)
