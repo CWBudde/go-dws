@@ -9,7 +9,7 @@
 //
 // The simplest way to use dwscript is with the Eval method:
 //
-//	engine, err := dwscript.New()
+//	engine, err := dwscript.New(dwscript.WithOutput(nil))
 //	if err != nil {
 //	    log.Fatal(err)
 //	}
@@ -21,14 +21,27 @@
 //	if err != nil {
 //	    log.Fatal(err)
 //	}
-//	fmt.Println(result.Output) // "The answer is 42"
+//	fmt.Print(result.Output) // The answer is 42
+//
+// # Script Output
+//
+// By default, Print and PrintLn write to os.Stdout and [Result.Output] is
+// empty. Use [WithOutput] with nil to capture output without forwarding it.
+// Pass a *bytes.Buffer to append to it and also capture each call's output
+// separately. Other writers receive the output without capture. Use
+// io.Discard to discard it.
+//
+// [Engine.Run] and [Engine.Eval] return a nil result for errors before
+// execution, including compile errors. If execution fails, even during unit
+// initialization or finalization, they return an error and a result with
+// Success false. Output still holds any text captured during that call.
 //
 // # Compiling and Running
 //
 // For better performance when running the same script multiple times,
 // compile once and run many times:
 //
-//	engine, _ := dwscript.New()
+//	engine, _ := dwscript.New(dwscript.WithOutput(nil))
 //
 //	// Compile once
 //	program, err := engine.Compile(`
@@ -47,8 +60,11 @@
 //
 //	// Run many times
 //	for i := 0; i < 10; i++ {
-//	    result, _ := program.Run()
-//	    fmt.Println(result.Output)
+//	    result, err := engine.Run(program)
+//	    if err != nil {
+//	        log.Fatal(err)
+//	    }
+//	    fmt.Print(result.Output)
 //	}
 //
 // # Structured Errors
@@ -182,7 +198,7 @@
 //
 //	engine, _ := dwscript.New(
 //	    dwscript.WithMaxRecursionDepth(2048),
-//	    dwscript.WithOutput(os.Stdout),
+//	    dwscript.WithOutput(os.Stdout), // Forward to stdout (the default)
 //	    dwscript.WithTypeCheck(true), // Enable type checking
 //	    dwscript.WithCompileMode(dwscript.CompileModeBytecode), // Use bytecode VM (experimental)
 //	)
@@ -197,10 +213,13 @@
 //	    return a + b
 //	})
 //
-//	result, _ := engine.Eval(`
+//	_, err := engine.Eval(`
 //	    var x := GoAdd(10, 32);
-//	    PrintLn(IntToStr(x));
+//	    PrintLn(IntToStr(x)); // Writes 42 to stdout
 //	`)
+//	if err != nil {
+//	    log.Fatal(err)
+//	}
 //
 // # Position Coordinate System
 //
@@ -246,7 +265,7 @@
 //
 // WithOutput(nil) captures output separately for each execution. Shared
 // writers must support concurrent writes, which may interleave. Serialize
-// entire calls that share a *bytes.Buffer because the engine also reads it.
+// calls that share a *bytes.Buffer and any other access to that buffer.
 // The host must synchronize mutable state shared by platform services,
 // registered functions and method receivers. Invoke script callbacks
 // synchronously in the calling goroutine during the host call. Do not

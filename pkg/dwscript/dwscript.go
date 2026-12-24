@@ -1,21 +1,3 @@
-// Package dwscript provides a high-level API for embedding the DWScript interpreter
-// in Go applications.
-//
-// Example usage:
-//
-//	engine, err := dwscript.New()
-//	if err != nil {
-//	    log.Fatal(err)
-//	}
-//
-//	result, err := engine.Eval(`
-//	    var x: Integer := 42;
-//	    PrintLn('The answer is ' + IntToStr(x));
-//	`)
-//	if err != nil {
-//	    log.Fatal(err)
-//	}
-//	fmt.Println(result.Output) // "The answer is 42"
 package dwscript
 
 import (
@@ -266,7 +248,11 @@ func extractPositionFromError(errStr string) (int, int, string) {
 	return line, column, message
 }
 
-// Run executes a previously compiled Program and returns the result.
+// Run executes a previously compiled Program using the engine's current
+// [WithOutput] settings. Errors before execution return a nil result.
+// If execution fails, including during unit initialization or finalization,
+// Run returns both the error and a result with Success false and any
+// output captured during this call.
 func (e *Engine) Run(program *Program) (*Result, error) {
 	if program == nil {
 		return nil, fmt.Errorf("program is nil")
@@ -276,17 +262,27 @@ func (e *Engine) Run(program *Program) (*Result, error) {
 		return nil, err
 	}
 
-	// Determine output writer
+	var capture strings.Builder
 	output := e.options.Output
-	if output == nil {
-		output = &bytes.Buffer{}
+	switch output.(type) {
+	case nil:
+		output = &capture
+	case *bytes.Buffer:
+		// Record only script writes, even if a host call also writes to the buffer.
+		output = io.MultiWriter(output, &capture)
 	}
 
+	var result *Result
+	var err error
 	if e.options.CompileMode == CompileModeBytecode {
-		return e.runBytecode(program, output)
+		result, err = e.runBytecode(program, output)
+	} else {
+		result, err = e.runInterpreter(program, output)
 	}
-
-	return e.runInterpreter(program, output)
+	if result != nil {
+		result.Output = capture.String()
+	}
+	return result, err
 }
 
 func (e *Engine) runInterpreter(program *Program, output io.Writer) (*Result, error) {
@@ -297,27 +293,29 @@ func (e *Engine) runInterpreter(program *Program, output io.Writer) (*Result, er
 		interpreter.SetSemanticInfo(program.semanticInfo)
 		interpreter.SetHostCalls(program.hostCalls)
 	}
-	if err := prepareProgramUnits(interpreter, program); err != nil {
+	order, err := loadProgramUnits(interpreter, program)
+	if err != nil {
 		return nil, &RuntimeError{Message: err.Error()}
+	}
+
+	// Importing symbols can execute unit declarations.
+	for _, name := range order {
+		unit, _ := interpreter.GetUnitRegistry().GetUnit(name)
+		if err := interpreter.ImportUnitSymbols(unit); err != nil {
+			return &Result{}, &RuntimeError{Message: err.Error()}
+		}
+	}
+	if err := interpreter.InitializeUnits(); err != nil {
+		return &Result{}, &RuntimeError{Message: err.Error()}
 	}
 	value := interpreter.Eval(program.ast)
 	if err := interpreter.FinalizeUnits(); err != nil {
-		return &Result{Output: extractOutput(output)}, &RuntimeError{Message: err.Error()}
+		return &Result{}, &RuntimeError{Message: err.Error()}
 	}
-
 	if value != nil && runtime.KindOf(value) == runtime.KindError {
-		return &Result{
-				Output:  extractOutput(output),
-				Success: false,
-			}, &RuntimeError{
-				Message: value.String(),
-			}
+		return &Result{}, &RuntimeError{Message: value.String()}
 	}
-
-	return &Result{
-		Output:  extractOutput(output),
-		Success: true,
-	}, nil
+	return &Result{Success: true}, nil
 }
 
 func (e *Engine) runBytecode(program *Program, output io.Writer) (*Result, error) {
@@ -327,43 +325,18 @@ func (e *Engine) runBytecode(program *Program, output io.Writer) (*Result, error
 	}
 
 	vm := bytecode.NewVMWithOutput(output)
-	if _, err := vm.Run(chunk); err != nil {
-		if runtimeErr, ok := err.(*bytecode.RuntimeError); ok {
-			return &Result{
-					Output:  extractOutput(output),
-					Success: false,
-				}, &RuntimeError{
-					Message: runtimeErr.Error(),
-				}
-		}
-
-		return &Result{
-			Output:  extractOutput(output),
-			Success: false,
-		}, err
+	_, err = vm.Run(chunk)
+	if runtimeErr, ok := err.(*bytecode.RuntimeError); ok {
+		err = &RuntimeError{Message: runtimeErr.Error()}
 	}
-
-	return &Result{
-		Output:  extractOutput(output),
-		Success: true,
-	}, nil
+	return &Result{Success: err == nil}, err
 }
 
-func extractOutput(output io.Writer) string {
-	if buf, ok := output.(*bytes.Buffer); ok {
-		return buf.String()
-	}
-	return ""
-}
-
-// Eval is a convenience method that compiles and runs the source code in one call.
-// This is equivalent to calling Compile() followed by Run().
+// Eval compiles and runs the source code. Compilation errors return a nil
+// result. Output and execution errors follow the same rules as [Engine.Run].
 //
-// For better performance when executing the same code multiple times,
-// use Compile() once and then call Run() multiple times.
-//
-// Use WithOutput(nil) to capture each call's output separately in Result.Output.
-// WithOutput(io.Discard) discards the output and leaves Result.Output empty.
+// To execute the same code repeatedly, call [Engine.Compile] once and then
+// [Engine.Run] for each execution.
 func (e *Engine) Eval(source string) (*Result, error) {
 	program, err := e.Compile(source)
 	if err != nil {
@@ -427,7 +400,8 @@ func (p *Program) ensureBytecodeChunk() (*bytecode.Chunk, error) {
 
 // Result represents the result of executing a DWScript program.
 type Result struct {
-	// Output contains all text written to stdout during program execution.
+	// Output holds only the text captured by this run, even on failure.
+	// It is empty by default. See [WithOutput] for capture options.
 	Output string
 
 	// Success indicates whether the program completed without runtime errors.
@@ -515,7 +489,7 @@ func (e *Engine) SetOutput(w io.Writer) {
 	e.options.Output = w
 }
 
-func prepareProgramUnits(interpreter *interp.Interpreter, program *Program) error {
+func loadProgramUnits(interpreter *interp.Interpreter, program *Program) ([]string, error) {
 	registry := program.unitRegistry
 	if registry != nil {
 		registry = registry.CloneForExecution()
@@ -525,18 +499,8 @@ func prepareProgramUnits(interpreter *interp.Interpreter, program *Program) erro
 	interpreter.SetUnitRegistry(registry)
 	for _, name := range units.ProgramImports(program.ast) {
 		if _, err := interpreter.LoadUnit(name.Value, nil); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	order, err := registry.ComputeInitializationOrder()
-	if err != nil {
-		return err
-	}
-	for _, name := range order {
-		unit, _ := registry.GetUnit(name)
-		if err := interpreter.ImportUnitSymbols(unit); err != nil {
-			return err
-		}
-	}
-	return interpreter.InitializeUnits()
+	return registry.ComputeInitializationOrder()
 }

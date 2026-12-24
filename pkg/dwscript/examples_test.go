@@ -8,25 +8,24 @@ import (
 	"github.com/cwbudde/go-dws/pkg/dwscript"
 )
 
-// Example shows basic usage of the DWScript engine.
+// Example shows how the engine prints to stdout by default.
 func Example() {
 	engine, err := dwscript.New()
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	result, err := engine.Eval(`PrintLn('Hello, World!');`)
+	_, err = engine.Eval(`PrintLn('Hello, World!');`)
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	fmt.Print(result.Output)
 	// Output: Hello, World!
 }
 
 // Example_compile demonstrates compiling once and running multiple times.
 func Example_compile() {
-	engine, err := dwscript.New()
+	engine, err := dwscript.New(dwscript.WithOutput(nil))
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -40,34 +39,39 @@ func Example_compile() {
 		log.Fatal(err)
 	}
 
-	// Run multiple times
-	result1, _ := engine.Run(program)
-	fmt.Print(result1.Output)
-
-	result2, _ := engine.Run(program)
-	fmt.Print(result2.Output)
+	// Capture each run separately.
+	for range 2 {
+		result, err := engine.Run(program)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Print(result.Output)
+	}
 
 	// Output:
 	// Hello!
 	// Hello!
 }
 
-// Example_withOutput shows how to capture program output to a custom writer.
+// Example_withOutput shows how a buffer retains its contents across calls.
 func Example_withOutput() {
-	var buf bytes.Buffer
+	buf := bytes.NewBufferString("Earlier: ")
 
-	engine, err := dwscript.New(dwscript.WithOutput(&buf))
+	engine, err := dwscript.New(dwscript.WithOutput(buf))
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	_, err = engine.Eval(`PrintLn('Captured!');`)
+	result, err := engine.Eval(`PrintLn('Captured!');`)
 	if err != nil {
 		log.Fatal(err)
 	}
 
 	fmt.Print(buf.String())
-	// Output: Captured!
+	fmt.Print(result.Output)
+	// Output:
+	// Earlier: Captured!
+	// Captured!
 }
 
 // Example_typeChecking demonstrates type checking behavior.
@@ -91,7 +95,7 @@ func Example_typeChecking() {
 
 // Example_arithmetic shows evaluating arithmetic expressions.
 func Example_arithmetic() {
-	engine, err := dwscript.New()
+	engine, err := dwscript.New(dwscript.WithOutput(nil))
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -111,7 +115,7 @@ func Example_arithmetic() {
 
 // Example_functions demonstrates defining and calling functions.
 func Example_functions() {
-	engine, err := dwscript.New()
+	engine, err := dwscript.New(dwscript.WithOutput(nil))
 	if err != nil {
 		log.Fatal(err)
 	}
