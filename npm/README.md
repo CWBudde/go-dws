@@ -57,7 +57,10 @@ const result = dws.run(program);
 console.log(result.output);
 ```
 
-Node.js has a built-in `fetch`, so no extra polyfills are required. The loader automatically reads the local `dwscript.wasm` via `fs/promises` when running on Node.
+On Node.js, the loader reads the bundled `dwscript.wasm` via `node:fs/promises`.
+A remote WASM URL requires `fetch`. The Go runtime also requires global
+`crypto.getRandomValues`, `performance.now`, `TextEncoder` and `TextDecoder`.
+Provide any missing globals before importing the package.
 
 ## CommonJS Usage
 
@@ -126,7 +129,7 @@ await ensureRuntimeReady({
 
 - `wasmURL`: Absolute or relative URL for the WASM binary. Defaults to the bundled `dwscript.wasm`.
 - `wasmBinary`: Preloaded bytes or `WebAssembly.Module`. Skips network/file I/O entirely.
-- `fetchOptions`: Extra `fetch` init data when downloading the WASM file.
+- `fetchOptions` applies to browser downloads and is passed to custom `instantiate` hooks. The default Node.js loader ignores it.
 - `readyDelay`: Milliseconds to wait after calling `go.run()`. Defaults to `50` to give Go time to register `DWScript` globally.
 - `instantiate`: Optional hook to fully customize how the WebAssembly module is instantiated.
 

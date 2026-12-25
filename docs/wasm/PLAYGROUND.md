@@ -20,8 +20,8 @@ The DWScript Web Playground is an interactive, browser-based environment for wri
 - **Output Console**: Split-pane view showing:
   - Program output (PrintLn, etc.)
   - Compilation errors with line numbers
-  - Runtime errors with stack traces
-  - Execution statistics (time, memory)
+  - Runtime error messages
+  - Execution time and total elapsed time on success
 
 - **Example Programs**: Pre-loaded examples demonstrating:
   - Hello World
@@ -120,7 +120,7 @@ playground/
    - If compilation succeeds, execution begins
 6. **Execution**: WASM module executes the compiled code
 7. **Output**: Results are sent back to JavaScript and displayed in console
-8. **Stats**: Execution time and other metrics are shown
+8. On success, the **stats** show the interpreter time and the total time spent in `eval()`.
 
 ### Monaco Editor Integration
 
@@ -146,7 +146,7 @@ The playground loads the DWScript WASM module built from Go:
 1. Load `wasm_exec.js` from Go distribution
 2. Instantiate WASM module using `WebAssembly.instantiateStreaming()`
 3. Create `DWScript` instance via JavaScript API
-4. Initialize with output/error callbacks
+4. Wait for `dws.init()` to finish
 5. Ready to compile and execute code
 
 **JavaScript API** (see [API.md](API.md)):
@@ -166,15 +166,11 @@ The playground loads the DWScript WASM module built from Go:
 
 2. **Start a local server**:
    ```bash
-   # Python
-   cd playground
-   python3 -m http.server 8080
+   # From the repository root, use Python 3
+   python3 -m http.server 8080 --directory playground
 
-   # Node.js
+   # Or use Node.js
    npx http-server playground -p 8080
-
-   # Go
-   cd playground && go run -tags=dev server.go
    ```
 
 3. **Open in browser**:

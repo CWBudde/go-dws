@@ -16,7 +16,7 @@ Live per-category pass/skip numbers are generated into [TEST_STATUS.md](TEST_STA
 ### Core Language Tests
 
 #### Pass Cases (Working Features)
-- **SimpleScripts** (442 tests) - Basic language features and scripts
+- **SimpleScripts** (443 tests) - Basic language features and scripts
 - **Algorithms** (53 tests) - Algorithm implementations
 - **ArrayPass** (115 tests) - Array operations and features
 - **AssociativePass** (27 tests) - Associative arrays/maps
@@ -31,7 +31,7 @@ Live per-category pass/skip numbers are generated into [TEST_STATUS.md](TEST_STA
 - **InnerClassesPass** (2 tests) - Nested class declarations
 
 #### Failure Cases (Error Handling)
-- **FailureScripts** (541 tests) - Compilation and runtime errors
+- **FailureScripts** (542 sources) - Compile-only diagnostics
 - **AssociativeFail** (4 tests) - Associative array error cases
 - **SetOfFail** (14 tests) - Set operation error cases
 - **OverloadsFail** (14 tests) - Overloading error cases
@@ -158,52 +158,38 @@ go test -v ./internal/interp -run TestDWScriptFixtures
 go test -v ./internal/interp -run TestDWScriptFixtures/SimpleScripts
 ```
 
-### Run Specific Test
-```bash
-go test -v ./internal/interp -run TestDWScriptFixtures/SimpleScripts/hello
-```
-
 ### Run with Coverage
 ```bash
 go test -cover ./internal/interp -run TestDWScriptFixtures
 ```
 
-## Test Format
+## Run a single fixture
 
-### Success Tests (expectErrors: false)
-Test files in "Pass" categories should execute without errors and produce output matching the `.txt` file.
+The Go harness groups subtests by category. To check one file, run the
+CLI from the repository root after `just build`.
 
-**Example**: `SimpleScripts/hello.pas`
-```pascal
-program Hello;
-begin
-  PrintLn('Hello, World!');
-end.
+### Execution
+
+[`SimpleScripts/aliased_enum.pas`](SimpleScripts/aliased_enum.pas) prints
+two enum ordinals. Compare stdout with [the expected output](SimpleScripts/aliased_enum.txt).
+This command exits 0.
+
+```bash
+./bin/dwscript run --dwscript-compatibility --test-envelope --hints pedantic \
+  --symbol-dictionary-diagnostics=false testdata/fixtures/SimpleScripts/aliased_enum.pas
 ```
 
-**Expected**: `SimpleScripts/hello.txt`
-```
-Hello, World!
-```
+### Compile-only diagnostics
 
-### Failure Tests (expectErrors: true)
-Test files in "Fail" and "Failure" categories should produce compilation or runtime errors matching the `.txt` file.
+The failure suites compare the full compiler message list without running
+the script. [`FailureScripts/abstract_method.pas`](FailureScripts/abstract_method.pas)
+produces [one hint and two errors](FailureScripts/abstract_method.txt).
+For this example the CLI exits 1 and writes the expected diagnostics to stderr.
 
-**Example**: `FailureScripts/abstract_method.pas`
-```pascal
-Type TAction = Class Abstract
-  Function GetTitle : String; Virtual; Abstract;
-End;
-var a := TAction.Create;  // Line 16 - error!
+```bash
+./bin/dwscript run --dwscript-compatibility --compile-only --hints pedantic \
+  testdata/fixtures/FailureScripts/abstract_method.pas
 ```
-
-**Expected**: `FailureScripts/abstract_method.txt`
-```
-Hint: Result is never used [line: 13, column: 4]
-Error: Trying to create an instance of an abstract class [line: 16, column: 18]
-```
-
-Error messages include precise `[line: X, column: Y]` position information.
 
 ## Working on a failing fixture
 
@@ -335,7 +321,10 @@ Some test categories require external dependencies:
 - **SystemInfoLib** - Platform-specific system information
 - **DelegateLib**, **ClassesLib** - May require additional library implementations
 
-These tests will be skipped if dependencies are not available.
+The full report scores these suites when they have expectations, even when
+the host libraries are unavailable. Use `--in-scope` to omit the host-library
+suites. The [missing expectation rules](#a-missing-txt-means-must-print-nothing-upstream)
+explain which sources are skipped.
 
 ### Codegen Dependencies
 JavaScript transpilation tests require Stage 12 (Codegen) implementation and are currently skipped.
@@ -346,7 +335,7 @@ When fixing failing tests:
 
 1. Focus on one category at a time
 2. Start with SimpleScripts and core language features
-3. Update `TEST_STATUS.md` with progress
+3. Run `just fixture-update` after verifying stable gains and review the generated files
 4. Document any differences from original DWScript behavior
 5. Add comments explaining complex fixes
 
@@ -388,9 +377,8 @@ See `UScriptTests.pas:238` and `UMemoryTests.pas:254` in this directory.
 
 **36 imported `.pas` fixtures** are now scored against silence — Memory 10, SimpleScripts 7,
 InterfacesPass 5, FunctionsMath 5, FunctionsTime 3, JSFilterScripts 2, FunctionsGlobalVars 2,
-FunctionsVariant 1 and JSFilterScriptsFail 1. Of these, **29 pass and 7 fail** as of 2026-09-13.
-This change grew the scored denominator from 1,930 to 1,966. Selecting BuildScripts drivers
-instead of supporting units later grew it to 2,014.
+FunctionsVariant 1 and JSFilterScriptsFail 1. All 36 appear in the
+[recorded interpreter passes](interpreter-passes.json).
 The JSFilterScripts categories contain supporting Pascal units: upstream's `UJSFilterTests.pas`
 collects `.dws` scripts. Our existing `.pas` discovery checks these units on their own;
 JSFilterScriptsFail still uses compile-only mode and requires empty diagnostics.
@@ -455,11 +443,7 @@ This resolves the `ArrayPass/array_in2` versus `Algorithms/hanoi` example: both 
 expectations using these settings. go-dws uses the non-optimized `.txt` expectations described
 above; optimization variants do not establish a per-fixture hint-level override.
 
-Runner configuration does not fix source-level switches or declaration resolution.
-`FailureScripts/hint_pedantic` still emits a hint inside `{$HINTS OFF}` and places its parser
-diagnostic before the hints. `SimpleScripts/inherited_constructor` now resolves the
-`createElement` case hint but still emits two extra overload hints, despite correct runtime
-output.
-These are separate follow-ups, not reasons to change the category hint policy. See
-[the E3a audit](../../docs/history/progress-log-2026-09.md#2026-09-13--fixture-hint-configuration-e3a)
-for exact positions and validation commands.
+`FailureScripts/hint_pedantic` and `SimpleScripts/inherited_constructor`
+both match their expected diagnostics with the current settings. The
+[original hint audit](../../docs/history/progress-log-2026-09.md#2026-09-13--fixture-hint-configuration-e3a)
+records the earlier differences.

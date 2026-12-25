@@ -322,7 +322,6 @@ Call this when you're done with the DWScript instance to prevent memory leaks.
 ```javascript
 // When done
 dws.dispose();
-dws = null;
 ```
 
 ### Events
