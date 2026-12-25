@@ -241,7 +241,7 @@ func TestScalarBuiltins(t *testing.T) {
 		}
 		scalarCheck(&body, code, tc.want)
 	}
-	body.WriteString(`check(output, "a\0bFalse2NANINF-INF\nend\n");`)
+	body.WriteString(`check(output, "a\0bFalse2NaNInfinity-Infinity\nend\n");`)
 	runScalarChecks(t, body.String())
 }
 
@@ -272,4 +272,13 @@ func TestScalarRejectUnsupported(t *testing.T) {
 	if code, err := expression(in, []string{"x", "y"}); code != "" || !errors.Is(err, backend.ErrUnsupported) {
 		t.Errorf("variant equality emitted %q, err %v", code, err)
 	}
+}
+
+func TestPrintVariant(t *testing.T) {
+	runScalarChecks(t, `
+check($printText(undefined), "");
+check($printText(null), "Null");
+check($printText(JSON.parse("[123]")), "[123]");
+check($printText(JSON.parse('{"inline":true}')), '{"inline":true}');
+`)
 }

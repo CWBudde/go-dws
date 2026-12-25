@@ -40,7 +40,7 @@ func (names nameSet) claim(prefix, source string) string {
 	return base + "$" + strconv.Itoa(n)
 }
 
-func cell(t ir.Type) string {
+func (e *emitter) initial(t ir.Type) string {
 	initial := "undefined"
 	switch t {
 	case ir.Bool:
@@ -53,8 +53,38 @@ func cell(t ir.Type) string {
 		initial = "\"\""
 	case ir.Exception:
 		initial = "null"
+	default:
+		d := e.definition(t)
+		switch {
+		case e.inline(t):
+			initial = constructor(t) + "()"
+		case d.Kind == ir.ArrayType:
+			initial = "[]"
+		case e.objectType(t), d.Kind == ir.FunctionType, d.Kind == ir.ClassRefType:
+			initial = "null"
+		case d.Kind == ir.MapType:
+			initial = "new $Assoc()"
+		case d.Kind == ir.SetType:
+			initial = "$emptySet"
+		case d.Kind == ir.EnumType:
+			initial = "0n"
+			if len(d.Members) > 0 {
+				initial = strconv.FormatInt(d.Members[0].Ordinal, 10) + "n"
+			}
+		}
 	}
+	return initial
+}
+
+func (e *emitter) cell(t ir.Type) string {
+	initial := e.initial(t)
 	return "{ value: " + initial + " }"
+}
+
+func quoted(v string) string {
+	// JSON quotes control characters, line separators and embedded quotes.
+	encoded, _ := json.Marshal(v) //nolint:errcheck // Plain strings always encode to JSON.
+	return string(encoded)
 }
 
 func literal(in *ir.Instr) string {
@@ -83,9 +113,7 @@ func literal(in *ir.Instr) string {
 		}
 		return s
 	case string:
-		// JSON quotes control characters, line separators and embedded quotes.
-		encoded, _ := json.Marshal(v) //nolint:errcheck // Plain strings always encode to JSON.
-		return string(encoded)
+		return quoted(v)
 	default:
 		if in.Result.Type == ir.Variant {
 			return "undefined"

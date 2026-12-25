@@ -34,7 +34,7 @@ func TestBackendReport(t *testing.T) {
 	}
 	write(filepath.Join(suite, "a.pas"), "PrintLn(42);")
 	write(filepath.Join(suite, "a.txt"), "42\n")
-	write(filepath.Join(suite, "b.pas"), "var a:array of Integer;")
+	write(filepath.Join(suite, "b.pas"), "var ext: Integer external;")
 	write(filepath.Join(suite, "c.pas"), "Print(3); var zero:=0; Print(1 div zero);")
 	write(filepath.Join(suite, "c.txt"), "Errors >>>>\nRuntime Error: Division by zero [line: 1, column: 32]\nResult >>>>\n3")
 	invoke := func(expect int, args ...string) string {

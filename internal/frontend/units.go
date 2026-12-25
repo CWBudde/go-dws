@@ -216,6 +216,7 @@ func prepareUnit(result *Result, analyzer *semantic.Analyzer, unit *units.Unit, 
 	unitAnalyzer.ShareUnitGenericScopes(analyzer)
 	unitAnalyzer.SetHintsLevel(opts.HintsLevel)
 	unitAnalyzer.SetSymbolDictionaryDiagnostics(!opts.DisableSymbolDictionaryDiagnostics)
+	unitAnalyzer.SetVariablesAsVarOnly(opts.VariablesAsVarOnly)
 	// Upstream initializes the unit symbol tables in the same guarded block as
 	// the program's, so a stop in the main source skips the end-of-compilation
 	// checks of the units too.

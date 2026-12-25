@@ -67,7 +67,10 @@ func buildFixture(t *testing.T, m *ir.Module) *structure.Module {
 			t.Fatalf("function %d does not match the source declaration", i)
 		}
 		checkFixtureLocals(t, f)
-		if f.Source.Builtin {
+		if f.Source.Abstract || f.Source.Builtin {
+			if len(f.Body) != 0 {
+				t.Fatalf("unexpected implementation of declaration %q", f.Source.Name)
+			}
 			continue
 		}
 		if len(f.Body) == 0 {

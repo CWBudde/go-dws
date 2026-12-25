@@ -1,7 +1,16 @@
 {
   "target": "js",
   "category": "FunctionsVariant",
-  "passed": [],
+  "passed": [
+    "var_null.pas",
+    "varastype.pas",
+    "varisnumeric.pas",
+    "varisstr1.pas",
+    "varisstr2.pas",
+    "vartostr.pas",
+    "vartostr_num.pas",
+    "vartype.pas"
+  ],
   "diagnostics": [],
   "scored": 10
 }

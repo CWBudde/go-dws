@@ -180,7 +180,7 @@ func dumpLiterals() *Module {
 
 func TestDump_OpNames(t *testing.T) {
 	seen := make(map[string]bool)
-	for op := OpConst; op <= OpException; op++ {
+	for op := OpConst; int(op) < len(opNames); op++ {
 		name := op.String()
 		if seen[name] || opNames[op] == "" {
 			t.Fatalf("duplicate or missing mnemonic for opcode %d", op)

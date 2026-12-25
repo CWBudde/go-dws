@@ -131,6 +131,8 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 		return a.analyzeEnumByName(expr)
 	}
 
+	objectType = a.externalPropertyReceiver(expr.Object, objectType, propertyReceiver)
+
 	// Method call on a JSONVariant receiver: v.TypeName(), v.Add(x), ...
 	if types.IsJSONVariant(objectType) {
 		return a.analyzeJSONMethodResult(expr.Method.Value, expr.Arguments, expr.ParenPos)
@@ -533,7 +535,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 	if len(overloads) == 0 {
 		a.analyzeHelperCallArguments(objectType, methodName, methodType, expr.Arguments, expr.Method.Token.Pos)
 	} else {
-		a.bindMethodSignature(expr.Method, methodType, len(overloads) < allCandidates)
+		a.bindMethodSignature(expr.Method, methodType, len(overloads) < allCandidates || a.jsExternalClass(classType))
 		a.analyzeClassCallArguments(methodType, expr.Arguments, expr.Method.Token.Pos)
 	}
 
@@ -556,11 +558,11 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 	return methodType.ReturnType
 }
 
-// Keep the selected signature when access rules filter the overloads or
-// references require binding before evaluation. The runtime method table
-// can contain both an override and its ancestor with the same signature.
-func (a *Analyzer) bindMethodSignature(name *ast.Identifier, signature *types.FunctionType, filtered bool) {
-	if name != nil && a.semanticInfo != nil && (filtered || slices.Contains(signature.VarParams, true)) {
+// Keep the selected signature when access rules filter the overloads,
+// references require early binding, or a JS external call needs its declared
+// result type. The runtime can see both an override and its ancestor.
+func (a *Analyzer) bindMethodSignature(name *ast.Identifier, signature *types.FunctionType, required bool) {
+	if name != nil && a.semanticInfo != nil && (required || slices.Contains(signature.VarParams, true)) {
 		a.semanticInfo.SetResolvedType(name, signature)
 	}
 }

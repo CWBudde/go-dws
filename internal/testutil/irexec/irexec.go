@@ -56,14 +56,14 @@ func compile(ctx context.Context, m *ir.Module, _ string) (backend.Program, erro
 // Verification already established the operand types and call signatures.
 func (p *program) check(fn *ir.Function) error {
 	if fn.Builtin {
-		b := bind(fn)
+		b := p.bindBuiltin(fn)
 		if b == nil {
 			return fmt.Errorf("builtin %q with this signature", fn.Name)
 		}
 		p.builtins[fn] = b
 		return nil
 	}
-	if len(fn.Regions) != 0 || fn.Return == ir.Exception {
+	if fn.Return == ir.Exception || fn.Abstract {
 		return errors.New("exceptions")
 	}
 	for _, param := range fn.Params {
@@ -71,7 +71,17 @@ func (p *program) check(fn *ir.Function) error {
 			return errors.New("exception parameter")
 		}
 	}
+	handlers := make(map[*ir.Block]bool)
+	for _, r := range fn.Regions {
+		if r.Kind != ir.Finally || !scalarCleanup(r.Handler) {
+			return errors.New("exceptions")
+		}
+		handlers[r.Handler] = true
+	}
 	for _, block := range fn.Blocks {
+		if handlers[block] {
+			continue
+		}
 		if block.Term.Kind == ir.Throw {
 			return errors.New("throw")
 		}
@@ -84,11 +94,40 @@ func (p *program) check(fn *ir.Function) error {
 	return nil
 }
 
+// The preflight rejects every non-scalar layout. Scalar Variants cannot
+// hold destructible values, so an unwind that only releases a Variant and
+// rethrows the same exception has no observable effect on this executor.
+func scalarCleanup(b *ir.Block) bool {
+	if len(b.Phis) != 0 || b.Term.Kind != ir.Throw || len(b.Instrs) < 2 || len(b.Instrs) > 3 {
+		return false
+	}
+	first, last := b.Instrs[0], b.Instrs[len(b.Instrs)-1]
+	if first.Op != ir.OpException || b.Term.Value != first.Result || last.Op != ir.OpRelease || last.Args[0].Type != ir.Variant {
+		return false
+	}
+	return len(b.Instrs) == 2 || b.Instrs[1].Op == ir.OpLoad && b.Instrs[1].Result == last.Args[0]
+}
+
+func (p *program) bindBuiltin(fn *ir.Function) intrinsic {
+	if fn.Name == "object.assign" && fn.Return == ir.Void && len(fn.Params) == 2 && fn.Params[1].Type == ir.Variant {
+		t := fn.Params[0].Type
+		if t >= ir.FirstUser && p.module.Types[t-ir.FirstUser].Elem == ir.Variant {
+			return func(_ *machine, _ *ir.Instr, args []value) (value, error) {
+				*args[0].addr = args[1]
+				return value{}, nil
+			}
+		}
+	}
+	return bind(fn)
+}
+
 func supported(in *ir.Instr) bool {
 	if in.Result != nil && in.Result.Type == ir.Exception {
 		return false
 	}
 	switch in.Op {
+	case ir.OpRetain, ir.OpRelease:
+		return in.Args[0].Type == ir.Variant
 	case ir.OpEq, ir.OpNe:
 		return in.Args[0].Type != ir.Variant
 	case ir.OpConst, ir.OpAlloc, ir.OpGlobal, ir.OpLoad, ir.OpStore, ir.OpCall, ir.OpConvert, ir.OpLen,
@@ -196,6 +235,8 @@ func (env frame) merge(phis []*ir.Phi, prev *ir.Block) {
 
 func (m *machine) eval(ctx context.Context, in *ir.Instr, env frame, depth int) (value, error) {
 	switch in.Op {
+	case ir.OpRetain, ir.OpRelease:
+		return value{}, nil
 	case ir.OpConst:
 		return literal(in), nil
 	case ir.OpGlobal:

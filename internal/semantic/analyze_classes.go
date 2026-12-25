@@ -601,6 +601,9 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 			return nil
 		}
 
+		if objectTypeResolved == types.VARIANT && a.jsExternalVariantRead(expr.Object) {
+			return types.VARIANT
+		}
 		a.addCompilerStop(NewAccessibleMemberError(expr.Member.Token.Pos, expr.Member.Value, objectType.String()))
 		return nil
 	}

@@ -1,7 +1,36 @@
 {
   "target": "js",
   "category": "AssociativePass",
-  "passed": [],
-  "diagnostics": [],
+  "passed": [
+    "array_of_dyn.pas",
+    "array_of_static.pas",
+    "basic.pas",
+    "bounds_dynamic.pas",
+    "bounds_static0.pas",
+    "bounds_static1.pas",
+    "by_ref.pas",
+    "contains.pas",
+    "data_key.pas",
+    "delete.pas",
+    "delete_record.pas",
+    "delete_sequence.pas",
+    "delete_value.pas",
+    "elements_of_value.pas",
+    "init_associ_empty.pas",
+    "integer_float.pas",
+    "keys.pas",
+    "keys_str_int.pas",
+    "object_array.pas",
+    "parameters.pas",
+    "record_record.pas",
+    "records.pas",
+    "squares.pas",
+    "string_string.pas",
+    "value_key.pas",
+    "variant_key_cast.pas"
+  ],
+  "diagnostics": [
+    "by_ref2.pas"
+  ],
   "scored": 27
 }

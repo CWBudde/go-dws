@@ -2497,6 +2497,30 @@ stopped at lowering. CI checks the scored count and previously matching
 filenames for each folder under `testdata/backend/js`. The interpreter and
 IR checks retain their own frontend settings and scores.
 
+## 2026-12-25 — JavaScript feature coverage (PLAN 2.3a)
+
+The shared compiler now lowers records, dynamic and static arrays,
+maps, sets, enums, classes, interfaces, properties, helpers, exceptions,
+closures and lazy arguments. Programs use typed IR through structuring
+and standalone Node.js emission. The graph verifier checks dispatch slots,
+aggregate layouts, captures and call signatures. Lowering and structuring
+protect 989 named fixtures, up from 176.
+
+Regression tests exercise calls during construction, destructor reentry,
+temporary arguments on exceptional exits, record properties through const
+parameters, transitive captures, inherited contracts and typed exception
+handlers across units. The JS fixture profile enforces upstream restrictions
+on passing fields and elements by reference, including its record exception.
+The default frontend still accepts writable fields and elements.
+
+The [JavaScript report](../decisions/compiler-backends.md#feature-coverage-for-plan-23)
+rose from 140 to 938 matches out of 975. The floors distinguish 921
+executions from 17 expected compiler diagnostics. The two remaining
+thresholds are tracked under 2.3b. The five interface lifetime expectations
+omit observable destructor calls. Two Variant expectations conflict with
+other fixtures printing the same values. No upstream expectations or
+interpreter baselines changed.
+
 ## 2026-12-24 — Expression grouping in formatted code (PLAN 7.8)
 
 [PR #487](https://github.com/CWBudde/go-dws/pull/487) keeps the parsed spelling

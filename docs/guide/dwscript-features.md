@@ -1700,7 +1700,7 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 
 ### JavaScript Code Generation
 
-**Test Evidence**: `JSFilterScripts/`
+See the [measured JavaScript coverage](../decisions/compiler-backends.md#feature-coverage-for-plan-23).
 
 #### Features
 - Compile DWScript to JavaScript
@@ -1708,7 +1708,11 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 - Browser compatibility
 
 #### go-dws Status
-- ⏸️ Planned for Stage 11 (CodeGenTODO.md)
+- `dwscript compile --target js script.dws` generates a standalone Node.js
+  program. Run it with `node script.js`. It supports classes, interfaces,
+  arrays, callbacks, properties and exceptions in the checked subset.
+- Inline JavaScript, general host interop and browser output remain outside
+  this target.
 
 ---
 

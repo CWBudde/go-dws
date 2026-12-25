@@ -50,6 +50,19 @@ func (b *body) caseStatement(s *ast.CaseStatement) {
 func (b *body) membership(e *ast.BinaryExpression, selector *ir.Value) *ir.Value {
 	labels, _, ok := ast.BracketElements(e.Right)
 	if !ok {
+		x := b.expr(e.Right)
+		if x.Type == ir.String && selector.Type == ir.String {
+			return b.intrinsicCall(e, "strcontains", ir.Bool, x, selector)
+		}
+		switch d := b.definition(x.Type); d.Kind {
+		case ir.SetType:
+			return b.intrinsicCall(e, "set.contains", ir.Bool, x, b.convert(e.Left, selector, d.Elem))
+		case ir.MapType:
+			return b.intrinsicCall(e, "map.contains", ir.Bool, x, b.convert(e.Left, selector, d.Key))
+		}
+		if d := b.definition(x.Type); d.Kind == ir.ArrayType {
+			return b.intrinsicCall(e, "array.contains", ir.Bool, x, b.convert(e.Left, selector, d.Elem))
+		}
 		return b.unsupported(e, "membership container")
 	}
 	if len(labels) == 0 {

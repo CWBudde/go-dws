@@ -111,13 +111,13 @@ func TestCompileTargetErrors(t *testing.T) {
 		{"js disassemble", "PrintLn(1);", "--target js --disassemble", "--disassemble requires --target bytecode"},
 		{"js fatal", "PrintLn(1); {$FATAL 'stop'}", "--target js", "stop"},
 		{"js semantic", "PrintLn(missing);", "--target js", `Unknown name "missing"`},
-		{"js lower", "PrintLn(1);\ntry PrintLn(2) finally PrintLn(3) end;", "--target js", "main.dws:2:1: TryStatement not lowered"},
+		{"js lower", "PrintLn(1);\nvar ext: Integer external;", "--target js", "main.dws:2:1: external variable not lowered"},
 		{"unchecked", "PrintLn(1);", "--target ir --skip-type-check", "--skip-type-check requires --target bytecode"},
 		{"disassemble", "PrintLn(1);", "--target ir --disassemble", "--disassemble requires --target bytecode"},
 		{"fatal", "PrintLn(1); {$FATAL 'stop'}", "--target ir", "stop"},
 		{"parse", "var s := 'a'#99999999'b';", "--target ir", "Invalid char constant"},
 		{"semantic", "PrintLn(missing);", "--target ir", `Unknown name "missing"`},
-		{"lower", "PrintLn(1);\ntry PrintLn(2) finally PrintLn(3) end;", "--target ir", "main.dws:2:1: TryStatement not lowered"},
+		{"lower", "PrintLn(1);\nvar ext: Integer external;", "--target ir", "main.dws:2:1: external variable not lowered"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()

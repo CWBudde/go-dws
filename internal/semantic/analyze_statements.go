@@ -526,7 +526,7 @@ func (a *Analyzer) checkVariableAssignment(stmt *ast.AssignmentStatement, target
 		return
 	}
 	if compound {
-		valid, usesOperator := a.isCompoundOperatorValid(stmt.Operator, target, value, stmt.Token.Pos)
+		valid, usesOperator := a.isCompoundOperatorValid(stmt, target, value)
 		// Class operators and array append use their own operand signature.
 		if !valid || usesOperator {
 			return
@@ -593,7 +593,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 
 			usesClassOperator := false
 			if isCompound {
-				proceed, classOp := a.isCompoundOperatorValid(stmt.Operator, returnType, valueType, stmt.Token.Pos)
+				proceed, classOp := a.isCompoundOperatorValid(stmt, returnType, valueType)
 				if !proceed {
 					return
 				}
@@ -639,7 +639,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 					return
 				}
 				if isCompound {
-					valid, _ := a.isCompoundOperatorValid(stmt.Operator, fieldType, valueType, stmt.Token.Pos)
+					valid, _ := a.isCompoundOperatorValid(stmt, fieldType, valueType)
 					if !valid {
 						return
 					}
@@ -682,7 +682,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 							return
 						}
 						if isCompound {
-							valid, _ := a.isCompoundOperatorValid(stmt.Operator, propInfo.Type, valueType, stmt.Token.Pos)
+							valid, _ := a.isCompoundOperatorValid(stmt, propInfo.Type, valueType)
 							if !valid {
 								return
 							}
@@ -815,7 +815,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 					if valueType != nil {
 						usesClassOperator := false
 						if isCompound {
-							valid, classOp := a.isCompoundOperatorValid(stmt.Operator, prop.Type, valueType, stmt.Token.Pos)
+							valid, classOp := a.isCompoundOperatorValid(stmt, prop.Type, valueType)
 							if !valid {
 								return
 							}
@@ -896,7 +896,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 
 					usesClassOperator := false
 					if isCompound {
-						valid, classOp := a.isCompoundOperatorValid(stmt.Operator, propInfo.Type, valueType, stmt.Token.Pos)
+						valid, classOp := a.isCompoundOperatorValid(stmt, propInfo.Type, valueType)
 						if !valid {
 							return
 						}
@@ -933,7 +933,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 		// For compound assignments, validate operator compatibility
 		usesClassOperator := false
 		if isCompound {
-			valid, classOp := a.isCompoundOperatorValid(stmt.Operator, targetType, valueType, stmt.Token.Pos)
+			valid, classOp := a.isCompoundOperatorValid(stmt, targetType, valueType)
 			if !valid {
 				return
 			}
@@ -961,7 +961,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 			if valueType != nil {
 				usesClassOperator := false
 				if isCompound {
-					valid, classOp := a.isCompoundOperatorValid(stmt.Operator, targetType, valueType, stmt.Token.Pos)
+					valid, classOp := a.isCompoundOperatorValid(stmt, targetType, valueType)
 					if !valid {
 						return
 					}
@@ -1053,7 +1053,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 		// For compound assignments, validate operator compatibility
 		usesClassOperator := false
 		if isCompound {
-			valid, classOp := a.isCompoundOperatorValid(stmt.Operator, targetType, valueType, stmt.Token.Pos)
+			valid, classOp := a.isCompoundOperatorValid(stmt, targetType, valueType)
 			if !valid {
 				return
 			}
@@ -1093,14 +1093,16 @@ func isDynamicArrayType(t types.Type) bool {
 // isCompoundOperatorValid validates both operands. Its first result permits
 // continued assignment checking, including recovery after an unsupported built-in
 // pair; its second result skips that check for class operators and array append.
-func (a *Analyzer) isCompoundOperatorValid(op lexer.TokenType, targetType, valueType types.Type, pos lexer.Position) (bool, bool) {
+func (a *Analyzer) isCompoundOperatorValid(stmt *ast.AssignmentStatement, targetType, valueType types.Type) (bool, bool) {
+	op, pos := stmt.Operator, stmt.Token.Pos
 	opSymbol := compoundOperatorToSymbol(op)
 	if opSymbol == "" {
 		a.addError("unsupported compound operator %v at %s", op, pos.String())
 		return false, false
 	}
 
-	if _, ok := a.resolveBinaryOperator(opSymbol, targetType, valueType); ok {
+	if sig, ok := a.resolveBinaryOperator(opSymbol, targetType, valueType); ok {
+		a.bindOperatorUse(stmt, sig)
 		return true, true
 	}
 	if builtinCompoundOperandsCompatible(op, targetType, valueType) {

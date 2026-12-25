@@ -1,6 +1,7 @@
 // Package ir defines the target-independent, typed SSA graph consumed by
 // DWScript compiler backends. Build a Module in declaration order and call
-// Verify before passing it to a consumer. Names are debug labels only.
+// Verify before passing it to a consumer. Except for enum members, names
+// are debug labels only.
 // References to declarations, blocks and SSA values use pointer identity.
 package ir
 
@@ -12,9 +13,29 @@ import (
 
 // Module owns a type table, global storage declarations and resolved routines.
 type Module struct {
-	Types     []TypeDef
-	Globals   []*Global
-	Functions []*Function
+	Types      []TypeDef
+	Globals    []*Global
+	Functions  []*Function
+	Dispatch   []Method
+	Interfaces []Implementation
+}
+
+// Method binds one signature and slot to a concrete target for Class.
+// Inherited bindings are looked up through Class's parent chain.
+type Method struct {
+	Signature *Function
+	Target    *Function
+	Slot      int
+	Class     Type
+}
+
+// Implementation records an interface implemented by a class and its descendants.
+type Implementation struct {
+	Class     Type
+	Interface Type
+	// Indirect records an ancestor of a declared interface. This supports
+	// implicit interface upcasts without claiming a direct implementation.
+	Indirect bool
 }
 
 // Type identifies a primitive or an entry in Module.Types at t - FirstUser.
@@ -45,20 +66,41 @@ const (
 	InterfaceType
 	EnumType
 	SetType
+	MapType
+	FunctionType
+	ClassRefType
 )
 
-// TypeDef declares a module-local type. Addresses, arrays and sets have an
+// TypeDef declares a module-local type. Addresses, arrays, maps and sets have an
 // Elem. Dynamic arrays use Low=0 and Len=-1. Static arrays use Len>=0.
+// Maps are associative arrays with a Key type and reference semantics.
+// Class references have a ClassType Elem limiting the referenced class to
+// that class or a descendant. They do not refer to an instance.
+// Enums can list named Members in declaration order.
 // Records and classes list their own fields in layout order. A class may have
 // a Parent (Invalid for roots). Access inherited fields via an explicit upcast.
+// Destructor, when present, is the class's own single-receiver procedure.
+// Function types describe a callable reference's explicit Params and Return
+// (Void for procedures). Captures are private to the closure.
 type TypeDef struct {
-	Name   string
-	Fields []Field
-	Low    int64
-	Len    int64
-	Elem   Type
-	Parent Type
-	Kind   TypeKind
+	Destructor *Function
+	Name       string
+	Fields     []Field
+	Members    []EnumMember
+	Params     []Type
+	Low        int64
+	Len        int64
+	Elem       Type
+	Key        Type
+	Parent     Type
+	Return     Type
+	Kind       TypeKind
+}
+
+// EnumMember names an ordinal. Multiple names may denote the same ordinal.
+type EnumMember struct {
+	Name    string
+	Ordinal int64
 }
 
 // Field describes a storage slot within a record or class.
@@ -73,15 +115,17 @@ type Global struct {
 	Type Type
 }
 
-// Function declares a signature and, unless Builtin, a body. Blocks[0] is the
-// sole entry and has no predecessors. Params are defined at function entry.
+// Function declares a signature and, unless Builtin or Abstract, a body.
+// Abstract methods supply a dispatch signature only. Blocks[0] is the sole
+// entry and has no predecessors. Params are defined at function entry.
 type Function struct {
-	Name    string
-	Params  []*Value
-	Blocks  []*Block
-	Regions []*Region
-	Return  Type
-	Builtin bool
+	Name     string
+	Params   []*Value
+	Blocks   []*Block
+	Regions  []*Region
+	Return   Type
+	Builtin  bool
+	Abstract bool
 }
 
 // Value is a single definition by a parameter, phi or instruction.
@@ -114,8 +158,10 @@ type Input struct {
 
 // Instr describes one typed SSA operation. Effects have a nil Result.
 // OpConst uses Literal (bool, int64, float64, string or nil). OpGlobal names
-// storage. Calls name a resolved Callee, including its receiver as the first
-// argument for dispatch. Index selects a field or a dispatch slot.
+// storage. Direct calls and closures name a resolved Callee. Dispatch uses
+// the receiver as its first argument. Index selects a field or dispatch slot.
+// OpClosure binds Args to the leading parameters of Callee. OpInvoke takes
+// a function value followed by the remaining arguments, in signature order.
 type Instr struct {
 	Result  *Value
 	Callee  *Function
@@ -159,17 +205,20 @@ const (
 	OpGlobal
 	OpLoad
 	OpStore // address, value
-	OpNew   // class or record
+	OpNew   // fresh class, record or map, optional class reference for dynamic allocation
 	OpField // address of field Index
 	OpArray // dynamic arrays take a length
 	OpLen
-	OpIndex // address of array element
+	OpIndex // address of array element or map entry
 	OpCall
 	OpVirtualCall
 	OpInterfaceCall
 	OpRetain
 	OpRelease
 	OpException // active exception at the start of a handler
+	OpClosure   // bind captured values to a concrete function
+	OpInvoke    // invoke a function value
+	OpClassRef  // reference to the result's Elem, or to an instance's runtime class
 )
 
 var opNames = [...]string{
@@ -181,6 +230,7 @@ var opNames = [...]string{
 	OpNew: "new", OpField: "field", OpArray: "array", OpLen: "len", OpIndex: "index",
 	OpCall: "call", OpVirtualCall: "virtualcall", OpInterfaceCall: "interfacecall",
 	OpRetain: "retain", OpRelease: "release", OpException: "exception",
+	OpClosure: "closure", OpInvoke: "invoke", OpClassRef: "classref",
 }
 
 // String returns the operation's dump mnemonic, or its ID for an unknown op.

@@ -245,6 +245,9 @@ type Options struct {
 	// DWScriptCompatibility applies upstream restrictions on closures,
 	// statement lambdas, lazy callbacks and combined property assignments.
 	DWScriptCompatibility bool
+	// VariablesAsVarOnly restricts var parameters to named variable slots
+	// when emulating compilers that cannot forward fields and elements.
+	VariablesAsVarOnly bool
 	// AnonymousMain compiles the main source without a logical unit filename,
 	// as in DWScript's CompilationFailure harness. Filename still identifies
 	// the physical source for imports and diagnostics.
@@ -365,6 +368,7 @@ func compileParsedResult(result *Result, source string, opts Options) *Result {
 	analyzer.GetSemanticInfo().SetConditionalDefines(result.conditionalDefines)
 	analyzer.SetHintsLevel(opts.HintsLevel)
 	analyzer.SetSymbolDictionaryDiagnostics(!opts.DisableSymbolDictionaryDiagnostics)
+	analyzer.SetVariablesAsVarOnly(opts.VariablesAsVarOnly)
 	location := opts.Filename
 	if opts.AnonymousMain {
 		location = ""
