@@ -240,10 +240,10 @@ cover 6.1, 6.2, 6.4 and 6.5 ([#482](https://github.com/CWBudde/go-dws/pull/482))
   bounds using valid corpus measurements. Exercise small test limits in a bounded subprocess.
   Require a positioned diagnostic, deterministic termination and successful compilation of
   ordinary self-references and finite nesting. Do not rely on the runtime recursion limit.
-- [ ] 6.6 **P1 · R19 · Reject duplicate templates before replacement.** Detect duplicate names
-  in the same scope during collection, including case variants. A second `TBox<T>` changing
-  field `V` from T to String must fail at the declaration even if the first use precedes it.
-  Cover independent scopes and valid specializations of the same template.
+- [x] 6.6 **P1 · R19 · Reject duplicate templates before replacement.**
+  (2026-12-25) — `TestGenericTemplateScope` checks the second identifier
+  before specialization, including case variants and uses between declarations.
+  Separate scopes keep their own template bindings.
 - [ ] 6.7 **P1 · R21 · Specialize templates in units.** In `internal/frontend/units.go` and
   `internal/generics/monomorph.go`, traverse both sections of `UnitDeclaration` with correct
   visibility and dependency order. A private `TBox<T>` instantiated as `TBox<Integer>` in an

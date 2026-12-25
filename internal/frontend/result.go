@@ -508,27 +508,21 @@ func safeMonomorphize(result *Result) bool {
 	if err == nil {
 		return true
 	}
-	if limit, ok := err.(*generics.LimitError); ok {
-		result.Diagnostics = append(result.Diagnostics, Diagnostic{
-			Message:  limit.Message,
-			Rendered: dwserrors.FormatDWScriptError(limit.Message, limit.Pos.Line, limit.Pos.Column),
-			Line:     limit.Pos.Line,
-			Column:   limit.Pos.Column,
-			Code:     "E_GENERICS_LIMIT",
-			Phase:    PhaseSemantic,
-			Severity: SeverityError,
-			Fatal:    true,
-		})
-	} else {
-		result.Diagnostics = append(result.Diagnostics, Diagnostic{
-			Message:  "internal generic specialization panic",
-			Rendered: "internal generic specialization panic: " + err.Error(),
-			Code:     "E_GENERICS_PANIC",
-			Phase:    PhaseSemantic,
-			Severity: SeverityError,
-			Fatal:    true,
-		})
+	diag := Diagnostic{Phase: PhaseSemantic, Severity: SeverityError, Fatal: true}
+	switch e := err.(type) {
+	case *generics.LimitError:
+		diag.Code, diag.Message, diag.Line, diag.Column = "E_GENERICS_LIMIT", e.Message, e.Pos.Line, e.Pos.Column
+	case *generics.DuplicateError:
+		diag.Code, diag.Message, diag.Line, diag.Column = "E_GENERICS_DUPLICATE", e.Message, e.Pos.Line, e.Pos.Column
+	default:
+		diag.Code = "E_GENERICS_PANIC"
+		diag.Message = "internal generic specialization panic"
+		diag.Rendered = diag.Message + ": " + err.Error()
 	}
+	if diag.Rendered == "" {
+		diag.Rendered = dwserrors.FormatDWScriptError(diag.Message, diag.Line, diag.Column)
+	}
+	result.Diagnostics = append(result.Diagnostics, diag)
 	return false
 }
 

@@ -1011,6 +1011,16 @@ failed property reads, right-hand sides, and compound operations skip the write.
 - Repeat the declared type parameter names in an out-of-line method header.
   A spelling mismatch reports an error even on an unused template. Case-only
   differences can produce a hint.
+- Declare a generic type once per scope. If you declare `TBox<T>` and then
+  `tBox<U>` in the same scope, the compiler reports the second name even
+  if you already used the first declaration. The check also runs with
+  type checking disabled. You can use both `TBox<Integer>` and
+  `TBox<String>` from one declaration. Separate `begin … end` blocks can
+  each define a local `TBox<T>` with different fields.
+- A template resolves other templates where it was declared. For example,
+  if `TOuter<T>` has a field of type `TBox<T>`, declaring a different
+  `TBox<T>` inside a procedure leaves that field unchanged. You can still
+  pass a local type explicitly, as in `TOuter<TLocal>`.
 - In `TBox<T>`, the compiler substitutes the concrete type for `T` in type
   references such as `Default(T)`. A selector such as `item.T` keeps its
   original name. Local variables can shadow a type parameter in expressions.

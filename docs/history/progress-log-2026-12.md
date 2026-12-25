@@ -2168,6 +2168,27 @@ go test -race -count=1 -run '^TestEngineEval_OutputIsolation$/^concurrent_discar
 The detector reported a write in `Engine.runInterpreter` at
 `dwscript.go:284` racing with a read in `Options.GetExternalFunctions`.
 
+## 2026-12-25 — Generic template scope (PLAN 6.6)
+
+A second `tBOX<T>` could silently change the type of `V` in an earlier
+`TBox<Integer>` from Integer to String. The command-line reproducer
+printed `wrong` and exited successfully. Collection now rejects the
+second name before specializing any use. Both checked and unchecked
+compilation report `E_GENERICS_DUPLICATE` at that identifier.
+
+`TestGenericTemplateScope` exercises the public compiler and evaluator.
+Independent blocks can use the same name and type argument for different
+templates. A single template can still produce several specializations.
+Dependencies resolve where the template was declared, while a local
+type argument keeps the generated declaration inside its scope.
+
+The compiler gives local specializations distinct internal names. This
+keeps class variables separate even when two nested type arguments have
+the same spelling. `ClassName` still reports the source spelling.
+`TestMonomorphize_Budgets` checks that all scopes share the program's
+expansion limits. The two fixture runners retained their category totals
+and failing names.
+
 ## 2026-12-24 — Lexical diagnostics and conditional constants
 
 [PR #484](https://github.com/CWBudde/go-dws/pull/484) covers three phase 7 regressions.

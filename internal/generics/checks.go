@@ -42,5 +42,5 @@ func (m *monomorphizer) checkDeclaration(stmt ast.Statement) {
 
 // A check has a source position and scope but no executable body.
 func (m *monomorphizer) emitCheck(pos token.Position, check *ast.GenericCheck) {
-	m.out = append(m.out, &ast.EmptyStatement{BaseNode: ast.BaseNode{Token: token.Token{Pos: pos}}, GenericCheck: check})
+	m.output.out = append(m.output.out, &ast.EmptyStatement{BaseNode: ast.BaseNode{Token: token.Token{Pos: pos}}, GenericCheck: check})
 }
