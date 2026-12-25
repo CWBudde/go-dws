@@ -349,7 +349,7 @@ tracks generated WebAssembly separately.
   filesystem writes nor output callbacks, even when two instances reuse an ID.
   [#490](https://github.com/CWBudde/go-dws/pull/490)
 - [x] 9.2 **P1 · Preserve the default virtual filesystem.**
-  (2026-12-25) — `TestEngine_DefaultWASMFileSystem` checks repeat reads
+  (2026-12-25, [#532](https://github.com/CWBudde/go-dws/pull/532)) — `TestEngine_DefaultWASMFileSystem` checks repeat reads
   and isolation between engines. `smoke-fs.mjs` switches filesystems and
   restores the original file using the same compiled program.
 - [ ] 9.3 **P2 · Release individual compiled programs.** Extend the handle lifecycle from 9.1
