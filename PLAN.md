@@ -38,9 +38,11 @@ evaluator bug, pin the intended result first and use the corrected behavior for 
     evaluator runtime structures.
   - How backends relate to the [bytecode VM](docs/decisions/bytecode-vm.md), which stays
     experimental and is not a backend base.
-- [ ] 1.2 IR package in SSA form: type system, instructions, basic blocks and control-flow graph
-  with phi nodes, exception regions, builder API, verifier (types, dominance, phi operands),
-  human-readable dump. Golden tests for dumps.
+- [x] 1.2 Shared SSA graph, builder, verifier and dump.
+  (2026-12-25, [#549](https://github.com/CWBudde/go-dws/pull/549)) — [`internal/ir`](internal/ir/) checks typed instructions, ownership,
+  normal and exceptional control flow, dominance and phi inputs. Five golden
+  dumps cover branches, loops, cleanup, calls, storage and literals. See
+  [building and checking SSA](docs/decisions/compiler-backends.md#building-and-checking-ssa).
 - [ ] 1.3 Lower the analyzed AST to the IR for the execution suites, starting with SimpleScripts.
   The verifier must accept every lowered fixture; track which constructs are not lowered yet.
   - Store the analyzer's overload selection per call in `SemanticInfo` before lowering
@@ -300,10 +302,10 @@ and [JavaScript API](docs/wasm/API.md). Group 3 tracks generated WebAssembly sep
   interpreter failures. To compare the full suites run
   `GOARCH=386 CGO_ENABLED=0 go test ./internal/semantic ./internal/interp`
   and repeat on amd64. Record any remaining architecture-specific differences.
-- [ ] 10.15 **P2 · Isolate the FFI file operations test.** The `FileOperations`
-  subtest of `TestFFIRealGoFunctions` writes and removes `/tmp/ffi_test_file.txt`.
-  Two runs can interfere or overwrite an unrelated file. Use a private path under
-  `t.TempDir()` and keep the checked script's create, read and removal assertions.
+- [x] 10.15 **P2 · Isolate the FFI file operations test.**
+  (2026-12-25, [#547](https://github.com/CWBudde/go-dws/pull/547)) — `TestFFIRealGoFunctions/FileOperations` gets its file name
+  from a registered Go function backed by `t.TempDir()`. The checked script
+  still verifies creation, contents and removal.
   Run two uncached copies concurrently and verify they use separate paths.
 - [x] 10.10 **P2 · Verify the complete review set.**
   (2026-12-25, [#548](https://github.com/CWBudde/go-dws/pull/548)) — The clean integration of #516–547 on #515 passed both
