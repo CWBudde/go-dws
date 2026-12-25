@@ -313,6 +313,12 @@ func (ctx *ExecutionContext) PopEnv() *Environment {
 		names := ctx.env.owned
 		ctx.env.owned = nil
 		for i := len(names) - 1; i >= 0; i-- {
+			if ctx.env.cells != nil {
+				if cell := ctx.env.cells[ident.Normalize(names[i])]; cell != nil {
+					cell.release(mgr)
+					continue
+				}
+			}
 			value, _ := ctx.env.GetLocal(names[i])
 			if HasManagedStorage(value) {
 				mgr.DecrementRef(value)

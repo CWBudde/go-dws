@@ -2602,6 +2602,23 @@ probe calls per execution. An extended run checked 3,932,160 paths on
 12,288 generated graphs. Flat lists of 20,000 exit guards, shared hits
 and case arms stayed shallow after moving large arms below the branch.
 
+## 2026-12-25 — Escaping closures (PLAN 5.16)
+
+The evaluator now keeps the shared storage of a captured local, argument
+or caught exception until the final callback releases it. This applies to
+lambdas and local routine pointers, including calls that leave through
+exceptions. A callback can overwrite a sibling's captured variable or
+clear its own last owner. Other locals release when their scope ends.
+The [lambda guide](../guide/lambdas.md#keeping-a-variable-after-a-call)
+demonstrates the observable destruction order.
+
+The capture walk and execution use the nearest visible declaration.
+Bare references to a function's own name read its result, while calls
+and explicit addresses can still refer to the routine. Deferred arguments
+use their caller's bindings. Tests run scripts twice with each type-checking
+mode and cover forwarded aliases, callbacks in containers, nested calls,
+conditional shadowing, recursion and cycles reachable from the host.
+
 ## 2026-12-25 — Variant ownership (PLAN 5.15)
 
 Clearing an interface used to destroy its object while a Variant still

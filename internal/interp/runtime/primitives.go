@@ -469,6 +469,7 @@ func (u *UnassignedValue) Copy() Value {
 // NOTE: Closure field uses interface{} to avoid circular import with interp.Environment.
 // At runtime, this will be *Environment.
 type FunctionPointerValue struct {
+	captures *captureSet
 	// Callable retains the canonical binding for class method pointers.
 	Callable    *MethodMetadata
 	Closure     any                        // Environment where function was defined

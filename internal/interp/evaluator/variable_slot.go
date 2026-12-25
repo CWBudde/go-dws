@@ -86,7 +86,7 @@ func (e *Evaluator) variableReference(s variableSlot, ctx *ExecutionContext) (Va
 	if _, ok := val.(ReferenceAccessor); ok {
 		return val, nil
 	}
-	return runtime.NewReferenceValue(s.id.Value, s.Dereference, s.set), nil
+	return runtime.NewReferenceValue(s.id.Value, s.Dereference, s.set).FromVariable(s.env), nil
 }
 
 // Dereference reads the current contents of a captured variable.

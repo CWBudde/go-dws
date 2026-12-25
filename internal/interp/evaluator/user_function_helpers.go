@@ -196,7 +196,7 @@ func (e *Evaluator) defaultUserFunctionCallbacks(ctx *ExecutionContext) *UserFun
 			setter := func(val Value) error {
 				return funcEnv.Set("Result", val)
 			}
-			return runtime.NewReferenceValue("Result", getter, setter)
+			return runtime.NewReferenceValue("Result", getter, setter).FromVariable(funcEnv)
 		},
 		ReturnValueConverter: func(returnValue Value, expectedReturnType ast.TypeExpression) (Value, bool) {
 			return e.TryImplicitConversionFromAnnotation(returnValue, expectedReturnType, ctx)

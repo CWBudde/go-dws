@@ -22,6 +22,8 @@ type Environment struct {
 	// Keys are automatically normalized by ident.Map for case-insensitive lookup
 	// in accordance with DWScript semantics.
 	store *ident.Map[Value]
+	// Escaping locals share a lifetime counter for the original slot.
+	cells map[string]*captureCell
 	// Borrowed class variables are shadowed by locals and excluded from cleanup.
 	classVars map[string]classVarSlot
 	// outer references the enclosing (parent) environment for nested scopes
@@ -30,7 +32,8 @@ type Environment struct {
 
 	// Only script declarations own their slots. Self, function aliases
 	// and exposed fields are borrowed and are never registered here.
-	owned []string
+	owned        []string
+	programScope bool
 }
 
 type classVarSlot struct {

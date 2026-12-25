@@ -157,7 +157,7 @@ func (e *Evaluator) resolveFunctionPointerTypeNode(node *ast.FunctionPointerType
 	if node.OfObject {
 		return types.NewMethodPointerType(params, result), nil
 	}
-	return types.NewFunctionPointerType(params, result), nil
+	return pointerSignature(node.Parameters, params, result), nil
 }
 
 func (e *Evaluator) resolveRecordTypeNode(recordNode *ast.RecordTypeNode, ctx *ExecutionContext) (types.Type, error) {

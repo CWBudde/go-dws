@@ -235,6 +235,7 @@ func (e *Evaluator) VisitVarDeclStatement(node *ast.VarDeclStatement, ctx *Execu
 	if node.Value != nil {
 		if node.Type != nil {
 			if resolvedType, err := e.ResolveTypeFromAnnotation(node.Type, ctx); err == nil && resolvedType != nil {
+				value = e.localCallback(node.Value, resolvedType, ctx)
 				if brackets, ok := node.Value.(*ast.SetLiteral); ok {
 					if arrayType, ok := types.GetUnderlyingType(resolvedType).(*types.ArrayType); ok {
 						value = e.evalArrayFromBrackets(brackets, arrayType, ctx)
@@ -404,7 +405,7 @@ func (e *Evaluator) VisitAssignmentStatement(node *ast.AssignmentStatement, ctx 
 			return result
 		}
 
-		value := e.Eval(node.Value, ctx)
+		value := e.evalCompositeRHS(node, ctx)
 		if isError(value) {
 			return value
 		}
@@ -427,7 +428,7 @@ func (e *Evaluator) VisitAssignmentStatement(node *ast.AssignmentStatement, ctx 
 			return captureErr
 		}
 
-		value := e.Eval(node.Value, ctx)
+		value := e.evalCompositeRHS(node, ctx)
 		if isError(value) {
 			return value
 		}
@@ -444,6 +445,13 @@ func (e *Evaluator) VisitAssignmentStatement(node *ast.AssignmentStatement, ctx 
 	default:
 		return e.newError(node, "invalid assignment target type: %T", target)
 	}
+}
+
+func (e *Evaluator) evalCompositeRHS(node *ast.AssignmentStatement, ctx *ExecutionContext) Value {
+	if id, ok := node.Value.(*ast.Identifier); ok && e.resolvedSemanticType(id) == nil {
+		return e.evalTypedValue(id, e.storedTargetType(node.Target, ctx), ctx)
+	}
+	return e.Eval(node.Value, ctx)
 }
 
 func (e *Evaluator) assignVariable(slot variableSlot, node *ast.AssignmentStatement, isCompound bool, ctx *ExecutionContext) Value {
@@ -513,26 +521,34 @@ func (e *Evaluator) assignSetLiteral(slot variableSlot, node *ast.AssignmentStat
 	return e.evalSimpleAssignmentDirect(slot, value, node, ctx)
 }
 
-func (e *Evaluator) assignVariableValue(slot variableSlot, node *ast.AssignmentStatement, ctx *ExecutionContext) Value {
-	target := slot.id
-	var value Value
-	if brackets, ok := node.Value.(*ast.SetLiteral); ok {
-		if arrayType := e.getArrayTypeFromTarget(slot, ctx); arrayType != nil {
-			value = e.evalArrayFromBrackets(brackets, arrayType, ctx)
+// An assignment can give brackets or an uncalled routine its destination type
+// even when semantic information is unavailable.
+func (e *Evaluator) evalVariableRHS(slot variableSlot, expr ast.Expression, ctx *ExecutionContext) Value {
+	switch rhs := expr.(type) {
+	case *ast.Identifier:
+		if callback := e.localCallbackForSlot(slot, rhs, ctx); callback != nil {
+			return callback
 		}
-	}
-	if memberAccess, ok := node.Value.(*ast.MemberAccessExpression); ok && e.resolvedSemanticType(memberAccess) == nil {
-		expectedTypeKind := e.expectedTypeKindForIdentifier(target, ctx)
-		if expectedTypeKind == "FUNCTION_POINTER" || expectedTypeKind == "METHOD_POINTER" {
-			value = e.buildMethodPointerFromMemberAccess(memberAccess, ctx)
-			if isError(value) {
-				return value
+	case *ast.SetLiteral:
+		if arrayType := e.getArrayTypeFromTarget(slot, ctx); arrayType != nil {
+			return e.evalArrayFromBrackets(rhs, arrayType, ctx)
+		}
+	case *ast.MemberAccessExpression:
+		if e.resolvedSemanticType(rhs) == nil {
+			switch e.expectedTypeKindForIdentifier(slot.id, ctx) {
+			case "FUNCTION_POINTER", "METHOD_POINTER":
+				if pointer := e.buildMethodPointerFromMemberAccess(rhs, ctx); pointer != nil {
+					return pointer
+				}
 			}
 		}
 	}
-	if value == nil {
-		value = e.Eval(node.Value, ctx)
-	}
+	return e.Eval(expr, ctx)
+}
+
+func (e *Evaluator) assignVariableValue(slot variableSlot, node *ast.AssignmentStatement, ctx *ExecutionContext) Value {
+	target := slot.id
+	value := e.evalVariableRHS(slot, node.Value, ctx)
 	if isError(value) {
 		return value
 	}
@@ -806,16 +822,8 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 		}
 	}
 
-	env := ctx.PushEnv()
+	ctx.PushEnv()
 	defer ctx.PopEnv()
-	if assign == nil {
-		// Inline variables and implicit locals own their slot until loop
-		// exit. Read the slot again in case the body reassigned it.
-		defer func() {
-			last, _ := env.GetLocal(loopVarName)
-			e.releaseValueForBinding(last)
-		}()
-	}
 
 	runBody := func(loopValue Value) bool {
 		// Uninitialized slots still have the array's declared element type.
@@ -823,9 +831,9 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 			loopValue = e.getZeroValueForType(col.ArrayType.ElementType, ctx)
 		}
 		if assign == nil {
-			old, _ := env.GetLocal(loopVarName)
-			env.Define(loopVarName, e.retainValueForBinding(loopValue, ctx))
-			e.releaseValueForBinding(old)
+			// All iterations update the same slot. A closure can keep it
+			// alive beyond the loop and must see its most recent value.
+			ctx.DefineVariable(loopVarName, loopValue)
 		} else if err := assign(loopValue); err != nil {
 			result = e.newError(node.Variable, "%s", err)
 			return true

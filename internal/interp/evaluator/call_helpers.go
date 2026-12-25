@@ -9,6 +9,11 @@ import (
 )
 
 func (e *Evaluator) executeFunctionPointerDirect(funcPtr Value, args []Value, node ast.Node, ctx *ExecutionContext) Value {
+	// A callback may clear its last external reference during the call.
+	// Protect its bound receiver and captures until it returns or raises.
+	if mgr := ctx.RefCountManager(); mgr != nil && runtime.HasManagedStorage(funcPtr) {
+		defer mgr.DecrementRef(ctx.RetainTemporary(funcPtr))
+	}
 	if pointer, ok := funcPtr.(*helperMethodPointer); ok {
 		if pointer.explicit {
 			return e.callExplicitHelperMethod(pointer.helper, pointer.method, args, node, ctx)
@@ -130,6 +135,10 @@ func (e *Evaluator) executeLambdaDirect(
 
 	for idx, param := range lambda.Parameters {
 		arg := args[idx]
+		if param.ByRef || param.IsLazy {
+			lambdaEnv.Define(param.Name.Value, arg)
+			continue
+		}
 		if param.Type != nil {
 			paramTypeName := param.Type
 			if converted, ok := e.TryImplicitConversionFromAnnotation(arg, paramTypeName, lambdaCtx); ok {

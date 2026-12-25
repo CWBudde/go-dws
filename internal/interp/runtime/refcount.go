@@ -65,6 +65,17 @@ func (m *defaultRefCountManager) IncrementRef(val Value) Value {
 func (m *defaultRefCountManager) retain(val Value) Value {
 	storage := managedValue(val)
 	switch v := storage.(type) {
+	case *captureSet:
+		if v.owners.retain(m) {
+			m.fields.track(v)
+			for _, dep := range v.deps {
+				m.retain(dep)
+			}
+		}
+		return val
+	case *captureCell:
+		v.retain()
+		return val
 	case *AssociativeArrayValue:
 		v.retainContents(m)
 		return val
@@ -100,18 +111,17 @@ func (m *defaultRefCountManager) retain(val Value) Value {
 
 // DecrementRef decrements the reference count and calls destructor if it reaches 0.
 func (m *defaultRefCountManager) DecrementRef(val Value) Value {
-	if val == nil {
-		return nil
-	}
-
-	var obj *ObjectInstance
 	switch v := managedValue(val).(type) {
-	case *ObjectInstance:
-		obj = v
-	case *InterfaceInstance:
-		if v != nil {
-			obj = v.Object
+	case *captureSet:
+		if v.owners.release() {
+			m.releaseCaptures(v)
 		}
+	case *captureCell:
+		v.release(m)
+	case *ObjectInstance:
+		m.ReleaseObject(v)
+	case *InterfaceInstance:
+		m.ReleaseInterface(v)
 	case *AssociativeArrayValue:
 		v.releaseContents(m)
 	case *ArrayValue:
@@ -120,8 +130,13 @@ func (m *defaultRefCountManager) DecrementRef(val Value) Value {
 		v.releaseContents(m)
 	}
 
+	return nil
+}
+
+// ReleaseObject drops one reference and claims the final destructor call.
+func (m *defaultRefCountManager) ReleaseObject(obj *ObjectInstance) {
 	if obj == nil || obj.Destroyed {
-		return nil
+		return
 	}
 
 	m.refMu.Lock()
@@ -142,7 +157,14 @@ func (m *defaultRefCountManager) DecrementRef(val Value) Value {
 	if reachedZero {
 		m.invokeDestructor(obj)
 	}
-	return nil
+}
+
+// Detach before releasing the first dependency. A capture can lead
+// back to the same closure or run a destructor that publishes a new owner.
+func (m *defaultRefCountManager) releaseCaptures(set *captureSet) {
+	delete(m.fields.order, set)
+	set.owners = aggregateOwners{}
+	releaseSnapshot(set.deps, m)
 }
 
 func (m *defaultRefCountManager) invokeDestructor(obj *ObjectInstance) {
@@ -154,17 +176,10 @@ func (m *defaultRefCountManager) invokeDestructor(obj *ObjectInstance) {
 	}
 }
 
-// ReleaseObject decrements ref count for an object (convenience method).
-func (m *defaultRefCountManager) ReleaseObject(obj *ObjectInstance) {
-	if obj != nil {
-		m.DecrementRef(obj)
-	}
-}
-
 // ReleaseInterface decrements ref count for an interface's underlying object.
 func (m *defaultRefCountManager) ReleaseInterface(intf *InterfaceInstance) {
 	if intf != nil {
-		m.DecrementRef(intf)
+		m.ReleaseObject(intf.Object)
 	}
 }
 

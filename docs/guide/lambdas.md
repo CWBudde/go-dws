@@ -228,6 +228,48 @@ increment();
 PrintLn(IntToStr(counter));  // Output: 2
 ```
 
+### Keeping a variable after a call
+
+Saving a lambda or nested routine keeps each variable it uses alive when
+the declaring call finishes, even if the call raises an exception. Siblings
+from the same call share the variable. In this example, `clear` releases
+the object and `show` sees the change.
+
+```pascal
+type TNotice = procedure;
+type TItem = class(IInterface)
+  destructor Destroy; override;
+  begin
+    PrintLn('released');
+  end;
+end;
+var show, clear: TNotice;
+
+procedure SetUp;
+begin
+  var item: IInterface := new TItem;
+  show := lambda begin PrintLn(Assigned(item)) end;
+  clear := lambda begin item := nil end;
+end;
+
+SetUp();
+show();        // True
+clear();       // released
+show();        // False
+clear := nil;
+show := nil;
+```
+
+If neither callback clears `item`, the last callback to go out of scope
+releases it. Another call to `SetUp` creates a fresh variable. An unrelated
+local or a variable hidden by a lambda parameter retains its ordinary
+lifetime. A `var` argument still aliases its caller's storage. A `lazy`
+argument evaluates in the caller's scope on each read.
+
+An unreferenced callback that captures its own storage can form a cycle.
+The evaluator checks cycles at program cleanup. To release resources
+sooner, clear the callback or the captured object explicitly.
+
 ### Multiple Lambdas Sharing Variables
 
 Multiple lambdas can capture and modify the same variable:

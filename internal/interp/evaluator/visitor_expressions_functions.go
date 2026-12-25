@@ -35,7 +35,7 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 	// the local overloads extend.
 	binding, bound := e.overloadBinding(node)
 	if funcIdent, ok := node.Function.(*ast.Identifier); ok && !binding.Builtin {
-		if set := e.lookupLocalFunctions(funcIdent.Value, ctx); set != nil {
+		if set := visibleLocalFunctions(ctx.Env(), funcIdent.Value, true); set != nil {
 			return e.callLocalFunctionSet(set, node.Arguments, node, ctx)
 		}
 	}
@@ -167,7 +167,7 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 				}
 			}
 
-			args, failure := e.evalValueArguments(node.Arguments, ctx)
+			args, failure := e.evalMethodValues(objVal, memberAccess.Member.Value, node.Arguments, ctx)
 			if failure != nil {
 				return failure
 			}
@@ -374,18 +374,27 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 	return e.newError(node, "undefined function: %s", funcName.Value)
 }
 
+func pointerParameters(val Value) []*ast.Parameter {
+	pointer, ok := val.(FunctionPointerCallable)
+	if !ok {
+		return nil
+	}
+	if fn, ok := pointer.GetFunctionDecl().(*ast.FunctionDecl); ok && fn != nil {
+		return fn.Parameters
+	}
+	if lambda, ok := pointer.GetLambdaExpr().(*ast.LambdaExpression); ok && lambda != nil {
+		return lambda.Parameters
+	}
+	return nil
+}
+
 // callStoredPointer captures the callee before its arguments can replace
 // the variable, field or element that owned the bound receiver.
 func (e *Evaluator) callStoredPointer(val Value, arguments []ast.Expression, node ast.Node, ctx *ExecutionContext) Value {
 	if len(arguments) > 0 {
 		ctx.HoldTemporary(val)
 	}
-	var params []*ast.Parameter
-	if pointer, ok := val.(FunctionPointerCallable); ok {
-		if fn, ok := pointer.GetFunctionDecl().(*ast.FunctionDecl); ok && fn != nil {
-			params = fn.Parameters
-		}
-	}
+	params := pointerParameters(val)
 	args := make([]Value, len(arguments))
 	for i, arg := range arguments {
 		var param *ast.Parameter
@@ -394,9 +403,7 @@ func (e *Evaluator) callStoredPointer(val Value, arguments []ast.Expression, nod
 		}
 		switch {
 		case param != nil && param.IsLazy:
-			args[i] = e.wrapLazyArg(arg, ctx, func(expr ast.Expression) Value {
-				return e.Eval(expr, ctx)
-			})
+			args[i] = e.wrapLazyArg(arg, ctx)
 		case param != nil && param.ByRef:
 			ref, err := e.prepareByRefArgument(arg, ctx)
 			if err != nil {
@@ -404,7 +411,7 @@ func (e *Evaluator) callStoredPointer(val Value, arguments []ast.Expression, nod
 			}
 			args[i] = ref
 		default:
-			value := e.Eval(arg, ctx)
+			value := e.evalParameterValue(arg, param, ctx)
 			if isError(value) || ctx.Exception() != nil {
 				return value
 			}
@@ -449,9 +456,7 @@ func (e *Evaluator) PrepareUserFunctionArgs(
 
 		if isLazy {
 			// Lazy parameter: wrap in thunk for delayed evaluation
-			args[idx] = e.wrapLazyArg(arg, ctx, func(expr ast.Expression) Value {
-				return e.Eval(expr, ctx)
-			})
+			args[idx] = e.wrapLazyArg(arg, ctx)
 
 		} else if isByRef {
 			if idx < len(cachedArgs) {
@@ -493,7 +498,7 @@ func (e *Evaluator) prepareByRefArgument(arg ast.Expression, ctx *ExecutionConte
 		if err := argumentEvaluationError(pointer, ctx); err != nil {
 			return nil, err
 		}
-		return newAssignedReference(address.String(), pointer, nil), nil
+		return ctx.TemporaryReference(address.String(), pointer, nil, nil), nil
 	}
 	if slot, ok := e.variableSlot(arg, ctx); ok {
 		return e.variableReference(slot, ctx)
@@ -527,34 +532,7 @@ func (e *Evaluator) prepareByRefArgument(arg ast.Expression, ctx *ExecutionConte
 		return refVal.(Value), nil
 	}
 
-	return newAssignedReference(arg.String(), current, assign), nil
-}
-
-// newAssignedReference wraps an lvalue's current value and write-back callback
-// as a var-parameter reference. A temporary has no write-back callback.
-func newAssignedReference(name string, current Value, assign AssignFunc) Value {
-	currentValue := current
-	var getter runtime.GetterCallback = func() (runtime.Value, error) {
-		if currentValue == nil {
-			return &runtime.NilValue{}, nil
-		}
-		return currentValue, nil
-	}
-	var setter runtime.SetterCallback = func(val runtime.Value) error {
-		value, ok := val.(Value)
-		if !ok {
-			return fmt.Errorf("var parameter assignment requires runtime value, got %T", val)
-		}
-		if assign != nil {
-			if err := assign(value); err != nil {
-				return err
-			}
-		}
-		currentValue = value
-		return nil
-	}
-
-	return runtime.NewStorageReference(name, getter, setter)
+	return ctx.TemporaryReference(arg.String(), current, nil, runtime.SetterCallback(assign)), nil
 }
 
 // raiseBoundExceededError converts a boundExceededError from a stale array
@@ -687,7 +665,7 @@ func (e *Evaluator) bindArrayElementReference(arr *runtime.ArrayValue, index int
 		return nil
 	}
 
-	return runtime.NewStorageReference(idxExpr.String(), getter, setter), nil
+	return runtime.NewStorageReference(idxExpr.String(), getter, setter).WithOwner(arr), nil
 }
 
 // prepareMemberFieldReference builds a live reference for obj.field byref
@@ -718,7 +696,7 @@ func (e *Evaluator) prepareMemberFieldReference(memberExpr *ast.MemberAccessExpr
 
 	getter := makeMemberFieldGetter(baseRef, fieldName)
 	setter := makeMemberFieldSetter(baseRef, fieldName)
-	return runtime.NewStorageReference(memberExpr.String(), getter, setter), true, nil
+	return runtime.NewStorageReference(memberExpr.String(), getter, setter).WithOwner(baseRaw), true, nil
 }
 
 // memberFieldExists reports whether cur is a record/object with a plain field
@@ -790,9 +768,7 @@ func (e *Evaluator) prepareArgsForParameters(
 		}
 		param := parameters[idx]
 		if param.IsLazy {
-			args[idx] = e.wrapLazyArg(arg, ctx, func(expr ast.Expression) Value {
-				return e.Eval(expr, ctx)
-			})
+			args[idx] = e.wrapLazyArg(arg, ctx)
 			continue
 		}
 		if param.ByRef {
@@ -803,7 +779,7 @@ func (e *Evaluator) prepareArgsForParameters(
 			args[idx] = ref
 			continue
 		}
-		val := e.Eval(arg, ctx)
+		val := e.evalParameterValue(arg, param, ctx)
 		if isError(val) {
 			return nil, fmt.Errorf("%s", val.String())
 		}
@@ -815,19 +791,25 @@ func (e *Evaluator) prepareArgsForParameters(
 	return args, nil
 }
 
-// wrapLazyArg creates a thunk for lazy parameters.
-// Reuses existing thunks to avoid self-recursive wrapping.
-func (e *Evaluator) wrapLazyArg(arg ast.Expression, ctx *ExecutionContext, eval func(ast.Expression) Value) Value {
-	return runtime.NewLazyThunk(arg, func() runtime.Value {
-		if id, ok := arg.(*ast.Identifier); ok {
-			if v, ok := e.identifierSlot(id, ctx).get(); ok {
-				if lazy, ok := v.(LazyEvaluator); ok {
-					return lazy.Evaluate()
-				}
-			}
-		}
-		return eval(arg)
-	})
+// A lazy argument can itself escape via a closure. Keep its lexical origin
+// available for capture analysis without forcing the expression.
+type lazyArgument struct {
+	*runtime.LazyThunk
+	expr ast.Expression
+	env  *runtime.Environment
+}
+
+func (e *Evaluator) wrapLazyArg(arg ast.Expression, ctx *ExecutionContext) Value {
+	caller := ctx.Env()
+	return &lazyArgument{
+		expr: arg,
+		env:  caller,
+		LazyThunk: runtime.NewLazyThunk(arg, func() runtime.Value {
+			defer ctx.SetEnv(ctx.Env())
+			ctx.SetEnv(caller)
+			return e.Eval(arg, ctx)
+		}),
+	}
 }
 
 // callExternalFunction prepares runtime arguments for an external Go function,
@@ -1372,5 +1354,6 @@ func (e *Evaluator) VisitLambdaExpression(node *ast.LambdaExpression, ctx *Execu
 			closure.PointerType = signature
 		}
 	}
+	e.captureClosure(closure, ctx.Env(), ctx)
 	return closure
 }

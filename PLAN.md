@@ -165,7 +165,7 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
   (2026-12-25, [#518](https://github.com/CWBudde/go-dws/pull/518)) — `TestClassVariableWrites` checks earlier assignments after explicit
   raises and division errors, nested calls, inheritance and shadowed parameters.
 
-### Interface lifetime
+### Interface lifetime — ✅ DONE (2026-12-25)
 
 - [x] 5.13 **P1 · Balance the lifetime of initialized interfaces.**
   (2026-12-25, [#568](https://github.com/CWBudde/go-dws/pull/568)) — Each binding owns one reference. Calls, casts, writable
@@ -182,11 +182,10 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
   (2026-12-25, [#570](https://github.com/CWBudde/go-dws/pull/570)) — [Variant owners](docs/guide/variant.md#holding-an-interface-in-a-variant)
   release on clear, overwrite and scope exit. Repeated checked and unchecked
   runs cover returns, exceptions, snapshots, aliases and failed conversions.
-- [ ] 5.16 **P1 · Keep captured variables alive after a scope exits.**
-  A saved closure can still read an argument or a caught exception after
-  its scope releases the object. Preserve live shared variables through
-  the final closure reference on normal and exceptional exits. Check
-  writes by sibling closures, shadowing, unrelated locals and cycles.
+- [x] 5.16 **P1 · Keep captured variables alive after a scope exits.**
+  (2026-12-25) — [Escaping callbacks](docs/guide/lambdas.md#keeping-a-variable-after-a-call)
+  share their live variables through the last release. Tests cover writes,
+  exception handlers, aliases, lazy evaluation, shadowing and cycles.
 
 ### Bounds and data representation
 
