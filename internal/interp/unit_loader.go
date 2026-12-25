@@ -367,10 +367,18 @@ func shareUnitSpecializations(env *runtime.Environment) {
 }
 
 func (i *Interpreter) importUnitStatement(unit *units.Unit, stmt ast.Statement) {
-	if anchor, ok := stmt.(*ast.EmptyStatement); ok && anchor.GenericCheck != nil && len(anchor.GenericCheck.UnitMethods) > 0 {
+	if anchor, ok := stmt.(*ast.EmptyStatement); ok && anchor.GenericCheck != nil {
+		bind := func(body *ast.BlockStatement) {
+			i.typeSystem.RegisterUnitMethod(body, unit.Name)
+			i.ctx.BindUnitEnv(body, i.Env())
+		}
+		for _, binding := range anchor.GenericCheck.UnitDecls {
+			for _, body := range binding.InlineBodies() {
+				bind(body)
+			}
+		}
 		for _, binding := range anchor.GenericCheck.UnitMethods {
-			i.typeSystem.RegisterUnitMethod(binding.Method.Body, unit.Name)
-			i.ctx.BindUnitEnv(binding.Method.Body, i.Env())
+			bind(binding.Method.Body)
 		}
 	}
 	if fn, ok := stmt.(*ast.FunctionDecl); ok && fn.ClassName == nil {

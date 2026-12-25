@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/cwbudde/go-dws/internal/types"
+	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
 // EnumValue represents an enumerated value in DWScript.
@@ -96,6 +97,22 @@ func (e *EnumValue) Type() string {
 // it returns the ordinal value, not the name.
 func (e *EnumValue) String() string {
 	return fmt.Sprintf("%d", e.OrdinalValue)
+}
+
+// SameEnumeration reports whether two enum values belong to the same
+// enumeration. Resolved declaration identity wins; the case-insensitive type
+// name is only consulted when either side lacks metadata.
+func SameEnumeration(a, b *EnumValue) bool {
+	if a.EnumType != nil && b.EnumType != nil {
+		return a.EnumType == b.EnumType
+	}
+	return ident.Equal(a.TypeName, b.TypeName)
+}
+
+// Equals compares ordinals within the same enum declaration.
+func (e *EnumValue) Equals(other Value) (bool, error) {
+	r, ok := other.(*EnumValue)
+	return ok && e.OrdinalValue == r.OrdinalValue && SameEnumeration(e, r), nil
 }
 
 // GetOrdinal returns the ordinal (integer) value of the enum.

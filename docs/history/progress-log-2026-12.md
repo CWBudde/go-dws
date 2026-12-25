@@ -1791,6 +1791,22 @@ Verification passed with `go test -timeout 55m ./...`, targeted race tests,
 `go vet` on all eight affected packages and changed-code lint. The closure
 tests passed 50 repetitions and the LambdaFail fixture group passed 20.
 
+## 2026-12-25 — JSON number conversion errors (PLAN 5.9)
+
+Before the fix, `JSON.Parse`, `JSON.ParseUTF8` and `ParseJSON` turned
+`[1e400]` into `["1e400"]`. The typed integer and float array parsers
+returned `[0]`. All of these paths now report a JSON parse error.
+
+`TestJSONNumberRange` checks both the parser and the public Go API.
+Numbers that fit a signed 64-bit integer remain exact. Finite exponents
+and integers just outside either bound still use floating-point values.
+Positive and negative overflow fail the entire parse, including inside
+nested containers. Quoted digits stay strings. `JSON.ParseIntegerArray`
+reports integers outside the int64 range instead of returning a wrong value.
+A custom `Stringify` result keeps such number literals unchanged. The CLI retained its
+syntax diagnostics and both fixture runners retained the same failing
+names and category totals.
+
 ## 2026-12-24 — Formatter write protection and exit status
 
 [PR #483](https://github.com/CWBudde/go-dws/pull/483) covers PLAN 7.1 and 7.2.
@@ -1810,6 +1826,49 @@ tests passed 50 repetitions and the LambdaFail fixture group passed 20.
 The phase 7 package checks, full race suite, build, vet, format, tidy and changed-code
 lint passed. The fixture gate passed and the CLI report matched the baseline byte
 for byte. The printer still needs the preservation work tracked in 7.7–7.11.
+
+## 2026-12-25 — Statement outcomes and nested cleanup (PLAN 5.6)
+
+`TestStatementOutcomes` runs normal completion, returned errors, explicit
+raises, `break`, `continue` and `Exit(Inner())` through two cleanup blocks
+in ascending and descending counted loops, `for-in`, `while` and `repeat`.
+Each cleanup must run once in order. All five exit cases previously ran the
+next iteration and returned 0. They now finish the nested call, run cleanup
+and return 7 to the caller.
+
+Mutation counters exposed extra work after a failed loop bound, collection,
+selector or condition. A failed exit argument could also overwrite `Result`
+or leave the handler with an exit pending. The evaluator checks failure before
+consuming control flow and waits for a successful argument before committing
+an exit. A failing argument to `raise` preserves its original exception.
+Helper and class property calls consume their own exits. The public
+engine still converts unhandled failures to Go errors.
+A destructor run by an automatic release now finishes even if the scope is
+leaving through `Exit` or `break`, and its own `Exit` no longer ends the caller.
+
+The unused duplicate parameterless-call path was removed. The phase tests,
+race suite and changed-code lint passed. Both fixture runners
+retained all category totals and failing names.
+
+## 2026-12-25 — Shared class variables during calls (PLAN 5.10)
+
+`TestClassVariableWrites` reproduced lost writes in class and record getters
+and direct record class methods. After division by zero, an outer handler
+read 0 even though the getter had assigned 1. An explicit raise preserved 1.
+Nested calls also read stale values, and a setter parameter could replace
+the class variable of the same name when the setter returned.
+
+The evaluator now binds class variables to shared storage. Earlier writes
+remain visible through both failure paths. The tests check exception
+identity, exact division diagnostics, nested calls, inherited storage and
+record instance fields. Both fixture runners retained the same failing
+names and category totals.
+
+Review found related scope leaks. A class property accessor resolved bare
+names in the caller's scope, so a caller's local could be stored in a class
+variable, and it had no `Self`, class constants, sibling methods or `inherited`.
+It now runs in its declaration scope. Record methods no longer copy a parameter
+or local over the record field of the same name.
 
 ## 2026-12-24 — Critical runtime fixes
 
@@ -1835,6 +1894,26 @@ names. The Go harness passed 1,793 of 2,014 scored cases overall. The in-scope C
 passed 1,793 of 1,795, with only `SimpleScripts/for_in_str` and `for_in_str2` failing.
 No baseline changed.
 
+## 2026-12-25 — Array search and Variant equality (PLAN 5.3)
+
+`TestLanguageEquality` reproduced different results for the same search.
+For `[Red, Blue]`, global `IndexOf` returned −1 while the method returned 1.
+Two distinct objects boxed in Variants compared equal and removing one could
+delete the other. A Variant holding 1 matched `'01'` in a membership test
+but neither search function found it.
+
+The global and method searches now share runtime comparison rules with
+Variant equality. Objects retain their identity. A boxed enum compares by its
+ordinal, which is all that DWScript stores in a Variant, so `=` agrees with
+`===`. A `case` with a Variant selector uses the same rules. The public engine test checks aliases,
+nil, mixed numbers, scalar conversions and a declared operator. The two
+fixture runners retained their failing names and all category counts.
+
+During integration, `ArrayPass/array_index_of_func_ptr` caught a method
+pointer regression. Method comparison now includes the callable and its
+receiver. `AssociativePass/by_ref2` and `data_key` check that copied static
+arrays still match by value. Dynamic arrays keep their reference identity.
+
 ## 2026-12-24 — WASM program ownership (PLAN 9.1)
 
 In `build/wasm/smoke-programs.mjs`, A compiled a script that prints 42 and B
@@ -1849,6 +1928,18 @@ filesystem writes and output callbacks empty. Both valid scripts still run.
 WASM unit tests used a minimal environment with `GOMAXPROCS=1`. Both smoke
 suites, the native race suite, vet and changed-code lint passed. Fixture
 failure lists were unchanged.
+
+## 2026-12-25 — Unicode positions in Pos (PLAN 5.8)
+
+`TestPosCharacterPositions` covers the public engine path. For `äbc`,
+`Pos('b', …)` returned 3 without an offset and 2 with offset 1. Passing
+3 to `Copy` selected `c`. The two-argument search now counts code points
+before the match. Both calls return 2 and `Copy` selects `b`.
+
+The CLI also returned 2 for `b` after a supplementary character and 4 for
+the second `b` in `äb😀b` starting at position 3. Empty searches retain
+their previous behavior. Both fixture runners retained the same failing
+names and category totals.
 
 ## 2026-12-24 — Critical type and generic fixes
 
@@ -1881,6 +1972,24 @@ Both fixture runners retained the same failing names as the base commit `24a4ba0
 The Go harness recorded 1,793 passes, 221 failures and 27 skips across all categories.
 The in-scope CLI passed 1,793 of 1,795 scored fixtures. Only `SimpleScripts/for_in_str`
 and `SimpleScripts/for_in_str2` failed in scope. No fixture baseline changed.
+
+## 2026-12-25 — Duplicate imported unit implementations (PLAN 6.3)
+
+With one public declaration of `P` and two implementations named `P` and
+`p`, the importing script compiled and printed `second`. Compiling the
+unit directly already rejected the second procedure. The analyzer now
+checks whether a matching header already has a body before binding it.
+
+`TestUnitImplementationOnce` covers the public compile path. Matching
+follows the complete signature, so implementations may appear out of
+order. A duplicate cannot stand in for a missing overload. The CLI
+reports both diagnostics in the same order for imported and main units.
+The checker still analyzes a duplicate body for errors. A repeated
+`forward` directive cannot supply a missing body. In an overload set
+the compiler checks the directive before comparing forwards. The CLI
+reports a missing `overload` at the header and the missing implementation
+at the public declaration.
+Both fixture runners retained the same failing names and category totals.
 
 ## Phase 8 Go embedding and host services
 
@@ -2231,6 +2340,17 @@ With type checking disabled, imports now resolve during compilation,
 so a missing unit fails before execution. A mismatch between an import
 and its declared unit name produces `E_UNIT_NAME` at the declaration.
 
+A specialization emitted beside a caller's type now resolves the whole
+declaration in the template's unit: ancestors, interfaces, constants, nested
+types, helpers and inline method bodies. Previously a caller's `TBase` could
+replace the template's ancestor, or the ancestor was unknown. `is` and `as`
+also recognize a class first specialized in another unit's implementation.
+Mutually recursive generic classes receive a forward declaration in units.
+In an implementation cycle, the analyzer completes the template's unit first.
+`TestUnitGenericLexicalScope`, `TestUnitGenericClassIdentity` and
+`TestUnitGenericImplementationCycle` cover these cases. Two units whose
+templates use each other's private types in a cycle still fail type checking.
+
 ## 2026-12-24 — Lexical diagnostics and conditional constants
 
 [PR #484](https://github.com/CWBudde/go-dws/pull/484) covers three phase 7 regressions.
@@ -2283,6 +2403,34 @@ opt-out, execution of a supported unit and rejection of unsupported
 lowering before writing an artifact. Malformed unit constants still fail
 when type checking is disabled. The experimental VM remains unchanged.
 
+## 2026-12-25 — Unsupported bytecode calls (PLAN 7.16)
+
+Testing imported routines exposed two compiler defects, also reproducible
+in a single source file. A bare `P;` loaded a procedure and discarded it
+without calling it. When `P` called a previously declared `Q()`, the
+compiler emitted an index into the enclosing constant pool. The VM used
+the index in the current routine's pool. A script could print part of its
+output before the call failed.
+
+The compiler rejects both forms before executing any statements or
+writing an artifact. `TestBytecodeUnsafeRoutineCalls` exercises both
+type-check settings. The checks include bare builtins, bare self-calls
+and direct static record calls from another routine. Explicit recursion uses an
+indirect call and still works. `TestCompiler_BareCallStatements` covers
+bare methods and routine variables, which need semantic information. The
+AST interpreter and VM are unchanged.
+
+## 2026-12-25 — Compilation modes (PLAN 7.14)
+
+The [guide](../guide/error-messages.md#choosing-a-compilation-mode)
+compares the stages and options of eight entry points. `TestCompilationModes`
+checks positioned errors and the partial AST that Go callers can recover
+after a fatal directive. It also distinguishes a syntax-only formatter
+from a type checker. A conditional include and a unit initializer show
+which paths load files, report pedantic hints and execute statements.
+The saved bytecode still runs after replacing the source with a fatal
+directive. Both harness flags reject precompiled input.
+
 ## 2026-12-24 — Physical token ends (PLAN 7.6)
 
 [PR #485](https://github.com/CWBudde/go-dws/pull/485) records exclusive source
@@ -2298,6 +2446,21 @@ literals to switch to keyed fields or `token.NewToken`. The constructor and
 decoded rune count are unchanged. The race suite, phase checks and vet passed.
 Both fixture runners retained the failing names from `9580f865`, with 1,793 of
 1,795 scored fixtures passing in scope.
+
+## 2026-12-25 — Compound type spans (PLAN 7.15)
+
+In `new TOuter.TInner()`, a Go visitor used to see a class name whose
+value was `TOuter.TInner` but whose source slice was only `TInner`.
+`TestParse_CompoundTypeSpans` checks the full slice through `Engine.Parse`
+and `ast.Inspect`. Errors for an unknown class still point to the last
+component. `TestTypeAnnotation_UnicodeEnd` checks the fallback for a
+synthesized type name. Adding the byte length of `TÉ` used to advance
+three columns. It now advances two columns and three bytes.
+`TestIdentifier_SynthesizedQualifiedEnd` covers an identifier built
+without an explicit end, where counting the full name from the start
+of the final token would extend past the name.
+An annotation that wraps an inline type, as in `function F: array  of TÉ`,
+used to end where its normalized name would. It now ends with that type.
 
 ## 2026-12-24 — Preserve formatter source text (PLAN 7.7)
 
@@ -2535,6 +2698,59 @@ Review added coverage for trailing conditional expressions, qualified comparison
 and ambiguous identifier operands in `TestIsComparisonGrouping`. The tests run
 each expression and check the second print. Phase checks and the race suite
 passed. Both fixture runners retained the same failing names.
+
+## 2026-12-25 — String literals in formatted source (PLAN 7.9)
+
+The printer wrapped decoded values in double quotes. For `'say "hi"'`
+this produced invalid source, while `'a'#0'b'` put a raw zero byte into
+preview output. Write mode refused both files. All three printer styles
+now double embedded quotes and use decimal codes for NUL, CR and LF.
+Empty quoted segments keep even a single encoded control a string.
+
+`TestStringLiteralRoundTrip` compares the original and parsed values,
+formatted text on the second pass and the output of the running script.
+CLI checks write the files twice, run them and compare the output byte
+for byte. A raw NUL in the input still leaves the file untouched.
+`TestDeclarationStringLiterals` checks the same escaping in declaration
+values. Anonymous records encode their quoted field names and values too.
+An external variable's quoted name stays attached to the variable
+declaration, with the semicolon following the name. Direct printer output
+keeps that final semicolon for external variables and routines at EOF.
+
+## 2026-12-25 — Compact token separators (PLAN 7.10)
+
+Compact formatting turned `if i = 1 then PrintLn(i)` into
+`ifi = 1thenPrintLn(i)`. The parser stopped at the `t` after the digit.
+Two unary minus signs also became a single decrement token. The DWScript
+printer now keeps the space needed to separate those tokens when it drops
+other spaces and line breaks. `TestUnaryTokenSeparators` covers repeated
+signs across all three styles, which shared the same operator bug.
+
+`TestCompactTokenSeparators` reparses the output, prints it again and
+runs it. Cases include Unicode names, numeric bounds, strings, character
+codes, unary signs, compound operators and ranges. `TestFmtWrite` checks
+that two compact writes of the reported file succeed and the program
+prints `1`. The CLI still rejects changes to the token sequence.
+
+## 2026-12-25 — Formatter round trips (PLAN 7.11)
+
+`TestIdempotency` used to format the original twice, so it could pass even
+when the formatted program no longer parsed. The second pass now reads
+the first result. `TestProgramRoundTrip` and `TestFormatRoundTrip` compare
+parsed expressions, exact output before and after formatting, and stable
+text in detailed, compact and multiline styles. CLI tests cover comments,
+conditional branches, previews, rejected writes and recursive traversal.
+
+The new tests exposed lost inline loop variables, missing collection step
+expressions, escaped keywords printed as ordinary keywords and missing
+terminators on final declarations and empty loops. The printer now
+preserves those details. The surrounding statement list supplies a
+bodyless exported routine's terminator, avoiding doubled semicolons.
+It also prints the original list of statements in a `repeat` loop without
+adding a `begin` block. `TestRepeatTrailingSemicolon` checks that the
+parser records the optional semicolon before `until`, including after
+an explicit block. `TestFmtRecursiveRoundTrip` runs the same file with
+and without the `TEST` define before and after the write.
 
 ## 2026-12-24 — Shared CLI integration binary (PLAN 10.1)
 

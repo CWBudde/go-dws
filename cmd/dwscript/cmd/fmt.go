@@ -44,9 +44,9 @@ Comments, directives and inactive branches stay between their original tokens.
 Includes are kept as written and their files are not loaded. Expression macros
 and comments that cannot be safely placed cause an error.
 
-Preview output can change expressions, strings and token boundaries. Inspect
-the diff with -d first. Write mode (-w) refuses results that fail to parse or
-change the program's tokens. Rejected files stay unchanged.
+Plain previews can contain unsupported rewrites. Inspect the diff with -d
+first. Write mode (-w) refuses results that fail to parse or change the
+program's tokens. Rejected files stay unchanged.
 
 Usage:
   dwscript fmt file.dws              # Format to stdout
@@ -302,8 +302,8 @@ func restoreSourceText(source, formatted string, raw []lexer.Token, hasTrivia bo
 	if hasTrivia {
 		active = activeFormatTokens(source)
 	}
-	// The printer omits the final separator, even for declarations that
-	// require it. Keep previews and writes consistent and parseable.
+	// The printer emits required terminators. Preserve a final optional
+	// separator from the input as well, including before trailing trivia.
 	endsWithSemicolon := len(active) > 0 && active[len(active)-1].Type == lexer.SEMICOLON
 	if endsWithSemicolon && formatted != "" && !strings.HasSuffix(formatted, ";") {
 		formatted += ";"

@@ -28,7 +28,7 @@ func (a *Analyzer) warnUnitNameFileMismatch(unit *ast.UnitDeclaration) {
 // AnalyzeUnit performs semantic analysis on a unit declaration without dependencies.
 // For units with uses clauses, use AnalyzeUnitWithDependencies instead.
 // It validates that:
-//  1. All interface declarations have matching implementations
+//  1. Each interface routine requiring a body has exactly one matching implementation
 //  2. Implementation signatures match interface signatures exactly
 //  3. Types are valid and consistent
 //
@@ -44,7 +44,7 @@ func (a *Analyzer) AnalyzeUnit(unit *ast.UnitDeclaration) error {
 // It validates that:
 //  1. Uses clauses can be resolved (all imported units exist)
 //  2. Imported symbols don't conflict
-//  3. All interface declarations have matching implementations
+//  3. Each interface routine requiring a body has exactly one matching implementation
 //  4. Implementation signatures match interface signatures exactly
 //  5. Types are valid and consistent
 //
@@ -292,11 +292,11 @@ func (a *Analyzer) analyzeUnitImplementationSection(
 				continue
 			}
 			candidates := interfaceFunctions[ident.Normalize(decl.Name.Value)]
-			var bound bool
-			if a.analyzeUntilStop(func() { bound = a.bindUnitImplementation(decl, candidates, implemented) }) {
+			var checkBody bool
+			if a.analyzeUntilStop(func() { checkBody = a.bindUnitImplementation(decl, candidates, implemented) }) {
 				break
 			}
-			if bound {
+			if checkBody {
 				recordBody(decl)
 			}
 		}
@@ -305,7 +305,8 @@ func (a *Analyzer) analyzeUnitImplementationSection(
 }
 
 // bindUnitImplementation tries the public overloads before registering a
-// private routine. Keep the first mismatch for the diagnostic if none match.
+// private routine. It reports whether to check the body, even if a duplicate
+// declaration prevented it from being bound.
 func (a *Analyzer) bindUnitImplementation(decl *ast.FunctionDecl, candidates []*ast.FunctionDecl, implemented map[*ast.FunctionDecl]bool) bool {
 	var mismatch error
 	for i, candidate := range candidates {
@@ -315,8 +316,24 @@ func (a *Analyzer) bindUnitImplementation(decl *ast.FunctionDecl, candidates []*
 			}
 			continue
 		}
-		if decl.IsExport && candidate.IsForward && !candidate.IsExternal {
+		// EXPORT is only unexpected while the header still awaits its body; after
+		// that the routine is a duplicate and is reported as one below.
+		if decl.IsExport && candidate.IsForward && !candidate.IsExternal && !implemented[candidate] {
 			a.addPunctuationStop(decl.ExportPos, "BEGIN expected")
+		}
+		if decl.IsForward && !decl.IsExternal {
+			a.rejectUnitForward(decl, candidate, implemented[candidate])
+			return false
+		}
+		if implemented[candidate] {
+			// Keep the first binding and check the duplicate body in source order.
+			if candidate.IsOverload {
+				a.addStructuredError(NewGenericError(decl.HeaderEndPos, errMethodAlreadyExists(decl.Name.Value).Error()))
+			} else {
+				a.addStructuredError(NewGenericError(decl.Name.Pos(), fmt.Sprintf(`Name "%s" already exists`, decl.Name.Value)))
+			}
+			a.recoverableRoutineErrors++
+			return decl.Body != nil
 		}
 		a.symbols.outer.bindUnitBody(candidate, decl)
 		a.semanticInfo.SetUnitRoutine(candidate.Name, decl)
@@ -331,6 +348,31 @@ func (a *Analyzer) bindUnitImplementation(decl *ast.FunctionDecl, candidates []*
 	a.registerRoutineHeader(decl, false)
 	a.symbols.bindUnitBody(decl, decl)
 	return true
+}
+
+// rejectUnitForward mirrors DefineOverload without changing the public symbols.
+// An overload set checks directives before checking for another forward.
+func (a *Analyzer) rejectUnitForward(decl, candidate *ast.FunctionDecl, implemented bool) {
+	exports := a.symbols.outer
+	name := decl.Name.Value
+	existing, found := exports.symbols.Get(name)
+	overloaded := found && existing.IsOverloadSet
+	if overloaded {
+		if err := exports.validateOverloadDirectives(name, existing, decl.IsOverload, true); err != nil {
+			a.addStructuredError(NewGenericError(decl.Pos(), err.Error()))
+			a.recoverableRoutineErrors++
+			return
+		}
+	}
+	if candidate.IsForward && !implemented {
+		a.addPunctuationStop(decl.ForwardPos, errDuplicateForward().Error())
+	}
+	if overloaded {
+		a.addStructuredError(NewGenericError(decl.HeaderEndPos, errMethodAlreadyExists(name).Error()))
+		a.recoverableRoutineErrors++
+	} else {
+		a.addStructuredError(NewGenericError(decl.Pos(), errForwardAfterImplementation(name).Error()))
+	}
 }
 
 func (a *Analyzer) analyzeUnitRoutineBodies(

@@ -83,3 +83,76 @@ function Pick(var x: Integer): TNumber; begin x += 1; Result := x; end;`
 		t.Fatalf("result=%+v error=%v output=%q", result, err, output.String())
 	}
 }
+
+func TestUnitImplementationOnce(t *testing.T) {
+	const (
+		plain            = "procedure P;"
+		number           = "procedure P(x: Integer); overload;"
+		text             = "procedure P(x: String); overload;"
+		headers          = number + "\n" + text
+		empty            = " begin end;"
+		forward          = plain + " forward;"
+		numberBody       = number + empty
+		textBody         = text + empty
+		duplicateForward = "There is already a forward declaration of this function"
+		lateForward      = "forward declaration for 'P' must come before implementation"
+		duplicate        = `Name "P" already exists`
+		overloaded       = `There is already a method with name "P"`
+		missing          = `The function "P" was forward declared but not implemented`
+	)
+	type diagnostic struct {
+		message      string
+		line, column int
+	}
+	for _, tc := range []struct {
+		name, header, body string
+		want               []diagnostic
+	}{
+		{"duplicate", plain, plain + empty + "\n" + plain + empty, []diagnostic{{duplicate, 6, 11}}},
+		{"duplicate with body error", plain, plain + empty + "\nprocedure P; begin PrintLn(Missing); end;",
+			[]diagnostic{{duplicate, 6, 11}, {`Unknown name "Missing"`, 6, 28}}},
+		{"forward only", plain, forward, []diagnostic{{duplicateForward, 5, 14}}},
+		{"forward before body", plain, forward + "\n" + plain + empty, []diagnostic{{duplicateForward, 5, 14}}},
+		{"forward after body", plain, plain + empty + "\n" + forward, []diagnostic{{lateForward, 6, 1}}},
+		{"forward of second overload", headers, numberBody + "\n" + text + " forward;", []diagnostic{{duplicateForward, 7, 35}}},
+		{"forward omits overload in set", headers, numberBody + "\nprocedure P(x: String); forward;",
+			[]diagnostic{{`Overloaded procedure "P" must be marked with the "overload" directive`, 7, 1}, {missing, 4, 11}}},
+		{"forward omits overload on lone header", text, "procedure P(x: String); forward;", []diagnostic{{duplicateForward, 5, 25}}},
+		{"missing body", plain, "", []diagnostic{{missing, 3, 11}}},
+		{"case insensitive", plain, plain + empty + "\nprocedure p;" + empty, []diagnostic{{`Name "p" already exists`, 6, 11}}},
+		{"exported body", plain, plain + " export;" + empty, []diagnostic{{"BEGIN expected", 5, 14}}},
+		{"exported duplicate", plain, plain + empty + "\n" + plain + " export;" + empty, []diagnostic{{duplicate, 6, 11}}},
+		{"exported duplicate overload", number, numberBody + "\n" + number + " export;" + empty, []diagnostic{{overloaded, 6, 44}}},
+		{"duplicate second overload", headers, numberBody + "\n" + textBody + "\n" + textBody, []diagnostic{{overloaded, 8, 35}}},
+		{"duplicate and missing sibling", headers, textBody + "\n" + textBody, []diagnostic{{overloaded, 7, 35}, {missing, 3, 11}}},
+		{"missing second overload", headers, numberBody, []diagnostic{{missing, 4, 11}}},
+		{"reversed overloads", headers, textBody + "\n" + numberBody, nil},
+		{"private routine", plain, "procedure Helper; begin end;\nprocedure P; begin Helper; end;", nil},
+		{"private forward", plain, "procedure Helper; forward;\nprocedure P; begin Helper; end;\nprocedure Helper; begin end;", nil},
+		{"private overload", number, numberBody + "\n" + textBody, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			engine := newUnitSignatureEngine(t, tc.header, tc.body, &bytes.Buffer{})
+			program, err := engine.Compile("uses Probe;")
+			if tc.want == nil {
+				if err != nil || program == nil {
+					t.Fatalf("expected valid unit, got program=%v error=%v", program != nil, err)
+				}
+				return
+			}
+			var compileErr *CompileError
+			if program != nil || !errors.As(err, &compileErr) {
+				t.Fatalf("expected unit diagnostics %v, got program=%v error=%v", tc.want, program != nil, err)
+			}
+			if len(compileErr.Errors) != len(tc.want) {
+				t.Fatalf("got %v, want %v", compileErr.Errors, tc.want)
+			}
+			for i, want := range tc.want {
+				got := compileErr.Errors[i]
+				if got.Severity != SeverityError || got.Message != want.message || got.Line != want.line || got.Column != want.column {
+					t.Errorf("got %v, want %q at %d:%d", got, want.message, want.line, want.column)
+				}
+			}
+		})
+	}
+}
