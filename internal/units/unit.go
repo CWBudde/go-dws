@@ -11,6 +11,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/semantic"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
+	"github.com/cwbudde/go-dws/pkg/token"
 )
 
 // Unit represents a DWScript unit (module).
@@ -152,6 +153,36 @@ func (u *Unit) LookupFunction(name string) []*ast.FunctionDecl {
 	result := make([]*ast.FunctionDecl, len(functions))
 	copy(result, functions)
 	return result
+}
+
+// PublicRoutine reports whether name is exported and returns its registered
+// implementation for an ordinary declaration. A nil routine with true means
+// an explicit overload set still needs argument-based selection.
+func (u *Unit) PublicRoutine(name string) (*ast.FunctionDecl, bool) {
+	functions := u.LookupFunction(name)
+	if len(functions) == 0 {
+		return nil, false
+	}
+	for _, section := range []*ast.BlockStatement{u.InterfaceSection, u.ImplementationSection} {
+		if section == nil || section.Token.Type == token.IMPLEMENTATION {
+			continue
+		}
+		for _, stmt := range section.Statements {
+			header, ok := stmt.(*ast.FunctionDecl)
+			if !ok || header.ClassName != nil || header.Name == nil || !ident.Equal(header.Name.Value, name) {
+				continue
+			}
+			if header.IsOverload {
+				return nil, true
+			}
+			for _, fn := range functions {
+				if unitFunctionParametersMatch(header.Parameters, fn.Parameters) {
+					return fn, true
+				}
+			}
+		}
+	}
+	return nil, false
 }
 
 // HasFunction reports whether this unit owns a function with the given name.

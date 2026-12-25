@@ -2697,6 +2697,9 @@ The public signature supplies the defaults even when the implementation
 repeats an expression or renames a parameter. Checked calls preserve the
 constant captured in the interface. Unchecked calls match the header at
 registration. Neither path rewrites the parsed parameter list.
+`TestUnitDefaultImportOrder` reverses two direct imports and includes a
+third, private routine. A main-program declaration has priority, followed
+by the last direct public declaration for ordinary routines.
 
 `dwscript compile --target js` emits a standalone script. The emitter
 uses structured statements, signed 64-bit BigInt operations, UTF-16

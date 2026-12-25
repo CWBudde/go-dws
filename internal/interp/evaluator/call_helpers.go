@@ -436,7 +436,11 @@ func (e *Evaluator) visibleFunctions(unit string, name *ast.Identifier) []*ast.F
 	if candidates := e.typeSystem.UnitMethodRoutines(name); len(candidates) != 0 {
 		return candidates
 	}
-	candidates := e.FunctionRegistry().Lookup(name.Value)
+	return e.FunctionRegistry().Lookup(name.Value)
+}
+
+func (e *Evaluator) unqualifiedFunctions(name *ast.Identifier, ctx *ExecutionContext) []*ast.FunctionDecl {
+	candidates := e.visibleFunctions("", name)
 	if len(candidates) < 2 {
 		return candidates
 	}
@@ -451,9 +455,37 @@ func (e *Evaluator) visibleFunctions(unit string, name *ast.Identifier) []*ast.F
 		return from != ""
 	}
 	for _, fn := range candidates {
-		if !fn.IsOverload && !imported(fn) {
+		if !imported(fn) {
+			if fn.IsOverload {
+				return candidates
+			}
 			return slices.DeleteFunc(candidates, imported)
 		}
 	}
+	if e.SemanticInfo() == nil {
+		if fn := e.importedRoutine(name.Value, ctx); fn != nil {
+			return []*ast.FunctionDecl{fn}
+		}
+	}
 	return candidates
+}
+
+// In unchecked programs the registry is in initialization order. Reconstruct
+// lexical precedence from direct imports. Explicit overloads still use the
+// runtime argument resolver.
+func (e *Evaluator) importedRoutine(name string, ctx *ExecutionContext) *ast.FunctionDecl {
+	registry := e.UnitRegistry()
+	if registry == nil {
+		return nil
+	}
+	for _, owner := range slices.Backward(ctx.ProgramImports()) {
+		unit, ok := registry.GetUnit(owner)
+		if !ok {
+			continue
+		}
+		if fn, exported := unit.PublicRoutine(name); exported {
+			return fn
+		}
+	}
+	return nil
 }

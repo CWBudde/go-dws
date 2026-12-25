@@ -85,6 +85,39 @@ Hidden(); Defaults.Hidden();`
 	checkUnitDefaultSource(t, r)
 }
 
+// The last direct import wins even if initialization registers another unit
+// first. A private implementation never participates in that selection.
+func TestUnitDefaultImportOrder(t *testing.T) {
+	dir := t.TempDir()
+	for name, source := range map[string]string{
+		"First": `unit First; interface
+			procedure P(x: Integer = 7);
+			implementation
+			procedure P(x: Integer); begin Print(x) end; end.`,
+		"Second": `unit Second; interface
+			procedure P(x: Integer = 5);
+			implementation
+			procedure P(x: Integer); begin Print(x) end; end.`,
+		"PrivateUnit": `unit PrivateUnit; interface
+			implementation
+			procedure P(x: Integer = 3); begin Print(x) end; end.`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name+".pas"), []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct{ imports, want string }{
+		{"First, Second, PrivateUnit", "7555"},
+		{"Second, First, PrivateUnit", "7577"},
+	} {
+		t.Run(tc.imports, func(t *testing.T) {
+			src := "uses " + tc.imports + "; First.P(); Second.P(); P(); P;"
+			checkUnitDefaultEvaluation(t, dir, src, tc.want, true)
+			checkUnitDefaultEvaluation(t, dir, src, tc.want, false)
+		})
+	}
+}
+
 func checkUnitDefaultEvaluation(t *testing.T, dir, src, want string, check bool) {
 	t.Helper()
 	engine, err := dwscript.New(dwscript.WithUnitSearchPaths(dir), dwscript.WithOutput(nil), dwscript.WithTypeCheck(check))

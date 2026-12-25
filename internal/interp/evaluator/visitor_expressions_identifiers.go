@@ -348,7 +348,7 @@ func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext)
 	// instead of auto-invoking them.
 	expectedTypeKind := e.resolvedExpressionTypeKind(node, ctx)
 
-	if overloads := e.visibleFunctions("", node); len(overloads) > 0 {
+	if overloads := e.unqualifiedFunctions(node, ctx); len(overloads) > 0 {
 		// Find the appropriate overload
 		var fn *ast.FunctionDecl
 		if binding, bound := e.overloadBinding(node); bound {
