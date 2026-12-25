@@ -6,6 +6,8 @@ import (
 
 	"github.com/cwbudde/go-dws/internal/interp"
 	"github.com/cwbudde/go-dws/internal/lexer"
+	"github.com/cwbudde/go-dws/internal/parser"
+	"github.com/cwbudde/go-dws/internal/semantic"
 	"github.com/cwbudde/go-dws/pkg/ast"
 )
 
@@ -490,5 +492,85 @@ func TestCompiler_BuiltinShadowing(t *testing.T) {
 	}
 	if hasBuiltinCall {
 		t.Errorf("did not expect OpCall with builtin constant - local variable should shadow builtin")
+	}
+}
+
+func TestCompiler_UnsafeRoutineCalls(t *testing.T) {
+	const decl = "procedure Q; begin PrintLn(42); end;\n"
+	for _, tc := range []struct {
+		name, body, wantErr string
+	}{
+		{"grouped bare", "((q));", `implicit call to "q" is not supported in bytecode mode at 2:3`},
+		{"bare in routine", "procedure P; begin\n  Q; end;", `implicit call to "Q" is not supported in bytecode mode at 3:3`},
+		{"grouped bare recursion", "procedure P; begin\n  ((p)); end;", `implicit call to "p" is not supported in bytecode mode at 3:5`},
+		// The parent's index for Q is valid in P's constant pool but points to the integer 3.
+		{"index collision", "procedure P; begin PrintLn(3);\n  q(); end;", `direct call to "q" inside a routine is not supported in bytecode mode at 3:3`},
+		{"lambda", "var f := lambda begin\n  Q(); end;", `direct call to "Q" inside a routine is not supported in bytecode mode at 3:3`},
+		{"routine reference", "var f := Q; f();", ""},
+		{"shadowed indirect", "procedure P; begin var q := lambda begin PrintLn(7); end; Q(); end;", ""},
+		{"captured shadow", "procedure P(q: Integer); begin var f := lambda begin Q; end; end;", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := parser.New(lexer.New(decl + tc.body))
+			program := p.ParseProgram()
+			if len(p.Errors()) != 0 {
+				t.Fatal(p.Errors())
+			}
+			chunk, err := NewCompiler("test").Compile(program)
+			if tc.wantErr == "" {
+				if err != nil || chunk == nil {
+					t.Fatalf("Compile() returned chunk %v, error %v", chunk, err)
+				}
+				return
+			}
+			if chunk != nil || err == nil || err.Error() != "bytecode compile error: "+tc.wantErr {
+				t.Errorf("Compile() returned chunk %v, error %v, want nil chunk and %q", chunk, err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestCompiler_BareCallStatements(t *testing.T) {
+	const (
+		class  = "type T = class x: Integer; procedure Q; begin PrintLn(42); end; end;\nvar o := new T;\n"
+		lambda = "var f := lambda begin PrintLn(42); end;\n"
+		helper = "type H = helper for Integer procedure Q; end;\nprocedure H.Q; begin PrintLn(42); end;\nvar i := 3;\n"
+	)
+	for _, tc := range []struct {
+		name, source, wantErr string
+	}{
+		{"builtin", "PrintLn;", `implicit call to "PrintLn" is not supported in bytecode mode at 1:1`},
+		{"builtin in routine", "procedure P; begin\n  Randomize; end;", `implicit call to "Randomize" is not supported in bytecode mode at 2:3`},
+		{"method", class + "(o.Q);", `implicit call to "Q" is not supported in bytecode mode at 3:4`},
+		{"routine variable", lambda + "f;", `implicit call to "f" is not supported in bytecode mode at 2:1`},
+		{"local routine variable", "procedure P; begin " + lambda + "\n  f; end;", `implicit call to "f" is not supported in bytecode mode at 3:3`},
+		{"field", class + "o.x;", ""},
+		{"primitive helper", helper + "i.Q;", ""},
+		{"exception object", "try PrintLn(1); except ExceptObject; end;", ""},
+		{"shadowed builtin", "procedure P(PrintLn: Integer); begin PrintLn; end;", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := parser.New(lexer.New(tc.source))
+			program := p.ParseProgram()
+			if len(p.Errors()) != 0 {
+				t.Fatal(p.Errors())
+			}
+			analyzer := semantic.NewAnalyzer()
+			if err := analyzer.Analyze(program); err != nil {
+				t.Fatal(err)
+			}
+			compiler := NewCompiler("test")
+			compiler.SetSemanticInfo(analyzer.GetSemanticInfo())
+			chunk, err := compiler.Compile(program)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("Compile() error = %v", err)
+				}
+				return
+			}
+			if chunk != nil || err == nil || err.Error() != "bytecode compile error: "+tc.wantErr {
+				t.Errorf("Compile() returned chunk %v, error %v, want nil chunk and %q", chunk, err, tc.wantErr)
+			}
+		})
 	}
 }
