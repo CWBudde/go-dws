@@ -76,6 +76,11 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     uses: ./.github/workflows/test-unit.yaml
 
+  test-wasm:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    uses: ./.github/workflows/test-wasm.yaml
+
   test-fixtures:
     needs: changes
     if: needs.changes.outputs.code == 'true'
