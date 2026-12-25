@@ -902,6 +902,13 @@ back. It then checks the entire token sequence, including inactive code, and
 reparses the result. These checks also apply to previews of files with comments
 or directives. If a check fails, edit the file manually.
 
+Compact mode keeps spaces where removing one could join two tokens.
+For example, `dwscript fmt --style compact` prints
+`var i:=1;if i = 1 then PrintLn(i);`. The spaces after `if` and around
+`then` keep the keywords separate from the variable, number and call.
+Consecutive unary signs in `- -1` also stay separate. The formatter
+keeps compound operators such as `+=` and ranges such as `1..3` intact.
+
 All three styles keep `1 not in [0,2]` as an infix comparison. Moving `not`
 before `1` would negate the integer and change the result from `True` to
 `False`. A comment between `not` and `in` stays in place. Explicit parentheses
