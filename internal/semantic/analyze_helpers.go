@@ -223,10 +223,13 @@ func (a *Analyzer) analyzeFunctionHelperDecl(decl *ast.FunctionDecl, paramTypes 
 		funcType = types.NewFunctionType(methodParams, returnType)
 	}
 	if len(decl.Parameters) == len(paramTypes) {
-		setHelperParameterMetadata(funcType, decl.Parameters[1:])
+		setMemberParameterMetadata(funcType, decl.Parameters[1:])
 	}
 	helperType.MethodDeclNames = map[string]string{ident.Normalize(methodName): methodName}
 	helperType.Methods[ident.Normalize(methodName)] = funcType
+	if decl.IsOverload {
+		a.semanticInfo.SetOverloadDeclaration(funcType, helperType, decl)
+	}
 
 	a.registerHelper(ident.Normalize(targetType.String()), helperType)
 }
@@ -294,6 +297,7 @@ func (a *Analyzer) helperMethodImplementationMatchesDeclaration(decl *ast.Functi
 			}
 		}
 		if matches && types.IsIdentical(overload.ReturnType, returnType) {
+			a.semanticInfo.SetOverloadDeclaration(overload, helperType, decl)
 			return true
 		}
 	}
@@ -597,10 +601,12 @@ func (a *Analyzer) enterHelperMethodContext(decl *ast.FunctionDecl, helperType *
 
 // Bound signatures omit Self. The argument checker applies the receiver
 // shift to diagnostic positions while reading metadata by declared parameter.
-func setHelperParameterMetadata(signature *types.FunctionType, params []*ast.Parameter) {
+func setMemberParameterMetadata(signature *types.FunctionType, params []*ast.Parameter) {
 	for i, param := range params {
 		signature.ParamNames[i] = param.Name.Value
 		signature.VarParams[i] = param.ByRef
+		signature.LazyParams[i] = param.IsLazy
+		signature.ConstParams[i] = param.IsConst
 		signature.StrictParams[i] = isStrictTypeAnnotation(param.Type)
 		if param.DefaultValue != nil {
 			signature.DefaultValues[i] = param.DefaultValue
@@ -664,7 +670,9 @@ func (a *Analyzer) analyzeHelperMethod(method *ast.FunctionDecl, helperType *typ
 	} else {
 		funcType = types.NewProcedureType(paramTypes)
 	}
-	setHelperParameterMetadata(funcType, params)
+	setMemberParameterMetadata(funcType, params)
+	funcType.Name, funcType.IsClassMethod = methodName, method.IsClassMethod
+	a.semanticInfo.SetOverloadDeclaration(funcType, helperType, method)
 
 	// Add method to helper
 	if helperType.MethodDeclNames == nil {
@@ -1220,6 +1228,9 @@ func (a *Analyzer) parameterlessHelperMethod(typ types.Type, member *ast.Identif
 		for _, overload := range overloads {
 			if len(overload.Parameters) == 0 {
 				a.addIdentifierCaseHint(member, a.declaredHelperMethodName(typ, methodName))
+				if _, decl := a.helperSignatureDeclaration(typ, methodName, overload); decl != nil {
+					a.bindHelperOverload(member, helper, overload, decl.IsOverload)
+				}
 				return overload
 			}
 		}

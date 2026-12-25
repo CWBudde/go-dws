@@ -204,22 +204,7 @@ func (e *Evaluator) executeQualifiedFunctionCall(unitName string, member *ast.Id
 		return e.newError(node, "function '%s' not found in unit '%s'", member.Value, unitName)
 	}
 
-	var (
-		fn         *ast.FunctionDecl
-		cachedArgs []Value
-		err        error
-	)
-	if len(overloads) == 1 {
-		fn = overloads[0]
-		cachedArgs, err = e.ResolveOverloadFast(fn, argsExpr, ctx)
-	} else {
-		fn, cachedArgs, err = e.ResolveOverloadMultiple(unitName+"."+member.Value, overloads, argsExpr, ctx)
-	}
-	if err != nil {
-		return e.newError(node, "%s", err.Error())
-	}
-
-	args, err := e.PrepareUserFunctionArgs(fn, argsExpr, cachedArgs, ctx, node)
+	fn, args, err := e.prepareRoutineCall(unitName+"."+member.Value, overloads, argsExpr, node, ctx)
 	if err != nil {
 		return e.newError(node, "%s", err.Error())
 	}

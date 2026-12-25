@@ -250,7 +250,7 @@ func (e *Evaluator) dispatchInterfaceMethodDirect(intfInst *runtime.InterfaceIns
 	classInfo := objVal.Class
 
 	// Try instance method overloads
-	overloads := classInfo.GetMethodOverloads(methodName)
+	overloads := e.boundMethodOverloads(node, classInfo.GetMethodOverloads(methodName), ctx)
 	if len(overloads) > 0 {
 		method, err := e.selectCallableOverload(classInfo.GetName(), methodName, overloads, args, ctx)
 		if err != nil {
@@ -265,7 +265,7 @@ func (e *Evaluator) dispatchInterfaceMethodDirect(intfInst *runtime.InterfaceIns
 	}
 
 	// Try class method overloads
-	classOverloads := classInfo.GetClassMethodOverloads(methodName)
+	classOverloads := e.boundMethodOverloads(node, classInfo.GetClassMethodOverloads(methodName), ctx)
 	if len(classOverloads) > 0 {
 		method, err := e.selectCallableOverload(classInfo.GetName(), methodName, classOverloads, args, ctx)
 		if err != nil {
@@ -504,120 +504,58 @@ func (e *Evaluator) dispatchClassMethodOverloaded(classMeta ClassMetaValue, clas
 // ============================================================================
 
 // evalTryBinaryOperator attempts to find and invoke a binary operator overload.
-// Self-contained: replaces e.oopEngine.TryBinaryOperator.
 func (e *Evaluator) evalTryBinaryOperator(operator string, left, right Value, leftExpr, rightExpr ast.Expression, node ast.Node, ctx *ExecutionContext) (Value, bool) {
+	if stmt, ok := node.(*ast.AssignmentStatement); ok && leftExpr == nil && rightExpr == nil {
+		leftExpr, rightExpr = stmt.Target, stmt.Value
+	}
+	return e.evalTryOperator(operator, []Value{left, right}, []ast.Expression{leftExpr, rightExpr}, node, ctx)
+}
+
+// evalTryUnaryOperator invokes a matching class or global unary operator.
+func (e *Evaluator) evalTryUnaryOperator(operator string, operand Value, operandExpr ast.Expression, node ast.Node, ctx *ExecutionContext) (Value, bool) {
+	return e.evalTryOperator(operator, []Value{operand}, []ast.Expression{operandExpr}, node, ctx)
+}
+
+// evalTryOperator searches the operand classes in source order, then globals.
+// Both lookups use the checked operand types. A derived instance in a base
+// variable can override a virtual implementation, but cannot select another
+// operator declaration. Unchecked expressions retain value-based lookup.
+func (e *Evaluator) evalTryOperator(operator string, operands []Value, exprs []ast.Expression, node ast.Node, ctx *ExecutionContext) (Value, bool) {
 	if e.typeSystem == nil {
 		return nil, false
 	}
-	operands := []Value{left, right}
-	operandExprs := []ast.Expression{leftExpr, rightExpr}
-
-	// Check left operand's class operators (with inheritance fallback)
-	if classInfo, ok := e.operandClassInfo(left, leftExpr); ok {
-		if result, found := e.lookupClassOperator(operator, classInfo, operands, operandExprs, node, ctx); found {
-			return result, true
-		}
-	}
-	// Check right operand's class operators (with inheritance fallback)
-	if classInfo, ok := e.operandClassInfo(right, rightExpr); ok {
-		if result, found := e.lookupClassOperator(operator, classInfo, operands, operandExprs, node, ctx); found {
-			return result, true
-		}
-	}
-	// Check global operator registry (with inheritance-compatible type keys)
-	if result, found := e.lookupGlobalOperator(operator, operands, operandExprs, node, ctx); found {
-		return result, true
-	}
-	return nil, false
-}
-
-// operandOperatorType resolves the type key used for operator lookup. Runtime
-// values normally carry their own language type, but an unassigned class or
-// interface reference evaluates to nil and would otherwise erase the operand's
-// identity. In that case the analyzer's resolved static type is used instead,
-// so that `operator = (TMy, TMy)` still matches two nil TMy operands.
-func (e *Evaluator) operandOperatorType(operand Value, expr ast.Expression) types.Type {
-	languageType := runtime.LanguageType(operand)
-	if languageType != nil && languageType != types.NIL {
-		return languageType
-	}
-	if expr == nil {
-		return languageType
-	}
-	if resolved := e.resolvedSemanticType(expr); resolved != nil {
-		return resolved
-	}
-	return languageType
-}
-
-// operandClassInfo returns the runtime class whose operators should be searched
-// for an operand, falling back to the operand's static class type when the
-// runtime value is nil.
-func (e *Evaluator) operandClassInfo(operand Value, expr ast.Expression) (runtime.IClassInfo, bool) {
-	if obj, ok := operand.(*runtime.ObjectInstance); ok {
-		return obj.Class, true
-	}
-	if expr == nil || e.typeSystem == nil {
-		return nil, false
-	}
-	classType, ok := e.operandOperatorType(operand, expr).(*types.ClassType)
-	if !ok || classType == nil {
-		return nil, false
-	}
-	classInfo, ok := e.typeSystem.LookupClass(classType.Name).(runtime.IClassInfo)
-	if !ok || classInfo == nil {
-		return nil, false
-	}
-	return classInfo, true
-}
-
-// operatorOperandTypes builds the operand type keys for an operator lookup.
-// operandExprs may be nil, or hold nil entries, when no source expression is
-// available (compound assignment); those operands keep their runtime type.
-func (e *Evaluator) operatorOperandTypes(operands []Value, operandExprs []ast.Expression) []types.Type {
 	operandTypes := make([]types.Type, len(operands))
-	for i, operand := range operands {
-		var expr ast.Expression
-		if i < len(operandExprs) {
-			expr = operandExprs[i]
+	for i, value := range operands {
+		typ := e.resolvedSemanticType(exprs[i])
+		if typ == nil {
+			typ = runtime.LanguageType(value)
 		}
-		operandTypes[i] = e.operandOperatorType(operand, expr)
+		operandTypes[i] = typ
 	}
-	return operandTypes
-}
-
-// lookupClassOperator searches the class hierarchy using resolved operand types.
-func (e *Evaluator) lookupClassOperator(operator string, classInfo runtime.IClassInfo, operands []Value, operandExprs []ast.Expression, node ast.Node, ctx *ExecutionContext) (Value, bool) {
-	if classInfo == nil {
-		return nil, false
+	for i, typ := range operandTypes {
+		class, ok := types.GetUnderlyingType(typ).(*types.ClassType)
+		if !ok || class == nil {
+			continue
+		}
+		info := e.operatorClass(class, operands[i])
+		if info == nil {
+			continue
+		}
+		if entry, found := info.LookupOperator(operator, operandTypes); found {
+			return e.invokeRuntimeOperatorEntry(entry, operands, node, ctx), true
+		}
 	}
-	if entry, found := classInfo.LookupOperator(operator, e.operatorOperandTypes(operands, operandExprs)); found {
-		return e.invokeRuntimeOperatorEntry(entry, operands, node, ctx), true
-	}
-	return nil, false
-}
-
-// lookupGlobalOperator searches exact signatures before assignment-compatible signatures.
-func (e *Evaluator) lookupGlobalOperator(operator string, operands []Value, operandExprs []ast.Expression, node ast.Node, ctx *ExecutionContext) (Value, bool) {
-	if entry, found := e.typeSystem.Operators().Lookup(operator, e.operatorOperandTypes(operands, operandExprs)); found {
+	if entry, found := e.typeSystem.Operators().Lookup(operator, operandTypes); found {
 		return e.invokeGlobalOperatorEntry(entry, operands, node, ctx), true
 	}
 	return nil, false
 }
 
-// evalTryUnaryOperator invokes a matching class or global unary operator.
-func (e *Evaluator) evalTryUnaryOperator(operator string, operand Value, operandExpr ast.Expression, node ast.Node, ctx *ExecutionContext) (Value, bool) {
-	if e.typeSystem == nil {
-		return nil, false
+func (e *Evaluator) operatorClass(class *types.ClassType, operand Value) runtime.IClassInfo {
+	if obj, ok := operand.(*runtime.ObjectInstance); ok && obj.Class != nil && ident.Equal(obj.Class.GetName(), class.Name) {
+		return obj.Class
 	}
-	operands := []Value{operand}
-	operandExprs := []ast.Expression{operandExpr}
-	if classInfo, ok := e.operandClassInfo(operand, operandExpr); ok {
-		if result, found := e.lookupClassOperator(operator, classInfo, operands, operandExprs, node, ctx); found {
-			return result, true
-		}
-	}
-	return e.lookupGlobalOperator(operator, operands, operandExprs, node, ctx)
+	return e.typeSystem.LookupClass(class.Name)
 }
 
 // invokeRuntimeOperatorEntry invokes a runtime.OperatorEntry (from IClassInfo.LookupOperator).
@@ -628,18 +566,7 @@ func (e *Evaluator) invokeRuntimeOperatorEntry(entry *runtime.OperatorEntry, ope
 
 	if entry.Class != nil {
 		if entry.IsClassMethod {
-			classValAny, err := e.typeSystem.CreateClassValue(entry.Class.GetName())
-			if err != nil {
-				return e.newError(node, "operator class '%s' not found", entry.Class.GetName())
-			}
-			method := entry.Class.LookupClassMethod(entry.BindingName)
-			if method == nil {
-				return e.newError(node, "class operator method '%s' not found", entry.BindingName)
-			}
-			if cm, ok := classValAny.(ClassMetaValue); ok {
-				return e.executeClassMethodDirect(cm, method, operands, node, ctx)
-			}
-			return e.newError(node, "internal error: class meta value unavailable")
+			return e.invokeClassOperatorMethod(entry, operands, node, ctx)
 		}
 
 		if entry.SelfIndex < 0 || entry.SelfIndex >= len(operands) {
@@ -658,7 +585,10 @@ func (e *Evaluator) invokeRuntimeOperatorEntry(entry *runtime.OperatorEntry, ope
 			}
 		}
 
-		method := entry.Class.LookupMethod(entry.BindingName)
+		method := e.checkedReceiverMethod(obj.Class, entry.BindingName, node, ctx)
+		if method == nil {
+			method = entry.Class.LookupMethod(entry.BindingName)
+		}
 		if method == nil {
 			return e.newError(node, "operator method '%s' not found", entry.BindingName)
 		}
@@ -673,6 +603,24 @@ func (e *Evaluator) invokeRuntimeOperatorEntry(entry *runtime.OperatorEntry, ope
 
 	// Global operator — no class
 	return e.invokeGlobalOperatorByBindingName(entry.BindingName, operands, node, ctx)
+}
+
+func (e *Evaluator) invokeClassOperatorMethod(entry *runtime.OperatorEntry, operands []Value, node ast.Node, ctx *ExecutionContext) Value {
+	classValAny, err := e.typeSystem.CreateClassValue(entry.Class.GetName())
+	if err != nil {
+		return e.newError(node, "operator class '%s' not found", entry.Class.GetName())
+	}
+	method := e.checkedReceiverMethod(entry.Class, entry.BindingName, node, ctx)
+	if method == nil {
+		method = entry.Class.LookupClassMethod(entry.BindingName)
+	}
+	if method == nil {
+		return e.newError(node, "class operator method '%s' not found", entry.BindingName)
+	}
+	if cm, ok := classValAny.(ClassMetaValue); ok {
+		return e.executeClassMethodDirect(cm, method, operands, node, ctx)
+	}
+	return e.newError(node, "internal error: class meta value unavailable")
 }
 
 // invokeGlobalOperatorEntry invokes a global (non-class) operator from the TypeSystem registry.
@@ -700,6 +648,13 @@ func (e *Evaluator) invokeGlobalOperatorByBindingName(bindingName string, operan
 	overloads := e.typeSystem.LookupFunctions(normalizedName)
 	if len(overloads) == 0 {
 		return e.newError(node, "operator binding '%s' not found", bindingName)
+	}
+	if binding, bound := e.overloadBinding(node); bound {
+		fn := e.boundRoutine(binding, overloads, ctx)
+		if fn == nil {
+			return e.newError(node, "selected overload of %q is unavailable", bindingName)
+		}
+		return e.ExecuteUserFunctionDirect(fn, operands, ctx)
 	}
 	return e.ExecuteUserFunctionDirect(overloads[0], operands, ctx)
 }

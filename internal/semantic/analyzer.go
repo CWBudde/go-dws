@@ -89,6 +89,7 @@ type Analyzer struct {
 	// operatorDeclarations retains source-local signatures even when a binding
 	// fails validation. Only valid bindings enter the local registry.
 	operatorDeclarations  map[*SymbolTable][]*types.OperatorSignature
+	operatorBindings      map[*types.OperatorSignature]ast.OverloadBinding
 	subranges             map[string]*types.SubrangeType
 	functionPointers      map[string]*types.FunctionPointerType
 	currentFunction       *ast.FunctionDecl

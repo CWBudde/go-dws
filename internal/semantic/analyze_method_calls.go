@@ -183,6 +183,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 			a.addIdentifierCaseHint(expr.Method, a.declaredHelperCallName(objectType, methodName))
 		} else {
 			a.addIdentifierCaseHint(expr.Method, a.declaredInterfaceMethodName(interfaceType, methodName))
+			a.semanticInfo.SetResolvedType(expr.Method, methodType)
 			// Native interface methods keep Self outside the written arguments,
 			// like class methods. Read children and check supplied types before
 			// reporting a count error.
@@ -215,7 +216,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 
 			overloads := recordCallOverloads(recordType, methodNameLower, isMeta)
 			if len(overloads) > 0 {
-				return a.analyzeRecordCall(overloads, expr.Arguments, methodName, expr.Method.Token.Pos)
+				return a.analyzeRecordCall(overloads, expr.Arguments, expr.Method, recordType)
 			}
 			var method *types.FunctionType
 			if method == nil {
@@ -329,7 +330,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 	a.addIdentifierCaseHint(expr.Method, a.declaredClassMemberName(classType, methodName))
 
 	// Handle built-in methods available on all objects (inherited from TObject)
-	if methodName == "ClassName" {
+	if methodName == "ClassName" && len(expr.Arguments) == 0 {
 		// ClassName() returns String
 		return types.STRING
 	}
@@ -342,6 +343,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 		if selectedInfo == nil {
 			return classType
 		}
+		a.bindMemberOverload(expr, classType, selectedInfo, len(constructorOverloads))
 		methodType := selectedInfo.Signature
 		a.analyzeClassCallArguments(methodType, expr.Arguments, expr.Method.Token.Pos)
 
@@ -515,6 +517,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 		a.checkAbstractClassCall(expr.Object, expr.Method, target)
 	}
 	if selectedOverload != nil {
+		a.bindMemberOverload(expr, classType, selectedOverload, allCandidates)
 		delete(a.unusedPrivateOverloads, selectedOverload)
 	} else if methodOwner != nil && len(overloads) > 0 {
 		visibility, hasVisibility := methodOwner.MethodVisibility[ident.Normalize(methodName)]

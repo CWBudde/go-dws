@@ -191,6 +191,26 @@ makes a declaration ambiguous. Neither a procedure call without a result nor
 a procedure address matches a Variant overload. Use a typed procedure
 parameter to accept a callback.
 
+With type checking enabled, the declared type of each argument determines
+the overload. The following program prints `base` and then `derived`.
+
+```pascal
+type TBase = class end;
+type TDerived = class(TBase) end;
+procedure Pick(x: TBase); overload; begin PrintLn('base') end;
+procedure Pick(x: TDerived); overload; begin PrintLn('derived') end;
+var x: TBase := TDerived.Create;
+Pick(x);
+Pick(TDerived.Create);
+```
+
+For a virtual method, the receiver's actual class chooses the implementation
+of the selected signature. A `lazy` argument is evaluated only if the
+selected routine reads it. A `var` argument retains its writable storage.
+Disabling type checking with `WithTypeCheck(false)` or `--type-check=false`
+allows the evaluator to select from runtime values instead. The example
+then prints `derived` twice.
+
 An ordinary routine implementation must match its forward declaration.
 Parameter names are case-insensitive and unique across the full list.
 An implementation may omit a declared default. For ordinary forwards and

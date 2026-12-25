@@ -79,7 +79,14 @@ func (e *Evaluator) forwardDefaultRuntimeView(node *ast.FunctionDecl) *ast.Funct
 		return node
 	}
 	signature, ok := info.GetResolvedType(node).(*types.FunctionType)
-	if !ok || len(signature.DefaultValues) != len(node.Parameters) {
+	if !ok {
+		return node
+	}
+	return declarationWithDefaults(node, signature)
+}
+
+func declarationWithDefaults(node *ast.FunctionDecl, signature *types.FunctionType) *ast.FunctionDecl {
+	if len(signature.DefaultValues) != len(node.Parameters) {
 		return node
 	}
 	var view *ast.FunctionDecl
@@ -899,6 +906,9 @@ func (e *Evaluator) VisitOperatorDecl(node *ast.OperatorDecl, ctx *ExecutionCont
 	}
 	if node.BindingHelper != nil {
 		entry.BindingHelper = node.BindingHelper.Value
+		if binding, ok := e.overloadBinding(node); ok {
+			entry.BindingOverload = binding.HelperIndex
+		}
 	}
 
 	if err := e.typeSystem.Operators().Register(entry); err != nil {

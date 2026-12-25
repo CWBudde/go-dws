@@ -353,7 +353,12 @@ func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext)
 	if overloads := e.visibleFunctions("", node); len(overloads) > 0 {
 		// Find the appropriate overload
 		var fn *ast.FunctionDecl
-		if len(overloads) == 1 {
+		if binding, bound := e.overloadBinding(node); bound {
+			fn = e.boundRoutine(binding, overloads, ctx)
+			if fn == nil {
+				return e.newError(node, "selected overload of %q is unavailable", node.Value)
+			}
+		} else if len(overloads) == 1 {
 			fn = overloads[0]
 		} else {
 			// Multiple overloads - try to find the one with zero parameters
