@@ -129,18 +129,40 @@ func (e *Evaluator) RandSource() *runtime.XorShift {
 	return e.engineState.Random
 }
 
-// Write outputs a string to the configured output writer without a newline.
-func (e *Evaluator) Write(s string) {
-	if e.output != nil {
-		_, _ = io.WriteString(e.output, s)
-	}
+// Write outputs a string without a newline.
+func (e *builtinContext) Write(s string) Value {
+	return e.write(s, false)
 }
 
-// WriteLine outputs a string to the configured output writer with a newline.
-func (e *Evaluator) WriteLine(s string) {
-	if e.output != nil {
-		_, _ = fmt.Fprintln(e.output, s)
+// WriteLine outputs a string followed by a newline.
+func (e *builtinContext) WriteLine(s string) Value {
+	return e.write(s, true)
+}
+
+func (e *builtinContext) write(s string, newline bool) Value {
+	// Cleanup may itself print. Let it finish without retrying a failed writer.
+	if e.output == nil || e.ctx.OutputFailure() != nil {
+		return nil
 	}
+
+	want := len(s)
+	var n int
+	var err error
+	if newline {
+		want++
+		n, err = fmt.Fprintln(e.output, s)
+	} else {
+		n, err = io.WriteString(e.output, s)
+	}
+	if err == nil && n < want {
+		err = io.ErrShortWrite
+	}
+	if err != nil {
+		failure := e.NewError("output write failed: %v", err)
+		e.ctx.RecordOutputFailure(err, failure)
+		return failure
+	}
+	return nil
 }
 
 // IsAssigned checks if a Variant value has been assigned (is not uninitialized).

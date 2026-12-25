@@ -1135,12 +1135,16 @@ func (e *Evaluator) VisitTryStatement(node *ast.TryStatement, ctx *ExecutionCont
 	}
 
 	// Try locals go out of scope before either handler runs.
+	alreadyFailed := ctx.OutputFailure() != nil
 	ctx.PushEnv()
 	e.evalTryPart(node.TryBlock, ctx)
 	ctx.PopEnv()
 
 	if ctx.Exception() != nil && node.ExceptClause != nil {
 		e.evalExceptClause(node.ExceptClause, ctx)
+		if failure := ctx.OutputFailure(); !alreadyFailed && failure != nil && ctx.Exception() == nil {
+			failure.Handled = true
+		}
 	}
 
 	return nil

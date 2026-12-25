@@ -136,6 +136,7 @@ type ExecutionContext struct {
 	programImports            []string // Direct uses of the main module, shared read-only by call frames.
 	handlerException          any
 	exception                 any
+	outputFailure             *OutputFailure
 	currentNode               ast.Node
 	currentStatement          ast.Node
 	arrayTypeContext          *types.ArrayType
@@ -191,6 +192,7 @@ func (ctx *ExecutionContext) ReleaseProgramBindings() {
 func NewExecutionContext(env *Environment) *ExecutionContext {
 	return &ExecutionContext{
 		env:            env,
+		outputFailure:  &OutputFailure{},
 		envStack:       make([]*Environment, 0),
 		callStack:      NewCallStack(0),
 		controlFlow:    NewControlFlow(),
@@ -203,6 +205,7 @@ func NewExecutionContext(env *Environment) *ExecutionContext {
 func NewExecutionContextWithMaxDepth(env *Environment, maxDepth int) *ExecutionContext {
 	return &ExecutionContext{
 		env:            env,
+		outputFailure:  &OutputFailure{},
 		envStack:       make([]*Environment, 0),
 		callStack:      NewCallStack(maxDepth),
 		controlFlow:    NewControlFlow(),
@@ -332,6 +335,29 @@ func (ctx *ExecutionContext) CallStackDepth() int {
 // ControlFlow returns the control flow state.
 func (ctx *ExecutionContext) ControlFlow() *ControlFlow {
 	return ctx.controlFlow
+}
+
+// OutputFailure preserves the first failed write even if the script handles
+// the corresponding exception. All call frames share this run's failure.
+type OutputFailure struct {
+	Cause       error
+	ScriptError Value
+	Handled     bool // The script caught the failure. The engine still reports it.
+}
+
+// OutputFailure returns the first output failure, or nil if no write failed.
+func (ctx *ExecutionContext) OutputFailure() *OutputFailure {
+	if ctx.outputFailure == nil || ctx.outputFailure.Cause == nil {
+		return nil
+	}
+	return ctx.outputFailure
+}
+
+// RecordOutputFailure saves the writer's error and the located script diagnostic.
+func (ctx *ExecutionContext) RecordOutputFailure(cause error, scriptError Value) {
+	if ctx.outputFailure.Cause == nil {
+		*ctx.outputFailure = OutputFailure{Cause: cause, ScriptError: scriptError}
+	}
 }
 
 // Exception returns the current active exception.
@@ -464,6 +490,7 @@ func (ctx *ExecutionContext) GetOldValue(name string) (any, bool) {
 //   - controlFlow: Shared to propagate control flow signals (break, continue, exit, return)
 //   - refCountManager: Shared for consistent reference counting
 //   - env: Shared initially (caller must swap with SetEnv for function scope)
+//   - outputFailure: Shared so failures in nested calls reach the engine
 //   - propContext: Shared for property evaluation chain tracking
 //   - arrayTypeContext, recordTypeContext: Shared for type context
 //   - exception, handlerException: Shared exception state
@@ -498,6 +525,7 @@ func (ctx *ExecutionContext) Clone() *ExecutionContext {
 		callStack:                 ctx.callStack,
 		controlFlow:               ctx.controlFlow,
 		exception:                 ctx.exception,
+		outputFailure:             ctx.outputFailure,
 		handlerException:          ctx.handlerException,
 		currentNode:               ctx.currentNode,
 		currentStatement:          ctx.currentStatement,
@@ -520,6 +548,7 @@ func (ctx *ExecutionContext) Reset() {
 	ctx.callStack.Clear()
 	ctx.controlFlow.Clear()
 	ctx.exception = nil
+	ctx.outputFailure = &OutputFailure{}
 	ctx.handlerException = nil
 	ctx.oldValuesStack = make([]map[string]any, 0)
 	ctx.propContext = NewPropertyEvalContext()

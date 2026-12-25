@@ -385,10 +385,11 @@ Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./p
   Caller buffers retain prior contents. Standard output and other writers forward
   without capture. [Output settings](docs/guide/ffi.md#output-from-separate-evaluations)
   · [#511](https://github.com/CWBudde/go-dws/pull/511)
-- [ ] 8.9 **P1 · Surface failed writes.** In `internal/interp/evaluator/context_methods.go`
-  and the engine result path, propagate failures from Print and PrintLn. Test a writer returning
-  `io.ErrClosedPipe`, a short writer and a failure after successful output. Require an error,
-  unsuccessful result and the documented partial-output behavior from 8.8.
+- [x] 8.9 **P1 · Surface failed writes.** The AST interpreter interrupts a failed
+  `Print` or `PrintLn` and runs cleanup without retrying the writer. `Run` and
+  `Eval` report the first cause even if the script handles the exception.
+  [Failed writes](docs/guide/ffi.md#failed-writes)
+  · [#513](https://github.com/CWBudde/go-dws/pull/513)
 - [ ] 8.10 **P2 · R26, R27 · Use the installed clock and sleeper.** Route time reads in
   `internal/builtins/datetime_core.go` and delays in `globalvars_funcs.go` through the execution
   platform. With a fixed mid-1970 instant, require YearOf(Now) to yield 1970. Record requested

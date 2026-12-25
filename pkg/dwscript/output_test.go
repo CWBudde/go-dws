@@ -158,3 +158,201 @@ func TestEngine_OutputBeforeExecution(t *testing.T) {
 		t.Errorf("buffer = %q", got)
 	}
 }
+
+type outputWriteFunc func(string) (int, error)
+
+func (f outputWriteFunc) Write(p []byte) (int, error) { return f(string(p)) }
+
+type outputStringWriter struct{ outputWriteFunc }
+
+func (w outputStringWriter) WriteString(s string) (int, error) { return w.outputWriteFunc(s) }
+
+func failingOutputWriter(t *testing.T, accepted *strings.Builder, limit int, cause error) outputWriteFunc {
+	t.Helper()
+	failed := false
+	return func(s string) (int, error) {
+		if failed {
+			t.Errorf("retried failed writer with %q", s)
+			return 0, io.ErrUnexpectedEOF
+		}
+		n := min(len(s), limit-accepted.Len())
+		accepted.WriteString(s[:n])
+		if n < len(s) {
+			failed = true
+			return n, cause
+		}
+		return n, nil
+	}
+}
+
+func checkOutputFailure(t *testing.T, result *Result, err, cause error) {
+	t.Helper()
+	if cause == nil {
+		cause = io.ErrShortWrite
+	}
+	var runtimeErr *RuntimeError
+	if !errors.Is(err, cause) || !errors.As(err, &runtimeErr) || result == nil || *result != (Result{}) {
+		t.Errorf("got %+v, %v, want failed streaming result with runtime error wrapping %v", result, err, cause)
+	}
+}
+
+func TestEngine_OutputWriteFailure(t *testing.T) {
+	for _, tc := range []struct {
+		cause                          error
+		name, source, accepted, events string
+	}{
+		{io.ErrClosedPipe, "closed", "Print('stop', 'more'); Mark('after');", "", ""},
+		{nil, "short newline", "PrintLn('line'); Mark('after');", "line", ""},
+		{io.ErrClosedPipe, "partial", "PrintLn('ok'); Print('end'); Mark('after');", "ok\ne", ""},
+		{io.ErrClosedPipe, "finally", "try Print('stop'); Mark('after'); finally PrintLn('retry'); Mark('cleanup'); end;", "", "cleanup"},
+		{io.ErrClosedPipe, "caught", "procedure WriteIt; begin PrintLn('stop'); end; try WriteIt(); Mark('after'); except Mark('caught'); end;", "", "caught"},
+	} {
+		for _, method := range []string{"Run", "Eval"} {
+			t.Run(tc.name+"/"+method, func(t *testing.T) {
+				var accepted, events strings.Builder
+				writer := failingOutputWriter(t, &accepted, len(tc.accepted), tc.cause)
+				var out io.Writer = writer
+				if method == "Eval" {
+					out = outputStringWriter{writer}
+				}
+				engine, err := New(WithOutput(out))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := engine.RegisterFunction("Mark", func(s string) { events.WriteString(s) }); err != nil {
+					t.Fatal(err)
+				}
+				var result *Result
+				if method == "Eval" {
+					result, err = engine.Eval(tc.source)
+				} else {
+					program, compileErr := engine.Compile(tc.source)
+					if compileErr != nil {
+						t.Fatal(compileErr)
+					}
+					result, err = engine.Run(program)
+				}
+				checkOutputFailure(t, result, err, tc.cause)
+				if accepted.String() != tc.accepted || events.String() != tc.events {
+					t.Errorf("writer accepted %q, events %q, want %q and %q", accepted.String(), events.String(), tc.accepted, tc.events)
+				}
+				engine.SetOutput(nil)
+				if next, err := engine.Eval("Print('next');"); err != nil || next == nil || *next != (Result{Success: true, Output: "next"}) {
+					t.Errorf("next Eval = %+v, %v", next, err)
+				}
+			})
+		}
+	}
+}
+
+func TestEngine_OutputWriteFailureFinalizesUnit(t *testing.T) {
+	dir := t.TempDir()
+	const unit = "unit Cleanup; interface implementation initialization Print('init'); finalization SaveTextToFile('state', 'done'); end."
+	if err := os.WriteFile(filepath.Join(dir, "Cleanup.pas"), []byte(unit), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fs := newMemFS()
+	writer := outputWriteFunc(func(s string) (int, error) {
+		if s == "init" {
+			return len(s), nil
+		}
+		return 0, io.ErrClosedPipe
+	})
+	engine, err := New(WithUnitSearchPaths(dir), WithPlatform(&memPlatform{fs: fs}), WithOutput(writer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := engine.Eval("uses Cleanup; try Print('main'); finally PrintLn('retry'); end;")
+	checkOutputFailure(t, result, err, io.ErrClosedPipe)
+	if string(fs.files["state"]) != "done" {
+		t.Errorf("Eval = %+v, %v, state = %q", result, err, fs.files["state"])
+	}
+}
+
+func TestEngine_OutputFailureInterruptsExpression(t *testing.T) {
+	const prefix = "function Check: Boolean; begin Print('stop'); Result := True; end; try "
+	for _, tc := range []struct{ name, statement string }{
+		{"if", "if Check() then begin end else Mark();"},
+		{"case", "case Check() of True: begin end; else Mark(); end;"},
+		{"arguments", "Print(Check(), Mark());"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			writer := outputWriteFunc(func(string) (int, error) { return 0, io.ErrClosedPipe })
+			engine, err := New(WithOutput(writer))
+			if err != nil {
+				t.Fatal(err)
+			}
+			called := false
+			if err := engine.RegisterFunction("Mark", func() bool { called = true; return true }); err != nil {
+				t.Fatal(err)
+			}
+			result, err := engine.Eval(prefix + tc.statement + " except end;")
+			checkOutputFailure(t, result, err, io.ErrClosedPipe)
+			if called {
+				t.Error("evaluated Mark() after the failed write")
+			}
+		})
+	}
+}
+
+func TestEngine_OutputFailureDuringUnitInitialization(t *testing.T) {
+	dir := t.TempDir()
+	for name, source := range map[string]string{
+		"A": "unit A; interface implementation initialization Print('ready'); finalization SaveTextToFile('A', 'done'); end.",
+		"B": "unit B; interface uses A; implementation initialization Print('stop'); finalization SaveTextToFile('B', 'done'); end.",
+		"C": "unit C; interface uses B; implementation initialization SaveTextToFile('C', 'started'); finalization SaveTextToFile('C', 'done'); end.",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name+".pas"), []byte(source), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fs := newMemFS()
+	var accepted strings.Builder
+	writer := failingOutputWriter(t, &accepted, len("ready"), io.ErrClosedPipe)
+	engine, err := New(WithUnitSearchPaths(dir), WithPlatform(&memPlatform{fs: fs}), WithOutput(writer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := engine.Eval("uses C; SaveTextToFile('main', 'ran');")
+	checkOutputFailure(t, result, err, io.ErrClosedPipe)
+	if accepted.String() != "ready" || len(fs.files) != 1 || string(fs.files["A"]) != "done" {
+		t.Errorf("accepted %q, markers %q, want ready and only A finalized", accepted.String(), fs.files)
+	}
+}
+
+func TestEngine_OutputFailureDuringDestructor(t *testing.T) {
+	for _, tc := range []struct{ name, script, want string }{
+		{"failed in destructor", `type TThing = class
+			destructor Destroy; override;
+			begin PrintLn('stop'); end;
+		end;
+		var t := TThing.Create;
+		try t := nil; Mark('after'); except Mark('caught'); end;`, "caught"},
+		{"unwinding nested failure", `type TThing = class
+			destructor Destroy; override;
+			begin PrintLn('retry'); Mark('cleanup'); end;
+		end;
+		procedure Check; begin Print('stop'); end;
+		try
+			begin var t := TThing.Create; Check(); end;
+		except Mark('caught'); end;`, "cleanup,caught"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var accepted strings.Builder
+			writer := failingOutputWriter(t, &accepted, 0, io.ErrClosedPipe)
+			engine, err := New(WithOutput(writer))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var calls []string
+			if err := engine.RegisterFunction("Mark", func(s string) { calls = append(calls, s) }); err != nil {
+				t.Fatal(err)
+			}
+			result, err := engine.Eval(tc.script)
+			checkOutputFailure(t, result, err, io.ErrClosedPipe)
+			if got := strings.Join(calls, ","); got != tc.want {
+				t.Errorf("calls = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

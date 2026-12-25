@@ -2076,6 +2076,24 @@ examples printed the expected text. The phase and full race tests, lint
 and vet passed. The CLI and Go fixture runs retained the same failing
 names and 1,793 of 1,795 scored passes in scope.
 
+## 2026-12-25 — Failed output writes (PLAN 8.9)
+
+Before [PR #513](https://github.com/CWBudde/go-dws/pull/513), a partial
+write could return a successful result and let later callbacks run.
+`TestEngine_OutputWriteFailure` now checks both `Run` and `Eval` with
+closed pipes, short writes and a failure after successful output. The
+writer keeps accepted bytes. Streaming results stay empty. Callers can
+inspect the first cause with `errors.Is` and obtain a `*RuntimeError`
+with `errors.As`, even when the script catches the exception.
+
+Review exposed callbacks running in branches and later arguments, skipped
+destructor work and missed cleanup after partial unit initialization.
+Regression tests cover all three paths. A real `io.Pipe` accepted
+`"ab\nab"` before closing partway through the second line. Forty concurrent
+evaluations on one engine returned 20 failures and 20 successes as expected.
+The phase and full race tests, lint and vet passed. The CLI and Go fixture
+runs retained the same failing names and 1,793 of 1,795 scored passes in scope.
+
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 
 The [unit job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)

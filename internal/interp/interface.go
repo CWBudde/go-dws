@@ -195,6 +195,7 @@ func (i *Interpreter) runDestructorForRefCount(obj *ObjectInstance) error {
 
 	// Execute destructor via runDestructor (handles marking and environment)
 	// Pass nil for node since this is automatic ref count cleanup
+	defer i.suspendOutputException()()
 	i.runDestructor(obj, destructor, nil)
 
 	return nil
