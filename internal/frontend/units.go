@@ -77,6 +77,7 @@ func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) err
 	}
 	registry := units.NewUnitRegistry(paths)
 	registry.SetSourceFile(opts.Filename)
+	registry.SetSourceLookup(opts.UnitExtensions, opts.IncludeResolver)
 	registry.SetDefines(opts.Defines)
 	registry.SetDWScriptCompatibility(opts.DWScriptCompatibility)
 	result.UnitRegistry = registry

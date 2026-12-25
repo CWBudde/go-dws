@@ -37,7 +37,7 @@ func fixtures(t *testing.T, suite string, files map[string]string) string {
 
 func TestRunCategory(t *testing.T) {
 	root := fixtures(t, "SimpleScripts", map[string]string{
-		"a.pas": "PrintLn(42);", "a.txt": "wrong", "a.jstxt": "42 \r\n",
+		"a.pas": "PrintLn(42);", "a.txt": "wrong", "a.jstxt": "42\r\n",
 		"b.pas": "", "c.pas": "type T = class end;", "d.pas": "PrintLn(404);",
 		"e.pas": "foo(", "f.pas": "PrintLn(77);", "f.txt": "77", "irrelevant.dws": "1@",
 	})

@@ -1,0 +1,15 @@
+{
+  "target": "js",
+  "category": "FunctionsMath",
+  "passed": [
+    "IncDec.pas",
+    "add_sub.pas",
+    "factorial2.pas",
+    "inc_dec_func.pas",
+    "inc_in_proc.pas",
+    "round_as_float.pas",
+    "sqr.pas"
+  ],
+  "diagnostics": [],
+  "scored": 40
+}
