@@ -73,10 +73,6 @@ func (e *Evaluator) callRecordMethod(
 
 	// 6. Execute method body in new environment
 	result := e.Eval(method.Body, ctx)
-	// Mutations made before an exception remain visible to its caller.
-	e.syncRecordMethodFields(record, ctx)
-	e.syncRecordMethodClassState(record, ctx)
-
 	if isError(result) && ctx.Exception() == nil {
 		// Record runtime errors keep their original message (without the
 		// class-method "in <routine>" suffix), but carry the same call trace.
@@ -127,15 +123,11 @@ func (e *Evaluator) executeRecordStaticMethod(recordType *RecordTypeValue, metho
 	scope := newBindingScope()
 	defer scope.cleanup(e, ctx.Env())
 
-	scope.defineExposed(ctx, "__CurrentRecord__", recordType)
-	if recordType.GetRecordTypeName() != "" {
-		scope.defineExposed(ctx, recordType.GetRecordTypeName(), recordType)
-	}
-	for name, value := range recordType.Constants {
-		scope.defineExposed(ctx, name, value)
-	}
-	for name, value := range recordType.ClassVars {
-		scope.defineExposed(ctx, name, value)
+	e.bindRecordMetaMembers(recordType, ctx, scope)
+	// A declared member takes precedence over the implicit type name.
+	name := recordType.GetRecordTypeName()
+	if _, bound := ctx.Env().GetLocal(name); name != "" && !bound {
+		scope.defineExposed(ctx, name, recordType)
 	}
 
 	for idx, param := range method.Parameters {
@@ -153,15 +145,6 @@ func (e *Evaluator) executeRecordStaticMethod(recordType *RecordTypeValue, metho
 	}
 
 	result := e.Eval(method.Body, ctx)
-
-	if !isError(result) {
-		for name := range recordType.ClassVars {
-			if val, ok := ctx.Env().Get(name); ok {
-				recordType.ClassVars[name] = val
-			}
-		}
-	}
-
 	if failure := finishRoutine(result, ctx, ctx); failure != nil {
 		return failure
 	}
@@ -342,48 +325,9 @@ func (e *Evaluator) bindRecordMethodFields(record RecordInstanceValue, ctx *Exec
 	}
 }
 
-func (e *Evaluator) syncRecordMethodFields(record RecordInstanceValue, ctx *ExecutionContext) {
-	recVal, ok := record.(*runtime.RecordValue)
-	if !ok || recVal == nil {
-		return
-	}
-
-	for fieldName := range recVal.Fields {
-		if value, ok := ctx.Env().Get(fieldName); ok {
-			if ref, isRef := value.(ReferenceAccessor); isRef {
-				deref, err := ref.Dereference()
-				if err == nil {
-					recVal.Fields[fieldName] = deref
-				}
-				continue
-			}
-			recVal.Fields[fieldName] = value
-		}
-	}
-}
-
 func (e *Evaluator) bindRecordMethodClassState(record RecordInstanceValue, ctx *ExecutionContext, scope *bindingScope) {
-	recVal, ok := record.(*runtime.RecordValue)
-	if !ok || recVal == nil || recVal.RecordType == nil {
-		return
-	}
-
-	recordTypeKey := "__record_type_" + ident.Normalize(recVal.RecordType.Name)
-	recordTypeRaw, found := ctx.Env().Get(recordTypeKey)
-	if !found {
-		return
-	}
-	recordType, ok := recordTypeRaw.(*RecordTypeValue)
-	if !ok || recordType == nil {
-		return
-	}
-
-	scope.defineExposed(ctx, "__CurrentRecord__", recordType)
-	for name, value := range recordType.Constants {
-		scope.defineExposed(ctx, name, value)
-	}
-	for name, value := range recordType.ClassVars {
-		scope.defineExposed(ctx, name, value)
+	if recordType := e.recordTypeValueOf(record, ctx); recordType != nil {
+		e.bindRecordMetaMembers(recordType, ctx, scope)
 	}
 }
 
@@ -423,27 +367,4 @@ func (e *Evaluator) recordTypeValueOf(record Value, ctx *ExecutionContext) *Reco
 		return nil
 	}
 	return recordType
-}
-
-func (e *Evaluator) syncRecordMethodClassState(record RecordInstanceValue, ctx *ExecutionContext) {
-	recVal, ok := record.(*runtime.RecordValue)
-	if !ok || recVal == nil || recVal.RecordType == nil {
-		return
-	}
-
-	recordTypeKey := "__record_type_" + ident.Normalize(recVal.RecordType.Name)
-	recordTypeRaw, found := ctx.Env().Get(recordTypeKey)
-	if !found {
-		return
-	}
-	recordType, ok := recordTypeRaw.(*RecordTypeValue)
-	if !ok || recordType == nil {
-		return
-	}
-
-	for name := range recordType.ClassVars {
-		if value, ok := ctx.Env().Get(name); ok {
-			recordType.ClassVars[name] = value
-		}
-	}
 }

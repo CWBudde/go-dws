@@ -156,6 +156,12 @@ func (c *Compiler) compileExpressionStatement(stmt *ast.ExpressionStatement) err
 		return nil
 	}
 
+	// A bare routine statement is a call. Loading and popping the routine
+	// would silently discard it. Other expressions can use routine references.
+	if name := c.implicitCallTarget(stmt.Expression); name != nil {
+		return c.errorf(name, "implicit call to %q is not supported in bytecode mode", name.Value)
+	}
+
 	if err := c.compileExpression(stmt.Expression); err != nil {
 		return err
 	}
@@ -444,6 +450,16 @@ func (c *Compiler) compileFunctionDecl(fn *ast.FunctionDecl) error {
 		return err
 	}
 
+	// A bare procedure name can call itself before its constant exists.
+	// In a function body the name instead denotes the result variable.
+	if c.functions == nil {
+		c.functions = make(map[string]functionInfo)
+	}
+	key := ident.Normalize(fn.Name.Value)
+	if fn.ReturnType == nil {
+		c.functions[key] = functionInfo{globalSlot: globalSlot}
+	}
+
 	child := c.newChildCompiler(fn.Name.Value)
 	child.beginScope()
 
@@ -487,15 +503,11 @@ func (c *Compiler) compileFunctionDecl(fn *ast.FunctionDecl) error {
 		return c.errorf(fn, "too many upvalues in function %s", fn.Name.Value)
 	}
 
-	info := functionInfo{
+	c.functions[key] = functionInfo{
 		constIndex: uint16(fnConstIndex),
 		globalSlot: globalSlot,
 		fn:         functionObject,
 	}
-	if c.functions == nil {
-		c.functions = make(map[string]functionInfo)
-	}
-	c.functions[ident.Normalize(fn.Name.Value)] = info
 
 	// Check if this is a helper method (ClassName is set and refers to a helper)
 	if fn.ClassName != nil {

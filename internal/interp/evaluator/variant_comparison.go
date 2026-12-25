@@ -11,18 +11,10 @@ func isComparisonOperator(op string) bool {
 	return op == "=" || op == "<>" || op == "<" || op == "<=" || op == ">" || op == ">="
 }
 
-// DWScript stores enum and integer subrange values as integers in a
-// Variant. Preserve the distinction between those integers and Floats.
+// strictComparisonScalar yields the payload a Variant stores. Unlike ordinary
+// equality, strict equality keeps Integers and Floats distinct.
 func strictComparisonScalar(value Value) Value {
-	value = runtime.JSONComparisonScalar(unwrapVariant(value))
-	switch v := value.(type) {
-	case *runtime.EnumValue:
-		return &runtime.IntegerValue{Value: v.OrdinalValue}
-	case *runtime.SubrangeValue:
-		return &runtime.IntegerValue{Value: int64(v.Value)}
-	default:
-		return value
-	}
+	return runtime.VariantOrdinal(runtime.JSONComparisonScalar(unwrapVariant(value)))
 }
 
 func comparisonResult(op string, order int, ordered bool) Value {

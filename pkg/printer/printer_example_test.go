@@ -40,7 +40,7 @@ func Example() {
 	fmt.Println(output)
 
 	// Output:
-	// var x: Integer := 42
+	// var x: Integer := 42;
 }
 
 // Example_compactStyle demonstrates compact printing style.

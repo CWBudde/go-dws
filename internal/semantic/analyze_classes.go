@@ -59,7 +59,7 @@ func (a *Analyzer) classTypeFromNewOperand(name *ast.Identifier) *types.ClassTyp
 // with constructor overload resolution and visibility checking.
 func (a *Analyzer) analyzeNewExpression(expr *ast.NewExpression) types.Type {
 	if expr.MissingTypeArgs {
-		a.addCompilerStop(NewGenericError(expr.ClassName.Pos(), "Generic parameters list expected"))
+		a.addCompilerStop(NewGenericError(expr.ClassName.Token.Pos, "Generic parameters list expected"))
 	}
 	if expr.InvalidTypeArgs {
 		return types.VARIANT
@@ -126,7 +126,7 @@ func (a *Analyzer) analyzeNewExpression(expr *ast.NewExpression) types.Type {
 			classType = a.classTypeFromNewOperand(expr.ClassName)
 			if classType == nil {
 				if sym, found := a.symbols.Resolve(className); found && !sym.lookupOnly && ident.Equal(expr.Token.Literal, "new") {
-					a.addCompilerStop(NewGenericError(expr.ClassName.Pos(), "Class reference expected"))
+					a.addCompilerStop(NewGenericError(expr.ClassName.Token.Pos, "Class reference expected"))
 				} else {
 					a.addStructuredError(NewUnknownNameError(expr.ClassName.Token.Pos, className))
 				}
