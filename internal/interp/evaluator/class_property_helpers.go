@@ -72,15 +72,23 @@ func (e *Evaluator) evalClassPropertyExpressionRead(
 	scope := newBindingScope()
 	defer scope.cleanup(e, ctx.Env())
 
-	e.bindClassPropertyExprSelf(classInfo, ctx, scope)
+	e.bindClassPropertyExprSelf(classInfo, propInfo, ctx, scope)
 
 	return e.Eval(exprNode, ctx)
 }
 
-// bindClassPropertyExprSelf binds class variables (exposed, so writes sync back),
-// the metaclass Self, and __CurrentClass__ for a class-property expression.
-func (e *Evaluator) bindClassPropertyExprSelf(classInfo runtime.IClassInfo, ctx *ExecutionContext, scope *bindingScope) {
-	e.bindClassVarsForProperty(classInfo, ctx, scope)
+// bindClassPropertyExprSelf preserves the dynamic metaclass for Self. Inherited
+// properties share their descriptor with the class declaring the expression,
+// whose class variables are in scope for bare names.
+func (e *Evaluator) bindClassPropertyExprSelf(classInfo runtime.IClassInfo, prop *types.PropertyInfo, ctx *ExecutionContext, scope *bindingScope) {
+	owner := classInfo
+	for parent := classInfo.GetParent(); parent != nil; parent = parent.GetParent() {
+		if inherited := parent.LookupProperty(prop.Name); inherited == nil || inherited.Impl != prop {
+			break
+		}
+		owner = parent
+	}
+	bindClassVarsForProperty(owner, ctx)
 
 	if classVal, err := e.typeSystem.CreateClassValue(classInfo.GetName()); err == nil && classVal != nil {
 		if classMeta, ok := classVal.(ClassMetaValue); ok {
@@ -147,7 +155,7 @@ func (e *Evaluator) evalClassPropertyWrite(
 
 // evalClassPropertyExpressionWrite executes an expression-based class property
 // setter (an assignment or call statement) with class variables, metaclass Self,
-// and the implicit `Value` bound. Class-variable writes are synced back afterward.
+// and the implicit `Value` bound.
 func (e *Evaluator) evalClassPropertyExpressionWrite(
 	classInfo runtime.IClassInfo,
 	propInfo *types.PropertyInfo,
@@ -165,7 +173,7 @@ func (e *Evaluator) evalClassPropertyExpressionWrite(
 	scope := newBindingScope()
 	defer scope.cleanup(e, ctx.Env())
 
-	e.bindClassPropertyExprSelf(classInfo, ctx, scope)
+	e.bindClassPropertyExprSelf(classInfo, propInfo, ctx, scope)
 	scope.defineOwned(e, ctx, "Value", value)
 
 	result := e.Eval(stmt, ctx)
@@ -173,7 +181,6 @@ func (e *Evaluator) evalClassPropertyExpressionWrite(
 		return result
 	}
 
-	e.syncClassVarsFromEnv(classInfo, ctx.Env())
 	return value
 }
 
@@ -193,7 +200,8 @@ func (e *Evaluator) executeClassPropertyMethod(
 	scope := newBindingScope()
 	defer scope.cleanup(e, ctx.Env())
 
-	e.bindClassVarsForProperty(classInfo, ctx, scope)
+	// Bare names in an inherited accessor belong to its declaring class.
+	bindClassVarsForProperty(definingClassOf(classInfo, method), ctx)
 
 	if len(args) > 0 && len(method.Parameters) > 0 {
 		scope.defineOwned(e, ctx, method.Parameters[0].Name.Value, args[0])
@@ -210,9 +218,6 @@ func (e *Evaluator) executeClassPropertyMethod(
 	}
 
 	result := e.Eval(method.Body, ctx)
-	if !isError(result) {
-		e.syncClassVarsFromEnv(classInfo, ctx.Env())
-	}
 	if failure := finishRoutine(result, ctx, ctx); failure != nil {
 		return failure
 	}
@@ -228,22 +233,9 @@ func (e *Evaluator) executeClassPropertyMethod(
 	return e.nilValue()
 }
 
-func (e *Evaluator) bindClassVarsForProperty(classInfo runtime.IClassInfo, ctx *ExecutionContext, scope *bindingScope) {
-	chain := classInfoHierarchy(classInfo)
-	for _, cls := range chain {
-		for name, value := range cls.GetClassVarsMap() {
-			scope.defineExposed(ctx, name, value)
-		}
-	}
-}
-
-func (e *Evaluator) syncClassVarsFromEnv(classInfo runtime.IClassInfo, env *runtime.Environment) {
+func bindClassVarsForProperty(classInfo runtime.IClassInfo, ctx *ExecutionContext) {
 	for _, cls := range classInfoHierarchy(classInfo) {
-		for name := range cls.GetClassVarsMap() {
-			if val, ok := env.Get(name); ok {
-				cls.GetClassVarsMap()[name] = val
-			}
-		}
+		ctx.Env().BindClassVars(cls.GetClassVarsMap(), nil)
 	}
 }
 

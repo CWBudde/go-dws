@@ -759,6 +759,10 @@ failed property reads, right-hand sides, and compound operations skip the write.
   invoke a class method. The getter and setter are checked independently.
   An instance field still needs an object. Class storage belongs to its
   declaring class, while virtual class accessors dispatch on the receiver.
+- Class variable assignments are visible to nested calls immediately. An
+  exception or runtime error later in a property accessor leaves earlier
+  writes visible to the handler. [Record class variables](records.md)
+  follow the same rule.
 - A field-backed instance property needs an object even when it returns
   a class reference. A class constant or class variable can supply that
   reference through the class name.
