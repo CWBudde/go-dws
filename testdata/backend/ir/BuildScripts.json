@@ -1,7 +1,17 @@
 {
   "target": "ir",
   "category": "BuildScripts",
-  "passed": [],
+  "passed": [
+    "conditionals_main.dws",
+    "const_inline.dws",
+    "dotted_test.dws",
+    "empty_test.dws",
+    "implem_variable.dws",
+    "overload_scope_simple.dws",
+    "simple.dws",
+    "unit_alias_deprecated.dws",
+    "unit_namespace1.dws"
+  ],
   "diagnostics": [
     "ImplementInWrongUnit.dws",
     "InvalidDottedName.dws",

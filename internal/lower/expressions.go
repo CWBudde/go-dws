@@ -25,12 +25,6 @@ func (b *body) expr(expr ast.Expression) *ir.Value {
 		return b.expr(e.Expression)
 	case *ast.Identifier:
 		return b.identifier(e)
-	case *ast.CallExpression:
-		if id, ok := e.Function.(*ast.Identifier); ok {
-			return b.call(e, id, e.Arguments)
-		}
-	case *ast.MethodCallExpression:
-		return b.stringMethod(e)
 	case *ast.BinaryExpression:
 		return b.binary(e)
 	case *ast.UnaryExpression:
@@ -38,11 +32,34 @@ func (b *body) expr(expr ast.Expression) *ir.Value {
 	case *ast.IfExpression:
 		return b.choice(e)
 	}
+	return b.callOrMember(expr)
+}
+
+func (b *body) callOrMember(expr ast.Expression) *ir.Value {
+	switch e := expr.(type) {
+	case *ast.CallExpression:
+		if id, ok := e.Function.(*ast.Identifier); ok {
+			return b.call(e, id, e.Arguments)
+		}
+		if member, ok := e.Function.(*ast.MemberAccessExpression); ok {
+			return b.unitCall(e, member.Object, member.Member, e.Arguments)
+		}
+	case *ast.MethodCallExpression:
+		if b.info.UnitReceiver(e.Object) != "" {
+			return b.unitCall(e, e.Object, e.Method, e.Arguments)
+		}
+		return b.stringMethod(e)
+	case *ast.MemberAccessExpression:
+		if s, ok := b.unitStorage(e); ok {
+			return b.emit.Emit(ir.OpLoad, s.typ, b.addr(s))
+		}
+		return b.unitCall(e, e.Object, e.Member, nil)
+	}
 	return b.unsupported(expr, "")
 }
 
 func (b *body) identifier(e *ast.Identifier) *ir.Value {
-	if s, ok := b.vars[ident.Normalize(e.Value)]; ok {
+	if s, ok := b.lookup(e); ok {
 		return b.emit.Emit(ir.OpLoad, s.typ, b.addr(s))
 	}
 	return b.call(e, e, nil)

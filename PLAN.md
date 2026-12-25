@@ -34,9 +34,10 @@ and the [backend design](docs/decisions/compiler-backends.md).
 
 ## 2. JavaScript backend
 
-- [ ] 2.1 Emitter MVP from the structured output of 1.5: expressions, control flow, routines,
-  unit initialization and a minimal runtime; readable output (indentation, source identifiers,
-  reserved-word mangling). Run the output with Node.js in tests.
+- [x] 2.1 **Emit standalone JavaScript from structured IR.**
+  (2026-12-25) — `compile --target js` supports scalar expressions,
+  structured control flow, routines, writable arguments and unit initialization.
+  [Node.js tests and usage](docs/decisions/compiler-backends.md#javascript-output).
 - [ ] 2.2 Score against upstream's JS codegen corpus. `testdata/fixtures/UJSCodeGenTests.pas`
   compiles these folders and compares the program output to `.jstxt`, falling back to `.txt`:
   Algorithms, SimpleScripts, ArrayPass, AssociativePass, BuildScripts (`.dws` drivers),
@@ -123,6 +124,14 @@ from a source inspection concern. Record the actual result before changing behav
 cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/480)).
 
 ### Bindings and equality
+
+- [ ] 5.12 **P1 · Preserve exported unit storage in the evaluator.** Two units
+  exporting the same variable currently share a name in the program environment.
+  Keep each unit's own slot across declarations, lifecycle blocks and calls.
+  Use the checked declaring unit for unqualified references and the checked
+  receiver for qualified ones. Cover different import orders, program shadowing,
+  writable arguments, `Inc`, direct assignment and two executions per program.
+  Compare supported controls with the compiled targets.
 
 - [x] 5.1 **P0 · R1 · Resolve routine names lexically.** In
   `internal/interp/runtime/execution_context.go` and `internal/interp/evaluator/user_function_helpers.go`,

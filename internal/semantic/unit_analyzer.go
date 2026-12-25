@@ -242,6 +242,9 @@ func (a *Analyzer) publishUnitSymbols(unit *ast.UnitDeclaration, exports *Symbol
 	publicSymbols.declarations = exports.declarations.snapshot()
 	publicSymbols.enumNamespaces = exports.enumNamespaces
 	exports.symbols.Range(func(name string, symbol *Symbol) bool {
+		if _, routine := symbol.Type.(*types.FunctionType); !routine && !symbol.IsOverloadSet && !symbol.lookupOnly && symbol.EnumElement == nil {
+			symbol.storageUnit = unit.Name.Value
+		}
 		publicSymbols.symbols.Set(name, symbol)
 		return true
 	})

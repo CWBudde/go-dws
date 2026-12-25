@@ -10,30 +10,30 @@ import (
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
-func (p *program) signature(d *ast.FunctionDecl) {
+func (b *body) signature(d *ast.FunctionDecl) {
 	if d.ClassName != nil || d.IsHelper || d.IsExternal || d.IsForward || d.Body == nil || d.PostConditions != nil || d.PreConditions != nil {
-		p.unsupported(d, "routine declaration")
+		b.unsupported(d, "routine declaration")
 		return
 	}
 	ret := ir.Void
 	if d.ReturnType != nil {
-		ret = p.resolved(d.ReturnType)
+		ret = b.resolved(d.ReturnType)
 	}
-	fn := p.module.AddFunction(d.Name.Value, ret)
+	fn := b.module.AddFunction(d.Name.Value, ret)
 	for _, param := range d.Parameters {
 		if param.IsLazy {
-			p.unsupported(param.Name, "lazy parameter")
+			b.unsupported(param.Name, "lazy parameter")
 			return
 		}
-		typ := p.resolved(param.Type)
+		typ := b.resolved(param.Type)
 		if param.ByRef {
-			typ = p.address(typ)
+			typ = b.address(typ)
 		}
 		fn.AddParam(param.Name.Value, typ)
 	}
-	p.routines[d] = fn
+	b.routines[d] = fn
 	key := ident.Normalize(d.Name.Value)
-	p.names[key] = append(p.names[key], d)
+	b.names[key] = append(b.names[key], d)
 }
 
 func (b *body) routine(d *ast.FunctionDecl) {
@@ -69,6 +69,15 @@ func (b *body) call(site ast.Expression, id *ast.Identifier, args []ast.Expressi
 	if binding, ok := b.info.GetOverload(site); ok {
 		return b.boundCall(site, key, binding, args)
 	}
+	if decl, ok := b.info.UnitRoutine(id); ok {
+		if decl == nil {
+			return b.externalCall(site, id, key, args)
+		}
+		if b.routines[decl] == nil {
+			return b.unsupported(site, "unit routine target")
+		}
+		return b.direct(site, decl, args)
+	}
 	decls := b.names[key]
 	switch {
 	case len(decls) > 1 || (len(decls) == 1 && decls[0].IsOverload):
@@ -79,6 +88,10 @@ func (b *body) call(site ast.Expression, id *ast.Identifier, args []ast.Expressi
 	if typ, ok := b.aliases[key]; ok && len(args) == 1 {
 		return b.convert(site, b.expr(args[0]), typ)
 	}
+	return b.externalCall(site, id, key, args)
+}
+
+func (b *body) externalCall(site ast.Expression, id *ast.Identifier, key string, args []ast.Expression) *ir.Value {
 	if _, host := b.info.GetResolvedType(id).(*types.FunctionType); host && site != id {
 		return b.unsupported(site, "host routine")
 	}

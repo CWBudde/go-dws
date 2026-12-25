@@ -5,6 +5,15 @@ Algorithms/hanoi.pas
 Algorithms/koch.pas
 Algorithms/lucas_lehmer.pas
 Algorithms/sierpinski_carpet.pas
+BuildScripts/conditionals_main.dws
+BuildScripts/const_inline.dws
+BuildScripts/dotted_test.dws
+BuildScripts/empty_test.dws
+BuildScripts/implem_variable.dws
+BuildScripts/overload_scope_simple.dws
+BuildScripts/simple.dws
+BuildScripts/unit_alias_deprecated.dws
+BuildScripts/unit_namespace1.dws
 DOMParser/const_comment.pas
 DOMParser/procedure.pas
 FunctionsMath/IncDec.pas
@@ -52,6 +61,7 @@ FunctionsString/strafterlast.pas
 FunctionsString/strbefore.pas
 FunctionsString/strbeforelast.pas
 FunctionsString/substrings.pas
+OverloadsPass/forwards_unit.pas
 OverloadsPass/overload_simple.pas
 OverloadsPass/overload_variant.pas
 SimpleScripts/ackermann.pas

@@ -1355,11 +1355,20 @@ The command writes readable text to `script.ir` or the file given by
 `-o`. Use `-v` for progress. A valid program may still produce a
 positioned `not lowered` diagnostic if it uses an unsupported construct.
 The compiler checks and verifies the graph before writing the dump.
-Both targets reject output paths that refer to the source file.
+All targets reject output paths that refer to the source file.
 `--skip-type-check` and `--disassemble` require the default bytecode target.
 The `.ir` file shows the graph before the
 [structured control-flow pass](../decisions/compiler-backends.md#structured-control-flow).
 Its phi inputs identify which value each incoming path supplies.
+
+Use `dwscript compile --target js script.dws` and `node script.js` to run
+the [JavaScript subset](../decisions/compiler-backends.md#javascript-output).
+A `not lowered` message identifies the first gap in the shared compiler.
+An `unsupported by backend` message identifies a remaining target limitation,
+such as an unavailable builtin signature. Neither produces a partial program.
+An uncaught script error leaves preceding output on stdout. Node writes
+the message, line and column as one JSON object on stderr and exits with
+status 1. The source position is zero for synthetic instructions.
 
 The [experimental VM](../decisions/bytecode-vm.md) supports a subset of
 the language. A valid script can therefore pass `run --compile-only` and

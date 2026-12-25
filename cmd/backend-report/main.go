@@ -17,11 +17,12 @@ import (
 	"github.com/cwbudde/go-dws/internal/backend/fixture"
 	"github.com/cwbudde/go-dws/internal/fixtureconfig"
 	"github.com/cwbudde/go-dws/internal/testutil/irexec"
+	"github.com/cwbudde/go-dws/internal/testutil/jsexec"
 )
 
 // Registration also enables the shared operation controls in main_test.go.
 func targets() []backend.Target {
-	return []backend.Target{irexec.Target()}
+	return []backend.Target{irexec.Target(), jsexec.Target()}
 }
 
 func main() { os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr)) }
@@ -29,7 +30,7 @@ func main() { os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stder
 func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 	flags := flag.NewFlagSet("backend-report", flag.ContinueOnError)
 	flags.SetOutput(diagnostics)
-	name := flags.String("target", "ir", "backend to execute (ir)")
+	name := flags.String("target", "ir", "backend to execute (ir or js)")
 	suite := flags.String("category", "SimpleScripts", "execution suite directory name")
 	check := flags.Bool("check", false, "require the recorded per-target passes and scored population")
 	snapshot := flags.Bool("print-floor", false, "print candidate floor JSON instead of the report")

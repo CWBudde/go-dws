@@ -11,13 +11,8 @@ import (
 )
 
 func TestBackendOperations(t *testing.T) {
-	gaps := map[string]map[string]string{
-		"ir": {
-			"counter/unit": "lower: UsesClause",
-		},
-	}
 	for _, target := range targets() {
-		t.Run(target.Name, func(t *testing.T) { backendcheck.CheckOperations(t, target, gaps[target.Name]) })
+		t.Run(target.Name, func(t *testing.T) { backendcheck.CheckOperations(t, target, nil) })
 	}
 }
 
@@ -65,5 +60,14 @@ func TestBackendReport(t *testing.T) {
 	write(filepath.Join(suite, "a.txt"), "wrong")
 	if got := invoke(1, append(args, "--check")...); !strings.Contains(got, "a.pas") {
 		t.Errorf("missing regression name: %s", got)
+	}
+
+	// JS selects the .jstxt override for a and falls back to .txt for c,
+	// including partial output from the failing script.
+	write(filepath.Join(suite, "a.jstxt"), "42\n")
+	js := invoke(0, "--category", "Sample", "--target", "js", "--list-fails")
+	if !strings.Contains(js, "js/Sample") || !strings.Contains(js, "Passing executions 2") ||
+		!strings.Contains(js, "b.pas [lower]") {
+		t.Fatalf("JS report: %s", js)
 	}
 }

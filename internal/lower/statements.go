@@ -26,6 +26,13 @@ func (b *body) statement(stmt ast.Statement) {
 	switch s := stmt.(type) {
 	case nil, *ast.EmptyStatement:
 		return
+	case *ast.UsesClause:
+		b.useUnits(s)
+	case *ast.UnitDeclaration:
+		b.unitDeclarations(s)
+		if s.InitSection != nil {
+			b.statements(s.InitSection.Statements)
+		}
 	case *ast.ExpressionStatement:
 		b.expr(s.Expression)
 	case *ast.BlockStatement:
@@ -34,13 +41,7 @@ func (b *body) statement(stmt ast.Statement) {
 		}
 		b.statements(s.Statements)
 	case *ast.VarDeclStatement:
-		if s.IsExternal {
-			b.unsupported(s, "external variable")
-			return
-		}
-		for _, name := range s.Names {
-			b.declare(name.Value, b.initial(s.Type, s.Value))
-		}
+		b.variables(s)
 	case *ast.ConstDecl:
 		b.declare(s.Name.Value, b.initial(s.Type, s.Value))
 	case *ast.TypeDeclaration:
@@ -56,6 +57,16 @@ func (b *body) statement(stmt ast.Statement) {
 		b.assign(s)
 	default:
 		b.control(stmt)
+	}
+}
+
+func (b *body) variables(s *ast.VarDeclStatement) {
+	if s.IsExternal {
+		b.unsupported(s, "external variable")
+		return
+	}
+	for _, name := range s.Names {
+		b.declare(name.Value, b.initial(s.Type, s.Value))
 	}
 }
 
