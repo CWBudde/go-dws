@@ -2771,6 +2771,15 @@ handlers across units. The JS fixture profile enforces upstream restrictions
 on passing fields and elements by reference, including its record exception.
 The default frontend still accepts writable fields and elements.
 
+Review regressions in `TestLower_InlineArguments` and
+`TestLower_ArrayReceiverLifetime` protect by-value records and static
+arrays before later arguments can modify their contents. An array method
+now retains its dynamic receiver while evaluating arguments. If a later
+argument clears the source, a copy can still read its elements. Unwinding
+an argument releases the retained receiver before entering the handler.
+The shared pass also keeps the resolved bounds from 1.4 and the interface
+defaults from 2.1 when compiling nonliteral defaults.
+
 The [JavaScript report](../decisions/compiler-backends.md#feature-coverage-for-plan-23)
 rose from 140 to 938 matches out of 975. The floors distinguish 921
 executions from 17 expected compiler diagnostics. The two remaining
