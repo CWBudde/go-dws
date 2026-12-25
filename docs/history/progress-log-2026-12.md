@@ -2734,6 +2734,13 @@ declared `var` parameters. `TestVariantIndexConversions`,
 `TestArrayElementPhysicalIndex` cover both host widths, evaluation order,
 failed writes and overflowing offsets.
 
+A failed index outside any `try` is now reported as itself. Before, the
+error of the abandoned call replaced it, for example `Inc() failed to
+evaluate lvalue: index must be Integer, got INTEGER`
+(`TestVariantIndexUncaught`). Enum set ranges in mask storage ignore
+negative cast endpoints, as single elements do
+(`TestEnumSetRangeNegativeEndpoint`).
+
 `TestFlagOrdinalWidth`, `TestFlagEnumOrdinalWidth`,
 `TestFlagEnumLocalDeclaration`, `TestFlagEnumOrdinalOverflow`,
 `TestFlagEnumArrayBounds`, `TestFlagsEnumRuntimeOrdinals`,

@@ -1,6 +1,7 @@
 package dwscript
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -119,6 +120,42 @@ func TestVariantIndexBounds(t *testing.T) {
 			}
 			checkIndexScript(t, script.String(), strings.Repeat("caught\n10\n", 4))
 		})
+	}
+}
+
+// Without a handler the script must still end with the index failure, not with
+// the builtin or call that was abandoned because of it.
+func TestVariantIndexUncaught(t *testing.T) {
+	for _, tc := range []struct{ index, message string }{
+		{"4294967296", "Upper bound exceeded! Index 4294967296"},
+		{"'bad'", "Could not cast variant from String to Integer"},
+	} {
+		for _, op := range []string{"a[i] := 1", "Inc(a[i])", "Swap(a[0], a[i])", "WriteIt(a[i])", "Nested()"} {
+			t.Run(tc.index+" "+op, func(t *testing.T) {
+				for _, checked := range []bool{true, false} {
+					engine, err := New(WithOutput(nil), WithTypeCheck(checked))
+					if err != nil {
+						t.Fatal(err)
+					}
+					_, err = engine.Eval(`
+						var a: array of Integer := [10];
+						var i: Variant := ` + tc.index + `;
+						procedure WriteIt(var v: Integer);
+						begin
+							v := 42;
+						end;
+						procedure Nested;
+						begin
+							Inc(a[i]);
+						end;
+						` + op + `;`)
+					var failure *RuntimeError
+					if !errors.As(err, &failure) || !strings.HasPrefix(failure.Message, "ERROR: "+tc.message) {
+						t.Errorf("type checking %t: got %v, want %q", checked, err, tc.message)
+					}
+				}
+			})
+		}
 	}
 }
 
