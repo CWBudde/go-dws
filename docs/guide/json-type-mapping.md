@@ -283,6 +283,7 @@ PrintLn(tooBig);  // As Float (precision loss for numbers beyond int64)
 If conversion overflows, `JSON.Parse`, `JSON.ParseUTF8`, `ParseJSON` and
 the typed array parsers report a JSON parse error. A bad number anywhere
 in the document fails the parse. Quote the number to store it as text.
+`JSON.ParseIntegerArray` also rejects integers outside the signed 64-bit range.
 The standalone `ParseJSON` reads only the first JSON value. Use `JSON.Parse`
 when trailing content must also be rejected.
 

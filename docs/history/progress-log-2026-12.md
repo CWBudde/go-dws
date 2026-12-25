@@ -1801,7 +1801,9 @@ returned `[0]`. All of these paths now report a JSON parse error.
 Numbers that fit a signed 64-bit integer remain exact. Finite exponents
 and integers just outside either bound still use floating-point values.
 Positive and negative overflow fail the entire parse, including inside
-nested containers. Quoted digits stay strings. The CLI retained its
+nested containers. Quoted digits stay strings. `JSON.ParseIntegerArray`
+reports integers outside the int64 range instead of returning a wrong value.
+A custom `Stringify` result keeps such number literals unchanged. The CLI retained its
 syntax diagnostics and both fixture runners retained the same failing
 names and category totals.
 
