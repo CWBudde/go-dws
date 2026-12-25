@@ -1,0 +1,166 @@
+// Package rt implements the DWScript runtime linked into native executables.
+// It uses only the Go standard library. The compiler supplies immutable type
+// and method tables, and native functions implement all script control flow.
+package rt
+
+import "fmt"
+
+// Runtime owns one program's globals, current source position and unwind state.
+// A generated program calls into a single Runtime on one thread at a time.
+// Calls to script methods, including destructors, can reenter that runtime.
+type Runtime struct {
+	Layout
+	pending *Exception
+	call    func(ID, []any) any
+	Globals []Cell
+	widths  []int64
+	At      Position
+}
+
+// New checks the program metadata before allocating any script storage.
+// The callback dispatches to compiled functions by their declaration ID.
+func New(layout Layout, call func(ID, []any) any) (*Runtime, error) {
+	widths, err := layout.validate()
+	if err != nil {
+		return nil, err
+	}
+	r := &Runtime{Layout: layout, call: call, widths: widths, Globals: make([]Cell, len(layout.Globals))}
+	for i, t := range layout.Globals {
+		r.Globals[i] = *r.NewCell(t)
+		if e := r.Take(); e != nil {
+			return nil, fmt.Errorf("initializing global %d: %s", i, e.Message)
+		}
+	}
+	return r, nil
+}
+
+// Width counts the storage cell and every inline child. A dynamic array
+// occupies one cell regardless of its current length.
+func (r *Runtime) Width(t ID) int64 { return r.widths[t] }
+
+// NewCell creates an owning variable, including ownership of default
+// dynamic arrays reachable through a record or static array.
+func (r *Runtime) NewCell(t ID) *Cell {
+	value := r.Initial(t)
+	r.Retain(value)
+	return &Cell{Value: value}
+}
+
+// Initial creates fresh default storage for a verified type.
+func (r *Runtime) Initial(t ID) any {
+	d := &r.Types[t]
+	switch d.Kind {
+	case Boolean:
+		return false
+	case Integer:
+		return int64(0)
+	case Float:
+		return float64(0)
+	case String:
+		return Text("")
+	case Enum:
+		if len(d.Members) > 0 {
+			return d.Members[0].Ordinal
+		}
+		return int64(0)
+	case ArrayKind:
+		return r.NewArray(t, max(0, d.Len))
+	case RecordKind:
+		return r.NewRecord(t)
+	default:
+		return nil
+	}
+}
+
+// Call transfers control to a compiled function. A destructor can run during
+// an unwind. Hide that exception while the callback executes and restore it
+// unless the callback raised a replacement.
+func (r *Runtime) Call(id ID, args []any) any {
+	if !r.routine(id) || r.Functions[id].Abstract || len(args) != len(r.Functions[id].Params) || r.call == nil {
+		r.Fail("Invalid native callback")
+		return nil
+	}
+	at, saved := r.At, r.Take()
+	value := r.call(id, args)
+	r.At = at
+	if !r.Failed() {
+		r.pending = saved
+	}
+	return value
+}
+
+// Position identifies a potentially failing operation in the original source.
+type Position struct {
+	Routine      string
+	Line, Column int
+}
+
+// Exception is a script exception. Native handlers take the same object on a
+// rethrow, preserving both its DWScript class and the original source position.
+type Exception struct {
+	Message, Class string
+	units          Text
+	Position       Position
+	Type           ID
+}
+
+// Fail raises a runtime fault at the current source location.
+func (r *Runtime) Fail(message string) {
+	r.Raise(&Exception{Message: message, Class: "EScriptError", Position: r.At})
+}
+
+// Raise initiates an unwind. No Go panic crosses the native call boundary.
+func (r *Runtime) Raise(e *Exception) {
+	if e == nil {
+		e = &Exception{Class: "EScriptError", Message: "Cannot raise nil", Position: r.At}
+	}
+	r.pending = e
+}
+
+// Failed reports whether generated code must branch to an exception edge.
+func (r *Runtime) Failed() bool { return r.pending != nil }
+
+// Take transfers the pending exception to the handler and resumes ordinary execution.
+func (r *Runtime) Take() *Exception {
+	e := r.pending
+	r.pending = nil
+	return e
+}
+
+// References in language storage control observable destructor calls. The Go
+// garbage collector separately reclaims memory, including temporary handles.
+type managed interface {
+	retain(*Runtime)
+	release(*Runtime)
+}
+
+// Retain adds a language owner, including owners of inline fields.
+func (r *Runtime) Retain(v any) {
+	if x, ok := v.(managed); ok {
+		x.retain(r)
+	}
+}
+
+// Release drops a language owner. It may invoke compiled code and raise.
+func (r *Runtime) Release(v any) {
+	if x, ok := v.(managed); ok {
+		x.release(r)
+	}
+}
+
+// StoreRef updates a concrete owning slot. Publish the new owner before
+// releasing the old one. A destructor can raise, reassign the same slot or
+// invalidate its address by resizing an array, so there is no later write.
+func (r *Runtime) StoreRef(a *Cell, value any) {
+	r.Retain(value)
+	old := a.Value
+	a.Value = value
+	r.Release(old)
+}
+
+// Drop releases every field in order, even when a destructor raises.
+func (r *Runtime) Drop(cells []Cell) {
+	for i := range cells {
+		r.Release(cells[i].Value)
+	}
+}

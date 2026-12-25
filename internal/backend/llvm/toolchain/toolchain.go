@@ -40,7 +40,7 @@ func BuildRuntime(ctx context.Context, dir, pkgDir string) (*Archive, error) {
 	archive := filepath.Join(build, "runtime.a")
 	cmd := exec.CommandContext(ctx, "go", "build", "-mod=readonly", "-buildmode=c-archive", "-trimpath", "-o", archive, ".")
 	cmd.Dir = pkgDir
-	cmd.Env = append(cmd.Environ(), "CGO_ENABLED=1", "CC=clang", "GOOS="+runtime.GOOS, "GOARCH="+runtime.GOARCH)
+	cmd.Env = append(cmd.Environ(), "CGO_ENABLED=1", "CC=clang", "GOWORK=off", "GO111MODULE=on", "GOOS="+runtime.GOOS, "GOARCH="+runtime.GOARCH)
 	if err := run(ctx, cmd, "building Go runtime archive"); err != nil {
 		return nil, err
 	}
