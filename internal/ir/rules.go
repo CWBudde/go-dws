@@ -12,7 +12,12 @@ func checkInstr(m *Module, in *Instr) error {
 	if in.Result != nil {
 		result = in.Result.Type
 	}
-	if in.Callee != nil {
+	switch in.Op {
+	case OpClosure:
+		return m.checkClosure(in, result)
+	case OpInvoke:
+		return m.checkInvoke(in, result)
+	case OpCall, OpVirtualCall, OpInterfaceCall:
 		return m.checkCall(in, result)
 	}
 	switch len(in.Args) {
@@ -38,7 +43,7 @@ func checkInstr(m *Module, in *Instr) error {
 
 func checkPayload(in *Instr) error {
 	dispatch := in.Op == OpVirtualCall || in.Op == OpInterfaceCall
-	call := in.Op == OpCall || dispatch
+	call := in.Op == OpCall || dispatch || in.Op == OpClosure
 	switch {
 	case (in.Callee != nil) != call:
 		return fmt.Errorf("%s: missing or unexpected callee", in.Op)
@@ -54,6 +59,9 @@ func checkPayload(in *Instr) error {
 
 func (m *Module) checkCall(in *Instr, result Type) error {
 	f := in.Callee
+	if in.Op == OpCall && f.Abstract {
+		return fmt.Errorf("direct call to abstract method %q", f.Name)
+	}
 	if f.Return != result || len(f.Params) != len(in.Args) {
 		return fmt.Errorf("%s: wrong result or argument count for %q", in.Op, f.Name)
 	}
@@ -62,13 +70,63 @@ func (m *Module) checkCall(in *Instr, result Type) error {
 			return fmt.Errorf("%s: argument %d of %q has type %d, want %d", in.Op, i, f.Name, arg.Type, f.Params[i].Type)
 		}
 	}
-	if in.Op != OpCall {
-		want := ClassType
-		if in.Op == OpInterfaceCall {
-			want = InterfaceType
+	if in.Op != OpCall && !m.validReceiver(in) {
+		return fmt.Errorf("%s: missing or invalid receiver", in.Op)
+	}
+	return nil
+}
+
+func (m *Module) validReceiver(in *Instr) bool {
+	if len(in.Args) == 0 {
+		return false
+	}
+	kind := m.typeDef(in.Args[0].Type).Kind
+	if in.Op == OpInterfaceCall {
+		return kind == InterfaceType
+	}
+	return kind == ClassType || kind == ClassRefType
+}
+
+// A closure fixes a prefix of a concrete target's parameters. Captures may
+// outlive the creating call, so ephemeral addresses cannot be captured.
+func (m *Module) checkClosure(in *Instr, result Type) error {
+	fn := in.Callee
+	if fn.Abstract || fn.Builtin {
+		return fmt.Errorf("closure: expected a concrete function, got %q", fn.Name)
+	}
+	sig := m.typeDef(result)
+	n := len(in.Args)
+	if sig.Kind != FunctionType || sig.Return != fn.Return || len(fn.Params) != n+len(sig.Params) {
+		return fmt.Errorf("closure: wrong signature or capture count for %q", fn.Name)
+	}
+	for i, arg := range in.Args {
+		if !m.storable(arg.Type) || arg.Type != fn.Params[i].Type {
+			return fmt.Errorf("closure: invalid capture %d of %q (type %d, expected storable type %d)", i, fn.Name, arg.Type, fn.Params[i].Type)
 		}
-		if len(in.Args) == 0 || m.typeDef(in.Args[0].Type).Kind != want {
-			return fmt.Errorf("%s: missing or invalid receiver", in.Op)
+	}
+	for i, param := range sig.Params {
+		if param != fn.Params[n+i].Type {
+			return fmt.Errorf("closure: parameter %d of %q has type %d, want %d", n+i, fn.Name, fn.Params[n+i].Type, param)
+		}
+	}
+	return nil
+}
+
+func (m *Module) checkInvoke(in *Instr, result Type) error {
+	if len(in.Args) == 0 {
+		return fmt.Errorf("invoke: missing function value")
+	}
+	sig := m.typeDef(in.Args[0].Type)
+	if sig.Kind != FunctionType {
+		return fmt.Errorf("invoke: expected function value, got type %d", in.Args[0].Type)
+	}
+	args := in.Args[1:]
+	if result != sig.Return || len(args) != len(sig.Params) {
+		return fmt.Errorf("invoke: wrong result or argument count")
+	}
+	for i, arg := range args {
+		if arg.Type != sig.Params[i] {
+			return fmt.Errorf("invoke: argument %d has type %d, want %d", i, arg.Type, sig.Params[i])
 		}
 	}
 	return nil
@@ -83,8 +141,10 @@ func (m *Module) nullary(in *Instr, result Type) bool {
 		return d.Kind == AddressType
 	case OpGlobal:
 		return d.Kind == AddressType && d.Elem == in.Global.Type
+	case OpClassRef:
+		return d.Kind == ClassRefType
 	case OpNew:
-		return d.Kind == ClassType || d.Kind == RecordType
+		return d.Kind == ClassType || d.Kind == RecordType || d.Kind == MapType
 	case OpArray:
 		return d.Kind == ArrayType && d.Len >= 0
 	case OpException:
@@ -114,7 +174,7 @@ func (m *Module) validLiteral(result Type, literal any) bool {
 func (m *Module) nullable(t Type) bool {
 	d := m.typeDef(t)
 	return t == Variant || t == Exception || d.Kind == ClassType || d.Kind == InterfaceType ||
-		(d.Kind == ArrayType && d.Len == -1)
+		d.Kind == ClassRefType || d.Kind == FunctionType || d.Kind == MapType || (d.Kind == ArrayType && d.Len == -1)
 }
 
 func (m *Module) unary(in *Instr, result, arg Type) bool {
@@ -123,17 +183,28 @@ func (m *Module) unary(in *Instr, result, arg Type) bool {
 		return result == arg && (arg == Int || arg == Float)
 	case OpNot:
 		return result == arg && (arg == Bool || arg == Int)
+	case OpClassRef:
+		return m.classRefOf(result, arg)
+	case OpNew:
+		return m.classRefOf(arg, result)
 	case OpConvert:
 		return m.convertible(arg, result)
 	case OpRetain, OpRelease:
-		return result == Void && (arg == String || m.nullable(arg))
+		return result == Void && (arg == String || m.nullable(arg) || m.typeDef(arg).Kind == RecordType || m.typeDef(arg).Kind == ArrayType)
 	default:
 		return m.storageUnary(in, result, arg)
 	}
 }
 
+// Both runtime class lookup and allocation use the exact static element
+// type. A change of static class is a separate, checked conversion.
+func (m *Module) classRefOf(ref, class Type) bool {
+	d := m.typeDef(ref)
+	return d.Kind == ClassRefType && d.Elem == class
+}
+
 // projectionBase preserves writes through an address of an inline aggregate.
-// Class and dynamic array slots must first be loaded to get the reference.
+// Class, map and dynamic array slots must first be loaded to get the reference.
 func (m *Module) projectionBase(t Type) TypeDef {
 	d := m.typeDef(t)
 	if d.Kind != AddressType {
@@ -154,7 +225,7 @@ func (m *Module) storageUnary(in *Instr, result, arg Type) bool {
 	case OpArray:
 		return dst.Kind == ArrayType && dst.Len == -1 && arg == Int
 	case OpLen:
-		return result == Int && (arg == String || src.Kind == ArrayType)
+		return result == Int && (arg == String || src.Kind == ArrayType || src.Kind == MapType)
 	case OpField:
 		// Only records and classes have fields. The receiver's own layout
 		// is used even if a parent has a field with the same index.
@@ -171,7 +242,10 @@ func (m *Module) binary(op Op, result, a, b Type) bool {
 		return result == Void && src.Kind == AddressType && src.Elem == b
 	case OpIndex:
 		src, dst := m.projectionBase(a), m.typeDef(result)
-		return src.Kind == ArrayType && b == Int && dst.Kind == AddressType && dst.Elem == src.Elem
+		if dst.Kind != AddressType || dst.Elem != src.Elem {
+			return false
+		}
+		return (src.Kind == ArrayType && b == Int) || (src.Kind == MapType && b == src.Key)
 	}
 	if a != b {
 		return false
@@ -230,7 +304,7 @@ func (m *Module) convertible(from, to Type) bool {
 	src, dst := m.typeDef(from).Kind, m.typeDef(to).Kind
 	switch {
 	case from == Variant || to == Variant:
-		return src != AddressType && dst != AddressType
+		return boxable(src) && boxable(dst)
 	case from == Int:
 		return to == Float || to == Bool || dst == EnumType
 	case to == Int:
@@ -240,10 +314,19 @@ func (m *Module) convertible(from, to Type) bool {
 	}
 }
 
+// A variant has no checked signature with which to validate an invocation.
+func boxable(kind TypeKind) bool {
+	return kind != AddressType && kind != FunctionType
+}
+
 func (m *Module) objectCast(from, to Type) bool {
 	src, dst := m.typeDef(from).Kind, m.typeDef(to).Kind
+	if src == ClassRefType && dst == ClassRefType {
+		from, to = m.typeDef(from).Elem, m.typeDef(to).Elem
+		src, dst = ClassType, ClassType
+	}
 	if src == ClassType && dst == ClassType {
-		return m.inherits(from, to) || m.inherits(to, from)
+		return from == to || m.inherits(from, to) || m.inherits(to, from)
 	}
 	// The dynamic interface and exception checks belong to the runtime.
 	return (src == ClassType || src == InterfaceType || from == Exception) &&

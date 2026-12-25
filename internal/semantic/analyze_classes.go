@@ -370,21 +370,18 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 				return meta
 			}
 		}
-		if sym, err := a.ResolveQualifiedSymbol(name, expr.Member.Value); err == nil {
-			if result := a.bareRoutineOverload(expr, expr.Member, sym, expected); result != nil {
-				return result
-			}
-			if sym.unitBody != nil {
-				a.semanticInfo.SetUnitRoutine(expr.Member, sym.unitBody)
-			}
-			if sym.EnumElement != nil {
-				a.semanticInfo.SetEnumElementBinding(expr, *sym.EnumElement)
-				a.warnDeprecatedSymbolUsage(sym, expr.Member.Token.Pos)
-			}
-			return sym.Type
+		sym := a.resolveUnitMember(name, unit, expr.Member)
+		if result := a.bareRoutineOverload(expr, expr.Member, sym, expected); result != nil {
+			return result
 		}
-		a.addCompilerStop(NewUnknownNameError(expr.Member.Token.Pos, name+"."+expr.Member.Value))
-		return nil
+		if sym.unitBody != nil {
+			a.semanticInfo.SetUnitRoutine(expr.Member, sym.unitBody)
+		}
+		if sym.EnumElement != nil {
+			a.semanticInfo.SetEnumElementBinding(expr, *sym.EnumElement)
+			a.warnDeprecatedSymbolUsage(sym, expr.Member.Token.Pos)
+		}
+		return sym.Type
 	}
 	if identExpr, ok := expr.Object.(*ast.Identifier); ok && !a.hasLexicalValueReceiver(expr.Object) {
 		switch ident.Normalize(identExpr.Value) {
@@ -604,6 +601,9 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 			return nil
 		}
 
+		if objectTypeResolved == types.VARIANT && a.jsExternalVariantRead(expr.Object) {
+			return types.VARIANT
+		}
 		a.addCompilerStop(NewAccessibleMemberError(expr.Member.Token.Pos, expr.Member.Value, objectType.String()))
 		return nil
 	}

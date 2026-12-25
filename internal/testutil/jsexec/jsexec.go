@@ -79,6 +79,9 @@ func (p program) Run(ctx context.Context, dir string) (backend.Result, error) {
 	stdout, stderr := &limitedOutput{cancel: cancel}, &limitedOutput{cancel: cancel}
 	cmd := exec.CommandContext(child, "node", p.path)
 	cmd.Dir = dir
+	// DWScript's date fixtures use Central European winter and summer
+	// offsets. Scope that choice to the test process running the script.
+	cmd.Env = append(cmd.Environ(), "TZ=Europe/Berlin")
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	err := cmd.Run()
 	if cause := context.Cause(child); cause != nil {

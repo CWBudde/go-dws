@@ -518,6 +518,45 @@ func (a *Analyzer) checkPropertyAssignmentOperator(stmt *ast.AssignmentStatement
 	return true
 }
 
+// checkVariableAssignment checks both bare and unit-qualified storage with
+// the declared slot type. The RHS still belongs to the caller's lexical scope.
+func (a *Analyzer) checkVariableAssignment(stmt *ast.AssignmentStatement, target types.Type, compound bool) {
+	if a.rejectBareTypeValue(stmt, compound) {
+		return
+	}
+	value := a.variableAssignmentValue(stmt, target, compound)
+	if value == nil || a.reportAssignmentValueRecovery(stmt, target, value) {
+		return
+	}
+	if compound {
+		valid, usesOperator := a.isCompoundOperatorValid(stmt, target, value)
+		// Class operators and array append use their own operand signature.
+		if !valid || usesOperator {
+			return
+		}
+	}
+	if !a.canAssign(value, target) && !a.reportPointerAssignmentMismatch(stmt.Value, target, value) {
+		pos := a.arrayAssignmentMismatchPos(stmt.Value, stmt.Token.Pos, target, value)
+		a.reportAssignmentTypeMismatch(pos, stmt.Token.Pos, value, target)
+	}
+}
+
+func (a *Analyzer) variableAssignmentValue(stmt *ast.AssignmentStatement, target types.Type, compound bool) types.Type {
+	if !compound {
+		return a.analyzeAssignmentValue(stmt, target)
+	}
+	// Empty arrays need context. A bracket literal appended to a dynamic
+	// array takes its element type from the destination rather than a set.
+	if array, ok := stmt.Value.(*ast.ArrayLiteralExpression); ok && len(array.Elements) == 0 {
+		return a.analyzeAssignmentValue(stmt, types.ARRAY_OF_CONST)
+	}
+	if isBracketLiteral(stmt.Value) && isDynamicArrayType(target) {
+		return a.analyzeAssignmentValue(stmt, target)
+	}
+	// Otherwise the operator signature determines the accepted operand type.
+	return a.analyzeCompoundAssignmentExpression(stmt.Value, target)
+}
+
 // analyzeAssignment analyzes an assignment statement
 func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 	a.checkSelfAssignment(stmt)
@@ -557,7 +596,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 
 			usesClassOperator := false
 			if isCompound {
-				proceed, classOp := a.isCompoundOperatorValid(stmt.Operator, returnType, valueType, stmt.Token.Pos)
+				proceed, classOp := a.isCompoundOperatorValid(stmt, returnType, valueType)
 				if !proceed {
 					return
 				}
@@ -603,7 +642,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 					return
 				}
 				if isCompound {
-					valid, _ := a.isCompoundOperatorValid(stmt.Operator, fieldType, valueType, stmt.Token.Pos)
+					valid, _ := a.isCompoundOperatorValid(stmt, fieldType, valueType)
 					if !valid {
 						return
 					}
@@ -646,7 +685,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 							return
 						}
 						if isCompound {
-							valid, _ := a.isCompoundOperatorValid(stmt.Operator, propInfo.Type, valueType, stmt.Token.Pos)
+							valid, _ := a.isCompoundOperatorValid(stmt, propInfo.Type, valueType)
 							if !valid {
 								return
 							}
@@ -720,62 +759,22 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 			return
 		}
 
-		// A bare non-class type name is not a value: DWScript reads it as the start
-		// of a cast and stops with `"(" expected` right after the name (the same rule
-		// analyzeVarDecl applies to `var v := TEnum;`).
-		if a.rejectBareTypeValue(stmt, isCompound) {
-			return
-		}
-
-		// For compound assignments with class operators, we need to analyze the value
-		// without type context first, because the operator signature (not the target type)
-		// defines what types are acceptable. For example: TTest += array of const
-		var valueType types.Type
-		if isCompound {
-			// Special case: empty array literals need context
-			// Check BEFORE analyzing to avoid error messages
-			if arrayLit, ok := stmt.Value.(*ast.ArrayLiteralExpression); ok && len(arrayLit.Elements) == 0 {
-				// Empty array literal - default to array of Variant (array of const)
-				// This will work with any operator that expects an array type
-				valueType = a.analyzeAssignmentValue(stmt, types.ARRAY_OF_CONST)
-			} else if isBracketLiteral(stmt.Value) && isDynamicArrayType(sym.Type) {
-				// Appending a bracket literal to a dynamic array (a += [1, 2]):
-				// analyze against the target type so the literal is typed (and
-				// annotated) as an array of elements rather than a set.
-				valueType = a.analyzeAssignmentValue(stmt, sym.Type)
-			} else {
-				// Keep natural literal/class-operator inference, with the same
-				// deliberate call reading and exact RHS arity recovery as assignments.
-				valueType = a.analyzeCompoundAssignmentExpression(stmt.Value, sym.Type)
-			}
-		} else {
-			// For regular assignments, use target type for type inference
-			valueType = a.analyzeAssignmentValue(stmt, sym.Type)
-		}
-		if valueType == nil || a.reportAssignmentValueRecovery(stmt, sym.Type, valueType) {
-			return
-		}
-
-		usesClassOperator := false
-		if isCompound {
-			valid, classOp := a.isCompoundOperatorValid(stmt.Operator, sym.Type, valueType, stmt.Token.Pos)
-			if !valid {
-				return
-			}
-			usesClassOperator = classOp
-		}
-
-		// Check type compatibility (skip for class operators - they're method calls)
-		if !usesClassOperator && !a.canAssign(valueType, sym.Type) {
-			if a.reportPointerAssignmentMismatch(stmt.Value, sym.Type, valueType) {
-				return
-			}
-			pos := a.arrayAssignmentMismatchPos(stmt.Value, stmt.Token.Pos, sym.Type, valueType)
-			a.reportAssignmentTypeMismatch(pos, stmt.Token.Pos, valueType, sym.Type)
-		}
+		a.checkVariableAssignment(stmt, sym.Type, isCompound)
 
 	case *ast.MemberAccessExpression:
-		// Member assignment: obj.field := value or obj.field += value
+		// A unit name is a namespace, so resolve it before reading an object.
+		if name, unit := a.unitReceiver(target.Object); unit != nil {
+			sym := a.resolveUnitMember(name, unit, target.Member)
+			if !isWritableUnitMember(sym) {
+				a.addStructuredError(NewGenericError(stmt.Token.Pos, "Cannot assign a value to the left-side argument"))
+				return
+			}
+			a.addIdentifierCaseHint(target.Member, sym.Name)
+			a.semanticInfo.SetResolvedType(target, sym.Type)
+			a.semanticInfo.SetType(target.Member, &ast.TypeAnnotation{Token: target.Member.Token, Name: sym.Type.String()})
+			a.checkVariableAssignment(stmt, sym.Type, isCompound)
+			return
+		}
 
 		// Check if this is an assignment to a class constant (which is not allowed)
 		objectType := a.analyzeExpression(target.Object)
@@ -819,7 +818,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 					if valueType != nil {
 						usesClassOperator := false
 						if isCompound {
-							valid, classOp := a.isCompoundOperatorValid(stmt.Operator, prop.Type, valueType, stmt.Token.Pos)
+							valid, classOp := a.isCompoundOperatorValid(stmt, prop.Type, valueType)
 							if !valid {
 								return
 							}
@@ -900,7 +899,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 
 					usesClassOperator := false
 					if isCompound {
-						valid, classOp := a.isCompoundOperatorValid(stmt.Operator, propInfo.Type, valueType, stmt.Token.Pos)
+						valid, classOp := a.isCompoundOperatorValid(stmt, propInfo.Type, valueType)
 						if !valid {
 							return
 						}
@@ -937,7 +936,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 		// For compound assignments, validate operator compatibility
 		usesClassOperator := false
 		if isCompound {
-			valid, classOp := a.isCompoundOperatorValid(stmt.Operator, targetType, valueType, stmt.Token.Pos)
+			valid, classOp := a.isCompoundOperatorValid(stmt, targetType, valueType)
 			if !valid {
 				return
 			}
@@ -965,7 +964,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 			if valueType != nil {
 				usesClassOperator := false
 				if isCompound {
-					valid, classOp := a.isCompoundOperatorValid(stmt.Operator, targetType, valueType, stmt.Token.Pos)
+					valid, classOp := a.isCompoundOperatorValid(stmt, targetType, valueType)
 					if !valid {
 						return
 					}
@@ -1057,7 +1056,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 		// For compound assignments, validate operator compatibility
 		usesClassOperator := false
 		if isCompound {
-			valid, classOp := a.isCompoundOperatorValid(stmt.Operator, targetType, valueType, stmt.Token.Pos)
+			valid, classOp := a.isCompoundOperatorValid(stmt, targetType, valueType)
 			if !valid {
 				return
 			}
@@ -1097,14 +1096,16 @@ func isDynamicArrayType(t types.Type) bool {
 // isCompoundOperatorValid validates both operands. Its first result permits
 // continued assignment checking, including recovery after an unsupported built-in
 // pair; its second result skips that check for class operators and array append.
-func (a *Analyzer) isCompoundOperatorValid(op lexer.TokenType, targetType, valueType types.Type, pos lexer.Position) (bool, bool) {
+func (a *Analyzer) isCompoundOperatorValid(stmt *ast.AssignmentStatement, targetType, valueType types.Type) (bool, bool) {
+	op, pos := stmt.Operator, stmt.Token.Pos
 	opSymbol := compoundOperatorToSymbol(op)
 	if opSymbol == "" {
 		a.addError("unsupported compound operator %v at %s", op, pos.String())
 		return false, false
 	}
 
-	if _, ok := a.resolveBinaryOperator(opSymbol, targetType, valueType); ok {
+	if sig, ok := a.resolveBinaryOperator(opSymbol, targetType, valueType); ok {
+		a.bindOperatorUse(stmt, sig)
 		return true, true
 	}
 	if builtinCompoundOperandsCompatible(op, targetType, valueType) {

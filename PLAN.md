@@ -42,9 +42,27 @@ and the [backend design](docs/decisions/compiler-backends.md).
   (2026-12-25, [#556](https://github.com/CWBudde/go-dws/pull/556)) — The [16 folders and initial scores](docs/decisions/compiler-backends.md#javascript-fixture-scores)
   cover 975 cases. CI protects 127 executions and 13 compiler diagnostics.
   Run `go run ./cmd/backend-report --target js --corpus --check`.
-- [ ] 2.3 Feature coverage until each folder in 2.2 reaches ≥90 %: records, arrays, classes and
-  inheritance, interfaces, enums and sets, exceptions, properties, lambdas and helpers
-  (archived Stage 11.3 lists the mapping questions).
+- [ ] 2.3 Reach at least 90% in **each** of the 16 JavaScript folders.
+  - [x] 2.3a **Lower and execute the feature set from Stage 11.3.**
+    (2026-12-25, [#561](https://github.com/CWBudde/go-dws/pull/561)) — 938 of 975 match, up from 140. See the [per-folder
+    scores and remaining cases](docs/decisions/compiler-backends.md#feature-coverage-for-plan-23).
+    - [x] Lower typed array and record storage, indexing, fields and iteration.
+      Preserve static bounds, dynamic aliases, value copies and writable references.
+    - [x] Implement checked built-in calls for math, text, dates and Variants.
+      Verify their signatures, numeric widths, Unicode behavior and errors.
+    - [x] Support enum ordinals, sets, associative arrays and their operators.
+    - [x] Resolve class, interface and helper dispatch, properties, constructors,
+      finalizers, ownership and inherited calls in shared IR.
+    - [x] Lower exception handling, callbacks and captured environments.
+    - [x] Check the 90% threshold per folder using integer counts. Keep individual
+      passing names protected and inspect every residual failure.
+  - [ ] 2.3b **Reconcile the remaining two thresholds with the upstream expectations.**
+    - [ ] InterfacesPass needs 30/33. All five lifetime overrides omit the
+      required destructor output. Preserve observable cleanup on every target.
+    - [ ] FunctionsVariant needs 9/10. Resolve the conflicting representations
+      of nil interfaces, populated interfaces and parsed JSON null without
+      selecting output according to the test name or expected file.
+    - [ ] Rerun the unmodified corpus and raise each floor after verification.
 - [ ] 2.4 Generated JS uses native JS strings (UTF-16, as upstream; decided in
   [compiler-backends.md](docs/decisions/compiler-backends.md#backend-decisions)). Record in
   `known-divergences.md` which fixtures print differently from the interpreter's
@@ -121,13 +139,10 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
 
 ### Bindings and equality — ✅ DONE (2026-12-25)
 
-- [ ] 5.12 **P1 · Preserve exported unit storage in the evaluator.** Two units
-  exporting the same variable currently share a name in the program environment.
-  Keep each unit's own slot across declarations, lifecycle blocks and calls.
-  Use the checked declaring unit for unqualified references and the checked
-  receiver for qualified ones. Cover different import orders, program shadowing,
-  writable arguments, `Inc`, direct assignment and two executions per program.
-  Compare supported controls with the compiled targets.
+- [x] 5.12 **P1 · Preserve exported unit storage in the evaluator.**
+  (2026-12-25, [#555](https://github.com/CWBudde/go-dws/pull/555)) — Public variables keep their declaring unit across import
+  orders, lifecycle blocks, caller shadowing, assignment and writable calls.
+  The shared `storage/unit` test checks two runs on the API, CLI, IR and JS.
 
 - [x] 5.1 **P0 · R1 · Resolve routine names lexically.** In
   `internal/interp/runtime/execution_context.go` and `internal/interp/evaluator/user_function_helpers.go`,

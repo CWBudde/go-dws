@@ -249,8 +249,8 @@ func (i *Interpreter) FinalizeUnits() error {
 // This makes the unit's interface section declarations (functions, types, constants, etc.)
 // available in the current scope without requiring qualified names.
 //
-// Symbol conflicts are handled by keeping the first definition (first import wins).
-// Subsequent imports of the same symbol name are silently ignored.
+// Imports are live aliases to unit storage. Program declarations can shadow
+// them, and direct uses order determines precedence when execution starts.
 //
 // Example:
 //
@@ -274,6 +274,25 @@ func (i *Interpreter) ImportUnitSymbols(unit *units.Unit) error {
 		}
 	}
 
+	importer := i.Env()
+	defer i.RestoreEnvironment(importer)
+	public := i.ctx.NewPublicUnitEnv(unit.Name)
+	for _, dependency := range unit.Uses {
+		public.ImportUnit(i.ctx.PublicUnitEnv(dependency))
+	}
+	i.SetEnvironment(public)
+	// A sectionless unit runs directly in its public scope. An explicit
+	// implementation rebinds its lifecycle blocks to its private child.
+	i.ctx.BindUnitEnv(unit.InitializationSection, public)
+	i.ctx.BindUnitEnv(unit.FinalizationSection, public)
+	if err := i.importUnitDeclarations(unit); err != nil {
+		return err
+	}
+	importer.ImportUnit(public)
+	return nil
+}
+
+func (i *Interpreter) importUnitDeclarations(unit *units.Unit) error {
 	// Process the interface section to extract exported symbols
 	// The interface section contains declarations that should be made available
 	var interfaceStatements []ast.Statement
@@ -423,9 +442,10 @@ func (i *Interpreter) ResolveQualifiedVariable(unitName, variableName string) (V
 		return nil, fmt.Errorf("unit '%s' not loaded", unitName)
 	}
 
-	// Try to find in the environment (for constants, variables)
-	if val, ok := i.Env().Get(variableName); ok {
-		return val, nil
+	if public := i.ctx.PublicUnitEnv(unitName); public != nil {
+		if val, ok := public.GetLocal(variableName); ok {
+			return val, nil
+		}
 	}
 
 	return nil, fmt.Errorf("variable '%s' not found in unit '%s'", variableName, unitName)

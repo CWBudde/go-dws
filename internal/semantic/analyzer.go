@@ -165,6 +165,7 @@ type Analyzer struct {
 	loopDepth                          int
 	hintsLevel                         HintsLevel
 	disableSymbolDictionaryDiagnostics bool
+	variablesAsVarOnly                 bool
 	inUnitDecl                         bool
 	deferClassMethodBodies             bool
 	parseHadErrors                     bool

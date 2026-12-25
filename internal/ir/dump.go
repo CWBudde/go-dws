@@ -17,6 +17,15 @@ func Dump(m *Module) string {
 		d.typeDef(def)
 		d.out.WriteByte('\n')
 	}
+	for _, impl := range m.Interfaces {
+		if impl.Indirect {
+			d.printf("indirect ")
+		}
+		d.printf("implements %s %s\n", dumpType(impl.Class), dumpType(impl.Interface))
+	}
+	for _, binding := range m.Dispatch {
+		d.printf("dispatch %s f%d[%d] -> f%d\n", dumpType(binding.Class), d.functions[binding.Signature], binding.Slot, d.functions[binding.Target])
+	}
 	for i, g := range m.Globals {
 		d.printf("global g%d%s: %s\n", i, dumpLabel(g.Name), dumpType(g.Type))
 	}
@@ -67,12 +76,32 @@ func dumpType(t Type) string {
 func (d *dumper) typeDef(def TypeDef) {
 	kinds := [...]string{
 		AddressType: "address", ArrayType: "array", RecordType: "record",
-		ClassType: "class", InterfaceType: "interface", EnumType: "enum", SetType: "set",
+		ClassType: "class", InterfaceType: "interface", EnumType: "enum", SetType: "set", MapType: "map",
+		FunctionType: "function", ClassRefType: "classref",
 	}
 	d.out.WriteString(kinds[def.Kind])
 	switch def.Kind {
-	case AddressType, SetType:
+	case FunctionType:
+		d.out.WriteByte('(')
+		for i, t := range def.Params {
+			d.separator(i)
+			d.out.WriteString(dumpType(t))
+		}
+		d.printf(") -> %s", dumpType(def.Return))
+	case AddressType, SetType, ClassRefType:
 		d.printf(" %s", dumpType(def.Elem))
+	case MapType:
+		d.printf("[%s] %s", dumpType(def.Key), dumpType(def.Elem))
+	case EnumType:
+		if len(def.Members) == 0 {
+			return
+		}
+		d.out.WriteString(" {")
+		for i, member := range def.Members {
+			d.separator(i)
+			d.printf("%q = %d", member.Name, member.Ordinal)
+		}
+		d.out.WriteByte('}')
 	case ArrayType:
 		if def.Len == -1 {
 			d.printf("[] %s", dumpType(def.Elem))
@@ -82,6 +111,9 @@ func (d *dumper) typeDef(def TypeDef) {
 	case ClassType, RecordType:
 		if def.Parent != Invalid {
 			d.printf(" extends %s", dumpType(def.Parent))
+		}
+		if def.Destructor != nil {
+			d.printf(" destructor f%d", d.functions[def.Destructor])
 		}
 		d.out.WriteString(" {")
 		for i, field := range def.Fields {
@@ -117,6 +149,8 @@ func (d *dumper) function(f *Function) {
 	kind := "func"
 	if f.Builtin {
 		kind = "builtin"
+	} else if f.Abstract {
+		kind = "abstract"
 	}
 	d.printf("%s f%d%s(", kind, d.functions[f], dumpLabel(f.Name))
 	for i, param := range f.Params {
@@ -124,7 +158,7 @@ func (d *dumper) function(f *Function) {
 		d.definition(param)
 	}
 	d.printf(") -> %s", dumpType(f.Return))
-	if f.Builtin {
+	if f.Builtin || f.Abstract {
 		d.out.WriteByte('\n')
 		return
 	}
@@ -183,9 +217,9 @@ func (d *dumper) instruction(in *Instr) {
 		d.printf(" g%d", d.globals[in.Global])
 	case OpField:
 		d.printf("[%d] ", in.Index)
-	case OpCall, OpVirtualCall, OpInterfaceCall:
+	case OpCall, OpVirtualCall, OpInterfaceCall, OpClosure:
 		d.printf(" f%d", d.functions[in.Callee])
-		if in.Op != OpCall {
+		if in.Op == OpVirtualCall || in.Op == OpInterfaceCall {
 			d.printf("[%d]", in.Index)
 		}
 		d.out.WriteByte('(')

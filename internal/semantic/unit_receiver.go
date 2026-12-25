@@ -51,3 +51,22 @@ func (a *Analyzer) unitReceiver(object ast.Expression) (string, *SymbolTable) {
 	a.semanticInfo.SetUnitReceiver(object, name)
 	return name, unit
 }
+
+// resolveUnitMember binds the public declaration selected by unitReceiver.
+// The receiver keeps its source spelling, while storage uses its declaring unit.
+func (a *Analyzer) resolveUnitMember(name string, unit *SymbolTable, member *ast.Identifier) *Symbol {
+	sym, found := unit.Resolve(member.Value)
+	if !found {
+		a.addCompilerStop(NewUnknownNameError(member.Pos(), name+"."+member.Value))
+	}
+	if sym.storageUnit != "" {
+		a.semanticInfo.SetUnitStorage(member, sym.storageUnit)
+	}
+	return sym
+}
+
+func isWritableUnitMember(sym *Symbol) bool {
+	// Manually provided symbol tables may have no source unit metadata.
+	return sym.Type != nil && !sym.IsOverloadSet && !sym.IsEnumTypeName &&
+		!sym.IsRecordTypeName && sym.EnumElement == nil && isWritableVarSymbol(sym)
+}

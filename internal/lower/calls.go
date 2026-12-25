@@ -11,7 +11,10 @@ import (
 )
 
 func (b *body) signature(d *ast.FunctionDecl) {
-	if d.ClassName != nil || d.IsHelper || d.IsExternal || d.IsForward || d.Body == nil || d.PostConditions != nil || d.PreConditions != nil {
+	if d.IsForward {
+		return
+	}
+	if d.ClassName != nil || d.IsHelper || d.IsExternal || d.Body == nil {
 		b.unsupported(d, "routine declaration")
 		return
 	}
@@ -20,55 +23,121 @@ func (b *body) signature(d *ast.FunctionDecl) {
 		ret = b.resolved(d.ReturnType)
 	}
 	fn := b.module.AddFunction(d.Name.Value, ret)
-	for _, param := range d.Parameters {
-		if param.IsLazy {
-			b.unsupported(param.Name, "lazy parameter")
-			return
-		}
-		typ := b.resolved(param.Type)
-		if param.ByRef {
-			typ = b.address(typ)
-		}
-		fn.AddParam(param.Name.Value, typ)
-	}
+	b.parameters(fn, d)
 	b.routines[d] = fn
 	key := ident.Normalize(d.Name.Value)
 	b.names[key] = append(b.names[key], d)
 }
 
+func (b *body) parameters(fn *ir.Function, d *ast.FunctionDecl) {
+	for _, param := range d.Parameters {
+		typ := b.resolved(param.Type)
+		if param.IsLazy {
+			typ = b.callableType(nil, typ)
+		}
+		if param.ByRef || param.IsConst && b.definition(typ).Kind == ir.RecordType {
+			typ = b.address(typ)
+		}
+		fn.AddParam(param.Name.Value, typ)
+	}
+}
+
 func (b *body) routine(d *ast.FunctionDecl) {
-	fn := b.routines[d]
-	if fn == nil {
-		b.unsupported(d, "nested routine")
+	if d.IsForward || b.helperRoutine(d) {
 		return
 	}
-	f := b.body(fn, b)
-	for i, param := range d.Parameters {
-		v := fn.Params[i]
-		if param.ByRef {
-			f.vars[ident.Normalize(v.Name)] = storage{local: v, typ: b.resolved(param.Type)}
-		} else {
-			f.declare(param.Name.Value, v)
+	fn := b.routines[d]
+	var f *body
+	if fn == nil {
+		if b.globalScope {
+			b.unsupported(d, "routine declaration")
+			return
 		}
+		f = b.nested(d)
+		if f == nil {
+			return
+		}
+		fn = f.fn
+	} else {
+		f = b.body(fn, b)
 	}
+	if d.Body != nil {
+		f.prepareBoxes(d.Body)
+	}
+	b.compileDefaults(d, fn)
+	f.bindParameters(d)
 	if fn.Return != ir.Void {
 		f.result = f.declare("Result", f.zero(fn.Return))
 		// The evaluator binds the bare name to Result after parameters.
 		// Explicit recursive calls still resolve through the routine table.
 		f.vars[ident.Normalize(fn.Name)] = f.vars[ident.Normalize("Result")]
 	}
-	f.statements(d.Body.Statements)
+	f.beginContracts(d)
+	if !d.IsEmpty {
+		f.statements(d.Body.Statements)
+	}
 	f.finish()
+}
+
+func (b *body) bindParameters(d *ast.FunctionDecl) {
+	fn := b.fn
+	params := d.Parameters
+	offset := len(fn.Params) - len(params)
+	if m := b.owners[d]; m != nil {
+		b.method = m
+		b.receiver = fn.Params[0]
+		b.bindShared(m.owner)
+		// The callee keeps Self alive if it clears the caller's last reference.
+		if b.definition(b.receiver.Type).Kind == ir.ClassType && !m.decl.IsConstructor && !m.decl.IsDestructor {
+			b.declare("$receiver", b.receiver)
+		}
+		if len(params) == 0 {
+			params = m.decl.Parameters
+		}
+		offset = 1
+	}
+	for i, param := range params {
+		v := fn.Params[i+offset]
+		if def := b.definition(v.Type); def.Kind == ir.AddressType {
+			b.vars[ident.Normalize(param.Name.Value)] = storage{local: v, typ: def.Elem}
+		} else {
+			b.declare(param.Name.Value, v)
+			if param.IsLazy {
+				key := ident.Normalize(param.Name.Value)
+				s := b.vars[key]
+				s.lazy = true
+				b.vars[key] = s
+			}
+		}
+	}
 }
 
 func (b *body) call(site ast.Expression, id *ast.Identifier, args []ast.Expression) *ir.Value {
 	if value, ok := b.info.FoldedPredicate(id); ok {
 		return b.emit.Const(ir.Bool, value)
 	}
+	if v, ok := b.implicitHelper(site, id, args); ok {
+		return v
+	}
 	key := ident.Normalize(id.Value)
+	if s, ok := b.lookup(id); ok && b.definition(s.typ).Kind == ir.FunctionType && !ident.Equal(id.Value, b.fn.Name) {
+		return b.callback(site, b.emit.Emit(ir.OpLoad, s.typ, b.addr(s)), args)
+	}
+	if ds := b.names[key]; len(ds) == 1 && b.captures[ds[0]] != nil {
+		return b.direct(site, ds[0], args)
+	}
+	if b.receiver != nil {
+		if v, ok := b.implicitMember(site, id, key, args); ok {
+			return v
+		}
+	}
 	if binding, ok := b.info.GetOverload(site); ok {
 		return b.boundCall(site, key, binding, args)
 	}
+	return b.namedCall(site, id, key, args)
+}
+
+func (b *body) namedCall(site ast.Expression, id *ast.Identifier, key string, args []ast.Expression) *ir.Value {
 	if decl, ok := b.info.UnitRoutine(id); ok {
 		if decl == nil {
 			return b.externalCall(site, id, key, args)
@@ -86,7 +155,10 @@ func (b *body) call(site ast.Expression, id *ast.Identifier, args []ast.Expressi
 		return b.direct(site, decls[0], args)
 	}
 	if typ, ok := b.aliases[key]; ok && len(args) == 1 {
-		return b.convert(site, b.expr(args[0]), typ)
+		return b.assignedValue(args[0], typ)
+	}
+	if v, ok := b.classCast(site, key, args); ok {
+		return v
 	}
 	return b.externalCall(site, id, key, args)
 }
@@ -115,37 +187,90 @@ func (b *body) boundCall(site ast.Expression, name string, binding ast.OverloadB
 
 func (b *body) direct(site ast.Expression, d *ast.FunctionDecl, args []ast.Expression) *ir.Value {
 	fn := b.routines[d]
-	if len(args) > len(fn.Params) {
-		return b.unsupported(site, "argument count")
+	captures := b.captures[d]
+	actual := b.arguments(site, d, fn.Params[len(captures):], args)
+	actual = append(slices.Clone(captures), actual...)
+	if b.err != nil {
+		return &ir.Value{}
 	}
-	actual := make([]*ir.Value, len(fn.Params))
+	return b.invoke(site, fn, actual)
+}
+
+func (b *body) arguments(site ast.Expression, d *ast.FunctionDecl, params []*ir.Value, args []ast.Expression) []*ir.Value {
+	if len(args) > len(params) {
+		b.unsupported(site, "argument count")
+		return nil
+	}
+	actual := make([]*ir.Value, len(params))
 	for i, param := range d.Parameters {
 		var arg ast.Expression
 		if i < len(args) {
 			arg = args[i]
 		} else {
 			arg = b.defaultArgument(d, i)
+			if f := b.defaults[param]; f != nil {
+				actual[i] = b.invoke(site, f, nil)
+				continue
+			}
 			if !literalDefault(arg) {
-				return b.unsupported(site, "non-literal default argument")
+				b.unsupported(site, "non-literal default argument")
+				return nil
 			}
 		}
-		want := fn.Params[i].Type
-		if param.ByRef {
+		want := params[i].Type
+		switch {
+		case param.IsLazy:
+			actual[i] = b.lazyArgument(arg, want)
+		case param.IsConst && b.definition(want).Kind == ir.AddressType:
+			actual[i] = b.receiverValue(arg, b.definition(want).Elem)
+		case param.ByRef:
 			actual[i], _ = b.target(arg)
 			if actual[i].Type != want {
-				return b.unsupported(arg, "reference conversion")
+				b.unsupported(arg, "reference conversion")
+				return nil
 			}
-		} else {
-			actual[i] = b.convert(arg, b.expr(arg), want)
+		default:
+			actual[i] = b.assignedValue(arg, want)
+			if i+1 < len(params) {
+				actual[i] = b.savedArgument(actual[i])
+			}
 		}
 	}
-	return b.invoke(site, fn, actual)
+	return actual
 }
 
-// Never evaluate default identifiers in the caller's lexical scope.
+// Lower nonliteral defaults in the declaration environment. A constant
+// referenced by name must never resolve to a shadowing caller local.
+func (b *body) compileDefaults(d *ast.FunctionDecl, fn *ir.Function) {
+	if m := b.owners[d]; m != nil {
+		d = m.decl
+	}
+	for i, param := range d.Parameters {
+		arg := b.defaultArgument(d, i)
+		if arg == nil || literalDefault(arg) {
+			continue
+		}
+		want := fn.Params[len(fn.Params)-len(d.Parameters)+i].Type
+		target := b.module.AddFunction("$default."+fn.Name+"."+param.Name.Value, want)
+		b.defaults[param] = target
+		f := b.body(target, b)
+		v := f.assignedValue(arg, want)
+		if f.managed(v.Type) {
+			f.acquire(v)
+		}
+		if f.leave(nil) {
+			f.emit.Return(v)
+		}
+		f.finish()
+	}
+}
+
 func literalDefault(expr ast.Expression) bool {
+	if values, _, ok := ast.BracketElements(expr); ok && len(values) == 0 {
+		return true
+	}
 	switch e := expr.(type) {
-	case *ast.IntegerLiteral, *ast.FloatLiteral, *ast.BooleanLiteral, *ast.StringLiteral, *ast.CharLiteral:
+	case *ast.NilLiteral, *ast.IntegerLiteral, *ast.FloatLiteral, *ast.BooleanLiteral, *ast.StringLiteral, *ast.CharLiteral:
 		return true
 	case *ast.UnaryExpression:
 		return literalDefault(e.Right)
@@ -155,8 +280,11 @@ func literalDefault(expr ast.Expression) bool {
 	return false
 }
 
-func (b *body) invoke(site ast.Expression, fn *ir.Function, args []*ir.Value) *ir.Value {
+func (b *body) invoke(site ast.Node, fn *ir.Function, args []*ir.Value) *ir.Value {
 	if value := b.emit.CallAt(site.Pos(), fn, args...); value != nil {
+		if !fn.Builtin {
+			return b.returned(value)
+		}
 		return value
 	}
 	// A procedure call used as a statement emits no SSA result.
@@ -164,6 +292,29 @@ func (b *body) invoke(site ast.Expression, fn *ir.Function, args []*ir.Value) *i
 }
 
 func (b *body) builtin(site ast.Expression, name string, args []ast.Expression) *ir.Value {
+	if v, ok := b.runtimeCall(site, name, args); ok {
+		return v
+	}
+	if name == "assigned" && len(args) == 1 {
+		x := b.expr(args[0])
+		return b.emit.Emit(ir.OpNe, ir.Bool, x, b.zero(x.Type))
+	}
+	if (name == "include" || name == "exclude") && len(args) == 2 {
+		return b.updateSet(site, args[0], args[1], name)
+	}
+	if value, ok := b.dateCall(site, name, args); ok {
+		return value
+	}
+	if value, ok := b.variantCall(site, name, args); ok {
+		return value
+	}
+	if v, ok := b.specialIntrinsic(site, name, args); ok {
+		return v
+	}
+	return b.scalarCall(site, name, args)
+}
+
+func (b *body) scalarCall(site ast.Expression, name string, args []ast.Expression) *ir.Value {
 	if name == "high" || name == "low" {
 		return b.ordinalBound(site, name, args)
 	}
@@ -179,9 +330,16 @@ func (b *body) builtin(site ast.Expression, name string, args []ast.Expression) 
 	if !scalarBuiltin(name) {
 		return b.unsupported(site, "builtin or unresolved name")
 	}
+	return b.scalarArguments(site, name, args)
+}
+
+func (b *body) scalarArguments(site ast.Expression, name string, args []ast.Expression) *ir.Value {
 	actual := make([]*ir.Value, len(args))
 	for i, arg := range args {
 		actual[i] = b.expr(arg)
+		if d := b.definition(actual[i].Type); (name == "print" || name == "println") && d.Kind == ir.FunctionType && len(d.Params) == 0 {
+			actual[i] = b.callback(arg, actual[i], nil)
+		}
 		if actual[i].Type == ir.Int && floatOperand(name, i) {
 			actual[i] = b.convert(arg, actual[i], ir.Float)
 		}
@@ -193,27 +351,25 @@ func (b *body) builtin(site ast.Expression, name string, args []ast.Expression) 
 }
 
 func (b *body) ordinalBound(site ast.Expression, name string, args []ast.Expression) *ir.Value {
-	if len(args) != 1 {
-		return b.unsupported(site, "ordinal bound")
-	}
-	// Integer bounds are static, even for an expression with side effects.
-	// A value named Integer may instead have a completely different type.
-	switch types.GetUnderlyingType(b.info.GetResolvedType(args[0])) {
-	case types.INTEGER:
-		if name == "high" {
-			return b.emit.Const(ir.Int, int64(math.MaxInt64))
+	if len(args) == 1 {
+		// Integer bounds are static even for expressions with side effects.
+		// A string or array named Integer still needs its value evaluated.
+		if types.GetUnderlyingType(b.info.GetResolvedType(args[0])) == types.INTEGER {
+			if name == "high" {
+				return b.emit.Const(ir.Int, int64(math.MaxInt64))
+			}
+			return b.emit.Const(ir.Int, int64(math.MinInt64))
 		}
-		return b.emit.Const(ir.Int, int64(math.MinInt64))
-	case types.STRING:
-		// Evaluate once even for Low, which is always one.
+		if t := b.enumID(args[0]); t != ir.Invalid {
+			return b.enumBound(site, t, name)
+		}
 		x := b.expr(args[0])
-		if x.Type != ir.String {
-			return b.unsupported(site, "string bound")
+		if b.definition(x.Type).Kind == ir.EnumType {
+			return b.enumBound(site, x.Type, name)
 		}
-		if name == "low" {
-			return b.emit.Const(ir.Int, int64(1))
+		if x.Type == ir.String || b.definition(x.Type).Kind == ir.ArrayType {
+			return b.bound(x, name)
 		}
-		return b.emit.Emit(ir.OpLen, ir.Int, x)
 	}
 	return b.unsupported(site, "ordinal bound")
 }
@@ -222,24 +378,36 @@ func (b *body) callIntrinsic(site ast.Expression, name string, actual []*ir.Valu
 	if len(actual) == 1 {
 		v := actual[0]
 		switch name {
+		case "chr", "inttostr":
+			if b.definition(v.Type).Kind == ir.EnumType {
+				actual[0] = b.convert(site, v, ir.Int)
+			}
+		case "ord":
+			if b.definition(v.Type).Kind == ir.EnumType || v.Type == ir.Int {
+				return b.convert(site, v, ir.Int)
+			}
 		case "round", "trunc":
 			// Widening a whole number here loses precision above 2^53.
 			if v.Type == ir.Int {
 				return v
 			}
 		case "length":
-			if v.Type == ir.String {
+			if v.Type == ir.String || b.definition(v.Type).Kind == ir.ArrayType || b.definition(v.Type).Kind == ir.MapType {
 				return b.emit.Emit(ir.OpLen, ir.Int, v)
 			}
 		case "integer", "boolean", "float", "variant":
 			return b.convert(site, v, b.resolved(site))
 		}
 	}
-	ret := ir.Void
-	if name != "print" && name != "println" {
-		ret = b.resolved(site)
+	return b.invoke(site, b.intrinsic(name, b.scalarResult(site, name), actual), actual)
+}
+
+func (b *body) scalarResult(site ast.Expression, name string) ir.Type {
+	switch name {
+	case "print", "println", "setrandseed", "randomize":
+		return ir.Void
 	}
-	return b.invoke(site, b.intrinsic(name, ret, actual), actual)
+	return b.resolved(site)
 }
 
 func (b *body) increment(site ast.Expression, name string, args []ast.Expression) *ir.Value {
@@ -247,24 +415,20 @@ func (b *body) increment(site ast.Expression, name string, args []ast.Expression
 		return b.unsupported(site, "increment arguments")
 	}
 	addr, t := b.target(args[0])
-	if t != ir.Int {
+	if t != ir.Int && b.definition(t).Kind != ir.EnumType {
 		return b.unsupported(site, "non-integer increment")
 	}
 	var step *ir.Value
 	if len(args) == 2 {
-		step = b.expr(args[1])
+		step = b.ordinalStep(args[1])
 	} else {
 		step = b.emit.Const(ir.Int, int64(1))
-	}
-	op := ir.OpAdd
-	if name == "dec" {
-		op = ir.OpSub
 	}
 	if step.Type != ir.Int {
 		return b.unsupported(site, "non-integer increment")
 	}
 	old := b.emit.Emit(ir.OpLoad, t, addr)
-	updated := b.emit.Emit(op, t, old, step)
+	updated := b.ordinalChange(site, name, old, step)
 	b.emit.Effect(ir.OpStore, addr, updated)
 	return updated
 }
@@ -276,6 +440,11 @@ func scalarBuiltin(name string) bool {
 		return true
 	}
 	switch name {
+	case "currentstacktrace", "random", "randomint", "setrandseed", "randseed", "randomize", "format", "hextoint",
+		"bytesizetostr", "asciiuppercase", "ansiuppercase", "asciilowercase", "ansilowercase",
+		"normalizestring", "strreplace", "stringofchar", "strtocsstext", "strtohtml", "strtohtmlattribute",
+		"strtojson", "strtoxml", "vartofloatdef", "strsplit", "strjoin", "strreplacemacros":
+		return true
 	case "print", "println", "integer", "boolean", "float", "variant", "string",
 		"ord", "chr", "inttostr", "inttohex", "inttobin", "booltostr",
 		"strtoint", "strtointdef", "strtofloat", "strtofloatdef", "strtobool", "strtobooldef",
@@ -313,7 +482,7 @@ func floatOperand(name string, index int) bool {
 	switch name {
 	case "intpower", "floattostr":
 		return index == 0
-	case "sqrt", "exp", "ln", "sin", "cos", "tan", "arctan", "int", "frac", "floor",
+	case "randg", "haversine", "isnan", "sqrt", "exp", "ln", "sin", "cos", "tan", "arctan", "int", "frac", "floor",
 		"ceil", "power", "sign", "clamp", "log2", "log10", "logn", "isfinite", "isinfinite", "cotan",
 		"arcsin", "arccos", "arctan2", "degtorad", "radtodeg", "hypot", "sinh", "cosh", "tanh",
 		"arcsinh", "arccosh", "arctanh":

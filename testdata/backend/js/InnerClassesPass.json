@@ -1,7 +1,10 @@
 {
   "target": "js",
   "category": "InnerClassesPass",
-  "passed": [],
+  "passed": [
+    "hello_alice_bob.pas",
+    "inner_implem.pas"
+  ],
   "diagnostics": [],
   "scored": 2
 }

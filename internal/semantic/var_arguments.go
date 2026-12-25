@@ -21,6 +21,24 @@ func classVarMismatch(actual, expected types.Type) bool {
 	return class && !want.Equals(got)
 }
 
+// SetVariablesAsVarOnly enables the upstream coVariablesAsVarOnly rule
+// for declared var parameters. Intrinsics have their own storage rules.
+func (a *Analyzer) SetVariablesAsVarOnly(enabled bool) {
+	a.variablesAsVarOnly = enabled
+}
+
+func (a *Analyzer) projectedArgument(arg ast.Expression) bool {
+	switch e := arg.(type) {
+	case *ast.GroupedExpression:
+		return a.projectedArgument(e.Expression)
+	case *ast.IndexExpression:
+		return true
+	case *ast.MemberAccessExpression:
+		return a.semanticInfo.UnitReceiver(e.Object) == ""
+	}
+	return false
+}
+
 // checkVarParameter checks storage after ordinary value compatibility.
 // A conversion produces a value, even if its operand was a variable.
 func (a *Analyzer) checkVarParameter(index int, name string, arg ast.Expression, actual, expected types.Type, pos token.Position) {
@@ -36,6 +54,17 @@ func (a *Analyzer) checkVarParameter(index int, name string, arg ast.Expression,
 		a.addArgumentTypeError(index, semanticTypeNameForDiagnostic(expected), actual, pos)
 	} else if !types.SameStorageType(actual, expected) {
 		a.addVarArgumentError(index, name, pos)
+		return
+	}
+	// DWScript TypeCheckArguments exempts records, including aliases.
+	// Their inline storage can be passed without rebinding a reference.
+	_, record := types.GetUnderlyingType(actual).(*types.RecordType)
+	if a.variablesAsVarOnly && !record && a.projectedArgument(arg) && a.isWritableVarArgument(arg, actual) {
+		// Preserve the diagnostic spelling emitted by DWScript.
+		a.addStructuredError(&SemanticError{
+			Type: ErrorVarArgument, Pos: pos, Severity: SeverityError, AfterChildren: true,
+			Message: "Only a variable can be be passed as Var-parameter",
+		})
 		return
 	}
 	a.checkVarArgument(index, name, arg, actual, pos)
@@ -170,11 +199,9 @@ func isWritableVarSymbol(sym *Symbol) bool {
 func (a *Analyzer) isWritableVarMember(expr *ast.MemberAccessExpression) bool {
 	// Unit-qualified members resolve from the unit's symbol table and carry no
 	// receiver type, so classify the qualified symbol itself.
-	if unitName, ok := expr.Object.(*ast.Identifier); ok && !a.hasLexicalValueReceiver(expr.Object) {
-		if _, imported := a.importedUnitNamespace(unitName.Value); imported {
-			sym, err := a.ResolveQualifiedSymbol(unitName.Value, expr.Member.Value)
-			return err == nil && sym != nil && isWritableVarSymbol(sym)
-		}
+	if _, unit := a.unitReceiver(expr.Object); unit != nil {
+		sym, found := unit.Resolve(expr.Member.Value)
+		return found && isWritableUnitMember(sym)
 	}
 	// A parameterless function may supply a writable object reference.
 	// Record fields still require storage for the receiver itself.

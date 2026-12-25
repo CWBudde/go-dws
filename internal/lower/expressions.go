@@ -2,6 +2,7 @@ package lower
 
 import (
 	"github.com/cwbudde/go-dws/internal/ir"
+	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
@@ -9,6 +10,9 @@ import (
 func (b *body) expr(expr ast.Expression) *ir.Value {
 	if b.err != nil {
 		return &ir.Value{}
+	}
+	if binding, ok := b.info.EnumElementBinding(expr); ok && binding.EnumType != nil {
+		return b.convert(expr, b.emit.Const(ir.Int, irOrdinal(binding.Ordinal)), b.valueType(expr, binding.EnumType))
 	}
 	switch e := expr.(type) {
 	case *ast.IntegerLiteral:
@@ -29,6 +33,8 @@ func (b *body) expr(expr ast.Expression) *ir.Value {
 		return b.binary(e)
 	case *ast.UnaryExpression:
 		return b.unary(e)
+	case *ast.OldExpression:
+		return b.oldValue(e)
 	case *ast.IfExpression:
 		return b.choice(e)
 	}
@@ -37,66 +43,92 @@ func (b *body) expr(expr ast.Expression) *ir.Value {
 
 func (b *body) callOrMember(expr ast.Expression) *ir.Value {
 	switch e := expr.(type) {
+	case *ast.AddressOfExpression, *ast.LambdaExpression:
+		return b.functionValue(expr, expr, b.resolved(expr))
+	case *ast.SelfExpression:
+		if b.receiver != nil {
+			return b.self()
+		}
+		return b.unsupported(e, "Self outside method")
+	case *ast.IsExpression:
+		return b.isExpression(e)
+	case *ast.ImplementsExpression:
+		return b.objectTest(e, e.Left, e.TargetType)
+	case *ast.AsExpression:
+		return b.checkedCast(e)
+	case *ast.InheritedExpression:
+		return b.inherited(e)
 	case *ast.CallExpression:
 		if id, ok := e.Function.(*ast.Identifier); ok {
 			return b.call(e, id, e.Arguments)
 		}
 		if member, ok := e.Function.(*ast.MemberAccessExpression); ok {
-			return b.unitCall(e, member.Object, member.Member, e.Arguments)
+			return b.memberCall(e, member.Object, member.Member, e.Arguments)
 		}
+		return b.callback(e, b.expr(e.Function), e.Arguments)
 	case *ast.MethodCallExpression:
-		if b.info.UnitReceiver(e.Object) != "" {
-			return b.unitCall(e, e.Object, e.Method, e.Arguments)
-		}
-		return b.stringMethod(e)
+		return b.memberCall(e, e.Object, e.Method, e.Arguments)
+	case *ast.IndexExpression:
+		return b.readIndex(e)
 	case *ast.MemberAccessExpression:
 		if s, ok := b.unitStorage(e); ok {
 			return b.emit.Emit(ir.OpLoad, s.typ, b.addr(s))
 		}
-		return b.unitCall(e, e.Object, e.Member, nil)
+		return b.memberCall(e, e.Object, e.Member, nil)
 	}
-	return b.unsupported(expr, "")
+	return b.aggregateExpression(expr)
+}
+
+func (b *body) isExpression(e *ast.IsExpression) *ir.Value {
+	if e.TargetType == nil && e.Right != nil {
+		if _, ok := types.GetUnderlyingType(b.info.GetResolvedType(e.Right)).(*types.BooleanType); ok {
+			return b.emit.Emit(ir.OpEq, ir.Bool, b.condition(e.Left), b.condition(e.Right))
+		}
+	}
+	return b.objectTest(e, e.Left, e.TargetType)
 }
 
 func (b *body) identifier(e *ast.Identifier) *ir.Value {
 	if s, ok := b.lookup(e); ok {
-		return b.emit.Emit(ir.OpLoad, s.typ, b.addr(s))
+		v := b.emit.Emit(ir.OpLoad, s.typ, b.addr(s))
+		if s.lazy || b.definition(s.typ).Kind == ir.FunctionType && b.info.IsImplicitCall(e) {
+			return b.callback(e, v, nil)
+		}
+		return v
+	}
+
+	if v, ok := b.classLiteral(e); ok {
+		return v
 	}
 	return b.call(e, e, nil)
 }
 
-func (b *body) stringMethod(e *ast.MethodCallExpression) *ir.Value {
-	if !ident.Equal(e.Method.Value, "Copy") || b.resolved(e.Object) != ir.String {
-		return b.unsupported(e, "")
-	}
-	// String.Copy clamps an index below one. Keep the receiver explicit
-	// and distinguish this operation from the global Copy intrinsic.
-	actual := []*ir.Value{b.expr(e.Object)}
-	for _, arg := range e.Arguments {
-		v := b.expr(arg)
-		if v.Type != ir.Int {
-			return b.unsupported(e, "string copy index")
-		}
-		actual = append(actual, v)
-	}
-	return b.callIntrinsic(e, "string.copy", actual)
-}
-
 func (b *body) convert(node ast.Node, v *ir.Value, to ir.Type) *ir.Value {
 	from := v.Type
+	if from == to && from != ir.Void {
+		return v
+	}
+	if x, ok := b.collectionCast(node, v, to); ok {
+		return x
+	}
 	switch {
 	case from == ir.Void || to == ir.Void:
 		return b.unsupported(node, "void conversion")
 	case from == ir.Float && to == ir.Bool:
 		return b.emit.Emit(ir.OpNe, ir.Bool, v, b.zero(ir.Float))
-	case from == to:
-		return v
-	case from == ir.Variant || to == ir.Variant,
-		from == ir.Int && (to == ir.Float || to == ir.Bool),
-		to == ir.Int && (from == ir.Float || from == ir.Bool):
-		return b.emit.EmitAt(node.Pos(), ir.OpConvert, to, v)
+	case b.objectType(from) && b.objectType(to), from == ir.Variant || to == ir.Variant,
+		integerConversion(from, to), integerConversion(to, from):
+		pos := node.Pos()
+		if e, ok := node.(*ast.AsExpression); ok {
+			pos = e.Token.Pos
+		}
+		return b.emit.EmitAt(pos, ir.OpConvert, to, b.objectCastOperand(node, v, to))
 	}
 	return b.unsupported(node, "scalar conversion")
+}
+
+func integerConversion(from, to ir.Type) bool {
+	return from == ir.Int && (to == ir.Float || to == ir.Bool)
 }
 
 func (b *body) unary(e *ast.UnaryExpression) *ir.Value {
@@ -107,10 +139,16 @@ func (b *body) unary(e *ast.UnaryExpression) *ir.Value {
 			return v
 		}
 	case "-":
+		if v.Type == ir.Variant {
+			return b.intrinsicCall(e, "variant.neg", ir.Variant, v)
+		}
 		if numeric(v.Type) {
 			return b.emit.Emit(ir.OpNeg, v.Type, v)
 		}
 	case "not":
+		if v.Type == ir.Variant {
+			return b.intrinsicCall(e, "variant.not", b.resolved(e), v)
+		}
 		if v.Type == ir.Bool || v.Type == ir.Int {
 			return b.emit.Emit(ir.OpNot, v.Type, v)
 		}
@@ -120,24 +158,32 @@ func (b *body) unary(e *ast.UnaryExpression) *ir.Value {
 
 var operators = map[string]ir.Op{
 	"+": ir.OpAdd, "-": ir.OpSub, "*": ir.OpMul, "/": ir.OpDiv, "div": ir.OpIntDiv, "mod": ir.OpMod,
-	"and": ir.OpAnd, "or": ir.OpOr, "xor": ir.OpXor, "shl": ir.OpShl, "shr": ir.OpShr,
-	"=": ir.OpEq, "<>": ir.OpNe, "<": ir.OpLt, "<=": ir.OpLe, ">": ir.OpGt, ">=": ir.OpGe,
+	"and": ir.OpAnd, "or": ir.OpOr, "xor": ir.OpXor, "shl": ir.OpShl, "shr": ir.OpShr, "sar": ir.OpShr,
+	"==": ir.OpEq, "=": ir.OpEq, "<>": ir.OpNe, "<": ir.OpLt, "<=": ir.OpLe, ">": ir.OpGt, ">=": ir.OpGe,
 }
 
 func numeric(t ir.Type) bool { return t == ir.Int || t == ir.Float }
 
 func (b *body) binary(e *ast.BinaryExpression) *ir.Value {
+	if v, ok := b.helperOperator(e); ok {
+		return v
+	}
+	if v, ok := b.operatorCall(e); ok {
+		return v
+	}
+	if v, ok := b.nilExceptionComparison(e); ok {
+		return v
+	}
 	name := ident.Normalize(e.Operator)
+	if name == "in" {
+		return b.inExpression(e)
+	}
 	x := b.expr(e.Left)
 	switch name {
-	case "in":
-		return b.membership(e, x)
+	case "===":
+		return b.intrinsicCall(e, "variant.strict", ir.Bool, x, b.expr(e.Right))
 	case "??":
-		if x.Type != ir.String && !numeric(x.Type) && x.Type != ir.Bool {
-			return b.unsupported(e, "coalesce operand type")
-		}
-		skip := b.emit.Emit(ir.OpNe, ir.Bool, x, b.zero(x.Type))
-		return b.shortCircuit(skip, b.convert(e, x, b.resolved(e)), e.Right)
+		return b.coalesce(e, x)
 	case "implies":
 		if x.Type != ir.Bool {
 			return b.unsupported(e, "implication operand type")
@@ -145,6 +191,34 @@ func (b *body) binary(e *ast.BinaryExpression) *ir.Value {
 		inverse := b.emit.Emit(ir.OpNot, ir.Bool, x)
 		return b.shortCircuit(inverse, inverse, e.Right)
 	}
+	return b.binaryOperands(e, x, name)
+}
+
+func (b *body) inExpression(e *ast.BinaryExpression) *ir.Value {
+	if a, ok := types.GetUnderlyingType(b.info.GetResolvedType(e.Right)).(*types.ArrayType); ok {
+		if _, callable := types.GetUnderlyingType(a.ElementType).(*types.FunctionPointerType); callable {
+			return b.membership(e, b.assignedValue(e.Left, b.valueType(e.Left, a.ElementType)))
+		}
+	}
+	return b.membership(e, b.expr(e.Left))
+}
+
+func (b *body) coalesce(e *ast.BinaryExpression, x *ir.Value) *ir.Value {
+	if x.Type == ir.Variant {
+		return b.shortCircuit(b.intrinsicCall(e, "variant.truthy", ir.Bool, x), x, e.Right)
+	}
+	if d := b.definition(x.Type); d.Kind == ir.ArrayType && d.Len < 0 {
+		skip := b.emit.Emit(ir.OpNe, ir.Bool, x, b.emit.Const(x.Type, nil))
+		return b.shortCircuit(skip, b.convert(e, x, b.resolved(e)), e.Right)
+	}
+	if x.Type != ir.String && !numeric(x.Type) && x.Type != ir.Bool && !b.objectType(x.Type) {
+		return b.unsupported(e, "coalesce operand type")
+	}
+	skip := b.emit.Emit(ir.OpNe, ir.Bool, x, b.zero(x.Type))
+	return b.shortCircuit(skip, b.convert(e, x, b.resolved(e)), e.Right)
+}
+
+func (b *body) binaryOperands(e *ast.BinaryExpression, x *ir.Value, name string) *ir.Value {
 	op, ok := operators[name]
 	if !ok {
 		return b.unsupported(e, "binary operator")
@@ -155,13 +229,57 @@ func (b *body) binary(e *ast.BinaryExpression) *ir.Value {
 	if x.Type == ir.Bool && op == ir.OpOr {
 		return b.shortCircuit(x, x, e.Right)
 	}
+	if _, nilValue := e.Right.(*ast.NilLiteral); nilValue && (x.Type == ir.Variant || b.objectType(x.Type) || x.Type == ir.Exception || b.definition(x.Type).Kind == ir.FunctionType) {
+		return b.operation(e, op, x, b.zero(x.Type))
+	}
+	if b.definition(x.Type).Kind == ir.SetType {
+		return b.operation(e, op, x, b.assignedValue(e.Right, x.Type))
+	}
 	return b.operation(e, op, x, b.expr(e.Right))
 }
 
 func (b *body) operation(node ast.Node, op ir.Op, x, y *ir.Value) *ir.Value {
+	if b.objectType(x.Type) && b.objectType(y.Type) && x.Type != y.Type && (op == ir.OpEq || op == ir.OpNe) {
+		v := b.intrinsicCall(node, "object.equal", ir.Bool, x, y)
+		if op == ir.OpNe {
+			return b.emit.Emit(ir.OpNot, ir.Bool, v)
+		}
+		return v
+	}
+	if b.definition(x.Type).Kind == ir.SetType && x.Type == y.Type && op != ir.OpEq && op != ir.OpNe {
+		ret := x.Type
+		if op == ir.OpLe || op == ir.OpGe {
+			ret = ir.Bool
+		}
+		return b.intrinsicCall(node, "set."+op.String(), ret, x, y)
+	}
+	return b.valueOperation(node, op, x, y)
+}
+
+func (b *body) valueOperation(node ast.Node, op ir.Op, x, y *ir.Value) *ir.Value {
+	if v := b.enumBitwise(node, op, x, y); v != nil {
+		return v
+	}
+	if op == ir.OpAdd && b.definition(x.Type).Kind == ir.ArrayType {
+		return b.arrayPlus(node, x, y)
+	}
+	if x.Type == ir.Variant || y.Type == ir.Variant {
+		ret := ir.Variant
+		if op >= ir.OpEq && op <= ir.OpGe {
+			ret = ir.Bool
+		}
+		return b.intrinsicCall(node, "variant."+op.String(), ret, x, y)
+	}
+	return b.scalarOperation(node, op, x, y)
+}
+
+func (b *body) scalarOperation(node ast.Node, op ir.Op, x, y *ir.Value) *ir.Value {
 	if numeric(x.Type) && numeric(y.Type) && (x.Type != y.Type || op == ir.OpDiv) {
 		x = b.convert(node, x, ir.Float)
 		y = b.convert(node, y, ir.Float)
+	}
+	if op == ir.OpMod && x.Type == ir.Float && y.Type == ir.Float {
+		return b.intrinsicCall(node, "float.mod", ir.Float, x, y)
 	}
 	result := b.module.BinaryResult(op, x.Type)
 	if x.Type != y.Type || result == ir.Invalid {
@@ -173,13 +291,27 @@ func (b *body) operation(node ast.Node, op ir.Op, x, y *ir.Value) *ir.Value {
 func (b *body) shortCircuit(skip, x *ir.Value, right ast.Expression) *ir.Value {
 	rhs, join := b.fn.AddBlock("rhs"), b.fn.AddBlock("logic.end")
 	first := ir.Input{From: b.block, Value: x}
-	b.emit.Branch(skip, join, rhs)
+	if b.managed(x.Type) {
+		short := b.fn.AddBlock("logic.short")
+		b.emit.Branch(skip, short, rhs)
+		b.enter(short)
+		b.acquire(x)
+		first.From = b.block
+		b.emit.Jump(join)
+	} else {
+		b.emit.Branch(skip, join, rhs)
+	}
 	b.enter(rhs)
+	done := b.temporaries()
 	y := b.convert(right, b.expr(right), x.Type)
+	if b.managed(y.Type) {
+		b.acquire(y)
+	}
+	done()
 	last := ir.Input{From: b.block, Value: y}
 	b.emit.Jump(join)
 	b.enter(join)
-	return b.emit.Phi(x.Type, first, last).Result
+	return b.returned(b.emit.Phi(x.Type, first, last).Result)
 }
 
 func (b *body) choice(e *ast.IfExpression) *ir.Value {
@@ -192,16 +324,21 @@ func (b *body) choice(e *ast.IfExpression) *ir.Value {
 	b.emit.Branch(cond, yes, no)
 	arm := func(block *ir.Block, expr ast.Expression) ir.Input {
 		b.enter(block)
+		done := b.temporaries()
 		var v *ir.Value
 		if expr == nil {
 			v = b.zero(t)
 		} else {
-			v = b.convert(expr, b.expr(expr), t)
+			v = b.assignedValue(expr, t)
 		}
+		if b.managed(t) || b.ownedInline(t) {
+			b.acquire(v)
+		}
+		done()
 		b.emit.Jump(join)
 		return ir.Input{From: b.block, Value: v}
 	}
 	left, right := arm(yes, e.Consequence), arm(no, e.Alternative)
 	b.enter(join)
-	return b.emit.Phi(t, left, right).Result
+	return b.returned(b.emit.Phi(t, left, right).Result)
 }

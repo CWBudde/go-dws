@@ -268,10 +268,10 @@ func TestRules_Calls(t *testing.T) {
 func TestRules_EffectsAndPayloads(t *testing.T) {
 	m := ruleModule(t)
 	for _, op := range []Op{OpRetain, OpRelease} {
-		for _, typ := range []Type{String, Exception, Variant, dynamicInts, base, iface} {
+		for _, typ := range []Type{String, Exception, Variant, dynamicInts, base, iface, row, staticInts} {
 			checkRule(t, m, instruction(op, Void, typ), true)
 		}
-		for _, typ := range []Type{Int, intAddr, row, staticInts} {
+		for _, typ := range []Type{Int, intAddr} {
 			checkRule(t, m, instruction(op, Void, typ), false)
 		}
 	}

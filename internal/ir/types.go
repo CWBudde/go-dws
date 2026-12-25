@@ -3,6 +3,8 @@ package ir
 import (
 	"fmt"
 	"math"
+
+	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
 // validValueType excludes Void, which is reserved for procedure signatures.
@@ -63,7 +65,7 @@ func (m *Module) checkSignatures() error {
 	return nil
 }
 
-func (m *Module) checkTypeDef(d TypeDef) error {
+func (d TypeDef) checkMetadata() error {
 	if d.Kind != ArrayType && (d.Low != 0 || d.Len != 0) {
 		return fmt.Errorf("unexpected array bounds")
 	}
@@ -73,7 +75,36 @@ func (m *Module) checkTypeDef(d TypeDef) error {
 	if d.Kind != RecordType && d.Kind != ClassType && len(d.Fields) != 0 {
 		return fmt.Errorf("unexpected fields")
 	}
+	if d.Kind != MapType && d.Key != Invalid {
+		return fmt.Errorf("unexpected map key")
+	}
+	if d.Kind != EnumType && len(d.Members) != 0 {
+		return fmt.Errorf("unexpected enum members")
+	}
+	return nil
+}
+
+func (m *Module) checkTypeDef(d TypeDef) error {
+	if err := d.checkMetadata(); err != nil {
+		return err
+	}
+	if d.Kind == FunctionType {
+		return m.checkFunctionType(d)
+	}
+	if len(d.Params) != 0 || d.Return != Invalid {
+		return fmt.Errorf("unexpected function signature")
+	}
 	switch d.Kind {
+	case ClassRefType:
+		if m.typeDef(d.Elem).Kind != ClassType {
+			return fmt.Errorf("class reference requires a class element, got %d", d.Elem)
+		}
+		return nil
+	case MapType:
+		if !m.validMapKey(d.Key) {
+			return fmt.Errorf("invalid map key type %d", d.Key)
+		}
+		return m.checkElement(d)
 	case AddressType, ArrayType, SetType:
 		return m.checkElement(d)
 	case RecordType, ClassType, EnumType, InterfaceType:
@@ -83,7 +114,52 @@ func (m *Module) checkTypeDef(d TypeDef) error {
 	default:
 		return fmt.Errorf("unknown kind %d", d.Kind)
 	}
+	if d.Kind == EnumType {
+		return checkEnumMembers(d.Members)
+	}
 	return m.checkMembers(d)
+}
+
+// Function references may be recursive. Address parameters represent var
+// arguments and are valid only during the invocation.
+func (m *Module) checkFunctionType(d TypeDef) error {
+	if d.Elem != Invalid {
+		return fmt.Errorf("unexpected element type")
+	}
+	if d.Return != Void && !m.storable(d.Return) {
+		return fmt.Errorf("invalid function return type %d", d.Return)
+	}
+	for i, t := range d.Params {
+		if !validValueType(m, t) {
+			return fmt.Errorf("function parameter %d: invalid type %d", i, t)
+		}
+	}
+	return nil
+}
+
+// Reference keys compare by identity. Records and static arrays are stored
+// and compared by value even though the IR has no direct equality op for them.
+func (m *Module) validMapKey(t Type) bool {
+	if !m.storable(t) {
+		return false
+	}
+	d := m.typeDef(t)
+	return m.comparable(OpEq, t) || d.Kind == RecordType || (d.Kind == ArrayType && d.Len >= 0)
+}
+
+func checkEnumMembers(members []EnumMember) error {
+	seen := make(map[string]bool, len(members))
+	for i, member := range members {
+		if member.Name == "" {
+			return fmt.Errorf("enum member %d: missing name", i)
+		}
+		key := ident.Normalize(member.Name)
+		if seen[key] {
+			return fmt.Errorf("duplicate enum member %q", member.Name)
+		}
+		seen[key] = true
+	}
+	return nil
 }
 
 func (m *Module) checkMembers(d TypeDef) error {
@@ -123,7 +199,7 @@ func (m *Module) checkElement(d TypeDef) error {
 }
 
 // layoutDeps visits only dependencies on another type's layout. References,
-// including class fields of class type and dynamic arrays, can be recursive.
+// including map entries, class references and dynamic arrays, can be recursive.
 func (d TypeDef) layoutDeps(visit func(Type)) {
 	switch d.Kind {
 	case ClassType:

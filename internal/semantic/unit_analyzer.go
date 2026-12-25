@@ -185,8 +185,11 @@ func (a *Analyzer) analyzeUnitPublicSection(
 				}
 				name := ident.Normalize(decl.Name.Value)
 				interfaceFunctions[name] = append(interfaceFunctions[name], decl)
+				// A peer implementation can be checked before this unit's
+				// implementation in a cycle. Keep the selected signature's
+				// identity until we can link it to the matching body.
+				a.symbols.bindUnitBody(decl, decl)
 				if decl.Body != nil {
-					a.symbols.bindUnitBody(decl, decl)
 					recordBody(decl)
 				}
 			} else {
@@ -343,6 +346,7 @@ func (a *Analyzer) bindUnitImplementation(decl *ast.FunctionDecl, candidates []*
 			}
 			a.semanticInfo.SetResolvedType(decl, &bound)
 		}
+		a.semanticInfo.SetUnitRoutine(candidate.Name, decl)
 		implemented[candidate] = true
 		return true
 	}

@@ -317,6 +317,14 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 		a.addPunctuationStop(decl.ExportPos, "BEGIN expected")
 		return nil, nil, false
 	}
+	if decl.IsExternalProperty {
+		for _, candidate := range a.symbols.GetOverloadSet(decl.Name.Value) {
+			if candidate.Type == funcType {
+				candidate.externalProperty = decl
+				break
+			}
+		}
+	}
 	if decl.IsOverload {
 		a.semanticInfo.SetOverloadDeclaration(funcType, nil, decl)
 	}

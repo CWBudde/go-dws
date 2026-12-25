@@ -55,7 +55,8 @@ func (e *Evaluator) evaluateLValueIdentifier(target *ast.Identifier, ctx *Execut
 	varName := target.Value
 
 	// Get current value
-	currentVal, exists := e.GetVar(ctx, varName)
+	slot := e.identifierSlot(target, ctx)
+	currentVal, exists := slot.get()
 	if !exists {
 		// Not in environment - check implicit Self context (fields) so member assignment
 		// like `Inner.Value := ...` works inside instance methods.
@@ -103,7 +104,7 @@ func (e *Evaluator) evaluateLValueIdentifier(target *ast.Identifier, ctx *Execut
 			return refVal.Assign(value)
 		}
 		// Normal variable assignment
-		if !e.SetVar(ctx, varName, value) {
+		if err := slot.set(value); err != nil {
 			return fmt.Errorf("failed to set variable: %s", varName)
 		}
 		return nil
@@ -240,6 +241,15 @@ func (e *Evaluator) evaluateLValueMember(target *ast.MemberAccessExpression, ctx
 // the container of a member assignment. Only the container role permits a
 // computed class member (such as a bare constructor) without a writeback setter.
 func (e *Evaluator) evaluateMemberTarget(target *ast.MemberAccessExpression, ctx *ExecutionContext, allowClassRead bool) (Value, AssignFunc, error) {
+	if slot, ok := e.variableSlot(target, ctx); ok {
+		if v, found := slot.get(); found {
+			return v, slot.set, nil
+		}
+		if allowClassRead {
+			return e.Eval(target, ctx), nil, nil
+		}
+		return nil, nil, fmt.Errorf("undefined unit variable: %s", slot.id.Value)
+	}
 	// Evaluate object ONCE, through the lvalue container resolver so that
 	// `a[k].field := v` vivifies the associative slot rather than writing into
 	// a throwaway zero value.
