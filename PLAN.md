@@ -64,7 +64,7 @@ and the [backend design](docs/decisions/compiler-backends.md).
       selecting output according to the test name or expected file.
     - [ ] Rerun the unmodified corpus and raise each floor after verification.
 - [x] 2.4 **Measure non-ASCII output with native UTF-16 JavaScript strings.**
-  (2026-12-25) — The [five fixture differences](docs/decisions/known-divergences.md#non-ascii-output-in-generated-javascript)
+  (2026-12-25, [#562](https://github.com/CWBudde/go-dws/pull/562)) — The [five fixture differences](docs/decisions/known-divergences.md#non-ascii-output-in-generated-javascript)
   cover indexing, length, case conversion and French collation.
 
 ## 3. WebAssembly backend
