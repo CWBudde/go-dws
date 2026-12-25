@@ -376,6 +376,7 @@ func (e *Evaluator) VisitVarDeclStatement(node *ast.VarDeclStatement, ctx *Execu
 
 		nameValue = e.retainValueForBinding(nameValue, ctx)
 		ctx.DefineVariable(name.Value, nameValue)
+		e.bindDeclaredClass(name.Value, node.Type, ctx)
 		lastValue = nameValue
 	}
 

@@ -71,7 +71,7 @@ func (e *Evaluator) executeMethodWithClassInfo(
 	defer ctx.PopEnv()
 
 	ctx.Env().Define("Self", self)
-	ctx.Env().Define("__CurrentMethod__", &runtime.StringValue{Value: method.Name.Value})
+	ctx.Env().BindReceiverMethod(callable)
 	if defining := definingClassOf(classInfo, method); defining != nil {
 		ctx.Env().Define("__CurrentMethodClass__", &runtime.StringValue{Value: defining.GetName()})
 	}
@@ -183,7 +183,7 @@ func (e *Evaluator) executeClassMethodDirect(
 
 	ctx.Env().Define("Self", classValue)
 	ctx.Env().Define("__CurrentClass__", classValue)
-	ctx.Env().Define("__CurrentMethod__", &runtime.StringValue{Value: method.Name.Value})
+	ctx.Env().BindReceiverMethod(callable)
 	if defining := definingClassOf(bindClassInfo, method); defining != nil {
 		ctx.Env().Define("__CurrentMethodClass__", &runtime.StringValue{Value: defining.GetName()})
 	}

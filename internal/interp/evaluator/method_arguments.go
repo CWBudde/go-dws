@@ -28,19 +28,30 @@ func managesStorage(ref any) bool {
 	return ok && storage.ManagesStorage()
 }
 
+// methodCandidates separates argument binding from execution. Without a
+// checked signature, a derived slot may need its ancestor's defaults while
+// dispatch must still enter the derived body.
+type methodCandidates struct {
+	declarations   []*ast.FunctionDecl
+	staticDefaults bool
+}
+
 // prepareMethodArguments resolves checked overloads and methods requiring references
 // before evaluating their arguments. Dispatch still owns execution, including
 // virtual and statically bound method selection.
 func (e *Evaluator) prepareMethodArguments(obj Value, node *ast.MethodCallExpression, ctx *ExecutionContext) (*ast.FunctionDecl, []Value, bool, error) {
-	declarations := e.methodArgumentDeclarations(obj, node, ctx)
-	return e.prepareMethodReferences(node.Method.Value, declarations, node.Arguments, node, ctx)
+	candidates := e.methodArgumentDeclarations(obj, node, ctx)
+	return e.prepareMethodReferences(node.Method.Value, candidates, node.Arguments, node, ctx)
 }
 
-func (e *Evaluator) prepareMethodReferences(name string, declarations []*ast.FunctionDecl, arguments []ast.Expression, node ast.Node, ctx *ExecutionContext) (*ast.FunctionDecl, []Value, bool, error) {
-	if !e.needsMethodPreparation(declarations, node) {
+func (e *Evaluator) prepareMethodReferences(name string, candidates methodCandidates, arguments []ast.Expression, node ast.Node, ctx *ExecutionContext) (*ast.FunctionDecl, []Value, bool, error) {
+	if !candidates.staticDefaults && !e.needsMethodPreparation(candidates.declarations, node) {
 		return nil, nil, false, nil
 	}
-	selected, prepared, err := e.prepareRoutineCall(name, declarations, arguments, node, ctx)
+	selected, prepared, err := e.prepareRoutineCall(name, candidates.declarations, arguments, node, ctx)
+	if err == nil && candidates.staticDefaults && len(prepared) < len(selected.Parameters) {
+		prepared, err = e.evaluateDefaultsInEnv(ctx.UnitEnv(selected.Body), selected, prepared, ctx)
+	}
 	if err != nil {
 		return nil, nil, true, err
 	}
@@ -89,7 +100,7 @@ func (e *Evaluator) attachReferenceTypes(selected *ast.FunctionDecl, prepared []
 }
 
 // methodArgumentDeclarations collects the signatures visible to method dispatch.
-func (e *Evaluator) methodArgumentDeclarations(obj Value, node *ast.MethodCallExpression, ctx *ExecutionContext) []*ast.FunctionDecl {
+func (e *Evaluator) methodArgumentDeclarations(obj Value, node *ast.MethodCallExpression, ctx *ExecutionContext) methodCandidates {
 	var methods []*runtime.MethodMetadata
 	name := node.Method.Value
 	if cast, ok := obj.(TypeCastAccessor); ok {
@@ -102,14 +113,20 @@ func (e *Evaluator) methodArgumentDeclarations(obj Value, node *ast.MethodCallEx
 		}
 	case InterfaceInstanceValue:
 		if underlying := receiver.GetUnderlyingObjectValue(); underlying != nil {
-			return e.methodArgumentDeclarations(underlying, node, ctx)
+			candidates := e.methodArgumentDeclarations(underlying, node, ctx)
+			// Interface dispatch supplies its own declared defaults.
+			candidates.staticDefaults = false
+			return candidates
 		}
 	case *runtime.RecordTypeValue:
-		return receiver.ClassMethodOverloads[ident.Normalize(name)]
+		return methodCandidates{declarations: receiver.ClassMethodOverloads[ident.Normalize(name)]}
 	case *runtime.RecordValue:
-		return receiver.GetRecordMethodOverloads(name)
+		return methodCandidates{declarations: receiver.GetRecordMethodOverloads(name)}
 	case *runtime.ObjectInstance:
 		if receiver.Class != nil {
+			if defaults, ok := e.declaredDefaultCandidates(receiver.Class, node, ctx); ok {
+				return defaults
+			}
 			if _, method := e.staticallyDispatchedMethod(receiver.Class, name, len(node.Arguments), node, ctx); method != nil {
 				methods = []*runtime.MethodMetadata{method}
 			} else {
@@ -119,6 +136,9 @@ func (e *Evaluator) methodArgumentDeclarations(obj Value, node *ast.MethodCallEx
 		}
 	case ClassMetaValue:
 		if class := receiver.GetClassInfo(); class != nil {
+			if defaults, ok := e.declaredDefaultCandidates(class, node, ctx); ok {
+				return defaults
+			}
 			// Use the constructor set execution selects from, so preparation
 			// cannot bind references for a hidden ancestor constructor.
 			methods = append(methods, visibleConstructorOverloads(class, name)...)
@@ -128,14 +148,39 @@ func (e *Evaluator) methodArgumentDeclarations(obj Value, node *ast.MethodCallEx
 	return e.boundMethodDeclarations(node, methods, ctx)
 }
 
-func (e *Evaluator) boundMethodDeclarations(node ast.Node, methods []*runtime.MethodMetadata, ctx *ExecutionContext) []*ast.FunctionDecl {
-	var declarations []*ast.FunctionDecl
-	for _, method := range e.boundMethodOverloads(node, methods, ctx) {
-		if declaration := runtime.MethodDeclaration(method); declaration != nil {
-			declarations = append(declarations, declaration)
+// declaredDefaultCandidates preserves the declared signature of an unchecked
+// call. Only consult the methods visible from the declared class. A virtual
+// chain introduced by a subclass must not borrow a hidden ancestor's default.
+func (e *Evaluator) declaredDefaultCandidates(dynamic runtime.IClassInfo, call *ast.MethodCallExpression, ctx *ExecutionContext) (methodCandidates, bool) {
+	if e.SemanticInfo() != nil {
+		return methodCandidates{}, false
+	}
+	class := e.staticReceiverClassInfo(call, ctx)
+	if class == nil || !classDerivesFrom(dynamic, class.GetName()) {
+		return methodCandidates{}, false
+	}
+	name := call.Method.Value
+	methods := append(class.GetMethodOverloads(name), class.GetClassMethodOverloads(name)...)
+	methods = e.visibleMethodSlots(methods, ctx)
+	for _, m := range methods {
+		if m != nil && (m.IsVirtual || m.IsOverride || m.IsAbstract) && m.Declaration != nil &&
+			len(call.Arguments) < m.ParamCount() && methodAcceptsArgCount(m, len(call.Arguments)) {
+			candidates := e.boundMethodDeclarations(call, methods, ctx)
+			candidates.staticDefaults = true
+			return candidates, true
 		}
 	}
-	return declarations
+	return methodCandidates{}, false
+}
+
+func (e *Evaluator) boundMethodDeclarations(node ast.Node, methods []*runtime.MethodMetadata, ctx *ExecutionContext) methodCandidates {
+	var candidates methodCandidates
+	for _, method := range e.boundMethodOverloads(node, methods, ctx) {
+		if declaration := runtime.MethodDeclaration(method); declaration != nil {
+			candidates.declarations = append(candidates.declarations, declaration)
+		}
+	}
+	return candidates
 }
 
 // evalInheritedMethodCall captures storage using the lexical parent's declarations
@@ -178,19 +223,23 @@ func (e *Evaluator) evalInheritedMethodCall(self Value, node *ast.InheritedExpre
 // evalBareInherited forwards the current parameter slots to the overridden
 // method. Read the override's parameter names (which may differ from the
 // parent's) and preserve references and lazy thunks without evaluating them.
-func (e *Evaluator) evalBareInherited(self Value, name string, node *ast.InheritedExpression, ctx *ExecutionContext) Value {
-	class := e.declaringClassOfCurrentMethod(ctx)
-	current := runtime.MethodDeclaration(e.checkedReceiverMethod(class, name, node, ctx))
-	if current == nil {
+func (e *Evaluator) evalBareInherited(self Value, method *runtime.MethodMetadata, frame *runtime.Environment, node *ast.InheritedExpression, ctx *ExecutionContext) Value {
+	name := method.Name
+	current := runtime.MethodDeclaration(method)
+	class := method.Owner
+	if class == nil {
+		class = e.declaringClassOfCurrentMethod(ctx)
+	}
+	if current == nil || class == nil {
 		return e.newError(node, "no current declaration for inherited %s", name)
 	}
-	parent := e.checkedReceiverMethod(class.GetParent(), name, node, ctx)
+	parent := e.overriddenMethod(class.GetParent(), method, node, ctx)
 	if parent == nil {
 		return e.newError(node, "no parent declaration for inherited %s", name)
 	}
 	args := make([]Value, len(current.Parameters))
 	for i, parameter := range current.Parameters {
-		value, ok := ctx.Env().Get(parameter.Name.Value)
+		value, ok := frame.GetLocal(parameter.Name.Value)
 		if !ok {
 			return e.newError(node, "missing parameter %s for inherited %s", parameter.Name.Value, name)
 		}

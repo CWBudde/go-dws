@@ -676,6 +676,16 @@ reclaims the backing memory independently.
 
 - A value argument holds its value while later arguments run. A `var`
   argument refers to the caller's slot and observes writes through aliases.
+  Passing a field or array element through a method keeps that same slot.
+  An override can use a bare `inherited` call to forward the reference
+  even if it gives the parameter a different name. The method evaluates
+  the index once, and the slot owns one reference to its current value.
+  Checked virtual calls use the declared receiver's defaults. Without
+  type checking, an explicitly typed variable, parameter, function
+  result slot or `Self` retains that class. Other receiver expressions
+  can fall back to the runtime class.
+  A bare `inherited` passes the parameters as they stand at that point,
+  including any changes the override made to a default value.
 - Fields, array elements and method pointers hold references. Copying a
   record or fixed array copies its slots. Two variables that share a
   dynamic or associative array keep the same slots alive.

@@ -431,14 +431,74 @@ func (e *Evaluator) isMetaclassExpression(objectExpr ast.Expression, ctx *Execut
 	return isClassOf
 }
 
+// bindRoutineClasses runs after all the activation's slots exist. A
+// function's name, when bound, is another name for Result.
+func (e *Evaluator) bindRoutineClasses(fn *ast.FunctionDecl, ctx *ExecutionContext) {
+	for _, param := range fn.Parameters {
+		e.bindDeclaredClass(param.Name.Value, param.Type, ctx)
+	}
+	if fn.ReturnType != nil {
+		e.bindDeclaredClass("Result", fn.ReturnType, ctx)
+		if fn.Name != nil {
+			if class := ctx.Env().DeclaredClass("Result"); class != nil {
+				ctx.Env().BindDeclaredClass(fn.Name.Value, class)
+			}
+		}
+	}
+}
+
+// bindDeclaredClass preserves explicit class types when semantic analysis
+// is disabled. A variable can be assigned a subclass after declaration.
+func (e *Evaluator) bindDeclaredClass(name string, annotation ast.TypeExpression, ctx *ExecutionContext) {
+	if annotation == nil || e.engineState == nil || e.SemanticInfo() != nil || e.typeSystem == nil {
+		return
+	}
+	typeName := annotation.String()
+	class := e.lookupVisibleClass(typeName, ctx)
+	if class == nil {
+		if resolved := e.resolveClassAliasName(typeName, ctx); resolved != "" {
+			class = e.lookupVisibleClass(resolved, ctx)
+		}
+	}
+	if class != nil {
+		ctx.Env().BindDeclaredClass(name, class)
+	}
+}
+
+// uncheckedReceiverClass resolves a variable or a lexical Self, including
+// the synthetic identifier used for an implicit method call.
+func uncheckedReceiverClass(expr ast.Expression, env *runtime.Environment) runtime.IClassInfo {
+	for {
+		switch receiver := expr.(type) {
+		case *ast.GroupedExpression:
+			expr = receiver.Expression
+			continue
+		case *ast.Identifier:
+			if !ident.Equal(receiver.Value, "Self") {
+				return env.DeclaredClass(receiver.Value)
+			}
+		case *ast.SelfExpression:
+		default:
+			return nil
+		}
+		if method, _ := env.MethodFrame(); method != nil {
+			return method.Owner
+		}
+		return nil
+	}
+}
+
 // staticReceiverClassInfo resolves the class a receiver expression is *declared*
 // as, which is what non-virtual dispatch resolves against. Returns nil when the
 // call site has no usable static type (an unannotated expression, or a type that
 // is not a class), in which case the caller keeps its dynamic resolution.
 func (e *Evaluator) staticReceiverClassInfo(node ast.Node, ctx *ExecutionContext) runtime.IClassInfo {
 	call, ok := node.(*ast.MethodCallExpression)
-	if !ok || call.Object == nil || e.SemanticInfo() == nil {
+	if !ok || call == nil || call.Object == nil {
 		return nil
+	}
+	if e.SemanticInfo() == nil {
+		return uncheckedReceiverClass(call.Object, ctx.Env())
 	}
 	annotation := e.SemanticInfo().GetType(call.Object)
 	if annotation == nil || annotation.Name == "" {
@@ -498,6 +558,14 @@ func (e *Evaluator) staticallyDispatchedMethod(
 		return nil, nil
 	}
 
+	if method.IsVirtual || method.IsOverride || method.IsAbstract {
+		// Prefer a concrete matching override. Otherwise retain the
+		// virtual table's chain and invalid-declaration checks below.
+		if selected := e.virtualMethodSlot(dynamicClass, method, ctx); selected != nil && selected != method && selected.Owner != nil {
+			return selected.Owner, selected
+		}
+	}
+
 	sig := ident.Normalize(method.Name) + "_" + strconv.Itoa(len(method.Parameters))
 	var staticEntry *runtime.VirtualMethodEntry
 	if vmt := staticClass.GetVirtualMethodTable(); vmt != nil {
@@ -510,6 +578,11 @@ func (e *Evaluator) staticallyDispatchedMethod(
 		return resolveVirtualChain(staticClass, dynamicClass, staticEntry, sig)
 	}
 
+	// Unchecked calls use the declaration only to identify a virtual
+	// slot. Keep their existing dynamic lookup for nonvirtual methods.
+	if e.SemanticInfo() == nil {
+		return nil, nil
+	}
 	return staticClass, method
 }
 

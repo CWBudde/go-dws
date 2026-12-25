@@ -348,6 +348,9 @@ func (e *Evaluator) ExecuteUserFunction(
 	if err := e.InitializeResultVariable(fn, funcCtx, callbacks.DefaultValueGetter, callbacks.FunctionNameAlias); err != nil {
 		return nil, err
 	}
+	if e.SemanticInfo() == nil {
+		e.bindRoutineClasses(fn, funcCtx)
+	}
 
 	// Check preconditions before executing function body, including any the
 	// method inherits from an ancestor declaration.

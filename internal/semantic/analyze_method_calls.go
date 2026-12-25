@@ -457,6 +457,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 			return nil
 		}
 		methodType = overloads[0].Signature
+		a.bindMemberOverload(expr, classType, overloads[0], allCandidates)
 	default:
 		// Method not found - check helpers
 		a.addIdentifierCaseHint(expr.Method, a.declaredHelperCallName(objectType, methodName))

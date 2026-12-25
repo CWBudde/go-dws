@@ -471,6 +471,9 @@ func (e *Evaluator) selectOverload(className, methodName string, overloads []*as
 // dispatchClassMethodOverloaded dispatches an overloaded class method.
 // Self-contained: replaces e.oopEngine.CallMethod for CLASS overloads.
 func (e *Evaluator) dispatchClassMethodOverloaded(classMeta ClassMetaValue, classInfo runtime.IClassInfo, methodName string, args []Value, node ast.Node, ctx *ExecutionContext) Value {
+	if _, method := e.staticallyDispatchedMethod(classInfo, methodName, len(args), node, ctx); method != nil && method.IsClassMethod {
+		return e.executeClassMethodDirect(classMeta, method, args, node, ctx)
+	}
 	overloads := classInfo.GetClassMethodOverloads(methodName)
 	if len(overloads) == 0 {
 		return e.newError(node, "class method '%s' not found in '%s'", methodName, classInfo.GetName())

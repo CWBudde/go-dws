@@ -2625,6 +2625,25 @@ checks assignment, clearing, forwarding and swapping for ordinary
 variables, array and map elements, object and record fields and class
 variables. Each case checks when the final destructor runs.
 
+Forwarding through an override also exposed a missing argument on bare
+`inherited` calls. The receiver scope now supplies the invoked method
+and its parameter frame. This preserves writable references, argument
+order and changed default values across overrides. In unchecked calls,
+an override and its virtual ancestor occupy one slot when ranking
+overloads. `TestEngine_MethodVarInherited` exercises both checking modes,
+including an exception handler that shadows the parameter name.
+`TestEngine_MethodVarNonvirtual` rejects a nonvirtual parent.
+
+The static signature supplies omitted arguments for virtual calls,
+including calls through implicit `Self`. Unchecked calls retain the
+declared class on variables, parameters and function results. A fresh
+virtual method declared with `reintroduce` cannot borrow a hidden
+default. `TestEngine_MethodVarInheritedDefaults`,
+`TestEngine_MethodVarSelfDefaults` and
+`TestEngine_MethodVarReintroducedDefaults` cover these cases.
+`TestEngine_MethodVarVirtualSlot` checks that an overload with the same
+argument count and a different type cannot mask an override.
+
 Cleanup detaches slots before invoking user code. The last program or
 static reference releases after unit finalization. A destructor can
 populate a slot again, so the evaluator revisits it and reports recursive
