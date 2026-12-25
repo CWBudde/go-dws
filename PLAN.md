@@ -50,6 +50,9 @@ evaluator bug, pin the intended result first and use the corrected behavior for 
   verified paths. The evaluator and lowering use the analyzer's static
   overload bindings. See the [dispatch comparison](docs/history/progress-log-2026-12.md#2026-12-25--checked-programs-and-static-overloads-plan-13).
 - [ ] 1.4 Backend fixture runner.
+  - Run the applicable [operation controls](internal/testutil/equivalence/cases.go) from
+    10.8 against each backend. Keep these separate from upstream fixture scores and report
+    any unavailable host facilities explicitly.
   - Compile a category through a backend, run the result and score it like `cmd/fixture-report`,
     with per-backend expectation lookup (JS: `.jstxt`, then `.txt`; other backends: `.txt`).
   - Per-backend floors in CI, kept separate from the interpreter's `baselines.json`.
@@ -345,28 +348,31 @@ and [embedding guide](docs/guide/ffi.md).
 This phase covers the existing Go interpreter bridge in `pkg/wasm` and `npm/`. Group 3
 tracks generated WebAssembly separately.
 
-### Instance ownership and resource lifetime
+### Instance ownership and resource lifetime — ✅ DONE (2026-12-25)
 
 - [x] 9.1 **P0 · Validate program ownership.** Require the original handle from
   the compiling instance. Node tests check that invalid handles trigger neither
   filesystem writes nor output callbacks, even when two instances reuse an ID.
   [#490](https://github.com/CWBudde/go-dws/pull/490)
-- [ ] 9.2 **P1 · Preserve the default virtual filesystem.** Resolve the default platform
-  once per engine across `pkg/dwscript/dwscript.go`, `internal/interp/new.go` and
-  `internal/interp/contracts/platform_wasm.go`. In a Go-on-WASM test, write sample.txt through
-  `Engine.FS()`, check Exists, then read it from a script in two successive runs. A second
-  engine must have independent storage. Verify explicit JS filesystem installation and reset.
-- [ ] 9.3 **P2 · Release individual compiled programs.** Extend the handle lifecycle from 9.1
-  with an explicit release operation in Go, JS and `npm/typescript/index.d.ts`. After repeated
-  compile/release cycles, assert the live registry returns to its initial size. Reject stale
-  handles, keep other programs usable and test repeated release and whole-instance disposal.
+- [x] 9.2 **P1 · Preserve the default virtual filesystem.**
+  (2026-12-25, [#532](https://github.com/CWBudde/go-dws/pull/532)) — `TestEngine_DefaultWASMFileSystem` checks repeat reads
+  and isolation between engines. `smoke-fs.mjs` switches filesystems and
+  restores the original file using the same compiled program.
+- [x] 9.3 **P2 · Release individual compiled programs.**
+  (2026-12-25, [#533](https://github.com/CWBudde/go-dws/pull/533)) — `TestReleaseProgram` checks registry size, a surviving
+  program and disposal. `smoke-programs.mjs` verifies that `run` and
+  `release` enforce the same instance and handle identity rules.
 
 ### Startup, errors and callbacks
 
-- [ ] 9.4 **P2 · Allow initialization retries.** In `npm/loader.js`, clear failed runtime
-  initialization state. Simulate a rejected first instantiation followed by success without
-  the testing reset helper. Concurrent callers must share one attempt and receive the same
-  outcome. Verify a later call reuses the successful runtime.
+- [x] 9.7 **P1 · Restore the npm ES module entry point.**
+  (2026-12-25, [#534](https://github.com/CWBudde/go-dws/pull/534)) — `smoke-npm.mjs` loads a temporary package by name.
+  The default and named imports and CommonJS factory each compile,
+  run and release a program on the shared runtime.
+- [x] 9.4 **P2 · Allow initialization retries.**
+  (2026-12-25, [#535](https://github.com/CWBudde/go-dws/pull/535)) — `checkRuntimeRetry` checks shared attempts, a rejection,
+  a successful retry and reuse. `checkRunFailures` checks early exits
+  and startup errors from the Go runtime.
 - [ ] 9.5 **P2 · Align JavaScript errors and TypeScript declarations.** In `pkg/wasm/api.go`,
   `pkg/wasm/utils.go` and `npm/typescript/index.d.ts`, distinguish compile, runtime, argument
   and program-handle errors. Malformed source must retain CompileError through compile and
@@ -428,17 +434,15 @@ Node integration suite from 10.7 against that binary using the matching Go runti
   engine test from 9.2, `just wasm-smoke` and a Node suite for 9.1 and 9.3–9.6 using
   `build/wasm/smoke-fs.mjs` as a model. Keep the launch environment within Go's limit. Verify
   an intentionally failing assertion fails the job and no checked-in binary is overwritten.
-- [ ] 10.8 **P2 · Test equivalent operations together.** Add table-driven controls across
-  global functions and methods, direct and boxed values, scripts and units, public API and
-  CLI, and sequential executions. Reuse 5–9's cases and expected outcomes. Compare diagnostic
-  phase, output, mutated state and success status. Document intentional differences in flags
+- [x] 10.8 **P2 · Test equivalent operations together.**
+  (2026-12-25, [#539](https://github.com/CWBudde/go-dws/pull/539)) — `TestOperationEquivalence` checks 13 cases on both
+  paths, including partial output, file contents and repeat runs. The
+  [guide](docs/guide/error-messages.md#comparing-go-api-and-cli-results) explains flags
   and host facilities. Run the same applicable cases against future backends through 1.4.
-- [ ] 10.9 **P2 · Add bounded Go fuzz tests.** Seed lexer and printer cases from 7.3–7.10,
-  collection boundaries from 5.7, JSON numbers from 5.9 and generic nesting from 6.5.
-  Check termination, valid source ranges, successful reparse for supported formatting and
-  absence of host panics. Bound source size and expansion work, isolate potentially hanging
-  probes and avoid executing arbitrary generated scripts. Run each target with
-  `go test -run '^$' -fuzz '^FuzzName$' -fuzztime=30s ./path/to/package` and retain minimized
+- [x] 10.9 **P2 · Add bounded Go fuzz tests.**
+  (2026-12-25, [#540](https://github.com/CWBudde/go-dws/pull/540)) — Five [fuzz targets](CONTRIBUTING.md#bounded-fuzz-tests)
+  cover lexer ranges, formatting, collection bounds, JSON numbers and generic
+  expansion. Each passed a 30-second mutation run. Keep future minimized
   regressions as deterministic seeds.
 - [ ] 10.13 **P2 · Verify CLI expiration timing.** During 10.12 an in-scope
   report lost `FunctionsGlobalVars/inc_expire` once. The full report and ten
