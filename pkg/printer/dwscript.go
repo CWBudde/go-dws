@@ -234,11 +234,6 @@ func (p *Printer) printLambdaExpression(le *ast.LambdaExpression) {
 		p.requiredSpace()
 	}
 	if le.Body != nil {
-		if anonymous && p.opts.Style == StyleCompact {
-			p.write("begin ")
-			p.printBlockAfterBegin(le.Body)
-			return
-		}
 		p.printDWScript(le.Body)
 	}
 }
@@ -248,10 +243,6 @@ func (p *Printer) printLambdaExpression(le *ast.LambdaExpression) {
 
 func (p *Printer) printBlockStatement(bs *ast.BlockStatement) {
 	p.write("begin")
-	p.printBlockAfterBegin(bs)
-}
-
-func (p *Printer) printBlockAfterBegin(bs *ast.BlockStatement) {
 	p.newline()
 	p.incIndent()
 

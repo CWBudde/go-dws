@@ -2380,6 +2380,21 @@ An external variable's quoted name stays attached to the variable
 declaration, with the semicolon following the name. Direct printer output
 keeps that final semicolon for external variables and routines at EOF.
 
+## 2026-12-25 — Compact token separators (PLAN 7.10)
+
+Compact formatting turned `if i = 1 then PrintLn(i)` into
+`ifi = 1thenPrintLn(i)`. The parser stopped at the `t` after the digit.
+Two unary minus signs also became a single decrement token. The DWScript
+printer now keeps the space needed to separate those tokens when it drops
+other spaces and line breaks. `TestUnaryTokenSeparators` covers repeated
+signs across all three styles, which shared the same operator bug.
+
+`TestCompactTokenSeparators` reparses the output, prints it again and
+runs it. Cases include Unicode names, numeric bounds, strings, character
+codes, unary signs, compound operators and ranges. `TestFmtWrite` checks
+that two compact writes of the reported file succeed and the program
+prints `1`. The CLI still rejects changes to the token sequence.
+
 ## 2026-12-24 — Shared CLI integration binary (PLAN 10.1)
 
 [PR #493](https://github.com/CWBudde/go-dws/pull/493) removes 71 builds across
