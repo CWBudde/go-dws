@@ -2316,6 +2316,21 @@ decoded rune count are unchanged. The race suite, phase checks and vet passed.
 Both fixture runners retained the failing names from `9580f865`, with 1,793 of
 1,795 scored fixtures passing in scope.
 
+## 2026-12-25 — Compound type spans (PLAN 7.15)
+
+In `new TOuter.TInner()`, a Go visitor used to see a class name whose
+value was `TOuter.TInner` but whose source slice was only `TInner`.
+`TestParse_CompoundTypeSpans` checks the full slice through `Engine.Parse`
+and `ast.Inspect`. Errors for an unknown class still point to the last
+component. `TestTypeAnnotation_UnicodeEnd` checks the fallback for a
+synthesized type name. Adding the byte length of `TÉ` used to advance
+three columns. It now advances two columns and three bytes.
+`TestIdentifier_SynthesizedQualifiedEnd` covers an identifier built
+without an explicit end, where counting the full name from the start
+of the final token would extend past the name.
+An annotation that wraps an inline type, as in `function F: array  of TÉ`,
+used to end where its normalized name would. It now ends with that type.
+
 ## 2026-12-24 — Preserve formatter source text (PLAN 7.7)
 
 Before [PR #486](https://github.com/CWBudde/go-dws/pull/486), previews in

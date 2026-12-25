@@ -861,6 +861,14 @@ doubled apostrophe. The decoded value is `it's`. Use `Token.End()` for the
 source boundary. `Token.Length()` counts runes in the decoded value.
 `Engine.Parse` can still return a partial tree with a syntax error.
 
+For `new TOuter.TInner()`, the class name identifier spans
+`TOuter.TInner` (byte offsets 4 through 16, exclusive end 17).
+Use the **node** range to select the whole name. Individual tokens
+cover only their own spelling. If the class is unknown, the diagnostic
+still points to `TInner` at column 12. A type annotation such as `TÉ`
+occupies three UTF-8 bytes and two columns, including when a Go tool
+constructs the annotation without an explicit end position.
+
 The value of an expression include such as `{$I %LINE%}` does not appear in the
 source. Its slice is the whole directive, including both braces. The start offset
 is at the opening brace, while the start column is that of the directive name.
