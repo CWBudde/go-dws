@@ -1832,6 +1832,20 @@ The unused duplicate parameterless-call path was removed. The phase tests,
 race suite and changed-code lint passed. Both fixture runners
 retained all category totals and failing names.
 
+## 2026-12-25 — Shared class variables during calls (PLAN 5.10)
+
+`TestClassVariableWrites` reproduced lost writes in class and record getters
+and direct record class methods. After division by zero, an outer handler
+read 0 even though the getter had assigned 1. An explicit raise preserved 1.
+Nested calls also read stale values, and a setter parameter could replace
+the class variable of the same name when the setter returned.
+
+The evaluator now binds class variables to shared storage. Earlier writes
+remain visible through both failure paths. The tests check exception
+identity, exact division diagnostics, nested calls, inherited storage and
+record instance fields. Both fixture runners retained the same failing
+names and category totals.
+
 ## 2026-12-24 — Critical runtime fixes
 
 Five public engine regression tests in `pkg/dwscript` cover the phase 5 review cases.
