@@ -2248,6 +2248,18 @@ and seven Go examples passed on Go 1.26.8. The phase and full race tests,
 lint and vet passed. Both fixture runners retained the same failing names
 and 1,793 of 1,795 scored passes in scope.
 
+## Phase 9 WASM interpreter and npm
+
+| Item | Regression | PR |
+| --- | --- | --- |
+| [9.1](#2026-12-24--wasm-program-ownership-plan-91) | `smoke-programs.mjs` | [#490](https://github.com/CWBudde/go-dws/pull/490) |
+| 9.2 | `TestEngine_DefaultWASMFileSystem`, `smoke-fs.mjs` | [#532](https://github.com/CWBudde/go-dws/pull/532) |
+| 9.3 | `TestReleaseProgram`, `smoke-programs.mjs` | [#533](https://github.com/CWBudde/go-dws/pull/533) |
+| 9.7 | `smoke-npm.mjs` | [#534](https://github.com/CWBudde/go-dws/pull/534) |
+| 9.4 | `checkRuntimeRetry`, `checkRunFailures` | [#535](https://github.com/CWBudde/go-dws/pull/535) |
+| 9.5 | `TestWASMErrorContract`, `smoke-errors.mjs`, `api-types.test.ts` | [#536](https://github.com/CWBudde/go-dws/pull/536) |
+| 9.6 | `TestWASMInputCallback`, `TestHostInputExpression`, `smoke-input.mjs`, `api-types.test.ts` | [#537](https://github.com/CWBudde/go-dws/pull/537) |
+
 ## 2026-12-25 — WASM filesystem lifetime (PLAN 9.2)
 
 In `TestEngine_DefaultWASMFileSystem`, writing `sample.txt` worked, but

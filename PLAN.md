@@ -345,46 +345,10 @@ and [embedding guide](docs/guide/ffi.md).
 
 ## 9. WASM interpreter and npm
 
-This phase covers the existing Go interpreter bridge in `pkg/wasm` and `npm/`. Group 3
-tracks generated WebAssembly separately.
-
-### Instance ownership and resource lifetime — ✅ DONE (2026-12-25)
-
-- [x] 9.1 **P0 · Validate program ownership.** Require the original handle from
-  the compiling instance. Node tests check that invalid handles trigger neither
-  filesystem writes nor output callbacks, even when two instances reuse an ID.
-  [#490](https://github.com/CWBudde/go-dws/pull/490)
-- [x] 9.2 **P1 · Preserve the default virtual filesystem.**
-  (2026-12-25, [#532](https://github.com/CWBudde/go-dws/pull/532)) — `TestEngine_DefaultWASMFileSystem` checks repeat reads
-  and isolation between engines. `smoke-fs.mjs` switches filesystems and
-  restores the original file using the same compiled program.
-- [x] 9.3 **P2 · Release individual compiled programs.**
-  (2026-12-25, [#533](https://github.com/CWBudde/go-dws/pull/533)) — `TestReleaseProgram` checks registry size, a surviving
-  program and disposal. `smoke-programs.mjs` verifies that `run` and
-  `release` enforce the same instance and handle identity rules.
-
-### Startup, errors and callbacks — ✅ DONE (2026-12-25)
-
-- [x] 9.7 **P1 · Restore the npm ES module entry point.**
-  (2026-12-25, [#534](https://github.com/CWBudde/go-dws/pull/534)) — `smoke-npm.mjs` loads a temporary package by name.
-  The default and named imports and CommonJS factory each compile,
-  run and release a program on the shared runtime.
-- [x] 9.4 **P2 · Allow initialization retries.**
-  (2026-12-25, [#535](https://github.com/CWBudde/go-dws/pull/535)) — `checkRuntimeRetry` checks shared attempts, a rejection,
-  a successful retry and reuse. `checkRunFailures` checks early exits
-  and startup errors from the Go runtime.
-- [x] 9.5 **P2 · Align JavaScript errors and TypeScript declarations.**
-  (2026-12-25, [#536](https://github.com/CWBudde/go-dws/pull/536)) — `TestWASMErrorContract` and `smoke-errors.mjs`
-  check error identity, positions, partial output and listener exceptions.
-  `api-types.test.ts` checks narrowing for synchronous methods.
-- [x] 9.6 **P2 · Verify input callbacks end to end.**
-  (2026-12-25) — `TestWASMInputCallback` and `smoke-input.mjs` exercise
-  both registration paths through `ReadLine()`, including empty lines,
-  failure handling, rejected Promises and nested executions.
-
-Run `just wasm-test-unit` and the new Go-on-WASM engine tests. Build the current interpreter
-with `GOOS=js GOARCH=wasm go build -o /tmp/go-dws-review.wasm ./cmd/dwscript-wasm` and run the
-Node integration suite from 10.7 against that binary using the matching Go runtime glue.
+Completed 2026-12-25. [PR #537](https://github.com/CWBudde/go-dws/pull/537)
+closed 9.6 with synchronous input through the WASM interpreter bridge.
+See the [Phase 9 history](docs/history/progress-log-2026-12.md#phase-9-wasm-interpreter-and-npm)
+and [JavaScript API](docs/wasm/API.md). Group 3 tracks generated WebAssembly separately.
 
 ## 10. Regression tests and CI
 
