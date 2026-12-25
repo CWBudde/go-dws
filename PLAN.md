@@ -353,7 +353,7 @@ tracks generated WebAssembly separately.
   and isolation between engines. `smoke-fs.mjs` switches filesystems and
   restores the original file using the same compiled program.
 - [x] 9.3 **P2 · Release individual compiled programs.**
-  (2026-12-25) — `TestReleaseProgram` checks registry size, a surviving
+  (2026-12-25, [#533](https://github.com/CWBudde/go-dws/pull/533)) — `TestReleaseProgram` checks registry size, a surviving
   program and disposal. `smoke-programs.mjs` verifies that `run` and
   `release` enforce the same instance and handle identity rules.
 
