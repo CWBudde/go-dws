@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/cwbudde/go-dws/internal/genericname"
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
@@ -255,7 +256,7 @@ func (o *ObjectInstance) String() string {
 	if o.Class == nil {
 		return "<nil> instance"
 	}
-	return fmt.Sprintf("%s instance", o.Class.GetName())
+	return fmt.Sprintf("%s instance", genericname.Display(o.Class.GetName()))
 }
 
 // ============================================================================
@@ -297,7 +298,7 @@ func (c *classTypeProxy) Type() string {
 
 func (c *classTypeProxy) String() string {
 	if c.class != nil {
-		return fmt.Sprintf("class %s", c.class.GetName())
+		return fmt.Sprintf("class %s", genericname.Display(c.class.GetName()))
 	}
 	return "class <nil>"
 }

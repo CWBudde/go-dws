@@ -8,8 +8,9 @@ import (
 )
 
 // Parse decodes a JSON document into a Value, preserving object key insertion
-// order (unlike a map-based decode). Numbers that are whole and fit in an int64
-// become KindInt64; all others become KindNumber.
+// order (unlike a map-based decode). Integer literals that fit in an int64
+// become KindInt64. Other numbers become KindNumber or return an error if
+// conversion to float64 fails.
 func Parse(s string) (*Value, error) {
 	dec := json.NewDecoder(strings.NewReader(s))
 	dec.UseNumber()
@@ -47,7 +48,7 @@ func parseValue(dec *json.Decoder, tok json.Token) (*Value, error) {
 	case string:
 		return NewString(t), nil
 	case json.Number:
-		return numberFromJSON(t), nil
+		return numberFromJSON(t)
 	case bool:
 		return NewBoolean(t), nil
 	case nil:
@@ -109,13 +110,13 @@ func parseArray(dec *json.Decoder) (*Value, error) {
 	return arr, nil
 }
 
-func numberFromJSON(n json.Number) *Value {
+func numberFromJSON(n json.Number) (*Value, error) {
 	if i, err := n.Int64(); err == nil {
-		return NewInt64(i)
+		return NewInt64(i), nil
 	}
-	if f, err := n.Float64(); err == nil {
-		return NewNumber(f)
+	f, err := n.Float64()
+	if err != nil {
+		return nil, err
 	}
-	// Should be unreachable for tokens produced by encoding/json.
-	return NewString(n.String())
+	return NewNumber(f), nil
 }

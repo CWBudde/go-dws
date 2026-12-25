@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/cwbudde/go-dws/internal/genericname"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
@@ -51,7 +52,7 @@ func (r *RecordValue) String() string {
 
 	// Show type name if available
 	if r.RecordType != nil && r.RecordType.Name != "" {
-		sb.WriteString(r.RecordType.Name)
+		sb.WriteString(genericname.Display(r.RecordType.Name))
 		sb.WriteString("(")
 	} else {
 		sb.WriteString("record(")

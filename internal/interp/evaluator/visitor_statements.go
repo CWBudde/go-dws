@@ -176,8 +176,21 @@ func (e *Evaluator) VisitUnitDeclaration(node *ast.UnitDeclaration, ctx *Executi
 	return result
 }
 
-// VisitEmptyStatement performs no operation for explicit empty statements (a lone semicolon).
-func (e *Evaluator) VisitEmptyStatement(_ *ast.EmptyStatement, _ *ExecutionContext) Value {
+// VisitEmptyStatement binds lexical types at a compiler-generated template
+// declaration. Explicit empty statements have no effect.
+func (e *Evaluator) VisitEmptyStatement(node *ast.EmptyStatement, ctx *ExecutionContext) Value {
+	if node != nil && node.GenericCheck != nil {
+		for _, ref := range node.GenericCheck.UnitTypes {
+			if e.resolvedSemanticType(ref) == nil {
+				if typ, err := e.resolveTypeName(ref.Name, ctx); err == nil {
+					ctx.BindUnitType(ref, typ)
+				}
+			}
+		}
+		for _, name := range node.GenericCheck.UnitNames {
+			e.bindUnitAncestor(name, ctx)
+		}
+	}
 	return &runtime.NilValue{}
 }
 
@@ -950,16 +963,6 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 	return result
 }
 
-// caseLabelMatches promotes mixed numeric operands as for equality.
-// Keep exact integer comparisons and reference identity for other labels.
-func caseLabelMatches(selector, label Value) bool {
-	left, right := runtime.KindOf(selector), runtime.KindOf(label)
-	if left != right && isNumericKind(left) && isNumericKind(right) {
-		return variantComparisonFloat(selector) == variantComparisonFloat(label)
-	}
-	return ValuesEqual(selector, label)
-}
-
 // VisitCaseStatement evaluates a case statement (switch).
 func (e *Evaluator) VisitCaseStatement(node *ast.CaseStatement, ctx *ExecutionContext) Value {
 	// Evaluate the case expression
@@ -998,7 +1001,7 @@ func (e *Evaluator) VisitCaseStatement(node *ast.CaseStatement, ctx *ExecutionCo
 				}
 
 				// Check if values match
-				if caseLabelMatches(caseValue, branchValue) {
+				if runtime.ValuesEqual(caseValue, branchValue) {
 					// Execute this branch's statement
 					return e.Eval(branch.Statement, ctx)
 				}

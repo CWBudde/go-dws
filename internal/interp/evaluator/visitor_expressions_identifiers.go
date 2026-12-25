@@ -61,7 +61,7 @@ func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext)
 	if ident.Equal(node.Value, "ClassName") {
 		if self, hasSelf := ctx.Env().Get("Self"); !hasSelf || runtime.KindOf(self) != runtime.KindObject {
 			if _, classMeta, ok := currentClassMetaValue(ctx); ok {
-				return &runtime.StringValue{Value: classMeta.GetClassName()}
+				return classNameValue(classMeta.GetClassName())
 			}
 		}
 	}
@@ -203,7 +203,7 @@ func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext)
 			// Check for ClassName special identifier (case-insensitive)
 			if ident.Equal(node.Value, "ClassName") {
 				if objVal, ok := selfVal.(ObjectValue); ok {
-					return &runtime.StringValue{Value: objVal.ClassName()}
+					return classNameValue(objVal.ClassName())
 				}
 			}
 
@@ -262,7 +262,7 @@ func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext)
 	if _, classMetaVal, hasCurrentClass := currentClassMetaValue(ctx); hasCurrentClass {
 		// Check for ClassName identifier (case-insensitive)
 		if ident.Equal(node.Value, "ClassName") {
-			return &runtime.StringValue{Value: classMetaVal.GetClassName()}
+			return classNameValue(classMetaVal.GetClassName())
 		}
 
 		// Check for ClassType identifier (case-insensitive)

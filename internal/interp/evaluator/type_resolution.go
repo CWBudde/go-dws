@@ -76,6 +76,11 @@ func (e *Evaluator) ResolveTypeFromAnnotation(typeExpr ast.TypeExpression, ctx *
 	case *recordMetaAnnotation:
 		return node.meta, nil
 	case *ast.TypeAnnotation:
+		if node.UnitBound && ctx != nil {
+			if bound := ctx.UnitType(node); bound != nil {
+				return bound, nil
+			}
+		}
 		if node.InlineType != nil {
 			return e.ResolveTypeFromAnnotation(node.InlineType, ctx)
 		}
