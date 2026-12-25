@@ -54,10 +54,10 @@ evaluator bug, pin the intended result first and use the corrected behavior for 
   Six IR suites protect 126 passing executions and 13 matching frontend
   diagnostics by name. Shared operation tests report the unit and file
   gaps independently of fixture scores.
-- [ ] 1.5 Structured control flow for JS and WebAssembly: a shared pass that leaves SSA (phi
-  nodes become variable copies) and recovers `if`, loops, `break`/`continue` and `try` regions
-  from the CFG (relooper or stackifier), with a fallback for irreducible flow. Golden tests on
-  the lowered fixtures from 1.3. LLVM consumes the SSA CFG directly and does not need it.
+- [x] 1.5 Structured control flow for JS and WebAssembly.
+  (2026-12-25) — [The shared pass](docs/decisions/compiler-backends.md#structured-control-flow)
+  structures all 166 lowered fixtures, schedules parallel copies, handles
+  unwind paths and dispatches irreducible functions. LLVM keeps the original SSA.
 
 ## 2. JavaScript backend
 

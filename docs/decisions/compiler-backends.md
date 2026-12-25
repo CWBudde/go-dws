@@ -4,6 +4,7 @@
 builder, verifier and text dump. [`internal/lower`](../../internal/lower/)
 lowers the first subset of checked programs. The
 [fixture runner](../../cmd/backend-report/) can execute scalar SSA.
+[`internal/structure`](../../internal/structure/) recovers structured control flow.
 [`PLAN.md`](../../PLAN.md) tracks the three code generators.
 
 ## Context
@@ -197,6 +198,44 @@ typed builtin calls. The largest gaps are non-scalar types, routine forms
 such as forward or external declarations, classes, additional builtins,
 methods and records. Verification checks the IR structure. Execution
 scores require a backend and its runtime.
+
+## Structured control flow
+
+JavaScript and WebAssembly emitters call `structure.Build(m)`. It
+verifies the input before building a tree and leaves the original SSA
+module available to LLVM. Each function keeps its signature and declares
+one local per source definition plus any temporary needed to schedule
+copies. Use pointer identity for declarations. The tree borrows the
+module's instructions and values, so keep the input immutable.
+
+The pass schedules the incoming phi copies on the chosen edge. A swap
+uses a temporary of the destination type. A copy reads its source and
+writes its destination immediately. Preserve the order of copies, calls,
+retains and releases. An exception raised by an instruction can skip the
+remainder of that block.
+
+After removing edges to dominators, the remaining graph determines the
+forward order. Natural back edges become labeled `continue` statements.
+A labeled `break` exits a loop or skips to a forward join. Adjacent arms
+can fall through. A large continuation follows the conditional to keep
+flat sequences of guards shallow. If a cycle survives edge removal, the
+function gets a dispatcher with case zero as its entry. Each `Next`
+immediately transfers to the selected case.
+
+A `Try` protects its body and binds its exception variable on unwind.
+Its handler runs outside that protection. A region can cover separate
+parts of a graph, so several protected sequences can transfer to the
+same handler. Both catch and finally regions take this exceptional edge.
+Normal cleanup and rethrow instructions are explicit. Emitting an
+additional native finally for a cleanup handler would run it twice.
+
+Inspect the [structured dumps](../../internal/structure/testdata/) and
+exercise the pass with the following commands.
+
+```sh
+go test -count=1 -run 'TestBuild|TestPlanCopies' ./internal/structure
+go test -count=1 -run 'TestDump|TestLoweredCorpus' ./internal/structure
+```
 
 ## Running backend fixtures
 

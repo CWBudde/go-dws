@@ -2348,6 +2348,24 @@ Comparing Variant conversions also exposed a pre-existing AST evaluator
 panic when the payload of an explicitly cast Variant is uninitialized.
 Track the evaluator correction separately under PLAN 5.11.
 
+## 2026-12-25 — Structured control flow (PLAN 1.5)
+
+Added [`structure.Build`](../../internal/structure/) for JavaScript and
+WebAssembly. It verifies and preserves the SSA module, converts phis to
+typed copies on each incoming edge, recovers conditionals, loops and
+protected bodies, and uses a dispatcher for irreducible functions.
+The [control-flow notes](../decisions/compiler-backends.md#structured-control-flow)
+describe the contract for emitters.
+
+All 166 lowered programs produced deterministic structured output without
+dispatch. Three [goldens](../../internal/structure/testdata/) cover nested
+loops, early transfers and short-circuit evaluation. Synthetic graphs
+exercise unwind, shared handlers, parallel swaps and irreducible cycles.
+The path tests compare recorded effects and transfers for up to 16
+probe calls per execution. An extended run checked 3,932,160 paths on
+12,288 generated graphs. Flat lists of 20,000 exit guards, shared hits
+and case arms stayed shallow after moving large arms below the branch.
+
 ## 2026-12-24 — Expression grouping in formatted code (PLAN 7.8)
 
 [PR #487](https://github.com/CWBudde/go-dws/pull/487) keeps the parsed spelling
