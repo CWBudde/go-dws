@@ -62,6 +62,9 @@ function $nativeJSON(line, column, s) {
     });
   } catch (e) {
     if (!(e instanceof SyntaxError)) throw e;
+    // Report the text and position in the script's document. The decoded
+    // text contains renamed keys.
+    try { JSON.parse(s); } catch (original) { e = original; }
     throw new $ScriptError("JSON parse error: " + e.message, line, column);
   }
 }

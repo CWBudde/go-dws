@@ -243,5 +243,11 @@ assert.equal(parse("   "), undefined);
 for (const text of ["{","1e9999","[1e9999]","true trailing"]) {
   assert.throws(() => parse(text), e => e instanceof $ScriptError && e.line === 3 && e.column === 7);
 }
+// Diagnostics quote the script's document, not the keys renamed to keep order.
+for (const text of ['{"name":}', '{"a long name":1,"b":2,}', '{"\\x":1}']) {
+  let want;
+  try { JSON.parse(text); } catch (e) { want = "JSON parse error: " + e.message; }
+  assert.throws(() => parse(text), e => e instanceof $ScriptError && e.message === want);
+}
 `)
 }
