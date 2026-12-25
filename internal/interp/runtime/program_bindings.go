@@ -1,6 +1,10 @@
 package runtime
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/cwbudde/go-dws/pkg/ident"
+)
 
 type staticField struct {
 	fields map[string]Value
@@ -20,7 +24,7 @@ func (ctx *ExecutionContext) staticBindings() *staticBindings {
 }
 
 // OwnStaticField tracks one declared class or record variable for this run.
-// Unit declarations can precede BeginProgramBindings.
+// Unit declarations can precede the main program.
 func (ctx *ExecutionContext) OwnStaticField(fields map[string]Value, name string) {
 	if ctx.refCountManager == nil {
 		return
@@ -36,26 +40,48 @@ func (ctx *ExecutionContext) OwnStaticField(fields map[string]Value, name string
 
 type detachedSlot struct{ old, empty Value }
 
+type scriptSlot struct {
+	env  *Environment
+	name string
+}
+
 type programBindings struct {
-	env      *Environment
-	detached map[string]detachedSlot
-	names    []string
+	detached map[scriptSlot]detachedSlot
+	scopes   []*Environment
 	finished bool
 }
 
-// BeginProgramBindings records only variables declared by this program.
-// Host bindings and call frames (including cloned contexts) are not owned.
-func (ctx *ExecutionContext) BeginProgramBindings() {
-	ctx.program = &programBindings{env: ctx.env}
+// TrackProgramScope keeps declared variables alive through unit finalization.
+// Register public and private unit scopes in dependency order, then main.
+// Imported aliases and host bindings are borrowed, even in those scopes.
+func (ctx *ExecutionContext) TrackProgramScope(env *Environment) {
+	if ctx.program == nil {
+		ctx.program = &programBindings{}
+	}
+	ctx.program.scopes = append(ctx.program.scopes, env)
 }
 
-// DefineVariable defines a script variable and remembers program slots in
-// declaration order. A slot initially containing nil can later own an object.
+// DefineVariable retains a script-owned binding. Its lifetime ends with
+// this scope, or after unit finalization for a program variable. Track
+// initially empty slots too, since an assignment can populate them later.
 func (ctx *ExecutionContext) DefineVariable(name string, value Value) {
-	ctx.env.Define(name, value)
-	if b := ctx.program; b != nil && ctx.env == b.env {
-		b.names = append(b.names, name)
+	env, mgr := ctx.env, ctx.refCountManager
+	if mgr == nil {
+		env.Define(name, value)
+		return
 	}
+	if HasManagedStorage(value) {
+		mgr.IncrementRef(value)
+	}
+	// An unchecked redeclaration can reuse an existing owned slot. An
+	// exposed alias with the same spelling is only shadowed.
+	if old, ok := env.store.Get(name); ok && ident.Contains(env.owned, name) {
+		env.Define(name, value)
+		mgr.DecrementRef(old)
+		return
+	}
+	env.Define(name, value)
+	env.owned = append(env.owned, name)
 }
 
 // RetainHostObject keeps an object alive until the host invokes the returned
@@ -144,7 +170,7 @@ func clearedStorage(value Value) Value {
 func (ctx *ExecutionContext) ReleaseProgramBindings() error {
 	b := ctx.program
 	if b == nil {
-		if ctx.staticFields == nil {
+		if (ctx.staticFields == nil || len(ctx.staticFields.slots) == 0) && ctx.exceptionState().pending.owned == nil {
 			return nil
 		}
 		b = &programBindings{}
@@ -156,9 +182,6 @@ func (ctx *ExecutionContext) finalizeProgram(b *programBindings, host *ObjectIns
 	// Nested host releases participate in this pass. They must not restart
 	// the depth counter or expose detached values during a destructor.
 	ctx.program = nil
-	pending := ctx.Exception()
-	ctx.SetException(nil)
-	defer ctx.SetException(pending)
 	if host != nil {
 		ctx.refCountManager.ReleaseObject(host)
 	}
@@ -169,9 +192,7 @@ func (ctx *ExecutionContext) finalizeProgram(b *programBindings, host *ObjectIns
 		b.finished = true
 		ctx.program = b
 	} else {
-		if err == nil {
-			ctx.releaseEmptyStorage(b)
-		}
+		ctx.releaseEmptyStorage(b)
 		b.restore()
 		if ctx.staticFields != nil {
 			ctx.staticFields.slots = nil
@@ -181,14 +202,16 @@ func (ctx *ExecutionContext) finalizeProgram(b *programBindings, host *ObjectIns
 }
 
 // releaseEmptyStorage balances the remaining containers after the last
-// program or host release. They no longer contain objects or run user code.
+// program or host release. Any objects were detached by releaseGenerations.
 func (ctx *ExecutionContext) releaseEmptyStorage(b *programBindings) {
 	if ctx.refCountManager == nil {
 		return
 	}
-	for _, name := range b.names {
-		value, _ := b.env.GetLocal(name)
-		ctx.refCountManager.DecrementRef(value)
+	for _, env := range b.scopes {
+		for _, name := range env.owned {
+			value, _ := env.GetLocal(name)
+			ctx.refCountManager.DecrementRef(value)
+		}
 	}
 	if ctx.staticFields != nil {
 		for _, slot := range ctx.staticFields.slots {
@@ -204,9 +227,16 @@ func (ctx *ExecutionContext) releaseGenerations(b *programBindings) error {
 	// Only another generation of references installed by destructors
 	// counts towards the limit. A program can have any number of slots.
 	limit := ctx.callStack.MaxDepth()
-	depth := 0
-	for {
-		released := b.releasePass(ctx.refCountManager)
+	state := ctx.exceptionState()
+	defer func() { state.aborting = false }()
+	for depth := 0; ; {
+		// After the last permitted replacement, check for another one
+		// without running any user code. A settled chain is a success.
+		state.aborting = depth > limit
+		released := ctx.releaseException(&state.pending)
+		if b.releasePass(ctx.refCountManager) {
+			released = true
+		}
 		if ctx.staticFields != nil && ctx.staticFields.releasePass(ctx.refCountManager) {
 			released = true
 		}
@@ -215,7 +245,7 @@ func (ctx *ExecutionContext) releaseGenerations(b *programBindings) error {
 			if m.releaseCycles() {
 				// A destructor can temporarily retain a descendant. Revisiting
 				// the shrinking graph is not another generation of references.
-				if !released && m.fields.next == before {
+				if !released && m.fields.next == before && !state.aborting {
 					continue
 				}
 				released = true
@@ -224,7 +254,8 @@ func (ctx *ExecutionContext) releaseGenerations(b *programBindings) error {
 		if !released {
 			return nil
 		}
-		if depth >= limit {
+		if state.aborting {
+			ctx.SetException(nil)
 			return fmt.Errorf("maximal recursion exceeded (%d) during program finalization", limit)
 		}
 		depth++
@@ -235,17 +266,20 @@ func (ctx *ExecutionContext) releaseGenerations(b *programBindings) error {
 // cannot release it twice, and re-read each slot before detaching it.
 func (b *programBindings) releasePass(mgr RefCountManager) bool {
 	released := false
-	for i := len(b.names) - 1; i >= 0; i-- {
-		name := b.names[i]
-		old, _ := b.env.GetLocal(name)
-		if empty := teardownReplacement(old); empty != nil {
-			b.env.Define(name, mgr.IncrementRef(empty))
-			if b.detached == nil {
-				b.detached = make(map[string]detachedSlot)
+	for i := len(b.scopes) - 1; i >= 0; i-- {
+		env := b.scopes[i]
+		for j := len(env.owned) - 1; j >= 0; j-- {
+			name := env.owned[j]
+			old, _ := env.GetLocal(name)
+			if empty := teardownReplacement(old); empty != nil {
+				env.Define(name, mgr.IncrementRef(empty))
+				if b.detached == nil {
+					b.detached = make(map[scriptSlot]detachedSlot)
+				}
+				b.detached[scriptSlot{env, name}] = detachedSlot{old, empty}
+				mgr.DecrementRef(old)
+				released = true
 			}
-			b.detached[name] = detachedSlot{old, empty}
-			mgr.DecrementRef(old)
-			released = true
 		}
 	}
 	return released
@@ -255,10 +289,13 @@ func (b *programBindings) releasePass(mgr RefCountManager) bool {
 // non-owning values only after every destructor ran, preserving explicit
 // assignments made by destructors (including an explicit nil).
 func (b *programBindings) restore() {
-	for name, slot := range b.detached {
-		if current, _ := b.env.GetLocal(name); current == slot.empty {
-			b.env.Define(name, slot.old)
+	for key, slot := range b.detached {
+		if current, _ := key.env.GetLocal(key.name); current == slot.empty {
+			key.env.Define(key.name, slot.old)
 		}
+	}
+	for _, env := range b.scopes {
+		env.owned = nil
 	}
 }
 

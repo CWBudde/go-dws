@@ -389,17 +389,31 @@ func (e *Evaluator) SetVar(ctx *ExecutionContext, name string, value Value) bool
 
 // Eval evaluates an AST node using the visitor pattern.
 func (e *Evaluator) Eval(node ast.Node, ctx *ExecutionContext) Value {
-	// Only unwind nodes already evaluating when the write failed. Handlers,
-	// finally blocks and finalizers entered later must still be able to run.
-	if ctx == nil || ctx.OutputFailure() != nil {
+	if ctx == nil {
 		return e.evalNode(node, ctx)
 	}
+	// Unwind only evaluations already active when a failure occurred.
+	// Handlers and cleanup code can make further host calls.
+	previousException, previousWrite := ctx.Exception(), ctx.OutputFailure()
 	result := e.evalNode(node, ctx)
 	// A routine can return nil with a pending exception, and automatic
 	// destructors discard return values. Propagate the original error through
 	// those boundaries so callers stop before evaluating sibling expressions.
-	if failure := ctx.OutputFailure(); failure != nil && !failure.Handled {
+	if failure := ctx.OutputFailure(); previousWrite == nil && failure != nil && !failure.Handled {
 		return failure.ScriptError
+	}
+	// A failed host call leaves EHost pending and returns a nil placeholder.
+	// Expression consumers use ErrorValue to stop before evaluating siblings.
+	// Statements unwind via the original exception so handlers see the same
+	// object and the program reports its message and stack exactly once.
+	exc, ok := ctx.Exception().(*runtime.ExceptionValue)
+	if ok && exc != nil && exc != previousException && !exc.UserRaised && ident.Equal(exc.Type(), "EHost") {
+		switch node.(type) {
+		case ast.Expression:
+			return &runtime.ErrorValue{Message: exc.Message}
+		case ast.Statement:
+			return e.nilValue()
+		}
 	}
 	return result
 }
@@ -625,30 +639,4 @@ func (e *Evaluator) wrapObjectAsException(obj Value, pos *lexer.Position, ctx *E
 	}
 
 	return runtime.NewExceptionFromObject(objInst, message, pos, ctx.CallStack())
-}
-
-// cleanupInterfaceReferences releases all interface and object references when a scope ends.
-// Self-contained: no longer delegates to ExceptionManager.
-func (e *Evaluator) cleanupInterfaceReferences(env *runtime.Environment) {
-	if env == nil || e.engineState.RefCountManager == nil {
-		return
-	}
-
-	// Iterate through all variables in the environment
-	env.Range(func(name string, value Value) bool {
-		// Skip ReferenceValue entries (like function name aliases)
-		if _, isRef := value.(ReferenceAccessor); isRef {
-			return true // continue
-		}
-
-		// Skip "Result" variable during function cleanup.
-		// Result is the return value and will be managed by the caller.
-		// Releasing it here would cause premature destructor calls.
-		if ident.Equal(name, "Result") {
-			return true // continue (skip)
-		}
-
-		e.releaseValueForBinding(value)
-		return true // continue
-	})
 }

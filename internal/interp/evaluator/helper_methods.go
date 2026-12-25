@@ -541,8 +541,6 @@ func (e *Evaluator) CallASTHelperMethod(
 	// Create the receiver scope over the declaration environment.
 	ctx.PushEnvWithParent(ctx.UnitEnv(method.Body))
 	defer ctx.PopEnv()
-	scope := newBindingScope()
-	defer scope.cleanup(e, ctx.Env())
 
 	// Class helpers on a record instance receive the record's metatype.
 	if method.IsClassMethod {
@@ -553,21 +551,21 @@ func (e *Evaluator) CallASTHelperMethod(
 		}
 	}
 	if !method.IsStatic {
-		scope.defineExposed(ctx, "Self", selfValue)
+		ctx.Env().Define("Self", selfValue)
 	}
-	scope.defineExposed(ctx, "__CurrentHelperMethod__", &runtime.StringValue{Value: method.Name.Value})
-	scope.defineExposed(ctx, "__CurrentHelperName__", &runtime.StringValue{Value: helper.GetName()})
+	ctx.Env().Define("__CurrentHelperMethod__", &runtime.StringValue{Value: method.Name.Value})
+	ctx.Env().Define("__CurrentHelperName__", &runtime.StringValue{Value: helper.GetName()})
 	if method.IsHelper && len(method.Parameters) > 0 {
-		scope.defineExposed(ctx, method.Parameters[0].Name.Value, selfValue)
+		ctx.Env().Define(method.Parameters[0].Name.Value, selfValue)
 	}
 
 	if record, ok := selfValue.(*runtime.RecordTypeValue); ok {
-		e.bindRecordMetaMembers(record, ctx, scope)
+		e.bindRecordMetaMembers(record, ctx)
 	}
 
 	// Bind helper class vars and consts from entire inheritance chain.
 	// Walk from root parent to current helper so child helpers override parents.
-	e.bindHelperChainVarsConsts(helper, ctx, scope)
+	e.bindHelperChainVarsConsts(helper, ctx)
 
 	// Bind method parameters
 	for idx, param := range method.Parameters {
@@ -578,7 +576,7 @@ func (e *Evaluator) CallASTHelperMethod(
 		if method.IsHelper {
 			argIdx--
 		}
-		scope.defineOwned(e, ctx, param.Name.Value, args[argIdx])
+		ctx.DefineVariable(param.Name.Value, args[argIdx])
 	}
 
 	// For functions, initialize the Result variable
@@ -588,22 +586,22 @@ func (e *Evaluator) CallASTHelperMethod(
 			return e.newError(node, "failed to resolve return type: %v", err)
 		}
 		defaultVal := e.GetDefaultValue(returnType, ctx)
-		scope.defineOwned(e, ctx, "Result", defaultVal)
+		ctx.DefineVariable("Result", defaultVal)
 		// Also define method name as alias for Result (Pascal convention)
 		if !helperResultAliasWouldShadowTarget(selfValue, method.Name.Value) {
-			scope.defineExposed(ctx, method.Name.Value, defaultVal)
+			ctx.Env().Define(method.Name.Value, e.newResultAlias(ctx.Env()))
 		}
 	}
 
 	// Execute method body
 	result := e.Eval(method.Body, ctx)
-	if failure := finishRoutine(result, ctx, ctx); failure != nil {
+	if failure := finishRoutine(result, ctx); failure != nil {
 		return failure
 	}
 
 	// Extract return value
 	if method.ReturnType != nil {
-		returnValue := e.extractReturnValue(method.Name.Value, ctx)
+		returnValue := e.extractReturnValue(ctx)
 		return e.scopedResult(returnValue, ctx)
 	}
 
@@ -613,7 +611,7 @@ func (e *Evaluator) CallASTHelperMethod(
 
 // bindHelperChainVarsConsts binds class vars and consts from the helper inheritance chain.
 // Walks from root to current helper so child definitions override parents.
-func (e *Evaluator) bindHelperChainVarsConsts(helper HelperInfo, ctx *ExecutionContext, scope *bindingScope) {
+func (e *Evaluator) bindHelperChainVarsConsts(helper HelperInfo, ctx *ExecutionContext) {
 	if helper == nil {
 		return
 	}
@@ -648,37 +646,20 @@ func (e *Evaluator) bindHelperChainVarsConsts(helper HelperInfo, ctx *ExecutionC
 				classVars[varName] = v
 				return nil
 			}
-			scope.defineExposed(ctx, name, runtime.NewReferenceValue(name, getter, setter))
+			ctx.Env().Define(name, runtime.NewReferenceValue(name, getter, setter))
 		}
 		for name, value := range h.GetClassConsts() {
-			scope.defineExposed(ctx, name, value)
+			ctx.Env().Define(name, value)
 		}
 	}
 }
 
-// extractReturnValue extracts the return value from a function's environment.
-// Checks Result first, then method name alias (Pascal convention).
-func (e *Evaluator) extractReturnValue(methodName string, ctx *ExecutionContext) Value {
-	// Check Result variable first
-	if resultVal, ok := ctx.Env().Get("Result"); ok {
-		if runtime.KindOf(resultVal) != runtime.KindNil {
-			return resultVal
-		}
+// extractReturnValue reads the single owned result. Method names are
+// writable aliases and never supply a second return slot.
+func (e *Evaluator) extractReturnValue(ctx *ExecutionContext) Value {
+	if value, ok := ctx.Env().GetLocal("Result"); ok {
+		return value
 	}
-
-	// Check method name alias
-	if methodNameVal, ok := ctx.Env().Get(methodName); ok {
-		if runtime.KindOf(methodNameVal) != runtime.KindNil {
-			return methodNameVal
-		}
-	}
-
-	// Fallback to Result even if NIL
-	if resultVal, ok := ctx.Env().Get("Result"); ok {
-		return resultVal
-	}
-
-	// Final fallback
 	return e.nilValue()
 }
 
@@ -869,14 +850,12 @@ func (e *Evaluator) evalHelperRecordExpressionRead(
 
 	ctx.PushEnv()
 	defer ctx.PopEnv()
-	scope := newBindingScope()
-	defer scope.cleanup(e, ctx.Env())
 
-	scope.defineExposed(ctx, "Self", recVal)
+	ctx.Env().Define("Self", recVal)
 	if !propInfo.IsClassProperty {
-		e.bindRecordMethodFields(recVal, ctx, scope)
+		e.bindRecordMethodFields(recVal, ctx)
 	}
-	e.bindRecordMethodClassState(recVal, ctx, scope)
+	e.bindRecordMethodClassState(recVal, ctx)
 
 	return e.Eval(exprNode, ctx)
 }
@@ -897,15 +876,13 @@ func (e *Evaluator) evalHelperRecordExpressionWrite(
 
 	ctx.PushEnv()
 	defer ctx.PopEnv()
-	scope := newBindingScope()
-	defer scope.cleanup(e, ctx.Env())
 
-	scope.defineExposed(ctx, "Self", recVal)
+	ctx.Env().Define("Self", recVal)
 	if !propInfo.IsClassProperty {
-		e.bindRecordMethodFields(recVal, ctx, scope)
+		e.bindRecordMethodFields(recVal, ctx)
 	}
-	e.bindRecordMethodClassState(recVal, ctx, scope)
-	scope.defineOwned(e, ctx, "Value", value)
+	e.bindRecordMethodClassState(recVal, ctx)
+	ctx.DefineVariable("Value", value)
 
 	if result := e.Eval(stmt, ctx); isError(result) {
 		return result

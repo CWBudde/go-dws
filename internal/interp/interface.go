@@ -117,7 +117,6 @@ func interfaceIsCompatible(source *InterfaceInfo, target *InterfaceInfo) bool {
 
 // runDestructorForRefCount runs last-release cleanup on the shared execution context.
 func (i *Interpreter) runDestructorForRefCount(obj *ObjectInstance) {
-	defer i.suspendOutputException()()
 	i.evaluatorInstance.RunAutomaticDestructor(obj, i.ctx)
 }
 

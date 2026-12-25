@@ -935,14 +935,34 @@ func (e *Evaluator) RunAutomaticDestructor(obj *runtime.ObjectInstance, ctx *Exe
 	if obj == nil || obj.Destroyed || obj.DestroyCallDepth > 0 {
 		return
 	}
+	defer ctx.SuspendException()()
 	flow := ctx.ControlFlow()
 	pending := flow.Kind()
 	flow.Clear()
-	defer flow.Restore(pending)
+	defer func() {
+		if ctx.Exception() == nil {
+			flow.Restore(pending)
+		} else {
+			flow.Clear()
+		}
+	}()
 
 	var method *runtime.MethodMetadata
 	if obj.Class != nil {
 		method = obj.Class.LookupMethod("Destroy")
+	}
+	// The built-in destructor has no body. It must not consume a script
+	// stack frame when releasing the overflow exception itself.
+	if root := e.typeSystem.LookupClass("TObject"); root != nil && method == root.LookupMethod("Destroy") {
+		method = nil
+	}
+	if ctx.CleanupAborted() {
+		method = nil
+	}
+	if method != nil && ctx.ExceptionCleanupOverflow() {
+		e.runObjectDestructor(obj, nil, nil, ctx, false)
+		e.raiseRecursionExceeded(ctx)
+		return
 	}
 	result := e.runObjectDestructor(obj, method, nil, ctx, false)
 	if isError(result) && ctx.Exception() == nil {

@@ -1261,3 +1261,51 @@ func TestBuildBytecodeProgram_RejectsRecoveredDependency(t *testing.T) {
 		t.Fatalf("expected malformed literal in dependency, got program %v, error %v", program, err)
 	}
 }
+
+func TestRun_FinalizationErrors(t *testing.T) {
+	dir := t.TempDir()
+	for name, src := range map[string]string{
+		"ULoad": "unit ULoad; interface implementation type TBox=class destructor Destroy;override;begin PrintLn('drop') end;end; var x:=new TBox; var z:=0; var bad:=1 div z; initialization PrintLn('never'); end.",
+		"ULast": "unit ULast; interface implementation type EBad=class(Exception) constructor Create;begin Message:='unit failed' end; destructor Destroy;override;begin PrintLn('drop');raise Exception.Create('secondary') end;end; finalization raise EBad.Create; end.",
+		"ULife": "unit ULife; interface implementation finalization PrintLn('finalizing'); end.",
+		"UBad":  "unit UBad; interface implementation finalization raise Exception.Create('unit failed'); end.",
+		"UInit": "unit UInit; interface implementation type EBox=class(Exception) constructor Create;begin Message:='init failed' end; destructor Destroy;override;begin PrintLn('drop') end;end; initialization raise EBox.Create; end.",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name+".pas"), []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const bad = `type TBad=class destructor Destroy;override;begin PrintLn('drop');raise Exception.Create('cleanup') end; end; var x:=new TBad; raise Exception.Create('primary');`
+	const recursive = `type EAgain=class(Exception) destructor Destroy;override; end; destructor EAgain.Destroy;begin PrintLn('drop');raise EAgain.Create('again') end;raise EAgain.Create('first');`
+	for _, tc := range []struct {
+		name, source, mode, want, reject string
+		drops                            int
+	}{
+		{"plain", "uses ULife;" + bad, "plain", "Runtime Error: User defined exception: cleanup", "primary", 1},
+		{"envelope", "uses ULife;" + bad, "envelope", "Errors >>>>\nRuntime Error: User defined exception: cleanup", "primary", 1},
+		{"pretty", "uses ULife;" + bad, "pretty", "cleanup", "primary", 1},
+		{"unit throws", "uses UBad; PrintLn('main');", "plain", "unit failed", "Warning:", 0},
+		{"unit supersedes program", "uses UBad; raise Exception.Create('program failed');", "pretty", "unit failed", "program failed", 0},
+		{"secondary failure", "uses ULast; PrintLn('main');", "pretty", "unit failed", "secondary", 1},
+		{"init envelope", "uses UInit; PrintLn('never');", "envelope", "Result >>>>\ndrop\n", "never", 1},
+		{"import envelope", "uses ULoad; PrintLn('never');", "envelope", "Result >>>>\ndrop\n", "never", 1},
+		{"init throws", "uses UInit; PrintLn('never');", "plain", "init failed", "never", 1},
+		{"recursive", recursive, "plain", "recursion exceeded", "again", 9},
+		{"recursive with units", "uses ULife;" + recursive, "plain", "recursion exceeded", "again", 9},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, err := captureRun(t, tc.source, nil, func() {
+				unitSearchPaths = []string{dir}
+				maxRecursion = 8
+				if tc.mode == "envelope" {
+					testEnvelope = true
+				} else {
+					diagnosticsMode = tc.mode
+				}
+			})
+			if err == nil || !strings.Contains(out, tc.want) || strings.Contains(out, tc.reject) || strings.Count(out, "drop\n") != tc.drops {
+				t.Fatalf("error %v, got %q; want %q and %d drops", err, out, tc.want, tc.drops)
+			}
+		})
+	}
+}

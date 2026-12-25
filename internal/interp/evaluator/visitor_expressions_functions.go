@@ -808,25 +808,16 @@ func (e *Evaluator) prepareArgsForParameters(
 // wrapLazyArg creates a thunk for lazy parameters.
 // Reuses existing thunks to avoid self-recursive wrapping.
 func (e *Evaluator) wrapLazyArg(arg ast.Expression, ctx *ExecutionContext, eval func(ast.Expression) Value) Value {
-	capturedArg := arg
-	evaluate := func(contextual bool) runtime.Value {
-		if identArg, ok := capturedArg.(*ast.Identifier); ok {
-			if valRaw, ok := e.identifierSlot(identArg, ctx).get(); ok {
-				if lazyVal, ok := valRaw.(LazyEvaluator); ok {
-					if contextual {
-						return forceLazyArgument(lazyVal, ctx)
-					}
-					return lazyVal.Evaluate()
+	return runtime.NewLazyThunk(arg, func() runtime.Value {
+		if id, ok := arg.(*ast.Identifier); ok {
+			if v, ok := e.identifierSlot(id, ctx).get(); ok {
+				if lazy, ok := v.(LazyEvaluator); ok {
+					return lazy.Evaluate()
 				}
 			}
 		}
-		return eval(capturedArg)
-	}
-	return &capturedLazyArgument{
-		LazyThunk:      runtime.NewLazyThunk(capturedArg, func() runtime.Value { return evaluate(false) }),
-		captured:       ctx,
-		contextualEval: func() Value { return evaluate(true) },
-	}
+		return eval(arg)
+	})
 }
 
 // callExternalFunction prepares runtime arguments for an external Go function,

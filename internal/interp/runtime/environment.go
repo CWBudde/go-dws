@@ -27,6 +27,10 @@ type Environment struct {
 	// outer references the enclosing (parent) environment for nested scopes
 	outer       *Environment
 	privateUnit string
+
+	// Only script declarations own their slots. Self, function aliases
+	// and exposed fields are borrowed and are never registered here.
+	owned []string
 }
 
 type classVarSlot struct {

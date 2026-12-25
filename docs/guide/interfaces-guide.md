@@ -681,8 +681,17 @@ reclaims the backing memory independently.
   dynamic or associative array keep the same slots alive.
 - A discarded call or constructor result lasts through the current
   statement. A loop releases temporaries from its condition on each test.
-- At program exit the interpreter runs unit finalizers, releases program
-  variables in reverse declaration order, then releases static fields.
+- When a routine returns or raises, it releases its own variables and
+  value arguments in reverse declaration order. A successful call keeps
+  its result alive for the caller. A failed call releases the result
+  along with the other locals. A write through a `var` argument survives.
+- An exception has its own reference until the handler finishes, even
+  during a `finally` block or a call to `Destroy`. A destructor that
+  raises replaces the pending exception or interrupts an early exit.
+  The handler's locals can still read `ExceptObject` as they go away.
+- At program exit the interpreter runs unit finalizers, then releases
+  main variables, private and public unit variables and static fields.
+  Each scope releases variables in reverse declaration order.
   A destructor can assign a new reference to a slot already visited.
   The interpreter preserves the shape of array and record slots and
   revisits them after a write. Repeatedly creating new references during
@@ -694,6 +703,12 @@ reclaims the backing memory independently.
   The interpreter checks for cycles after releasing script bindings.
   A host reference keeps the reachable objects alive until the host
   releases it. Clear a link explicitly to release a cycle earlier.
+
+If initialization fails, only units that finished initializing run their
+finalizers. An exception in one finalizer leaves the others free to run.
+The engine and CLI report the first finalizer failure. Output produced
+before the failure and during cleanup is available through the usual
+output writer, including in the CLI test envelope.
 
 ### Polymorphic Collections
 

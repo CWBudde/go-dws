@@ -8,11 +8,11 @@ import (
 )
 
 // bindRecordMetaMembers makes bare class members share the canonical storage.
-func (e *Evaluator) bindRecordMetaMembers(record *runtime.RecordTypeValue, ctx *ExecutionContext, scope *bindingScope) {
-	scope.defineExposed(ctx, "__CurrentRecord__", record)
+func (e *Evaluator) bindRecordMetaMembers(record *runtime.RecordTypeValue, ctx *ExecutionContext) {
+	ctx.Env().Define("__CurrentRecord__", record)
 	ctx.Env().BindClassVars(record.ClassVars, record.Metadata)
 	for name, value := range record.Constants {
-		scope.defineExposed(ctx, name, value)
+		ctx.Env().Define(name, value)
 	}
 }
 
@@ -151,14 +151,12 @@ func (e *Evaluator) compoundRecordMetaProperty(record *runtime.RecordTypeValue, 
 func (e *Evaluator) evalRecordMetaPropertyExpression(record *runtime.RecordTypeValue, read ast.Expression, write ast.Statement, value Value, ctx *ExecutionContext) Value {
 	ctx.PushEnv()
 	defer ctx.PopEnv()
-	scope := newBindingScope()
-	defer scope.cleanup(e, ctx.Env())
-	scope.defineExposed(ctx, "Self", record)
-	e.bindRecordMetaMembers(record, ctx, scope)
+	ctx.Env().Define("Self", record)
+	e.bindRecordMetaMembers(record, ctx)
 	if read != nil {
 		return e.Eval(read, ctx)
 	}
-	scope.defineOwned(e, ctx, "Value", value)
+	ctx.DefineVariable("Value", value)
 	if result := e.Eval(write, ctx); isError(result) {
 		return result
 	}

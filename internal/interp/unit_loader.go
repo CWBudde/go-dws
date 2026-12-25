@@ -1,6 +1,7 @@
 package interp
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/cwbudde/go-dws/internal/genericname"
@@ -108,7 +109,8 @@ func (i *Interpreter) ListLoadedUnits() []string {
 
 // InitializeUnits executes initialization blocks for all loaded units in dependency order.
 // Units with no dependencies are initialized first, followed by units that depend on them.
-// Each unit is initialized exactly once, even if this method is called multiple times.
+// Each unit initializes at most once per run. A failure finalizes previously
+// initialized units and releases the pending exception and script storage.
 //
 // This should be called after all units are loaded but before the main program executes.
 //
@@ -123,7 +125,12 @@ func (i *Interpreter) ListLoadedUnits() []string {
 //	  1. Unit A initialized
 //	  2. Unit B initialized
 //	  3. Unit C initialized
-func (i *Interpreter) InitializeUnits() error {
+func (i *Interpreter) InitializeUnits() (initErr error) {
+	defer func() {
+		if initErr != nil {
+			initErr = errors.Join(initErr, i.FinalizeUnits())
+		}
+	}()
 	if i.unitRegistry() == nil {
 		// No units to initialize
 		return nil
@@ -148,21 +155,8 @@ func (i *Interpreter) InitializeUnits() error {
 			return fmt.Errorf("unit '%s' not found in registry", unitName)
 		}
 
-		// Execute the initialization section if it exists
-		if unit.InitializationSection != nil {
-			// Evaluate the initialization block
-			i.typeSystem.RegisterNodeUnit(unit.InitializationSection, unit.Name)
-			result := i.Eval(unit.InitializationSection)
-
-			// Check if initialization raised an exception
-			if i.exceptionValue() != nil {
-				return fmt.Errorf("exception in initialization of unit '%s': %v", unitName, i.exceptionValue())
-			}
-
-			// Check for errors (though Eval typically returns error values, not Go errors)
-			if errVal, ok := result.(*ErrorValue); ok {
-				return fmt.Errorf("error initializing unit '%s': %s", unitName, errVal.Message)
-			}
+		if err := i.runUnitSection(unit, unit.InitializationSection, "initialization"); err != nil {
+			return err
 		}
 
 		// Mark as initialized
@@ -172,7 +166,7 @@ func (i *Interpreter) InitializeUnits() error {
 	return nil
 }
 
-// FinalizeUnits executes finalization blocks for all loaded units in reverse dependency order.
+// FinalizeUnits executes finalization blocks for initialized units in reverse dependency order.
 // Units are finalized in the opposite order of initialization (LIFO - Last In, First Out).
 // This ensures that units are cleaned up in the reverse order they were set up.
 //
@@ -187,12 +181,16 @@ func (i *Interpreter) InitializeUnits() error {
 //
 //	If initialization order was [A, B, C], finalization order is [C, B, A]
 func (i *Interpreter) FinalizeUnits() (finalErr error) {
-	defer i.suspendOutputException()()
+	pending := i.exceptionValue()
 	defer func() {
 		if err := i.ctx.ReleaseProgramBindings(); err != nil && finalErr == nil {
 			finalErr = err
 		}
+		if exc := i.exceptionValue(); exc != nil && exc != pending && finalErr == nil {
+			finalErr = errors.New(exc.UnhandledMessage())
+		}
 	}()
+	defer i.ctx.SuspendException()()
 	if i.unitRegistry() == nil {
 		// No units to finalize
 		return nil
@@ -207,12 +205,10 @@ func (i *Interpreter) FinalizeUnits() (finalErr error) {
 
 	var firstError error
 
-	// A failed write may have interrupted initialization partway through.
-	initializedOnly := i.ctx.OutputFailure() != nil
 	// Finalize in reverse order (LIFO)
 	for idx := len(order) - 1; idx >= 0; idx-- {
 		unitName := order[idx]
-		if initializedOnly && !i.initializedUnits()[unitName] {
+		if !i.initializedUnits()[unitName] {
 			continue
 		}
 
@@ -223,30 +219,44 @@ func (i *Interpreter) FinalizeUnits() (finalErr error) {
 			continue
 		}
 
-		// Execute the finalization section if it exists
+		delete(i.initializedUnits(), unitName)
 		if unit.FinalizationSection != nil {
-			// Evaluate the finalization block
-			i.typeSystem.RegisterNodeUnit(unit.FinalizationSection, unit.Name)
-			result := i.Eval(unit.FinalizationSection)
-
-			// Capture errors but continue finalizing other units
-			if i.exceptionValue() != nil {
-				if firstError == nil {
-					firstError = fmt.Errorf("exception in finalization of unit '%s': %v", unitName, i.exceptionValue())
-				}
-				// Clear the exception to allow other finalizations to proceed
-				i.clearException()
-			}
-
-			if errVal, ok := result.(*ErrorValue); ok {
-				if firstError == nil {
-					firstError = fmt.Errorf("error finalizing unit '%s': %s", unitName, errVal.Message)
-				}
+			if err := i.finalizeUnit(unit); err != nil && firstError == nil {
+				firstError = err
 			}
 		}
 	}
 
 	return firstError
+}
+
+// Each unit section has its own control-flow boundary. The evaluator
+// handles its statements, including an Exit local to this section.
+func (i *Interpreter) runUnitSection(unit *units.Unit, block *ast.BlockStatement, phase string) error {
+	if block == nil {
+		return nil
+	}
+	flow := i.ctx.ControlFlow()
+	defer flow.Restore(flow.Kind())
+	flow.Clear()
+	i.typeSystem.RegisterNodeUnit(block, unit.Name)
+	result := i.Eval(block)
+	if exc := i.exceptionValue(); exc != nil {
+		return fmt.Errorf("exception in %s of unit '%s': %s", phase, unit.Name, exc.UnhandledMessage())
+	}
+	if isError(result) {
+		return fmt.Errorf("error in %s of unit '%s': %s", phase, unit.Name, result.String())
+	}
+	return nil
+}
+
+// A destructor can itself raise while releasing an earlier unit's error.
+// Isolate each finalizer so subsequent units always get to run.
+func (i *Interpreter) finalizeUnit(unit *units.Unit) error {
+	defer i.ctx.SuspendException()()
+	err := i.runUnitSection(unit, unit.FinalizationSection, "finalization")
+	i.clearException()
+	return err
 }
 
 // ImportUnitSymbols imports exported symbols from a unit into the current environment.
@@ -265,7 +275,12 @@ func (i *Interpreter) FinalizeUnits() (finalErr error) {
 //	  Add(3, 5)  // Can call without "MathUtils." prefix
 //
 // Returns an error if the unit is not properly loaded or if symbol extraction fails.
-func (i *Interpreter) ImportUnitSymbols(unit *units.Unit) error {
+func (i *Interpreter) ImportUnitSymbols(unit *units.Unit) (importErr error) {
+	defer func() {
+		if importErr != nil {
+			importErr = errors.Join(importErr, i.ctx.ReleaseProgramBindings())
+		}
+	}()
 	if unit == nil {
 		return fmt.Errorf("cannot import symbols from nil unit")
 	}
@@ -311,11 +326,8 @@ func (i *Interpreter) importUnitDeclarations(unit *units.Unit) error {
 			continue
 		}
 
-		i.importUnitStatement(unit, stmt)
-
-		// Check for errors during symbol import
-		if i.exceptionValue() != nil {
-			return fmt.Errorf("exception while importing symbols from unit '%s': %v", unit.Name, i.exceptionValue())
+		if err := i.importUnitStatement(unit, stmt); err != nil {
+			return err
 		}
 	}
 
@@ -330,6 +342,7 @@ func (i *Interpreter) importUnitDeclarations(unit *units.Unit) error {
 			env := runtime.NewUnitEnvironment(i.Env(), unit.Name)
 			defer shareUnitSpecializations(env)
 			i.SetEnvironment(env)
+			i.ctx.TrackProgramScope(env)
 			for _, block := range []*ast.BlockStatement{unit.InitializationSection, unit.FinalizationSection} {
 				if block != nil {
 					i.ctx.BindUnitEnv(block, env)
@@ -347,11 +360,8 @@ func (i *Interpreter) importUnitDeclarations(unit *units.Unit) error {
 				continue
 			}
 
-			i.importUnitStatement(unit, stmt)
-
-			// Check for errors
-			if i.exceptionValue() != nil {
-				return fmt.Errorf("exception while importing implementations from unit '%s': %v", unit.Name, i.exceptionValue())
+			if err := i.importUnitStatement(unit, stmt); err != nil {
+				return err
 			}
 		}
 	}
@@ -370,7 +380,7 @@ func shareUnitSpecializations(env *runtime.Environment) {
 	})
 }
 
-func (i *Interpreter) importUnitStatement(unit *units.Unit, stmt ast.Statement) {
+func (i *Interpreter) importUnitStatement(unit *units.Unit, stmt ast.Statement) error {
 	if anchor, ok := stmt.(*ast.EmptyStatement); ok && anchor.GenericCheck != nil {
 		bind := func(body *ast.BlockStatement) {
 			i.typeSystem.RegisterUnitMethod(body, unit.Name)
@@ -390,10 +400,17 @@ func (i *Interpreter) importUnitStatement(unit *units.Unit, stmt ast.Statement) 
 		if fn.Name != nil {
 			i.typeSystem.RegisterFunctionWithUnitOrReplace(unit.Name, fn.Name.Value, fn)
 		}
-		return
+		return nil
 	}
 
-	_ = i.Eval(stmt)
+	result := i.Eval(stmt)
+	if exc := i.exceptionValue(); exc != nil {
+		return fmt.Errorf("exception while importing symbols from unit '%s': %s", unit.Name, exc.UnhandledMessage())
+	}
+	if isError(result) {
+		return fmt.Errorf("error importing symbols from unit '%s': %s", unit.Name, result.String())
+	}
+	return nil
 }
 
 // ResolveQualifiedFunction resolves a qualified function identifier (UnitName.FunctionName)

@@ -113,13 +113,10 @@ func (e *Evaluator) executeLambdaDirect(
 			len(lambda.Parameters), len(args))
 	}
 
-	lambdaEnv := runtime.NewEnclosedEnvironment(closureEnv)
 	lambdaCtx := ctx.Clone()
-	lambdaCtx.SetEnv(lambdaEnv)
+	lambdaEnv := lambdaCtx.PushEnvWithParent(closureEnv)
 	unitName, _ := e.typeSystem.NodeUnit(lambda)
 	lambdaCtx.SetCurrentUnit(unitName)
-	scope := newBindingScope()
-	defer scope.cleanup(e, lambdaEnv)
 
 	if lambdaCtx.GetCallStack().WillOverflow() {
 		return e.raiseRecursionExceeded(ctx)
@@ -129,6 +126,7 @@ func (e *Evaluator) executeLambdaDirect(
 		return e.newError(node, "%s", err.Error())
 	}
 	defer lambdaCtx.GetCallStack().Pop()
+	defer lambdaCtx.PopEnv()
 
 	for idx, param := range lambda.Parameters {
 		arg := args[idx]
@@ -138,7 +136,7 @@ func (e *Evaluator) executeLambdaDirect(
 				arg = converted
 			}
 		}
-		scope.defineOwned(e, lambdaCtx, param.Name.Value, arg)
+		lambdaCtx.DefineVariable(param.Name.Value, arg)
 	}
 
 	var inferredReturnType types.Type
@@ -160,11 +158,11 @@ func (e *Evaluator) executeLambdaDirect(
 		} else if inferredReturnType != nil {
 			resultValue = e.GetDefaultValue(inferredReturnType, ctx)
 		}
-		scope.defineOwned(e, lambdaCtx, "Result", resultValue)
+		lambdaCtx.DefineVariable("Result", resultValue)
 	}
 
 	bodyResult := e.Eval(lambda.Body, lambdaCtx)
-	if failure := finishRoutine(bodyResult, lambdaCtx, ctx); failure != nil {
+	if failure := finishRoutine(bodyResult, lambdaCtx); failure != nil {
 		return failure
 	}
 
