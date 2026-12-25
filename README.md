@@ -71,6 +71,9 @@ go build -o bin/dwscript ./cmd/dwscript
 
 ### Option 3: Use as a Go Library
 
+The module requires Go 1.24.0 or later. The preferred toolchain in
+[`go.mod`](go.mod) is `go1.24.7`.
+
 ```bash
 # Add to your Go project
 go get github.com/cwbudde/go-dws/pkg/dwscript
@@ -342,8 +345,24 @@ func main() {
 By default, the engine prints to stdout and leaves `Result.Output` empty.
 Use `WithOutput(nil)` to capture text for each run, as above. Passing a
 `*bytes.Buffer` appends to the buffer and returns only the current run's
-text. See [output handling](docs/guide/ffi.md#output-from-separate-evaluations)
-and the [pkg/dwscript](https://pkg.go.dev/github.com/cwbudde/go-dws/pkg/dwscript) package documentation.
+text, including partial output on execution errors. The default AST
+interpreter reports [failed writes](docs/guide/ffi.md#failed-writes) even
+when the script handles the exception.
+
+The Go API does not emit execution traces. You can omit the deprecated
+[`WithTrace` option](docs/guide/ffi.md#execution-tracing). The CLI's
+`--trace` flag operates independently.
+
+Register Go functions and methods before compiling or evaluating scripts.
+The default type checker validates calls against their Go signatures.
+Before executing a type-checked program, `Run` checks that the engine
+has compatible bindings. Try `go run ./examples/ffi` to see
+[checked calls and error handling](examples/ffi/).
+
+With the AST interpreter, goroutines can share a [configured engine](docs/guide/ffi.md#sharing-a-configured-engine).
+Use a distinct program for each concurrent `Run`, or serialize access to a
+shared program. Protect shared host state and writers, including buffers.
+Call script callbacks synchronously during the host call.
 
 For scripts that import units, configure their directories with
 `dwscript.New(dwscript.WithUnitSearchPaths("./scripts", "./lib"))`. Compilation
@@ -384,7 +403,10 @@ engine, err := dwscript.New(dwscript.WithPlatform(myPlatform))
 `myPlatform` implements `platform.Platform` (`FS`, `Console`, `Now`, `Sleep`)
 from `pkg/platform`; `pkg/platform/native` is the native implementation and
 `pkg/platform/wasm` the WASM one. `engine.FS()` returns the filesystem in
-force, defaulting to the build's platform rather than nil.
+force, defaulting to the build's platform. Date and time functions read
+the platform clock. [`Sleep`](docs/guide/date-time.md#host-clocks-and-delays)
+forwards positive delays to the platform and raises a script error if the
+duration is too large.
 
 Under WASM a host can also install a JavaScript-backed filesystem at runtime
 through `init({fs})` or `setFileSystem()`, which routes to the same seam.
@@ -652,7 +674,7 @@ go-dws includes a complete implementation of DWScript's object-oriented programm
 
 - **External Classes**: Declare classes implemented in Go runtime
 - **External Interfaces**: Interface to external Go code
-- **FFI Preparation**: Foundation for Foreign Function Interface support
+- **[Foreign Function Interface](docs/guide/ffi.md)**: Call registered Go functions and methods from scripts
 
 For detailed documentation on OOP features, see:
 

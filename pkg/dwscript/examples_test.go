@@ -74,9 +74,9 @@ func Example_withOutput() {
 	// Captured!
 }
 
-// Example_typeChecking demonstrates type checking behavior.
+// Example_typeChecking demonstrates the default type checking behavior.
 func Example_typeChecking() {
-	engine, err := dwscript.New(dwscript.WithTypeCheck(true))
+	engine, err := dwscript.New()
 	if err != nil {
 		log.Fatal(err)
 	}

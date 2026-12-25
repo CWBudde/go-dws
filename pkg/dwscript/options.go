@@ -45,7 +45,10 @@ type Options struct {
 	MaxRecursionDepth int
 	CompileMode       CompileMode
 	TypeCheck         bool
-	Trace             bool
+	// Trace records the value supplied by [WithTrace].
+	//
+	// Deprecated: Neither execution mode uses this field.
+	Trace bool
 	// DWScriptCompatibility applies upstream restrictions during compilation.
 	DWScriptCompatibility bool
 }
@@ -110,11 +113,13 @@ func WithOutput(w io.Writer) Option {
 	}
 }
 
-// WithTrace enables or disables execution tracing.
+// WithTrace sets [Options.Trace] for compatibility with existing options.
+// Neither the AST interpreter nor the bytecode VM emits execution traces
+// through [Engine.Run] or [Engine.Eval]. Both settings leave standard
+// streams, the script output writer and [Result.Output] unchanged.
 //
-// Example:
-//
-//	engine, err := dwscript.New(dwscript.WithTrace(true))
+// Deprecated: The Go API does not support execution tracing. Omit this
+// option unless another [Option] reads [Options.Trace].
 func WithTrace(enabled bool) Option {
 	return func(opts *Options) error {
 		opts.Trace = enabled
