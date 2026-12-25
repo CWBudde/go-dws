@@ -141,6 +141,8 @@ requiring a second Go toolchain.
    startup objects and the system linker. The result is a native executable
    with the Go runtime linked in. It still uses system libraries. The caller
    owns all build directories and can inspect the IR on a failed link.
+   Temporary files of the Go and Clang processes stay there too, so removing
+   the directory also cleans up after a canceled build.
 
 The [CI job](../../.github/workflows/test-llvm.yaml) installs Clang 18 and
 the system build tools on Ubuntu 24.04. A developer with Go and Clang on
