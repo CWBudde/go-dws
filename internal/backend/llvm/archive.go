@@ -1,0 +1,80 @@
+// Package llvm links DWScript programs with their native Go runtime.
+package llvm
+
+import (
+	"context"
+	"embed"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/cwbudde/go-dws/internal/backend/llvm/toolchain"
+	identcore "github.com/cwbudde/go-dws/internal/identcore"
+)
+
+// Only the runtime sources shipped with this compiler are built. Never
+// discover or build packages from the script's working directory.
+//
+//go:embed rt/*.go bridge/*.go
+var sources embed.FS
+
+// BuildRuntime compiles the embedded runtime into a reusable native archive.
+// The caller owns dir, including the archive and all build sources.
+func BuildRuntime(ctx context.Context, dir string) (*toolchain.Archive, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if dir == "" {
+		return nil, os.ErrInvalid
+	}
+	root, err := os.MkdirTemp(dir, "dws-runtime-*")
+	if err != nil {
+		return nil, err
+	}
+	if err := extractModule(root); err != nil {
+		return nil, err
+	}
+	base := filepath.Join(root, "internal", "backend", "llvm")
+	for _, pkg := range []string{"rt", "bridge"} {
+		if err := extract(base, pkg); err != nil {
+			return nil, err
+		}
+	}
+	return toolchain.BuildRuntime(ctx, dir, filepath.Join(base, "bridge"))
+}
+
+// Built-in exception names use the same identifier comparison as pkg/ident.
+func extractModule(root string) error {
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module github.com/cwbudde/go-dws\n\ngo 1.24.0\n"), 0600); err != nil {
+		return err
+	}
+	dir := filepath.Join(root, "pkg", "ident")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "equal.go"), []byte(identcore.Source), 0600)
+}
+
+func extract(base, pkg string) error {
+	dst := filepath.Join(base, pkg)
+	if err := os.MkdirAll(dst, 0700); err != nil {
+		return err
+	}
+	entries, err := sources.ReadDir(pkg)
+	if err != nil {
+		return err
+	}
+	for _, file := range entries {
+		if strings.HasSuffix(file.Name(), "_test.go") {
+			continue
+		}
+		data, err := sources.ReadFile(pkg + "/" + file.Name())
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dst, file.Name()), data, 0600); err != nil {
+			return err
+		}
+	}
+	return nil
+}
