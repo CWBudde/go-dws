@@ -1312,7 +1312,14 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 - `Length(s)` - String length
 - `Copy(s, start, count)` - Substring
 - `Concat(s1, s2, ...)` - Concatenation
-- `Pos(substr, s)` - Find position
+- `Pos(substr, s)` and `Pos(substr, s, offset)` return the first match
+  at or after the one-based starting position, or 0 for no match. Positions
+  count [Unicode code points](../decisions/string-encoding.md), just like
+  `Copy`. Both `Pos('b', 'äbc')` and `Pos('b', 'äbc', 1)` return 2, so
+  `Copy('äbc', Pos('b', 'äbc'), 1)` returns `'b'`. A supplementary character
+  such as `😀` also occupies one position.
+  An empty search string returns 1 for a nonempty source only when the
+  offset is omitted. Otherwise an empty search string returns 0.
 - `Insert(source, s, pos)` - Insert string
 - `Delete(var s, pos, count)` - Delete substring
 - `UpperCase(s)` - Convert to uppercase
