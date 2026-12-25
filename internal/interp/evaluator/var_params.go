@@ -177,11 +177,10 @@ func (e *Evaluator) evaluateLValueIndex(target *ast.IndexExpression, ctx *Execut
 		return currentVal, assignFunc, nil
 	}
 
-	indexInt, ok := indexVal.(*runtime.IntegerValue)
+	index, ok := integerOrEnumOrdinal(indexVal)
 	if !ok {
 		return nil, nil, fmt.Errorf("index must be Integer, got %s", indexVal.Type())
 	}
-	index := int(indexInt.Value)
 
 	// Get the array
 	arr, ok := arrVal.(*runtime.ArrayValue)
@@ -200,18 +199,18 @@ func (e *Evaluator) evaluateLValueIndex(target *ast.IndexExpression, ctx *Execut
 		lowBound := *arr.ArrayType.LowBound
 		highBound := *arr.ArrayType.HighBound
 
-		if index < lowBound || index > highBound {
+		if index < int64(lowBound) || index > int64(highBound) {
 			return nil, nil, fmt.Errorf("array index out of bounds: %d (bounds are %d..%d)", index, lowBound, highBound)
 		}
 
-		physicalIndex = index - lowBound
+		physicalIndex = int(index) - lowBound
 	} else {
 		// Dynamic array: zero-based indexing
-		if index < 0 || index >= len(arr.Elements) {
+		if index < 0 || index >= int64(len(arr.Elements)) {
 			return nil, nil, fmt.Errorf("array index out of bounds: %d (array length is %d)", index, len(arr.Elements))
 		}
 
-		physicalIndex = index
+		physicalIndex = int(index)
 	}
 
 	// Check physical bounds

@@ -71,7 +71,7 @@ func (e *Evaluator) captureOverloadArrayArgument(arg ast.Expression, ctx *Execut
 		value := e.indexResolvedValue(container, node, ctx)
 		return value, nil, true, argumentEvaluationError(value, ctx)
 	}
-	index, err := e.evaluateOverloadArrayIndex(node.Index, ctx)
+	index, err := e.evaluateOverloadArrayIndex(node, ctx)
 	if err != nil {
 		return nil, nil, true, err
 	}
@@ -151,7 +151,7 @@ func (e *Evaluator) captureOverloadArrayContainer(expr ast.Expression, ctx *Exec
 	assoc, associative := derefAssociative(container)
 	if !associative {
 		if array, ok := container.(*runtime.ArrayValue); ok {
-			index, err := e.evaluateOverloadArrayIndex(node.Index, ctx)
+			index, err := e.evaluateOverloadArrayIndex(node, ctx)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -204,12 +204,12 @@ func (e *Evaluator) captureOverloadArrayContainer(expr ast.Expression, ctx *Exec
 	return value, bind, argumentEvaluationError(value, ctx)
 }
 
-func (e *Evaluator) evaluateOverloadArrayIndex(expr ast.Expression, ctx *ExecutionContext) (int, error) {
-	value := e.Eval(expr, ctx)
+func (e *Evaluator) evaluateOverloadArrayIndex(node *ast.IndexExpression, ctx *ExecutionContext) (int, error) {
+	value := e.Eval(node.Index, ctx)
 	if err := argumentEvaluationError(value, ctx); err != nil {
 		return 0, err
 	}
-	index, ok := e.ExtractIndexWithVariantCast(value, ctx)
+	index, ok := e.ExtractIndexWithVariantCast(value, node.End(), ctx)
 	if !ok {
 		if err := argumentEvaluationError(value, ctx); err != nil {
 			return 0, err

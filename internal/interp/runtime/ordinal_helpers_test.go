@@ -8,7 +8,7 @@ import (
 )
 
 func TestNewEnumValue(t *testing.T) {
-	enumType := types.NewEnumType("TEven", map[string]int{
+	enumType := types.NewEnumType("TEven", map[string]int64{
 		"Zero": 0,
 		"Two":  2,
 		"Four": 4,
@@ -30,7 +30,7 @@ func TestNewEnumValue(t *testing.T) {
 }
 
 func TestEnumValueIndex(t *testing.T) {
-	enumType := types.NewEnumType("TEven", map[string]int{
+	enumType := types.NewEnumType("TEven", map[string]int64{
 		"Zero": 0,
 		"Two":  2,
 		"Four": 4,
@@ -66,7 +66,7 @@ func TestEnumValueIndex(t *testing.T) {
 }
 
 func TestRebuildOrdinalValue(t *testing.T) {
-	enumType := types.NewEnumType("TEven", map[string]int{
+	enumType := types.NewEnumType("TEven", map[string]int64{
 		"Zero": 0,
 		"Two":  2,
 		"Four": 4,
@@ -79,6 +79,18 @@ func TestRebuildOrdinalValue(t *testing.T) {
 		return enumType, nil
 	}
 
+	t.Run("wide flag", func(t *testing.T) {
+		const wide = 1 << 62
+		flags := types.NewScopedEnumType("T", map[string]int64{"F62": wide}, []string{"F62"}, true)
+		val, err := RebuildOrdinalValue(&EnumValue{TypeName: "T", EnumType: flags}, wide, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := val.(*EnumValue); got.OrdinalValue != wide || got.ValueName != "F62" {
+			t.Fatalf("unexpected flag value: %+v", got)
+		}
+	})
+
 	t.Run("enum ordinal outside 32-bit storage", func(t *testing.T) {
 		const wide = 1<<32 + 2
 		val, err := RebuildOrdinalValue(&EnumValue{TypeName: "TEven"}, wide, resolver)
@@ -88,7 +100,7 @@ func TestRebuildOrdinalValue(t *testing.T) {
 			}
 			return
 		}
-		if err != nil || int64(val.(*EnumValue).OrdinalValue) != wide {
+		if err != nil || val.(*EnumValue).OrdinalValue != wide {
 			t.Fatalf("rebuilding wide enum ordinal got %v, %v", val, err)
 		}
 	})

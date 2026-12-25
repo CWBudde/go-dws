@@ -1,6 +1,7 @@
 package interp
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -894,6 +895,119 @@ func TestFlagsEnumDeclaration(t *testing.T) {
 			_, output := testEvalWithOutput(tt.input)
 			if output != tt.expect {
 				t.Errorf("expected %q, got %q", tt.expect, output)
+			}
+		})
+	}
+}
+
+// Exercise declarations without semantic metadata, including the evaluator's
+// support for explicit powers of two in unchecked scripts.
+func TestFlagsEnumRuntimeOrdinals(t *testing.T) {
+	names := make([]string, 64)
+	for i := range names {
+		names[i] = fmt.Sprintf("F%d", i)
+	}
+	for _, tc := range []struct {
+		name, input, output, failure string
+	}{
+		{
+			name:   "ordinary enum",
+			input:  "type T = (A = 4, B); PrintLn(B);",
+			output: "5\n",
+		},
+		{
+			name: "implicit flags",
+			input: "type T = flags (" + strings.Join(names[:63], ",") + `);
+				PrintLn(T.F31);
+				PrintLn(Ord(T.F32));
+				PrintLn(T.F62.Value);
+				PrintLn(High(T));
+				PrintLn(T.F32 or T.F62);`,
+			output: "2147483648\n4294967296\n4611686018427387904\n4611686018427387904\n4611686022722355200\n",
+		},
+		{
+			name:   "explicit flag",
+			input:  "type T = flags (F32 = 4294967296, F33); PrintLn(T.F32); PrintLn(T.F33);",
+			output: "4294967296\n8589934592\n",
+		},
+		{
+			name: "wide range",
+			input: `type T = flags (F0, F32 = 4294967296, F62 = 4611686018427387904);
+				var s : set of T := [T.F0..T.F62];
+				PrintLn(T.F32 in s);
+				Exclude(s, T.F32);
+				for var flag in s do PrintLn(flag.Name);`,
+			output: "True\nF0\nF62\n",
+		},
+		{
+			name: "array index",
+			input: `type T = flags (F32 = 4294967296);
+				var a: array[0..1] of Integer;
+				a[0] := 12;
+				try a[T.F32] := 42; except on E: Exception do PrintLn('caught'); end;
+				PrintLn(a[0]);`,
+			output: "caught\n12\n",
+		},
+		{
+			name: "JSON index",
+			input: `type T = flags (F32 = 4294967296);
+				var a := JSON.Parse('[12]');
+				PrintLn(JSON.Stringify(a[T.F32]));
+				PrintLn(a.ElementName(T.F32));
+				PrintLn(JSON.ParseIntegerArray('[null]', T.F32)[0]);`,
+			output: "null\n\n4294967296\n",
+		},
+		{
+			name: "JSON swap second index",
+			input: `type T = flags (F32 = 4294967296);
+				var a := JSON.Parse('[12]');
+				a.Swap(0, T.F32);`,
+			failure: "Upper bound exceeded! Index 4294967296",
+		},
+		{
+			name: "JSON implicit growth",
+			input: `type T = flags (F21 = 2097152);
+				var a := JSON.Parse('[12]');
+				a[T.F21] := 42;`,
+			failure: "Upper bound exceeded! Index 2097152",
+		},
+		{
+			name: "dense flag dimension",
+			input: `type T = flags (F0, F21 = 2097152);
+				type A = array[T] of Integer;`,
+			failure: "invalid array type",
+		},
+		{
+			name: "dense flag range",
+			input: `type T = flags (F0, F21 = 2097152);
+				var a: array[T.F0..T.F21] of Integer;`,
+			failure: "invalid array type",
+		},
+		{
+			name: "small flag range",
+			input: `type T = flags (A,B,C);
+				var values: array[T.A..T.C] of Integer;
+				values[T.C] := 42;
+				PrintLn(values[T.C]);`,
+			output: "42\n",
+		},
+		{
+			name:    "sign bit",
+			input:   "type T = flags (" + strings.Join(names, ",") + "); PrintLn(T.F63);",
+			failure: "Enumeration element overflow",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result, output := testEvalWithOutput(tc.input)
+			if err, ok := result.(*ErrorValue); ok {
+				if tc.failure == "" || !strings.Contains(err.Message, tc.failure) {
+					t.Fatalf("unexpected error %q", err.Message)
+				}
+			} else if tc.failure != "" {
+				t.Fatalf("expected %q, got %v", tc.failure, result)
+			}
+			if output != tc.output {
+				t.Fatalf("expected %q, got %q", tc.output, output)
 			}
 		})
 	}

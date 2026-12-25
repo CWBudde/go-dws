@@ -10,7 +10,7 @@ func TestBuiltinSignatures_CallConstraints(t *testing.T) {
 	integerAlias := &types.TypeAlias{Name: "IntegerAlias", AliasedType: types.INTEGER}
 	variantAlias := &types.TypeAlias{Name: "VariantAlias", AliasedType: types.VARIANT}
 	integerRange := &types.SubrangeType{BaseType: types.INTEGER, LowBound: 1, HighBound: 3}
-	enum := types.NewEnumType("TColor", map[string]int{"red": 0}, []string{"red"})
+	enum := types.NewEnumType("TColor", map[string]int64{"red": 0}, []string{"red"})
 	tests := []struct {
 		actual types.Type
 		name   string

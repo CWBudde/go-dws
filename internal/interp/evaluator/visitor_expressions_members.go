@@ -744,10 +744,10 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 		// Low/High properties
 		normalizedMember := ident.Normalize(memberName)
 		if normalizedMember == "low" {
-			return &runtime.IntegerValue{Value: int64(enumMeta.EnumLow())}
+			return &runtime.IntegerValue{Value: enumMeta.EnumLow()}
 		}
 		if normalizedMember == "high" {
-			return &runtime.IntegerValue{Value: int64(enumMeta.EnumHigh())}
+			return &runtime.IntegerValue{Value: enumMeta.EnumHigh()}
 		}
 
 		// Enum value by name
@@ -807,7 +807,7 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 
 		// Built-in .Value property
 		if ident.Equal(memberName, "Value") {
-			return &runtime.IntegerValue{Value: int64(enumVal.GetOrdinal())}
+			return &runtime.IntegerValue{Value: enumVal.GetOrdinal()}
 		}
 
 		// Helper methods (.Name, .ToString, etc.)

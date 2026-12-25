@@ -187,7 +187,7 @@ func TestClassMemberString(t *testing.T) {
 
 func TestNewEnumType(t *testing.T) {
 	t.Run("Create enum with constructor", func(t *testing.T) {
-		values := map[string]int{
+		values := map[string]int64{
 			"Red":   0,
 			"Green": 1,
 			"Blue":  2,
@@ -211,7 +211,7 @@ func TestNewEnumType(t *testing.T) {
 	})
 
 	t.Run("Create enum with explicit values", func(t *testing.T) {
-		values := map[string]int{
+		values := map[string]int64{
 			"One":  1,
 			"Five": 5,
 			"Ten":  10,

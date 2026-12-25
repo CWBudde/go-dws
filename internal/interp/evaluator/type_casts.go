@@ -193,7 +193,7 @@ func (e *Evaluator) castToInteger(val Value) Value {
 		return &runtime.IntegerValue{Value: result}
 	case *runtime.EnumValue:
 		// Cast enum to its ordinal value
-		return &runtime.IntegerValue{Value: int64(v.OrdinalValue)}
+		return &runtime.IntegerValue{Value: v.OrdinalValue}
 	case *runtime.SetValue:
 		// Cast a set to its integer bitmask representation: bit N is set when
 		// ordinal N is a member of the set.
@@ -367,14 +367,13 @@ func (e *Evaluator) castToBoolean(val Value) Value {
 func (e *Evaluator) castToEnum(val Value, targetEnum *types.EnumType, typeName string) Value {
 	switch v := val.(type) {
 	case *runtime.IntegerValue:
-		ordinal := int(v.Value)
-		return runtime.NewEnumValue(typeName, targetEnum, ordinal)
+		return runtime.NewEnumValue(typeName, targetEnum, v.Value)
 
 	case *runtime.FloatValue:
 		// A Float source is truncated to its ordinal. The result is deliberately
 		// not bounds-checked: DWScript lets an out-of-range ordinal exist and
 		// simply reports False for any set membership test on it.
-		return runtime.NewEnumValue(typeName, targetEnum, int(v.Value))
+		return runtime.NewEnumValue(typeName, targetEnum, int64(v.Value))
 
 	case *runtime.EnumValue:
 		// Enum → Enum: Only allow identity cast (same type)

@@ -776,10 +776,10 @@ func (e *Evaluator) dispatchEnumTypeMetaMethod(obj Value, normalizedMethod, meth
 
 	switch normalizedMethod {
 	case "low":
-		return &runtime.IntegerValue{Value: int64(enumMeta.EnumLow())}
+		return &runtime.IntegerValue{Value: enumMeta.EnumLow()}
 
 	case "high":
-		return &runtime.IntegerValue{Value: int64(enumMeta.EnumHigh())}
+		return &runtime.IntegerValue{Value: enumMeta.EnumHigh()}
 
 	case "byname":
 		if len(args) != 1 {
@@ -789,7 +789,7 @@ func (e *Evaluator) dispatchEnumTypeMetaMethod(obj Value, normalizedMethod, meth
 		if !ok {
 			return e.newError(node, "ByName expects string argument, got %s", args[0].Type())
 		}
-		return &runtime.IntegerValue{Value: int64(enumMeta.EnumByName(nameStr.Value))}
+		return &runtime.IntegerValue{Value: enumMeta.EnumByName(nameStr.Value)}
 
 	default:
 		return e.newError(node, "method '%s' not found for enum type", methodName)

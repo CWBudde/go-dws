@@ -298,13 +298,14 @@ func TestTryImplicitConversion_EnumToInteger(t *testing.T) {
 		name            string
 		enumType        string
 		enumValue       string
-		ordinal         int
+		ordinal         int64
 		expectedInteger int64
 	}{
 		{"first_value", "TColor", "Red", 0, 0},
 		{"second_value", "TColor", "Green", 1, 1},
 		{"custom_ordinal", "TDay", "Wednesday", 3, 3},
 		{"large_ordinal", "TMonth", "December", 12, 12},
+		{"wide_flag", "TFlags", "F62", 1 << 62, 1 << 62},
 	}
 
 	for _, tc := range testCases {

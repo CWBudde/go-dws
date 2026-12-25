@@ -533,7 +533,7 @@ func (e *Evaluator) coerceSingleElement(val Value, valueTypes []types.Type, idx 
 		return e.castToEnum(val, enum, enum.Name), nil
 	}
 	if enum, ok := val.(*runtime.EnumValue); ok && targetType == types.INTEGER {
-		return &runtime.IntegerValue{Value: int64(enum.OrdinalValue)}, nil
+		return &runtime.IntegerValue{Value: enum.OrdinalValue}, nil
 	}
 
 	// Handle numeric promotion (Integer → Float)
@@ -715,11 +715,11 @@ func indexBracketPos(node ast.Node) token.Position {
 // out-of-bounds a[i] access, pointing at the closing bracket of the index
 // expression, and returns nil so the surrounding try/except can intercept it.
 func (e *Evaluator) raiseIndexBoundExceeded(node ast.Node, index int, upper bool, ctx *ExecutionContext) Value {
-	return e.raiseIndexBoundExceededAt(indexBracketPos(node), index, upper, ctx)
+	return e.raiseIndexBoundExceededAt(indexBracketPos(node), int64(index), upper, ctx)
 }
 
 // raiseIndexBoundExceededAt is raiseIndexBoundExceeded with an explicit position.
-func (e *Evaluator) raiseIndexBoundExceededAt(pos token.Position, index int, upper bool, ctx *ExecutionContext) Value {
+func (e *Evaluator) raiseIndexBoundExceededAt(pos token.Position, index int64, upper bool, ctx *ExecutionContext) Value {
 	boundWord := "Lower"
 	if upper {
 		boundWord = "Upper"

@@ -17,7 +17,7 @@ func strictComparisonScalar(value Value) Value {
 	value = runtime.JSONComparisonScalar(unwrapVariant(value))
 	switch v := value.(type) {
 	case *runtime.EnumValue:
-		return &runtime.IntegerValue{Value: int64(v.OrdinalValue)}
+		return &runtime.IntegerValue{Value: v.OrdinalValue}
 	case *runtime.SubrangeValue:
 		return &runtime.IntegerValue{Value: int64(v.Value)}
 	default:

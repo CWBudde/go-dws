@@ -483,10 +483,9 @@ Compare remaining failures to the [10.14 results](docs/history/progress-log-2026
 - [x] 10.17 **P1 · Preserve wide loop operands and membership.**
   (2026-12-25, [#544](https://github.com/CWBudde/go-dws/pull/544)) — [Loop bounds and set membership](docs/guide/control-flow.md#integer-bounds-and-steps)
   pass at both Integer limits on Linux 386 and amd64.
-- [ ] 10.18 **P1 · Preserve flag enum ordinals on 386.** In
-  `SimpleScripts/enum_flags1` the flag value 4294967296 prints as zero.
-  Check declaration, binding and execution through the highest supported
-  flag. Preserve the existing overflow diagnostic and ordinary enum behavior.
+- [x] 10.18 **P1 · Preserve flag enum ordinals on 386.**
+  (2026-12-25) — [Flag declarations](docs/guide/enums.md#flag-enumerations),
+  bindings and execution preserve bits 0–62. All 386 fixture results match amd64.
 - [ ] 10.19 **P2 · Reconcile the remaining 386 results.** Check
   `Algorithms/aes_encryption` for platform-dependent interpreter behavior
   and `TestBuiltinExp_BasicUsage` for a one-ULP difference at 1.5.

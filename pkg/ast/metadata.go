@@ -69,7 +69,7 @@ type EnumElementBinding struct {
 	EnumType           *types.EnumType
 	Name               string
 	DeprecationMessage string
-	Ordinal            int
+	Ordinal            int64
 	IsDeprecated       bool
 }
 

@@ -247,7 +247,7 @@ func (i *Interpreter) castToInteger(val Value) Value {
 		return &IntegerValue{Value: result}
 	case *EnumValue:
 		// Cast enum to its ordinal value
-		return &IntegerValue{Value: int64(v.OrdinalValue)}
+		return &IntegerValue{Value: v.OrdinalValue}
 	case *VariantValue:
 		// Recursively cast the variant's value
 		return i.castToInteger(v.Value)

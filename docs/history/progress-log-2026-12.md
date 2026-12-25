@@ -2440,6 +2440,34 @@ The remaining failures relative to amd64 were `enum_flags1` and the
 standalone `TestBuiltinExp_BasicUsage` (10.18 and 10.19). No amd64
 fixture changed status.
 
+## 2026-12-25 — 64-bit flag ordinals (PLAN 10.18)
+
+On Linux 386, bit 31 was negative, bits 32–62 printed as zero and a
+set containing the last two flags could lose both when one was removed.
+The analyzer and the unchecked evaluator each used a native integer
+to store the ordinal. Both now preserve the signed 64-bit value.
+Checked execution reuses the analyzer's enum metadata. Ordinary enum
+declarations retain their native range. The public
+`ast.EnumElementBinding.Ordinal` field changed from `int` to `int64`.
+
+Array and JSON indexing check bounds before narrowing. A flag-indexed
+static dimension and auto-growth in a single JSON assignment each have
+a limit of 1,048,576 slots. Flag set ranges stay lazy. Ordinary enum set
+ranges expand up to 1,048,576 distinct range members before falling back
+to lazy storage. Enum aliases resolve to their declared element type.
+
+`TestFlagOrdinalWidth`, `TestFlagEnumOrdinalWidth`,
+`TestFlagEnumLocalDeclaration`, `TestFlagEnumOrdinalOverflow`,
+`TestFlagEnumArrayBounds`, `TestFlagsEnumRuntimeOrdinals`,
+`TestEnumAliasSetLiteral` and `TestEnumSetRangeBeyondLazyOutputLimit`
+passed on Linux amd64 and 386. The CLI matched all 15,876 results for
+bitwise operations and membership over all 63 × 63 flag pairs on each
+architecture. `SimpleScripts/enum_flags1` prints 4294967296 and
+`FailureScripts/enum_flags_overflow` retains its diagnostic at 8:19.
+The 386 fixture run matched amd64 in every category and failing name
+(1,793 passed, 221 failed, 27 skipped). Only the separate
+`TestBuiltinExp_BasicUsage` difference remains for 10.19.
+
 ## 2026-12-24 — CLI array output checks (PLAN 10.11)
 
 [PR #498](https://github.com/CWBudde/go-dws/pull/498) supplies the four

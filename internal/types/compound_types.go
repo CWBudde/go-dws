@@ -2,7 +2,9 @@ package types
 
 import (
 	"fmt"
+	"math"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/cwbudde/go-dws/pkg/ident"
@@ -22,6 +24,42 @@ type ArrayType struct {
 	IndexType   Type // Declared ordinal index type for static ordinal-indexed arrays
 	LowBound    *int // Lower bound (nil for dynamic arrays)
 	HighBound   *int // Upper bound (nil for dynamic arrays)
+}
+
+// MaxImplicitEnumElements limits implicit expansion of sparse flag ordinals
+// into dense storage. F0..F20 already spans 1,048,576 elements.
+const MaxImplicitEnumElements = 1 << 20
+
+// NativeOrdinalArrayBounds distinguishes an unbounded index type from one
+// whose declared ordinal range cannot be represented by a static array.
+func NativeOrdinalArrayBounds(indexType Type) (low, high int, bounded bool, err error) {
+	first, last, bounded := OrdinalBounds(indexType)
+	if !bounded {
+		return 0, 0, false, nil
+	}
+	low, high, err = NativeArrayBounds(indexType, first, last)
+	return low, high, true, err
+}
+
+// NativeArrayBounds checks that static array bounds fit the host and that
+// the byte count for the dense slice of runtime values will not overflow.
+func NativeArrayBounds(indexType Type, low, high int64) (int, int, error) {
+	for _, bound := range []int64{low, high} {
+		if bound < math.MinInt || bound > math.MaxInt {
+			return 0, 0, fmt.Errorf("bound %d is out of native integer range", bound)
+		}
+	}
+	// Compare the distance before adding one so the full signed span cannot wrap.
+	distance := uint64(high) - uint64(low)
+	if enum, ok := GetUnderlyingType(indexType).(*EnumType); ok && enum.Flags && distance >= MaxImplicitEnumElements {
+		return 0, 0, fmt.Errorf("flag index range exceeds %d elements", MaxImplicitEnumElements)
+	}
+	// A runtime Value is an interface (two machine words).
+	const valueBytes = 2 * (strconv.IntSize / 8)
+	if distance >= math.MaxInt/valueBytes {
+		return 0, 0, fmt.Errorf("size exceeds native integer range")
+	}
+	return int(low), int(high), nil
 }
 
 // ArrayRangeSize returns the number of elements in an inclusive array
@@ -539,11 +577,11 @@ func NewSetType(elementType Type) *SetType {
 //	type TEnum = enum (One, Two);               // scoped enum
 //	type TFlags = flags (a, b, c);              // flags enum (scoped, power-of-2 values)
 type EnumType struct {
-	Name         string         // Enum type name (e.g., "TColor")
-	Values       map[string]int // Value name -> ordinal value mapping (forward lookup)
-	OrderedNames []string       // Ordered list of value names for reverse lookup
-	Scoped       bool           // True if declared with 'enum' or 'flags' keyword (requires qualified access)
-	Flags        bool           // True if declared with 'flags' keyword (uses power-of-2 values)
+	Name         string           // Enum type name (e.g., "TColor")
+	Values       map[string]int64 // Value name -> ordinal value mapping (forward lookup)
+	OrderedNames []string         // Ordered list of value names for reverse lookup
+	Scoped       bool             // True if declared with 'enum' or 'flags' keyword (requires qualified access)
+	Flags        bool             // True if declared with 'flags' keyword (uses power-of-2 values)
 }
 
 // String returns a string representation of the enum type
@@ -568,7 +606,7 @@ func (et *EnumType) Equals(other Type) bool {
 
 // GetEnumValue returns the ordinal value for a given enum value name.
 // Returns -1 if the name is not found.
-func (et *EnumType) GetEnumValue(name string) int {
+func (et *EnumType) GetEnumValue(name string) int64 {
 	if val, ok := et.Values[name]; ok {
 		return val
 	}
@@ -577,7 +615,7 @@ func (et *EnumType) GetEnumValue(name string) int {
 
 // GetEnumName returns the enum value name for a given ordinal value.
 // Returns empty string if the value is not found.
-func (et *EnumType) GetEnumName(value int) string {
+func (et *EnumType) GetEnumName(value int64) string {
 	// Use OrderedNames for reverse lookup
 	for _, name := range et.OrderedNames {
 		if et.Values[name] == value {
@@ -590,12 +628,12 @@ func (et *EnumType) GetEnumName(value int) string {
 // MinOrdinal returns the minimum ordinal value in the enum.
 // For example, for type TDay = (Mon=1, Tue, Wed), returns 1.
 // Returns 0 if the enum has no values.
-func (et *EnumType) MinOrdinal() int {
+func (et *EnumType) MinOrdinal() int64 {
 	if len(et.Values) == 0 {
 		return 0
 	}
 
-	minVal := int(^uint(0) >> 1) // Max int value
+	minVal := int64(math.MaxInt64)
 	for _, ordinal := range et.Values {
 		if ordinal < minVal {
 			minVal = ordinal
@@ -607,12 +645,12 @@ func (et *EnumType) MinOrdinal() int {
 // MaxOrdinal returns the maximum ordinal value in the enum.
 // For example, for type TDay = (Mon=1, Tue, Wed), returns 3.
 // Returns 0 if the enum has no values.
-func (et *EnumType) MaxOrdinal() int {
+func (et *EnumType) MaxOrdinal() int64 {
 	if len(et.Values) == 0 {
 		return 0
 	}
 
-	maxVal := -int(^uint(0)>>1) - 1 // Min int value
+	maxVal := int64(math.MinInt64)
 	for _, ordinal := range et.Values {
 		if ordinal > maxVal {
 			maxVal = ordinal
@@ -623,20 +661,20 @@ func (et *EnumType) MaxOrdinal() int {
 
 // Low returns the minimum ordinal value in the enum.
 // Alias for MinOrdinal().
-func (et *EnumType) Low() int {
+func (et *EnumType) Low() int64 {
 	return et.MinOrdinal()
 }
 
 // High returns the maximum ordinal value in the enum.
 // Alias for MaxOrdinal().
-func (et *EnumType) High() int {
+func (et *EnumType) High() int64 {
 	return et.MaxOrdinal()
 }
 
 // NewEnumType creates a new enum type with the given name and values.
 // Values should be a map of value names to their ordinal values.
 // OrderedNames should list the value names in declaration order.
-func NewEnumType(name string, values map[string]int, orderedNames []string) *EnumType {
+func NewEnumType(name string, values map[string]int64, orderedNames []string) *EnumType {
 	return &EnumType{
 		Name:         name,
 		Values:       values,
@@ -648,7 +686,7 @@ func NewEnumType(name string, values map[string]int, orderedNames []string) *Enu
 
 // NewScopedEnumType creates a new scoped enum type.
 // Scoped enums require qualified access (TypeName.Value).
-func NewScopedEnumType(name string, values map[string]int, orderedNames []string, flags bool) *EnumType {
+func NewScopedEnumType(name string, values map[string]int64, orderedNames []string, flags bool) *EnumType {
 	return &EnumType{
 		Name:         name,
 		Values:       values,

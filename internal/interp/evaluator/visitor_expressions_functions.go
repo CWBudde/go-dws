@@ -770,7 +770,7 @@ func (e *Evaluator) prepareArrayElementReference(idxExpr *ast.IndexExpression, c
 	if err := argumentEvaluationError(idxVal, ctx); err != nil {
 		return nil, true, err
 	}
-	index, ok := e.ExtractIndexWithVariantCast(idxVal, ctx)
+	index, ok := e.ExtractIndexWithVariantCast(idxVal, idxExpr.End(), ctx)
 	if !ok {
 		if err := argumentEvaluationError(idxVal, ctx); err != nil {
 			return nil, true, err
@@ -787,7 +787,7 @@ func (e *Evaluator) bindArrayElementReference(arr *runtime.ArrayValue, index int
 	// Bind-time bounds check raises a catchable exception at the call site.
 	if _, err := arrayElementPhysicalIndex(arr, index); err != nil {
 		low, _ := arrayElementBounds(arr)
-		e.raiseIndexBoundExceededAt(idxExpr.End(), index, index >= low, ctx)
+		e.raiseIndexBoundExceededAt(idxExpr.End(), int64(index), index >= low, ctx)
 		return nil, err
 	}
 

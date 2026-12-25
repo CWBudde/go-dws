@@ -87,15 +87,30 @@ func (e *Evaluator) IndexString(str *runtime.StringValue, index int, node ast.No
 	// Use rune-based indexing to handle UTF-8 correctly
 	strLen := RuneLength(str.Value)
 	if index < 1 || index > strLen {
-		return e.raiseIndexBoundExceededAt(stringIndexBracketPos(node), index, index > strLen, ctx)
+		return e.raiseIndexBoundExceededAt(stringIndexBracketPos(node), int64(index), index > strLen, ctx)
 	}
 
 	// Get the character at the given position
 	char, ok := RuneAt(str.Value, index)
 	if !ok {
-		return e.raiseIndexBoundExceededAt(stringIndexBracketPos(node), index, true, ctx)
+		return e.raiseIndexBoundExceededAt(stringIndexBracketPos(node), int64(index), true, ctx)
 	}
 	return &runtime.StringValue{Value: string(char)}
+}
+
+// indexAccessPos preserves the array or string diagnostic anchor when the
+// ordinal cannot even be represented as a native index.
+func indexAccessPos(receiver Value, node ast.Node) token.Position {
+	if stmt, ok := node.(*ast.AssignmentStatement); ok {
+		if stmt == nil {
+			return token.Position{}
+		}
+		node = stmt.Target
+	}
+	if _, ok := receiver.(*runtime.StringValue); ok {
+		return stringIndexBracketPos(node)
+	}
+	return indexBracketPos(node)
 }
 
 // stringIndexBracketPos returns the position of the opening bracket of `s[i]`,
@@ -229,23 +244,16 @@ func (e *Evaluator) getZeroValueForType(t types.Type, ctx *ExecutionContext) run
 	}
 }
 
-// ExtractIntegerIndex extracts an integer index from a Value.
-// Returns the index and true if successful, or 0 and false if the value
-// is not an integer or enum type.
-func ExtractIntegerIndex(indexVal Value) (int, bool) {
-	switch iv := indexVal.(type) {
-	case *runtime.IntegerValue:
-		return int(iv.Value), true
-	case *runtime.BooleanValue:
-		if iv.Value {
+// ExtractIntegerIndex extracts a Boolean, Integer or Enum index without
+// narrowing it to a host slice index before checking bounds.
+func ExtractIntegerIndex(indexVal Value) (int64, bool) {
+	if b, ok := indexVal.(*runtime.BooleanValue); ok {
+		if b.Value {
 			return 1, true
 		}
 		return 0, true
-	case *runtime.EnumValue:
-		return iv.OrdinalValue, true
-	default:
-		return 0, false
 	}
+	return integerOrEnumOrdinal(indexVal)
 }
 
 // ============================================================================

@@ -230,10 +230,14 @@ func stringToBoolCast(s string) bool {
 // ExtractIntegerIndex; a numeric String converts to its value; a non-numeric
 // String raises a catchable "Could not cast variant from String to Integer"
 // exception. Returns ok=false (with the exception set on ctx) on failure.
-func (e *Evaluator) ExtractIndexWithVariantCast(indexVal Value, ctx *ExecutionContext) (int, bool) {
+func (e *Evaluator) ExtractIndexWithVariantCast(indexVal Value, pos token.Position, ctx *ExecutionContext) (int, bool) {
 	indexVal = unwrapVariant(indexVal)
 	if idx, ok := ExtractIntegerIndex(indexVal); ok {
-		return idx, true
+		if idx < math.MinInt || idx > math.MaxInt {
+			e.raiseIndexBoundExceededAt(pos, idx, idx > 0, ctx)
+			return 0, false
+		}
+		return int(idx), true
 	}
 	switch v := indexVal.(type) {
 	case *runtime.FloatValue:
