@@ -182,8 +182,18 @@ func (e *Evaluator) VisitUnitDeclaration(node *ast.UnitDeclaration, ctx *Executi
 	return result
 }
 
-// VisitEmptyStatement performs no operation for explicit empty statements (a lone semicolon).
-func (e *Evaluator) VisitEmptyStatement(_ *ast.EmptyStatement, _ *ExecutionContext) Value {
+// VisitEmptyStatement binds lexical types at a compiler-generated template
+// declaration. Explicit empty statements have no effect.
+func (e *Evaluator) VisitEmptyStatement(node *ast.EmptyStatement, ctx *ExecutionContext) Value {
+	if node != nil && node.GenericCheck != nil {
+		for _, ref := range node.GenericCheck.UnitTypes {
+			if e.resolvedSemanticType(ref) == nil {
+				if typ, err := e.resolveTypeName(ref.Name, ctx); err == nil {
+					ctx.BindUnitType(ref, typ)
+				}
+			}
+		}
+	}
 	return &runtime.NilValue{}
 }
 

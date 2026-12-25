@@ -35,12 +35,29 @@ func (m *monomorphizer) checkDeclaration(stmt ast.Statement) {
 			constraints = append(constraints, ast.GenericConstraint{Name: element.Name, Pos: element.Pos(), Parameter: -1})
 		}
 	}
-	if len(constraints) > 0 {
+	if m.unit != nil {
+		anchor := m.unitAnchor(stmt)
+		anchor.Constraints = constraints
+		m.emitCheck(stmt.Pos(), anchor)
+	} else if len(constraints) > 0 {
 		m.emitCheck(stmt.Pos(), &ast.GenericCheck{Constraints: constraints})
 	}
 }
 
-// A check has a source position and scope but no executable body.
+// Keep the declaration or use in its source scope. A unit declaration also
+// anchors the type and method bindings needed by the evaluator.
 func (m *monomorphizer) emitCheck(pos token.Position, check *ast.GenericCheck) {
 	m.output.out = append(m.output.out, &ast.EmptyStatement{BaseNode: ast.BaseNode{Token: token.Token{Pos: pos}}, GenericCheck: check})
+}
+
+// After all importers have been rewritten, keep only anchors with checks
+// or bindings. A plain template used solely in its unit needs neither.
+func unusedUnitAnchor(stmt ast.Statement) bool {
+	empty, ok := stmt.(*ast.EmptyStatement)
+	if !ok || empty.GenericCheck == nil {
+		return false
+	}
+	check := empty.GenericCheck
+	return check.Expected == 0 && check.Method == nil && len(check.Constraints) == 0 &&
+		len(check.UnitTypes) == 0 && len(check.UnitMethods) == 0
 }

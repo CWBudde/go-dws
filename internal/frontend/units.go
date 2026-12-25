@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	dwserrors "github.com/cwbudde/go-dws/internal/errors"
-	"github.com/cwbudde/go-dws/internal/generics"
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/internal/semantic"
 	"github.com/cwbudde/go-dws/internal/units"
@@ -52,19 +51,29 @@ func completeDeferredUnitIndexForwards(result *Result, mainDiagnostics []Diagnos
 }
 
 func safeAnalyzeWithUnits(analyzer *semantic.Analyzer, result *Result, opts Options) (err error) {
-	defer func() {
-		if recovered := recover(); recovered != nil {
-			err = fmt.Errorf("semantic analysis panic: %v", recovered)
-			result.Diagnostics = append(result.Diagnostics, Diagnostic{Message: "internal semantic analysis panic", Rendered: fmt.Sprintf("%v\n%s", err, strings.TrimSpace(string(debug.Stack()))), Code: "E_SEMANTIC_PANIC", Phase: PhaseSemantic, Severity: SeverityError, Fatal: true})
-		}
-	}()
+	defer recoverUnitPanic(result, &err)
 	if err = analyzeUnits(analyzer, result, opts); err != nil {
 		return err
 	}
 	return safeAnalyze(analyzer, result)
 }
 
-func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) error {
+func recoverUnitPanic(result *Result, err *error) {
+	if recovered := recover(); recovered != nil {
+		*err = fmt.Errorf("semantic analysis panic: %v", recovered)
+		result.Diagnostics = append(result.Diagnostics, Diagnostic{Message: "internal semantic analysis panic", Rendered: fmt.Sprintf("%v\n%s", *err, strings.TrimSpace(string(debug.Stack()))), Code: "E_SEMANTIC_PANIC", Phase: PhaseSemantic, Severity: SeverityError, Fatal: true})
+	}
+}
+
+func (r *Result) unitFailure(err error) error {
+	r.Diagnostics = append(r.Diagnostics, Diagnostic{Message: err.Error(), Phase: PhaseSemantic, Severity: SeverityError, Fatal: true})
+	return err
+}
+
+// loadUnits resolves the graph before specialization, including when semantic
+// checks are disabled. Keep these exact declarations for analysis and execution.
+func loadUnits(result *Result, opts Options) (err error) {
+	defer recoverUnitPanic(result, &err)
 	imports := units.ProgramImports(result.Program)
 	if len(imports) == 0 {
 		return nil
@@ -80,11 +89,18 @@ func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) err
 	registry.SetDefines(opts.Defines)
 	registry.SetDWScriptCompatibility(opts.DWScriptCompatibility)
 	result.UnitRegistry = registry
-	fail := func(err error) error {
-		result.Diagnostics = append(result.Diagnostics, Diagnostic{Message: err.Error(), Phase: PhaseSemantic, Severity: SeverityError, Fatal: true})
-		return err
-	}
 	if err := registry.LoadImports(imports); err != nil {
+		var mismatch *units.NameMismatch
+		if errors.As(err, &mismatch) {
+			pos := mismatch.Unit.Declaration.Name.Pos()
+			const message = "Unit name does not match file name"
+			result.Diagnostics = append(result.Diagnostics, Diagnostic{
+				Message: message, Code: "E_UNIT_NAME", Phase: PhaseSemantic, Severity: SeverityError, Fatal: true,
+				Rendered: fmt.Sprintf("Syntax Error: %s [line: %d, column: %d, file: %s]", message, pos.Line, pos.Column, mismatch.Requested),
+				Line:     pos.Line, Column: pos.Column, sourceFile: &mismatch.Unit.FilePath,
+			})
+			return err
+		}
 		var cycle *units.InterfaceCycle
 		if errors.As(err, &cycle) {
 			pos := cycle.Reference.Pos()
@@ -98,7 +114,7 @@ func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) err
 		}
 		var missing units.MissingImports
 		if !errors.As(err, &missing) {
-			return fail(err)
+			return result.unitFailure(err)
 		}
 		for _, item := range missing {
 			pos := item.Reference.Pos()
@@ -118,69 +134,38 @@ func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) err
 	}
 	order, err := registry.ComputeInitializationOrder()
 	if err != nil {
-		return fail(err)
+		return result.unitFailure(err)
+	}
+	for _, name := range order {
+		unit, ok := registry.GetUnit(name)
+		if !ok {
+			return result.unitFailure(fmt.Errorf("unit %q not found in registry", name))
+		}
+		// Implicit units already live in every analyzer's enclosing scope.
+		if !unit.Implicit {
+			result.unitOrder = append(result.unitOrder, unit)
+		}
+	}
+	return nil
+}
+
+func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) error {
+	registry := result.UnitRegistry
+	if registry == nil {
+		return nil
 	}
 	available := make(map[string]*semantic.SymbolTable)
 	var pending []func() error
-	for _, name := range order {
-		unit, _ := registry.GetUnit(name)
-		if unit.Implicit {
-			// Already in every analyzer's enclosing scope. Publishing an
-			// empty export table here would shadow the built-in members.
-			continue
-		}
-		directives := filterSourceHints(lexerDiagnostics(unit.DirectiveDiagnostics, false), opts.HintsLevel)
-		setDiagnosticSource(directives, unit.FilePath)
-		recovering := len(unit.SectionErrors) != 0
-		for _, diagnostic := range unit.DirectiveDiagnostics {
-			if diagnostic.UnknownSwitch {
-				recovering = true
-				continue
-			}
-			if diagnostic.Constant && diagnostic.Severity == lexer.SeverityError {
-				result.Diagnostics = append(result.Diagnostics, directives...)
-				return fmt.Errorf("compiler directive error in unit %q", name)
-			}
-		}
-		// Monomorphization must happen on the same nodes later passed to execution.
-		if err := generics.Monomorphize(&ast.Program{Statements: []ast.Statement{unit.Declaration}}); err != nil {
-			return fail(err)
-		}
-		unitAnalyzer := semantic.NewAnalyzer()
-		unitAnalyzer.SetHostFunctions(opts.HostFunctions, opts.HostCalls)
-		unitAnalyzer.SetDWScriptCompatibility(opts.DWScriptCompatibility)
-		unitAnalyzer.SetSemanticInfo(analyzer.GetSemanticInfo())
-		unitAnalyzer.SetHintsLevel(opts.HintsLevel)
-		unitAnalyzer.SetSymbolDictionaryDiagnostics(!opts.DisableSymbolDictionaryDiagnostics)
-		// Upstream initializes the unit symbol tables in the same guarded block as
-		// the program's, so a stop in the main source skips the end-of-compilation
-		// checks of the units too.
-		unitAnalyzer.SetCompileStopped(result.HasParserStop())
-		indexStops := result.deferredIndexStops()
-		unitAnalyzer.SetDeferredIndexStops(indexStops)
-		unitAnalyzer.SetSource(unit.Source, unit.FilePath)
-		finish, prepareErr := unitAnalyzer.PrepareUnit(unit.Declaration, available)
-		complete := func() error {
-			err := prepareErr
-			if err == nil {
-				err = finish()
-			}
-			fatal := result.collectUnitDiagnostics(unit, unitAnalyzer, directives, recovering, len(indexStops) != 0)
-			if err != nil && !fatal {
-				return fail(err)
-			}
+	for _, unit := range result.unitOrder {
+		complete, err := prepareUnit(result, analyzer, unit, available, opts)
+		if err != nil {
 			return err
 		}
-		if prepareErr != nil {
-			return complete()
-		}
-		unit.Symbols = unitAnalyzer.GetUnitSymbols(unit.Name)
-		available[ident.Normalize(unit.Name)] = unit.Symbols
 		// In an implementation cycle the peer interface may be published
 		// later in the order. Acyclic units retain their original check order.
 		if slices.ContainsFunc(unit.Uses, func(dep string) bool {
-			dependency, _ := registry.GetUnit(dep)
-			return !dependency.Implicit && available[ident.Normalize(dep)] == nil
+			dependency, ok := registry.GetUnit(dep)
+			return ok && !dependency.Implicit && available[ident.Normalize(dep)] == nil
 		}) {
 			pending = append(pending, complete)
 		} else if err := complete(); err != nil {
@@ -192,15 +177,69 @@ func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) err
 			return err
 		}
 	}
-	for _, name := range imports {
-		if unit, _ := registry.GetUnit(name.Value); unit.Implicit {
+	for _, name := range units.ProgramImports(result.Program) {
+		unit, ok := registry.GetUnit(name.Value)
+		if !ok {
+			return result.unitFailure(fmt.Errorf("unit %q not found in registry", name.Value))
+		}
+		if unit.Implicit {
 			continue
 		}
 		if err := analyzer.ProvideUnitSymbols(name.Value, available[ident.Normalize(name.Value)]); err != nil {
-			return fail(err)
+			return result.unitFailure(err)
 		}
 	}
 	return nil
+}
+
+// prepareUnit publishes one interface. The returned pass checks its
+// implementation once every required interface has become available.
+func prepareUnit(result *Result, analyzer *semantic.Analyzer, unit *units.Unit, available map[string]*semantic.SymbolTable, opts Options) (func() error, error) {
+	directives := filterSourceHints(lexerDiagnostics(unit.DirectiveDiagnostics, false), opts.HintsLevel)
+	setDiagnosticSource(directives, unit.FilePath)
+	recovering := len(unit.SectionErrors) != 0
+	for _, diagnostic := range unit.DirectiveDiagnostics {
+		if diagnostic.UnknownSwitch {
+			recovering = true
+			continue
+		}
+		if diagnostic.Constant && diagnostic.Severity == lexer.SeverityError {
+			result.Diagnostics = append(result.Diagnostics, directives...)
+			return nil, fmt.Errorf("compiler directive error in unit %q", unit.Name)
+		}
+	}
+	unitAnalyzer := semantic.NewAnalyzer()
+	unitAnalyzer.SetHostFunctions(opts.HostFunctions, opts.HostCalls)
+	unitAnalyzer.SetDWScriptCompatibility(opts.DWScriptCompatibility)
+	unitAnalyzer.SetSemanticInfo(analyzer.GetSemanticInfo())
+	unitAnalyzer.ShareUnitGenericScopes(analyzer)
+	unitAnalyzer.SetHintsLevel(opts.HintsLevel)
+	unitAnalyzer.SetSymbolDictionaryDiagnostics(!opts.DisableSymbolDictionaryDiagnostics)
+	// Upstream initializes the unit symbol tables in the same guarded block as
+	// the program's, so a stop in the main source skips the end-of-compilation
+	// checks of the units too.
+	unitAnalyzer.SetCompileStopped(result.HasParserStop())
+	indexStops := result.deferredIndexStops()
+	unitAnalyzer.SetDeferredIndexStops(indexStops)
+	unitAnalyzer.SetSource(unit.Source, unit.FilePath)
+	finish, prepareErr := unitAnalyzer.PrepareUnit(unit.Declaration, available)
+	complete := func() error {
+		err := prepareErr
+		if err == nil {
+			err = finish()
+		}
+		fatal := result.collectUnitDiagnostics(unit, unitAnalyzer, directives, recovering, len(indexStops) != 0)
+		if err != nil && !fatal {
+			return result.unitFailure(err)
+		}
+		return err
+	}
+	if prepareErr != nil {
+		return nil, complete()
+	}
+	unit.Symbols = unitAnalyzer.GetUnitSymbols(unit.Name)
+	available[ident.Normalize(unit.Name)] = unit.Symbols
+	return complete, nil
 }
 
 // collectUnitDiagnostics records one unit's messages and reports whether a

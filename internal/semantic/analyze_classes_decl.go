@@ -841,6 +841,9 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 
 // analyzeMethodImplementation analyzes an out-of-line method implementation.
 func (a *Analyzer) analyzeMethodImplementation(decl *ast.FunctionDecl) {
+	if scope, ok := a.unitMethodScopes[decl.Body]; ok {
+		defer a.enterUnitMethodScope(scope, decl)()
+	}
 	typeName := decl.ClassName.Value
 
 	// Check if it's a class method.

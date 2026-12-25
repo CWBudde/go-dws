@@ -453,5 +453,8 @@ func (e *Evaluator) visibleFunctions(unit string, name *ast.Identifier) []*ast.F
 	if unit != "" {
 		return e.typeSystem.LookupQualifiedFunction(unit, name.Value)
 	}
+	if candidates := e.typeSystem.UnitMethodRoutines(name); len(candidates) != 0 {
+		return candidates
+	}
 	return e.FunctionRegistry().Lookup(name.Value)
 }
