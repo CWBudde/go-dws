@@ -304,7 +304,7 @@ corresponding preservation tests pass.
   second formatting and runtime output in all three styles. Write mode
   preserves embedded zero bytes as `#0` and still rejects raw NUL input.
 - [x] 7.10 **P1 · R16 · Preserve token separators.**
-  (2026-12-25) — `TestCompactTokenSeparators` checks parsing, stable
+  (2026-12-25, [#525](https://github.com/CWBudde/go-dws/pull/525)) — `TestCompactTokenSeparators` checks parsing, stable
   printing and execution. `TestFmtWrite` writes the compact `if` program
   twice and runs it, producing `1`. Unsafe rewrites still fail validation.
 - [ ] 7.11 **P1 · Enforce round-trip tests.** In `pkg/printer/` and
