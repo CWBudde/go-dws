@@ -1,0 +1,9 @@
+{
+  "target": "ir",
+  "category": "OverloadsPass",
+  "passed": [
+    "overload_simple.pas"
+  ],
+  "diagnostics": [],
+  "scored": 39
+}

@@ -1349,6 +1349,15 @@ Use `compile --skip-type-check` or `run --bytecode --type-check=false`
 only when you intend to skip semantic checks. The bytecode commands still
 reject malformed constants in imported units.
 
+Use `dwscript compile --target ir script.dws` to inspect the verified
+[SSA graph](../decisions/compiler-backends.md#running-backend-fixtures).
+The command writes readable text to `script.ir` or the file given by
+`-o`. Use `-v` for progress. A valid program may still produce a
+positioned `not lowered` diagnostic if it uses an unsupported construct.
+The compiler checks and verifies the graph before writing the dump.
+Both targets reject output paths that refer to the source file.
+`--skip-type-check` and `--disassemble` require the default bytecode target.
+
 The [experimental VM](../decisions/bytecode-vm.md) supports a subset of
 the language. A valid script can therefore pass `run --compile-only` and
 still fail during bytecode generation. For example, a `for` loop in a

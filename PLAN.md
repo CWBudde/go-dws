@@ -49,14 +49,11 @@ evaluator bug, pin the intended result first and use the corrected behavior for 
   corpus test tracks the first unsupported construct per source and guards
   verified paths. The evaluator and lowering use the analyzer's static
   overload bindings. See the [dispatch comparison](docs/history/progress-log-2026-12.md#2026-12-25--checked-programs-and-static-overloads-plan-13).
-- [ ] 1.4 Backend fixture runner.
-  - Run the applicable [operation controls](internal/testutil/equivalence/cases.go) from
-    10.8 against each backend. Keep these separate from upstream fixture scores and report
-    any unavailable host facilities explicitly.
-  - Compile a category through a backend, run the result and score it like `cmd/fixture-report`,
-    with per-backend expectation lookup (JS: `.jstxt`, then `.txt`; other backends: `.txt`).
-  - Per-backend floors in CI, kept separate from the interpreter's `baselines.json`.
-  - CLI: a `--target` for `dwscript compile` (today it writes bytecode `.dwc` only).
+- [x] 1.4 Backend fixture runner and `compile --target ir`.
+  (2026-12-25) — [Run the backend checks](docs/decisions/compiler-backends.md#running-backend-fixtures).
+  Six IR suites protect 126 passing executions and 13 matching frontend
+  diagnostics by name. Shared operation tests report the unit and file
+  gaps independently of fixture scores.
 - [ ] 1.5 Structured control flow for JS and WebAssembly: a shared pass that leaves SSA (phi
   nodes become variable copies) and recovers `if`, loops, `break`/`continue` and `try` regions
   from the CFG (relooper or stackifier), with a fallback for irreducible flow. Golden tests on

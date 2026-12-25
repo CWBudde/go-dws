@@ -836,22 +836,6 @@ func runeAt(s string, index int) (rune, bool) {
 	return runes[index-1], true
 }
 
-// runeSliceFrom takes up to count characters from a one-based start.
-// Check the index and clamp the count before adding, even on 64-bit hosts.
-func runeSliceFrom(s string, start, count int64) string {
-	if start < 1 || count <= 0 {
-		return ""
-	}
-
-	runes := []rune(s)
-	length := int64(len(runes))
-	if start > length {
-		return ""
-	}
-	index := start - 1
-	return string(runes[index : index+min(count, length-index)])
-}
-
 // normalizeUnicode normalizes a string to the specified Unicode normalization form.
 // Supported forms: NFC, NFD, NFKC, NFKD
 func normalizeUnicode(s string, form string) string {

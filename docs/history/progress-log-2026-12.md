@@ -2321,6 +2321,33 @@ declarations. The IR records source positions on calls, conversions and
 binary operations. Both interpreter runners retained their passing and
 failing fixture sets.
 
+## 2026-12-25 — Backend fixture runner (PLAN 1.4)
+
+Added `dwscript compile --target ir` for inspecting verified SSA. The
+default remains bytecode. Both modes reject aliases of the input file.
+The [backend report](../decisions/compiler-backends.md#running-backend-fixtures)
+compiles each program in a private directory and records passing executions
+separately from expected compiler errors. The test target runs scalar IR
+with bounded resources. Missing features count as failures. Tool and
+timeout errors invalidate the report.
+
+Six CI suites protect 126 executions, including 110 SimpleScripts, and
+13 matching BuildScripts diagnostics. `TestBackendOperations` verifies
+seven executions twice and three frontend failures. Unit initialization
+awaits lowering and two writes require host filesystem access. The smoke
+tests and fixture scores remain separate.
+
+Lowering verifies 166 programs. The first operation checks exposed
+missing integer bounds and string method support. The evaluator and IR
+executor now share Unicode slice bounds, while preserving the different
+rules for a start below one in `Copy` and `String.Copy`. Integer
+`Round` and `Trunc` preserve all 64 bits. Variant conditions test
+nonempty strings independently of explicit Boolean casts.
+
+Comparing Variant conversions also exposed a pre-existing AST evaluator
+panic when the payload of an explicitly cast Variant is uninitialized.
+Track the evaluator correction separately under PLAN 5.11.
+
 ## 2026-12-24 — Expression grouping in formatted code (PLAN 7.8)
 
 [PR #487](https://github.com/CWBudde/go-dws/pull/487) keeps the parsed spelling

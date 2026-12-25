@@ -2,8 +2,9 @@
 
 **Status:** Adopted. [`internal/ir`](../../internal/ir/) implements the SSA graph,
 builder, verifier and text dump. [`internal/lower`](../../internal/lower/)
-lowers the first subset of checked programs. [`PLAN.md`](../../PLAN.md)
-tracks the fixture runner and the three backends.
+lowers the first subset of checked programs. The
+[fixture runner](../../cmd/backend-report/) can execute scalar SSA.
+[`PLAN.md`](../../PLAN.md) tracks the three code generators.
 
 ## Context
 
@@ -189,20 +190,65 @@ The test shares the interpreter's fixture options and skips compile-only
 suites and unscored inputs. It reports frontend diagnostics separately,
 including expected errors in execution suites. It checks every successful
 module again and protects [previously verified programs](../../internal/lower/testdata/lowered.txt)
-by name. Add newly supported paths there in sorted order. The initial
-163 programs cover scalar storage, expressions, short-circuit branches,
+by name. Add newly supported paths there in sorted order. The first
+166 programs cover scalar storage, expressions, short-circuit branches,
 loops, routine calls, overloads, literal defaults, writable arguments and
 typed builtin calls. The largest gaps are non-scalar types, routine forms
 such as forward or external declarations, classes, additional builtins,
 methods and records. Verification checks the IR structure. Execution
 scores require a backend and its runtime.
 
+## Running backend fixtures
+
+`dwscript compile --target ir script.dws` writes verified SSA as text
+to `script.ir`. Inspect the file to see the chosen overloads and explicit
+conversions. The fixture runner executes verified in-memory graphs directly.
+It has no text loader or fallback to the AST evaluator.
+
+Run these commands from the repository root.
+
+```sh
+go run ./cmd/backend-report --target ir --category SimpleScripts --check
+go run ./cmd/backend-report --target ir --category FunctionsMath --list-fails
+go test -count=1 -v -run '^TestBackendOperations$' ./cmd/backend-report
+```
+
+The runner accepts execution suites, uses the frontend options and
+output normalization from `fixture-report`, and reports matching compiler
+diagnostics separately from passing executions. Both contribute to the
+upstream score. Unsupported language features and mismatches count as
+failures. A broken tool, invalid IR or timeout invalidates the run.
+Each target compiles and runs in a private directory with a shared
+`--timeout` per fixture (20 seconds by default). A target must honor the
+context when launching external processes.
+
+The [IR test executor](../../internal/testutil/irexec/) supports scalar
+storage, branches, calls and selected intrinsics. It limits call depth
+to 512, execution to one million steps, output to 1 MiB and string
+operations to a 16 MiB budget. It rejects unsupported instructions even
+in untaken branches. It has no host filesystem. The shared operation
+tests report the two unavailable file controls and track the unit
+initialization gap explicitly. They check frontend rejections and run each
+compiled program twice with fresh state. These controls have no effect on
+fixture scores.
+
+To add a backend, implement [`backend.Target`](../../internal/backend/),
+register it in `cmd/backend-report` and check its operation controls.
+The JS target uses `.jstxt` when present, including an empty file, and
+falls back to `.txt` only if missing. Other targets use `.txt`.
+Review each suite with `--list-fails` and use `--print-floor` to print
+candidate JSON. Commit the reviewed result under
+[`testdata/backend/<target>/<category>.json`](../../testdata/backend/)
+and add the corresponding `--check` command to the
+[fixture workflow](../../.github/workflows/test-fixtures.yaml).
+This protects the scored population and each passing filename in its
+original group. A new success cannot hide a lost pass.
+
 ## Relation to the bytecode VM and `pkg/wasm`
 
 - The bytecode VM is not a backend base. The IR does not depend on `internal/bytecode`, and
   the VM keeps the status set out in [`bytecode-vm.md`](bytecode-vm.md).
-- `dwscript compile` writes bytecode `.dwc` files today. It keeps that as its default until the
-  backend fixture runner (PLAN 1.4) adds a `--target` option.
+- `dwscript compile` defaults to `--target bytecode` and writes `.dwc` files.
 - [`pkg/wasm`](../wasm/BUILD.md) compiles the interpreter itself to WebAssembly for the
   browser. The WebAssembly backend compiles DWScript programs to modules and shares no code
   with it.
