@@ -999,7 +999,8 @@ func (e *Evaluator) builtinVarClear(node ast.Node, args []ast.Expression, ctx *E
 	if err != nil {
 		return e.newError(args[0], "VarClear() argument must be a variable: %s", err.Error())
 	}
-	if err := assign(&runtime.UnassignedValue{}); err != nil {
+	// Preserve Variant storage so later assignments still box their values.
+	if err := assign(runtime.BoxVariant(nil)); err != nil {
 		return e.newError(args[0], "VarClear() failed to clear the variable: %s", err.Error())
 	}
 

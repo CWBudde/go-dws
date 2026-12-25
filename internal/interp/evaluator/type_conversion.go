@@ -209,9 +209,13 @@ func (e *Evaluator) TryImplicitConversion(value Value, targetType types.Type, ct
 	// A Variant bound to a typed scalar takes the destination type before
 	// the callee uses it. In particular, String parameters must concatenate
 	// even when the caller supplied a boxed number.
-	if wrapper, ok := value.(runtime.VariantWrapper); ok {
-		inner := wrapper.UnwrapVariant()
+	if isVariantOperand(value) {
+		inner := unwrapVariant(value)
 		switch {
+		case types.OperatorTypesEqual(targetType, types.BOOLEAN):
+			if b, _ := coerceToBoolean(inner); b != nil {
+				return b, true
+			}
 		case types.OperatorTypesEqual(targetType, types.STRING):
 			if text, ok := inner.(*runtime.StringValue); ok {
 				return text, true

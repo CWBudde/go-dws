@@ -2034,6 +2034,24 @@ a temporary directory and a local HTTP stub. Both race suites, lint and vet
 passed. The CLI and Go fixture runs retained the same failing names and
 1,793 of 1,795 scored passes in scope.
 
+## 2026-12-25 — Empty Variant casts (PLAN 5.11)
+
+The IR runner review exposed a host panic on `Integer(v)` with a
+fresh Variant. The evaluator now unwraps through the runtime sentinel
+and propagates a nested cast exception before reading the operand.
+Records, arrays, function results and cleared variables keep Variant
+storage. Scalar casts share the same empty, null and Boolean conversions
+across checked and unchecked expressions. The IR runner handles an empty
+Variant and uses the same string-to-Boolean helper.
+
+`TestEmptyVariantCasts` runs each of 34 scripts twice with each checker
+setting. `TestRun_ScalarPrograms` covers the IR cases. An additional
+272 CLI comparisons covered aliases, boundary values, reassignments
+and invalid casts. The upstream [conversion tests](../../testdata/fixtures/UdwsUtilsTests.pas)
+distinguish the printed strings for Null and Unassigned. The pinned
+[ordinal implementation](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCoreExprs.pas#L3950)
+rejects both in `Ord`.
+
 ## 2026-12-24 — Checked FFI examples (PLAN 8.14)
 
 Enabling default checking in `TestFFIBasicIntegration` exposed a local

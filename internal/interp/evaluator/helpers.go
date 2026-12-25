@@ -295,6 +295,13 @@ func IsFalsey(val Value) bool {
 	}
 }
 
+// isVariantOperand also recognizes the bare Unassigned and Null literals,
+// which have no wrapper until stored in a Variant.
+func isVariantOperand(value Value) bool {
+	_, boxed := value.(runtime.VariantWrapper)
+	return boxed || runtime.IsUnassigned(value) || runtime.IsNull(value)
+}
+
 // unwrapVariant unwraps a Variant value to its underlying value.
 func unwrapVariant(value Value) Value {
 	// Check if this is a VariantWrapper (runtime.VariantWrapper interface)

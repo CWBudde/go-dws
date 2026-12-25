@@ -220,9 +220,7 @@ func (e *Evaluator) getZeroValueForType(t types.Type, ctx *ExecutionContext) run
 		}
 		return &runtime.NilValue{}
 	case "VARIANT":
-		// Variant fields initialize as nil (VariantValue is in interp package)
-		// For now, return nil - the adapter will handle variant initialization if needed
-		return &runtime.NilValue{}
+		return runtime.BoxVariant(nil)
 	default:
 		// For other types, return nil
 		return &runtime.NilValue{}

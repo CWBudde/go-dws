@@ -256,8 +256,7 @@ func (e *Evaluator) GetDefaultValue(typ types.Type, ctx *ExecutionContext) Value
 		// elements. A set-typed Result must start as the empty set, not nil.
 		return e.getZeroValueForType(typ, ctx)
 	case "VARIANT":
-		// Variants default to Unassigned (nil-like)
-		return e.nilValue()
+		return runtime.BoxVariant(nil)
 	default:
 		// Unknown types default to NIL
 		return e.nilValue()

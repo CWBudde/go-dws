@@ -3,7 +3,6 @@ package evaluator
 import (
 	"fmt"
 	"math"
-	"strings"
 
 	"github.com/cwbudde/go-dws/internal/dwsfmt"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
@@ -94,6 +93,9 @@ func (e *Evaluator) evalTypeCast(typeName string, argExpr ast.Expression, ctx *E
 
 	// Now evaluate the argument since we know it's a type cast
 	val := e.Eval(argExpr, ctx)
+	if ctx.Exception() != nil {
+		return &runtime.NilValue{}
+	}
 	if isError(val) {
 		return val
 	}
@@ -109,16 +111,10 @@ func (e *Evaluator) evalTypeCast(typeName string, argExpr ast.Expression, ctx *E
 		}
 	}
 
-	// Perform the type cast
+	if scalar := e.castToScalar(val, lowerName); scalar != nil {
+		return scalar
+	}
 	switch lowerName {
-	case "integer":
-		return e.castToInteger(val)
-	case "float":
-		return e.castToFloat(val)
-	case "string":
-		return e.castToString(val)
-	case "boolean":
-		return e.castToBoolean(val)
 	case "bytebuffer":
 		return e.castToByteBuffer(val, argExpr)
 	case "variant":
@@ -151,6 +147,22 @@ func (e *Evaluator) evalTypeCast(typeName string, argExpr ast.Expression, ctx *E
 	}
 }
 
+// castToScalar implements explicit casts and the primitive targets of
+// Variant "as" expressions. A nil result means the target is not a scalar.
+func (e *Evaluator) castToScalar(val Value, name string) Value {
+	switch name {
+	case "integer":
+		return e.castToInteger(val)
+	case "float":
+		return e.castToFloat(val)
+	case "string":
+		return e.castToString(val)
+	case "boolean":
+		return e.castToBoolean(val)
+	}
+	return nil
+}
+
 // castToByteBuffer converts a value to a ByteBuffer.
 //
 // A String is read as a DWScript data string, i.e. one byte per UTF-16 code
@@ -171,7 +183,10 @@ func (e *Evaluator) castToByteBuffer(val Value, node ast.Node) Value {
 
 // castToInteger converts a value to Integer
 func (e *Evaluator) castToInteger(val Value) Value {
+	val = unwrapVariant(val)
 	switch v := val.(type) {
+	case *runtime.UnassignedValue, *runtime.NullValue:
+		return &runtime.IntegerValue{}
 	case *runtime.IntegerValue:
 		return v
 	case *runtime.FloatValue:
@@ -211,13 +226,6 @@ func (e *Evaluator) castToInteger(val Value) Value {
 		return &runtime.ErrorValue{Message: "Not a value"}
 	}
 
-	// Handle Variant by unwrapping (VariantValue is in interp package, not runtime)
-	if runtime.KindOf(val) == runtime.KindVariant {
-		if varAccessor, ok := val.(VariantAccessor); ok {
-			return e.castToInteger(varAccessor.GetVariantValue())
-		}
-	}
-
 	return &runtime.ErrorValue{Message: fmt.Sprintf("cannot cast %s to Integer", val.Type())}
 }
 
@@ -225,17 +233,13 @@ func (e *Evaluator) castToInteger(val Value) Value {
 // Each set bit N adds ordinal N to the resulting set. An existing set of the
 // same type is returned unchanged.
 func (e *Evaluator) castToSet(val Value, setType *types.SetType, typeName string) Value {
+	val = unwrapVariant(val)
 	if sv, ok := val.(*runtime.SetValue); ok {
 		return sv
 	}
 
 	intVal, ok := val.(*runtime.IntegerValue)
 	if !ok {
-		if runtime.KindOf(val) == runtime.KindVariant {
-			if varAccessor, ok := val.(VariantAccessor); ok {
-				return e.castToSet(varAccessor.GetVariantValue(), setType, typeName)
-			}
-		}
 		return &runtime.ErrorValue{Message: fmt.Sprintf("cannot cast %s to set %s", val.Type(), typeName)}
 	}
 
@@ -251,7 +255,10 @@ func (e *Evaluator) castToSet(val Value, setType *types.SetType, typeName string
 
 // castToFloat converts a value to Float
 func (e *Evaluator) castToFloat(val Value) Value {
+	val = unwrapVariant(val)
 	switch v := val.(type) {
+	case *runtime.UnassignedValue, *runtime.NullValue:
+		return &runtime.FloatValue{}
 	case *runtime.FloatValue:
 		return v
 	case *runtime.IntegerValue:
@@ -279,18 +286,12 @@ func (e *Evaluator) castToFloat(val Value) Value {
 		return &runtime.ErrorValue{Message: "Not a value"}
 	}
 
-	// Handle Variant by unwrapping (VariantValue is in interp package, not runtime)
-	if runtime.KindOf(val) == runtime.KindVariant {
-		if varAccessor, ok := val.(VariantAccessor); ok {
-			return e.castToFloat(varAccessor.GetVariantValue())
-		}
-	}
-
 	return &runtime.ErrorValue{Message: fmt.Sprintf("cannot cast %s to Float", val.Type())}
 }
 
 // castToString converts a value to String
 func (e *Evaluator) castToString(val Value) Value {
+	val = unwrapVariant(val)
 	switch v := val.(type) {
 	case *runtime.StringValue:
 		return v
@@ -307,64 +308,26 @@ func (e *Evaluator) castToString(val Value) Value {
 		return &runtime.StringValue{Value: v.String()}
 	}
 
-	// Handle Variant by unwrapping (VariantValue is in interp package, not runtime)
-	if runtime.KindOf(val) == runtime.KindVariant {
-		if varAccessor, ok := val.(VariantAccessor); ok {
-			return e.castToString(varAccessor.GetVariantValue())
-		}
-	}
-
 	// For other types, use their String() representation
 	return &runtime.StringValue{Value: val.String()}
 }
 
 // castToBoolean converts a value to Boolean
 func (e *Evaluator) castToBoolean(val Value) Value {
-	switch v := val.(type) {
-	case *runtime.BooleanValue:
-		return v
-	case *runtime.JSONValue:
-		return &runtime.BooleanValue{Value: !v.Value.IsFalsey()}
-	case *runtime.IntegerValue:
-		return &runtime.BooleanValue{Value: v.Value != 0}
-	case *runtime.FloatValue:
-		return &runtime.BooleanValue{Value: v.Value != 0.0}
-	case *runtime.StringValue:
-		// Parse string to boolean (DWScript semantics)
-		// Recognized as true: "1", "T", "t", "Y", "y", "yes", "true" (case-insensitive)
-		// Everything else is false
-		s := strings.TrimSpace(v.Value)
-		if s == "" {
-			return &runtime.BooleanValue{Value: false}
-		}
-		// Check single character shortcuts
-		if len(s) == 1 {
-			switch s[0] {
-			case '1', 'T', 't', 'Y', 'y':
-				return &runtime.BooleanValue{Value: true}
-			}
-			return &runtime.BooleanValue{Value: false}
-		}
-		// Check multi-character strings (case-insensitive)
-		if pkgident.Equal(s, "yes") || pkgident.Equal(s, "true") {
-			return &runtime.BooleanValue{Value: true}
-		}
-		return &runtime.BooleanValue{Value: false}
+	val = unwrapVariant(val)
+	if json, ok := val.(*runtime.JSONValue); ok {
+		return &runtime.BooleanValue{Value: !json.Value.IsFalsey()}
 	}
-
-	// Handle Variant by unwrapping (VariantValue is in interp package, not runtime)
-	if runtime.KindOf(val) == runtime.KindVariant {
-		if varAccessor, ok := val.(VariantAccessor); ok {
-			return e.castToBoolean(varAccessor.GetVariantValue())
-		}
+	if b, _ := coerceToBoolean(val); b != nil {
+		return b
 	}
-
 	return &runtime.ErrorValue{Message: fmt.Sprintf("cannot cast %s to Boolean", val.Type())}
 }
 
 // castToEnum casts a value to an enum type.
 // Supports Integer → Enum and Enum → Enum (same type) casting.
 func (e *Evaluator) castToEnum(val Value, targetEnum *types.EnumType, typeName string) Value {
+	val = unwrapVariant(val)
 	switch v := val.(type) {
 	case *runtime.IntegerValue:
 		ordinal := int(v.Value)
@@ -382,13 +345,6 @@ func (e *Evaluator) castToEnum(val Value, targetEnum *types.EnumType, typeName s
 			return v
 		}
 		return &runtime.ErrorValue{Message: fmt.Sprintf("cannot cast enum %s to %s: incompatible enum types", v.TypeName, typeName)}
-	}
-
-	// Handle Variant by unwrapping (VariantValue is in interp package, not runtime)
-	if runtime.KindOf(val) == runtime.KindVariant {
-		if varAccessor, ok := val.(VariantAccessor); ok {
-			return e.castToEnum(varAccessor.GetVariantValue(), targetEnum, typeName)
-		}
 	}
 
 	return &runtime.ErrorValue{Message: fmt.Sprintf("cannot cast %s to enum %s", val.Type(), typeName)}
@@ -423,18 +379,13 @@ func (e *Evaluator) builtinDefault(args []ast.Expression) Value {
 	case "boolean":
 		return &runtime.BooleanValue{Value: false}
 	case "variant":
-		return &runtime.NilValue{}
+		return runtime.BoxVariant(nil)
 	default:
 		// For class types, records, enums, and other reference/complex types, return nil
 		// Check if it's a valid type by looking it up
 		// For now, return nil (which represents the default value for reference types)
 		return &runtime.NilValue{}
 	}
-}
-
-// VariantAccessor provides access to variant values
-type VariantAccessor interface {
-	GetVariantValue() Value
 }
 
 // castToClassType performs class type casting for TypeName(expr) expressions.
@@ -448,10 +399,7 @@ type VariantAccessor interface {
 //
 // Raises exceptions (not errors) for invalid casts.
 func (e *Evaluator) castToClassType(val Value, className string, node ast.Node, ctx *ExecutionContext) Value {
-	// Unwrap variant if needed
-	if variantVal, ok := val.(VariantAccessor); ok {
-		val = variantVal.GetVariantValue()
-	}
+	val = unwrapVariant(val)
 
 	// Unwrap TypeCastValue if needed (for successive casts like TBase(obj1) then TObject(obj2))
 	// This preserves support for successive type casts: obj := TObject(child); TBase(obj)
