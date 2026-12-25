@@ -429,7 +429,7 @@ Node integration suite from 10.7 against that binary using the matching Go runti
   `build/wasm/smoke-fs.mjs` as a model. Keep the launch environment within Go's limit. Verify
   an intentionally failing assertion fails the job and no checked-in binary is overwritten.
 - [x] 10.8 **P2 · Test equivalent operations together.**
-  (2026-12-25) — `TestOperationEquivalence` checks 13 cases on both
+  (2026-12-25, [#539](https://github.com/CWBudde/go-dws/pull/539)) — `TestOperationEquivalence` checks 13 cases on both
   paths, including partial output, file contents and repeat runs. The
   [guide](docs/guide/error-messages.md#comparing-go-api-and-cli-results) explains flags
   and host facilities. Run the same applicable cases against future backends through 1.4.
