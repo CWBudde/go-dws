@@ -2337,6 +2337,41 @@ The playground uses compiler locations to place Monaco markers, counting
 UTF-16 units and avoiding duplicate messages. The npm examples and
 [API reference](../wasm/API.md) show how to check each return shape.
 
+## 2026-12-25 — Synchronous WASM input (PLAN 9.6)
+
+Both listener APIs stored a callback but no script could call it.
+`PrintLn(ReadLine());` failed at compile time with an unknown name.
+The WebAssembly bridge now registers `ReadLine()` through the checked
+host-function API and connects the instance's console to the current
+listener. The prompt is empty. The listener must return a string.
+Missing input, exceptions and invalid results raise `EHost`. Go callers
+of `Callbacks.Input` now receive a string and an error. The TypeScript
+declarations no longer accept asynchronous handlers.
+
+An input listener that executed another script on the same instance
+overwrote the first script's output. The bridge now reads each run's
+own captured output from the engine. `TestWASMInputCallback` checks
+this case, a failed read after printing and valid empty input.
+`smoke-input.mjs` also checks both registration paths, replacement,
+isolation, handled exceptions and delayed and cross-realm rejections
+under Node's strict rejection policy. `api-types.test.ts` rejects
+Promise-returning listeners at both entry points.
+
+Review exposed two further failures. Evaluating a failed read as an
+operand could consume the next line and replace the input error with
+a type mismatch. A routine's local handler could also miss the exception
+because host calls used the top-level context. The adapter now binds
+to the current frame and the evaluator unwinds a failed expression.
+`TestHostInputExpression` covers first-failure behavior
+in binary expressions, argument lists, array literals, nested routines,
+handlers, contracts and cleanup. The control-flow change in
+[#517](https://github.com/CWBudde/go-dws/pull/517) is also needed for
+handlers that recover from a failed `Exit(ReadLine())`. Both local and
+caller-side handlers passed against the combined changes on Node 22
+and 24. The Promise observer discards both fulfillment
+and rejection values so the observer cannot create a second failure by
+trying to resolve an object again.
+
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 
 The [unit job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)

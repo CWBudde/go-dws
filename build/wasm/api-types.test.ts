@@ -19,6 +19,10 @@ if (raw instanceof Error) {
 const instance = await createDWScript();
 const initialized = instance.init({
     fs: null,
+    onInput(prompt) {
+        expectType<string>(prompt);
+        return '';
+    },
     onError(error) {
         expectType<CompileError | RuntimeError>(error);
         if (error.type === 'CompileError') {
@@ -39,7 +43,18 @@ expectType<null | CallError>(instance.on('error', (error) => {
     expectType<CompileError | RuntimeError>(error);
 }));
 expectType<null | CallError>(instance.on('output', (text) => expectType<string>(text)));
-expectType<null | CallError>(instance.on('input', () => ''));
+expectType<null | CallError>(instance.on('input', (prompt) => {
+    expectType<string>(prompt);
+    return 'line';
+}));
+// @ts-expect-error ReadLine requires a synchronous string from onInput.
+instance.init({ onInput: async () => 'line' });
+// @ts-expect-error A Promise cannot supply input to a synchronous read.
+instance.on('input', () => Promise.resolve('line'));
+// @ts-expect-error Use the empty string for an empty line.
+instance.init({ onInput: () => null });
+// @ts-expect-error Input is never coerced to a string.
+instance.on('input', () => 42);
 expectType<null | CallError>(instance.setFileSystem(undefined));
 expectType<null | CallError>(instance.setFileSystem(null));
 

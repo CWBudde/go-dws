@@ -363,7 +363,7 @@ tracks generated WebAssembly separately.
   program and disposal. `smoke-programs.mjs` verifies that `run` and
   `release` enforce the same instance and handle identity rules.
 
-### Startup, errors and callbacks
+### Startup, errors and callbacks — ✅ DONE (2026-12-25)
 
 - [x] 9.7 **P1 · Restore the npm ES module entry point.**
   (2026-12-25, [#534](https://github.com/CWBudde/go-dws/pull/534)) — `smoke-npm.mjs` loads a temporary package by name.
@@ -377,12 +377,10 @@ tracks generated WebAssembly separately.
   (2026-12-25, [#536](https://github.com/CWBudde/go-dws/pull/536)) — `TestWASMErrorContract` and `smoke-errors.mjs`
   check error identity, positions, partial output and listener exceptions.
   `api-types.test.ts` checks narrowing for synchronous methods.
-- [ ] 9.6 **P2 · Verify input callbacks end to end.** Trace registration through
-  `pkg/wasm/callbacks.go` and `pkg/platform/wasm/platform.go` to console reads. Exercise both
-  registration forms, strings, empty input, absent callbacks, promises and rejection in Node.
-  Document and type the supported behavior. If synchronous execution cannot honor promises,
-  reject unsupported input clearly and correct the declarations. Prevent silent empty input
-  and blocked execution.
+- [x] 9.6 **P2 · Verify input callbacks end to end.**
+  (2026-12-25) — `TestWASMInputCallback` and `smoke-input.mjs` exercise
+  both registration paths through `ReadLine()`, including empty lines,
+  failure handling, rejected Promises and nested executions.
 
 Run `just wasm-test-unit` and the new Go-on-WASM engine tests. Build the current interpreter
 with `GOOS=js GOARCH=wasm go build -o /tmp/go-dws-review.wasm ./cmd/dwscript-wasm` and run the

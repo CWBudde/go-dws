@@ -3,7 +3,6 @@
 package wasm
 
 import (
-	"bytes"
 	"fmt"
 	"syscall/js"
 	"time"
@@ -38,34 +37,35 @@ func newDWScriptInstance(_ js.Value, _ []js.Value) (result any) {
 }
 
 func newContext() (*Context, error) {
-	// Create platform with output capture.
-	//
-	// The platform carries the filesystem installed via init({fs}) /
-	// setFileSystem(), and is handed to the engine below so the file
-	// built-ins read and write through it. SetFileSystem mutates this same
-	// instance, so a host that swaps its filesystem after init affects
-	// subsequent runs without rebuilding the engine.
-	var outputBuffer bytes.Buffer
-	wasmPlat, ok := wasm.NewWASMPlatformWithIO(&outputBuffer).(*wasm.WASMPlatform)
+	// Both init and on update this instance in place. Resolve the current
+	// listener on each read, even for programs compiled before registration.
+	callbacks := NewCallbacks()
+	wasmPlat, ok := wasm.NewWASMPlatformWithCallbacks(nil, func() (string, error) {
+		return callbacks.Input("")
+	}).(*wasm.WASMPlatform)
 	if !ok {
 		return nil, fmt.Errorf("expected a WASM platform")
 	}
 
-	// Create a Go DWScript engine configured to write to our buffer
+	// A listener can call eval or run on this same instance. Each
+	// execution must capture its own output, including partial output.
 	engine, err := dwscript.New(
-		dwscript.WithOutput(&outputBuffer),
+		dwscript.WithOutput(nil),
 		dwscript.WithPlatform(wasmPlat),
 	)
 	if err != nil {
 		return nil, err
 	}
 
+	if err := engine.RegisterFunction("ReadLine", wasmPlat.Console().ReadLine); err != nil {
+		return nil, fmt.Errorf("register ReadLine: %w", err)
+	}
+
 	return &Context{
-		engine:       engine,
-		platform:     wasmPlat,
-		outputBuffer: &outputBuffer,
-		callbacks:    NewCallbacks(),
-		programs:     make(map[int]compiledProgram),
+		engine:    engine,
+		platform:  wasmPlat,
+		callbacks: callbacks,
+		programs:  make(map[int]compiledProgram),
 	}, nil
 }
 
@@ -96,13 +96,12 @@ type compiledProgram struct {
 
 // Context holds the state for a DWScript instance.
 type Context struct {
-	engine       *dwscript.Engine
-	platform     *wasm.WASMPlatform
-	outputBuffer *bytes.Buffer
-	callbacks    *Callbacks
-	programs     map[int]compiledProgram
-	funcRefs     []js.Func // Store func references for proper cleanup
-	nextID       int
+	engine    *dwscript.Engine
+	platform  *wasm.WASMPlatform
+	callbacks *Callbacks
+	programs  map[int]compiledProgram
+	funcRefs  []js.Func // Store func references for proper cleanup
+	nextID    int
 }
 
 // bindMethod binds a method to the JavaScript object and tracks the function reference.
@@ -125,7 +124,7 @@ func (ctx *Context) bindMethod(obj js.Value, name string, fn func(*Context, []js
 }
 
 // initFunc initializes the DWScript instance with options.
-// JavaScript usage: await dws.init({ onOutput: fn, onError: fn, fs: customFS })
+// JavaScript usage: await dws.init({ onOutput: fn, onError: fn, onInput: fn, fs: customFS })
 func initFunc(ctx *Context, args []js.Value) interface{} {
 	promise := js.Global().Get("Promise")
 	if len(args) > 0 && !args[0].IsUndefined() {
@@ -268,10 +267,9 @@ func runFunc(ctx *Context, args []js.Value) interface{} {
 		return jsErr
 	}
 
-	ctx.outputBuffer.Reset()
 	start := time.Now()
-	_, err := ctx.engine.Run(entry.program)
-	return ctx.executionResult(start, js.Undefined(), err)
+	run, err := ctx.engine.Run(entry.program)
+	return ctx.executionResult(start, js.Undefined(), run, err)
 }
 
 // evalFunc compiles and runs DWScript code in one step.
@@ -281,17 +279,19 @@ func evalFunc(ctx *Context, args []js.Value) interface{} {
 		return CreateErrorObject("ArgumentError", "eval requires source code as a string", nil)
 	}
 
-	ctx.outputBuffer.Reset()
 	start := time.Now()
-	_, err := ctx.engine.Eval(args[0].String())
-	return ctx.executionResult(start, args[0], err)
+	run, err := ctx.engine.Eval(args[0].String())
+	return ctx.executionResult(start, args[0], run, err)
 }
 
 // executionResult keeps partial output and preserves the phase of a failed
 // evaluation. Only eval supplies source text. Both methods report milliseconds.
-func (ctx *Context) executionResult(start time.Time, source js.Value, err error) js.Value {
+func (ctx *Context) executionResult(start time.Time, source js.Value, run *dwscript.Result, err error) js.Value {
 	elapsed := time.Since(start).Milliseconds()
-	output := ctx.outputBuffer.String()
+	var output string
+	if run != nil {
+		output = run.Output
+	}
 	result := CreateObject()
 	result.Set("success", err == nil)
 	result.Set("output", output)

@@ -27,6 +27,13 @@ func TestReleaseProgram(t *testing.T) {
 		}
 	}
 	checkLive(0)
+	var output string
+	listener := js.FuncOf(func(_ js.Value, args []js.Value) any {
+		output += args[0].String()
+		return nil
+	})
+	t.Cleanup(listener.Release)
+	dws.Call("on", "output", listener)
 	survivor := dws.Call("compile", "PrintLn(42);")
 	checkLive(1)
 	checkSurvivor := func() {
@@ -61,8 +68,8 @@ func TestReleaseProgram(t *testing.T) {
 		checkStaleProgram(t, dws, handle)
 	}
 	checkLive(baseline)
-	if got := ctx.outputBuffer.String(); got != "42\n" {
-		t.Fatalf("release cycles changed output to %q", got)
+	if output != "42\n" {
+		t.Fatalf("release cycles changed output to %q", output)
 	}
 	checkSurvivor()
 }
@@ -110,7 +117,6 @@ func TestWASMErrorContract(t *testing.T) {
 	} {
 		t.Run(tc.method+"/"+tc.kind, func(t *testing.T) {
 			// Compare against the complete underlying Go error, including all diagnostics.
-			ctx.outputBuffer.Reset()
 			_, want := ctx.engine.Eval(tc.source)
 			if want == nil {
 				t.Fatal("negative control unexpectedly succeeded")
