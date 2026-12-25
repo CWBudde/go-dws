@@ -131,7 +131,8 @@ TypeScript definitions live in `typescript/index.d.ts` and describe the helper o
 
 ## Runtime Options
 
-Both `createDWScript` and `ensureRuntimeReady` accept a `runtime` object with advanced controls:
+Pass runtime options directly to `ensureRuntimeReady(options)` or use
+`createDWScript({ runtime: options })`.
 
 ```javascript
 await ensureRuntimeReady({
@@ -148,7 +149,15 @@ await ensureRuntimeReady({
 - `readyDelay`: Milliseconds to wait after calling `go.run()`. Defaults to `50` to give Go time to register `DWScript` globally.
 - `instantiate`: Optional hook to fully customize how the WebAssembly module is instantiated.
 
-Once the runtime is initialized, subsequent calls ignore additional runtime options and reuse the cached Go instance.
+Concurrent callers share the first caller's startup attempt and options.
+If instantiation fails or Go exits before the runtime is ready, callers
+receive the same rejection. A later call can retry with new options.
+You do not need to call `resetRuntimeForTesting()` between attempts.
+
+After startup, calls reuse the running Go runtime and ignore additional
+runtime options. Each `createDWScript()` call still creates a separate
+interpreter. A failure during an individual interpreter's `init()` leaves
+the shared runtime available.
 
 ## Examples
 

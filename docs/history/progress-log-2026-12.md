@@ -2294,6 +2294,29 @@ program lifetimes through both ES module imports and CommonJS. It uses
 a freshly built WASM module and matching runtime glue in a temporary
 package. The checked-in copies stayed unchanged.
 
+## 2026-12-25 — npm runtime startup (PLAN 9.4)
+
+The loader cached the first rejection indefinitely. It could also
+report a ready runtime after Go rejected an invalid WebAssembly instance.
+The loader now publishes the shared attempt before invoking any host hook.
+A failed attempt clears its own cache entry so a later caller can retry.
+An exit or rejection before readiness fails startup.
+
+The package smoke test uses separate Node processes for default startup,
+retry and early exit. `checkRuntimeRetry` shares a failure between
+concurrent callers, retries with a real WASM module and checks that even
+a call made by the instantiation hook shares the same runtime.
+`checkRunFailures` checks a rejected Go start and premature return,
+then verifies that ordinary initialization still works. None of these
+cases calls the testing reset helper.
+
+Review found a second race when the first CommonJS call had to wait
+for a dynamic import. Both module systems now reach the same startup
+functions immediately once the loader is available. Tests cover both
+orders of the first calls and check the original rejection by identity.
+The CommonJS entry still loads in bundles that have no `url` module or
+replace `require.resolve` with a module id. It then waits for the import.
+
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 
 The [unit job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)
