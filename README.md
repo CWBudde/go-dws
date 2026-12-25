@@ -173,10 +173,12 @@ unsupported constructs during compilation.
 
 Preview changes with `dwscript fmt -d script.dws`. Use `dwscript fmt -w script.dws`
 to apply supported changes. The formatter keeps comments, conditional branches
-and include directives in place. It does not open included files. Preview output
-can still change expressions or strings. Write mode
-[refuses unsafe changes](docs/guide/error-messages.md#formatter-refusals).
-Keep the original file when reviewing preview output.
+and include directives in place. It does not open included files. Use
+`--style compact` to remove optional spacing or `--style multiline` for
+line breaks between statements. The default style is `detailed`.
+Plain previews can still contain unsupported rewrites. Write mode
+[checks the tokens and reparses the result](docs/guide/error-messages.md#formatter-refusals)
+before replacing the file. Keep the original file when reviewing preview output.
 
 | Command | When formatting differs | When unchanged |
 | --- | --- | --- |

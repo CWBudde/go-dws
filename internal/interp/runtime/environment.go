@@ -22,9 +22,33 @@ type Environment struct {
 	// Keys are automatically normalized by ident.Map for case-insensitive lookup
 	// in accordance with DWScript semantics.
 	store *ident.Map[Value]
+	// Borrowed class variables are shadowed by locals and excluded from cleanup.
+	classVars map[string]classVarSlot
 	// outer references the enclosing (parent) environment for nested scopes
 	outer       *Environment
 	privateUnit string
+}
+
+type classVarSlot struct {
+	values   map[string]Value
+	metadata *RecordMetadata
+	key      string
+}
+
+// BindClassVars makes the declaring type's storage visible in this scope.
+// Get and Set work on the underlying values so ordinary assignment rules apply,
+// including collection resets and object lifetime management. Record metadata
+// also maintains a separate map of class variables.
+func (e *Environment) BindClassVars(values map[string]Value, metadata *RecordMetadata) {
+	if len(values) == 0 {
+		return
+	}
+	if e.classVars == nil {
+		e.classVars = make(map[string]classVarSlot, len(values))
+	}
+	for key := range values {
+		e.classVars[ident.Normalize(key)] = classVarSlot{values: values, metadata: metadata, key: key}
+	}
 }
 
 // NewEnvironment creates a new root-level environment with no outer scope.
@@ -88,7 +112,7 @@ func (e *Environment) ImportUnit(public *Environment) {
 // undefined in this scope chain.
 func (e *Environment) Get(name string) (Value, bool) {
 	// Check current environment (ident.Map handles case-insensitive lookup)
-	if val, ok := e.store.Get(name); ok {
+	if val, ok := e.GetLocal(name); ok {
 		return val, true
 	}
 
@@ -119,6 +143,16 @@ func (e *Environment) Set(name string, val Value) error {
 	if e.store.Has(name) {
 		e.store.Set(name, val)
 		return nil
+	}
+
+	if e.classVars != nil {
+		if slot, ok := e.classVars[ident.Normalize(name)]; ok {
+			slot.values[slot.key] = val
+			if slot.metadata != nil && slot.metadata.ClassVars != nil {
+				slot.metadata.ClassVars[slot.key] = val
+			}
+			return nil
+		}
 	}
 
 	// If not in current scope, try outer scope
@@ -161,17 +195,21 @@ func (e *Environment) Has(name string) bool {
 // is shadowing an outer variable. DWScript is case-insensitive -
 // ident.Map handles normalization automatically.
 func (e *Environment) GetLocal(name string) (Value, bool) {
-	// ident.Map handles case-insensitive lookup automatically
-	return e.store.Get(name)
+	if val, ok := e.store.Get(name); ok || e.classVars == nil {
+		return val, ok
+	}
+	if slot, ok := e.classVars[ident.Normalize(name)]; ok {
+		return slot.values[slot.key], true
+	}
+	return nil, false
 }
 
-// Size returns the number of variables defined in the current environment
-// (not including outer scopes).
+// Size counts local definitions, excluding borrowed class variables and outer scopes.
 func (e *Environment) Size() int {
 	return e.store.Len()
 }
 
-// Range iterates over all variables in the current environment (not including outer scopes).
+// Range visits local definitions, excluding borrowed class variables and outer scopes.
 // The function f is called for each variable with the name and value.
 // If f returns false, iteration stops.
 //

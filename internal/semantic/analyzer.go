@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/builtins"
+	"github.com/cwbudde/go-dws/internal/genericname"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
@@ -107,6 +108,7 @@ type Analyzer struct {
 	builtinRegistry       *builtins.Registry
 	semanticInfo          *ast.SemanticInfo
 	unitMethodScopes      map[*ast.BlockStatement]unitMethodScope
+	unitDeclScopes        map[ast.Statement]unitMethodScope
 	unitConstraints       map[string]map[ast.GenericConstraint]types.Type
 	unitSymbols           map[string]*SymbolTable
 	availableUnitSymbols  map[string]*SymbolTable
@@ -891,18 +893,18 @@ func (a *Analyzer) hintsLevelAt(pos token.Position) HintsLevel {
 }
 
 func (a *Analyzer) addError(format string, args ...any) {
-	a.errors = append(a.errors, fmt.Sprintf(format, args...))
+	a.errors = append(a.errors, genericname.Display(fmt.Sprintf(format, args...)))
 }
 
 func (a *Analyzer) addHintAt(pos token.Position, format string, args ...any) {
 	if a.hintsLevelAt(pos) == HintsLevelDisabled {
 		return
 	}
-	a.errors = append(a.errors, fmt.Sprintf("Hint: "+format, args...))
+	a.errors = append(a.errors, genericname.Display(fmt.Sprintf("Hint: "+format, args...)))
 }
 
 func (a *Analyzer) addWarning(format string, args ...any) {
-	a.errors = append(a.errors, fmt.Sprintf("Warning: "+format, args...))
+	a.errors = append(a.errors, genericname.Display(fmt.Sprintf("Warning: "+format, args...)))
 }
 
 func (a *Analyzer) warnDeprecatedClassUsage(classType *types.ClassType, pos token.Position) {
@@ -998,6 +1000,7 @@ func (a *Analyzer) addCaseMismatchHint(actual, declared string, pos token.Positi
 }
 
 func (a *Analyzer) addStructuredError(err *SemanticError) {
+	err.Message = genericname.Display(err.Message)
 	a.structuredErrors = append(a.structuredErrors, err)
 	a.errors = append(a.errors, err.Error())
 }

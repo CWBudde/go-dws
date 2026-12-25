@@ -131,6 +131,8 @@ type RepeatStatement struct {
 	// the `repeat` (column 1) nor at the condition (column 14).
 	UntilPos token.Position
 	BaseNode
+	// HasTrailingSemicolon records the optional separator before `until`.
+	HasTrailingSemicolon bool
 }
 
 func (rs *RepeatStatement) statementNode() {}

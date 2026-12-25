@@ -229,7 +229,7 @@ func (m *monomorphizer) reserve(key specializationKey, mangled string, pos token
 			mangled = genericname.Local(mangled, len(m.emitted)+1)
 			target.bindType(mangled)
 		}
-		m.emitted[key] = &specialization{name: mangled, order: target.order}
+		m.emitted[key] = &specialization{name: mangled, order: target.order, open: true}
 		return true
 	}
 	return false
@@ -312,10 +312,12 @@ func (m *monomorphizer) instantiate(owner *templateScope, tpl templateInfo, base
 	if !m.reserve(key, mangled, start, owner, target) {
 		return base
 	}
+	m.announceArguments(args)
 	entry := m.emitted[key]
 	mangled = entry.name
 	first := len(target.out)
 	parent := m.current
+	entry.parent = parent
 	m.current = entry
 	// Bind dependencies in the template's lexical scope, not the use site.
 	caller, output := m.templateScope, m.output
@@ -354,7 +356,11 @@ func (m *monomorphizer) instantiate(owner *templateScope, tpl templateInfo, base
 	// Rewrite any generic references inside the freshly specialized declaration,
 	// emitting their dependencies before it.
 	m.rewrite(reflect.ValueOf(clone))
-	m.output.out = append(m.output.out, clone)
+	if m.leavesUnit() {
+		anchor := m.unitAnchor(tpl.decl)
+		anchor.UnitDecls = append(anchor.UnitDecls, ast.GenericUnitDecl{Decl: clone, Arguments: args})
+	}
+	m.finish(entry, clone, first)
 	if owner.unit == nil {
 		m.emitMethodBodies(base, mangled, args, tpl.decl)
 	} else {

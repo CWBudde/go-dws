@@ -52,14 +52,18 @@ func (a *Analyzer) checkGeneric(pos token.Position, check *ast.GenericCheck) {
 	}
 }
 
-// Bind references left intact by substitution. A method can introduce
-// additional local types, checked later when analyzing its body.
+// Bind references left intact by substitution, before the caller can supply
+// another type of the same name. Analyzing the specialization in its source
+// scope reports the names that remain unknown.
 func (a *Analyzer) bindUnitTemplateTypes(check *ast.GenericCheck) {
 	for _, ref := range check.UnitTypes {
 		if typ, err := a.resolveType(ref.Name); err == nil {
 			a.semanticInfo.SetResolvedType(ref, typ)
-		} else if len(check.UnitMethods) == 0 {
-			a.addStructuredError(NewUnknownNameError(ref.Pos(), ref.Name))
+		}
+	}
+	for _, name := range check.UnitNames {
+		if typ, ok := a.lookupType(name.Value); ok {
+			a.semanticInfo.SetResolvedType(name, typ)
 		}
 	}
 }

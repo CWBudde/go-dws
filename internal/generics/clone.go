@@ -107,10 +107,16 @@ func setIdentValue(id *ast.Identifier, value string) {
 // its caller's types. Other type names belong to the template or method.
 func (m *monomorphizer) specializationScope(decl ast.Statement, subst map[string]ast.TypeExpression, budget *nameBudget) cloneScope {
 	scope := cloneScope{types: subst, expressions: subst, budget: budget}
-	if m.unit != nil && m.output.sourceUnit() != m.unit.decl {
+	if m.leavesUnit() {
 		scope.unitAnchor = m.unitAnchor(decl)
 	}
 	return scope
+}
+
+// leavesUnit reports whether the template being specialized comes from a unit
+// other than the one that receives the concrete declaration.
+func (m *monomorphizer) leavesUnit() bool {
+	return m.unit != nil && m.output.sourceUnit() != m.unit.decl
 }
 
 func (s cloneScope) clone(v reflect.Value) reflect.Value {
@@ -216,12 +222,26 @@ func (s cloneScope) applyTypeRefs(node any) {
 	case *ast.RecordLiteralExpression:
 		s.substituteIdent(n.TypeName, s.types)
 	case *ast.ClassDecl:
-		s.substituteIdent(n.Parent, s.types)
+		s.bindAncestor(n.Parent)
 		for _, iface := range n.Interfaces {
-			s.substituteIdent(iface, s.types)
+			s.bindAncestor(iface)
 		}
 	case *ast.InterfaceDecl:
-		s.substituteIdent(n.Parent, s.types)
+		s.bindAncestor(n.Parent)
+	}
+}
+
+// An ancestor belongs to the unit of its template unless it names a type
+// parameter, even if the caller declares or passes a type of the same name.
+func (s cloneScope) bindAncestor(id *ast.Identifier) {
+	if id == nil || len(id.TypeArgs) != 0 {
+		return
+	}
+	key := ident.Normalize(id.Value)
+	if _, ok := s.types[key]; ok {
+		s.substituteIdent(id, s.types)
+	} else if s.unitAnchor != nil && !s.localTypes[key] {
+		s.unitAnchor.UnitNames = append(s.unitAnchor.UnitNames, id)
 	}
 }
 
@@ -235,7 +255,7 @@ func (s cloneScope) bindTypeAnnotation(n *ast.TypeAnnotation) {
 		}
 		return
 	}
-	if s.unitAnchor != nil && n.Name != "" && n.InlineType == nil {
+	if s.unitAnchor != nil && n.Name != "" && n.InlineType == nil && !s.localTypes[ident.Normalize(n.Name)] {
 		n.UnitBound = true
 		s.unitAnchor.UnitTypes = append(s.unitAnchor.UnitTypes, n)
 	}
