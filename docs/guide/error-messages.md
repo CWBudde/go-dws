@@ -1388,6 +1388,21 @@ still fail during bytecode generation. For example, a `for` loop in a
 unit can produce `unsupported statement type *ast.ForStatement`. Use the
 default `run` command to execute it with the AST interpreter.
 
+Two other limitations affect routine calls. A bare procedure
+statement such as `P;` or `PrintLn;` is a call in DWScript, but the
+experimental compiler cannot emit it safely. Write `P();` for an explicit
+top-level call. A direct call from one routine to another, such as `Q()` or
+`TRec.Q()` inside `P`, also requires the AST interpreter. Explicit
+recursion such as `P()` inside `P` uses an indirect call and is
+unaffected. Bytecode compilation reports
+these errors even when type checking is disabled. Neither command starts
+the program or replaces an output file on such a failure.
+
+Bare calls of methods (`o.Q;`) and of variables that hold a routine (`f;`)
+are only reported where type checking recorded a type. It records none
+inside a lambda with an inferred result. Unreported calls are skipped
+silently at run time.
+
 The CLI (`cmd/dwscript/cmd/run.go`) compiles through `internal/frontend` and presents its
 diagnostics in one of two styles, selected with `run --diagnostics=pretty|plain`:
 
