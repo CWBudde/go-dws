@@ -354,11 +354,10 @@ tracks generated WebAssembly separately.
   the compiling instance. Node tests check that invalid handles trigger neither
   filesystem writes nor output callbacks, even when two instances reuse an ID.
   [#490](https://github.com/CWBudde/go-dws/pull/490)
-- [ ] 9.2 **P1 · Preserve the default virtual filesystem.** Resolve the default platform
-  once per engine across `pkg/dwscript/dwscript.go`, `internal/interp/new.go` and
-  `internal/interp/contracts/platform_wasm.go`. In a Go-on-WASM test, write sample.txt through
-  `Engine.FS()`, check Exists, then read it from a script in two successive runs. A second
-  engine must have independent storage. Verify explicit JS filesystem installation and reset.
+- [x] 9.2 **P1 · Preserve the default virtual filesystem.**
+  (2026-12-25, [#532](https://github.com/CWBudde/go-dws/pull/532)) — `TestEngine_DefaultWASMFileSystem` checks repeat reads
+  and isolation between engines. `smoke-fs.mjs` switches filesystems and
+  restores the original file using the same compiled program.
 - [ ] 9.3 **P2 · Release individual compiled programs.** Extend the handle lifecycle from 9.1
   with an explicit release operation in Go, JS and `npm/typescript/index.d.ts`. After repeated
   compile/release cycles, assert the live registry returns to its initial size. Reject stale

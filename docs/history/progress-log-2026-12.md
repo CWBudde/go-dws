@@ -2248,6 +2248,22 @@ and seven Go examples passed on Go 1.26.8. The phase and full race tests,
 lint and vet passed. Both fixture runners retained the same failing names
 and 1,793 of 1,795 scored passes in scope.
 
+## 2026-12-25 — WASM filesystem lifetime (PLAN 9.2)
+
+In `TestEngine_DefaultWASMFileSystem`, writing `sample.txt` worked, but
+the next `Engine.FS()` returned an empty filesystem. Both attempts to read
+the file in a script failed at line 1, column 9. `dwscript.New` now selects
+the platform once after applying host options. The interpreter uses it on
+every run. A second Go engine can run the same program and read different
+contents at the same path without changing the first engine's file.
+
+The JavaScript bridge already supplies an explicit platform.
+`build/wasm/smoke-fs.mjs` now uses one reader before and after each
+filesystem change. Rejected replacements leave the active filesystem
+intact, and `setFileSystem(null)` restores the original virtual file.
+Five focused Go-on-WASM runs, the WASM unit tests, both Node smoke
+suites and native race tests passed. Fixture failures were unchanged.
+
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 
 The [unit job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)

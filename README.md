@@ -392,8 +392,10 @@ Inline code passed with `-e` has no script directory, so it starts at entry 2.
 
 The file built-ins `LoadTextFromFile(path)` and `SaveTextToFile(path, text)` reach
 the host only through the engine's platform, and never through `os` directly.
-Without configuration that platform is the real operating system for a native
-build and an in-memory virtual filesystem for a WASM one.
+Native builds use the operating system by default. In a WASM build, each
+engine created by `dwscript.New` gets its own in-memory filesystem.
+Files written through `engine.FS()` or by scripts remain available to later
+runs on that engine. A second engine starts with an empty filesystem.
 
 `dwscript.WithPlatform` replaces it, which is the seam to use for sandboxing,
 serving scripts from an embedded filesystem, or recording what a script touches:
@@ -410,8 +412,9 @@ the platform clock. [`Sleep`](docs/guide/date-time.md#host-clocks-and-delays)
 forwards positive delays to the platform and raises a script error if the
 duration is too large.
 
-Under WASM a host can also install a JavaScript-backed filesystem at runtime
-through `init({fs})` or `setFileSystem()`, which routes to the same seam.
+Under WASM a host can install a JavaScript-backed filesystem at runtime
+through `init({fs})` or [`setFileSystem(fs)`](docs/wasm/API.md#setfilesystemfs).
+`setFileSystem(null)` restores the original virtual files.
 
 `dwscript.WithTypeCheck(false)` continues to skip semantic checking. Execution resolves
 structured type declarations as needed, including nested arrays and function pointers;
