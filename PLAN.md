@@ -390,7 +390,7 @@ and [JavaScript API](docs/wasm/API.md). Group 3 tracks generated WebAssembly sep
   [CI race job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)
   on [#500](https://github.com/CWBudde/go-dws/pull/500).
 - [x] 10.7 **P1 · Add WASM and Node integration CI.**
-  (2026-12-25) — `test-wasm` runs the WASM packages, the targeted
+  (2026-12-25, [#538](https://github.com/CWBudde/go-dws/pull/538)) — `test-wasm` runs the WASM packages, the targeted
   engine test and five Node suites. A deliberately broken assertion
   failed the smoke step locally. Both tracked runtime hashes stayed fixed.
 - [x] 10.8 **P2 · Test equivalent operations together.**
