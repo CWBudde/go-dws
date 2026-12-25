@@ -836,27 +836,20 @@ func runeAt(s string, index int) (rune, bool) {
 	return runes[index-1], true
 }
 
-// runeSliceFrom returns a substring starting from a 1-based position and taking count characters.
-// This is commonly used in DWScript's Copy function: Copy(str, start, count)
-func runeSliceFrom(s string, start, count int) string {
+// runeSliceFrom takes up to count characters from a one-based start.
+// Check the index and clamp the count before adding, even on 64-bit hosts.
+func runeSliceFrom(s string, start, count int64) string {
 	if start < 1 || count <= 0 {
 		return ""
 	}
 
 	runes := []rune(s)
-	length := len(runes)
-
-	startIdx := start - 1 // Convert to 0-based
-	if startIdx >= length {
+	length := int64(len(runes))
+	if start > length {
 		return ""
 	}
-
-	endIdx := startIdx + count
-	if endIdx > length {
-		endIdx = length
-	}
-
-	return string(runes[startIdx:endIdx])
+	index := start - 1
+	return string(runes[index : index+min(count, length-index)])
 }
 
 // normalizeUnicode normalizes a string to the specified Unicode normalization form.

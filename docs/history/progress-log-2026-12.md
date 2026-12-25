@@ -2866,6 +2866,24 @@ unchanged.
 | 10.18 | `SimpleScripts/enum_flags1` prints 0 instead of 4294967296. |
 | 10.19 | `Algorithms/aes_encryption` reports an invalid expanded key. `TestBuiltinExp_BasicUsage` differs by one ULP for 1.5. |
 
+## 2026-12-25 — Substring bounds on both architectures (PLAN 10.16)
+
+The omitted count in `SubStr(s, 2)` triggered a slice panic on 386.
+An explicit `High(Integer)` count caused the same panic on amd64.
+The shared rune slicing helper now validates the full-width start and
+caps the count at the remaining length before addition. Global string
+`Copy` uses that helper too. `SubString` checks its exclusive end before
+subtracting the clamped start.
+
+All 25 `TestSubstringBounds` cases passed on Linux 386 and amd64, as did
+`TestBuiltinSubStr_BasicUsage` and `TestBuiltinSubStr_InExpressions`.
+A temporary overlay compared 11,560 results per architecture with a
+character-by-character reference over four strings and 17 boundary values.
+`Algorithms/factorize` and `FunctionsString/substrings` passed through
+both runners. The 386 Go fixture suite reached 1,789 passes, 225 failures
+and 27 skips. The four remaining lost passes and two standalone failures
+are tracked in 10.17–10.19. The amd64 fixture scores stayed unchanged.
+
 ## 2026-12-24 — CLI array output checks (PLAN 10.11)
 
 [PR #498](https://github.com/CWBudde/go-dws/pull/498) supplies the four

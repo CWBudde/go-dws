@@ -451,9 +451,8 @@ func SubStr(ctx Context, args []Value) Value {
 	str := strVal.Value
 	start := startVal.Value // 1-based
 
-	// Third argument (optional): length
-	// Default is MaxInt (meaning "to end of string")
-	length := int64(1<<31 - 1) // MaxInt for 32-bit (matches DWScript behavior)
+	// The byte length bounds the number of runes when count is omitted.
+	length := int64(len(str))
 	if len(args) == 3 {
 		lengthVal, ok := args[2].(*runtime.IntegerValue)
 		if !ok {
@@ -464,7 +463,7 @@ func SubStr(ctx Context, args []Value) Value {
 
 	// Use rune-based slicing to handle UTF-8 correctly
 	// This is the same logic as Copy()
-	result := runeSliceFrom(str, int(start), int(length))
+	result := runeSliceFrom(str, start, length)
 	return &runtime.StringValue{Value: result}
 }
 
@@ -596,31 +595,20 @@ func SubString(ctx Context, args []Value) Value {
 		return ctx.NewError("SubString() expects integer as second argument, got %s", args[1].Type())
 	}
 
-	// Third argument: end position (1-based, inclusive)
+	// Third argument: end position (1-based, exclusive)
 	endVal, ok := args[2].(*runtime.IntegerValue)
 	if !ok {
 		return ctx.NewError("SubString() expects integer as third argument, got %s", args[2].Type())
 	}
 
-	str := strVal.Value
-	start := int(startVal.Value) // 1-based
-	end := int(endVal.Value)     // 1-based, end-exclusive
-
-	if start < 1 {
-		start = 1
-	}
-
-	// Calculate length using end as an exclusive position (DWScript semantics):
-	// SubString(str, 3, 7) returns characters at positions 3..6 → length 4.
-	length := end - start
-
-	// Handle edge cases
-	if length <= 0 {
+	start := max(startVal.Value, 1)
+	end := endVal.Value
+	// Reject reversed ranges before subtracting to avoid underflow.
+	if end <= start {
 		return &runtime.StringValue{Value: ""}
 	}
 
-	// Use rune-based slicing to handle UTF-8 correctly
-	result := runeSliceFrom(str, start, length)
+	result := runeSliceFrom(strVal.Value, start, end-start)
 	return &runtime.StringValue{Value: result}
 }
 
@@ -644,17 +632,7 @@ func LeftStr(ctx Context, args []Value) Value {
 		return ctx.NewError("LeftStr() expects integer as second argument, got %s", args[1].Type())
 	}
 
-	str := strVal.Value
-	count := int(countVal.Value)
-
-	// Handle edge cases
-	if count <= 0 {
-		return &runtime.StringValue{Value: ""}
-	}
-
-	// Use rune-based slicing to handle UTF-8 correctly
-	// LeftStr is equivalent to SubStr(str, 1, count)
-	result := runeSliceFrom(str, 1, count)
+	result := runeSliceFrom(strVal.Value, 1, countVal.Value)
 	return &runtime.StringValue{Value: result}
 }
 
@@ -679,7 +657,7 @@ func RightStr(ctx Context, args []Value) Value {
 	}
 
 	str := strVal.Value
-	count := int(countVal.Value)
+	count := countVal.Value
 
 	// Handle edge cases
 	if count <= 0 {
@@ -687,7 +665,7 @@ func RightStr(ctx Context, args []Value) Value {
 	}
 
 	// Get the length of the string in runes (not bytes)
-	strLen := runeLength(str)
+	strLen := int64(runeLength(str))
 
 	// If count >= length, return the whole string
 	if count >= strLen {
