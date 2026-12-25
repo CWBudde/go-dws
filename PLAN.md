@@ -70,19 +70,9 @@ and the [backend design](docs/decisions/compiler-backends.md).
 
 ## 3. WebAssembly backend
 
-Compiles DWScript to WebAssembly modules. This is separate from [`pkg/wasm`](docs/wasm/BUILD.md),
-which runs the interpreter itself in the browser.
-
-- [x] 3.1 Decide the target model. (2026-12-24) —
-  [decided](docs/decisions/compiler-backends.md#backend-decisions): WasmGC, host access through
-  JS imports, modules run with Node.js in tests.
-- [x] 3.2 **Compile structured IR to WasmGC and run it under Node.js.**
-  (2026-12-25, [#563](https://github.com/CWBudde/go-dws/pull/563)) — [Module and host](docs/decisions/compiler-backends.md#webassembly-output)
-  support typed storage, procedures, structured transfers and exception handling.
-  Run `dwscript compile --target wasm script.dws`, then `node script.wasm.js`.
-- [x] 3.3 **Reach 90% in each native WebAssembly fixture folder.**
-  (2026-12-25) — All 16 folders pass the [per-folder gate](docs/decisions/compiler-backends.md#webassembly-fixture-scores).
-  930 executions and 13 diagnostics match across 976 scored sources.
+Completed 2026-12-25. [PR #564](https://github.com/CWBudde/go-dws/pull/564)
+closed 3.3. See the [Phase 3 history](docs/history/progress-log-2026-12.md#phase-3-webassembly-backend)
+and the [WebAssembly fixture scores](docs/decisions/compiler-backends.md#webassembly-fixture-scores).
 
 ## 4. LLVM backend
 

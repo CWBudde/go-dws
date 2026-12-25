@@ -2459,6 +2459,14 @@ finalization. `storage/unit` prints 15, 99, 42 and 16 on two consecutive runs
 through the public API, CLI, IR and generated JavaScript. The CLI and Go
 fixture runners report the same failures as before.
 
+## Phase 3 WebAssembly backend
+
+| Item | Result | PR |
+| --- | --- | --- |
+| 3.1 | [WasmGC and Node.js host](../decisions/compiler-backends.md#backend-decisions) | [#477](https://github.com/CWBudde/go-dws/pull/477) |
+| 3.2 | WasmGC emitter, host and CLI | [#563](https://github.com/CWBudde/go-dws/pull/563) |
+| 3.3 | All 16 native folders at or above 90% | [#564](https://github.com/CWBudde/go-dws/pull/564) |
+
 ## 2026-12-25 — WebAssembly emitter and Node host (PLAN 3.2)
 
 The [WebAssembly target](../decisions/compiler-backends.md#webassembly-output)
