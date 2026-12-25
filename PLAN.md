@@ -169,7 +169,7 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
   true. Include nil, same-object aliases, distinct enum types and mixed numeric controls.
   Preserve documented operator overloads and variant conversions.
 
-### Exceptions and control flow
+### Exceptions and control flow — ✅ DONE (2026-12-25)
 
 - [x] 5.4 **P0 · R6 · Stop counted loops on pending exceptions.** In
   `internal/interp/evaluator/visitor_statements.go`, check the outcome after every body execution.
@@ -184,11 +184,9 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
   `TestStatementOutcomes` covers six outcomes through nested cleanup in five loop forms.
   The [control-flow guide](docs/guide/control-flow.md#statement-outcomes) describes
   when the caller resumes and how failures interact with pending transfers.
-- [ ] 5.10 **P1 · Preserve class variable writes before a runtime failure.** Review of
-  5.6 found that a class property getter that assigns `counter := 1` before an explicit
-  `raise` leaves 1 visible to an outer handler, but a variable-zero division instead
-  leaves 0. Check class and record getters, static methods, successful calls and both
-  failure paths. Share write-back rules without replacing the original exception.
+- [x] 5.10 **P1 · Preserve class variable writes before a runtime failure.**
+  (2026-12-25) — `TestClassVariableWrites` checks earlier assignments after explicit
+  raises and division errors, nested calls, inheritance and shadowed parameters.
 
 ### Bounds and data representation
 
