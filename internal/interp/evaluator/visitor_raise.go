@@ -23,7 +23,7 @@ func (e *Evaluator) VisitRaiseStatement(node *ast.RaiseStatement, ctx *Execution
 	}
 
 	excVal := e.Eval(node.Exception, ctx)
-	if isError(excVal) {
+	if statementStopped(excVal, ctx) {
 		return excVal
 	}
 

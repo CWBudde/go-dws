@@ -286,6 +286,17 @@ func checkUnitSource(unit *Unit, p *parser.Parser, forAnalysis bool) error {
 	return nil
 }
 
+// NameMismatch identifies an import whose file declares a different unit.
+// Its declared name cannot be used to address the registered dependency.
+type NameMismatch struct {
+	Unit      *Unit
+	Requested string
+}
+
+func (e *NameMismatch) Error() string {
+	return fmt.Sprintf("unit %q does not match requested unit %q", e.Unit.Name, e.Requested)
+}
+
 // MissingImport identifies an unresolved reference in a program or unit.
 type MissingImport struct {
 	Reference *ast.Identifier
@@ -317,7 +328,10 @@ func (r *UnitRegistry) loadImports(imports []*ast.Identifier, paths []string, ow
 		if owner != nil && r.loading[ident.Normalize(ref.Value)] {
 			continue
 		}
-		_, err := r.loadUnit(ref.Value, paths, forAnalysis)
+		unit, err := r.loadUnit(ref.Value, paths, forAnalysis)
+		if err == nil && !ident.Equal(unit.Name, ref.Value) {
+			return &NameMismatch{Unit: unit, Requested: ref.Value}
+		}
 		var nested MissingImports
 		switch {
 		case err == nil:
