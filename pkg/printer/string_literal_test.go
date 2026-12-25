@@ -48,6 +48,68 @@ func TestStringLiteralRoundTrip(t *testing.T) {
 	}
 }
 
+// Quoted field names and values must survive inside an anonymous record.
+func TestAnonymousRecordStringLiterals(t *testing.T) {
+	engine, err := dwscript.New(dwscript.WithOutput(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const source = `var r := record 'x "y"' := 'say "hi"'#0'2'; n := 1; end; PrintLn(r.n); PrintLn(JSON.Stringify(r));`
+	want, err := engine.Eval(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, err := engine.Parse(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, style := range []printer.Style{printer.StyleDetailed, printer.StyleCompact, printer.StyleMultiline} {
+		t.Run(style.String(), func(t *testing.T) {
+			p := printer.New(printer.Options{Style: style})
+			got := p.Print(original)
+			if strings.ContainsRune(got, '\x00') || !strings.Contains(got, `"x ""y"""`) || !strings.Contains(got, `"say ""hi"""#0"2"`) {
+				t.Errorf("name or value not encoded in %q", got)
+			}
+			result, err := engine.Eval(got)
+			if err != nil {
+				t.Fatalf("run %q: %v", got, err)
+			}
+			if result.Output != want.Output {
+				t.Errorf("run %q: got %q, want %q", got, result.Output, want.Output)
+			}
+			reparsed, err := engine.Parse(got)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if again := p.Print(reparsed); again != got {
+				t.Errorf("second print changed %q to %q", got, again)
+			}
+		})
+	}
+}
+
+// The members of an anonymous record keep their accessors and bodies.
+func TestAnonymousRecordMembers(t *testing.T) {
+	engine, err := dwscript.New(dwscript.WithOutput(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const source = `var r := record F := 'a"b'; property P: String read F; ` +
+		`function G: String; begin Result := F + '"'; end; end; PrintLn(r.P); PrintLn(r.G);`
+	tree, err := engine.Parse(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := printer.Print(tree)
+	result, err := engine.Eval(got)
+	if err != nil {
+		t.Fatalf("run %q: %v", got, err)
+	}
+	if want := "a\"b\na\"b\"\n"; result.Output != want {
+		t.Errorf("run %q: got %q, want %q", got, result.Output, want)
+	}
+}
+
 func checkStringProgram(t *testing.T, engine *dwscript.Engine, source, value string) *ast.Program {
 	t.Helper()
 	tree, err := engine.Parse(source)

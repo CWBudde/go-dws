@@ -2375,7 +2375,8 @@ formatted text on the second pass and the output of the running script.
 CLI checks write the files twice, run them and compare the output byte
 for byte. A raw NUL in the input still leaves the file untouched.
 `TestDeclarationStringLiterals` checks the same escaping in declaration
-values. An external variable's quoted name stays attached to the variable
+values. Anonymous records encode their quoted field names and values too.
+An external variable's quoted name stays attached to the variable
 declaration, with the semicolon following the name. Direct printer output
 keeps that final semicolon for external variables and routines at EOF.
 
