@@ -2650,6 +2650,29 @@ updates in a temporary copy reproduced the same 1,793 names across 61 categories
 and left all numeric floors identical. The race suite passed and both runners
 retained the same failing names.
 
+## 2026-12-25 — Bounded Go fuzzing (PLAN 10.9)
+
+The [mutation commands](../../CONTRIBUTING.md#bounded-fuzz-tests) each ran
+for 30 seconds with two workers. All five targets passed without generating
+a failure corpus. Ordinary tests replay the seeds, including on the race job.
+
+| Target | Checked behavior |
+| --- | --- |
+| `FuzzLexerRanges` | Physical rune boundaries, monotonic byte ranges by include occurrence, peek and termination |
+| `FuzzFormatRoundTrip` | Three styles, preserved trivia, reparsed expressions and stable second pass |
+| `FuzzCollectionBounds` | Full-width indices, returned elements, mutation and error channels |
+| `FuzzJSONNumbers` | Integer precision, float bits, overflow, malformed and quoted numbers |
+| `FuzzGenericNesting` | Cached recursion, finite chains and positioned depth, count and name errors |
+
+No generated scripts run. `TestBoundedProbe` checks binary payload delivery
+to a time-limited test process. Lexer inputs and recursive generic cases
+use that process, so the fuzzer cannot see coverage inside those probes.
+Temporary overlays confirmed that both signs of overflowing JSON numbers
+failed against the pre-5.9 parser and that increasing the depth allowance
+by one failed the finite-chain control. The clean baseline also reproduced
+the intermittent CLI `FunctionsGlobalVars/inc_expire` failure once. The same
+binary passed on rerun. See 10.13 for the timing investigation.
+
 ## 2026-12-24 — Fixture coverage and registration (PLAN 10.3)
 
 [PR #495](https://github.com/CWBudde/go-dws/pull/495) records every eligible
