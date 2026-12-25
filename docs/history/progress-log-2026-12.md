@@ -1850,6 +1850,18 @@ WASM unit tests used a minimal environment with `GOMAXPROCS=1`. Both smoke
 suites, the native race suite, vet and changed-code lint passed. Fixture
 failure lists were unchanged.
 
+## 2026-12-25 — Unicode positions in Pos (PLAN 5.8)
+
+`TestPosCharacterPositions` covers the public engine path. For `äbc`,
+`Pos('b', …)` returned 3 without an offset and 2 with offset 1. Passing
+3 to `Copy` selected `c`. The two-argument search now counts code points
+before the match. Both calls return 2 and `Copy` selects `b`.
+
+The CLI also returned 2 for `b` after a supplementary character and 4 for
+the second `b` in `äb😀b` starting at position 3. Empty searches retain
+their previous behavior. Both fixture runners retained the same failing
+names and category totals.
+
 ## 2026-12-24 — Critical type and generic fixes
 
 - **6.1** `TestWritableArgumentCompatibility` reproduced an Integer changing from
