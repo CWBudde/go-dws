@@ -2420,6 +2420,17 @@ indirect call and still works. `TestCompiler_BareCallStatements` covers
 bare methods and routine variables, which need semantic information. The
 AST interpreter and VM are unchanged.
 
+## 2026-12-25 — Compilation modes (PLAN 7.14)
+
+The [guide](../guide/error-messages.md#choosing-a-compilation-mode)
+compares the stages and options of eight entry points. `TestCompilationModes`
+checks positioned errors and the partial AST that Go callers can recover
+after a fatal directive. It also distinguishes a syntax-only formatter
+from a type checker. A conditional include and a unit initializer show
+which paths load files, report pedantic hints and execute statements.
+The saved bytecode still runs after replacing the source with a fatal
+directive. Both harness flags reject precompiled input.
+
 ## 2026-12-24 — Physical token ends (PLAN 7.6)
 
 [PR #485](https://github.com/CWBudde/go-dws/pull/485) records exclusive source

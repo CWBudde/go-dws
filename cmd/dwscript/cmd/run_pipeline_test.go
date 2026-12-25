@@ -2,10 +2,15 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/cwbudde/go-dws/pkg/dwscript"
+	"github.com/cwbudde/go-dws/pkg/printer"
 )
 
 // captureRun executes runScript with the run flags reset to their defaults, applies
@@ -298,5 +303,173 @@ func TestRun_EmbeddedNUL(t *testing.T) {
 	out, err := captureRun(t, "PrintLn('a'#0'b');", nil, nil)
 	if err != nil || out != "a\x00b\n" {
 		t.Fatalf("legal escape got %q, %v", out, err)
+	}
+}
+
+type modeFailure struct {
+	name, source, stage, kind, message string
+	column                             int
+}
+
+func TestCompilationModes(t *testing.T) {
+	savedDir, savedSymbols, savedCompat := includeDir, predefinedSymbols, dwscriptCompatibility
+	t.Cleanup(func() {
+		includeDir, predefinedSymbols, dwscriptCompatibility = savedDir, savedSymbols, savedCompat
+	})
+	includeDir, predefinedSymbols, dwscriptCompatibility = "", nil, false
+
+	engine, err := dwscript.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []modeFailure{
+		{"fatal directive", "PrintLn(1); {$FATAL 'stop'}", "parsing", "Compile Error", "stop", 15},
+		{"type mismatch", "var x: Integer := 1.5;", "type checking", "Syntax Error", "Cannot assign Float to Integer variable 'x'", 1},
+		{"missing import", "uses MissingModeUnit;", "type checking", "Syntax Error", `Unknown unit "MissingModeUnit"`, 6},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkModeParsing(t, engine, tc)
+			program, err := engine.Compile(tc.source)
+			if program != nil {
+				t.Error("Compile returned an executable program")
+			}
+			checkModeDiagnostic(t, err, tc)
+			want := fmt.Sprintf("%s: %s [line: 1, column: %d]\n", tc.kind, tc.message, tc.column)
+			for _, mode := range []string{"run", "compile-only", "bytecode"} {
+				out, err := captureRun(t, tc.source, nil, func() {
+					diagnosticsMode = "plain"
+					compileOnly = mode == "compile-only"
+					bytecodeMode = mode == "bytecode"
+				})
+				if !errors.Is(err, ErrSilent) || out != want {
+					t.Errorf("%s returned %q, %v, want only %q and failure", mode, out, err, want)
+				}
+			}
+		})
+	}
+	t.Run("file inputs", checkCompilationModeFiles)
+}
+
+func checkModeParsing(t *testing.T, engine *dwscript.Engine, tc modeFailure) {
+	t.Helper()
+	tree, parseErr := engine.Parse(tc.source)
+	formatted, formatErr := formatSource(tc.source, printer.DefaultOptions())
+	if tc.stage == "parsing" {
+		checkModeDiagnostic(t, parseErr, tc)
+		if tree == nil || len(tree.Statements) != 1 || tree.String() != "PrintLn(1)" {
+			t.Fatalf("Parse lost the valid prefix: %v", tree)
+		}
+		if formatted != "" || formatErr == nil || formatErr.Error() != "Parse errors:\n  stop at 1:15\n" {
+			t.Errorf("formatter returned %q, %v", formatted, formatErr)
+		}
+	} else {
+		if parseErr != nil || tree == nil || len(tree.Statements) != 1 {
+			t.Errorf("Parse returned %v, %v", tree, parseErr)
+		}
+		if formatErr != nil || formatted != tc.source {
+			t.Errorf("formatter returned %q, %v", formatted, formatErr)
+		}
+	}
+}
+
+func checkModeDiagnostic(t *testing.T, err error, tc modeFailure) {
+	t.Helper()
+	var failure *dwscript.CompileError
+	if !errors.As(err, &failure) || failure.Stage != tc.stage || len(failure.Errors) != 1 {
+		t.Fatalf("got %v, want one %s error", err, tc.stage)
+	}
+	d := failure.Errors[0]
+	if !d.IsError() || d.Line != 1 || d.Column != tc.column || d.Message != tc.message {
+		t.Errorf("got %v, want %q at 1:%d", d, tc.message, tc.column)
+	}
+}
+
+func checkCompilationModeFiles(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "main.dws")
+	const source = `uses Probe;
+{$IFDEF SPECIAL}
+{$I 'body.inc'}
+{$ELSE}
+{$I 'default.inc'}
+{$ENDIF}
+`
+	for file, contents := range map[string]string{
+		"main.dws":    source,
+		"Probe.pas":   "unit Probe; interface implementation initialization PrintLn('init'); end.",
+		"body.inc":    "var Foo: Integer := 1; PrintLn(foo);",
+		"default.inc": "PrintLn(7);",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(contents), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The formatter keeps the directives, and the Go API has unit paths but
+	// no include root for a main program supplied as a string.
+	if out, err := formatSource(source, printer.DefaultOptions()); err != nil || out != source {
+		t.Errorf("formatter returned %q, %v", out, err)
+	}
+	engine, err := dwscript.New(dwscript.WithUnitSearchPaths(dir), dwscript.WithOutput(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, err := engine.Compile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result, err := engine.Run(program); err != nil || result.Output != "init\n" {
+		t.Errorf("Go API returned %+v, %v", result, err)
+	}
+
+	const hint = "Hint: \"foo\" does not match case of declaration (\"Foo\") [line: 1, column: 32]\n"
+	for _, mode := range []string{"run", "compile-only", "bytecode"} {
+		t.Run(mode, func(t *testing.T) {
+			saved := predefinedSymbols
+			t.Cleanup(func() { predefinedSymbols = saved })
+			out, err := captureRun(t, "", []string{path}, func() {
+				predefinedSymbols = []string{"SPECIAL"}
+				hintsLevel = "pedantic"
+				compileOnly = mode == "compile-only"
+				bytecodeMode = mode == "bytecode"
+			})
+			want := hint
+			if mode != "compile-only" {
+				want += "init\n1\n"
+			}
+			if err != nil || out != want {
+				t.Fatalf("got %q, %v, want %q", out, err, want)
+			}
+		})
+	}
+	t.Run("precompiled", func(t *testing.T) {
+		checkPrecompiledMode(t, path)
+	})
+}
+
+func checkPrecompiledMode(t *testing.T, path string) {
+	savedOutput, savedSkip, savedPaths := outputFile, skipTypeCheck, unitSearchPaths
+	t.Cleanup(func() {
+		outputFile, skipTypeCheck, unitSearchPaths = savedOutput, savedSkip, savedPaths
+	})
+	outputFile, skipTypeCheck, unitSearchPaths = "", false, nil
+	if err := compileScript(nil, []string{path}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{$FATAL 'source changed'}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	artifact := filepath.Join(filepath.Dir(path), "main.dwc")
+	out, err := captureRun(t, "", []string{artifact}, nil)
+	if err != nil || out != "init\n7\n" {
+		t.Fatalf("precompiled run returned %q, %v", out, err)
+	}
+	for _, mode := range []string{"compile-only", "test-envelope"} {
+		out, err := captureRun(t, "", []string{artifact}, func() {
+			compileOnly = mode == "compile-only"
+			testEnvelope = mode == "test-envelope"
+		})
+		if out != "" || err == nil || err.Error() != "--test-envelope and --compile-only are not supported for precompiled .dwc files" {
+			t.Errorf("%s on artifact returned %q, %v", mode, out, err)
+		}
 	}
 }
