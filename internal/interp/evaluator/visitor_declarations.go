@@ -1,6 +1,7 @@
 package evaluator
 
 import (
+	"github.com/cwbudde/go-dws/internal/genericname"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	interptypes "github.com/cwbudde/go-dws/internal/interp/types"
 	"github.com/cwbudde/go-dws/internal/types"
@@ -311,7 +312,7 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 		case ci.IsPartialClass():
 			classInfo = ci
 		default:
-			return e.newError(node, "class '%s' already declared", className)
+			return e.newError(node, "class '%s' already declared", genericname.Display(className))
 		}
 	} else {
 		rawClassInfo, err := e.typeSystem.NewClassInfo(className)

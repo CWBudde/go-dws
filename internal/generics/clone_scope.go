@@ -90,6 +90,19 @@ func (s *cloneScope) bindMembers(owner ast.Statement) {
 	})
 }
 
+// Inside a specialized method, a nested template and its implementations
+// introduce their own parameters. Only free names refer to the enclosing type.
+func (s *cloneScope) bindTemplate(stmt ast.Statement) {
+	params := typeParamsOf(stmt)
+	if fn, _, ok := genericMethodImpl(stmt); ok {
+		params = fn.ClassTypeParams
+	}
+	for _, param := range params {
+		s.types = withoutParam(s.types, param)
+		s.expressions = withoutParam(s.expressions, param)
+	}
+}
+
 // Bind locals after cloning their initializer. A synthetic declaration group
 // shares its scope with the following statements, unlike a begin/end block.
 func (s *cloneScope) bindDeclaration(stmt ast.Statement) {
