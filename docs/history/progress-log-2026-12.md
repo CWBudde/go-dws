@@ -1848,6 +1848,12 @@ identity, exact division diagnostics, nested calls, inherited storage and
 record instance fields. Both fixture runners retained the same failing
 names and category totals.
 
+Review found related scope leaks. A class property accessor resolved bare
+names in the caller's scope, so a caller's local could be stored in a class
+variable, and it had no `Self`, class constants, sibling methods or `inherited`.
+It now runs in its declaration scope. Record methods no longer copy a parameter
+or local over the record field of the same name.
+
 ## 2026-12-24 — Critical runtime fixes
 
 Five public engine regression tests in `pkg/dwscript` cover the phase 5 review cases.

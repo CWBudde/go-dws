@@ -195,13 +195,30 @@ func (e *Evaluator) executeClassPropertyMethod(
 	if method == nil {
 		return e.newError(node, "property method has no executable declaration")
 	}
+	// Bare names in an inherited accessor belong to its declaring class, then to
+	// its unit, never to the caller's scope. Class variables hide constants.
+	defining := definingClassOf(classInfo, method)
+	ctx.PushEnvWithParent(ctx.UnitEnv(method.Body))
+	defer ctx.PopEnv()
+	e.bindClassConstantsForMethod(defining, ctx)
 	ctx.PushEnv()
 	defer ctx.PopEnv()
 	scope := newBindingScope()
 	defer scope.cleanup(e, ctx.Env())
 
-	// Bare names in an inherited accessor belong to its declaring class.
-	bindClassVarsForProperty(definingClassOf(classInfo, method), ctx)
+	receiver := classInfo
+	if callable.IsStatic {
+		receiver = defining
+	}
+	if self, err := e.typeSystem.CreateClassValue(receiver.GetName()); err == nil {
+		if meta, ok := self.(ClassMetaValue); ok {
+			scope.defineExposed(ctx, "Self", meta)
+			scope.defineExposed(ctx, "__CurrentClass__", meta)
+		}
+	}
+	scope.defineExposed(ctx, "__CurrentMethod__", &runtime.StringValue{Value: method.Name.Value})
+	scope.defineExposed(ctx, "__CurrentMethodClass__", &runtime.StringValue{Value: defining.GetName()})
+	bindClassVarsForProperty(defining, ctx)
 
 	if len(args) > 0 && len(method.Parameters) > 0 {
 		scope.defineOwned(e, ctx, method.Parameters[0].Name.Value, args[0])

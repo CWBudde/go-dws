@@ -73,9 +73,6 @@ func (e *Evaluator) callRecordMethod(
 
 	// 6. Execute method body in new environment
 	result := e.Eval(method.Body, ctx)
-	// Mutations made before an exception remain visible to its caller.
-	e.syncRecordMethodFields(record, ctx)
-
 	if isError(result) && ctx.Exception() == nil {
 		// Record runtime errors keep their original message (without the
 		// class-method "in <routine>" suffix), but carry the same call trace.
@@ -350,26 +347,6 @@ func (e *Evaluator) bindRecordMethodFields(record RecordInstanceValue, ctx *Exec
 				})
 				scope.defineExposed(ctx, propName, ref)
 			}
-		}
-	}
-}
-
-func (e *Evaluator) syncRecordMethodFields(record RecordInstanceValue, ctx *ExecutionContext) {
-	recVal, ok := record.(*runtime.RecordValue)
-	if !ok || recVal == nil {
-		return
-	}
-
-	for fieldName := range recVal.Fields {
-		if value, ok := ctx.Env().Get(fieldName); ok {
-			if ref, isRef := value.(ReferenceAccessor); isRef {
-				deref, err := ref.Dereference()
-				if err == nil {
-					recVal.Fields[fieldName] = deref
-				}
-				continue
-			}
-			recVal.Fields[fieldName] = value
 		}
 	}
 }

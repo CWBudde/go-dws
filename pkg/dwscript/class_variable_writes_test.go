@@ -243,4 +243,79 @@ func TestClassVariableWrites(t *testing.T) {
 		end;
 		Print(T.Number); Print(TBase.Counter); Print(T.Counter);
 	`, "449")
+
+	check("class accessor scope", `
+		var Outside := 100;
+		type TBase = class
+			const K = 5;
+			class var Counter: Integer;
+			class function Next: Integer; begin Counter += 1; Result := Counter; end;
+			class function GetNumber: Integer; virtual;
+			begin
+				Counter := Outside + K;
+				Result := Next + Next();
+			end;
+			class function GetName: String; begin Result := Self.ClassName; end;
+			class property Number: Integer read GetNumber;
+			class property Name: String read GetName;
+		end;
+		type TChild = class(TBase)
+			class var K: Integer := 7;
+			class function GetNumber: Integer; override;
+			begin
+				Result := inherited GetNumber + K;
+			end;
+			class property ChildNumber: Integer read GetNumber;
+		end;
+		type TCaller = class
+			class function Run: String;
+			begin
+				var Outside := 1;
+				Result := TChild.Name + ':' + IntToStr(TBase.Number) + ':' + IntToStr(TChild.Number)
+					+ ':' + IntToStr(TChild.ChildNumber) + ':' + IntToStr(Outside);
+			end;
+		end;
+		Print(TCaller.Run); Print(':'); Print(TBase.Counter);
+	`, "TChild:213:220:220:1:107")
+
+	check("static class accessor receiver", `
+		type TBase = class
+			class var Counter: Integer;
+			class function GetName: String; static; begin Counter += 1; Result := ClassName; end;
+			class property Name: String read GetName;
+		end;
+		type TChild = class(TBase)
+			class var Counter: Integer;
+		end;
+		Print(TChild.Name); Print(TBase.Counter); Print(TChild.Counter);
+	`, "TBase10")
+
+	check("record field shadowed by parameter and local", `
+		type T = record
+			A, B: Integer;
+			procedure Write(A: Integer);
+			begin
+				Self.A := A * 2;
+				Self.B := 1;
+				var B := 9;
+				A := B;
+			end;
+		end;
+		var r: T;
+		r.Write(4);
+		Print(r.A); Print(r.B);
+	`, "81")
+
+	check("record field as for-in variable", `
+		type T = record
+			Field: Integer;
+			procedure Walk;
+			begin
+				for Field in [2, 3] do begin Print(Self.Field); Self.Field := 7; Print(Field); end;
+			end;
+		end;
+		var r: T;
+		r.Walk;
+		Print(r.Field);
+	`, "27377")
 }
