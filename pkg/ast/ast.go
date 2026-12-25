@@ -356,10 +356,11 @@ func (es *ExpressionStatement) String() string {
 	return ""
 }
 
-// EmptyStatement represents an explicit empty statement (a lone semicolon).
-// This appears in constructs like "for ... do;" where the loop body is intentionally empty.
+// EmptyStatement represents an explicit empty statement (a lone semicolon)
+// or the source position of a generic declaration or use after specialization.
 type EmptyStatement struct {
-	// GenericCheck is set on compiler-generated statements with no runtime effect.
+	// GenericCheck carries type checks and lexical bindings for the analyzer
+	// and evaluator. Explicit empty statements leave it nil.
 	GenericCheck *GenericCheck `ast:"skip"`
 	BaseNode
 }

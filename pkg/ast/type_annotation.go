@@ -21,6 +21,8 @@ type TypeAnnotation struct {
 	Token    token.Token
 	EndPos   token.Position
 	Strict   bool
+	// UnitBound marks a type resolved at the source of a cloned unit template.
+	UnitBound bool
 }
 
 // String returns the string representation of the type annotation

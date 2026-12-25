@@ -96,6 +96,9 @@ func (a *Analyzer) PrepareUnit(unit *ast.UnitDeclaration, availableUnits map[str
 	// An enclosed scope separates the public API from builtins and dependencies.
 	a.symbols = NewEnclosedSymbolTable(a.symbols)
 	exports := a.symbols
+	exports.unitExport = &unitExport{
+		name: unit.Name.Value, deprecated: unit.IsDeprecated, deprecatedMessage: unit.DeprecatedMessage,
+	}
 	beforeTypes := a.typeRegistry.AllTypes()
 	interfaceFunctions := make(map[string][]*ast.FunctionDecl)
 	var bodies []*ast.FunctionDecl
@@ -212,9 +215,7 @@ func (a *Analyzer) publishUnitSymbols(unit *ast.UnitDeclaration, exports *Symbol
 		}
 	}
 	publicSymbols := NewSymbolTable()
-	publicSymbols.unitExport = &unitExport{
-		name: unit.Name.Value, deprecated: unit.IsDeprecated, deprecatedMessage: unit.DeprecatedMessage,
-	}
+	publicSymbols.unitExport = exports.unitExport
 	// Keep declaration order and export each local helper once, even when
 	// indexed under both its named target and its underlying type.
 	seen := make(map[*types.HelperType]bool)
@@ -245,7 +246,13 @@ func (a *Analyzer) publishUnitSymbols(unit *ast.UnitDeclaration, exports *Symbol
 		publicSymbols.symbols.Set(name, symbol)
 		return true
 	})
-	a.unitSymbols[ident.Normalize(unit.Name.Value)] = publicSymbols
+	key := ident.Normalize(unit.Name.Value)
+	a.unitSymbols[key] = publicSymbols
+	// A nested specialization emitted in a caller may depend on a template
+	// the caller does not directly import. Share only the resolved constraints.
+	if a.unitConstraints != nil && len(exports.unitExport.constraints) > 0 {
+		a.unitConstraints[key] = exports.unitExport.constraints
+	}
 }
 
 // analyzeUnitImplementationSection matches implementations before recording

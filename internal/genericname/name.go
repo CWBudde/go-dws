@@ -12,6 +12,13 @@ func Local(name string, id int) string {
 	return name + "#" + strconv.Itoa(id)
 }
 
+// IsLocal recognizes a compiler-owned key, including runtime type metadata
+// stored under a prefix and the same generated name.
+func IsLocal(name string) bool {
+	i := strings.LastIndex(name, ">#")
+	return i >= 0 && i+2 < len(name) && strings.TrimLeft(name[i+2:], "0123456789") == ""
+}
+
 // Display removes private specialization suffixes from a script-visible
 // type name, including any nested generic arguments.
 func Display(name string) string {

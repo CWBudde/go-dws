@@ -47,14 +47,17 @@ import (
 // A compiler may say it does not understand a program; it may not die on one.
 // Guarding here rather than at each call site is what keeps that true for a
 // caller added later.
-func Monomorphize(prog *ast.Program) error {
+// Supply imported units in initialization order. Their declarations and the
+// program share one specialization cache and one expansion budget.
+func Monomorphize(prog *ast.Program, units ...*ast.UnitDeclaration) error {
 	return monomorphizeWithLimits(prog, specializationLimits{
 		depth: 32, count: 1024, nameBytes: 1 << 20,
-	})
+	}, units...)
 }
 
 // LimitError points to the type reference that exhausted a specialization budget.
 type LimitError struct {
+	Unit    *ast.UnitDeclaration
 	Message string
 	Pos     token.Position
 }
@@ -67,7 +70,7 @@ type specializationLimits struct {
 	depth, count, nameBytes int
 }
 
-func monomorphizeWithLimits(prog *ast.Program, limits specializationLimits) (err error) {
+func monomorphizeWithLimits(prog *ast.Program, limits specializationLimits, units ...*ast.UnitDeclaration) (err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			err = fmt.Errorf("generic specialization panic: %v\n%s", recovered, strings.TrimSpace(string(debug.Stack())))
@@ -81,12 +84,29 @@ func monomorphizeWithLimits(prog *ast.Program, limits specializationLimits) (err
 		limits:        limits,
 		templateScope: &templateScope{},
 		blocks:        make(map[*ast.BlockStatement]*templateScope),
-		emitted:       make(map[specializationKey]string),
+		emitted:       make(map[specializationKey]*specialization),
 	}
 	m.output = m.templateScope
+	for _, stmt := range prog.Statements {
+		if unit, ok := stmt.(*ast.UnitDeclaration); ok {
+			units = append(units, unit)
+		}
+	}
+	var graph []*unitScopes
+	if len(units) > 0 {
+		m.units = make(map[string]*unitScopes)
+	}
+	for _, decl := range units {
+		u := m.collectUnit(decl)
+		if m.err != nil {
+			return m.err
+		}
+		graph = append(graph, u)
+		m.units[ident.Normalize(decl.Name.Value)] = u
+	}
 	ast.Walk(&templateCollector{m: m, scope: m.templateScope}, prog)
 	if m.err == nil && m.hasTemplates {
-		prog.Statements = m.rewriteStatements(prog.Statements)
+		m.rewriteGraph(prog, graph)
 	}
 	return m.err
 }
@@ -98,19 +118,26 @@ type templateInfo struct {
 }
 
 type specializationKey struct {
-	target *templateScope
-	decl   ast.Statement
-	name   string
+	decl           ast.Statement
+	name           string
+	argumentScopes string
 }
 
 type monomorphizer struct {
 	*templateScope
+	units        map[string]*unitScopes
+	unitMethods  []func()
+	unitAnchors  map[ast.Statement]*ast.GenericCheck
 	blocks       map[*ast.BlockStatement]*templateScope
-	emitted      map[specializationKey]string
+	emitted      map[specializationKey]*specialization
+	moved        map[ast.Statement]int
+	current      *specialization
 	output       *templateScope
 	err          error
 	hasTemplates bool
 
+	sectionOrder     int
+	nextScopeID      uint64
 	limits           specializationLimits
 	depth, nameBytes int
 }
@@ -147,8 +174,12 @@ func (m *monomorphizer) rewriteStatements(stmts []ast.Statement) []ast.Statement
 		}
 		if fn, base, ok := genericMethodImpl(stmt); ok {
 			// Only the owning scope collects and emits implementations.
-			if tpl, found := m.templates[ident.Normalize(base)]; found {
+			owner, tpl := m.lookup(base)
+			if owner == m.templateScope || (m.unit != nil && owner == m.unit.public) {
 				m.checkMethodHeader(fn, tpl.params)
+				if m.unit != nil {
+					m.emitCheck(fn.Pos(), m.unitAnchor(fn))
+				}
 				continue
 			}
 		}
@@ -159,6 +190,9 @@ func (m *monomorphizer) rewriteStatements(stmts []ast.Statement) []ast.Statement
 			}
 			m.output.out = append(m.output.out, block)
 			continue
+		}
+		if uses, ok := stmt.(*ast.UsesClause); ok {
+			m.importTemplates(uses)
 		}
 		m.output.bindType(declName(stmt))
 		m.rewrite(reflect.ValueOf(stmt))
@@ -178,31 +212,31 @@ func (m *monomorphizer) isTemplate(name string) bool {
 // Charge only cache misses. Depth bounds growing dependency chains, count
 // bounds independent branches, and cumulative key bytes catch arguments
 // that double in size at each step well before they hit the depth bound.
-func (m *monomorphizer) reserve(key specializationKey, mangled string, pos token.Position) bool {
+func (m *monomorphizer) reserve(key specializationKey, mangled string, pos token.Position, owner, target *templateScope) bool {
 	switch {
 	case m.depth >= m.limits.depth:
 		m.fail(pos, "Generic specialization depth exceeds %d", m.limits.depth)
 	case len(m.emitted) >= m.limits.count:
 		m.fail(pos, "Generic specialization count exceeds %d", m.limits.count)
-	case len(key.name) > m.limits.nameBytes-m.nameBytes:
+	case len(mangled) > m.limits.nameBytes-m.nameBytes:
 		m.failNameBytes(pos)
 	default:
 		// The semantic and runtime registries use program-wide names.
 		// Keep local types private, even from an otherwise unresolved
 		// reference to the same spelling outside the declaring block.
-		if key.target.parent != nil {
+		m.nameBytes += len(mangled)
+		if target.parent != nil || owner.unit != nil {
 			mangled = genericname.Local(mangled, len(m.emitted)+1)
-			key.target.bindType(mangled)
+			target.bindType(mangled)
 		}
-		m.emitted[key] = mangled
-		m.nameBytes += len(key.name)
+		m.emitted[key] = &specialization{name: mangled, order: target.order, open: true}
 		return true
 	}
 	return false
 }
 
 func (m *monomorphizer) fail(pos token.Position, format string, limit int) {
-	m.err = &LimitError{Message: fmt.Sprintf(format, limit), Pos: pos}
+	m.err = &LimitError{Unit: m.sourceUnit(), Message: fmt.Sprintf(format, limit), Pos: pos}
 }
 
 func (m *monomorphizer) failNameBytes(pos token.Position) {
@@ -240,13 +274,20 @@ func (m *monomorphizer) ensureSpecialized(base string, args []ast.TypeExpression
 		return name
 	}
 
+	if strings.Contains(base, ".") {
+		base = declName(tpl.decl)
+	}
 	// Check every source occurrence, including uses of an existing specialization.
-	if len(args) != len(tpl.params) || len(tpl.constraints) > 0 {
+	var templateUnit string
+	if owner.unit != nil && owner.unit.decl != m.sourceUnit() {
+		templateUnit = owner.unit.decl.Name.Value
+	}
+	if templateUnit != "" || len(args) != len(tpl.params) || len(tpl.constraints) > 0 {
 		if end.Column > 1 {
 			end.Column--
 			end.Offset--
 		}
-		m.emitCheck(end, &ast.GenericCheck{Expected: len(tpl.params), Arguments: args, Constraints: tpl.constraints})
+		m.emitCheck(end, &ast.GenericCheck{TemplateUnit: templateUnit, Expected: len(tpl.params), Arguments: args, Constraints: tpl.constraints})
 	}
 	if len(args) != len(tpl.params) {
 		// Keep checking the surrounding declaration without creating a bogus
@@ -254,37 +295,52 @@ func (m *monomorphizer) ensureSpecialized(base string, args []ast.TypeExpression
 		return "Variant"
 	}
 
+	return m.instantiate(owner, tpl, base, args, start)
+}
+
+func (m *monomorphizer) instantiate(owner *templateScope, tpl templateInfo, base string, args []ast.TypeExpression, start token.Position) string {
 	mangled, ok := m.mangle(base, args, start)
 	if !ok {
 		return base
 	}
-	key := specializationKey{decl: tpl.decl, name: ident.Normalize(mangled), target: m.output.destination(owner, args)}
+	key := specializationKey{decl: tpl.decl, name: ident.Normalize(mangled)}
+	target := m.destination(owner, args, &key)
 	// Reserve before recursing so a self-reference reuses its own entry.
 	if existing, ok := m.emitted[key]; ok {
-		return existing
+		return m.reuse(existing, owner, target)
 	}
-	if !m.reserve(key, mangled, start) {
+	if !m.reserve(key, mangled, start, owner, target) {
 		return base
 	}
-	mangled = m.emitted[key]
+	m.announceArguments(args)
+	entry := m.emitted[key]
+	mangled = entry.name
+	first := len(target.out)
+	parent := m.current
+	entry.parent = parent
+	m.current = entry
 	// Bind dependencies in the template's lexical scope, not the use site.
 	caller, output := m.templateScope, m.output
-	m.templateScope, m.output = owner, key.target
+	m.templateScope, m.output = owner, target
 	m.depth++
 	defer func() {
+		m.current = parent
+		if owner.unit != nil && target != owner && target.order != 0 {
+			entry.nodes = target.out[first:]
+			parent.dependsOn(entry)
+		}
 		m.depth--
 		m.templateScope, m.output = caller, output
 	}()
 
 	subst := make(map[string]ast.TypeExpression, len(tpl.params))
 	for i, p := range tpl.params {
-		if i < len(args) {
-			subst[ident.Normalize(p)] = args[i]
-		}
+		subst[ident.Normalize(p)] = args[i]
 	}
 
 	budget := &nameBudget{left: m.limits.nameBytes}
-	clone, ok := cloneNode(reflect.ValueOf(tpl.decl), subst, budget).Interface().(ast.Statement)
+	scope := m.specializationScope(tpl.decl, subst, budget)
+	clone, ok := scope.clone(reflect.ValueOf(tpl.decl)).Interface().(ast.Statement)
 	if budget.left < 0 {
 		m.failNameBytes(budget.exceededAt)
 		return base
@@ -300,8 +356,16 @@ func (m *monomorphizer) ensureSpecialized(base string, args []ast.TypeExpression
 	// Rewrite any generic references inside the freshly specialized declaration,
 	// emitting their dependencies before it.
 	m.rewrite(reflect.ValueOf(clone))
-	m.output.out = append(m.output.out, clone)
-	m.emitMethodBodies(base, mangled, args)
+	if m.leavesUnit() {
+		anchor := m.unitAnchor(tpl.decl)
+		anchor.UnitDecls = append(anchor.UnitDecls, ast.GenericUnitDecl{Decl: clone, Arguments: args})
+	}
+	m.finish(entry, clone, first)
+	if owner.unit == nil {
+		m.emitMethodBodies(base, mangled, args, tpl.decl)
+	} else {
+		m.emitUnitMethods(owner, base, mangled, args, tpl.decl)
+	}
 	return mangled
 }
 
@@ -310,7 +374,7 @@ func (m *monomorphizer) ensureSpecialized(base string, args []ast.TypeExpression
 // re-targeting the implementation at the concrete type. Bodies are appended
 // after the specialized declaration, so both are in place before the statement
 // that first uses the specialization.
-func (m *monomorphizer) emitMethodBodies(base, mangled string, args []ast.TypeExpression) {
+func (m *monomorphizer) emitMethodBodies(base, mangled string, args []ast.TypeExpression, decl ast.Statement) {
 	for _, impl := range m.methods[ident.Normalize(base)] {
 		if m.err != nil {
 			return
@@ -327,7 +391,9 @@ func (m *monomorphizer) emitMethodBodies(base, mangled string, args []ast.TypeEx
 		}
 
 		budget := &nameBudget{left: m.limits.nameBytes}
-		body, ok := cloneMethod(impl, m.templates[ident.Normalize(base)].decl, subst, budget).Interface().(*ast.FunctionDecl)
+		scope := m.specializationScope(impl, subst, budget)
+		scope.bindMembers(decl)
+		body, ok := scope.clone(reflect.ValueOf(impl)).Interface().(*ast.FunctionDecl)
 		if budget.left < 0 {
 			m.failNameBytes(budget.exceededAt)
 			return
@@ -343,6 +409,10 @@ func (m *monomorphizer) emitMethodBodies(base, mangled string, args []ast.TypeEx
 		body.ClassTypeParamEnd = token.Position{}
 		// Emit any nested specializations the body needs ahead of it.
 		m.rewrite(reflect.ValueOf(body))
+		if m.unit != nil {
+			anchor := m.unitAnchor(impl)
+			anchor.UnitMethods = append(anchor.UnitMethods, ast.GenericUnitMethod{Method: body, Arguments: args})
+		}
 		m.output.out = append(m.output.out, body)
 	}
 }

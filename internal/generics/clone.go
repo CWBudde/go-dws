@@ -103,17 +103,20 @@ func setIdentValue(id *ast.Identifier, value string) {
 	}
 }
 
-// cloneNode deep-copies a template. A nil substitution makes a plain copy.
-// Substitution stops once budget, if given, is exceeded; discard the copy then.
-func cloneNode(v reflect.Value, subst map[string]ast.TypeExpression, budget *nameBudget) reflect.Value {
-	return cloneScope{types: subst, expressions: subst, budget: budget}.clone(v)
+// A caller-specific clone has two environments. The substitution carries
+// its caller's types. Other type names belong to the template or method.
+func (m *monomorphizer) specializationScope(decl ast.Statement, subst map[string]ast.TypeExpression, budget *nameBudget) cloneScope {
+	scope := cloneScope{types: subst, expressions: subst, budget: budget}
+	if m.leavesUnit() {
+		scope.unitAnchor = m.unitAnchor(decl)
+	}
+	return scope
 }
 
-// Out-of-line implementations see the same members as inline method bodies.
-func cloneMethod(fn *ast.FunctionDecl, owner ast.Statement, subst map[string]ast.TypeExpression, budget *nameBudget) reflect.Value {
-	scope := cloneScope{types: subst, expressions: subst, budget: budget}
-	scope.bindMembers(owner)
-	return scope.clone(reflect.ValueOf(fn))
+// leavesUnit reports whether the template being specialized comes from a unit
+// other than the one that receives the concrete declaration.
+func (m *monomorphizer) leavesUnit() bool {
+	return m.unit != nil && m.output.sourceUnit() != m.unit.decl
 }
 
 func (s cloneScope) clone(v reflect.Value) reflect.Value {
@@ -211,9 +214,7 @@ func (s cloneScope) cloneStruct(v reflect.Value) reflect.Value {
 func (s cloneScope) applyTypeRefs(node any) {
 	switch n := node.(type) {
 	case *ast.TypeAnnotation:
-		if arg, ok := s.types[ident.Normalize(n.Name)]; ok && len(n.TypeArgs) == 0 && s.budget.allows(arg, n.Pos()) {
-			applyTypeArg(n, arg)
-		}
+		s.bindTypeAnnotation(n)
 	case *ast.NewExpression:
 		s.substituteIdent(n.ClassName, s.types)
 	case *ast.NewArrayExpression:
@@ -221,12 +222,42 @@ func (s cloneScope) applyTypeRefs(node any) {
 	case *ast.RecordLiteralExpression:
 		s.substituteIdent(n.TypeName, s.types)
 	case *ast.ClassDecl:
-		s.substituteIdent(n.Parent, s.types)
+		s.bindAncestor(n.Parent)
 		for _, iface := range n.Interfaces {
-			s.substituteIdent(iface, s.types)
+			s.bindAncestor(iface)
 		}
 	case *ast.InterfaceDecl:
-		s.substituteIdent(n.Parent, s.types)
+		s.bindAncestor(n.Parent)
+	}
+}
+
+// An ancestor belongs to the unit of its template unless it names a type
+// parameter, even if the caller declares or passes a type of the same name.
+func (s cloneScope) bindAncestor(id *ast.Identifier) {
+	if id == nil || len(id.TypeArgs) != 0 {
+		return
+	}
+	key := ident.Normalize(id.Value)
+	if _, ok := s.types[key]; ok {
+		s.substituteIdent(id, s.types)
+	} else if s.unitAnchor != nil && !s.localTypes[key] {
+		s.unitAnchor.UnitNames = append(s.unitAnchor.UnitNames, id)
+	}
+}
+
+func (s cloneScope) bindTypeAnnotation(n *ast.TypeAnnotation) {
+	if len(n.TypeArgs) != 0 {
+		return
+	}
+	if arg, ok := s.types[ident.Normalize(n.Name)]; ok {
+		if s.budget.allows(arg, n.Pos()) {
+			applyTypeArg(n, arg)
+		}
+		return
+	}
+	if s.unitAnchor != nil && n.Name != "" && n.InlineType == nil && !s.localTypes[ident.Normalize(n.Name)] {
+		n.UnitBound = true
+		s.unitAnchor.UnitTypes = append(s.unitAnchor.UnitTypes, n)
 	}
 }
 
@@ -242,8 +273,13 @@ func (s cloneScope) substituteIdent(id *ast.Identifier, subst map[string]ast.Typ
 // type argument, preserving any nested generic arguments so they can be
 // specialized in turn.
 func applyTypeArg(node *ast.TypeAnnotation, arg ast.TypeExpression) {
-	cloned := cloneNode(reflect.ValueOf(arg), nil, nil).Interface()
+	cloned := cloneScope{}.clone(reflect.ValueOf(arg)).Interface()
 	if ta, ok := cloned.(*ast.TypeAnnotation); ok {
+		// A constraint on a nested parameter belongs at the concrete
+		// argument supplied by the caller, even across a unit boundary.
+		if node.ArgumentSeparator.IsValid() && ta.ArgumentSeparator.IsValid() {
+			node.ArgumentSeparator = ta.ArgumentSeparator
+		}
 		node.Name = ta.Name
 		node.TypeArgs = ta.TypeArgs
 		node.InlineType = ta.InlineType
