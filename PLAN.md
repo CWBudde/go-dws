@@ -77,7 +77,7 @@ which runs the interpreter itself in the browser.
   [decided](docs/decisions/compiler-backends.md#backend-decisions): WasmGC, host access through
   JS imports, modules run with Node.js in tests.
 - [x] 3.2 **Compile structured IR to WasmGC and run it under Node.js.**
-  (2026-12-25) — [Module and host](docs/decisions/compiler-backends.md#webassembly-output)
+  (2026-12-25, [#563](https://github.com/CWBudde/go-dws/pull/563)) — [Module and host](docs/decisions/compiler-backends.md#webassembly-output)
   support typed storage, procedures, structured transfers and exception handling.
   Run `dwscript compile --target wasm script.dws`, then `node script.wasm.js`.
 - [ ] 3.3 Score on the folder list from 2.2 against `.txt` until each folder reaches ≥90 %.
