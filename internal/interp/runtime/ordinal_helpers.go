@@ -6,12 +6,6 @@ import (
 	"github.com/cwbudde/go-dws/internal/types"
 )
 
-// GetOrdinalValue returns the ordinal as a host-sized int.
-func GetOrdinalValue(val Value) (int, error) {
-	ordinal, err := GetOrdinalValue64(val)
-	return int(ordinal), err
-}
-
 // GetOrdinalValue64 extracts an integer, enum, single rune or boolean ordinal
 // without narrowing DWScript integers on 32-bit hosts.
 func GetOrdinalValue64(val Value) (int64, error) {
@@ -66,7 +60,7 @@ type EnumTypeResolver func(typeName string) (*types.EnumType, error)
 // RebuildOrdinalValue recreates a runtime value of the same ordinal kind as the template.
 // This keeps ordinal-to-value reconstruction centralized instead of duplicating it in
 // evaluator execution paths.
-func RebuildOrdinalValue(template Value, ordinal int, resolveEnum EnumTypeResolver) (Value, error) {
+func RebuildOrdinalValue(template Value, ordinal int64, resolveEnum EnumTypeResolver) (Value, error) {
 	switch v := template.(type) {
 	case VariantWrapper:
 		rebuilt, err := RebuildOrdinalValue(v.UnwrapVariant(), ordinal, resolveEnum)
@@ -75,7 +69,7 @@ func RebuildOrdinalValue(template Value, ordinal int, resolveEnum EnumTypeResolv
 		}
 		return BoxVariant(rebuilt), nil
 	case *IntegerValue:
-		return &IntegerValue{Value: int64(ordinal)}, nil
+		return &IntegerValue{Value: ordinal}, nil
 	case *EnumValue:
 		if resolveEnum == nil {
 			return nil, fmt.Errorf("enum ordinal reconstruction requires enum type resolver")
@@ -84,7 +78,11 @@ func RebuildOrdinalValue(template Value, ordinal int, resolveEnum EnumTypeResolv
 		if err != nil {
 			return nil, err
 		}
-		return NewEnumValue(v.TypeName, enumType, ordinal), nil
+		// Enum metadata still uses host-sized ordinals. Never wrap to a different member.
+		if int64(int(ordinal)) != ordinal {
+			return nil, fmt.Errorf("ordinal %d out of range for enum %s", ordinal, v.TypeName)
+		}
+		return NewEnumValue(v.TypeName, enumType, int(ordinal)), nil
 	case *StringValue:
 		return &StringValue{Value: string(rune(ordinal))}, nil
 	case *BooleanValue:

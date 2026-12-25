@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/cwbudde/go-dws/internal/types"
@@ -78,19 +79,33 @@ func TestRebuildOrdinalValue(t *testing.T) {
 		return enumType, nil
 	}
 
+	t.Run("enum ordinal outside 32-bit storage", func(t *testing.T) {
+		const wide = 1<<32 + 2
+		val, err := RebuildOrdinalValue(&EnumValue{TypeName: "TEven"}, wide, resolver)
+		if strconv.IntSize == 32 {
+			if err == nil {
+				t.Fatalf("out-of-range enum ordinal aliased %v", val)
+			}
+			return
+		}
+		if err != nil || int64(val.(*EnumValue).OrdinalValue) != wide {
+			t.Fatalf("rebuilding wide enum ordinal got %v, %v", val, err)
+		}
+	})
+
 	tests := []struct {
 		template Value
 		name     string
 		wantType string
 		wantText string
-		ordinal  int
+		ordinal  int64
 	}{
 		{
 			name:     "integer",
 			template: &IntegerValue{Value: 1},
-			ordinal:  42,
+			ordinal:  1<<32 + 42,
 			wantType: "INTEGER",
-			wantText: "42",
+			wantText: "4294967338",
 		},
 		{
 			name:     "enum",
@@ -102,7 +117,7 @@ func TestRebuildOrdinalValue(t *testing.T) {
 		{
 			name:     "string",
 			template: &StringValue{Value: "a"},
-			ordinal:  int('z'),
+			ordinal:  'z',
 			wantType: "STRING",
 			wantText: "z",
 		},

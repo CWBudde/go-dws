@@ -22,10 +22,10 @@ func BenchmarkSmallSetUnion(b *testing.B) {
 	set1 := NewSetValue(setType)
 	set2 := NewSetValue(setType)
 	for i := 0; i < 64; i += 2 {
-		set1.AddElement(i)
+		set1.AddElement(int64(i))
 	}
 	for i := 1; i < 64; i += 2 {
-		set2.AddElement(i)
+		set2.AddElement(int64(i))
 	}
 
 	interp := New(nil)
@@ -45,10 +45,10 @@ func BenchmarkSmallSetIntersection(b *testing.B) {
 	set1 := NewSetValue(setType)
 	set2 := NewSetValue(setType)
 	for i := 0; i < 64; i += 2 {
-		set1.AddElement(i)
+		set1.AddElement(int64(i))
 	}
 	for i := 0; i < 64; i += 3 {
-		set2.AddElement(i)
+		set2.AddElement(int64(i))
 	}
 
 	interp := New(nil)
@@ -68,10 +68,10 @@ func BenchmarkSmallSetDifference(b *testing.B) {
 	set1 := NewSetValue(setType)
 	set2 := NewSetValue(setType)
 	for i := 0; i < 64; i += 2 {
-		set1.AddElement(i)
+		set1.AddElement(int64(i))
 	}
 	for i := 0; i < 64; i += 4 {
-		set2.AddElement(i)
+		set2.AddElement(int64(i))
 	}
 
 	interp := New(nil)
@@ -90,7 +90,7 @@ func BenchmarkSmallSetMembership(b *testing.B) {
 
 	set := NewSetValue(setType)
 	for i := 0; i < 64; i += 2 {
-		set.AddElement(i)
+		set.AddElement(int64(i))
 	}
 
 	b.ResetTimer()
@@ -110,7 +110,7 @@ func BenchmarkSmallSetForIn(b *testing.B) {
 
 	set := NewSetValue(setType)
 	for i := 0; i < 64; i += 2 {
-		set.AddElement(i)
+		set.AddElement(int64(i))
 	}
 
 	b.ResetTimer()
@@ -119,7 +119,7 @@ func BenchmarkSmallSetForIn(b *testing.B) {
 		count := 0
 		for _, name := range enumType.OrderedNames {
 			ordinal := enumType.Values[name]
-			if set.HasElement(ordinal) {
+			if set.HasElement(int64(ordinal)) {
 				count++
 			}
 		}
@@ -155,10 +155,10 @@ func benchmarkLargeSetUnion(b *testing.B, size int) {
 	set1 := NewSetValue(setType)
 	set2 := NewSetValue(setType)
 	for i := 0; i < size; i += 2 {
-		set1.AddElement(i)
+		set1.AddElement(int64(i))
 	}
 	for i := 1; i < size; i += 2 {
-		set2.AddElement(i)
+		set2.AddElement(int64(i))
 	}
 
 	interp := New(nil)
@@ -192,10 +192,10 @@ func benchmarkLargeSetIntersection(b *testing.B, size int) {
 	set1 := NewSetValue(setType)
 	set2 := NewSetValue(setType)
 	for i := 0; i < size; i += 2 {
-		set1.AddElement(i)
+		set1.AddElement(int64(i))
 	}
 	for i := 0; i < size; i += 3 {
-		set2.AddElement(i)
+		set2.AddElement(int64(i))
 	}
 
 	interp := New(nil)
@@ -229,10 +229,10 @@ func benchmarkLargeSetDifference(b *testing.B, size int) {
 	set1 := NewSetValue(setType)
 	set2 := NewSetValue(setType)
 	for i := 0; i < size; i += 2 {
-		set1.AddElement(i)
+		set1.AddElement(int64(i))
 	}
 	for i := 0; i < size; i += 4 {
-		set2.AddElement(i)
+		set2.AddElement(int64(i))
 	}
 
 	interp := New(nil)
@@ -265,7 +265,7 @@ func benchmarkLargeSetMembership(b *testing.B, size int) {
 
 	set := NewSetValue(setType)
 	for i := 0; i < size; i += 2 {
-		set.AddElement(i)
+		set.AddElement(int64(i))
 	}
 
 	b.ResetTimer()
@@ -273,10 +273,10 @@ func benchmarkLargeSetMembership(b *testing.B, size int) {
 		// Test various positions
 		_ = set.HasElement(10)
 		_ = set.HasElement(11)
-		_ = set.HasElement(size / 2)
-		_ = set.HasElement(size/2 + 1)
-		_ = set.HasElement(size - 2)
-		_ = set.HasElement(size - 1)
+		_ = set.HasElement(int64(size / 2))
+		_ = set.HasElement(int64(size/2 + 1))
+		_ = set.HasElement(int64(size - 2))
+		_ = set.HasElement(int64(size - 1))
 	}
 }
 
@@ -301,7 +301,7 @@ func benchmarkLargeSetForIn(b *testing.B, size int) {
 
 	set := NewSetValue(setType)
 	for i := 0; i < size; i += 2 {
-		set.AddElement(i)
+		set.AddElement(int64(i))
 	}
 
 	b.ResetTimer()
@@ -310,7 +310,7 @@ func benchmarkLargeSetForIn(b *testing.B, size int) {
 		count := 0
 		for _, name := range enumType.OrderedNames {
 			ordinal := enumType.Values[name]
-			if set.HasElement(ordinal) {
+			if set.HasElement(int64(ordinal)) {
 				count++
 			}
 		}
@@ -333,7 +333,7 @@ func BenchmarkSetLiteralCreation_Small(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		set := NewSetValue(setType)
 		for j := 0; j < 10; j++ {
-			set.AddElement(j * 2)
+			set.AddElement(int64(j * 2))
 		}
 	}
 }
@@ -361,7 +361,7 @@ func benchmarkSetLiteralCreation(b *testing.B, enumSize, literalSize int) {
 	for i := 0; i < b.N; i++ {
 		set := NewSetValue(setType)
 		for j := 0; j < literalSize; j++ {
-			set.AddElement(j * (enumSize / literalSize))
+			set.AddElement(int64(j * (enumSize / literalSize)))
 		}
 	}
 }

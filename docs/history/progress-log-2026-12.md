@@ -2934,6 +2934,34 @@ both runners. The 386 Go fixture suite reached 1,789 passes, 225 failures
 and 27 skips. The four remaining lost passes and two standalone failures
 are tracked in 10.17–10.19. The amd64 fixture scores stayed unchanged.
 
+## 2026-12-25 — Full-width loops and membership (PLAN 10.17)
+
+On 386 the step in `TestForStepOverflow` became −858993460. A step of
+−4294967295 ran as +1. The interval `[1..3]` admitted 4294967297 in a stored
+Integer set. On amd64 an enum loop starting at 3 with step `High(Integer)`
+wrapped and visited an extra negative ordinal.
+
+Both directions now check the remaining distance before advancing. Loop
+steps, ordinal reconstruction, mixed case ranges, bracketed membership
+and stored Integer sets keep 64-bit values. The evaluator still checks
+an array's length after the body. Negative Integer members participate
+in equality, insertion and deletion. Set comparison and algebra merge
+intervals without allocating an entry for each possible value. See the
+[output limit](../guide/control-flow.md#membership-in-integer-ranges)
+for printing and JSON serialization of range-backed sets.
+
+`TestLoopIntegerWidth`, `TestLoopStepWidth`, `TestOrdinalLoopControls`,
+`TestMembershipIntegerWidth`, `TestEnumRangeIntegerWidth`,
+`TestSetIntegerWidth`, `TestSetIntegerRanges`, `TestSetOutputWidth` and
+`TestForStepOverflow` passed on both hosts. Temporary overlays checked
+6,525 scripts against exact arithmetic and 26,000 set results against
+bit masks per architecture. Both CLIs matched `for_step_overflow` and
+`in_integer_operator2`. The 386 Go fixture suite reached 1,792 passes,
+222 failures and 27 skips, also recovering `Algorithms/aes_encryption`.
+The remaining failures relative to amd64 were `enum_flags1` and the
+standalone `TestBuiltinExp_BasicUsage` (10.18 and 10.19). No amd64
+fixture changed status.
+
 ## 2026-12-24 — CLI array output checks (PLAN 10.11)
 
 [PR #498](https://github.com/CWBudde/go-dws/pull/498) supplies the four

@@ -13,6 +13,45 @@ DWScript supports three loop control flow statements for managing program execut
 - All three statements respect exception handling (execute finally blocks)
 - These statements only affect the innermost loop in nested structures
 
+## Integer bounds and steps
+
+`for` includes the end value if a step lands on it. Both directions use
+a positive step. A nonpositive step supplied at run time raises a catchable
+`Exception`. A `for in` loop applies the step to the sequence of elements.
+
+```pascal
+for var i := 0 to 4294967296 step 4294967296 do PrintLn(i);
+// Prints 0 and 4294967296 on separate lines.
+
+var s: set of Integer := [1..3];
+PrintLn(4294967297 in s);       // False
+PrintLn(4294967297 in [1..3]);  // False
+```
+
+The evaluator keeps Integer bounds, counters, steps and membership
+comparisons at 64 bits, including on 32-bit hosts. A loop stops before
+the next step would pass the bound, even at `Low(Integer)` or `High(Integer)`.
+
+### Membership in Integer ranges
+
+An inline `set of Integer` variable can hold negative values and ranges
+at either signed limit. Membership, equality, inclusion, union, intersection,
+difference and `Exclude` work on intervals without expanding every member.
+
+```pascal
+var span: set of Integer := [Low(Integer)..High(Integer)];
+Exclude(span, 0);
+PrintLn(-4294967296 in span);   // True
+PrintLn(0 in span);             // False
+```
+
+For output, the evaluator expands a range-backed set with up to 65,536
+distinct members. Above that limit, printing uses compact ranges such as
+`[0..4294967296]`. JSON serialization raises a catchable `Exception` because
+its array representation requires one entry per member. The limit applies
+only when expanding ranges. It leaves individual membership checks and
+sets stored entirely as explicit values unrestricted.
+
 ## Break Statement
 
 The `break` statement immediately exits the innermost loop, transferring control to the statement following the loop's end.

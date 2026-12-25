@@ -134,8 +134,8 @@ type RecordTypeMetaValue interface {
 // SetMethodDispatcher provides set mutation operations.
 type SetMethodDispatcher interface {
 	Value
-	AddElement(ordinal int)
-	RemoveElement(ordinal int)
+	AddElement(ordinal int64)
+	RemoveElement(ordinal int64)
 	GetSetElementTypeName() string
 }
 
