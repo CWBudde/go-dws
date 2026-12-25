@@ -124,7 +124,7 @@ func (e *Evaluator) readUnitQualifiedMember(node *ast.MemberAccessExpression, ct
 		}
 		return createFunctionPointerFromDecl(overloads[0], ctx.Env()), true
 	}
-	if value, ok := ctx.Env().Get(node.Member.Value); ok && value != nil {
+	if value, ok := e.qualifiedSlot(unit, node.Member, ctx).get(); ok && value != nil {
 		return value, true
 	}
 	return e.newError(node, "qualified name '%s.%s' cannot be used as a value (functions must be called)", unit, node.Member.Value), true

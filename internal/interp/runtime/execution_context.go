@@ -4,6 +4,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/errors"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
 // ControlFlowKind represents the type of control flow signal.
@@ -144,6 +145,7 @@ type ExecutionContext struct {
 	controlFlow               *ControlFlow
 	propContext               *PropertyEvalContext
 	env                       *Environment
+	publicUnitEnvs            map[string]*Environment
 	unitEnvs                  map[*ast.BlockStatement]*Environment
 	recordTypeContext         *types.RecordType
 	currentFunctionReturnType types.Type
@@ -220,11 +222,13 @@ func (ctx *ExecutionContext) CurrentUnit() string { return ctx.currentUnit }
 // SetCurrentUnit updates the lexical execution scope.
 func (ctx *ExecutionContext) SetCurrentUnit(name string) { ctx.currentUnit = name }
 
-// SetProgramImports stores the main module's direct imports for helper lookup.
+// SetProgramImports records direct imports for helper lookup and restores
+// uses-clause precedence after declarations ran in dependency order.
 func (ctx *ExecutionContext) SetProgramImports(imports []*ast.Identifier) {
 	ctx.programImports = nil
 	for _, ref := range imports {
 		ctx.programImports = append(ctx.programImports, ref.Value)
+		ctx.env.ImportUnit(ctx.PublicUnitEnv(ref.Value))
 	}
 }
 
@@ -239,6 +243,21 @@ func (ctx *ExecutionContext) Env() *Environment {
 // SetEnv updates the runtime environment.
 func (ctx *ExecutionContext) SetEnv(env *Environment) {
 	ctx.env = env
+}
+
+// NewPublicUnitEnv creates storage for the exports of a unit in this run.
+func (ctx *ExecutionContext) NewPublicUnitEnv(unit string) *Environment {
+	if ctx.publicUnitEnvs == nil {
+		ctx.publicUnitEnvs = make(map[string]*Environment)
+	}
+	env := NewEnclosedEnvironment(ctx.env)
+	ctx.publicUnitEnvs[ident.Normalize(unit)] = env
+	return env
+}
+
+// PublicUnitEnv returns the public declaration scope for unit, or nil if absent.
+func (ctx *ExecutionContext) PublicUnitEnv(unit string) *Environment {
+	return ctx.publicUnitEnvs[ident.Normalize(unit)]
 }
 
 // BindUnitEnv associates a routine body or lifecycle block with this run's storage.
@@ -490,6 +509,7 @@ func (ctx *ExecutionContext) GetOldValue(name string) (any, bool) {
 //   - controlFlow: Shared to propagate control flow signals (break, continue, exit, return)
 //   - refCountManager: Shared for consistent reference counting
 //   - env: Shared initially (caller must swap with SetEnv for function scope)
+//   - unitEnvs, publicUnitEnvs: Shared declaration storage for this run
 //   - outputFailure: Shared so failures in nested calls reach the engine
 //   - propContext: Shared for property evaluation chain tracking
 //   - arrayTypeContext, recordTypeContext: Shared for type context
@@ -519,6 +539,7 @@ func (ctx *ExecutionContext) Clone() *ExecutionContext {
 	return &ExecutionContext{
 		currentUnit:               ctx.currentUnit,
 		programImports:            ctx.programImports,
+		publicUnitEnvs:            ctx.publicUnitEnvs,
 		unitEnvs:                  ctx.unitEnvs,
 		env:                       ctx.env,
 		envStack:                  envStackCopy,
@@ -543,6 +564,10 @@ func (ctx *ExecutionContext) Reset() {
 	ctx.currentUnit = ""
 	ctx.programImports = nil
 	ctx.programEnv, ctx.programVariables, ctx.releaseBinding = nil, nil, nil
+	ctx.publicUnitEnvs = nil
+	if ctx.env != nil {
+		ctx.env.imports = nil
+	}
 	ctx.unitEnvs = nil
 	ctx.envStack = make([]*Environment, 0)
 	ctx.callStack.Clear()
