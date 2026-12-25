@@ -8,6 +8,17 @@ let runtimePromise = null;
 
 export const version = PACKAGE_VERSION;
 
+// Node's CommonJS entry needs synchronous access to these async methods:
+// even importing an already loaded module can outlast an immediate failure.
+// Scope the bridge to this installation and keep it out of browser globals.
+if (isNodeEnvironment()) {
+    const key = Symbol.for('@cwbudde/dwscript:' + import.meta.url);
+    Object.defineProperty(globalThis, key, {
+        value: Object.freeze({ createDWScript, ensureRuntimeReady }),
+        configurable: true,
+    });
+}
+
 export async function ensureRuntimeReady(options = {}) {
     if (globalThis[RUNTIME_HANDLE_KEY]) {
         warnIgnoredOptions(options);
@@ -15,7 +26,16 @@ export async function ensureRuntimeReady(options = {}) {
     }
 
     if (!runtimePromise) {
-        runtimePromise = bootstrapRuntime(options);
+        // Publish the attempt before a custom instantiate hook can reenter.
+        const attempt = Promise.resolve()
+            .then(() => bootstrapRuntime(options))
+            .catch((error) => {
+                if (runtimePromise === attempt) {
+                    runtimePromise = null;
+                }
+                throw error;
+            });
+        runtimePromise = attempt;
     }
 
     return runtimePromise;
@@ -76,14 +96,10 @@ async function bootstrapRuntime(options) {
     const instance = result.instance ?? result;
 
     const runPromise = go.run(instance);
+    await waitForStartup(runPromise, options?.readyDelay ?? DEFAULT_READY_DELAY);
     runPromise.catch((error) => {
         console.error('DWScript runtime exited with an error', error);
     });
-
-    const readyDelay = options?.readyDelay ?? DEFAULT_READY_DELAY;
-    if (readyDelay > 0) {
-        await delay(readyDelay);
-    }
 
     const handle = { go, instance, runPromise };
     globalThis[RUNTIME_HANDLE_KEY] = handle;
@@ -189,8 +205,22 @@ function isNodeEnvironment() {
     return typeof process !== 'undefined' && !!process.versions?.node;
 }
 
-function delay(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+async function waitForStartup(runPromise, readyDelay) {
+    // Go stays parked on success. A rejection or normal exit before the
+    // readiness timer fires means there is no usable runtime to cache.
+    let timer;
+    try {
+        await Promise.race([
+            runPromise.then(() => {
+                throw new Error('DWScript runtime exited before initialization completed.');
+            }),
+            new Promise((resolve) => {
+                timer = setTimeout(resolve, readyDelay);
+            }),
+        ]);
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 function warnIgnoredOptions(options) {

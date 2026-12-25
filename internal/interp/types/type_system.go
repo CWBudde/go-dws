@@ -22,6 +22,7 @@ type TypeSystem struct {
 	nodeUnits            map[ast.Node]string
 	unitMethodBodies     map[*ast.BlockStatement]bool
 	unitMethodRoutines   map[*ast.Identifier]unitRoutines
+	unitImplementations  map[*ast.FunctionDecl]*ast.FunctionDecl
 	operators            *OperatorRegistry                   // Operator overload registry
 	conversions          *ConversionRegistry                 // Type conversion registry
 	records              *ident.Map[RecordTypeValue]         // Record type registry
@@ -388,11 +389,27 @@ func (ts *TypeSystem) RegisterFunctionWithUnit(unitName, functionName string, fn
 
 // RegisterFunctionWithUnitOrReplace registers a unit-owned function, replacing
 // a matching declaration-only version when an implementation is imported.
-func (ts *TypeSystem) RegisterFunctionWithUnitOrReplace(unitName, functionName string, fn *ast.FunctionDecl) {
+func (ts *TypeSystem) RegisterFunctionWithUnitOrReplace(unitName, functionName string, source, fn *ast.FunctionDecl) {
+	if fn != source {
+		if ts.unitImplementations == nil {
+			ts.unitImplementations = make(map[*ast.FunctionDecl]*ast.FunctionDecl)
+		}
+		ts.unitImplementations[source] = fn
+	}
 	if fn != nil {
 		ts.RegisterNodeUnit(fn, unitName)
 	}
 	ts.functionRegistry.RegisterOrReplaceWithUnit(unitName, functionName, fn)
+}
+
+// UnitImplementation returns the registered view of this particular unit
+// overload. The analyzer binds calls to source pointers, even when registration
+// has to supply defaults from an interface declaration.
+func (ts *TypeSystem) UnitImplementation(source *ast.FunctionDecl) *ast.FunctionDecl {
+	if fn := ts.unitImplementations[source]; fn != nil {
+		return fn
+	}
+	return source
 }
 
 // LookupFunctions returns all overloads for the given function name.
