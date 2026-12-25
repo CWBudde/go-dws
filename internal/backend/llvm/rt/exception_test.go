@@ -60,15 +60,15 @@ func TestExceptionBuiltinHandlers(t *testing.T) {
 	cast := r.Take()
 	r.Raise(nil)
 	for _, tc := range []struct {
-		name        string
 		e           *Exception
+		name        string
 		fault, deep bool
 	}{
-		{"fault", fault, true, false},
-		{"raise nil", r.Take(), true, false},
-		{"failed cast", cast, false, false},
-		{"named base", r.NewException(TextOf("exCEPTion"), TextOf("named")), false, false},
-		{"named subclass", r.NewException(TextOf("eScriptStackOVERFLOW"), TextOf("named")), true, true},
+		{e: fault, name: "fault", fault: true},
+		{e: r.Take(), name: "raise nil", fault: true},
+		{e: cast, name: "failed cast"},
+		{e: r.NewException(TextOf("exCEPTion"), TextOf("named")), name: "named base"},
+		{e: r.NewException(TextOf("eScriptStackOVERFLOW"), TextOf("named")), name: "named subclass", fault: true, deep: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if !r.ExceptionIs(tc.e, objBase) || r.ExceptionIs(tc.e, objChild) != tc.fault || r.ExceptionIs(tc.e, objLeaf) != tc.deep {
