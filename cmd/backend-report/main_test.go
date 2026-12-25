@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -96,5 +97,24 @@ func checkWasmReport(t *testing.T, suite string, write func(string, string), inv
 	write(filepath.Join(floors, "Sample.json"), invoke(0, append(args, "--print-floor")...))
 	if got := invoke(1, append(args, "--check")...); !strings.Contains(got, "90%") {
 		t.Errorf("missing threshold diagnostic for two of three matches: %s", got)
+	}
+}
+
+func TestLLVMArchiveBuildFailure(t *testing.T) {
+	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
+		t.Skip("native toolchain requires Linux on amd64")
+	}
+	// A missing Go tool invalidates the run before scoring starts.
+	// The extracted archive sources must be cleaned even on this path.
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	t.Setenv("PATH", t.TempDir())
+	var out bytes.Buffer
+	code := run(t.Context(), []string{"--target", "llvm", "--category", "Sample"}, &out, &out)
+	if code != 2 || !strings.Contains(out.String(), "building Go runtime archive") {
+		t.Fatalf("exit %d: %s", code, out.String())
+	}
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 0 {
+		t.Fatalf("runner left %v, %v", files, err)
 	}
 }

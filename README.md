@@ -145,7 +145,7 @@ go build -o bin/dwscript ./cmd/dwscript
 # Inspect verified SSA for the supported subset (writes script.ir)
 ./bin/dwscript compile --target ir script.dws
 
-# Compile the scalar subset to standalone JavaScript (experimental)
+# Compile the checked subset to standalone JavaScript (experimental)
 ./bin/dwscript compile --target js script.dws
 node script.js
 
@@ -153,12 +153,21 @@ node script.js
 ./bin/dwscript compile --target wasm script.dws
 node script.wasm.js
 
+# Build a native executable on Linux/amd64 (experimental, Go and Clang)
+./bin/dwscript compile --target llvm script.dws
+./script.native
+
 # Run precompiled bytecode
 ./bin/dwscript run script.dwc
 
 # Show version
 ./bin/dwscript version
 ```
+
+The [LLVM target](docs/decisions/compiler-backends.md#native-output)
+requires Go and Clang to build. The resulting executable runs without
+those tools. The experimental emitters handle a checked subset and report
+unsupported constructs during compilation.
 
 ### Formatting source files
 
@@ -829,7 +838,6 @@ Planned enhancements may include:
 
 - A rebuilt bytecode VM with a verified performance advantage (the current experimental VM does not provide one — see [docs/decisions/bytecode-vm.md](docs/decisions/bytecode-vm.md))
 - JIT compilation (if feasible in Go)
-- JavaScript, WebAssembly and LLVM compiler backends (open work in [PLAN.md](PLAN.md))
 - Additional platform targets (mobile, embedded)
 
 ## WebAssembly & Browser Support

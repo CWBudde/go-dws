@@ -1,0 +1,35 @@
+name: test-llvm
+
+on:
+  workflow_call:
+
+jobs:
+  native-link:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: "1.24"
+          cache: true
+
+      - name: Set up Clang 18
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-18 build-essential
+          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
+
+      - name: Link and run generated LLVM IR against a Go archive
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          clang --version
+          go test -count=1 -tags=llvm -v ./internal/backend/llvm/... ./cmd/dwscript/cmd ./cmd/backend-report ./internal/testutil/llvmexec
+
+      - name: Check native executions and the 90% threshold in each folder
+        env:
+          CGO_ENABLED: "0"
+        run: go run ./cmd/backend-report --target llvm --corpus --check --list-fails

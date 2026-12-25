@@ -31,6 +31,8 @@ package ident
 
 import (
 	"strings"
+
+	identcore "github.com/cwbudde/go-dws/internal/identcore"
 )
 
 // Normalize returns the canonical normalized form of an identifier.
@@ -70,7 +72,7 @@ func Normalize(s string) string {
 //	    // Handle PrintLn function
 //	}
 func Equal(a, b string) bool {
-	return strings.EqualFold(a, b)
+	return identcore.Equal(a, b)
 }
 
 // Compare performs a case-insensitive lexicographic comparison of two strings.

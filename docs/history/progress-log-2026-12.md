@@ -2531,6 +2531,100 @@ of the final token would extend past the name.
 An annotation that wraps an inline type, as in `function F: array  of TÉ`,
 used to end where its normalized name would. It now ends with that type.
 
+## 2026-12-25 — Native toolchain (PLAN 4.1)
+
+The compiler emits LLVM IR text with `github.com/llir/llvm`. It can build
+with cgo disabled. A separate Go build produces a runtime archive and C
+header. Clang compiles the IR and links a Linux/amd64 executable. The
+[toolchain decision](../decisions/compiler-backends.md#native-toolchain)
+records the build steps and host dependencies.
+
+`TestNativeLink` linked two executables to one archive and ran them outside
+the build directory. Each sent 9007199254740993 to Go, printed the exact
+value and verified its negation in native code. Go 1.24 with Clang 18 and
+Go 1.26 with Clang 21 passed. Tests also cover canceled builds, missing
+entry points and incomplete LLVM blocks. CI now runs the integration test
+on Ubuntu 24.04 with Clang 18.
+
+## 2026-12-25 — Native runtime (PLAN 4.2)
+
+The compiler carries its own [runtime](../decisions/compiler-backends.md#native-runtime)
+and builds a reusable Go archive in an isolated module. Native code uses
+integer handles for Go references. Fixed slots bound the number of roots
+in a loop. Inline values copy on assignment and return. A dynamic array
+shares its cells and projects each address by index. The signature and
+slot together select virtual and interface methods.
+
+Typed handlers resolve named runtime exceptions against the declared
+class hierarchy in each unit with the frontend's identifier comparison.
+Matching a script class uses its original type ID across unit boundaries.
+The recursion guard preserves the failing call's routine, line and column
+through unwinding and rethrow. The native link probe catches a bounds
+fault as both `EScriptError` and `Exception`.
+
+Regression tests cover UTF-16 indexing, live addresses, malformed layouts,
+object lifetimes, aliases through interfaces and cleanup during an unwind.
+Review found cases where a destructor could resize an array or change a
+nested field during assignment. The new value now takes ownership before
+callbacks run. Final releases preserve a list of the original owners.
+
+`TestRuntimeLink` exercised the production archive with Go 1.24 and
+Clang 18, then Go 1.26 and Clang 21. The probe handled an index fault,
+raised and inspected a typed exception and shrank an interface array.
+A compiled destructor printed a string containing a NUL and a supplementary
+character exactly once. The second executable rethrew the first exception
+and reported line 9, column 12 with exit code 1. The race run, stricter
+cgo pointer checks and interpreter compatibility checks passed.
+
+## Phase 4 LLVM backend
+
+| Item | Result | PR |
+| --- | --- | --- |
+| 4.1 | Linux/amd64 toolchain and Clang integration | [#565](https://github.com/CWBudde/go-dws/pull/565) |
+| 4.2 | Go runtime and C archive interface | [#566](https://github.com/CWBudde/go-dws/pull/566) |
+| 4.3 | LLVM emitter, native CLI and 16 checked folder scores | [#567](https://github.com/CWBudde/go-dws/pull/567) |
+
+## 2026-12-25 — Native executables and fixture scores (PLAN 4.3)
+
+`dwscript compile --target llvm` emits a Linux/amd64 executable. It checks
+the shared SSA graph, emits LLVM functions and links them with a private Go
+archive. The default extension is `.native`. A successful build installs
+the finished executable atomically. See [native output](../decisions/compiler-backends.md#native-output)
+for requirements, examples and stack limits.
+
+`backend-report --target llvm --corpus --check` reuses one runtime archive
+and runs each compiled program in a fresh directory. On the [16 native
+suites](../decisions/compiler-backends.md#native-fixture-scores) 952 executions
+and 13 compiler diagnostics matched out of 976 scored fixtures. Two
+BuildScripts drivers have no saved result. The smallest rate was 32/33
+in InterfacesPass. CI checks the 90% requirement and all recorded matches
+individually.
+
+Review found two ways to exhaust the process stack during recursion.
+The linker now checks actual Clang frame sizes including spills. Calls
+check the Linux stack bounds and raise a script exception while there is
+still space to unwind. Tests also cover Variant array bounds and map key
+types, delayed map insertion, borrowed array elements, exception sites,
+simultaneous phi assignments and embedded NULs.
+
+The parse signature tests pass verified but unsupported declarations of
+`TryStrToInt` and `TryStrToFloat` to the compiler. It already rejected
+empty argument lists. The inner binder could panic if called directly.
+It now checks for the source and output arguments before reading the
+destination type. Both handler overloads follow the same declared
+ancestry for named faults. The linked JSON tests use the same cases
+as JavaScript and Wasm, including ordered container comparisons, compact
+number and string output, and the numeric kind of a `Length` member.
+The same tests caught a difference for null and missing members.
+Ordering these values now raises a catchable script error at the
+comparison in all three compilers. Equality still yields a Boolean.
+
+Shared lowering now preserves earlier arguments if later ones modify the
+source. Inline records and static arrays copy by value. References and
+dynamic receivers stay alive during argument evaluation. JavaScript and
+WebAssembly retained their respective 938 and 943 matches. The six IR
+suites also retained all previously recorded passes.
+
 ## 2026-12-24 — Preserve formatter source text (PLAN 7.7)
 
 Before [PR #486](https://github.com/CWBudde/go-dws/pull/486), previews in

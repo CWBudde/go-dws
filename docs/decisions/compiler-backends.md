@@ -5,13 +5,14 @@ builder, verifier and text dump. [`internal/lower`](../../internal/lower/)
 lowers checked programs into typed SSA. The
 [fixture runner](../../cmd/backend-report/) can execute scalar SSA.
 [`internal/structure`](../../internal/structure/) recovers structured control flow.
-The [JavaScript emitter](../../internal/backend/js/) produces Node.js scripts.
-[`PLAN.md`](../../PLAN.md) tracks the three code generators.
+The [JavaScript](../../internal/backend/js/) and [WebAssembly](../../internal/backend/wasm/)
+emitters produce Node.js scripts. The [LLVM emitter](../../internal/backend/llvm/)
+generates native executables for Linux on amd64.
 
 ## Context
 
-go-dws will compile DWScript to three targets: JavaScript, WebAssembly and native code through
-LLVM. Today the AST evaluator is the only production engine. The
+go-dws compiles a checked DWScript subset to JavaScript, WebAssembly and native code through
+LLVM. The AST evaluator remains the production engine. The
 [bytecode VM](bytecode-vm.md) is experimental and unmaintained.
 
 Every target has to make the same language decisions: overload selection, implicit calls of
@@ -501,6 +502,16 @@ JSON null, an absent member and ordinary Variant Null. An external
 `JS_JSON` property retains JavaScript's conversion behavior. A shadowing
 declaration keeps its own binding.
 
+The evaluator, production JavaScript, Wasm and native executables use
+the [same connector examples](../../internal/testutil/equivalence/json.go).
+Native JSON containers compare by compact DWScript text, preserving
+member order, escaped UTF-16 units and exact 64-bit integers. The
+`Length` member counts array elements or Unicode code points in a JSON
+string. It returns a JSON number (`VarType` 5). A field named `length`
+on an object remains an ordinary case-sensitive key. Comparing a
+missing member or a JSON null for equality is valid. Ordering either
+one with `<`, `<=`, `>` or `>=` raises a script error at the operator.
+
 ## Running backend fixtures
 
 `dwscript compile --target ir script.dws` writes verified SSA as text
@@ -516,7 +527,7 @@ go run ./cmd/backend-report --target ir --category FunctionsMath --list-fails
 go test -count=1 -v -run '^TestBackendOperations$' ./cmd/backend-report
 ```
 
-The IR and Wasm runners use the frontend options and output normalization from
+The IR, Wasm and LLVM runners use the frontend options and output normalization from
 `fixture-report`. JavaScript uses the [upstream JS profile](#javascript-fixture-scores).
 The runner accepts execution suites and reports matching compiler
 diagnostics separately from passing executions. Both contribute to the
@@ -531,7 +542,7 @@ storage, branches, calls and selected intrinsics. It limits call depth
 to 512, execution to one million steps, output to 1 MiB and string
 operations to a 16 MiB budget. It rejects unsupported instructions even
 in untaken branches. It has no host filesystem. The shared operation
-tests report the two unavailable file controls for IR, JS and Wasm.
+tests report the two unavailable file controls for IR, JS, Wasm and LLVM.
 They check frontend rejections and run each
 compiled program twice with fresh state. These controls have no effect on
 fixture scores.
@@ -578,6 +589,188 @@ original group. A new success cannot hide a lost pass.
   needs anyway.
 - **LLVM** (PLAN 4.1): IR text is emitted with `github.com/llir/llvm`, so the compiler builds
   without CGo. The runtime library (strings, dynamic arrays, objects, interfaces, reference
-  counting, exceptions) is written in Go. Still open: how that runtime is built and linked with
-  the emitted IR (TinyGo, or the gc toolchain with `-buildmode=c-archive`), and which LLVM tools
-  CI installs.
+  counting, exceptions) is written in Go. Use the standard Go compiler's
+  `-buildmode=c-archive` and Clang as the [native linker driver](#native-toolchain).
+
+## Native output
+
+On Linux/amd64 with Go 1.24 or newer, Clang and system build tools on
+`PATH`, run the following from the repository root.
+
+```sh
+go run ./cmd/dwscript compile --target llvm testdata/hello.dws -o /tmp/hello.native
+/tmp/hello.native
+go run ./cmd/backend-report --target llvm --corpus --check --list-fails
+```
+
+Without `-o`, the CLI replaces the input extension with `.native`.
+It rejects aliases of the source file and publishes the completed binary
+with a rename in the output directory. Neither Go nor Clang is needed to
+run it. The default `compile` target remains experimental bytecode.
+The LLVM path makes no performance guarantee.
+
+[`llvm.Compile`](../../internal/backend/llvm/emit.go) checks the shared SSA
+graph and emits LLVM functions with typed parameters, basic blocks, native
+phi nodes and direct arithmetic. It guards division by zero, signed overflow
+in the minimum integer divided by −1, and shifts outside the word width.
+The compiler resolves every builtin signature before linking. Native
+callbacks use a dispatch table for closures, virtual and interface methods,
+and destructors. Runtime metadata contains declarations and layouts only.
+Unsupported code produces a compilation error.
+
+## Native fixture scores
+
+The [LLVM runner](../../internal/testutil/llvmexec/) builds one archive
+per invocation. It links and executes each checked program in its own
+temporary directory, then removes that directory. The same subprocess
+controls as Node.js limit output and execution time and set the time
+zone to Europe/Berlin. The runner compares against the native `.txt`
+files in all 16 folders. Two BuildScripts drivers lack expected output.
+
+The [recorded matches](../../testdata/backend/llvm/) protect 952 executions
+and 13 compiler diagnostics. The [CI job](../../.github/workflows/test-llvm.yaml)
+checks each filename in its original group and requires at least 90% in
+each folder using integer arithmetic.
+
+| Folder | Scored | Executions matched | Diagnostics matched | Failed | Score |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Algorithms | 53 | 53 | 0 | 0 | 100% |
+| ArrayPass | 115 | 113 | 0 | 2 | 98.3% |
+| AssociativePass | 27 | 27 | 0 | 0 | 100% |
+| BuildScripts | 49 | 36 | 13 | 0 | 100% |
+| FunctionsMath | 40 | 40 | 0 | 0 | 100% |
+| FunctionsString | 58 | 57 | 0 | 1 | 98.3% |
+| FunctionsTime | 30 | 30 | 0 | 0 | 100% |
+| FunctionsVariant | 10 | 10 | 0 | 0 | 100% |
+| HelpersPass | 27 | 27 | 0 | 0 | 100% |
+| InnerClassesPass | 2 | 2 | 0 | 0 | 100% |
+| InterfacesPass | 33 | 32 | 0 | 1 | 97.0% |
+| LambdaPass | 6 | 6 | 0 | 0 | 100% |
+| OverloadsPass | 39 | 39 | 0 | 0 | 100% |
+| PropertyExpressionsPass | 19 | 19 | 0 | 0 | 100% |
+| SetOfPass | 25 | 25 | 0 | 0 | 100% |
+| SimpleScripts | 443 | 436 | 0 | 7 | 98.4% |
+| **Total** | 976 | 952 | 13 | 11 | 98.9% |
+
+Eleven programs still differ. The score includes all eleven failures.
+
+| Area | Remaining differences |
+| --- | --- |
+| SimpleScripts | `external` stops in lowering. Uncaught exception formatting, more than one source location or call frames differ for `exception_nested_call`, `exception_nested_call2`, `exceptobj2`, `for_step_sign` and `re_raise`. `string_bounds2` reports the opening bracket column. |
+| ArrayPass | `aliased_array_element` selects the alias helper after an explicit cast. `array_element_byref` reports a different column for bounds failures. |
+| InterfacesPass | `intf_in_record` differs in the uncaught error's routine name and caller position. |
+| FunctionsString | `chr` expects a supplementary character to have length one. UTF-16 uses two code units. |
+
+## Native toolchain
+
+The initial target is Linux on amd64. The [toolchain package](../../internal/backend/llvm/toolchain/)
+has two build steps. The compiler constructs an `llir/llvm` module in Go.
+It can run with `CGO_ENABLED=0`. A separate Go build enables cgo for a
+runtime package with a small exported C ABI. This keeps Go's garbage
+collector, standard library and compiler available to the runtime without
+requiring a second Go toolchain.
+
+1. `BuildRuntime` builds an archive and its C header in a private directory.
+   The caller keeps that directory alive and can reuse the archive across
+   independent links. C ABI declarations must match the generated header.
+   Keep Go-managed references in the runtime and exchange fixed-width
+   integers or handles across calls.
+2. `Archive.Link` writes `program.ll` to a new directory, compiles it with
+   Clang and validates the `-fstack-usage` report before linking the object
+   against the archive and system libraries. Clang handles code generation,
+   startup objects and the system linker. The result is a native executable
+   with the Go runtime linked in. It still uses system libraries. The caller
+   owns all build directories and can inspect the IR on a failed link.
+
+The [CI job](../../.github/workflows/test-llvm.yaml) installs Clang 18 and
+the system build tools on Ubuntu 24.04. A developer with Go and Clang on
+`PATH` can run the same integration test from the repository root.
+
+```sh
+CGO_ENABLED=0 go test -count=1 -tags=llvm -v ./internal/backend/llvm/... ./cmd/dwscript/cmd ./cmd/backend-report ./internal/testutil/llvmexec
+```
+
+`TestNativeLink` emits two modules, links them against one small test archive,
+then executes both outside the build directory. It verifies a signed
+integer larger than 2⁵³ in both directions and checks that a missing
+entry point produces a link diagnostic. Ordinary Go tests cover argument
+validation and cancellation without requiring Clang.
+
+## Native runtime
+
+The compiler embeds [Go runtime sources](../../internal/backend/llvm/rt/)
+and the [C archive entry points](../../internal/backend/llvm/bridge/).
+`llvm.BuildRuntime` extracts them into a private module with the standard
+library, the shared identifier comparison and the project's pinned
+`golang.org/x/text` dependency. The build needs that module in the Go cache
+or network access to download it. `TestArchiveDependencies` checks the
+version and checksums. Workspace discovery is disabled so a script's directory
+cannot supply the runtime. Only the build requires Go and Clang.
+
+Each executable runs one program on a single thread. At startup it supplies
+the ABI version, type layouts, globals, routine signatures, virtual slots
+and a callback into its compiled functions. The runtime validates these
+declarations before allocating globals. Method lookup uses the signature
+and slot on the most derived class, then walks its parents. A class and its
+interface views share the same object and reference count.
+
+The [LLVM declarations](../../internal/backend/llvm/abi.go) use 32-bit
+indices and 64-bit words. Integers and floating-point values cross as raw
+bits. All other references use temporary handles into a table of Go roots.
+Zero is nil. A routine reserves a slot for each reference-valued definition
+and reuses it on each loop iteration. Phi inputs move together. On return
+the caller gets a fresh binding and the callee's slots are cleared. Native
+code may borrow an argument buffer for a synchronous callback only.
+
+Strings use UTF-16 code units, including unpaired surrogates. Records and
+static arrays copy by value. Dynamic arrays share storage and element
+addresses follow the current index through resizes. Go reclaims memory.
+Explicit retain and release operations separately govern DWScript
+destructors. The last release invokes the nearest destructor and releases
+owned fields even when it raises. The runtime keeps a pending exception
+until the compiled handler takes it. Rethrowing preserves the original
+object and position. An unhandled exception yields exit code 1 and a
+JSON diagnostic on standard error.
+
+Typed handlers use class IDs for script-defined exceptions. For built-in
+faults they look up the class name without regard to case and follow its
+declared ancestors in each unit. A root `Exception` handler catches a built-in
+fault if the program omitted its concrete class from the layout. A
+recursion error reports the caller's position at the rejected call.
+
+An owning field or array element acquires and stores its replacement
+before releasing the old value. This lets a destructor resize the array,
+assign the same field again or raise an exception without leaving a stale
+write behind. An inline assignment publishes every leaf before calling
+any destructor. Each cleanup keeps the list of releases still due, even
+when a callback changes the underlying storage.
+
+The initial limits are 1,024 nested script calls, 1,024 levels of inline
+layout and 1,048,576 cells per array, instance or global storage area.
+Nested inline cells count toward the allocation limit. A native frame may
+use up to 1,048,576 temporary slots with an aggregate root limit of about
+four million. Programs raising an allocation or recursion error can catch
+it in script code. Invalid static layouts fail initialization.
+
+A call or a group of reference phi nodes can use up to 1,024 argument
+words. Strings are limited to 16,777,216 UTF-16 code units during expansion.
+The linker rejects dynamic stack frames and static frames above 256 KiB,
+including register spills. At startup the runtime queries the Linux thread
+stack bounds. A 1.25 MiB reserve covers an in-progress call, callback,
+dispatcher, next frame and C transitions. A large recursive frame can
+therefore raise a catchable stack exception before reaching 1,024 calls.
+An insufficient startup stack prevents execution.
+
+`TestNativeABI` compares the LLVM function types with every exported Go
+signature. `TestRuntimeLink` links two modules with the production archive.
+Both recover from an invalid index, raise and inspect a typed exception,
+then shrink an array of interfaces to invoke a compiled destructor. One
+rethrows the original bounds exception. The
+test checks stdout including a NUL and a supplementary character, exit
+status and the source location on stderr.
+
+`TestNativeExecution` builds executables for control flow, scalar boundary
+cases, closures, aggregate snapshots, nested writes, borrowed ownership,
+checked Variant conversions and large recursive frames. Each run uses a
+fresh directory. The operation tests also check timeouts, output limits,
+partial output and the one-line diagnostic protocol.

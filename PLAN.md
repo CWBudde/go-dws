@@ -76,14 +76,9 @@ and the [WebAssembly fixture scores](docs/decisions/compiler-backends.md#webasse
 
 ## 4. LLVM backend
 
-- [ ] 4.1 Toolchain. Decided: `github.com/llir/llvm` emits IR text, and the runtime library is
-  written in Go ([backend decisions](docs/decisions/compiler-backends.md#backend-decisions)).
-  Open: how the Go runtime is built and linked with the emitted IR (TinyGo to LLVM bitcode or
-  objects, or the gc toolchain with `-buildmode=c-archive`), and which LLVM tools CI installs.
-- [ ] 4.2 Runtime library in Go: strings, dynamic arrays, objects and vtables, interfaces,
-  reference counting and exceptions.
-- [ ] 4.3 Emit IR from the shared IR, link native executables and score on the folder list
-  from 2.2 against `.txt` until each folder reaches ≥90 %.
+Completed 2026-12-25. [PR #567](https://github.com/CWBudde/go-dws/pull/567)
+closed 4.3. See the [Phase 4 history](docs/history/progress-log-2026-12.md#phase-4-llvm-backend)
+and the [native fixture scores](docs/decisions/compiler-backends.md#native-fixture-scores).
 
 ---
 

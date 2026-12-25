@@ -213,7 +213,7 @@ function $variantComparisonValue(x) {
   return $jsonKeys.has(x) ? $objectText(x) : x;
 }
 
-function $variantCompare(op, a, b) {
+function $variantCompare(op, line, column, a, b) {
   a = $variantComparisonValue(a);
   b = $variantComparisonValue(b);
   if (op === "strict") {
@@ -221,8 +221,11 @@ function $variantCompare(op, a, b) {
     return a === b;
   }
   if (a == null || b == null) {
+    if (op !== "eq" && op !== "ne") {
+      throw new $ScriptError("cannot perform operation on unassigned Variant", line, column);
+    }
     const equal = a == null && b == null;
-    return op === "eq" ? equal : op === "ne" && !equal;
+    return op === "eq" ? equal : !equal;
   }
   if ($variantString(a) && $variantNumeric(b)) a = $variantComparisonNumber(a);
   if ($variantString(b) && $variantNumeric(a)) b = $variantComparisonNumber(b);

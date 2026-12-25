@@ -30,7 +30,7 @@ func (r Report) WriteFloor(w io.Writer) error {
 
 // CheckFloor enforces the scored population and each previously passing
 // fixture by name. A new success cannot offset a regression in the suite.
-// Wasm also requires at least 90% matches in each category.
+// Wasm and LLVM also require at least 90% matches in each category.
 func (r Report) CheckFloor(reader io.Reader) error {
 	var f floor
 	dec := json.NewDecoder(reader)
@@ -55,7 +55,7 @@ func (r Report) CheckFloor(reader io.Reader) error {
 	}
 	var rateErr error
 	matches := len(r.Passed) + len(r.Diagnostics)
-	if r.Target == "wasm" && 10*matches < 9*r.Scored() {
+	if (r.Target == "wasm" || r.Target == "llvm") && 10*matches < 9*r.Scored() {
 		rateErr = fmt.Errorf("%d/%d matches, expected at least 90%%", matches, r.Scored())
 	}
 	return errors.Join(rateErr, checkNames("execution", f.Passed, r.Passed), checkNames("diagnostic", f.Diagnostics, r.Diagnostics))
