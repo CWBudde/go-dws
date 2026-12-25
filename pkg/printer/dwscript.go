@@ -2,7 +2,6 @@ package printer
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/cwbudde/go-dws/internal/parser"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -295,12 +294,11 @@ func (p *Printer) printVarDeclStatement(vds *ast.VarDeclStatement) {
 	}
 
 	if vds.IsExternal {
-		p.write(";")
 		p.requiredSpace()
 		p.write("external")
 		if vds.ExternalName != "" {
 			p.requiredSpace()
-			p.write(fmt.Sprintf("'%s'", vds.ExternalName))
+			p.printDirectiveString(vds.ExternalName)
 		}
 	}
 }
@@ -679,7 +677,7 @@ func (p *Printer) printExternalDirective(fd *ast.FunctionDecl) {
 	p.write("external")
 	if fd.ExternalName != "" {
 		p.requiredSpace()
-		p.printExportName(fd.ExternalName)
+		p.printDirectiveString(fd.ExternalName)
 	}
 	if fd.IsExternalProperty {
 		p.requiredSpace()
@@ -701,7 +699,7 @@ func (p *Printer) printFunctionDirectives(fd *ast.FunctionDecl) bool {
 		p.write("; export")
 		if fd.HasExportName {
 			p.requiredSpace()
-			p.printExportName(fd.ExternalName)
+			p.printDirectiveString(fd.ExternalName)
 		}
 		if fd.IsHelper {
 			p.write("; helper")
@@ -720,7 +718,7 @@ func (p *Printer) printFunctionDirectives(fd *ast.FunctionDecl) bool {
 			p.write("; deprecated")
 			if fd.DeprecatedMessage != "" {
 				p.requiredSpace()
-				p.printExportName(fd.DeprecatedMessage)
+				p.printDirectiveString(fd.DeprecatedMessage)
 			}
 		}
 		return fd.IsForward || fd.IsExternal
@@ -739,7 +737,7 @@ func (p *Printer) printFunctionDirectives(fd *ast.FunctionDecl) bool {
 		p.write("deprecated")
 		if fd.DeprecatedMessage != "" {
 			p.requiredSpace()
-			p.write(fmt.Sprintf("'%s'", fd.DeprecatedMessage))
+			p.printDirectiveString(fd.DeprecatedMessage)
 		}
 	}
 
@@ -756,14 +754,6 @@ func (p *Printer) printFunctionDirectives(fd *ast.FunctionDecl) bool {
 	}
 
 	return false // has body
-}
-
-func (p *Printer) printExportName(name string) {
-	if strings.ContainsAny(name, "\r\n") {
-		p.write("\"" + strings.ReplaceAll(name, "\"", "\"\"") + "\"")
-		return
-	}
-	p.write("'" + strings.ReplaceAll(name, "'", "''") + "'")
 }
 
 func (p *Printer) printFunctionDecl(fd *ast.FunctionDecl) {
@@ -975,7 +965,7 @@ func (p *Printer) printClassDecl(cd *ast.ClassDecl) {
 		p.write("external")
 		if cd.ExternalName != "" {
 			p.space()
-			p.write(fmt.Sprintf("'%s'", cd.ExternalName))
+			p.printDirectiveString(cd.ExternalName)
 		}
 	}
 
@@ -1244,7 +1234,7 @@ func (p *Printer) printUnitDeclaration(ud *ast.UnitDeclaration) {
 		p.write(" deprecated")
 		if ud.DeprecatedMessage != "" {
 			p.space()
-			p.printExportName(ud.DeprecatedMessage)
+			p.printDirectiveString(ud.DeprecatedMessage)
 		}
 	}
 	p.write(";")

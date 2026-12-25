@@ -71,8 +71,6 @@ func TestFmtWrite(t *testing.T) {
 		{"malformed string", "PrintLn(1); 'oops\nPrintLn(2);", "string"},
 		{"parse error", "var i := ;", "Parse"},
 		{"embedded NUL", "PrintLn(1);\x00PrintLn(2);", "NUL"},
-		{"NUL in output", "PrintLn('a'#0'b');", "output"},
-		{"unsupported string", "PrintLn('say \"hi\"');", "output"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			path := fmtInput(t, t.TempDir(), "input.dws", tt.source)
@@ -102,6 +100,34 @@ func TestFmtWrite(t *testing.T) {
 			checkFmtFile(t, path, want)
 		}
 	})
+}
+
+func TestFmtWriteStringLiterals(t *testing.T) {
+	for _, tt := range []struct{ name, source, formatted, output string }{
+		{"embedded NUL", `PrintLn('a'#0'b');`, `PrintLn("a"#0"b");`, "a\x00b\n"},
+		{"embedded quotes", `PrintLn('say "hi"');`, `PrintLn("say ""hi""");`, "say \"hi\"\n"},
+		{"CRLF", `PrintLn('a'#13#10'2');`, `PrintLn("a"#13""#10"2");`, "a\r\n2\n"},
+		{"NUL string", `PrintLn(''#0'');`, `PrintLn(""#0"");`, "\x00\n"},
+		{"NUL character", `PrintLn(#0);`, `PrintLn(#0);`, "\x00\n"},
+		{"export name", `procedure P; export 'a'#0'b'; begin end;`, "procedure P; export \"a\"#0\"b\";\nbegin\nend;", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := fmtInput(t, t.TempDir(), "input.dws", tt.source)
+			preview, stderr := runFmtCLI(t, "", 0, path)
+			if preview != tt.formatted || stderr != "" {
+				t.Errorf("preview: got %q, %q, want %q and no diagnostics", preview, stderr, tt.formatted)
+			}
+			checkFmtFile(t, path, tt.source)
+			for range 2 {
+				runFmtCLI(t, "", 0, "-w", path)
+				checkFmtFile(t, path, tt.formatted)
+			}
+			out, stderr := runFmtTestCommand(t, "run", "", 0, path)
+			if out != tt.output || stderr != "" {
+				t.Fatalf("run: got %q, %q, want %q and no diagnostics", out, stderr, tt.output)
+			}
+		})
+	}
 }
 
 func TestFmtWriteNotIn(t *testing.T) {

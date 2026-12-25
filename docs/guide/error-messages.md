@@ -881,6 +881,13 @@ column 12. The script produces no output. The formatter rejects the same input.
 `Engine.Parse` can return a partial tree along with the error.
 
 To include a zero in a string, use the DWScript escape `'a'#0'b'`.
+In a string expression, the formatter writes this as `"a"#0"b"`. The source contains the characters
+`#0`, and the running program receives a single zero byte between the letters.
+Likewise, the formatter uses `#13` for carriage return and `#10` for line
+feed. It doubles embedded double quotes, so `'say "hi"'` becomes
+`"say ""hi"""`. All three formatting styles preserve the decoded value.
+Quoted declaration values, including export names, can retain single
+quotes. They also use character codes for embedded zero bytes.
 
 ### Formatter refusals
 

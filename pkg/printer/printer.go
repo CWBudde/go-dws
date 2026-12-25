@@ -212,6 +212,29 @@ func (p *Printer) decIndent() {
 // DWScript Format Printer
 // ============================================================================
 
+// Double embedded quotes and put character codes between quoted runs. Keep
+// empty runs so a lone code stays a string and cannot absorb following digits.
+var stringLiteralEscapes = strings.NewReplacer(
+	`"`, `""`,
+	"\x00", `"#0"`,
+	"\r", `"#13"`,
+	"\n", `"#10"`,
+)
+
+func (p *Printer) printStringLiteral(value string) {
+	p.write(`"` + stringLiteralEscapes.Replace(value) + `"`)
+}
+
+// Directive strings conventionally use single quotes. Avoid a triple
+// apostrophe opener and use the same character codes as expression literals.
+func (p *Printer) printDirectiveString(value string) {
+	if strings.HasPrefix(value, "'") || strings.ContainsAny(value, "\x00\r\n") {
+		p.printStringLiteral(value)
+		return
+	}
+	p.write("'" + strings.ReplaceAll(value, "'", "''") + "'")
+}
+
 // printDWScript prints the node in DWScript source format.
 // Uses a single type switch for O(1) dispatch, with helper methods for code organization.
 //
@@ -232,7 +255,7 @@ func (p *Printer) printDWScript(node ast.Node) {
 	case *ast.FloatLiteral:
 		p.write(n.Token.Literal)
 	case *ast.StringLiteral:
-		p.write(fmt.Sprintf("\"%s\"", n.Value))
+		p.printStringLiteral(n.Value)
 	case *ast.BooleanLiteral:
 		p.write(n.Token.Literal)
 	case *ast.CharLiteral:
@@ -426,10 +449,22 @@ func (p *Printer) printProgram(prog *ast.Program) {
 		if i < len(prog.Statements)-1 {
 			p.write(";")
 			p.newline()
-		} else if fn, ok := stmt.(*ast.FunctionDecl); ok && fn.IsExternalProperty && !fn.IsExport {
-			// A final external property still requires its directive terminator.
+		} else if needsExternalTerminator(stmt) {
 			p.write(";")
 		}
+	}
+}
+
+// External declarations require a terminator even at EOF. Bodyless exported
+// routines already get one from printFunctionDecl.
+func needsExternalTerminator(stmt ast.Statement) bool {
+	switch decl := stmt.(type) {
+	case *ast.VarDeclStatement:
+		return decl.IsExternal
+	case *ast.FunctionDecl:
+		return (decl.IsExternal || decl.IsExternalProperty) && !decl.IsExport
+	default:
+		return false
 	}
 }
 
