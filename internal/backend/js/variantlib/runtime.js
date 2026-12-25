@@ -1,7 +1,7 @@
 // Variants preserve scalar JS representations. Empty and Null are separate
 // values even though they compare equal with the non-strict equality operator.
 const $variantEmpty = x => x === undefined;
-const $variantNull = x => x === null;
+const $variantNull = x => x === null || x === $jsonNull;
 const $variantDefined = x => x !== undefined;
 const $variantString = x => typeof x === "string";
 const $variantNumeric = x => typeof x === "number" || typeof x === "bigint";
@@ -9,6 +9,9 @@ const $variantArray = Array.isArray;
 const $variantNot = x => !$truthy(x);
 
 function $variantType(x) {
+  if (x === $jsonNull) return 1n;
+  if (x?.[$jsonLeaf] !== undefined) return typeof $scalar(x) === "string" ? 8n : 5n;
+  if (x?.[$nativeInterface] !== undefined) return 0n;
   switch (typeof x) {
     case "undefined": return 0n;
     case "boolean": return 11n;
@@ -28,17 +31,82 @@ function $variantJSON(line, column, s) {
   }
 }
 
+// JS reorders integer-like object keys and discards duplicate names.
+// Give each key token a unique non-index name before decoding so we can
+// restore native insertion order (last duplicate wins at its new position).
+// JSON.parse still validates all keys, values and document structure.
+function $nativeJSON(line, column, s) {
+  if (!s.trim()) return undefined;
+  try {
+    const names = new Map();
+    const text = s.replace(/"(?:[^"\\]|\\.)*"([ \n\r\t]*:)?/g, (token, colon) => {
+      if (!colon) return token;
+      const key = "k" + names.size;
+      names.set(key, JSON.parse(token.slice(0, -colon.length)));
+      return '"' + key + '":';
+    });
+    return JSON.parse(text, (_, value, context) => {
+      if (value === null) return $jsonNull;
+      if (typeof value === "boolean") return value;
+      if (typeof value === "object") return $nativeContainer(value, names);
+      if (typeof value === "number") {
+        if (!Number.isFinite(value)) throw new $ScriptError("JSON number out of range", line, column);
+        if (/^-?\d{1,19}$/.test(context.source)) {
+          const n = BigInt(context.source);
+          if ($i64(n) === n) value = n;
+        }
+      }
+      return {[$jsonLeaf]: value};
+    });
+  } catch (e) {
+    if (!(e instanceof SyntaxError)) throw e;
+    throw new $ScriptError("JSON parse error: " + e.message, line, column);
+  }
+}
+
+function $nativeContainer(value, names) {
+  if (Array.isArray(value)) {
+    $jsonKeys.set(value, null);
+    return value;
+  }
+  const fields = new Map();
+  for (const [k,v] of Object.entries(value)) {
+    const name = names.get(k);
+    fields.delete(name);
+    fields.set(name, v);
+  }
+  const order = Array.from(fields.keys());
+  // A null prototype makes "__proto__" an ordinary data key. The ownKeys
+  // trap also preserves the original member order during JSON.stringify.
+  const data = Object.create(null);
+  for (const [k,v] of fields) data[k] = v;
+  const object = new Proxy(data, {ownKeys: () => order});
+  $jsonKeys.set(object, order);
+  return object;
+}
+
+function $lengthMember(x, key) {
+  if (typeof x === "string") return BigInt(Array.from(x).length);
+  if (Array.isArray(x)) return BigInt(x.length);
+  return $variantIndex(x, key);
+}
+
 // Missing JSON fields and out-of-range elements read as Unassigned. Do not
 // expose inherited properties or array methods to DWScript.
 function $variantIndex(x, key) {
   if (x == null || typeof x !== "object") return undefined;
+  const order = $jsonKeys.get(x);
+  if (order && typeof key === "bigint") {
+    if (key < 0n || key >= BigInt(order.length)) return undefined;
+    key = order[Number(key)];
+  }
   if (Array.isArray(x) && typeof key !== "bigint") return undefined;
   return Object.hasOwn(x, key) ? x[key] : undefined;
 }
 
 function $variantText(x) {
   if (x == null) return "";
-  return typeof x === "object" ? JSON.stringify(x) : $text(x);
+  return typeof x === "object" ? $objectText(x) : $text(x);
 }
 
 // VarToInt truncates floats and parses whole decimal strings. The explicit
@@ -50,13 +118,13 @@ function $variantIntDef(x, fallback) {
   return fallback;
 }
 function $variantInt(line, column, x) {
-  if (x == null) return 0n;
+  if (x == null || x === $jsonNull) return 0n;
   const n = typeof x === "string" && x.trim() !== x ? undefined : $variantIntDef(x);
   if (n !== undefined) return n;
   throw new $ScriptError("cannot convert string '" + $variantText(x) + "' to Integer", line, column);
 }
 function $variantFloat(line, column, x) {
-  if (x == null) return 0;
+  if (x == null || x === $jsonNull) return 0;
   if ($variantNumeric(x) || typeof x === "boolean") return Number(x);
   if (typeof x === "string") {
     const n = $strParseFloat(x.replace(",", "."));
@@ -134,6 +202,8 @@ function $variantComparisonNumber(x) {
   return $strParseInt(x) ?? $strParseFloat(x) ?? NaN;
 }
 function $variantCompare(op, a, b) {
+  if (a === $jsonNull) a = null;
+  if (b === $jsonNull) b = null;
   if (op === "strict") {
     if ($variantNumeric(a) && $variantNumeric(b) && typeof a !== typeof b) return Number(a) === Number(b);
     return a === b;

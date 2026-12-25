@@ -80,7 +80,9 @@ which runs the interpreter itself in the browser.
   (2026-12-25, [#563](https://github.com/CWBudde/go-dws/pull/563)) — [Module and host](docs/decisions/compiler-backends.md#webassembly-output)
   support typed storage, procedures, structured transfers and exception handling.
   Run `dwscript compile --target wasm script.dws`, then `node script.wasm.js`.
-- [ ] 3.3 Score on the folder list from 2.2 against `.txt` until each folder reaches ≥90 %.
+- [x] 3.3 **Reach 90% in each native WebAssembly fixture folder.**
+  (2026-12-25) — All 16 folders pass the [per-folder gate](docs/decisions/compiler-backends.md#webassembly-fixture-scores).
+  930 executions and 13 diagnostics match across 976 scored sources.
 
 ## 4. LLVM backend
 

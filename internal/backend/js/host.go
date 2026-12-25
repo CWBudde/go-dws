@@ -69,6 +69,7 @@ func NewHost(tree *structure.Module, callback func(int) string) (*Host, error) {
 	h := &Host{}
 	e := &h.e
 	e.module = tree.Source
+	e.nativeVariants = true
 	e.routines = make(map[*ir.Function]string)
 	if err := e.declare(tree, make(nameSet)); err != nil {
 		return nil, err

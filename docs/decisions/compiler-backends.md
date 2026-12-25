@@ -456,6 +456,51 @@ Deep recursion through host callbacks such as bound closures and very
 large frames can exhaust the host stack before the script recursion
 limit. Host failures are reported separately from script failures.
 
+### WebAssembly fixture scores
+
+Run `go run ./cmd/backend-report --target wasm --corpus --check` from the
+repository root. The [fixture workflow](../../.github/workflows/test-fixtures.yaml)
+enforces at least 90% in each folder before rounding. It also checks
+the [scored counts and matching filenames](../../testdata/backend/wasm/)
+separately for executions and diagnostics.
+
+The native profile uses the same 16 folders as JavaScript. It uses
+`.txt` expectations and includes all three `array_element_var` drivers.
+Of 978 sources, 976 are scored. Two BuildScripts drivers lack expected
+output under the native rules (`ImplUsesA.dws` and `InitFactoryMain.dws`).
+
+| Folder | Scored | Executions matched | Diagnostics matched | Failed | Score |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Algorithms | 53 | 52 | 0 | 1 | 98.1% |
+| ArrayPass | 115 | 111 | 0 | 4 | 96.5% |
+| AssociativePass | 27 | 27 | 0 | 0 | 100% |
+| BuildScripts | 49 | 36 | 13 | 0 | 100% |
+| FunctionsMath | 40 | 39 | 0 | 1 | 97.5% |
+| FunctionsString | 58 | 53 | 0 | 5 | 91.4% |
+| FunctionsTime | 30 | 27 | 0 | 3 | 90.0% |
+| FunctionsVariant | 10 | 10 | 0 | 0 | 100% |
+| HelpersPass | 27 | 27 | 0 | 0 | 100% |
+| InnerClassesPass | 2 | 2 | 0 | 0 | 100% |
+| InterfacesPass | 33 | 31 | 0 | 2 | 93.9% |
+| LambdaPass | 6 | 6 | 0 | 0 | 100% |
+| OverloadsPass | 39 | 39 | 0 | 0 | 100% |
+| PropertyExpressionsPass | 19 | 19 | 0 | 0 | 100% |
+| SetOfPass | 25 | 24 | 0 | 1 | 96.0% |
+| SimpleScripts | 443 | 427 | 0 | 16 | 96.4% |
+| **Total** | **976** | **930** | **13** | **33** | **96.6%** |
+
+Use `--list-fails` for the expected and actual output. Of the 33 failures,
+31 differ in output, including formatting, dates, exception traces, Variant
+comparisons and array aliases. `SimpleScripts/external.pas` stops in
+lowering. `ArrayPass/array_element_byref.pas` uses an unsupported `LeftStr`
+signature.
+
+In the native profile, an interface boxed as a Variant keeps the interface
+view even for a nil receiver. The built-in `JSON.Parse(String)` distinguishes
+JSON null, an absent member and ordinary Variant Null. An external
+`JS_JSON` property retains JavaScript's conversion behavior. A shadowing
+declaration keeps its own binding.
+
 ## Running backend fixtures
 
 `dwscript compile --target ir script.dws` writes verified SSA as text
@@ -471,7 +516,7 @@ go run ./cmd/backend-report --target ir --category FunctionsMath --list-fails
 go test -count=1 -v -run '^TestBackendOperations$' ./cmd/backend-report
 ```
 
-The IR runner uses the frontend options and output normalization from
+The IR and Wasm runners use the frontend options and output normalization from
 `fixture-report`. JavaScript uses the [upstream JS profile](#javascript-fixture-scores).
 The runner accepts execution suites and reports matching compiler
 diagnostics separately from passing executions. Both contribute to the
@@ -486,7 +531,7 @@ storage, branches, calls and selected intrinsics. It limits call depth
 to 512, execution to one million steps, output to 1 MiB and string
 operations to a 16 MiB budget. It rejects unsupported instructions even
 in untaken branches. It has no host filesystem. The shared operation
-tests report the two unavailable file controls for both IR and JS.
+tests report the two unavailable file controls for IR, JS and Wasm.
 They check frontend rejections and run each
 compiled program twice with fresh state. These controls have no effect on
 fixture scores.

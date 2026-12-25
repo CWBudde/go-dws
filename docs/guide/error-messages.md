@@ -1376,7 +1376,10 @@ with Node.js 22 or 24. The same error protocol applies. A WebAssembly
 validation error, an engine trap or an unexpected host exception is a
 tool failure. The fixture runner stops the run in those cases. Use
 `go run ./cmd/backend-report --target wasm --category Algorithms --list-fails`
-to check a folder against its native `.txt` expectations.
+to check a folder against its native `.txt` expectations. Use
+`go run ./cmd/backend-report --target wasm --corpus --check` to verify
+[all 16 folders](../decisions/compiler-backends.md#webassembly-fixture-scores).
+The command fails if any folder falls below 90% or loses a recorded match.
 
 To see which programs stop at each stage, run
 `go run ./cmd/backend-report --target js --category SimpleScripts --list-fails`

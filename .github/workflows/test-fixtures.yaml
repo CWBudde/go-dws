@@ -39,3 +39,6 @@ jobs:
 
       - name: Check JavaScript execution and diagnostic floors
         run: bin/backend-report --target js --corpus --check
+
+      - name: Check WebAssembly floors and 90% threshold per folder
+        run: bin/backend-report --target wasm --corpus --check

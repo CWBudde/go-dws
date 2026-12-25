@@ -137,7 +137,9 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 	}
 
 	sym, ok := a.symbols.Resolve(identifier.Value)
-	if !ok {
+	// The built-in JSON class is also in the type registry. When an
+	// implicit Self member shadows it, continue to member lookup below.
+	if !ok && (!ident.Equal(identifier.Value, "JSON") || a.isJSONNamespace(identifier)) {
 		// Class name as identifier -> metaclass reference
 		if classType := a.getClassType(identifier.Value); classType != nil {
 			if classType.ForwardPos.IsValid() {
@@ -165,6 +167,8 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 				return resolvedType
 			}
 		}
+	}
+	if !ok {
 		if a.currentClass != nil {
 			if a.inClassMethod {
 				if _, exists := a.currentClass.GetField(identifier.Value); exists {

@@ -179,3 +179,36 @@ func runChecks(t *testing.T, body string) {
 		t.Fatalf("node: %v\n%s", err, out)
 	}
 }
+
+func TestNativeJSON(t *testing.T) {
+	expr, ok := Call(builtin("variant.nativeparse", v, s), []string{"text"}, token.Position{Line: 3, Column: 7})
+	if !ok {
+		t.Fatal("native JSON.Parse rejected")
+	}
+	if _, ok := Call(builtin("variant.nativeparse", v, v), []string{"text"}, token.Position{}); ok {
+		t.Fatal("untyped JSON.Parse accepted")
+	}
+	runChecks(t, `
+const parse = text => `+expr+`;
+const native = parse('[null, 9007199254740993, {"a":false}, ["ok"]]');
+assert.equal($variantText(native), '[null,9007199254740993,{"a":false},["ok"]]');
+assert.equal($printText(parse("null")), "null");
+assert.equal($printText($variantJSON(1,1,"null")), "Null");
+assert.equal($variantText(parse("null")), "null");
+assert.equal($variantType(native[0]), 1n);
+assert.equal($variantNull(native[0]), true);
+assert.equal($variantCompare("eq",native[0],null), true);
+assert.equal($truthy(native[0]), false);
+assert.equal($scalar($variantIndex(native, 1n)), 9007199254740993n);
+assert.equal($variantIndex(native, 4n), undefined);
+assert.equal($variantIndex(native[2], "a"), false);
+assert.equal($variantIndex(native[2], "constructor"), undefined);
+assert.equal($variantIndex(native[0], "toJSON"), undefined);
+assert.equal($scalar($variantIndex(parse('{"__proto__":1}'), "__proto__")), 1n);
+assert.equal($variantString($scalar(native[3][0])), true);
+assert.equal(parse("   "), undefined);
+for (const text of ["{","1e9999","[1e9999]","true trailing"]) {
+  assert.throws(() => parse(text), e => e instanceof $ScriptError && e.line === 3 && e.column === 7);
+}
+`)
+}
