@@ -363,10 +363,10 @@ tracks generated WebAssembly separately.
   (2026-12-25, [#534](https://github.com/CWBudde/go-dws/pull/534)) — `smoke-npm.mjs` loads a temporary package by name.
   The default and named imports and CommonJS factory each compile,
   run and release a program on the shared runtime.
-- [ ] 9.4 **P2 · Allow initialization retries.** In `npm/loader.js`, clear failed runtime
-  initialization state. Simulate a rejected first instantiation followed by success without
-  the testing reset helper. Concurrent callers must share one attempt and receive the same
-  outcome. Verify a later call reuses the successful runtime.
+- [x] 9.4 **P2 · Allow initialization retries.**
+  (2026-12-25) — `checkRuntimeRetry` checks shared attempts, a rejection,
+  a successful retry and reuse. `checkRunFailures` checks early exits
+  and startup errors from the Go runtime.
 - [ ] 9.5 **P2 · Align JavaScript errors and TypeScript declarations.** In `pkg/wasm/api.go`,
   `pkg/wasm/utils.go` and `npm/typescript/index.d.ts`, distinguish compile, runtime, argument
   and program-handle errors. Malformed source must retain CompileError through compile and
