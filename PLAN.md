@@ -455,7 +455,7 @@ Node integration suite from 10.7 against that binary using the matching Go runti
   `t.TempDir()` and keep the checked script's create, read and removal assertions.
   Run two uncached copies concurrently and verify they use separate paths.
 - [x] 10.10 **P2 · Verify the complete review set.**
-  (2026-12-25) — The clean integration of #516–547 on #515 passed both
+  (2026-12-25, [#548](https://github.com/CWBudde/go-dws/pull/548)) — The clean integration of #516–547 on #515 passed both
   fixture gates, the race job and the WASM bridge checks. See the [regression
   map and results](docs/history/progress-log-2026-12.md#2026-12-25--review-verification-plan-1010).
   Checklists stay visible while the individual PRs are open. To repeat the

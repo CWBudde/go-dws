@@ -2498,7 +2498,7 @@ restricted filesystem.
 | 10.7 | `TestEngine_DefaultWASMFileSystem`, `smoke-fs.mjs`, `smoke-programs.mjs`, `smoke-errors.mjs`, `smoke-input.mjs`, `smoke-npm.mjs` | [#538](https://github.com/CWBudde/go-dws/pull/538) [`12e0c8e7`](https://github.com/CWBudde/go-dws/commit/12e0c8e7b3f30ca97d0d0fb98745d275caf4b32f) |
 | 10.8 | `TestOperationEquivalence` | [#539](https://github.com/CWBudde/go-dws/pull/539) [`1209155c`](https://github.com/CWBudde/go-dws/commit/1209155c6d8fad053022c41d601220617371910e) |
 | 10.9 | `FuzzLexerRanges`, `FuzzFormatRoundTrip`, `FuzzCollectionBounds`, `FuzzJSONNumbers`, `FuzzGenericNesting` | [#540](https://github.com/CWBudde/go-dws/pull/540) [`328bc04f`](https://github.com/CWBudde/go-dws/commit/328bc04f59e5b783b5f63832c1ff1a9abc427b47) |
-| 10.10 | `TestDWScriptFixtures`, `just test-unit`, `just wasm-test-unit`, `just wasm-smoke` | This verification |
+| 10.10 | `TestDWScriptFixtures`, `just test-unit`, `just wasm-test-unit`, `just wasm-smoke` | [#548](https://github.com/CWBudde/go-dws/pull/548) |
 | 10.11 | `TestArrayFunctions`, `TestArrayFunctionsParsing` | [#498](https://github.com/CWBudde/go-dws/pull/498) |
 | 10.12 | `TestInvalidRunPatternLeavesNoCLIDirectory` | [#499](https://github.com/CWBudde/go-dws/pull/499) |
 | 10.13 | `TestRun_ExpirationIgnoresHostDelay`, `TestFixtureClock_ExpirationIgnoresHostDelay`, `TestFixtureArgs_ExpirationClock` | [#541](https://github.com/CWBudde/go-dws/pull/541) [`551da498`](https://github.com/CWBudde/go-dws/commit/551da498eae6fead5c952653f105cc9092c192db) |
