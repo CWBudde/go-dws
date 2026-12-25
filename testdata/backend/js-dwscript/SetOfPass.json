@@ -1,0 +1,32 @@
+{
+  "target": "js-dwscript",
+  "category": "SetOfPass",
+  "passed": [
+    "add_set.pas",
+    "add_set_big.pas",
+    "array_to_set.pas",
+    "basic.pas",
+    "basic_method.pas",
+    "compare_set.pas",
+    "empty_set_param.pas",
+    "enum_property.pas",
+    "for_in_class_func.pas",
+    "for_in_set.pas",
+    "if_expr_inference.pas",
+    "in_set_out_of_range.pas",
+    "in_set_var.pas",
+    "include_in_func.pas",
+    "init_from_array.pas",
+    "init_from_empty_array.pas",
+    "integer_to_set.pas",
+    "mul_set.pas",
+    "range.pas",
+    "set_in_record.pas",
+    "set_is_value_type.pas",
+    "set_to_integer.pas",
+    "sub_set.pas",
+    "sub_set_const.pas"
+  ],
+  "diagnostics": [],
+  "scored": 25
+}

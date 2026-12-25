@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/cwbudde/go-dws/internal/backend/js"
 	"github.com/cwbudde/go-dws/internal/ir"
 	"github.com/cwbudde/go-dws/pkg/token"
 )
@@ -167,7 +168,13 @@ func TestEmit_InterfaceViews(t *testing.T) {
 	b.Call(out, b.Emit(ir.OpConvert, ir.Variant, b.Const(i, nil)))
 	b.Call(bit, b.Emit(ir.OpEq, ir.Bool, b.Emit(ir.OpConvert, base, v), x))
 	b.Return(nil)
-	execute(t, emit(t, m), ".js", "TrueFalseTrue[]NullTrue", "")
+	execute(t, emit(t, m), ".js", "TrueFalseTrueTInterfaceSymbolnilTrue", "")
+	code, err := js.EmitForUJSCodeGen(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	execute(t, string(code), ".js", "TrueFalseTrue[]NullTrue", "")
+	execute(t, emit(t, m), ".mjs", "TrueFalseTrueTInterfaceSymbolnilTrue", "")
 }
 
 func TestEmit_CastMessages(t *testing.T) {

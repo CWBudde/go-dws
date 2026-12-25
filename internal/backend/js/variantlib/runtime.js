@@ -208,6 +208,16 @@ function $variantCompare(op, a, b) {
     if ($variantNumeric(a) && $variantNumeric(b) && typeof a !== typeof b) return Number(a) === Number(b);
     return a === b;
   }
+  // Ordinary DWScript equality compares the receiver behind an interface.
+  // A nil receiver compares like Null but retains its type for strict
+  // equality and predicates. A display string never equals a reference.
+  if ((op === "eq" || op === "ne") &&
+      (a?.[$nativeInterface] !== undefined || b?.[$nativeInterface] !== undefined)) {
+    if (a?.[$nativeInterface] !== undefined) a = a[$boxedView];
+    if (b?.[$nativeInterface] !== undefined) b = b[$boxedView];
+    const equal = a === b || (a == null && b == null);
+    return op === "eq" ? equal : !equal;
+  }
   if (a == null || b == null) {
     const equal = a == null && b == null;
     return op === "eq" ? equal : op === "ne" && !equal;

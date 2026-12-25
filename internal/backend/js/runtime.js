@@ -213,6 +213,7 @@ const $jsonNull = Object.freeze({});
 const $jsonLeaf = Symbol("JSON scalar");
 const $jsonKeys = new WeakMap();
 function $scalar(x) { return x?.[$jsonLeaf] ?? x; }
+const $boxedView = Symbol("interface");
 const $nativeInterface = Symbol("native interface");
 function $objectText(x) {
   if (x[$nativeInterface] !== undefined) return x[$nativeInterface] ? "TInterfaceSymbol" : "nil";

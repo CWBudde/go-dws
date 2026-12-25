@@ -2794,10 +2794,31 @@ The default frontend still accepts writable fields and elements.
 The [JavaScript report](../decisions/compiler-backends.md#feature-coverage-for-plan-23)
 rose from 140 to 938 matches out of 975. The floors distinguish 921
 executions from 17 expected compiler diagnostics. The two remaining
-thresholds are tracked under 2.3b. The five interface lifetime expectations
+thresholds led to 2.3b. The five interface lifetime expectations
 omit observable destructor calls. Two Variant expectations conflict with
 other fixtures printing the same values. No upstream expectations or
 interpreter baselines changed.
+
+## 2026-12-25 — Production and upstream JavaScript results (PLAN 2.3b)
+
+The [production JavaScript report](../decisions/compiler-backends.md#production-javascript-for-plan-23b)
+checks the same 975 source names against DWScript expectations with
+no skips. It protects 929 executions and 13 matching diagnostics. Every
+folder reaches 90%, including 31/33 in InterfacesPass and 10/10 in
+FunctionsVariant. Both supported Node versions returned identical results.
+
+The original upstream comparison still matches 938/975. Its five
+lifetime overrides omit observable destructor calls. Two pairs of Variant
+programs expect different text for the same values. The unmodified
+comparison therefore remains at 28/33 and 8/10 in these folders. CI
+preserves each previously passing name and caps mismatches per folder.
+
+The production emitter uses DWScript interface boxing. Native and
+upstream JS programs retain every destructor call. Tests compare emitted
+JavaScript and the WebAssembly host with the evaluator for interface
+identity, nulls and strict equality. A separate profile test uses renamed
+inputs, conflicting expectations and whitespace changes to check that
+the expected output cannot affect compilation.
 
 ## 2026-12-25 — JavaScript string measurements (PLAN 2.4)
 
