@@ -2875,7 +2875,14 @@ caps the count at the remaining length before addition. Global string
 `Copy` uses that helper too. `SubString` checks its exclusive end before
 subtracting the clamped start.
 
-All 25 `TestSubstringBounds` cases passed on Linux 386 and amd64, as did
+`Trim(s, High(Integer), High(Integer))` and
+`Delete(s, 2, High(Integer))` panicked on amd64 for the same reason and
+wrapped to wrong results on 386. Both now compare full-width counts with
+the remaining length. The counted `TrimLeft` and `TrimRight`,
+`StrDeleteLeft` and `StrDeleteRight` no longer narrow their count on 386.
+
+All `TestSubstringBounds` and `TestStringDeleteBounds` cases passed on
+Linux 386 and amd64, as did
 `TestBuiltinSubStr_BasicUsage` and `TestBuiltinSubStr_InExpressions`.
 A temporary overlay compared 11,560 results per architecture with a
 character-by-character reference over four strings and 17 boundary values.

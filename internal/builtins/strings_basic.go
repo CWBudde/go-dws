@@ -227,18 +227,14 @@ func Trim(ctx Context, args []Value) Value {
 	}
 
 	runes := []rune(strVal.Value)
-	left := int(leftVal.Value)
-	right := int(rightVal.Value)
-	if left < 0 {
-		left = 0
-	}
-	if right < 0 {
-		right = 0
-	}
-	if left+right >= len(runes) {
+	length := int64(len(runes))
+	left := max(leftVal.Value, 0)
+	right := max(rightVal.Value, 0)
+	// Compare against the remainder: left+right can overflow.
+	if left >= length || right >= length-left {
 		return &runtime.StringValue{Value: ""}
 	}
-	return &runtime.StringValue{Value: string(runes[left : len(runes)-right])}
+	return &runtime.StringValue{Value: string(runes[left : length-right])}
 }
 
 // TrimLeft implements the TrimLeft() built-in function.
@@ -264,12 +260,10 @@ func TrimLeft(ctx Context, args []Value) Value {
 	if !ok {
 		return ctx.NewError("TrimLeft() expects integer as second argument, got %s", args[1].Type())
 	}
-	count := int(countVal.Value)
-	if count < 0 {
-		count = 0
-	}
+	count := max(countVal.Value, 0)
 	runes := []rune(strVal.Value)
-	if count >= len(runes) {
+	length := int64(len(runes))
+	if count >= length {
 		return &runtime.StringValue{Value: ""}
 	}
 	return &runtime.StringValue{Value: string(runes[count:])}
@@ -298,15 +292,13 @@ func TrimRight(ctx Context, args []Value) Value {
 	if !ok {
 		return ctx.NewError("TrimRight() expects integer as second argument, got %s", args[1].Type())
 	}
-	count := int(countVal.Value)
-	if count < 0 {
-		count = 0
-	}
+	count := max(countVal.Value, 0)
 	runes := []rune(strVal.Value)
-	if count >= len(runes) {
+	length := int64(len(runes))
+	if count >= length {
 		return &runtime.StringValue{Value: ""}
 	}
-	return &runtime.StringValue{Value: string(runes[:len(runes)-count])}
+	return &runtime.StringValue{Value: string(runes[:length-count])}
 }
 
 // StringReplace implements the StringReplace() built-in function.
