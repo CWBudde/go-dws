@@ -19,13 +19,13 @@ type EnumValue struct {
 	EnumType     *types.EnumType // Resolved declaration identity.
 	TypeName     string          // Enum type name (e.g., "TColor")
 	ValueName    string          // Enum value name (e.g., "Red")
-	OrdinalValue int             // The ordinal value (e.g., 0 for Red if implicit)
+	OrdinalValue int64           // The ordinal value (e.g., 0 for Red if implicit)
 }
 
 // NewEnumValue constructs an enum runtime value from an ordinal.
 // If the ordinal does not map to a declared enum member, a DWScript-style
 // placeholder name is used so the ordinal can still flow through execution.
-func NewEnumValue(typeName string, enumType *types.EnumType, ordinal int) *EnumValue {
+func NewEnumValue(typeName string, enumType *types.EnumType, ordinal int64) *EnumValue {
 	valueName := ""
 	if enumType != nil {
 		valueName = enumType.GetEnumName(ordinal)
@@ -116,7 +116,7 @@ func (e *EnumValue) Equals(other Value) (bool, error) {
 }
 
 // GetOrdinal returns the ordinal (integer) value of the enum.
-func (e *EnumValue) GetOrdinal() int {
+func (e *EnumValue) GetOrdinal() int64 {
 	return e.OrdinalValue
 }
 

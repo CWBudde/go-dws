@@ -232,7 +232,7 @@ func (e *Evaluator) TryImplicitConversion(value Value, targetType types.Type, ct
 
 	// Enum → Integer implicit conversion
 	if enumVal, ok := value.(*runtime.EnumValue); ok && types.OperatorTypesEqual(targetType, types.INTEGER) {
-		return &runtime.IntegerValue{Value: int64(enumVal.OrdinalValue)}, true
+		return &runtime.IntegerValue{Value: enumVal.OrdinalValue}, true
 	}
 
 	// JSON node → scalar: a JSON immediate assigned to a typed variable becomes

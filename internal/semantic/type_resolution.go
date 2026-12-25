@@ -577,13 +577,13 @@ func (a *Analyzer) resolveInlineArrayType(signature string) (types.Type, error) 
 				return nil, fmt.Errorf("unknown array index type '%s': %w", indexTypeName, err)
 			}
 
-			low, high, ok := types.OrdinalBounds(indexType)
-			if !ok {
+			ordinalLow, ordinalHigh, hasOrdinalBounds, err = types.NativeOrdinalArrayBounds(indexType)
+			if err != nil {
+				return nil, err
+			}
+			if !hasOrdinalBounds {
 				return nil, fmt.Errorf("array index type '%s' must be a bounded ordinal type", indexTypeName)
 			}
-
-			ordinalLow, ordinalHigh = low, high
-			hasOrdinalBounds = true
 		}
 
 		// Extract the part after ']' which should be " of ElementType"
@@ -659,7 +659,11 @@ func (a *Analyzer) resolveArrayTypeNode(arrayNode *ast.ArrayTypeNode) (types.Typ
 		// A bare, unbounded index type is an associative key only when
 		// it occupies the entire bracket pair.
 		var bounded bool
-		lowBound, highBound, bounded = types.OrdinalBounds(indexType)
+		lowBound, highBound, bounded, err = types.NativeOrdinalArrayBounds(indexType)
+		if err != nil {
+			a.addStructuredError(NewArrayBoundsError(arrayNode.IndexType.Pos(), "Array "+err.Error()))
+			return nil, nil
+		}
 		associative = !bounded
 		if associative && arrayNode.IndexDelimiter.IsValid() {
 			a.addStructuredError(NewArrayBoundsError(arrayNode.IndexDelimiter, "Bound isn't of an ordinal type"))
@@ -736,6 +740,12 @@ func (a *Analyzer) resolveOrdinalArrayBounds(node *ast.ArrayTypeNode) (int, int,
 		return 0, 0, nil, false
 	}
 
+	if _, isEnum := types.GetUnderlyingType(lowType).(*types.EnumType); isEnum {
+		if _, _, err := types.NativeArrayBounds(lowType, int64(lowValue), int64(highValue)); err != nil {
+			a.addStructuredError(NewArrayBoundsError(separatorEnd, "Array "+err.Error()))
+			return 0, 0, nil, false
+		}
+	}
 	return lowValue, highValue, lowType, true
 }
 

@@ -181,7 +181,7 @@ func enumInOrdinalRange(value *runtime.EnumValue, start, end Value) bool {
 		return false
 	}
 
-	ordinal := int64(value.OrdinalValue)
+	ordinal := value.OrdinalValue
 	return ordinal >= startOrd && ordinal <= endOrd
 }
 
@@ -201,7 +201,7 @@ func integerOrEnumOrdinal(val Value) (int64, bool) {
 	case *runtime.IntegerValue:
 		return v.Value, true
 	case *runtime.EnumValue:
-		return int64(v.OrdinalValue), true
+		return v.OrdinalValue, true
 	default:
 		return 0, false
 	}

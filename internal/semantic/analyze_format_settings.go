@@ -35,10 +35,10 @@ var DateTimeZoneElements = []string{"Default", "Local", "UTC"}
 
 // NewDateTimeZoneType builds the DateTimeZone enumeration type.
 func NewDateTimeZoneType() *types.EnumType {
-	values := make(map[string]int, len(DateTimeZoneElements))
+	values := make(map[string]int64, len(DateTimeZoneElements))
 	ordered := make([]string, 0, len(DateTimeZoneElements))
 	for ordinal, name := range DateTimeZoneElements {
-		values[name] = ordinal
+		values[name] = int64(ordinal)
 		ordered = append(ordered, name)
 	}
 	return types.NewScopedEnumType(DateTimeZoneTypeName, values, ordered, false)

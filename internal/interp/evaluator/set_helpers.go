@@ -43,12 +43,12 @@ func (e *Evaluator) evalSetLiteralDirect(node *ast.SetLiteral, ctx *ExecutionCon
 	var elementType types.Type
 	var enumType *types.EnumType
 	ordinals := make(map[int64]bool)
-	var lazyRanges []runtime.IntRange
+	var ranges []runtime.IntRange
 
 	for _, elem := range node.Elements {
 		// Check if this is a range expression
 		if rangeExpr, ok := elem.(*ast.RangeExpression); ok {
-			result := e.evalSetRangeElement(rangeExpr, ctx, &elementType, &enumType, ordinals, &lazyRanges)
+			result := e.evalSetRangeElement(rangeExpr, ctx, &elementType, &enumType, &ranges)
 			if isError(result) {
 				return result
 			}
@@ -74,7 +74,8 @@ func (e *Evaluator) evalSetLiteralDirect(node *ast.SetLiteral, ctx *ExecutionCon
 		return e.newError(node, "cannot infer type for empty set literal")
 	}
 
-	if annotatedSetType != nil && elementType != nil && !annotatedSetType.ElementType.Equals(elementType) {
+	if annotatedSetType != nil && elementType != nil &&
+		!types.GetUnderlyingType(annotatedSetType.ElementType).Equals(types.GetUnderlyingType(elementType)) {
 		return e.newError(node, "type mismatch in set literal: expected set of %s, got set of %s",
 			annotatedSetType.ElementType.String(), elementType.String())
 	}
@@ -91,7 +92,13 @@ func (e *Evaluator) evalSetLiteralDirect(node *ast.SetLiteral, ctx *ExecutionCon
 	// Populate storage based on strategy
 	switch setType.StorageKind {
 	case types.SetStorageBitmask:
-		// Use bitmask - convert map to bitset
+		// Every expanded range must fit the mask, including cast endpoints.
+		for _, span := range ranges {
+			if span.Start < 0 || span.Start >= 64 || span.End < 0 || span.End >= 64 {
+				return e.newError(node, "enum range out of bounds for bitmask storage")
+			}
+			span.AddTo(ordinals)
+		}
 		var elements uint64
 		for ordinal := range ordinals {
 			if ordinal >= 64 {
@@ -102,12 +109,28 @@ func (e *Evaluator) evalSetLiteralDirect(node *ast.SetLiteral, ctx *ExecutionCon
 		setValue.Elements = elements
 
 	case types.SetStorageMap:
-		// Use map - directly assign the ordinals map
+		setValue.Ranges = ranges
+		if enumType != nil && !enumType.Flags && len(ranges) != 0 {
+			// Ordinary enums historically expand for formatting and JSON.
+			// Bound the total work and leave larger spans lazy. Flag ranges
+			// stay lazy because a single span can cover 2^62 ordinals.
+			// Merge overlaps before charging the budget. Single elements
+			// already in ordinals need no expansion.
+			spans := setValue.NormalizedRanges()
+			budget := uint64(types.MaxImplicitEnumElements)
+			setValue.Ranges = nil
+			for _, span := range spans {
+				distance := uint64(span.End) - uint64(span.Start)
+				if distance >= budget {
+					setValue.Ranges = append(setValue.Ranges, span)
+					continue
+				}
+				span.AddTo(ordinals)
+				budget -= distance + 1
+			}
+		}
 		setValue.MapStore = ordinals
 	}
-
-	// Add lazy ranges (for large integer ranges)
-	setValue.Ranges = lazyRanges
 
 	return setValue
 }
@@ -119,8 +142,7 @@ func (e *Evaluator) evalSetRangeElement(
 	ctx *ExecutionContext,
 	elementType *types.Type,
 	enumType **types.EnumType,
-	ordinals map[int64]bool,
-	lazyRanges *[]runtime.IntRange,
+	ranges *[]runtime.IntRange,
 ) Value {
 	// Evaluate range endpoints
 	startVal := e.Eval(rangeExpr.Start, ctx)
@@ -170,14 +192,7 @@ func (e *Evaluator) evalSetRangeElement(
 		}
 	}
 
-	// Keep integer ranges lazy. Enum set operations require individual ordinals.
-	span := runtime.IntRange{Start: startOrd, End: endOrd}
-	if *enumType == nil {
-		*lazyRanges = append(*lazyRanges, span)
-	} else {
-		span.AddTo(ordinals)
-	}
-
+	*ranges = append(*ranges, runtime.IntRange{Start: startOrd, End: endOrd})
 	return nil
 }
 

@@ -45,7 +45,7 @@ func (e *Evaluator) evalEnumValue(selfValue Value, args []Value, node ast.Node) 
 		return e.newError(node, "Enum.Value property requires enum receiver")
 	}
 
-	return &runtime.IntegerValue{Value: int64(enumVal.OrdinalValue)}
+	return &runtime.IntegerValue{Value: enumVal.OrdinalValue}
 }
 
 // evalEnumName implements Enum.Name property.

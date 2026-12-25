@@ -353,7 +353,7 @@ func IsOrdinalType(t Type) bool {
 //   - SubrangeType: LowBound..HighBound
 //
 // Returns ok=false for types without finite bounds (e.g., Integer, String).
-func OrdinalBounds(t Type) (low, high int, ok bool) {
+func OrdinalBounds(t Type) (low, high int64, ok bool) {
 	// Resolve aliases before inspecting the concrete type
 	t = GetUnderlyingType(t)
 
@@ -363,7 +363,7 @@ func OrdinalBounds(t Type) (low, high int, ok bool) {
 	case *EnumType:
 		return v.MinOrdinal(), v.MaxOrdinal(), true
 	case *SubrangeType:
-		return v.LowBound, v.HighBound, true
+		return int64(v.LowBound), int64(v.HighBound), true
 	default:
 		return 0, 0, false
 	}

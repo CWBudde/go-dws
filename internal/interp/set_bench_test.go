@@ -119,7 +119,7 @@ func BenchmarkSmallSetForIn(b *testing.B) {
 		count := 0
 		for _, name := range enumType.OrderedNames {
 			ordinal := enumType.Values[name]
-			if set.HasElement(int64(ordinal)) {
+			if set.HasElement(ordinal) {
 				count++
 			}
 		}
@@ -310,7 +310,7 @@ func benchmarkLargeSetForIn(b *testing.B, size int) {
 		count := 0
 		for _, name := range enumType.OrderedNames {
 			ordinal := enumType.Values[name]
-			if set.HasElement(int64(ordinal)) {
+			if set.HasElement(ordinal) {
 				count++
 			}
 		}
@@ -412,12 +412,12 @@ func BenchmarkSetAllocation_Large500(b *testing.B) {
 
 // createBenchEnumType creates an EnumType for benchmarking with specified size.
 func createBenchEnumType(name string, size int) *types.EnumType {
-	values := make(map[string]int, size)
+	values := make(map[string]int64, size)
 	orderedNames := make([]string, size)
 
 	for i := 0; i < size; i++ {
 		elementName := fmt.Sprintf("E%04d", i)
-		values[elementName] = i
+		values[elementName] = int64(i)
 		orderedNames[i] = elementName
 	}
 

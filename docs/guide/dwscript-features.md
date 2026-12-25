@@ -46,10 +46,11 @@ preserves the final digit, and `Wide mod 2` is 1. Mixing an Integer with
 a Float can still lose precision. Integer division uses `div`, while
 `/` produces a Float.
 
-Static array bounds, subrange bounds and ordinary enum ordinals are stored
-in native-sized fields. On 32-bit hosts, the compiler diagnoses values
-outside that range after evaluating the full expression. A wide intermediate
-is valid if the final bound fits.
+Static array bounds, subrange bounds and ordinary enum declarations must
+fit the host's signed integer range. The compiler checks the final value
+after evaluating the full expression. A wide intermediate is valid if the
+final bound fits. [Flag enumerations](enums.md#flag-enumerations) use
+all 63 positive powers of two on both 32-bit and 64-bit hosts.
 
 #### Scope in go-dws
 

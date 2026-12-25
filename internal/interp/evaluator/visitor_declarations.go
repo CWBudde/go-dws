@@ -1,6 +1,8 @@
 package evaluator
 
 import (
+	"math"
+
 	"github.com/cwbudde/go-dws/internal/genericname"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	interptypes "github.com/cwbudde/go-dws/internal/interp/types"
@@ -918,100 +920,25 @@ func (e *Evaluator) VisitOperatorDecl(node *ast.OperatorDecl, ctx *ExecutionCont
 }
 
 // VisitEnumDecl evaluates an enum declaration.
-// Calculates ordinal values, validates flags (powers of 2), registers in TypeSystem.
+// Reuse bound ordinals when available and register the enum in TypeSystem.
 func (e *Evaluator) VisitEnumDecl(node *ast.EnumDecl, ctx *ExecutionContext) Value {
 	if node == nil {
 		return e.newError(nil, "nil enum declaration")
 	}
 
 	enumName := node.Name.Value
-	enumValues := make(map[string]int)
-	orderedNames := make([]string, 0, len(node.Values))
-
-	// Calculate ordinal values
-	currentOrdinal := 0
-	flagBitPosition := 0
-
-	for _, enumValue := range node.Values {
-		valueName := enumValue.Name
-		var ordinalValue int
-
-		if enumValue.ValueExpr != nil {
-			val := e.Eval(enumValue.ValueExpr, ctx)
-			if isError(val) {
-				return e.newError(node, "enum '%s' value '%s': %v", enumName, valueName, val)
-			}
-
-			var errVal Value
-			ordinalValue, errVal = e.extractEnumOrdinal(val, enumName, valueName, node, ctx)
-			if errVal != nil {
-				return errVal
-			}
-
-			if node.Flags {
-				// Validate power of 2 for flags
-				if ordinalValue <= 0 || (ordinalValue&(ordinalValue-1)) != 0 {
-					return e.newError(node, "enum '%s' value '%s' (%d) must be a power of 2 for flags enum",
-						enumName, valueName, ordinalValue)
-				}
-				// Update bit position
-				for bitPos := 0; bitPos < 64; bitPos++ {
-					if (1 << bitPos) == ordinalValue {
-						flagBitPosition = bitPos + 1
-						break
-					}
-				}
-			} else {
-				currentOrdinal = ordinalValue + 1
-			}
-		} else if enumValue.Value != nil {
-			ordinalValue = *enumValue.Value
-			if node.Flags {
-				// Validate power of 2 for flags
-				if ordinalValue <= 0 || (ordinalValue&(ordinalValue-1)) != 0 {
-					return e.newError(node, "enum '%s' value '%s' (%d) must be a power of 2 for flags enum",
-						enumName, valueName, ordinalValue)
-				}
-				// Update bit position
-				for bitPos := 0; bitPos < 64; bitPos++ {
-					if (1 << bitPos) == ordinalValue {
-						flagBitPosition = bitPos + 1
-						break
-					}
-				}
-			} else {
-				currentOrdinal = ordinalValue + 1
-			}
-		} else {
-			// Implicit value
-			if node.Flags {
-				ordinalValue = 1 << flagBitPosition
-				flagBitPosition++
-			} else {
-				ordinalValue = currentOrdinal
-				currentOrdinal++
-			}
+	enumType, ok := e.resolvedSemanticType(node).(*types.EnumType)
+	if !ok {
+		var errVal Value
+		enumType, errVal = e.uncheckedEnumType(node, ctx)
+		if errVal != nil {
+			return errVal
 		}
-
-		enumValues[valueName] = ordinalValue
-		orderedNames = append(orderedNames, valueName)
-	}
-
-	// Create enum type
-	var enumType *types.EnumType
-	if node.Scoped || node.Flags {
-		enumType = types.NewScopedEnumType(enumName, enumValues, orderedNames, node.Flags)
-	} else {
-		enumType = types.NewEnumType(enumName, enumValues, orderedNames)
-	}
-
-	if resolved, ok := e.resolvedSemanticType(node).(*types.EnumType); ok {
-		enumType = resolved
 	}
 
 	// Register enum values in environment (skip for scoped enums)
 	if !node.Scoped {
-		for valueName, ordinalValue := range enumValues {
+		for valueName, ordinalValue := range enumType.Values {
 			enumVal := &runtime.EnumValue{
 				EnumType:     enumType,
 				TypeName:     enumName,
@@ -1038,13 +965,69 @@ func (e *Evaluator) VisitEnumDecl(node *ast.EnumDecl, ctx *ExecutionContext) Val
 	return &runtime.NilValue{}
 }
 
+// uncheckedEnumType computes ordinals when executing without semantic metadata.
+// This path also accepts explicit flag values if they are powers of two.
+func (e *Evaluator) uncheckedEnumType(node *ast.EnumDecl, ctx *ExecutionContext) (*types.EnumType, Value) {
+	enumName := node.Name.Value
+	values := make(map[string]int64, len(node.Values))
+	names := make([]string, 0, len(node.Values))
+	var next int64
+	if node.Flags {
+		next = 1
+	}
+
+	for _, member := range node.Values {
+		ordinal, errVal := e.uncheckedEnumOrdinal(node, member, next, ctx)
+		if errVal != nil {
+			return nil, errVal
+		}
+
+		if node.Flags {
+			if ordinal <= 0 || ordinal&(ordinal-1) != 0 {
+				return nil, e.newError(node, "enum '%s' value '%s' (%d) must be a power of 2 for flags enum",
+					enumName, member.Name, ordinal)
+			}
+			next = ordinal << 1
+		} else {
+			if ordinal < math.MinInt || ordinal > math.MaxInt {
+				return nil, e.newError(node, "Enumeration element overflow")
+			}
+			next = ordinal + 1
+		}
+		values[member.Name] = ordinal
+		names = append(names, member.Name)
+	}
+	if node.Scoped || node.Flags {
+		return types.NewScopedEnumType(enumName, values, names, node.Flags), nil
+	}
+	return types.NewEnumType(enumName, values, names), nil
+}
+
+// uncheckedEnumOrdinal resolves an initializer or uses the next implicit ordinal.
+func (e *Evaluator) uncheckedEnumOrdinal(node *ast.EnumDecl, member ast.EnumValue, next int64, ctx *ExecutionContext) (int64, Value) {
+	if member.ValueExpr != nil {
+		val := e.Eval(member.ValueExpr, ctx)
+		if isError(val) {
+			return 0, e.newError(node, "enum '%s' value '%s': %v", node.Name.Value, member.Name, val)
+		}
+		return e.extractEnumOrdinal(val, node.Name.Value, member.Name, node, ctx)
+	}
+	if member.Value != nil {
+		return int64(*member.Value), nil
+	}
+	if node.Flags && next < 0 {
+		return 0, e.newError(node, "Enumeration element overflow")
+	}
+	return next, nil
+}
+
 // extractEnumOrdinal coerces a value produced by an enum ValueExpr into an ordinal integer.
-func (e *Evaluator) extractEnumOrdinal(val Value, enumName, valueName string, node ast.Node, ctx *ExecutionContext) (int, Value) {
+func (e *Evaluator) extractEnumOrdinal(val Value, enumName, valueName string, node ast.Node, ctx *ExecutionContext) (int64, Value) {
 	val = e.UnwrapVariant(val)
 
 	switch v := val.(type) {
 	case *runtime.IntegerValue:
-		return int(v.Value), nil
+		return v.Value, nil
 	case *runtime.EnumValue:
 		return v.OrdinalValue, nil
 	case *runtime.BooleanValue:
@@ -1060,9 +1043,9 @@ func (e *Evaluator) extractEnumOrdinal(val Value, enumName, valueName string, no
 		if len(runes) > 1 {
 			return 0, e.newError(node, "enum '%s' value '%s': string '%s' must be a single character", enumName, valueName, v.Value)
 		}
-		return int(runes[0]), nil
+		return int64(runes[0]), nil
 	case *runtime.SubrangeValue:
-		return v.GetValue(), nil
+		return int64(v.GetValue()), nil
 	}
 
 	if converted, ok := e.TryImplicitConversion(val, types.INTEGER, ctx); ok {

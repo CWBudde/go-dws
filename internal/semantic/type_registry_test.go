@@ -711,7 +711,7 @@ func TestTypeRegistry_ComplexScenario(t *testing.T) {
 
 	enum := &types.EnumType{
 		Name: "TColor",
-		Values: map[string]int{
+		Values: map[string]int64{
 			"Red":   0,
 			"Green": 1,
 			"Blue":  2,

@@ -1,6 +1,7 @@
 package interp
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/cwbudde/go-dws/internal/types"
@@ -14,7 +15,7 @@ import (
 // TestSetValue_Creation tests creating a SetValue with a small enum (bitset).
 func TestSetValue_Creation(t *testing.T) {
 	// Create a small enum type
-	enumType := types.NewEnumType("TColor", map[string]int{
+	enumType := types.NewEnumType("TColor", map[string]int64{
 		"Red":   0,
 		"Green": 1,
 		"Blue":  2,
@@ -42,7 +43,7 @@ func TestSetValue_Creation(t *testing.T) {
 // TestSetValue_WithElements tests SetValue with elements.
 func TestSetValue_WithElements(t *testing.T) {
 	// Create a small enum type
-	enumType := types.NewEnumType("TColor", map[string]int{
+	enumType := types.NewEnumType("TColor", map[string]int64{
 		"Red":   0,
 		"Green": 1,
 		"Blue":  2,
@@ -73,7 +74,7 @@ func TestSetValue_WithElements(t *testing.T) {
 // TestSetValue_HasElement tests checking if an element is in the set.
 func TestSetValue_HasElement(t *testing.T) {
 	// Create a small enum type
-	enumType := types.NewEnumType("TColor", map[string]int{
+	enumType := types.NewEnumType("TColor", map[string]int64{
 		"Red":   0,
 		"Green": 1,
 		"Blue":  2,
@@ -104,7 +105,7 @@ func TestSetValue_HasElement(t *testing.T) {
 // TestSetValue_AddElement tests adding an element to a set.
 func TestSetValue_AddElement(t *testing.T) {
 	// Create a small enum type
-	enumType := types.NewEnumType("TColor", map[string]int{
+	enumType := types.NewEnumType("TColor", map[string]int64{
 		"Red":   0,
 		"Green": 1,
 		"Blue":  2,
@@ -133,7 +134,7 @@ func TestSetValue_AddElement(t *testing.T) {
 // TestSetValue_RemoveElement tests removing an element from a set.
 func TestSetValue_RemoveElement(t *testing.T) {
 	// Create a small enum type
-	enumType := types.NewEnumType("TColor", map[string]int{
+	enumType := types.NewEnumType("TColor", map[string]int64{
 		"Red":   0,
 		"Green": 1,
 		"Blue":  2,
@@ -280,6 +281,25 @@ func TestEvalSetLiteral_Range(t *testing.T) {
 	// Bitset: 0b111 = 7
 	if setVal.Elements != 7 {
 		t.Errorf("expected Elements = 7 (Red, Green, Blue), got %d", setVal.Elements)
+	}
+}
+
+func TestEnumSetRangeBeyondLazyOutputLimit(t *testing.T) {
+	// Sixteen copies exceed the expansion limit only if duplicates count.
+	for _, copies := range []int{1, 16} {
+		ranges := strings.Repeat("A..B,", copies-1) + "A..B"
+		val := testEval("type T=(A=0,B=65536); var s:set of T := [" + ranges + "]; s;")
+		set, ok := val.(*SetValue)
+		if !ok {
+			t.Fatalf("expected set, got %T (%v)", val, val)
+		}
+		if len(set.Ranges) != 0 {
+			t.Fatalf("%d copies left lazy ranges %v", copies, set.Ranges)
+		}
+		ordinals, err := set.Ordinals()
+		if err != nil || len(ordinals) != 65537 {
+			t.Fatalf("%d copies yielded %d ordinals, want 65537, error %v", copies, len(ordinals), err)
+		}
 	}
 }
 
@@ -567,7 +587,7 @@ func helperSetupInterpWithColorEnum(t *testing.T) (*Interpreter, *types.EnumType
 	interp := New(nil)
 
 	// Create TColor enum: (Red, Green, Blue)
-	enumType := types.NewEnumType("TColor", map[string]int{
+	enumType := types.NewEnumType("TColor", map[string]int64{
 		"Red":   0,
 		"Green": 1,
 		"Blue":  2,
@@ -605,7 +625,7 @@ func helperSetupInterpWithLargerEnum(t *testing.T) (*Interpreter, *types.EnumTyp
 	interp := New(nil)
 
 	// Create TNumber enum: (Zero, One, Two, Three, Four, Five)
-	enumType := types.NewEnumType("TNumber", map[string]int{
+	enumType := types.NewEnumType("TNumber", map[string]int64{
 		"Zero":  0,
 		"One":   1,
 		"Two":   2,

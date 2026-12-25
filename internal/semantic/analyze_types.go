@@ -14,7 +14,7 @@ import (
 // Type Declaration Analysis
 // ============================================================================
 
-// Metadata for enum elements, helpers and predefined symbols can carry
+// Metadata for helpers and predefined symbols can carry
 // native ordinals. Widen them on entry to the DWScript arithmetic domain.
 func canonicalConstant(value any) any {
 	if ordinal, ok := value.(int); ok {
@@ -23,8 +23,8 @@ func canonicalConstant(value any) any {
 	return value
 }
 
-// nativeOrdinal checks the boundary between DWScript integers and type
-// metadata that still stores host-sized array bounds and enum ordinals.
+// nativeOrdinal checks host-sized storage bounds and the declaration
+// range of ordinary enums. Flag enum ordinals use the full DWScript Integer.
 func nativeOrdinal(value int64) (int, bool) {
 	return int(value), value >= math.MinInt && value <= math.MaxInt
 }
@@ -38,7 +38,7 @@ func (a *Analyzer) evaluateConstant(expr ast.Expression) (interface{}, error) {
 		return nil, nil
 	}
 	if binding, ok := a.semanticInfo.EnumElementBinding(expr); ok {
-		return int64(binding.Ordinal), nil
+		return binding.Ordinal, nil
 	}
 	if expr == nil {
 		return nil, fmt.Errorf("nil expression")
@@ -297,7 +297,7 @@ func (a *Analyzer) evaluateConstantInt(expr ast.Expression) (int64, error) {
 		return 0, fmt.Errorf("nil expression")
 	}
 	if binding, ok := a.semanticInfo.EnumElementBinding(expr); ok {
-		return int64(binding.Ordinal), nil
+		return binding.Ordinal, nil
 	}
 	switch e := expr.(type) {
 	case *ast.GroupedExpression:
@@ -472,7 +472,7 @@ func (a *Analyzer) evaluateConstantHigh(args []ast.Expression) (interface{}, err
 						return nil, fmt.Errorf("enum type '%s' has no values", ident.Value)
 					}
 					lastValueName := enumType.OrderedNames[len(enumType.OrderedNames)-1]
-					return int64(enumType.Values[lastValueName]), nil
+					return enumType.Values[lastValueName], nil
 				}
 			}
 			return nil, fmt.Errorf("High() not supported for type %s", ident.Value)
@@ -509,7 +509,7 @@ func (a *Analyzer) evaluateConstantLow(args []ast.Expression) (interface{}, erro
 						return nil, fmt.Errorf("enum type '%s' has no values", ident.Value)
 					}
 					firstValueName := enumType.OrderedNames[0]
-					return int64(enumType.Values[firstValueName]), nil
+					return enumType.Values[firstValueName], nil
 				}
 			}
 			return nil, fmt.Errorf("Low() not supported for type %s", ident.Value)

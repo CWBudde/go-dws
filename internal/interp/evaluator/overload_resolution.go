@@ -487,5 +487,6 @@ func (e *Evaluator) bindCapturedOverloadArray(captured *capturedArrayArgument, c
 	if array == captured.array {
 		return captured.reference, nil
 	}
-	return e.bindArrayElementReference(array, captured.index, captured.node, ctx)
+	_, ref, err := e.bindArrayElementReference(array, captured.index, captured.node, ctx)
+	return ref, err
 }
