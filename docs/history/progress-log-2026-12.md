@@ -2602,6 +2602,33 @@ probe calls per execution. An extended run checked 3,932,160 paths on
 12,288 generated graphs. Flat lists of 20,000 exit guards, shared hits
 and case arms stayed shallow after moving large arms below the branch.
 
+## 2026-12-25 — Exceptional reference cleanup (PLAN 5.14)
+
+A local assigned an interface lost its destructor when the routine
+raised. Calls now release exactly the slots they own on every return
+path, including contract failures. A successful result transfers to
+the calling statement before the scope exits. A failed result releases
+with the frame. Writable arguments keep their live caller storage.
+
+An active exception owns its object through stack unwinding, handlers,
+nested raises and cleanup. An automatic destructor can raise a replacement
+without resuming a stale `Exit`, `Break` or `Continue`. Handler locals
+can read `ExceptObject` during destruction. The original owner plus two
+replacements fit a recursion limit of two. Another replacement reports
+a finalization error and the engine cannot run that chain a second time.
+
+A unit declaration failure prevents initialization and the main program.
+If initialization fails, previously initialized units still finalize in
+reverse order. The first finalizer error reaches the CLI and Go API, and
+a secondary exception cannot skip a later finalizer. Unit variables hold
+their references through finalization. Plain, pretty and test-envelope
+diagnostics now surface failed cleanup. The test envelope preserves
+partial output even for failures before the main program.
+
+Regression tests exercise checked and unchecked runs twice, including
+ordinary calls, helpers, methods, handlers, unit aliases and nested
+destructor errors. The guide records [the lifetime rules](../guide/interfaces-guide.md#interface-variables-and-lifetime).
+
 ## 2026-12-25 — Interface ownership in the evaluator (PLAN 5.13)
 
 The JavaScript lifetime comparison exposed a reference leak in the AST

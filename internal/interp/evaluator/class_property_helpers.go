@@ -69,10 +69,8 @@ func (e *Evaluator) evalClassPropertyExpressionRead(
 
 	ctx.PushEnv()
 	defer ctx.PopEnv()
-	scope := newBindingScope()
-	defer scope.cleanup(e, ctx.Env())
 
-	e.bindClassPropertyExprSelf(classInfo, propInfo, ctx, scope)
+	e.bindClassPropertyExprSelf(classInfo, propInfo, ctx)
 
 	return e.Eval(exprNode, ctx)
 }
@@ -80,7 +78,7 @@ func (e *Evaluator) evalClassPropertyExpressionRead(
 // bindClassPropertyExprSelf preserves the dynamic metaclass for Self. Inherited
 // properties share their descriptor with the class declaring the expression,
 // whose class variables are in scope for bare names.
-func (e *Evaluator) bindClassPropertyExprSelf(classInfo runtime.IClassInfo, prop *types.PropertyInfo, ctx *ExecutionContext, scope *bindingScope) {
+func (e *Evaluator) bindClassPropertyExprSelf(classInfo runtime.IClassInfo, prop *types.PropertyInfo, ctx *ExecutionContext) {
 	owner := classInfo
 	for parent := classInfo.GetParent(); parent != nil; parent = parent.GetParent() {
 		if inherited := parent.LookupProperty(prop.Name); inherited == nil || inherited.Impl != prop {
@@ -92,8 +90,8 @@ func (e *Evaluator) bindClassPropertyExprSelf(classInfo runtime.IClassInfo, prop
 
 	if classVal, err := e.typeSystem.CreateClassValue(classInfo.GetName()); err == nil && classVal != nil {
 		if classMeta, ok := classVal.(ClassMetaValue); ok {
-			scope.defineExposed(ctx, "Self", classMeta)
-			scope.defineExposed(ctx, "__CurrentClass__", classMeta)
+			ctx.Env().Define("Self", classMeta)
+			ctx.Env().Define("__CurrentClass__", classMeta)
 		}
 	}
 }
@@ -170,11 +168,9 @@ func (e *Evaluator) evalClassPropertyExpressionWrite(
 
 	ctx.PushEnv()
 	defer ctx.PopEnv()
-	scope := newBindingScope()
-	defer scope.cleanup(e, ctx.Env())
 
-	e.bindClassPropertyExprSelf(classInfo, propInfo, ctx, scope)
-	scope.defineOwned(e, ctx, "Value", value)
+	e.bindClassPropertyExprSelf(classInfo, propInfo, ctx)
+	ctx.DefineVariable("Value", value)
 
 	result := e.Eval(stmt, ctx)
 	if isError(result) {
@@ -203,8 +199,6 @@ func (e *Evaluator) executeClassPropertyMethod(
 	e.bindClassConstantsForMethod(defining, ctx)
 	ctx.PushEnv()
 	defer ctx.PopEnv()
-	scope := newBindingScope()
-	defer scope.cleanup(e, ctx.Env())
 
 	receiver := classInfo
 	if callable.IsStatic {
@@ -212,16 +206,16 @@ func (e *Evaluator) executeClassPropertyMethod(
 	}
 	if self, err := e.typeSystem.CreateClassValue(receiver.GetName()); err == nil {
 		if meta, ok := self.(ClassMetaValue); ok {
-			scope.defineExposed(ctx, "Self", meta)
-			scope.defineExposed(ctx, "__CurrentClass__", meta)
+			ctx.Env().Define("Self", meta)
+			ctx.Env().Define("__CurrentClass__", meta)
 		}
 	}
-	scope.defineExposed(ctx, "__CurrentMethod__", &runtime.StringValue{Value: method.Name.Value})
-	scope.defineExposed(ctx, "__CurrentMethodClass__", &runtime.StringValue{Value: defining.GetName()})
+	ctx.Env().Define("__CurrentMethod__", &runtime.StringValue{Value: method.Name.Value})
+	ctx.Env().Define("__CurrentMethodClass__", &runtime.StringValue{Value: defining.GetName()})
 	bindClassVarsForProperty(defining, ctx)
 
 	if len(args) > 0 && len(method.Parameters) > 0 {
-		scope.defineOwned(e, ctx, method.Parameters[0].Name.Value, args[0])
+		ctx.DefineVariable(method.Parameters[0].Name.Value, args[0])
 	}
 
 	if method.ReturnType != nil {
@@ -230,17 +224,17 @@ func (e *Evaluator) executeClassPropertyMethod(
 			return e.newError(node, "failed to resolve return type: %v", err)
 		}
 		defaultVal := e.GetDefaultValue(returnType, ctx)
-		scope.defineOwned(e, ctx, "Result", defaultVal)
-		scope.defineExposed(ctx, method.Name.Value, e.newResultAlias(ctx.Env()))
+		ctx.DefineVariable("Result", defaultVal)
+		ctx.Env().Define(method.Name.Value, e.newResultAlias(ctx.Env()))
 	}
 
 	result := e.Eval(method.Body, ctx)
-	if failure := finishRoutine(result, ctx, ctx); failure != nil {
+	if failure := finishRoutine(result, ctx); failure != nil {
 		return failure
 	}
 
 	if method.ReturnType != nil {
-		returnValue := e.extractReturnValue(method.Name.Value, ctx)
+		returnValue := e.extractReturnValue(ctx)
 		return e.scopedResult(returnValue, ctx)
 	}
 

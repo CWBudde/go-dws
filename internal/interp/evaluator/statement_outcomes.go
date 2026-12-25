@@ -38,15 +38,13 @@ func loopStopped(value Value, ctx *ExecutionContext) bool {
 	}
 }
 
-// finishRoutine consumes a local Exit before the caller resumes. A cloned
-// context shares control flow but keeps its own exception slot. Return nil
-// on success so the caller can extract Result, otherwise propagate failure.
-func finishRoutine(value Value, body, caller *ExecutionContext) Value {
+// finishRoutine consumes a local Exit. The pending exception is shared by
+// every call frame, so it remains visible to the nearest enclosing handler.
+func finishRoutine(value Value, body *ExecutionContext) Value {
 	if body.ControlFlow().IsExit() {
 		body.ControlFlow().Clear()
 	}
-	if exc := body.Exception(); exc != nil {
-		caller.SetException(exc)
+	if body.Exception() != nil {
 		return &runtime.NilValue{}
 	}
 	if isError(value) {

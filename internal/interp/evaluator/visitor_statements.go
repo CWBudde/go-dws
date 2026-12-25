@@ -19,12 +19,14 @@ import (
 // VisitProgram evaluates a program (the root node).
 func (e *Evaluator) VisitProgram(node *ast.Program, ctx *ExecutionContext) (result Value) {
 	ctx.SetProgramImports(units.ProgramImports(node))
-	ctx.BeginProgramBindings()
+	ctx.TrackProgramScope(ctx.Env())
 	// Imported units can still use program objects in their finalizers.
 	if e.UnitRegistry() == nil || len(ctx.ProgramImports()) == 0 {
 		defer func() {
-			if err := ctx.ReleaseProgramBindings(); err != nil && !isError(result) && ctx.Exception() == nil {
+			if err := ctx.ReleaseProgramBindings(); err != nil {
 				result = e.newError(node, "%s", err)
+			} else if ctx.Exception() != nil {
+				result = e.uncaughtProgramException(node, ctx)
 			}
 		}()
 	}
@@ -55,30 +57,8 @@ func (e *Evaluator) VisitProgram(node *ast.Program, ctx *ExecutionContext) (resu
 
 // uncaughtProgramException formats the final exception at the program boundary.
 func (e *Evaluator) uncaughtProgramException(node *ast.Program, ctx *ExecutionContext) Value {
-
 	if exc, ok := ctx.Exception().(*runtime.ExceptionValue); ok && exc != nil {
-		message := exc.Message
-		if message == "" {
-			message = exc.Inspect()
-		}
-		// Match DWScript's unhandled-exception report: explicit raises are
-		// prefixed "User defined exception:", the raise position is
-		// appended, and each call site is listed labeled by its containing
-		// routine (see StackTrace.DWScriptString).
-		if exc.UserRaised {
-			message = "User defined exception: " + message
-		}
-		if exc.Position != nil && exc.Position.IsValid() && !strings.Contains(message, "[line:") {
-			message = fmt.Sprintf("%s [line: %d, column: %d]", message, exc.Position.Line, exc.Position.Column)
-		}
-		if exc.ReRaisePos != nil && exc.ReRaisePos.IsValid() {
-			message = fmt.Sprintf("%s [line: %d, column: %d]", message, exc.ReRaisePos.Line, exc.ReRaisePos.Column)
-		}
-		if trace := exc.CallStack.DWScriptString(); trace != "" {
-			message += "\n" + trace
-		}
-		message = formatDWScriptExceptionMessage(message)
-		return &runtime.ErrorValue{Message: message}
+		return &runtime.ErrorValue{Message: exc.UnhandledMessage()}
 	}
 	type ExceptionInspector interface {
 		Inspect() string
@@ -87,18 +67,6 @@ func (e *Evaluator) uncaughtProgramException(node *ast.Program, ctx *ExecutionCo
 		return e.newError(node, "uncaught exception: %s", exc.Inspect())
 	}
 	return e.newError(node, "uncaught exception: %v", ctx.Exception())
-}
-
-func formatDWScriptExceptionMessage(message string) string {
-	message = strings.TrimSpace(message)
-	switch {
-	case strings.HasPrefix(message, "cannot cast interface of "):
-		return "Cannot cast interface of " + strings.TrimPrefix(message, "cannot cast interface of ")
-	case strings.HasPrefix(message, "class \"") && strings.Contains(message, "\" does not implement interface "):
-		return "Class " + strings.TrimPrefix(message, "class ")
-	default:
-		return message
-	}
 }
 
 func (e *Evaluator) predeclareProgramClassTypes(node *ast.Program, ctx *ExecutionContext) Value {
@@ -374,7 +342,6 @@ func (e *Evaluator) VisitVarDeclStatement(node *ast.VarDeclStatement, ctx *Execu
 			}
 		}
 
-		nameValue = e.retainValueForBinding(nameValue, ctx)
 		ctx.DefineVariable(name.Value, nameValue)
 		lastValue = nameValue
 	}
@@ -414,8 +381,7 @@ func (e *Evaluator) VisitConstDecl(node *ast.ConstDecl, ctx *ExecutionContext) V
 		return value
 	}
 
-	value = e.retainValueForBinding(value, ctx)
-	ctx.Env().Define(node.Name.Value, value)
+	ctx.DefineVariable(node.Name.Value, value)
 	return value
 }
 
@@ -600,7 +566,6 @@ func (e *Evaluator) VisitBlockStatement(node *ast.BlockStatement, ctx *Execution
 	} else if node.HasLocalBindings {
 		ctx.PushEnv()
 		defer ctx.PopEnv()
-		defer e.cleanupInterfaceReferences(ctx.Env())
 	}
 
 	var result Value
@@ -1040,15 +1005,14 @@ func (e *Evaluator) VisitTryStatement(node *ast.TryStatement, ctx *ExecutionCont
 				defer restore()
 			}
 
-			// Clear exception so finally block can execute
-			ctx.SetException(nil)
+			resume := ctx.SuspendException()
 
+			ctx.PushEnv()
 			e.evalTryPart(node.FinallyClause.Block, ctx)
+			ctx.PopEnv()
 
 			// A cleanup failure takes precedence over the pending exception or exit.
-			if ctx.Exception() == nil {
-				ctx.SetException(savedExc)
-			}
+			resume()
 			if ctx.Exception() == nil && !ctx.ControlFlow().IsActive() {
 				ctx.ControlFlow().Restore(savedFlow)
 			}
@@ -1117,8 +1081,8 @@ func (e *Evaluator) evalExceptClause(clause *ast.ExceptClause, ctx *ExecutionCon
 		stmt = clause.ElseBlock
 	}
 
+	defer ctx.HandleException()()
 	ctx.PushEnv()
-	defer ctx.PopEnv()
 	instance := e.getExceptionInstance(exc)
 	if ev, ok := exc.(*runtime.ExceptionValue); ok {
 		if obj, ok := instance.(*runtime.ObjectInstance); ok {
@@ -1126,18 +1090,16 @@ func (e *Evaluator) evalExceptClause(clause *ast.ExceptClause, ctx *ExecutionCon
 		}
 	}
 	if variable != nil && instance != nil {
-		ctx.Env().Define(variable.Value, instance)
+		ctx.DefineVariable(variable.Value, instance)
 	}
 
 	// Both typed and fallback handlers expose the caught object and support
 	// bare raise. Restore the enclosing handler without clearing a new failure.
-	savedHandler := ctx.HandlerException()
 	restore := bindExceptObject(ctx.Env(), instance)
 	defer restore()
-	ctx.SetHandlerException(exc)
-	ctx.SetException(nil)
+	// Handler locals can consult ExceptObject from their destructors.
+	defer ctx.PopEnv()
 	e.evalTryPart(stmt, ctx)
-	ctx.SetHandlerException(savedHandler)
 }
 
 // matchesExceptionType checks if an exception matches a handler's exception type.

@@ -387,26 +387,31 @@ func executeScript(cs *compiledScript) error {
 		interpreter.TransferHelpersFromSemanticAnalysis(cs.result.Analyzer.GetHelpers())
 	}
 
+	var result interp.Value
+	var exc *interp.ExceptionValue
 	loaded, err := loadUnits(interpreter, cs)
-	if err != nil {
-		return err
-	}
-
-	if trace {
-		fmt.Fprintf(os.Stderr, "[Trace mode enabled - executing %s]\n", cs.filename)
-	}
-	result := interpreter.Eval(cs.program)
-	if loaded {
-		// Finalization sections print through the same writer, so they must run
-		// before the buffered output is emitted or the outcome is reported.
-		if err := interpreter.FinalizeUnits(); err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: error during unit finalization: %v\n", err)
+	if err == nil {
+		if trace {
+			fmt.Fprintf(os.Stderr, "[Trace mode enabled - executing %s]\n", cs.filename)
+		}
+		result = interpreter.Eval(cs.program)
+		// Finalizers share the output writer. Finish them before choosing
+		// a diagnostic or emitting the test envelope, including on failure.
+		if loaded {
+			err = interpreter.FinalizeUnits()
 		}
 	}
-	if testEnvelope {
-		return emitTestEnvelope(interpreter, result, cs.envelopeMsgs, &progOut)
+	if err != nil {
+		// The first unit failure takes precedence over any secondary
+		// exception left on the interpreter by a destructor.
+		result = &interp.ErrorValue{Message: err.Error()}
+	} else {
+		exc = interpreter.GetException()
 	}
-	return reportRuntimeOutcome(interpreter, result)
+	if testEnvelope {
+		return emitTestEnvelope(exc, result, cs.envelopeMsgs, &progOut)
+	}
+	return reportRuntimeOutcome(exc, result)
 }
 
 // loadUnits sets up the unit registry and loads, imports and initializes every unit
@@ -466,14 +471,14 @@ func loadUnits(interpreter *interp.Interpreter, cs *compiledScript) (loaded bool
 //	<program output>
 //
 // Compile failures never get here; they are printed as a flat diagnostic list.
-func emitTestEnvelope(interpreter *interp.Interpreter, result interp.Value, msgs []string, progOut *bytes.Buffer) error {
+func emitTestEnvelope(exc *interp.ExceptionValue, result interp.Value, msgs []string, progOut *bytes.Buffer) error {
 	var runErr error
 	switch {
 	case result != nil && result.Type() == "ERROR":
 		msgs = append(msgs, interp.FormatRuntimeErrorValue(result))
 		runErr = ErrSilent
-	case interpreter.GetException() != nil:
-		msgs = append(msgs, formatUnhandledException(interpreter.GetException()))
+	case exc != nil:
+		msgs = append(msgs, formatUnhandledException(exc))
 		runErr = ErrSilent
 	}
 	if len(msgs) > 0 {
@@ -491,7 +496,7 @@ func emitTestEnvelope(interpreter *interp.Interpreter, result interp.Value, msgs
 
 // reportRuntimeOutcome prints an unhandled exception or runtime error, if any, and
 // returns the error the command should exit with (nil when the program succeeded).
-func reportRuntimeOutcome(interpreter *interp.Interpreter, result interp.Value) error {
+func reportRuntimeOutcome(exc *interp.ExceptionValue, result interp.Value) error {
 	// plain mirrors the fixture harness and reports the ERROR value first (an
 	// uncaught exception surfaces there as "User defined exception: ..."); pretty
 	// keeps the exception-first presentation with class name and call stack.
@@ -500,7 +505,7 @@ func reportRuntimeOutcome(interpreter *interp.Interpreter, result interp.Value) 
 			fmt.Fprintln(os.Stderr, interp.FormatRuntimeErrorValue(result))
 			return ErrSilent
 		}
-		if exc := interpreter.GetException(); exc != nil {
+		if exc != nil {
 			fmt.Fprintln(os.Stderr, formatUnhandledException(exc))
 			return ErrSilent
 		}
@@ -508,7 +513,7 @@ func reportRuntimeOutcome(interpreter *interp.Interpreter, result interp.Value) 
 	}
 
 	// Check for unhandled exceptions
-	if exc := interpreter.GetException(); exc != nil {
+	if exc != nil {
 		fmt.Fprintln(os.Stderr, formatPrettyUnhandledException(exc))
 		// The StackTrace.String() method formats each frame with position info
 		if len(exc.CallStack) > 0 {

@@ -277,8 +277,6 @@ func (e *Evaluator) executeRecordExpressionWrite(recVal *runtime.RecordValue, pr
 
 	ctx.PushEnv()
 	defer ctx.PopEnv()
-	scope := newBindingScope()
-	defer scope.cleanup(e, ctx.Env())
 
 	release, errVal := e.enterRecordPropertyExpr(propInfo, node, ctx)
 	if errVal != nil {
@@ -286,10 +284,10 @@ func (e *Evaluator) executeRecordExpressionWrite(recVal *runtime.RecordValue, pr
 	}
 	defer release()
 
-	scope.defineExposed(ctx, "Self", recVal)
-	e.bindRecordMethodFields(recVal, ctx, scope)
-	e.bindRecordMethodClassState(recVal, ctx, scope)
-	scope.defineOwned(e, ctx, "Value", value)
+	ctx.Env().Define("Self", recVal)
+	e.bindRecordMethodFields(recVal, ctx)
+	e.bindRecordMethodClassState(recVal, ctx)
+	ctx.DefineVariable("Value", value)
 
 	result := e.Eval(stmt, ctx)
 	if isError(result) {

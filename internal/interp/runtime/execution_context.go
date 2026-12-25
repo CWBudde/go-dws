@@ -136,8 +136,7 @@ type ExecutionContext struct {
 	staticFields              *staticBindings
 	temporaries               *temporaryStack
 	programImports            []string // Direct uses of the main module, shared read-only by call frames.
-	handlerException          any
-	exception                 any
+	exceptions                *exceptionState
 	outputFailure             *OutputFailure
 	currentNode               ast.Node
 	currentStatement          ast.Node
@@ -219,6 +218,7 @@ func (ctx *ExecutionContext) NewPublicUnitEnv(unit string) *Environment {
 		ctx.publicUnitEnvs = make(map[string]*Environment)
 	}
 	env := NewEnclosedEnvironment(ctx.env)
+	ctx.TrackProgramScope(env)
 	ctx.publicUnitEnvs[ident.Normalize(unit)] = env
 	return env
 }
@@ -302,11 +302,22 @@ func (ctx *ExecutionContext) PushEnvWithParent(parent *Environment) *Environment
 	return newEnv
 }
 
-// PopEnv restores the previous environment from the stack.
+// PopEnv releases owned locals in reverse declaration order, then
+// restores the caller's environment.
 // Used for exiting a scope (loops, blocks, try-except handlers).
 func (ctx *ExecutionContext) PopEnv() *Environment {
 	if len(ctx.envStack) == 0 {
 		return ctx.env
+	}
+	if mgr := ctx.refCountManager; mgr != nil {
+		names := ctx.env.owned
+		ctx.env.owned = nil
+		for i := len(names) - 1; i >= 0; i-- {
+			value, _ := ctx.env.GetLocal(names[i])
+			if HasManagedStorage(value) {
+				mgr.DecrementRef(value)
+			}
+		}
 	}
 	ctx.env = ctx.envStack[len(ctx.envStack)-1]
 	ctx.envStack = ctx.envStack[:len(ctx.envStack)-1]
@@ -372,26 +383,6 @@ func (ctx *ExecutionContext) RecordOutputFailure(cause error, scriptError Value)
 	if ctx.outputFailure.Cause == nil {
 		*ctx.outputFailure = OutputFailure{Cause: cause, ScriptError: scriptError}
 	}
-}
-
-// Exception returns the current active exception.
-func (ctx *ExecutionContext) Exception() any {
-	return ctx.exception
-}
-
-// SetException sets the current active exception.
-func (ctx *ExecutionContext) SetException(exc any) {
-	ctx.exception = exc
-}
-
-// HandlerException returns the exception being handled in a try-except block.
-func (ctx *ExecutionContext) HandlerException() any {
-	return ctx.handlerException
-}
-
-// SetHandlerException sets the exception being handled.
-func (ctx *ExecutionContext) SetHandlerException(exc any) {
-	ctx.handlerException = exc
 }
 
 // CurrentNode returns the AST node currently being evaluated (for error reporting).
@@ -508,7 +499,7 @@ func (ctx *ExecutionContext) GetOldValue(name string) (any, bool) {
 //   - outputFailure: Shared so failures in nested calls reach the engine
 //   - propContext: Shared for property evaluation chain tracking
 //   - arrayTypeContext, recordTypeContext: Shared for type context
-//   - exception, handlerException: Shared exception state
+//   - exceptions: Pending and handled exceptions for this execution
 //
 // COPIED REFERENCES:
 //   - envStack: Slice is copied to prevent corruption during push/pop
@@ -546,9 +537,8 @@ func (ctx *ExecutionContext) Clone() *ExecutionContext {
 		envStack:                  envStackCopy,
 		callStack:                 ctx.callStack,
 		controlFlow:               ctx.controlFlow,
-		exception:                 ctx.exception,
+		exceptions:                ctx.exceptionState(),
 		outputFailure:             ctx.outputFailure,
-		handlerException:          ctx.handlerException,
 		currentNode:               ctx.currentNode,
 		currentStatement:          ctx.currentStatement,
 		oldValuesStack:            oldValuesStackCopy,
@@ -578,9 +568,8 @@ func (ctx *ExecutionContext) Reset() error {
 	ctx.envStack = make([]*Environment, 0)
 	ctx.callStack.Clear()
 	ctx.controlFlow.Clear()
-	ctx.exception = nil
+	ctx.exceptions = &exceptionState{}
 	ctx.outputFailure = &OutputFailure{}
-	ctx.handlerException = nil
 	ctx.oldValuesStack = make([]map[string]any, 0)
 	ctx.propContext = NewPropertyEvalContext()
 	ctx.recordTypeContext = nil

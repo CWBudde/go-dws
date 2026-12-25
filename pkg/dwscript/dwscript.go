@@ -319,14 +319,10 @@ func (e *Engine) runInterpreter(program *Program, output io.Writer) (result *Res
 			return &Result{}, &RuntimeError{Message: err.Error()}
 		}
 	}
-	var value runtime.Value
-	if err := interpreter.InitializeUnits(); err == nil {
-		value = interpreter.Eval(program.ast)
-	} else if interpreter.OutputFailure() == nil {
+	if err := interpreter.InitializeUnits(); err != nil {
 		return &Result{}, &RuntimeError{Message: err.Error()}
 	}
-	// A write failure during initialization still requires cleanup of units
-	// that finished initializing. Skip the main program in that case.
+	value := interpreter.Eval(program.ast)
 	if err := interpreter.FinalizeUnits(); err != nil {
 		return &Result{}, &RuntimeError{Message: err.Error()}
 	}
