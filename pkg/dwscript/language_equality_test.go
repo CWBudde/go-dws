@@ -105,19 +105,50 @@ PrintLn(Blue in items);
 var v: Variant := Blue;
 PrintLn(v = 1);
 PrintLn(1 = v);`, "1\n1\nTrue\nTrue\nTrue\nTrue\nTrue\n"},
-		{"distinct enum types", `
+		// A Variant stores the ordinal without its enum type, so every
+		// comparison agrees with === and with the ordering operators.
+		{"boxed distinct enum types", `
 type TColor = (Red, Blue);
 type TSize = (Small, Large);
 var x: Variant := Blue;
 var y: Variant := Large;
+var other: Variant := Small;
 var items: array of Variant := [x];
 PrintLn(x = y);
 PrintLn(x <> y);
+PrintLn(x === y);
+PrintLn((x <= y) and (x >= y));
+PrintLn(x = other);
 PrintLn(IndexOf(items, y));
 PrintLn(items.IndexOf(y));
+PrintLn(items.IndexOf(other));
 PrintLn(y in items);
+PrintLn(y in [x]);
+case x of
+  y: PrintLn('match');
+else
+  PrintLn('no match');
+end;
 PrintLn(items.Remove(y));
-PrintLn(items.IndexOf(Blue));`, "False\nTrue\n-1\n-1\nFalse\n-1\n0\n"},
+PrintLn(items.Length);`, "True\nFalse\nTrue\nTrue\nFalse\n0\n0\n-1\nTrue\nTrue\nmatch\n0\n0\n"},
+		{"boxed enum and number", `
+type TColor = (Red, Blue);
+var v: Variant := Blue;
+var items: array of Variant := [v];
+PrintLn(v = 1.0);
+PrintLn(v = 1.5);
+PrintLn(v = '01');
+PrintLn(items.IndexOf(1.0));
+PrintLn(1.0 in items);`, "True\nFalse\nTrue\n0\nTrue\n"},
+		{"case with Variant selector", `
+var s: Variant := '1';
+case s of 1: PrintLn('one'); else PrintLn('else'); end;
+var f: Variant := 1.0;
+case f of 1: PrintLn('one'); else PrintLn('else'); end;
+var empty: Variant;
+case empty of 0: PrintLn('zero'); else PrintLn('else'); end;
+var n: Variant := Null;
+case n of 0: PrintLn('zero'); else PrintLn('else'); end;`, "one\none\nzero\nelse\n"},
 		{"mixed numbers", `
 var items: array of Float := [1.5, 2.0];
 PrintLn(IndexOf(items, 2));

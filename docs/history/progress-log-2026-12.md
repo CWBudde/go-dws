@@ -1903,8 +1903,9 @@ delete the other. A Variant holding 1 matched `'01'` in a membership test
 but neither search function found it.
 
 The global and method searches now share runtime comparison rules with
-Variant equality. Objects retain their identity and two enum values must
-share a declaration and ordinal. The public engine test checks aliases,
+Variant equality. Objects retain their identity. A boxed enum compares by its
+ordinal, which is all that DWScript stores in a Variant, so `=` agrees with
+`===`. A `case` with a Variant selector uses the same rules. The public engine test checks aliases,
 nil, mixed numbers, scalar conversions and a declared operator. The two
 fixture runners retained their failing names and all category counts.
 

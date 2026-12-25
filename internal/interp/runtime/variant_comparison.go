@@ -18,7 +18,20 @@ func comparisonOperand(v Value) (Value, bool) {
 		empty = wrapper.IsUninitialized()
 		v = wrapper.UnwrapVariant()
 	}
-	return comparisonReference(JSONComparisonScalar(v)), empty || isUndefinedJSON(v)
+	return VariantOrdinal(comparisonReference(JSONComparisonScalar(v))), empty || isUndefinedJSON(v)
+}
+
+// VariantOrdinal returns the integer that DWScript stores in a Variant for an
+// enum or integer subrange. The declared type is not part of the payload, so
+// enums of different declarations compare by ordinal once boxed.
+func VariantOrdinal(v Value) Value {
+	switch ordinal := v.(type) {
+	case *EnumValue:
+		return &IntegerValue{Value: int64(ordinal.OrdinalValue)}
+	case *SubrangeValue:
+		return &IntegerValue{Value: int64(ordinal.Value)}
+	}
+	return v
 }
 
 func variantEqual(left, right Value) (bool, error) {
@@ -36,7 +49,7 @@ func variantEqual(left, right Value) (bool, error) {
 	if leftScalar != rightScalar {
 		return false, nil
 	}
-	if !leftScalar || (KindOf(l) == KindEnum && KindOf(r) == KindEnum) {
+	if !leftScalar {
 		return equalUnwrapped(l, r)
 	}
 	if order, ordered, handled := CompareVariantScalars(l, r); handled {
@@ -54,7 +67,7 @@ func variantEqual(left, right Value) (bool, error) {
 
 func variantScalar(v Value) bool {
 	switch KindOf(v) {
-	case KindBoolean, KindInteger, KindFloat, KindString, KindEnum, KindSubrange:
+	case KindBoolean, KindInteger, KindFloat, KindString:
 		return true
 	}
 	return false
