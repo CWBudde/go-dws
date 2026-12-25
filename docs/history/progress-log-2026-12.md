@@ -2950,10 +2950,12 @@ runs through the Go embedding API in `pkg/dwscript`.
 
 I repeated the checks above in a clean checkout based on
 [main at #535](https://github.com/CWBudde/go-dws/commit/65055fabe1c3ac6a3845c94fa7d7d763a56f803d).
-The local tree `efafb32a3dce3eb46b3ab5214b314e697f269ff2`
-includes the changes from #516–556 and #561–572, with each prerequisite
-applied once. The [reproduction steps in #548](https://github.com/CWBudde/go-dws/pull/548)
-use the revisions tested before this section was added.
+The first local tree `efafb32a3dce3eb46b3ab5214b314e697f269ff2`
+combined #516–556 and #561–572, with each prerequisite applied once.
+After the review fixes I repeated the checks on tree
+`a657f2e696c24595d321c2a3311b394c339e14b8`.
+The [reproduction steps in #548](https://github.com/CWBudde/go-dws/pull/548)
+verify that tree before adding this documentation update.
 
 Four evaluator files needed manual reconciliation when combining
 the branches. The counted loop uses 64-bit steps and keeps the
@@ -2961,7 +2963,9 @@ reference to its live storage. Both writes and writable arguments
 preserve associative keys and use checked conversions for ordinal
 indexes. Binding an element returns its raw slot for record
 initialization and a live, owner-aware reference for access after
-a resize.
+a resize. The affected files in `internal/interp/evaluator` are
+`index_assignment.go`, `var_params.go`, `visitor_expressions_functions.go`
+and `visitor_statements.go`.
 
 The first combined run exposed an interaction between 5.15 and 10.18. On 386,
 the Variant index `'4294967296'` could overwrite element zero and
@@ -2982,8 +2986,31 @@ the same five lines in the interpreter and the JS, Wasm and native
 outputs on amd64. Compiling it on 386 produced byte-for-byte identical
 JS and Wasm files.
 
-- On Linux amd64 with Go 1.26.8, the uncached Go suite, vet, race
-  job, formatting, module and lint checks passed. Both fixture
+The ten PR review findings were fixed on their respective branches.
+The links below include the focused regression commands.
+
+| PR | Behavior checked after review |
+| --- | --- |
+| [#551](https://github.com/CWBudde/go-dws/pull/551) | `High` and `Low` use the bound operand when a value shadows `Integer`. |
+| [#554](https://github.com/CWBudde/go-dws/pull/554) | A unit routine retains the default declared on its public overload regardless of import order. |
+| [#561](https://github.com/CWBudde/go-dws/pull/561) | By-value arguments keep their original contents and array receivers stay alive during later argument evaluation. |
+| [#564](https://github.com/CWBudde/go-dws/pull/564) | JS and Wasm compare native JSON containers by their DWScript text and preserve the JSON kind of `Length`. |
+| [#566](https://github.com/CWBudde/go-dws/pull/566) | Typed native handlers catch built-in exceptions and recursion errors retain the failing call site. |
+| [#567](https://github.com/CWBudde/go-dws/pull/567) | The native binder rejects a zero-argument parse signature without panicking. |
+| [#568](https://github.com/CWBudde/go-dws/pull/568) | Passing writable storage through a method wrapper preserves its ownership through forwarding and inheritance. |
+
+I also compared 27 Variant programs from
+[#572](https://github.com/CWBudde/go-dws/pull/572) across the combined
+evaluator, production JS, Wasm and native executables. All agreed.
+The IR runner preserves the difference between casting `nil` and the
+empty Variant defaults in [#552](https://github.com/CWBudde/go-dws/pull/552).
+Three more SimpleScripts programs now run successfully in production JS
+and Wasm. They are `variant_unassigned_equal`, `variants_binary_bool_int`
+and `variants_strict`. Both reports retain every earlier match.
+
+- On Linux amd64 with Go 1.24.13 and 1.26.8, the uncached Go suite,
+  vet, race job, formatting and module checks passed. The default and
+  LLVM-tagged lint runs passed on Go 1.26.8. Both fixture
   runners matched the table above, down to all 61 category counts
   and failing names. The same fixture results held on 386.
 - I reran the 119 distinct Go test and fuzz names in the review
@@ -2999,8 +3026,10 @@ JS and Wasm files.
   race job. These skips do not affect fixture totals.
 - The Go WASM bridge tests, five Node smoke suites and strict TypeScript
   check passed. Node 22.22.1 and 24.17.0 produced identical full
-  reports for both JS profiles and Wasm. Clang 21.1.8 linked the
-  native programs on Linux amd64.
+  reports for both JS profiles and Wasm. The Linux amd64 native reports
+  matched under Clang 18.1.8 and 21.1.8.
+- The IR corpus check verified 998 programs. It counted 146 unsupported
+  programs and 221 frontend diagnostics separately.
 - With `GOARCH=386 CGO_ENABLED=0`, the interpreter, semantic analyzer,
   embedding API and compiler packages passed. The wider `go test -count=1 ./...`
   run failed only in the [parked VM](../decisions/bytecode-vm.md).
@@ -3011,8 +3040,8 @@ JS and Wasm files.
 | Compiler report | Executions matched | Diagnostics matched | Total matched | Folders at or above 90% |
 | --- | ---: | ---: | ---: | ---: |
 | Upstream JS | 921 | 17 | 938/975 | 14/16 |
-| JS with DWScript expectations | 929 | 13 | 942/975 | 16/16 |
-| Wasm | 930 | 13 | 943/976 | 16/16 |
+| JS with DWScript expectations | 932 | 13 | 945/975 | 16/16 |
+| Wasm | 933 | 13 | 946/976 | 16/16 |
 | LLVM | 952 | 13 | 965/976 | 16/16 |
 
 The upstream JS comparison still falls short in `InterfacesPass`
