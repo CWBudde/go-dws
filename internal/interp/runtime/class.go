@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 
+	"github.com/cwbudde/go-dws/internal/genericname"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
@@ -626,7 +627,7 @@ func (c *ClassValue) Type() string {
 // Format: "class TClassName"
 func (c *ClassValue) String() string {
 	if c.ClassInfo != nil {
-		return fmt.Sprintf("class %s", c.ClassInfo.Name)
+		return fmt.Sprintf("class %s", genericname.Display(c.ClassInfo.Name))
 	}
 	return "class <nil>"
 }

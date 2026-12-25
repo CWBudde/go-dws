@@ -153,10 +153,12 @@ go build -o bin/dwscript ./cmd/dwscript
 
 Preview changes with `dwscript fmt -d script.dws`. Use `dwscript fmt -w script.dws`
 to apply supported changes. The formatter keeps comments, conditional branches
-and include directives in place. It does not open included files. Preview output
-can still change expressions or strings. Write mode
-[refuses unsafe changes](docs/guide/error-messages.md#formatter-refusals).
-Keep the original file when reviewing preview output.
+and include directives in place. It does not open included files. Use
+`--style compact` to remove optional spacing or `--style multiline` for
+line breaks between statements. The default style is `detailed`.
+Plain previews can still contain unsupported rewrites. Write mode
+[checks the tokens and reparses the result](docs/guide/error-messages.md#formatter-refusals)
+before replacing the file. Keep the original file when reviewing preview output.
 
 | Command | When formatting differs | When unchanged |
 | --- | --- | --- |
@@ -390,8 +392,10 @@ Inline code passed with `-e` has no script directory, so it starts at entry 2.
 
 The file built-ins `LoadTextFromFile(path)` and `SaveTextToFile(path, text)` reach
 the host only through the engine's platform, and never through `os` directly.
-Without configuration that platform is the real operating system for a native
-build and an in-memory virtual filesystem for a WASM one.
+Native builds use the operating system by default. In a WASM build, each
+engine created by `dwscript.New` gets its own in-memory filesystem.
+Files written through `engine.FS()` or by scripts remain available to later
+runs on that engine. A second engine starts with an empty filesystem.
 
 `dwscript.WithPlatform` replaces it, which is the seam to use for sandboxing,
 serving scripts from an embedded filesystem, or recording what a script touches:
@@ -408,8 +412,9 @@ the platform clock. [`Sleep`](docs/guide/date-time.md#host-clocks-and-delays)
 forwards positive delays to the platform and raises a script error if the
 duration is too large.
 
-Under WASM a host can also install a JavaScript-backed filesystem at runtime
-through `init({fs})` or `setFileSystem()`, which routes to the same seam.
+Under WASM a host can install a JavaScript-backed filesystem at runtime
+through `init({fs})` or [`setFileSystem(fs)`](docs/wasm/API.md#setfilesystemfs).
+`setFileSystem(null)` restores the original virtual files.
 
 `dwscript.WithTypeCheck(false)` continues to skip semantic checking. Execution resolves
 structured type declarations as needed, including nested arrays and function pointers;

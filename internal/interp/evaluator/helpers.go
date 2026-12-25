@@ -4,7 +4,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
-	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
 // This file contains shared helper functions for the evaluator.
@@ -144,8 +143,8 @@ func IsInRange(value, start, end Value) bool {
 
 	// Mixed numeric bounds follow the same promotion as scalar labels.
 	if isNumericKind(runtime.KindOf(start)) && isNumericKind(runtime.KindOf(end)) {
-		low, lowOK, _ := compareVariantScalars(value, start)
-		high, highOK, _ := compareVariantScalars(value, end)
+		low, lowOK, _ := runtime.CompareVariantScalars(value, start)
+		high, highOK, _ := runtime.CompareVariantScalars(value, end)
 		return lowOK && highOK && low >= 0 && high <= 0
 	}
 	return false
@@ -188,21 +187,11 @@ func enumInOrdinalRange(value *runtime.EnumValue, start, end Value) bool {
 // enumComparableOrdinal returns the ordinal of a bound that may be compared
 // against the given enum selector.
 func enumComparableOrdinal(value *runtime.EnumValue, bound Value) (int, bool) {
-	if boundEnum, ok := bound.(*runtime.EnumValue); ok && !sameEnumeration(value, boundEnum) {
+	if boundEnum, ok := bound.(*runtime.EnumValue); ok && !runtime.SameEnumeration(value, boundEnum) {
 		return 0, false
 	}
 
 	return integerOrEnumOrdinal(bound)
-}
-
-// sameEnumeration reports whether two enum values belong to the same
-// enumeration. Resolved declaration identity wins; the case-insensitive type
-// name is only consulted when either side lacks metadata.
-func sameEnumeration(a, b *runtime.EnumValue) bool {
-	if a.EnumType != nil && b.EnumType != nil {
-		return a.EnumType == b.EnumType
-	}
-	return ident.Equal(a.TypeName, b.TypeName)
 }
 
 // integerOrEnumOrdinal returns the declared ordinal of an Integer or Enum bound.

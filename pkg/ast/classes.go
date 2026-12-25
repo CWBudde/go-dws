@@ -351,10 +351,10 @@ func (ne *NewExpression) TokenLiteral() string {
 	return ne.Token.Literal
 }
 
-// Pos returns the position from the ClassName
+// Pos anchors construction at the class name's final token or the operand.
 func (ne *NewExpression) Pos() token.Position {
 	if ne.ClassName != nil {
-		return ne.ClassName.Pos()
+		return ne.ClassName.Token.Pos
 	}
 	if ne.Operand != nil {
 		return ne.Operand.Pos()

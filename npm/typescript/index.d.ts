@@ -32,6 +32,8 @@ export interface DWScriptInstance {
     init(options?: DWScriptInitOptions): Promise<void>;
     compile(source: string): Program;
     run(program: Program): Result;
+    /** Drop one live handle on its owning instance. Returns null on success. */
+    release(program: Program): null | (Error & { type: 'ArgumentError' | 'ProgramError' });
     eval(source: string): Result;
     on(event: 'output', callback: (text: string) => void): void;
     on(event: 'error', callback: (error: RuntimeError) => void): void;
