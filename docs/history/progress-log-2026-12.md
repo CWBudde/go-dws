@@ -2248,6 +2248,75 @@ and seven Go examples passed on Go 1.26.8. The phase and full race tests,
 lint and vet passed. Both fixture runners retained the same failing names
 and 1,793 of 1,795 scored passes in scope.
 
+## 2026-12-25 — WASM filesystem lifetime (PLAN 9.2)
+
+In `TestEngine_DefaultWASMFileSystem`, writing `sample.txt` worked, but
+the next `Engine.FS()` returned an empty filesystem. Both attempts to read
+the file in a script failed at line 1, column 9. `dwscript.New` now selects
+the platform once after applying host options. The interpreter uses it on
+every run. A second Go engine can run the same program and read different
+contents at the same path without changing the first engine's file.
+
+The JavaScript bridge already supplies an explicit platform.
+`build/wasm/smoke-fs.mjs` now uses one reader before and after each
+filesystem change. Rejected replacements leave the active filesystem
+intact, and `setFileSystem(null)` restores the original virtual file.
+Five focused Go-on-WASM runs, the WASM unit tests, both Node smoke
+suites and native race tests passed. Fixture failures were unchanged.
+
+## 2026-12-25 — Releasing compiled programs (PLAN 9.3)
+
+Each successful `compile` used to keep a program in the instance registry
+until disposal. The new `release(program)` returns `null` after removing
+the original handle. The Go bridge shares one ownership check between
+`run` and `release`. It reads the ID only once, so a getter that returns a
+different ID on the next read cannot cause a different program to be removed.
+
+In `TestReleaseProgram`, 32 cycles each returned the registry to one
+entry and left its output intact. Both methods return `ProgramError`
+for a released handle. Disposal clears the remaining program and function
+references. The Node smoke suite also checks foreign, copied and tampered
+handles against filesystem writes and output callbacks. A strict TypeScript
+test checks the return type and rejects missing handles and bare IDs.
+
+The playground releases its compile-only result immediately because
+Run Code evaluates the current source. Testing the npm entry points
+exposed the separate ES module initialization failure recorded as 9.7.
+
+## 2026-12-25 — npm package imports (PLAN 9.7)
+
+Importing the package as an ES module raised
+`ReferenceError: createDWScript is not defined` before the factory could
+run. Re-exporting the name from `loader.js` did not create a local binding
+for the default export. Both exports now point directly at the loader's
+factory. `build/wasm/smoke-npm.mjs` verifies package resolution and
+program lifetimes through both ES module imports and CommonJS. It uses
+a freshly built WASM module and matching runtime glue in a temporary
+package. The checked-in copies stayed unchanged.
+
+## 2026-12-25 — npm runtime startup (PLAN 9.4)
+
+The loader cached the first rejection indefinitely. It could also
+report a ready runtime after Go rejected an invalid WebAssembly instance.
+The loader now publishes the shared attempt before invoking any host hook.
+A failed attempt clears its own cache entry so a later caller can retry.
+An exit or rejection before readiness fails startup.
+
+The package smoke test uses separate Node processes for default startup,
+retry and early exit. `checkRuntimeRetry` shares a failure between
+concurrent callers, retries with a real WASM module and checks that even
+a call made by the instantiation hook shares the same runtime.
+`checkRunFailures` checks a rejected Go start and premature return,
+then verifies that ordinary initialization still works. None of these
+cases calls the testing reset helper.
+
+Review found a second race when the first CommonJS call had to wait
+for a dynamic import. Both module systems now reach the same startup
+functions immediately once the loader is available. Tests cover both
+orders of the first calls and check the original rejection by identity.
+The CommonJS entry still loads in bundles that have no `url` module or
+replace `require.resolve` with a module id. It then waits for the import.
+
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 
 The [unit job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)
@@ -2580,6 +2649,15 @@ rules for a start below one in `Copy` and `String.Copy`. Integer
 `Round` and `Trunc` preserve all 64 bits. Variant conditions test
 nonempty strings independently of explicit Boolean casts.
 
+Review of [#551](https://github.com/CWBudde/go-dws/pull/551) uncovered
+a spelling-dependent bound. A string variable named `integer` produced
+the 64-bit limits in IR. Even the evaluator did this for the spelling
+`Integer`. The analyzer now resolves lexical values before scalar type
+names. `TestBoundOperandBinding` checks both paths, including a parameter
+that shadows the type. Integer bounds skip operand evaluation. String
+bounds evaluate it once. `TestUnsupportedBoundOperand` checks that an
+unsupported operand reports its location and produces no module.
+
 Comparing Variant conversions also exposed a pre-existing AST evaluator
 panic when the payload of an explicitly cast Variant is uninitialized.
 Track the evaluator correction separately under PLAN 5.11.
@@ -2759,6 +2837,29 @@ The focused tests also cover skips, renames, gains and sorted updates. Two full
 updates in a temporary copy reproduced the same 1,793 names across 61 categories
 and left all numeric floors identical. The race suite passed and both runners
 retained the same failing names.
+
+## 2026-12-25 — Bounded Go fuzzing (PLAN 10.9)
+
+The [mutation commands](../../CONTRIBUTING.md#bounded-fuzz-tests) each ran
+for 30 seconds with two workers. All five targets passed without generating
+a failure corpus. Ordinary tests replay the seeds, including on the race job.
+
+| Target | Checked behavior |
+| --- | --- |
+| `FuzzLexerRanges` | Physical rune boundaries, monotonic byte ranges by include occurrence, peek and termination |
+| `FuzzFormatRoundTrip` | Three styles, preserved trivia, reparsed expressions and stable second pass |
+| `FuzzCollectionBounds` | Full-width indices, returned elements, mutation and error channels |
+| `FuzzJSONNumbers` | Integer precision, float bits, overflow, malformed and quoted numbers |
+| `FuzzGenericNesting` | Cached recursion, finite chains and positioned depth, count and name errors |
+
+No generated scripts run. `TestBoundedProbe` checks binary payload delivery
+to a time-limited test process. Lexer inputs and recursive generic cases
+use that process, so the fuzzer cannot see coverage inside those probes.
+Temporary overlays confirmed that both signs of overflowing JSON numbers
+failed against the pre-5.9 parser and that increasing the depth allowance
+by one failed the finite-chain control. The clean baseline also reproduced
+the intermittent CLI `FunctionsGlobalVars/inc_expire` failure once. The same
+binary passed on rerun. See 10.13 for the timing investigation.
 
 ## 2026-12-24 — Fixture coverage and registration (PLAN 10.3)
 
