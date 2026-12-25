@@ -315,11 +315,10 @@ corresponding preservation tests pass.
 
 ### CLI compilation paths
 
-- [ ] 7.12 **P1 · Reject fatal diagnostics before bytecode emission.** Route
-  `cmd/dwscript/cmd/compile.go` through the shared frontend used by `run.go`. For
-  `PrintLn(1); {$FATAL 'stop'} PrintLn(2);`, require matching failure and location across
-  compile, run, compile-only and Go Compile. Assert that no partial artifact is created and
-  an existing output file remains unchanged. Include malformed literals and missing includes.
+- [x] 7.12 **P1 · Reject fatal diagnostics before bytecode emission.**
+  (2026-12-25, [#527](https://github.com/CWBudde/go-dws/pull/527)) — `TestCompileFatalDiagnostics` checks matching locations
+  for fatal input, including a valid prefix, and verifies that compilation
+  neither creates nor replaces an artifact after a frontend failure.
 - [ ] 7.13 **P1 · Keep semantic checks enabled for unit programs.** Remove the automatic
   `hasUnits` bypass. Reuse analyzed unit metadata and 6.2's signature checks before preparing
   bytecode. Test an invalid unit, a valid supported unit and explicit skip-type-check behavior.
