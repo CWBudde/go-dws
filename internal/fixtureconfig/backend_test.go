@@ -23,7 +23,8 @@ func TestBackendExpected(t *testing.T) {
 	}
 	write(".optimized.jstxt", "wrong")
 	check("js", "SimpleScripts", "", true)
-	check("js", "BuildScripts", "", false)
+	check("js", "BuildScripts", "", true)
+	check("ir", "BuildScripts", "", false)
 	write(".txt", "plain")
 	check("js", "SimpleScripts", "plain", true)
 	write(".jstxt", "")

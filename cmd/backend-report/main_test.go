@@ -65,6 +65,8 @@ func TestBackendReport(t *testing.T) {
 	// JS selects the .jstxt override for a and falls back to .txt for c,
 	// including partial output from the failing script.
 	write(filepath.Join(suite, "a.jstxt"), "42\n")
+	write(filepath.Join(suite, "c.txt"), "Errors >>>>\nRuntime Error: Division by zero\nResult >>>>\n3\n")
+	write(filepath.Join(suite, "c.pas"), "PrintLn(3); var zero:=0; Print(1 div zero);")
 	js := invoke(0, "--category", "Sample", "--target", "js", "--list-fails")
 	if !strings.Contains(js, "js/Sample") || !strings.Contains(js, "Passing executions 2") ||
 		!strings.Contains(js, "b.pas [lower]") {

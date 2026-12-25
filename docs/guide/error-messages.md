@@ -1449,6 +1449,14 @@ An uncaught script error leaves preceding output on stdout. Node writes
 the message, line and column as one JSON object on stderr and exits with
 status 1. The source position is zero for synthetic instructions.
 
+To see which programs stop at each stage, run
+`go run ./cmd/backend-report --target js --category SimpleScripts --list-fails`
+from the repository root. Replace `--category SimpleScripts` with `--corpus`
+to check [all 16 upstream folders](../decisions/compiler-backends.md#javascript-fixture-scores).
+An expected compiler error counts as a diagnostic match. Only a program
+that runs under Node.js and matches its expected output counts as a passing
+execution.
+
 The [experimental VM](../decisions/bytecode-vm.md) supports a subset of
 the language. A valid script can therefore pass `run --compile-only` and
 still fail during bytecode generation. For example, a `for` loop in a

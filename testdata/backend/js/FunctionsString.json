@@ -1,0 +1,10 @@
+{
+  "target": "js",
+  "category": "FunctionsString",
+  "passed": [
+    "copy.pas",
+    "float_precision.pas"
+  ],
+  "diagnostics": [],
+  "scored": 58
+}

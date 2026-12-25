@@ -2715,6 +2715,20 @@ handling and aggregates remain outside this subset. The upstream JS
 test profile and coverage targets belong to 2.2–2.4. The evaluator's
 separate problem with same-named exported storage is tracked in 5.12.
 
+## 2026-12-25 — JavaScript fixture scores (PLAN 2.2)
+
+The backend report follows the upstream non-optimized JavaScript harness
+across [16 folders](../decisions/compiler-backends.md#javascript-fixture-scores).
+It preserves significant whitespace and distinguishes expected compiler
+errors from successful executions. It checks all 975 cases, including 21
+with no expected file. It excludes the three `array_element_var` variants.
+
+Node.js 22 and 24 produced identical reports. Of the 140 matches, 127 ran
+generated code and 13 matched compiler errors. Of the 835 failures, 783
+stopped at lowering. CI checks the scored count and previously matching
+filenames for each folder under `testdata/backend/js`. The interpreter and
+IR checks retain their own frontend settings and scores.
+
 ## 2026-12-24 — Expression grouping in formatted code (PLAN 7.8)
 
 [PR #487](https://github.com/CWBudde/go-dws/pull/487) keeps the parsed spelling

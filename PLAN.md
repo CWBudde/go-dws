@@ -38,14 +38,10 @@ and the [backend design](docs/decisions/compiler-backends.md).
   (2026-12-25, [#554](https://github.com/CWBudde/go-dws/pull/554)) — `compile --target js` supports scalar expressions,
   structured control flow, routines, writable arguments and unit initialization.
   [Node.js tests and usage](docs/decisions/compiler-backends.md#javascript-output).
-- [ ] 2.2 Score against upstream's JS codegen corpus. `testdata/fixtures/UJSCodeGenTests.pas`
-  compiles these folders and compares the program output to `.jstxt`, falling back to `.txt`:
-  Algorithms, SimpleScripts, ArrayPass, AssociativePass, BuildScripts (`.dws` drivers),
-  InterfacesPass, InnerClassesPass, OverloadsPass, HelpersPass, LambdaPass,
-  PropertyExpressionsPass, SetOfPass, FunctionsMath, FunctionsString, FunctionsTime,
-  FunctionsVariant. It drops `array_element_var`, defines the conditionals `CONDITION` and
-  `JS_CODEGEN` and uses pedantic hints. Use the non-optimized configuration
-  (`.jstxt`, not `.optimized.jstxt`), as the interpreter does.
+- [x] 2.2 **Score generated JavaScript on the non-optimized upstream corpus.**
+  (2026-12-25, [#556](https://github.com/CWBudde/go-dws/pull/556)) — The [16 folders and initial scores](docs/decisions/compiler-backends.md#javascript-fixture-scores)
+  cover 975 cases. CI protects 127 executions and 13 compiler diagnostics.
+  Run `go run ./cmd/backend-report --target js --corpus --check`.
 - [ ] 2.3 Feature coverage until each folder in 2.2 reaches ≥90 %: records, arrays, classes and
   inheritance, interfaces, enums and sets, exceptions, properties, lambdas and helpers
   (archived Stage 11.3 lists the mapping questions).
