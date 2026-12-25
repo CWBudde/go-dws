@@ -377,6 +377,9 @@ func (p *Printer) printIfStatement(is *ast.IfStatement) {
 
 	// Handle alternative
 	if is.Alternative != nil {
+		if needsTerminator(is.Consequence) {
+			p.write(";")
+		}
 		p.newline()
 		p.writeIndent()
 		p.write("else")
@@ -425,71 +428,6 @@ func (p *Printer) printWhileStatement(ws *ast.WhileStatement) {
 	p.incIndent()
 	p.writeIndent()
 	p.printDWScript(ws.Body)
-	p.decIndent()
-}
-
-func (p *Printer) printRepeatStatement(rs *ast.RepeatStatement) {
-	p.write("repeat")
-	p.newline()
-	p.incIndent()
-	p.writeIndent()
-	p.printDWScript(rs.Body)
-	p.decIndent()
-	p.newline()
-	p.writeIndent()
-	p.write("until")
-	p.space()
-	p.printDWScript(rs.Condition)
-}
-
-func (p *Printer) printForStatement(fs *ast.ForStatement) {
-	p.write("for")
-	p.space()
-	p.printDWScript(fs.Variable)
-	p.space()
-	p.write(":=")
-	p.space()
-	p.printDWScript(fs.Start)
-	p.space()
-
-	if fs.Direction == ast.ForTo {
-		p.write("to")
-	} else {
-		p.write("downto")
-	}
-	p.space()
-	p.printDWScript(fs.EndValue)
-
-	if fs.Step != nil {
-		p.space()
-		p.write("step")
-		p.space()
-		p.printDWScript(fs.Step)
-	}
-
-	p.space()
-	p.write("do")
-	p.newline()
-	p.incIndent()
-	p.writeIndent()
-	p.printDWScript(fs.Body)
-	p.decIndent()
-}
-
-func (p *Printer) printForInStatement(fis *ast.ForInStatement) {
-	p.write("for")
-	p.space()
-	p.printDWScript(fis.Variable)
-	p.space()
-	p.write("in")
-	p.space()
-	p.printDWScript(fis.Collection)
-	p.space()
-	p.write("do")
-	p.newline()
-	p.incIndent()
-	p.writeIndent()
-	p.printDWScript(fis.Body)
 	p.decIndent()
 }
 
@@ -805,12 +743,6 @@ func (p *Printer) printFunctionDecl(fd *ast.FunctionDecl) {
 
 	// Print function directives (calling convention, deprecated, forward, external)
 	hasBody := !p.printFunctionDirectives(fd)
-	if fd.IsExport && !hasBody {
-		// A final bodyless exported declaration still needs its directive's
-		// terminator when the surrounding program omits its last separator.
-		p.write(";")
-	}
-
 	// Print body
 	if hasBody && fd.Body != nil {
 		p.write(";")
@@ -1453,7 +1385,7 @@ func (p *Printer) printTypeAnnotation(ta *ast.TypeAnnotation) {
 	if ta.InlineType != nil {
 		p.printDWScript(ta.InlineType)
 	} else if ta.Name != "" {
-		p.write(ta.Name)
+		p.printIdentifier(ta.Name, ta.Token)
 	}
 }
 

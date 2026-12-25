@@ -95,15 +95,17 @@ func TestFmtWrite(t *testing.T) {
 		}
 	})
 
-	t.Run("inserted semicolon in compact mode", func(t *testing.T) {
-		const input = "begin PrintLn(1) end;"
-		path := fmtInput(t, t.TempDir(), "compact.dws", input)
-		_, stderr := runFmtCLI(t, "", 1, "-w", "--style", "compact", path)
-		checkFmtFile(t, path, input)
-		if !strings.Contains(stderr, "token") {
-			t.Errorf("missing token mismatch: %q", stderr)
-		}
-	})
+	for _, style := range []string{"detailed", "compact", "multiline"} {
+		t.Run("inserted semicolon/"+style, func(t *testing.T) {
+			const input = "begin PrintLn(1) end;"
+			path := fmtInput(t, t.TempDir(), "input.dws", input)
+			stdout, stderr := runFmtCLI(t, "", 1, "-w", "--style", style, path)
+			checkFmtFile(t, path, input)
+			if stdout != "" || !strings.Contains(stderr, path) || !strings.Contains(stderr, "token count") {
+				t.Errorf("expected a token mismatch for %s, got stdout %q, stderr %q", path, stdout, stderr)
+			}
+		})
+	}
 
 	t.Run("safe declaration and quoted delimiters", func(t *testing.T) {
 		path := fmtInput(t, t.TempDir(), "safe.dws", "\uFEFFVar s:='// (* { $ /* {$I x}';")
@@ -239,32 +241,66 @@ func TestFmtRecursive(t *testing.T) {
 		t.Fatalf("single invalid input: stdout %q, stderr %q", stdout, stderr)
 	}
 
-	nested := filepath.Join(dir, "nested")
-	if err := os.Mkdir(nested, 0700); err != nil {
-		t.Fatal(err)
-	}
-	second := fmtInput(t, nested, "bad2.dws", invalid)
-	changed := fmtInput(t, nested, "changed.dws", "var i:=1;")
-	const stable = "var x := 2;"
-	unchanged := fmtInput(t, nested, "stable.dws", stable)
-	ignored := fmtInput(t, dir, "ignored.txt", invalid)
-	stdout, stderr = runFmtCLI(t, "", 1, "-r", "-l", dir)
-	if stdout != changed+"\n" || !strings.Contains(stderr, bad) || !strings.Contains(stderr, second) || strings.Contains(stderr, ignored) {
-		t.Errorf("mixed directory: stdout %q, stderr %q", stdout, stderr)
-	}
-	checkFmtFile(t, changed, "var i:=1;")
-	runFmtCLI(t, "", 1, "-r", "-w", dir)
-	checkFmtFile(t, bad, invalid)
-	checkFmtFile(t, second, invalid)
-	checkFmtFile(t, changed, "var i := 1;")
-	checkFmtFile(t, unchanged, stable)
-	checkFmtFile(t, ignored, invalid)
-
 	clean := t.TempDir()
-	fmtInput(t, clean, "clean.dws", stable)
+	fmtInput(t, clean, "clean.dws", "var x := 2;")
 	stdout, stderr = runFmtCLI(t, "", 0, "-r", "-d", clean)
 	if stdout != "" || stderr != "" {
 		t.Errorf("unchanged directory: stdout %q, stderr %q", stdout, stderr)
+	}
+}
+
+func TestFmtRecursiveRoundTrip(t *testing.T) {
+	const prefix = "PrintLn({$IFDEF TEST}  2 {$ELSE}1{$ENDIF} not in [0,"
+	const suffix = "2]); // keep\n"
+	const input = prefix + "   " + suffix
+	for _, tc := range []struct{ style, want string }{
+		{"detailed", prefix + " " + suffix},
+		{"compact", prefix + suffix},
+		{"multiline", prefix + " " + suffix},
+	} {
+		t.Run(tc.style, func(t *testing.T) {
+			dir := t.TempDir()
+			nested := filepath.Join(dir, "nested")
+			if err := os.Mkdir(nested, 0700); err != nil {
+				t.Fatal(err)
+			}
+			const invalid = "var i := ;"
+			const macro = "PrintLn({$I %LINE%});"
+			const stable = "PrintLn(2);"
+			bad := fmtInput(t, dir, "bad.dws", invalid)
+			second := fmtInput(t, nested, "bad2.dws", macro)
+			changed := fmtInput(t, nested, "changed.dws", input)
+			unchanged := fmtInput(t, nested, "stable.dws", stable)
+			ignored := fmtInput(t, dir, "ignored.txt", invalid)
+
+			checkFmtRuns(t, changed, "True\n", "False\n")
+			diff := "--- " + changed + " (original)\n+++ " + changed + " (formatted)\n@@ -1 +1 @@\n-" + input + "+" + tc.want
+			for _, mode := range []struct{ flag, stdout, contents string }{
+				{"", tc.want + stable, input},
+				{"-l", changed + "\n", input},
+				{"-d", diff, input},
+				{"-w", "", tc.want},
+				{"-d", "", tc.want},
+			} {
+				args := []string{"-r", "--style", tc.style, dir}
+				if mode.flag != "" {
+					args = append(args, mode.flag)
+				}
+				stdout, stderr := runFmtCLI(t, "", 1, args...)
+				if stdout != mode.stdout {
+					t.Errorf("fmt %v: stdout %q, want %q", args, stdout, mode.stdout)
+				}
+				if !strings.Contains(stderr, bad) || !strings.Contains(stderr, second) || strings.Contains(stderr, ignored) {
+					t.Errorf("fmt %v: unexpected file diagnostics %q", args, stderr)
+				}
+				checkFmtFile(t, bad, invalid)
+				checkFmtFile(t, second, macro)
+				checkFmtFile(t, changed, mode.contents)
+				checkFmtFile(t, unchanged, stable)
+				checkFmtFile(t, ignored, invalid)
+			}
+			checkFmtRuns(t, changed, "True\n", "False\n")
+		})
 	}
 }
 
@@ -301,6 +337,22 @@ func TestFmtStdin(t *testing.T) {
 	}
 }
 
+func checkFmtRuns(t *testing.T, path, want, wantWithTest string) {
+	t.Helper()
+	for _, tc := range []struct {
+		want string
+		args []string
+	}{
+		{want, []string{path}},
+		{wantWithTest, []string{"--define", "TEST", path}},
+	} {
+		out, stderr := runFmtTestCommand(t, "run", "", 0, tc.args...)
+		if out != tc.want || stderr != "" {
+			t.Fatalf("run %v: got %q, %q, want %q", tc.args, out, stderr, tc.want)
+		}
+	}
+}
+
 func TestFmtPreservesDirectives(t *testing.T) {
 	dir := t.TempDir()
 	const part = "n:=n+3; // included\n"
@@ -309,22 +361,7 @@ func TestFmtPreservesDirectives(t *testing.T) {
 	const driver = "// top\nvar n:=0; // start\n" + inactive +
 		"n:=20;\n{$ENDIF}\n{$I 'part.inc'}\nPrintLn({value}n); /* end */\n"
 	path := fmtInput(t, dir, "driver.dws", driver)
-	checkRuns := func() {
-		t.Helper()
-		for _, tc := range []struct {
-			want string
-			args []string
-		}{
-			{"23\n", []string{path}},
-			{"13\n", []string{"--define", "TEST", path}},
-		} {
-			out, stderr := runFmtTestCommand(t, "run", "", 0, tc.args...)
-			if out != tc.want || stderr != "" {
-				t.Fatalf("run %v: got %q, %q, want %q", tc.args, out, stderr, tc.want)
-			}
-		}
-	}
-	checkRuns()
+	checkFmtRuns(t, path, "23\n", "13\n")
 	want := strings.Replace(driver, "var n:=0;", "var n := 0;", 1)
 	want = strings.Replace(want, "n:=20;", "n := 20;", 1)
 	preview, _ := runFmtCLI(t, "", 0, path)
@@ -337,5 +374,5 @@ func TestFmtPreservesDirectives(t *testing.T) {
 		checkFmtFile(t, path, want)
 		checkFmtFile(t, include, part)
 	}
-	checkRuns()
+	checkFmtRuns(t, path, "23\n", "13\n")
 }
