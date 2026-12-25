@@ -63,10 +63,9 @@ and the [backend design](docs/decisions/compiler-backends.md).
       of nil interfaces, populated interfaces and parsed JSON null without
       selecting output according to the test name or expected file.
     - [ ] Rerun the unmodified corpus and raise each floor after verification.
-- [ ] 2.4 Generated JS uses native JS strings (UTF-16, as upstream; decided in
-  [compiler-backends.md](docs/decisions/compiler-backends.md#backend-decisions)). Record in
-  `known-divergences.md` which fixtures print differently from the interpreter's
-  [UTF-8 strings](docs/decisions/string-encoding.md) on non-ASCII text, once 2.2 measures them.
+- [x] 2.4 **Measure non-ASCII output with native UTF-16 JavaScript strings.**
+  (2026-12-25) — The [five fixture differences](docs/decisions/known-divergences.md#non-ascii-output-in-generated-javascript)
+  cover indexing, length, case conversion and French collation.
 
 ## 3. WebAssembly backend
 

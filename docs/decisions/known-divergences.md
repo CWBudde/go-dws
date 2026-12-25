@@ -9,12 +9,57 @@ libraries, COM, databases, …) are in [`out-of-scope.md`](out-of-scope.md); the
 
 | Fixture | Why | Reopen when |
 | --- | --- | --- |
-| `SimpleScripts/for_in_str`, `for_in_str2` | UTF-16 surrogate iteration; go-dws strings are UTF-8. See [`string-encoding.md`](string-encoding.md). | Never, by design. |
+| `SimpleScripts/for_in_str`, `for_in_str2` | The interpreter counts code points when indexing and measuring strings. See the [JavaScript comparison](#non-ascii-output-in-generated-javascript). | Never, by design. |
 | `Memory/*` leak assertions | Upstream checks `exec.ObjectCount = 0` and external-object counts, i.e. DWScript's reference counting, at a point where Go's GC has not necessarily run. Only "compiles and prints nothing" is portable. | Never, by design. |
 
 The [static property stop](../history/progress-log-2026-12.md#static-property-stop)
 resolved `static_methods`. Both runners now supply the logical source
 name used by [include expressions](../history/progress-log-2026-12.md#include-expressions).
+
+## Non-ASCII output in generated JavaScript
+
+The [JavaScript target](compiler-backends.md#javascript-output) uses native
+UTF-16 strings. The [interpreter](string-encoding.md) stores UTF-8 and counts
+Unicode code points. Both iterate whole code points in `for … in`. They
+differ when an operation measures or indexes the resulting string.
+
+| Fixture | Interpreter | Generated JavaScript |
+| --- | --- | --- |
+| [SimpleScripts/for_in_str](../../testdata/fixtures/SimpleScripts/for_in_str.pas) | Indexing the three characters gives hexadecimal ordinals `1D538 003B1 1D516`. | Indexing the five code units gives `0D835 0DD38 003B1 0D835 0DD16`. |
+| [SimpleScripts/for_in_str2](../../testdata/fixtures/SimpleScripts/for_in_str2.pas) | The four iterated strings have lengths `1 1 1 1`. | The lengths are `2 1 1 2`. The two supplementary characters each occupy a surrogate pair. |
+| [FunctionsString/chr](../../testdata/fixtures/FunctionsString/chr.pas) | Only `B` prints. The script explicitly checks for one code point per supplementary character. | Five length checks and one concatenation check print their `bug` lines before `B`. Two supplementary characters occupy four code units. |
+
+The two loop fixtures match the JavaScript expectations. The adapted
+`chr` script has only a [UTF-8 expectation](../../testdata/fixtures/FunctionsString/chr.txt),
+so it remains a JavaScript failure. No measured fixture differed solely
+because of `Copy`, although its offsets and count also use code units in JS.
+
+Two more fixtures differ on accented text because of library behavior.
+Each engine matches its own expected output.
+
+| Fixture | Interpreter | Generated JavaScript |
+| --- | --- | --- |
+| [FunctionsString/case](../../testdata/fixtures/FunctionsString/case.pas) | `ASCIIUpperCase` changes ASCII letters only and prints `HELLO éRIC!`. | Native uppercasing also changes `é`, giving `HELLO ÉRIC!`. |
+| [FunctionsString/compare_locale](../../testdata/fixtures/FunctionsString/compare_locale.pas) | The French comparison of `côte` and `coté` returns `-1` under the interpreter's French accent ordering. | Node's `localeCompare` returns `1` for that pair with locale `fr`. |
+
+Five of the 31 stdout differences involved non-ASCII text. The comparison
+on 2026-12-25 used program output before diagnostic envelopes in the
+[16 folders](compiler-backends.md#javascript-fixture-scores). Of 975
+drivers, 957 ran on both engines. The JavaScript
+frontend rejected 18, including 17 expected compiler diagnostics.
+Recheck collation when Node or its locale data changes. Revisit the other
+entries if the string model or target-specific expectations change.
+
+To compare a fixture from the repository root, substitute any path above.
+
+```sh
+src=testdata/fixtures/SimpleScripts/for_in_str.pas
+out=$(mktemp -d)
+go run ./cmd/dwscript run "$src" > "$out/interpreter"
+go run ./cmd/dwscript compile --target js -o "$out/check.js" "$src"
+node "$out/check.js" > "$out/javascript"
+diff -u "$out/interpreter" "$out/javascript"
+```
 
 ## Supported extensions
 
