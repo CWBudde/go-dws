@@ -347,7 +347,42 @@ func TestCompilationModes(t *testing.T) {
 			}
 		})
 	}
+	t.Run("unchecked", checkUncheckedModes)
 	t.Run("file inputs", checkCompilationModeFiles)
+}
+
+// checkUncheckedModes pins what remains when semantic checks are skipped: a
+// type mismatch runs, but a fatal directive still stops every mode.
+func checkUncheckedModes(t *testing.T) {
+	const source = "var x: Integer := 1.5; PrintLn(x);"
+	const fatal = source + " {$FATAL 'stop'}"
+	engine, err := dwscript.New(dwscript.WithTypeCheck(false), dwscript.WithOutput(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, err := engine.Compile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result, err := engine.Run(program); err != nil || result.Output != "1.5\n" {
+		t.Errorf("Go API returned %+v, %v", result, err)
+	}
+	if program, err := engine.Compile(fatal); program != nil || err == nil {
+		t.Errorf("Go API accepted a fatal directive: %v, %v", program, err)
+	}
+	for mode, want := range map[string]string{"run": "1.5\n", "compile-only": "", "bytecode": "1.5\n"} {
+		configure := func() {
+			diagnosticsMode, typeCheck = "plain", false
+			compileOnly = mode == "compile-only"
+			bytecodeMode = mode == "bytecode"
+		}
+		if out, err := captureRun(t, source, nil, configure); err != nil || out != want {
+			t.Errorf("%s returned %q, %v, want %q", mode, out, err, want)
+		}
+		if out, err := captureRun(t, fatal, nil, configure); !errors.Is(err, ErrSilent) || out != "Compile Error: stop [line: 1, column: 38]\n" {
+			t.Errorf("%s returned %q, %v for a fatal directive", mode, out, err)
+		}
+	}
 }
 
 func checkModeParsing(t *testing.T, engine *dwscript.Engine, tc modeFailure) {
@@ -421,6 +456,8 @@ func checkCompilationModeFiles(t *testing.T) {
 		t.Errorf("Go API returned %+v, %v", result, err)
 	}
 
+	checkAPIBytecodeUnits(t, dir, source)
+
 	const hint = "Hint: \"foo\" does not match case of declaration (\"Foo\") [line: 1, column: 32]\n"
 	for _, mode := range []string{"run", "compile-only", "bytecode"} {
 		t.Run(mode, func(t *testing.T) {
@@ -444,6 +481,19 @@ func checkCompilationModeFiles(t *testing.T) {
 	t.Run("precompiled", func(t *testing.T) {
 		checkPrecompiledMode(t, path)
 	})
+}
+
+// checkAPIBytecodeUnits pins that only the CLI assembles imported units for bytecode.
+func checkAPIBytecodeUnits(t *testing.T, dir, source string) {
+	t.Helper()
+	engine, err := dwscript.New(dwscript.WithUnitSearchPaths(dir), dwscript.WithCompileMode(dwscript.CompileModeBytecode))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failure *dwscript.CompileError
+	if program, err := engine.Compile(source); program != nil || !errors.As(err, &failure) || failure.Stage != "bytecode" {
+		t.Errorf("Go API bytecode mode returned %v, %v", program, err)
+	}
 }
 
 func checkPrecompiledMode(t *testing.T, path string) {

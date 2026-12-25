@@ -1392,9 +1392,15 @@ Source compilation specializes generics before type checking. You can
 skip semantic checks with Go's `WithTypeCheck(false)`, `run --type-check=false`
 or `compile --skip-type-check`. Parsing and specialization still run.
 Go's `WithCompileMode(dwscript.CompileModeBytecode)` requests in-memory
-bytecode. It does not assemble imported units into a standalone artifact.
+bytecode. In this mode `Engine.Compile` returns an error for any program
+with a `uses` clause, because only the CLI commands assemble imported
+units for bytecode.
+
 The CLI rejects `--compile-only` and `--test-envelope` with either
-`--bytecode` or a precompiled file.
+`--bytecode` or a precompiled file. `run` recognizes precompiled files by
+the `.dwc` extension, so keep it when you choose a name with `compile -o`.
+`compile` has no `--diagnostics`, `--hints` or `--include-dir` flag and
+reports source errors in the pretty format.
 
 ### Error Display
 
