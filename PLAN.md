@@ -308,7 +308,7 @@ corresponding preservation tests pass.
   printing and execution. `TestFmtWrite` writes the compact `if` program
   twice and runs it, producing `1`. Unsafe rewrites still fail validation.
 - [x] 7.11 **P1 · Enforce round-trip tests.**
-  (2026-12-25) — `TestProgramRoundTrip` and `TestFormatRoundTrip` compare
+  (2026-12-25, [#526](https://github.com/CWBudde/go-dws/pull/526)) — `TestProgramRoundTrip` and `TestFormatRoundTrip` compare
   the reparsed expressions, execution and second formatting in every style.
   CLI tests cover previews, trivia, recursive writes and rejected files.
 
