@@ -35,6 +35,30 @@ properties with class-side accessors. Instance fields and instance methods
 require a record instance. Named and default indexed properties retain their
 read/write behavior through inferred type values, including compound assignment.
 
+An assignment to a class variable takes effect immediately. In a class
+property getter, a nested call sees the change through the record type.
+If the getter later raises an exception or fails during an operation such
+as division, the handler still sees the completed assignment.
+
+```pascal
+var zero := 0;
+type TCounter = record
+   class var Count: Integer;
+   class function ReadValue: Integer;
+   begin
+      Count := 1;
+      Result := 10 div zero;
+   end;
+   class property Value: Integer read ReadValue;
+end;
+
+try
+   PrintLn(TCounter.Value);
+except
+   PrintLn(TCounter.Count);  // 1
+end;
+```
+
 ## Method calls and defaults
 
 Native instance and class methods accept omitted default parameters, including

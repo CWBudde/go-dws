@@ -77,7 +77,9 @@ func WithDWScriptCompatibility(enabled bool) Option {
 	}
 }
 
-// WithTypeCheck enables or disables type checking.
+// WithTypeCheck enables or disables semantic type checking. Compile still
+// resolves unit imports and specializes generic types in either mode.
+// A missing unit therefore fails compilation even with type checking off.
 //
 // Example:
 //

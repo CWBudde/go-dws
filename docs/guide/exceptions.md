@@ -642,54 +642,21 @@ end;
 
 ## Implementation Notes
 
-### Current Status (go-dws)
+The AST evaluator tracks a returned runtime error separately from a pending
+script exception. Either stops the current block. A protected statement
+turns a returned error into a catchable exception if there is no exception
+already pending. An explicit `raise` keeps its original exception object.
 
-**Implemented**:
-- ✅ Lexer tokens: `TRY`, `EXCEPT`, `FINALLY`, `RAISE`, `ON`
+During cleanup the evaluator temporarily saves the pending exception and
+control transfer so a nested call cannot consume them. Successful cleanup
+restores the saved state. A cleanup failure supersedes it. The innermost
+loop handles `break` and `continue`, and the called routine handles its
+own `exit`. See [statement outcomes](control-flow.md#statement-outcomes)
+for the order of evaluation and a runnable example.
 
-**NOT Implemented**:
-- ❌ Parser support for try/except/finally statements
-- ❌ AST nodes for exception handling structures
-- ❌ Semantic analysis for exception types
-- ❌ Interpreter execution of exception handling
-- ❌ Stack unwinding mechanism
-- ❌ Exception class hierarchy
-- ❌ ExceptObject global variable
-
-### Implementation Strategy
-
-**Phase 1: AST Nodes** (Stage 8)
-- `TryStmt` node with `Try`, `Except`, `Finally` blocks
-- `RaiseStmt` node with optional expression
-- `ExceptHandler` node for `on E: Type do` clauses
-
-**Phase 2: Parser** (Stage 8)
-- Parse `try...except...end`
-- Parse `try...finally...end`
-- Parse `try...except...finally...end`
-- Parse `on E: Type do` handlers
-- Parse `else` catch-all
-- Parse `raise` with/without expression
-
-**Phase 3: Semantic Analysis** (Stage 8)
-- Validate exception types inherit from Exception
-- Validate `raise;` only in except blocks
-- Validate exception handler types are valid classes
-- Validate control flow in finally blocks
-
-**Phase 4: Interpreter** (Stage 8)
-- Implement exception objects and propagation
-- Implement stack unwinding
-- Implement exception matching (most specific first)
-- Implement `ExceptObject` global variable
-- Implement finally block guarantee
-- Integrate with existing control flow (Exit, Break, Continue)
-
-**Phase 5: Standard Exceptions** (Stage 8)
-- Define Exception base class
-- Implement EConvertError, ERangeError, EDivByZero
-- Implement EAssertionFailed
-- Add exception raising to runtime operations (div by zero, array bounds, etc.)
+Unhandled failures reach the public Go API through the engine, which
+reports a [runtime error](../../pkg/dwscript/dwscript.go). Script handlers
+run inside the evaluator before that boundary.
 
 ## Test Files Reference
 
@@ -1607,7 +1574,9 @@ These algorithms ensure correct, predictable exception handling behavior that ma
 
 ### Overview
 
-This section maps DWScript exception types and mechanisms to Go implementation patterns for go-dws.
+The following pseudocode records the original design proposal. Its Go
+types and method signatures are illustrative. See [implementation notes](#implementation-notes)
+for the current evaluator and engine boundary.
 
 ### Exception Type Mapping
 
@@ -1904,13 +1873,10 @@ func (i *Interpreter) ExecuteTryExceptFinally(stmt *TryStmt) error {
 
 ### Stack Unwinding
 
-Exception propagation uses Go's natural error return mechanism:
-
-1. When exception raised: return `*ScriptException` error
-2. Each stack frame checks for error and returns it (unwinding)
-3. `try...except` catches error if handler matches
-4. `try...finally` executes finally block then re-returns error
-5. Unhandled exceptions bubble to top-level interpreter
+The proposal passes a `*ScriptException` between Go stack frames.
+The evaluator instead holds the active exception in `ExecutionContext`.
+It runs the innermost matching handler and any enclosing cleanup blocks
+before the engine reports an unhandled failure to its caller.
 
 ### ExceptObject Implementation
 
@@ -2033,4 +1999,4 @@ DWScript exception handling provides:
 
 The syntax closely follows Delphi/Object Pascal conventions with full support for structured exception handling patterns.
 
-**Go Implementation**: Exception objects are `ClassInstance` values, exceptions propagate via Go errors, and script/host errors are cleanly separated via the `EHost` wrapper pattern.
+A script can catch a registered Go function's error as [`EHost`](ffi.md). The engine reports unhandled script exceptions to the Go caller.

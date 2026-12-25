@@ -1,7 +1,10 @@
 package runtime
 
 import (
+	"slices"
 	"strings"
+
+	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
 // ============================================================================
@@ -229,29 +232,123 @@ func IsFalsy(v Value) bool {
 // Value Comparison Utilities
 // ============================================================================
 
-// Equal compares two values for equality.
-// Uses ComparableValue interface if available, falls back to type-specific comparison.
+// IsNullish checks if a value represents a null/unassigned/nil state.
+func IsNullish(val Value) bool {
+	if val == nil {
+		return true
+	}
+	switch KindOf(val) {
+	case KindNil, KindNull, KindUnassigned:
+		return true
+	default:
+		return false
+	}
+}
+
+// Equal applies DWScript equality after overload resolution. A Variant or
+// JSON operand enables scalar conversions while preserving object identity.
 func Equal(left, right Value) (bool, error) {
-	// Handle nil cases
-	if left == nil && right == nil {
-		return true, nil
+	if KindOf(left) == KindVariant || KindOf(right) == KindVariant ||
+		KindOf(left) == KindJSON || KindOf(right) == KindJSON {
+		return variantEqual(left, right)
 	}
-	if left == nil || right == nil {
-		return false, nil
-	}
+	return equalUnwrapped(left, right)
+}
 
-	// Try using ComparableValue interface
-	if lComp, ok := left.(ComparableValue); ok {
-		return lComp.Equals(right)
+// comparisonReference strips views that leave the object identity unchanged.
+func comparisonReference(v Value) Value {
+	if cast, ok := v.(interface{ GetWrappedValue() Value }); ok {
+		v = cast.GetWrappedValue()
 	}
+	if view, ok := v.(interface{ GetUnderlyingObjectValue() Value }); ok {
+		v = view.GetUnderlyingObjectValue()
+	}
+	return v
+}
 
-	// Fall back to simple type check
+func equalUnwrapped(left, right Value) (bool, error) {
+	left, right = comparisonReference(left), comparisonReference(right)
+	if IsNullish(left) || IsNullish(right) {
+		return nullishEqual(left, right), nil
+	}
+	if value, ok := left.(ComparableValue); ok {
+		return value.Equals(right)
+	}
 	if !SameValueType(left, right) {
 		return false, nil
 	}
-
-	// String comparison
+	if KindOf(left) == KindClass {
+		l, lok := left.(interface{ GetClassInfo() IClassInfo })
+		r, rok := right.(interface{ GetClassInfo() IClassInfo })
+		return lok && rok && l.GetClassInfo() == r.GetClassInfo(), nil
+	}
+	switch l := left.(type) {
+	case *ArrayValue:
+		r, ok := right.(*ArrayValue)
+		return ok && arraysEqual(l, r), nil
+	case *FunctionPointerValue:
+		r, ok := right.(*FunctionPointerValue)
+		return ok && functionPointersEqual(l, r), nil
+	case *RecordValue:
+		r, ok := right.(*RecordValue)
+		return ok && recordFieldsEqual(l, r), nil
+	}
 	return left.String() == right.String(), nil
+}
+
+func nullishEqual(left, right Value) bool {
+	// A default procedural variable holds an empty pointer wrapper.
+	if ptr, ok := right.(*FunctionPointerValue); ok && IsNil(left) {
+		return ptr.IsNil()
+	}
+	if ptr, ok := left.(*FunctionPointerValue); ok && IsNil(right) {
+		return ptr.IsNil()
+	}
+	return IsNullish(left) && IsNullish(right)
+}
+
+func functionPointersEqual(left, right *FunctionPointerValue) bool {
+	if left == right {
+		return true
+	}
+	if left.IsNil() || right.IsNil() {
+		return left.IsNil() && right.IsNil()
+	}
+	if left.Callable != nil || right.Callable != nil {
+		return left.Callable == right.Callable && ValuesEqual(left.SelfObject, right.SelfObject)
+	}
+	if left.Function != nil || right.Function != nil {
+		return left.Function == right.Function && ValuesEqual(left.SelfObject, right.SelfObject)
+	}
+	if left.IntrinsicMember != "" || right.IntrinsicMember != "" {
+		return ident.Equal(left.IntrinsicMember, right.IntrinsicMember) && ValuesEqual(left.SelfObject, right.SelfObject)
+	}
+	return left.BuiltinName != "" && ident.Equal(left.BuiltinName, right.BuiltinName)
+}
+
+// Dynamic arrays retain reference identity. Static arrays are copied by
+// value, including when stored as associative-array keys.
+func arraysEqual(left, right *ArrayValue) bool {
+	if left == right {
+		return true
+	}
+	if left.ArrayType == nil || left.ArrayType.IsDynamic() ||
+		right.ArrayType == nil || right.ArrayType.IsDynamic() {
+		return false
+	}
+	return slices.EqualFunc(left.Elements, right.Elements, ValuesEqual)
+}
+
+func recordFieldsEqual(left, right *RecordValue) bool {
+	if len(left.Fields) != len(right.Fields) {
+		return false
+	}
+	for name, field := range left.Fields {
+		if other, ok := right.Fields[name]; !ok || !ValuesEqual(field, other) {
+			return false
+		}
+	}
+	return true
 }
 
 // NotEqual is the inverse of Equal.
