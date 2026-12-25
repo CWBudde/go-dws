@@ -2248,6 +2248,41 @@ and seven Go examples passed on Go 1.26.8. The phase and full race tests,
 lint and vet passed. Both fixture runners retained the same failing names
 and 1,793 of 1,795 scored passes in scope.
 
+## 2026-12-25 — WASM filesystem lifetime (PLAN 9.2)
+
+In `TestEngine_DefaultWASMFileSystem`, writing `sample.txt` worked, but
+the next `Engine.FS()` returned an empty filesystem. Both attempts to read
+the file in a script failed at line 1, column 9. `dwscript.New` now selects
+the platform once after applying host options. The interpreter uses it on
+every run. A second Go engine can run the same program and read different
+contents at the same path without changing the first engine's file.
+
+The JavaScript bridge already supplies an explicit platform.
+`build/wasm/smoke-fs.mjs` now uses one reader before and after each
+filesystem change. Rejected replacements leave the active filesystem
+intact, and `setFileSystem(null)` restores the original virtual file.
+Five focused Go-on-WASM runs, the WASM unit tests, both Node smoke
+suites and native race tests passed. Fixture failures were unchanged.
+
+## 2026-12-25 — Releasing compiled programs (PLAN 9.3)
+
+Each successful `compile` used to keep a program in the instance registry
+until disposal. The new `release(program)` returns `null` after removing
+the original handle. The Go bridge shares one ownership check between
+`run` and `release`. It reads the ID only once, so a getter that returns a
+different ID on the next read cannot cause a different program to be removed.
+
+In `TestReleaseProgram`, 32 cycles each returned the registry to one
+entry and left its output intact. Both methods return `ProgramError`
+for a released handle. Disposal clears the remaining program and function
+references. The Node smoke suite also checks foreign, copied and tampered
+handles against filesystem writes and output callbacks. A strict TypeScript
+test checks the return type and rejects missing handles and bare IDs.
+
+The playground releases its compile-only result immediately because
+Run Code evaluates the current source. Testing the npm entry points
+exposed the separate ES module initialization failure recorded as 9.7.
+
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 
 The [unit job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)
@@ -2567,6 +2602,29 @@ and cleaned up. A malformed test-selection regex exited inside Go's test
 runner and needed manual cleanup. The four array execution cases skipped
 for missing expected output. Both findings are tracked separately.
 The full race suite passed and fixture failure lists stayed unchanged.
+
+## 2026-12-25 — Comparing Go and CLI behavior (PLAN 10.8)
+
+`TestOperationEquivalence` runs the [shared cases](../../internal/testutil/equivalence/cases.go)
+through both the Go API and CLI. They cover global and method calls,
+direct and boxed storage, script and unit bindings, raw and escaped NUL,
+partial output and filesystem writes before success and failure.
+Each API program runs twice. Each CLI case has two compile-only probes
+and two ordinary runs in separate processes. Seeding the file before
+every operation exposes unintended writes during compilation and
+missed writes on a second run.
+
+The CLI uses `Syntax Error` for both frontend phases. Comparing checked
+and unchecked compilation distinguishes them for these cases. Go reports
+the stage explicitly. Runtime errors use different prefixes, so the tests
+check each spelling with the same message and position. The
+[guide](../guide/error-messages.md#comparing-go-api-and-cli-results)
+records flag, capture and host differences.
+
+All 13 cases passed on both paths. A temporary Go overlay deliberately
+changed five expectations covering output, phase, success and file
+contents. Both paths rejected all five. PLAN 1.4 tracks reuse by
+the backend runner, separately from upstream compatibility scores.
 
 ## 2026-12-24 — Interpreter fixture identities (PLAN 10.2)
 
