@@ -4,6 +4,17 @@ import "testing"
 
 func TestLower_Ordinals(t *testing.T) {
 	for _, tc := range []struct{ name, source, want string }{
+		{"wide range at negative lower bound", `
+			var a: array[-2..-1] of Integer := [4294967296..4294967297];
+			PrintLn(a[-2]);
+			PrintLn(a[-1]);
+		`, "4294967296\n4294967297\n"},
+		{"enum range and built-in ordinal", `
+			type E = (red=3, green, blue);
+			var a: array of E := [red..blue];
+			for var x in a do Print(x.Value);
+			Print(DateTimeZone.UTC);
+		`, "3452"},
 		{"static bounds", "type E=enum(High,Low,last=8); Print(E.Low,E.Low(),E.High,E.High());", "1008"},
 		{"member lookup", "type E=enum(red=1,blue=3,other=3); Print(E.ByName('e.blUE'),E.ByName('OTHER'),E.ByName('x'));", "330"},
 		{"enum reflection returns integers", "type E=enum(red=1,blue=3); Print(E.ByName('blue')+1,E.High()+2,E.Low()-1);", "450"},

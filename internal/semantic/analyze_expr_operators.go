@@ -94,18 +94,6 @@ func (a *Analyzer) instanceMethodReadType(id *ast.Identifier, method *types.Func
 
 //nolint:gocyclo // Existing identifier lookup chain preserves lexical and member precedence.
 func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier, expected types.Type) types.Type {
-	// Handle built-in type names as type meta-values (e.g., High(Integer), Low(Boolean))
-	switch identifier.Value {
-	case "Integer":
-		return types.INTEGER
-	case "Float":
-		return types.FLOAT
-	case "Boolean":
-		return types.BOOLEAN
-	case "String":
-		return types.STRING
-	}
-
 	// Handle built-in ExceptObject variable (holds current exception or nil)
 	if identifier.Value == "ExceptObject" {
 		if exceptionClass := a.getClassType("Exception"); exceptionClass != nil {
@@ -136,6 +124,8 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 		return types.NewClassOfType(a.currentClass)
 	}
 
+	// A local value can shadow a type name even when it uses the canonical
+	// spelling. Resolve built-in types with the other types after lookup.
 	sym, ok := a.symbols.Resolve(identifier.Value)
 	// The built-in JSON class is also in the type registry. When an
 	// implicit Self member shadows it, continue to member lookup below.

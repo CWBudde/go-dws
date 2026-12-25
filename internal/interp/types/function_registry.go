@@ -502,7 +502,7 @@ func parametersMatchFn(params1, params2 []*ast.Parameter) bool {
 	for i := range params1 {
 		// Compare parameter types
 		if params1[i].Type != nil && params2[i].Type != nil {
-			if params1[i].Type.String() != params2[i].Type.String() {
+			if !ident.Equal(params1[i].Type.String(), params2[i].Type.String()) {
 				return false
 			}
 		} else if params1[i].Type != params2[i].Type {

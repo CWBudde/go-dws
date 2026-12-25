@@ -28,7 +28,7 @@ func (p *program) enumType(t *types.EnumType) ir.Type {
 	}
 	d := ir.TypeDef{Kind: ir.EnumType, Name: t.Name}
 	for _, name := range t.OrderedNames {
-		d.Members = append(d.Members, ir.EnumMember{Name: name, Ordinal: int64(t.Values[name])})
+		d.Members = append(d.Members, ir.EnumMember{Name: name, Ordinal: irOrdinal(t.Values[name])})
 	}
 	id := p.module.AddType(d)
 	p.enums[t] = id
