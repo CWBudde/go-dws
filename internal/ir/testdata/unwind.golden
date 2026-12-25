@@ -1,0 +1,21 @@
+builtin f0 "work"() -> void
+func f1 "guard"(%0 "resource": string) -> void {
+  region r0 catch handler b4
+  region r1 finally handler b3 parent r0
+  b0 "entry":
+    retain %0
+    jump b1
+  b1 "try" in r1:
+    call f0()
+    jump b2
+  b2 "normal" in r0:
+    release %0
+    return
+  b3 "cleanup" in r0:
+    %1: exception = exception
+    release %0
+    throw %1
+  b4 "except":
+    %2: exception = exception
+    return
+}

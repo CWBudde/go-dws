@@ -38,9 +38,11 @@ evaluator bug, pin the intended result first and use the corrected behavior for 
     evaluator runtime structures.
   - How backends relate to the [bytecode VM](docs/decisions/bytecode-vm.md), which stays
     experimental and is not a backend base.
-- [ ] 1.2 IR package in SSA form: type system, instructions, basic blocks and control-flow graph
-  with phi nodes, exception regions, builder API, verifier (types, dominance, phi operands),
-  human-readable dump. Golden tests for dumps.
+- [x] 1.2 Shared SSA graph, builder, verifier and dump.
+  (2026-12-25, [#549](https://github.com/CWBudde/go-dws/pull/549)) — [`internal/ir`](internal/ir/) checks typed instructions, ownership,
+  normal and exceptional control flow, dominance and phi inputs. Five golden
+  dumps cover branches, loops, cleanup, calls, storage and literals. See
+  [building and checking SSA](docs/decisions/compiler-backends.md#building-and-checking-ssa).
 - [ ] 1.3 Lower the analyzed AST to the IR for the execution suites, starting with SimpleScripts.
   The verifier must accept every lowered fixture; track which constructs are not lowered yet.
   - Store the analyzer's overload selection per call in `SemanticInfo` before lowering
