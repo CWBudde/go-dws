@@ -27,6 +27,11 @@ func TestHostInputExpression(t *testing.T) {
 		{"function arguments", pair + "PrintLn(Pair(ReadLine(), ReadLine()));", "", failed, 1, 1},
 		{"array", "var a := [ReadLine(), ReadLine()]; PrintLn(a.Length);", "", failed, 1, 1},
 		{"wrapper", wrapper + "PrintLn(GetLine(), GetLine());", "", failed + "\n [line: 1, column: 68]", 1, 1},
+		{"map", "PrintLn(['x', 'y'].Map(lambda (s: String) => s + ReadLine()).Join(','));", "xA,yB\n", "", 0, 2},
+		{"map failure", "PrintLn(['x', 'y'].Map(lambda (s: String) => s + ReadLine()).Join(','));", "", failed, 1, 1},
+		{"map handler", `
+			try PrintLn(['x', 'y'].Map(lambda (s: String) => s + ReadLine()).Join(','));
+			except on E: EHost do PrintLn(E.Message); end;`, "input failed\n", "", 1, 1},
 		{"local handler", `
 			function GetLine: String;
 			begin

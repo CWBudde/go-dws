@@ -2375,8 +2375,8 @@ a type mismatch. A routine's local handler could also miss the exception
 because host calls used the top-level context. The adapter now binds
 to the current frame and the evaluator unwinds a failed expression.
 `TestHostInputExpression` covers first-failure behavior
-in binary expressions, argument lists, array literals, nested routines,
-handlers, contracts and cleanup. The control-flow change in
+in binary expressions, argument lists, array literals, `Map` callbacks,
+nested routines, handlers, contracts and cleanup. The control-flow change in
 [#517](https://github.com/CWBudde/go-dws/pull/517) is also needed for
 handlers that recover from a failed `Exit(ReadLine())`. Both local and
 caller-side handlers passed against the combined changes on Node 22
