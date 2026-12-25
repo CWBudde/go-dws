@@ -443,7 +443,7 @@ Node integration suite from 10.7 against that binary using the matching Go runti
   before the first `Sleep`. Coordinate with 8.10 on clock injection and keep
   normal CLI time, upstream scripts, expectations and thresholds intact.
 - [x] 10.14 **P2 · Restore 32-bit test builds.**
-  (2026-12-25) — Both packages build. Constant folding and the focused
+  (2026-12-25, [#542](https://github.com/CWBudde/go-dws/pull/542)) — Both packages build. Constant folding and the focused
   execution checks pass on both architectures. See 10.16–10.19 for separate
   interpreter failures. To compare the full suites run
   `GOARCH=386 CGO_ENABLED=0 go test ./internal/semantic ./internal/interp`
