@@ -540,7 +540,7 @@ func (e *Evaluator) evalBooleanBinaryOp(op string, left, right Value, node ast.N
 
 // evalEnumBinaryOp evaluates binary operations on enum values.
 // Enums support comparison operations (=, <>, <, >, <=, >=) and bitwise operations (and, or, xor).
-// Enums are compared by their ordinal values.
+// Equality requires the same declaration. Ordering uses ordinal values.
 func (e *Evaluator) evalEnumBinaryOp(op string, left, right Value, node ast.Node) Value {
 	// Safe type assertions with error handling
 	leftEnum, ok := left.(*runtime.EnumValue)
@@ -557,10 +557,8 @@ func (e *Evaluator) evalEnumBinaryOp(op string, left, right Value, node ast.Node
 
 	switch op {
 	// Comparison operators
-	case "=":
-		return &runtime.BooleanValue{Value: leftVal == rightVal}
-	case "<>":
-		return &runtime.BooleanValue{Value: leftVal != rightVal}
+	case "=", "<>":
+		return &runtime.BooleanValue{Value: runtime.ValuesEqual(leftEnum, rightEnum) == (op == "=")}
 	case "<":
 		return &runtime.BooleanValue{Value: leftVal < rightVal}
 	case ">":
@@ -603,184 +601,23 @@ func (e *Evaluator) evalEnumBinaryOp(op string, left, right Value, node ast.Node
 // Complex Type Comparisons
 // ============================================================================
 
-// isEmptyVariantKind reports whether a value kind represents an empty Variant
-// (Unassigned or Null), which compares by emptiness rather than by payload.
-func isEmptyVariantKind(kind runtime.ValueKind) bool {
-	return kind == runtime.KindUnassigned || kind == runtime.KindNull
-}
-
 // evalEqualityComparison handles = and <> operators for complex types.
-// Supports: nil, objects, interfaces, classes, RTTI, sets, arrays, records.
+// Supports nil, objects, interfaces, classes, RTTI and records.
 func (e *Evaluator) evalEqualityComparison(op string, left, right Value, node ast.Node) Value {
 	// Check type names to identify complex types
 	leftType := runtime.KindOf(left)
 	rightType := runtime.KindOf(right)
 
-	// Unassigned, Null and nil are all empty Variant representations and
-	// compare equal to one another, matching evalVariantBinaryOp. Without this
-	// the answer would depend on whether the operand happened to be wrapped in
-	// a Variant (e.g. the raw Unassigned returned by a missing ReadGlobalVar).
-	if isNullish(left) && isNullish(right) {
-		return &runtime.BooleanValue{Value: op == "="}
+	switch {
+	case runtime.IsNullish(left) || runtime.IsNullish(right),
+		leftType == runtime.KindClass || rightType == runtime.KindClass,
+		leftType == runtime.KindRTTITypeInfo && rightType == runtime.KindRTTITypeInfo,
+		leftType == runtime.KindRecord && rightType == runtime.KindRecord,
+		(leftType == runtime.KindObject || leftType == runtime.KindInterface) &&
+			(rightType == runtime.KindObject || rightType == runtime.KindInterface):
+		return &runtime.BooleanValue{Value: runtime.ValuesEqual(left, right) == (op == "=")}
 	}
-
-	// Handle nil comparisons
-	if leftType == runtime.KindNil || rightType == runtime.KindNil {
-		// Both nil
-		if leftType == runtime.KindNil && rightType == runtime.KindNil {
-			if op == "=" {
-				return &runtime.BooleanValue{Value: true}
-			}
-			return &runtime.BooleanValue{Value: false}
-		}
-
-		// One is nil, one is not - handle interface special case
-		if leftType == runtime.KindInterface || rightType == runtime.KindInterface {
-			// Check if interface wraps nil object
-			var intfIsNil bool
-			if leftType == runtime.KindInterface {
-				// Interface on left, nil on right
-				// Check if underlying Object is nil (not string representation)
-				if intfVal, ok := left.(InterfaceInstanceValue); ok {
-					intfIsNil = intfVal.GetUnderlyingObjectValue() == nil
-				} else {
-					intfIsNil = false
-				}
-			} else {
-				// Nil on left, interface on right
-				if intfVal, ok := right.(InterfaceInstanceValue); ok {
-					intfIsNil = intfVal.GetUnderlyingObjectValue() == nil
-				} else {
-					intfIsNil = false
-				}
-			}
-			if op == "=" {
-				return &runtime.BooleanValue{Value: intfIsNil}
-			}
-			return &runtime.BooleanValue{Value: !intfIsNil}
-		}
-
-		// Standard nil comparison (one nil, one not)
-		if op == "=" {
-			return &runtime.BooleanValue{Value: false}
-		}
-		return &runtime.BooleanValue{Value: true}
-	}
-
-	// Handle empty-Variant comparisons. DWScript compares Unassigned and Null
-	// variants by their emptiness, so `Unassigned = Unassigned` is True and an
-	// empty variant never equals a value-carrying one. Without this, comparing
-	// two absent globals (CompareExchangeGlobalVar's result) is a type error.
-	if isEmptyVariantKind(leftType) || isEmptyVariantKind(rightType) {
-		// Both-empty is already handled by the nullish check above, so exactly
-		// one operand carries a value here and the two are never equal.
-		return &runtime.BooleanValue{Value: op == "<>"}
-	}
-
-	// Handle RTTITypeInfoValue comparisons (TypeOf results)
-	if leftType == runtime.KindRTTITypeInfo && rightType == runtime.KindRTTITypeInfo {
-		// Compare using string representation (contains TypeID)
-		result := left.String() == right.String()
-		if op == "=" {
-			return &runtime.BooleanValue{Value: result}
-		}
-		return &runtime.BooleanValue{Value: !result}
-	}
-
-	// Handle ClassValue (metaclass) comparisons
-	// Metaclass values carry their class identity independently of display names.
-	leftIsClass := leftType == runtime.KindClass
-	rightIsClass := rightType == runtime.KindClass
-
-	if leftIsClass || rightIsClass {
-		// Both are metaclass values - compare their referenced runtime classes.
-		if leftIsClass && rightIsClass {
-			leftClass, leftOK := left.(interface{ GetClassInfo() runtime.IClassInfo })
-			rightClass, rightOK := right.(interface{ GetClassInfo() runtime.IClassInfo })
-			result := leftOK && rightOK && leftClass.GetClassInfo() == rightClass.GetClassInfo()
-			if op == "=" {
-				return &runtime.BooleanValue{Value: result}
-			}
-			return &runtime.BooleanValue{Value: !result}
-		}
-		// One is ClassValue, one is nil - already handled above
-		if op == "=" {
-			return &runtime.BooleanValue{Value: false}
-		}
-		return &runtime.BooleanValue{Value: true}
-	}
-
-	// Mixed object/interface equality compares the represented object reference,
-	// just as two interface views of that object do. Semantic analysis restricts
-	// mixed operands to compatible declared types.
-	if equal, ok := mixedInterfaceIdentity(left, right); ok {
-		return &runtime.BooleanValue{Value: equal == (op == "=")}
-	}
-
-	// Handle InterfaceInstance comparisons
-	if leftType == runtime.KindInterface && rightType == runtime.KindInterface {
-		// Compare underlying objects by identity (pointer equality)
-		var result bool
-		leftIntf, leftOK := left.(InterfaceInstanceValue)
-		rightIntf, rightOK := right.(InterfaceInstanceValue)
-		if leftOK && rightOK {
-			// Both are interface instances - compare underlying object pointers
-			result = leftIntf.GetUnderlyingObjectValue() == rightIntf.GetUnderlyingObjectValue()
-		} else {
-			// Fallback to string comparison if type assertion fails
-			result = left.String() == right.String()
-		}
-		if op == "=" {
-			return &runtime.BooleanValue{Value: result}
-		}
-		return &runtime.BooleanValue{Value: !result}
-	}
-
-	// Handle object instance comparisons: DWScript compares object references
-	// by identity, so two distinct instances are never equal even when all
-	// fields match (see fixture oop_compare).
-	if leftObj, ok := left.(*runtime.ObjectInstance); ok {
-		if rightObj, ok := right.(*runtime.ObjectInstance); ok {
-			result := leftObj == rightObj
-			if op == "=" {
-				return &runtime.BooleanValue{Value: result}
-			}
-			return &runtime.BooleanValue{Value: !result}
-		}
-	}
-
-	// Record representation is explicit; names no longer distinguish records from other values.
-	leftIsRecord := leftType == runtime.KindRecord
-	rightIsRecord := rightType == runtime.KindRecord
-
-	if leftIsRecord && rightIsRecord {
-		// Use RecordsEqual helper (currently uses string comparison)
-		result := RecordsEqual(left, right)
-		if op == "=" {
-			return &runtime.BooleanValue{Value: result}
-		}
-		return &runtime.BooleanValue{Value: !result}
-	}
-
-	// Not a supported equality comparison type - this is an error
-	// (should have been caught by areEqualityCompatible, but safety check)
 	return e.newError(node, "type mismatch: %s %s %s", left.Type(), op, right.Type())
-}
-
-// mixedInterfaceIdentity handles object/interface pairs without changing the
-// separate interface/interface and object/object comparison paths.
-func mixedInterfaceIdentity(left, right Value) (bool, bool) {
-	if runtime.KindOf(left) == runtime.KindInterface {
-		left, right = right, left
-	}
-	if runtime.KindOf(left) != runtime.KindObject {
-		return false, false
-	}
-	iface, ok := right.(InterfaceInstanceValue)
-	if !ok {
-		return false, false
-	}
-	return left == iface.GetUnderlyingObjectValue(), true
 }
 
 // areEqualityCompatible checks if two values can be compared with = or <>
@@ -905,8 +742,6 @@ func (e *Evaluator) evalInOperator(value, container Value, node ast.Node, ctx *E
 
 	// Handle array membership
 	if arrVal, ok := container.(*runtime.ArrayValue); ok {
-		// Search for the value in the array using proper equality comparison
-		// Use ValuesEqual helper for comprehensive equality
 		for _, elem := range arrVal.Elements {
 			equal := e.membershipEqual(value, elem, node)
 			if isError(equal) {
@@ -1115,79 +950,30 @@ func (e *Evaluator) evalSetComparison(op string, left, right *runtime.SetValue) 
 //   - Raise runtime error if types are incompatible
 //   - Special handling for uninitialized vs explicitly nullish variants
 func (e *Evaluator) evalVariantBinaryOp(op string, left, right Value, node ast.Node) Value {
-	// An uninitialized variant has Value == nil (detected via IsUninitialized).
-	// This is distinct from a VariantValue explicitly containing an UnassignedValue/NullValue/NilValue.
-	leftUnassignedVariant := false
-	rightUnassignedVariant := false
-
-	if wrapper, ok := left.(runtime.VariantWrapper); ok {
-		leftUnassignedVariant = wrapper.IsUninitialized()
-	}
-	if wrapper, ok := right.(runtime.VariantWrapper); ok {
-		rightUnassignedVariant = wrapper.IsUninitialized()
-	}
-
-	// Unwrap Variant values to get the actual runtime values
-	leftVal := unwrapVariant(left)
-	rightVal := unwrapVariant(right)
-	if isComparisonOperator(op) {
-		// The JSON connector exposes Undefined as an empty Variant, whose
-		// equality includes falsey scalar values (unlike explicit Null).
-		leftUnassignedVariant = leftUnassignedVariant || isUndefinedJSON(leftVal)
-		rightUnassignedVariant = rightUnassignedVariant || isUndefinedJSON(rightVal)
-		leftVal = jsonComparisonScalar(leftVal)
-		rightVal = jsonComparisonScalar(rightVal)
-	}
-
-	// Check for Null/Unassigned/Nil values (after unwrapping)
-	leftIsNullish := isNullish(leftVal)
-	rightIsNullish := isNullish(rightVal)
-
-	// For comparison operators
-	// Complex comparison semantics for Null/Unassigned variants:
-	// - Uninitialized variant (VariantValue with Value==nil): equals falsey values (0, false, '', etc.)
-	//   and also equals other nullish values (Unassigned, Null, Nil).
-	// - Explicit Unassigned/Null/Nil value: only equals other nullish values (Unassigned, Null, Nil),
-	//   does NOT equal falsey values.
 	if op == "=" || op == "<>" {
-		// Case 1: Both are nullish (Null/nil/Unassigned) or unassigned variants -> equal
-		if (leftIsNullish || leftUnassignedVariant) && (rightIsNullish || rightUnassignedVariant) {
-			return &runtime.BooleanValue{Value: op == "="}
+		equal, err := runtime.Equal(left, right)
+		if err != nil {
+			return e.newError(node, "%s", err)
 		}
+		return &runtime.BooleanValue{Value: equal == (op == "=")}
+	}
 
-		// Case 2: One is an UNASSIGNED variant (not just nullish), check if other is falsey
-		// Only unassigned variants (not Null/nil) equal falsey values
-		if leftUnassignedVariant && !rightIsNullish {
-			result := IsFalsey(rightVal)
-			if op == "=" {
-				return &runtime.BooleanValue{Value: result}
-			}
-			return &runtime.BooleanValue{Value: !result}
-		}
-		if rightUnassignedVariant && !leftIsNullish {
-			result := IsFalsey(leftVal)
-			if op == "=" {
-				return &runtime.BooleanValue{Value: result}
-			}
-			return &runtime.BooleanValue{Value: !result}
-		}
-
-		// Case 3: One is nullish (but not unassigned variant), the other is not -> not equal
-		if leftIsNullish || rightIsNullish {
-			return &runtime.BooleanValue{Value: op == "<>"}
-		}
+	leftVal, rightVal := unwrapVariant(left), unwrapVariant(right)
+	if isComparisonOperator(op) {
+		leftVal = runtime.JSONComparisonScalar(leftVal)
+		rightVal = runtime.JSONComparisonScalar(rightVal)
 	}
 
 	// Error if either operand is nullish for non-comparison operators
-	if leftIsNullish {
+	if runtime.IsNullish(leftVal) {
 		return e.newError(node, "cannot perform operation on unassigned Variant")
 	}
-	if rightIsNullish {
+	if runtime.IsNullish(rightVal) {
 		return e.newError(node, "cannot perform operation on unassigned Variant")
 	}
 
 	if isComparisonOperator(op) {
-		if order, ordered, handled := compareVariantScalars(leftVal, rightVal); handled {
+		if order, ordered, handled := runtime.CompareVariantScalars(leftVal, rightVal); handled {
 			return comparisonResult(op, order, ordered)
 		}
 	}
@@ -1226,7 +1012,7 @@ func (e *Evaluator) evalVariantBinaryOp(op string, left, right Value, node ast.N
 		return e.evalFloatBinaryOp(op, leftVal, rightVal, node)
 
 	// For comparison operators, try comparing as strings
-	case op == "=" || op == "<>" || op == "<" || op == ">" || op == "<=" || op == ">=":
+	case isComparisonOperator(op):
 		// Convert both to strings and compare
 		leftStr := convertToString(leftVal)
 		rightStr := convertToString(rightVal)
@@ -1247,19 +1033,6 @@ func (e *Evaluator) evalVariantBinaryOp(op string, left, right Value, node ast.N
 	default:
 		return e.newError(node, "incompatible Variant types for operator %s: %s and %s",
 			op, leftVal.Type(), rightVal.Type())
-	}
-}
-
-// isNullish checks if a value represents a null/unassigned/nil state.
-func isNullish(val Value) bool {
-	if val == nil {
-		return true
-	}
-	switch runtime.KindOf(val) {
-	case runtime.KindNil, runtime.KindNull, runtime.KindUnassigned:
-		return true
-	default:
-		return false
 	}
 }
 

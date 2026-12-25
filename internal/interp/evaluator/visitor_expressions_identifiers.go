@@ -1,8 +1,6 @@
 package evaluator
 
 import (
-	"fmt"
-
 	"github.com/cwbudde/go-dws/internal/builtins"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
@@ -63,7 +61,7 @@ func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext)
 	if ident.Equal(node.Value, "ClassName") {
 		if self, hasSelf := ctx.Env().Get("Self"); !hasSelf || runtime.KindOf(self) != runtime.KindObject {
 			if _, classMeta, ok := currentClassMetaValue(ctx); ok {
-				return &runtime.StringValue{Value: classMeta.GetClassName()}
+				return classNameValue(classMeta.GetClassName())
 			}
 		}
 	}
@@ -205,7 +203,7 @@ func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext)
 			// Check for ClassName special identifier (case-insensitive)
 			if ident.Equal(node.Value, "ClassName") {
 				if objVal, ok := selfVal.(ObjectValue); ok {
-					return &runtime.StringValue{Value: objVal.ClassName()}
+					return classNameValue(objVal.ClassName())
 				}
 			}
 
@@ -264,7 +262,7 @@ func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext)
 	if _, classMetaVal, hasCurrentClass := currentClassMetaValue(ctx); hasCurrentClass {
 		// Check for ClassName identifier (case-insensitive)
 		if ident.Equal(node.Value, "ClassName") {
-			return &runtime.StringValue{Value: classMetaVal.GetClassName()}
+			return classNameValue(classMetaVal.GetClassName())
 		}
 
 		// Check for ClassType identifier (case-insensitive)
@@ -507,152 +505,6 @@ func (e *Evaluator) VisitEnumLiteral(node *ast.EnumLiteral, ctx *ExecutionContex
 	}
 
 	return e.newError(node, "enum value '%s' has invalid type", valueName)
-}
-
-// invokeParameterlessUserFunction invokes a parameterless user function.
-func (e *Evaluator) invokeParameterlessUserFunction(fn *ast.FunctionDecl, node ast.Node, ctx *ExecutionContext) Value {
-	unitName, _ := e.typeSystem.NodeUnit(fn)
-	previousUnit := ctx.CurrentUnit()
-	ctx.SetCurrentUnit(unitName)
-	defer ctx.SetCurrentUnit(previousUnit)
-
-	// 1. Create new enclosed environment (evaluator-native stack pattern)
-	ctx.PushEnvWithParent(ctx.UnitEnv(fn.Body))
-	defer ctx.PopEnv()
-
-	// 2. Check recursion depth
-	if ctx.GetCallStack().WillOverflow() {
-		return e.newError(node, "maximum recursion depth exceeded")
-	}
-
-	// 3. Push function name onto call stack for stack traces
-	funcName := fn.Name.Value
-	pos := callSitePos(node)
-	if err := ctx.GetCallStack().PushWithUnit(funcName, e.SourceFile(), &pos, unitName); err != nil {
-		return e.newError(node, "recursion depth exceeded calling '%s'", funcName)
-	}
-	defer ctx.GetCallStack().Pop()
-
-	// 4. Initialize Result variable
-	var resultValue Value
-	if fn.ReturnType != nil {
-		// Resolve the return type to a types.Type
-		returnType, err := e.ResolveTypeFromAnnotation(fn.ReturnType, ctx)
-		if err != nil {
-			return e.newError(node, "cannot resolve return type '%s': %v", fn.ReturnType.String(), err)
-		}
-
-		// Get proper zero value for the type (handles all types correctly)
-		resultValue = e.GetDefaultValue(returnType, ctx)
-
-		e.DefineVar(ctx, "Result", resultValue)
-
-		// Create function name alias to Result
-		// DWScript allows `MyFunc := value` as synonym for `Result := value`
-		// Implemented using ReferenceValue that points to Result variable
-		env := ctx.Env()
-		getter := func() (Value, error) {
-			val, ok := env.Get("Result")
-			if !ok {
-				return &runtime.NilValue{}, fmt.Errorf("Result variable not found")
-			}
-			return val.(Value), nil
-		}
-		setter := func(val Value) error {
-			env.Set("Result", val)
-			return nil
-		}
-		funcNameAlias := runtime.NewReferenceValue("Result", getter, setter)
-		e.DefineVar(ctx, funcName, funcNameAlias)
-	}
-
-	// 4. Check preconditions before function body, including inherited ones
-	contracts := e.contractChain(fn, ctx)
-	if preSources := preconditionSources(contracts, fn); len(preSources) > 0 {
-		if err := e.checkContractPreconditions(preSources, fn, ctx); err != nil {
-			return err
-		}
-		// If exception was raised during precondition checking, return early
-		if ctx.Exception() != nil {
-			return &runtime.NilValue{}
-		}
-	}
-
-	// 4b. Capture old values for postconditions, inherited ones included.
-	// This must be called BEFORE the function body executes
-	var oldValues map[string]Value
-	postSources := postconditionSources(contracts, fn)
-	if len(postSources) > 0 {
-		oldValues = e.captureOldValuesForSources(postSources, fn, ctx)
-		// Convert map[string]Value to map[string]interface{} for ExecutionContext
-		oldValuesInterface := make(map[string]interface{}, len(oldValues))
-		for k, v := range oldValues {
-			oldValuesInterface[k] = v
-		}
-		ctx.PushOldValues(oldValuesInterface)
-		defer ctx.PopOldValues()
-	}
-
-	// 5. Execute function body
-	if fn.Body == nil {
-		if fn.IsExternal {
-			return e.newError(node, "%s", externalSymbolMessage(funcName))
-		}
-		return e.newError(node, "function '%s' has no body", funcName)
-	}
-
-	e.Eval(fn.Body, ctx)
-
-	// 6. Handle exceptions during execution
-	if ctx.Exception() != nil {
-		return &runtime.NilValue{} // Exception active, return value doesn't matter
-	}
-
-	// 7. Handle exit statement (clear signal, don't propagate to caller)
-	if ctx.ControlFlow().IsExit() {
-		ctx.ControlFlow().Clear()
-	}
-
-	// 8. Extract return value
-	if fn.ReturnType != nil {
-		if val, ok := e.GetVar(ctx, "Result"); ok {
-			resultValue = val
-		} else {
-			resultValue = &runtime.NilValue{}
-		}
-
-		// Implicit conversion for return type
-		if runtime.KindOf(resultValue) != runtime.KindNil {
-			returnTypeName := fn.ReturnType
-			if converted, ok := e.TryImplicitConversionFromAnnotation(resultValue, returnTypeName, ctx); ok {
-				resultValue = converted
-			}
-		}
-	} else {
-		// Procedure - no return value
-		resultValue = &runtime.NilValue{}
-	}
-
-	// 9. Check postconditions after function body, derived before inherited.
-	// Old values are available via ctx.GetOldValue() during postcondition evaluation
-	if len(postSources) > 0 {
-		if err := e.checkContractPostconditions(postSources, fn, ctx); err != nil {
-			return err
-		}
-		// If exception was raised during postcondition checking, return early
-		if ctx.Exception() != nil {
-			return &runtime.NilValue{}
-		}
-	}
-
-	// 10. Clean up interface references
-	// This releases interface-held and object-held references, decrementing ref counts
-	// and calling destructors when reference count reaches zero.
-	// Note: Cleanup happens via defer in PushEnv/PopEnv, but for now we call explicitly
-	// before PopEnv to ensure cleanup happens even if function returns early.
-	e.cleanupInterfaceReferences(ctx.Env())
-
-	return resultValue
 }
 
 // allParametersHaveDefaults reports whether a function can be invoked with no
