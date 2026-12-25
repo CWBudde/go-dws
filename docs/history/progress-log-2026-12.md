@@ -2602,6 +2602,15 @@ probe calls per execution. An extended run checked 3,932,160 paths on
 12,288 generated graphs. Flat lists of 20,000 exit guards, shared hits
 and case arms stayed shallow after moving large arms below the branch.
 
+## Interface lifetime
+
+| PLAN | Completed on 2026-12-25 | Pull request |
+| --- | --- | --- |
+| 5.13 | Balance the lifetime of initialized interfaces | [#568](https://github.com/CWBudde/go-dws/pull/568) |
+| 5.14 | Release references when a routine raises | [#569](https://github.com/CWBudde/go-dws/pull/569) |
+| 5.15 | Keep a boxed interface alive through its final Variant owner | [#570](https://github.com/CWBudde/go-dws/pull/570) |
+| 5.16 | Keep captured variables alive after a scope exits | [#571](https://github.com/CWBudde/go-dws/pull/571) |
+
 ## 2026-12-25 — Escaping closures (PLAN 5.16)
 
 The evaluator now keeps the shared storage of a captured local, argument

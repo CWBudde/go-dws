@@ -167,25 +167,8 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
 
 ### Interface lifetime — ✅ DONE (2026-12-25)
 
-- [x] 5.13 **P1 · Balance the lifetime of initialized interfaces.**
-  (2026-12-25, [#568](https://github.com/CWBudde/go-dws/pull/568)) — Each binding owns one reference. Calls, casts, writable
-  aliases and aggregate stores keep objects alive through their last use.
-  Automatic and explicit destructors share the evaluator method scope.
-  Tests cover late host releases, cycles and reentrant writes. See the
-  [lifetime guide](docs/guide/interfaces-guide.md#interface-variables-and-lifetime).
-- [x] 5.14 **P1 · Release references when a routine raises.**
-  (2026-12-25, [#569](https://github.com/CWBudde/go-dws/pull/569)) — Owned locals, failed results and value arguments release
-  on every exit. The exception owns its object through cleanup. API and
-  CLI tests cover handler aliases, replacement errors, unit finalization
-  and recursion limits. Escaped captures are tracked in 5.16.
-- [x] 5.15 **P1 · Keep a boxed interface alive through its final Variant owner.**
-  (2026-12-25, [#570](https://github.com/CWBudde/go-dws/pull/570)) — [Variant owners](docs/guide/variant.md#holding-an-interface-in-a-variant)
-  release on clear, overwrite and scope exit. Repeated checked and unchecked
-  runs cover returns, exceptions, snapshots, aliases and failed conversions.
-- [x] 5.16 **P1 · Keep captured variables alive after a scope exits.**
-  (2026-12-25) — [Escaping callbacks](docs/guide/lambdas.md#keeping-a-variable-after-a-call)
-  share their live variables through the last release. Tests cover writes,
-  exception handlers, aliases, lazy evaluation, shadowing and cycles.
+[PR #571](https://github.com/CWBudde/go-dws/pull/571) closed 5.16. See the [history of 5.13–5.16](docs/history/progress-log-2026-12.md#interface-lifetime)
+and the [ownership rules](docs/decisions/refcounting-design.md).
 
 ### Bounds and data representation
 
