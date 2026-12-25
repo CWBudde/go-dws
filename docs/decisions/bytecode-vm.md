@@ -37,6 +37,16 @@ Verified on 2026-09-06 with `dwscript run --bytecode -e ...`:
 
 The compiler handles 18 of the 44 statement node types in `pkg/ast`; the evaluator's dispatch handles 35. Interfaces, virtual methods, external functions, and most of the OOP surface are absent.
 
+Additional compiler checks (2026-12-25, PLAN 7.16) reject two forms
+that previously produced incorrect bytecode. A bare named routine
+statement could load the procedure and discard it without calling it.
+The same applied to bare builtins, methods and routine variables; the
+last two are only recognized where type checking recorded a type.
+A direct call to a user routine inside another routine could use an
+index from the enclosing chunk's constant pool. These checks apply to
+the main source and imports. The VM, opcodes and artifact format are
+unchanged. Existing `.dwc` files bypass source checks.
+
 ## Performance
 
 There is no verified speedup. The "5 to 6 times faster" figure that older documents quoted came from a benchmark that re-bootstrapped the whole interpreter (`runner.New(nil)`) inside the interpreter-side loop, which manufactured the ratio. A fair comparison on the subset of programs the VM can run showed roughly 2.4x, and that excludes compile time. See `docs/history/CODEBASE_REVIEW_2026-07.md`, section 4.6.
@@ -52,7 +62,7 @@ dwscript run --bytecode script.dws              # execute via the VM
 dwscript run --bytecode --trace script.dws      # print the disassembly while running
 dwscript compile script.dws                     # write script.dwc
 dwscript compile script.dws -o out.dwc          # custom output path
-dwscript compile script.dws --disassemble       # show bytecode instead of writing
+dwscript compile script.dws --disassemble       # also show the bytecode
 dwscript compile script.dws --skip-type-check   # skip semantic analysis
 dwscript run script.dwc                         # run a precompiled file
 ```

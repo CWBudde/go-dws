@@ -295,9 +295,6 @@ func (e *Evaluator) executeRecordExpressionWrite(recVal *runtime.RecordValue, pr
 	if isError(result) {
 		return result
 	}
-
-	e.syncRecordMethodFields(recVal, ctx)
-	e.syncRecordMethodClassState(recVal, ctx)
 	return value
 }
 

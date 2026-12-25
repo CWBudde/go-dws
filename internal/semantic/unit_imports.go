@@ -48,6 +48,8 @@ func (a *Analyzer) hintRepeatedUse(ref *ast.Identifier, seen map[string]bool) {
 
 // unitExport retains public dependencies in uses order for namespace units.
 type unitExport struct {
+	// Bind constraints in the interface without making its imports public.
+	constraints       map[ast.GenericConstraint]types.Type
 	name              string
 	deprecatedMessage string
 	reexports         []*SymbolTable

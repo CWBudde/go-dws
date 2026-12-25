@@ -861,6 +861,14 @@ doubled apostrophe. The decoded value is `it's`. Use `Token.End()` for the
 source boundary. `Token.Length()` counts runes in the decoded value.
 `Engine.Parse` can still return a partial tree with a syntax error.
 
+For `new TOuter.TInner()`, the class name identifier spans
+`TOuter.TInner` (byte offsets 4 through 16, exclusive end 17).
+Use the **node** range to select the whole name. Individual tokens
+cover only their own spelling. If the class is unknown, the diagnostic
+still points to `TInner` at column 12. A type annotation such as `TÉ`
+occupies three UTF-8 bytes and two columns, including when a Go tool
+constructs the annotation without an explicit end position.
+
 The value of an expression include such as `{$I %LINE%}` does not appear in the
 source. Its slice is the whole directive, including both braces. The start offset
 is at the opening brace, while the start column is that of the directive name.
@@ -1348,7 +1356,98 @@ See `testdata/error_messages/README.md` for details.
 
 ## Command-Line Interface
 
+### Choosing a compilation mode
+
+Use `run --compile-only` to check a script without executing it. Use
+`Engine.Parse` when you need an AST even if the script has errors.
+For example, after `PrintLn(1); {$FATAL 'stop'}`, Parse returns the first
+statement and an error. Compile returns a nil program. The formatter
+refuses to print the truncated script.
+
+| Entry point | Main source and file includes | Units and type checks | Hints and result on success |
+|---|---|---|---|
+| Go `Engine.Parse` | String, no file includes | Parses `uses` without loading units or checking types | AST only |
+| Go `Engine.Compile` | String, no file includes | Checks units and registered host signatures. Set paths with `WithUnitSearchPaths` | Pedantic analysis, no hint list on success. Returns a reusable program for `Engine.Run` |
+| `run` | File or `-e`, accepts `--define` and `--include-dir` | Checks units and types | `--hints` defaults to `off`. Executes on the AST interpreter |
+| `run --compile-only` | Same as `run` with an anonymous main source. Diagnostics omit the main filename and `{$I %MAINFILE%}` expands to an empty string | Same as `run` | Prints all diagnostics at the selected hint level in plain format. Stops before execution |
+| `fmt` | Scans raw tokens and parses active source without expanding file includes | No unit loading or type checks | No hint report. Prints or writes formatted source |
+| `compile` | File, includes relative to the script, no extra defines | Checks units and types, then assembles units for bytecode | No hint report. Writes a `.dwc` file without executing it |
+| `run --bytecode` | Same as `run` | Same as `run`, then assembles units for bytecode | Same hints as `run`. Executes on the experimental VM |
+| `run file.dwc` | Loads saved bytecode directly | No source parsing, unit lookup or type checks | No compiler hints. Executes on the VM even if the source changed |
+
+All source modes predefine `DWSCRIPT`. Only source-based `run` modes
+accept additional symbols via repeated `--define`. File inputs to `run`
+resolve includes from the script directory unless you set `--include-dir`.
+Inline `run -e` needs that flag to expand file includes. Without a resolver,
+ordinary file includes contribute no statements. The formatter preserves
+their directives and rejects expression includes such as `{$I %LINE%}`.
+Before writing, it compares tokens and reparses the output.
+
+Use `-I` (`--include`) for **unit search paths** in `run` and `compile`.
+The CLI searches those directories in order, then the default paths.
+Without `-I`, a script file's directory comes first. Imported units
+resolve their own file includes relative to the unit file.
+
+Source compilation specializes generics before type checking. You can
+skip semantic checks with Go's `WithTypeCheck(false)`, `run --type-check=false`
+or `compile --skip-type-check`. Parsing and specialization still run.
+Go's `WithCompileMode(dwscript.CompileModeBytecode)` requests in-memory
+bytecode. In this mode `Engine.Compile` returns an error for any program
+with a `uses` clause, because only the CLI commands assemble imported
+units for bytecode.
+
+The CLI rejects `--compile-only` and `--test-envelope` with either
+`--bytecode` or a precompiled file. `run` recognizes precompiled files by
+the `.dwc` extension, so keep it when you choose a name with `compile -o`.
+`compile` has no `--diagnostics`, `--hints` or `--include-dir` flag and
+reports source errors in the pretty format.
+
 ### Error Display
+
+The experimental `dwscript compile` command uses the same frontend as
+`dwscript run`. Both decode the source file and resolve relative includes
+from the script directory by default. In the main script and its includes,
+a fatal directive, malformed literal or missing include stops compilation
+before any bytecode is written.
+An existing `.dwc` or explicit `-o` file stays untouched on these errors.
+`--skip-type-check` still checks the source for fatal diagnostics.
+
+For `PrintLn(1); {$FATAL 'stop'} PrintLn(2);`, both commands report
+`stop` at line 1, column 15. `run --compile-only` prints
+`Compile Error: stop [line: 1, column: 15]`. The Go method
+`Engine.Compile` returns a nil program and a compile error. It takes
+source text without a filename, so a top-level file include has no
+implicit directory. Imported units resolve includes relative to their
+own files.
+
+Importing a unit keeps type checking enabled for both `compile` and
+`run --bytecode`. For example, declaring `procedure P(x: Integer);` in a
+unit interface and implementing `procedure P(var x: Integer);` causes
+a parameter mode error at the implementation in the unit file.
+Use `compile --skip-type-check` or `run --bytecode --type-check=false`
+only when you intend to skip semantic checks. The bytecode commands still
+reject malformed constants in imported units.
+
+The [experimental VM](../decisions/bytecode-vm.md) supports a subset of
+the language. A valid script can therefore pass `run --compile-only` and
+still fail during bytecode generation. For example, a `for` loop in a
+unit can produce `unsupported statement type *ast.ForStatement`. Use the
+default `run` command to execute it with the AST interpreter.
+
+Two other limitations affect routine calls. A bare procedure
+statement such as `P;` or `PrintLn;` is a call in DWScript, but the
+experimental compiler cannot emit it safely. Write `P();` for an explicit
+top-level call. A direct call from one routine to another, such as `Q()` or
+`TRec.Q()` inside `P`, also requires the AST interpreter. Explicit
+recursion such as `P()` inside `P` uses an indirect call and is
+unaffected. Bytecode compilation reports
+these errors even when type checking is disabled. Neither command starts
+the program or replaces an output file on such a failure.
+
+Bare calls of methods (`o.Q;`) and of variables that hold a routine (`f;`)
+are only reported where type checking recorded a type. It records none
+inside a lambda with an inferred result. Unreported calls are skipped
+silently at run time.
 
 The CLI (`cmd/dwscript/cmd/run.go`) compiles through `internal/frontend` and presents its
 diagnostics in one of two styles, selected with `run --diagnostics=pretty|plain`:

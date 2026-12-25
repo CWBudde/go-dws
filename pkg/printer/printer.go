@@ -426,6 +426,8 @@ func (p *Printer) printDWScript(node ast.Node) {
 		p.printImplementsExpression(n)
 
 	// Other expressions
+	case *ast.AnonymousRecordExpression:
+		p.printAnonymousRecord(n)
 	case *ast.RecordLiteralExpression:
 		p.printRecordLiteral(n)
 	case *ast.LambdaExpression:
