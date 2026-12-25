@@ -606,12 +606,66 @@ the system build tools on Ubuntu 24.04. A developer with Go and Clang on
 `PATH` can run the same integration test from the repository root.
 
 ```sh
-CGO_ENABLED=0 go test -count=1 -tags=llvm -v ./internal/backend/llvm/toolchain
+CGO_ENABLED=0 go test -count=1 -tags=llvm -v ./internal/backend/llvm/...
 ```
 
 The test emits two modules, links them against one small test archive,
 then executes both outside the build directory. It verifies a signed
 integer larger than 2⁵³ in both directions and checks that a missing
 entry point produces a link diagnostic. Ordinary Go tests cover argument
-validation and cancellation without requiring Clang. PLAN 4.2 supplies
-the production runtime and 4.3 connects the compiler to the shared IR.
+validation and cancellation without requiring Clang.
+
+## Native runtime
+
+The compiler embeds [Go runtime sources](../../internal/backend/llvm/rt/)
+and the [C archive entry points](../../internal/backend/llvm/bridge/).
+`llvm.BuildRuntime` extracts them into a private module that uses the
+standard library. It disables workspace discovery so a script's directory
+cannot supply the runtime. Only the build requires Go and Clang.
+
+Each executable runs one program on a single thread. At startup it supplies
+the ABI version, type layouts, globals, routine signatures, virtual slots
+and a callback into its compiled functions. The runtime validates these
+declarations before allocating globals. Method lookup uses the signature
+and slot on the most derived class, then walks its parents. A class and its
+interface views share the same object and reference count.
+
+The [LLVM declarations](../../internal/backend/llvm/abi.go) use 32-bit
+indices and 64-bit words. Integers and floating-point values cross as raw
+bits. All other references use temporary handles into a table of Go roots.
+Zero is nil. A routine reserves a slot for each reference-valued definition
+and reuses it on each loop iteration. Phi inputs move together. On return
+the caller gets a fresh binding and the callee's slots are cleared. Native
+code may borrow an argument buffer for a synchronous callback only.
+
+Strings use UTF-16 code units, including unpaired surrogates. Records and
+static arrays copy by value. Dynamic arrays share storage and element
+addresses follow the current index through resizes. Go reclaims memory.
+Explicit retain and release operations separately govern DWScript
+destructors. The last release invokes the nearest destructor and releases
+owned fields even when it raises. The runtime keeps a pending exception
+until the compiled handler takes it. Rethrowing preserves the original
+object and position. An unhandled exception yields exit code 1 and a
+JSON diagnostic on standard error.
+
+An owning field or array element acquires and stores its replacement
+before releasing the old value. This lets a destructor resize the array,
+assign the same field again or raise an exception without leaving a stale
+write behind. An inline assignment publishes every leaf before calling
+any destructor. Each cleanup keeps the list of releases still due, even
+when a callback changes the underlying storage.
+
+The initial limits are 1,024 nested script calls, 1,024 levels of inline
+layout and 1,048,576 cells per array, instance or global storage area.
+Nested inline cells count toward the allocation limit. A native frame may
+use up to 1,048,576 temporary slots with an aggregate root limit of about
+four million. Programs raising an allocation or recursion error can catch
+it in script code. Invalid static layouts fail initialization.
+
+`TestNativeABI` compares the LLVM function types with every exported Go
+signature. `TestRuntimeLink` links two modules with the production archive.
+Both recover from an invalid index, raise and inspect a typed exception,
+then shrink an array of interfaces to invoke a compiled destructor. One
+rethrows the original bounds exception. The
+test checks stdout including a NUL and a supplementary character, exit
+status and the source location on stderr.

@@ -2314,6 +2314,29 @@ Go 1.26 with Clang 21 passed. Tests also cover canceled builds, missing
 entry points and incomplete LLVM blocks. CI now runs the integration test
 on Ubuntu 24.04 with Clang 18.
 
+## 2026-12-25 — Native runtime (PLAN 4.2)
+
+The compiler carries its own [runtime](../decisions/compiler-backends.md#native-runtime)
+and builds a reusable Go archive in an isolated module. Native code uses
+integer handles for Go references. Fixed slots bound the number of roots
+in a loop. Inline values copy on assignment and return. A dynamic array
+shares its cells and projects each address by index. The signature and
+slot together select virtual and interface methods.
+
+Regression tests cover UTF-16 indexing, live addresses, malformed layouts,
+object lifetimes, aliases through interfaces and cleanup during an unwind.
+Review found cases where a destructor could resize an array or change a
+nested field during assignment. The new value now takes ownership before
+callbacks run. Final releases preserve a list of the original owners.
+
+`TestRuntimeLink` exercised the production archive with Go 1.24 and
+Clang 18, then Go 1.26 and Clang 21. The probe handled an index fault,
+raised and inspected a typed exception and shrank an interface array.
+A compiled destructor printed a string containing a NUL and a supplementary
+character exactly once. The second executable rethrew the first exception
+and reported line 9, column 12 with exit code 1. The race run, stricter
+cgo pointer checks and interpreter compatibility checks passed.
+
 ## 2026-12-24 — Preserve formatter source text (PLAN 7.7)
 
 Before [PR #486](https://github.com/CWBudde/go-dws/pull/486), previews in
