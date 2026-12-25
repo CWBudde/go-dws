@@ -2662,6 +2662,14 @@ lowering diagnostic. Nine additional programs verify and structure,
 bringing the shared checked set to 998. JavaScript retains its 938/975
 matches with the upstream JS profile.
 
+The shared JavaScript and WebAssembly runtime compares native JSON
+containers by serialized text, preserving member order and integer
+precision. Previously, equal objects could compare unequal and ordering
+could terminate Node. A JSON string or array's `Length` member retains
+the JSON numeric kind (`VarType` 5). Plain string lengths still report 20.
+Regression tests compare both targets with the interpreter and check
+that a container remains usable after comparison.
+
 ## 2026-12-25 — JavaScript emitter and unit initialization (PLAN 2.1)
 
 The first Node regression lacked an emitter. Lowering rejected `uses`

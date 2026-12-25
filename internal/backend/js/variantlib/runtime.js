@@ -86,9 +86,12 @@ function $nativeContainer(value, names) {
 }
 
 function $lengthMember(x, key) {
-  if (typeof x === "string") return BigInt(Array.from(x).length);
-  if (Array.isArray(x)) return BigInt(x.length);
-  return $variantIndex(x, key);
+  const value = $scalar(x);
+  if (typeof value === "string" || Array.isArray(value)) {
+    const n = BigInt(typeof value === "string" ? Array.from(value).length : value.length);
+    return x !== value || $jsonKeys.has(x) ? {[$jsonLeaf]: n} : n;
+  }
+  return $variantIndex(value, key);
 }
 
 // Missing JSON fields and out-of-range elements read as Unassigned. Do not
@@ -201,9 +204,16 @@ function $variantBinary(op, line, column, a, b) {
 function $variantComparisonNumber(x) {
   return $strParseInt(x) ?? $strParseFloat(x) ?? NaN;
 }
+// Native JSON containers compare by their serialized text. Keep this
+// conversion local to comparisons so member access still sees the container.
+function $variantComparisonValue(x) {
+  if (x === $jsonNull) return null;
+  return $jsonKeys.has(x) ? $objectText(x) : x;
+}
+
 function $variantCompare(op, a, b) {
-  if (a === $jsonNull) a = null;
-  if (b === $jsonNull) b = null;
+  a = $variantComparisonValue(a);
+  b = $variantComparisonValue(b);
   if (op === "strict") {
     if ($variantNumeric(a) && $variantNumeric(b) && typeof a !== typeof b) return Number(a) === Number(b);
     return a === b;
