@@ -44,7 +44,7 @@ and the [backend design](docs/decisions/compiler-backends.md).
   Run `go run ./cmd/backend-report --target js --corpus --check`.
 - [ ] 2.3 Reach at least 90% in **each** of the 16 JavaScript folders.
   - [x] 2.3a **Lower and execute the feature set from Stage 11.3.**
-    (2026-12-25) — 938 of 975 match, up from 140. See the [per-folder
+    (2026-12-25, [#561](https://github.com/CWBudde/go-dws/pull/561)) — 938 of 975 match, up from 140. See the [per-folder
     scores and remaining cases](docs/decisions/compiler-backends.md#feature-coverage-for-plan-23).
     - [x] Lower typed array and record storage, indexing, fields and iteration.
       Preserve static bounds, dynamic aliases, value copies and writable references.
