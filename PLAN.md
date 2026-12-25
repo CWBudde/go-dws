@@ -179,7 +179,7 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
   CLI tests cover handler aliases, replacement errors, unit finalization
   and recursion limits. Escaped captures are tracked in 5.16.
 - [x] 5.15 **P1 · Keep a boxed interface alive through its final Variant owner.**
-  (2026-12-25) — [Variant owners](docs/guide/variant.md#holding-an-interface-in-a-variant)
+  (2026-12-25, [#570](https://github.com/CWBudde/go-dws/pull/570)) — [Variant owners](docs/guide/variant.md#holding-an-interface-in-a-variant)
   release on clear, overwrite and scope exit. Repeated checked and unchecked
   runs cover returns, exceptions, snapshots, aliases and failed conversions.
 - [ ] 5.16 **P1 · Keep captured variables alive after a scope exits.**
