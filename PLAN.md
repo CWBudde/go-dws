@@ -481,11 +481,9 @@ For each item run its named reproducer on Linux 386 and amd64 with
 `CGO_ENABLED=0`. Keep the same fixtures, expected output and pass floors.
 Compare remaining failures to the [10.14 results](docs/history/progress-log-2026-12.md#2026-12-25--integer-constant-width-plan-1014).
 
-- [ ] 10.16 **P0 · Bound substring slices before narrowing.** On 386,
-  `TestBuiltinSubStr_BasicUsage` and `TestBuiltinSubStr_InExpressions` panic
-  in `runeSliceFrom`. Cover omitted and extreme counts, full-width start
-  positions, Unicode and the other callers. Recover `Algorithms/factorize`
-  and `FunctionsString/substrings` without changing normal string results.
+- [x] 10.16 **P0 · Bound substring slices before narrowing.**
+  (2026-12-25, [#543](https://github.com/CWBudde/go-dws/pull/543)) — `TestSubstringBounds` checks the [string functions](docs/guide/builtins.md#substring-bounds)
+  on 386 and amd64. Both affected fixtures pass again.
 - [ ] 10.17 **P1 · Preserve wide loop operands and membership.** Resolve
   `TestForStepOverflow`, `SimpleScripts/for_step_overflow` and
   `SimpleScripts/in_integer_operator2`. Keep Integer bounds, step validation,
