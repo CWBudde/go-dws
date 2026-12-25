@@ -45,6 +45,98 @@ func TestExceptionBuiltin(t *testing.T) {
 	}
 }
 
+func TestExceptionBuiltinHandlers(t *testing.T) {
+	l := objectLayout()
+	l.Types[objBase].Name = "Exception"
+	l.Types[objChild].Name = "EScriptError"
+	l.Types[objLeaf].Name = "EScriptStackOverflow"
+	r, err := New(l, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Fail("bounds")
+	fault := r.Take()
+	r.Cast(r.NewObject(objBase), objOther, false)
+	cast := r.Take()
+	r.Raise(nil)
+	for _, tc := range []struct {
+		name        string
+		e           *Exception
+		fault, deep bool
+	}{
+		{"fault", fault, true, false},
+		{"raise nil", r.Take(), true, false},
+		{"failed cast", cast, false, false},
+		{"named base", r.NewException(TextOf("exCEPTion"), TextOf("named")), false, false},
+		{"named subclass", r.NewException(TextOf("eScriptStackOVERFLOW"), TextOf("named")), true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if !r.ExceptionIs(tc.e, objBase) || r.ExceptionIs(tc.e, objChild) != tc.fault || r.ExceptionIs(tc.e, objLeaf) != tc.deep {
+				t.Fatalf("wrong handler for %+v", tc.e)
+			}
+			for _, id := range []ID{0, objOther, objReader, objString, ID(len(r.Types))} {
+				if r.ExceptionIs(tc.e, id) {
+					t.Errorf("caught %+v as unrelated type %d", tc.e, id)
+				}
+			}
+		})
+	}
+	if r.ExceptionIs(nil, objBase) || r.ExceptionIs(&Exception{}, objBase) {
+		t.Fatal("missing exception matched")
+	}
+}
+
+func TestExceptionNominalIdentity(t *testing.T) {
+	l := objectLayout()
+	l.Types[objBase].Name = "Exception"
+	l.Types[objChild].Name = "ESame"
+	l.Types[objOther].Name = "ESame"
+	r, err := New(l, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A program can omit the concrete class for a built-in runtime fault.
+	r.Fail("bounds")
+	if !r.ExceptionIs(r.Take(), objBase) {
+		t.Fatal("root handler missed a fault with no concrete layout")
+	}
+	e := r.NewException(ClassRef(objOther), TextOf("unrelated class with the same name"))
+	if !r.ExceptionIs(e, objOther) || r.ExceptionIs(e, objChild) || r.ExceptionIs(e, objBase) {
+		t.Fatal("a name overrode nominal identity")
+	}
+}
+
+func TestExceptionBuiltinPerUnit(t *testing.T) {
+	// Each unit can contribute its own built-in class declarations. Resolve
+	// the named fault in both hierarchies, independent of declaration order.
+	l := baseLayout()
+	first := len(l.Types)
+	for range 2 {
+		base := ID(len(l.Types))
+		l.Types = append(l.Types,
+			Type{Kind: Class, Name: "Exception"},
+			Type{Kind: Class, Name: "EScriptError", Parent: base},
+			Type{Kind: Class, Name: "EScriptStackOverflow", Parent: base + 1},
+		)
+	}
+	r, err := New(l, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Fail("bounds")
+	fault := r.Take()
+	deep := r.NewException(TextOf("escriptstackoverflow"), TextOf("deep"))
+	for i := first; i < len(l.Types); i += 3 {
+		base := ID(i)
+		if !r.ExceptionIs(fault, base) || !r.ExceptionIs(fault, base+1) || r.ExceptionIs(fault, base+2) {
+			t.Errorf("incorrect bounds handler in hierarchy %d", base)
+		}
+		if !r.ExceptionIs(deep, base+1) || !r.ExceptionIs(deep, base+2) {
+			t.Errorf("missing nested handler in hierarchy %d", base)
+		}
+	}
+}
+
 func TestExceptionMessageUnits(t *testing.T) {
 	r := objectRuntime(t, nil)
 	msg, err := TextOf("😀").Unit(1)

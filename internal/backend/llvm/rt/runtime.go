@@ -1,6 +1,6 @@
 // Package rt implements the DWScript runtime linked into native executables.
-// It uses only the Go standard library. The compiler supplies immutable type
-// and method tables, and native functions implement all script control flow.
+// The compiler supplies immutable type and method tables. Native functions
+// implement all script control flow.
 package rt
 
 import "fmt"

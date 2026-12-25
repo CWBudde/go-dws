@@ -26,6 +26,7 @@ func nativeTestLayout() rt.Layout {
 		{Kind: rt.Class, Name: "Box", Fields: []rt.Field{{Type: 3}}, Interfaces: []rt.Implementation{{Type: 5}},
 			Methods: []rt.Method{{Signature: 3, Slot: 5, Target: 4}}, Destructor: 2},
 		{Kind: rt.Interface, Name: "IBox"}, {Kind: rt.ArrayKind, Elem: 5, Len: -1},
+		{Kind: rt.Class, Name: "Exception"}, {Kind: rt.Class, Name: "EScriptError", Parent: 7},
 	}, Functions: []rt.Function{
 		{}, {Name: "main", Return: 1}, {Name: "Destroy", Params: []rt.ID{4}, Return: 1},
 		{Name: "Get", Params: []rt.ID{5}, Return: 2, Abstract: true}, {Name: "Box.Get", Params: []rt.ID{4}, Return: 2},
@@ -94,6 +95,12 @@ func nativeProbe(t *testing.T, raise bool) *ir.Module {
 	b.NewCondBr(b.NewICmp(enum.IPredNE, call("DWSPending"), i(0)), caught, bad)
 	b = caught
 	ex := call("DWSTake", i(10))
+	// A bounds fault uses a named built-in class. Check both the exact
+	// handler and its ancestor through the actual archive ABI.
+	bounds := main.NewBlock("bounds")
+	both := b.NewAnd(call("DWSExceptionIs", ex, i(8)), call("DWSExceptionIs", ex, i(7)))
+	b.NewCondBr(b.NewICmp(enum.IPredNE, both, i(0)), bounds, bad)
+	b = bounds
 	class := call("DWSClassOf", i(11), o)
 	explicit := call("DWSException", i(12), class, bang)
 	call("DWSRaise", explicit)

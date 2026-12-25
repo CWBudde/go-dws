@@ -160,9 +160,10 @@ validation and cancellation without requiring Clang.
 
 The compiler embeds [Go runtime sources](../../internal/backend/llvm/rt/)
 and the [C archive entry points](../../internal/backend/llvm/bridge/).
-`llvm.BuildRuntime` extracts them into a private module that uses the
-standard library. It disables workspace discovery so a script's directory
-cannot supply the runtime. Only the build requires Go and Clang.
+`llvm.BuildRuntime` extracts them into a private module with the standard
+library and the shared identifier comparison. It disables workspace
+discovery, so a script's directory cannot supply the runtime. Only
+the build requires Go and Clang.
 
 Each executable runs one program on a single thread. At startup it supplies
 the ABI version, type layouts, globals, routine signatures, virtual slots
@@ -188,6 +189,12 @@ owned fields even when it raises. The runtime keeps a pending exception
 until the compiled handler takes it. Rethrowing preserves the original
 object and position. An unhandled exception yields exit code 1 and a
 JSON diagnostic on standard error.
+
+Typed handlers use class IDs for script-defined exceptions. For built-in
+faults they look up the class name without regard to case and follow its
+declared ancestors in each unit. A root `Exception` handler catches a built-in
+fault if the program omitted its concrete class from the layout. A
+recursion error reports the caller's position at the rejected call.
 
 An owning field or array element acquires and stores its replacement
 before releasing the old value. This lets a destructor resize the array,

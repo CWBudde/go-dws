@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/backend/llvm/toolchain"
+	identcore "github.com/cwbudde/go-dws/internal/identcore"
 )
 
 // Only the runtime sources shipped with this compiler are built. Never
@@ -30,7 +31,7 @@ func BuildRuntime(ctx context.Context, dir string) (*toolchain.Archive, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module github.com/cwbudde/go-dws\n\ngo 1.24.0\n"), 0600); err != nil {
+	if err := extractModule(root); err != nil {
 		return nil, err
 	}
 	base := filepath.Join(root, "internal", "backend", "llvm")
@@ -40,6 +41,18 @@ func BuildRuntime(ctx context.Context, dir string) (*toolchain.Archive, error) {
 		}
 	}
 	return toolchain.BuildRuntime(ctx, dir, filepath.Join(base, "bridge"))
+}
+
+// Built-in exception names use the same identifier comparison as pkg/ident.
+func extractModule(root string) error {
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module github.com/cwbudde/go-dws\n\ngo 1.24.0\n"), 0600); err != nil {
+		return err
+	}
+	dir := filepath.Join(root, "pkg", "ident")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "equal.go"), []byte(identcore.Source), 0600)
 }
 
 func extract(base, pkg string) error {

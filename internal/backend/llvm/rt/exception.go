@@ -1,5 +1,7 @@
 package rt
 
+import "github.com/cwbudde/go-dws/pkg/ident"
+
 // NewException constructs an exception at the call site. Builtin classes
 // are named, while a script-defined class has a nominal runtime type.
 func (r *Runtime) NewException(class any, message Text) *Exception {
@@ -32,5 +34,29 @@ func (e *Exception) MessageText() Text {
 
 // ExceptionIs checks nominal class ancestry when executing a typed handler.
 func (r *Runtime) ExceptionIs(e *Exception, t ID) bool {
-	return e != nil && r.kind(t, Class) && r.Is(ClassRef(e.Type), t, false)
+	if e == nil || !r.kind(t, Class) {
+		return false
+	}
+	// Script classes keep their nominal ID, including across units that
+	// declare unrelated classes with the same spelling.
+	if e.Type != 0 {
+		return r.Is(ClassRef(e.Type), t, false)
+	}
+	if e.Class == "" {
+		return false
+	}
+	// A program can omit the concrete class for a built-in fault while
+	// still declaring a handler for the common Exception base.
+	if ident.Equal(r.Types[t].Name, "Exception") {
+		return true
+	}
+	// Each unit can contribute its own built-in declarations. Check every
+	// matching hierarchy instead of relying on the first ID in the layout.
+	for i := range r.Types {
+		d := &r.Types[i]
+		if d.Kind == Class && ident.Equal(d.Name, e.Class) && r.Is(ClassRef(i), t, false) {
+			return true
+		}
+	}
+	return false
 }
