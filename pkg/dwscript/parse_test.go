@@ -425,3 +425,65 @@ func TestParse_PhysicalTokenEnds(t *testing.T) {
 		})
 	}
 }
+
+func TestParse_CompoundTypeSpans(t *testing.T) {
+	engine, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name, source, value, raw   string
+		column, endLine, endColumn int
+	}{
+		{"plain", "new TInner()", "TInner", "TInner", 5, 1, 11},
+		{"qualified", "new TOuter.TInner()", "TOuter.TInner", "TOuter.TInner", 5, 1, 18},
+		{"multiline", "new TOuter.\n  TInner()", "TOuter.TInner", "TOuter.\n  TInner", 5, 2, 9},
+		{"array", "new TOuter.TInner[2]", "TOuter.TInner", "TOuter.TInner", 5, 1, 18},
+		{"member access", "new TObj.FField", "TObj", "TObj", 5, 1, 9},
+		{"Unicode annotation", "var x: TÉ;", "TÉ", "TÉ", 8, 1, 10},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tree, err := engine.Parse(tt.source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var typ ast.Node
+			ast.Inspect(tree, func(n ast.Node) bool {
+				switch n.(type) {
+				case *ast.Identifier, *ast.TypeAnnotation:
+					if n.String() == tt.value {
+						typ = n
+					}
+				}
+				return true
+			})
+			if typ == nil {
+				t.Fatalf("missing type name %q", tt.value)
+			}
+			start, end := typ.Pos(), typ.End()
+			if got := tt.source[start.Offset:end.Offset]; got != tt.raw {
+				t.Errorf("source[%d:%d] = %q, want %q", start.Offset, end.Offset, got, tt.raw)
+			}
+			if start.Line != 1 || start.Column != tt.column || end.Line != tt.endLine || end.Column != tt.endColumn {
+				t.Errorf("span = %v to %v, want 1:%d to %d:%d", start, end, tt.column, tt.endLine, tt.endColumn)
+			}
+		})
+	}
+}
+
+func TestCompile_QualifiedTypeDiagnosticPosition(t *testing.T) {
+	engine, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, source := range []string{"new TOuter.TInner()", "new TOuter.TInner[2]"} {
+		_, err := engine.Compile(source)
+		ce, ok := err.(*CompileError)
+		if !ok || len(ce.Errors) != 1 {
+			t.Fatalf("Compile(%q) expected one diagnostic, got %v", source, err)
+		}
+		if d := ce.Errors[0]; d.Message != `Unknown name "TOuter.TInner"` || !d.IsError() || d.Line != 1 || d.Column != 12 {
+			t.Errorf("Compile(%q) diagnostic = %+v, want unknown name at 1:12", source, d)
+		}
+	}
+}

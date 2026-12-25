@@ -342,3 +342,49 @@ func TestBaseNode_PhysicalTokenEnd(t *testing.T) {
 		t.Errorf("explicit end ignored, got %v", end)
 	}
 }
+
+func TestTypeAnnotation_UnicodeEnd(t *testing.T) {
+	start := token.Position{Line: 1, Column: 8, Offset: 7}
+	annotation := &ast.TypeAnnotation{Name: "TÉ", Token: token.NewToken(token.IDENT, "placeholder", start)}
+	want := token.Position{Line: 1, Column: 10, Offset: 10}
+	if got := annotation.End(); got != want {
+		t.Errorf("synthesized type ends at %v (byte %d), want %v (byte %d)", got, got.Offset, want, want.Offset)
+	}
+
+	// A physical token for &TÉ includes the escape character.
+	annotation.Token.Literal = annotation.Name
+	annotation.Token.EndPos = token.Position{Line: 1, Column: 11, Offset: 11}
+	if got := annotation.End(); got != annotation.Token.EndPos {
+		t.Errorf("escaped type ends at %v (byte %d), want %v (byte %d)", got, got.Offset, annotation.Token.EndPos, annotation.Token.EndPos.Offset)
+	}
+
+	annotation.EndPos = token.Position{Line: 2, Column: 7, Offset: 19}
+	if got := annotation.End(); got != annotation.EndPos {
+		t.Errorf("explicit type span ends at %v, want %v", got, annotation.EndPos)
+	}
+}
+
+func TestIdentifier_SynthesizedQualifiedEnd(t *testing.T) {
+	start := token.Position{Line: 1, Column: 5, Offset: 4}
+	last := token.Position{Line: 1, Column: 12, Offset: 11}
+	id := &ast.Identifier{
+		BaseNode:     ast.BaseNode{Token: token.NewToken(token.IDENT, "TInner", last)},
+		Value:        "TOuter.TInner",
+		QualifierPos: &start,
+	}
+	want := token.Position{Line: 1, Column: 18, Offset: 17}
+	if got := id.End(); got != want {
+		t.Errorf("qualified name ends at %v (byte %d), want %v (byte %d)", got, got.Offset, want, want.Offset)
+	}
+	id.Token.Literal = ""
+	if got := id.End(); got != want {
+		t.Errorf("without a literal, name ends at %v (byte %d), want %v (byte %d)", got, got.Offset, want, want.Offset)
+	}
+
+	// Whitespace between components is absent from Value.
+	id.Token = token.NewToken(token.IDENT, "TInner", token.Position{Line: 2, Column: 3, Offset: 14})
+	want = token.Position{Line: 2, Column: 9, Offset: 20}
+	if got := id.End(); got != want {
+		t.Errorf("multiline name ends at %v (byte %d), want %v (byte %d)", got, got.Offset, want, want.Offset)
+	}
+}

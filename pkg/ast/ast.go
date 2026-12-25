@@ -90,6 +90,9 @@ func (p *Program) End() token.Position {
 // stays the base name until the monomorphizer replaces it with the mangled
 // specialization name and clears TypeArgs.
 type Identifier struct {
+	// QualifierPos starts a qualified name when Token anchors diagnostics at
+	// the last component, as in new TOuter.TInner(). Nil when Token starts the name.
+	QualifierPos *token.Position
 	// Attributes holds the constructor expressions preceding a declared type name.
 	Attributes []Expression
 	Value      string
@@ -103,13 +106,25 @@ type Identifier struct {
 func (i *Identifier) expressionNode() {}
 func (i *Identifier) String() string  { return i.Value }
 
-// End prefers the parsed span or physical token end. For synthesized
-// identifiers, use Value, which can differ from the token's literal.
+// Pos returns the start of the entire identifier, including any qualifier.
+func (i *Identifier) Pos() token.Position {
+	if i.QualifierPos != nil {
+		return *i.QualifierPos
+	}
+	return i.Token.Pos
+}
+
+// End prefers the parsed span or physical token end. For synthesized names,
+// measure the final component at its token when available, otherwise the
+// entire Value at the start of the identifier.
 func (i *Identifier) End() token.Position {
 	if i.EndPos.IsValid() || i.Token.EndPos.IsValid() {
 		return i.BaseNode.End()
 	}
-	return token.NewToken(token.IDENT, i.Value, i.Token.Pos).End()
+	if i.QualifierPos != nil && i.Token.Literal != "" {
+		return i.Token.End()
+	}
+	return token.NewToken(token.IDENT, i.Value, i.Pos()).End()
 }
 
 // IntegerLiteral represents an integer literal value.

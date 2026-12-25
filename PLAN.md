@@ -265,7 +265,7 @@ Run `go test -count=1 ./internal/semantic ./internal/generics ./internal/units .
   files, return errors to the CLI and honor diff and list modes on stdin.
   [#483](https://github.com/CWBudde/go-dws/pull/483)
 
-### Lexical diagnostics and source positions
+### Lexical diagnostics and source positions — ✅ DONE (2026-12-25)
 
 - [x] 7.3 **P1 · R12 · Preserve independent diagnostics.** Distinguish sources, include
   occurrences, severity, kind and position while suppressing parser replays.
@@ -279,12 +279,11 @@ Run `go test -count=1 ./internal/semantic ./internal/generics ./internal/units .
 - [x] 7.6 **P2 · R18 · Record physical token ends.** Preserve original byte spans and
   rune columns through lookahead, decoding, multiline strings and partial AST recovery.
   [#485](https://github.com/CWBudde/go-dws/pull/485)
-- [ ] 7.15 **P2 · Verify compound type spans.** Review of 7.6 found that
-  `internal/parser/expressions_oop.go` retains only the last token of a qualified
-  constructor name. Check `new TOuter.TInner()` through `Engine.Parse` and `ast.Inspect`.
-  Verify the slice starts at `TOuter` and ends after `TInner`. Check the
-  `pkg/ast/type_annotation.go` fallback for Unicode columns against a parsed type
-  and a synthesized annotation. Preserve diagnostic anchors when correcting spans.
+- [x] 7.15 **P2 · Verify compound type spans.**
+  (2026-12-25) — `TestParse_CompoundTypeSpans` checks the complete
+  name. `TestCompile_QualifiedTypeDiagnosticPosition` checks the original
+  diagnostic location for constructors and array allocations.
+  `TestTypeAnnotation_UnicodeEnd` distinguishes UTF-8 bytes from columns.
 
 ### Formatter round trips
 
