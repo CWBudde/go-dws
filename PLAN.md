@@ -99,7 +99,7 @@ which runs the interpreter itself in the browser.
   uses Go's `-buildmode=c-archive` and Clang on Linux/amd64. CI links and runs two programs
   with Clang 18 from a compiler built with cgo disabled.
 - [x] 4.2 **Link the native Go runtime.**
-  (2026-12-25) — The [runtime](docs/decisions/compiler-backends.md#native-runtime)
+  (2026-12-25, [#566](https://github.com/CWBudde/go-dws/pull/566)) — The [runtime](docs/decisions/compiler-backends.md#native-runtime)
   provides UTF-16 strings, shared arrays, object and interface dispatch, deterministic
   destruction and typed exceptions. CI calls compiled destructors from Go.
 - [ ] 4.3 Emit IR from the shared IR, link native executables and score on the folder list
