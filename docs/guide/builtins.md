@@ -331,6 +331,12 @@ exclusively through the engine's platform — see
 [`dwscript.WithPlatform`](../../README.md#filesystem-access). An embedder can
 therefore sandbox or virtualize file access without the script changing.
 
+On WASM the default filesystem belongs to the engine. A script can save
+a file in one run and load it in another run on the same engine. A Go
+host can also write the file through `engine.FS()` before running the
+script. Each new engine starts with an independent, empty store unless
+the host supplies a platform.
+
 ### LoadTextFromFile
 
 ```pascal

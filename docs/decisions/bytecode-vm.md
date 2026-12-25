@@ -62,7 +62,7 @@ dwscript run --bytecode script.dws              # execute via the VM
 dwscript run --bytecode --trace script.dws      # print the disassembly while running
 dwscript compile script.dws                     # write script.dwc
 dwscript compile script.dws -o out.dwc          # custom output path
-dwscript compile script.dws --disassemble       # show bytecode instead of writing
+dwscript compile script.dws --disassemble       # also show the bytecode
 dwscript compile script.dws --skip-type-check   # skip semantic analysis
 dwscript run script.dwc                         # run a precompiled file
 ```
