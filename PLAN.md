@@ -442,7 +442,7 @@ For each item run its named reproducer on Linux 386 and amd64 with
 Compare remaining failures to the [10.14 results](docs/history/progress-log-2026-12.md#2026-12-25--integer-constant-width-plan-1014).
 
 - [x] 10.16 **P0 · Bound substring slices before narrowing.**
-  (2026-12-25) — `TestSubstringBounds` checks the [string functions](docs/guide/builtins.md#substring-bounds)
+  (2026-12-25, [#543](https://github.com/CWBudde/go-dws/pull/543)) — `TestSubstringBounds` checks the [string functions](docs/guide/builtins.md#substring-bounds)
   on 386 and amd64. Both affected fixtures pass again.
 - [ ] 10.17 **P1 · Preserve wide loop operands and membership.** Resolve
   `TestForStepOverflow`, `SimpleScripts/for_step_overflow` and
