@@ -35,7 +35,7 @@ and the [backend design](docs/decisions/compiler-backends.md).
 ## 2. JavaScript backend
 
 - [x] 2.1 **Emit standalone JavaScript from structured IR.**
-  (2026-12-25) — `compile --target js` supports scalar expressions,
+  (2026-12-25, [#554](https://github.com/CWBudde/go-dws/pull/554)) — `compile --target js` supports scalar expressions,
   structured control flow, routines, writable arguments and unit initialization.
   [Node.js tests and usage](docs/decisions/compiler-backends.md#javascript-output).
 - [ ] 2.2 Score against upstream's JS codegen corpus. `testdata/fixtures/UJSCodeGenTests.pas`
