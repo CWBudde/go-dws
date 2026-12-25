@@ -214,6 +214,19 @@ func TestSemanticInfo_MultipleExpressions(t *testing.T) {
 	}
 }
 
+func TestSemanticInfo_UnitStorage(t *testing.T) {
+	si := NewSemanticInfo()
+	id := &Identifier{Value: "Value"}
+	si.SetUnitStorage(id, "Left")
+	if si.UnitStorage(id) != "Left" || si.UnitStorage(&Identifier{Value: "Value"}) != "" {
+		t.Fatal("unit storage must bind by identifier identity")
+	}
+	si.Clear()
+	if si.UnitStorage(id) != "" {
+		t.Fatal("Clear kept an imported storage binding")
+	}
+}
+
 func TestSemanticInfo_Clear(t *testing.T) {
 	si := NewSemanticInfo()
 

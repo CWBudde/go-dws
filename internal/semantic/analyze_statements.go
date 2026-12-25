@@ -573,6 +573,9 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 		}
 
 		sym, ok := a.symbols.Resolve(target.Value)
+		if ok && sym.storageUnit != "" {
+			a.semanticInfo.SetUnitStorage(target, sym.storageUnit)
+		}
 
 		if !ok && a.currentClass != nil {
 			// Check if it's a field of the current class (case-insensitive)

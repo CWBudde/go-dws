@@ -98,6 +98,7 @@ type SemanticInfo struct {
 	defaultNamespace          map[Expression]bool
 	unitReceivers             map[Expression]string
 	unitRoutines              map[*Identifier]*FunctionDecl
+	unitStorage               map[*Identifier]string
 	mu                        sync.RWMutex
 }
 
@@ -264,6 +265,7 @@ func (si *SemanticInfo) Clear() {
 	si.helperReceivers = nil
 	si.unitReceivers = nil
 	si.unitRoutines = nil
+	si.unitStorage = nil
 	si.overloads = nil
 	si.overloadDeclarations = nil
 }
@@ -353,6 +355,25 @@ func (si *SemanticInfo) IsImplicitCall(expr Expression) bool {
 	si.mu.RLock()
 	defer si.mu.RUnlock()
 	return si.callableReads[expr] == implicitCall
+}
+
+// SetUnitStorage records the declaring unit of an imported variable or
+// constant. A namespace may expose a name declared in another unit.
+func (si *SemanticInfo) SetUnitStorage(id *Identifier, unit string) {
+	si.mu.Lock()
+	defer si.mu.Unlock()
+	if si.unitStorage == nil {
+		si.unitStorage = make(map[*Identifier]string)
+	}
+	si.unitStorage[id] = unit
+}
+
+// UnitStorage returns the declaring unit for an imported storage access,
+// or an empty string when no such binding was recorded.
+func (si *SemanticInfo) UnitStorage(id *Identifier) string {
+	si.mu.RLock()
+	defer si.mu.RUnlock()
+	return si.unitStorage[id]
 }
 
 // SetUnitRoutine binds a call in unit scope. A nil body selects a builtin.

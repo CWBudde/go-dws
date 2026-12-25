@@ -243,6 +243,9 @@ func (a *Analyzer) publishUnitSymbols(unit *ast.UnitDeclaration, exports *Symbol
 	publicSymbols.declarations = exports.declarations.snapshot()
 	publicSymbols.enumNamespaces = exports.enumNamespaces
 	exports.symbols.Range(func(name string, symbol *Symbol) bool {
+		if _, routine := symbol.Type.(*types.FunctionType); !routine && !symbol.IsOverloadSet && !symbol.lookupOnly && symbol.EnumElement == nil {
+			symbol.storageUnit = unit.Name.Value
+		}
 		publicSymbols.symbols.Set(name, symbol)
 		return true
 	})
@@ -329,7 +332,17 @@ func (a *Analyzer) bindUnitImplementation(decl *ast.FunctionDecl, candidates []*
 			a.recoverableRoutineErrors++
 			return decl.Body != nil
 		}
-		a.symbols.outer.bindUnitBody(candidate, decl)
+		signature := a.symbols.outer.bindUnitBody(candidate, decl)
+		if signature != nil && requiredParamCount(signature) < len(decl.Parameters) {
+			// The interface supplies the defaults. The body still refers to
+			// its own parameter names, which may differ from the interface.
+			bound := *signature
+			bound.ParamNames = make([]string, len(decl.Parameters))
+			for i, param := range decl.Parameters {
+				bound.ParamNames[i] = param.Name.Value
+			}
+			a.semanticInfo.SetResolvedType(decl, &bound)
+		}
 		implemented[candidate] = true
 		return true
 	}

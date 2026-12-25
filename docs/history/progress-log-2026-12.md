@@ -2680,6 +2680,41 @@ probe calls per execution. An extended run checked 3,932,160 paths on
 12,288 generated graphs. Flat lists of 20,000 exit guards, shared hits
 and case arms stayed shallow after moving large arms below the branch.
 
+## 2026-12-25 — JavaScript emitter and unit initialization (PLAN 2.1)
+
+The first Node regression lacked an emitter. Lowering rejected `uses`
+and unit drivers. The shared pass now imports declarations, then runs
+each initializer once in dependency order. `SemanticInfo.UnitStorage`
+records the declaring unit of an imported name, including namespace
+reexports. Tests cover private storage, declaration order and overloads.
+The IR execution floors gained nine BuildScripts and one OverloadsPass
+program. All 176 protected programs lower, verify and structure.
+
+Review found that an omitted argument declared in a unit interface could
+fail at run time or during lowering. `TestUnitInterfaceDefaults` exercises
+implicit, qualified and overloaded calls in the evaluator, IR and Node.
+The public signature supplies the defaults even when the implementation
+repeats an expression or renames a parameter. Checked calls preserve the
+constant captured in the interface. Unchecked calls match the header at
+registration. Neither path rewrites the parsed parameter list.
+`TestUnitDefaultImportOrder` reverses two direct imports and includes a
+third, private routine. A main-program declaration has priority, followed
+by the last direct public declaration for ordinary routines.
+
+`dwscript compile --target js` emits a standalone script. The emitter
+uses structured statements, signed 64-bit BigInt operations, UTF-16
+strings and shared cells for writable arguments. Tests execute both
+module formats, compare recursive output, and exercise dispatcher and
+exception paths with hand-built graphs. Review regressions cover
+identifier escaping, numeric prefixes, invalid exponents and name
+collisions. Both IR and JS pass 11 operation controls. The other two
+require host file access.
+
+Finalization, unresolved implementation cycles, source-level exception
+handling and aggregates remain outside this subset. The upstream JS
+test profile and coverage targets belong to 2.2–2.4. The evaluator's
+separate problem with same-named exported storage is tracked in 5.12.
+
 ## 2026-12-24 — Expression grouping in formatted code (PLAN 7.8)
 
 [PR #487](https://github.com/CWBudde/go-dws/pull/487) keeps the parsed spelling

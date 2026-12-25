@@ -39,19 +39,22 @@ func Lower(result *frontend.Result) (*ir.Module, error) {
 		info:      result.SemanticInfo,
 		addresses: make(map[ir.Type]ir.Type),
 		routines:  make(map[*ast.FunctionDecl]*ir.Function),
-		names:     make(map[string][]*ast.FunctionDecl),
+		exports:   make(map[string]map[string]storage),
 	}
-	entry := p.module.AddFunction("$program", ir.Void)
+	b := p.body(p.module.AddFunction("$program", ir.Void), nil)
+	b.loadUnits(result.UnitRegistry)
+	if p.err != nil {
+		return nil, p.err
+	}
 	// Reserve identities before lowering any bodies, including recursive calls.
 	for _, stmt := range result.Program.Statements {
 		if decl, ok := stmt.(*ast.FunctionDecl); ok {
-			p.signature(decl)
+			b.signature(decl)
 			if p.err != nil {
 				return nil, p.err
 			}
 		}
 	}
-	b := p.body(entry, nil)
 	b.statements(result.Program.Statements)
 	b.finish()
 	if p.err != nil {
@@ -68,7 +71,7 @@ type program struct {
 	info      *ast.SemanticInfo
 	addresses map[ir.Type]ir.Type
 	routines  map[*ast.FunctionDecl]*ir.Function
-	names     map[string][]*ast.FunctionDecl
+	exports   map[string]map[string]storage
 	module    ir.Module
 }
 
@@ -121,23 +124,28 @@ type storage struct {
 
 type body struct {
 	*program
-	fn      *ir.Function
-	block   *ir.Block
-	emit    *ir.Builder
-	vars    map[string]storage
-	aliases map[string]ir.Type
-	result  *ir.Value
-	loop    *loop
-	depth   int
+	fn          *ir.Function
+	block       *ir.Block
+	emit        *ir.Builder
+	vars        map[string]storage
+	names       map[string][]*ast.FunctionDecl
+	aliases     map[string]ir.Type
+	result      *ir.Value
+	loop        *loop
+	depth       int
+	globalScope bool
 }
 
 func (p *program) body(fn *ir.Function, enclosing *body) *body {
 	b := &body{program: p, fn: fn}
 	if enclosing == nil {
+		b.globalScope = true
 		b.vars = make(map[string]storage)
+		b.names = make(map[string][]*ast.FunctionDecl)
 		b.aliases = make(map[string]ir.Type)
 	} else {
 		b.vars = maps.Clone(enclosing.vars)
+		b.names = enclosing.names
 		b.aliases = maps.Clone(enclosing.aliases)
 	}
 	b.enter(fn.AddBlock("entry"))
@@ -186,7 +194,7 @@ func (b *body) scope() func() {
 
 func (b *body) declare(name string, v *ir.Value) *ir.Value {
 	s := storage{typ: v.Type}
-	if b.depth == 0 && b.fn == b.module.Functions[0] {
+	if b.depth == 0 && b.globalScope {
 		s.global = b.module.AddGlobal(name, s.typ)
 	} else {
 		s.local = b.emit.Emit(ir.OpAlloc, b.address(s.typ))
@@ -207,7 +215,12 @@ func (b *body) addr(s storage) *ir.Value {
 
 func (b *body) target(node ast.Expression) (*ir.Value, ir.Type) {
 	if id, ok := node.(*ast.Identifier); ok {
-		if s, found := b.vars[ident.Normalize(id.Value)]; found {
+		if s, found := b.lookup(id); found {
+			return b.addr(s), s.typ
+		}
+	}
+	if member, ok := node.(*ast.MemberAccessExpression); ok {
+		if s, found := b.unitStorage(member); found {
 			return b.addr(s), s.typ
 		}
 	}

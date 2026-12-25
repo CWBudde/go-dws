@@ -5,13 +5,14 @@ builder, verifier and text dump. [`internal/lower`](../../internal/lower/)
 lowers the first subset of checked programs. The
 [fixture runner](../../cmd/backend-report/) can execute scalar SSA.
 [`internal/structure`](../../internal/structure/) recovers structured control flow.
+The [JavaScript emitter](../../internal/backend/js/) produces Node.js scripts.
 [`PLAN.md`](../../PLAN.md) tracks the three code generators.
 
 ## Context
 
 go-dws will compile DWScript to three targets: JavaScript, WebAssembly and native code through
 LLVM. Today the AST evaluator is the only production engine. The
-[bytecode VM](bytecode-vm.md) is experimental and unmaintained. No code generator exists.
+[bytecode VM](bytecode-vm.md) is experimental and unmaintained.
 
 Every target has to make the same language decisions: overload selection, implicit calls of
 parameterless routines, property reads and writes, helper receivers, default parameters,
@@ -192,12 +193,21 @@ suites and unscored inputs. It reports frontend diagnostics separately,
 including expected errors in execution suites. It checks every successful
 module again and protects [previously verified programs](../../internal/lower/testdata/lowered.txt)
 by name. Add newly supported paths there in sorted order. The first
-166 programs cover scalar storage, expressions, short-circuit branches,
+176 programs cover scalar storage, expressions, short-circuit branches,
 loops, routine calls, overloads, literal defaults, writable arguments and
 typed builtin calls. The largest gaps are non-scalar types, routine forms
 such as forward or external declarations, classes, additional builtins,
 methods and records. Verification checks the IR structure. Execution
 scores require a backend and its runtime.
+
+Unit declarations have separate globals and routine signatures. The entry
+procedure calls each unit's declaration routine in dependency order, then
+its initialization routine in the same order, then runs the main program.
+Shared dependencies appear once. Checked routine bindings distinguish
+qualified and imported calls from private names. `SemanticInfo.UnitStorage`
+identifies an imported variable's declaring unit even through a namespace
+or a later declaration of the same name. Unit finalization and
+unresolved cyclic imports produce lowering errors.
 
 ## Structured control flow
 
@@ -237,6 +247,38 @@ go test -count=1 -run 'TestBuild|TestPlanCopies' ./internal/structure
 go test -count=1 -run 'TestDump|TestLoweredCorpus' ./internal/structure
 ```
 
+## JavaScript output
+
+Compile and run from the repository root with Node.js on `PATH`.
+
+```sh
+go run ./cmd/dwscript compile --target js -o /tmp/fibonacci.js testdata/fixtures/Algorithms/fibonacci.pas
+node /tmp/fibonacci.js
+go test -count=1 ./internal/backend/js ./internal/testutil/jsexec
+```
+
+`js.Emit` takes the same module as the IR runner. It calls `structure.Build`
+and emits an isolated strict-mode function that works in CommonJS and ES
+modules. Each artifact includes its scalar helpers and needs no imports.
+It calls the entry procedure once. The emitter checks builtin signatures
+even in uncalled functions. An unsupported operation fails compilation.
+
+The `fn_`, `g_` and `v_` prefixes distinguish routine, global and local
+names from JS keywords and runtime helpers. Repeated names get suffixes.
+Writable arguments share a storage cell with their caller. Loads capture
+the value at the time of the instruction. Integer operations use BigInt
+with signed 64-bit wrapping, Float uses Number and strings use UTF-16.
+This intentionally preserves full-width integers even where upstream JS
+expectations reflect 32-bit bitwise operators.
+
+The emitter handles structured exception regions, explicit cleanup and
+irreducible control flow. They are tested with hand-built graphs while
+source-level exception lowering remains open. Other gaps include classes,
+arrays and many library calls. The generated script uses the Node process
+for output. Run only trusted programs. The test runner applies a deadline
+and limits each output stream to 1 MiB. Running the file directly with
+Node has no such limits.
+
 ## Running backend fixtures
 
 `dwscript compile --target ir script.dws` writes verified SSA as text
@@ -266,8 +308,8 @@ storage, branches, calls and selected intrinsics. It limits call depth
 to 512, execution to one million steps, output to 1 MiB and string
 operations to a 16 MiB budget. It rejects unsupported instructions even
 in untaken branches. It has no host filesystem. The shared operation
-tests report the two unavailable file controls and track the unit
-initialization gap explicitly. They check frontend rejections and run each
+tests report the two unavailable file controls for both IR and JS.
+They check frontend rejections and run each
 compiled program twice with fresh state. These controls have no effect on
 fixture scores.
 
