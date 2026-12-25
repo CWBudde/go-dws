@@ -224,7 +224,7 @@ cover 6.1, 6.2, 6.4 and 6.5 ([#482](https://github.com/CWBudde/go-dws/pull/482))
   constant-mutation case `const n=1; P(n)`. Check both mismatch directions for var, const
   and lazy parameters and valid overloaded implementations.
 - [x] 6.3 **P1 · R20 · Match each unit implementation once.**
-  (2026-12-25) — `TestUnitImplementationOnce` checks that an imported unit reports
+  (2026-12-25, [#521](https://github.com/CWBudde/go-dws/pull/521)) — `TestUnitImplementationOnce` checks that an imported unit reports
   the duplicate at its second body and a missing overload at its own declaration.
   Distinct overloads and private routines remain valid.
 
