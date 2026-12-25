@@ -44,7 +44,7 @@ evaluator bug, pin the intended result first and use the corrected behavior for 
   dumps cover branches, loops, cleanup, calls, storage and literals. See
   [building and checking SSA](docs/decisions/compiler-backends.md#building-and-checking-ssa).
 - [x] 1.3 Lower checked programs to verified SSA.
-  (2026-12-25) — [Lowering](docs/decisions/compiler-backends.md#lowering-checked-programs)
+  (2026-12-25, [#550](https://github.com/CWBudde/go-dws/pull/550)) — [Lowering](docs/decisions/compiler-backends.md#lowering-checked-programs)
   verifies 163 scored execution fixtures, including 109 SimpleScripts. The
   corpus test tracks the first unsupported construct per source and guards
   verified paths. The evaluator and lowering use the analyzer's static
