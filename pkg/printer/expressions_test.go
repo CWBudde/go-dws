@@ -148,7 +148,7 @@ func TestPrintLambdaExpression(t *testing.T) {
 					},
 				},
 			},
-			expected: "lambdabegin42;end",
+			expected: "lambda begin 42;end",
 		},
 		{
 			name: "lambda with single parameter",
@@ -198,7 +198,7 @@ func TestPrintLambdaExpression(t *testing.T) {
 					},
 				},
 			},
-			expected: "lambda(x:Integer)beginx + 1;end",
+			expected: "lambda(x:Integer)begin x + 1;end",
 		},
 		{
 			name: "lambda with multiple parameters",
@@ -257,7 +257,7 @@ func TestPrintLambdaExpression(t *testing.T) {
 					},
 				},
 			},
-			expected: "lambda(x:Integer;y:Integer)beginx + y;end",
+			expected: "lambda(x:Integer;y:Integer)begin x + y;end",
 		},
 	}
 
@@ -406,7 +406,7 @@ func TestPrintOldExpression(t *testing.T) {
 					Value: "value",
 				},
 			},
-			expected: "oldvalue",
+			expected: "old value",
 		},
 	}
 
@@ -445,7 +445,7 @@ func TestPrintNewExpressionWithArguments(t *testing.T) {
 				},
 				Arguments: []ast.Expression{},
 			},
-			expected: "newTObject",
+			expected: "new TObject",
 		},
 		{
 			name: "new with arguments",
@@ -474,7 +474,7 @@ func TestPrintNewExpressionWithArguments(t *testing.T) {
 					},
 				},
 			},
-			expected: "newTPoint(10,20)",
+			expected: "new TPoint(10,20)",
 		},
 	}
 

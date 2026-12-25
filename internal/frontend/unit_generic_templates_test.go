@@ -23,6 +23,7 @@ func TestCompile_UnitSpecializationDiagnostics(t *testing.T) {
 		name, source, code string
 	}{
 		{"Wrong", "unit Something; interface procedure P; implementation procedure P; begin end; end.", "E_UNIT_NAME"},
+		{"Early", "unit Early; interface type TBox<T> = class; implementation type TBox<T> = class V: T; end; end.", "E_GENERICS_DUPLICATE"},
 		{"Dup", "unit Dup; interface type TBox<T> = class end; type tBox<T> = class end; implementation end.", "E_GENERICS_DUPLICATE"},
 	} {
 		path := filepath.Join(dir, tc.name+".pas")

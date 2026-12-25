@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/errors"
+	"github.com/cwbudde/go-dws/internal/genericname"
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/internal/types"
 )
@@ -173,7 +174,7 @@ func (e *SemanticError) ToCompilerError(source, filename string) *errors.Compile
 		}
 	}
 
-	return errors.NewCompilerError(e.Pos, message, source, filename)
+	return errors.NewCompilerError(e.Pos, genericname.Display(message), source, filename)
 }
 
 // NewTypeMismatch creates a type mismatch error

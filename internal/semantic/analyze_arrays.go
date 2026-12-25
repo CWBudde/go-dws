@@ -580,7 +580,7 @@ func (a *Analyzer) analyzeNewArrayExpression(expr *ast.NewArrayExpression) types
 	elementTypeName := expr.ElementTypeName.Value
 	elementType, err := a.resolveType(elementTypeName)
 	if err != nil {
-		a.addStructuredError(NewUnknownNameError(expr.ElementTypeName.Pos(), elementTypeName))
+		a.addStructuredError(NewUnknownNameError(expr.ElementTypeName.Token.Pos, elementTypeName))
 		return nil
 	}
 

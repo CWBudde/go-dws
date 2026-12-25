@@ -8,7 +8,6 @@ import (
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
-	"github.com/cwbudde/go-dws/pkg/ident"
 	"github.com/cwbudde/go-dws/pkg/token"
 )
 
@@ -1614,126 +1613,9 @@ func (e *Evaluator) evalStringArrayJoin(selfValue Value, args []Value, node ast.
 // Interpreter and Evaluator without creating circular dependencies.
 // ============================================================================
 
-// ValuesEqual compares two Values for equality, handling variant unwrapping,
-// nil comparisons, type checking, and recursive record field comparison.
+// ValuesEqual applies the same equality as array searches and membership.
 func ValuesEqual(a, b Value) bool {
-	a = unwrapVariant(a)
-	b = unwrapVariant(b)
-
-	// Handle nil cases
-	if a == nil && b == nil {
-		return true
-	}
-	if a == nil || b == nil {
-		return false
-	}
-
-	// A default procedural variable holds an empty pointer wrapper.
-	if ptr, ok := b.(*runtime.FunctionPointerValue); ok && runtime.IsNil(a) {
-		return ptr.IsNil()
-	}
-	if ptr, ok := a.(*runtime.FunctionPointerValue); ok && runtime.IsNil(b) {
-		return ptr.IsNil()
-	}
-
-	if !runtime.SameValueType(a, b) {
-		return false
-	}
-
-	return compareValuesByType(a, b)
-}
-
-// compareValuesByType compares two non-nil values of the same type.
-func compareValuesByType(a, b Value) bool {
-	switch left := a.(type) {
-	case *runtime.IntegerValue:
-		return compareInteger(left, b)
-	case *runtime.FloatValue:
-		return compareFloat(left, b)
-	case *runtime.StringValue:
-		return compareString(left, b)
-	case *runtime.BooleanValue:
-		return compareBoolean(left, b)
-	case *runtime.NilValue:
-		return true
-	case *runtime.FunctionPointerValue:
-		right, ok := b.(*runtime.FunctionPointerValue)
-		if !ok || left == right {
-			return ok
-		}
-		if left.IsNil() || right.IsNil() {
-			return left.IsNil() && right.IsNil()
-		}
-		if left.Function != nil || right.Function != nil {
-			return left.Function == right.Function && left.SelfObject == right.SelfObject
-		}
-		return left.BuiltinName != "" && ident.Equal(left.BuiltinName, right.BuiltinName)
-	case *runtime.RecordValue:
-		return compareRecord(left, b)
-	case *runtime.ObjectInstance:
-		// Object references compare by identity, not by content
-		right, ok := b.(*runtime.ObjectInstance)
-		return ok && left == right
-	default:
-		return a.String() == b.String()
-	}
-}
-
-// compareInteger compares two integer values.
-func compareInteger(left *runtime.IntegerValue, b Value) bool {
-	right, ok := b.(*runtime.IntegerValue)
-	return ok && left.Value == right.Value
-}
-
-// compareFloat compares two float values.
-func compareFloat(left *runtime.FloatValue, b Value) bool {
-	right, ok := b.(*runtime.FloatValue)
-	return ok && left.Value == right.Value
-}
-
-// compareString compares two string values.
-func compareString(left *runtime.StringValue, b Value) bool {
-	right, ok := b.(*runtime.StringValue)
-	return ok && left.Value == right.Value
-}
-
-// compareBoolean compares two boolean values.
-func compareBoolean(left *runtime.BooleanValue, b Value) bool {
-	right, ok := b.(*runtime.BooleanValue)
-	return ok && left.Value == right.Value
-}
-
-// compareRecord compares two record values.
-func compareRecord(left *runtime.RecordValue, b Value) bool {
-	right, ok := b.(*runtime.RecordValue)
-	return ok && recordsEqualInternal(left, right)
-}
-
-// recordsEqualInternal recursively compares two RecordValue instances for equality.
-func recordsEqualInternal(left, right *runtime.RecordValue) bool {
-	if left.RecordType.Name != right.RecordType.Name {
-		return false
-	}
-
-	for fieldName := range left.RecordType.Fields {
-		leftVal, leftExists := left.Fields[fieldName]
-		rightVal, rightExists := right.Fields[fieldName]
-
-		if !leftExists || !rightExists {
-			return false
-		}
-
-		if !ValuesEqual(leftVal, rightVal) {
-			return false
-		}
-	}
-
-	return true
-}
-
-// RecordsEqual checks if two RecordValues are equal by comparing all fields.
-func RecordsEqual(left, right Value) bool {
-	return ValuesEqual(left, right)
+	return runtime.ValuesEqual(a, b)
 }
 
 // ArrayHelperCopy creates a deep copy of an array.

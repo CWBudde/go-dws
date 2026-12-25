@@ -198,15 +198,28 @@ func (m *monomorphizer) unitAnchor(impl ast.Statement) *ast.GenericCheck {
 	return m.unitAnchors[impl]
 }
 
+// implementation returns the section in which a unit can use another unit's
+// private declarations. In a cycle, those follow both of the interfaces.
+func (s *templateScope) implementation() *templateScope {
+	if s.unit != nil && s == s.unit.public {
+		return s.unit.private
+	}
+	return s
+}
+
 func (m *monomorphizer) emitUnitMethods(owner *templateScope, base, mangled string, args []ast.TypeExpression, decl ast.Statement) {
 	for scope := owner; ; scope = owner.unit.private {
 		if len(scope.methods[ident.Normalize(base)]) > 0 {
+			output := m.output.implementation()
 			if m.output == owner {
+				output = scope
+			}
+			if output != m.output || m.output == owner {
 				// The method's source, including private dependencies, can
 				// come after the first instantiation of its class.
 				depth, source := m.depth, scope
 				m.unitMethods = append(m.unitMethods, func() {
-					m.templateScope, m.output, m.depth = source, source, depth
+					m.templateScope, m.output, m.depth = source, output, depth
 					m.emitMethodBodies(base, mangled, args, decl)
 				})
 			} else {
