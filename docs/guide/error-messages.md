@@ -1436,6 +1436,9 @@ positioned `not lowered` diagnostic if it uses an unsupported construct.
 The compiler checks and verifies the graph before writing the dump.
 Both targets reject output paths that refer to the source file.
 `--skip-type-check` and `--disassemble` require the default bytecode target.
+The `.ir` file shows the graph before the
+[structured control-flow pass](../decisions/compiler-backends.md#structured-control-flow).
+Its phi inputs identify which value each incoming path supplies.
 
 The [experimental VM](../decisions/bytecode-vm.md) supports a subset of
 the language. A valid script can therefore pass `run --compile-only` and

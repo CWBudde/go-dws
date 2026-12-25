@@ -1,0 +1,121 @@
+type t0 = address int
+global g0 "i": int
+global g1 "j": int
+func f0 "$program"() -> void {
+  locals %0: int, %1: t0, %2: int, %3: t0, %4: int, %5 "i": t0
+  locals %6: int, %7: bool, %8: int, %9: int, %10: int, %11: int
+  locals %12: bool, %13: int, %14: bool, %15: int, %16: int, %17: int
+  locals %18 "j": t0, %19: int, %20: int, %21: int, %22: bool, %23: int
+  locals %24: int, %25: bool, %26: int, %27: int, %28: int, %29: int
+  locals %30: int, %31: bool, %32: int, %33: bool, %34: int, %35: int
+  locals %36: int, %37: int, %38: int, %39: bool, %40: int, %41: int
+  locals %42: bool, %43: int, %44: int, %45: bool
+  scope L2 {
+    %0 = const 0
+    %1 = global g0
+    store %1, %0
+    %2 = const 0
+    %3 = global g1
+    store %3, %2
+    %4 = const 1
+    %5 = alloc
+    store %5, %4
+    %6 = const 11
+    %7 = le %4, %6
+    if %7 {
+      %8 = copy %4
+    } else {
+      break L2
+    }
+    loop L34 {
+      scope L10 {
+        store %5, %8
+        %9 = load %5
+        call f1(%9)
+        %10 = load %5
+        %11 = const 3
+        %12 = eq %10, %11
+        if %12 {
+          break L10
+        }
+        scope L14 {
+          %15 = load %5
+          %16 = const 30
+          %17 = mul %15, %16
+          %18 = alloc
+          store %18, %17
+          %19 = load %5
+          %20 = const 10
+          %21 = mul %19, %20
+          %22 = ge %17, %21
+          if %22 {
+            %26 = copy %17
+          } else {
+            break L14
+          }
+          loop L26 {
+            scope L22 {
+              store %18, %26
+              %27 = load %18
+              %28 = const 50
+              %29 = mod %27, %28
+              %30 = const 0
+              %31 = eq %29, %30
+              if %31 {
+                break L22
+              }
+              %34 = load %18
+              call f1(%34)
+              %35 = load %18
+              %36 = load %5
+              %37 = const 20
+              %38 = mul %36, %37
+              %39 = le %35, %38
+              if %39 {
+                break L26
+              }
+            }
+            %32 = const -9223372036854775798
+            %33 = ge %26, %32
+            if %33 {
+              %40 = const 10
+              %41 = sub %26, %40
+              %42 = ge %41, %21
+              if %42 {
+                %26 = copy %41
+                continue L26
+              } else {
+                break L14
+              }
+            } else {
+              break L14
+            }
+          }
+        }
+        %23 = load %5
+        %24 = const 9
+        %25 = eq %23, %24
+        if %25 {
+          break L34
+        }
+      }
+      %13 = const 9223372036854775805
+      %14 = le %8, %13
+      if %14 {
+        %43 = const 2
+        %44 = add %8, %43
+        %45 = le %44, %6
+        if %45 {
+          %8 = copy %44
+          continue L34
+        } else {
+          break L2
+        }
+      } else {
+        break L2
+      }
+    }
+  }
+  return
+}
+builtin f1 "println"(%0: int) -> void
