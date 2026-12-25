@@ -366,9 +366,9 @@ func (a *Analyzer) bindForwardDefaultSignature(signature *types.FunctionType) *t
 		}
 		position := expression.Pos()
 		switch value := constant.(type) {
-		case int:
-			bound.DefaultValues[i] = &ast.IntegerLiteral{Value: int64(value),
-				BaseNode: ast.BaseNode{Token: token.NewToken(token.INT, strconv.Itoa(value), position)}}
+		case int64:
+			bound.DefaultValues[i] = &ast.IntegerLiteral{Value: value,
+				BaseNode: ast.BaseNode{Token: token.NewToken(token.INT, strconv.FormatInt(value, 10), position)}}
 		case bool:
 			kind := token.FALSE
 			if value {

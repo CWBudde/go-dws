@@ -24,6 +24,20 @@ type ArrayType struct {
 	HighBound   *int // Upper bound (nil for dynamic arrays)
 }
 
+// ArrayRangeSize returns the number of elements in an inclusive array
+// constructor range. DWScript's cMaxArrayItemRange limits the distance
+// between endpoints. Unsigned subtraction also covers opposite signs.
+func ArrayRangeSize(first, last int64) (int, bool) {
+	if first > last {
+		first, last = last, first
+	}
+	distance := uint64(last) - uint64(first)
+	if distance > 1024 {
+		return 0, false
+	}
+	return int(distance) + 1, true
+}
+
 // String returns a string representation of the array type
 func (at *ArrayType) String() string {
 	if at.LowBound != nil && at.HighBound != nil {

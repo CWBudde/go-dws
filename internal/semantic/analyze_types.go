@@ -14,6 +14,21 @@ import (
 // Type Declaration Analysis
 // ============================================================================
 
+// Metadata for enum elements, helpers and predefined symbols can carry
+// native ordinals. Widen them on entry to the DWScript arithmetic domain.
+func canonicalConstant(value any) any {
+	if ordinal, ok := value.(int); ok {
+		return int64(ordinal)
+	}
+	return value
+}
+
+// nativeOrdinal checks the boundary between DWScript integers and type
+// metadata that still stores host-sized array bounds and enum ordinals.
+func nativeOrdinal(value int64) (int, bool) {
+	return int(value), value >= math.MinInt && value <= math.MaxInt
+}
+
 // evaluateConstant evaluates a compile-time constant expression.
 // Returns the constant value and an error if the expression is not a constant.
 func (a *Analyzer) evaluateConstant(expr ast.Expression) (interface{}, error) {
@@ -23,7 +38,7 @@ func (a *Analyzer) evaluateConstant(expr ast.Expression) (interface{}, error) {
 		return nil, nil
 	}
 	if binding, ok := a.semanticInfo.EnumElementBinding(expr); ok {
-		return binding.Ordinal, nil
+		return int64(binding.Ordinal), nil
 	}
 	if expr == nil {
 		return nil, fmt.Errorf("nil expression")
@@ -40,7 +55,7 @@ func (a *Analyzer) evaluateConstant(expr ast.Expression) (interface{}, error) {
 			receiver := a.semanticInfo.GetResolvedType(e.Object)
 			if helper, _ := a.hasHelperClassConst(receiver, e.Member.Value); helper != nil {
 				if value, ok := helper.ClassConsts[pkgident.Normalize(e.Member.Value)]; ok {
-					return value, nil
+					return canonicalConstant(value), nil
 				}
 			}
 		}
@@ -54,7 +69,7 @@ func (a *Analyzer) evaluateConstant(expr ast.Expression) (interface{}, error) {
 		return nil, nil
 
 	case *ast.IntegerLiteral:
-		return int(e.Value), nil
+		return e.Value, nil
 
 	case *ast.FloatLiteral:
 		return e.Value, nil
@@ -81,7 +96,7 @@ func (a *Analyzer) evaluateConstant(expr ast.Expression) (interface{}, error) {
 		if sym.EnumElement != nil {
 			a.semanticInfo.SetEnumElementBinding(e, *sym.EnumElement)
 		}
-		return sym.Value, nil
+		return canonicalConstant(sym.Value), nil
 
 	case *ast.UnaryExpression:
 		if e.Operator == "-" || e.Operator == "+" {
@@ -94,7 +109,7 @@ func (a *Analyzer) evaluateConstant(expr ast.Expression) (interface{}, error) {
 				return nil, nil
 			}
 			switch v := operand.(type) {
-			case int:
+			case int64:
 				if e.Operator == "-" {
 					return -v, nil
 				}
@@ -141,8 +156,8 @@ func (a *Analyzer) evaluateConstant(expr ast.Expression) (interface{}, error) {
 		// Check if either operand is a float
 		leftFloat, leftIsFloat := leftVal.(float64)
 		rightFloat, rightIsFloat := rightVal.(float64)
-		leftInt, leftIsInt := leftVal.(int)
-		rightInt, rightIsInt := rightVal.(int)
+		leftInt, leftIsInt := leftVal.(int64)
+		rightInt, rightIsInt := rightVal.(int64)
 		if leftIsInt && rightIsInt {
 			// Preserve integer precision before the mixed numeric path converts
 			// operands to float64. Use the already evaluated values so mixed
@@ -155,7 +170,6 @@ func (a *Analyzer) evaluateConstant(expr ast.Expression) (interface{}, error) {
 
 		// Convert to common type
 		var left, right float64
-		isFloat := leftIsFloat || rightIsFloat || e.Operator == "/"
 
 		if leftIsFloat {
 			left = leftFloat
@@ -187,12 +201,10 @@ func (a *Analyzer) evaluateConstant(expr ast.Expression) (interface{}, error) {
 				return nil, fmt.Errorf("division by zero")
 			}
 			result = left / right
-			isFloat = true // Division always returns float
 		case "div":
-			if right == 0 {
-				return nil, fmt.Errorf("division by zero")
-			}
-			return int(left) / int(right), nil
+			// Check the divisor after truncation as well, even during
+			// diagnostic recovery for a non-integer operand.
+			return evaluateIntegerConstantBinary(e.Operator, int64(left), int64(right))
 		case "mod":
 			if right == 0 {
 				return nil, fmt.Errorf("modulo by zero")
@@ -207,11 +219,7 @@ func (a *Analyzer) evaluateConstant(expr ast.Expression) (interface{}, error) {
 			return nil, fmt.Errorf("non-constant binary operator '%s'", e.Operator)
 		}
 
-		// Return appropriate type
-		if isFloat {
-			return result, nil
-		}
-		return int(result), nil
+		return result, nil
 
 	case *ast.CallExpression:
 
@@ -282,83 +290,35 @@ func (a *Analyzer) evaluateConstantSetElements(elements []ast.Expression) (inter
 	return constElements, nil
 }
 
-// evaluateConstantInt evaluates a compile-time constant integer expression.
-// Returns the integer value and an error if the expression is not a constant.
-func (a *Analyzer) evaluateConstantInt(expr ast.Expression) (int, error) {
-	if binding, ok := a.semanticInfo.EnumElementBinding(expr); ok {
-		return binding.Ordinal, nil
-	}
+// evaluateConstantInt keeps the narrower syntax used by integer bounds.
+// Only division and function results may be truncated from Float.
+func (a *Analyzer) evaluateConstantInt(expr ast.Expression) (int64, error) {
 	if expr == nil {
 		return 0, fmt.Errorf("nil expression")
 	}
-
+	if binding, ok := a.semanticInfo.EnumElementBinding(expr); ok {
+		return int64(binding.Ordinal), nil
+	}
 	switch e := expr.(type) {
 	case *ast.GroupedExpression:
 		return a.evaluateConstantInt(e.Expression)
-
 	case *ast.IntegerLiteral:
-		// Direct integer literal
-		return int(e.Value), nil
-
+		return e.Value, nil
 	case *ast.Identifier:
-		// Constant identifier reference: size, maxIndex, etc.
-		// Look up the constant in the symbol table
-		sym, ok := a.symbols.Resolve(e.Value)
-		if !ok {
-			return 0, fmt.Errorf("undefined identifier '%s'", e.Value)
-		}
-		if !sym.IsConst {
-			return 0, fmt.Errorf("identifier '%s' is not a constant", e.Value)
-		}
-		// Get the constant value
-		if sym.Value == nil {
-			return 0, fmt.Errorf("constant '%s' has no value", e.Value)
-		}
-		// Convert to int
-		intVal, ok := sym.Value.(int)
-		if !ok {
-			return 0, fmt.Errorf("constant '%s' is not an integer", e.Value)
-		}
-		if sym.EnumElement != nil {
-			a.semanticInfo.SetEnumElementBinding(e, *sym.EnumElement)
-		}
-		return intVal, nil
-
+		return a.constantIntegerName(e)
 	case *ast.UnaryExpression:
-		// Handle negative numbers: -40, -size
+		if e.Operator != "-" && e.Operator != "+" {
+			return 0, fmt.Errorf("non-constant unary expression with operator %s", e.Operator)
+		}
+		value, err := a.evaluateConstantInt(e.Right)
 		if e.Operator == "-" {
-			value, err := a.evaluateConstantInt(e.Right)
-			if err != nil {
-				return 0, err
-			}
-			return -value, nil
+			value = -value
 		}
-		if e.Operator == "+" {
-			// Unary plus: +5
-			return a.evaluateConstantInt(e.Right)
-		}
-		return 0, fmt.Errorf("non-constant unary expression with operator %s", e.Operator)
-
+		return value, err
 	case *ast.BinaryExpression:
-		// Handle binary expressions: size - 1, maxIndex + 10, etc.
-		// For division operator, we need to handle float conversion
 		if e.Operator == "/" {
-			// Division returns float, need to convert back to int
-			val, err := a.evaluateConstant(expr)
-			if err != nil {
-				return 0, err
-			}
-			// Convert to int (truncate)
-			switch v := val.(type) {
-			case int:
-				return v, nil
-			case float64:
-				return int(v), nil
-			default:
-				return 0, fmt.Errorf("division result is not numeric")
-			}
+			return a.truncatedConstant(e, "division")
 		}
-
 		left, err := a.evaluateConstantInt(e.Left)
 		if err != nil {
 			return 0, err
@@ -367,33 +327,47 @@ func (a *Analyzer) evaluateConstantInt(expr ast.Expression) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-
 		return evaluateIntegerConstantBinary(e.Operator, left, right)
-
 	case *ast.CallExpression:
-
-		val, err := a.evaluateConstantFunction(e)
-		if err != nil {
-			return 0, err
-		}
-		// Convert to int
-		switch v := val.(type) {
-		case int:
-			return v, nil
-		case float64:
-			return int(v), nil
-		default:
-			return 0, fmt.Errorf("function result is not numeric")
-		}
-
+		return a.truncatedConstant(e, "function")
 	default:
 		return 0, fmt.Errorf("expression is not a compile-time constant integer")
 	}
 }
 
+func (a *Analyzer) constantIntegerName(id *ast.Identifier) (int64, error) {
+	value, err := a.evaluateConstant(id)
+	if err != nil {
+		return 0, err
+	}
+	if value == nil {
+		return 0, fmt.Errorf("constant '%s' has no value", id.Value)
+	}
+	n, ok := value.(int64)
+	if !ok {
+		return 0, fmt.Errorf("constant '%s' is not an integer", id.Value)
+	}
+	return n, nil
+}
+
+func (a *Analyzer) truncatedConstant(expr ast.Expression, kind string) (int64, error) {
+	value, err := a.evaluateConstant(expr)
+	if err != nil {
+		return 0, err
+	}
+	switch n := value.(type) {
+	case int64:
+		return n, nil
+	case float64:
+		return int64(n), nil
+	default:
+		return 0, fmt.Errorf("%s result is not numeric", kind)
+	}
+}
+
 // evaluateIntegerConstantBinary shares exact value arithmetic without narrowing
 // either caller's accepted expression syntax or changing its operand evaluation.
-func evaluateIntegerConstantBinary(operator string, left, right int) (int, error) {
+func evaluateIntegerConstantBinary(operator string, left, right int64) (int64, error) {
 	switch operator {
 	case "+":
 		return left + right, nil
@@ -411,9 +385,9 @@ func evaluateIntegerConstantBinary(operator string, left, right int) (int, error
 			return 0, fmt.Errorf("negative shift amount")
 		}
 		if operator == "shl" {
-			return left << uint(right), nil
+			return left << right, nil
 		}
-		return left >> uint(right), nil
+		return left >> right, nil
 	case "mod":
 		if right == 0 {
 			return 0, fmt.Errorf("modulo by zero")
@@ -471,15 +445,6 @@ func (a *Analyzer) evaluateConstantFunction(call *ast.CallExpression) (interface
 	}
 }
 
-// integerLimitConstant preserves the int used by constant folding when it
-// can represent the full DWScript Integer range.
-func integerLimitConstant(value int64) any {
-	if math.MaxInt == math.MaxInt64 {
-		return int(value)
-	}
-	return value
-}
-
 // evaluateConstantHigh evaluates High() at compile time.
 func (a *Analyzer) evaluateConstantHigh(args []ast.Expression) (interface{}, error) {
 	if len(args) != 1 {
@@ -491,7 +456,7 @@ func (a *Analyzer) evaluateConstantHigh(args []ast.Expression) (interface{}, err
 		typeName := pkgident.Normalize(ident.Value)
 		switch typeName {
 		case "integer":
-			return integerLimitConstant(math.MaxInt64), nil
+			return int64(math.MaxInt64), nil
 		case "boolean":
 			return true, nil
 		default:
@@ -507,7 +472,7 @@ func (a *Analyzer) evaluateConstantHigh(args []ast.Expression) (interface{}, err
 						return nil, fmt.Errorf("enum type '%s' has no values", ident.Value)
 					}
 					lastValueName := enumType.OrderedNames[len(enumType.OrderedNames)-1]
-					return enumType.Values[lastValueName], nil
+					return int64(enumType.Values[lastValueName]), nil
 				}
 			}
 			return nil, fmt.Errorf("High() not supported for type %s", ident.Value)
@@ -528,7 +493,7 @@ func (a *Analyzer) evaluateConstantLow(args []ast.Expression) (interface{}, erro
 		typeName := pkgident.Normalize(ident.Value)
 		switch typeName {
 		case "integer":
-			return integerLimitConstant(math.MinInt64), nil
+			return int64(math.MinInt64), nil
 		case "boolean":
 			return false, nil
 		default:
@@ -544,7 +509,7 @@ func (a *Analyzer) evaluateConstantLow(args []ast.Expression) (interface{}, erro
 						return nil, fmt.Errorf("enum type '%s' has no values", ident.Value)
 					}
 					firstValueName := enumType.OrderedNames[0]
-					return enumType.Values[firstValueName], nil
+					return int64(enumType.Values[firstValueName]), nil
 				}
 			}
 			return nil, fmt.Errorf("Low() not supported for type %s", ident.Value)
@@ -569,7 +534,7 @@ func (a *Analyzer) evaluateConstantLog2(args []ast.Expression) (interface{}, err
 	// Convert to float64
 	var floatVal float64
 	switch v := val.(type) {
-	case int:
+	case int64:
 		floatVal = float64(v)
 	case float64:
 		floatVal = v
@@ -586,7 +551,7 @@ func (a *Analyzer) evaluateConstantLog2(args []ast.Expression) (interface{}, err
 
 // foldIntegerResult applies a rounding builtin to a numeric constant.
 // Keep integers exact even when their magnitude exceeds float64 precision.
-func (a *Analyzer) foldIntegerResult(name string, args []ast.Expression, round func(float64) float64) (int, error) {
+func (a *Analyzer) foldIntegerResult(name string, args []ast.Expression, round func(float64) float64) (int64, error) {
 	if len(args) != 1 {
 		return 0, fmt.Errorf("%s() expects exactly 1 argument", name)
 	}
@@ -595,10 +560,10 @@ func (a *Analyzer) foldIntegerResult(name string, args []ast.Expression, round f
 		return 0, err
 	}
 	switch v := val.(type) {
-	case int:
+	case int64:
 		return v, nil
 	case float64:
-		return int(round(v)), nil
+		return int64(round(v)), nil
 	default:
 		return 0, fmt.Errorf("%s() expects numeric argument", name)
 	}
@@ -618,13 +583,13 @@ func (a *Analyzer) evaluateConstantOrd(args []ast.Expression) (interface{}, erro
 	}
 
 	switch v := val.(type) {
-	case int:
+	case int64:
 		return v, nil
 	case bool:
 		if v {
-			return 1, nil
+			return int64(1), nil
 		}
-		return 0, nil
+		return int64(0), nil
 	}
 	// Must be a string (character)
 	strVal, ok := val.(string)
@@ -639,7 +604,7 @@ func (a *Analyzer) evaluateConstantOrd(args []ast.Expression) (interface{}, erro
 	}
 
 	// Return the Unicode code point
-	return int(runes[0]), nil
+	return int64(runes[0]), nil
 }
 
 // evaluateConstantChr evaluates Chr() at compile time.
@@ -656,12 +621,12 @@ func (a *Analyzer) evaluateConstantChr(args []ast.Expression) (interface{}, erro
 	}
 
 	// Convert to integer
-	var intVal int
+	var intVal int64
 	switch v := val.(type) {
-	case int:
+	case int64:
 		intVal = v
 	case float64:
-		intVal = int(v)
+		intVal = int64(v)
 	default:
 		return nil, fmt.Errorf("Chr() expects numeric argument, got %T", val)
 	}
@@ -700,7 +665,7 @@ func (a *Analyzer) evaluateConstantTypeCast(typeName string, arg ast.Expression)
 	case *types.EnumType:
 		// Cast to enum type
 		switch v := argVal.(type) {
-		case int:
+		case int64:
 			// Integer → Enum: Return the integer ordinal
 			// The const will store the ordinal value, which will be converted to EnumValue at runtime
 			return v
@@ -708,7 +673,7 @@ func (a *Analyzer) evaluateConstantTypeCast(typeName string, arg ast.Expression)
 			// Float → Enum truncates to the ordinal, the same way castToEnum does
 			// at run time. Folding it here keeps the compile-time set-bounds check
 			// consistent between `[TEnum(3)]` and `[TEnum(3.5)]`.
-			return int(v)
+			return int64(v)
 		default:
 			return nil // Can't cast this type to enum at compile time
 		}
@@ -721,17 +686,17 @@ func (a *Analyzer) evaluateConstantTypeCast(typeName string, arg ast.Expression)
 		case "integer":
 			// Cast to Integer
 			switch v := argVal.(type) {
-			case int:
+			case int64:
 				return v
 			case float64:
-				return int(v)
+				return int64(v)
 			default:
 				return nil
 			}
 		case "float":
 			// Cast to Float
 			switch v := argVal.(type) {
-			case int:
+			case int64:
 				return float64(v)
 			case float64:
 				return v
@@ -741,7 +706,7 @@ func (a *Analyzer) evaluateConstantTypeCast(typeName string, arg ast.Expression)
 		case "string":
 			// Cast to String
 			switch v := argVal.(type) {
-			case int:
+			case int64:
 				return fmt.Sprintf("%d", v)
 			case float64:
 				return fmt.Sprintf("%g", v)
@@ -806,11 +771,18 @@ func (a *Analyzer) analyzeTypeDeclaration(decl *ast.TypeDeclaration) {
 			return
 		}
 
+		low, lowOK := nativeOrdinal(lowBound)
+		high, highOK := nativeOrdinal(highBound)
+		if !lowOK || !highOK {
+			a.addError("subrange bounds %d..%d exceed native integer range at %s",
+				lowBound, highBound, decl.Token.Pos.String())
+			return
+		}
 		subrangeType := &types.SubrangeType{
 			BaseType:  types.INTEGER, // Subranges are currently based on Integer
 			Name:      decl.Name.Value,
-			LowBound:  lowBound,
-			HighBound: highBound,
+			LowBound:  low,
+			HighBound: high,
 		}
 
 		// Use lowercase key for case-insensitive lookup
