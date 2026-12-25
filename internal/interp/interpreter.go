@@ -24,6 +24,7 @@ const DefaultMaxRecursionDepth = 1024
 type PropertyEvalContext = runtime.PropertyEvalContext
 
 type evaluatorShim interface {
+	RunAutomaticDestructor(obj *runtime.ObjectInstance, ctx *runtime.ExecutionContext)
 	Eval(node ast.Node, ctx *runtime.ExecutionContext) Value
 	ExecuteUserFunctionDirect(fn *ast.FunctionDecl, args []Value, ctx *runtime.ExecutionContext) Value
 	ExecuteFunctionPointerDirect(funcPtr Value, args []Value, ctx *runtime.ExecutionContext) Value
@@ -85,9 +86,7 @@ func NewWithDeps(
 		}
 	}
 
-	refCountMgr.SetDestructorCallback(func(obj *runtime.ObjectInstance) error {
-		return interp.runDestructorForRefCount(obj)
-	})
+	refCountMgr.SetDestructorCallback(interp.runDestructorForRefCount)
 
 	interp.registerBuiltinExceptions()
 	interp.registerBuiltinEncoders()
@@ -198,11 +197,6 @@ func (i *Interpreter) pushCallStack(functionName string) {
 		pos = &nodePos
 	}
 	_ = i.ctx.GetCallStack().Push(functionName, i.sourceFile(), pos)
-}
-
-// popCallStack removes the most recent frame from the call stack.
-func (i *Interpreter) popCallStack() {
-	i.ctx.GetCallStack().Pop()
 }
 
 // evalViaEvaluator delegates evaluation to the evaluator and converts runtime.ErrorValue to interp.ErrorValue.

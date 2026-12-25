@@ -483,7 +483,7 @@ func (e *Evaluator) castType(obj Value, typeName string, node ast.Node, ctx *Exe
 	// Handle nil - nil can be cast to any type
 	if _, isNil := obj.(*runtime.NilValue); isNil {
 		if e.typeSystem.HasInterface(typeName) {
-			return e.createInterfaceWrapper(typeName, nil)
+			return e.createInterfaceWrapper(typeName, nil, ctx)
 		}
 		return &runtime.NilValue{}, nil
 	}
@@ -546,7 +546,7 @@ func (e *Evaluator) castType(obj Value, typeName string, node ast.Node, ctx *Exe
 			// Interface-to-interface casting
 			if underlyingObjVal == nil {
 				// DWScript: nil interface cast to interface yields nil interface wrapper
-				nilWrapper, err := e.createInterfaceWrapper(typeName, nil)
+				nilWrapper, err := e.createInterfaceWrapper(typeName, nil, ctx)
 				if err != nil {
 					return nil, err
 				}
@@ -564,7 +564,7 @@ func (e *Evaluator) castType(obj Value, typeName string, node ast.Node, ctx *Exe
 			}
 
 			// Create and return new interface instance
-			wrapper, err := e.createInterfaceWrapper(typeName, underlyingObjVal)
+			wrapper, err := e.createInterfaceWrapper(typeName, underlyingObjVal, ctx)
 			if err != nil {
 				return nil, err
 			}
@@ -614,7 +614,7 @@ func (e *Evaluator) castType(obj Value, typeName string, node ast.Node, ctx *Exe
 		}
 
 		// Create and return the interface instance
-		wrapper, err := e.createInterfaceWrapper(typeName, obj)
+		wrapper, err := e.createInterfaceWrapper(typeName, obj, ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -670,7 +670,7 @@ func (e *Evaluator) lookupClassMetadataByName(className string) (*runtime.ClassM
 
 // createInterfaceWrapper creates an InterfaceInstance wrapper for the given interface name and object.
 // Returns the InterfaceInstance wrapper or error if interface not found.
-func (e *Evaluator) createInterfaceWrapper(interfaceName string, obj Value) (Value, error) {
+func (e *Evaluator) createInterfaceWrapper(interfaceName string, obj Value, ctx *ExecutionContext) (Value, error) {
 	// Look up the interface via TypeSystem
 	ifaceInfoAny := e.typeSystem.LookupInterface(interfaceName)
 	if ifaceInfoAny == nil {
@@ -684,11 +684,11 @@ func (e *Evaluator) createInterfaceWrapper(interfaceName string, obj Value) (Val
 		return runtime.NewInterfaceInstance(ifaceInfo, nil), nil
 	}
 
-	// Extract ObjectInstance from the object
-	objInstance, ok := obj.(*runtime.ObjectInstance)
+	view, ok := runtime.InterfaceView(ifaceInfo, obj)
 	if !ok {
 		return nil, fmt.Errorf("cannot create interface wrapper for non-object type: %s", obj.Type())
 	}
 
-	return runtime.NewInterfaceInstance(ifaceInfo, objInstance), nil
+	ctx.HoldTemporary(view)
+	return view, nil
 }

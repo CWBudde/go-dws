@@ -507,7 +507,11 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 				varValue = e.GetDefaultValue(fieldType, ctx)
 			}
 
-			classInfo.AddClassVarValue(fieldName, varValue)
+			if _, ok := types.GetUnderlyingType(fieldType).(*types.InterfaceType); ok {
+				varValue, _ = e.TryImplicitConversion(varValue, fieldType, ctx)
+			}
+			classInfo.AddClassVarValue(fieldName, runtime.CopyValue(varValue))
+			ctx.OwnStaticField(classInfo.GetClassVarsMap(), fieldName)
 			continue
 		}
 
@@ -1186,25 +1190,30 @@ func (e *Evaluator) VisitRecordDecl(node *ast.RecordDecl, ctx *ExecutionContext)
 	for _, classVar := range node.ClassVars {
 		varName := classVar.Name.Value
 		var varValue Value
+		var varType types.Type
+		if classVar.Type != nil {
+			var err error
+			varType, err = e.ResolveTypeFromAnnotation(classVar.Type, ctx)
+			if err != nil || varType == nil {
+				return e.newError(node, "unknown type for class variable '%s' in record '%s'", varName, recordName)
+			}
+		}
 
 		if classVar.InitValue != nil {
 			varValue = e.Eval(classVar.InitValue, ctx)
 			if isError(varValue) {
 				return varValue
 			}
-		} else {
-			var varType types.Type
-			if classVar.Type != nil {
-				var err error
-				varType, err = e.ResolveTypeFromAnnotation(classVar.Type, ctx)
-				if err != nil || varType == nil {
-					return e.newError(node, "unknown type for class variable '%s' in record '%s'", varName, recordName)
-				}
+			if _, ok := types.GetUnderlyingType(varType).(*types.InterfaceType); ok {
+				varValue, _ = e.TryImplicitConversion(varValue, varType, ctx)
 			}
+		} else {
 			varValue = e.GetDefaultValue(varType, ctx)
 		}
 
-		classVars[ident.Normalize(varName)] = varValue
+		key := ident.Normalize(varName)
+		classVars[key] = runtime.CopyValue(varValue)
+		ctx.OwnStaticField(classVars, key)
 	}
 
 	// Process properties

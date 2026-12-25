@@ -644,38 +644,66 @@ interpreter.RegisterExternalInterface("console", &ConsoleInterface{})
 
 ### Interface Variables and Lifetime
 
+An interface variable keeps its implementing object alive. In the AST
+interpreter, both `var first: IInterface := Acquire()` and a later
+`first := Acquire()` give the variable one reference. A second variable
+can keep the object alive after the first is cleared.
+
 ```pascal
-type
-  IResource = interface
-    procedure Use;
+type TResource = class(IInterface)
+  destructor Destroy; override;
+  begin
+    PrintLn('released');
   end;
+end;
 
-  TResource = class(IResource)
-  public
-    procedure Use;
-  end;
-
-var
-  resource1: IResource;
-  resource2: IResource;
+function Acquire: IInterface;
 begin
-  var obj: TResource := TResource.Create;
+  Result := new TResource;
+end;
 
-  resource1 := obj as IResource;
-  resource2 := obj as IResource;  // Both reference same object
-
-  // Object stays alive as long as interface references exist
-  resource1.Use;
-  resource2.Use;
-end;  // Object freed when all references go out of scope
+var first: IInterface := Acquire();
+var second := first;
+first := nil;
+PrintLn('still held');
+second := nil;
+PrintLn('done');
 ```
 
-**Lifetime Rules:**
-- Interface variables hold references to objects
-- Objects stay alive while interface references exist
-- Go GC automatically manages cleanup
-- Multiple interface variables can reference same object
-- No manual reference counting needed
+This prints `still held`, `released`, then `done` on separate lines.
+The final release calls the script destructor. Go's garbage collector
+reclaims the backing memory independently.
+
+- A value argument holds its value while later arguments run. A `var`
+  argument refers to the caller's slot and observes writes through aliases.
+  Passing a field or array element through a method keeps that same slot.
+  An override can use a bare `inherited` call to forward the reference
+  even if it gives the parameter a different name. The method evaluates
+  the index once, and the slot owns one reference to its current value.
+  Checked virtual calls use the declared receiver's defaults. Without
+  type checking, an explicitly typed variable, parameter, function
+  result slot or `Self` retains that class. Other receiver expressions
+  can fall back to the runtime class.
+  A bare `inherited` passes the parameters as they stand at that point,
+  including any changes the override made to a default value.
+- Fields, array elements and method pointers hold references. Copying a
+  record or fixed array copies its slots. Two variables that share a
+  dynamic or associative array keep the same slots alive.
+- A discarded call or constructor result lasts through the current
+  statement. A loop releases temporaries from its condition on each test.
+- At program exit the interpreter runs unit finalizers, releases program
+  variables in reverse declaration order, then releases static fields.
+  A destructor can assign a new reference to a slot already visited.
+  The interpreter preserves the shape of array and record slots and
+  revisits them after a write. Repeatedly creating new references during
+  cleanup beyond the configured recursion limit raises a script error.
+  An existing chain of cycles can exceed that length.
+- Explicit `Free` ends the object's lifetime even when aliases remain.
+  Automatic cleanup skips a second call to `Destroy`.
+- A cycle through object fields can delay destruction until program exit.
+  The interpreter checks for cycles after releasing script bindings.
+  A host reference keeps the reachable objects alive until the host
+  releases it. Clear a link explicitly to release a cycle earlier.
 
 ### Polymorphic Collections
 

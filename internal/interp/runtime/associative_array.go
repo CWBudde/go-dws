@@ -36,30 +36,7 @@ type AssociativeArrayValue struct {
 	capacity int
 	growth   int
 
-	bindings int // live named bindings sharing this map (ARC, see RetainBinding)
-}
-
-// RetainBinding records that one more named binding (variable, parameter,
-// field) now shares this map. Because associative arrays are reference types,
-// the entries they own must outlive every binding, not just the one whose
-// scope happens to end first.
-func (a *AssociativeArrayValue) RetainBinding() {
-	if a == nil {
-		return
-	}
-	a.bindings++
-}
-
-// ReleaseBinding drops one named binding and reports whether that was the last
-// one, i.e. whether the caller must now release the map's retained keys and
-// values. A map that was never retained (bindings == 0) never reports true, so
-// an unbalanced release cannot empty a map somebody still holds.
-func (a *AssociativeArrayValue) ReleaseBinding() bool {
-	if a == nil || a.bindings <= 0 {
-		return false
-	}
-	a.bindings--
-	return a.bindings == 0
+	owners aggregateOwners
 }
 
 // Compile-time interface satisfaction check.
@@ -202,7 +179,7 @@ func (a *AssociativeArrayValue) Get(key Value) (Value, bool) {
 // later mutation of the caller's key variable does not alter the stored key.
 //
 // It returns the value previously stored at key and whether an existing slot
-// was overwritten, so callers can apply ARC to the displaced value.
+// was overwritten, for inspection. A bound array handles retention and release itself.
 func (a *AssociativeArrayValue) Set(key, value Value) (prev Value, replaced bool) {
 	if a.count >= a.growth {
 		a.grow()
@@ -213,10 +190,13 @@ func (a *AssociativeArrayValue) Set(key, value Value) (prev Value, replaced bool
 	if !found {
 		a.hashes[i] = hash
 		a.keys[i] = cloneKey(key)
+		a.owners.retainElement(a.keys[i])
 		a.count++
 	}
 	prev, replaced = a.values[i], found
+	a.owners.retainElement(value)
 	a.values[i] = value
+	a.owners.releaseElement(prev)
 	return prev, replaced
 }
 
@@ -227,7 +207,12 @@ func (a *AssociativeArrayValue) Set(key, value Value) (prev Value, replaced bool
 // that collided with it. Instead the following cluster is scanned and each
 // entry that may legally move back is shifted into the gap.
 func (a *AssociativeArrayValue) Delete(key Value) bool {
-	_, _, ok := a.DeleteEntry(key)
+	k, value, ok := a.DeleteEntry(key)
+	if ok {
+		owners := a.owners
+		owners.releaseElement(value)
+		owners.releaseElement(k)
+	}
 	return ok
 }
 
@@ -283,6 +268,16 @@ func (a *AssociativeArrayValue) Len() int { return a.count }
 
 // Clear removes all entries.
 func (a *AssociativeArrayValue) Clear() {
+	owners := a.owners
+	keys, values := a.TakeEntries()
+	// Explicit deletion drops the value first, then its key.
+	for i, v := range values {
+		owners.releaseElement(v)
+		owners.releaseElement(keys[i])
+	}
+}
+
+func (a *AssociativeArrayValue) clearStorage() {
 	a.hashes = nil
 	a.keys = nil
 	a.values = nil
@@ -306,7 +301,7 @@ func (a *AssociativeArrayValue) TakeEntries() (keys, values []Value) {
 			}
 		}
 	}
-	a.Clear()
+	a.clearStorage()
 	return keys, values
 }
 

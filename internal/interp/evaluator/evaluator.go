@@ -427,6 +427,7 @@ func (e *Evaluator) evalNode(node ast.Node, ctx *ExecutionContext) Value {
 			previousStmt := ctx.CurrentStatement()
 			ctx.SetCurrentStatement(node)
 			defer ctx.SetCurrentStatement(previousStmt)
+			defer ctx.ReleaseTemporaries(ctx.TemporaryMark())
 		}
 	}
 

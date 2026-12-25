@@ -171,7 +171,7 @@ func (e *Evaluator) executeLambdaDirect(
 	if lambda.ReturnType != nil || lambda.IsShorthand || inferredReturnType != nil {
 		if resultVal, ok := lambdaEnv.Get("Result"); ok {
 			if value, ok := resultVal.(Value); ok {
-				return e.retainValueForBinding(value, lambdaCtx)
+				return e.scopedResult(value, ctx)
 			}
 			return e.newError(node, "lambda Result is not a runtime value")
 		}

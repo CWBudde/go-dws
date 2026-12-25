@@ -250,7 +250,7 @@ type RecordMetadata struct {
 	StaticMethods         map[string]*MethodMetadata   // Static methods
 	StaticMethodOverloads map[string][]*MethodMetadata // Static method overloads
 	Constants             map[string]interface{}       // Evaluated constant values
-	ClassVars             map[string]interface{}       // Class variable values
+	ClassVars             map[string]Value             // Class variable values
 	Name                  string                       // Record type name
 }
 
@@ -265,7 +265,7 @@ func NewRecordMetadata(name string, recordType interface{}) *RecordMetadata {
 		StaticMethods:         make(map[string]*MethodMetadata),
 		StaticMethodOverloads: make(map[string][]*MethodMetadata),
 		Constants:             make(map[string]interface{}),
-		ClassVars:             make(map[string]interface{}),
+		ClassVars:             make(map[string]Value),
 	}
 }
 

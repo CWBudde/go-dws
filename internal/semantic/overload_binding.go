@@ -11,7 +11,12 @@ import (
 // Keep the exact method selected before virtual dispatch. The source declaration
 // supplies the declaring owner even when lookup began on a derived class.
 func (a *Analyzer) bindMemberOverload(site ast.Node, receiver types.Type, selected *types.MethodInfo, count int) {
-	if count < 2 && !selected.HasOverloadDirective {
+	// A virtual method's static signature supplies omitted defaults, even
+	// when it's the only visible method. Bind calls through implicit Self
+	// in the same way as calls with an explicit receiver.
+	virtual := selected.IsVirtual || selected.IsOverride || selected.IsAbstract
+	if count < 2 && !selected.HasOverloadDirective &&
+		(!virtual || selected.Signature == nil || requiredParamCount(selected.Signature) == len(selected.Signature.Parameters)) {
 		return
 	}
 	a.semanticInfo.SetOverload(site, ast.OverloadBinding{

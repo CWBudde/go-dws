@@ -403,7 +403,7 @@ func Add(ctx Context, args []Value) Value {
 	element := runtime.CopyValue(args[1])
 
 	// Append the element to the array
-	arrayVal.Elements = append(arrayVal.Elements, element)
+	arrayVal.AppendElement(element)
 
 	return &runtime.NilValue{}
 }
@@ -452,8 +452,7 @@ func Delete(ctx Context, args []Value) Value {
 		return ctx.NewError("Delete() index out of bounds: %d (array length is %d)", index, len(arrayVal.Elements))
 	}
 
-	// Remove the element at index by slicing
-	arrayVal.Elements = append(arrayVal.Elements[:index], arrayVal.Elements[index+1:]...)
+	arrayVal.DeleteElements(int(index), int(index)+1)
 
 	return &runtime.NilValue{}
 }

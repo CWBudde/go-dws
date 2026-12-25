@@ -95,19 +95,21 @@ func (e *Evaluator) evaluateLValueIdentifier(target *ast.Identifier, ctx *Execut
 		return nil, nil, fmt.Errorf("undefined variable: %s", varName)
 	}
 
-	// Create assignment function
 	assignFunc := func(value Value) error {
-		// Check if this is a var parameter (ReferenceValue)
-		// ReferenceValue has Type() == "REFERENCE" and we can detect it via interface
-		if refVal, isRef := currentVal.(ReferenceAccessor); isRef {
-			// Write through the reference
-			return refVal.Assign(value)
+		if ref, ok := currentVal.(ReferenceAccessor); ok {
+			if managesStorage(ref) {
+				return ref.Assign(value)
+			}
+			old, err := ref.Dereference()
+			if err != nil {
+				return err
+			}
+			_, err = replaceBinding(old, value, ref, ctx.RefCountManager())
+			return err
 		}
-		// Normal variable assignment
-		if err := slot.set(value); err != nil {
-			return fmt.Errorf("failed to set variable: %s", varName)
-		}
-		return nil
+		old, _ := slot.get()
+		_, err := replaceBinding(old, value, slot, ctx.RefCountManager())
+		return err
 	}
 
 	return currentVal, assignFunc, nil
@@ -126,14 +128,6 @@ func (e *Evaluator) evaluateLValueIndex(target *ast.IndexExpression, ctx *Execut
 		return nil, nil, fmt.Errorf("failed to evaluate array: unknown error")
 	}
 
-	indexVal := e.Eval(target.Index, ctx)
-	if isError(indexVal) {
-		if errVal, ok := indexVal.(*runtime.ErrorValue); ok {
-			return nil, nil, fmt.Errorf("failed to evaluate index: %s", errVal.Message)
-		}
-		return nil, nil, fmt.Errorf("failed to evaluate index: unknown error")
-	}
-
 	// Unwrap ReferenceValue if the array itself is a var parameter
 	if ref, isRef := arrVal.(ReferenceAccessor); isRef {
 		deref, err := ref.Dereference()
@@ -141,6 +135,14 @@ func (e *Evaluator) evaluateLValueIndex(target *ast.IndexExpression, ctx *Execut
 			return nil, nil, fmt.Errorf("failed to dereference array: %s", err.Error())
 		}
 		arrVal = deref
+	}
+
+	indexVal := e.evalIndexOperand(arrVal, target.Index, ctx)
+	if isError(indexVal) {
+		if errVal, ok := indexVal.(*runtime.ErrorValue); ok {
+			return nil, nil, fmt.Errorf("failed to evaluate index: %s", errVal.Message)
+		}
+		return nil, nil, fmt.Errorf("failed to evaluate index: unknown error")
 	}
 
 	// JSON lvalue: a[i] / o['key']. The JSON tree is shared by reference, so
@@ -172,7 +174,9 @@ func (e *Evaluator) evaluateLValueIndex(target *ast.IndexExpression, ctx *Execut
 		assignFunc := func(value Value) error {
 			// Snapshot record/static-array values, matching the direct write
 			// path in evalIndexAssignmentDirect.
-			assoc.Set(key, cloneIfCopyable(value))
+			if stored := e.storeAssociativeEntry(assoc, key, cloneIfCopyable(value), ctx); isError(stored) {
+				return fmt.Errorf("%s", stored)
+			}
 			return nil
 		}
 		return currentVal, assignFunc, nil
@@ -225,7 +229,7 @@ func (e *Evaluator) evaluateLValueIndex(target *ast.IndexExpression, ctx *Execut
 
 	// Create assignment function (captures arr and physicalIndex)
 	assignFunc := func(value Value) error {
-		arr.Elements[physicalIndex] = value
+		arr.SetElement(physicalIndex, value)
 		return nil
 	}
 
@@ -243,7 +247,11 @@ func (e *Evaluator) evaluateLValueMember(target *ast.MemberAccessExpression, ctx
 func (e *Evaluator) evaluateMemberTarget(target *ast.MemberAccessExpression, ctx *ExecutionContext, allowClassRead bool) (Value, AssignFunc, error) {
 	if slot, ok := e.variableSlot(target, ctx); ok {
 		if v, found := slot.get(); found {
-			return v, slot.set, nil
+			return v, func(value Value) error {
+				old, _ := slot.get()
+				_, err := replaceBinding(old, value, slot, ctx.RefCountManager())
+				return err
+			}, nil
 		}
 		if allowClassRead {
 			return e.Eval(target, ctx), nil, nil
@@ -692,18 +700,7 @@ func (e *Evaluator) builtinSetLength(args []ast.Expression, ctx *ExecutionContex
 			return e.newError(nil, "SetLength() can only be used with dynamic arrays, not static arrays")
 		}
 
-		currentLength := len(arrayVal.Elements)
-
-		if newLength != currentLength {
-			if newLength < currentLength {
-				// Truncate the slice
-				arrayVal.Elements = arrayVal.Elements[:newLength]
-			} else {
-				// Extend the slice with nil values
-				additional := make([]runtime.Value, newLength-currentLength)
-				arrayVal.Elements = append(arrayVal.Elements, additional...)
-			}
-		}
+		e.resizeArray(arrayVal, newLength, ctx, false)
 
 		return &runtime.NilValue{}
 	}
@@ -977,6 +974,12 @@ func (e *Evaluator) builtinSwap(args []ast.Expression, ctx *ExecutionContext) Va
 		actualVal2 = deref
 	}
 
+	// The first store can release the last slot holding the first value.
+	// Protect it until the second store has taken ownership.
+	if mgr := ctx.RefCountManager(); mgr != nil && runtime.HasManagedStorage(actualVal1) {
+		mgr.IncrementRef(actualVal1)
+		defer mgr.DecrementRef(actualVal1)
+	}
 	// Swap the values using the assignment closures
 	if err := assign1(actualVal2); err != nil {
 		return e.newError(nil, "Swap() failed to update first variable: %s", err.Error())

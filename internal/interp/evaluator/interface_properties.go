@@ -18,6 +18,7 @@ func (e *Evaluator) resolveInterfaceIndexedProperty(node *ast.IndexExpression, c
 	if isError(obj) || ctx.Exception() != nil {
 		return nil, nil, nil, true, obj
 	}
+	ctx.HoldTemporary(obj)
 	vals, err := e.preparePropertyIndices(prop, indices, node, ctx)
 	if err != nil || ctx.Exception() != nil {
 		return nil, nil, nil, true, err

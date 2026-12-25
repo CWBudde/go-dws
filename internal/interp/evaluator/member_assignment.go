@@ -281,10 +281,7 @@ func (e *Evaluator) assignResolvedMember(
 		}
 		key := ident.Normalize(fieldName)
 		if _, found := recordType.ClassVars[key]; found {
-			recordType.ClassVars[key] = value
-			if recordType.Metadata != nil {
-				recordType.Metadata.ClassVars[key] = value
-			}
+			e.storeStaticField(recordType.ClassVars, key, value)
 			return value
 		}
 		if recordType.RecordType != nil && recordType.RecordType.Properties != nil {
@@ -301,7 +298,7 @@ func (e *Evaluator) assignResolvedMember(
 		if classMeta, ok := objVal.(ClassMetaValue); ok {
 			// Check for Class Variable
 			if classMeta.HasClassVar(fieldName) {
-				if classMeta.SetClassVar(fieldName, value) {
+				if e.setClassVarValue(classMeta.GetClassInfo(), fieldName, value) {
 					return value
 				}
 				// Variable exists but SetClassVar failed
@@ -388,15 +385,56 @@ func (e *Evaluator) evaluateMemberAssignmentContainer(target ast.Expression, ctx
 	return e.Eval(target, ctx), nil, nil
 }
 
+// scalarSetter identifies a method-backed property without executing the
+// receiver. Only class setters need a descriptor for dispatch on nil Self.
+func (e *Evaluator) scalarSetter(target *ast.MemberAccessExpression, ctx *ExecutionContext) (*types.PropertyInfo, bool) {
+	name := target.Member.Value
+	var prop *types.PropertyInfo
+	if class := e.indexedPropertyReceiverClass(target.Object, ctx); class != nil {
+		prop, _ = class.GetProperty(name)
+	} else if iface := e.interfacePropertyReceiver(target.Object, ctx); iface != nil {
+		prop = iface.GetProperty(name)
+	} else if record, ok := types.GetUnderlyingType(e.resolvedExpressionType(target.Object, ctx)).(*types.RecordType); ok {
+		field := record.GetProperty(name)
+		return nil, isRecordSetter(field, record.HasMethod)
+	} else if e.SemanticInfo() == nil {
+		receiver := e.peekSetterReceiver(target.Object, ctx)
+		if record, ok := receiver.(*runtime.RecordValue); ok && record.RecordType != nil {
+			field := record.RecordType.GetProperty(name)
+			return nil, isRecordSetter(field, record.HasRecordMethod)
+		}
+		if descriptor := lookupPropertyDescriptor(receiver, name); descriptor != nil {
+			prop, _ = unwrapPropertyInfo(descriptor)
+		}
+	}
+	return prop, prop != nil && !prop.IsIndexed && prop.WriteKind == types.PropAccessMethod && !prop.IsClassProperty
+}
+
+// A record's WriteField can name either storage or a setter method.
+func isRecordSetter(field *types.RecordPropertyInfo, hasMethod func(string) bool) bool {
+	return field != nil && !field.IsClassProperty && !field.IsIndexed && hasMethod(field.WriteField)
+}
+
+// In unchecked code inspect only plain storage, including through a class
+// cast. Running a getter or function to probe its type would evaluate it twice.
+func (e *Evaluator) peekSetterReceiver(expr ast.Expression, ctx *ExecutionContext) Value {
+	if call, ok := expr.(*ast.CallExpression); ok && len(call.Arguments) == 1 && e.typeSystem != nil {
+		if id, ok := call.Function.(*ast.Identifier); ok && e.typeSystem.HasClass(id.Value) {
+			expr = call.Arguments[0]
+		}
+	}
+	receiver, _ := e.peekClassReceiver(expr, ctx)
+	return receiver
+}
+
 // evalClassSetterAssignment captures the receiver before the setter argument.
 // Calling a class setter through nil fails before the RHS can have effects.
 func (e *Evaluator) evalClassSetterAssignment(target *ast.MemberAccessExpression, stmt *ast.AssignmentStatement, ctx *ExecutionContext) (Value, bool) {
 	if target.Member == nil {
 		return nil, false
 	}
-	class := e.indexedPropertyReceiverClass(target.Object, ctx)
-	prop, ok := class.GetProperty(target.Member.Value)
-	if !ok || prop.IsIndexed || prop.WriteKind != types.PropAccessMethod || prop.IsClassProperty {
+	prop, ok := e.scalarSetter(target, ctx)
+	if !ok {
 		return nil, false
 	}
 	receiver := e.Eval(target.Object, ctx)
@@ -408,9 +446,10 @@ func (e *Evaluator) evalClassSetterAssignment(target *ast.MemberAccessExpression
 		return receiver, true
 	}
 	nilReceiver := receiver == nil || runtime.KindOf(receiver) == runtime.KindNil
-	if nilReceiver && prop.ClassWriter {
+	if nilReceiver && (prop == nil || prop.ClassWriter) {
 		return e.newError(target.Member, "Object not instantiated"), true
 	}
+	ctx.HoldTemporary(receiver)
 	value := e.Eval(stmt.Value, ctx)
 	if isError(value) || ctx.Exception() != nil {
 		return value, true

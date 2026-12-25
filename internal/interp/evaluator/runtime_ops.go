@@ -37,29 +37,6 @@ func (e *Evaluator) wrapInSubrange(value Value, typeName string, node ast.Node) 
 	return subrangeVal, nil
 }
 
-// wrapInInterface wraps an object value in an interface instance.
-// Self-contained: replaces e.oopEngine.WrapInInterface.
-func (e *Evaluator) wrapInInterface(value Value, ifaceName string, node ast.Node) (Value, error) {
-	ifaceInfoAny := e.typeSystem.LookupInterface(ifaceName)
-	if ifaceInfoAny == nil {
-		return nil, fmt.Errorf("interface '%s' not found", ifaceName)
-	}
-	ifaceInfo := ifaceInfoAny
-	// Already wrapped: pass through
-	if _, already := value.(*runtime.InterfaceInstance); already {
-		return value, nil
-	}
-	objInst, ok := value.(*runtime.ObjectInstance)
-	if !ok {
-		return nil, fmt.Errorf("cannot wrap %s in interface %s", value.Type(), ifaceName)
-	}
-	if e.engineState.RefCountManager == nil {
-		// Fallback: create without ref counting
-		return &runtime.InterfaceInstance{Interface: ifaceInfo, Object: objInst}, nil
-	}
-	return e.engineState.RefCountManager.WrapInInterface(ifaceInfo, objInst), nil
-}
-
 // ============================================================================
 // TypeCast Wrapper
 // ============================================================================
@@ -117,7 +94,14 @@ func (t *interp_TypeCastValue) GetStaticClassVar(name string) (Value, bool) {
 
 // executeConstructorForObject runs the named constructor on an already-allocated object.
 // Self-contained: replaces e.oopEngine.ExecuteConstructor.
-func (e *Evaluator) executeConstructorForObject(obj *runtime.ObjectInstance, constructorName string, args []Value, node ast.Node, ctx *ExecutionContext) error {
+func (e *Evaluator) executeConstructorForObject(obj *runtime.ObjectInstance, constructorName string, args []Value, node ast.Node, ctx *ExecutionContext) (err error) {
+	// A failed construction has no caller-owned result to release its fields.
+	defer func() {
+		if err != nil || ctx.Exception() != nil {
+			obj.ReleaseFields()
+		}
+	}()
+
 	classInfo := obj.Class
 	if classInfo == nil {
 		return fmt.Errorf("object has no class information")
@@ -487,6 +471,9 @@ func (e *Evaluator) selectOverload(className, methodName string, overloads []*as
 // dispatchClassMethodOverloaded dispatches an overloaded class method.
 // Self-contained: replaces e.oopEngine.CallMethod for CLASS overloads.
 func (e *Evaluator) dispatchClassMethodOverloaded(classMeta ClassMetaValue, classInfo runtime.IClassInfo, methodName string, args []Value, node ast.Node, ctx *ExecutionContext) Value {
+	if _, method := e.staticallyDispatchedMethod(classInfo, methodName, len(args), node, ctx); method != nil && method.IsClassMethod {
+		return e.executeClassMethodDirect(classMeta, method, args, node, ctx)
+	}
 	overloads := classInfo.GetClassMethodOverloads(methodName)
 	if len(overloads) == 0 {
 		return e.newError(node, "class method '%s' not found in '%s'", methodName, classInfo.GetName())

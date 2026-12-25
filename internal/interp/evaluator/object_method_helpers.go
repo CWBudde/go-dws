@@ -51,11 +51,27 @@ func (e *Evaluator) executeMethodWithClassInfo(
 	if method == nil {
 		return e.newError(nil, "method has no executable declaration")
 	}
+	// Direct calls through an implicit Self or a stored method pointer
+	// bypass named dispatch. Enter teardown here as well. An inherited
+	// destructor runs inside the existing teardown of the derived object.
+	if method.IsDestructor {
+		if obj, ok := self.(*runtime.ObjectInstance); ok && obj.DestroyCallDepth == 0 {
+			return e.runObjectDestructor(obj, callable, method, ctx, true)
+		}
+	}
+	// A method may clear the very slot through which it was invoked.
+	// Constructors start with no binding and destructors already own teardown.
+	if mgr := ctx.RefCountManager(); mgr != nil && !callable.IsConstructor && !method.IsDestructor {
+		if obj, ok := self.(*runtime.ObjectInstance); ok && obj.RefCount > 0 && obj.DestroyCallDepth == 0 {
+			ctx.RetainTemporary(obj)
+			defer mgr.ReleaseObject(obj)
+		}
+	}
 	ctx.PushEnvWithParent(ctx.UnitEnv(method.Body))
 	defer ctx.PopEnv()
 
 	ctx.Env().Define("Self", self)
-	ctx.Env().Define("__CurrentMethod__", &runtime.StringValue{Value: method.Name.Value})
+	ctx.Env().BindReceiverMethod(callable)
 	if defining := definingClassOf(classInfo, method); defining != nil {
 		ctx.Env().Define("__CurrentMethodClass__", &runtime.StringValue{Value: defining.GetName()})
 	}
@@ -167,7 +183,7 @@ func (e *Evaluator) executeClassMethodDirect(
 
 	ctx.Env().Define("Self", classValue)
 	ctx.Env().Define("__CurrentClass__", classValue)
-	ctx.Env().Define("__CurrentMethod__", &runtime.StringValue{Value: method.Name.Value})
+	ctx.Env().BindReceiverMethod(callable)
 	if defining := definingClassOf(bindClassInfo, method); defining != nil {
 		ctx.Env().Define("__CurrentMethodClass__", &runtime.StringValue{Value: defining.GetName()})
 	}

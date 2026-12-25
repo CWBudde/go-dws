@@ -28,6 +28,7 @@ import (
 //	p.X := 10;
 //	p.Y := 20;
 type RecordValue struct {
+	owners     aggregateOwners
 	RecordType *types.RecordType // The record type metadata
 	Fields     map[string]Value  // Field name -> runtime value mapping
 	Metadata   *RecordMetadata   // Runtime metadata (methods, constants, etc.)
@@ -152,7 +153,15 @@ func (r *RecordValue) SetRecordField(name string, value Value) bool {
 	// Case-insensitive lookup to find the canonical field name
 	for fieldName := range r.Fields {
 		if ident.Equal(fieldName, name) {
+			old := r.Fields[fieldName]
+			if iface, ok := old.(*InterfaceInstance); ok {
+				if view, ok := InterfaceView(iface.Interface, value); ok {
+					value = view
+				}
+			}
+			r.owners.retainElement(value)
 			r.Fields[fieldName] = value
+			r.owners.releaseElement(old)
 			return true
 		}
 	}

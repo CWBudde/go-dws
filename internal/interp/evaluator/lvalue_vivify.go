@@ -79,7 +79,7 @@ func (e *Evaluator) resolveIndexedLValueContainer(idx *ast.IndexExpression, ctx 
 		return e.indexResolvedValue(container, idx, ctx)
 	}
 
-	indexVal := e.Eval(idx.Index, ctx)
+	indexVal := e.evalIndexOperand(assoc, idx.Index, ctx)
 	if isError(indexVal) {
 		return indexVal
 	}

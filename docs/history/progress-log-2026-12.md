@@ -2602,6 +2602,81 @@ probe calls per execution. An extended run checked 3,932,160 paths on
 12,288 generated graphs. Flat lists of 20,000 exit guards, shared hits
 and case arms stayed shallow after moving large arms below the branch.
 
+## 2026-12-25 — Interface ownership in the evaluator (PLAN 5.13)
+
+The JavaScript lifetime comparison exposed a reference leak in the AST
+interpreter. Initializing an interface with `new` held two references
+where assigning to an existing variable held one. Returning a reference
+from a call could also release it before the caller stored it in a field.
+
+The evaluator now creates borrowed interface views. A store takes its
+own reference and a writable argument refers to the captured slot.
+The execution context tracks temporary results and earlier operands until
+the statement consumes them. It protects `Self` during construction and
+holds receivers while evaluating indices and arguments. Aliased dynamic
+and associative arrays share one set of managed elements. Records and
+static arrays copy inline storage. A bound method retains its receiver.
+
+The review exposed a second retain and release when a method took a
+writable reference to an array element or field. The method wrapper
+now forwards the underlying setter's ownership policy. Direct writes
+and built-ins such as `Swap` use that policy. `TestEngine_MethodVarStorage`
+checks assignment, clearing, forwarding and swapping for ordinary
+variables, array and map elements, object and record fields and class
+variables. Each case checks when the final destructor runs.
+
+Forwarding through an override also exposed a missing argument on bare
+`inherited` calls. The receiver scope now supplies the invoked method
+and its parameter frame. This preserves writable references, argument
+order and changed default values across overrides. In unchecked calls,
+an override and its virtual ancestor occupy one slot when ranking
+overloads. `TestEngine_MethodVarInherited` exercises both checking modes,
+including an exception handler that shadows the parameter name.
+`TestEngine_MethodVarNonvirtual` rejects a nonvirtual parent.
+
+The static signature supplies omitted arguments for virtual calls,
+including calls through implicit `Self`. Unchecked calls retain the
+declared class on variables, parameters and function results. A fresh
+virtual method declared with `reintroduce` cannot borrow a hidden
+default. `TestEngine_MethodVarInheritedDefaults`,
+`TestEngine_MethodVarSelfDefaults` and
+`TestEngine_MethodVarReintroducedDefaults` cover these cases.
+`TestEngine_MethodVarVirtualSlot` checks that an overload with the same
+argument count and a different type cannot mask an override.
+
+Cleanup detaches slots before invoking user code. The last program or
+static reference releases after unit finalization. A destructor can
+populate a slot again, so the evaluator revisits it and reports recursive
+finalization beyond the configured depth. The class-variable tests now
+expect a final `D` after the last use of both a static object and a
+static method pointer.
+
+Owning fields exposed a self-reference in `TestMemoryHostLifecycle`.
+Finalization traces objects with managed fields. References from outside
+the graph keep reachable objects alive, including cycles rooted at a
+host reference. Releasing that host reference after program exit runs
+the remaining destructors. `TestMemoryHostRetainsCycle` also exercises
+two-object links through fields and both kinds of dynamic arrays.
+
+Automatic and explicit destruction now share the evaluator's method
+scope. A local created by a destructor therefore releases on return.
+The cleanup pass keeps detached arrays and records writable for later
+destructors. A test with 25 linked cycles at recursion depth eight
+distinguishes existing storage from cycles created during finalization.
+
+The latest main branch also tests a generic caller that hides a unit's
+interface name. The conversion now uses the implementing class's interface
+declaration, including inherited interfaces. A second test exercises
+implicit parameter conversion, an explicit cast and the last release
+without a generic specialization.
+
+The public API regressions use both checking modes and run each program
+twice. They cover separate assignments, calls and casts, argument order,
+object and record properties, shared array storage, reentrant mutation
+and explicit destruction. `JSONConnectorPass/stringify_class_getter`
+checks that a getter still sees the object stored in its receiver.
+See the [lifetime example](../guide/interfaces-guide.md#interface-variables-and-lifetime).
+
 ## 2026-12-25 — Exported unit variables in the evaluator (PLAN 5.12)
 
 The evaluator used to place the exports of every imported unit in one program

@@ -556,18 +556,7 @@ func SetLengthVarParam(ctx VarParamContext, args []ast.Expression) Value {
 			return ctx.NewError("SetLength() can only be used with dynamic arrays, not static arrays")
 		}
 
-		currentLength := len(arrayVal.Elements)
-
-		if newLength != currentLength {
-			if newLength < currentLength {
-				// Truncate the slice
-				arrayVal.Elements = arrayVal.Elements[:newLength]
-			} else {
-				// Extend the slice with nil values
-				additional := make([]Value, newLength-currentLength)
-				arrayVal.Elements = append(arrayVal.Elements, additional...)
-			}
-		}
+		arrayVal.Resize(newLength, nil)
 
 		return ctx.CreateNilValue()
 	}

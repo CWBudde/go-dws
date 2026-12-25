@@ -185,6 +185,16 @@ func (e *Evaluator) TryImplicitConversion(value Value, targetType types.Type, ct
 
 	// Built-in conversions (no registry entry needed)
 
+	// A conversion constructs a view. Only the binding that stores the view
+	// obtains a reference, for declarations and value parameters alike.
+	if iface, ok := types.GetUnderlyingType(targetType).(*types.InterfaceType); ok {
+		if info := e.typeSystem.LookupInterface(iface.Name); info != nil {
+			if view, ok := runtime.InterfaceView(info, value); ok {
+				return view, true
+			}
+		}
+	}
+
 	// A compatible static array stored in a dynamic location gets its own
 	// element storage and the destination's type metadata. This also handles
 	// empty constants at initializer and var-parameter assignment boundaries.
@@ -282,7 +292,8 @@ func (e *Evaluator) coerceTypedStorageValue(value Value, targetType types.Type, 
 			arrayConversion = true
 		}
 	}
-	if !arrayConversion && !isJSONBoxed(value) && !types.IsJSONVariant(targetType) {
+	_, interfaceTarget := types.GetUnderlyingType(targetType).(*types.InterfaceType)
+	if !arrayConversion && !interfaceTarget && !isJSONBoxed(value) && !types.IsJSONVariant(targetType) {
 		return value
 	}
 	if converted, ok := e.TryImplicitConversion(value, targetType, ctx); ok {

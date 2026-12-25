@@ -4,22 +4,19 @@ import (
 	"sync"
 )
 
-// RefCountManager manages object and interface reference counting.
+// RefCountManager manages references held by script bindings and their contents.
 //
 // This interface allows the evaluator to manage object lifecycles without
 // importing the interpreter package. Destructor invocation uses a callback
 // pattern to avoid circular imports.
 type RefCountManager interface {
-	// IncrementRef increments the reference count for an object or interface.
+	// IncrementRef retains the managed contents of a binding.
 	// Returns the same value for chaining.
 	IncrementRef(val Value) Value
 
 	// DecrementRef decrements the reference count and invokes the destructor
 	// callback when the count reaches 0. Returns nil.
 	DecrementRef(val Value) Value
-
-	// TransferObjectResult moves a Result binding to an unbound expression.
-	TransferObjectResult(obj *ObjectInstance)
 
 	// ReleaseObject decrements the reference count if the object is not nil.
 	ReleaseObject(obj *ObjectInstance)
@@ -37,10 +34,11 @@ type RefCountManager interface {
 
 // DestructorCallback is invoked when an object's reference count reaches 0.
 // The implementation should look up and execute the "Destroy" method if it exists.
-type DestructorCallback func(obj *ObjectInstance) error
+type DestructorCallback func(obj *ObjectInstance)
 
 // defaultRefCountManager implements RefCountManager with callback-based destructors.
 type defaultRefCountManager struct {
+	fields             fieldOwners
 	destructorCallback DestructorCallback
 	mu                 sync.RWMutex // Protects callback
 	// refMu guards RefCount mutations made through this manager's methods.
@@ -56,14 +54,35 @@ func NewRefCountManager() RefCountManager {
 
 // IncrementRef increments the reference count for an object or interface.
 func (m *defaultRefCountManager) IncrementRef(val Value) Value {
-	if val == nil {
+	if m.fields.protected != nil {
+		markReachable(m.fields.protected, val)
+	}
+	return m.retain(val)
+}
+
+// retain only updates ownership. The caller decides whether the new
+// reference can escape a destructor and affect cycle reachability.
+func (m *defaultRefCountManager) retain(val Value) Value {
+	storage := managedValue(val)
+	switch v := storage.(type) {
+	case *AssociativeArrayValue:
+		v.retainContents(m)
+		return val
+	case *ArrayValue:
+		v.retainContents(m)
+		return val
+	case *RecordValue:
+		v.retainContents(m)
+		return val
+	case *ObjectInstance, *InterfaceInstance:
+	default:
 		return val
 	}
 
 	m.refMu.Lock()
 	defer m.refMu.Unlock()
 
-	switch v := val.(type) {
+	switch v := storage.(type) {
 	case *ObjectInstance:
 		if v != nil {
 			v.RefCount++
@@ -86,11 +105,19 @@ func (m *defaultRefCountManager) DecrementRef(val Value) Value {
 	}
 
 	var obj *ObjectInstance
-	switch v := val.(type) {
+	switch v := managedValue(val).(type) {
 	case *ObjectInstance:
 		obj = v
 	case *InterfaceInstance:
-		obj = v.Object
+		if v != nil {
+			obj = v.Object
+		}
+	case *AssociativeArrayValue:
+		v.releaseContents(m)
+	case *ArrayValue:
+		v.releaseContents(m)
+	case *RecordValue:
+		v.releaseContents(m)
 	}
 
 	if obj == nil || obj.Destroyed {
@@ -113,27 +140,17 @@ func (m *defaultRefCountManager) DecrementRef(val Value) Value {
 	// Invoke destructor when ref count reaches 0. The callback runs outside
 	// refMu so a destructor body that releases other references cannot deadlock.
 	if reachedZero {
-		m.mu.RLock()
-		callback := m.destructorCallback
-		m.mu.RUnlock()
-
-		if callback != nil {
-			// Ignore error for now - destructor errors are logged by interpreter
-			_ = callback(obj)
-		}
+		m.invokeDestructor(obj)
 	}
-
 	return nil
 }
 
-// TransferObjectResult leaves the returned object in the same state as a
-// constructor expression. The caller can bind it or discard it. In particular,
-// zero bindings here must not trigger destruction before the caller uses it.
-func (m *defaultRefCountManager) TransferObjectResult(obj *ObjectInstance) {
-	m.refMu.Lock()
-	defer m.refMu.Unlock()
-	if obj != nil && obj.RefCount > 0 {
-		obj.RefCount--
+func (m *defaultRefCountManager) invokeDestructor(obj *ObjectInstance) {
+	m.mu.RLock()
+	callback := m.destructorCallback
+	m.mu.RUnlock()
+	if callback != nil {
+		callback(obj)
 	}
 }
 
@@ -153,16 +170,8 @@ func (m *defaultRefCountManager) ReleaseInterface(intf *InterfaceInstance) {
 
 // WrapInInterface creates an InterfaceInstance and increments the object's ref count.
 func (m *defaultRefCountManager) WrapInInterface(iface InterfaceInfo, obj *ObjectInstance) *InterfaceInstance {
-	intf := &InterfaceInstance{
-		Interface: iface,
-		Object:    obj,
-	}
-	if obj != nil {
-		m.refMu.Lock()
-		obj.RefCount++
-		obj.destructorClaimed = false
-		m.refMu.Unlock()
-	}
+	intf := &InterfaceInstance{Interface: iface, Object: obj}
+	m.IncrementRef(intf)
 	return intf
 }
 

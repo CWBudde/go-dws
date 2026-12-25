@@ -343,7 +343,9 @@ func TestExecutionContext_Reset(t *testing.T) {
 	ctx.PushOldValues(map[string]interface{}{"x": 1})
 
 	// Reset the context
-	ctx.Reset()
+	if err := ctx.Reset(); err != nil {
+		t.Fatal(err)
+	}
 
 	// Verify everything is reset
 	if ctx.CallStackDepth() != 0 {
