@@ -9,12 +9,13 @@ import (
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/backend/llvm/toolchain"
+	identcore "github.com/cwbudde/go-dws/internal/identcore"
 )
 
 // Only the runtime sources shipped with this compiler are built. Never
 // discover or build packages from the script's working directory.
 //
-//go:embed rt/*.go bridge/*.go
+//go:embed rt/*.go bridge/*.go module/*.txt
 var sources embed.FS
 
 // BuildRuntime compiles the embedded runtime into a reusable native archive.
@@ -30,7 +31,7 @@ func BuildRuntime(ctx context.Context, dir string) (*toolchain.Archive, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module github.com/cwbudde/go-dws\n\ngo 1.24.0\n"), 0600); err != nil {
+	if err := extractModule(root); err != nil {
 		return nil, err
 	}
 	base := filepath.Join(root, "internal", "backend", "llvm")
@@ -40,6 +41,25 @@ func BuildRuntime(ctx context.Context, dir string) (*toolchain.Archive, error) {
 		}
 	}
 	return toolchain.BuildRuntime(ctx, dir, filepath.Join(base, "bridge"))
+}
+
+// The archive imports the same version of x/text as the compiler and
+// the same identifier comparison as pkg/ident. Check both pins in tests.
+func extractModule(root string) error {
+	for _, file := range []string{"go.mod", "go.sum"} {
+		data, err := sources.ReadFile("module/" + file + ".txt")
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(root, file), data, 0600); err != nil {
+			return err
+		}
+	}
+	dir := filepath.Join(root, "pkg", "ident")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "equal.go"), []byte(identcore.Source), 0600)
 }
 
 func extract(base, pkg string) error {

@@ -65,8 +65,12 @@ func (a *Archive) Link(ctx context.Context, dir string, m *ir.Module) (string, e
 	if err := writeModule(src, m); err != nil {
 		return "", fmt.Errorf("writing LLVM IR: %w", err)
 	}
+	obj, err := compileObject(ctx, build, src, m)
+	if err != nil {
+		return "", err
+	}
 	exe := filepath.Join(build, "program")
-	cmd := exec.CommandContext(ctx, "clang", src, a.path, "-pthread", "-ldl", "-lm", "-o", exe)
+	cmd := exec.CommandContext(ctx, "clang", obj, a.path, "-pthread", "-ldl", "-lm", "-o", exe)
 	if err := run(ctx, cmd, "linking LLVM module"); err != nil {
 		return "", err
 	}

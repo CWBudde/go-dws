@@ -27,4 +27,9 @@ jobs:
           CGO_ENABLED: "0"
         run: |
           clang --version
-          go test -count=1 -tags=llvm -v ./internal/backend/llvm/...
+          go test -count=1 -tags=llvm -v ./internal/backend/llvm/... ./cmd/dwscript/cmd ./cmd/backend-report ./internal/testutil/llvmexec
+
+      - name: Check native executions and the 90% threshold in each folder
+        env:
+          CGO_ENABLED: "0"
+        run: go run ./cmd/backend-report --target llvm --corpus --check --list-fails

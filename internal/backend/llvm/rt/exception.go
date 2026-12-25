@@ -3,7 +3,7 @@ package rt
 // NewException constructs an exception at the call site. Builtin classes
 // are named, while a script-defined class has a nominal runtime type.
 func (r *Runtime) NewException(class any, message Text) *Exception {
-	e := &Exception{Message: message.String(), units: message, Position: r.At}
+	e := &Exception{Message: message.String(), units: message, Position: r.At, explicit: true, trace: r.trace(r.At)}
 	switch x := class.(type) {
 	case Text:
 		e.Class = x.String()

@@ -79,8 +79,8 @@ func (r *Runtime) Cast(v any, target ID, fromInterface bool) any {
 		}
 		return nil
 	}
-	// A failed instance cast raises an ordinary Exception, unlike interface
-	// conversion faults, which are positioned script errors.
+	// A failed instance cast carries a source location and the ordinary
+	// Exception class.
 	format := `Cannot cast instance of type "%s" to class "%s"`
 	if fromInterface {
 		format = `Cannot cast interface of "%s" to class "%s"`

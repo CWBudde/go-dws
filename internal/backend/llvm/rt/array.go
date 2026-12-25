@@ -8,12 +8,25 @@ import (
 // Array holds inline static storage or one shared dynamic array. Only dynamic
 // arrays count bindings. All aliases observe the same length and contents.
 type Array struct {
+	onWrite  func(*Runtime)
 	Cells    []Cell
 	Low      int64
 	refs     int
 	Elem     ID
 	Static   bool
 	borrowed bool
+}
+
+// Only arrays loaded from absent map slots have deferred storage.
+func (a *Array) prepareWrite(r *Runtime) bool {
+	if commit := a.onWrite; commit != nil {
+		commit(r)
+		if r.Failed() {
+			return false
+		}
+		a.onWrite = nil
+	}
+	return true
 }
 
 // NewArray initializes n distinct elements using the declared element type.
@@ -55,6 +68,9 @@ func (r *Runtime) setLength(a *Array, n int64) bool {
 		return false
 	}
 	old := len(a.Cells)
+	if int(n) != old && !a.prepareWrite(r) {
+		return false
+	}
 	switch {
 	case int(n) < old:
 		// Publish the shorter length before calling destructors. Restrict
@@ -85,32 +101,50 @@ func (r *Runtime) setLength(a *Array, n int64) bool {
 // Index projects a checked element address. A nil array has length zero.
 // An address of an array follows reassignment of the containing variable.
 func (r *Runtime) Index(base any, index int64) *Cell {
-	return r.projection(func(r *Runtime) (*Cell, bool) {
-		v := r.projectionBase(base)
-		if r.Failed() {
-			return nil, false
-		}
-		a, ok := v.(*Array)
-		if !ok && v != nil {
-			r.Fail("Expected an array")
-			return nil, false
-		}
-		var low int64
-		if a != nil {
-			low = a.Low
-		}
-		if index < low {
-			r.Fail(fmt.Sprintf("Lower bound exceeded! Index %d", index))
-			return nil, false
-		}
-		// The nonnegative difference may exceed MaxInt64.
-		offset := uint64(index) - uint64(low)
-		if a == nil || offset >= uint64(len(a.Cells)) {
-			r.Fail(fmt.Sprintf("Upper bound exceeded! Index %d", index))
-			return nil, false
-		}
-		return &a.Cells[offset], a.refs > 0 || a.Static && !a.borrowed
-	})
+	if cell, _ := r.indexSlot(base, index, false, r.At); cell == nil {
+		return nil
+	}
+	// Bounds failure on an already checked var address is a storage fault.
+	// DWScript reports the index alone when a later resize invalidated it.
+	return &Cell{project: func(r *Runtime, write bool) (*Cell, bool) {
+		return r.indexSlot(base, index, write, Position{})
+	}}
+}
+
+func (r *Runtime) indexSlot(base any, index int64, write bool, pos Position) (*Cell, bool) {
+	v := r.projectionBase(base, write)
+	if r.Failed() {
+		return nil, false
+	}
+	a, ok := v.(*Array)
+	if !ok && v != nil {
+		r.Fail("Expected an array")
+		return nil, false
+	}
+	var low int64
+	var n int
+	if a != nil {
+		low, n = a.Low, len(a.Cells)
+	}
+	offset := r.arrayOffset(index, low, n, pos)
+	if offset < 0 {
+		return nil, false
+	}
+	return &a.Cells[offset], a.refs > 0 || a.Static && !a.borrowed
+}
+
+func (r *Runtime) arrayOffset(index, low int64, n int, pos Position) int {
+	// The nonnegative difference may exceed MaxInt64.
+	offset := uint64(index) - uint64(low)
+	if index >= low && offset < uint64(n) {
+		return int(offset)
+	}
+	which := "Upper"
+	if index < low {
+		which = "Lower"
+	}
+	r.Raise(&Exception{Class: "EScriptError", Message: fmt.Sprintf("%s bound exceeded! Index %d", which, index), Position: pos})
+	return -1
 }
 
 func (a *Array) retain(r *Runtime) {

@@ -5,22 +5,23 @@ const MaxElements = 1 << 20
 
 // Cell is either a concrete storage location or a projected address. A
 // projection finds the current location and reports whether it owns its
-// value. No Go address is exposed to generated code.
+// value. The write flag lets an enclosing map materialize a missing entry
+// only for a store. No Go address is exposed to generated code.
 type Cell struct {
 	Value   any
-	project func(*Runtime) (*Cell, bool)
+	project func(*Runtime, bool) (*Cell, bool)
 }
 
 // Check the address at the original instruction, even if it is never read.
 // Later accesses repeat the check because a var parameter can outlive a resize.
-func (r *Runtime) projection(resolve func(*Runtime) (*Cell, bool)) *Cell {
-	if cell, _ := resolve(r); cell == nil {
+func (r *Runtime) projection(resolve func(*Runtime, bool) (*Cell, bool)) *Cell {
+	if cell, _ := resolve(r, false); cell == nil {
 		return nil
 	}
 	return &Cell{project: resolve}
 }
 
-func (r *Runtime) address(a *Cell) (*Cell, bool) {
+func (r *Runtime) address(a *Cell, write bool) (*Cell, bool) {
 	if a == nil {
 		// An unsuccessful projection already raised the more specific fault.
 		if !r.Failed() {
@@ -29,21 +30,24 @@ func (r *Runtime) address(a *Cell) (*Cell, bool) {
 		return nil, false
 	}
 	if a.project != nil {
-		return a.project(r)
+		return a.project(r, write)
 	}
 	return a, false
 }
 
-func (r *Runtime) projectionBase(base any) any {
+func (r *Runtime) projectionBase(base any, write bool) any {
 	if addr, ok := base.(*Cell); ok {
-		return r.Load(addr)
+		if cell, _ := r.address(addr, write); cell != nil {
+			return cell.Value
+		}
+		return nil
 	}
 	return base
 }
 
 // Load reads an address without acquiring a language reference.
 func (r *Runtime) Load(a *Cell) any {
-	if cell, _ := r.address(a); cell != nil {
+	if cell, _ := r.address(a, false); cell != nil {
 		return cell.Value
 	}
 	return nil
@@ -62,7 +66,7 @@ func (r *Runtime) Assign(a *Cell, value any) {
 }
 
 func (r *Runtime) store(a *Cell, value any, assign bool) {
-	dst, owned := r.address(a)
+	dst, owned := r.address(a, true)
 	if dst == nil {
 		return
 	}

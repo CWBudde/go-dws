@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/cwbudde/go-dws/internal/backend/llvm/rt"
+	"github.com/cwbudde/go-dws/internal/backend/llvm/toolchain"
 	"github.com/llir/llvm/ir"
 	"github.com/llir/llvm/ir/constant"
 	"github.com/llir/llvm/ir/enum"
@@ -54,7 +55,7 @@ func nativeProbe(t *testing.T, raise bool) *ir.Module {
 	cb := m.NewFunc("cb", types.I64, ir.NewParam("id", types.I32), ir.NewParam("args", types.I64Ptr))
 	b := cb.NewBlock("entry")
 	call := func(name string, args ...value.Value) *ir.InstCall { return b.NewCall(api[name], args...) }
-	call("DWSEnter", cb.Params[0], i(2))
+	call("DWSEnter", cb.Params[0], i(2), b.NewAlloca(types.I64))
 	self := b.NewLoad(types.I64, cb.Params[1])
 	field := call("DWSField", i(1), self, i(4), i(0))
 	call("DWSWrite", call("DWSLoad", i(2), field, i(3)))
@@ -62,12 +63,13 @@ func nativeProbe(t *testing.T, raise bool) *ir.Module {
 
 	main := m.NewFunc("main", types.I32)
 	b = main.NewBlock("entry")
-	init := call("DWSInit", blob("layout", string(data)), w(int64(len(data))), constant.NewBitCast(cb, types.I8Ptr))
+	marker := b.NewAlloca(types.I64)
+	init := call("DWSInit", blob("layout", string(data)), w(int64(len(data))), constant.NewBitCast(cb, types.I8Ptr), w(toolchain.StackReserve))
 	start, bad := main.NewBlock("start"), main.NewBlock("bad")
 	b.NewCondBr(b.NewICmp(enum.IPredEQ, init, i(0)), start, bad)
 	bad.NewRet(i(3))
 	b = start
-	call("DWSEnter", i(1), i(16))
+	call("DWSEnter", i(1), i(16), marker)
 	o := call("DWSObject", i(1), i(4))
 	call("DWSRetain", o)
 	view := call("DWSCast", i(2), o, i(5), i(0))

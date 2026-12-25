@@ -1381,7 +1381,17 @@ to check a folder against its native `.txt` expectations. Use
 [all 16 folders](../decisions/compiler-backends.md#webassembly-fixture-scores).
 The command fails if any folder falls below 90% or loses a recorded match.
 
-To see which programs stop at each stage, run
+For [native output](../decisions/compiler-backends.md#native-output) on
+Linux/amd64, use `dwscript compile --target llvm script.dws`, then
+`./script.native`. Put Go and Clang on `PATH` for compilation. A failed
+build leaves any previous executable untouched. An uncaught script exception
+exits with status 1 and writes the same JSON fields on stderr. A missing
+tool, a failed link or a native stack frame beyond the compile-time limit
+stops compilation. A deep call chain can raise a catchable stack exception.
+Run `go run ./cmd/backend-report --target llvm --corpus --check` to verify
+the [16 native scores](../decisions/compiler-backends.md#native-fixture-scores).
+
+To see which JavaScript programs stop at each stage, run
 `go run ./cmd/backend-report --target js --category SimpleScripts --list-fails`
 from the repository root. Replace `--category SimpleScripts` with `--corpus`
 to check [all 16 upstream folders](../decisions/compiler-backends.md#javascript-fixture-scores).

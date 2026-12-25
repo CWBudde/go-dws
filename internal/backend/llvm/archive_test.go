@@ -1,16 +1,59 @@
 package llvm
 
 import (
+	"bytes"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/llir/llvm/ir"
 	"github.com/llir/llvm/ir/types"
 )
+
+// The runtime is built after the CLI has left the source tree. Its minimal
+// module must be reproducible with just the dependencies pinned by this repo.
+func TestArchiveDependencies(t *testing.T) {
+	dir := t.TempDir()
+	if err := extractModule(dir); err != nil {
+		t.Fatal(err)
+	}
+	read := func(path string) []byte {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	module := read(filepath.Join(dir, "go.mod"))
+	root := read("../../../go.mod")
+	fields := strings.Fields(string(module))
+	if len(fields) != 7 || fields[0] != "module" || fields[2] != "go" || fields[4] != "require" || fields[5] != "golang.org/x/text" {
+		t.Fatalf("unexpected archive module: %s", module)
+	}
+	for _, line := range []string{"module " + fields[1], "go " + fields[3], fields[5] + " " + fields[6]} {
+		if !bytes.Contains(root, []byte(line+"\n")) {
+			t.Errorf("missing %q in project go.mod", line)
+		}
+	}
+	sums := read("../../../go.sum")
+	pinned := strings.Split(strings.TrimSpace(string(read(filepath.Join(dir, "go.sum")))), "\n")
+	if len(pinned) != 2 {
+		t.Fatalf("expected archive and go.mod hashes: %v", pinned)
+	}
+	for _, sum := range pinned {
+		if !strings.HasPrefix(sum, fields[5]+" "+fields[6]) || !bytes.Contains(sums, []byte(sum+"\n")) {
+			t.Errorf("unmatched runtime checksum %q", sum)
+		}
+	}
+	if len(read(filepath.Join(dir, "pkg", "ident", "equal.go"))) == 0 {
+		t.Fatal("missing identifier comparison")
+	}
+}
 
 // Every archive entry point must have the same scalar widths and parameter
 // order on both sides. A mismatch can link and still corrupt native state.

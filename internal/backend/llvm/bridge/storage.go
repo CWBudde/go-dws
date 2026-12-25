@@ -31,7 +31,7 @@ func text(word uint64) rt.Text {
 //
 //export DWSConcat
 func DWSConcat(dst uint32, a, b uint64) uint64 {
-	return program.Pin(dst, text(a)+text(b))
+	return program.Pin(dst, program.Concat(text(a), text(b)))
 }
 
 // DWSWrite emits a string to the script output stream.
@@ -104,6 +104,8 @@ func DWSIndex(dst uint32, handle uint64, index int64) uint64 {
 func DWSLength(handle uint64) int64 {
 	switch v := program.Get(handle).(type) {
 	case rt.Text:
+		return v.Len()
+	case *rt.Map:
 		return v.Len()
 	case *rt.Array:
 		if v != nil {

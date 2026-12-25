@@ -179,6 +179,11 @@ func (b *body) bound(x *ir.Value, name string) *ir.Value {
 }
 
 func (b *body) arrayMember(site ast.Expression, member *ast.Identifier, x *ir.Value, key string, args []ast.Expression) *ir.Value {
+	// An argument can replace the receiver before the operation runs.
+	// Retain a dynamic array but keep a static receiver's original storage.
+	if len(args) != 0 {
+		b.keepAlive(x)
+	}
 	switch key {
 	case "map":
 		return b.arrayMap(site, x, args)
@@ -200,7 +205,11 @@ func (b *body) arrayMember(site ast.Expression, member *ast.Identifier, x *ir.Va
 	d := b.definition(x.Type)
 	actual := []*ir.Value{x}
 	for i, arg := range args {
-		actual = append(actual, b.arrayArgument(key, d.Elem, arg, i))
+		v := b.arrayArgument(key, d.Elem, arg, i)
+		if i+1 < len(args) {
+			v = b.savedArgument(v)
+		}
+		actual = append(actual, v)
 	}
 	if key == "pop" {
 		// The element type also carries the callable signature when the

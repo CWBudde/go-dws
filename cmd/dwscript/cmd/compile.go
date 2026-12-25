@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -26,7 +27,7 @@ var (
 
 var compileCmd = &cobra.Command{
 	Use:   "compile [file]",
-	Short: "Compile a DWScript file to experimental bytecode, SSA IR, JavaScript or WebAssembly",
+	Short: "Compile a DWScript file to experimental bytecode, SSA IR, JavaScript, WebAssembly or a native executable",
 	Long: `Compile a DWScript program without running it.
 
 The default bytecode target writes a .dwc file. The bytecode compiler and
@@ -36,8 +37,9 @@ subset of DWScript and no execution speedup is verified.
 The ir target writes a verified SSA graph as readable text (.ir) for
 inspection. The js target writes standalone JavaScript (.js) for Node.js.
 The wasm target embeds a WebAssembly module and its JavaScript host in
-a single script (.wasm.js) for Node.js 22 or later. These three targets
-require type checking and support a subset of DWScript.
+a single script (.wasm.js) for Node.js 22 or later. The llvm target builds
+a native executable (.native) on Linux/amd64 using Go and Clang. These
+four targets require type checking and support a subset of DWScript.
 
 Examples:
   # Compile a script to bytecode
@@ -56,6 +58,10 @@ Examples:
   dwscript compile --target wasm script.dws
   node script.wasm.js
 
+  # Compile and run a native executable on Linux/amd64
+  dwscript compile --target llvm script.dws
+  ./script.native
+
   # Compile and show disassembled bytecode
   dwscript compile script.dws --disassemble
 
@@ -68,14 +74,15 @@ Examples:
 func init() {
 	rootCmd.AddCommand(compileCmd)
 
-	compileCmd.Flags().StringVar(&compileTarget, "target", "bytecode", "output format (bytecode, ir, js or wasm)")
-	compileCmd.Flags().StringVarP(&outputFile, "output", "o", "", "output file (default: replace input extension with .dwc, .ir, .js or .wasm.js)")
+	compileCmd.Flags().StringVar(&compileTarget, "target", "bytecode", "output format (bytecode, ir, js, wasm or llvm)")
+	compileCmd.Flags().StringVarP(&outputFile, "output", "o", "", "output file (default: replace input extension with .dwc, .ir, .js, .wasm.js or .native)")
 	compileCmd.Flags().BoolVar(&skipTypeCheck, "skip-type-check", false, "skip semantic type checking (bytecode only)")
 	compileCmd.Flags().BoolVar(&disassemble, "disassemble", false, "show disassembled bytecode after compilation (bytecode only)")
 	compileCmd.Flags().BoolVarP(&compileVerbose, "verbose", "v", false, "verbose output")
 }
 
 type compileFormat struct {
+	link      func(context.Context, *ir.Module, string) (int64, error)
 	emit      func(*frontend.Result, frontend.Options) ([]byte, error)
 	label     string
 	extension string
@@ -92,8 +99,10 @@ func selectCompileFormat() (compileFormat, error) {
 		format = compileFormat{emit: fromIR(js.Emit), label: "JavaScript", extension: ".js"}
 	case "wasm":
 		format = compileFormat{emit: fromIR(wasm.Emit), label: "WebAssembly", extension: ".wasm.js"}
+	case "llvm":
+		format = compileFormat{link: linkNative, label: "Native executable", extension: ".native"}
 	default:
-		return compileFormat{}, fmt.Errorf("unknown compile target %q (expected bytecode, ir, js or wasm)", compileTarget)
+		return compileFormat{}, fmt.Errorf("unknown compile target %q (expected bytecode, ir, js, wasm or llvm)", compileTarget)
 	}
 	if skipTypeCheck {
 		return compileFormat{}, fmt.Errorf("--skip-type-check requires --target bytecode")
@@ -105,8 +114,12 @@ func selectCompileFormat() (compileFormat, error) {
 }
 
 func compileScript(cmd *cobra.Command, args []string) error {
+	ctx := context.Background()
 	if cmd != nil {
 		cmd.SilenceUsage = true
+		if cmd.Context() != nil {
+			ctx = cmd.Context()
+		}
 	}
 	format, err := selectCompileFormat()
 	if err != nil {
@@ -122,28 +135,24 @@ func compileScript(cmd *cobra.Command, args []string) error {
 	if compileVerbose {
 		fmt.Fprintf(os.Stderr, "Compiling %s...\n", filename)
 	}
-	data, err := format.compile(input, filename)
-	if err != nil {
-		return err
-	}
-
 	outFile := outputFile
 	if outFile == "" {
 		outFile = strings.TrimSuffix(filename, filepath.Ext(filename)) + format.extension
 	}
-	if err := writeCompileOutput(filename, outFile, data); err != nil {
-		return fmt.Errorf("failed to write output file %s: %w", outFile, err)
+	size, err := format.compile(ctx, input, filename, outFile)
+	if err != nil {
+		return err
 	}
 
 	if compileVerbose {
-		fmt.Fprintf(os.Stderr, "%s written to %s (%d bytes)\n", format.label, outFile, len(data))
+		fmt.Fprintf(os.Stderr, "%s written to %s (%d bytes)\n", format.label, outFile, size)
 	} else {
 		fmt.Printf("Compiled %s -> %s\n", filename, outFile)
 	}
 	return nil
 }
 
-func writeCompileOutput(filename, outFile string, data []byte) error {
+func checkCompileOutput(filename, outFile string, native bool) error {
 	// Either the inferred name or -o can refer to the input through a link.
 	out, err := os.Stat(outFile)
 	if err == nil {
@@ -154,13 +163,16 @@ func writeCompileOutput(filename, outFile string, data []byte) error {
 		if os.SameFile(source, out) {
 			return fmt.Errorf("refusing to overwrite source file %s", filename)
 		}
+		if native && !out.Mode().IsRegular() {
+			return fmt.Errorf("%s is not a regular file", outFile)
+		}
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	return os.WriteFile(outFile, data, 0644)
+	return nil
 }
 
-func (format compileFormat) compile(input, filename string) ([]byte, error) {
+func (format compileFormat) compile(ctx context.Context, input, filename, outFile string) (int64, error) {
 	opts := frontend.Options{
 		Filename:        filename,
 		IncludeDir:      filepath.Dir(filename),
@@ -169,23 +181,55 @@ func (format compileFormat) compile(input, filename string) ([]byte, error) {
 	}
 	parsed := frontend.ParseWithOptions(input, opts)
 	if parsed.HasSemanticBlockingDiagnosticsInPhase(frontend.PhaseParsing) {
-		return nil, reportCompileFailure(parsed, input, filename)
+		return 0, reportCompileFailure(parsed, input, filename)
 	}
 
 	result := frontend.AnalyzeParsed(parsed, input, opts)
 	// A fatal directive may leave a valid prefix and still allow analysis.
 	// Reject it even when type checking was skipped.
 	if result.HasFatalDiagnostics() || (result.SemanticAttempted && !result.SemanticSuccessful) {
-		return nil, reportCompileFailure(result, input, filename)
+		return 0, reportCompileFailure(result, input, filename)
 	}
-	return format.emit(result, opts)
+	if format.link != nil {
+		module, err := lowerCompileIR(result, filename)
+		if err != nil {
+			return 0, err
+		}
+		if err := checkCompileOutput(filename, outFile, true); err != nil {
+			return 0, fmt.Errorf("failed to write output file %s: %w", outFile, err)
+		}
+		size, err := format.link(ctx, module, outFile)
+		if err != nil {
+			return 0, fmt.Errorf("%s: %w", filename, err)
+		}
+		return size, nil
+	}
+	data, err := format.emit(result, opts)
+	if err != nil {
+		return 0, err
+	}
+	if err = checkCompileOutput(filename, outFile, false); err == nil {
+		err = os.WriteFile(outFile, data, 0644)
+	}
+	if err != nil {
+		return 0, fmt.Errorf("failed to write output file %s: %w", outFile, err)
+	}
+	return int64(len(data)), nil
+}
+
+func lowerCompileIR(result *frontend.Result, filename string) (*ir.Module, error) {
+	module, err := lower.Lower(result)
+	if err != nil {
+		return nil, fmt.Errorf("%s:%w", filename, err)
+	}
+	return module, nil
 }
 
 func fromIR(emit func(*ir.Module) ([]byte, error)) func(*frontend.Result, frontend.Options) ([]byte, error) {
 	return func(result *frontend.Result, opts frontend.Options) ([]byte, error) {
-		module, err := lower.Lower(result)
+		module, err := lowerCompileIR(result, opts.Filename)
 		if err != nil {
-			return nil, fmt.Errorf("%s:%w", opts.Filename, err)
+			return nil, err
 		}
 		data, err := emit(module)
 		if err != nil {

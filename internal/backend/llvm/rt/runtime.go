@@ -1,20 +1,28 @@
 // Package rt implements the DWScript runtime linked into native executables.
-// It uses only the Go standard library. The compiler supplies immutable type
-// and method tables, and native functions implement all script control flow.
+// The compiler supplies immutable type and method tables. Native functions
+// implement all script control flow.
 package rt
 
-import "fmt"
+import (
+	"fmt"
+	"io"
+	"os"
+)
 
 // Runtime owns one program's globals, current source position and unwind state.
 // A generated program calls into a single Runtime on one thread at a time.
 // Calls to script methods, including destructors, can reenter that runtime.
 type Runtime struct {
+	services
+	Output   io.Writer
+	bindings []Builtin
 	Layout
-	pending *Exception
-	call    func(ID, []any) any
-	Globals []Cell
-	widths  []int64
-	At      Position
+	pending  *Exception
+	call     func(ID, []any) any
+	snapshot func(Position) string
+	Globals  []Cell
+	widths   []int64
+	At       Position
 }
 
 // New checks the program metadata before allocating any script storage.
@@ -24,7 +32,18 @@ func New(layout Layout, call func(ID, []any) any) (*Runtime, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &Runtime{Layout: layout, call: call, widths: widths, Globals: make([]Cell, len(layout.Globals))}
+	r := &Runtime{Layout: layout, Output: os.Stdout, call: call, widths: widths, Globals: make([]Cell, len(layout.Globals))}
+	r.bindings = make([]Builtin, len(layout.Functions))
+	for i := range r.Functions {
+		fn := &r.Functions[i]
+		if !fn.Builtin {
+			continue
+		}
+		r.bindings[i] = r.Bind(fn)
+		if r.bindings[i] == nil {
+			return nil, fmt.Errorf("unknown native builtin %q", fn.Name)
+		}
+	}
 	for i, t := range layout.Globals {
 		r.Globals[i] = *r.NewCell(t)
 		if e := r.Take(); e != nil {
@@ -67,6 +86,10 @@ func (r *Runtime) Initial(t ID) any {
 		return r.NewArray(t, max(0, d.Len))
 	case RecordKind:
 		return r.NewRecord(t)
+	case MapKind:
+		return r.NewMap(t)
+	case SetKind:
+		return EmptySet()
 	default:
 		return nil
 	}
@@ -76,12 +99,17 @@ func (r *Runtime) Initial(t ID) any {
 // an unwind. Hide that exception while the callback executes and restore it
 // unless the callback raised a replacement.
 func (r *Runtime) Call(id ID, args []any) any {
-	if !r.routine(id) || r.Functions[id].Abstract || len(args) != len(r.Functions[id].Params) || r.call == nil {
+	if !r.routine(id) || r.Functions[id].Abstract || len(args) != len(r.Functions[id].Params) || (r.call == nil && r.bindings[id] == nil) {
 		r.Fail("Invalid native callback")
 		return nil
 	}
 	at, saved := r.At, r.Take()
-	value := r.call(id, args)
+	var value any
+	if fn := r.bindings[id]; fn != nil {
+		value = fn(r, args)
+	} else {
+		value = r.call(id, args)
+	}
 	r.At = at
 	if !r.Failed() {
 		r.pending = saved
@@ -99,9 +127,11 @@ type Position struct {
 // rethrow, preserving both its DWScript class and the original source position.
 type Exception struct {
 	Message, Class string
+	trace          string
 	units          Text
 	Position       Position
 	Type           ID
+	explicit       bool
 }
 
 // Fail raises a runtime fault at the current source location.
@@ -113,6 +143,9 @@ func (r *Runtime) Fail(message string) {
 func (r *Runtime) Raise(e *Exception) {
 	if e == nil {
 		e = &Exception{Class: "EScriptError", Message: "Cannot raise nil", Position: r.At}
+	}
+	if e.trace == "" {
+		e.trace = r.trace(e.Position)
 	}
 	r.pending = e
 }

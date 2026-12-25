@@ -28,6 +28,7 @@ func Start(l Layout, dispatch func(ID, []uint64) uint64) (*Stack, error) {
 		return nil, err
 	}
 	s.Runtime = r
+	r.snapshot = s.stackTrace
 	return s, nil
 }
 

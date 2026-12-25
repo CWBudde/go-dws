@@ -84,8 +84,10 @@ and the [WebAssembly fixture scores](docs/decisions/compiler-backends.md#webasse
   (2026-12-25, [#566](https://github.com/CWBudde/go-dws/pull/566)) — The [runtime](docs/decisions/compiler-backends.md#native-runtime)
   provides UTF-16 strings, shared arrays, object and interface dispatch, deterministic
   destruction and typed exceptions. CI calls compiled destructors from Go.
-- [ ] 4.3 Emit IR from the shared IR, link native executables and score on the folder list
-  from 2.2 against `.txt` until each folder reaches ≥90 %.
+- [x] 4.3 **Compile shared SSA to native Linux/amd64 executables.**
+  (2026-12-25) — `compile --target llvm` links the native runtime. All 16 folders
+  exceed 90% against the original native expectations. The [965 matches](docs/decisions/compiler-backends.md#native-fixture-scores)
+  include 952 executions and 13 compiler diagnostics out of 976 scored fixtures.
 
 ---
 
