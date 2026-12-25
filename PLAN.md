@@ -149,7 +149,7 @@ from a source inspection concern. Record the actual result before changing behav
 [Runtime fixes and regression results](docs/history/progress-log-2026-12.md#2026-12-24--critical-runtime-fixes)
 cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/480)).
 
-### Bindings and equality
+### Bindings and equality — ✅ DONE (2026-12-25)
 
 - [x] 5.1 **P0 · R1 · Resolve routine names lexically.** In
   `internal/interp/runtime/execution_context.go` and `internal/interp/evaluator/user_function_helpers.go`,
@@ -162,12 +162,10 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
   must return −1, membership must be false and removal must leave `a` intact. Check a true
   alias as well. Replace the display-string fallback used by `runtime/helpers.go` and reconcile
   `IndexOf`, `Contains` and `Remove` in `evaluator/array_helpers.go` under `internal/interp/`.
-- [ ] 5.3 **P1 · R23, R24 · Share language equality across call paths.** After 5.2, use the
-  same identity and value rules in `internal/builtins/array.go` and
-  `internal/interp/evaluator/binary_ops.go`. Distinct objects must stay unequal when boxed as
-  variants. For `[Red, Blue]`, global and method searches for Blue must yield 1 and membership
-  true. Include nil, same-object aliases, distinct enum types and mixed numeric controls.
-  Preserve documented operator overloads and variant conversions.
+- [x] 5.3 **P1 · R23, R24 · Share language equality across call paths.**
+  (2026-12-25, [#516](https://github.com/CWBudde/go-dws/pull/516)) — `TestLanguageEquality` checks object identity across Variant boxing,
+  interface views, casts and array operations. Both searches find Blue at index 1.
+  Enum declarations, nil, mixed numbers, scalar conversions and overloads have controls.
 
 ### Exceptions and control flow — ✅ DONE (2026-12-25)
 

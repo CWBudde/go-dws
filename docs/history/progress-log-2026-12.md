@@ -1894,6 +1894,26 @@ names. The Go harness passed 1,793 of 2,014 scored cases overall. The in-scope C
 passed 1,793 of 1,795, with only `SimpleScripts/for_in_str` and `for_in_str2` failing.
 No baseline changed.
 
+## 2026-12-25 — Array search and Variant equality (PLAN 5.3)
+
+`TestLanguageEquality` reproduced different results for the same search.
+For `[Red, Blue]`, global `IndexOf` returned −1 while the method returned 1.
+Two distinct objects boxed in Variants compared equal and removing one could
+delete the other. A Variant holding 1 matched `'01'` in a membership test
+but neither search function found it.
+
+The global and method searches now share runtime comparison rules with
+Variant equality. Objects retain their identity. A boxed enum compares by its
+ordinal, which is all that DWScript stores in a Variant, so `=` agrees with
+`===`. A `case` with a Variant selector uses the same rules. The public engine test checks aliases,
+nil, mixed numbers, scalar conversions and a declared operator. The two
+fixture runners retained their failing names and all category counts.
+
+During integration, `ArrayPass/array_index_of_func_ptr` caught a method
+pointer regression. Method comparison now includes the callable and its
+receiver. `AssociativePass/by_ref2` and `data_key` check that copied static
+arrays still match by value. Dynamic arrays keep their reference identity.
+
 ## 2026-12-24 — WASM program ownership (PLAN 9.1)
 
 In `build/wasm/smoke-programs.mjs`, A compiled a script that prints 42 and B
