@@ -2669,6 +2669,12 @@ and standalone Node.js emission. The graph verifier checks dispatch slots,
 aggregate layouts, captures and call signatures. Lowering and structuring
 protect 989 named fixtures, up from 176.
 
+The IR accepts signed 64-bit integer literals. Lowering converts native
+array bounds and enum ordinals at this boundary, including the wide flag
+values from 10.18. `TestLower_Ordinals` exercises a range above 2³² in
+an array with a negative lower bound, a range of enum values and the
+built-in `DateTimeZone.UTC` ordinal.
+
 Regression tests exercise calls during construction, destructor reentry,
 temporary arguments on exceptional exits, record properties through const
 parameters, transitive captures, inherited contracts and typed exception

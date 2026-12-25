@@ -161,7 +161,7 @@ func (b *body) memberCall(site, object ast.Expression, member *ast.Identifier, a
 	if enum, ok := b.info.GetResolvedType(object).(*types.EnumType); ok && ident.Equal(enum.Name, "DateTimeZone") {
 		for name, value := range enum.Values {
 			if ident.Equal(name, key) {
-				return b.emit.Const(ir.Int, int64(value))
+				return b.emit.Const(ir.Int, irOrdinal(value))
 			}
 		}
 	}
