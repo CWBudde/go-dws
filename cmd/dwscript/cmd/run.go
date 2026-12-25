@@ -43,12 +43,14 @@ var (
 	// testEnvelope wraps output in the DWScript test-harness framing.
 	testEnvelope   bool
 	memoryTestHost bool
+	testClock      bool
 	// compileOnly stops after compilation and reports its diagnostics.
 	compileOnly bool
 )
 
 // simpleOptions implements interp.Options for the CLI.
 type simpleOptions struct {
+	host              platform.Platform
 	MaxRecursionDepth int
 }
 
@@ -60,10 +62,9 @@ func (o *simpleOptions) GetMaxRecursionDepth() int {
 	return o.MaxRecursionDepth
 }
 
-// GetPlatform returns nil so the CLI accepts the build default: the real
-// operating system.
+// GetPlatform leaves the native default in place outside clocked fixture runs.
 func (o *simpleOptions) GetPlatform() platform.Platform {
-	return nil
+	return o.host
 }
 
 var runCmd = &cobra.Command{
@@ -107,6 +108,7 @@ func init() {
 	runCmd.Flags().StringArrayVar(&predefinedSymbols, "define", nil, "predefine a conditional compilation symbol (repeatable)")
 	runCmd.Flags().BoolVar(&compileOnly, "compile-only", false, "compile (parse, type-check) and report diagnostics without executing; every message is printed, hints included, in the DWScript wire format (implies --diagnostics=plain)")
 	runCmd.Flags().BoolVar(&memoryTestHost, "memory-test-host", false, "load the upstream Memory fixture classes (requires --test-envelope)")
+	runCmd.Flags().BoolVar(&testClock, "test-clock", false, "advance time and global expiration only through Sleep (requires --test-envelope and AST execution)")
 	runCmd.Flags().BoolVar(&testEnvelope, "test-envelope", false, "wrap output in DWScript's test-harness 'Errors >>>>' / 'Result >>>>' framing when there are messages; buffers all program output until exit (implies --diagnostics=plain)")
 	runCmd.Flags().StringVar(&diagnosticsMode, "diagnostics", "pretty", "diagnostic output style: pretty (source excerpt, colors on a terminal) or plain (DWScript wire format, one message per line)")
 }
@@ -227,6 +229,9 @@ func runScript(cmd *cobra.Command, args []string) error {
 // normalizeDiagnosticsMode validates --diagnostics and applies the plain mode that
 // the harness flags --test-envelope and --compile-only imply.
 func normalizeDiagnosticsMode() error {
+	if testClock && (!testEnvelope || compileOnly || bytecodeMode) {
+		return fmt.Errorf("--test-clock requires --test-envelope and AST execution")
+	}
 	if memoryTestHost && (!testEnvelope || compileOnly) {
 		return fmt.Errorf("--memory-test-host requires --test-envelope and execution")
 	}
@@ -347,6 +352,14 @@ func reportCompileMessages(compiled *frontend.Result, wantHints bool) (envelopeM
 	return envelopeMsgs, compileOnly
 }
 
+func newRunInterpreter(stdout io.Writer, scriptClock bool) *interp.Interpreter {
+	opts := &simpleOptions{MaxRecursionDepth: maxRecursion}
+	if scriptClock {
+		opts.host = fixtureconfig.NewScriptClock()
+	}
+	return interp.NewWithOptions(stdout, opts)
+}
+
 // executeScript runs a compiled script on the bytecode VM or the AST interpreter.
 func executeScript(cs *compiledScript) error {
 	if dumpAST {
@@ -372,7 +385,7 @@ func executeScript(cs *compiledScript) error {
 	if testEnvelope {
 		stdout = &progOut
 	}
-	interpreter := interp.NewWithOptions(stdout, &simpleOptions{MaxRecursionDepth: maxRecursion})
+	interpreter := newRunInterpreter(stdout, testClock)
 	if memoryTestHost {
 		var host fixtureconfig.MemoryHost
 		if err := host.Bind(interpreter.RegisterObjectProcedure, interpreter.RetainObject); err != nil {

@@ -192,12 +192,11 @@ func (a *Analyzer) analyzePropertyDecl(prop *ast.PropertyDecl, classType *types.
 				"property '"+propName+"' index directive must be an integer literal, got "+idxType.String()))
 			return
 		}
-		val, err := a.evaluateConstantInt(prop.IndexValue)
+		indexLiteralValue, err = a.evaluateConstantInt(prop.IndexValue)
 		if err != nil {
 			// Retain the inferred index type so both accessors can still be checked.
 			a.addStructuredError(NewGenericError(prop.AfterIndexPos, "Constant expression expected"))
 		}
-		indexLiteralValue = int64(val)
 		totalIndexParamTypes = append(totalIndexParamTypes, idxType)
 	}
 

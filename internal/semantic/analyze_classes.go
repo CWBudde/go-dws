@@ -1079,11 +1079,11 @@ func (a *Analyzer) maybeAddUnnamedEnumElementHint(expr ast.Expression, pos token
 		return
 	}
 
-	ordinal, ok := value.(int)
+	ordinal, ok := value.(int64)
 	if !ok {
 		return
 	}
-	if enumType.GetEnumName(ordinal) != "" {
+	if index, fits := nativeOrdinal(ordinal); fits && enumType.GetEnumName(index) != "" {
 		return
 	}
 
