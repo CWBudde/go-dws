@@ -2833,6 +2833,39 @@ exercise both renderers. The full CLI and generated page agree across 61
 categories and on 89.0% overall (1,793/2,014). The integer checks and all
 three JSON baselines are unchanged. The race suite passed.
 
+## 2026-12-25 — Integer constant width (PLAN 10.14)
+
+Before the change both test packages failed to compile on Linux 386.
+Once the expectations compiled, `9007199254740993 + 0` folded to 1,
+`Log2(High(Integer))` failed constant evaluation and a shift count of
+4294967296 behaved like zero. Folded integers now use signed 64-bit values
+through arithmetic, builtins, default arguments and bound comparisons.
+Native metadata fields check representability before storing an array
+bound, subrange bound or ordinary enum ordinal. Shift counts and integer
+array constructor endpoints stay full-width during execution.
+
+`TestConstantArithmetic_PrecisionAndNumericContracts`,
+`TestConstantArithmetic_NamedWidth`, `TestIntegerDefaultWidth_ForwardSnapshot`,
+`TestOrdinalWidth_NativeStorage`, `TestIntegerConstantShiftWidth`,
+`TestHighLowDirectValues` and `TestIntegerWidth_ArrayRanges` passed on
+386 and amd64. The last case checks both directions across 2147483647.
+Both full packages passed with `CGO_ENABLED=0 GOARCH=amd64`.
+
+With `CGO_ENABLED=0 GOARCH=386` the semantic suite passed. The interpreter
+suite built and reported the following pre-existing failures. A temporary
+copy of main with only the tests made buildable reproduced all of them.
+The new code recovered `Algorithms/lucas_lehmer` and
+`FailureScripts/array_range1` on 386, leaving 1,787 passes, 227 failures
+and 27 skips across all categories. The amd64 fixture identities stayed
+unchanged.
+
+| Follow-up | 386 observation |
+| --- | --- |
+| 10.16 | `TestBuiltinSubStr_BasicUsage` and `TestBuiltinSubStr_InExpressions` panic. `Algorithms/factorize` and `FunctionsString/substrings` hit the same slice overflow. |
+| 10.17 | `TestForStepOverflow` and `SimpleScripts/for_step_overflow` report a negative step. `SimpleScripts/in_integer_operator2` prints `bug a`. |
+| 10.18 | `SimpleScripts/enum_flags1` prints 0 instead of 4294967296. |
+| 10.19 | `Algorithms/aes_encryption` reports an invalid expanded key. `TestBuiltinExp_BasicUsage` differs by one ULP for 1.5. |
+
 ## 2026-12-24 — CLI array output checks (PLAN 10.11)
 
 [PR #498](https://github.com/CWBudde/go-dws/pull/498) supplies the four

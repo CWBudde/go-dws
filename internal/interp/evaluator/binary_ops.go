@@ -362,18 +362,18 @@ func (e *Evaluator) evalIntegerBinaryOp(op string, left, right Value, node ast.N
 		if rightVal < 0 {
 			return e.newError(node, "negative shift amount")
 		}
-		return &runtime.IntegerValue{Value: leftVal << uint(rightVal)}
+		return &runtime.IntegerValue{Value: leftVal << rightVal}
 	case "shr":
 		if rightVal < 0 {
 			return e.newError(node, "negative shift amount")
 		}
-		return &runtime.IntegerValue{Value: leftVal >> uint(rightVal)}
+		return &runtime.IntegerValue{Value: leftVal >> rightVal}
 	case "sar":
 		if rightVal < 0 {
 			return e.newError(node, "negative shift amount")
 		}
 		// Arithmetic shift right (sign-preserving)
-		return &runtime.IntegerValue{Value: leftVal >> uint(rightVal)}
+		return &runtime.IntegerValue{Value: leftVal >> rightVal}
 	case "and":
 		// Bitwise AND for integers
 		return &runtime.IntegerValue{Value: leftVal & rightVal}

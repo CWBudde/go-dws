@@ -158,12 +158,14 @@ func (e *Evaluator) expandArrayRangeElement(rangeExpr *ast.RangeExpression, ctx 
 		return nil, endVal
 	}
 
-	if startEnum, ok := unwrapVariant(startVal).(*runtime.EnumValue); ok {
+	startVal = unwrapVariant(startVal)
+	endVal = unwrapVariant(endVal)
+	if startEnum, ok := startVal.(*runtime.EnumValue); ok {
 		enumType, err := e.lookupEnumType(startEnum.TypeName)
 		if err != nil {
 			return nil, e.newError(rangeExpr, "%s", err.Error())
 		}
-		endEnum, ok := unwrapVariant(endVal).(*runtime.EnumValue)
+		endEnum, ok := endVal.(*runtime.EnumValue)
 		if !ok {
 			return nil, e.newError(rangeExpr, "range bounds must have the same type")
 		}
@@ -189,17 +191,30 @@ func (e *Evaluator) expandArrayRangeElement(rangeExpr *ast.RangeExpression, ctx 
 		return values, nil
 	}
 
-	startOrd, err := runtime.GetOrdinalValue(unwrapVariant(startVal))
+	return e.expandOrdinalArrayRange(rangeExpr, startVal, endVal)
+}
+
+// expandOrdinalArrayRange expands non-enum ranges without narrowing their bounds.
+func (e *Evaluator) expandOrdinalArrayRange(rangeExpr *ast.RangeExpression, startVal, endVal Value) ([]Value, Value) {
+	startOrd, err := runtime.GetOrdinalValue64(startVal)
 	if err != nil {
 		return nil, e.newError(rangeExpr, "range bounds must be ordinal: %s", err.Error())
 	}
-	endOrd, err := runtime.GetOrdinalValue(unwrapVariant(endVal))
+	endOrd, err := runtime.GetOrdinalValue64(endVal)
 	if err != nil {
 		return nil, e.newError(rangeExpr, "range bounds must be ordinal: %s", err.Error())
 	}
-	values := make([]Value, 0, absInt(endOrd-startOrd)+1)
-	for ord := startOrd; ; ord += signInt(endOrd - startOrd) {
-		values = append(values, ordinalValueLike(unwrapVariant(startVal), ord))
+	size, ok := types.ArrayRangeSize(startOrd, endOrd)
+	if !ok {
+		return nil, e.newError(rangeExpr, "Range is too large")
+	}
+	step := int64(1)
+	if endOrd < startOrd {
+		step = -1
+	}
+	values := make([]Value, 0, size)
+	for ord := startOrd; ; ord += step {
+		values = append(values, ordinalValueLike(startVal, ord))
 		if ord == endOrd {
 			break
 		}
@@ -210,14 +225,14 @@ func (e *Evaluator) expandArrayRangeElement(rangeExpr *ast.RangeExpression, ctx 
 // ordinalValueLike rebuilds an ordinal produced by range expansion using the
 // runtime type of the range's start bound, so `['a'..'c']` yields strings and
 // `[False..True]` yields booleans rather than raw integers.
-func ordinalValueLike(bound Value, ord int) Value {
+func ordinalValueLike(bound Value, ord int64) Value {
 	switch bound.(type) {
 	case *runtime.StringValue:
 		return &runtime.StringValue{Value: string(rune(ord))}
 	case *runtime.BooleanValue:
 		return &runtime.BooleanValue{Value: ord != 0}
 	default:
-		return &runtime.IntegerValue{Value: int64(ord)}
+		return &runtime.IntegerValue{Value: ord}
 	}
 }
 
