@@ -768,6 +768,14 @@ func (e *Evaluator) VisitForStatement(node *ast.ForStatement, ctx *ExecutionCont
 	return result
 }
 
+// loopVarRef finds the storage behind a loop variable that is a record field or
+// a var parameter, so that iteration writes through instead of rebinding it.
+func loopVarRef(name string, ctx *ExecutionContext) (ReferenceAccessor, bool) {
+	current, _ := ctx.Env().Get(name)
+	ref, ok := current.(ReferenceAccessor)
+	return ref, ok
+}
+
 // VisitForInStatement evaluates a for-in loop statement.
 // Iterates over arrays, sets, strings, and enum types.
 func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *ExecutionContext) Value {
@@ -816,6 +824,11 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 	runBody := func(loopValue Value) bool {
 		if node.InlineVar {
 			ctx.Env().Define(loopVarName, loopValue)
+		} else if ref, ok := loopVarRef(loopVarName, ctx); ok {
+			if err := ref.Assign(loopValue); err != nil {
+				result = e.newError(node.Variable, "%s", err.Error())
+				return true
+			}
 		} else if err := ctx.Env().Set(loopVarName, loopValue); err != nil {
 			ctx.Env().Define(loopVarName, loopValue)
 		}
