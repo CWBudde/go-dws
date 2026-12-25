@@ -399,8 +399,9 @@ func (p *Parser) parseRepeatStatement() *ast.RepeatStatement {
 	block.Statements = []ast.Statement{}
 
 	for p.cursor.Current().Type != lexer.UNTIL && p.cursor.Current().Type != lexer.EOF {
-		// Skip semicolons
+		// Blocks leave their separator for the enclosing statement list.
 		if p.cursor.Current().Type == lexer.SEMICOLON {
+			stmt.HasTrailingSemicolon = true
 			p.cursor = p.cursor.Advance()
 			continue
 		}
@@ -416,17 +417,14 @@ func (p *Parser) parseRepeatStatement() *ast.RepeatStatement {
 			block.Statements = append(block.Statements, bodyStmt)
 		}
 
+		// Some statements, including assignments and calls, consume their own separator.
 		lastToken := p.cursor.Current()
+		stmt.HasTrailingSemicolon = lastToken.Type == lexer.SEMICOLON
 		p.cursor = p.cursor.Advance()
 
 		if p.refuseStatementTail(closersUntil, lastToken, errorsBefore) {
 			block.Truncated = true
 			return nil
-		}
-
-		// Skip any semicolons after the statement
-		for p.cursor.Current().Type == lexer.SEMICOLON {
-			p.cursor = p.cursor.Advance()
 		}
 	}
 

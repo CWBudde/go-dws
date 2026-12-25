@@ -2,7 +2,6 @@ package printer
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/cwbudde/go-dws/internal/parser"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -235,11 +234,6 @@ func (p *Printer) printLambdaExpression(le *ast.LambdaExpression) {
 		p.requiredSpace()
 	}
 	if le.Body != nil {
-		if anonymous && p.opts.Style == StyleCompact {
-			p.write("begin ")
-			p.printBlockAfterBegin(le.Body)
-			return
-		}
 		p.printDWScript(le.Body)
 	}
 }
@@ -249,10 +243,6 @@ func (p *Printer) printLambdaExpression(le *ast.LambdaExpression) {
 
 func (p *Printer) printBlockStatement(bs *ast.BlockStatement) {
 	p.write("begin")
-	p.printBlockAfterBegin(bs)
-}
-
-func (p *Printer) printBlockAfterBegin(bs *ast.BlockStatement) {
 	p.newline()
 	p.incIndent()
 
@@ -295,12 +285,11 @@ func (p *Printer) printVarDeclStatement(vds *ast.VarDeclStatement) {
 	}
 
 	if vds.IsExternal {
-		p.write(";")
 		p.requiredSpace()
 		p.write("external")
 		if vds.ExternalName != "" {
 			p.requiredSpace()
-			p.write(fmt.Sprintf("'%s'", vds.ExternalName))
+			p.printDirectiveString(vds.ExternalName)
 		}
 	}
 }
@@ -388,6 +377,9 @@ func (p *Printer) printIfStatement(is *ast.IfStatement) {
 
 	// Handle alternative
 	if is.Alternative != nil {
+		if needsTerminator(is.Consequence) {
+			p.write(";")
+		}
 		p.newline()
 		p.writeIndent()
 		p.write("else")
@@ -436,71 +428,6 @@ func (p *Printer) printWhileStatement(ws *ast.WhileStatement) {
 	p.incIndent()
 	p.writeIndent()
 	p.printDWScript(ws.Body)
-	p.decIndent()
-}
-
-func (p *Printer) printRepeatStatement(rs *ast.RepeatStatement) {
-	p.write("repeat")
-	p.newline()
-	p.incIndent()
-	p.writeIndent()
-	p.printDWScript(rs.Body)
-	p.decIndent()
-	p.newline()
-	p.writeIndent()
-	p.write("until")
-	p.space()
-	p.printDWScript(rs.Condition)
-}
-
-func (p *Printer) printForStatement(fs *ast.ForStatement) {
-	p.write("for")
-	p.space()
-	p.printDWScript(fs.Variable)
-	p.space()
-	p.write(":=")
-	p.space()
-	p.printDWScript(fs.Start)
-	p.space()
-
-	if fs.Direction == ast.ForTo {
-		p.write("to")
-	} else {
-		p.write("downto")
-	}
-	p.space()
-	p.printDWScript(fs.EndValue)
-
-	if fs.Step != nil {
-		p.space()
-		p.write("step")
-		p.space()
-		p.printDWScript(fs.Step)
-	}
-
-	p.space()
-	p.write("do")
-	p.newline()
-	p.incIndent()
-	p.writeIndent()
-	p.printDWScript(fs.Body)
-	p.decIndent()
-}
-
-func (p *Printer) printForInStatement(fis *ast.ForInStatement) {
-	p.write("for")
-	p.space()
-	p.printDWScript(fis.Variable)
-	p.space()
-	p.write("in")
-	p.space()
-	p.printDWScript(fis.Collection)
-	p.space()
-	p.write("do")
-	p.newline()
-	p.incIndent()
-	p.writeIndent()
-	p.printDWScript(fis.Body)
 	p.decIndent()
 }
 
@@ -679,7 +606,7 @@ func (p *Printer) printExternalDirective(fd *ast.FunctionDecl) {
 	p.write("external")
 	if fd.ExternalName != "" {
 		p.requiredSpace()
-		p.printExportName(fd.ExternalName)
+		p.printDirectiveString(fd.ExternalName)
 	}
 	if fd.IsExternalProperty {
 		p.requiredSpace()
@@ -701,7 +628,7 @@ func (p *Printer) printFunctionDirectives(fd *ast.FunctionDecl) bool {
 		p.write("; export")
 		if fd.HasExportName {
 			p.requiredSpace()
-			p.printExportName(fd.ExternalName)
+			p.printDirectiveString(fd.ExternalName)
 		}
 		if fd.IsHelper {
 			p.write("; helper")
@@ -720,7 +647,7 @@ func (p *Printer) printFunctionDirectives(fd *ast.FunctionDecl) bool {
 			p.write("; deprecated")
 			if fd.DeprecatedMessage != "" {
 				p.requiredSpace()
-				p.printExportName(fd.DeprecatedMessage)
+				p.printDirectiveString(fd.DeprecatedMessage)
 			}
 		}
 		return fd.IsForward || fd.IsExternal
@@ -739,7 +666,7 @@ func (p *Printer) printFunctionDirectives(fd *ast.FunctionDecl) bool {
 		p.write("deprecated")
 		if fd.DeprecatedMessage != "" {
 			p.requiredSpace()
-			p.write(fmt.Sprintf("'%s'", fd.DeprecatedMessage))
+			p.printDirectiveString(fd.DeprecatedMessage)
 		}
 	}
 
@@ -756,14 +683,6 @@ func (p *Printer) printFunctionDirectives(fd *ast.FunctionDecl) bool {
 	}
 
 	return false // has body
-}
-
-func (p *Printer) printExportName(name string) {
-	if strings.ContainsAny(name, "\r\n") {
-		p.write("\"" + strings.ReplaceAll(name, "\"", "\"\"") + "\"")
-		return
-	}
-	p.write("'" + strings.ReplaceAll(name, "'", "''") + "'")
 }
 
 func (p *Printer) printFunctionDecl(fd *ast.FunctionDecl) {
@@ -824,12 +743,6 @@ func (p *Printer) printFunctionDecl(fd *ast.FunctionDecl) {
 
 	// Print function directives (calling convention, deprecated, forward, external)
 	hasBody := !p.printFunctionDirectives(fd)
-	if fd.IsExport && !hasBody {
-		// A final bodyless exported declaration still needs its directive's
-		// terminator when the surrounding program omits its last separator.
-		p.write(";")
-	}
-
 	// Print body
 	if hasBody && fd.Body != nil {
 		p.write(";")
@@ -975,7 +888,7 @@ func (p *Printer) printClassDecl(cd *ast.ClassDecl) {
 		p.write("external")
 		if cd.ExternalName != "" {
 			p.space()
-			p.write(fmt.Sprintf("'%s'", cd.ExternalName))
+			p.printDirectiveString(cd.ExternalName)
 		}
 	}
 
@@ -1244,7 +1157,7 @@ func (p *Printer) printUnitDeclaration(ud *ast.UnitDeclaration) {
 		p.write(" deprecated")
 		if ud.DeprecatedMessage != "" {
 			p.space()
-			p.printExportName(ud.DeprecatedMessage)
+			p.printDirectiveString(ud.DeprecatedMessage)
 		}
 	}
 	p.write(";")
@@ -1472,7 +1385,7 @@ func (p *Printer) printTypeAnnotation(ta *ast.TypeAnnotation) {
 	if ta.InlineType != nil {
 		p.printDWScript(ta.InlineType)
 	} else if ta.Name != "" {
-		p.write(ta.Name)
+		p.printIdentifier(ta.Name, ta.Token)
 	}
 }
 
