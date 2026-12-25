@@ -45,11 +45,21 @@ export async function createDWScript(options = {}) {
     const runtimeOptions = options.runtime;
     await ensureRuntimeReady(runtimeOptions);
 
+    const { autoInit = true } = options;
     const DWScriptClass = getDWScriptClass();
     const instance = new DWScriptClass();
+    if (instance instanceof Error) {
+        throw instance;
+    }
 
-    if (options.autoInit === undefined || options.autoInit === true) {
-        await instance.init(options.initOptions);
+    if (autoInit === true) {
+        try {
+            await instance.init(options.initOptions);
+        } catch (error) {
+            // The caller never received this instance and cannot dispose it.
+            instance.dispose();
+            throw error;
+        }
     }
 
     return instance;

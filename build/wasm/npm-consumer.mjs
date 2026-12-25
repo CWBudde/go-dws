@@ -145,6 +145,34 @@ async function checkRunFailures() {
     assert.equal(isRuntimeInitialized(), false);
 }
 
+async function checkInstanceFailures() {
+    const ctor = getDWScriptClass();
+    const error = Object.assign(new Error('constructor failed'), { type: 'InitializationError' });
+    let disposed = 0;
+    try {
+        // A Go constructor can return an Error object even when called with new.
+        globalThis.DWScript = function () { return error; };
+        for (const autoInit of [false, true]) {
+            await assert.rejects(createDWScript({ autoInit }), (reason) => reason === error);
+        }
+
+        globalThis.DWScript = function () {
+            const dws = new ctor();
+            const dispose = dws.dispose;
+            dws.dispose = () => {
+                disposed++;
+                return dispose();
+            };
+            return dws;
+        };
+        await assert.rejects(cjs.createDWScript({ initOptions: { fs: {} } }),
+            (reason) => reason instanceof Error && reason.type === 'ArgumentError');
+        assert.equal(disposed, 1, 'failed init left a live instance');
+    } finally {
+        globalThis.DWScript = ctor;
+    }
+}
+
 let runtime;
 if (mode === 'retry') runtime = await checkRuntimeRetry();
 else if (mode === 'early-exit') await checkRunFailures();
@@ -175,4 +203,6 @@ assert.equal(isRuntimeInitialized(), true);
 assert.equal(await cjs.isRuntimeInitialized(), true);
 assert.equal(await ensureRuntimeReady(), runtime);
 assert.equal(await cjs.getDWScriptClass(), getDWScriptClass());
+if (mode === 'default') await checkInstanceFailures();
+assert.equal(await ensureRuntimeReady(), runtime);
 process.exit(0); // The Go runtime stays parked after initialization.

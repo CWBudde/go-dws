@@ -1,47 +1,82 @@
 export type DWScriptEvent = 'output' | 'error' | 'input';
 
-export interface RuntimeError extends Error {
-    type: string;
-    source?: string;
+/** The first positioned error supplies one-based line and column when available. */
+export interface CompileError extends Error {
+    type: 'CompileError';
+    source: string;
     line?: number;
     column?: number;
+    /** Present for eval(). */
     executionTime?: number;
 }
+
+export interface RuntimeError extends Error {
+    type: 'RuntimeError';
+    /** Present for eval(). */
+    source?: string;
+    executionTime: number;
+}
+
+export interface ArgumentError extends Error {
+    type: 'ArgumentError';
+}
+
+export interface ProgramError extends Error {
+    type: 'ProgramError';
+}
+
+export interface InternalError extends Error {
+    type: 'InternalError';
+}
+
+export interface InitializationError extends Error {
+    type: 'InitializationError';
+}
+
+export type ScriptError = CompileError | RuntimeError;
+type EvalError = ScriptError & { source: string; executionTime: number };
+type CallError = ArgumentError | InternalError;
+type HandleError = CallError | ProgramError;
 
 /** Keep the original compile result. Its id is local to the instance that produced it. */
 export interface Program {
     id: number;
-    success: boolean;
+    success: true;
 }
 
-export interface Result {
-    success: boolean;
+/** After excluding direct errors with instanceof Error, narrow by success. */
+export type Result<E extends ScriptError = ScriptError> = {
+    /** Includes any output produced before a runtime failure. */
     output: string;
+    /** Elapsed milliseconds. */
     executionTime: number;
-    error?: RuntimeError;
-}
+} & ({ success: true } | { success: false; error: E });
 
 export interface DWScriptInitOptions {
     onOutput?: (text: string) => void;
-    onError?: (error: RuntimeError) => void;
+    /** Receives the same error object as compile(), run() or eval(). */
+    onError?: (error: ScriptError) => void;
     onInput?: (prompt: string) => string | Promise<string>;
-    fs?: VirtualFileSystem;
+    /** Omit or pass null to leave the current filesystem unchanged. */
+    fs?: VirtualFileSystem | null;
 }
 
 export interface DWScriptInstance {
-    init(options?: DWScriptInitOptions): Promise<void>;
-    compile(source: string): Program;
-    run(program: Program): Result;
+    /** Rejects with ArgumentError for invalid options or InternalError on panic. */
+    init(options?: DWScriptInitOptions): Promise<null>;
+    compile(source: string): Program | CompileError | CallError;
+    run(program: Program): Result<RuntimeError> | HandleError;
     /** Drop one live handle on its owning instance. Returns null on success. */
-    release(program: Program): null | (Error & { type: 'ArgumentError' | 'ProgramError' });
-    eval(source: string): Result;
-    on(event: 'output', callback: (text: string) => void): void;
-    on(event: 'error', callback: (error: RuntimeError) => void): void;
-    on(event: 'input', callback: (prompt: string) => string | Promise<string>): void;
-    version(): { version: string; build: string; platform: string };
-    /** Returns null on success, or an Error (type 'ArgumentError') if the object is invalid. */
-    setFileSystem(fs: VirtualFileSystem | null): null | Error;
-    dispose(): void;
+    release(program: Program): null | HandleError;
+    eval(source: string): Result<EvalError> | CallError;
+    on(event: 'output', callback: (text: string) => void): null | CallError;
+    on(event: 'error', callback: (error: ScriptError) => void): null | CallError;
+    on(event: 'input', callback: (prompt: string) => string | Promise<string>): null | CallError;
+    version(): { version: string; build: string; platform: string } | InternalError;
+    /** Pass null or undefined to restore the built-in virtual filesystem. */
+    setFileSystem(fs: VirtualFileSystem | null | undefined): null | CallError;
+    /** Releases all handles and callbacks. Do not call any methods afterward. */
+    dispose(): null | InternalError;
 }
 
 export interface VirtualFileSystemEntry {
@@ -94,11 +129,14 @@ export interface CreateOptions {
 }
 
 export interface DWScriptConstructor {
-    new (): DWScriptInstance;
+    new (): DWScriptInstance | InitializationError;
 }
 
+/** Rejects with the startup error, InitializationError or the rejection from init(). */
 export function createDWScript(options?: CreateOptions): Promise<DWScriptInstance>;
+/** Rejects if runtime loading, instantiation or startup fails. */
 export function ensureRuntimeReady(options?: RuntimeOptions): Promise<RuntimeHandle>;
+/** Throws if the runtime has not registered the constructor. */
 export function getDWScriptClass(): DWScriptConstructor;
 export function isRuntimeInitialized(): boolean;
 export function resetRuntimeForTesting(): void;

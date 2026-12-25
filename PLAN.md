@@ -373,12 +373,10 @@ tracks generated WebAssembly separately.
   (2026-12-25, [#535](https://github.com/CWBudde/go-dws/pull/535)) — `checkRuntimeRetry` checks shared attempts, a rejection,
   a successful retry and reuse. `checkRunFailures` checks early exits
   and startup errors from the Go runtime.
-- [ ] 9.5 **P2 · Align JavaScript errors and TypeScript declarations.** In `pkg/wasm/api.go`,
-  `pkg/wasm/utils.go` and `npm/typescript/index.d.ts`, distinguish compile, runtime, argument
-  and program-handle errors. Malformed source must retain CompileError through compile and
-  eval. Define the failure shape for each public method, including recovered panics and
-  rejected initialization. Test callbacks, returned errors, source positions and TypeScript
-  narrowing. Update `npm/README.md` and affected playground consumers.
+- [x] 9.5 **P2 · Align JavaScript errors and TypeScript declarations.**
+  (2026-12-25, [#536](https://github.com/CWBudde/go-dws/pull/536)) — `TestWASMErrorContract` and `smoke-errors.mjs`
+  check error identity, positions, partial output and listener exceptions.
+  `api-types.test.ts` checks narrowing for synchronous methods.
 - [ ] 9.6 **P2 · Verify input callbacks end to end.** Trace registration through
   `pkg/wasm/callbacks.go` and `pkg/platform/wasm/platform.go` to console reads. Exercise both
   registration forms, strings, empty input, absent callbacks, promises and rejection in Node.

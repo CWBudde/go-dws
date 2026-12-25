@@ -14,6 +14,22 @@
 // release, both methods return a ProgramError for that handle. Other programs
 // and callbacks stay available until dispose().
 //
+// # JavaScript errors
+//
+// Errors are JavaScript Error instances with a type property. compile returns
+// a CompileError directly on failure. run and eval return a result containing
+// success, output (including partial output), and executionTime in milliseconds.
+// Only a failed result has an error property. Its value is a RuntimeError, or
+// a CompileError if eval failed during compilation. A CompileError carries the
+// source and, when available, the first error diagnostic's one-based line and
+// column. The error listener receives the same Error instance once.
+//
+// Invalid arguments and stale or foreign handles return ArgumentError and
+// ProgramError directly, without invoking listeners. A recovered panic returns
+// InternalError. The constructor returns InitializationError if it fails.
+// init always returns a Promise, resolving to null or rejecting with an
+// ArgumentError or InternalError.
+//
 // # Custom filesystems
 //
 // A JavaScript host can supply its own filesystem implementation, either via

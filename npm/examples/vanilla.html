@@ -26,21 +26,21 @@
         let dws = null;
 
         async function bootstrap() {
-            dws = await createDWScript({
-                initOptions: {
-                    onOutput: (text) => (outputEl.textContent += text),
-                },
-            });
+            dws = await createDWScript();
             runButton.textContent = 'Run DWScript';
             runButton.disabled = false;
         }
 
         runButton.addEventListener('click', () => {
             if (!dws) return;
-            outputEl.textContent = '';
             const result = dws.eval(textarea.value);
-            if (!result.success && result.error) {
-                outputEl.textContent = `Error: ${result.error.message}`;
+            if (result instanceof Error) {
+                outputEl.textContent = `${result.type}: ${result.message}`;
+            } else {
+                outputEl.textContent = result.output;
+                if (!result.success) {
+                    outputEl.textContent += `${result.error.type}: ${result.error.message}`;
+                }
             }
         });
 
