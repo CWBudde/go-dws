@@ -2639,6 +2639,15 @@ rules for a start below one in `Copy` and `String.Copy`. Integer
 `Round` and `Trunc` preserve all 64 bits. Variant conditions test
 nonempty strings independently of explicit Boolean casts.
 
+Review of [#551](https://github.com/CWBudde/go-dws/pull/551) uncovered
+a spelling-dependent bound. A string variable named `integer` produced
+the 64-bit limits in IR. Even the evaluator did this for the spelling
+`Integer`. The analyzer now resolves lexical values before scalar type
+names. `TestBoundOperandBinding` checks both paths, including a parameter
+that shadows the type. Integer bounds skip operand evaluation. String
+bounds evaluate it once. `TestUnsupportedBoundOperand` checks that an
+unsupported operand reports its location and produces no module.
+
 Comparing Variant conversions also exposed a pre-existing AST evaluator
 panic when the payload of an explicitly cast Variant is uninitialized.
 Track the evaluator correction separately under PLAN 5.11.
