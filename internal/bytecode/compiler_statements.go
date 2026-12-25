@@ -158,10 +158,8 @@ func (c *Compiler) compileExpressionStatement(stmt *ast.ExpressionStatement) err
 
 	// A bare routine statement is a call. Loading and popping the routine
 	// would silently discard it. Other expressions can use routine references.
-	if name, ok := ungroupExpression(stmt.Expression).(*ast.Identifier); ok {
-		if _, routine := c.routineInfo(name); routine {
-			return c.errorf(name, "implicit call to %q is not supported in bytecode mode", name.Value)
-		}
+	if name := c.implicitCallTarget(stmt.Expression); name != nil {
+		return c.errorf(name, "implicit call to %q is not supported in bytecode mode", name.Value)
 	}
 
 	if err := c.compileExpression(stmt.Expression); err != nil {

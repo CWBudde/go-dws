@@ -40,6 +40,8 @@ The compiler handles 18 of the 44 statement node types in `pkg/ast`; the evaluat
 Additional compiler checks (2026-12-25, PLAN 7.16) reject two forms
 that previously produced incorrect bytecode. A bare named routine
 statement could load the procedure and discard it without calling it.
+The same applied to bare builtins, methods and routine variables; the
+last two are only recognized where type checking recorded a type.
 A direct call to a user routine inside another routine could use an
 index from the enclosing chunk's constant pool. These checks apply to
 the main source and imports. The VM, opcodes and artifact format are

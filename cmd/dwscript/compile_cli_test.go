@@ -219,6 +219,7 @@ func TestBytecodeUnsafeRoutineCalls(t *testing.T) {
 	}{
 		{"bare local", "", q + prefix + "Q;", implicit},
 		{"bare imported", header + q + "end.", "uses U;\n" + prefix + "Q;", implicit},
+		{"bare builtin", "", prefix + "PrintLn;", `implicit call to "PrintLn" is not supported in bytecode mode at 2:1`},
 		{"nested local", "", q + p + prefix + "P();", direct + "3:3"},
 		{"nested imported", both + q + p + "end.", "uses U;\n" + prefix + "P();", direct + "4:3"},
 		{"bare recursion", "", recur + "P" + endRecur, `implicit call to "P" is not supported in bytecode mode at 2:3`},

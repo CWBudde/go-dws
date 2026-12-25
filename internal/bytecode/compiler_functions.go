@@ -3,6 +3,7 @@ package bytecode
 import (
 	"fmt"
 
+	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	pkgident "github.com/cwbudde/go-dws/pkg/ident"
 )
@@ -141,6 +142,37 @@ func (c *Compiler) routineInfo(ident *ast.Identifier) (functionInfo, bool) {
 
 	info, ok := c.functions[pkgident.Normalize(ident.Value)]
 	return info, ok
+}
+
+// implicitCallTarget returns the routine name that a bare expression statement
+// calls, or nil if the statement only reads a value. Methods and variables that
+// hold routines can only be recognized where semantic information is available.
+func (c *Compiler) implicitCallTarget(expr ast.Expression) *ast.Identifier {
+	switch target := ungroupExpression(expr).(type) {
+	case *ast.Identifier:
+		if _, routine := c.routineInfo(target); routine || c.isBuiltinRoutine(target) {
+			return target
+		}
+		if _, pointer := types.GetUnderlyingType(c.inferIsTargetType(target)).(*types.FunctionPointerType); pointer {
+			return target
+		}
+	case *ast.MemberAccessExpression:
+		// Helper members of primitive values already compile to a method call.
+		objectType := c.inferExpressionType(target.Object)
+		if (objectType == nil || !c.isPrimitiveTypeWithHelpers(objectType)) && c.isImplicitIsTarget(target) {
+			return target.Member
+		}
+	}
+	return nil
+}
+
+// isBuiltinRoutine reports whether a name loads an unshadowed built-in routine.
+func (c *Compiler) isBuiltinRoutine(name *ast.Identifier) bool {
+	if _, local := c.resolveLocal(name.Value); local || c.hasEnclosingLocal(name.Value) {
+		return false
+	}
+	global, ok := c.resolveGlobal(name.Value)
+	return ok && global.builtin && !pkgident.Equal(name.Value, builtinExceptObjectName)
 }
 
 // isBuiltinFunction checks if a name refers to a built-in function.

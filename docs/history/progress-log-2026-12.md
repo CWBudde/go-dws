@@ -2414,9 +2414,11 @@ output before the call failed.
 
 The compiler rejects both forms before executing any statements or
 writing an artifact. `TestBytecodeUnsafeRoutineCalls` exercises both
-type-check settings. The checks include bare self-calls and direct
-static record calls from another routine. Explicit recursion uses an
-indirect call and still works. The AST interpreter and VM are unchanged.
+type-check settings. The checks include bare builtins, bare self-calls
+and direct static record calls from another routine. Explicit recursion uses an
+indirect call and still works. `TestCompiler_BareCallStatements` covers
+bare methods and routine variables, which need semantic information. The
+AST interpreter and VM are unchanged.
 
 ## 2026-12-24 — Physical token ends (PLAN 7.6)
 
