@@ -1449,6 +1449,14 @@ An uncaught script error leaves preceding output on stdout. Node writes
 the message, line and column as one JSON object on stderr and exits with
 status 1. The source position is zero for synthetic instructions.
 
+For [WebAssembly](../decisions/compiler-backends.md#webassembly-output),
+run `dwscript compile --target wasm script.dws`, then `node script.wasm.js`
+with Node.js 22 or 24. The same error protocol applies. A WebAssembly
+validation error, an engine trap or an unexpected host exception is a
+tool failure. The fixture runner stops the run in those cases. Use
+`go run ./cmd/backend-report --target wasm --category Algorithms --list-fails`
+to check a folder against its native `.txt` expectations.
+
 To see which programs stop at each stage, run
 `go run ./cmd/backend-report --target js --category SimpleScripts --list-fails`
 from the repository root. Replace `--category SimpleScripts` with `--corpus`

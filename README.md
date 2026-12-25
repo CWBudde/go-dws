@@ -149,6 +149,10 @@ go build -o bin/dwscript ./cmd/dwscript
 ./bin/dwscript compile --target js script.dws
 node script.js
 
+# Compile the checked subset to WasmGC with its host (experimental, Node.js 22+)
+./bin/dwscript compile --target wasm script.dws
+node script.wasm.js
+
 # Run precompiled bytecode
 ./bin/dwscript run script.dwc
 

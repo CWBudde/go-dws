@@ -3,12 +3,15 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cwbudde/go-dws/internal/backend"
 )
 
 func TestCompileTargetHelp(t *testing.T) {
@@ -16,7 +19,7 @@ func TestCompileTargetHelp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("compile --help: %v, %s", err, out)
 	}
-	for _, want := range []string{"--target", "bytecode", ".dwc", "--target ir", ".ir", "--target js", ".js", "Node.js"} {
+	for _, want := range []string{"--target", "bytecode", ".dwc", "--target ir", ".ir", "--target js", ".js", "--target wasm", ".wasm.js", "Node.js 22"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("compile --help missing %q in %s", want, out)
 		}
@@ -90,15 +93,62 @@ func TestCompileTargetJS(t *testing.T) {
 	if !strings.Contains(got, "JavaScript written to "+custom) || strings.Contains(got, "Bytecode") {
 		t.Errorf("verbose JS stderr = %q", got)
 	}
-	for _, artifact := range []string{output, custom} {
+	checkNodeOutput(t, "init\n1\n2\n3\n", output, custom)
+	checkDirEntries(t, dir, "Seed.pas", "custom.mjs", "loop.inc", "program.dws", "program.js")
+}
+
+func TestCompileTargetWasm(t *testing.T) {
+	dir := t.TempDir()
+	path := writeCompileFile(t, dir, "program.dws", "for var n:=1 to 3 do PrintLn(n*n);")
+	output := filepath.Join(dir, "program.wasm.js")
+	want := "Compiled " + path + " -> " + output + "\n"
+	if got := checkCompileCLI(t, 0, want, "compile", path, "--target=wasm"); got != "" {
+		t.Errorf("compile stderr = %q", got)
+	}
+	script, err := os.ReadFile(output)
+	if err != nil || !bytes.Contains(script, []byte("WebAssembly")) {
+		t.Fatalf("expected a WebAssembly host script: %v, %d bytes", err, len(script))
+	}
+	custom := filepath.Join(dir, "custom.mjs")
+	got := checkCompileCLI(t, 0, "", "compile", "--target", "wasm", "-o", custom, "-v", path)
+	if !strings.Contains(got, "WebAssembly written to "+custom) || strings.Contains(got, "Bytecode") {
+		t.Errorf("verbose wasm stderr = %q", got)
+	}
+	checkNodeOutput(t, "1\n4\n9\n", output, custom)
+	checkDirEntries(t, dir, "custom.mjs", "program.dws", "program.wasm.js")
+}
+
+func checkNodeOutput(t *testing.T, want string, artifacts ...string) {
+	t.Helper()
+	for _, artifact := range artifacts {
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 		out, err := exec.CommandContext(ctx, "node", artifact).CombinedOutput()
 		cancel()
-		if err != nil || string(out) != "init\n1\n2\n3\n" {
-			t.Errorf("node %s: %v, output %q", artifact, err, out)
+		if err != nil || string(out) != want {
+			t.Errorf("node %s: %v, output %q, want %q", artifact, err, out, want)
 		}
 	}
-	checkDirEntries(t, dir, "Seed.pas", "custom.mjs", "loop.inc", "program.dws", "program.js")
+}
+
+func TestCompileTargetWasm_RuntimeError(t *testing.T) {
+	dir := t.TempDir()
+	path := writeCompileFile(t, dir, "program.dws", "Print(3); var zero:=0; Print(1 div zero);")
+	output := filepath.Join(dir, "program.wasm.js")
+	checkCompileCLI(t, 0, "Compiled "+path+" -> "+output+"\n", "compile", path, "--target=wasm")
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "node", output)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 1 || string(out) != "3" {
+		t.Fatalf("node: %v, output %q, stderr %q", err, out, stderr.String())
+	}
+	var got backend.Failure
+	want := backend.Failure{Message: "Division by zero", Line: 1, Column: 32}
+	if err := json.Unmarshal(stderr.Bytes(), &got); err != nil || got != want {
+		t.Fatalf("node error %q (%v), want %+v", stderr.String(), err, want)
+	}
 }
 
 func TestCompileTargetErrors(t *testing.T) {
@@ -112,6 +162,11 @@ func TestCompileTargetErrors(t *testing.T) {
 		{"js fatal", "PrintLn(1); {$FATAL 'stop'}", "--target js", "stop"},
 		{"js semantic", "PrintLn(missing);", "--target js", `Unknown name "missing"`},
 		{"js lower", "PrintLn(1);\nvar ext: Integer external;", "--target js", "main.dws:2:1: external variable not lowered"},
+		{"wasm unchecked", "PrintLn(1);", "--target wasm --skip-type-check", "--skip-type-check requires --target bytecode"},
+		{"wasm disassemble", "PrintLn(1);", "--target wasm --disassemble", "--disassemble requires --target bytecode"},
+		{"wasm fatal", "PrintLn(1); {$FATAL 'stop'}", "--target wasm", "stop"},
+		{"wasm semantic", "PrintLn(missing);", "--target wasm", `Unknown name "missing"`},
+		{"wasm lower", "PrintLn(1);\nvar ext: Integer external;", "--target wasm", "main.dws:2:1: external variable not lowered"},
 		{"unchecked", "PrintLn(1);", "--target ir --skip-type-check", "--skip-type-check requires --target bytecode"},
 		{"disassemble", "PrintLn(1);", "--target ir --disassemble", "--disassemble requires --target bytecode"},
 		{"fatal", "PrintLn(1); {$FATAL 'stop'}", "--target ir", "stop"},
@@ -140,21 +195,26 @@ func TestCompileTargetErrors(t *testing.T) {
 
 func TestCompileTargetProtectsSource(t *testing.T) {
 	for _, tc := range []struct {
-		link                func(string, string) error
-		name, input, output string
+		link                        func(string, string) error
+		name, target, input, output string
 	}{
-		{nil, "inferred", "program.ir", ""},
-		{nil, "explicit", "program.dws", "program.dws"},
-		{os.Symlink, "inferred symlink", "program.dws", ""},
-		{os.Symlink, "explicit symlink", "program.dws", "alias"},
-		{os.Link, "hardlink", "program.dws", "alias"},
+		{nil, "inferred", "ir", "program.ir", ""},
+		{nil, "explicit", "ir", "program.dws", "program.dws"},
+		{os.Symlink, "inferred symlink", "ir", "program.dws", ""},
+		{os.Symlink, "explicit symlink", "ir", "program.dws", "alias"},
+		{os.Link, "hardlink", "ir", "program.dws", "alias"},
+		{nil, "wasm explicit", "wasm", "program.dws", "program.dws"},
+		{os.Symlink, "wasm inferred symlink", "wasm", "program.dws", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			const source = "PrintLn(42);"
 			path := writeCompileFile(t, dir, tc.input, source)
-			args := []string{"compile", "--target", "ir", path}
+			args := []string{"compile", "--target", tc.target, path}
 			output := filepath.Join(dir, "program.ir")
+			if tc.target == "wasm" {
+				output = filepath.Join(dir, "program.wasm.js")
+			}
 			if tc.output != "" {
 				output = filepath.Join(dir, tc.output)
 				args = append(args, "-o", output)

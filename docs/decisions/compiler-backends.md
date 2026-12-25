@@ -409,6 +409,53 @@ SimpleScripts. Use `--list-fails` for the exact text on both sides.
 | Inline host code rejected by the parser | external |
 | Rounding ties in Variant arithmetic | variant_ops |
 
+## WebAssembly output
+
+The experimental [WasmGC emitter](../../internal/backend/wasm/) writes
+one Node.js script containing the module bytes and their matching host.
+The default filename is `<stem>.wasm.js`. The output also works in an ES
+module. To try it from the repository root with Node.js 22 or 24, run
+
+```sh
+go run ./cmd/dwscript compile --target wasm -o /tmp/fibonacci.wasm.js testdata/fixtures/Algorithms/fibonacci.pas
+node /tmp/fibonacci.wasm.js
+```
+
+In the compiler, `wasm.Compile` returns the raw binary and JavaScript
+host function separately. `wasm.Emit` packages them together. The host
+instantiates the module and calls its `run` export once. Every invocation
+gets a new instance and new globals. No Go runtime or external assembler
+is needed to run the output.
+
+- The structured pass supplies local copies, scopes and loop targets.
+  The emitter lowers these into Wasm locals and branches. A dispatcher
+  uses a local program counter for irreducible graphs. Direct calls use
+  function indices resolved after import collection. For compiled virtual
+  and interface methods the host resolves the receiver and Wasm uses
+  `call_ref` to invoke the typed target.
+- Integer operations use signed `i64`, floats use `f64`, and booleans
+  cross the host boundary as `i32`. Division guards preserve DWScript
+  errors and wrapping. Shift counts of 64 or more saturate.
+- Mutable WasmGC structs hold local and global cells. The host manages
+  UTF-16 strings, objects, arrays, maps, function values and boxed
+  Variants via `externref`. For an element type whose address can refer
+  to a projected field or a host slot, all its addresses use the same
+  host cell representation. This preserves aliases through callbacks,
+  assignments and `var` arguments. The IR's retain and release operations
+  still determine when a destructor runs.
+- The JavaScript and Wasm targets share intrinsic implementations, output,
+  class metadata and diagnostics. A private exception tag carries only
+  script errors through Wasm handlers and cleanup blocks. An uncaught
+  script error leaves preceding output intact, writes a single JSON
+  diagnostic to stderr and exits with status 1.
+
+The Node target rejects signatures above 1,000 parameters and routines
+above 50,000 combined parameters and locals. The tested engines support
+the legacy Wasm exception instructions. Other engines may differ.
+Deep recursion through host callbacks such as bound closures and very
+large frames can exhaust the host stack before the script recursion
+limit. Host failures are reported separately from script failures.
+
 ## Running backend fixtures
 
 `dwscript compile --target ir script.dws` writes verified SSA as text

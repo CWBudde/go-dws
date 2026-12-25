@@ -73,10 +73,13 @@ func (e *emitter) methodTarget(f *ir.Function) (string, error) {
 }
 
 func (e *emitter) methodCall(in *ir.Instr, args []string) string {
+	return e.resolveMethod(in, args[0]) + "(" + strings.Join(args, ", ") + ")"
+}
+
+func (e *emitter) resolveMethod(in *ir.Instr, receiver string) string {
 	key := e.methodKey(in.Callee, in.Index)
 	classMethod := e.definition(in.Args[0].Type).Kind == ir.ClassRefType
-	method := checked("$method", fmt.Sprintf("%s, %s, %t, %t, %s", args[0], key, in.Op == ir.OpInterfaceCall, classMethod, quoted(e.routine)), in.Pos)
-	return method + "(" + strings.Join(args, ", ") + ")"
+	return checked("$method", fmt.Sprintf("%s, %s, %t, %t, %s", receiver, key, in.Op == ir.OpInterfaceCall, classMethod, quoted(e.routine)), in.Pos)
 }
 
 func (e *emitter) classField(in *ir.Instr, x string) string {
