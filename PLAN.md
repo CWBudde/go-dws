@@ -126,7 +126,7 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
 ### Bindings and equality
 
 - [x] 5.12 **P1 · Preserve exported unit storage in the evaluator.**
-  (2026-12-25) — Public variables keep their declaring unit across import
+  (2026-12-25, [#555](https://github.com/CWBudde/go-dws/pull/555)) — Public variables keep their declaring unit across import
   orders, lifecycle blocks, caller shadowing, assignment and writable calls.
   The shared `storage/unit` test checks two runs on the API, CLI, IR and JS.
 
