@@ -9,7 +9,10 @@ import (
 
 // Collect only one body per written signature. Otherwise the same duplicate
 // would be reported once per specialization and never for an unused template.
-func (m *monomorphizer) collectMethod(base string, fn *ast.FunctionDecl) {
+func (m *templateScope) collectMethod(base string, fn *ast.FunctionDecl) {
+	if m.methods == nil {
+		m.methods = make(map[string][]*ast.FunctionDecl)
+	}
 	for _, earlier := range m.methods[base] {
 		if sameImplementationHeader(earlier, fn) {
 			if m.duplicateMethods == nil {

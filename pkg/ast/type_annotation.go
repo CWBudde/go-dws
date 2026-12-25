@@ -21,6 +21,8 @@ type TypeAnnotation struct {
 	Token    token.Token
 	EndPos   token.Position
 	Strict   bool
+	// UnitBound marks a type resolved at the source of a cloned unit template.
+	UnitBound bool
 }
 
 // String returns the string representation of the type annotation
@@ -44,15 +46,23 @@ func (ta *TypeAnnotation) Pos() token.Position {
 	return ta.Token.Pos
 }
 
-// End returns the end position of the type annotation
+// End prefers the parsed span, the end of the wrapped inline type or a single
+// token's physical end. For synthesized annotations, count columns and bytes
+// from Name, which can differ from the token.
 func (ta *TypeAnnotation) End() token.Position {
-	if ta.EndPos.Line != 0 {
+	if ta.EndPos.IsValid() {
 		return ta.EndPos
 	}
-	pos := ta.Token.Pos
-	pos.Column += len(ta.Name)
-	pos.Offset += len(ta.Name)
-	return pos
+	if ta.InlineType != nil {
+		// Name is a normalized rendering here, not the source spelling.
+		if end := ta.InlineType.End(); end.IsValid() {
+			return end
+		}
+	}
+	if ta.Token.EndPos.IsValid() && ta.Token.Literal == ta.Name {
+		return ta.Token.EndPos
+	}
+	return token.NewToken(token.IDENT, ta.Name, ta.Token.Pos).End()
 }
 
 // typeExpressionNode marks this as a type expression

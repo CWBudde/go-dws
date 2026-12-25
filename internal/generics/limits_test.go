@@ -59,6 +59,8 @@ func checkSpecializationBudgets(t *testing.T) {
 	// and a second use must consume no additional budget.
 	const self = "type TG<T> = class Next: TG<T>; end;\nvar x: TG<Integer>;\nvar y: tg<integer>;"
 	const pair = "type TG<T> = class end;\nvar x: TG<Integer>;\nvar y: TG<String>;"
+	const siblings = "begin type TG<T> = class end; var x: TG<Integer>; end;\nbegin type TG<T> = class end; var y: TG<Integer>; end;"
+	const outer = "type TG<T> = class end; begin var x: TG<Integer>; end; var y: TG<Integer>;"
 	const growing = "type TG<T> = class Next: TG<TG<T>>; end;\nvar x: TG<Integer>;"
 	const chain = "type Leaf<T> = class end;\ntype TG<T> = class Next: Leaf<T>; end;\nvar x: TG<Integer>;"
 	for _, tc := range []struct {
@@ -66,6 +68,9 @@ func checkSpecializationBudgets(t *testing.T) {
 		limits          specializationLimits
 	}{
 		{"cache at limit", self, "", specializationLimits{1, 1, 11}},
+		{"outer cache at limit", outer, "", specializationLimits{1, 1, 11}},
+		{"sibling count", siblings, "Generic specialization count exceeds 1 at 2:38", specializationLimits{1, 1, 100}},
+		{"sibling name bytes", siblings, "Generic specialization names exceed 21 bytes at 2:38", specializationLimits{1, 2, 21}},
 		{"nested at limit", chain, "", specializationLimits{2, 2, 24}},
 		{"growing dependency", growing, "Generic specialization depth exceeds 2 at 1:26", specializationLimits{2, 3, 100}},
 		{"growing name", growing, "Generic specialization names exceed 25 bytes at 1:26", specializationLimits{2, 3, 25}},
