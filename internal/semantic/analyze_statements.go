@@ -24,6 +24,9 @@ func (a *Analyzer) analyzeStatement(stmt ast.Statement) {
 	a.currentStatement = stmt
 	defer func() { a.currentStatement = previous }()
 	a.markStatementLeadingNameWritten(statementTarget(stmt))
+	if scope, ok := a.unitDeclScopes[stmt]; ok {
+		defer a.enterUnitDeclScope(scope, stmt)()
+	}
 
 	switch s := stmt.(type) {
 	case *ast.VarDeclStatement:
@@ -53,6 +56,9 @@ func (a *Analyzer) analyzeStatement(stmt ast.Statement) {
 			a.hintConstantInstruction(s.Expression)
 		}
 	case *ast.EmptyStatement:
+		if s.GenericCheck != nil {
+			a.captureUnitScopes(s.GenericCheck)
+		}
 		a.checkGeneric(s.Pos(), s.GenericCheck)
 		return
 	case *ast.BlockStatement:

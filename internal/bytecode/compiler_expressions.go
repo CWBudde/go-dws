@@ -465,22 +465,10 @@ func (c *Compiler) compileMethodCallExpression(expr *ast.MethodCallExpression) e
 		if recordMeta, ok := c.records[typeKey]; ok {
 			methodKey := pkgident.Normalize(expr.Method.Value)
 			if slot, found := recordMeta.Methods[methodKey]; found {
-				// This is a static record method call
-				// Compile arguments (but not the object, since it's a type)
-				for _, arg := range expr.Arguments {
-					if err := c.compileExpression(arg); err != nil {
-						return err
-					}
+				if len(expr.Arguments) > 0xFF {
+					return c.errorf(expr, "too many arguments in method call: %d", len(expr.Arguments))
 				}
-
-				argCount := len(expr.Arguments)
-				if argCount > 0xFF {
-					return c.errorf(expr, "too many arguments in method call: %d", argCount)
-				}
-
-				// Use direct call - the function constant is stored at the given constant index
-				c.chunk.Write(OpCall, byte(argCount), slot, lineOf(expr))
-				return nil
+				return c.compileDirectCall(expr.Method, expr.Arguments, slot, lineOf(expr))
 			}
 			return c.errorf(expr, "unknown static method '%s' on record type '%s'",
 				expr.Method.Value, ident.Value)
@@ -916,22 +904,24 @@ func (c *Compiler) emitDefaultValue(expr *ast.IfExpression, line int) error {
 	}
 }
 
+func ungroupExpression(expr ast.Expression) ast.Expression {
+	for {
+		grouped, ok := expr.(*ast.GroupedExpression)
+		if !ok {
+			return expr
+		}
+		expr = grouped.Expression
+	}
+}
+
 func (c *Compiler) compileIsExpression(expr *ast.IsExpression) error {
 	// Right also retains class-reference values and factories. Its presence
 	// alone cannot distinguish Boolean comparison from unsupported type checks.
-	right := expr.Right
-	for {
-		grouped, ok := right.(*ast.GroupedExpression)
-		if !ok {
-			break
-		}
-		right = grouped.Expression
-	}
 	rightType := c.inferIsTargetType(expr.Right)
 	if rightType == nil || !types.GetUnderlyingType(rightType).Equals(types.BOOLEAN) {
 		return c.errorf(expr, "type checking with 'is' operator not yet supported in bytecode mode")
 	}
-	if c.isImplicitIsTarget(right) {
+	if c.isImplicitIsTarget(ungroupExpression(expr.Right)) {
 		return c.errorf(expr, "implicit calls in 'is' operator not yet supported in bytecode mode")
 	}
 

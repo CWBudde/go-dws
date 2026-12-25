@@ -170,6 +170,33 @@ are predeclared, so a script never has to spell the numbers out.
 - 20 = varInt64 (what VarType reports for an Integer - DWScript integers are 64-bit)
 - 256 = varString
 
+## Equality and array searches
+
+Boxing an object in a Variant preserves its identity. Two references to the same
+instance compare equal. Two separately created instances of the same class compare
+unequal, even when they print the same text. This also applies when searching an
+array or removing an element.
+
+```pascal
+type TItem = class end;
+var a := TItem.Create;
+var b := TItem.Create;
+var x: Variant := a;
+var y: Variant := b;
+var items: array of Variant := [x];
+PrintLn(x = y);             // False
+PrintLn(IndexOf(items, a)); // 0
+PrintLn(items.Remove(y));   // -1
+PrintLn(a in items);        // True
+```
+
+A Variant stores an enum as its integer ordinal, without the enum type. Two boxed
+enum values with the same ordinal therefore compare equal even when they come
+from different enumerations, as in the original DWScript. A numeric Variant still
+matches a numeric string of the same value. For example, if `v` holds the integer
+`1`, both `v = '01'` and `'01' in [v]` are true. The strict operator `===` compares payload types before values.
+Declared [operator overloads](operators.md) keep precedence over built-in rules.
+
 ## Variant conditions in Assert
 
 `Assert` accepts a Boolean or Variant condition, including aliases and function

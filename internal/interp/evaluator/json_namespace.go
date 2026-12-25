@@ -1,6 +1,7 @@
 package evaluator
 
 import (
+	"math"
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
@@ -112,10 +113,24 @@ func (e *Evaluator) jsonParseTypedArray(s, kind string, nullVal int64, node ast.
 	elems := make([]Value, 0)
 	if jv != nil && jv.Kind() == jsonvalue.KindArray {
 		for _, item := range jv.ArrayElements() {
+			if kind == "int" && jsonNumberExceedsInt64(item) {
+				return e.newError(node, "JSON parse error: Integer overflow")
+			}
 			elems = append(elems, jsonScalarToTyped(item, kind, nullVal))
 		}
 	}
 	return newTypedArray(elems, kind)
+}
+
+// jsonNumberExceedsInt64 reports whether a float-valued JSON number has no int64
+// equivalent. The parser keeps the exact minimum as KindInt64, so a float equal
+// to it may be a smaller integer that was rounded and counts as an overflow.
+func jsonNumberExceedsInt64(item *jsonvalue.Value) bool {
+	if item.Kind() != jsonvalue.KindNumber {
+		return false
+	}
+	f := item.NumberValue()
+	return f <= math.MinInt64 || f >= -math.MinInt64
 }
 
 // jsonScalarToTyped converts a JSON scalar to the Integer/Float/String runtime

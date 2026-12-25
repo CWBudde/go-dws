@@ -123,7 +123,7 @@ from a source inspection concern. Record the actual result before changing behav
 [Runtime fixes and regression results](docs/history/progress-log-2026-12.md#2026-12-24--critical-runtime-fixes)
 cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/480)).
 
-### Bindings and equality
+### Bindings and equality — ✅ DONE (2026-12-25)
 
 - [x] 5.12 **P1 · Preserve exported unit storage in the evaluator.**
   (2026-12-25, [#555](https://github.com/CWBudde/go-dws/pull/555)) — Public variables keep their declaring unit across import
@@ -141,14 +141,12 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
   must return −1, membership must be false and removal must leave `a` intact. Check a true
   alias as well. Replace the display-string fallback used by `runtime/helpers.go` and reconcile
   `IndexOf`, `Contains` and `Remove` in `evaluator/array_helpers.go` under `internal/interp/`.
-- [ ] 5.3 **P1 · R23, R24 · Share language equality across call paths.** After 5.2, use the
-  same identity and value rules in `internal/builtins/array.go` and
-  `internal/interp/evaluator/binary_ops.go`. Distinct objects must stay unequal when boxed as
-  variants. For `[Red, Blue]`, global and method searches for Blue must yield 1 and membership
-  true. Include nil, same-object aliases, distinct enum types and mixed numeric controls.
-  Preserve documented operator overloads and variant conversions.
+- [x] 5.3 **P1 · R23, R24 · Share language equality across call paths.**
+  (2026-12-25, [#516](https://github.com/CWBudde/go-dws/pull/516)) — `TestLanguageEquality` checks object identity across Variant boxing,
+  interface views, casts and array operations. Both searches find Blue at index 1.
+  Enum declarations, nil, mixed numbers, scalar conversions and overloads have controls.
 
-### Exceptions and control flow
+### Exceptions and control flow — ✅ DONE (2026-12-25)
 
 - [x] 5.4 **P0 · R6 · Stop counted loops on pending exceptions.** In
   `internal/interp/evaluator/visitor_statements.go`, check the outcome after every body execution.
@@ -158,11 +156,14 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
   results from `finally`, typed handlers and `except ... else`. A variable-zero division in
   each must reach an outer handler. A new cleanup exception supersedes the pending exception,
   normal cleanup preserves it, and bare re-raise restores the correct exception object.
-- [ ] 5.6 **P1 · Consolidate statement outcomes.** After 5.4–5.5, document how returned errors,
-  pending exceptions, break, continue, exit and ordinary values interact. Share the checks
-  across blocks, counted loops, `for-in`, `while`, `repeat` and routine exits. Table-test each
-  signal crossing a nested `try/finally`, checking that cleanup runs once and no subsequent
-  statement executes after a terminal outcome. Keep Go error conversion at the engine boundary.
+- [x] 5.6 **P1 · Consolidate statement outcomes.**
+  (2026-12-25, [#517](https://github.com/CWBudde/go-dws/pull/517)) — Shared checks stop blocks, loops and calls on failure.
+  `TestStatementOutcomes` covers six outcomes through nested cleanup in five loop forms.
+  The [control-flow guide](docs/guide/control-flow.md#statement-outcomes) describes
+  when the caller resumes and how failures interact with pending transfers.
+- [x] 5.10 **P1 · Preserve class variable writes before a runtime failure.**
+  (2026-12-25, [#518](https://github.com/CWBudde/go-dws/pull/518)) — `TestClassVariableWrites` checks earlier assignments after explicit
+  raises and division errors, nested calls, inheritance and shadowed parameters.
 
 ### Bounds and data representation
 
@@ -172,15 +173,15 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
   `Copy('abcd',2,High(Integer))` must return `bcd`. Deleting from index 1 with the same count
   leaves only the first element of a two-element dynamic array. Cover array copy, empty inputs,
   zero, negative and extreme indices, including nonzero lower bounds. No Go panic may escape.
-- [ ] 5.8 **P1 · R22 · Use consistent string positions.** In
-  `internal/builtins/strings_basic.go`, make both forms of `Pos('b','äbc')` with omitted
-  offset or offset 1 return 2. Passing that index to `Copy` must return `b`. Check repeated
-  matches, no match and supplementary characters against the
+- [x] 5.8 **P1 · R22 · Use consistent string positions.**
+  (2026-12-25, [#519](https://github.com/CWBudde/go-dws/pull/519)) — `TestPosCharacterPositions` checks both forms of `Pos` against
+  `Copy` for repeated, absent and supplementary characters. The first `b` in
+  `äbc` is at position 2 with or without offset 1, as specified by the
   [string model](docs/decisions/string-encoding.md).
-- [ ] 5.9 **P2 · R25 · Preserve JSON number types.** In `internal/jsonvalue/parse.go`, propagate
-  conversion failures for out-of-range numbers through the public JSON error path. Parsing
-  `[1e400]` must never produce `["1e400"]`. Cover finite exponents, both int64 boundaries,
-  negative overflow and an explicitly quoted number that must stay a string.
+- [x] 5.9 **P2 · R25 · Preserve JSON number types.**
+  (2026-12-25, [#520](https://github.com/CWBudde/go-dws/pull/520)) — `TestJSONNumberRange` covers the parser and public engine.
+  Out-of-range exponents raise a JSON parse error even in nested arrays and objects.
+  Exact integers, finite floats and quoted numbers retain their types.
 
 Run `go test -count=1 ./internal/interp/... ./internal/builtins ./internal/jsonvalue ./pkg/dwscript`.
 
@@ -189,7 +190,7 @@ Run `go test -count=1 ./internal/interp/... ./internal/builtins ./internal/jsonv
 [Type and generic fixes and regression results](docs/history/progress-log-2026-12.md#2026-12-24--critical-type-and-generic-fixes)
 cover 6.1, 6.2, 6.4 and 6.5 ([#482](https://github.com/CWBudde/go-dws/pull/482)).
 
-### Writable arguments and unit contracts
+### Writable arguments and unit contracts — ✅ DONE (2026-12-25)
 
 - [x] 6.1 **P0 · R3 · Check writable storage compatibility.** In
   `internal/semantic/{analyze_function_calls,var_arguments}.go`, reject passing an Integer
@@ -202,11 +203,12 @@ cover 6.1, 6.2, 6.4 and 6.5 ([#482](https://github.com/CWBudde/go-dws/pull/482))
   declaring `P(var x: Integer)` must fail even when the caller passes a variable. Pin the
   constant-mutation case `const n=1; P(n)`. Check both mismatch directions for var, const
   and lazy parameters and valid overloaded implementations.
-- [ ] 6.3 **P1 · R20 · Match each unit implementation once.** Track matched headers during
-  overload resolution. Two bodies for one exported procedure must report the duplicate at the
-  second body. Include missing bodies, valid distinct overloads and private routines as controls.
+- [x] 6.3 **P1 · R20 · Match each unit implementation once.**
+  (2026-12-25, [#521](https://github.com/CWBudde/go-dws/pull/521)) — `TestUnitImplementationOnce` checks that an imported unit reports
+  the duplicate at its second body and a missing overload at its own declaration.
+  Distinct overloads and private routines remain valid.
 
-### Generic specialization
+### Generic specialization — ✅ DONE (2026-12-25)
 
 - [x] 6.4 **P0 · R5 · Substitute only bound type parameters.** In
   `internal/generics/clone.go`, distinguish type references from fields, locals, method names
@@ -219,15 +221,14 @@ cover 6.1, 6.2, 6.4 and 6.5 ([#482](https://github.com/CWBudde/go-dws/pull/482))
   bounds using valid corpus measurements. Exercise small test limits in a bounded subprocess.
   Require a positioned diagnostic, deterministic termination and successful compilation of
   ordinary self-references and finite nesting. Do not rely on the runtime recursion limit.
-- [ ] 6.6 **P1 · R19 · Reject duplicate templates before replacement.** Detect duplicate names
-  in the same scope during collection, including case variants. A second `TBox<T>` changing
-  field `V` from T to String must fail at the declaration even if the first use precedes it.
-  Cover independent scopes and valid specializations of the same template.
-- [ ] 6.7 **P1 · R21 · Specialize templates in units.** In `internal/frontend/units.go` and
-  `internal/generics/monomorph.go`, traverse both sections of `UnitDeclaration` with correct
-  visibility and dependency order. A private `TBox<T>` instantiated as `TBox<Integer>` in an
-  exported routine must print 5 just as the standalone script does. Test exported templates,
-  duplicate imports, same-named private templates in two units and initialization order.
+- [x] 6.6 **P1 · R19 · Reject duplicate templates before replacement.**
+  (2026-12-25, [#522](https://github.com/CWBudde/go-dws/pull/522)) — `TestGenericTemplateScope` checks the second identifier
+  before specialization, including case variants and uses between declarations.
+  Separate scopes keep their own template bindings.
+- [x] 6.7 **P1 · R21 · Specialize templates in units.**
+  (2026-12-25, [#523](https://github.com/CWBudde/go-dws/pull/523)) — `TestUnitGenericTemplates` checks private and exported
+  templates, repeated imports, same-named private types, method scope,
+  dependency order and repeated execution with type checking on and off.
 
 Run `go test -count=1 ./internal/semantic ./internal/generics ./internal/units ./internal/frontend ./pkg/dwscript ./cmd/dwscript/cmd`.
 
@@ -242,7 +243,7 @@ Run `go test -count=1 ./internal/semantic ./internal/generics ./internal/units .
   files, return errors to the CLI and honor diff and list modes on stdin.
   [#483](https://github.com/CWBudde/go-dws/pull/483)
 
-### Lexical diagnostics and source positions
+### Lexical diagnostics and source positions — ✅ DONE (2026-12-25)
 
 - [x] 7.3 **P1 · R12 · Preserve independent diagnostics.** Distinguish sources, include
   occurrences, severity, kind and position while suppressing parser replays.
@@ -256,14 +257,13 @@ Run `go test -count=1 ./internal/semantic ./internal/generics ./internal/units .
 - [x] 7.6 **P2 · R18 · Record physical token ends.** Preserve original byte spans and
   rune columns through lookahead, decoding, multiline strings and partial AST recovery.
   [#485](https://github.com/CWBudde/go-dws/pull/485)
-- [ ] 7.15 **P2 · Verify compound type spans.** Review of 7.6 found that
-  `internal/parser/expressions_oop.go` retains only the last token of a qualified
-  constructor name. Check `new TOuter.TInner()` through `Engine.Parse` and `ast.Inspect`.
-  Verify the slice starts at `TOuter` and ends after `TInner`. Check the
-  `pkg/ast/type_annotation.go` fallback for Unicode columns against a parsed type
-  and a synthesized annotation. Preserve diagnostic anchors when correcting spans.
+- [x] 7.15 **P2 · Verify compound type spans.**
+  (2026-12-25, [#531](https://github.com/CWBudde/go-dws/pull/531)) — `TestParse_CompoundTypeSpans` checks the complete
+  name. `TestCompile_QualifiedTypeDiagnosticPosition` checks the original
+  diagnostic location for constructors and array allocations.
+  `TestTypeAnnotation_UnicodeEnd` distinguishes UTF-8 bytes from columns.
 
-### Formatter round trips
+### Formatter round trips — ✅ DONE (2026-12-25)
 
 Use the [style guide](docs/decisions/formatter-style-guide.md) and
 [AST audit](docs/decisions/formatter-ast-audit.md) as historical inputs. Check the current
@@ -278,19 +278,20 @@ corresponding preservation tests pass.
   explicit parentheses. Group constructed operands by precedence and associativity.
   All three styles preserve the result of `1 not in [0,2]`.
   [#487](https://github.com/CWBudde/go-dws/pull/487)
-- [ ] 7.9 **P1 · R15 · Encode string literals safely.** In `pkg/printer/printer.go`,
-  round-trip `'say "hi"'`, doubled apostrophes, empty strings, Unicode, newlines and
-  `'a'#0'b'`. Reparse to identical values without writing raw NUL into the source.
-- [ ] 7.10 **P1 · R16 · Preserve token separators.** In both printer files, ensure compact
-  output cannot join keywords, identifiers, literals or adjacent operators. Reparse and run
-  `var i := 1; if i = 1 then PrintLn(i);` and require output 1.
-- [ ] 7.11 **P1 · Enforce round-trip tests.** In `pkg/printer/` and
-  `cmd/dwscript/cmd/fmt_test.go`, test detailed, compact and multiline output for stable
-  second formatting, preserved trivia and equivalent parsed expressions. Execute deterministic
-  cases before and after formatting. Include rejected writes, recursive traversal and preview
-  modes. Use dedicated cases even when upstream AutoFormat has no scored expectation.
+- [x] 7.9 **P1 · R15 · Encode string literals safely.**
+  (2026-12-25, [#524](https://github.com/CWBudde/go-dws/pull/524)) — `TestStringLiteralRoundTrip` checks the decoded string,
+  second formatting and runtime output in all three styles. Write mode
+  preserves embedded zero bytes as `#0` and still rejects raw NUL input.
+- [x] 7.10 **P1 · R16 · Preserve token separators.**
+  (2026-12-25, [#525](https://github.com/CWBudde/go-dws/pull/525)) — `TestCompactTokenSeparators` checks parsing, stable
+  printing and execution. `TestFmtWrite` writes the compact `if` program
+  twice and runs it, producing `1`. Unsafe rewrites still fail validation.
+- [x] 7.11 **P1 · Enforce round-trip tests.**
+  (2026-12-25, [#526](https://github.com/CWBudde/go-dws/pull/526)) — `TestProgramRoundTrip` and `TestFormatRoundTrip` compare
+  the reparsed expressions, execution and second formatting in every style.
+  CLI tests cover previews, trivia, recursive writes and rejected files.
 
-### CLI compilation paths
+### CLI compilation paths — ✅ DONE (2026-12-25)
 
 - [x] 7.12 **P1 · Reject fatal diagnostics before bytecode emission.**
   (2026-12-25, [#527](https://github.com/CWBudde/go-dws/pull/527)) — `TestCompileFatalDiagnostics` checks matching locations
@@ -300,19 +301,17 @@ corresponding preservation tests pass.
   (2026-12-25, [#528](https://github.com/CWBudde/go-dws/pull/528)) — `TestCompileScript_UnitSemantics` checks signature
   mismatches, valid bytecode execution, explicit skipping and unsupported
   lowering. Bytecode preparation reuses the analyzed unit trees.
-- [ ] 7.16 **P1 · Reject unsafe routine calls during bytecode compilation.** Review of
-  7.13 found that a bare procedure statement `P;` can silently do nothing, and a call
-  to `Q()` inside `P` can use a constant index from the wrong chunk. Reject these
-  unsupported forms before writing or running bytecode. Test imported and local
-  routines, checked and unchecked modes, explicit top-level calls, builtins and
-  shadowing. Keep the VM and evaluator unchanged.
-- [ ] 7.14 **P2 · Document compilation modes.** Compare public Compile, Parse, native run,
-  compile-only, formatter parsing, bytecode compile and precompiled execution. Record which
-  stages each runs, including defines, includes, units, hints and type checking. Add parity
-  tests in `cmd/dwscript/cmd/run_pipeline_test.go` for shared stages and explicit tests for
-  deliberate differences such as partial AST recovery and loading an existing artifact.
+- [x] 7.16 **P1 · Reject unsafe routine calls during bytecode compilation.**
+  (2026-12-25, [#529](https://github.com/CWBudde/go-dws/pull/529)) — `TestBytecodeUnsafeRoutineCalls` checks that unsupported
+  routine calls fail before any output or artifact write. Explicit
+  top-level calls, builtins and shadowing retain their existing behavior.
+- [x] 7.14 **P2 · Document compilation modes.**
+  (2026-12-25, [#530](https://github.com/CWBudde/go-dws/pull/530)) — [Compilation modes](docs/guide/error-messages.md#choosing-a-compilation-mode)
+  compares the Go API and CLI. `TestCompilationModes` covers shared
+  diagnostics, partial ASTs, conditional includes, unit initialization,
+  hints and loading a saved program after its source changes.
 
-Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./pkg/ast ./pkg/printer ./cmd/dwscript/cmd ./internal/bytecode`.
+Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./pkg/ast ./pkg/printer ./cmd/dwscript ./cmd/dwscript/cmd ./internal/bytecode`.
 
 ## 8. Go embedding and host services
 
