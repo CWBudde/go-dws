@@ -1526,6 +1526,22 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 
 **Test Evidence**: `FunctionsVariant/`
 
+An uninitialized Variant and one cleared by `VarClear` both represent
+`Unassigned`. Scalar casts and typed initializers use these values.
+
+| Variant state | Integer | Float | Boolean | String |
+| --- | --- | --- | --- | --- |
+| `Unassigned` | 0 | 0.0 | False | `''` |
+| `Null` | 0 | 0.0 | False | `'Null'` |
+
+For example, after `var v: Variant;`, both `Integer(v)` and
+`v as Integer` give zero. `Ord(v)` requires an ordinal or another
+supported payload. It raises a script error for an empty or null Variant.
+Clearing a Variant preserves its declared type. After `VarClear(v)` and
+`v := 3.5`, `Ord(v)` returns 4. A Boolean cast of a numeric string such
+as `'001'` gives True. A bare Variant condition tests whether a string
+is nonempty, so `if v then` can differ from `if Boolean(v) then`.
+
 #### DWScript Variant Features
 - `VarType(v)` - Get variant type
 - `VarIsNull(v)`, `VarIsEmpty(v)` - Test variant state
