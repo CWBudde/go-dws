@@ -284,7 +284,7 @@ Run `go test -count=1 ./internal/semantic ./internal/generics ./internal/units .
   `pkg/ast/type_annotation.go` fallback for Unicode columns against a parsed type
   and a synthesized annotation. Preserve diagnostic anchors when correcting spans.
 
-### Formatter round trips
+### Formatter round trips — ✅ DONE (2026-12-25)
 
 Use the [style guide](docs/decisions/formatter-style-guide.md) and
 [AST audit](docs/decisions/formatter-ast-audit.md) as historical inputs. Check the current
@@ -307,11 +307,10 @@ corresponding preservation tests pass.
   (2026-12-25, [#525](https://github.com/CWBudde/go-dws/pull/525)) — `TestCompactTokenSeparators` checks parsing, stable
   printing and execution. `TestFmtWrite` writes the compact `if` program
   twice and runs it, producing `1`. Unsafe rewrites still fail validation.
-- [ ] 7.11 **P1 · Enforce round-trip tests.** In `pkg/printer/` and
-  `cmd/dwscript/cmd/fmt_test.go`, test detailed, compact and multiline output for stable
-  second formatting, preserved trivia and equivalent parsed expressions. Execute deterministic
-  cases before and after formatting. Include rejected writes, recursive traversal and preview
-  modes. Use dedicated cases even when upstream AutoFormat has no scored expectation.
+- [x] 7.11 **P1 · Enforce round-trip tests.**
+  (2026-12-25) — `TestProgramRoundTrip` and `TestFormatRoundTrip` compare
+  the reparsed expressions, execution and second formatting in every style.
+  CLI tests cover previews, trivia, recursive writes and rejected files.
 
 ### CLI compilation paths
 

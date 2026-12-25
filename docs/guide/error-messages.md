@@ -901,6 +901,17 @@ For example, `dwscript fmt --style compact` prints
 Consecutive unary signs in `- -1` also stay separate. The formatter
 keeps compound operators such as `+=` and ranges such as `1..3` intact.
 
+The printer preserves inline loop variables such as `for var i`,
+the `step` expression in a collection loop and the optional semicolon
+before `until`. For example, compact formatting produces
+`var n:=2;repeat Dec(n);until n = 0;PrintLn(n);`. An escaped keyword
+such as `&begin` remains an identifier.
+
+When using `pkg/printer` directly, pass the entire `*ast.Program` to
+`printer.Print` to get complete declaration terminators. Printing a single
+declaration produces a fragment. A bodyless exported procedure now follows
+this convention too. The surrounding statement list supplies its semicolon.
+
 All three styles keep `1 not in [0,2]` as an infix comparison. Moving `not`
 before `1` would negate the integer and change the result from `True` to
 `False`. A comment between `not` and `in` stays in place. Explicit parentheses
