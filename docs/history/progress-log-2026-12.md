@@ -2289,6 +2289,19 @@ In an isolated checkout, registering and then retiring a new suite required
 an explicit update at each step. All three JSON files returned to their
 original bytes. The race suite passed and fixture failure lists stayed unchanged.
 
+## 2026-12-25 — Isolated FFI file operations (PLAN 10.15)
+
+A test overlay refused writes to `/tmp/ffi_test_file.txt` before touching the
+file. This failed `TestFFIRealGoFunctions/FileOperations` at the write on
+the old code. The checked script now calls `TestFilePath()` for a path in
+its own `t.TempDir()`. Passing the path as a value keeps quotes and Unicode
+in host paths out of the source. The same guard now passes.
+
+Ran two copies of `go test -count=1 -run '^TestFFIRealGoFunctions$/^FileOperations$' ./pkg/dwscript`
+concurrently under a temporary root containing spaces, an apostrophe and
+`ü`. A temporary trace in the write callback showed distinct paths. Both
+runs checked existence, contents, removal and output and left the root empty.
+
 ## 2026-12-24 — Skipped interpreter tests (PLAN 10.5)
 
 [PR #496](https://github.com/CWBudde/go-dws/pull/496) replaces ten unconditional
