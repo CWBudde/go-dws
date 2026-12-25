@@ -180,7 +180,7 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
   each must reach an outer handler. A new cleanup exception supersedes the pending exception,
   normal cleanup preserves it, and bare re-raise restores the correct exception object.
 - [x] 5.6 **P1 · Consolidate statement outcomes.**
-  (2026-12-25) — Shared checks stop blocks, loops and calls on failure.
+  (2026-12-25, [#517](https://github.com/CWBudde/go-dws/pull/517)) — Shared checks stop blocks, loops and calls on failure.
   `TestStatementOutcomes` covers six outcomes through nested cleanup in five loop forms.
   The [control-flow guide](docs/guide/control-flow.md#statement-outcomes) describes
   when the caller resumes and how failures interact with pending transfers.
