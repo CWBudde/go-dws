@@ -1325,6 +1325,22 @@ See `testdata/error_messages/README.md` for details.
 
 ### Error Display
 
+The experimental `dwscript compile` command uses the same frontend as
+`dwscript run`. Both decode the source file and resolve relative includes
+from the script directory by default. In the main script and its includes,
+a fatal directive, malformed literal or missing include stops compilation
+before any bytecode is written.
+An existing `.dwc` or explicit `-o` file stays untouched on these errors.
+`--skip-type-check` still checks the source for fatal diagnostics.
+
+For `PrintLn(1); {$FATAL 'stop'} PrintLn(2);`, both commands report
+`stop` at line 1, column 15. `run --compile-only` prints
+`Compile Error: stop [line: 1, column: 15]`. The Go method
+`Engine.Compile` returns a nil program and a compile error. It takes
+source text without a filename, so a top-level file include has no
+implicit directory. Imported units resolve includes relative to their
+own files.
+
 The CLI (`cmd/dwscript/cmd/run.go`) compiles through `internal/frontend` and presents its
 diagnostics in one of two styles, selected with `run --diagnostics=pretty|plain`:
 
