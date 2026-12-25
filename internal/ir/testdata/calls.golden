@@ -1,0 +1,31 @@
+type t0 = address int
+type t1 "base" = class {}
+type t2 "child" = class extends t1 {"n": int}
+type t3 "reader" = interface
+type t4 = array[low=-2, len=5] int
+global g0 "count": int
+func f0 "main"() -> void {
+  b0:
+    %0: t2 = new
+    retain %0
+    %1: t3 = convert %0
+    %2: int = virtualcall f1[2](%0)
+    %3: int = interfacecall f2[0](%1)
+    %4: t0 = field[0] %0
+    store %4, %2
+    %5: t0 = global g0
+    %6: int = load %4
+    store %5, %6
+    %7: t4 = array
+    %8: int = const -2
+    %9: t0 = index %7, %8
+    store %9, %3
+    %10: int = load %9
+    %11: float = convert %10
+    call f3(%11)
+    release %0
+    return
+}
+builtin f1 "get"(%0 "self": t2) -> int
+builtin f2 "get"(%0 "self": t3) -> int
+builtin f3 "print"(%0 "value": float) -> void

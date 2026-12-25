@@ -2547,6 +2547,36 @@ nested conditionals, preview modes and rejected writes. The phase checks,
 race suite, vet and changed-code lint passed. Both fixture runners retained
 the same failing names as the base of the stack.
 
+## 2026-12-25 — Verified SSA graph (PLAN 1.2)
+
+The new [IR package](../../internal/ir/) represents resolved routines,
+storage, reference-count operations and nested exception regions. Its
+[builder example](../decisions/compiler-backends.md#building-and-checking-ssa)
+constructs and verifies a maximum function. It uses only the standard
+library. Source lowering is tracked in 1.3.
+
+`TestBuilder_TerminatedBlock` started with the missing builder API.
+`TestDump_Golden` checks five hand-written outputs twice on freshly built
+graphs. The loop includes a forward reference to a backedge value.
+`TestVerify_Integrity` and `TestVerify_Regions` initially exposed a dead
+predecessor and an inactive handler accepted as reachable. Zero-length
+dominance intervals now identify dead blocks. Verification treats a
+protected block's phis as available on its exceptional edge while ordinary
+instruction results require a normal path.
+
+Review also reproduced a local address escaping in a boxed record and
+an empty array whose high bound would fall below the signed 64-bit minimum.
+`TestModuleTypes_AddressEscape` checks storage and return restrictions.
+The verifier checks both ends of each static array range.
+
+`go test -count=1 -cover ./internal/ir` passed on Linux amd64 and 386.
+Temporary Go test overlays compared dominance with a path search on 1,092
+reachable four-block graphs (17,472 ordinary uses and 25,776 phi inputs)
+and 192 graphs with unwind edges (3,072 uses). They also checked repeatable
+verification and dumps across 80,000 instruction mutations. The example
+compiled and printed the expected diamond with a phi at the join.
+Race tests, lint, vet and both interpreter fixture gates passed unchanged.
+
 ## 2026-12-24 — Expression grouping in formatted code (PLAN 7.8)
 
 [PR #487](https://github.com/CWBudde/go-dws/pull/487) keeps the parsed spelling
