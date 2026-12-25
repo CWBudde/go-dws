@@ -41,8 +41,8 @@ func (a *Analyzer) scalarParameterDefault(value any, typ types.Type) (any, bool)
 			return nil, false
 		}
 	}
-	switch v := value.(type) {
-	case int:
+	switch v := canonicalConstant(value).(type) {
+	case int64:
 		if typ == types.FLOAT {
 			return float64(v), true
 		}

@@ -38,6 +38,19 @@ This document catalogs ALL features found in the original DWScript implementatio
 - Global variables
 - Unit-level variables
 
+#### Integer constants
+
+The compiler evaluates Integer constants with signed 64-bit arithmetic on
+both 32-bit and 64-bit hosts. For example, `const Wide = 9007199254740993;`
+preserves the final digit, and `Wide mod 2` is 1. Mixing an Integer with
+a Float can still lose precision. Integer division uses `div`, while
+`/` produces a Float.
+
+Static array bounds, subrange bounds and ordinary enum ordinals are stored
+in native-sized fields. On 32-bit hosts, the compiler diagnoses values
+outside that range after evaluating the full expression. A wide intermediate
+is valid if the final bound fits.
+
 #### Scope in go-dws
 
 A variable declared in a nested `begin … end` block can hide an outer

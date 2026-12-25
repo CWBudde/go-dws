@@ -409,11 +409,10 @@ and [JavaScript API](docs/wasm/API.md). Group 3 tracks generated WebAssembly sep
   [Both runners](testdata/fixtures/README.md#expiration-fixture-clock) now
   run `inc_expire` on a private platform clock and store. This keeps
   normal CLI time, upstream scripts, expectations and thresholds intact.
-- [ ] 10.14 **P2 · Restore 32-bit test builds.** The 8.6 public FFI tests run on
-  linux/386, but `internal/semantic/constant_arithmetic_precision_test.go` uses
-  values too large for native `int`, and `internal/interp/builtins_core_test.go`
-  passes untyped 64-bit limits to `t.Errorf`. Keep full-width expectations and
-  check constant folding on both architectures. Run
+- [x] 10.14 **P2 · Restore 32-bit test builds.**
+  (2026-12-25, [#542](https://github.com/CWBudde/go-dws/pull/542)) — Both packages build. Constant folding and the focused
+  execution checks pass on both architectures. See 10.16–10.19 for separate
+  interpreter failures. To compare the full suites run
   `GOARCH=386 CGO_ENABLED=0 go test ./internal/semantic ./internal/interp`
   and repeat on amd64. Record any remaining architecture-specific differences.
 - [ ] 10.15 **P2 · Isolate the FFI file operations test.** The `FileOperations`
@@ -435,6 +434,32 @@ just test-unit
 just wasm-test-unit
 just wasm-smoke
 ```
+
+### 32-bit runtime failures exposed by 10.14
+
+For each item run its named reproducer on Linux 386 and amd64 with
+`CGO_ENABLED=0`. Keep the same fixtures, expected output and pass floors.
+Compare remaining failures to the [10.14 results](docs/history/progress-log-2026-12.md#2026-12-25--integer-constant-width-plan-1014).
+
+- [ ] 10.16 **P0 · Bound substring slices before narrowing.** On 386,
+  `TestBuiltinSubStr_BasicUsage` and `TestBuiltinSubStr_InExpressions` panic
+  in `runeSliceFrom`. Cover omitted and extreme counts, full-width start
+  positions, Unicode and the other callers. Recover `Algorithms/factorize`
+  and `FunctionsString/substrings` without changing normal string results.
+- [ ] 10.17 **P1 · Preserve wide loop operands and membership.** Resolve
+  `TestForStepOverflow`, `SimpleScripts/for_step_overflow` and
+  `SimpleScripts/in_integer_operator2`. Keep Integer bounds, step validation,
+  iteration and comparison full-width. Verify both directions at the limits
+  and retain ordinal loop behavior.
+- [ ] 10.18 **P1 · Preserve flag enum ordinals on 386.** In
+  `SimpleScripts/enum_flags1` the flag value 4294967296 prints as zero.
+  Check declaration, binding and execution through the highest supported
+  flag. Preserve the existing overflow diagnostic and ordinary enum behavior.
+- [ ] 10.19 **P2 · Reconcile the remaining 386 results.** Check
+  `Algorithms/aes_encryption` for platform-dependent interpreter behavior
+  and `TestBuiltinExp_BasicUsage` for a one-ULP difference at 1.5.
+  Verify numeric accuracy on both targets and rerun the complete semantic
+  and interpreter packages without exclusions.
 
 ---
 
