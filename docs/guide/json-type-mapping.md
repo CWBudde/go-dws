@@ -124,7 +124,8 @@ When you call `ParseJSON(jsonString)`, the following mappings apply:
 | Array | `[1, 2, 3]` | **JSONValue** | `JSONValue` (array) | **Not converted to ArrayValue** |
 | Object | `{"key": "value"}` | **JSONValue** | `JSONValue` (object) | **Not converted to RecordValue** |
 
-**Implementation**: `internal/interp/builtins_json.go:67-141` (ParseJSON), `internal/interp/json_conversion.go:27-54` (jsonValueToValue)
+See the [JSON parser](../../internal/jsonvalue/parse.go) and
+[script entry points](../../internal/interp/evaluator/json_namespace.go).
 
 #### Why Arrays/Objects Stay as JSONValue
 
@@ -268,7 +269,8 @@ PrintLn(VarType(arr[0]));          // varInteger (element unwrapped)
 
 ### Large Numbers
 
-Numbers are parsed as `int64` when possible, falling back to `float64`:
+Whole numbers in the signed 64-bit range retain their exact value. Larger
+integers, decimals and exponents use `float64` and may lose precision.
 
 ```dws
 var big := ParseJSON('9223372036854775807');
@@ -276,6 +278,21 @@ PrintLn(big);  // 9223372036854775807 (as Integer)
 
 var tooBig := ParseJSON('9223372036854775808');
 PrintLn(tooBig);  // As Float (precision loss for numbers beyond int64)
+```
+
+If conversion overflows, `JSON.Parse`, `JSON.ParseUTF8`, `ParseJSON` and
+the typed array parsers report a JSON parse error. A bad number anywhere
+in the document fails the parse. Quote the number to store it as text.
+The standalone `ParseJSON` reads only the first JSON value. Use `JSON.Parse`
+when trailing content must also be rejected.
+
+```dws
+try
+   PrintLn(JSON.Parse('[1e400]'));
+except
+   on E: Exception do PrintLn(E.Message);
+end;
+PrintLn(JSON.Stringify(JSON.Parse('["1e400"]')));  // ["1e400"]
 ```
 
 ### Unicode and Escaping
@@ -386,7 +403,8 @@ PrintLn(arr[0] + 10);  // 11 (element unwraps to IntegerValue)
 1. Parse JSON number as Go `json.Number` (string representation)
 2. Attempt `strconv.ParseInt(num, 10, 64)`
 3. If successful → `IntegerValue(int64)`
-4. If fails → `strconv.ParseFloat(num, 64)` → `FloatValue(float64)`
+4. Otherwise, try `strconv.ParseFloat(num, 64)`. Propagate a conversion
+   error to the script. A successful conversion gives a floating-point number.
 
 **Examples**:
 ```dws
@@ -402,7 +420,7 @@ ParseJSON('9999999999999999999')  → FloatValue (exceeds int64, precision loss)
 - Gracefully handles large numbers as floats
 - Matches common JSON library behavior
 
-**Implementation**: `internal/interp/builtins_json.go:103-110`
+See [number conversion in the JSON parser](../../internal/jsonvalue/parse.go).
 
 ---
 

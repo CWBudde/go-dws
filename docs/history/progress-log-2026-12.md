@@ -1791,6 +1791,20 @@ Verification passed with `go test -timeout 55m ./...`, targeted race tests,
 `go vet` on all eight affected packages and changed-code lint. The closure
 tests passed 50 repetitions and the LambdaFail fixture group passed 20.
 
+## 2026-12-25 — JSON number conversion errors (PLAN 5.9)
+
+Before the fix, `JSON.Parse`, `JSON.ParseUTF8` and `ParseJSON` turned
+`[1e400]` into `["1e400"]`. The typed integer and float array parsers
+returned `[0]`. All of these paths now report a JSON parse error.
+
+`TestJSONNumberRange` checks both the parser and the public Go API.
+Numbers that fit a signed 64-bit integer remain exact. Finite exponents
+and integers just outside either bound still use floating-point values.
+Positive and negative overflow fail the entire parse, including inside
+nested containers. Quoted digits stay strings. The CLI retained its
+syntax diagnostics and both fixture runners retained the same failing
+names and category totals.
+
 ## 2026-12-24 — Formatter write protection and exit status
 
 [PR #483](https://github.com/CWBudde/go-dws/pull/483) covers PLAN 7.1 and 7.2.
