@@ -316,7 +316,7 @@ corresponding preservation tests pass.
 ### CLI compilation paths
 
 - [x] 7.12 **P1 · Reject fatal diagnostics before bytecode emission.**
-  (2026-12-25) — `TestCompileFatalDiagnostics` checks matching locations
+  (2026-12-25, [#527](https://github.com/CWBudde/go-dws/pull/527)) — `TestCompileFatalDiagnostics` checks matching locations
   for fatal input, including a valid prefix, and verifies that compilation
   neither creates nor replaces an artifact after a frontend failure.
 - [ ] 7.13 **P1 · Keep semantic checks enabled for unit programs.** Remove the automatic
