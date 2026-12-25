@@ -199,7 +199,7 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
   matches, no match and supplementary characters against the
   [string model](docs/decisions/string-encoding.md).
 - [x] 5.9 **P2 · R25 · Preserve JSON number types.**
-  (2026-12-25) — `TestJSONNumberRange` covers the parser and public engine.
+  (2026-12-25, [#520](https://github.com/CWBudde/go-dws/pull/520)) — `TestJSONNumberRange` covers the parser and public engine.
   Out-of-range exponents raise a JSON parse error even in nested arrays and objects.
   Exact integers, finite floats and quoted numbers retain their types.
 
