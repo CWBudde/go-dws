@@ -2283,6 +2283,17 @@ The playground releases its compile-only result immediately because
 Run Code evaluates the current source. Testing the npm entry points
 exposed the separate ES module initialization failure recorded as 9.7.
 
+## 2026-12-25 — npm package imports (PLAN 9.7)
+
+Importing the package as an ES module raised
+`ReferenceError: createDWScript is not defined` before the factory could
+run. Re-exporting the name from `loader.js` did not create a local binding
+for the default export. Both exports now point directly at the loader's
+factory. `build/wasm/smoke-npm.mjs` verifies package resolution and
+program lifetimes through both ES module imports and CommonJS. It uses
+a freshly built WASM module and matching runtime glue in a temporary
+package. The checked-in copies stayed unchanged.
+
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 
 The [unit job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)

@@ -365,11 +365,10 @@ tracks generated WebAssembly separately.
 
 ### Startup, errors and callbacks
 
-- [ ] 9.7 **P1 · Restore the npm ES module entry point.** Importing `npm/index.js`
-  throws `ReferenceError: createDWScript is not defined`. Test actual package resolution
-  for default and named imports, verify CommonJS interoperability and run a
-  compile/run/release cycle via each using a temporary package with matching WASM
-  and Go glue. Preserve the checked-in assets.
+- [x] 9.7 **P1 · Restore the npm ES module entry point.**
+  (2026-12-25, [#534](https://github.com/CWBudde/go-dws/pull/534)) — `smoke-npm.mjs` loads a temporary package by name.
+  The default and named imports and CommonJS factory each compile,
+  run and release a program on the shared runtime.
 - [ ] 9.4 **P2 · Allow initialization retries.** In `npm/loader.js`, clear failed runtime
   initialization state. Simulate a rejected first instantiation followed by success without
   the testing reset helper. Concurrent callers must share one attempt and receive the same
