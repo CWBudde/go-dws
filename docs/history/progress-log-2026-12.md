@@ -2395,6 +2395,26 @@ codes, unary signs, compound operators and ranges. `TestFmtWrite` checks
 that two compact writes of the reported file succeed and the program
 prints `1`. The CLI still rejects changes to the token sequence.
 
+## 2026-12-25 — Formatter round trips (PLAN 7.11)
+
+`TestIdempotency` used to format the original twice, so it could pass even
+when the formatted program no longer parsed. The second pass now reads
+the first result. `TestProgramRoundTrip` and `TestFormatRoundTrip` compare
+parsed expressions, exact output before and after formatting, and stable
+text in detailed, compact and multiline styles. CLI tests cover comments,
+conditional branches, previews, rejected writes and recursive traversal.
+
+The new tests exposed lost inline loop variables, missing collection step
+expressions, escaped keywords printed as ordinary keywords and missing
+terminators on final declarations and empty loops. The printer now
+preserves those details. The surrounding statement list supplies a
+bodyless exported routine's terminator, avoiding doubled semicolons.
+It also prints the original list of statements in a `repeat` loop without
+adding a `begin` block. `TestRepeatTrailingSemicolon` checks that the
+parser records the optional semicolon before `until`, including after
+an explicit block. `TestFmtRecursiveRoundTrip` runs the same file with
+and without the `TEST` define before and after the write.
+
 ## 2026-12-24 — Shared CLI integration binary (PLAN 10.1)
 
 [PR #493](https://github.com/CWBudde/go-dws/pull/493) removes 71 builds across

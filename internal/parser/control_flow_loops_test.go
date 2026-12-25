@@ -430,6 +430,31 @@ until x >= 10;`,
 	}
 }
 
+func TestRepeatTrailingSemicolon(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		want bool
+	}{
+		{"", false},
+		{";", true},
+		{"PrintLn(1);", true},
+		{"x:=1; PrintLn(x)", false},
+		{"begin x:=1; end", false},
+		{"begin x:=1; end  ; {comment}", true},
+		{"repeat x:=1; until true", false},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			p := testParser("repeat " + tc.body + " until true;")
+			program := p.ParseProgram()
+			checkParserErrors(t, p)
+			stmt := program.Statements[0].(*ast.RepeatStatement)
+			if stmt.HasTrailingSemicolon != tc.want {
+				t.Errorf("HasTrailingSemicolon = %v, want %v", stmt.HasTrailingSemicolon, tc.want)
+			}
+		})
+	}
+}
+
 // TestForStatements tests parsing of for loop statements.
 func TestForStatements(t *testing.T) {
 	tests := []struct {
