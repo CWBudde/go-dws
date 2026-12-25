@@ -2300,6 +2300,20 @@ After #483 merged, the phase checks, race suite, vet, build, format, tidy and
 changed-code lint passed on top of `8c3296b1`. The CLI reports and Go fixture
 failure lists matched that base. No fixture baseline changed.
 
+## 2026-12-25 — Fatal diagnostics before bytecode emission (PLAN 7.12)
+
+The compiler previously reported success for
+`PrintLn(1); {$FATAL 'stop'} PrintLn(2);`, replacing an existing file
+with bytecode for the valid prefix. The parser alone did not expose the
+fatal directive. The command now uses the shared frontend and reports
+the same error as `run` at line 1, column 15. Fatal input stops the
+compiler before bytecode preparation, including with `--skip-type-check`.
+
+`TestCompileFatalDiagnostics` checks the CLI and public Go diagnostics,
+missing and existing outputs, malformed literals and relative includes.
+The Go source API still has no implicit include directory. CLI file
+inputs use the script directory, and imported units use their own paths.
+
 ## 2026-12-24 — Physical token ends (PLAN 7.6)
 
 [PR #485](https://github.com/CWBudde/go-dws/pull/485) records exclusive source
