@@ -164,15 +164,8 @@ func (e *Evaluator) executeLambdaDirect(
 	}
 
 	bodyResult := e.Eval(lambda.Body, lambdaCtx)
-	if isError(bodyResult) {
-		return bodyResult
-	}
-	if lambdaCtx.Exception() != nil {
-		ctx.SetException(lambdaCtx.Exception())
-		return e.nilValue()
-	}
-	if lambdaCtx.ControlFlow().IsExit() {
-		lambdaCtx.ControlFlow().Clear()
+	if failure := finishRoutine(bodyResult, lambdaCtx, ctx); failure != nil {
+		return failure
 	}
 
 	if lambda.ReturnType != nil || lambda.IsShorthand || inferredReturnType != nil {
