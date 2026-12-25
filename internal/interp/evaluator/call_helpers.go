@@ -1,6 +1,8 @@
 package evaluator
 
 import (
+	"slices"
+
 	"github.com/cwbudde/go-dws/internal/builtins"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
@@ -425,7 +427,7 @@ func (e *Evaluator) visibleFunctions(unit string, name *ast.Identifier) []*ast.F
 				}
 				return extensions
 			}
-			return []*ast.FunctionDecl{body}
+			return []*ast.FunctionDecl{e.typeSystem.UnitImplementation(body)}
 		}
 	}
 	if unit != "" {
@@ -434,5 +436,24 @@ func (e *Evaluator) visibleFunctions(unit string, name *ast.Identifier) []*ast.F
 	if candidates := e.typeSystem.UnitMethodRoutines(name); len(candidates) != 0 {
 		return candidates
 	}
-	return e.FunctionRegistry().Lookup(name.Value)
+	candidates := e.FunctionRegistry().Lookup(name.Value)
+	if len(candidates) < 2 {
+		return candidates
+	}
+	// A main-program routine hides imported names unless it explicitly
+	// extends the overload set. Unit bodies have their own source-order
+	// lookup rules, including imports visible before a later declaration.
+	if owner, _ := e.typeSystem.NodeUnit(name); owner != "" {
+		return candidates
+	}
+	imported := func(fn *ast.FunctionDecl) bool {
+		from, _ := e.typeSystem.NodeUnit(fn)
+		return from != ""
+	}
+	for _, fn := range candidates {
+		if !fn.IsOverload && !imported(fn) {
+			return slices.DeleteFunc(candidates, imported)
+		}
+	}
+	return candidates
 }

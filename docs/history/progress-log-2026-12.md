@@ -2612,6 +2612,14 @@ reexports. Tests cover private storage, declaration order and overloads.
 The IR execution floors gained nine BuildScripts and one OverloadsPass
 program. All 176 protected programs lower, verify and structure.
 
+Review found that an omitted argument declared in a unit interface could
+fail at run time or during lowering. `TestUnitInterfaceDefaults` exercises
+implicit, qualified and overloaded calls in the evaluator, IR and Node.
+The public signature supplies the defaults even when the implementation
+repeats an expression or renames a parameter. Checked calls preserve the
+constant captured in the interface. Unchecked calls match the header at
+registration. Neither path rewrites the parsed parameter list.
+
 `dwscript compile --target js` emits a standalone script. The emitter
 uses structured statements, signed 64-bit BigInt operations, UTF-16
 strings and shared cells for writable arguments. Tests execute both

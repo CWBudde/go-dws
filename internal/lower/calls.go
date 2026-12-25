@@ -124,7 +124,7 @@ func (b *body) direct(site ast.Expression, d *ast.FunctionDecl, args []ast.Expre
 		if i < len(args) {
 			arg = args[i]
 		} else {
-			arg = param.DefaultValue
+			arg = b.defaultArgument(d, i)
 			if !literalDefault(arg) {
 				return b.unsupported(site, "non-literal default argument")
 			}

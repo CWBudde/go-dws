@@ -165,7 +165,7 @@ func unitFunctionParametersMatch(left, right []*ast.Parameter) bool {
 	}
 	for idx := range left {
 		if left[idx].Type != nil && right[idx].Type != nil {
-			if left[idx].Type.String() != right[idx].Type.String() {
+			if !ident.Equal(left[idx].Type.String(), right[idx].Type.String()) {
 				return false
 			}
 			continue

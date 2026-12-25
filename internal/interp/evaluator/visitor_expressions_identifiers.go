@@ -380,7 +380,7 @@ func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext)
 		// Check if function is callable with no arguments (zero parameters or
 		// all parameters defaulted) - auto-invoke
 		if allParametersHaveDefaults(fn) {
-			args, err := e.EvaluateDefaultParameters(fn, []Value{}, ctx)
+			args, err := e.evaluateDefaultsInEnv(ctx.UnitEnv(fn.Body), fn, nil, ctx)
 			if err != nil {
 				return e.newError(node, "%s", err.Error())
 			}
