@@ -135,6 +135,33 @@ all remaining programs and callbacks.
 
 TypeScript definitions live in `typescript/index.d.ts` and describe the helper options, runtime handles, and VFS interface.
 
+### Reading input
+
+The WASM bridge provides `ReadLine()` to scripts. Supply a synchronous
+function through `initOptions.onInput`, `dws.init({ onInput })` or
+`dws.on('input', callback)`. Each read uses the latest callback on this
+instance, including when you rerun a compiled program. The prompt argument
+is always `""`. An empty string is valid input.
+
+```javascript
+import createDWScript from '@cwbudde/dwscript';
+
+const dws = await createDWScript({ initOptions: { onInput: () => 'Ada' } });
+try {
+    const result = dws.eval("PrintLn('Hello, ' + ReadLine());");
+    if (result instanceof Error) throw result;
+    if (!result.success) throw result.error;
+    console.log(result.output); // "Hello, Ada\n"
+} finally {
+    dws.dispose();
+}
+```
+
+Read failures surface as script errors. If the callback is missing, throws
+or returns a non-string, an unhandled failure produces a `RuntimeError` in
+`result.error`. Both execution methods run synchronously, so even resolved
+Promises fail immediately. Fetch asynchronous input before running the script.
+
 ### Handling errors
 
 The factory rejects if the runtime, constructor or instance initialization

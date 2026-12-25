@@ -52,11 +52,19 @@ export type Result<E extends ScriptError = ScriptError> = {
     executionTime: number;
 } & ({ success: true } | { success: false; error: E });
 
+/**
+ * ReadLine() passes an empty prompt and requires a synchronous string.
+ * Return '' for an empty line. A missing handler, a thrown exception or a
+ * non-string result (including a Promise) causes a RuntimeError on read.
+ */
+type InputCallback = (prompt: string) => string;
+
 export interface DWScriptInitOptions {
     onOutput?: (text: string) => void;
     /** Receives the same error object as compile(), run() or eval(). */
     onError?: (error: ScriptError) => void;
-    onInput?: (prompt: string) => string | Promise<string>;
+    /** Supplies synchronous input for ReadLine() on this instance. */
+    onInput?: InputCallback;
     /** Omit or pass null to leave the current filesystem unchanged. */
     fs?: VirtualFileSystem | null;
 }
@@ -71,7 +79,8 @@ export interface DWScriptInstance {
     eval(source: string): Result<EvalError> | CallError;
     on(event: 'output', callback: (text: string) => void): null | CallError;
     on(event: 'error', callback: (error: ScriptError) => void): null | CallError;
-    on(event: 'input', callback: (prompt: string) => string | Promise<string>): null | CallError;
+    /** Replaces the synchronous ReadLine() callback, including for compiled programs. */
+    on(event: 'input', callback: InputCallback): null | CallError;
     version(): { version: string; build: string; platform: string } | InternalError;
     /** Pass null or undefined to restore the built-in virtual filesystem. */
     setFileSystem(fs: VirtualFileSystem | null | undefined): null | CallError;

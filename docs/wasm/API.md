@@ -101,7 +101,7 @@ Initialize the DWScript instance with optional configuration.
 - `options` (Object, optional) - Configuration options
   - `onOutput` (Function) - Callback for program output
   - `onError` (Function) - Callback for errors
-  - `onInput` (Function) - Callback for input requests
+  - `onInput` (Function) - Synchronous string provider for `ReadLine()`
   - `fs` (Object) - Custom filesystem implementation, see [`setFileSystem(fs)`](#setfilesystemfs).
     An invalid object rejects the returned promise with an `ArgumentError`.
 
@@ -242,7 +242,9 @@ dws.on('error', (error) => {
 });
 
 dws.on('input', (prompt) => {
-    return window.prompt(prompt);
+    const line = window.prompt(prompt);
+    if (line === null) throw new Error('Input cancelled');
+    return line;
 });
 ```
 
@@ -387,16 +389,40 @@ dws.on('error', (error) => {
 
 #### `'input'`
 
-Emitted when the program requests input.
+The WebAssembly bridge registers `ReadLine` as a host function. Call it
+with parentheses as `ReadLine()` in the script. Each call
+reads one string from the current instance's console. The callback receives
+an empty prompt because `ReadLine()` takes no arguments. The returned string
+is used as supplied, including whitespace or an empty string.
+
+`init({ onInput })` and `on('input', callback)` set the same listener.
+The most recent registration applies even to previously compiled programs.
+Register the listener before the first read. Compilation never requests input.
 
 **Callback signature:** `(prompt: string) => string`
 
 **Example:**
 ```javascript
-dws.on('input', (prompt) => {
-    return window.prompt(prompt) || '';
+const lines = ['hello', ''];
+await dws.init({
+    onInput() {
+        if (!lines.length) throw new Error('No more lines');
+        return lines.shift();
+    },
 });
+const result = dws.eval("PrintLn(ReadLine()); PrintLn(ReadLine());");
+if (result instanceof Error) throw result;
+if (!result.success) throw result.error;
+console.log(JSON.stringify(result.output)); // "hello\n\n"
 ```
+
+`run()` and `eval()` execute synchronously. A missing listener, an exception
+or a non-string return value causes the read to fail. This includes every
+Promise, even when it has already resolved. A script can handle the
+failure with `on E: EHost do`. An unhandled failure gives
+`success: false`, a `RuntimeError` in `result.error` and any output produced
+before the read. For asynchronous input, collect the lines before running
+the program and serve them from a queue as above.
 
 ### Types
 
