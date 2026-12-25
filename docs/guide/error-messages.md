@@ -861,6 +861,14 @@ doubled apostrophe. The decoded value is `it's`. Use `Token.End()` for the
 source boundary. `Token.Length()` counts runes in the decoded value.
 `Engine.Parse` can still return a partial tree with a syntax error.
 
+For `new TOuter.TInner()`, the class name identifier spans
+`TOuter.TInner` (byte offsets 4 through 16, exclusive end 17).
+Use the **node** range to select the whole name. Individual tokens
+cover only their own spelling. If the class is unknown, the diagnostic
+still points to `TInner` at column 12. A type annotation such as `TÉ`
+occupies three UTF-8 bytes and two columns, including when a Go tool
+constructs the annotation without an explicit end position.
+
 The value of an expression include such as `{$I %LINE%}` does not appear in the
 source. Its slice is the whole directive, including both braces. The start offset
 is at the opening brace, while the start column is that of the directive name.
@@ -873,6 +881,13 @@ column 12. The script produces no output. The formatter rejects the same input.
 `Engine.Parse` can return a partial tree along with the error.
 
 To include a zero in a string, use the DWScript escape `'a'#0'b'`.
+In a string expression, the formatter writes this as `"a"#0"b"`. The source contains the characters
+`#0`, and the running program receives a single zero byte between the letters.
+Likewise, the formatter uses `#13` for carriage return and `#10` for line
+feed. It doubles embedded double quotes, so `'say "hi"'` becomes
+`"say ""hi"""`. All three formatting styles preserve the decoded value.
+Quoted declaration values, including export names, can retain single
+quotes. They also use character codes for embedded zero bytes.
 
 ### Formatter refusals
 
@@ -886,6 +901,24 @@ The formatter checks the printed tokens before putting comments and directives
 back. It then checks the entire token sequence, including inactive code, and
 reparses the result. These checks also apply to previews of files with comments
 or directives. If a check fails, edit the file manually.
+
+Compact mode keeps spaces where removing one could join two tokens.
+For example, `dwscript fmt --style compact` prints
+`var i:=1;if i = 1 then PrintLn(i);`. The spaces after `if` and around
+`then` keep the keywords separate from the variable, number and call.
+Consecutive unary signs in `- -1` also stay separate. The formatter
+keeps compound operators such as `+=` and ranges such as `1..3` intact.
+
+The printer preserves inline loop variables such as `for var i`,
+the `step` expression in a collection loop and the optional semicolon
+before `until`. For example, compact formatting produces
+`var n:=2;repeat Dec(n);until n = 0;PrintLn(n);`. An escaped keyword
+such as `&begin` remains an identifier.
+
+When using `pkg/printer` directly, pass the entire `*ast.Program` to
+`printer.Print` to get complete declaration terminators. Printing a single
+declaration produces a fragment. A bodyless exported procedure now follows
+this convention too. The surrounding statement list supplies its semicolon.
 
 All three styles keep `1 not in [0,2]` as an infix comparison. Moving `not`
 before `1` would negate the integer and change the result from `True` to
@@ -1323,6 +1356,52 @@ See `testdata/error_messages/README.md` for details.
 
 ## Command-Line Interface
 
+### Choosing a compilation mode
+
+Use `run --compile-only` to check a script without executing it. Use
+`Engine.Parse` when you need an AST even if the script has errors.
+For example, after `PrintLn(1); {$FATAL 'stop'}`, Parse returns the first
+statement and an error. Compile returns a nil program. The formatter
+refuses to print the truncated script.
+
+| Entry point | Main source and file includes | Units and type checks | Hints and result on success |
+|---|---|---|---|
+| Go `Engine.Parse` | String, no file includes | Parses `uses` without loading units or checking types | AST only |
+| Go `Engine.Compile` | String, no file includes | Checks units and registered host signatures. Set paths with `WithUnitSearchPaths` | Pedantic analysis, no hint list on success. Returns a reusable program for `Engine.Run` |
+| `run` | File or `-e`, accepts `--define` and `--include-dir` | Checks units and types | `--hints` defaults to `off`. Executes on the AST interpreter |
+| `run --compile-only` | Same as `run` with an anonymous main source. Diagnostics omit the main filename and `{$I %MAINFILE%}` expands to an empty string | Same as `run` | Prints all diagnostics at the selected hint level in plain format. Stops before execution |
+| `fmt` | Scans raw tokens and parses active source without expanding file includes | No unit loading or type checks | No hint report. Prints or writes formatted source |
+| `compile` | File, includes relative to the script, no extra defines | Checks units and types, then assembles units for bytecode | No hint report. Writes a `.dwc` file without executing it |
+| `run --bytecode` | Same as `run` | Same as `run`, then assembles units for bytecode | Same hints as `run`. Executes on the experimental VM |
+| `run file.dwc` | Loads saved bytecode directly | No source parsing, unit lookup or type checks | No compiler hints. Executes on the VM even if the source changed |
+
+All source modes predefine `DWSCRIPT`. Only source-based `run` modes
+accept additional symbols via repeated `--define`. File inputs to `run`
+resolve includes from the script directory unless you set `--include-dir`.
+Inline `run -e` needs that flag to expand file includes. Without a resolver,
+ordinary file includes contribute no statements. The formatter preserves
+their directives and rejects expression includes such as `{$I %LINE%}`.
+Before writing, it compares tokens and reparses the output.
+
+Use `-I` (`--include`) for **unit search paths** in `run` and `compile`.
+The CLI searches those directories in order, then the default paths.
+Without `-I`, a script file's directory comes first. Imported units
+resolve their own file includes relative to the unit file.
+
+Source compilation specializes generics before type checking. You can
+skip semantic checks with Go's `WithTypeCheck(false)`, `run --type-check=false`
+or `compile --skip-type-check`. Parsing and specialization still run.
+Go's `WithCompileMode(dwscript.CompileModeBytecode)` requests in-memory
+bytecode. In this mode `Engine.Compile` returns an error for any program
+with a `uses` clause, because only the CLI commands assemble imported
+units for bytecode.
+
+The CLI rejects `--compile-only` and `--test-envelope` with either
+`--bytecode` or a precompiled file. `run` recognizes precompiled files by
+the `.dwc` extension, so keep it when you choose a name with `compile -o`.
+`compile` has no `--diagnostics`, `--hints` or `--include-dir` flag and
+reports source errors in the pretty format.
+
 ### Error Display
 
 The experimental `dwscript compile` command uses the same frontend as
@@ -1391,6 +1470,21 @@ the language. A valid script can therefore pass `run --compile-only` and
 still fail during bytecode generation. For example, a `for` loop in a
 unit can produce `unsupported statement type *ast.ForStatement`. Use the
 default `run` command to execute it with the AST interpreter.
+
+Two other limitations affect routine calls. A bare procedure
+statement such as `P;` or `PrintLn;` is a call in DWScript, but the
+experimental compiler cannot emit it safely. Write `P();` for an explicit
+top-level call. A direct call from one routine to another, such as `Q()` or
+`TRec.Q()` inside `P`, also requires the AST interpreter. Explicit
+recursion such as `P()` inside `P` uses an indirect call and is
+unaffected. Bytecode compilation reports
+these errors even when type checking is disabled. Neither command starts
+the program or replaces an output file on such a failure.
+
+Bare calls of methods (`o.Q;`) and of variables that hold a routine (`f;`)
+are only reported where type checking recorded a type. It records none
+inside a lambda with an inferred result. Unreported calls are skipped
+silently at run time.
 
 The CLI (`cmd/dwscript/cmd/run.go`) compiles through `internal/frontend` and presents its
 diagnostics in one of two styles, selected with `run --diagnostics=pretty|plain`:

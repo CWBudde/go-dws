@@ -43,6 +43,12 @@ func (ts *TypeSystem) RegisterNodeAlias(node, source ast.Node) {
 	}
 }
 
+// unitRoutines are the routines a unit had declared when a method was read.
+type unitRoutines struct {
+	unit       string
+	candidates []*ast.FunctionDecl
+}
+
 // RegisterUnitMethod binds the body of a specialization to its lexical unit.
 // A class with a caller-specific argument can be registered in another unit
 // or the main program later. Unchecked execution also needs the routines
@@ -53,14 +59,14 @@ func (ts *TypeSystem) RegisterUnitMethod(body *ast.BlockStatement, unit string) 
 	}
 	if ts.unitMethodBodies == nil {
 		ts.unitMethodBodies = make(map[*ast.BlockStatement]bool)
-		ts.unitMethodRoutines = make(map[*ast.Identifier][]*ast.FunctionDecl)
+		ts.unitMethodRoutines = make(map[*ast.Identifier]unitRoutines)
 	}
 	ts.RegisterNodeUnit(body, unit)
 	ts.unitMethodBodies[body] = true
 	ast.Inspect(body, func(node ast.Node) bool {
 		if id, ok := node.(*ast.Identifier); ok {
 			if candidates := ts.LookupQualifiedFunction(unit, id.Value); len(candidates) != 0 {
-				ts.unitMethodRoutines[id] = candidates
+				ts.unitMethodRoutines[id] = unitRoutines{unit: unit, candidates: candidates}
 			}
 		}
 		return true
@@ -74,5 +80,12 @@ func (ts *TypeSystem) HasUnitMethodScope(body *ast.BlockStatement) bool {
 
 // UnitMethodRoutines returns the template unit's candidates at an unqualified reference.
 func (ts *TypeSystem) UnitMethodRoutines(id *ast.Identifier) []*ast.FunctionDecl {
-	return ts.unitMethodRoutines[id]
+	routines := ts.unitMethodRoutines[id]
+	for _, candidate := range routines.candidates {
+		if candidate.Body == nil {
+			// Only the header preceded the method. Its body is registered now.
+			return ts.LookupQualifiedFunction(routines.unit, id.Value)
+		}
+	}
+	return routines.candidates
 }

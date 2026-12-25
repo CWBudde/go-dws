@@ -33,20 +33,14 @@ func (e *Evaluator) VisitProgram(node *ast.Program, ctx *ExecutionContext) Value
 	for _, stmt := range node.Statements {
 		result = e.Eval(stmt, ctx)
 
-		// If we hit an error, stop execution
-		if isError(result) {
-			return result
-		}
-
-		// Check if exception is active - if so, unwind the stack
-		if ctx.Exception() != nil {
+		if statementStopped(result, ctx) {
+			if isError(result) {
+				return result
+			}
+			if ctx.ControlFlow().IsExit() {
+				ctx.ControlFlow().Clear()
+			}
 			break
-		}
-
-		// Check if exit was called at program level
-		if ctx.ControlFlow().IsExit() {
-			ctx.ControlFlow().Clear()
-			break // Exit the program
 		}
 	}
 
@@ -164,18 +158,11 @@ func (e *Evaluator) VisitUnitDeclaration(node *ast.UnitDeclaration, ctx *Executi
 		}
 
 		result = e.Eval(section, ctx)
-		if isError(result) {
-			return result
-		}
-		if ctx.Exception() != nil {
-			return result
-		}
-		if ctx.ControlFlow().IsExit() {
-			ctx.ControlFlow().Clear()
-			return result
-		}
-		if ctx.ControlFlow().IsActive() {
-			return result
+		if statementStopped(result, ctx) {
+			if ctx.ControlFlow().IsExit() {
+				ctx.ControlFlow().Clear()
+			}
+			break
 		}
 	}
 
@@ -192,6 +179,9 @@ func (e *Evaluator) VisitEmptyStatement(node *ast.EmptyStatement, ctx *Execution
 					ctx.BindUnitType(ref, typ)
 				}
 			}
+		}
+		for _, name := range node.GenericCheck.UnitNames {
+			e.bindUnitAncestor(name, ctx)
 		}
 	}
 	return &runtime.NilValue{}
@@ -638,19 +628,11 @@ func (e *Evaluator) VisitBlockStatement(node *ast.BlockStatement, ctx *Execution
 	for _, stmt := range node.Statements {
 		result = e.Eval(stmt, ctx)
 
-		if isError(result) {
-			return result
-		}
-
-		// Check if exception is active - if so, unwind the stack
-		if ctx.Exception() != nil {
+		if statementStopped(result, ctx) {
+			if isError(result) {
+				return result
+			}
 			return nil
-		}
-
-		// Check for control flow signals and propagate them upward
-		// These signals should propagate up to the appropriate control structure
-		if ctx.ControlFlow().IsActive() {
-			return nil // Propagate signal upward by returning early
 		}
 	}
 
@@ -661,7 +643,7 @@ func (e *Evaluator) VisitBlockStatement(node *ast.BlockStatement, ctx *Execution
 func (e *Evaluator) VisitIfStatement(node *ast.IfStatement, ctx *ExecutionContext) Value {
 	// Evaluate the condition
 	condition := e.Eval(node.Condition, ctx)
-	if isError(condition) {
+	if statementStopped(condition, ctx) {
 		return condition
 	}
 
@@ -683,7 +665,7 @@ func (e *Evaluator) VisitWhileStatement(node *ast.WhileStatement, ctx *Execution
 	for {
 		// Evaluate the condition
 		condition := e.Eval(node.Condition, ctx)
-		if isError(condition) {
+		if statementStopped(condition, ctx) {
 			return condition
 		}
 
@@ -694,28 +676,7 @@ func (e *Evaluator) VisitWhileStatement(node *ast.WhileStatement, ctx *Execution
 
 		// Execute the body
 		result = e.Eval(node.Body, ctx)
-		if isError(result) {
-			return result
-		}
-
-		// Handle control flow signals
-		cf := ctx.ControlFlow()
-		if cf.IsBreak() {
-			cf.Clear()
-			break
-		}
-		if cf.IsContinue() {
-			cf.Clear()
-			continue
-		}
-		// Handle exit signal (exit from function while in loop)
-		if cf.IsExit() {
-			// Don't clear the signal - let the function handle it
-			break
-		}
-
-		// Check for active exception
-		if ctx.Exception() != nil {
+		if loopStopped(result, ctx) {
 			break
 		}
 	}
@@ -730,34 +691,13 @@ func (e *Evaluator) VisitRepeatStatement(node *ast.RepeatStatement, ctx *Executi
 	for {
 		// Execute the body first (repeat-until always executes at least once)
 		result = e.Eval(node.Body, ctx)
-		if isError(result) {
-			return result
-		}
-
-		// Handle control flow signals
-		cf := ctx.ControlFlow()
-		if cf.IsBreak() {
-			cf.Clear()
-			break
-		}
-		if cf.IsContinue() {
-			cf.Clear()
-			// Continue to condition check
-		}
-		// Handle exit signal (exit from function while in loop)
-		if cf.IsExit() {
-			// Don't clear the signal - let the function handle it
-			break
-		}
-
-		// Check for active exception
-		if ctx.Exception() != nil {
+		if loopStopped(result, ctx) {
 			break
 		}
 
 		// Evaluate the condition
 		condition := e.Eval(node.Condition, ctx)
-		if isError(condition) {
+		if statementStopped(condition, ctx) {
 			return condition
 		}
 
@@ -779,7 +719,7 @@ func (e *Evaluator) VisitForStatement(node *ast.ForStatement, ctx *ExecutionCont
 	defer ctx.PopEnv()
 
 	startVal := e.Eval(node.Start, ctx)
-	if isError(startVal) {
+	if statementStopped(startVal, ctx) {
 		return startVal
 	}
 
@@ -787,7 +727,7 @@ func (e *Evaluator) VisitForStatement(node *ast.ForStatement, ctx *ExecutionCont
 	ctx.Env().Define(loopVarName, startVal)
 
 	endVal := e.Eval(node.EndValue, ctx)
-	if isError(endVal) {
+	if statementStopped(endVal, ctx) {
 		return endVal
 	}
 
@@ -804,7 +744,7 @@ func (e *Evaluator) VisitForStatement(node *ast.ForStatement, ctx *ExecutionCont
 	stepOrdinal := 1
 	if node.Step != nil {
 		stepVal := e.Eval(node.Step, ctx)
-		if isError(stepVal) {
+		if statementStopped(stepVal, ctx) {
 			return stepVal
 		}
 
@@ -831,19 +771,7 @@ func (e *Evaluator) VisitForStatement(node *ast.ForStatement, ctx *ExecutionCont
 			ctx.Env().Define(loopVarName, currentVal)
 
 			result = e.Eval(node.Body, ctx)
-			if isError(result) || ctx.Exception() != nil {
-				return result
-			}
-
-			cf := ctx.ControlFlow()
-			if cf.IsBreak() {
-				cf.Clear()
-				break
-			}
-			if cf.IsContinue() {
-				cf.Clear()
-			}
-			if cf.IsExit() {
+			if loopStopped(result, ctx) {
 				break
 			}
 			if current > endOrdinal-stepOrdinal {
@@ -860,19 +788,7 @@ func (e *Evaluator) VisitForStatement(node *ast.ForStatement, ctx *ExecutionCont
 			ctx.Env().Define(loopVarName, currentVal)
 
 			result = e.Eval(node.Body, ctx)
-			if isError(result) || ctx.Exception() != nil {
-				return result
-			}
-
-			cf := ctx.ControlFlow()
-			if cf.IsBreak() {
-				cf.Clear()
-				break
-			}
-			if cf.IsContinue() {
-				cf.Clear()
-			}
-			if cf.IsExit() {
+			if loopStopped(result, ctx) {
 				break
 			}
 			if current < endOrdinal+stepOrdinal {
@@ -885,6 +801,14 @@ func (e *Evaluator) VisitForStatement(node *ast.ForStatement, ctx *ExecutionCont
 	return result
 }
 
+// loopVarRef finds the storage behind a loop variable that is a record field or
+// a var parameter, so that iteration writes through instead of rebinding it.
+func loopVarRef(name string, ctx *ExecutionContext) (ReferenceAccessor, bool) {
+	current, _ := ctx.Env().Get(name)
+	ref, ok := current.(ReferenceAccessor)
+	return ref, ok
+}
+
 // VisitForInStatement evaluates a for-in loop statement.
 // Iterates over arrays, sets, strings, and enum types.
 func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *ExecutionContext) Value {
@@ -892,7 +816,7 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 
 	// Evaluate the collection expression
 	collectionVal := e.Eval(node.Collection, ctx)
-	if isError(collectionVal) {
+	if statementStopped(collectionVal, ctx) {
 		return collectionVal
 	}
 
@@ -900,7 +824,7 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 	stepOrdinal := 1
 	if node.Step != nil {
 		stepVal := e.Eval(node.Step, ctx)
-		if isError(stepVal) {
+		if statementStopped(stepVal, ctx) {
 			return stepVal
 		}
 		var err error
@@ -930,45 +854,27 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 	ctx.PushEnv()
 	defer ctx.PopEnv()
 
-	runBody := func(loopValue Value) (bool, Value) {
+	runBody := func(loopValue Value) bool {
 		if node.InlineVar {
 			ctx.Env().Define(loopVarName, loopValue)
+		} else if ref, ok := loopVarRef(loopVarName, ctx); ok {
+			if err := ref.Assign(loopValue); err != nil {
+				result = e.newError(node.Variable, "%s", err.Error())
+				return true
+			}
 		} else if err := ctx.Env().Set(loopVarName, loopValue); err != nil {
 			ctx.Env().Define(loopVarName, loopValue)
 		}
 
 		result = e.Eval(node.Body, ctx)
-		if isError(result) {
-			return true, result
-		}
-		if ctx.Exception() != nil {
-			return true, result
-		}
-
-		cf := ctx.ControlFlow()
-		if cf.IsBreak() {
-			cf.Clear()
-			return true, result
-		}
-		if cf.IsContinue() {
-			cf.Clear()
-			return false, result
-		}
-		if cf.IsExit() {
-			return true, result
-		}
-		return false, result
+		return loopStopped(result, ctx)
 	}
 
 	switch col := collectionVal.(type) {
 	case *runtime.ArrayValue:
 		// Iterate over array elements
 		for idx := 0; idx < len(col.Elements); idx += stepOrdinal {
-			stop, val := runBody(runtime.CopyValue(col.Elements[idx]))
-			if isError(val) {
-				return val
-			}
-			if stop {
+			if runBody(runtime.CopyValue(col.Elements[idx])) {
 				break
 			}
 		}
@@ -998,12 +904,8 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 						OrdinalValue: ordinal,
 					}
 
-					stop, val := runBody(enumVal)
-					if isError(val) {
-						return val
-					}
 					stepIndex++
-					if stop {
+					if runBody(enumVal) {
 						break
 					}
 				}
@@ -1024,11 +926,7 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 			} else {
 				loopValue = &runtime.StringValue{Value: string(runes[idx])}
 			}
-			stop, val := runBody(loopValue)
-			if isError(val) {
-				return val
-			}
-			if stop {
+			if runBody(loopValue) {
 				break
 			}
 		}
@@ -1044,11 +942,7 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 		for ordinal := enumType.MinOrdinal(); ordinal <= enumType.MaxOrdinal(); ordinal += stepOrdinal {
 			enumVal := runtime.NewEnumValue(enumType.Name, enumType, ordinal)
 
-			stop, val := runBody(enumVal)
-			if isError(val) {
-				return val
-			}
-			if stop {
+			if runBody(enumVal) {
 				break
 			}
 		}
@@ -1062,21 +956,11 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 	return result
 }
 
-// caseLabelMatches promotes mixed numeric operands as for equality.
-// Keep exact integer comparisons and reference identity for other labels.
-func caseLabelMatches(selector, label Value) bool {
-	left, right := runtime.KindOf(selector), runtime.KindOf(label)
-	if left != right && isNumericKind(left) && isNumericKind(right) {
-		return variantComparisonFloat(selector) == variantComparisonFloat(label)
-	}
-	return ValuesEqual(selector, label)
-}
-
 // VisitCaseStatement evaluates a case statement (switch).
 func (e *Evaluator) VisitCaseStatement(node *ast.CaseStatement, ctx *ExecutionContext) Value {
 	// Evaluate the case expression
 	caseValue := e.Eval(node.Expression, ctx)
-	if isError(caseValue) {
+	if statementStopped(caseValue, ctx) {
 		return caseValue
 	}
 
@@ -1088,12 +972,12 @@ func (e *Evaluator) VisitCaseStatement(node *ast.CaseStatement, ctx *ExecutionCo
 			if rangeExpr, isRange := branchVal.(*ast.RangeExpression); isRange {
 				// Evaluate start and end of range
 				startValue := e.Eval(rangeExpr.Start, ctx)
-				if isError(startValue) {
+				if statementStopped(startValue, ctx) {
 					return startValue
 				}
 
 				endValue := e.Eval(rangeExpr.RangeEnd, ctx)
-				if isError(endValue) {
+				if statementStopped(endValue, ctx) {
 					return endValue
 				}
 
@@ -1105,12 +989,12 @@ func (e *Evaluator) VisitCaseStatement(node *ast.CaseStatement, ctx *ExecutionCo
 			} else {
 				// Regular value comparison
 				branchValue := e.Eval(branchVal, ctx)
-				if isError(branchValue) {
+				if statementStopped(branchValue, ctx) {
 					return branchValue
 				}
 
 				// Check if values match
-				if caseLabelMatches(caseValue, branchValue) {
+				if runtime.ValuesEqual(caseValue, branchValue) {
 					// Execute this branch's statement
 					return e.Eval(branch.Statement, ctx)
 				}
@@ -1334,36 +1218,36 @@ func (e *Evaluator) VisitContinueStatement(node *ast.ContinueStatement, ctx *Exe
 
 // VisitExitStatement evaluates an exit statement.
 func (e *Evaluator) VisitExitStatement(node *ast.ExitStatement, ctx *ExecutionContext) Value {
-	ctx.ControlFlow().SetExit()
-	if node.ReturnValue != nil {
-		// Set record type context if returning anonymous record literal
-		previousRecordType := ctx.RecordTypeContext()
-		contextSet := false
+	if node.ReturnValue == nil {
+		ctx.ControlFlow().SetExit()
+		return &runtime.NilValue{}
+	}
+	return e.evalExitValue(node, node.ReturnValue, ctx)
+}
+
+// Evaluate the expression before publishing Exit. Calls share control flow,
+// so an early signal could stop the callee or be consumed by it. A failure
+// must leave both the old Result and the handler's control flow intact.
+func (e *Evaluator) evalExitValue(node ast.Node, expr ast.Expression, ctx *ExecutionContext) Value {
+	if record, ok := expr.(*ast.RecordLiteralExpression); ok && record.TypeName == nil {
 		if returnType := ctx.GetCurrentFunctionReturnType(); returnType != nil {
-			if recordLit, ok := node.ReturnValue.(*ast.RecordLiteralExpression); ok && recordLit.TypeName == nil {
-				if recordType, ok := types.GetUnderlyingType(returnType).(*types.RecordType); ok {
-					ctx.SetRecordTypeContext(recordType)
-					contextSet = true
-				}
+			if recordType, ok := types.GetUnderlyingType(returnType).(*types.RecordType); ok {
+				defer ctx.SetRecordTypeContext(ctx.RecordTypeContext())
+				ctx.SetRecordTypeContext(recordType)
 			}
 		}
+	}
 
-		value := e.Eval(node.ReturnValue, ctx)
-
-		if contextSet {
-			ctx.SetRecordTypeContext(previousRecordType)
-		}
-
-		if isError(value) {
-			return value
-		}
-
-		// Assign evaluated value to Result if it exists
-		e.storeReturnValue(ctx, node.ReturnValue, value)
+	value := e.Eval(expr, ctx)
+	if statementStopped(value, ctx) {
 		return value
 	}
-	// No explicit return value; function will rely on Result or default
-	return &runtime.NilValue{}
+	if value == nil {
+		return e.newError(node, "return expression evaluated to nil")
+	}
+	e.storeReturnValue(ctx, expr, value)
+	ctx.ControlFlow().SetExit()
+	return value
 }
 
 // Exit(value) and Return bind the same object slot as Result := value.
@@ -1390,45 +1274,13 @@ func (e *Evaluator) storeReturnValue(ctx *ExecutionContext, source ast.Expressio
 // VisitReturnStatement evaluates a return statement.
 // Used in lambda expressions and explicit returns.
 func (e *Evaluator) VisitReturnStatement(node *ast.ReturnStatement, ctx *ExecutionContext) Value {
-	// Evaluate the return value
-	var returnVal Value
 	if node.ReturnValue != nil {
-		// Set record type context if returning anonymous record literal
-		previousRecordType := ctx.RecordTypeContext()
-		contextSet := false
-		if returnType := ctx.GetCurrentFunctionReturnType(); returnType != nil {
-			if recordLit, ok := node.ReturnValue.(*ast.RecordLiteralExpression); ok && recordLit.TypeName == nil {
-				if recordType, ok := types.GetUnderlyingType(returnType).(*types.RecordType); ok {
-					ctx.SetRecordTypeContext(recordType)
-					contextSet = true
-				}
-			}
-		}
-
-		returnVal = e.Eval(node.ReturnValue, ctx)
-
-		if contextSet {
-			ctx.SetRecordTypeContext(previousRecordType)
-		}
-
-		if isError(returnVal) {
-			return returnVal
-		}
-		if returnVal == nil {
-			return e.newError(node, "return expression evaluated to nil")
-		}
-	} else {
-		returnVal = &runtime.NilValue{}
+		return e.evalExitValue(node, node.ReturnValue, ctx)
 	}
-
-	// Assign to Result variable if it exists (for functions)
-	// This allows the function to return the value
-	e.storeReturnValue(ctx, node.ReturnValue, returnVal)
-
-	// Set exit signal to indicate early return
+	value := &runtime.NilValue{}
+	e.storeReturnValue(ctx, nil, value)
 	ctx.ControlFlow().SetExit()
-
-	return returnVal
+	return value
 }
 
 // VisitUsesClause evaluates a uses clause.

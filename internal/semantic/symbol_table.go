@@ -481,7 +481,7 @@ func (st *SymbolTable) DefineOverload(
 	}
 
 	if !existing.IsForward && isForward {
-		return fmt.Errorf("forward declaration for '%s' must come before implementation", name)
+		return errForwardAfterImplementation(name)
 	}
 
 	if !existing.IsOverloadSet && existing.IsForward && isForward {
@@ -1239,6 +1239,10 @@ func errMethodAlreadyExists(name string) error {
 		anchor:    anchorHeaderEnd,
 		checkBody: true,
 	}
+}
+
+func errForwardAfterImplementation(name string) error {
+	return fmt.Errorf("forward declaration for '%s' must come before implementation", name)
 }
 
 // errDuplicateForward reports a second forward declaration of one signature.

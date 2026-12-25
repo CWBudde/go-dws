@@ -2,6 +2,7 @@ package dwscript_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/cwbudde/go-dws/pkg/dwscript"
@@ -54,6 +55,24 @@ begin
   type TBox<T> = record V: T; end;
   type tbox<U> = array of U;
 end;`, "tbox", 4, 8},
+		{"repeat body", `repeat
+  type TBox<T> = record V: T; end;
+  type TBox<U> = class end;
+  PrintLn(1);
+until True;`, "TBox", 3, 8},
+		{"repeated forward", `type TBox<T> = class;
+type tBox<T> = class;`, "tBox", 2, 6},
+		{"forward after definition", `type TBox<T> = class end;
+type tBox<T> = class;`, "tBox", 2, 6},
+		{"second definition after forward", `type TBox<T> = class;
+type TBox<T> = class V: T; end;
+type tBox<T> = class V: String; end;`, "tBox", 3, 6},
+		{"forward completed by another kind", `type TBox<T> = class;
+type tBox<T> = record V: T; end;`, "tBox", 2, 6},
+		{"forward completed with another arity", `type IBox<T> = interface;
+type iBox<T,U> = interface end;`, "iBox", 2, 6},
+		{"partial class", `type TBox<T> = partial class A: T; end;
+type tBox<T> = partial class B: T; end;`, "tBox", 2, 6},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			program, err := engine.Compile(tc.src)
@@ -81,6 +100,25 @@ func checkLocalTemplateDiagnostics(t *testing.T, engine *dwscript.Engine) {
 			t.Fatalf("unexpected diagnostic: %+v", d)
 		}
 	})
+	t.Run("local names in type errors", func(t *testing.T) {
+		const src = `begin
+  type TBox<T> = class end;
+  type IBox<T> = interface function Get: T; end;
+  var x: TBox<Integer> := new TBox<String>;
+  type TBad = class(TObject, IBox<Integer>) end;
+end;`
+		_, err := engine.Compile(src)
+		var ce *dwscript.CompileError
+		if !errors.As(err, &ce) || len(ce.Errors) != 2 {
+			t.Fatalf("want two compile errors, got %v", err)
+		}
+		if got := ce.Errors[1].Message; got != `Missing matching method "Get" for interface "IBox<Integer>"` {
+			t.Errorf("unexpected diagnostic: %q", got)
+		}
+		if strings.Contains(err.Error(), "#") {
+			t.Errorf("private specialization name in diagnostic: %v", err)
+		}
+	})
 	t.Run("block private", func(t *testing.T) {
 		for _, src := range []string{
 			`begin type TBox<T> = record V: T; end; var x: TBox<Integer>; end; var outside: TBox<Integer>;`,
@@ -98,6 +136,32 @@ func checkTemplateSpecializations(t *testing.T, engine *dwscript.Engine) {
 		{"repeat and distinct specializations", `type TBox<T> = record V: T; end;
 var x: TBox<Integer>; var y: tbox<integer>; var s: TBox<String>;
 x.V := 7; y := x; s.V := 'ok'; PrintLn(y.V); PrintLn(s.V);`, "7\nok\n"},
+		{"class forward", `type TNode<T> = class;
+type TList<T> = class Head: TNode<T>; end;
+var l: TList<Integer>;
+type tNode<U> = class V: U; Owner: TList<U>; function Get: U; end;
+function TNode<U>.Get: U; begin Result := V; end;
+l := new TList<Integer>; l.Head := new TNode<Integer>;
+l.Head.V := 5; l.Head.Owner := l; PrintLn(l.Head.Owner.Head.Get());`, "5\n"},
+		{"interface forward in block", `begin
+  type IBox<T> = interface;
+  type IBox<T> = interface function Get: T; end;
+  type TBox = class(TObject, IBox<Integer>) function Get: Integer; begin Result := 6; end; end;
+  var i: IBox<Integer> := new TBox; PrintLn(i.Get());
+end;`, "6\n"},
+		{"repeat body starting with a type", `type TBox<T> = record V: T; end;
+var i := 0;
+repeat
+  type TBox<T> = record S: String; end;
+  var x: TBox<Integer>; x.S := 'ok'; PrintLn(x.S); Inc(i);
+until i > 1;
+var y: TBox<Integer>; y.V := 7; PrintLn(y.V);`, "ok\nok\n7\n"},
+		{"failed cast to a local type", `type TBase = class end;
+begin
+  type TBox<T> = class(TBase) end;
+  var b := new TBase;
+  try var x := b as TBox<Integer>; except on E: Exception do PrintLn(E.Message); end;
+end;`, "Cannot cast instance of type \"TBase\" to class \"TBox<Integer>\" [line: 5, column: 18]\n"},
 		{"sibling blocks", `begin
   type TBox<T> = record V: T; end;
   var x: TBox<Integer>; x.V := 7; PrintLn(x.V);

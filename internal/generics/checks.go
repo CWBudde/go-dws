@@ -59,5 +59,6 @@ func unusedUnitAnchor(stmt ast.Statement) bool {
 	}
 	check := empty.GenericCheck
 	return check.Expected == 0 && check.Method == nil && len(check.Constraints) == 0 &&
-		len(check.UnitTypes) == 0 && len(check.UnitMethods) == 0
+		len(check.UnitTypes) == 0 && len(check.UnitNames) == 0 &&
+		len(check.UnitDecls) == 0 && len(check.UnitMethods) == 0
 }
