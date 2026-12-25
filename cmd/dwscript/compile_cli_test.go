@@ -128,3 +128,75 @@ func goCompileFailure(t *testing.T, source string, opts ...dwscript.Option) *dws
 	}
 	return failure.Errors[0]
 }
+
+func TestCompileUnitDiagnostics(t *testing.T) {
+	dir, lib := t.TempDir(), t.TempDir()
+	path := writeCompileFile(t, dir, "main.dws", "uses Probe; var n := 1; P(n);")
+	const header = "unit Probe;\ninterface\nprocedure P(x: Integer);\nimplementation\n"
+	probe := writeCompileFile(t, lib, "Probe.pas", header+"procedure P(var x: Integer); begin PrintLn(x); end;\nend.")
+	want := checkCompileCLI(t, 1, "", "run", "--bytecode", "-I", lib, path)
+	if !strings.Contains(want, probe+":5:11\n") || !strings.Contains(want, "parameter 1 mode mismatch: interface has 'value', implementation has 'var'") {
+		t.Fatalf("unexpected signature error: %q", want)
+	}
+	if got := checkCompileCLI(t, 1, "", "compile", "-I", lib, path); got != want {
+		t.Errorf("compile stderr = %q, run --bytecode stderr = %q", got, want)
+	}
+	checkDirEntries(t, dir, "main.dws")
+
+	const sentinel = "previous bytecode\x00"
+	output := writeCompileFile(t, dir, "existing.dwc", sentinel)
+	if got := checkCompileCLI(t, 1, "", "compile", "-I", lib, "-o", output, path); got != want {
+		t.Errorf("compile -o stderr = %q, want %q", got, want)
+	}
+	if data, err := os.ReadFile(output); err != nil || string(data) != sentinel {
+		t.Errorf("existing bytecode changed: %q, %v", data, err)
+	}
+
+	if stderr := checkCompileCLI(t, 0, "Compiled "+path+" -> "+output+"\n", "compile", "--skip-type-check", "-I", lib, "-o", output, path); stderr != "" {
+		t.Errorf("unchecked compile stderr = %q", stderr)
+	}
+	if stderr := checkCompileCLI(t, 0, "1\n", "run", output); stderr != "" {
+		t.Errorf("run stderr = %q", stderr)
+	}
+}
+
+func TestUncheckedBytecodeRejectsMalformedUnitLiteral(t *testing.T) {
+	dir := t.TempDir()
+	path := writeCompileFile(t, dir, "main.dws", "uses Probe;")
+	probe := writeCompileFile(t, dir, "Probe.pas", "unit Probe; interface implementation initialization\nPrintLn('a'#99999999'b'); end.")
+	for _, args := range [][]string{
+		{"compile", "--skip-type-check", path},
+		{"run", "--bytecode", "--type-check=false", path},
+	} {
+		stderr := checkCompileCLI(t, 1, "", args...)
+		if !strings.Contains(stderr, probe+`:2:21: Invalid char constant "99999999"`) {
+			t.Errorf("%v stderr = %q", args, stderr)
+		}
+	}
+	checkDirEntries(t, dir, "Probe.pas", "main.dws")
+}
+
+func TestBytecodeUnitOrder(t *testing.T) {
+	dir := t.TempDir()
+	path := writeCompileFile(t, dir, "main.dws", "uses Probe; P(42);")
+	writeCompileFile(t, dir, "Base.pas", "unit Base; interface implementation initialization PrintLn('init Base'); finalization PrintLn('final Base'); end.")
+	writeCompileFile(t, dir, "Probe.pas", `unit Probe;
+interface
+uses Base;
+procedure P(x: Integer);
+implementation
+procedure P(x: Integer); begin PrintLn(x); end;
+initialization PrintLn('init Probe');
+finalization PrintLn('final Probe');
+end.`)
+	output := filepath.Join(dir, "main.dwc")
+	if stderr := checkCompileCLI(t, 0, "Compiled "+path+" -> "+output+"\n", "compile", path); stderr != "" {
+		t.Errorf("compile stderr = %q", stderr)
+	}
+	const want = "init Base\ninit Probe\n42\nfinal Probe\nfinal Base\n"
+	for _, args := range [][]string{{"run", output}, {"run", "--bytecode", path}} {
+		if stderr := checkCompileCLI(t, 0, want, args...); stderr != "" {
+			t.Errorf("%v stderr = %q", args, stderr)
+		}
+	}
+}

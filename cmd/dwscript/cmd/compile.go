@@ -122,15 +122,13 @@ func compileBytecodeSource(input, filename string) (*bytecode.Chunk, error) {
 		Filename:        filename,
 		IncludeDir:      filepath.Dir(filename),
 		UnitSearchPaths: resolveUnitSearchPaths(filename),
+		SkipTypeCheck:   skipTypeCheck,
 	}
 	parsed := frontend.ParseWithOptions(input, opts)
 	if parsed.HasSemanticBlockingDiagnosticsInPhase(frontend.PhaseParsing) {
 		return nil, reportCompileFailure(parsed, input, filename)
 	}
 
-	usedUnits := extractUsedUnits(parsed.Program)
-	hasUnits := len(usedUnits) > 0
-	opts.SkipTypeCheck = skipTypeCheck || hasUnits
 	result := frontend.AnalyzeParsed(parsed, input, opts)
 	// A fatal directive may leave a valid prefix and still allow analysis.
 	// Reject it even when type checking was skipped.
@@ -138,16 +136,9 @@ func compileBytecodeSource(input, filename string) (*bytecode.Chunk, error) {
 		return nil, reportCompileFailure(result, input, filename)
 	}
 
-	program := result.Program
-	if hasUnits {
-		var err error
-		program, _, err = buildBytecodeProgram(program, usedUnits, opts.UnitSearchPaths, filename, opts.Defines)
-		if err != nil {
-			return nil, fmt.Errorf("failed to prepare bytecode program: %w", err)
-		}
-		if compileVerbose {
-			fmt.Fprintln(os.Stderr, "Type checking disabled (program uses units)")
-		}
+	program, _, err := buildBytecodeProgram(result, opts)
+	if err != nil {
+		return nil, fmt.Errorf("failed to prepare bytecode program: %w", err)
 	}
 
 	compiler := bytecode.NewCompiler(filename)
