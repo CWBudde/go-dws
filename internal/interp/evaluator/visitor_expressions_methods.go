@@ -120,7 +120,7 @@ func (e *Evaluator) VisitMethodCallExpression(node *ast.MethodCallExpression, ct
 		return result
 	}
 
-	if selected, args, handled, err := e.prepareVarMethodArguments(obj, node, ctx); handled {
+	if selected, args, handled, err := e.prepareMethodArguments(obj, node, ctx); handled {
 		if ctx.Exception() != nil {
 			return e.nilValue()
 		}
@@ -385,8 +385,11 @@ func (e *Evaluator) VisitInheritedExpression(node *ast.InheritedExpression, ctx 
 	if node.Method != nil {
 		// Explicit method name: inherited MethodName(args)
 		methodName = node.Method.Value
-		if len(node.Arguments) > 0 {
-			if result, handled := e.evalInheritedVarCall(self, node, ctx); handled {
+		if helper, bound := e.boundHelperMethod(node, methodName); bound {
+			return e.evalSelectedHelperCall(helper, self, node.Arguments, node, ctx)
+		}
+		if _, bound := e.overloadBinding(node); bound || len(node.Arguments) > 0 {
+			if result, handled := e.evalInheritedMethodCall(self, node, ctx); handled {
 				return result
 			}
 		}
@@ -404,6 +407,9 @@ func (e *Evaluator) VisitInheritedExpression(node *ast.InheritedExpression, ctx 
 			methodName = strVal.Value
 		} else {
 			return e.newError(node, "invalid method context")
+		}
+		if binding, bound := e.overloadBinding(node); bound && binding.Method != nil && !binding.Method.IsConstructor {
+			return e.evalBareInherited(self, methodName, node, ctx)
 		}
 	}
 

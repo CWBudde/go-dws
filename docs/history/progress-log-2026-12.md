@@ -2666,6 +2666,45 @@ verification and dumps across 80,000 instruction mutations. The example
 compiled and printed the expected diamond with a phi at the join.
 Race tests, lint, vet and both interpreter fixture gates passed unchanged.
 
+## 2026-12-25 — Checked programs and static overloads (PLAN 1.3)
+
+[Lowering](../decisions/compiler-backends.md#lowering-checked-programs)
+takes the checked frontend result and returns a verified module or a
+positioned gap. `TestExecutionCorpus` runs the interpreter's scored
+execution inputs with the same frontend policy. Of 1,365 sources, 163
+verified, 981 reached a construct without a lowering rule and 221 produced
+frontend diagnostics. The verified set contains 109 SimpleScripts, 26
+FunctionsMath, 18 FunctionsString, six Algorithms, two OverloadsPass and two
+DOMParser programs. These counts measure structure. Backend execution and
+the 90% targets belong to the subsequent phases.
+
+**Dispatch comparison.** No bundled fixture exhibited a difference in the
+observed overload choices. Temporary test overlays traced all 2,041 inputs
+before and after the change. They compared 239 distinct call-site and
+implementation pairs in 46 fixtures with the checked selection. Of these,
+185 matched the declaration, 47 shared the body of a copied declaration,
+six matched the signature and one selected a builtin. The site, body and
+invocation counts stayed the same. This only covers calls reached by the
+harness.
+
+Additional examples did expose divergences. Three earlier writable argument
+tests expected a child overload for a base-typed variable. They now test
+the static choice and separately check the old value-based choice with
+type checking disabled. `TestStaticOverload` and `TestStaticOperatorSelection`
+cover nested routines, constructors, helper and record calls, class and
+interface calls, virtual slots, bare inherited calls, lazy and writable
+arguments, builtin extensions and operators. Runtime dispatch follows
+overrides of the selected signature.
+
+Review reproduced a recursive call on reading a function's own result,
+an incorrect loop limit, precision loss for integer `/=` and unscoped
+conditional declarations escaping their defining branches. Lowering now
+shares result storage, binds the loop index before the limit, distinguishes
+integer and checked floating division, and reports unsupported conditional
+declarations. The IR records source positions on calls, conversions and
+binary operations. Both interpreter runners retained their passing and
+failing fixture sets.
+
 ## 2026-12-24 — Expression grouping in formatted code (PLAN 7.8)
 
 [PR #487](https://github.com/CWBudde/go-dws/pull/487) keeps the parsed spelling

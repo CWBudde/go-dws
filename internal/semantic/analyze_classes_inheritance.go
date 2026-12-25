@@ -35,6 +35,7 @@ func (a *Analyzer) inheritParentConstructors(childClass *types.ClassType, parent
 				childClass, // Returns instance of the child class, not parent
 			)
 
+			a.semanticInfo.LinkOverloadDeclaration(childCtorType, parentCtor.Signature)
 			childCtorType.Name = parentCtor.Signature.Name
 			childCtorType.IsConstructor = true
 			childCtorType.IsClassMethod = parentCtor.Signature.IsClassMethod
