@@ -294,13 +294,13 @@ func isZeroArgIntToStrCall(expr ast.Expression) bool {
 	return ident.Equal(identExpr.Value, "IntToStr") && len(callExpr.Arguments) == 0
 }
 
-func (a *Analyzer) constantArrayIndex(expr ast.Expression) (int, bool) {
+func (a *Analyzer) constantArrayIndex(expr ast.Expression) (int64, bool) {
 	if expr == nil {
 		return 0, false
 	}
 	if value, err := a.evaluateConstant(expr); err == nil {
 		switch v := value.(type) {
-		case int:
+		case int64:
 			return v, true
 		case bool:
 			if v {
@@ -309,7 +309,7 @@ func (a *Analyzer) constantArrayIndex(expr ast.Expression) (int, bool) {
 			return 0, true
 		case string:
 			if len(v) == 1 {
-				return int([]rune(v)[0]), true
+				return int64([]rune(v)[0]), true
 			}
 		}
 	}

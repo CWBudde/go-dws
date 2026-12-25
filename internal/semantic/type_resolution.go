@@ -783,8 +783,13 @@ func (a *Analyzer) resolveOrdinalArrayBound(expr ast.Expression, pos token.Posit
 		return 0, nil, false
 	}
 	switch v := value.(type) {
-	case int:
-		return v, boundType, true
+	case int64:
+		ordinal, ok := nativeOrdinal(v)
+		if !ok {
+			a.addStructuredError(NewArrayBoundsError(pos, fmt.Sprintf("Array bound %d is out of native integer range", v)))
+			return 0, nil, false
+		}
+		return ordinal, boundType, true
 	case bool:
 		if v {
 			return 1, boundType, true
