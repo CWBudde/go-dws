@@ -21,7 +21,7 @@ import (
 type TypeSystem struct {
 	nodeUnits            map[ast.Node]string
 	unitMethodBodies     map[*ast.BlockStatement]bool
-	unitMethodRoutines   map[*ast.Identifier][]*ast.FunctionDecl
+	unitMethodRoutines   map[*ast.Identifier]unitRoutines
 	operators            *OperatorRegistry                   // Operator overload registry
 	conversions          *ConversionRegistry                 // Type conversion registry
 	records              *ident.Map[RecordTypeValue]         // Record type registry

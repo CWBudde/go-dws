@@ -14,6 +14,31 @@ type cloneScope struct {
 	types, expressions map[string]ast.TypeExpression
 	budget             *nameBudget
 	unitAnchor         *ast.GenericCheck
+	// localTypes are declared by the template or method itself. They only
+	// exist in the clone, so the source unit cannot supply them.
+	localTypes map[string]bool
+}
+
+func (s *cloneScope) bindLocalType(name string) {
+	if s.unitAnchor == nil || name == "" {
+		return
+	}
+	names := maps.Clone(s.localTypes)
+	if names == nil {
+		names = make(map[string]bool)
+	}
+	names[ident.Normalize(name)] = true
+	s.localTypes = names
+}
+
+func (s *cloneScope) bindLocalTypes(stmts []ast.Statement) {
+	for _, stmt := range stmts {
+		if block, ok := stmt.(*ast.BlockStatement); ok && sharedScope(block) {
+			s.bindLocalTypes(block.Statements)
+			continue
+		}
+		s.bindLocalType(declName(stmt))
+	}
 }
 
 func withoutParam(params map[string]ast.TypeExpression, name string) map[string]ast.TypeExpression {
@@ -74,6 +99,9 @@ func (s *cloneScope) enter(node any) *ast.Expression {
 
 // Only the owner's direct members are visible throughout its methods.
 func (s *cloneScope) bindMembers(owner ast.Statement) {
+	if class, ok := owner.(*ast.ClassDecl); ok {
+		s.bindLocalTypes(class.NestedTypes)
+	}
 	ast.Inspect(owner, func(node ast.Node) bool {
 		switch n := node.(type) {
 		case *ast.FieldDecl:
@@ -117,13 +145,14 @@ func (s *cloneScope) bindDeclaration(stmt ast.Statement) {
 	case *ast.FunctionDecl:
 		s.bindValue(n.Name)
 	case *ast.BlockStatement:
-		if n.SharesEnclosingScope {
+		if sharedScope(n) {
 			for _, child := range n.Statements {
 				s.bindDeclaration(child)
 			}
 		}
 	default:
 		if name := declName(stmt); name != "" {
+			s.bindLocalType(name)
 			s.types = withoutParam(s.types, name)
 			s.expressions = withoutParam(s.expressions, name)
 		}

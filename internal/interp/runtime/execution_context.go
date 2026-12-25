@@ -148,6 +148,7 @@ type ExecutionContext struct {
 	publicUnitEnvs            map[string]*Environment
 	unitEnvs                  map[*ast.BlockStatement]*Environment
 	unitTypes                 map[*ast.TypeAnnotation]types.Type
+	unitAncestors             map[*ast.Identifier]any
 	recordTypeContext         *types.RecordType
 	currentFunctionReturnType types.Type
 	envStack                  []*Environment
@@ -287,6 +288,20 @@ func (ctx *ExecutionContext) BindUnitType(ref *ast.TypeAnnotation, typ types.Typ
 // UnitType returns a cloned annotation's type as bound in its declaring unit.
 func (ctx *ExecutionContext) UnitType(ref *ast.TypeAnnotation) types.Type {
 	return ctx.unitTypes[ref]
+}
+
+// BindUnitAncestor preserves the class or interface named as an ancestor by a
+// unit template for its specializations in other units or the main program.
+func (ctx *ExecutionContext) BindUnitAncestor(name *ast.Identifier, ancestor any) {
+	if ctx.unitAncestors == nil {
+		ctx.unitAncestors = make(map[*ast.Identifier]any)
+	}
+	ctx.unitAncestors[name] = ancestor
+}
+
+// UnitAncestor returns the binding made in the template's declaring unit, or nil.
+func (ctx *ExecutionContext) UnitAncestor(name *ast.Identifier) any {
+	return ctx.unitAncestors[name]
 }
 
 // UnitEnv returns the declaration environment for a program or unit routine
@@ -556,6 +571,7 @@ func (ctx *ExecutionContext) Clone() *ExecutionContext {
 		publicUnitEnvs:            ctx.publicUnitEnvs,
 		unitEnvs:                  ctx.unitEnvs,
 		unitTypes:                 ctx.unitTypes,
+		unitAncestors:             ctx.unitAncestors,
 		env:                       ctx.env,
 		envStack:                  envStackCopy,
 		callStack:                 ctx.callStack,
@@ -585,6 +601,7 @@ func (ctx *ExecutionContext) Reset() {
 	}
 	ctx.unitEnvs = nil
 	ctx.unitTypes = nil
+	ctx.unitAncestors = nil
 	ctx.envStack = make([]*Environment, 0)
 	ctx.callStack.Clear()
 	ctx.controlFlow.Clear()
