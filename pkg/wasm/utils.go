@@ -3,18 +3,46 @@
 package wasm
 
 import (
+	"errors"
 	"fmt"
 	"syscall/js"
+
+	"github.com/cwbudde/go-dws/pkg/dwscript"
 )
 
-// WrapError wraps a Go error as a JavaScript Error object.
+// WrapError converts a DWScript evaluation error to a JavaScript CompileError
+// or RuntimeError. It preserves the entire diagnostic text and selects the
+// first positioned error, skipping hints and warnings. A nil error maps to null.
 func WrapError(err error) js.Value {
 	if err == nil {
 		return js.Null()
 	}
 
-	errorObj := js.Global().Get("Error").New(err.Error())
-	return errorObj
+	var compileErr *dwscript.CompileError
+	if !errors.As(err, &compileErr) {
+		return CreateErrorObject("RuntimeError", err.Error(), nil)
+	}
+
+	obj := CreateErrorObject("CompileError", err.Error(), nil)
+	for _, diag := range compileErr.Errors {
+		if diag.IsError() && diag.Line > 0 && diag.Column > 0 {
+			obj.Set("line", diag.Line)
+			obj.Set("column", diag.Column)
+			break
+		}
+	}
+	return obj
+}
+
+// argumentType reports an unknown type for JavaScript values such as BigInt
+// that syscall/js cannot classify. They are invalid arguments, not Go failures.
+func argumentType(value js.Value) (kind js.Type) {
+	defer func() {
+		if recover() != nil {
+			kind = -1
+		}
+	}()
+	return value.Type()
 }
 
 // WrapValue wraps a Go value as a JavaScript value.
@@ -93,13 +121,8 @@ func ConsoleWarn(msg string) {
 func CreateErrorObject(errorType, message string, details map[string]interface{}) js.Value {
 	errObj := js.Global().Get("Error").New(message)
 	errObj.Set("type", errorType)
-	errObj.Set("message", message)
-
-	// Add additional details if provided
-	if details != nil {
-		for key, value := range details {
-			errObj.Set(key, WrapValue(value))
-		}
+	for key, value := range details {
+		errObj.Set(key, WrapValue(value))
 	}
 
 	return errObj

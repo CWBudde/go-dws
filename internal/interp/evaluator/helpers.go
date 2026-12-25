@@ -106,7 +106,7 @@ func IsInRange(value, start, end Value) bool {
 		startOrd, startOrdOk := integerOrEnumOrdinal(start)
 		endOrd, endOrdOk := integerOrEnumOrdinal(end)
 		if startOrdOk && endOrdOk {
-			return int(v.Value) >= startOrd && int(v.Value) <= endOrd
+			return v.Value >= startOrd && v.Value <= endOrd
 		}
 
 	case *runtime.FloatValue:
@@ -181,12 +181,13 @@ func enumInOrdinalRange(value *runtime.EnumValue, start, end Value) bool {
 		return false
 	}
 
-	return value.OrdinalValue >= startOrd && value.OrdinalValue <= endOrd
+	ordinal := int64(value.OrdinalValue)
+	return ordinal >= startOrd && ordinal <= endOrd
 }
 
 // enumComparableOrdinal returns the ordinal of a bound that may be compared
 // against the given enum selector.
-func enumComparableOrdinal(value *runtime.EnumValue, bound Value) (int, bool) {
+func enumComparableOrdinal(value *runtime.EnumValue, bound Value) (int64, bool) {
 	if boundEnum, ok := bound.(*runtime.EnumValue); ok && !runtime.SameEnumeration(value, boundEnum) {
 		return 0, false
 	}
@@ -195,12 +196,12 @@ func enumComparableOrdinal(value *runtime.EnumValue, bound Value) (int, bool) {
 }
 
 // integerOrEnumOrdinal returns the declared ordinal of an Integer or Enum bound.
-func integerOrEnumOrdinal(val Value) (int, bool) {
+func integerOrEnumOrdinal(val Value) (int64, bool) {
 	switch v := val.(type) {
 	case *runtime.IntegerValue:
-		return int(v.Value), true
+		return v.Value, true
 	case *runtime.EnumValue:
-		return v.OrdinalValue, true
+		return int64(v.OrdinalValue), true
 	default:
 		return 0, false
 	}

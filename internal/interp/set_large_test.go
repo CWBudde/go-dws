@@ -125,12 +125,12 @@ func TestSetValue_LargeEnum100Elements(t *testing.T) {
 
 	set := NewSetValue(setType)
 	for i := 0; i < 100; i += 5 {
-		set.AddElement(i)
+		set.AddElement(int64(i))
 	}
 
 	count := 0
 	for i := 0; i < 100; i++ {
-		if set.HasElement(i) {
+		if set.HasElement(int64(i)) {
 			count++
 		}
 	}
@@ -163,10 +163,10 @@ func TestLargeSet_BinaryOperations(t *testing.T) {
 	set2 := NewSetValue(setType)
 
 	for i := 0; i < 80; i += 10 {
-		set1.AddElement(i)
+		set1.AddElement(int64(i))
 	}
 	for i := 0; i < 80; i += 20 {
-		set2.AddElement(i)
+		set2.AddElement(int64(i))
 	}
 
 	interp := New(nil)
@@ -178,7 +178,7 @@ func TestLargeSet_BinaryOperations(t *testing.T) {
 	unionSet := unionResult.(*SetValue)
 	expectedUnion := []int{0, 10, 20, 30, 40, 50, 60, 70}
 	for _, ord := range expectedUnion {
-		if !unionSet.HasElement(ord) {
+		if !unionSet.HasElement(int64(ord)) {
 			t.Errorf("union: expected element %d to be present", ord)
 		}
 	}
@@ -190,12 +190,12 @@ func TestLargeSet_BinaryOperations(t *testing.T) {
 	intersectSet := intersectResult.(*SetValue)
 	expectedIntersect := []int{0, 20, 40, 60}
 	for _, ord := range expectedIntersect {
-		if !intersectSet.HasElement(ord) {
+		if !intersectSet.HasElement(int64(ord)) {
 			t.Errorf("intersection: expected element %d to be present", ord)
 		}
 	}
 	for _, ord := range []int{10, 30, 50, 70} {
-		if intersectSet.HasElement(ord) {
+		if intersectSet.HasElement(int64(ord)) {
 			t.Errorf("intersection: expected element %d to be absent", ord)
 		}
 	}
@@ -207,12 +207,12 @@ func TestLargeSet_BinaryOperations(t *testing.T) {
 	diffSet := diffResult.(*SetValue)
 	expectedDiff := []int{10, 30, 50, 70}
 	for _, ord := range expectedDiff {
-		if !diffSet.HasElement(ord) {
+		if !diffSet.HasElement(int64(ord)) {
 			t.Errorf("difference: expected element %d to be present", ord)
 		}
 	}
 	for _, ord := range []int{0, 20, 40, 60} {
-		if diffSet.HasElement(ord) {
+		if diffSet.HasElement(int64(ord)) {
 			t.Errorf("difference: expected element %d to be absent", ord)
 		}
 	}
@@ -233,10 +233,10 @@ func TestLargeSet_Performance(t *testing.T) {
 	set1 := NewSetValue(setType)
 	set2 := NewSetValue(setType)
 	for i := 0; i < 200; i += 2 {
-		set1.AddElement(i)
+		set1.AddElement(int64(i))
 	}
 	for i := 1; i < 200; i += 2 {
-		set2.AddElement(i)
+		set2.AddElement(int64(i))
 	}
 
 	interp := New(nil)
@@ -272,12 +272,12 @@ func TestVeryLargeSet_500Elements(t *testing.T) {
 
 	set1 := NewSetValue(setType)
 	for i := 0; i < 500; i += 10 {
-		set1.AddElement(i)
+		set1.AddElement(int64(i))
 	}
 
 	set2 := NewSetValue(setType)
 	for i := 0; i < 500; i += 5 {
-		set2.AddElement(i)
+		set2.AddElement(int64(i))
 	}
 
 	interp := New(nil)
@@ -297,7 +297,7 @@ func TestVeryLargeSet_500Elements(t *testing.T) {
 	}
 	intersection := intersectResult.(*SetValue)
 	for i := 0; i < 500; i += 10 {
-		if !intersection.HasElement(i) {
+		if !intersection.HasElement(int64(i)) {
 			t.Errorf("Intersection missing element %d", i)
 		}
 	}
@@ -311,7 +311,7 @@ func TestVeryLargeSet_500Elements(t *testing.T) {
 	}
 	difference := diffResult.(*SetValue)
 	for i := 0; i < 500; i += 10 {
-		if difference.HasElement(i) {
+		if difference.HasElement(int64(i)) {
 			t.Errorf("Difference should not contain element %d", i)
 		}
 	}
@@ -338,12 +338,12 @@ func TestVeryLargeSet_1000Elements(t *testing.T) {
 
 	set1 := NewSetValue(setType)
 	for i := 0; i < 100; i++ {
-		set1.AddElement(i)
+		set1.AddElement(int64(i))
 	}
 
 	set2 := NewSetValue(setType)
 	for i := 900; i < 1000; i++ {
-		set2.AddElement(i)
+		set2.AddElement(int64(i))
 	}
 
 	interp := New(nil)
@@ -355,7 +355,7 @@ func TestVeryLargeSet_1000Elements(t *testing.T) {
 	union := unionResult.(*SetValue)
 	count := 0
 	for i := 0; i < 1000; i++ {
-		if union.HasElement(i) {
+		if union.HasElement(int64(i)) {
 			count++
 		}
 	}
@@ -369,7 +369,7 @@ func TestVeryLargeSet_1000Elements(t *testing.T) {
 	}
 	intersection := intersectResult.(*SetValue)
 	for i := 0; i < 1000; i++ {
-		if intersection.HasElement(i) {
+		if intersection.HasElement(int64(i)) {
 			t.Errorf("Intersection should be empty, found element %d", i)
 		}
 	}
@@ -404,17 +404,17 @@ func TestLargeSet_MixedOperations(t *testing.T) {
 
 	setA := NewSetValue(setType)
 	for i := 0; i < 200; i += 3 {
-		setA.AddElement(i)
+		setA.AddElement(int64(i))
 	}
 
 	setB := NewSetValue(setType)
 	for i := 0; i < 200; i += 5 {
-		setB.AddElement(i)
+		setB.AddElement(int64(i))
 	}
 
 	setC := NewSetValue(setType)
 	for i := 0; i < 200; i += 7 {
-		setC.AddElement(i)
+		setC.AddElement(int64(i))
 	}
 
 	unionABResult := evalSetBinaryViaEvaluator(interp, setA, setB, "+")

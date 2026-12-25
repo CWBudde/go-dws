@@ -38,6 +38,19 @@ This document catalogs ALL features found in the original DWScript implementatio
 - Global variables
 - Unit-level variables
 
+#### Integer constants
+
+The compiler evaluates Integer constants with signed 64-bit arithmetic on
+both 32-bit and 64-bit hosts. For example, `const Wide = 9007199254740993;`
+preserves the final digit, and `Wide mod 2` is 1. Mixing an Integer with
+a Float can still lose precision. Integer division uses `div`, while
+`/` produces a Float.
+
+Static array bounds, subrange bounds and ordinary enum ordinals are stored
+in native-sized fields. On 32-bit hosts, the compiler diagnoses values
+outside that range after evaluating the full expression. A wide intermediate
+is valid if the final bound fits.
+
 #### Scope in go-dws
 
 A variable declared in a nested `begin … end` block can hide an outer
@@ -1382,8 +1395,7 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
   [string encoding decision](../decisions/string-encoding.md).
 - ✅ IntToStr, StrToInt, FloatToStr, StrToFloat
 - ✅ Insert, Delete, Trim, TrimLeft, TrimRight, StringReplace, Format
-- ⏸️ Chr/Ord for chars
-- ⏸️ StringOfChar, ReverseString, Compare functions
+- ✅ Chr, Ord, StringOfChar, ReverseString, CompareStr, CompareText
 
 ---
 
@@ -1415,10 +1427,8 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 - ✅ RandomInt, SetRandSeed, RandSeed (deprecated, warns like upstream): the generator is
   DWScript's xorshift64, so a seeded script reproduces upstream's sequence exactly. An unseeded
   run starts from the `SetRandSeed(0)` state rather than a random one, so it is reproducible.
-- ⏸️ Sqr, Power, Log10, Log2, ArcSin/Cos/Tan
-- ⏸️ Hyperbolic functions
-- ⏸️ Ceil, Floor, Frac, Int
-- ⏸️ Min/Max, Sign, DegToRad/RadToDeg
+- ✅ Sqr, Power, Log10, Log2, ArcSin, ArcCos, ArcTan, Sinh, Cosh, Tanh
+- ✅ Ceil, Floor, Frac, Int, Min, Max, Sign, DegToRad, RadToDeg
 - ⏸️ 3D math, Complex, Statistics, BigInteger
 
 ---
@@ -1442,8 +1452,8 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 
 #### go-dws Status
 - ✅ Length, SetLength, Low, High, Add, Delete
-- ⏸️ Copy, Reverse, IndexOf, Contains, Sort
-- ⏸️ Map, Filter, Reduce (LINQ-style)
+- ✅ Copy, Reverse, IndexOf, Contains, Sort
+- ✅ Map, Filter, Reduce
 
 ---
 
@@ -1485,7 +1495,10 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 - **Directory listing**: `FindFirst`, `FindNext`, `FindClose`
 
 #### go-dws Status
-- ⏸️ File I/O (intentionally not started - sandbox security)
+- `LoadTextFromFile(path)` and `SaveTextToFile(path, text)` use the
+  [platform filesystem](../../README.md#filesystem-access). Native builds
+  use the host filesystem by default. The broader `FunctionsFile` library
+  is outside the compatibility target.
 
 ---
 
@@ -1706,75 +1719,15 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 
 #### go-dws Status
 - ✅ External classes (foundation)
-- ⏸️ External functions
-- ⏸️ Full FFI support
+- Go hosts can [register functions](ffi.md#registering-functions) with
+  `Engine.RegisterFunction`. Scripts call registered functions directly
+  without an `external` declaration. The upstream `External` suite requires
+  a separate host setup and remains unscored.
 
 ---
 
-## Summary Statistics
+## Compatibility and open work
 
-### Feature Coverage Estimate
-
-**Core Language**: ~80% implemented
-- ✅ Variables, expressions, control flow, functions
-- ⏸️ const, with, goto, inline vars
-
-**Type System**: ~70% implemented
-- ✅ Primitives, arrays, records, enums, sets
-- ⏸️ Variant, Currency, pointers, type aliases, subranges
-
-**OOP**: ~75% implemented
-- ✅ Classes, interfaces, inheritance, polymorphism, partial classes
-- ⏸️ Generics, inner classes, helpers, meta-classes
-
-**Advanced Features**: ~35% implemented
-- ✅ Operator overloading, exceptions, loop control
-- ⏸️ Lambdas, delegates, function pointers, contracts, attributes
-
-**Built-in Functions**: ~25% implemented
-- ✅ Basic string, math, array, conversion functions
-- ⏸️ DateTime, file I/O, variant, LINQ, advanced string/math
-
-**Libraries**: ~5% implemented
-- ⏸️ Library coverage varies. See the JSON connector section above.
-
-### Priority Assessment
-
-**HIGH Priority** (needed for real programs):
-- const declarations
-- Type aliases
-- Low/High/Succ/Pred/Inc/Dec for enums
-- Function/method pointers
-- Units/modules
-- Assert function
-- More string functions (Trim, Insert, Delete, Format)
-- Min/Max math functions
-
-**MEDIUM Priority** (useful but not critical):
-- Lambdas/anonymous methods
-- Helpers (class/record/type)
-- Multi-dimensional array syntax
-- Property features (indexed, expressions)
-- Meta-classes
-- JSON support
-- DateTime functions
-- RTTI basics
-
-**LOW Priority** (nice to have):
-- Generics (complex feature)
-- Attributes
-- Contracts
-- Variant type
-- LINQ
-- Advanced libraries
-
-**OUT OF SCOPE**:
-- COM integration (Windows-specific)
-- Inline assembly (platform-specific)
-- File I/O (sandbox security)
-- Database connectivity
-- Graphics/GUI libraries
-
----
-
-**Document Status**: ✅ Complete - Task 8.239b finished
+See the [generated fixture results](../../testdata/fixtures/TEST_STATUS.md)
+for measured coverage by suite, [known divergences](../decisions/known-divergences.md)
+for intentional differences and [the work plan](../../PLAN.md) for open tasks.

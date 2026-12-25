@@ -134,8 +134,8 @@ type RecordTypeMetaValue interface {
 // SetMethodDispatcher provides set mutation operations.
 type SetMethodDispatcher interface {
 	Value
-	AddElement(ordinal int)
-	RemoveElement(ordinal int)
+	AddElement(ordinal int64)
+	RemoveElement(ordinal int64)
 	GetSetElementTypeName() string
 }
 
@@ -389,19 +389,42 @@ func (e *Evaluator) SetVar(ctx *ExecutionContext, name string, value Value) bool
 
 // Eval evaluates an AST node using the visitor pattern.
 func (e *Evaluator) Eval(node ast.Node, ctx *ExecutionContext) Value {
-	// Only unwind nodes already evaluating when the write failed. Handlers,
-	// finally blocks and finalizers entered later must still be able to run.
-	if ctx == nil || ctx.OutputFailure() != nil {
+	if ctx == nil {
 		return e.evalNode(node, ctx)
 	}
+	// Unwind only evaluations already active when a failure occurred.
+	// Handlers and cleanup code can make further host calls.
+	previousException, previousWrite := ctx.Exception(), ctx.OutputFailure()
 	result := e.evalNode(node, ctx)
 	// A routine can return nil with a pending exception, and automatic
 	// destructors discard return values. Propagate the original error through
 	// those boundaries so callers stop before evaluating sibling expressions.
-	if failure := ctx.OutputFailure(); failure != nil && !failure.Handled {
+	if failure := ctx.OutputFailure(); previousWrite == nil && failure != nil && !failure.Handled {
 		return failure.ScriptError
 	}
+	// Expression consumers use ErrorValue to stop before evaluating siblings.
+	// Statements unwind via the original exception so handlers see the same
+	// object and the program reports its message and stack exactly once.
+	if failure := hostFailureSince(previousException, ctx); failure != nil {
+		switch node.(type) {
+		case ast.Expression:
+			return failure
+		case ast.Statement:
+			return e.nilValue()
+		}
+	}
 	return result
+}
+
+// hostFailureSince returns an error for an EHost exception that became pending
+// after previous was read, or nil. A failed host call leaves only a nil
+// placeholder or a default Result behind, which looks like a normal value.
+func hostFailureSince(previous any, ctx *ExecutionContext) Value {
+	exc, ok := ctx.Exception().(*runtime.ExceptionValue)
+	if !ok || exc == nil || exc == previous || exc.UserRaised || !ident.Equal(exc.Type(), "EHost") {
+		return nil
+	}
+	return &runtime.ErrorValue{Message: exc.Message}
 }
 
 //nolint:gocyclo // Existing AST dispatch, with one case per visitor.

@@ -41,6 +41,9 @@ func BuildRuntime(ctx context.Context, dir, pkgDir string) (*Archive, error) {
 	cmd := exec.CommandContext(ctx, "go", "build", "-mod=readonly", "-buildmode=c-archive", "-trimpath", "-o", archive, ".")
 	cmd.Dir = pkgDir
 	cmd.Env = append(cmd.Environ(), "CGO_ENABLED=1", "CC=clang", "GOWORK=off", "GO111MODULE=on", "GOOS="+runtime.GOOS, "GOARCH="+runtime.GOARCH)
+	// A killed build cannot remove its scratch files. Keep them in the
+	// caller's directory. GOTMPDIR takes precedence over TMPDIR.
+	cmd.Env = append(cmd.Env, "TMPDIR="+build, "GOTMPDIR="+build)
 	if err := run(ctx, cmd, "building Go runtime archive"); err != nil {
 		return nil, err
 	}
@@ -67,6 +70,8 @@ func (a *Archive) Link(ctx context.Context, dir string, m *ir.Module) (string, e
 	}
 	exe := filepath.Join(build, "program")
 	cmd := exec.CommandContext(ctx, "clang", src, a.path, "-pthread", "-ldl", "-lm", "-o", exe)
+	// Clang leaves its intermediate object behind when it is killed.
+	cmd.Env = append(cmd.Environ(), "TMPDIR="+build)
 	if err := run(ctx, cmd, "linking LLVM module"); err != nil {
 		return "", err
 	}

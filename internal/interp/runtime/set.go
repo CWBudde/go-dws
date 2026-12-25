@@ -2,7 +2,7 @@ package runtime
 
 import (
 	"fmt"
-	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/types"
@@ -12,8 +12,23 @@ import (
 // Used by SetValue to efficiently represent large contiguous ranges
 // without allocating individual elements.
 type IntRange struct {
-	Start int
-	End   int
+	Start int64
+	End   int64
+}
+
+func (r IntRange) bounds() (int64, int64) {
+	return min(r.Start, r.End), max(r.Start, r.End)
+}
+
+// AddTo expands an inclusive range in either direction into an ordinal map.
+func (r IntRange) AddTo(ordinals map[int64]bool) {
+	lo, hi := r.bounds()
+	for v := lo; ; v++ {
+		ordinals[v] = true
+		if v == hi {
+			return // Stop before incrementing High(Integer).
+		}
+	}
 }
 
 // SetValue represents a set value in DWScript.
@@ -25,7 +40,7 @@ type IntRange struct {
 //   - Contiguous ranges: Lazy storage in Ranges field
 type SetValue struct {
 	SetType  *types.SetType // The set type metadata
-	MapStore map[int]bool   // Map storage for large sets
+	MapStore map[int64]bool // Map storage for large sets
 	Ranges   []IntRange     // Lazy storage for contiguous ranges
 	Elements uint64         // Bitmask storage for small sets (up to 64 elements)
 }
@@ -35,105 +50,88 @@ func (s *SetValue) Type() string {
 	return "SET"
 }
 
-// String returns the string representation of the set.
-// Format: [element1, element2, ...] or [] for empty set
+// String lists members in ordinal order, using compact range notation when
+// the set is too large to expand for output.
 func (s *SetValue) String() string {
-	// Quick check for empty set (both storage types)
-	if s.SetType.StorageKind == types.SetStorageBitmask && s.Elements == 0 {
-		return "[]"
-	}
-	if s.SetType.StorageKind == types.SetStorageMap && len(s.MapStore) == 0 {
+	if s.SetType == nil || s.SetType.ElementType == nil {
 		return "[]"
 	}
 
-	var elements []string
-
-	if s.SetType != nil && s.SetType.ElementType != nil {
-		// For enum sets, show enum names in order
-		if enumType, ok := s.SetType.ElementType.(*types.EnumType); ok {
-			for _, ordinal := range s.Ordinals() {
-				if name := enumType.GetEnumName(ordinal); name != "" {
-					elements = append(elements, name)
-				} else {
-					elements = append(elements, fmt.Sprintf("%d", ordinal))
-				}
-			}
-		} else {
-			// For non-enum sets (Integer, String, Boolean), show ordinal values
-			// Collect ordinals that are in the set
-			ordinals := s.Ordinals()
-
-			// Convert ordinals to strings based on element type
-			for _, ord := range ordinals {
-				elements = append(elements, fmt.Sprintf("%d", ord))
+	spans := s.NormalizedRanges()
+	ordinals, err := s.expandOrdinals(spans)
+	if err != nil {
+		elements := make([]string, len(spans))
+		for i, r := range spans {
+			elements[i] = strconv.FormatInt(r.Start, 10)
+			if r.Start != r.End {
+				elements[i] += ".." + strconv.FormatInt(r.End, 10)
 			}
 		}
+		return "[" + strings.Join(elements, ", ") + "]"
 	}
 
-	if len(elements) == 0 {
-		return "[]"
+	enumType, isEnum := types.GetUnderlyingType(s.SetType.ElementType).(*types.EnumType)
+	elements := make([]string, len(ordinals))
+	for i, ordinal := range ordinals {
+		if isEnum && enumType != nil {
+			elements[i] = enumType.GetEnumName(int(ordinal))
+		}
+		if elements[i] == "" {
+			elements[i] = strconv.FormatInt(ordinal, 10)
+		}
 	}
-
 	return "[" + strings.Join(elements, ", ") + "]"
 }
 
-// Ordinals returns a sorted slice of all ordinal values stored in the set.
-// Works for both bitmask and map storage and expands lazy ranges.
-func (s *SetValue) Ordinals() []int {
-	seen := make(map[int]bool)
+// Ordinals returns members in ascending order for output. Sets containing
+// lazy ranges are limited to 65536 distinct members during expansion.
+func (s *SetValue) Ordinals() ([]int64, error) {
+	return s.expandOrdinals(s.NormalizedRanges())
+}
 
-	switch s.SetType.StorageKind {
-	case types.SetStorageBitmask:
-		for i := 0; i < 64; i++ {
-			if s.HasElement(i) {
-				seen[i] = true
-			}
+func (s *SetValue) expandOrdinals(spans SetRanges) ([]int64, error) {
+	const limit = 1 << 16
+	count := 0
+	for _, r := range spans {
+		// Unsigned subtraction gives the distance even across zero. Check it
+		// before adding one, as the full Integer domain has 2^64 members.
+		distance := uint64(r.End) - uint64(r.Start)
+		if len(s.Ranges) != 0 && distance >= uint64(limit-count) {
+			return nil, fmt.Errorf("set expansion exceeds %d members", limit)
 		}
-	case types.SetStorageMap:
-		for ordinal := range s.MapStore {
-			seen[ordinal] = true
-		}
+		count += int(distance) + 1
 	}
 
-	for _, r := range s.Ranges {
-		if r.Start <= r.End {
-			for v := r.Start; v <= r.End; v++ {
-				seen[v] = true
-			}
-		} else {
-			for v := r.Start; v >= r.End; v-- {
-				seen[v] = true
+	ordinals := make([]int64, 0, count)
+	for _, r := range spans {
+		for v := r.Start; ; v++ {
+			ordinals = append(ordinals, v)
+			if v == r.End {
+				break // Do not increment High(Integer).
 			}
 		}
 	}
+	return ordinals, nil
+}
 
-	ordinals := make([]int, 0, len(seen))
-	for ord := range seen {
-		ordinals = append(ordinals, ord)
-	}
-	sort.Ints(ordinals)
-	return ordinals
+// Only Integer sets accept the full signed DWScript Integer domain.
+func (s *SetValue) isIntegerSet() bool {
+	_, ok := types.GetUnderlyingType(s.SetType.ElementType).(*types.IntegerType)
+	return ok && s.SetType.StorageKind == types.SetStorageMap
 }
 
 // HasElement checks if an element with the given ordinal value is in the set.
 // Checks both lazy ranges and configured storage backend (bitmask or map).
-func (s *SetValue) HasElement(ordinal int) bool {
-	if ordinal < 0 {
-		return false // Negative ordinals are invalid
+func (s *SetValue) HasElement(ordinal int64) bool {
+	if ordinal < 0 && !s.isIntegerSet() {
+		return false
 	}
 
 	// First check lazy ranges (most common for large sets)
 	for _, r := range s.Ranges {
-		if r.Start <= r.End {
-			// Forward range
-			if ordinal >= r.Start && ordinal <= r.End {
-				return true
-			}
-		} else {
-			// Reverse range
-			if ordinal >= r.End && ordinal <= r.Start {
-				return true
-			}
+		lo, hi := r.bounds()
+		if lo <= ordinal && ordinal <= hi {
+			return true
 		}
 	}
 
@@ -156,9 +154,9 @@ func (s *SetValue) HasElement(ordinal int) bool {
 
 // AddElement adds an element with the given ordinal value to the set.
 // This mutates the set in place.
-func (s *SetValue) AddElement(ordinal int) {
-	if ordinal < 0 {
-		return // Negative ordinals are invalid
+func (s *SetValue) AddElement(ordinal int64) {
+	if ordinal < 0 && !s.isIntegerSet() {
+		return
 	}
 
 	// Choose storage backend based on set type
@@ -177,23 +175,43 @@ func (s *SetValue) AddElement(ordinal int) {
 
 // RemoveElement removes an element with the given ordinal value from the set.
 // This mutates the set in place.
-func (s *SetValue) RemoveElement(ordinal int) {
-	if ordinal < 0 {
-		return // Negative ordinals are invalid
+func (s *SetValue) RemoveElement(ordinal int64) {
+	if ordinal < 0 && !s.isIntegerSet() {
+		return
 	}
 
 	// Choose storage backend based on set type
 	switch s.SetType.StorageKind {
 	case types.SetStorageBitmask:
-		if ordinal >= 64 {
-			return // Out of range for bitset
+		if ordinal < 64 {
+			s.Elements &^= uint64(1) << uint(ordinal)
 		}
-		mask := uint64(1) << uint(ordinal)
-		s.Elements &^= mask // AND NOT to clear the bit
-
 	case types.SetStorageMap:
 		delete(s.MapStore, ordinal)
 	}
+	if len(s.Ranges) > 0 {
+		s.removeFromRanges(ordinal)
+	}
+}
+
+// A value can occur in multiple overlapping ranges. Split each containing
+// range without stepping past either limit of the Integer domain.
+func (s *SetValue) removeFromRanges(ordinal int64) {
+	remaining := make([]IntRange, 0, len(s.Ranges))
+	for _, r := range s.Ranges {
+		lo, hi := r.bounds()
+		if ordinal < lo || ordinal > hi {
+			remaining = append(remaining, r)
+			continue
+		}
+		if lo < ordinal {
+			remaining = append(remaining, IntRange{Start: lo, End: ordinal - 1})
+		}
+		if ordinal < hi {
+			remaining = append(remaining, IntRange{Start: ordinal + 1, End: hi})
+		}
+	}
+	s.Ranges = remaining
 }
 
 // NewSetValue creates a new empty SetValue with the given set type.
@@ -205,7 +223,7 @@ func NewSetValue(setType *types.SetType) *SetValue {
 
 	// Initialize map storage if needed for large enums
 	if setType.StorageKind == types.SetStorageMap {
-		sv.MapStore = make(map[int]bool)
+		sv.MapStore = make(map[int64]bool)
 	}
 
 	return sv
@@ -230,7 +248,7 @@ func (s *SetValue) Copy() Value {
 		Elements: s.Elements,
 	}
 	if s.MapStore != nil {
-		copied.MapStore = make(map[int]bool, len(s.MapStore))
+		copied.MapStore = make(map[int64]bool, len(s.MapStore))
 		for k, v := range s.MapStore {
 			copied.MapStore[k] = v
 		}
