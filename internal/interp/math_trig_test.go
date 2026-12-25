@@ -1,6 +1,7 @@
 package interp
 
 import (
+	"math"
 	"strings"
 	"testing"
 )
@@ -315,6 +316,15 @@ end
 // TestBuiltinExp_BasicUsage tests Exp() with basic values.
 // Exp(x) returns e^x as a Float
 func TestBuiltinExp_BasicUsage(t *testing.T) {
+	// Go's math.Exp on 386 and amd64 returns the two float64 values bracketing
+	// e^1.5. Check the host result against both bounds before requiring an exact match.
+	const lower float64 = 4.48168907033806482260205546011927581900574986836966705677265
+	upper := math.Nextafter(lower, math.Inf(1))
+	expOnePointFive := math.Exp(1.5)
+	if expOnePointFive != lower && expOnePointFive != upper {
+		t.Errorf("math.Exp(1.5) = %g, want %g or %g", expOnePointFive, lower, upper)
+	}
+
 	tests := []struct {
 		name     string
 		input    string
@@ -345,7 +355,7 @@ begin
 	Exp(1.5);
 end
 			`,
-			expected: 4.4816890703380654,
+			expected: expOnePointFive,
 		},
 		{
 			name: "Exp with Integer argument",
@@ -365,7 +375,7 @@ begin
 	Exp(f);
 end
 			`,
-			expected: 4.4816890703380654,
+			expected: expOnePointFive,
 		},
 		{
 			name: "Exp(5)",

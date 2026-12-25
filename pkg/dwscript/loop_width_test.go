@@ -112,6 +112,27 @@ func TestOrdinalLoopControls(t *testing.T) {
 	}
 }
 
+// TestUnsignedWordMembership checks the Integer range used by the
+// Algorithms/aes_encryption fixture, including its out-of-range neighbors.
+func TestUnsignedWordMembership(t *testing.T) {
+	engine, err := New(WithOutput(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := engine.Eval(`
+		var words: array of Integer := [-1, 0, 1, 2147483648, 4294967295, 4294967296];
+		for var word in words do
+			PrintLn(word in [0x00000000..0xFFFFFFFF]);
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "False\nTrue\nTrue\nTrue\nTrue\nFalse\n"
+	if result.Output != want {
+		t.Fatalf("got %q, want %q", result.Output, want)
+	}
+}
+
 func TestMembershipIntegerWidth(t *testing.T) {
 	engine, err := New(WithOutput(nil))
 	if err != nil {

@@ -2736,6 +2736,28 @@ The 386 fixture run matched amd64 in every category and failing name
 (1,793 passed, 221 failed, 27 skipped). Only the separate
 `TestBuiltinExp_BasicUsage` difference remains for 10.19.
 
+## 2026-12-25 — 386 and amd64 parity (PLAN 10.19)
+
+The 386 build before [#544](https://github.com/CWBudde/go-dws/pull/544)
+rejected every input in the `[0x00000000..0xFFFFFFFF]` range test
+used by `Algorithms/aes_encryption`. Its upper bound had narrowed to −1.
+`TestUnsignedWordMembership` covers both endpoints, two interior values
+and both outside neighbors. Both CLIs from 10.17 and 10.18 matched the
+fixture after the usual BOM and final newline handling.
+
+Go's `math.Exp(1.5)` gave 4.4816890703380645 on Linux 386 and
+4.4816890703380654 on Linux amd64. A 90-digit decimal calculation puts
+the exact result between those adjacent binary64 values, about 0.343
+of the spacing above the lower one. `TestBuiltinExp_BasicUsage` verifies
+that bound and requires both script calls to match the host exactly.
+A temporary overlay moving the result up by one binary64 step failed
+both cases on both hosts. No runtime changes were needed.
+
+`CGO_ENABLED=0 go test -count=1 ./internal/semantic ./internal/interp`
+passed with both `GOARCH=386` and `GOARCH=amd64`, without exclusions.
+Both Go fixture runs had identical failure names and totals across all
+61 categories (1,793 passed, 221 failed, 27 skipped).
+
 ## 2026-12-24 — CLI array output checks (PLAN 10.11)
 
 [PR #498](https://github.com/CWBudde/go-dws/pull/498) supplies the four
