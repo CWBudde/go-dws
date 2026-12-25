@@ -53,8 +53,15 @@ import createDWScript from '@cwbudde/dwscript';
 
 const dws = await createDWScript();
 const program = dws.compile('PrintLn("Node + DWScript");');
-const result = dws.run(program);
-console.log(result.output);
+if (program instanceof Error) throw program;
+try {
+    const result = dws.run(program);
+    if (result instanceof Error) throw result;
+    if (!result.success) throw result.error;
+    console.log(result.output);
+} finally {
+    dws.release(program);
+}
 ```
 
 Node.js has a built-in `fetch`, so no extra polyfills are required. The loader automatically reads the local `dwscript.wasm` via `fs/promises` when running on Node.
@@ -95,6 +102,7 @@ Once created, the `DWScript` instance supports the same methods documented in th
 - `init(options?: { onOutput, onError, onInput, fs })`
 - `compile(source: string)` → `{ id, success }`
 - `run(program)` → `{ success, output, executionTime, error? }`
+- `release(program)` drops one compiled program and returns `null` on success
 - `eval(source: string)` → same as `run`
 - `on(event, callback)` for `output`, `error`, `input`
 - `setFileSystem(fs)` installs a host filesystem (synchronous methods only; see
@@ -105,9 +113,15 @@ Once created, the `DWScript` instance supports the same methods documented in th
 Keep the original `compile()` result for repeated `run()` calls on the same instance.
 The numeric ID is local to that instance. Copies, unknown IDs and handles from
 another instance return a `ProgramError`. A malformed ID returns an `ArgumentError`.
-Check `result instanceof Error` before using the execution result. Rejected handles
-do not run a script or fire output callbacks. Disposing an instance invalidates
-its programs.
+Both `run()` and `release()` return these errors directly. Check
+`result instanceof Error` before using an execution result. Rejected handles
+do not run a script or fire output callbacks.
+
+The instance keeps compiled programs alive even if you drop the JavaScript
+variable. Call `release(program)` after its final run. Running or releasing
+that handle again returns `ProgramError`. Other handles remain usable.
+Call `dispose()` once when you are finished with the instance to release
+all remaining programs and callbacks.
 
 TypeScript definitions live in `typescript/index.d.ts` and describe the helper options, runtime handles, and VFS interface.
 
