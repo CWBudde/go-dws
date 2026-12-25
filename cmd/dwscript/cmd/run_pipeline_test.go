@@ -18,9 +18,9 @@ import (
 // Inline source is passed through -e unless configure sets evalExpr = "" and provides args.
 func captureRun(t *testing.T, source string, args []string, configure func()) (string, error) {
 	t.Helper()
-	savedHost := memoryTestHost
-	memoryTestHost = false
-	t.Cleanup(func() { memoryTestHost = savedHost })
+	savedHost, savedClock := memoryTestHost, testClock
+	memoryTestHost, testClock = false, false
+	t.Cleanup(func() { memoryTestHost, testClock = savedHost, savedClock })
 	saved := struct {
 		evalExpr                    string
 		hintsLevel                  string

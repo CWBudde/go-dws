@@ -444,10 +444,10 @@ Node integration suite from 10.7 against that binary using the matching Go runti
   cover lexer ranges, formatting, collection bounds, JSON numbers and generic
   expansion. Each passed a 30-second mutation run. Keep future minimized
   regressions as deterministic seeds.
-- [ ] 10.13 **P2 · Verify CLI expiration timing.** During 10.12 an in-scope
-  report lost `FunctionsGlobalVars/inc_expire` once. The full report and ten
-  category reruns passed. Compare both runners under a controlled host delay
-  before the first `Sleep`. Coordinate with 8.10 on clock injection and keep
+- [x] 10.13 **P2 · Verify CLI expiration timing.**
+  (2026-12-25, [#541](https://github.com/CWBudde/go-dws/pull/541)) — Reproduced early expiration during a 5 ms host delay.
+  [Both runners](testdata/fixtures/README.md#expiration-fixture-clock) now
+  run `inc_expire` on a private platform clock and store. This keeps
   normal CLI time, upstream scripts, expectations and thresholds intact.
 - [ ] 10.14 **P2 · Restore 32-bit test builds.** The 8.6 public FFI tests run on
   linux/386, but `internal/semantic/constant_arithmetic_precision_test.go` uses
