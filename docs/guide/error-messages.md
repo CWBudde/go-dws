@@ -1359,6 +1359,38 @@ strict hints (the compiler default) everywhere else; see
 [category exclusions](../../testdata/fixtures/README.md#a-missing-txt-means-must-print-nothing-upstream);
 unexpected diagnostics still fail those checks.
 
+### Comparing Go API and CLI results
+
+The [operation controls](../../internal/testutil/equivalence/cases.go) use
+the same expected output, diagnostics and file contents for both interfaces.
+Run them with `go test -count=1 -run '^TestOperationEquivalence$' ./cmd/dwscript`.
+
+The CLI can label both parsing and type-checking errors as `Syntax Error`.
+For the main-source cases in this table, the first failing command distinguishes
+the phase. Each row uses `run --diagnostics=plain --hints=off`.
+
+| Additional flags | Raw NUL byte | Invalid `var` argument | Division by zero | Success |
+|---|---:|---:|---:|---:|
+| `--compile-only --type-check=false` | 1 | 0 | 0 | 0 |
+| `--compile-only` | 1 | 1 | 0 | 0 |
+| None | 1 | 1 | 1 | 0 |
+
+These are exit codes. The first command still processes directives and
+specializes generics. Compile-only mode treats the main source as anonymous.
+The Go API reports the stage in `CompileError.Stage` and collects pedantic
+diagnostics. The controls compare errors by message and location separately
+from hints. A division by zero at column 34 produces `ERROR: Division by zero
+[line: 1, column: 34]` in `RuntimeError.Message`. The CLI uses the prefix
+`Runtime Error:` and writes the diagnostic to stderr. Earlier output stays
+on stdout and in the Go result.
+
+The API reuses one compiled program for two executions. The CLI starts a
+fresh process each time. The controls use `WithUnitSearchPaths` and `-I`
+for the same unit sources. Native file tests use private working directories.
+The WASM bridge uses a virtual filesystem by default and checks ownership of
+JavaScript program handles separately in
+[`smoke-programs.mjs`](../../build/wasm/smoke-programs.mjs).
+
 ### Hint levels and source controls
 
 `run --hints off|normal|strict|pedantic` sets the initial hint level. Case-mismatch
