@@ -360,7 +360,7 @@ tracks generated WebAssembly separately.
 ### Startup, errors and callbacks
 
 - [x] 9.7 **P1 · Restore the npm ES module entry point.**
-  (2026-12-25) — `smoke-npm.mjs` loads a temporary package by name.
+  (2026-12-25, [#534](https://github.com/CWBudde/go-dws/pull/534)) — `smoke-npm.mjs` loads a temporary package by name.
   The default and named imports and CommonJS factory each compile,
   run and release a program on the shared runtime.
 - [ ] 9.4 **P2 · Allow initialization retries.** In `npm/loader.js`, clear failed runtime
