@@ -1348,6 +1348,13 @@ Two further flags exist for test harnesses and imply `--diagnostics=plain`:
   filename therefore produces no warning in this mode. Relative includes and unit
   imports still resolve from the script directory.
 
+For `FunctionsGlobalVars/inc_expire`, `cmd/fixture-report` adds `--test-clock`
+to `--test-envelope`. This gives the run its own global variables and queues.
+The platform clock and global expiration advance together when the script
+calls `Sleep`. A slow host cannot expire a value between two instructions.
+The flag requires AST execution. Ordinary runs and `--test-envelope` alone
+use real time.
+
 For the Memory suite, `cmd/fixture-report` adds `--memory-test-host` to
 `--test-envelope`. This loads the same `TExposedClass` and `TExposedBoomClass`
 callbacks used by the Go harness. The option requires execution and cannot be

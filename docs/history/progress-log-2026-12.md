@@ -2335,6 +2335,29 @@ two swapped values and a missing script each failed the corresponding test.
 `TestArrayFunctionsParsing` also failed on the missing script. All eight
 unaltered cases passed without skips. The race suite and fixture checks passed.
 
+## 2026-12-25 — Fixture expiration under host delay (PLAN 10.13)
+
+`TestRun_ExpirationIgnoresHostDelay` and
+`TestFixtureClock_ExpirationIgnoresHostDelay` pause the first script write
+for 5 ms, after the 1 ms lifetimes begin and before `Sleep(10)`. On
+the native clock, `beta` and `gamma` had expired by their increments.
+The CLI printed `11 1 1 41 2 1 4 41` in place of
+`11 21 31 41 2 21 4 41` (one value per line). The Go harness already
+passed but replaced a process-wide store and registered a second Sleep.
+
+Both runners now select the same fixture platform for
+`FunctionsGlobalVars/inc_expire`. It connects 8.10's built-in `Sleep` to
+the clock used for global expiration. The CLI report opts in with
+`--test-envelope --test-clock`. `TestFixtureArgs_ExpirationClock` verifies
+selection and `TestCLI_FixtureClock` checks the flag combinations, native
+time and exact script time. `TestScriptClock_PerRunExpiration` checks the
+1 ms boundary. `TestFixtureClock_Isolation` and
+`TestEvaluator_PlatformGlobalVars` cover per-run stores including queues
+and var-parameter reads. Ordinary hosts still share the default store.
+
+Both delayed tests passed 20 consecutive runs. All 20 CLI category reports
+scored 16/16 with the original scripts, expectations and thresholds.
+
 ## 2026-12-24 — CLI build after test selection (PLAN 10.12)
 
 [PR #499](https://github.com/CWBudde/go-dws/pull/499) defers the shared build
