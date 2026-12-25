@@ -572,7 +572,7 @@ original group. A new success cannot hide a lost pass.
 - **JavaScript strings** (PLAN 2.4): generated code uses native JS strings, which are UTF-16 as
   in upstream DWScript and its `.jstxt` expectations. On non-ASCII text, `Length`, indexing and
   `Copy` can therefore differ from the interpreter's [UTF-8 strings](string-encoding.md). Such
-  fixtures are recorded as backend divergences, not worked around in the runtime.
+  fixtures are listed in the [non-ASCII output comparison](known-divergences.md#non-ascii-output-in-generated-javascript).
 - **WebAssembly** (PLAN 3.1): modules use WasmGC, so objects, strings and arrays are managed by
   the engine and no allocator is shipped. Host access (output, time, builtins that need the
   host) goes through JS imports. Tests run modules with Node.js, which the JavaScript backend
