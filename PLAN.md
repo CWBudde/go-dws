@@ -300,7 +300,7 @@ corresponding preservation tests pass.
   All three styles preserve the result of `1 not in [0,2]`.
   [#487](https://github.com/CWBudde/go-dws/pull/487)
 - [x] 7.9 **P1 · R15 · Encode string literals safely.**
-  (2026-12-25) — `TestStringLiteralRoundTrip` checks the decoded string,
+  (2026-12-25, [#524](https://github.com/CWBudde/go-dws/pull/524)) — `TestStringLiteralRoundTrip` checks the decoded string,
   second formatting and runtime output in all three styles. Write mode
   preserves embedded zero bytes as `#0` and still rejects raw NUL input.
 - [ ] 7.10 **P1 · R16 · Preserve token separators.** In both printer files, ensure compact
