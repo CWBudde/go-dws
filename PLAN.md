@@ -432,7 +432,7 @@ Node integration suite from 10.7 against that binary using the matching Go runti
   phase, output, mutated state and success status. Document intentional differences in flags
   and host facilities. Run the same applicable cases against future backends through 1.4.
 - [x] 10.9 **P2 · Add bounded Go fuzz tests.**
-  (2026-12-25) — Five [fuzz targets](CONTRIBUTING.md#bounded-fuzz-tests)
+  (2026-12-25, [#540](https://github.com/CWBudde/go-dws/pull/540)) — Five [fuzz targets](CONTRIBUTING.md#bounded-fuzz-tests)
   cover lexer ranges, formatting, collection bounds, JSON numbers and generic
   expansion. Each passed a 30-second mutation run. Keep future minimized
   regressions as deterministic seeds.
