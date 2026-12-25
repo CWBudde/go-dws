@@ -99,8 +99,11 @@ PrintLn(ReadGlobalVarDef('beta', 3));    // 21
 PrintLn(ReadGlobalVarDef('gamma', 4));   // 4  (expired)
 ```
 
-`Sleep(milliseconds)` suspends the current script and is registered alongside
-this library.
+`Sleep(milliseconds)` requests a delay from the execution platform. On a
+normal CLI run, even a scheduler pause can consume the 1 ms lifetime before
+the increment. To reproduce these exact results, run the example with
+`dwscript run --test-envelope --test-clock example.dws`. The built-in
+`Sleep(10)` advances the script clock by 10 ms without pausing the host.
 
 ### Compare-and-exchange
 
@@ -220,20 +223,23 @@ end;
 
 ## Embedding notes
 
-`builtins.DefaultGlobalVars` is the process-wide `*builtins.GlobalVarStore`
-that every script shares. A host that wants isolation — or a test that wants a
-clean slate — constructs its own with `builtins.NewGlobalVarStore()`.
+Ordinary scripts share `builtins.DefaultGlobalVars`, including scripts
+using `dwscript.WithPlatform`. Changing the platform clock alone leaves
+the process store on wall-clock time.
 
-`GlobalVarStore.SetClock(func() time.Time)` replaces the store's time source,
-which is how the expiration tests stay deterministic.
+The [expiration fixture](../../testdata/fixtures/README.md#expiration-fixture-clock)
+uses an internal platform that supplies its own `*builtins.GlobalVarStore`
+for global variables and queues. It connects `GlobalVarStore.SetClock` to
+that platform's `Now` method. Other scripts keep their usual store and clock.
 
 `builtins.DefaultPrivateVars` is the separate process-wide `PrivateVarStore`.
 Storage tests can use `builtins.NewPrivateVarStore()` and its `SetClock` method
 without changing the default instance.
 
-## Known gaps
+## Snapshot fixture
 
-- **Case hints on array pseudo-methods.** `queue_snapshot` exercises
-  `GlobalQueueSnapshot(...).Map(...).join(',')`. Its runtime output is correct,
-  but go-dws does not emit the four case-mismatch hints in the expectation.
-  This is unrelated to the store itself.
+The [`queue_snapshot` fixture](../../testdata/fixtures/FunctionsGlobalVars/queue_snapshot.pas)
+maps snapshot values to strings and calls `join(',')`. Both runners use
+[strict hints](../../testdata/fixtures/README.md#evidence-for-case-mismatch-hint-settings)
+for this suite. The lowercase method name produces no case hint, matching
+the [expected output](../../testdata/fixtures/FunctionsGlobalVars/queue_snapshot.txt).

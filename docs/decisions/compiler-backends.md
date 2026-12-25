@@ -1,6 +1,8 @@
 # Compiler Backends
 
-**Status:** Adopted. Implementation is open work in [`PLAN.md`](../../PLAN.md) groups 1–4.
+**Status:** Adopted. [`internal/ir`](../../internal/ir/) implements the SSA graph,
+builder, verifier and text dump. [`PLAN.md`](../../PLAN.md) tracks lowering,
+the fixture runner and the three backends.
 
 ## Context
 
@@ -58,6 +60,85 @@ IR. Its task list and numbering are not used.
   and its destructor call at the same point, also on JavaScript and WasmGC.
 - **Checkable**: a verifier rejects malformed IR (types, dominance, phi operands), and a
   readable text dump is the format for golden tests.
+
+## Building and checking SSA
+
+The [IR package](../../internal/ir/) represents a program as one module
+with ordered type, global and routine declarations. It has no dependency
+on the evaluator or the experimental VM. Lowering is a separate step.
+The following Go function builds a graph that selects the larger
+of two signed integers. Import `github.com/cwbudde/go-dws/internal/ir`
+from within the repository.
+
+```go
+func maximum() (*ir.Module, error) {
+	m := new(ir.Module)
+	f := m.AddFunction("Maximum", ir.Int)
+	a := f.AddParam("a", ir.Int)
+	b := f.AddParam("b", ir.Int)
+	entry := f.AddBlock("entry")
+	left := f.AddBlock("left")
+	right := f.AddBlock("right")
+	join := f.AddBlock("join")
+
+	start := ir.NewBuilder(entry)
+	start.Branch(start.Emit(ir.OpGt, ir.Bool, a, b), left, right)
+	takeA := ir.NewBuilder(left)
+	takeA.Jump(join)
+	takeB := ir.NewBuilder(right)
+	takeB.Jump(join)
+	end := ir.NewBuilder(join)
+	result := end.Phi(ir.Int, ir.Input{From: left, Value: a}, ir.Input{From: right, Value: b})
+	if err := end.Err(); err != nil {
+		return nil, err
+	}
+	end.Return(result.Result)
+
+	for _, builder := range []*ir.Builder{start, takeA, takeB, end} {
+		if err := builder.Err(); err != nil {
+			return nil, err
+		}
+	}
+	if err := ir.Verify(m); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+```
+
+- **Types and storage.** `ir.Int` holds a signed 64-bit integer.
+  Custom type IDs refer to entries in one module's type table. Lowering
+  must reuse the declared IDs and emit conversions explicitly. Writable
+  arguments carry a typed address. Loads and stores are distinct operations.
+  Use address projections to update a field in a record or an element in
+  a static array in place. Load the reference first for a class or dynamic
+  array. Storage addresses are temporary. They may flow through phis and
+  by-reference parameters, but cannot be stored, boxed or returned.
+- **Bindings.** Routine, block and value references use pointer identity.
+  Source names may repeat. A call carries the selected declaration and
+  explicit arguments. Dynamic dispatch also carries a method slot.
+  Verification checks the receiver kind, signature and nonnegative slot.
+  The lowering step must supply the actual slot from the resolved method.
+  Retain and release appear in instruction order because a release may
+  run a destructor.
+- **Control flow.** The first block is the entry. A phi selects one value
+  per distinct predecessor. Its inputs are read on incoming edges, so a
+  loop header can refer to a value defined on a backedge. Build the phi
+  first and call `AddInput` once the latch value exists.
+- **Exceptions.** Each protected block points to its innermost region.
+  The verifier assumes an exception can escape just after the block's
+  phis, before its first ordinary instruction. A handler begins with
+  `OpException` and runs in the parent region. For a combined
+  `try … except … finally`, nest the catch inside the cleanup region.
+  Emit cleanup on normal exits explicitly. On the exceptional path,
+  rethrow the saved exception after cleanup unless another transfer
+  supersedes it.
+- **Verification.** Check builder errors, then call `ir.Verify` on the
+  whole module after all forward references are filled. Repeat verification
+  after rewriting a graph. Use `ir.BuildCFG` for connectivity and dominance
+  and `ir.Dump` for reproducible text. The [goldens](../../internal/ir/testdata/)
+  show representative graphs. Run `go test -count=1 ./internal/ir` to
+  check them.
 
 ## Lowering input
 

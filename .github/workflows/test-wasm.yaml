@@ -1,0 +1,36 @@
+name: test-wasm
+
+on:
+  workflow_call:
+
+jobs:
+  test-wasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: "1.24"
+          cache: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Setup just
+        uses: extractions/setup-just@v4
+
+      - name: Test WASM packages and engine filesystem
+        run: just wasm-test-unit
+
+      - name: Test JavaScript and npm APIs under Node
+        run: just wasm-smoke
+
+      - name: Check that the tracked npm runtime is unchanged
+        if: always()
+        run: git diff --exit-code HEAD -- npm/dwscript.wasm npm/wasm_exec.js
