@@ -247,7 +247,7 @@ cover 6.1, 6.2, 6.4 and 6.5 ([#482](https://github.com/CWBudde/go-dws/pull/482))
   before specialization, including case variants and uses between declarations.
   Separate scopes keep their own template bindings.
 - [x] 6.7 **P1 · R21 · Specialize templates in units.**
-  (2026-12-25) — `TestUnitGenericTemplates` checks private and exported
+  (2026-12-25, [#523](https://github.com/CWBudde/go-dws/pull/523)) — `TestUnitGenericTemplates` checks private and exported
   templates, repeated imports, same-named private types, method scope,
   dependency order and repeated execution with type checking on and off.
 
