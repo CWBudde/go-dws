@@ -438,7 +438,7 @@ Node integration suite from 10.7 against that binary using the matching Go runti
   `go test -run '^$' -fuzz '^FuzzName$' -fuzztime=30s ./path/to/package` and retain minimized
   regressions as deterministic seeds.
 - [x] 10.13 **P2 · Verify CLI expiration timing.**
-  (2026-12-25) — Reproduced early expiration during a 5 ms host delay.
+  (2026-12-25, [#541](https://github.com/CWBudde/go-dws/pull/541)) — Reproduced early expiration during a 5 ms host delay.
   [Both runners](testdata/fixtures/README.md#expiration-fixture-clock) now
   run `inc_expire` on a private platform clock and store. This keeps
   normal CLI time, upstream scripts, expectations and thresholds intact.
