@@ -43,7 +43,7 @@ func TestPrintParameter(t *testing.T) {
 				},
 				ReturnType: &ast.TypeAnnotation{Name: "Integer"},
 			},
-			contains: "constx:Integer",
+			contains: "const x:Integer",
 		},
 		{
 			name: "function with var parameter",
@@ -71,7 +71,7 @@ func TestPrintParameter(t *testing.T) {
 				},
 				ReturnType: &ast.TypeAnnotation{Name: "Boolean"},
 			},
-			contains: "vary:String",
+			contains: "var y:String",
 		},
 		{
 			name: "function with default value",
@@ -447,7 +447,7 @@ func TestPrintRecordPropertyDecl(t *testing.T) {
 				ReadField:  "fValue",
 				WriteField: "fValue",
 			},
-			expected: "propertyValue:IntegerreadfValuewritefValue",
+			expected: "property Value:Integer read fValue write fValue",
 		},
 	}
 

@@ -82,8 +82,21 @@ func TestFmtWrite(t *testing.T) {
 		})
 	}
 
-	t.Run("joined tokens in compact mode", func(t *testing.T) {
+	t.Run("compact token separators", func(t *testing.T) {
 		const input = "var i := 1; if i = 1 then PrintLn(i);"
+		path := fmtInput(t, t.TempDir(), "compact.dws", input)
+		for range 2 {
+			runFmtCLI(t, "", 0, "-w", "--style", "compact", path)
+			checkFmtFile(t, path, "var i:=1;if i = 1 then PrintLn(i);")
+		}
+		out, stderr := runFmtTestCommand(t, "run", "", 0, path)
+		if out != "1\n" || stderr != "" {
+			t.Fatalf("run: got %q, %q, want 1 and no diagnostics", out, stderr)
+		}
+	})
+
+	t.Run("inserted semicolon in compact mode", func(t *testing.T) {
+		const input = "begin PrintLn(1) end;"
 		path := fmtInput(t, t.TempDir(), "compact.dws", input)
 		_, stderr := runFmtCLI(t, "", 1, "-w", "--style", "compact", path)
 		checkFmtFile(t, path, input)

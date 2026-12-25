@@ -303,9 +303,10 @@ corresponding preservation tests pass.
   (2026-12-25, [#524](https://github.com/CWBudde/go-dws/pull/524)) — `TestStringLiteralRoundTrip` checks the decoded string,
   second formatting and runtime output in all three styles. Write mode
   preserves embedded zero bytes as `#0` and still rejects raw NUL input.
-- [ ] 7.10 **P1 · R16 · Preserve token separators.** In both printer files, ensure compact
-  output cannot join keywords, identifiers, literals or adjacent operators. Reparse and run
-  `var i := 1; if i = 1 then PrintLn(i);` and require output 1.
+- [x] 7.10 **P1 · R16 · Preserve token separators.**
+  (2026-12-25) — `TestCompactTokenSeparators` checks parsing, stable
+  printing and execution. `TestFmtWrite` writes the compact `if` program
+  twice and runs it, producing `1`. Unsafe rewrites still fail validation.
 - [ ] 7.11 **P1 · Enforce round-trip tests.** In `pkg/printer/` and
   `cmd/dwscript/cmd/fmt_test.go`, test detailed, compact and multiline output for stable
   second formatting, preserved trivia and equivalent parsed expressions. Execute deterministic
@@ -330,7 +331,7 @@ corresponding preservation tests pass.
   tests in `cmd/dwscript/cmd/run_pipeline_test.go` for shared stages and explicit tests for
   deliberate differences such as partial AST recovery and loading an existing artifact.
 
-Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./pkg/ast ./pkg/printer ./cmd/dwscript/cmd ./internal/bytecode`.
+Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./pkg/ast ./pkg/printer ./cmd/dwscript ./cmd/dwscript/cmd ./internal/bytecode`.
 
 ## 8. Go embedding and host services
 
