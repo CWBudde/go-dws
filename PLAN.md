@@ -431,12 +431,10 @@ Node integration suite from 10.7 against that binary using the matching Go runti
   CLI, and sequential executions. Reuse 5–9's cases and expected outcomes. Compare diagnostic
   phase, output, mutated state and success status. Document intentional differences in flags
   and host facilities. Run the same applicable cases against future backends through 1.4.
-- [ ] 10.9 **P2 · Add bounded Go fuzz tests.** Seed lexer and printer cases from 7.3–7.10,
-  collection boundaries from 5.7, JSON numbers from 5.9 and generic nesting from 6.5.
-  Check termination, valid source ranges, successful reparse for supported formatting and
-  absence of host panics. Bound source size and expansion work, isolate potentially hanging
-  probes and avoid executing arbitrary generated scripts. Run each target with
-  `go test -run '^$' -fuzz '^FuzzName$' -fuzztime=30s ./path/to/package` and retain minimized
+- [x] 10.9 **P2 · Add bounded Go fuzz tests.**
+  (2026-12-25) — Five [fuzz targets](CONTRIBUTING.md#bounded-fuzz-tests)
+  cover lexer ranges, formatting, collection bounds, JSON numbers and generic
+  expansion. Each passed a 30-second mutation run. Keep future minimized
   regressions as deterministic seeds.
 - [ ] 10.13 **P2 · Verify CLI expiration timing.** During 10.12 an in-scope
   report lost `FunctionsGlobalVars/inc_expire` once. The full report and ten
