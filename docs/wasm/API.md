@@ -289,11 +289,14 @@ filesystem on the same platform instance the engine already holds.
 ```javascript
 dws.setFileSystem(myFS);
 dws.eval("SaveTextToFile('greeting.txt', 'hello'); PrintLn(LoadTextFromFile('greeting.txt'));");
-// myFS.writeFile('greeting.txt', ...) and myFS.readFile('greeting.txt') are called
+// myFS.writeFile('/greeting.txt', ...) and myFS.readFile('/greeting.txt') are called
 ```
 
-With no filesystem installed, scripts see the built-in in-memory virtual
-filesystem, which does not persist between instances.
+Each instance starts with an empty in-memory filesystem. Files persist across
+runs on that instance. Installing a host filesystem leaves the virtual files
+intact. Even a program compiled before the switch uses the current filesystem
+on its next run. A rejected installation leaves that choice unchanged.
+Use `dws.setFileSystem(null)` to return to the original virtual files.
 
 #### `version()`
 
