@@ -200,3 +200,79 @@ end.`)
 		}
 	}
 }
+
+func TestBytecodeUnsafeRoutineCalls(t *testing.T) {
+	const (
+		q        = "procedure Q; begin PrintLn(42); end;\n"
+		p        = "procedure P; begin\n  Q();\nend;\n"
+		recur    = "var n := 1; procedure P; begin PrintLn(n); if n = 1 then begin n := 42;\n  "
+		endRecur = "; end; end; P();"
+		record   = "type TRec = record class procedure Q; static; end;\nclass procedure TRec.Q; begin PrintLn(42); end;\n"
+		header   = "unit U; interface procedure Q; implementation\n"
+		both     = "unit U; interface procedure P; procedure Q; implementation\n"
+		prefix   = "PrintLn(1);\n"
+		implicit = `implicit call to "Q" is not supported in bytecode mode at 3:1`
+		direct   = `direct call to "Q" inside a routine is not supported in bytecode mode at `
+	)
+	for _, tc := range []struct {
+		name, unit, source, wantErr string
+	}{
+		{"bare local", "", q + prefix + "Q;", implicit},
+		{"bare imported", header + q + "end.", "uses U;\n" + prefix + "Q;", implicit},
+		{"nested local", "", q + p + prefix + "P();", direct + "3:3"},
+		{"nested imported", both + q + p + "end.", "uses U;\n" + prefix + "P();", direct + "4:3"},
+		{"bare recursion", "", recur + "P" + endRecur, `implicit call to "P" is not supported in bytecode mode at 2:3`},
+		{"nested record call", "", record + "procedure P; begin\n  TRec.Q(); end;\n" + prefix + "P();", direct + "4:8"},
+		{"top-level record call", "", record + prefix + "TRec.Q();", ""},
+		{"explicit recursion", "", recur + "P()" + endRecur, ""},
+		{"shadowed procedure name", "", "procedure P; begin var p := 42; P; PrintLn(p); end;\n" + prefix + "P();", ""},
+		{"explicit imported", header + q + "end.", "uses U;\n" + prefix + "Q();", ""},
+		{"shadowed local", "", q + "procedure P(q: Integer); begin Q; PrintLn(Q); end;\n" + prefix + "P(42);", ""},
+	} {
+		for _, mode := range []struct {
+			name, compileFlag, runFlag string
+		}{
+			{"checked", "--skip-type-check=false", "--type-check=true"},
+			{"unchecked", "--skip-type-check", "--type-check=false"},
+		} {
+			t.Run(tc.name+"/"+mode.name, func(t *testing.T) {
+				dir := t.TempDir()
+				path := writeCompileFile(t, dir, "main.dws", tc.source)
+				files := []string{"main.dws"}
+				if tc.unit != "" {
+					writeCompileFile(t, dir, "U.pas", tc.unit)
+					files = []string{"U.pas", "main.dws"}
+				}
+				if tc.wantErr == "" {
+					output := filepath.Join(dir, "main.dwc")
+					if got := checkCompileCLI(t, 0, "Compiled "+path+" -> "+output+"\n", "compile", mode.compileFlag, path); got != "" {
+						t.Errorf("compile stderr = %q", got)
+					}
+					for _, args := range [][]string{{"run", output}, {"run", "--bytecode", mode.runFlag, path}} {
+						if got := checkCompileCLI(t, 0, "1\n42\n", args...); got != "" {
+							t.Errorf("%v stderr = %q", args, got)
+						}
+					}
+					return
+				}
+
+				want := "Error: bytecode compilation failed: bytecode compile error: " + tc.wantErr + "\n"
+				for _, args := range [][]string{{"compile", mode.compileFlag, path}, {"run", "--bytecode", mode.runFlag, path}} {
+					if got := checkCompileCLI(t, 1, "", args...); got != want {
+						t.Errorf("%v stderr = %q, want %q", args, got, want)
+					}
+				}
+				checkDirEntries(t, dir, files...)
+
+				const sentinel = "previous bytecode\x00"
+				output := writeCompileFile(t, dir, "existing.dwc", sentinel)
+				if got := checkCompileCLI(t, 1, "", "compile", mode.compileFlag, "-o", output, path); got != want {
+					t.Errorf("compile -o stderr = %q, want %q", got, want)
+				}
+				if data, err := os.ReadFile(output); err != nil || string(data) != sentinel {
+					t.Errorf("existing bytecode changed, read error = %v", err)
+				}
+			})
+		}
+	}
+}

@@ -322,12 +322,10 @@ corresponding preservation tests pass.
   (2026-12-25, [#528](https://github.com/CWBudde/go-dws/pull/528)) — `TestCompileScript_UnitSemantics` checks signature
   mismatches, valid bytecode execution, explicit skipping and unsupported
   lowering. Bytecode preparation reuses the analyzed unit trees.
-- [ ] 7.16 **P1 · Reject unsafe routine calls during bytecode compilation.** Review of
-  7.13 found that a bare procedure statement `P;` can silently do nothing, and a call
-  to `Q()` inside `P` can use a constant index from the wrong chunk. Reject these
-  unsupported forms before writing or running bytecode. Test imported and local
-  routines, checked and unchecked modes, explicit top-level calls, builtins and
-  shadowing. Keep the VM and evaluator unchanged.
+- [x] 7.16 **P1 · Reject unsafe routine calls during bytecode compilation.**
+  (2026-12-25) — `TestBytecodeUnsafeRoutineCalls` checks that unsupported
+  routine calls fail before any output or artifact write. Explicit
+  top-level calls, builtins and shadowing retain their existing behavior.
 - [ ] 7.14 **P2 · Document compilation modes.** Compare public Compile, Parse, native run,
   compile-only, formatter parsing, bytecode compile and precompiled execution. Record which
   stages each runs, including defines, includes, units, hints and type checking. Add parity

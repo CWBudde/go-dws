@@ -65,13 +65,7 @@ func (c *Compiler) compileCallExpression(expr *ast.CallExpression) error {
 
 	if ident, ok := expr.Function.(*ast.Identifier); ok {
 		if info, ok := c.directCallInfo(ident); ok {
-			for _, arg := range expr.Arguments {
-				if err := c.compileExpression(arg); err != nil {
-					return err
-				}
-			}
-			c.chunk.Write(OpCall, byte(argCount), info.constIndex, lineOf(expr))
-			return nil
+			return c.compileDirectCall(ident, expr.Arguments, info.constIndex, lineOf(expr))
 		}
 		// Check if it's a builtin function (only if not shadowed by local/upvalue/global)
 		if c.isBuiltinFunction(ident.Value) {
@@ -112,7 +106,28 @@ func (c *Compiler) compileCallExpression(expr *ast.CallExpression) error {
 	return nil
 }
 
+func (c *Compiler) compileDirectCall(name *ast.Identifier, args []ast.Expression, index uint16, line int) error {
+	// Child compilers inherit routine and record method indices, but OpCall
+	// resolves them in the caller's own constant pool.
+	if c.enclosing != nil {
+		return c.errorf(name, "direct call to %q inside a routine is not supported in bytecode mode", name.Value)
+	}
+	for _, arg := range args {
+		if err := c.compileExpression(arg); err != nil {
+			return err
+		}
+	}
+	c.chunk.Write(OpCall, byte(len(args)), index, line)
+	return nil
+}
+
 func (c *Compiler) directCallInfo(ident *ast.Identifier) (functionInfo, bool) {
+	info, ok := c.routineInfo(ident)
+	// Explicit recursion uses the global closure until the body is compiled.
+	return info, ok && info.fn != nil
+}
+
+func (c *Compiler) routineInfo(ident *ast.Identifier) (functionInfo, bool) {
 	if ident == nil || c.functions == nil {
 		return functionInfo{}, false
 	}

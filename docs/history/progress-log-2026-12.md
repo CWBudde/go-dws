@@ -2403,6 +2403,21 @@ opt-out, execution of a supported unit and rejection of unsupported
 lowering before writing an artifact. Malformed unit constants still fail
 when type checking is disabled. The experimental VM remains unchanged.
 
+## 2026-12-25 — Unsupported bytecode calls (PLAN 7.16)
+
+Testing imported routines exposed two compiler defects, also reproducible
+in a single source file. A bare `P;` loaded a procedure and discarded it
+without calling it. When `P` called a previously declared `Q()`, the
+compiler emitted an index into the enclosing constant pool. The VM used
+the index in the current routine's pool. A script could print part of its
+output before the call failed.
+
+The compiler rejects both forms before executing any statements or
+writing an artifact. `TestBytecodeUnsafeRoutineCalls` exercises both
+type-check settings. The checks include bare self-calls and direct
+static record calls from another routine. Explicit recursion uses an
+indirect call and still works. The AST interpreter and VM are unchanged.
+
 ## 2026-12-24 — Physical token ends (PLAN 7.6)
 
 [PR #485](https://github.com/CWBudde/go-dws/pull/485) records exclusive source
