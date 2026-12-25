@@ -327,7 +327,7 @@ corresponding preservation tests pass.
   routine calls fail before any output or artifact write. Explicit
   top-level calls, builtins and shadowing retain their existing behavior.
 - [x] 7.14 **P2 · Document compilation modes.**
-  (2026-12-25) — [Compilation modes](docs/guide/error-messages.md#choosing-a-compilation-mode)
+  (2026-12-25, [#530](https://github.com/CWBudde/go-dws/pull/530)) — [Compilation modes](docs/guide/error-messages.md#choosing-a-compilation-mode)
   compares the Go API and CLI. `TestCompilationModes` covers shared
   diagnostics, partial ASTs, conditional includes, unit initialization,
   hints and loading a saved program after its source changes.
