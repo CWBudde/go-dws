@@ -50,7 +50,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 		if expr.Truncated {
 			return a.analyzeTruncatedCall(expr.Arguments)
 		}
-		return a.analyzeJSONNamespaceResult(expr.Method.Value, expr.Arguments)
+		return a.analyzeJSONNamespaceResult(expr.Object, expr.Method.Value, expr.Arguments)
 	}
 	if a.isDefaultNamespace(expr.Object) {
 		if expr.Truncated {

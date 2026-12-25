@@ -18,8 +18,9 @@ func (a *Analyzer) isJSONNamespace(obj ast.Expression) bool {
 	if !ok || !ident.Equal(identExpr.Value, "JSON") {
 		return false
 	}
-	_, resolved := a.symbols.Resolve(identExpr.Value)
-	return !resolved
+	// Implicit Self properties and parameterless methods can supply the
+	// receiver even when there is no local symbol named JSON.
+	return !a.specialFunctionHasShadow(identExpr.Value)
 }
 
 // isDefaultNamespace reports whether obj is the built-in `Default` namespace
@@ -68,7 +69,8 @@ func jsonNamespaceMemberType(methodName string) types.Type {
 
 // analyzeJSONNamespaceResult analyzes the arguments of a JSON.<method>(args) call
 // and returns the method's result type.
-func (a *Analyzer) analyzeJSONNamespaceResult(methodName string, args []ast.Expression) types.Type {
+func (a *Analyzer) analyzeJSONNamespaceResult(object ast.Expression, methodName string, args []ast.Expression) types.Type {
+	a.semanticInfo.SetJSONNamespace(object)
 	for _, arg := range args {
 		a.analyzeExpression(arg)
 	}

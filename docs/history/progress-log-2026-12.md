@@ -2700,6 +2700,14 @@ finalization. `storage/unit` prints 15, 99, 42 and 16 on two consecutive runs
 through the public API, CLI, IR and generated JavaScript. The CLI and Go
 fixture runners report the same failures as before.
 
+## Phase 3 WebAssembly backend
+
+| Item | Result | PR |
+| --- | --- | --- |
+| 3.1 | [WasmGC and Node.js host](../decisions/compiler-backends.md#backend-decisions) | [#477](https://github.com/CWBudde/go-dws/pull/477) |
+| 3.2 | WasmGC emitter, host and CLI | [#563](https://github.com/CWBudde/go-dws/pull/563) |
+| 3.3 | All 16 native folders at or above 90% | [#564](https://github.com/CWBudde/go-dws/pull/564) |
+
 ## 2026-12-25 — WebAssembly emitter and Node host (PLAN 3.2)
 
 The [WebAssembly target](../decisions/compiler-backends.md#webassembly-output)
@@ -2714,6 +2722,32 @@ an empty message. An early virtual call adapter exhausted the host stack
 before the script could catch its recursion limit. Native `call_ref`
 dispatch now reaches 1,024 calls in that test. Oversized signatures and
 local lists are diagnosed during compilation.
+
+## 2026-12-25 — Native WebAssembly fixture coverage (PLAN 3.3)
+
+The [16 native fixture folders](../decisions/compiler-backends.md#webassembly-fixture-scores)
+match 943 of 976 scored programs on Node.js 22 and 24. The 930 passing
+executions and 13 matching compiler errors have independent filename
+checks. CI also enforces 90% within each folder. FunctionsTime is the
+lowest at 27/30. Two BuildScripts drivers lack native expectations.
+
+The shared JavaScript and WebAssembly runtime compares native JSON
+containers by serialized text. Keys and values use DWScript escaping,
+integer precision and 15 significant digits for non-integral numbers.
+Previously, equal objects could compare unequal and ordering could
+terminate Node. A JSON string or array's `Length` member retains
+the JSON numeric kind (`VarType` 5). Plain string lengths still report 20.
+Regression tests compare both targets with the interpreter and check
+that a container remains usable after comparison.
+
+All ten FunctionsVariant programs now pass. Checked namespace bindings
+distinguish the native JSON parser from an external JS property and
+user receivers, including implicit Self members. Native JSON preserves
+signed integers, key order and null values. Only field and index reads
+are supported on parsed values. Unsupported connector calls get a
+lowering diagnostic. Nine additional programs verify and structure,
+bringing the shared checked set to 998. JavaScript retains its 938/975
+matches with the upstream JS profile.
 
 ## 2026-12-25 — JavaScript emitter and unit initialization (PLAN 2.1)
 

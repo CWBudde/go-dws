@@ -54,6 +54,8 @@ function $copy(method, s, start, count) {
 
 // Explicit casts accept a numeric prefix and map empty Variants to scalar defaults.
 function $integer(x, line, column) {
+  x = $scalar(x);
+  if (x === $jsonNull) return 0n;
   if (typeof x === "number") return $round(x);
   if (x !== null && typeof x === "object") throw new $ScriptError("cannot cast OBJECT to Integer", line, column);
   if (typeof x !== "string") return BigInt(x ?? 0);
@@ -129,6 +131,8 @@ function $numeric(s, prefix) {
 }
 
 function $float(x, line, column) {
+  x = $scalar(x);
+  if (x === $jsonNull) return 0;
   if (x !== null && typeof x === "object") throw new $ScriptError("cannot cast OBJECT to Float", line, column);
   if (typeof x !== "string") return Number(x ?? 0);
   const s = x.trimStart();
@@ -140,10 +144,13 @@ function $float(x, line, column) {
 }
 
 function $truthy(x) {
+  x = $scalar(x);
+  if (x === $jsonNull || x?.[$nativeInterface] === false) return false;
   return typeof x === "number" ? x !== 0 : !!x;
 }
 
 function $boolean(x) {
+  x = $scalar(x);
   if (typeof x !== "string") return $truthy(x);
   const s = x.trim();
   if (/^(t|y|yes|true|nan|[+-]?inf(?:inity)?)$/i.test(s)) return true;
@@ -167,6 +174,8 @@ function $halfEven(x, places, digits) {
 }
 
 function $text(x) {
+  x = $scalar(x);
+  if (x === $jsonNull || $jsonKeys.has(x) || x?.[$nativeInterface] !== undefined) return $objectText(x);
   if (typeof x === "boolean") return x ? "True" : "False";
   if (typeof x !== "number") return String(x ?? "");
   if (Number.isNaN(x)) return "NAN";
@@ -194,6 +203,42 @@ function $fixed(x, places) {
   x = Math.abs(x);
   if (x >= 1e21) return sign + BigInt(x) + (n ? "." + "0".repeat(n) : "");
   return sign + $halfEven(x, n, x.toFixed(n));
+}
+
+// A native JSON null prints as JSON. Ordinary Variant Null has its own
+// spelling. No string property in a parsed object can forge these markers.
+const $jsonNull = Object.freeze({});
+// Preserve the connector's VarType for numeric and string leaves until
+// an operation requests their scalar value. No public fields are exposed.
+const $jsonLeaf = Symbol("JSON scalar");
+const $jsonKeys = new WeakMap();
+function $scalar(x) { return x?.[$jsonLeaf] ?? x; }
+const $nativeInterface = Symbol("native interface");
+function $objectText(x) {
+  if (x[$nativeInterface] !== undefined) return x[$nativeInterface] ? "TInterfaceSymbol" : "nil";
+  const native = $jsonKeys.has(x);
+  const text = JSON.stringify(x, (_, value) => {
+    if (value === $jsonNull) return null;
+    value = $scalar(value);
+    if (native && typeof value === "number") {
+      // DWScript writes integral doubles in the signed 64-bit range
+      // exactly. Other finite numbers use 15 significant digits.
+      if (Number.isInteger(value) && value >= -(2 ** 63) && value < 2 ** 63) {
+        return JSON.rawJSON(String(BigInt(value)));
+      }
+      return JSON.rawJSON($text(value));
+    }
+    return typeof value === "bigint" ? JSON.rawJSON(String(value)) : value;
+  });
+  if (!native) return text;
+  // Match complete JSON escape sequences before escaping individual
+  // UTF-16 units. This keeps a literal backslash followed by u000a intact.
+  return text.replace(/\\(?:u[0-9a-f]{4}|.)|[/\u0100-\uffff]/g, part => {
+    if (part.length === 2) return part;
+    if (part.length === 6) return "\\u" + part.slice(2).toUpperCase();
+    if (part === "/") return "\\/";
+    return "\\u" + part.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0");
+  });
 }
 
 // Records and static arrays have inline storage. Clone only inline children,
@@ -376,8 +421,9 @@ function $message(error) {
 // Print uses JavaScript's shortest round-tripping decimal representation.
 // Explicit conversions still use the DWScript spellings implemented by $text.
 function $printText(x) {
+  x = $scalar(x);
   if (x === null) return "Null";
-  if (typeof x === "object") return x[$storage] ? String(x) : JSON.stringify(x);
+  if (typeof x === "object") return x[$storage] ? String(x) : $objectText(x);
   if (typeof x === "number") return String(x);
   return $text(x);
 }

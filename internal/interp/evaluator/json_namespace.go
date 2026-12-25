@@ -19,9 +19,13 @@ func (e *Evaluator) isJSONNamespaceObject(obj ast.Expression, ctx *ExecutionCont
 	if !ok || !ident.Equal(identObj.Value, "JSON") {
 		return false
 	}
-	// A privately loaded dependency named JSON need not be visible here.
+	// Honor the checked binding, including implicit Self members. A caller's
+	// locals cannot change the receiver selected at the declaration site.
 	if info := e.SemanticInfo(); info != nil {
-		if info.UnitReceiver(obj) != "" {
+		if info.IsJSONNamespace(obj) {
+			return true
+		}
+		if info.UnitReceiver(obj) != "" || info.GetResolvedType(obj) != nil {
 			return false
 		}
 	} else if e.unitReceiver(obj, ctx) != "" {

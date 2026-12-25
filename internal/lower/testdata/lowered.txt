@@ -363,7 +363,11 @@ FunctionsTime/week_number.pas
 FunctionsTime/yearof.pas
 FunctionsVariant/var_null.pas
 FunctionsVariant/varastype.pas
+FunctionsVariant/varisarray.pas
+FunctionsVariant/varisclear.pas
+FunctionsVariant/varisnumeric.pas
 FunctionsVariant/varisstr1.pas
+FunctionsVariant/varisstr2.pas
 FunctionsVariant/vartostr.pas
 FunctionsVariant/vartostr_num.pas
 FunctionsVariant/vartype.pas
@@ -452,6 +456,11 @@ InterfacesPass/partial_class1.pas
 InterfacesPass/virtual_override.pas
 JSFilterScripts/ExternalNative.pas
 JSFilterScripts/Hello.pas
+JSONConnectorPass/comparison1.pas
+JSONConnectorPass/implicit_to_boolean.pas
+JSONConnectorPass/implicit_to_float.pas
+JSONConnectorPass/implicit_to_string.pas
+JSONConnectorPass/in_static.pas
 LambdaPass/immediate.pas
 LambdaPass/implicit_params.pas
 LambdaPass/map.pas

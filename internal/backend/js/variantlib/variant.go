@@ -40,17 +40,19 @@ func signatures() map[signature]helper {
 		float   = ir.Float
 	)
 	calls := map[signature]helper{
-		{"variant.jsonparse", variant, str, 0}:       {name: "$variantJSON", positioned: true},
-		{"variant.index", variant, variant, integer}: {name: "$variantIndex"},
-		{"variant.index", variant, variant, str}:     {name: "$variantIndex"},
-		{"variant.neg", variant, variant, 0}:         {name: "$variantNeg", positioned: true},
-		{"variant.not", variant, variant, 0}:         {name: "$variantNot"},
-		{"variant.not", boolean, variant, 0}:         {name: "$variantNot"},
-		{"inttostr", str, variant, 0}:                {name: "$variantIntText", positioned: true},
-		{"inttostr", str, variant, integer}:          {name: "$variantIntText", positioned: true},
-		{"floattostr", str, variant, 0}:              {name: "$variantFloatText", positioned: true},
-		{"floattostr", str, variant, integer}:        {name: "$variantFloatText", positioned: true},
-		{"booltostr", str, variant, 0}:               {name: "$variantBoolText"},
+		{"variant.jsonparse", variant, str, 0}:          {name: "$variantJSON", positioned: true},
+		{"variant.nativeparse", variant, str, 0}:        {name: "$nativeJSON", positioned: true},
+		{"variant.lengthmember", variant, variant, str}: {name: "$lengthMember"},
+		{"variant.index", variant, variant, integer}:    {name: "$variantIndex"},
+		{"variant.index", variant, variant, str}:        {name: "$variantIndex"},
+		{"variant.neg", variant, variant, 0}:            {name: "$variantNeg", positioned: true},
+		{"variant.not", variant, variant, 0}:            {name: "$variantNot"},
+		{"variant.not", boolean, variant, 0}:            {name: "$variantNot"},
+		{"inttostr", str, variant, 0}:                   {name: "$variantIntText", positioned: true},
+		{"inttostr", str, variant, integer}:             {name: "$variantIntText", positioned: true},
+		{"floattostr", str, variant, 0}:                 {name: "$variantFloatText", positioned: true},
+		{"floattostr", str, variant, integer}:           {name: "$variantFloatText", positioned: true},
+		{"booltostr", str, variant, 0}:                  {name: "$variantBoolText"},
 	}
 	for _, t := range []ir.Type{variant, integer, float, boolean, str} {
 		calls[signature{"varisnull", boolean, t, 0}] = helper{name: "$variantNull"}
@@ -110,5 +112,18 @@ func Call(fn *ir.Function, args []string, pos token.Position) (string, bool) {
 	if h.positioned {
 		prefix += fmt.Sprintf("%d, %d, ", pos.Line, pos.Column)
 	}
-	return h.name + "(" + prefix + strings.Join(args, ", ") + ")", true
+	return h.name + "(" + prefix + arguments(fn, args, key.name) + ")", true
+}
+
+// VarType observes the JSON scalar kind. Length needs it to return a JSON
+// number for a JSON string and an ordinary Integer for plain text.
+func arguments(fn *ir.Function, args []string, name string) string {
+	values := make([]string, len(args))
+	for i, arg := range args {
+		values[i] = arg
+		if fn.Params[i].Type == ir.Variant && name != "vartype" && name != "variant.lengthmember" {
+			values[i] = "$scalar(" + arg + ")"
+		}
+	}
+	return strings.Join(values, ", ")
 }

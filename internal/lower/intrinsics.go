@@ -149,6 +149,9 @@ func (b *body) memberCall(site, object ast.Expression, member *ast.Identifier, a
 		return b.intrinsicCall(member, "formatsettings."+ident.Normalize(member.Value), b.resolved(site))
 	}
 	key := ident.Normalize(member.Value)
+	if b.info.IsJSONNamespace(object) {
+		return b.nativeJSONCall(site, key, args)
+	}
 	if t := b.enumID(object); t != ir.Invalid {
 		return b.enumStatic(site, t, key, args)
 	}
@@ -168,6 +171,19 @@ func (b *body) memberCall(site, object ast.Expression, member *ast.Identifier, a
 	return b.instanceMember(site, object, member, key, args)
 }
 
+// Native JSON.Parse yields a browsable JSONVariant. The imported JS_JSON
+// property follows the separate external-property binding in staticMember.
+func (b *body) nativeJSONCall(site ast.Expression, key string, args []ast.Expression) *ir.Value {
+	if key != "parse" || len(args) != 1 {
+		return b.unsupported(site, "JSON namespace call")
+	}
+	arg := b.expr(args[0])
+	if arg.Type != ir.String {
+		return b.unsupported(site, "JSON.Parse argument type")
+	}
+	return b.intrinsicCall(site, "variant.nativeparse", ir.Variant, arg)
+}
+
 func (b *body) instanceMember(site, object ast.Expression, member *ast.Identifier, key string, args []ast.Expression) *ir.Value {
 	if t := b.aggregateType(object); b.definition(t).Kind == ir.RecordType {
 		return b.objectMember(site, member, b.receiverValue(object, t), key, args)
@@ -181,13 +197,28 @@ func (b *body) instanceMember(site, object ast.Expression, member *ast.Identifie
 	if b.objectType(x.Type) {
 		return b.objectMember(site, member, x, key, args)
 	}
+	// A bare v.Clone reads a key, while v.Clone() invokes a connector
+	// method. Argument count alone cannot distinguish the two.
+	if _, field := site.(*ast.MemberAccessExpression); !field && types.IsJSONVariant(b.info.GetResolvedType(object)) {
+		return b.unsupported(site, "JSONVariant method")
+	}
 	if x.Type == ir.Variant && len(args) == 0 {
-		return b.intrinsicCall(site, "variant.index", ir.Variant, x, b.emit.Const(ir.String, member.Value))
+		return b.variantMember(site, object, member, x)
 	}
 	if x.Type == ir.Exception && (key == "message" || key == "classname" || key == "stacktrace") {
 		return b.intrinsicCall(member, "exception."+key, ir.String, x)
 	}
 	return b.valueMember(site, member, x, key, args)
+}
+
+// A native JSON array or string exposes a Length member. Bracketed
+// string keys still perform ordinary object lookup.
+func (b *body) variantMember(site, object ast.Expression, member *ast.Identifier, x *ir.Value) *ir.Value {
+	name := "variant.index"
+	if ident.Equal(member.Value, "length") && types.IsJSONVariant(b.info.GetResolvedType(object)) {
+		name = "variant.lengthmember"
+	}
+	return b.intrinsicCall(site, name, ir.Variant, x, b.emit.Const(ir.String, member.Value))
 }
 
 func (b *body) valueMember(site ast.Expression, member *ast.Identifier, x *ir.Value, key string, args []ast.Expression) *ir.Value {

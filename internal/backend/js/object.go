@@ -96,6 +96,9 @@ func (e *emitter) objectCast(in *ir.Instr, x string) string {
 	from, to := in.Args[0].Type, in.Result.Type
 	if e.objectType(from) && to == ir.Variant {
 		if e.definition(from).Kind == ir.InterfaceType {
+			if e.nativeVariants {
+				return "$boxNativeInterface(" + x + ")"
+			}
 			return "$boxInterface(" + x + ")"
 		}
 		return x

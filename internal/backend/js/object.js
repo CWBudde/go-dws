@@ -87,8 +87,17 @@ function $boxInterface(x) {
   return x[$storage].view ??= new $InterfaceView(x);
 }
 
+// In the native ABI an interface boxed in a Variant keeps its type even
+// when the receiver is nil. Keep the receiver for casts and ownership.
+const $nilInterface = new $InterfaceView(null);
+function $boxNativeInterface(x) {
+  const view = x == null ? $nilInterface : $boxInterface(x);
+  view[$nativeInterface] = x != null;
+  return view;
+}
+
 function $objectCast(x, target, label, fromInterface, toInterface, line, column) {
-  if (x == null) return null;
+  if (x == null || x === $nilInterface) return null;
   x = x[$boxedView] ?? x;
   if (x[$storage] && $objectIs(x, target)) return x;
   const source = $classes.get(x[$storage]?.type)?.name ?? "Variant";

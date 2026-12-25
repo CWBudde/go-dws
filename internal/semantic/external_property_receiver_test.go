@@ -51,7 +51,7 @@ func checkExternalParse(t *testing.T, info *ast.SemanticInfo, call *ast.MethodCa
 		t.Fatalf("receiver %T", call.Object)
 	}
 	decl, bound := info.UnitRoutine(id)
-	if !bound || decl == nil || !decl.IsExternalProperty || decl.ExternalName != "JSON" {
+	if info.IsJSONNamespace(id) || !bound || decl == nil || !decl.IsExternalProperty || decl.ExternalName != "JSON" {
 		t.Errorf("missing lexical property binding for %s", id)
 	}
 	class, ok := info.GetResolvedType(id).(*types.ClassType)
