@@ -430,42 +430,27 @@ func (e *Evaluator) castType(obj Value, typeName string, node ast.Node, ctx *Exe
 				typeName = target.Name
 			case *types.InterfaceType:
 				typeName = target.Name
+			case *types.IntegerType, *types.FloatType, *types.BooleanType, *types.StringType, *types.VariantType:
+				typeName = target.String()
 			}
 		}
 	}
 	targetLower := ident.Normalize(typeName)
 
-	// Handle variant-specific casting to primitive types
-	if variantVal, ok := obj.(VariantAccessor); ok {
-		switch targetLower {
-		case "integer":
-			result := e.castToInteger(variantVal.GetVariantValue())
-			if isError(result) {
-				return nil, fmt.Errorf("%s", result.String())
-			}
-			return result, nil
-		case "float":
-			result := e.castToFloat(variantVal.GetVariantValue())
-			if isError(result) {
-				return nil, fmt.Errorf("%s", result.String())
-			}
-			return result, nil
-		case "string":
-			result := e.castToString(variantVal.GetVariantValue())
-			return result, nil
-		case "boolean":
-			result := e.castToBoolean(variantVal.GetVariantValue())
-			if isError(result) {
-				return nil, fmt.Errorf("%s", result.String())
-			}
-			return result, nil
-		case "variant":
-			return obj, nil
+	// Keep the wrapper until the target is known. The primitive casts
+	// use the same conversion rules as Integer(v), Float(v) and friends.
+	if isVariantOperand(obj) {
+		if targetLower == "variant" {
+			return runtime.BoxVariant(obj), nil
 		}
-
-		// For class/interface targets, unwrap and continue
-		obj = variantVal.GetVariantValue()
-		if obj == nil {
+		if result := e.castToScalar(obj, targetLower); result != nil {
+			if isError(result) {
+				return nil, fmt.Errorf("%s", result.String())
+			}
+			return result, nil
+		}
+		obj = unwrapVariant(obj)
+		if runtime.IsUnassigned(obj) {
 			obj = &runtime.NilValue{}
 		}
 	}

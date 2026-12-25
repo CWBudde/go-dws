@@ -4,12 +4,11 @@ import (
 	"fmt"
 	"math"
 	"strconv"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/cwbudde/go-dws/internal/dwsfmt"
+	"github.com/cwbudde/go-dws/internal/dwsstring"
 	"github.com/cwbudde/go-dws/internal/ir"
-	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
 // A Variant carries the concrete scalar unchanged. Only an empty Variant has
@@ -62,6 +61,10 @@ func convert(in *ir.Instr, x value) (value, error) {
 	if to == ir.Variant || x.typ == to {
 		return x, nil
 	}
+	if x.typ == ir.Variant {
+		// Only an empty Variant has no concrete scalar payload.
+		return value{typ: to}, nil
+	}
 	if to == ir.String {
 		return str(x.text()), nil
 	}
@@ -85,7 +88,7 @@ func convert(in *ir.Instr, x value) (value, error) {
 	case ir.String:
 		return parse(in, x.s)
 	}
-	return value{}, fault(in, "cannot convert empty Variant")
+	return value{}, fault(in, "cannot convert non-scalar value")
 }
 
 func parse(in *ir.Instr, s string) (value, error) {
@@ -104,7 +107,7 @@ func parse(in *ir.Instr, s string) (value, error) {
 		}
 		return float(n), nil
 	default:
-		return boolean(ident.Contains([]string{"1", "t", "y", "yes", "true"}, strings.TrimSpace(s))), nil
+		return boolean(dwsstring.ToBoolean(s)), nil
 	}
 }
 

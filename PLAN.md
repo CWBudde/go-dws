@@ -188,6 +188,11 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
 
 ### Bounds and data representation
 
+- [x] 5.11 **P0 · Prevent host panics on casts of an empty Variant.**
+  (2026-12-25, [#552](https://github.com/CWBudde/go-dws/pull/552)) — `TestEmptyVariantCasts` covers explicit and implicit
+  conversions, typed storage, reassignment, nested failures and
+  [empty and null values](docs/guide/dwscript-features.md#variant-functions).
+
 - [x] 5.7 **P0 · R8 · Bound slice arithmetic.** Fix `internal/builtins/array.go` and
   `internal/interp/evaluator/{string_helpers,array_helpers}.go`. Validate the start and compare
   the count with remaining length before adding or narrowing. Both forms of

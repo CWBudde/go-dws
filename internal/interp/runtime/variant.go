@@ -25,11 +25,6 @@ func (v *VariantValue) String() string {
 	return v.Value.String()
 }
 
-// GetVariantValue returns the wrapped value.
-func (v *VariantValue) GetVariantValue() Value {
-	return v.Value
-}
-
 // UnwrapVariant returns the underlying wrapped value or UnassignedValue if nil.
 func (v *VariantValue) UnwrapVariant() Value {
 	if v.Value == nil {
