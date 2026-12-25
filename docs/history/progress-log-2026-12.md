@@ -2419,6 +2419,48 @@ probe calls per execution. An extended run checked 3,932,160 paths on
 12,288 generated graphs. Flat lists of 20,000 exit guards, shared hits
 and case arms stayed shallow after moving large arms below the branch.
 
+## 2026-12-25 — Interface ownership in the evaluator (PLAN 5.13)
+
+The JavaScript lifetime comparison exposed a reference leak in the AST
+interpreter. Initializing an interface with `new` held two references
+where assigning to an existing variable held one. Returning a reference
+from a call could also release it before the caller stored it in a field.
+
+The evaluator now creates borrowed interface views. A store takes its
+own reference and a writable argument refers to the captured slot.
+The execution context tracks temporary results and earlier operands until
+the statement consumes them. It protects `Self` during construction and
+holds receivers while evaluating indices and arguments. Aliased dynamic
+and associative arrays share one set of managed elements. Records and
+static arrays copy inline storage. A bound method retains its receiver.
+
+Cleanup detaches slots before invoking user code. The last program or
+static reference releases after unit finalization. A destructor can
+populate a slot again, so the evaluator revisits it and reports recursive
+finalization beyond the configured depth. The class-variable tests now
+expect a final `D` after the last use of both a static object and a
+static method pointer.
+
+Owning fields exposed a self-reference in `TestMemoryHostLifecycle`.
+Finalization traces objects with managed fields. References from outside
+the graph keep reachable objects alive, including cycles rooted at a
+host reference. Releasing that host reference after program exit runs
+the remaining destructors. `TestMemoryHostRetainsCycle` also exercises
+two-object links through fields and both kinds of dynamic arrays.
+
+Automatic and explicit destruction now share the evaluator's method
+scope. A local created by a destructor therefore releases on return.
+The cleanup pass keeps detached arrays and records writable for later
+destructors. A test with 25 linked cycles at recursion depth eight
+distinguishes existing storage from cycles created during finalization.
+
+The public API regressions use both checking modes and run each program
+twice. They cover separate assignments, calls and casts, argument order,
+object and record properties, shared array storage, reentrant mutation
+and explicit destruction. `JSONConnectorPass/stringify_class_getter`
+checks that a getter still sees the object stored in its receiver.
+See the [lifetime example](../guide/interfaces-guide.md#interface-variables-and-lifetime).
+
 ## 2026-12-25 — Exported unit variables in the evaluator (PLAN 5.12)
 
 The evaluator used to place the exports of every imported unit in one program

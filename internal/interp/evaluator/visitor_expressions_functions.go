@@ -94,15 +94,14 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 			return objVal
 		}
 
+		if len(node.Arguments) > 0 {
+			ctx.HoldTemporary(objVal)
+		}
 		// Method call on a JSON value receiver: v.TypeName(), v.Add(x), ...
 		if jv := jsonValueOf(objVal); jv != nil || isJSONBoxed(objVal) {
-			args := make([]Value, len(node.Arguments))
-			for i, arg := range node.Arguments {
-				val := e.Eval(arg, ctx)
-				if isError(val) {
-					return val
-				}
-				args[i] = val
+			args, failure := e.evalValueArguments(node.Arguments, ctx)
+			if failure != nil {
+				return failure
 			}
 			return e.evalJSONMethodCall(objVal, memberAccess.Member.Value, args, node, ctx)
 		}
@@ -150,13 +149,9 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 				// provided arguments instead of the first registered one.
 				if rec, ok := objVal.(*runtime.RecordValue); ok {
 					if overloads := rec.GetRecordMethodOverloads(memberAccess.Member.Value); len(overloads) > 1 {
-						argVals := make([]Value, len(node.Arguments))
-						for i, arg := range node.Arguments {
-							val := e.Eval(arg, ctx)
-							if isError(val) {
-								return val
-							}
-							argVals[i] = val
+						argVals, failure := e.evalValueArguments(node.Arguments, ctx)
+						if failure != nil {
+							return failure
 						}
 						if selected, err := e.selectOverload(rec.GetRecordTypeName(), memberAccess.Member.Value, overloads, argVals, ctx); err == nil {
 							return e.callRecordMethod(recordVal, selected, argVals, mc, ctx)
@@ -172,13 +167,9 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 				}
 			}
 
-			args := make([]Value, len(node.Arguments))
-			for i, arg := range node.Arguments {
-				val := e.Eval(arg, ctx)
-				if isError(val) {
-					return val
-				}
-				args[i] = val
+			args, failure := e.evalValueArguments(node.Arguments, ctx)
+			if failure != nil {
+				return failure
 			}
 
 			return e.DispatchMethodCall(objVal, memberAccess.Member.Value, args, mc, ctx)
@@ -198,15 +189,7 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 			return calleeVal
 		}
 		if isCallablePointerValue(calleeVal) {
-			args := make([]Value, len(node.Arguments))
-			for i, arg := range node.Arguments {
-				v := e.Eval(arg, ctx)
-				if isError(v) {
-					return v
-				}
-				args[i] = v
-			}
-			return e.executeFunctionPointerDirect(calleeVal, args, node, ctx)
+			return e.callStoredPointer(calleeVal, node.Arguments, node, ctx)
 		}
 		// The callee is syntactically valid (e.g. f()() or a[i]()), but its
 		// runtime value is not callable. Report that directly instead of falling
@@ -344,13 +327,12 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 	// and lazy parameters use the same preparation as explicit method calls.
 	if _, builtin := builtins.DefaultRegistry.Lookup(funcName.Value); !builtin {
 		if self, exists := ctx.Env().Get("Self"); exists {
-			callableField := false
 			if object, ok := self.(ObjectValue); ok {
-				_, callableField = object.GetField(funcName.Value).(*runtime.FunctionPointerValue)
+				if field := object.GetField(funcName.Value); isCallablePointerValue(field) {
+					return e.callStoredPointer(field, node.Arguments, node, ctx)
+				}
 			}
-			if !callableField {
-				return e.executeImplicitSelfCall(node, funcName, ctx)
-			}
+			return e.executeImplicitSelfCall(node, funcName, ctx)
 		}
 	}
 
@@ -366,7 +348,7 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 		if isError(val) {
 			return val
 		}
-		args[idx] = val
+		args[idx] = captureArgument(val, idx, len(args), nil, ctx)
 	}
 
 	// If evaluating an argument raised an exception (e.g. a failed type cast
@@ -388,39 +370,27 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 		return fn(e.builtinContext(ctx), args)
 	}
 
-	// A proc-typed field of Self invoked by bare name inside a method
-	// (FAFunc('world')): read the stored pointer and call it. Checked before the
-	// implicit-Self method dispatch, which would otherwise report the field as a
-	// missing method.
-	if result, handled := e.tryImplicitSelfFieldCall(node, funcName, args, ctx); handled {
-		return result
-	}
-
-	// Implicit Self method calls (checked after built-ins to avoid shadowing)
-	if selfRaw, ok := ctx.Env().Get("Self"); ok {
-		if _, ok := selfRaw.(Value); ok {
-			return e.executeImplicitSelfCall(node, funcName, ctx)
-		}
-	}
-
 	// Not found in any registry or context
 	return e.newError(node, "undefined function: %s", funcName.Value)
 }
 
-// callStoredPointer applies the same argument semantics to callbacks stored
-// in local variables and in qualified unit exports.
+// callStoredPointer captures the callee before its arguments can replace
+// the variable, field or element that owned the bound receiver.
 func (e *Evaluator) callStoredPointer(val Value, arguments []ast.Expression, node ast.Node, ctx *ExecutionContext) Value {
-	var decl *ast.FunctionDecl
+	if len(arguments) > 0 {
+		ctx.HoldTemporary(val)
+	}
+	var params []*ast.Parameter
 	if pointer, ok := val.(FunctionPointerCallable); ok {
-		if fn, ok := pointer.GetFunctionDecl().(*ast.FunctionDecl); ok {
-			decl = fn
+		if fn, ok := pointer.GetFunctionDecl().(*ast.FunctionDecl); ok && fn != nil {
+			params = fn.Parameters
 		}
 	}
 	args := make([]Value, len(arguments))
 	for i, arg := range arguments {
 		var param *ast.Parameter
-		if decl != nil && i < len(decl.Parameters) {
-			param = decl.Parameters[i]
+		if i < len(params) {
+			param = params[i]
 		}
 		switch {
 		case param != nil && param.IsLazy:
@@ -434,10 +404,11 @@ func (e *Evaluator) callStoredPointer(val Value, arguments []ast.Expression, nod
 			}
 			args[i] = ref
 		default:
-			args[i] = e.Eval(arg, ctx)
-			if isError(args[i]) || ctx.Exception() != nil {
-				return args[i]
+			value := e.Eval(arg, ctx)
+			if isError(value) || ctx.Exception() != nil {
+				return value
 			}
+			args[i] = captureArgument(value, i, len(args), params, ctx)
 		}
 	}
 	return e.executeFunctionPointerDirect(val, args, node, ctx)
@@ -455,29 +426,6 @@ func isCallablePointerValue(v Value) bool {
 	default:
 		return false
 	}
-}
-
-// tryImplicitSelfFieldCall calls a proc-typed field of the implicit Self object
-// when it is invoked by bare name (FAFunc(x) inside a method). Returns
-// (result, true) when it handled the call. args are the already-evaluated
-// arguments from the standard-builtin path.
-func (e *Evaluator) tryImplicitSelfFieldCall(node *ast.CallExpression, funcName *ast.Identifier, args []Value, ctx *ExecutionContext) (Value, bool) {
-	selfRaw, ok := ctx.Env().Get("Self")
-	if !ok {
-		return nil, false
-	}
-	objVal, ok := selfRaw.(ObjectValue)
-	if !ok {
-		return nil, false
-	}
-	fieldVal := objVal.GetField(funcName.Value)
-	if fieldVal == nil {
-		return nil, false
-	}
-	if _, isPtr := fieldVal.(*runtime.FunctionPointerValue); !isPtr {
-		return nil, false
-	}
-	return e.executeFunctionPointerDirect(fieldVal, args, node, ctx), true
 }
 
 // PrepareUserFunctionArgs prepares arguments for user function invocation.
@@ -606,7 +554,7 @@ func newAssignedReference(name string, current Value, assign AssignFunc) Value {
 		return nil
 	}
 
-	return runtime.NewReferenceValue(name, getter, setter)
+	return runtime.NewStorageReference(name, getter, setter)
 }
 
 // raiseBoundExceededError converts a boundExceededError from a stale array
@@ -684,7 +632,7 @@ func (e *Evaluator) prepareArrayElementReference(idxExpr *ast.IndexExpression, c
 		return nil, true, fmt.Errorf("array has no type information")
 	}
 
-	idxVal := e.Eval(idxExpr.Index, ctx)
+	idxVal := e.evalIndexOperand(arr, idxExpr.Index, ctx)
 	if err := argumentEvaluationError(idxVal, ctx); err != nil {
 		return nil, true, err
 	}
@@ -725,11 +673,11 @@ func (e *Evaluator) bindArrayElementReference(arr *runtime.ArrayValue, index int
 		if err != nil {
 			return err
 		}
-		arr.Elements[phys] = val
+		arr.SetElement(phys, val)
 		return nil
 	}
 
-	return runtime.NewReferenceValue(idxExpr.String(), getter, setter), nil
+	return runtime.NewStorageReference(idxExpr.String(), getter, setter), nil
 }
 
 // prepareMemberFieldReference builds a live reference for obj.field byref
@@ -760,7 +708,7 @@ func (e *Evaluator) prepareMemberFieldReference(memberExpr *ast.MemberAccessExpr
 
 	getter := makeMemberFieldGetter(baseRef, fieldName)
 	setter := makeMemberFieldSetter(baseRef, fieldName)
-	return runtime.NewReferenceValue(memberExpr.String(), getter, setter), true, nil
+	return runtime.NewStorageReference(memberExpr.String(), getter, setter), true, nil
 }
 
 // memberFieldExists reports whether cur is a record/object with a plain field
@@ -849,7 +797,7 @@ func (e *Evaluator) prepareArgsForParameters(
 		if isError(val) {
 			return nil, fmt.Errorf("%s", val.String())
 		}
-		args[idx] = val
+		args[idx] = captureArgument(val, idx, len(args), parameters, ctx)
 	}
 	if ctx.Exception() != nil {
 		return nil, fmt.Errorf("argument evaluation raised an exception")
@@ -932,7 +880,7 @@ func (e *Evaluator) callExternalFunction(
 		if isError(val) {
 			return val
 		}
-		args[idx] = val
+		args[idx] = captureArgument(val, idx, len(args), nil, ctx)
 	}
 
 	return e.callExternalFunctionViaEngineState(funcName, args, node)
@@ -1220,15 +1168,9 @@ func (e *Evaluator) VisitNewExpression(node *ast.NewExpression, ctx *ExecutionCo
 			}
 			return nil
 		}
-		args = make([]Value, len(node.Arguments))
-		for i, arg := range node.Arguments {
-			val := e.Eval(arg, ctx)
-			if isError(val) {
-				return val
-			}
-			args[i] = val
-		}
-		return nil
+		var failure Value
+		args, failure = e.evalValueArguments(node.Arguments, ctx)
+		return failure
 	}
 
 	// Look up the class (unless a metaclass reference already resolved it). A
@@ -1382,9 +1324,13 @@ func (e *Evaluator) VisitNewExpression(node *ast.NewExpression, ctx *ExecutionCo
 		obj.SetField("ExceptionClass", &runtime.StringValue{Value: excClass})
 		obj.SetField("Message", &runtime.StringValue{Value: message})
 	} else if len(args) > 0 {
+		obj.ReleaseFields()
 		return e.newError(node, "no constructor found for class '%s' with %d arguments", className, len(args))
 	}
 
+	if ctx.Exception() != nil {
+		return e.nilValue()
+	}
 	return obj
 }
 

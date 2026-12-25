@@ -3,7 +3,9 @@
 package runtime
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
@@ -12,6 +14,7 @@ import (
 // Uses IClassInfo interface to avoid circular imports.
 type ObjectInstance struct {
 	Class             IClassInfo
+	fieldManager      RefCountManager
 	Fields            map[string]Value
 	RefCount          int
 	DestroyCallDepth  int
@@ -106,29 +109,66 @@ func (o *ObjectInstance) SetFieldFromClass(name string, value Value, className s
 		return
 	}
 
-	normalizedName := ident.Normalize(name)
-
-	// Try metadata first (AST-free path), walking up the inheritance chain.
-	if owner, fieldMeta := lookupFieldOwner(o.fieldLookupStart(className), normalizedName); fieldMeta != nil {
-		o.Fields[o.fieldSlotKey(owner, normalizedName)] = value
-		return
+	key := ident.Normalize(name)
+	if owner, field := lookupFieldOwner(o.fieldLookupStart(className), key); field != nil {
+		key = o.fieldSlotKey(owner, key)
+	} else if !o.Class.FieldExists(key) && o.Class.FieldExists(name) {
+		// Legacy classes may use the original spelling.
+		key = name
 	}
 
-	// Legacy fallback: Check if field exists via interface method
-	if o.Class.FieldExists(normalizedName) {
-		o.Fields[normalizedName] = value
+	old := o.Fields[key]
+	if iface, ok := old.(*InterfaceInstance); ok && iface != nil {
+		if view, ok := InterfaceView(iface.Interface, value); ok {
+			value = view
+		}
+	}
+	mgr := o.fieldManager
+	if mgr == nil || !HasManagedStorage(old) && !HasManagedStorage(value) {
+		o.Fields[key] = value
 		return
 	}
+	if m, ok := mgr.(*defaultRefCountManager); ok {
+		m.fields.track(o)
+	}
+	// A destructor may read or replace this same slot.
+	mgr.IncrementRef(value)
+	o.Fields[key] = value
+	mgr.DecrementRef(old)
+}
 
-	// Also check non-normalized key for backward compatibility
-	if o.Class.FieldExists(name) {
-		o.Fields[name] = value
+// SetFieldRefCountManager enables ownership before initializing script fields.
+func (o *ObjectInstance) SetFieldRefCountManager(mgr RefCountManager) {
+	o.fieldManager = mgr
+}
+
+// ReleaseFields drops the object's field references after its outermost
+// destructor. Detach first so a nested destructor cannot release a slot twice.
+func (o *ObjectInstance) ReleaseFields() {
+	mgr := o.fieldManager
+	if mgr == nil {
 		return
 	}
-
-	// Final fallback: Allow setting fields even if not declared (for tests)
-	// In production code, fields should always be declared in the class
-	o.Fields[normalizedName] = value
+	o.fieldManager = nil
+	if m, ok := mgr.(*defaultRefCountManager); ok {
+		delete(m.fields.order, o)
+	}
+	// Evaluation results can still expose these fields. Snapshot the owned
+	// values before callbacks and release in stable reverse field-key order.
+	type slot struct {
+		value Value
+		key   string
+	}
+	var owned []slot
+	for key, value := range o.Fields {
+		if HasManagedStorage(value) {
+			owned = append(owned, slot{value: value, key: key})
+		}
+	}
+	slices.SortFunc(owned, func(a, b slot) int { return cmp.Compare(b.key, a.key) })
+	for _, field := range owned {
+		mgr.DecrementRef(field.value)
+	}
 }
 
 // GetMethod looks up a method by name in this object's class.

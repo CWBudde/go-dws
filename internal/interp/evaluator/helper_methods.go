@@ -604,7 +604,7 @@ func (e *Evaluator) CallASTHelperMethod(
 	// Extract return value
 	if method.ReturnType != nil {
 		returnValue := e.extractReturnValue(method.Name.Value, ctx)
-		return e.retainValueForBinding(returnValue, ctx)
+		return e.scopedResult(returnValue, ctx)
 	}
 
 	// For procedures, return nil
@@ -882,7 +882,7 @@ func (e *Evaluator) evalHelperRecordExpressionRead(
 }
 
 // evalHelperRecordExpressionWrite mirrors evalHelperRecordExpressionRead for setters,
-// binding the implicit `Value` and syncing class-variable writes back afterwards.
+// binding the implicit `Value` and live class-variable references.
 func (e *Evaluator) evalHelperRecordExpressionWrite(
 	recVal RecordInstanceValue,
 	propInfo *types.PropertyInfo,

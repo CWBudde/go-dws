@@ -185,8 +185,13 @@ func (fn objectProcedure) CallWithInterpreter(_ *Interpreter, args []Value) (Val
 
 // RetainObject keeps a host-held object alive after the script drops its
 // binding. The host calls the returned function once to release its reference.
+// Release on the interpreter goroutine, since this can run script destructors.
+// GetException reports a finalization depth error after a late release.
 func (i *Interpreter) RetainObject(obj *ObjectInstance) func() {
-	mgr := i.refCountManager()
-	mgr.IncrementRef(obj)
-	return func() { mgr.ReleaseObject(obj) }
+	release := i.ctx.RetainHostObject(obj)
+	return func() {
+		if err := release(); err != nil && i.GetException() == nil {
+			i.raiseException("Exception", err.Error(), nil)
+		}
+	}
 }

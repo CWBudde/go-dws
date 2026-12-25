@@ -113,10 +113,7 @@ func (e *Evaluator) recordMetaPropertyWrite(record *runtime.RecordTypeValue, pro
 	}
 	key := ident.Normalize(prop.WriteField)
 	if _, found := record.ClassVars[key]; found {
-		record.ClassVars[key] = value
-		if record.Metadata != nil {
-			record.Metadata.ClassVars[key] = value
-		}
+		e.storeStaticField(record.ClassVars, key, value)
 		return value
 	}
 	return e.newError(node, "property '%s' has no writable record type accessor", prop.Name)

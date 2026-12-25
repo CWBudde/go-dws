@@ -66,6 +66,7 @@ func (e *Evaluator) captureOverloadArrayArgument(arg ast.Expression, ctx *Execut
 	if assoc, ok := derefAssociative(container); ok {
 		return e.captureOverloadAssociativeArgument(assoc, node, bind, ctx)
 	}
+	ctx.HoldTemporary(container)
 	arr, ok := container.(*runtime.ArrayValue)
 	if !ok || arr.ArrayType == nil {
 		value := e.indexResolvedValue(container, node, ctx)
@@ -148,6 +149,7 @@ func (e *Evaluator) captureOverloadArrayContainer(expr ast.Expression, ctx *Exec
 	if err != nil {
 		return nil, nil, err
 	}
+	ctx.HoldTemporary(container)
 	assoc, associative := derefAssociative(container)
 	if !associative {
 		if array, ok := container.(*runtime.ArrayValue); ok {
@@ -174,7 +176,7 @@ func (e *Evaluator) captureOverloadArrayContainer(expr ast.Expression, ctx *Exec
 		value := e.indexResolvedValue(container, node, ctx)
 		return value, func() Value { return value }, argumentEvaluationError(value, ctx)
 	}
-	indexValue := e.Eval(node.Index, ctx)
+	indexValue := e.evalIndexOperand(assoc, node.Index, ctx)
 	if err := argumentEvaluationError(indexValue, ctx); err != nil {
 		return nil, nil, err
 	}

@@ -61,13 +61,12 @@ func (e *Evaluator) buildRecordMetadata(
 		metadata.StaticMethodOverloads[methodName] = metas
 	}
 
-	// Copy constants and class vars
+	// Constants are immutable. Static variables must share one owning slot
+	// across the metadata and the record type value.
 	for k, v := range constants {
 		metadata.Constants[k] = v
 	}
-	for k, v := range classVars {
-		metadata.ClassVars[k] = v
-	}
+	metadata.ClassVars = classVars
 
 	return metadata
 }

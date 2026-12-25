@@ -167,6 +167,23 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
   (2026-12-25, [#518](https://github.com/CWBudde/go-dws/pull/518)) — `TestClassVariableWrites` checks earlier assignments after explicit
   raises and division errors, nested calls, inheritance and shadowed parameters.
 
+### Interface lifetime
+
+- [x] 5.13 **P1 · Balance the lifetime of initialized interfaces.**
+  (2026-12-25) — Each binding owns one reference. Calls, casts, writable
+  aliases and aggregate stores keep objects alive through their last use.
+  Automatic and explicit destructors share the evaluator method scope.
+  Tests cover late host releases, cycles and reentrant writes. See the
+  [lifetime guide](docs/guide/interfaces-guide.md#interface-variables-and-lifetime).
+- [ ] 5.14 **P1 · Release references when a routine raises.**
+  A local interface assigned on a separate line can lose its destructor when
+  the routine raises. Keep the pending exception through cleanup and check
+  destructor output, subsequent handlers and result or argument aliases.
+- [ ] 5.15 **P1 · Keep a boxed interface alive through its final Variant owner.**
+  Clearing the source of a Variant alias currently destroys the object early.
+  Check initialization, writes, overwrites, copying, returns and exceptional
+  exits before comparing the two JavaScript fixture profiles in 2.3b.
+
 ### Bounds and data representation
 
 - [x] 5.7 **P0 · R8 · Bound slice arithmetic.** Fix `internal/builtins/array.go` and

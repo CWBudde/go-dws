@@ -81,11 +81,16 @@ func (s variableSlot) reference() (Value, error) {
 	if _, ok := val.(ReferenceAccessor); ok {
 		return val, nil
 	}
-	getter := func() (runtime.Value, error) {
-		if value, found := s.get(); found {
-			return value, nil
-		}
-		return nil, fmt.Errorf("variable %s not found", s.id.Value)
-	}
-	return runtime.NewReferenceValue(s.id.Value, getter, s.set), nil
+	return runtime.NewReferenceValue(s.id.Value, s.Dereference, s.set), nil
 }
+
+// Dereference reads the current contents of a captured variable.
+func (s variableSlot) Dereference() (Value, error) {
+	if value, found := s.get(); found {
+		return value, nil
+	}
+	return nil, fmt.Errorf("variable %s not found", s.id.Value)
+}
+
+// Assign updates the same lexical slot through an ordinary or var binding.
+func (s variableSlot) Assign(value Value) error { return s.set(value) }

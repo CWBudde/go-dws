@@ -11,6 +11,8 @@ func (e *Evaluator) initializeObjectFields(classInfo runtime.IClassInfo, obj *ru
 		return nil
 	}
 
+	obj.SetFieldRefCountManager(ctx.RefCountManager())
+
 	// Field initializers may reference class constants (e.g. FField := Value
 	// where Value is a class const), so evaluate them in a scope with the
 	// hierarchy's constants bound.
@@ -26,19 +28,31 @@ func (e *Evaluator) initializeObjectFields(classInfo runtime.IClassInfo, obj *ru
 
 			var fieldValue Value
 			if fieldMeta.InitValue != nil {
+				fieldType := types.GetUnderlyingType(fieldMeta.Type)
 				prevRecordType := ctx.RecordTypeContext()
-				if recordType, ok := types.GetUnderlyingType(fieldMeta.Type).(*types.RecordType); ok {
+				if recordType, ok := fieldType.(*types.RecordType); ok {
 					ctx.SetRecordTypeContext(recordType)
 				}
 				fieldValue = e.Eval(fieldMeta.InitValue, ctx)
 				ctx.SetRecordTypeContext(prevRecordType)
-				if isError(fieldValue) {
-					return e.newError(node, "failed to initialize field '%s': %v", fieldName, fieldValue)
+				if _, ok := fieldType.(*types.InterfaceType); ok && !isError(fieldValue) && ctx.Exception() == nil {
+					fieldValue, _ = e.TryImplicitConversion(fieldValue, fieldMeta.Type, ctx)
 				}
+				// Records and static arrays belong to this instance, even
+				// when the initializer reads an existing variable.
+				fieldValue = runtime.CopyValue(fieldValue)
 			} else if fieldMeta.Type != nil {
 				fieldValue = e.getZeroValueForType(fieldMeta.Type, ctx)
 			} else {
 				fieldValue = &runtime.NilValue{}
+			}
+
+			if isError(fieldValue) || ctx.Exception() != nil {
+				obj.ReleaseFields()
+				if isError(fieldValue) {
+					return e.newError(node, "failed to initialize field '%s': %v", fieldName, fieldValue)
+				}
+				return e.nilValue()
 			}
 
 			// Initialize the slot owned by this declaring class so shadowed
@@ -48,6 +62,9 @@ func (e *Evaluator) initializeObjectFields(classInfo runtime.IClassInfo, obj *ru
 		}
 	}
 
+	// Publish one temporary owner before entering user code. A constructor
+	// can call methods on Self before the caller stores its result.
+	ctx.HoldTemporary(obj)
 	return nil
 }
 

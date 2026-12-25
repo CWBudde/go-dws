@@ -143,3 +143,22 @@ func (ii *InterfaceInstance) GetDefaultProperty() *PropertyDescriptor {
 		Impl:      propInfo, // Store the original PropertyInfo for later use
 	}
 }
+
+// InterfaceView preserves the declared interface even for nil and for a
+// reference to an instance of a more specific class. Views are borrowed.
+// The destination slot is responsible for retaining the stored value.
+func InterfaceView(info IInterfaceInfo, value Value) (*InterfaceInstance, bool) {
+	var obj *ObjectInstance
+	switch v := value.(type) {
+	case *InterfaceInstance:
+		if v != nil {
+			obj = v.Object
+		}
+	case *ObjectInstance:
+		obj = v
+	case *NilValue:
+	default:
+		return nil, false
+	}
+	return &InterfaceInstance{Interface: info, Object: obj}, true
+}

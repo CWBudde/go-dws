@@ -36,6 +36,7 @@ func (e *Evaluator) evalCompoundMemberAssignment(
 	if ctx.Exception() != nil {
 		return &runtime.NilValue{}
 	}
+	ctx.HoldTemporary(obj)
 	currentValue := e.readResolvedMember(memberAccess, obj, ctx)
 	if isError(currentValue) {
 		return currentValue
@@ -128,6 +129,7 @@ func (e *Evaluator) evalCompoundMemberRootedIndex(member *ast.MemberAccessExpres
 		return obj
 	}
 
+	ctx.HoldTemporary(obj)
 	if result, handled := e.evalCompoundMemberIndexedProperty(obj, member, indexExpr, stmt, ctx); handled {
 		return result
 	}
@@ -140,7 +142,7 @@ func (e *Evaluator) evalCompoundMemberRootedIndex(member *ast.MemberAccessExpres
 	// access. Vivify intermediate associative slots just as a plain lvalue does.
 	indices := collectIndexNodes(indexExpr)
 	for _, idx := range indices[:len(indices)-1] {
-		key := e.Eval(idx.Index, ctx)
+		key := e.evalIndexOperand(container, idx.Index, ctx)
 		if isError(key) || ctx.Exception() != nil {
 			return key
 		}
@@ -202,7 +204,7 @@ func collectIndexNodes(expr *ast.IndexExpression) []*ast.IndexExpression {
 }
 
 func (e *Evaluator) evalCompoundCapturedIndex(container Value, indexExpr *ast.IndexExpression, stmt *ast.AssignmentStatement, ctx *ExecutionContext) Value {
-	index := e.Eval(indexExpr.Index, ctx)
+	index := e.evalIndexOperand(container, indexExpr.Index, ctx)
 	if isError(index) || ctx.Exception() != nil {
 		return index
 	}

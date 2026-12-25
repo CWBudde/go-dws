@@ -107,7 +107,7 @@ func (e *Evaluator) evalIndexAssignmentDirect(
 		}
 
 		if len(indices) == 1 {
-			indexVal := e.Eval(indices[0], ctx)
+			indexVal := e.evalIndexOperand(memberVal, indices[0], ctx)
 			if isError(indexVal) {
 				return indexVal
 			}
@@ -162,7 +162,7 @@ func (e *Evaluator) evalIndexAssignmentDirect(
 	}
 
 	// Evaluate the index
-	indexVal := e.Eval(target.Index, ctx)
+	indexVal := e.evalIndexOperand(arrayVal, target.Index, ctx)
 	if isError(indexVal) {
 		return indexVal
 	}
@@ -288,7 +288,7 @@ func (e *Evaluator) evalArrayElementAssignment(
 	if isError(value) || (ctx != nil && ctx.Exception() != nil) {
 		return value
 	}
-	arrayValue.Elements[physicalIndex] = cloneIfCopyable(value)
+	arrayValue.SetElement(physicalIndex, cloneIfCopyable(value))
 
 	return value
 }
@@ -381,6 +381,7 @@ func (e *Evaluator) evalIndexedPropertyAssignmentOnObject(
 	stmt *ast.AssignmentStatement,
 	ctx *ExecutionContext,
 ) Value {
+	ctx.HoldTemporary(baseObj)
 	if accessor, ok := baseObj.(PropertyAccessor); ok {
 		if descriptor := accessor.LookupProperty(propName); descriptor != nil {
 			if prop, valid := unwrapPropertyInfo(descriptor.Impl); valid && capturableIndexedProperty(prop) {

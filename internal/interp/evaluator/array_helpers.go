@@ -123,7 +123,7 @@ func (e *Evaluator) evaluateArrayElements(node *ast.ArrayLiteralExpression, arra
 	evaluatedElements := make([]Value, 0, len(node.Elements))
 	elementTypes := make([]types.Type, 0, len(node.Elements))
 
-	for _, elem := range node.Elements {
+	for i, elem := range node.Elements {
 		if rangeExpr, isRange := elem.(*ast.RangeExpression); isRange {
 			expanded, errVal := e.expandArrayRangeElement(rangeExpr, ctx)
 			if errVal != nil {
@@ -139,6 +139,12 @@ func (e *Evaluator) evaluateArrayElements(node *ast.ArrayLiteralExpression, arra
 		val := e.evaluateSingleArrayElement(elem, arrayType, ctx)
 		if isError(val) {
 			return nil, nil, val
+		}
+		if ctx.Exception() != nil {
+			return nil, nil, e.nilValue()
+		}
+		if i+1 < len(node.Elements) {
+			val = captureOperand(val, true, ctx)
 		}
 		evaluatedElements = append(evaluatedElements, val)
 		elementTypes = append(elementTypes, GetValueType(val))
@@ -336,67 +342,18 @@ func (e *Evaluator) evalArrayLiteralWithExpectedType(node *ast.ArrayLiteralExpre
 
 // evalArrayLiteralWithType evaluates array literal with known type (when semanticInfo unavailable).
 func (e *Evaluator) evalArrayLiteralWithType(node *ast.ArrayLiteralExpression, arrayType *types.ArrayType, ctx *ExecutionContext) Value {
-	evaluatedElements := make([]Value, 0, len(node.Elements))
-	elementTypes := make([]types.Type, 0, len(node.Elements))
-
-	for _, elem := range node.Elements {
-		if rangeExpr, isRange := elem.(*ast.RangeExpression); isRange {
-			expanded, errVal := e.expandArrayRangeElement(rangeExpr, ctx)
-			if errVal != nil {
-				return errVal
-			}
-			for _, val := range expanded {
-				evaluatedElements = append(evaluatedElements, val)
-				elementTypes = append(elementTypes, GetValueType(val))
-			}
-			continue
-		}
-
-		var val Value
-
-		// Try nested array evaluation with expected type
-		if elemLit, ok := elem.(*ast.ArrayLiteralExpression); ok {
-			if expectedElemArr, ok := arrayType.ElementType.(*types.ArrayType); ok {
-				val = e.evalArrayLiteralWithType(elemLit, expectedElemArr, ctx)
-			}
-		}
-		if val == nil {
-			if recordLit, ok := elem.(*ast.RecordLiteralExpression); ok && recordLit.TypeName == nil {
-				if recordType, ok := types.GetUnderlyingType(arrayType.ElementType).(*types.RecordType); ok {
-					prev := ctx.RecordTypeContext()
-					ctx.SetRecordTypeContext(recordType)
-					val = e.Eval(recordLit, ctx)
-					ctx.SetRecordTypeContext(prev)
-				}
-			}
-		}
-
-		if val == nil {
-			val = e.Eval(elem, ctx)
-		}
-
-		if isError(val) {
-			return val
-		}
-		evaluatedElements = append(evaluatedElements, val)
-		elementTypes = append(elementTypes, GetValueType(val))
+	elements, elementTypes, failure := e.evaluateArrayElements(node, arrayType, ctx)
+	if failure != nil {
+		return failure
 	}
-
-	coercedElements, errVal := e.coerceElementsToType(arrayType, evaluatedElements, elementTypes, node, ctx)
-	if errVal != nil {
-		return errVal
+	coerced, failure := e.coerceElementsToType(arrayType, elements, elementTypes, node, ctx)
+	if failure != nil {
+		return failure
 	}
-
-	if arrayType.IsStatic() {
-		expectedSize := arrayType.Size()
-		if len(evaluatedElements) != expectedSize {
-			return e.newError(node, "array literal has %d elements, expected %d", len(evaluatedElements), expectedSize)
-		}
+	if failure := e.validateStaticArraySize(arrayType, len(elements), node); failure != nil {
+		return failure
 	}
-
-	runtimeElements := make([]runtime.Value, len(coercedElements))
-	copy(runtimeElements, coercedElements)
-	return &runtime.ArrayValue{ArrayType: arrayType, Elements: runtimeElements}
+	return e.buildRuntimeArray(arrayType, coerced)
 }
 
 // inferArrayTypeFromElements infers type from element types (same type → that type, Integer+Float → Float).
@@ -464,6 +421,12 @@ func (e *Evaluator) coerceElementsToType(arrayType *types.ArrayType, values []Va
 		if err != nil {
 			return nil, err
 		}
+		// Literal slots hold snapshots of records and static arrays. An
+		// assignment through the source must not release the slot's fields.
+		switch coercedVal.(type) {
+		case *runtime.ArrayValue, *runtime.RecordValue:
+			coercedVal = runtime.CopyValue(coercedVal)
+		}
 		coerced[idx] = coercedVal
 	}
 
@@ -475,6 +438,14 @@ func (e *Evaluator) coerceSingleElement(val Value, valueTypes []types.Type, idx 
 	// Handle Variant target type (accepts any value)
 	if targetType.Equals(types.VARIANT) {
 		return runtime.BoxVariant(val), nil
+	}
+
+	// Construct the same borrowed interface view as an indexed write. The
+	// array acquires its references when its first binding is installed.
+	if _, ok := targetType.(*types.InterfaceType); ok {
+		if converted, ok := e.TryImplicitConversion(val, targetType, ctx); ok {
+			return converted, nil
+		}
 	}
 
 	// Handle nil values
@@ -914,6 +885,7 @@ func (e *Evaluator) evalArrayInsert(selfValue Value, args []Value, node ast.Node
 		return value
 	}
 	value = runtime.CopyValue(value)
+	arrVal.RetainElement(value)
 	arrVal.Elements = append(arrVal.Elements, nil)
 	copy(arrVal.Elements[index+1:], arrVal.Elements[index:])
 	arrVal.Elements[index] = value
@@ -1020,10 +992,7 @@ func (e *Evaluator) evalArrayRemove(selfValue Value, args []Value, node ast.Node
 	target := args[0]
 	for idx := startIndex; idx < len(arrVal.Elements); idx++ {
 		if runtime.ValuesEqual(arrVal.Elements[idx], target) {
-			copy(arrVal.Elements[idx:], arrVal.Elements[idx+1:])
-			last := len(arrVal.Elements) - 1
-			arrVal.Elements[last] = nil // release the reference so it can be GC'd
-			arrVal.Elements = arrVal.Elements[:last]
+			arrVal.DeleteElements(idx, idx+1)
 			return &runtime.IntegerValue{Value: int64(idx)}
 		}
 	}
@@ -1133,11 +1102,7 @@ func (e *Evaluator) evalArrayClear(selfValue Value, args []Value, node ast.Node)
 		return e.newError(node, "Clear() can only be used with dynamic arrays, not static arrays")
 	}
 
-	// Release element references so they can be GC'd before reslicing to empty.
-	for idx := range arrVal.Elements {
-		arrVal.Elements[idx] = nil
-	}
-	arrVal.Elements = arrVal.Elements[:0]
+	arrVal.DeleteElements(0, len(arrVal.Elements))
 	return e.nilValue()
 }
 
@@ -1283,7 +1248,7 @@ func (e *Evaluator) appendArrayElement(arrVal *runtime.ArrayValue, v Value, ctx 
 			v = unwrapped
 		}
 	}
-	arrVal.Elements = append(arrVal.Elements, runtime.CopyValue(v))
+	arrVal.AppendElement(runtime.CopyValue(v))
 	return true
 }
 
@@ -1348,8 +1313,15 @@ func (e *Evaluator) evalArrayPop(selfValue Value, args []Value, node ast.Node, c
 		return e.raiseArrayBoundExceeded(node, 0, true, ctx)
 	}
 
-	lastElement := arrVal.Elements[len(arrVal.Elements)-1]
-	arrVal.Elements = arrVal.Elements[:len(arrVal.Elements)-1]
+	last := len(arrVal.Elements) - 1
+	lastElement := arrVal.Elements[last]
+	arrVal.Elements[last] = nil
+	arrVal.Elements = arrVal.Elements[:last]
+	// Transfer the slot's existing reference through the rest of the
+	// statement, including a possible assignment of the popped value.
+	if arrVal.OwnsElements() && runtime.HasManagedStorage(lastElement) {
+		ctx.AdoptTemporary(lastElement)
+	}
 
 	return lastElement
 }
@@ -1430,7 +1402,7 @@ func (e *Evaluator) evalArrayDelete(selfValue Value, args []Value, node ast.Node
 
 	endIndex := index + min(count, arrayLen-index)
 
-	arrVal.Elements = append(arrVal.Elements[:index], arrVal.Elements[endIndex:]...)
+	arrVal.DeleteElements(int(index), int(endIndex))
 
 	return &runtime.NilValue{}
 }
@@ -1480,22 +1452,7 @@ func (e *Evaluator) evalArraySetLength(selfValue Value, args []Value, node ast.N
 		return e.newError(node, "Array.SetLength expects non-negative length, got %d", newLength)
 	}
 
-	currentLength := len(arrVal.Elements)
-	switch {
-	case newLength == currentLength:
-		return &runtime.NilValue{}
-	case newLength < currentLength:
-		arrVal.Elements = arrVal.Elements[:newLength]
-		return &runtime.NilValue{}
-	}
-
-	for idx := currentLength; idx < newLength; idx++ {
-		if arrVal.ArrayType == nil || arrVal.ArrayType.ElementType == nil {
-			arrVal.Elements = append(arrVal.Elements, &runtime.NilValue{})
-			continue
-		}
-		arrVal.Elements = append(arrVal.Elements, e.GetDefaultValue(arrVal.ArrayType.ElementType, ctx))
-	}
+	e.resizeArray(arrVal, newLength, ctx, true)
 
 	return &runtime.NilValue{}
 }

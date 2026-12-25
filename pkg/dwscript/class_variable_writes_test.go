@@ -105,7 +105,7 @@ func TestClassVariableWrites(t *testing.T) {
 				class property X: Integer read Get;
 			end;
 			Print(T.X);
-		`, "A42")
+		`, "A42D") // Self-assignment keeps A alive until the static slot is released.
 
 		check(kind+"/method pointer", `
 			type Fn = function: Integer of object;
@@ -125,7 +125,7 @@ func TestClassVariableWrites(t *testing.T) {
 				class property X: Integer read Get;
 			end;
 			Print(T.X);
-		`, "42")
+		`, "42D") // The static callback owns its receiver until teardown.
 
 		check(kind+"/for in", `
 			type T = `+kind+`

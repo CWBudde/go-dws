@@ -101,20 +101,24 @@ func (e *Evaluator) SetArrayLength(array Value, newLength int) error {
 		return fmt.Errorf("SetArrayLength() can only be used with dynamic arrays, not static arrays")
 	}
 
-	currentLength := len(arrayVal.Elements)
-
-	if newLength != currentLength {
-		if newLength < currentLength {
-			// Truncate the slice
-			arrayVal.Elements = arrayVal.Elements[:newLength]
-		} else {
-			// Extend the slice with nil values
-			additional := make([]runtime.Value, newLength-currentLength)
-			arrayVal.Elements = append(arrayVal.Elements, additional...)
-		}
-	}
-
+	e.resizeArray(arrayVal, newLength, nil, false)
 	return nil
+}
+
+// Nested arrays need real storage even when SetLength leaves scalar slots
+// lazy. Otherwise a mutation such as rows[0].Add(x) updates a transient zero.
+func (e *Evaluator) resizeArray(a *runtime.ArrayValue, length int, ctx *ExecutionContext, eager bool) {
+	var element types.Type
+	if a.ArrayType != nil {
+		element = a.ArrayType.ElementType
+	}
+	var initialize func() Value
+	if nested, ok := types.GetUnderlyingType(element).(*types.ArrayType); ok {
+		initialize = func() Value { return e.createArrayZeroValue(nested, ctx) }
+	} else if eager {
+		initialize = func() Value { return e.GetDefaultValue(element, ctx) }
+	}
+	a.Resize(length, initialize)
 }
 
 // ArrayCopy creates a deep copy of an array value.

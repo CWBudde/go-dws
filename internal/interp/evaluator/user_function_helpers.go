@@ -154,7 +154,7 @@ func (e *Evaluator) InitializeResultVariable(
 	}
 
 	// Define Result in the function's environment
-	env.Define("Result", resultValue)
+	env.Define("Result", e.retainValueForBinding(resultValue, ctx))
 
 	// Create function name alias if callback provided
 	// In DWScript, assigning to either Result or the function name sets the return value
@@ -172,16 +172,12 @@ type CleanupInterfaceReferencesFunc func(env *runtime.Environment)
 // TryImplicitConversionReturnFunc is a callback type for implicit return type conversion.
 type TryImplicitConversionReturnFunc func(returnValue Value, expectedReturnType ast.TypeExpression) (Value, bool)
 
-// IncrementInterfaceRefCountFunc is a callback type for incrementing interface reference counts.
-type IncrementInterfaceRefCountFunc func(returnValue Value)
-
 // UserFunctionCallbacks holds all callback functions needed for user function execution.
 type UserFunctionCallbacks struct {
 	ImplicitConversion   ImplicitConversionFunc
 	DefaultValueGetter   DefaultValueFunc
 	FunctionNameAlias    FunctionNameAliasFunc
 	ReturnValueConverter TryImplicitConversionReturnFunc
-	InterfaceRefCounter  IncrementInterfaceRefCountFunc
 	InterfaceCleanup     CleanupInterfaceReferencesFunc
 }
 
@@ -221,11 +217,6 @@ func (e *Evaluator) defaultUserFunctionCallbacks(ctx *ExecutionContext) *UserFun
 		},
 		ReturnValueConverter: func(returnValue Value, expectedReturnType ast.TypeExpression) (Value, bool) {
 			return e.TryImplicitConversionFromAnnotation(returnValue, expectedReturnType, ctx)
-		},
-		InterfaceRefCounter: func(returnValue Value) {
-			if intfInst, ok := returnValue.(*runtime.InterfaceInstance); ok && intfInst.Object != nil && e.engineState.RefCountManager != nil {
-				e.engineState.RefCountManager.IncrementRef(intfInst.Object)
-			}
 		},
 		InterfaceCleanup: func(env *runtime.Environment) {
 			e.cleanupInterfaceReferences(env)
@@ -454,12 +445,6 @@ func (e *Evaluator) ExecuteUserFunction(
 			}
 		}
 
-		// Result owns the object or interface through local cleanup.
-		switch returnValue.(type) {
-		case *runtime.ObjectInstance, *runtime.InterfaceInstance:
-		default:
-			returnValue = e.retainValueForBinding(returnValue, funcCtx)
-		}
 	} else {
 		// Procedure - no return value
 		returnValue = &runtime.NilValue{}
@@ -484,14 +469,10 @@ func (e *Evaluator) ExecuteUserFunction(
 		callbacks.InterfaceCleanup(funcEnv)
 	}
 
-	if obj, ok := returnValue.(*runtime.ObjectInstance); ok && ctx.RefCountManager() != nil {
-		// A call used as the entire instruction discards its result.
-		if stmt, ok := ctx.CurrentStatement().(*ast.ExpressionStatement); ok && stmt.Expression == ctx.CurrentNode() {
-			ctx.RefCountManager().ReleaseObject(obj)
-		} else {
-			ctx.RefCountManager().TransferObjectResult(obj)
-		}
-	}
+	// Result supplied the reference. The caller's statement owns it while
+	// evaluating the rest of the expression, even if a later argument
+	// clears the last named owner. A discarded result also reaches cleanup.
+	adoptCallResult(ctx, returnValue)
 
 	// Clear return type context
 	funcCtx.ClearCurrentFunctionReturnType()

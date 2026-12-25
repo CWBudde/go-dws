@@ -267,8 +267,8 @@ func (e *Evaluator) executeRecordPropertyWrite(record Value, propInfo *types.Rec
 }
 
 // executeRecordExpressionWrite executes an expression-based record property setter.
-// The write statement runs with Self and the record's fields bound (and synced back
-// afterward, since records are value types) and the implicit `Value` variable set.
+// The write statement sees Self, live field references and the implicit
+// Value parameter, which can hide a field of the same name.
 func (e *Evaluator) executeRecordExpressionWrite(recVal *runtime.RecordValue, propInfo *types.RecordPropertyInfo, value Value, node ast.Node, ctx *ExecutionContext) Value {
 	stmt, ok := propInfo.WriteExpr.(ast.Statement)
 	if !ok {
@@ -336,7 +336,7 @@ func (e *Evaluator) writeRecordTypePropertyValue(recVal *runtime.RecordValue, fi
 	if _, found := recordType.ClassVars[key]; !found {
 		return false
 	}
-	recordType.ClassVars[key] = value
+	e.storeStaticField(recordType.ClassVars, key, value)
 	return true
 }
 

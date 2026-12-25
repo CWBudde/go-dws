@@ -690,10 +690,10 @@ introduces a flag enumeration.
 - Methods (functions, procedures)
 - Constructors: `constructor Create;`
 - Destructors: `destructor Destroy; override;`
-- A discarded object result releases its reference at the call. A variable
-  holding the same object keeps it alive. Program variables release their
-  references in reverse declaration order after unit finalization. An
-  explicit `Free` prevents a second destructor call during cleanup.
+- A discarded object result releases its reference at the end of the
+  statement. Variables, fields, array elements and bound method pointers
+  can keep the object alive. See [interface lifetimes](interfaces-guide.md#interface-variables-and-lifetime)
+  for cleanup order, finalization limits and an executable example.
 - Virtual methods: `procedure Foo; virtual;`
 - Abstract methods: `procedure Bar; virtual; abstract;`
   A bare `abstract` in an ordinary class reports a declaration error and

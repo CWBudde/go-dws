@@ -709,6 +709,9 @@ func (e *Evaluator) callClassConstructor(classMeta ClassMetaValue, methodName st
 		return e.newError(node, "constructor failed: %v", err)
 	}
 
+	if ctx.Exception() != nil {
+		return e.nilValue()
+	}
 	return obj
 }
 
@@ -883,7 +886,7 @@ func (e *Evaluator) dispatchObjectMethod(obj Value, methodName string, args []Va
 		if len(args) != 0 {
 			return e.newError(node, "Free takes no arguments")
 		}
-		return e.runObjectDestructor(objInst, classInfo.LookupMethod("Destroy"), node, ctx)
+		return e.runObjectDestructor(objInst, classInfo.LookupMethod("Destroy"), node, ctx, true)
 	}
 
 	// A non-virtual method hidden by a same-named one in a descendant binds to
@@ -907,7 +910,7 @@ func (e *Evaluator) dispatchObjectMethod(obj Value, methodName string, args []Va
 	method := classInfo.LookupMethod(methodName)
 	if method != nil {
 		if method.IsDestructor {
-			return e.runObjectDestructor(objInst, method, node, ctx)
+			return e.runObjectDestructor(objInst, method, node, ctx, true)
 		}
 		return e.executeObjectMethodDirect(obj, method, args, node, ctx)
 	}
@@ -925,19 +928,34 @@ func (e *Evaluator) dispatchObjectMethod(obj Value, methodName string, args []Va
 	return e.newError(node, "method '%s' not found in class '%s'", methodName, classInfo.GetName())
 }
 
+// RunAutomaticDestructor executes last-release cleanup as an ordinary method.
+// This gives the body its lexical unit, inherited method and owned local scope.
+// Exit in the destructor must not consume a caller's pending control flow.
+func (e *Evaluator) RunAutomaticDestructor(obj *runtime.ObjectInstance, ctx *ExecutionContext) {
+	if obj == nil || obj.Destroyed || obj.DestroyCallDepth > 0 {
+		return
+	}
+	flow := ctx.ControlFlow()
+	pending := flow.Kind()
+	flow.Clear()
+	defer flow.Restore(pending)
+
+	var method *runtime.MethodMetadata
+	if obj.Class != nil {
+		method = obj.Class.LookupMethod("Destroy")
+	}
+	result := e.runObjectDestructor(obj, method, nil, ctx, false)
+	if isError(result) && ctx.Exception() == nil {
+		ctx.SetException(e.createException("Exception", result.String(), nil, ctx))
+	}
+}
+
 // runObjectDestructor executes an object's destructor and marks the object as destroyed.
-func (e *Evaluator) runObjectDestructor(obj *runtime.ObjectInstance, destructor *runtime.MethodMetadata, node ast.Node, ctx *ExecutionContext) Value {
+func (e *Evaluator) runObjectDestructor(obj *runtime.ObjectInstance, destructor *runtime.MethodMetadata, node ast.Node, ctx *ExecutionContext, explicit bool) Value {
 	if obj == nil {
 		return e.nilValue()
 	}
 	if obj.Destroyed {
-		return e.nilValue()
-	}
-
-	if destructor == nil {
-		obj.Destroyed = true
-		obj.ExplicitlyFreed = true
-		obj.RefCount = 0
 		return e.nilValue()
 	}
 
@@ -946,10 +964,15 @@ func (e *Evaluator) runObjectDestructor(obj *runtime.ObjectInstance, destructor 
 		obj.DestroyCallDepth--
 		if obj.DestroyCallDepth == 0 {
 			obj.Destroyed = true
-			obj.ExplicitlyFreed = true
+			obj.ExplicitlyFreed = obj.ExplicitlyFreed || explicit
 			obj.RefCount = 0
+			obj.ReleaseFields()
 		}
 	}()
+
+	if destructor == nil {
+		return e.nilValue()
+	}
 
 	return e.executeObjectMethodDirect(obj, destructor, nil, node, ctx)
 }

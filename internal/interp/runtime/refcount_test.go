@@ -230,10 +230,9 @@ func Test_DecrementRef_ObjectInstance_WithDestructor(t *testing.T) {
 	destructorCalled := false
 	var destructedObj *ObjectInstance
 
-	mgr.SetDestructorCallback(func(o *ObjectInstance) error {
+	mgr.SetDestructorCallback(func(o *ObjectInstance) {
 		destructorCalled = true
 		destructedObj = o
-		return nil
 	})
 
 	mgr.DecrementRef(obj)
@@ -264,9 +263,8 @@ func Test_DecrementRef_ObjectInstance_AlreadyDestroyed(t *testing.T) {
 
 	destructorCalled := false
 
-	mgr.SetDestructorCallback(func(o *ObjectInstance) error {
+	mgr.SetDestructorCallback(func(_ *ObjectInstance) {
 		destructorCalled = true
-		return nil
 	})
 
 	result := mgr.DecrementRef(obj)
@@ -420,10 +418,9 @@ func Test_SetDestructorCallback(t *testing.T) {
 	callCount := 0
 	var lastObj *ObjectInstance
 
-	mgr.SetDestructorCallback(func(obj *ObjectInstance) error {
+	mgr.SetDestructorCallback(func(obj *ObjectInstance) {
 		callCount++
 		lastObj = obj
-		return nil
 	})
 
 	obj := &ObjectInstance{
@@ -450,14 +447,12 @@ func Test_SetDestructorCallback_ReplaceCallback(t *testing.T) {
 	firstCallCount := 0
 	secondCallCount := 0
 
-	mgr.SetDestructorCallback(func(obj *ObjectInstance) error {
+	mgr.SetDestructorCallback(func(_ *ObjectInstance) {
 		firstCallCount++
-		return nil
 	})
 
-	mgr.SetDestructorCallback(func(obj *ObjectInstance) error {
+	mgr.SetDestructorCallback(func(_ *ObjectInstance) {
 		secondCallCount++
-		return nil
 	})
 
 	obj := &ObjectInstance{
@@ -502,9 +497,8 @@ func Test_RefCount_IncrementDecrement_Balance(t *testing.T) {
 	}
 
 	destructorCalled := false
-	mgr.SetDestructorCallback(func(obj *ObjectInstance) error {
+	mgr.SetDestructorCallback(func(_ *ObjectInstance) {
 		destructorCalled = true
-		return nil
 	})
 
 	mgr.DecrementRef(obj) // y := nil
@@ -529,9 +523,8 @@ func Test_RefCount_SameInstanceAssignment(t *testing.T) {
 	}
 
 	destructorCalled := false
-	mgr.SetDestructorCallback(func(obj *ObjectInstance) error {
+	mgr.SetDestructorCallback(func(_ *ObjectInstance) {
 		destructorCalled = true
-		return nil
 	})
 
 	// Simulate: obj := obj (should not change ref count or call destructor)
@@ -585,9 +578,8 @@ func Test_RefCount_InterfaceToInterface(t *testing.T) {
 
 	// Release second interface (should reach 0)
 	destructorCalled := false
-	mgr.SetDestructorCallback(func(obj *ObjectInstance) error {
+	mgr.SetDestructorCallback(func(_ *ObjectInstance) {
 		destructorCalled = true
-		return nil
 	})
 
 	mgr.ReleaseInterface(intf2)
@@ -652,11 +644,10 @@ func Test_RefCount_ConcurrentLastRelease(t *testing.T) {
 
 		callCount := 0
 		var mu sync.Mutex
-		mgr.SetDestructorCallback(func(_ *ObjectInstance) error {
+		mgr.SetDestructorCallback(func(_ *ObjectInstance) {
 			mu.Lock()
 			callCount++
 			mu.Unlock()
-			return nil
 		})
 
 		obj := &ObjectInstance{
@@ -688,11 +679,10 @@ func Test_RefCount_DestructorCallback_Concurrency(t *testing.T) {
 	callCount := 0
 	var mu sync.Mutex
 
-	mgr.SetDestructorCallback(func(obj *ObjectInstance) error {
+	mgr.SetDestructorCallback(func(_ *ObjectInstance) {
 		mu.Lock()
 		callCount++
 		mu.Unlock()
-		return nil
 	})
 
 	const objects = 100
