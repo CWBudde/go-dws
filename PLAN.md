@@ -481,7 +481,7 @@ Compare remaining failures to the [10.14 results](docs/history/progress-log-2026
   (2026-12-25, [#543](https://github.com/CWBudde/go-dws/pull/543)) — `TestSubstringBounds` checks the [string functions](docs/guide/builtins.md#substring-bounds)
   on 386 and amd64. Both affected fixtures pass again.
 - [x] 10.17 **P1 · Preserve wide loop operands and membership.**
-  (2026-12-25) — [Loop bounds and set membership](docs/guide/control-flow.md#integer-bounds-and-steps)
+  (2026-12-25, [#544](https://github.com/CWBudde/go-dws/pull/544)) — [Loop bounds and set membership](docs/guide/control-flow.md#integer-bounds-and-steps)
   pass at both Integer limits on Linux 386 and amd64.
 - [ ] 10.18 **P1 · Preserve flag enum ordinals on 386.** In
   `SimpleScripts/enum_flags1` the flag value 4294967296 prints as zero.
