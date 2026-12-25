@@ -1032,16 +1032,6 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 	return result
 }
 
-// caseLabelMatches promotes mixed numeric operands as for equality.
-// Keep exact integer comparisons and reference identity for other labels.
-func caseLabelMatches(selector, label Value) bool {
-	left, right := runtime.KindOf(selector), runtime.KindOf(label)
-	if left != right && isNumericKind(left) && isNumericKind(right) {
-		return variantComparisonFloat(selector) == variantComparisonFloat(label)
-	}
-	return ValuesEqual(selector, label)
-}
-
 // VisitCaseStatement evaluates a case statement (switch).
 func (e *Evaluator) VisitCaseStatement(node *ast.CaseStatement, ctx *ExecutionContext) Value {
 	// Evaluate the case expression
@@ -1080,7 +1070,7 @@ func (e *Evaluator) VisitCaseStatement(node *ast.CaseStatement, ctx *ExecutionCo
 				}
 
 				// Check if values match
-				if caseLabelMatches(caseValue, branchValue) {
+				if runtime.ValuesEqual(caseValue, branchValue) {
 					// Execute this branch's statement
 					return e.Eval(branch.Statement, ctx)
 				}
