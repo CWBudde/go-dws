@@ -244,14 +244,20 @@ func checkUnitSource(unit *Unit, p *parser.Parser, forAnalysis bool) error {
 		return fmt.Errorf("include errors in unit '%s': %v", name, errs)
 	}
 
-	// Preserve fatal directive messages even when {$FATAL} truncates the unit
-	// and the parser consequently reports missing sections. Malformed string and
-	// char constants share this channel but are not directives: they carry a
-	// source position the front end renders like any other constant diagnostic,
-	// so they are left to unit.DirectiveDiagnostics instead of being wrapped in
-	// a positionless load failure here.
+	// Preserve fatal directives even if truncation also caused parser errors.
+	// Malformed literals share this channel. Keep their source positions for
+	// strict loads and let the frontend render them during analysis.
 	for _, diagnostic := range p.LexerDirectiveDiagnostics() {
-		if diagnostic.Severity != lexer.SeverityError || diagnostic.Constant {
+		if diagnostic.Severity != lexer.SeverityError {
+			continue
+		}
+		if diagnostic.Constant {
+			// A strict loader has no later analysis pass to reject this source.
+			err := fmt.Errorf("%s:%d:%d: %s", unit.FilePath, diagnostic.Pos.Line, diagnostic.Pos.Column, diagnostic.Message)
+			if !forAnalysis {
+				return err
+			}
+			unit.RecoveryError = err
 			continue
 		}
 		err := fmt.Errorf("compiler directive error in unit %q: %s", name, diagnostic.Error())
@@ -278,6 +284,17 @@ func checkUnitSource(unit *Unit, p *parser.Parser, forAnalysis bool) error {
 	}
 
 	return nil
+}
+
+// NameMismatch identifies an import whose file declares a different unit.
+// Its declared name cannot be used to address the registered dependency.
+type NameMismatch struct {
+	Unit      *Unit
+	Requested string
+}
+
+func (e *NameMismatch) Error() string {
+	return fmt.Sprintf("unit %q does not match requested unit %q", e.Unit.Name, e.Requested)
 }
 
 // MissingImport identifies an unresolved reference in a program or unit.
@@ -311,7 +328,10 @@ func (r *UnitRegistry) loadImports(imports []*ast.Identifier, paths []string, ow
 		if owner != nil && r.loading[ident.Normalize(ref.Value)] {
 			continue
 		}
-		_, err := r.loadUnit(ref.Value, paths, forAnalysis)
+		unit, err := r.loadUnit(ref.Value, paths, forAnalysis)
+		if err == nil && !ident.Equal(unit.Name, ref.Value) {
+			return &NameMismatch{Unit: unit, Requested: ref.Value}
+		}
 		var nested MissingImports
 		switch {
 		case err == nil:

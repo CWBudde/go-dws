@@ -36,8 +36,15 @@ func (a *Analyzer) resolveTypeExpression(typeExpr ast.TypeExpression) (resolvedT
 		return nil, nil
 	}
 
-	if annotation, ok := typeExpr.(*ast.TypeAnnotation); ok && annotation.InlineType != nil {
-		return a.resolveTypeExpression(annotation.InlineType)
+	if annotation, ok := typeExpr.(*ast.TypeAnnotation); ok {
+		if annotation.InlineType != nil {
+			return a.resolveTypeExpression(annotation.InlineType)
+		}
+		if annotation.UnitBound {
+			if bound := a.semanticInfo.GetResolvedType(annotation); bound != nil {
+				return bound, nil
+			}
+		}
 	}
 	if annotation, ok := typeExpr.(*ast.ArrayTypeAnnotation); ok {
 		return a.resolveTypeExpression(&ast.ArrayTypeNode{
