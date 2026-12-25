@@ -155,7 +155,7 @@ func (e *Evaluator) executeFieldBackedPropertyWrite(obj Value, _ ObjectValue, pI
 
 	// Try to set the field via ObjectFieldSetter interface
 	if setter, ok := obj.(ObjectFieldSetter); ok {
-		setter.SetField(fieldName, value)
+		setter.SetField(fieldName, cloneIfCopyable(value))
 		return value
 	}
 
@@ -245,6 +245,11 @@ func (e *Evaluator) executeRecordPropertyWrite(record Value, propInfo *types.Rec
 		return e.newError(node, "cannot write property to non-record value")
 	}
 
+	value = e.coerceTypedStorageValue(value, propInfo.Type, ctx)
+	if statementStopped(value, ctx) {
+		return value
+	}
+
 	// Expression-based write: execute the assignment statement with Self, fields,
 	// and the implicit `Value` bound.
 	if propInfo.WriteKind == types.PropAccessExpression && propInfo.WriteExpr != nil {
@@ -313,7 +318,7 @@ func (e *Evaluator) executeRecordFieldBackedPropertyWrite(recVal *runtime.Record
 	}
 
 	// Use RecordFieldSetter interface to set the field
-	if !recVal.SetRecordField(fieldName, value) {
+	if !recVal.SetRecordField(fieldName, cloneIfCopyable(value)) {
 		return e.newError(node, "field '%s' not found in record '%s'", fieldName, recVal.GetRecordTypeName())
 	}
 

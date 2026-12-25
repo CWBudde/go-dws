@@ -496,7 +496,7 @@ func (e *Evaluator) prepareByRefArgument(arg ast.Expression, ctx *ExecutionConte
 		return newAssignedReference(address.String(), pointer, nil), nil
 	}
 	if slot, ok := e.variableSlot(arg, ctx); ok {
-		return slot.reference()
+		return e.variableReference(slot, ctx)
 	}
 
 	// Array element by reference: bind to (array, index) so later resizes of
@@ -600,8 +600,8 @@ func arrayElementPhysicalIndex(arr *runtime.ArrayValue, index int) (int, error) 
 }
 
 // prepareArrayElementReference binds a var parameter to an array element as a
-// live (array, index) reference. Reads and writes re-check bounds at access
-// time, so resizes of the underlying dynamic array are observed (DWScript
+// live (array, index) or (map, key) reference. Arrays re-check bounds on
+// every access, so resizes of the underlying array are observed (DWScript
 // raises "Upper/Lower bound exceeded!" on stale accesses). Returns
 // handled=false when the argument is not a plain array element (e.g. string
 // index or default property), letting the generic lvalue path take over.
@@ -624,17 +624,27 @@ func (e *Evaluator) prepareArrayElementReference(idxExpr *ast.IndexExpression, c
 	if err := argumentEvaluationError(arrRaw, ctx); err != nil {
 		return nil, true, err
 	}
-	arr, ok := arrRaw.(*runtime.ArrayValue)
-	if !ok {
+	container := unwrapVariant(arrRaw)
+	arr, array := container.(*runtime.ArrayValue)
+	assoc, associative := container.(*runtime.AssociativeArrayValue)
+	if !array && !associative {
 		return nil, false, nil
 	}
-	if arr.ArrayType == nil {
+	if array && arr.ArrayType == nil {
 		return nil, true, fmt.Errorf("array has no type information")
 	}
 
-	idxVal := e.evalIndexOperand(arr, idxExpr.Index, ctx)
+	idxVal := e.evalIndexOperand(container, idxExpr.Index, ctx)
 	if err := argumentEvaluationError(idxVal, ctx); err != nil {
 		return nil, true, err
+	}
+	if associative {
+		key, errVal := e.coerceAssociativeKey(assoc, idxVal, ctx)
+		if errVal != nil {
+			return nil, true, argumentEvaluationError(errVal, ctx)
+		}
+		ref, err := e.bindAssociativeReference(assoc, key, idxExpr, ctx)
+		return ref, true, err
 	}
 	index, ok := e.ExtractIndexWithVariantCast(idxVal, ctx)
 	if !ok {

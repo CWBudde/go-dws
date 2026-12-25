@@ -2602,6 +2602,27 @@ probe calls per execution. An extended run checked 3,932,160 paths on
 12,288 generated graphs. Flat lists of 20,000 exit guards, shared hits
 and case arms stayed shallow after moving large arms below the branch.
 
+## 2026-12-25 — Variant ownership (PLAN 5.15)
+
+Clearing an interface used to destroy its object while a Variant still
+held it. In a routine that kept the Variant until an exception, the CLI
+printed `drop` before `held`. It now prints `held`, `drop`, `caught`, `end`
+in that order. Boxing borrows a value. Owning storage retains the payload
+and releases it on replacement, clear or scope exit.
+
+The evaluator checks boxed interface conversions before changing a
+destination. The tests use an unrelated class declaring a matching method
+to verify that a failed cast preserves the earlier value. They also cover
+shared map entries, implicit and static fields, calls through multiple
+aliases, cycles and exceptional cleanup. Earlier operands keep snapshots
+of inline values when an index, receiver or later argument changes the
+source. Record defaults run once per declared variable.
+
+The [Variant guide](../guide/variant.md#holding-an-interface-in-a-variant)
+shows the last release. Embedding tests execute each script twice with
+type checking enabled and twice with it disabled. The generic implicit
+operator fixture still takes precedence over default boxing.
+
 ## 2026-12-25 — Exceptional reference cleanup (PLAN 5.14)
 
 A local assigned an interface lost its destructor when the routine

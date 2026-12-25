@@ -17,6 +17,24 @@ func (v *VariantValue) Type() string {
 	return "VARIANT"
 }
 
+// Copy gives inline values inside a Variant their own storage. References,
+// including dynamic arrays, keep the same identity across copies.
+func (v *VariantValue) Copy() Value {
+	if v == nil {
+		return v
+	}
+	switch payload := v.Value.(type) {
+	case *RecordValue:
+	case *ArrayValue:
+		if payload.ArrayType == nil || !payload.ArrayType.IsStatic() {
+			return v
+		}
+	default:
+		return v
+	}
+	return &VariantValue{Value: CopyValue(v.Value), ActualType: v.ActualType}
+}
+
 // String returns the string representation of the wrapped value.
 func (v *VariantValue) String() string {
 	if v.Value == nil {

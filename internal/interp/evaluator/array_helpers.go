@@ -339,6 +339,17 @@ func (e *Evaluator) evalArrayLiteralWithExpectedType(node *ast.ArrayLiteralExpre
 	return e.evalArrayLiteralWithType(node, expected, ctx)
 }
 
+// The parser may represent a bracket literal as a set. An array destination
+// supplies the element type even when semantic checking was disabled.
+func (e *Evaluator) evalArrayFromBrackets(node *ast.SetLiteral, typ *types.ArrayType, ctx *ExecutionContext) Value {
+	literal := &ast.ArrayLiteralExpression{
+		BaseNode:         node.BaseNode,
+		Elements:         node.Elements,
+		ElementPositions: node.ElementPositions,
+	}
+	return e.evalArrayLiteralWithType(literal, typ, ctx)
+}
+
 // evalArrayLiteralWithType evaluates array literal with known type (when semanticInfo unavailable).
 func (e *Evaluator) evalArrayLiteralWithType(node *ast.ArrayLiteralExpression, arrayType *types.ArrayType, ctx *ExecutionContext) Value {
 	elements, elementTypes, failure := e.evaluateArrayElements(node, arrayType, ctx)
@@ -422,11 +433,7 @@ func (e *Evaluator) coerceElementsToType(arrayType *types.ArrayType, values []Va
 		}
 		// Literal slots hold snapshots of records and static arrays. An
 		// assignment through the source must not release the slot's fields.
-		switch coercedVal.(type) {
-		case *runtime.ArrayValue, *runtime.RecordValue:
-			coercedVal = runtime.CopyValue(coercedVal)
-		}
-		coerced[idx] = coercedVal
+		coerced[idx] = runtime.CopyValue(coercedVal)
 	}
 
 	return coerced, nil
@@ -434,15 +441,13 @@ func (e *Evaluator) coerceElementsToType(arrayType *types.ArrayType, values []Va
 
 // coerceSingleElement coerces a single array element to the target type.
 func (e *Evaluator) coerceSingleElement(val Value, valueTypes []types.Type, idx int, targetType types.Type, node *ast.ArrayLiteralExpression, ctx *ExecutionContext) (Value, Value) {
-	// Handle Variant target type (accepts any value)
-	if targetType.Equals(types.VARIANT) {
-		return runtime.BoxVariant(val), nil
-	}
-
-	// Construct the same borrowed interface view as an indexed write. The
-	// array acquires its references when its first binding is installed.
-	if _, ok := targetType.(*types.InterfaceType); ok {
-		if converted, ok := e.TryImplicitConversion(val, targetType, ctx); ok {
+	// Use the same implicit operators and borrowed views as indexed writes.
+	if _, iface := targetType.(*types.InterfaceType); iface || targetType.Equals(types.VARIANT) {
+		converted := e.coerceTypedStorageValue(val, targetType, ctx)
+		if statementStopped(converted, ctx) {
+			return nil, converted
+		}
+		if !iface || converted != val {
 			return converted, nil
 		}
 	}

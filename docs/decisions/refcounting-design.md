@@ -6,7 +6,7 @@
 
 ---
 
-## Current evaluator contract (PLAN 5.13 and 5.14)
+## Current evaluator contract (PLAN 5.13–5.15)
 
 The original proposal below predates the evaluator migration. The current
 implementation uses [runtime storage ownership](../../internal/interp/runtime/aggregate_ownership.go)
@@ -14,6 +14,12 @@ and [statement temporaries](../../internal/interp/runtime/temporaries.go).
 
 - Creating an interface view borrows the implementing object. A binding
   retains its own reference. A writable alias points to the original slot.
+- A Variant box borrows its payload. Each stored copy owns the storage
+  reachable through that payload, including a bound method's receiver.
+  `VariantValue.Copy` snapshots records and fixed arrays while preserving
+  shared dynamic arrays. A write through a `var` alias delegates to the
+  original storage setter. Lookup evaluates the receiver and key once.
+  Failed dynamic interface casts leave the old owner in place.
 - Retain the incoming reference before displacing the old one. A destructor
   may read or replace the same slot. A variable assignment takes precedence
   over a write made by the old value's destructor, as required by

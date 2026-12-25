@@ -154,11 +154,7 @@ func (r *RecordValue) SetRecordField(name string, value Value) bool {
 	for fieldName := range r.Fields {
 		if ident.Equal(fieldName, name) {
 			old := r.Fields[fieldName]
-			if iface, ok := old.(*InterfaceInstance); ok {
-				if view, ok := InterfaceView(iface.Interface, value); ok {
-					value = view
-				}
-			}
+			value = StorageView(old, value)
 			r.owners.retainElement(value)
 			r.Fields[fieldName] = value
 			r.owners.releaseElement(old)

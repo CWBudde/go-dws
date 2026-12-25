@@ -6,11 +6,7 @@ import "github.com/cwbudde/go-dws/internal/interp/runtime"
 // A destructor can inspect or reassign this same class or record variable.
 func (e *Evaluator) storeStaticField(fields map[string]Value, key string, value Value) {
 	old := fields[key]
-	if iface, ok := old.(*runtime.InterfaceInstance); ok {
-		if view, ok := runtime.InterfaceView(iface.Interface, value); ok {
-			value = view
-		}
-	}
+	value = runtime.StorageView(old, value)
 	value = runtime.CopyValue(value)
 	if e.engineState == nil || e.engineState.RefCountManager == nil {
 		fields[key] = value

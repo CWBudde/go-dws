@@ -548,6 +548,10 @@ func (e *Evaluator) VisitRecordLiteralExpression(node *ast.RecordLiteralExpressi
 			return fieldValue
 		}
 
+		fieldValue = e.coerceTypedStorageValue(fieldValue, expectedFieldType, ctx)
+		if statementStopped(fieldValue, ctx) {
+			return fieldValue
+		}
 		// Store the field value (case-insensitive)
 		fieldValues[fieldName] = captureOperand(fieldValue, true, ctx)
 	}
@@ -569,11 +573,10 @@ func (e *Evaluator) VisitRecordLiteralExpression(node *ast.RecordLiteralExpressi
 			if fieldDecl, hasDecl := fieldDecls[fieldNameNorm]; hasDecl && fieldDecl.InitValue != nil {
 				// Evaluate the field initializer AST expression directly
 				fieldValue := e.Eval(fieldDecl.InitValue, ctx)
-				if isError(fieldValue) {
-					// Return error value (constructor will propagate it)
+				if statementStopped(fieldValue, ctx) {
 					return fieldValue
 				}
-				return fieldValue
+				return cloneIfCopyable(e.coerceTypedStorageValue(fieldValue, fieldType, ctx))
 			}
 		}
 
