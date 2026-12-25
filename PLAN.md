@@ -179,11 +179,16 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
   results from `finally`, typed handlers and `except ... else`. A variable-zero division in
   each must reach an outer handler. A new cleanup exception supersedes the pending exception,
   normal cleanup preserves it, and bare re-raise restores the correct exception object.
-- [ ] 5.6 **P1 · Consolidate statement outcomes.** After 5.4–5.5, document how returned errors,
-  pending exceptions, break, continue, exit and ordinary values interact. Share the checks
-  across blocks, counted loops, `for-in`, `while`, `repeat` and routine exits. Table-test each
-  signal crossing a nested `try/finally`, checking that cleanup runs once and no subsequent
-  statement executes after a terminal outcome. Keep Go error conversion at the engine boundary.
+- [x] 5.6 **P1 · Consolidate statement outcomes.**
+  (2026-12-25) — Shared checks stop blocks, loops and calls on failure.
+  `TestStatementOutcomes` covers six outcomes through nested cleanup in five loop forms.
+  The [control-flow guide](docs/guide/control-flow.md#statement-outcomes) describes
+  when the caller resumes and how failures interact with pending transfers.
+- [ ] 5.10 **P1 · Preserve class variable writes before a runtime failure.** Review of
+  5.6 found that a class property getter that assigns `counter := 1` before an explicit
+  `raise` leaves 1 visible to an outer handler, but a variable-zero division instead
+  leaves 0. Check class and record getters, static methods, successful calls and both
+  failure paths. Share write-back rules without replacing the original exception.
 
 ### Bounds and data representation
 
