@@ -312,7 +312,7 @@ corresponding preservation tests pass.
   the reparsed expressions, execution and second formatting in every style.
   CLI tests cover previews, trivia, recursive writes and rejected files.
 
-### CLI compilation paths
+### CLI compilation paths — ✅ DONE (2026-12-25)
 
 - [x] 7.12 **P1 · Reject fatal diagnostics before bytecode emission.**
   (2026-12-25, [#527](https://github.com/CWBudde/go-dws/pull/527)) — `TestCompileFatalDiagnostics` checks matching locations
@@ -326,11 +326,11 @@ corresponding preservation tests pass.
   (2026-12-25, [#529](https://github.com/CWBudde/go-dws/pull/529)) — `TestBytecodeUnsafeRoutineCalls` checks that unsupported
   routine calls fail before any output or artifact write. Explicit
   top-level calls, builtins and shadowing retain their existing behavior.
-- [ ] 7.14 **P2 · Document compilation modes.** Compare public Compile, Parse, native run,
-  compile-only, formatter parsing, bytecode compile and precompiled execution. Record which
-  stages each runs, including defines, includes, units, hints and type checking. Add parity
-  tests in `cmd/dwscript/cmd/run_pipeline_test.go` for shared stages and explicit tests for
-  deliberate differences such as partial AST recovery and loading an existing artifact.
+- [x] 7.14 **P2 · Document compilation modes.**
+  (2026-12-25, [#530](https://github.com/CWBudde/go-dws/pull/530)) — [Compilation modes](docs/guide/error-messages.md#choosing-a-compilation-mode)
+  compares the Go API and CLI. `TestCompilationModes` covers shared
+  diagnostics, partial ASTs, conditional includes, unit initialization,
+  hints and loading a saved program after its source changes.
 
 Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./pkg/ast ./pkg/printer ./cmd/dwscript ./cmd/dwscript/cmd ./internal/bytecode`.
 

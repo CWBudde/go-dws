@@ -1356,6 +1356,52 @@ See `testdata/error_messages/README.md` for details.
 
 ## Command-Line Interface
 
+### Choosing a compilation mode
+
+Use `run --compile-only` to check a script without executing it. Use
+`Engine.Parse` when you need an AST even if the script has errors.
+For example, after `PrintLn(1); {$FATAL 'stop'}`, Parse returns the first
+statement and an error. Compile returns a nil program. The formatter
+refuses to print the truncated script.
+
+| Entry point | Main source and file includes | Units and type checks | Hints and result on success |
+|---|---|---|---|
+| Go `Engine.Parse` | String, no file includes | Parses `uses` without loading units or checking types | AST only |
+| Go `Engine.Compile` | String, no file includes | Checks units and registered host signatures. Set paths with `WithUnitSearchPaths` | Pedantic analysis, no hint list on success. Returns a reusable program for `Engine.Run` |
+| `run` | File or `-e`, accepts `--define` and `--include-dir` | Checks units and types | `--hints` defaults to `off`. Executes on the AST interpreter |
+| `run --compile-only` | Same as `run` with an anonymous main source. Diagnostics omit the main filename and `{$I %MAINFILE%}` expands to an empty string | Same as `run` | Prints all diagnostics at the selected hint level in plain format. Stops before execution |
+| `fmt` | Scans raw tokens and parses active source without expanding file includes | No unit loading or type checks | No hint report. Prints or writes formatted source |
+| `compile` | File, includes relative to the script, no extra defines | Checks units and types, then assembles units for bytecode | No hint report. Writes a `.dwc` file without executing it |
+| `run --bytecode` | Same as `run` | Same as `run`, then assembles units for bytecode | Same hints as `run`. Executes on the experimental VM |
+| `run file.dwc` | Loads saved bytecode directly | No source parsing, unit lookup or type checks | No compiler hints. Executes on the VM even if the source changed |
+
+All source modes predefine `DWSCRIPT`. Only source-based `run` modes
+accept additional symbols via repeated `--define`. File inputs to `run`
+resolve includes from the script directory unless you set `--include-dir`.
+Inline `run -e` needs that flag to expand file includes. Without a resolver,
+ordinary file includes contribute no statements. The formatter preserves
+their directives and rejects expression includes such as `{$I %LINE%}`.
+Before writing, it compares tokens and reparses the output.
+
+Use `-I` (`--include`) for **unit search paths** in `run` and `compile`.
+The CLI searches those directories in order, then the default paths.
+Without `-I`, a script file's directory comes first. Imported units
+resolve their own file includes relative to the unit file.
+
+Source compilation specializes generics before type checking. You can
+skip semantic checks with Go's `WithTypeCheck(false)`, `run --type-check=false`
+or `compile --skip-type-check`. Parsing and specialization still run.
+Go's `WithCompileMode(dwscript.CompileModeBytecode)` requests in-memory
+bytecode. In this mode `Engine.Compile` returns an error for any program
+with a `uses` clause, because only the CLI commands assemble imported
+units for bytecode.
+
+The CLI rejects `--compile-only` and `--test-envelope` with either
+`--bytecode` or a precompiled file. `run` recognizes precompiled files by
+the `.dwc` extension, so keep it when you choose a name with `compile -o`.
+`compile` has no `--diagnostics`, `--hints` or `--include-dir` flag and
+reports source errors in the pretty format.
+
 ### Error Display
 
 The experimental `dwscript compile` command uses the same frontend as
