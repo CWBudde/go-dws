@@ -210,11 +210,12 @@ func (e *Evaluator) executeClassPropertyMethod(
 	}
 
 	result := e.Eval(method.Body, ctx)
-	if isError(result) {
-		return result
+	if !isError(result) {
+		e.syncClassVarsFromEnv(classInfo, ctx.Env())
 	}
-
-	e.syncClassVarsFromEnv(classInfo, ctx.Env())
+	if failure := finishRoutine(result, ctx, ctx); failure != nil {
+		return failure
+	}
 
 	if method.ReturnType != nil {
 		returnValue := e.extractReturnValue(method.Name.Value, ctx)

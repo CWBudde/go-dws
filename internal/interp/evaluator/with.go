@@ -16,10 +16,7 @@ func (e *Evaluator) VisitWithStatement(node *ast.WithStatement, ctx *ExecutionCo
 	var result Value
 	for _, decl := range node.Declarations {
 		result = e.VisitVarDeclStatement(decl, ctx)
-		if isError(result) {
-			return result
-		}
-		if ctx.Exception() != nil || ctx.ControlFlow().IsActive() {
+		if statementStopped(result, ctx) {
 			return result
 		}
 	}

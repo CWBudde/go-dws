@@ -597,8 +597,8 @@ func (e *Evaluator) CallASTHelperMethod(
 
 	// Execute method body
 	result := e.Eval(method.Body, ctx)
-	if isError(result) {
-		return result
+	if failure := finishRoutine(result, ctx, ctx); failure != nil {
+		return failure
 	}
 
 	// Extract return value
