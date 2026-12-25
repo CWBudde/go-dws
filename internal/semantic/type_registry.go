@@ -3,6 +3,7 @@ package semantic
 import (
 	"fmt"
 
+	"github.com/cwbudde/go-dws/internal/genericname"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ident"
 	"github.com/cwbudde/go-dws/pkg/token"
@@ -40,6 +41,9 @@ type TypeDescriptor struct {
 // The registry is used during semantic analysis to track all user-defined types
 // and built-in types in the program.
 type TypeRegistry struct {
+	// Compiler-generated specialization names cannot be spelled by source
+	// identifiers. Share only these descriptors across one unit graph.
+	specializations map[string]*TypeDescriptor
 	// activeImports is restored alongside the source unit-parent snapshot.
 	activeImports map[string]bool
 	// types is a case-insensitive map of type names to their descriptors.
@@ -93,6 +97,9 @@ func (r *TypeRegistry) Register(name string, typ types.Type, pos token.Position,
 		Visibility: visibility,
 	}
 	r.types.Set(name, descriptor)
+	if r.specializations != nil && genericname.IsLocal(name) {
+		r.specializations[ident.Normalize(name)] = descriptor
+	}
 
 	// Invalidate kind index since we added a new type
 	r.kindIndex = make(map[string][]string)
@@ -103,8 +110,8 @@ func (r *TypeRegistry) Register(name string, typ types.Type, pos token.Position,
 // Resolve looks up a type by name (case-insensitive).
 // Returns the type and true if found, nil and false otherwise.
 func (r *TypeRegistry) Resolve(name string) (types.Type, bool) {
-	descriptor, exists := r.types.Get(name)
-	if !exists || !r.visible(descriptor) {
+	descriptor, exists := r.ResolveDescriptor(name)
+	if !exists {
 		return nil, false
 	}
 	return descriptor.Type, true
@@ -115,6 +122,9 @@ func (r *TypeRegistry) Resolve(name string) (types.Type, bool) {
 // This is useful when you need position information or visibility.
 func (r *TypeRegistry) ResolveDescriptor(name string) (*TypeDescriptor, bool) {
 	descriptor, ok := r.types.Get(name)
+	if !ok && r.specializations != nil {
+		descriptor, ok = r.specializations[ident.Normalize(name)]
+	}
 	if !ok || !r.visible(descriptor) {
 		return nil, false
 	}

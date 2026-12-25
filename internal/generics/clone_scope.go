@@ -13,6 +13,7 @@ import (
 type cloneScope struct {
 	types, expressions map[string]ast.TypeExpression
 	budget             *nameBudget
+	unitAnchor         *ast.GenericCheck
 }
 
 func withoutParam(params map[string]ast.TypeExpression, name string) map[string]ast.TypeExpression {

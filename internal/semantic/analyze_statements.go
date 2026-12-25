@@ -53,6 +53,9 @@ func (a *Analyzer) analyzeStatement(stmt ast.Statement) {
 			a.hintConstantInstruction(s.Expression)
 		}
 	case *ast.EmptyStatement:
+		if s.GenericCheck != nil && len(s.GenericCheck.UnitMethods) != 0 {
+			a.captureUnitMethodScope(s.GenericCheck.UnitMethods)
+		}
 		a.checkGeneric(s.Pos(), s.GenericCheck)
 		return
 	case *ast.BlockStatement:

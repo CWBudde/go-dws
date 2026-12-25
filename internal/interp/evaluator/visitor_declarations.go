@@ -21,7 +21,9 @@ func (e *Evaluator) VisitFunctionDecl(node *ast.FunctionDecl, ctx *ExecutionCont
 		return e.newError(nil, "nil function declaration")
 	}
 
-	ctx.BindUnitEnv(node.Body, ctx.Env())
+	if !e.typeSystem.HasUnitMethodScope(node.Body) {
+		ctx.BindUnitEnv(node.Body, ctx.Env())
+	}
 
 	// Method implementations require ClassInfo internals (VMT rebuild, etc.)
 	if node.ClassName != nil {
