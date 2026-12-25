@@ -319,7 +319,7 @@ corresponding preservation tests pass.
   for fatal input, including a valid prefix, and verifies that compilation
   neither creates nor replaces an artifact after a frontend failure.
 - [x] 7.13 **P1 · Keep semantic checks enabled for unit programs.**
-  (2026-12-25) — `TestCompileScript_UnitSemantics` checks signature
+  (2026-12-25, [#528](https://github.com/CWBudde/go-dws/pull/528)) — `TestCompileScript_UnitSemantics` checks signature
   mismatches, valid bytecode execution, explicit skipping and unsupported
   lowering. Bytecode preparation reuses the analyzed unit trees.
 - [ ] 7.16 **P1 · Reject unsafe routine calls during bytecode compilation.** Review of
