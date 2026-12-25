@@ -2454,6 +2454,12 @@ The cleanup pass keeps detached arrays and records writable for later
 destructors. A test with 25 linked cycles at recursion depth eight
 distinguishes existing storage from cycles created during finalization.
 
+The latest main branch also tests a generic caller that hides a unit's
+interface name. The conversion now uses the implementing class's interface
+declaration, including inherited interfaces. A second test exercises
+implicit parameter conversion, an explicit cast and the last release
+without a generic specialization.
+
 The public API regressions use both checking modes and run each program
 twice. They cover separate assignments, calls and casts, argument order,
 object and record properties, shared array storage, reentrant mutation

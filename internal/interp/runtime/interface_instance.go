@@ -2,6 +2,8 @@
 // This file contains InterfaceInstance, which represents a runtime instance of an interface.
 package runtime
 
+import "github.com/cwbudde/go-dws/pkg/ident"
+
 // ============================================================================
 // Interface Instance
 // ============================================================================
@@ -160,5 +162,36 @@ func InterfaceView(info IInterfaceInfo, value Value) (*InterfaceInstance, bool) 
 	default:
 		return nil, false
 	}
-	return &InterfaceInstance{Interface: info, Object: obj}, true
+	return &InterfaceInstance{Interface: obj.implementedInterface(info), Object: obj}, true
+}
+
+// implementedInterface recovers the declaration the class actually
+// implemented. The caller can shadow a unit's interface in the name
+// registry. Prefer exact metadata, then the nearest declaration of that
+// name, including inherited classes and parent interfaces.
+func (obj *ObjectInstance) implementedInterface(target IInterfaceInfo) IInterfaceInfo {
+	if obj == nil || target == nil {
+		return target
+	}
+	class, ok := obj.Class.(*ClassInfo)
+	if !ok {
+		return target
+	}
+	var matched *MutableInterfaceInfo
+	for ; class != nil; class = class.Parent {
+		for _, implemented := range class.Interfaces {
+			for iface := implemented; iface != nil; iface = iface.Parent {
+				if iface == target {
+					return target
+				}
+				if matched == nil && ident.Equal(iface.Name, target.GetName()) {
+					matched = iface
+				}
+			}
+		}
+	}
+	if matched != nil {
+		return matched
+	}
+	return target
 }

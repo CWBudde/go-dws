@@ -2,6 +2,8 @@ package dwscript
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -420,6 +422,55 @@ func TestEngine_CalleeLifetime(t *testing.T) {
      `+tc.call+`;
      PrintLn('after');
    `, "erase\n0\ndrop\nafter\n")
+		})
+	}
+}
+
+func TestEngine_UnitInterfaceLifetime(t *testing.T) {
+	dir := t.TempDir()
+	for name, src := range map[string]string{
+		"Bases": `unit Bases; interface
+     type IFoo=interface procedure Hi;end;
+     type TBase=class(IFoo)
+       procedure Hi;
+       destructor Destroy;override;
+     end;
+     implementation
+     procedure TBase.Hi;begin PrintLn('base') end;
+     destructor TBase.Destroy;begin PrintLn('drop') end;
+     end.`,
+		"Lib": `unit Lib; interface uses Bases;
+     type TBox=class(TBase) end;
+     procedure Use(foo:IFoo);
+     procedure UseCast(box:TBox);
+     implementation
+     procedure Use(foo:IFoo);begin foo.Hi end;
+     procedure UseCast(box:TBox);begin var view:=box as IFoo; view.Hi end;
+     end.`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name+".pas"), []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, checked := range []bool{true, false} {
+		t.Run(fmt.Sprintf("checked=%v", checked), func(t *testing.T) {
+			engine, err := New(WithUnitSearchPaths(dir), WithTypeCheck(checked), WithOutput(nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+			result, err := engine.Eval(`uses Lib;
+      type IFoo=interface procedure Other;end;
+      var x:=new TBox;
+      Use(x);
+      UseCast(x);
+      x:=nil;
+      PrintLn('end');`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, want := result.Output, "base\nbase\ndrop\nend\n"; got != want {
+				t.Fatalf("output %q, want %q", got, want)
+			}
 		})
 	}
 }

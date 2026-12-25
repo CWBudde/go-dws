@@ -684,13 +684,11 @@ func (e *Evaluator) createInterfaceWrapper(interfaceName string, obj Value, ctx 
 		return runtime.NewInterfaceInstance(ifaceInfo, nil), nil
 	}
 
-	// Extract ObjectInstance from the object
-	objInstance, ok := obj.(*runtime.ObjectInstance)
+	view, ok := runtime.InterfaceView(ifaceInfo, obj)
 	if !ok {
 		return nil, fmt.Errorf("cannot create interface wrapper for non-object type: %s", obj.Type())
 	}
 
-	view := &runtime.InterfaceInstance{Interface: ifaceInfo, Object: objInstance}
 	ctx.HoldTemporary(view)
 	return view, nil
 }
