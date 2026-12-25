@@ -2555,6 +2555,13 @@ in a loop. Inline values copy on assignment and return. A dynamic array
 shares its cells and projects each address by index. The signature and
 slot together select virtual and interface methods.
 
+Typed handlers resolve named runtime exceptions against the declared
+class hierarchy in each unit with the frontend's identifier comparison.
+Matching a script class uses its original type ID across unit boundaries.
+The recursion guard preserves the failing call's routine, line and column
+through unwinding and rethrow. The native link probe catches a bounds
+fault as both `EScriptError` and `Exception`.
+
 Regression tests cover UTF-16 indexing, live addresses, malformed layouts,
 object lifetimes, aliases through interfaces and cleanup during an unwind.
 Review found cases where a destructor could resize an array or change a

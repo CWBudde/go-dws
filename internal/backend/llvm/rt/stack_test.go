@@ -137,14 +137,21 @@ func TestStackGuard(t *testing.T) {
 			t.Fatalf("frame %d: %v", i, s.Take())
 		}
 	}
+	at := Position{Routine: "Deep", Line: 8, Column: 17}
+	s.At = at
 	if s.Enter(1, 0) {
 		t.Fatal("recursion guard missing")
 	}
-	if e := s.Take(); e == nil || e.Class != "EScriptStackOverflow" || e.Message != "Maximal recursion exceeded (1024)" {
+	e := s.Take()
+	if e == nil || e.Class != "EScriptStackOverflow" || e.Message != "Maximal recursion exceeded (1024)" || e.Position != at {
 		t.Fatalf("stack: %+v", e)
 	}
+	s.Raise(e)
 	for range 1025 {
 		s.Leave(0, 0)
+	}
+	if got := s.Take(); got != e || got.Position != at {
+		t.Fatalf("lost the original call site on rethrow: %+v", got)
 	}
 	if s.Failed() || !s.Enter(1, 0) {
 		t.Fatal("depth not restored")

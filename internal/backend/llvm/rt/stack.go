@@ -42,7 +42,7 @@ func (s *Stack) Enter(fn, slots ID) bool {
 		return false
 	}
 	if len(s.frames) >= 1026 {
-		s.Raise(&Exception{Class: "EScriptStackOverflow", Message: "Maximal recursion exceeded (1024)"})
+		s.Raise(&Exception{Class: "EScriptStackOverflow", Message: "Maximal recursion exceeded (1024)", Position: s.At})
 		return false
 	}
 	start := len(s.roots)
