@@ -48,6 +48,10 @@ Add the wasm asset to your bundler's asset pipeline. Most modern bundlers unders
 
 ## Quick Start (Node.js ≥ 18)
 
+The default export and the named `createDWScript` export refer to the
+same factory. Both share the runtime with the CommonJS entry point.
+Each factory call creates a separate interpreter instance.
+
 ```javascript
 import createDWScript from '@cwbudde/dwscript';
 
@@ -171,6 +175,20 @@ Feel free to copy these into your project or adapt them as integration tests.
 4. **Workers** – Because the loader relies on Go's `wasm_exec.js`, you can use it inside Web Workers by bundling the same files and calling `createDWScript()` in the worker context.
 
 ## Publishing & CI
+
+To test the package entry points from the repository root, build a temporary
+module with the matching Go runtime glue. The smoke test imports the package
+by name and exercises both ES modules and CommonJS in an isolated directory.
+
+```sh
+(
+    set -e
+    wasm_file=$(mktemp)
+    trap 'rm -f "$wasm_file"' EXIT
+    GOOS=js GOARCH=wasm go build -o "$wasm_file" ./cmd/dwscript-wasm
+    node build/wasm/smoke-npm.mjs "$wasm_file" "$(go env GOROOT)/lib/wasm/wasm_exec.js"
+)
+```
 
 This package is meant to be published via the `npm-publish.yml` GitHub Actions workflow (see repo root). The workflow builds the WASM binary, copies it into `npm/`, and runs `npm publish --provenance` when a release tag is pushed.
 
