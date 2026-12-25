@@ -58,7 +58,7 @@ type EngineState struct {
 	MethodRegistry         *runtime.MethodRegistry
 	Platform               platform.Platform
 	Random                 *runtime.XorShift
-	ExternalFunctionCaller func(funcName string, args []Value) Value
+	ExternalFunctionCaller func(funcName string, args []Value, ctx *runtime.ExecutionContext) Value
 	SourceCode             string
 	SourceFile             string
 	LoadedUnits            []string

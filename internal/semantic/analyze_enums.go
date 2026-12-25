@@ -65,7 +65,7 @@ func (a *Analyzer) analyzeEnumDecl(decl *ast.EnumDecl) {
 	}
 	a.symbols.enumNamespaces[enumType] = elements
 	// Register enum values and calculate ordinal values
-	currentOrdinal := 0
+	var currentOrdinal int64
 	var nextFlag int64 = 1
 
 	for _, enumValue := range decl.Values {
@@ -92,7 +92,7 @@ func (a *Analyzer) analyzeEnumDecl(decl *ast.EnumDecl) {
 			a.addStructuredError(err)
 		}
 
-		ordinalValue := currentOrdinal
+		var ordinalValue int
 		if decl.Flags {
 			// DWScript doubles a signed Int64, even after an illegal explicit
 			// value. Only the transition into the sign bit reports overflow.
@@ -102,7 +102,13 @@ func (a *Analyzer) analyzeEnumDecl(decl *ast.EnumDecl) {
 			ordinalValue = int(nextFlag)
 			nextFlag <<= 1
 		} else {
+			var fits bool
+			ordinalValue, fits = nativeOrdinal(currentOrdinal)
 			currentOrdinal++
+			if !fits {
+				a.addStructuredError(NewGenericError(enumValue.NamePos, "Enumeration element overflow"))
+				continue
+			}
 		}
 
 		if duplicate {
@@ -145,9 +151,9 @@ func (a *Analyzer) analyzeEnumDecl(decl *ast.EnumDecl) {
 
 // enumOrdinalValue re-evaluates source expressions against semantic bindings;
 // parser convenience ordinals cannot capture duplicate-preserving lookup.
-func (a *Analyzer) enumOrdinalValue(value ast.EnumValue) (int, bool) {
+func (a *Analyzer) enumOrdinalValue(value ast.EnumValue) (int64, bool) {
 	if value.ValueExpr == nil {
-		return *value.Value, true
+		return int64(*value.Value), true
 	}
 	typ := a.analyzeExpression(value.ValueExpr)
 	pos := value.AfterValuePos
@@ -160,7 +166,7 @@ func (a *Analyzer) enumOrdinalValue(value ast.EnumValue) (int, bool) {
 		return 0, false
 	}
 	switch v := constant.(type) {
-	case int:
+	case int64:
 		// A typed constant such as "const F: Float = 2" can retain an
 		// integer payload. ReadEnumeration checks its declared type.
 		if typ != nil && types.IsOrdinalType(typ) {
@@ -175,7 +181,7 @@ func (a *Analyzer) enumOrdinalValue(value ast.EnumValue) (int, bool) {
 	case string:
 		runes := []rune(v)
 		if len(runes) == 1 {
-			return int(runes[0]), true
+			return int64(runes[0]), true
 		}
 	}
 	a.addStructuredError(NewGenericError(pos, "Integer expression expected"))

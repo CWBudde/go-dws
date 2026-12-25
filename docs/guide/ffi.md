@@ -305,6 +305,11 @@ With default type checking, an `EHost` handler catches host exceptions
 and lets unrelated script exceptions propagate. Use the base class
 `Exception` to catch both.
 
+A failed host call stops evaluation of the current expression. For example,
+if the first call in `ReadFile('a') + ReadFile('b')` fails, the script
+skips the second read. You can handle the exception in the routine that
+made the call or let it propagate to a caller.
+
 ```pascal
 try
     var content := ReadFile('nonexistent.txt');

@@ -1017,7 +1017,7 @@ func (e *Evaluator) callExternalFunction(
 		args[idx] = val
 	}
 
-	return e.callExternalFunctionViaEngineState(funcName, args, node)
+	return e.callExternalFunctionViaEngineState(funcName, args, node, ctx)
 }
 
 // Checked calls carry concrete record literal fields and the element

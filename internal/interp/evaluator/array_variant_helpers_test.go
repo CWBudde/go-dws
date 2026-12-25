@@ -132,7 +132,7 @@ func TestOrdinalValueLike(t *testing.T) {
 		bound Value
 		want  Value
 		name  string
-		ord   int
+		ord   int64
 	}{
 		{&runtime.StringValue{Value: "a"}, &runtime.StringValue{Value: "b"}, "string bound yields char string", 'b'},
 		{&runtime.BooleanValue{Value: false}, &runtime.BooleanValue{Value: true}, "boolean bound yields boolean", 1},

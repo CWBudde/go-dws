@@ -835,12 +835,8 @@ func (e *Evaluator) builtinDeleteString(args []ast.Expression, ctx *ExecutionCon
 		return e.newError(nil, "Delete() expects Integer as third argument (count), got %s", countVal.Type())
 	}
 
-	pos := int(posInt.Value)
-	count := int(countInt.Value)
-	str := strVal.Value
-
 	// Use rune-based deletion to handle UTF-8 correctly
-	newStr := runeDelete(str, pos, count)
+	newStr := runeDelete(strVal.Value, posInt.Value, countInt.Value)
 
 	// Update the string variable with the new value
 	newValue := &runtime.StringValue{Value: newStr}
@@ -856,23 +852,21 @@ func (e *Evaluator) builtinDeleteString(args []ast.Expression, ctx *ExecutionCon
 // ============================================================================
 
 // runeDelete deletes count characters from string s starting at position pos (1-based).
-func runeDelete(s string, pos, count int) string {
+// The count is clamped before adding, so it cannot overflow the end position.
+func runeDelete(s string, pos, count int64) string {
 	if pos < 1 || count <= 0 {
 		return s
 	}
 
 	runes := []rune(s)
-	length := len(runes)
+	length := int64(len(runes))
 
 	startPos := pos - 1 // Convert to 0-based
 	if startPos >= length {
 		return s
 	}
 
-	endPos := startPos + count
-	if endPos > length {
-		endPos = length
-	}
+	endPos := startPos + min(count, length-startPos)
 
 	// Concatenate the part before deletion and the part after
 	return string(runes[:startPos]) + string(runes[endPos:])

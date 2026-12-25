@@ -4,7 +4,8 @@ This document describes how to build the DWScript interpreter for WebAssembly (W
 
 ## Prerequisites
 
-- **Go 1.21+** with WebAssembly support
+- **Go 1.24** or later with WebAssembly support (see [go.mod](../../go.mod))
+- **Node.js** for the Go-on-WASM and JavaScript tests (CI uses Node 22)
 - **just** command runner (`cargo install just` or `brew install just`)
 - **bc** calculator (for size calculations, usually pre-installed)
 - **wasm-opt** (optional, for optimization): `npm install -g binaryen`
@@ -162,18 +163,33 @@ npx http-server build/wasm/dist -p 8080
 
 Then open http://localhost:8080 in your browser.
 
-### Node.js Test
+### Go and Node.js integration tests
 
-Test in Node.js environment:
+Run both commands from the repository root with `go`, `node` and `just` on
+your path. These checks exercise the Go interpreter compiled to WebAssembly.
 
 ```bash
-# Install Node.js WASM polyfill
-npm install -g wasm-exec
-
-# Run test
-cd build/wasm/dist
-node wasm_exec.js dwscript.wasm
+just wasm-test-unit
+just wasm-smoke
 ```
+
+`wasm-test-unit` runs the Go tests in `pkg/wasm` and `pkg/platform/wasm`
+under Node. It also runs `TestEngine_DefaultWASMFileSystem` separately in
+`pkg/dwscript` to check the lifetime of each engine's virtual files.
+Go 1.24 reserves less than 8 KiB for the combined arguments, environment
+and their pointers. The recipe limits the environment passed to the test
+launcher so a large CI environment cannot exhaust that space.
+
+`wasm-smoke` builds the current interpreter in a temporary location and
+uses the corresponding `wasm_exec.js` from the same Go installation.
+The [Node suites](../../build/wasm/) cover filesystem switching,
+program ownership and release, script errors, synchronous input, npm
+package imports and startup retries. The npm checks use a temporary
+package. Neither recipe requires `npm install` or replaces the tracked
+`npm/dwscript.wasm` and `npm/wasm_exec.js` files.
+
+The [WASM test job](../../.github/workflows/test-wasm.yaml) runs both
+recipes on code changes. A failed assertion in any suite fails the job.
 
 ## Troubleshooting
 

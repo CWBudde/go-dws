@@ -30,18 +30,18 @@ import { createDWScript } from '@cwbudde/dwscript';
 
 async function run() {
   // Loads wasm_exec.js, dwscript.wasm, runs Go runtime, and calls DWScript.init()
-  const dws = await createDWScript({
-    initOptions: {
-      onOutput: (text) => console.log(text),
-      onError: (error) => console.error(error),
-    },
-  });
-
-  const result = dws.eval('PrintLn("Hello from DWScript!");');
-  console.log(result.output); // => Hello from DWScript!
+  const dws = await createDWScript();
+  try {
+    const result = dws.eval('PrintLn("Hello from DWScript!");');
+    if (result instanceof Error) throw result;
+    if (!result.success) throw result.error;
+    console.log(result.output);
+  } finally {
+    dws.dispose();
+  }
 }
 
-run();
+run().catch(console.error);
 ```
 
 Add the wasm asset to your bundler's asset pipeline. Most modern bundlers understand `new URL('./dwscript.wasm', import.meta.url)` automatically because that is what the loader uses internally. If you host the WASM file elsewhere, pass a `runtime.wasmURL` option (see below).
@@ -80,9 +80,15 @@ const { createDWScript } = require('@cwbudde/dwscript');
 
 (async () => {
   const dws = await createDWScript();
-  const { output } = dws.eval('PrintLn("CommonJS ready");');
-  console.log(output);
-})();
+  try {
+    const result = dws.eval('PrintLn("CommonJS ready");');
+    if (result instanceof Error) throw result;
+    if (!result.success) throw result.error;
+    console.log(result.output);
+  } finally {
+    dws.dispose();
+  }
+})().catch(console.error);
 ```
 
 > **Note**: The CommonJS bridge wraps the ESM loader internally, so helper functions return Promises.
@@ -106,16 +112,16 @@ The Go runtime exposes a `DWScript` class that mirrors the JavaScript API descri
 
 Once created, the `DWScript` instance supports the same methods documented in the Go project:
 
-- `init(options?: { onOutput, onError, onInput, fs })`
-- `compile(source: string)` → `{ id, success }`
+- `init(options?: { onOutput, onError, onInput, fs })` resolves to `null`
+- `compile(source: string)` → `{ id, success: true }` or an `Error`
 - `run(program)` → `{ success, output, executionTime, error? }`
 - `release(program)` drops one compiled program and returns `null` on success
 - `eval(source: string)` → same as `run`
-- `on(event, callback)` for `output`, `error`, `input`
+- `on(event, callback)` for `output`, `error`, `input` returns `null` on success
 - `setFileSystem(fs)` installs a host filesystem (synchronous methods only; see
   `docs/wasm/API.md`), returns `null` or an `ArgumentError`
 - `version()` returns `{ version, build: 'wasm', platform: 'javascript' }`
-- `dispose()` cleans up callbacks and Go handles
+- `dispose()` cleans up callbacks and Go handles and returns `null`
 
 Keep the original `compile()` result for repeated `run()` calls on the same instance.
 The numeric ID is local to that instance. Copies, unknown IDs and handles from
@@ -131,6 +137,72 @@ Call `dispose()` once when you are finished with the instance to release
 all remaining programs and callbacks.
 
 TypeScript definitions live in `typescript/index.d.ts` and describe the helper options, runtime handles, and VFS interface.
+
+### Reading input
+
+The WASM bridge provides `ReadLine()` to scripts. Supply a synchronous
+function through `initOptions.onInput`, `dws.init({ onInput })` or
+`dws.on('input', callback)`. Each read uses the latest callback on this
+instance, including when you rerun a compiled program. The prompt argument
+is always `""`. An empty string is valid input.
+
+```javascript
+import createDWScript from '@cwbudde/dwscript';
+
+const dws = await createDWScript({ initOptions: { onInput: () => 'Ada' } });
+try {
+    const result = dws.eval("PrintLn('Hello, ' + ReadLine());");
+    if (result instanceof Error) throw result;
+    if (!result.success) throw result.error;
+    console.log(result.output); // "Hello, Ada\n"
+} finally {
+    dws.dispose();
+}
+```
+
+Read failures surface as script errors. If the callback is missing, throws
+or returns a non-string, an unhandled failure produces a `RuntimeError` in
+`result.error`. Both execution methods run synchronously, so even resolved
+Promises fail immediately. Fetch asynchronous input before running the script.
+
+### Handling errors
+
+The factory rejects if the runtime, constructor or instance initialization
+fails. Calling `init()` directly also returns a promise. Invalid options
+reject with `ArgumentError`. A recovered panic rejects with `InternalError`.
+When calling `new DWScript()` directly, check for a returned `InitializationError`.
+
+For synchronous methods check `value instanceof Error` first. Invalid
+arguments return `ArgumentError`, and recovered internal failures return
+`InternalError`. A failed `compile()` returns a `CompileError` directly.
+For `run()` and `eval()`, check `success` next. Script failures preserve
+the output produced so far and the elapsed milliseconds.
+
+```typescript
+const result = dws.eval(source);
+if (result instanceof Error) {
+    console.error(result.type, result.message);
+} else if (result.success) {
+    console.log(result.output);
+} else if (result.error.type === 'CompileError') {
+    console.error(result.error.line, result.error.column, result.error.message);
+} else {
+    console.error(result.error.type, result.error.message);
+}
+```
+
+`eval()` can report either a `CompileError` or a `RuntimeError` in
+`result.error`. A compiled program can report only a `RuntimeError` there.
+Compilation errors include the source and, when available, the one-based
+line and column of the first error. Columns count Unicode code points.
+
+`onError` and `on('error', callback)` register the same listener. For a
+failed script it receives the returned error object once, including for
+`compile()`. Use one reporting path to avoid printing the message twice.
+Argument and handle errors do not invoke this listener.
+If an output listener throws after a successful script, the caller gets an
+`InternalError`. If the script failed, exceptions from either listener
+leave the script error and partial output intact.
 
 ## Runtime Options
 

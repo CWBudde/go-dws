@@ -1,44 +1,48 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createDWScript } from '@cwbudde/dwscript';
 
 export default function DWScriptReactExample() {
     const [output, setOutput] = useState('');
     const [code, setCode] = useState("PrintLn('React + DWScript');");
-    const [ready, setReady] = useState(false);
-    const dwsRef = useMemo(() => ({ current: null }), []);
+    const [dws, setDws] = useState(null);
+    const [loadError, setLoadError] = useState(null);
 
     useEffect(() => {
         let cancelled = false;
+        let instance;
 
-        (async () => {
-            const instance = await createDWScript({
-                initOptions: {
-                    onOutput: (text) => !cancelled && setOutput((prev) => prev + text),
-                },
-            });
+        function dispose() {
+            const error = instance?.dispose();
+            if (error) console.error(error);
+        }
 
-            if (!cancelled) {
-                dwsRef.current = instance;
-                setReady(true);
-            }
-        })();
+        createDWScript().then((engine) => {
+            instance = engine;
+            if (cancelled) dispose();
+            else setDws(engine);
+        }).catch((error) => {
+            if (!cancelled) setLoadError(error);
+        });
 
         return () => {
             cancelled = true;
-            dwsRef.current?.dispose();
+            dispose();
         };
-    }, [dwsRef]);
+    }, []);
 
     const runCode = () => {
-        if (!ready || !dwsRef.current) {
-            return;
-        }
-        setOutput('');
-        const result = dwsRef.current.eval(code);
-        if (!result.success && result.error) {
-            setOutput(result.error.message);
+        if (!dws) return;
+        const result = dws.eval(code);
+        if (result instanceof Error) {
+            setOutput(`${result.type}: ${result.message}`);
+        } else if (!result.success) {
+            setOutput(`${result.output}${result.error.type}: ${result.error.message}`);
+        } else {
+            setOutput(result.output);
         }
     };
+
+    if (loadError) return <pre>Failed to load DWScript: {loadError.message}</pre>;
 
     return (
         <section>
@@ -46,10 +50,10 @@ export default function DWScriptReactExample() {
                 rows={8}
                 value={code}
                 onChange={(event) => setCode(event.target.value)}
-                disabled={!ready}
+                disabled={!dws}
             />
-            <button onClick={runCode} disabled={!ready}>
-                {ready ? 'Run DWScript' : 'Loading WASM...'}
+            <button onClick={runCode} disabled={!dws}>
+                {dws ? 'Run DWScript' : 'Loading WASM...'}
             </button>
             <pre>{output}</pre>
         </section>

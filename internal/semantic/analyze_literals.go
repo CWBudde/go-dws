@@ -346,17 +346,14 @@ func (a *Analyzer) analyzeArrayRangeElement(expr *ast.RangeExpression) types.Typ
 		a.addStructuredError(NewRangeTypeMismatchError(pos, startType.String(), endType.String()))
 		return nil
 	}
-	// cMaxArrayItemRange limits the distance in either direction. Subtract
-	// unsigned values to avoid signed overflow across the integer extremes.
-	const maxArrayItemRange = 1024
-	if uint(max(first, last))-uint(min(first, last)) > maxArrayItemRange {
+	if _, ok := types.ArrayRangeSize(first, last); !ok {
 		a.addStructuredError(NewGenericError(pos, "Range is too large"))
 		return nil
 	}
 	return startType
 }
 
-func (a *Analyzer) arrayRangeConstant(expr ast.Expression, pos token.Position) (int, types.Type) {
+func (a *Analyzer) arrayRangeConstant(expr ast.Expression, pos token.Position) (int64, types.Type) {
 	typ := a.analyzeRangeBound(expr)
 	if typ == nil {
 		return 0, nil
@@ -364,7 +361,7 @@ func (a *Analyzer) arrayRangeConstant(expr ast.Expression, pos token.Position) (
 	switch types.GetUnderlyingType(typ).TypeKind() {
 	case "INTEGER", "ENUM", "SUBRANGE":
 		value, err := a.evaluateConstant(expr)
-		if ordinal, ok := value.(int); ok && err == nil {
+		if ordinal, ok := value.(int64); ok && err == nil {
 			return ordinal, typ
 		}
 		a.addStructuredError(NewGenericError(pos, "Constant expression expected"))
@@ -848,7 +845,7 @@ func (a *Analyzer) checkSetElementBounds(elem ast.Expression, boundsType types.T
 		return
 	}
 
-	if ordinal < low || ordinal > high {
+	if ordinal < int64(low) || ordinal > int64(high) {
 		a.addError("Element is out of set bounds at %s", elem.Pos().String())
 	}
 }
