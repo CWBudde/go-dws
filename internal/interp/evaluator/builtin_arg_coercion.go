@@ -43,6 +43,12 @@ func (e *Evaluator) coerceBuiltinArgsToSignature(funcName *ast.Identifier, argEx
 			}
 			continue
 		}
+		// A matching payload needs no conversion, but a typed builtin
+		// expects the value itself. This also applies without an analyzer.
+		if box, ok := args[i].(*runtime.VariantValue); ok && box.Value != nil && types.OperatorTypesEqual(runtime.LanguageType(box.Value), sig.ParamTypes[i]) {
+			args[i] = box.Value
+			continue
+		}
 		// Only apply variant casts to arguments whose static (declared) type
 		// is Variant; other mismatches keep their strict runtime errors.
 		if i >= len(argExprs) || !e.exprIsStaticVariant(argExprs[i]) {

@@ -134,6 +134,10 @@ func (e *Evaluator) assignResolvedMember(
 	}
 
 	fieldName := target.Member.Value
+	value = e.prepareMemberStorage(value, e.memberStorageReference(objVal, target, ctx), ctx)
+	if statementStopped(value, ctx) {
+		return value
+	}
 
 	// NATIVE: Record field/property assignment
 	if recInst, ok := objVal.(RecordInstanceValue); ok {

@@ -99,7 +99,7 @@ func (e *Evaluator) captureOverloadArrayArgument(arg ast.Expression, ctx *Execut
 // without inserting it. A selected var overload vivifies that same key rather
 // than evaluating the index expression again.
 func (e *Evaluator) captureOverloadAssociativeArgument(assoc *runtime.AssociativeArrayValue, node *ast.IndexExpression, bindParent func() Value, ctx *ExecutionContext) (Value, *capturedArrayArgument, bool, error) {
-	indexValue := e.Eval(node.Index, ctx)
+	indexValue := e.evalIndexOperand(assoc, node.Index, ctx)
 	if err := argumentEvaluationError(indexValue, ctx); err != nil {
 		return nil, nil, true, err
 	}
@@ -121,14 +121,7 @@ func (e *Evaluator) captureOverloadAssociativeArgument(assoc *runtime.Associativ
 		if !ok {
 			return nil, fmt.Errorf("associative array container changed during argument evaluation")
 		}
-		current := e.vivifyAssociativeSlot(parent, key, ctx)
-		if err := argumentEvaluationError(current, ctx); err != nil {
-			return nil, err
-		}
-		return newAssignedReference(node.String(), current, func(value Value) error {
-			parent.Set(key, cloneIfCopyable(value))
-			return nil
-		}), nil
+		return e.bindAssociativeReference(parent, key, node, ctx)
 	}
 	return value, captured, true, argumentEvaluationError(value, ctx)
 }

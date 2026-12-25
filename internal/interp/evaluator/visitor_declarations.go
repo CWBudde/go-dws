@@ -507,9 +507,7 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 				varValue = e.GetDefaultValue(fieldType, ctx)
 			}
 
-			if _, ok := types.GetUnderlyingType(fieldType).(*types.InterfaceType); ok {
-				varValue, _ = e.TryImplicitConversion(varValue, fieldType, ctx)
-			}
+			varValue = e.coerceTypedStorageValue(varValue, fieldType, ctx)
 			classInfo.AddClassVarValue(fieldName, runtime.CopyValue(varValue))
 			ctx.OwnStaticField(classInfo.GetClassVarsMap(), fieldName)
 			continue
@@ -1204,9 +1202,7 @@ func (e *Evaluator) VisitRecordDecl(node *ast.RecordDecl, ctx *ExecutionContext)
 			if isError(varValue) {
 				return varValue
 			}
-			if _, ok := types.GetUnderlyingType(varType).(*types.InterfaceType); ok {
-				varValue, _ = e.TryImplicitConversion(varValue, varType, ctx)
-			}
+			varValue = e.coerceTypedStorageValue(varValue, varType, ctx)
 		} else {
 			varValue = e.GetDefaultValue(varType, ctx)
 		}

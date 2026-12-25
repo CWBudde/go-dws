@@ -29,11 +29,8 @@ func (ctx *ExecutionContext) OwnStaticField(fields map[string]Value, name string
 	if ctx.refCountManager == nil {
 		return
 	}
-	value := fields[name]
-	if _, nilSlot := value.(*NilValue); !nilSlot && !HasManagedStorage(value) {
-		return
-	}
-	ctx.refCountManager.IncrementRef(value)
+	// An initially empty or scalar Variant can receive an object later.
+	ctx.refCountManager.IncrementRef(fields[name])
 	bindings := ctx.staticBindings()
 	bindings.slots = append(bindings.slots, staticField{fields, name})
 }
@@ -138,6 +135,8 @@ func containsObject(value Value) bool {
 // binding cannot mutate an alias held elsewhere.
 func clearedStorage(value Value) Value {
 	switch v := value.(type) {
+	case *VariantValue:
+		return BoxVariant(nil)
 	case *InterfaceInstance:
 		return &InterfaceInstance{Interface: v.Interface}
 	case *ObjectInstance:

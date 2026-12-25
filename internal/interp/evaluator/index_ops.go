@@ -190,9 +190,10 @@ func (e *Evaluator) getZeroValueForType(t types.Type, ctx *ExecutionContext) run
 						}
 						fieldValue := e.Eval(fieldDecl.InitValue, ctx)
 						ctx.SetRecordTypeContext(prevRecordType)
-						// Propagate errors (including from initializers) instead of
-						// masking them with a zero value.
-						return fieldValue
+						if statementStopped(fieldValue, ctx) {
+							return fieldValue
+						}
+						return cloneIfCopyable(e.coerceTypedStorageValue(fieldValue, nestedFieldType, ctx))
 					}
 				}
 				return e.getZeroValueForType(nestedFieldType, ctx)
@@ -220,9 +221,7 @@ func (e *Evaluator) getZeroValueForType(t types.Type, ctx *ExecutionContext) run
 		}
 		return &runtime.NilValue{}
 	case "VARIANT":
-		// Variant fields initialize as nil (VariantValue is in interp package)
-		// For now, return nil - the adapter will handle variant initialization if needed
-		return &runtime.NilValue{}
+		return runtime.BoxVariant(nil)
 	default:
 		// For other types, return nil
 		return &runtime.NilValue{}

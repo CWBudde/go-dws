@@ -178,10 +178,10 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
   on every exit. The exception owns its object through cleanup. API and
   CLI tests cover handler aliases, replacement errors, unit finalization
   and recursion limits. Escaped captures are tracked in 5.16.
-- [ ] 5.15 **P1 · Keep a boxed interface alive through its final Variant owner.**
-  Clearing the source of a Variant alias currently destroys the object early.
-  Check initialization, writes, overwrites, copying, returns and exceptional
-  exits before comparing the two JavaScript fixture profiles in 2.3b.
+- [x] 5.15 **P1 · Keep a boxed interface alive through its final Variant owner.**
+  (2026-12-25, [#570](https://github.com/CWBudde/go-dws/pull/570)) — [Variant owners](docs/guide/variant.md#holding-an-interface-in-a-variant)
+  release on clear, overwrite and scope exit. Repeated checked and unchecked
+  runs cover returns, exceptions, snapshots, aliases and failed conversions.
 - [ ] 5.16 **P1 · Keep captured variables alive after a scope exits.**
   A saved closure can still read an argument or a caught exception after
   its scope releases the object. Preserve live shared variables through

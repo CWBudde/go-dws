@@ -16,6 +16,11 @@ type classView interface {
 func managedValue(value Value) Value {
 	for {
 		switch v := value.(type) {
+		case *VariantValue:
+			if v == nil {
+				return nil
+			}
+			value = v.Value
 		case boundMethod:
 			value = v.GetSelfObject()
 		case classView:
@@ -24,6 +29,36 @@ func managedValue(value Value) Value {
 			return value
 		}
 	}
+}
+
+// StorageView preserves the representation of an existing typed slot
+// without acquiring ownership. The store retains the incoming payload.
+func StorageView(old, value Value) Value {
+	switch current := old.(type) {
+	case *VariantValue:
+		return BoxVariant(value)
+	case *InterfaceInstance:
+		if current != nil {
+			if view, ok := InterfaceView(current.Interface, value); ok {
+				return view
+			}
+		}
+	}
+	return value
+}
+
+// HoldsObjectReference reports whether a variable directly owns an object
+// or interface, including one stored in a Variant. Reentrant variable
+// replacement must release this reference before publishing the new one.
+func HoldsObjectReference(value Value) bool {
+	if v, ok := value.(*VariantValue); ok && v != nil {
+		value = v.Value
+	}
+	switch value.(type) {
+	case *InterfaceInstance, *ObjectInstance:
+		return true
+	}
+	return false
 }
 
 // HasManagedStorage reports whether a binding must retain the value through

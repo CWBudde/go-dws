@@ -89,9 +89,6 @@ func (e *Evaluator) evalSimpleAssignmentDirect(
 	if subrangeVal, isSubrange := existingVal.(SubrangeValueAccessor); isSubrange {
 		return e.evalSubrangeAssignment(subrangeVal, value, target)
 	}
-	if ifaceInst, isIface := existingVal.(*runtime.InterfaceInstance); isIface {
-		return e.storeReference(ifaceInst, value, slot, slot.id, ctx)
-	}
 	if _, ok := value.(*runtime.InterfaceInstance); ok {
 		return e.storeReference(existingVal, value, slot, slot.id, ctx)
 	}
@@ -234,6 +231,10 @@ func (e *Evaluator) assignToImplicitTarget(
 	value Value,
 	ctx *ExecutionContext,
 ) Value {
+	value = e.prepareMemberStorage(value, e.implicitMemberReference(targetName, ctx), ctx)
+	if statementStopped(value, ctx) {
+		return value
+	}
 	// Check Self context for fields, class vars, properties
 	if selfRaw, ok := ctx.Env().Get("Self"); ok {
 		// A nonvirtual accessor may enter with nil Self. As for an implicit
@@ -364,6 +365,9 @@ func (e *Evaluator) errorForExternalVar(existingVal Value, target *ast.Identifie
 // storeReference writes an ordinary variable, including the target of a var
 // parameter. Container setters handle their ownership internally.
 func (e *Evaluator) storeReference(old, value Value, slot ReferenceValueAccessor, target *ast.Identifier, ctx *ExecutionContext) Value {
+	if ctx.Exception() != nil {
+		return e.nilValue()
+	}
 	result, err := replaceBinding(old, value, slot, ctx.RefCountManager())
 	if err != nil {
 		return e.newError(target, "%s", err)
@@ -372,11 +376,7 @@ func (e *Evaluator) storeReference(old, value Value, slot ReferenceValueAccessor
 }
 
 func replaceBinding(old, value Value, slot ReferenceValueAccessor, mgr runtime.RefCountManager) (Value, error) {
-	if iface, ok := old.(*runtime.InterfaceInstance); ok {
-		if view, ok := runtime.InterfaceView(iface.Interface, value); ok {
-			value = view
-		}
-	}
+	value = runtime.StorageView(old, value)
 	if mgr == nil || !runtime.HasManagedStorage(old) && !runtime.HasManagedStorage(value) {
 		return value, slot.Assign(value)
 	}
@@ -384,8 +384,7 @@ func replaceBinding(old, value Value, slot ReferenceValueAccessor, mgr runtime.R
 	// As in clear_ref_in_constructor assignment, a destructor clearing its
 	// own variable must not erase the incoming reference.
 	mgr.IncrementRef(value)
-	switch old.(type) {
-	case *runtime.InterfaceInstance, *runtime.ObjectInstance:
+	if runtime.HoldsObjectReference(old) {
 		mgr.DecrementRef(old)
 		// A destructor can assign a different managed value to this very
 		// slot. The outer store still wins and owes that value one release.
@@ -409,6 +408,27 @@ func replaceBinding(old, value Value, slot ReferenceValueAccessor, mgr runtime.R
 		mgr.DecrementRef(old)
 	}
 	return value, nil
+}
+
+// A field assignment can lack an analyzer-supplied type (implicit Self or
+// unchecked execution). Read plain storage only, never a property getter.
+func (e *Evaluator) prepareMemberStorage(value Value, ref *runtime.ReferenceValue, ctx *ExecutionContext) Value {
+	if ref == nil {
+		return value
+	}
+	old, err := ref.Dereference()
+	if err != nil {
+		return e.newError(currentNode(ctx), "%s", err)
+	}
+	switch target := old.(type) {
+	case *runtime.InterfaceInstance:
+		if box, ok := value.(*runtime.VariantValue); ok && target.Interface != nil {
+			return e.variantInterfaceView(box, target.Interface, ctx)
+		}
+	case *runtime.VariantValue:
+		return cloneIfCopyable(e.coerceTypedStorageValue(value, types.VARIANT, ctx))
+	}
+	return value
 }
 
 // prepareValueForAssignment applies type conversion, Variant boxing and value copying.
@@ -484,31 +504,15 @@ func (e *Evaluator) evalReferenceAssignment(
 
 	// Fields and indexed slots own their values in the storage setter. Only
 	// bare variable references need the evaluator to transfer ownership.
-	managed, ok := refVal.(*runtime.ReferenceValue)
-	managesSlot := ok && managed.ManagesStorage()
-	if !managesSlot {
-		switch currentVal.(type) {
-		case *runtime.InterfaceInstance, *runtime.ObjectInstance:
-			return e.storeReference(currentVal, value, refVal, target, ctx)
-		}
+	managesSlot := managesStorage(refVal)
+	if _, object := currentVal.(*runtime.ObjectInstance); !managesSlot && object {
+		return e.storeReference(currentVal, value, refVal, target, ctx)
 	}
 
-	// Implicit type conversion
-	targetType := runtime.KindOf(currentVal)
-	sourceType := runtime.KindOf(value)
-	if !types.OperatorTypesEqual(runtime.LanguageType(currentVal), runtime.LanguageType(value)) {
-		if converted, ok := e.TryImplicitConversion(value, runtime.LanguageType(currentVal), ctx); ok {
-			value = converted
-		}
+	value = e.prepareValueForAssignment(currentVal, value, ctx)
+	if ctx.Exception() != nil {
+		return e.nilValue()
 	}
-
-	// Box value if target is Variant
-	if targetType == runtime.KindVariant && sourceType != runtime.KindVariant {
-		value = runtime.BoxVariant(value)
-	}
-
-	// Clone copyable values
-	value = cloneIfCopyable(value)
 
 	if !managesSlot && (runtime.HasManagedStorage(value) || runtime.HasManagedStorage(currentVal)) {
 		return e.storeReference(currentVal, value, refVal, target, ctx)

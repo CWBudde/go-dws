@@ -185,10 +185,19 @@ func (e *Evaluator) TryImplicitConversion(value Value, targetType types.Type, ct
 
 	// Built-in conversions (no registry entry needed)
 
+	// User-defined implicit operators take precedence over ordinary boxing.
+	if types.GetUnderlyingType(targetType) == types.VARIANT {
+		box := runtime.BoxVariant(value)
+		return box, box != value
+	}
+
 	// A conversion constructs a view. Only the binding that stores the view
 	// obtains a reference, for declarations and value parameters alike.
 	if iface, ok := types.GetUnderlyingType(targetType).(*types.InterfaceType); ok {
 		if info := e.typeSystem.LookupInterface(iface.Name); info != nil {
+			if box, ok := value.(*runtime.VariantValue); ok {
+				return e.variantInterfaceView(box, info, ctx), true
+			}
 			if view, ok := runtime.InterfaceView(info, value); ok {
 				return view, true
 			}
@@ -280,7 +289,31 @@ func tryJSONScalarConversion(value Value, targetType types.Type) (Value, bool) {
 	return value, false
 }
 
-// coerceTypedStorageValue preserves JSON representations and materializes static
+// A boxed value has no static guarantee that it implements the interface.
+// Validate it with the same rules as an explicit cast before changing any
+// owner. Empty Variants clear the reference but keep the destination type.
+func (e *Evaluator) variantInterfaceView(box *runtime.VariantValue, target runtime.IInterfaceInfo, ctx *ExecutionContext) Value {
+	if box == nil || box.Value == nil {
+		return &runtime.InterfaceInstance{Interface: target}
+	}
+	switch box.Value.(type) {
+	case *runtime.NilValue, *runtime.NullValue, *runtime.UnassignedValue:
+		return &runtime.InterfaceInstance{Interface: target}
+	}
+	node := currentNode(ctx)
+	view, err := e.castType(box.Value, target.GetName(), node, ctx)
+	if err == nil {
+		return view
+	}
+	if node != nil {
+		e.raiseTypeCastException(err.Error(), node, ctx)
+	} else if ctx != nil {
+		ctx.SetException(e.createException("Exception", err.Error(), nil, ctx))
+	}
+	return e.nilValue()
+}
+
+// coerceTypedStorageValue preserves Variant and JSON representations and materializes static
 // arrays stored in dynamic array slots at aggregate storage boundaries.
 func (e *Evaluator) coerceTypedStorageValue(value Value, targetType types.Type, ctx *ExecutionContext) Value {
 	if targetType == nil {
@@ -293,7 +326,8 @@ func (e *Evaluator) coerceTypedStorageValue(value Value, targetType types.Type, 
 		}
 	}
 	_, interfaceTarget := types.GetUnderlyingType(targetType).(*types.InterfaceType)
-	if !arrayConversion && !interfaceTarget && !isJSONBoxed(value) && !types.IsJSONVariant(targetType) {
+	if !arrayConversion && !interfaceTarget && types.GetUnderlyingType(targetType) != types.VARIANT &&
+		!isJSONBoxed(value) && !types.IsJSONVariant(targetType) {
 		return value
 	}
 	if converted, ok := e.TryImplicitConversion(value, targetType, ctx); ok {

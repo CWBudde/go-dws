@@ -35,8 +35,7 @@ func (e *Evaluator) evalSetLiteralDirect(node *ast.SetLiteral, ctx *ExecutionCon
 		annotatedSetType = setType
 	}
 	if arrayType, ok := resolved.(*types.ArrayType); ok {
-		arrayLit := &ast.ArrayLiteralExpression{Elements: node.Elements}
-		return e.evalArrayLiteralWithType(arrayLit, arrayType, ctx)
+		return e.evalArrayFromBrackets(node, arrayType, ctx)
 	}
 
 	// Evaluate all elements and determine the ordinal type
