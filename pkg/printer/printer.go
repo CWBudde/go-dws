@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/token"
 )
 
 // Format specifies the output format for the printer.
@@ -148,9 +151,43 @@ func (p *Printer) Print(node ast.Node) string {
 // Helper methods for building output
 // ============================================================================
 
-// write writes a string to the buffer without indentation.
+// write keeps DWScript tokens separate even where compact mode omits a
+// newline or where two unary operators are printed without a call to space.
+// Write compound operators and encoded literals in one call.
 func (p *Printer) write(s string) {
+	if p.opts.Format == FormatDWScript && needsTokenSeparator(p.buf.Bytes(), s) {
+		p.buf.WriteByte(' ')
+	}
 	p.buf.WriteString(s)
+}
+
+func needsTokenSeparator(buf []byte, next string) bool {
+	if len(buf) == 0 || next == "" {
+		return false
+	}
+	left, _ := utf8.DecodeLastRune(buf)
+	right, _ := utf8.DecodeRuneInString(next)
+	if isWordOrLiteralRune(left) && (isWordOrLiteralRune(right) || right == '&') {
+		return true
+	}
+	// An ampersand immediately before an identifier escapes its name.
+	if left == '&' && (right == '_' || unicode.IsLetter(right)) {
+		return true
+	}
+
+	// These pairs start compound tokens or comments in the lexer.
+	switch string([]byte{buf[len(buf)-1], next[0]}) {
+	case "++", "--", "**", "//", "/*", "(*", "..", "??", "?.", "&&", "||",
+		":=", "+=", "-=", "*=", "/=", "%=", "^=", "@=", "~=", "==", "=>",
+		"<>", "<=", "<<", ">=", ">>", "!=":
+		return true
+	}
+	return false
+}
+
+// Quoted runs and character codes concatenate when immediately adjacent.
+func isWordOrLiteralRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune("_'\"#$%", r)
 }
 
 // writeIndent writes the current indentation.
@@ -212,6 +249,40 @@ func (p *Printer) decIndent() {
 // DWScript Format Printer
 // ============================================================================
 
+// Double embedded quotes and put character codes between quoted runs. Keep
+// empty runs so a lone code stays a string and cannot absorb following digits.
+var stringLiteralEscapes = strings.NewReplacer(
+	`"`, `""`,
+	"\x00", `"#0"`,
+	"\r", `"#13"`,
+	"\n", `"#10"`,
+)
+
+func (p *Printer) printStringLiteral(value string) {
+	p.write(`"` + stringLiteralEscapes.Replace(value) + `"`)
+}
+
+// Directive strings conventionally use single quotes. Avoid a triple
+// apostrophe opener and use the same character codes as expression literals.
+func (p *Printer) printDirectiveString(value string) {
+	if strings.HasPrefix(value, "'") || strings.ContainsAny(value, "\x00\r\n") {
+		p.printStringLiteral(value)
+		return
+	}
+	p.write("'" + strings.ReplaceAll(value, "'", "''") + "'")
+}
+
+// The lexer removes the leading '&' from an escaped identifier's literal,
+// but includes it in the source span. Contextual keywords can occur both
+// escaped and unescaped.
+func (p *Printer) printIdentifier(name string, tok token.Token) {
+	if tok.Type == token.IDENT && tok.End().Offset-tok.Pos.Offset == len(tok.Literal)+1 {
+		p.write("&" + name)
+	} else {
+		p.write(name)
+	}
+}
+
 // printDWScript prints the node in DWScript source format.
 // Uses a single type switch for O(1) dispatch, with helper methods for code organization.
 //
@@ -232,7 +303,7 @@ func (p *Printer) printDWScript(node ast.Node) {
 	case *ast.FloatLiteral:
 		p.write(n.Token.Literal)
 	case *ast.StringLiteral:
-		p.write(fmt.Sprintf("\"%s\"", n.Value))
+		p.printStringLiteral(n.Value)
 	case *ast.BooleanLiteral:
 		p.write(n.Token.Literal)
 	case *ast.CharLiteral:
@@ -242,7 +313,7 @@ func (p *Printer) printDWScript(node ast.Node) {
 
 	// Basic expressions
 	case *ast.Identifier:
-		p.write(n.Value)
+		p.printIdentifier(n.Value, n.Token)
 	case *ast.BinaryExpression:
 		p.printBinaryExpression(n)
 	case *ast.UnaryExpression:
@@ -355,6 +426,8 @@ func (p *Printer) printDWScript(node ast.Node) {
 		p.printImplementsExpression(n)
 
 	// Other expressions
+	case *ast.AnonymousRecordExpression:
+		p.printAnonymousRecord(n)
 	case *ast.RecordLiteralExpression:
 		p.printRecordLiteral(n)
 	case *ast.LambdaExpression:
@@ -422,14 +495,38 @@ func (p *Printer) printAddressOfExpression(n *ast.AddressOfExpression) {
 func (p *Printer) printProgram(prog *ast.Program) {
 	for i, stmt := range prog.Statements {
 		p.printDWScript(stmt)
-		// Add semicolon and newline between statements
-		if i < len(prog.Statements)-1 {
-			p.write(";")
-			p.newline()
-		} else if fn, ok := stmt.(*ast.FunctionDecl); ok && fn.IsExternalProperty && !fn.IsExport {
-			// A final external property still requires its directive terminator.
+		if i < len(prog.Statements)-1 || needsTerminator(stmt) {
 			p.write(";")
 		}
+		if i < len(prog.Statements)-1 {
+			p.newline()
+		}
+	}
+}
+
+// Even at EOF, declarations need their terminator and a trailing empty
+// loop body or branch needs its semicolon to stand in for the statement.
+func needsTerminator(stmt ast.Statement) bool {
+	switch n := stmt.(type) {
+	case *ast.EmptyStatement:
+		return n.Token.Type == token.SEMICOLON
+	case *ast.ForStatement:
+		return needsTerminator(n.Body)
+	case *ast.ForInStatement:
+		return needsTerminator(n.Body)
+	case *ast.WhileStatement:
+		return needsTerminator(n.Body)
+	case *ast.IfStatement:
+		if n.Alternative != nil {
+			return needsTerminator(n.Alternative)
+		}
+		return needsTerminator(n.Consequence)
+	case *ast.VarDeclStatement, *ast.FunctionDecl, *ast.OperatorDecl,
+		*ast.TypeDeclaration, *ast.ClassDecl, *ast.RecordDecl, *ast.InterfaceDecl,
+		*ast.ArrayDecl, *ast.SetDecl, *ast.EnumDecl, *ast.HelperDecl:
+		return true
+	default:
+		return false
 	}
 }
 

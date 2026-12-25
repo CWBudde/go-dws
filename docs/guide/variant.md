@@ -190,10 +190,11 @@ PrintLn(items.Remove(y));   // -1
 PrintLn(a in items);        // True
 ```
 
-For two enum values, ordinary equality checks both the enumeration and the
-ordinal. A numeric Variant still matches a numeric string of the same value.
-For example, if `v` holds the integer `1`, both `v = '01'` and `'01' in [v]`
-are true. The strict operator `===` compares payload types before values.
+A Variant stores an enum as its integer ordinal, without the enum type. Two boxed
+enum values with the same ordinal therefore compare equal even when they come
+from different enumerations, as in the original DWScript. A numeric Variant still
+matches a numeric string of the same value. For example, if `v` holds the integer
+`1`, both `v = '01'` and `'01' in [v]` are true. The strict operator `===` compares payload types before values.
 Declared [operator overloads](operators.md) keep precedence over built-in rules.
 
 ## Variant conditions in Assert

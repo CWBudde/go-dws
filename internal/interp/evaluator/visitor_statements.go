@@ -170,8 +170,21 @@ func (e *Evaluator) VisitUnitDeclaration(node *ast.UnitDeclaration, ctx *Executi
 	return result
 }
 
-// VisitEmptyStatement performs no operation for explicit empty statements (a lone semicolon).
-func (e *Evaluator) VisitEmptyStatement(_ *ast.EmptyStatement, _ *ExecutionContext) Value {
+// VisitEmptyStatement binds lexical types at a compiler-generated template
+// declaration. Explicit empty statements have no effect.
+func (e *Evaluator) VisitEmptyStatement(node *ast.EmptyStatement, ctx *ExecutionContext) Value {
+	if node != nil && node.GenericCheck != nil {
+		for _, ref := range node.GenericCheck.UnitTypes {
+			if e.resolvedSemanticType(ref) == nil {
+				if typ, err := e.resolveTypeName(ref.Name, ctx); err == nil {
+					ctx.BindUnitType(ref, typ)
+				}
+			}
+		}
+		for _, name := range node.GenericCheck.UnitNames {
+			e.bindUnitAncestor(name, ctx)
+		}
+	}
 	return &runtime.NilValue{}
 }
 
@@ -729,6 +742,14 @@ func (e *Evaluator) VisitForStatement(node *ast.ForStatement, ctx *ExecutionCont
 	return result
 }
 
+// loopVarRef finds the storage behind a loop variable that is a record field or
+// a var parameter, so that iteration writes through instead of rebinding it.
+func loopVarRef(name string, ctx *ExecutionContext) (ReferenceAccessor, bool) {
+	current, _ := ctx.Env().Get(name)
+	ref, ok := current.(ReferenceAccessor)
+	return ref, ok
+}
+
 // loopStep returns a positive step, or zero and the result to propagate if evaluation stopped.
 func (e *Evaluator) loopStep(expr ast.Expression, pos token.Position, kind string, ctx *ExecutionContext) (int64, Value) {
 	if expr == nil {
@@ -805,6 +826,11 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 	runBody := func(loopValue Value) bool {
 		if node.InlineVar {
 			ctx.Env().Define(loopVarName, loopValue)
+		} else if ref, ok := loopVarRef(loopVarName, ctx); ok {
+			if err := ref.Assign(loopValue); err != nil {
+				result = e.newError(node.Variable, "%s", err.Error())
+				return true
+			}
 		} else if err := ctx.Env().Set(loopVarName, loopValue); err != nil {
 			ctx.Env().Define(loopVarName, loopValue)
 		}

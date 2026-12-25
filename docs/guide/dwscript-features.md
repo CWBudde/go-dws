@@ -772,6 +772,10 @@ failed property reads, right-hand sides, and compound operations skip the write.
   invoke a class method. The getter and setter are checked independently.
   An instance field still needs an object. Class storage belongs to its
   declaring class, while virtual class accessors dispatch on the receiver.
+- Class variable assignments are visible to nested calls immediately. An
+  exception or runtime error later in a property accessor leaves earlier
+  writes visible to the handler. [Record class variables](records.md)
+  follow the same rule.
 - A field-backed instance property needs an object even when it returns
   a class reference. A class constant or class variable can supply that
   reference through the class name.
@@ -1024,6 +1028,18 @@ failed property reads, right-hand sides, and compound operations skip the write.
 - Repeat the declared type parameter names in an out-of-line method header.
   A spelling mismatch reports an error even on an unused template. Case-only
   differences can produce a hint.
+- Declare a generic type once per scope. If you declare `TBox<T>` and then
+  `tBox<U>` in the same scope, the compiler reports the second name even
+  if you already used the first declaration. The check also runs with
+  type checking disabled. You can use both `TBox<Integer>` and
+  `TBox<String>` from one declaration. Separate `begin … end` blocks can
+  each define a local `TBox<T>` with different fields.
+  A forward declaration such as `TBox<T> = class;` or `IBox<T> = interface;`
+  can be completed once, with the same number of type parameters.
+- A template resolves other templates where it was declared. For example,
+  if `TOuter<T>` has a field of type `TBox<T>`, declaring a different
+  `TBox<T>` inside a procedure leaves that field unchanged. You can still
+  pass a local type explicitly, as in `TOuter<TLocal>`.
 - In `TBox<T>`, the compiler substitutes the concrete type for `T` in type
   references such as `Default(T)`. A selector such as `item.T` keeps its
   original name. Local variables can shadow a type parameter in expressions.
@@ -1262,6 +1278,22 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 - A namespace unit such as `unit namespace Lib.All; uses Lib.Text, Lib.Math;`
   makes its public dependencies visible to importers. Ordinary units keep those
   dependencies private. An import of a deprecated unit produces a warning.
+- Declare a generic type in the interface to let importers specialize it.
+  For example, if `Boxes` exports `TBox<T>`, a script can write
+  `uses Boxes; var b: TBox<Integer>;`. A template declared in the
+  implementation stays private. Two units can each have a private
+  `TBox<Integer>` with different fields and independent class variables.
+  A public generic method can call a private helper in its own unit.
+- Everything a template names itself, including ancestors, interfaces, constants
+  and helpers, comes from its declaring unit. The caller does not need to import
+  those names and cannot replace them. `TBox<TVal>` is one class in every unit,
+  so `is`, `as` and class variables work across units. Complete a generic forward
+  declaration in the section that contains it.
+- The caller must be able to name the type it passes to a template.
+  The compiler resolves a constraint such as `T: TBase` in the unit
+  that declares the template. With `dwscript.WithTypeCheck(false)`,
+  compilation still loads imports and specializes templates. A missing
+  unit now fails during `Compile` before an application calls `Run`.
 - Dotted unit names can qualify calls. With both `Lib` and `Lib.Text` imported,
   `Lib.Text.FormatValue()` selects the routine in `Lib.Text`. A local variable
   named `Lib` takes precedence. Classes can use a qualified ancestor name.
@@ -1271,6 +1303,10 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
   order, resolved types, parameter modes (value, `var`, `const` or `lazy`) and
   result type. A type alias is allowed. Adding `var` only in the implementation
   produces a compile error even when the caller passes a variable.
+- Each exported overload takes one implementation. Bodies can appear in
+  any order. A second body for the same signature produces an error at
+  that body, even when the names differ only in case. A different overload
+  that still needs a body gets its own missing-implementation diagnostic.
 - Public routines marked `overload` can contribute signatures from several
   directly imported units. A private implementation overload remains local.
   Calls retain the routine or builtin visible where the call was written.
@@ -1325,7 +1361,14 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 - `Length(s)` - String length
 - `Copy(s, start, count)` - Substring
 - `Concat(s1, s2, ...)` - Concatenation
-- `Pos(substr, s)` - Find position
+- `Pos(substr, s)` and `Pos(substr, s, offset)` return the first match
+  at or after the one-based starting position, or 0 for no match. Positions
+  count [Unicode code points](../decisions/string-encoding.md), just like
+  `Copy`. Both `Pos('b', 'äbc')` and `Pos('b', 'äbc', 1)` return 2, so
+  `Copy('äbc', Pos('b', 'äbc'), 1)` returns `'b'`. A supplementary character
+  such as `😀` also occupies one position.
+  An empty search string returns 1 for a nonempty source only when the
+  offset is omitted. Otherwise an empty search string returns 0.
 - `Insert(source, s, pos)` - Insert string
 - `Delete(var s, pos, count)` - Delete substring
 - `UpperCase(s)` - Convert to uppercase
