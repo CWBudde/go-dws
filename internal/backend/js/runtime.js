@@ -216,10 +216,28 @@ function $scalar(x) { return x?.[$jsonLeaf] ?? x; }
 const $nativeInterface = Symbol("native interface");
 function $objectText(x) {
   if (x[$nativeInterface] !== undefined) return x[$nativeInterface] ? "TInterfaceSymbol" : "nil";
-  return JSON.stringify(x, (_, value) => {
+  const native = $jsonKeys.has(x);
+  const text = JSON.stringify(x, (_, value) => {
     if (value === $jsonNull) return null;
     value = $scalar(value);
+    if (native && typeof value === "number") {
+      // DWScript writes integral doubles in the signed 64-bit range
+      // exactly. Other finite numbers use 15 significant digits.
+      if (Number.isInteger(value) && value >= -(2 ** 63) && value < 2 ** 63) {
+        return JSON.rawJSON(String(BigInt(value)));
+      }
+      return JSON.rawJSON($text(value));
+    }
     return typeof value === "bigint" ? JSON.rawJSON(String(value)) : value;
+  });
+  if (!native) return text;
+  // Match complete JSON escape sequences before escaping individual
+  // UTF-16 units. This keeps a literal backslash followed by u000a intact.
+  return text.replace(/\\(?:u[0-9a-f]{4}|.)|[/\u0100-\uffff]/g, part => {
+    if (part.length === 2) return part;
+    if (part.length === 6) return "\\u" + part.slice(2).toUpperCase();
+    if (part === "/") return "\\/";
+    return "\\u" + part.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0");
   });
 }
 

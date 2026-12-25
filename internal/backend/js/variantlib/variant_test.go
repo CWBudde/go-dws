@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cwbudde/go-dws/internal/ir"
+	"github.com/cwbudde/go-dws/internal/jsonvalue"
 	"github.com/cwbudde/go-dws/pkg/token"
 )
 
@@ -178,6 +179,30 @@ func runChecks(t *testing.T, body string) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("node: %v\n%s", err, out)
 	}
+}
+
+// Compare the native writer against the evaluator's serialization contract.
+// JSON.parse by an external JS binding keeps ordinary JavaScript spellings.
+func TestNativeJSONText(t *testing.T) {
+	documents := []string{
+		`["\u0000\u0001\u000b\u001a\u001f\b\t\r\f\n","\"\\\/","\\u000a","\\\\у","/"]`,
+		`{"ab/":["ÿĀ","á🙂","😃/☃"],"a\u000b":{"\u000e":false,"é/":true}}`,
+		`{"\ud800":["\ud800","\udfff"],"x":"\ud83d\udc27"}`,
+		`{"5":1,"/":2,"1":null,"5":4,"/":"\\/"}`,
+		`[0,-0,-0.00,1.0,0.0001,1e-5,1.0000000000000002,2.500001,1.234567890123455]`,
+		`[-9223372036854775808,9223372036854775807,9223372036854775808,-9223372036854775809,9007199254740993]`,
+		`[1.234567890123456e18,1e19,-1e20,1e50,5e-324,1.7976931348623157e308]`,
+	}
+	var body strings.Builder
+	for _, doc := range documents {
+		v, err := jsonvalue.Parse(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(&body, "assert.equal($variantText($nativeJSON(1,1,%q)), %q);\n", doc, jsonvalue.Stringify(v))
+	}
+	body.WriteString(`assert.equal($variantText($variantJSON(1,1,'["🐧/",1e-5]')), '["🐧/",0.00001]');`)
+	runChecks(t, body.String())
 }
 
 func TestNativeJSON(t *testing.T) {

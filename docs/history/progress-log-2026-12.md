@@ -2653,6 +2653,15 @@ executions and 13 matching compiler errors have independent filename
 checks. CI also enforces 90% within each folder. FunctionsTime is the
 lowest at 27/30. Two BuildScripts drivers lack native expectations.
 
+The shared JavaScript and WebAssembly runtime compares native JSON
+containers by serialized text. Keys and values use DWScript escaping,
+integer precision and 15 significant digits for non-integral numbers.
+Previously, equal objects could compare unequal and ordering could
+terminate Node. A JSON string or array's `Length` member retains
+the JSON numeric kind (`VarType` 5). Plain string lengths still report 20.
+Regression tests compare both targets with the interpreter and check
+that a container remains usable after comparison.
+
 All ten FunctionsVariant programs now pass. Checked namespace bindings
 distinguish the native JSON parser from an external JS property and
 user receivers, including implicit Self members. Native JSON preserves
@@ -2661,14 +2670,6 @@ are supported on parsed values. Unsupported connector calls get a
 lowering diagnostic. Nine additional programs verify and structure,
 bringing the shared checked set to 998. JavaScript retains its 938/975
 matches with the upstream JS profile.
-
-The shared JavaScript and WebAssembly runtime compares native JSON
-containers by serialized text, preserving member order and integer
-precision. Previously, equal objects could compare unequal and ordering
-could terminate Node. A JSON string or array's `Length` member retains
-the JSON numeric kind (`VarType` 5). Plain string lengths still report 20.
-Regression tests compare both targets with the interpreter and check
-that a container remains usable after comparison.
 
 ## 2026-12-25 — JavaScript emitter and unit initialization (PLAN 2.1)
 

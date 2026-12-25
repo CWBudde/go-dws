@@ -31,6 +31,14 @@ var c:=JSON.Parse('[10]');
 PrintLn(a = b); PrintLn(a <> b); PrintLn(a === b);
 PrintLn(a = '[2]');
 PrintLn(a < c); PrintLn(a <= b); PrintLn(c > b); PrintLn(c >= a);`
+	const escaped = `PrintLn(JSON.Parse('["/"]') > JSON.Parse('["0"]'));
+PrintLn(JSON.Parse('["🐧"]') < JSON.Parse('["z"]'));
+PrintLn(JSON.Parse('[1.0000000000000002]') = JSON.Parse('[1]'));
+PrintLn(JSON.Parse('[0.00001]') > JSON.Parse('[0.1]'));
+PrintLn(JSON.Parse('["🐧"]') = '["\uD83D\uDC27"]');
+PrintLn(JSON.Parse('{"🐧/":"\u000b"}') = '{"\uD83D\uDC27\/":"\u000B"}');
+PrintLn(JSON.Parse('["\\/","\\u000a","\u0100","é"]'));
+PrintLn(JSON.Parse('[0.00001,-0.0,1e100,1.0000000000000002,9223372036854775807]'));`
 	const lengths = `var obj:= JSON.Parse('{"s":"🐧a","a":[true,null],"length":"custom"}');
 PrintLn(obj.s.Length); PrintLn(VarType(obj.s.lENgth));
 PrintLn(obj.a.Length); PrintLn(VarType(obj.a.Length));
@@ -43,6 +51,7 @@ PrintLn(VarType(obj.length)); PrintLn(VarType(Length('ab')));`
 	for _, tc := range []struct{ name, source, want string }{
 		{"objects", objects, "True\nFalse\nTrue\nFalse\nFalse\nTrue\nTrue\nTrue\nTrue\nTrue\nTrue\nTrue\nx\n2\n"},
 		{"arrays", arrays, "True\nFalse\nTrue\nTrue\nFalse\nTrue\nFalse\nFalse\n"},
+		{"escapes", escaped, "True\nTrue\nTrue\nTrue\nTrue\nTrue\n[\"\\\\\\/\",\"\\\\u000a\",\"\\u0100\",\"é\"]\n[1E-5,0,1E100,1,9223372036854775807]\n"},
 		{"lengths", lengths, "2\n5\n2\n5\ncustom\n\n4\n5\n5\nTrue\n8\n20\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

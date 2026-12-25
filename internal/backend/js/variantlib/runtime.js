@@ -42,13 +42,15 @@ function $nativeJSON(line, column, s) {
     const text = s.replace(/"(?:[^"\\]|\\.)*"([ \n\r\t]*:)?/g, (token, colon) => {
       if (!colon) return token;
       const key = "k" + names.size;
-      names.set(key, JSON.parse(token.slice(0, -colon.length)));
+      names.set(key, JSON.parse(token.slice(0, -colon.length)).toWellFormed());
       return '"' + key + '":';
     });
     return JSON.parse(text, (_, value, context) => {
       if (value === null) return $jsonNull;
       if (typeof value === "boolean") return value;
       if (typeof value === "object") return $nativeContainer(value, names);
+      // Match the native decoder's replacement of lone surrogate escapes.
+      if (typeof value === "string") value = value.toWellFormed();
       if (typeof value === "number") {
         if (!Number.isFinite(value)) throw new $ScriptError("JSON number out of range", line, column);
         if (/^-?\d{1,19}$/.test(context.source)) {
