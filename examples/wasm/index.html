@@ -166,7 +166,6 @@ for i := 1 to 5 do
 
     <script>
         let dws = null;
-        let currentProgram = null;
 
         // Example programs
         const examples = {
@@ -295,10 +294,11 @@ PrintLn('a / b = ' + FloatToStr(quotient));`
                 const program = dws.compile(code);
 
                 if (program.success) {
-                    currentProgram = program;
+                    // Run Code evaluates the current editor contents separately.
+                    const error = dws.release(program);
+                    if (error) throw error;
                     appendOutput('✅ Compilation successful!\n');
-                    appendOutput(`Program ID: ${program.id}\n`);
-                    appendOutput('\nReady to run. Click "Run Code" to execute.\n');
+                    appendOutput('Click "Run Code" to execute the current source.\n');
                 } else {
                     appendOutput('❌ Compilation Error:\n');
                     appendOutput(program.message || 'Unknown error\n');
