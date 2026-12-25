@@ -2620,6 +2620,21 @@ of the final token would extend past the name.
 An annotation that wraps an inline type, as in `function F: array  of TÉ`,
 used to end where its normalized name would. It now ends with that type.
 
+## 2026-12-25 — Native toolchain (PLAN 4.1)
+
+The compiler emits LLVM IR text with `github.com/llir/llvm`. It can build
+with cgo disabled. A separate Go build produces a runtime archive and C
+header. Clang compiles the IR and links a Linux/amd64 executable. The
+[toolchain decision](../decisions/compiler-backends.md#native-toolchain)
+records the build steps and host dependencies.
+
+`TestNativeLink` linked two executables to one archive and ran them outside
+the build directory. Each sent 9007199254740993 to Go, printed the exact
+value and verified its negation in native code. Go 1.24 with Clang 18 and
+Go 1.26 with Clang 21 passed. Tests also cover canceled builds, missing
+entry points and incomplete LLVM blocks. CI now runs the integration test
+on Ubuntu 24.04 with Clang 18.
+
 ## 2026-12-24 — Preserve formatter source text (PLAN 7.7)
 
 Before [PR #486](https://github.com/CWBudde/go-dws/pull/486), previews in

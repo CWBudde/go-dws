@@ -200,6 +200,42 @@ evaluator, and the IR gets no run-time overload dispatch.
   needs anyway.
 - **LLVM** (PLAN 4.1): IR text is emitted with `github.com/llir/llvm`, so the compiler builds
   without CGo. The runtime library (strings, dynamic arrays, objects, interfaces, reference
-  counting, exceptions) is written in Go. Still open: how that runtime is built and linked with
-  the emitted IR (TinyGo, or the gc toolchain with `-buildmode=c-archive`), and which LLVM tools
-  CI installs.
+  counting, exceptions) is written in Go. Use the standard Go compiler's
+  `-buildmode=c-archive` and Clang as the [native linker driver](#native-toolchain).
+
+## Native toolchain
+
+The initial target is Linux on amd64. The [toolchain package](../../internal/backend/llvm/toolchain/)
+has two build steps. The compiler constructs an `llir/llvm` module in Go.
+It can run with `CGO_ENABLED=0`. A separate Go build enables cgo for a
+runtime package with a small exported C ABI. This keeps Go's garbage
+collector, standard library and compiler available to the runtime without
+requiring a second Go toolchain.
+
+1. `BuildRuntime` builds an archive and its C header in a private directory.
+   The caller keeps that directory alive and can reuse the archive across
+   independent links. C ABI declarations must match the generated header.
+   Keep Go-managed references in the runtime and exchange fixed-width
+   integers or handles across calls.
+2. `Archive.Link` writes `program.ll` to a new directory and invokes Clang
+   with the IR, archive and system libraries. Clang handles code generation,
+   startup objects and the system linker. The result is a native executable
+   with the Go runtime linked in. It still uses system libraries. The caller
+   owns all build directories and can inspect the IR on a failed link.
+   Temporary files of the Go and Clang processes stay there too, so removing
+   the directory also cleans up after a canceled build.
+
+The [CI job](../../.github/workflows/test-llvm.yaml) installs Clang 18 and
+the system build tools on Ubuntu 24.04. A developer with Go and Clang on
+`PATH` can run the same integration test from the repository root.
+
+```sh
+CGO_ENABLED=0 go test -count=1 -tags=llvm -v ./internal/backend/llvm/toolchain
+```
+
+The test emits two modules, links them against one small test archive,
+then executes both outside the build directory. It verifies a signed
+integer larger than 2⁵³ in both directions and checks that a missing
+entry point produces a link diagnostic. Ordinary Go tests cover argument
+validation and cancellation without requiring Clang. PLAN 4.2 supplies
+the production runtime and 4.3 connects the compiler to the shared IR.
