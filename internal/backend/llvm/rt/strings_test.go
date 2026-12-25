@@ -46,6 +46,20 @@ func stringsCall(t *testing.T, r *Runtime, name string, result ID, params ...ID)
 	return func(args ...any) any { return call(r, args) }
 }
 
+func TestStrings_ParseSignatures(t *testing.T) {
+	r := stringsRuntime(t)
+	for _, name := range []string{"trystrtoint", "trystrtofloat"} {
+		t.Run(name, func(t *testing.T) {
+			for _, params := range [][]ID{nil, {strString}, {strIntRef}} {
+				f := &Function{Builtin: true, Name: name, Return: strBool, Params: params}
+				if r.Bind(f) != nil || r.bindTextParse(f) != nil {
+					t.Errorf("accepted incomplete signature %s(%v)", name, params)
+				}
+			}
+		})
+	}
+}
+
 func TestStrings_InvalidSignatures(t *testing.T) {
 	r := stringsRuntime(t)
 	for _, f := range []Function{

@@ -122,6 +122,36 @@ func TestObjectServices(t *testing.T) {
 	}
 }
 
+func TestBuiltinHandlerOverloads(t *testing.T) {
+	l := objectLayout()
+	l.Types[objBase].Name = "Exception"
+	l.Types[objChild].Name = "EScriptError"
+	l.Types[objLeaf].Name = "EScriptStackOverflow"
+	boolean := ID(len(l.Types))
+	exception := boolean + 1
+	l.Types = append(l.Types, Type{Kind: Boolean}, Type{Kind: ExceptionKind})
+	r, err := New(l, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byClass := builtinFor(t, &l, "exception.is", boolean, objBaseRef, exception)
+	byName := builtinFor(t, &l, "exception.is", boolean, exception, objString)
+	for _, e := range []*Exception{
+		r.NewException(TextOf("escriptstackoverflow"), TextOf("named")),
+		r.NewException(ClassRef(objLeaf), TextOf("nominal")),
+	} {
+		for _, id := range []ID{objBase, objChild, objLeaf, objOther} {
+			want := id != objOther
+			if byClass(r, []any{ClassRef(id), e}) != want || byName(r, []any{e, TextOf(l.Types[id].Name)}) != want {
+				t.Errorf("handler mismatch for %s as %s", e.Class, l.Types[id].Name)
+			}
+		}
+		if got := r.Convert(exception, objChild, e); got != e || r.Failed() {
+			t.Errorf("conversion to declared ancestor lost the exception: %v", r.Take())
+		}
+	}
+}
+
 func TestStackTrace(t *testing.T) {
 	l := baseLayout()
 	l.Functions[1].Name = ""

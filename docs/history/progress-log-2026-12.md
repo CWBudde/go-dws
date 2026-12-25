@@ -2607,6 +2607,15 @@ still space to unwind. Tests also cover Variant array bounds and map key
 types, delayed map insertion, borrowed array elements, exception sites,
 simultaneous phi assignments and embedded NULs.
 
+The parse signature tests pass verified but unsupported declarations of
+`TryStrToInt` and `TryStrToFloat` to the compiler. It already rejected
+empty argument lists. The inner binder could panic if called directly.
+It now checks for the source and output arguments before reading the
+destination type. Both handler overloads follow the same declared
+ancestry for named faults. The linked JSON tests use the same cases
+as JavaScript and Wasm, including ordered container comparisons, compact
+number and string output, and the numeric kind of a `Length` member.
+
 Shared lowering now preserves earlier arguments if later ones modify the
 source. Inline records and static arrays copy by value. References and
 dynamic receivers stay alive during argument evaluation. JavaScript and

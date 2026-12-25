@@ -502,6 +502,14 @@ JSON null, an absent member and ordinary Variant Null. An external
 `JS_JSON` property retains JavaScript's conversion behavior. A shadowing
 declaration keeps its own binding.
 
+The evaluator, production JavaScript, Wasm and native executables use
+the [same connector examples](../../internal/testutil/equivalence/json.go).
+Native JSON containers compare by compact DWScript text, preserving
+member order, escaped UTF-16 units and exact 64-bit integers. The
+`Length` member counts array elements or Unicode code points in a JSON
+string. It returns a JSON number (`VarType` 5). A field named `length`
+on an object remains an ordinary case-sensitive key.
+
 ## Running backend fixtures
 
 `dwscript compile --target ir script.dws` writes verified SSA as text

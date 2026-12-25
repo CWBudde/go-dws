@@ -134,7 +134,7 @@ func (r *Runtime) variantLogical(op string, a, b any) any {
 
 func variantCompare(op string, mixed bool) Builtin {
 	return func(r *Runtime, args []any) any {
-		a, b := scalar(args[0]), scalar(args[1])
+		a, b := r.comparisonScalar(args[0]), r.comparisonScalar(args[1])
 		switch op {
 		case "strict":
 			return a == b

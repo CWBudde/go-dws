@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -152,7 +153,8 @@ func (v *jsonValue) index(key any) any {
 }
 
 func variantLengthMember(r *Runtime, args []any) any {
-	switch x := scalar(args[0]).(type) {
+	value := unboxInline(args[0])
+	switch x := scalar(value).(type) {
 	case Text:
 		var n int64
 		for len(x) > 0 {
@@ -160,10 +162,13 @@ func variantLengthMember(r *Runtime, args []any) any {
 			n++
 			x = x[size:]
 		}
+		if _, ok := value.(*jsonValue); ok {
+			return &jsonValue{leaf: n}
+		}
 		return n
 	case *jsonValue:
 		if x.array {
-			return int64(len(x.items))
+			return &jsonValue{leaf: int64(len(x.items))}
 		}
 	case *Array:
 		if x != nil {
@@ -171,6 +176,16 @@ func variantLengthMember(r *Runtime, args []any) any {
 		}
 	}
 	return variantIndex(r, args)
+}
+
+// Only comparisons convert a container to a scalar. Indexing and length
+// queries still require the original ordered container.
+func (r *Runtime) comparisonScalar(value any) any {
+	v := scalar(value)
+	if container, ok := v.(*jsonValue); ok {
+		return r.jsonText(container)
+	}
+	return v
 }
 
 // A scalar read through a connector prints as a script value, except that
@@ -227,14 +242,13 @@ func (b *textBuilder) jsonItem(value any) {
 	case int64:
 		b.add(TextOf(strconv.FormatInt(x, 10)))
 	case float64:
-		// Parsed numbers are finite. Match JSON's shortest spelling and
-		// exponent thresholds without converting integers to floats.
-		encoded, err := json.Marshal(x)
-		if err != nil {
-			b.overflow = true
-			return
+		// The native writer preserves integral doubles in the signed 64-bit
+		// range. The upper bound must exclude 2^63.
+		if x >= math.MinInt64 && x < 1<<63 && math.Trunc(x) == x {
+			b.add(TextOf(strconv.FormatInt(int64(x), 10)))
+		} else {
+			b.add(TextOf(realText(x)))
 		}
-		b.add(TextOf(string(encoded)))
 	case bool:
 		b.add(TextOf(strconv.FormatBool(x)))
 	}
@@ -242,14 +256,21 @@ func (b *textBuilder) jsonItem(value any) {
 
 func (b *textBuilder) jsonString(s Text) {
 	b.add("\x00\"")
-	for len(s) > 0 && !b.overflow {
-		ch, n := s.firstRune()
-		if esc := jsonEscape(ch); esc != "" {
+	// DWScript JSON escapes every unit from U+0100 onwards, so a
+	// supplementary character produces two uppercase surrogate escapes.
+	for len(s) >= 2 && !b.overflow {
+		ch, _ := s[:2].firstRune()
+		switch esc := shortJSONEscape(ch); {
+		case esc != "":
 			b.add(TextOf(esc))
-		} else {
-			b.add(s[:n])
+		case ch == '/':
+			b.add(TextOf(`\/`))
+		case ch < ' ' || ch >= 0x100:
+			b.add(TextOf(fmt.Sprintf(`\u%04X`, ch)))
+		default:
+			b.add(s[:2])
 		}
-		s = s[n:]
+		s = s[2:]
 	}
 	b.add("\x00\"")
 }

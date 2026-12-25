@@ -4,6 +4,8 @@ import (
 	"math"
 	"strings"
 	"testing"
+
+	"github.com/cwbudde/go-dws/internal/jsonvalue"
 )
 
 const (
@@ -134,6 +136,40 @@ func TestVariant_JSONOrder(t *testing.T) {
 	}
 }
 
+func TestVariant_JSONComparison(t *testing.T) {
+	r := variantRuntime(t)
+	const v, s, b = variantID, variantStringID, variantBoolID
+	parse := variantCall(t, r, "variant.nativeparse", v, s)
+	index := variantCall(t, r, "variant.index", v, v, s)
+	eq := variantCall(t, r, "variant.eq", b, v, v)
+	strict := variantCall(t, r, "variant.strict", b, v, v)
+	for _, doc := range []string{
+		`{}`, `[]`, `{"a":1,"b":true}`, `[{"x":null},"z"]`,
+		`{"b":2,"1":null,"a":[true,"x"]}`,
+		`{"🐧/":"\u000b","é":["\\u000a","ÿĀ","\/","\u001a"]}`,
+		`[1.0000000000000002,0.00001,0.0001,1e100,-0.00,5e-324]`,
+		`[9223372036854775807,9223372036854775808,-9223372036854775808,1.234567890123456e18]`,
+	} {
+		value, err := jsonvalue.Parse(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := jsonvalue.Stringify(value)
+		a, other := parse(TextOf(doc)), parse(TextOf(doc))
+		if got := r.printText(a); got != want {
+			t.Errorf("serialization of %s = %s, want %s", doc, got, want)
+		}
+		if eq(a, other) != true || strict(a, other) != true || eq(a, TextOf(want)) != true || eq(TextOf(want), a) != true {
+			t.Errorf("comparison mismatch for %s", doc)
+		}
+	}
+	a := parse(TextOf(`{"a":1,"b":2}`))
+	other := parse(TextOf(`{"b":2,"a":1}`))
+	if eq(a, other) != false || strict(a, other) != false || scalar(index(a, TextOf("a"))) != int64(1) || r.Failed() {
+		t.Fatal("lost order or mutation after comparison", r.Take())
+	}
+}
+
 func TestVariant_JSONMembers(t *testing.T) {
 	r := variantRuntime(t)
 	const v, i, s = variantID, variantIntID, variantStringID
@@ -142,7 +178,7 @@ func TestVariant_JSONMembers(t *testing.T) {
 	member := variantCall(t, r, "variant.index", v, v, s)
 	obj := parse(TextOf(`{"Items":[9007199254740993,null,{"a":"<ok>"},["😀a"]],"length":"custom","__proto__":false}`))
 	array := member(obj, TextOf("Items"))
-	if got := r.printText(array); got != `[9007199254740993,null,{"a":"<ok>"},["😀a"]]` {
+	if got := r.printText(array); got != `[9007199254740993,null,{"a":"<ok>"},["\uD83D\uDE00a"]]` {
 		t.Errorf("nested array = %q", got)
 	}
 	if scalar(index(array, int64(0))) != int64(9007199254740993) || scalar(index(array, int64(1))) != (Null{}) {
@@ -171,8 +207,18 @@ func TestVariant_JSONLength(t *testing.T) {
 	obj := parse(TextOf(`{"Items":["😀a"],"length":"custom"}`))
 	array := member(obj, TextOf("Items"))
 	word := index(array, int64(0))
-	if length(array, TextOf("Length")) != int64(1) || length(word, TextOf("length")) != int64(2) || scalar(length(obj, TextOf("length"))) != TextOf("custom") {
-		t.Error("wrong length member")
+	for _, tc := range []struct {
+		value, want any
+		code        int64
+	}{
+		{length(array, TextOf("Length")), int64(1), 5},
+		{length(word, TextOf("length")), int64(2), 5},
+		{length(obj, TextOf("length")), TextOf("custom"), 8},
+		{length(TextOf("😀a"), TextOf("Length")), int64(2), 20},
+	} {
+		if scalar(tc.value) != tc.want || variantType(tc.value) != tc.code {
+			t.Errorf("wrong Length value %v (VarType %d), want %v (%d)", scalar(tc.value), variantType(tc.value), tc.want, tc.code)
+		}
 	}
 	a := r.NewArray(8, 1)
 	a.Cells[0].Value = int64(55)
