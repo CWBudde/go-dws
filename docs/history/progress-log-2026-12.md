@@ -1827,6 +1827,8 @@ consuming control flow and waits for a successful argument before committing
 an exit. A failing argument to `raise` preserves its original exception.
 Helper and class property calls consume their own exits. The public
 engine still converts unhandled failures to Go errors.
+A destructor run by an automatic release now finishes even if the scope is
+leaving through `Exit` or `break`, and its own `Exit` no longer ends the caller.
 
 The unused duplicate parameterless-call path was removed. The phase tests,
 race suite and changed-code lint passed. Both fixture runners
