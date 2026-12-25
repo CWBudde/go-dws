@@ -326,10 +326,14 @@ func (e *Evaluator) castToBoolean(val Value) Value {
 }
 
 // castToEnum casts a value to an enum type.
-// Supports Integer → Enum and Enum → Enum (same type) casting.
+// Supports Integer → Enum and Enum → Enum (same type) casting. An empty or
+// null Variant reads as ordinal 0, like Integer(v).
 func (e *Evaluator) castToEnum(val Value, targetEnum *types.EnumType, typeName string) Value {
 	val = unwrapVariant(val)
 	switch v := val.(type) {
+	case *runtime.UnassignedValue, *runtime.NullValue:
+		return runtime.NewEnumValue(typeName, targetEnum, 0)
+
 	case *runtime.IntegerValue:
 		ordinal := int(v.Value)
 		return runtime.NewEnumValue(typeName, targetEnum, ordinal)

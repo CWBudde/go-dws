@@ -1535,12 +1535,14 @@ An uninitialized Variant and one cleared by `VarClear` both represent
 | `Null` | 0 | 0.0 | False | `'Null'` |
 
 For example, after `var v: Variant;`, both `Integer(v)` and
-`v as Integer` give zero. `Ord(v)` requires an ordinal or another
+`v as Integer` give zero. An enumeration cast such as `TKind(v)` gives the
+value with ordinal 0 for either state. `Ord(v)` requires an ordinal or another
 supported payload. It raises a script error for an empty or null Variant.
 Clearing a Variant preserves its declared type. After `VarClear(v)` and
 `v := 3.5`, `Ord(v)` returns 4. A Boolean cast of a numeric string such
-as `'001'` gives True. A bare Variant condition tests whether a string
-is nonempty, so `if v then` can differ from `if Boolean(v) then`.
+as `'001'` gives True, but only for an unpadded run of digits: `'-3'`,
+`'0.5'` and `' 1'` give False, as in DWScript. A bare Variant condition
+tests whether a string is nonempty, so `if v then` can differ from `if Boolean(v) then`.
 
 #### DWScript Variant Features
 - `VarType(v)` - Get variant type

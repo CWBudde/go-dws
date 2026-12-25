@@ -24,6 +24,8 @@ PrintLn(i+0,f+0.5,b,'['+s+']');`
 		{"typed assigned", `v:=2;` + typed, "22.5True[2]\n", ""},
 		{"typed literal", `var i:Integer:=Unassigned; var s:String:=Null; PrintLn(i+1, '['+s+']');`, "1[Null]\n", ""},
 		{"numeric string", `v:='001'; var b:Boolean:=v; PrintLn(b,Boolean(v),v as Boolean);`, "TrueTrueTrue\n", ""},
+		{"non-integer string", `for var s in ['-3','0.5','inf',' true '] do begin v:=s; var b:Boolean:=v; Print(b,Boolean(v),v as Boolean); end;`,
+			strings.Repeat("False", 12), ""},
 		{"nested failure", `v:='x'; try Print(Integer(v as Integer)) except Print('caught') end;`, "caught", ""},
 		{"exception", `function Fail:Variant; begin raise Exception.Create('stop') end;
 try Print(Integer(Fail())) except Print('caught') end;`, "caught", ""},
@@ -46,7 +48,8 @@ v:=42; Clear(v); PrintLn(v as Integer); v:=3.5; PrintLn(Ord(v));`, "0\n4\n", ""}
 		{"unassigned class as", `v:=Unassigned; PrintLn((v as TObject)=nil);`, "True\n", ""},
 		{"class", `Print(TObject(v));`, "", "cannot cast UNASSIGNED to TObject"},
 		{"set", `Print(TBits(v));`, "", "cannot cast UNASSIGNED to set TBits"},
-		{"enum", `Print(TKind(v));`, "", "cannot cast UNASSIGNED to enum TKind"},
+		{"enum", `PrintLn(TKind(v)=Red,Ord(TKind(v)));`, "True0\n", ""},
+		{"enum null", `v:=Null; PrintLn(TKind(v)=Red,Ord(TKind(v)));`, "True0\n", ""},
 		{"ord", `Print(Ord(v));`, "", "Ord() expects"},
 		{"ord null", `v:=Null; Print(Ord(v));`, "", "Ord() expects"},
 		{"bad string", `v:='x'; Print(Integer(v));`, "", "cannot convert string"},

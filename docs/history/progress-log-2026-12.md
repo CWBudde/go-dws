@@ -2151,9 +2151,11 @@ and propagates a nested cast exception before reading the operand.
 Records, arrays, function results and cleared variables keep Variant
 storage. Scalar casts share the same empty, null and Boolean conversions
 across checked and unchecked expressions. The IR runner handles an empty
-Variant and uses the same string-to-Boolean helper.
+Variant and uses the same string-to-Boolean helper. That helper follows
+upstream `StringToBoolean`: signs, fractions and padding give False,
+also for an `Assert` condition. An enumeration cast reads an empty or null Variant as ordinal 0.
 
-`TestEmptyVariantCasts` runs each of 34 scripts twice with each checker
+`TestEmptyVariantCasts` runs each of 36 scripts twice with each checker
 setting. `TestRun_ScalarPrograms` covers the IR cases. An additional
 272 CLI comparisons covered aliases, boundary values, reassignments
 and invalid casts. The upstream [conversion tests](../../testdata/fixtures/UdwsUtilsTests.pas)
