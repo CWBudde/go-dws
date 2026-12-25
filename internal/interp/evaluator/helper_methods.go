@@ -910,7 +910,6 @@ func (e *Evaluator) evalHelperRecordExpressionWrite(
 	if result := e.Eval(stmt, ctx); isError(result) {
 		return result
 	}
-	e.syncRecordMethodClassState(recVal, ctx)
 	return value
 }
 

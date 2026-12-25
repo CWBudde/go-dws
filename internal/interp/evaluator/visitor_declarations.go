@@ -3,6 +3,7 @@ package evaluator
 import (
 	"math"
 
+	"github.com/cwbudde/go-dws/internal/genericname"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	interptypes "github.com/cwbudde/go-dws/internal/interp/types"
 	"github.com/cwbudde/go-dws/internal/types"
@@ -22,7 +23,7 @@ func (e *Evaluator) VisitFunctionDecl(node *ast.FunctionDecl, ctx *ExecutionCont
 		return e.newError(nil, "nil function declaration")
 	}
 
-	ctx.BindUnitEnv(node.Body, ctx.Env())
+	e.bindRoutineEnv(node.Body, ctx.Env(), ctx)
 
 	// Method implementations require ClassInfo internals (VMT rebuild, etc.)
 	if node.ClassName != nil {
@@ -71,6 +72,14 @@ func (e *Evaluator) VisitFunctionDecl(node *ast.FunctionDecl, ctx *ExecutionCont
 	e.typeSystem.RegisterFunctionOrReplace(node.Name.Value, node)
 
 	return &runtime.NilValue{}
+}
+
+// bindRoutineEnv associates a body with its declaration scope. A body cloned
+// from a unit template is already bound to that unit.
+func (e *Evaluator) bindRoutineEnv(body *ast.BlockStatement, env *runtime.Environment, ctx *ExecutionContext) {
+	if !e.typeSystem.HasUnitMethodScope(body) {
+		ctx.BindUnitEnv(body, env)
+	}
 }
 
 // forwardDefaultRuntimeView restores defaults from the selected forward
@@ -313,7 +322,7 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 		case ci.IsPartialClass():
 			classInfo = ci
 		default:
-			return e.newError(node, "class '%s' already declared", className)
+			return e.newError(node, "class '%s' already declared", genericname.Display(className))
 		}
 	} else {
 		rawClassInfo, err := e.typeSystem.NewClassInfo(className)
@@ -371,7 +380,7 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 	}
 
 	// Process implemented interfaces
-	if errValue := e.attachImplementedInterfaces(node, classInfo); errValue != nil {
+	if errValue := e.attachImplementedInterfaces(node, classInfo, ctx); errValue != nil {
 		return errValue
 	}
 
@@ -442,7 +451,7 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 	// Register method declarations first: class variable initializers can take
 	// the address of a method written later in the class body.
 	for _, method := range node.Methods {
-		ctx.BindUnitEnv(method.Body, savedEnv)
+		e.bindRoutineEnv(method.Body, savedEnv, ctx)
 		if !classInfo.AddMethodDeclaration(method, className, e.EngineState().MethodRegistry) {
 			return e.newError(method, "failed to add method '%s' to class '%s'", method.Name.Value, className)
 		}
@@ -614,7 +623,7 @@ func (e *Evaluator) VisitInterfaceDecl(node *ast.InterfaceDecl, ctx *ExecutionCo
 	// Resolve parent interface
 	if node.Parent != nil {
 		parentName := node.Parent.Value
-		parentInterface := e.typeSystem.LookupInterface(parentName)
+		parentInterface := e.lookupAncestorInterface(node.Parent, ctx)
 
 		if parentInterface == nil {
 			return e.newError(node.Parent, "parent interface '%s' not found", parentName)
@@ -1111,7 +1120,7 @@ func (e *Evaluator) VisitRecordDecl(node *ast.RecordDecl, ctx *ExecutionContext)
 	methodOverloads := make(map[string][]*ast.FunctionDecl)
 	staticMethodOverloads := make(map[string][]*ast.FunctionDecl)
 	for _, method := range node.Methods {
-		ctx.BindUnitEnv(method.Body, ctx.Env())
+		e.bindRoutineEnv(method.Body, ctx.Env(), ctx)
 		methodKey := ident.Normalize(method.Name.Value)
 		if method.IsClassMethod {
 			if _, exists := staticMethods[methodKey]; !exists {

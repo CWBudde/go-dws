@@ -141,4 +141,31 @@ func TestStatementOutcomes(t *testing.T) {
 		end;
 		Print(T.Number); Print('!');
 	`, "7!")
+	check("implicit destructor exit", `
+		type T = class
+			destructor Destroy; override;
+			begin
+				for var i := 1 to 3 do begin if i = 2 then exit; Print('d'); end;
+			end;
+		end;
+		procedure Clear; begin var o := new T; o := nil; Print('A'); end;
+		Clear; Print('B');
+		var o := new T; o := nil; Print('C');
+	`, "dABdC")
+	check("destructor during pending transfer", `
+		type T = class
+			destructor Destroy; override; begin Print('a'); Print('b'); end;
+		end;
+		function Leave: Integer; begin begin var o := new T; Exit(1); end; Result := 9; end;
+		function Loop: Integer;
+		begin
+			for var i := 1 to 3 do begin
+				var o := new T;
+				if i = 1 then continue;
+				break;
+			end;
+			Result := 2;
+		end;
+		Print(Leave()); Print(Loop());
+	`, "ab1abab2")
 }

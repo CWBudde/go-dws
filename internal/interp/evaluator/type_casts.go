@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/dwsfmt"
+	"github.com/cwbudde/go-dws/internal/genericname"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -523,7 +524,7 @@ func (e *Evaluator) raiseTypeCastException(message string, node ast.Node, ctx *E
 	if asExpr, ok := node.(*ast.AsExpression); ok {
 		pos = asExpr.Token.Pos
 	}
-	fullMessage := fmt.Sprintf("%s [line: %d, column: %d]", formatDWScriptExceptionMessage(message), pos.Line, pos.Column)
+	fullMessage := fmt.Sprintf("%s [line: %d, column: %d]", genericname.Display(formatDWScriptExceptionMessage(message)), pos.Line, pos.Column)
 
 	// Look up Exception class
 	excClass := e.typeSystem.LookupClass("Exception")

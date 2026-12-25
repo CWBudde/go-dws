@@ -41,7 +41,7 @@ func Example_compactPrinter() {
 	fmt.Println(output)
 
 	// Output:
-	// var x:Integer:=42
+	// var x:Integer:=42;
 }
 
 // Example_detailedPrinter demonstrates using the DetailedPrinter preset.

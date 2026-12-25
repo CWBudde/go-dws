@@ -268,82 +268,15 @@ func JSONKindToVarType(kind jsonvalue.Kind) int64 {
 	}
 }
 
-// ParseJSONString parses a JSON string and returns a jsonvalue.Value.
-// This is the core JSON parsing function used by ParseJSON and related functions.
+// ParseJSONString parses the first JSON value for the standalone ParseJSON builtin.
 func ParseJSONString(jsonStr string) (*jsonvalue.Value, error) {
-	// Decode JSON into Go interface{}
-	var data interface{}
-	decoder := json.NewDecoder(strings.NewReader(jsonStr))
-	decoder.UseNumber() // Preserve number precision
-
-	err := decoder.Decode(&data)
-	if err != nil {
-		// Return detailed error with position
+	// Decode a raw document to retain Decode's syntax offsets and acceptance
+	// of trailing input. Let the shared parser handle all number conversions.
+	var doc json.RawMessage
+	if err := json.NewDecoder(strings.NewReader(jsonStr)).Decode(&doc); err != nil {
 		return nil, FormatJSONError(err, jsonStr)
 	}
-
-	// Convert to jsonvalue.Value
-	return GoValueToJSONValue(data), nil
-}
-
-// GoValueToJSONValue converts a Go interface{} value from encoding/json
-// to our type-safe jsonvalue.Value representation.
-//
-// This handles the mapping:
-//   - nil → JSON null
-//   - bool → JSON boolean
-//   - json.Number → JSON int64 or number
-//   - string → JSON string
-//   - []interface{} → JSON array (recursive)
-//   - map[string]interface{} → JSON object (recursive)
-func GoValueToJSONValue(data interface{}) *jsonvalue.Value {
-	if data == nil {
-		return jsonvalue.NewNull()
-	}
-
-	switch v := data.(type) {
-	case bool:
-		return jsonvalue.NewBoolean(v)
-
-	case json.Number:
-		// Try to parse as int64 first (for whole numbers)
-		if i64, err := v.Int64(); err == nil {
-			return jsonvalue.NewInt64(i64)
-		}
-		// Otherwise parse as float64
-		if f64, err := v.Float64(); err == nil {
-			return jsonvalue.NewNumber(f64)
-		}
-		// Fallback to string if parsing fails
-		return jsonvalue.NewString(v.String())
-
-	case float64:
-		// Direct float64 (when UseNumber is not used)
-		return jsonvalue.NewNumber(v)
-
-	case string:
-		return jsonvalue.NewString(v)
-
-	case []interface{}:
-		// JSON array - recursively convert elements
-		arr := jsonvalue.NewArray()
-		for _, elem := range v {
-			arr.ArrayAppend(GoValueToJSONValue(elem))
-		}
-		return arr
-
-	case map[string]interface{}:
-		// JSON object - recursively convert fields
-		obj := jsonvalue.NewObject()
-		for key, value := range v {
-			obj.ObjectSet(key, GoValueToJSONValue(value))
-		}
-		return obj
-
-	default:
-		// Unknown type - return null
-		return jsonvalue.NewNull()
-	}
+	return jsonvalue.Parse(string(doc))
 }
 
 // FormatJSONError formats a JSON parsing error with position information.
