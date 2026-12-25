@@ -195,6 +195,9 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 				a.isClassMethodInHierarchy(a.currentClass, identifier.Value) {
 				a.addIdentifierCaseHint(identifier, a.declaredMethodName(a.currentClass, identifier.Value))
 				a.recordClassMethodUsage(a.currentClass, identifier.Value)
+				if method := a.bareClassOverload(identifier, a.currentClass, expected, a.inClassMethod); method != nil {
+					return method.Signature.ReturnType
+				}
 				if len(methodType.Parameters) == 0 {
 					if methodType.ReturnType == nil || methodType.ReturnType.TypeKind() == "VOID" {
 						return types.VOID
@@ -256,12 +259,16 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 						}
 						a.recordClassMethodUsage(methodOwner, identifier.Value)
 					}
+					if method := a.bareClassOverload(identifier, a.currentClass, expected, false); method != nil {
+						return method.Signature.ReturnType
+					}
 					return a.instanceMethodReadType(identifier, methodType, expected)
 				}
 
 				// Sibling constructor invoked by bare name from inside a method
 				// body (e.g. "Create;" inside another constructor).
 				if a.currentClass.HasConstructor(identifier.Value) {
+					a.bareClassOverload(identifier, a.currentClass, expected, false)
 					a.warnConstructorOnInstance(identifier.Pos())
 					return types.VOID
 				}
@@ -372,6 +379,12 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 		}
 	}
 
+	if result := a.bareRecordOverload(identifier, sym, expected); result != nil {
+		return result
+	}
+	if result := a.bareRoutineOverload(identifier, identifier, sym, expected); result != nil {
+		return result
+	}
 	// A bare unit routine must use the visible zero-argument overload even
 	// when another loaded unit has a private routine of the same name.
 	if sym.IsOverloadSet {
@@ -528,6 +541,7 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 	}
 
 	if sig, ok := a.resolveBinaryOperator(operator, leftType, rightType); ok {
+		a.bindOperatorUse(expr, sig)
 		if sig.ResultType != nil {
 			return sig.ResultType
 		}
@@ -1059,6 +1073,7 @@ func (a *Analyzer) analyzeUnaryExpression(expr *ast.UnaryExpression) types.Type 
 	operator := expr.Operator
 
 	if sig, ok := a.resolveUnaryOperator(operator, operandType); ok {
+		a.bindOperatorUse(expr, sig)
 		if sig.ResultType != nil {
 			return sig.ResultType
 		}

@@ -238,7 +238,7 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 
 		// Create function type for the method
 		var paramTypes []types.Type
-		var strictParams []bool
+		var params []*ast.Parameter
 		for _, param := range method.Parameters {
 			paramType, err := a.resolveTypeExpression(param.Type)
 			if err != nil {
@@ -248,7 +248,7 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 			}
 			a.checkLazyCallback(param, paramType)
 			paramTypes = append(paramTypes, paramType)
-			strictParams = append(strictParams, isStrictTypeAnnotation(param.Type))
+			params = append(params, param)
 		}
 
 		var returnType types.Type
@@ -268,15 +268,8 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 		} else {
 			funcType = types.NewProcedureType(paramTypes)
 		}
-		funcType.StrictParams = strictParams
-		// Retain optional-parameter presence for call arity and overload selection.
-		// Declaration-time default-expression validation remains a separate audit.
-		funcType.DefaultValues = make([]interface{}, len(method.Parameters))
-		for i, param := range method.Parameters {
-			if param.DefaultValue != nil {
-				funcType.DefaultValues[i] = param.DefaultValue
-			}
-		}
+		funcType.Name, funcType.IsClassMethod = methodName, method.IsClassMethod
+		setMemberParameterMetadata(funcType, params)
 
 		overloads := recordType.GetMethodOverloads(lowerMethodName)
 		if method.IsClassMethod {
@@ -287,11 +280,13 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 			continue
 		}
 
+		a.semanticInfo.SetOverloadDeclaration(funcType, recordType, method)
 		// Create MethodInfo for overload tracking
 		methodInfo := &types.MethodInfo{
 			Signature:            funcType,
 			IsForwarded:          method.Body == nil && !method.IsEmpty && !method.IsExternal,
 			IsClassMethod:        method.IsClassMethod,
+			IsStatic:             method.IsStatic,
 			HasOverloadDirective: method.IsOverload,
 			Visibility:           int(method.Visibility),
 		}
@@ -549,7 +544,7 @@ func (a *Analyzer) analyzeRecordFieldAccessWithExpectedType(obj ast.Expression, 
 				}
 			}
 		}
-		return a.analyzeRecordCall(overloads, nil, fieldName, field.Pos())
+		return a.analyzeRecordCall(overloads, nil, field, recordType)
 	}
 
 	// Check if it's a property of the record

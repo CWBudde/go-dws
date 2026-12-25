@@ -43,14 +43,12 @@ evaluator bug, pin the intended result first and use the corrected behavior for 
   normal and exceptional control flow, dominance and phi inputs. Five golden
   dumps cover branches, loops, cleanup, calls, storage and literals. See
   [building and checking SSA](docs/decisions/compiler-backends.md#building-and-checking-ssa).
-- [ ] 1.3 Lower the analyzed AST to the IR for the execution suites, starting with SimpleScripts.
-  The verifier must accept every lowered fixture; track which constructs are not lowered yet.
-  - Store the analyzer's overload selection per call in `SemanticInfo` before lowering
-    overloaded calls; today the choice is not stored and the evaluator selects again at run time
-    ([lowering input](docs/decisions/compiler-backends.md#lowering-input)).
-  - Selection stays static, as upstream. List the fixtures where the evaluator's run-time
-    choice (from argument value types) differs from the analyzer's, and pin and fix each as an
-    evaluator divergence instead of adding run-time overload dispatch to the IR.
+- [x] 1.3 Lower checked programs to verified SSA.
+  (2026-12-25, [#550](https://github.com/CWBudde/go-dws/pull/550)) — [Lowering](docs/decisions/compiler-backends.md#lowering-checked-programs)
+  verifies 163 scored execution fixtures, including 109 SimpleScripts. The
+  corpus test tracks the first unsupported construct per source and guards
+  verified paths. The evaluator and lowering use the analyzer's static
+  overload bindings. See the [dispatch comparison](docs/history/progress-log-2026-12.md#2026-12-25--checked-programs-and-static-overloads-plan-13).
 - [ ] 1.4 Backend fixture runner.
   - Run the applicable [operation controls](internal/testutil/equivalence/cases.go) from
     10.8 against each backend. Keep these separate from upstream fixture scores and report

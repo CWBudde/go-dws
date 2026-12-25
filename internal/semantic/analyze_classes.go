@@ -117,7 +117,12 @@ func (a *Analyzer) analyzeNewExpression(expr *ast.NewExpression) types.Type {
 			if expr.ConstructorPos.Line > 0 {
 				if target, err := a.resolveType(className); err == nil && target != nil &&
 					a.hasHelperMethod(target, "Create") != nil && a.isHelperClassMethod(target, "Create") {
-					return a.analyzeMethodCallExpression(helperCreateMethodCall(expr))
+					call := helperCreateMethodCall(expr)
+					result := a.analyzeMethodCallExpression(call)
+					if binding, ok := a.semanticInfo.GetOverload(call); ok {
+						a.semanticInfo.SetOverload(expr, binding)
+					}
+					return result
 				}
 			}
 			// A class-reference variable (`var c: TClass; new c`) or an alias to a
@@ -280,6 +285,7 @@ func (a *Analyzer) analyzeNewExpression(expr *ast.NewExpression) types.Type {
 	if selectedConstructor == nil {
 		return classType
 	}
+	a.bindMemberOverload(expr, classType, selectedConstructor, len(validConstructors))
 	selectedSignature := selectedConstructor.Signature
 
 	// Check constructor visibility
@@ -365,6 +371,9 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 			}
 		}
 		if sym, err := a.ResolveQualifiedSymbol(name, expr.Member.Value); err == nil {
+			if result := a.bareRoutineOverload(expr, expr.Member, sym, expected); result != nil {
+				return result
+			}
 			if sym.EnumElement != nil {
 				a.semanticInfo.SetEnumElementBinding(expr, *sym.EnumElement)
 				a.warnDeprecatedSymbolUsage(sym, expr.Member.Token.Pos)
@@ -407,7 +416,7 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 				pointer.Name = name
 				if a.canAssign(pointer, expected) {
 					a.annotateMemberPointerType(expr, pointer)
-					a.semanticInfo.SetType(expr.Member, &ast.TypeAnnotation{Token: expr.Member.Token, Name: "__helper_member:" + signature.owner + ":" + strconv.Itoa(signature.index)})
+					a.semanticInfo.SetType(expr.Member, &ast.TypeAnnotation{Token: expr.Member.Token, Name: "__helper_member:" + signature.owner.Name + ":" + strconv.Itoa(signature.index)})
 					return pointer
 				}
 			}
@@ -646,10 +655,11 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 		for _, overload := range userOverloads {
 			// TObject's own ClassName is synthesized; only a user declaration
 			// can hide the builtin.
-			if overload.IsSynthesized {
+			if overload.IsSynthesized || (isMetaclass && !overload.IsClassMethod) {
 				continue
 			}
 			if requiredParamCount(overload.Signature) == 0 {
+				a.bindMemberOverload(expr, classType, overload, len(userOverloads))
 				if declared := a.declaredMethodName(classType, memberName); declared != "" && expr.Member.Value != declared {
 					a.addIdentifierCaseHint(expr.Member, declared)
 				}
@@ -781,6 +791,7 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 		acceptsNoArguments := false
 		for _, ctor := range constructorOverloads {
 			if requiredParamCount(ctor.Signature) == 0 {
+				a.bindMemberOverload(expr, classType, ctor, len(constructorOverloads))
 				acceptsNoArguments = true
 				break
 			}
@@ -843,6 +854,12 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 		// Preserve the selected member kind independently of its result.
 		// A nearer method can hide a property of the same name.
 		a.semanticInfo.SetMethodMember(expr.Member)
+		if method := a.bareClassOverload(expr.Member, classType, expected, isMetaclass); method != nil {
+			if isMetaclass {
+				a.checkAbstractClassCall(expr.Object, expr.Member, method)
+			}
+			return method.Signature.ReturnType
+		}
 		// Parameterless methods are auto-invoked when accessed without parentheses
 		if len(methodType.Parameters) == 0 {
 			if isMetaclass && methodOwner != nil {
@@ -1035,6 +1052,12 @@ func (a *Analyzer) analyzeRecordStaticMethodCallFromNew(expr *ast.NewExpression,
 		return nil
 	}
 
+	for i, candidate := range candidates {
+		if candidate == selected {
+			a.bindMemberOverload(expr, recordType, overloads[i], len(overloads))
+			break
+		}
+	}
 	funcType, ok := selected.Type.(*types.FunctionType)
 	if !ok {
 		a.addError("internal error: expected function type for selected record method, but got %T", selected.Type)
