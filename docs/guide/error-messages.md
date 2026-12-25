@@ -1374,6 +1374,20 @@ source text without a filename, so a top-level file include has no
 implicit directory. Imported units resolve includes relative to their
 own files.
 
+Importing a unit keeps type checking enabled for both `compile` and
+`run --bytecode`. For example, declaring `procedure P(x: Integer);` in a
+unit interface and implementing `procedure P(var x: Integer);` causes
+a parameter mode error at the implementation in the unit file.
+Use `compile --skip-type-check` or `run --bytecode --type-check=false`
+only when you intend to skip semantic checks. The bytecode commands still
+reject malformed constants in imported units.
+
+The [experimental VM](../decisions/bytecode-vm.md) supports a subset of
+the language. A valid script can therefore pass `run --compile-only` and
+still fail during bytecode generation. For example, a `for` loop in a
+unit can produce `unsupported statement type *ast.ForStatement`. Use the
+default `run` command to execute it with the AST interpreter.
+
 The CLI (`cmd/dwscript/cmd/run.go`) compiles through `internal/frontend` and presents its
 diagnostics in one of two styles, selected with `run --diagnostics=pretty|plain`:
 
