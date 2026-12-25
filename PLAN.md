@@ -450,7 +450,7 @@ Node integration suite from 10.7 against that binary using the matching Go runti
   `GOARCH=386 CGO_ENABLED=0 go test ./internal/semantic ./internal/interp`
   and repeat on amd64. Record any remaining architecture-specific differences.
 - [x] 10.15 **P2 · Isolate the FFI file operations test.**
-  (2026-12-25) — `TestFFIRealGoFunctions/FileOperations` gets its file name
+  (2026-12-25, [#547](https://github.com/CWBudde/go-dws/pull/547)) — `TestFFIRealGoFunctions/FileOperations` gets its file name
   from a registered Go function backed by `t.TempDir()`. The checked script
   still verifies creation, contents and removal.
   Run two uncached copies concurrently and verify they use separate paths.
