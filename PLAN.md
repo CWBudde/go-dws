@@ -323,7 +323,7 @@ corresponding preservation tests pass.
   mismatches, valid bytecode execution, explicit skipping and unsupported
   lowering. Bytecode preparation reuses the analyzed unit trees.
 - [x] 7.16 **P1 · Reject unsafe routine calls during bytecode compilation.**
-  (2026-12-25) — `TestBytecodeUnsafeRoutineCalls` checks that unsupported
+  (2026-12-25, [#529](https://github.com/CWBudde/go-dws/pull/529)) — `TestBytecodeUnsafeRoutineCalls` checks that unsupported
   routine calls fail before any output or artifact write. Explicit
   top-level calls, builtins and shadowing retain their existing behavior.
 - [ ] 7.14 **P2 · Document compilation modes.** Compare public Compile, Parse, native run,
