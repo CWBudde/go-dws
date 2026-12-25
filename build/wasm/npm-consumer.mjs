@@ -5,7 +5,22 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const mode = process.argv[2];
-if (mode === 'cjs-only') {
+if (mode === 'cjs-bundled') {
+    // Production bundles replace require.resolve with a numeric module id.
+    const url = require('node:url');
+    const { pathToFileURL } = url;
+    url.pathToFileURL = () => pathToFileURL(700);
+}
+if (mode === 'cjs-no-url') {
+    // Browser bundles have no url module.
+    const Module = require('node:module');
+    const load = Module._load;
+    Module._load = function (request, ...args) {
+        if (/^(node:)?url$/.test(request)) throw new Error('Cannot find module ' + request);
+        return load.call(this, request, ...args);
+    };
+}
+if (mode.startsWith('cjs-') && mode !== 'cjs-first') {
     const cjs = require('@cwbudde/dwscript');
     const first = cjs.ensureRuntimeReady();
     assert.ok(first instanceof Promise);

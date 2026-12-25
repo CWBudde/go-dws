@@ -2205,6 +2205,8 @@ Review found a second race when the first CommonJS call had to wait
 for a dynamic import. Both module systems now reach the same startup
 functions immediately once the loader is available. Tests cover both
 orders of the first calls and check the original rejection by identity.
+The CommonJS entry still loads in bundles that have no `url` module or
+replace `require.resolve` with a module id. It then waits for the import.
 
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 

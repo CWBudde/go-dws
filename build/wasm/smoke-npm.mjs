@@ -26,7 +26,11 @@ try {
     // Resolve bare imports through the package exports without running npm prepare.
     const consumer = join(root, 'npm-consumer.mjs');
     await copyFile(new URL('./npm-consumer.mjs', import.meta.url), consumer);
-    for (const mode of ['default', 'retry', 'early-exit', 'cjs-only', 'esm-first', 'cjs-first']) {
+    const modes = [
+        'default', 'retry', 'early-exit', 'esm-first', 'cjs-first',
+        'cjs-only', 'cjs-bundled', 'cjs-no-url',
+    ];
+    for (const mode of modes) {
         const child = spawnSync(process.execPath, [consumer, mode], {
             cwd: root,
             stdio: 'inherit',
