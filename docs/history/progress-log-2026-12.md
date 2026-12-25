@@ -2986,12 +2986,17 @@ JS and Wasm files.
   job, formatting, module and lint checks passed. Both fixture
   runners matched the table above, down to all 61 category counts
   and failing names. The same fixture results held on 386.
+- I reran the 119 distinct Go test and fuzz names in the review
+  tables without the test cache. All 115 native cases passed. The
+  four WASM-only tests passed under both Node versions. The five
+  fuzz targets ran their seeds in this check.
 - The race job now lists 44 skips. The eight additions are the
   `host-write` and `host-write-before-error` cases of
   `TestBackendOperations` for IR, JS, JS with DWScript expectations,
   and Wasm. These targets lack writable host files. The separate
-  LLVM job skips the same two operations. The fixture totals are
-  independent of these skips.
+  tagged run lists 12 skips. Two are the same host writes under
+  `TestBackendOperationsLLVM`. The other ten also appear in the
+  race job. These skips do not affect fixture totals.
 - The Go WASM bridge tests, five Node smoke suites and strict TypeScript
   check passed. Node 22.22.1 and 24.17.0 produced identical full
   reports for both JS profiles and Wasm. Clang 21.1.8 linked the
