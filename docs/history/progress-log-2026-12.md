@@ -1910,6 +1910,24 @@ The Go harness recorded 1,793 passes, 221 failures and 27 skips across all categ
 The in-scope CLI passed 1,793 of 1,795 scored fixtures. Only `SimpleScripts/for_in_str`
 and `SimpleScripts/for_in_str2` failed in scope. No fixture baseline changed.
 
+## 2026-12-25 — Duplicate imported unit implementations (PLAN 6.3)
+
+With one public declaration of `P` and two implementations named `P` and
+`p`, the importing script compiled and printed `second`. Compiling the
+unit directly already rejected the second procedure. The analyzer now
+checks whether a matching header already has a body before binding it.
+
+`TestUnitImplementationOnce` covers the public compile path. Matching
+follows the complete signature, so implementations may appear out of
+order. A duplicate cannot stand in for a missing overload. The CLI
+reports both diagnostics in the same order for imported and main units.
+The checker still analyzes a duplicate body for errors. A repeated
+`forward` directive cannot supply a missing body. In an overload set
+the compiler checks the directive before comparing forwards. The CLI
+reports a missing `overload` at the header and the missing implementation
+at the public declaration.
+Both fixture runners retained the same failing names and category totals.
+
 ## Phase 8 Go embedding and host services
 
 For current usage, see [sharing an engine](../guide/ffi.md#sharing-a-configured-engine),

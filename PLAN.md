@@ -210,7 +210,7 @@ Run `go test -count=1 ./internal/interp/... ./internal/builtins ./internal/jsonv
 [Type and generic fixes and regression results](docs/history/progress-log-2026-12.md#2026-12-24--critical-type-and-generic-fixes)
 cover 6.1, 6.2, 6.4 and 6.5 ([#482](https://github.com/CWBudde/go-dws/pull/482)).
 
-### Writable arguments and unit contracts
+### Writable arguments and unit contracts — ✅ DONE (2026-12-25)
 
 - [x] 6.1 **P0 · R3 · Check writable storage compatibility.** In
   `internal/semantic/{analyze_function_calls,var_arguments}.go`, reject passing an Integer
@@ -223,9 +223,10 @@ cover 6.1, 6.2, 6.4 and 6.5 ([#482](https://github.com/CWBudde/go-dws/pull/482))
   declaring `P(var x: Integer)` must fail even when the caller passes a variable. Pin the
   constant-mutation case `const n=1; P(n)`. Check both mismatch directions for var, const
   and lazy parameters and valid overloaded implementations.
-- [ ] 6.3 **P1 · R20 · Match each unit implementation once.** Track matched headers during
-  overload resolution. Two bodies for one exported procedure must report the duplicate at the
-  second body. Include missing bodies, valid distinct overloads and private routines as controls.
+- [x] 6.3 **P1 · R20 · Match each unit implementation once.**
+  (2026-12-25) — `TestUnitImplementationOnce` checks that an imported unit reports
+  the duplicate at its second body and a missing overload at its own declaration.
+  Distinct overloads and private routines remain valid.
 
 ### Generic specialization
 
