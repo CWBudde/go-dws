@@ -1258,6 +1258,10 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
   order, resolved types, parameter modes (value, `var`, `const` or `lazy`) and
   result type. A type alias is allowed. Adding `var` only in the implementation
   produces a compile error even when the caller passes a variable.
+- Each exported overload takes one implementation. Bodies can appear in
+  any order. A second body for the same signature produces an error at
+  that body, even when the names differ only in case. A different overload
+  that still needs a body gets its own missing-implementation diagnostic.
 - Public routines marked `overload` can contribute signatures from several
   directly imported units. A private implementation overload remains local.
   Calls retain the routine or builtin visible where the call was written.
