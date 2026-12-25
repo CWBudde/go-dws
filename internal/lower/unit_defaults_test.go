@@ -54,6 +54,11 @@ Hidden(); Defaults.Hidden();`
 	if err := os.WriteFile(filepath.Join(dir, "Defaults.pas"), []byte(unit), 0600); err != nil {
 		t.Fatal(err)
 	}
+	checkUnitDefaultSource(t, checkUnitDefaultCalls(t, dir, src, want))
+}
+
+func checkUnitDefaultCalls(t *testing.T, dir, src, want string) *frontend.Result {
+	t.Helper()
 	for _, mode := range []struct {
 		name  string
 		check bool
@@ -82,7 +87,7 @@ Hidden(); Defaults.Hidden();`
 		})
 	}
 
-	checkUnitDefaultSource(t, r)
+	return r
 }
 
 // The last direct import wins even if initialization registers another unit
@@ -92,8 +97,10 @@ func TestUnitDefaultImportOrder(t *testing.T) {
 	for name, source := range map[string]string{
 		"First": `unit First; interface
 			procedure P(x: Integer = 7);
+			procedure FromFirst;
 			implementation
-			procedure P(x: Integer); begin Print(x) end; end.`,
+			procedure P(x: Integer); begin Print(x) end;
+			procedure FromFirst; begin P() end; end.`,
 		"Second": `unit Second; interface
 			procedure P(x: Integer = 5);
 			implementation
@@ -107,13 +114,12 @@ func TestUnitDefaultImportOrder(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ imports, want string }{
-		{"First, Second, PrivateUnit", "7555"},
-		{"Second, First, PrivateUnit", "7577"},
+		{"First, Second, PrivateUnit", "75557"},
+		{"Second, First, PrivateUnit", "75777"},
 	} {
 		t.Run(tc.imports, func(t *testing.T) {
-			src := "uses " + tc.imports + "; First.P(); Second.P(); P(); P;"
-			checkUnitDefaultEvaluation(t, dir, src, tc.want, true)
-			checkUnitDefaultEvaluation(t, dir, src, tc.want, false)
+			src := "uses " + tc.imports + "; First.P(); Second.P(); P(); P; First.FromFirst();"
+			checkUnitDefaultCalls(t, dir, src, tc.want)
 		})
 	}
 }

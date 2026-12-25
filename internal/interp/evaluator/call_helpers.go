@@ -448,6 +448,11 @@ func (e *Evaluator) unqualifiedFunctions(name *ast.Identifier, ctx *ExecutionCon
 	// extends the overload set. Unit bodies have their own source-order
 	// lookup rules, including imports visible before a later declaration.
 	if owner, _ := e.typeSystem.NodeUnit(name); owner != "" {
+		// In an implementation, the complete interface is already in scope.
+		// A later private declaration must not participate in this shortcut.
+		if fn := e.ordinaryUnitRoutine(name.Value, []string{owner}); fn != nil {
+			return []*ast.FunctionDecl{fn}
+		}
 		return candidates
 	}
 	imported := func(fn *ast.FunctionDecl) bool {
@@ -462,23 +467,21 @@ func (e *Evaluator) unqualifiedFunctions(name *ast.Identifier, ctx *ExecutionCon
 			return slices.DeleteFunc(candidates, imported)
 		}
 	}
-	if e.SemanticInfo() == nil {
-		if fn := e.importedRoutine(name.Value, ctx); fn != nil {
-			return []*ast.FunctionDecl{fn}
-		}
+	if fn := e.ordinaryUnitRoutine(name.Value, ctx.ProgramImports()); fn != nil {
+		return []*ast.FunctionDecl{fn}
 	}
 	return candidates
 }
 
 // In unchecked programs the registry is in initialization order. Reconstruct
-// lexical precedence from direct imports. Explicit overloads still use the
+// lexical precedence from the owning unit or direct imports. Overloads use the
 // runtime argument resolver.
-func (e *Evaluator) importedRoutine(name string, ctx *ExecutionContext) *ast.FunctionDecl {
+func (e *Evaluator) ordinaryUnitRoutine(name string, owners []string) *ast.FunctionDecl {
 	registry := e.UnitRegistry()
-	if registry == nil {
+	if registry == nil || e.SemanticInfo() != nil {
 		return nil
 	}
-	for _, owner := range slices.Backward(ctx.ProgramImports()) {
+	for _, owner := range slices.Backward(owners) {
 		unit, ok := registry.GetUnit(owner)
 		if !ok {
 			continue
