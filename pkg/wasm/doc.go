@@ -6,6 +6,14 @@
 // filesystem validation, and error mapping in fsbridge.go) are deliberately
 // kept free of build tags so they can be unit-tested on any platform.
 //
+// # Compiled programs
+//
+// A JavaScript instance retains each successful compile() result until the
+// host calls release(program) or disposes the instance. Both run() and
+// release() require the original handle from that instance. After a successful
+// release, both methods return a ProgramError for that handle. Other programs
+// and callbacks stay available until dispose().
+//
 // # Custom filesystems
 //
 // A JavaScript host can supply its own filesystem implementation, either via

@@ -106,10 +106,10 @@ func (b *body) arrayIndex(site ast.Node, v *ir.Value) *ir.Value {
 
 func (b *body) arrayOrdinal(x ast.Expression) (int64, bool) {
 	if v, ok := x.(*ast.IntegerLiteral); ok {
-		return v.Value, true
+		return irOrdinal(v.Value), true
 	}
 	if binding, ok := b.info.EnumElementBinding(x); ok {
-		return int64(binding.Ordinal), true
+		return irOrdinal(binding.Ordinal), true
 	}
 	return 0, false
 }

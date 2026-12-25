@@ -65,9 +65,22 @@ function makeFS(store = new Map()) {
 
 const dws = new globalThis.DWScript();
 
+// Compile once so the reads also check when a program selects its filesystem.
+const seed = dws.eval("SaveTextToFile('/hello.txt', 'virtual');");
+check('seed virtual filesystem', seed.success === true, seed.error?.message);
+const reader = dws.compile("PrintLn(LoadTextFromFile('/hello.txt'));");
+check('compile file reader', reader.success === true, reader.message);
+function checkRead(name, expected) {
+    const result = dws.run(reader);
+    check(name, result.success === true && result.output === expected + '\n',
+        result.error?.message ?? result.message ?? JSON.stringify(result.output));
+}
+checkRead('read original virtual file', 'virtual');
+
 // 1. A valid filesystem installs and returns null.
 const good = makeFS(new Map([['/hello.txt', 'world']]));
 check('setFileSystem(valid) returns null', dws.setFileSystem(good) === null);
+checkRead('existing program reads from installed filesystem', 'world');
 
 // 2. An incomplete object is rejected up front with a structured error.
 const bad = dws.setFileSystem({ readFile: () => new Uint8Array() });
@@ -111,12 +124,15 @@ check(
     throwing instanceof Error ? throwing.message : String(throwing),
 );
 
-// 4. null resets without error.
+// 4. Failed installations leave the active filesystem alone. Resetting
+//    restores the virtual files that existed before the first installation.
+checkRead('invalid replacements preserve the installed filesystem', 'world');
 check('setFileSystem(null) returns null', dws.setFileSystem(null) === null);
+checkRead('reset restores the original virtual file', 'virtual');
 
 // 5. init({fs}) accepts a valid filesystem and still resolves.
-await dws.init({ fs: makeFS(), onOutput: () => {} });
-check('init({fs: valid}) resolves', true);
+await dws.init({ fs: makeFS(new Map([['/hello.txt', 'initialized']])), onOutput: () => {} });
+checkRead('existing program reads from init({fs})', 'initialized');
 
 // 6. init({fs}) rejects an invalid filesystem instead of warning.
 let rejected = false;
@@ -126,6 +142,9 @@ try {
     rejected = err instanceof Error && err.type === 'ArgumentError';
 }
 check('init({fs: invalid}) rejects with ArgumentError', rejected);
+checkRead('rejected init preserves the installed filesystem', 'initialized');
+check('reset after init returns null', dws.setFileSystem(null) === null);
+checkRead('reset after init restores the original virtual file', 'virtual');
 
 // 7. The interpreter still works after installing a filesystem.
 dws.setFileSystem(makeFS());
