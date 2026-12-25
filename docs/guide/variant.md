@@ -170,6 +170,19 @@ are predeclared, so a script never has to spell the numbers out.
 - 20 = varInt64 (what VarType reports for an Integer - DWScript integers are 64-bit)
 - 256 = varString
 
+## Array indexes
+
+The evaluator converts a Variant index before checking the array bounds.
+For example, `'0'` selects slot zero, `True` selects slot one and `0.6`
+rounds to one. The same conversion applies to reads, writes, `var`
+arguments and built-ins such as `Inc`, `VarClear` and `Swap`.
+
+A value outside the signed 64-bit Integer range raises a conversion
+exception. A valid Integer outside the array bounds raises a bounds
+exception. On a 32-bit host, `'4294967296'` cannot change slot zero.
+When passing an array element to a declared `var` parameter, a bad index
+stops evaluation before the next argument runs.
+
 ## Equality and array searches
 
 Boxing an object in a Variant preserves its identity. Two references to the same

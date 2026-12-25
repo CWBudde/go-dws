@@ -2724,6 +2724,16 @@ a limit of 1,048,576 slots. Flag set ranges stay lazy. Ordinary enum set
 ranges expand up to 1,048,576 distinct range members before falling back
 to lazy storage. Enum aliases resolve to their declared element type.
 
+The combined review of 10.18 and 5.15 exposed two more paths to an
+array element. On 386 a Variant containing `'4294967296'` or
+`4294967296.0` could write to slot zero. Built-ins taking a variable
+could also reject a valid Variant index. The evaluator now checks all
+conversions before narrowing and shares the live array reference with
+declared `var` parameters. `TestVariantIndexConversions`,
+`TestVariantIndexBounds`, `TestVariantIndexNonFinite` and
+`TestArrayElementPhysicalIndex` cover both host widths, evaluation order,
+failed writes and overflowing offsets.
+
 `TestFlagOrdinalWidth`, `TestFlagEnumOrdinalWidth`,
 `TestFlagEnumLocalDeclaration`, `TestFlagEnumOrdinalOverflow`,
 `TestFlagEnumArrayBounds`, `TestFlagsEnumRuntimeOrdinals`,

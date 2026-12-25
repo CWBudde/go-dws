@@ -177,57 +177,24 @@ func (e *Evaluator) evaluateLValueIndex(target *ast.IndexExpression, ctx *Execut
 		return currentVal, assignFunc, nil
 	}
 
-	index, ok := integerOrEnumOrdinal(indexVal)
-	if !ok {
-		return nil, nil, fmt.Errorf("index must be Integer, got %s", indexVal.Type())
-	}
-
-	// Get the array
-	arr, ok := arrVal.(*runtime.ArrayValue)
+	// Builtins taking a variable use the same conversion and live slot as a
+	// declared var parameter. The receiver and index have already run once.
+	arr, ok := unwrapVariant(arrVal).(*runtime.ArrayValue)
 	if !ok {
 		return nil, nil, fmt.Errorf("cannot index into %s", arrVal.Type())
 	}
-
-	// Perform bounds checking and get physical index
 	if arr.ArrayType == nil {
 		return nil, nil, fmt.Errorf("array has no type information")
 	}
-
-	var physicalIndex int
-	if arr.ArrayType.IsStatic() {
-		// Static array: check bounds and adjust for low bound
-		lowBound := *arr.ArrayType.LowBound
-		highBound := *arr.ArrayType.HighBound
-
-		if index < int64(lowBound) || index > int64(highBound) {
-			return nil, nil, fmt.Errorf("array index out of bounds: %d (bounds are %d..%d)", index, lowBound, highBound)
-		}
-
-		physicalIndex = int(index) - lowBound
-	} else {
-		// Dynamic array: zero-based indexing
-		if index < 0 || index >= int64(len(arr.Elements)) {
-			return nil, nil, fmt.Errorf("array index out of bounds: %d (array length is %d)", index, len(arr.Elements))
-		}
-
-		physicalIndex = int(index)
+	index, ok := e.ExtractIndexWithVariantCast(indexVal, target.End(), ctx)
+	if !ok {
+		return nil, nil, fmt.Errorf("index must be Integer, got %s", indexVal.Type())
 	}
-
-	// Check physical bounds
-	if physicalIndex < 0 || physicalIndex >= len(arr.Elements) {
-		return nil, nil, fmt.Errorf("array index out of bounds: physical index %d, length %d", physicalIndex, len(arr.Elements))
+	current, ref, err := e.bindArrayElementReference(arr, index, target, ctx)
+	if err != nil {
+		return nil, nil, err
 	}
-
-	// Get current value
-	currentVal := arr.Elements[physicalIndex]
-
-	// Create assignment function (captures arr and physicalIndex)
-	assignFunc := func(value Value) error {
-		arr.Elements[physicalIndex] = value
-		return nil
-	}
-
-	return currentVal, assignFunc, nil
+	return current, ref.Assign, nil
 }
 
 // evaluateLValueMember handles object/record field lvalues: obj.field
