@@ -24,7 +24,7 @@ func NewCallbacks() *Callbacks {
 }
 
 // SetOutputCallback sets the callback for program output.
-// JavaScript usage: dws.onOutput = (text) => { ... }
+// JavaScript usage: dws.on("output", text => { ... })
 func (c *Callbacks) SetOutputCallback(callback js.Value) {
 	if callback.Type() == js.TypeFunction {
 		c.onOutput = callback
@@ -32,7 +32,7 @@ func (c *Callbacks) SetOutputCallback(callback js.Value) {
 }
 
 // SetErrorCallback sets the callback for errors.
-// JavaScript usage: dws.onError = (error) => { ... }
+// JavaScript usage: dws.on("error", error => { ... })
 func (c *Callbacks) SetErrorCallback(callback js.Value) {
 	if callback.Type() == js.TypeFunction {
 		c.onError = callback
@@ -56,8 +56,32 @@ func (c *Callbacks) Output(text string) {
 
 // Error invokes the error callback if set.
 func (c *Callbacks) Error(err error) {
-	if !c.onError.IsNull() && c.onError.Type() == js.TypeFunction {
-		c.onError.Invoke(WrapError(err))
+	c.notifyError(WrapError(err))
+}
+
+// notifyError passes the very same Error object back to the listener. A
+// listener exception must not replace the script failure returned to the caller.
+func (c *Callbacks) notifyError(err js.Value) {
+	if !c.HasErrorCallback() {
+		return
+	}
+	defer preserveScriptError()
+	c.onError.Invoke(err)
+}
+
+// notifyPartialOutput runs only after a script has already failed.
+func (c *Callbacks) notifyPartialOutput(text string) {
+	defer preserveScriptError()
+	c.Output(text)
+}
+
+// Ignore exceptions from JS listeners while reporting a script failure.
+// Go panics still go through the outer API recovery boundary.
+func preserveScriptError() {
+	if r := recover(); r != nil {
+		if _, thrown := r.(js.Error); !thrown {
+			panic(r)
+		}
 	}
 }
 

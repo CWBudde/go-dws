@@ -111,25 +111,22 @@ async function initWasm() {
 
     // Create DWScript instance
     dws = new DWScript();
+    if (dws instanceof Error) throw dws;
+    await dws.init();
 
-    // Initialize with callbacks
-    await dws.init({
-      onOutput: (text) => {
-        appendOutput(text);
-      },
-      onError: (error) => {
-        console.error("DWScript error:", error);
-      },
-    });
-
-    // Get version info
     const version = dws.version();
+    if (version instanceof Error) throw version;
     document.getElementById("version").textContent = `v${version.version}`;
 
     isWasmReady = true;
     updateStatus("Ready to run DWScript code", "ready");
     enableControls();
   } catch (error) {
+    if (dws && !(dws instanceof Error)) {
+      const disposeError = dws.dispose();
+      if (disposeError) console.error(disposeError);
+    }
+    dws = null;
     console.error("WASM initialization error:", error);
     updateStatus("Failed to load WebAssembly: " + error.message, "error");
     appendOutput(
@@ -201,35 +198,29 @@ function runCode() {
     const endTime = performance.now();
     const executionTime = (endTime - startTime).toFixed(2);
 
-    if (result.success) {
-      if (!result.output) {
-        appendOutput("// Program completed successfully (no output)\n", "info");
-      }
-      updateStats(
-        `Execution time: ${result.executionTime}ms (total: ${executionTime}ms)`
-      );
-      updateStatus("Execution completed", "ready");
-      document.getElementById("outputInfo").textContent = "Success";
-    } else {
-      appendOutput("❌ Runtime Error:\n", "error");
-      appendOutput(result.error.message + "\n", "error");
-      updateStatus("Runtime error", "error");
-      document.getElementById("outputInfo").textContent = "Error";
+    if (result instanceof Error) throw result;
+    if (result.output) appendOutput(result.output);
+    if (!result.success) throw result.error;
+
+    if (!result.output) {
+      appendOutput("// Program completed successfully (no output)\n", "info");
     }
+    updateStats(
+      `Execution time: ${result.executionTime}ms (total: ${executionTime}ms)`
+    );
+    updateStatus("Execution completed", "ready");
+    document.getElementById("outputInfo").textContent = "Success";
   } catch (error) {
+    let title = error.type || "Error";
     if (error.type === "CompileError") {
-      appendOutput("❌ Compilation Error:\n", "error");
-      appendOutput(error.message + "\n", "error");
-
-      // Try to parse error location and add markers
-      addErrorMarkers(error.message);
-
-      updateStatus("Compilation error", "error");
-      document.getElementById("outputInfo").textContent = "Error";
-    } else {
-      appendOutput("❌ Error: " + error.message + "\n", "error");
-      updateStatus("Error", "error");
+      title = "Compilation error";
+      addErrorMarkers(error);
+    } else if (error.type === "RuntimeError") {
+      title = "Runtime error";
     }
+    appendOutput(`❌ ${title}:\n${error.message}\n`, "error");
+    updateStatus(title, "error");
+    document.getElementById("outputInfo").textContent = "Error";
     console.error("Execution error:", error);
   }
 }
@@ -391,42 +382,39 @@ function formatCode() {
 /**
  * Add error markers to editor
  */
-function addErrorMarkers(errorMessage) {
-  if (!editor) return;
+function addErrorMarkers({ line, column, message }) {
+  if (!editor || !Number.isInteger(line) || !Number.isInteger(column)) return;
+  const model = editor.getModel();
+  if (line < 1 || line > model.getLineCount() || column < 1) return;
 
-  // Try to parse line number from error message
-  // Format: "Error at line X: ..." or "Line X: ..."
-  const lineMatch = errorMessage.match(/line (\d+)/i);
-  if (lineMatch) {
-    const lineNumber = parseInt(lineMatch[1], 10);
+  // DWScript counts code points, Monaco counts UTF-16 code units. Both start at 1.
+  const chars = Array.from(model.getLineContent(line));
+  const startColumn = chars.slice(0, column - 1).join("").length + 1;
+  const endColumn = startColumn + (chars[column - 1]?.length ?? 0);
 
-    decorations = editor.deltaDecorations(decorations, [
-      {
-        range: new monaco.Range(lineNumber, 1, lineNumber, 1),
-        options: {
-          isWholeLine: true,
-          className: "error-line",
-          glyphMarginClassName: "error-glyph",
-          marginClassName: "error-margin",
-        },
+  decorations = editor.deltaDecorations(decorations, [
+    {
+      range: new monaco.Range(line, startColumn, line, endColumn),
+      options: {
+        isWholeLine: true,
+        className: "error-line",
+        glyphMarginClassName: "error-glyph",
+        marginClassName: "error-margin",
       },
-    ]);
+    },
+  ]);
 
-    // Add marker
-    monaco.editor.setModelMarkers(editor.getModel(), "dwscript", [
-      {
-        startLineNumber: lineNumber,
-        startColumn: 1,
-        endLineNumber: lineNumber,
-        endColumn: Number.MAX_VALUE,
-        message: errorMessage,
-        severity: monaco.MarkerSeverity.Error,
-      },
-    ]);
-
-    // Jump to error line
-    editor.revealLineInCenter(lineNumber);
-  }
+  monaco.editor.setModelMarkers(model, "dwscript", [
+    {
+      startLineNumber: line,
+      startColumn,
+      endLineNumber: line,
+      endColumn,
+      message,
+      severity: monaco.MarkerSeverity.Error,
+    },
+  ]);
+  editor.revealLineInCenter(line);
 }
 
 /**

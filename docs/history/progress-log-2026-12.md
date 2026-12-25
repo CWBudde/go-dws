@@ -2317,6 +2317,26 @@ orders of the first calls and check the original rejection by identity.
 The CommonJS entry still loads in bundles that have no `url` module or
 replace `require.resolve` with a module id. It then waits for the import.
 
+## 2026-12-25 — JavaScript errors and TypeScript declarations (PLAN 9.5)
+
+`compile()` returns a compile error directly and `eval()` places it
+in the failed result. Both retain all diagnostics and the first error's
+location when available. Runtime errors keep the original message and
+the result keeps any output produced before failure. The error listener
+receives the same error once. A throwing output listener causes an
+internal error on success but cannot replace a script failure.
+
+The bridge distinguishes invalid arguments, stale or foreign handles,
+constructor failures and recovered panics. Invalid initialization options
+reject the promise without replacing existing listeners. The npm factory
+disposes an unpublished instance when initialization fails.
+
+`TestWASMErrorContract`, `smoke-errors.mjs`, `npm-consumer.mjs` and
+`api-types.test.ts` cover these paths and TypeScript narrowing.
+The playground uses compiler locations to place Monaco markers, counting
+UTF-16 units and avoiding duplicate messages. The npm examples and
+[API reference](../wasm/API.md) show how to check each return shape.
+
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 
 The [unit job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)
