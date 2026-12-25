@@ -1882,6 +1882,12 @@ The Go harness recorded 1,793 passes, 221 failures and 27 skips across all categ
 The in-scope CLI passed 1,793 of 1,795 scored fixtures. Only `SimpleScripts/for_in_str`
 and `SimpleScripts/for_in_str2` failed in scope. No fixture baseline changed.
 
+## Phase 8 Go embedding and host services
+
+For current usage, see [sharing an engine](../guide/ffi.md#sharing-a-configured-engine),
+[output settings](../guide/ffi.md#output-from-separate-evaluations) and
+[platform time](../guide/date-time.md#host-clocks-and-delays).
+
 ## 2026-12-24 — Engine configuration and captured output (PLAN 8.1)
 
 [PR #488](https://github.com/CWBudde/go-dws/pull/488) removes writes to shared
@@ -2110,6 +2116,28 @@ script error before calling the platform and preserves earlier output.
 Native defaults, fixture clock overrides, phase and full race tests, lint
 and vet passed. The CLI and Go fixture runners retained the same failing
 names and 1,793 of 1,795 scored passes in scope.
+
+## 2026-12-25 — Go tracing and embedding examples (PLAN 8.11 and 8.12)
+
+[PR #515](https://github.com/CWBudde/go-dws/pull/515) closes Phase 8.
+`WithTrace` wrote a flag that neither execution mode read. The option
+and `Options.Trace` remain available to custom options and are now
+[deprecated](../guide/ffi.md#execution-tracing). In eight combinations of
+mode, method and flag, `TestWithTrace_PreservesOutput` verified the flag,
+writer and captured output, including partial output on errors. Neither
+standard stream received trace text. The CLI still handles `--trace` separately.
+
+The package and README now distinguish the Go 1.24.0 minimum from the
+preferred go1.24.7 toolchain and explain concurrency, host calls, output
+and platform behavior. The FFI demo disabled type checking and compiled
+`Add('wrong', 1)`. With the defaults, `TestDemo_DefaultChecking` verifies
+that compilation rejects this call and runs the demo. All 42 lines of
+demo output matched the earlier run.
+
+Both README programs, three embedding snippets from the package documentation
+and seven Go examples passed on Go 1.26.8. The phase and full race tests,
+lint and vet passed. Both fixture runners retained the same failing names
+and 1,793 of 1,795 scored passes in scope.
 
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 

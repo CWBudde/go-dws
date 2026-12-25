@@ -116,7 +116,7 @@ findings appear as R1–R27. Later findings are identified by topic.
 | [5](#5-execution-correctness) | Correct bindings, comparisons, control flow and bounds | Start immediately |
 | [6](#6-types-units-and-generics) | Sound calls, unit contracts and bounded specialization | Parallel with 5, share call tests |
 | [7](#7-source-integrity-and-compilation) | Safe formatting and consistent diagnostics | Protect writes first, then extend supported cases |
-| [8](#8-go-embedding-and-host-services) | Isolated executions, typed FFI and reliable host I/O | Start isolation immediately, use 6.1 for FFI |
+| [8](#8-go-embedding-and-host-services) | Isolated executions, typed FFI and reliable host I/O | Completed 2026-12-25 |
 | [9](#9-wasm-interpreter-and-npm) | Instance ownership and JavaScript contracts | Independent of backend 3, coordinate with 8 |
 | [10](#10-regression-tests-and-ci) | Faster tests and stronger regression detection | Start 10.1 now, add checks alongside each fix |
 
@@ -333,78 +333,9 @@ Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./p
 
 ## 8. Go embedding and host services
 
-### Per-execution ownership — ✅ DONE (2026-12-24)
-
-- [x] 8.1 **P0 · R10 · Isolate engine configuration.** Pass local options to the
-  interpreter and capture nil output separately for each evaluation. Concurrent
-  calls compile independent programs. Shared Program use still needs synchronization.
-  [#488](https://github.com/CWBudde/go-dws/pull/488)
-- [x] 8.2 **P0 · R10 · Isolate FFI callback context.** Pass the calling interpreter
-  directly to the wrapper. Interleaved callbacks keep distinct variables, output
-  and exceptions while sharing a registered host function.
-  [#489](https://github.com/CWBudde/go-dws/pull/489)
-- [x] 8.3 **P1 · Verify remaining shared state.** Documented configuration,
-  callback and read-only AST ownership. Ten race runs covered distinct programs,
-  metadata, shared host state and fresh unit variables after success and failure.
-  [#500](https://github.com/CWBudde/go-dws/pull/500)
-
-### Typed host calls — ✅ DONE (2026-12-24)
-
-- [x] 8.4 **P1 · Resolve registered functions during compilation.** Checked scripts and units
-  resolve case-insensitive Go calls, methods, callbacks, typed maps, writable parameters
-  and variadics. Before execution, `Run` rejects missing or incompatible bindings and
-  accepts compatible engines. [#503](https://github.com/CWBudde/go-dws/pull/503)
-- [x] 8.5 **P1 · Marshal exact Go types.** Preserve named types across primitives,
-  collections, pointers, callbacks and variadic arguments. Convert `map[string]any`
-  in both directions. Reject unsupported signatures at registration and circular
-  values during conversion. [#504](https://github.com/CWBudde/go-dws/pull/504)
-- [x] 8.6 **P2 · Verify narrowing semantics.** Reject signed argument overflow
-  before calling Go and preserve writable arguments on propagated callback overflow.
-  Verified the [conversion limits](docs/guide/ffi.md#integer-ranges) on linux/amd64
-  and linux/386. [#505](https://github.com/CWBudde/go-dws/pull/505)
-- [x] 8.7 **P2 · Handle concrete Go errors.** Both return paths preserve struct error
-  messages in `EHost`. Tests distinguish nil pointers from interfaces holding typed nils
-  and verify genuine host panics. [#506](https://github.com/CWBudde/go-dws/pull/506)
-- [x] 8.13 **P2 · Resolve EHost in checked handlers.** Checked handlers see the
-  original Go type and message and let unrelated exceptions propagate. The file
-  operations test and eight guide examples passed with default checking.
-  [#507](https://github.com/CWBudde/go-dws/pull/507)
-- [x] 8.14 **P3 · Check legacy FFI examples for name collisions.** The basic and
-  callback examples use distinct local names and pass with default checking.
-  Their exact output and the unchecked error tests are unchanged.
-  [#509](https://github.com/CWBudde/go-dws/pull/509)
-- [x] 8.15 **P3 · Verify parameterless host calls.** Checked Go calls require
-  parentheses. Tests cover both script call forms, name collisions, rejected host
-  references and [script callbacks](docs/guide/ffi.md#parameterless-calls-and-callbacks).
-  [#510](https://github.com/CWBudde/go-dws/pull/510)
-
-### Output, platform and documentation
-
-- [x] 8.8 **P2 · Specify per-run output.** `Run` and `Eval` capture this run's script
-  output with nil or a `*bytes.Buffer`, including partial output on runtime errors.
-  Caller buffers retain prior contents. Standard output and other writers forward
-  without capture. [Output settings](docs/guide/ffi.md#output-from-separate-evaluations)
-  · [#511](https://github.com/CWBudde/go-dws/pull/511)
-- [x] 8.9 **P1 · Surface failed writes.** The AST interpreter interrupts a failed
-  `Print` or `PrintLn` and runs cleanup without retrying the writer. `Run` and
-  `Eval` report the first cause even if the script handles the exception.
-  [Failed writes](docs/guide/ffi.md#failed-writes)
-  · [#513](https://github.com/CWBudde/go-dws/pull/513)
-- [x] 8.10 **P2 · R26, R27 · Use the installed clock and sleeper.** Date and time
-  built-ins read the platform clock. `Sleep` forwards positive delays, ignores
-  nonpositive delays and reports a script error for unrepresentable durations.
-  [Host clocks and delays](docs/guide/date-time.md#host-clocks-and-delays)
-  · [#514](https://github.com/CWBudde/go-dws/pull/514)
-- [ ] 8.11 **P3 · Resolve WithTrace behavior.** Trace the option from `pkg/dwscript/options.go`
-  through Run and Eval. Specify its supported modes, destination and separation from program
-  output. Test enabled and disabled behavior. If tracing remains unsupported, document and
-  deprecate the ineffective option explicitly while preserving source compatibility.
-- [ ] 8.12 **P3 · Correct public Go documentation.** Align the minimum Go version in
-  `pkg/dwscript/doc.go` with `go.mod`, distinguishing the module floor from the preferred
-  toolchain. Check README and executable examples against 8.1–8.11 for concurrency, FFI,
-  output, tracing and platform guarantees. Exercise the examples with default settings.
-
-Run `go test -race -count=1 ./pkg/dwscript ./internal/interp/... ./internal/builtins ./pkg/platform/...`.
+Completed 2026-12-25. [PR #515](https://github.com/CWBudde/go-dws/pull/515)
+closed 8.11 and 8.12. See the [Phase 8 history](docs/history/progress-log-2026-12.md#phase-8-go-embedding-and-host-services)
+and [embedding guide](docs/guide/ffi.md).
 
 ## 9. WASM interpreter and npm
 

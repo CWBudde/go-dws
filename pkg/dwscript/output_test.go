@@ -59,6 +59,46 @@ func TestEngine_OutputPerRun(t *testing.T) {
 	}
 }
 
+func TestWithTrace_PreservesOutput(t *testing.T) {
+	// Keep this test serial. Catch any trace sent directly to either stream.
+	streams, err := os.CreateTemp(t.TempDir(), "streams")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer streams.Close()
+	stdout, stderr := os.Stdout, os.Stderr
+	os.Stdout, os.Stderr = streams, streams
+	defer func() { os.Stdout, os.Stderr = stdout, stderr }()
+
+	for _, mode := range []CompileMode{CompileModeAST, CompileModeBytecode} {
+		for _, method := range []string{"Run", "Eval"} {
+			for _, tc := range []struct {
+				name    string
+				enabled bool
+			}{{"disabled", false}, {"enabled", true}} {
+				t.Run(mode.String()+"/"+method+"/"+tc.name, func(t *testing.T) {
+					var buf bytes.Buffer
+					checkTrace := func(opts *Options) error {
+						if opts.Trace != tc.enabled {
+							t.Errorf("Trace = %t, want %t", opts.Trace, tc.enabled)
+						}
+						return nil
+					}
+					// Set the opposite value first so disabling must clear it.
+					checkOutputRuns(t, method, true, WithCompileMode(mode), WithOutput(&buf),
+						WithTrace(!tc.enabled), WithTrace(tc.enabled), checkTrace)
+					if got := buf.String(); got != "1\n2\n3" {
+						t.Errorf("buffer = %q", got)
+					}
+				})
+			}
+		}
+	}
+	if got, err := os.ReadFile(streams.Name()); err != nil || len(got) != 0 {
+		t.Errorf("unexpected stdout or stderr = %q, %v", got, err)
+	}
+}
+
 func checkOutputRuns(t *testing.T, method string, capture bool, opts ...Option) {
 	t.Helper()
 	engine, err := New(opts...)

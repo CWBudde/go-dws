@@ -2,8 +2,8 @@
 // in Go applications.
 //
 // DWScript is a full-featured Object Pascal-based scripting language, originally
-// written in Delphi. This package provides 100% language compatibility while using
-// idiomatic Go patterns.
+// written in Delphi. The default engine checks types during compilation and
+// runs scripts with the AST interpreter.
 //
 // # Basic Usage
 //
@@ -35,6 +35,8 @@
 // execution, including compile errors. If execution fails, even during unit
 // initialization or finalization, they return an error and a result with
 // Success false. Output still holds any text captured during that call.
+// The AST interpreter reports the first write error even when the script
+// catches the exception. Use errors.Is to check the underlying cause.
 //
 // # Compiling and Running
 //
@@ -194,6 +196,10 @@
 //
 // # Configuration Options
 //
+// [WithPlatform] supplies the script filesystem, clock and sleeper.
+// [WithTrace] is deprecated. Neither execution mode emits a trace through
+// the Go API. The CLI handles its own --trace flag.
+//
 // Configure the engine with functional options:
 //
 //	engine, _ := dwscript.New(
@@ -205,15 +211,24 @@
 //
 // # Foreign Function Interface (FFI)
 //
-// Register Go functions to be called from DWScript:
+// Register Go functions before compiling or evaluating a script. By
+// default, the compiler checks calls against the registered signatures.
+// For type-checked programs, [Engine.Run] verifies that the executing
+// engine has compatible bindings before running any script code.
 //
-//	engine, _ := dwscript.New()
+//	engine, err := dwscript.New()
+//	if err != nil {
+//	    log.Fatal(err)
+//	}
 //
-//	engine.RegisterFunction("GoAdd", func(a, b int64) int64 {
+//	err = engine.RegisterFunction("GoAdd", func(a, b int64) int64 {
 //	    return a + b
 //	})
+//	if err != nil {
+//	    log.Fatal(err)
+//	}
 //
-//	_, err := engine.Eval(`
+//	_, err = engine.Eval(`
 //	    var x := GoAdd(10, 32);
 //	    PrintLn(IntToStr(x)); // Writes 42 to stdout
 //	`)
@@ -281,5 +296,6 @@
 // language specification. See https://www.delphitools.info/dwscript/ for
 // the complete language reference.
 //
-// Minimum Go version: 1.21
+// The module requires Go 1.24.0 or later. Its preferred toolchain is
+// go1.24.7.
 package dwscript

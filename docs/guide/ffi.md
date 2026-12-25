@@ -36,6 +36,17 @@ unit initialization, the main script and finalization. Compilation
 and binding checks can fail before execution, in which case there is no
 result. Check for a nil result before reading partial output.
 
+### Execution tracing
+
+The Go API has no execution trace destination. The deprecated
+`dwscript.WithTrace` option still sets `Options.Trace` for custom options
+that read it. With either setting, `Run` and `Eval` send no trace to
+stdout, stderr, the script writer or `Result.Output`. This applies to
+the default AST interpreter and the experimental bytecode VM.
+
+The CLI handles `dwscript run --trace` separately. It writes a startup
+message for AST execution or a bytecode disassembly for the VM to stderr.
+
 ### Failed writes
 
 In the default AST interpreter, a failed `Print` or `PrintLn` interrupts

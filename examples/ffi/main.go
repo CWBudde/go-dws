@@ -9,12 +9,10 @@ import (
 	"github.com/cwbudde/go-dws/pkg/dwscript"
 )
 
-func main() {
-	// Create engine
-	engine, err := dwscript.New(dwscript.WithTypeCheck(false))
+func newDemoEngine() (*dwscript.Engine, error) {
+	engine, err := dwscript.New()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Failed to create engine: %v\n", err)
-		os.Exit(1)
+		return nil, err
 	}
 
 	// Register example functions
@@ -23,6 +21,15 @@ func main() {
 	registerArrayFunctions(engine)
 	registerErrorFunctions(engine)
 	registerUtilityFunctions(engine)
+	return engine, nil
+}
+
+func main() {
+	engine, err := newDemoEngine()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Failed to create engine: %v\n", err)
+		os.Exit(1)
+	}
 
 	// Run the demo script
 	scriptPath := "examples/ffi/demo.dws"
