@@ -660,7 +660,7 @@ func TestPrintRaiseStatement(t *testing.T) {
 					},
 				},
 			},
-			expected: "raisenewException",
+			expected: "raise new Exception",
 		},
 	}
 

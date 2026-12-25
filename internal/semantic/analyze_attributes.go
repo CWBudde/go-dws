@@ -23,7 +23,7 @@ func (a *Analyzer) analyzeTypeAttributes(name *ast.Identifier) {
 		call.Token.Literal = "new"
 		pos := expr.OperandPos
 		if expr.ClassName != nil {
-			pos = expr.ClassName.Pos()
+			pos = expr.ClassName.Token.Pos
 			if short := a.getClassType(expr.ClassName.Value + "Attribute"); types.IsSubclassOf(short, base) {
 				target := *expr.ClassName
 				target.Value = short.Name

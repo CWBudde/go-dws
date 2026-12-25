@@ -839,7 +839,7 @@ func (e *Evaluator) evalInheritedPropertyExpression(receiver Value, owner runtim
 	defer scope.cleanup(e, ctx.Env())
 	scope.defineExposed(ctx, "Self", receiver)
 	scope.defineExposed(ctx, "__CurrentMethodClass__", &runtime.StringValue{Value: owner.GetName()})
-	e.bindClassVarsForProperty(owner, ctx, scope)
+	bindClassVarsForProperty(owner, ctx)
 	e.bindClassConstantsForMethod(owner, ctx)
 	if object, ok := receiver.(ObjectValue); ok {
 		for _, class := range classInfoHierarchy(owner) {
