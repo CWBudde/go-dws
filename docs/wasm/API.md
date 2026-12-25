@@ -180,6 +180,24 @@ if (result instanceof Error) {
 }
 ```
 
+#### `release(program)`
+
+Remove one compiled program from its instance. Pass the original handle
+returned by `compile()`. The instance holds that handle until release or
+disposal, even if your code drops its own references. Use `release()` for
+long-lived instances that compile many scripts.
+
+Success returns `null`. The program does not run, and the instance keeps
+its other programs and callbacks. As with `run()`, a missing or malformed
+handle returns an `ArgumentError`. A copy, an unknown ID or a handle from
+another instance returns a `ProgramError`. Both methods return `ProgramError`
+if you reuse a released handle. These errors are returned directly.
+
+```javascript
+const error = dws.release(program);
+if (error !== null) console.error(error.type, error.message);
+```
+
 #### `eval(source)`
 
 Compile and execute DWScript code in one step.
@@ -315,9 +333,8 @@ console.log(`DWScript ${version.version} (${version.build})`);
 
 #### `dispose()`
 
-Clean up resources and release memory.
-
-Call this when you're done with the DWScript instance to prevent memory leaks.
+Release all remaining programs and callbacks. Call this once when you
+finish using the instance. Its methods are no longer available afterward.
 
 **Returns:** `null`
 
@@ -441,11 +458,16 @@ const program = dws.compile(`
         PrintLn(IntToStr(i));
 `);
 
-// Run the same program multiple times
-for (let i = 0; i < 3; i++) {
-    console.log('Run', i + 1);
-    const result = dws.run(program);
-    console.log(result.output);
+if (program instanceof Error) throw program;
+try {
+    for (let i = 0; i < 3; i++) {
+        const result = dws.run(program);
+        if (result instanceof Error) throw result;
+        if (!result.success) throw result.error;
+        console.log(result.output);
+    }
+} finally {
+    dws.release(program);
 }
 ```
 
@@ -600,9 +622,11 @@ Typical performance metrics (varies by program complexity):
    ```javascript
    // Good: Compile once
    const program = dws.compile(code);
+   if (program instanceof Error) throw program;
    for (let i = 0; i < 1000; i++) {
        dws.run(program);
    }
+   dws.release(program);
 
    // Bad: Compile every time
    for (let i = 0; i < 1000; i++) {
@@ -682,7 +706,8 @@ npx http-server
 
 **Problem:** Browser memory usage grows over time
 
-**Solution:** Call `dispose()` when done with DWScript instances
+Call `release(program)` for each compiled program you finish using.
+Call `dispose()` when done with the DWScript instance.
 ```javascript
 const dws = new DWScript();
 // ... use it ...
@@ -712,6 +737,7 @@ declare class DWScript {
         onInput?: (prompt: string) => string;
     }): Promise<void>;
     compile(source: string): { id: number; success: boolean };
+    release(program: { id: number; success: boolean }): null | (Error & { type: 'ArgumentError' | 'ProgramError' });
     run(program: { id: number }): {
         success: boolean;
         output: string;

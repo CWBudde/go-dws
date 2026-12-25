@@ -2155,6 +2155,25 @@ intact, and `setFileSystem(null)` restores the original virtual file.
 Five focused Go-on-WASM runs, the WASM unit tests, both Node smoke
 suites and native race tests passed. Fixture failures were unchanged.
 
+## 2026-12-25 — Releasing compiled programs (PLAN 9.3)
+
+Each successful `compile` used to keep a program in the instance registry
+until disposal. The new `release(program)` returns `null` after removing
+the original handle. The Go bridge shares one ownership check between
+`run` and `release`. It reads the ID only once, so a getter that returns a
+different ID on the next read cannot cause a different program to be removed.
+
+In `TestReleaseProgram`, 32 cycles each returned the registry to one
+entry and left its output intact. Both methods return `ProgramError`
+for a released handle. Disposal clears the remaining program and function
+references. The Node smoke suite also checks foreign, copied and tampered
+handles against filesystem writes and output callbacks. A strict TypeScript
+test checks the return type and rejects missing handles and bare IDs.
+
+The playground releases its compile-only result immediately because
+Run Code evaluates the current source. Testing the npm entry points
+exposed the separate ES module initialization failure recorded as 9.7.
+
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 
 The [unit job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)
