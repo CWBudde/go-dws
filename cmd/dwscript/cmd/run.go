@@ -318,7 +318,7 @@ func compileRunInput(input, filename string) (cs *compiledScript, done bool, err
 	}
 	// The bytecode program is assembled from the monomorphized AST.
 	if bytecodeMode {
-		cs.compiledProgram, cs.unitRegistry, err = buildBytecodeProgram(cs.program, cs.usedUnits, cs.searchPaths, filename, predefinedSymbols)
+		cs.compiledProgram, cs.unitRegistry, err = buildBytecodeProgram(cs.result, compileOpts)
 		if err != nil {
 			return nil, false, fmt.Errorf("failed to prepare bytecode program: %w", err)
 		}
@@ -719,13 +719,15 @@ func displayUnitAndDependencies(registry *units.UnitRegistry, unitName string, p
 	}
 }
 
-// buildBytecodeProgram splices the used units into program. sourceFile and defines must
-// match the frontend's unit registry so the units reparse as the analyzer saw them.
-func buildBytecodeProgram(program *ast.Program, usedUnits, searchPaths []string, sourceFile string, defines []string) (*ast.Program, *units.UnitRegistry, error) {
+// buildBytecodeProgram splices the original unit statements into the main
+// program. SemanticInfo is keyed by AST node identity, including in units.
+func buildBytecodeProgram(result *frontend.Result, opts frontend.Options) (*ast.Program, *units.UnitRegistry, error) {
+	program := result.Program
 	if program == nil {
 		return nil, nil, fmt.Errorf("bytecode: nil program")
 	}
 
+	usedUnits := extractUsedUnits(program)
 	filteredMain := filterOutUses(program.Statements)
 	if len(usedUnits) == 0 {
 		if len(filteredMain) == len(program.Statements) {
@@ -734,13 +736,23 @@ func buildBytecodeProgram(program *ast.Program, usedUnits, searchPaths []string,
 		return &ast.Program{Statements: filteredMain}, nil, nil
 	}
 
-	registry := units.NewUnitRegistry(searchPaths)
-	registry.SetSourceFile(sourceFile)
-	registry.SetDefines(defines)
-	for _, unitName := range usedUnits {
-		if _, err := registry.LoadUnit(unitName, searchPaths); err != nil {
-			return nil, nil, fmt.Errorf("failed to load unit '%s': %w", unitName, err)
+	registry := result.UnitRegistry
+	if opts.SkipTypeCheck {
+		if registry == nil {
+			registry = units.NewUnitRegistry(opts.UnitSearchPaths)
+			registry.SetSourceFile(opts.Filename)
+			registry.SetDefines(opts.Defines)
+			registry.SetDWScriptCompatibility(opts.DWScriptCompatibility)
 		}
+		// Strict loading also rejects dependencies retained for diagnostic
+		// recovery when the frontend already loaded units for specialization.
+		for _, unitName := range usedUnits {
+			if _, err := registry.LoadUnit(unitName, nil); err != nil {
+				return nil, nil, fmt.Errorf("failed to load unit '%s': %w", unitName, err)
+			}
+		}
+	} else if registry == nil {
+		return nil, nil, fmt.Errorf("bytecode: missing analyzed unit registry")
 	}
 
 	order, err := registry.ComputeInitializationOrder()

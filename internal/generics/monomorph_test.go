@@ -503,3 +503,16 @@ var i : IChild<Integer>;`)
 		t.Errorf("Parent.TypeArgs should be cleared, got %v", child.Parent.TypeArgs)
 	}
 }
+
+func TestMonomorphize_DuplicateInSharedScope(t *testing.T) {
+	prog := parseProgram(t, `type TBox<T> = class end;
+var x := new TBox<Integer>;
+begin type tBox<T> = record V: T; end; end;`)
+	prog.Statements[2].(*ast.BlockStatement).SharesEnclosingScope = true
+	if err := Monomorphize(prog); err == nil || err.Error() != `Name "tBox" already exists at 3:12` {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if findClass(prog, "TBox") == nil || findClass(prog, "TBox<Integer>") != nil {
+		t.Fatal("duplicate detection must precede rewriting")
+	}
+}
