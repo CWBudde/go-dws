@@ -1024,6 +1024,7 @@ func (a *Analyzer) analyzeRecordMethodImplementation(decl *ast.FunctionDecl, rec
 	for _, method := range overloads {
 		if method.Signature == declaredMethod {
 			method.IsForwarded = false
+			a.semanticInfo.SetOverloadDeclaration(declaredMethod, recordType, decl)
 			break
 		}
 	}
@@ -1411,6 +1412,7 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 				// Likewise a `type` (strict) modifier on the declaration binds
 				// callers even when the implementation spells the plain type.
 				mergeStrictParams(funcType, existing.Signature)
+				a.semanticInfo.SetOverloadDeclaration(existing.Signature, classType, method)
 				existing.Signature = funcType
 				isImplementationOfForward = true
 				break
@@ -1435,6 +1437,10 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 			a.addError("ambiguous overload for '%s' at %s", method.Name.Value, method.Token.Pos.String())
 			return
 		}
+	}
+
+	if !recoveringMethod {
+		a.semanticInfo.SetOverloadDeclaration(funcType, classType, method)
 	}
 
 	// Add new overload if it's not an implementation of a forward declaration.

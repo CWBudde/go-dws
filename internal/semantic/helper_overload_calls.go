@@ -138,6 +138,7 @@ func (a *Analyzer) annotateHelperCall(receiver types.Type, member *ast.Identifie
 	if declaration == nil {
 		return
 	}
+	a.bindHelperOverload(member, owner, signature, declaration.IsOverload)
 	annotation := strings.Replace(helperMemberAnnotation(owner, member.Value, signature), "__helper_member:", "__helper_call:", 1)
 	a.semanticInfo.SetType(member, &ast.TypeAnnotation{Token: member.Token, Name: annotation})
 	a.semanticInfo.SetResolvedType(member, owner)
@@ -145,8 +146,8 @@ func (a *Analyzer) annotateHelperCall(receiver types.Type, member *ast.Identifie
 
 func (a *Analyzer) annotateExplicitHelperCall(member *ast.Identifier, signature explicitHelperSignature) {
 	a.semanticInfo.SetType(member, &ast.TypeAnnotation{Token: member.Token,
-		Name: "__helper_call:" + signature.owner + ":" + strconv.Itoa(signature.index)})
-	a.semanticInfo.SetResolvedType(member, a.getHelperType(signature.owner))
+		Name: "__helper_call:" + signature.owner.Name + ":" + strconv.Itoa(signature.index)})
+	a.semanticInfo.SetResolvedType(member, signature.owner)
 }
 
 func (a *Analyzer) hasHelperCallBinding(member *ast.Identifier) bool {

@@ -31,8 +31,10 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 	}
 
 	// Nested (scoped) function declarations hide all same-named outer
-	// functions and methods for the duration of the enclosing call.
-	if funcIdent, ok := node.Function.(*ast.Identifier); ok {
+	// functions and methods unless the analyzer selected a builtin that
+	// the local overloads extend.
+	binding, bound := e.overloadBinding(node)
+	if funcIdent, ok := node.Function.(*ast.Identifier); ok && !binding.Builtin {
 		if set := e.lookupLocalFunctions(funcIdent.Value, ctx); set != nil {
 			return e.callLocalFunctionSet(set, node.Arguments, node, ctx)
 		}
@@ -158,15 +160,7 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 			if !ok {
 				return e.newError(node, "record type '%s' has invalid runtime metadata", memberAccess.Object.String())
 			}
-			args := make([]Value, len(node.Arguments))
-			for i, arg := range node.Arguments {
-				val := e.Eval(arg, ctx)
-				if isError(val) {
-					return val
-				}
-				args[i] = val
-			}
-			return e.callRecordStaticMethod(recordType, memberAccess.Member.Value, args, node, ctx)
+			return e.evalRecordStaticCall(recordType, memberAccess.Member.Value, node, ctx)
 		}
 
 		// Record, interface, or object method calls
@@ -185,7 +179,7 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 				return result
 			}
 
-			if selected, args, handled, err := e.prepareVarMethodArguments(objVal, mc, ctx); handled {
+			if selected, args, handled, err := e.prepareMethodArguments(objVal, mc, ctx); handled {
 				if ctx.Exception() != nil {
 					return e.nilValue()
 				}
@@ -276,33 +270,13 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 
 	// User-defined functions with overload resolution
 	funcNameLower := ident.Normalize(funcName.Value)
-	if overloads := e.visibleFunctions("", funcName); len(overloads) > 0 {
-		// A user overload set can extend a same-named builtin: the builtin
-		// participates in resolution and wins on a strictly better match
-		// (e.g. IntToStr(Integer) beats a user IntToStr(Variant) overload).
-		if result, handled := e.maybeCallBuiltinOverload(funcNameLower, overloads, node, ctx); handled {
-			return result
+	if overloads := e.visibleFunctions("", funcName); len(overloads) > 0 && !binding.Builtin {
+		if !bound {
+			if result, handled := e.maybeCallBuiltinOverload(funcNameLower, overloads, node, ctx); handled {
+				return result
+			}
 		}
-		// Resolve overload and prepare arguments
-		var fn *ast.FunctionDecl
-		var cachedArgs []Value
-		var err error
-
-		if len(overloads) == 1 {
-			// Fast path: single overload, skip type checking
-			fn = overloads[0]
-			cachedArgs, err = e.ResolveOverloadFast(fn, node.Arguments, ctx)
-		} else {
-			// Multiple overloads: resolve based on argument types
-			fn, cachedArgs, err = e.ResolveOverloadMultiple(funcNameLower, overloads, node.Arguments, ctx)
-		}
-
-		if err != nil {
-			return e.newError(node, "%s", err.Error())
-		}
-
-		// Prepare all arguments (handles lazy and var parameters)
-		args, err := e.PrepareUserFunctionArgs(fn, node.Arguments, cachedArgs, ctx, node)
+		fn, args, err := e.prepareRoutineCall(funcNameLower, overloads, node.Arguments, node, ctx)
 		if err != nil {
 			return e.newError(node, "%s", err.Error())
 		}
@@ -318,28 +292,10 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 		}
 	}
 
-	// Record static method calls (when inside record method context)
-	if recordRaw, ok := ctx.Env().Get("__CurrentRecord__"); ok {
-		if recordVal, ok := recordRaw.(Value); ok {
-			if runtime.KindOf(recordVal) == runtime.KindRecordType {
-				if rtmv, ok := recordVal.(RecordTypeMetaValue); ok {
-					if rtmv.HasStaticMethod(funcName.Value) {
-						recordType, ok := recordVal.(*RecordTypeValue)
-						if !ok {
-							return e.newError(node, "__CurrentRecord__ is not a record type value")
-						}
-						recordArgs := make([]Value, len(node.Arguments))
-						for i, arg := range node.Arguments {
-							val := e.Eval(arg, ctx)
-							if isError(val) {
-								return val
-							}
-							recordArgs[i] = val
-						}
-						return e.callRecordStaticMethod(recordType, funcName.Value, recordArgs, node, ctx)
-					}
-				}
-			}
+	// The implicit type receiver is supplied by the executing record method.
+	if current, ok := ctx.Env().Get("__CurrentRecord__"); ok {
+		if recordType, ok := current.(*RecordTypeValue); ok && recordType.HasStaticMethod(funcName.Value) {
+			return e.evalRecordStaticCall(recordType, funcName.Value, node, ctx)
 		}
 	}
 
@@ -1281,16 +1237,27 @@ func (e *Evaluator) VisitNewExpression(node *ast.NewExpression, ctx *ExecutionCo
 		className = node.ClassName.Value
 	}
 
-	// evalArgsByValue evaluates the constructor arguments left to right.
+	// Evaluate arguments once, in source order, preserving checked parameter modes.
 	// Deferred until the constructor declaration is known so that var/lazy
 	// parameters can be wrapped instead (see below).
 	argsEvaluated := false
 	var args []Value
-	evalArgsByValue := func() Value {
+	evalConstructorArgs := func() Value {
 		if argsEvaluated {
 			return nil
 		}
 		argsEvaluated = true
+		if binding, ok := e.overloadBinding(node); ok && binding.Method != nil && binding.Declaration != nil {
+			var err error
+			_, args, err = e.prepareRoutineCall(className, []*ast.FunctionDecl{binding.Declaration}, node.Arguments, node, ctx)
+			if ctx.Exception() != nil {
+				return e.nilValue()
+			}
+			if err != nil {
+				return e.newError(node, "%s", err)
+			}
+			return nil
+		}
 		args = make([]Value, len(node.Arguments))
 		for i, arg := range node.Arguments {
 			val := e.Eval(arg, ctx)
@@ -1328,7 +1295,7 @@ func (e *Evaluator) VisitNewExpression(node *ast.NewExpression, ctx *ExecutionCo
 	if classInfoAny == nil {
 		if recordTypeRaw := e.typeSystem.LookupRecord(className); recordTypeRaw != nil {
 			if recordTypeRaw.HasStaticMethod("Create") {
-				if errVal := evalArgsByValue(); errVal != nil {
+				if errVal := evalConstructorArgs(); errVal != nil {
 					return errVal
 				}
 				return e.callRecordStaticMethod(recordTypeRaw, "Create", args, node, ctx)
@@ -1337,6 +1304,9 @@ func (e *Evaluator) VisitNewExpression(node *ast.NewExpression, ctx *ExecutionCo
 		if node.ConstructorPos.Line > 0 {
 			if receiver, found := ctx.Env().Get(className); found {
 				if meta, ok := receiver.(*runtime.TypeMetaValue); ok {
+					if method, bound := e.boundHelperMethod(node, "Create"); bound {
+						return e.evalSelectedHelperCall(method, meta, node.Arguments, node, ctx)
+					}
 					if helper := e.FindHelperMethod(ctx, meta, "Create"); helper != nil && helper.Method != nil && helper.Method.IsClassMethod {
 						methodToken := node.ClassName.Token
 						methodToken.Pos = node.ConstructorPos
@@ -1363,7 +1333,7 @@ func (e *Evaluator) VisitNewExpression(node *ast.NewExpression, ctx *ExecutionCo
 	// can resolve to a class method named Create rather than a constructor.
 	if !ident.Equal(node.Token.Literal, "new") {
 		if classOverloads := classInfo.GetClassMethodOverloads("Create"); len(classOverloads) > 0 {
-			if errVal := evalArgsByValue(); errVal != nil {
+			if errVal := evalConstructorArgs(); errVal != nil {
 				return errVal
 			}
 			merged := append(classInfo.GetConstructorOverloads("Create"), classOverloads...)
@@ -1414,7 +1384,7 @@ func (e *Evaluator) VisitNewExpression(node *ast.NewExpression, ctx *ExecutionCo
 		}
 		args = preparedArgs
 		argsEvaluated = true
-	} else if errVal := evalArgsByValue(); errVal != nil {
+	} else if errVal := evalConstructorArgs(); errVal != nil {
 		return errVal
 	}
 

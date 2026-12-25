@@ -111,7 +111,7 @@ func TestRules_Operators(t *testing.T) {
 		good, bad Type
 	}{
 		{ops: []Op{OpAdd, OpSub, OpMul}, good: Float, bad: Bool},
-		{ops: []Op{OpDiv}, good: Float, bad: Int},
+		{ops: []Op{OpDiv, OpCheckedDiv}, good: Float, bad: Int},
 		{ops: []Op{OpIntDiv, OpMod, OpShl, OpShr}, good: Int, bad: Float},
 		{ops: []Op{OpAnd, OpOr, OpXor}, good: Bool, bad: String},
 	} {

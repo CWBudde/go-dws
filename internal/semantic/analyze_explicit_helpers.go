@@ -8,7 +8,7 @@ import (
 
 type explicitHelperSignature struct {
 	typ    *types.FunctionType
-	owner  string
+	owner  *types.HelperType
 	index  int
 	marked bool
 }
@@ -61,7 +61,7 @@ func (a *Analyzer) explicitHelperSignatures(helper *types.HelperType, name strin
 			typ := types.NewFunctionTypeWithMetadata(params, names, defaults,
 				lazy, byRef, constant, a.helperMethodReturnType(method))
 			typ.StrictParams = strict
-			signatures = append(signatures, explicitHelperSignature{typ: typ, owner: owner.Name, index: len(signatures), marked: method.IsOverload})
+			signatures = append(signatures, explicitHelperSignature{typ: typ, owner: owner, index: len(signatures), marked: method.IsOverload})
 		}
 		if len(signatures) != 0 {
 			return signatures, declaredName
@@ -82,6 +82,14 @@ func (a *Analyzer) analyzeExplicitHelperCall(helper *types.HelperType, member *a
 	}
 	signature := signatures[selected].typ
 	a.annotateExplicitHelperCall(member, signatures[selected])
+	if signatures[selected].marked || len(signatures) > 1 {
+		owner := signatures[selected].owner
+		overloads := owner.MethodOverloads[ident.Normalize(member.Value)]
+		if selected < len(overloads) {
+			a.semanticInfo.LinkOverloadDeclaration(signature, overloads[selected])
+		}
+		a.semanticInfo.SetOverload(member, ast.OverloadBinding{Owner: owner, Signature: signature, HelperIndex: selected})
+	}
 	// Self is a written argument through a helper name, so its index and
 	// position participate in the ordinary argument list without a shift.
 	a.analyzeMemberCallArguments(signature, args, member.Token.Pos, false)

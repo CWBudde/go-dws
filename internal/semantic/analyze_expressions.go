@@ -252,16 +252,7 @@ func (a *Analyzer) analyzeExpressionWithExpectedType(expr ast.Expression, expect
 		a.checkPointerContextArity(e, resultType, expectedType)
 		return resultType
 	case *ast.CallExpression:
-		// The expected type deliberately plays no part here. Return type is not
-		// part of overload identity in DWScript (see types.SignaturesEqual), so
-		// it could only serve as a last-resort tie-break between candidates that
-		// already score equally on argument distance. Resolving such a call in
-		// the analyzer would admit programs the AST evaluator then executes with
-		// a different overload: the evaluator resolves overloads independently
-		// at run time (see evaluator.ResolveOverloadMultiple) and has no channel
-		// for a call site's expected type. Wiring that channel — or recording the
-		// analyzer's chosen overload in ast.SemanticInfo for the evaluator to
-		// reuse — has to come first.
+		// Overloads are selected by arguments. Expected result types do not break ties.
 		return a.analyzeCallExpression(e)
 	case *ast.GroupedExpression:
 		result := a.analyzeExpression(e.Expression)

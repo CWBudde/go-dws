@@ -1,8 +1,9 @@
 # Compiler Backends
 
 **Status:** Adopted. [`internal/ir`](../../internal/ir/) implements the SSA graph,
-builder, verifier and text dump. [`PLAN.md`](../../PLAN.md) tracks lowering,
-the fixture runner and the three backends.
+builder, verifier and text dump. [`internal/lower`](../../internal/lower/)
+lowers the first subset of checked programs. [`PLAN.md`](../../PLAN.md)
+tracks the fixture runner and the three backends.
 
 ## Context
 
@@ -156,18 +157,45 @@ It does **not** read `internal/interp` or its runtime structures. Where `Semanti
 record a decision, the semantic analyzer is extended to record it. The lowering does not repeat
 the analysis.
 
-A known gap of this kind: `SemanticInfo` does not record which overload a call selects.
-`internal/semantic/overload_resolution.go` resolves overloads for diagnostics, and the
-evaluator selects again at run time (`internal/interp/evaluator/overload_resolution.go`).
-The analyzer stores its selection per call in `SemanticInfo` (PLAN 1.3) before overloaded
-calls are lowered.
+`SemanticInfo.GetOverload` returns the checked signature for an overloaded
+call. Look it up on the original node or its callee identifier. Both keys
+resolve to the same selection when the analyzer checked a temporary call.
+The binding can also identify the source declaration, declaring owner,
+method, helper index or builtin. A forward and its implementation share
+a signature binding. Virtual dispatch can override the implementation
+within that signature. The [language guide](../guide/dwscript-features.md)
+illustrates the difference between checked and unchecked evaluation.
 
-Overload selection in the IR is static, as in upstream DWScript, which resolves overloads at
-compile time from the declared argument types. Virtual methods are the only run-time dispatch.
-The evaluator selects some overloads from the run-time types of the argument values (for
-example an object's actual class). Where its choice differs from the analyzer's, the
-difference is an evaluator divergence: it is pinned against upstream and fixed in the
-evaluator, and the IR gets no run-time overload dispatch.
+## Lowering checked programs
+
+Pass a successful checked `*frontend.Result` to `lower.Lower`. A successful
+return contains a verified module. Call `Functions[0]` (`$program`) once
+to initialize global storage and execute the main statements. Direct calls
+carry the callee pointer, materialized arguments and conversions. Methods
+and aggregates still need lowering rules. Arithmetic, conversions and calls
+can carry source positions for runtime diagnostics. Integer `/=` uses
+`OpIntDiv`. Float `/=` uses `OpCheckedDiv` and raises on zero, while
+ordinary `/` uses IEEE division.
+
+An unsupported construct returns a positioned `*lower.UnsupportedError`
+and no module. A verifier error is a compiler bug. To see the first gap
+in each scored execution fixture, run
+
+```sh
+DWS_LIST_NOT_LOWERED=1 go test -count=1 -v -run '^TestExecutionCorpus$' ./internal/lower
+```
+
+The test shares the interpreter's fixture options and skips compile-only
+suites and unscored inputs. It reports frontend diagnostics separately,
+including expected errors in execution suites. It checks every successful
+module again and protects [previously verified programs](../../internal/lower/testdata/lowered.txt)
+by name. Add newly supported paths there in sorted order. The initial
+163 programs cover scalar storage, expressions, short-circuit branches,
+loops, routine calls, overloads, literal defaults, writable arguments and
+typed builtin calls. The largest gaps are non-scalar types, routine forms
+such as forward or external declarations, classes, additional builtins,
+methods and records. Verification checks the IR structure. Execution
+scores require a backend and its runtime.
 
 ## Relation to the bytecode VM and `pkg/wasm`
 

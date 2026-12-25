@@ -92,6 +92,31 @@ func (e *Evaluator) callRecordMethod(
 	return e.nilValue()
 }
 
+// evalRecordStaticCall handles a qualified call or an implicit type receiver
+// inside another record method. The latter has no Self instance.
+func (e *Evaluator) evalRecordStaticCall(record *RecordTypeValue, name string, node *ast.CallExpression, ctx *ExecutionContext) Value {
+	methods := record.ClassMethodOverloads[ident.Normalize(name)]
+	if _, bound := e.overloadBinding(node); bound && len(methods) != 0 {
+		selected, args, err := e.prepareRoutineCall(name, methods, node.Arguments, node, ctx)
+		if ctx.Exception() != nil {
+			return e.nilValue()
+		}
+		if err != nil {
+			return e.newError(node, "%s", err)
+		}
+		return e.executeRecordStaticMethod(record, selected, args, node, ctx)
+	}
+	args := make([]Value, len(node.Arguments))
+	for i, arg := range node.Arguments {
+		val := e.Eval(arg, ctx)
+		if isError(val) {
+			return val
+		}
+		args[i] = val
+	}
+	return e.callRecordStaticMethod(record, name, args, node, ctx)
+}
+
 func (e *Evaluator) callRecordStaticMethod(
 	recordType *RecordTypeValue,
 	methodName string,
@@ -175,6 +200,11 @@ func (e *Evaluator) resolveRecordStaticMethod(
 		return nil, e.newError(node, "static method '%s' not found in record type '%s'", methodName, recordType.GetRecordTypeName())
 	}
 
+	if binding, bound := e.overloadBinding(node); bound {
+		if candidate := e.boundRoutine(binding, overloads, ctx); candidate != nil {
+			return candidate, nil
+		}
+	}
 	if len(overloads) == 1 {
 		candidate := overloads[0]
 		if recordMethodAcceptsArgCount(candidate, len(args)) {
@@ -235,11 +265,7 @@ func (e *Evaluator) tryMixedRecordCall(obj Value, name string, expressions []ast
 		return nil, false
 	}
 	candidates := append(append([]*ast.FunctionDecl{}, class...), instance...)
-	selected, cached, err := e.ResolveOverloadMultiple(name, candidates, expressions, ctx)
-	if err != nil {
-		return e.newError(node, "%s", err.Error()), true
-	}
-	args, err := e.PrepareUserFunctionArgs(selected, expressions, cached, ctx, node)
+	selected, args, err := e.prepareRoutineCall(name, candidates, expressions, node, ctx)
 	if err != nil {
 		return e.newError(node, "%s", err.Error()), true
 	}

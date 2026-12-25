@@ -83,6 +83,8 @@ type EnumElementBinding struct {
 // writes. Typical usage is single-threaded analysis (writes) followed by
 // concurrent interpretation/compilation (reads).
 type SemanticInfo struct {
+	overloads                 map[Node]OverloadBinding
+	overloadDeclarations      map[*types.FunctionType]*overloadDeclaration
 	enumElements              map[Expression]EnumElementBinding
 	helperReceivers           map[*Identifier]types.Type
 	resolvedTypes             map[Node]types.Type
@@ -262,6 +264,8 @@ func (si *SemanticInfo) Clear() {
 	si.helperReceivers = nil
 	si.unitReceivers = nil
 	si.unitRoutines = nil
+	si.overloads = nil
+	si.overloadDeclarations = nil
 }
 
 // GetResolvedType returns the analyzer's type object for an expression or type
