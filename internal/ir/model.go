@@ -1,0 +1,223 @@
+// Package ir defines the target-independent, typed SSA graph consumed by
+// DWScript compiler backends. Build a Module in declaration order and call
+// Verify before passing it to a consumer. Names are debug labels only.
+// References to declarations, blocks and SSA values use pointer identity.
+package ir
+
+import "strconv"
+
+// Module owns a type table, global storage declarations and resolved routines.
+type Module struct {
+	Types     []TypeDef
+	Globals   []*Global
+	Functions []*Function
+}
+
+// Type identifies a primitive or an entry in Module.Types at t - FirstUser.
+type Type uint32
+
+// Primitive types have the same IDs in every module. Void is only a return type.
+const (
+	Invalid Type = iota
+	Void
+	Bool
+	Int
+	Float
+	String
+	Variant
+	Exception
+	FirstUser
+)
+
+// TypeKind determines which fields of TypeDef describe a type.
+type TypeKind uint8
+
+// The zero kind is invalid.
+const (
+	AddressType TypeKind = iota + 1
+	ArrayType
+	RecordType
+	ClassType
+	InterfaceType
+	EnumType
+	SetType
+)
+
+// TypeDef declares a module-local type. Addresses, arrays and sets have an
+// Elem. Dynamic arrays use Low=0 and Len=-1. Static arrays use Len>=0.
+// Records and classes list their own fields in layout order. A class may have
+// a Parent (Invalid for roots). Access inherited fields via an explicit upcast.
+type TypeDef struct {
+	Name   string
+	Fields []Field
+	Low    int64
+	Len    int64
+	Elem   Type
+	Parent Type
+	Kind   TypeKind
+}
+
+// Field describes a storage slot within a record or class.
+type Field struct {
+	Name string
+	Type Type
+}
+
+// Global declares storage of Type. OpGlobal produces its address.
+type Global struct {
+	Name string
+	Type Type
+}
+
+// Function declares a signature and, unless Builtin, a body. Blocks[0] is the
+// sole entry and has no predecessors. Params are defined at function entry.
+type Function struct {
+	Name    string
+	Params  []*Value
+	Blocks  []*Block
+	Regions []*Region
+	Return  Type
+	Builtin bool
+}
+
+// Value is a single definition by a parameter, phi or instruction.
+type Value struct {
+	Name string
+	Type Type
+}
+
+// Block executes its phis simultaneously, its instructions in order and then
+// exactly one terminator. Region is its innermost protected scope, if any.
+type Block struct {
+	Term   *Term
+	Region *Region
+	Name   string
+	Phis   []*Phi
+	Instrs []*Instr
+}
+
+// Phi merges one input of the result type from each predecessor block.
+type Phi struct {
+	Result *Value
+	Inputs []Input
+}
+
+// Input selects the value available at the end of From.
+type Input struct {
+	From  *Block
+	Value *Value
+}
+
+// Instr describes one typed SSA operation. Effects have a nil Result.
+// OpConst uses Literal (bool, int64, float64, string or nil). OpGlobal names
+// storage. Calls name a resolved Callee, including its receiver as the first
+// argument for dispatch. Index selects a field or a dispatch slot.
+type Instr struct {
+	Result  *Value
+	Callee  *Function
+	Global  *Global
+	Literal any
+	Args    []*Value
+	Index   int
+	Op      Op
+}
+
+// Op identifies an instruction. All type conversions are explicit.
+type Op uint8
+
+// Operations include observable lifetime effects. In particular OpRelease
+// can invoke the destructor at its position in the instruction stream.
+const (
+	OpConst Op = iota + 1
+	OpAdd
+	OpSub
+	OpMul
+	OpDiv // floating-point division
+	OpIntDiv
+	OpMod
+	OpNeg
+	OpAnd
+	OpOr
+	OpXor
+	OpNot
+	OpShl
+	OpShr
+	OpEq
+	OpNe
+	OpLt
+	OpLe
+	OpGt
+	OpGe
+	OpConvert
+	OpAlloc // address of fresh local storage
+	OpGlobal
+	OpLoad
+	OpStore // address, value
+	OpNew   // class or record
+	OpField // address of field Index
+	OpArray // dynamic arrays take a length
+	OpLen
+	OpIndex // address of array element
+	OpCall
+	OpVirtualCall
+	OpInterfaceCall
+	OpRetain
+	OpRelease
+	OpException // active exception at the start of a handler
+)
+
+var opNames = [...]string{
+	OpConst: "const", OpAdd: "add", OpSub: "sub", OpMul: "mul",
+	OpDiv: "div", OpIntDiv: "intdiv", OpMod: "mod", OpNeg: "neg",
+	OpAnd: "and", OpOr: "or", OpXor: "xor", OpNot: "not", OpShl: "shl", OpShr: "shr",
+	OpEq: "eq", OpNe: "ne", OpLt: "lt", OpLe: "le", OpGt: "gt", OpGe: "ge",
+	OpConvert: "convert", OpAlloc: "alloc", OpGlobal: "global", OpLoad: "load", OpStore: "store",
+	OpNew: "new", OpField: "field", OpArray: "array", OpLen: "len", OpIndex: "index",
+	OpCall: "call", OpVirtualCall: "virtualcall", OpInterfaceCall: "interfacecall",
+	OpRetain: "retain", OpRelease: "release", OpException: "exception",
+}
+
+// String returns the operation's dump mnemonic, or its ID for an unknown op.
+func (op Op) String() string {
+	if int(op) < len(opNames) && opNames[op] != "" {
+		return opNames[op]
+	}
+	return "op(" + strconv.Itoa(int(op)) + ")"
+}
+
+// Term ends a block. Targets list normal successors in execution-choice order.
+type Term struct {
+	Value   *Value
+	Targets []*Block
+	Kind    TermKind
+}
+
+// TermKind specifies the control transfer and the role of Term.Value.
+type TermKind uint8
+
+// A throw transfers control through the current region, if one exists.
+const (
+	Jump   TermKind = iota + 1 // one target
+	Branch                     // Bool, true target, false target
+	Return                     // function result, nil for Void
+	Throw                      // Exception, also used to rethrow
+)
+
+// Region groups protected blocks. Each has an implicit unwind edge immediately
+// after its phis to Handler. Handler belongs to Parent, has no normal incoming
+// edges or phis, and begins with OpException. Nil Parent means unprotected.
+type Region struct {
+	Handler *Block
+	Parent  *Region
+	Kind    RegionKind
+}
+
+// RegionKind distinguishes exception handling from cleanup on unwinding.
+type RegionKind uint8
+
+// Finally represents exceptional cleanup with an explicit rethrow. Normal
+// cleanup must be emitted separately on the normal control-flow path.
+const (
+	Catch RegionKind = iota + 1
+	Finally
+)
