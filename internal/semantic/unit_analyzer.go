@@ -303,7 +303,9 @@ func (a *Analyzer) bindUnitImplementation(decl *ast.FunctionDecl, candidates []*
 			}
 			continue
 		}
-		if decl.IsExport && candidate.IsForward && !candidate.IsExternal {
+		// EXPORT is only unexpected while the header still awaits its body; after
+		// that the routine is a duplicate and is reported as one below.
+		if decl.IsExport && candidate.IsForward && !candidate.IsExternal && !implemented[candidate] {
 			a.addPunctuationStop(decl.ExportPos, "BEGIN expected")
 		}
 		if decl.IsForward && !decl.IsExternal {
