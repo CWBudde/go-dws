@@ -61,8 +61,28 @@ func (v value) text() string {
 	return v.s
 }
 
+// A literal nil inside a Variant has a printable spelling and no
+// numeric value. Keep it separate from an uninitialized slot.
+func convertNil(in *ir.Instr, x value) (value, error) {
+	switch in.Result.Type {
+	case ir.Int:
+		return value{}, fault(in, "cannot cast NIL to Integer")
+	case ir.Float:
+		return value{}, fault(in, "cannot cast NIL to Float")
+	case ir.String:
+		return str(x.text()), nil
+	case ir.Bool:
+		return boolean(false), nil
+	default:
+		return x, nil
+	}
+}
+
 func convert(in *ir.Instr, x value) (value, error) {
 	to := in.Result.Type
+	if x.nilValue {
+		return convertNil(in, x)
+	}
 	if to == ir.Variant || x.typ == to {
 		return x, nil
 	}
