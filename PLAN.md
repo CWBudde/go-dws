@@ -417,10 +417,10 @@ and [JavaScript API](docs/wasm/API.md). Group 3 tracks generated WebAssembly sep
   interpreter failures. To compare the full suites run
   `GOARCH=386 CGO_ENABLED=0 go test ./internal/semantic ./internal/interp`
   and repeat on amd64. Record any remaining architecture-specific differences.
-- [ ] 10.15 **P2 · Isolate the FFI file operations test.** The `FileOperations`
-  subtest of `TestFFIRealGoFunctions` writes and removes `/tmp/ffi_test_file.txt`.
-  Two runs can interfere or overwrite an unrelated file. Use a private path under
-  `t.TempDir()` and keep the checked script's create, read and removal assertions.
+- [x] 10.15 **P2 · Isolate the FFI file operations test.**
+  (2026-12-25, [#547](https://github.com/CWBudde/go-dws/pull/547)) — `TestFFIRealGoFunctions/FileOperations` gets its file name
+  from a registered Go function backed by `t.TempDir()`. The checked script
+  still verifies creation, contents and removal.
   Run two uncached copies concurrently and verify they use separate paths.
 - [ ] 10.10 **P2 · Verify the complete review set.** Map each closed item to its named test
   and PR in the progress log. From a clean checkout run the commands below, the phase 9
