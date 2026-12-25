@@ -31,6 +31,14 @@ func newDWScriptInstance(this js.Value, args []js.Value) interface{} {
 		}
 	}()
 
+	ctx, err := newContext()
+	if err != nil {
+		return CreateErrorObject("InitializationError", err.Error(), nil)
+	}
+	return ctx.jsObject()
+}
+
+func newContext() (*Context, error) {
 	// Create platform with output capture.
 	//
 	// The platform carries the filesystem installed via init({fs}) /
@@ -47,22 +55,19 @@ func newDWScriptInstance(this js.Value, args []js.Value) interface{} {
 		dwscript.WithPlatform(wasmPlat),
 	)
 	if err != nil {
-		return CreateErrorObject("InitializationError", err.Error(), nil)
+		return nil, err
 	}
 
-	// Create callbacks system
-	callbacks := NewCallbacks()
-
-	// Store engine and platform in a context
-	ctx := &Context{
+	return &Context{
 		engine:       engine,
 		platform:     wasmPlat.(*wasm.WASMPlatform),
 		outputBuffer: &outputBuffer,
-		callbacks:    callbacks,
+		callbacks:    NewCallbacks(),
 		programs:     make(map[int]compiledProgram),
-		funcRefs:     make([]js.Func, 0),
-	}
+	}, nil
+}
 
+func (ctx *Context) jsObject() js.Value {
 	// Create JavaScript object with methods
 	obj := js.Global().Get("Object").New()
 
@@ -70,6 +75,7 @@ func newDWScriptInstance(this js.Value, args []js.Value) interface{} {
 	ctx.bindMethod(obj, "init", initFunc)
 	ctx.bindMethod(obj, "compile", compileFunc)
 	ctx.bindMethod(obj, "run", runFunc)
+	ctx.bindMethod(obj, "release", releaseFunc)
 	ctx.bindMethod(obj, "eval", evalFunc)
 	ctx.bindMethod(obj, "on", onFunc)
 	ctx.bindMethod(obj, "setFileSystem", setFileSystemFunc)
@@ -151,7 +157,7 @@ func initFunc(ctx *Context, args []js.Value) interface{} {
 	return promise.Call("resolve", js.Null())
 }
 
-// compileFunc compiles DWScript source code and returns an instance-bound handle.
+// compileFunc returns an instance-bound program handle valid until release or dispose.
 // JavaScript usage: program = dws.compile(sourceCode)
 func compileFunc(ctx *Context, args []js.Value) interface{} {
 	if len(args) < 1 {
@@ -195,21 +201,43 @@ func programHandleID(handle js.Value) (id int) {
 	return value.Int()
 }
 
+// lookupProgram requires the original handle from this instance. Return the
+// validated ID so release never reads a potentially changing JS getter twice.
+func (ctx *Context) lookupProgram(method string, args []js.Value) (int, compiledProgram, js.Value) {
+	if len(args) < 1 {
+		return 0, compiledProgram{}, CreateErrorObject("ArgumentError", method+" requires 1 argument: program object", nil)
+	}
+
+	id := programHandleID(args[0])
+	if id == 0 {
+		return 0, compiledProgram{}, CreateErrorObject("ArgumentError", "invalid program object", nil)
+	}
+
+	entry, exists := ctx.programs[id]
+	if !exists || !entry.handle.Equal(args[0]) {
+		return 0, compiledProgram{}, CreateErrorObject("ProgramError", fmt.Sprintf("program not found: %d", id), nil)
+	}
+	return id, entry, js.Null()
+}
+
+// releaseFunc drops a single compiled program. A second release, like a run
+// with the stale handle, returns a ProgramError.
+// JavaScript usage: dws.release(program)
+func releaseFunc(ctx *Context, args []js.Value) interface{} {
+	id, _, jsErr := ctx.lookupProgram("release", args)
+	if !jsErr.IsNull() {
+		return jsErr
+	}
+	delete(ctx.programs, id)
+	return js.Null()
+}
+
 // runFunc executes a previously compiled program.
 // JavaScript usage: result = dws.run(program)
 func runFunc(ctx *Context, args []js.Value) interface{} {
-	if len(args) < 1 {
-		return CreateErrorObject("ArgumentError", "run requires 1 argument: program object", nil)
-	}
-
-	programID := programHandleID(args[0])
-	if programID == 0 {
-		return CreateErrorObject("ArgumentError", "invalid program object", nil)
-	}
-
-	entry, exists := ctx.programs[programID]
-	if !exists || !entry.handle.Equal(args[0]) {
-		return CreateErrorObject("ProgramError", fmt.Sprintf("program not found: %d", programID), nil)
+	_, entry, jsErr := ctx.lookupProgram("run", args)
+	if !jsErr.IsNull() {
+		return jsErr
 	}
 
 	// Clear output buffer
