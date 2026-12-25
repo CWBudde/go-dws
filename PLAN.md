@@ -194,7 +194,7 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
   leaves only the first element of a two-element dynamic array. Cover array copy, empty inputs,
   zero, negative and extreme indices, including nonzero lower bounds. No Go panic may escape.
 - [x] 5.8 **P1 · R22 · Use consistent string positions.**
-  (2026-12-25) — `TestPosCharacterPositions` checks both forms of `Pos` against
+  (2026-12-25, [#519](https://github.com/CWBudde/go-dws/pull/519)) — `TestPosCharacterPositions` checks both forms of `Pos` against
   `Copy` for repeated, absent and supplementary characters. The first `b` in
   `äbc` is at position 2 with or without offset 1, as specified by the
   [string model](docs/decisions/string-encoding.md).
