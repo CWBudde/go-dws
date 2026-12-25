@@ -484,7 +484,7 @@ Compare remaining failures to the [10.14 results](docs/history/progress-log-2026
   (2026-12-25, [#544](https://github.com/CWBudde/go-dws/pull/544)) — [Loop bounds and set membership](docs/guide/control-flow.md#integer-bounds-and-steps)
   pass at both Integer limits on Linux 386 and amd64.
 - [x] 10.18 **P1 · Preserve flag enum ordinals on 386.**
-  (2026-12-25) — [Flag declarations](docs/guide/enums.md#flag-enumerations),
+  (2026-12-25, [#545](https://github.com/CWBudde/go-dws/pull/545)) — [Flag declarations](docs/guide/enums.md#flag-enumerations),
   bindings and execution preserve bits 0–62. All 386 fixture results match amd64.
 - [ ] 10.19 **P2 · Reconcile the remaining 386 results.** Check
   `Algorithms/aes_encryption` for platform-dependent interpreter behavior
