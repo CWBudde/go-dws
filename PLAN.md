@@ -39,7 +39,7 @@ and the [backend design](docs/decisions/compiler-backends.md).
   structured control flow, routines, writable arguments and unit initialization.
   [Node.js tests and usage](docs/decisions/compiler-backends.md#javascript-output).
 - [x] 2.2 **Score generated JavaScript on the non-optimized upstream corpus.**
-  (2026-12-25) — The [16 folders and initial scores](docs/decisions/compiler-backends.md#javascript-fixture-scores)
+  (2026-12-25, [#556](https://github.com/CWBudde/go-dws/pull/556)) — The [16 folders and initial scores](docs/decisions/compiler-backends.md#javascript-fixture-scores)
   cover 975 cases. CI protects 127 executions and 13 compiler diagnostics.
   Run `go run ./cmd/backend-report --target js --corpus --check`.
 - [ ] 2.3 Feature coverage until each folder in 2.2 reaches ≥90 %: records, arrays, classes and
