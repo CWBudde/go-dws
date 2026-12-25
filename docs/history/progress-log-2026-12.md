@@ -2168,6 +2168,69 @@ go test -race -count=1 -run '^TestEngineEval_OutputIsolation$/^concurrent_discar
 The detector reported a write in `Engine.runInterpreter` at
 `dwscript.go:284` racing with a read in `Options.GetExternalFunctions`.
 
+## 2026-12-25 — Generic template scope (PLAN 6.6)
+
+A second `tBOX<T>` could silently change the type of `V` in an earlier
+`TBox<Integer>` from Integer to String. The command-line reproducer
+printed `wrong` and exited successfully. Collection now rejects the
+second name before specializing any use. Both checked and unchecked
+compilation report `E_GENERICS_DUPLICATE` at that identifier.
+
+`TestGenericTemplateScope` exercises the public compiler and evaluator.
+Independent blocks can use the same name and type argument for different
+templates. A single template can still produce several specializations.
+Dependencies resolve where the template was declared, while a local
+type argument keeps the generated declaration inside its scope.
+
+The compiler gives local specializations distinct internal names. This
+keeps class variables separate even when two nested type arguments have
+the same spelling. `ClassName` still reports the source spelling.
+`TestMonomorphize_Budgets` checks that all scopes share the program's
+expansion limits. The two fixture runners retained their category totals
+and failing names.
+
+## 2026-12-25 — Generic types in units (PLAN 6.7)
+
+A procedure that stored 5 in a `TBox<Integer>` and printed the field
+worked in a script. Moving the same code to a unit caused an unknown
+type error for `T` during compilation or an uninitialized object error
+during unchecked execution. Both paths now print 5.
+
+The compiler prepares the unit graph before specialization. Templates
+in a unit interface are visible through direct imports and namespace
+units. Implementation templates stay private. Specializations retain
+their declaring unit's method scope, so a public method can call a
+private helper. Compiled programs reuse the prepared declarations on
+each run and keep runtime state separate.
+
+The compiler can encounter a concrete type in several importers.
+It keys the specialization by the template declaration and the types
+supplied as arguments. A qualified and an unqualified reference to
+the same declaration share a key. The earliest section that needs the
+type gets its declaration, including when a method body reveals that
+dependency late. Reusing the declaration consumes no extra budget.
+
+The generated class may need to live alongside an argument declared by
+its caller. The compiler records which names were visible at the original
+method header. Checked calls use that scope, and unchecked execution
+binds the body to its unit's environment for the current run. A later
+private routine cannot replace a call to an earlier import.
+
+`TestUnitGenericTemplates` covers the public API, initialization and
+reverse finalization, duplicate imports, private types with identical
+names and the existing expansion limits. Both fixture runners retained
+their category totals and failing cases.
+
+`TestUnitGenericVisibility` checks that callers can see the types they
+pass and that constraints use the declaring unit's imports.
+`TestUnitGenericIdentity` checks that two callers using the same imported
+argument can exchange a record and share one class variable. Same-named
+types from different units still produce distinct specializations.
+`TestCompile_UnitSpecializationDiagnostics` covers diagnostic ownership.
+With type checking disabled, imports now resolve during compilation,
+so a missing unit fails before execution. A mismatch between an import
+and its declared unit name produces `E_UNIT_NAME` at the declaration.
+
 ## 2026-12-24 — Lexical diagnostics and conditional constants
 
 [PR #484](https://github.com/CWBudde/go-dws/pull/484) covers three phase 7 regressions.

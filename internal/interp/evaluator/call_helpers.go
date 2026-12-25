@@ -359,7 +359,7 @@ func (e *Evaluator) executeInheritedHelperCallDirect(self Value, helperName, met
 func (e *Evaluator) inheritedObjectBuiltin(self Value, methodName string, args []Value, node ast.Node) Value {
 	if objVal, ok := self.(ObjectValue); ok {
 		if ident.Equal(methodName, "ClassName") && len(args) == 0 {
-			return &runtime.StringValue{Value: objVal.ClassName()}
+			return classNameValue(objVal.ClassName())
 		}
 		if ident.Equal(methodName, "ClassType") && len(args) == 0 {
 			classVal, err := e.typeSystem.CreateClassValue(objVal.ClassName())
@@ -374,7 +374,7 @@ func (e *Evaluator) inheritedObjectBuiltin(self Value, methodName string, args [
 
 	if classMeta, ok := self.(ClassMetaValue); ok {
 		if ident.Equal(methodName, "ClassName") && len(args) == 0 {
-			return &runtime.StringValue{Value: classMeta.GetClassName()}
+			return classNameValue(classMeta.GetClassName())
 		}
 		if ident.Equal(methodName, "ClassType") && len(args) == 0 {
 			return self
@@ -437,6 +437,9 @@ func (e *Evaluator) visibleFunctions(unit string, name *ast.Identifier) []*ast.F
 	}
 	if unit != "" {
 		return e.typeSystem.LookupQualifiedFunction(unit, name.Value)
+	}
+	if candidates := e.typeSystem.UnitMethodRoutines(name); len(candidates) != 0 {
+		return candidates
 	}
 	return e.FunctionRegistry().Lookup(name.Value)
 }

@@ -1044,6 +1044,16 @@ failed property reads, right-hand sides, and compound operations skip the write.
 - Repeat the declared type parameter names in an out-of-line method header.
   A spelling mismatch reports an error even on an unused template. Case-only
   differences can produce a hint.
+- Declare a generic type once per scope. If you declare `TBox<T>` and then
+  `tBox<U>` in the same scope, the compiler reports the second name even
+  if you already used the first declaration. The check also runs with
+  type checking disabled. You can use both `TBox<Integer>` and
+  `TBox<String>` from one declaration. Separate `begin … end` blocks can
+  each define a local `TBox<T>` with different fields.
+- A template resolves other templates where it was declared. For example,
+  if `TOuter<T>` has a field of type `TBox<T>`, declaring a different
+  `TBox<T>` inside a procedure leaves that field unchanged. You can still
+  pass a local type explicitly, as in `TOuter<TLocal>`.
 - In `TBox<T>`, the compiler substitutes the concrete type for `T` in type
   references such as `Default(T)`. A selector such as `item.T` keeps its
   original name. Local variables can shadow a type parameter in expressions.
@@ -1282,6 +1292,17 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 - A namespace unit such as `unit namespace Lib.All; uses Lib.Text, Lib.Math;`
   makes its public dependencies visible to importers. Ordinary units keep those
   dependencies private. An import of a deprecated unit produces a warning.
+- Declare a generic type in the interface to let importers specialize it.
+  For example, if `Boxes` exports `TBox<T>`, a script can write
+  `uses Boxes; var b: TBox<Integer>;`. A template declared in the
+  implementation stays private. Two units can each have a private
+  `TBox<Integer>` with different fields and independent class variables.
+  A public generic method can call a private helper in its own unit.
+- The caller must be able to name the type it passes to a template.
+  The compiler resolves a constraint such as `T: TBase` in the unit
+  that declares the template. With `dwscript.WithTypeCheck(false)`,
+  compilation still loads imports and specializes templates. A missing
+  unit now fails during `Compile` before an application calls `Run`.
 - Dotted unit names can qualify calls. With both `Lib` and `Lib.Text` imported,
   `Lib.Text.FormatValue()` selects the routine in `Lib.Text`. A local variable
   named `Lib` takes precedence. Classes can use a qualified ancestor name.

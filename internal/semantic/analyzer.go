@@ -106,6 +106,8 @@ type Analyzer struct {
 	conversionRegistry    *types.ConversionRegistry
 	builtinRegistry       *builtins.Registry
 	semanticInfo          *ast.SemanticInfo
+	unitMethodScopes      map[*ast.BlockStatement]unitMethodScope
+	unitConstraints       map[string]map[ast.GenericConstraint]types.Type
 	unitSymbols           map[string]*SymbolTable
 	availableUnitSymbols  map[string]*SymbolTable
 	interfaceUses         map[string]bool

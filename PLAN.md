@@ -205,7 +205,7 @@ cover 6.1, 6.2, 6.4 and 6.5 ([#482](https://github.com/CWBudde/go-dws/pull/482))
   overload resolution. Two bodies for one exported procedure must report the duplicate at the
   second body. Include missing bodies, valid distinct overloads and private routines as controls.
 
-### Generic specialization
+### Generic specialization — ✅ DONE (2026-12-25)
 
 - [x] 6.4 **P0 · R5 · Substitute only bound type parameters.** In
   `internal/generics/clone.go`, distinguish type references from fields, locals, method names
@@ -218,15 +218,14 @@ cover 6.1, 6.2, 6.4 and 6.5 ([#482](https://github.com/CWBudde/go-dws/pull/482))
   bounds using valid corpus measurements. Exercise small test limits in a bounded subprocess.
   Require a positioned diagnostic, deterministic termination and successful compilation of
   ordinary self-references and finite nesting. Do not rely on the runtime recursion limit.
-- [ ] 6.6 **P1 · R19 · Reject duplicate templates before replacement.** Detect duplicate names
-  in the same scope during collection, including case variants. A second `TBox<T>` changing
-  field `V` from T to String must fail at the declaration even if the first use precedes it.
-  Cover independent scopes and valid specializations of the same template.
-- [ ] 6.7 **P1 · R21 · Specialize templates in units.** In `internal/frontend/units.go` and
-  `internal/generics/monomorph.go`, traverse both sections of `UnitDeclaration` with correct
-  visibility and dependency order. A private `TBox<T>` instantiated as `TBox<Integer>` in an
-  exported routine must print 5 just as the standalone script does. Test exported templates,
-  duplicate imports, same-named private templates in two units and initialization order.
+- [x] 6.6 **P1 · R19 · Reject duplicate templates before replacement.**
+  (2026-12-25, [#522](https://github.com/CWBudde/go-dws/pull/522)) — `TestGenericTemplateScope` checks the second identifier
+  before specialization, including case variants and uses between declarations.
+  Separate scopes keep their own template bindings.
+- [x] 6.7 **P1 · R21 · Specialize templates in units.**
+  (2026-12-25, [#523](https://github.com/CWBudde/go-dws/pull/523)) — `TestUnitGenericTemplates` checks private and exported
+  templates, repeated imports, same-named private types, method scope,
+  dependency order and repeated execution with type checking on and off.
 
 Run `go test -count=1 ./internal/semantic ./internal/generics ./internal/units ./internal/frontend ./pkg/dwscript ./cmd/dwscript/cmd`.
 

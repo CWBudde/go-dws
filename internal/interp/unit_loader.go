@@ -3,6 +3,7 @@ package interp
 import (
 	"fmt"
 
+	"github.com/cwbudde/go-dws/internal/genericname"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/units"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -304,6 +305,7 @@ func (i *Interpreter) ImportUnitSymbols(unit *units.Unit) error {
 		if unit.ImplementationSection.Token.Type == token.IMPLEMENTATION {
 			defer i.RestoreEnvironment(i.Env())
 			env := runtime.NewUnitEnvironment(i.Env(), unit.Name)
+			defer shareUnitSpecializations(env)
 			i.SetEnvironment(env)
 			for _, block := range []*ast.BlockStatement{unit.InitializationSection, unit.FinalizationSection} {
 				if block != nil {
@@ -312,7 +314,7 @@ func (i *Interpreter) ImportUnitSymbols(unit *units.Unit) error {
 			}
 		}
 		for _, stmt := range unit.ImplementationSection.Statements {
-			if fn, ok := stmt.(*ast.FunctionDecl); ok {
+			if fn, ok := stmt.(*ast.FunctionDecl); ok && !i.typeSystem.HasUnitMethodScope(fn.Body) {
 				i.ctx.BindUnitEnv(fn.Body, i.Env())
 			}
 		}
@@ -334,7 +336,24 @@ func (i *Interpreter) ImportUnitSymbols(unit *units.Unit) error {
 	return nil
 }
 
+// A type first instantiated in an implementation can be requested by other
+// importers. Publish only its compiler-generated bindings in this run's root.
+func shareUnitSpecializations(env *runtime.Environment) {
+	env.Range(func(name string, value runtime.Value) bool {
+		if genericname.IsLocal(name) {
+			env.Outer().Define(name, value)
+		}
+		return true
+	})
+}
+
 func (i *Interpreter) importUnitStatement(unit *units.Unit, stmt ast.Statement) {
+	if anchor, ok := stmt.(*ast.EmptyStatement); ok && anchor.GenericCheck != nil && len(anchor.GenericCheck.UnitMethods) > 0 {
+		for _, binding := range anchor.GenericCheck.UnitMethods {
+			i.typeSystem.RegisterUnitMethod(binding.Method.Body, unit.Name)
+			i.ctx.BindUnitEnv(binding.Method.Body, i.Env())
+		}
+	}
 	if fn, ok := stmt.(*ast.FunctionDecl); ok && fn.ClassName == nil {
 		unit.RegisterFunction(fn)
 		if fn.Name != nil {

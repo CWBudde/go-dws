@@ -13,6 +13,7 @@ import (
 type cloneScope struct {
 	types, expressions map[string]ast.TypeExpression
 	budget             *nameBudget
+	unitAnchor         *ast.GenericCheck
 }
 
 func withoutParam(params map[string]ast.TypeExpression, name string) map[string]ast.TypeExpression {
@@ -88,6 +89,19 @@ func (s *cloneScope) bindMembers(owner ast.Statement) {
 		}
 		return node == owner
 	})
+}
+
+// Inside a specialized method, a nested template and its implementations
+// introduce their own parameters. Only free names refer to the enclosing type.
+func (s *cloneScope) bindTemplate(stmt ast.Statement) {
+	params := typeParamsOf(stmt)
+	if fn, _, ok := genericMethodImpl(stmt); ok {
+		params = fn.ClassTypeParams
+	}
+	for _, param := range params {
+		s.types = withoutParam(s.types, param)
+		s.expressions = withoutParam(s.expressions, param)
+	}
 }
 
 // Bind locals after cloning their initializer. A synthetic declaration group
