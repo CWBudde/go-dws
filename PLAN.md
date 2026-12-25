@@ -243,7 +243,7 @@ cover 6.1, 6.2, 6.4 and 6.5 ([#482](https://github.com/CWBudde/go-dws/pull/482))
   Require a positioned diagnostic, deterministic termination and successful compilation of
   ordinary self-references and finite nesting. Do not rely on the runtime recursion limit.
 - [x] 6.6 **P1 · R19 · Reject duplicate templates before replacement.**
-  (2026-12-25) — `TestGenericTemplateScope` checks the second identifier
+  (2026-12-25, [#522](https://github.com/CWBudde/go-dws/pull/522)) — `TestGenericTemplateScope` checks the second identifier
   before specialization, including case variants and uses between declarations.
   Separate scopes keep their own template bindings.
 - [ ] 6.7 **P1 · R21 · Specialize templates in units.** In `internal/frontend/units.go` and
