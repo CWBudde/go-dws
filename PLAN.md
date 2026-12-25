@@ -77,7 +77,7 @@ and the [WebAssembly fixture scores](docs/decisions/compiler-backends.md#webasse
 ## 4. LLVM backend
 
 - [x] 4.1 **Link llir modules with a reusable Go archive.**
-  (2026-12-25) — The [native toolchain](docs/decisions/compiler-backends.md#native-toolchain)
+  (2026-12-25, [#565](https://github.com/CWBudde/go-dws/pull/565)) — The [native toolchain](docs/decisions/compiler-backends.md#native-toolchain)
   uses Go's `-buildmode=c-archive` and Clang on Linux/amd64. CI links and runs two programs
   with Clang 18 from a compiler built with cgo disabled.
 - [ ] 4.2 Runtime library in Go: strings, dynamic arrays, objects and vtables, interfaces,
