@@ -140,14 +140,14 @@ func (b *body) unary(e *ast.UnaryExpression) *ir.Value {
 		}
 	case "-":
 		if v.Type == ir.Variant {
-			return b.intrinsicCall(e, "variant.neg", ir.Variant, v)
+			return b.scalarIntrinsic(e, "variant.neg", ir.Variant, v)
 		}
 		if numeric(v.Type) {
 			return b.emit.Emit(ir.OpNeg, v.Type, v)
 		}
 	case "not":
 		if v.Type == ir.Variant {
-			return b.intrinsicCall(e, "variant.not", b.resolved(e), v)
+			return b.scalarIntrinsic(e, "variant.not", b.resolved(e), v)
 		}
 		if v.Type == ir.Bool || v.Type == ir.Int {
 			return b.emit.Emit(ir.OpNot, v.Type, v)
@@ -164,6 +164,37 @@ var operators = map[string]ir.Op{
 
 func numeric(t ir.Type) bool { return t == ir.Int || t == ir.Float }
 
+func isNilLiteral(expr ast.Expression) bool {
+	for {
+		group, ok := expr.(*ast.GroupedExpression)
+		if !ok {
+			_, nilValue := expr.(*ast.NilLiteral)
+			return nilValue
+		}
+		expr = group.Expression
+	}
+}
+
+// A leading nil has no representation until the other operand is known.
+func (b *body) nilComparison(e *ast.BinaryExpression) (*ir.Value, bool) {
+	if !isNilLiteral(e.Left) {
+		return nil, false
+	}
+	op := operators[e.Operator]
+	if op != ir.OpEq && op != ir.OpNe {
+		return nil, false
+	}
+	right := types.GetUnderlyingType(b.info.GetResolvedType(e.Right))
+	if _, ok := right.(*types.VariantType); ok {
+		return b.operation(e, op, b.intrinsicCall(e.Left, "variant.nil", ir.Variant), b.expr(e.Right)), true
+	}
+	t, ok := right.(*types.ClassType)
+	if !ok || !b.exceptionType(t) {
+		return nil, false
+	}
+	return b.operation(e, op, b.zero(ir.Exception), b.expr(e.Right)), true
+}
+
 func (b *body) binary(e *ast.BinaryExpression) *ir.Value {
 	if v, ok := b.helperOperator(e); ok {
 		return v
@@ -171,7 +202,7 @@ func (b *body) binary(e *ast.BinaryExpression) *ir.Value {
 	if v, ok := b.operatorCall(e); ok {
 		return v
 	}
-	if v, ok := b.nilExceptionComparison(e); ok {
+	if v, ok := b.nilComparison(e); ok {
 		return v
 	}
 	name := ident.Normalize(e.Operator)
@@ -229,7 +260,10 @@ func (b *body) binaryOperands(e *ast.BinaryExpression, x *ir.Value, name string)
 	if x.Type == ir.Bool && op == ir.OpOr {
 		return b.shortCircuit(x, x, e.Right)
 	}
-	if _, nilValue := e.Right.(*ast.NilLiteral); nilValue && (x.Type == ir.Variant || b.objectType(x.Type) || x.Type == ir.Exception || b.definition(x.Type).Kind == ir.FunctionType) {
+	if isNilLiteral(e.Right) && x.Type == ir.Variant {
+		return b.operation(e, op, x, b.intrinsicCall(e.Right, "variant.nil", ir.Variant))
+	}
+	if _, nilValue := e.Right.(*ast.NilLiteral); nilValue && (b.objectType(x.Type) || x.Type == ir.Exception || b.definition(x.Type).Kind == ir.FunctionType) {
 		return b.operation(e, op, x, b.zero(x.Type))
 	}
 	if b.definition(x.Type).Kind == ir.SetType {
@@ -268,7 +302,7 @@ func (b *body) valueOperation(node ast.Node, op ir.Op, x, y *ir.Value) *ir.Value
 		if op >= ir.OpEq && op <= ir.OpGe {
 			ret = ir.Bool
 		}
-		return b.intrinsicCall(node, "variant."+op.String(), ret, x, y)
+		return b.scalarIntrinsic(node, "variant."+op.String(), ret, x, y)
 	}
 	return b.scalarOperation(node, op, x, y)
 }
@@ -329,7 +363,7 @@ func (b *body) choice(e *ast.IfExpression) *ir.Value {
 		if expr == nil {
 			v = b.zero(t)
 		} else {
-			v = b.assignedValue(expr, t)
+			v = b.contextualValue(expr, t)
 		}
 		if b.managed(t) || b.ownedInline(t) {
 			b.acquire(v)

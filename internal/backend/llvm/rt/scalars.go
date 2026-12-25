@@ -26,7 +26,7 @@ func scalarLibrary() serviceTable {
 }
 
 func scalarOrdinal(r *Runtime, a []any) any {
-	switch v := scalar(a[0]).(type) {
+	switch v := variantPayload(a[0]).(type) {
 	case Text:
 		return v.Ord()
 	case bool, int64, float64:

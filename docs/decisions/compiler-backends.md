@@ -196,7 +196,7 @@ suites and unscored inputs. It reports frontend diagnostics separately,
 including expected errors in execution suites. It checks every successful
 module again and protects [previously verified programs](../../internal/lower/testdata/lowered.txt)
 by name. Add newly supported paths there in sorted order. The baseline covers
-989 verified programs. They include array and record layouts, maps,
+998 verified programs. They include array and record layouts, maps,
 enums, sets, classes, interfaces, properties, helpers, callbacks and
 exception handlers. The structuring tests check every listed graph,
 including declaration-only methods. Execution scores require a backend
@@ -281,6 +281,15 @@ A new instance stays live through the constructor and a call result
 through later argument evaluation. A method can release the caller's
 reference without prematurely destroying its own receiver.
 
+When `dwscript compile --target js` boxes an interface in a Variant,
+printing it produces `nil` for an empty interface and `TInterfaceSymbol`
+for a populated one. An explicit `Null` prints `Null`. Native
+`JSON.Parse('null')` prints `null`. These follow DWScript's distinct
+representations and share the WebAssembly host's interface boxing.
+Ordinary equality compares interface views by the object they refer to.
+A nil view compares equal to `Null` or `Unassigned`, but remains distinct
+in a strict comparison. Neither view equals its display text.
+
 The emitter handles typed catches, explicit cleanup, rethrows and
 irreducible control flow. It includes math, text, date and Variant
 operations. The Node fixture runner fixes the timezone to Europe/Berlin
@@ -295,15 +304,28 @@ From the repository root with Node.js 22 on `PATH`, run
 
 ```sh
 go run ./cmd/backend-report --target js --corpus --check
+go run ./cmd/backend-report --target js-dwscript --corpus --check
 go run ./cmd/backend-report --target js --category ArrayPass --list-fails
 ```
 
 `--corpus` runs the 16 folders below. Use `--category` for one folder,
 including when reviewing a new floor with `--print-floor`. The two options
-are mutually exclusive. CI checks the [per-folder floors](../../testdata/backend/js/)
-and reports successful executions separately from matching compiler diagnostics.
+are mutually exclusive. The two commands measure different contracts.
+Each scores all 975 drivers and runs compiled programs in Node.js.
+CI checks separate files for each report and distinguishes executions
+from matching compiler diagnostics.
 
-The runner follows [UJSCodeGenTests.ExecutionNonOptimized](../../testdata/fixtures/UJSCodeGenTests.pas).
+| Report target | Question | Expectation | Gate |
+| --- | --- | --- | --- |
+| [`js`](../../testdata/backend/js/) | Does the upstream JS test configuration match? | `.jstxt` with `.txt` fallback | Keep named matches and cap failures in each folder |
+| [`js-dwscript`](../../testdata/backend/js-dwscript/) | Does production JavaScript match DWScript? | `.txt` only | Keep named matches and require at least 90% in every folder |
+
+Both require the recorded population or larger. A matching diagnostic
+cannot replace a previous execution. Neither report uses the better of
+two outputs. Select the profile once before compiling any program.
+`js-dwscript` is a report name. The compiler option remains `--target js`.
+
+The `js` runner follows [UJSCodeGenTests.ExecutionNonOptimized](../../testdata/fixtures/UJSCodeGenTests.pas).
 It takes `.dws` drivers in BuildScripts and `.pas` programs elsewhere and
 excludes the three filenames containing `array_element_var`. It defines
 `CONDITION` and `JS_CODEGEN`, leaves `INLINE_MAGICS` undefined, and enables
@@ -315,8 +337,7 @@ fixture runner only. The profile enables
 `coVariablesAsVarOnly` for declared reference parameters. Passing a field
 or index reports the upstream diagnostic except for records, which have
 inline storage. The frontend lacks a separate `coAllowClosures` option.
-Compatibility
-checking can reject captures that upstream's JS configuration permits.
+Compatibility checking can reject captures that upstream's JS configuration permits.
 Unexpected rejections count as failures.
 
 The initial corpus has 62 `.jstxt` expectations and 892 `.txt` fallbacks.
@@ -351,11 +372,13 @@ adding source coordinates. Compiler hints wrap that entire result.
 
 Of the 835 failures, 5 were frontend diagnostics, 783 were unsupported
 during lowering, 38 lacked backend support and 9 produced different output.
-PLAN 2.3 tracks the 90% target in **each** folder.
+PLAN 2.3 tracks the 90% target in **each** folder. See the
+[production measurement](#production-javascript-for-plan-23b) for the
+language coverage decision.
 
 ### Feature coverage for PLAN 2.3
 
-The [checked filenames](../../testdata/backend/js/) protect 921 executions
+The [upstream JS floors](../../testdata/backend/js/) protect 921 executions
 and 17 expected compiler diagnostics. The total is 938/975 (96.2%). A folder
 meets the target when ten times its matching count is at least nine times
 its scored count. Fourteen folders meet that criterion.
@@ -379,11 +402,12 @@ its scored count. Fourteen folders meet that criterion.
 | SetOfPass | 25 | 25 | 0 | 0 | 100% |
 | SimpleScripts | 443 | 420 | 2 | 21 | 95.3% |
 
-Two folders need an explicit reconciliation of the upstream expectations.
-All seven differences remain failures in the report.
+The original upstream comparison falls short in two folders. All seven
+differences remain failures in that report.
 
 - **InterfacesPass needs 30 of 33.** All five `interface_lifetime*` programs
-  call `Destroy` on the last release, including during exception unwinding.
+  call `Destroy` before printing `end`. The two `scope_ex` cases transfer
+  the last reference through a writable argument or function result.
   The interpreter's `.txt` files include that line. The JS overrides omit it.
   Suppressing destruction would violate the [IR lifetime rule](#ir-scope).
 - **FunctionsVariant needs 9 of 10.** Compare `varisclear.pas` and
@@ -392,7 +416,11 @@ All seven differences remain failures in the report.
   `varisclear` and `varisarray` expect `nil`, `TInterfaceSymbol` and `null`
   for a nil interface, a populated interface and parsed JSON null. The JS
   expectations for `varisnumeric` and `varisstr2` require `Null`, `[]` and
-  `Null` for the same values. Generated programs consistently use the latter.
+  `Null` for the same values. The upstream profile consistently emits
+  the latter. The shared [upstream printer](../../testdata/fixtures/UJSCodeGenTests.pas#L337-L344)
+  treats arrays and null uniformly. A later predicate cannot change an
+  earlier `Print(v)`. Either consistent convention misses at least two
+  of these four expectations.
 
 The other 30 failures group as follows. Names without a folder are in
 SimpleScripts. Use `--list-fails` for the exact text on both sides.
@@ -409,6 +437,87 @@ SimpleScripts. Use `--list-fails` for the exact text on both sides.
 | Diagnostic framing or location | for_step_sign, string_bounds2 |
 | Inline host code rejected by the parser | external |
 | Rounding ties in Variant arithmetic | variant_ops |
+
+### Production JavaScript for PLAN 2.3b
+
+The [language target](v1-compatibility-target.md#outside-the-v10-target)
+uses the evaluator as the reference for compiled programs. We apply the
+90% feature requirement to this comparison. The upstream JS harness
+remains an independent compatibility measurement. Its original 90% goal
+cannot be met in the two folders above while preserving the language rules.
+
+`js-dwscript` uses the **same 975 source paths** and the same three
+exclusions as `js`. It compiles each one with the evaluator fixture's
+defines, hints, unit paths and diagnostic settings. In particular,
+`JS_CODEGEN` is absent, so a conditional import of `JS_JSON` leaves the
+native JSON parser in use. The verified IR goes to `js.Emit`, the emitter
+called by `dwscript compile --target js`. Only the upstream profile uses
+`js.EmitForUJSCodeGen`. Both retain observable destructor calls.
+
+The runner reads 952 unmodified `.txt` expectations. All 23 remaining
+drivers require silence, including both BuildScripts drivers without a
+`.txt` file. No driver is skipped. Compiler diagnostics use the native
+envelope for the category and a final line ending. Runtime failures
+retain their source coordinates. Both JavaScript comparisons preserve
+whitespace, including the final newline of actual output.
+
+Node.js 22.22.1 and 24.17.0 gave identical results on 2026-12-25.
+The [named floors](../../testdata/backend/js-dwscript/) cover the following
+executions and diagnostics. CI compares the integer counts before rounding.
+
+| Folder | Scored | Executions matched | Diagnostics matched | Failed | Score |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Algorithms | 53 | 52 | 0 | 1 | 98.1% |
+| ArrayPass | 112 | 108 | 0 | 4 | 96.4% |
+| AssociativePass | 27 | 27 | 0 | 0 | 100% |
+| BuildScripts | 51 | 38 | 13 | 0 | 100% |
+| FunctionsMath | 40 | 39 | 0 | 1 | 97.5% |
+| FunctionsString | 58 | 53 | 0 | 5 | 91.4% |
+| FunctionsTime | 30 | 27 | 0 | 3 | 90.0% |
+| FunctionsVariant | 10 | 10 | 0 | 0 | 100% |
+| HelpersPass | 27 | 27 | 0 | 0 | 100% |
+| InnerClassesPass | 2 | 2 | 0 | 0 | 100% |
+| InterfacesPass | 33 | 31 | 0 | 2 | 93.9% |
+| LambdaPass | 6 | 6 | 0 | 0 | 100% |
+| OverloadsPass | 39 | 39 | 0 | 0 | 100% |
+| PropertyExpressionsPass | 19 | 19 | 0 | 0 | 100% |
+| SetOfPass | 25 | 24 | 0 | 1 | 96.0% |
+| SimpleScripts | 443 | 430 | 0 | 13 | 97.1% |
+| **Total** | **975** | **932** | **13** | **30** | **96.9%** |
+
+All five interface lifetime cases match. The two remaining interface
+differences involve the position of a caught cast error in
+`interface_cast_to_obj` and the routine name and caller position in
+`intf_in_record`. All ten Variant programs match. The 30 failures include
+one unsupported lowering (`SimpleScripts/external`), one unsupported
+backend signature (`ArrayPass/array_element_byref`) and 28 output
+differences. Run the following to inspect every mismatch.
+
+```sh
+go run ./cmd/backend-report --target js-dwscript --corpus --check --list-fails
+```
+
+### Variant expressions across compiler targets
+
+The [shared examples](../../internal/testutil/equivalence/variant.go)
+pin the behavior of production JavaScript, the Wasm host and LLVM.
+Given two Variants holding the integers 7 and 2, `not (a or b)` yields
+the integer complement `-8`. If a typed Variant holds the same result,
+`not v` yields `False`. A conditional or an inferred local can pass
+along the integer result. Typed parameters and array cells box it.
+Numeric functions such as `Round` receive the number in either case.
+
+Strict equality distinguishes integer and floating-point values.
+Ordinary equality lets a fresh Variant slot or a missing JSON member
+equal zero, false or empty text. Explicit `Unassigned`, `nil` and `Null`
+remain distinct from scalar zero. Array searches use ordinary equality.
+An associative array still distinguishes a nil key from an empty slot.
+
+The runtime keeps JSON values identifiable through calls. For example,
+`Integer(JSON.Parse('2'))` reads the numeric leaf, while
+`VarToIntDef(JSON.Parse('2'), 7)` returns the fallback. A JSON null
+concatenated with text contributes `null`. It raises a script error
+when explicitly cast to an integer.
 
 ## WebAssembly output
 
@@ -487,12 +596,12 @@ output under the native rules (`ImplUsesA.dws` and `InitFactoryMain.dws`).
 | OverloadsPass | 39 | 39 | 0 | 0 | 100% |
 | PropertyExpressionsPass | 19 | 19 | 0 | 0 | 100% |
 | SetOfPass | 25 | 24 | 0 | 1 | 96.0% |
-| SimpleScripts | 443 | 427 | 0 | 16 | 96.4% |
-| **Total** | **976** | **930** | **13** | **33** | **96.6%** |
+| SimpleScripts | 443 | 430 | 0 | 13 | 97.1% |
+| **Total** | **976** | **933** | **13** | **30** | **96.9%** |
 
-Use `--list-fails` for the expected and actual output. Of the 33 failures,
-31 differ in output, including formatting, dates, exception traces, Variant
-comparisons and array aliases. `SimpleScripts/external.pas` stops in
+Use `--list-fails` for the expected and actual output. Of the 30 failures,
+28 differ in output, including formatting, dates, exception traces
+and array aliases. `SimpleScripts/external.pas` stops in
 lowering. `ArrayPass/array_element_byref.pas` uses an unsupported `LeftStr`
 signature.
 
@@ -528,7 +637,7 @@ go test -count=1 -v -run '^TestBackendOperations$' ./cmd/backend-report
 ```
 
 The IR, Wasm and LLVM runners use the frontend options and output normalization from
-`fixture-report`. JavaScript uses the [upstream JS profile](#javascript-fixture-scores).
+`fixture-report`. JavaScript has [two profiles](#javascript-fixture-scores).
 The runner accepts execution suites and reports matching compiler
 diagnostics separately from passing executions. Both contribute to the
 upstream score. Unsupported language features and mismatches count as
@@ -549,7 +658,7 @@ fixture scores.
 
 To add a backend, implement [`backend.Target`](../../internal/backend/),
 register it in `cmd/backend-report` and check its operation controls.
-The JS target uses `.jstxt` when present, including an empty file, and
+The `js` report uses `.jstxt` when present, including an empty file, and
 falls back to `.txt` only if missing. Other targets use `.txt`.
 Review each suite with `--list-fails` and use `--print-floor` to print
 candidate JSON. Commit the reviewed result under
@@ -570,8 +679,9 @@ original group. A new success cannot hide a lost pass.
 
 ## Consequences for the backends
 
-- Backend tests compare compiled program output to the upstream expectation
-  for that target. JavaScript uses `.jstxt`, then `.txt`. The other backends use `.txt`.
+- Backend tests compare compiled output with the upstream expectation
+  for the selected profile. Only the `js` report prefers `.jstxt` over `.txt`.
+  The production JavaScript, WebAssembly and LLVM reports use `.txt`.
 - Backends consume verified IR only. A construct the lowering cannot handle yet is reported as
   "not lowered", never emitted partially.
 - Backend fixture floors are kept separate from the interpreter's
@@ -582,7 +692,7 @@ original group. A new success cannot hide a lost pass.
 - **JavaScript strings** (PLAN 2.4): generated code uses native JS strings, which are UTF-16 as
   in upstream DWScript and its `.jstxt` expectations. On non-ASCII text, `Length`, indexing and
   `Copy` can therefore differ from the interpreter's [UTF-8 strings](string-encoding.md). Such
-  fixtures are recorded as backend divergences, not worked around in the runtime.
+  fixtures are listed in the [non-ASCII output comparison](known-divergences.md#non-ascii-output-in-generated-javascript).
 - **WebAssembly** (PLAN 3.1): modules use WasmGC, so objects, strings and arrays are managed by
   the engine and no allocator is shipped. Host access (output, time, builtins that need the
   host) goes through JS imports. Tests run modules with Node.js, which the JavaScript backend

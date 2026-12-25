@@ -157,7 +157,9 @@ func (l *Layout) bindListSearch(f *Function, d *Type) Builtin {
 		}
 	case "array.contains":
 		if len(f.Params) == 2 && f.Params[1] == d.Elem && l.kind(f.Return, Boolean) {
-			return func(_ *Runtime, args []any) any { return listSearch(listCells(args[0]), args[1], 0) >= 0 }
+			return func(r *Runtime, args []any) any {
+				return r.listSearch(listCells(args[0]), args[1], 0, d.Elem) >= 0
+			}
 		}
 	case "array.indexof", "array.remove":
 		return l.bindListIndex(f, d)
@@ -180,7 +182,7 @@ func (l *Layout) bindListIndex(f *Function, d *Type) Builtin {
 		if len(args) == 3 {
 			start = max(start, as[int64](args[2]))
 		}
-		i := listSearch(listCells(args[0]), args[1], uint64(start)-uint64(d.Low))
+		i := r.listSearch(listCells(args[0]), args[1], uint64(start)-uint64(d.Low), d.Elem)
 		if i < 0 {
 			return int64(-1)
 		}
@@ -191,9 +193,13 @@ func (l *Layout) bindListIndex(f *Function, d *Type) Builtin {
 	}
 }
 
-func listSearch(cells []Cell, x any, start uint64) int {
+func (r *Runtime) listSearch(cells []Cell, x any, start uint64, elem ID) int {
+	equal := sameElement
+	if r.kind(elem, Variant) {
+		equal = r.variantEqual
+	}
 	for i := start; i < uint64(len(cells)); i++ {
-		if sameElement(cells[i].Value, x) {
+		if equal(cells[i].Value, x) {
 			return int(i)
 		}
 	}

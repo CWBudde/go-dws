@@ -52,8 +52,20 @@ func TestRejectInvalidFloors(t *testing.T) {
 	}
 }
 
-func TestNativeFloorRate(t *testing.T) {
-	for _, target := range []string{"wasm", "llvm"} {
+func TestJavaScriptCodegenFloorRejectsNewFailures(t *testing.T) {
+	const floor = `{"target":"js","category":"Sample","scored":3,"passed":["a.pas"],"diagnostics":["b.pas"]}`
+	r := Report{Target: "js", Category: "Sample", Passed: []string{"a.pas"}, Diagnostics: []string{"b.pas"}, Failed: []Failure{{Name: "c.pas"}}}
+	if err := r.CheckFloor(strings.NewReader(floor)); err != nil {
+		t.Fatal(err)
+	}
+	r.Failed = append(r.Failed, Failure{Name: "new.pas"})
+	if err := r.CheckFloor(strings.NewReader(floor)); err == nil || !strings.Contains(err.Error(), "2 failures") {
+		t.Fatalf("new failures must count even when all named passes survive: %v", err)
+	}
+}
+
+func TestLanguageFloorRate(t *testing.T) {
+	for _, target := range []string{"js-dwscript", "wasm", "llvm"} {
 		floor := fmt.Sprintf(`{"target":"%s","category":"Sample","scored":1,"passed":["a.pas"],"diagnostics":[]}`, target)
 		for _, tc := range []struct {
 			name            string

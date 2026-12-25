@@ -14,8 +14,11 @@ import (
 //go:embed runtime.js
 var runtimeJS string
 
-// Runtime returns the Variant helpers for the generated script.
-func Runtime() string { return runtimeJS }
+// Runtime selects DWScript Variant semantics or the upstream JS comparison
+// profile once for the generated program.
+func Runtime(native bool) string {
+	return fmt.Sprintf("const $nativeVariants = %t;\n", native) + runtimeJS
+}
 
 type signature struct {
 	name                  string
@@ -46,8 +49,11 @@ func signatures() map[signature]helper {
 		{"variant.index", variant, variant, integer}:    {name: "$variantIndex"},
 		{"variant.index", variant, variant, str}:        {name: "$variantIndex"},
 		{"variant.neg", variant, variant, 0}:            {name: "$variantNeg", positioned: true},
-		{"variant.not", variant, variant, 0}:            {name: "$variantNot"},
-		{"variant.not", boolean, variant, 0}:            {name: "$variantNot"},
+		{"variant.not", variant, variant, 0}:            {name: "$variantNot", positioned: true},
+		{"variant.not", boolean, variant, 0}:            {name: "$variantLogicalNot"},
+		{"variant.box", variant, variant, 0}:            {name: "$variantBox"},
+		{"variant.result", variant, variant, 0}:         {name: "$variantResult"},
+		{"variant.assign", variant, variant, variant}:   {name: "$variantAssign"},
 		{"inttostr", str, variant, 0}:                   {name: "$variantIntText", positioned: true},
 		{"inttostr", str, variant, integer}:             {name: "$variantIntText", positioned: true},
 		{"floattostr", str, variant, 0}:                 {name: "$variantFloatText", positioned: true},
@@ -115,14 +121,24 @@ func Call(fn *ir.Function, args []string, pos token.Position) (string, bool) {
 	return h.name + "(" + prefix + arguments(fn, args, key.name) + ")", true
 }
 
-// VarType observes the JSON scalar kind. Length needs it to return a JSON
-// number for a JSON string and an ordinary Integer for plain text.
+// Preserve the original value for operations that inspect more than the
+// scalar payload. Equality distinguishes explicit Unassigned, while NOT
+// and boxing distinguish an operator result from a stored Variant.
 func arguments(fn *ir.Function, args []string, name string) string {
+	unwrap := "$scalar"
+	switch name {
+	case "vartype", "variant.lengthmember", "variant.not", "variant.box", "variant.assign", "variant.eq", "variant.ne":
+		return strings.Join(args, ", ")
+	case "vartoint", "vartointdef", "vartofloat", "vartofloatdef", "varastype":
+		// VarTo* conversions see the connector type. Explicit casts
+		// such as Integer(JSON.Parse('2')) can read the numeric leaf.
+		unwrap = "$variantPayload"
+	}
 	values := make([]string, len(args))
 	for i, arg := range args {
 		values[i] = arg
-		if fn.Params[i].Type == ir.Variant && name != "vartype" && name != "variant.lengthmember" {
-			values[i] = "$scalar(" + arg + ")"
+		if fn.Params[i].Type == ir.Variant {
+			values[i] = unwrap + "(" + arg + ")"
 		}
 	}
 	return strings.Join(values, ", ")

@@ -25,7 +25,7 @@ import (
 // Targets that need no per-invocation preparation also run the shared
 // operation controls without the llvm integration tag.
 func targets() []backend.Target {
-	return []backend.Target{irexec.Target(), jsexec.Target(), wasmexec.Target()}
+	return []backend.Target{irexec.Target(), jsexec.Target(), jsexec.DWScriptTarget(), wasmexec.Target()}
 }
 
 // Same order and folder set as UJSCodeGenTests.SetUp. Other backends
@@ -42,10 +42,10 @@ func main() { os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stder
 func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 	flags := flag.NewFlagSet("backend-report", flag.ContinueOnError)
 	flags.SetOutput(diagnostics)
-	name := flags.String("target", "ir", "backend to execute (ir, js, wasm or llvm)")
+	name := flags.String("target", "ir", "backend profile (ir, js for UJSCodeGen, js-dwscript for production JavaScript, wasm or llvm)")
 	suite := flags.String("category", "SimpleScripts", "execution suite directory name")
 	corpus := flags.Bool("corpus", false, "score all upstream code generation folders in order")
-	check := flags.Bool("check", false, "require the recorded passes and scored population per folder, plus at least 90% matches for wasm and llvm")
+	check := flags.Bool("check", false, "protect named matches and population per folder, cap js mismatches and require at least 90% for js-dwscript, wasm and llvm")
 	snapshot := flags.Bool("print-floor", false, "print candidate floor JSON instead of the report")
 	list := flags.Bool("list-fails", false, "include the stage and reason for each failure")
 	timeout := flags.Duration("timeout", 20*time.Second, "per-fixture backend compilation and execution deadline")

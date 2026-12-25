@@ -240,19 +240,6 @@ func (p *program) exceptionType(t *types.ClassType) bool {
 	return false
 }
 
-// A leading nil has no representation until the other operand is known.
-func (b *body) nilExceptionComparison(e *ast.BinaryExpression) (*ir.Value, bool) {
-	if _, ok := e.Left.(*ast.NilLiteral); !ok {
-		return nil, false
-	}
-	op := operators[e.Operator]
-	t, ok := types.GetUnderlyingType(b.info.GetResolvedType(e.Right)).(*types.ClassType)
-	if (op != ir.OpEq && op != ir.OpNe) || !ok || !b.exceptionType(t) {
-		return nil, false
-	}
-	return b.operation(e, op, b.zero(ir.Exception), b.expr(e.Right)), true
-}
-
 // ExceptObject has dynamic scope and may be read from a routine called by a
 // handler. Reserve a module-local slot only for programs that can observe it.
 func (p *program) prepareExceptions(result *frontend.Result) {

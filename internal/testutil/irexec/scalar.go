@@ -12,15 +12,16 @@ import (
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
-// A Variant carries the concrete scalar unchanged. Only an empty Variant has
-// typ == ir.Variant. Addresses are shared between the caller and var formals.
+// A Variant carries the concrete scalar unchanged. Empty slots and nil
+// have typ == ir.Variant. Addresses are shared with var formals.
 type value struct {
-	addr *value
-	s    string
-	i    int64
-	f    float64
-	typ  ir.Type
-	b    bool
+	addr     *value
+	s        string
+	i        int64
+	f        float64
+	typ      ir.Type
+	b        bool
+	nilValue bool
 }
 
 func integer(i int64) value { return value{typ: ir.Int, i: i} }
@@ -43,6 +44,9 @@ func literal(in *ir.Instr) value {
 }
 
 func (v value) text() string {
+	if v.nilValue {
+		return "nil"
+	}
 	switch v.typ {
 	case ir.Int:
 		return strconv.FormatInt(v.i, 10)
@@ -57,8 +61,28 @@ func (v value) text() string {
 	return v.s
 }
 
+// A literal nil inside a Variant has a printable spelling and no
+// numeric value. Keep it separate from an uninitialized slot.
+func convertNil(in *ir.Instr, x value) (value, error) {
+	switch in.Result.Type {
+	case ir.Int:
+		return value{}, fault(in, "cannot cast NIL to Integer")
+	case ir.Float:
+		return value{}, fault(in, "cannot cast NIL to Float")
+	case ir.String:
+		return str(x.text()), nil
+	case ir.Bool:
+		return boolean(false), nil
+	default:
+		return x, nil
+	}
+}
+
 func convert(in *ir.Instr, x value) (value, error) {
 	to := in.Result.Type
+	if x.nilValue {
+		return convertNil(in, x)
+	}
 	if to == ir.Variant || x.typ == to {
 		return x, nil
 	}

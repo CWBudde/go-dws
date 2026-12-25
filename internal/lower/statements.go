@@ -187,12 +187,23 @@ func (b *body) assign(s *ast.AssignmentStatement) {
 		}
 		v = b.operation(s, op, old, right)
 	} else if s.Operator == token.ASSIGN || s.Operator == 0 {
-		v = b.assignedValue(s.Value, t)
+		v = b.assignmentValue(s, addr, t)
 	} else {
 		b.unsupported(s, "compound assignment")
 		return
 	}
 	b.write(addr, b.convert(s, v, t))
+}
+
+func (b *body) assignmentValue(s *ast.AssignmentStatement, addr *ir.Value, t ir.Type) *ir.Value {
+	if _, variable := s.Target.(*ast.Identifier); !variable || t != ir.Variant {
+		return b.assignedValue(s.Value, t)
+	}
+	// A scalar produced by inference or compound assignment keeps
+	// its binding on reassignment. Typed aggregate slots box anew.
+	next := b.contextualValue(s.Value, t)
+	old := b.emit.Emit(ir.OpLoad, t, addr)
+	return b.intrinsicCall(s, "variant.assign", t, old, next)
 }
 
 // Allocate joins and loop latches only when a predecessor reaches them.

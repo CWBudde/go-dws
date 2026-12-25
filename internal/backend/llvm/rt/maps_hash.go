@@ -9,6 +9,7 @@ import (
 // Keys and IndexOf compare inline elements structurally. Dynamic arrays
 // and objects keep identity, while bound methods compare receiver and target.
 func sameElement(a, b any) bool {
+	a, b = variantPayload(a), variantPayload(b)
 	switch x := a.(type) {
 	case *Set:
 		y, ok := b.(*Set)
@@ -56,6 +57,7 @@ func mapHash(key any) uint32 {
 }
 
 func mapSlotHash(x any) uint32 {
+	x = variantPayload(x)
 	switch v := x.(type) {
 	case Text:
 		return mapStringHash(v)

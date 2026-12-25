@@ -1470,10 +1470,13 @@ stops compilation. A deep call chain can raise a catchable stack exception.
 Run `go run ./cmd/backend-report --target llvm --corpus --check` to verify
 the [16 native scores](../decisions/compiler-backends.md#native-fixture-scores).
 
-To see which JavaScript programs stop at each stage, run
-`go run ./cmd/backend-report --target js --category SimpleScripts --list-fails`
-from the repository root. Replace `--category SimpleScripts` with `--corpus`
-to check [all 16 upstream folders](../decisions/compiler-backends.md#javascript-fixture-scores).
+To see which production JavaScript programs stop at each stage, run
+`go run ./cmd/backend-report --target js-dwscript --category SimpleScripts --list-fails`
+from the repository root. Replace `--category SimpleScripts` with `--corpus --check`
+to verify [all 16 folders](../decisions/compiler-backends.md#production-javascript-for-plan-23b)
+against DWScript output. Use `--target js` in the report to inspect the
+[upstream JS harness](../decisions/compiler-backends.md#javascript-fixture-scores)
+with its own compiler settings and `.jstxt` expectations.
 An expected compiler error counts as a diagnostic match. Only a program
 that runs under Node.js and matches its expected output counts as a passing
 execution.

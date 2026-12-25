@@ -126,7 +126,9 @@ func textToFloat(r *Runtime, a textArgs) any {
 }
 
 func textVarToFloatDef(r *Runtime, a textArgs) any {
-	switch x := scalar(a[0]).(type) {
+	switch x := variantPayload(a[0]).(type) {
+	case variantNil:
+		return float64(0)
 	case Text:
 		s := strings.Replace(strings.TrimSpace(x.String()), ",", ".", 1)
 		if n, err := strconv.ParseFloat(s, 64); err == nil {

@@ -58,6 +58,9 @@ a.Add(new Item); a.SetLength(B()); PrintLn(a.Length);`, "finish\ndrop\n0\n"},
 	for _, tc := range equivalence.NativeJSON() {
 		cases = append(cases, nativeCase{"json/" + tc.Name, tc.Source, tc.Output})
 	}
+	for _, tc := range append(equivalence.NativeVariants(), equivalence.StoredVariant()) {
+		cases = append(cases, nativeCase{"variants/" + tc.Name, tc.Source, tc.Output})
+	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var m *ir.Module

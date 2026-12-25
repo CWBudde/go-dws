@@ -24,8 +24,10 @@ func TestBackendExpected(t *testing.T) {
 	write(".optimized.jstxt", "wrong")
 	check("js", "SimpleScripts", "", true)
 	check("js", "BuildScripts", "", true)
+	check("js-dwscript", "BuildScripts", "", true)
 	check("ir", "BuildScripts", "", false)
 	write(".txt", "plain")
+	check("js-dwscript", "SimpleScripts", "plain", true)
 	check("js", "SimpleScripts", "plain", true)
 	write(".jstxt", "")
 	check("js", "SimpleScripts", "", true)
@@ -38,6 +40,10 @@ func TestBackendExpected(t *testing.T) {
 		t.Fatal(err)
 	}
 	write("2.txt", "fallback")
+	got, scored, err := BackendExpected("js-dwscript", "SimpleScripts", stem+"2.pas")
+	if err != nil || !scored || got != "fallback" {
+		t.Errorf("DWScript profile accessed a JS override: %q, scored %t, %v", got, scored, err)
+	}
 	if _, _, err := BackendExpected("js", "SimpleScripts", stem+"2.pas"); err == nil {
 		t.Fatal("unreadable JS expectation silently fell back to plain text")
 	}

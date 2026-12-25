@@ -54,6 +54,9 @@ var n: Variant:=7; P(n); PrintLn(n); n:='True'; PrintLn(Boolean(n));`, "9\nTrue\
 PrintLn(Integer(1.5), Integer(2.5), Integer(True), Boolean(0));`, "True324\n221False\n"},
 		{"bitwise", `PrintLn(7 and 3, 5 or 2, 1 xor 3, not 0, False xor True);`, "372-1True\n"},
 		{"comparisons", `PrintLn(1<=2, 'ab'<'abc', 1.0>=2, True<>False, False=True);`, "TrueTrueFalseTrueFalse\n"},
+		{"empty Variant values", `var x: Variant := nil; var y: Variant := Unassigned;
+PrintLn(x); PrintLn(String(x)); PrintLn(y); if x then PrintLn('nil'); if y then PrintLn('unassigned');
+x := 7; PrintLn(x); y := x; PrintLn(y);`, "nil\nnil\n\n7\n7\n"},
 		{"variant conversions", `var v: Variant:='12'; PrintLn(Integer(v)+1, Float(v)/2); v:=3.5; PrintLn(String(v));`, "136\n3.5\n"},
 		{"precision", `PrintLn(FloatToStr(123.4,-1), FloatToStr(2, 1000000000), Round(Pi));`, "12023\n"},
 		{"strings", `var s:='A'+Chr(131072); PrintLn(s, Length(s), Ord(True), IntToStr(42), 'a'#0'b');`, "A𠀀2142a\x00b\n"},
@@ -82,6 +85,8 @@ func TestRun_Failure(t *testing.T) {
 		{"var f:=1.0; f/=zero", "Division by zero", 14},
 		{"Print(1 shl -1)", "negative shift amount", 9},
 		{"Print(Chr(-1))", "Invalid codepoint: -1", 7},
+		{"var v: Variant := nil; Print(Integer(v))", "cannot cast NIL to Integer", 30},
+		{"var v: Variant := nil; Print(Float(v))", "cannot cast NIL to Float", 30},
 		{"Print(Sqrt(-1.0))", "Sqrt() of negative number (-1.000000)", 7},
 	} {
 		src := "procedure Fail; begin var zero:=0;\n" + tt.src + "; end; Print('before'); Fail; Print('after');"

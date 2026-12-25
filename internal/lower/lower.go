@@ -244,7 +244,11 @@ func (b *body) finish() {
 func (b *body) ret(value ast.Expression) {
 	var v *ir.Value
 	if value != nil {
-		v = b.convert(value, b.expr(value), b.fn.Return)
+		if b.fn.Return == ir.Variant {
+			v = b.assignedValue(value, ir.Variant)
+		} else {
+			v = b.convert(value, b.expr(value), b.fn.Return)
+		}
 		if b.cleanup != nil && b.result != nil {
 			b.write(b.result, v)
 			v = nil

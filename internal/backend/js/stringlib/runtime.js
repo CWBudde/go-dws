@@ -265,6 +265,8 @@ function $strTryFloat(s, ref) {
   return true;
 }
 function $strVarToFloatDef(v, fallback) {
+  v = $variantPayload(v);
+  if (v === $variantNil) return 0;
   if (typeof v === "string") return $strToFloatDef(v.replace(",", "."), fallback);
   if (v !== null && typeof v === "object") return fallback;
   return v === undefined ? fallback : Number(v);
@@ -285,7 +287,7 @@ function $strFormat(format, cells) {
   const result = format.replace(pattern, (spec, flags, width, precision, verb) => {
     if (spec === "%%") return "%";
     if (spec === "%" || index >= values.length) throw new $ScriptError("[sprintf] invalid format");
-    const value = values[index++].value;
+    const value = $variantPayload(values[index++].value);
     const size = Number(width);
     const digits = precision === undefined ? undefined : Number(precision);
     if (size > 1000000 || digits > 1000000) throw new $ScriptError("[sprintf] invalid width or precision");

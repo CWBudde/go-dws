@@ -53,7 +53,7 @@ func (p *nativeJSONReader) read(depth int) (any, error) {
 	case string:
 		return &jsonValue{leaf: TextOf(x)}, nil
 	case bool:
-		return x, nil
+		return &jsonValue{leaf: x}, nil
 	case json.Number:
 		if i, err := x.Int64(); err == nil {
 			return &jsonValue{leaf: i}, nil
