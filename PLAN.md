@@ -50,7 +50,7 @@ evaluator bug, pin the intended result first and use the corrected behavior for 
   verified paths. The evaluator and lowering use the analyzer's static
   overload bindings. See the [dispatch comparison](docs/history/progress-log-2026-12.md#2026-12-25--checked-programs-and-static-overloads-plan-13).
 - [x] 1.4 Backend fixture runner and `compile --target ir`.
-  (2026-12-25) — [Run the backend checks](docs/decisions/compiler-backends.md#running-backend-fixtures).
+  (2026-12-25, [#551](https://github.com/CWBudde/go-dws/pull/551)) — [Run the backend checks](docs/decisions/compiler-backends.md#running-backend-fixtures).
   Six IR suites protect 126 passing executions and 13 matching frontend
   diagnostics by name. Shared operation tests report the unit and file
   gaps independently of fixture scores.
