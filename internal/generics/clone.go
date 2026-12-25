@@ -48,29 +48,30 @@ func genericMethodImpl(stmt ast.Statement) (fn *ast.FunctionDecl, base string, o
 
 // declName returns the declared type name for a type declaration statement.
 func declName(stmt ast.Statement) string {
-	switch d := stmt.(type) {
-	case *ast.ClassDecl:
-		if d.Name != nil {
-			return d.Name.Value
-		}
-	case *ast.RecordDecl:
-		if d.Name != nil {
-			return d.Name.Value
-		}
-	case *ast.InterfaceDecl:
-		if d.Name != nil {
-			return d.Name.Value
-		}
-	case *ast.ArrayDecl:
-		if d.Name != nil {
-			return d.Name.Value
-		}
-	case *ast.TypeDeclaration:
-		if d.Name != nil {
-			return d.Name.Value
-		}
+	if name := declIdentifier(stmt); name != nil {
+		return name.Value
 	}
 	return ""
+}
+
+func declIdentifier(stmt ast.Statement) *ast.Identifier {
+	switch d := stmt.(type) {
+	case *ast.ClassDecl:
+		return d.Name
+	case *ast.RecordDecl:
+		return d.Name
+	case *ast.InterfaceDecl:
+		return d.Name
+	case *ast.ArrayDecl:
+		return d.Name
+	case *ast.TypeDeclaration:
+		return d.Name
+	case *ast.EnumDecl:
+		return d.Name
+	case *ast.SetDecl:
+		return d.Name
+	}
+	return nil
 }
 
 // specializeDecl finalizes a cloned template as a concrete declaration: it sets
@@ -172,7 +173,11 @@ func (s cloneScope) cloneSlice(v reflect.Value) reflect.Value {
 	cp := reflect.MakeSlice(v.Type(), v.Len(), v.Cap())
 	stmts, statementList := v.Interface().([]ast.Statement)
 	for i := 0; i < v.Len(); i++ {
-		cp.Index(i).Set(s.clone(v.Index(i)))
+		child := s
+		if statementList && len(s.types) > 0 {
+			child.bindTemplate(stmts[i])
+		}
+		cp.Index(i).Set(child.clone(v.Index(i)))
 		if statementList && len(s.types) > 0 {
 			s.bindDeclaration(stmts[i])
 		}

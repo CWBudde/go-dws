@@ -28,6 +28,7 @@ import (
 	"runtime/debug"
 	"strings"
 
+	"github.com/cwbudde/go-dws/internal/genericname"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
 	"github.com/cwbudde/go-dws/pkg/token"
@@ -35,8 +36,9 @@ import (
 
 // Monomorphize rewrites generic type usage in prog into concrete specializations.
 // If the program declares no generic templates it is left unchanged.
-// Exceeding the per-program expansion limits returns a *LimitError. Callers
-// must discard the partially rewritten program on error.
+// A duplicate template returns a *DuplicateError. Exceeding the per-program
+// expansion limits returns a *LimitError. Callers must discard the partially
+// rewritten program on error.
 //
 // It reports a panic as an error rather than letting it escape. Monomorphization
 // walks every top-level statement, so it is the first pass to touch whatever
@@ -76,16 +78,16 @@ func monomorphizeWithLimits(prog *ast.Program, limits specializationLimits) (err
 		return nil
 	}
 	m := &monomorphizer{
-		limits:    limits,
-		templates: make(map[string]templateInfo),
-		emitted:   make(map[string]bool),
-		methods:   make(map[string][]*ast.FunctionDecl),
+		limits:        limits,
+		templateScope: &templateScope{},
+		blocks:        make(map[*ast.BlockStatement]*templateScope),
+		emitted:       make(map[specializationKey]string),
 	}
-	m.collectTemplates(prog.Statements)
-	if len(m.templates) == 0 {
-		return nil
+	m.output = m.templateScope
+	ast.Walk(&templateCollector{m: m, scope: m.templateScope}, prog)
+	if m.err == nil && m.hasTemplates {
+		prog.Statements = m.rewriteStatements(prog.Statements)
 	}
-	m.run(prog)
 	return m.err
 }
 
@@ -95,57 +97,46 @@ type templateInfo struct {
 	constraints []ast.GenericConstraint
 }
 
+type specializationKey struct {
+	target *templateScope
+	decl   ast.Statement
+	name   string
+}
+
 type monomorphizer struct {
-	templates map[string]templateInfo
-	emitted   map[string]bool
-	// methods holds out-of-line implementations of generic type methods, keyed
-	// by the normalized base type name. Every specialization gets its own
-	// substituted clone of each entry.
-	methods          map[string][]*ast.FunctionDecl
-	duplicateMethods map[*ast.FunctionDecl]bool
-	err              error
-	// out is the statement list being built for the current pass; specialized
-	// declarations are appended here just before the statement that uses them.
-	out []ast.Statement
+	*templateScope
+	blocks       map[*ast.BlockStatement]*templateScope
+	emitted      map[specializationKey]string
+	output       *templateScope
+	err          error
+	hasTemplates bool
 
 	limits           specializationLimits
 	depth, nameBytes int
 }
 
-// collectTemplates records every generic template declaration by its base name.
-// Multi-declaration `type` sections are parsed into a BlockStatement, so this
-// recurses into blocks to find templates declared there too.
-func (m *monomorphizer) collectTemplates(stmts []ast.Statement) {
-	for _, stmt := range stmts {
-		if block, ok := stmt.(*ast.BlockStatement); ok {
-			m.collectTemplates(block.Statements)
-			continue
+func (m *monomorphizer) rewriteBlock(block *ast.BlockStatement) {
+	saved, output := m.templateScope, m.output
+	if !sharedScope(block) {
+		// Specializing a method creates fresh blocks with their own locals.
+		if m.blocks[block] == nil {
+			ast.Walk(&templateCollector{m: m, scope: saved}, block)
 		}
-		if params := typeParamsOf(stmt); len(params) > 0 {
-			m.templates[ident.Normalize(declName(stmt))] = templateInfo{decl: stmt, params: params, constraints: typeConstraintsOf(stmt)}
-			continue
-		}
-		if fn, base, ok := genericMethodImpl(stmt); ok {
-			m.collectMethod(ident.Normalize(base), fn)
-		}
+		m.templateScope = m.blocks[block]
+		m.output = m.templateScope
+		m.output.enclosing = output
 	}
-}
-
-func (m *monomorphizer) run(prog *ast.Program) {
-	prog.Statements = m.rewriteStatements(prog.Statements)
+	block.Statements = m.rewriteStatements(block.Statements)
+	m.templateScope, m.output = saved, output
 }
 
 // rewriteStatements processes a statement list: it drops generic template
 // declarations, rewrites generic references in the remaining statements, and
 // inserts each needed specialization immediately before its first use. It
-// recurses into BlockStatements (used for multi-declaration `type` sections) so
-// that templates and uses nested there are handled too. Specializations are
-// appended to m.out, which points at the statement list currently being built —
-// so a specialization is always emitted into the same list as, and before, the
-// statement that first uses it.
+// recurses into both declaration sections and lexical blocks.
 func (m *monomorphizer) rewriteStatements(stmts []ast.Statement) []ast.Statement {
-	saved := m.out
-	m.out = make([]ast.Statement, 0, len(stmts))
+	saved := m.output.out
+	m.output.out = make([]ast.Statement, 0, len(stmts))
 	for _, stmt := range stmts {
 		if m.err != nil {
 			break
@@ -154,49 +145,57 @@ func (m *monomorphizer) rewriteStatements(stmts []ast.Statement) []ast.Statement
 			m.checkDeclaration(stmt)
 			continue // templates are replaced by their specializations
 		}
-		if fn, base, ok := genericMethodImpl(stmt); ok && m.isTemplate(base) {
-			m.checkMethodHeader(fn, m.templates[ident.Normalize(base)].params)
-			// Emitted once per specialization by ensureSpecialized. A header
-			// naming a type that is not a template is left in place so the
-			// analyzer reports it normally.
-			continue
+		if fn, base, ok := genericMethodImpl(stmt); ok {
+			// Only the owning scope collects and emits implementations.
+			if tpl, found := m.templates[ident.Normalize(base)]; found {
+				m.checkMethodHeader(fn, tpl.params)
+				continue
+			}
 		}
 		if block, ok := stmt.(*ast.BlockStatement); ok {
-			block.Statements = m.rewriteStatements(block.Statements)
+			m.rewriteBlock(block)
 			if len(block.Statements) == 0 {
 				continue // the block held only templates
 			}
-			m.out = append(m.out, block)
+			m.output.out = append(m.output.out, block)
 			continue
 		}
+		m.output.bindType(declName(stmt))
 		m.rewrite(reflect.ValueOf(stmt))
-		m.out = append(m.out, stmt)
+		m.output.out = append(m.output.out, stmt)
 	}
-	result := m.out
-	m.out = saved
+	result := m.output.out
+	m.output.out = saved
 	return result
 }
 
 // isTemplate reports whether name refers to a collected generic template.
 func (m *monomorphizer) isTemplate(name string) bool {
-	_, ok := m.templates[ident.Normalize(name)]
-	return ok
+	scope, _ := m.lookup(name)
+	return scope != nil
 }
 
 // Charge only cache misses. Depth bounds growing dependency chains, count
 // bounds independent branches, and cumulative key bytes catch arguments
 // that double in size at each step well before they hit the depth bound.
-func (m *monomorphizer) reserve(key string, pos token.Position) bool {
+func (m *monomorphizer) reserve(key specializationKey, mangled string, pos token.Position) bool {
 	switch {
 	case m.depth >= m.limits.depth:
 		m.fail(pos, "Generic specialization depth exceeds %d", m.limits.depth)
 	case len(m.emitted) >= m.limits.count:
 		m.fail(pos, "Generic specialization count exceeds %d", m.limits.count)
-	case len(key) > m.limits.nameBytes-m.nameBytes:
+	case len(key.name) > m.limits.nameBytes-m.nameBytes:
 		m.failNameBytes(pos)
 	default:
-		m.emitted[key] = true
-		m.nameBytes += len(key)
+		// The semantic and runtime registries use program-wide names.
+		// Keep local types private, even from an otherwise unresolved
+		// reference to the same spelling outside the declaring block.
+		if key.target.parent != nil {
+			mangled = genericname.Local(mangled, len(m.emitted)+1)
+			key.target.bindType(mangled)
+		}
+		m.emitted[key] = mangled
+		m.nameBytes += len(key.name)
 		return true
 	}
 	return false
@@ -228,14 +227,14 @@ func (m *monomorphizer) mangle(base string, args []ast.TypeExpression, pos token
 
 // ensureSpecialized generates (once) the concrete declaration for base<args> and
 // returns the mangled specialized name. Newly generated declarations — and any
-// nested specializations they require — are appended to m.out in dependency
-// order, before the statement currently being rewritten.
+// nested specializations they require — are inserted in dependency order
+// before the statement containing the first use.
 func (m *monomorphizer) ensureSpecialized(base string, args []ast.TypeExpression, start, end token.Position) string {
 	if m.err != nil {
 		return base
 	}
-	tpl, ok := m.templates[ident.Normalize(base)]
-	if !ok {
+	owner, tpl := m.lookup(base)
+	if owner == nil {
 		// Not a generic template: leave the reference untouched.
 		name, _ := m.mangle(base, args, start)
 		return name
@@ -259,13 +258,23 @@ func (m *monomorphizer) ensureSpecialized(base string, args []ast.TypeExpression
 	if !ok {
 		return base
 	}
-	key := ident.Normalize(mangled)
+	key := specializationKey{decl: tpl.decl, name: ident.Normalize(mangled), target: m.output.destination(owner, args)}
 	// Reserve before recursing so a self-reference reuses its own entry.
-	if m.emitted[key] || !m.reserve(key, start) {
-		return mangled
+	if existing, ok := m.emitted[key]; ok {
+		return existing
 	}
+	if !m.reserve(key, mangled, start) {
+		return base
+	}
+	mangled = m.emitted[key]
+	// Bind dependencies in the template's lexical scope, not the use site.
+	caller, output := m.templateScope, m.output
+	m.templateScope, m.output = owner, key.target
 	m.depth++
-	defer func() { m.depth-- }()
+	defer func() {
+		m.depth--
+		m.templateScope, m.output = caller, output
+	}()
 
 	subst := make(map[string]ast.TypeExpression, len(tpl.params))
 	for i, p := range tpl.params {
@@ -291,7 +300,7 @@ func (m *monomorphizer) ensureSpecialized(base string, args []ast.TypeExpression
 	// Rewrite any generic references inside the freshly specialized declaration,
 	// emitting their dependencies before it.
 	m.rewrite(reflect.ValueOf(clone))
-	m.out = append(m.out, clone)
+	m.output.out = append(m.output.out, clone)
 	m.emitMethodBodies(base, mangled, args)
 	return mangled
 }
@@ -334,7 +343,7 @@ func (m *monomorphizer) emitMethodBodies(base, mangled string, args []ast.TypeEx
 		body.ClassTypeParamEnd = token.Position{}
 		// Emit any nested specializations the body needs ahead of it.
 		m.rewrite(reflect.ValueOf(body))
-		m.out = append(m.out, body)
+		m.output.out = append(m.output.out, body)
 	}
 }
 
@@ -377,6 +386,7 @@ func (m *monomorphizer) rewriteInterface(v reflect.Value) {
 	}
 	concrete := v.Elem()
 	if gtr, ok := concrete.Interface().(*ast.GenericTypeRef); ok {
+		m.rewrite(reflect.ValueOf(gtr.TypeArgs))
 		mangled := m.ensureSpecialized(gtr.Base.Value, gtr.TypeArgs, gtr.Base.Pos(), gtr.Base.End())
 		if v.CanSet() {
 			v.Set(reflect.ValueOf(identForMangled(gtr, mangled)))
@@ -393,6 +403,10 @@ func (m *monomorphizer) rewritePtr(v reflect.Value) {
 		return
 	}
 	switch node := v.Interface().(type) {
+	case *ast.UnitDeclaration:
+		return
+	case *ast.BlockStatement:
+		m.rewriteBlock(node)
 	case *ast.TypeAnnotation:
 		m.rewrite(v.Elem()) // rewrite children (InlineType, nested TypeArgs) first
 		if len(node.TypeArgs) > 0 && m.isTemplate(node.Name) {
@@ -401,12 +415,15 @@ func (m *monomorphizer) rewritePtr(v reflect.Value) {
 		}
 	case *ast.NewExpression:
 		m.rewrite(v.Elem())
-		if node.ClassName != nil && m.isTemplate(node.ClassName.Value) {
+		if node.ClassName == nil {
+			return
+		}
+		if owner, tpl := m.lookup(node.ClassName.Value); owner != nil {
 			if len(node.TypeArgs) == 0 {
 				node.MissingTypeArgs = true
 				return
 			}
-			node.InvalidTypeArgs = len(node.TypeArgs) != len(m.templates[ident.Normalize(node.ClassName.Value)].params)
+			node.InvalidTypeArgs = len(node.TypeArgs) != len(tpl.params)
 			node.ClassName.Value = m.ensureSpecialized(node.ClassName.Value, node.TypeArgs, node.ClassName.Pos(), node.ClassName.End())
 			node.TypeArgs = nil
 		}
