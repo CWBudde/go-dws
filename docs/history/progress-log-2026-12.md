@@ -2094,6 +2094,23 @@ evaluations on one engine returned 20 failures and 20 successes as expected.
 The phase and full race tests, lint and vet passed. The CLI and Go fixture
 runs retained the same failing names and 1,793 of 1,795 scored passes in scope.
 
+## 2026-12-25 — Platform clock and sleeper (PLAN 8.10)
+
+Before [PR #514](https://github.com/CWBudde/go-dws/pull/514), `YearOf(Now)`
+returned 2026 with a clock fixed in July 1970. The platform recorded no delays.
+`TestWithPlatform_ClockAndSleep` now verifies local and UTC values, Unix
+timestamps, date parsing and the exact positive delays. A separate probe
+advanced the clock across UTC midnight under UTC, New York and Kathmandu.
+
+Review found that converting a large positive delay could send a negative
+duration to the host. `TestWithPlatform_SleepDurationLimit` verifies that the
+platform receives 9,223,372,036,854 ms once. One millisecond more raises a
+script error before calling the platform and preserves earlier output.
+
+Native defaults, fixture clock overrides, phase and full race tests, lint
+and vet passed. The CLI and Go fixture runners retained the same failing
+names and 1,793 of 1,795 scored passes in scope.
+
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 
 The [unit job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)
