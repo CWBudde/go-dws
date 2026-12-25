@@ -25,6 +25,8 @@ func TestCompactTokenSeparators(t *testing.T) {
 			`case #65 of "A":PrintLn("a"#0"b");end`, "a\x00b\n"},
 		{"compound operators and ranges", "var x := 1; x += 2; PrintLn(x in [1..3]);",
 			"var x:=1;x+=2;PrintLn(x in [1..3])", "True\n"},
+		{"anonymous record members", "var r := record F := 'a'; property P: String read F; function G: String; begin Result := F; end; end; PrintLn(r.P + r.G);",
+			`var r:=record F:="a";property P:String read F;function G: String;begin Result:=F;end;end;PrintLn(r.P + r.G)`, "aa\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			checkTokenSeparators(t, engine, printer.CompactPrinter(), tc.source, tc.compact, tc.output)
