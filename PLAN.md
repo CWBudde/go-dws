@@ -487,7 +487,7 @@ Compare remaining failures to the [10.14 results](docs/history/progress-log-2026
   (2026-12-25, [#545](https://github.com/CWBudde/go-dws/pull/545)) — [Flag declarations](docs/guide/enums.md#flag-enumerations),
   bindings and execution preserve bits 0–62. All 386 fixture results match amd64.
 - [x] 10.19 **P2 · Reconcile the remaining 386 results.**
-  (2026-12-25) — `TestUnsignedWordMembership` and `TestBuiltinExp_BasicUsage`
+  (2026-12-25, [#546](https://github.com/CWBudde/go-dws/pull/546)) — `TestUnsignedWordMembership` and `TestBuiltinExp_BasicUsage`
   verify the [cross-platform results](docs/history/progress-log-2026-12.md#2026-12-25--386-and-amd64-parity-plan-1019).
   Both complete packages pass and all fixture identities agree.
 
