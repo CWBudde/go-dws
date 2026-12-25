@@ -45,6 +45,26 @@ func TestExceptionBuiltin(t *testing.T) {
 	}
 }
 
+// An unassigned metaclass variable holds the nil handle, not ClassRef(0).
+func TestExceptionNilClassVariable(t *testing.T) {
+	l := baseLayout()
+	class := ID(len(l.Types))
+	l.Types = append(l.Types, Type{Kind: Class, Name: "Exception"}, Type{Kind: ClassRefKind, Elem: class})
+	r, err := New(l, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unassigned := r.Load(r.NewCell(class + 1))
+	for _, ref := range []any{unassigned, ClassRef(0)} {
+		if e := r.NewException(ref, TextOf("x")); e != nil {
+			t.Errorf("created %+v from %v", e, ref)
+		}
+		if e := r.Take(); e == nil || e.Message != "ClassType is nil" {
+			t.Errorf("fault for %v: %+v", ref, e)
+		}
+	}
+}
+
 func TestExceptionBuiltinHandlers(t *testing.T) {
 	l := objectLayout()
 	l.Types[objBase].Name = "Exception"
