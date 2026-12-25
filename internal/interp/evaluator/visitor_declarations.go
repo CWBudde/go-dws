@@ -5,6 +5,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	interptypes "github.com/cwbudde/go-dws/internal/interp/types"
 	"github.com/cwbudde/go-dws/internal/types"
+	"github.com/cwbudde/go-dws/internal/units"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
 	"github.com/cwbudde/go-dws/pkg/token"
@@ -98,25 +99,15 @@ func declarationWithDefaults(node *ast.FunctionDecl, signature *types.FunctionTy
 	if len(signature.DefaultValues) != len(node.Parameters) {
 		return node
 	}
-	var view *ast.FunctionDecl
-	for i, parameter := range node.Parameters {
-		defaultValue, expression := signature.DefaultValues[i].(ast.Expression)
-		if parameter.DefaultValue != nil || !expression || defaultValue == nil {
-			continue
+	return units.WithParameterDefaults(node, func(i int) ast.Expression {
+		if node.Parameters[i].DefaultValue != nil {
+			return nil
 		}
-		if view == nil {
-			copyDecl := *node
-			copyDecl.Parameters = append([]*ast.Parameter(nil), node.Parameters...)
-			view = &copyDecl
+		if value, ok := signature.DefaultValues[i].(ast.Expression); ok {
+			return value
 		}
-		copyParameter := *parameter
-		copyParameter.DefaultValue = defaultValue
-		view.Parameters[i] = &copyParameter
-	}
-	if view != nil {
-		return view
-	}
-	return node
+		return nil
+	})
 }
 
 func (e *Evaluator) lookupMutableHelper(name string) *runtime.MutableHelperInfo {

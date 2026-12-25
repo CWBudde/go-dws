@@ -82,11 +82,20 @@ func (b *body) keepAlive(v *ir.Value) {
 		b.returned(v)
 	}
 }
+
 func (b *body) savedArgument(v *ir.Value) *ir.Value {
-	if b.ownedInline(v.Type) {
+	b.keepAlive(v)
+	return b.snapshotInline(v)
+}
+
+// A load can still refer to the caller's inline storage. Copy it before
+// evaluating later arguments, even if it has no managed fields. Only the
+// managed fields need cleanup, which temporary arranges on both exits.
+func (b *body) snapshotInline(v *ir.Value) *ir.Value {
+	d := b.definition(v.Type)
+	if d.Kind == ir.RecordType || d.Kind == ir.ArrayType && d.Len >= 0 {
 		return b.emit.Emit(ir.OpLoad, v.Type, b.temporary(v))
 	}
-	b.keepAlive(v)
 	return v
 }
 

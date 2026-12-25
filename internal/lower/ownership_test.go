@@ -69,3 +69,49 @@ func TestLower_Ownership(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) { runUnitJS(t, checked(t, base+tc.src), tc.want, "") })
 	}
 }
+
+func TestLower_InlineArguments(t *testing.T) {
+	const record = `type R=record n:Integer; end;
+var x:R;
+function Change:Integer; begin x.n:=2; Result:=3 end;`
+	for _, tc := range []struct{ name, src, want string }{
+		{"managed argument", `type Item=class n:Integer; destructor Destroy; override; begin PrintLn('drop') end; end;
+var x:Item; var a:array of Item;
+function B:Item; begin x:=nil; PrintLn('finish'); Result:=nil; end;
+x:=new Item; x.n:=42; a.Add(x,B()); PrintLn(a[0].n); a.Clear;`, "finish\n42\ndrop\n"},
+		{"managed receiver", `type Item=class n:Integer; destructor Destroy; override; begin PrintLn('drop') end; end;
+var a:array of Item;
+function B:Integer; begin a:=[]; PrintLn('finish'); Result:=1; end;
+a.Add(new Item); a.SetLength(B()); PrintLn(a.Length);`, "finish\ndrop\n0\n"},
+		{"record value", record + `
+procedure P(a:R; b:Integer); begin Print(a.n,b) end;
+x.n:=1; P(x,Change()); Print(x.n);`, "132"},
+		{"static array through closure", `type Pair=array[1..2] of Integer;
+type Proc=procedure(a:Pair; b:Integer);
+var x:Pair;
+function Change:Integer; begin x[1]:=2; Result:=3 end;
+procedure P(a:Pair; b:Integer); begin Print(a[1],b) end;
+var f:Proc:=@P; x[1]:=1; f(x,Change()); Print(x[1]);`, "132"},
+		{"append record", `type R=record n:Integer; end;
+var rec:R; var a:array of R;
+function B:R; begin rec.n:=2; Result.n:=3 end;
+rec.n:=1; a.Add(rec,B()); Print(a[0].n,a[1].n,rec.n);`, "132"},
+		{"append unwinds", `type Item=class destructor Destroy; override; begin Print('drop') end; end;
+type R=record obj:Item; end;
+var rec:R; var a:array of R;
+function B:R; begin rec.obj:=nil; Print('raise'); raise Exception.Create('fail') end;
+rec.obj:=new Item; try a.Add(rec,B()) except Print(a.Length) end;`, "raisedrop0"},
+		{"var record", record + `
+procedure P(var a:R; b:Integer); begin Print(a.n); a.n:=b end;
+x.n:=1; P(x,Change()); Print(x.n);`, "23"},
+		{"open array", `var x:array of Integer:=[1];
+function Change:Integer; begin x[0]:=2; Result:=3 end;
+procedure P(const a:array of Integer; b:Integer); begin Print(a[0],b) end;
+P(x,Change());`, "23"},
+		{"static receiver", `var x:array[0..1] of Integer:=[3,2];
+function Compare(a,b:Integer):Integer; begin Result:=a-b end;
+x.Sort(@Compare); Print(x[0],x[1]);`, "23"},
+	} {
+		t.Run(tc.name, func(t *testing.T) { runUnitJS(t, checked(t, tc.src), tc.want, "") })
+	}
+}
