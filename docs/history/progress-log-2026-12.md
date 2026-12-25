@@ -2617,6 +2617,14 @@ holds receivers while evaluating indices and arguments. Aliased dynamic
 and associative arrays share one set of managed elements. Records and
 static arrays copy inline storage. A bound method retains its receiver.
 
+The review exposed a second retain and release when a method took a
+writable reference to an array element or field. The method wrapper
+now forwards the underlying setter's ownership policy. Direct writes
+and built-ins such as `Swap` use that policy. `TestEngine_MethodVarStorage`
+checks assignment, clearing, forwarding and swapping for ordinary
+variables, array and map elements, object and record fields and class
+variables. Each case checks when the final destructor runs.
+
 Cleanup detaches slots before invoking user code. The last program or
 static reference releases after unit finalization. A destructor can
 populate a slot again, so the evaluator revisits it and reports recursive

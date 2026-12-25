@@ -17,6 +17,17 @@ type methodArgumentReference struct {
 
 func (*methodArgumentReference) ValueKind() runtime.ValueKind { return runtime.KindReference }
 
+// ManagesStorage preserves the underlying setter's ownership policy when
+// a method parameter adds type information to a live reference.
+func (r *methodArgumentReference) ManagesStorage() bool {
+	return managesStorage(r.ReferenceAccessor)
+}
+
+func managesStorage(ref any) bool {
+	storage, ok := ref.(interface{ ManagesStorage() bool })
+	return ok && storage.ManagesStorage()
+}
+
 // prepareMethodArguments resolves checked overloads and methods requiring references
 // before evaluating their arguments. Dispatch still owns execution, including
 // virtual and statically bound method selection.

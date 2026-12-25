@@ -97,7 +97,7 @@ func (e *Evaluator) evaluateLValueIdentifier(target *ast.Identifier, ctx *Execut
 
 	assignFunc := func(value Value) error {
 		if ref, ok := currentVal.(ReferenceAccessor); ok {
-			if storage, ok := ref.(*runtime.ReferenceValue); ok && storage.ManagesStorage() {
+			if managesStorage(ref) {
 				return ref.Assign(value)
 			}
 			old, err := ref.Dereference()
