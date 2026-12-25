@@ -196,6 +196,14 @@ func (i *Interpreter) runDestructorForRefCount(obj *ObjectInstance) error {
 	// Execute destructor via runDestructor (handles marking and environment)
 	// Pass nil for node since this is automatic ref count cleanup
 	defer i.suspendOutputException()()
+
+	// A scope left by Exit or Break releases its objects while that signal is
+	// pending. The destructor must run in full, and its own Exit ends only itself.
+	flow := i.ctx.ControlFlow()
+	pending := flow.Kind()
+	flow.Clear()
+	defer flow.Restore(pending)
+
 	i.runDestructor(obj, destructor, nil)
 
 	return nil

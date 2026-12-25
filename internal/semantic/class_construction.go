@@ -240,7 +240,7 @@ func (r *classInheritanceResolver) interfaceListParent(decl *ast.ClassDecl) *ast
 		return nil
 	}
 	candidate := decl.Interfaces[0]
-	if r.analyzer.getClassType(candidate.Value) == nil {
+	if r.analyzer.ancestorClass(candidate) == nil {
 		return nil
 	}
 	decl.Parent = candidate
@@ -291,7 +291,7 @@ func (r *classInheritanceResolver) resolve(key string) {
 		}
 	}
 
-	parentClass := r.analyzer.getClassType(parentIdent.Value)
+	parentClass := r.analyzer.ancestorClass(parentIdent)
 	if parentClass == nil {
 		// Unknown parent; reported by analyzeClassDecl.
 		return
@@ -350,6 +350,7 @@ func (r *classInheritanceResolver) reaches(start, target *types.ClassType) bool 
 // exactly the environment the body was declared in.
 type deferredMethodBody struct {
 	lookup                 sourceScopeSnapshot
+	scope                  lexicalScope
 	insertion              *diagnosticInsertion
 	method                 *ast.FunctionDecl
 	classType              *types.ClassType
@@ -405,6 +406,7 @@ func (a *Analyzer) deferMethodBody(body deferredMethodBody) {
 		a.checkMethodBody(body)
 		return
 	}
+	body.scope = a.lexicalScope()
 	body.lookup = a.captureSourceScope(body.outerSymbols)
 	body.insertion = a.newDiagnosticInsertion()
 	a.deferredMethodBodies = append(a.deferredMethodBodies, body)
@@ -415,7 +417,14 @@ func (a *Analyzer) deferMethodBody(body deferredMethodBody) {
 func (a *Analyzer) runDeferredMethodBodies() {
 	for i := 0; i < len(a.deferredMethodBodies); i++ {
 		body := a.deferredMethodBodies[i]
-		a.analyzeAtDiagnosticInsertion(body.insertion, func() { restore := body.lookup.activate(); defer restore(); a.checkMethodBody(body) })
+		a.analyzeAtDiagnosticInsertion(body.insertion, func() {
+			if body.scope.typeRegistry != a.typeRegistry {
+				defer a.enterLexicalScope(body.scope)()
+			}
+			restore := body.lookup.activate()
+			defer restore()
+			a.checkMethodBody(body)
+		})
 	}
 	a.deferredMethodBodies = nil
 }
@@ -486,6 +495,7 @@ func statementDeclaresClass(stmt ast.Statement) bool {
 // of the two shapes is populated: a per-method override validation, or the
 // class-level tail validation of one class declaration.
 type deferredClassCheck struct {
+	scope       lexicalScope
 	insertion   *diagnosticInsertion
 	classType   *types.ClassType
 	method      *ast.FunctionDecl
@@ -571,6 +581,7 @@ func (a *Analyzer) deferClassTailValidation(
 		return
 	}
 	a.deferredClassChecks = append(a.deferredClassChecks, deferredClassCheck{
+		scope:       a.lexicalScope(),
 		insertion:   a.newDiagnosticInsertion(),
 		classType:   classType,
 		classDecl:   decl,
@@ -601,6 +612,9 @@ func (a *Analyzer) runDeferredClassChecks() {
 	for i := 0; i < len(a.deferredClassChecks); i++ {
 		check := a.deferredClassChecks[i]
 		a.analyzeAtDiagnosticInsertion(check.insertion, func() {
+			if check.scope.typeRegistry != nil && check.scope.typeRegistry != a.typeRegistry {
+				defer a.enterLexicalScope(check.scope)()
+			}
 			previousClass := a.currentClass
 			a.currentClass = check.classType
 			defer func() { a.currentClass = previousClass }()

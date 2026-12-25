@@ -3,6 +3,7 @@ package bytecode
 import (
 	"fmt"
 
+	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	pkgident "github.com/cwbudde/go-dws/pkg/ident"
 )
@@ -65,13 +66,7 @@ func (c *Compiler) compileCallExpression(expr *ast.CallExpression) error {
 
 	if ident, ok := expr.Function.(*ast.Identifier); ok {
 		if info, ok := c.directCallInfo(ident); ok {
-			for _, arg := range expr.Arguments {
-				if err := c.compileExpression(arg); err != nil {
-					return err
-				}
-			}
-			c.chunk.Write(OpCall, byte(argCount), info.constIndex, lineOf(expr))
-			return nil
+			return c.compileDirectCall(ident, expr.Arguments, info.constIndex, lineOf(expr))
 		}
 		// Check if it's a builtin function (only if not shadowed by local/upvalue/global)
 		if c.isBuiltinFunction(ident.Value) {
@@ -112,7 +107,28 @@ func (c *Compiler) compileCallExpression(expr *ast.CallExpression) error {
 	return nil
 }
 
+func (c *Compiler) compileDirectCall(name *ast.Identifier, args []ast.Expression, index uint16, line int) error {
+	// Child compilers inherit routine and record method indices, but OpCall
+	// resolves them in the caller's own constant pool.
+	if c.enclosing != nil {
+		return c.errorf(name, "direct call to %q inside a routine is not supported in bytecode mode", name.Value)
+	}
+	for _, arg := range args {
+		if err := c.compileExpression(arg); err != nil {
+			return err
+		}
+	}
+	c.chunk.Write(OpCall, byte(len(args)), index, line)
+	return nil
+}
+
 func (c *Compiler) directCallInfo(ident *ast.Identifier) (functionInfo, bool) {
+	info, ok := c.routineInfo(ident)
+	// Explicit recursion uses the global closure until the body is compiled.
+	return info, ok && info.fn != nil
+}
+
+func (c *Compiler) routineInfo(ident *ast.Identifier) (functionInfo, bool) {
 	if ident == nil || c.functions == nil {
 		return functionInfo{}, false
 	}
@@ -126,6 +142,37 @@ func (c *Compiler) directCallInfo(ident *ast.Identifier) (functionInfo, bool) {
 
 	info, ok := c.functions[pkgident.Normalize(ident.Value)]
 	return info, ok
+}
+
+// implicitCallTarget returns the routine name that a bare expression statement
+// calls, or nil if the statement only reads a value. Methods and variables that
+// hold routines can only be recognized where semantic information is available.
+func (c *Compiler) implicitCallTarget(expr ast.Expression) *ast.Identifier {
+	switch target := ungroupExpression(expr).(type) {
+	case *ast.Identifier:
+		if _, routine := c.routineInfo(target); routine || c.isBuiltinRoutine(target) {
+			return target
+		}
+		if _, pointer := types.GetUnderlyingType(c.inferIsTargetType(target)).(*types.FunctionPointerType); pointer {
+			return target
+		}
+	case *ast.MemberAccessExpression:
+		// Helper members of primitive values already compile to a method call.
+		objectType := c.inferExpressionType(target.Object)
+		if (objectType == nil || !c.isPrimitiveTypeWithHelpers(objectType)) && c.isImplicitIsTarget(target) {
+			return target.Member
+		}
+	}
+	return nil
+}
+
+// isBuiltinRoutine reports whether a name loads an unshadowed built-in routine.
+func (c *Compiler) isBuiltinRoutine(name *ast.Identifier) bool {
+	if _, local := c.resolveLocal(name.Value); local || c.hasEnclosingLocal(name.Value) {
+		return false
+	}
+	global, ok := c.resolveGlobal(name.Value)
+	return ok && global.builtin && !pkgident.Equal(name.Value, builtinExceptObjectName)
 }
 
 // isBuiltinFunction checks if a name refers to a built-in function.
