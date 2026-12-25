@@ -163,7 +163,7 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
   alias as well. Replace the display-string fallback used by `runtime/helpers.go` and reconcile
   `IndexOf`, `Contains` and `Remove` in `evaluator/array_helpers.go` under `internal/interp/`.
 - [x] 5.3 **P1 · R23, R24 · Share language equality across call paths.**
-  (2026-12-25) — `TestLanguageEquality` checks object identity across Variant boxing,
+  (2026-12-25, [#516](https://github.com/CWBudde/go-dws/pull/516)) — `TestLanguageEquality` checks object identity across Variant boxing,
   interface views, casts and array operations. Both searches find Blue at index 1.
   Enum declarations, nil, mixed numbers, scalar conversions and overloads have controls.
 
