@@ -170,7 +170,7 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
 ### Interface lifetime
 
 - [x] 5.13 **P1 · Balance the lifetime of initialized interfaces.**
-  (2026-12-25) — Each binding owns one reference. Calls, casts, writable
+  (2026-12-25, [#568](https://github.com/CWBudde/go-dws/pull/568)) — Each binding owns one reference. Calls, casts, writable
   aliases and aggregate stores keep objects alive through their last use.
   Automatic and explicit destructors share the evaluator method scope.
   Tests cover late host releases, cycles and reentrant writes. See the
