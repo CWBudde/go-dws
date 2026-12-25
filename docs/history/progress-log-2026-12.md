@@ -2248,6 +2248,164 @@ and seven Go examples passed on Go 1.26.8. The phase and full race tests,
 lint and vet passed. Both fixture runners retained the same failing names
 and 1,793 of 1,795 scored passes in scope.
 
+## Phase 9 WASM interpreter and npm
+
+| Item | Regression | PR |
+| --- | --- | --- |
+| [9.1](#2026-12-24--wasm-program-ownership-plan-91) | `smoke-programs.mjs` | [#490](https://github.com/CWBudde/go-dws/pull/490) |
+| 9.2 | `TestEngine_DefaultWASMFileSystem`, `smoke-fs.mjs` | [#532](https://github.com/CWBudde/go-dws/pull/532) |
+| 9.3 | `TestReleaseProgram`, `smoke-programs.mjs` | [#533](https://github.com/CWBudde/go-dws/pull/533) |
+| 9.7 | `smoke-npm.mjs` | [#534](https://github.com/CWBudde/go-dws/pull/534) |
+| 9.4 | `checkRuntimeRetry`, `checkRunFailures` | [#535](https://github.com/CWBudde/go-dws/pull/535) |
+| 9.5 | `TestWASMErrorContract`, `smoke-errors.mjs`, `api-types.test.ts` | [#536](https://github.com/CWBudde/go-dws/pull/536) |
+| 9.6 | `TestWASMInputCallback`, `TestHostInputExpression`, `smoke-input.mjs`, `api-types.test.ts` | [#537](https://github.com/CWBudde/go-dws/pull/537) |
+
+## 2026-12-25 — WASM filesystem lifetime (PLAN 9.2)
+
+In `TestEngine_DefaultWASMFileSystem`, writing `sample.txt` worked, but
+the next `Engine.FS()` returned an empty filesystem. Both attempts to read
+the file in a script failed at line 1, column 9. `dwscript.New` now selects
+the platform once after applying host options. The interpreter uses it on
+every run. A second Go engine can run the same program and read different
+contents at the same path without changing the first engine's file.
+
+The JavaScript bridge already supplies an explicit platform.
+`build/wasm/smoke-fs.mjs` now uses one reader before and after each
+filesystem change. Rejected replacements leave the active filesystem
+intact, and `setFileSystem(null)` restores the original virtual file.
+Five focused Go-on-WASM runs, the WASM unit tests, both Node smoke
+suites and native race tests passed. Fixture failures were unchanged.
+
+## 2026-12-25 — Releasing compiled programs (PLAN 9.3)
+
+Each successful `compile` used to keep a program in the instance registry
+until disposal. The new `release(program)` returns `null` after removing
+the original handle. The Go bridge shares one ownership check between
+`run` and `release`. It reads the ID only once, so a getter that returns a
+different ID on the next read cannot cause a different program to be removed.
+
+In `TestReleaseProgram`, 32 cycles each returned the registry to one
+entry and left its output intact. Both methods return `ProgramError`
+for a released handle. Disposal clears the remaining program and function
+references. The Node smoke suite also checks foreign, copied and tampered
+handles against filesystem writes and output callbacks. A strict TypeScript
+test checks the return type and rejects missing handles and bare IDs.
+
+The playground releases its compile-only result immediately because
+Run Code evaluates the current source. Testing the npm entry points
+exposed the separate ES module initialization failure recorded as 9.7.
+
+## 2026-12-25 — npm package imports (PLAN 9.7)
+
+Importing the package as an ES module raised
+`ReferenceError: createDWScript is not defined` before the factory could
+run. Re-exporting the name from `loader.js` did not create a local binding
+for the default export. Both exports now point directly at the loader's
+factory. `build/wasm/smoke-npm.mjs` verifies package resolution and
+program lifetimes through both ES module imports and CommonJS. It uses
+a freshly built WASM module and matching runtime glue in a temporary
+package. The checked-in copies stayed unchanged.
+
+## 2026-12-25 — npm runtime startup (PLAN 9.4)
+
+The loader cached the first rejection indefinitely. It could also
+report a ready runtime after Go rejected an invalid WebAssembly instance.
+The loader now publishes the shared attempt before invoking any host hook.
+A failed attempt clears its own cache entry so a later caller can retry.
+An exit or rejection before readiness fails startup.
+
+The package smoke test uses separate Node processes for default startup,
+retry and early exit. `checkRuntimeRetry` shares a failure between
+concurrent callers, retries with a real WASM module and checks that even
+a call made by the instantiation hook shares the same runtime.
+`checkRunFailures` checks a rejected Go start and premature return,
+then verifies that ordinary initialization still works. None of these
+cases calls the testing reset helper.
+
+Review found a second race when the first CommonJS call had to wait
+for a dynamic import. Both module systems now reach the same startup
+functions immediately once the loader is available. Tests cover both
+orders of the first calls and check the original rejection by identity.
+The CommonJS entry still loads in bundles that have no `url` module or
+replace `require.resolve` with a module id. It then waits for the import.
+
+## 2026-12-25 — JavaScript errors and TypeScript declarations (PLAN 9.5)
+
+`compile()` returns a compile error directly and `eval()` places it
+in the failed result. Both retain all diagnostics and the first error's
+location when available. Runtime errors keep the original message and
+the result keeps any output produced before failure. The error listener
+receives the same error once. A throwing output listener causes an
+internal error on success but cannot replace a script failure.
+
+The bridge distinguishes invalid arguments, stale or foreign handles,
+constructor failures and recovered panics. Invalid initialization options
+reject the promise without replacing existing listeners. The npm factory
+disposes an unpublished instance when initialization fails.
+
+`TestWASMErrorContract`, `smoke-errors.mjs`, `npm-consumer.mjs` and
+`api-types.test.ts` cover these paths and TypeScript narrowing.
+The playground uses compiler locations to place Monaco markers, counting
+UTF-16 units and avoiding duplicate messages. The npm examples and
+[API reference](../wasm/API.md) show how to check each return shape.
+
+## 2026-12-25 — Synchronous WASM input (PLAN 9.6)
+
+Both listener APIs stored a callback but no script could call it.
+`PrintLn(ReadLine());` failed at compile time with an unknown name.
+The WebAssembly bridge now registers `ReadLine()` through the checked
+host-function API and connects the instance's console to the current
+listener. The prompt is empty. The listener must return a string.
+Missing input, exceptions and invalid results raise `EHost`. Go callers
+of `Callbacks.Input` now receive a string and an error. The TypeScript
+declarations no longer accept asynchronous handlers.
+
+An input listener that executed another script on the same instance
+overwrote the first script's output. The bridge now reads each run's
+own captured output from the engine. `TestWASMInputCallback` checks
+this case, a failed read after printing and valid empty input.
+`smoke-input.mjs` also checks both registration paths, replacement,
+isolation, handled exceptions and delayed and cross-realm rejections
+under Node's strict rejection policy. `api-types.test.ts` rejects
+Promise-returning listeners at both entry points.
+
+Review exposed two further failures. Evaluating a failed read as an
+operand could consume the next line and replace the input error with
+a type mismatch. A routine's local handler could also miss the exception
+because host calls used the top-level context. The adapter now binds
+to the current frame and the evaluator unwinds a failed expression.
+`TestHostInputExpression` covers first-failure behavior
+in binary expressions, argument lists, array literals, `Map` callbacks,
+nested routines, handlers, contracts and cleanup. The control-flow change in
+[#517](https://github.com/CWBudde/go-dws/pull/517) is also needed for
+handlers that recover from a failed `Exit(ReadLine())`. Both local and
+caller-side handlers passed against the combined changes on Node 22
+and 24. The Promise observer discards both fulfillment
+and rejection values so the observer cannot create a second failure by
+trying to resolve an object again.
+
+## 2026-12-25 — WASM and Node integration CI (PLAN 10.7)
+
+The `test-wasm` job uses the existing code-change filter. It runs
+`just wasm-test-unit` and `just wasm-smoke` with Go 1.24 and Node 22.
+The first recipe tests the bridge and platform packages and requires
+an explicit pass for `TestEngine_DefaultWASMFileSystem`. The second
+builds the interpreter in a private directory and runs the filesystem,
+ownership, error, input and npm suites with the matching Go glue.
+The recipe appends strict rejection handling to the caller's Node
+options. A preload probe reached all five suites and six npm subprocesses.
+
+With a 12 KiB environment variable the original launcher failed before
+either package could run. Limiting the child environment let both packages
+and the engine test run. A skipped engine test failed the recipe.
+
+In a disposable copy, inverting `fromA.success` in `smoke-programs.mjs`
+went unnoticed by the old recipe. Running the new workflow commands
+locally on Go 1.24.13 and Node 22.22.1 produced exit codes 0, 1 and 0
+for the Go tests, Node tests and final asset check. The unmodified suite
+returned 0 for each step. The SHA-256 hashes of both checked-in npm
+runtime files matched before and after each run.
+
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 
 The [unit job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)
@@ -2568,6 +2726,29 @@ runner and needed manual cleanup. The four array execution cases skipped
 for missing expected output. Both findings are tracked separately.
 The full race suite passed and fixture failure lists stayed unchanged.
 
+## 2026-12-25 — Comparing Go and CLI behavior (PLAN 10.8)
+
+`TestOperationEquivalence` runs the [shared cases](../../internal/testutil/equivalence/cases.go)
+through both the Go API and CLI. They cover global and method calls,
+direct and boxed storage, script and unit bindings, raw and escaped NUL,
+partial output and filesystem writes before success and failure.
+Each API program runs twice. Each CLI case has two compile-only probes
+and two ordinary runs in separate processes. Seeding the file before
+every operation exposes unintended writes during compilation and
+missed writes on a second run.
+
+The CLI uses `Syntax Error` for both frontend phases. Comparing checked
+and unchecked compilation distinguishes them for these cases. Go reports
+the stage explicitly. Runtime errors use different prefixes, so the tests
+check each spelling with the same message and position. The
+[guide](../guide/error-messages.md#comparing-go-api-and-cli-results)
+records flag, capture and host differences.
+
+All 13 cases passed on both paths. A temporary Go overlay deliberately
+changed five expectations covering output, phase, success and file
+contents. Both paths rejected all five. PLAN 1.4 tracks reuse by
+the backend runner, separately from upstream compatibility scores.
+
 ## 2026-12-24 — Interpreter fixture identities (PLAN 10.2)
 
 [PR #494](https://github.com/CWBudde/go-dws/pull/494) records passing source
@@ -2580,6 +2761,29 @@ The focused tests also cover skips, renames, gains and sorted updates. Two full
 updates in a temporary copy reproduced the same 1,793 names across 61 categories
 and left all numeric floors identical. The race suite passed and both runners
 retained the same failing names.
+
+## 2026-12-25 — Bounded Go fuzzing (PLAN 10.9)
+
+The [mutation commands](../../CONTRIBUTING.md#bounded-fuzz-tests) each ran
+for 30 seconds with two workers. All five targets passed without generating
+a failure corpus. Ordinary tests replay the seeds, including on the race job.
+
+| Target | Checked behavior |
+| --- | --- |
+| `FuzzLexerRanges` | Physical rune boundaries, monotonic byte ranges by include occurrence, peek and termination |
+| `FuzzFormatRoundTrip` | Three styles, preserved trivia, reparsed expressions and stable second pass |
+| `FuzzCollectionBounds` | Full-width indices, returned elements, mutation and error channels |
+| `FuzzJSONNumbers` | Integer precision, float bits, overflow, malformed and quoted numbers |
+| `FuzzGenericNesting` | Cached recursion, finite chains and positioned depth, count and name errors |
+
+No generated scripts run. `TestBoundedProbe` checks binary payload delivery
+to a time-limited test process. Lexer inputs and recursive generic cases
+use that process, so the fuzzer cannot see coverage inside those probes.
+Temporary overlays confirmed that both signs of overflowing JSON numbers
+failed against the pre-5.9 parser and that increasing the depth allowance
+by one failed the finite-chain control. The clean baseline also reproduced
+the intermittent CLI `FunctionsGlobalVars/inc_expire` failure once. The same
+binary passed on rerun. See 10.13 for the timing investigation.
 
 ## 2026-12-24 — Fixture coverage and registration (PLAN 10.3)
 
@@ -2671,7 +2875,14 @@ caps the count at the remaining length before addition. Global string
 `Copy` uses that helper too. `SubString` checks its exclusive end before
 subtracting the clamped start.
 
-All 25 `TestSubstringBounds` cases passed on Linux 386 and amd64, as did
+`Trim(s, High(Integer), High(Integer))` and
+`Delete(s, 2, High(Integer))` panicked on amd64 for the same reason and
+wrapped to wrong results on 386. Both now compare full-width counts with
+the remaining length. The counted `TrimLeft` and `TrimRight`,
+`StrDeleteLeft` and `StrDeleteRight` no longer narrow their count on 386.
+
+All `TestSubstringBounds` and `TestStringDeleteBounds` cases passed on
+Linux 386 and amd64, as did
 `TestBuiltinSubStr_BasicUsage` and `TestBuiltinSubStr_InExpressions`.
 A temporary overlay compared 11,560 results per architecture with a
 character-by-character reference over four strings and 17 boundary values.
@@ -2721,6 +2932,29 @@ In a temporary checkout, a missing expected output, an extra blank line,
 two swapped values and a missing script each failed the corresponding test.
 `TestArrayFunctionsParsing` also failed on the missing script. All eight
 unaltered cases passed without skips. The race suite and fixture checks passed.
+
+## 2026-12-25 — Fixture expiration under host delay (PLAN 10.13)
+
+`TestRun_ExpirationIgnoresHostDelay` and
+`TestFixtureClock_ExpirationIgnoresHostDelay` pause the first script write
+for 5 ms, after the 1 ms lifetimes begin and before `Sleep(10)`. On
+the native clock, `beta` and `gamma` had expired by their increments.
+The CLI printed `11 1 1 41 2 1 4 41` in place of
+`11 21 31 41 2 21 4 41` (one value per line). The Go harness already
+passed but replaced a process-wide store and registered a second Sleep.
+
+Both runners now select the same fixture platform for
+`FunctionsGlobalVars/inc_expire`. It connects 8.10's built-in `Sleep` to
+the clock used for global expiration. The CLI report opts in with
+`--test-envelope --test-clock`. `TestFixtureArgs_ExpirationClock` verifies
+selection and `TestCLI_FixtureClock` checks the flag combinations, native
+time and exact script time. `TestScriptClock_PerRunExpiration` checks the
+1 ms boundary. `TestFixtureClock_Isolation` and
+`TestEvaluator_PlatformGlobalVars` cover per-run stores including queues
+and var-parameter reads. Ordinary hosts still share the default store.
+
+Both delayed tests passed 20 consecutive runs. All 20 CLI category reports
+scored 16/16 with the original scripts, expectations and thresholds.
 
 ## 2026-12-24 — CLI build after test selection (PLAN 10.12)
 

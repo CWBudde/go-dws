@@ -34,6 +34,8 @@ func NewWithOptions(output io.Writer, opts Options) *Interpreter {
 		hostPlatform = opts.GetPlatform()
 	}
 	if hostPlatform == nil {
+		// Standalone interpreters need a default. dwscript.New supplies the
+		// engine's platform to each interpreter it creates.
 		hostPlatform = contracts.DefaultPlatform()
 	}
 
@@ -56,8 +58,16 @@ func NewWithOptions(output io.Writer, opts Options) *Interpreter {
 	interpreter := NewWithDeps(output, opts, env, ts, eval, refCountMgr)
 
 	// Wire host-function invocation after the evaluator has prepared runtime values.
-	eval.EngineState().ExternalFunctionCaller = func(funcName string, args []Value) Value {
-		return interpreter.CallExternalFunction(funcName, args)
+	eval.EngineState().ExternalFunctionCaller = func(funcName string, args []Value, ctx *runtime.ExecutionContext) Value {
+		if ctx == interpreter.ctx {
+			return interpreter.CallExternalFunction(funcName, args)
+		}
+		// Script routines clone their execution context. Bind the host call
+		// to that frame so a local handler can catch EHost without leaving a
+		// pending exception on the root interpreter.
+		caller := *interpreter
+		caller.ctx = ctx
+		return caller.CallExternalFunction(funcName, args)
 	}
 
 	return interpreter

@@ -141,12 +141,17 @@ fails immediately if the host has no zone database.
 
 ### Expiration fixture clock
 
-The Go harness runs `FunctionsGlobalVars/inc_expire` with an isolated global-variable store
+Both runners execute `FunctionsGlobalVars/inc_expire` with an isolated global-variable store
 and a clock advanced by the script's `Sleep` calls. The fixture sets 1 ms expirations before
 executing several statements, then explicitly sleeps 10 ms. Host scheduling pauses and race
 instrumentation must not consume that first millisecond and change the expected increments.
-The fixture source, expected output and baseline are unchanged. The clock setup is confined
-to this fixture and restored afterwards; normal execution and the CLI use wall-clock time.
+The fixture source, expected output and baseline are unchanged. The CLI report selects
+`--test-clock` only for this fixture. Ordinary CLI runs, including `--test-envelope` alone,
+use wall-clock time. To reproduce the harness timing from the repository root, run
+
+```bash
+go run ./cmd/dwscript run --test-envelope --test-clock --hints strict testdata/fixtures/FunctionsGlobalVars/inc_expire.pas
+```
 
 ### Run All Tests
 ```bash

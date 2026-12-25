@@ -30,31 +30,42 @@ import { createDWScript } from '@cwbudde/dwscript';
 
 async function run() {
   // Loads wasm_exec.js, dwscript.wasm, runs Go runtime, and calls DWScript.init()
-  const dws = await createDWScript({
-    initOptions: {
-      onOutput: (text) => console.log(text),
-      onError: (error) => console.error(error),
-    },
-  });
-
-  const result = dws.eval('PrintLn("Hello from DWScript!");');
-  console.log(result.output); // => Hello from DWScript!
+  const dws = await createDWScript();
+  try {
+    const result = dws.eval('PrintLn("Hello from DWScript!");');
+    if (result instanceof Error) throw result;
+    if (!result.success) throw result.error;
+    console.log(result.output);
+  } finally {
+    dws.dispose();
+  }
 }
 
-run();
+run().catch(console.error);
 ```
 
 Add the wasm asset to your bundler's asset pipeline. Most modern bundlers understand `new URL('./dwscript.wasm', import.meta.url)` automatically because that is what the loader uses internally. If you host the WASM file elsewhere, pass a `runtime.wasmURL` option (see below).
 
 ## Quick Start (Node.js ≥ 18)
 
+The default export and the named `createDWScript` export refer to the
+same factory. Both share the runtime with the CommonJS entry point.
+Each factory call creates a separate interpreter instance.
+
 ```javascript
 import createDWScript from '@cwbudde/dwscript';
 
 const dws = await createDWScript();
 const program = dws.compile('PrintLn("Node + DWScript");');
-const result = dws.run(program);
-console.log(result.output);
+if (program instanceof Error) throw program;
+try {
+    const result = dws.run(program);
+    if (result instanceof Error) throw result;
+    if (!result.success) throw result.error;
+    console.log(result.output);
+} finally {
+    dws.release(program);
+}
 ```
 
 Node.js has a built-in `fetch`, so no extra polyfills are required. The loader automatically reads the local `dwscript.wasm` via `fs/promises` when running on Node.
@@ -66,9 +77,15 @@ const { createDWScript } = require('@cwbudde/dwscript');
 
 (async () => {
   const dws = await createDWScript();
-  const { output } = dws.eval('PrintLn("CommonJS ready");');
-  console.log(output);
-})();
+  try {
+    const result = dws.eval('PrintLn("CommonJS ready");');
+    if (result instanceof Error) throw result;
+    if (!result.success) throw result.error;
+    console.log(result.output);
+  } finally {
+    dws.dispose();
+  }
+})().catch(console.error);
 ```
 
 > **Note**: The CommonJS bridge wraps the ESM loader internally, so helper functions return Promises.
@@ -92,28 +109,102 @@ The Go runtime exposes a `DWScript` class that mirrors the JavaScript API descri
 
 Once created, the `DWScript` instance supports the same methods documented in the Go project:
 
-- `init(options?: { onOutput, onError, onInput, fs })`
-- `compile(source: string)` → `{ id, success }`
+- `init(options?: { onOutput, onError, onInput, fs })` resolves to `null`
+- `compile(source: string)` → `{ id, success: true }` or an `Error`
 - `run(program)` → `{ success, output, executionTime, error? }`
+- `release(program)` drops one compiled program and returns `null` on success
 - `eval(source: string)` → same as `run`
-- `on(event, callback)` for `output`, `error`, `input`
+- `on(event, callback)` for `output`, `error`, `input` returns `null` on success
 - `setFileSystem(fs)` installs a host filesystem (synchronous methods only; see
   `docs/wasm/API.md`), returns `null` or an `ArgumentError`
 - `version()` returns `{ version, build: 'wasm', platform: 'javascript' }`
-- `dispose()` cleans up callbacks and Go handles
+- `dispose()` cleans up callbacks and Go handles and returns `null`
 
 Keep the original `compile()` result for repeated `run()` calls on the same instance.
 The numeric ID is local to that instance. Copies, unknown IDs and handles from
 another instance return a `ProgramError`. A malformed ID returns an `ArgumentError`.
-Check `result instanceof Error` before using the execution result. Rejected handles
-do not run a script or fire output callbacks. Disposing an instance invalidates
-its programs.
+Both `run()` and `release()` return these errors directly. Check
+`result instanceof Error` before using an execution result. Rejected handles
+do not run a script or fire output callbacks.
+
+The instance keeps compiled programs alive even if you drop the JavaScript
+variable. Call `release(program)` after its final run. Running or releasing
+that handle again returns `ProgramError`. Other handles remain usable.
+Call `dispose()` once when you are finished with the instance to release
+all remaining programs and callbacks.
 
 TypeScript definitions live in `typescript/index.d.ts` and describe the helper options, runtime handles, and VFS interface.
 
+### Reading input
+
+The WASM bridge provides `ReadLine()` to scripts. Supply a synchronous
+function through `initOptions.onInput`, `dws.init({ onInput })` or
+`dws.on('input', callback)`. Each read uses the latest callback on this
+instance, including when you rerun a compiled program. The prompt argument
+is always `""`. An empty string is valid input.
+
+```javascript
+import createDWScript from '@cwbudde/dwscript';
+
+const dws = await createDWScript({ initOptions: { onInput: () => 'Ada' } });
+try {
+    const result = dws.eval("PrintLn('Hello, ' + ReadLine());");
+    if (result instanceof Error) throw result;
+    if (!result.success) throw result.error;
+    console.log(result.output); // "Hello, Ada\n"
+} finally {
+    dws.dispose();
+}
+```
+
+Read failures surface as script errors. If the callback is missing, throws
+or returns a non-string, an unhandled failure produces a `RuntimeError` in
+`result.error`. Both execution methods run synchronously, so even resolved
+Promises fail immediately. Fetch asynchronous input before running the script.
+
+### Handling errors
+
+The factory rejects if the runtime, constructor or instance initialization
+fails. Calling `init()` directly also returns a promise. Invalid options
+reject with `ArgumentError`. A recovered panic rejects with `InternalError`.
+When calling `new DWScript()` directly, check for a returned `InitializationError`.
+
+For synchronous methods check `value instanceof Error` first. Invalid
+arguments return `ArgumentError`, and recovered internal failures return
+`InternalError`. A failed `compile()` returns a `CompileError` directly.
+For `run()` and `eval()`, check `success` next. Script failures preserve
+the output produced so far and the elapsed milliseconds.
+
+```typescript
+const result = dws.eval(source);
+if (result instanceof Error) {
+    console.error(result.type, result.message);
+} else if (result.success) {
+    console.log(result.output);
+} else if (result.error.type === 'CompileError') {
+    console.error(result.error.line, result.error.column, result.error.message);
+} else {
+    console.error(result.error.type, result.error.message);
+}
+```
+
+`eval()` can report either a `CompileError` or a `RuntimeError` in
+`result.error`. A compiled program can report only a `RuntimeError` there.
+Compilation errors include the source and, when available, the one-based
+line and column of the first error. Columns count Unicode code points.
+
+`onError` and `on('error', callback)` register the same listener. For a
+failed script it receives the returned error object once, including for
+`compile()`. Use one reporting path to avoid printing the message twice.
+Argument and handle errors do not invoke this listener.
+If an output listener throws after a successful script, the caller gets an
+`InternalError`. If the script failed, exceptions from either listener
+leave the script error and partial output intact.
+
 ## Runtime Options
 
-Both `createDWScript` and `ensureRuntimeReady` accept a `runtime` object with advanced controls:
+Pass runtime options directly to `ensureRuntimeReady(options)` or use
+`createDWScript({ runtime: options })`.
 
 ```javascript
 await ensureRuntimeReady({
@@ -130,7 +221,15 @@ await ensureRuntimeReady({
 - `readyDelay`: Milliseconds to wait after calling `go.run()`. Defaults to `50` to give Go time to register `DWScript` globally.
 - `instantiate`: Optional hook to fully customize how the WebAssembly module is instantiated.
 
-Once the runtime is initialized, subsequent calls ignore additional runtime options and reuse the cached Go instance.
+Concurrent callers share the first caller's startup attempt and options.
+If instantiation fails or Go exits before the runtime is ready, callers
+receive the same rejection. A later call can retry with new options.
+You do not need to call `resetRuntimeForTesting()` between attempts.
+
+After startup, calls reuse the running Go runtime and ignore additional
+runtime options. Each `createDWScript()` call still creates a separate
+interpreter. A failure during an individual interpreter's `init()` leaves
+the shared runtime available.
 
 ## Examples
 
@@ -157,6 +256,20 @@ Feel free to copy these into your project or adapt them as integration tests.
 4. **Workers** – Because the loader relies on Go's `wasm_exec.js`, you can use it inside Web Workers by bundling the same files and calling `createDWScript()` in the worker context.
 
 ## Publishing & CI
+
+To test the package entry points from the repository root, build a temporary
+module with the matching Go runtime glue. The smoke test imports the package
+by name and exercises both ES modules and CommonJS in an isolated directory.
+
+```sh
+(
+    set -e
+    wasm_file=$(mktemp)
+    trap 'rm -f "$wasm_file"' EXIT
+    GOOS=js GOARCH=wasm go build -o "$wasm_file" ./cmd/dwscript-wasm
+    node build/wasm/smoke-npm.mjs "$wasm_file" "$(go env GOROOT)/lib/wasm/wasm_exec.js"
+)
+```
 
 This package is meant to be published via the `npm-publish.yml` GitHub Actions workflow (see repo root). The workflow builds the WASM binary, copies it into `npm/`, and runs `npm publish --provenance` when a release tag is pushed.
 

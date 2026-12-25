@@ -166,7 +166,6 @@ for i := 1 to 5 do
 
     <script>
         let dws = null;
-        let currentProgram = null;
 
         // Example programs
         const examples = {
@@ -266,19 +265,13 @@ PrintLn('a / b = ' + FloatToStr(quotient));`
             try {
                 const result = dws.eval(code);
 
-                if (result.success) {
-                    appendOutput(result.output || '(no output)\n');
-                    updateStats(result.executionTime);
-                } else {
-                    appendOutput('❌ Runtime Error:\n');
-                    appendOutput(result.error.message + '\n');
-                    if (result.error.type) {
-                        appendOutput(`Error type: ${result.error.type}\n`);
-                    }
-                }
+                if (result instanceof Error) throw result;
+                if (result.output) appendOutput(result.output);
+                if (!result.success) throw result.error;
+                if (!result.output) appendOutput('(no output)\n');
+                updateStats(result.executionTime);
             } catch (error) {
-                appendOutput('❌ Error: ' + error.message + '\n');
-                console.error('Execution error:', error);
+                appendOutput(`❌ ${error.type || 'Error'}: ${error.message}\n`);
             }
         }
 
@@ -294,22 +287,15 @@ PrintLn('a / b = ' + FloatToStr(quotient));`
             try {
                 const program = dws.compile(code);
 
-                if (program.success) {
-                    currentProgram = program;
-                    appendOutput('✅ Compilation successful!\n');
-                    appendOutput(`Program ID: ${program.id}\n`);
-                    appendOutput('\nReady to run. Click "Run Code" to execute.\n');
-                } else {
-                    appendOutput('❌ Compilation Error:\n');
-                    appendOutput(program.message || 'Unknown error\n');
-                }
+                if (program instanceof Error) throw program;
+
+                // Run Code evaluates the current editor contents separately.
+                const error = dws.release(program);
+                if (error) throw error;
+                appendOutput('✅ Compilation successful!\n');
+                appendOutput('Click "Run Code" to execute the current source.\n');
             } catch (error) {
-                appendOutput('❌ Compilation failed:\n');
-                appendOutput(error.message + '\n');
-                if (error.type) {
-                    appendOutput(`Error type: ${error.type}\n`);
-                }
-                console.error('Compilation error:', error);
+                appendOutput(`❌ ${error.type || 'Error'}: ${error.message}\n`);
             }
         }
 
@@ -332,26 +318,22 @@ PrintLn('a / b = ' + FloatToStr(quotient));`
 
                 // Create DWScript instance
                 dws = new DWScript();
+                if (dws instanceof Error) throw dws;
+                await dws.init();
 
-                // Initialize with output callback
-                await dws.init({
-                    onOutput: (text) => {
-                        console.log('Output:', text);
-                    },
-                    onError: (error) => {
-                        console.error('DWScript error:', error);
-                    }
-                });
+                const version = dws.version();
+                if (version instanceof Error) throw version;
+                console.log('DWScript version:', version);
 
                 updateStatus('✅ DWScript WASM ready!', 'ready');
                 document.getElementById('runBtn').disabled = false;
                 document.getElementById('compileBtn').disabled = false;
-
-                // Log version info
-                const version = dws.version();
-                console.log('DWScript version:', version);
-
             } catch (error) {
+                if (dws && !(dws instanceof Error)) {
+                    const disposeError = dws.dispose();
+                    if (disposeError) console.error(disposeError);
+                }
+                dws = null;
                 updateStatus('❌ Failed to load WASM: ' + error.message, 'error');
                 console.error('WASM initialization error:', error);
             }
