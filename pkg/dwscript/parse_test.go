@@ -441,12 +441,20 @@ func TestParse_CompoundTypeSpans(t *testing.T) {
 		{"array", "new TOuter.TInner[2]", "TOuter.TInner", "TOuter.TInner", 5, 1, 18},
 		{"member access", "new TObj.FField", "TObj", "TObj", 5, 1, 9},
 		{"Unicode annotation", "var x: TÉ;", "TÉ", "TÉ", 8, 1, 10},
+		{"Unicode comment", "new TOuter.{é😀}TInner()", "TOuter.TInner", "TOuter.{é😀}TInner", 5, 1, 22},
+		{"CRLF and tab", "new TOuter.\r\n\tTInner()", "TOuter.TInner", "TOuter.\r\n\tTInner", 5, 2, 8},
+		{"array result", "function F: array  of  TÉ; begin end;", "array of TÉ", "array  of  TÉ", 13, 1, 26},
+		{"set result", "function F: set\n of TÉ; begin end;", "set of TÉ", "set\n of TÉ", 13, 2, 7},
+		{"function result", "function F: function (a : TÉ) : TÉ; begin end;", "function(a: TÉ): TÉ", "function (a : TÉ) : TÉ", 13, 1, 35},
+		{"array parameter", "var x: procedure (array  of  TÉ);", "array of TÉ", "array  of  TÉ", 19, 1, 32},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			tree, err := engine.Parse(tt.source)
 			if err != nil {
 				t.Fatal(err)
 			}
+			// Only names and annotations: an annotation can wrap an inline type
+			// that renders identically.
 			var typ ast.Node
 			ast.Inspect(tree, func(n ast.Node) bool {
 				switch n.(type) {

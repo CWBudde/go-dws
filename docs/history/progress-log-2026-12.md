@@ -2328,6 +2328,8 @@ three columns. It now advances two columns and three bytes.
 `TestIdentifier_SynthesizedQualifiedEnd` covers an identifier built
 without an explicit end, where counting the full name from the start
 of the final token would extend past the name.
+An annotation that wraps an inline type, as in `function F: array  of TÉ`,
+used to end where its normalized name would. It now ends with that type.
 
 ## 2026-12-24 — Preserve formatter source text (PLAN 7.7)
 

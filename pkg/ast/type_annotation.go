@@ -44,11 +44,18 @@ func (ta *TypeAnnotation) Pos() token.Position {
 	return ta.Token.Pos
 }
 
-// End prefers the parsed span or a single token's physical end. For synthesized
-// annotations, count columns and bytes from Name, which can differ from the token.
+// End prefers the parsed span, the end of the wrapped inline type or a single
+// token's physical end. For synthesized annotations, count columns and bytes
+// from Name, which can differ from the token.
 func (ta *TypeAnnotation) End() token.Position {
 	if ta.EndPos.IsValid() {
 		return ta.EndPos
+	}
+	if ta.InlineType != nil {
+		// Name is a normalized rendering here, not the source spelling.
+		if end := ta.InlineType.End(); end.IsValid() {
+			return end
+		}
 	}
 	if ta.Token.EndPos.IsValid() && ta.Token.Literal == ta.Name {
 		return ta.Token.EndPos
