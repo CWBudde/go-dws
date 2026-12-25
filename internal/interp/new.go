@@ -34,6 +34,8 @@ func NewWithOptions(output io.Writer, opts Options) *Interpreter {
 		hostPlatform = opts.GetPlatform()
 	}
 	if hostPlatform == nil {
+		// Standalone interpreters need a default. dwscript.New supplies the
+		// engine's platform to each interpreter it creates.
 		hostPlatform = contracts.DefaultPlatform()
 	}
 

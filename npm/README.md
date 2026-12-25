@@ -48,13 +48,24 @@ Add the wasm asset to your bundler's asset pipeline. Most modern bundlers unders
 
 ## Quick Start (Node.js ≥ 18)
 
+The default export and the named `createDWScript` export refer to the
+same factory. Both share the runtime with the CommonJS entry point.
+Each factory call creates a separate interpreter instance.
+
 ```javascript
 import createDWScript from '@cwbudde/dwscript';
 
 const dws = await createDWScript();
 const program = dws.compile('PrintLn("Node + DWScript");');
-const result = dws.run(program);
-console.log(result.output);
+if (program instanceof Error) throw program;
+try {
+    const result = dws.run(program);
+    if (result instanceof Error) throw result;
+    if (!result.success) throw result.error;
+    console.log(result.output);
+} finally {
+    dws.release(program);
+}
 ```
 
 On Node.js, the loader reads the bundled `dwscript.wasm` via `node:fs/promises`.
@@ -98,6 +109,7 @@ Once created, the `DWScript` instance supports the same methods documented in th
 - `init(options?: { onOutput, onError, onInput, fs })`
 - `compile(source: string)` → `{ id, success }`
 - `run(program)` → `{ success, output, executionTime, error? }`
+- `release(program)` drops one compiled program and returns `null` on success
 - `eval(source: string)` → same as `run`
 - `on(event, callback)` for `output`, `error`, `input`
 - `setFileSystem(fs)` installs a host filesystem (synchronous methods only; see
@@ -108,15 +120,22 @@ Once created, the `DWScript` instance supports the same methods documented in th
 Keep the original `compile()` result for repeated `run()` calls on the same instance.
 The numeric ID is local to that instance. Copies, unknown IDs and handles from
 another instance return a `ProgramError`. A malformed ID returns an `ArgumentError`.
-Check `result instanceof Error` before using the execution result. Rejected handles
-do not run a script or fire output callbacks. Disposing an instance invalidates
-its programs.
+Both `run()` and `release()` return these errors directly. Check
+`result instanceof Error` before using an execution result. Rejected handles
+do not run a script or fire output callbacks.
+
+The instance keeps compiled programs alive even if you drop the JavaScript
+variable. Call `release(program)` after its final run. Running or releasing
+that handle again returns `ProgramError`. Other handles remain usable.
+Call `dispose()` once when you are finished with the instance to release
+all remaining programs and callbacks.
 
 TypeScript definitions live in `typescript/index.d.ts` and describe the helper options, runtime handles, and VFS interface.
 
 ## Runtime Options
 
-Both `createDWScript` and `ensureRuntimeReady` accept a `runtime` object with advanced controls:
+Pass runtime options directly to `ensureRuntimeReady(options)` or use
+`createDWScript({ runtime: options })`.
 
 ```javascript
 await ensureRuntimeReady({
@@ -133,7 +152,15 @@ await ensureRuntimeReady({
 - `readyDelay`: Milliseconds to wait after calling `go.run()`. Defaults to `50` to give Go time to register `DWScript` globally.
 - `instantiate`: Optional hook to fully customize how the WebAssembly module is instantiated.
 
-Once the runtime is initialized, subsequent calls ignore additional runtime options and reuse the cached Go instance.
+Concurrent callers share the first caller's startup attempt and options.
+If instantiation fails or Go exits before the runtime is ready, callers
+receive the same rejection. A later call can retry with new options.
+You do not need to call `resetRuntimeForTesting()` between attempts.
+
+After startup, calls reuse the running Go runtime and ignore additional
+runtime options. Each `createDWScript()` call still creates a separate
+interpreter. A failure during an individual interpreter's `init()` leaves
+the shared runtime available.
 
 ## Examples
 
@@ -160,6 +187,20 @@ Feel free to copy these into your project or adapt them as integration tests.
 4. **Workers** – Because the loader relies on Go's `wasm_exec.js`, you can use it inside Web Workers by bundling the same files and calling `createDWScript()` in the worker context.
 
 ## Publishing & CI
+
+To test the package entry points from the repository root, build a temporary
+module with the matching Go runtime glue. The smoke test imports the package
+by name and exercises both ES modules and CommonJS in an isolated directory.
+
+```sh
+(
+    set -e
+    wasm_file=$(mktemp)
+    trap 'rm -f "$wasm_file"' EXIT
+    GOOS=js GOARCH=wasm go build -o "$wasm_file" ./cmd/dwscript-wasm
+    node build/wasm/smoke-npm.mjs "$wasm_file" "$(go env GOROOT)/lib/wasm/wasm_exec.js"
+)
+```
 
 This package is meant to be published via the `npm-publish.yml` GitHub Actions workflow (see repo root). The workflow builds the WASM binary, copies it into `npm/`, and runs `npm publish --provenance` when a release tag is pushed.
 

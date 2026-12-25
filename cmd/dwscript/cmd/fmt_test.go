@@ -2,11 +2,15 @@ package cmd
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/dwscript"
 	"github.com/cwbudde/go-dws/pkg/printer"
 )
 
@@ -424,9 +428,7 @@ func TestComplexConstructs(t *testing.T) {
 	}
 }
 
-// Test idempotency - formatting the same source multiple times produces same output
 func TestIdempotency(t *testing.T) {
-	// Use sources that parse and format correctly when repeated
 	sources := []string{
 		"begin x:=1;y:=2;end;",        // begin-end has trailing semicolon
 		"if x>0 then begin y:=1;end;", // if with begin-end
@@ -437,24 +439,88 @@ func TestIdempotency(t *testing.T) {
 		t.Run(source[:min(30, len(source))], func(t *testing.T) {
 			opts := printer.DefaultOptions()
 
-			// Format once
 			formatted1, err := formatSource(source, opts)
 			if err != nil {
 				t.Fatalf("First format failed: %v", err)
 			}
 
-			// Format the original again (not the output, since that may not parse)
-			formatted2, err := formatSource(source, opts)
+			formatted2, err := formatSource(formatted1, opts)
 			if err != nil {
 				t.Fatalf("Second format failed: %v", err)
 			}
 
-			// Same source should produce same formatted output
 			if formatted1 != formatted2 {
-				t.Errorf("Not deterministic:\nFirst:  %q\nSecond: %q", formatted1, formatted2)
+				t.Errorf("Not idempotent:\nFirst:  %q\nSecond: %q", formatted1, formatted2)
 			}
 		})
 	}
+}
+
+func TestFormatRoundTrip(t *testing.T) {
+	const header = "\uFEFF// Δ\r\n"
+	const branch = "{$IFDEF TEST}  8 (* kept *) {$ELSE}3{$ENDIF};"
+	const call = "PrintLn(8 - (n - {offset} 1)); /* end */\r\n"
+	for _, tc := range []struct{ name, source, detailed, compact, output string }{
+		{"conditional and grouping", header + "var  n:=" + branch + "PrintLn(8-(n- {offset} 1)); /* end */\r\n",
+			header + "var n :=" + branch + "\n" + call, header + "var n:=" + branch + call, "6\n"},
+		{"inline loop variable", "for var i := 1 to 3 do PrintLn(i);",
+			"for var i := 1 to 3 do\n  PrintLn(i);", "for var i:=1 to 3 do PrintLn(i);", "1\n2\n3\n"},
+		{"repeat body", "var n:=2; repeat Dec(n); until n=0; PrintLn(n);",
+			"var n := 2;\nrepeat\n  Dec(n);\nuntil n = 0;\nPrintLn(n);", "var n:=2;repeat Dec(n);until n = 0;PrintLn(n);", "0\n"},
+		{"escaped identifier", "var &begin:=1; PrintLn(&begin);",
+			"var &begin := 1;\nPrintLn(&begin);", "var &begin:=1;PrintLn(&begin);", "1\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := runFormatProgram(t, tc.source, tc.output)
+			for _, style := range []printer.Style{printer.StyleDetailed, printer.StyleCompact, printer.StyleMultiline} {
+				t.Run(style.String(), func(t *testing.T) {
+					opts := printer.DefaultOptions()
+					opts.Style = style
+					want := tc.detailed
+					if style == printer.StyleCompact {
+						want = tc.compact
+					}
+					formatted := checkFormatFile(t, tc.source, want, opts)
+					if after := runFormatProgram(t, formatted, tc.output); !slices.Equal(before, after) {
+						t.Errorf("expressions changed from %q to %q", before, after)
+					}
+				})
+			}
+		})
+	}
+}
+
+func runFormatProgram(t *testing.T, source, want string) []string {
+	t.Helper()
+	engine, err := dwscript.New(dwscript.WithOutput(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, err := engine.Parse(source)
+	if err != nil {
+		t.Fatalf("parse %q: %v", source, err)
+	}
+	expressions := formatExpressions(program)
+	result, err := engine.Eval(source)
+	if err != nil {
+		t.Fatalf("run %q: %v", source, err)
+	}
+	if result.Output != want {
+		t.Errorf("run %q: got %q, want %q", source, result.Output, want)
+	}
+	return expressions
+}
+
+// Compare the parsed expression kinds and their parenthesized values without source positions.
+func formatExpressions(program *ast.Program) []string {
+	var expressions []string
+	ast.Inspect(program, func(node ast.Node) bool {
+		if expr, ok := node.(ast.Expression); ok {
+			expressions = append(expressions, fmt.Sprintf("%T %s", expr, expr))
+		}
+		return true
+	})
+	return expressions
 }
 
 // Helper function for min
@@ -637,25 +703,32 @@ func TestFormatFile_Trivia(t *testing.T) {
 		{"trailing directive", "var x:=3;{$INCLUDE_ONCE 'x.inc'}", "var x := 3;{$INCLUDE_ONCE 'x.inc'}"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "input.dws")
-			if err := os.WriteFile(path, []byte(tt.input), 0600); err != nil {
-				t.Fatal(err)
-			}
-			opts := printer.DefaultOptions()
-			preview, err := FormatBytes([]byte(tt.input), opts)
-			if err != nil || string(preview) != tt.want {
-				t.Errorf("preview %q, %v, want %q", preview, err, tt.want)
-			}
-			for _, wantChanged := range []bool{tt.input != tt.want, false} {
-				if changed, err := FormatFile(path, opts); err != nil || changed != wantChanged {
-					t.Fatalf("FormatFile = %v, %v, want changed=%v", changed, err, wantChanged)
-				}
-				if got, err := os.ReadFile(path); err != nil || string(got) != tt.want {
-					t.Fatalf("got %q, %v, want %q", got, err, tt.want)
-				}
-			}
+			checkFormatFile(t, tt.input, tt.want, printer.DefaultOptions())
 		})
 	}
+}
+
+func checkFormatFile(t *testing.T, input, want string, opts printer.Options) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "input.dws")
+	if err := os.WriteFile(path, []byte(input), 0600); err != nil {
+		t.Fatal(err)
+	}
+	preview, err := FormatBytes([]byte(input), opts)
+	if err != nil || string(preview) != want {
+		t.Errorf("preview %q, %v, want %q", preview, err, want)
+	}
+	var got []byte
+	for _, wantChanged := range []bool{input != want, false} {
+		if changed, err := FormatFile(path, opts); err != nil || changed != wantChanged {
+			t.Fatalf("FormatFile = %v, %v, want changed=%v", changed, err, wantChanged)
+		}
+		got, err = os.ReadFile(path)
+		if err != nil || string(got) != want {
+			t.Fatalf("got %q, %v, want %q", got, err, want)
+		}
+	}
+	return string(got)
 }
 
 func TestFormatBytes_EmbeddedNUL(t *testing.T) {

@@ -7,7 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/internal/frontend"
+	"github.com/cwbudde/go-dws/internal/units"
 )
 
 // TestRunWithUnits tests running a program that uses units
@@ -1177,12 +1178,13 @@ PrintLn('Value: ' + IntToStr(GetValue()));`
 	}
 }
 
-// TestBuildBytecodeProgram_UsesFrontendUnitSettings checks that bytecode unit loading
-// skips a same-name driver and sees predefined symbols, as the frontend registry does.
+// Bytecode must use the exact nodes analyzed by the frontend. The unchecked
+// loader must also skip the same-name driver and honor predefined symbols.
 func TestBuildBytecodeProgram_UsesFrontendUnitSettings(t *testing.T) {
 	dir := t.TempDir()
 	driver := filepath.Join(dir, "Shared.dws")
-	if err := os.WriteFile(driver, []byte("uses Shared;\nPrintLn(Value);\n"), 0o600); err != nil {
+	const source = "uses Shared;\nPrintLn(Value());\n"
+	if err := os.WriteFile(driver, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	unit := `unit Shared;
@@ -1203,16 +1205,59 @@ end.
 		t.Fatal(err)
 	}
 
-	_, registry, err := buildBytecodeProgram(&ast.Program{}, []string{"Shared"}, []string{dir}, driver, []string{"CONDITION"})
-	if err != nil {
-		t.Fatalf("buildBytecodeProgram: %v", err)
+	for _, mode := range []string{"checked", "unchecked"} {
+		t.Run(mode, func(t *testing.T) {
+			opts := frontend.Options{
+				Filename: driver, UnitSearchPaths: []string{dir},
+				Defines: []string{"CONDITION"}, SkipTypeCheck: mode == "unchecked",
+			}
+			result := frontend.CompileWithOptions(source, opts)
+			if result.HasFatalDiagnostics() {
+				t.Fatal(result.DiagnosticStrings())
+			}
+			program, registry, err := buildBytecodeProgram(result, opts)
+			if err != nil {
+				t.Fatalf("buildBytecodeProgram: %v", err)
+			}
+			if !opts.SkipTypeCheck && result.UnitRegistry == nil {
+				t.Fatal("missing analyzed units")
+			}
+			if result.UnitRegistry != nil && registry != result.UnitRegistry {
+				t.Fatal("bytecode discarded the frontend registry")
+			}
+			loaded, ok := registry.GetUnit("Shared")
+			if !ok || !strings.HasSuffix(loaded.FilePath, "Shared.pas") {
+				t.Fatalf("loaded unit = %#v, want Shared.pas", loaded)
+			}
+			body := loaded.ImplementationSection.String()
+			if !strings.Contains(body, "1") || strings.Contains(body, "2") {
+				t.Fatalf("implementation = %q, want only the CONDITION branch", body)
+			}
+			if len(program.Statements) != 2 || program.Statements[0] != loaded.ImplementationSection.Statements[0] {
+				t.Fatal("bytecode must splice the original unit implementation before the main call")
+			}
+		})
 	}
-	loaded, ok := registry.GetUnit("Shared")
-	if !ok || !strings.HasSuffix(loaded.FilePath, "Shared.pas") {
-		t.Fatalf("loaded unit = %#v, want Shared.pas", loaded)
+}
+
+func TestBuildBytecodeProgram_RejectsRecoveredDependency(t *testing.T) {
+	dir := t.TempDir()
+	for name, source := range map[string]string{
+		"Outer.pas": "unit Outer; interface uses Bad; implementation end.",
+		"Bad.pas":   "unit Bad; interface implementation initialization\nPrintLn('a'#99999999'b'); end.",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	body := loaded.ImplementationSection.String()
-	if !strings.Contains(body, "1") || strings.Contains(body, "2") {
-		t.Fatalf("implementation = %q, want only the CONDITION branch", body)
+	// The frontend can load units for specialization even without a type check.
+	result := frontend.Parse("uses Outer;")
+	result.UnitRegistry = units.NewUnitRegistry([]string{dir})
+	if err := result.UnitRegistry.LoadImports(units.ProgramImports(result.Program)); err != nil {
+		t.Fatal(err)
+	}
+	program, _, err := buildBytecodeProgram(result, frontend.Options{SkipTypeCheck: true})
+	if program != nil || err == nil || !strings.Contains(err.Error(), "Bad.pas:2:") || !strings.Contains(err.Error(), `Invalid char constant "99999999"`) {
+		t.Fatalf("expected malformed literal in dependency, got program %v, error %v", program, err)
 	}
 }
