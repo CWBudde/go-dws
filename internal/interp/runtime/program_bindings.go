@@ -52,6 +52,7 @@ type programBindings struct {
 // Register public and private unit scopes in dependency order, then main.
 // Imported aliases and host bindings are borrowed, even in those scopes.
 func (ctx *ExecutionContext) TrackProgramScope(env *Environment) {
+	env.programScope = true
 	if ctx.program == nil {
 		ctx.program = &programBindings{}
 	}
@@ -97,17 +98,17 @@ func (ctx *ExecutionContext) RetainHostObject(obj *ObjectInstance) func() error 
 }
 
 // teardownReplacement returns a writable slot for the next destructor.
-// Empty aggregates stay bound until all callbacks finish. Only containers
-// that still own an object require another release pass.
+// Empty aggregates stay bound until all callbacks finish. A closure can
+// own a cycle of callbacks even when no object is reachable through it.
 func teardownReplacement(value Value) Value {
-	if !HasManagedStorage(value) || !containsObject(value) {
+	if !HasManagedStorage(value) || !needsFinalRelease(value) {
 		return nil
 	}
 	return clearedStorage(value)
 }
 
 // Follow dynamic aliases at most once, including self-referential arrays.
-func containsObject(value Value) bool {
+func needsFinalRelease(value Value) bool {
 	var todo []Value
 	seen := make(map[Value]bool)
 	found := false
@@ -116,9 +117,12 @@ func containsObject(value Value) bool {
 			return
 		}
 		node, _ := storageNode(v)
-		if _, ok := node.(*ObjectInstance); ok {
+		switch node.(type) {
+		case *ObjectInstance, *captureSet:
 			found = true
-		} else if node != nil && !seen[node] {
+			return
+		}
+		if node != nil && !seen[node] {
 			seen[node] = true
 			todo = append(todo, node)
 		}

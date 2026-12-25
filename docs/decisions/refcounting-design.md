@@ -6,7 +6,7 @@
 
 ---
 
-## Current evaluator contract (PLAN 5.13–5.15)
+## Current evaluator contract (PLAN 5.13–5.16)
 
 The original proposal below predates the evaluator migration. The current
 implementation uses [runtime storage ownership](../../internal/interp/runtime/aggregate_ownership.go)
@@ -34,6 +34,18 @@ and [statement temporaries](../../internal/interp/runtime/temporaries.go).
   postconditions. A borrowed binding such as `Self` or the routine
   name never acquires an extra reference. A local called `Result` in
   a procedure is an ordinary variable.
+- The [capture walker](../../internal/interp/evaluator/closure_captures.go)
+  resolves free variables in the declaring activation, including calls to
+  local routines and unevaluated arguments. It tracks declarations and
+  shadowing without annotating shared syntax. When dispatch is dynamic
+  it retains the dependencies of each possible overload of matching arity.
+- A [captured slot](../../internal/interp/runtime/closure.go) has one owner
+  in the declaring scope and one per distinct closure that uses it. Copies
+  of a callback share one set of references. Replacing the slot releases
+  its old contents immediately. The last owner releases the current value.
+  A captured alias leads to the original variable, aggregate or receiver.
+  A writable `@Routine` argument has its own temporary slot. A running
+  callback retains its dependencies even when it clears its last binding.
 - The [exception state](../../internal/interp/runtime/exception_state.go)
   is shared by the call contexts of a single run. Raising retains the
   object before the previous owner releases it. A handler transfers the
@@ -47,6 +59,9 @@ and [statement temporaries](../../internal/interp/runtime/temporaries.go).
   edges inside the graph from the ownership counts. It traces external
   roots, including host-held objects, without modifying the live counts.
   Normal acyclic objects leave the registry during ordinary destruction.
+  The traversal follows callback sets and cells too. An unreachable
+  object's destructor can still call its callbacks before the pass breaks
+  remaining cycles between closures.
 - Last-release cleanup, explicit destruction and a call through a bound
   destructor use the same evaluator method scope. An inherited destructor
   runs before the outermost call releases the fields. A pending loop or

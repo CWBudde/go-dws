@@ -291,7 +291,7 @@ func (e *Evaluator) newResultAlias(env *runtime.Environment) Value {
 	setter := func(val Value) error {
 		return env.Set("Result", val)
 	}
-	return runtime.NewReferenceValue("Result", getter, setter)
+	return runtime.NewReferenceValue("Result", getter, setter).FromVariable(env)
 }
 
 // executeRecordIndexedPropertyRead executes a record indexed property getter method.

@@ -5,25 +5,26 @@ import (
 	"slices"
 )
 
-// The reference count of a cycle never reaches zero. Keep track of objects
-// with managed fields while they are live. Normal destruction removes them
-// immediately. Only finalization and a host's last release need to trace them.
+// The reference count of a cycle never reaches zero. Track objects with
+// managed fields and closures, which can form cycles through local variables
+// alone. Normal destruction removes them immediately. Only finalization
+// and a host's last release need to trace them.
 // Like field mutation, tracing runs on the owning interpreter's goroutine.
 type fieldOwners struct {
-	order     map[*ObjectInstance]uint64
+	order     map[Value]uint64
 	protected map[Value]bool
 	next      uint64
 }
 
-func (owners *fieldOwners) track(obj *ObjectInstance) {
-	if _, ok := owners.order[obj]; ok {
+func (owners *fieldOwners) track(owner Value) {
+	if _, ok := owners.order[owner]; ok {
 		return
 	}
 	if owners.order == nil {
-		owners.order = make(map[*ObjectInstance]uint64)
+		owners.order = make(map[Value]uint64)
 	}
 	owners.next++
-	owners.order[obj] = owners.next
+	owners.order[owner] = owners.next
 }
 
 // releaseCycles breaks links in unreachable cycles in owner-first order. Releasing
@@ -36,8 +37,8 @@ func (m *defaultRefCountManager) releaseCycles() bool {
 	if fields.protected != nil || len(fields.order) == 0 {
 		return false
 	}
-	order := fields.cycleOrder()
-	if len(order) == 0 {
+	order, captures := fields.cycleOrder()
+	if len(order) == 0 && len(captures) == 0 {
 		return false
 	}
 	fields.protected = make(map[Value]bool)
@@ -51,6 +52,15 @@ func (m *defaultRefCountManager) releaseCycles() bool {
 		m.invokeDestructor(obj)
 		released = true
 	}
+	// Destructors can still invoke or publish their callbacks. Break any
+	// remaining cycles through captured slots only after those calls finish.
+	for _, set := range captures {
+		if set.owners.manager == nil || fields.protected[set] {
+			continue
+		}
+		m.releaseCaptures(set)
+		released = true
+	}
 	return released
 }
 
@@ -59,13 +69,24 @@ func (m *defaultRefCountManager) releaseCycles() bool {
 // Reverse DFS finish order visits owners before dependents, except for
 // back edges inside a cycle. Ordinary field release destroys acyclic
 // children, so the caller skips them by the time it reaches their slot.
-func (owners *fieldOwners) cycleOrder() []*ObjectInstance {
-	objects := make([]*ObjectInstance, 0, len(owners.order))
-	for obj := range owners.order {
-		objects = append(objects, obj)
+func (owners *fieldOwners) cycleOrder() ([]*ObjectInstance, []*captureSet) {
+	roots := make([]Value, 0, len(owners.order))
+	var captures []*captureSet
+	for owner := range owners.order {
+		if set, ok := owner.(*captureSet); ok {
+			captures = append(captures, set)
+		} else {
+			roots = append(roots, owner)
+		}
 	}
-	slices.SortFunc(objects, func(a, b *ObjectInstance) int { return cmp.Compare(owners.order[a], owners.order[b]) })
-	order, external := ownershipPostorder(objects)
+	// Start at objects so an object's callback can still use its other
+	// captures even when it also captures the object itself.
+	slices.SortFunc(roots, func(a, b Value) int { return cmp.Compare(owners.order[a], owners.order[b]) })
+	slices.SortFunc(captures, func(a, b *captureSet) int { return cmp.Compare(owners.order[a], owners.order[b]) })
+	for _, set := range captures {
+		roots = append(roots, set)
+	}
+	order, external := ownershipPostorder(roots)
 	seen := make(map[Value]bool)
 	for value, count := range external {
 		if count > 0 {
@@ -73,13 +94,15 @@ func (owners *fieldOwners) cycleOrder() []*ObjectInstance {
 		}
 	}
 	slices.Reverse(order)
-	return slices.DeleteFunc(order, func(obj *ObjectInstance) bool { return seen[obj] })
+	order = slices.DeleteFunc(order, func(obj *ObjectInstance) bool { return seen[obj] })
+	captures = slices.DeleteFunc(captures, func(set *captureSet) bool { return seen[set] })
+	return order, captures
 }
 
 // Visit each storage node once, without recursion on script-controlled
 // graphs. Aliases count as separate incoming edges, but a shared array
 // owns its elements only once.
-func ownershipPostorder(objects []*ObjectInstance) ([]*ObjectInstance, map[Value]int) {
+func ownershipPostorder(roots []Value) ([]*ObjectInstance, map[Value]int) {
 	type frame struct {
 		value  Value
 		finish bool
@@ -101,8 +124,8 @@ func ownershipPostorder(objects []*ObjectInstance) ([]*ObjectInstance, map[Value
 			stack = append(stack, frame{value: node})
 		}
 	}
-	for _, obj := range objects {
-		push(obj, 0)
+	for _, root := range roots {
+		push(root, 0)
 		for len(stack) > 0 {
 			i := len(stack) - 1
 			f := stack[i]
@@ -138,6 +161,10 @@ func markReachable(seen map[Value]bool, value Value) {
 
 func storageNode(value Value) (Value, int) {
 	switch v := managedValue(value).(type) {
+	case *captureSet:
+		return v, v.owners.count
+	case *captureCell:
+		return v, v.refs
 	case *InterfaceInstance:
 		if v != nil {
 			return storageNode(v.Object)
@@ -164,6 +191,12 @@ func storageNode(value Value) (Value, int) {
 
 func eachChild(node Value, visit func(Value)) {
 	switch v := node.(type) {
+	case *captureSet:
+		for _, dep := range v.deps {
+			visit(dep)
+		}
+	case *captureCell:
+		visit(v.value())
 	case *ObjectInstance:
 		for _, field := range v.Fields {
 			visit(field)

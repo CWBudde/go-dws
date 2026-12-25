@@ -23,6 +23,14 @@ func (r *methodArgumentReference) ManagesStorage() bool {
 	return managesStorage(r.ReferenceAccessor)
 }
 
+// CaptureOwner forwards lifetime through the method's typed var wrapper.
+func (r *methodArgumentReference) CaptureOwner() Value {
+	if ref, ok := r.ReferenceAccessor.(interface{ CaptureOwner() Value }); ok {
+		return ref.CaptureOwner()
+	}
+	return nil
+}
+
 func managesStorage(ref any) bool {
 	storage, ok := ref.(interface{ ManagesStorage() bool })
 	return ok && storage.ManagesStorage()

@@ -195,6 +195,10 @@ func (e *Evaluator) VisitAddressOfExpression(node *ast.AddressOfExpression, ctx 
 			}
 		}
 
+		if set := visibleLocalFunctions(ctx.Env(), operand.Value, true); set != nil && len(set.Decls) > 0 {
+			return e.localRoutinePointer(set, nil, ctx)
+		}
+
 		// Regular function/procedure pointer: @FunctionName
 		funcNameLower := ident.Normalize(operand.Value)
 		overloads := e.FunctionRegistry().Lookup(funcNameLower)

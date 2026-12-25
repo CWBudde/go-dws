@@ -150,6 +150,11 @@ func (e *Evaluator) TryImplicitConversion(value Value, targetType types.Type, ct
 		return nil, false
 	}
 
+	if signature, ok := types.GetUnderlyingType(targetType).(*types.FunctionPointerType); ok {
+		if callback, converted := runtime.CallbackView(signature, value); converted {
+			return callback, true
+		}
+	}
 	sourceType := runtime.LanguageType(value)
 	if targetType == nil || types.OperatorTypesEqual(sourceType, targetType) {
 		return value, false

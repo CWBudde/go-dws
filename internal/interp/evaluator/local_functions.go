@@ -70,12 +70,31 @@ func (e *Evaluator) defineLocalFunction(node *ast.FunctionDecl, ctx *ExecutionCo
 // lookupLocalFunctions returns the nested function overload set visible from
 // the current environment, or nil.
 func (e *Evaluator) lookupLocalFunctions(name string, ctx *ExecutionContext) *LocalFunctionSet {
-	if raw, ok := ctx.Env().Get(localFunctionSetKey(name)); ok {
-		if set, ok := raw.(*LocalFunctionSet); ok {
-			return set
-		}
+	return visibleLocalFunctions(ctx.Env(), name, false)
+}
+
+// Routine sets live under a private key, so a lookup by that key alone
+// would skip nearer variables. Resolve the same way for capture and execution.
+func visibleLocalFunctions(env *runtime.Environment, name string, explicit bool) *LocalFunctionSet {
+	raw, _ := env.Get(localFunctionSetKey(name))
+	set, ok := raw.(*LocalFunctionSet)
+	if !ok {
+		return nil
 	}
-	return nil
+	for scope := env; scope != nil && scope != set.env; scope = scope.Outer() {
+		value, found := scope.GetLocal(name)
+		if !found {
+			continue
+		}
+		// In F's own activation, F reads Result but F(...) and @F still
+		// denote the routine. A var parameter aliasing a caller's Result
+		// is an ordinary shadowing variable.
+		if ref, ok := value.(*runtime.ReferenceValue); explicit && ok && ref.IsVariableAlias(scope, "Result") {
+			continue
+		}
+		return nil
+	}
+	return set
 }
 
 // parametersMatchLocal reports whether two parameter lists have identical
