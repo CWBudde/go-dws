@@ -171,10 +171,12 @@ func WithUnitSearchPaths(paths ...string) Option {
 	}
 }
 
-// WithPlatform installs the platform the script runs against: its filesystem,
-// console and clock. File built-ins such as LoadTextFromFile and
-// SaveTextToFile go through it and nowhere else, so this is the single seam an
-// embedder needs to sandbox, virtualize or record a script's file access.
+// WithPlatform installs the platform used by the script. File built-ins such
+// as LoadTextFromFile and SaveTextToFile use its filesystem. Date and time
+// built-ins read its clock, converting the instant to the host's local time
+// for Now, Date and Time or to UTC for UTCDateTime. Sleep forwards positive
+// delays up to 9,223,372,036,854 milliseconds to the platform. Larger values
+// raise a script error. Zero and negative delays have no effect.
 //
 // Without it the engine uses the build's default platform — the real operating
 // system for a native build, an in-memory virtual filesystem for a WASM one.

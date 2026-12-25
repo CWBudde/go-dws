@@ -475,7 +475,8 @@ func varParamOnlyGlobalVarFunc(name string) BuiltinFunc {
 // ----------------------------------------------------------------------------
 
 // Sleep implements Sleep(milliseconds), suspending the current script.
-// Negative or zero delays return immediately.
+// Negative or zero delays return immediately. Delays exceeding the range
+// of time.Duration raise a script error before reaching the platform.
 func Sleep(ctx Context, args []Value) Value {
 	if len(args) != 1 {
 		return ctx.NewError("Sleep() expects exactly 1 argument, got %d", len(args))
@@ -484,8 +485,12 @@ func Sleep(ctx Context, args []Value) Value {
 	if !ok {
 		return ctx.NewError("Sleep() expects an Integer, got %s", args[0].Type())
 	}
+	const maxMillis = math.MaxInt64 / int64(time.Millisecond)
+	if millis > maxMillis {
+		return ctx.NewError("Sleep() delay exceeds the maximum of %d milliseconds, got %d", maxMillis, millis)
+	}
 	if millis > 0 {
-		time.Sleep(time.Duration(millis) * time.Millisecond)
+		ctx.Sleep(time.Duration(millis) * time.Millisecond)
 	}
 	return &runtime.NilValue{}
 }

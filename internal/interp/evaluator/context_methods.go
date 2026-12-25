@@ -3,6 +3,7 @@ package evaluator
 import (
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/cwbudde/go-dws/internal/builtins"
 	"github.com/cwbudde/go-dws/internal/interp/contracts"
@@ -111,17 +112,30 @@ func currentNode(ctx *ExecutionContext) ast.Node {
 	return ctx.CurrentNode()
 }
 
-// FS returns the filesystem of the platform installed on this engine, falling
-// back to the build's default platform so a built-in never has to nil-check it.
-func (e *Evaluator) FS() platform.FileSystem {
+func (e *Evaluator) hostPlatform() platform.Platform {
 	if e.engineState.Platform == nil {
 		// An evaluator built directly, outside NewWithOptions, has no platform
 		// installed. Resolve the default per call rather than caching it here:
 		// an engine can be shared across goroutines, and a lazy write to shared
 		// state would be a race for the sake of an allocation nobody measured.
-		return contracts.DefaultPlatform().FS()
+		return contracts.DefaultPlatform()
 	}
-	return e.engineState.Platform.FS()
+	return e.engineState.Platform
+}
+
+// FS returns the execution platform's filesystem.
+func (e *Evaluator) FS() platform.FileSystem {
+	return e.hostPlatform().FS()
+}
+
+// Now reads the execution platform's clock.
+func (e *Evaluator) Now() time.Time {
+	return e.hostPlatform().Now()
+}
+
+// Sleep requests a delay from the execution platform.
+func (e *Evaluator) Sleep(delay time.Duration) {
+	e.hostPlatform().Sleep(delay)
 }
 
 // RandSource returns the execution's random generator for built-in functions.
