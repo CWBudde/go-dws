@@ -364,7 +364,7 @@ tracks generated WebAssembly separately.
   The default and named imports and CommonJS factory each compile,
   run and release a program on the shared runtime.
 - [x] 9.4 **P2 · Allow initialization retries.**
-  (2026-12-25) — `checkRuntimeRetry` checks shared attempts, a rejection,
+  (2026-12-25, [#535](https://github.com/CWBudde/go-dws/pull/535)) — `checkRuntimeRetry` checks shared attempts, a rejection,
   a successful retry and reuse. `checkRunFailures` checks early exits
   and startup errors from the Go runtime.
 - [ ] 9.5 **P2 · Align JavaScript errors and TypeScript declarations.** In `pkg/wasm/api.go`,
