@@ -123,7 +123,9 @@ until i > 10;
 ### Important Behavior Differences
 
 - **For loops**: `continue` automatically advances to the next value in the range
-- **While/Repeat loops**: Loop variable must be updated **before** `continue`, or you risk an infinite loop
+- **While loops** evaluate the condition again. **Repeat loops** evaluate the
+  `until` condition before starting another iteration. Make sure a `continue`
+  cannot skip the update that lets the loop finish.
 
 ### Notes
 
@@ -282,7 +284,52 @@ end;
 
 ## Interaction with Exception Handling
 
-Break, continue, and exit statements work seamlessly with exception handling. **Finally blocks ALWAYS execute** before control is transferred, ensuring proper cleanup.
+### Statement outcomes
+
+Ordinary completion lets a block run its next statement. Other outcomes stop
+that block immediately. Each enclosing `finally` runs once, from the inside
+out, before control reaches its destination.
+
+| Outcome | What happens after successful cleanup |
+| --- | --- |
+| Ordinary value or no value | Execution resumes after the protected statement. |
+| Runtime error or raised exception | The nearest matching handler runs. An unhandled failure reaches the engine. |
+| `break` | Execution resumes after the innermost loop. |
+| `continue` | A counted loop advances, `for-in` takes the next element, and `while` or `repeat` checks its condition. |
+| `exit` | The current routine returns to its caller. At program level, execution ends. |
+
+If cleanup raises another exception, it replaces the pending exception or
+control transfer. A failure during a loop bound or condition stops evaluation
+before the next bound, body or iteration.
+
+`Exit(expression)` evaluates the expression before it sets `Result` and
+leaves the routine. A function called by that expression runs to completion.
+If the expression fails, a handler in the same routine can recover and
+continue with the previous `Result`.
+
+```pascal
+function Inner: Integer;
+begin
+   Print('I');
+   Result := 7;
+end;
+
+function Outer: Integer;
+begin
+   try
+      try
+         Exit(Inner());
+      finally
+         Print('A');
+      end;
+   finally
+      Print('B');
+   end;
+   Print('unreachable');
+end;
+
+PrintLn(Outer());  // IAB7
+```
 
 ### Exit with Finally Block
 
@@ -405,13 +452,8 @@ for i := 1 to 5 do begin
 end;
 ```
 
-### Notes on Exception Handling
-
-- **Finally blocks ALWAYS execute**, even with break/continue/exit
-- This ensures proper resource cleanup
-- The order is: finally block → then control transfer
-- This behavior is consistent with Delphi/Object Pascal
-- Exception handlers can use break/continue if inside loops
+An exception handler inside a loop can use `break` or `continue`. The
+compiler rejects direct transfers out of a `finally` block.
 
 ## Special Cases and Edge Cases
 

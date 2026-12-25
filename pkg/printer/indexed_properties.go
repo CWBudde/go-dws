@@ -1,10 +1,6 @@
 package printer
 
-import (
-	"strings"
-
-	"github.com/cwbudde/go-dws/pkg/ast"
-)
+import "github.com/cwbudde/go-dws/pkg/ast"
 
 func (p *Printer) printIndexExpression(ie *ast.IndexExpression) {
 	indices := []ast.Expression{ie.Index}
@@ -86,9 +82,9 @@ func (p *Printer) printPropertyDecl(pd *ast.PropertyDecl) {
 
 	if pd.HasDescription {
 		p.space()
-		p.write("description \"")
-		p.write(strings.ReplaceAll(pd.Description, "\"", "\"\""))
-		p.write("\"")
+		p.write("description")
+		p.requiredSpace()
+		p.printStringLiteral(pd.Description)
 	}
 
 	if pd.IsReintroduce {

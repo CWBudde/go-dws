@@ -38,7 +38,7 @@ func TestPrintEnumDecl(t *testing.T) {
 					{Name: "Blue"},
 				},
 			},
-			expected: "typeTColor=(Red,Green,Blue)",
+			expected: "type TColor=(Red,Green,Blue)",
 		},
 		{
 			name: "enum with explicit values",
@@ -58,7 +58,7 @@ func TestPrintEnumDecl(t *testing.T) {
 					{Name: "Stopped", Value: intPtr(2)},
 				},
 			},
-			expected: "typeTStatus=(Idle=0,Running=1,Stopped=2)",
+			expected: "type TStatus=(Idle=0,Running=1,Stopped=2)",
 		},
 	}
 
@@ -99,7 +99,7 @@ func TestPrintArrayDecl(t *testing.T) {
 					ElementType: &ast.TypeAnnotation{Name: "Integer"},
 				},
 			},
-			contains: "typeTIntArray=array",
+			contains: "type TIntArray=array of Integer",
 		},
 	}
 
@@ -138,7 +138,7 @@ func TestPrintSetDecl(t *testing.T) {
 				},
 				ElementType: &ast.TypeAnnotation{Name: "Char"},
 			},
-			expected: "typeTCharSet=setofChar",
+			expected: "type TCharSet=set of Char",
 		},
 	}
 
@@ -293,7 +293,7 @@ func TestPrintTypeDeclaration(t *testing.T) {
 				},
 				AliasedType: &ast.TypeAnnotation{Name: "Integer"},
 			},
-			expected: "typeTMyInt=Integer",
+			expected: "type TMyInt=Integer",
 		},
 		{
 			name: "subrange type",
@@ -321,7 +321,7 @@ func TestPrintTypeDeclaration(t *testing.T) {
 					Value: 9,
 				},
 			},
-			expected: "typeTDigit=0..9",
+			expected: "type TDigit=0..9",
 		},
 	}
 
@@ -446,7 +446,7 @@ func TestPrintArrayTypeAnnotation(t *testing.T) {
 			node: &ast.ArrayTypeAnnotation{
 				ElementType: &ast.TypeAnnotation{Name: "Integer"},
 			},
-			expected: "arrayofInteger",
+			expected: "array of Integer",
 		},
 		{
 			name: "static array",
@@ -465,7 +465,7 @@ func TestPrintArrayTypeAnnotation(t *testing.T) {
 				},
 				ElementType: &ast.TypeAnnotation{Name: "String"},
 			},
-			expected: "array[0..9]ofString",
+			expected: "array[0..9]of String",
 		},
 	}
 
@@ -495,7 +495,7 @@ func TestPrintArrayTypeNode(t *testing.T) {
 			node: &ast.ArrayTypeNode{
 				ElementType: &ast.TypeAnnotation{Name: "Float"},
 			},
-			expected: "arrayofFloat",
+			expected: "array of Float",
 		},
 		{
 			name: "indexed array type",
@@ -503,7 +503,7 @@ func TestPrintArrayTypeNode(t *testing.T) {
 				IndexType:   &ast.TypeAnnotation{Name: "TColor"},
 				ElementType: &ast.TypeAnnotation{Name: "String"},
 			},
-			expected: "array[TColor]ofString",
+			expected: "array[TColor]of String",
 		},
 	}
 
@@ -533,7 +533,7 @@ func TestPrintSetTypeNode(t *testing.T) {
 			node: &ast.SetTypeNode{
 				ElementType: &ast.TypeAnnotation{Name: "Byte"},
 			},
-			expected: "setofByte",
+			expected: "set of Byte",
 		},
 	}
 
@@ -563,7 +563,7 @@ func TestPrintClassOfTypeNode(t *testing.T) {
 			node: &ast.ClassOfTypeNode{
 				ClassType: &ast.TypeAnnotation{Name: "TComponent"},
 			},
-			expected: "classofTComponent",
+			expected: "class of TComponent",
 		},
 	}
 
@@ -630,7 +630,7 @@ func TestPrintFunctionPointerTypeNode(t *testing.T) {
 				ReturnType: &ast.TypeAnnotation{Name: "Boolean"},
 				OfObject:   true,
 			},
-			expected: "function:Booleanof object",
+			expected: "function:Boolean of object",
 		},
 	}
 

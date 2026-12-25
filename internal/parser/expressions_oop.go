@@ -111,8 +111,7 @@ func (p *Parser) parseNewExpression() ast.Expression {
 	}
 
 	p.cursor = p.cursor.Advance() // move to identifier
-	typeToken := p.cursor.Current()
-	parts := []string{typeToken.Literal}
+	parts := []string{nextToken.Literal}
 	// Support qualified class names for nested classes: new TOuter.TInner(...)
 	// But stop if the dot would actually start a member access on the constructed instance
 	// (e.g., "new TObj.FField" should be parsed as (new TObj).FField).
@@ -129,14 +128,16 @@ func (p *Parser) parseNewExpression() ast.Expression {
 
 		p.cursor = p.cursor.Advance() // move to '.'
 		p.cursor = p.cursor.Advance() // move to next ident
-		typeToken = p.cursor.Current()
-		parts = append(parts, typeToken.Literal)
+		parts = append(parts, p.cursor.Current().Literal)
 	}
+	// Keep the last token intact for diagnostics and its physical end.
 	typeName := &ast.Identifier{
-		BaseNode: ast.BaseNode{
-			Token: typeToken,
-		},
-		Value: strings.Join(parts, "."),
+		BaseNode: ast.BaseNode{Token: p.cursor.Current()},
+		Value:    strings.Join(parts, "."),
+	}
+	if len(parts) > 1 {
+		start := nextToken.Pos
+		typeName.QualifierPos = &start
 	}
 
 	// Generic instantiation: new TTest<Integer, String>(...)
