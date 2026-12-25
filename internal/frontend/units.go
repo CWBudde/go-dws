@@ -155,30 +155,56 @@ func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) err
 		return nil
 	}
 	available := make(map[string]*semantic.SymbolTable)
-	var pending []func() error
+	sources := templateSources(result.unitOrder)
+	unfinished := make(map[*units.Unit]func() error)
+	var pending []*units.Unit
+	// A specialized body needs the private scope of its template. In a cycle
+	// that scope can belong to a unit whose own implementation still waits.
+	var finish func(unit *units.Unit) error
+	finish = func(unit *units.Unit) error {
+		complete := unfinished[unit]
+		if complete == nil {
+			return nil
+		}
+		delete(unfinished, unit)
+		for _, source := range sources[unit] {
+			if err := finish(source); err != nil {
+				return err
+			}
+		}
+		return complete()
+	}
 	for _, unit := range result.unitOrder {
 		complete, err := prepareUnit(result, analyzer, unit, available, opts)
 		if err != nil {
 			return err
 		}
+		unfinished[unit] = complete
 		// In an implementation cycle the peer interface may be published
 		// later in the order. Acyclic units retain their original check order.
 		if slices.ContainsFunc(unit.Uses, func(dep string) bool {
 			dependency, ok := registry.GetUnit(dep)
 			return ok && !dependency.Implicit && available[ident.Normalize(dep)] == nil
+		}) || slices.ContainsFunc(sources[unit], func(source *units.Unit) bool {
+			return unfinished[source] != nil
 		}) {
-			pending = append(pending, complete)
-		} else if err := complete(); err != nil {
+			pending = append(pending, unit)
+		} else if err := finish(unit); err != nil {
 			return err
 		}
 	}
-	for _, complete := range pending {
-		if err := complete(); err != nil {
+	for _, unit := range pending {
+		if err := finish(unit); err != nil {
 			return err
 		}
 	}
+	return provideProgramUnits(analyzer, result, available)
+}
+
+// provideProgramUnits makes the directly imported interfaces visible to the main program.
+func provideProgramUnits(analyzer *semantic.Analyzer, result *Result, available map[string]*semantic.SymbolTable) error {
 	for _, name := range units.ProgramImports(result.Program) {
-		unit, ok := registry.GetUnit(name.Value)
+		unit, ok := result.UnitRegistry.GetUnit(name.Value)
 		if !ok {
 			return result.unitFailure(fmt.Errorf("unit %q not found in registry", name.Value))
 		}
@@ -336,4 +362,40 @@ func appendUnitCaseHint(diags []Diagnostic, unit *units.Unit, name string, level
 		Rendered: fmt.Sprintf("Hint: %s [line: %d, column: %d, file: %s]", message, pos.Line, pos.Column, name),
 		Line:     pos.Line, Column: pos.Column, sourceFile: &unit.FilePath,
 	})
+}
+
+// templateSources lists the units whose private scope a unit needs to check a
+// specialization that was emitted beside one of its own types.
+func templateSources(order []*units.Unit) map[*units.Unit][]*units.Unit {
+	origins := make(map[ast.Node]*units.Unit)
+	for _, unit := range order {
+		if unit.ImplementationSection == nil {
+			continue
+		}
+		for _, stmt := range unit.ImplementationSection.Statements {
+			anchor, ok := stmt.(*ast.EmptyStatement)
+			if !ok || anchor.GenericCheck == nil {
+				continue
+			}
+			for _, binding := range anchor.GenericCheck.UnitDecls {
+				origins[binding.Decl] = unit
+			}
+			for _, binding := range anchor.GenericCheck.UnitMethods {
+				origins[binding.Method] = unit
+			}
+		}
+	}
+	if len(origins) == 0 {
+		return nil
+	}
+	sources := make(map[*units.Unit][]*units.Unit)
+	for _, unit := range order {
+		ast.Inspect(unit.Declaration, func(node ast.Node) bool {
+			if source := origins[node]; source != nil && source != unit && !slices.Contains(sources[unit], source) {
+				sources[unit] = append(sources[unit], source)
+			}
+			return true
+		})
+	}
+	return sources
 }

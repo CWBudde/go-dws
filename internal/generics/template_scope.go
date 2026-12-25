@@ -101,6 +101,9 @@ func (m *monomorphizer) destination(owner *templateScope, args []ast.TypeExpress
 		key.name = ident.Normalize(ast.MangleGenericName(declName(key.decl), canonical))
 	}
 	key.argumentScopes = string(scopes)
+	if owner.unit != nil && owner != owner.unit.public && target.unit != owner.unit {
+		target = target.implementation()
+	}
 	return target
 }
 
@@ -247,13 +250,19 @@ func (s *templateScope) collect(stmts []ast.Statement) error {
 			continue
 		}
 		key := ident.Normalize(name.Value)
-		earlier, exists := s.templates[key]
-		if !exists && s.unit != nil && s.parent != nil {
-			// Public names cannot be redeclared by the implementation.
-			earlier, exists = s.parent.templates[key]
-		}
-		if exists && !completesForward(earlier, stmt, params) {
+		if earlier, exists := s.templates[key]; exists && !completesForward(earlier, stmt, params) {
 			return &DuplicateError{Message: fmt.Sprintf("Name %q already exists", name.Value), Pos: name.Pos()}
+		}
+		if s.unit != nil && s.parent != nil {
+			// Public names cannot be redeclared by the implementation. That
+			// includes a forward: importers specialize the public template.
+			if public, exists := s.parent.templates[key]; exists {
+				message := fmt.Sprintf("Name %q already exists", name.Value)
+				if completesForward(public, stmt, params) {
+					message = fmt.Sprintf("Generic type %q must be completed in the interface section", name.Value)
+				}
+				return &DuplicateError{Message: message, Pos: name.Pos()}
+			}
 		}
 		if s.templates == nil {
 			s.templates = make(map[string]templateInfo)

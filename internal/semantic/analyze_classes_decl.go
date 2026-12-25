@@ -146,7 +146,26 @@ func (a *Analyzer) validatePartialClassParent(existing *types.ClassType, decl *a
 // declaredParent follows ReadClass: an unknown ancestor is an ordinary
 // error. Keep TObject's members visible while checking the rest of the class.
 func (a *Analyzer) declaredParent(name *ast.Identifier) *types.ClassType {
+	if class := a.ancestorClass(name); class != nil {
+		return class
+	}
 	return a.declaredClass(name.Value, name.Pos())
+}
+
+// boundAncestor returns the type that a unit template's declaration gave to an
+// ancestor name. Its specialization can meet another type of the same name.
+func (a *Analyzer) boundAncestor(name *ast.Identifier) types.Type {
+	if a.semanticInfo == nil {
+		return nil
+	}
+	return types.GetUnderlyingType(a.semanticInfo.GetResolvedType(name))
+}
+
+func (a *Analyzer) ancestorClass(name *ast.Identifier) *types.ClassType {
+	if class, ok := a.boundAncestor(name).(*types.ClassType); ok {
+		return class
+	}
+	return a.getClassType(name.Value)
 }
 
 // declaredClass follows ReadClassName for both ancestors and metaclass targets.
@@ -261,7 +280,7 @@ func (a *Analyzer) initializeClassType(
 		// the parent while predeclaring the shell, so a top-level class always
 		// arrives with classType.Parent already set and never reaches that path.
 		if decl.Parent != nil {
-			a.warnDeprecatedClassUsage(a.getClassType(decl.Parent.Value), decl.Parent.Token.Pos)
+			a.warnDeprecatedClassUsage(a.ancestorClass(decl.Parent), decl.Parent.Token.Pos)
 		}
 
 		// Update parent if specified in a partial declaration.
@@ -274,7 +293,7 @@ func (a *Analyzer) initializeClassType(
 		}
 		if decl.Parent == nil && parentClass == nil && len(decl.Interfaces) > 0 {
 			parentIdent := decl.Interfaces[0]
-			if candidateParent := a.getClassType(parentIdent.Value); candidateParent != nil {
+			if candidateParent := a.ancestorClass(parentIdent); candidateParent != nil {
 				decl.Parent = parentIdent
 				decl.Interfaces = decl.Interfaces[1:]
 				parentClass = candidateParent
@@ -320,7 +339,7 @@ func (a *Analyzer) resolveParentClass(decl *ast.ClassDecl, className string) *ty
 
 	if len(decl.Interfaces) > 0 {
 		parentIdent := decl.Interfaces[0]
-		if parentClass := a.getClassType(parentIdent.Value); parentClass != nil {
+		if parentClass := a.ancestorClass(parentIdent); parentClass != nil {
 			decl.Parent = parentIdent
 			decl.Interfaces = decl.Interfaces[1:]
 			a.warnDeprecatedClassUsage(parentClass, parentIdent.Token.Pos)

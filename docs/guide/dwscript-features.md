@@ -1271,6 +1271,11 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
   implementation stays private. Two units can each have a private
   `TBox<Integer>` with different fields and independent class variables.
   A public generic method can call a private helper in its own unit.
+- Everything a template names itself, including ancestors, interfaces, constants
+  and helpers, comes from its declaring unit. The caller does not need to import
+  those names and cannot replace them. `TBox<TVal>` is one class in every unit,
+  so `is`, `as` and class variables work across units. Complete a generic forward
+  declaration in the section that contains it.
 - The caller must be able to name the type it passes to a template.
   The compiler resolves a constraint such as `T: TBase` in the unit
   that declares the template. With `dwscript.WithTypeCheck(false)`,

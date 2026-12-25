@@ -180,6 +180,9 @@ func (e *Evaluator) VisitEmptyStatement(node *ast.EmptyStatement, ctx *Execution
 				}
 			}
 		}
+		for _, name := range node.GenericCheck.UnitNames {
+			e.bindUnitAncestor(name, ctx)
+		}
 	}
 	return &runtime.NilValue{}
 }

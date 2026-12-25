@@ -2340,6 +2340,17 @@ With type checking disabled, imports now resolve during compilation,
 so a missing unit fails before execution. A mismatch between an import
 and its declared unit name produces `E_UNIT_NAME` at the declaration.
 
+A specialization emitted beside a caller's type now resolves the whole
+declaration in the template's unit: ancestors, interfaces, constants, nested
+types, helpers and inline method bodies. Previously a caller's `TBase` could
+replace the template's ancestor, or the ancestor was unknown. `is` and `as`
+also recognize a class first specialized in another unit's implementation.
+Mutually recursive generic classes receive a forward declaration in units.
+In an implementation cycle, the analyzer completes the template's unit first.
+`TestUnitGenericLexicalScope`, `TestUnitGenericClassIdentity` and
+`TestUnitGenericImplementationCycle` cover these cases. Two units whose
+templates use each other's private types in a cycle still fail type checking.
+
 ## 2026-12-24 — Lexical diagnostics and conditional constants
 
 [PR #484](https://github.com/CWBudde/go-dws/pull/484) covers three phase 7 regressions.

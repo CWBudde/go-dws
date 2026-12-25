@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"fmt"
+	"maps"
 
 	"github.com/cwbudde/go-dws/internal/genericname"
 	"github.com/cwbudde/go-dws/internal/types"
@@ -62,6 +63,25 @@ func NewTypeRegistry() *TypeRegistry {
 		activeImports: make(map[string]bool),
 		kindIndex:     make(map[string][]string),
 	}
+}
+
+// snapshot copies the visible names. Later declarations and imports stay out,
+// except for shared specializations, whose names source code cannot spell.
+func (r *TypeRegistry) snapshot() *TypeRegistry {
+	return &TypeRegistry{
+		types:           r.types.Clone(),
+		activeImports:   maps.Clone(r.activeImports),
+		kindIndex:       make(map[string][]string),
+		specializations: r.specializations,
+	}
+}
+
+// adopt registers a type that was declared in another scope.
+func (r *TypeRegistry) adopt(from *TypeRegistry, name string) {
+	if descriptor, ok := from.types.Get(name); ok {
+		r.types.Set(name, descriptor)
+	}
+	r.kindIndex = make(map[string][]string)
 }
 
 // ============================================================================

@@ -107,6 +107,7 @@ type Analyzer struct {
 	builtinRegistry       *builtins.Registry
 	semanticInfo          *ast.SemanticInfo
 	unitMethodScopes      map[*ast.BlockStatement]unitMethodScope
+	unitDeclScopes        map[ast.Statement]unitMethodScope
 	unitConstraints       map[string]map[ast.GenericConstraint]types.Type
 	unitSymbols           map[string]*SymbolTable
 	availableUnitSymbols  map[string]*SymbolTable

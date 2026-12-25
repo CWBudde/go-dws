@@ -238,11 +238,18 @@ func (a *Analyzer) analyzeInterfacePropertyDecl(prop *ast.PropertyDecl, iface *t
 	iface.Properties[propKey] = propInfo
 }
 
+func (a *Analyzer) ancestorInterface(name *ast.Identifier) *types.InterfaceType {
+	if iface, ok := a.boundAncestor(name).(*types.InterfaceType); ok {
+		return iface
+	}
+	return a.getInterfaceType(name.Value)
+}
+
 // resolveAncestryInterface checks an implemented interface or an interface's
 // parent before any member checks, including when a later parser stop interrupted the body.
 func (a *Analyzer) resolveAncestryInterface(ifaceIdent *ast.Identifier, decl ast.Statement) *types.InterfaceType {
 	ifaceName := ifaceIdent.Value
-	ifaceType := a.getInterfaceType(ifaceName)
+	ifaceType := a.ancestorInterface(ifaceIdent)
 	if ifaceType != nil {
 		if ifaceType.ForwardPos.IsValid() {
 			a.addStructuredError(NewInterfaceError(ifaceIdent.Pos(), fmt.Sprintf(`Interface "%s" isn't defined completely`, ifaceType.Name)))
@@ -275,11 +282,9 @@ func (a *Analyzer) resolveAncestryInterface(ifaceIdent *ast.Identifier, decl ast
 func (a *Analyzer) validateInterfaceImplementation(classType *types.ClassType, decl *ast.ClassDecl) {
 	// For each interface declared on the class
 	for _, ifaceIdent := range decl.Interfaces {
-		ifaceName := ifaceIdent.Value
-
 		// The ancestry name was checked before member analysis. Completion
 		// checks only consume successfully resolved interfaces here.
-		ifaceType := a.getInterfaceType(ifaceName)
+		ifaceType := a.ancestorInterface(ifaceIdent)
 		if ifaceType == nil || ifaceType.ForwardPos.IsValid() || slices.Contains(classType.Interfaces, ifaceType) {
 			continue
 		}
