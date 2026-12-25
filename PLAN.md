@@ -299,9 +299,10 @@ corresponding preservation tests pass.
   explicit parentheses. Group constructed operands by precedence and associativity.
   All three styles preserve the result of `1 not in [0,2]`.
   [#487](https://github.com/CWBudde/go-dws/pull/487)
-- [ ] 7.9 **P1 · R15 · Encode string literals safely.** In `pkg/printer/printer.go`,
-  round-trip `'say "hi"'`, doubled apostrophes, empty strings, Unicode, newlines and
-  `'a'#0'b'`. Reparse to identical values without writing raw NUL into the source.
+- [x] 7.9 **P1 · R15 · Encode string literals safely.**
+  (2026-12-25) — `TestStringLiteralRoundTrip` checks the decoded string,
+  second formatting and runtime output in all three styles. Write mode
+  preserves embedded zero bytes as `#0` and still rejects raw NUL input.
 - [ ] 7.10 **P1 · R16 · Preserve token separators.** In both printer files, ensure compact
   output cannot join keywords, identifiers, literals or adjacent operators. Reparse and run
   `var i := 1; if i = 1 then PrintLn(i);` and require output 1.

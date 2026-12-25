@@ -2238,6 +2238,23 @@ and ambiguous identifier operands in `TestIsComparisonGrouping`. The tests run
 each expression and check the second print. Phase checks and the race suite
 passed. Both fixture runners retained the same failing names.
 
+## 2026-12-25 — String literals in formatted source (PLAN 7.9)
+
+The printer wrapped decoded values in double quotes. For `'say "hi"'`
+this produced invalid source, while `'a'#0'b'` put a raw zero byte into
+preview output. Write mode refused both files. All three printer styles
+now double embedded quotes and use decimal codes for NUL, CR and LF.
+Empty quoted segments keep even a single encoded control a string.
+
+`TestStringLiteralRoundTrip` compares the original and parsed values,
+formatted text on the second pass and the output of the running script.
+CLI checks write the files twice, run them and compare the output byte
+for byte. A raw NUL in the input still leaves the file untouched.
+`TestDeclarationStringLiterals` checks the same escaping in declaration
+values. An external variable's quoted name stays attached to the variable
+declaration, with the semicolon following the name. Direct printer output
+keeps that final semicolon for external variables and routines at EOF.
+
 ## 2026-12-24 — Shared CLI integration binary (PLAN 10.1)
 
 [PR #493](https://github.com/CWBudde/go-dws/pull/493) removes 71 builds across
