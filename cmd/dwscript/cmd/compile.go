@@ -7,12 +7,8 @@ import (
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/bytecode"
-	"github.com/cwbudde/go-dws/internal/errors"
-	"github.com/cwbudde/go-dws/internal/generics"
-	"github.com/cwbudde/go-dws/internal/lexer"
-	"github.com/cwbudde/go-dws/internal/parser"
-	"github.com/cwbudde/go-dws/internal/semantic"
-	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/internal/encoding"
+	"github.com/cwbudde/go-dws/internal/frontend"
 	"github.com/spf13/cobra"
 )
 
@@ -56,101 +52,22 @@ func init() {
 	compileCmd.Flags().BoolVarP(&compileVerbose, "verbose", "v", false, "verbose output")
 }
 
-func compileScript(_ *cobra.Command, args []string) error {
+func compileScript(cmd *cobra.Command, args []string) error {
 	filename := args[0]
-
-	// Read the source file
-	content, err := os.ReadFile(filename)
+	input, err := encoding.DecodeFile(filename)
 	if err != nil {
-		return fmt.Errorf("failed to read file %s: %w", filename, err)
+		return fmt.Errorf("failed to load script %s: %w", filename, err)
 	}
-	input := string(content)
+	if cmd != nil {
+		cmd.SilenceUsage = true
+	}
 
 	if compileVerbose {
 		fmt.Fprintf(os.Stderr, "Compiling %s...\n", filename)
 	}
-
-	// Lexer: tokenize the input
-	l := lexer.New(input)
-
-	// Parser: build the AST
-	p := parser.New(l)
-	program := p.ParseProgram()
-
-	// Check for parser errors
-	if len(p.Errors()) > 0 {
-		compilerErrors := make([]*errors.CompilerError, 0, len(p.Errors()))
-		for _, perr := range p.Errors() {
-			compilerErrors = append(compilerErrors, errors.NewCompilerError(
-				perr.Pos,
-				perr.Message,
-				input,
-				filename,
-			))
-		}
-
-		fmt.Fprint(os.Stderr, errors.FormatErrors(compilerErrors, true))
-		fmt.Fprintln(os.Stderr)
-		return fmt.Errorf("parsing failed with %d error(s)", len(p.Errors()))
-	}
-
-	// Monomorphize generic types into concrete specializations before semantic
-	// analysis and bytecode compilation, mirroring the shared frontend pipeline.
-	if err := generics.Monomorphize(program); err != nil {
-		return err
-	}
-
-	// Extract used units to determine if we need to skip type checking
-	usedUnits := extractUsedUnits(program)
-	hasUnits := len(usedUnits) > 0
-
-	// Handle unit loading for bytecode compilation
-	var compiledProgram *ast.Program
-	var semanticInfo *ast.SemanticInfo
-	if hasUnits {
-		searchPaths := resolveUnitSearchPaths(filename)
-
-		// Build bytecode program with units
-		var unitRegistry interface{} // Not actually used for compilation
-		compiledProgram, unitRegistry, err = buildBytecodeProgram(program, usedUnits, searchPaths, filename, nil)
-		_ = unitRegistry // Avoid unused variable warning
-		if err != nil {
-			return fmt.Errorf("failed to prepare bytecode program: %w", err)
-		}
-	} else {
-		compiledProgram = program
-	}
-
-	// Run semantic analysis if type checking is enabled and no units are used
-	if !skipTypeCheck && !hasUnits {
-		analyzer := semantic.NewAnalyzer()
-		analyzer.SetSource(input, filename)
-
-		if err := analyzer.Analyze(program); err != nil {
-			var compilerErrors []*errors.CompilerError
-			if len(analyzer.StructuredErrors()) > 0 {
-				for _, semErr := range analyzer.StructuredErrors() {
-					compilerErrors = append(compilerErrors, semErr.ToCompilerError(input, filename))
-				}
-			} else {
-				compilerErrors = errors.FromStringErrors(analyzer.Errors(), input, filename)
-			}
-
-			fmt.Fprint(os.Stderr, errors.FormatErrors(compilerErrors, true))
-			fmt.Fprintln(os.Stderr)
-			return fmt.Errorf("semantic analysis failed with %d error(s)", len(analyzer.Errors()))
-		}
-		semanticInfo = analyzer.GetSemanticInfo()
-	} else if compileVerbose && hasUnits {
-		fmt.Fprintf(os.Stderr, "Type checking disabled (program uses units)\n")
-	}
-
-	// Compile to bytecode
-	compiler := bytecode.NewCompiler(filename)
-	compiler.SetSemanticInfo(semanticInfo)
-	chunk, err := compiler.Compile(compiledProgram)
+	chunk, err := compileBytecodeSource(input, filename)
 	if err != nil {
-		return fmt.Errorf("bytecode compilation failed: %w", err)
+		return err
 	}
 
 	if compileVerbose {
@@ -198,4 +115,37 @@ func compileScript(_ *cobra.Command, args []string) error {
 	}
 
 	return nil
+}
+
+func compileBytecodeSource(input, filename string) (*bytecode.Chunk, error) {
+	opts := frontend.Options{
+		Filename:        filename,
+		IncludeDir:      filepath.Dir(filename),
+		UnitSearchPaths: resolveUnitSearchPaths(filename),
+		SkipTypeCheck:   skipTypeCheck,
+	}
+	parsed := frontend.ParseWithOptions(input, opts)
+	if parsed.HasSemanticBlockingDiagnosticsInPhase(frontend.PhaseParsing) {
+		return nil, reportCompileFailure(parsed, input, filename)
+	}
+
+	result := frontend.AnalyzeParsed(parsed, input, opts)
+	// A fatal directive may leave a valid prefix and still allow analysis.
+	// Reject it even when type checking was skipped.
+	if result.HasFatalDiagnostics() || (result.SemanticAttempted && !result.SemanticSuccessful) {
+		return nil, reportCompileFailure(result, input, filename)
+	}
+
+	program, _, err := buildBytecodeProgram(result, opts)
+	if err != nil {
+		return nil, fmt.Errorf("failed to prepare bytecode program: %w", err)
+	}
+
+	compiler := bytecode.NewCompiler(filename)
+	compiler.SetSemanticInfo(result.SemanticInfo)
+	chunk, err := compiler.Compile(program)
+	if err != nil {
+		return nil, fmt.Errorf("bytecode compilation failed: %w", err)
+	}
+	return chunk, nil
 }
