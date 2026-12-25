@@ -165,12 +165,13 @@ Then open http://localhost:8080 in your browser.
 
 ### Go and Node.js integration tests
 
-Run both commands from the repository root with `go`, `node` and `just` on
-your path. These checks exercise the Go interpreter compiled to WebAssembly.
+Run these commands from the repository root with `go`, `node`, `npx` and `just`
+on your path. The first two exercise the Go interpreter compiled to WebAssembly.
 
 ```bash
 just wasm-test-unit
 just wasm-smoke
+just wasm-types
 ```
 
 `wasm-test-unit` runs the Go tests in `pkg/wasm` and `pkg/platform/wasm`
@@ -188,7 +189,11 @@ package imports and startup retries. The npm checks use a temporary
 package. Neither recipe requires `npm install` or replaces the tracked
 `npm/dwscript.wasm` and `npm/wasm_exec.js` files.
 
-The [WASM test job](../../.github/workflows/test-wasm.yaml) runs both
+`wasm-types` checks `npm/typescript/index.d.ts` against
+[`api-types.test.ts`](../../build/wasm/api-types.test.ts). It needs no WASM
+build. `npx` downloads a pinned TypeScript compiler into the npm cache.
+
+The [WASM test job](../../.github/workflows/test-wasm.yaml) runs all three
 recipes on code changes. A failed assertion in any suite fails the job.
 
 ## Troubleshooting

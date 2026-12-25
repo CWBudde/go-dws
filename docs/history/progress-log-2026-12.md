@@ -2426,6 +2426,10 @@ for the Go tests, Node tests and final asset check. The unmodified suite
 returned 0 for each step. The SHA-256 hashes of both checked-in npm
 runtime files matched before and after each run.
 
+Review found that nothing ran `api-types.test.ts`, the only check of the
+npm TypeScript declarations. `just wasm-types` compiles it with a pinned
+TypeScript version, and the job runs that recipe too.
+
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 
 The [unit job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)

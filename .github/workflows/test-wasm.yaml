@@ -31,6 +31,9 @@ jobs:
       - name: Test JavaScript and npm APIs under Node
         run: just wasm-smoke
 
+      - name: Type-check the npm declarations
+        run: just wasm-types
+
       - name: Check that the tracked npm runtime is unchanged
         if: always()
         run: git diff --exit-code HEAD -- npm/dwscript.wasm npm/wasm_exec.js
