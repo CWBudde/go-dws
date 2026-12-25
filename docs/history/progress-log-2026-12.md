@@ -2459,6 +2459,21 @@ finalization. `storage/unit` prints 15, 99, 42 and 16 on two consecutive runs
 through the public API, CLI, IR and generated JavaScript. The CLI and Go
 fixture runners report the same failures as before.
 
+## 2026-12-25 — WebAssembly emitter and Node host (PLAN 3.2)
+
+The [WebAssembly target](../decisions/compiler-backends.md#webassembly-output)
+consumes the structured IR and emits a WasmGC binary. Its Node host shares
+the JavaScript runtime's builtins, output and exception protocol. The CLI
+packages both pieces as `.wasm.js`. The interpreter bridge is unchanged.
+
+Node.js 22 and 24 ran the generated programs. Regression tests cover
+shared writable arguments, global initialization on callback reentry,
+non-reducible loops, integer boundaries, unwinding and an exception with
+an empty message. An early virtual call adapter exhausted the host stack
+before the script could catch its recursion limit. Native `call_ref`
+dispatch now reaches 1,024 calls in that test. Oversized signatures and
+local lists are diagnosed during compilation.
+
 ## 2026-12-25 — JavaScript emitter and unit initialization (PLAN 2.1)
 
 The first Node regression lacked an emitter. Lowering rejected `uses`

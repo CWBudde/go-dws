@@ -76,8 +76,10 @@ which runs the interpreter itself in the browser.
 - [x] 3.1 Decide the target model. (2026-12-24) —
   [decided](docs/decisions/compiler-backends.md#backend-decisions): WasmGC, host access through
   JS imports, modules run with Node.js in tests.
-- [ ] 3.2 Emitter MVP from the structured output of 1.5, emitting WasmGC types; a JS host shim
-  for output and builtins; run in tests with Node.js.
+- [x] 3.2 **Compile structured IR to WasmGC and run it under Node.js.**
+  (2026-12-25) — [Module and host](docs/decisions/compiler-backends.md#webassembly-output)
+  support typed storage, procedures, structured transfers and exception handling.
+  Run `dwscript compile --target wasm script.dws`, then `node script.wasm.js`.
 - [ ] 3.3 Score on the folder list from 2.2 against `.txt` until each folder reaches ≥90 %.
 
 ## 4. LLVM backend
