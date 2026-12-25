@@ -185,7 +185,7 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
   The [control-flow guide](docs/guide/control-flow.md#statement-outcomes) describes
   when the caller resumes and how failures interact with pending transfers.
 - [x] 5.10 **P1 · Preserve class variable writes before a runtime failure.**
-  (2026-12-25) — `TestClassVariableWrites` checks earlier assignments after explicit
+  (2026-12-25, [#518](https://github.com/CWBudde/go-dws/pull/518)) — `TestClassVariableWrites` checks earlier assignments after explicit
   raises and division errors, nested calls, inheritance and shadowed parameters.
 
 ### Bounds and data representation
