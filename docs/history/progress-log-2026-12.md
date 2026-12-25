@@ -2568,6 +2568,29 @@ runner and needed manual cleanup. The four array execution cases skipped
 for missing expected output. Both findings are tracked separately.
 The full race suite passed and fixture failure lists stayed unchanged.
 
+## 2026-12-25 — Comparing Go and CLI behavior (PLAN 10.8)
+
+`TestOperationEquivalence` runs the [shared cases](../../internal/testutil/equivalence/cases.go)
+through both the Go API and CLI. They cover global and method calls,
+direct and boxed storage, script and unit bindings, raw and escaped NUL,
+partial output and filesystem writes before success and failure.
+Each API program runs twice. Each CLI case has two compile-only probes
+and two ordinary runs in separate processes. Seeding the file before
+every operation exposes unintended writes during compilation and
+missed writes on a second run.
+
+The CLI uses `Syntax Error` for both frontend phases. Comparing checked
+and unchecked compilation distinguishes them for these cases. Go reports
+the stage explicitly. Runtime errors use different prefixes, so the tests
+check each spelling with the same message and position. The
+[guide](../guide/error-messages.md#comparing-go-api-and-cli-results)
+records flag, capture and host differences.
+
+All 13 cases passed on both paths. A temporary Go overlay deliberately
+changed five expectations covering output, phase, success and file
+contents. Both paths rejected all five. PLAN 1.4 tracks reuse by
+the backend runner, separately from upstream compatibility scores.
+
 ## 2026-12-24 — Interpreter fixture identities (PLAN 10.2)
 
 [PR #494](https://github.com/CWBudde/go-dws/pull/494) records passing source
