@@ -198,10 +198,10 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
   offset or offset 1 return 2. Passing that index to `Copy` must return `b`. Check repeated
   matches, no match and supplementary characters against the
   [string model](docs/decisions/string-encoding.md).
-- [ ] 5.9 **P2 · R25 · Preserve JSON number types.** In `internal/jsonvalue/parse.go`, propagate
-  conversion failures for out-of-range numbers through the public JSON error path. Parsing
-  `[1e400]` must never produce `["1e400"]`. Cover finite exponents, both int64 boundaries,
-  negative overflow and an explicitly quoted number that must stay a string.
+- [x] 5.9 **P2 · R25 · Preserve JSON number types.**
+  (2026-12-25) — `TestJSONNumberRange` covers the parser and public engine.
+  Out-of-range exponents raise a JSON parse error even in nested arrays and objects.
+  Exact integers, finite floats and quoted numbers retain their types.
 
 Run `go test -count=1 ./internal/interp/... ./internal/builtins ./internal/jsonvalue ./pkg/dwscript`.
 
