@@ -81,6 +81,29 @@ and `value.PopCount`.
 
 ## String Functions
 
+### Substring bounds
+
+String positions count Unicode code points starting at one. `SubStr`,
+`MidStr` and the string form of `Copy` take a start and an optional count.
+An omitted count copies to the end. An invalid start or a nonpositive
+count gives an empty string. `CharAt` selects one character.
+
+`SubString` takes an exclusive end position. It raises a start below one
+to one and returns an empty string if the end is at or before that start.
+`LeftStr` and `RightStr` take a count from the corresponding edge.
+`Trim(s, left, right)`, `TrimLeft(s, n)`, `TrimRight(s, n)`,
+`StrDeleteLeft` and `StrDeleteRight` remove characters from the edges.
+`Delete(s, index, count)` changes the string in place.
+All these functions stop at the string boundary even for a count as
+large as `High(Integer)`.
+
+```pascal
+var s := 'aé🌍z';
+PrintLn(SubStr(s, 2, High(Integer)));  // é🌍z
+PrintLn(SubString(s, 2, 4));           // é🌍
+PrintLn(RightStr(s, 2));               // 🌍z
+```
+
 ### StrArrayPack
 
 `StrArrayPack(values)` removes empty strings from a dynamic String array in place
