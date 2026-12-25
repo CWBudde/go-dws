@@ -2602,6 +2602,26 @@ probe calls per execution. An extended run checked 3,932,160 paths on
 12,288 generated graphs. Flat lists of 20,000 exit guards, shared hits
 and case arms stayed shallow after moving large arms below the branch.
 
+## 2026-12-25 — Exported unit variables in the evaluator (PLAN 5.12)
+
+The evaluator used to place the exports of every imported unit in one program
+environment. Two units declaring `Value` could overwrite one another. Each run
+now creates a public environment for each unit. A unit's implementation can
+access it, while callers see only its exported names. The last matching import
+wins for a bare name. Local declarations take precedence.
+
+The analyzer records the declaring unit for writable members and callbacks.
+Indexed access treats a qualified variable as a value instead of probing the
+unit for object properties. Evaluator reads, assignments and references use
+the same live slot. A private dependency named JSON leaves the built-in
+namespace available to the importer.
+
+`TestEngine_UnitExportedStorage` and its companion tests exercise aliases,
+shadowing, indexed access, callbacks, dependencies, initialization and
+finalization. `storage/unit` prints 15, 99, 42 and 16 on two consecutive runs
+through the public API, CLI, IR and generated JavaScript. The CLI and Go
+fixture runners report the same failures as before.
+
 ## 2026-12-25 — JavaScript emitter and unit initialization (PLAN 2.1)
 
 The first Node regression lacked an emitter. Lowering rejected `uses`

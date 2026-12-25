@@ -42,7 +42,7 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 
 	// Function pointer calls: lambdas, function pointers, method pointers
 	if funcIdent, ok := node.Function.(*ast.Identifier); ok {
-		if valRaw, exists := ctx.Env().Get(funcIdent.Value); exists {
+		if valRaw, exists := e.identifierSlot(funcIdent, ctx).get(); exists {
 			val := valRaw.(Value)
 			switch val.(type) {
 			case ReferenceAccessor, LazyEvaluator:
@@ -53,56 +53,8 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 					return val
 				}
 			}
-			if runtime.KindOf(val) == runtime.KindFunctionPointer || runtime.KindOf(val) == runtime.KindLambda || runtime.KindOf(val) == runtime.KindMethodPointer {
-				funcPtr, ok := val.(FunctionPointerCallable)
-				if !ok {
-					// Fallback for non-standard function pointer types
-					fallbackArgs := make([]Value, len(node.Arguments))
-					for i, arg := range node.Arguments {
-						fallbackArgs[i] = e.Eval(arg, ctx)
-						if isError(fallbackArgs[i]) {
-							return fallbackArgs[i]
-						}
-					}
-					return e.executeFunctionPointerDirect(val, fallbackArgs, node, ctx)
-				}
-
-				// Get function declaration for parameter metadata
-				funcDecl, _ := funcPtr.GetFunctionDecl().(*ast.FunctionDecl)
-
-				// Prepare arguments with proper wrapping
-				args := make([]Value, len(node.Arguments))
-				for idx, arg := range node.Arguments {
-					// Extract parameter flags
-					isLazy := false
-					isByRef := false
-					if funcDecl != nil && idx < len(funcDecl.Parameters) {
-						isLazy = funcDecl.Parameters[idx].IsLazy
-						isByRef = funcDecl.Parameters[idx].ByRef
-					}
-
-					if isLazy {
-						// Wrap lazy parameters in thunk
-						args[idx] = e.wrapLazyArg(arg, ctx, func(expr ast.Expression) Value {
-							return e.Eval(expr, ctx)
-						})
-					} else if isByRef {
-						ref, err := e.prepareByRefArgument(arg, ctx)
-						if err != nil {
-							return e.newError(arg, "%s", err.Error())
-						}
-						args[idx] = ref
-					} else {
-						// Regular parameters: evaluate immediately
-						argVal := e.Eval(arg, ctx)
-						if isError(argVal) {
-							return argVal
-						}
-						args[idx] = argVal
-					}
-				}
-
-				return e.executeFunctionPointerDirect(val, args, node, ctx)
+			if isCallablePointerValue(val) {
+				return e.callStoredPointer(val, node.Arguments, node, ctx)
 			}
 		}
 	}
@@ -455,6 +407,42 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 	return e.newError(node, "undefined function: %s", funcName.Value)
 }
 
+// callStoredPointer applies the same argument semantics to callbacks stored
+// in local variables and in qualified unit exports.
+func (e *Evaluator) callStoredPointer(val Value, arguments []ast.Expression, node ast.Node, ctx *ExecutionContext) Value {
+	var decl *ast.FunctionDecl
+	if pointer, ok := val.(FunctionPointerCallable); ok {
+		if fn, ok := pointer.GetFunctionDecl().(*ast.FunctionDecl); ok {
+			decl = fn
+		}
+	}
+	args := make([]Value, len(arguments))
+	for i, arg := range arguments {
+		var param *ast.Parameter
+		if decl != nil && i < len(decl.Parameters) {
+			param = decl.Parameters[i]
+		}
+		switch {
+		case param != nil && param.IsLazy:
+			args[i] = e.wrapLazyArg(arg, ctx, func(expr ast.Expression) Value {
+				return e.Eval(expr, ctx)
+			})
+		case param != nil && param.ByRef:
+			ref, err := e.prepareByRefArgument(arg, ctx)
+			if err != nil {
+				return e.newError(arg, "%s", err.Error())
+			}
+			args[i] = ref
+		default:
+			args[i] = e.Eval(arg, ctx)
+			if isError(args[i]) || ctx.Exception() != nil {
+				return args[i]
+			}
+		}
+	}
+	return e.executeFunctionPointerDirect(val, args, node, ctx)
+}
+
 // isCallablePointerValue reports whether v is a function pointer, method
 // pointer, or lambda that can be invoked via executeFunctionPointerDirect.
 func isCallablePointerValue(v Value) bool {
@@ -559,34 +547,8 @@ func (e *Evaluator) prepareByRefArgument(arg ast.Expression, ctx *ExecutionConte
 		}
 		return newAssignedReference(address.String(), pointer, nil), nil
 	}
-	if argIdent, ok := arg.(*ast.Identifier); ok {
-		varName := argIdent.Value
-		capturedEnv := ctx.Env()
-
-		if val, exists := capturedEnv.Get(varName); exists {
-			if refVal, isRef := val.(ReferenceAccessor); isRef {
-				return refVal.(Value), nil
-			}
-		}
-
-		var getter runtime.GetterCallback = func() (runtime.Value, error) {
-			val, found := capturedEnv.Get(varName)
-			if !found {
-				return nil, fmt.Errorf("variable %s not found", varName)
-			}
-			if runtimeVal, ok := val.(runtime.Value); ok {
-				return runtimeVal, nil
-			}
-			return nil, fmt.Errorf("environment value is not a runtime.Value")
-		}
-		var setter runtime.SetterCallback = func(val runtime.Value) error {
-			if err := capturedEnv.Set(varName, val); err != nil {
-				return fmt.Errorf("failed to set variable %s: %w", varName, err)
-			}
-			return nil
-		}
-
-		return runtime.NewReferenceValue(varName, getter, setter), nil
+	if slot, ok := e.variableSlot(arg, ctx); ok {
+		return slot.reference()
 	}
 
 	// Array element by reference: bind to (array, index) so later resizes of
@@ -780,7 +742,7 @@ func (e *Evaluator) prepareMemberFieldReference(memberExpr *ast.MemberAccessExpr
 	if !ok || memberExpr.Member == nil {
 		return nil, false, nil
 	}
-	baseRaw, exists := ctx.Env().Get(baseIdent.Value)
+	baseRaw, exists := e.identifierSlot(baseIdent, ctx).get()
 	if !exists {
 		return nil, false, nil
 	}
@@ -901,7 +863,7 @@ func (e *Evaluator) wrapLazyArg(arg ast.Expression, ctx *ExecutionContext, eval 
 	capturedArg := arg
 	evaluate := func(contextual bool) runtime.Value {
 		if identArg, ok := capturedArg.(*ast.Identifier); ok {
-			if valRaw, ok := ctx.Env().Get(identArg.Value); ok {
+			if valRaw, ok := e.identifierSlot(identArg, ctx).get(); ok {
 				if lazyVal, ok := valRaw.(LazyEvaluator); ok {
 					if contextual {
 						return forceLazyArgument(lazyVal, ctx)

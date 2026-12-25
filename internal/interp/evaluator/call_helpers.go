@@ -192,6 +192,9 @@ func (e *Evaluator) executeQualifiedFunctionCall(unitName string, member *ast.Id
 			return e.evalTypeCast(class.Name, argsExpr[0], ctx)
 		}
 	}
+	if val, found := e.qualifiedSlot(unitName, member, ctx).get(); found && isCallablePointerValue(val) {
+		return e.callStoredPointer(val, argsExpr, node, ctx)
+	}
 	overloads := e.visibleFunctions(unitName, member)
 	if len(overloads) == 0 {
 		return e.newError(node, "function '%s' not found in unit '%s'", member.Value, unitName)

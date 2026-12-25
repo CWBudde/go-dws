@@ -19,6 +19,14 @@ func (e *Evaluator) isJSONNamespaceObject(obj ast.Expression, ctx *ExecutionCont
 	if !ok || !ident.Equal(identObj.Value, "JSON") {
 		return false
 	}
+	// A privately loaded dependency named JSON need not be visible here.
+	if info := e.SemanticInfo(); info != nil {
+		if info.UnitReceiver(obj) != "" {
+			return false
+		}
+	} else if e.unitReceiver(obj, ctx) != "" {
+		return false
+	}
 	_, exists := ctx.Env().Get(identObj.Value)
 	return !exists
 }
