@@ -16,6 +16,9 @@ func (r *Runtime) NewException(class any, message Text) *Exception {
 		}
 		e.Type = ID(x)
 		e.Class = r.Types[e.Type].Name
+	case nil:
+		r.Fail("ClassType is nil")
+		return nil
 	default:
 		r.Fail("Invalid exception class")
 		return nil
