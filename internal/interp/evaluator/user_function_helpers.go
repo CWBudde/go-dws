@@ -394,11 +394,9 @@ func (e *Evaluator) ExecuteUserFunction(
 		return nil, fmt.Errorf("function '%s' has no body", fn.Name.Value)
 	}
 
+	var bodyResult Value
 	if fn.Body != nil {
-		// Execute function body through the evaluator.
-		// This now stays on evaluator-owned execution paths instead of unconditionally
-		// round-tripping through interpreter EvalNode dispatch.
-		bodyResult := e.Eval(fn.Body, funcCtx)
+		bodyResult = e.Eval(fn.Body, funcCtx)
 
 		// A runtime error raised in the body becomes a catchable script exception,
 		// with the routine name spliced into the message ("<msg> in <routine> [line: ...]").
@@ -407,15 +405,8 @@ func (e *Evaluator) ExecuteUserFunction(
 		}
 	}
 
-	// If exception was raised, propagate it to caller's context
-	if funcCtx.Exception() != nil {
-		ctx.SetException(funcCtx.Exception())
-		return &runtime.NilValue{}, nil
-	}
-
-	// If exit was called, clear the signal (don't propagate to caller)
-	if funcCtx.ControlFlow().IsExit() {
-		funcCtx.ControlFlow().Clear()
+	if failure := finishRoutine(bodyResult, funcCtx, ctx); failure != nil {
+		return failure, nil
 	}
 
 	// Ensure var (ByRef) parameters are written back to the caller even when the

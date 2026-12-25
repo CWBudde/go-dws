@@ -82,14 +82,8 @@ func (e *Evaluator) callRecordMethod(
 		// class-method "in <routine>" suffix), but carry the same call trace.
 		e.raiseErrorValueAsException(result, "", ctx)
 	}
-	if ctx.Exception() != nil {
-		return e.nilValue()
-	}
-
-	// Exit only leaves the record method body. Clear it before returning to the caller,
-	// matching user-function and lambda call handling.
-	if ctx.ControlFlow().IsExit() {
-		ctx.ControlFlow().Clear()
+	if failure := finishRoutine(result, ctx, ctx); failure != nil {
+		return failure
 	}
 
 	// 7. Extract Result variable (if method has return type)
@@ -159,18 +153,17 @@ func (e *Evaluator) executeRecordStaticMethod(recordType *RecordTypeValue, metho
 	}
 
 	result := e.Eval(method.Body, ctx)
-	if isError(result) {
-		return result
-	}
 
-	for name := range recordType.ClassVars {
-		if val, ok := ctx.Env().Get(name); ok {
-			recordType.ClassVars[name] = val
+	if !isError(result) {
+		for name := range recordType.ClassVars {
+			if val, ok := ctx.Env().Get(name); ok {
+				recordType.ClassVars[name] = val
+			}
 		}
 	}
 
-	if ctx.ControlFlow().IsExit() {
-		ctx.ControlFlow().Clear()
+	if failure := finishRoutine(result, ctx, ctx); failure != nil {
+		return failure
 	}
 
 	if method.ReturnType != nil {

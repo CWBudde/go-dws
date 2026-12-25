@@ -1827,6 +1827,29 @@ The phase 7 package checks, full race suite, build, vet, format, tidy and change
 lint passed. The fixture gate passed and the CLI report matched the baseline byte
 for byte. The printer still needs the preservation work tracked in 7.7–7.11.
 
+## 2026-12-25 — Statement outcomes and nested cleanup (PLAN 5.6)
+
+`TestStatementOutcomes` runs normal completion, returned errors, explicit
+raises, `break`, `continue` and `Exit(Inner())` through two cleanup blocks
+in ascending and descending counted loops, `for-in`, `while` and `repeat`.
+Each cleanup must run once in order. All five exit cases previously ran the
+next iteration and returned 0. They now finish the nested call, run cleanup
+and return 7 to the caller.
+
+Mutation counters exposed extra work after a failed loop bound, collection,
+selector or condition. A failed exit argument could also overwrite `Result`
+or leave the handler with an exit pending. The evaluator checks failure before
+consuming control flow and waits for a successful argument before committing
+an exit. A failing argument to `raise` preserves its original exception.
+Helper and class property calls consume their own exits. The public
+engine still converts unhandled failures to Go errors.
+A destructor run by an automatic release now finishes even if the scope is
+leaving through `Exit` or `break`, and its own `Exit` no longer ends the caller.
+
+The unused duplicate parameterless-call path was removed. The phase tests,
+race suite and changed-code lint passed. Both fixture runners
+retained all category totals and failing names.
+
 ## 2026-12-24 — Critical runtime fixes
 
 Five public engine regression tests in `pkg/dwscript` cover the phase 5 review cases.
