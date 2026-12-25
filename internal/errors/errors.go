@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/cwbudde/go-dws/internal/genericname"
 	"github.com/cwbudde/go-dws/internal/lexer"
 )
 
@@ -408,6 +409,7 @@ func FormatExpectedArgumentCountError(functionName string, expectedCount, gotCou
 // SimplifyTypeName removes parent class information from type names for error messages
 // Converts "ClassName(ParentClass)" to "ClassName" and "array of ClassName(Parent)" to "array of ClassName"
 func SimplifyTypeName(typeName string) string {
+	typeName = genericname.Display(typeName)
 	if typeName == "Void" {
 		return "void"
 	}

@@ -10,18 +10,7 @@ import (
 // bindRecordMetaMembers makes bare class members share the canonical storage.
 func (e *Evaluator) bindRecordMetaMembers(record *runtime.RecordTypeValue, ctx *ExecutionContext, scope *bindingScope) {
 	scope.defineExposed(ctx, "__CurrentRecord__", record)
-	for name := range record.ClassVars {
-		key := name
-		scope.defineExposed(ctx, key, runtime.NewReferenceValue(key, func() (runtime.Value, error) {
-			return record.ClassVars[key], nil
-		}, func(value runtime.Value) error {
-			record.ClassVars[key] = value
-			if record.Metadata != nil {
-				record.Metadata.ClassVars[key] = value
-			}
-			return nil
-		}))
-	}
+	ctx.Env().BindClassVars(record.ClassVars, record.Metadata)
 	for name, value := range record.Constants {
 		scope.defineExposed(ctx, name, value)
 	}

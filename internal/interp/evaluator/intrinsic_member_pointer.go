@@ -1,6 +1,7 @@
 package evaluator
 
 import (
+	"github.com/cwbudde/go-dws/internal/genericname"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -13,6 +14,12 @@ const (
 	intrinsicClassName = "ClassName"
 	intrinsicClassType = "ClassType"
 )
+
+// Keep internal type identities for dispatch and expose only the source
+// name through TObject.ClassName.
+func classNameValue(name string) *runtime.StringValue {
+	return &runtime.StringValue{Value: genericname.Display(name)}
+}
 
 // isIntrinsicClassMemberName reports whether name is one of TObject's intrinsic
 // parameterless members that may be captured as a pointer.
@@ -120,7 +127,7 @@ func (e *Evaluator) invokeIntrinsicClassMember(ptr *runtime.FunctionPointerValue
 
 	if classMeta, ok := ptr.SelfObject.(ClassMetaValue); ok {
 		if ident.Equal(ptr.IntrinsicMember, intrinsicClassName) {
-			return &runtime.StringValue{Value: classMeta.GetClassName()}
+			return classNameValue(classMeta.GetClassName())
 		}
 		// A class reference is its own ClassType.
 		return ptr.SelfObject
@@ -128,7 +135,7 @@ func (e *Evaluator) invokeIntrinsicClassMember(ptr *runtime.FunctionPointerValue
 
 	if objVal, ok := ptr.SelfObject.(ObjectValue); ok {
 		if ident.Equal(ptr.IntrinsicMember, intrinsicClassName) {
-			return &runtime.StringValue{Value: objVal.ClassName()}
+			return classNameValue(objVal.ClassName())
 		}
 		classVal, err := e.typeSystem.CreateClassValue(objVal.ClassName())
 		if err != nil {

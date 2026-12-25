@@ -43,7 +43,7 @@ func Concat(ctx Context, args []Value) Value {
 
 // Pos implements the Pos() built-in function.
 // It finds the position of a substring within a string.
-// Pos(substr, str [, offset]) - returns 1-based position (0 if not found)
+// Pos(substr, str [, offset]) returns a 1-based Unicode code point position, or 0 if not found.
 func Pos(ctx Context, args []Value) Value {
 	if len(args) != 2 && len(args) != 3 {
 		return ctx.NewError("Pos() expects 2 or 3 arguments, got %d", len(args))
@@ -84,15 +84,13 @@ func Pos(ctx Context, args []Value) Value {
 		return &runtime.IntegerValue{Value: 1}
 	}
 
-	// Find the substring
 	index := strings.Index(str, substr)
-
-	// Convert to 1-based index (or 0 if not found)
 	if index == -1 {
 		return &runtime.IntegerValue{Value: 0}
 	}
 
-	return &runtime.IntegerValue{Value: int64(index + 1)}
+	// strings.Index returns a byte offset. Count the code points before the match.
+	return &runtime.IntegerValue{Value: int64(runeLength(str[:index]) + 1)}
 }
 
 // UpperCase implements the UpperCase() built-in function.
