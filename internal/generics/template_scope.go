@@ -76,8 +76,36 @@ func (s *templateScope) destination(owner *templateScope, args []ast.TypeExpress
 	return owner
 }
 
+// A type section shares its enclosing scope. So does a group the parser made
+// for hoisted declarations. The body of a repeat, except or else clause also
+// takes its first token, so a leading "type" alone does not mark a section.
 func sharedScope(block *ast.BlockStatement) bool {
-	return block.SharesEnclosingScope || block.Token.Type == token.TYPE
+	if block.SharesEnclosingScope || block.Token.Type != token.TYPE {
+		return block.SharesEnclosingScope
+	}
+	for _, stmt := range block.Statements {
+		if _, helper := stmt.(*ast.HelperDecl); !helper && declIdentifier(stmt) == nil {
+			return false
+		}
+	}
+	return true
+}
+
+// completesForward reports whether decl is the full definition of the class or
+// interface that forward announced. It then replaces the forward template.
+func completesForward(forward templateInfo, decl ast.Statement, params []string) bool {
+	if len(forward.params) != len(params) {
+		return false
+	}
+	switch f := forward.decl.(type) {
+	case *ast.ClassDecl:
+		d, ok := decl.(*ast.ClassDecl)
+		return ok && f.IsForward && !d.IsForward
+	case *ast.InterfaceDecl:
+		d, ok := decl.(*ast.InterfaceDecl)
+		return ok && f.IsForward && !d.IsForward
+	}
+	return false
 }
 
 // Collect before rewriting, including routines and unused method bodies.
@@ -142,7 +170,7 @@ func (s *templateScope) collect(stmts []ast.Statement) error {
 			continue
 		}
 		key := ident.Normalize(name.Value)
-		if _, exists := s.templates[key]; exists {
+		if earlier, exists := s.templates[key]; exists && !completesForward(earlier, stmt, params) {
 			return &DuplicateError{Message: fmt.Sprintf("Name %q already exists", name.Value), Pos: name.Pos()}
 		}
 		if s.templates == nil {

@@ -1021,6 +1021,8 @@ failed property reads, right-hand sides, and compound operations skip the write.
   type checking disabled. You can use both `TBox<Integer>` and
   `TBox<String>` from one declaration. Separate `begin … end` blocks can
   each define a local `TBox<T>` with different fields.
+  A forward declaration such as `TBox<T> = class;` or `IBox<T> = interface;`
+  can be completed once, with the same number of type parameters.
 - A template resolves other templates where it was declared. For example,
   if `TOuter<T>` has a field of type `TBox<T>`, declaring a different
   `TBox<T>` inside a procedure leaves that field unchanged. You can still
