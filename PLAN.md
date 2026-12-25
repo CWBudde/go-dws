@@ -374,7 +374,7 @@ tracks generated WebAssembly separately.
   a successful retry and reuse. `checkRunFailures` checks early exits
   and startup errors from the Go runtime.
 - [x] 9.5 **P2 · Align JavaScript errors and TypeScript declarations.**
-  (2026-12-25) — `TestWASMErrorContract` and `smoke-errors.mjs`
+  (2026-12-25, [#536](https://github.com/CWBudde/go-dws/pull/536)) — `TestWASMErrorContract` and `smoke-errors.mjs`
   check error identity, positions, partial output and listener exceptions.
   `api-types.test.ts` checks narrowing for synchronous methods.
 - [ ] 9.6 **P2 · Verify input callbacks end to end.** Trace registration through
