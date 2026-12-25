@@ -120,7 +120,7 @@ findings appear as R1–R27. Later findings are identified by topic.
 | [6](#6-types-units-and-generics) | Sound calls, unit contracts and bounded specialization | Completed 2026-12-25 |
 | [7](#7-source-integrity-and-compilation) | Safe formatting and consistent diagnostics | Completed 2026-12-25 |
 | [8](#8-go-embedding-and-host-services) | Isolated executions, typed FFI and reliable host I/O | Completed 2026-12-25 |
-| [9](#9-wasm-interpreter-and-npm) | Instance ownership and JavaScript contracts | Independent of backend 3, coordinate with 8 |
+| [9](#9-wasm-interpreter-and-npm) | Instance ownership and JavaScript contracts | Completed 2026-12-25 |
 | [10](#10-regression-tests-and-ci) | Faster tests and stronger regression detection | Start 10.1 now, add checks alongside each fix |
 
 **Priorities.** P0 covers crashes, unbounded work, silent corruption and broken isolation.

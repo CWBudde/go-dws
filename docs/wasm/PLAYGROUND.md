@@ -232,7 +232,7 @@ The playground is automatically deployed to GitHub Pages via GitHub Actions:
 
 **Process**:
 1. Checkout code
-2. Set up Go 1.21+
+2. Set up Go 1.24
 3. Install `just` command runner
 4. Build WASM module (`just wasm`)
 5. Copy playground files to `_site/`
