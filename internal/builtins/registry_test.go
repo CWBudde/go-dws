@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -48,6 +49,9 @@ func (m *mockContext) CurrentUnit() string { return "" }
 func (m *mockContext) FS() platform.FileSystem {
 	return m.fs
 }
+
+func (m *mockContext) Now() time.Time      { return time.Now() }
+func (m *mockContext) Sleep(time.Duration) {}
 
 func (m *mockContext) RandSource() *runtime.XorShift {
 	return m.rng

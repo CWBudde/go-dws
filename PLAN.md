@@ -390,11 +390,11 @@ Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./p
   `Eval` report the first cause even if the script handles the exception.
   [Failed writes](docs/guide/ffi.md#failed-writes)
   · [#513](https://github.com/CWBudde/go-dws/pull/513)
-- [ ] 8.10 **P2 · R26, R27 · Use the installed clock and sleeper.** Route time reads in
-  `internal/builtins/datetime_core.go` and delays in `globalvars_funcs.go` through the execution
-  platform. With a fixed mid-1970 instant, require YearOf(Now) to yield 1970. Record requested
-  positive delays without waiting and check zero and negative delays. Verify local and UTC
-  conversions, existing fixture clock overrides and native defaults.
+- [x] 8.10 **P2 · R26, R27 · Use the installed clock and sleeper.** Date and time
+  built-ins read the platform clock. `Sleep` forwards positive delays, ignores
+  nonpositive delays and reports a script error for unrepresentable durations.
+  [Host clocks and delays](docs/guide/date-time.md#host-clocks-and-delays)
+  · [#514](https://github.com/CWBudde/go-dws/pull/514)
 - [ ] 8.11 **P3 · Resolve WithTrace behavior.** Trace the option from `pkg/dwscript/options.go`
   through Run and Eval. Specify its supported modes, destination and separation from program
   output. Test enabled and disabled behavior. If tracing remains unsupported, document and

@@ -29,7 +29,7 @@ func dateTimeArgOrNow(ctx Context, args []Value, fn string) (float64, Value) {
 		return 0, errVal
 	}
 	if dt == 0 {
-		dt = nowDateTime()
+		dt = nowDateTime(ctx)
 	}
 	return dt, nil
 }
@@ -99,7 +99,7 @@ func Now(ctx Context, args []Value) Value {
 	if len(args) != 0 {
 		return ctx.NewError("Now() expects 0 arguments, got %d", len(args))
 	}
-	return floatResult(nowDateTime())
+	return floatResult(nowDateTime(ctx))
 }
 
 // Date implements the Date() built-in function.
@@ -108,7 +108,7 @@ func Date(ctx Context, args []Value) Value {
 	if len(args) != 0 {
 		return ctx.NewError("Date() expects 0 arguments, got %d", len(args))
 	}
-	return floatResult(math.Trunc(nowDateTime()))
+	return floatResult(math.Trunc(nowDateTime(ctx)))
 }
 
 // Time implements the Time() built-in function.
@@ -117,7 +117,7 @@ func Time(ctx Context, args []Value) Value {
 	if len(args) != 0 {
 		return ctx.NewError("Time() expects 0 arguments, got %d", len(args))
 	}
-	now := nowDateTime()
+	now := nowDateTime(ctx)
 	return floatResult(now - math.Trunc(now))
 }
 
@@ -127,7 +127,7 @@ func UTCDateTime(ctx Context, args []Value) Value {
 	if len(args) != 0 {
 		return ctx.NewError("UTCDateTime() expects 0 arguments, got %d", len(args))
 	}
-	return floatResult(utcNowDateTime())
+	return floatResult(utcNowDateTime(ctx))
 }
 
 // LocalDateTimeToUTCDateTime implements the LocalDateTimeToUTCDateTime()

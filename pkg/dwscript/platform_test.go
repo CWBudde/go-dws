@@ -3,6 +3,10 @@ package dwscript
 import (
 	"bytes"
 	"errors"
+	"fmt"
+	"math"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -52,6 +56,141 @@ func (p *memPlatform) Console() platform.Console {
 }
 func (p *memPlatform) Now() time.Time      { return time.Unix(0, 0) }
 func (p *memPlatform) Sleep(time.Duration) {}
+
+type clockPlatform struct {
+	*memPlatform
+	instant time.Time
+	delays  []time.Duration
+	reads   int
+}
+
+func (p *clockPlatform) Now() time.Time {
+	p.reads++
+	return p.instant
+}
+
+func (p *clockPlatform) Sleep(delay time.Duration) {
+	p.delays = append(p.delays, delay)
+}
+
+func TestWithPlatform_ClockAndSleep(t *testing.T) {
+	// Return a non-UTC location so accidentally using its civil fields is visible.
+	utc := time.Date(1970, time.June, 30, 23, 47, 56, 123000000, time.UTC)
+	local := utc.Local()
+	clock := &clockPlatform{
+		memPlatform: &memPlatform{fs: newMemFS()},
+		instant:     utc.In(time.FixedZone("platform", 5*3600+45*60)),
+	}
+	engine, err := New(WithPlatform(clock), WithOutput(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name, source, want string
+	}{
+		{"local", `
+			PrintLn(YearOf(Now));
+			PrintLn(YearOf(0));
+			PrintLn(FormatDateTime('yyyy-mm-dd hh:nn:ss.zzz', Now));
+			PrintLn(DateToStr(Date));
+			PrintLn(TimeToStr(Time));
+		`, "1970\n1970\n" + local.Format("2006-01-02 15:04:05.000\n2006-01-02\n15:04:05\n")},
+		{"UTC", `
+			PrintLn(FormatDateTime('yyyy-mm-dd hh:nn:ss.zzz', UTCDateTime));
+			PrintLn(DateTimeToStr(LocalDateTimeToUTCDateTime(Now)));
+			PrintLn(DateTimeToStr(UTCDateTimeToLocalDateTime(UTCDateTime)));
+			PrintLn(UnixTime);
+			PrintLn(UnixTimeMSec);
+		`, fmt.Sprintf("1970-06-30 23:47:56.123\n1970-06-30 23:47:56\n%s\n%d\n%d\n",
+			local.Format(time.DateTime), utc.Unix(), utc.UnixMilli())},
+		{"two digit year", `
+			FormatSettings.ShortDateFormat := 'yy-mm-dd';
+			PrintLn(YearOf(StrToDate('12-01-02')));
+			PrintLn(YearOf(ParseDateTime('yy-mm-dd', '12-01-02')));
+		`, "1912\n1912\n"},
+		{"time only", `PrintLn(TimeToStr(StrToTime('12:34', DateTimeZone.UTC)));`,
+			time.Date(local.Year(), local.Month(), local.Day(), 12, 34, 0, 0, time.Local).UTC().Format("15:04:05\n")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clock.reads = 0
+			got, err := engine.Eval(tc.source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !got.Success || got.Output != tc.want {
+				t.Errorf("Eval = %+v, want %q", got, tc.want)
+			}
+			if clock.reads == 0 {
+				t.Error("did not read the installed clock")
+			}
+		})
+	}
+
+	t.Run("Sleep", func(t *testing.T) {
+		got, err := engine.Eval(`Sleep(7); Sleep(0); Sleep(-1); Sleep(3); PrintLn('done');`)
+		if err != nil || got == nil || !got.Success || got.Output != "done\n" {
+			t.Fatalf("Eval = %+v, %v", got, err)
+		}
+		want := []time.Duration{7 * time.Millisecond, 3 * time.Millisecond}
+		if !slices.Equal(clock.delays, want) {
+			t.Errorf("delays = %v, want %v", clock.delays, want)
+		}
+	})
+}
+
+func TestWithPlatform_SleepDurationLimit(t *testing.T) {
+	const maxMillis = 9_223_372_036_854
+	for _, tc := range []struct {
+		want   Result
+		delays []time.Duration
+		millis int64
+	}{
+		{Result{Success: true, Output: "beforeafter"}, []time.Duration{maxMillis * time.Millisecond}, maxMillis},
+		{Result{Output: "before"}, nil, maxMillis + 1},
+		{Result{Output: "before"}, nil, math.MaxInt64},
+	} {
+		t.Run(strconv.FormatInt(tc.millis, 10), func(t *testing.T) {
+			clock := &clockPlatform{memPlatform: &memPlatform{fs: newMemFS()}}
+			engine, err := New(WithPlatform(clock), WithOutput(nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := engine.Eval(fmt.Sprintf(`Print('before'); Sleep(%d); Print('after');`, tc.millis))
+			var runtimeErr *RuntimeError
+			if tc.want.Success {
+				if err != nil {
+					t.Errorf("unexpected error %v", err)
+				}
+			} else if !errors.As(err, &runtimeErr) || !strings.Contains(err.Error(), "Sleep") {
+				t.Errorf("expected a Sleep runtime error, got %v", err)
+			}
+			if got == nil || *got != tc.want {
+				t.Errorf("Eval = %+v, want %+v", got, tc.want)
+			}
+			if !slices.Equal(clock.delays, tc.delays) {
+				t.Errorf("delays = %v, want %v", clock.delays, tc.delays)
+			}
+		})
+	}
+}
+
+func TestEngine_DefaultPlatformClock(t *testing.T) {
+	engine, err := New(WithOutput(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := time.Now().UnixMilli()
+	got, err := engine.Eval(`Sleep(1); Print(UnixTimeMSec);`)
+	after := time.Now().UnixMilli()
+	if err != nil || got == nil || !got.Success {
+		t.Fatalf("Eval = %+v, %v", got, err)
+	}
+	ms, err := strconv.ParseInt(got.Output, 10, 64)
+	if err != nil || ms < before || ms > after {
+		t.Errorf("UnixTimeMSec = %q, want between %d and %d", got.Output, before, after)
+	}
+}
 
 func TestWithPlatform_FileBuiltinsUseTheInstalledFilesystem(t *testing.T) {
 	fs := newMemFS()

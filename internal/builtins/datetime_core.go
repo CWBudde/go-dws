@@ -174,13 +174,13 @@ func utcDateTimeToLocalDateTime(dt float64) float64 {
 }
 
 // nowDateTime returns the current local wall-clock time as a TDateTime.
-func nowDateTime() float64 {
-	return goTimeToDateTime(time.Now())
+func nowDateTime(ctx Context) float64 {
+	return goTimeToDateTime(ctx.Now().Local())
 }
 
 // utcNowDateTime returns the current UTC wall-clock time as a TDateTime.
-func utcNowDateTime() float64 {
-	return goTimeToDateTime(time.Now().UTC())
+func utcNowDateTime(ctx Context) float64 {
+	return goTimeToDateTime(ctx.Now().UTC())
 }
 
 // =============================================================================
@@ -749,7 +749,7 @@ func (d *dateTimeParser) grabLiteral(quote rune) bool {
 // two-digit-year window and the single trailing character it allows.
 //
 //nolint:gocyclo // a character-at-a-time scanner whose tolerances must stay in one place
-func tryStrToDateTimeFormat(format, str string, s *DateTimeFormatSettings, tz TimeZone) (float64, bool) {
+func tryStrToDateTimeFormat(ctx Context, format, str string, s *DateTimeFormatSettings, tz TimeZone) (float64, bool) {
 	d := &dateTimeParser{
 		settings: s,
 		format:   []rune(format),
@@ -853,7 +853,7 @@ func tryStrToDateTimeFormat(format, str string, s *DateTimeFormatSettings, tz Ti
 			case 4:
 				d.year = d.value
 			case 2:
-				currentYear := decodeDateTime(nowDateTime()).Year
+				currentYear := ctx.Now().Local().Year()
 				d.year = (currentYear/100)*100 + d.value
 				if d.year > currentYear+50 {
 					d.year -= 100
@@ -923,7 +923,7 @@ func tryStrToDateTimeFormat(format, str string, s *DateTimeFormatSettings, tz Ti
 	} else {
 		dth := encodeTimeOnly(d.hours, d.minutes, d.seconds, d.msec)
 		if s.resolveZone(tz) == TimeZoneUTC {
-			today := math.Trunc(nowDateTime())
+			today := math.Trunc(nowDateTime(ctx))
 			dt = localDateTimeToUTCDateTime(today+dth) - math.Trunc(localDateTimeToUTCDateTime(today+dth))
 		} else {
 			dt = dth
@@ -945,34 +945,35 @@ func nextFormatCharIsField(format []rune, i int) bool {
 }
 
 // tryStrToDateTimeSettings implements TdwsFormatSettings.TryStrToDateTime.
-func tryStrToDateTimeSettings(str string, s *DateTimeFormatSettings, tz TimeZone) (float64, bool) {
+func tryStrToDateTimeSettings(ctx Context, str string, s *DateTimeFormatSettings, tz TimeZone) (float64, bool) {
 	for _, format := range []string{
 		s.ShortDateFormat + " " + s.ShortTimeFormat,
 		s.ShortDateFormat + " " + s.LongTimeFormat,
 		s.LongDateFormat + " " + s.LongTimeFormat,
 		s.LongDateFormat + " " + s.ShortTimeFormat,
 	} {
-		if dt, ok := tryStrToDateTimeFormat(format, str, s, tz); ok {
+		if dt, ok := tryStrToDateTimeFormat(ctx, format, str, s, tz); ok {
 			return dt, true
 		}
 	}
-	return 0, false
+	// StrToDateTime and StrToDateTimeDef also accept a date without a time.
+	return tryStrToDateSettings(ctx, str, s, tz)
 }
 
 // tryStrToDateSettings implements TdwsFormatSettings.TryStrToDate.
-func tryStrToDateSettings(str string, s *DateTimeFormatSettings, tz TimeZone) (float64, bool) {
-	if dt, ok := tryStrToDateTimeFormat(s.ShortDateFormat, str, s, tz); ok {
+func tryStrToDateSettings(ctx Context, str string, s *DateTimeFormatSettings, tz TimeZone) (float64, bool) {
+	if dt, ok := tryStrToDateTimeFormat(ctx, s.ShortDateFormat, str, s, tz); ok {
 		return dt, true
 	}
-	return tryStrToDateTimeFormat(s.LongDateFormat, str, s, tz)
+	return tryStrToDateTimeFormat(ctx, s.LongDateFormat, str, s, tz)
 }
 
 // tryStrToTimeSettings implements TdwsFormatSettings.TryStrToTime.
-func tryStrToTimeSettings(str string, s *DateTimeFormatSettings, tz TimeZone) (float64, bool) {
-	if dt, ok := tryStrToDateTimeFormat(s.ShortTimeFormat, str, s, tz); ok {
+func tryStrToTimeSettings(ctx Context, str string, s *DateTimeFormatSettings, tz TimeZone) (float64, bool) {
+	if dt, ok := tryStrToDateTimeFormat(ctx, s.ShortTimeFormat, str, s, tz); ok {
 		return dt, true
 	}
-	return tryStrToDateTimeFormat(s.LongTimeFormat, str, s, tz)
+	return tryStrToDateTimeFormat(ctx, s.LongTimeFormat, str, s, tz)
 }
 
 // dateTimeConversionError builds the DWScript parsing failure message. The

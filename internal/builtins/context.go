@@ -13,6 +13,8 @@
 package builtins
 
 import (
+	"time"
+
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -59,6 +61,12 @@ type Context interface {
 	// OS filesystem natively, an in-memory one under WASM), so a built-in can
 	// call it unconditionally.
 	FS() platform.FileSystem
+
+	// Now returns the current instant from the execution platform.
+	Now() time.Time
+
+	// Sleep requests a delay from the execution platform.
+	Sleep(time.Duration)
 
 	// RandSource returns the per-execution random generator behind Random(),
 	// RandomInt(), RandG(), RandSeed(), SetRandSeed() and Randomize().

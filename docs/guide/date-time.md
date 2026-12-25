@@ -34,9 +34,24 @@ PrintLn(DateTimeToStr(utc, DateTimeZone.UTC));   // rendered as UTC
 PrintLn(DateTimeToStr(utc, DateTimeZone.Local)); // the same instant, local clock
 ```
 
-`Now`, `Date` and `Time` return local values; `UTCDateTime` returns a UTC one.
+`Now`, `Date` and `Time` return local values. `UTCDateTime` returns a UTC value.
 `LocalDateTimeToUTCDateTime` and `UTCDateTimeToLocalDateTime` convert between the two, and
 `LocalDateTimeToUnixTime` / `UnixTimeToLocalDateTime` bridge to Unix epoch seconds.
+
+## Host clocks and delays
+
+Go applications can install a clock with `dwscript.WithPlatform`. The interpreter reads
+the instant from `Platform.Now()` and converts it to the host's local zone or UTC as
+requested. The zone attached to the returned Go `time.Time` does not change the host's
+local zone. `UnixTime` and `UnixTimeMSec` use the same clock.
+
+`Sleep(ms)` calls `Platform.Sleep` once for delays from 1 to 9,223,372,036,854
+milliseconds. Larger values exceed Go's `time.Duration` range and raise a script error
+before the platform is called. Zero and negative delays return immediately.
+
+The native default waits for the requested duration. For deterministic tests, a custom
+platform can advance its clock in `Sleep` so the next `Now` observes the elapsed time
+without making the test wait.
 
 ## FormatSettings
 
@@ -126,7 +141,7 @@ ISO 8601 scanner reports per-position detail instead, e.g.
 `UnixTimeMSecToDateTime`, `DateTimeToUnixTimeMSec`, `LocalDateTimeToUnixTime`,
 `UnixTimeToLocalDateTime`.
 
-**Other** — `Sleep(msec)` pauses the script; a non-positive argument returns immediately.
+**Other** — See [Host clocks and delays](#host-clocks-and-delays) for `Sleep(msec)`.
 
 ## Testing note
 
