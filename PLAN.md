@@ -188,7 +188,7 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
 ### Bounds and data representation
 
 - [x] 5.11 **P0 · Prevent host panics on casts of an empty Variant.**
-  (2026-12-25) — `TestEmptyVariantCasts` covers explicit and implicit
+  (2026-12-25, [#552](https://github.com/CWBudde/go-dws/pull/552)) — `TestEmptyVariantCasts` covers explicit and implicit
   conversions, typed storage, reassignment, nested failures and
   [empty and null values](docs/guide/dwscript-features.md#variant-functions).
 
