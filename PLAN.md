@@ -316,16 +316,20 @@ corresponding preservation tests pass.
 
 ### CLI compilation paths
 
-- [ ] 7.12 **P1 · Reject fatal diagnostics before bytecode emission.** Route
-  `cmd/dwscript/cmd/compile.go` through the shared frontend used by `run.go`. For
-  `PrintLn(1); {$FATAL 'stop'} PrintLn(2);`, require matching failure and location across
-  compile, run, compile-only and Go Compile. Assert that no partial artifact is created and
-  an existing output file remains unchanged. Include malformed literals and missing includes.
-- [ ] 7.13 **P1 · Keep semantic checks enabled for unit programs.** Remove the automatic
-  `hasUnits` bypass. Reuse analyzed unit metadata and 6.2's signature checks before preparing
-  bytecode. Test an invalid unit, a valid supported unit and explicit skip-type-check behavior.
-  Report unsupported lowering clearly. Keep the [experimental VM decision](docs/decisions/bytecode-vm.md)
-  intact. Coordinate command options with 1.4.
+- [x] 7.12 **P1 · Reject fatal diagnostics before bytecode emission.**
+  (2026-12-25, [#527](https://github.com/CWBudde/go-dws/pull/527)) — `TestCompileFatalDiagnostics` checks matching locations
+  for fatal input, including a valid prefix, and verifies that compilation
+  neither creates nor replaces an artifact after a frontend failure.
+- [x] 7.13 **P1 · Keep semantic checks enabled for unit programs.**
+  (2026-12-25, [#528](https://github.com/CWBudde/go-dws/pull/528)) — `TestCompileScript_UnitSemantics` checks signature
+  mismatches, valid bytecode execution, explicit skipping and unsupported
+  lowering. Bytecode preparation reuses the analyzed unit trees.
+- [ ] 7.16 **P1 · Reject unsafe routine calls during bytecode compilation.** Review of
+  7.13 found that a bare procedure statement `P;` can silently do nothing, and a call
+  to `Q()` inside `P` can use a constant index from the wrong chunk. Reject these
+  unsupported forms before writing or running bytecode. Test imported and local
+  routines, checked and unchecked modes, explicit top-level calls, builtins and
+  shadowing. Keep the VM and evaluator unchanged.
 - [ ] 7.14 **P2 · Document compilation modes.** Compare public Compile, Parse, native run,
   compile-only, formatter parsing, bytecode compile and precompiled execution. Record which
   stages each runs, including defines, includes, units, hints and type checking. Add parity
