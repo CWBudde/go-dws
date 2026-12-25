@@ -112,6 +112,29 @@ func ReadExpected(category, path string) (content string, scored bool, err error
 	}
 }
 
+// BackendExpected reads the non-optimized expectation for a source. An
+// existing .jstxt, even an empty one, takes precedence for JavaScript.
+func BackendExpected(target, category, source string) (string, bool, error) {
+	stem := strings.TrimSuffix(source, filepath.Ext(source))
+	if target == "js" {
+		text, err := encoding.DecodeFile(stem + ".jstxt")
+		if !errors.Is(err, os.ErrNotExist) {
+			return text, true, err
+		}
+	}
+	return ReadExpected(category, stem+".txt")
+}
+
+// NormalizeOutput matches fixture-report and the upstream comparison scripts.
+func NormalizeOutput(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	lines := strings.Split(s, "\n")
+	for i, ln := range lines {
+		lines[i] = strings.TrimRight(ln, " \t")
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n"))
+}
+
 // CompileFailureOutput applies TBuildTests.Execution's errors-only envelope.
 // Runtime errors already have an envelope with a Result section.
 func CompileFailureOutput(category, diagnostics string) string {

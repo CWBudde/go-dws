@@ -49,14 +49,11 @@ evaluator bug, pin the intended result first and use the corrected behavior for 
   corpus test tracks the first unsupported construct per source and guards
   verified paths. The evaluator and lowering use the analyzer's static
   overload bindings. See the [dispatch comparison](docs/history/progress-log-2026-12.md#2026-12-25--checked-programs-and-static-overloads-plan-13).
-- [ ] 1.4 Backend fixture runner.
-  - Run the applicable [operation controls](internal/testutil/equivalence/cases.go) from
-    10.8 against each backend. Keep these separate from upstream fixture scores and report
-    any unavailable host facilities explicitly.
-  - Compile a category through a backend, run the result and score it like `cmd/fixture-report`,
-    with per-backend expectation lookup (JS: `.jstxt`, then `.txt`; other backends: `.txt`).
-  - Per-backend floors in CI, kept separate from the interpreter's `baselines.json`.
-  - CLI: a `--target` for `dwscript compile` (today it writes bytecode `.dwc` only).
+- [x] 1.4 Backend fixture runner and `compile --target ir`.
+  (2026-12-25, [#551](https://github.com/CWBudde/go-dws/pull/551)) — [Run the backend checks](docs/decisions/compiler-backends.md#running-backend-fixtures).
+  Six IR suites protect 126 passing executions and 13 matching frontend
+  diagnostics by name. Shared operation tests report the unit and file
+  gaps independently of fixture scores.
 - [ ] 1.5 Structured control flow for JS and WebAssembly: a shared pass that leaves SSA (phi
   nodes become variable copies) and recovers `if`, loops, `break`/`continue` and `try` regions
   from the CFG (relooper or stackifier), with a fallback for irreducible flow. Golden tests on
@@ -449,11 +446,10 @@ Node integration suite from 10.7 against that binary using the matching Go runti
   category reruns passed. Compare both runners under a controlled host delay
   before the first `Sleep`. Coordinate with 8.10 on clock injection and keep
   normal CLI time, upstream scripts, expectations and thresholds intact.
-- [ ] 10.14 **P2 · Restore 32-bit test builds.** The 8.6 public FFI tests run on
-  linux/386, but `internal/semantic/constant_arithmetic_precision_test.go` uses
-  values too large for native `int`, and `internal/interp/builtins_core_test.go`
-  passes untyped 64-bit limits to `t.Errorf`. Keep full-width expectations and
-  check constant folding on both architectures. Run
+- [x] 10.14 **P2 · Restore 32-bit test builds.**
+  (2026-12-25, [#542](https://github.com/CWBudde/go-dws/pull/542)) — Both packages build. Constant folding and the focused
+  execution checks pass on both architectures. See 10.16–10.19 for separate
+  interpreter failures. To compare the full suites run
   `GOARCH=386 CGO_ENABLED=0 go test ./internal/semantic ./internal/interp`
   and repeat on amd64. Record any remaining architecture-specific differences.
 - [ ] 10.15 **P2 · Isolate the FFI file operations test.** The `FileOperations`
@@ -475,6 +471,30 @@ just test-unit
 just wasm-test-unit
 just wasm-smoke
 ```
+
+### 32-bit runtime failures exposed by 10.14
+
+For each item run its named reproducer on Linux 386 and amd64 with
+`CGO_ENABLED=0`. Keep the same fixtures, expected output and pass floors.
+Compare remaining failures to the [10.14 results](docs/history/progress-log-2026-12.md#2026-12-25--integer-constant-width-plan-1014).
+
+- [x] 10.16 **P0 · Bound substring slices before narrowing.**
+  (2026-12-25, [#543](https://github.com/CWBudde/go-dws/pull/543)) — `TestSubstringBounds` checks the [string functions](docs/guide/builtins.md#substring-bounds)
+  on 386 and amd64. Both affected fixtures pass again.
+- [ ] 10.17 **P1 · Preserve wide loop operands and membership.** Resolve
+  `TestForStepOverflow`, `SimpleScripts/for_step_overflow` and
+  `SimpleScripts/in_integer_operator2`. Keep Integer bounds, step validation,
+  iteration and comparison full-width. Verify both directions at the limits
+  and retain ordinal loop behavior.
+- [ ] 10.18 **P1 · Preserve flag enum ordinals on 386.** In
+  `SimpleScripts/enum_flags1` the flag value 4294967296 prints as zero.
+  Check declaration, binding and execution through the highest supported
+  flag. Preserve the existing overflow diagnostic and ordinary enum behavior.
+- [ ] 10.19 **P2 · Reconcile the remaining 386 results.** Check
+  `Algorithms/aes_encryption` for platform-dependent interpreter behavior
+  and `TestBuiltinExp_BasicUsage` for a one-ULP difference at 1.5.
+  Verify numeric accuracy on both targets and rerun the complete semantic
+  and interpreter packages without exclusions.
 
 ---
 

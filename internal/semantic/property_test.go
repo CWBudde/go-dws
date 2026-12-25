@@ -1073,7 +1073,7 @@ end;`
 	if err := a.Analyze(program); err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string]any{"Prop": "hello", "Size": 5} {
+	for name, want := range map[string]any{"Prop": "hello", "Size": int64(5)} {
 		prop := a.GetClasses()["ttest"].Properties[name]
 		if prop == nil || prop.IsDefault || !prop.HasDefaultValue || prop.DefaultValue != want {
 			t.Errorf("%s: property %+v, want constant %v", name, prop, want)

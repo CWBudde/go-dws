@@ -184,16 +184,6 @@ func binaryIsStale(bin string, sources []string) (stale bool, newest string, err
 	return newest != "", newest, nil
 }
 
-// normalize mirrors scripts' normalization: CRLF→LF, right-trim each line, strip the whole.
-func normalize(s string) string {
-	s = strings.ReplaceAll(s, "\r\n", "\n")
-	lines := strings.Split(s, "\n")
-	for i, ln := range lines {
-		lines[i] = strings.TrimRight(ln, " \t")
-	}
-	return strings.TrimSpace(strings.Join(lines, "\n"))
-}
-
 // runOne executes the CLI on a single fixture in harness mode, returning combined
 // stdout+stderr (or a sentinel on timeout).
 func runOne(cli, category, pasFile string, timeout time.Duration) string {
@@ -431,8 +421,8 @@ func evaluateOne(cli string, it workItem, timeout time.Duration, classifyFails b
 	if !scored {
 		return result{category: it.category, name: name, noExp: true}
 	}
-	expected := normalize(expContent)
-	got := normalize(runOne(cli, it.category, it.pasFile, timeout))
+	expected := fixtureconfig.NormalizeOutput(expContent)
+	got := fixtureconfig.NormalizeOutput(runOne(cli, it.category, it.pasFile, timeout))
 	if got == expected {
 		return result{category: it.category, name: name, pass: true}
 	}

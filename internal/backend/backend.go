@@ -1,0 +1,40 @@
+// Package backend defines the boundary between verified SSA and target execution.
+package backend
+
+import (
+	"context"
+	"errors"
+
+	"github.com/cwbudde/go-dws/internal/ir"
+)
+
+// Target compiles a verified module in a caller-owned temporary directory.
+// The caller removes that directory after the last run. HostFiles reports
+// whether a script can modify files in the working directory.
+type Target struct {
+	Compile   func(context.Context, *ir.Module, string) (Program, error)
+	Name      string
+	HostFiles bool
+}
+
+// Program runs a compiled artifact in the specified working directory.
+// Each run starts with fresh program state. Return an error for a tool,
+// resource or infrastructure failure and Result.Failure for a script error.
+type Program interface {
+	Run(context.Context, string) (Result, error)
+}
+
+// Result preserves the exact output produced before termination.
+type Result struct {
+	Failure *Failure
+	Output  string
+}
+
+// Failure identifies an uncaught script error at its one-based source location.
+type Failure struct {
+	Message      string
+	Line, Column int
+}
+
+// ErrUnsupported marks a target limitation. Wrap it with a specific reason.
+var ErrUnsupported = errors.New("unsupported by backend")

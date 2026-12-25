@@ -2616,6 +2616,42 @@ declarations. The IR records source positions on calls, conversions and
 binary operations. Both interpreter runners retained their passing and
 failing fixture sets.
 
+## 2026-12-25 — Backend fixture runner (PLAN 1.4)
+
+Added `dwscript compile --target ir` for inspecting verified SSA. The
+default remains bytecode. Both modes reject aliases of the input file.
+The [backend report](../decisions/compiler-backends.md#running-backend-fixtures)
+compiles each program in a private directory and records passing executions
+separately from expected compiler errors. The test target runs scalar IR
+with bounded resources. Missing features count as failures. Tool and
+timeout errors invalidate the report.
+
+Six CI suites protect 126 executions, including 110 SimpleScripts, and
+13 matching BuildScripts diagnostics. `TestBackendOperations` verifies
+seven executions twice and three frontend failures. Unit initialization
+awaits lowering and two writes require host filesystem access. The smoke
+tests and fixture scores remain separate.
+
+Lowering verifies 166 programs. The first operation checks exposed
+missing integer bounds and string method support. The evaluator and IR
+executor now share Unicode slice bounds, while preserving the different
+rules for a start below one in `Copy` and `String.Copy`. Integer
+`Round` and `Trunc` preserve all 64 bits. Variant conditions test
+nonempty strings independently of explicit Boolean casts.
+
+Review of [#551](https://github.com/CWBudde/go-dws/pull/551) uncovered
+a spelling-dependent bound. A string variable named `integer` produced
+the 64-bit limits in IR. Even the evaluator did this for the spelling
+`Integer`. The analyzer now resolves lexical values before scalar type
+names. `TestBoundOperandBinding` checks both paths, including a parameter
+that shadows the type. Integer bounds skip operand evaluation. String
+bounds evaluate it once. `TestUnsupportedBoundOperand` checks that an
+unsupported operand reports its location and produces no module.
+
+Comparing Variant conversions also exposed a pre-existing AST evaluator
+panic when the payload of an explicitly cast Variant is uninitialized.
+Track the evaluator correction separately under PLAN 5.11.
+
 ## 2026-12-24 — Expression grouping in formatted code (PLAN 7.8)
 
 [PR #487](https://github.com/CWBudde/go-dws/pull/487) keeps the parsed spelling
@@ -2812,6 +2848,57 @@ Only complete scores display 100%.
 exercise both renderers. The full CLI and generated page agree across 61
 categories and on 89.0% overall (1,793/2,014). The integer checks and all
 three JSON baselines are unchanged. The race suite passed.
+
+## 2026-12-25 — Integer constant width (PLAN 10.14)
+
+Before the change both test packages failed to compile on Linux 386.
+Once the expectations compiled, `9007199254740993 + 0` folded to 1,
+`Log2(High(Integer))` failed constant evaluation and a shift count of
+4294967296 behaved like zero. Folded integers now use signed 64-bit values
+through arithmetic, builtins, default arguments and bound comparisons.
+Native metadata fields check representability before storing an array
+bound, subrange bound or ordinary enum ordinal. Shift counts and integer
+array constructor endpoints stay full-width during execution.
+
+`TestConstantArithmetic_PrecisionAndNumericContracts`,
+`TestConstantArithmetic_NamedWidth`, `TestIntegerDefaultWidth_ForwardSnapshot`,
+`TestOrdinalWidth_NativeStorage`, `TestIntegerConstantShiftWidth`,
+`TestHighLowDirectValues` and `TestIntegerWidth_ArrayRanges` passed on
+386 and amd64. The last case checks both directions across 2147483647.
+Both full packages passed with `CGO_ENABLED=0 GOARCH=amd64`.
+
+With `CGO_ENABLED=0 GOARCH=386` the semantic suite passed. The interpreter
+suite built and reported the following pre-existing failures. A temporary
+copy of main with only the tests made buildable reproduced all of them.
+The new code recovered `Algorithms/lucas_lehmer` and
+`FailureScripts/array_range1` on 386, leaving 1,787 passes, 227 failures
+and 27 skips across all categories. The amd64 fixture identities stayed
+unchanged.
+
+| Follow-up | 386 observation |
+| --- | --- |
+| 10.16 | `TestBuiltinSubStr_BasicUsage` and `TestBuiltinSubStr_InExpressions` panic. `Algorithms/factorize` and `FunctionsString/substrings` hit the same slice overflow. |
+| 10.17 | `TestForStepOverflow` and `SimpleScripts/for_step_overflow` report a negative step. `SimpleScripts/in_integer_operator2` prints `bug a`. |
+| 10.18 | `SimpleScripts/enum_flags1` prints 0 instead of 4294967296. |
+| 10.19 | `Algorithms/aes_encryption` reports an invalid expanded key. `TestBuiltinExp_BasicUsage` differs by one ULP for 1.5. |
+
+## 2026-12-25 — Substring bounds on both architectures (PLAN 10.16)
+
+The omitted count in `SubStr(s, 2)` triggered a slice panic on 386.
+An explicit `High(Integer)` count caused the same panic on amd64.
+The shared rune slicing helper now validates the full-width start and
+caps the count at the remaining length before addition. Global string
+`Copy` uses that helper too. `SubString` checks its exclusive end before
+subtracting the clamped start.
+
+All 25 `TestSubstringBounds` cases passed on Linux 386 and amd64, as did
+`TestBuiltinSubStr_BasicUsage` and `TestBuiltinSubStr_InExpressions`.
+A temporary overlay compared 11,560 results per architecture with a
+character-by-character reference over four strings and 17 boundary values.
+`Algorithms/factorize` and `FunctionsString/substrings` passed through
+both runners. The 386 Go fixture suite reached 1,789 passes, 225 failures
+and 27 skips. The four remaining lost passes and two standalone failures
+are tracked in 10.17–10.19. The amd64 fixture scores stayed unchanged.
 
 ## 2026-12-24 — CLI array output checks (PLAN 10.11)
 

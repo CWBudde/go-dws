@@ -1,6 +1,7 @@
 package builtins
 
 import (
+	"github.com/cwbudde/go-dws/internal/dwsstring"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
 )
@@ -100,12 +101,8 @@ func Copy(ctx Context, args []Value) Value {
 		return ctx.NewError("Copy() expects integer as second argument, got %T", args[1])
 	}
 
-	// Convert string to rune slice for proper indexing
-	runes := []rune(strVal.Value)
-	strLen := int64(len(runes))
-
-	// Third argument: count (optional, defaults to rest of string)
-	var countInt = strLen // Default: copy to end
+	// The byte length bounds the number of runes when count is omitted.
+	countInt := int64(len(strVal.Value))
 	if len(args) == 3 {
 		if intVal, ok := args[2].(*runtime.IntegerValue); ok {
 			countInt = intVal.Value
@@ -116,15 +113,7 @@ func Copy(ctx Context, args []Value) Value {
 		}
 	}
 
-	// Validate the one-based index before subtracting or adding.
-	if indexInt < 1 || indexInt > strLen || countInt <= 0 {
-		return &runtime.StringValue{Value: ""}
-	}
-	index := indexInt - 1
-	end := index + min(countInt, strLen-index)
-
-	// Extract substring
-	result := string(runes[index:end])
+	result := dwsstring.Copy(strVal.Value, indexInt, countInt)
 	return &runtime.StringValue{Value: result}
 }
 
