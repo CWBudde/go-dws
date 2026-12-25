@@ -38,7 +38,11 @@ func readJSONText(decoder *json.Decoder) (*jsonTextValue, error) {
 		return jsonTextFromValue(jsonvalue.NewBoolean(value)), nil
 	case json.Number:
 		parsed, err := jsonvalue.Parse(string(value))
-		return jsonTextFromValue(parsed), err
+		if err != nil {
+			// The text is valid JSON even if no float64 can hold the number.
+			return &jsonTextValue{literal: string(value), kind: jsonvalue.KindNumber}, nil
+		}
+		return jsonTextFromValue(parsed), nil
 	case nil:
 		return jsonTextFromValue(jsonvalue.NewNull()), nil
 	default:
@@ -87,6 +91,7 @@ func readJSONTextContainer(decoder *json.Decoder, opening json.Delim) (*jsonText
 // It never adopts source nodes or changes their ownership.
 type jsonTextValue struct {
 	scalar   *jsonvalue.Value
+	literal  string // number outside the float64 range, written unchanged
 	members  []jsonMember
 	elements []*jsonTextValue
 	kind     jsonvalue.Kind
@@ -121,6 +126,10 @@ func (v *jsonTextValue) stringify(indent string, pretty bool) string {
 }
 
 func (v *jsonTextValue) write(out *strings.Builder, indent string, pretty bool, depth int) {
+	if v.literal != "" {
+		out.WriteString(v.literal)
+		return
+	}
 	if v.kind != jsonvalue.KindObject && v.kind != jsonvalue.KindArray {
 		out.WriteString(jsonvalue.Stringify(v.scalar))
 		return
