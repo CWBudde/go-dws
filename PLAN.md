@@ -119,10 +119,10 @@ findings appear as R1–R27. Later findings are identified by topic.
 | Phase | Deliverable | Start and dependencies |
 | --- | --- | --- |
 | [5](#5-execution-correctness) | Correct bindings, comparisons, control flow and bounds | Start immediately |
-| [6](#6-types-units-and-generics) | Sound calls, unit contracts and bounded specialization | Parallel with 5, share call tests |
-| [7](#7-source-integrity-and-compilation) | Safe formatting and consistent diagnostics | Protect writes first, then extend supported cases |
+| [6](#6-types-units-and-generics) | Sound calls, unit contracts and bounded specialization | Completed 2026-12-25 |
+| [7](#7-source-integrity-and-compilation) | Safe formatting and consistent diagnostics | Completed 2026-12-25 |
 | [8](#8-go-embedding-and-host-services) | Isolated executions, typed FFI and reliable host I/O | Completed 2026-12-25 |
-| [9](#9-wasm-interpreter-and-npm) | Instance ownership and JavaScript contracts | Independent of backend 3, coordinate with 8 |
+| [9](#9-wasm-interpreter-and-npm) | Instance ownership and JavaScript contracts | Completed 2026-12-25 |
 | [10](#10-regression-tests-and-ci) | Faster tests and stronger regression detection | Start 10.1 now, add checks alongside each fix |
 
 **Priorities.** P0 covers crashes, unbounded work, silent corruption and broken isolation.
@@ -213,131 +213,16 @@ Run `go test -count=1 ./internal/interp/... ./internal/builtins ./internal/jsonv
 
 ## 6. Types, units and generics
 
-[Type and generic fixes and regression results](docs/history/progress-log-2026-12.md#2026-12-24--critical-type-and-generic-fixes)
-cover 6.1, 6.2, 6.4 and 6.5 ([#482](https://github.com/CWBudde/go-dws/pull/482)).
-
-### Writable arguments and unit contracts — ✅ DONE (2026-12-25)
-
-- [x] 6.1 **P0 · R3 · Check writable storage compatibility.** In
-  `internal/semantic/{analyze_function_calls,var_arguments}.go`, reject passing an Integer
-  variable to `P(var v: Float)` before execution. Keep ordinary value widening valid. Test
-  variants, aliases, class hierarchies, array elements, methods, overloaded calls and delegates.
-  Assert that a rejected call cannot change the caller's value or runtime type.
-- [x] 6.2 **P0 · R4 · Validate complete unit signatures.** In
-  `internal/semantic/unit_analyzer.go`, compare parameter modes alongside resolved types,
-  parameter order and result types. An interface declaring `P(x: Integer)` and implementation
-  declaring `P(var x: Integer)` must fail even when the caller passes a variable. Pin the
-  constant-mutation case `const n=1; P(n)`. Check both mismatch directions for var, const
-  and lazy parameters and valid overloaded implementations.
-- [x] 6.3 **P1 · R20 · Match each unit implementation once.**
-  (2026-12-25, [#521](https://github.com/CWBudde/go-dws/pull/521)) — `TestUnitImplementationOnce` checks that an imported unit reports
-  the duplicate at its second body and a missing overload at its own declaration.
-  Distinct overloads and private routines remain valid.
-
-### Generic specialization — ✅ DONE (2026-12-25)
-
-- [x] 6.4 **P0 · R5 · Substitute only bound type parameters.** In
-  `internal/generics/clone.go`, distinguish type references from fields, locals, method names
-  and qualified identifiers. For `TBox<Integer>` accessing `o.T` with `o.T=7` and
-  `o.Integer=12`, require 7. Cover nested scopes, case variants and out-of-line methods.
-  Verify that a second specialization leaves the original template unchanged.
-- [x] 6.5 **P0 · R11 · Bound expanding specializations.** In
-  `internal/generics/monomorph.go`, distinguish repeated keys from continually growing type
-  arguments such as `TG<T>` containing `TG<TG<T>>`. Choose and document depth and total-work
-  bounds using valid corpus measurements. Exercise small test limits in a bounded subprocess.
-  Require a positioned diagnostic, deterministic termination and successful compilation of
-  ordinary self-references and finite nesting. Do not rely on the runtime recursion limit.
-- [x] 6.6 **P1 · R19 · Reject duplicate templates before replacement.**
-  (2026-12-25, [#522](https://github.com/CWBudde/go-dws/pull/522)) — `TestGenericTemplateScope` checks the second identifier
-  before specialization, including case variants and uses between declarations.
-  Separate scopes keep their own template bindings.
-- [x] 6.7 **P1 · R21 · Specialize templates in units.**
-  (2026-12-25, [#523](https://github.com/CWBudde/go-dws/pull/523)) — `TestUnitGenericTemplates` checks private and exported
-  templates, repeated imports, same-named private types, method scope,
-  dependency order and repeated execution with type checking on and off.
-
-Run `go test -count=1 ./internal/semantic ./internal/generics ./internal/units ./internal/frontend ./pkg/dwscript ./cmd/dwscript/cmd`.
+Completed 2026-12-25. [PR #523](https://github.com/CWBudde/go-dws/pull/523)
+closed 6.7. See the [seven completed tasks](https://github.com/CWBudde/go-dws/blob/65055fabe1c3ac6a3845c94fa7d7d763a56f803d/PLAN.md#6-types-units-and-generics)
+and the [regression tests for 6.1–6.7](docs/history/progress-log-2026-12.md#review-regressions-by-item).
 
 ## 7. Source integrity and compilation
 
-### Protect source files first
-
-- [x] 7.1 **P0 · R9 · Prevent destructive writes.** Refuse unsafe in-place formatting
-  before opening the file for writing. Preserve the original bytes on rejection.
-  [#483](https://github.com/CWBudde/go-dws/pull/483)
-- [x] 7.2 **P2 · R17 · Report recursive formatting failures.** Continue through sibling
-  files, return errors to the CLI and honor diff and list modes on stdin.
-  [#483](https://github.com/CWBudde/go-dws/pull/483)
-
-### Lexical diagnostics and source positions — ✅ DONE (2026-12-25)
-
-- [x] 7.3 **P1 · R12 · Preserve independent diagnostics.** Distinguish sources, include
-  occurrences, severity, kind and position while suppressing parser replays.
-  [#484](https://github.com/CWBudde/go-dws/pull/484)
-- [x] 7.4 **P1 · R13 · Evaluate complete conditional constants.** Evaluate supported
-  expressions and prior constants in full. Diagnose unsupported values on use.
-  [#484](https://github.com/CWBudde/go-dws/pull/484)
-- [x] 7.5 **P1 · R14 · Distinguish embedded NUL from EOF.** Reject raw NUL at its
-  source position across run, compile-only, public Parse and formatting. Keep `#0` valid.
-  [#484](https://github.com/CWBudde/go-dws/pull/484)
-- [x] 7.6 **P2 · R18 · Record physical token ends.** Preserve original byte spans and
-  rune columns through lookahead, decoding, multiline strings and partial AST recovery.
-  [#485](https://github.com/CWBudde/go-dws/pull/485)
-- [x] 7.15 **P2 · Verify compound type spans.**
-  (2026-12-25, [#531](https://github.com/CWBudde/go-dws/pull/531)) — `TestParse_CompoundTypeSpans` checks the complete
-  name. `TestCompile_QualifiedTypeDiagnosticPosition` checks the original
-  diagnostic location for constructors and array allocations.
-  `TestTypeAnnotation_UnicodeEnd` distinguishes UTF-8 bytes from columns.
-
-### Formatter round trips — ✅ DONE (2026-12-25)
-
-Use the [style guide](docs/decisions/formatter-style-guide.md) and
-[AST audit](docs/decisions/formatter-ast-audit.md) as historical inputs. Check the current
-`pkg/ast` structures before adding metadata. Extend 7.1's supported cases only after the
-corresponding preservation tests pass.
-
-- [x] 7.7 **P0 · R9 · Preserve directives, includes and comments.** Keep comments,
-  nested directives, includes and inactive branches between their original tokens.
-  Verify both TEST configurations and refuse unsupported expression includes.
-  [#486](https://github.com/CWBudde/go-dws/pull/486)
-- [x] 7.8 **P0 · R9 · Preserve expression grouping.** Retain infix negation and
-  explicit parentheses. Group constructed operands by precedence and associativity.
-  All three styles preserve the result of `1 not in [0,2]`.
-  [#487](https://github.com/CWBudde/go-dws/pull/487)
-- [x] 7.9 **P1 · R15 · Encode string literals safely.**
-  (2026-12-25, [#524](https://github.com/CWBudde/go-dws/pull/524)) — `TestStringLiteralRoundTrip` checks the decoded string,
-  second formatting and runtime output in all three styles. Write mode
-  preserves embedded zero bytes as `#0` and still rejects raw NUL input.
-- [x] 7.10 **P1 · R16 · Preserve token separators.**
-  (2026-12-25, [#525](https://github.com/CWBudde/go-dws/pull/525)) — `TestCompactTokenSeparators` checks parsing, stable
-  printing and execution. `TestFmtWrite` writes the compact `if` program
-  twice and runs it, producing `1`. Unsafe rewrites still fail validation.
-- [x] 7.11 **P1 · Enforce round-trip tests.**
-  (2026-12-25, [#526](https://github.com/CWBudde/go-dws/pull/526)) — `TestProgramRoundTrip` and `TestFormatRoundTrip` compare
-  the reparsed expressions, execution and second formatting in every style.
-  CLI tests cover previews, trivia, recursive writes and rejected files.
-
-### CLI compilation paths — ✅ DONE (2026-12-25)
-
-- [x] 7.12 **P1 · Reject fatal diagnostics before bytecode emission.**
-  (2026-12-25, [#527](https://github.com/CWBudde/go-dws/pull/527)) — `TestCompileFatalDiagnostics` checks matching locations
-  for fatal input, including a valid prefix, and verifies that compilation
-  neither creates nor replaces an artifact after a frontend failure.
-- [x] 7.13 **P1 · Keep semantic checks enabled for unit programs.**
-  (2026-12-25, [#528](https://github.com/CWBudde/go-dws/pull/528)) — `TestCompileScript_UnitSemantics` checks signature
-  mismatches, valid bytecode execution, explicit skipping and unsupported
-  lowering. Bytecode preparation reuses the analyzed unit trees.
-- [x] 7.16 **P1 · Reject unsafe routine calls during bytecode compilation.**
-  (2026-12-25, [#529](https://github.com/CWBudde/go-dws/pull/529)) — `TestBytecodeUnsafeRoutineCalls` checks that unsupported
-  routine calls fail before any output or artifact write. Explicit
-  top-level calls, builtins and shadowing retain their existing behavior.
-- [x] 7.14 **P2 · Document compilation modes.**
-  (2026-12-25, [#530](https://github.com/CWBudde/go-dws/pull/530)) — [Compilation modes](docs/guide/error-messages.md#choosing-a-compilation-mode)
-  compares the Go API and CLI. `TestCompilationModes` covers shared
-  diagnostics, partial ASTs, conditional includes, unit initialization,
-  hints and loading a saved program after its source changes.
-
-Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/frontend ./pkg/ast ./pkg/printer ./cmd/dwscript ./cmd/dwscript/cmd ./internal/bytecode`.
+Completed 2026-12-25. [PR #530](https://github.com/CWBudde/go-dws/pull/530)
+closed 7.14. See the [sixteen completed tasks](https://github.com/CWBudde/go-dws/blob/65055fabe1c3ac6a3845c94fa7d7d763a56f803d/PLAN.md#7-source-integrity-and-compilation),
+the [regression tests for 7.1–7.16](docs/history/progress-log-2026-12.md#review-regressions-by-item)
+and the [compilation modes guide](docs/guide/error-messages.md#choosing-a-compilation-mode).
 
 ## 8. Go embedding and host services
 
@@ -422,10 +307,15 @@ and [JavaScript API](docs/wasm/API.md). Group 3 tracks generated WebAssembly sep
   from a registered Go function backed by `t.TempDir()`. The checked script
   still verifies creation, contents and removal.
   Run two uncached copies concurrently and verify they use separate paths.
-- [ ] 10.10 **P2 · Verify the complete review set.** Map each closed item to its named test
-  and PR in the progress log. From a clean checkout run the commands below, the phase 9
-  bridge checks and the CI race job. Report newly failing names, remaining skips, exact
-  scored totals and documented divergences separately. Recheck public docs against behavior.
+- [x] 10.10 **P2 · Verify the complete review set.**
+  (2026-12-25, [#548](https://github.com/CWBudde/go-dws/pull/548)) — The clean integration of #516–547 on #515 passed both
+  fixture gates, the race job and the WASM bridge checks. See the [regression
+  map and results](docs/history/progress-log-2026-12.md#2026-12-25--review-verification-plan-1010).
+  The [combined check through #572](docs/history/progress-log-2026-12.md#combined-verification-through-pr-572)
+  covers the 80 review items, the 10.18 follow-up, all three compiler targets
+  and the fixes for the ten findings raised on the PRs.
+  Checklists stay visible while the individual PRs are open. To repeat the
+  integration checks, run the following from the combined checkout.
 
 ```bash
 go vet ./...

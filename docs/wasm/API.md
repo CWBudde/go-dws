@@ -347,7 +347,6 @@ finish using the instance. Its methods are no longer available afterward.
 ```javascript
 // When done
 dws.dispose();
-dws = null;
 ```
 
 ### Events

@@ -56,4 +56,6 @@ Unqualified diagnostic fixture names in plans and logs refer to FailureScripts.
   interpreter, tracked in [`PLAN.md`](../../PLAN.md). A backend is scored against the evaluator's
   output for the same fixtures.
 - **Formatter**: the [style guide](formatter-style-guide.md) and [AST audit](formatter-ast-audit.md)
-  remain design inputs. A formatter needs its own tests for preserving comments and directives.
+  remain design inputs. The [CLI tests](../../cmd/dwscript/fmt_cli_test.go) check
+  preservation of comments and directives separately from fixture scores.
+  See [formatter refusals](../guide/error-messages.md#formatter-refusals) for write safeguards.

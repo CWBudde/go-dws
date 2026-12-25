@@ -236,9 +236,10 @@ that platform's `Now` method. Other scripts keep their usual store and clock.
 Storage tests can use `builtins.NewPrivateVarStore()` and its `SetClock` method
 without changing the default instance.
 
-## Known gaps
+## Snapshot fixture
 
-- **Case hints on array pseudo-methods.** `queue_snapshot` exercises
-  `GlobalQueueSnapshot(...).Map(...).join(',')`. Its runtime output is correct,
-  but go-dws does not emit the four case-mismatch hints in the expectation.
-  This is unrelated to the store itself.
+The [`queue_snapshot` fixture](../../testdata/fixtures/FunctionsGlobalVars/queue_snapshot.pas)
+maps snapshot values to strings and calls `join(',')`. Both runners use
+[strict hints](../../testdata/fixtures/README.md#evidence-for-case-mismatch-hint-settings)
+for this suite. The lowercase method name produces no case hint, matching
+the [expected output](../../testdata/fixtures/FunctionsGlobalVars/queue_snapshot.txt).

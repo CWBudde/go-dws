@@ -2989,3 +2989,284 @@ One in-scope CLI run lost `FunctionsGlobalVars/inc_expire`. The full CLI
 report and the Go harness agreed with their baselines. All ten focused CLI
 reruns passed 16/16, the Go clock tests passed ten times, and the complete
 recheck matched the previous failure lists. See 10.13 for the timing follow-up.
+
+## 2026-12-25 — Review verification (PLAN 10.10)
+
+I tested the review changes together in a clean, detached checkout on Linux
+amd64 with Go 1.26.8 and Node 24.17.0. The base was
+[main at #515](https://github.com/CWBudde/go-dws/commit/300ea4d7371d084f03fc8edc7f4d49863c713f7b).
+The table below identifies the revisions of #516–547 included in the test.
+I applied the changes in PR order, including each dependency once.
+The resulting Git tree was `0128be1bd2c377b83edc034aae19d1066451b9ac`.
+This records an integration test while the PRs were open. The checkout
+was clean before and after the checks.
+
+### Test results
+
+Both fixture runners agreed. **No newly failing names** appeared in either
+runner. All 61 category counts and failure lists matched the base.
+
+| Scope | Sources | Scored | Passed | Failed | Skipped | Pass rate |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Language target, 41 suites | 1,821 | 1,795 | 1,793 | 2 | 26 | 99.9% |
+| All 61 suites | 2,041 | 2,014 | 1,793 | 221 | 27 | 89.0% |
+
+**Documented divergences.** The two in-scope failures remain
+`SimpleScripts/for_in_str` and `SimpleScripts/for_in_str2`. They expect UTF-16
+surrogate iteration. The evaluator iterates UTF-8 strings by code point.
+The [Memory checks](../decisions/known-divergences.md#fixtures-that-cannot-pass-as-written)
+compare portable output only. They do not measure live Delphi objects.
+The other 219 failures belong to [excluded suites](../decisions/v1-compatibility-target.md).
+
+**Unscored sources.** The [expectation policy](../../internal/fixtureconfig/policy.go)
+skips the following files with no applicable expectation. Missing output
+in ordinary execution suites counts as expected silence.
+
+| Suite | Skipped sources |
+| --- | --- |
+| AutoFormat | `class`, `function_params`, `functions`, `try`, `unit` (both `.pas` and `.fmt.pas`) |
+| BuildScripts | `ImplUsesA.dws`, `InitFactoryMain.dws` |
+| DelegateLib (excluded) | `factory.pas` |
+| External | `simple.pas` |
+| FailureScripts | `duplicate_field`, `duplicate_property`, `exit_result1`, `exit_result3`, `exit_result4`, `for_non_int_bounds1`, `for_non_int_bounds2`, `if1`, `if2`, `invalid_float`, `invalid_hex`, `invalid_integer`, `no_switch` (all `.pas`) |
+
+**Go skips.** The race job logged 36 skipped tests and subtests, unchanged
+from the isolated 10.15 run. These are separate from fixture scores.
+The CLI accounts for 18, including four cases each under
+`TestForStepIntegration`, `TestOrdinalFunctions` and `TestStringFunctions`.
+The other skips comprise six in `internal/interp` (including the worker
+entry point), seven in its evaluator, three in the parser and two in
+the semantic analyzer (including the opt-in regeneration test).
+
+### Commands and public examples
+
+```sh
+go vet ./...
+go test -count=1 ./...
+go test -count=1 -v ./internal/interp -run '^TestDWScriptFixtures$'
+go run ./cmd/fixture-report --in-scope --list-fails
+go run ./cmd/fixture-report --build=false --list-fails
+FIXTURE_LIST_FAILS=1 go test -count=1 -v ./internal/interp -run TestDWScriptFixtures
+just fixture-check
+just test-unit
+just wasm-test-unit
+just wasm-smoke
+```
+
+All commands passed, including the CI race recipe and five Node suites.
+The tracked npm runtime and Go glue retained their original checksums.
+The strict TypeScript API check also passed.
+
+The README and WASM build guide each declared `result` twice in one scope.
+The corrected snippets printed `The answer is 42` and `Hello from WASM!`
+with Node 22 and 24, a local response serving the fresh module and matching
+Go glue. The FFI troubleshooting example referenced a nonexistent
+`Result.Error`. The updated Go example ran through success, a compilation
+failure with no result, and a runtime error with partial output.
+The guide now distinguishes default native file access from a host-supplied
+restricted filesystem.
+
+### Review regressions by item
+
+| Item | Regression | PR and tested head for open changes |
+| --- | --- | --- |
+| 5.1 | `TestRoutineDeclarationScope` | [#480](https://github.com/CWBudde/go-dws/pull/480) |
+| 5.2 | `TestArrayObjectIdentity` | [#480](https://github.com/CWBudde/go-dws/pull/480) |
+| 5.3 | `TestLanguageEquality` | [#516](https://github.com/CWBudde/go-dws/pull/516) [`c561cf54`](https://github.com/CWBudde/go-dws/commit/c561cf54ae4e4d94212d4fae265ba3f34faba702) |
+| 5.4 | `TestCountedLoopPendingException` | [#480](https://github.com/CWBudde/go-dws/pull/480) |
+| 5.5 | `TestExceptionClausePropagation` | [#480](https://github.com/CWBudde/go-dws/pull/480) |
+| 5.6 | `TestStatementOutcomes` | [#517](https://github.com/CWBudde/go-dws/pull/517) [`3a4c9335`](https://github.com/CWBudde/go-dws/commit/3a4c9335fc4b95eae132ef86f5b02403ba236c83) |
+| 5.7 | `TestEngine_SliceBounds` | [#480](https://github.com/CWBudde/go-dws/pull/480) |
+| 5.8 | `TestPosCharacterPositions` | [#519](https://github.com/CWBudde/go-dws/pull/519) [`7a941e7e`](https://github.com/CWBudde/go-dws/commit/7a941e7e7cbd346cf027eaff11a28be5ab415109) |
+| 5.9 | `TestJSONNumberRange` | [#520](https://github.com/CWBudde/go-dws/pull/520) [`39907e66`](https://github.com/CWBudde/go-dws/commit/39907e66eed2ce79d9613acdf6632500d4e48171) |
+| 5.10 | `TestClassVariableWrites` | [#518](https://github.com/CWBudde/go-dws/pull/518) [`aff4ed29`](https://github.com/CWBudde/go-dws/commit/aff4ed292332c6b3a295e4926d87a847d91880ae) |
+| 6.1 | `TestWritableArgumentCompatibility` | [#482](https://github.com/CWBudde/go-dws/pull/482) |
+| 6.2 | `TestEngine_UnitSignatureMismatch`, `TestEngine_UnitSignatureOverloads` | [#482](https://github.com/CWBudde/go-dws/pull/482) |
+| 6.3 | `TestUnitImplementationOnce` | [#521](https://github.com/CWBudde/go-dws/pull/521) [`e104f659`](https://github.com/CWBudde/go-dws/commit/e104f659f3bdfd15819c1521e462b286f52daee6) |
+| 6.4 | `TestGenericSubstitution`, `TestMonomorphize_BoundTypeParameters` | [#482](https://github.com/CWBudde/go-dws/pull/482) |
+| 6.5 | `TestCompile_ExpandingGeneric`, `TestMonomorphize_Budgets` | [#482](https://github.com/CWBudde/go-dws/pull/482) |
+| 6.6 | `TestGenericTemplateScope` | [#522](https://github.com/CWBudde/go-dws/pull/522) [`da79a171`](https://github.com/CWBudde/go-dws/commit/da79a171d9f57a1191607b8be124a3774e121767) |
+| 6.7 | `TestUnitGenericTemplates`, `TestUnitGenericVisibility`, `TestUnitGenericIdentity` | [#523](https://github.com/CWBudde/go-dws/pull/523) [`475c5adf`](https://github.com/CWBudde/go-dws/commit/475c5adfb8860a5ef0fdd773e86ed3084959079d) |
+| 7.1 | `TestFmtWrite`, `TestFmtWriteReplacesFile` | [#483](https://github.com/CWBudde/go-dws/pull/483) |
+| 7.2 | `TestFmtRecursive`, `TestFmtStdin` | [#483](https://github.com/CWBudde/go-dws/pull/483) |
+| 7.3 | `TestRun_IndependentIncludeDiagnostics` | [#484](https://github.com/CWBudde/go-dws/pull/484) |
+| 7.4 | `TestRun_ConditionalConstants` | [#484](https://github.com/CWBudde/go-dws/pull/484) |
+| 7.5 | `TestRun_EmbeddedNUL` | [#484](https://github.com/CWBudde/go-dws/pull/484) |
+| 7.6 | `TestParse_PhysicalTokenEnds` | [#485](https://github.com/CWBudde/go-dws/pull/485) |
+| 7.7 | `TestFmtPreservesDirectives` | [#486](https://github.com/CWBudde/go-dws/pull/486) |
+| 7.8 | `TestExpressionGrouping`, `TestIsComparisonGrouping` | [#487](https://github.com/CWBudde/go-dws/pull/487) |
+| 7.9 | `TestStringLiteralRoundTrip`, `TestDeclarationStringLiterals` | [#524](https://github.com/CWBudde/go-dws/pull/524) [`cde3542e`](https://github.com/CWBudde/go-dws/commit/cde3542e50eaf1d05316b2596fe704913196bc27) |
+| 7.10 | `TestCompactTokenSeparators`, `TestUnaryTokenSeparators` | [#525](https://github.com/CWBudde/go-dws/pull/525) [`d44da170`](https://github.com/CWBudde/go-dws/commit/d44da170aa8cf59bb6cce48c1a157db716a5eb67) |
+| 7.11 | `TestProgramRoundTrip`, `TestFormatRoundTrip`, `TestFmtRecursiveRoundTrip` | [#526](https://github.com/CWBudde/go-dws/pull/526) [`a55c3b4a`](https://github.com/CWBudde/go-dws/commit/a55c3b4ac109e1c8bf865f9da4d5acb8e07869bb) |
+| 7.12 | `TestCompileFatalDiagnostics` | [#527](https://github.com/CWBudde/go-dws/pull/527) [`9e39df57`](https://github.com/CWBudde/go-dws/commit/9e39df57001f4c44d95c72fdf252c047d960f294) |
+| 7.13 | `TestCompileScript_UnitSemantics` | [#528](https://github.com/CWBudde/go-dws/pull/528) [`b8318b41`](https://github.com/CWBudde/go-dws/commit/b8318b419b8726cbab8c9b08ea7716de0a68b920) |
+| 7.14 | `TestCompilationModes` | [#530](https://github.com/CWBudde/go-dws/pull/530) [`05f6e180`](https://github.com/CWBudde/go-dws/commit/05f6e18044fb15d0d142368cadaf6f5164d3112f) |
+| 7.15 | `TestParse_CompoundTypeSpans`, `TestCompile_QualifiedTypeDiagnosticPosition`, `TestTypeAnnotation_UnicodeEnd` | [#531](https://github.com/CWBudde/go-dws/pull/531) [`e898ab50`](https://github.com/CWBudde/go-dws/commit/e898ab502253ca283877d20f781c69f269e52ba8) |
+| 7.16 | `TestBytecodeUnsafeRoutineCalls` | [#529](https://github.com/CWBudde/go-dws/pull/529) [`6f144888`](https://github.com/CWBudde/go-dws/commit/6f1448881bc60bebd57191a1ad63eeaedda34d38) |
+| 8.1 | `TestEngineEval_OutputIsolation` | [#488](https://github.com/CWBudde/go-dws/pull/488) |
+| 8.2 | `TestFFICallback_ExecutionIsolation` | [#489](https://github.com/CWBudde/go-dws/pull/489) |
+| 8.3 | `TestEngine_ConcurrentDistinctPrograms`, `TestEngine_RunFreshUnitAfterSuccessAndFailure` | [#500](https://github.com/CWBudde/go-dws/pull/500) |
+| 8.4 | `TestTypedHostCalls`, `TestTypedHostUnitBindings` | [#503](https://github.com/CWBudde/go-dws/pull/503) |
+| 8.5 | `TestExactGoTypes`, `TestExactGoDynamicMap` | [#504](https://github.com/CWBudde/go-dws/pull/504) |
+| 8.6 | `TestNarrowIntegerLimits` | [#505](https://github.com/CWBudde/go-dws/pull/505) |
+| 8.7 | `TestConcreteHostErrors` | [#506](https://github.com/CWBudde/go-dws/pull/506) |
+| 8.8 | `TestEngine_OutputPerRun` | [#511](https://github.com/CWBudde/go-dws/pull/511) |
+| 8.9 | `TestEngine_OutputWriteFailure` | [#513](https://github.com/CWBudde/go-dws/pull/513) |
+| 8.10 | `TestWithPlatform_ClockAndSleep` | [#514](https://github.com/CWBudde/go-dws/pull/514) |
+| 8.11 | `TestWithTrace_PreservesOutput` | [#515](https://github.com/CWBudde/go-dws/pull/515) |
+| 8.12 | `TestDemo_DefaultChecking` | [#515](https://github.com/CWBudde/go-dws/pull/515) |
+| 8.13 | `TestCheckedEHostHandler` | [#507](https://github.com/CWBudde/go-dws/pull/507) |
+| 8.14 | `TestFFIBasicIntegration`, `TestFFIMethodsWithCallbacks` | [#509](https://github.com/CWBudde/go-dws/pull/509) |
+| 8.15 | `TestTypedHostParameterlessCalls` | [#510](https://github.com/CWBudde/go-dws/pull/510) |
+| 9.1 | `smoke-programs.mjs` | [#490](https://github.com/CWBudde/go-dws/pull/490) |
+| 9.2 | `TestEngine_DefaultWASMFileSystem`, `smoke-fs.mjs` | [#532](https://github.com/CWBudde/go-dws/pull/532) [`a9edf45f`](https://github.com/CWBudde/go-dws/commit/a9edf45fa953c43c8edfa8441a978008285f8f93) |
+| 9.3 | `TestReleaseProgram`, `smoke-programs.mjs` | [#533](https://github.com/CWBudde/go-dws/pull/533) [`4e814fa5`](https://github.com/CWBudde/go-dws/commit/4e814fa53eff45d1a4325be248a6aabce61a7a8f) |
+| 9.4 | `checkRuntimeRetry`, `checkRunFailures` | [#535](https://github.com/CWBudde/go-dws/pull/535) [`4d2e8a18`](https://github.com/CWBudde/go-dws/commit/4d2e8a18cab825d9b45fe1b9f7ffc2c590fd2960) |
+| 9.5 | `TestWASMErrorContract`, `smoke-errors.mjs`, `api-types.test.ts` | [#536](https://github.com/CWBudde/go-dws/pull/536) [`72beb90d`](https://github.com/CWBudde/go-dws/commit/72beb90dbce288e6cc60896d5670ce9044e3ab85) |
+| 9.6 | `TestWASMInputCallback`, `TestHostInputExpression`, `smoke-input.mjs`, `api-types.test.ts` | [#537](https://github.com/CWBudde/go-dws/pull/537) [`3b687183`](https://github.com/CWBudde/go-dws/commit/3b68718388254e854d6d339e336bd61255604151) |
+| 9.7 | `smoke-npm.mjs` | [#534](https://github.com/CWBudde/go-dws/pull/534) [`36ab496a`](https://github.com/CWBudde/go-dws/commit/36ab496ac92eb1c69edbc9167167823cc5e5bfc4) |
+| 10.1 | `TestArrayFunctions`, `TestArrayFunctionsParsing` (a logging launcher counted one CLI build per process) | [#493](https://github.com/CWBudde/go-dws/pull/493) |
+| 10.2 | `TestFixturePassIdentityGate` | [#494](https://github.com/CWBudde/go-dws/pull/494) |
+| 10.3 | `TestFixtureCoverageRemovedCategory`, `TestFixtureCoverageMissingSources`, `TestFixtureCoverageNewCategory` | [#495](https://github.com/CWBudde/go-dws/pull/495) |
+| 10.4 | `TestFormatPassRate`, `TestPrintReport_ScoredPassRates`, `TestWriteFixtureStatus_ScoredPassRates` | [#497](https://github.com/CWBudde/go-dws/pull/497) |
+| 10.5 | `TestClassMetadataPopulation`, `TestObjectInstanceInitializeFields`, `TestIndexedPropertyWrite`, `TestIndexedPropertyAssignmentErrors`, `TestInterfaceReferenceTests` | [#496](https://github.com/CWBudde/go-dws/pull/496) |
+| 10.6 | `TestEngineEval_OutputIsolation`, `TestFFICallback_ExecutionIsolation`, `TestEngine_ConcurrentDistinctPrograms`, `TestEngine_SharedMethodAndWriter`, `TestEngine_RunFreshUnitAfterSuccessAndFailure`, `TestEngine_SetOutputBetweenRuns` | [#500](https://github.com/CWBudde/go-dws/pull/500), [#501](https://github.com/CWBudde/go-dws/pull/501) |
+| 10.7 | `TestEngine_DefaultWASMFileSystem`, `smoke-fs.mjs`, `smoke-programs.mjs`, `smoke-errors.mjs`, `smoke-input.mjs`, `smoke-npm.mjs` | [#538](https://github.com/CWBudde/go-dws/pull/538) [`12e0c8e7`](https://github.com/CWBudde/go-dws/commit/12e0c8e7b3f30ca97d0d0fb98745d275caf4b32f) |
+| 10.8 | `TestOperationEquivalence` | [#539](https://github.com/CWBudde/go-dws/pull/539) [`1209155c`](https://github.com/CWBudde/go-dws/commit/1209155c6d8fad053022c41d601220617371910e) |
+| 10.9 | `FuzzLexerRanges`, `FuzzFormatRoundTrip`, `FuzzCollectionBounds`, `FuzzJSONNumbers`, `FuzzGenericNesting` | [#540](https://github.com/CWBudde/go-dws/pull/540) [`328bc04f`](https://github.com/CWBudde/go-dws/commit/328bc04f59e5b783b5f63832c1ff1a9abc427b47) |
+| 10.10 | `TestDWScriptFixtures`, `just test-unit`, `just wasm-test-unit`, `just wasm-smoke` | [#548](https://github.com/CWBudde/go-dws/pull/548) |
+| 10.11 | `TestArrayFunctions`, `TestArrayFunctionsParsing` | [#498](https://github.com/CWBudde/go-dws/pull/498) |
+| 10.12 | `TestInvalidRunPatternLeavesNoCLIDirectory` | [#499](https://github.com/CWBudde/go-dws/pull/499) |
+| 10.13 | `TestRun_ExpirationIgnoresHostDelay`, `TestFixtureClock_ExpirationIgnoresHostDelay`, `TestFixtureArgs_ExpirationClock` | [#541](https://github.com/CWBudde/go-dws/pull/541) [`551da498`](https://github.com/CWBudde/go-dws/commit/551da498eae6fead5c952653f105cc9092c192db) |
+| 10.14 | `TestConstantArithmetic_NamedWidth`, `TestIntegerDefaultWidth_ForwardSnapshot`, `TestIntegerConstantShiftWidth`, `TestIntegerWidth_ArrayRanges` | [#542](https://github.com/CWBudde/go-dws/pull/542) [`e2836f11`](https://github.com/CWBudde/go-dws/commit/e2836f11273054ff8bb1ad2bcee99a34dd04a6da) |
+| 10.15 | `TestFFIRealGoFunctions/FileOperations` | [#547](https://github.com/CWBudde/go-dws/pull/547) [`295220af`](https://github.com/CWBudde/go-dws/commit/295220af6f74591cb805d0722054b12282a2a2c0) |
+| 10.16 | `TestSubstringBounds` | [#543](https://github.com/CWBudde/go-dws/pull/543) [`d970ff25`](https://github.com/CWBudde/go-dws/commit/d970ff25f8e8856700d0a9038c0ec7f49c0c0df9) |
+| 10.17 | `TestLoopIntegerWidth`, `TestLoopStepWidth`, `TestMembershipIntegerWidth`, `TestSetIntegerWidth` | [#544](https://github.com/CWBudde/go-dws/pull/544) [`34141458`](https://github.com/CWBudde/go-dws/commit/34141458240e925e8f2210d64ff8b1b32aece061) |
+| 10.18 | `TestFlagOrdinalWidth`, `TestFlagEnumOrdinalWidth`, `TestFlagsEnumRuntimeOrdinals` | [#545](https://github.com/CWBudde/go-dws/pull/545) [`05357823`](https://github.com/CWBudde/go-dws/commit/05357823cab26bb8d7ae210ead02195acf64accf) |
+| 10.19 | `TestUnsignedWordMembership`, `TestBuiltinExp_BasicUsage` | [#546](https://github.com/CWBudde/go-dws/pull/546) [`a56c1cd7`](https://github.com/CWBudde/go-dws/commit/a56c1cd7ee41fedac42650da39df90b8dd98539a) |
+
+### Additional review regressions
+
+The six findings below bring the review map to 80 items. Each test
+runs through the Go embedding API in `pkg/dwscript`.
+
+| Item | Regression | PR and tested head |
+| --- | --- | --- |
+| 5.11 | `TestEmptyVariantCasts` | [#552](https://github.com/CWBudde/go-dws/pull/552) [`c7483a59`](https://github.com/CWBudde/go-dws/commit/c7483a59495d1a4781becfa0b14c8e608ac900a7) |
+| 5.12 | `TestEngine_UnitExportedStorage` | [#555](https://github.com/CWBudde/go-dws/pull/555) [`c2fab07d`](https://github.com/CWBudde/go-dws/commit/c2fab07d98ecf2701a3632b06234e573db3f0c28) |
+| 5.13 | `TestEngine_InterfaceOwnership` | [#568](https://github.com/CWBudde/go-dws/pull/568) [`4ea3626c`](https://github.com/CWBudde/go-dws/commit/4ea3626c58909a6e0e5e8c80929e941a336fd3db) |
+| 5.14 | `TestEngine_ExceptionalRoutineLifetime` | [#569](https://github.com/CWBudde/go-dws/pull/569) [`6dd01839`](https://github.com/CWBudde/go-dws/commit/6dd01839495677a174c967d9e40bd5f4b766aa3f) |
+| 5.15 | `TestEngine_VariantOwnership` | [#570](https://github.com/CWBudde/go-dws/pull/570) [`c71e5b2a`](https://github.com/CWBudde/go-dws/commit/c71e5b2a3c86b214b868a2ea177bc063f19a77af) |
+| 5.16 | `TestEngine_ClosureLifetime` | [#571](https://github.com/CWBudde/go-dws/pull/571) [`b8bcd7d6`](https://github.com/CWBudde/go-dws/commit/b8bcd7d6916a1bfd121dd34b9340220555489fb3) |
+
+### Combined verification through PR 572
+
+I repeated the checks above in a clean checkout based on
+[main at #535](https://github.com/CWBudde/go-dws/commit/65055fabe1c3ac6a3845c94fa7d7d763a56f803d).
+The first local tree `efafb32a3dce3eb46b3ab5214b314e697f269ff2`
+combined #516–556 and #561–572, with each prerequisite applied once.
+After the review fixes I repeated the checks on tree
+`a657f2e696c24595d321c2a3311b394c339e14b8`.
+The [reproduction steps in #548](https://github.com/CWBudde/go-dws/pull/548)
+verify that tree before adding this documentation update.
+
+Four evaluator files needed manual reconciliation when combining
+the branches. The counted loop uses 64-bit steps and keeps the
+reference to its live storage. Both writes and writable arguments
+preserve associative keys and use checked conversions for ordinal
+indexes. Binding an element returns its raw slot for record
+initialization and a live, owner-aware reference for access after
+a resize. The affected files in `internal/interp/evaluator` are
+`index_assignment.go`, `var_params.go`, `visitor_expressions_functions.go`
+and `visitor_statements.go`.
+
+The first combined run exposed an interaction between 5.15 and 10.18. On 386,
+the Variant index `'4294967296'` could overwrite element zero and
+release an interface early. [#545](https://github.com/CWBudde/go-dws/pull/545)
+[`2737cd5a`](https://github.com/CWBudde/go-dws/commit/2737cd5ace47e6bf5c41d31dc3c9bb056cfe3566) adds
+`TestVariantIndexConversions`, `TestVariantIndexBounds`,
+`TestVariantIndexNonFinite` and an overflowing-offset case in
+`TestArrayElementPhysicalIndex`. After the fix, 11 command-line cases
+gave identical output and diagnostic positions on 386 and amd64.
+A rejected write preserved the object until the valid slot was
+cleared. Its destructor ran once.
+
+The wider enum ordinals also reach the SSA builder. [#561](https://github.com/CWBudde/go-dws/pull/561)
+[`5931f2f8`](https://github.com/CWBudde/go-dws/commit/5931f2f83914568f83cda4aaa2f8804a1fc7f9a4)
+normalizes array bounds and enum values at the IR boundary.
+`TestLower_Ordinals` checks that conversion. A 63-flag script printed
+the same five lines in the interpreter and the JS, Wasm and native
+outputs on amd64. Compiling it on 386 produced byte-for-byte identical
+JS and Wasm files.
+
+The ten PR review findings were fixed on their respective branches.
+The links below include the focused regression commands.
+
+| PR | Behavior checked after review |
+| --- | --- |
+| [#551](https://github.com/CWBudde/go-dws/pull/551) | `High` and `Low` use the bound operand when a value shadows `Integer`. |
+| [#554](https://github.com/CWBudde/go-dws/pull/554) | A unit routine retains the default declared on its public overload regardless of import order. |
+| [#561](https://github.com/CWBudde/go-dws/pull/561) | By-value arguments keep their original contents and array receivers stay alive during later argument evaluation. |
+| [#564](https://github.com/CWBudde/go-dws/pull/564) | JS and Wasm compare native JSON containers by their DWScript text and preserve the JSON kind of `Length`. |
+| [#566](https://github.com/CWBudde/go-dws/pull/566) | Typed native handlers catch built-in exceptions and recursion errors retain the failing call site. |
+| [#567](https://github.com/CWBudde/go-dws/pull/567) | The native binder rejects a zero-argument parse signature without panicking. |
+| [#568](https://github.com/CWBudde/go-dws/pull/568) | Passing writable storage through a method wrapper preserves its ownership through forwarding and inheritance. |
+
+I also compared 27 Variant programs from
+[#572](https://github.com/CWBudde/go-dws/pull/572) across the combined
+evaluator, production JS, Wasm and native executables. All agreed.
+The IR runner preserves the difference between casting `nil` and the
+empty Variant defaults in [#552](https://github.com/CWBudde/go-dws/pull/552).
+Three more SimpleScripts programs now run successfully in production JS
+and Wasm. They are `variant_unassigned_equal`, `variants_binary_bool_int`
+and `variants_strict`. Both reports retain every earlier match.
+
+- On Linux amd64 with Go 1.24.13 and 1.26.8, the uncached Go suite,
+  vet, race job, formatting and module checks passed. The default and
+  LLVM-tagged lint runs passed on Go 1.26.8. Both fixture
+  runners matched the table above, down to all 61 category counts
+  and failing names. The same fixture results held on 386.
+- I reran the 119 distinct Go test and fuzz names in the review
+  tables without the test cache. All 115 native cases passed. The
+  four WASM-only tests passed under both Node versions. The five
+  fuzz targets ran their seeds in this check.
+- The race job now lists 44 skips. The eight additions are the
+  `host-write` and `host-write-before-error` cases of
+  `TestBackendOperations` for IR, JS, JS with DWScript expectations,
+  and Wasm. These targets lack writable host files. The separate
+  tagged run lists 12 skips. Two are the same host writes under
+  `TestBackendOperationsLLVM`. The other ten also appear in the
+  race job. These skips do not affect fixture totals.
+- The Go WASM bridge tests, five Node smoke suites and strict TypeScript
+  check passed. Node 22.22.1 and 24.17.0 produced identical full
+  reports for both JS profiles and Wasm. The Linux amd64 native reports
+  matched under Clang 18.1.8 and 21.1.8.
+- The IR corpus check verified 998 programs. It counted 146 unsupported
+  programs and 221 frontend diagnostics separately.
+- With `GOARCH=386 CGO_ENABLED=0`, the interpreter, semantic analyzer,
+  embedding API and compiler packages passed. The wider `go test -count=1 ./...`
+  run failed only in the [parked VM](../decisions/bytecode-vm.md).
+  `TestInvokeMethodStringHelpers/Copy_with_start_only` panicked with
+  slice bound `-2147483643` at `internal/bytecode/vm_builtins_string.go:106`.
+  The same test failed there on unmodified main at `65055fab`.
+
+| Compiler report | Executions matched | Diagnostics matched | Total matched | Folders at or above 90% |
+| --- | ---: | ---: | ---: | ---: |
+| Upstream JS | 921 | 17 | 938/975 | 14/16 |
+| JS with DWScript expectations | 932 | 13 | 945/975 | 16/16 |
+| Wasm | 933 | 13 | 946/976 | 16/16 |
+| LLVM | 952 | 13 | 965/976 | 16/16 |
+
+The upstream JS comparison still falls short in `InterfacesPass`
+(28/33) and `FunctionsVariant` (8/10). The production JS report
+scores the same 975 drivers against DWScript expectations. It keeps
+destructor output and a consistent representation of Variant values.
+Each report has its own checks and counts.
+Wasm and LLVM each leave two BuildScripts sources unscored.
+
+```sh
+set -e
+for target in js js-dwscript wasm llvm; do
+  go run ./cmd/backend-report --target "$target" --corpus --check --list-fails
+done
+```
