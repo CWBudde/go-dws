@@ -2684,6 +2684,15 @@ omit observable destructor calls. Two Variant expectations conflict with
 other fixtures printing the same values. No upstream expectations or
 interpreter baselines changed.
 
+## 2026-12-25 — JavaScript string measurements (PLAN 2.4)
+
+Compared stdout for 957 paired executions from 975 JS drivers using
+the two fixture profiles. Eighteen drivers had no JS execution. Of
+31 stdout differences, [five involved non-ASCII text](../decisions/known-divergences.md#non-ascii-output-in-generated-javascript).
+Three exercise UTF-16 length or indexing. Two reflect uppercasing and
+French collation. CLI replays of the five agreed on Node.js 22.22.1 and
+24.17.0. No runtime, fixture or score changed.
+
 ## 2026-12-24 — Expression grouping in formatted code (PLAN 7.8)
 
 [PR #487](https://github.com/CWBudde/go-dws/pull/487) keeps the parsed spelling
