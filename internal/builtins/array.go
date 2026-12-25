@@ -597,34 +597,7 @@ func Slice(ctx Context, args []Value) Value {
 	return runtime.ArrayHelperSlice(arrayVal, startInt, endInt)
 }
 
-// valuesEqual compares two Value instances for equality.
-// This is a helper function used by IndexOf and Contains.
+// valuesEqual uses the same comparison as array methods and membership.
 func valuesEqual(a, b Value) bool {
-	// Handle nil cases
-	if a == nil || b == nil {
-		return a == b
-	}
-
-	// Compare by type
-	switch aVal := a.(type) {
-	case *runtime.IntegerValue:
-		if bVal, ok := b.(*runtime.IntegerValue); ok {
-			return aVal.Value == bVal.Value
-		}
-	case *runtime.FloatValue:
-		if bVal, ok := b.(*runtime.FloatValue); ok {
-			return aVal.Value == bVal.Value
-		}
-	case *runtime.StringValue:
-		if bVal, ok := b.(*runtime.StringValue); ok {
-			return aVal.Value == bVal.Value
-		}
-	case *runtime.BooleanValue:
-		if bVal, ok := b.(*runtime.BooleanValue); ok {
-			return aVal.Value == bVal.Value
-		}
-	}
-
-	// Default: not equal
-	return false
+	return runtime.ValuesEqual(a, b)
 }

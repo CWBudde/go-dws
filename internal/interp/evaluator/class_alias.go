@@ -1,6 +1,8 @@
 package evaluator
 
 import (
+	"strings"
+
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -10,7 +12,9 @@ import (
 // classRegistryKey keeps private classes distinct without changing ClassName.
 // The separator cannot occur in a source identifier or a dotted unit name.
 func classRegistryKey(unit, name string) string {
-	if unit == "" {
+	// A specialization's name is already unique and shared by all its
+	// importers, whichever private section declares it first.
+	if unit == "" || strings.Contains(name, ">#") {
 		return name
 	}
 	return unit + "#" + name
@@ -46,6 +50,9 @@ func (e *Evaluator) resolveParentClass(
 	}
 
 	name := node.Parent.Value
+	if class, ok := ctx.UnitAncestor(node.Parent).(runtime.IClassInfo); ok {
+		return class, name, nil
+	}
 	if info := e.SemanticInfo(); info != nil {
 		if resolved, ok := info.GetResolvedType(node.Parent).(*types.ClassType); ok {
 			name = resolved.Name
@@ -91,14 +98,31 @@ func (e *Evaluator) resolveClassAliasName(name string, ctx *ExecutionContext) st
 
 // attachImplementedInterfaces registers every interface a class declaration
 // names, reporting the first unknown one.
-func (e *Evaluator) attachImplementedInterfaces(node *ast.ClassDecl, classInfo classDeclarationInfo) Value {
+func (e *Evaluator) attachImplementedInterfaces(node *ast.ClassDecl, classInfo classDeclarationInfo, ctx *ExecutionContext) Value {
 	for _, ifaceIdent := range node.Interfaces {
 		ifaceName := ifaceIdent.Value
-		iface := e.typeSystem.LookupInterface(ifaceName)
+		iface := e.lookupAncestorInterface(ifaceIdent, ctx)
 		if iface == nil {
 			return e.newError(node, "interface '%s' not found", ifaceName)
 		}
 		classInfo.AddImplementedInterface(iface, ifaceName)
 	}
 	return nil
+}
+
+// bindUnitAncestor keeps the class or interface that a unit template's header
+// names, so a specialization in the caller cannot pick up its own namesake.
+func (e *Evaluator) bindUnitAncestor(name *ast.Identifier, ctx *ExecutionContext) {
+	if class := e.lookupVisibleClass(name.Value, ctx); class != nil {
+		ctx.BindUnitAncestor(name, class)
+	} else if iface := e.typeSystem.LookupInterface(name.Value); iface != nil {
+		ctx.BindUnitAncestor(name, iface)
+	}
+}
+
+func (e *Evaluator) lookupAncestorInterface(name *ast.Identifier, ctx *ExecutionContext) *runtime.MutableInterfaceInfo {
+	if iface, ok := ctx.UnitAncestor(name).(*runtime.MutableInterfaceInfo); ok {
+		return iface
+	}
+	return e.typeSystem.LookupInterface(name.Value)
 }

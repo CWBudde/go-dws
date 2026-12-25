@@ -1,12 +1,6 @@
 package runtime
 
-import (
-	"encoding/json"
-	"fmt"
-	"strings"
-
-	"github.com/cwbudde/go-dws/internal/jsonvalue"
-)
+import "github.com/cwbudde/go-dws/internal/jsonvalue"
 
 // VarType constants (Delphi-compatible) used by Variant type system.
 const (
@@ -119,60 +113,4 @@ func JSONKindToVarType(kind jsonvalue.Kind) int64 {
 	default:
 		return VarEmpty
 	}
-}
-
-// ParseJSONString parses a JSON string and returns a jsonvalue.Value.
-func ParseJSONString(jsonStr string) (*jsonvalue.Value, error) {
-	var data any
-	decoder := json.NewDecoder(strings.NewReader(jsonStr))
-	decoder.UseNumber()
-	if err := decoder.Decode(&data); err != nil {
-		return nil, FormatJSONError(err, jsonStr)
-	}
-	return GoValueToJSONValue(data), nil
-}
-
-// GoValueToJSONValue converts encoding/json decoded values to jsonvalue.Value.
-func GoValueToJSONValue(data any) *jsonvalue.Value {
-	if data == nil {
-		return jsonvalue.NewNull()
-	}
-
-	switch v := data.(type) {
-	case bool:
-		return jsonvalue.NewBoolean(v)
-	case json.Number:
-		if i64, err := v.Int64(); err == nil {
-			return jsonvalue.NewInt64(i64)
-		}
-		if f64, err := v.Float64(); err == nil {
-			return jsonvalue.NewNumber(f64)
-		}
-		return jsonvalue.NewString(v.String())
-	case float64:
-		return jsonvalue.NewNumber(v)
-	case string:
-		return jsonvalue.NewString(v)
-	case []any:
-		arr := jsonvalue.NewArray()
-		for _, elem := range v {
-			arr.ArrayAppend(GoValueToJSONValue(elem))
-		}
-		return arr
-	case map[string]any:
-		obj := jsonvalue.NewObject()
-		for key, value := range v {
-			obj.ObjectSet(key, GoValueToJSONValue(value))
-		}
-		return obj
-	default:
-		return jsonvalue.NewNull()
-	}
-}
-
-// FormatJSONError formats JSON parsing errors with position hints.
-func FormatJSONError(err error, jsonStr string) error {
-	// Keep behavior simple/compatible: include original error.
-	// Detailed position formatting remains in evaluator if needed.
-	return fmt.Errorf("%w", err)
 }
