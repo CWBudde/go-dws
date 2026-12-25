@@ -389,11 +389,10 @@ and [JavaScript API](docs/wasm/API.md). Group 3 tracks generated WebAssembly sep
   race before 8.1. All six tests from 8.1–8.3 passed ten focused race runs and the
   [CI race job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)
   on [#500](https://github.com/CWBudde/go-dws/pull/500).
-- [ ] 10.7 **P1 · Add WASM and Node integration CI.** Extend `.github/workflows/test.yml`
-  with a job using the repository Go version and Node. Run the WASM packages, the targeted
-  engine test from 9.2, `just wasm-smoke` and a Node suite for 9.1 and 9.3–9.6 using
-  `build/wasm/smoke-fs.mjs` as a model. Keep the launch environment within Go's limit. Verify
-  an intentionally failing assertion fails the job and no checked-in binary is overwritten.
+- [x] 10.7 **P1 · Add WASM and Node integration CI.**
+  (2026-12-25) — `test-wasm` runs the WASM packages, the targeted
+  engine test and five Node suites. A deliberately broken assertion
+  failed the smoke step locally. Both tracked runtime hashes stayed fixed.
 - [x] 10.8 **P2 · Test equivalent operations together.**
   (2026-12-25, [#539](https://github.com/CWBudde/go-dws/pull/539)) — `TestOperationEquivalence` checks 13 cases on both
   paths, including partial output, file contents and repeat runs. The

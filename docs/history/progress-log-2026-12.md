@@ -2384,6 +2384,28 @@ and 24. The Promise observer discards both fulfillment
 and rejection values so the observer cannot create a second failure by
 trying to resolve an object again.
 
+## 2026-12-25 — WASM and Node integration CI (PLAN 10.7)
+
+The `test-wasm` job uses the existing code-change filter. It runs
+`just wasm-test-unit` and `just wasm-smoke` with Go 1.24 and Node 22.
+The first recipe tests the bridge and platform packages and requires
+an explicit pass for `TestEngine_DefaultWASMFileSystem`. The second
+builds the interpreter in a private directory and runs the filesystem,
+ownership, error, input and npm suites with the matching Go glue.
+The recipe appends strict rejection handling to the caller's Node
+options. A preload probe reached all five suites and six npm subprocesses.
+
+With a 12 KiB environment variable the original launcher failed before
+either package could run. Limiting the child environment let both packages
+and the engine test run. A skipped engine test failed the recipe.
+
+In a disposable copy, inverting `fromA.success` in `smoke-programs.mjs`
+went unnoticed by the old recipe. Running the new workflow commands
+locally on Go 1.24.13 and Node 22.22.1 produced exit codes 0, 1 and 0
+for the Go tests, Node tests and final asset check. The unmodified suite
+returned 0 for each step. The SHA-256 hashes of both checked-in npm
+runtime files matched before and after each run.
+
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 
 The [unit job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)
