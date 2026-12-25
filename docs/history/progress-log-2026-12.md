@@ -2737,6 +2737,16 @@ lowering diagnostic. Nine additional programs verify and structure,
 bringing the shared checked set to 998. JavaScript retains its 938/975
 matches with the upstream JS profile.
 
+## Phase 2 JavaScript backend
+
+| Item | Result | PR |
+| --- | --- | --- |
+| 2.1 | Standalone JavaScript emitter and unit initialization | [#554](https://github.com/CWBudde/go-dws/pull/554) |
+| 2.2 | Non-optimized upstream JS corpus and initial floors | [#556](https://github.com/CWBudde/go-dws/pull/556) |
+| 2.3a | 938/975 upstream JS matches with 14 of 16 folders at or above 90% | [#561](https://github.com/CWBudde/go-dws/pull/561) |
+| 2.3b | 942/975 production matches with all 16 folders at or above 90% and [separate upstream checks](../decisions/compiler-backends.md#production-javascript-for-plan-23b) | [#572](https://github.com/CWBudde/go-dws/pull/572) |
+| 2.4 | UTF-16 output and non-ASCII differences | [#562](https://github.com/CWBudde/go-dws/pull/562) |
+
 ## 2026-12-25 — JavaScript emitter and unit initialization (PLAN 2.1)
 
 The first Node regression lacked an emitter. Lowering rejected `uses`

@@ -34,43 +34,10 @@ and the [backend design](docs/decisions/compiler-backends.md).
 
 ## 2. JavaScript backend
 
-- [x] 2.1 **Emit standalone JavaScript from structured IR.**
-  (2026-12-25, [#554](https://github.com/CWBudde/go-dws/pull/554)) — `compile --target js` supports scalar expressions,
-  structured control flow, routines, writable arguments and unit initialization.
-  [Node.js tests and usage](docs/decisions/compiler-backends.md#javascript-output).
-- [x] 2.2 **Score generated JavaScript on the non-optimized upstream corpus.**
-  (2026-12-25, [#556](https://github.com/CWBudde/go-dws/pull/556)) — The [16 folders and initial scores](docs/decisions/compiler-backends.md#javascript-fixture-scores)
-  cover 975 cases. CI protects 127 executions and 13 compiler diagnostics.
-  Run `go run ./cmd/backend-report --target js --corpus --check`.
-- [x] 2.3 **Reach at least 90% in each of the 16 JavaScript folders under the DWScript contract.**
-  (2026-12-25) — Production JavaScript matches 942/975. The independent upstream
-  JS comparison matches 938/975. Its original thresholds conflict with the language
-  rules in [two folders](docs/decisions/compiler-backends.md#production-javascript-for-plan-23b).
-  - [x] 2.3a **Lower and execute the feature set from Stage 11.3.**
-    (2026-12-25, [#561](https://github.com/CWBudde/go-dws/pull/561)) — 938 of 975 match, up from 140. See the [per-folder
-    scores and remaining cases](docs/decisions/compiler-backends.md#feature-coverage-for-plan-23).
-    - [x] Lower typed array and record storage, indexing, fields and iteration.
-      Preserve static bounds, dynamic aliases, value copies and writable references.
-    - [x] Implement checked built-in calls for math, text, dates and Variants.
-      Verify their signatures, numeric widths, Unicode behavior and errors.
-    - [x] Support enum ordinals, sets, associative arrays and their operators.
-    - [x] Resolve class, interface and helper dispatch, properties, constructors,
-      finalizers, ownership and inherited calls in shared IR.
-    - [x] Lower exception handling, callbacks and captured environments.
-    - [x] Check the 90% threshold per folder using integer counts. Keep individual
-      passing names protected and inspect every residual failure.
-  - [x] 2.3b **Reconcile the remaining two thresholds with the upstream expectations.**
-    (2026-12-25) — [Independent reports](docs/decisions/compiler-backends.md#production-javascript-for-plan-23b)
-    preserve both sets of named matches without combining scores.
-    - [x] InterfacesPass matches 31/33 with all five destructor calls visible.
-      The upstream comparison stays at 28/33 because five overrides omit those calls.
-    - [x] FunctionsVariant matches 10/10 with consistent interface and JSON values.
-      The upstream comparison stays at 8/10 because two expectation pairs disagree.
-    - [x] Check all 975 unmodified sources on Node.js 22 and 24. Protect the original
-      matches, cap upstream mismatches and enforce 90% in each production folder.
-- [x] 2.4 **Measure non-ASCII output with native UTF-16 JavaScript strings.**
-  (2026-12-25, [#562](https://github.com/CWBudde/go-dws/pull/562)) — The [five fixture differences](docs/decisions/known-divergences.md#non-ascii-output-in-generated-javascript)
-  cover indexing, length, case conversion and French collation.
+Completed 2026-12-25 under the [DWScript feature contract](docs/decisions/compiler-backends.md#production-javascript-for-plan-23b).
+[PR #572](https://github.com/CWBudde/go-dws/pull/572) closed 2.3 and 2.3b.
+The [Phase 2 history](docs/history/progress-log-2026-12.md#phase-2-javascript-backend)
+records both scores. The upstream JS comparison remains below 90% in two folders.
 
 ## 3. WebAssembly backend
 
