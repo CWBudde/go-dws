@@ -46,8 +46,11 @@ func (r *Runtime) matchesException(e *Exception, name string) bool {
 	if sameIdentifier(name, "Exception") || sameIdentifier(name, e.Class) {
 		return true
 	}
-	for id := e.Type; id != 0; id = r.Types[id].Parent {
-		if sameIdentifier(r.Types[id].Name, name) {
+	// Named and class-reference handlers must see the same ancestors,
+	// including when a named built-in has no nominal ID of its own.
+	for i := range r.Types {
+		d := &r.Types[i]
+		if d.Kind == Class && sameIdentifier(d.Name, name) && r.ExceptionIs(e, ID(i)) {
 			return true
 		}
 	}

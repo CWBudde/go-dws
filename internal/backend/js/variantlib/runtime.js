@@ -42,13 +42,15 @@ function $nativeJSON(line, column, s) {
     const text = s.replace(/"(?:[^"\\]|\\.)*"([ \n\r\t]*:)?/g, (token, colon) => {
       if (!colon) return token;
       const key = "k" + names.size;
-      names.set(key, JSON.parse(token.slice(0, -colon.length)));
+      names.set(key, JSON.parse(token.slice(0, -colon.length)).toWellFormed());
       return '"' + key + '":';
     });
     return JSON.parse(text, (_, value, context) => {
       if (value === null) return $jsonNull;
       if (typeof value === "boolean") return value;
       if (typeof value === "object") return $nativeContainer(value, names);
+      // Match the native decoder's replacement of lone surrogate escapes.
+      if (typeof value === "string") value = value.toWellFormed();
       if (typeof value === "number") {
         if (!Number.isFinite(value)) throw new $ScriptError("JSON number out of range", line, column);
         if (/^-?\d{1,19}$/.test(context.source)) {
@@ -86,9 +88,12 @@ function $nativeContainer(value, names) {
 }
 
 function $lengthMember(x, key) {
-  if (typeof x === "string") return BigInt(Array.from(x).length);
-  if (Array.isArray(x)) return BigInt(x.length);
-  return $variantIndex(x, key);
+  const value = $scalar(x);
+  if (typeof value === "string" || Array.isArray(value)) {
+    const n = BigInt(typeof value === "string" ? Array.from(value).length : value.length);
+    return x !== value || $jsonKeys.has(x) ? {[$jsonLeaf]: n} : n;
+  }
+  return $variantIndex(value, key);
 }
 
 // Missing JSON fields and out-of-range elements read as Unassigned. Do not
@@ -201,9 +206,16 @@ function $variantBinary(op, line, column, a, b) {
 function $variantComparisonNumber(x) {
   return $strParseInt(x) ?? $strParseFloat(x) ?? NaN;
 }
-function $variantCompare(op, a, b) {
-  if (a === $jsonNull) a = null;
-  if (b === $jsonNull) b = null;
+// Native JSON containers compare by their serialized text. Keep this
+// conversion local to comparisons so member access still sees the container.
+function $variantComparisonValue(x) {
+  if (x === $jsonNull) return null;
+  return $jsonKeys.has(x) ? $objectText(x) : x;
+}
+
+function $variantCompare(op, line, column, a, b) {
+  a = $variantComparisonValue(a);
+  b = $variantComparisonValue(b);
   if (op === "strict") {
     if ($variantNumeric(a) && $variantNumeric(b) && typeof a !== typeof b) return Number(a) === Number(b);
     return a === b;
@@ -219,8 +231,11 @@ function $variantCompare(op, a, b) {
     return op === "eq" ? equal : !equal;
   }
   if (a == null || b == null) {
+    if (op !== "eq" && op !== "ne") {
+      throw new $ScriptError("cannot perform operation on unassigned Variant", line, column);
+    }
     const equal = a == null && b == null;
-    return op === "eq" ? equal : op === "ne" && !equal;
+    return op === "eq" ? equal : !equal;
   }
   if ($variantString(a) && $variantNumeric(b)) a = $variantComparisonNumber(a);
   if ($variantString(b) && $variantNumeric(a)) b = $variantComparisonNumber(b);

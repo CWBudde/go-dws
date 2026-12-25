@@ -222,7 +222,7 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 
 	// User-defined functions with overload resolution
 	funcNameLower := ident.Normalize(funcName.Value)
-	if overloads := e.visibleFunctions("", funcName); len(overloads) > 0 && !binding.Builtin {
+	if overloads := e.unqualifiedFunctions(funcName, ctx); len(overloads) > 0 && !binding.Builtin {
 		if !bound {
 			if result, handled := e.maybeCallBuiltinOverload(funcNameLower, overloads, node, ctx); handled {
 				return result

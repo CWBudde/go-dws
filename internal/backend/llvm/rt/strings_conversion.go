@@ -139,6 +139,11 @@ func textVarToFloatDef(r *Runtime, a textArgs) any {
 }
 
 func (l *Layout) bindTextParse(f *Function) Builtin {
+	// Both parsers require source text and a final writable argument.
+	// Validate the arity here before inspecting the destination type.
+	if len(f.Params) < 2 {
+		return nil
+	}
 	addr := f.Params[len(f.Params)-1]
 	if !l.kind(addr, Address) {
 		return nil

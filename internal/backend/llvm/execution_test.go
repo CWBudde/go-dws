@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cwbudde/go-dws/internal/ir"
+	"github.com/cwbudde/go-dws/internal/testutil/equivalence"
 )
 
 func TestNativeExecution(t *testing.T) {
@@ -20,7 +21,8 @@ func TestNativeExecution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cases := []struct{ name, source, want string }{
+	type nativeCase struct{ name, source, want string }
+	cases := []nativeCase{
 		{"phi", "", "yx\n"},
 		{"stack", "procedure F(n:Integer); begin F(n+1); end; try F(1) except PrintLn('caught') end;", "caught\n"},
 		{"scratch stack", "procedure F(n:Integer); begin if n<0 then PrintLn(" + strings.Repeat("1,", 1023) + "1); F(n+1); end; try F(1) except PrintLn('caught') end;", "caught\n"},
@@ -52,6 +54,9 @@ a.Add(new Item); a.SetLength(B()); PrintLn(a.Length);`, "finish\ndrop\n0\n"},
 		{"closure", `type TInc = function(x: Integer): Integer;
  function PlusOne(x: Integer): Integer; begin Result := x+1 end;
  var f:TInc:=@PlusOne; PrintLn(f(41));`, "42\n"},
+	}
+	for _, tc := range equivalence.NativeJSON() {
+		cases = append(cases, nativeCase{"json/" + tc.Name, tc.Source, tc.Output})
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

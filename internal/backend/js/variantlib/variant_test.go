@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cwbudde/go-dws/internal/ir"
+	"github.com/cwbudde/go-dws/internal/jsonvalue"
 	"github.com/cwbudde/go-dws/pkg/token"
 )
 
@@ -126,6 +127,9 @@ func TestCall_Errors(t *testing.T) {
 		{builtin("variant.checkeddiv", v, v, i), []string{"7n", "0n"}},
 		{builtin("variant.intdiv", v, v, i), []string{"7n", "0n"}},
 		{builtin("variant.add", v, v, v), []string{"undefined", "2n"}},
+		{builtin("variant.lt", b, v, v), []string{"undefined", "null"}},
+		{builtin("variant.ge", b, i, v), []string{"1n", "$jsonNull"}},
+		{builtin("variant.gt", b, v, i), []string{"null", "1n"}},
 		{builtin("variant.sub", v, v, v), []string{"'bad'", "2n"}},
 		{builtin("VarAsType", v, i, i), []string{"2n", "12345n"}},
 		{builtin("VarToInt", i, s), []string{"'12x'"}},
@@ -180,6 +184,30 @@ func runChecks(t *testing.T, body string) {
 	}
 }
 
+// Compare the native writer against the evaluator's serialization contract.
+// JSON.parse by an external JS binding keeps ordinary JavaScript spellings.
+func TestNativeJSONText(t *testing.T) {
+	documents := []string{
+		`["\u0000\u0001\u000b\u001a\u001f\b\t\r\f\n","\"\\\/","\\u000a","\\\\у","/"]`,
+		`{"ab/":["ÿĀ","á🙂","😃/☃"],"a\u000b":{"\u000e":false,"é/":true}}`,
+		`{"\ud800":["\ud800","\udfff"],"x":"\ud83d\udc27"}`,
+		`{"5":1,"/":2,"1":null,"5":4,"/":"\\/"}`,
+		`[0,-0,-0.00,1.0,0.0001,1e-5,1.0000000000000002,2.500001,1.234567890123455]`,
+		`[-9223372036854775808,9223372036854775807,9223372036854775808,-9223372036854775809,9007199254740993]`,
+		`[1.234567890123456e18,1e19,-1e20,1e50,5e-324,1.7976931348623157e308]`,
+	}
+	var body strings.Builder
+	for _, doc := range documents {
+		v, err := jsonvalue.Parse(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(&body, "assert.equal($variantText($nativeJSON(1,1,%q)), %q);\n", doc, jsonvalue.Stringify(v))
+	}
+	body.WriteString(`assert.equal($variantText($variantJSON(1,1,'["🐧/",1e-5]')), '["🐧/",0.00001]');`)
+	runChecks(t, body.String())
+}
+
 func TestNativeJSON(t *testing.T) {
 	expr, ok := Call(builtin("variant.nativeparse", v, s), []string{"text"}, token.Position{Line: 3, Column: 7})
 	if !ok {
@@ -197,7 +225,16 @@ assert.equal($printText($variantJSON(1,1,"null")), "Null");
 assert.equal($variantText(parse("null")), "null");
 assert.equal($variantType(native[0]), 1n);
 assert.equal($variantNull(native[0]), true);
-assert.equal($variantCompare("eq",native[0],null), true);
+const compare = (op, x, y) => $variantCompare(op, 3, 7, x, y);
+assert.equal(compare("eq", native[0], null), true);
+assert.equal(compare("eq", native, parse($variantText(native))), true);
+assert.equal(compare("ne", native, parse('[null,9007199254740992,{"a":false},["ok"]]')), true);
+assert.equal(compare("eq", $variantJSON(1,1,"{}"), $variantJSON(1,1,"{}")), false);
+assert.equal(compare("strict", $variantJSON(1,1,"[]"), $variantJSON(1,1,"[]")), false);
+assert.equal($variantType($lengthMember(native,"length")), 5n);
+assert.equal($variantType($lengthMember(native[3][0],"length")), 5n);
+assert.equal($variantType($lengthMember("ok","length")), 20n);
+assert.equal($variantType($lengthMember($variantJSON(1,1,"[]"),"length")), 20n);
 assert.equal($truthy(native[0]), false);
 assert.equal($scalar($variantIndex(native, 1n)), 9007199254740993n);
 assert.equal($variantIndex(native, 4n), undefined);

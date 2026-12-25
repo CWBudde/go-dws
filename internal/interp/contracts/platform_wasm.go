@@ -7,9 +7,8 @@ import (
 	wasmplatform "github.com/cwbudde/go-dws/pkg/platform/wasm"
 )
 
-// DefaultPlatform returns the platform an engine uses when the host installs
-// none. Under WASM that is the in-memory virtual filesystem, which a host can
-// replace wholesale through the JavaScript `init({fs})` bridge.
+// DefaultPlatform creates a WASM platform with a fresh in-memory filesystem.
+// Engines reuse the platform across runs so files stay local to each engine.
 func DefaultPlatform() platform.Platform {
 	return wasmplatform.NewWASMPlatform()
 }

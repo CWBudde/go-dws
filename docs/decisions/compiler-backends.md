@@ -589,6 +589,16 @@ JSON null, an absent member and ordinary Variant Null. An external
 `JS_JSON` property retains JavaScript's conversion behavior. A shadowing
 declaration keeps its own binding.
 
+The evaluator, production JavaScript, Wasm and native executables use
+the [same connector examples](../../internal/testutil/equivalence/json.go).
+Native JSON containers compare by compact DWScript text, preserving
+member order, escaped UTF-16 units and exact 64-bit integers. The
+`Length` member counts array elements or Unicode code points in a JSON
+string. It returns a JSON number (`VarType` 5). A field named `length`
+on an object remains an ordinary case-sensitive key. Comparing a
+missing member or a JSON null for equality is valid. Ordering either
+one with `<`, `<=`, `>` or `>=` raises a script error at the operator.
+
 ## Running backend fixtures
 
 `dwscript compile --target ir script.dws` writes verified SSA as text
@@ -809,6 +819,12 @@ owned fields even when it raises. The runtime keeps a pending exception
 until the compiled handler takes it. Rethrowing preserves the original
 object and position. An unhandled exception yields exit code 1 and a
 JSON diagnostic on standard error.
+
+Typed handlers use class IDs for script-defined exceptions. For built-in
+faults they look up the class name without regard to case and follow its
+declared ancestors in each unit. A root `Exception` handler catches a built-in
+fault if the program omitted its concrete class from the layout. A
+recursion error reports the caller's position at the rejected call.
 
 An owning field or array element acquires and stores its replacement
 before releasing the old value. This lets a destructor resize the array,

@@ -243,7 +243,7 @@ func markupEntity(ch rune, xml bool) string {
 	return ""
 }
 
-func jsonEscape(ch rune) string {
+func shortJSONEscape(ch rune) string {
 	switch ch {
 	case '\\', '"':
 		return "\\" + string(ch)
@@ -257,6 +257,13 @@ func jsonEscape(ch rune) string {
 		return `\f`
 	case '\t':
 		return `\t`
+	}
+	return ""
+}
+
+func jsonEscape(ch rune) string {
+	if esc := shortJSONEscape(ch); esc != "" {
+		return esc
 	}
 	if ch < ' ' || utf16.IsSurrogate(ch) {
 		return fmt.Sprintf(`\u%04x`, ch)

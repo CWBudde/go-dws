@@ -76,7 +76,7 @@ func signatures() map[signature]helper {
 			calls[signature{"variant." + op, variant, variant, t}] = entry
 		}
 		for _, op := range strings.Fields("eq ne lt le gt ge strict") {
-			entry := helper{name: "$variantCompare", operator: op}
+			entry := helper{name: "$variantCompare", operator: op, positioned: true}
 			calls[signature{"variant." + op, boolean, t, variant}] = entry
 			calls[signature{"variant." + op, boolean, variant, t}] = entry
 		}
@@ -115,13 +115,13 @@ func Call(fn *ir.Function, args []string, pos token.Position) (string, bool) {
 	return h.name + "(" + prefix + arguments(fn, args, key.name) + ")", true
 }
 
-// Only VarType needs the original JSON scalar kind. All other calls
-// operate on the underlying integer, float or string.
+// VarType observes the JSON scalar kind. Length needs it to return a JSON
+// number for a JSON string and an ordinary Integer for plain text.
 func arguments(fn *ir.Function, args []string, name string) string {
 	values := make([]string, len(args))
 	for i, arg := range args {
 		values[i] = arg
-		if fn.Params[i].Type == ir.Variant && name != "vartype" {
+		if fn.Params[i].Type == ir.Variant && name != "vartype" && name != "variant.lengthmember" {
 			values[i] = "$scalar(" + arg + ")"
 		}
 	}
