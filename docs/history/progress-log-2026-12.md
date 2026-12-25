@@ -2299,14 +2299,6 @@ decoded rune count are unchanged. The race suite, phase checks and vet passed.
 Both fixture runners retained the failing names from `9580f865`, with 1,793 of
 1,795 scored fixtures passing in scope.
 
-## Phase 4 LLVM backend
-
-| Item | Result | PR |
-| --- | --- | --- |
-| 4.1 | Linux/amd64 toolchain and Clang integration | [#565](https://github.com/CWBudde/go-dws/pull/565) |
-| 4.2 | Go runtime and C archive interface | [#566](https://github.com/CWBudde/go-dws/pull/566) |
-| 4.3 | LLVM emitter, native CLI and 16 checked folder scores | [#567](https://github.com/CWBudde/go-dws/pull/567) |
-
 ## 2026-12-25 — Native toolchain (PLAN 4.1)
 
 The compiler emits LLVM IR text with `github.com/llir/llvm`. It can build
@@ -2344,6 +2336,14 @@ A compiled destructor printed a string containing a NUL and a supplementary
 character exactly once. The second executable rethrew the first exception
 and reported line 9, column 12 with exit code 1. The race run, stricter
 cgo pointer checks and interpreter compatibility checks passed.
+
+## Phase 4 LLVM backend
+
+| Item | Result | PR |
+| --- | --- | --- |
+| 4.1 | Linux/amd64 toolchain and Clang integration | [#565](https://github.com/CWBudde/go-dws/pull/565) |
+| 4.2 | Go runtime and C archive interface | [#566](https://github.com/CWBudde/go-dws/pull/566) |
+| 4.3 | LLVM emitter, native CLI and 16 checked folder scores | [#567](https://github.com/CWBudde/go-dws/pull/567) |
 
 ## 2026-12-25 — Native executables and fixture scores (PLAN 4.3)
 
