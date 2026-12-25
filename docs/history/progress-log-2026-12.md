@@ -2931,3 +2931,95 @@ restricted filesystem.
 | 10.17 | `TestLoopIntegerWidth`, `TestLoopStepWidth`, `TestMembershipIntegerWidth`, `TestSetIntegerWidth` | [#544](https://github.com/CWBudde/go-dws/pull/544) [`34141458`](https://github.com/CWBudde/go-dws/commit/34141458240e925e8f2210d64ff8b1b32aece061) |
 | 10.18 | `TestFlagOrdinalWidth`, `TestFlagEnumOrdinalWidth`, `TestFlagsEnumRuntimeOrdinals` | [#545](https://github.com/CWBudde/go-dws/pull/545) [`05357823`](https://github.com/CWBudde/go-dws/commit/05357823cab26bb8d7ae210ead02195acf64accf) |
 | 10.19 | `TestUnsignedWordMembership`, `TestBuiltinExp_BasicUsage` | [#546](https://github.com/CWBudde/go-dws/pull/546) [`a56c1cd7`](https://github.com/CWBudde/go-dws/commit/a56c1cd7ee41fedac42650da39df90b8dd98539a) |
+
+### Additional review regressions
+
+The six findings below bring the review map to 80 items. Each test
+runs through the Go embedding API in `pkg/dwscript`.
+
+| Item | Regression | PR and tested head |
+| --- | --- | --- |
+| 5.11 | `TestEmptyVariantCasts` | [#552](https://github.com/CWBudde/go-dws/pull/552) [`c7483a59`](https://github.com/CWBudde/go-dws/commit/c7483a59495d1a4781becfa0b14c8e608ac900a7) |
+| 5.12 | `TestEngine_UnitExportedStorage` | [#555](https://github.com/CWBudde/go-dws/pull/555) [`c2fab07d`](https://github.com/CWBudde/go-dws/commit/c2fab07d98ecf2701a3632b06234e573db3f0c28) |
+| 5.13 | `TestEngine_InterfaceOwnership` | [#568](https://github.com/CWBudde/go-dws/pull/568) [`4ea3626c`](https://github.com/CWBudde/go-dws/commit/4ea3626c58909a6e0e5e8c80929e941a336fd3db) |
+| 5.14 | `TestEngine_ExceptionalRoutineLifetime` | [#569](https://github.com/CWBudde/go-dws/pull/569) [`6dd01839`](https://github.com/CWBudde/go-dws/commit/6dd01839495677a174c967d9e40bd5f4b766aa3f) |
+| 5.15 | `TestEngine_VariantOwnership` | [#570](https://github.com/CWBudde/go-dws/pull/570) [`c71e5b2a`](https://github.com/CWBudde/go-dws/commit/c71e5b2a3c86b214b868a2ea177bc063f19a77af) |
+| 5.16 | `TestEngine_ClosureLifetime` | [#571](https://github.com/CWBudde/go-dws/pull/571) [`b8bcd7d6`](https://github.com/CWBudde/go-dws/commit/b8bcd7d6916a1bfd121dd34b9340220555489fb3) |
+
+### Combined verification through PR 572
+
+I repeated the checks above in a clean checkout based on
+[main at #535](https://github.com/CWBudde/go-dws/commit/65055fabe1c3ac6a3845c94fa7d7d763a56f803d).
+The local tree `efafb32a3dce3eb46b3ab5214b314e697f269ff2`
+includes the changes from #516–556 and #561–572, with each prerequisite
+applied once. The [reproduction steps in #548](https://github.com/CWBudde/go-dws/pull/548)
+use the revisions tested before this section was added.
+
+Four evaluator files needed manual reconciliation when combining
+the branches. The counted loop uses 64-bit steps and keeps the
+reference to its live storage. Both writes and writable arguments
+preserve associative keys and use checked conversions for ordinal
+indexes. Binding an element returns its raw slot for record
+initialization and a live, owner-aware reference for access after
+a resize.
+
+The first combined run exposed an interaction between 5.15 and 10.18. On 386,
+the Variant index `'4294967296'` could overwrite element zero and
+release an interface early. [#545](https://github.com/CWBudde/go-dws/pull/545)
+[`2737cd5a`](https://github.com/CWBudde/go-dws/commit/2737cd5ace47e6bf5c41d31dc3c9bb056cfe3566) adds
+`TestVariantIndexConversions`, `TestVariantIndexBounds`,
+`TestVariantIndexNonFinite` and an overflowing-offset case in
+`TestArrayElementPhysicalIndex`. After the fix, 11 command-line cases
+gave identical output and diagnostic positions on 386 and amd64.
+A rejected write preserved the object until the valid slot was
+cleared. Its destructor ran once.
+
+The wider enum ordinals also reach the SSA builder. [#561](https://github.com/CWBudde/go-dws/pull/561)
+[`5931f2f8`](https://github.com/CWBudde/go-dws/commit/5931f2f83914568f83cda4aaa2f8804a1fc7f9a4)
+normalizes array bounds and enum values at the IR boundary.
+`TestLower_Ordinals` checks that conversion. A 63-flag script printed
+the same five lines in the interpreter and the JS, Wasm and native
+outputs on amd64. Compiling it on 386 produced byte-for-byte identical
+JS and Wasm files.
+
+- On Linux amd64 with Go 1.26.8, the uncached Go suite, vet, race
+  job, formatting, module and lint checks passed. Both fixture
+  runners matched the table above, down to all 61 category counts
+  and failing names. The same fixture results held on 386.
+- The race job now lists 44 skips. The eight additions are the
+  `host-write` and `host-write-before-error` cases of
+  `TestBackendOperations` for IR, JS, JS with DWScript expectations,
+  and Wasm. These targets lack writable host files. The separate
+  LLVM job skips the same two operations. The fixture totals are
+  independent of these skips.
+- The Go WASM bridge tests, five Node smoke suites and strict TypeScript
+  check passed. Node 22.22.1 and 24.17.0 produced identical full
+  reports for both JS profiles and Wasm. Clang 21.1.8 linked the
+  native programs on Linux amd64.
+- With `GOARCH=386 CGO_ENABLED=0`, the interpreter, semantic analyzer,
+  embedding API and compiler packages passed. The wider `go test -count=1 ./...`
+  run failed only in the [parked VM](../decisions/bytecode-vm.md).
+  `TestInvokeMethodStringHelpers/Copy_with_start_only` panicked with
+  slice bound `-2147483643` at `internal/bytecode/vm_builtins_string.go:106`.
+  The same test failed there on unmodified main at `65055fab`.
+
+| Compiler report | Executions matched | Diagnostics matched | Total matched | Folders at or above 90% |
+| --- | ---: | ---: | ---: | ---: |
+| Upstream JS | 921 | 17 | 938/975 | 14/16 |
+| JS with DWScript expectations | 929 | 13 | 942/975 | 16/16 |
+| Wasm | 930 | 13 | 943/976 | 16/16 |
+| LLVM | 952 | 13 | 965/976 | 16/16 |
+
+The upstream JS comparison still falls short in `InterfacesPass`
+(28/33) and `FunctionsVariant` (8/10). The production JS report
+scores the same 975 drivers against DWScript expectations. It keeps
+destructor output and a consistent representation of Variant values.
+Each report has its own checks and counts.
+Wasm and LLVM each leave two BuildScripts sources unscored.
+
+```sh
+set -e
+for target in js js-dwscript wasm llvm; do
+  go run ./cmd/backend-report --target "$target" --corpus --check --list-fails
+done
+```

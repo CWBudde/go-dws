@@ -465,6 +465,8 @@ Node integration suite from 10.7 against that binary using the matching Go runti
   (2026-12-25, [#548](https://github.com/CWBudde/go-dws/pull/548)) — The clean integration of #516–547 on #515 passed both
   fixture gates, the race job and the WASM bridge checks. See the [regression
   map and results](docs/history/progress-log-2026-12.md#2026-12-25--review-verification-plan-1010).
+  The [combined check through #572](docs/history/progress-log-2026-12.md#combined-verification-through-pr-572)
+  covers six later review findings, the 10.18 follow-up and all three compiler targets.
   Checklists stay visible while the individual PRs are open. To repeat the
   integration checks, run the following from the combined checkout.
 
