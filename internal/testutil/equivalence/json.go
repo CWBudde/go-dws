@@ -39,7 +39,24 @@ PrintLn(VarType(JSON.Parse('[1]').Length));
 PrintLn(VarType(JSON.Parse('""').Length));
 PrintLn(JSON.Parse('[]').Length=0);
 PrintLn(VarType(obj.length)); PrintLn(VarType(Length('ab')));`
+	// Ordering a missing member or a JSON null raises a script exception.
+	// Equality stays defined, and catching an error preserves the container.
+	const nulls = `var a:=JSON.Parse('[]');
+var b:=JSON.Parse('null');
+var j:=JSON.Parse('{}');
+var u: Variant;
+var n: Variant := Null;
+PrintLn(a=b); PrintLn(b=b); PrintLn(a<>b); PrintLn(b===b);
+try PrintLn(a < b) except PrintLn('lt') end;
+try PrintLn(b <= a) except PrintLn('le') end;
+try PrintLn(a >= j.missing) except PrintLn('ge') end;
+try PrintLn(j.missing > a) except PrintLn('gt') end;
+try PrintLn(u < n) except PrintLn('unassigned') end;
+try PrintLn(n >= 0) except PrintLn('null') end;
+try PrintLn(1 > b) except PrintLn('number') end;
+PrintLn(a);`
 	return []Case{
+		{Name: "nulls", Source: nulls, Output: "False\nTrue\nTrue\nTrue\nlt\nle\nge\ngt\nunassigned\nnull\nnumber\n[]\n"},
 		{Name: "objects", Source: objects, Output: "True\nFalse\nTrue\nFalse\nFalse\nTrue\nTrue\nTrue\nTrue\nTrue\nTrue\nTrue\nx\n2\n"},
 		{Name: "arrays", Source: arrays, Output: "True\nFalse\nTrue\nTrue\nFalse\nTrue\nFalse\nFalse\n"},
 		{Name: "escapes", Source: escaped, Output: "True\nTrue\nTrue\nTrue\nTrue\nTrue\n[\"\\\\\\/\",\"\\\\u000a\",\"\\u0100\",\"é\"]\n[1E-5,0,1E100,1,9223372036854775807]\n"},

@@ -141,6 +141,10 @@ func variantCompare(op string, mixed bool) Builtin {
 		case "eq", "ne":
 			return r.variantEqual(a, b, mixed) == (op == "eq")
 		}
+		if nullish(a) || nullish(b) {
+			r.Fail("cannot perform operation on unassigned Variant")
+			return nil
+		}
 		order, ok := r.variantOrder(a, b)
 		if !ok {
 			return false
@@ -176,9 +180,6 @@ func (r *Runtime) variantEqual(a, b any, mixed bool) bool {
 // Two strings compare in UTF-16 order. For string versus number the whole
 // string must parse, and a failed parse or NaN is unordered.
 func (r *Runtime) variantOrder(a, b any) (int, bool) {
-	if nullish(a) || nullish(b) {
-		return 0, false
-	}
 	if s, ok := a.(Text); ok && numeric(b) {
 		a = parseNumber(s)
 	}

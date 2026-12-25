@@ -2615,6 +2615,9 @@ destination type. Both handler overloads follow the same declared
 ancestry for named faults. The linked JSON tests use the same cases
 as JavaScript and Wasm, including ordered container comparisons, compact
 number and string output, and the numeric kind of a `Length` member.
+The same tests caught a difference for null and missing members.
+Ordering these values now raises a catchable script error at the
+comparison in all three compilers. Equality still yields a Boolean.
 
 Shared lowering now preserves earlier arguments if later ones modify the
 source. Inline records and static arrays copy by value. References and

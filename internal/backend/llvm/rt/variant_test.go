@@ -338,7 +338,6 @@ func TestVariant_Comparisons(t *testing.T) {
 		{float64(5), int64(5), "ge", v, i, true},
 		{math.NaN(), float64(5), "ge", v, d, false},
 		{true, false, "le", v, b, false},
-		{nil, Null{}, "lt", v, v, false},
 	} {
 		got := variantCall(t, r, "variant."+tc.op, b, tc.left, tc.right)(tc.a, tc.b)
 		if got != tc.want || r.Failed() {
@@ -382,7 +381,7 @@ func TestVariant_Conversions(t *testing.T) {
 
 func TestVariant_Errors(t *testing.T) {
 	r := variantRuntime(t)
-	const v, i, d = variantID, variantIntID, variantFloatID
+	const v, i, d, b = variantID, variantIntID, variantFloatID, variantBoolID
 	for _, tc := range []struct {
 		name, message string
 		args          []any
@@ -395,6 +394,8 @@ func TestVariant_Errors(t *testing.T) {
 		{"variant.mod", "Division by zero", []any{int64(7), int64(0)}, []ID{v, i}, v},
 		{"variant.neg", "expected numeric Variant", []any{true}, []ID{v}, v},
 		{"variant.add", "cannot perform operation on unassigned Variant", []any{nil, int64(2)}, []ID{v, i}, v},
+		{"variant.lt", "cannot perform operation on unassigned Variant", []any{nil, Null{}}, []ID{v, v}, b},
+		{"variant.ge", "cannot perform operation on unassigned Variant", []any{int64(1), &jsonValue{leaf: Null{}}}, []ID{i, v}, b},
 		{"variant.sub", "incompatible Variant types for sub", []any{TextOf("bad"), int64(2)}, []ID{v, i}, v},
 		{"varastype", "unsupported VarType code: 12345", []any{int64(2), int64(12345)}, []ID{i, i}, v},
 		{"vartoint", "cannot convert string '12x' to Integer", []any{TextOf("12x")}, []ID{v}, i},

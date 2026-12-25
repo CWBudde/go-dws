@@ -508,7 +508,9 @@ Native JSON containers compare by compact DWScript text, preserving
 member order, escaped UTF-16 units and exact 64-bit integers. The
 `Length` member counts array elements or Unicode code points in a JSON
 string. It returns a JSON number (`VarType` 5). A field named `length`
-on an object remains an ordinary case-sensitive key.
+on an object remains an ordinary case-sensitive key. Comparing a
+missing member or a JSON null for equality is valid. Ordering either
+one with `<`, `<=`, `>` or `>=` raises a script error at the operator.
 
 ## Running backend fixtures
 
