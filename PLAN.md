@@ -280,7 +280,7 @@ Run `go test -count=1 ./internal/semantic ./internal/generics ./internal/units .
   rune columns through lookahead, decoding, multiline strings and partial AST recovery.
   [#485](https://github.com/CWBudde/go-dws/pull/485)
 - [x] 7.15 **P2 · Verify compound type spans.**
-  (2026-12-25) — `TestParse_CompoundTypeSpans` checks the complete
+  (2026-12-25, [#531](https://github.com/CWBudde/go-dws/pull/531)) — `TestParse_CompoundTypeSpans` checks the complete
   name. `TestCompile_QualifiedTypeDiagnosticPosition` checks the original
   diagnostic location for constructors and array allocations.
   `TestTypeAnnotation_UnicodeEnd` distinguishes UTF-8 bytes from columns.
