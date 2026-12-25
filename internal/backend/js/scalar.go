@@ -154,6 +154,13 @@ func libraryCall(fn *ir.Function, args []string, pos token.Position) (string, er
 		if signature(fn, ir.Variant) {
 			return "null", nil
 		}
+	case "variant.nil", "variant.unassigned":
+		if signature(fn, ir.Variant) {
+			if ident.Equal(fn.Name, "variant.nil") {
+				return "($nativeVariants ? $variantNil : undefined)", nil
+			}
+			return "($nativeVariants ? $explicitUnassigned : undefined)", nil
+		}
 	case "exception.create":
 		if signature(fn, ir.Exception, ir.String, ir.String) {
 			return fmt.Sprintf("new $ScriptError(%s, %d, %d, %s)", args[1], pos.Line, pos.Column, args[0]), nil

@@ -17,24 +17,60 @@ func variantNeg(r *Runtime, args []any) any {
 	}
 }
 
-func variantNot(_ *Runtime, args []any) any {
-	if n, ok := scalar(args[0]).(int64); ok {
-		return ^n
+func markVariantResult(_ *Runtime, args []any) any {
+	return scalarResult(args[0])
+}
+
+func assignVariant(_ *Runtime, args []any) any {
+	v := boxVariantResult(args[1])
+	if _, raw := args[0].(variantResult); raw {
+		return scalarResult(v)
 	}
-	return !truthy(args[0])
+	return v
+}
+
+func scalarResult(v any) any {
+	switch v.(type) {
+	case int64, float64, Text, bool, variantNil:
+		return variantResult{value: v}
+	}
+	return v
+}
+
+func variantNot(r *Runtime, args []any) any {
+	result, ok := args[0].(variantResult)
+	if !ok {
+		return !truthy(args[0])
+	}
+	const invalid = "NOT operator requires Boolean or Integer operand, got "
+	switch x := result.value.(type) {
+	case bool:
+		return !x
+	case int64:
+		return ^x
+	case variantNil:
+		r.Fail(invalid + "NIL")
+	case float64:
+		r.Fail(invalid + "FLOAT")
+	case Text:
+		r.Fail(invalid + "STRING")
+	}
+	return nil
 }
 
 func variantBinary(op string) Builtin {
 	return func(r *Runtime, args []any) any {
-		a, b := scalar(args[0]), scalar(args[1])
-		if nullish(a) || nullish(b) {
+		left, right := variantPayload(args[0]), variantPayload(args[1])
+		if nullish(left) || nullish(right) {
 			r.Fail("cannot perform operation on unassigned Variant")
 			return nil
 		}
+		a, b := scalar(left), scalar(right)
 		_, leftText := a.(Text)
 		_, rightText := b.(Text)
 		if op == "add" && (leftText || rightText) {
-			s := r.Concat(r.StringValue(a), r.StringValue(b))
+			// A JSON null remains a connector with the text "null".
+			s := r.Concat(r.StringValue(left), r.StringValue(right))
 			if r.Failed() {
 				return nil
 			}
@@ -132,14 +168,14 @@ func (r *Runtime) variantLogical(op string, a, b any) any {
 	return nil
 }
 
-func variantCompare(op string, mixed bool) Builtin {
+func variantCompare(op string) Builtin {
 	return func(r *Runtime, args []any) any {
+		if op == "eq" || op == "ne" {
+			return r.variantEqual(args[0], args[1]) == (op == "eq")
+		}
 		a, b := r.comparisonScalar(args[0]), r.comparisonScalar(args[1])
-		switch op {
-		case "strict":
+		if op == "strict" {
 			return a == b
-		case "eq", "ne":
-			return r.variantEqual(a, b, mixed) == (op == "eq")
 		}
 		if nullish(a) || nullish(b) {
 			r.Fail("cannot perform operation on unassigned Variant")
@@ -162,19 +198,26 @@ func variantCompare(op string, mixed bool) Builtin {
 	}
 }
 
-// Against a statically typed scalar an unassigned Variant converts to
-// that scalar's zero value. Comparisons with Variant nil or Null use
-// nullish equality, keeping a boxed zero distinct from nil.
-func (r *Runtime) variantEqual(a, b any, mixed bool) bool {
-	if mixed {
-		if a == nil {
-			return !truthy(b)
-		}
-		if b == nil {
-			return !truthy(a)
-		}
+// Only a fresh slot or a missing JSON member equals scalar zero. Explicit
+// Unassigned also unwraps to nil, so inspect the original operands first.
+func (r *Runtime) variantEqual(left, right any) bool {
+	a, b := r.comparisonScalar(left), r.comparisonScalar(right)
+	if left == nil || right == nil {
+		return !truthy(a) && !truthy(b)
 	}
-	return r.Equal(a, b)
+	return r.Equal(variantReceiver(a), variantReceiver(b))
+}
+
+// Ordinary equality compares the receiver behind an interface view.
+// Strict equality keeps the view itself, including its type when nil.
+func variantReceiver(x any) any {
+	if view, ok := x.(interfaceView); ok {
+		if view.object == nil {
+			return nil
+		}
+		return view.object
+	}
+	return x
 }
 
 // Two strings compare in UTF-16 order. For string versus number the whole

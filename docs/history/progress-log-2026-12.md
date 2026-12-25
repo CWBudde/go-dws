@@ -2850,7 +2850,7 @@ matches with the upstream JS profile.
 | 2.1 | Standalone JavaScript emitter and unit initialization | [#554](https://github.com/CWBudde/go-dws/pull/554) |
 | 2.2 | Non-optimized upstream JS corpus and initial floors | [#556](https://github.com/CWBudde/go-dws/pull/556) |
 | 2.3a | 938/975 upstream JS matches with 14 of 16 folders at or above 90% | [#561](https://github.com/CWBudde/go-dws/pull/561) |
-| 2.3b | 942/975 production matches with all 16 folders at or above 90% and [separate upstream checks](../decisions/compiler-backends.md#production-javascript-for-plan-23b) | [#572](https://github.com/CWBudde/go-dws/pull/572) |
+| 2.3b | 945/975 production matches with all 16 folders at or above 90% and [separate upstream checks](../decisions/compiler-backends.md#production-javascript-for-plan-23b) | [#572](https://github.com/CWBudde/go-dws/pull/572) |
 | 2.4 | UTF-16 output and non-ASCII differences | [#562](https://github.com/CWBudde/go-dws/pull/562) |
 
 ## 2026-12-25 — JavaScript emitter and unit initialization (PLAN 2.1)
@@ -2945,7 +2945,7 @@ interpreter baselines changed.
 
 The [production JavaScript report](../decisions/compiler-backends.md#production-javascript-for-plan-23b)
 checks the same 975 source names against DWScript expectations with
-no skips. It protects 929 executions and 13 matching diagnostics. Every
+no skips. It initially protected 929 executions and 13 matching diagnostics. Every
 folder reaches 90%, including 31/33 in InterfacesPass and 10/10 in
 FunctionsVariant. Both supported Node versions returned identical results.
 
@@ -2961,6 +2961,22 @@ JavaScript and the WebAssembly host with the evaluator for interface
 identity, nulls and strict equality. A separate profile test uses renamed
 inputs, conflicting expectations and whitespace changes to check that
 the expected output cannot affect compilation.
+
+The [Variant follow-up](../decisions/compiler-backends.md#variant-expressions-across-compiler-targets)
+adds three named SimpleScripts matches to both production JavaScript
+and WebAssembly. `variant_unassigned_equal` distinguishes a fresh slot
+from an explicit empty value. `variants_strict` checks numeric kinds.
+`variants_binary_bool_int` distinguishes logical negation of a stored
+Variant from the complement of an integer result. The public CLI also
+replays `variant_ops` to check rounding after multiplication.
+
+With the same diagnostics, the totals reach 932 passing executions
+for production JavaScript (945/975) and 933 for WebAssembly (946/976).
+The LLVM report retains 965/976. The scalar IR runner accepts the new
+binding operations. Shared tests cover conditional results, reassignment,
+typed array storage, searches, map keys, formatting and conversion
+errors. The array storage example checks the typed cells from
+[PLAN 5.15](https://github.com/CWBudde/go-dws/pull/570).
 
 ## 2026-12-25 — JavaScript string measurements (PLAN 2.4)
 

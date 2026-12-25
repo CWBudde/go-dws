@@ -8,18 +8,21 @@ const $mathTestBit = (x, bit) => bit >= 0n && bit < 64n && $mathOdd(x >> bit);
 const $mathClamp = (x, lo, hi) => x < lo ? lo : x > hi ? hi : x;
 
 function $mathAbs(x, line, column) {
+  x = $variantPayload(x);
   if (typeof x === "bigint") return $mathAbsInt(x);
   if (typeof x === "number") return Math.abs(x);
   throw new $ScriptError("Abs() expects Integer or Float, got VARIANT", line, column);
 }
 
 function $mathRound(x, line, column) {
+  x = $variantPayload(x);
   if (typeof x === "bigint") return x;
   if (typeof x === "number") return $round(x);
   throw new $ScriptError("Round() expects Integer or Float as argument, got " + $mathType(x), line, column);
 }
 
 function $mathType(x) {
+  if (x === $variantNil) return "NIL";
   switch (typeof x) {
     case "bigint": return "INTEGER";
     case "number": return "FLOAT";
@@ -32,6 +35,8 @@ function $mathType(x) {
 // Min and Max choose the right operand on ties and unordered comparisons.
 // Compare integer pairs exactly, promoting both operands for mixed pairs.
 function $mathExtremum(a, b, min, line, column) {
+  a = $variantPayload(a);
+  b = $variantPayload(b);
   if ((typeof a !== "number" && typeof a !== "bigint") ||
       (typeof b !== "number" && typeof b !== "bigint")) {
     const name = min ? "Min" : "Max";

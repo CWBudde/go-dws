@@ -19,8 +19,8 @@ func Emit(m *ir.Module) ([]byte, error) {
 	return emit(m, true)
 }
 
-// EmitForUJSCodeGen preserves the interface boxing convention of upstream's
-// JavaScript harness. It shares the production lowering and cleanup path.
+// EmitForUJSCodeGen preserves the Variant conventions of upstream's JavaScript
+// harness. It shares the production lowering and cleanup path.
 func EmitForUJSCodeGen(m *ir.Module) ([]byte, error) {
 	return emit(m, false)
 }

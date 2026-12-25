@@ -11,6 +11,22 @@ import (
 // Null distinguishes a Variant containing Null from an unassigned Variant.
 type Null struct{}
 
+// A zero slot or missing JSON member is represented by nil. These explicit
+// values remain distinguishable for ordinary and strict comparisons.
+type explicitUnassigned struct{}
+type variantNil struct{}
+
+// Only scalar operator results carry this marker. An inferred local or a
+// branch can preserve it until a typed assignment boxes the result.
+type variantResult struct{ value any }
+
+func boxVariantResult(v any) any {
+	if result, ok := v.(variantResult); ok {
+		return result.value
+	}
+	return v
+}
+
 // Keep the identity of a Variant holding an interface even when the
 // underlying receiver is nil.
 type interfaceView struct{ object *Object }
@@ -26,8 +42,17 @@ type jsonValue struct {
 	array bool
 }
 
+// variantPayload removes evaluation markers without changing the kind
+// of a JSON connector passed to a library or used as a collection key.
+func variantPayload(v any) any {
+	if _, ok := v.(explicitUnassigned); ok {
+		return nil
+	}
+	return boxVariantResult(v)
+}
+
 func scalar(v any) any {
-	v = unboxInline(v)
+	v = unboxInline(variantPayload(v))
 	if j, ok := v.(*jsonValue); ok && j.leaf != nil {
 		return j.leaf
 	}
@@ -88,6 +113,8 @@ func (r *Runtime) StringValue(value any) Text {
 		return TextOf(realText(x))
 	case nil, Null:
 		return ""
+	case variantNil:
+		return TextOf("nil")
 	case ClassRef:
 		if x != 0 {
 			return TextOf(r.Types[x].Name)
@@ -121,11 +148,16 @@ var (
 // decimal prefix for textual numeric input.
 func (r *Runtime) IntegerValue(value any) int64 {
 	switch x := scalar(value).(type) {
+	case variantNil:
+		r.Fail("cannot cast NIL to Integer")
 	case bool:
 		if x {
 			return 1
 		}
 	case nil, Null:
+		if _, ok := value.(*jsonValue); ok {
+			r.Fail("Not a value")
+		}
 	case int64:
 		return x
 	case float64:
@@ -145,10 +177,12 @@ func (r *Runtime) IntegerValue(value any) int64 {
 // NumberValue casts a scalar to a DWScript Float.
 func (r *Runtime) NumberValue(value any) float64 {
 	switch x := scalar(value).(type) {
+	case variantNil:
+		r.Fail("cannot cast NIL to Float")
 	case float64:
 		return x
 	case nil, Null, bool, int64:
-		return float64(r.IntegerValue(x))
+		return float64(r.IntegerValue(value))
 	case Text:
 		s := floatPrefix.FindString(strings.TrimSpace(x.String()))
 		if n, err := strconv.ParseFloat(s, 64); err == nil {
@@ -163,7 +197,7 @@ func (r *Runtime) NumberValue(value any) float64 {
 
 func truthy(v any) bool {
 	switch x := scalar(v).(type) {
-	case nil, Null:
+	case nil, Null, variantNil:
 		return false
 	case bool:
 		return x
@@ -202,11 +236,11 @@ func numeric(v any) bool {
 }
 
 func nullish(v any) bool {
-	if v == nil {
+	switch v.(type) {
+	case nil, Null, variantNil:
 		return true
 	}
-	_, ok := v.(Null)
-	return ok
+	return false
 }
 
 // Equal compares script values. Keep integer comparisons at full width,

@@ -6,11 +6,37 @@ const $variantDefined = x => x !== undefined;
 const $variantString = x => typeof x === "string";
 const $variantNumeric = x => typeof x === "number" || typeof x === "bigint";
 const $variantArray = Array.isArray;
-const $variantNot = x => !$truthy(x);
+const $variantLogicalNot = x => !$truthy(x);
+// A calculation can pass through a conditional or inferred local before
+// NOT consumes it. Only explicit Variant binding boxes it again.
+function $variantResult(x) {
+  const scalar = $variantNumeric(x) || $variantString(x) || typeof x === "boolean" || x === $variantNil;
+  return $nativeVariants && scalar ? {[$operationResult]: x} : x;
+}
+function $variantAssign(previous, x) {
+  x = $variantBox(x);
+  return previous?.[$operationResult] === undefined ? x : $variantResult(x);
+}
+function $variantNot(line, column, x) {
+  const result = x?.[$operationResult];
+  if (result === undefined) return !$truthy(x);
+  if (typeof result === "boolean") return !result;
+  if (typeof result === "bigint") return ~result;
+  const kind = result === $variantNil ? "NIL" : typeof result === "number" ? "FLOAT" : "STRING";
+  throw new $ScriptError("NOT operator requires Boolean or Integer operand, got " + kind, line, column);
+}
 
 function $variantType(x) {
+  x = $variantBox(x);
+  if (x === $variantNil || x === $explicitUnassigned) return 0n;
   if (x === $jsonNull) return 1n;
-  if (x?.[$jsonLeaf] !== undefined) return typeof $scalar(x) === "string" ? 8n : 5n;
+  if (x?.[$jsonLeaf] !== undefined) {
+    switch (typeof x[$jsonLeaf]) {
+      case "boolean": return 11n;
+      case "string": return 8n;
+      default: return 5n;
+    }
+  }
   if (x?.[$nativeInterface] !== undefined) return 0n;
   switch (typeof x) {
     case "undefined": return 0n;
@@ -47,7 +73,6 @@ function $nativeJSON(line, column, s) {
     });
     return JSON.parse(text, (_, value, context) => {
       if (value === null) return $jsonNull;
-      if (typeof value === "boolean") return value;
       if (typeof value === "object") return $nativeContainer(value, names);
       // Match the native decoder's replacement of lone surrogate escapes.
       if (typeof value === "string") value = value.toWellFormed();
@@ -88,6 +113,7 @@ function $nativeContainer(value, names) {
 }
 
 function $lengthMember(x, key) {
+  x = $variantBox(x);
   const value = $scalar(x);
   if (typeof value === "string" || Array.isArray(value)) {
     const n = BigInt(typeof value === "string" ? Array.from(value).length : value.length);
@@ -110,8 +136,12 @@ function $variantIndex(x, key) {
 }
 
 function $variantText(x) {
-  if (x == null) return "";
+  if (x == null || x === $variantNil) return "";
   return typeof x === "object" ? $objectText(x) : $text(x);
+}
+
+function $isJSONValue(x) {
+  return x === $jsonNull || x?.[$jsonLeaf] !== undefined || $jsonKeys.has(x);
 }
 
 // VarToInt truncates floats and parses whole decimal strings. The explicit
@@ -123,13 +153,15 @@ function $variantIntDef(x, fallback) {
   return fallback;
 }
 function $variantInt(line, column, x) {
-  if (x == null || x === $jsonNull) return 0n;
+  if ($isJSONValue(x)) throw new $ScriptError("cannot convert JSON to Integer", line, column);
+  if (x == null || x === $variantNil) return 0n;
   const n = typeof x === "string" && x.trim() !== x ? undefined : $variantIntDef(x);
   if (n !== undefined) return n;
   throw new $ScriptError("cannot convert string '" + $variantText(x) + "' to Integer", line, column);
 }
 function $variantFloat(line, column, x) {
-  if (x == null || x === $jsonNull) return 0;
+  if ($isJSONValue(x)) throw new $ScriptError("cannot convert JSON to Float", line, column);
+  if (x == null || x === $variantNil) return 0;
   if ($variantNumeric(x) || typeof x === "boolean") return Number(x);
   if (typeof x === "string") {
     const n = $strParseFloat(x.replace(",", "."));
@@ -139,11 +171,13 @@ function $variantFloat(line, column, x) {
 }
 function $variantAsType(line, column, x, code) {
   switch (code) {
-    case 0n: return undefined;
+    case 0n: return $nativeVariants ? $variantNil : undefined;
     case 2n: case 3n: case 17n: case 18n: case 19n: case 20n: return $variantInt(line, column, x);
     case 4n: case 5n: case 6n: return $variantFloat(line, column, x);
-    case 8n: case 256n: case 258n: return $variantText(x);
-    case 11n: return $truthy(x);
+    case 8n: case 256n: case 258n: return $variantText($scalar(x));
+    case 11n:
+      if ($isJSONValue(x)) throw new $ScriptError("cannot convert JSON to Boolean", line, column);
+      return $truthy(x);
     default: throw new $ScriptError("unsupported VarType code: " + code, line, column);
   }
 }
@@ -163,7 +197,9 @@ function $variantNeg(line, column, x) {
 }
 
 function $variantBinary(op, line, column, a, b) {
-  if (a == null || b == null) throw new $ScriptError("cannot perform operation on unassigned Variant", line, column);
+  if (a == null || b == null || a === $variantNil || b === $variantNil) {
+    throw new $ScriptError("cannot perform operation on unassigned Variant", line, column);
+  }
   if (op === "add" && ($variantString(a) || $variantString(b))) return $variantText(a) + $variantText(b);
   if (typeof a === "bigint" && typeof b === "bigint") {
     switch (op) {
@@ -208,16 +244,18 @@ function $variantComparisonNumber(x) {
 }
 // Native JSON containers compare by their serialized text. Keep this
 // conversion local to comparisons so member access still sees the container.
-function $variantComparisonValue(x) {
-  if (x === $jsonNull) return null;
+function $variantComparisonValue(x, op) {
+  x = $variantBox(x);
+  if (x === $jsonNull || (op !== "strict" && (x === $explicitUnassigned || x === $variantNil))) return null;
+  x = $scalar(x);
   return $jsonKeys.has(x) ? $objectText(x) : x;
 }
 
 function $variantCompare(op, line, column, a, b) {
-  a = $variantComparisonValue(a);
-  b = $variantComparisonValue(b);
+  a = $variantComparisonValue(a, op);
+  b = $variantComparisonValue(b, op);
   if (op === "strict") {
-    if ($variantNumeric(a) && $variantNumeric(b) && typeof a !== typeof b) return Number(a) === Number(b);
+    if (!$nativeVariants && $variantNumeric(a) && $variantNumeric(b) && typeof a !== typeof b) return Number(a) === Number(b);
     return a === b;
   }
   // Ordinary DWScript equality compares the receiver behind an interface.
@@ -234,7 +272,11 @@ function $variantCompare(op, line, column, a, b) {
     if (op !== "eq" && op !== "ne") {
       throw new $ScriptError("cannot perform operation on unassigned Variant", line, column);
     }
-    const equal = a == null && b == null;
+    // Only an empty slot or missing connector member compares equal to
+    // scalar zero, false or empty text. Null and explicit values do not.
+    const equal = $nativeVariants && (a === undefined || b === undefined)
+      ? !$truthy(a) && !$truthy(b)
+      : a == null && b == null;
     return op === "eq" ? equal : !equal;
   }
   if ($variantString(a) && $variantNumeric(b)) a = $variantComparisonNumber(a);

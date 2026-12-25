@@ -122,6 +122,7 @@ func TestCallRuntime(t *testing.T) {
 	}{
 		{declaration("Abs", v, v), "true", "Abs() expects Integer or Float, got VARIANT"},
 		{declaration("Round", i, v), "'bad'", "Round() expects Integer or Float as argument, got STRING"},
+		{declaration("Round", i, v), "$variantNil", "Round() expects Integer or Float as argument, got NIL"},
 		{declaration("Max", v, v, i), "true,3n", "Max() expects Integer or Float arguments, got BOOLEAN and INTEGER"},
 		{declaration("Factorial", i, i), "-1n", "Factorial() expects non-negative integer, got -1"},
 		{declaration("Factorial", i, i), "21n", "Factorial() overflow: 21! is too large for Integer"},

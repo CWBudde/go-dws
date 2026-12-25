@@ -39,6 +39,9 @@ func compile(t *testing.T, m *ir.Module) backend.Program {
 func TestRun_ScalarPrograms(t *testing.T) {
 	for _, tt := range []struct{ name, src, want string }{
 		{"empty", "", ""},
+		{"empty Variant values", `var x: Variant := nil; var y: Variant := Unassigned;
+PrintLn(x); PrintLn(String(x)); PrintLn(y); if x then PrintLn('nil'); if y then PrintLn('unassigned');
+x := 7; PrintLn(x); y := x; PrintLn(y);`, "nil\nnil\n\n7\n7\n"},
 		{"wide integers", `PrintLn(Round(High(Integer))); PrintLn(Trunc(9007199254740993));`, "9223372036854775807\n9007199254740993\n"},
 		{"variant conditions", `var v: Variant; if v then Print('x'); v:='no'; if v then Print('T') else Print('F'); Print(Boolean(v)); v:=''; if v then Print('x'); v:=0.5; if v then Print(1); v:=0; if v then Print('x'); v:=true; if v then Print(2);`, "TFalse12"},
 		{"numeric prefixes", `var v: Variant:='12.5'; Print(Integer(v)); v:='13.5kg'; Print(Float(v));`, "1213.5"},

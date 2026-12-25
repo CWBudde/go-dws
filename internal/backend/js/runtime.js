@@ -32,6 +32,7 @@ function $sqrt(n, line, column) {
 // Ord reads one UTF-16 code unit from a Variant. Statically typed strings
 // use the full code point, including a possible second surrogate.
 function $variantOrdinal(x, line, column) {
+  x = $variantPayload(x);
   switch (typeof x) {
     case "string": return BigInt(x.charCodeAt(0) || 0);
     case "number": return $round(x);
@@ -55,7 +56,8 @@ function $copy(method, s, start, count) {
 // Explicit casts accept a numeric prefix and map empty Variants to scalar defaults.
 function $integer(x, line, column) {
   x = $scalar(x);
-  if (x === $jsonNull) return 0n;
+  if (x === $variantNil) throw new $ScriptError("cannot cast NIL to Integer", line, column);
+  if (x === $jsonNull) throw new $ScriptError("Not a value", line, column);
   if (typeof x === "number") return $round(x);
   if (x !== null && typeof x === "object") throw new $ScriptError("cannot cast OBJECT to Integer", line, column);
   if (typeof x !== "string") return BigInt(x ?? 0);
@@ -132,7 +134,8 @@ function $numeric(s, prefix) {
 
 function $float(x, line, column) {
   x = $scalar(x);
-  if (x === $jsonNull) return 0;
+  if (x === $variantNil) throw new $ScriptError("cannot cast NIL to Float", line, column);
+  if (x === $jsonNull) throw new $ScriptError("Not a value", line, column);
   if (x !== null && typeof x === "object") throw new $ScriptError("cannot cast OBJECT to Float", line, column);
   if (typeof x !== "string") return Number(x ?? 0);
   const s = x.trimStart();
@@ -145,7 +148,7 @@ function $float(x, line, column) {
 
 function $truthy(x) {
   x = $scalar(x);
-  if (x === $jsonNull || x?.[$nativeInterface] === false) return false;
+  if (x === $jsonNull || x === $variantNil || x?.[$nativeInterface] === false) return false;
   return typeof x === "number" ? x !== 0 : !!x;
 }
 
@@ -175,6 +178,7 @@ function $halfEven(x, places, digits) {
 
 function $text(x) {
   x = $scalar(x);
+  if (x === $variantNil) return "nil";
   if (x === $jsonNull || $jsonKeys.has(x) || x?.[$nativeInterface] !== undefined) return $objectText(x);
   if (typeof x === "boolean") return x ? "True" : "False";
   if (typeof x !== "number") return String(x ?? "");
@@ -212,7 +216,20 @@ const $jsonNull = Object.freeze({});
 // an operation requests their scalar value. No public fields are exposed.
 const $jsonLeaf = Symbol("JSON scalar");
 const $jsonKeys = new WeakMap();
-function $scalar(x) { return x?.[$jsonLeaf] ?? x; }
+// A fresh slot and a missing connector member use undefined. Explicit
+// Unassigned and nil have distinct comparison and predicate behavior.
+const $explicitUnassigned = Symbol("Unassigned");
+const $variantNil = Symbol("nil");
+const $operationResult = Symbol("Variant operator result");
+function $variantBox(x) { return x?.[$operationResult] ?? x; }
+// A numeric library argument or collection key can still be a JSON
+// connector. Strip only the markers introduced by Variant evaluation.
+function $variantPayload(x) {
+  return x === $explicitUnassigned ? undefined : $variantBox(x);
+}
+function $scalar(x) {
+  return x?.[$jsonLeaf] ?? $variantPayload(x);
+}
 const $boxedView = Symbol("interface");
 const $nativeInterface = Symbol("native interface");
 function $objectText(x) {
@@ -385,6 +402,8 @@ function $arrayCopy(a, start, count, line, column) {
 }
 
 function $elementEqual(x, y) {
+  x = $variantPayload(x);
+  y = $variantPayload(y);
   // JS collections compare references by identity, including bound
   // functions. Two separately bound methods are distinct array entries.
   if (x?.[$setTag]) return !!y?.[$setTag] && $setEqual(x, y);
@@ -392,9 +411,15 @@ function $elementEqual(x, y) {
   return x.every((cell, i) => $elementEqual(cell.value, y[i].value));
 }
 
-function $arrayIndexOf(a, value, low, start = low) {
+// Variant arrays use ordinary equality. Map keys retain their distinct
+// hash and identity rules, including nil versus an empty slot.
+function $arrayIndexOf(a, value, low, variant, start = low) {
   for (let i = Math.max(0, Number(start - low)); i < (a?.length ?? 0); i++) {
-    if ($elementEqual(a[i].value, value)) return low + BigInt(i);
+    const item = a[i].value;
+    const match = variant && $nativeVariants
+      ? $variantCompare("eq", 0, 0, item, value)
+      : $elementEqual(item, value);
+    if (match) return low + BigInt(i);
   }
   return -1n;
 }
@@ -461,8 +486,8 @@ function $arrayConcat(groups) {
   return result;
 }
 
-function $arrayRemove(a, target, start) {
-  const index = $arrayIndexOf(a, target, 0n, start);
+function $arrayRemove(a, target, variant, start) {
+  const index = $arrayIndexOf(a, target, 0n, variant, start);
   if (index >= 0n) {
     const removed = a.splice(Number(index), 1);
     if ($bindings.has(a)) $dropCells(removed);

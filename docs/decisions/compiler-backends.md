@@ -482,20 +482,42 @@ executions and diagnostics. CI compares the integer counts before rounding.
 | OverloadsPass | 39 | 39 | 0 | 0 | 100% |
 | PropertyExpressionsPass | 19 | 19 | 0 | 0 | 100% |
 | SetOfPass | 25 | 24 | 0 | 1 | 96.0% |
-| SimpleScripts | 443 | 427 | 0 | 16 | 96.4% |
-| **Total** | **975** | **929** | **13** | **33** | **96.6%** |
+| SimpleScripts | 443 | 430 | 0 | 13 | 97.1% |
+| **Total** | **975** | **932** | **13** | **30** | **96.9%** |
 
 All five interface lifetime cases match. The two remaining interface
 differences involve the position of a caught cast error in
 `interface_cast_to_obj` and the routine name and caller position in
-`intf_in_record`. All ten Variant programs match. The 33 failures include
+`intf_in_record`. All ten Variant programs match. The 30 failures include
 one unsupported lowering (`SimpleScripts/external`), one unsupported
-backend signature (`ArrayPass/array_element_byref`) and 31 output
+backend signature (`ArrayPass/array_element_byref`) and 28 output
 differences. Run the following to inspect every mismatch.
 
 ```sh
 go run ./cmd/backend-report --target js-dwscript --corpus --check --list-fails
 ```
+
+### Variant expressions across compiler targets
+
+The [shared examples](../../internal/testutil/equivalence/variant.go)
+pin the behavior of production JavaScript, the Wasm host and LLVM.
+Given two Variants holding the integers 7 and 2, `not (a or b)` yields
+the integer complement `-8`. If a typed Variant holds the same result,
+`not v` yields `False`. A conditional or an inferred local can pass
+along the integer result. Typed parameters and array cells box it.
+Numeric functions such as `Round` receive the number in either case.
+
+Strict equality distinguishes integer and floating-point values.
+Ordinary equality lets a fresh Variant slot or a missing JSON member
+equal zero, false or empty text. Explicit `Unassigned`, `nil` and `Null`
+remain distinct from scalar zero. Array searches use ordinary equality.
+An associative array still distinguishes a nil key from an empty slot.
+
+The runtime keeps JSON values identifiable through calls. For example,
+`Integer(JSON.Parse('2'))` reads the numeric leaf, while
+`VarToIntDef(JSON.Parse('2'), 7)` returns the fallback. A JSON null
+concatenated with text contributes `null`. It raises a script error
+when explicitly cast to an integer.
 
 ## WebAssembly output
 
@@ -574,12 +596,12 @@ output under the native rules (`ImplUsesA.dws` and `InitFactoryMain.dws`).
 | OverloadsPass | 39 | 39 | 0 | 0 | 100% |
 | PropertyExpressionsPass | 19 | 19 | 0 | 0 | 100% |
 | SetOfPass | 25 | 24 | 0 | 1 | 96.0% |
-| SimpleScripts | 443 | 427 | 0 | 16 | 96.4% |
-| **Total** | **976** | **930** | **13** | **33** | **96.6%** |
+| SimpleScripts | 443 | 430 | 0 | 13 | 97.1% |
+| **Total** | **976** | **933** | **13** | **30** | **96.9%** |
 
-Use `--list-fails` for the expected and actual output. Of the 33 failures,
-31 differ in output, including formatting, dates, exception traces, Variant
-comparisons and array aliases. `SimpleScripts/external.pas` stops in
+Use `--list-fails` for the expected and actual output. Of the 30 failures,
+28 differ in output, including formatting, dates, exception traces
+and array aliases. `SimpleScripts/external.pas` stops in
 lowering. `ArrayPass/array_element_byref.pas` uses an unsupported `LeftStr`
 signature.
 

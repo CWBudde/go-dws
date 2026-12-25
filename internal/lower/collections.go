@@ -64,14 +64,29 @@ func (b *body) setCast(site ast.Node, v *ir.Value, t ir.Type) (*ir.Value, bool) 
 }
 
 func (b *body) assignedValue(expr ast.Expression, t ir.Type) *ir.Value {
+	v := b.contextualValue(expr, t)
+	if t == ir.Variant {
+		return b.intrinsicCall(expr, "variant.box", t, v)
+	}
+	return v
+}
+
+// contextualValue resolves literals against the expected type. A conditional
+// arm has this context, but no assignment that would box a raw scalar.
+func (b *body) contextualValue(expr ast.Expression, t ir.Type) *ir.Value {
 	d := b.definition(t)
+	if isNilLiteral(expr) {
+		switch {
+		case t == ir.Variant:
+			return b.intrinsicCall(expr, "variant.nil", t)
+		case t == ir.Exception || b.objectType(t) || d.Kind == ir.MapType || d.Kind == ir.ArrayType:
+			return b.zero(t)
+		}
+	}
 	if d.Kind == ir.FunctionType {
 		if _, call := expr.(*ast.CallExpression); !call {
 			return b.functionValue(expr, expr, t)
 		}
-	}
-	if _, nilValue := expr.(*ast.NilLiteral); nilValue && (t == ir.Exception || b.objectType(t) || d.Kind == ir.MapType || d.Kind == ir.ArrayType) {
-		return b.zero(t)
 	}
 	if items, _, ok := ast.BracketElements(expr); ok {
 		if d.Kind == ir.ArrayType {
@@ -80,7 +95,7 @@ func (b *body) assignedValue(expr ast.Expression, t ir.Type) *ir.Value {
 		if d.Kind == ir.SetType {
 			return b.setLiteral(expr, t, items)
 		}
-		if len(items) == 0 && (d.Kind == ir.ArrayType || d.Kind == ir.MapType) {
+		if len(items) == 0 && d.Kind == ir.MapType {
 			return b.zero(t)
 		}
 	}
