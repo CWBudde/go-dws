@@ -456,95 +456,10 @@ func (e *Evaluator) VisitConstDecl(node *ast.ConstDecl, ctx *ExecutionContext) V
 func (e *Evaluator) VisitAssignmentStatement(node *ast.AssignmentStatement, ctx *ExecutionContext) Value {
 	isCompound := node.Operator != token.ASSIGN && node.Operator != token.TokenType(0)
 
+	if slot, ok := e.variableSlot(node.Target, ctx); ok {
+		return e.assignVariable(slot, node, isCompound, ctx)
+	}
 	switch target := node.Target.(type) {
-	case *ast.Identifier:
-		if isCompound {
-			return e.evalCompoundIdentifierAssignment(target, node, ctx)
-		}
-
-		// Disambiguation for `[...]` literals: in DWScript, brackets can represent sets.
-		// If the target is a set type, evaluate any bracket literal as a set literal.
-		if arrLit, ok := node.Value.(*ast.ArrayLiteralExpression); ok {
-			if expectedSetType := e.getSetTypeFromTarget(target, ctx); expectedSetType != nil {
-				setLit := &ast.SetLiteral{
-					Elements: arrLit.Elements,
-					BaseNode: arrLit.BaseNode,
-				}
-
-				// Provide type information for empty `[]` inference.
-				if e.SemanticInfo() != nil {
-					typeName := expectedSetType.String()
-					if targetAnnot := e.SemanticInfo().GetType(target); targetAnnot != nil && targetAnnot.Name != "" {
-						typeName = targetAnnot.Name
-					}
-					e.SemanticInfo().SetType(setLit, &ast.TypeAnnotation{Token: setLit.Token, Name: typeName})
-					e.SemanticInfo().SetResolvedType(setLit, expectedSetType)
-					defer e.SemanticInfo().ClearType(setLit)
-				}
-
-				value := e.evalSetLiteralDirect(setLit, ctx)
-				if isError(value) {
-					return value
-				}
-				if ctx.Exception() != nil {
-					return &runtime.NilValue{}
-				}
-				return e.evalSimpleAssignmentDirect(target, value, node, ctx)
-			}
-		}
-
-		// Context inference for array literals
-		if _, isArrayLit := node.Value.(*ast.ArrayLiteralExpression); isArrayLit {
-			if expectedType := e.getArrayTypeFromTarget(target, ctx); expectedType != nil {
-				ctx.SetArrayTypeContext(expectedType)
-				defer ctx.ClearArrayTypeContext()
-			}
-		}
-
-		// Context inference for anonymous record literals
-		if recordLit, isRecordLit := node.Value.(*ast.RecordLiteralExpression); isRecordLit && recordLit.TypeName == nil {
-			if recordType := e.getRecordTypeFromTarget(target, ctx); recordType != nil {
-				previousRecordType := ctx.RecordTypeContext()
-				ctx.SetRecordTypeContext(recordType)
-				defer ctx.SetRecordTypeContext(previousRecordType)
-			}
-		}
-
-		var value Value
-		if memberAccess, ok := node.Value.(*ast.MemberAccessExpression); ok && e.resolvedSemanticType(memberAccess) == nil {
-			expectedTypeKind := e.expectedTypeKindForIdentifier(target, ctx)
-			if expectedTypeKind == "FUNCTION_POINTER" || expectedTypeKind == "METHOD_POINTER" {
-				value = e.buildMethodPointerFromMemberAccess(memberAccess, ctx)
-				if isError(value) {
-					return value
-				}
-			}
-		}
-		if value == nil {
-			value = e.Eval(node.Value, ctx)
-		}
-		if isError(value) {
-			return value
-		}
-
-		if ctx.Exception() != nil {
-			return &runtime.NilValue{}
-		}
-
-		// Auto-box a base scalar assigned to a JSONVariant-typed target as a JSON
-		// immediate. This keys off the declared type only: a plain Variant that
-		// happens to hold a JSON value must NOT coerce a later scalar assignment.
-		if e.expectedTypeKindForIdentifier(target, ctx) == "JSON_VARIANT" {
-			value = coerceToJSONVariant(value)
-		}
-
-		// Records have value semantics - copy when assigning
-		if record, ok := value.(*runtime.RecordValue); ok {
-			value = record.Copy()
-		}
-
-		return e.evalSimpleAssignmentDirect(target, value, node, ctx)
-
 	case *ast.MemberAccessExpression:
 		if isCompound {
 			// Compound member assignment (obj.field += value)
@@ -594,6 +509,111 @@ func (e *Evaluator) VisitAssignmentStatement(node *ast.AssignmentStatement, ctx 
 	default:
 		return e.newError(node, "invalid assignment target type: %T", target)
 	}
+}
+
+func (e *Evaluator) assignVariable(slot variableSlot, node *ast.AssignmentStatement, isCompound bool, ctx *ExecutionContext) Value {
+	target := slot.id
+	if slot.public {
+		if _, found := slot.get(); !found {
+			return e.newError(target, "undefined unit variable: %s", target.Value)
+		}
+	}
+	if isCompound {
+		return e.evalCompoundIdentifierAssignment(slot, node, ctx)
+	}
+
+	// Disambiguation for `[...]` literals: in DWScript, brackets can represent sets.
+	// If the target is a set type, evaluate any bracket literal as a set literal.
+	if arrLit, ok := node.Value.(*ast.ArrayLiteralExpression); ok {
+		if expectedSetType := e.getSetTypeFromTarget(slot, ctx); expectedSetType != nil {
+			return e.assignSetLiteral(slot, node, arrLit, expectedSetType, ctx)
+		}
+	}
+
+	// Context inference for array literals
+	if _, isArrayLit := node.Value.(*ast.ArrayLiteralExpression); isArrayLit {
+		if expectedType := e.getArrayTypeFromTarget(slot, ctx); expectedType != nil {
+			ctx.SetArrayTypeContext(expectedType)
+			defer ctx.ClearArrayTypeContext()
+		}
+	}
+
+	// Context inference for anonymous record literals
+	if recordLit, isRecordLit := node.Value.(*ast.RecordLiteralExpression); isRecordLit && recordLit.TypeName == nil {
+		if recordType := e.getRecordTypeFromTarget(slot); recordType != nil {
+			previousRecordType := ctx.RecordTypeContext()
+			ctx.SetRecordTypeContext(recordType)
+			defer ctx.SetRecordTypeContext(previousRecordType)
+		}
+	}
+
+	return e.assignVariableValue(slot, node, ctx)
+}
+
+func (e *Evaluator) assignSetLiteral(slot variableSlot, node *ast.AssignmentStatement, arrLit *ast.ArrayLiteralExpression, expectedSetType *types.SetType, ctx *ExecutionContext) Value {
+	target := slot.id
+	setLit := &ast.SetLiteral{
+		Elements: arrLit.Elements,
+		BaseNode: arrLit.BaseNode,
+	}
+
+	// Provide type information for empty `[]` inference.
+	if e.SemanticInfo() != nil {
+		typeName := expectedSetType.String()
+		if targetAnnot := e.SemanticInfo().GetType(target); targetAnnot != nil && targetAnnot.Name != "" {
+			typeName = targetAnnot.Name
+		}
+		e.SemanticInfo().SetType(setLit, &ast.TypeAnnotation{Token: setLit.Token, Name: typeName})
+		e.SemanticInfo().SetResolvedType(setLit, expectedSetType)
+		defer e.SemanticInfo().ClearType(setLit)
+	}
+
+	value := e.evalSetLiteralDirect(setLit, ctx)
+	if isError(value) {
+		return value
+	}
+	if ctx.Exception() != nil {
+		return &runtime.NilValue{}
+	}
+	return e.evalSimpleAssignmentDirect(slot, value, node, ctx)
+}
+
+func (e *Evaluator) assignVariableValue(slot variableSlot, node *ast.AssignmentStatement, ctx *ExecutionContext) Value {
+	target := slot.id
+	var value Value
+	if memberAccess, ok := node.Value.(*ast.MemberAccessExpression); ok && e.resolvedSemanticType(memberAccess) == nil {
+		expectedTypeKind := e.expectedTypeKindForIdentifier(target, ctx)
+		if expectedTypeKind == "FUNCTION_POINTER" || expectedTypeKind == "METHOD_POINTER" {
+			value = e.buildMethodPointerFromMemberAccess(memberAccess, ctx)
+			if isError(value) {
+				return value
+			}
+		}
+	}
+	if value == nil {
+		value = e.Eval(node.Value, ctx)
+	}
+	if isError(value) {
+		return value
+	}
+
+	if ctx.Exception() != nil {
+		return &runtime.NilValue{}
+	}
+
+	// Auto-box a base scalar assigned to a JSONVariant-typed target as a JSON
+	// immediate. This keys off the declared type only: a plain Variant that
+	// happens to hold a JSON value must NOT coerce a later scalar assignment.
+	if e.expectedTypeKindForIdentifier(target, ctx) == "JSON_VARIANT" {
+		value = coerceToJSONVariant(value)
+	}
+
+	// Records have value semantics - copy when assigning
+	if record, ok := value.(*runtime.RecordValue); ok {
+		value = record.Copy()
+	}
+
+	return e.evalSimpleAssignmentDirect(slot, value, node, ctx)
 }
 
 // VisitBlockStatement evaluates a block statement (begin...end).
@@ -1356,7 +1376,7 @@ func (e *Evaluator) storeReturnValue(ctx *ExecutionContext, source ast.Expressio
 		if obj, ok := value.(*runtime.ObjectInstance); ok {
 			mgr.IncrementRef(obj)
 		}
-		retainInterfaceSource(source, value, ctx)
+		e.retainInterfaceSource(source, value, ctx)
 		switch prev := old.(type) {
 		case *runtime.ObjectInstance:
 			mgr.ReleaseObject(prev)

@@ -69,7 +69,7 @@ func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext)
 	}
 
 	// Try to find identifier in current environment (variables, parameters, constants)
-	if valRaw, ok := ctx.Env().Get(node.Value); ok {
+	if valRaw, ok := e.identifierSlot(node, ctx).get(); ok {
 		// Check for nil value (can happen if variable declared but not initialized)
 		if valRaw == nil {
 			return e.newError(node, "variable '%s' is nil", node.Value)

@@ -57,6 +57,25 @@ procedure Caller; begin var i := 42; PrintLn(Counter.Next()); PrintLn(i); end;
 Caller; PrintLn(Counter.Next());`,
 			Output: counterOutput,
 		},
+		// 5.12 Declaring units retain distinct cells even when a caller
+		// shadows both names or passes the same qualified slot twice.
+		{
+			Name: "storage/unit",
+			Units: map[string]string{
+				"FirstUnit.pas": "unit FirstUnit; interface var Value:=20; implementation end.",
+				"LastUnit.pas":  "unit LastUnit; interface var Value:=15; implementation end.",
+			},
+			Source: `uses FirstUnit, LastUnit;
+procedure Add(var a,b:Integer); begin Inc(a); b+=a end;
+procedure Caller; begin
+  var Value:=99;
+  Add(FirstUnit.Value, FirstUnit.Value);
+  Inc(LastUnit.Value);
+  PrintLn(Value);
+end;
+PrintLn(Value); Caller; PrintLn(FirstUnit.Value); PrintLn(LastUnit.Value);`,
+			Output: "15\n99\n42\n16\n",
+		},
 		// 6.1 TestWritableArgumentCompatibility
 		{
 			Name:   "var/direct",

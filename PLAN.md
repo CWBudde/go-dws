@@ -121,13 +121,10 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
 
 ### Bindings and equality
 
-- [ ] 5.12 **P1 · Preserve exported unit storage in the evaluator.** Two units
-  exporting the same variable currently share a name in the program environment.
-  Keep each unit's own slot across declarations, lifecycle blocks and calls.
-  Use the checked declaring unit for unqualified references and the checked
-  receiver for qualified ones. Cover different import orders, program shadowing,
-  writable arguments, `Inc`, direct assignment and two executions per program.
-  Compare supported controls with the compiled targets.
+- [x] 5.12 **P1 · Preserve exported unit storage in the evaluator.**
+  (2026-12-25, [#555](https://github.com/CWBudde/go-dws/pull/555)) — Public variables keep their declaring unit across import
+  orders, lifecycle blocks, caller shadowing, assignment and writable calls.
+  The shared `storage/unit` test checks two runs on the API, CLI, IR and JS.
 
 - [x] 5.1 **P0 · R1 · Resolve routine names lexically.** In
   `internal/interp/runtime/execution_context.go` and `internal/interp/evaluator/user_function_helpers.go`,
