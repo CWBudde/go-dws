@@ -365,7 +365,7 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 		// A user-declared ClassName method callable with zero arguments hides
 		// the builtin (falls through to the method auto-invoke below).
 		if ident.Equal(memberName, "ClassName") && !e.userMethodHidesBuiltin(obj, memberName) {
-			return &runtime.StringValue{Value: objVal.ClassName()}
+			return classNameValue(objVal.ClassName())
 		}
 		if ident.Equal(memberName, "ClassType") {
 			// GetClassType() returns classTypeProxy, convert to proper ClassValue
@@ -577,7 +577,7 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 		wrappedValue := typeCastVal.GetWrappedValue()
 		if objVal, ok := wrappedValue.(ObjectValue); ok {
 			if ident.Equal(memberName, "ClassName") {
-				return &runtime.StringValue{Value: objVal.ClassName()}
+				return classNameValue(objVal.ClassName())
 			}
 			if ident.Equal(memberName, "ClassType") {
 				className := objVal.ClassName()
@@ -922,7 +922,7 @@ func (e *Evaluator) resolveClassMetaMember(obj Value, classMetaVal ClassMetaValu
 		return e.classMetaMemberPointer(classMetaVal, memberName, obj, node, ctx)
 	}
 	if ident.Equal(memberName, "ClassName") {
-		return &runtime.StringValue{Value: classMetaVal.GetClassName()}
+		return classNameValue(classMetaVal.GetClassName())
 	}
 	if ident.Equal(memberName, "ClassType") {
 		return obj
