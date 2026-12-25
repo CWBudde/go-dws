@@ -50,8 +50,9 @@ func (m *mockContext) FS() platform.FileSystem {
 	return m.fs
 }
 
-func (m *mockContext) Now() time.Time      { return time.Now() }
-func (m *mockContext) Sleep(time.Duration) {}
+func (m *mockContext) Now() time.Time              { return time.Now() }
+func (m *mockContext) Sleep(time.Duration)         {}
+func (m *mockContext) GlobalVars() *GlobalVarStore { return DefaultGlobalVars }
 
 func (m *mockContext) RandSource() *runtime.XorShift {
 	return m.rng

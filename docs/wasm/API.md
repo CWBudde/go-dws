@@ -32,17 +32,16 @@ This document describes the JavaScript API for the DWScript WebAssembly module.
 </script>
 ```
 
-### NPM Package (Coming Soon)
+### npm package
 
 ```bash
 npm install @cwbudde/dwscript
 ```
 
 ```javascript
-import DWScript from '@cwbudde/dwscript';
+import createDWScript from '@cwbudde/dwscript';
 
-const dws = new DWScript();
-await dws.init();
+const dws = await createDWScript();
 ```
 
 ## Quick Start
@@ -50,14 +49,15 @@ await dws.init();
 ```javascript
 // Load WASM module
 const go = new Go();
-const result = await WebAssembly.instantiateStreaming(
+const { instance } = await WebAssembly.instantiateStreaming(
     fetch('dwscript.wasm'),
     go.importObject
 );
-go.run(result.instance);
+go.run(instance);
 
 // Create DWScript instance
 const dws = new DWScript();
+if (dws instanceof Error) throw dws;
 await dws.init();
 
 // Run some DWScript code
@@ -66,7 +66,10 @@ const result = dws.eval(`
     PrintLn('The answer is ' + IntToStr(x));
 `);
 
+if (result instanceof Error) throw result;
+if (!result.success) throw result.error;
 console.log(result.output); // "The answer is 42\n"
+dws.dispose();
 ```
 
 ## API Reference
@@ -81,7 +84,9 @@ The `DWScript` class provides the main interface for running DWScript code in Ja
 const dws = new DWScript();
 ```
 
-Creates a new DWScript instance. Each instance has its own:
+Check `dws instanceof Error` before using a directly constructed instance.
+The constructor returns `InitializationError` on failure. The npm factory
+`createDWScript()` rejects instead. Each successful instance has its own:
 - Compilation context
 - Variable scope
 - Compiled programs cache
@@ -96,11 +101,12 @@ Initialize the DWScript instance with optional configuration.
 - `options` (Object, optional) - Configuration options
   - `onOutput` (Function) - Callback for program output
   - `onError` (Function) - Callback for errors
-  - `onInput` (Function) - Callback for input requests
+  - `onInput` (Function) - Synchronous string provider for `ReadLine()`
   - `fs` (Object) - Custom filesystem implementation, see [`setFileSystem(fs)`](#setfilesystemfs).
     An invalid object rejects the returned promise with an `ArgumentError`.
 
-**Returns:** `Promise<void>`
+Resolves to `null`. Invalid options reject with `ArgumentError`. A recovered
+internal failure rejects with `InternalError`. See [Error handling](#error-handling).
 
 **Example:**
 ```javascript
@@ -121,25 +127,17 @@ Compile DWScript source code without executing it.
 **Parameters:**
 - `source` (String) - DWScript source code
 
-**Returns:** `Program` object
-- `id` (Number) - Program identifier local to this instance
-- `success` (Boolean) - Compilation status
+Returns a program with `success: true` and an instance-local numeric ID.
+A failed compilation returns a `CompileError` directly. Check for an error
+before accessing the ID or passing the program to `run`.
 
-**Throws:** Error object with `type` and `message` on compilation failure
-
-**Example:**
 ```javascript
-try {
-    const program = dws.compile(`
-        var x: Integer := 10;
-        PrintLn(IntToStr(x));
-    `);
+const program = dws.compile('PrintLn(42);');
+if (program instanceof Error) {
+    console.error(program.type, program.message);
+} else {
     console.log('Compiled program ID:', program.id);
-} catch (error) {
-    console.error('Compilation failed:', error.message);
-    if (error.type === 'CompileError') {
-        console.error('Source:', error.source);
-    }
+    dws.release(program);
 }
 ```
 
@@ -168,6 +166,7 @@ owner invalidates its handles.
 **Example:**
 ```javascript
 const program = dws.compile('PrintLn("Hello!");');
+if (program instanceof Error) throw program;
 const result = dws.run(program);
 
 if (result instanceof Error) {
@@ -178,6 +177,7 @@ if (result instanceof Error) {
 } else {
     console.error('Runtime error:', result.error.message);
 }
+dws.release(program);
 ```
 
 #### `release(program)`
@@ -205,7 +205,8 @@ Compile and execute DWScript code in one step.
 **Parameters:**
 - `source` (String) - DWScript source code
 
-**Returns:** `Result` object (same as `run()`)
+Returns a `Result` for script outcomes. A failed result can contain either
+a `CompileError` or a `RuntimeError`. Invalid calls return an `Error` directly.
 
 **Example:**
 ```javascript
@@ -215,6 +216,8 @@ const result = dws.eval(`
     PrintLn('Sum: ' + IntToStr(x + y));
 `);
 
+if (result instanceof Error) throw result;
+if (!result.success) throw result.error;
 console.log(result.output); // "Sum: 12\n"
 ```
 
@@ -226,7 +229,7 @@ Register an event listener.
 - `event` (String) - Event name: `'output'`, `'error'`, or `'input'`
 - `callback` (Function) - Event handler function
 
-**Returns:** `null`
+Returns `null` on success or an `ArgumentError` for an unknown event or invalid listener.
 
 **Example:**
 ```javascript
@@ -235,11 +238,13 @@ dws.on('output', (text) => {
 });
 
 dws.on('error', (error) => {
-    console.error('Runtime error:', error);
+    console.error(error.type, error.message);
 });
 
 dws.on('input', (prompt) => {
-    return window.prompt(prompt);
+    const line = window.prompt(prompt);
+    if (line === null) throw new Error('Input cancelled');
+    return line;
 });
 ```
 
@@ -351,7 +356,10 @@ The DWScript instance can emit the following events:
 
 #### `'output'`
 
-Emitted when the program produces output.
+Emitted when the program produces output. If this listener throws after a
+successful script, the method returns an `InternalError`. If the script
+already failed, the method preserves the script error and partial output
+even when both the output and error listeners throw.
 
 **Callback signature:** `(text: string) => void`
 
@@ -364,7 +372,10 @@ dws.on('output', (text) => {
 
 #### `'error'`
 
-Emitted when a runtime error occurs.
+The active listener receives the same `CompileError` or `RuntimeError`
+returned by the method, once per failed script. Direct argument and
+program-handle errors do not trigger this callback. If the error listener
+throws, the caller still receives the original script error.
 
 **Callback signature:** `(error: Error) => void`
 
@@ -378,64 +389,47 @@ dws.on('error', (error) => {
 
 #### `'input'`
 
-Emitted when the program requests input.
+The WebAssembly bridge registers `ReadLine` as a host function. Call it
+with parentheses as `ReadLine()` in the script. Each call
+reads one string from the current instance's console. The callback receives
+an empty prompt because `ReadLine()` takes no arguments. The returned string
+is used as supplied, including whitespace or an empty string.
+
+`init({ onInput })` and `on('input', callback)` set the same listener.
+The most recent registration applies even to previously compiled programs.
+Register the listener before the first read. Compilation never requests input.
 
 **Callback signature:** `(prompt: string) => string`
 
 **Example:**
 ```javascript
-dws.on('input', (prompt) => {
-    return window.prompt(prompt) || '';
+const lines = ['hello', ''];
+await dws.init({
+    onInput() {
+        if (!lines.length) throw new Error('No more lines');
+        return lines.shift();
+    },
 });
+const result = dws.eval("PrintLn(ReadLine()); PrintLn(ReadLine());");
+if (result instanceof Error) throw result;
+if (!result.success) throw result.error;
+console.log(JSON.stringify(result.output)); // "hello\n\n"
 ```
+
+`run()` and `eval()` execute synchronously. A missing listener, an exception
+or a non-string return value causes the read to fail. This includes every
+Promise, even when it has already resolved. A script can handle the
+failure with `on E: EHost do`. An unhandled failure gives
+`success: false`, a `RuntimeError` in `result.error` and any output produced
+before the read. For asynchronous input, collect the lines before running
+the program and serve them from a queue as above.
 
 ### Types
 
-#### Program
-
-Object representing a compiled program.
-
-```typescript
-interface Program {
-    id: number;        // Identifier local to the compiling instance
-    success: boolean;  // Compilation status
-}
-```
-
-#### Result
-
-Object representing execution results.
-
-```typescript
-interface Result {
-    success: boolean;      // Execution status
-    output: string;        // Program output
-    executionTime: number; // Execution time in milliseconds
-    error?: Error;         // Error object if failed
-}
-```
-
-#### Error
-
-Enhanced error object with DWScript-specific information.
-
-```typescript
-interface DWScriptError extends Error {
-    type: string;         // Error type (e.g., 'RuntimeError', 'CompileError')
-    message: string;      // Error message
-    source?: string;      // Source code (for compile errors)
-    line?: number;        // Line number (when available)
-    column?: number;      // Column number (when available)
-    executionTime?: number; // Execution time before error
-}
-```
-
-Error types:
-- `InitializationError` - Failed to create DWScript instance
-- `ArgumentError` - Invalid argument passed to method
-- `CompileError` - Source code compilation failed
-- `RuntimeError` - Error during program execution
-- `ProgramError` - Invalid program reference
+Use the [package declarations](../../npm/typescript/index.d.ts) for the
+complete signatures. A program is an instance-bound handle. A result always
+has `output` and `executionTime` in milliseconds. If `success` is false, it
+also has an `error`. The output can include text printed before a failure.
 
 ## Examples
 
@@ -487,29 +481,13 @@ dws.eval(`
 `);
 ```
 
-### Error Handling
-
-```javascript
-try {
-    const result = dws.eval(`
-        var x: Integer := 'invalid'; // Type error
-    `);
-} catch (error) {
-    console.error('Error type:', error.type);
-    console.error('Message:', error.message);
-
-    if (error.type === 'CompileError') {
-        console.error('Failed source:', error.source);
-    }
-}
-```
-
 ### Event-Based Architecture
 
 ```javascript
 class DWScriptRunner {
     constructor() {
         this.dws = new DWScript();
+        if (this.dws instanceof Error) throw this.dws;
         this.setupEventHandlers();
     }
 
@@ -534,11 +512,13 @@ class DWScriptRunner {
 
     handleError(error) {
         console.error('DWScript error:', error);
-        this.showErrorDialog(error.message);
+        document.getElementById('output').innerText += error.message;
     }
 
     run(code) {
-        return this.dws.eval(code);
+        const result = this.dws.eval(code);
+        if (result instanceof Error) this.handleError(result);
+        return result;
     }
 
     dispose() {
@@ -554,37 +534,50 @@ runner.run('PrintLn("Hello from DWScript!");');
 
 ## Error Handling
 
-The DWScript API uses structured error objects for better error handling:
+Check `value instanceof Error` before inspecting a synchronous result.
+For `run` and `eval`, also check `value.success`. Each error has a message
+and a string `type`.
 
-### Catching Compilation Errors
+| Operation | How failures reach the caller |
+|---|---|
+| `new DWScript()` | Returns an `InitializationError` |
+| `init(options)` | Rejects its promise with `ArgumentError` or `InternalError` |
+| `compile(source)` | Returns `CompileError` for a script or `ArgumentError` for bad input |
+| `run(program)` | Returns `ArgumentError` or `ProgramError` for invalid handles. Runtime failures are in `result.error` |
+| `eval(source)` | Returns `ArgumentError` for bad input. Script failures are in `result.error` as `CompileError` or `RuntimeError` |
+| `release(program)` | Returns `ArgumentError` or `ProgramError` |
+| `on(event, callback)`, `setFileSystem(fs)` | Return `ArgumentError` |
+| Any synchronous instance method, including `version()` and `dispose()` | A recovered internal panic returns `InternalError` directly |
+
+The npm factory rejects when the runtime fails to start, the constructor
+fails or instance initialization rejects. A failed instance initialization
+leaves the shared runtime available and the loader disposes the unpublished
+instance. See [runtime retries](../../npm/README.md#runtime-options).
+
+### Compilation errors
+
+A `CompileError` includes the source and the compiler's full message.
+When the compiler supplies a location, `line` and `column` identify the first
+positioned error, skipping hints and warnings. Both start at one.
+Columns count Unicode code points. A runtime message may contain a
+location in its text. Only rely on numeric fields when present.
 
 ```javascript
-try {
-    const program = dws.compile(`
-        var x: Integer := 'not a number'; // Type mismatch
-    `);
-} catch (error) {
-    if (error.type === 'CompileError') {
-        console.error('Compilation failed:');
-        console.error('  Message:', error.message);
-        console.error('  Source:', error.source);
-    }
+const program = dws.compile("var x: Integer := 'not a number';");
+if (program instanceof Error && program.type === 'CompileError') {
+    console.error(program.line, program.column, program.message);
 }
 ```
 
-### Handling Runtime Errors
+### Execution errors
 
 ```javascript
-const result = dws.eval(`
-    var x: Integer := 10;
-    var y: Integer := 0;
-    var z: Integer := x div y; // Division by zero
-`);
-
-if (!result.success) {
-    console.error('Runtime error:', result.error.message);
-    console.error('Error type:', result.error.type);
-    console.error('Execution time before error:', result.error.executionTime, 'ms');
+const result = dws.eval("PrintLn('before'); raise Exception.Create('stop');");
+if (result instanceof Error) {
+    console.error(result.type, result.message);
+} else if (!result.success) {
+    console.log(result.output);
+    console.error(result.error.type, result.error.message);
 }
 ```
 
@@ -725,33 +718,22 @@ dws.dispose(); // Important!
 
 ### TypeScript Support
 
-For TypeScript projects, create a type definition file:
+The npm package includes [TypeScript declarations](../../npm/typescript/index.d.ts).
+Narrow the return value first, then the script outcome and the error type.
 
 ```typescript
-// dwscript.d.ts
-declare class DWScript {
-    constructor();
-    init(options?: {
-        onOutput?: (text: string) => void;
-        onError?: (error: Error) => void;
-        onInput?: (prompt: string) => string;
-    }): Promise<void>;
-    compile(source: string): { id: number; success: boolean };
-    release(program: { id: number; success: boolean }): null | (Error & { type: 'ArgumentError' | 'ProgramError' });
-    run(program: { id: number }): {
-        success: boolean;
-        output: string;
-        executionTime: number;
-        error?: Error;
-    };
-    eval(source: string): {
-        success: boolean;
-        output: string;
-        executionTime: number;
-        error?: Error;
-    };
-    on(event: 'output' | 'error' | 'input', callback: Function): void;
-    version(): { version: string; build: string; platform: string };
-    dispose(): void;
+import createDWScript from '@cwbudde/dwscript';
+
+const dws = await createDWScript();
+const result = dws.eval("var x: Integer := 'oops';");
+if (result instanceof Error) {
+    console.error(result.type, result.message);
+} else if (result.success) {
+    console.log(result.output);
+} else if (result.error.type === 'CompileError') {
+    console.error(result.error.line, result.error.column, result.error.source);
+} else {
+    console.error(result.error.message);
 }
+dws.dispose();
 ```

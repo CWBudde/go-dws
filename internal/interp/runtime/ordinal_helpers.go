@@ -6,16 +6,22 @@ import (
 	"github.com/cwbudde/go-dws/internal/types"
 )
 
-// GetOrdinalValue extracts the ordinal value from an ordinal runtime value.
-// Ordinal types include: Integer, Enum, String (single rune), Boolean.
+// GetOrdinalValue returns the ordinal as a host-sized int.
 func GetOrdinalValue(val Value) (int, error) {
+	ordinal, err := GetOrdinalValue64(val)
+	return int(ordinal), err
+}
+
+// GetOrdinalValue64 extracts an integer, enum, single rune or boolean ordinal
+// without narrowing DWScript integers on 32-bit hosts.
+func GetOrdinalValue64(val Value) (int64, error) {
 	switch v := val.(type) {
 	case VariantWrapper:
-		return GetOrdinalValue(v.UnwrapVariant())
+		return GetOrdinalValue64(v.UnwrapVariant())
 	case *IntegerValue:
-		return int(v.Value), nil
+		return v.Value, nil
 	case *EnumValue:
-		return v.OrdinalValue, nil
+		return int64(v.OrdinalValue), nil
 	case *StringValue:
 		runes := []rune(v.Value)
 		if len(runes) == 0 {
@@ -24,7 +30,7 @@ func GetOrdinalValue(val Value) (int, error) {
 		if len(runes) > 1 {
 			return 0, fmt.Errorf("cannot get ordinal value of multi-character string '%s'", v.Value)
 		}
-		return int(runes[0]), nil
+		return int64(runes[0]), nil
 	case *BooleanValue:
 		if v.Value {
 			return 1, nil

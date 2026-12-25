@@ -345,50 +345,10 @@ and [embedding guide](docs/guide/ffi.md).
 
 ## 9. WASM interpreter and npm
 
-This phase covers the existing Go interpreter bridge in `pkg/wasm` and `npm/`. Group 3
-tracks generated WebAssembly separately.
-
-### Instance ownership and resource lifetime — ✅ DONE (2026-12-25)
-
-- [x] 9.1 **P0 · Validate program ownership.** Require the original handle from
-  the compiling instance. Node tests check that invalid handles trigger neither
-  filesystem writes nor output callbacks, even when two instances reuse an ID.
-  [#490](https://github.com/CWBudde/go-dws/pull/490)
-- [x] 9.2 **P1 · Preserve the default virtual filesystem.**
-  (2026-12-25, [#532](https://github.com/CWBudde/go-dws/pull/532)) — `TestEngine_DefaultWASMFileSystem` checks repeat reads
-  and isolation between engines. `smoke-fs.mjs` switches filesystems and
-  restores the original file using the same compiled program.
-- [x] 9.3 **P2 · Release individual compiled programs.**
-  (2026-12-25, [#533](https://github.com/CWBudde/go-dws/pull/533)) — `TestReleaseProgram` checks registry size, a surviving
-  program and disposal. `smoke-programs.mjs` verifies that `run` and
-  `release` enforce the same instance and handle identity rules.
-
-### Startup, errors and callbacks
-
-- [x] 9.7 **P1 · Restore the npm ES module entry point.**
-  (2026-12-25, [#534](https://github.com/CWBudde/go-dws/pull/534)) — `smoke-npm.mjs` loads a temporary package by name.
-  The default and named imports and CommonJS factory each compile,
-  run and release a program on the shared runtime.
-- [x] 9.4 **P2 · Allow initialization retries.**
-  (2026-12-25, [#535](https://github.com/CWBudde/go-dws/pull/535)) — `checkRuntimeRetry` checks shared attempts, a rejection,
-  a successful retry and reuse. `checkRunFailures` checks early exits
-  and startup errors from the Go runtime.
-- [ ] 9.5 **P2 · Align JavaScript errors and TypeScript declarations.** In `pkg/wasm/api.go`,
-  `pkg/wasm/utils.go` and `npm/typescript/index.d.ts`, distinguish compile, runtime, argument
-  and program-handle errors. Malformed source must retain CompileError through compile and
-  eval. Define the failure shape for each public method, including recovered panics and
-  rejected initialization. Test callbacks, returned errors, source positions and TypeScript
-  narrowing. Update `npm/README.md` and affected playground consumers.
-- [ ] 9.6 **P2 · Verify input callbacks end to end.** Trace registration through
-  `pkg/wasm/callbacks.go` and `pkg/platform/wasm/platform.go` to console reads. Exercise both
-  registration forms, strings, empty input, absent callbacks, promises and rejection in Node.
-  Document and type the supported behavior. If synchronous execution cannot honor promises,
-  reject unsupported input clearly and correct the declarations. Prevent silent empty input
-  and blocked execution.
-
-Run `just wasm-test-unit` and the new Go-on-WASM engine tests. Build the current interpreter
-with `GOOS=js GOARCH=wasm go build -o /tmp/go-dws-review.wasm ./cmd/dwscript-wasm` and run the
-Node integration suite from 10.7 against that binary using the matching Go runtime glue.
+Completed 2026-12-25. [PR #537](https://github.com/CWBudde/go-dws/pull/537)
+closed 9.6 with synchronous input through the WASM interpreter bridge.
+See the [Phase 9 history](docs/history/progress-log-2026-12.md#phase-9-wasm-interpreter-and-npm)
+and [JavaScript API](docs/wasm/API.md). Group 3 tracks generated WebAssembly separately.
 
 ## 10. Regression tests and CI
 
@@ -429,10 +389,10 @@ Node integration suite from 10.7 against that binary using the matching Go runti
   race before 8.1. All six tests from 8.1–8.3 passed ten focused race runs and the
   [CI race job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)
   on [#500](https://github.com/CWBudde/go-dws/pull/500).
-- [ ] 10.7 **P1 · Add WASM and Node integration CI.** Extend `.github/workflows/test.yml`
-  with a job using the repository Go version and Node. Run the WASM packages, the targeted
-  engine test from 9.2, `just wasm-smoke` and a Node suite for 9.1 and 9.3–9.6 using
-  `build/wasm/smoke-fs.mjs` as a model. Keep the launch environment within Go's limit. Verify
+- [x] 10.7 **P1 · Add WASM and Node integration CI.**
+  (2026-12-25, [#538](https://github.com/CWBudde/go-dws/pull/538)) — [`test-wasm`](https://github.com/CWBudde/go-dws/actions/runs/51734994978/job/159932603442)
+  runs the WASM packages, the engine test and five Node suites.
+  Running the workflow steps locally also confirmed that
   an intentionally failing assertion fails the job and no checked-in binary is overwritten.
 - [x] 10.8 **P2 · Test equivalent operations together.**
   (2026-12-25, [#539](https://github.com/CWBudde/go-dws/pull/539)) — `TestOperationEquivalence` checks 13 cases on both
@@ -444,16 +404,15 @@ Node integration suite from 10.7 against that binary using the matching Go runti
   cover lexer ranges, formatting, collection bounds, JSON numbers and generic
   expansion. Each passed a 30-second mutation run. Keep future minimized
   regressions as deterministic seeds.
-- [ ] 10.13 **P2 · Verify CLI expiration timing.** During 10.12 an in-scope
-  report lost `FunctionsGlobalVars/inc_expire` once. The full report and ten
-  category reruns passed. Compare both runners under a controlled host delay
-  before the first `Sleep`. Coordinate with 8.10 on clock injection and keep
+- [x] 10.13 **P2 · Verify CLI expiration timing.**
+  (2026-12-25, [#541](https://github.com/CWBudde/go-dws/pull/541)) — Reproduced early expiration during a 5 ms host delay.
+  [Both runners](testdata/fixtures/README.md#expiration-fixture-clock) now
+  run `inc_expire` on a private platform clock and store. This keeps
   normal CLI time, upstream scripts, expectations and thresholds intact.
-- [ ] 10.14 **P2 · Restore 32-bit test builds.** The 8.6 public FFI tests run on
-  linux/386, but `internal/semantic/constant_arithmetic_precision_test.go` uses
-  values too large for native `int`, and `internal/interp/builtins_core_test.go`
-  passes untyped 64-bit limits to `t.Errorf`. Keep full-width expectations and
-  check constant folding on both architectures. Run
+- [x] 10.14 **P2 · Restore 32-bit test builds.**
+  (2026-12-25, [#542](https://github.com/CWBudde/go-dws/pull/542)) — Both packages build. Constant folding and the focused
+  execution checks pass on both architectures. See 10.16–10.19 for separate
+  interpreter failures. To compare the full suites run
   `GOARCH=386 CGO_ENABLED=0 go test ./internal/semantic ./internal/interp`
   and repeat on amd64. Record any remaining architecture-specific differences.
 - [x] 10.15 **P2 · Isolate the FFI file operations test.**
@@ -475,6 +434,30 @@ just test-unit
 just wasm-test-unit
 just wasm-smoke
 ```
+
+### 32-bit runtime failures exposed by 10.14
+
+For each item run its named reproducer on Linux 386 and amd64 with
+`CGO_ENABLED=0`. Keep the same fixtures, expected output and pass floors.
+Compare remaining failures to the [10.14 results](docs/history/progress-log-2026-12.md#2026-12-25--integer-constant-width-plan-1014).
+
+- [x] 10.16 **P0 · Bound substring slices before narrowing.**
+  (2026-12-25, [#543](https://github.com/CWBudde/go-dws/pull/543)) — `TestSubstringBounds` checks the [string functions](docs/guide/builtins.md#substring-bounds)
+  on 386 and amd64. Both affected fixtures pass again.
+- [ ] 10.17 **P1 · Preserve wide loop operands and membership.** Resolve
+  `TestForStepOverflow`, `SimpleScripts/for_step_overflow` and
+  `SimpleScripts/in_integer_operator2`. Keep Integer bounds, step validation,
+  iteration and comparison full-width. Verify both directions at the limits
+  and retain ordinal loop behavior.
+- [ ] 10.18 **P1 · Preserve flag enum ordinals on 386.** In
+  `SimpleScripts/enum_flags1` the flag value 4294967296 prints as zero.
+  Check declaration, binding and execution through the highest supported
+  flag. Preserve the existing overflow diagnostic and ordinary enum behavior.
+- [ ] 10.19 **P2 · Reconcile the remaining 386 results.** Check
+  `Algorithms/aes_encryption` for platform-dependent interpreter behavior
+  and `TestBuiltinExp_BasicUsage` for a one-ULP difference at 1.5.
+  Verify numeric accuracy on both targets and rerun the complete semantic
+  and interpreter packages without exclusions.
 
 ---
 

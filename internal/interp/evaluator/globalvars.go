@@ -6,6 +6,19 @@ import (
 	"github.com/cwbudde/go-dws/pkg/ast"
 )
 
+// GlobalVars returns the process-wide store unless the platform supplies an
+// isolated store, allowing fixture expiration to use the same clock as Sleep.
+func (e *Evaluator) GlobalVars() *builtins.GlobalVarStore {
+	if provider, ok := e.engineState.Platform.(interface {
+		GlobalVars() *builtins.GlobalVarStore
+	}); ok {
+		if store := provider.GlobalVars(); store != nil {
+			return store
+		}
+	}
+	return builtins.DefaultGlobalVars
+}
+
 // ============================================================================
 // GlobalVars built-ins with var parameters
 // ============================================================================
@@ -84,7 +97,7 @@ func (e *Evaluator) builtinTryReadGlobalVar(args []ast.Expression, node ast.Node
 	if errVal != nil {
 		return errVal
 	}
-	stored, found := builtins.DefaultGlobalVars.Read(name)
+	stored, found := e.GlobalVars().Read(name)
 	if !found {
 		return &runtime.BooleanValue{Value: false}
 	}
@@ -94,21 +107,13 @@ func (e *Evaluator) builtinTryReadGlobalVar(args []ast.Expression, node ast.Node
 // globalQueueReaders maps the lowercase built-in name onto the store operation
 // it performs. Pull and Pop remove an entry; First and Peek do not.
 var globalQueueReaders = map[string]struct {
-	read func(string) (builtins.GlobalVarValue, bool)
+	read func(*builtins.GlobalVarStore, string) (builtins.GlobalVarValue, bool)
 	name string
 }{
-	"globalqueuepull": {read: func(n string) (builtins.GlobalVarValue, bool) {
-		return builtins.DefaultGlobalVars.QueuePull(n)
-	}, name: "GlobalQueuePull"},
-	"globalqueuepop": {read: func(n string) (builtins.GlobalVarValue, bool) {
-		return builtins.DefaultGlobalVars.QueuePop(n)
-	}, name: "GlobalQueuePop"},
-	"globalqueuefirst": {read: func(n string) (builtins.GlobalVarValue, bool) {
-		return builtins.DefaultGlobalVars.QueueFirst(n)
-	}, name: "GlobalQueueFirst"},
-	"globalqueuepeek": {read: func(n string) (builtins.GlobalVarValue, bool) {
-		return builtins.DefaultGlobalVars.QueuePeek(n)
-	}, name: "GlobalQueuePeek"},
+	"globalqueuepull":  {read: (*builtins.GlobalVarStore).QueuePull, name: "GlobalQueuePull"},
+	"globalqueuepop":   {read: (*builtins.GlobalVarStore).QueuePop, name: "GlobalQueuePop"},
+	"globalqueuefirst": {read: (*builtins.GlobalVarStore).QueueFirst, name: "GlobalQueueFirst"},
+	"globalqueuepeek":  {read: (*builtins.GlobalVarStore).QueuePeek, name: "GlobalQueuePeek"},
 }
 
 // builtinGlobalQueueRead implements the four queue readers that write their
@@ -134,7 +139,7 @@ func (e *Evaluator) builtinGlobalQueueRead(
 	if errVal != nil {
 		return errVal
 	}
-	stored, found := reader.read(name)
+	stored, found := reader.read(e.GlobalVars(), name)
 	if !found {
 		return &runtime.BooleanValue{Value: false}
 	}

@@ -2248,6 +2248,18 @@ and seven Go examples passed on Go 1.26.8. The phase and full race tests,
 lint and vet passed. Both fixture runners retained the same failing names
 and 1,793 of 1,795 scored passes in scope.
 
+## Phase 9 WASM interpreter and npm
+
+| Item | Regression | PR |
+| --- | --- | --- |
+| [9.1](#2026-12-24--wasm-program-ownership-plan-91) | `smoke-programs.mjs` | [#490](https://github.com/CWBudde/go-dws/pull/490) |
+| 9.2 | `TestEngine_DefaultWASMFileSystem`, `smoke-fs.mjs` | [#532](https://github.com/CWBudde/go-dws/pull/532) |
+| 9.3 | `TestReleaseProgram`, `smoke-programs.mjs` | [#533](https://github.com/CWBudde/go-dws/pull/533) |
+| 9.7 | `smoke-npm.mjs` | [#534](https://github.com/CWBudde/go-dws/pull/534) |
+| 9.4 | `checkRuntimeRetry`, `checkRunFailures` | [#535](https://github.com/CWBudde/go-dws/pull/535) |
+| 9.5 | `TestWASMErrorContract`, `smoke-errors.mjs`, `api-types.test.ts` | [#536](https://github.com/CWBudde/go-dws/pull/536) |
+| 9.6 | `TestWASMInputCallback`, `TestHostInputExpression`, `smoke-input.mjs`, `api-types.test.ts` | [#537](https://github.com/CWBudde/go-dws/pull/537) |
+
 ## 2026-12-25 — WASM filesystem lifetime (PLAN 9.2)
 
 In `TestEngine_DefaultWASMFileSystem`, writing `sample.txt` worked, but
@@ -2316,6 +2328,83 @@ functions immediately once the loader is available. Tests cover both
 orders of the first calls and check the original rejection by identity.
 The CommonJS entry still loads in bundles that have no `url` module or
 replace `require.resolve` with a module id. It then waits for the import.
+
+## 2026-12-25 — JavaScript errors and TypeScript declarations (PLAN 9.5)
+
+`compile()` returns a compile error directly and `eval()` places it
+in the failed result. Both retain all diagnostics and the first error's
+location when available. Runtime errors keep the original message and
+the result keeps any output produced before failure. The error listener
+receives the same error once. A throwing output listener causes an
+internal error on success but cannot replace a script failure.
+
+The bridge distinguishes invalid arguments, stale or foreign handles,
+constructor failures and recovered panics. Invalid initialization options
+reject the promise without replacing existing listeners. The npm factory
+disposes an unpublished instance when initialization fails.
+
+`TestWASMErrorContract`, `smoke-errors.mjs`, `npm-consumer.mjs` and
+`api-types.test.ts` cover these paths and TypeScript narrowing.
+The playground uses compiler locations to place Monaco markers, counting
+UTF-16 units and avoiding duplicate messages. The npm examples and
+[API reference](../wasm/API.md) show how to check each return shape.
+
+## 2026-12-25 — Synchronous WASM input (PLAN 9.6)
+
+Both listener APIs stored a callback but no script could call it.
+`PrintLn(ReadLine());` failed at compile time with an unknown name.
+The WebAssembly bridge now registers `ReadLine()` through the checked
+host-function API and connects the instance's console to the current
+listener. The prompt is empty. The listener must return a string.
+Missing input, exceptions and invalid results raise `EHost`. Go callers
+of `Callbacks.Input` now receive a string and an error. The TypeScript
+declarations no longer accept asynchronous handlers.
+
+An input listener that executed another script on the same instance
+overwrote the first script's output. The bridge now reads each run's
+own captured output from the engine. `TestWASMInputCallback` checks
+this case, a failed read after printing and valid empty input.
+`smoke-input.mjs` also checks both registration paths, replacement,
+isolation, handled exceptions and delayed and cross-realm rejections
+under Node's strict rejection policy. `api-types.test.ts` rejects
+Promise-returning listeners at both entry points.
+
+Review exposed two further failures. Evaluating a failed read as an
+operand could consume the next line and replace the input error with
+a type mismatch. A routine's local handler could also miss the exception
+because host calls used the top-level context. The adapter now binds
+to the current frame and the evaluator unwinds a failed expression.
+`TestHostInputExpression` covers first-failure behavior
+in binary expressions, argument lists, array literals, `Map` callbacks,
+nested routines, handlers, contracts and cleanup. The control-flow change in
+[#517](https://github.com/CWBudde/go-dws/pull/517) is also needed for
+handlers that recover from a failed `Exit(ReadLine())`. Both local and
+caller-side handlers passed against the combined changes on Node 22
+and 24. The Promise observer discards both fulfillment
+and rejection values so the observer cannot create a second failure by
+trying to resolve an object again.
+
+## 2026-12-25 — WASM and Node integration CI (PLAN 10.7)
+
+The `test-wasm` job uses the existing code-change filter. It runs
+`just wasm-test-unit` and `just wasm-smoke` with Go 1.24 and Node 22.
+The first recipe tests the bridge and platform packages and requires
+an explicit pass for `TestEngine_DefaultWASMFileSystem`. The second
+builds the interpreter in a private directory and runs the filesystem,
+ownership, error, input and npm suites with the matching Go glue.
+The recipe appends strict rejection handling to the caller's Node
+options. A preload probe reached all five suites and six npm subprocesses.
+
+With a 12 KiB environment variable the original launcher failed before
+either package could run. Limiting the child environment let both packages
+and the engine test run. A skipped engine test failed the recipe.
+
+In a disposable copy, inverting `fromA.success` in `smoke-programs.mjs`
+went unnoticed by the old recipe. Running the new workflow commands
+locally on Go 1.24.13 and Node 22.22.1 produced exit codes 0, 1 and 0
+for the Go tests, Node tests and final asset check. The unmodified suite
+returned 0 for each step. The SHA-256 hashes of both checked-in npm
+runtime files matched before and after each run.
 
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 
@@ -2757,6 +2846,64 @@ exercise both renderers. The full CLI and generated page agree across 61
 categories and on 89.0% overall (1,793/2,014). The integer checks and all
 three JSON baselines are unchanged. The race suite passed.
 
+## 2026-12-25 — Integer constant width (PLAN 10.14)
+
+Before the change both test packages failed to compile on Linux 386.
+Once the expectations compiled, `9007199254740993 + 0` folded to 1,
+`Log2(High(Integer))` failed constant evaluation and a shift count of
+4294967296 behaved like zero. Folded integers now use signed 64-bit values
+through arithmetic, builtins, default arguments and bound comparisons.
+Native metadata fields check representability before storing an array
+bound, subrange bound or ordinary enum ordinal. Shift counts and integer
+array constructor endpoints stay full-width during execution.
+
+`TestConstantArithmetic_PrecisionAndNumericContracts`,
+`TestConstantArithmetic_NamedWidth`, `TestIntegerDefaultWidth_ForwardSnapshot`,
+`TestOrdinalWidth_NativeStorage`, `TestIntegerConstantShiftWidth`,
+`TestHighLowDirectValues` and `TestIntegerWidth_ArrayRanges` passed on
+386 and amd64. The last case checks both directions across 2147483647.
+Both full packages passed with `CGO_ENABLED=0 GOARCH=amd64`.
+
+With `CGO_ENABLED=0 GOARCH=386` the semantic suite passed. The interpreter
+suite built and reported the following pre-existing failures. A temporary
+copy of main with only the tests made buildable reproduced all of them.
+The new code recovered `Algorithms/lucas_lehmer` and
+`FailureScripts/array_range1` on 386, leaving 1,787 passes, 227 failures
+and 27 skips across all categories. The amd64 fixture identities stayed
+unchanged.
+
+| Follow-up | 386 observation |
+| --- | --- |
+| 10.16 | `TestBuiltinSubStr_BasicUsage` and `TestBuiltinSubStr_InExpressions` panic. `Algorithms/factorize` and `FunctionsString/substrings` hit the same slice overflow. |
+| 10.17 | `TestForStepOverflow` and `SimpleScripts/for_step_overflow` report a negative step. `SimpleScripts/in_integer_operator2` prints `bug a`. |
+| 10.18 | `SimpleScripts/enum_flags1` prints 0 instead of 4294967296. |
+| 10.19 | `Algorithms/aes_encryption` reports an invalid expanded key. `TestBuiltinExp_BasicUsage` differs by one ULP for 1.5. |
+
+## 2026-12-25 — Substring bounds on both architectures (PLAN 10.16)
+
+The omitted count in `SubStr(s, 2)` triggered a slice panic on 386.
+An explicit `High(Integer)` count caused the same panic on amd64.
+The shared rune slicing helper now validates the full-width start and
+caps the count at the remaining length before addition. Global string
+`Copy` uses that helper too. `SubString` checks its exclusive end before
+subtracting the clamped start.
+
+`Trim(s, High(Integer), High(Integer))` and
+`Delete(s, 2, High(Integer))` panicked on amd64 for the same reason and
+wrapped to wrong results on 386. Both now compare full-width counts with
+the remaining length. The counted `TrimLeft` and `TrimRight`,
+`StrDeleteLeft` and `StrDeleteRight` no longer narrow their count on 386.
+
+All `TestSubstringBounds` and `TestStringDeleteBounds` cases passed on
+Linux 386 and amd64, as did
+`TestBuiltinSubStr_BasicUsage` and `TestBuiltinSubStr_InExpressions`.
+A temporary overlay compared 11,560 results per architecture with a
+character-by-character reference over four strings and 17 boundary values.
+`Algorithms/factorize` and `FunctionsString/substrings` passed through
+both runners. The 386 Go fixture suite reached 1,789 passes, 225 failures
+and 27 skips. The four remaining lost passes and two standalone failures
+are tracked in 10.17–10.19. The amd64 fixture scores stayed unchanged.
+
 ## 2026-12-24 — CLI array output checks (PLAN 10.11)
 
 [PR #498](https://github.com/CWBudde/go-dws/pull/498) supplies the four
@@ -2770,6 +2917,29 @@ In a temporary checkout, a missing expected output, an extra blank line,
 two swapped values and a missing script each failed the corresponding test.
 `TestArrayFunctionsParsing` also failed on the missing script. All eight
 unaltered cases passed without skips. The race suite and fixture checks passed.
+
+## 2026-12-25 — Fixture expiration under host delay (PLAN 10.13)
+
+`TestRun_ExpirationIgnoresHostDelay` and
+`TestFixtureClock_ExpirationIgnoresHostDelay` pause the first script write
+for 5 ms, after the 1 ms lifetimes begin and before `Sleep(10)`. On
+the native clock, `beta` and `gamma` had expired by their increments.
+The CLI printed `11 1 1 41 2 1 4 41` in place of
+`11 21 31 41 2 21 4 41` (one value per line). The Go harness already
+passed but replaced a process-wide store and registered a second Sleep.
+
+Both runners now select the same fixture platform for
+`FunctionsGlobalVars/inc_expire`. It connects 8.10's built-in `Sleep` to
+the clock used for global expiration. The CLI report opts in with
+`--test-envelope --test-clock`. `TestFixtureArgs_ExpirationClock` verifies
+selection and `TestCLI_FixtureClock` checks the flag combinations, native
+time and exact script time. `TestScriptClock_PerRunExpiration` checks the
+1 ms boundary. `TestFixtureClock_Isolation` and
+`TestEvaluator_PlatformGlobalVars` cover per-run stores including queues
+and var-parameter reads. Ordinary hosts still share the default store.
+
+Both delayed tests passed 20 consecutive runs. All 20 CLI category reports
+scored 16/16 with the original scripts, expectations and thresholds.
 
 ## 2026-12-24 — CLI build after test selection (PLAN 10.12)
 
