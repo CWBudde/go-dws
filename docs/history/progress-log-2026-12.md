@@ -2252,6 +2252,16 @@ nested conditionals, preview modes and rejected writes. The phase checks,
 race suite, vet and changed-code lint passed. Both fixture runners retained
 the same failing names as the base of the stack.
 
+## Phase 1 shared backend groundwork
+
+| Item | Result | PR |
+| --- | --- | --- |
+| 1.1 | [Architecture decision](../decisions/compiler-backends.md) | [#477](https://github.com/CWBudde/go-dws/pull/477) |
+| 1.2 | SSA graph and verifier | [#549](https://github.com/CWBudde/go-dws/pull/549) |
+| 1.3 | Checked lowering and static overloads | [#550](https://github.com/CWBudde/go-dws/pull/550) |
+| 1.4 | IR fixture runner and compile target | [#551](https://github.com/CWBudde/go-dws/pull/551) |
+| 1.5 | Structured control flow | [#553](https://github.com/CWBudde/go-dws/pull/553) |
+
 ## 2026-12-25 — Verified SSA graph (PLAN 1.2)
 
 The new [IR package](../../internal/ir/) represents resolved routines,
