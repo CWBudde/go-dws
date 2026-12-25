@@ -94,10 +94,10 @@ which runs the interpreter itself in the browser.
 
 ## 4. LLVM backend
 
-- [ ] 4.1 Toolchain. Decided: `github.com/llir/llvm` emits IR text, and the runtime library is
-  written in Go ([backend decisions](docs/decisions/compiler-backends.md#backend-decisions)).
-  Open: how the Go runtime is built and linked with the emitted IR (TinyGo to LLVM bitcode or
-  objects, or the gc toolchain with `-buildmode=c-archive`), and which LLVM tools CI installs.
+- [x] 4.1 **Link llir modules with a reusable Go archive.**
+  (2026-12-25) — The [native toolchain](docs/decisions/compiler-backends.md#native-toolchain)
+  uses Go's `-buildmode=c-archive` and Clang on Linux/amd64. CI links and runs two programs
+  with Clang 18 from a compiler built with cgo disabled.
 - [ ] 4.2 Runtime library in Go: strings, dynamic arrays, objects and vtables, interfaces,
   reference counting and exceptions.
 - [ ] 4.3 Emit IR from the shared IR, link native executables and score on the folder list
