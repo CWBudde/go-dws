@@ -184,7 +184,7 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 					return e.nilValue()
 				}
 				if err != nil {
-					return e.newError(node, "%s", err.Error())
+					return e.callPreparationError(node, err)
 				}
 				if record, ok := objVal.(RecordInstanceValue); ok {
 					return e.callRecordMethod(record, selected, args, mc, ctx)
@@ -278,7 +278,7 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 		}
 		fn, args, err := e.prepareRoutineCall(funcNameLower, overloads, node.Arguments, node, ctx)
 		if err != nil {
-			return e.newError(node, "%s", err.Error())
+			return e.callPreparationError(node, err)
 		}
 
 		return e.ExecuteUserFunctionDirect(fn, args, ctx)
@@ -1141,7 +1141,7 @@ func (e *Evaluator) declaringClassOfCurrentMethod(ctx *ExecutionContext) runtime
 	if declaring == "" {
 		return nil
 	}
-	return e.typeSystem.LookupClass(declaring)
+	return e.lookupVisibleClass(declaring, ctx)
 }
 
 // lookupNestedClassInHierarchy applies nestedIn to a class and its ancestors,
@@ -1254,7 +1254,7 @@ func (e *Evaluator) VisitNewExpression(node *ast.NewExpression, ctx *ExecutionCo
 				return e.nilValue()
 			}
 			if err != nil {
-				return e.newError(node, "%s", err)
+				return e.callPreparationError(node, err)
 			}
 			return nil
 		}

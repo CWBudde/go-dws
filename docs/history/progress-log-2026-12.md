@@ -2616,6 +2616,13 @@ declarations. The IR records source positions on calls, conversions and
 binary operations. Both interpreter runners retained their passing and
 failing fixture sets.
 
+A later review found gaps outside the fixture corpus. `Integer / Integer` now
+has type Float in the analyzer, as upstream. It selects the Float overload,
+and assigning it to an Integer is a compile error. Constructors called through
+a class reference keep the checked slot when the descendant hides its ancestor.
+`inherited` finds the declaring class in a unit's implementation section.
+A failing argument reports its own message and position.
+
 ## 2026-12-24 — Expression grouping in formatted code (PLAN 7.8)
 
 [PR #487](https://github.com/CWBudde/go-dws/pull/487) keeps the parsed spelling

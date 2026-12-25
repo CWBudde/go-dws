@@ -123,12 +123,15 @@ func (e *Evaluator) executeConstructorForObject(obj *runtime.ObjectInstance, con
 		return fmt.Errorf("object has no class information")
 	}
 
+	// A class reference can construct a descendant whose unmarked override
+	// hides the declaring class. Follow the checked slot across the hierarchy.
+	constructor := e.boundClassMethod(node, classInfo.GetConstructorOverloads(constructorName), ctx)
 	overloads := visibleConstructorOverloads(classInfo, constructorName)
-
-	var constructor *runtime.MethodMetadata
-	if len(overloads) == 1 {
+	switch {
+	case constructor != nil:
+	case len(overloads) == 1:
 		constructor = overloads[0]
-	} else if len(overloads) > 1 {
+	case len(overloads) > 1:
 		// Select the best match by argument types (falls back internally to
 		// arg-count and default-parameter matching).
 		if selected, err := e.selectConstructorOverload(classInfo.GetName(), constructorName, overloads, args, node, ctx); err == nil {
@@ -137,7 +140,7 @@ func (e *Evaluator) executeConstructorForObject(obj *runtime.ObjectInstance, con
 		if constructor == nil {
 			constructor = overloads[0]
 		}
-	} else {
+	default:
 		// Fall back to single-constructor lookup
 		constructor = classInfo.GetConstructor(constructorName)
 	}
