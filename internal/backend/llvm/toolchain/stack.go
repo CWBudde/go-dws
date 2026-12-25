@@ -28,6 +28,8 @@ const StackReserve = 5 * maxFrameBytes
 func compileObject(ctx context.Context, dir, src string, m *ir.Module) (string, error) {
 	path := filepath.Join(dir, "program.o")
 	cmd := exec.CommandContext(ctx, "clang", "-c", "-fstack-usage", src, "-o", path)
+	// Keep crash reports and intermediate files with the build, as in Link.
+	cmd.Env = append(cmd.Environ(), "TMPDIR="+dir)
 	if err := run(ctx, cmd, "compiling LLVM module"); err != nil {
 		return "", err
 	}
