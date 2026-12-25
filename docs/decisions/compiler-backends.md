@@ -196,7 +196,7 @@ suites and unscored inputs. It reports frontend diagnostics separately,
 including expected errors in execution suites. It checks every successful
 module again and protects [previously verified programs](../../internal/lower/testdata/lowered.txt)
 by name. Add newly supported paths there in sorted order. The baseline covers
-989 verified programs. They include array and record layouts, maps,
+998 verified programs. They include array and record layouts, maps,
 enums, sets, classes, interfaces, properties, helpers, callbacks and
 exception handlers. The structuring tests check every listed graph,
 including declaration-only methods. Execution scores require a backend
