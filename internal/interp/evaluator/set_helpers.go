@@ -42,7 +42,7 @@ func (e *Evaluator) evalSetLiteralDirect(node *ast.SetLiteral, ctx *ExecutionCon
 	// Evaluate all elements and determine the ordinal type
 	var elementType types.Type
 	var enumType *types.EnumType
-	ordinals := make(map[int]bool)
+	ordinals := make(map[int64]bool)
 	var lazyRanges []runtime.IntRange
 
 	for _, elem := range node.Elements {
@@ -119,7 +119,7 @@ func (e *Evaluator) evalSetRangeElement(
 	ctx *ExecutionContext,
 	elementType *types.Type,
 	enumType **types.EnumType,
-	ordinals map[int]bool,
+	ordinals map[int64]bool,
 	lazyRanges *[]runtime.IntRange,
 ) Value {
 	// Evaluate range endpoints
@@ -134,8 +134,8 @@ func (e *Evaluator) evalSetRangeElement(
 	}
 
 	// Extract ordinal values
-	startOrd, err1 := runtime.GetOrdinalValue(startVal)
-	endOrd, err2 := runtime.GetOrdinalValue(endVal)
+	startOrd, err1 := runtime.GetOrdinalValue64(startVal)
+	endOrd, err2 := runtime.GetOrdinalValue64(endVal)
 
 	if err1 != nil {
 		return e.newError(rangeExpr.Start, "range start must be ordinal type: %s", err1.Error())
@@ -170,22 +170,12 @@ func (e *Evaluator) evalSetRangeElement(
 		}
 	}
 
-	// Integer ranges are stored lazily (not expanded)
-	// Enum ranges must be expanded for proper set operations
+	// Keep integer ranges lazy. Enum set operations require individual ordinals.
+	span := runtime.IntRange{Start: startOrd, End: endOrd}
 	if *enumType == nil {
-		// Store as lazy range (integer types only)
-		*lazyRanges = append(*lazyRanges, runtime.IntRange{Start: startOrd, End: endOrd})
+		*lazyRanges = append(*lazyRanges, span)
 	} else {
-		// Expand enum ranges into ordinals map
-		if startOrd <= endOrd {
-			for ord := startOrd; ord <= endOrd; ord++ {
-				ordinals[ord] = true
-			}
-		} else {
-			for ord := startOrd; ord >= endOrd; ord-- {
-				ordinals[ord] = true
-			}
-		}
+		span.AddTo(ordinals)
 	}
 
 	return nil
@@ -197,7 +187,7 @@ func (e *Evaluator) evalSetSimpleElement(
 	ctx *ExecutionContext,
 	elementType *types.Type,
 	enumType **types.EnumType,
-	ordinals map[int]bool,
+	ordinals map[int64]bool,
 ) Value {
 	elemVal := e.Eval(elem, ctx)
 	if isError(elemVal) {
@@ -205,7 +195,7 @@ func (e *Evaluator) evalSetSimpleElement(
 	}
 
 	// Extract ordinal value
-	ordinal, err := runtime.GetOrdinalValue(elemVal)
+	ordinal, err := runtime.GetOrdinalValue64(elemVal)
 	if err != nil {
 		return e.newError(elem, "set element must be ordinal type: %s", err.Error())
 	}

@@ -2,6 +2,7 @@ package evaluator
 
 import (
 	"fmt"
+	"iter"
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
@@ -698,74 +699,77 @@ func (e *Evaluator) VisitForStatement(node *ast.ForStatement, ctx *ExecutionCont
 		return endVal
 	}
 
-	startOrdinal, err := runtime.GetOrdinalValue(startVal)
+	startOrdinal, err := runtime.GetOrdinalValue64(startVal)
 	if err != nil {
 		return e.newError(node.Start, "for loop start value must be ordinal, got %s", startVal.Type())
 	}
 
-	endOrdinal, err := runtime.GetOrdinalValue(endVal)
+	endOrdinal, err := runtime.GetOrdinalValue64(endVal)
 	if err != nil {
 		return e.newError(node.EndValue, "for loop end value must be ordinal, got %s", endVal.Type())
 	}
 
-	stepOrdinal := 1
-	if node.Step != nil {
-		stepVal := e.Eval(node.Step, ctx)
-		if statementStopped(stepVal, ctx) {
-			return stepVal
-		}
+	step, stopped := e.loopStep(node.Step, node.Token.Pos, "for", ctx)
+	if step == 0 {
+		return stopped
+	}
 
-		stepOrdinal, err = runtime.GetOrdinalValue(stepVal)
+	for current := range loopOrdinals(startOrdinal, endOrdinal, step, node.Direction) {
+		currentVal, err := runtime.RebuildOrdinalValue(startVal, current, e.lookupEnumType)
 		if err != nil {
-			return e.newError(node.Step, "for loop step value must be ordinal, got %s", stepVal.Type())
+			return e.newError(node, "%s", err.Error())
 		}
+		ctx.Env().Define(loopVarName, currentVal)
 
-		if stepOrdinal <= 0 {
-			pos := node.Token.Pos
-			message := fmt.Sprintf("FOR loop STEP should be strictly positive: %d [line: %d, column: %d]",
-				stepOrdinal, pos.Line, pos.Column)
-			ctx.SetException(e.createException("Exception", message, &pos, ctx))
-			return &runtime.NilValue{}
+		result = e.Eval(node.Body, ctx)
+		if loopStopped(result, ctx) {
+			break
 		}
 	}
-
-	if node.Direction == ast.ForTo {
-		for current := startOrdinal; current <= endOrdinal; {
-			currentVal, err := runtime.RebuildOrdinalValue(startVal, current, e.lookupEnumType)
-			if err != nil {
-				return e.newError(node, "%s", err.Error())
-			}
-			ctx.Env().Define(loopVarName, currentVal)
-
-			result = e.Eval(node.Body, ctx)
-			if loopStopped(result, ctx) {
-				break
-			}
-			if current > endOrdinal-stepOrdinal {
-				break
-			}
-			current += stepOrdinal
-		}
-	} else {
-		for current := startOrdinal; current >= endOrdinal; {
-			currentVal, err := runtime.RebuildOrdinalValue(startVal, current, e.lookupEnumType)
-			if err != nil {
-				return e.newError(node, "%s", err.Error())
-			}
-			ctx.Env().Define(loopVarName, currentVal)
-
-			result = e.Eval(node.Body, ctx)
-			if loopStopped(result, ctx) {
-				break
-			}
-			if current < endOrdinal+stepOrdinal {
-				break
-			}
-			current -= stepOrdinal
-		}
-	}
-
 	return result
+}
+
+// loopStep returns a positive step, or zero and the result to propagate if evaluation stopped.
+func (e *Evaluator) loopStep(expr ast.Expression, pos token.Position, kind string, ctx *ExecutionContext) (int64, Value) {
+	if expr == nil {
+		return 1, nil
+	}
+	value := e.Eval(expr, ctx)
+	if statementStopped(value, ctx) {
+		return 0, value
+	}
+	step, err := runtime.GetOrdinalValue64(value)
+	if err != nil {
+		return 0, e.newError(expr, "%s loop step value must be ordinal, got %s", kind, value.Type())
+	}
+	if step <= 0 {
+		message := fmt.Sprintf("FOR loop STEP should be strictly positive: %d [line: %d, column: %d]",
+			step, pos.Line, pos.Column)
+		ctx.SetException(e.createException("Exception", message, &pos, ctx))
+		return 0, &runtime.NilValue{}
+	}
+	return step, nil
+}
+
+// loopOrdinals walks an inclusive range with a positive step. Once the bounds
+// are ordered, unsigned subtraction gives the exact remaining distance even
+// from Low(Integer) to High(Integer). Advance only when the next value fits.
+func loopOrdinals(start, end, step int64, direction ast.ForDirection) iter.Seq[int64] {
+	return func(yield func(int64) bool) {
+		if direction == ast.ForTo {
+			for current := start; current <= end; current += step {
+				if !yield(current) || uint64(end)-uint64(current) < uint64(step) {
+					return
+				}
+			}
+		} else {
+			for current := start; current >= end; current -= step {
+				if !yield(current) || uint64(current)-uint64(end) < uint64(step) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // VisitForInStatement evaluates a for-in loop statement.
@@ -780,24 +784,9 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 	}
 
 	loopVarName := node.Variable.Value
-	stepOrdinal := 1
-	if node.Step != nil {
-		stepVal := e.Eval(node.Step, ctx)
-		if statementStopped(stepVal, ctx) {
-			return stepVal
-		}
-		var err error
-		stepOrdinal, err = runtime.GetOrdinalValue(stepVal)
-		if err != nil {
-			return e.newError(node.Step, "for-in loop step value must be ordinal, got %s", stepVal.Type())
-		}
-		if stepOrdinal <= 0 {
-			pos := node.Token.Pos
-			message := fmt.Sprintf("FOR loop STEP should be strictly positive: %d [line: %d, column: %d]",
-				stepOrdinal, pos.Line, pos.Column)
-			ctx.SetException(e.createException("Exception", message, &pos, ctx))
-			return &runtime.NilValue{}
-		}
+	step, stopped := e.loopStep(node.Step, node.Token.Pos, "for-in", ctx)
+	if step == 0 {
+		return stopped
 	}
 
 	stringAsOrdinal := false
@@ -826,8 +815,9 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 
 	switch col := collectionVal.(type) {
 	case *runtime.ArrayValue:
-		// Iterate over array elements
-		for idx := 0; idx < len(col.Elements); idx += stepOrdinal {
+		// Recheck the length after each body. A valid index plus any positive
+		// Integer step fits in uint64, even if it exceeds the host int range.
+		for idx := uint64(0); idx < uint64(len(col.Elements)); idx += uint64(step) {
 			if runBody(runtime.CopyValue(col.Elements[idx])) {
 				break
 			}
@@ -841,12 +831,12 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 		elementType := col.SetType.ElementType
 
 		if enumType, ok := elementType.(*types.EnumType); ok {
-			stepIndex := 0
+			var stepIndex int64
 			for _, name := range enumType.OrderedNames {
 				ordinal := enumType.Values[name]
 				// Check if this enum value is in the set
-				if col.HasElement(ordinal) {
-					if stepIndex%stepOrdinal != 0 {
+				if col.HasElement(int64(ordinal)) {
+					if stepIndex%step != 0 {
 						stepIndex++
 						continue
 					}
@@ -873,7 +863,7 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 	case *runtime.StringValue:
 		// Iterate over string characters as single-character strings
 		runes := []rune(col.Value)
-		for idx := 0; idx < len(runes); idx += stepOrdinal {
+		for idx := uint64(0); idx < uint64(len(runes)); idx += uint64(step) {
 			var loopValue Value
 			if stringAsOrdinal {
 				loopValue = &runtime.IntegerValue{Value: int64(runes[idx])}
@@ -893,8 +883,10 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 			return e.newError(node, "for-in loop: can only iterate over enum types, got %s", col.TypeName)
 		}
 
-		for ordinal := enumType.MinOrdinal(); ordinal <= enumType.MaxOrdinal(); ordinal += stepOrdinal {
-			enumVal := runtime.NewEnumValue(enumType.Name, enumType, ordinal)
+		low, high := enumType.MinOrdinal(), enumType.MaxOrdinal()
+		for ordinal := range loopOrdinals(int64(low), int64(high), step, ast.ForTo) {
+			// The range is bounded by the enum's host-sized ordinals.
+			enumVal := runtime.NewEnumValue(enumType.Name, enumType, int(ordinal))
 
 			if runBody(enumVal) {
 				break

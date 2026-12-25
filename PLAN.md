@@ -480,11 +480,9 @@ Compare remaining failures to the [10.14 results](docs/history/progress-log-2026
 - [x] 10.16 **P0 · Bound substring slices before narrowing.**
   (2026-12-25, [#543](https://github.com/CWBudde/go-dws/pull/543)) — `TestSubstringBounds` checks the [string functions](docs/guide/builtins.md#substring-bounds)
   on 386 and amd64. Both affected fixtures pass again.
-- [ ] 10.17 **P1 · Preserve wide loop operands and membership.** Resolve
-  `TestForStepOverflow`, `SimpleScripts/for_step_overflow` and
-  `SimpleScripts/in_integer_operator2`. Keep Integer bounds, step validation,
-  iteration and comparison full-width. Verify both directions at the limits
-  and retain ordinal loop behavior.
+- [x] 10.17 **P1 · Preserve wide loop operands and membership.**
+  (2026-12-25) — [Loop bounds and set membership](docs/guide/control-flow.md#integer-bounds-and-steps)
+  pass at both Integer limits on Linux 386 and amd64.
 - [ ] 10.18 **P1 · Preserve flag enum ordinals on 386.** In
   `SimpleScripts/enum_flags1` the flag value 4294967296 prints as zero.
   Check declaration, binding and execution through the highest supported

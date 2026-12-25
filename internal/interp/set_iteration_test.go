@@ -33,11 +33,11 @@ func TestLargeSet_ForInIteration(t *testing.T) {
 	set := NewSetValue(setType)
 	expectedOrdinals := []int{5, 15, 25, 35, 45, 55, 65}
 	for _, ord := range expectedOrdinals {
-		set.AddElement(ord)
+		set.AddElement(int64(ord))
 	}
 
 	for _, ord := range expectedOrdinals {
-		if !set.HasElement(ord) {
+		if !set.HasElement(int64(ord)) {
 			t.Errorf("expected element %d to be in set", ord)
 		}
 	}
@@ -45,7 +45,7 @@ func TestLargeSet_ForInIteration(t *testing.T) {
 	collectedOrdinals := []int{}
 	for _, name := range enumType.OrderedNames {
 		ordinal := enumType.Values[name]
-		if set.HasElement(ordinal) {
+		if set.HasElement(int64(ordinal)) {
 			collectedOrdinals = append(collectedOrdinals, ordinal)
 		}
 	}
@@ -76,7 +76,7 @@ func TestForInSet_EmptySet(t *testing.T) {
 	executionCount := 0
 	for _, name := range enumType.OrderedNames {
 		ordinal := enumType.Values[name]
-		if emptySet.HasElement(ordinal) {
+		if emptySet.HasElement(int64(ordinal)) {
 			executionCount++
 		}
 	}
@@ -100,7 +100,7 @@ func TestForInSet_SingleElement(t *testing.T) {
 	var lastElement string
 	for _, name := range enumType.OrderedNames {
 		ordinal := enumType.Values[name]
-		if singleSet.HasElement(ordinal) {
+		if singleSet.HasElement(int64(ordinal)) {
 			executionCount++
 			lastElement = name
 		}
@@ -131,13 +131,13 @@ func TestLargeSet_ForInAllElements(t *testing.T) {
 	setType := types.NewSetType(enumType)
 	fullSet := NewSetValue(setType)
 	for i := 0; i < 100; i++ {
-		fullSet.AddElement(i)
+		fullSet.AddElement(int64(i))
 	}
 
 	count := 0
 	for _, name := range enumType.OrderedNames {
 		ordinal := enumType.Values[name]
-		if fullSet.HasElement(ordinal) {
+		if fullSet.HasElement(int64(ordinal)) {
 			count++
 		}
 	}
@@ -169,7 +169,7 @@ func TestLargeSet_ForInFirstAndLastOnly(t *testing.T) {
 	var collected []string
 	for _, name := range enumType.OrderedNames {
 		ordinal := enumType.Values[name]
-		if boundarySet.HasElement(ordinal) {
+		if boundarySet.HasElement(int64(ordinal)) {
 			collected = append(collected, name)
 		}
 	}
@@ -203,12 +203,12 @@ func TestLargeSet_NestedForInIteration(t *testing.T) {
 
 	outerSet := NewSetValue(setType)
 	for i := 0; i < 50; i += 2 {
-		outerSet.AddElement(i)
+		outerSet.AddElement(int64(i))
 	}
 
 	innerSet := NewSetValue(setType)
 	for i := 0; i < 50; i += 5 {
-		innerSet.AddElement(i)
+		innerSet.AddElement(int64(i))
 	}
 
 	outerCount := 0
@@ -216,14 +216,14 @@ func TestLargeSet_NestedForInIteration(t *testing.T) {
 
 	for _, outerName := range enumType.OrderedNames {
 		outerOrdinal := enumType.Values[outerName]
-		if !outerSet.HasElement(outerOrdinal) {
+		if !outerSet.HasElement(int64(outerOrdinal)) {
 			continue
 		}
 		outerCount++
 
 		for _, innerName := range enumType.OrderedNames {
 			innerOrdinal := enumType.Values[innerName]
-			if innerSet.HasElement(innerOrdinal) {
+			if innerSet.HasElement(int64(innerOrdinal)) {
 				totalInnerCount++
 			}
 		}

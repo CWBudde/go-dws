@@ -1059,7 +1059,7 @@ func (e *Evaluator) builtinIncludeExclude(op string, args []ast.Expression, ctx 
 	if isError(elemVal) {
 		return elemVal
 	}
-	ordinal, oerr := runtime.GetOrdinalValue(elemVal)
+	ordinal, oerr := runtime.GetOrdinalValue64(elemVal)
 	if oerr != nil {
 		return e.newError(nil, "%s() requires an ordinal element: %s", canonical, oerr.Error())
 	}
