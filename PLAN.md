@@ -174,7 +174,7 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
   Tests cover late host releases, cycles and reentrant writes. See the
   [lifetime guide](docs/guide/interfaces-guide.md#interface-variables-and-lifetime).
 - [x] 5.14 **P1 · Release references when a routine raises.**
-  (2026-12-25) — Owned locals, failed results and value arguments release
+  (2026-12-25, [#569](https://github.com/CWBudde/go-dws/pull/569)) — Owned locals, failed results and value arguments release
   on every exit. The exception owns its object through cleanup. API and
   CLI tests cover handler aliases, replacement errors, unit finalization
   and recursion limits. Escaped captures are tracked in 5.16.
