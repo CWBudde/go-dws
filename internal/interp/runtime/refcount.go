@@ -162,7 +162,7 @@ func (m *defaultRefCountManager) ReleaseObject(obj *ObjectInstance) {
 // Detach before releasing the first dependency. A capture can lead
 // back to the same closure or run a destructor that publishes a new owner.
 func (m *defaultRefCountManager) releaseCaptures(set *captureSet) {
-	delete(m.fields.order, set)
+	m.fields.untrackClosure(set)
 	set.owners = aggregateOwners{}
 	releaseSnapshot(set.deps, m)
 }

@@ -61,7 +61,12 @@ and [statement temporaries](../../internal/interp/runtime/temporaries.go).
   Normal acyclic objects leave the registry during ordinary destruction.
   The traversal follows callback sets and cells too. An unreachable
   object's destructor can still call its callbacks before the pass breaks
-  remaining cycles between closures.
+  remaining cycles between closures. While the program runs, a statement
+  boundary breaks unreachable cycles of closures once enough new closures
+  exist. It leaves cycles connected to an unreachable object to the final
+  pass, so no destructor runs early.
+- Built-in and host functions can invoke a callback more than once. The call
+  retains callback arguments, including callbacks in a host array argument.
 - Last-release cleanup, explicit destruction and a call through a bound
   destructor use the same evaluator method scope. An inherited destructor
   runs before the outermost call releases the fields. A pending loop or

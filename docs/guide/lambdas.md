@@ -267,8 +267,11 @@ lifetime. A `var` argument still aliases its caller's storage. A `lazy`
 argument evaluates in the caller's scope on each read.
 
 An unreferenced callback that captures its own storage can form a cycle.
-The evaluator checks cycles at program cleanup. To release resources
-sooner, clear the callback or the captured object explicitly.
+A recursive lambda that captures its own variable is the usual case. The
+evaluator reclaims the memory of such callbacks from time to time while the
+program runs. If the cycle holds an object, the object's destructor runs at
+program cleanup. To release it sooner, clear the callback or the captured
+object explicitly.
 
 ### Multiple Lambdas Sharing Variables
 

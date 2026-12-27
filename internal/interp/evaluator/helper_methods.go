@@ -456,6 +456,7 @@ func (e *Evaluator) CallHelperMethod(
 // Tries type-specific helpers in order; unhandled specs are treated as missing
 // evaluator support rather than bouncing through the legacy path.
 func (e *Evaluator) CallBuiltinHelperMethod(spec string, selfValue Value, args []Value, node ast.Node, ctx *ExecutionContext) Value {
+	defer retainCallbacks(args, ctx)()
 	// Try each helper type in order
 	if result := e.evalStringHelper(spec, selfValue, args, node); result != nil {
 		return result

@@ -2628,6 +2628,11 @@ use their caller's bindings. Tests run scripts twice with each type-checking
 mode and cover forwarded aliases, callbacks in containers, nested calls,
 conditional shadowing, recursion and cycles reachable from the host.
 
+Captures also outlive repeated invocations by one built-in or host call, even
+if the callback clears the variable that supplied it. Abandoned recursive
+lambdas are reclaimed while the program runs, so a loop that creates them
+no longer occupies more memory on each pass.
+
 ## 2026-12-25 — Variant ownership (PLAN 5.15)
 
 Clearing an interface used to destroy its object while a Variant still

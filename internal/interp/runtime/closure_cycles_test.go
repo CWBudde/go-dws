@@ -78,3 +78,67 @@ func TestClosureCycle_PublishDuringCleanup(t *testing.T) {
 		t.Fatalf("lost last release, remaining owners: %d", len(mgr.fields.order))
 	}
 }
+
+func TestClosureCycle_CollectedWhileRunning(t *testing.T) {
+	mgr := &defaultRefCountManager{}
+	ctx := NewExecutionContext(NewEnvironment())
+	ctx.SetRefCountManager(mgr)
+	drops := 0
+	mgr.SetDestructorCallback(func(obj *ObjectInstance) {
+		obj.Destroyed = true
+		obj.ReleaseFields()
+		drops++
+	})
+	recursive := func(extra string, value Value) *FunctionPointerValue {
+		env := ctx.PushEnv()
+		defer ctx.PopEnv()
+		ctx.DefineVariable("again", &NilValue{})
+		cb := &FunctionPointerValue{}
+		cb.Capture(env, "again")
+		if extra != "" {
+			ctx.DefineVariable(extra, value)
+		}
+		cb.Capture(env, "item")
+		cb.Capture(env, "shared")
+		ctx.DefineVariable("again", cb)
+		return cb
+	}
+
+	main := ctx.PushEnv()
+	ctx.DefineVariable("shared", &IntegerValue{})
+	held := recursive("", nil)
+	mgr.IncrementRef(held)
+	item := &ObjectInstance{fieldManager: mgr}
+	abandoned := recursive("item", item)
+	parent := &ObjectInstance{Fields: make(map[string]Value), fieldManager: mgr}
+	action := recursive("", nil)
+	parent.Fields["self"] = mgr.IncrementRef(parent)
+	parent.Fields["action"] = mgr.IncrementRef(action)
+	mgr.fields.track(parent)
+
+	for range 10 * minClosureGrowth {
+		recursive("", nil)
+		ctx.FinishStatement(ctx.TemporaryMark())
+	}
+	if n := len(mgr.fields.order); n > 2*minClosureGrowth {
+		t.Fatalf("%d abandoned closures remain", n)
+	}
+	for name, cb := range map[string]*FunctionPointerValue{"held": held, "with object": abandoned, "of object": action} {
+		if cb.captures.owners.count == 0 {
+			t.Errorf("collected closure %s", name)
+		}
+	}
+	if drops != 0 {
+		t.Fatalf("collection ran %d destructors", drops)
+	}
+
+	mgr.DecrementRef(held)
+	for mgr.releaseCycles() {
+	}
+	if drops != 2 || len(mgr.fields.order) != 0 || mgr.fields.closures != 0 {
+		t.Fatalf("after cleanup: drops=%d, owners=%d, closures=%d", drops, len(mgr.fields.order), mgr.fields.closures)
+	}
+	if refs := main.cells["shared"].refs; refs != 1 {
+		t.Fatalf("shared variable has %d owners, want its scope only", refs)
+	}
+}

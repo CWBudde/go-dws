@@ -44,7 +44,7 @@ func (e *Evaluator) executeFunctionPointerDirect(funcPtr Value, args []Value, no
 		if !ok {
 			return e.newError(node, "unknown built-in function '%s'", builtinName)
 		}
-		return fn(e.builtinContext(ctx), args)
+		return e.callBuiltin(fn, args, ctx)
 	}
 
 	if pointer, ok := funcPtr.(*runtime.FunctionPointerValue); ok && pointer.IntrinsicMember != "" {

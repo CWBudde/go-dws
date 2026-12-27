@@ -14,7 +14,14 @@ type fieldOwners struct {
 	order     map[Value]uint64
 	protected map[Value]bool
 	next      uint64
+	// The number of tracked closures, and the number that starts the next
+	// search for cycles among them.
+	closures, collectAt int
 }
+
+// Collecting closures traces the whole graph. Wait for as many new closures
+// as the last pass left nodes, so the cost per closure stays constant.
+const minClosureGrowth = 1024
 
 func (owners *fieldOwners) track(owner Value) {
 	if _, ok := owners.order[owner]; ok {
@@ -25,6 +32,64 @@ func (owners *fieldOwners) track(owner Value) {
 	}
 	owners.next++
 	owners.order[owner] = owners.next
+	if _, ok := owner.(*captureSet); ok {
+		owners.closures++
+	}
+}
+
+func (owners *fieldOwners) untrackClosure(set *captureSet) {
+	if _, ok := owners.order[set]; ok {
+		delete(owners.order, set)
+		owners.closures--
+	}
+}
+
+// collectClosures drops unreachable cycles of closures while the program
+// runs. A recursive lambda captures its own variable, so each call that
+// creates one would otherwise occupy memory until the program ends. Cycles
+// connected to an unreachable object wait for finalization, because its
+// destructor must not run at an arbitrary point. Call this between
+// statements, when each reference in use is counted.
+func (m *defaultRefCountManager) collectClosures() {
+	fields := &m.fields
+	if fields.closures < max(fields.collectAt, minClosureGrowth) || fields.protected != nil {
+		return
+	}
+	objects, captures, nodes, live := fields.trace()
+	owners := make(map[Value][]Value)
+	for node := range nodes {
+		if !live[node] {
+			eachChild(node, func(v Value) {
+				if child, _ := storageNode(v); child != nil && !live[child] {
+					owners[child] = append(owners[child], node)
+				}
+			})
+		}
+	}
+	// A destructor can also use the callbacks that its object leads to.
+	keep, needed := make(map[Value]bool), make(map[Value]bool)
+	var todo []Value
+	for _, obj := range objects {
+		markReachable(needed, obj)
+		keep[obj] = true
+		todo = append(todo, obj)
+	}
+	for len(todo) > 0 {
+		node := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		for _, owner := range owners[node] {
+			if !keep[owner] {
+				keep[owner] = true
+				todo = append(todo, owner)
+			}
+		}
+	}
+	for _, set := range captures {
+		if !keep[set] && !needed[set] && set.owners.manager != nil {
+			m.releaseCaptures(set)
+		}
+	}
+	fields.collectAt = fields.closures + max(len(live)+len(keep)+len(needed), minClosureGrowth)
 }
 
 // releaseCycles breaks links in unreachable cycles in owner-first order. Releasing
@@ -70,6 +135,13 @@ func (m *defaultRefCountManager) releaseCycles() bool {
 // back edges inside a cycle. Ordinary field release destroys acyclic
 // children, so the caller skips them by the time it reaches their slot.
 func (owners *fieldOwners) cycleOrder() ([]*ObjectInstance, []*captureSet) {
+	order, captures, _, _ := owners.trace()
+	return order, captures
+}
+
+// trace returns the unreachable objects and closures, every visited node and
+// the nodes that an external owner can still reach.
+func (owners *fieldOwners) trace() ([]*ObjectInstance, []*captureSet, map[Value]int, map[Value]bool) {
 	roots := make([]Value, 0, len(owners.order))
 	var captures []*captureSet
 	for owner := range owners.order {
@@ -96,7 +168,7 @@ func (owners *fieldOwners) cycleOrder() ([]*ObjectInstance, []*captureSet) {
 	slices.Reverse(order)
 	order = slices.DeleteFunc(order, func(obj *ObjectInstance) bool { return seen[obj] })
 	captures = slices.DeleteFunc(captures, func(set *captureSet) bool { return seen[set] })
-	return order, captures
+	return order, captures, external, seen
 }
 
 // Visit each storage node once, without recursion on script-controlled

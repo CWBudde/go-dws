@@ -367,7 +367,7 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 		if ctx.Exception() != nil {
 			return &runtime.NilValue{}
 		}
-		return fn(e.builtinContext(ctx), args)
+		return e.callBuiltin(fn, args, ctx)
 	}
 
 	// Not found in any registry or context

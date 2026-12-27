@@ -1,6 +1,7 @@
 package evaluator
 
 import (
+	"github.com/cwbudde/go-dws/internal/builtins"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -76,4 +77,26 @@ func (e *Evaluator) evalTypedValue(expr ast.Expression, expected types.Type, ctx
 		}
 	}
 	return e.Eval(expr, ctx)
+}
+
+// retainCallbacks keeps the captures of callback arguments alive until the
+// returned function is called. Native code can invoke a callback repeatedly,
+// and the first invocation may clear the variable that supplied it.
+func retainCallbacks(args []Value, ctx *ExecutionContext) func() {
+	var held []Value
+	for _, arg := range args {
+		if pointer, ok := arg.(*runtime.FunctionPointerValue); ok && runtime.HasManagedStorage(pointer) {
+			held = append(held, ctx.RetainTemporary(pointer))
+		}
+	}
+	return func() {
+		for _, pointer := range held {
+			ctx.RefCountManager().DecrementRef(pointer)
+		}
+	}
+}
+
+func (e *Evaluator) callBuiltin(fn builtins.BuiltinFunc, args []Value, ctx *ExecutionContext) Value {
+	defer retainCallbacks(args, ctx)()
+	return fn(e.builtinContext(ctx), args)
 }

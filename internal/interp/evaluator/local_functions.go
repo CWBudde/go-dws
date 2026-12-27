@@ -200,7 +200,7 @@ func (e *Evaluator) maybeCallBuiltinOverload(funcName string, overloads []*ast.F
 
 	// Builtin wins only on a strictly better match.
 	if builtinDist >= 0 && (bestUser == nil || builtinDist < bestUserDist) {
-		return info.Function(e.builtinContext(ctx), args), true
+		return e.callBuiltin(info.Function, args, ctx), true
 	}
 	if bestUser != nil {
 		prepared, err := e.PrepareUserFunctionArgs(bestUser, node.Arguments, args, ctx, node)
