@@ -81,8 +81,10 @@ func exceptionText(field string) Builtin {
 	}
 }
 
+// Script code sees the position of a runtime fault as part of its message.
+// A stack overflow keeps the bare message, as in the evaluator.
 func (e *Exception) displayMessage() Text {
-	if e.explicit || e.Position.Line == 0 {
+	if e.explicit || e.Position.Line == 0 || e.Class == "EScriptStackOverflow" {
 		return e.MessageText()
 	}
 	return TextOf(e.DiagnosticMessage() + e.Position.location())
