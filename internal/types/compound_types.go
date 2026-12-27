@@ -494,7 +494,7 @@ func NewSetType(elementType Type) *SetType {
 	storageKind := SetStorageBitmask
 
 	if elementType != nil {
-		switch et := elementType.(type) {
+		switch et := GetUnderlyingType(elementType).(type) {
 		case *EnumType:
 			// Use map storage for enums whose ordinal span doesn't fit in a 64-bit mask
 			minOrd := et.MinOrdinal()
