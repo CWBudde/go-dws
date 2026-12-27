@@ -79,6 +79,13 @@ the index is outside 0–63. `PopCount(value)` counts set bits in the full 64-bi
 representation; `PopCount(-1)` is 64. Their helper forms are `value.TestBit(index)`
 and `value.PopCount`.
 
+### Exponential results
+
+`Exp(x)` returns a Float using Go's `math.Exp`. The last bit can depend
+on the host. For example, on Linux 386 and amd64, `Exp(1.5)` produces
+the two adjacent binary64 values that bracket the mathematical result.
+For portable comparisons, allow for rounding in the calculation.
+
 ## String Functions
 
 ### Substring bounds
