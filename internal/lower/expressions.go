@@ -12,7 +12,7 @@ func (b *body) expr(expr ast.Expression) *ir.Value {
 		return &ir.Value{}
 	}
 	if binding, ok := b.info.EnumElementBinding(expr); ok && binding.EnumType != nil {
-		return b.convert(expr, b.emit.Const(ir.Int, int64(binding.Ordinal)), b.valueType(expr, binding.EnumType))
+		return b.convert(expr, b.emit.Const(ir.Int, irOrdinal(binding.Ordinal)), b.valueType(expr, binding.EnumType))
 	}
 	switch e := expr.(type) {
 	case *ast.IntegerLiteral:
@@ -234,6 +234,9 @@ func (b *body) binaryOperands(e *ast.BinaryExpression, x *ir.Value, name string)
 	}
 	if b.definition(x.Type).Kind == ir.SetType {
 		return b.operation(e, op, x, b.assignedValue(e.Right, x.Type))
+	}
+	if b.definition(x.Type).Kind == ir.ArrayType {
+		x = b.savedOperand(x, e.Right)
 	}
 	return b.operation(e, op, x, b.expr(e.Right))
 }

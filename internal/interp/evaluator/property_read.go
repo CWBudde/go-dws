@@ -149,6 +149,7 @@ func (e *Evaluator) executeRecordExpressionRead(recVal *runtime.RecordValue, pro
 		return e.newError(node, "property '%s' has invalid read expression type", propInfo.Name)
 	}
 
+	defer enterDeclarationEnv(recordDeclarationEnv(recVal.Metadata), ctx)()
 	ctx.PushEnv()
 	defer ctx.PopEnv()
 	scope := newBindingScope()

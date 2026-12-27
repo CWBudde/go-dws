@@ -161,7 +161,7 @@ func (b *body) memberCall(site, object ast.Expression, member *ast.Identifier, a
 	if enum, ok := b.info.GetResolvedType(object).(*types.EnumType); ok && ident.Equal(enum.Name, "DateTimeZone") {
 		for name, value := range enum.Values {
 			if ident.Equal(name, key) {
-				return b.emit.Const(ir.Int, int64(value))
+				return b.emit.Const(ir.Int, irOrdinal(value))
 			}
 		}
 	}
@@ -270,6 +270,9 @@ func (b *body) readIndex(e *ast.IndexExpression) *ir.Value {
 		return b.readProperty(e, x, p, args)
 	}
 	x := b.expr(e.Left)
+	if !b.inert(e.Index) {
+		b.keepAlive(x)
+	}
 	if x.Type == ir.Variant {
 		return b.intrinsicCall(e, "variant.index", ir.Variant, x, b.expr(e.Index))
 	}
@@ -286,7 +289,9 @@ func (b *body) writeStringIndex(s *ast.AssignmentStatement, idx *ast.IndexExpres
 		b.unsupported(s, "string index write")
 		return
 	}
+	index, char := b.expr(idx.Index), b.expr(s.Value)
+	// Either operand can assign the string. Update its current value.
 	x := b.emit.Emit(ir.OpLoad, t, addr)
-	result := b.intrinsicCall(idx, "string.set", ir.String, x, b.expr(idx.Index), b.expr(s.Value))
+	result := b.intrinsicCall(idx, "string.set", ir.String, x, index, char)
 	b.emit.Effect(ir.OpStore, addr, result)
 }

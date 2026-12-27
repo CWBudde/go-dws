@@ -339,7 +339,7 @@ func (e *Evaluator) readResolvedIndex(leftVal, indexVal Value, node *ast.IndexEx
 
 	// Index must be an integer or enum for arrays and strings.
 	// Variant indexes are cast per DWScript rules (may raise).
-	index, ok := e.ExtractIndexWithVariantCast(indexVal, ctx)
+	index, ok := e.ExtractIndexWithVariantCast(indexVal, indexAccessPos(leftVal, node), ctx)
 	if !ok {
 		if ctx.Exception() != nil {
 			return e.nilValue()

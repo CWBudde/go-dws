@@ -6,6 +6,13 @@ import (
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
+// irOrdinal normalizes native array bounds and DWScript ordinal values at
+// the IR boundary. Converting through a host int would truncate wide flags
+// on 32-bit hosts, and an unconverted int is not a valid IR integer literal.
+func irOrdinal[T int | int64](value T) int64 {
+	return int64(value)
+}
+
 func (b *body) enumID(expr ast.Expression) ir.Type {
 	id, ok := expr.(*ast.Identifier)
 	if !ok {

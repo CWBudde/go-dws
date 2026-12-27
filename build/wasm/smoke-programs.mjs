@@ -42,12 +42,14 @@ assert.equal(fromA.success, true);
 assert.equal(fromB.success, true);
 assert.equal(fromA.id, fromB.id);
 
-function rejectRun(owner, type, ...args) {
-    const result = owner.run(...args);
-    assert.deepEqual(writes, [], 'rejected run executed a script');
-    assert.deepEqual(outputs, [], 'rejected run fired an output callback');
-    assert.ok(result instanceof Error);
-    assert.equal(result.type, type);
+function rejectHandle(owner, type, ...args) {
+    for (const method of ['run', 'release']) {
+        const result = owner[method](...args);
+        assert.deepEqual(writes, [], `rejected ${method} executed a script`);
+        assert.deepEqual(outputs, [], `rejected ${method} fired an output callback`);
+        assert.ok(result instanceof Error);
+        assert.equal(result.type, type);
+    }
 }
 
 function checkRun(owner, handle, name, value) {
@@ -58,18 +60,18 @@ function checkRun(owner, handle, name, value) {
     assert.deepEqual(outputs.splice(0), [[name, result.output]]);
 }
 
-rejectRun(b, 'ProgramError', fromA);
-rejectRun(a, 'ProgramError', fromB);
+rejectHandle(b, 'ProgramError', fromA);
+rejectHandle(a, 'ProgramError', fromB);
 checkRun(a, fromA, 'A', '42');
 checkRun(b, fromB, 'B', '10');
 
-rejectRun(b, 'ProgramError', { ...fromB });
-rejectRun(b, 'ProgramError', { id: 999 });
+rejectHandle(b, 'ProgramError', { ...fromB });
+rejectHandle(b, 'ProgramError', { id: 999 });
 const changed = b.compile("PrintLn(99);");
 changed.id = fromB.id;
-rejectRun(b, 'ProgramError', changed);
+rejectHandle(b, 'ProgramError', changed);
 
-rejectRun(b, 'ArgumentError');
+rejectHandle(b, 'ArgumentError');
 const throwing = {
     get id() {
         throw new Error('bad id');
@@ -81,14 +83,37 @@ const throwingPrimitive = {
     },
 };
 for (const malformed of [undefined, null, 1, 1n, '1', {}, [], throwing, throwingPrimitive]) {
-    rejectRun(b, 'ArgumentError', malformed);
+    rejectHandle(b, 'ArgumentError', malformed);
 }
 for (const id of [null, true, '1', 1n, {}, 0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
-    rejectRun(b, 'ArgumentError', { id });
+    rejectHandle(b, 'ArgumentError', { id });
 }
 
+// Reading id twice could validate the victim and delete the survivor.
+const victim = b.compile("SaveTextToFile('/99', 'ran'); PrintLn(99);");
+assert.equal(victim.success, true);
+const original = victim.id;
+let reads = 0;
+Object.defineProperty(victim, 'id', {
+    configurable: true,
+    get: () => (++reads === 1 ? original : fromB.id),
+});
+assert.equal(b.release(victim), null);
+assert.equal(reads, 1);
+assert.deepEqual(writes, []);
+assert.deepEqual(outputs, []);
+Object.defineProperty(victim, 'id', { value: original });
+rejectHandle(b, 'ProgramError', victim);
+checkRun(b, fromB, 'B', '10');
+
+const replacement = b.compile("PrintLn('new');");
+assert.equal(replacement.success, true);
+assert.notEqual(replacement.id, original);
+rejectHandle(b, 'ProgramError', victim);
+assert.equal(b.release(replacement), null);
+
 a.dispose();
-rejectRun(b, 'ProgramError', fromA);
+rejectHandle(b, 'ProgramError', fromA);
 checkRun(b, fromB, 'B', '10');
 b.dispose();
 

@@ -28,7 +28,7 @@ func (p *program) enumType(t *types.EnumType) ir.Type {
 	}
 	d := ir.TypeDef{Kind: ir.EnumType, Name: t.Name}
 	for _, name := range t.OrderedNames {
-		d.Members = append(d.Members, ir.EnumMember{Name: name, Ordinal: int64(t.Values[name])})
+		d.Members = append(d.Members, ir.EnumMember{Name: name, Ordinal: irOrdinal(t.Values[name])})
 	}
 	id := p.module.AddType(d)
 	p.enums[t] = id
@@ -117,6 +117,7 @@ func (b *body) updateSet(site, receiver, element ast.Expression, name string) *i
 
 func (b *body) mapMember(site ast.Expression, x *ir.Value, key string, args []ast.Expression) *ir.Value {
 	d := b.definition(x.Type)
+	x = b.savedOperand(x, args...)
 	switch key {
 	case "length", "count":
 		return b.emit.Emit(ir.OpLen, ir.Int, x)

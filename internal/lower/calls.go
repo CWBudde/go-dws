@@ -207,7 +207,7 @@ func (b *body) arguments(site ast.Expression, d *ast.FunctionDecl, params []*ir.
 		if i < len(args) {
 			arg = args[i]
 		} else {
-			arg = param.DefaultValue
+			arg = b.defaultArgument(d, i)
 			if f := b.defaults[param]; f != nil {
 				actual[i] = b.invoke(site, f, nil)
 				continue
@@ -246,7 +246,7 @@ func (b *body) compileDefaults(d *ast.FunctionDecl, fn *ir.Function) {
 		d = m.decl
 	}
 	for i, param := range d.Parameters {
-		arg := param.DefaultValue
+		arg := b.defaultArgument(d, i)
 		if arg == nil || literalDefault(arg) {
 			continue
 		}
@@ -350,13 +350,11 @@ func (b *body) scalarArguments(site ast.Expression, name string, args []ast.Expr
 	return b.callIntrinsic(site, name, actual)
 }
 
-func (b *body) integerName(id *ast.Identifier) bool {
-	s, ok := b.lookup(id)
-	return ok && s.typ == ir.Int
-}
 func (b *body) ordinalBound(site ast.Expression, name string, args []ast.Expression) *ir.Value {
 	if len(args) == 1 {
-		if id, ok := args[0].(*ast.Identifier); ok && (ident.Equal(id.Value, "Integer") || b.integerName(id)) {
+		// Integer bounds are static even for expressions with side effects.
+		// A string or array named Integer still needs its value evaluated.
+		if types.GetUnderlyingType(b.info.GetResolvedType(args[0])) == types.INTEGER {
 			if name == "high" {
 				return b.emit.Const(ir.Int, int64(math.MaxInt64))
 			}

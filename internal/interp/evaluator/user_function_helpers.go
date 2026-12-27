@@ -28,6 +28,24 @@ func (e *Evaluator) evaluateDefaultsInEnv(env *runtime.Environment, method *ast.
 	return e.EvaluateDefaultParameters(method, args, ctx)
 }
 
+// enterDeclarationEnv switches to the scope that declared a property, so its
+// accessor expression cannot bind to the caller's names. It returns the
+// restore function. Types without a recorded scope keep the caller's.
+func enterDeclarationEnv(env *runtime.Environment, ctx *ExecutionContext) func() {
+	caller := ctx.Env()
+	if env != nil {
+		ctx.SetEnv(env)
+	}
+	return func() { ctx.SetEnv(caller) }
+}
+
+func recordDeclarationEnv(metadata *runtime.RecordMetadata) *runtime.Environment {
+	if metadata == nil {
+		return nil
+	}
+	return metadata.DeclarationEnv
+}
+
 // EvaluateDefaultParameters fills in missing optional arguments with default values.
 // The active environment supplies names used in the default expressions.
 // Returns error if argument count is invalid or evaluation fails.
@@ -285,22 +303,14 @@ func (e *Evaluator) ExecuteUserFunction(
 			len(fn.Parameters), len(args))
 	}
 
-	// Fill in missing optional arguments with default values
-	// Note: Defaults may already be filled by evaluator.EvaluateDefaultParameters
-	// in some call paths. This code handles other paths where defaults aren't filled.
+	// Some call paths have already filled the omitted arguments. The others
+	// take their defaults from the declaring scope, not from the caller's.
 	if len(args) < len(fn.Parameters) && callbacks.DefaultValueGetter != nil {
-		for idx := len(args); idx < len(fn.Parameters); idx++ {
-			param := fn.Parameters[idx]
-			if param.DefaultValue == nil {
-				return nil, fmt.Errorf("internal error: missing required parameter at index %d", idx)
-			}
-			// Evaluate default value in caller's context
-			defaultVal := e.Eval(param.DefaultValue, ctx)
-			if isError(defaultVal) {
-				return nil, fmt.Errorf("error evaluating default value: %v", defaultVal)
-			}
-			args = append(args, defaultVal)
+		prepared, err := e.evaluateDefaultsInEnv(parent, fn, args, ctx)
+		if err != nil {
+			return nil, err
 		}
+		args = prepared
 	}
 
 	// The declared overload has already prepared its arguments. Dispatch
@@ -311,7 +321,7 @@ func (e *Evaluator) ExecuteUserFunction(
 			name = fn.Name.Value
 		}
 		if e.ExternalFunctions().Has(name) {
-			return e.callExternalFunctionViaEngineState(name, args, fn), nil
+			return e.callExternalFunctionViaEngineState(name, args, fn, ctx), nil
 		}
 	}
 
@@ -362,13 +372,13 @@ func (e *Evaluator) ExecuteUserFunction(
 	// method inherits from an ancestor declaration.
 	contracts := e.contractChain(fn, funcCtx)
 	if preSources := preconditionSources(contracts, fn); len(preSources) > 0 {
-		if err := e.checkContractPreconditions(preSources, fn, funcCtx); isError(err) {
-			return nil, fmt.Errorf("precondition failed: %v", err)
-		}
-		// If exception was raised during precondition checking, propagate it
+		result := e.checkContractPreconditions(preSources, fn, funcCtx)
 		if funcCtx.Exception() != nil {
 			ctx.SetException(funcCtx.Exception())
 			return &runtime.NilValue{}, nil
+		}
+		if isError(result) {
+			return nil, fmt.Errorf("precondition failed: %v", result)
 		}
 	}
 
@@ -469,13 +479,13 @@ func (e *Evaluator) ExecuteUserFunction(
 	// declaration's own conditions run before any it inherits: when both fail,
 	// DWScript reports the derived one.
 	if len(postSources) > 0 {
-		if err := e.checkContractPostconditions(postSources, fn, funcCtx); isError(err) {
-			return nil, fmt.Errorf("postcondition failed: %v", err)
-		}
-		// If exception was raised during postcondition checking, propagate it
+		result := e.checkContractPostconditions(postSources, fn, funcCtx)
 		if funcCtx.Exception() != nil {
 			ctx.SetException(funcCtx.Exception())
 			return &runtime.NilValue{}, nil
+		}
+		if isError(result) {
+			return nil, fmt.Errorf("postcondition failed: %v", result)
 		}
 	}
 

@@ -249,6 +249,33 @@ the test binary so that `go test -race` also instruments their CLI path.
 - Use real DWScript programs from `testdata/`
 - Compare outputs with expected results
 
+### Bounded fuzz tests
+
+Ordinary `go test` runs the deterministic seeds. For mutation testing,
+run each target separately from the repository root.
+
+```bash
+go test -run '^$' -fuzz '^FuzzLexerRanges$' -fuzztime=30s ./internal/lexer
+go test -run '^$' -fuzz '^FuzzFormatRoundTrip$' -fuzztime=30s ./cmd/dwscript/cmd
+go test -run '^$' -fuzz '^FuzzCollectionBounds$' -fuzztime=30s ./internal/interp/evaluator
+go test -run '^$' -fuzz '^FuzzJSONNumbers$' -fuzztime=30s ./internal/jsonvalue
+go test -run '^$' -fuzz '^FuzzGenericNesting$' -fuzztime=30s ./internal/generics
+```
+
+Use `-parallel=2` on resource-constrained hosts. The lexer and recursive
+generic cases send a bounded input to a fresh test process with a five-second
+timeout and a 64 MiB soft Go memory limit. Their child processes do not feed
+coverage back to the fuzz worker. Include explicit seeds for new scanner
+branches and recursion patterns. Other cases run directly in the fuzz worker.
+
+Keep generated programs small and never execute them. The formatter uses
+fixed syntax with up to 96 bytes of text, the lexer accepts up to 1 KiB
+with fixed in-memory includes and the generic tests cap expansion depth
+and name size. The collection target calls operations on small fixed
+values. JSON input is limited to 256 bytes of number-like text.
+Replay a failure with the command Go prints, then retain the minimized
+input in `testdata/fuzz` or as a named regression or `f.Add` seed.
+
 ### Reference Tests
 
 - Port tests from DWScript's test suite when possible

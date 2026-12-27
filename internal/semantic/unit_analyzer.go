@@ -194,10 +194,32 @@ func (a *Analyzer) analyzeUnitPublicSection(
 				}
 			} else {
 				a.analyzeTopLevelStatement(stmt)
+				a.bindUnitStorage(stmt)
 			}
 		}
 	}
 	return nil
+}
+
+// bindUnitStorage names the declaring unit as soon as a public variable or
+// constant exists. Accessor expressions, default arguments and field
+// initializers in the same interface run later, in an importer's scope.
+func (a *Analyzer) bindUnitStorage(stmt ast.Statement) {
+	var names []*ast.Identifier
+	switch decl := stmt.(type) {
+	case *ast.VarDeclStatement:
+		names = decl.Names
+	case *ast.ConstDecl:
+		names = []*ast.Identifier{decl.Name}
+	}
+	for _, name := range names {
+		if name == nil {
+			continue
+		}
+		if symbol, found := a.symbols.symbols.Get(name.Value); found {
+			symbol.storageUnit = a.symbols.unitExport.name
+		}
+	}
 }
 
 func (a *Analyzer) publishUnitSymbols(unit *ast.UnitDeclaration, exports *SymbolTable, beforeTypes map[string]types.Type) {
@@ -335,7 +357,17 @@ func (a *Analyzer) bindUnitImplementation(decl *ast.FunctionDecl, candidates []*
 			a.recoverableRoutineErrors++
 			return decl.Body != nil
 		}
-		a.symbols.outer.bindUnitBody(candidate, decl)
+		signature := a.symbols.outer.bindUnitBody(candidate, decl)
+		if signature != nil && requiredParamCount(signature) < len(decl.Parameters) {
+			// The interface supplies the defaults. The body still refers to
+			// its own parameter names, which may differ from the interface.
+			bound := *signature
+			bound.ParamNames = make([]string, len(decl.Parameters))
+			for i, param := range decl.Parameters {
+				bound.ParamNames[i] = param.Name.Value
+			}
+			a.semanticInfo.SetResolvedType(decl, &bound)
+		}
 		a.semanticInfo.SetUnitRoutine(candidate.Name, decl)
 		implemented[candidate] = true
 		return true

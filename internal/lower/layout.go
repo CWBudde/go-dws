@@ -31,7 +31,7 @@ func (p *program) arrayType(node ast.Node, t *types.ArrayType) ir.Type {
 			p.unsupported(node, "array bounds")
 			return ir.Invalid
 		}
-		layout.low, layout.length = int64(*t.LowBound), int64(t.Size())
+		layout.low, layout.length = irOrdinal(*t.LowBound), int64(t.Size())
 	}
 	return p.arrayLayout(layout)
 }
