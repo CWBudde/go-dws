@@ -16,6 +16,8 @@ import (
 // "myVariable", "MyVariable", and "MYVARIABLE" all refer to the same variable.
 // The ident.Map also preserves the original casing of keys for error messages.
 type Environment struct {
+	// Imported names point to their declaring unit. Aliases never own values.
+	imports map[string]*Environment
 	// store is a case-insensitive map of variable names to their runtime values.
 	// Keys are automatically normalized by ident.Map for case-insensitive lookup
 	// in accordance with DWScript semantics.
@@ -87,6 +89,21 @@ func (e *Environment) NewEnclosed() interface{} {
 	return NewEnclosedEnvironment(e)
 }
 
+// ImportUnit exposes a unit's public declarations as live aliases. Later
+// imports take precedence over earlier ones, below local declarations.
+func (e *Environment) ImportUnit(public *Environment) {
+	if public == nil || public.Size() == 0 {
+		return
+	}
+	if e.imports == nil {
+		e.imports = make(map[string]*Environment)
+	}
+	public.Range(func(name string, _ Value) bool {
+		e.imports[ident.Normalize(name)] = public
+		return true
+	})
+}
+
 // Get retrieves a variable value by name. It searches the current environment
 // first, then recursively searches outer (parent) environments if not found.
 // DWScript is case-insensitive - ident.Map handles normalization automatically.
@@ -97,6 +114,13 @@ func (e *Environment) Get(name string) (Value, bool) {
 	// Check current environment (ident.Map handles case-insensitive lookup)
 	if val, ok := e.GetLocal(name); ok {
 		return val, true
+	}
+
+	// Do not follow a public environment's parent back to the importer.
+	if e.imports != nil {
+		if owner := e.imports[ident.Normalize(name)]; owner != nil {
+			return owner.GetLocal(name)
+		}
 	}
 
 	// If not found and we have an outer scope, search there
@@ -132,6 +156,13 @@ func (e *Environment) Set(name string, val Value) error {
 	}
 
 	// If not in current scope, try outer scope
+	// through unit imports first, then the enclosing environment.
+	if e.imports != nil {
+		if owner := e.imports[ident.Normalize(name)]; owner != nil {
+			owner.store.Set(name, val)
+			return nil
+		}
+	}
 	if e.outer != nil {
 		return e.outer.Set(name, val)
 	}

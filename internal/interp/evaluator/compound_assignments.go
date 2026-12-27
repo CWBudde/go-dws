@@ -112,7 +112,7 @@ func (e *Evaluator) evalCompoundIndexAssignment(
 	// A member-rooted index can name an indexed property, whose indices are
 	// arguments to its accessors. Capture its receiver before choosing that path.
 	if base, _ := CollectIndices(indexExpr); base != nil {
-		if member, ok := base.(*ast.MemberAccessExpression); ok {
+		if member, ok := base.(*ast.MemberAccessExpression); ok && e.unitReceiver(member.Object, ctx) == "" {
 			return e.evalCompoundMemberRootedIndex(member, indexExpr, stmt, ctx)
 		}
 	}

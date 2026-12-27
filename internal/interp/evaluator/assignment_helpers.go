@@ -52,11 +52,12 @@ func cloneIfCopyable(val Value) Value {
 // evalSimpleAssignmentDirect handles simple variable assignment: x := value
 // Handles regular variables, var parameters, subranges, interface/object ref counting.
 func (e *Evaluator) evalSimpleAssignmentDirect(
-	target *ast.Identifier,
+	slot variableSlot,
 	value Value,
 	stmt *ast.AssignmentStatement,
 	ctx *ExecutionContext,
 ) Value {
+	target := slot.id
 	targetName := target.Value
 
 	// A checked setter takes precedence over an outer variable or a
@@ -68,7 +69,7 @@ func (e *Evaluator) evalSimpleAssignmentDirect(
 		}
 	}
 
-	existingValRaw, exists := ctx.Env().Get(targetName)
+	existingValRaw, exists := slot.get()
 	if !exists {
 		return e.assignToImplicitTarget(target, targetName, value, ctx)
 	}
@@ -89,12 +90,14 @@ func (e *Evaluator) evalSimpleAssignmentDirect(
 		return e.evalSubrangeAssignment(subrangeVal, value, target)
 	}
 	if ifaceInst, isIface := existingVal.(*runtime.InterfaceInstance); isIface {
-		retainInterfaceSource(stmt.Value, value, ctx)
-		return e.assignToInterfaceVar(ifaceInst, value, targetName, ctx)
+		e.retainInterfaceSource(stmt.Value, value, ctx)
+		return e.assignToInterfaceVar(ifaceInst, value, slot, ctx)
 	}
 	if _, isSrcIface := value.(*runtime.InterfaceInstance); isSrcIface {
 		// Assigning interface to non-interface variable
-		e.SetVar(ctx, targetName, value)
+		if err := slot.set(value); err != nil {
+			return e.newError(slot.id, "%s", err)
+		}
 		return value
 	}
 
@@ -104,7 +107,7 @@ func (e *Evaluator) evalSimpleAssignmentDirect(
 		if arrVal, isArr := existingVal.(*runtime.ArrayValue); isArr &&
 			(arrVal.ArrayType == nil || arrVal.ArrayType.IsDynamic()) {
 			empty := &runtime.ArrayValue{ArrayType: arrVal.ArrayType, Elements: []runtime.Value{}}
-			if e.SetVar(ctx, targetName, empty) {
+			if slot.set(empty) == nil {
 				return empty
 			}
 			return e.newError(target, "undefined variable: %s", targetName)
@@ -112,7 +115,7 @@ func (e *Evaluator) evalSimpleAssignmentDirect(
 		// nil assigned to an associative array rebinds to a fresh empty map.
 		if assocVal, isAssoc := existingVal.(*runtime.AssociativeArrayValue); isAssoc {
 			empty := runtime.NewAssociativeArrayValue(assocVal.AssocType)
-			if e.SetVar(ctx, targetName, empty) {
+			if slot.set(empty) == nil {
 				return empty
 			}
 			return e.newError(target, "undefined variable: %s", targetName)
@@ -123,13 +126,13 @@ func (e *Evaluator) evalSimpleAssignmentDirect(
 	}
 
 	if objInst, isObj := existingVal.(*runtime.ObjectInstance); isObj {
-		return e.assignToObjectVar(objInst, value, target, targetName, ctx)
+		return e.assignToObjectVar(objInst, value, slot, ctx)
 	}
 
 	// Regular variable assignment with type conversion and cloning
 	value = e.prepareValueForAssignment(existingVal, value, stmt, ctx)
 
-	if e.SetVar(ctx, targetName, value) {
+	if slot.set(value) == nil {
 		return value
 	}
 	return e.newError(target, "undefined variable: %s", targetName)
@@ -378,7 +381,7 @@ func (e *Evaluator) errorForExternalVar(existingVal Value, target *ast.Identifie
 
 // retainInterfaceSource takes a reference for a copy of a named interface
 // before releasing the destination. A call transfers its existing reference.
-func retainInterfaceSource(source ast.Expression, value Value, ctx *ExecutionContext) {
+func (e *Evaluator) retainInterfaceSource(source ast.Expression, value Value, ctx *ExecutionContext) {
 	intf, ok := value.(*runtime.InterfaceInstance)
 	if !ok {
 		return
@@ -390,8 +393,8 @@ func retainInterfaceSource(source ast.Expression, value Value, ctx *ExecutionCon
 		}
 		source = group.Expression
 	}
-	if id, ok := source.(*ast.Identifier); ok {
-		if bound, found := ctx.Env().Get(id.Value); found && bound == intf {
+	if slot, ok := e.variableSlot(source, ctx); ok {
+		if bound, found := slot.get(); found && bound == intf {
 			ctx.RefCountManager().IncrementRef(intf)
 		}
 	}
@@ -401,7 +404,7 @@ func retainInterfaceSource(source ast.Expression, value Value, ctx *ExecutionCon
 func (e *Evaluator) assignToInterfaceVar(
 	ifaceInst *runtime.InterfaceInstance,
 	value Value,
-	targetName string,
+	slot variableSlot,
 	ctx *ExecutionContext,
 ) Value {
 	refMgr := ctx.RefCountManager()
@@ -424,7 +427,9 @@ func (e *Evaluator) assignToInterfaceVar(
 		}
 	}
 
-	e.SetVar(ctx, targetName, value)
+	if err := slot.set(value); err != nil {
+		return e.newError(slot.id, "%s", err)
+	}
 	return value
 }
 
@@ -432,8 +437,7 @@ func (e *Evaluator) assignToInterfaceVar(
 func (e *Evaluator) assignToObjectVar(
 	objInst *runtime.ObjectInstance,
 	value Value,
-	target *ast.Identifier,
-	targetName string,
+	slot variableSlot,
 	ctx *ExecutionContext,
 ) Value {
 	refMgr := ctx.RefCountManager()
@@ -441,7 +445,7 @@ func (e *Evaluator) assignToObjectVar(
 	switch v := value.(type) {
 	case *runtime.NilValue:
 		if v.ClassType == "" {
-			if className := e.resolveClassTypeForAssignment(target, objInst, ctx); className != "" {
+			if className := e.resolveClassTypeForAssignment(slot.id, objInst, ctx); className != "" {
 				value = &runtime.NilValue{ClassType: className}
 			}
 		}
@@ -455,7 +459,9 @@ func (e *Evaluator) assignToObjectVar(
 		refMgr.ReleaseObject(objInst)
 	}
 
-	e.SetVar(ctx, targetName, value)
+	if err := slot.set(value); err != nil {
+		return e.newError(slot.id, "%s", err)
+	}
 	return value
 }
 
@@ -682,13 +688,14 @@ func (e *Evaluator) evalSubrangeAssignment(
 // evalCompoundIdentifierAssignment handles compound assignment (+=, -=, *=, /=).
 // Read current value, evaluate RHS, apply operation, write result back.
 func (e *Evaluator) evalCompoundIdentifierAssignment(
-	target *ast.Identifier,
+	slot variableSlot,
 	stmt *ast.AssignmentStatement,
 	ctx *ExecutionContext,
 ) Value {
+	target := slot.id
 	targetName := target.Value
 
-	currentValRaw, exists := ctx.Env().Get(targetName)
+	currentValRaw, exists := slot.get()
 	if !exists {
 		return e.compoundAssignToImplicitTarget(target, targetName, stmt, ctx)
 	}
@@ -717,7 +724,7 @@ func (e *Evaluator) evalCompoundIdentifierAssignment(
 		return result
 	}
 
-	if e.SetVar(ctx, targetName, result) {
+	if slot.set(result) == nil {
 		return result
 	}
 	return e.newError(target, "undefined variable: %s", targetName)
@@ -966,8 +973,9 @@ func (e *Evaluator) compoundAssignToReference(
 // - Target variable doesn't exist
 // - Target variable is not an ArrayValue
 // - Target variable has no type information
-func (e *Evaluator) getArrayTypeFromTarget(target *ast.Identifier, ctx *ExecutionContext) *types.ArrayType {
-	existingVal, _ := ctx.Env().Get(target.Value)
+func (e *Evaluator) getArrayTypeFromTarget(slot variableSlot, ctx *ExecutionContext) *types.ArrayType {
+	target := slot.id
+	existingVal, _ := slot.get()
 
 	// Direct ArrayValue check
 	if arrVal, ok := existingVal.(*runtime.ArrayValue); ok {
@@ -1053,8 +1061,9 @@ func (e *Evaluator) resolveClassTypeForAssignment(target *ast.Identifier, existi
 // var s: set of TEnum; s := []; // Literal adopts s's type
 //
 // Returns nil if the set type cannot be determined.
-func (e *Evaluator) getSetTypeFromTarget(target *ast.Identifier, ctx *ExecutionContext) *types.SetType {
-	existingVal, exists := ctx.Env().Get(target.Value)
+func (e *Evaluator) getSetTypeFromTarget(slot variableSlot, ctx *ExecutionContext) *types.SetType {
+	target := slot.id
+	existingVal, exists := slot.get()
 	if exists {
 		if setVal, ok := existingVal.(*runtime.SetValue); ok {
 			return setVal.SetType
@@ -1082,11 +1091,12 @@ func (e *Evaluator) getSetTypeFromTarget(target *ast.Identifier, ctx *ExecutionC
 }
 
 // getRecordTypeFromTarget retains named and inline record identity for assignment.
-func (e *Evaluator) getRecordTypeFromTarget(target *ast.Identifier, ctx *ExecutionContext) *types.RecordType {
+func (e *Evaluator) getRecordTypeFromTarget(slot variableSlot) *types.RecordType {
+	target := slot.id
 	if resolved, ok := types.GetUnderlyingType(e.resolvedSemanticType(target)).(*types.RecordType); ok {
 		return resolved
 	}
-	value, _ := ctx.Env().Get(target.Value)
+	value, _ := slot.get()
 	if record, ok := value.(*runtime.RecordValue); ok {
 		return record.RecordType
 	}

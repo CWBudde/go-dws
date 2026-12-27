@@ -58,7 +58,7 @@ func (a *Analyzer) interfaceIndexedProperty(expr *ast.IndexExpression) (*types.P
 	}
 	var prop *types.PropertyInfo
 	var contract *types.InterfaceType
-	if member, ok := root.(*ast.MemberAccessExpression); ok {
+	if member, ok := a.indexPropertyMember(root); ok {
 		var classProperty bool
 		prop, contract, classProperty = a.namedInterfaceIndexProperty(member)
 		if classProperty {

@@ -170,11 +170,9 @@ func isWritableVarSymbol(sym *Symbol) bool {
 func (a *Analyzer) isWritableVarMember(expr *ast.MemberAccessExpression) bool {
 	// Unit-qualified members resolve from the unit's symbol table and carry no
 	// receiver type, so classify the qualified symbol itself.
-	if unitName, ok := expr.Object.(*ast.Identifier); ok && !a.hasLexicalValueReceiver(expr.Object) {
-		if _, imported := a.importedUnitNamespace(unitName.Value); imported {
-			sym, err := a.ResolveQualifiedSymbol(unitName.Value, expr.Member.Value)
-			return err == nil && sym != nil && isWritableVarSymbol(sym)
-		}
+	if _, unit := a.unitReceiver(expr.Object); unit != nil {
+		sym, found := unit.Resolve(expr.Member.Value)
+		return found && isWritableUnitMember(sym)
 	}
 	// A parameterless function may supply a writable object reference.
 	// Record fields still require storage for the receiver itself.

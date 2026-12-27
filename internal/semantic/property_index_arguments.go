@@ -325,7 +325,7 @@ func (a *Analyzer) analyzeIndexedClassAssignment(expr *ast.IndexExpression, stmt
 	}
 	var member *ast.MemberAccessExpression
 	receiver := root
-	if m, ok := root.(*ast.MemberAccessExpression); ok {
+	if m, ok := a.indexPropertyMember(root); ok {
 		member = m
 		receiver = m.Object
 	}

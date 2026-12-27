@@ -83,7 +83,7 @@ func (a *Analyzer) analyzeIndexExpression(expr *ast.IndexExpression) types.Type 
 	}
 
 	// Special-case indexed properties: obj.Prop[index]
-	if memberAccess, ok := expr.Left.(*ast.MemberAccessExpression); ok {
+	if memberAccess, ok := a.indexPropertyMember(expr.Left); ok {
 		if propType, handled := a.analyzeIndexedPropertyAccess(memberAccess, expr); handled {
 			return propType
 		}
@@ -440,8 +440,22 @@ func (a *Analyzer) analyzeMultiIndexPropertyAccess(expr *ast.IndexExpression) (t
 	return propInfo.Type, true
 }
 
+// indexPropertyMember separates an object's named property from a unit export.
+// In Unit.List[i] the entire qualified name is the value being indexed. Probing
+// Unit alone would report an unknown variable before checking the export.
+func (a *Analyzer) indexPropertyMember(expr ast.Expression) (*ast.MemberAccessExpression, bool) {
+	member, ok := expr.(*ast.MemberAccessExpression)
+	if !ok {
+		return nil, false
+	}
+	if _, symbols := a.unitReceiver(member.Object); symbols != nil {
+		return nil, false
+	}
+	return member, true
+}
+
 func (a *Analyzer) multiIndexedClassProperty(root ast.Expression, allowDefault bool) (*ast.MemberAccessExpression, *types.PropertyInfo, *types.ClassType, bool, bool) {
-	memberAccess, named := root.(*ast.MemberAccessExpression)
+	memberAccess, named := a.indexPropertyMember(root)
 	if !named && !allowDefault {
 		return nil, nil, nil, false, false
 	}
@@ -638,7 +652,7 @@ func (a *Analyzer) checkIndexedPropertyMetaclassAccess(
 // or nil when the expression is not a member access on a class, or names no indexed
 // property. It does not analyze the member access.
 func (a *Analyzer) indexedPropertyOfMemberAccess(expr ast.Expression) *types.PropertyInfo {
-	memberAccess, ok := expr.(*ast.MemberAccessExpression)
+	memberAccess, ok := a.indexPropertyMember(expr)
 	if !ok {
 		return nil
 	}

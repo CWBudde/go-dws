@@ -217,6 +217,9 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 			oldSymbols := a.symbols
 			a.symbols = NewEnclosedSymbolTable(oldSymbols)
 			if symbol, found := symbols.symbols.Get(memberAccess.Member.Value); found {
+				if symbol.storageUnit != "" {
+					a.semanticInfo.SetUnitStorage(memberAccess.Member, symbol.storageUnit)
+				}
 				a.symbols.symbols.Set(memberAccess.Member.Value, symbol)
 			} else {
 				a.symbols = oldSymbols

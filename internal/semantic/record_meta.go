@@ -66,7 +66,7 @@ func (a *Analyzer) analyzeRecordMetaIndex(expr *ast.IndexExpression) (types.Type
 	base := first.Left
 	receiver := base
 	name := ""
-	if member, ok := base.(*ast.MemberAccessExpression); ok {
+	if member, ok := a.indexPropertyMember(base); ok {
 		receiver, name = member.Object, member.Member.Value
 	}
 	// Keep unrelated lexical receivers on their existing analysis paths.

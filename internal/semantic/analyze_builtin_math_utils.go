@@ -205,6 +205,9 @@ func (a *Analyzer) isSwapDataArgument(arg ast.Expression, argType types.Type) bo
 }
 
 func (a *Analyzer) isSwapMemberData(expr *ast.MemberAccessExpression) bool {
+	if sym := a.unitMember(expr); sym != nil {
+		return isWritableUnitMember(sym)
+	}
 	baseType := types.GetUnderlyingType(a.semanticInfo.GetResolvedType(expr.Object))
 	if meta, ok := baseType.(*types.ClassOfType); ok {
 		baseType = meta.ClassType
