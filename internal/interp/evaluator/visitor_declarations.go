@@ -414,6 +414,7 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 		if isError(constVal) {
 			return constVal
 		}
+		constVal = e.retainValueForBinding(constVal, ctx)
 		classConstValues[constDecl.Name.Value] = constVal
 		classInfo.AddConstantValue(constDecl, constVal)
 	}
@@ -1181,6 +1182,7 @@ func (e *Evaluator) VisitRecordDecl(node *ast.RecordDecl, ctx *ExecutionContext)
 			return constValue
 		}
 		// Define in temp env so subsequent constants/class vars can see it
+		constValue = e.retainValueForBinding(constValue, ctx)
 		tempEnv.Define(constName, constValue)
 		constants[ident.Normalize(constName)] = constValue
 	}
@@ -1458,7 +1460,12 @@ func (e *Evaluator) VisitHelperDecl(node *ast.HelperDecl, ctx *ExecutionContext)
 			initialValue = e.GetDefaultValue(varType, ctx)
 		}
 
-		helperInfo.ClassVars[ident.Normalize(classVar.Name.Value)] = initialValue
+		if _, ok := types.GetUnderlyingType(varType).(*types.InterfaceType); ok {
+			initialValue, _ = e.TryImplicitConversion(initialValue, varType, ctx)
+		}
+		key := ident.Normalize(classVar.Name.Value)
+		helperInfo.ClassVars[key] = runtime.CopyValue(initialValue)
+		ctx.OwnStaticField(helperInfo.ClassVars, key)
 	}
 
 	// Evaluate class constants
@@ -1481,7 +1488,7 @@ func (e *Evaluator) VisitHelperDecl(node *ast.HelperDecl, ctx *ExecutionContext)
 		if isError(constValue) {
 			return constValue
 		}
-		helperInfo.ClassConsts[ident.Normalize(classConst.Name.Value)] = constValue
+		helperInfo.ClassConsts[ident.Normalize(classConst.Name.Value)] = e.retainValueForBinding(constValue, ctx)
 	}
 
 	// Resolve defaults against the declaring helper's constants, including

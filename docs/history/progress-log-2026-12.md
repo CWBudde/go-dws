@@ -2670,6 +2670,13 @@ declaration, including inherited interfaces. A second test exercises
 implicit parameter conversion, an explicit cast and the last release
 without a generic specialization.
 
+Class variables of a helper follow the same rules as those of a class or
+record. `TestEngine_StaticFieldLifetime` checks writes through the helped
+type, helper methods and program exit. Class, record and helper constants
+own their storage from the declaration on. Otherwise every indexed read of
+a constant table would retain and release all of its elements.
+`TestDeclaredConstantsOwnElements` guards this.
+
 The public API regressions use both checking modes and run each program
 twice. They cover separate assignments, calls and casts, argument order,
 object and record properties, shared array storage, reentrant mutation
