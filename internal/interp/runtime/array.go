@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/types"
@@ -19,6 +20,61 @@ import (
 type ArrayValue struct {
 	ArrayType *types.ArrayType // The array type metadata
 	Elements  []Value          // The runtime elements (slice)
+	owners    aggregateOwners
+}
+
+// SetElement replaces the value at a validated physical index. Keep the new
+// value alive through self-assignment and publish it before any destructor runs.
+func (a *ArrayValue) SetElement(index int, value Value) {
+	old := a.Elements[index]
+	a.RetainElement(value)
+	a.Elements[index] = value
+	a.ReleaseElement(old)
+}
+
+// AppendElement takes ownership of a prepared value when the array is bound.
+func (a *ArrayValue) AppendElement(value Value) {
+	a.RetainElement(value)
+	a.Elements = append(a.Elements, value)
+}
+
+// DeleteElements removes the validated physical range [start, end).
+func (a *ArrayValue) DeleteElements(start, end int) {
+	if end == start+1 {
+		old := a.Elements[start]
+		a.Elements = slices.Delete(a.Elements, start, end)
+		a.ReleaseElement(old)
+		return
+	}
+
+	// A destructor can append to, clear, or rebind the same array. Detach
+	// all removed slots and save their owner before invoking the first one.
+	owners := a.owners
+	var removed []Value
+	if a.OwnsElements() && slices.ContainsFunc(a.Elements[start:end], HasManagedStorage) {
+		removed = slices.Clone(a.Elements[start:end])
+	}
+	a.Elements = slices.Delete(a.Elements, start, end)
+	for i := len(removed) - 1; i >= 0; i-- {
+		owners.releaseElement(removed[i])
+	}
+}
+
+// Resize changes the length of a dynamic array. A nil initializer leaves
+// new slots empty for lazy initialization by the evaluator.
+func (a *ArrayValue) Resize(length int, initialize func() Value) {
+	current := len(a.Elements)
+	if length < current {
+		a.DeleteElements(length, current)
+		return
+	}
+	if initialize == nil {
+		a.Elements = append(a.Elements, make([]Value, length-current)...)
+		return
+	}
+	for i := current; i < length; i++ {
+		a.AppendElement(initialize())
+	}
 }
 
 // Compile-time interface satisfaction check.

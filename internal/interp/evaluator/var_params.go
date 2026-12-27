@@ -58,56 +58,30 @@ func (e *Evaluator) evaluateLValueIdentifier(target *ast.Identifier, ctx *Execut
 	slot := e.identifierSlot(target, ctx)
 	currentVal, exists := slot.get()
 	if !exists {
-		// Not in environment - check implicit Self context (fields) so member assignment
-		// like `Inner.Value := ...` works inside instance methods.
-		if selfRaw, selfOk := ctx.Env().Get("Self"); selfOk {
-			if selfVal, ok := selfRaw.(Value); ok {
-				// Object instance fields
-				if runtime.KindOf(selfVal) == runtime.KindObject {
-					if objVal, ok := selfVal.(ObjectValue); ok {
-						fieldVal := objVal.GetField(varName)
-						fieldExists := fieldVal != nil
-						if !fieldExists {
-							// Field may exist but be unset; consult class metadata.
-							if objInst, ok := selfVal.(*runtime.ObjectInstance); ok {
-								if objInst.Class != nil && objInst.Class.FieldExists(ident.Normalize(varName)) {
-									fieldExists = true
-									fieldVal = &runtime.NilValue{}
-								}
-							}
-						}
-
-						if fieldExists {
-							assignFunc := func(value Value) error {
-								if setter, ok := selfVal.(ObjectFieldSetter); ok {
-									setter.SetField(varName, value)
-									return nil
-								}
-								return fmt.Errorf("object does not support field assignment")
-							}
-							return fieldVal, assignFunc, nil
-						}
-					}
-				}
+		if !slot.public {
+			if ref := e.implicitMemberReference(varName, ctx); ref != nil {
+				current, err := ref.Dereference()
+				return current, ref.Assign, err
 			}
 		}
-
 		return nil, nil, fmt.Errorf("undefined variable: %s", varName)
 	}
 
-	// Create assignment function
 	assignFunc := func(value Value) error {
-		// Check if this is a var parameter (ReferenceValue)
-		// ReferenceValue has Type() == "REFERENCE" and we can detect it via interface
-		if refVal, isRef := currentVal.(ReferenceAccessor); isRef {
-			// Write through the reference
-			return refVal.Assign(value)
+		if ref, ok := currentVal.(ReferenceAccessor); ok {
+			if managesStorage(ref) {
+				return ref.Assign(value)
+			}
+			old, err := ref.Dereference()
+			if err != nil {
+				return err
+			}
+			_, err = replaceBinding(old, value, ref, ctx.RefCountManager())
+			return err
 		}
-		// Normal variable assignment
-		if err := slot.set(value); err != nil {
-			return fmt.Errorf("failed to set variable: %s", varName)
-		}
-		return nil
+		old, _ := slot.get()
+		_, err := replaceBinding(old, value, slot, ctx.RefCountManager())
+		return err
 	}
 
 	return currentVal, assignFunc, nil
@@ -126,14 +100,6 @@ func (e *Evaluator) evaluateLValueIndex(target *ast.IndexExpression, ctx *Execut
 		return nil, nil, fmt.Errorf("failed to evaluate array: unknown error")
 	}
 
-	indexVal := e.Eval(target.Index, ctx)
-	if isError(indexVal) {
-		if errVal, ok := indexVal.(*runtime.ErrorValue); ok {
-			return nil, nil, fmt.Errorf("failed to evaluate index: %s", errVal.Message)
-		}
-		return nil, nil, fmt.Errorf("failed to evaluate index: unknown error")
-	}
-
 	// Unwrap ReferenceValue if the array itself is a var parameter
 	if ref, isRef := arrVal.(ReferenceAccessor); isRef {
 		deref, err := ref.Dereference()
@@ -141,6 +107,14 @@ func (e *Evaluator) evaluateLValueIndex(target *ast.IndexExpression, ctx *Execut
 			return nil, nil, fmt.Errorf("failed to dereference array: %s", err.Error())
 		}
 		arrVal = deref
+	}
+
+	indexVal := e.evalIndexOperand(arrVal, target.Index, ctx)
+	if isError(indexVal) {
+		if errVal, ok := indexVal.(*runtime.ErrorValue); ok {
+			return nil, nil, fmt.Errorf("failed to evaluate index: %s", errVal.Message)
+		}
+		return nil, nil, fmt.Errorf("failed to evaluate index: unknown error")
 	}
 
 	// JSON lvalue: a[i] / o['key']. The JSON tree is shared by reference, so
@@ -164,72 +138,36 @@ func (e *Evaluator) evaluateLValueIndex(target *ast.IndexExpression, ctx *Execut
 	// than an ordinal index, and a missing key is vivified so the caller writes
 	// into a slot the map owns.
 	if assoc, ok := unwrapVariant(arrVal).(*runtime.AssociativeArrayValue); ok {
-		key := unwrapVariant(indexVal)
-		currentVal := e.vivifyAssociativeSlot(assoc, indexVal, ctx)
-		if errVal, ok := currentVal.(*runtime.ErrorValue); ok {
-			return nil, nil, fmt.Errorf("%s", errVal.Message)
+		key, errVal := e.coerceAssociativeKey(assoc, indexVal, ctx)
+		if errVal != nil {
+			return nil, nil, argumentEvaluationError(errVal, ctx)
 		}
-		assignFunc := func(value Value) error {
-			// Snapshot record/static-array values, matching the direct write
-			// path in evalIndexAssignmentDirect.
-			assoc.Set(key, cloneIfCopyable(value))
-			return nil
+		ref, err := e.bindAssociativeReference(assoc, key, target, ctx)
+		if err != nil {
+			return nil, nil, err
 		}
-		return currentVal, assignFunc, nil
+		current, err := ref.Dereference()
+		return current, ref.Assign, err
 	}
 
-	indexInt, ok := indexVal.(*runtime.IntegerValue)
-	if !ok {
-		return nil, nil, fmt.Errorf("index must be Integer, got %s", indexVal.Type())
-	}
-	index := int(indexInt.Value)
-
-	// Get the array
-	arr, ok := arrVal.(*runtime.ArrayValue)
+	// Builtins taking a variable use the same conversion and live slot as a
+	// declared var parameter. The receiver and index have already run once.
+	arr, ok := unwrapVariant(arrVal).(*runtime.ArrayValue)
 	if !ok {
 		return nil, nil, fmt.Errorf("cannot index into %s", arrVal.Type())
 	}
-
-	// Perform bounds checking and get physical index
 	if arr.ArrayType == nil {
 		return nil, nil, fmt.Errorf("array has no type information")
 	}
-
-	var physicalIndex int
-	if arr.ArrayType.IsStatic() {
-		// Static array: check bounds and adjust for low bound
-		lowBound := *arr.ArrayType.LowBound
-		highBound := *arr.ArrayType.HighBound
-
-		if index < lowBound || index > highBound {
-			return nil, nil, fmt.Errorf("array index out of bounds: %d (bounds are %d..%d)", index, lowBound, highBound)
-		}
-
-		physicalIndex = index - lowBound
-	} else {
-		// Dynamic array: zero-based indexing
-		if index < 0 || index >= len(arr.Elements) {
-			return nil, nil, fmt.Errorf("array index out of bounds: %d (array length is %d)", index, len(arr.Elements))
-		}
-
-		physicalIndex = index
+	index, ok := e.ExtractIndexWithVariantCast(indexVal, target.End(), ctx)
+	if !ok {
+		return nil, nil, fmt.Errorf("index must be Integer, got %s", indexVal.Type())
 	}
-
-	// Check physical bounds
-	if physicalIndex < 0 || physicalIndex >= len(arr.Elements) {
-		return nil, nil, fmt.Errorf("array index out of bounds: physical index %d, length %d", physicalIndex, len(arr.Elements))
+	current, ref, err := e.bindArrayElementReference(arr, index, target, ctx)
+	if err != nil {
+		return nil, nil, err
 	}
-
-	// Get current value
-	currentVal := arr.Elements[physicalIndex]
-
-	// Create assignment function (captures arr and physicalIndex)
-	assignFunc := func(value Value) error {
-		arr.Elements[physicalIndex] = value
-		return nil
-	}
-
-	return currentVal, assignFunc, nil
+	return current, ref.Assign, nil
 }
 
 // evaluateLValueMember handles object/record field lvalues: obj.field
@@ -243,7 +181,11 @@ func (e *Evaluator) evaluateLValueMember(target *ast.MemberAccessExpression, ctx
 func (e *Evaluator) evaluateMemberTarget(target *ast.MemberAccessExpression, ctx *ExecutionContext, allowClassRead bool) (Value, AssignFunc, error) {
 	if slot, ok := e.variableSlot(target, ctx); ok {
 		if v, found := slot.get(); found {
-			return v, slot.set, nil
+			return v, func(value Value) error {
+				old, _ := slot.get()
+				_, err := replaceBinding(old, value, slot, ctx.RefCountManager())
+				return err
+			}, nil
 		}
 		if allowClassRead {
 			return e.Eval(target, ctx), nil, nil
@@ -282,6 +224,10 @@ func (e *Evaluator) evaluateResolvedMemberTarget(target *ast.MemberAccessExpress
 		objVal = deref
 	}
 
+	if ref := e.memberStorageReference(objVal, target, ctx); ref != nil {
+		current, err := ref.Dereference()
+		return current, ref.Assign, err
+	}
 	if allowClassRead {
 		if classMeta, ok := objVal.(ClassMetaValue); ok {
 			return e.resolveClassMetaMember(objVal, classMeta, fieldName, target, ctx), nil, nil
@@ -316,8 +262,7 @@ func (e *Evaluator) evaluateResolvedMemberTarget(target *ast.MemberAccessExpress
 	return nil, nil, fmt.Errorf("cannot access field of %s", objVal.Type())
 }
 
-// evaluateObjectMemberTarget retains the storage setter for an instance field,
-// property or class variable reached through an object.
+// evaluateObjectMemberTarget handles properties after plain storage lookup.
 func (e *Evaluator) evaluateObjectMemberTarget(target *ast.MemberAccessExpression, objVal Value, obj ObjectValue, ctx *ExecutionContext) (Value, AssignFunc, error) {
 	fieldName := target.Member.Value
 	// Property intermediate (e.g. obj.Prop.field := v): a property has no
@@ -345,35 +290,7 @@ func (e *Evaluator) evaluateObjectMemberTarget(target *ast.MemberAccessExpressio
 		return currentVal, assignFunc, nil
 	}
 
-	currentVal := obj.GetField(fieldName)
-	if currentVal == nil {
-		// A class var reached through an instance (`obj.ClassVar.Field := v`).
-		// It is shared storage on the class, so both the read and the write
-		// back must target the class slot rather than a per-instance field.
-		if classVarValue, found := obj.GetClassVar(fieldName); found {
-			assignFunc := func(value Value) error {
-				if classInfo := e.classInfoForMethodSelf(objVal); classInfo != nil {
-					if e.setClassVarValue(classInfo, fieldName, value) {
-						return nil
-					}
-				}
-				return fmt.Errorf("class var '%s' not found in class '%s'", fieldName, obj.ClassName())
-			}
-			return classVarValue, assignFunc, nil
-		}
-		return nil, nil, fmt.Errorf("field '%s' not found in class '%s'", fieldName, obj.ClassName())
-	}
-
-	assignFunc := func(value Value) error {
-		// ObjectValue interface doesn't have SetField, need to use type assertion
-		if setter, ok := objVal.(ObjectFieldSetter); ok {
-			setter.SetField(fieldName, value)
-			return nil
-		}
-		return fmt.Errorf("object does not support field assignment")
-	}
-
-	return currentVal, assignFunc, nil
+	return nil, nil, fmt.Errorf("field '%s' not found in class '%s'", fieldName, obj.ClassName())
 }
 
 // evaluateRecordMemberTarget resolves a record field and its storage setter.
@@ -692,18 +609,7 @@ func (e *Evaluator) builtinSetLength(args []ast.Expression, ctx *ExecutionContex
 			return e.newError(nil, "SetLength() can only be used with dynamic arrays, not static arrays")
 		}
 
-		currentLength := len(arrayVal.Elements)
-
-		if newLength != currentLength {
-			if newLength < currentLength {
-				// Truncate the slice
-				arrayVal.Elements = arrayVal.Elements[:newLength]
-			} else {
-				// Extend the slice with nil values
-				additional := make([]runtime.Value, newLength-currentLength)
-				arrayVal.Elements = append(arrayVal.Elements, additional...)
-			}
-		}
+		e.resizeArray(arrayVal, newLength, ctx, false)
 
 		return &runtime.NilValue{}
 	}
@@ -845,12 +751,8 @@ func (e *Evaluator) builtinDeleteString(args []ast.Expression, ctx *ExecutionCon
 		return e.newError(nil, "Delete() expects Integer as third argument (count), got %s", countVal.Type())
 	}
 
-	pos := int(posInt.Value)
-	count := int(countInt.Value)
-	str := strVal.Value
-
 	// Use rune-based deletion to handle UTF-8 correctly
-	newStr := runeDelete(str, pos, count)
+	newStr := runeDelete(strVal.Value, posInt.Value, countInt.Value)
 
 	// Update the string variable with the new value
 	newValue := &runtime.StringValue{Value: newStr}
@@ -866,23 +768,21 @@ func (e *Evaluator) builtinDeleteString(args []ast.Expression, ctx *ExecutionCon
 // ============================================================================
 
 // runeDelete deletes count characters from string s starting at position pos (1-based).
-func runeDelete(s string, pos, count int) string {
+// The count is clamped before adding, so it cannot overflow the end position.
+func runeDelete(s string, pos, count int64) string {
 	if pos < 1 || count <= 0 {
 		return s
 	}
 
 	runes := []rune(s)
-	length := len(runes)
+	length := int64(len(runes))
 
 	startPos := pos - 1 // Convert to 0-based
 	if startPos >= length {
 		return s
 	}
 
-	endPos := startPos + count
-	if endPos > length {
-		endPos = length
-	}
+	endPos := startPos + min(count, length-startPos)
 
 	// Concatenate the part before deletion and the part after
 	return string(runes[:startPos]) + string(runes[endPos:])
@@ -977,6 +877,12 @@ func (e *Evaluator) builtinSwap(args []ast.Expression, ctx *ExecutionContext) Va
 		actualVal2 = deref
 	}
 
+	// The first store can release the last slot holding the first value.
+	// Protect it until the second store has taken ownership.
+	if mgr := ctx.RefCountManager(); mgr != nil && runtime.HasManagedStorage(actualVal1) {
+		mgr.IncrementRef(actualVal1)
+		defer mgr.DecrementRef(actualVal1)
+	}
 	// Swap the values using the assignment closures
 	if err := assign1(actualVal2); err != nil {
 		return e.newError(nil, "Swap() failed to update first variable: %s", err.Error())
@@ -1009,7 +915,8 @@ func (e *Evaluator) builtinVarClear(node ast.Node, args []ast.Expression, ctx *E
 	if err != nil {
 		return e.newError(args[0], "VarClear() argument must be a variable: %s", err.Error())
 	}
-	if err := assign(&runtime.UnassignedValue{}); err != nil {
+	// Preserve Variant storage so later assignments still box their values.
+	if err := assign(runtime.BoxVariant(nil)); err != nil {
 		return e.newError(args[0], "VarClear() failed to clear the variable: %s", err.Error())
 	}
 
@@ -1069,7 +976,7 @@ func (e *Evaluator) builtinIncludeExclude(op string, args []ast.Expression, ctx 
 	if isError(elemVal) {
 		return elemVal
 	}
-	ordinal, oerr := runtime.GetOrdinalValue(elemVal)
+	ordinal, oerr := runtime.GetOrdinalValue64(elemVal)
 	if oerr != nil {
 		return e.newError(nil, "%s() requires an ordinal element: %s", canonical, oerr.Error())
 	}

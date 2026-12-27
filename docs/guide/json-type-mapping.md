@@ -171,6 +171,11 @@ node, replacing a member, or extending an array. A rejected insertion preserves
 both its source and destination. Multiargument `Add` and `AddFrom` retain any
 successful earlier transfers; self-`AddFrom` leaves the array unchanged.
 
+Writing beyond the end of a JSON array fills the gap with nulls. A single
+assignment can grow the array by up to 1,048,576 slots. Larger jumps raise
+an error before moving a node or changing the array. This also applies
+when the index comes from a flag enumeration.
+
 Deleting an invalid array index raises a catchable bounds exception and preserves
 the array. Deleting an absent object member remains harmless. Writing members or
 indices on primitive-backed JSONVariants raises the connector's `Immediate` or

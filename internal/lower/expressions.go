@@ -235,6 +235,9 @@ func (b *body) binaryOperands(e *ast.BinaryExpression, x *ir.Value, name string)
 	if b.definition(x.Type).Kind == ir.SetType {
 		return b.operation(e, op, x, b.assignedValue(e.Right, x.Type))
 	}
+	if b.definition(x.Type).Kind == ir.ArrayType {
+		x = b.savedOperand(x, e.Right)
+	}
 	return b.operation(e, op, x, b.expr(e.Right))
 }
 

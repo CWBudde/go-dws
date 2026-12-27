@@ -450,7 +450,7 @@ func (b *body) helperExpression(site ast.Expression, p *property, x *ir.Value, a
 	if !write {
 		return b.readProperty(site, x, p, nil)
 	}
-	actual := b.indexArguments(p, x, nil)
+	actual := b.indexArguments(p, x, nil, args[0])
 	value := b.assignedValue(args[0], p.typ)
 	return b.invoke(site, b.accessor(p, true), append(actual, value))
 }
@@ -500,7 +500,7 @@ func (b *body) helperInvoke(site ast.Expression, d *ast.FunctionDecl, x *ir.Valu
 		}
 		x, args = b.expr(args[0]), args[1:]
 	}
-	actual := []*ir.Value{b.convert(site, x, fn.Params[0].Type)}
+	actual := []*ir.Value{b.savedOperand(b.convert(site, x, fn.Params[0].Type), args...)}
 	actual = append(actual, b.arguments(site, d, fn.Params[1:], args)...)
 	if b.err != nil {
 		return &ir.Value{}

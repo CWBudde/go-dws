@@ -69,6 +69,41 @@ v := i;  // Automatic boxing: i is wrapped in VariantValue
 - `Value`: The actual runtime value (IntegerValue, FloatValue, etc.)
 - `ActualType`: The semantic type information
 
+### Holding an interface in a Variant
+
+An interface stays alive while a Variant holds it. Copying that Variant
+creates another owner. Clearing a copy, overwriting it or leaving its
+scope releases its reference, including when a routine raises.
+
+```pascal
+type TBox = class(IInterface)
+  destructor Destroy; override;
+  begin
+    PrintLn('drop')
+  end;
+end;
+
+var source: IInterface := new TBox;
+var first: Variant := source;
+var second := first;
+source := nil;
+VarClear(first);
+PrintLn('held');
+VarClear(second);   // prints drop
+PrintLn('done');
+```
+
+Assigning a Variant back to an interface checks that the object implements
+it. An incompatible object raises a catchable exception and leaves the
+previous destination intact. An empty Variant, `Unassigned`, `Null` or
+boxed `nil` clears the interface. The destination keeps its declared type.
+
+Records and fixed arrays inside a Variant have value semantics. After
+copying one, changing an element in the source leaves the copy alone.
+Dynamic arrays keep sharing their elements. A `var` argument refers to
+the original variable, field or element, so `VarClear` there affects the
+caller. See [interface lifetime](interfaces-guide.md#interface-variables-and-lifetime).
+
 ### Unboxing via Conversion Functions
 
 To extract a typed value from a Variant, use conversion functions:
@@ -77,11 +112,13 @@ To extract a typed value from a Variant, use conversion functions:
 var v: Variant := 42;
 var i: Integer;
 
-// Explicit conversion required
+// Request an explicit numeric conversion
 i := VarToInt(v);
 ```
 
-**Note**: Direct assignment from Variant to typed variables (`i := v`) is not supported. Always use conversion functions (VarToInt, VarToFloat, VarToStr).
+Use `VarToInt`, `VarToFloat` and `VarToStr` to make the destination type
+explicit. An implicit conversion operator declared by a script takes
+precedence over ordinary boxing.
 
 ## Type Conversion Rules
 
@@ -169,6 +206,19 @@ are predeclared, so a script never has to spell the numbers out.
 - 11 = varBoolean
 - 20 = varInt64 (what VarType reports for an Integer - DWScript integers are 64-bit)
 - 256 = varString
+
+## Array indexes
+
+The evaluator converts a Variant index before checking the array bounds.
+For example, `'0'` selects slot zero, `True` selects slot one and `0.6`
+rounds to one. The same conversion applies to reads, writes, `var`
+arguments and built-ins such as `Inc`, `VarClear` and `Swap`.
+
+A value outside the signed 64-bit Integer range raises a conversion
+exception. A valid Integer outside the array bounds raises a bounds
+exception. On a 32-bit host, `'4294967296'` cannot change slot zero.
+When passing an array element to a declared `var` parameter, a bad index
+stops evaluation before the next argument runs.
 
 ## Equality and array searches
 

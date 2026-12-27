@@ -2,6 +2,7 @@ package evaluator
 
 import (
 	"fmt"
+	"iter"
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
@@ -17,13 +18,18 @@ import (
 // Statements perform actions and control flow.
 
 // VisitProgram evaluates a program (the root node).
-func (e *Evaluator) VisitProgram(node *ast.Program, ctx *ExecutionContext) Value {
-	var result Value
+func (e *Evaluator) VisitProgram(node *ast.Program, ctx *ExecutionContext) (result Value) {
 	ctx.SetProgramImports(units.ProgramImports(node))
-	ctx.BeginProgramBindings(e.releaseValueForBinding)
+	ctx.TrackProgramScope(ctx.Env())
 	// Imported units can still use program objects in their finalizers.
 	if e.UnitRegistry() == nil || len(ctx.ProgramImports()) == 0 {
-		defer ctx.ReleaseProgramBindings()
+		defer func() {
+			if err := ctx.ReleaseProgramBindings(); err != nil {
+				result = e.newError(node, "%s", err)
+			} else if ctx.Exception() != nil {
+				result = e.uncaughtProgramException(node, ctx)
+			}
+		}()
 	}
 
 	if result = e.predeclareProgramClassTypes(node, ctx); isError(result) {
@@ -34,7 +40,9 @@ func (e *Evaluator) VisitProgram(node *ast.Program, ctx *ExecutionContext) Value
 		result = e.Eval(stmt, ctx)
 
 		if statementStopped(result, ctx) {
-			if isError(result) {
+			// A pending exception holds the original failure. An error value
+			// returned with it only says which operation was abandoned.
+			if isError(result) && ctx.Exception() == nil {
 				return result
 			}
 			if ctx.ControlFlow().IsExit() {
@@ -44,54 +52,24 @@ func (e *Evaluator) VisitProgram(node *ast.Program, ctx *ExecutionContext) Value
 		}
 	}
 
-	// Convert uncaught exceptions to errors
 	if ctx.Exception() != nil {
-		if exc, ok := ctx.Exception().(*runtime.ExceptionValue); ok && exc != nil {
-			message := exc.Message
-			if message == "" {
-				message = exc.Inspect()
-			}
-			// Match DWScript's unhandled-exception report: explicit raises are
-			// prefixed "User defined exception:", the raise position is
-			// appended, and each call site is listed labeled by its containing
-			// routine (see StackTrace.DWScriptString).
-			if exc.UserRaised {
-				message = "User defined exception: " + message
-			}
-			if exc.Position != nil && exc.Position.IsValid() && !strings.Contains(message, "[line:") {
-				message = fmt.Sprintf("%s [line: %d, column: %d]", message, exc.Position.Line, exc.Position.Column)
-			}
-			if exc.ReRaisePos != nil && exc.ReRaisePos.IsValid() {
-				message = fmt.Sprintf("%s [line: %d, column: %d]", message, exc.ReRaisePos.Line, exc.ReRaisePos.Column)
-			}
-			if trace := exc.CallStack.DWScriptString(); trace != "" {
-				message += "\n" + trace
-			}
-			message = formatDWScriptExceptionMessage(message)
-			return &runtime.ErrorValue{Message: message}
-		}
-		type ExceptionInspector interface {
-			Inspect() string
-		}
-		if exc, ok := ctx.Exception().(ExceptionInspector); ok && exc != nil {
-			return e.newError(node, "uncaught exception: %s", exc.Inspect())
-		}
-		return e.newError(node, "uncaught exception: %v", ctx.Exception())
+		return e.uncaughtProgramException(node, ctx)
 	}
-
 	return result
 }
 
-func formatDWScriptExceptionMessage(message string) string {
-	message = strings.TrimSpace(message)
-	switch {
-	case strings.HasPrefix(message, "cannot cast interface of "):
-		return "Cannot cast interface of " + strings.TrimPrefix(message, "cannot cast interface of ")
-	case strings.HasPrefix(message, "class \"") && strings.Contains(message, "\" does not implement interface "):
-		return "Class " + strings.TrimPrefix(message, "class ")
-	default:
-		return message
+// uncaughtProgramException formats the final exception at the program boundary.
+func (e *Evaluator) uncaughtProgramException(node *ast.Program, ctx *ExecutionContext) Value {
+	if exc, ok := ctx.Exception().(*runtime.ExceptionValue); ok && exc != nil {
+		return &runtime.ErrorValue{Message: exc.UnhandledMessage()}
 	}
+	type ExceptionInspector interface {
+		Inspect() string
+	}
+	if exc, ok := ctx.Exception().(ExceptionInspector); ok && exc != nil {
+		return e.newError(node, "uncaught exception: %s", exc.Inspect())
+	}
+	return e.newError(node, "uncaught exception: %v", ctx.Exception())
 }
 
 func (e *Evaluator) predeclareProgramClassTypes(node *ast.Program, ctx *ExecutionContext) Value {
@@ -260,6 +238,12 @@ func (e *Evaluator) VisitVarDeclStatement(node *ast.VarDeclStatement, ctx *Execu
 	if node.Value != nil {
 		if node.Type != nil {
 			if resolvedType, err := e.ResolveTypeFromAnnotation(node.Type, ctx); err == nil && resolvedType != nil {
+				value = e.localCallback(node.Value, resolvedType, ctx)
+				if brackets, ok := node.Value.(*ast.SetLiteral); ok {
+					if arrayType, ok := types.GetUnderlyingType(resolvedType).(*types.ArrayType); ok {
+						value = e.evalArrayFromBrackets(brackets, arrayType, ctx)
+					}
+				}
 				if resolvedType.TypeKind() == "FUNCTION_POINTER" || resolvedType.TypeKind() == "METHOD_POINTER" {
 					if memberAccess, ok := node.Value.(*ast.MemberAccessExpression); ok && e.resolvedSemanticType(memberAccess) == nil {
 						value = e.buildMethodPointerFromMemberAccess(memberAccess, ctx)
@@ -337,17 +321,11 @@ func (e *Evaluator) VisitVarDeclStatement(node *ast.VarDeclStatement, ctx *Execu
 				if converted, ok := e.TryImplicitConversionFromAnnotation(value, node.Type, ctx); ok {
 					value = converted
 				}
+				if ctx.Exception() != nil {
+					return e.nilValue()
+				}
 			}
 
-			if ident.Equal(typeName, "Variant") {
-				value = runtime.BoxVariant(value)
-			}
-		}
-	} else {
-		// No initializer - create zero value based on type
-		value = e.createZeroValue(node.Type, node, ctx)
-		if isError(value) {
-			return value
 		}
 	}
 
@@ -360,47 +338,19 @@ func (e *Evaluator) VisitVarDeclStatement(node *ast.VarDeclStatement, ctx *Execu
 			// Indexed records are values too. Dynamic arrays retain their
 			// reference semantics through cloneIfCopyable.
 			nameValue = cloneIfCopyable(value)
-
-			if node.Type != nil {
-				nameValue = e.wrapDeclaredInterfaceValue(nameValue, node, ctx)
-				if isError(nameValue) {
-					return nameValue
-				}
-			}
 		} else {
 			nameValue = e.createZeroValue(node.Type, node, ctx)
-			if isError(nameValue) {
+			if statementStopped(nameValue, ctx) {
 				return nameValue
 			}
 		}
 
-		nameValue = e.retainValueForBinding(nameValue, ctx)
 		ctx.DefineVariable(name.Value, nameValue)
+		e.bindDeclaredClass(name.Value, node.Type, ctx)
 		lastValue = nameValue
 	}
 
 	return lastValue
-}
-
-// wrapDeclaredInterfaceValue preserves interface representation for initializers,
-// including aliases and nil, using the resolved declaration rather than its spelling.
-func (e *Evaluator) wrapDeclaredInterfaceValue(value Value, node *ast.VarDeclStatement, ctx *ExecutionContext) Value {
-	resolved, err := e.ResolveTypeFromAnnotation(node.Type, ctx)
-	if err != nil {
-		return value
-	}
-	ifaceType, ok := types.GetUnderlyingType(resolved).(*types.InterfaceType)
-	if !ok || runtime.KindOf(value) == runtime.KindInterface {
-		return value
-	}
-	if runtime.KindOf(value) == runtime.KindNil {
-		return e.createZeroValueForResolvedType(ifaceType, ctx)
-	}
-	wrapped, err := e.wrapInInterface(value, ifaceType.Name, node)
-	if err != nil {
-		return e.newError(node, "%v", err)
-	}
-	return wrapped
 }
 
 // VisitConstDecl evaluates a constant declaration.
@@ -435,8 +385,7 @@ func (e *Evaluator) VisitConstDecl(node *ast.ConstDecl, ctx *ExecutionContext) V
 		return value
 	}
 
-	value = e.retainValueForBinding(value, ctx)
-	ctx.Env().Define(node.Name.Value, value)
+	ctx.DefineVariable(node.Name.Value, value)
 	return value
 }
 
@@ -460,7 +409,7 @@ func (e *Evaluator) VisitAssignmentStatement(node *ast.AssignmentStatement, ctx 
 			return result
 		}
 
-		value := e.Eval(node.Value, ctx)
+		value := e.evalCompositeRHS(node, ctx)
 		if isError(value) {
 			return value
 		}
@@ -469,7 +418,8 @@ func (e *Evaluator) VisitAssignmentStatement(node *ast.AssignmentStatement, ctx 
 			return &runtime.NilValue{}
 		}
 
-		return e.evalMemberAssignmentDirect(target, value, node, ctx)
+		// Evaluating the receiver may clear the right-hand side's last owner.
+		return e.evalMemberAssignmentDirect(target, captureOperand(value, true, ctx), node, ctx)
 
 	case *ast.IndexExpression:
 		if isCompound {
@@ -482,7 +432,7 @@ func (e *Evaluator) VisitAssignmentStatement(node *ast.AssignmentStatement, ctx 
 			return captureErr
 		}
 
-		value := e.Eval(node.Value, ctx)
+		value := e.evalCompositeRHS(node, ctx)
 		if isError(value) {
 			return value
 		}
@@ -494,11 +444,18 @@ func (e *Evaluator) VisitAssignmentStatement(node *ast.AssignmentStatement, ctx 
 		if write != nil {
 			return write(value)
 		}
-		return e.evalIndexAssignmentDirect(target, value, node, ctx)
+		return e.evalIndexAssignmentDirect(target, captureOperand(value, true, ctx), node, ctx)
 
 	default:
 		return e.newError(node, "invalid assignment target type: %T", target)
 	}
+}
+
+func (e *Evaluator) evalCompositeRHS(node *ast.AssignmentStatement, ctx *ExecutionContext) Value {
+	if id, ok := node.Value.(*ast.Identifier); ok && e.resolvedSemanticType(id) == nil {
+		return e.evalTypedValue(id, e.storedTargetType(node.Target, ctx), ctx)
+	}
+	return e.Eval(node.Value, ctx)
 }
 
 func (e *Evaluator) assignVariable(slot variableSlot, node *ast.AssignmentStatement, isCompound bool, ctx *ExecutionContext) Value {
@@ -568,21 +525,34 @@ func (e *Evaluator) assignSetLiteral(slot variableSlot, node *ast.AssignmentStat
 	return e.evalSimpleAssignmentDirect(slot, value, node, ctx)
 }
 
-func (e *Evaluator) assignVariableValue(slot variableSlot, node *ast.AssignmentStatement, ctx *ExecutionContext) Value {
-	target := slot.id
-	var value Value
-	if memberAccess, ok := node.Value.(*ast.MemberAccessExpression); ok && e.resolvedSemanticType(memberAccess) == nil {
-		expectedTypeKind := e.expectedTypeKindForIdentifier(target, ctx)
-		if expectedTypeKind == "FUNCTION_POINTER" || expectedTypeKind == "METHOD_POINTER" {
-			value = e.buildMethodPointerFromMemberAccess(memberAccess, ctx)
-			if isError(value) {
-				return value
+// An assignment can give brackets or an uncalled routine its destination type
+// even when semantic information is unavailable.
+func (e *Evaluator) evalVariableRHS(slot variableSlot, expr ast.Expression, ctx *ExecutionContext) Value {
+	switch rhs := expr.(type) {
+	case *ast.Identifier:
+		if callback := e.localCallbackForSlot(slot, rhs, ctx); callback != nil {
+			return callback
+		}
+	case *ast.SetLiteral:
+		if arrayType := e.getArrayTypeFromTarget(slot, ctx); arrayType != nil {
+			return e.evalArrayFromBrackets(rhs, arrayType, ctx)
+		}
+	case *ast.MemberAccessExpression:
+		if e.resolvedSemanticType(rhs) == nil {
+			switch e.expectedTypeKindForIdentifier(slot.id, ctx) {
+			case "FUNCTION_POINTER", "METHOD_POINTER":
+				if pointer := e.buildMethodPointerFromMemberAccess(rhs, ctx); pointer != nil {
+					return pointer
+				}
 			}
 		}
 	}
-	if value == nil {
-		value = e.Eval(node.Value, ctx)
-	}
+	return e.Eval(expr, ctx)
+}
+
+func (e *Evaluator) assignVariableValue(slot variableSlot, node *ast.AssignmentStatement, ctx *ExecutionContext) Value {
+	target := slot.id
+	value := e.evalVariableRHS(slot, node.Value, ctx)
 	if isError(value) {
 		return value
 	}
@@ -620,7 +590,6 @@ func (e *Evaluator) VisitBlockStatement(node *ast.BlockStatement, ctx *Execution
 	} else if node.HasLocalBindings {
 		ctx.PushEnv()
 		defer ctx.PopEnv()
-		defer e.cleanupInterfaceReferences(ctx.Env())
 	}
 
 	var result Value
@@ -639,10 +608,17 @@ func (e *Evaluator) VisitBlockStatement(node *ast.BlockStatement, ctx *Execution
 	return result
 }
 
+// A condition is consumed before entering the body. In particular a loop
+// must not keep an interface result from every iteration alive until it exits.
+func (e *Evaluator) evalCondition(condition ast.Expression, ctx *ExecutionContext) Value {
+	defer ctx.ReleaseTemporaries(ctx.TemporaryMark())
+	return e.Eval(condition, ctx)
+}
+
 // VisitIfStatement evaluates an if statement (if-then-else).
 func (e *Evaluator) VisitIfStatement(node *ast.IfStatement, ctx *ExecutionContext) Value {
 	// Evaluate the condition
-	condition := e.Eval(node.Condition, ctx)
+	condition := e.evalCondition(node.Condition, ctx)
 	if statementStopped(condition, ctx) {
 		return condition
 	}
@@ -664,7 +640,7 @@ func (e *Evaluator) VisitWhileStatement(node *ast.WhileStatement, ctx *Execution
 
 	for {
 		// Evaluate the condition
-		condition := e.Eval(node.Condition, ctx)
+		condition := e.evalCondition(node.Condition, ctx)
 		if statementStopped(condition, ctx) {
 			return condition
 		}
@@ -696,7 +672,7 @@ func (e *Evaluator) VisitRepeatStatement(node *ast.RepeatStatement, ctx *Executi
 		}
 
 		// Evaluate the condition
-		condition := e.Eval(node.Condition, ctx)
+		condition := e.evalCondition(node.Condition, ctx)
 		if statementStopped(condition, ctx) {
 			return condition
 		}
@@ -731,82 +707,77 @@ func (e *Evaluator) VisitForStatement(node *ast.ForStatement, ctx *ExecutionCont
 		return endVal
 	}
 
-	startOrdinal, err := runtime.GetOrdinalValue(startVal)
+	startOrdinal, err := runtime.GetOrdinalValue64(startVal)
 	if err != nil {
 		return e.newError(node.Start, "for loop start value must be ordinal, got %s", startVal.Type())
 	}
 
-	endOrdinal, err := runtime.GetOrdinalValue(endVal)
+	endOrdinal, err := runtime.GetOrdinalValue64(endVal)
 	if err != nil {
 		return e.newError(node.EndValue, "for loop end value must be ordinal, got %s", endVal.Type())
 	}
 
-	stepOrdinal := 1
-	if node.Step != nil {
-		stepVal := e.Eval(node.Step, ctx)
-		if statementStopped(stepVal, ctx) {
-			return stepVal
-		}
+	step, stopped := e.loopStep(node.Step, node.Token.Pos, "for", ctx)
+	if step == 0 {
+		return stopped
+	}
 
-		stepOrdinal, err = runtime.GetOrdinalValue(stepVal)
+	for current := range loopOrdinals(startOrdinal, endOrdinal, step, node.Direction) {
+		currentVal, err := runtime.RebuildOrdinalValue(startVal, current, e.lookupEnumType)
 		if err != nil {
-			return e.newError(node.Step, "for loop step value must be ordinal, got %s", stepVal.Type())
+			return e.newError(node, "%s", err.Error())
 		}
+		ctx.Env().Define(loopVarName, currentVal)
 
-		if stepOrdinal <= 0 {
-			pos := node.Token.Pos
-			message := fmt.Sprintf("FOR loop STEP should be strictly positive: %d [line: %d, column: %d]",
-				stepOrdinal, pos.Line, pos.Column)
-			ctx.SetException(e.createException("Exception", message, &pos, ctx))
-			return &runtime.NilValue{}
+		result = e.Eval(node.Body, ctx)
+		if loopStopped(result, ctx) {
+			break
 		}
 	}
-
-	if node.Direction == ast.ForTo {
-		for current := startOrdinal; current <= endOrdinal; {
-			currentVal, err := runtime.RebuildOrdinalValue(startVal, current, e.lookupEnumType)
-			if err != nil {
-				return e.newError(node, "%s", err.Error())
-			}
-			ctx.Env().Define(loopVarName, currentVal)
-
-			result = e.Eval(node.Body, ctx)
-			if loopStopped(result, ctx) {
-				break
-			}
-			if current > endOrdinal-stepOrdinal {
-				break
-			}
-			current += stepOrdinal
-		}
-	} else {
-		for current := startOrdinal; current >= endOrdinal; {
-			currentVal, err := runtime.RebuildOrdinalValue(startVal, current, e.lookupEnumType)
-			if err != nil {
-				return e.newError(node, "%s", err.Error())
-			}
-			ctx.Env().Define(loopVarName, currentVal)
-
-			result = e.Eval(node.Body, ctx)
-			if loopStopped(result, ctx) {
-				break
-			}
-			if current < endOrdinal+stepOrdinal {
-				break
-			}
-			current -= stepOrdinal
-		}
-	}
-
 	return result
 }
 
-// loopVarRef finds the storage behind a loop variable that is a record field or
-// a var parameter, so that iteration writes through instead of rebinding it.
-func loopVarRef(name string, ctx *ExecutionContext) (ReferenceAccessor, bool) {
-	current, _ := ctx.Env().Get(name)
-	ref, ok := current.(ReferenceAccessor)
-	return ref, ok
+// loopStep returns a positive step, or zero and the result to propagate if evaluation stopped.
+func (e *Evaluator) loopStep(expr ast.Expression, pos token.Position, kind string, ctx *ExecutionContext) (int64, Value) {
+	if expr == nil {
+		return 1, nil
+	}
+	value := e.Eval(expr, ctx)
+	if statementStopped(value, ctx) {
+		return 0, value
+	}
+	step, err := runtime.GetOrdinalValue64(value)
+	if err != nil {
+		return 0, e.newError(expr, "%s loop step value must be ordinal, got %s", kind, value.Type())
+	}
+	if step <= 0 {
+		message := fmt.Sprintf("FOR loop STEP should be strictly positive: %d [line: %d, column: %d]",
+			step, pos.Line, pos.Column)
+		ctx.SetException(e.createException("Exception", message, &pos, ctx))
+		return 0, &runtime.NilValue{}
+	}
+	return step, nil
+}
+
+// loopOrdinals walks an inclusive range with a positive step. Once the bounds
+// are ordered, unsigned subtraction gives the exact remaining distance even
+// from Low(Integer) to High(Integer). Advance only when the next value fits.
+func loopOrdinals(start, end, step int64, direction ast.ForDirection) iter.Seq[int64] {
+	return func(yield func(int64) bool) {
+		if direction == ast.ForTo {
+			for current := start; current <= end; current += step {
+				if !yield(current) || uint64(end)-uint64(current) < uint64(step) {
+					return
+				}
+			}
+		} else {
+			for current := start; current >= end; current -= step {
+				if !yield(current) || uint64(current)-uint64(end) < uint64(step) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // VisitForInStatement evaluates a for-in loop statement.
@@ -819,35 +790,27 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 	if statementStopped(collectionVal, ctx) {
 		return collectionVal
 	}
-
-	loopVarName := node.Variable.Value
-	stepOrdinal := 1
-	if node.Step != nil {
-		stepVal := e.Eval(node.Step, ctx)
-		if statementStopped(stepVal, ctx) {
-			return stepVal
-		}
-		var err error
-		stepOrdinal, err = runtime.GetOrdinalValue(stepVal)
-		if err != nil {
-			return e.newError(node.Step, "for-in loop step value must be ordinal, got %s", stepVal.Type())
-		}
-		if stepOrdinal <= 0 {
-			pos := node.Token.Pos
-			message := fmt.Sprintf("FOR loop STEP should be strictly positive: %d [line: %d, column: %d]",
-				stepOrdinal, pos.Line, pos.Column)
-			ctx.SetException(e.createException("Exception", message, &pos, ctx))
-			return &runtime.NilValue{}
-		}
+	// The collection expression is evaluated once. Its storage survives a
+	// rebind in the step or body, while in-place mutations stay visible.
+	if array, ok := collectionVal.(*runtime.ArrayValue); ok {
+		e.retainValueForBinding(array, ctx)
+		defer e.releaseValueForBinding(array)
 	}
 
-	stringAsOrdinal := false
+	loopVarName := node.Variable.Value
+	step, stopped := e.loopStep(node.Step, node.Token.Pos, "for-in", ctx)
+	if step == 0 {
+		return stopped
+	}
+
+	var current Value
+	var assign AssignFunc
 	if !node.InlineVar {
-		if current, ok := ctx.Env().Get(loopVarName); ok {
-			if wrapper, ok := current.(runtime.VariantWrapper); ok {
-				current = wrapper.UnwrapVariant()
-			}
-			_, stringAsOrdinal = current.(*runtime.IntegerValue)
+		// An existing variable keeps the last value after the loop. Use its
+		// actual setter so a var parameter still writes through to its owner.
+		// Missing identifiers get a loop-local binding below.
+		if value, set, err := e.evaluateLValueIdentifier(node.Variable, ctx); err == nil {
+			current, assign = value, set
 		}
 	}
 
@@ -855,15 +818,20 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 	defer ctx.PopEnv()
 
 	runBody := func(loopValue Value) bool {
-		if node.InlineVar {
-			ctx.Env().Define(loopVarName, loopValue)
-		} else if ref, ok := loopVarRef(loopVarName, ctx); ok {
-			if err := ref.Assign(loopValue); err != nil {
-				result = e.newError(node.Variable, "%s", err.Error())
-				return true
-			}
-		} else if err := ctx.Env().Set(loopVarName, loopValue); err != nil {
-			ctx.Env().Define(loopVarName, loopValue)
+		// Uninitialized slots still have the array's declared element type.
+		if col, ok := collectionVal.(*runtime.ArrayValue); ok && loopValue == nil && col.ArrayType != nil {
+			loopValue = e.getZeroValueForType(col.ArrayType.ElementType, ctx)
+		}
+		if assign == nil {
+			// All iterations update the same slot. A closure can keep it
+			// alive beyond the loop and must see its most recent value.
+			ctx.DefineVariable(loopVarName, loopValue)
+		} else if err := assign(loopValue); err != nil {
+			result = e.newError(node.Variable, "%s", err)
+			return true
+		}
+		if ctx.Exception() != nil {
+			return true
 		}
 
 		result = e.Eval(node.Body, ctx)
@@ -872,8 +840,9 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 
 	switch col := collectionVal.(type) {
 	case *runtime.ArrayValue:
-		// Iterate over array elements
-		for idx := 0; idx < len(col.Elements); idx += stepOrdinal {
+		// Recheck the length after each body. A valid index plus any positive
+		// Integer step fits in uint64, even if it exceeds the host int range.
+		for idx := uint64(0); idx < uint64(len(col.Elements)); idx += uint64(step) {
 			if runBody(runtime.CopyValue(col.Elements[idx])) {
 				break
 			}
@@ -886,13 +855,13 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 
 		elementType := col.SetType.ElementType
 
-		if enumType, ok := elementType.(*types.EnumType); ok {
-			stepIndex := 0
+		if enumType, ok := types.GetUnderlyingType(elementType).(*types.EnumType); ok {
+			var stepIndex int64
 			for _, name := range enumType.OrderedNames {
 				ordinal := enumType.Values[name]
 				// Check if this enum value is in the set
 				if col.HasElement(ordinal) {
-					if stepIndex%stepOrdinal != 0 {
+					if stepIndex%step != 0 {
 						stepIndex++
 						continue
 					}
@@ -917,9 +886,17 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 		}
 
 	case *runtime.StringValue:
-		// Iterate over string characters as single-character strings
+		// Inspect the caller's slot before choosing characters or ordinals.
+		if ref, ok := current.(ReferenceAccessor); ok {
+			value, err := ref.Dereference()
+			if err != nil {
+				return e.newError(node.Variable, "%s", err)
+			}
+			current = value
+		}
+		_, stringAsOrdinal := unwrapVariant(current).(*runtime.IntegerValue)
 		runes := []rune(col.Value)
-		for idx := 0; idx < len(runes); idx += stepOrdinal {
+		for idx := uint64(0); idx < uint64(len(runes)); idx += uint64(step) {
 			var loopValue Value
 			if stringAsOrdinal {
 				loopValue = &runtime.IntegerValue{Value: int64(runes[idx])}
@@ -939,7 +916,8 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 			return e.newError(node, "for-in loop: can only iterate over enum types, got %s", col.TypeName)
 		}
 
-		for ordinal := enumType.MinOrdinal(); ordinal <= enumType.MaxOrdinal(); ordinal += stepOrdinal {
+		low, high := enumType.MinOrdinal(), enumType.MaxOrdinal()
+		for ordinal := range loopOrdinals(low, high, step, ast.ForTo) {
 			enumVal := runtime.NewEnumValue(enumType.Name, enumType, ordinal)
 
 			if runBody(enumVal) {
@@ -1033,15 +1011,14 @@ func (e *Evaluator) VisitTryStatement(node *ast.TryStatement, ctx *ExecutionCont
 				defer restore()
 			}
 
-			// Clear exception so finally block can execute
-			ctx.SetException(nil)
+			resume := ctx.SuspendException()
 
+			ctx.PushEnv()
 			e.evalTryPart(node.FinallyClause.Block, ctx)
+			ctx.PopEnv()
 
 			// A cleanup failure takes precedence over the pending exception or exit.
-			if ctx.Exception() == nil {
-				ctx.SetException(savedExc)
-			}
+			resume()
 			if ctx.Exception() == nil && !ctx.ControlFlow().IsActive() {
 				ctx.ControlFlow().Restore(savedFlow)
 			}
@@ -1110,8 +1087,8 @@ func (e *Evaluator) evalExceptClause(clause *ast.ExceptClause, ctx *ExecutionCon
 		stmt = clause.ElseBlock
 	}
 
+	defer ctx.HandleException()()
 	ctx.PushEnv()
-	defer ctx.PopEnv()
 	instance := e.getExceptionInstance(exc)
 	if ev, ok := exc.(*runtime.ExceptionValue); ok {
 		if obj, ok := instance.(*runtime.ObjectInstance); ok {
@@ -1119,18 +1096,16 @@ func (e *Evaluator) evalExceptClause(clause *ast.ExceptClause, ctx *ExecutionCon
 		}
 	}
 	if variable != nil && instance != nil {
-		ctx.Env().Define(variable.Value, instance)
+		ctx.DefineVariable(variable.Value, instance)
 	}
 
 	// Both typed and fallback handlers expose the caught object and support
 	// bare raise. Restore the enclosing handler without clearing a new failure.
-	savedHandler := ctx.HandlerException()
 	restore := bindExceptObject(ctx.Env(), instance)
 	defer restore()
-	ctx.SetHandlerException(exc)
-	ctx.SetException(nil)
+	// Handler locals can consult ExceptObject from their destructors.
+	defer ctx.PopEnv()
 	e.evalTryPart(stmt, ctx)
-	ctx.SetHandlerException(savedHandler)
 }
 
 // matchesExceptionType checks if an exception matches a handler's exception type.
@@ -1245,30 +1220,30 @@ func (e *Evaluator) evalExitValue(node ast.Node, expr ast.Expression, ctx *Execu
 	if value == nil {
 		return e.newError(node, "return expression evaluated to nil")
 	}
-	e.storeReturnValue(ctx, expr, value)
-	ctx.ControlFlow().SetExit()
+	e.storeReturnValue(ctx, value)
+	if ctx.Exception() == nil {
+		ctx.ControlFlow().SetExit()
+	}
 	return value
 }
 
 // Exit(value) and Return bind the same object slot as Result := value.
-func (e *Evaluator) storeReturnValue(ctx *ExecutionContext, source ast.Expression, value Value) {
+func (e *Evaluator) storeReturnValue(ctx *ExecutionContext, value Value) {
 	old, exists := ctx.Env().Get("Result")
 	if !exists {
 		return
 	}
-	if mgr := ctx.RefCountManager(); mgr != nil {
-		if obj, ok := value.(*runtime.ObjectInstance); ok {
-			mgr.IncrementRef(obj)
-		}
-		e.retainInterfaceSource(source, value, ctx)
-		switch prev := old.(type) {
-		case *runtime.ObjectInstance:
-			mgr.ReleaseObject(prev)
-		case *runtime.InterfaceInstance:
-			mgr.ReleaseInterface(prev)
-		}
+	// Use the declared Result slot for conversions such as a static array
+	// returned as a dynamic one. The caller adopts exactly this storage.
+	value = e.prepareValueForAssignment(old, value, ctx)
+	if ctx.Exception() != nil {
+		return
 	}
-	e.SetVar(ctx, "Result", value)
+	id := &ast.Identifier{Value: "Result"}
+	slot := variableSlot{env: ctx.Env(), id: id}
+	if _, err := replaceBinding(old, value, slot, ctx.RefCountManager()); err != nil {
+		ctx.SetException(e.createException("Exception", err.Error(), nil, ctx))
+	}
 }
 
 // VisitReturnStatement evaluates a return statement.
@@ -1278,8 +1253,10 @@ func (e *Evaluator) VisitReturnStatement(node *ast.ReturnStatement, ctx *Executi
 		return e.evalExitValue(node, node.ReturnValue, ctx)
 	}
 	value := &runtime.NilValue{}
-	e.storeReturnValue(ctx, nil, value)
-	ctx.ControlFlow().SetExit()
+	e.storeReturnValue(ctx, value)
+	if ctx.Exception() == nil {
+		ctx.ControlFlow().SetExit()
+	}
 	return value
 }
 
@@ -1303,7 +1280,8 @@ func (e *Evaluator) createZeroValue(typeExpr ast.TypeExpression, node ast.Node, 
 
 	resolved, err := e.ResolveTypeFromAnnotation(typeExpr, ctx)
 	if err != nil {
-		if _, isRecord := typeExpr.(*ast.RecordTypeNode); isRecord {
+		switch typeExpr.(type) {
+		case *ast.RecordTypeNode, *ast.ArrayTypeNode, *ast.ArrayTypeAnnotation:
 			return e.newError(node, "%s", err)
 		}
 		return &runtime.NilValue{}
@@ -1347,26 +1325,14 @@ func (e *Evaluator) createZeroValueForResolvedType(resolved types.Type, ctx *Exe
 // For dynamic arrays, it creates an empty array.
 func (e *Evaluator) createArrayZeroValue(arrayType *types.ArrayType, ctx *ExecutionContext) Value {
 	initializer := func(elementType types.Type, index int) runtime.Value {
-		if nestedArrayType, ok := elementType.(*types.ArrayType); ok {
-			return e.createArrayZeroValue(nestedArrayType, ctx)
-		}
-		if recordType, ok := elementType.(*types.RecordType); ok {
-			return e.createRecordZeroValue(recordType, ctx)
+		// An indexed write must find the storage of a container element here.
+		// A zero created by a later read would be thrown away.
+		switch types.GetUnderlyingType(elementType).TypeKind() {
+		case "ARRAY", "ASSOCIATIVE_ARRAY", "RECORD", "INTERFACE", "VARIANT":
+			return e.getZeroValueForType(elementType, ctx)
 		}
 		// For basic types, return nil - runtime will use zero values
 		return nil
 	}
 	return runtime.NewArrayValue(arrayType, initializer)
-}
-
-// createRecordZeroValue creates a properly initialized record value.
-func (e *Evaluator) createRecordZeroValue(recordType *types.RecordType, ctx *ExecutionContext) Value {
-	metadata := e.typeSystem.LookupRecordMetadata(recordType.Name)
-
-	// Create field initializer for nested types
-	initializer := func(fieldName string, fieldType types.Type) runtime.Value {
-		return e.getZeroValueForType(fieldType, ctx)
-	}
-
-	return runtime.NewRecordValueWithInitializer(recordType, metadata, initializer)
 }

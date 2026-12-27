@@ -194,10 +194,32 @@ func (a *Analyzer) analyzeUnitPublicSection(
 				}
 			} else {
 				a.analyzeTopLevelStatement(stmt)
+				a.bindUnitStorage(stmt)
 			}
 		}
 	}
 	return nil
+}
+
+// bindUnitStorage names the declaring unit as soon as a public variable or
+// constant exists. Accessor expressions, default arguments and field
+// initializers in the same interface run later, in an importer's scope.
+func (a *Analyzer) bindUnitStorage(stmt ast.Statement) {
+	var names []*ast.Identifier
+	switch decl := stmt.(type) {
+	case *ast.VarDeclStatement:
+		names = decl.Names
+	case *ast.ConstDecl:
+		names = []*ast.Identifier{decl.Name}
+	}
+	for _, name := range names {
+		if name == nil {
+			continue
+		}
+		if symbol, found := a.symbols.symbols.Get(name.Value); found {
+			symbol.storageUnit = a.symbols.unitExport.name
+		}
+	}
 }
 
 func (a *Analyzer) publishUnitSymbols(unit *ast.UnitDeclaration, exports *SymbolTable, beforeTypes map[string]types.Type) {

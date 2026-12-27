@@ -56,7 +56,7 @@ type ObjectValue interface {
 // EnumAccessor provides access to enum ordinal values.
 type EnumAccessor interface {
 	Value
-	GetOrdinal() int
+	GetOrdinal() int64
 }
 
 // ExternalVarAccessor provides access to external variable names.
@@ -134,8 +134,8 @@ type RecordTypeMetaValue interface {
 // SetMethodDispatcher provides set mutation operations.
 type SetMethodDispatcher interface {
 	Value
-	AddElement(ordinal int)
-	RemoveElement(ordinal int)
+	AddElement(ordinal int64)
+	RemoveElement(ordinal int64)
 	GetSetElementTypeName() string
 }
 
@@ -143,10 +143,10 @@ type SetMethodDispatcher interface {
 type EnumTypeMetaDispatcher interface {
 	Value
 	IsEnumTypeMeta() bool
-	EnumLow() int
-	EnumHigh() int
+	EnumLow() int64
+	EnumHigh() int64
 	// EnumByName supports simple ('Red') and qualified ('TColor.Red') names.
-	EnumByName(name string) int
+	EnumByName(name string) int64
 	// GetEnumValue looks up an enum value by name and returns it as a runtime Value.
 	// Returns nil if the name is not found. Used for member access like TColor.Red.
 	GetEnumValue(name string) Value
@@ -389,19 +389,42 @@ func (e *Evaluator) SetVar(ctx *ExecutionContext, name string, value Value) bool
 
 // Eval evaluates an AST node using the visitor pattern.
 func (e *Evaluator) Eval(node ast.Node, ctx *ExecutionContext) Value {
-	// Only unwind nodes already evaluating when the write failed. Handlers,
-	// finally blocks and finalizers entered later must still be able to run.
-	if ctx == nil || ctx.OutputFailure() != nil {
+	if ctx == nil {
 		return e.evalNode(node, ctx)
 	}
+	// Unwind only evaluations already active when a failure occurred.
+	// Handlers and cleanup code can make further host calls.
+	previousException, previousWrite := ctx.Exception(), ctx.OutputFailure()
 	result := e.evalNode(node, ctx)
 	// A routine can return nil with a pending exception, and automatic
 	// destructors discard return values. Propagate the original error through
 	// those boundaries so callers stop before evaluating sibling expressions.
-	if failure := ctx.OutputFailure(); failure != nil && !failure.Handled {
+	if failure := ctx.OutputFailure(); previousWrite == nil && failure != nil && !failure.Handled {
 		return failure.ScriptError
 	}
+	// Expression consumers use ErrorValue to stop before evaluating siblings.
+	// Statements unwind via the original exception so handlers see the same
+	// object and the program reports its message and stack exactly once.
+	if failure := hostFailureSince(previousException, ctx); failure != nil {
+		switch node.(type) {
+		case ast.Expression:
+			return failure
+		case ast.Statement:
+			return e.nilValue()
+		}
+	}
 	return result
+}
+
+// hostFailureSince returns an error for an EHost exception that became pending
+// after previous was read, or nil. A failed host call leaves only a nil
+// placeholder or a default Result behind, which looks like a normal value.
+func hostFailureSince(previous any, ctx *ExecutionContext) Value {
+	exc, ok := ctx.Exception().(*runtime.ExceptionValue)
+	if !ok || exc == nil || exc == previous || exc.UserRaised || !ident.Equal(exc.Type(), "EHost") {
+		return nil
+	}
+	return &runtime.ErrorValue{Message: exc.Message}
 }
 
 //nolint:gocyclo // Existing AST dispatch, with one case per visitor.
@@ -427,6 +450,7 @@ func (e *Evaluator) evalNode(node ast.Node, ctx *ExecutionContext) Value {
 			previousStmt := ctx.CurrentStatement()
 			ctx.SetCurrentStatement(node)
 			defer ctx.SetCurrentStatement(previousStmt)
+			defer ctx.FinishStatement(ctx.TemporaryMark())
 		}
 	}
 
@@ -624,30 +648,4 @@ func (e *Evaluator) wrapObjectAsException(obj Value, pos *lexer.Position, ctx *E
 	}
 
 	return runtime.NewExceptionFromObject(objInst, message, pos, ctx.CallStack())
-}
-
-// cleanupInterfaceReferences releases all interface and object references when a scope ends.
-// Self-contained: no longer delegates to ExceptionManager.
-func (e *Evaluator) cleanupInterfaceReferences(env *runtime.Environment) {
-	if env == nil || e.engineState.RefCountManager == nil {
-		return
-	}
-
-	// Iterate through all variables in the environment
-	env.Range(func(name string, value Value) bool {
-		// Skip ReferenceValue entries (like function name aliases)
-		if _, isRef := value.(ReferenceAccessor); isRef {
-			return true // continue
-		}
-
-		// Skip "Result" variable during function cleanup.
-		// Result is the return value and will be managed by the caller.
-		// Releasing it here would cause premature destructor calls.
-		if ident.Equal(name, "Result") {
-			return true // continue (skip)
-		}
-
-		e.releaseValueForBinding(value)
-		return true // continue
-	})
 }

@@ -2,6 +2,7 @@ package evaluator
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
@@ -12,8 +13,11 @@ import (
 // Re-ranking by runtime argument types alone could prefer an inaccessible
 // overload. Match against the receiver's methods so overrides still dispatch.
 func (e *Evaluator) boundMethodOverloads(node ast.Node, methods []*runtime.MethodMetadata, ctx *ExecutionContext) []*runtime.MethodMetadata {
-	if len(methods) < 2 || e.SemanticInfo() == nil {
+	if len(methods) < 2 {
 		return methods
+	}
+	if e.SemanticInfo() == nil {
+		return e.visibleMethodSlots(methods, ctx)
 	}
 	if method := e.boundClassMethod(node, methods, ctx); method != nil {
 		return []*runtime.MethodMetadata{method}
@@ -30,7 +34,7 @@ func (e *Evaluator) boundMethodOverloads(node ast.Node, methods []*runtime.Metho
 		}
 	}
 	if name == nil {
-		return methods
+		return e.visibleMethodSlots(methods, ctx)
 	}
 	if selected, ok := e.SemanticInfo().GetResolvedType(name).(*types.FunctionType); ok && selected != nil {
 		for i, method := range methods {
@@ -39,7 +43,69 @@ func (e *Evaluator) boundMethodOverloads(node ast.Node, methods []*runtime.Metho
 			}
 		}
 	}
+	return e.visibleMethodSlots(methods, ctx)
+}
+
+// The list is derived-first. An override and its ancestor are one callable
+// slot. Ranking both independently makes a writable argument ambiguous before
+// dispatch. Distinct overloads, including value and var forms, stay visible.
+func (e *Evaluator) visibleMethodSlots(methods []*runtime.MethodMetadata, ctx *ExecutionContext) []*runtime.MethodMetadata {
+	copied := false
+	for i := 0; i+1 < len(methods); i++ {
+		child := methods[i]
+		if child == nil || (!child.IsOverride && !child.IsReintroduce) || child.IsConstructor {
+			continue
+		}
+		if !copied {
+			methods = slices.Clone(methods)
+			copied = true
+		}
+		remaining := slices.DeleteFunc(methods[i+1:], func(parent *runtime.MethodMetadata) bool {
+			return e.sameOverrideSignature(child, parent, ctx) &&
+				(parent.IsVirtual || parent.IsOverride || parent.IsAbstract || child.IsReintroduce)
+		})
+		methods = methods[:i+1+len(remaining)]
+	}
 	return methods
+}
+
+func (e *Evaluator) sameOverrideSignature(method, parent *runtime.MethodMetadata, ctx *ExecutionContext) bool {
+	if method == nil || parent == nil || method.IsClassMethod != parent.IsClassMethod ||
+		method.IsConstructor || parent.IsConstructor || method.ParamCount() != parent.ParamCount() {
+		return false
+	}
+	if method.Owner != nil && method.Owner == parent.Owner {
+		return false
+	}
+	childSig := e.callableFunctionType(method, ctx)
+	parentSig := e.callableFunctionType(parent, ctx)
+	return childSig != nil && parentSig != nil && types.SignaturesEqual(childSig, parentSig)
+}
+
+// overriddenMethod matches a bare inherited call by declaration. A
+// nonvirtual redeclaration stops lookup even if an older ancestor has a
+// virtual method with the same signature.
+func (e *Evaluator) overriddenMethod(base runtime.IClassInfo, method *runtime.MethodMetadata, node *ast.InheritedExpression, ctx *ExecutionContext) *runtime.MethodMetadata {
+	if base == nil {
+		return nil
+	}
+	if checked := e.checkedReceiverMethod(base, method.Name, node, ctx); checked != nil {
+		return checked
+	}
+	candidates := base.GetMethodOverloads(method.Name)
+	if method.IsClassMethod {
+		candidates = base.GetClassMethodOverloads(method.Name)
+	}
+	for _, candidate := range candidates {
+		if !e.sameOverrideSignature(method, candidate, ctx) {
+			continue
+		}
+		if candidate.IsVirtual || candidate.IsOverride || candidate.IsAbstract {
+			return candidate
+		}
+		break
+	}
+	return nil
 }
 
 // selectCallableOverload keeps the selected canonical binding through dispatch.

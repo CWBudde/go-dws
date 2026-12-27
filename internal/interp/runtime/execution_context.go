@@ -131,12 +131,12 @@ func NewPropertyEvalContext() *PropertyEvalContext {
 //nolint:govet // Keep layout stable and readable; alignment optimization is not worth the churn here.
 type ExecutionContext struct {
 	currentUnit               string
-	programEnv                *Environment
-	programVariables          []string
-	releaseBinding            func(Value)
+	program                   *programBindings
+	hostRefs                  int
+	staticFields              *staticBindings
+	temporaries               *temporaryStack
 	programImports            []string // Direct uses of the main module, shared read-only by call frames.
-	handlerException          any
-	exception                 any
+	exceptions                *exceptionState
 	outputFailure             *OutputFailure
 	currentNode               ast.Node
 	currentStatement          ast.Node
@@ -154,41 +154,6 @@ type ExecutionContext struct {
 	envStack                  []*Environment
 	oldValuesStack            []map[string]any
 	refCountManager           RefCountManager
-}
-
-// BeginProgramBindings records only variables declared by this program.
-// Host bindings and call frames (including cloned contexts) are not owned.
-func (ctx *ExecutionContext) BeginProgramBindings(release func(Value)) {
-	ctx.releaseBinding = release
-	ctx.programEnv = ctx.env
-	ctx.programVariables = nil
-}
-
-// DefineVariable defines a script variable and remembers program slots in
-// declaration order. A slot initially containing nil can later own an object.
-func (ctx *ExecutionContext) DefineVariable(name string, value Value) {
-	ctx.env.Define(name, value)
-	if ctx.env == ctx.programEnv {
-		ctx.programVariables = append(ctx.programVariables, name)
-	}
-}
-
-// ReleaseProgramBindings drops program bindings after the last finalizer.
-// Destructors can clear other variables, so read each slot at release time.
-func (ctx *ExecutionContext) ReleaseProgramBindings() {
-	env, names, release := ctx.programEnv, ctx.programVariables, ctx.releaseBinding
-	ctx.programEnv, ctx.programVariables, ctx.releaseBinding = nil, nil, nil
-	if env == nil || release == nil {
-		return
-	}
-	pending := ctx.Exception()
-	ctx.SetException(nil)
-	defer ctx.SetException(pending)
-	for i := len(names) - 1; i >= 0; i-- {
-		if value, ok := env.GetLocal(names[i]); ok {
-			release(value)
-		}
-	}
 }
 
 // NewExecutionContext creates a new execution context with the given environment.
@@ -253,6 +218,7 @@ func (ctx *ExecutionContext) NewPublicUnitEnv(unit string) *Environment {
 		ctx.publicUnitEnvs = make(map[string]*Environment)
 	}
 	env := NewEnclosedEnvironment(ctx.env)
+	ctx.TrackProgramScope(env)
 	ctx.publicUnitEnvs[ident.Normalize(unit)] = env
 	return env
 }
@@ -336,11 +302,28 @@ func (ctx *ExecutionContext) PushEnvWithParent(parent *Environment) *Environment
 	return newEnv
 }
 
-// PopEnv restores the previous environment from the stack.
+// PopEnv releases owned locals in reverse declaration order, then
+// restores the caller's environment.
 // Used for exiting a scope (loops, blocks, try-except handlers).
 func (ctx *ExecutionContext) PopEnv() *Environment {
 	if len(ctx.envStack) == 0 {
 		return ctx.env
+	}
+	if mgr := ctx.refCountManager; mgr != nil {
+		names := ctx.env.owned
+		ctx.env.owned = nil
+		for i := len(names) - 1; i >= 0; i-- {
+			if ctx.env.cells != nil {
+				if cell := ctx.env.cells[ident.Normalize(names[i])]; cell != nil {
+					cell.release(mgr)
+					continue
+				}
+			}
+			value, _ := ctx.env.GetLocal(names[i])
+			if HasManagedStorage(value) {
+				mgr.DecrementRef(value)
+			}
+		}
 	}
 	ctx.env = ctx.envStack[len(ctx.envStack)-1]
 	ctx.envStack = ctx.envStack[:len(ctx.envStack)-1]
@@ -406,26 +389,6 @@ func (ctx *ExecutionContext) RecordOutputFailure(cause error, scriptError Value)
 	if ctx.outputFailure.Cause == nil {
 		*ctx.outputFailure = OutputFailure{Cause: cause, ScriptError: scriptError}
 	}
-}
-
-// Exception returns the current active exception.
-func (ctx *ExecutionContext) Exception() any {
-	return ctx.exception
-}
-
-// SetException sets the current active exception.
-func (ctx *ExecutionContext) SetException(exc any) {
-	ctx.exception = exc
-}
-
-// HandlerException returns the exception being handled in a try-except block.
-func (ctx *ExecutionContext) HandlerException() any {
-	return ctx.handlerException
-}
-
-// SetHandlerException sets the exception being handled.
-func (ctx *ExecutionContext) SetHandlerException(exc any) {
-	ctx.handlerException = exc
 }
 
 // CurrentNode returns the AST node currently being evaluated (for error reporting).
@@ -536,13 +499,13 @@ func (ctx *ExecutionContext) GetOldValue(name string) (any, bool) {
 // SHARED REFERENCES (intentional for preserving execution state):
 //   - callStack: Shared to track nested function calls across scopes
 //   - controlFlow: Shared to propagate control flow signals (break, continue, exit, return)
-//   - refCountManager: Shared for consistent reference counting
+//   - refCountManager, temporaries: Shared for consistent reference counting
 //   - env: Shared initially (caller must swap with SetEnv for function scope)
 //   - unitEnvs, publicUnitEnvs: Shared declaration storage for this run
 //   - outputFailure: Shared so failures in nested calls reach the engine
 //   - propContext: Shared for property evaluation chain tracking
 //   - arrayTypeContext, recordTypeContext: Shared for type context
-//   - exception, handlerException: Shared exception state
+//   - exceptions: Pending and handled exceptions for this execution
 //
 // COPIED REFERENCES:
 //   - envStack: Slice is copied to prevent corruption during push/pop
@@ -559,6 +522,9 @@ func (ctx *ExecutionContext) GetOldValue(name string) (any, bool) {
 // retained after the function returns. The caller is responsible for swapping the
 // environment via SetEnv() to establish the function's lexical scope.
 func (ctx *ExecutionContext) Clone() *ExecutionContext {
+	if ctx.temporaries == nil {
+		ctx.temporaries = &temporaryStack{}
+	}
 	envStackCopy := make([]*Environment, len(ctx.envStack))
 	copy(envStackCopy, ctx.envStack)
 
@@ -568,6 +534,7 @@ func (ctx *ExecutionContext) Clone() *ExecutionContext {
 	return &ExecutionContext{
 		currentUnit:               ctx.currentUnit,
 		programImports:            ctx.programImports,
+		staticFields:              ctx.staticBindings(),
 		publicUnitEnvs:            ctx.publicUnitEnvs,
 		unitEnvs:                  ctx.unitEnvs,
 		unitTypes:                 ctx.unitTypes,
@@ -576,9 +543,8 @@ func (ctx *ExecutionContext) Clone() *ExecutionContext {
 		envStack:                  envStackCopy,
 		callStack:                 ctx.callStack,
 		controlFlow:               ctx.controlFlow,
-		exception:                 ctx.exception,
+		exceptions:                ctx.exceptionState(),
 		outputFailure:             ctx.outputFailure,
-		handlerException:          ctx.handlerException,
 		currentNode:               ctx.currentNode,
 		currentStatement:          ctx.currentStatement,
 		oldValuesStack:            oldValuesStackCopy,
@@ -587,14 +553,17 @@ func (ctx *ExecutionContext) Clone() *ExecutionContext {
 		currentFunctionReturnType: ctx.currentFunctionReturnType,
 		arrayTypeContext:          ctx.arrayTypeContext,
 		refCountManager:           ctx.refCountManager,
+		temporaries:               ctx.temporaries,
 	}
 }
 
-// Reset clears the execution context state for reuse.
-func (ctx *ExecutionContext) Reset() {
+// Reset clears execution state for reuse and reports any pending cleanup error.
+func (ctx *ExecutionContext) Reset() error {
+	ctx.ReleaseTemporaries(0)
+	err := ctx.ReleaseProgramBindings()
+	ctx.staticFields = nil
 	ctx.currentUnit = ""
 	ctx.programImports = nil
-	ctx.programEnv, ctx.programVariables, ctx.releaseBinding = nil, nil, nil
 	ctx.publicUnitEnvs = nil
 	if ctx.env != nil {
 		ctx.env.imports = nil
@@ -605,9 +574,8 @@ func (ctx *ExecutionContext) Reset() {
 	ctx.envStack = make([]*Environment, 0)
 	ctx.callStack.Clear()
 	ctx.controlFlow.Clear()
-	ctx.exception = nil
+	ctx.exceptions = &exceptionState{}
 	ctx.outputFailure = &OutputFailure{}
-	ctx.handlerException = nil
 	ctx.oldValuesStack = make([]map[string]any, 0)
 	ctx.propContext = NewPropertyEvalContext()
 	ctx.recordTypeContext = nil
@@ -615,6 +583,7 @@ func (ctx *ExecutionContext) Reset() {
 	ctx.arrayTypeContext = nil
 	ctx.currentNode = nil
 	ctx.currentStatement = nil
+	return err
 }
 
 // SetRefCountManager attaches a RefCountManager used by assignment helpers.

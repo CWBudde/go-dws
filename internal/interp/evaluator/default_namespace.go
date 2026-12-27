@@ -31,7 +31,7 @@ func (e *Evaluator) evalDefaultNamespaceCall(member *ast.Identifier, expressions
 		return e.nilValue()
 	}
 	function, _ := builtins.DefaultRegistry.Lookup(member.Value)
-	return function(e.builtinContext(ctx), args)
+	return e.callBuiltin(function, args, ctx)
 }
 
 func isDefaultOutputMember(name string) bool {

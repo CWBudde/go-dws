@@ -150,6 +150,11 @@ func (e *Evaluator) TryImplicitConversion(value Value, targetType types.Type, ct
 		return nil, false
 	}
 
+	if signature, ok := types.GetUnderlyingType(targetType).(*types.FunctionPointerType); ok {
+		if callback, converted := runtime.CallbackView(signature, value); converted {
+			return callback, true
+		}
+	}
 	sourceType := runtime.LanguageType(value)
 	if targetType == nil || types.OperatorTypesEqual(sourceType, targetType) {
 		return value, false
@@ -185,6 +190,25 @@ func (e *Evaluator) TryImplicitConversion(value Value, targetType types.Type, ct
 
 	// Built-in conversions (no registry entry needed)
 
+	// User-defined implicit operators take precedence over ordinary boxing.
+	if types.GetUnderlyingType(targetType) == types.VARIANT {
+		box := runtime.BoxVariant(value)
+		return box, box != value
+	}
+
+	// A conversion constructs a view. Only the binding that stores the view
+	// obtains a reference, for declarations and value parameters alike.
+	if iface, ok := types.GetUnderlyingType(targetType).(*types.InterfaceType); ok {
+		if info := e.typeSystem.LookupInterface(iface.Name); info != nil {
+			if box, ok := value.(*runtime.VariantValue); ok {
+				return e.variantInterfaceView(box, info, ctx), true
+			}
+			if view, ok := runtime.InterfaceView(info, value); ok {
+				return view, true
+			}
+		}
+	}
+
 	// A compatible static array stored in a dynamic location gets its own
 	// element storage and the destination's type metadata. This also handles
 	// empty constants at initializer and var-parameter assignment boundaries.
@@ -209,9 +233,13 @@ func (e *Evaluator) TryImplicitConversion(value Value, targetType types.Type, ct
 	// A Variant bound to a typed scalar takes the destination type before
 	// the callee uses it. In particular, String parameters must concatenate
 	// even when the caller supplied a boxed number.
-	if wrapper, ok := value.(runtime.VariantWrapper); ok {
-		inner := wrapper.UnwrapVariant()
+	if isVariantOperand(value) {
+		inner := unwrapVariant(value)
 		switch {
+		case types.OperatorTypesEqual(targetType, types.BOOLEAN):
+			if b, _ := coerceToBoolean(inner); b != nil {
+				return b, true
+			}
 		case types.OperatorTypesEqual(targetType, types.STRING):
 			if text, ok := inner.(*runtime.StringValue); ok {
 				return text, true
@@ -232,7 +260,7 @@ func (e *Evaluator) TryImplicitConversion(value Value, targetType types.Type, ct
 
 	// Enum → Integer implicit conversion
 	if enumVal, ok := value.(*runtime.EnumValue); ok && types.OperatorTypesEqual(targetType, types.INTEGER) {
-		return &runtime.IntegerValue{Value: int64(enumVal.OrdinalValue)}, true
+		return &runtime.IntegerValue{Value: enumVal.OrdinalValue}, true
 	}
 
 	// JSON node → scalar: a JSON immediate assigned to a typed variable becomes
@@ -270,7 +298,31 @@ func tryJSONScalarConversion(value Value, targetType types.Type) (Value, bool) {
 	return value, false
 }
 
-// coerceTypedStorageValue preserves JSON representations and materializes static
+// A boxed value has no static guarantee that it implements the interface.
+// Validate it with the same rules as an explicit cast before changing any
+// owner. Empty Variants clear the reference but keep the destination type.
+func (e *Evaluator) variantInterfaceView(box *runtime.VariantValue, target runtime.IInterfaceInfo, ctx *ExecutionContext) Value {
+	if box == nil || box.Value == nil {
+		return &runtime.InterfaceInstance{Interface: target}
+	}
+	switch box.Value.(type) {
+	case *runtime.NilValue, *runtime.NullValue, *runtime.UnassignedValue:
+		return &runtime.InterfaceInstance{Interface: target}
+	}
+	node := currentNode(ctx)
+	view, err := e.castType(box.Value, target.GetName(), node, ctx)
+	if err == nil {
+		return view
+	}
+	if node != nil {
+		e.raiseTypeCastException(err.Error(), node, ctx)
+	} else if ctx != nil {
+		ctx.SetException(e.createException("Exception", err.Error(), nil, ctx))
+	}
+	return e.nilValue()
+}
+
+// coerceTypedStorageValue preserves Variant and JSON representations and materializes static
 // arrays stored in dynamic array slots at aggregate storage boundaries.
 func (e *Evaluator) coerceTypedStorageValue(value Value, targetType types.Type, ctx *ExecutionContext) Value {
 	if targetType == nil {
@@ -282,7 +334,9 @@ func (e *Evaluator) coerceTypedStorageValue(value Value, targetType types.Type, 
 			arrayConversion = true
 		}
 	}
-	if !arrayConversion && !isJSONBoxed(value) && !types.IsJSONVariant(targetType) {
+	_, interfaceTarget := types.GetUnderlyingType(targetType).(*types.InterfaceType)
+	if !arrayConversion && !interfaceTarget && types.GetUnderlyingType(targetType) != types.VARIANT &&
+		!isJSONBoxed(value) && !types.IsJSONVariant(targetType) {
 		return value
 	}
 	if converted, ok := e.TryImplicitConversion(value, targetType, ctx); ok {

@@ -8,11 +8,11 @@ import (
 )
 
 // bindRecordMetaMembers makes bare class members share the canonical storage.
-func (e *Evaluator) bindRecordMetaMembers(record *runtime.RecordTypeValue, ctx *ExecutionContext, scope *bindingScope) {
-	scope.defineExposed(ctx, "__CurrentRecord__", record)
+func (e *Evaluator) bindRecordMetaMembers(record *runtime.RecordTypeValue, ctx *ExecutionContext) {
+	ctx.Env().Define("__CurrentRecord__", record)
 	ctx.Env().BindClassVars(record.ClassVars, record.Metadata)
 	for name, value := range record.Constants {
-		scope.defineExposed(ctx, name, value)
+		ctx.Env().Define(name, value)
 	}
 }
 
@@ -92,6 +92,7 @@ func (e *Evaluator) recordMetaIndexReceiverType(expr ast.Expression, ctx *Execut
 
 func (e *Evaluator) recordMetaPropertyRead(record *runtime.RecordTypeValue, prop *types.RecordPropertyInfo, indices []Value, node ast.Node, ctx *ExecutionContext) Value {
 	if expr, ok := prop.ReadExpr.(ast.Expression); ok && prop.ReadKind == types.PropAccessExpression {
+		defer enterDeclarationEnv(recordDeclarationEnv(record.Metadata), ctx)()
 		return e.evalRecordMetaPropertyExpression(record, expr, nil, nil, ctx)
 	}
 	if record.HasStaticMethod(prop.ReadField) {
@@ -105,6 +106,7 @@ func (e *Evaluator) recordMetaPropertyRead(record *runtime.RecordTypeValue, prop
 
 func (e *Evaluator) recordMetaPropertyWrite(record *runtime.RecordTypeValue, prop *types.RecordPropertyInfo, indices []Value, value Value, node ast.Node, ctx *ExecutionContext) Value {
 	if stmt, ok := prop.WriteExpr.(ast.Statement); ok && prop.WriteKind == types.PropAccessExpression {
+		defer enterDeclarationEnv(recordDeclarationEnv(record.Metadata), ctx)()
 		return e.evalRecordMetaPropertyExpression(record, nil, stmt, value, ctx)
 	}
 	if record.HasStaticMethod(prop.WriteField) {
@@ -113,10 +115,7 @@ func (e *Evaluator) recordMetaPropertyWrite(record *runtime.RecordTypeValue, pro
 	}
 	key := ident.Normalize(prop.WriteField)
 	if _, found := record.ClassVars[key]; found {
-		record.ClassVars[key] = value
-		if record.Metadata != nil {
-			record.Metadata.ClassVars[key] = value
-		}
+		e.storeStaticField(record.ClassVars, key, value)
 		return value
 	}
 	return e.newError(node, "property '%s' has no writable record type accessor", prop.Name)
@@ -154,14 +153,12 @@ func (e *Evaluator) compoundRecordMetaProperty(record *runtime.RecordTypeValue, 
 func (e *Evaluator) evalRecordMetaPropertyExpression(record *runtime.RecordTypeValue, read ast.Expression, write ast.Statement, value Value, ctx *ExecutionContext) Value {
 	ctx.PushEnv()
 	defer ctx.PopEnv()
-	scope := newBindingScope()
-	defer scope.cleanup(e, ctx.Env())
-	scope.defineExposed(ctx, "Self", record)
-	e.bindRecordMetaMembers(record, ctx, scope)
+	ctx.Env().Define("Self", record)
+	e.bindRecordMetaMembers(record, ctx)
 	if read != nil {
 		return e.Eval(read, ctx)
 	}
-	scope.defineOwned(e, ctx, "Value", value)
+	ctx.DefineVariable("Value", value)
 	if result := e.Eval(write, ctx); isError(result) {
 		return result
 	}

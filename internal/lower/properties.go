@@ -271,7 +271,7 @@ func (b *body) propertyAssign(s *ast.AssignmentStatement) bool {
 	if p == nil {
 		return false
 	}
-	args := b.indexArguments(p, b.propertyAt(s.Target, p, x), indices)
+	args := b.indexArguments(p, b.propertyAt(s.Target, p, x), indices, s.Value)
 	var value *ir.Value
 	if op, ok := compound[s.Operator]; ok {
 		old := b.invoke(s.Target, b.accessor(p, false), args)
@@ -295,10 +295,15 @@ func (b *body) selfType(t ir.Type) ir.Type {
 	}
 	return t
 }
-func (b *body) indexArguments(p *property, x *ir.Value, indices []ast.Expression) []*ir.Value {
-	args := []*ir.Value{b.propertyReceiver(p, x)}
+
+// indexArguments evaluates the receiver and indices of an accessor call.
+// The caller evaluates any written value next, before invoking the accessor.
+func (b *body) indexArguments(p *property, x *ir.Value, indices []ast.Expression, value ...ast.Expression) []*ir.Value {
+	later := slices.Concat(indices, value)
+	args := []*ir.Value{b.savedOperand(b.propertyReceiver(p, x), later...)}
 	for i, e := range indices {
-		args = append(args, b.assignedValue(e, p.indexTypes[i]))
+		v := b.assignedValue(e, p.indexTypes[i])
+		args = append(args, b.savedOperand(v, later[i+1:]...))
 	}
 	return args
 }

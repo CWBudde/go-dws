@@ -2,11 +2,13 @@ package evaluator
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/jsonvalue"
+	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
@@ -170,6 +172,11 @@ func (e *Evaluator) assignJSONIndex(jv *jsonvalue.Value, index Value, value Valu
 		if !ok || i < 0 {
 			return e.newError(node, "JSON array index must be a non-negative integer")
 		}
+		// Check before adoption or mutation. Bound only newly created slots,
+		// so updating an existing large array remains possible.
+		if i >= math.MaxInt/(strconv.IntSize/8) || i-int64(jv.ArrayLen()) >= types.MaxImplicitEnumElements {
+			return e.newError(node, "Upper bound exceeded! Index %d", i)
+		}
 		// Reparent before sizing the array: detaching the incoming node from
 		// this very array would otherwise shrink it back under the new index.
 		child := jsonAssignValue(value)
@@ -177,10 +184,10 @@ func (e *Evaluator) assignJSONIndex(jv *jsonvalue.Value, index Value, value Valu
 			return &runtime.NilValue{}
 		}
 		child.Detach()
-		for jv.ArrayLen() <= i {
+		for jv.ArrayLen() <= int(i) {
 			jv.ArrayAppend(jsonvalue.NewNull())
 		}
-		jv.ArraySet(i, child)
+		jv.ArraySet(int(i), child)
 	default:
 		e.builtinContext(ctx).RaiseException("Exception", fmt.Sprintf("Cannot set items of %s", jsonTypeName(jv)), nil)
 	}
@@ -261,17 +268,17 @@ func (e *Evaluator) evalJSONMethodCall(recv Value, method string, args []Value, 
 }
 
 func (e *Evaluator) jsonElementName(jv *jsonvalue.Value, args []Value) Value {
-	idx, _ := ExtractIntegerIndex(argValue(args, 0))
-	if jv != nil {
+	idx, ok := ExtractIntegerIndex(argValue(args, 0))
+	if ok && jv != nil {
 		switch jv.Kind() {
 		case jsonvalue.KindObject:
 			keys := jv.ObjectKeys()
-			if idx >= 0 && idx < len(keys) {
+			if idx >= 0 && idx < int64(len(keys)) {
 				return &runtime.StringValue{Value: keys[idx]}
 			}
 		case jsonvalue.KindArray:
-			if idx >= 0 && idx < jv.ArrayLen() {
-				return &runtime.StringValue{Value: strconv.Itoa(idx)}
+			if idx >= 0 && idx < int64(jv.ArrayLen()) {
+				return &runtime.StringValue{Value: strconv.FormatInt(idx, 10)}
 			}
 		}
 	}
@@ -349,7 +356,7 @@ func (e *Evaluator) jsonDelete(jv *jsonvalue.Value, args []Value, ctx *Execution
 		jv.ObjectDelete(jsonArgString(key))
 	case jsonvalue.KindArray:
 		if idx, ok := ExtractIntegerIndex(key); ok {
-			if !jv.ArrayDelete(idx) {
+			if idx < 0 || idx >= int64(jv.ArrayLen()) || !jv.ArrayDelete(int(idx)) {
 				message := fmt.Sprintf("Array index (%d) out of range (empty array)", idx)
 				if count := jv.ArrayLen(); count > 0 {
 					message = fmt.Sprintf("Array index (%d) out of range [0..%d]", idx, count-1)
@@ -367,11 +374,14 @@ func (e *Evaluator) jsonSwap(jv *jsonvalue.Value, args []Value, node ast.Node) V
 	}
 	i, iok := ExtractIntegerIndex(argValue(args, 0))
 	j, jok := ExtractIntegerIndex(argValue(args, 1))
-	n := jv.ArrayLen()
-	if !iok || !jok || i < 0 || i >= n || j < 0 || j >= n {
+	n := int64(jv.ArrayLen())
+	if !iok || i < 0 || i >= n {
 		return e.newError(node, "Upper bound exceeded! Index %d", i)
 	}
-	jv.ArraySwap(i, j)
+	if !jok || j < 0 || j >= n {
+		return e.newError(node, "Upper bound exceeded! Index %d", j)
+	}
+	jv.ArraySwap(int(i), int(j))
 	return &runtime.NilValue{}
 }
 

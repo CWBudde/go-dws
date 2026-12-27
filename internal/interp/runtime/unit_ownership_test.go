@@ -54,7 +54,9 @@ func TestExecutionContext_UnitOwnership(t *testing.T) {
 	if got := ctx.CurrentUnit(); got != "DeclaringUnit" {
 		t.Fatalf("clone changed original unit to %q", got)
 	}
-	ctx.Reset()
+	if err := ctx.Reset(); err != nil {
+		t.Fatal(err)
+	}
 	if got := ctx.CurrentUnit(); got != "" {
 		t.Fatalf("reset unit = %q", got)
 	}
@@ -118,7 +120,9 @@ func TestExecutionContext_PublicUnitEnv(t *testing.T) {
 	if got, _ := frame.Get("Items"); got != replacement {
 		t.Fatal("program variable failed to shadow import")
 	}
-	ctx.Reset()
+	if err := ctx.Reset(); err != nil {
+		t.Fatal(err)
+	}
 	if ctx.PublicUnitEnv("Last") != nil {
 		t.Fatal("unit environment survived reset")
 	}
