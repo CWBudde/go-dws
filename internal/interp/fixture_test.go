@@ -731,6 +731,12 @@ func scoreSuccessFixture(compileResult *frontend.Result, expectedContent, pasFil
 	return fixtureVerdict{result: testResultPassed}
 }
 
+func configureFixtureClock(interp *Interpreter, path string) {
+	if fixtureconfig.UsesScriptClock(filepath.Base(filepath.Dir(path)), path) {
+		interp.engineState.Platform = fixtureconfig.NewScriptClock()
+	}
+}
+
 // evalFixture compiles-then-evaluates a program in-process, returning the captured output
 // buffer and the resulting value. The worker-subprocess timeout guards against hangs.
 func evalFixture(compileResult *frontend.Result, pasFile string) (*bytes.Buffer, Value) {
@@ -743,11 +749,7 @@ func evalFixture(compileResult *frontend.Result, pasFile string) (*bytes.Buffer,
 		}
 		defer host.Close()
 	}
-	restoreClock, err := configureFixtureClock(interp, pasFile)
-	if err != nil {
-		return &buf, &ErrorValue{Message: err.Error()}
-	}
-	defer restoreClock()
+	configureFixtureClock(interp, pasFile)
 	if compileResult.SemanticInfo != nil {
 		interp.SetSemanticInfo(compileResult.SemanticInfo)
 	}

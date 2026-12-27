@@ -204,20 +204,7 @@ func runOne(cli, category, pasFile string, timeout time.Duration) string {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
-	mode := "--test-envelope"
-	if isErrorCategory(category) {
-		mode = "--compile-only"
-	}
-	args := []string{"run", "--dwscript-compatibility", "--diagnostics=plain", mode, "--hints", hintsLevelFor(category),
-		"--include-dir", fixtureconfig.IncludeDir(category, pasFile),
-		fmt.Sprintf("--symbol-dictionary-diagnostics=%t", fixtureconfig.SymbolDictionaryDiagnostics(category))}
-	for _, name := range fixtureconfig.InitialDefines(category) {
-		args = append(args, "--define", name)
-	}
-	if category == "Memory" {
-		args = append(args, "--memory-test-host")
-	}
-	args = append(args, pasFile)
+	args := fixtureArgs(category, pasFile)
 	cmd := exec.CommandContext(ctx, cli, args...)
 	cmd.Env = append(os.Environ(), "NO_COLOR=1", "TZ="+fixtureTimeZone)
 	out, err := cmd.CombinedOutput()
@@ -234,6 +221,26 @@ func runOne(cli, category, pasFile string, timeout time.Duration) string {
 		return fixtureconfig.CompileFailureOutput(category, string(out))
 	}
 	return string(out)
+}
+
+func fixtureArgs(category, pasFile string) []string {
+	mode := "--test-envelope"
+	if isErrorCategory(category) {
+		mode = "--compile-only"
+	}
+	args := []string{"run", "--dwscript-compatibility", "--diagnostics=plain", mode, "--hints", hintsLevelFor(category),
+		"--include-dir", fixtureconfig.IncludeDir(category, pasFile),
+		fmt.Sprintf("--symbol-dictionary-diagnostics=%t", fixtureconfig.SymbolDictionaryDiagnostics(category))}
+	for _, name := range fixtureconfig.InitialDefines(category) {
+		args = append(args, "--define", name)
+	}
+	if category == "Memory" {
+		args = append(args, "--memory-test-host")
+	}
+	if fixtureconfig.UsesScriptClock(category, pasFile) {
+		args = append(args, "--test-clock")
+	}
+	return append(args, pasFile)
 }
 
 // categoryStat accumulates per-category counts.

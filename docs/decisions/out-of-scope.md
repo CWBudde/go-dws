@@ -11,7 +11,7 @@
 go-dws aims to be a **faithful port of the DWScript language** while adapting to Go's ecosystem and philosophy. However, certain features from the original DWScript are:
 
 1. **Platform-specific** and not portable to Go
-2. **Against Go's security model** (sandboxing)
+2. **Dependent on host-specific access controls**
 3. **Not relevant** to scripting use cases
 4. **Better served** by Go ecosystem libraries
 
@@ -58,35 +58,18 @@ This document lists such features and explains why they're excluded.
 
 ---
 
-### 3. Direct File I/O
+### 3. Full upstream file library
 
-**Feature**: File operations (read/write/delete files, directory operations)
+The compatibility target excludes the full upstream `FunctionsFile`
+library, including directory operations. Two text file built-ins are
+available through the [platform filesystem](../../README.md#filesystem-access).
+`LoadTextFromFile(path)` reads a file. `SaveTextToFile(path, text)` creates
+a file or replaces its contents.
 
-**Why Out of Scope**:
-- **Security**: Scripts should run in a sandbox
-- File I/O allows scripts to:
-  - Read sensitive data (passwords, keys, config files)
-  - Modify or delete critical files
-  - Fill disk space (DoS attack)
-  - Access files outside intended scope
-
-**Alternative**:
-- Provide **controlled** file access via Go host application
-- Use virtual file systems (in-memory or restricted paths)
-- Require explicit FFI calls from Go code to grant file access
-- Implement capability-based security (grant specific permissions)
-
-**Example Safe Pattern**:
-```go
-// Go code grants controlled file access
-script.RegisterFunction("LoadConfig", func(name string) string {
-    // Host validates 'name' is allowed
-    if !isAllowedConfig(name) {
-        return ""
-    }
-    return readConfigFile(name)
-})
-```
+**Native builds use the host filesystem by default.** Scripts can read and
+overwrite files with the permissions of the host process. WASM builds
+default to an in-memory filesystem. To restrict these built-ins, supply a
+platform with a restricted filesystem through `dwscript.WithPlatform`.
 
 **Test Evidence**: `FunctionsFile/`
 
@@ -248,61 +231,30 @@ These features *could* be added later if there's strong demand, but are currentl
 
 ---
 
-## Features That May Be Added
+## Language features and host libraries
 
-These are NOT out of scope, just low priority currently:
-
-### Delayed to Later Stages
-
-- **Generics**: ✅ shipped (monomorphization pass, `internal/generics`); remaining gaps reopen on a failing fixture ([known divergences](known-divergences.md))
-- **Lambdas/Anonymous Methods**: ✅ shipped; remaining gaps reopen on a failing fixture
-- **LINQ**: still deferred (`Linq`, `LinqJSON` fixture categories at 0%)
-- **Delegates**: still deferred (`DelegateLib` at 0%)
-- **Attributes**: still deferred (`AttributesFail` at 0%)
-
-### Requires FFI Foundation First
-
-- **External Functions**: High priority after Stage 8
-- **Go Type Exposure**: Depends on FFI
-- **JSON Support**: Can be added via FFI or native
+- Generic types and lambdas are supported. See [known divergences](known-divergences.md)
+  for compatibility details.
+- The host suites `Linq`, `LinqJSON` and `DelegateLib` are outside the target.
+- Both `AttributesFail` scripts match the expected diagnostics.
+  [Attribute reflection and attachment](../guide/dwscript-features.md#attributes) remain incomplete.
+- [JSON parsing and serialization](../guide/json-type-mapping.md) are built in.
+- [Go host functions](../guide/ffi.md#registering-functions) registered with
+  `Engine.RegisterFunction` are available to scripts without an `external`
+  declaration. The upstream `External` fixture requires its own host setup.
 
 ---
 
 ## Security Model
 
-go-dws follows a **sandbox-first** approach:
-
-### Default Restrictions
-
-Scripts by default CANNOT:
-- Access filesystem
-- Make network requests
-- Execute system commands
-- Access environment variables
-- Fork processes
-- Access raw memory/pointers
+The default native engine lets scripts access files. Restrict the platform
+filesystem for the text file built-ins and review every registered Go
+function separately. A callback that calls `os.ReadFile` directly bypasses
+the platform filesystem.
 
 ### Capabilities Model (Future)
 
-The host Go application explicitly grants capabilities:
-
-```go
-sandbox := dwscript.NewSandbox()
-
-// Grant specific permissions
-sandbox.AllowFileRead("/data/configs/*.json")
-sandbox.AllowHTTP("https://api.example.com/*")
-sandbox.SetMemoryLimit(100 * 1024 * 1024) // 100MB
-sandbox.SetTimeLimit(30 * time.Second)
-
-// Script runs with only these permissions
-result := sandbox.Execute(script)
-```
-
-This ensures:
-- **Least privilege**: Scripts only get what they need
-- **Auditability**: Permissions are explicit
-- **Safety**: Malicious scripts can't escape sandbox
+A future capability API could let a host grant individual permissions.
 
 ---
 
@@ -312,7 +264,7 @@ This ensures:
 |------------------|---------------------|
 | COM/OLE | Windows-specific, use modern IPC |
 | Inline Assembly | Platform-specific, not portable |
-| File I/O | Security risk, sandbox violation |
+| Full upstream file library | Host-specific file access policy |
 | Database Access | Security risk, connection management |
 | Graphics/GUI | Use case specific, performance |
 | RTTI Connector | Delphi-specific, use Go reflect |
@@ -322,54 +274,17 @@ This ensures:
 
 ## How to Provide "Out of Scope" Features
 
-If your application NEEDS a feature marked out-of-scope:
+Use [`Engine.RegisterFunction`](../guide/ffi.md#registering-functions) to
+expose specific operations from a Go library. Register the functions
+before compiling the script. Check access to any files or services inside
+the Go callback.
 
-### 1. Use FFI (Foreign Function Interface)
-
-Register Go functions accessible from scripts:
-
-```go
-interp.RegisterFunction("ReadFile", func(path string) (string, error) {
-    // Validate path
-    if !strings.HasPrefix(path, "/safe/dir/") {
-        return "", errors.New("access denied")
-    }
-
-    data, err := os.ReadFile(path)
-    return string(data), err
-})
-```
-
-Script uses it:
-```pascal
-var content := ReadFile('/safe/dir/config.json');
-```
-
-### 2. Extend with Go Libraries
-
-Instead of implementing in DWScript, expose Go functionality:
+To provide an in-memory filesystem for the built-ins, pass a
+`platform.Platform` whose `FS()` returns that filesystem.
+The [platform tests](../../pkg/dwscript/platform_test.go) show a working example.
 
 ```go
-// Instead of: script has full DB access
-// Do this: script calls controlled Go functions
-
-interp.RegisterFunction("GetUsers", func() []User {
-    return db.Query("SELECT * FROM users WHERE active = true")
-})
-```
-
-### 3. Virtual Abstractions
-
-Provide abstract versions that don't touch real resources:
-
-```go
-// Virtual filesystem
-vfs := memfs.New()
-interp.RegisterVFS(vfs)
-
-// Script can "write files" but only to memory
-// Script: WriteFile('output.txt', data)
-// Actually writes to VFS, not real disk
+engine, err := dwscript.New(dwscript.WithPlatform(myPlatform))
 ```
 
 ---
@@ -378,7 +293,7 @@ interp.RegisterVFS(vfs)
 
 These exclusions are **intentional design decisions** to keep go-dws:
 
-✅ **Secure** - Sandbox by default
+✅ **Configurable** - Hosts select the filesystem and register Go functions
 ✅ **Portable** - Runs on any platform Go supports
 ✅ **Maintainable** - Focus on core language features
 ✅ **Flexible** - Host app provides platform-specific features via FFI

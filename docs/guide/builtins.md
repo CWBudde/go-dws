@@ -91,6 +91,9 @@ count gives an empty string. `CharAt` selects one character.
 `SubString` takes an exclusive end position. It raises a start below one
 to one and returns an empty string if the end is at or before that start.
 `LeftStr` and `RightStr` take a count from the corresponding edge.
+`Trim(s, left, right)`, `TrimLeft(s, n)`, `TrimRight(s, n)`,
+`StrDeleteLeft` and `StrDeleteRight` remove characters from the edges.
+`Delete(s, index, count)` changes the string in place.
 All these functions stop at the string boundary even for a count as
 large as `High(Integer)`.
 
@@ -350,6 +353,12 @@ These are the only built-ins that touch the host filesystem, and they reach it
 exclusively through the engine's platform — see
 [`dwscript.WithPlatform`](../../README.md#filesystem-access). An embedder can
 therefore sandbox or virtualize file access without the script changing.
+
+On WASM the default filesystem belongs to the engine. A script can save
+a file in one run and load it in another run on the same engine. A Go
+host can also write the file through `engine.FS()` before running the
+script. Each new engine starts with an independent, empty store unless
+the host supplies a platform.
 
 ### LoadTextFromFile
 

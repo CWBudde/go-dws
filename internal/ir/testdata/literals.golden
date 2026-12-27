@@ -1,0 +1,15 @@
+type t0 "kind" = enum
+type t1 = set t0
+type t2 = record {"a\tb": t1}
+type t3 = array[] t2
+func f0 "say \"hi\"\n"() -> variant {
+  b0 "x\ny":
+    %0: bool = const true
+    %1: string = const "ß\n\t\"\\\x00"
+    %2: float = const -0
+    %3: float = const 1.25
+    %4: float = const NaN(0x7ff8000000000042)
+    %5: t3 = const nil
+    %6: variant = const nil
+    return %6
+}

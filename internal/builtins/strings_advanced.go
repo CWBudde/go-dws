@@ -580,7 +580,7 @@ func StrDeleteLeft(ctx Context, args []Value) Value {
 	}
 
 	str := strVal.Value
-	count := int(countVal.Value)
+	count := countVal.Value
 
 	// Handle edge cases
 	if count <= 0 {
@@ -589,7 +589,7 @@ func StrDeleteLeft(ctx Context, args []Value) Value {
 
 	// Convert to rune-based for UTF-8 support
 	strRunes := []rune(str)
-	strLen := len(strRunes)
+	strLen := int64(len(strRunes))
 
 	// If count >= length, return empty string
 	if count >= strLen {
@@ -621,7 +621,7 @@ func StrDeleteRight(ctx Context, args []Value) Value {
 	}
 
 	str := strVal.Value
-	count := int(countVal.Value)
+	count := countVal.Value
 
 	// Handle edge cases
 	if count <= 0 {
@@ -630,7 +630,7 @@ func StrDeleteRight(ctx Context, args []Value) Value {
 
 	// Convert to rune-based for UTF-8 support
 	strRunes := []rune(str)
-	strLen := len(strRunes)
+	strLen := int64(len(strRunes))
 
 	// If count >= length, return empty string
 	if count >= strLen {

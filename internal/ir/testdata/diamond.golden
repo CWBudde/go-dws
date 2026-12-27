@@ -1,0 +1,13 @@
+func f0 "choose"(%0 "flag": bool) -> int {
+  b0 "entry":
+    branch %0, b1, b2
+  b1 "arm":
+    %1: int = const 1
+    jump b3
+  b2 "arm":
+    %2: int = const -1
+    jump b3
+  b3 "join":
+    %3 "selected": int = phi [b1: %1], [b2: %2]
+    return %3
+}

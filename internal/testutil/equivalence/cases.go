@@ -1,0 +1,102 @@
+// Package equivalence provides source and fixed outcomes shared by the public
+// API, CLI and future compiler backend tests (PLAN 10.8 and 1.4).
+package equivalence
+
+// Case describes one operation. Compile once where supported and execute
+// twice, checking Output, Failure and Write independently on each run.
+type Case struct {
+	Units                map[string]string // Additional unit files required by the compiler.
+	Failure              *Diagnostic       // Nil means successful compilation and execution.
+	Write                *FileWrite        // Non-nil requires a writable host filesystem.
+	Name, Source, Output string
+}
+
+// FileWrite specifies the script's observable host mutation relative to a
+// private working directory. Compilation must leave the file unchanged.
+type FileWrite struct {
+	Name, Contents string
+}
+
+// Diagnostic is the single expected error in the main source.
+type Diagnostic struct {
+	Phase, Message string
+	Line, Column   int
+}
+
+// Error phases distinguish frontend rejections from execution failures.
+const (
+	Parsing      = "parsing"
+	TypeChecking = "type checking"
+	Runtime      = "runtime"
+)
+
+// Cases returns fresh controls drawn from the phase 5–9 regressions.
+func Cases() []Case {
+	const next = `var i := 7;
+function Next: Integer; begin Inc(i); Result := i; end;`
+	const counterOutput = "8\n42\n9\n"
+	const floatParam = "procedure P(var v: Float); begin v := 1.5; end;\n"
+	reject := Diagnostic{TypeChecking, "Argument 0 (v) cannot be passed as Var-parameter", 3, 3}
+	return []Case{
+		// 5.7 TestEngine_SliceBounds
+		{Name: "copy/global", Source: "Print(Copy('abcd', 2, High(Integer)));", Output: "bcd"},
+		{Name: "copy/method", Source: "Print('abcd'.Copy(2, High(Integer)));", Output: "bcd"},
+		// 5.1 TestRoutineDeclarationScope
+		{
+			Name: "counter/script",
+			Source: next + `
+procedure Caller; begin var i := 42; PrintLn(Next()); PrintLn(i); end;
+Caller; PrintLn(Next());`,
+			Output: counterOutput,
+		},
+		{
+			Name:  "counter/unit",
+			Units: map[string]string{"Counter.dws": "unit Counter; interface function Next: Integer; implementation\n" + next + "\nend."},
+			Source: `uses Counter;
+procedure Caller; begin var i := 42; PrintLn(Counter.Next()); PrintLn(i); end;
+Caller; PrintLn(Counter.Next());`,
+			Output: counterOutput,
+		},
+		// 6.1 TestWritableArgumentCompatibility
+		{
+			Name:   "var/direct",
+			Source: "procedure P(var v: Integer); begin v := 9; end;\nvar n: Integer := 7;\nP(n); PrintLn(n);",
+			Output: "9\n",
+		},
+		{
+			Name:   "var/boxed",
+			Source: "procedure P(var v: Variant); begin v := 9; end;\nvar n: Variant := 7;\nP(n); PrintLn(n);",
+			Output: "9\n",
+		},
+		{Name: "var/reject-direct", Source: floatParam + "var n: Integer := 7;\nP(n);", Failure: &reject},
+		{Name: "var/reject-boxed", Source: floatParam + "var n: Variant := 7;\nP(n);", Failure: &reject},
+		// 7.5 TestRun_EmbeddedNUL
+		{Name: "nul/escaped", Source: "PrintLn('a'#0'b');", Output: "a\x00b\n"},
+		{
+			Name:    "nul/raw",
+			Source:  "PrintLn(1);\x00PrintLn(2);",
+			Failure: &Diagnostic{Parsing, "Unexpected NUL byte", 1, 12},
+		},
+		// 8.8 checkOutputRuns
+		{
+			Name:    "output/before-error",
+			Source:  "Print(3); var zero := 0; Print(1 div zero);",
+			Output:  "3",
+			Failure: &Diagnostic{Runtime, "Division by zero", 1, 34},
+		},
+		// 9.1 smoke-programs.mjs uses /42 on a virtual filesystem.
+		{
+			Name:   "output/host-write",
+			Source: "SaveTextToFile('42', 'ran'); PrintLn(42);",
+			Output: "42\n",
+			Write:  &FileWrite{"42", "ran"},
+		},
+		{
+			Name:    "output/host-write-before-error",
+			Source:  "Print(3); SaveTextToFile('42','ran'); var zero:=0; Print(1 div zero);",
+			Output:  "3",
+			Write:   &FileWrite{"42", "ran"},
+			Failure: &Diagnostic{Runtime, "Division by zero", 1, 60},
+		},
+	}
+}

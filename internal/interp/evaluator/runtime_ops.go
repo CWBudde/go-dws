@@ -710,9 +710,9 @@ func (e *Evaluator) invokeGlobalOperatorByBindingName(bindingName string, operan
 
 // callExternalFunctionViaEngineState dispatches an external function through
 // the value-level host-function callback wired in EngineState.
-func (e *Evaluator) callExternalFunctionViaEngineState(funcName string, args []Value, node ast.Node) Value {
+func (e *Evaluator) callExternalFunctionViaEngineState(funcName string, args []Value, node ast.Node, ctx *ExecutionContext) Value {
 	if e.engineState == nil || e.engineState.ExternalFunctionCaller == nil {
 		return e.newError(node, "external function '%s' not available (no caller registered)", funcName)
 	}
-	return e.engineState.ExternalFunctionCaller(funcName, args)
+	return e.engineState.ExternalFunctionCaller(funcName, args, ctx)
 }

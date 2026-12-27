@@ -1,0 +1,15 @@
+func f0 "count"(%0 "limit": int) -> int {
+  b0:
+    %1: int = const 0
+    jump b1
+  b1 "header":
+    %2: int = phi [b0: %1], [b2: %5]
+    %3: bool = lt %2, %0
+    branch %3, b2, b3
+  b2 "body":
+    %4: int = const 1
+    %5: int = add %2, %4
+    jump b1
+  b3 "exit":
+    return %2
+}
