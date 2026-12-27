@@ -56,7 +56,7 @@ type ObjectValue interface {
 // EnumAccessor provides access to enum ordinal values.
 type EnumAccessor interface {
 	Value
-	GetOrdinal() int
+	GetOrdinal() int64
 }
 
 // ExternalVarAccessor provides access to external variable names.
@@ -134,8 +134,8 @@ type RecordTypeMetaValue interface {
 // SetMethodDispatcher provides set mutation operations.
 type SetMethodDispatcher interface {
 	Value
-	AddElement(ordinal int)
-	RemoveElement(ordinal int)
+	AddElement(ordinal int64)
+	RemoveElement(ordinal int64)
 	GetSetElementTypeName() string
 }
 
@@ -143,10 +143,10 @@ type SetMethodDispatcher interface {
 type EnumTypeMetaDispatcher interface {
 	Value
 	IsEnumTypeMeta() bool
-	EnumLow() int
-	EnumHigh() int
+	EnumLow() int64
+	EnumHigh() int64
 	// EnumByName supports simple ('Red') and qualified ('TColor.Red') names.
-	EnumByName(name string) int
+	EnumByName(name string) int64
 	// GetEnumValue looks up an enum value by name and returns it as a runtime Value.
 	// Returns nil if the name is not found. Used for member access like TColor.Red.
 	GetEnumValue(name string) Value
@@ -402,20 +402,29 @@ func (e *Evaluator) Eval(node ast.Node, ctx *ExecutionContext) Value {
 	if failure := ctx.OutputFailure(); previousWrite == nil && failure != nil && !failure.Handled {
 		return failure.ScriptError
 	}
-	// A failed host call leaves EHost pending and returns a nil placeholder.
 	// Expression consumers use ErrorValue to stop before evaluating siblings.
 	// Statements unwind via the original exception so handlers see the same
 	// object and the program reports its message and stack exactly once.
-	exc, ok := ctx.Exception().(*runtime.ExceptionValue)
-	if ok && exc != nil && exc != previousException && !exc.UserRaised && ident.Equal(exc.Type(), "EHost") {
+	if failure := hostFailureSince(previousException, ctx); failure != nil {
 		switch node.(type) {
 		case ast.Expression:
-			return &runtime.ErrorValue{Message: exc.Message}
+			return failure
 		case ast.Statement:
 			return e.nilValue()
 		}
 	}
 	return result
+}
+
+// hostFailureSince returns an error for an EHost exception that became pending
+// after previous was read, or nil. A failed host call leaves only a nil
+// placeholder or a default Result behind, which looks like a normal value.
+func hostFailureSince(previous any, ctx *ExecutionContext) Value {
+	exc, ok := ctx.Exception().(*runtime.ExceptionValue)
+	if !ok || exc == nil || exc == previous || exc.UserRaised || !ident.Equal(exc.Type(), "EHost") {
+		return nil
+	}
+	return &runtime.ErrorValue{Message: exc.Message}
 }
 
 //nolint:gocyclo // Existing AST dispatch, with one case per visitor.

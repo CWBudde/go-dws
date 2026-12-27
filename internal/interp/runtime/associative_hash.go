@@ -166,7 +166,7 @@ func elementHash(v Value) uint32 {
 		return simpleIntegerHash(0)
 	case *EnumValue:
 		// Enums are ordinals at runtime.
-		return simpleInt64Hash(int64(val.OrdinalValue))
+		return simpleInt64Hash(val.OrdinalValue)
 	case *VariantValue:
 		if val.Value == nil {
 			return simpleIntegerHash(0)

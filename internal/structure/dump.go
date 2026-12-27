@@ -63,9 +63,11 @@ func (d *dumper) function(f *Function) {
 	kind := "func"
 	if src.Builtin {
 		kind = "builtin"
+	} else if src.Abstract {
+		kind = "abstract"
 	}
 	d.printf("%s f%d %q(%s) -> %s", kind, d.functions[src], src.Name, d.defs(src.Params), dumpType(src.Return))
-	if src.Builtin {
+	if src.Builtin || src.Abstract {
 		d.out.WriteByte('\n')
 		return
 	}

@@ -345,7 +345,7 @@ func (e *Evaluator) assignResolvedMember(
 	for _, helper := range helpers {
 		for name := range helper.GetClassVars() {
 			if ident.Equal(name, fieldName) {
-				helper.GetClassVars()[name] = value
+				e.storeStaticField(helper.GetClassVars(), name, value)
 				return value
 			}
 		}

@@ -97,3 +97,16 @@ func TestArrayTypeEquality(t *testing.T) {
 		})
 	}
 }
+
+func TestNativeArrayBounds_Flags(t *testing.T) {
+	flags := NewScopedEnumType("TFlags", nil, nil, true)
+	if low, high, err := NativeArrayBounds(flags, 1, MaxImplicitEnumElements); err != nil || low != 1 || high != MaxImplicitEnumElements {
+		t.Fatalf("at limit: got (%d, %d, %v)", low, high, err)
+	}
+	if _, _, err := NativeArrayBounds(flags, 0, MaxImplicitEnumElements); err == nil {
+		t.Fatal("accepted one element beyond the flag expansion limit")
+	}
+	if _, _, err := NativeArrayBounds(INTEGER, 0, MaxImplicitEnumElements); err != nil {
+		t.Fatalf("Integer array: %v", err)
+	}
+}

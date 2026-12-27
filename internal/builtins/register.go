@@ -35,8 +35,7 @@ func RegisterAll(r *Registry) {
 	RegisterGlobalVarsFunctions(r)
 }
 
-// RegisterGlobalVarsFunctions registers the process-wide global variable and
-// global queue built-ins backed by DefaultGlobalVars.
+// RegisterGlobalVarsFunctions registers the global variable and queue built-ins.
 //
 // TryReadGlobalVar and the four GlobalQueue read functions take a var
 // parameter. They are registered here so that semantic analysis knows their

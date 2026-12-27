@@ -71,10 +71,20 @@ jobs:
   test-lint:
     uses: ./.github/workflows/test-lint.yaml
 
+  test-llvm:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    uses: ./.github/workflows/test-llvm.yaml
+
   test-unit:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     uses: ./.github/workflows/test-unit.yaml
+
+  test-wasm:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    uses: ./.github/workflows/test-wasm.yaml
 
   test-fixtures:
     needs: changes

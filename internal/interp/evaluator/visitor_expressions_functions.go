@@ -135,7 +135,7 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 					return e.nilValue()
 				}
 				if err != nil {
-					return e.newError(node, "%s", err.Error())
+					return e.callPreparationError(node, err)
 				}
 				if record, ok := objVal.(RecordInstanceValue); ok {
 					return e.callRecordMethod(record, selected, args, mc, ctx)
@@ -205,7 +205,7 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 
 	// User-defined functions with overload resolution
 	funcNameLower := ident.Normalize(funcName.Value)
-	if overloads := e.visibleFunctions("", funcName); len(overloads) > 0 && !binding.Builtin {
+	if overloads := e.unqualifiedFunctions(funcName, ctx); len(overloads) > 0 && !binding.Builtin {
 		if !bound {
 			if result, handled := e.maybeCallBuiltinOverload(funcNameLower, overloads, node, ctx); handled {
 				return result
@@ -213,7 +213,7 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 		}
 		fn, args, err := e.prepareRoutineCall(funcNameLower, overloads, node.Arguments, node, ctx)
 		if err != nil {
-			return e.newError(node, "%s", err.Error())
+			return e.callPreparationError(node, err)
 		}
 
 		return e.ExecuteUserFunctionDirect(fn, args, ctx)
@@ -571,10 +571,12 @@ func arrayElementPhysicalIndex(arr *runtime.ArrayValue, index int) (int, error) 
 	if index < low {
 		return 0, boundExceededError{msg: fmt.Sprintf("Lower bound exceeded! Index %d", index)}
 	}
-	if index > high || index-low >= len(arr.Elements) {
+	// Since index >= low, a negative offset means the difference overflowed.
+	offset := index - low
+	if index > high || offset < 0 || offset >= len(arr.Elements) {
 		return 0, boundExceededError{msg: fmt.Sprintf("Upper bound exceeded! Index %d", index)}
 	}
-	return index - low, nil
+	return offset, nil
 }
 
 // prepareArrayElementReference binds a var parameter to an array element as a
@@ -624,25 +626,27 @@ func (e *Evaluator) prepareArrayElementReference(idxExpr *ast.IndexExpression, c
 		ref, err := e.bindAssociativeReference(assoc, key, idxExpr, ctx)
 		return ref, true, err
 	}
-	index, ok := e.ExtractIndexWithVariantCast(idxVal, ctx)
+	index, ok := e.ExtractIndexWithVariantCast(idxVal, idxExpr.End(), ctx)
 	if !ok {
 		if err := argumentEvaluationError(idxVal, ctx); err != nil {
 			return nil, true, err
 		}
 		return nil, true, fmt.Errorf("array index must be an integer, got %T", idxVal)
 	}
-	ref, err := e.bindArrayElementReference(arr, index, idxExpr, ctx)
+	_, ref, err := e.bindArrayElementReference(arr, index, idxExpr, ctx)
 	return ref, true, err
 }
 
-// bindArrayElementReference captures resolved storage without evaluating the
-// argument again. Every later access checks the array's current bounds.
-func (e *Evaluator) bindArrayElementReference(arr *runtime.ArrayValue, index int, idxExpr *ast.IndexExpression, ctx *ExecutionContext) (Value, error) {
+// bindArrayElementReference returns the raw slot and a live reference. A nil
+// slot tells a member assignment to initialize a record in place. A later
+// read through the reference instead gets the element type's zero value.
+func (e *Evaluator) bindArrayElementReference(arr *runtime.ArrayValue, index int, idxExpr *ast.IndexExpression, ctx *ExecutionContext) (Value, ReferenceAccessor, error) {
 	// Bind-time bounds check raises a catchable exception at the call site.
-	if _, err := arrayElementPhysicalIndex(arr, index); err != nil {
+	physical, err := arrayElementPhysicalIndex(arr, index)
+	if err != nil {
 		low, _ := arrayElementBounds(arr)
-		e.raiseIndexBoundExceededAt(idxExpr.End(), index, index >= low, ctx)
-		return nil, err
+		e.raiseIndexBoundExceededAt(idxExpr.End(), int64(index), index >= low, ctx)
+		return nil, nil, err
 	}
 
 	getter := func() (runtime.Value, error) {
@@ -665,7 +669,7 @@ func (e *Evaluator) bindArrayElementReference(arr *runtime.ArrayValue, index int
 		return nil
 	}
 
-	return runtime.NewStorageReference(idxExpr.String(), getter, setter).WithOwner(arr), nil
+	return arr.Elements[physical], runtime.NewStorageReference(idxExpr.String(), getter, setter).WithOwner(arr), nil
 }
 
 // prepareMemberFieldReference builds a live reference for obj.field byref
@@ -866,7 +870,7 @@ func (e *Evaluator) callExternalFunction(
 		args[idx] = captureArgument(val, idx, len(args), nil, ctx)
 	}
 
-	return e.callExternalFunctionViaEngineState(funcName, args, node)
+	return e.callExternalFunctionViaEngineState(funcName, args, node, ctx)
 }
 
 // Checked calls carry concrete record literal fields and the element
@@ -1034,7 +1038,7 @@ func (e *Evaluator) declaringClassOfCurrentMethod(ctx *ExecutionContext) runtime
 	if declaring == "" {
 		return nil
 	}
-	return e.typeSystem.LookupClass(declaring)
+	return e.lookupVisibleClass(declaring, ctx)
 }
 
 // lookupNestedClassInHierarchy applies nestedIn to a class and its ancestors,
@@ -1147,7 +1151,7 @@ func (e *Evaluator) VisitNewExpression(node *ast.NewExpression, ctx *ExecutionCo
 				return e.nilValue()
 			}
 			if err != nil {
-				return e.newError(node, "%s", err)
+				return e.callPreparationError(node, err)
 			}
 			return nil
 		}

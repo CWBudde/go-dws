@@ -99,7 +99,7 @@ func (e *Evaluator) evalRecordStaticCall(record *RecordTypeValue, name string, n
 			return e.nilValue()
 		}
 		if err != nil {
-			return e.newError(node, "%s", err)
+			return e.callPreparationError(node, err)
 		}
 		return e.executeRecordStaticMethod(record, selected, args, node, ctx)
 	}
@@ -256,7 +256,7 @@ func (e *Evaluator) tryMixedRecordCall(obj Value, name string, expressions []ast
 	candidates := append(append([]*ast.FunctionDecl{}, class...), instance...)
 	selected, args, err := e.prepareRoutineCall(name, candidates, expressions, node, ctx)
 	if err != nil {
-		return e.newError(node, "%s", err.Error()), true
+		return e.callPreparationError(node, err), true
 	}
 	if selected.IsClassMethod {
 		return e.executeRecordStaticMethod(recordType, selected, args, node, ctx), true

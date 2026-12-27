@@ -107,12 +107,15 @@ func (e *Evaluator) executeConstructorForObject(obj *runtime.ObjectInstance, con
 		return fmt.Errorf("object has no class information")
 	}
 
+	// A class reference can construct a descendant whose unmarked override
+	// hides the declaring class. Follow the checked slot across the hierarchy.
+	constructor := e.boundClassMethod(node, classInfo.GetConstructorOverloads(constructorName), ctx)
 	overloads := visibleConstructorOverloads(classInfo, constructorName)
-
-	var constructor *runtime.MethodMetadata
-	if len(overloads) == 1 {
+	switch {
+	case constructor != nil:
+	case len(overloads) == 1:
 		constructor = overloads[0]
-	} else if len(overloads) > 1 {
+	case len(overloads) > 1:
 		// Select the best match by argument types (falls back internally to
 		// arg-count and default-parameter matching).
 		if selected, err := e.selectConstructorOverload(classInfo.GetName(), constructorName, overloads, args, node, ctx); err == nil {
@@ -121,7 +124,7 @@ func (e *Evaluator) executeConstructorForObject(obj *runtime.ObjectInstance, con
 		if constructor == nil {
 			constructor = overloads[0]
 		}
-	} else {
+	default:
 		// Fall back to single-constructor lookup
 		constructor = classInfo.GetConstructor(constructorName)
 	}
@@ -471,6 +474,9 @@ func (e *Evaluator) selectOverload(className, methodName string, overloads []*as
 // dispatchClassMethodOverloaded dispatches an overloaded class method.
 // Self-contained: replaces e.oopEngine.CallMethod for CLASS overloads.
 func (e *Evaluator) dispatchClassMethodOverloaded(classMeta ClassMetaValue, classInfo runtime.IClassInfo, methodName string, args []Value, node ast.Node, ctx *ExecutionContext) Value {
+	if _, method := e.staticallyDispatchedMethod(classInfo, methodName, len(args), node, ctx); method != nil && method.IsClassMethod {
+		return e.executeClassMethodDirect(classMeta, method, args, node, ctx)
+	}
 	overloads := classInfo.GetClassMethodOverloads(methodName)
 	if len(overloads) == 0 {
 		return e.newError(node, "class method '%s' not found in '%s'", methodName, classInfo.GetName())
@@ -649,9 +655,9 @@ func (e *Evaluator) invokeGlobalOperatorByBindingName(bindingName string, operan
 
 // callExternalFunctionViaEngineState dispatches an external function through
 // the value-level host-function callback wired in EngineState.
-func (e *Evaluator) callExternalFunctionViaEngineState(funcName string, args []Value, node ast.Node) Value {
+func (e *Evaluator) callExternalFunctionViaEngineState(funcName string, args []Value, node ast.Node, ctx *ExecutionContext) Value {
 	if e.engineState == nil || e.engineState.ExternalFunctionCaller == nil {
 		return e.newError(node, "external function '%s' not available (no caller registered)", funcName)
 	}
-	return e.engineState.ExternalFunctionCaller(funcName, args)
+	return e.engineState.ExternalFunctionCaller(funcName, args, ctx)
 }
