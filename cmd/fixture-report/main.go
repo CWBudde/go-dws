@@ -51,7 +51,6 @@ import (
 
 	"github.com/cwbudde/go-dws/internal/fixtureconfig"
 	"github.com/cwbudde/go-dws/internal/semantic"
-	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
 const fixturesBase = "testdata/fixtures"
@@ -85,12 +84,9 @@ var outOfScopeCategories = map[string]bool{
 	"TabularLib": true, "TimeSeriesLib": true, "WebLib": true,
 }
 
-// isErrorCategory mirrors internal/interp/fixture_test.go: error-detection suites are
-// compiled only and compared against the compiler's message list, like DWScript's
-// CompilationFailure runner.
+// isErrorCategory shares the execution boundary with the interpreter and lowering tests.
 func isErrorCategory(category string) bool {
-	return category == "FailureScripts" || category == "COMConnectorFailure" ||
-		ident.HasSuffix(category, "Fail")
+	return fixtureconfig.CompileOnly(category)
 }
 
 // hintsLevelFor returns the --hints level the CLI must run a category at.
@@ -188,36 +184,13 @@ func binaryIsStale(bin string, sources []string) (stale bool, newest string, err
 	return newest != "", newest, nil
 }
 
-// normalize mirrors scripts' normalization: CRLF→LF, right-trim each line, strip the whole.
-func normalize(s string) string {
-	s = strings.ReplaceAll(s, "\r\n", "\n")
-	lines := strings.Split(s, "\n")
-	for i, ln := range lines {
-		lines[i] = strings.TrimRight(ln, " \t")
-	}
-	return strings.TrimSpace(strings.Join(lines, "\n"))
-}
-
 // runOne executes the CLI on a single fixture in harness mode, returning combined
 // stdout+stderr (or a sentinel on timeout).
 func runOne(cli, category, pasFile string, timeout time.Duration) string {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
-	mode := "--test-envelope"
-	if isErrorCategory(category) {
-		mode = "--compile-only"
-	}
-	args := []string{"run", "--dwscript-compatibility", "--diagnostics=plain", mode, "--hints", hintsLevelFor(category),
-		"--include-dir", fixtureconfig.IncludeDir(category, pasFile),
-		fmt.Sprintf("--symbol-dictionary-diagnostics=%t", fixtureconfig.SymbolDictionaryDiagnostics(category))}
-	for _, name := range fixtureconfig.InitialDefines(category) {
-		args = append(args, "--define", name)
-	}
-	if category == "Memory" {
-		args = append(args, "--memory-test-host")
-	}
-	args = append(args, pasFile)
+	args := fixtureArgs(category, pasFile)
 	cmd := exec.CommandContext(ctx, cli, args...)
 	cmd.Env = append(os.Environ(), "NO_COLOR=1", "TZ="+fixtureTimeZone)
 	out, err := cmd.CombinedOutput()
@@ -234,6 +207,26 @@ func runOne(cli, category, pasFile string, timeout time.Duration) string {
 		return fixtureconfig.CompileFailureOutput(category, string(out))
 	}
 	return string(out)
+}
+
+func fixtureArgs(category, pasFile string) []string {
+	mode := "--test-envelope"
+	if isErrorCategory(category) {
+		mode = "--compile-only"
+	}
+	args := []string{"run", "--dwscript-compatibility", "--diagnostics=plain", mode, "--hints", hintsLevelFor(category),
+		"--include-dir", fixtureconfig.IncludeDir(category, pasFile),
+		fmt.Sprintf("--symbol-dictionary-diagnostics=%t", fixtureconfig.SymbolDictionaryDiagnostics(category))}
+	for _, name := range fixtureconfig.InitialDefines(category) {
+		args = append(args, "--define", name)
+	}
+	if category == "Memory" {
+		args = append(args, "--memory-test-host")
+	}
+	if fixtureconfig.UsesScriptClock(category, pasFile) {
+		args = append(args, "--test-clock")
+	}
+	return append(args, pasFile)
 }
 
 // categoryStat accumulates per-category counts.
@@ -435,8 +428,8 @@ func evaluateOne(cli string, it workItem, timeout time.Duration, classifyFails b
 	if !scored {
 		return result{category: it.category, name: name, noExp: true}
 	}
-	expected := normalize(expContent)
-	got := normalize(runOne(cli, it.category, it.pasFile, timeout))
+	expected := fixtureconfig.NormalizeOutput(expContent)
+	got := fixtureconfig.NormalizeOutput(runOne(cli, it.category, it.pasFile, timeout))
 	if got == expected {
 		return result{category: it.category, name: name, pass: true}
 	}

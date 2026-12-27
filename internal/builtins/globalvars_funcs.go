@@ -13,8 +13,8 @@ import (
 // GlobalVars built-in function bindings
 // ============================================================================
 //
-// The functions in this file adapt DefaultGlobalVars to the Context-based
-// BuiltinFunc calling convention. Functions with var parameters
+// Global variable and queue operations use the store supplied by the context.
+// Functions with var parameters
 // (TryReadGlobalVar, GlobalQueuePull/Pop/Peek/First) cannot be expressed here
 // because the registry hands builtins already-evaluated values; they are
 // dispatched by the evaluator instead and only registered here so that
@@ -87,7 +87,7 @@ func WriteGlobalVar(ctx Context, args []Value) Value {
 		}
 		expire = seconds
 	}
-	DefaultGlobalVars.Write(name, stored, expire)
+	ctx.GlobalVars().Write(name, stored, expire)
 	return &runtime.NilValue{}
 }
 
@@ -101,7 +101,7 @@ func ReadGlobalVar(ctx Context, args []Value) Value {
 	if errVal != nil {
 		return errVal
 	}
-	stored, _ := DefaultGlobalVars.Read(name)
+	stored, _ := ctx.GlobalVars().Read(name)
 	return stored.ToRuntimeValue()
 }
 
@@ -115,7 +115,7 @@ func ReadGlobalVarDef(ctx Context, args []Value) Value {
 	if errVal != nil {
 		return errVal
 	}
-	stored, found := DefaultGlobalVars.Read(name)
+	stored, found := ctx.GlobalVars().Read(name)
 	if !found {
 		return ctx.UnwrapVariant(args[1])
 	}
@@ -132,7 +132,7 @@ func DeleteGlobalVar(ctx Context, args []Value) Value {
 	if errVal != nil {
 		return errVal
 	}
-	return &runtime.BooleanValue{Value: DefaultGlobalVars.Delete(name)}
+	return &runtime.BooleanValue{Value: ctx.GlobalVars().Delete(name)}
 }
 
 // CleanupGlobalVars implements CleanupGlobalVars([mask]).
@@ -145,7 +145,7 @@ func CleanupGlobalVars(ctx Context, args []Value) Value {
 	if errVal != nil {
 		return errVal
 	}
-	DefaultGlobalVars.Cleanup(mask)
+	ctx.GlobalVars().Cleanup(mask)
 	return &runtime.NilValue{}
 }
 
@@ -158,7 +158,7 @@ func GlobalVarsNames(ctx Context, args []Value) Value {
 	if errVal != nil {
 		return errVal
 	}
-	return ctx.CreateStringArray(DefaultGlobalVars.Names(mask))
+	return ctx.CreateStringArray(ctx.GlobalVars().Names(mask))
 }
 
 // GlobalVarsNamesCommaText implements GlobalVarsNamesCommaText: String.
@@ -167,7 +167,7 @@ func GlobalVarsNamesCommaText(ctx Context, args []Value) Value {
 	if len(args) != 0 {
 		return ctx.NewError("GlobalVarsNamesCommaText expects no arguments, got %d", len(args))
 	}
-	return &runtime.StringValue{Value: strings.Join(DefaultGlobalVars.Names("*"), ",")}
+	return &runtime.StringValue{Value: strings.Join(ctx.GlobalVars().Names("*"), ",")}
 }
 
 // IncrementGlobalVar implements IncrementGlobalVar(name [, delta [, expiration]]): Integer.
@@ -197,7 +197,7 @@ func IncrementGlobalVar(ctx Context, args []Value) Value {
 		}
 		expire = seconds
 	}
-	return &runtime.IntegerValue{Value: DefaultGlobalVars.Increment(name, delta, expire)}
+	return &runtime.IntegerValue{Value: ctx.GlobalVars().Increment(name, delta, expire)}
 }
 
 // CompareExchangeGlobalVar implements
@@ -220,7 +220,7 @@ func CompareExchangeGlobalVar(ctx Context, args []Value) Value {
 	if errVal != nil {
 		return errVal
 	}
-	return DefaultGlobalVars.CompareExchange(name, value, comparand).ToRuntimeValue()
+	return ctx.GlobalVars().CompareExchange(name, value, comparand).ToRuntimeValue()
 }
 
 // SaveGlobalVarsToString implements SaveGlobalVarsToString: String.
@@ -229,7 +229,7 @@ func SaveGlobalVarsToString(ctx Context, args []Value) Value {
 	if len(args) != 0 {
 		return ctx.NewError("SaveGlobalVarsToString expects no arguments, got %d", len(args))
 	}
-	return &runtime.StringValue{Value: DefaultGlobalVars.SaveToString()}
+	return &runtime.StringValue{Value: ctx.GlobalVars().SaveToString()}
 }
 
 // LoadGlobalVarsFromString implements LoadGlobalVarsFromString(data).
@@ -244,7 +244,7 @@ func LoadGlobalVarsFromString(ctx Context, args []Value) Value {
 	if errVal != nil {
 		return errVal
 	}
-	if err := DefaultGlobalVars.LoadFromString(data); err != nil {
+	if err := ctx.GlobalVars().LoadFromString(data); err != nil {
 		return ctx.NewError("%s", err.Error())
 	}
 	return &runtime.NilValue{}
@@ -257,13 +257,13 @@ func LoadGlobalVarsFromString(ctx Context, args []Value) Value {
 // GlobalQueuePush implements GlobalQueuePush(name, value): Boolean.
 // The value is appended to the back of the queue.
 func GlobalQueuePush(ctx Context, args []Value) Value {
-	return globalQueueAdd(ctx, "GlobalQueuePush", args, DefaultGlobalVars.QueuePush)
+	return globalQueueAdd(ctx, "GlobalQueuePush", args, ctx.GlobalVars().QueuePush)
 }
 
 // GlobalQueueInsert implements GlobalQueueInsert(name, value): Boolean.
 // The value is prepended to the front of the queue.
 func GlobalQueueInsert(ctx Context, args []Value) Value {
-	return globalQueueAdd(ctx, "GlobalQueueInsert", args, DefaultGlobalVars.QueueInsert)
+	return globalQueueAdd(ctx, "GlobalQueueInsert", args, ctx.GlobalVars().QueueInsert)
 }
 
 // globalQueueAdd is the shared body of GlobalQueuePush and GlobalQueueInsert.
@@ -292,7 +292,7 @@ func GlobalQueueLength(ctx Context, args []Value) Value {
 	if errVal != nil {
 		return errVal
 	}
-	return &runtime.IntegerValue{Value: int64(DefaultGlobalVars.QueueLength(name))}
+	return &runtime.IntegerValue{Value: int64(ctx.GlobalVars().QueueLength(name))}
 }
 
 // CleanupGlobalQueues implements CleanupGlobalQueues([mask]).
@@ -304,7 +304,7 @@ func CleanupGlobalQueues(ctx Context, args []Value) Value {
 	if errVal != nil {
 		return errVal
 	}
-	DefaultGlobalVars.CleanupQueues(mask)
+	ctx.GlobalVars().CleanupQueues(mask)
 	return &runtime.NilValue{}
 }
 
@@ -380,7 +380,7 @@ func globalQueueSnapshotEntries(ctx Context, fnName string, args []Value) ([]Glo
 	if errVal != nil {
 		return nil, errVal
 	}
-	return DefaultGlobalVars.QueueSnapshot(name), nil
+	return ctx.GlobalVars().QueueSnapshot(name), nil
 }
 
 // newTypedArray builds a dynamic array runtime value with the given element type.

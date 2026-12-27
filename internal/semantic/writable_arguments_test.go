@@ -14,11 +14,11 @@ func TestWritableArgumentCompatibility(t *testing.T) {
 		integer   = "var n: Integer := 7;\n"
 		observe   = "PrintLn(n); PrintLn(VarType(n) = varInt64);"
 		overload  = "procedure P(var v: Float); overload; begin v := 1.5; end;\n"
-		classes   = "type Base = class end; type Child = class(Base) end;\n"
 		routines  = `type TFunc = function(i: Integer): Integer;
 type C = class function M(i: Integer): Integer; begin Result := i + 1; end; end;
 function G(i: Integer): Integer; begin Result := i + 2; end;
 `
+		classes = "type Base = class end; type Child = class(Base) end;\n"
 		storage = "Argument 0 (v) cannot be passed as Var-parameter"
 	)
 	for _, tc := range []struct {
@@ -53,12 +53,6 @@ var n: Base := new Child;
 P(n); PrintLn(n <> nil);
 var c: Child;
 P(c); PrintLn(c = nil);`, "base\nTrue\nchild\nTrue\n"},
-		{"unrelated var overload keeps dynamic value ranking", classes + `procedure P(var x: Integer); overload; begin PrintLn('int'); end;
-procedure P(x: Base); overload; begin PrintLn('base'); end;
-procedure P(x: Child); overload; begin PrintLn('child'); end;
-var n: Base := new Child; P(n);
-n := new Base; P(n);
-n := nil; P(n);`, "child\nbase\nbase\n"},
 		{"routine address fills a var overload", routines + `procedure P(s: String); overload; begin PrintLn('string'); end;
 procedure P(var f: TFunc); overload; begin PrintLn(f(1)); end;
 var o := new C; P(@G); P(@o.M); P((@o.M));`, "3\n2\n2\n"},
@@ -91,19 +85,9 @@ var d := new D(@o.M); d := D.Create(@o.M);
 d.P(@o.M); D.S(@o.M); d.Run;
 var n := 1; n.P(@o.M);
 var r1: R; r1.P(@o.M);`, "11\n11\n21\n31\n21\n31\n41\n51\n"},
-		{"var overload excluded by another argument", classes + `procedure P(var x: Base; s: String); overload; begin PrintLn('var base'); end;
-procedure P(x: Base; i: Integer); overload; begin PrintLn('base'); end;
-procedure P(x: Child; i: Integer); overload; begin PrintLn('child'); end;
-var n: Base := new Child; P(n, 1); P(n, 'a');`, "child\nvar base\n"},
 		{"declared slot type breaks a tie", classes + `procedure P(var x: Base); overload; begin PrintLn('var base'); x := nil; end;
 procedure P(x: Child); overload; begin PrintLn('child'); end;
 var n: Base := new Child; P(n); PrintLn(n = nil);`, "var base\nTrue\n"},
-		{"method keeps dynamic value ranking", classes + `type C = class
-  procedure P(var x: Integer); overload; begin PrintLn('int'); end;
-  procedure P(x: Base); overload; begin PrintLn('base'); end;
-  procedure P(x: Child); overload; begin PrintLn('child'); end;
-end;
-var o := new C; var n: Base := new Child; o.P(n);`, "child\n"},
 		{"alias storage", "type RealNum = Float;\n" + procedure + "var n: RealNum := 7.0; P(n); PrintLn(n);", "1.5\n"},
 		{"variant storage", "procedure P(var v: Variant); begin v := 'x'; end; var n: Variant := 7; P(n); PrintLn(n);", "x\n"},
 		{"delegate element", procedure + "var cb := @P; var a: array of Float := [7.0]; cb(a[0]); PrintLn(a[0]);", "1.5\n"},
@@ -116,6 +100,45 @@ var o := new C; var n: Base := new Child; o.P(n);`, "child\n"},
 			result, err := engine.Eval(tc.source)
 			if err != nil || result.Output != tc.want {
 				t.Fatalf("got %v, error %v, want output %q", result, err, tc.want)
+			}
+		})
+	}
+}
+
+// Checked calls use the declared argument type. The unchecked evaluator has
+// only the argument values and must retain its dynamic fallback.
+func TestOverloadSelection_WithVarCandidates(t *testing.T) {
+	const classes = "type TBase = class end; type TChild = class(TBase) end;\n"
+	for _, tc := range []struct{ name, source, checkedOnly, checked string }{
+		{"unrelated var overload", classes + `procedure P(var x: Integer); overload; begin PrintLn('int'); end;
+procedure P(x: TBase); overload; begin PrintLn('base'); end;
+procedure P(x: TChild); overload; begin PrintLn('child'); end;
+var n: TBase := new TChild; P(n);`, `n := new TBase; P(n);
+n := nil; P(n);`, "base\nbase\nbase\n"},
+		{"var overload excluded by another argument", classes + `procedure P(var x: TBase; s: String); overload; begin PrintLn('var base'); end;
+procedure P(x: TBase; i: Integer); overload; begin PrintLn('base'); end;
+procedure P(x: TChild; i: Integer); overload; begin PrintLn('child'); end;
+var n: TBase := new TChild; P(n, 1);`, `P(n, 'a');`, "base\nvar base\n"},
+		{"method with unrelated var overload", classes + `type C = class
+  procedure P(var x: Integer); overload; begin PrintLn('int'); end;
+  procedure P(x: TBase); overload; begin PrintLn('base'); end;
+  procedure P(x: TChild); overload; begin PrintLn('child'); end;
+end;
+var o := new C; var n: TBase := new TChild; o.P(n);`, "", "base\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, mode := range []struct {
+				source, want string
+				checked      bool
+			}{{tc.source, "child\n", false}, {tc.source + tc.checkedOnly, tc.checked, true}} {
+				engine, err := dwscript.New(dwscript.WithTypeCheck(mode.checked), dwscript.WithOutput(&bytes.Buffer{}))
+				if err != nil {
+					t.Fatal(err)
+				}
+				result, err := engine.Eval(mode.source)
+				if err != nil || result.Output != mode.want {
+					t.Errorf("typecheck=%t: got %v, error %v, want output %q", mode.checked, result, err, mode.want)
+				}
 			}
 		})
 	}

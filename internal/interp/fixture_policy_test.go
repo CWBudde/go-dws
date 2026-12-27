@@ -40,7 +40,7 @@ func TestFixtureMissingExpectation(t *testing.T) {
 			if err := os.WriteFile(path, []byte(tt.source), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			got, detail := runFixtureTest(path, isErrorCategory(tt.category), semantic.HintsLevelNormal)
+			got, detail := runFixtureTest(path, fixtureconfig.CompileOnly(tt.category), semantic.HintsLevelNormal)
 			if got != tt.want {
 				t.Fatalf("result = %v, want %v: %s", got, tt.want, detail)
 			}
@@ -105,7 +105,7 @@ func TestFixtureUnitSourceLocation(t *testing.T) {
 	for _, suite := range []string{"OverloadsFail", "OverloadsPass"} {
 		t.Run(suite, func(t *testing.T) {
 			path := filepath.Join(fixturesRoot, suite, "forwards_unit.pas")
-			if got, detail := runFixtureTest(path, isErrorCategory(suite), fixtureconfig.HintsLevel(suite)); got != testResultPassed {
+			if got, detail := runFixtureTest(path, fixtureconfig.CompileOnly(suite), fixtureconfig.HintsLevel(suite)); got != testResultPassed {
 				t.Fatalf("forwards_unit: %v: %s", got, detail)
 			}
 		})

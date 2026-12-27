@@ -75,23 +75,18 @@ func (e *Evaluator) captureOverloadArrayArgument(arg ast.Expression, ctx *Execut
 	if err != nil {
 		return nil, nil, true, err
 	}
-	captured := &capturedArrayArgument{array: arr, index: index, node: node, bindContainer: bind}
-	physical, boundsErr := arrayElementPhysicalIndex(arr, index)
-	if boundsErr != nil {
-		_, err := e.bindArrayElementReference(arr, index, node, ctx)
-		return nil, nil, true, err
-	}
 	// Checking a native array reference does not mutate it. Capture the live
 	// reference now so later argument resizes are observed at access time,
 	// rather than introducing a second bind-time check after those effects.
-	captured.reference, err = e.bindArrayElementReference(arr, index, node, ctx)
+	current, ref, err := e.bindArrayElementReference(arr, index, node, ctx)
 	if err != nil {
 		return nil, nil, true, err
 	}
-	if arr.Elements[physical] == nil {
+	captured := &capturedArrayArgument{array: arr, index: index, node: node, bindContainer: bind, reference: ref}
+	if current == nil {
 		return e.getZeroValueForType(arr.ArrayType.ElementType, ctx), captured, true, nil
 	}
-	return arr.Elements[physical], captured, true, nil
+	return current, captured, true, nil
 }
 
 // captureOverloadAssociativeArgument evaluates the key once and reads the slot

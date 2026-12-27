@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/builtins"
+	"github.com/cwbudde/go-dws/internal/dwsstring"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -133,7 +134,7 @@ func (e *Evaluator) coerceToFloat(arg Value, funcName *ast.Identifier, ctx *Exec
 // Booleans are 0/1 and Strings must hold a decimal integer.
 func scalarToInt64(v Value) (int64, bool) {
 	switch v := v.(type) {
-	case *runtime.NullValue:
+	case *runtime.NullValue, *runtime.UnassignedValue:
 		return 0, true
 	case *runtime.IntegerValue:
 		return v.Value, true
@@ -154,7 +155,7 @@ func scalarToInt64(v Value) (int64, bool) {
 // scalarToFloat64 converts a Variant's scalar content to Float.
 func scalarToFloat64(v Value) (float64, bool) {
 	switch v := v.(type) {
-	case *runtime.NullValue:
+	case *runtime.NullValue, *runtime.UnassignedValue:
 		return 0, true
 	case *runtime.FloatValue:
 		return v.Value, true
@@ -184,7 +185,7 @@ func coerceToString(arg Value) (Value, Value) {
 	switch arg.(type) {
 	case *runtime.StringValue:
 		return nil, nil
-	case *runtime.IntegerValue, *runtime.FloatValue, *runtime.BooleanValue:
+	case *runtime.IntegerValue, *runtime.FloatValue, *runtime.BooleanValue, *runtime.NullValue, *runtime.UnassignedValue:
 		return &runtime.StringValue{Value: convertToString(arg)}, nil
 	}
 	return nil, nil
@@ -207,52 +208,44 @@ func coerceToBoolean(arg Value) (Value, Value) {
 	case *runtime.FloatValue:
 		return &runtime.BooleanValue{Value: v.Value != 0}, nil
 	case *runtime.StringValue:
-		return &runtime.BooleanValue{Value: stringToBoolCast(v.Value)}, nil
+		return &runtime.BooleanValue{Value: dwsstring.ToBoolean(v.Value)}, nil
 	}
 	return nil, nil
 }
 
-// stringToBoolCast applies DWScript's String→Boolean variant cast: recognized
-// "true"-ish spellings and non-zero numbers are True, anything else is False.
-func stringToBoolCast(s string) bool {
-	s = strings.TrimSpace(s)
-	if ident.Equal(s, "true") || ident.Equal(s, "t") || ident.Equal(s, "y") || ident.Equal(s, "yes") {
-		return true
-	}
-	if f, err := strconv.ParseFloat(s, 64); err == nil {
-		return f != 0
-	}
-	return false
-}
-
 // ExtractIndexWithVariantCast extracts an integer index, applying DWScript
-// variant casts: Boolean→0/1 and Float/Integer/Enum ordinals are accepted via
-// ExtractIntegerIndex; a numeric String converts to its value; a non-numeric
-// String raises a catchable "Could not cast variant from String to Integer"
-// exception. Returns ok=false (with the exception set on ctx) on failure.
+// conversions before narrowing to the host size. All conversions use the same
+// bounds check so a wide string or rounded float cannot alias a smaller slot.
 func (e *Evaluator) ExtractIndexWithVariantCast(indexVal Value, pos token.Position, ctx *ExecutionContext) (int, bool) {
 	indexVal = unwrapVariant(indexVal)
-	if idx, ok := ExtractIntegerIndex(indexVal); ok {
-		if idx < math.MinInt || idx > math.MaxInt {
-			e.raiseIndexBoundExceededAt(pos, idx, idx > 0, ctx)
+	idx, ok := ExtractIntegerIndex(indexVal)
+	if !ok {
+		switch v := indexVal.(type) {
+		case *runtime.FloatValue:
+			rounded := math.Round(v.Value)
+			// The first unrepresentable positive value is exactly 2^63.
+			// Comparing with float64(MaxInt64) would lose the distinction.
+			if math.IsNaN(rounded) || rounded < math.MinInt64 || rounded >= 1<<63 {
+				e.raiseVariantCastException("Could not cast variant from Float to Integer", nil, ctx)
+				return 0, false
+			}
+			idx = int64(rounded)
+		case *runtime.StringValue:
+			var err error
+			idx, err = strconv.ParseInt(strings.TrimSpace(v.Value), 10, 64)
+			if err != nil {
+				e.raiseVariantCastException("Could not cast variant from String to Integer", nil, ctx)
+				return 0, false
+			}
+		default:
 			return 0, false
 		}
-		return int(idx), true
 	}
-	switch v := indexVal.(type) {
-	case *runtime.FloatValue:
-		return int(math.Round(v.Value)), true
-	case *runtime.StringValue:
-		if n, err := strconv.ParseInt(strings.TrimSpace(v.Value), 10, 64); err == nil {
-			return int(n), true
-		}
-		if ctx != nil {
-			ctx.SetException(e.createException("Exception",
-				"Could not cast variant from String to Integer", nil, ctx))
-		}
+	if idx < math.MinInt || idx > math.MaxInt {
+		e.raiseIndexBoundExceededAt(pos, idx, idx > 0, ctx)
 		return 0, false
 	}
-	return 0, false
+	return int(idx), true
 }
 
 // raiseVariantCastException raises a catchable exception for a failed variant

@@ -22,7 +22,6 @@ import (
 	"github.com/cwbudde/go-dws/internal/fixtureconfig"
 	"github.com/cwbudde/go-dws/internal/frontend"
 	"github.com/cwbudde/go-dws/internal/semantic"
-	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
 // Paths (relative to this package directory) used by the fixture harness.
@@ -391,23 +390,13 @@ func discoverFixtureCategories(root string) ([]fixtureCategory, error) {
 			path:         dir,
 			description:  description,
 			sourceFiles:  sourceFiles,
-			expectErrors: isErrorCategory(name),
+			expectErrors: fixtureconfig.CompileOnly(name),
 			hintsLevel:   fixtureconfig.HintsLevel(name),
 		})
 	}
 
 	sort.Slice(categories, func(i, j int) bool { return categories[i].name < categories[j].name })
 	return categories, nil
-}
-
-// isErrorCategory reports whether a category holds error-detection ("*Fail") fixtures whose
-// expected output is a compiler/runtime diagnostic rather than program output.
-func isErrorCategory(name string) bool {
-	switch name {
-	case "FailureScripts", "COMConnectorFailure":
-		return true
-	}
-	return ident.HasSuffix(name, "Fail")
 }
 
 type testResult int
@@ -667,21 +656,7 @@ func runFixtureTest(pasFile string, expectErrors bool, hintsLevel semantic.Hints
 		return testResultSkipped, ""
 	}
 
-	opts := frontend.Options{
-		Filename:                           pasFile,
-		DWScriptCompatibility:              true,
-		MainFileName:                       fixtureconfig.MainFileName(pasFile),
-		AnonymousMain:                      expectErrors,
-		IncludeDir:                         fixtureconfig.IncludeDir(category, pasFile),
-		Defines:                            fixtureconfig.InitialDefines(category),
-		HintsLevel:                         hintsLevel,
-		DisableSymbolDictionaryDiagnostics: !fixtureconfig.SymbolDictionaryDiagnostics(category),
-	}
-	parse := frontend.ParseWithOptions
-	if category == "Memory" {
-		parse = fixtureconfig.ParseMemory
-	}
-	compileResult := frontend.AnalyzeParsed(parse(source, opts), source, opts)
+	compileResult := fixtureconfig.AnalyzeSource(pasFile, source, expectErrors, hintsLevel)
 
 	var v fixtureVerdict
 	if expectErrors {
@@ -731,6 +706,12 @@ func scoreSuccessFixture(compileResult *frontend.Result, expectedContent, pasFil
 	return fixtureVerdict{result: testResultPassed}
 }
 
+func configureFixtureClock(interp *Interpreter, path string) {
+	if fixtureconfig.UsesScriptClock(filepath.Base(filepath.Dir(path)), path) {
+		interp.engineState.Platform = fixtureconfig.NewScriptClock()
+	}
+}
+
 // evalFixture compiles-then-evaluates a program in-process, returning the captured output
 // buffer and the resulting value. The worker-subprocess timeout guards against hangs.
 func evalFixture(compileResult *frontend.Result, pasFile string) (*bytes.Buffer, Value) {
@@ -743,11 +724,7 @@ func evalFixture(compileResult *frontend.Result, pasFile string) (*bytes.Buffer,
 		}
 		defer host.Close()
 	}
-	restoreClock, err := configureFixtureClock(interp, pasFile)
-	if err != nil {
-		return &buf, &ErrorValue{Message: err.Error()}
-	}
-	defer restoreClock()
+	configureFixtureClock(interp, pasFile)
 	if compileResult.SemanticInfo != nil {
 		interp.SetSemanticInfo(compileResult.SemanticInfo)
 	}

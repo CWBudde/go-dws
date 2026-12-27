@@ -1,0 +1,201 @@
+package semantic
+
+import (
+	"slices"
+
+	"github.com/cwbudde/go-dws/internal/types"
+	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/ident"
+)
+
+// Keep the exact method selected before virtual dispatch. The source declaration
+// supplies the declaring owner even when lookup began on a derived class.
+func (a *Analyzer) bindMemberOverload(site ast.Node, receiver types.Type, selected *types.MethodInfo, count int) {
+	if count < 2 && !selected.HasOverloadDirective {
+		return
+	}
+	a.semanticInfo.SetOverload(site, ast.OverloadBinding{
+		Signature: selected.Signature, Owner: receiver, Method: selected,
+	})
+}
+
+func (a *Analyzer) bindRoutineOverload(id *ast.Identifier, selected *Symbol, signature *types.FunctionType) {
+	if selected.unitBody != nil {
+		a.semanticInfo.SetUnitRoutine(id, selected.unitBody)
+	}
+	a.semanticInfo.SetOverload(id, ast.OverloadBinding{Signature: signature, Declaration: selected.unitBody})
+}
+
+// An explicit overload directive can extend a builtin. Compare the registry's
+// concrete parameter types with the checked script signatures. A tie goes to
+// the script, and a lazy fallback must never be evaluated to choose a target.
+func (a *Analyzer) builtinOverload(id *ast.Identifier, candidates []*Symbol, count int) *types.FunctionType {
+	if len(candidates) == 0 || !candidates[0].HasOverloadDirective {
+		return nil
+	}
+	sig, ok := a.builtinRegistry.GetSignature(id.Value)
+	if !ok || sig.IsVariadic || sig.MaxArgs != len(sig.ParamTypes) || !sig.AcceptsArgCount(count) {
+		return nil
+	}
+	for _, candidate := range candidates {
+		if !candidate.HasOverloadDirective {
+			return nil
+		}
+	}
+	result := sig.ReturnType
+	if result == nil {
+		result = types.VOID
+	}
+	fn := types.NewFunctionType(sig.ParamTypes, result)
+	fn.Name = a.builtinCanonicalName(id.Value)
+	copy(fn.VarParams, sig.VarParams)
+	for i := sig.MinArgs; i < len(fn.Parameters); i++ {
+		fn.DefaultValues[i] = struct{}{}
+	}
+	if ident.Equal(id.Value, "ReadPrivateVar") && len(fn.Parameters) == 2 {
+		fn.LazyParams[1] = true
+	}
+	return fn
+}
+
+func (a *Analyzer) builtinOverloadWins(builtin *types.FunctionType, candidates []*Symbol, args []types.Type) bool {
+	distance := types.SignatureDistance(args, builtin)
+	if distance < 0 {
+		return false
+	}
+	sig, _ := a.builtinRegistry.GetSignature(builtin.Name)
+	for i, arg := range args {
+		if !sig.AcceptsArgument(i, arg) {
+			return false
+		}
+	}
+	for _, candidate := range candidates {
+		if fn, ok := candidate.Type.(*types.FunctionType); ok {
+			if d := types.SignatureDistance(args, fn); d >= 0 && d <= distance {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (a *Analyzer) bindHelperOverload(member *ast.Identifier, owner *types.HelperType, signature *types.FunctionType, marked bool) {
+	methods := owner.MethodOverloads[ident.Normalize(member.Value)]
+	if !marked && len(methods) < 2 {
+		return
+	}
+	index := max(0, slices.Index(methods, signature))
+	a.semanticInfo.SetOverload(member, ast.OverloadBinding{Owner: owner, Signature: signature, HelperIndex: index})
+}
+
+// Preserve the declaration's selected helper or routine on every use. The
+// signature pointer distinguishes shadowed operators with identical spelling.
+func (a *Analyzer) bindOperator(decl *ast.OperatorDecl, sig *types.OperatorSignature, binding ast.OverloadBinding) {
+	if a.operatorBindings == nil {
+		a.operatorBindings = make(map[*types.OperatorSignature]ast.OverloadBinding)
+	}
+	a.operatorBindings[sig] = binding
+	a.semanticInfo.SetOverload(decl, binding)
+}
+
+func (a *Analyzer) bindOperatorUse(site ast.Node, sig *types.OperatorSignature) {
+	if binding, ok := a.operatorBindings[sig]; ok {
+		a.semanticInfo.SetOverload(site, binding)
+	}
+}
+
+// A bare overloaded routine in value position has one call reading when the
+// empty argument list selects a unique signature, including default arguments.
+func (a *Analyzer) bareRoutineOverload(expr ast.Expression, id *ast.Identifier, sym *Symbol, expected types.Type) types.Type {
+	if types.IsPointerType(expected) || (!sym.IsOverloadSet && !sym.HasOverloadDirective) {
+		return nil
+	}
+	if a.currentFunction != nil && ident.Equal(a.currentFunction.Name.Value, id.Value) {
+		return nil
+	}
+	selected, err := ResolveOverload(unitCandidates(sym), nil)
+	if err != nil {
+		return nil
+	}
+	fn, ok := selected.Type.(*types.FunctionType)
+	if !ok {
+		return nil
+	}
+	if a.isBoundHelperMethod(id.Value, fn) {
+		a.annotateHelperCall(a.currentHelperType, id, fn)
+	} else {
+		a.bindRoutineOverload(id, selected, fn)
+	}
+	a.semanticInfo.SetImplicitCall(expr)
+	return fn.ReturnType
+}
+
+func (a *Analyzer) bareClassOverload(member *ast.Identifier, class *types.ClassType, expected types.Type, classOnly bool) *types.MethodInfo {
+	if types.IsPointerType(expected) {
+		return nil
+	}
+	overloads := a.getMethodOverloadsInHierarchy(member.Value, class)
+	if len(overloads) == 0 || len(overloads) == 1 && !overloads[0].HasOverloadDirective {
+		return nil
+	}
+	count := len(overloads)
+	for _, method := range a.visibleMethodOverloads(class, member.Value, overloads) {
+		if requiredParamCount(method.Signature) == 0 {
+			// Other overloads with this name may be class methods. Check
+			// the selected signature before binding an implicit invocation.
+			if classOnly && !method.IsClassMethod && !method.IsConstructor {
+				a.addStructuredError(NewClassMethodOrConstructorExpectedError(member.Pos()))
+				return nil
+			}
+			a.bindMemberOverload(member, class, method, count)
+			return method
+		}
+	}
+	return nil
+}
+
+func (a *Analyzer) bareRecordOverload(id *ast.Identifier, sym *Symbol, expected types.Type) types.Type {
+	if a.currentRecord == nil || sym.Type == nil || types.IsPointerType(expected) {
+		return nil
+	}
+	name := ident.Normalize(id.Value)
+	if sym.Type != a.currentRecord.Methods[name] && sym.Type != a.currentRecord.ClassMethods[name] {
+		return nil
+	}
+	overloads := a.implicitRecordCallOverloads(name)
+	if len(overloads) == 0 || len(overloads) == 1 && !overloads[0].HasOverloadDirective {
+		return nil
+	}
+	for _, method := range overloads {
+		if requiredParamCount(method.Signature) == 0 {
+			a.bindMemberOverload(id, a.currentRecord, method, len(overloads))
+			a.semanticInfo.SetImplicitCall(id)
+			return method.Signature.ReturnType
+		}
+	}
+	return nil
+}
+
+// An inherited call must keep lookup rooted at the selected parent helper.
+func (a *Analyzer) inheritedHelperOverload(expr *ast.InheritedExpression, candidate *types.HelperType, name string, primary *types.FunctionType) (types.Type, bool) {
+	owner, decl := a.helperSignatureDeclaration(candidate, name, primary)
+	if decl == nil {
+		return nil, false
+	}
+	overloads := owner.MethodOverloads[ident.Normalize(name)]
+	if len(overloads) == 0 || len(overloads) == 1 && !decl.IsOverload {
+		return nil, false
+	}
+	pos := expr.Pos()
+	if expr.Method != nil {
+		pos = expr.Method.Pos()
+	}
+	index := a.selectHelperCallOverload(overloads, decl.IsOverload, expr.Arguments, pos, name)
+	if index < 0 {
+		return nil, true
+	}
+	method := overloads[index]
+	a.semanticInfo.SetOverload(expr, ast.OverloadBinding{Owner: owner, Signature: method, HelperIndex: index})
+	a.analyzeHelperCallArguments(owner.TargetType, name, method, expr.Arguments, pos)
+	return method.ReturnType, true
+}

@@ -1428,6 +1428,35 @@ Use `compile --skip-type-check` or `run --bytecode --type-check=false`
 only when you intend to skip semantic checks. The bytecode commands still
 reject malformed constants in imported units.
 
+Use `dwscript compile --target ir script.dws` to inspect the verified
+[SSA graph](../decisions/compiler-backends.md#running-backend-fixtures).
+The command writes readable text to `script.ir` or the file given by
+`-o`. Use `-v` for progress. A valid program may still produce a
+positioned `not lowered` diagnostic if it uses an unsupported construct.
+The compiler checks and verifies the graph before writing the dump.
+All targets reject output paths that refer to the source file.
+`--skip-type-check` and `--disassemble` require the default bytecode target.
+The `.ir` file shows the graph before the
+[structured control-flow pass](../decisions/compiler-backends.md#structured-control-flow).
+Its phi inputs identify which value each incoming path supplies.
+
+Use `dwscript compile --target js script.dws` and `node script.js` to run
+the [JavaScript subset](../decisions/compiler-backends.md#javascript-output).
+A `not lowered` message identifies the first gap in the shared compiler.
+An `unsupported by backend` message identifies a remaining target limitation,
+such as an unavailable builtin signature. Neither produces a partial program.
+An uncaught script error leaves preceding output on stdout. Node writes
+the message, line and column as one JSON object on stderr and exits with
+status 1. The source position is zero for synthetic instructions.
+
+To see which programs stop at each stage, run
+`go run ./cmd/backend-report --target js --category SimpleScripts --list-fails`
+from the repository root. Replace `--category SimpleScripts` with `--corpus`
+to check [all 16 upstream folders](../decisions/compiler-backends.md#javascript-fixture-scores).
+An expected compiler error counts as a diagnostic match. Only a program
+that runs under Node.js and matches its expected output counts as a passing
+execution.
+
 The [experimental VM](../decisions/bytecode-vm.md) supports a subset of
 the language. A valid script can therefore pass `run --compile-only` and
 still fail during bytecode generation. For example, a `for` loop in a
@@ -1472,6 +1501,13 @@ Two further flags exist for test harnesses and imply `--diagnostics=plain`:
   filename therefore produces no warning in this mode. Relative includes and unit
   imports still resolve from the script directory.
 
+For `FunctionsGlobalVars/inc_expire`, `cmd/fixture-report` adds `--test-clock`
+to `--test-envelope`. This gives the run its own global variables and queues.
+The platform clock and global expiration advance together when the script
+calls `Sleep`. A slow host cannot expire a value between two instructions.
+The flag requires AST execution. Ordinary runs and `--test-envelope` alone
+use real time.
+
 For the Memory suite, `cmd/fixture-report` adds `--memory-test-host` to
 `--test-envelope`. This loads the same `TExposedClass` and `TExposedBoomClass`
 callbacks used by the Go harness. The option requires execution and cannot be
@@ -1482,6 +1518,38 @@ strict hints (the compiler default) everywhere else; see
 [the fixture README](../../testdata/fixtures/README.md#evidence-for-case-mismatch-hint-settings). Missing `.txt` expectations mean empty output except for the documented
 [category exclusions](../../testdata/fixtures/README.md#a-missing-txt-means-must-print-nothing-upstream);
 unexpected diagnostics still fail those checks.
+
+### Comparing Go API and CLI results
+
+The [operation controls](../../internal/testutil/equivalence/cases.go) use
+the same expected output, diagnostics and file contents for both interfaces.
+Run them with `go test -count=1 -run '^TestOperationEquivalence$' ./cmd/dwscript`.
+
+The CLI can label both parsing and type-checking errors as `Syntax Error`.
+For the main-source cases in this table, the first failing command distinguishes
+the phase. Each row uses `run --diagnostics=plain --hints=off`.
+
+| Additional flags | Raw NUL byte | Invalid `var` argument | Division by zero | Success |
+|---|---:|---:|---:|---:|
+| `--compile-only --type-check=false` | 1 | 0 | 0 | 0 |
+| `--compile-only` | 1 | 1 | 0 | 0 |
+| None | 1 | 1 | 1 | 0 |
+
+These are exit codes. The first command still processes directives and
+specializes generics. Compile-only mode treats the main source as anonymous.
+The Go API reports the stage in `CompileError.Stage` and collects pedantic
+diagnostics. The controls compare errors by message and location separately
+from hints. A division by zero at column 34 produces `ERROR: Division by zero
+[line: 1, column: 34]` in `RuntimeError.Message`. The CLI uses the prefix
+`Runtime Error:` and writes the diagnostic to stderr. Earlier output stays
+on stdout and in the Go result.
+
+The API reuses one compiled program for two executions. The CLI starts a
+fresh process each time. The controls use `WithUnitSearchPaths` and `-I`
+for the same unit sources. Native file tests use private working directories.
+The WASM bridge uses a virtual filesystem by default and checks ownership of
+JavaScript program handles separately in
+[`smoke-programs.mjs`](../../build/wasm/smoke-programs.mjs).
 
 ### Hint levels and source controls
 

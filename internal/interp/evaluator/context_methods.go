@@ -316,7 +316,16 @@ func (e *builtinContext) RaiseException(className, message string, pos any) {
 	ctx.SetException(e.createException(className, message, lexerPos, ctx))
 }
 
-// EvalFunctionPointer executes a function pointer with given arguments.
+// EvalFunctionPointer executes a function pointer with given arguments. A failed
+// host call returns an error so array helpers skip the remaining elements.
 func (e *builtinContext) EvalFunctionPointer(funcPtr Value, args []Value) Value {
-	return e.executeFunctionPointerDirect(funcPtr, args, e.CurrentNode(), e.ctx)
+	if e.ctx == nil {
+		return e.executeFunctionPointerDirect(funcPtr, args, e.CurrentNode(), e.ctx)
+	}
+	previousException := e.ctx.Exception()
+	result := e.executeFunctionPointerDirect(funcPtr, args, e.CurrentNode(), e.ctx)
+	if failure := hostFailureSince(previousException, e.ctx); failure != nil {
+		return failure
+	}
+	return result
 }

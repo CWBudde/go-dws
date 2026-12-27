@@ -1,12 +1,18 @@
 # Compiler Backends
 
-**Status:** Adopted. Implementation is open work in [`PLAN.md`](../../PLAN.md) groups 1–4.
+**Status:** Adopted. [`internal/ir`](../../internal/ir/) implements the SSA graph,
+builder, verifier and text dump. [`internal/lower`](../../internal/lower/)
+lowers the first subset of checked programs. The
+[fixture runner](../../cmd/backend-report/) can execute scalar SSA.
+[`internal/structure`](../../internal/structure/) recovers structured control flow.
+The [JavaScript emitter](../../internal/backend/js/) produces Node.js scripts.
+[`PLAN.md`](../../PLAN.md) tracks the three code generators.
 
 ## Context
 
 go-dws will compile DWScript to three targets: JavaScript, WebAssembly and native code through
 LLVM. Today the AST evaluator is the only production engine. The
-[bytecode VM](bytecode-vm.md) is experimental and unmaintained. No code generator exists.
+[bytecode VM](bytecode-vm.md) is experimental and unmaintained.
 
 Every target has to make the same language decisions: overload selection, implicit calls of
 parameterless routines, property reads and writes, helper receivers, default parameters,
@@ -59,6 +65,85 @@ IR. Its task list and numbering are not used.
 - **Checkable**: a verifier rejects malformed IR (types, dominance, phi operands), and a
   readable text dump is the format for golden tests.
 
+## Building and checking SSA
+
+The [IR package](../../internal/ir/) represents a program as one module
+with ordered type, global and routine declarations. It has no dependency
+on the evaluator or the experimental VM. Lowering is a separate step.
+The following Go function builds a graph that selects the larger
+of two signed integers. Import `github.com/cwbudde/go-dws/internal/ir`
+from within the repository.
+
+```go
+func maximum() (*ir.Module, error) {
+	m := new(ir.Module)
+	f := m.AddFunction("Maximum", ir.Int)
+	a := f.AddParam("a", ir.Int)
+	b := f.AddParam("b", ir.Int)
+	entry := f.AddBlock("entry")
+	left := f.AddBlock("left")
+	right := f.AddBlock("right")
+	join := f.AddBlock("join")
+
+	start := ir.NewBuilder(entry)
+	start.Branch(start.Emit(ir.OpGt, ir.Bool, a, b), left, right)
+	takeA := ir.NewBuilder(left)
+	takeA.Jump(join)
+	takeB := ir.NewBuilder(right)
+	takeB.Jump(join)
+	end := ir.NewBuilder(join)
+	result := end.Phi(ir.Int, ir.Input{From: left, Value: a}, ir.Input{From: right, Value: b})
+	if err := end.Err(); err != nil {
+		return nil, err
+	}
+	end.Return(result.Result)
+
+	for _, builder := range []*ir.Builder{start, takeA, takeB, end} {
+		if err := builder.Err(); err != nil {
+			return nil, err
+		}
+	}
+	if err := ir.Verify(m); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+```
+
+- **Types and storage.** `ir.Int` holds a signed 64-bit integer.
+  Custom type IDs refer to entries in one module's type table. Lowering
+  must reuse the declared IDs and emit conversions explicitly. Writable
+  arguments carry a typed address. Loads and stores are distinct operations.
+  Use address projections to update a field in a record or an element in
+  a static array in place. Load the reference first for a class or dynamic
+  array. Storage addresses are temporary. They may flow through phis and
+  by-reference parameters, but cannot be stored, boxed or returned.
+- **Bindings.** Routine, block and value references use pointer identity.
+  Source names may repeat. A call carries the selected declaration and
+  explicit arguments. Dynamic dispatch also carries a method slot.
+  Verification checks the receiver kind, signature and nonnegative slot.
+  The lowering step must supply the actual slot from the resolved method.
+  Retain and release appear in instruction order because a release may
+  run a destructor.
+- **Control flow.** The first block is the entry. A phi selects one value
+  per distinct predecessor. Its inputs are read on incoming edges, so a
+  loop header can refer to a value defined on a backedge. Build the phi
+  first and call `AddInput` once the latch value exists.
+- **Exceptions.** Each protected block points to its innermost region.
+  The verifier assumes an exception can escape just after the block's
+  phis, before its first ordinary instruction. A handler begins with
+  `OpException` and runs in the parent region. For a combined
+  `try … except … finally`, nest the catch inside the cleanup region.
+  Emit cleanup on normal exits explicitly. On the exceptional path,
+  rethrow the saved exception after cleanup unless another transfer
+  supersedes it.
+- **Verification.** Check builder errors, then call `ir.Verify` on the
+  whole module after all forward references are filled. Repeat verification
+  after rewriting a graph. Use `ir.BuildCFG` for connectivity and dominance
+  and `ir.Dump` for reproducible text. The [goldens](../../internal/ir/testdata/)
+  show representative graphs. Run `go test -count=1 ./internal/ir` to
+  check them.
+
 ## Lowering input
 
 The lowering reads only the frontend's result:
@@ -75,33 +160,246 @@ It does **not** read `internal/interp` or its runtime structures. Where `Semanti
 record a decision, the semantic analyzer is extended to record it. The lowering does not repeat
 the analysis.
 
-A known gap of this kind: `SemanticInfo` does not record which overload a call selects.
-`internal/semantic/overload_resolution.go` resolves overloads for diagnostics, and the
-evaluator selects again at run time (`internal/interp/evaluator/overload_resolution.go`).
-The analyzer stores its selection per call in `SemanticInfo` (PLAN 1.3) before overloaded
-calls are lowered.
+`SemanticInfo.GetOverload` returns the checked signature for an overloaded
+call. Look it up on the original node or its callee identifier. Both keys
+resolve to the same selection when the analyzer checked a temporary call.
+The binding can also identify the source declaration, declaring owner,
+method, helper index or builtin. A forward and its implementation share
+a signature binding. Virtual dispatch can override the implementation
+within that signature. The [language guide](../guide/dwscript-features.md)
+illustrates the difference between checked and unchecked evaluation.
 
-Overload selection in the IR is static, as in upstream DWScript, which resolves overloads at
-compile time from the declared argument types. Virtual methods are the only run-time dispatch.
-The evaluator selects some overloads from the run-time types of the argument values (for
-example an object's actual class). Where its choice differs from the analyzer's, the
-difference is an evaluator divergence: it is pinned against upstream and fixed in the
-evaluator, and the IR gets no run-time overload dispatch.
+## Lowering checked programs
+
+Pass a successful checked `*frontend.Result` to `lower.Lower`. A successful
+return contains a verified module. Call `Functions[0]` (`$program`) once
+to initialize global storage and execute the main statements. Direct calls
+carry the callee pointer, materialized arguments and conversions. Methods
+and aggregates still need lowering rules. Arithmetic, conversions and calls
+can carry source positions for runtime diagnostics. Integer `/=` uses
+`OpIntDiv`. Float `/=` uses `OpCheckedDiv` and raises on zero, while
+ordinary `/` uses IEEE division.
+
+An unsupported construct returns a positioned `*lower.UnsupportedError`
+and no module. A verifier error is a compiler bug. To see the first gap
+in each scored execution fixture, run
+
+```sh
+DWS_LIST_NOT_LOWERED=1 go test -count=1 -v -run '^TestExecutionCorpus$' ./internal/lower
+```
+
+The test shares the interpreter's fixture options and skips compile-only
+suites and unscored inputs. It reports frontend diagnostics separately,
+including expected errors in execution suites. It checks every successful
+module again and protects [previously verified programs](../../internal/lower/testdata/lowered.txt)
+by name. Add newly supported paths there in sorted order. The first
+176 programs cover scalar storage, expressions, short-circuit branches,
+loops, routine calls, overloads, literal defaults, writable arguments and
+typed builtin calls. The largest gaps are non-scalar types, routine forms
+such as forward or external declarations, classes, additional builtins,
+methods and records. Verification checks the IR structure. Execution
+scores require a backend and its runtime.
+
+Unit declarations have separate globals and routine signatures. The entry
+procedure calls each unit's declaration routine in dependency order, then
+its initialization routine in the same order, then runs the main program.
+Shared dependencies appear once. Checked routine bindings distinguish
+qualified and imported calls from private names. `SemanticInfo.UnitStorage`
+identifies an imported variable's declaring unit even through a namespace
+or a later declaration of the same name. Unit finalization and
+unresolved cyclic imports produce lowering errors.
+
+## Structured control flow
+
+JavaScript and WebAssembly emitters call `structure.Build(m)`. It
+verifies the input before building a tree and leaves the original SSA
+module available to LLVM. Each function keeps its signature and declares
+one local per source definition plus any temporary needed to schedule
+copies. Use pointer identity for declarations. The tree borrows the
+module's instructions and values, so keep the input immutable.
+
+The pass schedules the incoming phi copies on the chosen edge. A swap
+uses a temporary of the destination type. A copy reads its source and
+writes its destination immediately. Preserve the order of copies, calls,
+retains and releases. An exception raised by an instruction can skip the
+remainder of that block.
+
+After removing edges to dominators, the remaining graph determines the
+forward order. Natural back edges become labeled `continue` statements.
+A labeled `break` exits a loop or skips to a forward join. Adjacent arms
+can fall through. A large continuation follows the conditional to keep
+flat sequences of guards shallow. If a cycle survives edge removal, the
+function gets a dispatcher with case zero as its entry. Each `Next`
+immediately transfers to the selected case.
+
+A `Try` protects its body and binds its exception variable on unwind.
+Its handler runs outside that protection. A region can cover separate
+parts of a graph, so several protected sequences can transfer to the
+same handler. Both catch and finally regions take this exceptional edge.
+Normal cleanup and rethrow instructions are explicit. Emitting an
+additional native finally for a cleanup handler would run it twice.
+
+Inspect the [structured dumps](../../internal/structure/testdata/) and
+exercise the pass with the following commands.
+
+```sh
+go test -count=1 -run 'TestBuild|TestPlanCopies' ./internal/structure
+go test -count=1 -run 'TestDump|TestLoweredCorpus' ./internal/structure
+```
+
+## JavaScript output
+
+Compile and run from the repository root with Node.js on `PATH`.
+
+```sh
+go run ./cmd/dwscript compile --target js -o /tmp/fibonacci.js testdata/fixtures/Algorithms/fibonacci.pas
+node /tmp/fibonacci.js
+go test -count=1 ./internal/backend/js ./internal/testutil/jsexec
+```
+
+`js.Emit` takes the same module as the IR runner. It calls `structure.Build`
+and emits an isolated strict-mode function that works in CommonJS and ES
+modules. Each artifact includes its scalar helpers and needs no imports.
+It calls the entry procedure once. The emitter checks builtin signatures
+even in uncalled functions. An unsupported operation fails compilation.
+
+The `fn_`, `g_` and `v_` prefixes distinguish routine, global and local
+names from JS keywords and runtime helpers. Repeated names get suffixes.
+Writable arguments share a storage cell with their caller. Loads capture
+the value at the time of the instruction. Integer operations use BigInt
+with signed 64-bit wrapping, Float uses Number and strings use UTF-16.
+This intentionally preserves full-width integers even where upstream JS
+expectations reflect 32-bit bitwise operators.
+
+The emitter handles structured exception regions, explicit cleanup and
+irreducible control flow. They are tested with hand-built graphs while
+source-level exception lowering remains open. Other gaps include classes,
+arrays and many library calls. The generated script uses the Node process
+for output. Run only trusted programs. The test runner applies a deadline
+and limits each output stream to 1 MiB. Running the file directly with
+Node has no such limits.
+
+## JavaScript fixture scores
+
+From the repository root with Node.js 22 on `PATH`, run
+
+```sh
+go run ./cmd/backend-report --target js --corpus --check
+go run ./cmd/backend-report --target js --category ArrayPass --list-fails
+```
+
+`--corpus` runs the 16 folders below. Use `--category` for one folder,
+including when reviewing a new floor with `--print-floor`. The two options
+are mutually exclusive. CI checks the [per-folder floors](../../testdata/backend/js/)
+and reports successful executions separately from matching compiler diagnostics.
+
+The runner follows [UJSCodeGenTests.ExecutionNonOptimized](../../testdata/fixtures/UJSCodeGenTests.pas).
+It takes `.dws` drivers in BuildScripts and `.pas` programs elsewhere and
+excludes the three filenames containing `array_element_var`. It defines
+`CONDITION` and `JS_CODEGEN`, leaves `INLINE_MAGICS` undefined, and enables
+symbol dictionary diagnostics. Setup uses pedantic hints. Execution switches
+to strict hints for Algorithms and the four Functions folders. The main
+filename is the basename. Includes come from SimpleScripts, then BuildScripts.
+Units come from `.pas` files in BuildScripts. These settings apply to the
+fixture runner only. The frontend lacks independent equivalents of
+`coVariablesAsVarOnly` and `coAllowClosures`. In particular, compatibility
+checking can reject captures that upstream's JS configuration permits.
+Unexpected rejections count as failures.
+
+The initial corpus has 62 `.jstxt` expectations and 892 `.txt` fallbacks.
+An empty override counts. The remaining 21 programs must print nothing.
+The comparison converts CRLF to LF and terminates the last expected line
+as upstream's `TStringList.Text` does. It preserves actual whitespace and
+requires exact diagnostics. Compiler errors use the `Errors >>>>` envelope.
+An uncaught exception puts its message before the partial output without
+adding source coordinates. Compiler hints wrap that entire result.
+
+### Initial measurements for PLAN 2.2
+
+| Folder | Scored | Executions matched | Diagnostics matched | Failed | Score |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Algorithms | 53 | 4 | 0 | 49 | 7.5% |
+| SimpleScripts | 443 | 103 | 0 | 340 | 23.3% |
+| ArrayPass | 112 | 0 | 0 | 112 | 0% |
+| AssociativePass | 27 | 0 | 0 | 27 | 0% |
+| BuildScripts | 51 | 9 | 13 | 29 | 43.1% |
+| InterfacesPass | 33 | 0 | 0 | 33 | 0% |
+| InnerClassesPass | 2 | 0 | 0 | 2 | 0% |
+| OverloadsPass | 39 | 2 | 0 | 37 | 5.1% |
+| HelpersPass | 27 | 0 | 0 | 27 | 0% |
+| LambdaPass | 6 | 0 | 0 | 6 | 0% |
+| PropertyExpressionsPass | 19 | 0 | 0 | 19 | 0% |
+| SetOfPass | 25 | 0 | 0 | 25 | 0% |
+| FunctionsMath | 40 | 7 | 0 | 33 | 17.5% |
+| FunctionsString | 58 | 2 | 0 | 56 | 3.4% |
+| FunctionsTime | 30 | 0 | 0 | 30 | 0% |
+| FunctionsVariant | 10 | 0 | 0 | 10 | 0% |
+| **Total** | **975** | **127** | **13** | **835** | **14.4%** |
+
+Of the 835 failures, 5 were frontend diagnostics, 783 were unsupported
+during lowering, 38 lacked backend support and 9 produced different output.
+PLAN 2.3 tracks the 90% target in **each** folder.
+
+## Running backend fixtures
+
+`dwscript compile --target ir script.dws` writes verified SSA as text
+to `script.ir`. Inspect the file to see the chosen overloads and explicit
+conversions. The fixture runner executes verified in-memory graphs directly.
+It has no text loader or fallback to the AST evaluator.
+
+Run these commands from the repository root.
+
+```sh
+go run ./cmd/backend-report --target ir --category SimpleScripts --check
+go run ./cmd/backend-report --target ir --category FunctionsMath --list-fails
+go test -count=1 -v -run '^TestBackendOperations$' ./cmd/backend-report
+```
+
+The IR runner uses the frontend options and output normalization from
+`fixture-report`. JavaScript uses the [upstream JS profile](#javascript-fixture-scores).
+The runner accepts execution suites and reports matching compiler
+diagnostics separately from passing executions. Both contribute to the
+upstream score. Unsupported language features and mismatches count as
+failures. A broken tool, invalid IR or timeout invalidates the run.
+Each target compiles and runs in a private directory with a shared
+`--timeout` per fixture (20 seconds by default). A target must honor the
+context when launching external processes.
+
+The [IR test executor](../../internal/testutil/irexec/) supports scalar
+storage, branches, calls and selected intrinsics. It limits call depth
+to 512, execution to one million steps, output to 1 MiB and string
+operations to a 16 MiB budget. It rejects unsupported instructions even
+in untaken branches. It has no host filesystem. The shared operation
+tests report the two unavailable file controls for both IR and JS.
+They check frontend rejections and run each
+compiled program twice with fresh state. These controls have no effect on
+fixture scores.
+
+To add a backend, implement [`backend.Target`](../../internal/backend/),
+register it in `cmd/backend-report` and check its operation controls.
+The JS target uses `.jstxt` when present, including an empty file, and
+falls back to `.txt` only if missing. Other targets use `.txt`.
+Review each suite with `--list-fails` and use `--print-floor` to print
+candidate JSON. Commit the reviewed result under
+[`testdata/backend/<target>/<category>.json`](../../testdata/backend/)
+and add the corresponding `--check` command to the
+[fixture workflow](../../.github/workflows/test-fixtures.yaml).
+This protects the scored population and each passing filename in its
+original group. A new success cannot hide a lost pass.
 
 ## Relation to the bytecode VM and `pkg/wasm`
 
 - The bytecode VM is not a backend base. The IR does not depend on `internal/bytecode`, and
   the VM keeps the status set out in [`bytecode-vm.md`](bytecode-vm.md).
-- `dwscript compile` writes bytecode `.dwc` files today. It keeps that as its default until the
-  backend fixture runner (PLAN 1.4) adds a `--target` option.
+- `dwscript compile` defaults to `--target bytecode` and writes `.dwc` files.
 - [`pkg/wasm`](../wasm/BUILD.md) compiles the interpreter itself to WebAssembly for the
   browser. The WebAssembly backend compiles DWScript programs to modules and shares no code
   with it.
 
 ## Consequences for the backends
 
-- A backend is correct when its compiled program prints what the evaluator prints for the same
-  fixture (JavaScript: `.jstxt`, then `.txt`; the other backends: `.txt`).
+- Backend tests compare compiled program output to the upstream expectation
+  for that target. JavaScript uses `.jstxt`, then `.txt`. The other backends use `.txt`.
 - Backends consume verified IR only. A construct the lowering cannot handle yet is reported as
   "not lowered", never emitted partially.
 - Backend fixture floors are kept separate from the interpreter's
@@ -119,6 +417,103 @@ evaluator, and the IR gets no run-time overload dispatch.
   needs anyway.
 - **LLVM** (PLAN 4.1): IR text is emitted with `github.com/llir/llvm`, so the compiler builds
   without CGo. The runtime library (strings, dynamic arrays, objects, interfaces, reference
-  counting, exceptions) is written in Go. Still open: how that runtime is built and linked with
-  the emitted IR (TinyGo, or the gc toolchain with `-buildmode=c-archive`), and which LLVM tools
-  CI installs.
+  counting, exceptions) is written in Go. Use the standard Go compiler's
+  `-buildmode=c-archive` and Clang as the [native linker driver](#native-toolchain).
+
+## Native toolchain
+
+The initial target is Linux on amd64. The [toolchain package](../../internal/backend/llvm/toolchain/)
+has two build steps. The compiler constructs an `llir/llvm` module in Go.
+It can run with `CGO_ENABLED=0`. A separate Go build enables cgo for a
+runtime package with a small exported C ABI. This keeps Go's garbage
+collector, standard library and compiler available to the runtime without
+requiring a second Go toolchain.
+
+1. `BuildRuntime` builds an archive and its C header in a private directory.
+   The caller keeps that directory alive and can reuse the archive across
+   independent links. C ABI declarations must match the generated header.
+   Keep Go-managed references in the runtime and exchange fixed-width
+   integers or handles across calls.
+2. `Archive.Link` writes `program.ll` to a new directory and invokes Clang
+   with the IR, archive and system libraries. Clang handles code generation,
+   startup objects and the system linker. The result is a native executable
+   with the Go runtime linked in. It still uses system libraries. The caller
+   owns all build directories and can inspect the IR on a failed link.
+   Temporary files of the Go and Clang processes stay there too, so removing
+   the directory also cleans up after a canceled build.
+
+The [CI job](../../.github/workflows/test-llvm.yaml) installs Clang 18 and
+the system build tools on Ubuntu 24.04. A developer with Go and Clang on
+`PATH` can run the same integration test from the repository root.
+
+```sh
+CGO_ENABLED=0 go test -count=1 -tags=llvm -v ./internal/backend/llvm/...
+```
+
+The test emits two modules, links them against one small test archive,
+then executes both outside the build directory. It verifies a signed
+integer larger than 2⁵³ in both directions and checks that a missing
+entry point produces a link diagnostic. Ordinary Go tests cover argument
+validation and cancellation without requiring Clang.
+
+## Native runtime
+
+The compiler embeds [Go runtime sources](../../internal/backend/llvm/rt/)
+and the [C archive entry points](../../internal/backend/llvm/bridge/).
+`llvm.BuildRuntime` extracts them into a private module with the standard
+library and the shared identifier comparison. It disables workspace
+discovery, so a script's directory cannot supply the runtime. Only
+the build requires Go and Clang.
+
+Each executable runs one program on a single thread. At startup it supplies
+the ABI version, type layouts, globals, routine signatures, virtual slots
+and a callback into its compiled functions. The runtime validates these
+declarations before allocating globals. Method lookup uses the signature
+and slot on the most derived class, then walks its parents. A class and its
+interface views share the same object and reference count.
+
+The [LLVM declarations](../../internal/backend/llvm/abi.go) use 32-bit
+indices and 64-bit words. Integers and floating-point values cross as raw
+bits. All other references use temporary handles into a table of Go roots.
+Zero is nil. A routine reserves a slot for each reference-valued definition
+and reuses it on each loop iteration. Phi inputs move together. On return
+the caller gets a fresh binding and the callee's slots are cleared. Native
+code may borrow an argument buffer for a synchronous callback only.
+
+Strings use UTF-16 code units, including unpaired surrogates. Records and
+static arrays copy by value. Dynamic arrays share storage and element
+addresses follow the current index through resizes. Go reclaims memory.
+Explicit retain and release operations separately govern DWScript
+destructors. The last release invokes the nearest destructor and releases
+owned fields even when it raises. The runtime keeps a pending exception
+until the compiled handler takes it. Rethrowing preserves the original
+object and position. An unhandled exception yields exit code 1 and a
+JSON diagnostic on standard error.
+
+Typed handlers use class IDs for script-defined exceptions. For built-in
+faults they look up the class name without regard to case and follow its
+declared ancestors in each unit. A root `Exception` handler catches a built-in
+fault if the program omitted its concrete class from the layout. A
+recursion error reports the caller's position at the rejected call.
+
+An owning field or array element acquires and stores its replacement
+before releasing the old value. This lets a destructor resize the array,
+assign the same field again or raise an exception without leaving a stale
+write behind. An inline assignment publishes every leaf before calling
+any destructor. Each cleanup keeps the list of releases still due, even
+when a callback changes the underlying storage.
+
+The initial limits are 1,024 nested script calls, 1,024 levels of inline
+layout and 1,048,576 cells per array, instance or global storage area.
+Nested inline cells count toward the allocation limit. A native frame may
+use up to 1,048,576 temporary slots with an aggregate root limit of about
+four million. Programs raising an allocation or recursion error can catch
+it in script code. Invalid static layouts fail initialization.
+
+`TestNativeABI` compares the LLVM function types with every exported Go
+signature. `TestRuntimeLink` links two modules with the production archive.
+Both recover from an invalid index, raise and inspect a typed exception,
+then shrink an array of interfaces to invoke a compiled destructor. One
+rethrows the original bounds exception. The
+test checks stdout including a NUL and a supplementary character, exit
+status and the source location on stderr.

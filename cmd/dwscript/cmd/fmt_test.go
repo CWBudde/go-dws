@@ -490,7 +490,6 @@ func TestFormatRoundTrip(t *testing.T) {
 	}
 }
 
-// Compare the parsed expression kinds and their parenthesized values without source positions.
 func runFormatProgram(t *testing.T, source, want string) []string {
 	t.Helper()
 	engine, err := dwscript.New(dwscript.WithOutput(nil))
@@ -501,13 +500,7 @@ func runFormatProgram(t *testing.T, source, want string) []string {
 	if err != nil {
 		t.Fatalf("parse %q: %v", source, err)
 	}
-	var expressions []string
-	ast.Inspect(program, func(node ast.Node) bool {
-		if expr, ok := node.(ast.Expression); ok {
-			expressions = append(expressions, fmt.Sprintf("%T %s", expr, expr))
-		}
-		return true
-	})
+	expressions := formatExpressions(program)
 	result, err := engine.Eval(source)
 	if err != nil {
 		t.Fatalf("run %q: %v", source, err)
@@ -515,6 +508,18 @@ func runFormatProgram(t *testing.T, source, want string) []string {
 	if result.Output != want {
 		t.Errorf("run %q: got %q, want %q", source, result.Output, want)
 	}
+	return expressions
+}
+
+// Compare the parsed expression kinds and their parenthesized values without source positions.
+func formatExpressions(program *ast.Program) []string {
+	var expressions []string
+	ast.Inspect(program, func(node ast.Node) bool {
+		if expr, ok := node.(ast.Expression); ok {
+			expressions = append(expressions, fmt.Sprintf("%T %s", expr, expr))
+		}
+		return true
+	})
 	return expressions
 }
 

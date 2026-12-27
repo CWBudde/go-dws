@@ -24,3 +24,18 @@ jobs:
       # which fails the build if any category drops below its baseline.
       - name: Fixture compatibility report
         run: go run ./cmd/fixture-report --build=false
+
+      - name: Check IR execution and diagnostic floors
+        run: |
+          go build -o bin/backend-report ./cmd/backend-report
+          for suite in Algorithms BuildScripts FunctionsMath FunctionsString OverloadsPass SimpleScripts; do
+            bin/backend-report --target ir --category "$suite" --check
+          done
+
+      - name: Set up Node.js for generated programs
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Check JavaScript execution and diagnostic floors
+        run: bin/backend-report --target js --corpus --check

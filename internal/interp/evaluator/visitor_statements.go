@@ -35,7 +35,9 @@ func (e *Evaluator) VisitProgram(node *ast.Program, ctx *ExecutionContext) Value
 		result = e.Eval(stmt, ctx)
 
 		if statementStopped(result, ctx) {
-			if isError(result) {
+			// A pending exception holds the original failure. An error value
+			// returned with it only says which operation was abandoned.
+			if isError(result) && ctx.Exception() == nil {
 				return result
 			}
 			if ctx.ControlFlow().IsExit() {

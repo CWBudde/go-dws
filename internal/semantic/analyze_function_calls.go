@@ -332,7 +332,7 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 		name := ident.Normalize(funcIdent.Value)
 		if sym.Type == a.currentRecord.Methods[name] || sym.Type == a.currentRecord.ClassMethods[name] {
 			if overloads := a.implicitRecordCallOverloads(name); len(overloads) > 0 {
-				return a.analyzeRecordCall(overloads, expr.Arguments, funcIdent.Value, funcIdent.Token.Pos)
+				return a.analyzeRecordCall(overloads, expr.Arguments, funcIdent, a.currentRecord)
 			}
 		}
 	}
@@ -413,6 +413,7 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 				if selectedMethod.IsConstructor && !a.inClassMethod {
 					a.warnConstructorOnInstance(funcIdent.Pos())
 				}
+				a.bindMemberOverload(funcIdent, a.currentClass, selectedMethod, allCandidates)
 				methodType := selectedMethod.Signature
 
 				if a.semanticInfo != nil && len(overloads) < allCandidates {
@@ -434,7 +435,7 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 
 		if a.currentRecord != nil {
 			if overloads := a.implicitRecordCallOverloads(funcIdent.Value); len(overloads) > 0 {
-				return a.analyzeRecordCall(overloads, expr.Arguments, funcIdent.Value, funcIdent.Token.Pos)
+				return a.analyzeRecordCall(overloads, expr.Arguments, funcIdent, a.currentRecord)
 			}
 		}
 
@@ -652,8 +653,9 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 
 	// Resolve overloaded functions
 	var funcType *types.FunctionType
-	if sym.IsOverloadSet {
-		candidates := a.symbols.GetOverloadSet(funcIdent.Value)
+	candidates := unitCandidates(sym)
+	builtin := a.builtinOverload(funcIdent, candidates, len(expr.Arguments))
+	if sym.IsOverloadSet || builtin != nil {
 		if len(candidates) == 0 {
 			a.addError("no overload candidates found for '%s' at %s", funcIdent.Value, expr.Token.Pos.String())
 			return nil
@@ -676,6 +678,13 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 			argTypes[i] = argType
 		}
 
+		if builtin != nil && a.builtinOverloadWins(builtin, candidates, argTypes) {
+			a.semanticInfo.SetOverload(funcIdent, ast.OverloadBinding{Signature: builtin, Builtin: true})
+			if a.inUnitDecl || len(a.unitSymbols) > 0 {
+				a.semanticInfo.SetUnitRoutine(funcIdent, nil)
+			}
+			return builtin.ReturnType
+		}
 		selected, err := resolveCallOverload(candidates, expr.Arguments, argTypes)
 		if err != nil {
 			diagnostic := NewNoOverloadMatchError(funcIdent.Token.Pos, funcIdent.Value)
@@ -684,15 +693,13 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 			return nil
 		}
 
-		if selected.unitBody != nil {
-			a.semanticInfo.SetUnitRoutine(funcIdent, selected.unitBody)
-		}
 		var ok bool
 		funcType, ok = selected.Type.(*types.FunctionType)
 		if !ok {
 			a.addError("selected overload for '%s' is not a function type at %s", funcIdent.Value, expr.Token.Pos.String())
 			return nil
 		}
+		a.bindRoutineOverload(funcIdent, selected, funcType)
 	} else {
 		if sym.unitBody != nil {
 			a.semanticInfo.SetUnitRoutine(funcIdent, sym.unitBody)
@@ -719,12 +726,11 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 			a.addError("'%s' is not a function at %s", funcIdent.Value, expr.Token.Pos.String())
 			return nil
 		}
+		if sym.HasOverloadDirective {
+			a.bindRoutineOverload(funcIdent, sym, funcType)
+		}
 	}
-
-	overloadSet := a.symbols.GetOverloadSet(funcIdent.Value)
-	hasOverloads := sym.IsOverloadSet || len(overloadSet) > 1
-
-	return a.checkFunctionArguments(expr, funcIdent, funcType, sym, hasOverloads)
+	return a.checkFunctionArguments(expr, funcIdent, funcType, sym, sym.IsOverloadSet)
 }
 
 // checkFunctionArguments shares script and host argument checking, including
@@ -1007,6 +1013,7 @@ func (a *Analyzer) analyzeConstructorCall(expr *ast.CallExpression, classType *t
 	if selectedConstructor.IsConstructor && !isMetaclass {
 		a.warnConstructorOnInstance(constructorCallPosition(expr))
 	}
+	a.bindMemberOverload(expr, classType, selectedConstructor, len(constructorOverloads))
 	selectedSignature := selectedConstructor.Signature
 
 	// HasConstructor includes inherited constructors.
@@ -1295,7 +1302,7 @@ func (a *Analyzer) analyzeRecordStaticMethodCall(expr *ast.CallExpression, recor
 		a.addCompilerStop(NewAccessibleMemberError(member.Token.Pos, methodName, recordType.Name))
 		return nil
 	}
-	return a.analyzeRecordCall(overloads, expr.Arguments, methodName, member.Token.Pos)
+	return a.analyzeRecordCall(overloads, expr.Arguments, member, recordType)
 }
 
 // analyzeAssert follows ReadSpecialFunction. Check the condition and optional

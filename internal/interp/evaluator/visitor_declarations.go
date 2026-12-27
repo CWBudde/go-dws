@@ -7,6 +7,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	interptypes "github.com/cwbudde/go-dws/internal/interp/types"
 	"github.com/cwbudde/go-dws/internal/types"
+	"github.com/cwbudde/go-dws/internal/units"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
 	"github.com/cwbudde/go-dws/pkg/token"
@@ -90,28 +91,25 @@ func (e *Evaluator) forwardDefaultRuntimeView(node *ast.FunctionDecl) *ast.Funct
 		return node
 	}
 	signature, ok := info.GetResolvedType(node).(*types.FunctionType)
-	if !ok || len(signature.DefaultValues) != len(node.Parameters) {
+	if !ok {
 		return node
 	}
-	var view *ast.FunctionDecl
-	for i, parameter := range node.Parameters {
-		defaultValue, expression := signature.DefaultValues[i].(ast.Expression)
-		if parameter.DefaultValue != nil || !expression || defaultValue == nil {
-			continue
-		}
-		if view == nil {
-			copyDecl := *node
-			copyDecl.Parameters = append([]*ast.Parameter(nil), node.Parameters...)
-			view = &copyDecl
-		}
-		copyParameter := *parameter
-		copyParameter.DefaultValue = defaultValue
-		view.Parameters[i] = &copyParameter
+	return declarationWithDefaults(node, signature)
+}
+
+func declarationWithDefaults(node *ast.FunctionDecl, signature *types.FunctionType) *ast.FunctionDecl {
+	if len(signature.DefaultValues) != len(node.Parameters) {
+		return node
 	}
-	if view != nil {
-		return view
-	}
-	return node
+	return units.WithParameterDefaults(node, func(i int) ast.Expression {
+		if node.Parameters[i].DefaultValue != nil {
+			return nil
+		}
+		if value, ok := signature.DefaultValues[i].(ast.Expression); ok {
+			return value
+		}
+		return nil
+	})
 }
 
 func (e *Evaluator) lookupMutableHelper(name string) *runtime.MutableHelperInfo {
@@ -910,6 +908,9 @@ func (e *Evaluator) VisitOperatorDecl(node *ast.OperatorDecl, ctx *ExecutionCont
 	}
 	if node.BindingHelper != nil {
 		entry.BindingHelper = node.BindingHelper.Value
+		if binding, ok := e.overloadBinding(node); ok {
+			entry.BindingOverload = binding.HelperIndex
+		}
 	}
 
 	if err := e.typeSystem.Operators().Register(entry); err != nil {

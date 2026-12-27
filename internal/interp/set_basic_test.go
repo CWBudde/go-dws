@@ -284,6 +284,27 @@ func TestEvalSetLiteral_Range(t *testing.T) {
 	}
 }
 
+// A cast endpoint can lie below the enum. Only the part inside it has members.
+func TestEnumSetRangeNegativeEndpoint(t *testing.T) {
+	for _, tc := range []struct {
+		literal string
+		want    uint64
+	}{
+		{"T(i)..C", 0b111},
+		{"B..T(i)", 0b011},
+		{"T(i-4)..T(i)", 0},
+		{"T(i), B", 0b010},
+	} {
+		val := testEval("type T=(A,B,C); var i := -1; var s: set of T := [" + tc.literal + "]; s;")
+		set, ok := val.(*SetValue)
+		if !ok {
+			t.Errorf("%s: expected set, got %T (%v)", tc.literal, val, val)
+		} else if set.Elements != tc.want {
+			t.Errorf("%s: got mask %b, want %b", tc.literal, set.Elements, tc.want)
+		}
+	}
+}
+
 func TestEnumSetRangeBeyondLazyOutputLimit(t *testing.T) {
 	// Sixteen copies exceed the expansion limit only if duplicates count.
 	for _, copies := range []int{1, 16} {

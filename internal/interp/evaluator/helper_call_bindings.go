@@ -58,31 +58,56 @@ func (e *Evaluator) selectedHelperCall(member *ast.Identifier) (*HelperMethodRes
 	if annotation == nil || !strings.HasPrefix(annotation.Name, "__helper_call:") {
 		return nil, false
 	}
+	if method, bound := e.boundHelperMethod(member, member.Value); bound {
+		return method, true
+	}
 	var helper HelperInfo
 	if owner, ok := info.GetResolvedType(member).(*types.HelperType); ok && owner.TargetType != nil {
-		for _, candidate := range e.typeSystem.LookupHelpers(owner.TargetType.String()) {
-			if !ident.Equal(candidate.Name, owner.Name) {
-				continue
-			}
-			// Function helpers can share their synthetic owner name even on
-			// the same target. Their source declaration supplies the identity.
-			if declaration, functionHelper := owner.Decl.(*ast.FunctionDecl); functionHelper && candidate.Methods[ident.Normalize(member.Value)] != declaration {
-				continue
-			}
-			helper = candidate
-			break
-		}
+		helper = e.declaringHelper(owner, member.Value)
 	} else {
 		helper = e.helperAnnotationOwner(annotation.Name, "__helper_call:")
-	}
-	method := e.findHelperMethodInHelper(helper, member.Value)
-	if method == nil || method.Method == nil {
-		return nil, true
 	}
 	_, payload, _ := strings.Cut(annotation.Name, ":")
 	_, ordinal, _ := strings.Cut(payload, ":")
 	index, err := strconv.Atoi(ordinal)
-	if err != nil || index < 0 || index >= len(method.Overloads) {
+	if err != nil {
+		return nil, true
+	}
+	return e.helperMethodAt(helper, member.Value, index)
+}
+
+// A dotted Create can be represented as a NewExpression. Its synthetic
+// identifier is not shared with the analyzer, so read the original call.
+func (e *Evaluator) boundHelperMethod(node ast.Node, name string) (*HelperMethodResult, bool) {
+	binding, ok := e.overloadBinding(node)
+	if !ok {
+		return nil, false
+	}
+	owner, ok := binding.Owner.(*types.HelperType)
+	if !ok || owner.TargetType == nil {
+		return nil, false
+	}
+	return e.helperMethodAt(e.declaringHelper(owner, name), name, binding.HelperIndex)
+}
+
+func (e *Evaluator) declaringHelper(owner *types.HelperType, name string) HelperInfo {
+	for _, candidate := range e.typeSystem.LookupHelpers(owner.TargetType.String()) {
+		if !ident.Equal(candidate.Name, owner.Name) {
+			continue
+		}
+		// Function helpers can share their synthetic owner name even on
+		// the same target. Their source declaration supplies the identity.
+		if declaration, functionHelper := owner.Decl.(*ast.FunctionDecl); functionHelper && candidate.Methods[ident.Normalize(name)] != declaration {
+			continue
+		}
+		return candidate
+	}
+	return nil
+}
+
+func (e *Evaluator) helperMethodAt(helper HelperInfo, name string, index int) (*HelperMethodResult, bool) {
+	method := e.findHelperMethodInHelper(helper, name)
+	if method == nil || method.Method == nil || index < 0 || index >= len(method.Overloads) {
 		return nil, true
 	}
 	method.Method = method.Overloads[index]

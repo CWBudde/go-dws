@@ -92,11 +92,16 @@ func (e *Evaluator) evalSetLiteralDirect(node *ast.SetLiteral, ctx *ExecutionCon
 	// Populate storage based on strategy
 	switch setType.StorageKind {
 	case types.SetStorageBitmask:
-		// Every expanded range must fit the mask, including cast endpoints.
+		// Cast endpoints can lie outside the enum. Check the upper end before
+		// expanding. Negative ordinals are never members, as for single elements.
 		for _, span := range ranges {
-			if span.Start < 0 || span.Start >= 64 || span.End < 0 || span.End >= 64 {
+			if max(span.Start, span.End) >= 64 {
 				return e.newError(node, "enum range out of bounds for bitmask storage")
 			}
+			if max(span.Start, span.End) < 0 {
+				continue
+			}
+			span.Start, span.End = max(span.Start, 0), max(span.End, 0)
 			span.AddTo(ordinals)
 		}
 		var elements uint64

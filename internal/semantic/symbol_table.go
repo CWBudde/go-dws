@@ -38,6 +38,7 @@ type Symbol struct {
 	// method. Parameters and locals that shadow it carry no such binding.
 	recordProperty        *types.RecordPropertyInfo
 	Value                 interface{}
+	storageUnit           string // Public unit variable or constant, including namespace reexports.
 	Name                  string
 	DeprecationMessage    string
 	Documentation         string

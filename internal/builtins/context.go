@@ -68,6 +68,9 @@ type Context interface {
 	// Sleep requests a delay from the execution platform.
 	Sleep(time.Duration)
 
+	// GlobalVars returns the store shared by global variable and queue built-ins.
+	GlobalVars() *GlobalVarStore
+
 	// RandSource returns the per-execution random generator behind Random(),
 	// RandomInt(), RandG(), RandSeed(), SetRandSeed() and Randomize().
 	RandSource() *runtime.XorShift

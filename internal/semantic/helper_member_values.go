@@ -138,6 +138,7 @@ func (a *Analyzer) analyzeBareHelperMethod(expr *ast.MemberAccessExpression, rec
 	// The evaluator captures the original helper and calls it once. The result
 	// may itself be a pointer and must remain a value of this member read.
 	a.semanticInfo.SetResolvedType(expr.Member, signature)
+	a.bindHelperOverload(expr.Member, owner, signature, declaration.IsOverload)
 	a.semanticInfo.SetImplicitCall(expr)
 	if signature.ReturnType == nil {
 		return types.VOID
