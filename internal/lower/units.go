@@ -74,6 +74,29 @@ func (b *body) loadUnits(registry *units.UnitRegistry) []unitFinalizer {
 	return finalizers
 }
 
+// A default argument or a routine body can come from another file than the
+// code being lowered. Look the node up by identity once lowering has failed.
+func (p *program) unitFile(node ast.Node) string {
+	if p.units == nil {
+		return ""
+	}
+	for _, name := range p.units.ListUnits() {
+		unit, ok := p.units.GetUnit(name)
+		if !ok || unit.Declaration == nil {
+			continue
+		}
+		found := false
+		ast.Inspect(unit.Declaration, func(n ast.Node) bool {
+			found = found || n == node
+			return !found
+		})
+		if found {
+			return unit.FilePath
+		}
+	}
+	return ""
+}
+
 func (b *body) planUnit(unit *ast.UnitDeclaration) unitPlan {
 	plan := unitPlan{scope: b, decl: unit}
 	for _, section := range []*ast.BlockStatement{unit.InterfaceSection, unit.ImplementationSection} {

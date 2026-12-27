@@ -86,7 +86,7 @@ func (r *Runtime) MapIndex(base, index any, elem ID) *Cell {
 		return nil
 	}
 	key := Clone(index)
-	hash := mapHash(key)
+	hash := r.mapHash(key)
 	// Probe the base at projection time without constructing a potentially
 	// large default record until a load or store actually needs it.
 	r.mapBase(base, elem, false)
@@ -98,7 +98,7 @@ func (r *Runtime) MapIndex(base, index any, elem ID) *Cell {
 		if r.Failed() {
 			return nil, false
 		}
-		if e := m.lookup(key, hash); e != nil {
+		if e := m.lookup(r, key, hash); e != nil {
 			return &e.value, true
 		}
 		if write {
@@ -139,7 +139,7 @@ func (m *Map) missing(r *Runtime, key any, hash uint32, elem ID) any {
 			r.Fail("Cannot write to nil associative array")
 			return
 		}
-		if m.lookup(key, hash) == nil {
+		if m.lookup(r, key, hash) == nil {
 			m.insert(r, key, hash, value)
 		}
 	}
@@ -169,29 +169,29 @@ func deferMapWrite(value any, commit func(*Runtime)) {
 	}
 }
 
-func (m *Map) lookup(key any, hash uint32) *mapEntry {
+func (m *Map) lookup(r *Runtime, key any, hash uint32) *mapEntry {
 	if m == nil || m.count == 0 {
 		return nil
 	}
-	return m.buckets[m.find(key, hash)]
+	return m.buckets[m.find(r, key, hash)]
 }
 
-func (m *Map) find(key any, hash uint32) int {
+func (m *Map) find(r *Runtime, key any, hash uint32) int {
 	mask := len(m.buckets) - 1
 	for i := int(hash) & mask; ; i = (i + 1) & mask {
 		e := m.buckets[i]
-		if e == nil || e.hash == hash && sameElement(key, e.key) {
+		if e == nil || e.hash == hash && r.sameElement(key, e.key) {
 			return i
 		}
 	}
 }
 
-func (m *Map) grow() {
+func (m *Map) grow(r *Runtime) {
 	old := m.buckets
 	m.buckets = make([]*mapEntry, max(32, 2*len(old)))
 	for _, e := range old {
 		if e != nil {
-			m.buckets[m.find(e.key, e.hash)] = e
+			m.buckets[m.find(r, e.key, e.hash)] = e
 		}
 	}
 }
@@ -209,9 +209,9 @@ func (m *Map) insert(r *Runtime, key any, hash uint32, value any) *Cell {
 		m.onWrite = nil
 	}
 	if m.count*16 >= len(m.buckets)*11 {
-		m.grow()
+		m.grow(r)
 	}
-	i := m.find(key, hash)
+	i := m.find(r, key, hash)
 	r.Retain(key)
 	r.Retain(value)
 	e := &mapEntry{key: key, hash: hash, value: Cell{Value: value}}
@@ -224,7 +224,7 @@ func (m *Map) delete(r *Runtime, key any) bool {
 	if m == nil || m.count == 0 {
 		return false
 	}
-	gap := m.find(key, mapHash(key))
+	gap := m.find(r, key, r.mapHash(key))
 	old := m.buckets[gap]
 	if old == nil {
 		return false
@@ -292,7 +292,7 @@ func (l *Layout) bindMap(f *Function) Builtin {
 				if f.Name == "map.delete" {
 					return m.delete(r, args[1])
 				}
-				return m.lookup(args[1], mapHash(args[1])) != nil
+				return m.lookup(r, args[1], r.mapHash(args[1])) != nil
 			}
 		}
 	}

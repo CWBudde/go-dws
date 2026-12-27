@@ -1,6 +1,12 @@
 package lower_test
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/cwbudde/go-dws/internal/testutil/equivalence"
+	"github.com/cwbudde/go-dws/internal/testutil/jsexec"
+	"github.com/cwbudde/go-dws/internal/testutil/wasmexec"
+)
 
 func TestLower_LexicalExecution(t *testing.T) {
 	for _, tc := range []struct{ name, src, want string }{
@@ -22,4 +28,49 @@ try Print(a.Peek); except on e:Exception do Print(e.Message); end; end; PeekItem
 	} {
 		t.Run(tc.name, func(t *testing.T) { runUnitJS(t, checked(t, tc.src), tc.want, "") })
 	}
+}
+
+func TestLower_BuiltinBeforeUserRoutine(t *testing.T) {
+	const user = "function IntToStr(i: Integer): String; begin Result := 'user' end;\n"
+	checkNativeOutputs(t, []equivalence.Case{
+		{
+			Name:   "call",
+			Source: "PrintLn(IntToStr(1));\n" + user + "PrintLn(IntToStr(1));",
+			Output: "1\nuser\n",
+		},
+		{
+			Name:   "parameterless",
+			Source: "PrintLn(Pi > 3);\nfunction Pi: Float; begin Result := 1 end;\nPrintLn(Pi());",
+			Output: "True\n1\n",
+		},
+		{
+			Name: "reference",
+			Source: `type TF = function(i: Integer): String;
+procedure Use(f: TF); begin PrintLn(f(3)) end;
+var f: TF := IntToStr;
+Use(f); Use(IntToStr); Use(@IntToStr);
+` + user + "Use(f); Use(IntToStr); Use(@IntToStr);",
+			Output: "3\n3\n3\n3\nuser\nuser\n",
+		},
+	}, jsexec.DWScriptTarget(), wasmexec.Target())
+}
+
+// ReadRepeat closes the body's symbol table before it reads the condition.
+func TestLower_RepeatConditionScope(t *testing.T) {
+	checkNativeOutputs(t, []equivalence.Case{
+		{
+			Name: "shadowed variable",
+			Source: `var n := 0; var stop := False;
+repeat var stop := True; n += 1; if n > 5 then break; until stop;
+PrintLn(n); PrintLn(stop);`,
+			Output: "6\nFalse\n",
+		},
+		{
+			Name: "single declaration",
+			Source: `var stop := True;
+repeat var stop := 5; until stop;
+PrintLn(stop);`,
+			Output: "True\n",
+		},
+	}, jsexec.DWScriptTarget(), wasmexec.Target())
 }

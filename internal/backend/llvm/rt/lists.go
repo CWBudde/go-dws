@@ -194,7 +194,7 @@ func (l *Layout) bindListIndex(f *Function, d *Type) Builtin {
 }
 
 func (r *Runtime) listSearch(cells []Cell, x any, start uint64, elem ID) int {
-	equal := sameElement
+	equal := r.sameElement
 	if r.kind(elem, Variant) {
 		equal = r.variantEqual
 	}

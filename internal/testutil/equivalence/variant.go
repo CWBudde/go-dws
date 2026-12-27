@@ -48,6 +48,27 @@ m[x] := 'nil'; PrintLn(m[y]); PrintLn(m[Unassigned]); PrintLn(m[Null]); PrintLn(
 			Output: "\n\n\nnil\n",
 		},
 		{
+			// A JSON key matches by its text, so a JSON number shares an
+			// entry with equal text but not with an Integer or Float.
+			Name: "JSON map keys",
+			Source: `var o := JSON.Parse('{"s":"a","t":"a","i":1,"j":1,"b":true,"n":null,"u":"null","l":[1],"k":[1]}');
+var m: array[Variant] of Integer;
+m[o.s] := 1; m[o.t] := 2; m['a'] := 3; PrintLn(m.Length); PrintLn(m[o.s]);
+m.Clear; m[o.i] := 1; m[o.j] := 2; m['1'] := 3; PrintLn(m.Length); m[1] := 4; PrintLn(m.Length);
+m.Clear; m[o.b] := 1; m['True'] := 2; PrintLn(m.Length); m[True] := 3; PrintLn(m.Length);
+m.Clear; m[o.n] := 1; m[Null] := 2; m[o.u] := 3; PrintLn(m.Length);
+m.Clear; m[o.l] := 1; m[o.k] := 2; m['[1]'] := 3; PrintLn(m.Length); m.Delete(o.k); PrintLn(m.Length);`,
+			Output: "1\n3\n1\n2\n1\n2\n3\n1\n0\n",
+		},
+		{
+			Name: "JSON array search",
+			Source: `var o := JSON.Parse('{"s":"a","t":"a","i":1,"b":true,"n":null,"z":0,"l":[1],"k":[1]}');
+var a: array of Variant; a.Add(o.s); a.Add(o.i); a.Add(o.b); a.Add(o.n); a.Add(o.l);
+PrintLn(a.IndexOf(o.t)); PrintLn(a.IndexOf('a')); PrintLn(a.IndexOf(1.0)); PrintLn(a.IndexOf(True));
+PrintLn(a.IndexOf(Null)); PrintLn(a.IndexOf(o.k)); PrintLn(a.IndexOf(o.z)); PrintLn(o.t in a); PrintLn('b' in a);`,
+			Output: "0\n0\n1\n2\n3\n4\n-1\nTrue\nFalse\n",
+		},
+		{
 			Name: "JSON numeric conversions",
 			Source: `var a: Variant := JSON.Parse('2');
 try PrintLn(VarToInt(a)); except PrintLn('int') end;
@@ -156,6 +177,13 @@ PrintLn(Ord(i+i)); PrintLn(Ord('x'+i));`,
 			Source: `var i:Variant:=7; PrintLn(not VarAsType(i + i, 20)); PrintLn(not Variant(i+i));
 PrintLn(not Max(i+i,1)); PrintLn(not Abs(-i)); PrintLn(not Max(i, 1));`,
 			Output: "-15\nFalse\n-15\n-8\n-8\n",
+		},
+		{
+			Name: "nil number text",
+			Source: `var x: Variant := nil;
+try PrintLn(IntToStr(x)) except PrintLn('int') end;
+try PrintLn(FloatToStr(x)) except PrintLn('float') end;`,
+			Output: "int\nfloat\n",
 		},
 		{
 			Name: "nil receiver",

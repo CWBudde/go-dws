@@ -140,10 +140,6 @@ function $variantText(x) {
   return typeof x === "object" ? $objectText(x) : $text(x);
 }
 
-function $isJSONValue(x) {
-  return x === $jsonNull || x?.[$jsonLeaf] !== undefined || $jsonKeys.has(x);
-}
-
 // VarToInt truncates floats and parses whole decimal strings. The explicit
 // Integer cast instead rounds floats and can consume a numeric prefix.
 function $variantIntDef(x, fallback) {
@@ -182,9 +178,12 @@ function $variantAsType(line, column, x, code) {
   }
 }
 function $variantIntText(line, column, x, base = 10n) {
+  // Unlike VarToInt, IntToStr and FloatToStr reject nil.
+  if (x === $variantNil) $integer(x, line, column);
   return $strIntToStr(line, column, $variantInt(line, column, x), base);
 }
 function $variantFloatText(line, column, x, places) {
+  if (x === $variantNil) $float(x, line, column);
   const n = $variantFloat(line, column, x);
   return places === undefined ? $text(n) : $fixed(n, places);
 }

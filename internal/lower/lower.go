@@ -11,6 +11,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/frontend"
 	"github.com/cwbudde/go-dws/internal/ir"
 	"github.com/cwbudde/go-dws/internal/types"
+	"github.com/cwbudde/go-dws/internal/units"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
 	"github.com/cwbudde/go-dws/pkg/token"
@@ -20,10 +21,15 @@ import (
 // Construct is independent of source spelling, names and locations.
 type UnsupportedError struct {
 	Construct string
-	Pos       token.Position
+	// File is the imported unit containing Pos, or empty for the main program.
+	File string
+	Pos  token.Position
 }
 
 func (e *UnsupportedError) Error() string {
+	if e.File != "" {
+		return fmt.Sprintf("%s:%s: %s not lowered", e.File, e.Pos, e.Construct)
+	}
 	return fmt.Sprintf("%s: %s not lowered", e.Pos, e.Construct)
 }
 
@@ -37,6 +43,7 @@ func Lower(result *frontend.Result) (*ir.Module, error) {
 	}
 	p := &program{
 		info:    result.SemanticInfo,
+		units:   result.UnitRegistry,
 		objects: newObjects(), layouts: newLayouts(),
 		addresses:       make(map[ir.Type]ir.Type),
 		operatorTargets: make(map[*types.FunctionType]*ast.FunctionDecl),
@@ -77,6 +84,7 @@ type program struct {
 	activeException *ir.Global
 	err             error
 	info            *ast.SemanticInfo
+	units           *units.UnitRegistry
 	addresses       map[ir.Type]ir.Type
 	defaults        map[*ast.Parameter]*ir.Function
 	adapters        map[*ir.Function]*ir.Function
@@ -102,7 +110,7 @@ func (p *program) unsupported(node ast.Node, construct string) *ir.Value {
 		if construct == "" {
 			construct = strings.TrimPrefix(fmt.Sprintf("%T", node), "*ast.")
 		}
-		p.err = &UnsupportedError{Pos: node.Pos(), Construct: construct}
+		p.err = &UnsupportedError{File: p.unitFile(node), Pos: node.Pos(), Construct: construct}
 	}
 	return &ir.Value{Type: ir.Invalid}
 }

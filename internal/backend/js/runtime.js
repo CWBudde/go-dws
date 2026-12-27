@@ -216,6 +216,9 @@ const $jsonNull = Object.freeze({});
 // an operation requests their scalar value. No public fields are exposed.
 const $jsonLeaf = Symbol("JSON scalar");
 const $jsonKeys = new WeakMap();
+function $isJSONValue(x) {
+  return x === $jsonNull || x?.[$jsonLeaf] !== undefined || $jsonKeys.has(x);
+}
 // A fresh slot and a missing connector member use undefined. Explicit
 // Unassigned and nil have distinct comparison and predicate behavior.
 const $explicitUnassigned = Symbol("Unassigned");
@@ -404,6 +407,7 @@ function $arrayCopy(a, start, count, line, column) {
 function $elementEqual(x, y) {
   x = $variantPayload(x);
   y = $variantPayload(y);
+  if ($isJSONValue(x) || $isJSONValue(y)) return $variantCompare("eq", 0, 0, x, y);
   // JS collections compare references by identity, including bound
   // functions. Two separately bound methods are distinct array entries.
   if (x?.[$setTag]) return !!y?.[$setTag] && $setEqual(x, y);

@@ -8,8 +8,11 @@ import (
 
 // Keys and IndexOf compare inline elements structurally. Dynamic arrays
 // and objects keep identity, while bound methods compare receiver and target.
-func sameElement(a, b any) bool {
+func (r *Runtime) sameElement(a, b any) bool {
 	a, b = variantPayload(a), variantPayload(b)
+	if isJSON(a) || isJSON(b) {
+		return r.variantEqual(a, b)
+	}
 	switch x := a.(type) {
 	case *Set:
 		y, ok := b.(*Set)
@@ -27,11 +30,16 @@ func sameElement(a, b any) bool {
 		return false
 	}
 	for i := range left {
-		if !sameElement(left[i].Value, right[i].Value) {
+		if !r.sameElement(left[i].Value, right[i].Value) {
 			return false
 		}
 	}
 	return true
+}
+
+func isJSON(x any) bool {
+	_, ok := x.(*jsonValue)
+	return ok
 }
 
 const (
@@ -41,14 +49,14 @@ const (
 
 // DWSHashCode mixes each data slot with FNV-1a. Zero is reserved for
 // empty slots in the upstream table.
-func mapHash(key any) uint32 {
+func (r *Runtime) mapHash(key any) uint32 {
 	h := mapBasis
 	if cells, ok := inlineCells(key); ok {
 		for i := range cells {
-			h = (h ^ mapSlotHash(cells[i].Value)) * mapPrime
+			h = (h ^ r.mapSlotHash(cells[i].Value)) * mapPrime
 		}
 	} else {
-		h = (h ^ mapSlotHash(key)) * mapPrime
+		h = (h ^ r.mapSlotHash(key)) * mapPrime
 	}
 	if h == 0 {
 		return mapBasis
@@ -56,9 +64,13 @@ func mapHash(key any) uint32 {
 	return h
 }
 
-func mapSlotHash(x any) uint32 {
+func (r *Runtime) mapSlotHash(x any) uint32 {
 	x = variantPayload(x)
 	switch v := x.(type) {
+	case *jsonValue:
+		// Like the evaluator, distribute JSON keys by their text. Equal
+		// members of one document then share an entry.
+		return mapStringHash(r.jsonText(v))
 	case Text:
 		return mapStringHash(v)
 	case int64:
@@ -86,7 +98,7 @@ func mapSlotHash(x any) uint32 {
 		return h
 	default:
 		if _, ok := inlineCells(x); ok {
-			return mapHash(x)
+			return r.mapHash(x)
 		}
 		// Reference-valued keys use the low word of the instance address.
 		if p := reflect.ValueOf(x); p.Kind() == reflect.Pointer {

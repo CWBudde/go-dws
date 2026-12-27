@@ -276,6 +276,23 @@ func TestCompileTargetErrors(t *testing.T) {
 	}
 }
 
+func TestCompileTargetUnitErrorFile(t *testing.T) {
+	dir := t.TempDir()
+	unit := writeCompileFile(t, dir, "Gap.pas", `unit Gap; interface
+function Host: Integer; external 'host';
+procedure Run;
+implementation
+procedure Run; begin Host(); end;
+end.`)
+	path := writeCompileFile(t, dir, "main.dws", "uses Gap;\nRun;")
+	want := "Error: " + unit + ":5:22: unit routine target not lowered\n"
+	for _, target := range []string{"ir", "js", "wasm"} {
+		if got := checkCompileCLI(t, 1, "", "compile", "--target", target, path); got != want {
+			t.Errorf("%s stderr = %q, want %q", target, got, want)
+		}
+	}
+}
+
 func TestCompileTargetProtectsSource(t *testing.T) {
 	for _, tc := range []struct {
 		link                        func(string, string) error

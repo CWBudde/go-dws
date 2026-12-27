@@ -348,11 +348,9 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 		a.addIdentifierCaseHint(funcIdent, a.builtinDeclarationName(funcIdent.Value))
 		a.warnDeprecatedBuiltinUsage(funcIdent)
 		if resultType, isBuiltin := a.analyzeBuiltinFunction(funcIdent.Value, expr.Arguments, expr); isBuiltin {
-			// A later private declaration in a loaded unit cannot shadow
-			// the builtin selected at this source position.
-			if a.inUnitDecl || len(a.unitSymbols) > 0 {
-				a.semanticInfo.SetUnitRoutine(funcIdent, nil)
-			}
+			// A later declaration cannot shadow the builtin selected at
+			// this source position.
+			a.semanticInfo.SetUnitRoutine(funcIdent, nil)
 			return resultType
 		}
 

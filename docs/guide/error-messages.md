@@ -1442,7 +1442,8 @@ Its phi inputs identify which value each incoming path supplies.
 
 Use `dwscript compile --target js script.dws` and `node script.js` to run
 the [JavaScript subset](../decisions/compiler-backends.md#javascript-output).
-A `not lowered` message identifies the first gap in the shared compiler.
+A `not lowered` message identifies the first gap in the shared compiler and
+names the unit file if the construct belongs to an imported unit.
 An `unsupported by backend` message identifies a remaining target limitation,
 such as an unavailable builtin signature. Neither produces a partial program.
 An uncaught script error leaves preceding output on stdout. Node writes

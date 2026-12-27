@@ -512,6 +512,8 @@ Ordinary equality lets a fresh Variant slot or a missing JSON member
 equal zero, false or empty text. Explicit `Unassigned`, `nil` and `Null`
 remain distinct from scalar zero. Array searches use ordinary equality.
 An associative array still distinguishes a nil key from an empty slot.
+A JSON value used as a key matches by its text, so two equal members
+of a document share one entry.
 
 The runtime keeps JSON values identifiable through calls. For example,
 `Integer(JSON.Parse('2'))` reads the numeric leaf, while

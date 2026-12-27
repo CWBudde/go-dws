@@ -2978,6 +2978,13 @@ typed array storage, searches, map keys, formatting and conversion
 errors. The array storage example checks the typed cells from
 [PLAN 5.15](https://github.com/CWBudde/go-dws/pull/570).
 
+The review added three corrections shared by all targets. A builtin
+called or referenced before a later routine of the same name stays bound
+to the builtin. JSON values used as associative array keys match by
+their text. A `not lowered` message names the unit file that contains
+the construct. The interpreter also closes the scope of a `repeat` body
+before it reads the `until` condition, as upstream does.
+
 ## 2026-12-25 — JavaScript string measurements (PLAN 2.4)
 
 Compared stdout for 957 paired executions from 975 JS drivers using

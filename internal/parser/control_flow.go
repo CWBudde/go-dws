@@ -392,9 +392,10 @@ func (p *Parser) parseRepeatStatement() *ast.RepeatStatement {
 	// Move past 'repeat'
 	p.cursor = p.cursor.Advance()
 
-	// Parse multiple statements until 'until' is encountered
+	// Parse multiple statements until 'until' is encountered. A block that
+	// starts at VAR or CONST would count as a section of the outer scope.
 	block := &ast.BlockStatement{
-		BaseNode: ast.BaseNode{Token: p.cursor.Current()},
+		BaseNode: ast.BaseNode{Token: repeatToken},
 	}
 	block.Statements = []ast.Statement{}
 
@@ -428,8 +429,10 @@ func (p *Parser) parseRepeatStatement() *ast.RepeatStatement {
 		}
 	}
 
-	// If only one statement, use it directly; otherwise use the block
-	if len(block.Statements) == 1 {
+	// The body has its own scope, which ends before the condition. A single
+	// statement without declarations needs no block.
+	block.HasLocalBindings = hasBlockBindings(block)
+	if len(block.Statements) == 1 && !block.HasLocalBindings {
 		stmt.Body = block.Statements[0]
 	} else if len(block.Statements) > 1 {
 		stmt.Body = block

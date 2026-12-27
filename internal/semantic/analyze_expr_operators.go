@@ -305,6 +305,7 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 		if resultType, ok := a.parameterlessBuiltinType(identifier.Value); ok {
 			a.addIdentifierCaseHint(identifier, a.builtinDeclarationName(identifier.Value))
 			a.warnDeprecatedBuiltinUsage(identifier)
+			a.semanticInfo.SetUnitRoutine(identifier, nil)
 			return resultType
 		}
 
@@ -323,6 +324,7 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 						Token: identifier.Token,
 						Name:  funcPtrType.String(),
 					})
+					a.semanticInfo.SetUnitRoutine(identifier, nil)
 				}
 				return funcPtrType
 			}
