@@ -40,8 +40,8 @@ func TestLower_BuiltinBeforeUserRoutine(t *testing.T) {
 		},
 		{
 			Name:   "parameterless",
-			Source: "PrintLn(Pi > 3);\nfunction Pi: Float; begin Result := 1 end;\nPrintLn(Pi());",
-			Output: "True\n1\n",
+			Source: "PrintLn(Pi > 3); PrintLn(Now > 5);\nfunction Pi: Float; begin Result := 1 end;\nfunction Now: Float; begin Result := 2 end;\nPrintLn(Pi()); PrintLn(Now());",
+			Output: "True\nTrue\n1\n2\n",
 		},
 		{
 			Name: "reference",

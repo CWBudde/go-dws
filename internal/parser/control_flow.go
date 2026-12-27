@@ -432,17 +432,15 @@ func (p *Parser) parseRepeatStatement() *ast.RepeatStatement {
 	// The body has its own scope, which ends before the condition. A single
 	// statement without declarations needs no block.
 	block.HasLocalBindings = hasBlockBindings(block)
+
+	// An empty body is legal: `repeat until X;` is a do-while that only tests
+	// its condition. Upstream parses it and goes on to check the condition.
+	// repeat1 reports `Expression expected` for the missing condition, and
+	// repeat2 `Boolean expected` for a non-boolean one, neither of them a
+	// complaint about the body.
+	stmt.Body = block
 	if len(block.Statements) == 1 && !block.HasLocalBindings {
 		stmt.Body = block.Statements[0]
-	} else if len(block.Statements) > 1 {
-		stmt.Body = block
-	} else {
-		// An empty body is legal: `repeat until X;` is a do-while that only tests
-		// its condition. Upstream parses it and goes on to check the condition —
-		// repeat1 reports `Expression expected` for the missing condition, and
-		// repeat2 `Boolean expected` for a non-boolean one, neither of them a
-		// complaint about the body.
-		stmt.Body = block
 	}
 
 	// Expect 'until' keyword
