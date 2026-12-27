@@ -52,7 +52,7 @@ func (a *Analyzer) analyzeEnumDecl(decl *ast.EnumDecl) {
 	// Create the enum type
 	enumType := &types.EnumType{
 		Name:         enumName,
-		Values:       make(map[string]int),
+		Values:       make(map[string]int64),
 		OrderedNames: make([]string, 0, len(decl.Values)),
 		Scoped:       decl.Scoped,
 		Flags:        decl.Flags,
@@ -92,20 +92,20 @@ func (a *Analyzer) analyzeEnumDecl(decl *ast.EnumDecl) {
 			a.addStructuredError(err)
 		}
 
-		var ordinalValue int
+		var ordinalValue int64
 		if decl.Flags {
 			// DWScript doubles a signed Int64, even after an illegal explicit
 			// value. Only the transition into the sign bit reports overflow.
 			if nextFlag < 0 && !explicit {
 				a.addStructuredError(NewGenericError(enumValue.NamePos, "Enumeration element overflow"))
 			}
-			ordinalValue = int(nextFlag)
+			ordinalValue = nextFlag
 			nextFlag <<= 1
 		} else {
-			var fits bool
-			ordinalValue, fits = nativeOrdinal(currentOrdinal)
+			// Ordinary enumerations retain their native declaration range.
+			ordinalValue = currentOrdinal
 			currentOrdinal++
-			if !fits {
+			if _, fits := nativeOrdinal(ordinalValue); !fits {
 				a.addStructuredError(NewGenericError(enumValue.NamePos, "Enumeration element overflow"))
 				continue
 			}

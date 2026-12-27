@@ -74,7 +74,7 @@ func (s *SetValue) String() string {
 	elements := make([]string, len(ordinals))
 	for i, ordinal := range ordinals {
 		if isEnum && enumType != nil {
-			elements[i] = enumType.GetEnumName(int(ordinal))
+			elements[i] = enumType.GetEnumName(ordinal)
 		}
 		if elements[i] == "" {
 			elements[i] = strconv.FormatInt(ordinal, 10)

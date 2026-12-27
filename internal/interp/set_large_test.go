@@ -14,14 +14,14 @@ import (
 // TestSetValue_BoundaryCase64Elements tests set with exactly 64 elements (boundary case).
 // This should use bitmask storage (threshold is ≤64).
 func TestSetValue_BoundaryCase64Elements(t *testing.T) {
-	values := make(map[string]int)
+	values := make(map[string]int64)
 	orderedNames := make([]string, 64)
 	for i := 0; i < 64; i++ {
 		name := "E" + string(rune('0'+i/10)) + string(rune('0'+i%10))
 		if i < 10 {
 			name = "E0" + string(rune('0'+i))
 		}
-		values[name] = i
+		values[name] = int64(i)
 		orderedNames[i] = name
 	}
 
@@ -57,14 +57,14 @@ func TestSetValue_BoundaryCase64Elements(t *testing.T) {
 
 // TestSetValue_LargeEnum65Elements tests set with 65 elements (triggers map storage).
 func TestSetValue_LargeEnum65Elements(t *testing.T) {
-	values := make(map[string]int)
+	values := make(map[string]int64)
 	orderedNames := make([]string, 65)
 	for i := 0; i < 65; i++ {
 		name := "E" + string(rune('0'+i/10)) + string(rune('0'+i%10))
 		if i < 10 {
 			name = "E0" + string(rune('0'+i))
 		}
-		values[name] = i
+		values[name] = int64(i)
 		orderedNames[i] = name
 	}
 
@@ -108,11 +108,11 @@ func TestSetValue_LargeEnum65Elements(t *testing.T) {
 
 // TestSetValue_LargeEnum100Elements tests set with 100 elements.
 func TestSetValue_LargeEnum100Elements(t *testing.T) {
-	values := make(map[string]int)
+	values := make(map[string]int64)
 	orderedNames := make([]string, 100)
 	for i := 0; i < 100; i++ {
 		name := "E" + string(rune('0'+i/10)) + string(rune('0'+i%10))
-		values[name] = i
+		values[name] = int64(i)
 		orderedNames[i] = name
 	}
 
@@ -145,14 +145,14 @@ func TestSetValue_LargeEnum100Elements(t *testing.T) {
 
 // TestLargeSet_BinaryOperations tests set operations on large sets.
 func TestLargeSet_BinaryOperations(t *testing.T) {
-	values := make(map[string]int)
+	values := make(map[string]int64)
 	orderedNames := make([]string, 80)
 	for i := 0; i < 80; i++ {
 		name := "E" + string(rune('0'+i/10)) + string(rune('0'+i%10))
 		if i < 10 {
 			name = "E0" + string(rune('0'+i))
 		}
-		values[name] = i
+		values[name] = int64(i)
 		orderedNames[i] = name
 	}
 
@@ -219,11 +219,11 @@ func TestLargeSet_BinaryOperations(t *testing.T) {
 }
 
 func TestLargeSet_Performance(t *testing.T) {
-	values := make(map[string]int)
+	values := make(map[string]int64)
 	orderedNames := make([]string, 200)
 	for i := 0; i < 200; i++ {
 		name := "E" + string(rune('0'+i/100)) + string(rune('0'+(i/10)%10)) + string(rune('0'+i%10))
-		values[name] = i
+		values[name] = int64(i)
 		orderedNames[i] = name
 	}
 
@@ -252,11 +252,11 @@ func TestLargeSet_Performance(t *testing.T) {
 }
 
 func TestVeryLargeSet_500Elements(t *testing.T) {
-	values := make(map[string]int)
+	values := make(map[string]int64)
 	orderedNames := make([]string, 500)
 	for i := 0; i < 500; i++ {
 		name := fmt.Sprintf("E%03d", i)
-		values[name] = i
+		values[name] = int64(i)
 		orderedNames[i] = name
 	}
 	enumType := &types.EnumType{
@@ -318,11 +318,11 @@ func TestVeryLargeSet_500Elements(t *testing.T) {
 }
 
 func TestVeryLargeSet_1000Elements(t *testing.T) {
-	values := make(map[string]int)
+	values := make(map[string]int64)
 	orderedNames := make([]string, 1000)
 	for i := 0; i < 1000; i++ {
 		name := fmt.Sprintf("E%04d", i)
-		values[name] = i
+		values[name] = int64(i)
 		orderedNames[i] = name
 	}
 	enumType := &types.EnumType{
@@ -386,11 +386,11 @@ func TestVeryLargeSet_1000Elements(t *testing.T) {
 }
 
 func TestLargeSet_MixedOperations(t *testing.T) {
-	values := make(map[string]int)
+	values := make(map[string]int64)
 	orderedNames := make([]string, 200)
 	for i := 0; i < 200; i++ {
 		name := fmt.Sprintf("E%03d", i)
-		values[name] = i
+		values[name] = int64(i)
 		orderedNames[i] = name
 	}
 	enumType := &types.EnumType{

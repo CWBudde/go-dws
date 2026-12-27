@@ -207,7 +207,7 @@ func (e *Evaluator) setToJSON(s *runtime.SetValue, ctx *ExecutionContext) *jsonv
 	for _, ordinal := range ordinals {
 		var name string
 		if enumType != nil {
-			name = enumType.GetEnumName(int(ordinal))
+			name = enumType.GetEnumName(ordinal)
 		}
 		switch {
 		case name == "":

@@ -56,7 +56,7 @@ type ObjectValue interface {
 // EnumAccessor provides access to enum ordinal values.
 type EnumAccessor interface {
 	Value
-	GetOrdinal() int
+	GetOrdinal() int64
 }
 
 // ExternalVarAccessor provides access to external variable names.
@@ -143,10 +143,10 @@ type SetMethodDispatcher interface {
 type EnumTypeMetaDispatcher interface {
 	Value
 	IsEnumTypeMeta() bool
-	EnumLow() int
-	EnumHigh() int
+	EnumLow() int64
+	EnumHigh() int64
 	// EnumByName supports simple ('Red') and qualified ('TColor.Red') names.
-	EnumByName(name string) int
+	EnumByName(name string) int64
 	// GetEnumValue looks up an enum value by name and returns it as a runtime Value.
 	// Returns nil if the name is not found. Used for member access like TColor.Red.
 	GetEnumValue(name string) Value

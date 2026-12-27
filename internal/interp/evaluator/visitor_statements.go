@@ -35,7 +35,9 @@ func (e *Evaluator) VisitProgram(node *ast.Program, ctx *ExecutionContext) Value
 		result = e.Eval(stmt, ctx)
 
 		if statementStopped(result, ctx) {
-			if isError(result) {
+			// A pending exception holds the original failure. An error value
+			// returned with it only says which operation was abandoned.
+			if isError(result) && ctx.Exception() == nil {
 				return result
 			}
 			if ctx.ControlFlow().IsExit() {
@@ -856,12 +858,12 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 
 		elementType := col.SetType.ElementType
 
-		if enumType, ok := elementType.(*types.EnumType); ok {
+		if enumType, ok := types.GetUnderlyingType(elementType).(*types.EnumType); ok {
 			var stepIndex int64
 			for _, name := range enumType.OrderedNames {
 				ordinal := enumType.Values[name]
 				// Check if this enum value is in the set
-				if col.HasElement(int64(ordinal)) {
+				if col.HasElement(ordinal) {
 					if stepIndex%step != 0 {
 						stepIndex++
 						continue
@@ -910,9 +912,8 @@ func (e *Evaluator) VisitForInStatement(node *ast.ForInStatement, ctx *Execution
 		}
 
 		low, high := enumType.MinOrdinal(), enumType.MaxOrdinal()
-		for ordinal := range loopOrdinals(int64(low), int64(high), step, ast.ForTo) {
-			// The range is bounded by the enum's host-sized ordinals.
-			enumVal := runtime.NewEnumValue(enumType.Name, enumType, int(ordinal))
+		for ordinal := range loopOrdinals(low, high, step, ast.ForTo) {
+			enumVal := runtime.NewEnumValue(enumType.Name, enumType, ordinal)
 
 			if runBody(enumVal) {
 				break
@@ -1275,7 +1276,8 @@ func (e *Evaluator) createZeroValue(typeExpr ast.TypeExpression, node ast.Node, 
 
 	resolved, err := e.ResolveTypeFromAnnotation(typeExpr, ctx)
 	if err != nil {
-		if _, isRecord := typeExpr.(*ast.RecordTypeNode); isRecord {
+		switch typeExpr.(type) {
+		case *ast.RecordTypeNode, *ast.ArrayTypeNode, *ast.ArrayTypeAnnotation:
 			return e.newError(node, "%s", err)
 		}
 		return &runtime.NilValue{}

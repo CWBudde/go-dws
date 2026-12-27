@@ -1005,7 +1005,7 @@ func (e *Evaluator) evalBuiltinHelperProperty(propSpec string, selfValue Value, 
 		if !ok {
 			return e.newError(node, "Enum.Value property requires enum receiver")
 		}
-		return &runtime.IntegerValue{Value: int64(enumVal.GetOrdinal())}
+		return &runtime.IntegerValue{Value: enumVal.GetOrdinal()}
 
 	case types.HelperEnumName, types.HelperEnumQualifiedName:
 		return e.evalEnumHelper(propSpec, selfValue, nil, node)

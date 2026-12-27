@@ -81,7 +81,7 @@ func (e *Evaluator) evalJSONNamespaceCall(method string, argExprs []ast.Expressi
 		nullVal := int64(0)
 		if len(args) >= 2 {
 			if i, ok := ExtractIntegerIndex(args[1]); ok {
-				nullVal = int64(i)
+				nullVal = i
 			}
 		}
 		return e.jsonParseTypedArray(jsonArgString(argValue(args, 0)), "int", nullVal, node)

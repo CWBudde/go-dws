@@ -15,7 +15,7 @@ func GetOrdinalValue64(val Value) (int64, error) {
 	case *IntegerValue:
 		return v.Value, nil
 	case *EnumValue:
-		return int64(v.OrdinalValue), nil
+		return v.OrdinalValue, nil
 	case *StringValue:
 		runes := []rune(v.Value)
 		if len(runes) == 0 {
@@ -71,18 +71,22 @@ func RebuildOrdinalValue(template Value, ordinal int64, resolveEnum EnumTypeReso
 	case *IntegerValue:
 		return &IntegerValue{Value: ordinal}, nil
 	case *EnumValue:
-		if resolveEnum == nil {
-			return nil, fmt.Errorf("enum ordinal reconstruction requires enum type resolver")
+		enumType := v.EnumType
+		if enumType == nil {
+			if resolveEnum == nil {
+				return nil, fmt.Errorf("enum ordinal reconstruction requires enum type resolver")
+			}
+			var err error
+			enumType, err = resolveEnum(v.TypeName)
+			if err != nil {
+				return nil, err
+			}
 		}
-		enumType, err := resolveEnum(v.TypeName)
-		if err != nil {
-			return nil, err
-		}
-		// Enum metadata still uses host-sized ordinals. Never wrap to a different member.
-		if int64(int(ordinal)) != ordinal {
+		// Ordinary enum declarations retain their host-sized ordinal limit.
+		if (enumType == nil || !enumType.Flags) && int64(int(ordinal)) != ordinal {
 			return nil, fmt.Errorf("ordinal %d out of range for enum %s", ordinal, v.TypeName)
 		}
-		return NewEnumValue(v.TypeName, enumType, int(ordinal)), nil
+		return NewEnumValue(v.TypeName, enumType, ordinal), nil
 	case *StringValue:
 		return &StringValue{Value: string(rune(ordinal))}, nil
 	case *BooleanValue:
