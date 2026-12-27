@@ -221,29 +221,34 @@ type Options struct {
 	// HostCalls optionally collects checked lookups by callee node from
 	// all units and the main program. A nil signature denotes a lookup miss.
 	HostCalls map[*ast.Identifier]*types.FunctionType
-	// DWScriptCompatibility applies upstream restrictions on closures,
-	// statement lambdas, lazy callbacks and combined property assignments.
-	DWScriptCompatibility bool
-	// Defines are conditional symbols available before {$IFDEF} processing.
-	Defines []string
-	// UnitSearchPaths configures uses resolution. Empty uses the source directory,
-	// or the current directory when Filename is a display name.
-	UnitSearchPaths []string
+	// IncludeResolver overrides IncludeDir and unit-relative lookup for
+	// hosts that supply a single include callback for every source.
+	IncludeResolver lexer.IncludeResolver
 	// Filename is recorded in diagnostics and passed to the analyzer; it may be "" or "<eval>".
 	Filename string
 	// MainFileName overrides Filename for %MAINFILE% without changing
 	// diagnostics, unit lookup or include resolution.
 	MainFileName string
+	// IncludeDir roots {$INCLUDE} resolution when IncludeResolver is nil.
+	// An empty directory disables includes in the main source so that a
+	// display name such as "<eval>" never enables CWD-relative includes.
+	IncludeDir string
+	// Defines are conditional symbols available before {$IFDEF} processing.
+	Defines []string
+	// UnitSearchPaths configures uses resolution. Empty uses the source directory,
+	// or the current directory when Filename is a display name.
+	UnitSearchPaths []string
+	// UnitExtensions lists file suffixes to try in order. Empty tries .dws then .pas.
+	UnitExtensions []string
+	// HintsLevel is applied to the analyzer (semantic.HintsLevelDisabled turns hints off).
+	HintsLevel semantic.HintsLevel
+	// DWScriptCompatibility applies upstream restrictions on closures,
+	// statement lambdas, lazy callbacks and combined property assignments.
+	DWScriptCompatibility bool
 	// AnonymousMain compiles the main source without a logical unit filename,
 	// as in DWScript's CompilationFailure harness. Filename still identifies
 	// the physical source for imports and diagnostics.
 	AnonymousMain bool
-	// IncludeDir roots {$INCLUDE} resolution. Empty disables include resolution; it is
-	// deliberately not derived from Filename so that a display name such as "<eval>"
-	// never enables CWD-relative includes (Compile derives it for real file names).
-	IncludeDir string
-	// HintsLevel is applied to the analyzer (semantic.HintsLevelDisabled turns hints off).
-	HintsLevel semantic.HintsLevel
 	// DisableSymbolDictionaryDiagnostics disables unused-symbol and unwritten
 	// reference-parameter hints, matching upstream without coSymbolDictionary.
 	// False preserves the historical diagnostics of this frontend.
@@ -267,15 +272,17 @@ func ParseWithFilename(source, filename string) *Result {
 
 // ParseWithOptions parses source without semantic analysis.
 func ParseWithOptions(source string, opts Options) *Result {
-	lexerOptions := includeOptionsForDir(opts.IncludeDir)
+	resolver := opts.IncludeResolver
+	if resolver == nil && opts.IncludeDir != "" {
+		resolver = lexer.NewFileIncludeResolver(opts.IncludeDir)
+	}
 	mainFile := opts.MainFileName
 	if opts.AnonymousMain {
 		mainFile = ""
 	} else if mainFile == "" {
 		mainFile = opts.Filename
 	}
-	lexerOptions = append(lexerOptions, lexer.WithDefines(opts.Defines...), lexer.WithMainFileName(mainFile))
-	l := lexer.New(source, lexerOptions...)
+	l := lexer.New(source, lexer.WithIncludeResolver(resolver), lexer.WithDefines(opts.Defines...), lexer.WithMainFileName(mainFile))
 	p := parser.NewParserBuilder(l).WithStrictMode(opts.DWScriptCompatibility).Build()
 	program := p.ParseProgram()
 
@@ -339,17 +346,6 @@ func includeDirFor(filename string) string {
 		return ""
 	}
 	return filepath.Dir(filename)
-}
-
-// includeOptionsForDir builds the lexer options that enable {$INCLUDE} resolution
-// rooted at dir. It returns no options when dir is empty.
-func includeOptionsForDir(dir string) []lexer.LexerOption {
-	if dir == "" {
-		return nil
-	}
-	return []lexer.LexerOption{
-		lexer.WithIncludeResolver(lexer.NewFileIncludeResolver(dir)),
-	}
 }
 
 func compileParsedResult(result *Result, source string, opts Options) *Result {

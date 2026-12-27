@@ -279,6 +279,67 @@ for output. Run only trusted programs. The test runner applies a deadline
 and limits each output stream to 1 MiB. Running the file directly with
 Node has no such limits.
 
+## JavaScript fixture scores
+
+From the repository root with Node.js 22 on `PATH`, run
+
+```sh
+go run ./cmd/backend-report --target js --corpus --check
+go run ./cmd/backend-report --target js --category ArrayPass --list-fails
+```
+
+`--corpus` runs the 16 folders below. Use `--category` for one folder,
+including when reviewing a new floor with `--print-floor`. The two options
+are mutually exclusive. CI checks the [per-folder floors](../../testdata/backend/js/)
+and reports successful executions separately from matching compiler diagnostics.
+
+The runner follows [UJSCodeGenTests.ExecutionNonOptimized](../../testdata/fixtures/UJSCodeGenTests.pas).
+It takes `.dws` drivers in BuildScripts and `.pas` programs elsewhere and
+excludes the three filenames containing `array_element_var`. It defines
+`CONDITION` and `JS_CODEGEN`, leaves `INLINE_MAGICS` undefined, and enables
+symbol dictionary diagnostics. Setup uses pedantic hints. Execution switches
+to strict hints for Algorithms and the four Functions folders. The main
+filename is the basename. Includes come from SimpleScripts, then BuildScripts.
+Units come from `.pas` files in BuildScripts. These settings apply to the
+fixture runner only. The frontend lacks independent equivalents of
+`coVariablesAsVarOnly` and `coAllowClosures`. In particular, compatibility
+checking can reject captures that upstream's JS configuration permits.
+Unexpected rejections count as failures.
+
+The initial corpus has 62 `.jstxt` expectations and 892 `.txt` fallbacks.
+An empty override counts. The remaining 21 programs must print nothing.
+The comparison converts CRLF to LF and terminates the last expected line
+as upstream's `TStringList.Text` does. It preserves actual whitespace and
+requires exact diagnostics. Compiler errors use the `Errors >>>>` envelope.
+An uncaught exception puts its message before the partial output without
+adding source coordinates. Compiler hints wrap that entire result.
+
+### Initial measurements for PLAN 2.2
+
+| Folder | Scored | Executions matched | Diagnostics matched | Failed | Score |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Algorithms | 53 | 4 | 0 | 49 | 7.5% |
+| SimpleScripts | 443 | 103 | 0 | 340 | 23.3% |
+| ArrayPass | 112 | 0 | 0 | 112 | 0% |
+| AssociativePass | 27 | 0 | 0 | 27 | 0% |
+| BuildScripts | 51 | 9 | 13 | 29 | 43.1% |
+| InterfacesPass | 33 | 0 | 0 | 33 | 0% |
+| InnerClassesPass | 2 | 0 | 0 | 2 | 0% |
+| OverloadsPass | 39 | 2 | 0 | 37 | 5.1% |
+| HelpersPass | 27 | 0 | 0 | 27 | 0% |
+| LambdaPass | 6 | 0 | 0 | 6 | 0% |
+| PropertyExpressionsPass | 19 | 0 | 0 | 19 | 0% |
+| SetOfPass | 25 | 0 | 0 | 25 | 0% |
+| FunctionsMath | 40 | 7 | 0 | 33 | 17.5% |
+| FunctionsString | 58 | 2 | 0 | 56 | 3.4% |
+| FunctionsTime | 30 | 0 | 0 | 30 | 0% |
+| FunctionsVariant | 10 | 0 | 0 | 10 | 0% |
+| **Total** | **975** | **127** | **13** | **835** | **14.4%** |
+
+Of the 835 failures, 5 were frontend diagnostics, 783 were unsupported
+during lowering, 38 lacked backend support and 9 produced different output.
+PLAN 2.3 tracks the 90% target in **each** folder.
+
 ## Running backend fixtures
 
 `dwscript compile --target ir script.dws` writes verified SSA as text
@@ -294,8 +355,9 @@ go run ./cmd/backend-report --target ir --category FunctionsMath --list-fails
 go test -count=1 -v -run '^TestBackendOperations$' ./cmd/backend-report
 ```
 
-The runner accepts execution suites, uses the frontend options and
-output normalization from `fixture-report`, and reports matching compiler
+The IR runner uses the frontend options and output normalization from
+`fixture-report`. JavaScript uses the [upstream JS profile](#javascript-fixture-scores).
+The runner accepts execution suites and reports matching compiler
 diagnostics separately from passing executions. Both contribute to the
 upstream score. Unsupported language features and mismatches count as
 failures. A broken tool, invalid IR or timeout invalidates the run.
@@ -336,8 +398,8 @@ original group. A new success cannot hide a lost pass.
 
 ## Consequences for the backends
 
-- A backend is correct when its compiled program prints what the evaluator prints for the same
-  fixture (JavaScript: `.jstxt`, then `.txt`; the other backends: `.txt`).
+- Backend tests compare compiled program output to the upstream expectation
+  for that target. JavaScript uses `.jstxt`, then `.txt`. The other backends use `.txt`.
 - Backends consume verified IR only. A construct the lowering cannot handle yet is reported as
   "not lowered", never emitted partially.
 - Backend fixture floors are kept separate from the interpreter's
