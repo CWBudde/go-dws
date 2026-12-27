@@ -16,8 +16,8 @@ and verification. Groups 5–10 have their own implementation order. Their numbe
 the existing backend task IDs. Start with the critical defects and the CLI test bottleneck.
 
 Groups 1–4 add compiler backends. The design is recorded in
-[`compiler-backends.md`](docs/decisions/compiler-backends.md). Group 1 unblocks the others.
-Once it is in place, groups 2, 3 and 4 run in parallel. The archived
+[`compiler-backends.md`](docs/decisions/compiler-backends.md). Group 1 provides the shared
+compiler infrastructure for groups 2, 3 and 4. The archived
 [Stage 11 backlog](docs/archive/CodeGenTODO.md) and [JS codegen notes](docs/archive/CodeGenJSGoal.md)
 are design input; their task numbering is not used.
 
@@ -28,36 +28,9 @@ evaluator bug, pin the intended result first and use the corrected behavior for 
 
 ## 1. Shared backend groundwork
 
-- [x] 1.1 Decide the backend architecture and record it in `docs/decisions/compiler-backends.md`.
-  (2026-12-24, [#477](https://github.com/CWBudde/go-dws/pull/477)) — [decided](docs/decisions/compiler-backends.md): one shared IR in SSA form,
-  lowered from `frontend.Result` and `SemanticInfo`, no dependency on `internal/interp` or the
-  bytecode VM.
-  - A shared, target-neutral mid-level IR lowered from the analyzed AST (archived Stage 11.1)
-    versus one AST walker per backend. Three backends favour the shared IR.
-  - Which semantic information the lowering reads: the frontend result and `SemanticInfo`, not
-    evaluator runtime structures.
-  - How backends relate to the [bytecode VM](docs/decisions/bytecode-vm.md), which stays
-    experimental and is not a backend base.
-- [x] 1.2 Shared SSA graph, builder, verifier and dump.
-  (2026-12-25, [#549](https://github.com/CWBudde/go-dws/pull/549)) — [`internal/ir`](internal/ir/) checks typed instructions, ownership,
-  normal and exceptional control flow, dominance and phi inputs. Five golden
-  dumps cover branches, loops, cleanup, calls, storage and literals. See
-  [building and checking SSA](docs/decisions/compiler-backends.md#building-and-checking-ssa).
-- [x] 1.3 Lower checked programs to verified SSA.
-  (2026-12-25, [#550](https://github.com/CWBudde/go-dws/pull/550)) — [Lowering](docs/decisions/compiler-backends.md#lowering-checked-programs)
-  verifies 163 scored execution fixtures, including 109 SimpleScripts. The
-  corpus test tracks the first unsupported construct per source and guards
-  verified paths. The evaluator and lowering use the analyzer's static
-  overload bindings. See the [dispatch comparison](docs/history/progress-log-2026-12.md#2026-12-25--checked-programs-and-static-overloads-plan-13).
-- [x] 1.4 Backend fixture runner and `compile --target ir`.
-  (2026-12-25, [#551](https://github.com/CWBudde/go-dws/pull/551)) — [Run the backend checks](docs/decisions/compiler-backends.md#running-backend-fixtures).
-  Six IR suites protect 126 passing executions and 13 matching frontend
-  diagnostics by name. Shared operation tests report the unit and file
-  gaps independently of fixture scores.
-- [ ] 1.5 Structured control flow for JS and WebAssembly: a shared pass that leaves SSA (phi
-  nodes become variable copies) and recovers `if`, loops, `break`/`continue` and `try` regions
-  from the CFG (relooper or stackifier), with a fallback for irreducible flow. Golden tests on
-  the lowered fixtures from 1.3. LLVM consumes the SSA CFG directly and does not need it.
+Completed 2026-12-25. [PR #553](https://github.com/CWBudde/go-dws/pull/553)
+closed 1.5. See the [Phase 1 history](docs/history/progress-log-2026-12.md#phase-1-shared-backend-groundwork)
+and the [backend design](docs/decisions/compiler-backends.md).
 
 ## 2. JavaScript backend
 

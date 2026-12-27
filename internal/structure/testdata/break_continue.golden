@@ -1,0 +1,227 @@
+type t0 = address int
+global g0 "i": int
+func f0 "$program"() -> void {
+  locals %0: int, %1: t0, %2: string, %3: int, %4 "i": t0, %5: int
+  locals %6: bool, %7: string, %8: int, %9 "i": t0, %10: int, %11: bool
+  locals %12: int, %13: int, %14: int, %15: int, %16: int, %17: bool
+  locals %18: int, %19: bool, %20: int, %21: int, %22: bool, %23: int
+  locals %24: int, %25: int, %26: bool, %27: string, %28: t0, %29: int
+  locals %30: int, %31: int, %32: int, %33: int, %34: int, %35: bool
+  locals %36: int, %37: bool, %38: int, %39: int, %40: bool, %41: int
+  locals %42: int, %43: int, %44: bool, %45: t0, %46: int, %47: int
+  locals %48: bool, %49: string, %50: t0, %51: int, %52: t0, %53: int
+  locals %54: int, %55: int, %56: int, %57: bool, %58: t0, %59: t0
+  locals %60: int, %61: int, %62: int, %63: t0, %64: int, %65: int
+  locals %66: bool, %67: t0, %68: int, %69: t0, %70: t0, %71: int
+  locals %72: int, %73: int, %74: t0, %75: int, %76: int, %77: int
+  locals %78: int, %79: bool, %80: t0, %81: t0, %82: int, %83: int
+  locals %84: int, %85: t0, %86: int, %87: int, %88: bool, %89: t0
+  locals %90: int, %91: int, %92: bool, %93: t0, %94: int, %95: t0
+  locals %96: t0, %97: int, %98: int, %99: int
+  scope L2 {
+    %0 = const 0
+    %1 = global g0
+    store %1, %0
+    %2 = const "Upward for"
+    call f1(%2)
+    %3 = const 1
+    %4 = alloc
+    store %4, %3
+    %5 = const 10
+    %6 = le %3, %5
+    if %6 {
+      %12 = copy %3
+      loop L14 {
+        scope L10 {
+          store %4, %12
+          %13 = load %4
+          %14 = const 1
+          %15 = and %13, %14
+          %16 = const 0
+          %17 = eq %15, %16
+          if %17 {
+            break L10
+          }
+          %20 = load %4
+          %21 = const 7
+          %22 = gt %20, %21
+          if %22 {
+            break L14
+          } else {
+            %23 = load %4
+            call f2(%23)
+          }
+        }
+        %18 = const 9223372036854775806
+        %19 = le %12, %18
+        if %19 {
+          %24 = const 1
+          %25 = add %12, %24
+          %26 = le %25, %5
+          if %26 {
+            %12 = copy %25
+            continue L14
+          } else {
+            break L2
+          }
+        } else {
+          break L2
+        }
+      }
+    }
+  }
+  scope L22 {
+    %7 = const "Downward for"
+    call f1(%7)
+    %8 = const 10
+    %9 = alloc
+    store %9, %8
+    %10 = const 1
+    %11 = ge %8, %10
+    if %11 {
+      %30 = copy %8
+      loop L34 {
+        scope L30 {
+          store %9, %30
+          %31 = load %9
+          %32 = const 1
+          %33 = and %31, %32
+          %34 = const 0
+          %35 = eq %33, %34
+          if %35 {
+            break L30
+          }
+          %38 = load %9
+          %39 = const 4
+          %40 = lt %38, %39
+          if %40 {
+            break L34
+          } else {
+            %41 = load %9
+            call f2(%41)
+          }
+        }
+        %36 = const -9223372036854775807
+        %37 = ge %30, %36
+        if %37 {
+          %42 = const 1
+          %43 = sub %30, %42
+          %44 = ge %43, %10
+          if %44 {
+            %30 = copy %43
+            continue L34
+          } else {
+            break L22
+          }
+        } else {
+          break L22
+        }
+      }
+    }
+  }
+  %27 = const "While"
+  call f1(%27)
+  %28 = global g0
+  %29 = const 1
+  store %28, %29
+  scope L44 {
+    loop L54 {
+      %45 = global g0
+      %46 = load %45
+      %47 = const 10
+      %48 = le %46, %47
+      if %48 {
+        %52 = global g0
+        %53 = load %52
+        %54 = const 1
+        %55 = and %53, %54
+        %56 = const 0
+        %57 = eq %55, %56
+        if %57 {
+          %58 = global g0
+          %59 = global g0
+          %60 = load %59
+          %61 = const 1
+          %62 = add %60, %61
+          store %58, %62
+          continue L54
+        }
+        %63 = global g0
+        %64 = load %63
+        %65 = const 7
+        %66 = gt %64, %65
+        if %66 {
+          break L54
+        } else {
+          %67 = global g0
+          %68 = load %67
+          call f2(%68)
+          %69 = global g0
+          %70 = global g0
+          %71 = load %70
+          %72 = const 1
+          %73 = add %71, %72
+          store %69, %73
+          continue L54
+        }
+      } else {
+        break L44
+      }
+    }
+  }
+  %49 = const "Repeat"
+  call f1(%49)
+  %50 = global g0
+  %51 = const 1
+  store %50, %51
+  scope L74 {
+    loop L70 {
+      scope L66 {
+        %74 = global g0
+        %75 = load %74
+        %76 = const 1
+        %77 = and %75, %76
+        %78 = const 0
+        %79 = eq %77, %78
+        if %79 {
+          %80 = global g0
+          %81 = global g0
+          %82 = load %81
+          %83 = const 1
+          %84 = add %82, %83
+          store %80, %84
+          break L66
+        }
+        %89 = global g0
+        %90 = load %89
+        %91 = const 7
+        %92 = gt %90, %91
+        if %92 {
+          break L70
+        } else {
+          %93 = global g0
+          %94 = load %93
+          call f2(%94)
+          %95 = global g0
+          %96 = global g0
+          %97 = load %96
+          %98 = const 1
+          %99 = add %97, %98
+          store %95, %99
+        }
+      }
+      %85 = global g0
+      %86 = load %85
+      %87 = const 10
+      %88 = gt %86, %87
+      if %88 {
+        break L74
+      } else {
+        continue L70
+      }
+    }
+  }
+  return
+}
+builtin f1 "println"(%0: string) -> void
+builtin f2 "println"(%0: int) -> void
