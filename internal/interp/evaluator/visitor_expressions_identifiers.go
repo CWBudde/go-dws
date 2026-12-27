@@ -81,7 +81,7 @@ func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext)
 		// Check if this is a lazy parameter (LazyThunk)
 		// If so, force evaluation - each access re-evaluates the expression
 		if thunk, ok := val.(LazyEvaluator); ok {
-			return e.finishImplicitCallableRead(forceLazyArgument(thunk, ctx), node, ctx, implicitCall)
+			return e.finishImplicitCallableRead(thunk.Evaluate(), node, ctx, implicitCall)
 		}
 
 		// Check if this is a var parameter (ReferenceValue)

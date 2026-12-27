@@ -152,8 +152,6 @@ func (e *Evaluator) executeRecordExpressionRead(recVal *runtime.RecordValue, pro
 	defer enterDeclarationEnv(recordDeclarationEnv(recVal.Metadata), ctx)()
 	ctx.PushEnv()
 	defer ctx.PopEnv()
-	scope := newBindingScope()
-	defer scope.cleanup(e, ctx.Env())
 
 	release, errVal := e.enterRecordPropertyExpr(propInfo, node, ctx)
 	if errVal != nil {
@@ -161,9 +159,9 @@ func (e *Evaluator) executeRecordExpressionRead(recVal *runtime.RecordValue, pro
 	}
 	defer release()
 
-	scope.defineExposed(ctx, "Self", recVal)
-	e.bindRecordMethodFields(recVal, ctx, scope)
-	e.bindRecordMethodClassState(recVal, ctx, scope)
+	ctx.Env().Define("Self", recVal)
+	e.bindRecordMethodFields(recVal, ctx)
+	e.bindRecordMethodClassState(recVal, ctx)
 
 	return e.Eval(exprNode, ctx)
 }
@@ -837,10 +835,8 @@ func (e *Evaluator) evalInheritedPropertyExpression(receiver Value, owner runtim
 	}
 	ctx.PushEnv()
 	defer ctx.PopEnv()
-	scope := newBindingScope()
-	defer scope.cleanup(e, ctx.Env())
-	scope.defineExposed(ctx, "Self", receiver)
-	scope.defineExposed(ctx, "__CurrentMethodClass__", &runtime.StringValue{Value: owner.GetName()})
+	ctx.Env().Define("Self", receiver)
+	ctx.Env().Define("__CurrentMethodClass__", &runtime.StringValue{Value: owner.GetName()})
 	bindClassVarsForProperty(owner, ctx)
 	e.bindClassConstantsForMethod(owner, ctx)
 	if object, ok := receiver.(ObjectValue); ok {
@@ -848,7 +844,7 @@ func (e *Evaluator) evalInheritedPropertyExpression(receiver Value, owner runtim
 			if metadata := class.GetMetadata(); metadata != nil {
 				for name := range metadata.Fields {
 					if value := getFieldWithStaticClass(object, name, owner.GetName()); value != nil {
-						scope.defineExposed(ctx, name, value)
+						ctx.Env().Define(name, value)
 					}
 				}
 			}

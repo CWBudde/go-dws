@@ -4,6 +4,7 @@ package runtime
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/cwbudde/go-dws/internal/errors"
 	"github.com/cwbudde/go-dws/internal/lexer"
@@ -38,6 +39,45 @@ type ExceptionValue struct {
 	// script code. DWScript reports these unhandled as
 	// "User defined exception: <message>"; runtime errors keep their message.
 	UserRaised bool
+}
+
+// UnhandledMessage renders the script diagnostic after the last cleanup
+// action. The original object may have already run its destructor.
+func (exc *ExceptionValue) UnhandledMessage() string {
+	message := exc.Message
+	if message == "" {
+		message = exc.Inspect()
+	}
+	// Match DWScript's unhandled-exception report: explicit raises are
+	// prefixed "User defined exception:", the raise position is
+	// appended, and each call site is listed labeled by its containing
+	// routine (see StackTrace.DWScriptString).
+	if exc.UserRaised {
+		message = "User defined exception: " + message
+	}
+	if exc.Position != nil && exc.Position.IsValid() && !strings.Contains(message, "[line:") {
+		message = fmt.Sprintf("%s [line: %d, column: %d]", message, exc.Position.Line, exc.Position.Column)
+	}
+	if exc.ReRaisePos != nil && exc.ReRaisePos.IsValid() {
+		message = fmt.Sprintf("%s [line: %d, column: %d]", message, exc.ReRaisePos.Line, exc.ReRaisePos.Column)
+	}
+	if trace := exc.CallStack.DWScriptString(); trace != "" {
+		message += "\n" + trace
+	}
+	return FormatDWScriptExceptionMessage(message)
+}
+
+// FormatDWScriptExceptionMessage normalizes the casing of cast errors.
+func FormatDWScriptExceptionMessage(message string) string {
+	message = strings.TrimSpace(message)
+	switch {
+	case strings.HasPrefix(message, "cannot cast interface of "):
+		return "Cannot cast interface of " + strings.TrimPrefix(message, "cannot cast interface of ")
+	case strings.HasPrefix(message, "class \"") && strings.Contains(message, "\" does not implement interface "):
+		return "Class " + strings.TrimPrefix(message, "class ")
+	default:
+		return message
+	}
 }
 
 // Type returns the type of this exception value.

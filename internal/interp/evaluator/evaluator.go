@@ -649,29 +649,3 @@ func (e *Evaluator) wrapObjectAsException(obj Value, pos *lexer.Position, ctx *E
 
 	return runtime.NewExceptionFromObject(objInst, message, pos, ctx.CallStack())
 }
-
-// cleanupInterfaceReferences releases all interface and object references when a scope ends.
-// Self-contained: no longer delegates to ExceptionManager.
-func (e *Evaluator) cleanupInterfaceReferences(env *runtime.Environment) {
-	if env == nil || e.engineState.RefCountManager == nil {
-		return
-	}
-
-	// Iterate through all variables in the environment
-	env.Range(func(name string, value Value) bool {
-		// Skip ReferenceValue entries (like function name aliases)
-		if _, isRef := value.(ReferenceAccessor); isRef {
-			return true // continue
-		}
-
-		// Skip "Result" variable during function cleanup.
-		// Result is the return value and will be managed by the caller.
-		// Releasing it here would cause premature destructor calls.
-		if ident.Equal(name, "Result") {
-			return true // continue (skip)
-		}
-
-		e.releaseValueForBinding(value)
-		return true // continue
-	})
-}

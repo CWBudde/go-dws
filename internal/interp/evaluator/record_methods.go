@@ -47,16 +47,14 @@ func (e *Evaluator) callRecordMethod(
 	// 2. Create the receiver scope over the declaration environment.
 	ctx.PushEnvWithParent(ctx.UnitEnv(method.Body))
 	defer ctx.PopEnv()
-	scope := newBindingScope()
-	defer scope.cleanup(e, ctx.Env())
 
 	// 3. Bind Self to record instance and expose fields directly.
-	scope.defineExposed(ctx, "Self", record)
-	e.bindRecordMethodFields(record, ctx, scope)
-	e.bindRecordMethodClassState(record, ctx, scope)
+	ctx.Env().Define("Self", record)
+	e.bindRecordMethodFields(record, ctx)
+	e.bindRecordMethodClassState(record, ctx)
 
 	// 4. Bind method parameters
-	e.bindRecordMethodParameters(method, args, ctx, scope)
+	e.bindRecordMethodParameters(method, args, ctx)
 
 	// 5. Initialize Result variable
 	// DWScript uses implicit Result variable for function return values
@@ -66,8 +64,8 @@ func (e *Evaluator) callRecordMethod(
 			return e.newError(node, "failed to resolve return type: %v", err)
 		}
 		defaultVal := e.defaultReturnValue(returnType, ctx)
-		scope.defineOwned(e, ctx, "Result", defaultVal)
-		scope.defineExposed(ctx, method.Name.Value, e.newResultAlias(ctx.Env()))
+		ctx.DefineVariable("Result", defaultVal)
+		ctx.Env().Define(method.Name.Value, e.newResultAlias(ctx.Env()))
 	}
 
 	// 6. Execute method body in new environment
@@ -77,13 +75,13 @@ func (e *Evaluator) callRecordMethod(
 		// class-method "in <routine>" suffix), but carry the same call trace.
 		e.raiseErrorValueAsException(result, "", ctx)
 	}
-	if failure := finishRoutine(result, ctx, ctx); failure != nil {
+	if failure := finishRoutine(result, ctx); failure != nil {
 		return failure
 	}
 
 	// 7. Extract Result variable (if method has return type)
 	if method.ReturnType != nil {
-		returnValue := e.extractReturnValue(method.Name.Value, ctx)
+		returnValue := e.extractReturnValue(ctx)
 		return e.scopedResult(returnValue, ctx)
 	}
 
@@ -140,17 +138,15 @@ func (e *Evaluator) executeRecordStaticMethod(recordType *RecordTypeValue, metho
 
 	ctx.PushEnvWithParent(ctx.UnitEnv(method.Body))
 	defer ctx.PopEnv()
-	scope := newBindingScope()
-	defer scope.cleanup(e, ctx.Env())
 
-	e.bindRecordMetaMembers(recordType, ctx, scope)
+	e.bindRecordMetaMembers(recordType, ctx)
 	// A declared member takes precedence over the implicit type name.
 	name := recordType.GetRecordTypeName()
 	if _, bound := ctx.Env().GetLocal(name); name != "" && !bound {
-		scope.defineExposed(ctx, name, recordType)
+		ctx.Env().Define(name, recordType)
 	}
 
-	e.bindRecordMethodParameters(method, args, ctx, scope)
+	e.bindRecordMethodParameters(method, args, ctx)
 
 	if method.ReturnType != nil {
 		returnType, err := e.ResolveTypeFromAnnotation(method.ReturnType, ctx)
@@ -158,17 +154,17 @@ func (e *Evaluator) executeRecordStaticMethod(recordType *RecordTypeValue, metho
 			return e.newError(node, "failed to resolve return type: %v", err)
 		}
 		defaultVal := e.defaultReturnValue(returnType, ctx)
-		scope.defineOwned(e, ctx, "Result", defaultVal)
-		scope.defineExposed(ctx, method.Name.Value, e.newResultAlias(ctx.Env()))
+		ctx.DefineVariable("Result", defaultVal)
+		ctx.Env().Define(method.Name.Value, e.newResultAlias(ctx.Env()))
 	}
 
 	result := e.Eval(method.Body, ctx)
-	if failure := finishRoutine(result, ctx, ctx); failure != nil {
+	if failure := finishRoutine(result, ctx); failure != nil {
 		return failure
 	}
 
 	if method.ReturnType != nil {
-		returnValue := e.extractReturnValue(method.Name.Value, ctx)
+		returnValue := e.extractReturnValue(ctx)
 		return e.scopedResult(returnValue, ctx)
 	}
 
@@ -309,19 +305,19 @@ func (e *Evaluator) defaultReturnValue(returnType types.Type, ctx *ExecutionCont
 
 // bindRecordMethodParameters gives value parameters independent storage.
 // As for ordinary routines, var and const parameters keep their aliases.
-func (e *Evaluator) bindRecordMethodParameters(method *ast.FunctionDecl, args []Value, ctx *ExecutionContext, scope *bindingScope) {
+func (e *Evaluator) bindRecordMethodParameters(method *ast.FunctionDecl, args []Value, ctx *ExecutionContext) {
 	for idx, param := range method.Parameters {
 		arg := args[idx]
 		if !param.ByRef && !param.IsConst {
 			arg = runtime.CopyValue(arg)
 		}
-		scope.defineOwned(e, ctx, param.Name.Value, arg)
+		ctx.DefineVariable(param.Name.Value, arg)
 	}
 }
 
 // Field writes go through the receiver's storage. A same-named parameter
 // can hide a field without replacing it when the method returns.
-func (e *Evaluator) bindRecordMethodFields(record RecordInstanceValue, ctx *ExecutionContext, scope *bindingScope) {
+func (e *Evaluator) bindRecordMethodFields(record RecordInstanceValue, ctx *ExecutionContext) {
 	recVal, ok := record.(*runtime.RecordValue)
 	if !ok || recVal == nil {
 		return
@@ -335,7 +331,7 @@ func (e *Evaluator) bindRecordMethodFields(record RecordInstanceValue, ctx *Exec
 			recVal.SetRecordField(normalizedFieldName, value)
 			return nil
 		})
-		scope.defineExposed(ctx, fieldName, ref)
+		ctx.Env().Define(fieldName, ref)
 	}
 
 	if recVal.RecordType != nil && recVal.RecordType.Properties != nil {
@@ -352,15 +348,15 @@ func (e *Evaluator) bindRecordMethodFields(record RecordInstanceValue, ctx *Exec
 					recVal.SetRecordField(normalizedFieldName, value)
 					return nil
 				})
-				scope.defineExposed(ctx, propName, ref)
+				ctx.Env().Define(propName, ref)
 			}
 		}
 	}
 }
 
-func (e *Evaluator) bindRecordMethodClassState(record RecordInstanceValue, ctx *ExecutionContext, scope *bindingScope) {
+func (e *Evaluator) bindRecordMethodClassState(record RecordInstanceValue, ctx *ExecutionContext) {
 	if recordType := e.recordTypeValueOf(record, ctx); recordType != nil {
-		e.bindRecordMetaMembers(recordType, ctx, scope)
+		e.bindRecordMetaMembers(recordType, ctx)
 	}
 }
 

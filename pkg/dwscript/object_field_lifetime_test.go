@@ -72,6 +72,17 @@ func TestEngine_ObjectFieldLifetime(t *testing.T) {
 			PrintLn('freed');
 			h := nil;
 		`, "held\nTInterfaceSymbol\ndrop\nfreed\n"},
+		{"raising destructor", `
+			type THolder = class
+				Item: IInterface;
+				destructor Destroy; override; begin raise Exception.Create('fail') end;
+			end;
+			var h := new THolder;
+			h.Item := Make();
+			PrintLn('held');
+			try h.Free() except on e: Exception do PrintLn(e.Message) end;
+			h := nil;
+		`, "held\ndrop\nfail\n"},
 		{"raising destructor with alias", `
 			type THolder = class
 				Item: IInterface;

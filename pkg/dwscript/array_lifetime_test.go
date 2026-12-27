@@ -132,6 +132,10 @@ func TestEngine_ArrayForInExitCleanup(t *testing.T) {
 	checkBindingLifetime(t, source, "live\nfirst\nsecond\nafter\n")
 }
 
+func TestEngine_ArrayForInRaiseCleanup(t *testing.T) {
+	checkBindingLifetime(t, interfaceFixture+"var a: array of IInterface; a.Add(Make()); try for var q in a do begin a.Clear(); PrintLn('live'); raise Exception.Create('x') end; except PrintLn('caught') end; PrintLn('after');", "live\ndrop\ncaught\nafter\n")
+}
+
 func TestEngine_ArrayElementOwnership(t *testing.T) {
 	const dynamic = "type TSlots = array of IInterface; var a: TSlots; "
 	for _, tc := range []struct{ name, setup, release string }{

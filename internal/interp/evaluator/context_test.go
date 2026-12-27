@@ -322,6 +322,17 @@ func TestExecutionContext_Clone(t *testing.T) {
 		t.Errorf("Clone() exception is not shared")
 	}
 
+	// A callback on the engine context may raise while this clone is
+	// running. The nearest handler must see and consume that failure.
+	ctx.SetException("destructor")
+	if cloned.Exception() != "destructor" {
+		t.Fatal("clone missed a new exception")
+	}
+	cloned.SetException(nil)
+	if ctx.Exception() != nil {
+		t.Fatal("caught exception still pending in caller")
+	}
+
 	// Modifying one should affect the other (shallow copy)
 	ctx.ControlFlow().SetExit()
 	if !cloned.ControlFlow().IsExit() {

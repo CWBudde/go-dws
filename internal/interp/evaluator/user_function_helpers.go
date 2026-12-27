@@ -110,8 +110,6 @@ func (e *Evaluator) BindFunctionParameters(
 	ctx *ExecutionContext,
 	converter ImplicitConversionFunc,
 ) error {
-	env := ctx.Env()
-
 	for idx, param := range fn.Parameters {
 		arg := args[idx]
 
@@ -133,8 +131,7 @@ func (e *Evaluator) BindFunctionParameters(
 		// Store the argument in the function's environment
 		// For var parameters, this will be a ReferenceValue
 		// For regular parameters, this will be the actual value (possibly converted)
-		arg = e.retainValueForBinding(arg, ctx)
-		env.Define(param.Name.Value, arg)
+		ctx.DefineVariable(param.Name.Value, arg)
 	}
 
 	return nil
@@ -172,7 +169,7 @@ func (e *Evaluator) InitializeResultVariable(
 	}
 
 	// Define Result in the function's environment
-	env.Define("Result", e.retainValueForBinding(resultValue, ctx))
+	ctx.DefineVariable("Result", resultValue)
 
 	// Create function name alias if callback provided
 	// In DWScript, assigning to either Result or the function name sets the return value
@@ -184,9 +181,6 @@ func (e *Evaluator) InitializeResultVariable(
 	return nil
 }
 
-// CleanupInterfaceReferencesFunc is a callback type for cleaning up interface references.
-type CleanupInterfaceReferencesFunc func(env *runtime.Environment)
-
 // TryImplicitConversionReturnFunc is a callback type for implicit return type conversion.
 type TryImplicitConversionReturnFunc func(returnValue Value, expectedReturnType ast.TypeExpression) (Value, bool)
 
@@ -196,7 +190,6 @@ type UserFunctionCallbacks struct {
 	DefaultValueGetter   DefaultValueFunc
 	FunctionNameAlias    FunctionNameAliasFunc
 	ReturnValueConverter TryImplicitConversionReturnFunc
-	InterfaceCleanup     CleanupInterfaceReferencesFunc
 }
 
 func (e *Evaluator) defaultUserFunctionCallbacks(ctx *ExecutionContext) *UserFunctionCallbacks {
@@ -235,9 +228,6 @@ func (e *Evaluator) defaultUserFunctionCallbacks(ctx *ExecutionContext) *UserFun
 		},
 		ReturnValueConverter: func(returnValue Value, expectedReturnType ast.TypeExpression) (Value, bool) {
 			return e.TryImplicitConversionFromAnnotation(returnValue, expectedReturnType, ctx)
-		},
-		InterfaceCleanup: func(env *runtime.Environment) {
-			e.cleanupInterfaceReferences(env)
 		},
 	}
 }
@@ -316,14 +306,10 @@ func (e *Evaluator) ExecuteUserFunction(
 		}
 	}
 
-	// Create new environment for function scope
-	funcEnv := runtime.NewEnclosedEnvironment(parent)
-
-	// Create new context with function environment.
-	// Clone preserves shared execution state while allowing the environment
-	// to be swapped for the function scope.
+	// Isolate the lexical environment, keeping control flow, exceptions
+	// and statement temporaries on the same execution.
 	funcCtx := ctx.Clone()
-	funcCtx.SetEnv(funcEnv)
+	funcEnv := funcCtx.PushEnvWithParent(parent)
 	unitName, _ := e.typeSystem.NodeUnit(fn)
 	funcCtx.SetCurrentUnit(unitName)
 
@@ -348,6 +334,7 @@ func (e *Evaluator) ExecuteUserFunction(
 		return nil, err
 	}
 	defer funcCtx.GetCallStack().Pop()
+	defer funcCtx.PopEnv()
 
 	// Bind parameters to arguments with implicit conversion
 	if err := e.BindFunctionParameters(fn, args, funcCtx, callbacks.ImplicitConversion); err != nil {
@@ -368,7 +355,6 @@ func (e *Evaluator) ExecuteUserFunction(
 	if preSources := preconditionSources(contracts, fn); len(preSources) > 0 {
 		result := e.checkContractPreconditions(preSources, fn, funcCtx)
 		if funcCtx.Exception() != nil {
-			ctx.SetException(funcCtx.Exception())
 			return &runtime.NilValue{}, nil
 		}
 		if isError(result) {
@@ -409,35 +395,12 @@ func (e *Evaluator) ExecuteUserFunction(
 		}
 	}
 
-	if failure := finishRoutine(bodyResult, funcCtx, ctx); failure != nil {
+	if failure := finishRoutine(bodyResult, funcCtx); failure != nil {
 		return failure, nil
 	}
 
-	// Ensure var (ByRef) parameters are written back to the caller even when the
-	// interpreter-backed body execution doesn't propagate assignments.
-	for idx, param := range fn.Parameters {
-		if !param.ByRef || idx >= len(args) {
-			continue
-		}
-
-		// Only attempt write-back when the original argument is a reference.
-		refArg, ok := args[idx].(ReferenceAccessor)
-		if !ok {
-			continue
-		}
-
-		// Fetch the current value of the parameter from the function environment.
-		if paramVal, exists := funcEnv.Get(param.Name.Value); exists {
-			switch v := paramVal.(type) {
-			case ReferenceAccessor:
-				if cur, err := v.Dereference(); err == nil {
-					_ = refArg.Assign(cur)
-				}
-			case Value:
-				_ = refArg.Assign(v)
-			}
-		}
-	}
+	// Writable parameters already refer to the caller's slot. Replaying a
+	// store here would invoke a setter a second time.
 
 	// Extract return value
 	var returnValue Value
@@ -469,7 +432,6 @@ func (e *Evaluator) ExecuteUserFunction(
 	if len(postSources) > 0 {
 		result := e.checkContractPostconditions(postSources, fn, funcCtx)
 		if funcCtx.Exception() != nil {
-			ctx.SetException(funcCtx.Exception())
 			return &runtime.NilValue{}, nil
 		}
 		if isError(result) {
@@ -477,20 +439,5 @@ func (e *Evaluator) ExecuteUserFunction(
 		}
 	}
 
-	// Clean up interface references
-	if callbacks.InterfaceCleanup != nil {
-		callbacks.InterfaceCleanup(funcEnv)
-	}
-
-	// Result supplied the reference. The caller's statement owns it while
-	// evaluating the rest of the expression, even if a later argument
-	// clears the last named owner. A discarded result also reaches cleanup.
-	adoptCallResult(ctx, returnValue)
-
-	// Clear return type context
-	funcCtx.ClearCurrentFunctionReturnType()
-
-	// Environment is automatically restored by using funcCtx instead of modifying e.ctx
-
-	return returnValue, nil
+	return e.scopedResult(returnValue, ctx), nil
 }

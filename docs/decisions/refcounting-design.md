@@ -6,7 +6,7 @@
 
 ---
 
-## Current evaluator contract (PLAN 5.13)
+## Current evaluator contract (PLAN 5.13 and 5.14)
 
 The original proposal below predates the evaluator migration. The current
 implementation uses [runtime storage ownership](../../internal/interp/runtime/aggregate_ownership.go)
@@ -23,6 +23,18 @@ and [statement temporaries](../../internal/interp/runtime/temporaries.go).
   Nested evaluations share a stack and release only their own suffix.
   If a later expression can overwrite earlier storage, the evaluator
   preserves a by-value operand or the receiver of a writable alias.
+- `DefineVariable` registers owned slots in declaration order. `PopEnv`
+  releases them on all exits, including failed preconditions and
+  postconditions. A borrowed binding such as `Self` or the routine
+  name never acquires an extra reference. A local called `Result` in
+  a procedure is an ordinary variable.
+- The [exception state](../../internal/interp/runtime/exception_state.go)
+  is shared by the call contexts of a single run. Raising retains the
+  object before the previous owner releases it. A handler transfers the
+  pending reference until it finishes unwinding its scope. A destructor
+  or `finally` block suspends the pending exception and restores it
+  only if cleanup succeeds. Reported exceptions keep a diagnostic after
+  the final script reference is released.
 - The [program cleanup pass](../../internal/interp/runtime/program_bindings.go)
   detaches each slot before running its destructor. After linear releases,
   the [cycle check](../../internal/interp/runtime/object_cycles.go) subtracts
@@ -36,7 +48,10 @@ and [statement temporaries](../../internal/interp/runtime/temporaries.go).
 - A detached aggregate keeps its declared shape for later destructors.
   Finalization visits unreachable owners before their children. Finishing
   a chain of existing cycles does not consume recursion depth. Repeated
-  refills from user code do.
+  refills from user code do. This includes a destructor that throws a
+  new instance of its own exception class. After the last permitted
+  replacement, further cleanup releases storage without invoking more
+  script destructors and reports the finalization limit.
 
 See the [interface guide](../guide/interfaces-guide.md#interface-variables-and-lifetime)
 for observable lifetime rules.
