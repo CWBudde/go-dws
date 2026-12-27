@@ -13,8 +13,19 @@ import (
 
 // Emit structures a module and emits a script that invokes its parameterless
 // entry procedure once. The result is valid in both CommonJS and ES modules.
+// Interfaces boxed in Variants use the same representation as DWScript.
 // Invalid input and unsupported operations return no partial script.
 func Emit(m *ir.Module) ([]byte, error) {
+	return emit(m, true)
+}
+
+// EmitForUJSCodeGen preserves the Variant conventions of upstream's JavaScript
+// harness. It shares the production lowering and cleanup path.
+func EmitForUJSCodeGen(m *ir.Module) ([]byte, error) {
+	return emit(m, false)
+}
+
+func emit(m *ir.Module, nativeVariants bool) ([]byte, error) {
 	tree, err := structure.Build(m)
 	if err != nil {
 		return nil, fmt.Errorf("invalid IR: %w", err)
@@ -25,7 +36,10 @@ func Emit(m *ir.Module) ([]byte, error) {
 	if err = checkLayouts(m); err != nil {
 		return nil, err
 	}
-	e := emitter{module: m, globals: make(map[*ir.Global]string), routines: make(map[*ir.Function]string)}
+	e := emitter{
+		module: m, globals: make(map[*ir.Global]string), routines: make(map[*ir.Function]string),
+		nativeVariants: nativeVariants,
+	}
 	if err = e.script(tree); err != nil {
 		return nil, err
 	}

@@ -3133,6 +3133,16 @@ lowering diagnostic. Nine additional programs verify and structure,
 bringing the shared checked set to 998. JavaScript retains its 938/975
 matches with the upstream JS profile.
 
+## Phase 2 JavaScript backend
+
+| Item | Result | PR |
+| --- | --- | --- |
+| 2.1 | Standalone JavaScript emitter and unit initialization | [#554](https://github.com/CWBudde/go-dws/pull/554) |
+| 2.2 | Non-optimized upstream JS corpus and initial floors | [#556](https://github.com/CWBudde/go-dws/pull/556) |
+| 2.3a | 938/975 upstream JS matches with 14 of 16 folders at or above 90% | [#561](https://github.com/CWBudde/go-dws/pull/561) |
+| 2.3b | 945/975 production matches with all 16 folders at or above 90% and [separate upstream checks](../decisions/compiler-backends.md#production-javascript-for-plan-23b) | [#572](https://github.com/CWBudde/go-dws/pull/572) |
+| 2.4 | UTF-16 output and non-ASCII differences | [#562](https://github.com/CWBudde/go-dws/pull/562) |
+
 ## 2026-12-25 — JavaScript emitter and unit initialization (PLAN 2.1)
 
 The first Node regression lacked an emitter. Lowering rejected `uses`
@@ -3227,10 +3237,54 @@ and vector method arguments. Each path now releases its own temporaries.
 The [JavaScript report](../decisions/compiler-backends.md#feature-coverage-for-plan-23)
 rose from 140 to 938 matches out of 975. The floors distinguish 921
 executions from 17 expected compiler diagnostics. The two remaining
-thresholds are tracked under 2.3b. The five interface lifetime expectations
+thresholds led to 2.3b. The five interface lifetime expectations
 omit observable destructor calls. Two Variant expectations conflict with
 other fixtures printing the same values. No upstream expectations or
 interpreter baselines changed.
+
+## 2026-12-25 — Production and upstream JavaScript results (PLAN 2.3b)
+
+The [production JavaScript report](../decisions/compiler-backends.md#production-javascript-for-plan-23b)
+checks the same 975 source names against DWScript expectations with
+no skips. It initially protected 929 executions and 13 matching diagnostics. Every
+folder reaches 90%, including 31/33 in InterfacesPass and 10/10 in
+FunctionsVariant. Both supported Node versions returned identical results.
+
+The original upstream comparison still matches 938/975. Its five
+lifetime overrides omit observable destructor calls. Two pairs of Variant
+programs expect different text for the same values. The unmodified
+comparison therefore remains at 28/33 and 8/10 in these folders. CI
+preserves each previously passing name and caps mismatches per folder.
+
+The production emitter uses DWScript interface boxing. Native and
+upstream JS programs retain every destructor call. Tests compare emitted
+JavaScript and the WebAssembly host with the evaluator for interface
+identity, nulls and strict equality. A separate profile test uses renamed
+inputs, conflicting expectations and whitespace changes to check that
+the expected output cannot affect compilation.
+
+The [Variant follow-up](../decisions/compiler-backends.md#variant-expressions-across-compiler-targets)
+adds three named SimpleScripts matches to both production JavaScript
+and WebAssembly. `variant_unassigned_equal` distinguishes a fresh slot
+from an explicit empty value. `variants_strict` checks numeric kinds.
+`variants_binary_bool_int` distinguishes logical negation of a stored
+Variant from the complement of an integer result. The public CLI also
+replays `variant_ops` to check rounding after multiplication.
+
+With the same diagnostics, the totals reach 932 passing executions
+for production JavaScript (945/975) and 933 for WebAssembly (946/976).
+The LLVM report retains 965/976. The scalar IR runner accepts the new
+binding operations. Shared tests cover conditional results, reassignment,
+typed array storage, searches, map keys, formatting and conversion
+errors. The array storage example checks the typed cells from
+[PLAN 5.15](https://github.com/CWBudde/go-dws/pull/570).
+
+The review added three corrections shared by all targets. A builtin
+called or referenced before a later routine of the same name stays bound
+to the builtin. JSON values used as associative array keys match by
+their text. A `not lowered` message names the unit file that contains
+the construct. The interpreter also closes the scope of a `repeat` body
+before it reads the `until` condition, as upstream does.
 
 ## 2026-12-25 — JavaScript string measurements (PLAN 2.4)
 

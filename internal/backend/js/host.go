@@ -41,7 +41,7 @@ func (e *emitter) prelude() {
 	e.line("  }")
 	e.line("}")
 	e.line("function $write(s) { process.stdout.write(s); }")
-	for _, source := range []string{runtimeJS, collectionsJS, objectJS, mathlib.Runtime(), stringlib.Runtime(), datelib.Runtime(), variantlib.Runtime()} {
+	for _, source := range []string{runtimeJS, collectionsJS, objectJS, mathlib.Runtime(), stringlib.Runtime(), datelib.Runtime(), variantlib.Runtime(e.nativeVariants)} {
 		for line := range strings.Lines(source) {
 			e.line(strings.TrimSuffix(line, "\n"))
 		}

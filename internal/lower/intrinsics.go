@@ -16,6 +16,17 @@ func (b *body) intrinsicCall(site ast.Node, name string, result ir.Type, args ..
 	return &ir.Value{Type: ir.Void}
 }
 
+// A Variant-valued numeric or conversion builtin returns a scalar of a
+// dynamically chosen type. Mark it at its producer so joins and inferred
+// locals preserve it until a typed assignment, cast or argument boxes it.
+func (b *body) scalarIntrinsic(node ast.Node, name string, ret ir.Type, args ...*ir.Value) *ir.Value {
+	v := b.intrinsicCall(node, name, ret, args...)
+	if ret == ir.Variant {
+		return b.intrinsicCall(node, "variant.result", ret, v)
+	}
+	return v
+}
+
 func (b *body) specialIntrinsic(site ast.Expression, name string, args []ast.Expression) (*ir.Value, bool) {
 	switch name {
 	case "format":
@@ -23,7 +34,7 @@ func (b *body) specialIntrinsic(site ast.Expression, name string, args []ast.Exp
 			return b.formatValues(site, args[0], args[1])
 		}
 	case "unassigned":
-		return b.zero(ir.Variant), true
+		return b.intrinsicCall(site, "variant.unassigned", ir.Variant), true
 	case "null":
 		return b.intrinsicCall(site, "variant.null", ir.Variant), true
 	case "maxint", "minint":

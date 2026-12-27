@@ -45,10 +45,12 @@ Each engine matches its own expected output.
 Five of the 31 stdout differences involved non-ASCII text. The comparison
 on 2026-12-25 used program output before diagnostic envelopes in the
 [16 folders](compiler-backends.md#javascript-fixture-scores). Of 975
-drivers, 957 ran on both engines. The JavaScript
+drivers, 957 ran on both engines. The upstream `js` fixture
 frontend rejected 18, including 17 expected compiler diagnostics.
 Recheck collation when Node or its locale data changes. Revisit the other
 entries if the string model or target-specific expectations change.
+The [production JavaScript report](compiler-backends.md#production-javascript-for-plan-23b)
+measures DWScript expectations separately on all 975 drivers.
 
 To compare a fixture from the repository root, substitute any path above.
 

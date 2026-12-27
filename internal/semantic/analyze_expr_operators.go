@@ -305,6 +305,7 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 		if resultType, ok := a.parameterlessBuiltinType(identifier.Value); ok {
 			a.addIdentifierCaseHint(identifier, a.builtinDeclarationName(identifier.Value))
 			a.warnDeprecatedBuiltinUsage(identifier)
+			a.semanticInfo.SetUnitRoutine(identifier, nil)
 			return resultType
 		}
 
@@ -323,6 +324,7 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 						Token: identifier.Token,
 						Name:  funcPtrType.String(),
 					})
+					a.semanticInfo.SetUnitRoutine(identifier, nil)
 				}
 				return funcPtrType
 			}
@@ -343,6 +345,11 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 
 	if sym.storageUnit != "" {
 		a.semanticInfo.SetUnitStorage(identifier, sym.storageUnit)
+	}
+	if sym.IsConst && !sym.DeclPosition.IsValid() && ident.Equal(sym.Name, "Pi") {
+		// The predeclared constant is a builtin at runtime. Keep it bound
+		// even if the program declares its own Pi later.
+		a.semanticInfo.SetUnitRoutine(identifier, nil)
 	}
 	// Emit a hint when the identifier casing doesn't match its declaration.
 	if sym.Name != "" && sym.Name != identifier.Value && ident.Equal(sym.Name, identifier.Value) {

@@ -46,7 +46,7 @@ func (e *emitter) arrayCall(fn *ir.Function, args []string, pos token.Position) 
 		}
 	case "array.indexof":
 		if signature(fn, ir.Int, t, d.Elem) || signature(fn, ir.Int, t, d.Elem, ir.Int) {
-			return fmt.Sprintf("$arrayIndexOf(%s, %s, %dn, %s)", args[0], args[1], d.Low, optional(args, 2, "undefined"))
+			return fmt.Sprintf("$arrayIndexOf(%s, %s, %dn, %t, %s)", args[0], args[1], d.Low, d.Elem == ir.Variant, optional(args, 2, "undefined"))
 		}
 	case "array.peek":
 		if signature(fn, d.Elem, t) {
@@ -54,7 +54,7 @@ func (e *emitter) arrayCall(fn *ir.Function, args []string, pos token.Position) 
 		}
 	case "array.contains":
 		if signature(fn, ir.Bool, t, d.Elem) {
-			return "$arrayIndexOf(" + args[0] + ", " + args[1] + ", 0n) >= 0n"
+			return fmt.Sprintf("$arrayIndexOf(%s, %s, 0n, %t) >= 0n", args[0], args[1], d.Elem == ir.Variant)
 		}
 	case "array.concat":
 		return e.arrayConcat(fn, args)
@@ -114,7 +114,7 @@ func dynamicMethod(fn *ir.Function, args []string, pos token.Position, t, elem i
 		}
 	case "array.remove":
 		if signature(fn, ir.Int, t, elem) || signature(fn, ir.Int, t, elem, ir.Int) {
-			return "$arrayRemove(" + strings.Join(args, ", ") + ")"
+			return fmt.Sprintf("$arrayRemove(%s, %s, %t, %s)", args[0], args[1], elem == ir.Variant, optional(args, 2, "undefined"))
 		}
 	case "array.pop":
 		if signature(fn, elem, t) {

@@ -161,6 +161,8 @@ func mathLogN(r *Runtime, args []any) any {
 
 func mathType(x any) string {
 	switch x.(type) {
+	case variantNil:
+		return "NIL"
 	case int64:
 		return "INTEGER"
 	case float64:
@@ -175,7 +177,7 @@ func mathType(x any) string {
 }
 
 func mathAbs(r *Runtime, args []any) any {
-	switch x := scalar(args[0]).(type) {
+	switch x := variantPayload(args[0]).(type) {
 	case int64:
 		return mathAbsInt(x)
 	case float64:
@@ -201,7 +203,7 @@ func mathTrunc(x float64) int64 {
 }
 
 func mathRound(r *Runtime, args []any) any {
-	switch x := scalar(args[0]).(type) {
+	switch x := variantPayload(args[0]).(type) {
 	case int64:
 		return x
 	case float64:
@@ -244,7 +246,7 @@ func mathClamp[T int64 | float64](r *Runtime, args []any) any {
 // comparison. The built-in min and max differ for NaNs and signed zero.
 func mathExtremum(minimum bool) Builtin {
 	return func(r *Runtime, args []any) any {
-		left, right := scalar(args[0]), scalar(args[1])
+		left, right := variantPayload(args[0]), variantPayload(args[1])
 		a, intA := left.(int64)
 		b, intB := right.(int64)
 		if intA && intB {

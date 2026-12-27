@@ -62,6 +62,25 @@ func TestJavaScriptEnvelopes(t *testing.T) {
 	}
 }
 
+func TestJavaScriptDWScriptOutputs(t *testing.T) {
+	profile := executionProfileFor("js-dwscript", "SimpleScripts")
+	if got := profile.rejection("bad"); got != "bad\n" {
+		t.Fatalf("compiler diagnostic = %q", got)
+	}
+	if got := executionProfileFor("js-dwscript", "BuildScripts").rejection("bad"); got != "Errors >>>>\nbad\n" {
+		t.Fatalf("build diagnostic = %q", got)
+	}
+	result := backend.Result{Output: "partial\n", Failure: &backend.Failure{Message: "test", Line: 2, Column: 3}}
+	if got := profile.render(nil, result); got != output(nil, result) {
+		t.Fatalf("lost the original DWScript failure location: %q", got)
+	}
+	for _, invalid := range []string{"a", " a\n", "a \n", "a\t\n", "a\n\n"} {
+		if profile.equal("a\n", invalid) {
+			t.Errorf("accepted changed output %q", invalid)
+		}
+	}
+}
+
 func TestJavaScriptOutput(t *testing.T) {
 	root := fixtures(t, "SimpleScripts", map[string]string{
 		"a.pas": "PrintLn(bad);", "a.jstxt": "Errors >>>>\r\nSyntax Error: Unknown name \"bad\" [line: 1, column: 9]\r\n",

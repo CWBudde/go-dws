@@ -72,7 +72,7 @@ func (r *Runtime) formatText(s Text, count int, at func(int) any) any {
 		if !ok || index >= count {
 			return r.formatError("")
 		}
-		value, ok := spec.render(r, scalar(at(index)))
+		value, ok := spec.render(r, variantPayload(at(index)))
 		if r.Failed() {
 			return nil
 		}

@@ -11,6 +11,18 @@ import (
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
+const (
+	// JSCodegen selects the non-optimized upstream JavaScript harness.
+	JSCodegen = "js"
+	// JSDWScript runs production JavaScript against DWScript expectations.
+	JSDWScript = "js-dwscript"
+)
+
+// IsJavaScriptTarget identifies the two reports with the same driver set.
+func IsJavaScriptTarget(target string) bool {
+	return target == JSCodegen || target == JSDWScript
+}
+
 // AnalyzeJavaScript applies UJSCodeGenTests.ExecutionNonOptimized to a decoded
 // fixture. The harness keeps coSymbolDictionary and omits INLINE_MAGICS.
 func AnalyzeJavaScript(path, source string) *frontend.Result {

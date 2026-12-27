@@ -54,6 +54,12 @@ func TestVariant_InvalidSignatures(t *testing.T) {
 		{Name: "vartype", Return: i, Params: []ID{0}},
 		{Name: "varisnull", Return: b, Params: []ID{99}},
 		{Name: "variant.null", Return: v, Params: []ID{v}},
+		{Name: "variant.unassigned", Return: b},
+		{Name: "variant.nil", Return: v, Params: []ID{i}},
+		{Name: "variant.box", Return: v, Params: []ID{s}},
+		{Name: "variant.assign", Return: v, Params: []ID{v}},
+		{Name: "variant.assign", Return: v, Params: []ID{v, b}},
+		{Name: "variant.result", Return: b, Params: []ID{v}},
 		{Name: "variant.unknown", Return: v, Params: []ID{v, v}},
 	} {
 		if r.bindVariant(&f) != nil {
@@ -184,7 +190,7 @@ func TestVariant_JSONMembers(t *testing.T) {
 	if scalar(index(array, int64(0))) != int64(9007199254740993) || scalar(index(array, int64(1))) != (Null{}) {
 		t.Error("lost nested integer or JSON null")
 	}
-	if member(obj, TextOf("__proto__")) != false || member(obj, TextOf("items")) != nil || member(obj, TextOf("constructor")) != nil {
+	if scalar(member(obj, TextOf("__proto__"))) != false || member(obj, TextOf("items")) != nil || member(obj, TextOf("constructor")) != nil {
 		t.Error("object member lookup must use exact, own keys")
 	}
 	for _, n := range []int64{-1, 4, math.MaxInt64} {
@@ -290,23 +296,40 @@ func TestVariant_Unary(t *testing.T) {
 	if neg(int64(math.MinInt64)) != int64(math.MinInt64) || neg(5.5) != -5.5 {
 		t.Error("wrong unary minus")
 	}
-	not := variantCall(t, r, "variant.not", v, v)
-	if not(int64(7)) != int64(-8) || not(true) != false || not(false) != true {
-		t.Error("wrong unary not")
-	}
-	logical := variantCall(t, r, "variant.not", b, v)
-	if logical(int64(7)) != false {
-		t.Error("wrong logical not")
-	}
 	truth := variantCall(t, r, "variant.truthy", b, v)
 	if truth(nil) != false || truth(Null{}) != false || truth(interfaceView{}) != false || truth(TextOf("false")) != true {
 		t.Error("wrong Variant truth conversion")
 	}
 }
 
+func TestVariant_ResultBinding(t *testing.T) {
+	r := variantRuntime(t)
+	const v, b = variantID, variantBoolID
+	not := variantCall(t, r, "variant.not", v, v)
+	result := variantCall(t, r, "variant.result", v, v)
+	box := variantCall(t, r, "variant.box", v, v)
+	assign := variantCall(t, r, "variant.assign", v, v, v)
+	raw := result(int64(7))
+	if not(assign(raw, int64(2))) != int64(-3) || not(assign(int64(2), raw)) != false {
+		t.Error("reassignment changed destination binding")
+	}
+	if not(raw) != int64(-8) || not(box(raw)) != false || not(true) != false || not(false) != true {
+		t.Error("wrong unary not")
+	}
+	logical := variantCall(t, r, "variant.not", b, v)
+	if logical(int64(7)) != false || logical(raw) != false {
+		t.Error("wrong logical not")
+	}
+	if variantType(raw) != 20 || r.printText(raw) != "7" {
+		t.Error("raw result changed its scalar type or text")
+	}
+}
+
 func TestVariant_Comparisons(t *testing.T) {
 	r := variantRuntime(t)
 	const v, i, s, b, d = variantID, variantIntID, variantStringID, variantBoolID, variantFloatID
+	unassigned := variantCall(t, r, "variant.unassigned", v)()
+	boxedNil := variantCall(t, r, "variant.nil", v)()
 	for _, tc := range []struct {
 		a     any
 		b     any
@@ -322,7 +345,18 @@ func TestVariant_Comparisons(t *testing.T) {
 		{int64(1), int64(1), "strict", v, v, true},
 		{nil, Null{}, "eq", v, v, true},
 		{nil, Null{}, "strict", v, v, false},
-		{int64(0), nil, "eq", v, v, false},
+		{int64(0), nil, "eq", v, v, true},
+		{nil, int64(0), "ne", v, v, false},
+		{unassigned, int64(0), "eq", v, i, false},
+		{int64(0), unassigned, "eq", v, v, false},
+		{nil, unassigned, "strict", v, v, true},
+		{boxedNil, int64(0), "eq", v, v, false},
+		{boxedNil, nil, "strict", v, v, false},
+		{boxedNil, Null{}, "strict", v, v, false},
+		{boxedNil, unassigned, "eq", v, v, true},
+		{interfaceView{}, boxedNil, "eq", v, v, true},
+		{interfaceView{}, Null{}, "eq", v, v, true},
+		{interfaceView{}, boxedNil, "strict", v, v, false},
 		{int64(0), nil, "eq", i, v, true},
 		{int64(1), TextOf("2"), "lt", i, v, true},
 		{nil, int64(0), "eq", v, i, true},
@@ -360,7 +394,7 @@ func TestVariant_Conversions(t *testing.T) {
 		{TextOf("3,5"), 3.5, 5, s},
 		{Null{}, int64(0), 20, v},
 		{nil, 0.0, 4, v},
-		{true, nil, 0, b},
+		{true, variantCall(t, r, "variant.nil", v)(), 0, b},
 	} {
 		got := variantCall(t, r, "varastype", v, tc.src, i)(tc.value, tc.code)
 		if got != tc.want || r.Failed() {
@@ -393,6 +427,12 @@ func TestVariant_Errors(t *testing.T) {
 		{"variant.intdiv", "Division by zero", []any{int64(7), int64(0)}, []ID{v, i}, v},
 		{"variant.mod", "Division by zero", []any{int64(7), int64(0)}, []ID{v, i}, v},
 		{"variant.neg", "expected numeric Variant", []any{true}, []ID{v}, v},
+		{"variant.not", "NOT operator requires Boolean or Integer operand, got FLOAT", []any{variantResult{1.0}}, []ID{v}, v},
+		{"variant.not", "NOT operator requires Boolean or Integer operand, got STRING", []any{variantResult{TextOf("abc")}}, []ID{v}, v},
+		{"variant.add", "cannot perform operation on unassigned Variant", []any{variantNil{}, int64(2)}, []ID{v, i}, v},
+		{"vartoint", "cannot convert JSON to Integer", []any{&jsonValue{leaf: false}}, []ID{v}, i},
+		{"vartofloat", "cannot convert JSON to Float", []any{&jsonValue{leaf: Null{}}}, []ID{v}, d},
+		{"varastype", "cannot convert JSON to Boolean", []any{&jsonValue{leaf: int64(2)}, int64(11)}, []ID{v, i}, v},
 		{"variant.add", "cannot perform operation on unassigned Variant", []any{nil, int64(2)}, []ID{v, i}, v},
 		{"variant.lt", "cannot perform operation on unassigned Variant", []any{nil, Null{}}, []ID{v, v}, b},
 		{"variant.ge", "cannot perform operation on unassigned Variant", []any{int64(1), &jsonValue{leaf: Null{}}}, []ID{i, v}, b},

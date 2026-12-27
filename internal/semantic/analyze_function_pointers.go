@@ -422,6 +422,9 @@ func (a *Analyzer) buildFunctionPointerTypeFromBuiltin(funcName string, sig *bui
 	// Disjoint arities (Trim's 1 or 3, RandG's 0 or 2) must survive as well,
 	// or a call through the pointer could use a count the builtin rejects.
 	funcPtrType.AllowedArgCounts = slices.Clone(sig.AllowedArgCounts)
+	if name, ok := expr.Operator.(*ast.Identifier); ok {
+		a.semanticInfo.SetUnitRoutine(name, nil)
+	}
 	typeAnnotation := &ast.TypeAnnotation{
 		Name: fmt.Sprintf("function pointer to %s", funcName),
 	}

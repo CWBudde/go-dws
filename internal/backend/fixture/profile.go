@@ -18,7 +18,7 @@ type executionProfile struct {
 }
 
 func executionProfileFor(target, category string) executionProfile {
-	if target == "js" {
+	if target == fixtureconfig.JSCodegen {
 		return executionProfile{
 			analyze:   fixtureconfig.AnalyzeJavaScript,
 			rejection: func(diagnostics string) string { return "Errors >>>>\n" + diagnostics + "\n" },
@@ -26,7 +26,7 @@ func executionProfileFor(target, category string) executionProfile {
 			equal:     sameJavaScriptOutput,
 		}
 	}
-	return executionProfile{
+	profile := executionProfile{
 		analyze: func(path, source string) *frontend.Result {
 			return fixtureconfig.AnalyzeSource(path, source, false, fixtureconfig.HintsLevel(category))
 		},
@@ -34,6 +34,15 @@ func executionProfileFor(target, category string) executionProfile {
 		render:    output,
 		equal:     sameOutput,
 	}
+	if target == fixtureconfig.JSDWScript {
+		// Native diagnostics arrive as lines without their final terminator.
+		// Keep the exact JavaScript comparison for both compiler and script output.
+		profile.rejection = func(diagnostics string) string {
+			return fixtureconfig.CompileFailureOutput(category, diagnostics) + "\n"
+		}
+		profile.equal = sameJavaScriptOutput
+	}
+	return profile
 }
 
 // UJSCodeGenTests.Execution wraps uncaught exceptions inside the JS program.

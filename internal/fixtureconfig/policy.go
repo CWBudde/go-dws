@@ -113,20 +113,19 @@ func ReadExpected(category, path string) (content string, scored bool, err error
 }
 
 // BackendExpected reads the non-optimized expectation for a source. An
-// existing .jstxt, even an empty one, takes precedence for JavaScript.
-// UJSCodeGenTests.GetExpectedResult expects silence if both files are absent,
+// existing .jstxt, even an empty one, takes precedence only for UJSCodeGen.
+// Both JavaScript reports require silence when their expectation is missing,
 // including for BuildScripts drivers that the interpreter suite skips.
 func BackendExpected(target, category, source string) (string, bool, error) {
 	stem := strings.TrimSuffix(source, filepath.Ext(source))
-	if target == "js" {
+	if target == JSCodegen {
 		text, err := encoding.DecodeFile(stem + ".jstxt")
 		if !errors.Is(err, os.ErrNotExist) {
 			return text, true, err
 		}
-		text, _, err = ReadExpected(category, stem+".txt")
-		return text, true, err
 	}
-	return ReadExpected(category, stem+".txt")
+	text, scored, err := ReadExpected(category, stem+".txt")
+	return text, scored || IsJavaScriptTarget(target), err
 }
 
 // NormalizeOutput matches fixture-report and the upstream comparison scripts.

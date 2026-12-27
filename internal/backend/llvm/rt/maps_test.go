@@ -51,7 +51,7 @@ func TestMaps_BucketOrder(t *testing.T) {
 	if got := mapStringHash(TextOf("\u6261\u6463\u6665\u6867\u6a69\u6c6b\u6e6d\u706f")); got != 0x9d2d8b62 {
 		t.Fatalf("long UTF-16 hash = %x", got)
 	}
-	if got := mapHash(int64(10)); got != 2295946489 {
+	if got := r.mapHash(int64(10)); got != 2295946489 {
 		t.Fatalf("integer hash = %d", got)
 	}
 	if r.bindMap(&Function{Name: "map.delete", Params: []ID{mapText, 2}, Return: 5}) != nil {
@@ -238,11 +238,11 @@ func TestMaps_KeyEqualityAndHashes(t *testing.T) {
 		{pair, Clone(pair)},
 		{r.BindClosure(2, nil), r.BindClosure(2, nil)},
 	} {
-		if !sameElement(tc.a, tc.b) || mapHash(tc.a) != mapHash(tc.b) {
+		if !r.sameElement(tc.a, tc.b) || r.mapHash(tc.a) != r.mapHash(tc.b) {
 			t.Errorf("mismatched hash or identity: %v %v", tc.a, tc.b)
 		}
 	}
-	if sameElement(r.NewArray(mapNumbers, 0), r.NewArray(mapNumbers, 0)) {
+	if r.sameElement(r.NewArray(mapNumbers, 0), r.NewArray(mapNumbers, 0)) {
 		t.Fatal("dynamic arrays lost reference identity")
 	}
 }

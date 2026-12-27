@@ -115,8 +115,11 @@ func (b *body) namedFunction(site ast.Expression, n *ast.Identifier, t ir.Type) 
 	}
 	key := ident.Normalize(n.Value)
 	decls := b.names[key]
-	if decl, ok := b.info.UnitRoutine(n); ok && decl != nil {
-		decls = []*ast.FunctionDecl{decl}
+	if decl, ok := b.info.UnitRoutine(n); ok {
+		decls = nil // A builtin selected before a later declaration.
+		if decl != nil {
+			decls = []*ast.FunctionDecl{decl}
+		}
 	}
 	if binding, ok := b.info.GetOverload(site); ok && binding.Declaration != nil {
 		decls = []*ast.FunctionDecl{binding.Declaration}

@@ -89,5 +89,5 @@ func (b *body) variantCall(site ast.Expression, name string, args []ast.Expressi
 	for i, arg := range args {
 		actual[i] = b.expr(arg)
 	}
-	return b.intrinsicCall(site, name, ret, actual...), true
+	return b.scalarIntrinsic(site, name, ret, actual...), true
 }

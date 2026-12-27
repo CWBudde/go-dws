@@ -37,8 +37,11 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Check JavaScript execution and diagnostic floors
+      - name: Check upstream JavaScript codegen results
         run: bin/backend-report --target js --corpus --check
+
+      - name: Check production JavaScript floors and 90% per DWScript folder
+        run: bin/backend-report --target js-dwscript --corpus --check
 
       - name: Check WebAssembly floors and 90% threshold per folder
         run: bin/backend-report --target wasm --corpus --check

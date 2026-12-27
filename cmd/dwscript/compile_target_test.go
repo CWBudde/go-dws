@@ -97,6 +97,89 @@ func TestCompileTargetJS(t *testing.T) {
 	checkDirEntries(t, dir, "Seed.pas", "custom.mjs", "loop.inc", "program.dws", "program.js")
 }
 
+func TestCompileTargetJSVariantOwnership(t *testing.T) {
+	dir := t.TempDir()
+	path := writeCompileFile(t, dir, "values.dws", `
+		type TBox = class(IInterface)
+			destructor Destroy; override;
+			begin PrintLn('drop') end;
+		end;
+		procedure Show(v: Variant);
+		begin
+			PrintLn(v);
+		end;
+		var i: IInterface;
+		Show(i);
+		i := new TBox;
+		Show(i);
+		i := nil;
+		Show(Null);
+		Show(JSON.Parse('null'));
+		PrintLn('end');`)
+	// Use a single program, without JS_CODEGEN or an expectation file.
+	// The production emitter must preserve distinct nulls and cleanup.
+	const want = "nil\nTInterfaceSymbol\ndrop\nNull\nnull\nend\n"
+	checkCompileCLI(t, 0, want, "run", path)
+	output := filepath.Join(dir, "values.js")
+	checkCompileCLI(t, 0, "Compiled "+path+" -> "+output+"\n", "compile", "--target=js", path)
+	checkNodeOutput(t, want, output)
+}
+
+func TestCompileTargetJSVariantInterfaceEquality(t *testing.T) {
+	dir := t.TempDir()
+	path := writeCompileFile(t, dir, "interface.dws", `
+		type TDemo = class (IInterface) end;
+
+		procedure Check(labelText: String; ok: Boolean);
+		begin
+		  if not ok then PrintLn(labelText);
+		end;
+
+		procedure Probe(v: Variant; empty: Boolean);
+		begin
+		  Check('Null', (v = Null) = empty);
+		  Check('reversed Null', (Null <> v) <> empty);
+		  Check('Unassigned', (v = Unassigned) = empty);
+		  Check('JSON null', (v = JSON.Parse('null')) = empty);
+		  Check('VarIsNull', not VarIsNull(v));
+		  Check('VarIsClear', not VarIsClear(v));
+		  Check('strict Null', not (v === Null));
+		  Check('strict Unassigned', not (v === Unassigned));
+		  Check('strict JSON null', not (v === JSON.Parse('null')));
+		  Check('strict self', v === v);
+		  Check('nil text', v <> 'nil');
+		  Check('interface text', not ('TInterfaceSymbol' = v));
+		end;
+
+		var x: IInterface;
+		Probe(x, True);
+		var original := new TDemo;
+		x := original;
+		Probe(x, False);
+		var a: Variant := x;
+		var b: Variant := x;
+		var c: Variant := original;
+		x := new TDemo;
+		var d: Variant := x;
+		Check('same view', a = b);
+		Check('strict same view', a === b);
+		Check('view and instance', a = c);
+		Check('instance and view', c = b);
+		Check('strict view and instance', not (c === a));
+		Check('different instances', a <> d);
+		Check('reversed instances', not (d = b));
+		PrintLn('done');`)
+	const want = "done\n"
+	checkCompileCLI(t, 0, want, "run", path)
+	for _, target := range []string{"js", "wasm"} {
+		t.Run(target, func(t *testing.T) {
+			output := filepath.Join(dir, target+".js")
+			checkCompileCLI(t, 0, "Compiled "+path+" -> "+output+"\n", "compile", "--target", target, "-o", output, path)
+			checkNodeOutput(t, want, output)
+		})
+	}
+}
+
 func TestCompileTargetWasm(t *testing.T) {
 	dir := t.TempDir()
 	path := writeCompileFile(t, dir, "program.dws", "for var n:=1 to 3 do PrintLn(n*n);")
@@ -190,6 +273,23 @@ func TestCompileTargetErrors(t *testing.T) {
 				t.Errorf("existing output changed: %q, %v", data, err)
 			}
 		})
+	}
+}
+
+func TestCompileTargetUnitErrorFile(t *testing.T) {
+	dir := t.TempDir()
+	unit := writeCompileFile(t, dir, "Gap.pas", `unit Gap; interface
+function Host: Integer; external 'host';
+procedure Run;
+implementation
+procedure Run; begin Host(); end;
+end.`)
+	path := writeCompileFile(t, dir, "main.dws", "uses Gap;\nRun;")
+	want := "Error: " + unit + ":5:22: unit routine target not lowered\n"
+	for _, target := range []string{"ir", "js", "wasm"} {
+		if got := checkCompileCLI(t, 1, "", "compile", "--target", target, path); got != want {
+			t.Errorf("%s stderr = %q, want %q", target, got, want)
+		}
 	}
 }
 

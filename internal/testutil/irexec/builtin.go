@@ -22,19 +22,13 @@ func bind(fn *ir.Function) intrinsic {
 	case "copy", "string.copy":
 		return bindCopy(fn, name == "string.copy")
 	case "print", "println":
-		if fn.Return != ir.Void {
-			return nil
-		}
-		for _, p := range fn.Params {
-			if p.Type > ir.Variant {
-				return nil
-			}
-		}
-		return printer(name == "println")
+		return bindPrinter(fn, name == "println")
 	case "pi":
 		if fn.Return == ir.Float && len(fn.Params) == 0 {
 			return func(*machine, *ir.Instr, []value) (value, error) { return float(math.Pi), nil }
 		}
+	case "variant.nil", "variant.unassigned", "variant.assign":
+		return bindVariant(fn, name)
 	case "floattostr":
 		if fn.Return == ir.String && len(fn.Params) == 2 && fn.Params[0].Type == ir.Float && fn.Params[1].Type == ir.Int {
 			return fixed
@@ -44,6 +38,22 @@ func bind(fn *ir.Function) intrinsic {
 		return nil
 	}
 	return bindUnary(signature{name, fn.Params[0].Type, fn.Return})
+}
+
+func bindVariant(fn *ir.Function, name string) intrinsic {
+	switch name {
+	case "variant.nil", "variant.unassigned":
+		if fn.Return == ir.Variant && len(fn.Params) == 0 {
+			return func(*machine, *ir.Instr, []value) (value, error) {
+				return value{typ: ir.Variant, nilValue: name == "variant.nil"}, nil
+			}
+		}
+	case "variant.assign":
+		if fn.Return == ir.Variant && len(fn.Params) == 2 && fn.Params[0].Type == ir.Variant && fn.Params[1].Type == ir.Variant {
+			return func(_ *machine, _ *ir.Instr, args []value) (value, error) { return args[1], nil }
+		}
+	}
+	return nil
 }
 
 func bindCopy(fn *ir.Function, method bool) intrinsic {
@@ -93,7 +103,15 @@ func bindUnary(sig signature) intrinsic {
 	return func(_ *machine, _ *ir.Instr, args []value) (value, error) { return op(args[0]), nil }
 }
 
-func printer(newline bool) intrinsic {
+func bindPrinter(fn *ir.Function, newline bool) intrinsic {
+	if fn.Return != ir.Void {
+		return nil
+	}
+	for _, p := range fn.Params {
+		if p.Type > ir.Variant {
+			return nil
+		}
+	}
 	return func(m *machine, _ *ir.Instr, args []value) (value, error) {
 		for _, arg := range args {
 			if err := m.write(arg.text()); err != nil {
@@ -123,6 +141,10 @@ type signature struct {
 func text(v value) value { return str(v.text()) }
 
 var unary = map[signature]func(value) value{
+	// This scalar-only runner has no dynamic Variant operators that
+	// distinguish an expression result from its boxed payload.
+	{"variant.box", ir.Variant, ir.Variant}:    func(v value) value { return v },
+	{"variant.result", ir.Variant, ir.Variant}: func(v value) value { return v },
 	{"variant.truthy", ir.Variant, ir.Bool}: func(v value) value {
 		// The scalar payload occupies only its active field. An unassigned
 		// Variant has all fields at their zero values.

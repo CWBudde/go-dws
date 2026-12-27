@@ -12,6 +12,11 @@ func (l *Layout) bindVariant(f *Function) Builtin { return variantCalls.bind(l, 
 func variantLibrary() serviceTable {
 	t := make(serviceTable)
 	t.add("variant.null", func(*Runtime, []any) any { return Null{} }, Variant)
+	t.add("variant.unassigned", func(*Runtime, []any) any { return explicitUnassigned{} }, Variant)
+	t.add("variant.nil", func(*Runtime, []any) any { return variantNil{} }, Variant)
+	t.add("variant.box", func(_ *Runtime, args []any) any { return boxVariantResult(args[0]) }, Variant, Variant)
+	t.add("variant.assign", assignVariant, Variant, Variant, Variant)
+	t.add("variant.result", markVariantResult, Variant, Variant)
 	t.add("variant.nativeparse", variantNativeParse, Variant, String)
 	t.add("variant.index", variantIndex, Variant, Variant, Integer)
 	t.add("variant.index", variantIndex, Variant, Variant, String)
@@ -43,7 +48,7 @@ func variantKindCalls(t serviceTable, k Kind) {
 }
 
 func variantConversionCalls(t serviceTable, k Kind) {
-	t.add("vartostr", func(r *Runtime, args []any) any { return r.StringValue(args[0]) }, String, k)
+	t.add("vartostr", variantToString, String, k)
 	t.add("vartoint", variantToInt, Integer, k)
 	t.add("vartointdef", variantToInt, Integer, k, Integer)
 	t.add("vartofloat", variantToFloat, Float, k)
@@ -67,7 +72,7 @@ func variantOperatorCalls(t serviceTable, k Kind) {
 		add(op, variantBinary(op), Variant)
 	}
 	for op := range strings.FieldsSeq("eq ne lt le gt ge strict") {
-		add(op, variantCompare(op, k != Variant), Boolean)
+		add(op, variantCompare(op), Boolean)
 	}
 }
 
@@ -85,8 +90,8 @@ func variantArray(x any) bool {
 // DWScript VarType codes describe the connector's original type. A JSON
 // integer still carries its exact int64 payload during arithmetic.
 func variantType(v any) int64 {
-	switch x := v.(type) {
-	case nil, interfaceView:
+	switch x := boxVariantResult(v).(type) {
+	case nil, interfaceView, explicitUnassigned, variantNil:
 		return 0
 	case Null:
 		return 1
@@ -102,6 +107,8 @@ func variantType(v any) int64 {
 		switch x.leaf.(type) {
 		case Null:
 			return 1
+		case bool:
+			return 11
 		case Text:
 			return 8
 		case int64, float64:
@@ -114,10 +121,24 @@ func variantType(v any) int64 {
 	return 9
 }
 
+// VarToStr and VarAsType return empty text for nil. An explicit String
+// cast instead uses the same spelling as Print.
+func variantToString(r *Runtime, args []any) any {
+	if _, ok := variantPayload(args[0]).(variantNil); ok {
+		return Text("")
+	}
+	return r.StringValue(args[0])
+}
+
 // VarToInt truncates fractional values and requires a complete decimal
 // literal, unlike an explicit Integer cast.
 func variantToInt(r *Runtime, args []any) any {
-	switch x := scalar(args[0]).(type) {
+	switch x := variantPayload(args[0]).(type) {
+	case *jsonValue:
+		if len(args) == 1 {
+			r.Fail("cannot convert JSON to Integer")
+			return nil
+		}
 	case bool, int64:
 		return r.IntegerValue(x)
 	case float64:
@@ -129,7 +150,7 @@ func variantToInt(r *Runtime, args []any) any {
 				return n
 			}
 		}
-	case nil, Null:
+	case nil, Null, variantNil:
 		if len(args) == 1 {
 			return int64(0)
 		}
@@ -142,7 +163,11 @@ func variantToInt(r *Runtime, args []any) any {
 }
 
 func variantToFloat(r *Runtime, args []any) any {
-	if args[0] == nil {
+	if _, ok := args[0].(*jsonValue); ok {
+		r.Fail("cannot convert JSON to Float")
+		return nil
+	}
+	if nullish(variantPayload(args[0])) {
 		return float64(0)
 	}
 	if n := textVarToFloatDef(r, textArgs{args[0], nil}); n != nil {
@@ -156,14 +181,18 @@ func variantAsType(r *Runtime, args []any) any {
 	code := as[int64](args[1])
 	switch code {
 	case 0:
-		return nil
+		return variantNil{}
 	case 2, 3, 17, 18, 19, 20:
 		return variantToInt(r, args[:1])
 	case 4, 5, 6:
 		return variantToFloat(r, args[:1])
 	case 8, 256, 258:
-		return r.StringValue(args[0])
+		return variantToString(r, args)
 	case 11:
+		if _, ok := args[0].(*jsonValue); ok {
+			r.Fail("cannot convert JSON to Boolean")
+			return nil
+		}
 		return truthy(args[0])
 	default:
 		r.Fail(fmt.Sprintf("unsupported VarType code: %d", code))

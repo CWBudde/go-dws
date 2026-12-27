@@ -141,6 +141,7 @@ func TestMathErrors(t *testing.T) {
 	}{
 		{"abs", "Abs() expects Integer or Float, got VARIANT", []any{true}, Variant},
 		{"round", "Round() expects Integer or Float as argument, got BOOLEAN", []any{true}, Integer},
+		{"round", "Round() expects Integer or Float as argument, got NIL", []any{variantNil{}}, Integer},
 		{"max", "Max() expects Integer or Float arguments, got BOOLEAN and INTEGER", []any{true, int64(3)}, Variant},
 		{"factorial", "Factorial() expects non-negative integer, got -1", []any{int64(-1)}, Integer},
 		{"factorial", "Factorial() overflow: 21! is too large for Integer", []any{int64(21)}, Integer},

@@ -1,7 +1,6 @@
 // The same object backs class, interface and Variant views. Symbols keep
 // storage and runtime metadata out of Variant field lookup and iteration.
 const $classes = new Map();
-const $boxedView = Symbol("interface");
 const $classRef = Symbol("class");
 
 // Each class has one canonical reference shared across static class-of

@@ -4,10 +4,16 @@ package jsexec
 import (
 	"github.com/cwbudde/go-dws/internal/backend"
 	"github.com/cwbudde/go-dws/internal/backend/js"
+	"github.com/cwbudde/go-dws/internal/fixtureconfig"
 	"github.com/cwbudde/go-dws/internal/testutil/nodeexec"
 )
 
-// Target compiles DWScript to JavaScript for execution in Node.js.
+// Target reproduces the upstream JavaScript codegen configuration in Node.js.
 func Target() backend.Target {
-	return nodeexec.Target("js", js.Emit)
+	return nodeexec.Target(fixtureconfig.JSCodegen, js.EmitForUJSCodeGen)
+}
+
+// DWScriptTarget runs the same JavaScript emitter as dwscript compile --target js.
+func DWScriptTarget() backend.Target {
+	return nodeexec.Target(fixtureconfig.JSDWScript, js.Emit)
 }

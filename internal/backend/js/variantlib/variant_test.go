@@ -37,6 +37,8 @@ func TestCall_Invalid(t *testing.T) {
 	for _, fn := range []*ir.Function{
 		builtin("variant.add", v, i, i), builtin("variant.add", v, v), builtin("variant.add", b, v, v),
 		builtin("variant.eq", v, v, v), builtin("variant.neg", v, s), builtin("variant.neg", v, v, v),
+		builtin("variant.result", b, v), builtin("variant.box", v, s), builtin("variant.box", v, v, v),
+		builtin("variant.assign", v, v), builtin("variant.assign", v, i, v),
 		builtin("variant.index", v, v, b), builtin("variant.jsonparse", v, v), builtin("VarAsType", v, i, b),
 		builtin("VarType", i, v, ir.Invalid), builtin("VarType", i, ir.FirstUser), builtin("VarType", b, v), builtin("VarType", i),
 		builtin("VarIsNull", b, ir.Exception), builtin("variant.add); process.exit()", v, v, i),
@@ -161,7 +163,36 @@ assert.equal($variantIndex(data, "__proto__"), undefined);
 `)
 }
 
+func TestNativeVariantResult(t *testing.T) {
+	runProfileChecks(t, true, `
+const raw = $variantResult(7n);
+assert.equal($variantNot(3, 5, raw), -8n);
+assert.equal($variantNot(3, 5, $variantBox(raw)), false);
+assert.equal($variantNot(3, 5, $variantAssign(raw, 2n)), -3n);
+assert.equal($variantNot(3, 5, $variantAssign(2n, raw)), false);
+assert.equal($variantLogicalNot(raw), false);
+assert.equal($variantType(raw), 20n);
+assert.equal($printText(raw), "7");
+assert.equal($variantCompare("strict", 3, 5, raw, 7), false);
+assert.equal($variantCompare("eq", 3, 5, raw, 7), true);
+assert.equal($variantCompare("eq", 3, 5, $explicitUnassigned, 0n), false);
+assert.equal($variantCompare("eq", 3, 5, undefined, 0n), true);
+assert.equal($variantCompare("strict", 3, 5, undefined, $explicitUnassigned), true);
+assert.equal($variantCompare("strict", 3, 5, undefined, $variantNil), false);
+for (const [value, kind] of [[1.0, "FLOAT"], ["abc", "STRING"]]) {
+  assert.throws(() => $variantNot(3, 5, $variantResult(value)),
+    e => e instanceof $ScriptError && e.line === 3 && e.column === 5 &&
+      e.message === "NOT operator requires Boolean or Integer operand, got " + kind);
+}
+`)
+}
+
 func runChecks(t *testing.T, body string) {
+	t.Helper()
+	runProfileChecks(t, false, body)
+}
+
+func runProfileChecks(t *testing.T, native bool, body string) {
 	t.Helper()
 	var source strings.Builder
 	source.WriteString("const assert = require('node:assert/strict');\nclass $ScriptError extends Error {constructor(msg,line,column){super(msg); this.line=line; this.column=column;}}\n")
@@ -173,7 +204,7 @@ func runChecks(t *testing.T, body string) {
 		source.Write(script)
 		source.WriteByte('\n')
 	}
-	source.WriteString(Runtime())
+	source.WriteString(Runtime(native))
 	source.WriteString("\n" + body)
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
@@ -238,7 +269,12 @@ assert.equal($variantType($lengthMember($variantJSON(1,1,"[]"),"length")), 20n);
 assert.equal($truthy(native[0]), false);
 assert.equal($scalar($variantIndex(native, 1n)), 9007199254740993n);
 assert.equal($variantIndex(native, 4n), undefined);
-assert.equal($variantIndex(native[2], "a"), false);
+const flag = $variantIndex(native[2], "a");
+assert.equal($scalar(flag), false);
+assert.equal($variantType(flag), 11n);
+assert.equal($isJSONValue(flag), true);
+assert.throws(() => $variantInt(4, 9, flag),
+  e => e instanceof $ScriptError && e.line === 4 && e.column === 9 && e.message === "cannot convert JSON to Integer");
 assert.equal($variantIndex(native[2], "constructor"), undefined);
 assert.equal($variantIndex(native[0], "toJSON"), undefined);
 assert.equal($scalar($variantIndex(parse('{"__proto__":1}'), "__proto__")), 1n);

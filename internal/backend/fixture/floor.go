@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"slices"
+
+	"github.com/cwbudde/go-dws/internal/fixtureconfig"
 )
 
 // A successful execution must stay an execution. A matching compiler error
@@ -30,7 +32,8 @@ func (r Report) WriteFloor(w io.Writer) error {
 
 // CheckFloor enforces the scored population and each previously passing
 // fixture by name. A new success cannot offset a regression in the suite.
-// Wasm and LLVM also require at least 90% matches in each category.
+// The DWScript profiles for JavaScript, Wasm and LLVM also require at least
+// 90% in every category. The raw JS report caps its number of mismatches.
 func (r Report) CheckFloor(reader io.Reader) error {
 	var f floor
 	dec := json.NewDecoder(reader)
@@ -53,12 +56,21 @@ func (r Report) CheckFloor(reader io.Reader) error {
 	if r.Scored() < f.Scored {
 		return fmt.Errorf("%d scored fixtures, expected at least %d", r.Scored(), f.Scored)
 	}
-	var rateErr error
-	matches := len(r.Passed) + len(r.Diagnostics)
-	if (r.Target == "wasm" || r.Target == "llvm") && 10*matches < 9*r.Scored() {
-		rateErr = fmt.Errorf("%d/%d matches, expected at least 90%%", matches, r.Scored())
+	return errors.Join(r.checkRate(f), checkNames("execution", f.Passed, r.Passed), checkNames("diagnostic", f.Diagnostics, r.Diagnostics))
+}
+
+func (r Report) checkRate(f floor) error {
+	switch r.Target {
+	case fixtureconfig.JSCodegen:
+		if limit := f.Scored - len(f.Passed) - len(f.Diagnostics); len(r.Failed) > limit {
+			return fmt.Errorf("%d failures, expected at most %d", len(r.Failed), limit)
+		}
+	case fixtureconfig.JSDWScript, "wasm", "llvm":
+		if matches := len(r.Passed) + len(r.Diagnostics); 10*matches < 9*r.Scored() {
+			return fmt.Errorf("%d/%d matches, expected at least 90%%", matches, r.Scored())
+		}
 	}
-	return errors.Join(rateErr, checkNames("execution", f.Passed, r.Passed), checkNames("diagnostic", f.Diagnostics, r.Diagnostics))
+	return nil
 }
 
 func checkNames(kind string, before, now []string) error {

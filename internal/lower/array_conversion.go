@@ -59,6 +59,9 @@ func (b *body) arrayPlus(site ast.Node, x, y *ir.Value) *ir.Value {
 // element of the destination (e.g. adding a row to a matrix).
 func (b *body) arrayGroup(site ast.Node, v *ir.Value, elem ir.Type) *ir.Value {
 	if v.Type == elem {
+		if elem == ir.Variant {
+			return b.intrinsicCall(site, "variant.box", elem, v)
+		}
 		return v
 	}
 	d := b.definition(v.Type)

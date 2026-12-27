@@ -141,6 +141,10 @@ let $nextIdentity = 0;
 const $floatBits = new DataView(new ArrayBuffer(8));
 function $intMix(n) { return Math.imul($rotl32(Math.imul(n, 0xcc9e2d51), 15), 0x1b873593); }
 function $elementHash(x) {
+  x = $variantPayload(x);
+  // Like the evaluator, distribute JSON keys by their text. Equal
+  // members of one document then share an entry.
+  if ($isJSONValue(x)) return $stringHash($text(x));
   if (typeof x === "string") return $stringHash(x);
   if (typeof x === "number") {
     $floatBits.setFloat64(0, x);

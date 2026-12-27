@@ -395,11 +395,13 @@ func (b *body) callIntrinsic(site ast.Expression, name string, actual []*ir.Valu
 			if v.Type == ir.String || b.definition(v.Type).Kind == ir.ArrayType || b.definition(v.Type).Kind == ir.MapType {
 				return b.emit.Emit(ir.OpLen, ir.Int, v)
 			}
-		case "integer", "boolean", "float", "variant":
+		case "variant":
+			return b.intrinsicCall(site, "variant.box", ir.Variant, b.convert(site, v, ir.Variant))
+		case "integer", "boolean", "float":
 			return b.convert(site, v, b.resolved(site))
 		}
 	}
-	return b.invoke(site, b.intrinsic(name, b.scalarResult(site, name), actual), actual)
+	return b.scalarIntrinsic(site, name, b.scalarResult(site, name), actual...)
 }
 
 func (b *body) scalarResult(site ast.Expression, name string) ir.Type {

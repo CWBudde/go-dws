@@ -245,3 +245,40 @@ func TestLower_UnsupportedUnitExternal(t *testing.T) {
 		t.Fatalf("expected unsupported external, got %v, %v", m, err)
 	}
 }
+
+func TestLower_UnsupportedUnitFile(t *testing.T) {
+	const external = "function Something: Integer; external 'something';"
+	files := map[string]string{
+		"Body": "unit Body; interface " + external + `
+procedure Q;
+implementation
+procedure Q;
+begin
+  Something();
+end;
+end.`,
+		"Quiet": "unit Quiet; interface " + external + " end.",
+	}
+	for _, tc := range []struct {
+		name, src, file string
+		line            int
+	}{
+		{"unit body", "uses Quiet, Body;", "Body.pas", 6},
+		{"main program", "uses Quiet;\nSomething();", "", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, err := lower.Lower(checkedUnits(t, tc.src, files))
+			var gap *lower.UnsupportedError
+			if m != nil || !errors.As(err, &gap) {
+				t.Fatalf("expected unsupported external, got %v, %v", m, err)
+			}
+			file := gap.File
+			if file != "" {
+				file = filepath.Base(file)
+			}
+			if file != tc.file || gap.Pos.Line != tc.line {
+				t.Errorf("gap in %q at %s, want %q line %d", file, gap.Pos, tc.file, tc.line)
+			}
+		})
+	}
+}

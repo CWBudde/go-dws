@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -220,6 +221,10 @@ func (format compileFormat) compile(ctx context.Context, input, filename, outFil
 func lowerCompileIR(result *frontend.Result, filename string) (*ir.Module, error) {
 	module, err := lower.Lower(result)
 	if err != nil {
+		var gap *lower.UnsupportedError
+		if errors.As(err, &gap) && gap.File != "" {
+			return nil, err
+		}
 		return nil, fmt.Errorf("%s:%w", filename, err)
 	}
 	return module, nil
