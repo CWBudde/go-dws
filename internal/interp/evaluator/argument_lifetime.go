@@ -14,10 +14,7 @@ func captureOperand(value Value, byValue bool, ctx *ExecutionContext) Value {
 		return value
 	}
 	if byValue {
-		switch value.(type) {
-		case *runtime.RecordValue, *runtime.ArrayValue:
-			value = runtime.CopyValue(value)
-		}
+		value = runtime.CopyValue(value)
 	}
 	ctx.HoldTemporary(value)
 	return value

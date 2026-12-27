@@ -73,10 +73,15 @@ func (s variableSlot) set(value Value) error {
 
 // A var argument denotes live storage. Multiple arguments can refer to
 // the same slot and must observe one another's writes during the call.
-func (s variableSlot) reference() (Value, error) {
+func (e *Evaluator) variableReference(s variableSlot, ctx *ExecutionContext) (Value, error) {
 	val, exists := s.get()
-	if !exists && s.public {
-		return nil, fmt.Errorf("undefined unit variable: %s", s.id.Value)
+	if !exists {
+		if s.public {
+			return nil, fmt.Errorf("undefined unit variable: %s", s.id.Value)
+		}
+		if ref := e.implicitMemberReference(s.id.Value, ctx); ref != nil {
+			return ref, nil
+		}
 	}
 	if _, ok := val.(ReferenceAccessor); ok {
 		return val, nil

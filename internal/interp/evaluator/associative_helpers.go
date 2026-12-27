@@ -113,3 +113,24 @@ func (e *Evaluator) storeAssociativeEntry(
 	assoc.Set(key, value)
 	return value
 }
+
+// bindAssociativeReference captures a key once. Another argument can overwrite
+// or delete the entry, so every read must consult the map again.
+func (e *Evaluator) bindAssociativeReference(assoc *runtime.AssociativeArrayValue, key Value, node *ast.IndexExpression, ctx *ExecutionContext) (*runtime.ReferenceValue, error) {
+	ctx.HoldTemporary(key)
+	current := e.vivifyAssociativeSlot(assoc, key, ctx)
+	if err := argumentEvaluationError(current, ctx); err != nil {
+		return nil, err
+	}
+	getter := func() (Value, error) {
+		if value, found := assoc.Get(key); found {
+			return value, nil
+		}
+		return e.getZeroValueForType(assoc.ElementType(), ctx), nil
+	}
+	setter := func(value Value) error {
+		stored := e.storeAssociativeEntry(assoc, key, cloneIfCopyable(value), ctx)
+		return argumentEvaluationError(stored, ctx)
+	}
+	return runtime.NewStorageReference(node.String(), getter, setter), nil
+}

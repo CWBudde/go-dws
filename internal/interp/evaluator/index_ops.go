@@ -157,9 +157,8 @@ func (e *Evaluator) getZeroValueForType(t types.Type, ctx *ExecutionContext) run
 		}
 		return &runtime.NilValue{}
 	case "ARRAY":
-		// For array types, create an empty array with proper type
 		if arrayType, ok := t.(*types.ArrayType); ok {
-			return runtime.NewArrayValue(arrayType, nil)
+			return e.createArrayZeroValue(arrayType, ctx)
 		}
 		return &runtime.NilValue{}
 	case "ASSOCIATIVE_ARRAY":
@@ -205,9 +204,10 @@ func (e *Evaluator) getZeroValueForType(t types.Type, ctx *ExecutionContext) run
 						}
 						fieldValue := e.Eval(fieldDecl.InitValue, ctx)
 						ctx.SetRecordTypeContext(prevRecordType)
-						// Propagate errors (including from initializers) instead of
-						// masking them with a zero value.
-						return fieldValue
+						if statementStopped(fieldValue, ctx) {
+							return fieldValue
+						}
+						return cloneIfCopyable(e.coerceTypedStorageValue(fieldValue, nestedFieldType, ctx))
 					}
 				}
 				return e.getZeroValueForType(nestedFieldType, ctx)

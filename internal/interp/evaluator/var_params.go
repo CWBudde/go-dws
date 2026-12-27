@@ -58,40 +58,12 @@ func (e *Evaluator) evaluateLValueIdentifier(target *ast.Identifier, ctx *Execut
 	slot := e.identifierSlot(target, ctx)
 	currentVal, exists := slot.get()
 	if !exists {
-		// Not in environment - check implicit Self context (fields) so member assignment
-		// like `Inner.Value := ...` works inside instance methods.
-		if selfRaw, selfOk := ctx.Env().Get("Self"); selfOk {
-			if selfVal, ok := selfRaw.(Value); ok {
-				// Object instance fields
-				if runtime.KindOf(selfVal) == runtime.KindObject {
-					if objVal, ok := selfVal.(ObjectValue); ok {
-						fieldVal := objVal.GetField(varName)
-						fieldExists := fieldVal != nil
-						if !fieldExists {
-							// Field may exist but be unset; consult class metadata.
-							if objInst, ok := selfVal.(*runtime.ObjectInstance); ok {
-								if objInst.Class != nil && objInst.Class.FieldExists(ident.Normalize(varName)) {
-									fieldExists = true
-									fieldVal = &runtime.NilValue{}
-								}
-							}
-						}
-
-						if fieldExists {
-							assignFunc := func(value Value) error {
-								if setter, ok := selfVal.(ObjectFieldSetter); ok {
-									setter.SetField(varName, value)
-									return nil
-								}
-								return fmt.Errorf("object does not support field assignment")
-							}
-							return fieldVal, assignFunc, nil
-						}
-					}
-				}
+		if !slot.public {
+			if ref := e.implicitMemberReference(varName, ctx); ref != nil {
+				current, err := ref.Dereference()
+				return current, ref.Assign, err
 			}
 		}
-
 		return nil, nil, fmt.Errorf("undefined variable: %s", varName)
 	}
 
@@ -166,20 +138,16 @@ func (e *Evaluator) evaluateLValueIndex(target *ast.IndexExpression, ctx *Execut
 	// than an ordinal index, and a missing key is vivified so the caller writes
 	// into a slot the map owns.
 	if assoc, ok := unwrapVariant(arrVal).(*runtime.AssociativeArrayValue); ok {
-		key := unwrapVariant(indexVal)
-		currentVal := e.vivifyAssociativeSlot(assoc, indexVal, ctx)
-		if errVal, ok := currentVal.(*runtime.ErrorValue); ok {
-			return nil, nil, fmt.Errorf("%s", errVal.Message)
+		key, errVal := e.coerceAssociativeKey(assoc, indexVal, ctx)
+		if errVal != nil {
+			return nil, nil, argumentEvaluationError(errVal, ctx)
 		}
-		assignFunc := func(value Value) error {
-			// Snapshot record/static-array values, matching the direct write
-			// path in evalIndexAssignmentDirect.
-			if stored := e.storeAssociativeEntry(assoc, key, cloneIfCopyable(value), ctx); isError(stored) {
-				return fmt.Errorf("%s", stored)
-			}
-			return nil
+		ref, err := e.bindAssociativeReference(assoc, key, target, ctx)
+		if err != nil {
+			return nil, nil, err
 		}
-		return currentVal, assignFunc, nil
+		current, err := ref.Dereference()
+		return current, ref.Assign, err
 	}
 
 	// Builtins taking a variable use the same conversion and live slot as a
@@ -256,6 +224,10 @@ func (e *Evaluator) evaluateResolvedMemberTarget(target *ast.MemberAccessExpress
 		objVal = deref
 	}
 
+	if ref := e.memberStorageReference(objVal, target, ctx); ref != nil {
+		current, err := ref.Dereference()
+		return current, ref.Assign, err
+	}
 	if allowClassRead {
 		if classMeta, ok := objVal.(ClassMetaValue); ok {
 			return e.resolveClassMetaMember(objVal, classMeta, fieldName, target, ctx), nil, nil
@@ -290,8 +262,7 @@ func (e *Evaluator) evaluateResolvedMemberTarget(target *ast.MemberAccessExpress
 	return nil, nil, fmt.Errorf("cannot access field of %s", objVal.Type())
 }
 
-// evaluateObjectMemberTarget retains the storage setter for an instance field,
-// property or class variable reached through an object.
+// evaluateObjectMemberTarget handles properties after plain storage lookup.
 func (e *Evaluator) evaluateObjectMemberTarget(target *ast.MemberAccessExpression, objVal Value, obj ObjectValue, ctx *ExecutionContext) (Value, AssignFunc, error) {
 	fieldName := target.Member.Value
 	// Property intermediate (e.g. obj.Prop.field := v): a property has no
@@ -319,35 +290,7 @@ func (e *Evaluator) evaluateObjectMemberTarget(target *ast.MemberAccessExpressio
 		return currentVal, assignFunc, nil
 	}
 
-	currentVal := obj.GetField(fieldName)
-	if currentVal == nil {
-		// A class var reached through an instance (`obj.ClassVar.Field := v`).
-		// It is shared storage on the class, so both the read and the write
-		// back must target the class slot rather than a per-instance field.
-		if classVarValue, found := obj.GetClassVar(fieldName); found {
-			assignFunc := func(value Value) error {
-				if classInfo := e.classInfoForMethodSelf(objVal); classInfo != nil {
-					if e.setClassVarValue(classInfo, fieldName, value) {
-						return nil
-					}
-				}
-				return fmt.Errorf("class var '%s' not found in class '%s'", fieldName, obj.ClassName())
-			}
-			return classVarValue, assignFunc, nil
-		}
-		return nil, nil, fmt.Errorf("field '%s' not found in class '%s'", fieldName, obj.ClassName())
-	}
-
-	assignFunc := func(value Value) error {
-		// ObjectValue interface doesn't have SetField, need to use type assertion
-		if setter, ok := objVal.(ObjectFieldSetter); ok {
-			setter.SetField(fieldName, value)
-			return nil
-		}
-		return fmt.Errorf("object does not support field assignment")
-	}
-
-	return currentVal, assignFunc, nil
+	return nil, nil, fmt.Errorf("field '%s' not found in class '%s'", fieldName, obj.ClassName())
 }
 
 // evaluateRecordMemberTarget resolves a record field and its storage setter.

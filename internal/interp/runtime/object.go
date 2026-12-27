@@ -119,11 +119,7 @@ func (o *ObjectInstance) SetFieldFromClass(name string, value Value, className s
 	}
 
 	old := o.Fields[key]
-	if iface, ok := old.(*InterfaceInstance); ok && iface != nil {
-		if view, ok := InterfaceView(iface.Interface, value); ok {
-			value = view
-		}
-	}
+	value = StorageView(old, value)
 	mgr := o.fieldManager
 	if mgr == nil || !HasManagedStorage(old) && !HasManagedStorage(value) {
 		o.Fields[key] = value

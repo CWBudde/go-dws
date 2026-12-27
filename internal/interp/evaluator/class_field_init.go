@@ -35,8 +35,8 @@ func (e *Evaluator) initializeObjectFields(classInfo runtime.IClassInfo, obj *ru
 				}
 				fieldValue = e.Eval(fieldMeta.InitValue, ctx)
 				ctx.SetRecordTypeContext(prevRecordType)
-				if _, ok := fieldType.(*types.InterfaceType); ok && !isError(fieldValue) && ctx.Exception() == nil {
-					fieldValue, _ = e.TryImplicitConversion(fieldValue, fieldMeta.Type, ctx)
+				if !statementStopped(fieldValue, ctx) {
+					fieldValue = e.coerceTypedStorageValue(fieldValue, fieldMeta.Type, ctx)
 				}
 				// Records and static arrays belong to this instance, even
 				// when the initializer reads an existing variable.

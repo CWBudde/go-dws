@@ -238,6 +238,11 @@ func (e *Evaluator) VisitVarDeclStatement(node *ast.VarDeclStatement, ctx *Execu
 	if node.Value != nil {
 		if node.Type != nil {
 			if resolvedType, err := e.ResolveTypeFromAnnotation(node.Type, ctx); err == nil && resolvedType != nil {
+				if brackets, ok := node.Value.(*ast.SetLiteral); ok {
+					if arrayType, ok := types.GetUnderlyingType(resolvedType).(*types.ArrayType); ok {
+						value = e.evalArrayFromBrackets(brackets, arrayType, ctx)
+					}
+				}
 				if resolvedType.TypeKind() == "FUNCTION_POINTER" || resolvedType.TypeKind() == "METHOD_POINTER" {
 					if memberAccess, ok := node.Value.(*ast.MemberAccessExpression); ok && e.resolvedSemanticType(memberAccess) == nil {
 						value = e.buildMethodPointerFromMemberAccess(memberAccess, ctx)
@@ -315,17 +320,11 @@ func (e *Evaluator) VisitVarDeclStatement(node *ast.VarDeclStatement, ctx *Execu
 				if converted, ok := e.TryImplicitConversionFromAnnotation(value, node.Type, ctx); ok {
 					value = converted
 				}
+				if ctx.Exception() != nil {
+					return e.nilValue()
+				}
 			}
 
-			if ident.Equal(typeName, "Variant") {
-				value = runtime.BoxVariant(value)
-			}
-		}
-	} else {
-		// No initializer - create zero value based on type
-		value = e.createZeroValue(node.Type, node, ctx)
-		if isError(value) {
-			return value
 		}
 	}
 
@@ -340,7 +339,7 @@ func (e *Evaluator) VisitVarDeclStatement(node *ast.VarDeclStatement, ctx *Execu
 			nameValue = cloneIfCopyable(value)
 		} else {
 			nameValue = e.createZeroValue(node.Type, node, ctx)
-			if isError(nameValue) {
+			if statementStopped(nameValue, ctx) {
 				return nameValue
 			}
 		}
@@ -521,6 +520,11 @@ func (e *Evaluator) assignSetLiteral(slot variableSlot, node *ast.AssignmentStat
 func (e *Evaluator) assignVariableValue(slot variableSlot, node *ast.AssignmentStatement, ctx *ExecutionContext) Value {
 	target := slot.id
 	var value Value
+	if brackets, ok := node.Value.(*ast.SetLiteral); ok {
+		if arrayType := e.getArrayTypeFromTarget(slot, ctx); arrayType != nil {
+			value = e.evalArrayFromBrackets(brackets, arrayType, ctx)
+		}
+	}
 	if memberAccess, ok := node.Value.(*ast.MemberAccessExpression); ok && e.resolvedSemanticType(memberAccess) == nil {
 		expectedTypeKind := e.expectedTypeKindForIdentifier(target, ctx)
 		if expectedTypeKind == "FUNCTION_POINTER" || expectedTypeKind == "METHOD_POINTER" {
@@ -1209,7 +1213,9 @@ func (e *Evaluator) evalExitValue(node ast.Node, expr ast.Expression, ctx *Execu
 		return e.newError(node, "return expression evaluated to nil")
 	}
 	e.storeReturnValue(ctx, value)
-	ctx.ControlFlow().SetExit()
+	if ctx.Exception() == nil {
+		ctx.ControlFlow().SetExit()
+	}
 	return value
 }
 
@@ -1222,6 +1228,9 @@ func (e *Evaluator) storeReturnValue(ctx *ExecutionContext, value Value) {
 	// Use the declared Result slot for conversions such as a static array
 	// returned as a dynamic one. The caller adopts exactly this storage.
 	value = e.prepareValueForAssignment(old, value, ctx)
+	if ctx.Exception() != nil {
+		return
+	}
 	id := &ast.Identifier{Value: "Result"}
 	slot := variableSlot{env: ctx.Env(), id: id}
 	if _, err := replaceBinding(old, value, slot, ctx.RefCountManager()); err != nil {
@@ -1237,7 +1246,9 @@ func (e *Evaluator) VisitReturnStatement(node *ast.ReturnStatement, ctx *Executi
 	}
 	value := &runtime.NilValue{}
 	e.storeReturnValue(ctx, value)
-	ctx.ControlFlow().SetExit()
+	if ctx.Exception() == nil {
+		ctx.ControlFlow().SetExit()
+	}
 	return value
 }
 
@@ -1306,26 +1317,14 @@ func (e *Evaluator) createZeroValueForResolvedType(resolved types.Type, ctx *Exe
 // For dynamic arrays, it creates an empty array.
 func (e *Evaluator) createArrayZeroValue(arrayType *types.ArrayType, ctx *ExecutionContext) Value {
 	initializer := func(elementType types.Type, index int) runtime.Value {
-		if nestedArrayType, ok := elementType.(*types.ArrayType); ok {
-			return e.createArrayZeroValue(nestedArrayType, ctx)
-		}
-		if recordType, ok := elementType.(*types.RecordType); ok {
-			return e.createRecordZeroValue(recordType, ctx)
+		// An indexed write must find the storage of a container element here.
+		// A zero created by a later read would be thrown away.
+		switch types.GetUnderlyingType(elementType).TypeKind() {
+		case "ARRAY", "ASSOCIATIVE_ARRAY", "RECORD", "INTERFACE", "VARIANT":
+			return e.getZeroValueForType(elementType, ctx)
 		}
 		// For basic types, return nil - runtime will use zero values
 		return nil
 	}
 	return runtime.NewArrayValue(arrayType, initializer)
-}
-
-// createRecordZeroValue creates a properly initialized record value.
-func (e *Evaluator) createRecordZeroValue(recordType *types.RecordType, ctx *ExecutionContext) Value {
-	metadata := e.typeSystem.LookupRecordMetadata(recordType.Name)
-
-	// Create field initializer for nested types
-	initializer := func(fieldName string, fieldType types.Type) runtime.Value {
-		return e.getZeroValueForType(fieldType, ctx)
-	}
-
-	return runtime.NewRecordValueWithInitializer(recordType, metadata, initializer)
 }
