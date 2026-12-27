@@ -807,6 +807,7 @@ func (e *Evaluator) executeHelperPropertyRead(
 			propInfo.Name, propInfo.ReadSpec)
 
 	case types.PropAccessExpression:
+		defer enterDeclarationEnv(helper.DeclarationEnv, ctx)()
 		return e.executeHelperPropertyExpressionRead(propInfo, selfValue, node, ctx)
 
 	case types.PropAccessBuiltin:
@@ -968,6 +969,7 @@ func (e *Evaluator) executeHelperPropertyWrite(
 	ctx *ExecutionContext,
 ) Value {
 	if propInfo.WriteKind == types.PropAccessExpression {
+		defer enterDeclarationEnv(helper.DeclarationEnv, ctx)()
 		return e.executeHelperPropertyExpressionWrite(propInfo, selfValue, value, node, ctx)
 	}
 	if propInfo.WriteKind == types.PropAccessNone || propInfo.WriteSpec == "" {

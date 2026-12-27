@@ -78,10 +78,15 @@ func (b *body) unitDeclarations(unit *ast.UnitDeclaration) {
 			}
 			statements = append(statements, stmt)
 		}
-		b.statements(statements)
 		// Sectionless units carry their public declarations in a synthetic
 		// implementation block. Explicit implementations are private.
-		if section.Token.Type != token.IMPLEMENTATION {
+		public := section.Token.Type != token.IMPLEMENTATION
+		if public {
+			// Initializers may read exports declared earlier in this section.
+			b.exports[key] = b.vars
+		}
+		b.statements(statements)
+		if public {
 			b.exports[key] = maps.Clone(b.vars)
 		}
 		// Deferred bodies can refer to storage declared later in this

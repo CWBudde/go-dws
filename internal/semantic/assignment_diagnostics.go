@@ -204,17 +204,16 @@ func (a *Analyzer) isReadOnlyArrayIndexTarget(target *ast.IndexExpression, baseT
 		root = idx.Left
 	}
 
-	rootIdent, ok := root.(*ast.Identifier)
-	if !ok {
-		return false
+	switch root := root.(type) {
+	case *ast.Identifier:
+		sym, ok := a.symbols.Resolve(root.Value)
+		return ok && (sym.ReadOnly || sym.IsConst)
+	case *ast.MemberAccessExpression:
+		// Unit.Table[0] names the exported constant itself.
+		sym := a.unitMember(root)
+		return sym != nil && (sym.ReadOnly || sym.IsConst)
 	}
-
-	sym, ok := a.symbols.Resolve(rootIdent.Value)
-	if !ok {
-		return false
-	}
-
-	return sym.ReadOnly || sym.IsConst
+	return false
 }
 
 // castAssignmentPos preserves the AS diagnostic anchor through grouping.

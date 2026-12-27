@@ -2622,6 +2622,13 @@ finalization. `storage/unit` prints 15, 99, 42 and 16 on two consecutive runs
 through the public API, CLI, IR and generated JavaScript. The CLI and Go
 fixture runners report the same failures as before.
 
+Interface declarations that run later follow the same rule. Class, record and
+helper accessor expressions, field initializers and default arguments read and
+write their own unit's names when an importer reuses them. `Swap` accepts a
+qualified variable. An element of a qualified constant array and a qualified
+constant set can no longer be changed. Accessor expressions of an indexed
+interface property still resolve names in the caller's scope.
+
 ## 2026-12-25 — JavaScript emitter and unit initialization (PLAN 2.1)
 
 The first Node regression lacked an emitter. Lowering rejected `uses`
