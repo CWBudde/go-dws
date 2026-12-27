@@ -54,7 +54,7 @@ func (e *Evaluator) valueToJSONValue(val Value, node ast.Node, ctx *ExecutionCon
 	case *runtime.ObjectInstance:
 		return e.objectToJSON(v, node, ctx)
 	case *runtime.SetValue:
-		return jsonTextFromValue(setToJSON(v))
+		return jsonTextFromValue(e.setToJSON(v, ctx))
 	default:
 		// Primitives, JSON passthrough, and nil are handled by the
 		// context-free converter.
@@ -191,7 +191,7 @@ func (e *Evaluator) classLevelJSONMembers(obj *runtime.ObjectInstance, cur runti
 // enum name becomes a JSON string (qualified as "TEnum.member" for a scoped
 // `enum`/`flags` type, bare for a plain `(...)` enum), and an ordinal with no
 // name becomes a JSON number.
-func setToJSON(s *runtime.SetValue) *jsonvalue.Value {
+func (e *Evaluator) setToJSON(s *runtime.SetValue, ctx *ExecutionContext) *jsonvalue.Value {
 	arr := jsonvalue.NewArray()
 	if s == nil || s.SetType == nil {
 		return arr
@@ -199,14 +199,19 @@ func setToJSON(s *runtime.SetValue) *jsonvalue.Value {
 	// Resolve through any type alias so `set of <alias-to-enum>` still emits
 	// enum member names rather than falling back to numeric ordinals.
 	enumType, _ := types.GetUnderlyingType(s.SetType.ElementType).(*types.EnumType)
-	for _, ordinal := range s.Ordinals() {
+	ordinals, err := s.Ordinals()
+	if err != nil {
+		e.builtinContext(ctx).RaiseException("Exception", err.Error(), nil)
+		return arr
+	}
+	for _, ordinal := range ordinals {
 		var name string
 		if enumType != nil {
-			name = enumType.GetEnumName(ordinal)
+			name = enumType.GetEnumName(int(ordinal))
 		}
 		switch {
 		case name == "":
-			arr.ArrayAppend(jsonvalue.NewInt64(int64(ordinal)))
+			arr.ArrayAppend(jsonvalue.NewInt64(ordinal))
 		case enumType.Scoped:
 			arr.ArrayAppend(jsonvalue.NewString(enumType.Name + "." + name))
 		default:

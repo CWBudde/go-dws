@@ -3,10 +3,28 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestFixtureArgs_ExpirationClock(t *testing.T) {
+	for _, tc := range []struct {
+		category, name string
+		want           bool
+	}{
+		{"FunctionsGlobalVars", "inc_expire.pas", true},
+		{"FunctionsGlobalVars", "basic.pas", false},
+		{"SimpleScripts", "inc_expire.pas", false},
+		{"FailureScripts", "inc_expire.pas", false},
+	} {
+		args := fixtureArgs(tc.category, filepath.Join(fixturesBase, tc.category, tc.name))
+		if slices.Contains(args, "--test-clock") != tc.want || tc.want && !slices.Contains(args, "--test-envelope") {
+			t.Errorf("%s/%s: expected clock %t, got %v", tc.category, tc.name, tc.want, args)
+		}
+	}
+}
 
 func TestHintsLevelFor(t *testing.T) {
 	// Only upstream's UScriptTests raises the compiler to pedantic hints.
