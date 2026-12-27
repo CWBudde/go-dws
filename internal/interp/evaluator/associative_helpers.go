@@ -39,10 +39,7 @@ func (e *Evaluator) evalAssociativeArrayMethod(
 		if len(args) != 0 {
 			return e.newError(node, "Clear expects no arguments, got %d", len(args)), true
 		}
-		keys, values := assoc.TakeEntries()
-		for i, v := range values {
-			e.releaseAssociativeEntry(keys[i], v)
-		}
+		assoc.Clear()
 		return &runtime.NilValue{}, true
 	case "delete":
 		if len(args) != 1 {
@@ -52,11 +49,7 @@ func (e *Evaluator) evalAssociativeArrayMethod(
 		if errVal != nil {
 			return errVal, true
 		}
-		storedKey, storedValue, removed := assoc.DeleteEntry(key)
-		if removed {
-			e.releaseAssociativeEntry(storedKey, storedValue)
-		}
-		return &runtime.BooleanValue{Value: removed}, true
+		return &runtime.BooleanValue{Value: assoc.Delete(key)}, true
 	}
 	return nil, false
 }
@@ -117,36 +110,6 @@ func (e *Evaluator) storeAssociativeEntry(
 	if isError(value) || (ctx != nil && ctx.Exception() != nil) {
 		return value
 	}
-	e.retainValueForBinding(value, ctx)
-	prev, replaced := assoc.Set(key, value)
-	if replaced {
-		// The key slot already holds a retained copy of the key; only the
-		// displaced value loses a reference.
-		e.releaseValueForBinding(prev)
-		return value
-	}
-	e.retainValueForBinding(key, ctx)
+	assoc.Set(key, value)
 	return value
-}
-
-// releaseAssociativeEntry drops the map's references to one removed entry.
-// The value is released before the key, matching DWScript's destructor order
-// for Delete and Clear.
-func (e *Evaluator) releaseAssociativeEntry(key, value Value) {
-	e.releaseValueForBinding(value)
-	e.releaseValueForBinding(key)
-}
-
-// releaseAssociativeContents empties an associative array and drops the map's
-// references to every entry. Keys are released before values, matching
-// DWScript's destructor order when the owning binding dies (as opposed to the
-// value-first order of an explicit Delete/Clear).
-func (e *Evaluator) releaseAssociativeContents(assoc *runtime.AssociativeArrayValue) {
-	keys, values := assoc.TakeEntries()
-	for _, k := range keys {
-		e.releaseValueForBinding(k)
-	}
-	for _, v := range values {
-		e.releaseValueForBinding(v)
-	}
 }

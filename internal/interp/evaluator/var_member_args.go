@@ -23,6 +23,29 @@ func (e *Evaluator) prepareCapturedMemberArgument(member *ast.MemberAccessExpres
 		}
 		receiver = value
 	}
+	ctx.HoldTemporary(receiver)
+	switch owner := receiver.(type) {
+	case *runtime.RecordValue:
+		name := member.Member.Value
+		if _, ok := owner.GetRecordField(name); ok {
+			return runtime.NewStorageReference(member.String(), func() (Value, error) {
+				value, _ := owner.GetRecordField(name)
+				return value, nil
+			}, func(value Value) error {
+				owner.SetRecordField(name, cloneIfCopyable(value))
+				return nil
+			}), nil
+		}
+	case ClassMetaValue:
+		if fields, key := classVarSlot(owner.GetClassInfo(), member.Member.Value); fields != nil {
+			return e.staticFieldReference(fields, key), nil
+		}
+	case *runtime.RecordTypeValue:
+		key := ident.Normalize(member.Member.Value)
+		if _, ok := owner.ClassVars[key]; ok {
+			return e.staticFieldReference(owner.ClassVars, key), nil
+		}
+	}
 	current, assign, err := e.evaluateResolvedMemberTarget(member, receiver, ctx, false)
 	if err != nil {
 		return nil, fmt.Errorf("var parameter requires a variable, got %T", member)
@@ -42,7 +65,7 @@ func (e *Evaluator) prepareCapturedMemberArgument(member *ast.MemberAccessExpres
 			}
 			return &runtime.NilValue{}, nil
 		}
-		return runtime.NewReferenceValue(member.String(), getter, func(value runtime.Value) error {
+		return runtime.NewStorageReference(member.String(), getter, func(value runtime.Value) error {
 			return assign(value)
 		}), nil
 	}

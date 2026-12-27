@@ -268,7 +268,7 @@ func (e *Evaluator) ResolveOverloadFast(
 			if ctx.Exception() != nil {
 				return nil, fmt.Errorf("argument evaluation raised an exception")
 			}
-			argValues[idx] = val
+			argValues[idx] = captureArgument(val, idx, len(argValues), fn.Parameters, ctx)
 		}
 	}
 
@@ -310,7 +310,7 @@ func (e *Evaluator) ResolveOverloadMultiple(funcName string, overloads []*ast.Fu
 		if err != nil {
 			return nil, nil, err
 		}
-		argValues[idx], argTypes[idx], capturedArrays[idx] = argument.value, argument.typ, argument.captured
+		argValues[idx], argTypes[idx], capturedArrays[idx] = captureArgument(argument.value, idx, len(argValues), nil, ctx), argument.typ, argument.captured
 		// A writable slot keeps its declared type even when its current
 		// value is nil or a subclass. Value parameters still discriminate
 		// dynamically, so both types are needed to rank the candidates.

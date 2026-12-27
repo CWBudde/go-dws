@@ -134,6 +134,7 @@ func (e *Evaluator) readMemberIndexedProperty(obj Value, member *ast.MemberAcces
 			return e.recordMetaPropertyRead(record, prop, values, node, ctx), true
 		}
 	}
+	ctx.HoldTemporary(obj)
 	if instance, ok := obj.(InterfaceInstanceValue); ok {
 		underlying, value, handled := e.readInterfaceMemberIndex(instance, member.Member.Value, indices, node, ctx)
 		if handled {
@@ -275,6 +276,7 @@ func (e *Evaluator) indexResolvedValue(leftVal Value, node *ast.IndexExpression,
 		if accessor, ok := leftVal.(PropertyAccessor); ok {
 			if prop := accessor.GetDefaultProperty(); prop != nil && prop.IsIndexed {
 				if info, valid := unwrapPropertyInfo(prop.Impl); valid {
+					ctx.HoldTemporary(leftVal)
 					indices, err := e.preparePropertyIndices(info, []ast.Expression{node.Index}, node, ctx)
 					if err != nil {
 						return err
@@ -285,8 +287,7 @@ func (e *Evaluator) indexResolvedValue(leftVal Value, node *ast.IndexExpression,
 		}
 	}
 
-	// Evaluate the index for this level only
-	indexVal := e.Eval(node.Index, ctx)
+	indexVal := e.evalIndexOperand(leftVal, node.Index, ctx)
 	if isError(indexVal) {
 		return indexVal
 	}
@@ -295,6 +296,14 @@ func (e *Evaluator) indexResolvedValue(leftVal Value, node *ast.IndexExpression,
 	}
 
 	return e.readResolvedIndex(leftVal, indexVal, node, ctx)
+}
+
+// evalIndexOperand keeps the selected storage alive if the index or a later
+// argument rebinds its source. Hold the receiver itself so in-place mutations
+// to arrays and default-property receivers remain visible.
+func (e *Evaluator) evalIndexOperand(container Value, expr ast.Expression, ctx *ExecutionContext) Value {
+	ctx.HoldTemporary(unwrapVariant(container))
+	return e.Eval(expr, ctx)
 }
 
 // readResolvedIndex reads from an already captured container and index.
@@ -540,7 +549,7 @@ func (e *Evaluator) VisitRecordLiteralExpression(node *ast.RecordLiteralExpressi
 		}
 
 		// Store the field value (case-insensitive)
-		fieldValues[fieldName] = fieldValue
+		fieldValues[fieldName] = captureOperand(fieldValue, true, ctx)
 	}
 
 	// Create field initializer callback for runtime constructor

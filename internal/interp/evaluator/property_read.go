@@ -647,6 +647,7 @@ func (e *Evaluator) evalBoundPropertyRead(expr ast.Expression, ctx *ExecutionCon
 	}
 	var indices []Value
 	if binding.Property.IsIndexed {
+		ctx.HoldTemporary(receiver)
 		var err Value
 		indices, err = e.preparePropertyIndices(binding.Property, binding.Indices, binding.Read, ctx)
 		if err != nil || ctx.Exception() != nil {

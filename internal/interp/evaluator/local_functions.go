@@ -147,7 +147,7 @@ func (e *Evaluator) maybeCallBuiltinOverload(funcName string, overloads []*ast.F
 		if isError(val) {
 			return val, true
 		}
-		args[i] = val
+		args[i] = captureArgument(val, i, len(args), nil, ctx)
 		argTypes[i] = e.runtimeValueType(val)
 	}
 

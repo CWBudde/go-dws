@@ -36,7 +36,7 @@ func (e *Evaluator) preparePropertyIndices(prop *types.PropertyInfo, expressions
 			}
 			args[i] = ref
 		} else {
-			args[i] = e.Eval(expr, ctx)
+			args[i] = captureArgument(e.Eval(expr, ctx), i, len(args), nil, ctx)
 		}
 		if isError(args[i]) {
 			return nil, args[i]

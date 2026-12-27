@@ -62,7 +62,3 @@ func (i *Interpreter) sourceCode() string {
 func (i *Interpreter) sourceFile() string {
 	return i.engineState.SourceFile
 }
-
-func (i *Interpreter) refCountManager() runtime.RefCountManager {
-	return i.engineState.RefCountManager
-}

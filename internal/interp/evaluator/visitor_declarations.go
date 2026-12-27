@@ -407,6 +407,7 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 		if isError(constVal) {
 			return constVal
 		}
+		constVal = e.retainValueForBinding(constVal, ctx)
 		classConstValues[constDecl.Name.Value] = constVal
 		classInfo.AddConstantValue(constDecl, constVal)
 	}
@@ -500,7 +501,11 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 				varValue = e.GetDefaultValue(fieldType, ctx)
 			}
 
-			classInfo.AddClassVarValue(fieldName, varValue)
+			if _, ok := types.GetUnderlyingType(fieldType).(*types.InterfaceType); ok {
+				varValue, _ = e.TryImplicitConversion(varValue, fieldType, ctx)
+			}
+			classInfo.AddClassVarValue(fieldName, runtime.CopyValue(varValue))
+			ctx.OwnStaticField(classInfo.GetClassVarsMap(), fieldName)
 			continue
 		}
 
@@ -1151,6 +1156,7 @@ func (e *Evaluator) VisitRecordDecl(node *ast.RecordDecl, ctx *ExecutionContext)
 			return constValue
 		}
 		// Define in temp env so subsequent constants/class vars can see it
+		constValue = e.retainValueForBinding(constValue, ctx)
 		tempEnv.Define(constName, constValue)
 		constants[ident.Normalize(constName)] = constValue
 	}
@@ -1160,25 +1166,30 @@ func (e *Evaluator) VisitRecordDecl(node *ast.RecordDecl, ctx *ExecutionContext)
 	for _, classVar := range node.ClassVars {
 		varName := classVar.Name.Value
 		var varValue Value
+		var varType types.Type
+		if classVar.Type != nil {
+			var err error
+			varType, err = e.ResolveTypeFromAnnotation(classVar.Type, ctx)
+			if err != nil || varType == nil {
+				return e.newError(node, "unknown type for class variable '%s' in record '%s'", varName, recordName)
+			}
+		}
 
 		if classVar.InitValue != nil {
 			varValue = e.Eval(classVar.InitValue, ctx)
 			if isError(varValue) {
 				return varValue
 			}
-		} else {
-			var varType types.Type
-			if classVar.Type != nil {
-				var err error
-				varType, err = e.ResolveTypeFromAnnotation(classVar.Type, ctx)
-				if err != nil || varType == nil {
-					return e.newError(node, "unknown type for class variable '%s' in record '%s'", varName, recordName)
-				}
+			if _, ok := types.GetUnderlyingType(varType).(*types.InterfaceType); ok {
+				varValue, _ = e.TryImplicitConversion(varValue, varType, ctx)
 			}
+		} else {
 			varValue = e.GetDefaultValue(varType, ctx)
 		}
 
-		classVars[ident.Normalize(varName)] = varValue
+		key := ident.Normalize(varName)
+		classVars[key] = runtime.CopyValue(varValue)
+		ctx.OwnStaticField(classVars, key)
 	}
 
 	// Process properties
@@ -1423,7 +1434,12 @@ func (e *Evaluator) VisitHelperDecl(node *ast.HelperDecl, ctx *ExecutionContext)
 			initialValue = e.GetDefaultValue(varType, ctx)
 		}
 
-		helperInfo.ClassVars[ident.Normalize(classVar.Name.Value)] = initialValue
+		if _, ok := types.GetUnderlyingType(varType).(*types.InterfaceType); ok {
+			initialValue, _ = e.TryImplicitConversion(initialValue, varType, ctx)
+		}
+		key := ident.Normalize(classVar.Name.Value)
+		helperInfo.ClassVars[key] = runtime.CopyValue(initialValue)
+		ctx.OwnStaticField(helperInfo.ClassVars, key)
 	}
 
 	// Evaluate class constants
@@ -1446,7 +1462,7 @@ func (e *Evaluator) VisitHelperDecl(node *ast.HelperDecl, ctx *ExecutionContext)
 		if isError(constValue) {
 			return constValue
 		}
-		helperInfo.ClassConsts[ident.Normalize(classConst.Name.Value)] = constValue
+		helperInfo.ClassConsts[ident.Normalize(classConst.Name.Value)] = e.retainValueForBinding(constValue, ctx)
 	}
 
 	// Resolve defaults against the declaring helper's constants, including

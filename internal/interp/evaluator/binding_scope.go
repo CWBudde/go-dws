@@ -47,3 +47,17 @@ func (s *bindingScope) cleanup(e *Evaluator, env *runtime.Environment) {
 		e.releaseValueForBinding(value)
 	}
 }
+
+// Routine scopes release the Result slot during cleanup. Retain the
+// returned reference for the caller first.
+func (e *Evaluator) scopedResult(value Value, caller *ExecutionContext) Value {
+	e.retainValueForBinding(value, caller)
+	adoptCallResult(caller, value)
+	return value
+}
+
+func adoptCallResult(caller *ExecutionContext, value Value) {
+	if runtime.HasManagedStorage(value) {
+		caller.AdoptTemporary(value)
+	}
+}

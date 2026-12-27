@@ -241,7 +241,7 @@ func (e *Evaluator) executeClassPropertyMethod(
 
 	if method.ReturnType != nil {
 		returnValue := e.extractReturnValue(method.Name.Value, ctx)
-		return e.retainValueForBinding(returnValue, ctx)
+		return e.scopedResult(returnValue, ctx)
 	}
 
 	if len(args) > 0 {
@@ -257,26 +257,33 @@ func bindClassVarsForProperty(classInfo runtime.IClassInfo, ctx *ExecutionContex
 }
 
 func (e *Evaluator) setClassVarValue(classInfo runtime.IClassInfo, name string, value Value) bool {
+	fields, key := classVarSlot(classInfo, name)
+	if fields == nil {
+		return false
+	}
+	e.storeStaticField(fields, key, value)
+	return true
+}
+
+func classVarSlot(classInfo runtime.IClassInfo, name string) (map[string]Value, string) {
+	if classInfo == nil {
+		return nil, ""
+	}
 	_, owner := classInfo.LookupClassVar(name)
 	if owner == nil {
-		return false
+		return nil, ""
 	}
 
 	classVars := owner.GetClassVarsMap()
-	if classVars == nil {
-		return false
-	}
 	if _, exists := classVars[name]; exists {
-		classVars[name] = value
-		return true
+		return classVars, name
 	}
 	for existingName := range classVars {
 		if ident.Equal(existingName, name) {
-			classVars[existingName] = value
-			return true
+			return classVars, existingName
 		}
 	}
-	return false
+	return nil, ""
 }
 
 func (e *Evaluator) newResultAlias(env *runtime.Environment) Value {

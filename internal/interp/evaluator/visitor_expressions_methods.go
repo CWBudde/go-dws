@@ -75,6 +75,9 @@ func (e *Evaluator) VisitMethodCallExpression(node *ast.MethodCallExpression, ct
 	if ctx.Exception() != nil {
 		return e.nilValue()
 	}
+	if len(node.Arguments) > 0 {
+		ctx.HoldTemporary(obj)
+	}
 	if selected, bound := e.selectedHelperCall(node.Method); bound {
 		obj = e.normalizeMemberReceiver(obj, node.Object, node, ctx)
 		if isError(obj) || ctx.Exception() != nil {
@@ -90,26 +93,18 @@ func (e *Evaluator) VisitMethodCallExpression(node *ast.MethodCallExpression, ct
 
 	// Method call on a JSON value receiver: v.TypeName(), v.Add(x), ...
 	if isJSONBoxed(obj) {
-		args := make([]Value, len(node.Arguments))
-		for i, arg := range node.Arguments {
-			val := e.Eval(arg, ctx)
-			if isError(val) {
-				return val
-			}
-			args[i] = val
+		args, failure := e.evalValueArguments(node.Arguments, ctx)
+		if failure != nil {
+			return failure
 		}
 		return e.evalJSONMethodCall(obj, methodName, args, node, ctx)
 	}
 
 	// Associative array built-in methods (Keys/Length/Count/Clear/Delete).
 	if assoc, ok := obj.(*runtime.AssociativeArrayValue); ok {
-		args := make([]Value, len(node.Arguments))
-		for i, arg := range node.Arguments {
-			val := e.Eval(arg, ctx)
-			if isError(val) {
-				return val
-			}
-			args[i] = val
+		args, failure := e.evalValueArguments(node.Arguments, ctx)
+		if failure != nil {
+			return failure
 		}
 		if result, handled := e.evalAssociativeArrayMethod(assoc, methodName, args, node, ctx); handled {
 			return result
@@ -138,13 +133,9 @@ func (e *Evaluator) VisitMethodCallExpression(node *ast.MethodCallExpression, ct
 		// arguments instead of the first registered one.
 		if rec, ok := obj.(*runtime.RecordValue); ok {
 			if overloads := rec.GetRecordMethodOverloads(methodName); len(overloads) > 1 {
-				argVals := make([]Value, len(node.Arguments))
-				for i, arg := range node.Arguments {
-					val := e.Eval(arg, ctx)
-					if isError(val) {
-						return val
-					}
-					argVals[i] = val
+				argVals, failure := e.evalValueArguments(node.Arguments, ctx)
+				if failure != nil {
+					return failure
 				}
 				if selected, err := e.selectOverload(rec.GetRecordTypeName(), methodName, overloads, argVals, ctx); err == nil {
 					return e.callRecordMethod(recordVal, selected, argVals, node, ctx)
@@ -182,39 +173,27 @@ func (e *Evaluator) VisitMethodCallExpression(node *ast.MethodCallExpression, ct
 		return e.DispatchMethodCall(obj, methodName, args, node, ctx)
 	}
 
-	// Evaluate all arguments
-	args := make([]Value, len(node.Arguments))
-	for i, arg := range node.Arguments {
-		val := e.Eval(arg, ctx)
-		if isError(val) {
-			return val
-		}
-		args[i] = val
-	}
-
-	// A field/class-var/readable-property of function-pointer type is directly
-	// callable: o.FEvent(1). The analyzer annotates node.Method with the pointer
-	// type when it resolved to such a member (never for a real method), so read
-	// the stored pointer and dispatch it instead of looking up a method.
+	// Resolve a stored callback before an argument can overwrite it. Use
+	// the already evaluated receiver for fields, properties and records.
 	if e.methodNameIsCallableMember(node.Method, ctx) {
-		// The receiver was already evaluated into obj above; read the proc-typed
-		// member from it directly so a side-effecting receiver
-		// (NextObj().FEvent(1)) is not evaluated twice — which would also risk
-		// reading the pointer from a different object than the one dispatched.
 		memberVal, ok := e.readCallableMemberValue(obj, node, ctx)
 		if !ok {
-			// Non-object receiver (e.g. a record proc-typed field): fall back to
-			// the member-access path.
-			memberVal = e.Eval(&ast.MemberAccessExpression{
-				BaseNode: ast.BaseNode{Token: node.Token},
-				Object:   node.Object,
-				Member:   node.Method,
-			}, ctx)
+			memberVal = e.readResolvedMember(&ast.MemberAccessExpression{BaseNode: node.BaseNode, Object: node.Object, Member: node.Method}, obj, ctx)
 		}
-		if isError(memberVal) {
+		if isError(memberVal) || ctx.Exception() != nil {
 			return memberVal
 		}
-		return e.executeFunctionPointerDirect(memberVal, args, node, ctx)
+		return e.callStoredPointer(memberVal, node.Arguments, node, ctx)
+	}
+	if instance, ok := obj.(ObjectValue); ok && instance.GetMethodDecl(methodName) == nil {
+		if field := instance.GetField(methodName); isCallablePointerValue(field) {
+			return e.callStoredPointer(field, node.Arguments, node, ctx)
+		}
+	}
+
+	args, failure := e.evalValueArguments(node.Arguments, ctx)
+	if failure != nil {
+		return failure
 	}
 
 	// This provides unified error handling and consistent routing for all value types.
@@ -393,34 +372,29 @@ func (e *Evaluator) VisitInheritedExpression(node *ast.InheritedExpression, ctx 
 				return result
 			}
 		}
+	} else if method, frame := ctx.Env().MethodFrame(); method != nil {
+		methodName = method.Name
+		if method.IsOverride && !method.IsConstructor && !method.IsDestructor {
+			return e.evalBareInherited(self, method, frame, node, ctx)
+		}
 	} else {
-		// Bare inherited: get current method name from environment
+		// Helpers and property accessors supply a name without a method frame.
 		currentMethodVal, exists := ctx.Env().Get("__CurrentMethod__")
 		if !exists {
 			return e.newError(node, "bare 'inherited' requires method context")
 		}
 
-		// Extract method name string - check for runtime.StringValue
-		// Note: internal/interp.StringValue is a type alias for runtime.StringValue,
-		// so this check handles both cases.
 		if strVal, ok := currentMethodVal.(*runtime.StringValue); ok {
 			methodName = strVal.Value
 		} else {
 			return e.newError(node, "invalid method context")
 		}
-		if binding, bound := e.overloadBinding(node); bound && binding.Method != nil && !binding.Method.IsConstructor {
-			return e.evalBareInherited(self, methodName, node, ctx)
-		}
 	}
 
 	// Evaluate all arguments
-	args := make([]Value, len(node.Arguments))
-	for i, arg := range node.Arguments {
-		val := e.Eval(arg, ctx)
-		if isError(val) {
-			return val
-		}
-		args[i] = val
+	args, failure := e.evalValueArguments(node.Arguments, ctx)
+	if failure != nil {
+		return failure
 	}
 
 	return e.executeInheritedCallDirect(self, methodName, args, node, ctx)

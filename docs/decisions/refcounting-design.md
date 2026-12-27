@@ -6,6 +6,41 @@
 
 ---
 
+## Current evaluator contract (PLAN 5.13)
+
+The original proposal below predates the evaluator migration. The current
+implementation uses [runtime storage ownership](../../internal/interp/runtime/aggregate_ownership.go)
+and [statement temporaries](../../internal/interp/runtime/temporaries.go).
+
+- Creating an interface view borrows the implementing object. A binding
+  retains its own reference. A writable alias points to the original slot.
+- Retain the incoming reference before displacing the old one. A destructor
+  may read or replace the same slot. A variable assignment takes precedence
+  over a write made by the old value's destructor, as required by
+  `clear_ref_in_constructor assignment`. Container setters publish the
+  replacement before releasing the old value.
+- A routine transfers its result to the statement that requested it.
+  Nested evaluations share a stack and release only their own suffix.
+  If a later expression can overwrite earlier storage, the evaluator
+  preserves a by-value operand or the receiver of a writable alias.
+- The [program cleanup pass](../../internal/interp/runtime/program_bindings.go)
+  detaches each slot before running its destructor. After linear releases,
+  the [cycle check](../../internal/interp/runtime/object_cycles.go) subtracts
+  edges inside the graph from the ownership counts. It traces external
+  roots, including host-held objects, without modifying the live counts.
+  Normal acyclic objects leave the registry during ordinary destruction.
+- Last-release cleanup, explicit destruction and a call through a bound
+  destructor use the same evaluator method scope. An inherited destructor
+  runs before the outermost call releases the fields. A pending loop or
+  routine exit belongs to the caller.
+- A detached aggregate keeps its declared shape for later destructors.
+  Finalization visits unreachable owners before their children. Finishing
+  a chain of existing cycles does not consume recursion depth. Repeated
+  refills from user code do.
+
+See the [interface guide](../guide/interfaces-guide.md#interface-variables-and-lifetime)
+for observable lifetime rules.
+
 ## Executive Summary
 
 This document designs a reference counting architecture that:
