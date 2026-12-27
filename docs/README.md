@@ -18,6 +18,7 @@ Status figures are generated, never hand-edited:
 
 - `testdata/fixtures/TEST_STATUS.md` — per-category pass/fail from the Go harness (`just fixture-update`).
 - `testdata/fixtures/baselines.json` — the per-category floor CI enforces.
+- [Fixture inventories](../testdata/fixtures/README.md#checking-interpreter-regressions) — CI checks recorded passes and source filenames as well as counts.
 - `just fixture-report` — end-to-end CLI numbers (`cmd/fixture-report`; rebuilds `bin/dwscript`, refuses a stale one).
 
 ## Guide (language features)
@@ -77,8 +78,8 @@ Status figures are generated, never hand-edited:
 | [`decisions/visitor-pattern.md`](decisions/visitor-pattern.md) | Generated type-safe AST visitor over reflection |
 | [`decisions/compiler-backends.md`](decisions/compiler-backends.md) | Compiler backends (JS, WebAssembly, LLVM): one SSA IR from the analyzed AST, structuring for JS/WASM, per-backend decisions |
 | [`decisions/bytecode-vm.md`](decisions/bytecode-vm.md) | Bytecode VM status: experimental, parked, no verified speedup |
-| [`decisions/formatter-style-guide.md`](decisions/formatter-style-guide.md) | Canonical formatting rules for the (parked) formatter |
-| [`decisions/formatter-ast-audit.md`](decisions/formatter-ast-audit.md) | AST position/trivia gaps the (parked) formatter must close |
+| [`decisions/formatter-style-guide.md`](decisions/formatter-style-guide.md) | Historical style proposal for the formatter |
+| [`decisions/formatter-ast-audit.md`](decisions/formatter-ast-audit.md) | Historical AST audit. See [formatter checks](guide/error-messages.md#formatter-refusals) for current behavior |
 
 ## WASM
 

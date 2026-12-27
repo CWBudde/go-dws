@@ -211,51 +211,49 @@ func (e *Evaluator) resolveArrayTypeNode(arrayNode *ast.ArrayTypeNode, ctx *Exec
 			return nil
 		}
 
-		low, high, ok := types.OrdinalBounds(indexType)
-		if !ok {
+		lo, hi, bounded, err := types.NativeOrdinalArrayBounds(indexType)
+		if !bounded || err != nil {
 			return nil
 		}
-
-		return types.NewStaticArrayTypeWithIndexType(elementType, indexType, low, high)
+		return types.NewStaticArrayTypeWithIndexType(elementType, indexType, lo, hi)
 	}
 
-	// Static array - evaluate constant bound expressions.
-	lowBoundValue, ok := e.resolveStaticArrayBound(arrayNode.LowBound, ctx)
+	// Explicit ranges retain the source enum until its span has been checked.
+	if arrayNode.LowBound == nil || arrayNode.HighBound == nil {
+		return nil
+	}
+	start := e.Eval(arrayNode.LowBound, ctx)
+	low, ok := integerOrEnumOrdinal(start)
 	if !ok {
 		return nil
 	}
-	highBoundValue, ok := e.resolveStaticArrayBound(arrayNode.HighBound, ctx)
+	end := e.Eval(arrayNode.HighBound, ctx)
+	high, ok := integerOrEnumOrdinal(end)
 	if !ok {
 		return nil
 	}
-
-	return types.NewStaticArrayType(elementType, lowBoundValue, highBoundValue)
-}
-
-func (e *Evaluator) resolveStaticArrayBound(expr ast.Expression, ctx *ExecutionContext) (int, bool) {
-	if expr == nil {
-		return 0, false
+	var indexType types.Type = types.INTEGER
+	first, firstEnum := start.(*runtime.EnumValue)
+	last, lastEnum := end.(*runtime.EnumValue)
+	if firstEnum != lastEnum || firstEnum && !runtime.SameEnumeration(first, last) {
+		return nil
 	}
-
-	// Fast paths for simple literal bounds.
-	if intLit, ok := expr.(*ast.IntegerLiteral); ok {
-		return int(intLit.Value), true
-	}
-	if unary, ok := expr.(*ast.UnaryExpression); ok && unary.Operator == "-" {
-		if intLit, ok := unary.Right.(*ast.IntegerLiteral); ok {
-			return -int(intLit.Value), true
+	if firstEnum {
+		indexType = first.EnumType
+		if first.EnumType == nil {
+			var err error
+			indexType, err = e.lookupEnumType(first.TypeName)
+			if err != nil {
+				return nil
+			}
 		}
 	}
-
-	value := e.Eval(expr, ctx)
-	if isError(value) {
-		return 0, false
+	lo, hi, err := types.NativeArrayBounds(indexType, low, high)
+	if err != nil {
+		return nil
 	}
-
-	intVal, ok := value.(*runtime.IntegerValue)
-	if !ok {
-		return 0, false
+	if firstEnum {
+		return types.NewStaticArrayTypeWithIndexType(elementType, indexType, lo, hi)
 	}
-
-	return int(intVal.Value), true
+	return types.NewStaticArrayType(elementType, lo, hi)
 }

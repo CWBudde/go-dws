@@ -124,7 +124,7 @@ func (b *body) direct(site ast.Expression, d *ast.FunctionDecl, args []ast.Expre
 		if i < len(args) {
 			arg = args[i]
 		} else {
-			arg = param.DefaultValue
+			arg = b.defaultArgument(d, i)
 			if !literalDefault(arg) {
 				return b.unsupported(site, "non-literal default argument")
 			}
@@ -193,13 +193,27 @@ func (b *body) builtin(site ast.Expression, name string, args []ast.Expression) 
 }
 
 func (b *body) ordinalBound(site ast.Expression, name string, args []ast.Expression) *ir.Value {
-	if len(args) == 1 {
-		if id, ok := args[0].(*ast.Identifier); ok && ident.Equal(id.Value, "Integer") {
-			if name == "high" {
-				return b.emit.Const(ir.Int, int64(math.MaxInt64))
-			}
-			return b.emit.Const(ir.Int, int64(math.MinInt64))
+	if len(args) != 1 {
+		return b.unsupported(site, "ordinal bound")
+	}
+	// Integer bounds are static, even for an expression with side effects.
+	// A value named Integer may instead have a completely different type.
+	switch types.GetUnderlyingType(b.info.GetResolvedType(args[0])) {
+	case types.INTEGER:
+		if name == "high" {
+			return b.emit.Const(ir.Int, int64(math.MaxInt64))
 		}
+		return b.emit.Const(ir.Int, int64(math.MinInt64))
+	case types.STRING:
+		// Evaluate once even for Low, which is always one.
+		x := b.expr(args[0])
+		if x.Type != ir.String {
+			return b.unsupported(site, "string bound")
+		}
+		if name == "low" {
+			return b.emit.Const(ir.Int, int64(1))
+		}
+		return b.emit.Emit(ir.OpLen, ir.Int, x)
 	}
 	return b.unsupported(site, "ordinal bound")
 }

@@ -31,3 +31,11 @@ jobs:
           for suite in Algorithms BuildScripts FunctionsMath FunctionsString OverloadsPass SimpleScripts; do
             bin/backend-report --target ir --category "$suite" --check
           done
+
+      - name: Set up Node.js for generated programs
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Check JavaScript execution and diagnostic floors
+        run: bin/backend-report --target js --corpus --check

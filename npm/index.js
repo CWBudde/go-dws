@@ -1,3 +1,9 @@
-export { createDWScript, ensureRuntimeReady, getDWScriptClass, isRuntimeInitialized, resetRuntimeForTesting, version } from './loader.js';
-
-export default createDWScript;
+export {
+    createDWScript as default,
+    createDWScript,
+    ensureRuntimeReady,
+    getDWScriptClass,
+    isRuntimeInitialized,
+    resetRuntimeForTesting,
+    version,
+} from './loader.js';

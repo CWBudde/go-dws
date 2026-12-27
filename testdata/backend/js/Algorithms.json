@@ -1,0 +1,12 @@
+{
+  "target": "js",
+  "category": "Algorithms",
+  "passed": [
+    "fibonacci.pas",
+    "fizz_buzz.pas",
+    "hanoi.pas",
+    "koch.pas"
+  ],
+  "diagnostics": [],
+  "scored": 53
+}

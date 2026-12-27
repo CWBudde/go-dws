@@ -9,34 +9,45 @@ export default {
         const isReady = ref(false);
         const status = ref('Booting WebAssembly...');
         let instance = null;
+        let unmounted = false;
+
+        function dispose() {
+            const error = instance?.dispose();
+            if (error) console.error(error);
+            instance = null;
+        }
 
         onMounted(async () => {
-            instance = await createDWScript({
-                initOptions: {
-                    onOutput: (text) => (output.value += text),
-                    onError: (error) => (status.value = `Runtime error: ${error.message}`),
-                },
-            });
-            status.value = 'Ready';
-            isReady.value = true;
+            try {
+                instance = await createDWScript();
+                if (unmounted) return dispose();
+                status.value = 'Ready';
+                isReady.value = true;
+            } catch (error) {
+                status.value = `Failed to load DWScript: ${error.message}`;
+            }
         });
 
         onBeforeUnmount(() => {
-            instance?.dispose();
-            instance = null;
+            unmounted = true;
+            dispose();
         });
 
         const runCode = () => {
             if (!instance) {
                 return;
             }
-            output.value = '';
             const result = instance.eval(code.value);
-            if (!result.success && result.error) {
-                status.value = result.error.message;
-            } else {
-                status.value = `Completed in ${result.executionTime} ms`;
+            if (result instanceof Error) {
+                output.value = '';
+                status.value = `${result.type}: ${result.message}`;
+                return;
             }
+
+            output.value = result.output;
+            status.value = result.success
+                ? `Completed in ${result.executionTime} ms`
+                : `${result.error.type}: ${result.error.message}`;
         };
 
         return { code, output, status, isReady, runCode };

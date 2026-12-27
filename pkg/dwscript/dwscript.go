@@ -26,7 +26,8 @@ type Engine struct {
 }
 
 // New creates a new DWScript engine with the given options.
-// If no options are provided, sensible defaults are used.
+// Without [WithPlatform], each engine gets its own default platform.
+// On WASM its in-memory files persist across runs of that engine.
 func New(opts ...Option) (*Engine, error) {
 	engine := &Engine{
 		options:           defaultOptions(),
@@ -37,6 +38,9 @@ func New(opts ...Option) (*Engine, error) {
 		if err := opt(&engine.options); err != nil {
 			return nil, fmt.Errorf("failed to apply option: %w", err)
 		}
+	}
+	if engine.options.Platform == nil {
+		engine.options.Platform = contracts.DefaultPlatform()
 	}
 
 	return engine, nil
@@ -83,13 +87,13 @@ func (e *Engine) Compile(source string) (*Program, error) {
 	}
 
 	return &Program{
-		hostCalls:     hostCalls,
-		ast:           program,
-		unitRegistry:  result.UnitRegistry,
-		analyzer:      analyzer,
-		semanticInfo:  semanticInfo,
-		options:       e.options,
-		bytecodeChunk: chunk,
+		hostCalls:       hostCalls,
+		ast:             program,
+		unitRegistry:    result.UnitRegistry,
+		analyzer:        analyzer,
+		semanticInfo:    semanticInfo,
+		unitSearchPaths: e.options.UnitSearchPaths,
+		bytecodeChunk:   chunk,
 	}, nil
 }
 
@@ -367,13 +371,13 @@ func (e *Engine) Eval(source string) (*Result, error) {
 // Program represents a compiled DWScript program.
 // It can be executed multiple times without re-compilation.
 type Program struct {
-	hostCalls     map[*ast.Identifier]*types.FunctionType
-	unitRegistry  *units.UnitRegistry
-	ast           *ast.Program
-	analyzer      *semantic.Analyzer
-	semanticInfo  *ast.SemanticInfo
-	bytecodeChunk *bytecode.Chunk
-	options       Options
+	hostCalls       map[*ast.Identifier]*types.FunctionType
+	unitRegistry    *units.UnitRegistry
+	ast             *ast.Program
+	analyzer        *semantic.Analyzer
+	semanticInfo    *ast.SemanticInfo
+	bytecodeChunk   *bytecode.Chunk
+	unitSearchPaths []string
 }
 
 // AST returns the Abstract Syntax Tree of the compiled program.
@@ -493,18 +497,17 @@ func (e *RuntimeError) Error() string {
 	return fmt.Sprintf("runtime error: %s", e.Message)
 }
 
-// Platform returns the platform this engine runs scripts against. An engine
-// created without WithPlatform reports the build's default platform rather
-// than nil, so callers can always reach a filesystem.
+// Platform returns the platform selected by [New] for all runs of this engine.
 func (e *Engine) Platform() platform.Platform {
 	if e.options.Platform == nil {
+		// Preserve filesystem access for a zero-value Engine constructed without New.
 		return contracts.DefaultPlatform()
 	}
 	return e.options.Platform
 }
 
-// FS returns the filesystem the engine's file built-ins read and write
-// through. It is shorthand for Platform().FS().
+// FS returns the active filesystem used by the engine's file built-ins.
+// It calls Platform().FS() each time so host filesystem changes take effect.
 func (e *Engine) FS() platform.FileSystem {
 	return e.Platform().FS()
 }
@@ -521,7 +524,7 @@ func loadProgramUnits(interpreter *interp.Interpreter, program *Program) ([]stri
 	if registry != nil {
 		registry = registry.CloneForExecution()
 	} else {
-		registry = units.NewUnitRegistry(program.options.UnitSearchPaths)
+		registry = units.NewUnitRegistry(program.unitSearchPaths)
 	}
 	interpreter.SetUnitRegistry(registry)
 	for _, name := range units.ProgramImports(program.ast) {
