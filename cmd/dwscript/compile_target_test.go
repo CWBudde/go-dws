@@ -2,11 +2,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCompileTargetHelp(t *testing.T) {
@@ -14,7 +16,7 @@ func TestCompileTargetHelp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("compile --help: %v, %s", err, out)
 	}
-	for _, want := range []string{"--target", "bytecode", ".dwc", "--target ir", ".ir"} {
+	for _, want := range []string{"--target", "bytecode", ".dwc", "--target ir", ".ir", "--target js", ".js", "Node.js"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("compile --help missing %q in %s", want, out)
 		}
@@ -73,12 +75,43 @@ func TestCompileTargetIR(t *testing.T) {
 	checkDirEntries(t, dir, "dump.txt", "loop.inc", "program.dws", "program.ir")
 }
 
+func TestCompileTargetJS(t *testing.T) {
+	dir := t.TempDir()
+	path := writeCompileFile(t, dir, "program.dws", "\uFEFF{$INCLUDE loop.inc}")
+	writeCompileFile(t, dir, "Seed.pas", "unit Seed; interface implementation initialization PrintLn('init'); end.")
+	writeCompileFile(t, dir, "loop.inc", "uses Seed; for var n:=1 to 3 do PrintLn(n);")
+	output := filepath.Join(dir, "program.js")
+	want := "Compiled " + path + " -> " + output + "\n"
+	if got := checkCompileCLI(t, 0, want, "compile", path, "--target=js"); got != "" {
+		t.Errorf("compile stderr = %q", got)
+	}
+	custom := filepath.Join(dir, "custom.mjs")
+	got := checkCompileCLI(t, 0, "", "compile", "--target", "js", "-o", custom, "-v", path)
+	if !strings.Contains(got, "JavaScript written to "+custom) || strings.Contains(got, "Bytecode") {
+		t.Errorf("verbose JS stderr = %q", got)
+	}
+	for _, artifact := range []string{output, custom} {
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		out, err := exec.CommandContext(ctx, "node", artifact).CombinedOutput()
+		cancel()
+		if err != nil || string(out) != "init\n1\n2\n3\n" {
+			t.Errorf("node %s: %v, output %q", artifact, err, out)
+		}
+	}
+	checkDirEntries(t, dir, "Seed.pas", "custom.mjs", "loop.inc", "program.dws", "program.js")
+}
+
 func TestCompileTargetErrors(t *testing.T) {
 	for _, tc := range []struct {
 		name, source, flags, message string
 	}{
 		{"unknown target", "PrintLn(1);", "--target unknown", `unknown compile target "unknown"`},
 		{"empty target", "PrintLn(1);", "--target=", "unknown compile target"},
+		{"js unchecked", "PrintLn(1);", "--target js --skip-type-check", "--skip-type-check requires --target bytecode"},
+		{"js disassemble", "PrintLn(1);", "--target js --disassemble", "--disassemble requires --target bytecode"},
+		{"js fatal", "PrintLn(1); {$FATAL 'stop'}", "--target js", "stop"},
+		{"js semantic", "PrintLn(missing);", "--target js", `Unknown name "missing"`},
+		{"js lower", "PrintLn(1);\ntry PrintLn(2) finally PrintLn(3) end;", "--target js", "main.dws:2:1: TryStatement not lowered"},
 		{"unchecked", "PrintLn(1);", "--target ir --skip-type-check", "--skip-type-check requires --target bytecode"},
 		{"disassemble", "PrintLn(1);", "--target ir --disassemble", "--disassemble requires --target bytecode"},
 		{"fatal", "PrintLn(1); {$FATAL 'stop'}", "--target ir", "stop"},

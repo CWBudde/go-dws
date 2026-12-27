@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/cwbudde/go-dws/internal/backend/js"
 	"github.com/cwbudde/go-dws/internal/bytecode"
 	"github.com/cwbudde/go-dws/internal/encoding"
 	"github.com/cwbudde/go-dws/internal/frontend"
@@ -24,7 +25,7 @@ var (
 
 var compileCmd = &cobra.Command{
 	Use:   "compile [file]",
-	Short: "Compile a DWScript file to experimental bytecode or readable SSA IR",
+	Short: "Compile a DWScript file to experimental bytecode, SSA IR or JavaScript",
 	Long: `Compile a DWScript program without running it.
 
 The default bytecode target writes a .dwc file. The bytecode compiler and
@@ -32,7 +33,8 @@ VM are experimental, incomplete and unmaintained. They support only a
 subset of DWScript and no execution speedup is verified.
 
 The ir target writes a verified SSA graph as readable text (.ir) for
-inspection. It requires type checking and supports a subset of DWScript.
+inspection. The js target writes standalone JavaScript (.js) for Node.js.
+Both require type checking and support a subset of DWScript.
 
 Examples:
   # Compile a script to bytecode
@@ -43,6 +45,9 @@ Examples:
 
   # Inspect the verified SSA graph
   dwscript compile --target ir script.dws
+
+  # Compile a script to JavaScript for Node.js
+  dwscript compile --target js script.dws
 
   # Compile and show disassembled bytecode
   dwscript compile script.dws --disassemble
@@ -56,8 +61,8 @@ Examples:
 func init() {
 	rootCmd.AddCommand(compileCmd)
 
-	compileCmd.Flags().StringVar(&compileTarget, "target", "bytecode", "output format (bytecode or ir)")
-	compileCmd.Flags().StringVarP(&outputFile, "output", "o", "", "output file (default: replace input extension with .dwc or .ir)")
+	compileCmd.Flags().StringVar(&compileTarget, "target", "bytecode", "output format (bytecode, ir or js)")
+	compileCmd.Flags().StringVarP(&outputFile, "output", "o", "", "output file (default: replace input extension with .dwc, .ir or .js)")
 	compileCmd.Flags().BoolVar(&skipTypeCheck, "skip-type-check", false, "skip semantic type checking (bytecode only)")
 	compileCmd.Flags().BoolVar(&disassemble, "disassemble", false, "show disassembled bytecode after compilation (bytecode only)")
 	compileCmd.Flags().BoolVarP(&compileVerbose, "verbose", "v", false, "verbose output")
@@ -73,16 +78,19 @@ func selectCompileFormat() (compileFormat, error) {
 	switch compileTarget {
 	case "bytecode":
 		return compileFormat{emit: emitBytecode, label: "Bytecode", extension: ".dwc"}, nil
-	case "ir":
+	case "ir", "js":
 		if skipTypeCheck {
 			return compileFormat{}, fmt.Errorf("--skip-type-check requires --target bytecode")
 		}
 		if disassemble {
 			return compileFormat{}, fmt.Errorf("--disassemble requires --target bytecode")
 		}
+		if compileTarget == "js" {
+			return compileFormat{emit: emitJS, label: "JavaScript", extension: ".js"}, nil
+		}
 		return compileFormat{emit: emitIR, label: "IR", extension: ".ir"}, nil
 	default:
-		return compileFormat{}, fmt.Errorf("unknown compile target %q (expected bytecode or ir)", compileTarget)
+		return compileFormat{}, fmt.Errorf("unknown compile target %q (expected bytecode, ir or js)", compileTarget)
 	}
 }
 
@@ -161,6 +169,18 @@ func (format compileFormat) compile(input, filename string) ([]byte, error) {
 		return nil, reportCompileFailure(result, input, filename)
 	}
 	return format.emit(result, opts)
+}
+
+func emitJS(result *frontend.Result, opts frontend.Options) ([]byte, error) {
+	module, err := lower.Lower(result)
+	if err != nil {
+		return nil, fmt.Errorf("%s:%w", opts.Filename, err)
+	}
+	data, err := js.Emit(module)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", opts.Filename, err)
+	}
+	return data, nil
 }
 
 func emitIR(result *frontend.Result, opts frontend.Options) ([]byte, error) {

@@ -337,6 +337,9 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 		a.addCompilerStop(NewUnknownNameError(identifier.Token.Pos, identifier.Value))
 	}
 
+	if sym.storageUnit != "" {
+		a.semanticInfo.SetUnitStorage(identifier, sym.storageUnit)
+	}
 	// Emit a hint when the identifier casing doesn't match its declaration.
 	if sym.Name != "" && sym.Name != identifier.Value && ident.Equal(sym.Name, identifier.Value) {
 		a.addIdentifierCaseHint(identifier, sym.Name)

@@ -1289,6 +1289,10 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
   the import that closes the loop.
 - A method body belongs in the unit that declares its class. A local
   continuation of a partial class can implement methods there.
+- An imported routine gets its default arguments from the selected interface
+  declaration. For example, `procedure P(x: Integer = 7);` can be implemented
+  as `procedure P(x: Integer);`. Both `P()` and `MyUnit.P()` supply 7.
+  An explicit argument is evaluated in the calling scope.
 - Embedding applications configure search directories with `dwscript.WithUnitSearchPaths`.
   The CLI searches the script directory and its configured unit paths. Compilation and
   execution share the analyzed unit ASTs, so unit programs receive type checking too.
