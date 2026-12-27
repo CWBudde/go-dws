@@ -2143,6 +2143,26 @@ a temporary directory and a local HTTP stub. Both race suites, lint and vet
 passed. The CLI and Go fixture runs retained the same failing names and
 1,793 of 1,795 scored passes in scope.
 
+## 2026-12-25 — Empty Variant casts (PLAN 5.11)
+
+The IR runner review exposed a host panic on `Integer(v)` with a
+fresh Variant. The evaluator now unwraps through the runtime sentinel
+and propagates a nested cast exception before reading the operand.
+Records, arrays, function results and cleared variables keep Variant
+storage. Scalar casts share the same empty, null and Boolean conversions
+across checked and unchecked expressions. The IR runner handles an empty
+Variant and uses the same string-to-Boolean helper. That helper follows
+upstream `StringToBoolean`: signs, fractions and padding give False,
+also for an `Assert` condition. An enumeration cast reads an empty or null Variant as ordinal 0.
+
+`TestEmptyVariantCasts` runs each of 36 scripts twice with each checker
+setting. `TestRun_ScalarPrograms` covers the IR cases. An additional
+272 CLI comparisons covered aliases, boundary values, reassignments
+and invalid casts. The upstream [conversion tests](../../testdata/fixtures/UdwsUtilsTests.pas)
+distinguish the printed strings for Null and Unassigned. The pinned
+[ordinal implementation](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCoreExprs.pas#L3950)
+rejects both in `Ord`.
+
 ## 2026-12-24 — Checked FFI examples (PLAN 8.14)
 
 Enabling default checking in `TestFFIBasicIntegration` exposed a local
@@ -2681,6 +2701,16 @@ nested conditionals, preview modes and rejected writes. The phase checks,
 race suite, vet and changed-code lint passed. Both fixture runners retained
 the same failing names as the base of the stack.
 
+## Phase 1 shared backend groundwork
+
+| Item | Result | PR |
+| --- | --- | --- |
+| 1.1 | [Architecture decision](../decisions/compiler-backends.md) | [#477](https://github.com/CWBudde/go-dws/pull/477) |
+| 1.2 | SSA graph and verifier | [#549](https://github.com/CWBudde/go-dws/pull/549) |
+| 1.3 | Checked lowering and static overloads | [#550](https://github.com/CWBudde/go-dws/pull/550) |
+| 1.4 | IR fixture runner and compile target | [#551](https://github.com/CWBudde/go-dws/pull/551) |
+| 1.5 | Structured control flow | [#553](https://github.com/CWBudde/go-dws/pull/553) |
+
 ## 2026-12-25 — Verified SSA graph (PLAN 1.2)
 
 The new [IR package](../../internal/ir/) represents resolved routines,
@@ -2710,6 +2740,155 @@ and 192 graphs with unwind edges (3,072 uses). They also checked repeatable
 verification and dumps across 80,000 instruction mutations. The example
 compiled and printed the expected diamond with a phi at the join.
 Race tests, lint, vet and both interpreter fixture gates passed unchanged.
+
+## 2026-12-25 — Checked programs and static overloads (PLAN 1.3)
+
+[Lowering](../decisions/compiler-backends.md#lowering-checked-programs)
+takes the checked frontend result and returns a verified module or a
+positioned gap. `TestExecutionCorpus` runs the interpreter's scored
+execution inputs with the same frontend policy. Of 1,365 sources, 163
+verified, 981 reached a construct without a lowering rule and 221 produced
+frontend diagnostics. The verified set contains 109 SimpleScripts, 26
+FunctionsMath, 18 FunctionsString, six Algorithms, two OverloadsPass and two
+DOMParser programs. These counts measure structure. Backend execution and
+the 90% targets belong to the subsequent phases.
+
+**Dispatch comparison.** No bundled fixture exhibited a difference in the
+observed overload choices. Temporary test overlays traced all 2,041 inputs
+before and after the change. They compared 239 distinct call-site and
+implementation pairs in 46 fixtures with the checked selection. Of these,
+185 matched the declaration, 47 shared the body of a copied declaration,
+six matched the signature and one selected a builtin. The site, body and
+invocation counts stayed the same. This only covers calls reached by the
+harness.
+
+Additional examples did expose divergences. Three earlier writable argument
+tests expected a child overload for a base-typed variable. They now test
+the static choice and separately check the old value-based choice with
+type checking disabled. `TestStaticOverload` and `TestStaticOperatorSelection`
+cover nested routines, constructors, helper and record calls, class and
+interface calls, virtual slots, bare inherited calls, lazy and writable
+arguments, builtin extensions and operators. Runtime dispatch follows
+overrides of the selected signature.
+
+Review reproduced a recursive call on reading a function's own result,
+an incorrect loop limit, precision loss for integer `/=` and unscoped
+conditional declarations escaping their defining branches. Lowering now
+shares result storage, binds the loop index before the limit, distinguishes
+integer and checked floating division, and reports unsupported conditional
+declarations. The IR records source positions on calls, conversions and
+binary operations. Both interpreter runners retained their passing and
+failing fixture sets.
+
+A later review found gaps outside the fixture corpus. `Integer / Integer` now
+has type Float in the analyzer, as upstream. It selects the Float overload,
+and assigning it to an Integer is a compile error. Constructors called through
+a class reference keep the checked slot when the descendant hides its ancestor.
+`inherited` finds the declaring class in a unit's implementation section.
+A failing argument reports its own message and position.
+
+## 2026-12-25 — Backend fixture runner (PLAN 1.4)
+
+Added `dwscript compile --target ir` for inspecting verified SSA. The
+default remains bytecode. Both modes reject aliases of the input file.
+The [backend report](../decisions/compiler-backends.md#running-backend-fixtures)
+compiles each program in a private directory and records passing executions
+separately from expected compiler errors. The test target runs scalar IR
+with bounded resources. Missing features count as failures. Tool and
+timeout errors invalidate the report.
+
+Six CI suites protect 126 executions, including 110 SimpleScripts, and
+13 matching BuildScripts diagnostics. `TestBackendOperations` verifies
+seven executions twice and three frontend failures. Unit initialization
+awaits lowering and two writes require host filesystem access. The smoke
+tests and fixture scores remain separate.
+
+Lowering verifies 166 programs. The first operation checks exposed
+missing integer bounds and string method support. The evaluator and IR
+executor now share Unicode slice bounds, while preserving the different
+rules for a start below one in `Copy` and `String.Copy`. Integer
+`Round` and `Trunc` preserve all 64 bits. Variant conditions test
+nonempty strings independently of explicit Boolean casts.
+
+Review of [#551](https://github.com/CWBudde/go-dws/pull/551) uncovered
+a spelling-dependent bound. A string variable named `integer` produced
+the 64-bit limits in IR. Even the evaluator did this for the spelling
+`Integer`. The analyzer now resolves lexical values before scalar type
+names. `TestBoundOperandBinding` checks both paths, including a parameter
+that shadows the type. Integer bounds skip operand evaluation. String
+bounds evaluate it once. `TestUnsupportedBoundOperand` checks that an
+unsupported operand reports its location and produces no module.
+
+Comparing Variant conversions also exposed a pre-existing AST evaluator
+panic when the payload of an explicitly cast Variant is uninitialized.
+Track the evaluator correction separately under PLAN 5.11.
+
+## 2026-12-25 — Structured control flow (PLAN 1.5)
+
+Added [`structure.Build`](../../internal/structure/) for JavaScript and
+WebAssembly. It verifies and preserves the SSA module, converts phis to
+typed copies on each incoming edge, recovers conditionals, loops and
+protected bodies, and uses a dispatcher for irreducible functions.
+The [control-flow notes](../decisions/compiler-backends.md#structured-control-flow)
+describe the contract for emitters.
+
+All 166 lowered programs produced deterministic structured output without
+dispatch. Three [goldens](../../internal/structure/testdata/) cover nested
+loops, early transfers and short-circuit evaluation. Synthetic graphs
+exercise unwind, shared handlers, parallel swaps and irreducible cycles.
+The path tests compare recorded effects and transfers for up to 16
+probe calls per execution. An extended run checked 3,932,160 paths on
+12,288 generated graphs. Flat lists of 20,000 exit guards, shared hits
+and case arms stayed shallow after moving large arms below the branch.
+
+## 2026-12-25 — JavaScript emitter and unit initialization (PLAN 2.1)
+
+The first Node regression lacked an emitter. Lowering rejected `uses`
+and unit drivers. The shared pass now imports declarations, then runs
+each initializer once in dependency order. `SemanticInfo.UnitStorage`
+records the declaring unit of an imported name, including namespace
+reexports. Tests cover private storage, declaration order and overloads.
+The IR execution floors gained nine BuildScripts and one OverloadsPass
+program. All 176 protected programs lower, verify and structure.
+
+Review found that an omitted argument declared in a unit interface could
+fail at run time or during lowering. `TestUnitInterfaceDefaults` exercises
+implicit, qualified and overloaded calls in the evaluator, IR and Node.
+The public signature supplies the defaults even when the implementation
+repeats an expression or renames a parameter. Checked calls preserve the
+constant captured in the interface. Unchecked calls match the header at
+registration. Neither path rewrites the parsed parameter list.
+`TestUnitDefaultImportOrder` reverses two direct imports and includes a
+third, private routine. A main-program declaration has priority, followed
+by the last direct public declaration for ordinary routines.
+
+`dwscript compile --target js` emits a standalone script. The emitter
+uses structured statements, signed 64-bit BigInt operations, UTF-16
+strings and shared cells for writable arguments. Tests execute both
+module formats, compare recursive output, and exercise dispatcher and
+exception paths with hand-built graphs. Review regressions cover
+identifier escaping, numeric prefixes, invalid exponents and name
+collisions. Both IR and JS pass 11 operation controls. The other two
+require host file access.
+
+Finalization, unresolved implementation cycles, source-level exception
+handling and aggregates remain outside this subset. The upstream JS
+test profile and coverage targets belong to 2.2–2.4. The evaluator's
+separate problem with same-named exported storage is tracked in 5.12.
+
+## 2026-12-25 — JavaScript fixture scores (PLAN 2.2)
+
+The backend report follows the upstream non-optimized JavaScript harness
+across [16 folders](../decisions/compiler-backends.md#javascript-fixture-scores).
+It preserves significant whitespace and distinguishes expected compiler
+errors from successful executions. It checks all 975 cases, including 21
+with no expected file. It excludes the three `array_element_var` variants.
+
+Node.js 22 and 24 produced identical reports. Of the 140 matches, 127 ran
+generated code and 13 matched compiler errors. Of the 835 failures, 783
+stopped at lowering. CI checks the scored count and previously matching
+filenames for each folder under `testdata/backend/js`. The interpreter and
+IR checks retain their own frontend settings and scores.
 
 ## 2026-12-24 — Expression grouping in formatted code (PLAN 7.8)
 

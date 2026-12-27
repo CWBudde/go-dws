@@ -94,18 +94,6 @@ func (a *Analyzer) instanceMethodReadType(id *ast.Identifier, method *types.Func
 
 //nolint:gocyclo // Existing identifier lookup chain preserves lexical and member precedence.
 func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier, expected types.Type) types.Type {
-	// Handle built-in type names as type meta-values (e.g., High(Integer), Low(Boolean))
-	switch identifier.Value {
-	case "Integer":
-		return types.INTEGER
-	case "Float":
-		return types.FLOAT
-	case "Boolean":
-		return types.BOOLEAN
-	case "String":
-		return types.STRING
-	}
-
 	// Handle built-in ExceptObject variable (holds current exception or nil)
 	if identifier.Value == "ExceptObject" {
 		if exceptionClass := a.getClassType("Exception"); exceptionClass != nil {
@@ -136,6 +124,8 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 		return types.NewClassOfType(a.currentClass)
 	}
 
+	// A local value can shadow a type name even when it uses the canonical
+	// spelling. Resolve built-in types with the other types after lookup.
 	sym, ok := a.symbols.Resolve(identifier.Value)
 	if !ok {
 		// Class name as identifier -> metaclass reference
@@ -195,6 +185,9 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 				a.isClassMethodInHierarchy(a.currentClass, identifier.Value) {
 				a.addIdentifierCaseHint(identifier, a.declaredMethodName(a.currentClass, identifier.Value))
 				a.recordClassMethodUsage(a.currentClass, identifier.Value)
+				if method := a.bareClassOverload(identifier, a.currentClass, expected, a.inClassMethod); method != nil {
+					return method.Signature.ReturnType
+				}
 				if len(methodType.Parameters) == 0 {
 					if methodType.ReturnType == nil || methodType.ReturnType.TypeKind() == "VOID" {
 						return types.VOID
@@ -256,12 +249,16 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 						}
 						a.recordClassMethodUsage(methodOwner, identifier.Value)
 					}
+					if method := a.bareClassOverload(identifier, a.currentClass, expected, false); method != nil {
+						return method.Signature.ReturnType
+					}
 					return a.instanceMethodReadType(identifier, methodType, expected)
 				}
 
 				// Sibling constructor invoked by bare name from inside a method
 				// body (e.g. "Create;" inside another constructor).
 				if a.currentClass.HasConstructor(identifier.Value) {
+					a.bareClassOverload(identifier, a.currentClass, expected, false)
 					a.warnConstructorOnInstance(identifier.Pos())
 					return types.VOID
 				}
@@ -340,6 +337,9 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 		a.addCompilerStop(NewUnknownNameError(identifier.Token.Pos, identifier.Value))
 	}
 
+	if sym.storageUnit != "" {
+		a.semanticInfo.SetUnitStorage(identifier, sym.storageUnit)
+	}
 	// Emit a hint when the identifier casing doesn't match its declaration.
 	if sym.Name != "" && sym.Name != identifier.Value && ident.Equal(sym.Name, identifier.Value) {
 		a.addIdentifierCaseHint(identifier, sym.Name)
@@ -372,6 +372,12 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 		}
 	}
 
+	if result := a.bareRecordOverload(identifier, sym, expected); result != nil {
+		return result
+	}
+	if result := a.bareRoutineOverload(identifier, identifier, sym, expected); result != nil {
+		return result
+	}
 	// A bare unit routine must use the visible zero-argument overload even
 	// when another loaded unit has a private routine of the same name.
 	if sym.IsOverloadSet {
@@ -528,6 +534,7 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 	}
 
 	if sig, ok := a.resolveBinaryOperator(operator, leftType, rightType); ok {
+		a.bindOperatorUse(expr, sig)
 		if sig.ResultType != nil {
 			return sig.ResultType
 		}
@@ -646,6 +653,10 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 		// Type promotion: Integer + Float -> Float (return Variant if either operand is Variant)
 		if leftIsVariant || rightIsVariant {
 			return types.VARIANT
+		}
+		// Slash always produces a Float, even for two Integer operands.
+		if operator == "/" {
+			return types.FLOAT
 		}
 		return types.PromoteTypes(leftType, rightType)
 	}
@@ -1059,6 +1070,7 @@ func (a *Analyzer) analyzeUnaryExpression(expr *ast.UnaryExpression) types.Type 
 	operator := expr.Operator
 
 	if sig, ok := a.resolveUnaryOperator(operator, operandType); ok {
+		a.bindOperatorUse(expr, sig)
 		if sig.ResultType != nil {
 			return sig.ResultType
 		}

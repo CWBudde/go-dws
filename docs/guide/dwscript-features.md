@@ -205,6 +205,26 @@ makes a declaration ambiguous. Neither a procedure call without a result nor
 a procedure address matches a Variant overload. Use a typed procedure
 parameter to accept a callback.
 
+With type checking enabled, the declared type of each argument determines
+the overload. The following program prints `base` and then `derived`.
+
+```pascal
+type TBase = class end;
+type TDerived = class(TBase) end;
+procedure Pick(x: TBase); overload; begin PrintLn('base') end;
+procedure Pick(x: TDerived); overload; begin PrintLn('derived') end;
+var x: TBase := TDerived.Create;
+Pick(x);
+Pick(TDerived.Create);
+```
+
+For a virtual method, the receiver's actual class chooses the implementation
+of the selected signature. A `lazy` argument is evaluated only if the
+selected routine reads it. A `var` argument retains its writable storage.
+Disabling type checking with `WithTypeCheck(false)` or `--type-check=false`
+allows the evaluator to select from runtime values instead. The example
+then prints `derived` twice.
+
 An ordinary routine implementation must match its forward declaration.
 Parameter names are case-insensitive and unique across the full list.
 An implementation may omit a declared default. For ordinary forwards and
@@ -1270,6 +1290,10 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
   the import that closes the loop.
 - A method body belongs in the unit that declares its class. A local
   continuation of a partial class can implement methods there.
+- An imported routine gets its default arguments from the selected interface
+  declaration. For example, `procedure P(x: Integer = 7);` can be implemented
+  as `procedure P(x: Integer);`. Both `P()` and `MyUnit.P()` supply 7.
+  An explicit argument is evaluated in the calling scope.
 - Embedding applications configure search directories with `dwscript.WithUnitSearchPaths`.
   The CLI searches the script directory and its configured unit paths. Compilation and
   execution share the analyzed unit ASTs, so unit programs receive type checking too.
@@ -1506,6 +1530,24 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 ### Variant Functions
 
 **Test Evidence**: `FunctionsVariant/`
+
+An uninitialized Variant and one cleared by `VarClear` both represent
+`Unassigned`. Scalar casts and typed initializers use these values.
+
+| Variant state | Integer | Float | Boolean | String |
+| --- | --- | --- | --- | --- |
+| `Unassigned` | 0 | 0.0 | False | `''` |
+| `Null` | 0 | 0.0 | False | `'Null'` |
+
+For example, after `var v: Variant;`, both `Integer(v)` and
+`v as Integer` give zero. An enumeration cast such as `TKind(v)` gives the
+value with ordinal 0 for either state. `Ord(v)` requires an ordinal or another
+supported payload. It raises a script error for an empty or null Variant.
+Clearing a Variant preserves its declared type. After `VarClear(v)` and
+`v := 3.5`, `Ord(v)` returns 4. A Boolean cast of a numeric string such
+as `'001'` gives True, but only for an unpadded run of digits: `'-3'`,
+`'0.5'` and `' 1'` give False, as in DWScript. A bare Variant condition
+tests whether a string is nonempty, so `if v then` can differ from `if Boolean(v) then`.
 
 #### DWScript Variant Features
 - `VarType(v)` - Get variant type

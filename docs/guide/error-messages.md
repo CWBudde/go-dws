@@ -1428,6 +1428,35 @@ Use `compile --skip-type-check` or `run --bytecode --type-check=false`
 only when you intend to skip semantic checks. The bytecode commands still
 reject malformed constants in imported units.
 
+Use `dwscript compile --target ir script.dws` to inspect the verified
+[SSA graph](../decisions/compiler-backends.md#running-backend-fixtures).
+The command writes readable text to `script.ir` or the file given by
+`-o`. Use `-v` for progress. A valid program may still produce a
+positioned `not lowered` diagnostic if it uses an unsupported construct.
+The compiler checks and verifies the graph before writing the dump.
+All targets reject output paths that refer to the source file.
+`--skip-type-check` and `--disassemble` require the default bytecode target.
+The `.ir` file shows the graph before the
+[structured control-flow pass](../decisions/compiler-backends.md#structured-control-flow).
+Its phi inputs identify which value each incoming path supplies.
+
+Use `dwscript compile --target js script.dws` and `node script.js` to run
+the [JavaScript subset](../decisions/compiler-backends.md#javascript-output).
+A `not lowered` message identifies the first gap in the shared compiler.
+An `unsupported by backend` message identifies a remaining target limitation,
+such as an unavailable builtin signature. Neither produces a partial program.
+An uncaught script error leaves preceding output on stdout. Node writes
+the message, line and column as one JSON object on stderr and exits with
+status 1. The source position is zero for synthetic instructions.
+
+To see which programs stop at each stage, run
+`go run ./cmd/backend-report --target js --category SimpleScripts --list-fails`
+from the repository root. Replace `--category SimpleScripts` with `--corpus`
+to check [all 16 upstream folders](../decisions/compiler-backends.md#javascript-fixture-scores).
+An expected compiler error counts as a diagnostic match. Only a program
+that runs under Node.js and matches its expected output counts as a passing
+execution.
+
 The [experimental VM](../decisions/bytecode-vm.md) supports a subset of
 the language. A valid script can therefore pass `run --compile-only` and
 still fail during bytecode generation. For example, a `for` loop in a

@@ -269,6 +269,7 @@ func (e *Evaluator) DispatchMethodCall(obj Value, methodName string, args []Valu
 				// A constructor name shared with class methods: resolve across the
 				// merged overload set and route on what was selected.
 				merged := append(classInfo.GetConstructorOverloads(methodName), classOverloads...)
+				merged = e.boundMethodOverloads(node, merged, ctx)
 				selected, err := e.selectCallableOverload(classInfo.GetName(), methodName, merged, args, ctx)
 				if err != nil {
 					return e.newError(node, "%s", err.Error())
@@ -323,7 +324,7 @@ func (e *Evaluator) dispatchMethodOnNilObject(obj Value, methodName string, args
 				method = selected
 			}
 		}
-		if method != nil && isNonVirtualInstanceMethod(classInfo, method) {
+		if method != nil && e.canDispatchOnNil(classInfo, method, node) {
 			return e.executeMethodWithClassInfo(obj, classInfo, method, args, ctx)
 		}
 
@@ -344,6 +345,16 @@ func (e *Evaluator) dispatchMethodOnNilObject(obj Value, methodName string, args
 
 	// Virtual dispatch (or unknown static type) needs an instance.
 	return e.newError(methodNameErrorNode(node), "%s", e.nilReceiverMessage(obj, objectExpr, ctx))
+}
+
+// A checked overload's flags identify the selected slot. The runtime
+// virtual table can also contain a different overload with the same arity.
+func (e *Evaluator) canDispatchOnNil(class runtime.IClassInfo, method *runtime.MethodMetadata, node *ast.MethodCallExpression) bool {
+	if binding, ok := e.overloadBinding(node); ok && binding.Method != nil {
+		return !usesVirtualDispatch(binding.Method) && !binding.Method.IsClassMethod &&
+			!binding.Method.IsConstructor && !method.IsDestructor
+	}
+	return isNonVirtualInstanceMethod(class, method)
 }
 
 // isNonVirtualInstanceMethod reports whether a method can be invoked on a nil
@@ -462,6 +473,9 @@ func (e *Evaluator) staticallyDispatchedMethod(
 	node ast.Node,
 	ctx *ExecutionContext,
 ) (runtime.IClassInfo, *runtime.MethodMetadata) {
+	if method := e.checkedReceiverMethod(dynamicClass, methodName, node, ctx); method != nil {
+		return method.Owner, method
+	}
 	staticClass := e.staticReceiverClassInfo(node, ctx)
 	if staticClass == nil || dynamicClass == nil {
 		return nil, nil

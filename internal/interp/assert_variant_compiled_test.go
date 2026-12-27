@@ -12,7 +12,7 @@ func TestAssertVariant_CompiledConversions(t *testing.T) {
 		{"negative integer", "-1", true},
 		{"float", "0.5", true},
 		{"true string", "'true'", true},
-		{"numeric string", "'-2'", true},
+		{"numeric string", "'2'", true},
 		{"false", "False", false},
 		{"zero integer", "0", false},
 		{"zero float", "0.0", false},
@@ -20,6 +20,8 @@ func TestAssertVariant_CompiledConversions(t *testing.T) {
 		{"unassigned", "Unassigned", false},
 		{"null", "Null", false},
 		{"false string", "'false'", false},
+		// StringToBoolean in dwsUtils.pas accepts digits only, no sign.
+		{"signed numeric string", "'-2'", false},
 		{"empty string", "''", false},
 		{"invalid boolean string", "'not a boolean'", false},
 	} {

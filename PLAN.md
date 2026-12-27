@@ -16,8 +16,8 @@ and verification. Groups 5–10 have their own implementation order. Their numbe
 the existing backend task IDs. Start with the critical defects and the CLI test bottleneck.
 
 Groups 1–4 add compiler backends. The design is recorded in
-[`compiler-backends.md`](docs/decisions/compiler-backends.md). Group 1 unblocks the others.
-Once it is in place, groups 2, 3 and 4 run in parallel. The archived
+[`compiler-backends.md`](docs/decisions/compiler-backends.md). Group 1 provides the shared
+compiler infrastructure for groups 2, 3 and 4. The archived
 [Stage 11 backlog](docs/archive/CodeGenTODO.md) and [JS codegen notes](docs/archive/CodeGenJSGoal.md)
 are design input; their task numbering is not used.
 
@@ -28,55 +28,20 @@ evaluator bug, pin the intended result first and use the corrected behavior for 
 
 ## 1. Shared backend groundwork
 
-- [x] 1.1 Decide the backend architecture and record it in `docs/decisions/compiler-backends.md`.
-  (2026-12-24, [#477](https://github.com/CWBudde/go-dws/pull/477)) — [decided](docs/decisions/compiler-backends.md): one shared IR in SSA form,
-  lowered from `frontend.Result` and `SemanticInfo`, no dependency on `internal/interp` or the
-  bytecode VM.
-  - A shared, target-neutral mid-level IR lowered from the analyzed AST (archived Stage 11.1)
-    versus one AST walker per backend. Three backends favour the shared IR.
-  - Which semantic information the lowering reads: the frontend result and `SemanticInfo`, not
-    evaluator runtime structures.
-  - How backends relate to the [bytecode VM](docs/decisions/bytecode-vm.md), which stays
-    experimental and is not a backend base.
-- [x] 1.2 Shared SSA graph, builder, verifier and dump.
-  (2026-12-25, [#549](https://github.com/CWBudde/go-dws/pull/549)) — [`internal/ir`](internal/ir/) checks typed instructions, ownership,
-  normal and exceptional control flow, dominance and phi inputs. Five golden
-  dumps cover branches, loops, cleanup, calls, storage and literals. See
-  [building and checking SSA](docs/decisions/compiler-backends.md#building-and-checking-ssa).
-- [ ] 1.3 Lower the analyzed AST to the IR for the execution suites, starting with SimpleScripts.
-  The verifier must accept every lowered fixture; track which constructs are not lowered yet.
-  - Store the analyzer's overload selection per call in `SemanticInfo` before lowering
-    overloaded calls; today the choice is not stored and the evaluator selects again at run time
-    ([lowering input](docs/decisions/compiler-backends.md#lowering-input)).
-  - Selection stays static, as upstream. List the fixtures where the evaluator's run-time
-    choice (from argument value types) differs from the analyzer's, and pin and fix each as an
-    evaluator divergence instead of adding run-time overload dispatch to the IR.
-- [ ] 1.4 Backend fixture runner.
-  - Run the applicable [operation controls](internal/testutil/equivalence/cases.go) from
-    10.8 against each backend. Keep these separate from upstream fixture scores and report
-    any unavailable host facilities explicitly.
-  - Compile a category through a backend, run the result and score it like `cmd/fixture-report`,
-    with per-backend expectation lookup (JS: `.jstxt`, then `.txt`; other backends: `.txt`).
-  - Per-backend floors in CI, kept separate from the interpreter's `baselines.json`.
-  - CLI: a `--target` for `dwscript compile` (today it writes bytecode `.dwc` only).
-- [ ] 1.5 Structured control flow for JS and WebAssembly: a shared pass that leaves SSA (phi
-  nodes become variable copies) and recovers `if`, loops, `break`/`continue` and `try` regions
-  from the CFG (relooper or stackifier), with a fallback for irreducible flow. Golden tests on
-  the lowered fixtures from 1.3. LLVM consumes the SSA CFG directly and does not need it.
+Completed 2026-12-25. [PR #553](https://github.com/CWBudde/go-dws/pull/553)
+closed 1.5. See the [Phase 1 history](docs/history/progress-log-2026-12.md#phase-1-shared-backend-groundwork)
+and the [backend design](docs/decisions/compiler-backends.md).
 
 ## 2. JavaScript backend
 
-- [ ] 2.1 Emitter MVP from the structured output of 1.5: expressions, control flow, routines,
-  unit initialization and a minimal runtime; readable output (indentation, source identifiers,
-  reserved-word mangling). Run the output with Node.js in tests.
-- [ ] 2.2 Score against upstream's JS codegen corpus. `testdata/fixtures/UJSCodeGenTests.pas`
-  compiles these folders and compares the program output to `.jstxt`, falling back to `.txt`:
-  Algorithms, SimpleScripts, ArrayPass, AssociativePass, BuildScripts (`.dws` drivers),
-  InterfacesPass, InnerClassesPass, OverloadsPass, HelpersPass, LambdaPass,
-  PropertyExpressionsPass, SetOfPass, FunctionsMath, FunctionsString, FunctionsTime,
-  FunctionsVariant. It drops `array_element_var`, defines the conditionals `CONDITION` and
-  `JS_CODEGEN` and uses pedantic hints. Use the non-optimized configuration
-  (`.jstxt`, not `.optimized.jstxt`), as the interpreter does.
+- [x] 2.1 **Emit standalone JavaScript from structured IR.**
+  (2026-12-25, [#554](https://github.com/CWBudde/go-dws/pull/554)) — `compile --target js` supports scalar expressions,
+  structured control flow, routines, writable arguments and unit initialization.
+  [Node.js tests and usage](docs/decisions/compiler-backends.md#javascript-output).
+- [x] 2.2 **Score generated JavaScript on the non-optimized upstream corpus.**
+  (2026-12-25, [#556](https://github.com/CWBudde/go-dws/pull/556)) — The [16 folders and initial scores](docs/decisions/compiler-backends.md#javascript-fixture-scores)
+  cover 975 cases. CI protects 127 executions and 13 compiler diagnostics.
+  Run `go run ./cmd/backend-report --target js --corpus --check`.
 - [ ] 2.3 Feature coverage until each folder in 2.2 reaches ≥90 %: records, arrays, classes and
   inheritance, interfaces, enums and sets, exceptions, properties, lambdas and helpers
   (archived Stage 11.3 lists the mapping questions).
@@ -158,6 +123,14 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
 
 ### Bindings and equality — ✅ DONE (2026-12-25)
 
+- [ ] 5.12 **P1 · Preserve exported unit storage in the evaluator.** Two units
+  exporting the same variable currently share a name in the program environment.
+  Keep each unit's own slot across declarations, lifecycle blocks and calls.
+  Use the checked declaring unit for unqualified references and the checked
+  receiver for qualified ones. Cover different import orders, program shadowing,
+  writable arguments, `Inc`, direct assignment and two executions per program.
+  Compare supported controls with the compiled targets.
+
 - [x] 5.1 **P0 · R1 · Resolve routine names lexically.** In
   `internal/interp/runtime/execution_context.go` and `internal/interp/evaluator/user_function_helpers.go`,
   trace declaration, call and identifier lookup through `UnitEnv`. Bind program routines to
@@ -194,6 +167,11 @@ cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/
   raises and division errors, nested calls, inheritance and shadowed parameters.
 
 ### Bounds and data representation
+
+- [x] 5.11 **P0 · Prevent host panics on casts of an empty Variant.**
+  (2026-12-25, [#552](https://github.com/CWBudde/go-dws/pull/552)) — `TestEmptyVariantCasts` covers explicit and implicit
+  conversions, typed storage, reassignment, nested failures and
+  [empty and null values](docs/guide/dwscript-features.md#variant-functions).
 
 - [x] 5.7 **P0 · R8 · Bound slice arithmetic.** Fix `internal/builtins/array.go` and
   `internal/interp/evaluator/{string_helpers,array_helpers}.go`. Validate the start and compare

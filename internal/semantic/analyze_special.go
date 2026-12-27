@@ -55,6 +55,7 @@ func (a *Analyzer) analyzeInheritedExpression(ie *ast.InheritedExpression) types
 		}
 		if !method.IsConstructor {
 			if parent := a.findMatchingOverloadInParent(memberName, method.Signature, parentClass); parent != nil {
+				a.bindMemberOverload(ie, parentClass, parent, len(a.getMethodOverloadsInHierarchy(memberName, parentClass)))
 				if parent.IsAbstract {
 					a.addStructuredError(NewInheritanceError(ie.AfterNamePos, "Trying to call an abstract method"))
 				}
@@ -85,6 +86,7 @@ func (a *Analyzer) analyzeInheritedExpression(ie *ast.InheritedExpression) types
 			if selected == nil {
 				return types.VOID
 			}
+			a.bindMemberOverload(ie, parentClass, selected, len(ctorOverloads))
 			a.bindMethodSignature(ie.Method, selected.Signature, false)
 			a.analyzeClassCallArguments(selected.Signature, ie.Arguments, callPos)
 
@@ -121,6 +123,7 @@ func (a *Analyzer) analyzeInheritedExpression(ie *ast.InheritedExpression) types
 			if selected.IsAbstract {
 				a.addStructuredError(NewInheritanceError(ie.AfterNamePos, "Trying to call an abstract method"))
 			}
+			a.bindMemberOverload(ie, parentClass, selected, len(overloads))
 			methodType = selected.Signature
 			a.bindMethodSignature(ie.Method, methodType, false)
 			a.analyzeClassCallArguments(methodType, ie.Arguments, callPos)
@@ -193,6 +196,9 @@ func (a *Analyzer) analyzeHelperInheritedExpression(ie *ast.InheritedExpression,
 	candidates := a.helperInheritedCandidates(helperType)
 	for _, candidate := range candidates {
 		if methodType := helperMethodType(candidate, memberName); methodType != nil {
+			if result, handled := a.inheritedHelperOverload(ie, candidate, memberName, methodType); handled {
+				return result
+			}
 			if len(ie.Arguments) != len(methodType.Parameters) {
 				a.addError("wrong number of arguments for inherited helper method '%s': expected %d, got %d at %s",
 					memberName, len(methodType.Parameters), len(ie.Arguments), ie.Token.Pos.String())

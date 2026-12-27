@@ -16,6 +16,11 @@ jobs:
           go-version: "1.24"
           cache: true
 
+      - name: Set up Node.js for generated programs
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
       - name: Setup just
         uses: extractions/setup-just@v4
 

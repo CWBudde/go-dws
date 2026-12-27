@@ -1,0 +1,31 @@
+{
+  "target": "js",
+  "category": "BuildScripts",
+  "passed": [
+    "conditionals_main.dws",
+    "const_inline.dws",
+    "dotted_test.dws",
+    "empty_test.dws",
+    "implem_variable.dws",
+    "overload_scope_simple.dws",
+    "simple.dws",
+    "unit_alias_deprecated.dws",
+    "unit_namespace1.dws"
+  ],
+  "diagnostics": [
+    "ImplementInWrongUnit.dws",
+    "InvalidDottedName.dws",
+    "circular_dependency1.dws",
+    "ctx_main.dws",
+    "missing_unit1.dws",
+    "missing_unit2.dws",
+    "overload_scope_chain.dws",
+    "resourcestring.dws",
+    "scope_isolation.dws",
+    "sections_test.dws",
+    "unit_namespace_error1.dws",
+    "unit_namespace_error2.dws",
+    "use_unfinished_directive.dws"
+  ],
+  "scored": 51
+}

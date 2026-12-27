@@ -1,0 +1,143 @@
+type t0 = address bool
+global g0 "b": bool
+func f0 "$program"() -> void {
+  locals %0: bool, %1: t0, %2: string, %3: t0, %4: bool, %5: bool
+  locals %6: bool, %7: bool, %8: bool, %9: t0, %10: bool, %11: bool
+  locals %12: bool, %13: bool, %14: bool, %15: t0, %16: bool, %17: bool
+  locals %18: bool, %19: bool, %20: bool, %21: bool, %22: t0, %23: bool
+  locals %24: bool, %25: bool, %26: bool, %27: bool, %28: bool, %29: t0
+  locals %30: bool, %31: string, %32: t0, %33: bool, %34: bool, %35: bool
+  locals %36: bool, %37: bool, %38: t0, %39: bool, %40: bool, %41: bool
+  locals %42: bool, %43: bool, %44: t0, %45: bool, %46: bool, %47: bool
+  locals %48: bool, %49: bool, %50: bool, %51: t0, %52: bool, %53: bool
+  locals %54: bool, %55: bool, %56: bool, %57: bool
+  %0 = const false
+  %1 = global g0
+  store %1, %0
+  %2 = const "-- with b False"
+  call f2(%2)
+  %3 = global g0
+  %4 = load %3
+  %5 = const false
+  %6 = ne %4, %5
+  if %6 {
+    %8 = copy %4
+  } else {
+    %7 = const false
+    %8 = copy %7
+  }
+  call f3(%8)
+  %9 = global g0
+  %10 = load %9
+  %11 = const false
+  %12 = ne %10, %11
+  if %12 {
+    %14 = copy %10
+  } else {
+    %13 = const true
+    %14 = copy %13
+  }
+  call f3(%14)
+  %15 = global g0
+  %16 = load %15
+  %17 = const false
+  %18 = ne %16, %17
+  if %18 {
+    %21 = copy %16
+  } else {
+    %19 = const true
+    %20 = call f1(%19)
+    %21 = copy %20
+  }
+  call f3(%21)
+  %22 = global g0
+  %23 = load %22
+  %24 = const false
+  %25 = ne %23, %24
+  if %25 {
+    %28 = copy %23
+  } else {
+    %26 = const false
+    %27 = call f1(%26)
+    %28 = copy %27
+  }
+  call f3(%28)
+  %29 = global g0
+  %30 = const true
+  store %29, %30
+  %31 = const "-- with b True"
+  call f2(%31)
+  %32 = global g0
+  %33 = load %32
+  %34 = const false
+  %35 = ne %33, %34
+  if %35 {
+    %37 = copy %33
+  } else {
+    %36 = const false
+    %37 = copy %36
+  }
+  call f3(%37)
+  %38 = global g0
+  %39 = load %38
+  %40 = const false
+  %41 = ne %39, %40
+  if %41 {
+    %43 = copy %39
+  } else {
+    %42 = const true
+    %43 = copy %42
+  }
+  call f3(%43)
+  %44 = global g0
+  %45 = load %44
+  %46 = const false
+  %47 = ne %45, %46
+  if %47 {
+    %50 = copy %45
+  } else {
+    %48 = const true
+    %49 = call f1(%48)
+    %50 = copy %49
+  }
+  call f3(%50)
+  %51 = global g0
+  %52 = load %51
+  %53 = const false
+  %54 = ne %52, %53
+  if %54 {
+    %57 = copy %52
+  } else {
+    %55 = const false
+    %56 = call f1(%55)
+    %57 = copy %56
+  }
+  call f3(%57)
+  return
+}
+func f1 "MyBool"(%0 "b": bool) -> bool {
+  locals %1 "b": t0, %2: bool, %3 "Result": t0, %4: string, %5: bool, %6: string
+  locals %7: string, %8: string, %9: string, %10: bool, %11: bool
+  %1 = alloc
+  store %1, %0
+  %2 = const false
+  %3 = alloc
+  store %3, %2
+  %4 = const "MyBool called with "
+  %5 = load %1
+  if %5 {
+    %6 = const "True"
+    %8 = copy %6
+  } else {
+    %7 = const "False"
+    %8 = copy %7
+  }
+  %9 = add %4, %8
+  call f2(%9)
+  %10 = load %1
+  store %3, %10
+  %11 = load %3
+  return %11
+}
+builtin f2 "println"(%0: string) -> void
+builtin f3 "println"(%0: bool) -> void

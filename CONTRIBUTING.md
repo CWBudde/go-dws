@@ -237,6 +237,9 @@ func TestParseWhileStatement(t *testing.T) {
 
 ### Integration Tests
 
+Install Node.js on `PATH` for the CLI, JavaScript backend and full test suites.
+CI uses Node.js 22. The Go compiler can build the CLI without Node.
+
 Run `go test -count=1 ./cmd/dwscript` to exercise the CLI. The package builds
 one temporary executable per test process. Use `testCLI` in new integration
 tests and leave `bin/dwscript` untouched. Formatter subprocesses re-enter

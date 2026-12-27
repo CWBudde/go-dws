@@ -81,8 +81,19 @@ func (g *CFG) Dominates(a, b *Block) bool {
 	return hasA && hasB && g.dom[i].contains(g.dom[j])
 }
 
+// ImmediateDominator returns the closest strict dominator of the block's
+// entry, or nil for the function entry and blocks outside the graph.
+func (g *CFG) ImmediateDominator(b *Block) *Block {
+	i, ok := g.entry[b]
+	if !ok || i == 0 {
+		return nil
+	}
+	// Either the entry or the body node of the parent dominates this entry.
+	return g.blocks[g.dom[i].parent/2]
+}
+
 type interval struct {
-	start, end int
+	start, end, parent int
 }
 
 func (a interval) contains(b interval) bool {
@@ -182,7 +193,7 @@ func subtreeIntervals(idom, order []int) []interval {
 	for _, node := range order[1:] {
 		p := idom[node]
 		start := next[p]
-		dom[node] = interval{start: start, end: start + size[node]}
+		dom[node] = interval{start: start, end: start + size[node], parent: p}
 		next[node] = start + 1
 		next[p] += size[node]
 	}

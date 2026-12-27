@@ -363,9 +363,10 @@ func (i *Interpreter) importUnitStatement(unit *units.Unit, stmt ast.Statement) 
 		}
 	}
 	if fn, ok := stmt.(*ast.FunctionDecl); ok && fn.ClassName == nil {
-		unit.RegisterFunction(fn)
+		view := unit.RoutineWithDefaults(fn, i.engineState.SemanticInfo)
+		unit.RegisterFunction(view)
 		if fn.Name != nil {
-			i.typeSystem.RegisterFunctionWithUnitOrReplace(unit.Name, fn.Name.Value, fn)
+			i.typeSystem.RegisterFunctionWithUnitOrReplace(unit.Name, fn.Name.Value, fn, view)
 		}
 		return
 	}

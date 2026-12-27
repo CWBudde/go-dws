@@ -289,18 +289,11 @@ func (e *Evaluator) ExecuteUserFunction(
 	// Note: Defaults may already be filled by evaluator.EvaluateDefaultParameters
 	// in some call paths. This code handles other paths where defaults aren't filled.
 	if len(args) < len(fn.Parameters) && callbacks.DefaultValueGetter != nil {
-		for idx := len(args); idx < len(fn.Parameters); idx++ {
-			param := fn.Parameters[idx]
-			if param.DefaultValue == nil {
-				return nil, fmt.Errorf("internal error: missing required parameter at index %d", idx)
-			}
-			// Evaluate default value in caller's context
-			defaultVal := e.Eval(param.DefaultValue, ctx)
-			if isError(defaultVal) {
-				return nil, fmt.Errorf("error evaluating default value: %v", defaultVal)
-			}
-			args = append(args, defaultVal)
+		prepared, err := e.evaluateDefaultsInEnv(parent, fn, args, ctx)
+		if err != nil {
+			return nil, err
 		}
+		args = prepared
 	}
 
 	// The declared overload has already prepared its arguments. Dispatch

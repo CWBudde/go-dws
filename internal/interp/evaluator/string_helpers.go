@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/cwbudde/go-dws/internal/dwsstring"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -225,9 +226,7 @@ func (e *Evaluator) evalStringCopy(selfValue Value, args []Value, node ast.Node)
 		return e.newError(node, "String.Copy start must be Integer, got %s", args[0].Type())
 	}
 
-	runes := []rune(strVal.Value)
-	size := int64(len(runes))
-	length := size
+	length := int64(len(strVal.Value))
 	if len(args) == 2 {
 		lengthVal, ok := args[1].(*runtime.IntegerValue)
 		if !ok {
@@ -237,12 +236,7 @@ func (e *Evaluator) evalStringCopy(selfValue Value, args []Value, node ast.Node)
 	}
 
 	// The helper clamps indices below one to the first character.
-	start := max(startVal.Value, 1) - 1
-	if start >= size || length <= 0 {
-		return &runtime.StringValue{Value: ""}
-	}
-	end := start + min(length, size-start)
-	return &runtime.StringValue{Value: string(runes[start:end])}
+	return &runtime.StringValue{Value: dwsstring.Copy(strVal.Value, max(startVal.Value, 1), length)}
 }
 
 func (e *Evaluator) evalStringBefore(selfValue Value, args []Value, node ast.Node) Value {

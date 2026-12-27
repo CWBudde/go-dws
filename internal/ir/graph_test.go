@@ -20,6 +20,13 @@ func TestCFG_Loop(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := BuildCFG(f)
+	for _, pair := range [][2]*Block{
+		{entry, nil}, {nil, nil}, {latch, header}, {handler, header}, {header, entry}, {exit, header},
+	} {
+		if got := g.ImmediateDominator(pair[0]); got != pair[1] {
+			t.Errorf("immediate dominator of %p = %p, want %p", pair[0], got, pair[1])
+		}
+	}
 	if !slices.Equal(g.Successors(header), []*Block{latch, exit, handler}) ||
 		!slices.Equal(g.Predecessors(header), []*Block{entry, latch}) ||
 		!slices.Equal(g.Predecessors(handler), []*Block{header}) {

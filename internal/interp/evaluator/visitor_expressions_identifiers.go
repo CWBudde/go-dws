@@ -348,10 +348,15 @@ func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext)
 	// instead of auto-invoking them.
 	expectedTypeKind := e.resolvedExpressionTypeKind(node, ctx)
 
-	if overloads := e.visibleFunctions("", node); len(overloads) > 0 {
+	if overloads := e.unqualifiedFunctions(node, ctx); len(overloads) > 0 {
 		// Find the appropriate overload
 		var fn *ast.FunctionDecl
-		if len(overloads) == 1 {
+		if binding, bound := e.overloadBinding(node); bound {
+			fn = e.boundRoutine(binding, overloads, ctx)
+			if fn == nil {
+				return e.newError(node, "selected overload of %q is unavailable", node.Value)
+			}
+		} else if len(overloads) == 1 {
 			fn = overloads[0]
 		} else {
 			// Multiple overloads - try to find the one with zero parameters
@@ -375,7 +380,7 @@ func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext)
 		// Check if function is callable with no arguments (zero parameters or
 		// all parameters defaulted) - auto-invoke
 		if allParametersHaveDefaults(fn) {
-			args, err := e.EvaluateDefaultParameters(fn, []Value{}, ctx)
+			args, err := e.evaluateDefaultsInEnv(ctx.UnitEnv(fn.Body), fn, nil, ctx)
 			if err != nil {
 				return e.newError(node, "%s", err.Error())
 			}

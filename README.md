@@ -142,6 +142,13 @@ go build -o bin/dwscript ./cmd/dwscript
 # Compile to bytecode (experimental — see note below)
 ./bin/dwscript compile script.dws
 
+# Inspect verified SSA for the supported subset (writes script.ir)
+./bin/dwscript compile --target ir script.dws
+
+# Compile the scalar subset to standalone JavaScript (experimental)
+./bin/dwscript compile --target js script.dws
+node script.js
+
 # Run precompiled bytecode
 ./bin/dwscript run script.dwc
 

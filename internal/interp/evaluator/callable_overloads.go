@@ -15,6 +15,9 @@ func (e *Evaluator) boundMethodOverloads(node ast.Node, methods []*runtime.Metho
 	if len(methods) < 2 || e.SemanticInfo() == nil {
 		return methods
 	}
+	if method := e.boundClassMethod(node, methods, ctx); method != nil {
+		return []*runtime.MethodMetadata{method}
+	}
 	var name *ast.Identifier
 	switch call := node.(type) {
 	case *ast.MethodCallExpression:
@@ -31,7 +34,7 @@ func (e *Evaluator) boundMethodOverloads(node ast.Node, methods []*runtime.Metho
 	}
 	if selected, ok := e.SemanticInfo().GetResolvedType(name).(*types.FunctionType); ok && selected != nil {
 		for i, method := range methods {
-			if signature := e.callableFunctionType(method, ctx); signature != nil && signature.Equals(selected) {
+			if signature := e.callableFunctionType(method, ctx); signature != nil && types.SignaturesEqual(signature, selected) {
 				return methods[i : i+1]
 			}
 		}
@@ -44,9 +47,12 @@ func (e *Evaluator) selectCallableOverload(className, methodName string, overloa
 	return e.selectWrittenOverload(className, methodName, overloads, args, nil, ctx)
 }
 
-// selectConstructorOverload also reads the written arguments of node. Overloaded
-// constructors evaluate them by value, so @Routine leaves no reference behind.
+// selectConstructorOverload honors a checked constructor or class-method binding.
+// The unchecked fallback needs the written @Routine expression to bind storage.
 func (e *Evaluator) selectConstructorOverload(className, name string, overloads []*runtime.MethodMetadata, args []Value, node ast.Node, ctx *ExecutionContext) (*runtime.MethodMetadata, error) {
+	if method := e.boundClassMethod(node, overloads, ctx); method != nil {
+		return method, nil
+	}
 	var written []ast.Expression
 	if call, ok := node.(*ast.NewExpression); ok && call != nil {
 		written = call.Arguments

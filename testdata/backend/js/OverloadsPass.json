@@ -1,0 +1,10 @@
+{
+  "target": "js",
+  "category": "OverloadsPass",
+  "passed": [
+    "forwards_unit.pas",
+    "overload_simple.pas"
+  ],
+  "diagnostics": [],
+  "scored": 39
+}

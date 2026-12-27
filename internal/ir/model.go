@@ -4,7 +4,11 @@
 // References to declarations, blocks and SSA values use pointer identity.
 package ir
 
-import "strconv"
+import (
+	"strconv"
+
+	"github.com/cwbudde/go-dws/pkg/token"
+)
 
 // Module owns a type table, global storage declarations and resolved routines.
 type Module struct {
@@ -118,6 +122,7 @@ type Instr struct {
 	Global  *Global
 	Literal any
 	Args    []*Value
+	Pos     token.Position // source of a potential runtime diagnostic, zero for synthetic instructions
 	Index   int
 	Op      Op
 }
@@ -132,7 +137,8 @@ const (
 	OpAdd
 	OpSub
 	OpMul
-	OpDiv // floating-point division
+	OpDiv        // IEEE floating-point division
+	OpCheckedDiv // floating-point /= raises on a zero divisor
 	OpIntDiv
 	OpMod
 	OpNeg
@@ -168,7 +174,7 @@ const (
 
 var opNames = [...]string{
 	OpConst: "const", OpAdd: "add", OpSub: "sub", OpMul: "mul",
-	OpDiv: "div", OpIntDiv: "intdiv", OpMod: "mod", OpNeg: "neg",
+	OpDiv: "div", OpCheckedDiv: "checkeddiv", OpIntDiv: "intdiv", OpMod: "mod", OpNeg: "neg",
 	OpAnd: "and", OpOr: "or", OpXor: "xor", OpNot: "not", OpShl: "shl", OpShr: "shr",
 	OpEq: "eq", OpNe: "ne", OpLt: "lt", OpLe: "le", OpGt: "gt", OpGe: "ge",
 	OpConvert: "convert", OpAlloc: "alloc", OpGlobal: "global", OpLoad: "load", OpStore: "store",

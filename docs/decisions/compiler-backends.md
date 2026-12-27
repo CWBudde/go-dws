@@ -1,14 +1,18 @@
 # Compiler Backends
 
 **Status:** Adopted. [`internal/ir`](../../internal/ir/) implements the SSA graph,
-builder, verifier and text dump. [`PLAN.md`](../../PLAN.md) tracks lowering,
-the fixture runner and the three backends.
+builder, verifier and text dump. [`internal/lower`](../../internal/lower/)
+lowers the first subset of checked programs. The
+[fixture runner](../../cmd/backend-report/) can execute scalar SSA.
+[`internal/structure`](../../internal/structure/) recovers structured control flow.
+The [JavaScript emitter](../../internal/backend/js/) produces Node.js scripts.
+[`PLAN.md`](../../PLAN.md) tracks the three code generators.
 
 ## Context
 
 go-dws will compile DWScript to three targets: JavaScript, WebAssembly and native code through
 LLVM. Today the AST evaluator is the only production engine. The
-[bytecode VM](bytecode-vm.md) is experimental and unmaintained. No code generator exists.
+[bytecode VM](bytecode-vm.md) is experimental and unmaintained.
 
 Every target has to make the same language decisions: overload selection, implicit calls of
 parameterless routines, property reads and writes, helper receivers, default parameters,
@@ -156,33 +160,246 @@ It does **not** read `internal/interp` or its runtime structures. Where `Semanti
 record a decision, the semantic analyzer is extended to record it. The lowering does not repeat
 the analysis.
 
-A known gap of this kind: `SemanticInfo` does not record which overload a call selects.
-`internal/semantic/overload_resolution.go` resolves overloads for diagnostics, and the
-evaluator selects again at run time (`internal/interp/evaluator/overload_resolution.go`).
-The analyzer stores its selection per call in `SemanticInfo` (PLAN 1.3) before overloaded
-calls are lowered.
+`SemanticInfo.GetOverload` returns the checked signature for an overloaded
+call. Look it up on the original node or its callee identifier. Both keys
+resolve to the same selection when the analyzer checked a temporary call.
+The binding can also identify the source declaration, declaring owner,
+method, helper index or builtin. A forward and its implementation share
+a signature binding. Virtual dispatch can override the implementation
+within that signature. The [language guide](../guide/dwscript-features.md)
+illustrates the difference between checked and unchecked evaluation.
 
-Overload selection in the IR is static, as in upstream DWScript, which resolves overloads at
-compile time from the declared argument types. Virtual methods are the only run-time dispatch.
-The evaluator selects some overloads from the run-time types of the argument values (for
-example an object's actual class). Where its choice differs from the analyzer's, the
-difference is an evaluator divergence: it is pinned against upstream and fixed in the
-evaluator, and the IR gets no run-time overload dispatch.
+## Lowering checked programs
+
+Pass a successful checked `*frontend.Result` to `lower.Lower`. A successful
+return contains a verified module. Call `Functions[0]` (`$program`) once
+to initialize global storage and execute the main statements. Direct calls
+carry the callee pointer, materialized arguments and conversions. Methods
+and aggregates still need lowering rules. Arithmetic, conversions and calls
+can carry source positions for runtime diagnostics. Integer `/=` uses
+`OpIntDiv`. Float `/=` uses `OpCheckedDiv` and raises on zero, while
+ordinary `/` uses IEEE division.
+
+An unsupported construct returns a positioned `*lower.UnsupportedError`
+and no module. A verifier error is a compiler bug. To see the first gap
+in each scored execution fixture, run
+
+```sh
+DWS_LIST_NOT_LOWERED=1 go test -count=1 -v -run '^TestExecutionCorpus$' ./internal/lower
+```
+
+The test shares the interpreter's fixture options and skips compile-only
+suites and unscored inputs. It reports frontend diagnostics separately,
+including expected errors in execution suites. It checks every successful
+module again and protects [previously verified programs](../../internal/lower/testdata/lowered.txt)
+by name. Add newly supported paths there in sorted order. The first
+176 programs cover scalar storage, expressions, short-circuit branches,
+loops, routine calls, overloads, literal defaults, writable arguments and
+typed builtin calls. The largest gaps are non-scalar types, routine forms
+such as forward or external declarations, classes, additional builtins,
+methods and records. Verification checks the IR structure. Execution
+scores require a backend and its runtime.
+
+Unit declarations have separate globals and routine signatures. The entry
+procedure calls each unit's declaration routine in dependency order, then
+its initialization routine in the same order, then runs the main program.
+Shared dependencies appear once. Checked routine bindings distinguish
+qualified and imported calls from private names. `SemanticInfo.UnitStorage`
+identifies an imported variable's declaring unit even through a namespace
+or a later declaration of the same name. Unit finalization and
+unresolved cyclic imports produce lowering errors.
+
+## Structured control flow
+
+JavaScript and WebAssembly emitters call `structure.Build(m)`. It
+verifies the input before building a tree and leaves the original SSA
+module available to LLVM. Each function keeps its signature and declares
+one local per source definition plus any temporary needed to schedule
+copies. Use pointer identity for declarations. The tree borrows the
+module's instructions and values, so keep the input immutable.
+
+The pass schedules the incoming phi copies on the chosen edge. A swap
+uses a temporary of the destination type. A copy reads its source and
+writes its destination immediately. Preserve the order of copies, calls,
+retains and releases. An exception raised by an instruction can skip the
+remainder of that block.
+
+After removing edges to dominators, the remaining graph determines the
+forward order. Natural back edges become labeled `continue` statements.
+A labeled `break` exits a loop or skips to a forward join. Adjacent arms
+can fall through. A large continuation follows the conditional to keep
+flat sequences of guards shallow. If a cycle survives edge removal, the
+function gets a dispatcher with case zero as its entry. Each `Next`
+immediately transfers to the selected case.
+
+A `Try` protects its body and binds its exception variable on unwind.
+Its handler runs outside that protection. A region can cover separate
+parts of a graph, so several protected sequences can transfer to the
+same handler. Both catch and finally regions take this exceptional edge.
+Normal cleanup and rethrow instructions are explicit. Emitting an
+additional native finally for a cleanup handler would run it twice.
+
+Inspect the [structured dumps](../../internal/structure/testdata/) and
+exercise the pass with the following commands.
+
+```sh
+go test -count=1 -run 'TestBuild|TestPlanCopies' ./internal/structure
+go test -count=1 -run 'TestDump|TestLoweredCorpus' ./internal/structure
+```
+
+## JavaScript output
+
+Compile and run from the repository root with Node.js on `PATH`.
+
+```sh
+go run ./cmd/dwscript compile --target js -o /tmp/fibonacci.js testdata/fixtures/Algorithms/fibonacci.pas
+node /tmp/fibonacci.js
+go test -count=1 ./internal/backend/js ./internal/testutil/jsexec
+```
+
+`js.Emit` takes the same module as the IR runner. It calls `structure.Build`
+and emits an isolated strict-mode function that works in CommonJS and ES
+modules. Each artifact includes its scalar helpers and needs no imports.
+It calls the entry procedure once. The emitter checks builtin signatures
+even in uncalled functions. An unsupported operation fails compilation.
+
+The `fn_`, `g_` and `v_` prefixes distinguish routine, global and local
+names from JS keywords and runtime helpers. Repeated names get suffixes.
+Writable arguments share a storage cell with their caller. Loads capture
+the value at the time of the instruction. Integer operations use BigInt
+with signed 64-bit wrapping, Float uses Number and strings use UTF-16.
+This intentionally preserves full-width integers even where upstream JS
+expectations reflect 32-bit bitwise operators.
+
+The emitter handles structured exception regions, explicit cleanup and
+irreducible control flow. They are tested with hand-built graphs while
+source-level exception lowering remains open. Other gaps include classes,
+arrays and many library calls. The generated script uses the Node process
+for output. Run only trusted programs. The test runner applies a deadline
+and limits each output stream to 1 MiB. Running the file directly with
+Node has no such limits.
+
+## JavaScript fixture scores
+
+From the repository root with Node.js 22 on `PATH`, run
+
+```sh
+go run ./cmd/backend-report --target js --corpus --check
+go run ./cmd/backend-report --target js --category ArrayPass --list-fails
+```
+
+`--corpus` runs the 16 folders below. Use `--category` for one folder,
+including when reviewing a new floor with `--print-floor`. The two options
+are mutually exclusive. CI checks the [per-folder floors](../../testdata/backend/js/)
+and reports successful executions separately from matching compiler diagnostics.
+
+The runner follows [UJSCodeGenTests.ExecutionNonOptimized](../../testdata/fixtures/UJSCodeGenTests.pas).
+It takes `.dws` drivers in BuildScripts and `.pas` programs elsewhere and
+excludes the three filenames containing `array_element_var`. It defines
+`CONDITION` and `JS_CODEGEN`, leaves `INLINE_MAGICS` undefined, and enables
+symbol dictionary diagnostics. Setup uses pedantic hints. Execution switches
+to strict hints for Algorithms and the four Functions folders. The main
+filename is the basename. Includes come from SimpleScripts, then BuildScripts.
+Units come from `.pas` files in BuildScripts. These settings apply to the
+fixture runner only. The frontend lacks independent equivalents of
+`coVariablesAsVarOnly` and `coAllowClosures`. In particular, compatibility
+checking can reject captures that upstream's JS configuration permits.
+Unexpected rejections count as failures.
+
+The initial corpus has 62 `.jstxt` expectations and 892 `.txt` fallbacks.
+An empty override counts. The remaining 21 programs must print nothing.
+The comparison converts CRLF to LF and terminates the last expected line
+as upstream's `TStringList.Text` does. It preserves actual whitespace and
+requires exact diagnostics. Compiler errors use the `Errors >>>>` envelope.
+An uncaught exception puts its message before the partial output without
+adding source coordinates. Compiler hints wrap that entire result.
+
+### Initial measurements for PLAN 2.2
+
+| Folder | Scored | Executions matched | Diagnostics matched | Failed | Score |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Algorithms | 53 | 4 | 0 | 49 | 7.5% |
+| SimpleScripts | 443 | 103 | 0 | 340 | 23.3% |
+| ArrayPass | 112 | 0 | 0 | 112 | 0% |
+| AssociativePass | 27 | 0 | 0 | 27 | 0% |
+| BuildScripts | 51 | 9 | 13 | 29 | 43.1% |
+| InterfacesPass | 33 | 0 | 0 | 33 | 0% |
+| InnerClassesPass | 2 | 0 | 0 | 2 | 0% |
+| OverloadsPass | 39 | 2 | 0 | 37 | 5.1% |
+| HelpersPass | 27 | 0 | 0 | 27 | 0% |
+| LambdaPass | 6 | 0 | 0 | 6 | 0% |
+| PropertyExpressionsPass | 19 | 0 | 0 | 19 | 0% |
+| SetOfPass | 25 | 0 | 0 | 25 | 0% |
+| FunctionsMath | 40 | 7 | 0 | 33 | 17.5% |
+| FunctionsString | 58 | 2 | 0 | 56 | 3.4% |
+| FunctionsTime | 30 | 0 | 0 | 30 | 0% |
+| FunctionsVariant | 10 | 0 | 0 | 10 | 0% |
+| **Total** | **975** | **127** | **13** | **835** | **14.4%** |
+
+Of the 835 failures, 5 were frontend diagnostics, 783 were unsupported
+during lowering, 38 lacked backend support and 9 produced different output.
+PLAN 2.3 tracks the 90% target in **each** folder.
+
+## Running backend fixtures
+
+`dwscript compile --target ir script.dws` writes verified SSA as text
+to `script.ir`. Inspect the file to see the chosen overloads and explicit
+conversions. The fixture runner executes verified in-memory graphs directly.
+It has no text loader or fallback to the AST evaluator.
+
+Run these commands from the repository root.
+
+```sh
+go run ./cmd/backend-report --target ir --category SimpleScripts --check
+go run ./cmd/backend-report --target ir --category FunctionsMath --list-fails
+go test -count=1 -v -run '^TestBackendOperations$' ./cmd/backend-report
+```
+
+The IR runner uses the frontend options and output normalization from
+`fixture-report`. JavaScript uses the [upstream JS profile](#javascript-fixture-scores).
+The runner accepts execution suites and reports matching compiler
+diagnostics separately from passing executions. Both contribute to the
+upstream score. Unsupported language features and mismatches count as
+failures. A broken tool, invalid IR or timeout invalidates the run.
+Each target compiles and runs in a private directory with a shared
+`--timeout` per fixture (20 seconds by default). A target must honor the
+context when launching external processes.
+
+The [IR test executor](../../internal/testutil/irexec/) supports scalar
+storage, branches, calls and selected intrinsics. It limits call depth
+to 512, execution to one million steps, output to 1 MiB and string
+operations to a 16 MiB budget. It rejects unsupported instructions even
+in untaken branches. It has no host filesystem. The shared operation
+tests report the two unavailable file controls for both IR and JS.
+They check frontend rejections and run each
+compiled program twice with fresh state. These controls have no effect on
+fixture scores.
+
+To add a backend, implement [`backend.Target`](../../internal/backend/),
+register it in `cmd/backend-report` and check its operation controls.
+The JS target uses `.jstxt` when present, including an empty file, and
+falls back to `.txt` only if missing. Other targets use `.txt`.
+Review each suite with `--list-fails` and use `--print-floor` to print
+candidate JSON. Commit the reviewed result under
+[`testdata/backend/<target>/<category>.json`](../../testdata/backend/)
+and add the corresponding `--check` command to the
+[fixture workflow](../../.github/workflows/test-fixtures.yaml).
+This protects the scored population and each passing filename in its
+original group. A new success cannot hide a lost pass.
 
 ## Relation to the bytecode VM and `pkg/wasm`
 
 - The bytecode VM is not a backend base. The IR does not depend on `internal/bytecode`, and
   the VM keeps the status set out in [`bytecode-vm.md`](bytecode-vm.md).
-- `dwscript compile` writes bytecode `.dwc` files today. It keeps that as its default until the
-  backend fixture runner (PLAN 1.4) adds a `--target` option.
+- `dwscript compile` defaults to `--target bytecode` and writes `.dwc` files.
 - [`pkg/wasm`](../wasm/BUILD.md) compiles the interpreter itself to WebAssembly for the
   browser. The WebAssembly backend compiles DWScript programs to modules and shares no code
   with it.
 
 ## Consequences for the backends
 
-- A backend is correct when its compiled program prints what the evaluator prints for the same
-  fixture (JavaScript: `.jstxt`, then `.txt`; the other backends: `.txt`).
+- Backend tests compare compiled program output to the upstream expectation
+  for that target. JavaScript uses `.jstxt`, then `.txt`. The other backends use `.txt`.
 - Backends consume verified IR only. A construct the lowering cannot handle yet is reported as
   "not lowered", never emitted partially.
 - Backend fixture floors are kept separate from the interpreter's
