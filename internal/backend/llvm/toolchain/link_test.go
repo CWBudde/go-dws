@@ -60,6 +60,15 @@ func TestNativeLink(t *testing.T) {
 			t.Fatalf("running native binary: %v, output %q", err, out)
 		}
 	}
+	checkRejectedModules(ctx, t, dir, a)
+	cancel()
+	if path, err := a.Link(ctx, dir, probe()); path != "" || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled link: %s %v", path, err)
+	}
+}
+
+func checkRejectedModules(ctx context.Context, t *testing.T, dir string, a *toolchain.Archive) {
+	t.Helper()
 	if path, err := a.Link(ctx, dir, ir.NewModule()); path != "" || err == nil || !strings.Contains(err.Error(), "main") {
 		t.Fatalf("missing entry diagnostic: %s %v", path, err)
 	}
@@ -70,9 +79,5 @@ func TestNativeLink(t *testing.T) {
 	incomplete.NewFunc("main", types.I32).NewBlock("entry")
 	if path, err := a.Link(ctx, dir, incomplete); path != "" || err == nil || !strings.Contains(err.Error(), "terminator") {
 		t.Fatalf("missing terminator diagnostic: %s %v", path, err)
-	}
-	cancel()
-	if path, err := a.Link(ctx, dir, probe()); path != "" || !errors.Is(err, context.Canceled) {
-		t.Fatalf("canceled link: %s %v", path, err)
 	}
 }

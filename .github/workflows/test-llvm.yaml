@@ -27,4 +27,4 @@ jobs:
           CGO_ENABLED: "0"
         run: |
           clang --version
-          go test -count=1 -tags=llvm -v ./internal/backend/llvm/toolchain
+          go test -count=1 -tags=llvm -v ./internal/backend/llvm/...
