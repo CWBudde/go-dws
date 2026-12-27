@@ -3,6 +3,7 @@ Algorithms/fibonacci.pas
 Algorithms/fizz_buzz.pas
 Algorithms/hanoi.pas
 Algorithms/koch.pas
+Algorithms/lucas_lehmer.pas
 Algorithms/sierpinski_carpet.pas
 DOMParser/const_comment.pas
 DOMParser/procedure.pas
@@ -37,6 +38,7 @@ FunctionsString/char_at.pas
 FunctionsString/chr.pas
 FunctionsString/compare_locale.pas
 FunctionsString/comparisons.pas
+FunctionsString/copy.pas
 FunctionsString/delimiters.pas
 FunctionsString/float_precision.pas
 FunctionsString/float_precision_neg.pas
@@ -132,6 +134,7 @@ SimpleScripts/modulo.pas
 SimpleScripts/mul_div.pas
 SimpleScripts/mul_div_optimize.pas
 SimpleScripts/mult_assign.pas
+SimpleScripts/mult_by2.pas
 SimpleScripts/nested_call.pas
 SimpleScripts/nested_declarations.pas
 SimpleScripts/not_in_operator.pas

@@ -29,6 +29,8 @@ func (b *body) expr(expr ast.Expression) *ir.Value {
 		if id, ok := e.Function.(*ast.Identifier); ok {
 			return b.call(e, id, e.Arguments)
 		}
+	case *ast.MethodCallExpression:
+		return b.stringMethod(e)
 	case *ast.BinaryExpression:
 		return b.binary(e)
 	case *ast.UnaryExpression:
@@ -44,6 +46,23 @@ func (b *body) identifier(e *ast.Identifier) *ir.Value {
 		return b.emit.Emit(ir.OpLoad, s.typ, b.addr(s))
 	}
 	return b.call(e, e, nil)
+}
+
+func (b *body) stringMethod(e *ast.MethodCallExpression) *ir.Value {
+	if !ident.Equal(e.Method.Value, "Copy") || b.resolved(e.Object) != ir.String {
+		return b.unsupported(e, "")
+	}
+	// String.Copy clamps an index below one. Keep the receiver explicit
+	// and distinguish this operation from the global Copy intrinsic.
+	actual := []*ir.Value{b.expr(e.Object)}
+	for _, arg := range e.Arguments {
+		v := b.expr(arg)
+		if v.Type != ir.Int {
+			return b.unsupported(e, "string copy index")
+		}
+		actual = append(actual, v)
+	}
+	return b.callIntrinsic(e, "string.copy", actual)
 }
 
 func (b *body) convert(node ast.Node, v *ir.Value, to ir.Type) *ir.Value {

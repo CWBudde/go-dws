@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cwbudde/go-dws/internal/dwsstring"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
 )
@@ -455,7 +456,7 @@ func SubStr(ctx Context, args []Value) Value {
 
 	// Use rune-based slicing to handle UTF-8 correctly
 	// This is the same logic as Copy()
-	result := runeSliceFrom(str, start, length)
+	result := dwsstring.Copy(str, start, length)
 	return &runtime.StringValue{Value: result}
 }
 
@@ -600,7 +601,7 @@ func SubString(ctx Context, args []Value) Value {
 		return &runtime.StringValue{Value: ""}
 	}
 
-	result := runeSliceFrom(strVal.Value, start, end-start)
+	result := dwsstring.Copy(strVal.Value, start, end-start)
 	return &runtime.StringValue{Value: result}
 }
 
@@ -624,7 +625,7 @@ func LeftStr(ctx Context, args []Value) Value {
 		return ctx.NewError("LeftStr() expects integer as second argument, got %s", args[1].Type())
 	}
 
-	result := runeSliceFrom(strVal.Value, 1, countVal.Value)
+	result := dwsstring.Copy(strVal.Value, 1, countVal.Value)
 	return &runtime.StringValue{Value: result}
 }
 
@@ -669,7 +670,7 @@ func RightStr(ctx Context, args []Value) Value {
 	start := strLen - count + 1
 
 	// Use rune-based slicing to handle UTF-8 correctly
-	result := runeSliceFrom(str, start, count)
+	result := dwsstring.Copy(str, start, count)
 	return &runtime.StringValue{Value: result}
 }
 

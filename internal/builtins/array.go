@@ -1,6 +1,7 @@
 package builtins
 
 import (
+	"github.com/cwbudde/go-dws/internal/dwsstring"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
 )
@@ -112,7 +113,7 @@ func Copy(ctx Context, args []Value) Value {
 		}
 	}
 
-	result := runeSliceFrom(strVal.Value, indexInt, countInt)
+	result := dwsstring.Copy(strVal.Value, indexInt, countInt)
 	return &runtime.StringValue{Value: result}
 }
 

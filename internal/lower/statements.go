@@ -136,7 +136,14 @@ func (b *body) jump(target **ir.Block, name string) {
 }
 
 func (b *body) condition(expr ast.Expression) *ir.Value {
-	return b.convert(expr, b.expr(expr), ir.Bool)
+	v := b.expr(expr)
+	if v.Type == ir.Variant {
+		// In a condition any nonempty string is true. An explicit Boolean
+		// cast instead parses a small set of true spellings.
+		args := []*ir.Value{v}
+		return b.invoke(expr, b.intrinsic("variant.truthy", ir.Bool, args), args)
+	}
+	return b.convert(expr, v, ir.Bool)
 }
 
 // An unscoped declaration in a conditional arm can be read after the

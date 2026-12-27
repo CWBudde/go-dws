@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"math"
 	"slices"
 
 	"github.com/cwbudde/go-dws/internal/ir"
@@ -150,6 +151,9 @@ func (b *body) invoke(site ast.Expression, fn *ir.Function, args []*ir.Value) *i
 }
 
 func (b *body) builtin(site ast.Expression, name string, args []ast.Expression) *ir.Value {
+	if name == "high" || name == "low" {
+		return b.ordinalBound(site, name, args)
+	}
 	if len(args) == 0 {
 		switch name {
 		case "integer", "boolean", "float", "variant", "string":
@@ -175,10 +179,41 @@ func (b *body) builtin(site ast.Expression, name string, args []ast.Expression) 
 	return b.callIntrinsic(site, name, actual)
 }
 
+func (b *body) ordinalBound(site ast.Expression, name string, args []ast.Expression) *ir.Value {
+	if len(args) != 1 {
+		return b.unsupported(site, "ordinal bound")
+	}
+	// Integer bounds are static, even for an expression with side effects.
+	// A value named Integer may instead have a completely different type.
+	switch types.GetUnderlyingType(b.info.GetResolvedType(args[0])) {
+	case types.INTEGER:
+		if name == "high" {
+			return b.emit.Const(ir.Int, int64(math.MaxInt64))
+		}
+		return b.emit.Const(ir.Int, int64(math.MinInt64))
+	case types.STRING:
+		// Evaluate once even for Low, which is always one.
+		x := b.expr(args[0])
+		if x.Type != ir.String {
+			return b.unsupported(site, "string bound")
+		}
+		if name == "low" {
+			return b.emit.Const(ir.Int, int64(1))
+		}
+		return b.emit.Emit(ir.OpLen, ir.Int, x)
+	}
+	return b.unsupported(site, "ordinal bound")
+}
+
 func (b *body) callIntrinsic(site ast.Expression, name string, actual []*ir.Value) *ir.Value {
 	if len(actual) == 1 {
 		v := actual[0]
 		switch name {
+		case "round", "trunc":
+			// Widening a whole number here loses precision above 2^53.
+			if v.Type == ir.Int {
+				return v
+			}
 		case "length":
 			if v.Type == ir.String {
 				return b.emit.Emit(ir.OpLen, ir.Int, v)
@@ -237,7 +272,7 @@ func scalarBuiltin(name string) bool {
 		"isdelimiter", "lastdelimiter", "finddelimiter", "padleft", "padright", "strdeleteleft", "strdeleteright",
 		"reversestring", "quotedstr", "stringofstring", "dupestring", "stripaccents", "charat", "sametext", "comparetext",
 		"comparestr", "ansicomparetext", "ansicomparestr", "comparelocalestr", "strmatches", "strisascii",
-		"abs", "sqr", "min", "max", "odd", "pi", "maxint", "minint", "clampint", "unsigned32", "factorial",
+		"abs", "sqr", "round", "trunc", "min", "max", "odd", "pi", "maxint", "minint", "clampint", "unsigned32", "factorial",
 		"gcd", "lcm", "isprime", "leastfactor", "popcount", "testbit", "comparenum", "infinity", "nan", "isnan":
 		return true
 	}
@@ -265,7 +300,7 @@ func floatOperand(name string, index int) bool {
 	switch name {
 	case "intpower", "floattostr":
 		return index == 0
-	case "sqrt", "exp", "ln", "sin", "cos", "tan", "arctan", "round", "trunc", "int", "frac", "floor",
+	case "sqrt", "exp", "ln", "sin", "cos", "tan", "arctan", "int", "frac", "floor",
 		"ceil", "power", "sign", "clamp", "log2", "log10", "logn", "isfinite", "isinfinite", "cotan",
 		"arcsin", "arccos", "arctan2", "degtorad", "radtodeg", "hypot", "sinh", "cosh", "tanh",
 		"arcsinh", "arccosh", "arctanh":

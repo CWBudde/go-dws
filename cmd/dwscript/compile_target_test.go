@@ -1,0 +1,142 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestCompileTargetHelp(t *testing.T) {
+	out, err := exec.CommandContext(t.Context(), testCLI(t), "compile", "--help").CombinedOutput()
+	if err != nil {
+		t.Fatalf("compile --help: %v, %s", err, out)
+	}
+	for _, want := range []string{"--target", "bytecode", ".dwc", "--target ir", ".ir"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("compile --help missing %q in %s", want, out)
+		}
+	}
+}
+
+func TestCompileTargetBytecode(t *testing.T) {
+	dir := t.TempDir()
+	path := writeCompileFile(t, dir, "program.dws", "PrintLn(42);")
+	output := filepath.Join(dir, "program.dwc")
+	want := "Compiled " + path + " -> " + output + "\n"
+	if got := checkCompileCLI(t, 0, want, "compile", path); got != "" {
+		t.Errorf("default compile stderr = %q", got)
+	}
+	data, err := os.ReadFile(output)
+	if err != nil || len(data) == 0 {
+		t.Fatalf("reading default bytecode: %v, %d bytes", err, len(data))
+	}
+	writeCompileFile(t, dir, "program.dwc", "replace me")
+	got := checkCompileCLI(t, 0, "", "compile", "--target", "bytecode", "--verbose", "--disassemble", path)
+	if !strings.Contains(got, "Disassembled Bytecode") || !strings.Contains(got, "Bytecode written to "+output) {
+		t.Errorf("bytecode stderr = %q", got)
+	}
+	if explicit, err := os.ReadFile(output); err != nil || !bytes.Equal(explicit, data) {
+		t.Errorf("explicit bytecode differs from default: %v", err)
+	}
+}
+
+func TestCompileTargetIR(t *testing.T) {
+	dir := t.TempDir()
+	path := writeCompileFile(t, dir, "program.dws", "\uFEFF{$INCLUDE loop.inc}")
+	writeCompileFile(t, dir, "loop.inc", "for var n:=1 to 5 do PrintLn(n);")
+	output := filepath.Join(dir, "program.ir")
+	want := "Compiled " + path + " -> " + output + "\n"
+	if got := checkCompileCLI(t, 0, want, "compile", path, "--target=ir"); got != "" {
+		t.Errorf("compile stderr = %q", got)
+	}
+	dump, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range []string{`func f0 "$program"() -> void`, " = phi ", "branch ", "call f", "builtin "} {
+		if !strings.Contains(string(dump), part) {
+			t.Errorf("IR missing %q in %s", part, dump)
+		}
+	}
+
+	custom := filepath.Join(dir, "dump.txt")
+	got := checkCompileCLI(t, 0, "", "compile", "--target", "ir", "-o", custom, "-v", path)
+	if !strings.Contains(got, "IR written to "+custom) || strings.Contains(got, "Bytecode") {
+		t.Errorf("verbose IR stderr = %q", got)
+	}
+	if data, err := os.ReadFile(custom); err != nil || !bytes.Equal(data, dump) {
+		t.Errorf("custom output differs from default: %v, %s", err, data)
+	}
+	checkDirEntries(t, dir, "dump.txt", "loop.inc", "program.dws", "program.ir")
+}
+
+func TestCompileTargetErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name, source, flags, message string
+	}{
+		{"unknown target", "PrintLn(1);", "--target unknown", `unknown compile target "unknown"`},
+		{"empty target", "PrintLn(1);", "--target=", "unknown compile target"},
+		{"unchecked", "PrintLn(1);", "--target ir --skip-type-check", "--skip-type-check requires --target bytecode"},
+		{"disassemble", "PrintLn(1);", "--target ir --disassemble", "--disassemble requires --target bytecode"},
+		{"fatal", "PrintLn(1); {$FATAL 'stop'}", "--target ir", "stop"},
+		{"parse", "var s := 'a'#99999999'b';", "--target ir", "Invalid char constant"},
+		{"semantic", "PrintLn(missing);", "--target ir", `Unknown name "missing"`},
+		{"lower", "PrintLn(1);\ntry PrintLn(2) finally PrintLn(3) end;", "--target ir", "main.dws:2:1: TryStatement not lowered"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := writeCompileFile(t, dir, "main.dws", tc.source)
+			args := append([]string{"compile", path}, strings.Fields(tc.flags)...)
+			if got := checkCompileCLI(t, 1, "", args...); !strings.Contains(got, tc.message) {
+				t.Errorf("stderr = %q, want %q", got, tc.message)
+			}
+			checkDirEntries(t, dir, "main.dws")
+			out := writeCompileFile(t, dir, "old.txt", "previous")
+			if got := checkCompileCLI(t, 1, "", append(args, "-o", out)...); !strings.Contains(got, tc.message) {
+				t.Errorf("stderr with -o = %q, want %q", got, tc.message)
+			}
+			if data, err := os.ReadFile(out); err != nil || string(data) != "previous" {
+				t.Errorf("existing output changed: %q, %v", data, err)
+			}
+		})
+	}
+}
+
+func TestCompileTargetProtectsSource(t *testing.T) {
+	for _, tc := range []struct {
+		link                func(string, string) error
+		name, input, output string
+	}{
+		{nil, "inferred", "program.ir", ""},
+		{nil, "explicit", "program.dws", "program.dws"},
+		{os.Symlink, "inferred symlink", "program.dws", ""},
+		{os.Symlink, "explicit symlink", "program.dws", "alias"},
+		{os.Link, "hardlink", "program.dws", "alias"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			const source = "PrintLn(42);"
+			path := writeCompileFile(t, dir, tc.input, source)
+			args := []string{"compile", "--target", "ir", path}
+			output := filepath.Join(dir, "program.ir")
+			if tc.output != "" {
+				output = filepath.Join(dir, tc.output)
+				args = append(args, "-o", output)
+			}
+			if tc.link != nil {
+				if err := tc.link(path, output); err != nil {
+					t.Skipf("cannot create link: %v", err)
+				}
+			}
+			if got := checkCompileCLI(t, 1, "", args...); !strings.Contains(got, "overwrite source") {
+				t.Errorf("stderr = %q", got)
+			}
+			if data, err := os.ReadFile(path); err != nil || string(data) != source {
+				t.Errorf("source changed: %q, %v", data, err)
+			}
+		})
+	}
+}
