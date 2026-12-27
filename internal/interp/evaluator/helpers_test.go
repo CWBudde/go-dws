@@ -315,6 +315,13 @@ func TestIsInRange_Enum(t *testing.T) {
 			expected: false,
 		},
 		{
+			name:     "integer bounds above 32 bits do not alias enum ordinals",
+			value:    enumOf(color, "Green"),
+			start:    &runtime.IntegerValue{Value: 1 << 32},
+			end:      &runtime.IntegerValue{Value: 1<<32 + 2},
+			expected: false,
+		},
+		{
 			name:     "integer selector with enum bounds",
 			value:    &runtime.IntegerValue{Value: 1},
 			start:    enumOf(color, "Red"),
