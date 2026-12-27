@@ -25,8 +25,8 @@ func (r *Runtime) NewRecord(t ID) *Record {
 // Field projects a field of a record or class. A field reached
 // through another address follows changes to the enclosing storage.
 func (r *Runtime) Field(base any, declaring, index ID) *Cell {
-	return r.projection(func(r *Runtime) (*Cell, bool) {
-		v := r.projectionBase(base)
+	return r.projection(func(r *Runtime, write bool) (*Cell, bool) {
+		v := r.projectionBase(base, write)
 		if r.Failed() {
 			return nil, false
 		}

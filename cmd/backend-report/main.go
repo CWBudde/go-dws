@@ -18,10 +18,12 @@ import (
 	"github.com/cwbudde/go-dws/internal/fixtureconfig"
 	"github.com/cwbudde/go-dws/internal/testutil/irexec"
 	"github.com/cwbudde/go-dws/internal/testutil/jsexec"
+	"github.com/cwbudde/go-dws/internal/testutil/llvmexec"
 	"github.com/cwbudde/go-dws/internal/testutil/wasmexec"
 )
 
-// Registration also enables the shared operation controls in main_test.go.
+// Targets that need no per-invocation preparation also run the shared
+// operation controls without the llvm integration tag.
 func targets() []backend.Target {
 	return []backend.Target{irexec.Target(), jsexec.Target(), wasmexec.Target()}
 }
@@ -40,10 +42,10 @@ func main() { os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stder
 func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 	flags := flag.NewFlagSet("backend-report", flag.ContinueOnError)
 	flags.SetOutput(diagnostics)
-	name := flags.String("target", "ir", "backend to execute (ir, js or wasm)")
+	name := flags.String("target", "ir", "backend to execute (ir, js, wasm or llvm)")
 	suite := flags.String("category", "SimpleScripts", "execution suite directory name")
 	corpus := flags.Bool("corpus", false, "score all upstream code generation folders in order")
-	check := flags.Bool("check", false, "require the recorded passes and scored population per folder, plus at least 90% matches for wasm")
+	check := flags.Bool("check", false, "require the recorded passes and scored population per folder, plus at least 90% matches for wasm and llvm")
 	snapshot := flags.Bool("print-floor", false, "print candidate floor JSON instead of the report")
 	list := flags.Bool("list-fails", false, "include the stage and reason for each failure")
 	timeout := flags.Duration("timeout", 20*time.Second, "per-fixture backend compilation and execution deadline")
@@ -58,10 +60,7 @@ func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 		flags.Usage()
 		return 2
 	}
-	for _, target := range targets() {
-		if target.Name != *name {
-			continue
-		}
+	return withTarget(ctx, *name, diagnostics, func(target backend.Target) int {
 		status := 0
 		for _, category := range suites {
 			report, err := fixture.RunCategory(ctx, "testdata/fixtures", category, target, *timeout)
@@ -74,8 +73,35 @@ func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 			}
 		}
 		return status
+	})
+}
+
+// Share the runtime archive across all categories in one invocation.
+// Build it outside the per-fixture timeout and clean up even a partially
+// built archive on tool failure.
+func withTarget(ctx context.Context, name string, diagnostics io.Writer, score func(backend.Target) int) (status int) {
+	for _, target := range targets() {
+		if target.Name == name {
+			return score(target)
+		}
 	}
-	return fail(diagnostics, 2, fmt.Errorf("unknown backend %q", *name))
+	if name != "llvm" {
+		return fail(diagnostics, 2, fmt.Errorf("unknown backend %q", name))
+	}
+	dir, err := os.MkdirTemp("", "dws-llvm-runtime-*")
+	if err != nil {
+		return fail(diagnostics, 2, err)
+	}
+	defer func() {
+		if cleanup := os.RemoveAll(dir); cleanup != nil {
+			status = fail(diagnostics, 2, fmt.Errorf("clean runtime archive directory: %w", cleanup))
+		}
+	}()
+	target, err := llvmexec.Target(ctx, dir)
+	if err != nil {
+		return fail(diagnostics, 2, err)
+	}
+	return score(target)
 }
 
 func selectedCategories(flags *flag.FlagSet, suite string, corpus bool) []string {

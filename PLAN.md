@@ -75,16 +75,9 @@ and the [WebAssembly fixture scores](docs/decisions/compiler-backends.md#webasse
 
 ## 4. LLVM backend
 
-- [x] 4.1 **Link llir modules with a reusable Go archive.**
-  (2026-12-25, [#565](https://github.com/CWBudde/go-dws/pull/565)) — The [native toolchain](docs/decisions/compiler-backends.md#native-toolchain)
-  uses Go's `-buildmode=c-archive` and Clang on Linux/amd64. CI links and runs two programs
-  with Clang 18 from a compiler built with cgo disabled.
-- [x] 4.2 **Link the native Go runtime.**
-  (2026-12-25, [#566](https://github.com/CWBudde/go-dws/pull/566)) — The [runtime](docs/decisions/compiler-backends.md#native-runtime)
-  provides UTF-16 strings, shared arrays, object and interface dispatch, deterministic
-  destruction and typed exceptions. CI calls compiled destructors from Go.
-- [ ] 4.3 Emit IR from the shared IR, link native executables and score on the folder list
-  from 2.2 against `.txt` until each folder reaches ≥90 %.
+Completed 2026-12-25. [PR #567](https://github.com/CWBudde/go-dws/pull/567)
+closed 4.3. See the [Phase 4 history](docs/history/progress-log-2026-12.md#phase-4-llvm-backend)
+and the [native fixture scores](docs/decisions/compiler-backends.md#native-fixture-scores).
 
 ---
 

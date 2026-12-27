@@ -2685,6 +2685,55 @@ character exactly once. The second executable rethrew the first exception
 and reported line 9, column 12 with exit code 1. The race run, stricter
 cgo pointer checks and interpreter compatibility checks passed.
 
+## Phase 4 LLVM backend
+
+| Item | Result | PR |
+| --- | --- | --- |
+| 4.1 | Linux/amd64 toolchain and Clang integration | [#565](https://github.com/CWBudde/go-dws/pull/565) |
+| 4.2 | Go runtime and C archive interface | [#566](https://github.com/CWBudde/go-dws/pull/566) |
+| 4.3 | LLVM emitter, native CLI and 16 checked folder scores | [#567](https://github.com/CWBudde/go-dws/pull/567) |
+
+## 2026-12-25 — Native executables and fixture scores (PLAN 4.3)
+
+`dwscript compile --target llvm` emits a Linux/amd64 executable. It checks
+the shared SSA graph, emits LLVM functions and links them with a private Go
+archive. The default extension is `.native`. A successful build installs
+the finished executable atomically. See [native output](../decisions/compiler-backends.md#native-output)
+for requirements, examples and stack limits.
+
+`backend-report --target llvm --corpus --check` reuses one runtime archive
+and runs each compiled program in a fresh directory. On the [16 native
+suites](../decisions/compiler-backends.md#native-fixture-scores) 952 executions
+and 13 compiler diagnostics matched out of 976 scored fixtures. Two
+BuildScripts drivers have no saved result. The smallest rate was 32/33
+in InterfacesPass. CI checks the 90% requirement and all recorded matches
+individually.
+
+Review found two ways to exhaust the process stack during recursion.
+The linker now checks actual Clang frame sizes including spills. Calls
+check the Linux stack bounds and raise a script exception while there is
+still space to unwind. Tests also cover Variant array bounds and map key
+types, delayed map insertion, borrowed array elements, exception sites,
+simultaneous phi assignments and embedded NULs.
+
+The parse signature tests pass verified but unsupported declarations of
+`TryStrToInt` and `TryStrToFloat` to the compiler. It already rejected
+empty argument lists. The inner binder could panic if called directly.
+It now checks for the source and output arguments before reading the
+destination type. Both handler overloads follow the same declared
+ancestry for named faults. The linked JSON tests use the same cases
+as JavaScript and Wasm, including ordered container comparisons, compact
+number and string output, and the numeric kind of a `Length` member.
+The same tests caught a difference for null and missing members.
+Ordering these values now raises a catchable script error at the
+comparison in all three compilers. Equality still yields a Boolean.
+
+Shared lowering now preserves earlier arguments if later ones modify the
+source. Inline records and static arrays copy by value. References and
+dynamic receivers stay alive during argument evaluation. JavaScript and
+WebAssembly retained their respective 938 and 943 matches. The six IR
+suites also retained all previously recorded passes.
+
 ## 2026-12-24 — Preserve formatter source text (PLAN 7.7)
 
 Before [PR #486](https://github.com/CWBudde/go-dws/pull/486), previews in

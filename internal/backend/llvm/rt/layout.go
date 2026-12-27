@@ -7,7 +7,7 @@ import (
 )
 
 // Version identifies the native layout and calling convention.
-const Version = 1
+const Version = 2
 
 // ID is an index in a program table. Type and routine IDs reserve zero.
 type ID = uint32
@@ -67,17 +67,19 @@ type Type struct {
 	Members                       []Member
 	Interfaces                    []Implementation
 	Methods                       []Method
+	Params                        []ID
 	Low, Len                      int64
+	Return                        ID
 	Parent, Destructor, Elem, Key ID
 	Kind                          Kind
 }
 
 // Function specifies how to pack arguments and unpack a native return value.
 type Function struct {
-	Name     string
-	Params   []ID
-	Return   ID
-	Abstract bool
+	Name              string
+	Params            []ID
+	Return            ID
+	Abstract, Builtin bool
 }
 
 // Layout contains the program's immutable declarations. It contains no
@@ -95,6 +97,9 @@ func (l *Layout) valid(t ID) bool {
 
 func (l *Layout) kind(t ID, k Kind) bool { return l.valid(t) && l.Types[t].Kind == k }
 func (l *Layout) routine(id ID) bool     { return id != 0 && uint64(id) < uint64(len(l.Functions)) }
+
+// Validate checks linked declarations without constructing runtime values.
+func (l *Layout) Validate() error { _, err := l.validate(); return err }
 
 func (l *Layout) validate() ([]int64, error) {
 	if l.Version != Version || len(l.Types) < 2 || l.Types[0].Kind != Invalid {
@@ -146,6 +151,8 @@ func (l *Layout) checkType(d *Type) error {
 		return l.checkClass(d)
 	case RecordKind:
 		return l.checkFields(d)
+	case FunctionKind:
+		return l.checkCallable(d)
 	case ClassRefKind:
 		if !l.kind(d.Elem, Class) {
 			return fmt.Errorf("invalid class reference")
@@ -161,6 +168,18 @@ func (l *Layout) checkType(d *Type) error {
 	default:
 		if d.Kind == Invalid || d.Kind > ClassRefKind {
 			return fmt.Errorf("unknown kind %d", d.Kind)
+		}
+	}
+	return nil
+}
+
+func (l *Layout) checkCallable(d *Type) error {
+	if d.Return == 0 || uint64(d.Return) >= uint64(len(l.Types)) {
+		return fmt.Errorf("invalid function result")
+	}
+	for _, p := range d.Params {
+		if !l.valid(p) {
+			return fmt.Errorf("invalid function argument")
 		}
 	}
 	return nil

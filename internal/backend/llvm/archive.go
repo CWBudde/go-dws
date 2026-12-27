@@ -15,7 +15,7 @@ import (
 // Only the runtime sources shipped with this compiler are built. Never
 // discover or build packages from the script's working directory.
 //
-//go:embed rt/*.go bridge/*.go
+//go:embed rt/*.go bridge/*.go module/*.txt
 var sources embed.FS
 
 // BuildRuntime compiles the embedded runtime into a reusable native archive.
@@ -43,10 +43,17 @@ func BuildRuntime(ctx context.Context, dir string) (*toolchain.Archive, error) {
 	return toolchain.BuildRuntime(ctx, dir, filepath.Join(base, "bridge"))
 }
 
-// Built-in exception names use the same identifier comparison as pkg/ident.
+// The archive imports the same version of x/text as the compiler and
+// the same identifier comparison as pkg/ident. Check both pins in tests.
 func extractModule(root string) error {
-	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module github.com/cwbudde/go-dws\n\ngo 1.24.0\n"), 0600); err != nil {
-		return err
+	for _, file := range []string{"go.mod", "go.sum"} {
+		data, err := sources.ReadFile("module/" + file + ".txt")
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(root, file), data, 0600); err != nil {
+			return err
+		}
 	}
 	dir := filepath.Join(root, "pkg", "ident")
 	if err := os.MkdirAll(dir, 0700); err != nil {

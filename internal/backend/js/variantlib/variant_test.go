@@ -127,6 +127,9 @@ func TestCall_Errors(t *testing.T) {
 		{builtin("variant.checkeddiv", v, v, i), []string{"7n", "0n"}},
 		{builtin("variant.intdiv", v, v, i), []string{"7n", "0n"}},
 		{builtin("variant.add", v, v, v), []string{"undefined", "2n"}},
+		{builtin("variant.lt", b, v, v), []string{"undefined", "null"}},
+		{builtin("variant.ge", b, i, v), []string{"1n", "$jsonNull"}},
+		{builtin("variant.gt", b, v, i), []string{"null", "1n"}},
 		{builtin("variant.sub", v, v, v), []string{"'bad'", "2n"}},
 		{builtin("VarAsType", v, i, i), []string{"2n", "12345n"}},
 		{builtin("VarToInt", i, s), []string{"'12x'"}},
@@ -222,11 +225,12 @@ assert.equal($printText($variantJSON(1,1,"null")), "Null");
 assert.equal($variantText(parse("null")), "null");
 assert.equal($variantType(native[0]), 1n);
 assert.equal($variantNull(native[0]), true);
-assert.equal($variantCompare("eq",native[0],null), true);
-assert.equal($variantCompare("eq", native, parse($variantText(native))), true);
-assert.equal($variantCompare("ne", native, parse('[null,9007199254740992,{"a":false},["ok"]]')), true);
-assert.equal($variantCompare("eq", $variantJSON(1,1,"{}"), $variantJSON(1,1,"{}")), false);
-assert.equal($variantCompare("strict", $variantJSON(1,1,"[]"), $variantJSON(1,1,"[]")), false);
+const compare = (op, x, y) => $variantCompare(op, 3, 7, x, y);
+assert.equal(compare("eq", native[0], null), true);
+assert.equal(compare("eq", native, parse($variantText(native))), true);
+assert.equal(compare("ne", native, parse('[null,9007199254740992,{"a":false},["ok"]]')), true);
+assert.equal(compare("eq", $variantJSON(1,1,"{}"), $variantJSON(1,1,"{}")), false);
+assert.equal(compare("strict", $variantJSON(1,1,"[]"), $variantJSON(1,1,"[]")), false);
 assert.equal($variantType($lengthMember(native,"length")), 5n);
 assert.equal($variantType($lengthMember(native[3][0],"length")), 5n);
 assert.equal($variantType($lengthMember("ok","length")), 20n);

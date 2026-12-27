@@ -76,7 +76,7 @@ func signatures() map[signature]helper {
 			calls[signature{"variant." + op, variant, variant, t}] = entry
 		}
 		for _, op := range strings.Fields("eq ne lt le gt ge strict") {
-			entry := helper{name: "$variantCompare", operator: op}
+			entry := helper{name: "$variantCompare", operator: op, positioned: true}
 			calls[signature{"variant." + op, boolean, t, variant}] = entry
 			calls[signature{"variant." + op, boolean, variant, t}] = entry
 		}

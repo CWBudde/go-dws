@@ -44,19 +44,26 @@ func TestToolchain_CancelRunningTool(t *testing.T) {
 	}
 	writeTool(t, bin, "go", hangingTool)
 	// Clang ignores GOTMPDIR.
-	writeTool(t, bin, "clang", strings.Replace(hangingTool, "${GOTMPDIR:-$TMPDIR}", "$TMPDIR", 1))
+	hangingClang := strings.Replace(hangingTool, "${GOTMPDIR:-$TMPDIR}", "$TMPDIR", 1)
+	link := func(ctx context.Context, dir string) error {
+		_, err := archive.Link(ctx, dir, ir.NewModule())
+		return err
+	}
 
-	for name, build := range map[string]func(context.Context, string) error{
-		"BuildRuntime": func(ctx context.Context, dir string) error {
+	for name, tc := range map[string]struct {
+		build func(context.Context, string) error
+		clang string
+	}{
+		"BuildRuntime": {build: func(ctx context.Context, dir string) error {
 			_, err := toolchain.BuildRuntime(ctx, dir, "testdata/bridge")
 			return err
-		},
-		"Link": func(ctx context.Context, dir string) error {
-			_, err := archive.Link(ctx, dir, ir.NewModule())
-			return err
-		},
+		}},
+		"Compile": {build: link, clang: hangingClang},
+		// The compile step succeeds, so the link step is canceled.
+		"Link": {build: link, clang: strings.Replace(hangingClang, "\n", "\n[ \"$1\" = -c ] && exit 0\n", 1)},
 	} {
 		t.Run(name, func(t *testing.T) {
+			writeTool(t, bin, "clang", tc.clang)
 			if err := os.RemoveAll(started); err != nil {
 				t.Fatal(err)
 			}
@@ -67,7 +74,7 @@ func TestToolchain_CancelRunningTool(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 			defer cancel()
 			done := make(chan error, 1)
-			go func() { done <- build(ctx, dir) }()
+			go func() { done <- tc.build(ctx, dir) }()
 			for running := false; !running; {
 				select {
 				case err := <-done:

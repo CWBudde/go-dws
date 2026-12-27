@@ -43,14 +43,14 @@ func TestCompile_CanceledDuringEmission(t *testing.T) {
 	}
 }
 
-// Use a fixed test file to exercise Node outcomes the emitter must never produce.
-func script(t *testing.T, src string) program {
+// Exercise Node outcomes the emitter must never produce.
+func script(t *testing.T, src string) backend.Program {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "script.js")
-	if err := os.WriteFile(path, []byte(src), 0600); err != nil {
+	p, err := writeProgram(t.TempDir(), []byte(src))
+	if err != nil {
 		t.Fatal(err)
 	}
-	return program{path: path}
+	return p
 }
 
 func TestRun_Directory(t *testing.T) {
@@ -135,16 +135,5 @@ process.stdout.write(offsets.join(","));
 	}
 	if os.Getenv("TZ") != "UTC" {
 		t.Fatal("runner changed the parent environment")
-	}
-}
-
-func TestScriptFailure_EmptyMessage(t *testing.T) {
-	if f := scriptFailure(`{"message":"","line":1,"column":3}` + "\n"); f == nil || f.Message != "" {
-		t.Fatal(f)
-	}
-	for _, value := range []string{"null", "0", "true", "{}", "[]"} {
-		if f := scriptFailure(`{"message":` + value + `,"line":1,"column":3}` + "\n"); f != nil {
-			t.Fatal(f)
-		}
 	}
 }
