@@ -88,9 +88,13 @@ func checkWasmReport(t *testing.T, suite string, write func(string, string), inv
 		!strings.Contains(wasm, "b.pas [lower]") {
 		t.Fatalf("wasm report: %s", wasm)
 	}
-	for _, flag := range []string{"--corpus", "--check"} {
-		if got := invoke(2, "--target", "wasm", flag); !strings.Contains(got, "Usage of backend-report") {
-			t.Errorf("expected usage for unsupported wasm flag %s: %s", flag, got)
-		}
+	floors := filepath.Join("testdata", "backend", "wasm")
+	if err := os.MkdirAll(floors, 0700); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"--target", "wasm", "--category", "Sample"}
+	write(filepath.Join(floors, "Sample.json"), invoke(0, append(args, "--print-floor")...))
+	if got := invoke(1, append(args, "--check")...); !strings.Contains(got, "90%") {
+		t.Errorf("missing threshold diagnostic for two of three matches: %s", got)
 	}
 }

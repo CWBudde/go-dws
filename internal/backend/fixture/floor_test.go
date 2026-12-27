@@ -2,6 +2,7 @@ package fixture
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -48,5 +49,33 @@ func TestRejectInvalidFloors(t *testing.T) {
 		if err := r.CheckFloor(strings.NewReader(bad)); err == nil {
 			t.Errorf("accepted %q", bad)
 		}
+	}
+}
+
+func TestWasmFloorRate(t *testing.T) {
+	const floor = `{"target":"wasm","category":"Sample","scored":1,"passed":["a.pas"],"diagnostics":[]}`
+	for _, tc := range []struct {
+		name            string
+		matches, failed int
+		wantPass        bool
+	}{
+		{"exact threshold", 9, 1, true},
+		{"above threshold", 10, 1, true},
+		{"rounds to 90 percent", 188, 21, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := Report{
+				Target: "wasm", Category: "Sample",
+				Passed: []string{"a.pas"}, Skipped: []string{"skip.pas"},
+				Failed: make([]Failure, tc.failed),
+			}
+			for i := 1; i < tc.matches; i++ {
+				r.Diagnostics = append(r.Diagnostics, fmt.Sprintf("bad%03d.pas", i))
+			}
+			err := r.CheckFloor(strings.NewReader(floor))
+			if tc.wantPass && err != nil || !tc.wantPass && (err == nil || !strings.Contains(err.Error(), "90%")) {
+				t.Errorf("want pass %t for %d/%d, got %v", tc.wantPass, tc.matches, r.Scored(), err)
+			}
+		})
 	}
 }

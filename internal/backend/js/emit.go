@@ -33,14 +33,15 @@ func Emit(m *ir.Module) ([]byte, error) {
 }
 
 type emitter struct {
-	module      *ir.Module
-	globals     map[*ir.Global]string
-	routines    map[*ir.Function]string
-	functionIDs map[*ir.Function]int
-	values      map[*ir.Value]string
-	routine     string
-	out         strings.Builder
-	depth       int
+	module         *ir.Module
+	globals        map[*ir.Global]string
+	routines       map[*ir.Function]string
+	functionIDs    map[*ir.Function]int
+	values         map[*ir.Value]string
+	routine        string
+	out            strings.Builder
+	depth          int
+	nativeVariants bool
 }
 
 func (e *emitter) line(s string) {

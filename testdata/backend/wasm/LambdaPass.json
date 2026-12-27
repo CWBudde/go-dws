@@ -1,0 +1,14 @@
+{
+  "target": "wasm",
+  "category": "LambdaPass",
+  "passed": [
+    "immediate.pas",
+    "implicit_params.pas",
+    "map.pas",
+    "simple_func.pas",
+    "simple_proc.pas",
+    "sort.pas"
+  ],
+  "diagnostics": [],
+  "scored": 6
+}

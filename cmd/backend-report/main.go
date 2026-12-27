@@ -42,8 +42,8 @@ func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 	flags.SetOutput(diagnostics)
 	name := flags.String("target", "ir", "backend to execute (ir, js or wasm)")
 	suite := flags.String("category", "SimpleScripts", "execution suite directory name")
-	corpus := flags.Bool("corpus", false, "score all upstream code generation folders in order (ir or js)")
-	check := flags.Bool("check", false, "require the recorded per-target passes and scored population (ir or js)")
+	corpus := flags.Bool("corpus", false, "score all upstream code generation folders in order")
+	check := flags.Bool("check", false, "require the recorded passes and scored population per folder, plus at least 90% matches for wasm")
 	snapshot := flags.Bool("print-floor", false, "print candidate floor JSON instead of the report")
 	list := flags.Bool("list-fails", false, "include the stage and reason for each failure")
 	timeout := flags.Duration("timeout", 20*time.Second, "per-fixture backend compilation and execution deadline")
@@ -53,7 +53,7 @@ func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 		}
 		return 2
 	}
-	suites := selectedCategories(flags, *name, *suite, *corpus, *check)
+	suites := selectedCategories(flags, *suite, *corpus)
 	if flags.NArg() != 0 || len(suites) == 0 || *snapshot && (*check || *list || *corpus) {
 		flags.Usage()
 		return 2
@@ -78,10 +78,7 @@ func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 	return fail(diagnostics, 2, fmt.Errorf("unknown backend %q", *name))
 }
 
-func selectedCategories(flags *flag.FlagSet, target, suite string, corpus, check bool) []string {
-	if target == "wasm" && (corpus || check) {
-		return nil
-	}
+func selectedCategories(flags *flag.FlagSet, suite string, corpus bool) []string {
 	if !corpus {
 		return []string{suite}
 	}

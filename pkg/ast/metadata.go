@@ -96,6 +96,7 @@ type SemanticInfo struct {
 	resolvedIndexedProperties map[*IndexExpression]bool
 	callableReads             map[Expression]callableRead
 	defaultNamespace          map[Expression]bool
+	jsonNamespace             map[Expression]bool
 	unitReceivers             map[Expression]string
 	unitRoutines              map[*Identifier]*FunctionDecl
 	unitStorage               map[*Identifier]string
@@ -261,6 +262,7 @@ func (si *SemanticInfo) Clear() {
 	si.resolvedIndexedProperties = make(map[*IndexExpression]bool)
 	si.callableReads = make(map[Expression]callableRead)
 	si.defaultNamespace = make(map[Expression]bool)
+	si.jsonNamespace = nil
 	si.implicitRecordWriters = nil
 	si.helperReceivers = nil
 	si.unitReceivers = nil
@@ -440,6 +442,23 @@ func (si *SemanticInfo) IsDefaultNamespace(expr Expression) bool {
 	si.mu.RLock()
 	defer si.mu.RUnlock()
 	return si.defaultNamespace[expr]
+}
+
+// SetJSONNamespace records a receiver bound to the built-in JSON static class.
+func (si *SemanticInfo) SetJSONNamespace(expr Expression) {
+	si.mu.Lock()
+	defer si.mu.Unlock()
+	if si.jsonNamespace == nil {
+		si.jsonNamespace = make(map[Expression]bool)
+	}
+	si.jsonNamespace[expr] = true
+}
+
+// IsJSONNamespace distinguishes the built-in class from user and imported JSON symbols.
+func (si *SemanticInfo) IsJSONNamespace(expr Expression) bool {
+	si.mu.RLock()
+	defer si.mu.RUnlock()
+	return si.jsonNamespace[expr]
 }
 
 // SetEnumElementBinding records a constant selected during source lookup.

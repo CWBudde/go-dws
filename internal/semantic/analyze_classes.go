@@ -398,6 +398,7 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 			// Bare JSON namespace access (JSON.NewObject / JSON.NewArray invoked
 			// without parentheses), unless shadowed by a user symbol.
 			if a.isJSONNamespace(expr.Object) {
+				a.semanticInfo.SetJSONNamespace(expr.Object)
 				return jsonNamespaceMemberType(expr.Member.Value)
 			}
 		case "default":

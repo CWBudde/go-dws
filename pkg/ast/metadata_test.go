@@ -227,6 +227,19 @@ func TestSemanticInfo_UnitStorage(t *testing.T) {
 	}
 }
 
+func TestSemanticInfo_JSONNamespace(t *testing.T) {
+	var info SemanticInfo
+	namespace, ordinary := &Identifier{Value: "JSON"}, &Identifier{Value: "JSON"}
+	info.SetJSONNamespace(namespace)
+	if !info.IsJSONNamespace(namespace) || info.IsJSONNamespace(ordinary) || info.IsDefaultNamespace(namespace) {
+		t.Fatal("JSON namespace binding did not preserve receiver identity")
+	}
+	info.Clear()
+	if info.IsJSONNamespace(namespace) {
+		t.Fatal("Clear retained JSON namespace binding")
+	}
+}
+
 func TestSemanticInfo_Clear(t *testing.T) {
 	si := NewSemanticInfo()
 

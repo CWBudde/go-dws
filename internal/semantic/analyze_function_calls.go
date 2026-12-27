@@ -234,7 +234,7 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 		// JSON namespace calls (JSON.Parse/Stringify/...) must be recognized before
 		// the `JSON` identifier is analyzed as an ordinary (undefined) symbol.
 		if a.isJSONNamespace(memberAccess.Object) {
-			return a.analyzeJSONNamespaceResult(memberAccess.Member.Value, expr.Arguments)
+			return a.analyzeJSONNamespaceResult(memberAccess.Object, memberAccess.Member.Value, expr.Arguments)
 		}
 		if a.isDefaultNamespace(memberAccess.Object) {
 			builtinCall := *expr

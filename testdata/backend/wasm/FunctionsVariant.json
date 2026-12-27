@@ -1,0 +1,18 @@
+{
+  "target": "wasm",
+  "category": "FunctionsVariant",
+  "passed": [
+    "var_null.pas",
+    "varastype.pas",
+    "varisarray.pas",
+    "varisclear.pas",
+    "varisnumeric.pas",
+    "varisstr1.pas",
+    "varisstr2.pas",
+    "vartostr.pas",
+    "vartostr_num.pas",
+    "vartype.pas"
+  ],
+  "diagnostics": [],
+  "scored": 10
+}

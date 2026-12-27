@@ -1,0 +1,27 @@
+{
+  "target": "wasm",
+  "category": "PropertyExpressionsPass",
+  "passed": [
+    "asclass_property.pas",
+    "chained_as_properties.pas",
+    "class_helpers_property_write_expressions.pas",
+    "class_property_expressions.pas",
+    "class_property_write_expressions.pas",
+    "double_brackets.pas",
+    "helpers_property_expressions.pas",
+    "indexed_expressions.pas",
+    "indexed_write_expressions.pas",
+    "interface_write_expressions.pas",
+    "object_write_statement.pas",
+    "object_writer_statement.pas",
+    "property_auto_field.pas",
+    "read_write_other_property.pas",
+    "record_helpers_property_write_expressions.pas",
+    "record_write_statement.pas",
+    "simple_instance_expressions.pas",
+    "simple_interface_expressions.pas",
+    "simple_record_expressions.pas"
+  ],
+  "diagnostics": [],
+  "scored": 19
+}
