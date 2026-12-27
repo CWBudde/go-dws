@@ -12,14 +12,14 @@ import (
 // ============================================================================ //
 
 func TestLargeSet_ForInIteration(t *testing.T) {
-	values := make(map[string]int)
+	values := make(map[string]int64)
 	orderedNames := make([]string, 70)
 	for i := 0; i < 70; i++ {
 		name := "E" + string(rune('0'+i/10)) + string(rune('0'+i%10))
 		if i < 10 {
 			name = "E0" + string(rune('0'+i))
 		}
-		values[name] = i
+		values[name] = int64(i)
 		orderedNames[i] = name
 	}
 
@@ -31,7 +31,7 @@ func TestLargeSet_ForInIteration(t *testing.T) {
 	}
 
 	set := NewSetValue(setType)
-	expectedOrdinals := []int{5, 15, 25, 35, 45, 55, 65}
+	expectedOrdinals := []int64{5, 15, 25, 35, 45, 55, 65}
 	for _, ord := range expectedOrdinals {
 		set.AddElement(ord)
 	}
@@ -42,7 +42,7 @@ func TestLargeSet_ForInIteration(t *testing.T) {
 		}
 	}
 
-	collectedOrdinals := []int{}
+	collectedOrdinals := []int64{}
 	for _, name := range enumType.OrderedNames {
 		ordinal := enumType.Values[name]
 		if set.HasElement(ordinal) {
@@ -65,7 +65,7 @@ func TestLargeSet_ForInIteration(t *testing.T) {
 }
 
 func TestForInSet_EmptySet(t *testing.T) {
-	enumType := types.NewEnumType("TColor", map[string]int{
+	enumType := types.NewEnumType("TColor", map[string]int64{
 		"Red":   0,
 		"Green": 1,
 		"Blue":  2,
@@ -87,7 +87,7 @@ func TestForInSet_EmptySet(t *testing.T) {
 }
 
 func TestForInSet_SingleElement(t *testing.T) {
-	enumType := types.NewEnumType("TColor", map[string]int{
+	enumType := types.NewEnumType("TColor", map[string]int64{
 		"Red":   0,
 		"Green": 1,
 		"Blue":  2,
@@ -115,11 +115,11 @@ func TestForInSet_SingleElement(t *testing.T) {
 }
 
 func TestLargeSet_ForInAllElements(t *testing.T) {
-	values := make(map[string]int)
+	values := make(map[string]int64)
 	orderedNames := make([]string, 100)
 	for i := 0; i < 100; i++ {
 		name := fmt.Sprintf("E%02d", i)
-		values[name] = i
+		values[name] = int64(i)
 		orderedNames[i] = name
 	}
 	enumType := &types.EnumType{
@@ -131,7 +131,7 @@ func TestLargeSet_ForInAllElements(t *testing.T) {
 	setType := types.NewSetType(enumType)
 	fullSet := NewSetValue(setType)
 	for i := 0; i < 100; i++ {
-		fullSet.AddElement(i)
+		fullSet.AddElement(int64(i))
 	}
 
 	count := 0
@@ -148,11 +148,11 @@ func TestLargeSet_ForInAllElements(t *testing.T) {
 }
 
 func TestLargeSet_ForInFirstAndLastOnly(t *testing.T) {
-	values := make(map[string]int)
+	values := make(map[string]int64)
 	orderedNames := make([]string, 100)
 	for i := 0; i < 100; i++ {
 		name := fmt.Sprintf("E%02d", i)
-		values[name] = i
+		values[name] = int64(i)
 		orderedNames[i] = name
 	}
 	enumType := &types.EnumType{
@@ -186,11 +186,11 @@ func TestLargeSet_ForInFirstAndLastOnly(t *testing.T) {
 }
 
 func TestLargeSet_NestedForInIteration(t *testing.T) {
-	values := make(map[string]int)
+	values := make(map[string]int64)
 	orderedNames := make([]string, 50)
 	for i := 0; i < 50; i++ {
 		name := fmt.Sprintf("E%02d", i)
-		values[name] = i
+		values[name] = int64(i)
 		orderedNames[i] = name
 	}
 	enumType := &types.EnumType{
@@ -203,12 +203,12 @@ func TestLargeSet_NestedForInIteration(t *testing.T) {
 
 	outerSet := NewSetValue(setType)
 	for i := 0; i < 50; i += 2 {
-		outerSet.AddElement(i)
+		outerSet.AddElement(int64(i))
 	}
 
 	innerSet := NewSetValue(setType)
 	for i := 0; i < 50; i += 5 {
-		innerSet.AddElement(i)
+		innerSet.AddElement(int64(i))
 	}
 
 	outerCount := 0

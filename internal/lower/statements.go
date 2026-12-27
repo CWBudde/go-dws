@@ -121,6 +121,7 @@ func (b *body) control(stmt ast.Statement) {
 	case *ast.TryStatement:
 		b.tryStatement(s)
 	case *ast.RaiseStatement:
+		defer b.temporaries()()
 		b.raise(s)
 	case *ast.CaseStatement:
 		b.caseStatement(s)

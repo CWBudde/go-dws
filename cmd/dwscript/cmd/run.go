@@ -43,12 +43,14 @@ var (
 	// testEnvelope wraps output in the DWScript test-harness framing.
 	testEnvelope   bool
 	memoryTestHost bool
+	testClock      bool
 	// compileOnly stops after compilation and reports its diagnostics.
 	compileOnly bool
 )
 
 // simpleOptions implements interp.Options for the CLI.
 type simpleOptions struct {
+	host              platform.Platform
 	MaxRecursionDepth int
 }
 
@@ -60,10 +62,9 @@ func (o *simpleOptions) GetMaxRecursionDepth() int {
 	return o.MaxRecursionDepth
 }
 
-// GetPlatform returns nil so the CLI accepts the build default: the real
-// operating system.
+// GetPlatform leaves the native default in place outside clocked fixture runs.
 func (o *simpleOptions) GetPlatform() platform.Platform {
-	return nil
+	return o.host
 }
 
 var runCmd = &cobra.Command{
@@ -107,6 +108,7 @@ func init() {
 	runCmd.Flags().StringArrayVar(&predefinedSymbols, "define", nil, "predefine a conditional compilation symbol (repeatable)")
 	runCmd.Flags().BoolVar(&compileOnly, "compile-only", false, "compile (parse, type-check) and report diagnostics without executing; every message is printed, hints included, in the DWScript wire format (implies --diagnostics=plain)")
 	runCmd.Flags().BoolVar(&memoryTestHost, "memory-test-host", false, "load the upstream Memory fixture classes (requires --test-envelope)")
+	runCmd.Flags().BoolVar(&testClock, "test-clock", false, "advance time and global expiration only through Sleep (requires --test-envelope and AST execution)")
 	runCmd.Flags().BoolVar(&testEnvelope, "test-envelope", false, "wrap output in DWScript's test-harness 'Errors >>>>' / 'Result >>>>' framing when there are messages; buffers all program output until exit (implies --diagnostics=plain)")
 	runCmd.Flags().StringVar(&diagnosticsMode, "diagnostics", "pretty", "diagnostic output style: pretty (source excerpt, colors on a terminal) or plain (DWScript wire format, one message per line)")
 }
@@ -227,6 +229,9 @@ func runScript(cmd *cobra.Command, args []string) error {
 // normalizeDiagnosticsMode validates --diagnostics and applies the plain mode that
 // the harness flags --test-envelope and --compile-only imply.
 func normalizeDiagnosticsMode() error {
+	if testClock && (!testEnvelope || compileOnly || bytecodeMode) {
+		return fmt.Errorf("--test-clock requires --test-envelope and AST execution")
+	}
 	if memoryTestHost && (!testEnvelope || compileOnly) {
 		return fmt.Errorf("--memory-test-host requires --test-envelope and execution")
 	}
@@ -347,6 +352,14 @@ func reportCompileMessages(compiled *frontend.Result, wantHints bool) (envelopeM
 	return envelopeMsgs, compileOnly
 }
 
+func newRunInterpreter(stdout io.Writer, scriptClock bool) *interp.Interpreter {
+	opts := &simpleOptions{MaxRecursionDepth: maxRecursion}
+	if scriptClock {
+		opts.host = fixtureconfig.NewScriptClock()
+	}
+	return interp.NewWithOptions(stdout, opts)
+}
+
 // executeScript runs a compiled script on the bytecode VM or the AST interpreter.
 func executeScript(cs *compiledScript) error {
 	if dumpAST {
@@ -372,7 +385,7 @@ func executeScript(cs *compiledScript) error {
 	if testEnvelope {
 		stdout = &progOut
 	}
-	interpreter := interp.NewWithOptions(stdout, &simpleOptions{MaxRecursionDepth: maxRecursion})
+	interpreter := newRunInterpreter(stdout, testClock)
 	if memoryTestHost {
 		var host fixtureconfig.MemoryHost
 		if err := host.Bind(interpreter.RegisterObjectProcedure, interpreter.RetainObject); err != nil {
@@ -387,26 +400,31 @@ func executeScript(cs *compiledScript) error {
 		interpreter.TransferHelpersFromSemanticAnalysis(cs.result.Analyzer.GetHelpers())
 	}
 
+	var result interp.Value
+	var exc *interp.ExceptionValue
 	loaded, err := loadUnits(interpreter, cs)
-	if err != nil {
-		return err
-	}
-
-	if trace {
-		fmt.Fprintf(os.Stderr, "[Trace mode enabled - executing %s]\n", cs.filename)
-	}
-	result := interpreter.Eval(cs.program)
-	if loaded {
-		// Finalization sections print through the same writer, so they must run
-		// before the buffered output is emitted or the outcome is reported.
-		if err := interpreter.FinalizeUnits(); err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: error during unit finalization: %v\n", err)
+	if err == nil {
+		if trace {
+			fmt.Fprintf(os.Stderr, "[Trace mode enabled - executing %s]\n", cs.filename)
+		}
+		result = interpreter.Eval(cs.program)
+		// Finalizers share the output writer. Finish them before choosing
+		// a diagnostic or emitting the test envelope, including on failure.
+		if loaded {
+			err = interpreter.FinalizeUnits()
 		}
 	}
-	if testEnvelope {
-		return emitTestEnvelope(interpreter, result, cs.envelopeMsgs, &progOut)
+	if err != nil {
+		// The first unit failure takes precedence over any secondary
+		// exception left on the interpreter by a destructor.
+		result = &interp.ErrorValue{Message: err.Error()}
+	} else {
+		exc = interpreter.GetException()
 	}
-	return reportRuntimeOutcome(interpreter, result)
+	if testEnvelope {
+		return emitTestEnvelope(exc, result, cs.envelopeMsgs, &progOut)
+	}
+	return reportRuntimeOutcome(exc, result)
 }
 
 // loadUnits sets up the unit registry and loads, imports and initializes every unit
@@ -466,14 +484,14 @@ func loadUnits(interpreter *interp.Interpreter, cs *compiledScript) (loaded bool
 //	<program output>
 //
 // Compile failures never get here; they are printed as a flat diagnostic list.
-func emitTestEnvelope(interpreter *interp.Interpreter, result interp.Value, msgs []string, progOut *bytes.Buffer) error {
+func emitTestEnvelope(exc *interp.ExceptionValue, result interp.Value, msgs []string, progOut *bytes.Buffer) error {
 	var runErr error
 	switch {
 	case result != nil && result.Type() == "ERROR":
 		msgs = append(msgs, interp.FormatRuntimeErrorValue(result))
 		runErr = ErrSilent
-	case interpreter.GetException() != nil:
-		msgs = append(msgs, formatUnhandledException(interpreter.GetException()))
+	case exc != nil:
+		msgs = append(msgs, formatUnhandledException(exc))
 		runErr = ErrSilent
 	}
 	if len(msgs) > 0 {
@@ -491,7 +509,7 @@ func emitTestEnvelope(interpreter *interp.Interpreter, result interp.Value, msgs
 
 // reportRuntimeOutcome prints an unhandled exception or runtime error, if any, and
 // returns the error the command should exit with (nil when the program succeeded).
-func reportRuntimeOutcome(interpreter *interp.Interpreter, result interp.Value) error {
+func reportRuntimeOutcome(exc *interp.ExceptionValue, result interp.Value) error {
 	// plain mirrors the fixture harness and reports the ERROR value first (an
 	// uncaught exception surfaces there as "User defined exception: ..."); pretty
 	// keeps the exception-first presentation with class name and call stack.
@@ -500,7 +518,7 @@ func reportRuntimeOutcome(interpreter *interp.Interpreter, result interp.Value) 
 			fmt.Fprintln(os.Stderr, interp.FormatRuntimeErrorValue(result))
 			return ErrSilent
 		}
-		if exc := interpreter.GetException(); exc != nil {
+		if exc != nil {
 			fmt.Fprintln(os.Stderr, formatUnhandledException(exc))
 			return ErrSilent
 		}
@@ -508,7 +526,7 @@ func reportRuntimeOutcome(interpreter *interp.Interpreter, result interp.Value) 
 	}
 
 	// Check for unhandled exceptions
-	if exc := interpreter.GetException(); exc != nil {
+	if exc != nil {
 		fmt.Fprintln(os.Stderr, formatPrettyUnhandledException(exc))
 		// The StackTrace.String() method formats each frame with position info
 		if len(exc.CallStack) > 0 {

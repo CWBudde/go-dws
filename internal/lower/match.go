@@ -9,6 +9,9 @@ import (
 // from left to right, including both endpoints of a reached range.
 func (b *body) match(selector *ir.Value, labels []ast.Expression, hit *ir.Block) {
 	for _, label := range labels {
+		// A hit can leave before later labels are evaluated. Release each
+		// label's temporaries on its own path, before branching.
+		done := b.temporaries()
 		var test *ir.Value
 		if r, ok := label.(*ast.RangeExpression); ok {
 			low, high := b.expr(r.Start), b.expr(r.RangeEnd)
@@ -18,6 +21,7 @@ func (b *body) match(selector *ir.Value, labels []ast.Expression, hit *ir.Block)
 		} else {
 			test = b.operation(label, ir.OpEq, selector, b.expr(label))
 		}
+		done()
 		miss := b.fn.AddBlock("next.label")
 		b.emit.Branch(test, hit, miss)
 		b.enter(miss)
@@ -25,6 +29,7 @@ func (b *body) match(selector *ir.Value, labels []ast.Expression, hit *ir.Block)
 }
 
 func (b *body) caseStatement(s *ast.CaseStatement) {
+	defer b.temporaries()()
 	selector := b.expr(s.Expression)
 	var join *ir.Block
 	for _, arm := range s.Cases {

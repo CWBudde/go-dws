@@ -130,20 +130,41 @@ wasm-test:
     @echo "✓ WASM compiles successfully"
     @rm /tmp/dwscript-test.wasm
 
-# Run the js/wasm-tagged Go tests under Node (needs node on PATH)
+# Run the WASM packages and the engine's default filesystem test under Node
 wasm-test-unit:
-    @echo "Running js/wasm Go tests under Node..."
-    @GOOS=js GOARCH=wasm go test -exec="$(go env GOROOT)/lib/wasm/go_js_wasm_exec" ./pkg/wasm/... ./pkg/platform/wasm/...
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # wasm_exec_node.js copies its environment into Go's small argv buffer.
+    # Trim only the test process so go test keeps its toolchain and cache settings.
+    node=$(command -v node)
+    goroot=$(go env GOROOT)
+    runner="env -i 'PATH=${node%/*}:/usr/bin:/bin' '$goroot/lib/wasm/go_js_wasm_exec'"
+    export GOOS=js GOARCH=wasm
+    go test -count=1 -exec="$runner" ./pkg/wasm/... ./pkg/platform/wasm/...
 
-# Node smoke test of the JavaScript-facing API (custom filesystem contract)
+    # A missing or skipped test also makes go test -run exit successfully.
+    test_name=TestEngine_DefaultWASMFileSystem
+    log=$(mktemp)
+    trap 'rm -f "$log"' EXIT
+    go test -count=1 -exec="$runner" -v -run "^$test_name$" ./pkg/dwscript | tee "$log"
+    if ! grep -q "^--- PASS: $test_name " "$log"; then
+        echo "$test_name did not pass under js/wasm" >&2
+        exit 1
+    fi
+
+# Exercise the JavaScript and npm APIs against one private WASM build
 wasm-smoke:
     #!/usr/bin/env bash
     set -euo pipefail
-    echo "Building WASM for the Node smoke test..."
-    WASM=$(mktemp -t dwscript-smoke-XXXXXX.wasm)
-    trap 'rm -f "$WASM"' EXIT
-    GOOS=js GOARCH=wasm go build -o "$WASM" ./cmd/dwscript-wasm
-    node build/wasm/smoke-fs.mjs "$WASM" "$(go env GOROOT)/lib/wasm/wasm_exec.js"
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    goroot=$(go env GOROOT)
+    GOOS=js GOARCH=wasm go build -o "$tmp/dwscript.wasm" ./cmd/dwscript-wasm
+    for suite in fs programs errors input npm; do
+        echo "Running smoke-$suite.mjs..."
+        NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--unhandled-rejections=strict" node "build/wasm/smoke-$suite.mjs" \
+            "$tmp/dwscript.wasm" "$goroot/lib/wasm/wasm_exec.js"
+    done
 
 # Optimize existing WASM binary
 wasm-optimize file="build/wasm/dist/dwscript.wasm":

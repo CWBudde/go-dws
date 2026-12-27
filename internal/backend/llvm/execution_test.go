@@ -25,6 +25,7 @@ func TestNativeExecution(t *testing.T) {
 	cases := []nativeCase{
 		{"phi", "", "yx\n"},
 		{"stack", "procedure F(n:Integer); begin F(n+1); end; try F(1) except PrintLn('caught') end;", "caught\n"},
+		{"stack message", "procedure F(n:Integer); begin F(n+1); end; try F(1) except on E:Exception do PrintLn(E.ClassName+': '+E.Message) end;", "EScriptStackOverflow: Maximal recursion exceeded (1024)\n"},
 		{"scratch stack", "procedure F(n:Integer); begin if n<0 then PrintLn(" + strings.Repeat("1,", 1023) + "1); F(n+1); end; try F(1) except PrintLn('caught') end;", "caught\n"},
 		{"spill stack", "procedure F(n:Integer); begin if n<0 then begin " + strings.Repeat("PrintLn(n+1);", 1300) + " end; F(n+1); end; try F(1) except PrintLn('caught') end;", "caught\n"},
 		{"variant assignment", "type R=array[0..1] of Integer; var a:R; a[0]:=42; var v:Variant:=1; v:=a; a[0]:=7; PrintLn(VarIsArray(v)); var b:=R(v);PrintLn(b[0]);", "True\n42\n"},

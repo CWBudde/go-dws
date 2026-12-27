@@ -106,8 +106,17 @@ func (e *Evaluator) evalIndexAssignmentDirect(
 			memberVal = deref
 		}
 
+		// Once we know this member holds an array, nested brackets select
+		// stored values. Keep the receiver we already evaluated.
+		switch unwrapVariant(memberVal).(type) {
+		case *runtime.AssociativeArrayValue, *runtime.ArrayValue:
+			if inner, ok := target.Left.(*ast.IndexExpression); ok {
+				memberVal = e.indexCapturedMemberValue(memberVal, inner, ctx)
+			}
+			return e.assignIndexOnContainer(memberVal, target, value, stmt, ctx)
+		}
 		if len(indices) == 1 {
-			indexVal := e.Eval(indices[0], ctx)
+			indexVal := e.evalIndexOperand(memberVal, indices[0], ctx)
 			if isError(indexVal) {
 				return indexVal
 			}
@@ -120,22 +129,12 @@ func (e *Evaluator) evalIndexAssignmentDirect(
 			if isJSONBoxed(memberVal) {
 				return e.assignJSONIndex(jsonValueOf(memberVal), indexVal, value, stmt, ctx)
 			}
-			if assoc, ok := memberVal.(*runtime.AssociativeArrayValue); ok {
-				key, errVal := e.coerceAssociativeKey(assoc, indexVal, ctx)
-				if errVal != nil {
-					return errVal
-				}
-				return e.storeAssociativeEntry(assoc, key, cloneIfCopyable(value), ctx)
-			}
-			index, ok := e.ExtractIndexWithVariantCast(indexVal, ctx)
+			index, ok := e.ExtractIndexWithVariantCast(indexVal, indexAccessPos(memberVal, target), ctx)
 			if !ok {
 				if ctx.Exception() != nil {
 					return &runtime.NilValue{}
 				}
 				return e.newError(stmt, "array index must be an ordinal, got %s", indexVal.Type())
-			}
-			if arrayValue, ok := memberVal.(*runtime.ArrayValue); ok {
-				return e.evalArrayElementAssignment(arrayValue, index, value, stmt, ctx)
 			}
 			if strVal, ok := memberVal.(*runtime.StringValue); ok {
 				return e.evalStringCharAssignment(strVal, index, value, stmt, ctx)
@@ -152,6 +151,11 @@ func (e *Evaluator) evalIndexAssignmentDirect(
 	// associative-array key is vivified rather than yielding a throwaway zero
 	// value that the write would be lost in.
 	arrayVal := e.resolveLValueContainer(target.Left, ctx)
+	return e.assignIndexOnContainer(arrayVal, target, value, stmt, ctx)
+}
+
+// assignIndexOnContainer evaluates the final index after resolving its container.
+func (e *Evaluator) assignIndexOnContainer(arrayVal Value, target *ast.IndexExpression, value Value, stmt *ast.AssignmentStatement, ctx *ExecutionContext) Value {
 	if isError(arrayVal) {
 		return arrayVal
 	}
@@ -162,7 +166,7 @@ func (e *Evaluator) evalIndexAssignmentDirect(
 	}
 
 	// Evaluate the index
-	indexVal := e.Eval(target.Index, ctx)
+	indexVal := e.evalIndexOperand(arrayVal, target.Index, ctx)
 	if isError(indexVal) {
 		return indexVal
 	}
@@ -195,10 +199,12 @@ func (e *Evaluator) assignResolvedIndex(arrayVal, indexVal, value Value, stmt *a
 		return e.evalDefaultPropertyAssignment(arrayVal, indexVal, value, stmt, ctx)
 	}
 
+	container := unwrapVariant(arrayVal)
+
 	// Associative array write: a[key] := value. Inserts a new key or updates an
 	// existing one; there is no bounds check. Element value semantics are
 	// preserved by snapshotting record/static-array values.
-	if assoc, ok := arrayVal.(*runtime.AssociativeArrayValue); ok {
+	if assoc, ok := container.(*runtime.AssociativeArrayValue); ok {
 		key, errVal := e.coerceAssociativeKey(assoc, indexVal, ctx)
 		if errVal != nil {
 			return errVal
@@ -207,7 +213,7 @@ func (e *Evaluator) assignResolvedIndex(arrayVal, indexVal, value Value, stmt *a
 	}
 
 	// Extract integer index (Variant indexes are cast per DWScript rules)
-	index, ok := e.ExtractIndexWithVariantCast(indexVal, ctx)
+	index, ok := e.ExtractIndexWithVariantCast(indexVal, indexAccessPos(arrayVal, stmt), ctx)
 	if !ok {
 		if ctx.Exception() != nil {
 			return &runtime.NilValue{}
@@ -216,7 +222,7 @@ func (e *Evaluator) assignResolvedIndex(arrayVal, indexVal, value Value, stmt *a
 	}
 
 	// Handle array assignment
-	if arrayValue, ok := arrayVal.(*runtime.ArrayValue); ok {
+	if arrayValue, ok := container.(*runtime.ArrayValue); ok {
 		return e.evalArrayElementAssignment(arrayValue, index, value, stmt, ctx)
 	}
 
@@ -288,7 +294,7 @@ func (e *Evaluator) evalArrayElementAssignment(
 	if isError(value) || (ctx != nil && ctx.Exception() != nil) {
 		return value
 	}
-	arrayValue.Elements[physicalIndex] = cloneIfCopyable(value)
+	arrayValue.SetElement(physicalIndex, cloneIfCopyable(value))
 
 	return value
 }
@@ -313,7 +319,7 @@ func (e *Evaluator) evalStringCharAssignment(
 				diagNode = target
 			}
 		}
-		return e.raiseIndexBoundExceededAt(stringIndexBracketPos(diagNode), index, index > strLen, ctx)
+		return e.raiseIndexBoundExceededAt(stringIndexBracketPos(diagNode), int64(index), index > strLen, ctx)
 	}
 
 	// Value to assign must be a string (character); use first rune
@@ -381,6 +387,7 @@ func (e *Evaluator) evalIndexedPropertyAssignmentOnObject(
 	stmt *ast.AssignmentStatement,
 	ctx *ExecutionContext,
 ) Value {
+	ctx.HoldTemporary(baseObj)
 	if accessor, ok := baseObj.(PropertyAccessor); ok {
 		if descriptor := accessor.LookupProperty(propName); descriptor != nil {
 			if prop, valid := unwrapPropertyInfo(descriptor.Impl); valid && capturableIndexedProperty(prop) {

@@ -246,8 +246,10 @@ func (e *Evaluator) ResolveOverloadFast(
 			// into the call (e.g. F('x', [1, 2]) inside a TItemArray literal).
 			prevArrayCtx := ctx.ArrayTypeContext()
 			ctx.ClearArrayTypeContext()
+			var expected types.Type
 			if idx < len(fn.Parameters) && fn.Parameters[idx].Type != nil {
 				if paramType, err := e.ResolveTypeFromAnnotation(fn.Parameters[idx].Type, ctx); err == nil {
+					expected = paramType
 					if arrType, ok := types.GetUnderlyingType(paramType).(*types.ArrayType); ok {
 						ctx.SetArrayTypeContext(arrType)
 					}
@@ -255,7 +257,7 @@ func (e *Evaluator) ResolveOverloadFast(
 			}
 
 			// Evaluate non-lazy parameters
-			val := e.Eval(argExpr, ctx)
+			val := e.evalTypedValue(argExpr, expected, ctx)
 			ctx.SetArrayTypeContext(prevArrayCtx)
 
 			if contextSet {
@@ -263,12 +265,12 @@ func (e *Evaluator) ResolveOverloadFast(
 			}
 
 			if isError(val) {
-				return nil, fmt.Errorf("error evaluating argument %d: %v", idx+1, val)
+				return nil, &argumentValueError{value: val}
 			}
 			if ctx.Exception() != nil {
 				return nil, fmt.Errorf("argument evaluation raised an exception")
 			}
-			argValues[idx] = val
+			argValues[idx] = captureArgument(val, idx, len(argValues), fn.Parameters, ctx)
 		}
 	}
 
@@ -310,7 +312,7 @@ func (e *Evaluator) ResolveOverloadMultiple(funcName string, overloads []*ast.Fu
 		if err != nil {
 			return nil, nil, err
 		}
-		argValues[idx], argTypes[idx], capturedArrays[idx] = argument.value, argument.typ, argument.captured
+		argValues[idx], argTypes[idx], capturedArrays[idx] = captureArgument(argument.value, idx, len(argValues), nil, ctx), argument.typ, argument.captured
 		// A writable slot keeps its declared type even when its current
 		// value is nil or a subclass. Value parameters still discriminate
 		// dynamically, so both types are needed to rank the candidates.
@@ -487,5 +489,6 @@ func (e *Evaluator) bindCapturedOverloadArray(captured *capturedArrayArgument, c
 	if array == captured.array {
 		return captured.reference, nil
 	}
-	return e.bindArrayElementReference(array, captured.index, captured.node, ctx)
+	_, ref, err := e.bindArrayElementReference(array, captured.index, captured.node, ctx)
+	return ref, err
 }

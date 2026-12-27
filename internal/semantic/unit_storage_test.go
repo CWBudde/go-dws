@@ -16,6 +16,11 @@ func analyzeStorageProgram(t *testing.T, name, source string) (*ast.Program, *as
 interface
 var Value := 20;
 const Limit = 42;
+type TTable = array [0..1] of Integer;
+const Table: TTable = [1, 2];
+type TFlag = (flOne, flTwo);
+type TFlags = set of TFlag;
+const Flags: TFlags = [flOne];
 function ReadValue: Integer;
 implementation
 var Hidden := 5;
@@ -76,6 +81,11 @@ func TestQualifiedUnitStorage_Diagnostics(t *testing.T) {
 		{"constant", "Counter.Limit := 7;", readOnly},
 		{"compound constant", "Counter.Limit += 1;", readOnly},
 		{"routine", "Counter.ReadValue := 1;", readOnly},
+		{"constant element", "Counter.Table[0] := 7;", readOnly},
+		{"compound constant element", "Counter.Table[0] += 7;", readOnly},
+		{"constant set", "Include(Counter.Flags, flTwo);", "Variable expected"},
+		{"constant set method", "Counter.Flags.Include(flTwo);", "Variable expected"},
+		{"constant Swap", "var n: Integer; Swap(n, Counter.Limit);", "Variable expected"},
 		{"private", "Counter.Hidden := 5;", `Unknown name "Counter.Hidden"`},
 		{"shadowed RHS", "var Value := 'local'; Counter.Value := Value;", "Incompatible types"},
 		{"type mismatch", "Counter.Value := 'oops';", "Incompatible types"},

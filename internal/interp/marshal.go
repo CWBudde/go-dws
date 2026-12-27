@@ -125,6 +125,10 @@ func MarshalToGo(dwsValue Value, targetType reflect.Type, interp *Interpreter) (
 			return nil, fmt.Errorf("interpreter required for function pointer marshaling")
 		}
 
+		// The host can invoke the callback until it returns, even after a
+		// script clears the variable or array element that supplied it.
+		interp.ctx.HoldTemporary(funcPtr)
+
 		// Create Go wrapper function using reflection
 		// The wrapper will capture the interpreter context and call back into DWScript
 		goWrapper := createGoFunctionWrapper(funcPtr, targetType, interp)

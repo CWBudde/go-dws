@@ -651,7 +651,7 @@ func TestEnumType(t *testing.T) {
 		// Create a simple color enum: type TColor = (Red, Green, Blue);
 		colorEnum := &EnumType{
 			Name:         "TColor",
-			Values:       map[string]int{"Red": 0, "Green": 1, "Blue": 2},
+			Values:       map[string]int64{"Red": 0, "Green": 1, "Blue": 2},
 			OrderedNames: []string{"Red", "Green", "Blue"},
 		}
 
@@ -669,7 +669,7 @@ func TestEnumType(t *testing.T) {
 	t.Run("GetEnumValue lookup", func(t *testing.T) {
 		colorEnum := &EnumType{
 			Name:         "TColor",
-			Values:       map[string]int{"Red": 0, "Green": 1, "Blue": 2},
+			Values:       map[string]int64{"Red": 0, "Green": 1, "Blue": 2},
 			OrderedNames: []string{"Red", "Green", "Blue"},
 		}
 
@@ -693,7 +693,7 @@ func TestEnumType(t *testing.T) {
 	t.Run("GetEnumName reverse lookup", func(t *testing.T) {
 		colorEnum := &EnumType{
 			Name:         "TColor",
-			Values:       map[string]int{"Red": 0, "Green": 1, "Blue": 2},
+			Values:       map[string]int64{"Red": 0, "Green": 1, "Blue": 2},
 			OrderedNames: []string{"Red", "Green", "Blue"},
 		}
 
@@ -718,7 +718,7 @@ func TestEnumType(t *testing.T) {
 		// type TEnum = (One = 1, Two = 5, Three = 10);
 		explicitEnum := &EnumType{
 			Name:         "TEnum",
-			Values:       map[string]int{"One": 1, "Two": 5, "Three": 10},
+			Values:       map[string]int64{"One": 1, "Two": 5, "Three": 10},
 			OrderedNames: []string{"One", "Two", "Three"},
 		}
 
@@ -740,17 +740,17 @@ func TestEnumType(t *testing.T) {
 	t.Run("Enum equality", func(t *testing.T) {
 		enum1 := &EnumType{
 			Name:         "TColor",
-			Values:       map[string]int{"Red": 0, "Green": 1, "Blue": 2},
+			Values:       map[string]int64{"Red": 0, "Green": 1, "Blue": 2},
 			OrderedNames: []string{"Red", "Green", "Blue"},
 		}
 		enum2 := &EnumType{
 			Name:         "TColor",
-			Values:       map[string]int{"Red": 0, "Green": 1, "Blue": 2},
+			Values:       map[string]int64{"Red": 0, "Green": 1, "Blue": 2},
 			OrderedNames: []string{"Red", "Green", "Blue"},
 		}
 		enum3 := &EnumType{
 			Name:         "TSize",
-			Values:       map[string]int{"Small": 0, "Medium": 1, "Large": 2},
+			Values:       map[string]int64{"Small": 0, "Medium": 1, "Large": 2},
 			OrderedNames: []string{"Small", "Medium", "Large"},
 		}
 
@@ -774,7 +774,7 @@ func TestEnumType(t *testing.T) {
 	t.Run("IsOrdinalType with Enum", func(t *testing.T) {
 		colorEnum := &EnumType{
 			Name:         "TColor",
-			Values:       map[string]int{"Red": 0, "Green": 1, "Blue": 2},
+			Values:       map[string]int64{"Red": 0, "Green": 1, "Blue": 2},
 			OrderedNames: []string{"Red", "Green", "Blue"},
 		}
 		if !IsOrdinalType(colorEnum) {
@@ -785,7 +785,7 @@ func TestEnumType(t *testing.T) {
 	t.Run("OrdinalBounds", func(t *testing.T) {
 		enum := &EnumType{
 			Name:         "TFlag",
-			Values:       map[string]int{"Off": -1, "On": 3},
+			Values:       map[string]int64{"Off": -1, "On": 3},
 			OrderedNames: []string{"Off", "On"},
 		}
 

@@ -83,11 +83,13 @@ func NewHost(tree *structure.Module, callback func(int) string) (*Host, error) {
 }
 
 // Prelude returns the runtime, value constructors and class tables. Callback
-// names must be bound before class registration executes.
+// names must be bound before class registration executes. Print spells floats
+// like DWScript because WebAssembly output has no JavaScript expectations.
 func (h *Host) Prelude() (string, error) {
 	e := &h.e
 	e.out.Reset()
 	e.prelude()
+	e.line("$printNumber = $text;")
 	if err := e.classes(); err != nil {
 		return "", err
 	}

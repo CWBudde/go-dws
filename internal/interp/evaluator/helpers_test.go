@@ -178,9 +178,9 @@ func TestIsInRange_VariantUnwrap(t *testing.T) {
 // newTestEnumType builds enum declaration metadata from an ordered list of
 // member names and their declared ordinals, preserving declaration order.
 func newTestEnumType(name string, names []string, ordinals []int) *types.EnumType {
-	values := make(map[string]int, len(names))
+	values := make(map[string]int64, len(names))
 	for i, n := range names {
-		values[n] = ordinals[i]
+		values[n] = int64(ordinals[i])
 	}
 
 	return &types.EnumType{Name: name, Values: values, OrderedNames: names}
@@ -312,6 +312,13 @@ func TestIsInRange_Enum(t *testing.T) {
 			value:    enumOf(disj, "B"),
 			start:    &runtime.IntegerValue{Value: 1},
 			end:      &runtime.IntegerValue{Value: 2},
+			expected: false,
+		},
+		{
+			name:     "integer bounds above 32 bits do not alias enum ordinals",
+			value:    enumOf(color, "Green"),
+			start:    &runtime.IntegerValue{Value: 1 << 32},
+			end:      &runtime.IntegerValue{Value: 1<<32 + 2},
 			expected: false,
 		},
 		{

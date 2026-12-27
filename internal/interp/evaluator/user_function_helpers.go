@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
-	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 )
 
@@ -26,6 +25,24 @@ func (e *Evaluator) evaluateDefaultsInEnv(env *runtime.Environment, method *ast.
 		defer ctx.SetEnv(callerEnv)
 	}
 	return e.EvaluateDefaultParameters(method, args, ctx)
+}
+
+// enterDeclarationEnv switches to the scope that declared a property, so its
+// accessor expression cannot bind to the caller's names. It returns the
+// restore function. Types without a recorded scope keep the caller's.
+func enterDeclarationEnv(env *runtime.Environment, ctx *ExecutionContext) func() {
+	caller := ctx.Env()
+	if env != nil {
+		ctx.SetEnv(env)
+	}
+	return func() { ctx.SetEnv(caller) }
+}
+
+func recordDeclarationEnv(metadata *runtime.RecordMetadata) *runtime.Environment {
+	if metadata == nil {
+		return nil
+	}
+	return metadata.DeclarationEnv
 }
 
 // EvaluateDefaultParameters fills in missing optional arguments with default values.
@@ -92,8 +109,6 @@ func (e *Evaluator) BindFunctionParameters(
 	ctx *ExecutionContext,
 	converter ImplicitConversionFunc,
 ) error {
-	env := ctx.Env()
-
 	for idx, param := range fn.Parameters {
 		arg := args[idx]
 
@@ -115,8 +130,7 @@ func (e *Evaluator) BindFunctionParameters(
 		// Store the argument in the function's environment
 		// For var parameters, this will be a ReferenceValue
 		// For regular parameters, this will be the actual value (possibly converted)
-		arg = e.retainValueForBinding(arg, ctx)
-		env.Define(param.Name.Value, arg)
+		ctx.DefineVariable(param.Name.Value, arg)
 	}
 
 	return nil
@@ -154,7 +168,7 @@ func (e *Evaluator) InitializeResultVariable(
 	}
 
 	// Define Result in the function's environment
-	env.Define("Result", resultValue)
+	ctx.DefineVariable("Result", resultValue)
 
 	// Create function name alias if callback provided
 	// In DWScript, assigning to either Result or the function name sets the return value
@@ -166,14 +180,8 @@ func (e *Evaluator) InitializeResultVariable(
 	return nil
 }
 
-// CleanupInterfaceReferencesFunc is a callback type for cleaning up interface references.
-type CleanupInterfaceReferencesFunc func(env *runtime.Environment)
-
 // TryImplicitConversionReturnFunc is a callback type for implicit return type conversion.
 type TryImplicitConversionReturnFunc func(returnValue Value, expectedReturnType ast.TypeExpression) (Value, bool)
-
-// IncrementInterfaceRefCountFunc is a callback type for incrementing interface reference counts.
-type IncrementInterfaceRefCountFunc func(returnValue Value)
 
 // UserFunctionCallbacks holds all callback functions needed for user function execution.
 type UserFunctionCallbacks struct {
@@ -181,8 +189,6 @@ type UserFunctionCallbacks struct {
 	DefaultValueGetter   DefaultValueFunc
 	FunctionNameAlias    FunctionNameAliasFunc
 	ReturnValueConverter TryImplicitConversionReturnFunc
-	InterfaceRefCounter  IncrementInterfaceRefCountFunc
-	InterfaceCleanup     CleanupInterfaceReferencesFunc
 }
 
 func (e *Evaluator) defaultUserFunctionCallbacks(ctx *ExecutionContext) *UserFunctionCallbacks {
@@ -192,16 +198,7 @@ func (e *Evaluator) defaultUserFunctionCallbacks(ctx *ExecutionContext) *UserFun
 			if err != nil {
 				return value, false
 			}
-			converted, ok := e.TryImplicitConversion(value, target, ctx)
-			// A Variant parameter holds a boxed value, as a Variant variable
-			// does, so a later store into a typed location can tell it apart
-			// from a statically typed value and convert it.
-			if types.GetUnderlyingType(target).TypeKind() == "VARIANT" {
-				if _, boxed := converted.(runtime.VariantWrapper); !boxed && converted != nil {
-					return runtime.BoxVariant(converted), true
-				}
-			}
-			return converted, ok
+			return e.TryImplicitConversion(value, target, ctx)
 		},
 		DefaultValueGetter: func(returnType ast.TypeExpression) Value {
 			return e.createZeroValue(returnType, currentNode(ctx), ctx)
@@ -217,18 +214,10 @@ func (e *Evaluator) defaultUserFunctionCallbacks(ctx *ExecutionContext) *UserFun
 			setter := func(val Value) error {
 				return funcEnv.Set("Result", val)
 			}
-			return runtime.NewReferenceValue("Result", getter, setter)
+			return runtime.NewReferenceValue("Result", getter, setter).FromVariable(funcEnv)
 		},
 		ReturnValueConverter: func(returnValue Value, expectedReturnType ast.TypeExpression) (Value, bool) {
 			return e.TryImplicitConversionFromAnnotation(returnValue, expectedReturnType, ctx)
-		},
-		InterfaceRefCounter: func(returnValue Value) {
-			if intfInst, ok := returnValue.(*runtime.InterfaceInstance); ok && intfInst.Object != nil && e.engineState.RefCountManager != nil {
-				e.engineState.RefCountManager.IncrementRef(intfInst.Object)
-			}
-		},
-		InterfaceCleanup: func(env *runtime.Environment) {
-			e.cleanupInterfaceReferences(env)
 		},
 	}
 }
@@ -285,9 +274,8 @@ func (e *Evaluator) ExecuteUserFunction(
 			len(fn.Parameters), len(args))
 	}
 
-	// Fill in missing optional arguments with default values
-	// Note: Defaults may already be filled by evaluator.EvaluateDefaultParameters
-	// in some call paths. This code handles other paths where defaults aren't filled.
+	// Some call paths have already filled the omitted arguments. The others
+	// take their defaults from the declaring scope, not from the caller's.
 	if len(args) < len(fn.Parameters) && callbacks.DefaultValueGetter != nil {
 		prepared, err := e.evaluateDefaultsInEnv(parent, fn, args, ctx)
 		if err != nil {
@@ -304,18 +292,14 @@ func (e *Evaluator) ExecuteUserFunction(
 			name = fn.Name.Value
 		}
 		if e.ExternalFunctions().Has(name) {
-			return e.callExternalFunctionViaEngineState(name, args, fn), nil
+			return e.callExternalFunctionViaEngineState(name, args, fn, ctx), nil
 		}
 	}
 
-	// Create new environment for function scope
-	funcEnv := runtime.NewEnclosedEnvironment(parent)
-
-	// Create new context with function environment.
-	// Clone preserves shared execution state while allowing the environment
-	// to be swapped for the function scope.
+	// Isolate the lexical environment, keeping control flow, exceptions
+	// and statement temporaries on the same execution.
 	funcCtx := ctx.Clone()
-	funcCtx.SetEnv(funcEnv)
+	funcEnv := funcCtx.PushEnvWithParent(parent)
 	unitName, _ := e.typeSystem.NodeUnit(fn)
 	funcCtx.SetCurrentUnit(unitName)
 
@@ -340,6 +324,7 @@ func (e *Evaluator) ExecuteUserFunction(
 		return nil, err
 	}
 	defer funcCtx.GetCallStack().Pop()
+	defer funcCtx.PopEnv()
 
 	// Bind parameters to arguments with implicit conversion
 	if err := e.BindFunctionParameters(fn, args, funcCtx, callbacks.ImplicitConversion); err != nil {
@@ -350,18 +335,20 @@ func (e *Evaluator) ExecuteUserFunction(
 	if err := e.InitializeResultVariable(fn, funcCtx, callbacks.DefaultValueGetter, callbacks.FunctionNameAlias); err != nil {
 		return nil, err
 	}
+	if e.SemanticInfo() == nil {
+		e.bindRoutineClasses(fn, funcCtx)
+	}
 
 	// Check preconditions before executing function body, including any the
 	// method inherits from an ancestor declaration.
 	contracts := e.contractChain(fn, funcCtx)
 	if preSources := preconditionSources(contracts, fn); len(preSources) > 0 {
-		if err := e.checkContractPreconditions(preSources, fn, funcCtx); isError(err) {
-			return nil, fmt.Errorf("precondition failed: %v", err)
-		}
-		// If exception was raised during precondition checking, propagate it
+		result := e.checkContractPreconditions(preSources, fn, funcCtx)
 		if funcCtx.Exception() != nil {
-			ctx.SetException(funcCtx.Exception())
 			return &runtime.NilValue{}, nil
+		}
+		if isError(result) {
+			return nil, fmt.Errorf("precondition failed: %v", result)
 		}
 	}
 
@@ -398,35 +385,12 @@ func (e *Evaluator) ExecuteUserFunction(
 		}
 	}
 
-	if failure := finishRoutine(bodyResult, funcCtx, ctx); failure != nil {
+	if failure := finishRoutine(bodyResult, funcCtx); failure != nil {
 		return failure, nil
 	}
 
-	// Ensure var (ByRef) parameters are written back to the caller even when the
-	// interpreter-backed body execution doesn't propagate assignments.
-	for idx, param := range fn.Parameters {
-		if !param.ByRef || idx >= len(args) {
-			continue
-		}
-
-		// Only attempt write-back when the original argument is a reference.
-		refArg, ok := args[idx].(ReferenceAccessor)
-		if !ok {
-			continue
-		}
-
-		// Fetch the current value of the parameter from the function environment.
-		if paramVal, exists := funcEnv.Get(param.Name.Value); exists {
-			switch v := paramVal.(type) {
-			case ReferenceAccessor:
-				if cur, err := v.Dereference(); err == nil {
-					_ = refArg.Assign(cur)
-				}
-			case Value:
-				_ = refArg.Assign(v)
-			}
-		}
-	}
+	// Writable parameters already refer to the caller's slot. Replaying a
+	// store here would invoke a setter a second time.
 
 	// Extract return value
 	var returnValue Value
@@ -447,12 +411,6 @@ func (e *Evaluator) ExecuteUserFunction(
 			}
 		}
 
-		// Result owns the object or interface through local cleanup.
-		switch returnValue.(type) {
-		case *runtime.ObjectInstance, *runtime.InterfaceInstance:
-		default:
-			returnValue = e.retainValueForBinding(returnValue, funcCtx)
-		}
 	} else {
 		// Procedure - no return value
 		returnValue = &runtime.NilValue{}
@@ -462,34 +420,14 @@ func (e *Evaluator) ExecuteUserFunction(
 	// declaration's own conditions run before any it inherits: when both fail,
 	// DWScript reports the derived one.
 	if len(postSources) > 0 {
-		if err := e.checkContractPostconditions(postSources, fn, funcCtx); isError(err) {
-			return nil, fmt.Errorf("postcondition failed: %v", err)
-		}
-		// If exception was raised during postcondition checking, propagate it
+		result := e.checkContractPostconditions(postSources, fn, funcCtx)
 		if funcCtx.Exception() != nil {
-			ctx.SetException(funcCtx.Exception())
 			return &runtime.NilValue{}, nil
 		}
-	}
-
-	// Clean up interface references
-	if callbacks.InterfaceCleanup != nil {
-		callbacks.InterfaceCleanup(funcEnv)
-	}
-
-	if obj, ok := returnValue.(*runtime.ObjectInstance); ok && ctx.RefCountManager() != nil {
-		// A call used as the entire instruction discards its result.
-		if stmt, ok := ctx.CurrentStatement().(*ast.ExpressionStatement); ok && stmt.Expression == ctx.CurrentNode() {
-			ctx.RefCountManager().ReleaseObject(obj)
-		} else {
-			ctx.RefCountManager().TransferObjectResult(obj)
+		if isError(result) {
+			return nil, fmt.Errorf("postcondition failed: %v", result)
 		}
 	}
 
-	// Clear return type context
-	funcCtx.ClearCurrentFunctionReturnType()
-
-	// Environment is automatically restored by using funcCtx instead of modifying e.ctx
-
-	return returnValue, nil
+	return e.scopedResult(returnValue, ctx), nil
 }

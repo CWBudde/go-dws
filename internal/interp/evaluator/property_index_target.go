@@ -154,6 +154,7 @@ func (e *Evaluator) captureIndexedClassPropertyTarget(target *ast.IndexExpressio
 	if runtime.KindOf(obj) == runtime.KindNil {
 		return e.captureNilIndexedSetter(obj, receiver, name, expressions, target, ctx)
 	}
+	ctx.HoldTemporary(obj)
 	descriptor := lookupIndexedPropertyDescriptor(obj, name)
 	class, isClass := obj.(ClassMetaValue)
 	var classProperty *runtime.PropertyInfo

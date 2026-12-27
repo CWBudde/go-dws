@@ -5,6 +5,7 @@ Enumerated types (enums) allow you to define a type with a fixed set of named co
 ## Table of Contents
 - [Basic Syntax](#basic-syntax)
 - [Ordinal Values](#ordinal-values)
+- [Flag enumerations](#flag-enumerations)
 - [Scoped References](#scoped-references)
 - [Built-in Functions](#built-in-functions)
 - [Case Statements](#case-statements)
@@ -52,6 +53,34 @@ You can mix implicit and explicit values. Implicit values continue from the last
 type TPriority = (Low, Medium = 5, High);
 // Low = 0, Medium = 5, High = 6
 ```
+
+## Flag enumerations
+
+Declare `flags` to assign successive powers of two. Use the type name to
+qualify each flag. The compiler rejects explicit initializers.
+
+```pascal
+type TAccess = flags (CanRead, CanWrite, CanDelete);
+PrintLn(TAccess.CanRead);                       // 1
+PrintLn(TAccess.CanDelete);                     // 4
+PrintLn(TAccess.CanRead or TAccess.CanDelete);  // 5
+```
+
+The first flag is bit 0. Bit 62 (4611686018427387904) is the highest
+positive power of two in a signed 64-bit Integer, including on 32-bit
+hosts. A 64th flag produces `Enumeration element overflow`. Both
+`Ord` and `.Value` return the full ordinal. A `set of TAccess` stores
+the individual members, while `or` combines their bits into a mask.
+
+Static arrays use a dense index range, including the unused ordinals
+between flags. A dimension indexed by flags may cover up to 1,048,576
+slots. For example, bits 0 through 20 span indices 1 through 1,048,576.
+Use a set for membership checks across a wider range.
+
+The evaluator stores flag ranges in sets as intervals. For ordinary enums
+it expands up to 1,048,576 range members after merging overlaps and keeps
+larger spans as intervals. Printing and JSON serialization follow the
+[range output rules](control-flow.md#membership-in-integer-ranges).
 
 ## Scoped References
 
