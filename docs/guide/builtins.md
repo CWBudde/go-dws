@@ -91,6 +91,9 @@ count gives an empty string. `CharAt` selects one character.
 `SubString` takes an exclusive end position. It raises a start below one
 to one and returns an empty string if the end is at or before that start.
 `LeftStr` and `RightStr` take a count from the corresponding edge.
+`Trim(s, left, right)`, `TrimLeft(s, n)`, `TrimRight(s, n)`,
+`StrDeleteLeft` and `StrDeleteRight` remove characters from the edges.
+`Delete(s, index, count)` changes the string in place.
 All these functions stop at the string boundary even for a count as
 large as `High(Integer)`.
 
