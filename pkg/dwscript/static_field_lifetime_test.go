@@ -9,6 +9,7 @@ import (
 func TestEngine_StaticFieldLifetime(t *testing.T) {
 	const class = "type TH = class class var Item: IInterface; end; "
 	const record = "type TR = record class var Item: IInterface; end; "
+	const helper = "type TS = helper for String class var Item: IInterface; end; "
 	const put = "procedure Put(var x:IInterface); begin x:=Make() end; "
 	for _, tc := range []struct{ name, source, want string }{
 		{"class", class + "TH.Item:=Make(); TH.Item:=TH.Item; PrintLn('live'); TH.Item:=nil; PrintLn('after');", "live\ndrop\nafter\n"},
@@ -50,6 +51,16 @@ func TestEngine_StaticFieldLifetime(t *testing.T) {
 			class property Value:IInterface read Item write Item;
 		end;
 		TR.Value:=Make(); PrintLn('live'); TR.Value:=nil; PrintLn('after');`, "live\ndrop\nafter\n"},
+		{"helper", helper + "String.Item:=Make(); PrintLn(Assigned(String.Item)); PrintLn('live'); String.Item:=String.Item; String.Item:=nil; PrintLn('after');", "True\nlive\ndrop\nafter\n"},
+		{"helper alias", helper + "var i:=Make(); String.Item:=i; i:=nil; PrintLn('live'); String.Item:=nil; PrintLn('after');", "live\ndrop\nafter\n"},
+		{"helper initializer", "type TS=helper for String class var Item:IInterface:=Make(); end; PrintLn('live'); String.Item:=nil; PrintLn('after');", "live\ndrop\nafter\n"},
+		{"helper array", "type TS=helper for String class var Items:array of IInterface; end; String.Items.Add(Make()); PrintLn('live'); String.Items.Clear(); PrintLn('after');", "live\ndrop\nafter\n"},
+		{"helper finalization", helper + "String.Item:=Make(); PrintLn('live');", "live\ndrop\n"},
+		{"helper method", `type TS=helper for String
+			class var Item:IInterface;
+			class procedure Fill; static; begin Item:=Make() end;
+		end;
+		String.Fill(); PrintLn('live'); String.Item:=nil; PrintLn('after');`, "live\ndrop\nafter\n"},
 		{"reentrant write", class + `
 			type TWatch=class(IInterface)
 				destructor Destroy; override;

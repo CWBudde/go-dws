@@ -29,6 +29,17 @@ function $sqrt(n, line, column) {
   return Math.sqrt(n);
 }
 
+// Ord reads one UTF-16 code unit from a Variant. Statically typed strings
+// use the full code point, including a possible second surrogate.
+function $variantOrdinal(x, line, column) {
+  switch (typeof x) {
+    case "string": return BigInt(x.charCodeAt(0) || 0);
+    case "number": return $round(x);
+    case "boolean": case "bigint": return BigInt(x);
+    default: throw new $ScriptError("Ord() expects enum, boolean, integer, or string", line, column);
+  }
+}
+
 function $chr(n, line, column) {
   if (n < 0n || n > 0x10ffffn) throw new $ScriptError("Invalid codepoint: " + n, line, column);
   return String.fromCodePoint(Number(n));
@@ -44,6 +55,7 @@ function $copy(method, s, start, count) {
 // Explicit casts accept a numeric prefix and map empty Variants to scalar defaults.
 function $integer(x, line, column) {
   if (typeof x === "number") return $round(x);
+  if (x !== null && typeof x === "object") throw new $ScriptError("cannot cast OBJECT to Integer", line, column);
   if (typeof x !== "string") return BigInt(x ?? 0);
   // Discard leading zeros and bound the conversion before constructing a BigInt.
   const match = /^\s*([+-]?)0*(\d+)/.exec(x);
@@ -117,6 +129,7 @@ function $numeric(s, prefix) {
 }
 
 function $float(x, line, column) {
+  if (x !== null && typeof x === "object") throw new $ScriptError("cannot cast OBJECT to Float", line, column);
   if (typeof x !== "string") return Number(x ?? 0);
   const s = x.trimStart();
   if (/^nan/i.test(s)) return NaN;
@@ -181,4 +194,292 @@ function $fixed(x, places) {
   x = Math.abs(x);
   if (x >= 1e21) return sign + BigInt(x) + (n ? "." + "0".repeat(n) : "");
   return sign + $halfEven(x, n, x.toFixed(n));
+}
+
+// Records and static arrays have inline storage. Clone only inline children,
+// preserving references (including recursive dynamic arrays) at every depth.
+const $inlineTag = Symbol("inline");
+const $storage = Symbol("instance");
+const $setTag = Symbol("set");
+function $inline(cells) {
+  cells[$inlineTag] = true;
+  return cells;
+}
+
+function $clone(v) {
+  return v?.[$inlineTag] ? $inline(v.map($cloneCell)) : v;
+}
+
+function $cloneCell(cell) {
+  return { value: $clone(cell.value) };
+}
+
+// Preserve addresses already passed to var parameters across assignment.
+function $assign(dest, src) {
+  for (let i = 0; i < src.length; i++) {
+    const v = src[i].value;
+    if (v?.[$inlineTag]) $assign(dest[i].value, v);
+    else $storeRef(dest[i], v);
+  }
+}
+
+function $offset(index, low, length, line, column) {
+  const offset = index - low;
+  if (offset < 0n || offset >= length) {
+    const bound = offset < 0n ? "Lower" : "Upper";
+    throw new $ScriptError(bound + " bound exceeded! Index " + index, line, column);
+  }
+  return Number(offset);
+}
+
+// An element address denotes an index, even if a var parameter is live
+// across a resize or reorder. Resolve the current cell on every access.
+function $writable(addr) {
+  return addr.writable ? addr.writable() : addr.value;
+}
+
+function $slot(base, indirect, offset, index) {
+  function cell(write) {
+    const current = (indirect ? (write ? $writable(base) : base.value) : base)[offset];
+    if (!current) throw new $ScriptError("Upper bound exceeded! Index " + index);
+    return current;
+  }
+  return {
+    managed: true,
+    get value() { return cell().value; },
+    set value(v) {
+      const slot = cell(true);
+      if (index === undefined || indirect || base[$inlineTag] || $bindings.has(base)) $storeRef(slot, v);
+      else slot.value = v;
+    },
+    writable() { return cell(true).value; }
+  };
+}
+
+function $index(base, indirect, index, low, line, column) {
+  const a = indirect ? base.value : base;
+  const i = $offset(index, low, a?.length ?? 0, line, column);
+  return $slot(base, indirect, i, index);
+}
+
+function $stringIndex(s, index, line, column) {
+  return s[$offset(index, 1n, s.length, line, column)];
+}
+
+function $stringSet(s, index, char, line, column) {
+  const i = $offset(index, 1n, s.length, line, column);
+  if (!char.length) throw new $ScriptError("cannot assign empty string to string index", line, column);
+  return s.slice(0, i) + char[0] + s.slice(i + 1);
+}
+
+function $truncate(a, length) {
+  if ($bindings.has(a)) $dropCells(a.splice(length));
+  else a.length = length;
+}
+
+function $resize(a, n, init, line, column) {
+  if (n < 0n) throw new $ScriptError("Array.SetLength expects non-negative length, got " + n, line, column);
+  if (n > 0xffffffffn) throw new $ScriptError("Array length too large", line, column);
+  const old = a.length;
+  if (n < old) $truncate(a, Number(n));
+  else if (n > old) {
+    a.length = Number(n);
+    for (let i = old; i < a.length; i++) {
+      a[i] = { value: init() };
+      if ($bindings.has(a)) $retain(a[i].value);
+    }
+  }
+  return a;
+}
+
+function $arrayAdd(a, groups) {
+  const start = a.length;
+  for (const cells of groups) {
+    // Capture length before appending, in case the source is the receiver.
+    const n = cells?.length ?? 0;
+    for (let i = 0; i < n; i++) {
+      const cell = $cloneCell(cells[i]);
+      a.push(cell);
+      if ($bindings.has(a)) $retain(cell.value);
+    }
+  }
+  return BigInt(start);
+}
+
+// Array.Insert validates the bounds first, then converts a boxed Float
+// before growing or shifting any slots. Both decimal separators are valid.
+function $arrayFloat(value) {
+  if (typeof value !== "string") return Number(value ?? 0);
+  const text = value.trim().replace(",", ".");
+  if (/^[0-9eE+.-]+$/.test(text) && Number.isFinite(Number(text))) return Number(text);
+  throw new $ScriptError(JSON.stringify(value) + " is not a valid floating point value", 0, 0, "Exception");
+}
+
+function $arrayInsert(a, index, value, convertFloat, line, column) {
+  const i = $offset(index, 0n, a.length + 1, line, column);
+  if (convertFloat) value = $arrayFloat(value);
+  a.splice(i, 0, { value: $clone(value) });
+  if ($bindings.has(a)) $retain(value);
+}
+
+function $arrayDelete(a, index, count, line, column) {
+  if (index < 0n || index >= a.length) {
+    throw new $ScriptError("Array.Delete index " + index + " out of bounds (0.." + (a.length - 1) + ")", line, column);
+  }
+  if (count < 0n) throw new $ScriptError("Array.Delete count must be non-negative, got " + count, line, column);
+  const removed = a.splice(Number(index), Number(count));
+  if ($bindings.has(a)) $dropCells(removed);
+}
+
+function $arrayCopy(a, start, count, line, column) {
+  a ??= [];
+  const i = start === undefined ? 0 : $offset(start, 0n, a.length, line, column);
+  if (count < 0n) throw new $ScriptError("Positive count expected (got " + count + ")", line, column);
+  return a.slice(i, count === undefined ? undefined : i + Number(count)).map($cloneCell);
+}
+
+function $elementEqual(x, y) {
+  // JS collections compare references by identity, including bound
+  // functions. Two separately bound methods are distinct array entries.
+  if (x?.[$setTag]) return !!y?.[$setTag] && $setEqual(x, y);
+  if (!x?.[$inlineTag]) return x === y;
+  return x.every((cell, i) => $elementEqual(cell.value, y[i].value));
+}
+
+function $arrayIndexOf(a, value, low, start = low) {
+  for (let i = Math.max(0, Number(start - low)); i < (a?.length ?? 0); i++) {
+    if ($elementEqual(a[i].value, value)) return low + BigInt(i);
+  }
+  return -1n;
+}
+
+function $arrayMath(a, transform) {
+  for (const cell of a) cell.value = transform(cell.value);
+  return a;
+}
+
+function $arrayPeek(a, line, column) {
+  if (!a?.length) {
+    const error = new $ScriptError("Upper bound exceeded! Index 0", line, column);
+    error.routine = $frames[$callDepth].routine;
+    throw error;
+  }
+  return $clone(a.at(-1).value);
+}
+
+function $message(error) {
+  if (error.className || !error.line) return error.message;
+  const context = error.routine ? " in " + error.routine : "";
+  return error.message + context + " [line: " + error.line + ", column: " + error.column + "]";
+}
+
+// Print uses JavaScript's shortest round-tripping decimal representation.
+// Explicit conversions still use the DWScript spellings implemented by $text.
+function $printText(x) {
+  if (x === null) return "Null";
+  if (typeof x === "object") return x[$storage] ? String(x) : JSON.stringify(x);
+  if (typeof x === "number") return String(x);
+  return $text(x);
+}
+
+function $arrayMove(a, from, to, line, column) {
+  const i = $offset(from, 0n, a.length, line, column);
+  const j = $offset(to, 0n, a.length, line, column);
+  if (i !== j) a.splice(j, 0, a.splice(i, 1)[0]);
+}
+
+function $arraySwap(a, first, second, line, column) {
+  const i = $offset(first, 0n, a.length, line, column);
+  const j = $offset(second, 0n, a.length, line, column);
+  [a[i], a[j]] = [a[j], a[i]];
+  return a;
+}
+
+function $arraySort(a) {
+  return a.sort((x, y) => x.value < y.value ? -1 : x.value > y.value ? 1 : 0);
+}
+
+function $arrayPack(a) {
+  let n = 0;
+  for (const cell of a) {
+    if (cell.value !== "") a[n++] = cell;
+  }
+  a.length = n;
+  return a;
+}
+
+function $arrayConcat(groups) {
+  const result = [];
+  $arrayAdd(result, groups);
+  return result;
+}
+
+function $arrayRemove(a, target, start) {
+  const index = $arrayIndexOf(a, target, 0n, start);
+  if (index >= 0n) {
+    const removed = a.splice(Number(index), 1);
+    if ($bindings.has(a)) $dropCells(removed);
+  }
+  return index;
+}
+
+function $arrayPop(a, line, column) {
+  if (!a?.length) throw new $ScriptError("Upper bound exceeded! Index 0", line, column);
+  return a.pop().value;
+}
+
+function $raised(error, line, column) {
+  return error ?? new $ScriptError("Object not instantiated", line, column);
+}
+
+function $exceptionIs(error, name) {
+  if (error == null) return false;
+  if (name === "exception" || error.className?.toLowerCase() === name) return true;
+  // Script classes may descend from a built-in exception in another unit.
+  for (let t = error.exceptionClass?.[$classRef]; t; t = $classes.get(t).parent) {
+    if ($classes.get(t).name.toLowerCase() === name) return true;
+  }
+  return false;
+}
+
+function $newException(ref, message, line, column) {
+  const error = new $ScriptError(message, line, column, $classes.get($classID(ref, line, column)).name);
+  error.exceptionClass = ref;
+  return error;
+}
+
+// Match the interpreter's default recursion limit without catching unrelated
+// JavaScript RangeErrors or counting calls to runtime helpers.
+let $callDepth = 0;
+const $maxDepth = 1024;
+const $frames = [{routine: "", line: 0, column: 0}];
+function $enter(routine) {
+  if ($callDepth >= $maxDepth) {
+    throw new $ScriptError("Maximal recursion exceeded (" + $maxDepth + ")", 0, 0, "EScriptStackOverflow");
+  }
+  $callDepth++;
+  const frame = $frames[$callDepth] ??= {};
+  frame.routine = routine;
+  frame.line = frame.column = 0;
+}
+
+function $position(line, column) {
+  const frame = $frames[$callDepth];
+  frame.line = line;
+  frame.column = column;
+}
+
+// Snapshot DWScript locations before unwinding. Native helper calls have no
+// frame and a synthetic exception omits its unpositioned innermost frame.
+function $trace(line, column) {
+  const trace = [];
+  for (let i = $callDepth; i >= 0; i--) {
+    const frame = $frames[i];
+    if (i !== $callDepth) {
+      line = frame.line;
+      column = frame.column;
+    }
+    if (line > 0) trace.push(frame.routine + " [line: " + line + ", column: " + column + "]");
+  }
+  return trace.join("\n");
 }

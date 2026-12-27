@@ -25,6 +25,15 @@ func targets() []backend.Target {
 	return []backend.Target{irexec.Target(), jsexec.Target()}
 }
 
+// Same order and folder set as UJSCodeGenTests.SetUp. Other backends
+// can measure the same folders against their own output expectations.
+var codegenCorpus = []string{
+	"Algorithms", "SimpleScripts", "ArrayPass", "AssociativePass", "BuildScripts",
+	"InterfacesPass", "InnerClassesPass", "OverloadsPass", "HelpersPass", "LambdaPass",
+	"PropertyExpressionsPass", "SetOfPass", "FunctionsMath", "FunctionsString",
+	"FunctionsTime", "FunctionsVariant",
+}
+
 func main() { os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr)) }
 
 func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
@@ -32,6 +41,7 @@ func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 	flags.SetOutput(diagnostics)
 	name := flags.String("target", "ir", "backend to execute (ir or js)")
 	suite := flags.String("category", "SimpleScripts", "execution suite directory name")
+	corpus := flags.Bool("corpus", false, "score all upstream code generation folders in order")
 	check := flags.Bool("check", false, "require the recorded per-target passes and scored population")
 	snapshot := flags.Bool("print-floor", false, "print candidate floor JSON instead of the report")
 	list := flags.Bool("list-fails", false, "include the stage and reason for each failure")
@@ -42,7 +52,8 @@ func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 		}
 		return 2
 	}
-	if flags.NArg() != 0 || *snapshot && (*check || *list) {
+	suites := selectedCategories(flags, *suite, *corpus)
+	if flags.NArg() != 0 || len(suites) == 0 || *snapshot && (*check || *list || *corpus) {
 		flags.Usage()
 		return 2
 	}
@@ -50,13 +61,34 @@ func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 		if target.Name != *name {
 			continue
 		}
-		report, err := fixture.RunCategory(ctx, "testdata/fixtures", *suite, target, *timeout)
-		if err != nil {
-			return fail(diagnostics, 2, err)
+		status := 0
+		for _, category := range suites {
+			report, err := fixture.RunCategory(ctx, "testdata/fixtures", category, target, *timeout)
+			if err != nil {
+				return fail(diagnostics, 2, err)
+			}
+			status = max(status, writeReport(out, diagnostics, report, *list, *snapshot, *check))
+			if status == 2 {
+				return status
+			}
 		}
-		return writeReport(out, diagnostics, report, *list, *snapshot, *check)
+		return status
 	}
 	return fail(diagnostics, 2, fmt.Errorf("unknown backend %q", *name))
+}
+
+func selectedCategories(flags *flag.FlagSet, suite string, corpus bool) []string {
+	if !corpus {
+		return []string{suite}
+	}
+	// Reject even an explicitly supplied default category with --corpus.
+	selected := codegenCorpus
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "category" {
+			selected = nil
+		}
+	})
+	return selected
 }
 
 func fail(w io.Writer, code int, err error) int {

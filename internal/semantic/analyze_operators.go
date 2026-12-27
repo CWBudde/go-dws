@@ -179,7 +179,7 @@ func (a *Analyzer) analyzeOperatorDecl(decl *ast.OperatorDecl) {
 
 	if err := a.operatorRegistryForDeclaration().Register(sig); err != nil {
 		a.reportOperatorDeclarationError(decl.Pos(), "An overload already exists for this operator and types")
-	} else if sym.HasOverloadDirective {
+	} else {
 		a.bindOperator(decl, sig, ast.OverloadBinding{Signature: funcType, Declaration: sym.unitBody})
 	}
 }
@@ -430,7 +430,7 @@ func (a *Analyzer) registerClassOperators(classType *types.ClassType, decl *ast.
 			}
 			a.addError("class operator '%s' already defined for class '%s' at %s",
 				opDecl.OperatorSymbol, classType.Name, opDecl.Token.Pos.String())
-		} else if len(methodOverloads) > 1 || methodInfo.HasOverloadDirective {
+		} else {
 			a.bindOperator(opDecl, sig, ast.OverloadBinding{Owner: classType, Signature: methodType, Method: methodInfo})
 		}
 	}

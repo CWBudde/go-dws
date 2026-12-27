@@ -22,10 +22,8 @@ func arrayLiteralExpectedElementCount(arrayType *types.ArrayType) int {
 		return len(indexType.OrderedNames)
 	case *types.BooleanType:
 		return 2
-	default:
-		if low, high, ok := types.OrdinalBounds(indexType); ok {
-			return high - low + 1
-		}
+	case *types.SubrangeType:
+		return indexType.HighBound - indexType.LowBound + 1
 	}
 
 	return arrayType.Size()
@@ -501,6 +499,15 @@ func (a *Analyzer) analyzeRecordLiteral(lit *ast.RecordLiteralExpression, expect
 	return recordType
 }
 
+// Enum constants carry the declaration's type even when the set or another
+// element names an alias of it.
+func sameSetElementType(left, right types.Type) bool {
+	if enum, ok := types.GetUnderlyingType(left).(*types.EnumType); ok {
+		return enum.Equals(types.GetUnderlyingType(right))
+	}
+	return left.Equals(right)
+}
+
 // analyzeSetLiteralWithContext analyzes a set literal expression with optional type context
 func (a *Analyzer) analyzeSetLiteralWithContext(lit *ast.SetLiteral, expectedType types.Type) (resolvedType types.Type) {
 	defer func() { a.semanticInfo.SetResolvedType(lit, resolvedType) }()
@@ -654,7 +661,7 @@ func (a *Analyzer) analyzeSetLiteralWithContext(lit *ast.SetLiteral, expectedTyp
 			elementType = elemType
 		} else {
 			// All elements must be of the same ordinal type
-			if !elemType.Equals(elementType) {
+			if !sameSetElementType(elemType, elementType) {
 				a.addError("type mismatch in set literal: expected %s, got %s at %s",
 					elementType.String(), elemType.String(), elem.Pos().String())
 			}
@@ -668,7 +675,7 @@ func (a *Analyzer) analyzeSetLiteralWithContext(lit *ast.SetLiteral, expectedTyp
 
 	// If we have an expected set type, verify the element type matches
 	if expectedSetType != nil {
-		if !elementType.Equals(expectedSetType.ElementType) {
+		if !sameSetElementType(elementType, expectedSetType.ElementType) {
 			a.addError("type mismatch in set literal: expected set of %s, got set of %s at %s",
 				expectedSetType.ElementType.String(), elementType.String(), lit.Token.Pos.String())
 			return expectedSetType // Return expected type to continue analysis
@@ -845,7 +852,7 @@ func (a *Analyzer) checkSetElementBounds(elem ast.Expression, boundsType types.T
 		return
 	}
 
-	if ordinal < int64(low) || ordinal > int64(high) {
+	if ordinal < low || ordinal > high {
 		a.addError("Element is out of set bounds at %s", elem.Pos().String())
 	}
 }

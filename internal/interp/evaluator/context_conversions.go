@@ -62,7 +62,7 @@ func (e *Evaluator) ToInt64(value Value) (int64, bool) {
 	case *runtime.IntegerValue:
 		return v.Value, true
 	case *runtime.EnumValue:
-		return int64(v.OrdinalValue), true
+		return v.OrdinalValue, true
 	case *runtime.BooleanValue:
 		if v.Value {
 			return 1, true

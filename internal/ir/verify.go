@@ -20,6 +20,9 @@ func Verify(m *Module) error {
 			return fmt.Errorf("duplicate function %d", i)
 		}
 	}
+	if err := v.checkDispatch(); err != nil {
+		return err
+	}
 	for i, f := range m.Functions {
 		if err := v.checkFunction(f); err != nil {
 			return fmt.Errorf("function %d %q: %w", i, f.Name, err)
@@ -71,6 +74,9 @@ func (v *verifier) checkFunction(f *Function) error {
 		if err := c.define(p, nil, -1); err != nil {
 			return fmt.Errorf("parameter %d: %w", i, err)
 		}
+	}
+	if f.Abstract {
+		return v.module.checkAbstract(f)
 	}
 	if f.Builtin {
 		if len(f.Blocks) != 0 || len(f.Regions) != 0 {

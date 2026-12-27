@@ -6,6 +6,10 @@ import (
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/backend"
+	"github.com/cwbudde/go-dws/internal/backend/js/datelib"
+	"github.com/cwbudde/go-dws/internal/backend/js/mathlib"
+	"github.com/cwbudde/go-dws/internal/backend/js/stringlib"
+	"github.com/cwbudde/go-dws/internal/backend/js/variantlib"
 	"github.com/cwbudde/go-dws/internal/ir"
 	"github.com/cwbudde/go-dws/pkg/ident"
 	"github.com/cwbudde/go-dws/pkg/token"
@@ -29,7 +33,7 @@ func expression(in *ir.Instr, args []string) (string, error) {
 		return "", fmt.Errorf("%w: operation %s", backend.ErrUnsupported, in.Op)
 	}
 	from, to := in.Args[0].Type, in.Result.Type
-	if from > ir.Variant || to > ir.Variant || (from == ir.Variant && in.Op != ir.OpConvert) {
+	if !scalarOperands(in.Op, from, to) {
 		return "", fmt.Errorf("%w: %s on non-scalar type or Variant comparison", backend.ErrUnsupported, in.Op)
 	}
 	if len(args) == 1 {
@@ -47,6 +51,13 @@ func expression(in *ir.Instr, args []string) (string, error) {
 		op = alt
 	}
 	return x + " " + op + " " + y, nil
+}
+
+func scalarOperands(op ir.Op, from, to ir.Type) bool {
+	if from == ir.Exception {
+		return op == ir.OpEq || op == ir.OpNe
+	}
+	return from <= ir.Variant && to <= ir.Variant && (from != ir.Variant || op == ir.OpConvert)
 }
 
 func checked(helper, arg string, pos token.Position) string {
@@ -115,6 +126,10 @@ func builtin(fn *ir.Function, args []string, pos token.Position) (string, error)
 		if signature(fn, ir.String, ir.String, ir.Int) || signature(fn, ir.String, ir.String, ir.Int, ir.Int) {
 			return fmt.Sprintf("$copy(%t, %s)", name == "string.copy", strings.Join(args, ", ")), nil
 		}
+	case "currentstacktrace":
+		if signature(fn, ir.String) {
+			return fmt.Sprintf("$trace(%d, %d)", pos.Line, pos.Column), nil
+		}
 	case "pi":
 		if signature(fn, ir.Float) {
 			return "Math.PI", nil
@@ -129,6 +144,36 @@ func builtin(fn *ir.Function, args []string, pos token.Position) (string, error)
 		if code := unaryCall(key, args[0], pos); code != "" {
 			return code, nil
 		}
+	}
+	return libraryCall(fn, args, pos)
+}
+
+func libraryCall(fn *ir.Function, args []string, pos token.Position) (string, error) {
+	switch ident.Normalize(fn.Name) {
+	case "variant.null":
+		if signature(fn, ir.Variant) {
+			return "null", nil
+		}
+	case "exception.create":
+		if signature(fn, ir.Exception, ir.String, ir.String) {
+			return fmt.Sprintf("new $ScriptError(%s, %d, %d, %s)", args[1], pos.Line, pos.Column, args[0]), nil
+		}
+	case "exception.is":
+		if signature(fn, ir.Bool, ir.Exception, ir.String) {
+			return "$exceptionIs(" + strings.Join(args, ", ") + ")", nil
+		}
+	}
+	if code, ok := mathlib.Call(fn, args, pos); ok {
+		return code, nil
+	}
+	if code, ok := stringlib.Call(fn, args, pos); ok {
+		return code, nil
+	}
+	if code, ok := datelib.Call(fn, args, pos); ok {
+		return code, nil
+	}
+	if code, ok := variantlib.Call(fn, args, pos); ok {
+		return code, nil
 	}
 	return "", fmt.Errorf("%w: builtin %q with this signature", backend.ErrUnsupported, fn.Name)
 }
@@ -157,7 +202,7 @@ func scalarParams(fn *ir.Function) bool {
 func printCall(args []string, newline bool) string {
 	parts := make([]string, 0, len(args)+1)
 	for _, arg := range args {
-		parts = append(parts, "$text("+arg+")")
+		parts = append(parts, "$printText("+arg+")")
 	}
 	if newline {
 		parts = append(parts, `"\n"`)
@@ -191,6 +236,14 @@ var helpers = map[unarySignature]string{
 
 func unaryCall(sig unarySignature, x string, pos token.Position) string {
 	switch sig {
+	case unarySignature{"exception.raised", ir.Exception, ir.Exception}:
+		return checked("$raised", x, pos)
+	case unarySignature{"exception.stacktrace", ir.Exception, ir.String}:
+		return "(" + x + "?.trace ?? \"\")"
+	case unarySignature{"exception.message", ir.Exception, ir.String}:
+		return "$message(" + x + ")"
+	case unarySignature{"exception.classname", ir.Exception, ir.String}:
+		return "(" + x + "?.className ?? \"Exception\")"
 	case unarySignature{"sqrt", ir.Float, ir.Float}:
 		return checked("$sqrt", x, pos)
 	case unarySignature{"chr", ir.Int, ir.String}:
@@ -199,6 +252,8 @@ func unaryCall(sig unarySignature, x string, pos token.Position) string {
 		return "$i64(" + x + " * " + x + ")"
 	case unarySignature{"sqr", ir.Float, ir.Float}:
 		return x + " * " + x
+	case unarySignature{"ord", ir.Variant, ir.Int}:
+		return checked("$variantOrdinal", x, pos)
 	case unarySignature{"ord", ir.String, ir.Int}:
 		return "BigInt(" + x + ".codePointAt(0) ?? 0)"
 	}

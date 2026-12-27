@@ -102,3 +102,17 @@ func TestEmit_CleanupAndRethrow(t *testing.T) {
 		execute(t, emit(t, m), ".js", want, failure)
 	}
 }
+
+func TestEmit_PrintNonfinite(t *testing.T) {
+	m := new(ir.Module)
+	b := ir.NewBuilder(m.AddFunction("entry", ir.Void).AddBlock("start"))
+	printFloat, printString := printer(m, ir.Float), printer(m, ir.String)
+	convert := intrinsic(m, "FloatToStr", ir.String, ir.Float)
+	for _, n := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		x := b.Const(ir.Float, n)
+		b.Call(printFloat, x)
+		b.Call(printString, b.Call(convert, x))
+	}
+	b.Return(nil)
+	execute(t, emit(t, m), ".js", "NaNNANInfinityINF-Infinity-INF", "")
+}

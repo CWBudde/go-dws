@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// An empty Variant has no payload. Casts must report that or yield the
-// empty value, never dereference the missing payload.
+// An empty Variant has no payload. Casts yield the target's empty value, or
+// report the failure, and never dereference the missing payload.
 func TestEngine_EmptyVariantCast(t *testing.T) {
 	const decl = "type TItem=class end; type TKind=(kOne,kTwo); type TKinds=set of TKind;"
 	for _, source := range []struct{ name, setup, value string }{
@@ -17,14 +17,14 @@ func TestEngine_EmptyVariantCast(t *testing.T) {
 		{"result", "function Get:Variant; begin end;", "Get()"},
 	} {
 		for _, tc := range []struct{ name, cast, output, failure string }{
-			{"Integer", "Integer(%)", "", "cannot cast UNASSIGNED to Integer"},
-			{"Float", "Float(%)", "", "cannot cast UNASSIGNED to Float"},
-			{"Boolean", "Boolean(%)", "", "cannot cast UNASSIGNED to Boolean"},
-			{"enum", "Ord(TKind(%))", "", "cannot cast UNASSIGNED to enum TKind"},
+			{"Integer", "Integer(%)", "0\n", ""},
+			{"Float", "Float(%)", "0\n", ""},
+			{"Boolean", "Boolean(%)", "False\n", ""},
+			{"enum", "Ord(TKind(%))", "0\n", ""},
 			{"set", "kOne in TKinds(%)", "", "cannot cast UNASSIGNED to set TKinds"},
 			{"String", "String(%)+'|'", "|\n", ""},
-			{"class", "TItem(%)=nil", "True\n", ""},
-			{"as Integer", "% as Integer", "", "cannot cast UNASSIGNED to Integer"},
+			{"class", "TItem(%)=nil", "", "cannot cast UNASSIGNED to TItem"},
+			{"as Integer", "% as Integer", "0\n", ""},
 			{"as String", "(% as String)+'|'", "|\n", ""},
 		} {
 			t.Run(source.name+"/"+tc.name, func(t *testing.T) {

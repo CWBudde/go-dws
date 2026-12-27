@@ -120,7 +120,7 @@ func (e *Evaluator) VisitMethodCallExpression(node *ast.MethodCallExpression, ct
 			return e.nilValue()
 		}
 		if err != nil {
-			return e.newError(node, "%s", err.Error())
+			return e.callPreparationError(node, err)
 		}
 		if record, ok := obj.(RecordInstanceValue); ok {
 			return e.callRecordMethod(record, selected, args, node, ctx)
@@ -372,23 +372,22 @@ func (e *Evaluator) VisitInheritedExpression(node *ast.InheritedExpression, ctx 
 				return result
 			}
 		}
+	} else if method, frame := ctx.Env().MethodFrame(); method != nil {
+		methodName = method.Name
+		if method.IsOverride && !method.IsConstructor && !method.IsDestructor {
+			return e.evalBareInherited(self, method, frame, node, ctx)
+		}
 	} else {
-		// Bare inherited: get current method name from environment
+		// Helpers and property accessors supply a name without a method frame.
 		currentMethodVal, exists := ctx.Env().Get("__CurrentMethod__")
 		if !exists {
 			return e.newError(node, "bare 'inherited' requires method context")
 		}
 
-		// Extract method name string - check for runtime.StringValue
-		// Note: internal/interp.StringValue is a type alias for runtime.StringValue,
-		// so this check handles both cases.
 		if strVal, ok := currentMethodVal.(*runtime.StringValue); ok {
 			methodName = strVal.Value
 		} else {
 			return e.newError(node, "invalid method context")
-		}
-		if binding, bound := e.overloadBinding(node); bound && binding.Method != nil && !binding.Method.IsConstructor {
-			return e.evalBareInherited(self, methodName, node, ctx)
 		}
 	}
 

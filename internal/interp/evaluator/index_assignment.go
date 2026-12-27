@@ -129,7 +129,7 @@ func (e *Evaluator) evalIndexAssignmentDirect(
 			if isJSONBoxed(memberVal) {
 				return e.assignJSONIndex(jsonValueOf(memberVal), indexVal, value, stmt, ctx)
 			}
-			index, ok := e.ExtractIndexWithVariantCast(indexVal, ctx)
+			index, ok := e.ExtractIndexWithVariantCast(indexVal, indexAccessPos(memberVal, target), ctx)
 			if !ok {
 				if ctx.Exception() != nil {
 					return &runtime.NilValue{}
@@ -213,7 +213,7 @@ func (e *Evaluator) assignResolvedIndex(arrayVal, indexVal, value Value, stmt *a
 	}
 
 	// Extract integer index (Variant indexes are cast per DWScript rules)
-	index, ok := e.ExtractIndexWithVariantCast(indexVal, ctx)
+	index, ok := e.ExtractIndexWithVariantCast(indexVal, indexAccessPos(arrayVal, stmt), ctx)
 	if !ok {
 		if ctx.Exception() != nil {
 			return &runtime.NilValue{}
@@ -319,7 +319,7 @@ func (e *Evaluator) evalStringCharAssignment(
 				diagNode = target
 			}
 		}
-		return e.raiseIndexBoundExceededAt(stringIndexBracketPos(diagNode), index, index > strLen, ctx)
+		return e.raiseIndexBoundExceededAt(stringIndexBracketPos(diagNode), int64(index), index > strLen, ctx)
 	}
 
 	// Value to assign must be a string (character); use first rune

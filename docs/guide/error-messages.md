@@ -1449,6 +1449,14 @@ An uncaught script error leaves preceding output on stdout. Node writes
 the message, line and column as one JSON object on stderr and exits with
 status 1. The source position is zero for synthetic instructions.
 
+To see which programs stop at each stage, run
+`go run ./cmd/backend-report --target js --category SimpleScripts --list-fails`
+from the repository root. Replace `--category SimpleScripts` with `--corpus`
+to check [all 16 upstream folders](../decisions/compiler-backends.md#javascript-fixture-scores).
+An expected compiler error counts as a diagnostic match. Only a program
+that runs under Node.js and matches its expected output counts as a passing
+execution.
+
 The [experimental VM](../decisions/bytecode-vm.md) supports a subset of
 the language. A valid script can therefore pass `run --compile-only` and
 still fail during bytecode generation. For example, a `for` loop in a
@@ -1492,6 +1500,13 @@ Two further flags exist for test harnesses and imply `--diagnostics=plain`:
   it compiles the main source anonymously. A unit name that differs from the main
   filename therefore produces no warning in this mode. Relative includes and unit
   imports still resolve from the script directory.
+
+For `FunctionsGlobalVars/inc_expire`, `cmd/fixture-report` adds `--test-clock`
+to `--test-envelope`. This gives the run its own global variables and queues.
+The platform clock and global expiration advance together when the script
+calls `Sleep`. A slow host cannot expire a value between two instructions.
+The flag requires AST execution. Ordinary runs and `--test-envelope` alone
+use real time.
 
 For the Memory suite, `cmd/fixture-report` adds `--memory-test-host` to
 `--test-envelope`. This loads the same `TExposedClass` and `TExposedBoomClass`

@@ -788,6 +788,7 @@ func (e *Evaluator) executeHelperPropertyRead(
 			propInfo.Name, propInfo.ReadSpec)
 
 	case types.PropAccessExpression:
+		defer enterDeclarationEnv(helper.DeclarationEnv, ctx)()
 		return e.executeHelperPropertyExpressionRead(propInfo, selfValue, node, ctx)
 
 	case types.PropAccessBuiltin:
@@ -945,6 +946,7 @@ func (e *Evaluator) executeHelperPropertyWrite(
 	ctx *ExecutionContext,
 ) Value {
 	if propInfo.WriteKind == types.PropAccessExpression {
+		defer enterDeclarationEnv(helper.DeclarationEnv, ctx)()
 		return e.executeHelperPropertyExpressionWrite(propInfo, selfValue, value, node, ctx)
 	}
 	if propInfo.WriteKind == types.PropAccessNone || propInfo.WriteSpec == "" {
@@ -982,7 +984,7 @@ func (e *Evaluator) evalBuiltinHelperProperty(propSpec string, selfValue Value, 
 		if !ok {
 			return e.newError(node, "Enum.Value property requires enum receiver")
 		}
-		return &runtime.IntegerValue{Value: int64(enumVal.GetOrdinal())}
+		return &runtime.IntegerValue{Value: enumVal.GetOrdinal()}
 
 	case types.HelperEnumName, types.HelperEnumQualifiedName:
 		return e.evalEnumHelper(propSpec, selfValue, nil, node)

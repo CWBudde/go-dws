@@ -244,8 +244,8 @@ func (i *Interpreter) runUnitSection(unit *units.Unit, block *ast.BlockStatement
 	if exc := i.exceptionValue(); exc != nil {
 		return fmt.Errorf("exception in %s of unit '%s': %s", phase, unit.Name, exc.UnhandledMessage())
 	}
-	if isError(result) {
-		return fmt.Errorf("error in %s of unit '%s': %s", phase, unit.Name, result.String())
+	if failure, ok := result.(*ErrorValue); ok {
+		return fmt.Errorf("error in %s of unit '%s': %s", phase, unit.Name, failure.Message)
 	}
 	return nil
 }
@@ -396,9 +396,10 @@ func (i *Interpreter) importUnitStatement(unit *units.Unit, stmt ast.Statement) 
 		}
 	}
 	if fn, ok := stmt.(*ast.FunctionDecl); ok && fn.ClassName == nil {
-		unit.RegisterFunction(fn)
+		view := unit.RoutineWithDefaults(fn, i.engineState.SemanticInfo)
+		unit.RegisterFunction(view)
 		if fn.Name != nil {
-			i.typeSystem.RegisterFunctionWithUnitOrReplace(unit.Name, fn.Name.Value, fn)
+			i.typeSystem.RegisterFunctionWithUnitOrReplace(unit.Name, fn.Name.Value, fn, view)
 		}
 		return nil
 	}
@@ -407,8 +408,8 @@ func (i *Interpreter) importUnitStatement(unit *units.Unit, stmt ast.Statement) 
 	if exc := i.exceptionValue(); exc != nil {
 		return fmt.Errorf("exception while importing symbols from unit '%s': %s", unit.Name, exc.UnhandledMessage())
 	}
-	if isError(result) {
-		return fmt.Errorf("error importing symbols from unit '%s': %s", unit.Name, result.String())
+	if failure, ok := result.(*ErrorValue); ok {
+		return fmt.Errorf("error importing symbols from unit '%s': %s", unit.Name, failure.Message)
 	}
 	return nil
 }

@@ -15,7 +15,7 @@ func Build(m *ir.Module) (*Module, error) {
 	out := &Module{Source: m}
 	for _, f := range m.Functions {
 		fn := &Function{Source: f}
-		if !f.Builtin {
+		if !f.Builtin && !f.Abstract {
 			buildFunction(fn)
 		}
 		out.Functions = append(out.Functions, fn)

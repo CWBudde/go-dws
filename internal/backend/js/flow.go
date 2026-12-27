@@ -64,7 +64,11 @@ func (e *emitter) transfer(stmt structure.Stmt) error {
 		if s.Value == nil {
 			e.line("return;")
 		} else {
-			e.line("return " + e.values[s.Value] + ";")
+			v := e.values[s.Value]
+			if e.inline(s.Value.Type) {
+				v = "$clone(" + v + ")"
+			}
+			e.line("return " + v + ";")
 		}
 	case *structure.Throw:
 		e.line("throw " + e.values[s.Value] + ";")
