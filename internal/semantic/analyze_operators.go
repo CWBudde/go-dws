@@ -179,6 +179,8 @@ func (a *Analyzer) analyzeOperatorDecl(decl *ast.OperatorDecl) {
 
 	if err := a.operatorRegistryForDeclaration().Register(sig); err != nil {
 		a.reportOperatorDeclarationError(decl.Pos(), "An overload already exists for this operator and types")
+	} else if sym.HasOverloadDirective {
+		a.bindOperator(decl, sig, ast.OverloadBinding{Signature: funcType, Declaration: sym.unitBody})
 	}
 }
 
@@ -263,13 +265,15 @@ func (a *Analyzer) analyzeHelperOperatorBinding(decl *ast.OperatorDecl, operands
 		if !match {
 			continue
 		}
-		decl.BindingOverload = idx
 		if duplicate {
 			a.reportOperatorDeclarationError(decl.Pos(), "An overload already exists for this operator and types")
 			return
 		}
-		if err := a.operatorRegistryForDeclaration().Register(&types.OperatorSignature{Operator: decl.OperatorSymbol, OperandTypes: operands, ResultType: result, Binding: decl.BindingHelper.Value + "." + decl.Binding.Value}); err != nil {
+		sig := &types.OperatorSignature{Operator: decl.OperatorSymbol, OperandTypes: operands, ResultType: result, Binding: decl.BindingHelper.Value + "." + decl.Binding.Value}
+		if err := a.operatorRegistryForDeclaration().Register(sig); err != nil {
 			a.addError("operator '%s' already defined for operand types (%s) at %s", decl.OperatorSymbol, types.FormatTypeList(operands), decl.Token.Pos.String())
+		} else {
+			a.bindOperator(decl, sig, ast.OverloadBinding{Owner: helper, Signature: method, HelperIndex: idx})
 		}
 		return
 	}
@@ -426,6 +430,8 @@ func (a *Analyzer) registerClassOperators(classType *types.ClassType, decl *ast.
 			}
 			a.addError("class operator '%s' already defined for class '%s' at %s",
 				opDecl.OperatorSymbol, classType.Name, opDecl.Token.Pos.String())
+		} else if len(methodOverloads) > 1 || methodInfo.HasOverloadDirective {
+			a.bindOperator(opDecl, sig, ast.OverloadBinding{Owner: classType, Signature: methodType, Method: methodInfo})
 		}
 	}
 }

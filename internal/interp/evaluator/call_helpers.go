@@ -197,24 +197,9 @@ func (e *Evaluator) executeQualifiedFunctionCall(unitName string, member *ast.Id
 		return e.newError(node, "function '%s' not found in unit '%s'", member.Value, unitName)
 	}
 
-	var (
-		fn         *ast.FunctionDecl
-		cachedArgs []Value
-		err        error
-	)
-	if len(overloads) == 1 {
-		fn = overloads[0]
-		cachedArgs, err = e.ResolveOverloadFast(fn, argsExpr, ctx)
-	} else {
-		fn, cachedArgs, err = e.ResolveOverloadMultiple(unitName+"."+member.Value, overloads, argsExpr, ctx)
-	}
+	fn, args, err := e.prepareRoutineCall(unitName+"."+member.Value, overloads, argsExpr, node, ctx)
 	if err != nil {
-		return e.newError(node, "%s", err.Error())
-	}
-
-	args, err := e.PrepareUserFunctionArgs(fn, argsExpr, cachedArgs, ctx, node)
-	if err != nil {
-		return e.newError(node, "%s", err.Error())
+		return e.callPreparationError(node, err)
 	}
 	return e.ExecuteUserFunctionDirect(fn, args, ctx)
 }
@@ -315,10 +300,8 @@ func (e *Evaluator) executeInheritedCallDirect(self Value, methodName string, ar
 // class was known; when false, callers fall back to legacy dynamic-parent
 // resolution.
 func (e *Evaluator) inheritedBaseClass(ctx *ExecutionContext) (runtime.IClassInfo, bool) {
-	if name := currentMethodClassName(ctx); name != "" {
-		if defining := e.typeSystem.LookupClass(name); defining != nil {
-			return defining.GetParent(), true
-		}
+	if defining := e.declaringClassOfCurrentMethod(ctx); defining != nil {
+		return defining.GetParent(), true
 	}
 	return nil, false
 }

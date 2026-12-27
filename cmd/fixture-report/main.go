@@ -51,7 +51,6 @@ import (
 
 	"github.com/cwbudde/go-dws/internal/fixtureconfig"
 	"github.com/cwbudde/go-dws/internal/semantic"
-	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
 const fixturesBase = "testdata/fixtures"
@@ -85,12 +84,9 @@ var outOfScopeCategories = map[string]bool{
 	"TabularLib": true, "TimeSeriesLib": true, "WebLib": true,
 }
 
-// isErrorCategory mirrors internal/interp/fixture_test.go: error-detection suites are
-// compiled only and compared against the compiler's message list, like DWScript's
-// CompilationFailure runner.
+// isErrorCategory shares the execution boundary with the interpreter and lowering tests.
 func isErrorCategory(category string) bool {
-	return category == "FailureScripts" || category == "COMConnectorFailure" ||
-		ident.HasSuffix(category, "Fail")
+	return fixtureconfig.CompileOnly(category)
 }
 
 // hintsLevelFor returns the --hints level the CLI must run a category at.

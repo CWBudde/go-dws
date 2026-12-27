@@ -3,6 +3,8 @@ package ir
 import (
 	"errors"
 	"slices"
+
+	"github.com/cwbudde/go-dws/pkg/token"
 )
 
 // AddType appends a type definition and returns its module-local ID.
@@ -118,7 +120,12 @@ func (b *Builder) Const(t Type, literal any) *Value {
 
 // Emit defines a result of type t for an operation with only SSA operands.
 func (b *Builder) Emit(op Op, t Type, args ...*Value) *Value {
-	return b.appendInstr(&Instr{Op: op, Result: &Value{Type: t}, Args: args})
+	return b.EmitAt(token.Position{}, op, t, args...)
+}
+
+// EmitAt records the operator location for runtime diagnostics.
+func (b *Builder) EmitAt(pos token.Position, op Op, t Type, args ...*Value) *Value {
+	return b.appendInstr(&Instr{Op: op, Pos: pos, Result: &Value{Type: t}, Args: args})
 }
 
 // Effect emits a resultless operation such as store, retain or release.
@@ -140,7 +147,12 @@ func (b *Builder) Field(receiver *Value, index int, addr Type) *Value {
 
 // Call emits a resolved direct call. Void callees produce no result.
 func (b *Builder) Call(callee *Function, args ...*Value) *Value {
-	return b.call(OpCall, callee, 0, args)
+	return b.CallAt(token.Position{}, callee, args...)
+}
+
+// CallAt records the source call site for runtime diagnostics.
+func (b *Builder) CallAt(pos token.Position, callee *Function, args ...*Value) *Value {
+	return b.call(pos, OpCall, callee, 0, args)
 }
 
 // Dispatch emits an OpVirtualCall or OpInterfaceCall using a resolved
@@ -152,17 +164,17 @@ func (b *Builder) Dispatch(op Op, signature *Function, slot int, args ...*Value)
 		}
 		return nil
 	}
-	return b.call(op, signature, slot, args)
+	return b.call(token.Position{}, op, signature, slot, args)
 }
 
-func (b *Builder) call(op Op, callee *Function, slot int, args []*Value) *Value {
+func (b *Builder) call(pos token.Position, op Op, callee *Function, slot int, args []*Value) *Value {
 	if callee == nil {
 		if b.writable() {
 			b.err = errors.New("ir: missing callee")
 		}
 		return nil
 	}
-	in := &Instr{Op: op, Callee: callee, Index: slot, Args: args}
+	in := &Instr{Op: op, Pos: pos, Callee: callee, Index: slot, Args: args}
 	if callee.Return != Void {
 		in.Result = &Value{Type: callee.Return}
 	}

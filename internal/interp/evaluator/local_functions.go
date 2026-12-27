@@ -216,23 +216,9 @@ func (e *Evaluator) userMethodHidesBuiltin(obj Value, memberName string) bool {
 
 // callLocalFunctionSet resolves and invokes a nested function overload set.
 func (e *Evaluator) callLocalFunctionSet(set *LocalFunctionSet, argExprs []ast.Expression, node ast.Node, ctx *ExecutionContext) Value {
-	var fn *ast.FunctionDecl
-	var cachedArgs []Value
-	var err error
-
-	if len(set.Decls) == 1 {
-		fn = set.Decls[0]
-		cachedArgs, err = e.ResolveOverloadFast(fn, argExprs, ctx)
-	} else {
-		fn, cachedArgs, err = e.ResolveOverloadMultiple(ident.Normalize(set.Name), set.Decls, argExprs, ctx)
-	}
+	fn, args, err := e.prepareRoutineCall(ident.Normalize(set.Name), set.Decls, argExprs, node, ctx)
 	if err != nil {
-		return e.newError(node, "%s", err.Error())
-	}
-
-	args, err := e.PrepareUserFunctionArgs(fn, argExprs, cachedArgs, ctx, node)
-	if err != nil {
-		return e.newError(node, "%s", err.Error())
+		return e.callPreparationError(node, err)
 	}
 	// Evaluate arguments in the caller, then use the activation that declared
 	// this overload set. Recursive outer calls each have their own set.

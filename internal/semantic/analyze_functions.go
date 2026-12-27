@@ -317,7 +317,13 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 		a.addPunctuationStop(decl.ExportPos, "BEGIN expected")
 		return nil, nil, false
 	}
+	if decl.IsOverload {
+		a.semanticInfo.SetOverloadDeclaration(funcType, nil, decl)
+	}
 	if matchedForward != nil {
+		if original, ok := matchedForward.Type.(*types.FunctionType); ok && matchedForward.HasOverloadDirective {
+			a.semanticInfo.SetOverloadDeclaration(original, nil, decl)
+		}
 		// Keep the source header unchanged. Runtime registration uses a separate
 		// view of this successfully bound declaration with the original defaults.
 		if bound := matchedForward.forwardDefaultSignature; bound != nil {

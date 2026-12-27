@@ -176,12 +176,24 @@ func (m *Module) binary(op Op, result, a, b Type) bool {
 	if a != b {
 		return false
 	}
+	want := m.BinaryResult(op, a)
+	return want != Invalid && result == want
+}
+
+// BinaryResult returns the type of a comparison or arithmetic operation
+// after both operands have been converted to t, or Invalid if unsupported.
+func (m *Module) BinaryResult(op Op, t Type) Type {
 	switch op {
 	case OpEq, OpNe, OpLt, OpLe, OpGt, OpGe:
-		return result == Bool && m.comparable(op, a)
+		if m.comparable(op, t) {
+			return Bool
+		}
 	default:
-		return result == a && arithmetic(op, a)
+		if arithmetic(op, t) {
+			return t
+		}
 	}
+	return Invalid
 }
 
 func arithmetic(op Op, t Type) bool {
@@ -190,7 +202,7 @@ func arithmetic(op Op, t Type) bool {
 		return t == Int || t == Float || t == String
 	case OpSub, OpMul:
 		return t == Int || t == Float
-	case OpDiv:
+	case OpDiv, OpCheckedDiv:
 		return t == Float
 	case OpIntDiv, OpMod, OpShl, OpShr:
 		return t == Int

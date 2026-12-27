@@ -263,7 +263,7 @@ func (e *Evaluator) ResolveOverloadFast(
 			}
 
 			if isError(val) {
-				return nil, fmt.Errorf("error evaluating argument %d: %v", idx+1, val)
+				return nil, &argumentValueError{value: val}
 			}
 			if ctx.Exception() != nil {
 				return nil, fmt.Errorf("argument evaluation raised an exception")
