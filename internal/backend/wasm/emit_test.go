@@ -82,6 +82,8 @@ func TestEmit_Programs(t *testing.T) {
 		{"snapshot", `var n:=1; function Modify: Integer; begin n:=4; Result:=3 end; PrintLn(n+Modify()); PrintLn(n);`, "4\n4\n"},
 		{"factorial", `function F(n:Integer):Integer; begin if n=0 then exit(1); Result:=n*F(n-1) end; PrintLn(F(10));`, "3628800\n"},
 		{"text", `PrintLn(Copy('A😀B',2,2)); PrintLn(Length('A😀B'));`, "😀\n4\n"},
+		{"floats", `var z:=0.0; PrintLn(0.1+0.2); PrintLn(1/3); PrintLn(1e20); PrintLn(-1e-7); PrintLn(2.5); PrintLn(3.0); Print(1/z); Print(' '); PrintLn(-1/z);
+ PrintLn(z/z); PrintLn(-z); PrintLn(-1.0 mod 0.5); var v:Variant:=0.1; v:=v+0.2; PrintLn(v); PrintLn(FloatToStr(0.1+0.2));`, "0.3\n0.333333333333333\n1E20\n-1E-7\n2.5\n3\nINF -INF\nNAN\n-0\n0\n0.3\n0.3\n"},
 		{"projected var", `procedure Bump(var a:Integer); begin a+=1 end; var a:array of Integer:=[3,4]; Bump(a[1]); PrintLn(a[1]);`, "5\n"},
 		{"cleanup", `try try raise Exception.Create('error') finally PrintLn('cleanup') end except on e: Exception do PrintLn(e.Message) end;`, "cleanup\nerror\n"},
 		{"catch", `function F(z:Integer):Integer; begin Result:=1 div z end; try PrintLn(F(0)) except PrintLn('caught') end; PrintLn(F(1));`, "caught\n1\n"},

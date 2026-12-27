@@ -65,6 +65,20 @@ func (a *Analyzer) resolveUnitMember(name string, unit *SymbolTable, member *ast
 	return sym
 }
 
+// unitMember returns the export named by a unit-qualified expression, or nil
+// when the receiver is not a unit or has no such public declaration.
+func (a *Analyzer) unitMember(expr *ast.MemberAccessExpression) *Symbol {
+	if expr.Member == nil {
+		return nil
+	}
+	if _, unit := a.unitReceiver(expr.Object); unit != nil {
+		if sym, found := unit.Resolve(expr.Member.Value); found {
+			return sym
+		}
+	}
+	return nil
+}
+
 func isWritableUnitMember(sym *Symbol) bool {
 	// Manually provided symbol tables may have no source unit metadata.
 	return sym.Type != nil && !sym.IsOverloadSet && !sym.IsEnumTypeName &&

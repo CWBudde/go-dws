@@ -26,6 +26,8 @@ func (e *Evaluator) callRecordMethod(
 	node ast.Node,
 	ctx *ExecutionContext,
 ) Value {
+	// A method may remove its own record from the containing array.
+	ctx.HoldTemporary(record)
 	// Fill omitted defaults before entering the method's local scope, using
 	// the same default evaluation policy as ordinary user functions.
 	args, err := e.evaluateRecordDefaults(e.recordTypeValueOf(record, ctx), method, args, ctx)
@@ -45,19 +47,14 @@ func (e *Evaluator) callRecordMethod(
 	// 2. Create the receiver scope over the declaration environment.
 	ctx.PushEnvWithParent(ctx.UnitEnv(method.Body))
 	defer ctx.PopEnv()
-	scope := newBindingScope()
-	defer scope.cleanup(e, ctx.Env())
 
 	// 3. Bind Self to record instance and expose fields directly.
-	scope.defineExposed(ctx, "Self", record)
-	e.bindRecordMethodFields(record, ctx, scope)
-	e.bindRecordMethodClassState(record, ctx, scope)
+	ctx.Env().Define("Self", record)
+	e.bindRecordMethodFields(record, ctx)
+	e.bindRecordMethodClassState(record, ctx)
 
 	// 4. Bind method parameters
-	for i, param := range method.Parameters {
-		paramName := param.Name.Value
-		scope.defineOwned(e, ctx, paramName, args[i])
-	}
+	e.bindRecordMethodParameters(method, args, ctx)
 
 	// 5. Initialize Result variable
 	// DWScript uses implicit Result variable for function return values
@@ -67,8 +64,8 @@ func (e *Evaluator) callRecordMethod(
 			return e.newError(node, "failed to resolve return type: %v", err)
 		}
 		defaultVal := e.defaultReturnValue(returnType, ctx)
-		scope.defineOwned(e, ctx, "Result", defaultVal)
-		scope.defineExposed(ctx, method.Name.Value, e.newResultAlias(ctx.Env()))
+		ctx.DefineVariable("Result", defaultVal)
+		ctx.Env().Define(method.Name.Value, e.newResultAlias(ctx.Env()))
 	}
 
 	// 6. Execute method body in new environment
@@ -78,14 +75,14 @@ func (e *Evaluator) callRecordMethod(
 		// class-method "in <routine>" suffix), but carry the same call trace.
 		e.raiseErrorValueAsException(result, "", ctx)
 	}
-	if failure := finishRoutine(result, ctx, ctx); failure != nil {
+	if failure := finishRoutine(result, ctx); failure != nil {
 		return failure
 	}
 
 	// 7. Extract Result variable (if method has return type)
 	if method.ReturnType != nil {
-		returnValue := e.extractReturnValue(method.Name.Value, ctx)
-		return e.retainValueForBinding(returnValue, ctx)
+		returnValue := e.extractReturnValue(ctx)
+		return e.scopedResult(returnValue, ctx)
 	}
 
 	// Procedure (no return type) - return nil
@@ -102,17 +99,13 @@ func (e *Evaluator) evalRecordStaticCall(record *RecordTypeValue, name string, n
 			return e.nilValue()
 		}
 		if err != nil {
-			return e.newError(node, "%s", err)
+			return e.callPreparationError(node, err)
 		}
 		return e.executeRecordStaticMethod(record, selected, args, node, ctx)
 	}
-	args := make([]Value, len(node.Arguments))
-	for i, arg := range node.Arguments {
-		val := e.Eval(arg, ctx)
-		if isError(val) {
-			return val
-		}
-		args[i] = val
+	args, failure := e.evalValueArguments(node.Arguments, ctx)
+	if failure != nil {
+		return failure
 	}
 	return e.callRecordStaticMethod(record, name, args, node, ctx)
 }
@@ -145,19 +138,15 @@ func (e *Evaluator) executeRecordStaticMethod(recordType *RecordTypeValue, metho
 
 	ctx.PushEnvWithParent(ctx.UnitEnv(method.Body))
 	defer ctx.PopEnv()
-	scope := newBindingScope()
-	defer scope.cleanup(e, ctx.Env())
 
-	e.bindRecordMetaMembers(recordType, ctx, scope)
+	e.bindRecordMetaMembers(recordType, ctx)
 	// A declared member takes precedence over the implicit type name.
 	name := recordType.GetRecordTypeName()
 	if _, bound := ctx.Env().GetLocal(name); name != "" && !bound {
-		scope.defineExposed(ctx, name, recordType)
+		ctx.Env().Define(name, recordType)
 	}
 
-	for idx, param := range method.Parameters {
-		scope.defineOwned(e, ctx, param.Name.Value, args[idx])
-	}
+	e.bindRecordMethodParameters(method, args, ctx)
 
 	if method.ReturnType != nil {
 		returnType, err := e.ResolveTypeFromAnnotation(method.ReturnType, ctx)
@@ -165,18 +154,18 @@ func (e *Evaluator) executeRecordStaticMethod(recordType *RecordTypeValue, metho
 			return e.newError(node, "failed to resolve return type: %v", err)
 		}
 		defaultVal := e.defaultReturnValue(returnType, ctx)
-		scope.defineOwned(e, ctx, "Result", defaultVal)
-		scope.defineExposed(ctx, method.Name.Value, e.newResultAlias(ctx.Env()))
+		ctx.DefineVariable("Result", defaultVal)
+		ctx.Env().Define(method.Name.Value, e.newResultAlias(ctx.Env()))
 	}
 
 	result := e.Eval(method.Body, ctx)
-	if failure := finishRoutine(result, ctx, ctx); failure != nil {
+	if failure := finishRoutine(result, ctx); failure != nil {
 		return failure
 	}
 
 	if method.ReturnType != nil {
-		returnValue := e.extractReturnValue(method.Name.Value, ctx)
-		return e.retainValueForBinding(returnValue, ctx)
+		returnValue := e.extractReturnValue(ctx)
+		return e.scopedResult(returnValue, ctx)
 	}
 
 	return e.nilValue()
@@ -267,7 +256,7 @@ func (e *Evaluator) tryMixedRecordCall(obj Value, name string, expressions []ast
 	candidates := append(append([]*ast.FunctionDecl{}, class...), instance...)
 	selected, args, err := e.prepareRoutineCall(name, candidates, expressions, node, ctx)
 	if err != nil {
-		return e.newError(node, "%s", err.Error()), true
+		return e.callPreparationError(node, err), true
 	}
 	if selected.IsClassMethod {
 		return e.executeRecordStaticMethod(recordType, selected, args, node, ctx), true
@@ -314,7 +303,21 @@ func (e *Evaluator) defaultReturnValue(returnType types.Type, ctx *ExecutionCont
 	return e.GetDefaultValue(returnType, ctx)
 }
 
-func (e *Evaluator) bindRecordMethodFields(record RecordInstanceValue, ctx *ExecutionContext, scope *bindingScope) {
+// bindRecordMethodParameters gives value parameters independent storage.
+// As for ordinary routines, var and const parameters keep their aliases.
+func (e *Evaluator) bindRecordMethodParameters(method *ast.FunctionDecl, args []Value, ctx *ExecutionContext) {
+	for idx, param := range method.Parameters {
+		arg := args[idx]
+		if !param.ByRef && !param.IsConst {
+			arg = runtime.CopyValue(arg)
+		}
+		ctx.DefineVariable(param.Name.Value, arg)
+	}
+}
+
+// Field writes go through the receiver's storage. A same-named parameter
+// can hide a field without replacing it when the method returns.
+func (e *Evaluator) bindRecordMethodFields(record RecordInstanceValue, ctx *ExecutionContext) {
 	recVal, ok := record.(*runtime.RecordValue)
 	if !ok || recVal == nil {
 		return
@@ -322,13 +325,13 @@ func (e *Evaluator) bindRecordMethodFields(record RecordInstanceValue, ctx *Exec
 
 	for fieldName := range recVal.Fields {
 		normalizedFieldName := fieldName
-		ref := runtime.NewReferenceValue(fieldName, func() (runtime.Value, error) {
+		ref := runtime.NewStorageReference(fieldName, func() (runtime.Value, error) {
 			return recVal.Fields[normalizedFieldName], nil
 		}, func(value runtime.Value) error {
-			recVal.Fields[normalizedFieldName] = value
+			recVal.SetRecordField(normalizedFieldName, value)
 			return nil
-		})
-		scope.defineExposed(ctx, fieldName, ref)
+		}).WithOwner(recVal)
+		ctx.Env().Define(fieldName, ref)
 	}
 
 	if recVal.RecordType != nil && recVal.RecordType.Properties != nil {
@@ -339,21 +342,21 @@ func (e *Evaluator) bindRecordMethodFields(record RecordInstanceValue, ctx *Exec
 			fieldKey := ident.Normalize(propInfo.ReadField)
 			if _, exists := recVal.Fields[fieldKey]; exists {
 				normalizedFieldName := fieldKey
-				ref := runtime.NewReferenceValue(propName, func() (runtime.Value, error) {
+				ref := runtime.NewStorageReference(propName, func() (runtime.Value, error) {
 					return recVal.Fields[normalizedFieldName], nil
 				}, func(value runtime.Value) error {
-					recVal.Fields[normalizedFieldName] = value
+					recVal.SetRecordField(normalizedFieldName, value)
 					return nil
-				})
-				scope.defineExposed(ctx, propName, ref)
+				}).WithOwner(recVal)
+				ctx.Env().Define(propName, ref)
 			}
 		}
 	}
 }
 
-func (e *Evaluator) bindRecordMethodClassState(record RecordInstanceValue, ctx *ExecutionContext, scope *bindingScope) {
+func (e *Evaluator) bindRecordMethodClassState(record RecordInstanceValue, ctx *ExecutionContext) {
 	if recordType := e.recordTypeValueOf(record, ctx); recordType != nil {
-		e.bindRecordMetaMembers(recordType, ctx, scope)
+		e.bindRecordMetaMembers(recordType, ctx)
 	}
 }
 
@@ -370,10 +373,7 @@ func (e *Evaluator) setRecordClassVar(record Value, name string, value Value, ct
 	if _, exists := recordType.ClassVars[key]; !exists {
 		return false
 	}
-	recordType.ClassVars[key] = value
-	if recordType.Metadata != nil {
-		recordType.Metadata.ClassVars[key] = value
-	}
+	e.storeStaticField(recordType.ClassVars, key, value)
 	return true
 }
 

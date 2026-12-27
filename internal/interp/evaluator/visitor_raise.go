@@ -47,11 +47,14 @@ func (e *Evaluator) VisitRaiseStatement(node *ast.RaiseStatement, ctx *Execution
 	// (SimpleScripts/re_raise re-raises a runtime division-by-zero and still
 	// expects "Division by zero", not "User defined exception: ...").
 	if reRaised := reRaisedException(ctx, excVal); reRaised != nil {
-		reRaised.ReRaisePos = &pos
+		// A nested handler can catch this second raise. Keep the enclosing
+		// handler's diagnostic intact when that happens.
+		next := *reRaised
+		next.ReRaisePos = &pos
 		// The reported call stack is the one at the re-raise, not at the original
 		// raise: DWScript lists the frames the exception is escaping through now.
-		reRaised.CallStack = ctx.GetCallStack().Frames()
-		ctx.SetException(reRaised)
+		next.CallStack = ctx.GetCallStack().Frames()
+		ctx.SetException(&next)
 		return nil
 	}
 

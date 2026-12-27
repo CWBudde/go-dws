@@ -76,11 +76,13 @@ func (b *body) typedArrayLiteral(site ast.Expression, t ir.Type, elements []ast.
 		return b.unsupported(site, "array literal type")
 	}
 	var values []*ir.Value
-	for _, expr := range elements {
+	for i, expr := range elements {
 		if r, ok := expr.(*ast.RangeExpression); ok {
 			values = b.expandRange(values, r, d.Elem)
 		} else {
-			values = append(values, b.assignedValue(expr, d.Elem))
+			// Elements are stored only once all of them have been evaluated.
+			v := b.assignedValue(expr, d.Elem)
+			values = append(values, b.savedOperand(v, elements[i+1:]...))
 		}
 	}
 	if d.Len >= 0 && int64(len(values)) != d.Len {
@@ -225,11 +227,13 @@ func (b *body) arrayMath(site ast.Expression, x *ir.Value, key string, args []as
 	n := b.emit.Emit(ir.OpLen, ir.Int, x)
 	b.emit.Branch(b.emit.Emit(ir.OpGt, ir.Bool, n, b.zero(ir.Int)), work, done)
 	b.enter(work)
+	finish := b.temporaries()
 	actual := []*ir.Value{x}
 	for _, arg := range args {
 		actual = append(actual, b.convert(arg, b.expr(arg), ir.Float))
 	}
 	b.intrinsicCall(site, "array."+key, x.Type, actual...)
+	finish()
 	b.emit.Jump(done)
 	b.enter(done)
 	return x
@@ -240,6 +244,10 @@ func (b *body) forIn(s *ast.ForInStatement) {
 	x, start, limit, enum := b.iterationSource(s)
 	if start == nil {
 		return
+	}
+	// The body can reassign the variable holding the array.
+	if x != nil {
+		b.keepAlive(x)
 	}
 	stride := b.loopStep(s, s.Step)
 	l := &loop{done: b.fn.AddBlock("each.end")}

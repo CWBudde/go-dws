@@ -66,39 +66,35 @@ func (e *Evaluator) captureOverloadArrayArgument(arg ast.Expression, ctx *Execut
 	if assoc, ok := derefAssociative(container); ok {
 		return e.captureOverloadAssociativeArgument(assoc, node, bind, ctx)
 	}
+	ctx.HoldTemporary(container)
 	arr, ok := container.(*runtime.ArrayValue)
 	if !ok || arr.ArrayType == nil {
 		value := e.indexResolvedValue(container, node, ctx)
 		return value, nil, true, argumentEvaluationError(value, ctx)
 	}
-	index, err := e.evaluateOverloadArrayIndex(node.Index, ctx)
+	index, err := e.evaluateOverloadArrayIndex(node, ctx)
 	if err != nil {
-		return nil, nil, true, err
-	}
-	captured := &capturedArrayArgument{array: arr, index: index, node: node, bindContainer: bind}
-	physical, boundsErr := arrayElementPhysicalIndex(arr, index)
-	if boundsErr != nil {
-		_, err := e.bindArrayElementReference(arr, index, node, ctx)
 		return nil, nil, true, err
 	}
 	// Checking a native array reference does not mutate it. Capture the live
 	// reference now so later argument resizes are observed at access time,
 	// rather than introducing a second bind-time check after those effects.
-	captured.reference, err = e.bindArrayElementReference(arr, index, node, ctx)
+	current, ref, err := e.bindArrayElementReference(arr, index, node, ctx)
 	if err != nil {
 		return nil, nil, true, err
 	}
-	if arr.Elements[physical] == nil {
+	captured := &capturedArrayArgument{array: arr, index: index, node: node, bindContainer: bind, reference: ref}
+	if current == nil {
 		return e.getZeroValueForType(arr.ArrayType.ElementType, ctx), captured, true, nil
 	}
-	return arr.Elements[physical], captured, true, nil
+	return current, captured, true, nil
 }
 
 // captureOverloadAssociativeArgument evaluates the key once and reads the slot
 // without inserting it. A selected var overload vivifies that same key rather
 // than evaluating the index expression again.
 func (e *Evaluator) captureOverloadAssociativeArgument(assoc *runtime.AssociativeArrayValue, node *ast.IndexExpression, bindParent func() Value, ctx *ExecutionContext) (Value, *capturedArrayArgument, bool, error) {
-	indexValue := e.Eval(node.Index, ctx)
+	indexValue := e.evalIndexOperand(assoc, node.Index, ctx)
 	if err := argumentEvaluationError(indexValue, ctx); err != nil {
 		return nil, nil, true, err
 	}
@@ -120,14 +116,7 @@ func (e *Evaluator) captureOverloadAssociativeArgument(assoc *runtime.Associativ
 		if !ok {
 			return nil, fmt.Errorf("associative array container changed during argument evaluation")
 		}
-		current := e.vivifyAssociativeSlot(parent, key, ctx)
-		if err := argumentEvaluationError(current, ctx); err != nil {
-			return nil, err
-		}
-		return newAssignedReference(node.String(), current, func(value Value) error {
-			parent.Set(key, cloneIfCopyable(value))
-			return nil
-		}), nil
+		return e.bindAssociativeReference(parent, key, node, ctx)
 	}
 	return value, captured, true, argumentEvaluationError(value, ctx)
 }
@@ -148,10 +137,11 @@ func (e *Evaluator) captureOverloadArrayContainer(expr ast.Expression, ctx *Exec
 	if err != nil {
 		return nil, nil, err
 	}
+	ctx.HoldTemporary(container)
 	assoc, associative := derefAssociative(container)
 	if !associative {
 		if array, ok := container.(*runtime.ArrayValue); ok {
-			index, err := e.evaluateOverloadArrayIndex(node.Index, ctx)
+			index, err := e.evaluateOverloadArrayIndex(node, ctx)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -174,7 +164,7 @@ func (e *Evaluator) captureOverloadArrayContainer(expr ast.Expression, ctx *Exec
 		value := e.indexResolvedValue(container, node, ctx)
 		return value, func() Value { return value }, argumentEvaluationError(value, ctx)
 	}
-	indexValue := e.Eval(node.Index, ctx)
+	indexValue := e.evalIndexOperand(assoc, node.Index, ctx)
 	if err := argumentEvaluationError(indexValue, ctx); err != nil {
 		return nil, nil, err
 	}
@@ -204,12 +194,12 @@ func (e *Evaluator) captureOverloadArrayContainer(expr ast.Expression, ctx *Exec
 	return value, bind, argumentEvaluationError(value, ctx)
 }
 
-func (e *Evaluator) evaluateOverloadArrayIndex(expr ast.Expression, ctx *ExecutionContext) (int, error) {
-	value := e.Eval(expr, ctx)
+func (e *Evaluator) evaluateOverloadArrayIndex(node *ast.IndexExpression, ctx *ExecutionContext) (int, error) {
+	value := e.Eval(node.Index, ctx)
 	if err := argumentEvaluationError(value, ctx); err != nil {
 		return 0, err
 	}
-	index, ok := e.ExtractIndexWithVariantCast(value, ctx)
+	index, ok := e.ExtractIndexWithVariantCast(value, node.End(), ctx)
 	if !ok {
 		if err := argumentEvaluationError(value, ctx); err != nil {
 			return 0, err

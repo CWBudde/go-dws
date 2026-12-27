@@ -84,6 +84,67 @@ func TestEngine_UnitExportedStorageContainers(t *testing.T) {
 		PrintLn(State.List[1]);`, "Unit\nprogram\n2.25\ncaller\n17\n9\n12\n", true)
 }
 
+// Accessor expressions, field initializers and default arguments run in the
+// importer, but their names belong to the unit that declares them.
+func TestEngine_UnitExportedStorageDeclarations(t *testing.T) {
+	units := map[string]string{
+		"FirstUnit": `unit FirstUnit;
+			interface
+			const Step = 1;
+			var Total := 10;
+			type TBox = class
+				Start: Integer := Total;
+				property Current: Integer read (Total * Step) write (Total += Value * Step);
+				procedure Show(n: Integer = Step);
+			end;
+			type TRec = record
+				Start: Integer := Step;
+				property Current: Integer read (Total) write (Total := Total * Value);
+				class property Shared: Integer read (Total) write (Total -= Value * Step);
+			end;
+			type TBoxHelper = helper for TBox
+				property Helped: Integer read (Total + Step) write (Total += Value * 100);
+			end;
+			procedure Show(n: Integer = Step);
+			implementation
+			procedure TBox.Show(n: Integer = Step); begin PrintLn(n); end;
+			procedure Show(n: Integer = Step); begin PrintLn(n); end;
+			end.`,
+		"LastUnit": "unit LastUnit; interface const Step = 50; var Total := 1000; implementation end.",
+	}
+	const body = `
+		var box := new TBox;
+		PrintLn(box.Start);
+		box.Current := 1; PrintLn(box.Current);
+		var rec: TRec;
+		PrintLn(rec.Start);
+		rec.Current := 2; PrintLn(rec.Current);
+		TRec.Shared := 1; PrintLn(TRec.Shared);
+		box.Helped := 1; PrintLn(box.Helped);
+		box.Show(); Show; Show(); FirstUnit.Show; FirstUnit.Show();
+		PrintLn(FirstUnit.Total);`
+	const want = "10\n11\n1\n22\n21\n122\n1\n1\n1\n1\n1\n121\n"
+	for _, tc := range []struct{ name, source, tail string }{
+		{"last import", "uses FirstUnit, LastUnit;" + body + "PrintLn(LastUnit.Total);", "1000\n"},
+		{"first import", "uses LastUnit, FirstUnit;" + body + "PrintLn(LastUnit.Total);", "1000\n"},
+		{"program shadow", "uses FirstUnit; const Step = 60; var Total := 2000;" + body + "PrintLn(Total);", "2000\n"},
+		{"caller shadow", "uses FirstUnit; procedure Caller; begin const Step = 70; var Total := 3000;" + body + "PrintLn(Total); end; Caller;", "3000\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkUnitStorage(t, units, tc.source, want+tc.tail, true)
+		})
+	}
+}
+
+func TestEngine_UnitExportedStorageSwap(t *testing.T) {
+	checkUnitStorage(t, map[string]string{
+		"FirstUnit": "unit FirstUnit; interface var Value := 20; implementation end.",
+		"LastUnit":  "unit LastUnit; interface var Value := 15; implementation end.",
+	}, `uses FirstUnit, LastUnit;
+		Swap(FirstUnit.Value, LastUnit.Value);
+		PrintLn(FirstUnit.Value); PrintLn(LastUnit.Value);`, "15\n20\n", true)
+}
+
 func TestEngine_UnitExportedStorage(t *testing.T) {
 	units := map[string]string{
 		"FirstUnit": "unit FirstUnit; interface var Value := 20; implementation end.",

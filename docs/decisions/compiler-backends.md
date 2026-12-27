@@ -445,17 +445,20 @@ is needed to run the output.
   assignments and `var` arguments. The IR's retain and release operations
   still determine when a destructor runs.
 - The JavaScript and Wasm targets share intrinsic implementations, output,
-  class metadata and diagnostics. A private exception tag carries only
-  script errors through Wasm handlers and cleanup blocks. An uncaught
+  class metadata and diagnostics. `Print` spells floats like DWScript on
+  Wasm and like JavaScript on the JS target. A private exception tag
+  carries only script errors through Wasm handlers and cleanup blocks. An uncaught
   script error leaves preceding output intact, writes a single JSON
   diagnostic to stderr and exits with status 1.
 
 The Node target rejects signatures above 1,000 parameters and routines
 above 50,000 combined parameters and locals. The tested engines support
 the legacy Wasm exception instructions. Other engines may differ.
-Deep recursion through host callbacks such as bound closures and very
-large frames can exhaust the host stack before the script recursion
-limit. Host failures are reported separately from script failures.
+Recursion through function values, including method pointers, re-enters
+the host on every call. With the default Node.js 24 stack it fails after
+about 700 levels, before the script recursion limit of 1,024. Very large
+frames can also exhaust the host stack early. Host failures are reported
+separately from script failures.
 
 ### WebAssembly fixture scores
 
@@ -582,7 +585,7 @@ original group. A new success cannot hide a lost pass.
 - **JavaScript strings** (PLAN 2.4): generated code uses native JS strings, which are UTF-16 as
   in upstream DWScript and its `.jstxt` expectations. On non-ASCII text, `Length`, indexing and
   `Copy` can therefore differ from the interpreter's [UTF-8 strings](string-encoding.md). Such
-  fixtures are recorded as backend divergences, not worked around in the runtime.
+  fixtures are listed in the [non-ASCII output comparison](known-divergences.md#non-ascii-output-in-generated-javascript).
 - **WebAssembly** (PLAN 3.1): modules use WasmGC, so objects, strings and arrays are managed by
   the engine and no allocator is shipped. Host access (output, time, builtins that need the
   host) goes through JS imports. Tests run modules with Node.js, which the JavaScript backend

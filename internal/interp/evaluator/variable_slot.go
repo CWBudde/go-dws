@@ -73,19 +73,29 @@ func (s variableSlot) set(value Value) error {
 
 // A var argument denotes live storage. Multiple arguments can refer to
 // the same slot and must observe one another's writes during the call.
-func (s variableSlot) reference() (Value, error) {
+func (e *Evaluator) variableReference(s variableSlot, ctx *ExecutionContext) (Value, error) {
 	val, exists := s.get()
-	if !exists && s.public {
-		return nil, fmt.Errorf("undefined unit variable: %s", s.id.Value)
+	if !exists {
+		if s.public {
+			return nil, fmt.Errorf("undefined unit variable: %s", s.id.Value)
+		}
+		if ref := e.implicitMemberReference(s.id.Value, ctx); ref != nil {
+			return ref, nil
+		}
 	}
 	if _, ok := val.(ReferenceAccessor); ok {
 		return val, nil
 	}
-	getter := func() (runtime.Value, error) {
-		if value, found := s.get(); found {
-			return value, nil
-		}
-		return nil, fmt.Errorf("variable %s not found", s.id.Value)
-	}
-	return runtime.NewReferenceValue(s.id.Value, getter, s.set), nil
+	return runtime.NewReferenceValue(s.id.Value, s.Dereference, s.set).FromVariable(s.env), nil
 }
+
+// Dereference reads the current contents of a captured variable.
+func (s variableSlot) Dereference() (Value, error) {
+	if value, found := s.get(); found {
+		return value, nil
+	}
+	return nil, fmt.Errorf("variable %s not found", s.id.Value)
+}
+
+// Assign updates the same lexical slot through an ordinary or var binding.
+func (s variableSlot) Assign(value Value) error { return s.set(value) }

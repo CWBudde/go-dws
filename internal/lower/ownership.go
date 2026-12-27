@@ -4,6 +4,9 @@ import (
 	"slices"
 
 	"github.com/cwbudde/go-dws/internal/ir"
+	"github.com/cwbudde/go-dws/internal/types"
+	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
 type lifetime struct {
@@ -86,6 +89,69 @@ func (b *body) keepAlive(v *ir.Value) {
 func (b *body) savedArgument(v *ir.Value) *ir.Value {
 	b.keepAlive(v)
 	return b.snapshotInline(v)
+}
+
+// savedOperand protects an operand only if evaluating a later one can run
+// user code. Constant indices and plain variables need no cleanup region.
+func (b *body) savedOperand(v *ir.Value, later ...ast.Expression) *ir.Value {
+	if slices.ContainsFunc(later, func(e ast.Expression) bool { return !b.inert(e) }) {
+		return b.savedArgument(v)
+	}
+	return v
+}
+
+// inert reports whether evaluating expr cannot assign any storage. Calls,
+// properties, overloaded operators and lazy variables may do so.
+func (b *body) inert(expr ast.Expression) bool {
+	if literalDefault(expr) {
+		return true
+	}
+	if b.info.IsImplicitCall(expr) {
+		return false
+	}
+	switch e := expr.(type) {
+	case *ast.Identifier:
+		return b.plainVariable(e)
+	case *ast.MemberAccessExpression:
+		return b.inert(e.Object) && b.plainField(b.aggregateType(e.Object), e.Member.Value)
+	case *ast.IndexExpression:
+		_, array := types.GetUnderlyingType(b.info.GetResolvedType(e.Left)).(*types.ArrayType)
+		return array && b.inert(e.Left) && b.inert(e.Index)
+	case *ast.GroupedExpression:
+		return b.inert(e.Expression)
+	case *ast.UnaryExpression:
+		return b.inert(e.Right)
+	case *ast.BinaryExpression:
+		_, bound := b.info.GetOverload(e)
+		return !bound && b.inert(e.Left) && b.inert(e.Right)
+	}
+	return false
+}
+
+// plainVariable reports whether id reads a variable or a field of Self.
+func (b *body) plainVariable(id *ast.Identifier) bool {
+	if s, ok := b.lookup(id); ok {
+		return !s.lazy && b.definition(s.typ).Kind != ir.FunctionType
+	}
+	return b.receiver != nil && b.plainField(b.receiverID(b.receiver), id.Value)
+}
+
+// plainField reports whether name reads a field of t directly, rather than
+// through a property, a method or a helper of the same name.
+func (b *body) plainField(t ir.Type, name string) bool {
+	key := ident.Normalize(name)
+	if slices.ContainsFunc(b.helperList, func(h *helper) bool { return h.has(key) }) {
+		return false
+	}
+	for ; t != ir.Invalid; t = b.definition(t).Parent {
+		if b.properties[memberKey{key, t}] != nil || slices.ContainsFunc(b.members[t], func(m *method) bool { return m.name == key }) {
+			return false
+		}
+		if slices.ContainsFunc(b.definition(t).Fields, func(f ir.Field) bool { return ident.Equal(f.Name, name) }) {
+			return true
+		}
+	}
+	return false
 }
 
 // A load can still refer to the caller's inline storage. Copy it before

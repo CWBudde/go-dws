@@ -6,6 +6,82 @@
 
 ---
 
+## Current evaluator contract (PLAN 5.13–5.16)
+
+The original proposal below predates the evaluator migration. The current
+implementation uses [runtime storage ownership](../../internal/interp/runtime/aggregate_ownership.go)
+and [statement temporaries](../../internal/interp/runtime/temporaries.go).
+
+- Creating an interface view borrows the implementing object. A binding
+  retains its own reference. A writable alias points to the original slot.
+- A Variant box borrows its payload. Each stored copy owns the storage
+  reachable through that payload, including a bound method's receiver.
+  `VariantValue.Copy` snapshots records and fixed arrays while preserving
+  shared dynamic arrays. A write through a `var` alias delegates to the
+  original storage setter. Lookup evaluates the receiver and key once.
+  Failed dynamic interface casts leave the old owner in place.
+- Retain the incoming reference before displacing the old one. A destructor
+  may read or replace the same slot. A variable assignment takes precedence
+  over a write made by the old value's destructor, as required by
+  `clear_ref_in_constructor assignment`. Container setters publish the
+  replacement before releasing the old value.
+- A routine transfers its result to the statement that requested it.
+  Nested evaluations share a stack and release only their own suffix.
+  If a later expression can overwrite earlier storage, the evaluator
+  preserves a by-value operand or the receiver of a writable alias.
+- `DefineVariable` registers owned slots in declaration order. `PopEnv`
+  releases them on all exits, including failed preconditions and
+  postconditions. A borrowed binding such as `Self` or the routine
+  name never acquires an extra reference. A local called `Result` in
+  a procedure is an ordinary variable.
+- The [capture walker](../../internal/interp/evaluator/closure_captures.go)
+  resolves free variables in the declaring activation, including calls to
+  local routines and unevaluated arguments. It tracks declarations and
+  shadowing without annotating shared syntax. When dispatch is dynamic
+  it retains the dependencies of each possible overload of matching arity.
+- A [captured slot](../../internal/interp/runtime/closure.go) has one owner
+  in the declaring scope and one per distinct closure that uses it. Copies
+  of a callback share one set of references. Replacing the slot releases
+  its old contents immediately. The last owner releases the current value.
+  A captured alias leads to the original variable, aggregate or receiver.
+  A writable `@Routine` argument has its own temporary slot. A running
+  callback retains its dependencies even when it clears its last binding.
+- The [exception state](../../internal/interp/runtime/exception_state.go)
+  is shared by the call contexts of a single run. Raising retains the
+  object before the previous owner releases it. A handler transfers the
+  pending reference until it finishes unwinding its scope. A destructor
+  or `finally` block suspends the pending exception and restores it
+  only if cleanup succeeds. Reported exceptions keep a diagnostic after
+  the final script reference is released.
+- The [program cleanup pass](../../internal/interp/runtime/program_bindings.go)
+  detaches each slot before running its destructor. After linear releases,
+  the [cycle check](../../internal/interp/runtime/object_cycles.go) subtracts
+  edges inside the graph from the ownership counts. It traces external
+  roots, including host-held objects, without modifying the live counts.
+  Normal acyclic objects leave the registry during ordinary destruction.
+  The traversal follows callback sets and cells too. An unreachable
+  object's destructor can still call its callbacks before the pass breaks
+  remaining cycles between closures. While the program runs, a statement
+  boundary breaks unreachable cycles of closures once enough new closures
+  exist. It leaves cycles connected to an unreachable object to the final
+  pass, so no destructor runs early.
+- Built-in and host functions can invoke a callback more than once. The call
+  retains callback arguments, including callbacks in a host array argument.
+- Last-release cleanup, explicit destruction and a call through a bound
+  destructor use the same evaluator method scope. An inherited destructor
+  runs before the outermost call releases the fields. A pending loop or
+  routine exit belongs to the caller.
+- A detached aggregate keeps its declared shape for later destructors.
+  Finalization visits unreachable owners before their children. Finishing
+  a chain of existing cycles does not consume recursion depth. Repeated
+  refills from user code do. This includes a destructor that throws a
+  new instance of its own exception class. After the last permitted
+  replacement, further cleanup releases storage without invoking more
+  script destructors and reports the finalization limit.
+
+See the [interface guide](../guide/interfaces-guide.md#interface-variables-and-lifetime)
+for observable lifetime rules.
+
 ## Executive Summary
 
 This document designs a reference counting architecture that:

@@ -44,7 +44,7 @@ func (t *TypeMetaValue) IsEnumTypeMeta() bool {
 
 // EnumLow returns the lowest ordinal value of the enum type.
 // Returns 0 if not an enum type.
-func (t *TypeMetaValue) EnumLow() int {
+func (t *TypeMetaValue) EnumLow() int64 {
 	if t.TypeInfo == nil {
 		return 0
 	}
@@ -57,7 +57,7 @@ func (t *TypeMetaValue) EnumLow() int {
 
 // EnumHigh returns the highest ordinal value of the enum type.
 // Returns 0 if not an enum type.
-func (t *TypeMetaValue) EnumHigh() int {
+func (t *TypeMetaValue) EnumHigh() int64 {
 	if t.TypeInfo == nil {
 		return 0
 	}
@@ -71,7 +71,7 @@ func (t *TypeMetaValue) EnumHigh() int {
 // EnumByName looks up an enum value by name (case-insensitive).
 // Supports both simple names ('Red') and qualified names ('TColor.Red').
 // Returns the ordinal value if found, or 0 if not found (DWScript behavior).
-func (t *TypeMetaValue) EnumByName(name string) int {
+func (t *TypeMetaValue) EnumByName(name string) int64 {
 	if t.TypeInfo == nil {
 		return 0
 	}

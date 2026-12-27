@@ -155,7 +155,7 @@ func (e *Evaluator) executeFieldBackedPropertyWrite(obj Value, _ ObjectValue, pI
 
 	// Try to set the field via ObjectFieldSetter interface
 	if setter, ok := obj.(ObjectFieldSetter); ok {
-		setter.SetField(fieldName, value)
+		setter.SetField(fieldName, cloneIfCopyable(value))
 		return value
 	}
 
@@ -245,6 +245,11 @@ func (e *Evaluator) executeRecordPropertyWrite(record Value, propInfo *types.Rec
 		return e.newError(node, "cannot write property to non-record value")
 	}
 
+	value = e.coerceTypedStorageValue(value, propInfo.Type, ctx)
+	if statementStopped(value, ctx) {
+		return value
+	}
+
 	// Expression-based write: execute the assignment statement with Self, fields,
 	// and the implicit `Value` bound.
 	if propInfo.WriteKind == types.PropAccessExpression && propInfo.WriteExpr != nil {
@@ -267,18 +272,17 @@ func (e *Evaluator) executeRecordPropertyWrite(record Value, propInfo *types.Rec
 }
 
 // executeRecordExpressionWrite executes an expression-based record property setter.
-// The write statement runs with Self and the record's fields bound (and synced back
-// afterward, since records are value types) and the implicit `Value` variable set.
+// The write statement sees Self, live field references and the implicit
+// Value parameter, which can hide a field of the same name.
 func (e *Evaluator) executeRecordExpressionWrite(recVal *runtime.RecordValue, propInfo *types.RecordPropertyInfo, value Value, node ast.Node, ctx *ExecutionContext) Value {
 	stmt, ok := propInfo.WriteExpr.(ast.Statement)
 	if !ok {
 		return e.newError(node, "property '%s' has invalid write statement type", propInfo.Name)
 	}
 
+	defer enterDeclarationEnv(recordDeclarationEnv(recVal.Metadata), ctx)()
 	ctx.PushEnv()
 	defer ctx.PopEnv()
-	scope := newBindingScope()
-	defer scope.cleanup(e, ctx.Env())
 
 	release, errVal := e.enterRecordPropertyExpr(propInfo, node, ctx)
 	if errVal != nil {
@@ -286,10 +290,10 @@ func (e *Evaluator) executeRecordExpressionWrite(recVal *runtime.RecordValue, pr
 	}
 	defer release()
 
-	scope.defineExposed(ctx, "Self", recVal)
-	e.bindRecordMethodFields(recVal, ctx, scope)
-	e.bindRecordMethodClassState(recVal, ctx, scope)
-	scope.defineOwned(e, ctx, "Value", value)
+	ctx.Env().Define("Self", recVal)
+	e.bindRecordMethodFields(recVal, ctx)
+	e.bindRecordMethodClassState(recVal, ctx)
+	ctx.DefineVariable("Value", value)
 
 	result := e.Eval(stmt, ctx)
 	if isError(result) {
@@ -315,7 +319,7 @@ func (e *Evaluator) executeRecordFieldBackedPropertyWrite(recVal *runtime.Record
 	}
 
 	// Use RecordFieldSetter interface to set the field
-	if !recVal.SetRecordField(fieldName, value) {
+	if !recVal.SetRecordField(fieldName, cloneIfCopyable(value)) {
 		return e.newError(node, "field '%s' not found in record '%s'", fieldName, recVal.GetRecordTypeName())
 	}
 
@@ -336,7 +340,7 @@ func (e *Evaluator) writeRecordTypePropertyValue(recVal *runtime.RecordValue, fi
 	if _, found := recordType.ClassVars[key]; !found {
 		return false
 	}
-	recordType.ClassVars[key] = value
+	e.storeStaticField(recordType.ClassVars, key, value)
 	return true
 }
 

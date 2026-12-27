@@ -16,23 +16,74 @@ import (
 // "myVariable", "MyVariable", and "MYVARIABLE" all refer to the same variable.
 // The ident.Map also preserves the original casing of keys for error messages.
 type Environment struct {
+	// A receiver scope records the exact method, including its overload.
+	method *MethodMetadata
+	// Explicit class annotations on slots survive unchecked execution.
+	declaredClasses map[string]IClassInfo
 	// Imported names point to their declaring unit. Aliases never own values.
 	imports map[string]*Environment
 	// store is a case-insensitive map of variable names to their runtime values.
 	// Keys are automatically normalized by ident.Map for case-insensitive lookup
 	// in accordance with DWScript semantics.
 	store *ident.Map[Value]
+	// Escaping locals share a lifetime counter for the original slot.
+	cells map[string]*captureCell
 	// Borrowed class variables are shadowed by locals and excluded from cleanup.
 	classVars map[string]classVarSlot
 	// outer references the enclosing (parent) environment for nested scopes
 	outer       *Environment
 	privateUnit string
+
+	// Only script declarations own their slots. Self, function aliases
+	// and exposed fields are borrowed and are never registered here.
+	owned        []string
+	programScope bool
 }
 
 type classVarSlot struct {
 	values   map[string]Value
 	metadata *RecordMetadata
 	key      string
+}
+
+// BindReceiverMethod marks the lexical receiver scope of an object or class
+// method. Its immediately enclosed function scope owns the parameter slots.
+func (e *Environment) BindReceiverMethod(method *MethodMetadata) {
+	e.method = method
+}
+
+// MethodFrame returns the enclosing method and the scope holding its actual
+// parameters. Blocks inside the body may have their own local bindings.
+func (e *Environment) MethodFrame() (*MethodMetadata, *Environment) {
+	for frame := e; frame != nil && frame.outer != nil; frame = frame.outer {
+		if method := frame.outer.method; method != nil {
+			return method, frame
+		}
+	}
+	return nil, nil
+}
+
+// BindDeclaredClass records a slot's declared class independently of the
+// current object's dynamic type. Assignments preserve this binding.
+func (e *Environment) BindDeclaredClass(name string, class IClassInfo) {
+	if e.declaredClasses == nil {
+		e.declaredClasses = make(map[string]IClassInfo)
+	}
+	e.declaredClasses[ident.Normalize(name)] = class
+}
+
+// DeclaredClass follows the same shadowing and import rules as Get.
+func (e *Environment) DeclaredClass(name string) IClassInfo {
+	key := ident.Normalize(name)
+	for scope := e; scope != nil; scope = scope.outer {
+		if _, ok := scope.GetLocal(name); ok {
+			return scope.declaredClasses[key]
+		}
+		if owner := scope.imports[key]; owner != nil {
+			return owner.declaredClasses[key]
+		}
+	}
+	return nil
 }
 
 // BindClassVars makes the declaring type's storage visible in this scope.
@@ -180,6 +231,9 @@ func (e *Environment) Set(name string, val Value) error {
 // if the variable is not found. Define() is used for variable declarations,
 // while Set() is used for assignments.
 func (e *Environment) Define(name string, val Value) {
+	if e.declaredClasses != nil {
+		delete(e.declaredClasses, ident.Normalize(name))
+	}
 	// ident.Map handles case-insensitive storage automatically
 	e.store.Set(name, val)
 }

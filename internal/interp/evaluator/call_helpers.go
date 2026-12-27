@@ -11,6 +11,11 @@ import (
 )
 
 func (e *Evaluator) executeFunctionPointerDirect(funcPtr Value, args []Value, node ast.Node, ctx *ExecutionContext) Value {
+	// A callback may clear its last external reference during the call.
+	// Protect its bound receiver and captures until it returns or raises.
+	if mgr := ctx.RefCountManager(); mgr != nil && runtime.HasManagedStorage(funcPtr) {
+		defer mgr.DecrementRef(ctx.RetainTemporary(funcPtr))
+	}
 	if pointer, ok := funcPtr.(*helperMethodPointer); ok {
 		if pointer.explicit {
 			return e.callExplicitHelperMethod(pointer.helper, pointer.method, args, node, ctx)
@@ -41,7 +46,7 @@ func (e *Evaluator) executeFunctionPointerDirect(funcPtr Value, args []Value, no
 		if !ok {
 			return e.newError(node, "unknown built-in function '%s'", builtinName)
 		}
-		return fn(e.builtinContext(ctx), args)
+		return e.callBuiltin(fn, args, ctx)
 	}
 
 	if pointer, ok := funcPtr.(*runtime.FunctionPointerValue); ok && pointer.IntrinsicMember != "" {
@@ -115,13 +120,10 @@ func (e *Evaluator) executeLambdaDirect(
 			len(lambda.Parameters), len(args))
 	}
 
-	lambdaEnv := runtime.NewEnclosedEnvironment(closureEnv)
 	lambdaCtx := ctx.Clone()
-	lambdaCtx.SetEnv(lambdaEnv)
+	lambdaEnv := lambdaCtx.PushEnvWithParent(closureEnv)
 	unitName, _ := e.typeSystem.NodeUnit(lambda)
 	lambdaCtx.SetCurrentUnit(unitName)
-	scope := newBindingScope()
-	defer scope.cleanup(e, lambdaEnv)
 
 	if lambdaCtx.GetCallStack().WillOverflow() {
 		return e.raiseRecursionExceeded(ctx)
@@ -131,16 +133,21 @@ func (e *Evaluator) executeLambdaDirect(
 		return e.newError(node, "%s", err.Error())
 	}
 	defer lambdaCtx.GetCallStack().Pop()
+	defer lambdaCtx.PopEnv()
 
 	for idx, param := range lambda.Parameters {
 		arg := args[idx]
+		if param.ByRef || param.IsLazy {
+			lambdaEnv.Define(param.Name.Value, arg)
+			continue
+		}
 		if param.Type != nil {
 			paramTypeName := param.Type
 			if converted, ok := e.TryImplicitConversionFromAnnotation(arg, paramTypeName, lambdaCtx); ok {
 				arg = converted
 			}
 		}
-		scope.defineOwned(e, lambdaCtx, param.Name.Value, arg)
+		lambdaCtx.DefineVariable(param.Name.Value, arg)
 	}
 
 	var inferredReturnType types.Type
@@ -162,18 +169,18 @@ func (e *Evaluator) executeLambdaDirect(
 		} else if inferredReturnType != nil {
 			resultValue = e.GetDefaultValue(inferredReturnType, ctx)
 		}
-		scope.defineOwned(e, lambdaCtx, "Result", resultValue)
+		lambdaCtx.DefineVariable("Result", resultValue)
 	}
 
 	bodyResult := e.Eval(lambda.Body, lambdaCtx)
-	if failure := finishRoutine(bodyResult, lambdaCtx, ctx); failure != nil {
+	if failure := finishRoutine(bodyResult, lambdaCtx); failure != nil {
 		return failure
 	}
 
 	if lambda.ReturnType != nil || lambda.IsShorthand || inferredReturnType != nil {
 		if resultVal, ok := lambdaEnv.Get("Result"); ok {
 			if value, ok := resultVal.(Value); ok {
-				return e.retainValueForBinding(value, lambdaCtx)
+				return e.scopedResult(value, ctx)
 			}
 			return e.newError(node, "lambda Result is not a runtime value")
 		}
@@ -204,7 +211,7 @@ func (e *Evaluator) executeQualifiedFunctionCall(unitName string, member *ast.Id
 
 	fn, args, err := e.prepareRoutineCall(unitName+"."+member.Value, overloads, argsExpr, node, ctx)
 	if err != nil {
-		return e.newError(node, "%s", err.Error())
+		return e.callPreparationError(node, err)
 	}
 	return e.ExecuteUserFunctionDirect(fn, args, ctx)
 }
@@ -305,10 +312,8 @@ func (e *Evaluator) executeInheritedCallDirect(self Value, methodName string, ar
 // class was known; when false, callers fall back to legacy dynamic-parent
 // resolution.
 func (e *Evaluator) inheritedBaseClass(ctx *ExecutionContext) (runtime.IClassInfo, bool) {
-	if name := currentMethodClassName(ctx); name != "" {
-		if defining := e.typeSystem.LookupClass(name); defining != nil {
-			return defining.GetParent(), true
-		}
+	if defining := e.declaringClassOfCurrentMethod(ctx); defining != nil {
+		return defining.GetParent(), true
 	}
 	return nil, false
 }

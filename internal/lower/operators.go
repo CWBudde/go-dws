@@ -42,7 +42,7 @@ func (b *body) operatorCall(e *ast.BinaryExpression) (*ir.Value, bool) {
 	if m := b.owners[binding.Declaration]; m != nil {
 		if ident.Equal(e.Operator, "in") && len(m.fn.Params) == 2 {
 			// Preserve left-to-right evaluation even though the receiver is last.
-			left := b.assignedValue(e.Left, m.fn.Params[1].Type)
+			left := b.savedOperand(b.assignedValue(e.Left, m.fn.Params[1].Type), e.Right)
 			receiver := b.methodReceiver(e, b.expr(e.Right), m)
 			return b.dispatchMethod(e, m, []*ir.Value{receiver, left}, true), true
 		}
