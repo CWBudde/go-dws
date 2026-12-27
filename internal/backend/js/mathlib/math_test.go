@@ -61,6 +61,7 @@ func TestCallRuntime(t *testing.T) {
 		args, want string
 	}{
 		{declaration("aBs", i, i), "-9223372036854775808n", "-9223372036854775808n"},
+		{declaration("Float.Mod", f, f, f), "-1,0.5", "0"},
 		{declaration("Abs", f, f), "-0", "0"},
 		{declaration("Abs", v, v), "-3n", "3n"},
 		{declaration("Round", i, v), "2.5", "2n"},

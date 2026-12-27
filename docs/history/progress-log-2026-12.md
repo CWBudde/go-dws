@@ -2714,6 +2714,8 @@ an empty message. An early virtual call adapter exhausted the host stack
 before the script could catch its recursion limit. Native `call_ref`
 dispatch now reaches 1,024 calls in that test. Oversized signatures and
 local lists are diagnosed during compilation.
+`Print` on this target spells floats like the interpreter, for example
+`0.3` for `0.1+0.2` and `INF` for a float division by zero.
 
 ## 2026-12-25 — JavaScript emitter and unit initialization (PLAN 2.1)
 
