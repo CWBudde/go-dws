@@ -654,6 +654,10 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 		if leftIsVariant || rightIsVariant {
 			return types.VARIANT
 		}
+		// Slash always produces a Float, even for two Integer operands.
+		if operator == "/" {
+			return types.FLOAT
+		}
 		return types.PromoteTypes(leftType, rightType)
 	}
 

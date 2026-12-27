@@ -199,6 +199,12 @@ func (a *Analyzer) isMutableSetReceiver(expr ast.Expression, pos token.Position)
 			}
 		}
 	}
+	if member, ok := expr.(*ast.MemberAccessExpression); ok {
+		if sym := a.unitMember(member); sym != nil && !isWritableUnitMember(sym) {
+			a.addError("Variable expected at %s", pos.String())
+			return false
+		}
+	}
 
 	return true
 }

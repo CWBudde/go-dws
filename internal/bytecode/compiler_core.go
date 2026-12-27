@@ -734,7 +734,7 @@ func typeFromAnnotation(expr ast.TypeExpression) types.Type {
 		// Ordinal-indexed arrays (enum/boolean/subrange)
 		if node.IsEnumIndexed() {
 			if indexType := typeFromAnnotation(node.IndexType); indexType != nil {
-				if low, high, ok := types.OrdinalBounds(indexType); ok {
+				if low, high, ok, err := types.NativeOrdinalArrayBounds(indexType); ok && err == nil {
 					return types.NewStaticArrayType(elementType, low, high)
 				}
 			}

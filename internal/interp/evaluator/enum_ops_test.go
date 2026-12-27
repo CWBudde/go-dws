@@ -244,7 +244,7 @@ func TestEvalEnumBinaryOp(t *testing.T) {
 				ValueName:    "",
 				OrdinalValue: 0b1010, // 10
 			},
-			expected: 0b1000, // 8
+			expected: int64(0b1000), // 8
 		},
 		{
 			name: "enum bitwise or",
@@ -259,7 +259,7 @@ func TestEvalEnumBinaryOp(t *testing.T) {
 				ValueName:    "",
 				OrdinalValue: 0b1010, // 10
 			},
-			expected: 0b1110, // 14
+			expected: int64(0b1110), // 14
 		},
 		{
 			name: "enum bitwise xor",
@@ -274,7 +274,7 @@ func TestEvalEnumBinaryOp(t *testing.T) {
 				ValueName:    "",
 				OrdinalValue: 0b1010, // 10
 			},
-			expected: 0b0110, // 6
+			expected: int64(0b0110), // 6
 		},
 	}
 
@@ -319,7 +319,7 @@ func TestEvalEnumBinaryOp(t *testing.T) {
 				if !ok {
 					t.Fatalf("expected EnumValue, got %T", result)
 				}
-				if enumResult.OrdinalValue != tt.expected.(int) {
+				if enumResult.OrdinalValue != tt.expected.(int64) {
 					t.Errorf("expected ordinal %v, got %v", tt.expected, enumResult.OrdinalValue)
 				}
 				if enumResult.TypeName != tt.left.TypeName {

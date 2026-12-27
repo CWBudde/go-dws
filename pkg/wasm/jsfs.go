@@ -29,7 +29,7 @@ var _ platform.FileSystem = (*JSFileSystem)(nil)
 // method is missing, so hosts learn about a malformed filesystem on
 // installation instead of at first use.
 func NewJSFileSystem(obj js.Value) (*JSFileSystem, error) {
-	if obj.Type() != js.TypeObject {
+	if argumentType(obj) != js.TypeObject {
 		return nil, errNotAnObject(jsTypeName(obj))
 	}
 	var accessorErr error
@@ -42,7 +42,7 @@ func NewJSFileSystem(obj js.Value) (*JSFileSystem, error) {
 			accessorErr = errFileSystemAccessor(name, err)
 			return true
 		}
-		return value.Type() == js.TypeFunction
+		return argumentType(value) == js.TypeFunction
 	})
 	if accessorErr != nil {
 		return nil, accessorErr
@@ -73,7 +73,7 @@ func jsGetProperty(obj js.Value, name string) (value js.Value, err error) {
 
 // jsTypeName renders a js.Value's type for error messages.
 func jsTypeName(v js.Value) string {
-	switch v.Type() {
+	switch argumentType(v) {
 	case js.TypeUndefined:
 		return "undefined"
 	case js.TypeNull:
@@ -123,9 +123,24 @@ func (fs *JSFileSystem) call(op string, args ...any) (result js.Value, err error
 // jsPanicToError converts a recovered syscall/js panic into a Go error.
 func jsPanicToError(r any) error {
 	if jsErr, ok := r.(js.Error); ok {
-		return errors.New(jsErr.Error())
+		return fmt.Errorf("JavaScript error: %s", thrownMessage(jsErr.Value))
 	}
 	return fmt.Errorf("javascript error: %v", r)
+}
+
+// JS can throw any value. js.Error.Error reads .message using an unguarded
+// Get, which panics for primitives and can escape WASM for a throwing getter.
+// Guard this read directly to avoid recursively describing a second exception.
+func thrownMessage(value js.Value) (message string) {
+	defer func() {
+		if recover() != nil {
+			message = "unreadable exception"
+		}
+	}()
+	if value.Type() == js.TypeObject {
+		return js.Global().Get("Reflect").Call("get", value, "message").String()
+	}
+	return value.String()
 }
 
 // jsValueToBytes converts a readFile result (Uint8Array, ArrayBuffer-backed
