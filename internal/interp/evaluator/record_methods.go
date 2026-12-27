@@ -330,7 +330,7 @@ func (e *Evaluator) bindRecordMethodFields(record RecordInstanceValue, ctx *Exec
 		}, func(value runtime.Value) error {
 			recVal.SetRecordField(normalizedFieldName, value)
 			return nil
-		})
+		}).WithOwner(recVal)
 		ctx.Env().Define(fieldName, ref)
 	}
 
@@ -347,7 +347,7 @@ func (e *Evaluator) bindRecordMethodFields(record RecordInstanceValue, ctx *Exec
 				}, func(value runtime.Value) error {
 					recVal.SetRecordField(normalizedFieldName, value)
 					return nil
-				})
+				}).WithOwner(recVal)
 				ctx.Env().Define(propName, ref)
 			}
 		}

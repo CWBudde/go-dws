@@ -63,3 +63,12 @@ func (ctx *ExecutionContext) ReleaseTemporaries(mark int) {
 		ctx.refCountManager.DecrementRef(value)
 	}
 }
+
+// FinishStatement releases the temporaries of a completed statement and
+// reclaims abandoned closures.
+func (ctx *ExecutionContext) FinishStatement(mark int) {
+	ctx.ReleaseTemporaries(mark)
+	if m, ok := ctx.refCountManager.(*defaultRefCountManager); ok {
+		m.collectClosures()
+	}
+}

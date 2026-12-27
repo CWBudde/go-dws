@@ -31,7 +31,7 @@ func (e *Evaluator) memberStorageReference(receiver Value, member *ast.MemberAcc
 			}, func(value Value) error {
 				record.SetRecordField(name, cloneIfCopyable(value))
 				return nil
-			})
+			}).WithOwner(record)
 		}
 		receiver = e.recordTypeValueOf(record, ctx)
 	}
@@ -99,7 +99,7 @@ func (e *Evaluator) objectStorageReference(obj ObjectValue, name, className stri
 			return nil
 		}
 		return fmt.Errorf("object does not support field assignment")
-	})
+	}).WithOwner(obj)
 }
 
 // prepareCapturedMemberArgument retains one receiver for a member var argument.
@@ -131,7 +131,7 @@ func (e *Evaluator) prepareCapturedMemberArgument(member *ast.MemberAccessExpres
 	if ref, ok := current.(ReferenceAccessor); ok {
 		return ref, nil
 	}
-	return newAssignedReference(member.String(), current, assign), nil
+	return ctx.TemporaryReference(member.String(), current, receiver, runtime.SetterCallback(assign)), nil
 }
 
 // objectFieldDeclared reports whether obj has a plain field of the given name,

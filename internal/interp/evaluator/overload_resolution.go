@@ -246,8 +246,10 @@ func (e *Evaluator) ResolveOverloadFast(
 			// into the call (e.g. F('x', [1, 2]) inside a TItemArray literal).
 			prevArrayCtx := ctx.ArrayTypeContext()
 			ctx.ClearArrayTypeContext()
+			var expected types.Type
 			if idx < len(fn.Parameters) && fn.Parameters[idx].Type != nil {
 				if paramType, err := e.ResolveTypeFromAnnotation(fn.Parameters[idx].Type, ctx); err == nil {
+					expected = paramType
 					if arrType, ok := types.GetUnderlyingType(paramType).(*types.ArrayType); ok {
 						ctx.SetArrayTypeContext(arrType)
 					}
@@ -255,7 +257,7 @@ func (e *Evaluator) ResolveOverloadFast(
 			}
 
 			// Evaluate non-lazy parameters
-			val := e.Eval(argExpr, ctx)
+			val := e.evalTypedValue(argExpr, expected, ctx)
 			ctx.SetArrayTypeContext(prevArrayCtx)
 
 			if contextSet {

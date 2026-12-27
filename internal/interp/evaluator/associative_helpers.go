@@ -132,5 +132,5 @@ func (e *Evaluator) bindAssociativeReference(assoc *runtime.AssociativeArrayValu
 		stored := e.storeAssociativeEntry(assoc, key, cloneIfCopyable(value), ctx)
 		return argumentEvaluationError(stored, ctx)
 	}
-	return runtime.NewStorageReference(node.String(), getter, setter), nil
+	return runtime.NewStorageReference(node.String(), getter, setter).WithOwner(assoc), nil
 }

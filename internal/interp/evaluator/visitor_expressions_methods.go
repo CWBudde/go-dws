@@ -190,8 +190,13 @@ func (e *Evaluator) VisitMethodCallExpression(node *ast.MethodCallExpression, ct
 			return e.callStoredPointer(field, node.Arguments, node, ctx)
 		}
 	}
+	if record, ok := obj.(*runtime.RecordValue); ok {
+		if field, found := record.GetRecordField(methodName); found && isCallablePointerValue(field) {
+			return e.callStoredPointer(field, node.Arguments, node, ctx)
+		}
+	}
 
-	args, failure := e.evalValueArguments(node.Arguments, ctx)
+	args, failure := e.evalMethodValues(obj, methodName, node.Arguments, ctx)
 	if failure != nil {
 		return failure
 	}

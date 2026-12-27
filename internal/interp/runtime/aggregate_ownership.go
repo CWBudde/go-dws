@@ -1,5 +1,7 @@
 package runtime
 
+import "github.com/cwbudde/go-dws/internal/types"
+
 // A method pointer owns its captured Self. Helper methods embed the same
 // runtime pointer and expose the same receiver.
 type boundMethod interface {
@@ -21,6 +23,14 @@ func managedValue(value Value) Value {
 				return nil
 			}
 			value = v.Value
+		case *FunctionPointerValue:
+			if v == nil {
+				return nil
+			}
+			if v.captures != nil {
+				return v.captures
+			}
+			value = v.SelfObject
 		case boundMethod:
 			value = v.GetSelfObject()
 		case classView:
@@ -31,10 +41,34 @@ func managedValue(value Value) Value {
 	}
 }
 
+// CallbackView supplies a declared signature for nil and unchecked lambdas.
+// Copies keep the same activation and captures. An assignment cannot change
+// the signature of a callback held by another variable.
+func CallbackView(signature *types.FunctionPointerType, value Value) (Value, bool) {
+	if signature != nil {
+		switch v := value.(type) {
+		case *NilValue:
+			return &FunctionPointerValue{PointerType: signature}, true
+		case *FunctionPointerValue:
+			if v != nil && v.PointerType == nil {
+				view := *v
+				view.PointerType = signature
+				return &view, true
+			}
+		}
+	}
+	return value, false
+}
+
 // StorageView preserves the representation of an existing typed slot
 // without acquiring ownership. The store retains the incoming payload.
 func StorageView(old, value Value) Value {
 	switch current := old.(type) {
+	case *FunctionPointerValue:
+		if current != nil {
+			view, _ := CallbackView(current.PointerType, value)
+			return view
+		}
 	case *VariantValue:
 		return BoxVariant(value)
 	case *InterfaceInstance:
@@ -65,7 +99,7 @@ func HoldsObjectReference(value Value) bool {
 // the reference count manager. Aliases borrow the caller's slot.
 func HasManagedStorage(value Value) bool {
 	switch managedValue(value).(type) {
-	case *ObjectInstance, *InterfaceInstance, *ArrayValue, *RecordValue, *AssociativeArrayValue:
+	case *ObjectInstance, *InterfaceInstance, *ArrayValue, *RecordValue, *AssociativeArrayValue, *captureSet, *captureCell:
 		return true
 	}
 	return false
