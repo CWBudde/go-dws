@@ -43,7 +43,7 @@ func (e *Evaluator) indexJSON(base Value, index Value, node ast.Node) Value {
 		if runtime.KindOf(idx) != runtime.KindString {
 			if i, ok := ExtractIntegerIndex(idx); ok {
 				keys := jv.ObjectKeys()
-				if i >= 0 && i < len(keys) {
+				if i >= 0 && i < int64(len(keys)) {
 					return boxJSON(jv.ObjectGet(keys[i]))
 				}
 				return boxJSON(nil)
@@ -51,8 +51,8 @@ func (e *Evaluator) indexJSON(base Value, index Value, node ast.Node) Value {
 		}
 		return boxJSON(jv.ObjectGet(jsonArgString(idx)))
 	case jsonvalue.KindArray:
-		if i, ok := ExtractIntegerIndex(idx); ok {
-			return boxJSON(jv.ArrayGet(i))
+		if i, ok := ExtractIntegerIndex(idx); ok && i >= 0 && i < int64(jv.ArrayLen()) {
+			return boxJSON(jv.ArrayGet(int(i)))
 		}
 		return boxJSON(nil)
 	default:

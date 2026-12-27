@@ -2,59 +2,21 @@ package interp
 
 import (
 	"bytes"
-	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/cwbudde/go-dws/internal/builtins"
 	"github.com/cwbudde/go-dws/internal/encoding"
+	"github.com/cwbudde/go-dws/internal/fixtureconfig"
 	"github.com/cwbudde/go-dws/internal/frontend"
 	"github.com/cwbudde/go-dws/internal/semantic"
 )
 
-// Only inc_expire assumes all instructions before Sleep finish within 1ms.
-// Workers run fixtures sequentially; this hook also must not be used by parallel
-// tests because the builtins' global store is process-wide. Sleep is overridden
-// only in this interpreter, and the previous store is restored after execution.
-func configureFixtureClock(interp *Interpreter, path string) (func(), error) {
-	if filepath.Base(filepath.Dir(path)) != "FunctionsGlobalVars" || filepath.Base(path) != "inc_expire.pas" {
-		return func() {}, nil
-	}
-	clock := &fixtureScriptClock{now: time.Date(2026, 9, 19, 0, 0, 0, 0, time.UTC)}
-	if err := interp.externalFunctions().Register("Sleep", clock); err != nil {
-		return nil, err
-	}
-	store := builtins.NewGlobalVarStore()
-	store.SetClock(func() time.Time { return clock.now })
-	previous := builtins.DefaultGlobalVars
-	builtins.DefaultGlobalVars = store
-	return func() { builtins.DefaultGlobalVars = previous }, nil
-}
-
-type fixtureScriptClock struct{ now time.Time }
-
-func (c *fixtureScriptClock) CallWithInterpreter(_ *Interpreter, args []Value) (Value, error) {
-	if len(args) != 1 {
-		return nil, fmt.Errorf("Sleep() expects exactly 1 argument, got %d", len(args))
-	}
-	millis, ok := args[0].(*IntegerValue)
-	if !ok {
-		return nil, fmt.Errorf("Sleep() expects an Integer, got %s", args[0].Type())
-	}
-	if millis.Value > 0 {
-		c.now = c.now.Add(time.Duration(millis.Value) * time.Millisecond)
-	}
-	return &NilValue{}, nil
-}
-
-func (*fixtureScriptClock) GetVarParams() []bool    { return []bool{false} }
-func (*fixtureScriptClock) GetParamTypes() []string { return []string{"Integer"} }
-
 // Delaying the first print reliably takes longer than inc_expire's 1ms TTL,
 // reproducing a slow CI host without changing the upstream script.
 type fixtureDelayedWriter struct {
-	bytes.Buffer
+	buf     bytes.Buffer
 	delayed bool
 }
 
@@ -63,7 +25,7 @@ func (w *fixtureDelayedWriter) Write(p []byte) (int, error) {
 		time.Sleep(5 * time.Millisecond)
 		w.delayed = true
 	}
-	return w.Buffer.Write(p)
+	return w.buf.Write(p)
 }
 
 func TestFixtureClock_ExpirationIgnoresHostDelay(t *testing.T) {
@@ -83,44 +45,59 @@ func TestFixtureClock_ExpirationIgnoresHostDelay(t *testing.T) {
 	var output fixtureDelayedWriter
 	interp := New(&output)
 	interp.SetSemanticInfo(compiled.SemanticInfo)
-	restore, err := configureFixtureClock(interp, path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer restore()
+	configureFixtureClock(interp, path)
 	result := interp.Eval(compiled.Program)
 	if result != nil && result.Type() == "ERROR" {
 		t.Fatalf("runtime error: %s", result.String())
 	}
-	assertOutput(t, normalizeOutput(output.String()), normalizeOutput(want))
+	if !output.delayed {
+		t.Fatal("first print did not trigger the host delay")
+	}
+	assertOutput(t, normalizeOutput(output.buf.String()), normalizeOutput(want))
 }
 
 func TestFixtureClock_Isolation(t *testing.T) {
 	original := builtins.DefaultGlobalVars
 	interp := New(&bytes.Buffer{})
-	restore, err := configureFixtureClock(interp, filepath.Join(fixturesRoot, "FunctionsGlobalVars", "inc_expire.pas"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer restore()
-	if builtins.DefaultGlobalVars == original {
-		t.Fatal("expiration fixture must use an isolated store")
-	}
-	if !interp.externalFunctions().Has("Sleep") {
-		t.Fatal("expiration fixture must advance its clock through Sleep")
-	}
-	restore()
+	configureFixtureClock(interp, filepath.Join(fixturesRoot, "FunctionsGlobalVars", "inc_expire.pas"))
 	if builtins.DefaultGlobalVars != original {
-		t.Fatal("fixture clock did not restore the original store")
+		t.Fatal("expiration fixture replaced the process-wide store")
+	}
+	if interp.externalFunctions().Has("Sleep") {
+		t.Fatal("expiration fixture must use the built-in Sleep")
+	}
+	clock, ok := interp.engineState.Platform.(*fixtureconfig.ScriptClock)
+	if !ok {
+		t.Fatal("expiration fixture did not receive a script clock")
 	}
 	other := New(&bytes.Buffer{})
-	restoreOther, err := configureFixtureClock(other, filepath.Join(fixturesRoot, "FunctionsGlobalVars", "basic.pas"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer restoreOther()
-	if builtins.DefaultGlobalVars != original || other.externalFunctions().Has("Sleep") {
+	platform := other.engineState.Platform
+	configureFixtureClock(other, filepath.Join(fixturesRoot, "FunctionsGlobalVars", "basic.pas"))
+	if other.engineState.Platform != platform || other.externalFunctions().Has("Sleep") {
 		t.Fatal("unrelated fixture received clock overrides")
+	}
+
+	// Exercise both ordinary built-ins and calls that assign a var parameter.
+	source := `
+WriteGlobalVar('fixture-clock-isolation', 42);
+var value : Variant;
+if TryReadGlobalVar('fixture-clock-isolation', value) then
+    GlobalQueuePush('fixture-clock-isolation', value);
+`
+	compiled := frontend.Compile(source, "isolation.pas", semantic.HintsLevelNormal)
+	if compiled.HasFatalDiagnostics() || !compiled.SemanticSuccessful {
+		t.Fatalf("compile diagnostics: %v", compiled.DiagnosticStrings())
+	}
+	interp.SetSemanticInfo(compiled.SemanticInfo)
+	if result := interp.Eval(compiled.Program); result != nil && result.Type() == "ERROR" {
+		t.Fatalf("runtime error: %s", result.String())
+	}
+	const name = "fixture-clock-isolation"
+	if value, ok := clock.GlobalVars().QueuePull(name); !ok || value.Int != 42 {
+		t.Errorf("isolated queue returned %+v, %t, want 42, true", value, ok)
+	}
+	if _, ok := original.Read(name); ok || original.QueueLength(name) != 0 {
+		t.Fatal("fixture leaked globals or queues into the process-wide store")
 	}
 }
 

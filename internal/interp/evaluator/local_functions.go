@@ -218,7 +218,7 @@ func (e *Evaluator) userMethodHidesBuiltin(obj Value, memberName string) bool {
 func (e *Evaluator) callLocalFunctionSet(set *LocalFunctionSet, argExprs []ast.Expression, node ast.Node, ctx *ExecutionContext) Value {
 	fn, args, err := e.prepareRoutineCall(ident.Normalize(set.Name), set.Decls, argExprs, node, ctx)
 	if err != nil {
-		return e.newError(node, "%s", err.Error())
+		return e.callPreparationError(node, err)
 	}
 	// Evaluate arguments in the caller, then use the activation that declared
 	// this overload set. Recursive outer calls each have their own set.

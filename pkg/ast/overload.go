@@ -111,5 +111,6 @@ func (si *SemanticInfo) GetOverload(node Node) (OverloadBinding, bool) {
 		binding.Declaration = target.decl
 		binding.Owner = target.owner
 	}
+	binding.Declaration = si.unitImplementation(binding.Declaration)
 	return binding, ok
 }

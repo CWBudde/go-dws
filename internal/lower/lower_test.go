@@ -43,10 +43,10 @@ func TestLower_RejectsIncompletePrograms(t *testing.T) {
 			t.Errorf("incomplete input: got %v, %v", m, err)
 		}
 	}
-	r := checked(t, "PrintLn(1);\ntry PrintLn(2) finally PrintLn(3) end;")
+	r := checked(t, "PrintLn(1);\nvar ext: Integer external;")
 	m, err := lower.Lower(r)
 	var unsupported *lower.UnsupportedError
-	if m != nil || !errors.As(err, &unsupported) || unsupported.Pos.Line != 2 || unsupported.Construct != "TryStatement" {
+	if m != nil || !errors.As(err, &unsupported) || unsupported.Pos.Line != 2 || unsupported.Construct != "external variable" {
 		t.Fatalf("expected positioned unsupported error without module, got %v, %v", m, err)
 	}
 }

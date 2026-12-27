@@ -484,8 +484,7 @@ func (e *Evaluator) evalReferenceAssignment(
 
 	// Fields and indexed slots own their values in the storage setter. Only
 	// bare variable references need the evaluator to transfer ownership.
-	managed, ok := refVal.(*runtime.ReferenceValue)
-	managesSlot := ok && managed.ManagesStorage()
+	managesSlot := managesStorage(refVal)
 	if !managesSlot {
 		switch currentVal.(type) {
 		case *runtime.InterfaceInstance, *runtime.ObjectInstance:

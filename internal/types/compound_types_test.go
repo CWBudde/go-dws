@@ -14,7 +14,7 @@ func TestSetType(t *testing.T) {
 	// Create enum type for testing
 	colorEnum := &EnumType{
 		Name:         "TColor",
-		Values:       map[string]int{"Red": 0, "Green": 1, "Blue": 2},
+		Values:       map[string]int64{"Red": 0, "Green": 1, "Blue": 2},
 		OrderedNames: []string{"Red", "Green", "Blue"},
 	}
 
@@ -43,12 +43,12 @@ func TestSetType(t *testing.T) {
 	t.Run("Set type equality", func(t *testing.T) {
 		enum1 := &EnumType{
 			Name:         "TColor",
-			Values:       map[string]int{"Red": 0, "Green": 1, "Blue": 2},
+			Values:       map[string]int64{"Red": 0, "Green": 1, "Blue": 2},
 			OrderedNames: []string{"Red", "Green", "Blue"},
 		}
 		enum2 := &EnumType{
 			Name:         "TSize",
-			Values:       map[string]int{"Small": 0, "Medium": 1, "Large": 2},
+			Values:       map[string]int64{"Small": 0, "Medium": 1, "Large": 2},
 			OrderedNames: []string{"Small", "Medium", "Large"},
 		}
 
@@ -93,12 +93,12 @@ func TestSetType(t *testing.T) {
 		// Even if values are same, different enum instances should work
 		enum1 := &EnumType{
 			Name:         "TColor",
-			Values:       map[string]int{"Red": 0},
+			Values:       map[string]int64{"Red": 0},
 			OrderedNames: []string{"Red"},
 		}
 		enum2 := &EnumType{
 			Name:         "TColor",
-			Values:       map[string]int{"Red": 0},
+			Values:       map[string]int64{"Red": 0},
 			OrderedNames: []string{"Red"},
 		}
 
@@ -122,7 +122,7 @@ func TestSetType(t *testing.T) {
 				name: "simple enum",
 				enum: &EnumType{
 					Name:         "TStatus",
-					Values:       map[string]int{"Ok": 0, "Error": 1},
+					Values:       map[string]int64{"Ok": 0, "Error": 1},
 					OrderedNames: []string{"Ok", "Error"},
 				},
 				expected: "set of TStatus",
@@ -131,7 +131,7 @@ func TestSetType(t *testing.T) {
 				name: "weekday enum",
 				enum: &EnumType{
 					Name:         "TWeekday",
-					Values:       map[string]int{"Mon": 0, "Tue": 1, "Wed": 2},
+					Values:       map[string]int64{"Mon": 0, "Tue": 1, "Wed": 2},
 					OrderedNames: []string{"Mon", "Tue", "Wed"},
 				},
 				expected: "set of TWeekday",
@@ -252,7 +252,7 @@ func TestSetType_EqualityWithDifferentStorageKinds(t *testing.T) {
 	// Create two enums with same name but different sizes
 	smallEnum := &EnumType{
 		Name:         "TValues",
-		Values:       map[string]int{"A": 0, "B": 1, "C": 2},
+		Values:       map[string]int64{"A": 0, "B": 1, "C": 2},
 		OrderedNames: []string{"A", "B", "C"},
 	}
 
@@ -340,12 +340,12 @@ func createEnumWithSize(t *testing.T, name string, size int) *EnumType {
 		t.Fatalf("Invalid enum size: %d", size)
 	}
 
-	values := make(map[string]int, size)
+	values := make(map[string]int64, size)
 	orderedNames := make([]string, size)
 
 	for i := 0; i < size; i++ {
 		elementName := fmt.Sprintf("E%02d", i)
-		values[elementName] = i
+		values[elementName] = int64(i)
 		orderedNames[i] = elementName
 	}
 

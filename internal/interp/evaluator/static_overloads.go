@@ -1,6 +1,7 @@
 package evaluator
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
@@ -48,6 +49,16 @@ func (e *Evaluator) prepareRoutineCall(name string, candidates []*ast.FunctionDe
 	return fn, prepared, err
 }
 
+// callPreparationError reports a failed argument with its own message and
+// position. Errors about the call itself belong to the call site.
+func (e *Evaluator) callPreparationError(node ast.Node, err error) Value {
+	var argument *argumentValueError
+	if errors.As(err, &argument) {
+		return argument.value
+	}
+	return e.newError(node, "%s", err)
+}
+
 func (e *Evaluator) boundRoutine(binding ast.OverloadBinding, candidates []*ast.FunctionDecl, ctx *ExecutionContext) *ast.FunctionDecl {
 	// Registration copies out-of-line implementations to merge prototype
 	// defaults. The copied declaration retains the original executable body.
@@ -75,13 +86,42 @@ func (e *Evaluator) boundClassMethod(node ast.Node, methods []*runtime.MethodMet
 		return nil
 	}
 	owner, classOwner := binding.Owner.(*types.ClassType)
-	isVirtual := usesVirtualDispatch(binding.Method)
+	return selectMethodSlot(methods, usesVirtualDispatch(binding.Method), func(method *runtime.MethodMetadata) (matches, declared bool) {
+		if !e.matchesBoundMethod(binding, method, ctx) {
+			return false, false
+		}
+		return true, !classOwner || method.Owner == nil || ident.Equal(method.Owner.GetName(), owner.Name)
+	})
+}
+
+// virtualMethodSlot starts at a known runtime declaration. The name/arity
+// table can also contain a different overload introduced by a subclass.
+func (e *Evaluator) virtualMethodSlot(dynamic runtime.IClassInfo, declared *runtime.MethodMetadata, ctx *ExecutionContext) *runtime.MethodMetadata {
+	var methods []*runtime.MethodMetadata
+	if declared.IsClassMethod {
+		methods = dynamic.GetClassMethodOverloads(declared.Name)
+	} else {
+		methods = dynamic.GetMethodOverloads(declared.Name)
+	}
+	return selectMethodSlot(methods, true, func(method *runtime.MethodMetadata) (bool, bool) {
+		if method == declared {
+			return true, true
+		}
+		return e.sameOverrideSignature(declared, method, ctx), false
+	})
+}
+
+// selectMethodSlot follows one signature from the most derived method to
+// the declaration selected by the caller. A new virtual chain hides all
+// overrides found below it. A different overload leaves the chain intact.
+func selectMethodSlot(methods []*runtime.MethodMetadata, isVirtual bool, match func(*runtime.MethodMetadata) (matches, declared bool)) *runtime.MethodMetadata {
 	var override *runtime.MethodMetadata
 	for _, method := range methods {
-		if !e.matchesBoundMethod(binding, method, ctx) {
+		matches, declared := match(method)
+		if !matches {
 			continue
 		}
-		if !classOwner || method.Owner == nil || ident.Equal(method.Owner.GetName(), owner.Name) {
+		if declared {
 			if override != nil {
 				return override
 			}

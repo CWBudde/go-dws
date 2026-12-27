@@ -76,6 +76,15 @@ end;
 PrintLn(Value); Caller; PrintLn(FirstUnit.Value); PrintLn(LastUnit.Value);`,
 			Output: "15\n99\n42\n16\n",
 		},
+		// 5.12 A public initializer reads exports declared before it.
+		{
+			Name: "storage/unit-initializer",
+			Units: map[string]string{
+				"SeedUnit.pas": "unit SeedUnit; interface const Base=3; var First:=Base+1; var Second:=First*2; implementation end.",
+			},
+			Source: "uses SeedUnit; SeedUnit.First:=1; PrintLn(Second);",
+			Output: "8\n",
+		},
 		// 6.1 TestWritableArgumentCompatibility
 		{
 			Name:   "var/direct",

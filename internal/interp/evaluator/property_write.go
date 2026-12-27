@@ -275,6 +275,7 @@ func (e *Evaluator) executeRecordExpressionWrite(recVal *runtime.RecordValue, pr
 		return e.newError(node, "property '%s' has invalid write statement type", propInfo.Name)
 	}
 
+	defer enterDeclarationEnv(recordDeclarationEnv(recVal.Metadata), ctx)()
 	ctx.PushEnv()
 	defer ctx.PopEnv()
 

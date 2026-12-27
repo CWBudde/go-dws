@@ -239,19 +239,20 @@ func (st *SymbolTable) exportedClass(name string) *types.ClassType {
 	return nil
 }
 
-// bindUnitBody links the signature in the declaration scope to its body, without
-// exposing implementation-only overloads in the published symbol table.
-func (st *SymbolTable) bindUnitBody(header, body *ast.FunctionDecl) {
+// bindUnitBody links the signature in the declaration scope to its body. Return
+// the defaults captured for this exact overload in the public scope.
+func (st *SymbolTable) bindUnitBody(header, body *ast.FunctionDecl) *types.FunctionType {
 	sym, ok := st.symbols.Get(header.Name.Value)
 	if !ok {
-		return
+		return nil
 	}
 	for _, candidate := range unitCandidates(sym) {
 		if candidate.DeclPosition == header.Name.Pos() {
 			candidate.unitBody = body
-			return
+			return candidate.forwardDefaultSignature
 		}
 	}
+	return nil
 }
 
 func unitCandidates(sym *Symbol) []*Symbol {

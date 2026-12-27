@@ -59,6 +59,12 @@ func TestBuilder_OwnsSlices(t *testing.T) {
 	fields := []Field{{Name: "member", Type: Int}}
 	m.AddType(TypeDef{Kind: RecordType, Fields: fields})
 	fields[0].Type = Bool
+	members := []EnumMember{{Name: "first", Ordinal: 1}}
+	m.AddType(TypeDef{Kind: EnumType, Members: members})
+	members[0].Ordinal = 3
+	if m.Types[1].Members[0].Ordinal != 1 {
+		t.Fatal("builder retained caller-owned enum member slice")
+	}
 	f := m.AddFunction("f", Int)
 	param := f.AddParam("p", Int)
 	entry := f.AddBlock("")

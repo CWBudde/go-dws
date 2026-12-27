@@ -11,6 +11,8 @@ import (
 func (m *Module) AddType(def TypeDef) Type {
 	t := FirstUser + Type(len(m.Types))
 	def.Fields = slices.Clone(def.Fields)
+	def.Members = slices.Clone(def.Members)
+	def.Params = slices.Clone(def.Params)
 	m.Types = append(m.Types, def)
 	return t
 }
@@ -140,8 +142,13 @@ func (b *Builder) Global(g *Global, addr Type) *Value {
 
 // Field takes the address of a field by layout index, with address type addr.
 func (b *Builder) Field(receiver *Value, index int, addr Type) *Value {
+	return b.FieldAt(token.Position{}, receiver, index, addr)
+}
+
+// FieldAt records the source location for field-access diagnostics.
+func (b *Builder) FieldAt(pos token.Position, receiver *Value, index int, addr Type) *Value {
 	return b.appendInstr(&Instr{
-		Op: OpField, Result: &Value{Type: addr}, Args: []*Value{receiver}, Index: index,
+		Op: OpField, Pos: pos, Result: &Value{Type: addr}, Args: []*Value{receiver}, Index: index,
 	})
 }
 
@@ -155,16 +162,49 @@ func (b *Builder) CallAt(pos token.Position, callee *Function, args ...*Value) *
 	return b.call(pos, OpCall, callee, 0, args)
 }
 
+// ClosureAt binds captures to the leading parameters of fn. The function
+// type typ describes only the remaining parameters and the return type.
+func (b *Builder) ClosureAt(pos token.Position, typ Type, fn *Function, captures ...*Value) *Value {
+	if fn == nil {
+		if b.writable() {
+			b.err = errors.New("ir: missing closure target")
+		}
+		return nil
+	}
+	return b.appendInstr(&Instr{Op: OpClosure, Pos: pos, Result: &Value{Type: typ}, Callee: fn, Args: captures})
+}
+
+// InvokeAt calls a function value with explicit arguments. Pass the signature's
+// return type as ret. Void procedures produce no result.
+func (b *Builder) InvokeAt(pos token.Position, ret Type, fn *Value, args ...*Value) *Value {
+	if fn == nil {
+		if b.writable() {
+			b.err = errors.New("ir: missing function value")
+		}
+		return nil
+	}
+	in := &Instr{Op: OpInvoke, Pos: pos, Args: append([]*Value{fn}, args...)}
+	if ret != Void {
+		in.Result = &Value{Type: ret}
+	}
+	return b.appendInstr(in)
+}
+
 // Dispatch emits an OpVirtualCall or OpInterfaceCall using a resolved
 // signature and slot. The receiver is the first argument.
 func (b *Builder) Dispatch(op Op, signature *Function, slot int, args ...*Value) *Value {
+	return b.DispatchAt(token.Position{}, op, signature, slot, args...)
+}
+
+// DispatchAt records the source location of a virtual or interface call.
+func (b *Builder) DispatchAt(pos token.Position, op Op, signature *Function, slot int, args ...*Value) *Value {
 	if op != OpVirtualCall && op != OpInterfaceCall {
 		if b.writable() {
 			b.err = errors.New("ir: expected virtual or interface call")
 		}
 		return nil
 	}
-	return b.call(token.Position{}, op, signature, slot, args)
+	return b.call(pos, op, signature, slot, args)
 }
 
 func (b *Builder) call(pos token.Position, op Op, callee *Function, slot int, args []*Value) *Value {

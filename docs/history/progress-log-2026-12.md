@@ -2143,6 +2143,26 @@ a temporary directory and a local HTTP stub. Both race suites, lint and vet
 passed. The CLI and Go fixture runs retained the same failing names and
 1,793 of 1,795 scored passes in scope.
 
+## 2026-12-25 — Empty Variant casts (PLAN 5.11)
+
+The IR runner review exposed a host panic on `Integer(v)` with a
+fresh Variant. The evaluator now unwraps through the runtime sentinel
+and propagates a nested cast exception before reading the operand.
+Records, arrays, function results and cleared variables keep Variant
+storage. Scalar casts share the same empty, null and Boolean conversions
+across checked and unchecked expressions. The IR runner handles an empty
+Variant and uses the same string-to-Boolean helper. That helper follows
+upstream `StringToBoolean`: signs, fractions and padding give False,
+also for an `Assert` condition. An enumeration cast reads an empty or null Variant as ordinal 0.
+
+`TestEmptyVariantCasts` runs each of 36 scripts twice with each checker
+setting. `TestRun_ScalarPrograms` covers the IR cases. An additional
+272 CLI comparisons covered aliases, boundary values, reassignments
+and invalid casts. The upstream [conversion tests](../../testdata/fixtures/UdwsUtilsTests.pas)
+distinguish the printed strings for Null and Unassigned. The pinned
+[ordinal implementation](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCoreExprs.pas#L3950)
+rejects both in `Ord`.
+
 ## 2026-12-24 — Checked FFI examples (PLAN 8.14)
 
 Enabling default checking in `TestFFIBasicIntegration` exposed a local
@@ -2247,6 +2267,164 @@ Both README programs, three embedding snippets from the package documentation
 and seven Go examples passed on Go 1.26.8. The phase and full race tests,
 lint and vet passed. Both fixture runners retained the same failing names
 and 1,793 of 1,795 scored passes in scope.
+
+## Phase 9 WASM interpreter and npm
+
+| Item | Regression | PR |
+| --- | --- | --- |
+| [9.1](#2026-12-24--wasm-program-ownership-plan-91) | `smoke-programs.mjs` | [#490](https://github.com/CWBudde/go-dws/pull/490) |
+| 9.2 | `TestEngine_DefaultWASMFileSystem`, `smoke-fs.mjs` | [#532](https://github.com/CWBudde/go-dws/pull/532) |
+| 9.3 | `TestReleaseProgram`, `smoke-programs.mjs` | [#533](https://github.com/CWBudde/go-dws/pull/533) |
+| 9.7 | `smoke-npm.mjs` | [#534](https://github.com/CWBudde/go-dws/pull/534) |
+| 9.4 | `checkRuntimeRetry`, `checkRunFailures` | [#535](https://github.com/CWBudde/go-dws/pull/535) |
+| 9.5 | `TestWASMErrorContract`, `smoke-errors.mjs`, `api-types.test.ts` | [#536](https://github.com/CWBudde/go-dws/pull/536) |
+| 9.6 | `TestWASMInputCallback`, `TestHostInputExpression`, `smoke-input.mjs`, `api-types.test.ts` | [#537](https://github.com/CWBudde/go-dws/pull/537) |
+
+## 2026-12-25 — WASM filesystem lifetime (PLAN 9.2)
+
+In `TestEngine_DefaultWASMFileSystem`, writing `sample.txt` worked, but
+the next `Engine.FS()` returned an empty filesystem. Both attempts to read
+the file in a script failed at line 1, column 9. `dwscript.New` now selects
+the platform once after applying host options. The interpreter uses it on
+every run. A second Go engine can run the same program and read different
+contents at the same path without changing the first engine's file.
+
+The JavaScript bridge already supplies an explicit platform.
+`build/wasm/smoke-fs.mjs` now uses one reader before and after each
+filesystem change. Rejected replacements leave the active filesystem
+intact, and `setFileSystem(null)` restores the original virtual file.
+Five focused Go-on-WASM runs, the WASM unit tests, both Node smoke
+suites and native race tests passed. Fixture failures were unchanged.
+
+## 2026-12-25 — Releasing compiled programs (PLAN 9.3)
+
+Each successful `compile` used to keep a program in the instance registry
+until disposal. The new `release(program)` returns `null` after removing
+the original handle. The Go bridge shares one ownership check between
+`run` and `release`. It reads the ID only once, so a getter that returns a
+different ID on the next read cannot cause a different program to be removed.
+
+In `TestReleaseProgram`, 32 cycles each returned the registry to one
+entry and left its output intact. Both methods return `ProgramError`
+for a released handle. Disposal clears the remaining program and function
+references. The Node smoke suite also checks foreign, copied and tampered
+handles against filesystem writes and output callbacks. A strict TypeScript
+test checks the return type and rejects missing handles and bare IDs.
+
+The playground releases its compile-only result immediately because
+Run Code evaluates the current source. Testing the npm entry points
+exposed the separate ES module initialization failure recorded as 9.7.
+
+## 2026-12-25 — npm package imports (PLAN 9.7)
+
+Importing the package as an ES module raised
+`ReferenceError: createDWScript is not defined` before the factory could
+run. Re-exporting the name from `loader.js` did not create a local binding
+for the default export. Both exports now point directly at the loader's
+factory. `build/wasm/smoke-npm.mjs` verifies package resolution and
+program lifetimes through both ES module imports and CommonJS. It uses
+a freshly built WASM module and matching runtime glue in a temporary
+package. The checked-in copies stayed unchanged.
+
+## 2026-12-25 — npm runtime startup (PLAN 9.4)
+
+The loader cached the first rejection indefinitely. It could also
+report a ready runtime after Go rejected an invalid WebAssembly instance.
+The loader now publishes the shared attempt before invoking any host hook.
+A failed attempt clears its own cache entry so a later caller can retry.
+An exit or rejection before readiness fails startup.
+
+The package smoke test uses separate Node processes for default startup,
+retry and early exit. `checkRuntimeRetry` shares a failure between
+concurrent callers, retries with a real WASM module and checks that even
+a call made by the instantiation hook shares the same runtime.
+`checkRunFailures` checks a rejected Go start and premature return,
+then verifies that ordinary initialization still works. None of these
+cases calls the testing reset helper.
+
+Review found a second race when the first CommonJS call had to wait
+for a dynamic import. Both module systems now reach the same startup
+functions immediately once the loader is available. Tests cover both
+orders of the first calls and check the original rejection by identity.
+The CommonJS entry still loads in bundles that have no `url` module or
+replace `require.resolve` with a module id. It then waits for the import.
+
+## 2026-12-25 — JavaScript errors and TypeScript declarations (PLAN 9.5)
+
+`compile()` returns a compile error directly and `eval()` places it
+in the failed result. Both retain all diagnostics and the first error's
+location when available. Runtime errors keep the original message and
+the result keeps any output produced before failure. The error listener
+receives the same error once. A throwing output listener causes an
+internal error on success but cannot replace a script failure.
+
+The bridge distinguishes invalid arguments, stale or foreign handles,
+constructor failures and recovered panics. Invalid initialization options
+reject the promise without replacing existing listeners. The npm factory
+disposes an unpublished instance when initialization fails.
+
+`TestWASMErrorContract`, `smoke-errors.mjs`, `npm-consumer.mjs` and
+`api-types.test.ts` cover these paths and TypeScript narrowing.
+The playground uses compiler locations to place Monaco markers, counting
+UTF-16 units and avoiding duplicate messages. The npm examples and
+[API reference](../wasm/API.md) show how to check each return shape.
+
+## 2026-12-25 — Synchronous WASM input (PLAN 9.6)
+
+Both listener APIs stored a callback but no script could call it.
+`PrintLn(ReadLine());` failed at compile time with an unknown name.
+The WebAssembly bridge now registers `ReadLine()` through the checked
+host-function API and connects the instance's console to the current
+listener. The prompt is empty. The listener must return a string.
+Missing input, exceptions and invalid results raise `EHost`. Go callers
+of `Callbacks.Input` now receive a string and an error. The TypeScript
+declarations no longer accept asynchronous handlers.
+
+An input listener that executed another script on the same instance
+overwrote the first script's output. The bridge now reads each run's
+own captured output from the engine. `TestWASMInputCallback` checks
+this case, a failed read after printing and valid empty input.
+`smoke-input.mjs` also checks both registration paths, replacement,
+isolation, handled exceptions and delayed and cross-realm rejections
+under Node's strict rejection policy. `api-types.test.ts` rejects
+Promise-returning listeners at both entry points.
+
+Review exposed two further failures. Evaluating a failed read as an
+operand could consume the next line and replace the input error with
+a type mismatch. A routine's local handler could also miss the exception
+because host calls used the top-level context. The adapter now binds
+to the current frame and the evaluator unwinds a failed expression.
+`TestHostInputExpression` covers first-failure behavior
+in binary expressions, argument lists, array literals, `Map` callbacks,
+nested routines, handlers, contracts and cleanup. The control-flow change in
+[#517](https://github.com/CWBudde/go-dws/pull/517) is also needed for
+handlers that recover from a failed `Exit(ReadLine())`. Both local and
+caller-side handlers passed against the combined changes on Node 22
+and 24. The Promise observer discards both fulfillment
+and rejection values so the observer cannot create a second failure by
+trying to resolve an object again.
+
+## 2026-12-25 — WASM and Node integration CI (PLAN 10.7)
+
+The `test-wasm` job uses the existing code-change filter. It runs
+`just wasm-test-unit` and `just wasm-smoke` with Go 1.24 and Node 22.
+The first recipe tests the bridge and platform packages and requires
+an explicit pass for `TestEngine_DefaultWASMFileSystem`. The second
+builds the interpreter in a private directory and runs the filesystem,
+ownership, error, input and npm suites with the matching Go glue.
+The recipe appends strict rejection handling to the caller's Node
+options. A preload probe reached all five suites and six npm subprocesses.
+
+With a 12 KiB environment variable the original launcher failed before
+either package could run. Limiting the child environment let both packages
+and the engine test run. A skipped engine test failed the recipe.
+
+In a disposable copy, inverting `fromA.success` in `smoke-programs.mjs`
+went unnoticed by the old recipe. Running the new workflow commands
+locally on Go 1.24.13 and Node 22.22.1 produced exit codes 0, 1 and 0
+for the Go tests, Node tests and final asset check. The unmodified suite
+returned 0 for each step. The SHA-256 hashes of both checked-in npm
+runtime files matched before and after each run.
 
 ## 2026-12-24 — Public concurrency in CI (PLAN 10.6)
 
@@ -2462,6 +2640,51 @@ of the final token would extend past the name.
 An annotation that wraps an inline type, as in `function F: array  of TÉ`,
 used to end where its normalized name would. It now ends with that type.
 
+## 2026-12-25 — Native toolchain (PLAN 4.1)
+
+The compiler emits LLVM IR text with `github.com/llir/llvm`. It can build
+with cgo disabled. A separate Go build produces a runtime archive and C
+header. Clang compiles the IR and links a Linux/amd64 executable. The
+[toolchain decision](../decisions/compiler-backends.md#native-toolchain)
+records the build steps and host dependencies.
+
+`TestNativeLink` linked two executables to one archive and ran them outside
+the build directory. Each sent 9007199254740993 to Go, printed the exact
+value and verified its negation in native code. Go 1.24 with Clang 18 and
+Go 1.26 with Clang 21 passed. Tests also cover canceled builds, missing
+entry points and incomplete LLVM blocks. CI now runs the integration test
+on Ubuntu 24.04 with Clang 18.
+
+## 2026-12-25 — Native runtime (PLAN 4.2)
+
+The compiler carries its own [runtime](../decisions/compiler-backends.md#native-runtime)
+and builds a reusable Go archive in an isolated module. Native code uses
+integer handles for Go references. Fixed slots bound the number of roots
+in a loop. Inline values copy on assignment and return. A dynamic array
+shares its cells and projects each address by index. The signature and
+slot together select virtual and interface methods.
+
+Typed handlers resolve named runtime exceptions against the declared
+class hierarchy in each unit with the frontend's identifier comparison.
+Matching a script class uses its original type ID across unit boundaries.
+The recursion guard preserves the failing call's routine, line and column
+through unwinding and rethrow. The native link probe catches a bounds
+fault as both `EScriptError` and `Exception`.
+
+Regression tests cover UTF-16 indexing, live addresses, malformed layouts,
+object lifetimes, aliases through interfaces and cleanup during an unwind.
+Review found cases where a destructor could resize an array or change a
+nested field during assignment. The new value now takes ownership before
+callbacks run. Final releases preserve a list of the original owners.
+
+`TestRuntimeLink` exercised the production archive with Go 1.24 and
+Clang 18, then Go 1.26 and Clang 21. The probe handled an index fault,
+raised and inspected a typed exception and shrank an interface array.
+A compiled destructor printed a string containing a NUL and a supplementary
+character exactly once. The second executable rethrew the first exception
+and reported line 9, column 12 with exit code 1. The race run, stricter
+cgo pointer checks and interpreter compatibility checks passed.
+
 ## 2026-12-24 — Preserve formatter source text (PLAN 7.7)
 
 Before [PR #486](https://github.com/CWBudde/go-dws/pull/486), previews in
@@ -2557,6 +2780,13 @@ declarations. The IR records source positions on calls, conversions and
 binary operations. Both interpreter runners retained their passing and
 failing fixture sets.
 
+A later review found gaps outside the fixture corpus. `Integer / Integer` now
+has type Float in the analyzer, as upstream. It selects the Float overload,
+and assigning it to an Integer is a compile error. Constructors called through
+a class reference keep the checked slot when the descendant hides its ancestor.
+`inherited` finds the declaring class in a unit's implementation section.
+A failing argument reports its own message and position.
+
 ## 2026-12-25 — Backend fixture runner (PLAN 1.4)
 
 Added `dwscript compile --target ir` for inspecting verified SSA. The
@@ -2579,6 +2809,15 @@ executor now share Unicode slice bounds, while preserving the different
 rules for a start below one in `Copy` and `String.Copy`. Integer
 `Round` and `Trunc` preserve all 64 bits. Variant conditions test
 nonempty strings independently of explicit Boolean casts.
+
+Review of [#551](https://github.com/CWBudde/go-dws/pull/551) uncovered
+a spelling-dependent bound. A string variable named `integer` produced
+the 64-bit limits in IR. Even the evaluator did this for the spelling
+`Integer`. The analyzer now resolves lexical values before scalar type
+names. `TestBoundOperandBinding` checks both paths, including a parameter
+that shadows the type. Integer bounds skip operand evaluation. String
+bounds evaluate it once. `TestUnsupportedBoundOperand` checks that an
+unsupported operand reports its location and produces no module.
 
 Comparing Variant conversions also exposed a pre-existing AST evaluator
 panic when the payload of an explicitly cast Variant is uninitialized.
@@ -2644,6 +2883,33 @@ holds receivers while evaluating indices and arguments. Aliased dynamic
 and associative arrays share one set of managed elements. Records and
 static arrays copy inline storage. A bound method retains its receiver.
 
+The review exposed a second retain and release when a method took a
+writable reference to an array element or field. The method wrapper
+now forwards the underlying setter's ownership policy. Direct writes
+and built-ins such as `Swap` use that policy. `TestEngine_MethodVarStorage`
+checks assignment, clearing, forwarding and swapping for ordinary
+variables, array and map elements, object and record fields and class
+variables. Each case checks when the final destructor runs.
+
+Forwarding through an override also exposed a missing argument on bare
+`inherited` calls. The receiver scope now supplies the invoked method
+and its parameter frame. This preserves writable references, argument
+order and changed default values across overrides. In unchecked calls,
+an override and its virtual ancestor occupy one slot when ranking
+overloads. `TestEngine_MethodVarInherited` exercises both checking modes,
+including an exception handler that shadows the parameter name.
+`TestEngine_MethodVarNonvirtual` rejects a nonvirtual parent.
+
+The static signature supplies omitted arguments for virtual calls,
+including calls through implicit `Self`. Unchecked calls retain the
+declared class on variables, parameters and function results. A fresh
+virtual method declared with `reintroduce` cannot borrow a hidden
+default. `TestEngine_MethodVarInheritedDefaults`,
+`TestEngine_MethodVarSelfDefaults` and
+`TestEngine_MethodVarReintroducedDefaults` cover these cases.
+`TestEngine_MethodVarVirtualSlot` checks that an overload with the same
+argument count and a different type cannot mask an override.
+
 Cleanup detaches slots before invoking user code. The last program or
 static reference releases after unit finalization. A destructor can
 populate a slot again, so the evaluator revisits it and reports recursive
@@ -2669,6 +2935,13 @@ interface name. The conversion now uses the implementing class's interface
 declaration, including inherited interfaces. A second test exercises
 implicit parameter conversion, an explicit cast and the last release
 without a generic specialization.
+
+Class variables of a helper follow the same rules as those of a class or
+record. `TestEngine_StaticFieldLifetime` checks writes through the helped
+type, helper methods and program exit. Class, record and helper constants
+own their storage from the declaration on. Otherwise every indexed read of
+a constant table would retain and release all of its elements.
+`TestDeclaredConstantsOwnElements` guards this.
 
 The public API regressions use both checking modes and run each program
 twice. They cover separate assignments, calls and casts, argument order,
@@ -2697,6 +2970,13 @@ finalization. `storage/unit` prints 15, 99, 42 and 16 on two consecutive runs
 through the public API, CLI, IR and generated JavaScript. The CLI and Go
 fixture runners report the same failures as before.
 
+Interface declarations that run later follow the same rule. Class, record and
+helper accessor expressions, field initializers and default arguments read and
+write their own unit's names when an importer reuses them. `Swap` accepts a
+qualified variable. An element of a qualified constant array and a qualified
+constant set can no longer be changed. Accessor expressions of an indexed
+interface property still resolve names in the caller's scope.
+
 ## 2026-12-25 — JavaScript emitter and unit initialization (PLAN 2.1)
 
 The first Node regression lacked an emitter. Lowering rejected `uses`
@@ -2706,6 +2986,17 @@ records the declaring unit of an imported name, including namespace
 reexports. Tests cover private storage, declaration order and overloads.
 The IR execution floors gained nine BuildScripts and one OverloadsPass
 program. All 176 protected programs lower, verify and structure.
+
+Review found that an omitted argument declared in a unit interface could
+fail at run time or during lowering. `TestUnitInterfaceDefaults` exercises
+implicit, qualified and overloaded calls in the evaluator, IR and Node.
+The public signature supplies the defaults even when the implementation
+repeats an expression or renames a parameter. Checked calls preserve the
+constant captured in the interface. Unchecked calls match the header at
+registration. Neither path rewrites the parsed parameter list.
+`TestUnitDefaultImportOrder` reverses two direct imports and includes a
+third, private routine. A main-program declaration has priority, followed
+by the last direct public declaration for ordinary routines.
 
 `dwscript compile --target js` emits a standalone script. The emitter
 uses structured statements, signed 64-bit BigInt operations, UTF-16
@@ -2720,6 +3011,79 @@ Finalization, unresolved implementation cycles, source-level exception
 handling and aggregates remain outside this subset. The upstream JS
 test profile and coverage targets belong to 2.2–2.4. The evaluator's
 separate problem with same-named exported storage is tracked in 5.12.
+
+## 2026-12-25 — JavaScript fixture scores (PLAN 2.2)
+
+The backend report follows the upstream non-optimized JavaScript harness
+across [16 folders](../decisions/compiler-backends.md#javascript-fixture-scores).
+It preserves significant whitespace and distinguishes expected compiler
+errors from successful executions. It checks all 975 cases, including 21
+with no expected file. It excludes the three `array_element_var` variants.
+
+Node.js 22 and 24 produced identical reports. Of the 140 matches, 127 ran
+generated code and 13 matched compiler errors. Of the 835 failures, 783
+stopped at lowering. CI checks the scored count and previously matching
+filenames for each folder under `testdata/backend/js`. The interpreter and
+IR checks retain their own frontend settings and scores.
+
+## 2026-12-25 — JavaScript feature coverage (PLAN 2.3a)
+
+The shared compiler now lowers records, dynamic and static arrays,
+maps, sets, enums, classes, interfaces, properties, helpers, exceptions,
+closures and lazy arguments. Programs use typed IR through structuring
+and standalone Node.js emission. The graph verifier checks dispatch slots,
+aggregate layouts, captures and call signatures. Lowering and structuring
+protect 989 named fixtures, up from 176.
+
+The IR accepts signed 64-bit integer literals. Lowering converts native
+array bounds and enum ordinals at this boundary, including the wide flag
+values from 10.18. `TestLower_Ordinals` exercises a range above 2³² in
+an array with a negative lower bound, a range of enum values and the
+built-in `DateTimeZone.UTC` ordinal.
+
+Regression tests exercise calls during construction, destructor reentry,
+temporary arguments on exceptional exits, record properties through const
+parameters, transitive captures, inherited contracts and typed exception
+handlers across units. The JS fixture profile enforces upstream restrictions
+on passing fields and elements by reference, including its record exception.
+The default frontend still accepts writable fields and elements.
+
+Review regressions in `TestLower_InlineArguments` and
+`TestLower_ArrayReceiverLifetime` protect by-value records and static
+arrays before later arguments can modify their contents. An array method
+now retains its dynamic receiver while evaluating arguments. If a later
+argument clears the source, a copy can still read its elements. Unwinding
+an argument releases the retained receiver before entering the handler.
+The shared pass also keeps the resolved bounds from 1.4 and the interface
+defaults from 2.1 when compiling nonliteral defaults.
+
+`TestLower_OperandLifetime` applies the same rule to the other operands
+that a later one can release. It covers array literals, concatenation,
+array and map indices, `for in`, property accessors and helper receivers.
+Operands without calls or property reads add no cleanup handler. A string
+element assignment now updates the value left by its own operands.
+
+`TestLower_ConditionalTemporaries` compiles temporaries inside a branch.
+An `exit(Make().n)` or a similar `raise` in one arm previously failed
+verification, as did calls in later membership labels, contract messages
+and vector method arguments. Each path now releases its own temporaries.
+
+The [JavaScript report](../decisions/compiler-backends.md#feature-coverage-for-plan-23)
+rose from 140 to 938 matches out of 975. The floors distinguish 921
+executions from 17 expected compiler diagnostics. The two remaining
+thresholds are tracked under 2.3b. The five interface lifetime expectations
+omit observable destructor calls. Two Variant expectations conflict with
+other fixtures printing the same values. No upstream expectations or
+interpreter baselines changed.
+
+## 2026-12-25 — JavaScript string measurements (PLAN 2.4)
+
+Compared stdout for 957 paired executions from 975 JS drivers using
+the two fixture profiles. Eighteen drivers had no JS execution. Of
+31 stdout differences, [five involved non-ASCII text](../decisions/known-divergences.md#non-ascii-output-in-generated-javascript).
+Three exercise UTF-16 length or indexing. Two reflect uppercasing and
+French collation. CLI replays of the five agreed on Node.js 22.22.1 and
+24.17.0. No runtime, fixture or score changed.
 
 ## 2026-12-24 — Expression grouping in formatted code (PLAN 7.8)
 
@@ -2847,6 +3211,29 @@ updates in a temporary copy reproduced the same 1,793 names across 61 categories
 and left all numeric floors identical. The race suite passed and both runners
 retained the same failing names.
 
+## 2026-12-25 — Bounded Go fuzzing (PLAN 10.9)
+
+The [mutation commands](../../CONTRIBUTING.md#bounded-fuzz-tests) each ran
+for 30 seconds with two workers. All five targets passed without generating
+a failure corpus. Ordinary tests replay the seeds, including on the race job.
+
+| Target | Checked behavior |
+| --- | --- |
+| `FuzzLexerRanges` | Physical rune boundaries, monotonic byte ranges by include occurrence, peek and termination |
+| `FuzzFormatRoundTrip` | Three styles, preserved trivia, reparsed expressions and stable second pass |
+| `FuzzCollectionBounds` | Full-width indices, returned elements, mutation and error channels |
+| `FuzzJSONNumbers` | Integer precision, float bits, overflow, malformed and quoted numbers |
+| `FuzzGenericNesting` | Cached recursion, finite chains and positioned depth, count and name errors |
+
+No generated scripts run. `TestBoundedProbe` checks binary payload delivery
+to a time-limited test process. Lexer inputs and recursive generic cases
+use that process, so the fuzzer cannot see coverage inside those probes.
+Temporary overlays confirmed that both signs of overflowing JSON numbers
+failed against the pre-5.9 parser and that increasing the depth allowance
+by one failed the finite-chain control. The clean baseline also reproduced
+the intermittent CLI `FunctionsGlobalVars/inc_expire` failure once. The same
+binary passed on rerun. See 10.13 for the timing investigation.
+
 ## 2026-12-24 — Fixture coverage and registration (PLAN 10.3)
 
 [PR #495](https://github.com/CWBudde/go-dws/pull/495) records every eligible
@@ -2862,6 +3249,19 @@ tests also cover empty suites, zero floors, missing keys and individual files.
 In an isolated checkout, registering and then retiring a new suite required
 an explicit update at each step. All three JSON files returned to their
 original bytes. The race suite passed and fixture failure lists stayed unchanged.
+
+## 2026-12-25 — Isolated FFI file operations (PLAN 10.15)
+
+A test overlay refused writes to `/tmp/ffi_test_file.txt` before touching the
+file. This failed `TestFFIRealGoFunctions/FileOperations` at the write on
+the old code. The checked script now calls `TestFilePath()` for a path in
+its own `t.TempDir()`. Passing the path as a value keeps quotes and Unicode
+in host paths out of the source. The same guard now passes.
+
+Ran two copies of `go test -count=1 -run '^TestFFIRealGoFunctions$/^FileOperations$' ./pkg/dwscript`
+concurrently under a temporary root containing spaces, an apostrophe and
+`ü`. A temporary trace in the write callback showed distinct paths. Both
+runs checked existence, contents, removal and output and left the root empty.
 
 ## 2026-12-24 — Skipped interpreter tests (PLAN 10.5)
 
@@ -2937,7 +3337,14 @@ caps the count at the remaining length before addition. Global string
 `Copy` uses that helper too. `SubString` checks its exclusive end before
 subtracting the clamped start.
 
-All 25 `TestSubstringBounds` cases passed on Linux 386 and amd64, as did
+`Trim(s, High(Integer), High(Integer))` and
+`Delete(s, 2, High(Integer))` panicked on amd64 for the same reason and
+wrapped to wrong results on 386. Both now compare full-width counts with
+the remaining length. The counted `TrimLeft` and `TrimRight`,
+`StrDeleteLeft` and `StrDeleteRight` no longer narrow their count on 386.
+
+All `TestSubstringBounds` and `TestStringDeleteBounds` cases passed on
+Linux 386 and amd64, as did
 `TestBuiltinSubStr_BasicUsage` and `TestBuiltinSubStr_InExpressions`.
 A temporary overlay compared 11,560 results per architecture with a
 character-by-character reference over four strings and 17 boundary values.
@@ -2945,6 +3352,101 @@ character-by-character reference over four strings and 17 boundary values.
 both runners. The 386 Go fixture suite reached 1,789 passes, 225 failures
 and 27 skips. The four remaining lost passes and two standalone failures
 are tracked in 10.17–10.19. The amd64 fixture scores stayed unchanged.
+
+## 2026-12-25 — Full-width loops and membership (PLAN 10.17)
+
+On 386 the step in `TestForStepOverflow` became −858993460. A step of
+−4294967295 ran as +1. The interval `[1..3]` admitted 4294967297 in a stored
+Integer set. On amd64 an enum loop starting at 3 with step `High(Integer)`
+wrapped and visited an extra negative ordinal.
+
+Both directions now check the remaining distance before advancing. Loop
+steps, ordinal reconstruction, mixed case ranges, bracketed membership
+and stored Integer sets keep 64-bit values. The evaluator still checks
+an array's length after the body. Negative Integer members participate
+in equality, insertion and deletion. Set comparison and algebra merge
+intervals without allocating an entry for each possible value. See the
+[output limit](../guide/control-flow.md#membership-in-integer-ranges)
+for printing and JSON serialization of range-backed sets.
+
+`TestLoopIntegerWidth`, `TestLoopStepWidth`, `TestOrdinalLoopControls`,
+`TestMembershipIntegerWidth`, `TestEnumRangeIntegerWidth`,
+`TestSetIntegerWidth`, `TestSetIntegerRanges`, `TestSetOutputWidth` and
+`TestForStepOverflow` passed on both hosts. Temporary overlays checked
+6,525 scripts against exact arithmetic and 26,000 set results against
+bit masks per architecture. Both CLIs matched `for_step_overflow` and
+`in_integer_operator2`. The 386 Go fixture suite reached 1,792 passes,
+222 failures and 27 skips, also recovering `Algorithms/aes_encryption`.
+The remaining failures relative to amd64 were `enum_flags1` and the
+standalone `TestBuiltinExp_BasicUsage` (10.18 and 10.19). No amd64
+fixture changed status.
+
+## 2026-12-25 — 64-bit flag ordinals (PLAN 10.18)
+
+On Linux 386, bit 31 was negative, bits 32–62 printed as zero and a
+set containing the last two flags could lose both when one was removed.
+The analyzer and the unchecked evaluator each used a native integer
+to store the ordinal. Both now preserve the signed 64-bit value.
+Checked execution reuses the analyzer's enum metadata. Ordinary enum
+declarations retain their native range. The public
+`ast.EnumElementBinding.Ordinal` field changed from `int` to `int64`.
+
+Array and JSON indexing check bounds before narrowing. A flag-indexed
+static dimension and auto-growth in a single JSON assignment each have
+a limit of 1,048,576 slots. Flag set ranges stay lazy. Ordinary enum set
+ranges expand up to 1,048,576 distinct range members before falling back
+to lazy storage. Enum aliases resolve to their declared element type.
+
+The combined review of 10.18 and 5.15 exposed two more paths to an
+array element. On 386 a Variant containing `'4294967296'` or
+`4294967296.0` could write to slot zero. Built-ins taking a variable
+could also reject a valid Variant index. The evaluator now checks all
+conversions before narrowing and shares the live array reference with
+declared `var` parameters. `TestVariantIndexConversions`,
+`TestVariantIndexBounds`, `TestVariantIndexNonFinite` and
+`TestArrayElementPhysicalIndex` cover both host widths, evaluation order,
+failed writes and overflowing offsets.
+
+A failed index outside any `try` is now reported as itself. Before, the
+error of the abandoned call replaced it, for example `Inc() failed to
+evaluate lvalue: index must be Integer, got INTEGER`
+(`TestVariantIndexUncaught`). Enum set ranges in mask storage ignore
+negative cast endpoints, as single elements do
+(`TestEnumSetRangeNegativeEndpoint`).
+
+`TestFlagOrdinalWidth`, `TestFlagEnumOrdinalWidth`,
+`TestFlagEnumLocalDeclaration`, `TestFlagEnumOrdinalOverflow`,
+`TestFlagEnumArrayBounds`, `TestFlagsEnumRuntimeOrdinals`,
+`TestEnumAliasSetLiteral` and `TestEnumSetRangeBeyondLazyOutputLimit`
+passed on Linux amd64 and 386. The CLI matched all 15,876 results for
+bitwise operations and membership over all 63 × 63 flag pairs on each
+architecture. `SimpleScripts/enum_flags1` prints 4294967296 and
+`FailureScripts/enum_flags_overflow` retains its diagnostic at 8:19.
+The 386 fixture run matched amd64 in every category and failing name
+(1,793 passed, 221 failed, 27 skipped). Only the separate
+`TestBuiltinExp_BasicUsage` difference remains for 10.19.
+
+## 2026-12-25 — 386 and amd64 parity (PLAN 10.19)
+
+The 386 build before [#544](https://github.com/CWBudde/go-dws/pull/544)
+rejected every input in the `[0x00000000..0xFFFFFFFF]` range test
+used by `Algorithms/aes_encryption`. Its upper bound had narrowed to −1.
+`TestUnsignedWordMembership` covers both endpoints, two interior values
+and both outside neighbors. Both CLIs from 10.17 and 10.18 matched the
+fixture after the usual BOM and final newline handling.
+
+Go's `math.Exp(1.5)` gave 4.4816890703380645 on Linux 386 and
+4.4816890703380654 on Linux amd64. A 90-digit decimal calculation puts
+the exact result between those adjacent binary64 values, about 0.343
+of the spacing above the lower one. `TestBuiltinExp_BasicUsage` verifies
+that bound and requires both script calls to match the host exactly.
+A temporary overlay moving the result up by one binary64 step failed
+both cases on both hosts. No runtime changes were needed.
+
+`CGO_ENABLED=0 go test -count=1 ./internal/semantic ./internal/interp`
+passed with both `GOARCH=386` and `GOARCH=amd64`, without exclusions.
+Both Go fixture runs had identical failure names and totals across all
+61 categories (1,793 passed, 221 failed, 27 skipped).
 
 ## 2026-12-24 — CLI array output checks (PLAN 10.11)
 
@@ -2959,6 +3461,29 @@ In a temporary checkout, a missing expected output, an extra blank line,
 two swapped values and a missing script each failed the corresponding test.
 `TestArrayFunctionsParsing` also failed on the missing script. All eight
 unaltered cases passed without skips. The race suite and fixture checks passed.
+
+## 2026-12-25 — Fixture expiration under host delay (PLAN 10.13)
+
+`TestRun_ExpirationIgnoresHostDelay` and
+`TestFixtureClock_ExpirationIgnoresHostDelay` pause the first script write
+for 5 ms, after the 1 ms lifetimes begin and before `Sleep(10)`. On
+the native clock, `beta` and `gamma` had expired by their increments.
+The CLI printed `11 1 1 41 2 1 4 41` in place of
+`11 21 31 41 2 21 4 41` (one value per line). The Go harness already
+passed but replaced a process-wide store and registered a second Sleep.
+
+Both runners now select the same fixture platform for
+`FunctionsGlobalVars/inc_expire`. It connects 8.10's built-in `Sleep` to
+the clock used for global expiration. The CLI report opts in with
+`--test-envelope --test-clock`. `TestFixtureArgs_ExpirationClock` verifies
+selection and `TestCLI_FixtureClock` checks the flag combinations, native
+time and exact script time. `TestScriptClock_PerRunExpiration` checks the
+1 ms boundary. `TestFixtureClock_Isolation` and
+`TestEvaluator_PlatformGlobalVars` cover per-run stores including queues
+and var-parameter reads. Ordinary hosts still share the default store.
+
+Both delayed tests passed 20 consecutive runs. All 20 CLI category reports
+scored 16/16 with the original scripts, expectations and thresholds.
 
 ## 2026-12-24 — CLI build after test selection (PLAN 10.12)
 
@@ -2978,3 +3503,284 @@ One in-scope CLI run lost `FunctionsGlobalVars/inc_expire`. The full CLI
 report and the Go harness agreed with their baselines. All ten focused CLI
 reruns passed 16/16, the Go clock tests passed ten times, and the complete
 recheck matched the previous failure lists. See 10.13 for the timing follow-up.
+
+## 2026-12-25 — Review verification (PLAN 10.10)
+
+I tested the review changes together in a clean, detached checkout on Linux
+amd64 with Go 1.26.8 and Node 24.17.0. The base was
+[main at #515](https://github.com/CWBudde/go-dws/commit/300ea4d7371d084f03fc8edc7f4d49863c713f7b).
+The table below identifies the revisions of #516–547 included in the test.
+I applied the changes in PR order, including each dependency once.
+The resulting Git tree was `0128be1bd2c377b83edc034aae19d1066451b9ac`.
+This records an integration test while the PRs were open. The checkout
+was clean before and after the checks.
+
+### Test results
+
+Both fixture runners agreed. **No newly failing names** appeared in either
+runner. All 61 category counts and failure lists matched the base.
+
+| Scope | Sources | Scored | Passed | Failed | Skipped | Pass rate |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Language target, 41 suites | 1,821 | 1,795 | 1,793 | 2 | 26 | 99.9% |
+| All 61 suites | 2,041 | 2,014 | 1,793 | 221 | 27 | 89.0% |
+
+**Documented divergences.** The two in-scope failures remain
+`SimpleScripts/for_in_str` and `SimpleScripts/for_in_str2`. They expect UTF-16
+surrogate iteration. The evaluator iterates UTF-8 strings by code point.
+The [Memory checks](../decisions/known-divergences.md#fixtures-that-cannot-pass-as-written)
+compare portable output only. They do not measure live Delphi objects.
+The other 219 failures belong to [excluded suites](../decisions/v1-compatibility-target.md).
+
+**Unscored sources.** The [expectation policy](../../internal/fixtureconfig/policy.go)
+skips the following files with no applicable expectation. Missing output
+in ordinary execution suites counts as expected silence.
+
+| Suite | Skipped sources |
+| --- | --- |
+| AutoFormat | `class`, `function_params`, `functions`, `try`, `unit` (both `.pas` and `.fmt.pas`) |
+| BuildScripts | `ImplUsesA.dws`, `InitFactoryMain.dws` |
+| DelegateLib (excluded) | `factory.pas` |
+| External | `simple.pas` |
+| FailureScripts | `duplicate_field`, `duplicate_property`, `exit_result1`, `exit_result3`, `exit_result4`, `for_non_int_bounds1`, `for_non_int_bounds2`, `if1`, `if2`, `invalid_float`, `invalid_hex`, `invalid_integer`, `no_switch` (all `.pas`) |
+
+**Go skips.** The race job logged 36 skipped tests and subtests, unchanged
+from the isolated 10.15 run. These are separate from fixture scores.
+The CLI accounts for 18, including four cases each under
+`TestForStepIntegration`, `TestOrdinalFunctions` and `TestStringFunctions`.
+The other skips comprise six in `internal/interp` (including the worker
+entry point), seven in its evaluator, three in the parser and two in
+the semantic analyzer (including the opt-in regeneration test).
+
+### Commands and public examples
+
+```sh
+go vet ./...
+go test -count=1 ./...
+go test -count=1 -v ./internal/interp -run '^TestDWScriptFixtures$'
+go run ./cmd/fixture-report --in-scope --list-fails
+go run ./cmd/fixture-report --build=false --list-fails
+FIXTURE_LIST_FAILS=1 go test -count=1 -v ./internal/interp -run TestDWScriptFixtures
+just fixture-check
+just test-unit
+just wasm-test-unit
+just wasm-smoke
+```
+
+All commands passed, including the CI race recipe and five Node suites.
+The tracked npm runtime and Go glue retained their original checksums.
+The strict TypeScript API check also passed.
+
+The README and WASM build guide each declared `result` twice in one scope.
+The corrected snippets printed `The answer is 42` and `Hello from WASM!`
+with Node 22 and 24, a local response serving the fresh module and matching
+Go glue. The FFI troubleshooting example referenced a nonexistent
+`Result.Error`. The updated Go example ran through success, a compilation
+failure with no result, and a runtime error with partial output.
+The guide now distinguishes default native file access from a host-supplied
+restricted filesystem.
+
+### Review regressions by item
+
+| Item | Regression | PR and tested head for open changes |
+| --- | --- | --- |
+| 5.1 | `TestRoutineDeclarationScope` | [#480](https://github.com/CWBudde/go-dws/pull/480) |
+| 5.2 | `TestArrayObjectIdentity` | [#480](https://github.com/CWBudde/go-dws/pull/480) |
+| 5.3 | `TestLanguageEquality` | [#516](https://github.com/CWBudde/go-dws/pull/516) [`c561cf54`](https://github.com/CWBudde/go-dws/commit/c561cf54ae4e4d94212d4fae265ba3f34faba702) |
+| 5.4 | `TestCountedLoopPendingException` | [#480](https://github.com/CWBudde/go-dws/pull/480) |
+| 5.5 | `TestExceptionClausePropagation` | [#480](https://github.com/CWBudde/go-dws/pull/480) |
+| 5.6 | `TestStatementOutcomes` | [#517](https://github.com/CWBudde/go-dws/pull/517) [`3a4c9335`](https://github.com/CWBudde/go-dws/commit/3a4c9335fc4b95eae132ef86f5b02403ba236c83) |
+| 5.7 | `TestEngine_SliceBounds` | [#480](https://github.com/CWBudde/go-dws/pull/480) |
+| 5.8 | `TestPosCharacterPositions` | [#519](https://github.com/CWBudde/go-dws/pull/519) [`7a941e7e`](https://github.com/CWBudde/go-dws/commit/7a941e7e7cbd346cf027eaff11a28be5ab415109) |
+| 5.9 | `TestJSONNumberRange` | [#520](https://github.com/CWBudde/go-dws/pull/520) [`39907e66`](https://github.com/CWBudde/go-dws/commit/39907e66eed2ce79d9613acdf6632500d4e48171) |
+| 5.10 | `TestClassVariableWrites` | [#518](https://github.com/CWBudde/go-dws/pull/518) [`aff4ed29`](https://github.com/CWBudde/go-dws/commit/aff4ed292332c6b3a295e4926d87a847d91880ae) |
+| 6.1 | `TestWritableArgumentCompatibility` | [#482](https://github.com/CWBudde/go-dws/pull/482) |
+| 6.2 | `TestEngine_UnitSignatureMismatch`, `TestEngine_UnitSignatureOverloads` | [#482](https://github.com/CWBudde/go-dws/pull/482) |
+| 6.3 | `TestUnitImplementationOnce` | [#521](https://github.com/CWBudde/go-dws/pull/521) [`e104f659`](https://github.com/CWBudde/go-dws/commit/e104f659f3bdfd15819c1521e462b286f52daee6) |
+| 6.4 | `TestGenericSubstitution`, `TestMonomorphize_BoundTypeParameters` | [#482](https://github.com/CWBudde/go-dws/pull/482) |
+| 6.5 | `TestCompile_ExpandingGeneric`, `TestMonomorphize_Budgets` | [#482](https://github.com/CWBudde/go-dws/pull/482) |
+| 6.6 | `TestGenericTemplateScope` | [#522](https://github.com/CWBudde/go-dws/pull/522) [`da79a171`](https://github.com/CWBudde/go-dws/commit/da79a171d9f57a1191607b8be124a3774e121767) |
+| 6.7 | `TestUnitGenericTemplates`, `TestUnitGenericVisibility`, `TestUnitGenericIdentity` | [#523](https://github.com/CWBudde/go-dws/pull/523) [`475c5adf`](https://github.com/CWBudde/go-dws/commit/475c5adfb8860a5ef0fdd773e86ed3084959079d) |
+| 7.1 | `TestFmtWrite`, `TestFmtWriteReplacesFile` | [#483](https://github.com/CWBudde/go-dws/pull/483) |
+| 7.2 | `TestFmtRecursive`, `TestFmtStdin` | [#483](https://github.com/CWBudde/go-dws/pull/483) |
+| 7.3 | `TestRun_IndependentIncludeDiagnostics` | [#484](https://github.com/CWBudde/go-dws/pull/484) |
+| 7.4 | `TestRun_ConditionalConstants` | [#484](https://github.com/CWBudde/go-dws/pull/484) |
+| 7.5 | `TestRun_EmbeddedNUL` | [#484](https://github.com/CWBudde/go-dws/pull/484) |
+| 7.6 | `TestParse_PhysicalTokenEnds` | [#485](https://github.com/CWBudde/go-dws/pull/485) |
+| 7.7 | `TestFmtPreservesDirectives` | [#486](https://github.com/CWBudde/go-dws/pull/486) |
+| 7.8 | `TestExpressionGrouping`, `TestIsComparisonGrouping` | [#487](https://github.com/CWBudde/go-dws/pull/487) |
+| 7.9 | `TestStringLiteralRoundTrip`, `TestDeclarationStringLiterals` | [#524](https://github.com/CWBudde/go-dws/pull/524) [`cde3542e`](https://github.com/CWBudde/go-dws/commit/cde3542e50eaf1d05316b2596fe704913196bc27) |
+| 7.10 | `TestCompactTokenSeparators`, `TestUnaryTokenSeparators` | [#525](https://github.com/CWBudde/go-dws/pull/525) [`d44da170`](https://github.com/CWBudde/go-dws/commit/d44da170aa8cf59bb6cce48c1a157db716a5eb67) |
+| 7.11 | `TestProgramRoundTrip`, `TestFormatRoundTrip`, `TestFmtRecursiveRoundTrip` | [#526](https://github.com/CWBudde/go-dws/pull/526) [`a55c3b4a`](https://github.com/CWBudde/go-dws/commit/a55c3b4ac109e1c8bf865f9da4d5acb8e07869bb) |
+| 7.12 | `TestCompileFatalDiagnostics` | [#527](https://github.com/CWBudde/go-dws/pull/527) [`9e39df57`](https://github.com/CWBudde/go-dws/commit/9e39df57001f4c44d95c72fdf252c047d960f294) |
+| 7.13 | `TestCompileScript_UnitSemantics` | [#528](https://github.com/CWBudde/go-dws/pull/528) [`b8318b41`](https://github.com/CWBudde/go-dws/commit/b8318b419b8726cbab8c9b08ea7716de0a68b920) |
+| 7.14 | `TestCompilationModes` | [#530](https://github.com/CWBudde/go-dws/pull/530) [`05f6e180`](https://github.com/CWBudde/go-dws/commit/05f6e18044fb15d0d142368cadaf6f5164d3112f) |
+| 7.15 | `TestParse_CompoundTypeSpans`, `TestCompile_QualifiedTypeDiagnosticPosition`, `TestTypeAnnotation_UnicodeEnd` | [#531](https://github.com/CWBudde/go-dws/pull/531) [`e898ab50`](https://github.com/CWBudde/go-dws/commit/e898ab502253ca283877d20f781c69f269e52ba8) |
+| 7.16 | `TestBytecodeUnsafeRoutineCalls` | [#529](https://github.com/CWBudde/go-dws/pull/529) [`6f144888`](https://github.com/CWBudde/go-dws/commit/6f1448881bc60bebd57191a1ad63eeaedda34d38) |
+| 8.1 | `TestEngineEval_OutputIsolation` | [#488](https://github.com/CWBudde/go-dws/pull/488) |
+| 8.2 | `TestFFICallback_ExecutionIsolation` | [#489](https://github.com/CWBudde/go-dws/pull/489) |
+| 8.3 | `TestEngine_ConcurrentDistinctPrograms`, `TestEngine_RunFreshUnitAfterSuccessAndFailure` | [#500](https://github.com/CWBudde/go-dws/pull/500) |
+| 8.4 | `TestTypedHostCalls`, `TestTypedHostUnitBindings` | [#503](https://github.com/CWBudde/go-dws/pull/503) |
+| 8.5 | `TestExactGoTypes`, `TestExactGoDynamicMap` | [#504](https://github.com/CWBudde/go-dws/pull/504) |
+| 8.6 | `TestNarrowIntegerLimits` | [#505](https://github.com/CWBudde/go-dws/pull/505) |
+| 8.7 | `TestConcreteHostErrors` | [#506](https://github.com/CWBudde/go-dws/pull/506) |
+| 8.8 | `TestEngine_OutputPerRun` | [#511](https://github.com/CWBudde/go-dws/pull/511) |
+| 8.9 | `TestEngine_OutputWriteFailure` | [#513](https://github.com/CWBudde/go-dws/pull/513) |
+| 8.10 | `TestWithPlatform_ClockAndSleep` | [#514](https://github.com/CWBudde/go-dws/pull/514) |
+| 8.11 | `TestWithTrace_PreservesOutput` | [#515](https://github.com/CWBudde/go-dws/pull/515) |
+| 8.12 | `TestDemo_DefaultChecking` | [#515](https://github.com/CWBudde/go-dws/pull/515) |
+| 8.13 | `TestCheckedEHostHandler` | [#507](https://github.com/CWBudde/go-dws/pull/507) |
+| 8.14 | `TestFFIBasicIntegration`, `TestFFIMethodsWithCallbacks` | [#509](https://github.com/CWBudde/go-dws/pull/509) |
+| 8.15 | `TestTypedHostParameterlessCalls` | [#510](https://github.com/CWBudde/go-dws/pull/510) |
+| 9.1 | `smoke-programs.mjs` | [#490](https://github.com/CWBudde/go-dws/pull/490) |
+| 9.2 | `TestEngine_DefaultWASMFileSystem`, `smoke-fs.mjs` | [#532](https://github.com/CWBudde/go-dws/pull/532) [`a9edf45f`](https://github.com/CWBudde/go-dws/commit/a9edf45fa953c43c8edfa8441a978008285f8f93) |
+| 9.3 | `TestReleaseProgram`, `smoke-programs.mjs` | [#533](https://github.com/CWBudde/go-dws/pull/533) [`4e814fa5`](https://github.com/CWBudde/go-dws/commit/4e814fa53eff45d1a4325be248a6aabce61a7a8f) |
+| 9.4 | `checkRuntimeRetry`, `checkRunFailures` | [#535](https://github.com/CWBudde/go-dws/pull/535) [`4d2e8a18`](https://github.com/CWBudde/go-dws/commit/4d2e8a18cab825d9b45fe1b9f7ffc2c590fd2960) |
+| 9.5 | `TestWASMErrorContract`, `smoke-errors.mjs`, `api-types.test.ts` | [#536](https://github.com/CWBudde/go-dws/pull/536) [`72beb90d`](https://github.com/CWBudde/go-dws/commit/72beb90dbce288e6cc60896d5670ce9044e3ab85) |
+| 9.6 | `TestWASMInputCallback`, `TestHostInputExpression`, `smoke-input.mjs`, `api-types.test.ts` | [#537](https://github.com/CWBudde/go-dws/pull/537) [`3b687183`](https://github.com/CWBudde/go-dws/commit/3b68718388254e854d6d339e336bd61255604151) |
+| 9.7 | `smoke-npm.mjs` | [#534](https://github.com/CWBudde/go-dws/pull/534) [`36ab496a`](https://github.com/CWBudde/go-dws/commit/36ab496ac92eb1c69edbc9167167823cc5e5bfc4) |
+| 10.1 | `TestArrayFunctions`, `TestArrayFunctionsParsing` (a logging launcher counted one CLI build per process) | [#493](https://github.com/CWBudde/go-dws/pull/493) |
+| 10.2 | `TestFixturePassIdentityGate` | [#494](https://github.com/CWBudde/go-dws/pull/494) |
+| 10.3 | `TestFixtureCoverageRemovedCategory`, `TestFixtureCoverageMissingSources`, `TestFixtureCoverageNewCategory` | [#495](https://github.com/CWBudde/go-dws/pull/495) |
+| 10.4 | `TestFormatPassRate`, `TestPrintReport_ScoredPassRates`, `TestWriteFixtureStatus_ScoredPassRates` | [#497](https://github.com/CWBudde/go-dws/pull/497) |
+| 10.5 | `TestClassMetadataPopulation`, `TestObjectInstanceInitializeFields`, `TestIndexedPropertyWrite`, `TestIndexedPropertyAssignmentErrors`, `TestInterfaceReferenceTests` | [#496](https://github.com/CWBudde/go-dws/pull/496) |
+| 10.6 | `TestEngineEval_OutputIsolation`, `TestFFICallback_ExecutionIsolation`, `TestEngine_ConcurrentDistinctPrograms`, `TestEngine_SharedMethodAndWriter`, `TestEngine_RunFreshUnitAfterSuccessAndFailure`, `TestEngine_SetOutputBetweenRuns` | [#500](https://github.com/CWBudde/go-dws/pull/500), [#501](https://github.com/CWBudde/go-dws/pull/501) |
+| 10.7 | `TestEngine_DefaultWASMFileSystem`, `smoke-fs.mjs`, `smoke-programs.mjs`, `smoke-errors.mjs`, `smoke-input.mjs`, `smoke-npm.mjs` | [#538](https://github.com/CWBudde/go-dws/pull/538) [`12e0c8e7`](https://github.com/CWBudde/go-dws/commit/12e0c8e7b3f30ca97d0d0fb98745d275caf4b32f) |
+| 10.8 | `TestOperationEquivalence` | [#539](https://github.com/CWBudde/go-dws/pull/539) [`1209155c`](https://github.com/CWBudde/go-dws/commit/1209155c6d8fad053022c41d601220617371910e) |
+| 10.9 | `FuzzLexerRanges`, `FuzzFormatRoundTrip`, `FuzzCollectionBounds`, `FuzzJSONNumbers`, `FuzzGenericNesting` | [#540](https://github.com/CWBudde/go-dws/pull/540) [`328bc04f`](https://github.com/CWBudde/go-dws/commit/328bc04f59e5b783b5f63832c1ff1a9abc427b47) |
+| 10.10 | `TestDWScriptFixtures`, `just test-unit`, `just wasm-test-unit`, `just wasm-smoke` | [#548](https://github.com/CWBudde/go-dws/pull/548) |
+| 10.11 | `TestArrayFunctions`, `TestArrayFunctionsParsing` | [#498](https://github.com/CWBudde/go-dws/pull/498) |
+| 10.12 | `TestInvalidRunPatternLeavesNoCLIDirectory` | [#499](https://github.com/CWBudde/go-dws/pull/499) |
+| 10.13 | `TestRun_ExpirationIgnoresHostDelay`, `TestFixtureClock_ExpirationIgnoresHostDelay`, `TestFixtureArgs_ExpirationClock` | [#541](https://github.com/CWBudde/go-dws/pull/541) [`551da498`](https://github.com/CWBudde/go-dws/commit/551da498eae6fead5c952653f105cc9092c192db) |
+| 10.14 | `TestConstantArithmetic_NamedWidth`, `TestIntegerDefaultWidth_ForwardSnapshot`, `TestIntegerConstantShiftWidth`, `TestIntegerWidth_ArrayRanges` | [#542](https://github.com/CWBudde/go-dws/pull/542) [`e2836f11`](https://github.com/CWBudde/go-dws/commit/e2836f11273054ff8bb1ad2bcee99a34dd04a6da) |
+| 10.15 | `TestFFIRealGoFunctions/FileOperations` | [#547](https://github.com/CWBudde/go-dws/pull/547) [`295220af`](https://github.com/CWBudde/go-dws/commit/295220af6f74591cb805d0722054b12282a2a2c0) |
+| 10.16 | `TestSubstringBounds` | [#543](https://github.com/CWBudde/go-dws/pull/543) [`d970ff25`](https://github.com/CWBudde/go-dws/commit/d970ff25f8e8856700d0a9038c0ec7f49c0c0df9) |
+| 10.17 | `TestLoopIntegerWidth`, `TestLoopStepWidth`, `TestMembershipIntegerWidth`, `TestSetIntegerWidth` | [#544](https://github.com/CWBudde/go-dws/pull/544) [`34141458`](https://github.com/CWBudde/go-dws/commit/34141458240e925e8f2210d64ff8b1b32aece061) |
+| 10.18 | `TestFlagOrdinalWidth`, `TestFlagEnumOrdinalWidth`, `TestFlagsEnumRuntimeOrdinals` | [#545](https://github.com/CWBudde/go-dws/pull/545) [`05357823`](https://github.com/CWBudde/go-dws/commit/05357823cab26bb8d7ae210ead02195acf64accf) |
+| 10.19 | `TestUnsignedWordMembership`, `TestBuiltinExp_BasicUsage` | [#546](https://github.com/CWBudde/go-dws/pull/546) [`a56c1cd7`](https://github.com/CWBudde/go-dws/commit/a56c1cd7ee41fedac42650da39df90b8dd98539a) |
+
+### Additional review regressions
+
+The six findings below bring the review map to 80 items. Each test
+runs through the Go embedding API in `pkg/dwscript`.
+
+| Item | Regression | PR and tested head |
+| --- | --- | --- |
+| 5.11 | `TestEmptyVariantCasts` | [#552](https://github.com/CWBudde/go-dws/pull/552) [`c7483a59`](https://github.com/CWBudde/go-dws/commit/c7483a59495d1a4781becfa0b14c8e608ac900a7) |
+| 5.12 | `TestEngine_UnitExportedStorage` | [#555](https://github.com/CWBudde/go-dws/pull/555) [`c2fab07d`](https://github.com/CWBudde/go-dws/commit/c2fab07d98ecf2701a3632b06234e573db3f0c28) |
+| 5.13 | `TestEngine_InterfaceOwnership` | [#568](https://github.com/CWBudde/go-dws/pull/568) [`4ea3626c`](https://github.com/CWBudde/go-dws/commit/4ea3626c58909a6e0e5e8c80929e941a336fd3db) |
+| 5.14 | `TestEngine_ExceptionalRoutineLifetime` | [#569](https://github.com/CWBudde/go-dws/pull/569) [`6dd01839`](https://github.com/CWBudde/go-dws/commit/6dd01839495677a174c967d9e40bd5f4b766aa3f) |
+| 5.15 | `TestEngine_VariantOwnership` | [#570](https://github.com/CWBudde/go-dws/pull/570) [`c71e5b2a`](https://github.com/CWBudde/go-dws/commit/c71e5b2a3c86b214b868a2ea177bc063f19a77af) |
+| 5.16 | `TestEngine_ClosureLifetime` | [#571](https://github.com/CWBudde/go-dws/pull/571) [`b8bcd7d6`](https://github.com/CWBudde/go-dws/commit/b8bcd7d6916a1bfd121dd34b9340220555489fb3) |
+
+### Combined verification through PR 572
+
+I repeated the checks above in a clean checkout based on
+[main at #535](https://github.com/CWBudde/go-dws/commit/65055fabe1c3ac6a3845c94fa7d7d763a56f803d).
+The first local tree `efafb32a3dce3eb46b3ab5214b314e697f269ff2`
+combined #516–556 and #561–572, with each prerequisite applied once.
+After the review fixes I repeated the checks on tree
+`a657f2e696c24595d321c2a3311b394c339e14b8`.
+The [reproduction steps in #548](https://github.com/CWBudde/go-dws/pull/548)
+verify that tree before adding this documentation update.
+
+Four evaluator files needed manual reconciliation when combining
+the branches. The counted loop uses 64-bit steps and keeps the
+reference to its live storage. Both writes and writable arguments
+preserve associative keys and use checked conversions for ordinal
+indexes. Binding an element returns its raw slot for record
+initialization and a live, owner-aware reference for access after
+a resize. The affected files in `internal/interp/evaluator` are
+`index_assignment.go`, `var_params.go`, `visitor_expressions_functions.go`
+and `visitor_statements.go`.
+
+The first combined run exposed an interaction between 5.15 and 10.18. On 386,
+the Variant index `'4294967296'` could overwrite element zero and
+release an interface early. [#545](https://github.com/CWBudde/go-dws/pull/545)
+[`2737cd5a`](https://github.com/CWBudde/go-dws/commit/2737cd5ace47e6bf5c41d31dc3c9bb056cfe3566) adds
+`TestVariantIndexConversions`, `TestVariantIndexBounds`,
+`TestVariantIndexNonFinite` and an overflowing-offset case in
+`TestArrayElementPhysicalIndex`. After the fix, 11 command-line cases
+gave identical output and diagnostic positions on 386 and amd64.
+A rejected write preserved the object until the valid slot was
+cleared. Its destructor ran once.
+
+The wider enum ordinals also reach the SSA builder. [#561](https://github.com/CWBudde/go-dws/pull/561)
+[`5931f2f8`](https://github.com/CWBudde/go-dws/commit/5931f2f83914568f83cda4aaa2f8804a1fc7f9a4)
+normalizes array bounds and enum values at the IR boundary.
+`TestLower_Ordinals` checks that conversion. A 63-flag script printed
+the same five lines in the interpreter and the JS, Wasm and native
+outputs on amd64. Compiling it on 386 produced byte-for-byte identical
+JS and Wasm files.
+
+The ten PR review findings were fixed on their respective branches.
+The links below include the focused regression commands.
+
+| PR | Behavior checked after review |
+| --- | --- |
+| [#551](https://github.com/CWBudde/go-dws/pull/551) | `High` and `Low` use the bound operand when a value shadows `Integer`. |
+| [#554](https://github.com/CWBudde/go-dws/pull/554) | A unit routine retains the default declared on its public overload regardless of import order. |
+| [#561](https://github.com/CWBudde/go-dws/pull/561) | By-value arguments keep their original contents and array receivers stay alive during later argument evaluation. |
+| [#564](https://github.com/CWBudde/go-dws/pull/564) | JS and Wasm compare native JSON containers by their DWScript text and preserve the JSON kind of `Length`. |
+| [#566](https://github.com/CWBudde/go-dws/pull/566) | Typed native handlers catch built-in exceptions and recursion errors retain the failing call site. |
+| [#567](https://github.com/CWBudde/go-dws/pull/567) | The native binder rejects a zero-argument parse signature without panicking. |
+| [#568](https://github.com/CWBudde/go-dws/pull/568) | Passing writable storage through a method wrapper preserves its ownership through forwarding and inheritance. |
+
+I also compared 27 Variant programs from
+[#572](https://github.com/CWBudde/go-dws/pull/572) across the combined
+evaluator, production JS, Wasm and native executables. All agreed.
+The IR runner preserves the difference between casting `nil` and the
+empty Variant defaults in [#552](https://github.com/CWBudde/go-dws/pull/552).
+Three more SimpleScripts programs now run successfully in production JS
+and Wasm. They are `variant_unassigned_equal`, `variants_binary_bool_int`
+and `variants_strict`. Both reports retain every earlier match.
+
+- On Linux amd64 with Go 1.24.13 and 1.26.8, the uncached Go suite,
+  vet, race job, formatting and module checks passed. The default and
+  LLVM-tagged lint runs passed on Go 1.26.8. Both fixture
+  runners matched the table above, down to all 61 category counts
+  and failing names. The same fixture results held on 386.
+- I reran the 119 distinct Go test and fuzz names in the review
+  tables without the test cache. All 115 native cases passed. The
+  four WASM-only tests passed under both Node versions. The five
+  fuzz targets ran their seeds in this check.
+- The race job now lists 44 skips. The eight additions are the
+  `host-write` and `host-write-before-error` cases of
+  `TestBackendOperations` for IR, JS, JS with DWScript expectations,
+  and Wasm. These targets lack writable host files. The separate
+  tagged run lists 12 skips. Two are the same host writes under
+  `TestBackendOperationsLLVM`. The other ten also appear in the
+  race job. These skips do not affect fixture totals.
+- The Go WASM bridge tests, five Node smoke suites and strict TypeScript
+  check passed. Node 22.22.1 and 24.17.0 produced identical full
+  reports for both JS profiles and Wasm. The Linux amd64 native reports
+  matched under Clang 18.1.8 and 21.1.8.
+- The IR corpus check verified 998 programs. It counted 146 unsupported
+  programs and 221 frontend diagnostics separately.
+- With `GOARCH=386 CGO_ENABLED=0`, the interpreter, semantic analyzer,
+  embedding API and compiler packages passed. The wider `go test -count=1 ./...`
+  run failed only in the [parked VM](../decisions/bytecode-vm.md).
+  `TestInvokeMethodStringHelpers/Copy_with_start_only` panicked with
+  slice bound `-2147483643` at `internal/bytecode/vm_builtins_string.go:106`.
+  The same test failed there on unmodified main at `65055fab`.
+
+| Compiler report | Executions matched | Diagnostics matched | Total matched | Folders at or above 90% |
+| --- | ---: | ---: | ---: | ---: |
+| Upstream JS | 921 | 17 | 938/975 | 14/16 |
+| JS with DWScript expectations | 932 | 13 | 945/975 | 16/16 |
+| Wasm | 933 | 13 | 946/976 | 16/16 |
+| LLVM | 952 | 13 | 965/976 | 16/16 |
+
+The upstream JS comparison still falls short in `InterfacesPass`
+(28/33) and `FunctionsVariant` (8/10). The production JS report
+scores the same 975 drivers against DWScript expectations. It keeps
+destructor output and a consistent representation of Variant values.
+Each report has its own checks and counts.
+Wasm and LLVM each leave two BuildScripts sources unscored.
+
+```sh
+set -e
+for target in js js-dwscript wasm llvm; do
+  go run ./cmd/backend-report --target "$target" --corpus --check --list-fails
+done
+```
