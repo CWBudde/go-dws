@@ -174,6 +174,18 @@ func TestHighLowWithFloatType(t *testing.T) {
 	}
 }
 
+func TestIntegerConstantShiftWidth(t *testing.T) {
+	_, out := testEvalEdgeCase(`
+		const N = 4294967296;
+		PrintLn(17 shl N);
+		PrintLn(17 shr N);
+		PrintLn((-17) sar N);
+	`, t)
+	if out != "0\n0\n-1\n" {
+		t.Fatalf("full-width shift count: %q", out)
+	}
+}
+
 // TestHighLowDirectValues tests High/Low return the correct runtime values.
 func TestHighLowDirectValues(t *testing.T) {
 	tests := []struct {
@@ -190,7 +202,7 @@ func TestHighLowDirectValues(t *testing.T) {
 					t.Fatalf("expected IntegerValue, got %T", val)
 				}
 				if intVal.Value != math.MaxInt64 {
-					t.Errorf("expected %d, got %d", math.MaxInt64, intVal.Value)
+					t.Errorf("expected %d, got %d", int64(math.MaxInt64), intVal.Value)
 				}
 			},
 		},
@@ -203,7 +215,7 @@ func TestHighLowDirectValues(t *testing.T) {
 					t.Fatalf("expected IntegerValue, got %T", val)
 				}
 				if intVal.Value != math.MinInt64 {
-					t.Errorf("expected %d, got %d", math.MinInt64, intVal.Value)
+					t.Errorf("expected %d, got %d", int64(math.MinInt64), intVal.Value)
 				}
 			},
 		},

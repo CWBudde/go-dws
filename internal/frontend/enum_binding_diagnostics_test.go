@@ -129,7 +129,7 @@ func TestCompile_ImportedConstantShadowsBuiltin(t *testing.T) {
 		t.Fatal(result.DiagnosticStrings())
 	}
 	symbol, ok := result.Analyzer.GetSymbolTable().Resolve("chosen")
-	if !ok || symbol.Value != 42 {
+	if !ok || symbol.Value != int64(42) {
 		t.Fatalf("imported constant not selected: %+v", symbol)
 	}
 }

@@ -45,7 +45,7 @@ Perfect for learning DWScript, testing code snippets, or experimenting with the 
 1. Visit the [playground](https://cwbudde.github.io/go-dws/)
 2. Try one of the example programs from the dropdown
 3. Click "Run" or press `Ctrl+Enter`
-4. See the output in real-time!
+4. Read the output in the console when execution finishes.
 
 For local development or running the playground offline, see [playground/README.md](playground/README.md).
 
@@ -852,44 +852,46 @@ The [DWScript Playground](https://cwbudde.github.io/go-dws/) provides:
 
 ### Building for WebAssembly
 
+Run `just wasm` from the repository root with Go 1.24 or later, Bash,
+`just` and `bc` installed. The optional `just wasm-opt` build uses
+Binaryen's `wasm-opt`. To serve the playground locally with Python 3, run
+
 ```bash
-# Build WASM module
 just wasm
-
-# Build with optimization
-just wasm-opt
-
-# Run playground locally
-cd playground
-python3 -m http.server 8080
+python3 -m http.server 8080 --directory playground
 ```
 
-For detailed WASM build instructions, see [docs/wasm/BUILD.md](docs/wasm/BUILD.md).
+Open [the local playground](http://localhost:8080/). See the
+[WASM build guide](docs/wasm/BUILD.md) for all build options.
 
 ### JavaScript API
 
-Embed DWScript in your web applications:
+Serve `dwscript.wasm` and `wasm_exec.js` from `build/wasm/dist/` alongside
+your HTML page. Load `<script src="wasm_exec.js"></script>` first, then
+run the following code in a `<script type="module">` block.
 
 ```javascript
-// Load WASM module
 const go = new Go();
-const result = await WebAssembly.instantiateStreaming(
+const { instance } = await WebAssembly.instantiateStreaming(
     fetch('dwscript.wasm'),
     go.importObject
 );
-go.run(result.instance);
+go.run(instance);
 
-// Create DWScript instance
 const dws = new DWScript();
-await dws.init();
-
-// Run code
-const result = dws.eval(`
-    var x: Integer := 42;
-    PrintLn('The answer is ' + IntToStr(x));
-`);
-
-console.log(result.output); // "The answer is 42"
+if (dws instanceof Error) throw dws;
+try {
+    await dws.init();
+    const result = dws.eval(`
+        var x: Integer := 42;
+        PrintLn('The answer is ' + IntToStr(x));
+    `);
+    if (result instanceof Error) throw result;
+    if (!result.success) throw result.error;
+    console.log(result.output); // "The answer is 42\n"
+} finally {
+    dws.dispose();
+}
 ```
 
 For complete API documentation, see [docs/wasm/API.md](docs/wasm/API.md).

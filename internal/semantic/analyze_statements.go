@@ -1014,8 +1014,8 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 		}
 		if arrayType, ok := types.GetUnderlyingType(baseType).(*types.ArrayType); ok && arrayType.IsStatic() {
 			if idx, ok := a.constantArrayIndex(target.Index); ok {
-				low := *arrayType.LowBound
-				high := *arrayType.HighBound
+				low := int64(*arrayType.LowBound)
+				high := int64(*arrayType.HighBound)
 				switch {
 				case idx < low:
 					a.addStructuredError(NewArrayBoundsError(previousColumn(target.End()), "Lower bound exceeded! Index "+fmt.Sprint(idx)))

@@ -16,34 +16,44 @@ func TestConstantArithmetic_PrecisionAndNumericContracts(t *testing.T) {
 		want       interface{}
 		expression string
 	}{
-		{int(9007199254740993), "9007199254740993 + 0"},
-		{int(9007199254740993), "9007199254740991 + 2"},
-		{int(9007199254740993), "9007199254740993 - 0"},
-		{int(9000000006000000001), "3000000001 * 3000000001"},
-		{int(9223372036854775807), "9223372036854775807 - 0"},
-		{int(-9223372036854775806), "-9223372036854775807 + 1"},
-		{int(-9223372036854775808), "9223372036854775807 + 1"},
-		{int(9007199254740993), "9007199254740993 div 1"},
-		{int(1), "9007199254740993 mod 2"},
-		{int(-4503599627370496), "-9007199254740993 div 2"},
-		{int(-1), "-9007199254740993 mod 2"},
-		{int(1), "9007199254740993 mod -2"},
+		{int64(9007199254740993), "9007199254740993 + 0"},
+		{int64(9007199254740993), "9007199254740991 + 2"},
+		{int64(9007199254740993), "9007199254740993 - 0"},
+		{int64(9000000006000000001), "3000000001 * 3000000001"},
+		{int64(9223372036854775807), "9223372036854775807 - 0"},
+		{int64(-9223372036854775806), "-9223372036854775807 + 1"},
+		{int64(-9223372036854775808), "9223372036854775807 + 1"},
+		{int64(math.MinInt64), "High(Integer) + 1"},
+		{int64(math.MaxInt64), "Low(Integer) - 1"},
+		{int64(1 << 40), "1 shl 40"},
+		{int64(0), "17 shl 4294967296"},
+		{int64(0), "17 shr 4294967296"},
+		{int64(-1), "(-17) sar 4294967296"},
+		{int64(4294967297), "Round(4294967296.75)"},
+		{int64(4294967296), "Integer(4294967296.5)"},
+		{float64(4294967296), "Float(4294967296)"},
+		{float64(32), "Log2(4294967296)"},
+		{int64(9007199254740993), "9007199254740993 div 1"},
+		{int64(1), "9007199254740993 mod 2"},
+		{int64(-4503599627370496), "-9007199254740993 div 2"},
+		{int64(-1), "-9007199254740993 mod 2"},
+		{int64(1), "9007199254740993 mod -2"},
 		{float64(1.5), "1 + 0.5"},
 		{float64(1.5), "0.5 + 1"},
 		{float64(0.5), "1.5 - 1"},
 		{float64(1.5), "1 * 1.5"},
 		{float64(9007199254740992), "9007199254740993 + 0.0"},
 		{float64(1.5), "3 / 2"},
-		{int(204), "Trunc(1024 / 5)"},
-		{int(-204), "tRuNc(-(1024 / 5))"},
-		{int(0), "Trunc(-0.75)"},
-		{int(-3), "Trunc(-3.75)"},
-		{int(9007199254740993), "Trunc(9007199254740993)"},
-		{int(2), "Round(2.5)"},
-		{int(-2), "Round(-2.5)"},
-		{int(4), "Round(3.5)"},
-		{int(-4), "Floor(-3.75)"},
-		{int(-3), "Ceil(-3.75)"},
+		{int64(204), "Trunc(1024 / 5)"},
+		{int64(-204), "tRuNc(-(1024 / 5))"},
+		{int64(0), "Trunc(-0.75)"},
+		{int64(-3), "Trunc(-3.75)"},
+		{int64(9007199254740993), "Trunc(9007199254740993)"},
+		{int64(2), "Round(2.5)"},
+		{int64(-2), "Round(-2.5)"},
+		{int64(4), "Round(3.5)"},
+		{int64(-4), "Floor(-3.75)"},
+		{int64(-3), "Ceil(-3.75)"},
 		{float64(0), "5 mod 2.5"},
 		{float64(1.5), "5.5 mod 2"},
 		{float64(1.5), "5.5 mod 2.0"},
@@ -77,6 +87,22 @@ func TestConstantArithmetic_PrecisionAndNumericContracts(t *testing.T) {
 	}
 }
 
+func TestConstantArithmetic_NamedWidth(t *testing.T) {
+	const source = "const Wide = 9007199254740993; const D = (Wide - 1) div 4294967296;"
+	a, err := analyzeSource(t, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, ok := a.symbols.Resolve("D"); !ok || d.Value != int64(2097152) {
+		t.Fatalf("unexpected named constant: %+v", d)
+	}
+	program := parseProgram(t, "const Bound = Wide div 4294967296;")
+	value, err := a.evaluateConstantInt(program.Statements[0].(*ast.ConstDecl).Value)
+	if err != nil || value != 2097152 {
+		t.Fatalf("integer bound = %d, %v", value, err)
+	}
+}
+
 func TestConstantArithmetic_MixedCompositionTypeAndIntegerSyntaxDomain(t *testing.T) {
 	for _, tt := range []struct {
 		expression string
@@ -107,6 +133,7 @@ func TestConstantArithmetic_ZeroAndRejectedOperandContracts(t *testing.T) {
 		{"9007199254740993 div 0", "division by zero", "Constant expression expected at 1:28"},
 		{"9007199254740993 mod 0", "modulo by zero", "Constant expression expected at 1:28"},
 		{"1 / 0", "division by zero", "Constant expression expected at 1:13"},
+		{"1 div 0.5", "division by zero", "Syntax Error: Invalid Operands at 1:13"},
 		{"1.5 / 0", "division by zero", "Constant expression expected at 1:15"},
 		{"(5 mod 2.5) div 0", "division by zero", "Syntax Error: Invalid Operands at 1:23"},
 		{"(5 mod 2.5) mod 0", "modulo by zero", "Constant expression expected at 1:23"},

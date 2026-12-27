@@ -103,16 +103,16 @@ func (a *Analyzer) hintReversedCaseRange(expr *ast.RangeExpression, pos token.Po
 func reversedCaseBounds(lower, upper any) bool {
 	reversed := false
 	switch low := lower.(type) {
-	case int:
+	case int64:
 		switch high := upper.(type) {
-		case int:
+		case int64:
 			reversed = low > high
 		case float64:
 			reversed = float64(low) > high
 		}
 	case float64:
 		switch high := upper.(type) {
-		case int:
+		case int64:
 			reversed = low > float64(high)
 		case float64:
 			reversed = low > high

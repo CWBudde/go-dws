@@ -544,7 +544,7 @@ func TestEvaluateConstantInt(t *testing.T) {
 	tests := []struct {
 		expr        ast.Expression
 		name        string
-		expected    int
+		expected    int64
 		shouldError bool
 	}{
 		{

@@ -311,7 +311,7 @@ func (e *Evaluator) ExecuteUserFunction(
 			name = fn.Name.Value
 		}
 		if e.ExternalFunctions().Has(name) {
-			return e.callExternalFunctionViaEngineState(name, args, fn), nil
+			return e.callExternalFunctionViaEngineState(name, args, fn, ctx), nil
 		}
 	}
 
@@ -362,13 +362,13 @@ func (e *Evaluator) ExecuteUserFunction(
 	// method inherits from an ancestor declaration.
 	contracts := e.contractChain(fn, funcCtx)
 	if preSources := preconditionSources(contracts, fn); len(preSources) > 0 {
-		if err := e.checkContractPreconditions(preSources, fn, funcCtx); isError(err) {
-			return nil, fmt.Errorf("precondition failed: %v", err)
-		}
-		// If exception was raised during precondition checking, propagate it
+		result := e.checkContractPreconditions(preSources, fn, funcCtx)
 		if funcCtx.Exception() != nil {
 			ctx.SetException(funcCtx.Exception())
 			return &runtime.NilValue{}, nil
+		}
+		if isError(result) {
+			return nil, fmt.Errorf("precondition failed: %v", result)
 		}
 	}
 
@@ -469,13 +469,13 @@ func (e *Evaluator) ExecuteUserFunction(
 	// declaration's own conditions run before any it inherits: when both fail,
 	// DWScript reports the derived one.
 	if len(postSources) > 0 {
-		if err := e.checkContractPostconditions(postSources, fn, funcCtx); isError(err) {
-			return nil, fmt.Errorf("postcondition failed: %v", err)
-		}
-		// If exception was raised during postcondition checking, propagate it
+		result := e.checkContractPostconditions(postSources, fn, funcCtx)
 		if funcCtx.Exception() != nil {
 			ctx.SetException(funcCtx.Exception())
 			return &runtime.NilValue{}, nil
+		}
+		if isError(result) {
+			return nil, fmt.Errorf("postcondition failed: %v", result)
 		}
 	}
 

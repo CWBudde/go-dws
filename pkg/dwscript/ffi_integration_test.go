@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -247,6 +248,11 @@ func TestFFIRealGoFunctions(t *testing.T) {
 		var buf strings.Builder
 		engine.SetOutput(&buf)
 
+		testFile := filepath.Join(t.TempDir(), "ffi_test_file.txt")
+		if err := engine.RegisterFunction("TestFilePath", func() string { return testFile }); err != nil {
+			t.Fatalf("failed to register TestFilePath: %v", err)
+		}
+
 		// Real Go file functions
 		engine.RegisterFunction("FileReadString", func(path string) (string, error) {
 			data, err := os.ReadFile(path)
@@ -265,7 +271,7 @@ func TestFFIRealGoFunctions(t *testing.T) {
 		engine.RegisterFunction("FileRemove", os.Remove)
 
 		result, err := engine.Eval(`
-			var testFile := '/tmp/ffi_test_file.txt';
+			var testFile := TestFilePath();
 			var testContent := 'Hello from FFI!';
 
 			// Write file
