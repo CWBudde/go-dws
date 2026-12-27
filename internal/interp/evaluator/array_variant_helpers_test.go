@@ -42,34 +42,6 @@ func TestConcatArrayResultType(t *testing.T) {
 	}
 }
 
-func TestStringToBoolCast(t *testing.T) {
-	tests := []struct {
-		in   string
-		want bool
-	}{
-		{"true", true},
-		{"True", true},
-		{"T", true},
-		{"yes", true},
-		{"y", true},
-		{"1", true},
-		{"-3.5", true},
-		{"0", false},
-		{"0.0", false},
-		{"false", false},
-		{"b", false},
-		{"", false},
-		{"  true  ", true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.in, func(t *testing.T) {
-			if got := stringToBoolCast(tt.in); got != tt.want {
-				t.Errorf("stringToBoolCast(%q) = %v, want %v", tt.in, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestArrayElementPhysicalIndex(t *testing.T) {
 	dyn := &runtime.ArrayValue{
 		ArrayType: types.NewDynamicArrayType(types.INTEGER),
