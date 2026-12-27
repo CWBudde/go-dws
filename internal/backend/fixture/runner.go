@@ -53,12 +53,13 @@ func RunCategory(ctx context.Context, root, category string, target backend.Targ
 		return r, err
 	}
 	r.Target, r.Category = target.Name, category
+	profile := executionProfileFor(target.Name, category)
 	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != fixtureconfig.SourceExtension(category) {
+		if entry.IsDir() || !r.isDriver(entry.Name()) {
 			continue
 		}
 		path := filepath.Join(dir, entry.Name())
-		if err := r.score(ctx, target, path, timeout); err != nil {
+		if err := r.score(ctx, target, path, timeout, profile); err != nil {
 			return Report{}, fmt.Errorf("%s: %w", path, err)
 		}
 	}
@@ -68,7 +69,15 @@ func RunCategory(ctx context.Context, root, category string, target backend.Targ
 	return r, nil
 }
 
-func (r *Report) score(ctx context.Context, target backend.Target, path string, timeout time.Duration) error {
+func (r Report) isDriver(name string) bool {
+	// UJSCodeGenTests removes all three variants before counting cases.
+	if r.Target == "js" && strings.Contains(name, "array_element_var") {
+		return false
+	}
+	return filepath.Ext(name) == fixtureconfig.SourceExtension(r.Category)
+}
+
+func (r *Report) score(ctx context.Context, target backend.Target, path string, timeout time.Duration, profile executionProfile) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -85,10 +94,10 @@ func (r *Report) score(ctx context.Context, target backend.Target, path string, 
 	if err != nil {
 		return err
 	}
-	result := fixtureconfig.AnalyzeSource(path, source, false, fixtureconfig.HintsLevel(r.Category))
+	result := profile.analyze(path, source)
 	if result.HasFatalDiagnostics() || !result.SemanticSuccessful {
-		actual := fixtureconfig.CompileFailureOutput(r.Category, strings.Join(result.DiagnosticStrings(), "\n"))
-		if len(result.Diagnostics) > 0 && sameOutput(want, actual) {
+		actual := profile.rejection(strings.Join(result.DiagnosticStrings(), "\n"))
+		if len(result.Diagnostics) > 0 && profile.equal(want, actual) {
 			r.Diagnostics = append(r.Diagnostics, name)
 		} else {
 			r.Failed = append(r.Failed, Failure{name, "frontend", actual})
@@ -112,8 +121,8 @@ func (r *Report) score(ctx context.Context, target backend.Target, path string, 
 	if err != nil {
 		return err
 	}
-	actual := output(result.HintStrings(), ran)
-	if sameOutput(want, actual) {
+	actual := profile.render(result.HintStrings(), ran)
+	if profile.equal(want, actual) {
 		r.Passed = append(r.Passed, name)
 	} else {
 		r.Failed = append(r.Failed, Failure{name, "output", fmt.Sprintf("expected %q, got %q", want, actual)})

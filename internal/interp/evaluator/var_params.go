@@ -182,58 +182,24 @@ func (e *Evaluator) evaluateLValueIndex(target *ast.IndexExpression, ctx *Execut
 		return currentVal, assignFunc, nil
 	}
 
-	indexInt, ok := indexVal.(*runtime.IntegerValue)
-	if !ok {
-		return nil, nil, fmt.Errorf("index must be Integer, got %s", indexVal.Type())
-	}
-	index := int(indexInt.Value)
-
-	// Get the array
-	arr, ok := arrVal.(*runtime.ArrayValue)
+	// Builtins taking a variable use the same conversion and live slot as a
+	// declared var parameter. The receiver and index have already run once.
+	arr, ok := unwrapVariant(arrVal).(*runtime.ArrayValue)
 	if !ok {
 		return nil, nil, fmt.Errorf("cannot index into %s", arrVal.Type())
 	}
-
-	// Perform bounds checking and get physical index
 	if arr.ArrayType == nil {
 		return nil, nil, fmt.Errorf("array has no type information")
 	}
-
-	var physicalIndex int
-	if arr.ArrayType.IsStatic() {
-		// Static array: check bounds and adjust for low bound
-		lowBound := *arr.ArrayType.LowBound
-		highBound := *arr.ArrayType.HighBound
-
-		if index < lowBound || index > highBound {
-			return nil, nil, fmt.Errorf("array index out of bounds: %d (bounds are %d..%d)", index, lowBound, highBound)
-		}
-
-		physicalIndex = index - lowBound
-	} else {
-		// Dynamic array: zero-based indexing
-		if index < 0 || index >= len(arr.Elements) {
-			return nil, nil, fmt.Errorf("array index out of bounds: %d (array length is %d)", index, len(arr.Elements))
-		}
-
-		physicalIndex = index
+	index, ok := e.ExtractIndexWithVariantCast(indexVal, target.End(), ctx)
+	if !ok {
+		return nil, nil, fmt.Errorf("index must be Integer, got %s", indexVal.Type())
 	}
-
-	// Check physical bounds
-	if physicalIndex < 0 || physicalIndex >= len(arr.Elements) {
-		return nil, nil, fmt.Errorf("array index out of bounds: physical index %d, length %d", physicalIndex, len(arr.Elements))
+	current, ref, err := e.bindArrayElementReference(arr, index, target, ctx)
+	if err != nil {
+		return nil, nil, err
 	}
-
-	// Get current value
-	currentVal := arr.Elements[physicalIndex]
-
-	// Create assignment function (captures arr and physicalIndex)
-	assignFunc := func(value Value) error {
-		arr.SetElement(physicalIndex, value)
-		return nil
-	}
-
-	return currentVal, assignFunc, nil
+	return current, ref.Assign, nil
 }
 
 // evaluateLValueMember handles object/record field lvalues: obj.field
@@ -842,12 +808,8 @@ func (e *Evaluator) builtinDeleteString(args []ast.Expression, ctx *ExecutionCon
 		return e.newError(nil, "Delete() expects Integer as third argument (count), got %s", countVal.Type())
 	}
 
-	pos := int(posInt.Value)
-	count := int(countInt.Value)
-	str := strVal.Value
-
 	// Use rune-based deletion to handle UTF-8 correctly
-	newStr := runeDelete(str, pos, count)
+	newStr := runeDelete(strVal.Value, posInt.Value, countInt.Value)
 
 	// Update the string variable with the new value
 	newValue := &runtime.StringValue{Value: newStr}
@@ -863,23 +825,21 @@ func (e *Evaluator) builtinDeleteString(args []ast.Expression, ctx *ExecutionCon
 // ============================================================================
 
 // runeDelete deletes count characters from string s starting at position pos (1-based).
-func runeDelete(s string, pos, count int) string {
+// The count is clamped before adding, so it cannot overflow the end position.
+func runeDelete(s string, pos, count int64) string {
 	if pos < 1 || count <= 0 {
 		return s
 	}
 
 	runes := []rune(s)
-	length := len(runes)
+	length := int64(len(runes))
 
 	startPos := pos - 1 // Convert to 0-based
 	if startPos >= length {
 		return s
 	}
 
-	endPos := startPos + count
-	if endPos > length {
-		endPos = length
-	}
+	endPos := startPos + min(count, length-startPos)
 
 	// Concatenate the part before deletion and the part after
 	return string(runes[:startPos]) + string(runes[endPos:])
@@ -1012,7 +972,8 @@ func (e *Evaluator) builtinVarClear(node ast.Node, args []ast.Expression, ctx *E
 	if err != nil {
 		return e.newError(args[0], "VarClear() argument must be a variable: %s", err.Error())
 	}
-	if err := assign(&runtime.UnassignedValue{}); err != nil {
+	// Preserve Variant storage so later assignments still box their values.
+	if err := assign(runtime.BoxVariant(nil)); err != nil {
 		return e.newError(args[0], "VarClear() failed to clear the variable: %s", err.Error())
 	}
 
@@ -1072,7 +1033,7 @@ func (e *Evaluator) builtinIncludeExclude(op string, args []ast.Expression, ctx 
 	if isError(elemVal) {
 		return elemVal
 	}
-	ordinal, oerr := runtime.GetOrdinalValue(elemVal)
+	ordinal, oerr := runtime.GetOrdinalValue64(elemVal)
 	if oerr != nil {
 		return e.newError(nil, "%s() requires an ordinal element: %s", canonical, oerr.Error())
 	}

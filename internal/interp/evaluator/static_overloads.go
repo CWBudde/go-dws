@@ -1,6 +1,7 @@
 package evaluator
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
@@ -46,6 +47,16 @@ func (e *Evaluator) prepareRoutineCall(name string, candidates []*ast.FunctionDe
 		prepared, err = e.virtualOverloadDefaults(node, prepared, ctx)
 	}
 	return fn, prepared, err
+}
+
+// callPreparationError reports a failed argument with its own message and
+// position. Errors about the call itself belong to the call site.
+func (e *Evaluator) callPreparationError(node ast.Node, err error) Value {
+	var argument *argumentValueError
+	if errors.As(err, &argument) {
+		return argument.value
+	}
+	return e.newError(node, "%s", err)
 }
 
 func (e *Evaluator) boundRoutine(binding ast.OverloadBinding, candidates []*ast.FunctionDecl, ctx *ExecutionContext) *ast.FunctionDecl {

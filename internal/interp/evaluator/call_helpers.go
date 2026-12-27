@@ -1,6 +1,8 @@
 package evaluator
 
 import (
+	"slices"
+
 	"github.com/cwbudde/go-dws/internal/builtins"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
@@ -202,7 +204,7 @@ func (e *Evaluator) executeQualifiedFunctionCall(unitName string, member *ast.Id
 
 	fn, args, err := e.prepareRoutineCall(unitName+"."+member.Value, overloads, argsExpr, node, ctx)
 	if err != nil {
-		return e.newError(node, "%s", err.Error())
+		return e.callPreparationError(node, err)
 	}
 	return e.ExecuteUserFunctionDirect(fn, args, ctx)
 }
@@ -303,10 +305,8 @@ func (e *Evaluator) executeInheritedCallDirect(self Value, methodName string, ar
 // class was known; when false, callers fall back to legacy dynamic-parent
 // resolution.
 func (e *Evaluator) inheritedBaseClass(ctx *ExecutionContext) (runtime.IClassInfo, bool) {
-	if name := currentMethodClassName(ctx); name != "" {
-		if defining := e.typeSystem.LookupClass(name); defining != nil {
-			return defining.GetParent(), true
-		}
+	if defining := e.declaringClassOfCurrentMethod(ctx); defining != nil {
+		return defining.GetParent(), true
 	}
 	return nil, false
 }
@@ -428,7 +428,7 @@ func (e *Evaluator) visibleFunctions(unit string, name *ast.Identifier) []*ast.F
 				}
 				return extensions
 			}
-			return []*ast.FunctionDecl{body}
+			return []*ast.FunctionDecl{e.typeSystem.UnitImplementation(body)}
 		}
 	}
 	if unit != "" {
@@ -438,4 +438,58 @@ func (e *Evaluator) visibleFunctions(unit string, name *ast.Identifier) []*ast.F
 		return candidates
 	}
 	return e.FunctionRegistry().Lookup(name.Value)
+}
+
+func (e *Evaluator) unqualifiedFunctions(name *ast.Identifier, ctx *ExecutionContext) []*ast.FunctionDecl {
+	candidates := e.visibleFunctions("", name)
+	if len(candidates) < 2 {
+		return candidates
+	}
+	// A main-program routine hides imported names unless it explicitly
+	// extends the overload set. Unit bodies have their own source-order
+	// lookup rules, including imports visible before a later declaration.
+	if owner, _ := e.typeSystem.NodeUnit(name); owner != "" {
+		// In an implementation, the complete interface is already in scope.
+		// A later private declaration must not participate in this shortcut.
+		if fn := e.ordinaryUnitRoutine(name.Value, []string{owner}); fn != nil {
+			return []*ast.FunctionDecl{fn}
+		}
+		return candidates
+	}
+	imported := func(fn *ast.FunctionDecl) bool {
+		from, _ := e.typeSystem.NodeUnit(fn)
+		return from != ""
+	}
+	for _, fn := range candidates {
+		if !imported(fn) {
+			if fn.IsOverload {
+				return candidates
+			}
+			return slices.DeleteFunc(candidates, imported)
+		}
+	}
+	if fn := e.ordinaryUnitRoutine(name.Value, ctx.ProgramImports()); fn != nil {
+		return []*ast.FunctionDecl{fn}
+	}
+	return candidates
+}
+
+// In unchecked programs the registry is in initialization order. Reconstruct
+// lexical precedence from the owning unit or direct imports. Overloads use the
+// runtime argument resolver.
+func (e *Evaluator) ordinaryUnitRoutine(name string, owners []string) *ast.FunctionDecl {
+	registry := e.UnitRegistry()
+	if registry == nil || e.SemanticInfo() != nil {
+		return nil
+	}
+	for _, owner := range slices.Backward(owners) {
+		unit, ok := registry.GetUnit(owner)
+		if !ok {
+			continue
+		}
+		if fn, exported := unit.PublicRoutine(name); exported {
+			return fn
+		}
+	}
+	return nil
 }

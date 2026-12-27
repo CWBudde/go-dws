@@ -152,3 +152,18 @@ func TestRun_NoNode(t *testing.T) {
 		t.Fatalf("missing Node: %v", err)
 	}
 }
+
+func TestRun_FixtureTimeZone(t *testing.T) {
+	t.Setenv("TZ", "UTC")
+	p := script(t, `
+const offsets = [0, 6].map(month => new Date(Date.UTC(2019, month, 1)).getTimezoneOffset());
+process.stdout.write(offsets.join(","));
+`)
+	res, err := p.Run(t.Context(), t.TempDir())
+	if err != nil || res.Failure != nil || res.Output != "-60,-120" {
+		t.Fatalf("fixture winter/summer offsets: got %+v, %v", res, err)
+	}
+	if os.Getenv("TZ") != "UTC" {
+		t.Fatal("runner changed the parent environment")
+	}
+}

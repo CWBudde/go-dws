@@ -92,6 +92,7 @@ func (e *Evaluator) recordMetaIndexReceiverType(expr ast.Expression, ctx *Execut
 
 func (e *Evaluator) recordMetaPropertyRead(record *runtime.RecordTypeValue, prop *types.RecordPropertyInfo, indices []Value, node ast.Node, ctx *ExecutionContext) Value {
 	if expr, ok := prop.ReadExpr.(ast.Expression); ok && prop.ReadKind == types.PropAccessExpression {
+		defer enterDeclarationEnv(recordDeclarationEnv(record.Metadata), ctx)()
 		return e.evalRecordMetaPropertyExpression(record, expr, nil, nil, ctx)
 	}
 	if record.HasStaticMethod(prop.ReadField) {
@@ -105,6 +106,7 @@ func (e *Evaluator) recordMetaPropertyRead(record *runtime.RecordTypeValue, prop
 
 func (e *Evaluator) recordMetaPropertyWrite(record *runtime.RecordTypeValue, prop *types.RecordPropertyInfo, indices []Value, value Value, node ast.Node, ctx *ExecutionContext) Value {
 	if stmt, ok := prop.WriteExpr.(ast.Statement); ok && prop.WriteKind == types.PropAccessExpression {
+		defer enterDeclarationEnv(recordDeclarationEnv(record.Metadata), ctx)()
 		return e.evalRecordMetaPropertyExpression(record, nil, stmt, value, ctx)
 	}
 	if record.HasStaticMethod(prop.WriteField) {

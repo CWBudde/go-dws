@@ -1,10 +1,12 @@
 package evaluator
 
 import (
+	"math"
 	"testing"
 
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
+	"github.com/cwbudde/go-dws/pkg/token"
 )
 
 func TestConcatArrayResultType(t *testing.T) {
@@ -42,34 +44,6 @@ func TestConcatArrayResultType(t *testing.T) {
 	}
 }
 
-func TestStringToBoolCast(t *testing.T) {
-	tests := []struct {
-		in   string
-		want bool
-	}{
-		{"true", true},
-		{"True", true},
-		{"T", true},
-		{"yes", true},
-		{"y", true},
-		{"1", true},
-		{"-3.5", true},
-		{"0", false},
-		{"0.0", false},
-		{"false", false},
-		{"b", false},
-		{"", false},
-		{"  true  ", true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.in, func(t *testing.T) {
-			if got := stringToBoolCast(tt.in); got != tt.want {
-				t.Errorf("stringToBoolCast(%q) = %v, want %v", tt.in, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestArrayElementPhysicalIndex(t *testing.T) {
 	dyn := &runtime.ArrayValue{
 		ArrayType: types.NewDynamicArrayType(types.INTEGER),
@@ -86,6 +60,12 @@ func TestArrayElementPhysicalIndex(t *testing.T) {
 		},
 	}
 
+	// A logical range wider than the backing slice must never produce a
+	// negative physical index when the subtraction overflows a host int.
+	wide := &runtime.ArrayValue{
+		ArrayType: types.NewStaticArrayType(types.INTEGER, math.MinInt, math.MaxInt),
+		Elements:  dyn.Elements,
+	}
 	tests := []struct {
 		arr      *runtime.ArrayValue
 		wantErr  string
@@ -93,6 +73,8 @@ func TestArrayElementPhysicalIndex(t *testing.T) {
 		index    int
 		wantPhys int
 	}{
+		{wide, "", "minimum index", math.MinInt, 0},
+		{wide, "Upper bound exceeded! Index 0", "overflowing offset", 0, 0},
 		{dyn, "", "dynamic in range", 1, 1},
 		{dyn, "Lower bound exceeded! Index -1", "dynamic below", -1, 0},
 		{dyn, "Upper bound exceeded! Index 2", "dynamic above", 2, 0},
@@ -124,6 +106,15 @@ func TestArrayElementPhysicalIndex(t *testing.T) {
 				t.Errorf("error = %q, want %q", err.Error(), tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestVariantIndexNonFinite(t *testing.T) {
+	e := &Evaluator{}
+	for _, v := range []float64{math.NaN(), math.Inf(1), math.Inf(-1), 1 << 63, math.Nextafter(-1<<63, math.Inf(-1))} {
+		if index, ok := e.ExtractIndexWithVariantCast(&runtime.FloatValue{Value: v}, token.Position{}, nil); ok {
+			t.Errorf("%g converted to %d", v, index)
+		}
 	}
 }
 

@@ -18,12 +18,9 @@ import (
 // UnitRegistry manages loaded units and handles unit dependencies.
 // It caches compiled units to avoid reloading and detects circular dependencies.
 type UnitRegistry struct {
-	dwscriptCompatibility bool
+	includeResolver lexer.IncludeResolver
 	// units maps unit names to loaded Unit instances (case-insensitive)
 	units *ident.Map[*Unit]
-
-	// registrationOrder retains uses traversal order for initialization ties.
-	registrationOrder []string
 
 	// loading tracks units currently being loaded to detect circular dependencies
 	loading map[string]bool
@@ -31,14 +28,28 @@ type UnitRegistry struct {
 	// cache stores parsed units to speed up repeated loads
 	cache *UnitCache
 
+	// sourceFile is excluded from unit lookup; a driver can share a unit's stem.
+	sourceFile string
+	extensions []string
+
+	// registrationOrder retains uses traversal order for initialization ties.
+	registrationOrder []string
+
 	// loadingChain tracks the current dependency chain for error reporting
 	loadingChain []string
 
 	// searchPaths are directories to search for unit files
-	searchPaths []string
-	// sourceFile is excluded from unit lookup; a driver can share a unit's stem.
-	sourceFile string
-	defines    []string
+	searchPaths           []string
+	defines               []string
+	dwscriptCompatibility bool
+}
+
+// SetSourceLookup configures the unit file suffixes and include callback before
+// loading. Empty suffixes use .dws then .pas. A nil callback resolves includes
+// relative to each unit's directory.
+func (r *UnitRegistry) SetSourceLookup(extensions []string, resolver lexer.IncludeResolver) {
+	r.extensions = slices.Clone(extensions)
+	r.includeResolver = resolver
 }
 
 // SetSourceFile excludes the top-level source from subsequent unit lookup.
@@ -155,7 +166,7 @@ func (r *UnitRegistry) loadUnit(name string, searchPaths []string, forAnalysis b
 	}
 
 	// Find the unit file
-	filePath, err := findUnitExcluding(name, paths, r.sourceFile)
+	filePath, err := findUnitExcluding(name, paths, r.sourceFile, r.extensions...)
 	if errors.Is(err, errUnitNotFound) && semantic.IsImplicitUnit(name) {
 		// Keep the dependency graph intact for explicit uses. Its builtins
 		// already live in the enclosing compiler and interpreter scopes.
@@ -191,7 +202,11 @@ func (r *UnitRegistry) readUnit(name, filePath string, forAnalysis bool) (*Unit,
 	}
 
 	// Parse the unit file
-	l := lexer.New(string(source), lexer.WithIncludeResolver(lexer.NewFileIncludeResolver(filepath.Dir(filePath))), lexer.WithDefines(r.defines...))
+	resolver := r.includeResolver
+	if resolver == nil {
+		resolver = lexer.NewFileIncludeResolver(filepath.Dir(filePath))
+	}
+	l := lexer.New(string(source), lexer.WithIncludeResolver(resolver), lexer.WithDefines(r.defines...))
 	p := parser.NewParserBuilder(l).WithStrictMode(r.dwscriptCompatibility).Build()
 	program := p.ParseProgram()
 
@@ -479,6 +494,7 @@ func (r *UnitRegistry) ComputeInitializationOrder() ([]string, error) {
 func (r *UnitRegistry) CloneForExecution() *UnitRegistry {
 	clone := NewUnitRegistry(append([]string(nil), r.searchPaths...))
 	clone.SetSourceFile(r.sourceFile)
+	clone.SetSourceLookup(r.extensions, r.includeResolver)
 	clone.SetDefines(r.defines)
 	clone.SetDWScriptCompatibility(r.dwscriptCompatibility)
 	clone.registrationOrder = slices.Clone(r.registrationOrder)

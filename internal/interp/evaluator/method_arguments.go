@@ -209,7 +209,7 @@ func (e *Evaluator) evalInheritedMethodCall(self Value, node *ast.InheritedExpre
 		return e.nilValue(), true
 	}
 	if err != nil {
-		return e.newError(node, "%s", err.Error()), true
+		return e.callPreparationError(node, err), true
 	}
 	// Resolve metadata against the parent. Looking up the declaration on
 	// Self by name and parameter types would select the override again.

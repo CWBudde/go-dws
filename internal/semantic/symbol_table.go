@@ -15,6 +15,9 @@ import (
 type Symbol struct {
 	// unitBody is the implementation selected for a unit routine.
 	unitBody *ast.FunctionDecl
+	// externalProperty retains a bodyless property getter across unit imports.
+	// It is not a script implementation or an ordinary host function binding.
+	externalProperty *ast.FunctionDecl
 	// forwardDefaultSignature captures scalar default expressions in the original
 	// declaration scope. It is immutable after successful forward registration.
 	forwardDefaultSignature *types.FunctionType
@@ -727,6 +730,7 @@ func (st *SymbolTable) addOverloadToSet(name string, existing *Symbol, funcType 
 		firstOverload := &Symbol{
 			forwardDefaultSignature: existing.forwardDefaultSignature,
 			unitBody:                existing.unitBody,
+			externalProperty:        existing.externalProperty,
 			Name:                    existing.Name,
 			Type:                    existing.Type,
 			ReadOnly:                false,

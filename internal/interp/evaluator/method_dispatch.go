@@ -823,7 +823,7 @@ func (e *Evaluator) dispatchSetMethod(obj Value, normalizedMethod, methodName st
 		if len(args) != 1 {
 			return e.newError(node, "Include expects 1 argument, got %d", len(args))
 		}
-		ordinal, err := runtime.GetOrdinalValue(args[0])
+		ordinal, err := runtime.GetOrdinalValue64(args[0])
 		if err != nil {
 			return e.newError(node, "Include requires ordinal value: %s", err.Error())
 		}
@@ -834,7 +834,7 @@ func (e *Evaluator) dispatchSetMethod(obj Value, normalizedMethod, methodName st
 		if len(args) != 1 {
 			return e.newError(node, "Exclude expects 1 argument, got %d", len(args))
 		}
-		ordinal, err := runtime.GetOrdinalValue(args[0])
+		ordinal, err := runtime.GetOrdinalValue64(args[0])
 		if err != nil {
 			return e.newError(node, "Exclude requires ordinal value: %s", err.Error())
 		}
@@ -866,10 +866,10 @@ func (e *Evaluator) dispatchEnumTypeMetaMethod(obj Value, normalizedMethod, meth
 
 	switch normalizedMethod {
 	case "low":
-		return &runtime.IntegerValue{Value: int64(enumMeta.EnumLow())}
+		return &runtime.IntegerValue{Value: enumMeta.EnumLow()}
 
 	case "high":
-		return &runtime.IntegerValue{Value: int64(enumMeta.EnumHigh())}
+		return &runtime.IntegerValue{Value: enumMeta.EnumHigh()}
 
 	case "byname":
 		if len(args) != 1 {
@@ -879,7 +879,7 @@ func (e *Evaluator) dispatchEnumTypeMetaMethod(obj Value, normalizedMethod, meth
 		if !ok {
 			return e.newError(node, "ByName expects string argument, got %s", args[0].Type())
 		}
-		return &runtime.IntegerValue{Value: int64(enumMeta.EnumByName(nameStr.Value))}
+		return &runtime.IntegerValue{Value: enumMeta.EnumByName(nameStr.Value)}
 
 	default:
 		return e.newError(node, "method '%s' not found for enum type", methodName)

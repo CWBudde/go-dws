@@ -1,0 +1,181 @@
+package variantlib
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cwbudde/go-dws/internal/ir"
+	"github.com/cwbudde/go-dws/pkg/token"
+)
+
+const (
+	v = ir.Variant
+	i = ir.Int
+	b = ir.Bool
+	s = ir.String
+	f = ir.Float
+)
+
+func builtin(name string, result ir.Type, params ...ir.Type) *ir.Function {
+	fn := &ir.Function{Name: name, Builtin: true, Return: result}
+	for _, param := range params {
+		fn.AddParam("", param)
+	}
+	return fn
+}
+
+func TestCall_Invalid(t *testing.T) {
+	if _, ok := Call(builtin("vartype", i, v), nil, token.Position{}); ok {
+		t.Error("accepted a missing argument")
+	}
+	for _, fn := range []*ir.Function{
+		builtin("variant.add", v, i, i), builtin("variant.add", v, v), builtin("variant.add", b, v, v),
+		builtin("variant.eq", v, v, v), builtin("variant.neg", v, s), builtin("variant.neg", v, v, v),
+		builtin("variant.index", v, v, b), builtin("variant.jsonparse", v, v), builtin("VarAsType", v, i, b),
+		builtin("VarType", i, v, ir.Invalid), builtin("VarType", i, ir.FirstUser), builtin("VarType", b, v), builtin("VarType", i),
+		builtin("VarIsNull", b, ir.Exception), builtin("variant.add); process.exit()", v, v, i),
+		{Name: "vartype", Return: i, Params: []*ir.Value{{Type: i}}},
+	} {
+		if expr, ok := Call(fn, make([]string, len(fn.Params)), token.Position{}); ok || expr != "" {
+			t.Errorf("accepted %s as %s", fn.Name, expr)
+		}
+	}
+}
+
+func TestCall(t *testing.T) {
+	var body strings.Builder
+	for _, tc := range []struct {
+		fn   *ir.Function
+		want string
+		args []string
+	}{
+		{builtin("VaRiAnT.Add", v, v, i), "9007199254740993n", []string{"9007199254740992n", "1n"}},
+		{builtin("variant.add", v, i, v), "-9223372036854775808n", []string{"9223372036854775807n", "1n"}},
+		{builtin("variant.sub", v, v, v), "1.25", []string{"3n", "1.75"}},
+		{builtin("variant.mul", v, f, v), "7.5", []string{"1.5", "5n"}},
+		{builtin("variant.checkeddiv", v, v, i), "2.5", []string{"5n", "2n"}},
+		{builtin("variant.div", v, i, v), "1.5", []string{"3n", "2n"}},
+		{builtin("variant.intdiv", v, v, v), "-2n", []string{"-7n", "3n"}},
+		{builtin("variant.mod", v, v, i), "-1n", []string{"-7n", "3n"}},
+		{builtin("variant.mod", v, v, f), "1.5", []string{"7n", "2.75"}},
+		{builtin("variant.shl", v, v, i), "0n", []string{"1n", "9223372036854775807n"}},
+		{builtin("variant.shr", v, v, i), "-1n", []string{"-3n", "2n"}},
+		{builtin("variant.neg", v, v), "-9223372036854775808n", []string{"-9223372036854775808n"}},
+		{builtin("variant.add", v, v, s), "'True!'", []string{"true", "'!'"}},
+		{builtin("variant.or", v, b, v), "true", []string{"false", "true"}},
+		{builtin("variant.and", v, v, v), "2n", []string{"7n", "2n"}},
+		{builtin("variant.xor", v, v, v), "true", []string{"true", "false"}},
+		{builtin("variant.not", v, v), "false", []string{"1n"}},
+		{builtin("variant.eq", b, v, s), "true", []string{"9007199254740993n", "'9007199254740993'"}},
+		{builtin("variant.eq", b, v, i), "false", []string{"undefined", "0n"}},
+		{builtin("variant.eq", b, v, v), "true", []string{"undefined", "null"}},
+		{builtin("variant.ne", b, v, v), "true", []string{"1n", "'x'"}},
+		{builtin("variant.lt", b, v, v), "true", []string{"'10'", "'2'"}},
+		{builtin("variant.le", b, v, v), "false", []string{"'x'", "9n"}},
+		{builtin("variant.gt", b, v, v), "true", []string{"'10'", "2n"}},
+		{builtin("variant.ge", b, v, v), "true", []string{"5", "5n"}},
+		{builtin("variant.strict", b, v, v), "false", []string{"'5'", "5n"}},
+		{builtin("variant.strict", b, v, v), "true", []string{"5", "5n"}},
+		{builtin("VarIsArray", b, v), "true", []string{"[]"}},
+		{builtin("VarIsNull", b, v), "true", []string{"null"}},
+		{builtin("VarIsEmpty", b, v), "false", []string{"null"}},
+		{builtin("VarIsClear", b, v), "true", []string{"undefined"}},
+		{builtin("VarIsStr", b, i), "false", []string{"3n"}},
+		{builtin("VarIsNumeric", b, v), "false", []string{"true"}},
+		{builtin("VarType", i, s), "256n", []string{"'a'"}},
+		{builtin("VarType", i, v), "20n", []string{"5n"}},
+		{builtin("VarType", i, f), "5n", []string{"5"}},
+		{builtin("VarType", i, b), "11n", []string{"false"}},
+		{builtin("VarToStr", s, v), "''", []string{"null"}},
+		{builtin("VarToStr", s, v), "'False'", []string{"false"}},
+		{builtin("VarAsType", v, i, i), "'123'", []string{"123n", "256n"}},
+		{builtin("VarAsType", v, f, i), "1n", []string{"1.75", "3n"}},
+		{builtin("VarAsType", v, s, i), "true", []string{"'false'", "11n"}},
+		{builtin("VarToIntDef", i, s, i), "7n", []string{"'12x'", "7n"}},
+		{builtin("VarToFloatDef", f, s, f), "1.25", []string{"'oops'", "1.25"}},
+		{builtin("VarToFloat", f, s), "3.5", []string{"'3,5'"}},
+		{builtin("IntToStr", s, v), "'0'", []string{"false"}},
+		{builtin("FloatToStr", s, v), "'12.35'", []string{"'12.35'"}},
+		{builtin("variant.jsonparse", v, s), "[123]", []string{"'[123]'"}},
+		{builtin("variant.index", v, v, i), "undefined", []string{"[1]", "1n"}},
+		{builtin("variant.index", v, v, s), "false", []string{"{a:false}", "'a'"}},
+		{builtin("variant.index", v, v, s), "undefined", []string{"{}", "'constructor'"}},
+	} {
+		expr, ok := Call(tc.fn, tc.args, token.Position{Line: 2, Column: 7})
+		if !ok {
+			t.Errorf("rejected %s", tc.fn.Name)
+			continue
+		}
+		fmt.Fprintf(&body, "assert.deepEqual(%s, %s, %q);\n", expr, tc.want, expr)
+	}
+	runChecks(t, body.String())
+}
+
+func TestCall_Errors(t *testing.T) {
+	var body strings.Builder
+	for _, tc := range []struct {
+		fn   *ir.Function
+		args []string
+	}{
+		{builtin("variant.shl", v, v, i), []string{"2n", "-1n"}},
+		{builtin("variant.checkeddiv", v, v, i), []string{"7n", "0n"}},
+		{builtin("variant.intdiv", v, v, i), []string{"7n", "0n"}},
+		{builtin("variant.add", v, v, v), []string{"undefined", "2n"}},
+		{builtin("variant.sub", v, v, v), []string{"'bad'", "2n"}},
+		{builtin("VarAsType", v, i, i), []string{"2n", "12345n"}},
+		{builtin("VarToInt", i, s), []string{"'12x'"}},
+		{builtin("variant.jsonparse", v, s), []string{"'{'"}},
+	} {
+		expr, ok := Call(tc.fn, tc.args, token.Position{Line: 2, Column: 7})
+		if !ok {
+			t.Errorf("rejected %s", tc.fn.Name)
+			continue
+		}
+		fmt.Fprintf(&body, "assert.throws(() => %s, e => e instanceof $ScriptError && e.line === 2 && e.column === 7);\n", expr)
+	}
+	runChecks(t, body.String())
+}
+
+func TestJSONKinds(t *testing.T) {
+	runChecks(t, `
+const data = $variantJSON(1, 1, '{"items":[123.5,null,["v"]],"visible":false}');
+const items = $variantIndex(data, "items");
+assert.equal($variantArray(items), true);
+assert.equal($variantNumeric($variantIndex(items, 0n)), true);
+assert.equal($variantNull($variantIndex(items, 1n)), true);
+assert.equal($variantString($variantIndex($variantIndex(items, 2n), 0n)), true);
+assert.equal($variantEmpty($variantIndex(items, 3n)), true);
+assert.equal($variantEmpty($variantIndex(data, "missing")), true);
+assert.equal($variantDefined($variantIndex(data, "visible")), true);
+assert.equal($variantIndex(items, "map"), undefined);
+assert.equal($variantIndex(data, "__proto__"), undefined);
+`)
+}
+
+func runChecks(t *testing.T, body string) {
+	t.Helper()
+	var source strings.Builder
+	source.WriteString("const assert = require('node:assert/strict');\nclass $ScriptError extends Error {constructor(msg,line,column){super(msg); this.line=line; this.column=column;}}\n")
+	for _, file := range []string{"../runtime.js", "../stringlib/runtime.js"} {
+		script, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		source.Write(script)
+		source.WriteByte('\n')
+	}
+	source.WriteString(Runtime())
+	source.WriteString("\n" + body)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "node", "-")
+	cmd.Stdin = strings.NewReader(source.String())
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+}

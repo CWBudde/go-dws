@@ -11,94 +11,263 @@ import (
 	"github.com/cwbudde/go-dws/pkg/token"
 )
 
-// The engine imports all declarations before executing any initialization
-// block. Keep those phases distinct even when a global initializer calls a
-// routine in another unit. The registry orders and deduplicates dependencies.
-func (b *body) loadUnits(registry *units.UnitRegistry) {
+// A unit's interface is available to every implementation, even when two
+// implementations depend on one another. Keep declaration execution in the
+// registry's initialization order and defer all initialization until every
+// declaration has executed.
+type unitPlan struct {
+	scope           *body
+	decl            *ast.UnitDeclaration
+	public, private []ast.Statement
+}
+
+type unitFinalizer struct {
+	fn     *ir.Function
+	parent *ir.Region
+}
+
+func (b *body) loadUnits(registry *units.UnitRegistry) []unitFinalizer {
 	if registry == nil {
-		return
+		return nil
 	}
 	order, err := registry.ComputeInitializationOrder()
 	if err != nil {
 		b.err = fmt.Errorf("lower: unit order: %w", err)
-		return
+		return nil
 	}
-	var initializers []*ir.Function
+	var plans []unitPlan
 	for _, name := range order {
 		unit, _ := registry.GetUnit(name)
+		b.exports[unit.NormalizedName()] = nil
 		if unit.Implicit {
-			b.exports[unit.NormalizedName()] = nil
 			continue
 		}
-		decl := unit.Declaration
 		scope := b.body(b.module.AddFunction("$declare_"+name, ir.Void), nil)
-		scope.unitDeclarations(decl)
-		scope.finish()
+		plans = append(plans, scope.planUnit(unit.Declaration))
 		if b.err != nil {
-			return
-		}
-		b.emit.Call(scope.fn)
-		if decl.InitSection != nil {
-			init := b.body(b.module.AddFunction("$init_"+name, ir.Void), scope)
-			init.statements(decl.InitSection.Statements)
-			init.finish()
-			if b.err != nil {
-				return
-			}
-			initializers = append(initializers, init.fn)
+			return nil
 		}
 	}
-	for _, init := range initializers {
-		b.emit.Call(init)
+	for _, plan := range plans {
+		plan.publish()
+		if b.err != nil {
+			return nil
+		}
 	}
+	for _, plan := range plans {
+		plan.scope.unitSection(plan.private)
+		plan.scope.finish()
+		if b.err != nil {
+			return nil
+		}
+		b.emit.Call(plan.scope.fn)
+	}
+	var finalizers []unitFinalizer
+	for _, plan := range plans {
+		if final := b.initializeUnit(plan); final != nil {
+			finalizers = append(finalizers, b.protectUnit(final))
+		}
+		if b.err != nil {
+			return nil
+		}
+	}
+	return finalizers
 }
 
-func (b *body) unitDeclarations(unit *ast.UnitDeclaration) {
-	if unit.FinalSection != nil {
-		b.unsupported(unit.FinalSection, "unit finalization")
-		return
-	}
-	key := ident.Normalize(unit.Name.Value)
+func (b *body) planUnit(unit *ast.UnitDeclaration) unitPlan {
+	plan := unitPlan{scope: b, decl: unit}
 	for _, section := range []*ast.BlockStatement{unit.InterfaceSection, unit.ImplementationSection} {
 		if section == nil {
 			continue
 		}
-		statements := make([]ast.Statement, 0, len(section.Statements))
-		var routines []*ast.FunctionDecl
-		for _, stmt := range section.Statements {
-			if d, ok := stmt.(*ast.FunctionDecl); ok {
-				// Interface signatures are linked to concrete declarations
-				// by the semantic analyzer. Only a body generates code.
-				if section.Token.Type == token.INTERFACE && d.Body == nil && !d.IsExternal {
-					continue
-				}
-				b.signature(d)
-				routines = append(routines, d)
-				continue
-			}
-			statements = append(statements, stmt)
+		// Sectionless units carry public declarations in a synthetic
+		// implementation block. Only explicit implementations are private.
+		stmts := &plan.public
+		if section.Token.Type == token.IMPLEMENTATION {
+			stmts = &plan.private
 		}
-		b.statements(statements)
-		// Sectionless units carry their public declarations in a synthetic
-		// implementation block. Explicit implementations are private.
-		if section.Token.Type != token.IMPLEMENTATION {
-			b.exports[key] = maps.Clone(b.vars)
-		}
-		// Deferred bodies can refer to storage declared later in this
-		// section. Keep initializer execution in its original order.
-		for _, d := range routines {
-			if b.err != nil {
-				return
-			}
-			b.routine(d)
+		*stmts = appendUnitDeclarations(*stmts, section.Token.Type, section.Statements)
+	}
+	b.setHelperUnit(unit.Name.Value, plan.public)
+	b.prepare(plan.public)
+	b.prepare(plan.private)
+	return plan
+}
+
+// Grouped type sections share the unit scope. Expose every declaration to
+// prepare before matching out-of-line method implementations.
+func appendUnitDeclarations(dst []ast.Statement, section token.TokenType, stmts []ast.Statement) []ast.Statement {
+	for _, stmt := range stmts {
+		if block, ok := stmt.(*ast.BlockStatement); ok && block.Token.Type == token.TYPE {
+			dst = appendUnitDeclarations(dst, section, block.Statements)
+		} else if !unitHeader(section, stmt) {
+			dst = append(dst, stmt)
 		}
 	}
-	if _, ok := b.exports[key]; !ok {
-		b.exports[key] = nil
+	return dst
+}
+
+// Checked calls already carry their resolved implementations. A bodyless
+// interface header has no code, nor does an external class or routine.
+// Only explicitly supported external calls can lower at use sites.
+func unitHeader(section token.TokenType, stmt ast.Statement) bool {
+	switch d := stmt.(type) {
+	case *ast.FunctionDecl:
+		return d.IsExternal || (section == token.INTERFACE && d.Body == nil)
+	case *ast.ClassDecl:
+		return d.IsExternal
+	}
+	return false
+}
+
+func (u unitPlan) publish() {
+	// A public body may read earlier globals through the same unit's
+	// storage binding. Freeze the exports before adding private storage.
+	key := ident.Normalize(u.decl.Name.Value)
+	u.scope.exports[key] = u.scope.vars
+	u.scope.unitSection(u.public)
+	u.scope.exports[key] = maps.Clone(u.scope.vars)
+}
+
+func (b *body) unitDeclarations(unit *ast.UnitDeclaration) {
+	plan := b.planUnit(unit)
+	plan.publish()
+	b.unitSection(plan.private)
+}
+
+// Defer routine bodies until storage declared later in this section exists.
+func (b *body) unitSection(section []ast.Statement) {
+	var declarations, routines []ast.Statement
+	for _, stmt := range section {
+		if _, ok := stmt.(*ast.FunctionDecl); ok {
+			routines = append(routines, stmt)
+		} else {
+			declarations = append(declarations, stmt)
+		}
+	}
+	b.statements(declarations)
+	b.statements(routines)
+}
+
+func (b *body) initializeUnit(plan unitPlan) *ir.Function {
+	scope := plan.scope
+	if init := plan.decl.InitSection; init != nil {
+		scope = b.body(b.module.AddFunction("$init_"+plan.decl.Name.Value, ir.Void), scope)
+		// Top-level initialization variables survive until finalization. They
+		// belong to the unit but are not part of the already published interface.
+		scope.globalScope = true
+		scope.statements(init.Statements)
+		scope.finish()
+		if b.err != nil {
+			return nil
+		}
+		b.emit.Call(scope.fn)
+	}
+	return scope.finalizer(plan.decl)
+}
+
+func (b *body) finalizer(decl *ast.UnitDeclaration) *ir.Function {
+	if decl.FinalSection == nil {
+		return nil
+	}
+	f := b.body(b.module.AddFunction("$final_"+decl.Name.Value, ir.Void), b)
+	f.statements(decl.FinalSection.Statements)
+	f.finish()
+	if b.err != nil {
+		return nil
+	}
+	return f.fn
+}
+
+// Protect the rest of the entry point only once initialization succeeds.
+// Nested handlers finalize in reverse order, including on an exception
+// from a later initializer or finalizer.
+func (b *body) protectUnit(final *ir.Function) unitFinalizer {
+	parent := b.region
+	handler := b.unwindUnit(final)
+	b.region = b.fn.AddRegion(ir.Finally, handler, parent)
+	next := b.fn.AddBlock("unit.initialized")
+	b.emit.Jump(next)
+	b.enter(next)
+	return unitFinalizer{fn: final, parent: parent}
+}
+
+// Retain the first failure if a second finalizer raises while unwinding.
+// The finalizer runs in its own catch region so rethrowing the saved
+// exception after the call still reaches all earlier units.
+func (b *body) unwindUnit(final *ir.Function) *ir.Block {
+	handler := b.fn.AddBlock("unit.unwind")
+	handler.Region = b.region
+	h := ir.NewBuilder(handler)
+	pending := h.Emit(ir.OpException, ir.Exception)
+
+	suppress := b.fn.AddBlock("unit.suppress")
+	suppress.Region = b.region
+	s := ir.NewBuilder(suppress)
+	s.Emit(ir.OpException, ir.Exception)
+
+	call := b.fn.AddBlock("unit.cleanup")
+	call.Region = b.fn.AddRegion(ir.Catch, suppress, b.region)
+	h.Jump(call)
+	c := ir.NewBuilder(call)
+	c.Call(final)
+
+	resume := b.fn.AddBlock("unit.resume")
+	resume.Region = b.region
+	c.Jump(resume)
+	s.Jump(resume)
+	ir.NewBuilder(resume).Throw(pending)
+	return handler
+}
+
+// Route all normal entry exits through one cleanup chain. A unit used as
+// the driver initializes in the entry itself, so finalize it on success
+// before its imported units.
+func (b *body) finalizeUnits(finalizers []unitFinalizer, program *ast.Program) {
+	if b.err != nil {
+		return
+	}
+	for _, stmt := range program.Statements {
+		if unit, ok := stmt.(*ast.UnitDeclaration); ok {
+			if f := b.finalizer(unit); f != nil {
+				finalizers = append(finalizers, unitFinalizer{fn: f, parent: b.region})
+			}
+		}
+	}
+	if b.err != nil || len(finalizers) == 0 {
+		return
+	}
+	var cleanup *ir.Block
+	for _, block := range b.fn.Blocks {
+		if block.Term == nil || block.Term.Kind != ir.Return {
+			continue
+		}
+		if cleanup == nil {
+			cleanup = b.finalizationChain(finalizers)
+		}
+		block.Term = &ir.Term{Kind: ir.Jump, Targets: []*ir.Block{cleanup}}
 	}
 }
 
+func (b *body) finalizationChain(finalizers []unitFinalizer) *ir.Block {
+	var next *ir.Block
+	for _, final := range finalizers {
+		block := b.fn.AddBlock("unit.finalize")
+		block.Region = final.parent
+		emit := ir.NewBuilder(block)
+		emit.Call(final.fn)
+		if next == nil {
+			emit.Return(nil)
+		} else {
+			emit.Jump(next)
+		}
+		next = block
+	}
+	return next
+}
+
 func (b *body) useUnits(clause *ast.UsesClause) {
+	b.importHelpers(clause)
 	for _, ref := range clause.Units {
 		if _, ok := b.exports[ident.Normalize(ref.Value)]; !ok {
 			b.unsupported(ref, "unavailable unit dependency")
@@ -129,6 +298,11 @@ func (b *body) unitStorage(member *ast.MemberAccessExpression) (storage, bool) {
 // Qualified calls must never fall back to a same-named local or builtin.
 func (b *body) unitCall(site, object ast.Expression, member *ast.Identifier, args []ast.Expression) *ir.Value {
 	decl, bound := b.info.UnitRoutine(member)
+	if !bound && b.info.UnitReceiver(object) != "" {
+		if v, ok := b.qualifiedClass(site, member, args); ok {
+			return v
+		}
+	}
 	if b.info.UnitReceiver(object) == "" || !bound || decl == nil {
 		return b.unsupported(site, "")
 	}

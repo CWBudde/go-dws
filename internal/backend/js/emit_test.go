@@ -92,6 +92,30 @@ func TestEmit_Programs(t *testing.T) {
 	}
 }
 
+func TestEmit_BoxedNumericConversions(t *testing.T) {
+	const src = `type T=class end;
+var o:=new T;
+var v:Variant:=o;
+try PrintLn(Integer(v)) except on e:Exception do PrintLn(e.Message) end;
+try PrintLn(Float(v)) except on e:Exception do PrintLn(e.Message) end;
+PrintLn(VarToFloatDef(v,1.5));`
+	const want = "cannot cast OBJECT to Integer [line: 4, column: 13]\n" +
+		"cannot cast OBJECT to Float [line: 5, column: 13]\n1.5\n"
+	execute(t, emit(t, checked(t, src, "")), ".js", want, "")
+}
+
+func TestEmit_InvalidDates(t *testing.T) {
+	const src = `try PrintLn(YearOf(200000000.0)) except on e:Exception do PrintLn(e.Message) end;
+try PrintLn(DateToISO8601(200000000.0)) except on e:Exception do PrintLn(e.Message) end;
+try PrintLn(DateTimeToISO8601(0.0/0.0)) except on e:Exception do PrintLn(e.Message) end;
+try PrintLn(YearOf(0.0/0.0)) except on e:Exception do PrintLn(e.Message) end;
+try PrintLn(DayOfYear(-99974431.0)) except on e:Exception do PrintLn(e.Message) end;`
+	const want = "Invalid date/time [line: 1, column: 13]\nInvalid date/time [line: 2, column: 13]\n" +
+		"Invalid date/time [line: 3, column: 13]\nInvalid date/time [line: 4, column: 13]\n" +
+		"Invalid date/time [line: 5, column: 13]\n"
+	execute(t, emit(t, checked(t, src, "")), ".js", want, "")
+}
+
 func TestEmit_Names(t *testing.T) {
 	src := `function switch(process: Integer): Integer;
  begin Result:=process+1 end;
@@ -131,11 +155,11 @@ func TestEmit_RejectsInvalidOrUnsupported(t *testing.T) {
 			t.Errorf("invalid input: %q, %v", out, err)
 		}
 	}
-	for _, gap := range []string{"unused intrinsic", "aggregate"} {
+	for _, gap := range []string{"unused intrinsic", "invalid object builtin"} {
 		m := new(ir.Module)
 		ir.NewBuilder(m.AddFunction("entry", ir.Void).AddBlock("start")).Return(nil)
-		if gap == "aggregate" {
-			m.AddType(ir.TypeDef{Kind: ir.RecordType})
+		if gap == "invalid object builtin" {
+			intrinsic(m, "object.classname", ir.String, ir.String)
 		} else {
 			m.AddFunction("unknown", ir.Void).Builtin = true
 		}
@@ -143,4 +167,25 @@ func TestEmit_RejectsInvalidOrUnsupported(t *testing.T) {
 			t.Errorf("%s: %q, %v", gap, out, err)
 		}
 	}
+}
+
+func TestEmit_RecursionLimit(t *testing.T) {
+	const src = `var level:=0;
+ procedure Recur; begin Inc(level); Recur end;
+ procedure EarlyReturn; begin Exit end;
+ for var i:=1 to 1030 do EarlyReturn;
+ for var j:=1 to 2 do begin
+   level:=0;
+   try
+     Recur;
+   except
+     on e: Exception do begin
+       PrintLn(e.ClassName);
+       PrintLn(e.Message);
+       PrintLn(level);
+     end;
+   end;
+ end;`
+	const want = "EScriptStackOverflow\nMaximal recursion exceeded (1024)\n1024\n"
+	execute(t, emit(t, checked(t, src, "")), ".js", want+want, "")
 }

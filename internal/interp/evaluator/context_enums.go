@@ -33,7 +33,7 @@ const (
 // This implements the builtins.Context interface.
 func (e *Evaluator) GetEnumOrdinal(value Value) (int64, bool) {
 	if enumVal, ok := value.(*runtime.EnumValue); ok {
-		return int64(enumVal.OrdinalValue), true
+		return enumVal.OrdinalValue, true
 	}
 	return 0, false
 }

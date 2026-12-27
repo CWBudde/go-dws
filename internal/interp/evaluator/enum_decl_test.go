@@ -59,8 +59,8 @@ func TestVisitEnumDecl_ValueExpr(t *testing.T) {
 	if !ok {
 		t.Fatalf("eAlpha is not EnumValue, got %T", alphaVal)
 	}
-	if alphaEnum.OrdinalValue != int('A') {
-		t.Fatalf("eAlpha ordinal = %d, want %d", alphaEnum.OrdinalValue, int('A'))
+	if alphaEnum.OrdinalValue != int64('A') {
+		t.Fatalf("eAlpha ordinal = %d, want %d", alphaEnum.OrdinalValue, int64('A'))
 	}
 
 	betaVal, ok := env.Get("eBeta")
@@ -71,8 +71,8 @@ func TestVisitEnumDecl_ValueExpr(t *testing.T) {
 	if !ok {
 		t.Fatalf("eBeta is not EnumValue, got %T", betaVal)
 	}
-	if betaEnum.OrdinalValue != int('A')+1 {
-		t.Fatalf("eBeta ordinal = %d, want %d", betaEnum.OrdinalValue, int('A')+1)
+	if betaEnum.OrdinalValue != int64('A')+1 {
+		t.Fatalf("eBeta ordinal = %d, want %d", betaEnum.OrdinalValue, int64('A')+1)
 	}
 
 	gammaVal, ok := env.Get("eGamma")

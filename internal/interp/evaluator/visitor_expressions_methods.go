@@ -120,7 +120,7 @@ func (e *Evaluator) VisitMethodCallExpression(node *ast.MethodCallExpression, ct
 			return e.nilValue()
 		}
 		if err != nil {
-			return e.newError(node, "%s", err.Error())
+			return e.callPreparationError(node, err)
 		}
 		if record, ok := obj.(RecordInstanceValue); ok {
 			return e.callRecordMethod(record, selected, args, node, ctx)
