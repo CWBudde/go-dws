@@ -4,14 +4,8 @@ package js
 import (
 	"errors"
 	"fmt"
-	"math"
 	"strings"
 
-	"github.com/cwbudde/go-dws/internal/backend"
-	"github.com/cwbudde/go-dws/internal/backend/js/datelib"
-	"github.com/cwbudde/go-dws/internal/backend/js/mathlib"
-	"github.com/cwbudde/go-dws/internal/backend/js/stringlib"
-	"github.com/cwbudde/go-dws/internal/backend/js/variantlib"
 	"github.com/cwbudde/go-dws/internal/ir"
 	"github.com/cwbudde/go-dws/internal/structure"
 	"github.com/cwbudde/go-dws/pkg/token"
@@ -28,16 +22,8 @@ func Emit(m *ir.Module) ([]byte, error) {
 	if len(tree.Functions) == 0 || tree.Functions[0].Source.Builtin || tree.Functions[0].Source.Abstract || tree.Functions[0].Source.Return != ir.Void || len(tree.Functions[0].Source.Params) != 0 {
 		return nil, errors.New("JavaScript requires a parameterless procedure as entry")
 	}
-	for _, d := range m.Types {
-		// A static array must fit a JS Array even during global initialization.
-		if d.Kind == ir.ArrayType && d.Len > math.MaxUint32 {
-			return nil, fmt.Errorf("%w: static array length %d", backend.ErrUnsupported, d.Len)
-		}
-		switch d.Kind {
-		case ir.AddressType, ir.RecordType, ir.ArrayType, ir.MapType, ir.SetType, ir.EnumType, ir.ClassType, ir.InterfaceType, ir.FunctionType, ir.ClassRefType:
-		default:
-			return nil, fmt.Errorf("%w: unsupported type %q", backend.ErrUnsupported, d.Name)
-		}
+	if err = checkLayouts(m); err != nil {
+		return nil, err
 	}
 	e := emitter{module: m, globals: make(map[*ir.Global]string), routines: make(map[*ir.Function]string)}
 	if err = e.script(tree); err != nil {
@@ -69,22 +55,7 @@ func (e *emitter) script(tree *structure.Module) error {
 	e.line("(() => {")
 	e.depth++
 	e.line("\"use strict\";")
-	e.line("class $ScriptError extends Error {")
-	e.line("  constructor(message, line = 0, column = 0, className) {")
-	e.line("    super(message);")
-	e.line("    this.line = line;")
-	e.line("    this.column = column;")
-	e.line("    this.className = className;")
-	e.line("    this.trace = $trace(line, column);")
-	e.line("  }")
-	e.line("}")
-	e.line("function $write(s) { process.stdout.write(s); }")
-	for _, source := range []string{runtimeJS, collectionsJS, objectJS, mathlib.Runtime(), stringlib.Runtime(), datelib.Runtime(), variantlib.Runtime()} {
-		for line := range strings.Lines(source) {
-			e.line(strings.TrimSuffix(line, "\n"))
-		}
-	}
-	e.layouts()
+	e.prelude()
 	e.line("")
 	names := make(nameSet)
 	for _, g := range tree.Source.Globals {
@@ -108,10 +79,7 @@ func (e *emitter) script(tree *structure.Module) error {
 	e.line("try {")
 	e.line("  $program();")
 	e.line("} catch (e) {")
-	e.line("  if (!(e instanceof $ScriptError)) throw e;")
-	e.line("  const error = { message: e.routine ? $message(e) : e.message, line: e.line, column: e.column };")
-	e.line("  process.stderr.write(JSON.stringify(error) + \"\\n\");")
-	e.line("  process.exitCode = 1;")
+	e.failure()
 	e.line("}")
 	e.depth--
 	e.line("})();")
@@ -245,6 +213,10 @@ func (e *emitter) callExpression(in *ir.Instr, args []string) (string, error) {
 	if in.Op != ir.OpClosure {
 		e.line(fmt.Sprintf("$position(%d, %d);", in.Pos.Line, in.Pos.Column))
 	}
+	return e.hostCall(in, args)
+}
+
+func (e *emitter) hostCall(in *ir.Instr, args []string) (string, error) {
 	switch in.Op {
 	case ir.OpClosure:
 		fn := e.routines[in.Callee]

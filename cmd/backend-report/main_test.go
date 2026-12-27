@@ -62,8 +62,11 @@ func TestBackendReport(t *testing.T) {
 		t.Errorf("missing regression name: %s", got)
 	}
 
+	checkWasmReport(t, suite, write, invoke)
+
 	// JS selects the .jstxt override for a and falls back to .txt for c,
 	// including partial output from the failing script.
+	write(filepath.Join(suite, "a.txt"), "wrong")
 	write(filepath.Join(suite, "a.jstxt"), "42\n")
 	write(filepath.Join(suite, "c.txt"), "Errors >>>>\nRuntime Error: Division by zero\nResult >>>>\n3\n")
 	write(filepath.Join(suite, "c.pas"), "PrintLn(3); var zero:=0; Print(1 div zero);")
@@ -71,5 +74,23 @@ func TestBackendReport(t *testing.T) {
 	if !strings.Contains(js, "js/Sample") || !strings.Contains(js, "Passing executions 2") ||
 		!strings.Contains(js, "b.pas [lower]") {
 		t.Fatalf("JS report: %s", js)
+	}
+}
+
+func checkWasmReport(t *testing.T, suite string, write func(string, string), invoke func(int, ...string) string) {
+	t.Helper()
+	// Wasm uses native .txt expectations, including the fault location and
+	// output produced before the runtime error. Ignore JS-specific overrides.
+	write(filepath.Join(suite, "a.txt"), "42\n")
+	write(filepath.Join(suite, "a.jstxt"), "wrong")
+	wasm := invoke(0, "--category", "Sample", "--target", "wasm", "--list-fails")
+	if !strings.Contains(wasm, "wasm/Sample") || !strings.Contains(wasm, "Passing executions 2") ||
+		!strings.Contains(wasm, "b.pas [lower]") {
+		t.Fatalf("wasm report: %s", wasm)
+	}
+	for _, flag := range []string{"--corpus", "--check"} {
+		if got := invoke(2, "--target", "wasm", flag); !strings.Contains(got, "Usage of backend-report") {
+			t.Errorf("expected usage for unsupported wasm flag %s: %s", flag, got)
+		}
 	}
 }

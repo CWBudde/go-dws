@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/backend/js"
+	"github.com/cwbudde/go-dws/internal/backend/wasm"
 	"github.com/cwbudde/go-dws/internal/bytecode"
 	"github.com/cwbudde/go-dws/internal/encoding"
 	"github.com/cwbudde/go-dws/internal/frontend"
@@ -25,7 +26,7 @@ var (
 
 var compileCmd = &cobra.Command{
 	Use:   "compile [file]",
-	Short: "Compile a DWScript file to experimental bytecode, SSA IR or JavaScript",
+	Short: "Compile a DWScript file to experimental bytecode, SSA IR, JavaScript or WebAssembly",
 	Long: `Compile a DWScript program without running it.
 
 The default bytecode target writes a .dwc file. The bytecode compiler and
@@ -34,7 +35,9 @@ subset of DWScript and no execution speedup is verified.
 
 The ir target writes a verified SSA graph as readable text (.ir) for
 inspection. The js target writes standalone JavaScript (.js) for Node.js.
-Both require type checking and support a subset of DWScript.
+The wasm target embeds a WebAssembly module and its JavaScript host in
+a single script (.wasm.js) for Node.js 22 or later. These three targets
+require type checking and support a subset of DWScript.
 
 Examples:
   # Compile a script to bytecode
@@ -49,6 +52,10 @@ Examples:
   # Compile a script to JavaScript for Node.js
   dwscript compile --target js script.dws
 
+  # Compile to WebAssembly and run the generated host script
+  dwscript compile --target wasm script.dws
+  node script.wasm.js
+
   # Compile and show disassembled bytecode
   dwscript compile script.dws --disassemble
 
@@ -61,8 +68,8 @@ Examples:
 func init() {
 	rootCmd.AddCommand(compileCmd)
 
-	compileCmd.Flags().StringVar(&compileTarget, "target", "bytecode", "output format (bytecode, ir or js)")
-	compileCmd.Flags().StringVarP(&outputFile, "output", "o", "", "output file (default: replace input extension with .dwc, .ir or .js)")
+	compileCmd.Flags().StringVar(&compileTarget, "target", "bytecode", "output format (bytecode, ir, js or wasm)")
+	compileCmd.Flags().StringVarP(&outputFile, "output", "o", "", "output file (default: replace input extension with .dwc, .ir, .js or .wasm.js)")
 	compileCmd.Flags().BoolVar(&skipTypeCheck, "skip-type-check", false, "skip semantic type checking (bytecode only)")
 	compileCmd.Flags().BoolVar(&disassemble, "disassemble", false, "show disassembled bytecode after compilation (bytecode only)")
 	compileCmd.Flags().BoolVarP(&compileVerbose, "verbose", "v", false, "verbose output")
@@ -75,23 +82,26 @@ type compileFormat struct {
 }
 
 func selectCompileFormat() (compileFormat, error) {
+	var format compileFormat
 	switch compileTarget {
 	case "bytecode":
 		return compileFormat{emit: emitBytecode, label: "Bytecode", extension: ".dwc"}, nil
-	case "ir", "js":
-		if skipTypeCheck {
-			return compileFormat{}, fmt.Errorf("--skip-type-check requires --target bytecode")
-		}
-		if disassemble {
-			return compileFormat{}, fmt.Errorf("--disassemble requires --target bytecode")
-		}
-		if compileTarget == "js" {
-			return compileFormat{emit: emitJS, label: "JavaScript", extension: ".js"}, nil
-		}
-		return compileFormat{emit: emitIR, label: "IR", extension: ".ir"}, nil
+	case "ir":
+		format = compileFormat{emit: fromIR(dumpIR), label: "IR", extension: ".ir"}
+	case "js":
+		format = compileFormat{emit: fromIR(js.Emit), label: "JavaScript", extension: ".js"}
+	case "wasm":
+		format = compileFormat{emit: fromIR(wasm.Emit), label: "WebAssembly", extension: ".wasm.js"}
 	default:
-		return compileFormat{}, fmt.Errorf("unknown compile target %q (expected bytecode, ir or js)", compileTarget)
+		return compileFormat{}, fmt.Errorf("unknown compile target %q (expected bytecode, ir, js or wasm)", compileTarget)
 	}
+	if skipTypeCheck {
+		return compileFormat{}, fmt.Errorf("--skip-type-check requires --target bytecode")
+	}
+	if disassemble {
+		return compileFormat{}, fmt.Errorf("--disassemble requires --target bytecode")
+	}
+	return format, nil
 }
 
 func compileScript(cmd *cobra.Command, args []string) error {
@@ -171,23 +181,21 @@ func (format compileFormat) compile(input, filename string) ([]byte, error) {
 	return format.emit(result, opts)
 }
 
-func emitJS(result *frontend.Result, opts frontend.Options) ([]byte, error) {
-	module, err := lower.Lower(result)
-	if err != nil {
-		return nil, fmt.Errorf("%s:%w", opts.Filename, err)
+func fromIR(emit func(*ir.Module) ([]byte, error)) func(*frontend.Result, frontend.Options) ([]byte, error) {
+	return func(result *frontend.Result, opts frontend.Options) ([]byte, error) {
+		module, err := lower.Lower(result)
+		if err != nil {
+			return nil, fmt.Errorf("%s:%w", opts.Filename, err)
+		}
+		data, err := emit(module)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", opts.Filename, err)
+		}
+		return data, nil
 	}
-	data, err := js.Emit(module)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", opts.Filename, err)
-	}
-	return data, nil
 }
 
-func emitIR(result *frontend.Result, opts frontend.Options) ([]byte, error) {
-	module, err := lower.Lower(result)
-	if err != nil {
-		return nil, fmt.Errorf("%s:%w", opts.Filename, err)
-	}
+func dumpIR(module *ir.Module) ([]byte, error) {
 	return []byte(ir.Dump(module)), nil
 }
 

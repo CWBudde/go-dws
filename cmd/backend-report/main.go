@@ -18,11 +18,12 @@ import (
 	"github.com/cwbudde/go-dws/internal/fixtureconfig"
 	"github.com/cwbudde/go-dws/internal/testutil/irexec"
 	"github.com/cwbudde/go-dws/internal/testutil/jsexec"
+	"github.com/cwbudde/go-dws/internal/testutil/wasmexec"
 )
 
 // Registration also enables the shared operation controls in main_test.go.
 func targets() []backend.Target {
-	return []backend.Target{irexec.Target(), jsexec.Target()}
+	return []backend.Target{irexec.Target(), jsexec.Target(), wasmexec.Target()}
 }
 
 // Same order and folder set as UJSCodeGenTests.SetUp. Other backends
@@ -39,10 +40,10 @@ func main() { os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stder
 func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 	flags := flag.NewFlagSet("backend-report", flag.ContinueOnError)
 	flags.SetOutput(diagnostics)
-	name := flags.String("target", "ir", "backend to execute (ir or js)")
+	name := flags.String("target", "ir", "backend to execute (ir, js or wasm)")
 	suite := flags.String("category", "SimpleScripts", "execution suite directory name")
-	corpus := flags.Bool("corpus", false, "score all upstream code generation folders in order")
-	check := flags.Bool("check", false, "require the recorded per-target passes and scored population")
+	corpus := flags.Bool("corpus", false, "score all upstream code generation folders in order (ir or js)")
+	check := flags.Bool("check", false, "require the recorded per-target passes and scored population (ir or js)")
 	snapshot := flags.Bool("print-floor", false, "print candidate floor JSON instead of the report")
 	list := flags.Bool("list-fails", false, "include the stage and reason for each failure")
 	timeout := flags.Duration("timeout", 20*time.Second, "per-fixture backend compilation and execution deadline")
@@ -52,7 +53,7 @@ func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 		}
 		return 2
 	}
-	suites := selectedCategories(flags, *suite, *corpus)
+	suites := selectedCategories(flags, *name, *suite, *corpus, *check)
 	if flags.NArg() != 0 || len(suites) == 0 || *snapshot && (*check || *list || *corpus) {
 		flags.Usage()
 		return 2
@@ -77,7 +78,10 @@ func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 	return fail(diagnostics, 2, fmt.Errorf("unknown backend %q", *name))
 }
 
-func selectedCategories(flags *flag.FlagSet, suite string, corpus bool) []string {
+func selectedCategories(flags *flag.FlagSet, target, suite string, corpus, check bool) []string {
+	if target == "wasm" && (corpus || check) {
+		return nil
+	}
 	if !corpus {
 		return []string{suite}
 	}

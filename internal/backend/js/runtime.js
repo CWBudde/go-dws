@@ -375,10 +375,12 @@ function $message(error) {
 
 // Print uses JavaScript's shortest round-tripping decimal representation.
 // Explicit conversions still use the DWScript spellings implemented by $text.
+// The WebAssembly host replaces this binding to print native spellings.
+let $printNumber = String;
 function $printText(x) {
   if (x === null) return "Null";
   if (typeof x === "object") return x[$storage] ? String(x) : JSON.stringify(x);
-  if (typeof x === "number") return String(x);
+  if (typeof x === "number") return $printNumber(x);
   return $text(x);
 }
 
