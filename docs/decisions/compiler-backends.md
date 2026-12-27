@@ -2,7 +2,7 @@
 
 **Status:** Adopted. [`internal/ir`](../../internal/ir/) implements the SSA graph,
 builder, verifier and text dump. [`internal/lower`](../../internal/lower/)
-lowers the first subset of checked programs. The
+lowers checked programs into typed SSA. The
 [fixture runner](../../cmd/backend-report/) can execute scalar SSA.
 [`internal/structure`](../../internal/structure/) recovers structured control flow.
 The [JavaScript emitter](../../internal/backend/js/) produces Node.js scripts.
@@ -174,8 +174,10 @@ illustrates the difference between checked and unchecked evaluation.
 Pass a successful checked `*frontend.Result` to `lower.Lower`. A successful
 return contains a verified module. Call `Functions[0]` (`$program`) once
 to initialize global storage and execute the main statements. Direct calls
-carry the callee pointer, materialized arguments and conversions. Methods
-and aggregates still need lowering rules. Arithmetic, conversions and calls
+carry the callee pointer, materialized arguments and conversions. Virtual and interface
+calls refer to checked slots. Closures bind typed leading arguments.
+Escaping captured locals use shared boxes. A reference parameter that
+cannot outlive its stack frame is rejected when it would escape. Arithmetic, conversions and calls
 can carry source positions for runtime diagnostics. Integer `/=` uses
 `OpIntDiv`. Float `/=` uses `OpCheckedDiv` and raises on zero, while
 ordinary `/` uses IEEE division.
@@ -192,13 +194,12 @@ The test shares the interpreter's fixture options and skips compile-only
 suites and unscored inputs. It reports frontend diagnostics separately,
 including expected errors in execution suites. It checks every successful
 module again and protects [previously verified programs](../../internal/lower/testdata/lowered.txt)
-by name. Add newly supported paths there in sorted order. The first
-176 programs cover scalar storage, expressions, short-circuit branches,
-loops, routine calls, overloads, literal defaults, writable arguments and
-typed builtin calls. The largest gaps are non-scalar types, routine forms
-such as forward or external declarations, classes, additional builtins,
-methods and records. Verification checks the IR structure. Execution
-scores require a backend and its runtime.
+by name. Add newly supported paths there in sorted order. The baseline covers
+989 verified programs. They include array and record layouts, maps,
+enums, sets, classes, interfaces, properties, helpers, callbacks and
+exception handlers. The structuring tests check every listed graph,
+including declaration-only methods. Execution scores require a backend
+and its runtime.
 
 Unit declarations have separate globals and routine signatures. The entry
 procedure calls each unit's declaration routine in dependency order, then
@@ -206,8 +207,9 @@ its initialization routine in the same order, then runs the main program.
 Shared dependencies appear once. Checked routine bindings distinguish
 qualified and imported calls from private names. `SemanticInfo.UnitStorage`
 identifies an imported variable's declaring unit even through a namespace
-or a later declaration of the same name. Unit finalization and
-unresolved cyclic imports produce lowering errors.
+or a later declaration of the same name. Interfaces are published before
+compiling routine bodies in implementation cycles. Initialized units
+finalize in reverse order, including on exceptional exits.
 
 ## Structured control flow
 
@@ -259,7 +261,7 @@ go test -count=1 ./internal/backend/js ./internal/testutil/jsexec
 
 `js.Emit` takes the same module as the IR runner. It calls `structure.Build`
 and emits an isolated strict-mode function that works in CommonJS and ES
-modules. Each artifact includes its scalar helpers and needs no imports.
+modules. Each artifact includes its runtime and needs no imports.
 It calls the entry procedure once. The emitter checks builtin signatures
 even in uncalled functions. An unsupported operation fails compilation.
 
@@ -271,11 +273,18 @@ with signed 64-bit wrapping, Float uses Number and strings use UTF-16.
 This intentionally preserves full-width integers even where upstream JS
 expectations reflect 32-bit bitwise operators.
 
-The emitter handles structured exception regions, explicit cleanup and
-irreducible control flow. They are tested with hand-built graphs while
-source-level exception lowering remains open. Other gaps include classes,
-arrays and many library calls. The generated script uses the Node process
-for output. Run only trusted programs. The test runner applies a deadline
+Records and static arrays copy their inline fields. Dynamic arrays,
+maps and class instances use shared storage. Managed locals and
+temporaries have explicit ownership operations and cleanup handlers.
+A new instance stays live through the constructor and a call result
+through later argument evaluation. A method can release the caller's
+reference without prematurely destroying its own receiver.
+
+The emitter handles typed catches, explicit cleanup, rethrows and
+irreducible control flow. It includes math, text, date and Variant
+operations. The Node fixture runner fixes the timezone to Europe/Berlin
+for local date conversions. Direct execution uses the host timezone.
+Generated scripts use the Node process for output. Run only trusted programs. The test runner applies a deadline
 and limits each output stream to 1 MiB. Running the file directly with
 Node has no such limits.
 
@@ -301,8 +310,11 @@ symbol dictionary diagnostics. Setup uses pedantic hints. Execution switches
 to strict hints for Algorithms and the four Functions folders. The main
 filename is the basename. Includes come from SimpleScripts, then BuildScripts.
 Units come from `.pas` files in BuildScripts. These settings apply to the
-fixture runner only. The frontend lacks independent equivalents of
-`coVariablesAsVarOnly` and `coAllowClosures`. In particular, compatibility
+fixture runner only. The profile enables
+`coVariablesAsVarOnly` for declared reference parameters. Passing a field
+or index reports the upstream diagnostic except for records, which have
+inline storage. The frontend lacks a separate `coAllowClosures` option.
+Compatibility
 checking can reject captures that upstream's JS configuration permits.
 Unexpected rejections count as failures.
 
@@ -339,6 +351,63 @@ adding source coordinates. Compiler hints wrap that entire result.
 Of the 835 failures, 5 were frontend diagnostics, 783 were unsupported
 during lowering, 38 lacked backend support and 9 produced different output.
 PLAN 2.3 tracks the 90% target in **each** folder.
+
+### Feature coverage for PLAN 2.3
+
+The [checked filenames](../../testdata/backend/js/) protect 921 executions
+and 17 expected compiler diagnostics. The total is 938/975 (96.2%). A folder
+meets the target when ten times its matching count is at least nine times
+its scored count. Fourteen folders meet that criterion.
+
+| Folder | Scored | Executions matched | Diagnostics matched | Failed | Score |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Algorithms | 53 | 52 | 0 | 1 | 98.1% |
+| ArrayPass | 112 | 110 | 1 | 1 | 99.1% |
+| AssociativePass | 27 | 26 | 1 | 0 | 100% |
+| BuildScripts | 51 | 38 | 13 | 0 | 100% |
+| FunctionsMath | 40 | 37 | 0 | 3 | 92.5% |
+| FunctionsString | 58 | 56 | 0 | 2 | 96.6% |
+| FunctionsTime | 30 | 30 | 0 | 0 | 100% |
+| FunctionsVariant | 10 | 8 | 0 | 2 | 80.0% |
+| HelpersPass | 27 | 27 | 0 | 0 | 100% |
+| InnerClassesPass | 2 | 2 | 0 | 0 | 100% |
+| InterfacesPass | 33 | 28 | 0 | 5 | 84.8% |
+| LambdaPass | 6 | 6 | 0 | 0 | 100% |
+| OverloadsPass | 39 | 37 | 0 | 2 | 94.9% |
+| PropertyExpressionsPass | 19 | 19 | 0 | 0 | 100% |
+| SetOfPass | 25 | 25 | 0 | 0 | 100% |
+| SimpleScripts | 443 | 420 | 2 | 21 | 95.3% |
+
+Two folders need an explicit reconciliation of the upstream expectations.
+All seven differences remain failures in the report.
+
+- **InterfacesPass needs 30 of 33.** All five `interface_lifetime*` programs
+  call `Destroy` on the last release, including during exception unwinding.
+  The interpreter's `.txt` files include that line. The JS overrides omit it.
+  Suppressing destruction would violate the [IR lifetime rule](#ir-scope).
+- **FunctionsVariant needs 9 of 10.** Compare `varisclear.pas` and
+  `varisnumeric.pas` in [FunctionsVariant](../../testdata/fixtures/FunctionsVariant/).
+  Both print the Variant before testing it. The `.txt` fallbacks for
+  `varisclear` and `varisarray` expect `nil`, `TInterfaceSymbol` and `null`
+  for a nil interface, a populated interface and parsed JSON null. The JS
+  expectations for `varisnumeric` and `varisstr2` require `Null`, `[]` and
+  `Null` for the same values. Generated programs consistently use the latter.
+
+The other 30 failures group as follows. Names without a folder are in
+SimpleScripts. Use `--list-fails` for the exact text on both sides.
+
+| Cause | Programs |
+| --- | --- |
+| Random sequence | Algorithms/maze_generation, FunctionsMath/randseed |
+| Alias helper dispatch after an explicit cast | ArrayPass/aliased_array_element |
+| Full-width integer arithmetic and output | FunctionsMath/divmod, FunctionsMath/maxint, compare_ints_table, for_step_overflow, int_hex_constant, low_high, mult_by2 |
+| UTF-16 length and numeric formatting | FunctionsString/chr, FunctionsString/float_precision_neg |
+| Hints and include metadata | OverloadsPass/arrays, OverloadsPass/many_class_methods, const_block, include_expr, inference2 |
+| Checked errors and object lifetime | destroy, div_by_zero_int, ignore_result, mod_by_zero_int, raise_nil, re_raise |
+| Exception support where the JS expectation reports a missing symbol | assigned_funcresult, exceptobj, exceptobj2 |
+| Diagnostic framing or location | for_step_sign, string_bounds2 |
+| Inline host code rejected by the parser | external |
+| Rounding ties in Variant arithmetic | variant_ops |
 
 ## Running backend fixtures
 

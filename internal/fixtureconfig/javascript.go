@@ -27,6 +27,7 @@ func AnalyzeJavaScript(path, source string) *frontend.Result {
 		Filename:              path,
 		MainFileName:          filepath.Base(path),
 		DWScriptCompatibility: true,
+		VariablesAsVarOnly:    true,
 		HintsLevel:            hints,
 		Defines:               []string{"CONDITION", "JS_CODEGEN"},
 		UnitSearchPaths:       []string{build},

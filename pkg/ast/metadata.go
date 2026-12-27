@@ -376,7 +376,8 @@ func (si *SemanticInfo) UnitStorage(id *Identifier) string {
 	return si.unitStorage[id]
 }
 
-// SetUnitRoutine binds a call in unit scope. A nil body selects a builtin.
+// SetUnitRoutine binds a call in unit scope or links a unit interface
+// declaration to its implementation. A nil body selects a builtin.
 func (si *SemanticInfo) SetUnitRoutine(name *Identifier, body *FunctionDecl) {
 	si.mu.Lock()
 	defer si.mu.Unlock()
@@ -391,7 +392,18 @@ func (si *SemanticInfo) UnitRoutine(name *Identifier) (*FunctionDecl, bool) {
 	si.mu.RLock()
 	defer si.mu.RUnlock()
 	body, ok := si.unitRoutines[name]
-	return body, ok
+	return si.unitImplementation(body), ok
+}
+
+// unitImplementation follows a forward selected before a peer unit's
+// implementation was checked. The caller holds si.mu for reading.
+func (si *SemanticInfo) unitImplementation(decl *FunctionDecl) *FunctionDecl {
+	if decl != nil && decl.Body == nil {
+		if body := si.unitRoutines[decl.Name]; body != nil {
+			return body
+		}
+	}
+	return decl
 }
 
 // SetUnitReceiver records a qualified unit name selected by lexical lookup.

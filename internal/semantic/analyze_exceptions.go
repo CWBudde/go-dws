@@ -144,6 +144,8 @@ func (a *Analyzer) analyzeExceptionHandler(handler *ast.ExceptionHandler) {
 				Pos:      handler.ExceptionType.Pos(),
 				Severity: SeverityError,
 			})
+		} else {
+			a.semanticInfo.SetResolvedType(handler.ExceptionType, excType)
 		}
 	} else {
 		// Bare except handler - catches all exceptions

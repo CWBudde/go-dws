@@ -2917,6 +2917,56 @@ stopped at lowering. CI checks the scored count and previously matching
 filenames for each folder under `testdata/backend/js`. The interpreter and
 IR checks retain their own frontend settings and scores.
 
+## 2026-12-25 — JavaScript feature coverage (PLAN 2.3a)
+
+The shared compiler now lowers records, dynamic and static arrays,
+maps, sets, enums, classes, interfaces, properties, helpers, exceptions,
+closures and lazy arguments. Programs use typed IR through structuring
+and standalone Node.js emission. The graph verifier checks dispatch slots,
+aggregate layouts, captures and call signatures. Lowering and structuring
+protect 989 named fixtures, up from 176.
+
+The IR accepts signed 64-bit integer literals. Lowering converts native
+array bounds and enum ordinals at this boundary, including the wide flag
+values from 10.18. `TestLower_Ordinals` exercises a range above 2³² in
+an array with a negative lower bound, a range of enum values and the
+built-in `DateTimeZone.UTC` ordinal.
+
+Regression tests exercise calls during construction, destructor reentry,
+temporary arguments on exceptional exits, record properties through const
+parameters, transitive captures, inherited contracts and typed exception
+handlers across units. The JS fixture profile enforces upstream restrictions
+on passing fields and elements by reference, including its record exception.
+The default frontend still accepts writable fields and elements.
+
+Review regressions in `TestLower_InlineArguments` and
+`TestLower_ArrayReceiverLifetime` protect by-value records and static
+arrays before later arguments can modify their contents. An array method
+now retains its dynamic receiver while evaluating arguments. If a later
+argument clears the source, a copy can still read its elements. Unwinding
+an argument releases the retained receiver before entering the handler.
+The shared pass also keeps the resolved bounds from 1.4 and the interface
+defaults from 2.1 when compiling nonliteral defaults.
+
+`TestLower_OperandLifetime` applies the same rule to the other operands
+that a later one can release. It covers array literals, concatenation,
+array and map indices, `for in`, property accessors and helper receivers.
+Operands without calls or property reads add no cleanup handler. A string
+element assignment now updates the value left by its own operands.
+
+`TestLower_ConditionalTemporaries` compiles temporaries inside a branch.
+An `exit(Make().n)` or a similar `raise` in one arm previously failed
+verification, as did calls in later membership labels, contract messages
+and vector method arguments. Each path now releases its own temporaries.
+
+The [JavaScript report](../decisions/compiler-backends.md#feature-coverage-for-plan-23)
+rose from 140 to 938 matches out of 975. The floors distinguish 921
+executions from 17 expected compiler diagnostics. The two remaining
+thresholds are tracked under 2.3b. The five interface lifetime expectations
+omit observable destructor calls. Two Variant expectations conflict with
+other fixtures printing the same values. No upstream expectations or
+interpreter baselines changed.
+
 ## 2026-12-24 — Expression grouping in formatted code (PLAN 7.8)
 
 [PR #487](https://github.com/CWBudde/go-dws/pull/487) keeps the parsed spelling

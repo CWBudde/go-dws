@@ -57,6 +57,32 @@ procedure P; var Unused: Integer; begin end;`
 	}
 }
 
+func TestAnalyzeJavaScript_VarStorage(t *testing.T) {
+	const records = `type Rec=record x:Integer; end; type Alias=Rec;
+procedure Update(var item:Alias); begin item.x:=1; end;
+var items:array [0..1] of Rec; Update(items[0]);`
+	if result := AnalyzeJavaScript("SimpleScripts/records.pas", records); result.HasFatalDiagnostics() {
+		t.Fatalf("record element is a valid var parameter: %v", result.DiagnosticStrings())
+	}
+	const src = `type R=record n:Integer; end;
+procedure Update(var n:Integer); begin n:=2; end;
+var data:R; var items:array of Integer; var n:=1;
+Update(n);
+Update(data.n);
+Update(items[0]);`
+	path := filepath.Join("SimpleScripts", "byref.pas")
+	native := AnalyzeSource(path, src, false, HintsLevel("SimpleScripts"))
+	if native.HasFatalDiagnostics() {
+		t.Fatalf("ordinary profile: %v", native.DiagnosticStrings())
+	}
+	js := AnalyzeJavaScript(path, src)
+	const msg = "Only a variable can be be passed as Var-parameter"
+	got := strings.Join(js.DiagnosticStrings(), "\n")
+	if !js.HasFatalDiagnostics() || strings.Count(got, msg) != 2 || !strings.Contains(got, "line: 5, column: 8") || !strings.Contains(got, "line: 6, column: 8") {
+		t.Fatalf("JS profile: %q", got)
+	}
+}
+
 func TestAnalyzeJavaScript_SourceLookup(t *testing.T) {
 	root := t.TempDir()
 	for name, source := range map[string]string{
