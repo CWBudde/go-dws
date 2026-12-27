@@ -1322,11 +1322,10 @@ func (e *Evaluator) createZeroValueForResolvedType(resolved types.Type, ctx *Exe
 // For dynamic arrays, it creates an empty array.
 func (e *Evaluator) createArrayZeroValue(arrayType *types.ArrayType, ctx *ExecutionContext) Value {
 	initializer := func(elementType types.Type, index int) runtime.Value {
-		if nestedArrayType, ok := elementType.(*types.ArrayType); ok {
-			return e.createArrayZeroValue(nestedArrayType, ctx)
-		}
+		// An indexed write must find the storage of a container element here.
+		// A zero created by a later read would be thrown away.
 		switch types.GetUnderlyingType(elementType).TypeKind() {
-		case "RECORD", "INTERFACE", "VARIANT":
+		case "ARRAY", "ASSOCIATIVE_ARRAY", "RECORD", "INTERFACE", "VARIANT":
 			return e.getZeroValueForType(elementType, ctx)
 		}
 		// For basic types, return nil - runtime will use zero values

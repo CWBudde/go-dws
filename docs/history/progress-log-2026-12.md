@@ -2623,6 +2623,10 @@ shows the last release. Embedding tests execute each script twice with
 type checking enabled and twice with it disabled. The generic implicit
 operator fixture still takes precedence over default boxing.
 
+Casting an empty Variant with a type name or `as` no longer dereferences a
+missing payload. Fixed array fields and class variables create their nested
+arrays and maps up front, so `h.grid[1, 0] := v` writes the stored element.
+
 ## 2026-12-25 — Exceptional reference cleanup (PLAN 5.14)
 
 A local assigned an interface lost its destructor when the routine

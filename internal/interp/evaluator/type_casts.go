@@ -214,9 +214,7 @@ func (e *Evaluator) castToInteger(val Value) Value {
 
 	// Handle Variant by unwrapping (VariantValue is in interp package, not runtime)
 	if runtime.KindOf(val) == runtime.KindVariant {
-		if varAccessor, ok := val.(VariantAccessor); ok {
-			return e.castToInteger(varAccessor.GetVariantValue())
-		}
+		return e.castToInteger(unwrapVariant(val))
 	}
 
 	return &runtime.ErrorValue{Message: fmt.Sprintf("cannot cast %s to Integer", val.Type())}
@@ -233,9 +231,7 @@ func (e *Evaluator) castToSet(val Value, setType *types.SetType, typeName string
 	intVal, ok := val.(*runtime.IntegerValue)
 	if !ok {
 		if runtime.KindOf(val) == runtime.KindVariant {
-			if varAccessor, ok := val.(VariantAccessor); ok {
-				return e.castToSet(varAccessor.GetVariantValue(), setType, typeName)
-			}
+			return e.castToSet(unwrapVariant(val), setType, typeName)
 		}
 		return &runtime.ErrorValue{Message: fmt.Sprintf("cannot cast %s to set %s", val.Type(), typeName)}
 	}
@@ -282,9 +278,7 @@ func (e *Evaluator) castToFloat(val Value) Value {
 
 	// Handle Variant by unwrapping (VariantValue is in interp package, not runtime)
 	if runtime.KindOf(val) == runtime.KindVariant {
-		if varAccessor, ok := val.(VariantAccessor); ok {
-			return e.castToFloat(varAccessor.GetVariantValue())
-		}
+		return e.castToFloat(unwrapVariant(val))
 	}
 
 	return &runtime.ErrorValue{Message: fmt.Sprintf("cannot cast %s to Float", val.Type())}
@@ -310,9 +304,7 @@ func (e *Evaluator) castToString(val Value) Value {
 
 	// Handle Variant by unwrapping (VariantValue is in interp package, not runtime)
 	if runtime.KindOf(val) == runtime.KindVariant {
-		if varAccessor, ok := val.(VariantAccessor); ok {
-			return e.castToString(varAccessor.GetVariantValue())
-		}
+		return e.castToString(unwrapVariant(val))
 	}
 
 	// For other types, use their String() representation
@@ -355,9 +347,7 @@ func (e *Evaluator) castToBoolean(val Value) Value {
 
 	// Handle Variant by unwrapping (VariantValue is in interp package, not runtime)
 	if runtime.KindOf(val) == runtime.KindVariant {
-		if varAccessor, ok := val.(VariantAccessor); ok {
-			return e.castToBoolean(varAccessor.GetVariantValue())
-		}
+		return e.castToBoolean(unwrapVariant(val))
 	}
 
 	return &runtime.ErrorValue{Message: fmt.Sprintf("cannot cast %s to Boolean", val.Type())}
@@ -387,9 +377,7 @@ func (e *Evaluator) castToEnum(val Value, targetEnum *types.EnumType, typeName s
 
 	// Handle Variant by unwrapping (VariantValue is in interp package, not runtime)
 	if runtime.KindOf(val) == runtime.KindVariant {
-		if varAccessor, ok := val.(VariantAccessor); ok {
-			return e.castToEnum(varAccessor.GetVariantValue(), targetEnum, typeName)
-		}
+		return e.castToEnum(unwrapVariant(val), targetEnum, typeName)
 	}
 
 	return &runtime.ErrorValue{Message: fmt.Sprintf("cannot cast %s to enum %s", val.Type(), typeName)}
@@ -452,6 +440,9 @@ func (e *Evaluator) castToClassType(val Value, className string, node ast.Node, 
 	// Unwrap variant if needed
 	if variantVal, ok := val.(VariantAccessor); ok {
 		val = variantVal.GetVariantValue()
+		if val == nil {
+			val = &runtime.NilValue{}
+		}
 	}
 
 	// Unwrap TypeCastValue if needed (for successive casts like TBase(obj1) then TObject(obj2))

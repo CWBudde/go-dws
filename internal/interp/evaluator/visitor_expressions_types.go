@@ -439,22 +439,22 @@ func (e *Evaluator) castType(obj Value, typeName string, node ast.Node, ctx *Exe
 	if variantVal, ok := obj.(VariantAccessor); ok {
 		switch targetLower {
 		case "integer":
-			result := e.castToInteger(variantVal.GetVariantValue())
+			result := e.castToInteger(unwrapVariant(obj))
 			if isError(result) {
 				return nil, fmt.Errorf("%s", result.String())
 			}
 			return result, nil
 		case "float":
-			result := e.castToFloat(variantVal.GetVariantValue())
+			result := e.castToFloat(unwrapVariant(obj))
 			if isError(result) {
 				return nil, fmt.Errorf("%s", result.String())
 			}
 			return result, nil
 		case "string":
-			result := e.castToString(variantVal.GetVariantValue())
+			result := e.castToString(unwrapVariant(obj))
 			return result, nil
 		case "boolean":
-			result := e.castToBoolean(variantVal.GetVariantValue())
+			result := e.castToBoolean(unwrapVariant(obj))
 			if isError(result) {
 				return nil, fmt.Errorf("%s", result.String())
 			}

@@ -254,7 +254,7 @@ func (e *Evaluator) GetDefaultValue(typ types.Type, ctx *ExecutionContext) Value
 	case "ARRAY":
 		// Arrays should default to an empty array value of the correct element type.
 		if arrType, ok := typ.(*types.ArrayType); ok {
-			return runtime.NewArrayValue(arrType, nil)
+			return e.createArrayZeroValue(arrType, ctx)
 		}
 		return e.nilValue()
 	case "RECORD", "SET", "ASSOCIATIVE_ARRAY":

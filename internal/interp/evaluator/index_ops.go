@@ -142,9 +142,8 @@ func (e *Evaluator) getZeroValueForType(t types.Type, ctx *ExecutionContext) run
 		}
 		return &runtime.NilValue{}
 	case "ARRAY":
-		// For array types, create an empty array with proper type
 		if arrayType, ok := t.(*types.ArrayType); ok {
-			return runtime.NewArrayValue(arrayType, nil)
+			return e.createArrayZeroValue(arrayType, ctx)
 		}
 		return &runtime.NilValue{}
 	case "ASSOCIATIVE_ARRAY":
