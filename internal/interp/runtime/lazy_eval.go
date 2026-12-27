@@ -186,6 +186,10 @@ func (t *LazyThunk) Evaluate() Value {
 //   - When the function reads x, it calls getter() to get current value from caller's env
 //   - When the function assigns to x, it calls setter() to write to caller's env
 type ReferenceValue struct {
+	// An escaping reference needs its original variable or its container.
+	variable       *Environment
+	owner          Value
+	managesStorage bool
 	// getter is a callback function that reads the current value of the variable.
 	// This callback captures the environment and variable name, enabling
 	// ReferenceValue to live in the runtime package without direct dependencies.
@@ -230,6 +234,15 @@ func NewReferenceValue(varName string, getter GetterCallback, setter SetterCallb
 		setter:  setter,
 	}
 }
+
+// NewStorageReference creates a writable alias whose setter already manages
+// the slot's lifetime, such as a class field, record field or array element.
+func NewStorageReference(name string, get GetterCallback, set SetterCallback) *ReferenceValue {
+	return &ReferenceValue{VarName: name, getter: get, setter: set, managesStorage: true}
+}
+
+// ManagesStorage reports whether Assign handles reference ownership itself.
+func (r *ReferenceValue) ManagesStorage() bool { return r.managesStorage }
 
 // Type returns "REFERENCE".
 func (r *ReferenceValue) Type() string {

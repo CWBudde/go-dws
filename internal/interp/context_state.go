@@ -19,17 +19,6 @@ func (i *Interpreter) clearException() {
 	i.ctx.SetException(nil)
 }
 
-// suspendOutputException lets automatic destructors and unit finalizers
-// finish while unwinding a failed write. The writer stays disabled.
-func (i *Interpreter) suspendOutputException() func() {
-	pending := i.ctx.Exception()
-	if failure := i.ctx.OutputFailure(); pending == nil || failure == nil || failure.Handled {
-		return func() {}
-	}
-	i.clearException()
-	return func() { i.ctx.SetException(pending) }
-}
-
 func (i *Interpreter) callStackTrace() errors.StackTrace {
 	return i.ctx.CallStack()
 }
@@ -61,8 +50,4 @@ func (i *Interpreter) sourceCode() string {
 
 func (i *Interpreter) sourceFile() string {
 	return i.engineState.SourceFile
-}
-
-func (i *Interpreter) refCountManager() runtime.RefCountManager {
-	return i.engineState.RefCountManager
 }

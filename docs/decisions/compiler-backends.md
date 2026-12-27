@@ -444,17 +444,20 @@ is needed to run the output.
   assignments and `var` arguments. The IR's retain and release operations
   still determine when a destructor runs.
 - The JavaScript and Wasm targets share intrinsic implementations, output,
-  class metadata and diagnostics. A private exception tag carries only
-  script errors through Wasm handlers and cleanup blocks. An uncaught
+  class metadata and diagnostics. `Print` spells floats like DWScript on
+  Wasm and like JavaScript on the JS target. A private exception tag
+  carries only script errors through Wasm handlers and cleanup blocks. An uncaught
   script error leaves preceding output intact, writes a single JSON
   diagnostic to stderr and exits with status 1.
 
 The Node target rejects signatures above 1,000 parameters and routines
 above 50,000 combined parameters and locals. The tested engines support
 the legacy Wasm exception instructions. Other engines may differ.
-Deep recursion through host callbacks such as bound closures and very
-large frames can exhaust the host stack before the script recursion
-limit. Host failures are reported separately from script failures.
+Recursion through function values, including method pointers, re-enters
+the host on every call. With the default Node.js 24 stack it fails after
+about 700 levels, before the script recursion limit of 1,024. Very large
+frames can also exhaust the host stack early. Host failures are reported
+separately from script failures.
 
 ### WebAssembly fixture scores
 
@@ -571,13 +574,110 @@ original group. A new success cannot hide a lost pass.
 - **JavaScript strings** (PLAN 2.4): generated code uses native JS strings, which are UTF-16 as
   in upstream DWScript and its `.jstxt` expectations. On non-ASCII text, `Length`, indexing and
   `Copy` can therefore differ from the interpreter's [UTF-8 strings](string-encoding.md). Such
-  fixtures are recorded as backend divergences, not worked around in the runtime.
+  fixtures are listed in the [non-ASCII output comparison](known-divergences.md#non-ascii-output-in-generated-javascript).
 - **WebAssembly** (PLAN 3.1): modules use WasmGC, so objects, strings and arrays are managed by
   the engine and no allocator is shipped. Host access (output, time, builtins that need the
   host) goes through JS imports. Tests run modules with Node.js, which the JavaScript backend
   needs anyway.
 - **LLVM** (PLAN 4.1): IR text is emitted with `github.com/llir/llvm`, so the compiler builds
   without CGo. The runtime library (strings, dynamic arrays, objects, interfaces, reference
-  counting, exceptions) is written in Go. Still open: how that runtime is built and linked with
-  the emitted IR (TinyGo, or the gc toolchain with `-buildmode=c-archive`), and which LLVM tools
-  CI installs.
+  counting, exceptions) is written in Go. Use the standard Go compiler's
+  `-buildmode=c-archive` and Clang as the [native linker driver](#native-toolchain).
+
+## Native toolchain
+
+The initial target is Linux on amd64. The [toolchain package](../../internal/backend/llvm/toolchain/)
+has two build steps. The compiler constructs an `llir/llvm` module in Go.
+It can run with `CGO_ENABLED=0`. A separate Go build enables cgo for a
+runtime package with a small exported C ABI. This keeps Go's garbage
+collector, standard library and compiler available to the runtime without
+requiring a second Go toolchain.
+
+1. `BuildRuntime` builds an archive and its C header in a private directory.
+   The caller keeps that directory alive and can reuse the archive across
+   independent links. C ABI declarations must match the generated header.
+   Keep Go-managed references in the runtime and exchange fixed-width
+   integers or handles across calls.
+2. `Archive.Link` writes `program.ll` to a new directory and invokes Clang
+   with the IR, archive and system libraries. Clang handles code generation,
+   startup objects and the system linker. The result is a native executable
+   with the Go runtime linked in. It still uses system libraries. The caller
+   owns all build directories and can inspect the IR on a failed link.
+   Temporary files of the Go and Clang processes stay there too, so removing
+   the directory also cleans up after a canceled build.
+
+The [CI job](../../.github/workflows/test-llvm.yaml) installs Clang 18 and
+the system build tools on Ubuntu 24.04. A developer with Go and Clang on
+`PATH` can run the same integration test from the repository root.
+
+```sh
+CGO_ENABLED=0 go test -count=1 -tags=llvm -v ./internal/backend/llvm/...
+```
+
+The test emits two modules, links them against one small test archive,
+then executes both outside the build directory. It verifies a signed
+integer larger than 2⁵³ in both directions and checks that a missing
+entry point produces a link diagnostic. Ordinary Go tests cover argument
+validation and cancellation without requiring Clang.
+
+## Native runtime
+
+The compiler embeds [Go runtime sources](../../internal/backend/llvm/rt/)
+and the [C archive entry points](../../internal/backend/llvm/bridge/).
+`llvm.BuildRuntime` extracts them into a private module with the standard
+library and the shared identifier comparison. It disables workspace
+discovery, so a script's directory cannot supply the runtime. Only
+the build requires Go and Clang.
+
+Each executable runs one program on a single thread. At startup it supplies
+the ABI version, type layouts, globals, routine signatures, virtual slots
+and a callback into its compiled functions. The runtime validates these
+declarations before allocating globals. Method lookup uses the signature
+and slot on the most derived class, then walks its parents. A class and its
+interface views share the same object and reference count.
+
+The [LLVM declarations](../../internal/backend/llvm/abi.go) use 32-bit
+indices and 64-bit words. Integers and floating-point values cross as raw
+bits. All other references use temporary handles into a table of Go roots.
+Zero is nil. A routine reserves a slot for each reference-valued definition
+and reuses it on each loop iteration. Phi inputs move together. On return
+the caller gets a fresh binding and the callee's slots are cleared. Native
+code may borrow an argument buffer for a synchronous callback only.
+
+Strings use UTF-16 code units, including unpaired surrogates. Records and
+static arrays copy by value. Dynamic arrays share storage and element
+addresses follow the current index through resizes. Go reclaims memory.
+Explicit retain and release operations separately govern DWScript
+destructors. The last release invokes the nearest destructor and releases
+owned fields even when it raises. The runtime keeps a pending exception
+until the compiled handler takes it. Rethrowing preserves the original
+object and position. An unhandled exception yields exit code 1 and a
+JSON diagnostic on standard error.
+
+Typed handlers use class IDs for script-defined exceptions. For built-in
+faults they look up the class name without regard to case and follow its
+declared ancestors in each unit. A root `Exception` handler catches a built-in
+fault if the program omitted its concrete class from the layout. A
+recursion error reports the caller's position at the rejected call.
+
+An owning field or array element acquires and stores its replacement
+before releasing the old value. This lets a destructor resize the array,
+assign the same field again or raise an exception without leaving a stale
+write behind. An inline assignment publishes every leaf before calling
+any destructor. Each cleanup keeps the list of releases still due, even
+when a callback changes the underlying storage.
+
+The initial limits are 1,024 nested script calls, 1,024 levels of inline
+layout and 1,048,576 cells per array, instance or global storage area.
+Nested inline cells count toward the allocation limit. A native frame may
+use up to 1,048,576 temporary slots with an aggregate root limit of about
+four million. Programs raising an allocation or recursion error can catch
+it in script code. Invalid static layouts fail initialization.
+
+`TestNativeABI` compares the LLVM function types with every exported Go
+signature. `TestRuntimeLink` links two modules with the production archive.
+Both recover from an invalid index, raise and inspect a typed exception,
+then shrink an array of interfaces to invoke a compiled destructor. One
+rethrows the original bounds exception. The
+test checks stdout including a NUL and a supplementary character, exit
+status and the source location on stderr.

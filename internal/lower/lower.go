@@ -242,6 +242,9 @@ func (b *body) finish() {
 }
 
 func (b *body) ret(value ast.Expression) {
+	// The transfer releases the value's temporaries. They must not remain
+	// in scope for a sibling path that never evaluated the value.
+	defer b.temporaries()()
 	var v *ir.Value
 	if value != nil {
 		v = b.convert(value, b.expr(value), b.fn.Return)

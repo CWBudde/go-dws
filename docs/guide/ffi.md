@@ -305,6 +305,11 @@ With default type checking, an `EHost` handler catches host exceptions
 and lets unrelated script exceptions propagate. Use the base class
 `Exception` to catch both.
 
+A failed host call stops evaluation of the current expression. For example,
+if the first call in `ReadFile('a') + ReadFile('b')` fails, the script
+skips the second read. You can handle the exception in the routine that
+made the call or let it propagate to a caller.
+
 ```pascal
 try
     var content := ReadFile('nonexistent.txt');
@@ -680,13 +685,10 @@ This ensures that modifications made by the Go function are reflected in the DWS
        // Parse and set *x and *y
        return nil
    }
-
-   // Alternative: Return values (also valid)
-   func ParseCoordinates(input string) (x, y float64, err error) {
-       // Parse and return
-       return x, y, nil
-   }
    ```
+
+   Registration accepts at most one data result and an optional final
+   error. Use writable parameters for additional outputs.
 
 4. **Null safety**: The FFI ensures pointers are never nil when calling from DWScript, as all var parameters must reference valid variables.
 
@@ -1019,7 +1021,7 @@ Be explicit about types in your Go functions:
 // Preferred: Use specific types
 func ProcessData(data []int64) []string
 
-// Avoid: Using interface{} unless necessary
+// Registration rejects standalone interface{} parameters and results.
 func ProcessData(data interface{}) interface{}
 ```
 
@@ -1048,7 +1050,6 @@ func ProcessData(data interface{}) interface{}
 The FFI is designed to be extensible. Future versions may add:
 
 - Support for more Go types (structs, interfaces)
-- Method registration on Go objects
 - Performance optimizations
 - Advanced type mappings
 
@@ -1072,14 +1073,8 @@ Registers a Go function with the DWScript engine.
 - `func(...) error`
 - `func(...)`
 
-### Type Conversion Functions
-
-The FFI automatically handles type conversion, but you can also use these helper functions in your Go code:
-
-- `interp.GoInt(val)` - Convert DWScript Integer to int64
-- `interp.GoFloat(val)` - Convert DWScript Float to float64
-- `interp.GoString(val)` - Convert DWScript String to string
-- `interp.GoBool(val)` - Convert DWScript Boolean to bool
+The engine converts arguments and results according to the registered
+signature. See the [type mapping](#type-mapping) for supported Go types.
 
 ## Troubleshooting
 
@@ -1102,24 +1097,17 @@ The FFI automatically handles type conversion, but you can also use these helper
 
 ### Debugging
 
-Enable detailed error messages:
-
-```go
-// The FFI provides detailed error messages including:
-// - Parameter index where conversion failed
-// - Expected vs actual types
-// - Go stack traces for panics
-```
-
-For complex issues, check the DWScript execution result:
+Check the error returned by `Eval`. Compilation can fail before a result
+exists. If execution starts, the result can include [captured output](#output-from-separate-evaluations)
+from before the failure.
 
 ```go
 result, err := engine.Eval(script)
 if err != nil {
-    log.Printf("Execution error: %v", err)
-}
-if !result.Success {
-    log.Printf("Script failed: %s", result.Error)
+    log.Printf("Script failed: %v", err)
+    if result != nil && result.Output != "" {
+        log.Printf("Partial output: %s", result.Output)
+    }
 }
 ```
 

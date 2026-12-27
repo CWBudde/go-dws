@@ -157,7 +157,7 @@ func (e *Evaluator) resolveFunctionPointerTypeNode(node *ast.FunctionPointerType
 	if node.OfObject {
 		return types.NewMethodPointerType(params, result), nil
 	}
-	return types.NewFunctionPointerType(params, result), nil
+	return pointerSignature(node.Parameters, params, result), nil
 }
 
 func (e *Evaluator) resolveRecordTypeNode(recordNode *ast.RecordTypeNode, ctx *ExecutionContext) (types.Type, error) {
@@ -240,7 +240,9 @@ func (e *Evaluator) GetDefaultValue(typ types.Type, ctx *ExecutionContext) Value
 		return &runtime.FloatValue{Value: 0.0}
 	case "BOOLEAN":
 		return &runtime.BooleanValue{Value: false}
-	case "CLASS", "INTERFACE", "FUNCTION_POINTER", "METHOD_POINTER":
+	case "INTERFACE":
+		return e.getZeroValueForType(typ, ctx)
+	case "CLASS", "FUNCTION_POINTER", "METHOD_POINTER":
 		return e.nilValue()
 	case "CLASSOF":
 		// An unassigned `class of X` variable is nil, but a nil metaclass is a
@@ -252,7 +254,7 @@ func (e *Evaluator) GetDefaultValue(typ types.Type, ctx *ExecutionContext) Value
 	case "ARRAY":
 		// Arrays should default to an empty array value of the correct element type.
 		if arrType, ok := typ.(*types.ArrayType); ok {
-			return runtime.NewArrayValue(arrType, nil)
+			return e.createArrayZeroValue(arrType, ctx)
 		}
 		return e.nilValue()
 	case "RECORD", "SET", "ASSOCIATIVE_ARRAY":
@@ -261,8 +263,7 @@ func (e *Evaluator) GetDefaultValue(typ types.Type, ctx *ExecutionContext) Value
 		// elements. A set-typed Result must start as the empty set, not nil.
 		return e.getZeroValueForType(typ, ctx)
 	case "VARIANT":
-		// Variants default to Unassigned (nil-like)
-		return e.nilValue()
+		return runtime.BoxVariant(nil)
 	default:
 		// Unknown types default to NIL
 		return e.nilValue()

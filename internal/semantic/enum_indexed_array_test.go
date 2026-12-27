@@ -96,15 +96,15 @@ func TestEnumOrdinalHelperMethods(t *testing.T) {
 	tests := []struct {
 		name         string
 		enumName     string
-		enumValues   map[string]int
+		enumValues   map[string]int64
 		orderedNames []string
-		expectedMin  int
-		expectedMax  int
+		expectedMin  int64
+		expectedMax  int64
 	}{
 		{
 			name:         "enum starting at 1",
 			enumName:     "TDay",
-			enumValues:   map[string]int{"Mon": 1, "Tue": 2, "Wed": 3},
+			enumValues:   map[string]int64{"Mon": 1, "Tue": 2, "Wed": 3},
 			orderedNames: []string{"Mon", "Tue", "Wed"},
 			expectedMin:  1,
 			expectedMax:  3,
@@ -112,7 +112,7 @@ func TestEnumOrdinalHelperMethods(t *testing.T) {
 		{
 			name:         "enum starting at 0",
 			enumName:     "TColor",
-			enumValues:   map[string]int{"Red": 0, "Green": 1, "Blue": 2},
+			enumValues:   map[string]int64{"Red": 0, "Green": 1, "Blue": 2},
 			orderedNames: []string{"Red", "Green", "Blue"},
 			expectedMin:  0,
 			expectedMax:  2,
@@ -120,7 +120,7 @@ func TestEnumOrdinalHelperMethods(t *testing.T) {
 		{
 			name:         "enum with negative ordinals",
 			enumName:     "TTemp",
-			enumValues:   map[string]int{"Cold": -10, "Warm": 0, "Hot": 10},
+			enumValues:   map[string]int64{"Cold": -10, "Warm": 0, "Hot": 10},
 			orderedNames: []string{"Cold", "Warm", "Hot"},
 			expectedMin:  -10,
 			expectedMax:  10,
@@ -128,7 +128,7 @@ func TestEnumOrdinalHelperMethods(t *testing.T) {
 		{
 			name:         "enum with gaps",
 			enumName:     "TStatus",
-			enumValues:   map[string]int{"Ok": 200, "BadRequest": 400, "ServerError": 500},
+			enumValues:   map[string]int64{"Ok": 200, "BadRequest": 400, "ServerError": 500},
 			orderedNames: []string{"Ok", "BadRequest", "ServerError"},
 			expectedMin:  200,
 			expectedMax:  500,

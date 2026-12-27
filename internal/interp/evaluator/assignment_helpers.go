@@ -89,16 +89,8 @@ func (e *Evaluator) evalSimpleAssignmentDirect(
 	if subrangeVal, isSubrange := existingVal.(SubrangeValueAccessor); isSubrange {
 		return e.evalSubrangeAssignment(subrangeVal, value, target)
 	}
-	if ifaceInst, isIface := existingVal.(*runtime.InterfaceInstance); isIface {
-		e.retainInterfaceSource(stmt.Value, value, ctx)
-		return e.assignToInterfaceVar(ifaceInst, value, slot, ctx)
-	}
-	if _, isSrcIface := value.(*runtime.InterfaceInstance); isSrcIface {
-		// Assigning interface to non-interface variable
-		if err := slot.set(value); err != nil {
-			return e.newError(slot.id, "%s", err)
-		}
-		return value
+	if _, ok := value.(*runtime.InterfaceInstance); ok {
+		return e.storeReference(existingVal, value, slot, slot.id, ctx)
 	}
 
 	if nilVal, ok := value.(*runtime.NilValue); ok && nilVal.ClassType == "" {
@@ -107,35 +99,22 @@ func (e *Evaluator) evalSimpleAssignmentDirect(
 		if arrVal, isArr := existingVal.(*runtime.ArrayValue); isArr &&
 			(arrVal.ArrayType == nil || arrVal.ArrayType.IsDynamic()) {
 			empty := &runtime.ArrayValue{ArrayType: arrVal.ArrayType, Elements: []runtime.Value{}}
-			if slot.set(empty) == nil {
-				return empty
-			}
-			return e.newError(target, "undefined variable: %s", targetName)
+			return e.storeReference(existingVal, empty, slot, slot.id, ctx)
 		}
 		// nil assigned to an associative array rebinds to a fresh empty map.
 		if assocVal, isAssoc := existingVal.(*runtime.AssociativeArrayValue); isAssoc {
 			empty := runtime.NewAssociativeArrayValue(assocVal.AssocType)
-			if slot.set(empty) == nil {
-				return empty
-			}
-			return e.newError(target, "undefined variable: %s", targetName)
+			return e.storeReference(assocVal, empty, slot, slot.id, ctx)
 		}
 		if className := e.resolveClassTypeForAssignment(target, existingVal, ctx); className != "" {
 			value = &runtime.NilValue{ClassType: className}
 		}
 	}
 
-	if objInst, isObj := existingVal.(*runtime.ObjectInstance); isObj {
-		return e.assignToObjectVar(objInst, value, slot, ctx)
+	if _, obj := existingVal.(*runtime.ObjectInstance); !obj {
+		value = e.prepareValueForAssignment(existingVal, value, ctx)
 	}
-
-	// Regular variable assignment with type conversion and cloning
-	value = e.prepareValueForAssignment(existingVal, value, stmt, ctx)
-
-	if slot.set(value) == nil {
-		return value
-	}
-	return e.newError(target, "undefined variable: %s", targetName)
+	return e.storeReference(existingVal, value, slot, slot.id, ctx)
 }
 
 func (e *Evaluator) expectedTypeKindForIdentifier(target *ast.Identifier, ctx *ExecutionContext) string {
@@ -252,6 +231,10 @@ func (e *Evaluator) assignToImplicitTarget(
 	value Value,
 	ctx *ExecutionContext,
 ) Value {
+	value = e.prepareMemberStorage(value, e.implicitMemberReference(targetName, ctx), ctx)
+	if statementStopped(value, ctx) {
+		return value
+	}
 	// Check Self context for fields, class vars, properties
 	if selfRaw, ok := ctx.Env().Get("Self"); ok {
 		// A nonvirtual accessor may enter with nil Self. As for an implicit
@@ -342,7 +325,7 @@ func (e *Evaluator) assignToClassVarViaSelf(
 		return e.newError(target, "cannot assign to class variable '%s': class does not support SetClassVar", targetName)
 	}
 
-	if classMetaVal.SetClassVar(targetName, value) {
+	if e.setClassVarValue(classMetaVal.GetClassInfo(), targetName, value) {
 		return value
 	}
 	return e.newError(target, "failed to set class variable '%s'", targetName)
@@ -365,7 +348,7 @@ func (e *Evaluator) assignToCurrentClassVar(
 		return nil
 	}
 
-	if classMetaVal.SetClassVar(targetName, value) {
+	if e.setClassVarValue(classMetaVal.GetClassInfo(), targetName, value) {
 		return value
 	}
 	return e.newError(target, "failed to set class variable '%s'", targetName)
@@ -379,97 +362,79 @@ func (e *Evaluator) errorForExternalVar(existingVal Value, target *ast.Identifie
 	return e.newError(target, "Unsupported external variable assignment")
 }
 
-// retainInterfaceSource takes a reference for a copy of a named interface
-// before releasing the destination. A call transfers its existing reference.
-func (e *Evaluator) retainInterfaceSource(source ast.Expression, value Value, ctx *ExecutionContext) {
-	intf, ok := value.(*runtime.InterfaceInstance)
-	if !ok {
-		return
+// storeReference writes an ordinary variable, including the target of a var
+// parameter. Container setters handle their ownership internally.
+func (e *Evaluator) storeReference(old, value Value, slot ReferenceValueAccessor, target *ast.Identifier, ctx *ExecutionContext) Value {
+	if ctx.Exception() != nil {
+		return e.nilValue()
 	}
-	for {
-		group, grouped := source.(*ast.GroupedExpression)
-		if !grouped {
-			break
-		}
-		source = group.Expression
+	result, err := replaceBinding(old, value, slot, ctx.RefCountManager())
+	if err != nil {
+		return e.newError(target, "%s", err)
 	}
-	if slot, ok := e.variableSlot(source, ctx); ok {
-		if bound, found := slot.get(); found && bound == intf {
-			ctx.RefCountManager().IncrementRef(intf)
-		}
-	}
+	return result
 }
 
-// assignToInterfaceVar handles assignment to an interface variable with ref counting.
-func (e *Evaluator) assignToInterfaceVar(
-	ifaceInst *runtime.InterfaceInstance,
-	value Value,
-	slot variableSlot,
-	ctx *ExecutionContext,
-) Value {
-	refMgr := ctx.RefCountManager()
-	refMgr.ReleaseInterface(ifaceInst)
+func replaceBinding(old, value Value, slot ReferenceValueAccessor, mgr runtime.RefCountManager) (Value, error) {
+	value = runtime.StorageView(old, value)
+	if mgr == nil || !runtime.HasManagedStorage(old) && !runtime.HasManagedStorage(value) {
+		return value, slot.Assign(value)
+	}
+	// Keep the new reference alive during a self-assignment or a destructor.
+	// As in clear_ref_in_constructor assignment, a destructor clearing its
+	// own variable must not erase the incoming reference.
+	mgr.IncrementRef(value)
+	if runtime.HoldsObjectReference(old) {
+		mgr.DecrementRef(old)
+		// A destructor can assign a different managed value to this very
+		// slot. The outer store still wins and owes that value one release.
+		// Never evaluate the target expression a second time.
+		current, err := slot.Dereference()
+		if err != nil {
+			mgr.DecrementRef(value)
+			return nil, err
+		}
+		if current == old {
+			old = nil
+		} else {
+			old = current
+		}
+	}
+	if err := slot.Assign(value); err != nil {
+		mgr.DecrementRef(value)
+		return nil, err
+	}
+	if old != nil {
+		mgr.DecrementRef(old)
+	}
+	return value, nil
+}
 
-	// Wrap new value in interface based on its type
-	switch v := value.(type) {
-	case *runtime.ObjectInstance:
-		value = refMgr.WrapInInterface(ifaceInst.Interface, v)
+// A field assignment can lack an analyzer-supplied type (implicit Self or
+// unchecked execution). Read plain storage only, never a property getter.
+func (e *Evaluator) prepareMemberStorage(value Value, ref *runtime.ReferenceValue, ctx *ExecutionContext) Value {
+	if ref == nil {
+		return value
+	}
+	old, err := ref.Dereference()
+	if err != nil {
+		return e.newError(currentNode(ctx), "%s", err)
+	}
+	switch target := old.(type) {
 	case *runtime.InterfaceInstance:
-		// The caller supplies one owned reference.
-		value = &runtime.InterfaceInstance{
-			Interface: ifaceInst.Interface,
-			Object:    v.Object,
+		if box, ok := value.(*runtime.VariantValue); ok && target.Interface != nil {
+			return e.variantInterfaceView(box, target.Interface, ctx)
 		}
-	case *runtime.NilValue:
-		value = &runtime.InterfaceInstance{
-			Interface: ifaceInst.Interface,
-			Object:    nil,
-		}
-	}
-
-	if err := slot.set(value); err != nil {
-		return e.newError(slot.id, "%s", err)
+	case *runtime.VariantValue:
+		return cloneIfCopyable(e.coerceTypedStorageValue(value, types.VARIANT, ctx))
 	}
 	return value
 }
 
-// assignToObjectVar handles assignment to an object variable with ref counting.
-func (e *Evaluator) assignToObjectVar(
-	objInst *runtime.ObjectInstance,
-	value Value,
-	slot variableSlot,
-	ctx *ExecutionContext,
-) Value {
-	refMgr := ctx.RefCountManager()
-
-	switch v := value.(type) {
-	case *runtime.NilValue:
-		if v.ClassType == "" {
-			if className := e.resolveClassTypeForAssignment(slot.id, objInst, ctx); className != "" {
-				value = &runtime.NilValue{ClassType: className}
-			}
-		}
-		refMgr.ReleaseObject(objInst)
-	case *runtime.ObjectInstance:
-		if objInst != v {
-			refMgr.ReleaseObject(objInst)
-			refMgr.IncrementRef(v)
-		}
-	default:
-		refMgr.ReleaseObject(objInst)
-	}
-
-	if err := slot.set(value); err != nil {
-		return e.newError(slot.id, "%s", err)
-	}
-	return value
-}
-
-// prepareValueForAssignment applies type conversion, variant boxing, cloning, and ref counting.
+// prepareValueForAssignment applies type conversion, Variant boxing and value copying.
 func (e *Evaluator) prepareValueForAssignment(
 	existingVal Value,
 	value Value,
-	stmt *ast.AssignmentStatement,
 	ctx *ExecutionContext,
 ) Value {
 	if value == nil {
@@ -491,35 +456,9 @@ func (e *Evaluator) prepareValueForAssignment(
 		value = runtime.BoxVariant(value)
 	}
 
-	// Clone copyable values (static arrays), except indexed expressions
-	shouldClone := stmt == nil
-	if stmt != nil {
-		_, isIndexExpr := stmt.Value.(*ast.IndexExpression)
-		shouldClone = !isIndexExpr
-	}
-	if shouldClone {
-		value = cloneIfCopyable(value)
-	}
-
-	// Increment ref count for new objects (interfaces handle this separately)
-	if newObj, isNewObj := value.(*runtime.ObjectInstance); isNewObj {
-		if _, isIface := existingVal.(*runtime.InterfaceInstance); !isIface {
-			ctx.RefCountManager().IncrementRef(newObj)
-		}
-	}
-
-	// Increment ref count for method pointer's SelfObject
-	if runtime.KindOf(value) == runtime.KindMethodPointer {
-		if funcPtr, ok := functionPointerOf(value); ok && funcPtr.SelfObject != nil {
-			ctx.RefCountManager().IncrementRef(funcPtr.SelfObject)
-		}
-	}
-
-	// An associative array assigned into a second binding is shared, not copied,
-	// so the target slot becomes another owner of the map's entries.
-	if assoc, isAssoc := value.(*runtime.AssociativeArrayValue); isAssoc && Value(assoc) != existingVal {
-		assoc.RetainBinding()
-	}
+	// An indexed load still copies inline storage. Dynamic arrays keep
+	// sharing their elements through CopyValue.
+	value = cloneIfCopyable(value)
 
 	return value
 }
@@ -531,26 +470,8 @@ func (e *Evaluator) retainValueForBinding(value Value, ctx *ExecutionContext) Va
 		return value
 	}
 
-	if ifaceInst, ok := value.(*runtime.InterfaceInstance); ok {
-		ctx.RefCountManager().IncrementRef(ifaceInst)
-		return value
-	}
-
-	if objInst, ok := value.(*runtime.ObjectInstance); ok {
-		ctx.RefCountManager().IncrementRef(objInst)
-		return value
-	}
-
-	// Associative arrays are reference types: the entries they retain belong to
-	// the map, not to whichever binding dies first. Count the bindings so the
-	// contents are released only when the last one disappears.
-	if assoc, ok := value.(*runtime.AssociativeArrayValue); ok {
-		assoc.RetainBinding()
-		return value
-	}
-
-	if funcPtr, ok := functionPointerOf(value); ok && funcPtr.SelfObject != nil {
-		ctx.RefCountManager().IncrementRef(funcPtr.SelfObject)
+	if runtime.HasManagedStorage(value) {
+		return ctx.RefCountManager().IncrementRef(value)
 	}
 
 	return value
@@ -561,27 +482,8 @@ func (e *Evaluator) releaseValueForBinding(value Value) {
 		return
 	}
 
-	if intfInst, ok := value.(*runtime.InterfaceInstance); ok {
-		e.engineState.RefCountManager.ReleaseInterface(intfInst)
-		return
-	}
-
-	if objInst, ok := value.(*runtime.ObjectInstance); ok {
-		e.engineState.RefCountManager.ReleaseObject(objInst)
-		return
-	}
-
-	if assoc, ok := value.(*runtime.AssociativeArrayValue); ok {
-		if assoc.ReleaseBinding() {
-			e.releaseAssociativeContents(assoc)
-		}
-		return
-	}
-
-	if funcPtr, ok := functionPointerOf(value); ok {
-		if objInst, isObj := funcPtr.SelfObject.(*runtime.ObjectInstance); isObj {
-			e.engineState.RefCountManager.ReleaseObject(objInst)
-		}
+	if runtime.HasManagedStorage(value) {
+		e.engineState.RefCountManager.DecrementRef(value)
 	}
 }
 
@@ -600,56 +502,20 @@ func (e *Evaluator) evalReferenceAssignment(
 		return e.newError(target, "%s", err.Error())
 	}
 
-	// Interface/object var parameter - ref counting
-	if runtime.KindOf(currentVal) == runtime.KindInterface || runtime.KindOf(currentVal) == runtime.KindObject {
-		refMgr := ctx.RefCountManager()
-
-		// Release old reference
-		if oldIntf, isOldIntf := currentVal.(*runtime.InterfaceInstance); isOldIntf {
-			refMgr.ReleaseInterface(oldIntf)
-		} else if oldObj, isOldObj := currentVal.(*runtime.ObjectInstance); isOldObj {
-			refMgr.ReleaseObject(oldObj)
-		}
-
-		// Increment new reference
-		if value != nil {
-			refMgr.IncrementRef(value)
-		}
-
-		if err := refVal.Assign(value); err != nil {
-			return e.newError(target, "%s", err.Error())
-		}
-
-		return value
+	// Fields and indexed slots own their values in the storage setter. Only
+	// bare variable references need the evaluator to transfer ownership.
+	managesSlot := managesStorage(refVal)
+	if _, object := currentVal.(*runtime.ObjectInstance); !managesSlot && object {
+		return e.storeReference(currentVal, value, refVal, target, ctx)
 	}
 
-	// Implicit type conversion
-	targetType := runtime.KindOf(currentVal)
-	sourceType := runtime.KindOf(value)
-	if !types.OperatorTypesEqual(runtime.LanguageType(currentVal), runtime.LanguageType(value)) {
-		if converted, ok := e.TryImplicitConversion(value, runtime.LanguageType(currentVal), ctx); ok {
-			value = converted
-		}
+	value = e.prepareValueForAssignment(currentVal, value, ctx)
+	if ctx.Exception() != nil {
+		return e.nilValue()
 	}
 
-	// Box value if target is Variant
-	if targetType == runtime.KindVariant && sourceType != runtime.KindVariant {
-		value = runtime.BoxVariant(value)
-	}
-
-	// Clone copyable values
-	value = cloneIfCopyable(value)
-
-	// The first assignment through a function-name alias or var parameter
-	// can replace a typed nil. Later replacements take the object path above.
-	if obj, ok := value.(*runtime.ObjectInstance); ok && runtime.KindOf(currentVal) == runtime.KindNil {
-		ctx.RefCountManager().IncrementRef(obj)
-	}
-
-	// A map stored through a var parameter escapes the callee's scope, so the
-	// caller's slot becomes another owner of its entries.
-	if assoc, isAssoc := value.(*runtime.AssociativeArrayValue); isAssoc && Value(assoc) != currentVal {
-		assoc.RetainBinding()
+	if !managesSlot && (runtime.HasManagedStorage(value) || runtime.HasManagedStorage(currentVal)) {
+		return e.storeReference(currentVal, value, refVal, target, ctx)
 	}
 
 	if err := refVal.Assign(value); err != nil {

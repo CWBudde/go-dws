@@ -3,9 +3,7 @@
 package wasm
 
 import (
-	"bytes"
 	"fmt"
-	"runtime/debug"
 	"syscall/js"
 	"time"
 
@@ -23,11 +21,11 @@ func RegisterAPI() {
 
 // newDWScriptInstance creates a new DWScript instance for JavaScript.
 // This is called when JavaScript does: new DWScript()
-func newDWScriptInstance(this js.Value, args []js.Value) interface{} {
+func newDWScriptInstance(_ js.Value, _ []js.Value) (result any) {
 	// Recover from panics and return them as JavaScript errors
 	defer func() {
 		if r := recover(); r != nil {
-			ConsoleError(fmt.Sprintf("Panic creating DWScript instance: %v", r))
+			result = CreateErrorObject("InitializationError", jsPanicToError(r).Error(), nil)
 		}
 	}()
 
@@ -39,31 +37,35 @@ func newDWScriptInstance(this js.Value, args []js.Value) interface{} {
 }
 
 func newContext() (*Context, error) {
-	// Create platform with output capture.
-	//
-	// The platform carries the filesystem installed via init({fs}) /
-	// setFileSystem(), and is handed to the engine below so the file
-	// built-ins read and write through it. SetFileSystem mutates this same
-	// instance, so a host that swaps its filesystem after init affects
-	// subsequent runs without rebuilding the engine.
-	var outputBuffer bytes.Buffer
-	wasmPlat := wasm.NewWASMPlatformWithIO(&outputBuffer)
+	// Both init and on update this instance in place. Resolve the current
+	// listener on each read, even for programs compiled before registration.
+	callbacks := NewCallbacks()
+	wasmPlat, ok := wasm.NewWASMPlatformWithCallbacks(nil, func() (string, error) {
+		return callbacks.Input("")
+	}).(*wasm.WASMPlatform)
+	if !ok {
+		return nil, fmt.Errorf("expected a WASM platform")
+	}
 
-	// Create a Go DWScript engine configured to write to our buffer
+	// A listener can call eval or run on this same instance. Each
+	// execution must capture its own output, including partial output.
 	engine, err := dwscript.New(
-		dwscript.WithOutput(&outputBuffer),
+		dwscript.WithOutput(nil),
 		dwscript.WithPlatform(wasmPlat),
 	)
 	if err != nil {
 		return nil, err
 	}
 
+	if err := engine.RegisterFunction("ReadLine", wasmPlat.Console().ReadLine); err != nil {
+		return nil, fmt.Errorf("register ReadLine: %w", err)
+	}
+
 	return &Context{
-		engine:       engine,
-		platform:     wasmPlat.(*wasm.WASMPlatform),
-		outputBuffer: &outputBuffer,
-		callbacks:    NewCallbacks(),
-		programs:     make(map[int]compiledProgram),
+		engine:    engine,
+		platform:  wasmPlat,
+		callbacks: callbacks,
+		programs:  make(map[int]compiledProgram),
 	}, nil
 }
 
@@ -94,23 +96,25 @@ type compiledProgram struct {
 
 // Context holds the state for a DWScript instance.
 type Context struct {
-	engine       *dwscript.Engine
-	platform     *wasm.WASMPlatform
-	outputBuffer *bytes.Buffer
-	callbacks    *Callbacks
-	programs     map[int]compiledProgram
-	nextID       int
-	funcRefs     []js.Func // Store func references for proper cleanup
+	engine    *dwscript.Engine
+	platform  *wasm.WASMPlatform
+	callbacks *Callbacks
+	programs  map[int]compiledProgram
+	funcRefs  []js.Func // Store func references for proper cleanup
+	nextID    int
 }
 
 // bindMethod binds a method to the JavaScript object and tracks the function reference.
 func (ctx *Context) bindMethod(obj js.Value, name string, fn func(*Context, []js.Value) interface{}) {
-	jsFunc := js.FuncOf(func(this js.Value, args []js.Value) interface{} {
-		// Wrap in panic recovery
+	jsFunc := js.FuncOf(func(_ js.Value, args []js.Value) (result any) {
 		defer func() {
 			if r := recover(); r != nil {
-				stack := string(debug.Stack())
-				ConsoleError(fmt.Sprintf("Panic in %s: %v\n%s", name, r, stack))
+				failure := CreateErrorObject("InternalError", name+": "+jsPanicToError(r).Error(), nil)
+				if name == "init" {
+					result = js.Global().Get("Promise").Call("reject", failure)
+				} else {
+					result = failure
+				}
 			}
 		}()
 		return fn(ctx, args)
@@ -120,58 +124,81 @@ func (ctx *Context) bindMethod(obj js.Value, name string, fn func(*Context, []js
 }
 
 // initFunc initializes the DWScript instance with options.
-// JavaScript usage: await dws.init({ onOutput: fn, onError: fn, fs: customFS })
+// JavaScript usage: await dws.init({ onOutput: fn, onError: fn, onInput: fn, fs: customFS })
 func initFunc(ctx *Context, args []js.Value) interface{} {
-	// Options are optional
-	if len(args) > 0 && args[0].Type() == js.TypeObject {
-		options := args[0]
-
-		// Set output callback if provided
-		if onOutput := options.Get("onOutput"); onOutput.Type() == js.TypeFunction {
-			ctx.callbacks.SetOutputCallback(onOutput)
-		}
-
-		// Set error callback if provided
-		if onError := options.Get("onError"); onError.Type() == js.TypeFunction {
-			ctx.callbacks.SetErrorCallback(onError)
-		}
-
-		// Set input callback if provided
-		if onInput := options.Get("onInput"); onInput.Type() == js.TypeFunction {
-			ctx.callbacks.SetInputCallback(onInput)
-		}
-
-		// Set custom filesystem if provided
-		if fs := options.Get("fs"); !fs.IsNull() && !fs.IsUndefined() {
-			if err := ctx.installFileSystem(fs); err != nil {
-				// init() always settles a promise, so report the bad
-				// filesystem as a rejection rather than a bare error object.
-				return js.Global().Get("Promise").Call("reject",
-					CreateErrorObject("ArgumentError", err.Error(), nil))
-			}
+	promise := js.Global().Get("Promise")
+	if len(args) > 0 && !args[0].IsUndefined() {
+		if err := ctx.applyOptions(args[0]); err != nil {
+			return promise.Call("reject", CreateErrorObject("ArgumentError", err.Error(), nil))
 		}
 	}
-
-	// Return a resolved promise for async compatibility
-	promise := js.Global().Get("Promise")
 	return promise.Call("resolve", js.Null())
+}
+
+// A revoked Proxy makes Array.isArray throw. Treat that like any unreadable
+// options object, so init rejects with ArgumentError.
+func validOptionsObject(value js.Value) (valid bool) {
+	defer func() {
+		if recover() != nil {
+			valid = false
+		}
+	}()
+	return value.Type() == js.TypeObject && !js.Global().Get("Array").Call("isArray", value).Bool()
+}
+
+// Validate all supplied options before changing any callback or filesystem.
+// Read each property once through the guarded Reflect.get path.
+func (ctx *Context) applyOptions(options js.Value) error {
+	if !validOptionsObject(options) {
+		return fmt.Errorf("init options must be an object")
+	}
+	callbacks := *ctx.callbacks
+	for _, option := range []struct {
+		set  func(js.Value)
+		name string
+	}{
+		{callbacks.SetOutputCallback, "onOutput"},
+		{callbacks.SetErrorCallback, "onError"},
+		{callbacks.SetInputCallback, "onInput"},
+	} {
+		value, err := jsGetProperty(options, option.name)
+		if err != nil {
+			return fmt.Errorf("reading %s: %w", option.name, err)
+		}
+		if value.IsUndefined() {
+			continue
+		}
+		if argumentType(value) != js.TypeFunction {
+			return fmt.Errorf("%s must be a function", option.name)
+		}
+		option.set(value)
+	}
+	fs, err := jsGetProperty(options, "fs")
+	if err != nil {
+		return fmt.Errorf("reading fs: %w", err)
+	}
+	if !fs.IsNull() && !fs.IsUndefined() {
+		if err := ctx.installFileSystem(fs); err != nil {
+			return err
+		}
+	}
+	*ctx.callbacks = callbacks
+	return nil
 }
 
 // compileFunc returns an instance-bound program handle valid until release or dispose.
 // JavaScript usage: program = dws.compile(sourceCode)
 func compileFunc(ctx *Context, args []js.Value) interface{} {
-	if len(args) < 1 {
-		return CreateErrorObject("ArgumentError", "compile requires 1 argument: source code", nil)
+	if len(args) < 1 || argumentType(args[0]) != js.TypeString {
+		return CreateErrorObject("ArgumentError", "compile requires source code as a string", nil)
 	}
 
-	sourceCode := args[0].String()
-
-	// Compile the program
-	program, err := ctx.engine.Compile(sourceCode)
+	program, err := ctx.engine.Compile(args[0].String())
 	if err != nil {
-		return CreateErrorObject("CompileError", err.Error(), map[string]interface{}{
-			"source": sourceCode,
-		})
+		failure := WrapError(err)
+		failure.Set("source", args[0])
+		ctx.callbacks.notifyError(failure)
+		return failure
 	}
 
 	ctx.nextID++
@@ -240,97 +267,63 @@ func runFunc(ctx *Context, args []js.Value) interface{} {
 		return jsErr
 	}
 
-	// Clear output buffer
-	ctx.outputBuffer.Reset()
-
-	// Execute program
-	startTime := time.Now()
-	_, err := ctx.engine.Run(entry.program)
-	executionTime := time.Since(startTime).Milliseconds()
-
-	// Emit output event if there's output
-	output := ctx.outputBuffer.String()
-	if output != "" && ctx.callbacks.HasOutputCallback() {
-		ctx.callbacks.Output(output)
-	}
-
-	// Build result object
-	resultObj := js.Global().Get("Object").New()
-	resultObj.Set("success", err == nil)
-	resultObj.Set("output", output)
-	resultObj.Set("executionTime", executionTime)
-
-	if err != nil {
-		errObj := CreateErrorObject("RuntimeError", err.Error(), map[string]interface{}{
-			"executionTime": executionTime,
-		})
-		resultObj.Set("error", errObj)
-
-		// Emit error event
-		if ctx.callbacks.HasErrorCallback() {
-			ctx.callbacks.Error(err)
-		}
-	}
-
-	return resultObj
+	start := time.Now()
+	run, err := ctx.engine.Run(entry.program)
+	return ctx.executionResult(start, js.Undefined(), run, err)
 }
 
 // evalFunc compiles and runs DWScript code in one step.
 // JavaScript usage: result = dws.eval(sourceCode)
 func evalFunc(ctx *Context, args []js.Value) interface{} {
-	if len(args) < 1 {
-		return CreateErrorObject("ArgumentError", "eval requires 1 argument: source code", nil)
+	if len(args) < 1 || argumentType(args[0]) != js.TypeString {
+		return CreateErrorObject("ArgumentError", "eval requires source code as a string", nil)
 	}
 
-	sourceCode := args[0].String()
+	start := time.Now()
+	run, err := ctx.engine.Eval(args[0].String())
+	return ctx.executionResult(start, args[0], run, err)
+}
 
-	// Clear output buffer
-	ctx.outputBuffer.Reset()
-
-	// Compile and run
-	startTime := time.Now()
-	_, err := ctx.engine.Eval(sourceCode)
-	executionTime := time.Since(startTime).Milliseconds()
-
-	// Emit output event if there's output
-	output := ctx.outputBuffer.String()
-	if output != "" && ctx.callbacks.HasOutputCallback() {
+// executionResult keeps partial output and preserves the phase of a failed
+// evaluation. Only eval supplies source text. Both methods report milliseconds.
+func (ctx *Context) executionResult(start time.Time, source js.Value, run *dwscript.Result, err error) js.Value {
+	elapsed := time.Since(start).Milliseconds()
+	var output string
+	if run != nil {
+		output = run.Output
+	}
+	result := CreateObject()
+	result.Set("success", err == nil)
+	result.Set("output", output)
+	result.Set("executionTime", elapsed)
+	if err != nil {
+		failure := WrapError(err)
+		failure.Set("executionTime", elapsed)
+		if !source.IsUndefined() {
+			failure.Set("source", source)
+		}
+		result.Set("error", failure)
+		if output != "" {
+			ctx.callbacks.notifyPartialOutput(output)
+		}
+		ctx.callbacks.notifyError(failure)
+	} else if output != "" {
 		ctx.callbacks.Output(output)
 	}
-
-	// Build result object
-	resultObj := js.Global().Get("Object").New()
-	resultObj.Set("success", err == nil)
-	resultObj.Set("output", output)
-	resultObj.Set("executionTime", executionTime)
-
-	if err != nil {
-		errObj := CreateErrorObject("RuntimeError", err.Error(), map[string]interface{}{
-			"source":        sourceCode,
-			"executionTime": executionTime,
-		})
-		resultObj.Set("error", errObj)
-
-		// Emit error event
-		if ctx.callbacks.HasErrorCallback() {
-			ctx.callbacks.Error(err)
-		}
-	}
-
-	return resultObj
+	return result
 }
 
 // onFunc registers an event listener.
 // JavaScript usage: dws.on('output', (text) => {...})
 func onFunc(ctx *Context, args []js.Value) interface{} {
-	if len(args) < 2 {
+	if len(args) < 2 || argumentType(args[0]) != js.TypeString {
 		return CreateErrorObject("ArgumentError", "on requires 2 arguments: event name and callback", nil)
 	}
 
 	eventName := args[0].String()
 	callback := args[1]
 
-	if callback.Type() != js.TypeFunction {
+	if argumentType(callback) != js.TypeFunction {
 		return CreateErrorObject("ArgumentError", "callback must be a function", nil)
 	}
 
@@ -385,7 +378,7 @@ func (ctx *Context) installFileSystem(value js.Value) error {
 
 // versionFunc returns version information.
 // JavaScript usage: version = dws.version()
-func versionFunc(ctx *Context, args []js.Value) interface{} {
+func versionFunc(_ *Context, _ []js.Value) interface{} {
 	result := js.Global().Get("Object").New()
 	result.Set("version", "0.1.0")
 	result.Set("build", "wasm")
@@ -395,7 +388,7 @@ func versionFunc(ctx *Context, args []js.Value) interface{} {
 
 // disposeFunc cleans up resources and releases function references.
 // JavaScript usage: dws.dispose()
-func disposeFunc(ctx *Context, args []js.Value) interface{} {
+func disposeFunc(ctx *Context, _ []js.Value) interface{} {
 	// Release all function references
 	for _, fn := range ctx.funcRefs {
 		fn.Release()

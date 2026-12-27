@@ -1,4 +1,5 @@
-const $mathMod = (x, y) => x % y;
+// The interpreter normalizes a negative zero remainder.
+const $mathMod = (x, y) => x % y + 0;
 const $mathMinInt = () => -9223372036854775808n;
 const $mathMaxInt = () => 2147483647n; // MaxInt is High(Int32), even with 64-bit Integer.
 const $mathAbsInt = x => x < 0n ? $i64(-x) : x;
