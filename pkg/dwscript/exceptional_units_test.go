@@ -87,3 +87,34 @@ func TestEngine_UnitUnwind(t *testing.T) {
 		}
 	}
 }
+
+// Runtime errors report their message once, without the ErrorValue prefix.
+func TestEngine_UnitErrorMessage(t *testing.T) {
+	dir := t.TempDir()
+	const failure = "var z:=0; PrintLn(1 div z);"
+	for name, src := range map[string]string{
+		"UImport": "unit UImport; interface implementation var z:=0; var bad:=1 div z; end.",
+		"UInit":   "unit UInit; interface implementation initialization " + failure + " end.",
+		"UFinal":  "unit UFinal; interface implementation finalization " + failure + " end.",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name+".pas"), []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for unit, want := range map[string]string{
+		"UImport": "error importing symbols from unit 'UImport': Division by zero",
+		"UInit":   "error in initialization of unit 'UInit': Division by zero",
+		"UFinal":  "error in finalization of unit 'UFinal': Division by zero",
+	} {
+		t.Run(unit, func(t *testing.T) {
+			engine, err := New(WithUnitSearchPaths(dir), WithOutput(nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = engine.Eval("uses " + unit + "; PrintLn('main');")
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("got %v, want %q", err, want)
+			}
+		})
+	}
+}
