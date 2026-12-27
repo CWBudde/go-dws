@@ -199,8 +199,8 @@ func (e *Evaluator) castToInteger(val Value) Value {
 		// Cast a set to its integer bitmask representation: bit N is set when
 		// ordinal N is a member of the set.
 		var bits int64
-		for _, ord := range v.Ordinals() {
-			if ord >= 0 && ord < 64 {
+		for ord := int64(0); ord < 64; ord++ {
+			if v.HasElement(ord) {
 				bits |= 1 << uint(ord)
 			}
 		}
@@ -242,7 +242,7 @@ func (e *Evaluator) castToSet(val Value, setType *types.SetType, typeName string
 
 	result := runtime.NewSetValue(setType)
 	bits := intVal.Value
-	for ord := 0; ord < 64; ord++ {
+	for ord := int64(0); ord < 64; ord++ {
 		if bits&(1<<uint(ord)) != 0 {
 			result.AddElement(ord)
 		}

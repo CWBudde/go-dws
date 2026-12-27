@@ -20,7 +20,7 @@ import (
 // process-wide, thread-safe store of named Variant values (global variables)
 // plus a set of named double-ended queues (global queues).
 //
-// The store is shared by every script executed in the host process, which
+// By default every script in the host process shares one store, which
 // mirrors the original Delphi implementation. All access is guarded by a
 // sync.RWMutex.
 //
@@ -76,7 +76,7 @@ type globalVarEntry struct {
 	value   GlobalVarValue
 }
 
-// GlobalVarStore is a process-wide, mutex-guarded store of named Variant
+// GlobalVarStore is a mutex-guarded store of named Variant
 // globals and named double-ended queues.
 //
 // The zero value is not usable; call NewGlobalVarStore. A default instance is

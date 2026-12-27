@@ -2,6 +2,7 @@ package evaluator
 
 import (
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
@@ -703,7 +704,7 @@ func (e *Evaluator) evalInOperator(value, container Value, node ast.Node, ctx *E
 	// Handle set membership
 	if setVal, ok := container.(*runtime.SetValue); ok {
 		// Value must be an ordinal type to be in a set
-		ordinal, err := runtime.GetOrdinalValue(value)
+		ordinal, err := runtime.GetOrdinalValue64(value)
 		if err != nil {
 			return e.newError(node, "type mismatch: %s", err.Error())
 		}
@@ -836,6 +837,10 @@ func (e *Evaluator) evalSetBinaryOp(op string, left, right Value, node ast.Node)
 			leftSet.SetType.String(), rightSet.SetType.String())
 	}
 
+	if len(leftSet.Ranges) != 0 || len(rightSet.Ranges) != 0 {
+		return e.evalSetRangeOp(op, leftSet, rightSet, node)
+	}
+
 	// Comparison operators return a Boolean rather than a set:
 	//   = / <>  : equality      <= : subset      >= : superset
 	switch op {
@@ -907,6 +912,31 @@ func (e *Evaluator) evalSetBinaryOp(op string, left, right Value, node ast.Node)
 	return result
 }
 
+// evalSetRangeOp keeps range operations proportional to the stored intervals.
+func (e *Evaluator) evalSetRangeOp(op string, left, right *runtime.SetValue, node ast.Node) Value {
+	a, b := left.NormalizedRanges(), right.NormalizedRanges()
+	var spans runtime.SetRanges
+	switch op {
+	case "=", "<>":
+		return &runtime.BooleanValue{Value: slices.Equal(a, b) == (op == "=")}
+	case "<=":
+		return &runtime.BooleanValue{Value: len(a.Difference(b)) == 0}
+	case ">=":
+		return &runtime.BooleanValue{Value: len(b.Difference(a)) == 0}
+	case "+":
+		spans = a.Union(b)
+	case "-":
+		spans = a.Difference(b)
+	case "*":
+		spans = a.Intersection(b)
+	default:
+		return e.newError(node, "unsupported set operation: %s", op)
+	}
+	result := runtime.NewSetValue(left.SetType)
+	result.Ranges = spans
+	return result
+}
+
 // evalSetComparison evaluates the Boolean-returning set comparison operators.
 //
 //	=  : the two sets contain exactly the same elements
@@ -914,11 +944,11 @@ func (e *Evaluator) evalSetBinaryOp(op string, left, right Value, node ast.Node)
 //	<= : left is a subset of right (every element of left is in right)
 //	>= : left is a superset of right (every element of right is in left)
 func (e *Evaluator) evalSetComparison(op string, left, right *runtime.SetValue) Value {
-	leftOrds := left.Ordinals()
-	rightOrds := right.Ordinals()
-
-	subset := func(a, b *runtime.SetValue, aOrds []int) bool {
-		for _, ord := range aOrds {
+	subset := func(a, b *runtime.SetValue) bool {
+		if a.SetType.StorageKind == types.SetStorageBitmask {
+			return a.Elements&^b.Elements == 0
+		}
+		for ord := range a.MapStore {
 			if !b.HasElement(ord) {
 				return false
 			}
@@ -928,14 +958,13 @@ func (e *Evaluator) evalSetComparison(op string, left, right *runtime.SetValue) 
 
 	var result bool
 	switch op {
-	case "=":
-		result = len(leftOrds) == len(rightOrds) && subset(left, right, leftOrds)
-	case "<>":
-		result = len(leftOrds) != len(rightOrds) || !subset(left, right, leftOrds)
+	case "=", "<>":
+		equal := left.Elements == right.Elements && len(left.MapStore) == len(right.MapStore) && subset(left, right)
+		result = equal == (op == "=")
 	case "<=":
-		result = subset(left, right, leftOrds)
+		result = subset(left, right)
 	case ">=":
-		result = subset(right, left, rightOrds)
+		result = subset(right, left)
 	}
 
 	return &runtime.BooleanValue{Value: result}

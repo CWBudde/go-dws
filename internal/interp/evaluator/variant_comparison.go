@@ -46,8 +46,8 @@ func (e *Evaluator) membershipEqual(left, right Value, node ast.Node) Value {
 }
 
 func (e *Evaluator) membershipRangeBound(op string, left, right Value, node ast.Node) Value {
-	l, lerr := runtime.GetOrdinalValue(runtime.JSONComparisonScalar(unwrapVariant(left)))
-	r, rerr := runtime.GetOrdinalValue(runtime.JSONComparisonScalar(unwrapVariant(right)))
+	l, lerr := runtime.GetOrdinalValue64(runtime.JSONComparisonScalar(unwrapVariant(left)))
+	r, rerr := runtime.GetOrdinalValue64(runtime.JSONComparisonScalar(unwrapVariant(right)))
 	if lerr == nil && rerr == nil {
 		return comparisonResult(op, cmp.Compare(l, r), true)
 	}
