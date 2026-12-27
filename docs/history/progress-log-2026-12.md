@@ -2780,6 +2780,17 @@ an argument releases the retained receiver before entering the handler.
 The shared pass also keeps the resolved bounds from 1.4 and the interface
 defaults from 2.1 when compiling nonliteral defaults.
 
+`TestLower_OperandLifetime` applies the same rule to the other operands
+that a later one can release. It covers array literals, concatenation,
+array and map indices, `for in`, property accessors and helper receivers.
+Operands without calls or property reads add no cleanup handler. A string
+element assignment now updates the value left by its own operands.
+
+`TestLower_ConditionalTemporaries` compiles temporaries inside a branch.
+An `exit(Make().n)` or a similar `raise` in one arm previously failed
+verification, as did calls in later membership labels, contract messages
+and vector method arguments. Each path now releases its own temporaries.
+
 The [JavaScript report](../decisions/compiler-backends.md#feature-coverage-for-plan-23)
 rose from 140 to 938 matches out of 975. The floors distinguish 921
 executions from 17 expected compiler diagnostics. The two remaining

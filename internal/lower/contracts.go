@@ -177,6 +177,7 @@ func (b *body) emitConditions(source routineContract, phase string, conditions [
 		// Custom messages may have side effects. Evaluate only on failure.
 		pos := c.Pos()
 		prefix := fmt.Sprintf("%s-condition failed in %s [line: %d, column: %d], ", phase, source.name, pos.Line, pos.Column)
+		done := b.temporaries()
 		var message *ir.Value
 		if c.Message != nil {
 			text := b.assignedValue(c.Message, ir.String)
@@ -189,6 +190,7 @@ func (b *body) emitConditions(source routineContract, phase string, conditions [
 		args := []*ir.Value{b.emit.Const(ir.String, "Exception"), message}
 		ex := b.emit.Call(b.intrinsic("exception.create", ir.Exception, args), args...)
 		b.emit.Throw(ex)
+		done()
 		b.enter(pass)
 	}
 }
