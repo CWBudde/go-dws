@@ -161,8 +161,7 @@ func (b *body) methodCall(site ast.Expression, at ast.Node, x *ir.Value, m *meth
 		for i, arg := range args {
 			want := m.fn.Params[i+1].Type
 			if b.definition(want).Kind == ir.AddressType {
-				ptr, _ := b.target(arg)
-				actual = append(actual, ptr)
+				actual = append(actual, b.referenceArgument(arg))
 			} else {
 				v := b.assignedValue(arg, want)
 				if i+1 < len(args) {

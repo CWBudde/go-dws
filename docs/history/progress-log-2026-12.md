@@ -4202,3 +4202,13 @@ symbol names. Go callers can reuse the platform returned by
 clock follows the host. `TestBytecodeGlobalArguments` covers the four paths
 and `TestBytecodeSharedGlobals` uses only public packages. The affected
 packages passed under the race detector.
+
+### Phase 11 review. Writable argument lifetime
+
+Routine, callback and interface calls now retain a projected argument's
+owner while later arguments and the callee execute. Existing cleanup
+regions release the owner on return and unwind. Nested inline records and
+fixed arrays use their captured storage, while map insertion still uses the
+original address. Parentheses no longer hide a writable argument.
+`TestRegisterWritableArguments` and `TestBytecodeVarArguments` exercise these
+paths, including the case where a later argument raises before the call.

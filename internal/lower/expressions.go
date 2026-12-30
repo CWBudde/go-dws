@@ -170,11 +170,15 @@ var operators = map[string]ir.Op{
 func numeric(t ir.Type) bool { return t == ir.Int || t == ir.Float }
 
 func isNilLiteral(expr ast.Expression) bool {
+	_, ok := ungroup(expr).(*ast.NilLiteral)
+	return ok
+}
+
+func ungroup(expr ast.Expression) ast.Expression {
 	for {
 		group, ok := expr.(*ast.GroupedExpression)
 		if !ok {
-			_, nilValue := expr.(*ast.NilLiteral)
-			return nilValue
+			return expr
 		}
 		expr = group.Expression
 	}

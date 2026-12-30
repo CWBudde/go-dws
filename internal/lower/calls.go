@@ -242,13 +242,58 @@ func (b *body) arguments(site ast.Expression, d *ast.FunctionDecl, params []*ir.
 // Checking a writable index happens when the whole argument has been
 // consumed. A value read instead reports the closing bracket.
 func (b *body) referenceArgument(arg ast.Expression) *ir.Value {
-	if idx, ok := arg.(*ast.IndexExpression); ok {
-		x := b.projection(idx.Left)
-		v, _ := b.elementAddressAt(idx, x, b.indexOperand(x, idx.Index), idx.End())
+	arg = ungroup(arg)
+	switch a := arg.(type) {
+	case *ast.IndexExpression:
+		x := b.referenceOwner(a.Left)
+		v, _ := b.elementAddressAt(a, x, b.indexOperand(x, a.Index), a.End())
+		return v
+	case *ast.MemberAccessExpression:
+		if s, ok := b.unitStorage(a); ok {
+			return b.addr(s)
+		}
+		v, _ := b.fieldAddress(a.Member, b.referenceOwner(a.Object), a.Member.Value)
 		return v
 	}
 	v, _ := b.target(arg)
 	return v
+}
+
+// Hold the container of a projected writable location. A later argument
+// or the callee can release its last other owner before the write.
+// The expression's cleanup handles both successful and exceptional calls.
+func (b *body) referenceOwner(expr ast.Expression) *ir.Value {
+	expr = ungroup(expr)
+	x := b.projection(expr)
+	if d := b.definition(x.Type); d.Kind == ir.AddressType && b.inlineObjectField(expr) {
+		// Capture inline storage now so a later write need not revisit a
+		// released object. A load borrows the record or fixed array in place.
+		return b.emit.Emit(ir.OpLoad, d.Elem, x)
+	}
+	b.keepAlive(x)
+	return x
+}
+
+// Follow only inline projections. In particular a map must keep its address
+// so the first write through a missing key can insert the element.
+func (b *body) inlineObjectField(expr ast.Expression) bool {
+	for {
+		switch e := ungroup(expr).(type) {
+		case *ast.MemberAccessExpression:
+			if b.definition(b.aggregateType(e.Object)).Kind == ir.ClassType {
+				return true
+			}
+			expr = e.Object
+		case *ast.IndexExpression:
+			a, ok := types.GetUnderlyingType(b.info.GetResolvedType(e.Left)).(*types.ArrayType)
+			if !ok || !a.IsStatic() {
+				return false
+			}
+			expr = e.Left
+		default:
+			return false
+		}
+	}
 }
 
 // Lower nonliteral defaults in the declaration environment. A constant
