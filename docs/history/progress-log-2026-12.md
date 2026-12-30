@@ -4323,3 +4323,15 @@ indentation widths outside 1–16 before reading or writing files.
 `TestFmtIndentFlags` caught all three formerly accepted invalid widths.
 `TestUpstreamIndentOptions` covers explicit spaces and tabs in either order.
 Detailed and multiline still default to two spaces.
+
+### 13.3. Syntax and token boundaries
+
+The [updated AST audit](../decisions/formatter-ast-audit.md) traces the
+missing punctuation to the difference between syntax and diagnostic spans.
+`printer.FormatSource` checks tokens and reparses the result.
+`printer.PreviewSource` runs the same checks for the upstream profile.
+Both preserve spelling from byte ranges, including empty parameter lists,
+optional separators, escaped names and adjacent quoted runs.
+`TestUpstreamKeepsSyntax` reproduced the four refusals, then confirmed
+all five temporary copies kept their tokens and were stable on a second
+write. The detailed, compact and multiline safeguards still apply.

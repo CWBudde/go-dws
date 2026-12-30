@@ -6,12 +6,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
-	"github.com/cwbudde/go-dws/internal/lexer"
-	"github.com/cwbudde/go-dws/internal/parser"
-	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/printer"
 	"github.com/spf13/cobra"
 )
@@ -285,127 +281,7 @@ func previewFormat(filename, original string, opts printer.Options) error {
 }
 
 func formatSource(source string, opts printer.Options) (string, error) {
-	return formatSourceChecked(source, opts, false)
-}
-
-// formatSourceChecked validates all writes and any preview that restores source
-// text omitted from the AST. Plain previews retain the existing printer behavior.
-func formatSourceChecked(source string, opts printer.Options, write bool) (string, error) {
-	raw, err := rawFormatTokens(source)
-	if err != nil {
-		return "", err
-	}
-	program, err := parseFormatSource(source)
-	if err != nil {
-		return "", err
-	}
-	formatted := printer.New(opts).Print(program)
-	hasTrivia := false
-	if opts.Format == printer.FormatDWScript {
-		hasTrivia = slices.ContainsFunc(raw, func(tok lexer.Token) bool { return tok.Type == lexer.COMMENT })
-		formatted, err = restoreSourceText(source, formatted, raw, hasTrivia)
-		if err != nil {
-			return "", err
-		}
-	}
-	if write || hasTrivia {
-		if _, err := checkFormatTokens(raw, formatted); err != nil {
-			return "", err
-		}
-		if _, err := parseFormatSource(formatted); err != nil {
-			return "", fmt.Errorf("invalid formatter output: %w", err)
-		}
-	}
-	return formatted, nil
-}
-
-// restoreSourceText puts back the source elements that the AST printer omits.
-func restoreSourceText(source, formatted string, raw []lexer.Token, hasTrivia bool) (string, error) {
-	active := raw
-	if hasTrivia {
-		active = activeFormatTokens(source)
-	}
-	// The printer emits required terminators. Preserve a final optional
-	// separator from the input as well, including before trailing trivia.
-	endsWithSemicolon := len(active) > 0 && active[len(active)-1].Type == lexer.SEMICOLON
-	if endsWithSemicolon && formatted != "" && !strings.HasSuffix(formatted, ";") {
-		formatted += ";"
-	}
-	if hasTrivia {
-		printed, err := checkFormatTokens(active, formatted)
-		if err != nil {
-			return "", err
-		}
-		// Lexer byte offsets exclude the BOM.
-		formatted = restoreTrivia(strings.TrimPrefix(source, "\uFEFF"), formatted, active, printed)
-	}
-	if strings.HasPrefix(source, "\uFEFF") {
-		formatted = "\uFEFF" + formatted
-	}
-	return formatted, nil
-}
-
-// Match the parser's active tokens without resolving any include files.
-func activeFormatTokens(source string) []lexer.Token {
-	l := lexer.New(source)
-	var active []lexer.Token
-	for tok := l.NextToken(); tok.Type != lexer.EOF; tok = l.NextToken() {
-		active = append(active, tok)
-	}
-	return active
-}
-
-// restoreTrivia pairs the active tokens with their verified printed equivalents.
-// Keep the original gap whenever it contains more than whitespace, including
-// surrounding newlines so line comments cannot swallow the following token.
-func restoreTrivia(source, formatted string, active, printed []lexer.Token) string {
-	var out strings.Builder
-	srcEnd, printEnd := 0, 0
-	for i, tok := range active {
-		next := printed[i]
-		gap := source[srcEnd:tok.Pos.Offset]
-		if strings.TrimSpace(gap) == "" {
-			gap = formatted[printEnd:next.Pos.Offset]
-		}
-		out.WriteString(gap)
-		srcEnd, printEnd = tok.End().Offset, next.End().Offset
-		out.WriteString(formatted[next.Pos.Offset:printEnd])
-	}
-	if tail := source[srcEnd:]; strings.TrimSpace(tail) != "" {
-		out.WriteString(tail)
-	} else {
-		out.WriteString(formatted[printEnd:])
-	}
-	return out.String()
-}
-
-// parseFormatSource skips comments because the parser does not accept COMMENT tokens.
-func parseFormatSource(source string) (*ast.Program, error) {
-	p := parser.New(lexer.New(source))
-	program := p.ParseProgram()
-
-	// Check for parse errors. Fatal lexer diagnostics (a malformed string constant,
-	// {$FATAL}) stop tokenization early, so formatting would silently drop the rest of
-	// the source; they count as errors too.
-	var lexErrs []lexer.LexerError
-	for _, diag := range p.LexerDirectiveDiagnostics() {
-		if diag.Severity == lexer.SeverityError {
-			lexErrs = append(lexErrs, diag)
-		}
-	}
-	if len(p.Errors()) > 0 || len(lexErrs) > 0 {
-		var errMsg strings.Builder
-		errMsg.WriteString("Parse errors:\n")
-		for _, err := range lexErrs {
-			fmt.Fprintf(&errMsg, "  %s at %d:%d\n", err.Message, err.Pos.Line, err.Pos.Column)
-		}
-		for _, err := range p.Errors() {
-			fmt.Fprintf(&errMsg, "  %s\n", err)
-		}
-		return nil, fmt.Errorf("%s", errMsg.String())
-	}
-
-	return program, nil
+	return printer.PreviewSource(source, opts)
 }
 
 // isFormattedCorrectly checks if a file is already correctly formatted
@@ -435,7 +311,7 @@ func FormatFile(filename string, opts printer.Options) (bool, error) {
 	}
 
 	original := string(src)
-	formatted, err := formatSourceChecked(original, opts, true)
+	formatted, err := printer.FormatSource(original, opts)
 	if err != nil {
 		return false, fmt.Errorf("refusing to overwrite file (edit manually or try -d where supported): %w", err)
 	}

@@ -117,17 +117,17 @@ type Printer struct {
 
 // New creates a new Printer with the given options.
 func New(opts Options) *Printer {
-	// Apply defaults for unset values
+	return &Printer{opts: opts.withDefaults()}
+}
+
+func (opts Options) withDefaults() Options {
 	if opts.IndentWidth <= 0 {
 		opts.IndentWidth = 2
 		if opts.Format == FormatDWScript && opts.Style == StyleUpstream {
 			opts.IndentWidth = UpstreamOptions().IndentWidth
 		}
 	}
-	return &Printer{
-		opts:   opts,
-		indent: 0,
-	}
+	return opts
 }
 
 // Print formats the given node and returns the output as a string.

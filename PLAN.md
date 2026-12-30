@@ -130,7 +130,7 @@ Use the fixtures to settle layout differences and keep the [write safeguards](do
   keyword case, blank lines, continuation widths, long tokens, final newlines and
   line endings. Define precedence for `--indent` and `--tabs` and reject invalid widths.
   Check existing [printer options](pkg/printer/styles.go) and CLI defaults for regressions.
-- [ ] 13.3 **Retain original syntax.** Compare the [AST audit](docs/decisions/formatter-ast-audit.md)
+- [x] 13.3 **Retain original syntax.** Compare the [AST audit](docs/decisions/formatter-ast-audit.md)
   against today's parser and raw tokens. Track missing boundaries for declarations,
   parameter lists and blocks. Preserve optional semicolons, parentheses, escaped
   identifiers, numeric bases and literal spelling. Eliminate inserted tokens at the
