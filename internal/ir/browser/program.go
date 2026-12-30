@@ -14,6 +14,8 @@ type Program struct {
 	Classes map[ir.Type]*Class
 	Inline  map[*ir.Function]*Block
 	Async   map[*ir.Function]bool
+	// Release also affects lowering, before the JavaScript transforms run.
+	Release bool
 }
 
 // Block is an inline statement with a checked operand between each pair

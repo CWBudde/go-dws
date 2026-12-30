@@ -92,7 +92,7 @@ Keep those checks and measure the `.dws` drivers separately.
 - [x] 12.12 **Optimize and smart-link filtered code.** Preserve initializers, callbacks,
   JS references and side effects across blocks. Prove a dead routine disappears and
   a routine used only from embedded JavaScript still runs.
-- [ ] 12.13 **Verify obfuscation and release output.** Rename internal symbols while
+- [x] 12.13 **Verify obfuscation and release output.** Rename internal symbols while
   preserving external and published names. Check collisions with page variables.
   Repeat all 57 positive cases with the settings from `UJSFilterTests.ReleaseScripts`.
   Prove the options affect generated code and report release results separately.

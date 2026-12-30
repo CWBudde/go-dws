@@ -43,8 +43,9 @@ func Lower(result *frontend.Result) (*ir.Module, error) {
 
 // Browser preserves the points where execution returns to a page
 // between top-level pas2js regions. All regions share one lexical scope.
-func Browser(result *frontend.Result, boundaries []token.Position) (*browser.Program, error) {
+func Browser(result *frontend.Result, boundaries []token.Position, release bool) (*browser.Program, error) {
 	page := browser.NewProgram()
+	page.Release = release
 	m, err := lower(result, boundaries, page)
 	if err != nil {
 		return nil, err

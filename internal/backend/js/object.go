@@ -25,6 +25,9 @@ func (e *emitter) methodKey(fn *ir.Function, slot int) string {
 }
 
 func (e *emitter) classes() error {
+	if e.browser != nil && e.browser.Release {
+		e.browser.direct = directMethods(e.module)
+	}
 	for i, d := range e.module.Types {
 		if d.Kind != ir.ClassType {
 			continue
@@ -48,6 +51,9 @@ func (e *emitter) classes() error {
 		e.line(fmt.Sprintf("$classes.get(%d).interfaces.set(%d, %t);", impl.Class, impl.Interface, !impl.Indirect))
 	}
 	for _, m := range e.module.Dispatch {
+		if e.browser != nil && e.browser.direct[methodSlot{m.Signature, m.Slot}] {
+			continue
+		}
 		target, err := e.methodTarget(m.Target)
 		if err != nil {
 			return err
@@ -80,6 +86,9 @@ func (e *emitter) methodCall(in *ir.Instr, args []string) string {
 }
 
 func (e *emitter) resolveMethod(in *ir.Instr, receiver string) string {
+	if e.browser != nil && e.browser.direct[methodSlot{in.Callee, in.Index}] {
+		return e.routines[in.Callee]
+	}
 	key := e.methodKey(in.Callee, in.Index)
 	classMethod := e.definition(in.Args[0].Type).Kind == ir.ClassRefType
 	return checked("$method", fmt.Sprintf("%s, %s, %t, %t, %s", receiver, key, in.Op == ir.OpInterfaceCall, classMethod, quoted(e.routine)), in.Pos)

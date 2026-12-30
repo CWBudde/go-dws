@@ -198,7 +198,7 @@ func (b *body) initializeUnit(plan unitPlan) *ir.Function {
 }
 
 func (b *body) finalizer(decl *ast.UnitDeclaration) *ir.Function {
-	if decl.FinalSection == nil {
+	if decl.FinalSection == nil || b.browserRelease() {
 		return nil
 	}
 	f := b.body(b.module.AddFunction("$final_"+decl.Name.Value, ir.Void), b)

@@ -78,6 +78,9 @@ func (b *body) pageInvoke(site ast.Expression, x, key *ir.Value, args []ast.Expr
 // A native member write operates on the receiver directly. Materialize
 // the receiver and key once, before the RHS, including for a compound write.
 func (b *body) pageAssign(s *ast.AssignmentStatement) bool {
+	if b.browser == nil {
+		return false
+	}
 	var object, index ast.Expression
 	var field string
 	switch m := s.Target.(type) {

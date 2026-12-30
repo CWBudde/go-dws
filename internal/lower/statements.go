@@ -175,10 +175,7 @@ var compound = map[token.TokenType]ir.Op{
 
 func (b *body) assign(s *ast.AssignmentStatement) {
 	defer b.temporaries()()
-	if b.browser != nil && b.pageAssign(s) {
-		return
-	}
-	if b.helperAssign(s) || b.compoundMethod(s) || b.propertyAssign(s) {
+	if b.pageAssign(s) || b.helperAssign(s) || b.compoundMethod(s) || b.propertyAssign(s) {
 		return
 	}
 	if m, ok := s.Target.(*ast.MemberAccessExpression); ok && b.isFormatSettings(m.Object) {
@@ -379,6 +376,9 @@ func (b *body) loopStep(site ast.Node, expr ast.Expression) loopStride {
 	step := b.ordinalStep(expr)
 	if step.Type != ir.Int {
 		return loopStride{dynamic: b.unsupported(expr, "loop step type")}
+	}
+	if b.browserRelease() {
+		return loopStride{dynamic: step}
 	}
 	valid, invalid := b.fn.AddBlock("step.valid"), b.fn.AddBlock("step.invalid")
 	b.emit.Branch(b.emit.Emit(ir.OpGt, ir.Bool, step, b.zero(ir.Int)), valid, invalid)

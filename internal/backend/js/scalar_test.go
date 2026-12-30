@@ -20,6 +20,7 @@ func runScalarChecks(t *testing.T, body string) {
 	t.Helper()
 	const harness = `
 "use strict";
+const $checked = true;
 class $ScriptError extends Error {
   constructor(msg, line, column) { super(msg); this.line = line; this.column = column; }
 }

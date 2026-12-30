@@ -52,7 +52,7 @@ class $Object {
 
 function $objectState(x, fromInterface, routine, line, column) {
   const state = x?.[$storage];
-  if (!state || state.destroyed) {
+  if ($checked && (!state || state.destroyed)) {
     const message = state ? "Object already destroyed" : fromInterface ? "Interface is nil" : "Object not instantiated";
     const error = new $ScriptError(message, line, column);
     error.routine = routine;

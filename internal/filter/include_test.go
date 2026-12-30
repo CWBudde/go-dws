@@ -216,3 +216,32 @@ func TestFilterLanguageIsolation(t *testing.T) {
 		}
 	}
 }
+
+func TestBrowserReleaseUnitLifetime(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{"Life.pas": `unit Life; interface implementation
+		initialization Print('unit-initializer');
+		finalization Print('unit-finalizer');
+		end.`})
+	for _, release := range []bool{false, true} {
+		r, err := Compile(`<script><%pas2js uses Life; Print('main-body'); %></script>`, Options{
+			Frontend: frontend.Options{UnitSearchPaths: []string{root}}, Release: release,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.HasFatalDiagnostics() {
+			t.Fatal(r.DiagnosticStrings())
+		}
+		var out strings.Builder
+		engine := interp.New(&out)
+		engine.SetSemanticInfo(r.SemanticInfo)
+		if v := engine.Eval(r.Program); v != nil && runtime.KindOf(v) == runtime.KindError {
+			t.Fatal(v.String())
+		}
+		code := out.String()
+		if !strings.Contains(code, "unit-initializer") || !strings.Contains(code, "main-body") || strings.Contains(code, "unit-finalizer") == release {
+			t.Errorf("release=%t: incorrect unit lifecycle", release)
+		}
+	}
+}

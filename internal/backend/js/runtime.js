@@ -291,7 +291,7 @@ function $assign(dest, src) {
 
 function $offset(index, low, length, line, column) {
   const offset = index - low;
-  if (offset < 0n || offset >= length) {
+  if ($checked && (offset < 0n || offset >= length)) {
     const bound = offset < 0n ? "Lower" : "Upper";
     throw new $ScriptError(bound + " bound exceeded! Index " + index, line, column);
   }
@@ -306,13 +306,17 @@ function $writable(addr) {
 
 function $slot(base, indirect, offset, index) {
   function cell(write) {
-    const current = (indirect ? (write ? $writable(base) : base.value) : base)[offset];
-    if (!current) throw new $ScriptError("Upper bound exceeded! Index " + index);
-    return current;
+    const cells = indirect ? (write ? $writable(base) : base.value) : base;
+    const current = cells[offset];
+    if (current) return current;
+    if ($checked) throw new $ScriptError("Upper bound exceeded! Index " + index);
+    // Unchecked JS reads return undefined. Extend only on a write.
+    if (write) cells[offset] = {value: undefined};
+    return cells[offset];
   }
   return {
     managed: true,
-    get value() { return cell().value; },
+    get value() { return cell()?.value; },
     set value(v) {
       const slot = cell(true);
       if (index === undefined || indirect || base[$inlineTag] || $bindings.has(base)) $storeRef(slot, v);
@@ -434,12 +438,12 @@ function $arrayMath(a, transform) {
 }
 
 function $arrayPeek(a, line, column) {
-  if (!a?.length) {
+  if ($checked && !a?.length) {
     const error = new $ScriptError("Upper bound exceeded! Index 0", line, column);
     error.routine = $frames[$callDepth].routine;
     throw error;
   }
-  return $clone(a.at(-1).value);
+  return $clone(a.at(-1)?.value);
 }
 
 function $message(error) {
@@ -502,8 +506,8 @@ function $arrayRemove(a, target, variant, start) {
 }
 
 function $arrayPop(a, line, column) {
-  if (!a?.length) throw new $ScriptError("Upper bound exceeded! Index 0", line, column);
-  return a.pop().value;
+  if ($checked && !a?.length) throw new $ScriptError("Upper bound exceeded! Index 0", line, column);
+  return a.pop()?.value;
 }
 
 function $raised(error, line, column) {

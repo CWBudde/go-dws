@@ -12,6 +12,27 @@ import (
 type BrowserOptions struct {
 	Optimize  bool
 	SmartLink bool
+	Obfuscate bool
+}
+
+type methodSlot struct {
+	signature *ir.Function
+	index     int
+}
+
+// Only bypass dispatch when every implementation of the slot is the
+// declaration itself. Interface and overridden calls keep their tables.
+func directMethods(m *ir.Module) map[methodSlot]bool {
+	direct := make(map[methodSlot]bool)
+	for _, binding := range m.Dispatch {
+		key := methodSlot{binding.Signature, binding.Slot}
+		if binding.Target != binding.Signature || binding.Target.Builtin {
+			direct[key] = false
+		} else if _, seen := direct[key]; !seen {
+			direct[key] = true
+		}
+	}
+	return direct
 }
 
 // Fold total operations on scalar constants before emitting JavaScript.
@@ -60,19 +81,22 @@ func foldNumbers[T int64 | float64](op ir.Op, left, right any) any {
 // entry routine live. Both page accessors and the generator's cross-tag
 // binding stay outside this scope. All sections share one symbol graph,
 // including callbacks bound by inline JavaScript and class dispatch tables.
-func (o BrowserOptions) transform(body string) (string, error) {
-	if !o.Optimize && !o.SmartLink {
+// Rename only after wrapping. The outer accessor expressions are then
+// free references to page variables, while the routines are private.
+func (o BrowserOptions) transform(body string, rename bool) (string, error) {
+	if !rename && !o.Optimize && !o.SmartLink {
 		return body, nil
 	}
 	link := api.TreeShakingFalse
-	if o.SmartLink {
+	if !rename && o.SmartLink {
 		link = api.TreeShakingTrue
 	}
 	result := api.Transform(body, api.TransformOptions{
 		Platform:          api.PlatformBrowser,
 		Target:            api.ESNext,
 		Supported:         map[string]bool{"inline-script": true},
-		MinifySyntax:      o.Optimize,
+		MinifySyntax:      o.Optimize && !rename,
+		MinifyIdentifiers: rename,
 		MinifyWhitespace:  o.Optimize,
 		TreeShaking:       link,
 		IgnoreAnnotations: true,

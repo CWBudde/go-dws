@@ -4551,3 +4551,9 @@ enum sharing a set name receives only one level of indentation.
 - Folded constant integer and floating-point addition, subtraction and multiplication in browser emission. Loads, checked operations and calls retain their evaluation order. Repeated emission leaves the verified SSA unchanged.
 - Smart-linked one program per template via the pinned Go esbuild API, with the page bindings and cross-tag continuation outside the transformed body. Tested all four flag combinations. Dead routines disappear while an inline-only reference, a callback and a side-effecting initializer still run.
 - All 57 positive drivers passed with both settings enabled in a separate Chromium run. Malformed embedded JS stops linking. The JS and Wasm package tests passed.
+
+### 12.13 Release profile and independent browser results
+
+- Enabled the upstream release options as a browser-only preset. The compiler folds constants, removes dead code, shortens private identifiers, preserves public field keys and avoids page-name collisions. Virtual methods with overrides retain dispatch tables.
+- Release programs omit source positions, explicit range, instantiation and loop-step guards, contract checks and unit finalizers. Unit initializers remain live. Tested those boundaries separately from ordinary rendering.
+- All 57 release runs and 57 ordinary runs matched independently in Chromium. The same run passed 10 HTML comparisons and five diagnostic comparisons, with no skipped drivers. Additional tests cover script boundaries, deterministic names, method overrides, raw JavaScript and published properties.

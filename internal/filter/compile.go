@@ -16,6 +16,11 @@ type Options struct {
 	Optimize bool
 	// SmartLink removes unreachable code from the browser program.
 	SmartLink bool
+	// Obfuscate shortens private JavaScript identifiers.
+	Obfuscate bool
+	// Release enables the complete upstream filter release profile.
+	// It also omits browser guards, contract checks and unit finalizers.
+	Release bool
 }
 
 // Compile translates a template into one checked program. Diagnostics

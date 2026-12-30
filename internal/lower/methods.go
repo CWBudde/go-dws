@@ -198,7 +198,7 @@ func (b *body) dispatchMethod(at ast.Node, m *method, actual []*ir.Value, dispat
 // Direct methods can run on nil until they need Self. Ordinary property
 // reads require a live instance even if the getter ignores Self.
 func (b *body) checkReceiver(at ast.Node, x *ir.Value, allowNil bool) {
-	if b.browser != nil && b.browser.Classes[x.Type] != nil {
+	if b.browser != nil && (b.browser.Release || b.browser.Classes[x.Type] != nil) {
 		return
 	}
 	if b.definition(x.Type).Kind != ir.ClassType {

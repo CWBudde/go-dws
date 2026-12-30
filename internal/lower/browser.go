@@ -35,6 +35,10 @@ func (b *body) pageVariable(owner ir.Type, name, external string, t ast.TypeExpr
 	}
 }
 
+func (p *program) browserRelease() bool {
+	return p.browser != nil && p.browser.Release
+}
+
 func (b *body) pageRoutine(fn *ir.Function, d *ast.FunctionDecl, owner ir.Type) {
 	fn.Builtin = true
 	b.browser.Imports[fn] = browser.Import{Name: cmp.Or(d.ExternalName, d.Name.Value), Owner: owner, Static: d.IsClassMethod, Property: d.IsExternalProperty}

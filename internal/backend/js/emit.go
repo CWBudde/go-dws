@@ -139,7 +139,7 @@ func (e *emitter) declare(tree *structure.Module, names nameSet) error {
 
 func (e *emitter) function(fn *structure.Function) error {
 	e.routine = ""
-	if fn.Source != e.module.Functions[0] {
+	if fn.Source != e.module.Functions[0] && (e.browser == nil || !e.browser.obfuscate) {
 		e.routine = fn.Source.Name
 	}
 	e.values = make(map[*ir.Value]string, len(fn.Locals)+len(fn.Source.Params))
@@ -190,6 +190,11 @@ func (e *emitter) args(values []*ir.Value) []string {
 }
 
 func (e *emitter) instruction(in *ir.Instr) error {
+	if e.browser != nil && e.browser.Release {
+		local := *in
+		local.Pos = token.Position{}
+		in = &local
+	}
 	args := e.args(in.Args)
 	var rhs string
 	var err error
@@ -220,6 +225,11 @@ func (e *emitter) instruction(in *ir.Instr) error {
 	if err != nil {
 		return err
 	}
+	e.emitResult(in, rhs)
+	return nil
+}
+
+func (e *emitter) emitResult(in *ir.Instr, rhs string) {
 	if in.Result != nil {
 		rhs = e.values[in.Result] + " = " + rhs
 	}
@@ -231,7 +241,6 @@ func (e *emitter) instruction(in *ir.Instr) error {
 	} else {
 		e.line(rhs + ";")
 	}
-	return nil
 }
 
 // Only user routines count toward the DWScript recursion limit. A return,
@@ -251,7 +260,7 @@ func (e *emitter) functionBody(fn *structure.Function) error {
 func (e *emitter) callExpression(in *ir.Instr, args []string) (string, error) {
 	// All arguments are already materialized in SSA order. Mark the call
 	// site last, including builtins that may invoke user callbacks.
-	if in.Op != ir.OpClosure {
+	if in.Op != ir.OpClosure && (e.browser == nil || !e.browser.Release) {
 		e.line(fmt.Sprintf("$position(%d, %d);", in.Pos.Line, in.Pos.Column))
 	}
 	return e.hostCall(in, args)

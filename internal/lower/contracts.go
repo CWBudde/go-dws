@@ -26,6 +26,10 @@ type contractState struct {
 }
 
 func (b *body) beginContracts(d *ast.FunctionDecl) {
+	if b.browserRelease() {
+		b.postScope, b.postRegion = b.cleanup, b.region
+		return
+	}
 	var chain []routineContract
 	if d.PreConditions != nil || d.PostConditions != nil {
 		chain = append(chain, routineContract{decl: d, receiver: b.receiver, vars: maps.Clone(b.vars), name: b.fn.Name})

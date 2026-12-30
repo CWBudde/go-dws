@@ -84,12 +84,7 @@ func (b *body) contextualValue(expr ast.Expression, t ir.Type) *ir.Value {
 		}
 	}
 	if d.Kind == ir.FunctionType {
-		if b.browser != nil && types.GetUnderlyingType(b.info.GetResolvedType(expr)) == types.VARIANT {
-			return b.convert(expr, b.expr(expr), t)
-		}
-		if _, call := expr.(*ast.CallExpression); !call {
-			return b.functionValue(expr, expr, t)
-		}
+		return b.contextualFunction(expr, t)
 	}
 	if items, _, ok := ast.BracketElements(expr); ok {
 		if d.Kind == ir.ArrayType {
@@ -103,6 +98,14 @@ func (b *body) contextualValue(expr ast.Expression, t ir.Type) *ir.Value {
 		}
 	}
 	return b.convert(expr, b.expr(expr), t)
+}
+
+func (b *body) contextualFunction(expr ast.Expression, t ir.Type) *ir.Value {
+	_, call := expr.(*ast.CallExpression)
+	if call || b.browser != nil && types.GetUnderlyingType(b.info.GetResolvedType(expr)) == types.VARIANT {
+		return b.convert(expr, b.expr(expr), t)
+	}
+	return b.functionValue(expr, expr, t)
 }
 
 func (b *body) setLiteral(site ast.Expression, t ir.Type, items []ast.Expression) *ir.Value {

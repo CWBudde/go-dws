@@ -31,6 +31,7 @@ func checkLayouts(m *ir.Module) error {
 }
 
 func (e *emitter) prelude() {
+	e.line(fmt.Sprintf("const $checked = %t;", e.browser == nil || !e.browser.Release))
 	e.line("class $ScriptError extends Error {")
 	e.line("  constructor(message, line = 0, column = 0, className) {")
 	e.line("    super(message);")

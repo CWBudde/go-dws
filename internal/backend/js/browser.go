@@ -14,9 +14,11 @@ import (
 type browserHost struct {
 	*browser.Program
 	constants map[*ir.Value]any
+	direct    map[methodSlot]bool
 	resume    string
 	links     map[string]string
 	accessors []string
+	obfuscate bool
 }
 
 // ResumeName is the one page-level binding needed when a generator
@@ -40,7 +42,10 @@ func EmitBrowser(m *browser.Program, sections int, id uint, opts BrowserOptions)
 	if sections < 1 {
 		return nil, errors.New("browser program has no sections")
 	}
-	h := &browserHost{Program: m, links: make(map[string]string)}
+	if m.Release {
+		opts = BrowserOptions{Optimize: true, SmartLink: true, Obfuscate: true}
+	}
+	h := &browserHost{Program: m, links: make(map[string]string), obfuscate: opts.Obfuscate}
 	if opts.Optimize {
 		h.constants = make(map[*ir.Value]any)
 	}
@@ -51,12 +56,20 @@ func EmitBrowser(m *browser.Program, sections int, id uint, opts BrowserOptions)
 	if err != nil {
 		return nil, err
 	}
-	body, err := opts.transform(string(code))
+	body, err := opts.transform(string(code), false)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]string, sections)
 	out[0] = h.prefix() + "(($page) => {\n" + body + "\n})([" + strings.Join(h.accessors, ", ") + "]);\n"
+	if opts.Obfuscate {
+		out[0], err = opts.transform(out[0], true)
+		if err != nil {
+			return nil, err
+		}
+		// Adjacent raw code may end in an expression without a semicolon.
+		out[0] = ";" + out[0]
+	}
 	if h.resume != "" {
 		for i := range out {
 			out[i] += ";" + h.resume + ".next();"
