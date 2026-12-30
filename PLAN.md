@@ -120,7 +120,7 @@ Use the fixtures to settle layout differences and keep the [write safeguards](do
 
 ### Baseline and source preservation
 
-- [ ] 13.1 **Add a formatter-specific comparison.** Pair each [AutoFormat](testdata/fixtures/AutoFormat/)
+- [x] 13.1 **Add a formatter-specific comparison.** Pair each [AutoFormat](testdata/fixtures/AutoFormat/)
   input with its `.fmt.pas` file. Follow `CheckAutoFormatted` for line endings and
   trailing whitespace. Report preview errors, write refusals and layout differences
   separately. Run writes on temporary copies and never regenerate the expectations.

@@ -27,6 +27,15 @@ func runFmtCLI(t *testing.T, input string, wantCode int, args ...string) (string
 
 func runFmtTestCommand(t *testing.T, command, input string, wantCode int, args ...string) (string, string) {
 	t.Helper()
+	stdout, stderr, code := invokeFmtTestCommand(t, command, input, args...)
+	if code != wantCode {
+		t.Errorf("%s %v exited %d, want %d (stdout %q, stderr %q)", command, args, code, wantCode, stdout, stderr)
+	}
+	return stdout, stderr
+}
+
+func invokeFmtTestCommand(t *testing.T, command, input string, args ...string) (string, string, int) {
+	t.Helper()
 	cmd := exec.CommandContext(t.Context(), os.Args[0], append([]string{"-test.run=^TestFmtCLIProcess$", "--", command}, args...)...)
 	cmd.Env = append(os.Environ(), "GORACE=atexit_sleep_ms=0")
 	cmd.Stdin = strings.NewReader(input)
@@ -36,10 +45,7 @@ func runFmtTestCommand(t *testing.T, command, input string, wantCode int, args .
 	if cmd.ProcessState == nil {
 		t.Fatal(err)
 	}
-	if got := cmd.ProcessState.ExitCode(); got != wantCode {
-		t.Errorf("%s %v exited %d, want %d (stdout %q, stderr %q)", command, args, got, wantCode, stdout.String(), stderr.String())
-	}
-	return stdout.String(), stderr.String()
+	return stdout.String(), stderr.String(), cmd.ProcessState.ExitCode()
 }
 
 func fmtInput(t *testing.T, dir, name, source string) string {

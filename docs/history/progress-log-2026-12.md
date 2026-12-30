@@ -4294,3 +4294,23 @@ program workers. Normal CLI and embedding time zones are unchanged.
 hosts. Both paths now match all 30 under those zones and under Kathmandu,
 Sydney and Berlin. The full `TZ=UTC` bytecode report and interpreter fixture
 report match the local results. No baselines or thresholds changed.
+
+## Phase 13. Formatter style
+
+### 13.1. AutoFormat baseline
+
+`TestAutoFormatPairs` exercised the CLI against five temporary copies.
+The detailed profile at `1e942d51` matched none. The comparison follows
+`CheckAutoFormatted` by ignoring line ending differences and final whitespace
+on both sides, then trimming only the expected end of each line.
+
+| Input | Preview | Checked write |
+| --- | --- | --- |
+| class | Layout difference on line 1 | Refused, 124 → 127 tokens |
+| function_params | Layout difference on line 1 | Same difference, stable second write |
+| functions | Token count error | Refused, 48 → 51 tokens |
+| try | Layout difference on line 2 | Refused, 35 → 37 tokens |
+| unit | Token count error | Refused, 106 → 111 tokens |
+
+All four refusals left the original bytes intact. The paired files and
+the v1.0 interpreter baselines remain read-only inputs.
