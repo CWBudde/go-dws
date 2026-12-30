@@ -52,9 +52,10 @@ Unqualified diagnostic fixture names in plans and logs refer to FailureScripts.
   [`bytecode-vm.md`](bytecode-vm.md).
 - **Host-library bindings and the capabilities model**: outside the language target. See
   [`out-of-scope.md`](out-of-scope.md).
-- **Compiler backends** (JavaScript, WebAssembly, LLVM): separate targets that build on the
-  interpreter, tracked in [`PLAN.md`](../../PLAN.md). A backend is scored against the evaluator's
-  output for the same fixtures.
+- **[Compiler backends](compiler-backends.md)** (JavaScript, WebAssembly, LLVM) have separate
+  targets. The AST evaluator defines the expected language behaviour. Production reports use
+  DWScript expectations. The separate [upstream JavaScript comparison](compiler-backends.md#javascript-fixture-scores)
+  uses JS-specific expectations when available.
 - **Formatter**: the [style guide](formatter-style-guide.md) and [AST audit](formatter-ast-audit.md)
   remain design inputs. The [CLI tests](../../cmd/dwscript/fmt_cli_test.go) check
   preservation of comments and directives separately from fixture scores.

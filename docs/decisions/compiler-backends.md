@@ -372,9 +372,9 @@ adding source coordinates. Compiler hints wrap that entire result.
 
 Of the 835 failures, 5 were frontend diagnostics, 783 were unsupported
 during lowering, 38 lacked backend support and 9 produced different output.
-PLAN 2.3 tracks the 90% target in **each** folder. See the
-[production measurement](#production-javascript-for-plan-23b) for the
-language coverage decision.
+The [upstream comparison](#feature-coverage-for-plan-23) and
+[production measurement](#production-javascript-for-plan-23b) report coverage
+separately. The 90% target applies to **each** folder in the production report.
 
 ### Feature coverage for PLAN 2.3
 

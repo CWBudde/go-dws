@@ -1,324 +1,284 @@
-# go-dws — Work Plan
+# go-dws work plan
 
-Open work only. Finished work is written up in [`docs/history/`](docs/history/) and git keeps
-the rest. Reference material is indexed in [`docs/README.md`](docs/README.md).
+## Open work
 
-The interpreter has reached the [v1.0 compatibility target](docs/decisions/v1-compatibility-target.md)
-in both fixture runners. Current numbers: [`TEST_STATUS.md`](testdata/fixtures/TEST_STATUS.md),
-floors: [`baselines.json`](testdata/fixtures/baselines.json). Language work reopens when a new
-failing fixture or user report names a specific gap, under the
-[acceptance rules](docs/decisions/v1-compatibility-target.md#accepting-work).
+These three phases are active beyond the v1.0 language target. They can start
+independently. Work through each checklist in order.
+The [issue tracker](https://github.com/CWBudde/go-dws/issues) collects reports.
+See the [documentation index](docs/README.md) for reference and [history](docs/history/)
+for completed phases 1–10.
 
-## How to read this plan
-
-The [review follow-up](#review-follow-up) covers correctness, source preservation, embedding
-and verification. Groups 5–10 have their own implementation order. Their numbering preserves
-the existing backend task IDs. Start with the critical defects and the CLI test bottleneck.
-
-Groups 1–4 add compiler backends. The design is recorded in
-[`compiler-backends.md`](docs/decisions/compiler-backends.md). Group 1 provides the shared
-compiler infrastructure for groups 2, 3 and 4. The archived
-[Stage 11 backlog](docs/archive/CodeGenTODO.md) and [JS codegen notes](docs/archive/CodeGenJSGoal.md)
-are design input; their task numbering is not used.
-
-The AST evaluator stays the reference for backend comparisons. When a review case exposes an
-evaluator bug, pin the intended result first and use the corrected behavior for backend tests.
-
----
-
-## 1. Shared backend groundwork
-
-Completed 2026-12-25. [PR #553](https://github.com/CWBudde/go-dws/pull/553)
-closed 1.5. See the [Phase 1 history](docs/history/progress-log-2026-12.md#phase-1-shared-backend-groundwork)
-and the [backend design](docs/decisions/compiler-backends.md).
-
-## 2. JavaScript backend
-
-Completed 2026-12-25 under the [DWScript feature contract](docs/decisions/compiler-backends.md#production-javascript-for-plan-23b).
-[PR #572](https://github.com/CWBudde/go-dws/pull/572) closed 2.3 and 2.3b.
-The [Phase 2 history](docs/history/progress-log-2026-12.md#phase-2-javascript-backend)
-records both scores. The upstream JS comparison remains below 90% in two folders.
-
-## 3. WebAssembly backend
-
-Completed 2026-12-25. [PR #564](https://github.com/CWBudde/go-dws/pull/564)
-closed 3.3. See the [Phase 3 history](docs/history/progress-log-2026-12.md#phase-3-webassembly-backend)
-and the [WebAssembly fixture scores](docs/decisions/compiler-backends.md#webassembly-fixture-scores).
-
-## 4. LLVM backend
-
-Completed 2026-12-25. [PR #567](https://github.com/CWBudde/go-dws/pull/567)
-closed 4.3. See the [Phase 4 history](docs/history/progress-log-2026-12.md#phase-4-llvm-backend)
-and the [native fixture scores](docs/decisions/compiler-backends.md#native-fixture-scores).
-
----
-
-## Review follow-up
-
-The 2026-12-24 review found failures outside the upstream corpus. The goal is to preserve
-program meaning across compilation, execution, formatting and host APIs. The review's numbered
-findings appear as R1–R27. Later findings are identified by topic.
-
-| Phase | Deliverable | Start and dependencies |
+| Phase | First task | Completion check |
 | --- | --- | --- |
-| [5](#5-execution-correctness) | Correct bindings, comparisons, control flow and bounds | Start immediately |
-| [6](#6-types-units-and-generics) | Sound calls, unit contracts and bounded specialization | Completed 2026-12-25 |
-| [7](#7-source-integrity-and-compilation) | Safe formatting and consistent diagnostics | Completed 2026-12-25 |
-| [8](#8-go-embedding-and-host-services) | Isolated executions, typed FFI and reliable host I/O | Completed 2026-12-25 |
-| [9](#9-wasm-interpreter-and-npm) | Instance ownership and JavaScript contracts | Completed 2026-12-25 |
-| [10](#10-regression-tests-and-ci) | Faster tests and stronger regression detection | Start 10.1 now, add checks alongside each fix |
+| [11. Bytecode VM](#phase-11-bytecode-vm) | Prevent lost parameter writes | Source, saved bytecode and Go API agree on the supported corpus |
+| [12. Filter scripts](#phase-12-filter-scripts) | Identify the actual template drivers | Rendered HTML, browser output and compiler messages match upstream |
+| [13. Formatter style](#phase-13-formatter-style) | Measure the five AutoFormat pairs | Stable formatting preserves source and program behaviour |
 
-**Priorities.** P0 covers crashes, unbounded work, silent corruption and broken isolation.
-P1 covers other high-impact correctness and integration failures. P2 covers reliability,
-coverage and tooling gaps. P3 covers polish and low-priority contract corrections. Within a
-phase, respect explicit prerequisites before priority order. A task marked *verify* starts
-from a source inspection concern. Record the actual result before changing behavior.
+Reopen language work when a failing fixture or user report identifies a specific gap.
+Follow the [acceptance rules](docs/decisions/v1-compatibility-target.md#accepting-work)
+and [regression checks](CONTRIBUTING.md#regression-checks). Start each item with
+a named test and a passing control. Verify it and check it off before opening its PR.
+Keep each phase's measurements separate from the interpreter's v1.0 score.
 
-**Completion rules for every task**
+## Phase 11. Bytecode VM
 
-1. Add a named regression in the owning package first. Use the real public compile/run,
-   formatting or host path for the reported input. Run the focused test with
-   `go test -count=1 -run '^TestName$' ./path/to/package` and record the failing observation.
-   Include a passing control. For *verify* tasks, retain a passing control if no defect exists.
-2. Fix the owning implementation and rerun the focused test and phase checks. Test valid and
-   rejected cases, including exact output, diagnostics, mutation and exit status where relevant.
-   Keep the [evaluator boundaries](docs/architecture/interp-evaluator-steady-state.md) intact.
-3. For language changes run `just fixture-check` and `just fixture-report --in-scope --list-fails`.
-   Compare fixture identities in both runners before and after the change.
-   Keep [intentional divergences](docs/decisions/known-divergences.md) visible. Use
-   `just fixture-update` only for confirmed stable gains, following the
-   [acceptance rules](docs/decisions/v1-compatibility-target.md#accepting-work).
-4. Update affected examples, GoDoc and guides in the same change. Record the result in
-   `docs/history/`, link the PR beside the checked task and retire the checklist when its
-   group closes. Keep build caches and temporary files off the project drive.
+Rebuild the [experimental VM](docs/decisions/bytecode-vm.md) using
+[verified SSA](docs/decisions/compiler-backends.md#lowering-checked-programs).
+Keep the AST evaluator as the default and reference. Limit changes to the legacy
+compiler to correctness safeguards during migration. Never fall back to AST execution
+to make a VM test pass.
 
-## 5. Execution correctness
+### Correctness and migration
 
-[Runtime fixes and regression results](docs/history/progress-log-2026-12.md#2026-12-24--critical-runtime-fixes)
-cover 5.1, 5.2, 5.4, 5.5 and 5.7 ([#480](https://github.com/CWBudde/go-dws/pull/480)).
+Run each line separately with `run`, `run --bytecode`, `compile` then `run file.dwc`,
+and `dwscript.WithCompileMode(dwscript.CompileModeBytecode)`. The last line is the passing control.
 
-### Bindings and equality — ✅ DONE (2026-12-25)
-
-- [x] 5.12 **P1 · Preserve exported unit storage in the evaluator.**
-  (2026-12-25, [#555](https://github.com/CWBudde/go-dws/pull/555)) — Public variables keep their declaring unit across import
-  orders, lifecycle blocks, caller shadowing, assignment and writable calls.
-  The shared `storage/unit` test checks two runs on the API, CLI, IR and JS.
-
-- [x] 5.1 **P0 · R1 · Resolve routine names lexically.** In
-  `internal/interp/runtime/execution_context.go` and `internal/interp/evaluator/user_function_helpers.go`,
-  trace declaration, call and identifier lookup through `UnitEnv`. Bind program routines to
-  their declaration environment. With global `i=7`, caller-local `i=8` and a global procedure
-  assigning `i:=9`, the caller must print 8 and the program 9. Cover recursion, nested captures,
-  methods and unit routines, including a second execution of the same compiled program.
-- [x] 5.2 **P0 · R2 · Preserve object identity in array operations.** Compare two distinct
-  instances of the same class with identical display strings. For `[a]`, searching for `b`
-  must return −1, membership must be false and removal must leave `a` intact. Check a true
-  alias as well. Replace the display-string fallback used by `runtime/helpers.go` and reconcile
-  `IndexOf`, `Contains` and `Remove` in `evaluator/array_helpers.go` under `internal/interp/`.
-- [x] 5.3 **P1 · R23, R24 · Share language equality across call paths.**
-  (2026-12-25, [#516](https://github.com/CWBudde/go-dws/pull/516)) — `TestLanguageEquality` checks object identity across Variant boxing,
-  interface views, casts and array operations. Both searches find Blue at index 1.
-  Enum declarations, nil, mixed numbers, scalar conversions and overloads have controls.
-
-### Exceptions and control flow — ✅ DONE (2026-12-25)
-
-- [x] 5.4 **P0 · R6 · Stop counted loops on pending exceptions.** In
-  `internal/interp/evaluator/visitor_statements.go`, check the outcome after every body execution.
-  Increment a counter then raise on iteration one of three. Both `to` and `downto` must enter
-  the handler with counter 1. Include explicit steps, nested loops and a host callback counter.
-- [x] 5.5 **P0 · R7 · Propagate handler and cleanup failures.** In the same visitor, capture
-  results from `finally`, typed handlers and `except ... else`. A variable-zero division in
-  each must reach an outer handler. A new cleanup exception supersedes the pending exception,
-  normal cleanup preserves it, and bare re-raise restores the correct exception object.
-- [x] 5.6 **P1 · Consolidate statement outcomes.**
-  (2026-12-25, [#517](https://github.com/CWBudde/go-dws/pull/517)) — Shared checks stop blocks, loops and calls on failure.
-  `TestStatementOutcomes` covers six outcomes through nested cleanup in five loop forms.
-  The [control-flow guide](docs/guide/control-flow.md#statement-outcomes) describes
-  when the caller resumes and how failures interact with pending transfers.
-- [x] 5.10 **P1 · Preserve class variable writes before a runtime failure.**
-  (2026-12-25, [#518](https://github.com/CWBudde/go-dws/pull/518)) — `TestClassVariableWrites` checks earlier assignments after explicit
-  raises and division errors, nested calls, inheritance and shadowed parameters.
-
-### Interface lifetime — ✅ DONE (2026-12-25)
-
-[PR #571](https://github.com/CWBudde/go-dws/pull/571) closed 5.16. See the [history of 5.13–5.16](docs/history/progress-log-2026-12.md#interface-lifetime)
-and the [ownership rules](docs/decisions/refcounting-design.md).
-
-### Bounds and data representation
-
-- [x] 5.11 **P0 · Prevent host panics on casts of an empty Variant.**
-  (2026-12-25, [#552](https://github.com/CWBudde/go-dws/pull/552)) — `TestEmptyVariantCasts` covers explicit and implicit
-  conversions, typed storage, reassignment, nested failures and
-  [empty and null values](docs/guide/dwscript-features.md#variant-functions).
-
-- [x] 5.7 **P0 · R8 · Bound slice arithmetic.** Fix `internal/builtins/array.go` and
-  `internal/interp/evaluator/{string_helpers,array_helpers}.go`. Validate the start and compare
-  the count with remaining length before adding or narrowing. Both forms of
-  `Copy('abcd',2,High(Integer))` must return `bcd`. Deleting from index 1 with the same count
-  leaves only the first element of a two-element dynamic array. Cover array copy, empty inputs,
-  zero, negative and extreme indices, including nonzero lower bounds. No Go panic may escape.
-- [x] 5.8 **P1 · R22 · Use consistent string positions.**
-  (2026-12-25, [#519](https://github.com/CWBudde/go-dws/pull/519)) — `TestPosCharacterPositions` checks both forms of `Pos` against
-  `Copy` for repeated, absent and supplementary characters. The first `b` in
-  `äbc` is at position 2 with or without offset 1, as specified by the
-  [string model](docs/decisions/string-encoding.md).
-- [x] 5.9 **P2 · R25 · Preserve JSON number types.**
-  (2026-12-25, [#520](https://github.com/CWBudde/go-dws/pull/520)) — `TestJSONNumberRange` covers the parser and public engine.
-  Out-of-range exponents raise a JSON parse error even in nested arrays and objects.
-  Exact integers, finite floats and quoted numbers retain their types.
-
-Run `go test -count=1 ./internal/interp/... ./internal/builtins ./internal/jsonvalue ./pkg/dwscript`.
-
-## 6. Types, units and generics
-
-Completed 2026-12-25. [PR #523](https://github.com/CWBudde/go-dws/pull/523)
-closed 6.7. See the [seven completed tasks](https://github.com/CWBudde/go-dws/blob/65055fabe1c3ac6a3845c94fa7d7d763a56f803d/PLAN.md#6-types-units-and-generics)
-and the [regression tests for 6.1–6.7](docs/history/progress-log-2026-12.md#review-regressions-by-item).
-
-## 7. Source integrity and compilation
-
-Completed 2026-12-25. [PR #530](https://github.com/CWBudde/go-dws/pull/530)
-closed 7.14. See the [sixteen completed tasks](https://github.com/CWBudde/go-dws/blob/65055fabe1c3ac6a3845c94fa7d7d763a56f803d/PLAN.md#7-source-integrity-and-compilation),
-the [regression tests for 7.1–7.16](docs/history/progress-log-2026-12.md#review-regressions-by-item)
-and the [compilation modes guide](docs/guide/error-messages.md#choosing-a-compilation-mode).
-
-## 8. Go embedding and host services
-
-Completed 2026-12-25. [PR #515](https://github.com/CWBudde/go-dws/pull/515)
-closed 8.11 and 8.12. See the [Phase 8 history](docs/history/progress-log-2026-12.md#phase-8-go-embedding-and-host-services)
-and [embedding guide](docs/guide/ffi.md).
-
-## 9. WASM interpreter and npm
-
-Completed 2026-12-25. [PR #537](https://github.com/CWBudde/go-dws/pull/537)
-closed 9.6 with synchronous input through the WASM interpreter bridge.
-See the [Phase 9 history](docs/history/progress-log-2026-12.md#phase-9-wasm-interpreter-and-npm)
-and [JavaScript API](docs/wasm/API.md). Group 3 tracks generated WebAssembly separately.
-
-## 10. Regression tests and CI
-
-### Test execution and fixture accounting — ✅ DONE (2026-12-24)
-
-- [x] 10.1 **P1 · Build the CLI once per integration test process.** TestMain
-  builds in a private temporary directory. Two measured project-drive runs used
-  distinct paths, cleaned up and preserved the project binary.
-  [#493](https://github.com/CWBudde/go-dws/pull/493)
-- [x] 10.2 **P1 · Detect fixture identity swaps.** The interpreter checks 1,793
-  passing filenames alongside 61 category floors. An equal-count swap exits 1
-  and names both changes. Tests cover skips, renames and deterministic updates.
-  [#494](https://github.com/CWBudde/go-dws/pull/494)
-- [x] 10.3 **P1 · Detect missing coverage.** The harness checks 2,041 sources,
-  including failures and skips. Missing suites stay selectable. New suites and
-  intentional removals require [explicit registration](testdata/fixtures/README.md#registering-a-suite-or-changing-coverage).
-  [#495](https://github.com/CWBudde/go-dws/pull/495)
-- [x] 10.4 **P3 · Report honest percentages.** The CLI and generated status
-  share one decimal place for partial scores, reserve 100% for exact completion
-  and show N/A for unscored suites. All 61 rows and the total agree.
-  [#497](https://github.com/CWBudde/go-dws/pull/497)
-- [x] 10.5 **P2 · Review skipped tests.** Real scripts cover the six class and
-  four property stubs. The interface harness requires successful parsing and
-  verifies silence for the five declaration scripts without output files.
-  [#496](https://github.com/CWBudde/go-dws/pull/496)
-- [x] 10.11 **P2 · Verify skipped CLI array cases.** Copy, Search, Reverse and
-  Sort now require successful execution and exact, independently verified output.
-  All four execution and four parsing cases run without skips.
-  [#498](https://github.com/CWBudde/go-dws/pull/498)
-- [x] 10.12 **P3 · Check abnormal CLI test exits.** The first launch builds
-  the shared CLI. Invalid selections exit 1 without building or leaving files.
-  Build failures emit one diagnostic and fail the suite.
-  [#499](https://github.com/CWBudde/go-dws/pull/499)
-
-### Cross-path checks and automation
-
-- [x] 10.6 **P1 · Exercise public concurrency in CI.** Reproduced the shared-options
-  race before 8.1. All six tests from 8.1–8.3 passed ten focused race runs and the
-  [CI race job](https://github.com/CWBudde/go-dws/actions/runs/51629677261/job/159585872422)
-  on [#500](https://github.com/CWBudde/go-dws/pull/500).
-- [x] 10.7 **P1 · Add WASM and Node integration CI.**
-  (2026-12-25, [#538](https://github.com/CWBudde/go-dws/pull/538)) — [`test-wasm`](https://github.com/CWBudde/go-dws/actions/runs/51734994978/job/159932603442)
-  runs the WASM packages, the engine test and five Node suites.
-  Running the workflow steps locally also confirmed that
-  an intentionally failing assertion fails the job and no checked-in binary is overwritten.
-- [x] 10.8 **P2 · Test equivalent operations together.**
-  (2026-12-25, [#539](https://github.com/CWBudde/go-dws/pull/539)) — `TestOperationEquivalence` checks 13 cases on both
-  paths, including partial output, file contents and repeat runs. The
-  [guide](docs/guide/error-messages.md#comparing-go-api-and-cli-results) explains flags
-  and host facilities. Run the same applicable cases against future backends through 1.4.
-- [x] 10.9 **P2 · Add bounded Go fuzz tests.**
-  (2026-12-25, [#540](https://github.com/CWBudde/go-dws/pull/540)) — Five [fuzz targets](CONTRIBUTING.md#bounded-fuzz-tests)
-  cover lexer ranges, formatting, collection bounds, JSON numbers and generic
-  expansion. Each passed a 30-second mutation run. Keep future minimized
-  regressions as deterministic seeds.
-- [x] 10.13 **P2 · Verify CLI expiration timing.**
-  (2026-12-25, [#541](https://github.com/CWBudde/go-dws/pull/541)) — Reproduced early expiration during a 5 ms host delay.
-  [Both runners](testdata/fixtures/README.md#expiration-fixture-clock) now
-  run `inc_expire` on a private platform clock and store. This keeps
-  normal CLI time, upstream scripts, expectations and thresholds intact.
-- [x] 10.14 **P2 · Restore 32-bit test builds.**
-  (2026-12-25, [#542](https://github.com/CWBudde/go-dws/pull/542)) — Both packages build. Constant folding and the focused
-  execution checks pass on both architectures. See 10.16–10.19 for separate
-  interpreter failures. To compare the full suites run
-  `GOARCH=386 CGO_ENABLED=0 go test ./internal/semantic ./internal/interp`
-  and repeat on amd64. Record any remaining architecture-specific differences.
-- [x] 10.15 **P2 · Isolate the FFI file operations test.**
-  (2026-12-25, [#547](https://github.com/CWBudde/go-dws/pull/547)) — `TestFFIRealGoFunctions/FileOperations` gets its file name
-  from a registered Go function backed by `t.TempDir()`. The checked script
-  still verifies creation, contents and removal.
-  Run two uncached copies concurrently and verify they use separate paths.
-- [x] 10.10 **P2 · Verify the complete review set.**
-  (2026-12-25, [#548](https://github.com/CWBudde/go-dws/pull/548)) — The clean integration of #516–547 on #515 passed both
-  fixture gates, the race job and the WASM bridge checks. See the [regression
-  map and results](docs/history/progress-log-2026-12.md#2026-12-25--review-verification-plan-1010).
-  The [combined check through #572](docs/history/progress-log-2026-12.md#combined-verification-through-pr-572)
-  covers the 80 review items, the 10.18 follow-up, all three compiler targets
-  and the fixes for the ten findings raised on the PRs.
-  Checklists stay visible while the individual PRs are open. To repeat the
-  integration checks, run the following from the combined checkout.
-
-```bash
-go vet ./...
-go test -count=1 ./...
-go test -count=1 -v ./internal/interp -run '^TestDWScriptFixtures$'
-go run ./cmd/fixture-report --in-scope --list-fails
-just test-unit
-just wasm-test-unit
-just wasm-smoke
+```pascal
+procedure P(var n: Integer); begin n := 42; end; var x := 1; P(x); PrintLn(x);
+var s := 'é'; PrintLn(Length(s));
+PrintLn(42);
 ```
 
-### 32-bit runtime failures exposed by 10.14
+- [ ] 11.1 **Prevent lost writes through `var` parameters.** The first program prints
+  `42` on the evaluator and `1` on all three VM paths. Check aliases, indexed arguments and
+  imported routines. Reject unsupported calls before emitting code until 11.8 supports
+  them. Test both checked and unchecked entry points. Warn that existing `.dwc` files
+  bypass source checks and must be rebuilt from source.
+- [ ] 11.2 **Fix character counts.** The second program prints `1` on the evaluator and
+  `2` on all three VM paths. Check literals and variables, indexing, `Copy`, empty text and
+  supplementary characters against the [string rules](docs/decisions/string-encoding.md).
+- [ ] 11.3 **Record the migration contract.** Inventory working programs, rejection tests,
+  CLI flags, Go options and version 1 `.dwc` files. Document supported versions, how to
+  recompile incompatible files and how unchecked callers migrate to checked lowering.
+  Update the VM decision before switching any public entry point.
+- [ ] 11.4 **Build a differential runner.** Compare stdout, partial output, exit status,
+  diagnostics, locations and side effects across the four paths above. Run a compiled
+  program twice with fresh state. Include `TestBytecodeUnitOrder`, `TestBytecodeUnsafeRoutineCalls`
+  and the [shared operation cases](internal/testutil/equivalence/cases.go).
 
-For each item run its named reproducer on Linux 386 and amd64 with
-`CGO_ENABLED=0`. Keep the same fixtures, expected output and pass floors.
-Compare remaining failures to the [10.14 results](docs/history/progress-log-2026-12.md#2026-12-25--integer-constant-width-plan-1014).
+### Compiler and runtime
 
-- [x] 10.16 **P0 · Bound substring slices before narrowing.**
-  (2026-12-25, [#543](https://github.com/CWBudde/go-dws/pull/543)) — `TestSubstringBounds` checks the [string functions](docs/guide/builtins.md#substring-bounds)
-  on 386 and amd64. Both affected fixtures pass again.
-- [x] 10.17 **P1 · Preserve wide loop operands and membership.**
-  (2026-12-25, [#544](https://github.com/CWBudde/go-dws/pull/544)) — [Loop bounds and set membership](docs/guide/control-flow.md#integer-bounds-and-steps)
-  pass at both Integer limits on Linux 386 and amd64.
-- [x] 10.18 **P1 · Preserve flag enum ordinals on 386.**
-  (2026-12-25, [#545](https://github.com/CWBudde/go-dws/pull/545)) — [Flag declarations](docs/guide/enums.md#flag-enumerations),
-  bindings and execution preserve bits 0–62. All 386 fixture results match amd64.
-- [x] 10.19 **P2 · Reconcile the remaining 386 results.**
-  (2026-12-25, [#546](https://github.com/CWBudde/go-dws/pull/546)) — `TestUnsignedWordMembership` and `TestBuiltinExp_BasicUsage`
-  verify the [cross-platform results](docs/history/progress-log-2026-12.md#2026-12-25--386-and-amd64-parity-plan-1019).
-  Both complete packages pass and all fixture identities agree.
+- [ ] 11.5 **Emit a first executable module.** Consume `lower.Lower` output through
+  [`backend.Target`](internal/backend/backend.go). Define typed slots, constants, call
+  frames, source locations and instruction operands. Run `PrintLn(42)` through the
+  shared builtin. Reject unsupported operations with positions, even in uncalled
+  functions. Register the target in [backend-report](cmd/backend-report/) and run
+  `go run ./cmd/backend-report --target bytecode --corpus --list-fails` to guide 11.6–11.11.
+- [ ] 11.6 **Share values and builtins.** Use `internal/interp/runtime` values and adapt
+  [`builtins.Context`](internal/builtins/context.go) to the shared registry. Check
+  conversions, overloaded signatures, writer failures, platform files, clock and random
+  state. Keep execution state local to each run and test isolation under the race detector.
+  Honour explicit host sharing of global variables.
+- [ ] 11.7 **Implement scalar operations and branches.** Cover integer limits, checked
+  division, float and Boolean operations, short circuiting, simultaneous phi copies,
+  `for`, `case`, nested loops, `break` and `continue`. Test both taken and untaken edges.
+- [ ] 11.8 **Implement calls and storage.** Cover `Result`, implicit and nested calls,
+  recursion limits, defaults, overloads, aliased `var` arguments and escaping closures.
+  Turn the temporary rejections in 11.1 into exact write-back tests.
+- [ ] 11.9 **Implement compound values.** Distinguish copies of records and static arrays
+  from shared dynamic arrays and maps. Test nested writes, bounds, sets, enums, Variant
+  boxing, nil and equality through the shared operations.
+- [ ] 11.10 **Implement object dispatch and ownership.** Cover constructor arguments,
+  properties, helpers, class references, virtual and interface calls. Verify receiver
+  lifetimes and exactly one destructor call on normal and exceptional exits.
+- [ ] 11.11 **Unwind exceptions and units.** Test typed catches, rethrows, `finally` on
+  early exits, initialization order and reverse finalization after failure. For
+  `PrintLn('before'); PrintLn(5 div 0);` retain the output and report column 30,
+  where the current VM reports column 1. Preserve routine and unit names in traces.
 
----
+### Artifacts, integration and evidence
+
+- [ ] 11.12 **Round-trip versioned artifacts.** Specify the instruction and metadata
+  layout, stable ordering and version checks. Verify equivalent disassembly and results
+  after reload in another process without source files. Keep version 1 compatibility
+  tests separate from new-format tests.
+- [ ] 11.13 **Validate before loading or tracing.** Bound total allocations and nesting.
+  Check lengths, opcodes, indices, jump targets, frame sizes, handler ranges and
+  builtin signatures. Fuzz decoding and verification with bounded inputs. Reject
+  malformed files before any instruction runs, without panics or partial writes.
+- [ ] 11.14 **Enforce corpus coverage.** Check both in-memory and reloaded modules.
+  Require at least 90% in each of the 16 backend folders against DWScript expectations.
+  Protect the population, executions and matching diagnostics by name in CI. Count
+  unsupported constructs as failures. A timeout or invalid module invalidates the run.
+- [ ] 11.15 **Switch the public paths together.** Require the 11.3 compatibility cases
+  and 11.14 scores first. Route `run --bytecode`, default and explicit bytecode
+  `compile`, `.dwc` loading and the Go API through one implementation. Check `--trace`,
+  `--disassemble`, unchecked options, host bindings and atomic output on failure.
+- [ ] 11.16 **Retire the legacy implementation.** Migrate remaining test callers and
+  remove the duplicate AST compiler, value types and builtin implementations. Keep
+  the agreed version 1 loading or rejection tests. Check for stale runtime dependencies.
+- [ ] 11.17 **Measure performance fairly.** Check results before timing. Separate
+  compilation, loading, first run and repeated execution with identical initialization
+  and I/O. Report time and allocations over repeated samples for loops, calls, strings,
+  collections and objects. Publish repeatable commands and results even if the VM
+  is slower. Keep the experimental label until a separate production readiness review.
+
+**Exit checks.** Run `go test -count=1 ./internal/bytecode ./pkg/dwscript ./cmd/dwscript ./cmd/backend-report`
+and the new `go run ./cmd/backend-report --target bytecode --corpus --check`.
+Require every named migration case to pass on its intended path and explain every
+remaining corpus failure. Update the VM decision, README and GoDoc with measured support.
+
+## Phase 12. Filter scripts
+
+Follow [UHTMLFilterTests](testdata/fixtures/UHTMLFilterTests.pas) and
+[UJSFilterTests](testdata/fixtures/UJSFilterTests.pas). The [interpreter inventory](testdata/fixtures/interpreter-sources.json)
+currently lists only three `.pas` support files across the two JS filter folders.
+Keep those checks and measure the `.dws` drivers separately.
+
+| Suite | Drivers | Compare with each `.txt` |
+| --- | ---: | --- |
+| [HTMLFilterScripts](testdata/fixtures/HTMLFilterScripts/) | 10 | Template output including spaces and line breaks |
+| [JSFilterScripts](testdata/fixtures/JSFilterScripts/) | 57 | Browser body text with the upstream diagnostic envelope when present |
+| [JSFilterScriptsFail](testdata/fixtures/JSFilterScriptsFail/) | 5 | Ordered compile diagnostics only, including an empty expectation |
+
+### Template handling
+
+- [ ] 12.1 **Build a dedicated fixture runner.** Discover every `.dws` by name, pair it
+  with its expectation and reproduce each upstream runner's decoding and line endings.
+  Fail on missing files, duplicate names or an empty suite. Distinguish an empty
+  `.txt` from a missing one. Report the first failing stage and a focused diff.
+- [ ] 12.2 **Scan templates with original positions.** Separate text, `<?pas … ?>`
+  statements, `<?pas= … ?>` expressions and `<%pas2js … %>` blocks. Map diagnostics
+  back to file, line and column. Cover adjacent blocks, quotes, comments, BOM, Unicode,
+  CRLF, XML headers and the upstream pattern, editor mode and unclosed-block tests.
+- [ ] 12.3 **Render HTML as one program.** Carry scope and control flow across literal
+  text through the existing frontend and evaluator. Verify `eval`, `tight`, `variables`,
+  both `stuffed` cases and `bigblock`. Preserve literal text and distinguish raw output
+  from escaping. Require all ten HTML results.
+- [ ] 12.4 **Resolve filtered includes and units.** Exercise `{$F}` with the upstream
+  include controls. Respect configured roots, cycle and depth limits and original
+  filenames. Resolve JS units from `JSFilterScripts` and includes from `SimpleScripts`.
+  Test `Hello.pas`, `ExternalNative.pas` and a missing dependency.
+
+### Browser JavaScript
+
+- [ ] 12.5 **Reproduce the browser comparison.** Run trusted local fixtures in isolated
+  Chromium pages with network access blocked, deadlines and output limits. Capture
+  `document.body.innerText` at the upstream observation point. Test an empty body,
+  script errors and timeouts. A missing browser must invalidate a browser run.
+- [ ] 12.6 **Emit browser-compatible blocks.** Reuse [lowering](internal/lower/) and [JS emission](internal/backend/js/)
+  with a browser host for page-defined `Print` and `PrintLn`. Preserve surrounding
+  JavaScript, execution order and shared declarations in `two_blocks` and `two_blocks2`.
+  Escape script terminators in generated literals. Check `neg_constant`, `type_alias`
+  and `exception` as controls. Keep Node and Wasm host output stable.
+- [ ] 12.7 **Match filter diagnostics.** Scope compiler options to filtered sources.
+  Check overloads, constructors, external properties and duplicate names. Compare all
+  five failure drivers without executing them, including the empty `external_already_defined`.
+  Check both warning positions and the `Errors >>>>` / `Result >>>>` framing in `hint`.
+- [ ] 12.8 **Bind JavaScript externals.** Cover renamed globals, constructors, inheritance,
+  fields, properties, methods, receivers and casts in `external_*` and `uses_hello`.
+  Preserve published names in `publish_properties1`. Verify `anonymous_class`,
+  `anonymous_record` and `auto_init_class_array` with their original initializers.
+- [ ] 12.9 **Support embedded JavaScript.** Restrict JS `asm` to the filter context.
+  Resolve `@name` references through checked bindings, including writable arguments.
+  Test the `asm_*` family, escaped braces and strings, and `wrap_js_except`.
+- [ ] 12.10 **Bridge dynamic values.** Exercise the `variant_*`, `connector*`, `defined`,
+  `typeof`, `array_cast`, `for_in*` and `dom_test` drivers. Check missing members, null
+  and undefined, identity, array mutations, chained calls and receiver binding.
+- [ ] 12.11 **Preserve callbacks and scheduling.** Cover `callback`, `closure_*`,
+  `anonymous_procs`, `local_var_param_boxing` and `async_await`. Verify capture lifetimes
+  and the order of synchronous output before promise completion without timing sleeps.
+
+### Release mode and integration
+
+- [ ] 12.12 **Optimize and smart-link filtered code.** Preserve initializers, callbacks,
+  JS references and side effects across blocks. Prove a dead routine disappears and
+  a routine used only from embedded JavaScript still runs.
+- [ ] 12.13 **Verify obfuscation and release output.** Rename internal symbols while
+  preserving external and published names. Check collisions with page variables.
+  Repeat all 57 positive cases with the settings from `UJSFilterTests.ReleaseScripts`.
+  Prove the options affect generated code and report release results separately.
+- [ ] 12.14 **Expose explicit template processing.** Share an opt-in path between
+  the Go API and CLI. Test literal-only input, mixed templates, includes, diagnostics
+  and unchanged ordinary scripts. Document trusted input, raw HTML and JavaScript
+  execution boundaries. Keep the browser dependency in the test runner.
+- [ ] 12.15 **Enforce coverage in CI.** Publish a reproducible check command, pinned
+  browser setup and per-driver results. Close remaining named gaps. Clarify the
+  [scope document](docs/decisions/out-of-scope.md) for templates and retain its
+  exclusions for general web scraping and host-library bindings.
+
+**Exit checks.** Require 10/10 HTML, 57/57 ordinary JS, 57/57 release JS and 5/5
+diagnostic matches with no skipped drivers. Rerun both [JavaScript reports](docs/decisions/compiler-backends.md#javascript-fixture-scores)
+and `go run ./cmd/backend-report --target wasm --corpus --check` after shared emitter changes.
+
+## Phase 13. Formatter style
+
+Target [upstream AutoFormat](testdata/fixtures/UAutoFormatTests.pas) through an opt-in
+`dwscript fmt --style upstream` profile. Keep the two-space `detailed` default, `compact`
+and `multiline` available. The [historical style guide](docs/decisions/formatter-style-guide.md)
+suggests four spaces and a 100-column soft limit. The upstream examples use tabs.
+Use the fixtures to settle layout differences and keep the [write safeguards](docs/guide/error-messages.md#formatter-refusals).
+
+### Baseline and source preservation
+
+- [ ] 13.1 **Add a formatter-specific comparison.** Pair each [AutoFormat](testdata/fixtures/AutoFormat/)
+  input with its `.fmt.pas` file. Follow `CheckAutoFormatted` for line endings and
+  trailing whitespace. Report preview errors, write refusals and layout differences
+  separately. Run writes on temporary copies and never regenerate the expectations.
+  Current `fmt -w` refuses `class`, `functions`, `try` and `unit` for changed token counts.
+  It writes `function_params` with different layout.
+- [ ] 13.2 **Specify the profile.** Pin examples for tabs, indentation overrides,
+  keyword case, blank lines, continuation widths, long tokens, final newlines and
+  line endings. Define precedence for `--indent` and `--tabs` and reject invalid widths.
+  Check existing [printer options](pkg/printer/styles.go) and CLI defaults for regressions.
+- [ ] 13.3 **Retain original syntax.** Compare the [AST audit](docs/decisions/formatter-ast-audit.md)
+  against today's parser and raw tokens. Track missing boundaries for declarations,
+  parameter lists and blocks. Preserve optional semicolons, parentheses, escaped
+  identifiers, numeric bases and literal spelling. Eliminate inserted tokens at the
+  source of the four refusals, keeping the one-to-one token check.
+- [ ] 13.4 **Place comments and directives.** Keep inline, trailing and standalone
+  comments attached across line breaks. Preserve BOM, multiline strings, inactive
+  branches and includes without reading other files. Exercise `functions`, `unit`,
+  `SkipComments` and `Conditionals`. Unsafe macros or ambiguous placement must still
+  leave the original file untouched.
+
+### Layout rules
+
+- [ ] 13.5 **Share layout decisions.** Give the DWScript printer explicit indentation,
+  spacing, optional breaks and grouped lines. Measure tabs and Unicode consistently.
+  Test lines just below, at and above the chosen width. Keep token boundaries in
+  compact mode and leave tree and JSON output unchanged.
+- [ ] 13.6 **Format declarations and units.** Cover `uses`, interface and implementation
+  sections, attributes, types, records, visibility sections, fields, methods,
+  properties and routine headers. Match `class`, `functions` and `unit` including
+  comments between sections and the placement of `begin` and `end`.
+- [ ] 13.7 **Format control flow.** Cover single statements, nested blocks, dangling
+  `else`, `case` labels and ranges, loops and `try`/`except`/`finally`. Match `try`,
+  including typed handlers. Check grouping and branch ownership after reparsing.
+- [ ] 13.8 **Wrap expressions and lists.** Match `function_params` and the upstream
+  nested call, array constant, binary operator and conditional expression tests.
+  Keep unary and binary operators distinct. Test generic type arguments, selectors,
+  indexing, ranges and literals that cannot be split.
+
+### Public behaviour and regression checks
+
+- [ ] 13.9 **Connect the profile to the CLI.** Share one checked formatting path for
+  upstream previews, diffs and writes. Verify stdin, files, recursive input,
+  `-l`, `-d`, `-w`, exit codes and error messages. Retain atomic replacement,
+  permissions and symlink handling. Document options and before/after examples.
+- [ ] 13.10 **Check stability and semantics.** Port the inline cases in
+  `UAutoFormatTests`. Keep malformed examples such as the unfinished comment in
+  `SimpleClass` as refusal tests. Inventory the 13 folders from `UAutoFormatTests.SetUp`.
+  Compare compilation, output and runtime errors before and after formatting trusted
+  fixtures. Account for moved source positions explicitly. Report unsupported inputs
+  by name and protect successful cases against new refusals.
+- [ ] 13.11 **Gate style changes.** Extend [`FuzzFormatRoundTrip`](cmd/dwscript/cmd/fmt_fuzz_test.go)
+  to the new style, with bounded inputs and no execution of generated programs.
+  Add the paired comparisons and stability checks to CI. Update the style guide to
+  distinguish each supported profile from historical proposals.
+
+**Exit checks.** All five upstream pairs must match through preview and checked write.
+A second pass must produce byte-identical output. Require existing styles and
+refusal tests to pass with `go test -count=1 ./pkg/printer ./cmd/dwscript/cmd ./cmd/dwscript`.
+Run the [bounded formatter fuzz test](CONTRIBUTING.md#bounded-fuzz-tests).
 
 ## Parked
 
-Behaviour without a fixture that demands it, with what would reopen each, is listed in
-[`known-divergences.md`](docs/decisions/known-divergences.md#behaviour-without-a-fixture-that-demands-it).
+See [known divergences](docs/decisions/known-divergences.md#behaviour-without-a-fixture-that-demands-it)
+for behaviour without a fixture and the evidence needed to reopen each case.
 
 ## Later / out of scope
 
-- [Bytecode VM](docs/decisions/bytecode-vm.md): experimental, opt-in, unmaintained. Deleting or
-  rebuilding it needs a separate owner decision.
 - [Host-library bindings and the capabilities model](docs/decisions/out-of-scope.md).
-- JS filter scripts (`JSFilterScripts`, `JSFilterScriptsFail`, `HTMLFilterScripts`: `<%pas2js %>`
-  blocks) and upstream's optimized, smart-linked and obfuscated JS variants. These come after
-  group 2.
-- Broader formatter style work remains separate. Group 7 covers safety and preservation in the
-  existing formatter.
+- Standalone optimized, smart-linked and obfuscated [JavaScript code generation](testdata/fixtures/UJSCodeGenTests.pas)
+  outside the filter release tests.

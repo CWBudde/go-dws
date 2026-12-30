@@ -329,12 +329,14 @@ idx := ident.Index(items, name)
 
 The project maintains high test coverage (>90% for lexer, >80% for parser) and includes the complete DWScript test suite (~2,100 tests in `testdata/fixtures/`). When adding features:
 
-1. Write tests FIRST (TDD approach as per PLAN.md)
+1. Write tests first using the [regression checks](CONTRIBUTING.md#regression-checks)
 2. Test both success and error cases
 3. Include edge cases (empty input, malformed syntax, boundary values)
 4. Use table-driven tests for multiple similar cases
 5. Run fixture tests to verify compatibility with original DWScript
 6. Update `testdata/fixtures/TEST_STATUS.md` as tests pass
+
+Keep build caches and temporary files off the project drive.
 
 **Running Fixture Tests**:
 

@@ -763,7 +763,7 @@ Contributions are welcome! This project is in very early stages.
 1. Read [PLAN.md](PLAN.md) for open work
 2. Review the [reference/](reference/) directory for DWScript original source
 3. Check open issues for tasks marked "good first issue"
-4. Follow Go best practices and write tests for all changes
+4. Follow Go best practices and [write tests for all changes](CONTRIBUTING.md#regression-checks)
 
 ### Development Setup
 

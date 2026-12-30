@@ -1,5 +1,5 @@
-// Package equivalence provides source and fixed outcomes shared by the public
-// API, CLI and future compiler backend tests (PLAN 10.8 and 1.4).
+// Package equivalence provides scripts and expected outcomes for the Go API,
+// CLI and compiler backends. See docs/decisions/compiler-backends.md#running-backend-fixtures.
 package equivalence
 
 // Case describes one operation. Compile once where supported and execute
@@ -30,7 +30,7 @@ const (
 	Runtime      = "runtime"
 )
 
-// Cases returns fresh controls drawn from the phase 5–9 regressions.
+// Cases returns fresh controls for shared operations and diagnostics.
 func Cases() []Case {
 	const next = `var i := 7;
 function Next: Integer; begin Inc(i); Result := i; end;`
@@ -38,10 +38,10 @@ function Next: Integer; begin Inc(i); Result := i; end;`
 	const floatParam = "procedure P(var v: Float); begin v := 1.5; end;\n"
 	reject := Diagnostic{TypeChecking, "Argument 0 (v) cannot be passed as Var-parameter", 3, 3}
 	return []Case{
-		// 5.7 TestEngine_SliceBounds
+		// TestEngine_SliceBounds
 		{Name: "copy/global", Source: "Print(Copy('abcd', 2, High(Integer)));", Output: "bcd"},
 		{Name: "copy/method", Source: "Print('abcd'.Copy(2, High(Integer)));", Output: "bcd"},
-		// 5.1 TestRoutineDeclarationScope
+		// TestRoutineDeclarationScope
 		{
 			Name: "counter/script",
 			Source: next + `
@@ -57,7 +57,7 @@ procedure Caller; begin var i := 42; PrintLn(Counter.Next()); PrintLn(i); end;
 Caller; PrintLn(Counter.Next());`,
 			Output: counterOutput,
 		},
-		// 5.12 Declaring units retain distinct cells even when a caller
+		// Declaring units retain distinct cells even when a caller
 		// shadows both names or passes the same qualified slot twice.
 		{
 			Name: "storage/unit",
@@ -76,7 +76,7 @@ end;
 PrintLn(Value); Caller; PrintLn(FirstUnit.Value); PrintLn(LastUnit.Value);`,
 			Output: "15\n99\n42\n16\n",
 		},
-		// 5.12 A public initializer reads exports declared before it.
+		// A public initializer reads exports declared before it.
 		{
 			Name: "storage/unit-initializer",
 			Units: map[string]string{
@@ -85,7 +85,7 @@ PrintLn(Value); Caller; PrintLn(FirstUnit.Value); PrintLn(LastUnit.Value);`,
 			Source: "uses SeedUnit; SeedUnit.First:=1; PrintLn(Second);",
 			Output: "8\n",
 		},
-		// 6.1 TestWritableArgumentCompatibility
+		// TestWritableArgumentCompatibility
 		{
 			Name:   "var/direct",
 			Source: "procedure P(var v: Integer); begin v := 9; end;\nvar n: Integer := 7;\nP(n); PrintLn(n);",
@@ -98,21 +98,21 @@ PrintLn(Value); Caller; PrintLn(FirstUnit.Value); PrintLn(LastUnit.Value);`,
 		},
 		{Name: "var/reject-direct", Source: floatParam + "var n: Integer := 7;\nP(n);", Failure: &reject},
 		{Name: "var/reject-boxed", Source: floatParam + "var n: Variant := 7;\nP(n);", Failure: &reject},
-		// 7.5 TestRun_EmbeddedNUL
+		// TestRun_EmbeddedNUL
 		{Name: "nul/escaped", Source: "PrintLn('a'#0'b');", Output: "a\x00b\n"},
 		{
 			Name:    "nul/raw",
 			Source:  "PrintLn(1);\x00PrintLn(2);",
 			Failure: &Diagnostic{Parsing, "Unexpected NUL byte", 1, 12},
 		},
-		// 8.8 checkOutputRuns
+		// checkOutputRuns
 		{
 			Name:    "output/before-error",
 			Source:  "Print(3); var zero := 0; Print(1 div zero);",
 			Output:  "3",
 			Failure: &Diagnostic{Runtime, "Division by zero", 1, 34},
 		},
-		// 9.1 smoke-programs.mjs uses /42 on a virtual filesystem.
+		// smoke-programs.mjs uses /42 on a virtual filesystem.
 		{
 			Name:   "output/host-write",
 			Source: "SaveTextToFile('42', 'ran'); PrintLn(42);",

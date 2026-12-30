@@ -1,7 +1,7 @@
 package equivalence
 
-// StoredVariant checks the typed array storage contract from PLAN 5.15.
-// The evaluator gains this behavior in the separate lifetime branch.
+// StoredVariant checks that an array of Variant boxes arithmetic results.
+// See docs/decisions/compiler-backends.md#variant-expressions-across-compiler-targets.
 func StoredVariant() Case {
 	return Case{
 		Name: "array storage",

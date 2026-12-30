@@ -45,6 +45,8 @@ git checkout -b fix/bug-description
 
 ### 4. Test Your Changes
 
+Start with the [regression checks](#regression-checks) for the behaviour you are changing.
+
 ```bash
 # Run tests
 go test ./...
@@ -76,7 +78,7 @@ Add lexer support for hex literals
 - Add tests for various hex patterns
 - Update lexer documentation
 
-Relates to PLAN.md 2.1
+Relates to PLAN.md <task ID>
 ```
 
 ### 6. Submit a Pull Request
@@ -228,6 +230,48 @@ func TestParseWhileStatement(t *testing.T) {
 ```
 
 ## Testing Strategy
+
+### Regression checks
+
+1. Reproduce the problem in a named test in the owning package. Use the same
+   public compiler, runtime, formatter or host API as the report. Include a passing
+   control. Run `go test -count=1 -run '^TestName$' ./path/to/package` with the
+   actual test name and package, and record the result before changing the code.
+   If the suspected defect does not reproduce, keep the control and document the finding.
+2. Fix the owning implementation, respecting the
+   [evaluator boundaries](docs/architecture/interp-evaluator-steady-state.md).
+   Rerun the focused test and affected packages. Check successful and rejected
+   inputs, including exact output, diagnostics, side effects and exit status where relevant.
+3. For language changes, compare the failing filenames in both runners before and
+   after the fix. Run these commands from the repository root.
+
+   ```bash
+   just fixture-check
+   FIXTURE_LIST_FAILS=1 go test -count=1 -v ./internal/interp -run '^TestDWScriptFixtures$'
+   just fixture-report --in-scope --list-fails
+   ```
+
+   Compare the same [in-scope suites](docs/decisions/v1-compatibility-target.md#target)
+   and keep [intentional divergences](docs/decisions/known-divergences.md) visible.
+   Use `just fixture-update` only for confirmed stable gains or
+   [intentional coverage changes](testdata/fixtures/README.md#registering-a-suite-or-changing-coverage).
+4. Update affected examples, GoDoc and guides in the same change. Record the
+   result in [history](docs/history/). For planned work, link the PR beside the
+   checked task in [PLAN.md](PLAN.md) and retire the checklist when the group closes.
+
+For [backend comparisons](docs/decisions/compiler-backends.md#running-backend-fixtures),
+use the AST evaluator as the language reference. If it is wrong, pin the intended
+result in a regression and fix the evaluator before using it to check generated code.
+Share applicable [operation cases](internal/testutil/equivalence/cases.go) across
+the Go API, CLI and compiler targets.
+
+For integer width and bounds changes, run the reproducer on Linux with
+`CGO_ENABLED=0` on both `GOARCH=386` and `GOARCH=amd64`. Compare the results
+using identical fixtures, expectations and pass thresholds.
+
+For concurrency changes, run the CI race checks with `just test-unit`. For the
+[WASM interpreter bridge](docs/wasm/BUILD.md#go-and-nodejs-integration-tests),
+run `just wasm-test-unit` and `just wasm-smoke`.
 
 ### Unit Tests
 
