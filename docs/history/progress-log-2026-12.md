@@ -4449,3 +4449,15 @@ enum sharing a set name receives only one level of indentation.
   directive and comment variants of the five AutoFormat inputs.
   Each produced a byte-identical second pass. No expectation files or
   fixture baselines changed.
+
+## Phase 12. Filter scripts
+
+### 12.1 Template driver inventory
+
+- Pinned the names of all 10 HTML, 57 JavaScript and 5 diagnostic
+  drivers in [filtertest](../../internal/testutil/filtertest/). The
+  support units remain in the separate interpreter inventory.
+- Tested BOM decoding, CRLF input, CRLF HTML and LF browser expectations,
+  missing pairs, case duplicates and empty files. The first difference
+  includes the stage, line, character column and a short excerpt.
+- Verified with `go test -count=1 ./internal/testutil/filtertest`.

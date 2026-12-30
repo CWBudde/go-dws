@@ -41,7 +41,7 @@ Keep those checks and measure the `.dws` drivers separately.
 
 ### Template handling
 
-- [ ] 12.1 **Build a dedicated fixture runner.** Discover every `.dws` by name, pair it
+- [x] 12.1 **Build a dedicated fixture runner.** Discover every `.dws` by name, pair it
   with its expectation and reproduce each upstream runner's decoding and line endings.
   Fail on missing files, duplicate names or an empty suite. Distinguish an empty
   `.txt` from a missing one. Report the first failing stage and a focused diff.
