@@ -58,7 +58,7 @@ PrintLn(42);
 
 ### Compiler and runtime
 
-- [ ] 11.5 **Emit a first executable module.** Consume `lower.Lower` output through
+- [x] 11.5 **Emit a first executable module.** Consume `lower.Lower` output through
   [`backend.Target`](internal/backend/backend.go). Define typed slots, constants, call
   frames, source locations and instruction operands. Run `PrintLn(42)` through the
   shared builtin. Reject unsupported operations with positions, even in uncalled

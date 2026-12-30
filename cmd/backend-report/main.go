@@ -15,6 +15,7 @@ import (
 
 	"github.com/cwbudde/go-dws/internal/backend"
 	"github.com/cwbudde/go-dws/internal/backend/fixture"
+	"github.com/cwbudde/go-dws/internal/bytecode"
 	"github.com/cwbudde/go-dws/internal/fixtureconfig"
 	"github.com/cwbudde/go-dws/internal/testutil/irexec"
 	"github.com/cwbudde/go-dws/internal/testutil/jsexec"
@@ -25,7 +26,7 @@ import (
 // Targets that need no per-invocation preparation also run the shared
 // operation controls without the llvm integration tag.
 func targets() []backend.Target {
-	return []backend.Target{irexec.Target(), jsexec.Target(), jsexec.DWScriptTarget(), wasmexec.Target()}
+	return []backend.Target{irexec.Target(), bytecode.Target(), jsexec.Target(), jsexec.DWScriptTarget(), wasmexec.Target()}
 }
 
 // Same order and folder set as UJSCodeGenTests.SetUp. Other backends
@@ -42,7 +43,7 @@ func main() { os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stder
 func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 	flags := flag.NewFlagSet("backend-report", flag.ContinueOnError)
 	flags.SetOutput(diagnostics)
-	name := flags.String("target", "ir", "backend profile (ir, js for UJSCodeGen, js-dwscript for production JavaScript, wasm or llvm)")
+	name := flags.String("target", "ir", "backend profile (ir, bytecode, js for UJSCodeGen, js-dwscript for production JavaScript, wasm or llvm)")
 	suite := flags.String("category", "SimpleScripts", "execution suite directory name")
 	corpus := flags.Bool("corpus", false, "score all upstream code generation folders in order")
 	check := flags.Bool("check", false, "protect named matches and population per folder, cap js mismatches and require at least 90% for js-dwscript, wasm and llvm")

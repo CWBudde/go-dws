@@ -1,6 +1,8 @@
 package builtins
 
 import (
+	"strings"
+
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 )
 
@@ -26,16 +28,7 @@ import (
 //
 // This corresponds to DWScript's Write() function.
 func Print(ctx Context, args []Value) Value {
-	for _, arg := range args {
-		text := "<nil>"
-		if arg != nil {
-			text = arg.String()
-		}
-		if failure := ctx.Write(text); failure != nil {
-			return failure
-		}
-	}
-	return &runtime.NilValue{}
+	return PrintValues(ctx, args, false)
 }
 
 // PrintLn prints all arguments followed by a newline.
@@ -47,18 +40,33 @@ func Print(ctx Context, args []Value) Value {
 //
 // This corresponds to DWScript's WriteLn() function.
 func PrintLn(ctx Context, args []Value) Value {
-	// Build the output string from all arguments
-	var output string
+	return PrintValues(ctx, args, true)
+}
+
+// Output is the portion of a builtin context used by Print and PrintLn.
+type Output interface {
+	Write(string) Value
+	WriteLine(string) Value
+}
+
+// PrintValues preserves Print's per-argument writes and PrintLn's single write.
+func PrintValues(ctx Output, args []Value, newline bool) Value {
+	var line strings.Builder
 	for _, arg := range args {
-		// Handle nil arguments
-		if arg == nil {
-			output += "<nil>"
-		} else {
-			output += arg.String()
+		text := "<nil>"
+		if arg != nil {
+			text = arg.String()
+		}
+		if newline {
+			line.WriteString(text)
+		} else if failure := ctx.Write(text); failure != nil {
+			return failure
 		}
 	}
-	if failure := ctx.WriteLine(output); failure != nil {
-		return failure
+	if newline {
+		if failure := ctx.WriteLine(line.String()); failure != nil {
+			return failure
+		}
 	}
 	return &runtime.NilValue{}
 }

@@ -4030,3 +4030,13 @@ compares output, exit status, diagnostics, locations and file effects, runs each
 embedded program twice and removes unit sources before loading the artifact.
 Named version 1 differences are checked exactly until the public switch in 11.15.
 The CLI, embedding and bytecode package tests passed.
+
+### 11.5 Execute verified bytecode
+
+The new bytecode target verifies SSA before emitting typed slots, constants
+and resolved calls. TestVerifiedBytecodeTarget runs PrintLn(42) through shared
+output code twice after the source graph changes. TestBytecodeUncalledOperation
+checks a positioned diagnostic in an unused routine. The first 16-folder report
+matched 22 executions and 13 diagnostics out of 976 scored scripts. Of the 941
+failures, 301 first reached global storage, 176 calls and 154 array allocation.
+The migration tests pin each remaining shared operation gap.
