@@ -273,6 +273,12 @@ For concurrency changes, run the CI race checks with `just test-unit`. For the
 [WASM interpreter bridge](docs/wasm/BUILD.md#go-and-nodejs-integration-tests),
 run `just wasm-test-unit` and `just wasm-smoke`.
 
+For [template filters](testdata/fixtures/README.md#template-filter-checks),
+install the pinned test dependencies once with `just filter-setup`. Run
+`just filter-check` with Node.js 22 on `PATH`. The command runs trusted
+fixtures in Chromium and requires a result for each driver in each profile.
+The ordinary Go suite runs the HTML and compile-only tests without a browser.
+
 ### Unit Tests
 
 - Place tests in `*_test.go` files in the same package

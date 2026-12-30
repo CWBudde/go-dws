@@ -100,7 +100,7 @@ Keep those checks and measure the `.dws` drivers separately.
   the Go API and CLI. Test literal-only input, mixed templates, includes, diagnostics
   and unchanged ordinary scripts. Document trusted input, raw HTML and JavaScript
   execution boundaries. Keep the browser dependency in the test runner.
-- [ ] 12.15 **Enforce coverage in CI.** Publish a reproducible check command, pinned
+- [x] 12.15 **Enforce coverage in CI.** Publish a reproducible check command, pinned
   browser setup and per-driver results. Close remaining named gaps. Clarify the
   [scope document](docs/decisions/out-of-scope.md) for templates and retain its
   exclusions for general web scraping and host-library bindings.

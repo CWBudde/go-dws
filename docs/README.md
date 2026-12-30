@@ -20,6 +20,7 @@ Status figures are generated, never hand-edited:
 - `testdata/fixtures/baselines.json` — the per-category floor CI enforces.
 - [Fixture inventories](../testdata/fixtures/README.md#checking-interpreter-regressions) — CI checks recorded passes and source filenames as well as counts.
 - `just fixture-report` — end-to-end CLI numbers (`cmd/fixture-report`; rebuilds `bin/dwscript`, refuses a stale one).
+- [`just filter-check`](../testdata/fixtures/README.md#template-filter-checks) — template driver results for HTML, browser JavaScript in two profiles and compiler diagnostics.
 
 ## Guide (language features)
 

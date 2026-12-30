@@ -49,6 +49,14 @@ test-unit:
 fixture-check:
     go test ./internal/interp -run TestDWScriptFixtures
 
+# Install the pinned test-only Playwright and Chromium headless shell
+filter-setup:
+    node internal/testutil/filtertest/check.cjs setup
+
+# Check every HTML, ordinary JS, release JS and diagnostic driver
+filter-check:
+    node internal/testutil/filtertest/check.cjs check
+
 # Refresh the count, pass and source baselines and TEST_STATUS.md from the same run
 fixture-update:
     FIXTURE_UPDATE_BASELINE=1 go test ./internal/interp -run TestDWScriptFixtures

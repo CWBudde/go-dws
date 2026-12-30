@@ -140,3 +140,5 @@ optimizes code, removes unused routines and shortens private names. It also
 omits browser source positions, explicit range, instantiation and loop-step
 checks, contracts and unit finalizers. Keep the default profile when relying
 on these checks. Release settings leave server execution unchanged.
+
+For the upstream comparisons, see [template filter checks](../../testdata/fixtures/README.md#template-filter-checks).

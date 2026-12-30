@@ -296,6 +296,17 @@ Generated scripts use the Node process for output. Run only trusted programs. Th
 and limits each output stream to 1 MiB. Running the file directly with
 Node has no such limits.
 
+### Browser templates
+
+[`Engine.CompileTemplate` and `dwscript run --template`](../guide/templates.md)
+use a separate browser host. [Browser lowering](../../internal/lower/browser.go)
+keeps page bindings beside the checked SSA module. The [browser emitter](../../internal/backend/js/browser.go)
+binds external names and output functions to the page and resumes the shared
+program at each script block. Release transformations apply to this generated
+code only. Neither standalone JavaScript report below measures template drivers.
+Run [`just filter-check`](../../testdata/fixtures/README.md#template-filter-checks)
+for the ordinary and release comparisons in Chromium.
+
 ## JavaScript fixture scores
 
 From the repository root with Node.js 22 on `PATH`, run

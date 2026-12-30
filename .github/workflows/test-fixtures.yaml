@@ -46,6 +46,12 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Install pinned Chromium for trusted template tests
+        run: node internal/testutil/filtertest/check.cjs setup --with-deps
+
+      - name: Check HTML, ordinary and release JS, and filter diagnostics
+        run: node internal/testutil/filtertest/check.cjs check
+
       - name: Check upstream JavaScript codegen results
         run: bin/backend-report --target js --corpus --check
 

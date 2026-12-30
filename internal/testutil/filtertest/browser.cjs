@@ -2,7 +2,7 @@
 // One Chromium process per batch, one offline context per document.
 'use strict';
 const fs = require('node:fs');
-const { chromium } = require('playwright-core');
+const pin = require('./package.json').dependencies['playwright-core'];
 
 async function observe(browser, html, millis, settled) {
     const context = await browser.newContext({
@@ -72,6 +72,10 @@ async function observe(browser, html, millis, settled) {
 }
 
 async function main() {
+    if (require('playwright-core/package.json').version !== pin) {
+        throw new Error('expected playwright-core@' + pin + ', run just filter-setup');
+    }
+    const { chromium } = require('playwright-core');
     const { Pages, Millis, Settled } = JSON.parse(fs.readFileSync(0, 'utf8'));
     const browser = await chromium.launch({ headless: true, timeout: 15000 });
     try {

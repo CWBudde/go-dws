@@ -99,9 +99,52 @@ Live per-category pass/skip numbers are generated into [TEST_STATUS.md](TEST_STA
   Standalone CLI compile diagnostics remain flat.
   See the [execution audit](../../docs/architecture/execution-suite-triage-2026-09.md#buildscripts-runner-mismatch)
   for the earlier runner mismatch.
-- **JSFilterScripts** (59 files) - JavaScript filter scripts [requires JS transpilation]
-- **JSFilterScriptsFail** (6 files) - JavaScript filter error cases [requires JS transpilation]
-- **HTMLFilterScripts** (10 tests) - HTML filter scripts [requires JS transpilation]
+
+### Template filter checks
+
+Run the [template](../../docs/guide/templates.md) comparison from the repository
+root with Go, Node.js 22 and npm on `PATH`.
+
+```bash
+just filter-setup
+just filter-check
+```
+
+The first command installs the [locked dependency](../../internal/testutil/filtertest/package-lock.json)
+`playwright-core@1.66.1` under the user cache and its Chromium headless
+shell 161.0.8219.4 (revision 1260) in Playwright's browser cache. Repeat setup
+when the lock changes. On a fresh Ubuntu runner the [workflow](../../.github/workflows/test-fixtures.yaml)
+uses `node internal/testutil/filtertest/check.cjs setup --with-deps` to install
+system libraries too. Without `just`, use the same setup command without
+`--with-deps` and run `node internal/testutil/filtertest/check.cjs check`.
+
+| Go subtest group | Drivers | Compared with the sibling `.txt` |
+| --- | ---: | --- |
+| `TestHTMLFilterScripts` | 10 | Exact server output, including whitespace and CRLF |
+| `TestJSFilterScripts` | 57 | Chromium body text and any diagnostic envelope |
+| `TestJSFilterScriptsRelease` | 57 | Same drivers and expectations, compiled independently in release mode |
+| `TestJSFilterScriptsFail` | 5 | Ordered compiler messages only, including one empty expectation |
+
+The [runner](../../internal/testutil/filtertest/) pins all 72 source names
+and checks each of the 129 individual results. The command prints each driver's
+status and four totals. Missing pairs, a skipped driver, a missing browser
+or an unexpected error fail the check. A mismatch identifies the stage and
+first differing character. For a compile-only driver, an empty expectation
+requires successful compilation with no messages.
+
+Like [UHTMLFilterTests](UHTMLFilterTests.pas) and [UJSFilterTests](UJSFilterTests.pas),
+the loader decodes the files and terminates each input line with CRLF.
+HTML expectations use CRLF, and JS and diagnostic expectations use LF.
+Empty files stay empty. The runner compares actual output without trimming.
+Only the trusted local pages run in isolated offline Chromium contexts.
+The last inline script samples `document.body.innerText` before timers,
+following [UJSTestChromium](UJSTestChromium.pas). The comparison allows
+five seconds and 1 MiB per page.
+
+These scores are independent of the interpreter baselines. The interpreter
+still checks two `.pas` units in `JSFilterScripts` and one in
+`JSFilterScriptsFail`. The standalone [backend checks](../../docs/decisions/compiler-backends.md#javascript-fixture-scores)
+also remain separate.
 
 ## File Naming Conventions
 
@@ -115,7 +158,7 @@ Live per-category pass/skip numbers are generated into [TEST_STATUS.md](TEST_STA
 - **`.fpctxt`** - Free Pascal variant of an expectation (`{$ifdef FPC}` upstream).
 
 ### Codegen Files
-- **`.dws`** - JavaScript filter scripts with `<%pas2js ... %>` blocks
+- **`.dws`** - BuildScripts drivers and HTML or JavaScript templates
 
 ### Support Files
 - **`.dll`** - Windows DLL dependencies (e.g., `sqlite3.dll`, `BeaEngine64.dll`)

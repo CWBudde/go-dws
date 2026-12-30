@@ -4563,3 +4563,10 @@ enum sharing a set name receives only one level of indentation.
 - Added [`Engine.CompileTemplate` and `dwscript run --template`](../guide/templates.md) on the shared template compiler. `Release` and `--template-release` select the browser release profile. The AST interpreter runs server code and delivers browser code as text. Chromium remains a test dependency.
 - Checked empty, literal, mixed and repeated renders, file roots and dependencies, partial output, compiler messages, original positions and ordinary scripts. Go callbacks remain server-only even when server checking is disabled. Precompiled bytecode and the VM reject template mode.
 - The CLI and Go API produced identical bytes for both profiles. All 129 comparisons passed through the public API without a skip. The guide's Go example rendered `<p>42</p>` and the page example displayed `42` in Chromium in both profiles.
+
+### 12.15 CI coverage for the complete template inventory
+
+- Added [`just filter-setup` and `just filter-check`](../../testdata/fixtures/README.md#template-filter-checks) to reproduce the fixture workflow with pinned Playwright and Chromium. Each profile must report a pass for every driver. A test run that intentionally omitted `eval` was rejected even though Go exited successfully.
+- With Go 1.24 and Node.js 22, all 10 HTML outputs, 57 ordinary pages, 57 release pages and five diagnostic lists matched. No driver was skipped. The three supporting Pascal units retain their existing interpreter checks.
+- Both [JS reports](../decisions/compiler-backends.md#javascript-fixture-scores) passed their checks at 939/975 and 948/975. The Wasm report passed at 951/976 scored, with two excluded. Interpreter results matched the pre-phase run, including the two [known string-iteration differences](../decisions/known-divergences.md). No baseline was rewritten.
+- Documented [template support and the scope boundary](../decisions/out-of-scope.md#8-running-javascript-inside-the-go-host). General web scraping, embedded JS execution and host-library bindings remain outside the template feature.

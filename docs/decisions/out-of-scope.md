@@ -1,8 +1,7 @@
 # Out-of-Scope Features for go-dws
 
-**Document Version**: 1.0
-**Last Updated**: 2025-10-26
-**Purpose**: Explicitly document DWScript features that will NOT be implemented in go-dws
+This document describes the limits of the language port and the
+responsibilities that stay with the host. Last updated 2026-12-30.
 
 ---
 
@@ -54,7 +53,8 @@ This document lists such features and explains why they're excluded.
 - If absolutely needed, use CGo to call assembly functions
 - Rely on Go compiler optimizations (which are excellent)
 
-**Note**: DWScript's inline assembly was an advanced feature for performance tuning. Modern Go is fast enough for most scripting use cases.
+Inside a [page script](../guide/templates.md#browser-scripts), `asm` embeds
+JavaScript for the browser. Native inline assembly remains outside the port.
 
 ---
 
@@ -167,33 +167,26 @@ script.RegisterFunction("GetUser", func(id int) User {
 
 These features *could* be added later if there's strong demand, but are currently not prioritized:
 
-### 8. JavaScript Filter Scripts
+### 8. Running JavaScript inside the Go host
 
-**Feature**: Execute scripts through JavaScript engine
+The [template compiler](../guide/templates.md) translates `<%pas2js … %>`
+to JavaScript. Page bindings, callbacks and embedded JavaScript execute in
+the browser. Embedding a JS engine in the Go host and providing general
+browser or host-library bindings remain outside the scope of this feature.
 
-**Why Deferred**:
-- Complexity: Requires embedding JS engine (V8, QuickJS)
-- Use case unclear: Why JS inside DWScript?
-- Performance overhead
-
-**Possible Future**: If needed for browser interop
-
-**Test Evidence**: `JSFilterScripts/`, `JSFilterScriptsFail/`
+The [filter checks](../../testdata/fixtures/README.md#template-filter-checks)
+run trusted `JSFilterScripts` in Chromium and compare `JSFilterScriptsFail`
+at compile time. Chromium is a test dependency.
 
 ---
 
-### 9. HTML Filtering / Web Scraping
+### 9. General HTML parsing and web scraping
 
-**Feature**: Parse and manipulate HTML/DOM
-
-**Why Deferred**:
-- Go has excellent HTML parsing libraries (`golang.org/x/net/html`)
-- Scripts scraping web content is a security risk
-- Better handled by Go host application
-
-**Possible Future**: Provide controlled HTML parsing via FFI
-
-**Test Evidence**: `HTMLFilterScripts/`, `DOMParser/`
+`HTMLFilterScripts` covers rendering trusted local templates. Server-side
+`<?pas … ?>` and `<?pas= … ?>` blocks use the AST evaluator. Remote content
+retrieval, web scraping, a Go-side HTML DOM and the upstream `DOMParser`
+library remain outside scope. An application can supply its own services
+through [registered Go functions](../guide/ffi.md#registering-functions).
 
 ---
 
