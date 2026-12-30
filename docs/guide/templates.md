@@ -80,7 +80,8 @@ func main() {
 program for successive runs. The usual [output and concurrency rules](ffi.md#output-from-separate-evaluations)
 apply. The optional diagnostic callback receives compiler messages in order
 with the original filename, line and column, including messages from included
-files. Check the returned error too. For example, an unsupported JavaScript
+files. Server runtime errors use the original line and column too. Check
+the returned error as well. For example, an unsupported JavaScript
 backend operation can stop emission after type checking.
 
 ## Includes and units
@@ -127,12 +128,27 @@ the document.
 ```
 
 Page blocks in one source share declarations and execute in document order.
-Keep the blocks in order and execute each once. Intervening page JavaScript
-can update external bindings. Page code always runs through the type checker,
-even when server checking is disabled. Go callbacks are server-only. Browser
-`external` declarations refer to the page, and embedded JavaScript in
-`asm … end` runs with the page's privileges. Inspect the rendered document
-before opening it or sending it to a browser.
+Keep the blocks in order and execute each once. A plain `begin … end` can
+span blocks. Keep a loop, conditional or routine inside one block so that
+the browser can resume at each boundary exactly once. Intervening page
+JavaScript can update external bindings.
+
+Page code always runs through the type checker, even when server checking
+is disabled. Go callbacks are server-only. Browser `external` declarations
+refer to the page. A native class uses its JavaScript prototype chain for
+`is` checks. An external root is separate from the DWScript `TObject`
+hierarchy. Accessing a JavaScript object through a `Variant` preserves
+case-sensitive keys. Both `v.add(x)` and `v['add'](x)` bind `this` to `v`.
+
+Use `await` directly on a result-producing async function inside an async
+routine, as in `var value := await Fetch();`. A call used as a statement
+can start work without waiting. The surrounding script continues to run
+while the promise is pending.
+
+Embedded JavaScript in `asm … end` runs with the page's privileges. Use
+`@name` for a DWScript binding, including inside the expression part of a
+JavaScript template literal. Quoted text stays literal. Inspect the
+rendered document before opening it or sending it to a browser.
 
 Use `dwscript run --template --template-release page.html` or
 `dwscript.TemplateOptions{Release: true}` for the release profile. This

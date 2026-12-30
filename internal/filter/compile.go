@@ -2,6 +2,7 @@ package filter
 
 import (
 	"github.com/cwbudde/go-dws/internal/frontend"
+	"github.com/cwbudde/go-dws/pkg/ast"
 )
 
 // LineEnding is the terminator appended by the upstream HTML result unit.
@@ -31,7 +32,7 @@ func Compile(input string, opts Options) (*frontend.Result, error) {
 		return nil, err
 	}
 	files := newFiles(opts)
-	source, err := files.template(doc)
+	source, err := files.template(doc, includeSite{})
 	if err != nil {
 		if files.failure != nil {
 			return files.failure, nil
@@ -56,18 +57,20 @@ func newScriptFiles(opts Options) *files {
 }
 
 func (f *files) analyze(source Source) *frontend.Result {
-	source, err := f.expand(source, f.opts.Frontend.Filename)
+	source, err := f.expand(source, f.opts.Frontend.Filename, f.site)
 	if err != nil {
 		return f.failure
 	}
 	cfg := f.config()
 	result := frontend.ParseWithOptions(source.Text, cfg)
+	var synthetic []ast.Statement
 	if !f.script && result.Program != nil {
 		// The HTML unit's historical aliases use the normal Print builtins.
 		// Parse them separately so they neither shift positions nor run
 		// through a caller's include resolver.
 		aliases := frontend.Parse("procedure Send(s: Variant); begin Default.Print(s); end; procedure SendLn(s: Variant); begin Default.PrintLn(s); end;")
-		result.Program.Statements = append(aliases.Program.Statements, result.Program.Statements...)
+		synthetic = aliases.Program.Statements
+		result.Program.Statements = append(synthetic, result.Program.Statements...)
 	}
 	frontend.AnalyzeParsed(result, source.Text, cfg)
 	if f.failure != nil {
@@ -76,6 +79,9 @@ func (f *files) analyze(source Source) *frontend.Result {
 	f.remap(result.Diagnostics)
 	if len(f.messages) > 0 {
 		result.Diagnostics = append(f.messages, result.Diagnostics...)
+	}
+	if !f.script && !result.HasFatalDiagnostics() && (cfg.SkipTypeCheck || result.SemanticSuccessful) {
+		f.restorePositions(result, source, synthetic)
 	}
 	return result
 }

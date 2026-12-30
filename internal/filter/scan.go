@@ -151,7 +151,7 @@ func (d *Document) Editor() string {
 			out.WriteString(strings.Repeat(" ", max(0, utf8.RuneCountInString(d.text[b.To:b.End])-2)))
 			out.WriteString(");")
 		default:
-			out.WriteString(mask(d.Body(b)))
+			out.WriteString(mask(d.text[b.Start:b.End]))
 		}
 	}
 	return out.String()

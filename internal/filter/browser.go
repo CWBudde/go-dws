@@ -12,7 +12,7 @@ import (
 
 // template runs the subfilter first. The server sees the resulting fragments
 // only as literal text, even when they contain template delimiters.
-func (f *files) template(d *Document) (Source, error) {
+func (f *files) template(d *Document, site includeSite) (Source, error) {
 	var ends []int
 	for _, part := range d.Blocks {
 		if part.Kind == JavaScript {
@@ -25,6 +25,7 @@ func (f *files) template(d *Document) (Source, error) {
 	opts := f.opts
 	opts.Frontend.Filename = d.Name
 	client := newScriptFiles(opts)
+	client.site = site
 	result := client.analyze(d.Script())
 	if result.HasFatalDiagnostics() || !result.SemanticSuccessful {
 		f.failure = result

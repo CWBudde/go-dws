@@ -123,6 +123,11 @@ func (d *Document) HTML(scripts []string) (Source, error) {
 			b.add(d, part.To, ");", false)
 		case Statement:
 			b.add(d, part.From, body, true)
+			// A tag is a token boundary. In particular, "do?>text" must
+			// remain "do Print(...)" without inserting a statement terminator.
+			if part.End < len(d.text) && body != "" && !strings.ContainsRune("; \t\r\n", rune(body[len(body)-1])) {
+				b.add(d, part.To, " ", false)
+			}
 		case JavaScript:
 			if len(scripts) == 0 {
 				return Source{}, errors.New("missing compiled script")

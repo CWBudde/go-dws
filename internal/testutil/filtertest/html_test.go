@@ -103,6 +103,10 @@ func TestHTMLFilterControls(t *testing.T) {
 		{"open", `<?pas var hello="world";?><?pas=hello`, "world"},
 		{"single controlled region", "<?pas if false then ?>not 'this'\n\t<?pas Print('ok'); ?>", "ok"},
 		{"loop", "<?pas for var i:=1 to 3 do begin ?>[<?pas=i?>]<?pas end; ?>", "[1][2][3]"},
+		{"tight conditional", "<?pas if True then?>yes", "yes"},
+		{"tight loop", "<?pas for var i:=1 to 3 do?>hello", "hellohellohello"},
+		{"tight expression", "<?pas for var i:=1 to 3 do begin?><?pas=i?><?pas end;?>", "123"},
+		{"tight statement", "<?pas if true then?><?pasPrint('ok');?>", "ok"},
 		{"literal endings", "a\r<?pas PrintLn('b'#10'c')?>d\n", "a\rb\nc\r\nd\n"},
 	} {
 		t.Run(d.name, func(t *testing.T) { checkHTML(t, d) })

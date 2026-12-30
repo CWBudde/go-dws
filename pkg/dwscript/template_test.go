@@ -29,6 +29,7 @@ func TestCompileTemplate(t *testing.T) {
 		{"empty", "", ""},
 		{"program", `<?pas var n:=1; for var i:=1 to 3 do begin ?><a><?pas=HostLabel(n)?></a><?pas Inc(n);end; ?>`, "<a>x</a><a>xx</a><a>xxx</a>"},
 		{"raw and escaped", `<p><?pas='<&'?>|<?pas=StrToHtml('<&')?><?pas SendLn('!') ?></p>`, "<p><&|&lt;&amp;!\r\n</p>"},
+		{"runtime location", "title\n<?pas=CurrentSourceCodeLocation.Line?>", "title\n2"},
 		{"browser code is inert", `<script>throw new Error("never run")</script>`, `<script>throw new Error("never run")</script>`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -174,5 +175,21 @@ func TestTemplateOptionErrors(t *testing.T) {
 		if _, err := e.CompileTemplate("text", dwscript.TemplateOptions{MaxIncludeDepth: depth}); err == nil {
 			t.Errorf("accepted depth %d", depth)
 		}
+	}
+}
+
+func TestTemplateIncludedRuntimeError(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "error.html"), []byte("one\ntwo\n<?pas var num:=0; Print(3 div num); ?>"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	e := templateEngine(t)
+	p, err := e.CompileTemplate("head<?pas {$F 'error.html'} ?>", dwscript.TemplateOptions{IncludeDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := e.Run(p)
+	if err == nil || !strings.Contains(err.Error(), "[line: 3, column: 27]") || r.Output != "headone\ntwo\n" {
+		t.Fatalf("included runtime error: %+v, %v", r, err)
 	}
 }

@@ -99,9 +99,16 @@ func (d Diagnostic) At(filename string, pos token.Position) Diagnostic {
 	if !pos.IsValid() {
 		return d
 	}
-	old := fmt.Sprintf("[line: %d, column: %d]", d.Line, d.Column)
-	if head, ok := strings.CutSuffix(d.Rendered, old); ok {
-		d.Rendered = fmt.Sprintf("%s[line: %d, column: %d]", head, pos.Line, pos.Column)
+	old := fmt.Sprintf("[line: %d, column: %d", d.Line, d.Column)
+	wire := d.Render()
+	if i := strings.LastIndex(wire, old); i >= 0 {
+		tail := wire[i+len(old):]
+		if tail == "]" || strings.HasPrefix(tail, ", file: ") && strings.HasSuffix(tail, "]") {
+			if d.SourceFile() != "" && d.SourceFile() != filename {
+				tail = ", file: " + filepath.Base(filename) + "]"
+			}
+			d.Rendered = fmt.Sprintf("%s[line: %d, column: %d%s", wire[:i], pos.Line, pos.Column, tail)
+		}
 	}
 	d.Line, d.Column, d.sourceFile = pos.Line, pos.Column, &filename
 	return d

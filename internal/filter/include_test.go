@@ -155,6 +155,55 @@ func TestFilterScriptDependencies(t *testing.T) {
 	}
 }
 
+func TestNestedPageIncludes(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{
+		"lib/body.html": `<script><%pas2js {$I 'vars.inc'} Print(a); %></script>`,
+		"lib/vars.inc":  `{$I '../value.inc'}`,
+		"vars.inc":      "WrongDirectory;",
+		"value.inc":     "var a:=123;",
+	})
+	for _, depth := range []int{2, 3} {
+		opts := Options{Frontend: frontend.OptionsForFile(filepath.Join(root, "main.dws")), MaxDepth: depth}
+		r, err := Compile("<?pas {$F 'lib/body.html'} ?>", opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if depth == 3 {
+			if r.HasFatalDiagnostics() || !r.SemanticSuccessful {
+				t.Errorf("sibling include: %s", r.DiagnosticStrings())
+			}
+		} else if !r.HasFatalDiagnostics() || !strings.Contains(r.Diagnostics[0].Message, "depth") || r.Diagnostics[0].SourceFile() != filepath.Join(root, "lib/vars.inc") {
+			t.Errorf("missing depth diagnostic in partial: %s", r.DiagnosticStrings())
+		}
+	}
+}
+
+func TestTemplateUnitDiagnostics(t *testing.T) {
+	dir := t.TempDir()
+	opts := Options{Frontend: frontend.OptionsForFile(filepath.Join(dir, "main.html"))}
+	writeFiles(t, dir, map[string]string{"Test.pas": `unit Test; interface {$I 'code.inc'} implementation end.`})
+	for _, tc := range []struct {
+		source, wire string
+		col          int
+	}{
+		{"uses HelloWorld;", "[line: 1, column: 6, file: code.inc]", 6},
+		{"var :Integer;", "[line: 1, column: 5, file: code.inc]", 5},
+	} {
+		writeFiles(t, dir, map[string]string{"code.inc": tc.source})
+		for _, src := range []string{"<?pas uses Test; ?>", "<%pas2js uses Test; %>"} {
+			r, err := Compile(src, opts)
+			if err != nil || !r.HasFatalDiagnostics() {
+				t.Fatalf("%s: expected compile failure, got %v, %v", src, r, err)
+			}
+			d := r.Diagnostics[0]
+			if d.SourceFile() != filepath.Join(dir, "code.inc") || d.Line != 1 || d.Column != tc.col || !strings.HasSuffix(d.Render(), tc.wire) {
+				t.Errorf("%s %q: %s %d:%d %s", src, tc.source, d.SourceFile(), d.Line, d.Column, d.Render())
+			}
+		}
+	}
+}
+
 func TestIncludedBrowserProgram(t *testing.T) {
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{
@@ -195,6 +244,7 @@ func TestFilterLanguageIsolation(t *testing.T) {
 		"async procedure Work;begin var v:=await 1;end;",
 		"var f:=procedure begin Print('hello');end;",
 		"var v:Variant; v.methodName();",
+		"var v:Variant; v['methodName'](1);",
 	} {
 		ordinary := frontend.CompileWithOptions(s, frontend.Options{})
 		if !ordinary.HasFatalDiagnostics() {

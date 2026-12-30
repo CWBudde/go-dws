@@ -229,6 +229,11 @@ func (r *UnitRegistry) readUnit(name, filePath string, forAnalysis bool) (*Unit,
 
 	unit := NewUnit(name, filePath)
 	if err := checkUnitSource(unit, p, forAnalysis); err != nil {
+		// A source reader may have expanded includes. Keep the token
+		// locations available for the reader's original-source mapping.
+		if r.readSource != nil {
+			err = &SourceError{Path: filePath, Parse: p.Errors(), Directives: p.LexerDirectiveDiagnostics(), cause: err}
+		}
 		return nil, nil, err
 	}
 
@@ -317,6 +322,18 @@ func checkUnitSource(unit *Unit, p *parser.Parser, forAnalysis bool) error {
 
 	return nil
 }
+
+// SourceError retains errors from a transformed unit that could not be
+// registered. Error and Unwrap preserve the original loader failure.
+type SourceError struct {
+	cause      error
+	Path       string
+	Parse      []*parser.ParserError
+	Directives []lexer.LexerError
+}
+
+func (e *SourceError) Error() string { return e.cause.Error() }
+func (e *SourceError) Unwrap() error { return e.cause }
 
 // NameMismatch identifies an import whose file declares a different unit.
 // Its declared name cannot be used to address the registered dependency.

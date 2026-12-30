@@ -66,6 +66,16 @@ func recoverUnitPanic(result *Result, err *error) {
 }
 
 func (r *Result) unitFailure(err error) error {
+	var src *units.SourceError
+	if errors.As(err, &src) {
+		diags := lexerDiagnostics(reachedLexerDiagnostics(src.Directives, src.Parse), false)
+		diags = append(diags, parserDiagnostics(src.Parse)...)
+		if slices.ContainsFunc(diags, func(d Diagnostic) bool { return d.Fatal }) {
+			setDiagnosticSource(diags, src.Path)
+			r.Diagnostics = append(r.Diagnostics, diags...)
+			return err
+		}
+	}
 	r.Diagnostics = append(r.Diagnostics, Diagnostic{Message: err.Error(), Phase: PhaseSemantic, Severity: SeverityError, Fatal: true})
 	return err
 }

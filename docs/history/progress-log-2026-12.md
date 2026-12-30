@@ -4570,3 +4570,11 @@ enum sharing a set name receives only one level of indentation.
 - With Go 1.24 and Node.js 22, all 10 HTML outputs, 57 ordinary pages, 57 release pages and five diagnostic lists matched. No driver was skipped. The three supporting Pascal units retain their existing interpreter checks.
 - Both [JS reports](../decisions/compiler-backends.md#javascript-fixture-scores) passed their checks at 939/975 and 948/975. The Wasm report passed at 951/976 scored, with two excluded. Interpreter results matched the pre-phase run, including the two [known string-iteration differences](../decisions/known-divergences.md). No baseline was rewritten.
 - Documented [template support and the scope boundary](../decisions/out-of-scope.md#8-running-javascript-inside-the-go-host). General web scraping, embedded JS execution and host-library bindings remain outside the template feature.
+
+### Phase 12 review
+
+- Preserved token boundaries at tight server tags and editor columns across JS regions. Nested filtered templates carry the including directory and depth into their page compiler. Server runtime positions and unit diagnostics point back into the original sources.
+- Resumed sequential nested blocks in source order. The compiler now reports the delimiter when a split could skip or repeat a continuation inside a loop, conditional or routine.
+- Fixed inherited native construction, per-signature array and callback views, anonymous record visibility and collisions between embedded JavaScript and generated locals. Embedded template expressions can use DWScript bindings.
+- Added checks for async results used without `await`, promise scheduling in both profiles, fractional Variant casts and indexed or chained calls that preserve the page receiver. The browser controls exercise case-sensitive keys and the distinction between native and DWScript class roots.
+- Verified all 58 tested packages and all 129 template comparisons with and without race detection. The interpreter, JS, JS-DWScript and Wasm reports matched the previous results. Wasm unit tests and all five smoke suites passed.

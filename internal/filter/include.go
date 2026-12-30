@@ -20,6 +20,7 @@ type files struct {
 	sources  map[string]Source
 	failure  *frontend.Result
 	messages []frontend.Diagnostic
+	site     includeSite
 	opts     Options
 	script   bool
 	nextID   uint
@@ -77,29 +78,36 @@ func (f *files) unit(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	s, err := f.expand(rawSource(path, text), path)
+	s, err := f.expand(rawSource(path, text), path, includeSite{})
 	if err != nil {
 		return nil, err
 	}
 	return []byte(s.Text), nil
 }
 
-type included struct {
+// A filtered include starts a separate page compiler. Retain the include's
+// directory and depth in that compiler while keeping the original root.
+type includeSite struct {
 	path, name string
-	code       Source
-	cursor     int
+	depth      int
+}
+
+type included struct {
+	includeSite
+	code   Source
+	cursor int
 }
 
 // expand walks active file directives in the lexer's own nesting order.
 // The second pass parses one source, so a declaration in a child is
 // visible to its caller and diagnostics are still ordered by execution.
-func (f *files) expand(s Source, name string) (Source, error) {
+func (f *files) expand(s Source, name string, site includeSite) (Source, error) {
 	if !strings.Contains(s.Text, "{$") {
 		f.sources[name] = s
 		return s, nil
 	}
 	var out builder
-	stack := []included{{code: s}}
+	stack := []included{{includeSite: site, code: s}}
 	seen := make(map[string]bool)
 	finish := func(depth int) {
 		for len(stack) > depth {
@@ -171,12 +179,13 @@ func (f *files) open(d lexer.IncludeDirective, stack []included, seen map[string
 	if filepath.IsAbs(rel) || filepath.VolumeName(rel) != "" {
 		return included{}, errors.New("path outside configured root")
 	}
-	rel = filepath.Join(filepath.Dir(stack[d.Depth].path), rel)
+	parent := stack[d.Depth].includeSite
+	rel = filepath.Join(filepath.Dir(parent.path), rel)
 	key := ident.Normalize(rel)
 	if d.Once && seen[key] {
 		return included{}, nil
 	}
-	if d.Depth >= f.opts.MaxDepth {
+	if parent.depth >= f.opts.MaxDepth {
 		return included{}, fmt.Errorf("maximum include depth %d exceeded", f.opts.MaxDepth)
 	}
 	for _, frame := range stack {
@@ -191,7 +200,7 @@ func (f *files) open(d lexer.IncludeDirective, stack []included, seen map[string
 	}
 	seen[key] = true
 	path := filepath.Join(root, rel)
-	child := included{path: rel, name: d.Name}
+	child := included{includeSite: includeSite{path: rel, name: d.Name, depth: parent.depth + 1}}
 	if d.Filtered {
 		if f.script {
 			return included{}, errors.New("filtered includes require an HTML block")
@@ -200,7 +209,7 @@ func (f *files) open(d lexer.IncludeDirective, stack []included, seen map[string
 		if err != nil {
 			return included{}, err
 		}
-		child.code, err = f.template(doc)
+		child.code, err = f.template(doc, child.includeSite)
 		if err != nil {
 			return included{}, err
 		}

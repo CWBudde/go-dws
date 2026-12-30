@@ -75,6 +75,7 @@ func TestScanEditorMode(t *testing.T) {
 		{"<?pas=1?>" + long + "<?pas=2?>", "     (1);" + long + "     (2);"},
 		{"<?pas=1?>" + long + "\r\n<?pas=2?>", "     (1);" + long + "\r\n     (2);"},
 		{"\t💡<?pas=12?>", "\t      (12);"},
+		{"<%pas2js 1; %><?pas=N?>", strings.Repeat(" ", 19) + "(N);"},
 	} {
 		d, err := Scan("", tc.source, DefaultPatterns())
 		if err != nil {

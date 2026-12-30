@@ -97,3 +97,16 @@ func TestTemplateCLIEqualsGo(t *testing.T) {
 		}
 	}
 }
+
+func TestTemplateRuntimePositions(t *testing.T) {
+	const prefix = "π\r\n"
+	for _, tc := range []struct{ source, position string }{
+		{"<?pas var num:=0; Print(3 div num); ?>", "[line: 2, column: 27]"},
+		{"<?pas raise Exception.Create('stop'); ?>", "[line: 2, column: 37]"},
+	} {
+		got := checkCompileCLI(t, 1, prefix, "run", "--diagnostics=plain", "--template", "-e", prefix+tc.source)
+		if !strings.Contains(got, tc.position) {
+			t.Errorf("%s: %s", tc.source, got)
+		}
+	}
+}
