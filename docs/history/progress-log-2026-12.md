@@ -4171,3 +4171,14 @@ platform selection to `internal/hostplatform` removed the transitive dependency
 on the unit loader, parser and semantic analyzer. The boundary test and
 `go list -deps ./internal/bytecode` confirmed the separation. Native, LLVM,
 WebAssembly and npm smoke tests passed. Lint found no new issues.
+
+### 11.17 Measured compilation, artifact loading and execution
+
+[Reproducible benchmarks](../decisions/bytecode-vm.md#performance) exercise
+loops, calls, Unicode strings, collections and virtual dispatch. Each script
+has an independent output check on the evaluator, live VM and reloaded VM.
+Seven samples per operation on Linux/amd64 showed 34% to 63% more compile
+time for the VM. The evaluator took 2.1 to 11.7 times as long on repeat runs.
+The VM allocated fewer bytes per run but made more allocations in the loop.
+The VM remains experimental. Both bytecode paths matched 973 of 976 scored
+drivers in the final 16-folder check.

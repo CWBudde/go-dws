@@ -198,6 +198,10 @@ scripts. These results include 960 executions and 13 compiler diagnostics.
 See [VM coverage and limitations](docs/decisions/bytecode-vm.md#corpus-checks)
 for the three differences and two unscored drivers.
 
+In [five Go benchmarks](docs/decisions/bytecode-vm.md#performance), bytecode
+compilation took 34% to 63% longer. The evaluator took 2.1 to 11.7 times as
+long on repeated runs. Results depend on the script and machine.
+
 ```bash
 ./bin/dwscript run --bytecode script.dws
 ./bin/dwscript compile script.dws --disassemble

@@ -107,7 +107,7 @@ PrintLn(42);
 - [x] 11.16 **Retire the legacy implementation.** Migrate remaining test callers and
   remove the duplicate AST compiler, value types and builtin implementations. Keep
   the agreed version 1 loading or rejection tests. Check for stale runtime dependencies.
-- [ ] 11.17 **Measure performance fairly.** Check results before timing. Separate
+- [x] 11.17 **Measure performance fairly.** Check results before timing. Separate
   compilation, loading, first run and repeated execution with identical initialization
   and I/O. Report time and allocations over repeated samples for loops, calls, strings,
   collections and objects. Publish repeatable commands and results even if the VM

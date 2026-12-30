@@ -213,6 +213,8 @@
 // It requires type checking. The experimental VM matched 973 of 976 scored
 // backend scripts, including 13 compiler diagnostics. The default evaluator
 // has a separate fixture suite. Use [CompileModeAST] for registered Go calls.
+// On five [benchmark programs] the VM compiled more slowly and ran faster.
+// Measure both costs on your workload before selecting a mode.
 //
 // # Foreign Function Interface (FFI)
 //
@@ -303,4 +305,6 @@
 //
 // The module requires Go 1.24.0 or later. Its preferred toolchain is
 // go1.24.7.
+//
+// [benchmark programs]: https://github.com/CWBudde/go-dws/blob/main/docs/decisions/bytecode-vm.md#performance
 package dwscript

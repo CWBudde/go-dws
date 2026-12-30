@@ -200,6 +200,84 @@ can improve but must remain scored.
 - All 14 other folders matched every scored driver. These results cover the
   backend corpus only. The interpreter compatibility report is separate.
 
+## Performance
+
+The [benchmarks](../../pkg/dwscript/compile_mode_bench_test.go) cover five
+small programs. Run from the repository root on an otherwise idle machine.
+
+```bash
+go test -count=1 -run '^TestCompileModeWorkloads$' ./pkg/dwscript
+go test -run '^$' -bench '^BenchmarkCompileModes$' -benchmem -cpu=1 -benchtime=500ms -count=7 -timeout=30m ./pkg/dwscript
+```
+
+| Script | One execution | Expected line |
+| --- | --- | ---: |
+| Loops | Sum 1 through 1,000 in a counted loop | 500500 |
+| Calls | Invoke a two-argument script function 200 times | 20100 |
+| Strings | Format 200 integers, append two Unicode characters, copy and count characters | 591 |
+| Collections | Append 128 integers to a dynamic array, then sum them with `for in` | 8256 |
+| Objects | Create a derived counter and make 100 virtual calls through its base type | 10100 |
+
+Before timing, the benchmark checks each result twice on the evaluator, VM
+and reloaded VM. Each timed execution also checks success and the captured
+line. Both engines use type checking and `WithOutput(nil)`. Engine construction
+is outside the timer. Every `Run` initializes fresh execution state.
+
+- **compile** measures `Engine.Compile` from source. Both modes parse and
+  type-check. VM mode also lowers, verifies and emits the register program.
+- **first** measures one `Engine.Run` on a freshly compiled program. The timer
+  is stopped for each compilation. This measures a program's first execution
+  in an existing process. Process startup and CLI overhead are excluded.
+- **repeat** measures `Engine.Run` after one untimed run of the same compiled
+  program. This includes per-run initialization and output capture.
+- **encode** measures `MarshalBinary` on the prepared VM program.
+  **load** measures `bytecode.Load` from memory, including verification and
+  linking. These operations exclude disk I/O and script execution.
+
+The tables report independent medians of seven samples per measurement on
+Linux/amd64, AMD Ryzen 5 4600H, Go 1.26.8, one logical processor
+(`-cpu=1`). Time is in microseconds per operation. Bytes and allocation counts
+are heap allocations per operation. The byte counts measure allocation traffic.
+
+On this machine the VM took **34% to 63% more time to compile** than the
+evaluator. The evaluator took **2.1 to 11.7 times as long** to run the five
+programs again. The VM allocated fewer bytes on every execution, but its
+counted loop made 8,750 allocations compared with 4,428 on the evaluator.
+A script that spends little time executing may never recover the extra
+compilation cost. Measure the actual workload before choosing an engine.
+These small programs do not establish production readiness. The VM remains
+experimental pending a separate review.
+
+### Go API results
+
+| Script | Stage | AST µs | VM µs | AST bytes | VM bytes | AST allocs | VM allocs |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Loops | compile | 230.21 | 317.34 | 193,136 | 226,664 | 2,244 | 2,582 |
+| Loops | first | 1,192.54 | 544.07 | 201,174 | 79,088 | 4,428 | 8,750 |
+| Loops | repeat | 1,158.27 | 551.53 | 201,163 | 79,088 | 4,428 | 8,750 |
+| Calls | compile | 304.33 | 407.24 | 219,504 | 268,456 | 2,438 | 2,907 |
+| Calls | first | 2,189.60 | 340.50 | 561,396 | 92,072 | 12,444 | 4,361 |
+| Calls | repeat | 2,236.41 | 323.21 | 561,384 | 92,072 | 12,444 | 4,361 |
+| Strings | compile | 295.46 | 399.36 | 207,616 | 253,200 | 2,371 | 2,798 |
+| Strings | first | 4,086.15 | 349.97 | 681,987 | 65,600 | 28,735 | 4,544 |
+| Strings | repeat | 4,037.84 | 344.70 | 681,976 | 65,600 | 28,735 | 4,544 |
+| Collections | compile | 304.84 | 480.39 | 206,752 | 295,424 | 2,322 | 3,153 |
+| Collections | first | 1,514.71 | 223.83 | 274,683 | 49,360 | 7,316 | 2,840 |
+| Collections | repeat | 1,506.88 | 222.51 | 274,672 | 49,360 | 7,316 | 2,840 |
+| Objects | compile | 421.66 | 688.48 | 266,975 | 364,317 | 2,859 | 3,927 |
+| Objects | first | 2,083.55 | 206.35 | 668,768 | 54,536 | 14,704 | 2,124 |
+| Objects | repeat | 2,170.07 | 200.59 | 668,778 | 54,536 | 14,704 | 2,124 |
+
+### DWC 2.0 results
+
+| Script | Encode µs | Load µs | Encode bytes | Load bytes | Encode allocs | Load allocs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Loops | 4.13 | 31.53 | 3,320 | 23,440 | 9 | 202 |
+| Calls | 6.64 | 45.66 | 5,368 | 32,096 | 10 | 269 |
+| Strings | 6.75 | 46.58 | 5,368 | 31,128 | 10 | 255 |
+| Collections | 14.12 | 90.36 | 12,536 | 57,136 | 12 | 495 |
+| Objects | 15.96 | 105.92 | 12,536 | 61,656 | 12 | 604 |
+
 ## Version 1 history
 
 The [version 1 inventory](https://github.com/CWBudde/go-dws/blob/94960023/docs/decisions/bytecode-vm.md#version-1-inventory)
