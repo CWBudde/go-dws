@@ -2,15 +2,14 @@
 
 ## Open work
 
-These three phases are active beyond the v1.0 language target. They can start
+These two phases are active beyond the v1.0 language target. They can start
 independently. Work through each checklist in order.
 The [issue tracker](https://github.com/CWBudde/go-dws/issues) collects reports.
 See the [documentation index](docs/README.md) for reference and [history](docs/history/)
-for completed phases 1–10.
+for completed phases 1–11.
 
 | Phase | First task | Completion check |
 | --- | --- | --- |
-| [11. Bytecode VM](#phase-11-bytecode-vm) | Prevent lost parameter writes | Source, saved bytecode and Go API agree on the supported corpus |
 | [12. Filter scripts](#phase-12-filter-scripts) | Identify the actual template drivers | Rendered HTML, browser output and compiler messages match upstream |
 | [13. Formatter style](#phase-13-formatter-style) | Measure the five AutoFormat pairs | Stable formatting preserves source and program behaviour |
 
@@ -22,101 +21,11 @@ Keep each phase's measurements separate from the interpreter's v1.0 score.
 
 ## Phase 11. Bytecode VM
 
-Rebuild the [experimental VM](docs/decisions/bytecode-vm.md) using
-[verified SSA](docs/decisions/compiler-backends.md#lowering-checked-programs).
-Keep the AST evaluator as the default and reference. Limit changes to the legacy
-compiler to correctness safeguards during migration. Never fall back to AST execution
-to make a VM test pass.
-
-### Correctness and migration
-
-Run each line separately with `run`, `run --bytecode`, `compile` then `run file.dwc`,
-and `dwscript.WithCompileMode(dwscript.CompileModeBytecode)`. The last line is the passing control.
-
-```pascal
-procedure P(var n: Integer); begin n := 42; end; var x := 1; P(x); PrintLn(x);
-var s := 'é'; PrintLn(Length(s));
-PrintLn(42);
-```
-
-- [x] 11.1 **Prevent lost writes through `var` parameters.** The first program prints
-  `42` on the evaluator and `1` on all three VM paths. Check aliases, indexed arguments and
-  imported routines. Reject unsupported calls before emitting code until 11.8 supports
-  them. Test both checked and unchecked entry points. Warn that existing `.dwc` files
-  bypass source checks and must be rebuilt from source.
-- [x] 11.2 **Fix character counts.** The second program prints `1` on the evaluator and
-  `2` on all three VM paths. Check literals and variables, indexing, `Copy`, empty text and
-  supplementary characters against the [string rules](docs/decisions/string-encoding.md).
-- [x] 11.3 **Record the migration contract.** Inventory working programs, rejection tests,
-  CLI flags, Go options and version 1 `.dwc` files. Document supported versions, how to
-  recompile incompatible files and how unchecked callers migrate to checked lowering.
-  Update the VM decision before switching any public entry point.
-- [x] 11.4 **Build a differential runner.** Compare stdout, partial output, exit status,
-  diagnostics, locations and side effects across the four paths above. Run a compiled
-  program twice with fresh state. Include `TestBytecodeUnitOrder`, `TestBytecodeUnsafeRoutineCalls`
-  and the [shared operation cases](internal/testutil/equivalence/cases.go).
-
-### Compiler and runtime
-
-- [x] 11.5 **Emit a first executable module.** Consume `lower.Lower` output through
-  [`backend.Target`](internal/backend/backend.go). Define typed slots, constants, call
-  frames, source locations and instruction operands. Run `PrintLn(42)` through the
-  shared builtin. Reject unsupported operations with positions, even in uncalled
-  functions. Register the target in [backend-report](cmd/backend-report/) and run
-  `go run ./cmd/backend-report --target bytecode --corpus --list-fails` to guide 11.6–11.11.
-- [x] 11.6 **Share values and builtins.** Use `internal/interp/runtime` values and adapt
-  [`builtins.Context`](internal/builtins/context.go) to the shared registry. Check
-  conversions, overloaded signatures, writer failures, platform files, clock and random
-  state. Keep execution state local to each run and test isolation under the race detector.
-  Honour explicit host sharing of global variables.
-- [x] 11.7 **Implement scalar operations and branches.** Cover integer limits, checked
-  division, float and Boolean operations, short circuiting, simultaneous phi copies,
-  `for`, `case`, nested loops, `break` and `continue`. Test both taken and untaken edges.
-- [x] 11.8 **Implement calls and storage.** Cover `Result`, implicit and nested calls,
-  recursion limits, defaults, overloads, aliased `var` arguments and escaping closures.
-  Turn the temporary rejections in 11.1 into exact write-back tests.
-- [x] 11.9 **Implement compound values.** Distinguish copies of records and static arrays
-  from shared dynamic arrays and maps. Test nested writes, bounds, sets, enums, Variant
-  boxing, nil and equality through the shared operations.
-- [x] 11.10 **Implement object dispatch and ownership.** Cover constructor arguments,
-  properties, helpers, class references, virtual and interface calls. Verify receiver
-  lifetimes and exactly one destructor call on normal and exceptional exits.
-- [x] 11.11 **Unwind exceptions and units.** Test typed catches, rethrows, `finally` on
-  early exits, initialization order and reverse finalization after failure. For
-  `PrintLn('before'); PrintLn(5 div 0);` retain the output and report column 30,
-  where the current VM reports column 1. Preserve routine and unit names in traces.
-
-### Artifacts, integration and evidence
-
-- [x] 11.12 **Round-trip versioned artifacts.** Specify the instruction and metadata
-  layout, stable ordering and version checks. Verify equivalent disassembly and results
-  after reload in another process without source files. Keep version 1 compatibility
-  tests separate from new-format tests.
-- [x] 11.13 **Validate before loading or tracing.** Bound total allocations and nesting.
-  Check lengths, opcodes, indices, jump targets, frame sizes, handler ranges and
-  builtin signatures. Fuzz decoding and verification with bounded inputs. Reject
-  malformed files before any instruction runs, without panics or partial writes.
-- [x] 11.14 **Enforce corpus coverage.** Check both in-memory and reloaded modules.
-  Require at least 90% in each of the 16 backend folders against DWScript expectations.
-  Protect the population, executions and matching diagnostics by name in CI. Count
-  unsupported constructs as failures. A timeout or invalid module invalidates the run.
-- [x] 11.15 **Switch the public paths together.** Require the 11.3 compatibility cases
-  and 11.14 scores first. Route `run --bytecode`, default and explicit bytecode
-  `compile`, `.dwc` loading and the Go API through one implementation. Check `--trace`,
-  `--disassemble`, unchecked options, host bindings and atomic output on failure.
-- [x] 11.16 **Retire the legacy implementation.** Migrate remaining test callers and
-  remove the duplicate AST compiler, value types and builtin implementations. Keep
-  the agreed version 1 loading or rejection tests. Check for stale runtime dependencies.
-- [x] 11.17 **Measure performance fairly.** Check results before timing. Separate
-  compilation, loading, first run and repeated execution with identical initialization
-  and I/O. Report time and allocations over repeated samples for loops, calls, strings,
-  collections and objects. Publish repeatable commands and results even if the VM
-  is slower. Keep the experimental label until a separate production readiness review.
-
-**Exit checks.** Run `go test -count=1 ./internal/bytecode ./pkg/dwscript ./cmd/dwscript ./cmd/backend-report`
-and the new `go run ./cmd/backend-report --target bytecode --corpus --check`.
-Require every named migration case to pass on its intended path and explain every
-remaining corpus failure. Update the VM decision, README and GoDoc with measured support.
+- [x] **11.1–11.17 complete.** The experimental VM runs checked source and
+  DWC 2.0 files. Both paths matched 973 of 976 scored drivers. See the
+  [completed checklist](https://github.com/CWBudde/go-dws/blob/e89dbd26fbc791deea5cd5df72709bda8fb7adf7/PLAN.md#phase-11-bytecode-vm),
+  [progress log](docs/history/progress-log-2026-12.md#phase-11-bytecode-vm)
+  and [coverage and measurements](docs/decisions/bytecode-vm.md#corpus-checks).
 
 ## Phase 12. Filter scripts
 
