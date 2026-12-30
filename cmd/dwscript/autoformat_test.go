@@ -29,8 +29,8 @@ func TestAutoFormatComparison(t *testing.T) {
 	}
 }
 
-func TestAutoFormatPairs(t *testing.T) {
-	dir := filepath.Join("..", "..", "testdata", "fixtures", "AutoFormat")
+func autoFormatInputs(t *testing.T, dir string) []string {
+	t.Helper()
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -48,6 +48,12 @@ func TestAutoFormatPairs(t *testing.T) {
 	if !slices.Equal(inputs, expected) || !slices.Equal(inputs, []string{"class", "function_params", "functions", "try", "unit"}) {
 		t.Fatalf("unexpected AutoFormat inventory: inputs %v, expectations %v", inputs, expected)
 	}
+	return inputs
+}
+
+func TestAutoFormatPairs(t *testing.T) {
+	dir := filepath.Join("..", "..", "testdata", "fixtures", "AutoFormat")
+	inputs := autoFormatInputs(t, dir)
 	for _, name := range inputs {
 		t.Run(name, func(t *testing.T) {
 			read := func(suffix string) string {
@@ -60,46 +66,55 @@ func TestAutoFormatPairs(t *testing.T) {
 			}
 			source, want := read(".pas"), read(".fmt.pas")
 			path := fmtInput(t, t.TempDir(), name+".pas", source)
-			// Until the upstream profile reaches the CLI, measure the detailed
-			// baseline. Two previews already run the token check for comments.
-			previewRefusal := name == "unit" || name == "functions"
-			writeRefusal := name != "function_params"
-			preview, msg, code := invokeFmtTestCommand(t, "fmt", "", path)
-			checkFmtFile(t, path, source)
-			if previewRefusal && code == 1 && strings.Contains(msg, "token count") {
-				t.Logf("preview error: %s", msg)
-			} else if previewRefusal || code != 0 || msg != "" {
-				t.Errorf("preview error (exit %d): %s", code, msg)
-			} else if diff := autoFormatDiff(want, preview); diff != "" {
-				t.Logf("preview layout: %s", diff)
-			}
-			out, msg, code := invokeFmtTestCommand(t, "fmt", "", "-w", path)
-			if code != 0 {
-				checkFmtFile(t, path, source)
-				if writeRefusal && code == 1 && strings.Contains(msg, "token count") {
-					t.Logf("write refused: %s", msg)
-					return
-				}
-				t.Fatalf("write refused (exit %d): %s", code, msg)
-			}
-			if writeRefusal {
-				t.Errorf("write no longer refused")
-			}
-			if out != "" || msg != "" {
-				t.Errorf("unexpected write output: %q, %q", out, msg)
-			}
-			written, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if diff := autoFormatDiff(want, string(written)); diff != "" {
-				t.Logf("write layout: %s", diff)
-			}
-			checkFmtFile(t, path, preview)
-			runFmtCLI(t, "", 0, "-w", path)
-			checkFmtFile(t, path, string(written))
+			preview := autoFormatPreview(t, path, source, want, name == "unit" || name == "functions")
+			autoFormatWrite(t, path, source, want, preview, name != "function_params")
 		})
 	}
+}
+
+func autoFormatPreview(t *testing.T, path, source, want string, previewRefusal bool) string {
+	t.Helper()
+	// Until the upstream profile reaches the CLI, measure the detailed
+	// baseline. Two previews already run the token check for comments.
+	preview, msg, code := invokeFmtTestCommand(t, "fmt", "", path)
+	checkFmtFile(t, path, source)
+	if previewRefusal && code == 1 && strings.Contains(msg, "token count") {
+		t.Logf("preview error: %s", msg)
+	} else if previewRefusal || code != 0 || msg != "" {
+		t.Errorf("preview error (exit %d): %s", code, msg)
+	} else if diff := autoFormatDiff(want, preview); diff != "" {
+		t.Logf("preview layout: %s", diff)
+	}
+	return preview
+}
+
+func autoFormatWrite(t *testing.T, path, source, want, preview string, writeRefusal bool) {
+	t.Helper()
+	out, msg, code := invokeFmtTestCommand(t, "fmt", "", "-w", path)
+	if code != 0 {
+		checkFmtFile(t, path, source)
+		if writeRefusal && code == 1 && strings.Contains(msg, "token count") {
+			t.Logf("write refused: %s", msg)
+			return
+		}
+		t.Fatalf("write refused (exit %d): %s", code, msg)
+	}
+	if writeRefusal {
+		t.Errorf("write no longer refused")
+	}
+	if out != "" || msg != "" {
+		t.Errorf("unexpected write output: %q, %q", out, msg)
+	}
+	written, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := autoFormatDiff(want, string(written)); diff != "" {
+		t.Logf("write layout: %s", diff)
+	}
+	checkFmtFile(t, path, preview)
+	runFmtCLI(t, "", 0, "-w", path)
+	checkFmtFile(t, path, string(written))
 }
 
 // CheckAutoFormatted trims the end of both texts, then only the expected

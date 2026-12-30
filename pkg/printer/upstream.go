@@ -13,17 +13,18 @@ import (
 // source order. The AST supplies roles, never replacement punctuation. Gaps
 // between tokens also contain comments, directives and disabled source.
 type sourceLayout struct {
-	parts   []sourcePart
-	offsets map[int]int
-	newline string
-	indent  string
-	trivia  map[int]sourceGap
+	offsets    map[int]int
+	trivia     map[int]sourceGap
+	newline    string
+	indent     string
+	parts      []sourcePart
+	finalLines int
 }
 
 type sourcePart struct {
+	text string
+	gap  string
 	token.Token
-	text        string
-	gap         string
 	mate        int  // matching delimiter, or -1
 	parameters  bool // opening parenthesis of a routine header
 	lines       int  // required line breaks before the token
@@ -42,7 +43,7 @@ func formatUpstream(source string, program *ast.Program, raw, active []token.Tok
 		}
 	}
 	s.markSyntax(program)
-	s.blocks()
+	s.boundaries()
 	result := s.render()
 	if text != source {
 		result = "\uFEFF" + result
@@ -52,15 +53,14 @@ func formatUpstream(source string, program *ast.Program, raw, active []token.Tok
 
 func newSourceLayout(text string, active []token.Token, opts Options) (*sourceLayout, error) {
 	s := &sourceLayout{
-		parts:   make([]sourcePart, len(active)),
-		offsets: make(map[int]int, len(active)),
-		newline: "\n", indent: "\t",
+		parts:      make([]sourcePart, len(active)),
+		offsets:    make(map[int]int, len(active)),
+		newline:    "\n",
+		indent:     opts.indentation(1),
+		finalLines: 1,
 	}
 	if i := strings.IndexByte(text, '\n'); i > 0 && text[i-1] == '\r' {
 		s.newline = "\r\n"
-	}
-	if opts.UseSpaces {
-		s.indent = strings.Repeat(" ", opts.IndentWidth)
 	}
 	end := 0
 	var stack []int
@@ -93,9 +93,9 @@ func newSourceLayout(text string, active []token.Token, opts Options) (*sourceLa
 	return s, nil
 }
 
-func (s *sourceLayout) pair(open, close int) {
-	s.parts[open].mate = close
-	s.parts[close].mate = open
+func (s *sourceLayout) pair(open, closing int) {
+	s.parts[open].mate = closing
+	s.parts[closing].mate = open
 }
 
 func (s *sourceLayout) kind(i int) token.TokenType {
@@ -118,7 +118,7 @@ func (s *sourceLayout) last(end token.Position) int {
 	return sort.Search(len(s.parts), func(i int) bool { return s.parts[i].Pos.Offset >= end.Offset }) - 1
 }
 
-func (s *sourceLayout) markSyntax(program *ast.Program) {
+func (s *sourceLayout) normalizeKeywords() {
 	for i := range s.parts {
 		p := &s.parts[i]
 		if p.Type.IsKeyword() && s.kind(i-1) != token.DOT && s.kind(i-1) != token.QUESTION_DOT {
@@ -132,6 +132,10 @@ func (s *sourceLayout) markSyntax(program *ast.Program) {
 			}
 		}
 	}
+}
+
+func (s *sourceLayout) markSyntax(program *ast.Program) {
+	s.normalizeKeywords()
 	ast.Inspect(program, func(node ast.Node) bool {
 		switch n := node.(type) {
 		case *ast.Identifier:
@@ -159,17 +163,6 @@ func (s *sourceLayout) markSyntax(program *ast.Program) {
 		}
 		return true
 	})
-}
-
-func (s *sourceLayout) blocks() {
-	for i, p := range s.parts {
-		if p.Type == token.BEGIN && p.mate > i {
-			s.parts[i+1].lines = 1
-			s.parts[i+1].depthChange++
-			s.parts[p.mate].lines = 1
-			s.parts[p.mate].depthChange--
-		}
-	}
 }
 
 func (s *sourceLayout) needsSpace(i int) bool {

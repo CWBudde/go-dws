@@ -4345,3 +4345,13 @@ uses the gap between the same two tokens. `TestUpstreamRefusals` left
 the original bytes intact for malformed text and expression macros.
 The control formatted a driver with a fatal directive in its include file
 without reading the include.
+
+### 13.5. Shared layout rules
+
+The [layout rules](../../pkg/printer/upstream_layout.go) combine required
+line breaks, indentation ranges and optional list breaks. `TestUpstreamWidth`
+covers 79, 80 and 81 columns, including nested groups, tabs, Greek text and
+surrogate pairs. `TestUpstreamLayout` and `TestUpstreamOtherFormats` cover
+CLI defaults through the source options, AST rendering and unchanged tree,
+JSON and compact output. The three formatter packages passed on Go 1.24.13
+and 1.26.8.

@@ -39,23 +39,11 @@ func formatSourceChecked(source string, opts Options, write bool) (string, error
 	if err != nil {
 		return "", err
 	}
-	var formatted string
 	upstream := opts.Format == FormatDWScript && opts.Style == StyleUpstream
 	hasTrivia := opts.Format == FormatDWScript && slices.ContainsFunc(raw, func(tok lexer.Token) bool {
 		return tok.Type == lexer.COMMENT
 	})
-	if upstream {
-		active := raw
-		if hasTrivia {
-			active = activeFormatTokens(source)
-		}
-		formatted, err = formatUpstream(source, program, raw, active, opts.withDefaults())
-	} else {
-		formatted = New(opts).Print(program)
-		if opts.Format == FormatDWScript {
-			formatted, err = restoreSourceText(source, formatted, raw, hasTrivia)
-		}
-	}
+	formatted, err := layoutSource(source, program, raw, opts, hasTrivia)
 	if err != nil {
 		return "", err
 	}
@@ -68,6 +56,20 @@ func formatSourceChecked(source string, opts Options, write bool) (string, error
 		}
 	}
 	return formatted, nil
+}
+
+func layoutSource(source string, program *ast.Program, raw []lexer.Token, opts Options, hasTrivia bool) (string, error) {
+	if opts.Format != FormatDWScript {
+		return New(opts).Print(program), nil
+	}
+	if opts.Style == StyleUpstream {
+		active := raw
+		if hasTrivia {
+			active = activeFormatTokens(source)
+		}
+		return formatUpstream(source, program, raw, active, opts.withDefaults())
+	}
+	return restoreSourceText(source, New(opts).Print(program), raw, hasTrivia)
 }
 
 // restoreSourceText puts back the source elements that the AST printer omits.

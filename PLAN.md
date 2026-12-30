@@ -143,7 +143,7 @@ Use the fixtures to settle layout differences and keep the [write safeguards](do
 
 ### Layout rules
 
-- [ ] 13.5 **Share layout decisions.** Give the DWScript printer explicit indentation,
+- [x] 13.5 **Share layout decisions.** Give the DWScript printer explicit indentation,
   spacing, optional breaks and grouped lines. Measure tabs and Unicode consistently.
   Test lines just below, at and above the chosen width. Keep token boundaries in
   compact mode and leave tree and JSON output unchanged.

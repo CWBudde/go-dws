@@ -137,7 +137,10 @@ func Print(node ast.Node) string {
 	return p.Print(node)
 }
 
-// Print formats the given node using the printer's configuration.
+// Print formats the given node using the printer's configuration. For a
+// complete program StyleUpstream lays out the generated syntax if it parses.
+// Fragments use ordinary AST printing. To keep original tokens and comments,
+// use FormatSource with the full source text.
 func (p *Printer) Print(node ast.Node) string {
 	p.buf.Reset()
 	p.indent = 0
@@ -145,6 +148,11 @@ func (p *Printer) Print(node ast.Node) string {
 	switch p.opts.Format {
 	case FormatDWScript:
 		p.printDWScript(node)
+		if _, ok := node.(*ast.Program); ok && p.opts.Style == StyleUpstream {
+			if formatted, err := FormatSource(p.buf.String(), p.opts); err == nil {
+				return formatted
+			}
+		}
 	case FormatTree:
 		p.printTree(node)
 	case FormatJSON:
@@ -210,15 +218,17 @@ func (p *Printer) writeIndent() {
 
 // getIndentString returns the string for the current indent level.
 func (p *Printer) getIndentString() string {
-	if p.opts.Style == StyleCompact {
+	return p.opts.indentation(p.indent)
+}
+
+func (opts Options) indentation(depth int) string {
+	if opts.Style == StyleCompact {
 		return ""
 	}
-
-	width := p.indent * p.opts.IndentWidth
-	if p.opts.UseSpaces {
-		return strings.Repeat(" ", width)
+	if opts.UseSpaces {
+		return strings.Repeat(" ", depth*opts.IndentWidth)
 	}
-	return strings.Repeat("\t", p.indent)
+	return strings.Repeat("\t", depth)
 }
 
 // newline writes a newline (unless in compact mode).

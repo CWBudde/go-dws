@@ -10,8 +10,8 @@ import (
 // Ordinary comments are attached to a boundary between two active tokens.
 // Directives and the source hidden by them share a single opaque gap.
 type sourceGap struct {
-	comments            []sourceComment
 	fixed               string
+	comments            []sourceComment
 	after               int
 	endsWithLineComment bool
 }
@@ -99,28 +99,6 @@ func directiveGap(text string, start, end int, raw []token.Token) string {
 }
 
 func breakCount(gap string) int { return min(2, strings.Count(gap, "\n")) }
-
-func (s *sourceLayout) render() string {
-	var out strings.Builder
-	depth := 0
-	for i := range s.parts {
-		p := &s.parts[i]
-		depth += p.depthChange
-		if gap, ok := s.trivia[i]; ok {
-			s.writeTrivia(&out, gap, i, p.lines, depth)
-		} else {
-			lines := max(p.lines, breakCount(p.gap))
-			s.separate(&out, lines, depth, i > 0 && s.needsSpace(i), false)
-		}
-		out.WriteString(p.text)
-	}
-	if g, ok := s.trivia[len(s.parts)]; ok {
-		s.writeTrivia(&out, g, len(s.parts), 1, 0)
-	} else if out.Len() > 0 {
-		out.WriteString(s.newline)
-	}
-	return out.String()
-}
 
 // A requested break belongs after a trailing comment and before any leading
 // comment. Keep a blank line on its existing side of a section banner.
