@@ -60,7 +60,7 @@ Keep those checks and measure the `.dws` drivers separately.
 
 ### Browser JavaScript
 
-- [ ] 12.5 **Reproduce the browser comparison.** Run trusted local fixtures in isolated
+- [x] 12.5 **Reproduce the browser comparison.** Run trusted local fixtures in isolated
   Chromium pages with network access blocked, deadlines and output limits. Capture
   `document.body.innerText` at the upstream observation point. Test an empty body,
   script errors and timeouts. A missing browser must invalidate a browser run.

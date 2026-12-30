@@ -4497,3 +4497,16 @@ enum sharing a set name receives only one level of indentation.
   The JS dependency controls load `Hello.pas` and `ExternalNative.pas`
   from JSFilterScripts and `include.inc` from SimpleScripts.
 - Filter, lexer, parser, unit, frontend and embedding tests passed.
+
+### 12.5 Chromium observation
+
+- Added a test-only Playwright worker using one offline context per
+  document. It blocks network requests and WebSockets, bounds the result
+  to 1 MiB and applies both page and worker deadlines.
+- Measured `document.body.innerText` in the trailing inline script used
+  by the upstream harness. Waiting for parsing when a resource blocks
+  the script does not resample the body after timers run.
+- The command `go test -tags filterbrowser -count=2 -run '^TestFilterBrowser'
+  ./internal/testutil/filtertest` passed twice with playwright-core 1.66.1
+  and Chromium 161.0.8219.4. Controls include missing Chromium, recovery
+  after a timeout, empty output, page errors and isolation.

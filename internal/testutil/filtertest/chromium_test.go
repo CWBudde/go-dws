@@ -1,0 +1,72 @@
+//go:build filterbrowser
+
+package filtertest
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os/exec"
+	"time"
+)
+
+// A missing observation, including a failed worker, cannot pass an empty
+// expectation. The page script must report either Body or Error.
+type observation struct {
+	Body  string
+	Error string
+}
+
+func observe(parent context.Context, pages []string, timeout time.Duration) ([]observation, error) {
+	if timeout < time.Millisecond || len(pages) == 0 {
+		return nil, errors.New("expected pages and a positive Chromium timeout")
+	}
+	input, err := json.Marshal(struct {
+		Pages  []string
+		Millis int64
+	}{pages, timeout.Milliseconds()})
+	if err != nil {
+		return nil, err
+	}
+	// Bound startup and shutdown as well as a renderer that never responds.
+	ctx, cancel := context.WithTimeout(parent, 20*time.Second+time.Duration(len(pages))*timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "node", "browser.cjs")
+	cmd.WaitDelay = 2 * time.Second
+	cmd.Stdin = bytes.NewReader(input)
+	out, err := cmd.Output()
+	if ctx.Err() != nil {
+		return nil, fmt.Errorf("Chromium: %w", ctx.Err())
+	}
+	if err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return nil, fmt.Errorf("Chromium: %w: %.2000s", err, exit.Stderr)
+		}
+		return nil, fmt.Errorf("Chromium: %w", err)
+	}
+	var results []struct {
+		Body  *string
+		Error string
+	}
+	if err := json.Unmarshal(out, &results); err != nil {
+		return nil, fmt.Errorf("Chromium response: %w", err)
+	}
+	if len(results) != len(pages) {
+		return nil, fmt.Errorf("Chromium returned %d results for %d pages", len(results), len(pages))
+	}
+	got := make([]observation, len(results))
+	for i, r := range results {
+		switch {
+		case r.Body != nil && r.Error == "":
+			got[i].Body = *r.Body
+		case r.Body == nil && r.Error != "":
+			got[i].Error = r.Error
+		default:
+			return nil, fmt.Errorf("invalid Chromium observation for page %d", i)
+		}
+	}
+	return got, nil
+}
