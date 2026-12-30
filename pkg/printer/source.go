@@ -49,7 +49,7 @@ func formatSourceChecked(source string, opts Options, write bool) (string, error
 		if hasTrivia {
 			active = activeFormatTokens(source)
 		}
-		formatted, err = formatUpstream(source, program, active, opts.withDefaults())
+		formatted, err = formatUpstream(source, program, raw, active, opts.withDefaults())
 	} else {
 		formatted = New(opts).Print(program)
 		if opts.Format == FormatDWScript {

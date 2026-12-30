@@ -4335,3 +4335,13 @@ optional separators, escaped names and adjacent quoted runs.
 `TestUpstreamKeepsSyntax` reproduced the four refusals, then confirmed
 all five temporary copies kept their tokens and were stable on a second
 write. The detailed, compact and multiline safeguards still apply.
+
+### 13.4. Comments and directives
+
+`TestUpstreamComments` covers the three `SkipComments` and two
+`Conditionals` examples, routine and unit comments, BOM, CRLF, multiline
+literals and nested inactive code. [Comment attachment](../architecture/comment-preservation.md#source-formatting)
+uses the gap between the same two tokens. `TestUpstreamRefusals` left
+the original bytes intact for malformed text and expression macros.
+The control formatted a driver with a fatal directive in its include file
+without reading the include.

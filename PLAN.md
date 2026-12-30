@@ -135,7 +135,7 @@ Use the fixtures to settle layout differences and keep the [write safeguards](do
   parameter lists and blocks. Preserve optional semicolons, parentheses, escaped
   identifiers, numeric bases and literal spelling. Eliminate inserted tokens at the
   source of the four refusals, keeping the one-to-one token check.
-- [ ] 13.4 **Place comments and directives.** Keep inline, trailing and standalone
+- [x] 13.4 **Place comments and directives.** Keep inline, trailing and standalone
   comments attached across line breaks. Preserve BOM, multiline strings, inactive
   branches and includes without reading other files. Exercise `functions`, `unit`,
   `SkipComments` and `Conditionals`. Unsafe macros or ambiguous placement must still

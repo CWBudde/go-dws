@@ -80,3 +80,43 @@ func checkUpstreamSyntax(t *testing.T, source string) string {
 	}
 	return string(got)
 }
+
+func TestUpstreamRefusals(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	// An included file would fail parsing if the formatter opened it.
+	if err := os.WriteFile("part.inc", []byte("{$FATAL do not read}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := checkUpstreamSyntax(t, "{$i 'part.inc'}\nx:=1;"); got != "{$i 'part.inc'}\nx := 1;\n" {
+		t.Errorf("include control: %q", got)
+	}
+	for _, tc := range []struct{ name, source, reason string }{
+		{"SimpleClass/newline", "type TMy=class  FField:Integer end;\n/*done", "comment"},
+		{"SimpleClass/trailing", "type TMy=class public FField:Integer; end;/*done", "comment"},
+		{"line macro", "PrintLn({$I %LINE%});", "expression include"},
+		{"inactive macro", "{$if False}PrintLn({$include %LineNum%});{$endif}", "expression include"},
+		{"unbalanced directive", "{$ifdef A}var n:=1;", "conditional"},
+		{"unbalanced comment", "s:=1;(* keep", "comment"},
+		{"malformed literal", "PrintLn('unfinished);", "string"},
+		{"unparseable", "var v:=;", "Parse"},
+		{"truncation", "x:=1;\x00// lost", "NUL"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "file.dws")
+			if err := os.WriteFile(path, []byte(tc.source), 0600); err != nil {
+				t.Fatal(err)
+			}
+			opts := printer.UpstreamOptions()
+			if out, err := FormatBytes([]byte(tc.source), opts); len(out) > 0 || err == nil || !strings.Contains(err.Error(), tc.reason) {
+				t.Errorf("preview: %q, %v; want %q", out, err, tc.reason)
+			}
+			if changed, err := FormatFile(path, opts); changed || err == nil || !strings.Contains(err.Error(), tc.reason) {
+				t.Errorf("write: changed=%t, %v; want %q", changed, err, tc.reason)
+			}
+			if out, err := os.ReadFile(path); err != nil || string(out) != tc.source {
+				t.Errorf("file changed to %q, %v", out, err)
+			}
+		})
+	}
+}

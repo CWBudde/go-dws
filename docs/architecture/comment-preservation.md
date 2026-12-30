@@ -4,7 +4,7 @@ This document describes the comment preservation feature implemented in go-dws a
 
 ## Overview
 
-The lexer and AST have been extended to optionally preserve comments during tokenization and parsing. This feature is essential for code formatting tools, documentation generators, and other tools that need to maintain comments in the source code.
+The lexer can retain comments. Tools building ASTs by hand can use a comment map. The source formatter uses the physical gaps between tokens.
 
 ## Architecture
 
@@ -86,51 +86,25 @@ if nodeComments != nil && nodeComments.Leading != nil {
 }
 ```
 
-## Current Limitations
+## Source formatting
 
-### Parser Integration Not Yet Complete
+The parser skips comments. It leaves `Program.Comments` for tools that
+choose to populate it. [Source formatting](../../pkg/printer/source.go)
+also scans with `lexer.WithRawComments()` to retain physical positions and
+the text hidden by compiler directives. Includes stay in place without
+a resolver. A position-dependent expression include stops formatting.
 
-**Status**: The lexer can preserve comments as COMMENT tokens, but the parser does not yet collect and attach them to AST nodes.
+The upstream profile [attaches each comment](../../pkg/printer/upstream_trivia.go)
+to its original pair of neighbouring tokens. A break goes after trailing
+comments and before the next standalone comment. A line comment always
+ends before the next token. Comments inside expressions, before a closing
+`end` and at the end of the file retain their delimiters and contents.
 
-**Impact**:
-- Comments are tokenized correctly when `preserveComments` is enabled
-- But they are not automatically attached to the appropriate AST nodes
-- Parser integration is needed for full comment preservation (future work)
-
-**What Works**:
-- ✅ Lexer can return COMMENT tokens
-- ✅ Comment data structures are defined (Comment, CommentGroup, CommentMap)
-- ✅ CommentMap field added to Program struct
-- ✅ All comment styles (line, block, C-style) are recognized
-
-**What Doesn't Work Yet**:
-- ❌ Parser doesn't collect COMMENT tokens
-- ❌ Comments are not attached to AST nodes during parsing
-- ❌ Formatter cannot preserve comments (would need parser support)
-
-### Future Work Needed
-
-To complete comment preservation (tasks for later):
-
-1. **Parser Integration** (Phase 25.2.6):
-   - Modify parser to collect COMMENT tokens
-   - Implement logic to attach comments to appropriate nodes
-   - Handle leading comments (before a node)
-   - Handle trailing comments (after a node on same line)
-   - Handle orphan comments (not attached to any node)
-
-2. **Printer/Formatter Integration** (Phase 25.2.6):
-   - Update `pkg/printer` to read comments from CommentMap
-   - Output leading comments before nodes
-   - Output trailing comments after nodes
-   - Maintain comment formatting and indentation
-   - Handle blank lines between comment groups
-
-3. **Edge Cases**:
-   - Comments between tokens in expressions
-   - Comments in complex nested structures
-   - Preprocessor directives vs comments
-   - Multi-line comment indentation
+A directive gap keeps the original text, including nested inactive branches.
+For an inline conditional the formatter can insert spaces between the outer
+switches and the disabled body, as in `{$ifdef A} b; {$endif}`. See the
+[AST audit](../decisions/formatter-ast-audit.md) for the token checks that
+protect the result.
 
 ## Design Rationale
 
@@ -174,6 +148,7 @@ Run tests with:
 ```bash
 go test ./internal/lexer -run TestComment
 go test ./pkg/ast -run TestComment
+go test ./pkg/printer ./cmd/dwscript/cmd -run 'TestUpstream(Comments|Refusals)'
 ```
 
 ## Examples
@@ -213,11 +188,11 @@ begin
 end;
 ```
 
-All four comments are preserved with their original style and position.
+The three comments keep their original delimiters and neighbouring tokens.
 
 ## See Also
 
 - [Progress log](../history/progress-log-2026-07.md) and `docs/history/` - implementation history
-- [formatter-style-guide.md](../decisions/formatter-style-guide.md) - Formatting rules (formatter is parked)
+- [formatter-style-guide.md](../decisions/formatter-style-guide.md) - Formatting profiles
 - [Token types](../../pkg/token/token.go) - COMMENT token definition
 - [AST comment structures](../../pkg/ast/comment.go) - Comment data types

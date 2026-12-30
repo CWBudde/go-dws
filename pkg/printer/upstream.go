@@ -15,26 +15,34 @@ import (
 type sourceLayout struct {
 	parts   []sourcePart
 	offsets map[int]int
-	tail    string
 	newline string
 	indent  string
+	trivia  map[int]sourceGap
 }
 
 type sourcePart struct {
 	token.Token
-	text       string
-	gap        string
-	mate       int  // matching delimiter, or -1
-	parameters bool // opening parenthesis of a routine header
+	text        string
+	gap         string
+	mate        int  // matching delimiter, or -1
+	parameters  bool // opening parenthesis of a routine header
+	lines       int  // required line breaks before the token
+	depthChange int  // indentation change at this boundary
 }
 
-func formatUpstream(source string, program *ast.Program, active []token.Token, opts Options) (string, error) {
+func formatUpstream(source string, program *ast.Program, raw, active []token.Token, opts Options) (string, error) {
 	text := strings.TrimPrefix(source, "\uFEFF")
 	s, err := newSourceLayout(text, active, opts)
 	if err != nil {
 		return "", err
 	}
+	if len(raw) != len(active) {
+		if err := s.attachTrivia(text, raw); err != nil {
+			return "", err
+		}
+	}
 	s.markSyntax(program)
+	s.blocks()
 	result := s.render()
 	if text != source {
 		result = "\uFEFF" + result
@@ -82,7 +90,6 @@ func newSourceLayout(text string, active []token.Token, opts Options) (*sourceLa
 	if len(stack) > 0 {
 		return nil, fmt.Errorf("unmatched delimiter at %s", active[stack[0]].Pos)
 	}
-	s.tail = text[end:]
 	return s, nil
 }
 
@@ -154,18 +161,15 @@ func (s *sourceLayout) markSyntax(program *ast.Program) {
 	})
 }
 
-func (s *sourceLayout) render() string {
-	var out strings.Builder
+func (s *sourceLayout) blocks() {
 	for i, p := range s.parts {
-		if strings.TrimSpace(p.gap) != "" || strings.Contains(p.gap, "\n") {
-			out.WriteString(p.gap)
-		} else if i > 0 && s.needsSpace(i) {
-			out.WriteByte(' ')
+		if p.Type == token.BEGIN && p.mate > i {
+			s.parts[i+1].lines = 1
+			s.parts[i+1].depthChange++
+			s.parts[p.mate].lines = 1
+			s.parts[p.mate].depthChange--
 		}
-		out.WriteString(p.text)
 	}
-	out.WriteString(s.tail)
-	return out.String()
 }
 
 func (s *sourceLayout) needsSpace(i int) bool {
