@@ -3,6 +3,8 @@ package filtertest
 import (
 	"strings"
 	"testing"
+
+	"github.com/cwbudde/go-dws/internal/filter"
 )
 
 func TestJSFilterOutput(t *testing.T) {
@@ -15,6 +17,68 @@ func TestJSFilterOutput(t *testing.T) {
 	}
 }
 
+var linkedPage = driver{
+	name: "link",
+	source: `<script>function Print(s){document.write(s,'|')}
+		function Use(callback){callback()}
+		<%pas2js
+		  procedure NeverCalled;begin Print('unreachable-body');end;
+		  procedure AlsoDead;begin NeverCalled;end;
+		  procedure InlineOnly;begin Print('from-asm');end;
+		  procedure CalledBack;begin Print('from-callback');end;
+		  procedure Use(callback: procedure);external;
+		  function Initialize:Integer;begin Print('initialize'); Result:=41;end;
+		  var n:=Initialize();
+		  Print(15.625+7.125);
+		  Print((173+18)*3);
+		  Print(IntToStr(9223372036854775807+1));
+		  asm @InlineOnly(); end;
+		%></script><script>Print('between');
+		<%pas2js
+		  Use(@CalledBack);
+		  n+=1;
+		  Print(n);
+		  Print('</ScRiPt>'.Length);
+		%></script>`,
+	want: "initialize|22.75|573|-9223372036854775808|from-asm|between|from-callback|42|9|",
+}
+
+func TestFilterOptimizations(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		opts filter.Options
+	}{
+		{"ordinary", filter.Options{}},
+		{"fold", filter.Options{Optimize: true}},
+		{"link", filter.Options{SmartLink: true}},
+		{"both", filter.Options{Optimize: true, SmartLink: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code, err := renderWith(linkedPage, tc.opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(code, "unreachable-body") == tc.opts.SmartLink || strings.Contains(code, "AlsoDead") == tc.opts.SmartLink {
+				t.Error("dead routines did not follow smart linking")
+			}
+			if strings.Contains(code, "22.75") != tc.opts.Optimize {
+				t.Error("constant expression did not follow optimization")
+			}
+			if strings.Contains(code, "573n") != tc.opts.Optimize {
+				t.Error("nested integer arithmetic did not follow optimization")
+			}
+			for _, mark := range []string{"from-asm", "from-callback", "initialize", "between"} {
+				if !strings.Contains(code, mark) {
+					t.Errorf("dropped %q", mark)
+				}
+			}
+			if strings.Count(code, "</script>") != 2 || strings.Contains(code, "</ScRiPt>") {
+				t.Error("script terminator escaped the generated string")
+			}
+		})
+	}
+}
+
 func TestDynamicCallChecksArguments(t *testing.T) {
 	r, err := compile(driver{name: "call", source: `<%pas2js var obj: Variant; obj.run(unknownArgument); %>`})
 	if err != nil {
@@ -22,6 +86,14 @@ func TestDynamicCallChecksArguments(t *testing.T) {
 	}
 	if !r.HasFatalDiagnostics() || !strings.Contains(strings.Join(r.DiagnosticStrings(), "\n"), "unknownArgument") {
 		t.Fatalf("unchecked dynamic arguments: %v", r.DiagnosticStrings())
+	}
+}
+
+func TestBrokenInlineScriptStopsLinking(t *testing.T) {
+	d := driver{name: "broken", source: `<script><%pas2js asm let x = ; end; %></script>`}
+	got, err := renderWith(d, filter.Options{SmartLink: true})
+	if err == nil || !strings.Contains(err.Error(), "generated JavaScript") || got != "" {
+		t.Fatalf("got %d bytes and %v", len(got), err)
 	}
 }
 

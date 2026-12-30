@@ -14,13 +14,22 @@ import (
 )
 
 func compile(d driver) (*frontend.Result, error) {
-	return filter.Compile(d.source, filter.Options{Frontend: frontend.Options{
+	return compileWith(d, filter.Options{})
+}
+
+func compileWith(d driver, opts filter.Options) (*frontend.Result, error) {
+	opts.Frontend = frontend.Options{
 		Filename: d.name, IncludeDir: root + "SimpleScripts", UnitSearchPaths: []string{root + "JSFilterScripts"},
-	}})
+	}
+	return filter.Compile(d.source, opts)
 }
 
 func render(d driver) (string, error) {
-	r, err := compile(d)
+	return renderWith(d, filter.Options{})
+}
+
+func renderWith(d driver, opts filter.Options) (string, error) {
+	r, err := compileWith(d, opts)
 	if err != nil {
 		return "", err
 	}

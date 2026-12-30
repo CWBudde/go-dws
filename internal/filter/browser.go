@@ -48,7 +48,9 @@ func (f *files) template(d *Document) (Source, error) {
 	for strings.Contains(d.text, js.ResumeName(f.nextID)) {
 		f.nextID++
 	}
-	parts, err := js.EmitBrowser(m, len(ends), f.nextID)
+	parts, err := js.EmitBrowser(m, len(ends), f.nextID, js.BrowserOptions{
+		Optimize: f.opts.Optimize, SmartLink: f.opts.SmartLink,
+	})
 	f.nextID++
 	if err != nil {
 		return Source{}, fmt.Errorf("pas2js: %w", err)

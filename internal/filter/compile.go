@@ -12,6 +12,10 @@ type Options struct {
 	Frontend frontend.Options
 	// MaxDepth bounds nested includes. Zero uses the lexer limit.
 	MaxDepth int
+	// Optimize simplifies generated JavaScript expressions.
+	Optimize bool
+	// SmartLink removes unreachable code from the browser program.
+	SmartLink bool
 }
 
 // Compile translates a template into one checked program. Diagnostics

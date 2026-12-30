@@ -7,17 +7,24 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cwbudde/go-dws/internal/filter"
 )
 
 // Exercise the actual template compiler and page, including any ordinary
 // JavaScript between blocks. A failed stage never supplies an empty result.
 func checkScripts(t *testing.T, drivers []driver) {
 	t.Helper()
+	checkScriptsWith(t, drivers, filter.Options{})
+}
+
+func checkScriptsWith(t *testing.T, drivers []driver, opts filter.Options) {
+	t.Helper()
 	var pages []string
 	var prefixes []string
 	var ready []driver
 	for _, d := range drivers {
-		r, err := compile(d)
+		r, err := compileWith(d, opts)
 		if err != nil {
 			t.Run(d.name, func(t *testing.T) { t.Fatal(d.compare("compile", "", err)) })
 			continue
@@ -64,6 +71,20 @@ func checkScripts(t *testing.T, drivers []driver) {
 
 func TestJSFilterScripts(t *testing.T) {
 	checkScripts(t, inventory(t, "JSFilterScripts", jsNames))
+}
+
+func TestBrowserOptimizations(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		opts filter.Options
+	}{
+		{"ordinary", filter.Options{}},
+		{"optimize", filter.Options{Optimize: true}},
+		{"smart link", filter.Options{SmartLink: true}},
+		{"combined", filter.Options{Optimize: true, SmartLink: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) { checkScriptsWith(t, []driver{linkedPage}, tc.opts) })
+	}
 }
 
 func TestBrowserPromiseOrder(t *testing.T) {

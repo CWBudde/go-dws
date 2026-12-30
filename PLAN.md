@@ -89,7 +89,7 @@ Keep those checks and measure the `.dws` drivers separately.
 
 ### Release mode and integration
 
-- [ ] 12.12 **Optimize and smart-link filtered code.** Preserve initializers, callbacks,
+- [x] 12.12 **Optimize and smart-link filtered code.** Preserve initializers, callbacks,
   JS references and side effects across blocks. Prove a dead routine disappears and
   a routine used only from embedded JavaScript still runs.
 - [ ] 12.13 **Verify obfuscation and release output.** Rename internal symbols while

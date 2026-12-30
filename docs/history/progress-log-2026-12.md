@@ -4545,3 +4545,9 @@ enum sharing a set name receives only one level of indentation.
 - Added checked browser procedure bodies and async routines, including suspension and re-entry at `await`. Pending promises release their synchronous recursion frames. The page owns program globals and escaped callbacks, with typed conversions in both directions.
 - Chromium matched all 57 ordinary JS drivers, including the seven callback, local parameter, closure and async cases. All 10 HTML results and five diagnostics also passed with no skips.
 - Additional tests exercise separate counter lifetimes, retained callbacks, global state, callback identity, rejected promises and 1,030 pending calls. The scheduling test takes the upstream snapshot first and reads the settled result via a completion promise, with no sleep.
+
+### 12.12 Optimization and smart linking
+
+- Folded constant integer and floating-point addition, subtraction and multiplication in browser emission. Loads, checked operations and calls retain their evaluation order. Repeated emission leaves the verified SSA unchanged.
+- Smart-linked one program per template via the pinned Go esbuild API, with the page bindings and cross-tag continuation outside the transformed body. Tested all four flag combinations. Dead routines disappear while an inline-only reference, a callback and a side-effecting initializer still run.
+- All 57 positive drivers passed with both settings enabled in a separate Chromium run. Malformed embedded JS stops linking. The JS and Wasm package tests passed.

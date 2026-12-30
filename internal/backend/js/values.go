@@ -129,6 +129,11 @@ func (e *emitter) bindConstants(body structure.Seq) {
 	for _, stmt := range body {
 		switch s := stmt.(type) {
 		case *structure.Exec:
+			if e.browser != nil && e.browser.constants != nil {
+				// Replace only this emission's structured instruction.
+				// The verified SSA can be emitted again with other flags.
+				s.Instr = e.browser.fold(s.Instr)
+			}
 			in := s.Instr
 			switch in.Op {
 			case ir.OpConst:

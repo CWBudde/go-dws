@@ -13,6 +13,7 @@ import (
 
 type browserHost struct {
 	*browser.Program
+	constants map[*ir.Value]any
 	resume    string
 	links     map[string]string
 	accessors []string
@@ -35,11 +36,14 @@ func (h *browserHost) prefix() string {
 // locals, unit initialization and finalization in a single activation while
 // the page runs its own JavaScript between calls. Single sections need no
 // global binding. Script failures propagate to the browser.
-func EmitBrowser(m *browser.Program, sections int, id uint) ([]string, error) {
+func EmitBrowser(m *browser.Program, sections int, id uint, opts BrowserOptions) ([]string, error) {
 	if sections < 1 {
 		return nil, errors.New("browser program has no sections")
 	}
 	h := &browserHost{Program: m, links: make(map[string]string)}
+	if opts.Optimize {
+		h.constants = make(map[*ir.Value]any)
+	}
 	if sections > 1 {
 		h.resume = ResumeName(id)
 	}
@@ -47,8 +51,12 @@ func EmitBrowser(m *browser.Program, sections int, id uint) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	body, err := opts.transform(string(code))
+	if err != nil {
+		return nil, err
+	}
 	out := make([]string, sections)
-	out[0] = string(code)
+	out[0] = h.prefix() + "(($page) => {\n" + body + "\n})([" + strings.Join(h.accessors, ", ") + "]);\n"
 	if h.resume != "" {
 		for i := range out {
 			out[i] += ";" + h.resume + ".next();"

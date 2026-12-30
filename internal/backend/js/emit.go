@@ -69,9 +69,7 @@ func (e *emitter) line(s string) {
 }
 
 func (e *emitter) script(tree *structure.Module) error {
-	if e.browser != nil {
-		e.line(e.browser.prefix() + "(($page) => {")
-	} else {
+	if e.browser == nil {
 		e.line("(() => {")
 	}
 	e.depth++
@@ -102,20 +100,17 @@ func (e *emitter) script(tree *structure.Module) error {
 		}
 	}
 	if e.browser != nil {
+		// EmitBrowser supplies the host wrapper after linking the body.
 		e.line("return $program();")
-	} else {
-		e.line("try {")
-		e.line("  $program();")
-		e.line("} catch (e) {")
-		e.failure()
-		e.line("}")
+		return nil
 	}
+	e.line("try {")
+	e.line("  $program();")
+	e.line("} catch (e) {")
+	e.failure()
+	e.line("}")
 	e.depth--
-	if e.browser != nil {
-		e.line("})([" + strings.Join(e.browser.accessors, ", ") + "]);")
-	} else {
-		e.line("})();")
-	}
+	e.line("})();")
 	return nil
 }
 
