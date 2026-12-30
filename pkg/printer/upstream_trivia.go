@@ -21,6 +21,17 @@ type sourceComment struct {
 	before int
 }
 
+// Unlike plain whitespace, breaks around comments survive a request to
+// join tokens. A single statement following such a break needs indentation.
+func (g sourceGap) breaksLine() bool {
+	for _, c := range g.comments {
+		if c.before > 0 {
+			return true
+		}
+	}
+	return g.after > 0
+}
+
 // Match by physical range, not by spelling (which may repeat). Refuse a
 // synthesized or overlapping token rather than guessing which text it owns.
 func (s *sourceLayout) attachTrivia(text string, raw []token.Token) error {
@@ -138,6 +149,17 @@ func (s *sourceLayout) writeTrivia(out *strings.Builder, g sourceGap, i, lines, 
 	s.separate(out, lines, depth, !eof, afterLineComment)
 }
 
+func firstLineEnding(text, fallback string) string {
+	i := strings.IndexByte(text, '\n')
+	if i < 0 {
+		return fallback
+	}
+	if i > 0 && text[i-1] == '\r' {
+		return "\r\n"
+	}
+	return "\n"
+}
+
 // The raw lexer includes a carriage return in a // token. Complete its line
 // with LF exactly once, including in files that mix LF and CRLF.
 func (s *sourceLayout) separate(out *strings.Builder, lines, depth int, space, afterLineComment bool) {
@@ -153,6 +175,13 @@ func (s *sourceLayout) separate(out *strings.Builder, lines, depth int, space, a
 	if afterLineComment {
 		out.WriteByte('\n')
 		lines--
+	}
+	if !s.newlineSet {
+		// Joining lines can discard the first input break. If a comment,
+		// literal or directive has already supplied a different one, use
+		// what the next pass will see. Scan the prefix only once.
+		s.newline = firstLineEnding(out.String(), s.newline)
+		s.newlineSet = true
 	}
 	for range lines {
 		out.WriteString(s.newline)

@@ -15,11 +15,12 @@ import (
 type sourceLayout struct {
 	offsets    map[int]int
 	trivia     map[int]sourceGap
-	conditions map[int]*ast.IfExpression
+	breakable  map[int]ast.Expression // resolve at the actual column during rendering
 	newline    string
 	indent     string
 	parts      []sourcePart
 	finalLines int
+	newlineSet bool
 }
 
 type sourcePart struct {
@@ -32,6 +33,7 @@ type sourcePart struct {
 	padding     int  // extra spaces to align a leading binary operator
 	parameters  bool // opening parenthesis of a routine header
 	array       bool // opening bracket of an array constant
+	convention  bool // contextual calling convention in a routine header
 	typeName    bool // already indented, including implicit set enumerations
 	unarySign   bool // + or - introducing an operand, including range endpoints
 }
@@ -61,13 +63,10 @@ func newSourceLayout(text string, active []token.Token, opts Options) (*sourceLa
 	s := &sourceLayout{
 		parts:      make([]sourcePart, len(active)),
 		offsets:    make(map[int]int, len(active)),
-		conditions: make(map[int]*ast.IfExpression),
-		newline:    "\n",
+		breakable:  make(map[int]ast.Expression),
+		newline:    firstLineEnding(text, "\n"),
 		indent:     opts.indentation(1),
 		finalLines: 1,
-	}
-	if i := strings.IndexByte(text, '\n'); i > 0 && text[i-1] == '\r' {
-		s.newline = "\r\n"
 	}
 	end := 0
 	var stack []int
@@ -152,10 +151,7 @@ func (s *sourceLayout) markSyntax(program *ast.Program) {
 				s.parts[i].text = s.parts[i].Literal
 			}
 		case *ast.FunctionDecl:
-			s.markParameters(n.Name)
-			if len(n.ClassTypeParams) > 0 && n.ClassName != nil {
-				s.markAngles(s.index(n.ClassName.Pos()) + 1)
-			}
+			s.markRoutine(n)
 		case *ast.InterfaceMethodDecl:
 			s.markParameters(n.Name)
 		case *ast.ClassDecl:
@@ -176,7 +172,7 @@ func (s *sourceLayout) markSyntax(program *ast.Program) {
 
 // BEGIN also occurs in routines with locals whose synthetic BlockStatement
 // starts on a separator. Pair the remaining statement blocks after marking
-// the ends belonging to structured types.
+// the ends belonging to structured types and statement-list lambdas.
 func (s *sourceLayout) pairBlocks() {
 	var stack []int
 	for i := range s.parts {

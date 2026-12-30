@@ -50,6 +50,7 @@ Without paths, fmt reads standard input. In that case -w writes to stdout.
 With -l, changed files are listed by name (<stdin> for standard input)
 and a successful run exits zero. With -d, differences produce a unified
 diff and exit status 1. Both modes are silent for unchanged input.
+Listing takes precedence when -l and -d are used together.
 With -r, fmt visits all .dws files, continues after errors and exits
 nonzero if any file failed.`,
 	Example: `  # Format a single file to stdout

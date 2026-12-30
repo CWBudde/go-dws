@@ -25,6 +25,15 @@ func TestUpstreamLayout(t *testing.T) {
 	checkUpstream(t, formatCase{"spaces", "BeGiN MyVar:=true;END;", "begin\n  MyVar := True;\nend;\n"}, spaces)
 }
 
+func TestUpstreamLambdaWidth(t *testing.T) {
+	// The assignment and trailing END are on the same line as the call.
+	arg := "'" + strings.Repeat("x", 58) + "'"
+	checkUpstreamCases(t, []formatCase{
+		{"at", "f:=lambda F(" + arg + ") end;", "f := lambda F(" + arg + ") end;\n"},
+		{"above", "ff:=lambda F(" + arg + ") end;", "ff := lambda\n\tF(" + arg + ")\nend;\n"},
+	})
+}
+
 func TestUpstreamWidth(t *testing.T) {
 	// F('...'); costs six columns without its string contents.
 	for _, tt := range []struct {
@@ -78,4 +87,38 @@ func TestUpstreamOtherFormats(t *testing.T) {
 	if got := printer.New(printer.UpstreamOptions()).Print(tree); got != "var i := 1;\nPrintLn(i)\n" {
 		t.Errorf("AST source layout: %q", got)
 	}
+}
+
+func TestUpstreamConditionalWidth(t *testing.T) {
+	// The semicolon is column 80 or 81. A flat trailing call and its
+	// enclosing condition must make the same decision on the first pass.
+	arg := strings.Repeat("a", 55)
+	checkUpstreamCases(t, []formatCase{
+		{"at", "x:=if b then c else F(" + arg[1:] + ");", "x := if b then c else F(" + arg[1:] + ");\n"},
+		{"over", "x:=if b then c else F(" + arg + ");", "x := if b then\n\t\tc\n\telse F(" + arg + ");\n"},
+		{"no semicolon", "x:=if b then c else F(" + arg + ")", "x := if b then c else F(" + arg + ")\n"},
+		{"separate semicolon", "x:=if b then c else F(x)\n;", "x := if b then c else F(x)\n;\n"},
+		{"comment before terminator", "x:=if b then c else F(x) // keep\n;", "x := if b then c else F(x) // keep\n;\n"},
+	})
+}
+
+func TestUpstreamLongRows(t *testing.T) {
+	a, b := strings.Repeat("A", 36), strings.Repeat("B", 36)
+	checkUpstreamCases(t, []formatCase{
+		{"imports", "uses " + a + "," + b + ",C;", "uses\n\t" + a + ", " + b + ",\n\tC;\n"},
+		{"explicit rows", "uses " + a + ",\n" + b + ",C;", "uses\n\t" + a + ",\n\t" + b + ", C;\n"},
+		{"binary chain", "x:=" + a + " or " + b + " or C;", "x := " + a + " or " + b + " or C;\n"},
+	})
+}
+
+func TestUpstreamMixedEndings(t *testing.T) {
+	checkUpstreamCases(t, []formatCase{
+		{"joined LF before comment", "if b then\nbegin // test\r\nq;end;", "if b then begin // test\r\n\tq;\r\nend;\r\n"},
+		{"joined CRLF before comment", "if b then\r\nbegin // test\nq;end;", "if b then begin // test\n\tq;\nend;\n"},
+		{"leading whitespace", "\nabc:=1; //z\r\nq;", "abc := 1; //z\r\nq;\r\n"},
+		{"preserved literal", "\ns:=\"a\r\nb\";t:=1;", "s := \"a\r\nb\";\r\nt := 1;\r\n"},
+		{"multiline comment", "if b then\nbegin (*a\r\nb*)q;end;", "if b then begin (*a\r\nb*)\r\n\tq;\r\nend;\r\n"},
+		{"directives", "if b then\nbegin {$IFDEF A}\r\nx;{$ENDIF}q;end;", "if b then begin {$IFDEF A}\r\nx;{$ENDIF}q;\r\nend;\r\n"},
+		{"generated first break", "begin\nx; //x\r\ny;end;", "begin\n\tx; //x\r\n\ty;\nend;\n"},
+	})
 }

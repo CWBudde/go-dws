@@ -9,14 +9,7 @@ func (s *sourceLayout) statement(node ast.Node) {
 	switch n := node.(type) {
 	case *ast.IfStatement:
 		s.body(token.THEN, n.Consequence)
-		if at := s.beforeBody(token.ELSE, n.Alternative); at >= 0 {
-			if s.kind(at-1) == token.END {
-				s.join(at)
-			} else {
-				s.breakBefore(at, 1)
-			}
-			s.join(at + 1)
-		}
+		s.body(token.ELSE, n.Alternative)
 	case *ast.ForStatement:
 		s.body(token.DO, n.Body)
 	case *ast.ForInStatement:
@@ -99,6 +92,17 @@ func (s *sourceLayout) body(keyword token.TokenType, body ast.Statement) {
 		return
 	}
 	first := at + 1
+	if keyword == token.ELSE {
+		if s.kind(at-1) == token.END {
+			s.join(at)
+		} else {
+			s.breakBefore(at, 1)
+		}
+		if !s.trivia[first].breaksLine() {
+			s.join(first)
+			return
+		}
+	}
 	if s.kind(first) == token.BEGIN || s.kind(first) == token.SEMICOLON {
 		s.join(first)
 		return

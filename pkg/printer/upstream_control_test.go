@@ -70,3 +70,36 @@ func TestUpstreamBranchOwnership(t *testing.T) {
 		}
 	}
 }
+
+func TestUpstreamCommentedAlternative(t *testing.T) {
+	checkUpstreamCases(t, []formatCase{
+		{"trailing", "if a then b else // because\nx:=4;", "if a then\n\tb\nelse // because\n\tx := 4;\n"},
+		{"standalone", "if a then b else\n // alt\nx:=4;", "if a then\n\tb\nelse\n\t// alt\n\tx := 4;\n"},
+		{"block comment", "if a then b else (* alt *)\nc;", "if a then\n\tb\nelse (* alt *)\n\tc;\n"},
+		{"nested", "begin if a then b else // why\nif c then d else e;z;end;", "begin\n\tif a then\n\t\tb\n\telse // why\n\t\tif c then\n\t\t\td\n\t\telse e;\n\tz;\nend;\n"},
+		{"inline", "if a then b else {why} c;", "if a then\n\tb\nelse {why} c;\n"},
+		{"explicit block", "if a then b else // alt\nbegin x;end;", "if a then\n\tb\nelse // alt\nbegin\n\tx;\nend;\n"},
+	})
+}
+
+// The parser accepts both a statement list ended by the lambda and a
+// single BEGIN block. In LambdaPass/simple_proc.pas, both ENDs appear.
+func TestUpstreamLambdaScopes(t *testing.T) {
+	checkUpstreamCases(t, []formatCase{
+		{"bare", "begin f:=lambda x end; x;end;", "begin\n\tf := lambda x end;\n\tx;\nend;\n"},
+		{"nested block", "begin f:=lambda (a) begin foo(a);Bar() end end; x;end;",
+			"begin\n\tf := lambda (a)\n\t\tbegin\n\t\t\tfoo(a);\n\t\t\tBar()\n\t\tend\n\tend;\n\tx;\nend;\n"},
+		{"one begin", "begin f:=lambda begin x;y;end;z;end;", "begin\n\tf := lambda begin\n\t\tx;\n\t\ty;\n\tend;\n\tz;\nend;\n"},
+		{"arrow", "begin p:=lambda (a) => a+1;done;end;", "begin\n\tp := lambda (a) => a + 1;\n\tdone;\nend;\n"},
+		{"statement list in call", "F(lambda x;y;z end);", "F(\n\tlambda\n\t\tx;\n\t\ty;\n\t\tz\n\tend\n);\n"},
+		{"block in call", "F(lambda begin x;y;z end);", "F(\n\tlambda begin\n\t\tx;\n\t\ty;\n\t\tz\n\tend\n);\n"},
+		{"typed parameters", "F(lambda (i:integer; v:string) foo;bar end);", "F(\n\tlambda (i : integer; v : string)\n\t\tfoo;\n\t\tbar\n\tend\n);\n"},
+		{"anonymous function", "F(function(i:integer):integer begin foo;Result:=i end);", "F(\n\tfunction (i : integer) : integer begin\n\t\tfoo;\n\t\tResult := i\n\tend\n);\n"},
+		{"branch", "F(lambda if b then c else d end);", "F(\n\tlambda\n\t\tif b then\n\t\t\tc\n\t\telse d\n\tend\n);\n"},
+		{"typed branch", "f:=lambda (i:integer) if b then v:=1 end;", "f := lambda (i : integer)\n\tif b then\n\t\tv := 1\nend;\n"},
+		{"loop", "f:=lambda while x do y end;", "f := lambda\n\twhile x do\n\t\ty\nend;\n"},
+		{"cleanup", "F(lambda try a finally z end end);", "F(\n\tlambda\n\t\ttry\n\t\t\ta\n\t\tfinally\n\t\t\tz\n\t\tend\n\tend\n);\n"},
+		{"conditional value", "f:=if x then lambda c end else lambda if b then c else d end;",
+			"f := if x then\n\t\tlambda c end\n\telse lambda\n\t\tif b then\n\t\t\tc\n\t\telse d\n\tend;\n"},
+	})
+}

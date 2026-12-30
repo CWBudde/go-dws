@@ -19,8 +19,10 @@ func (s *sourceLayout) markExpression(node ast.Node) {
 		}
 	case *ast.IfExpression:
 		if i := s.index(n.Pos()); s.kind(i) == token.IF {
-			s.conditions[i] = n
+			s.breakable[i] = n
 		}
+	case *ast.LambdaExpression:
+		s.markLambda(n)
 	case *ast.TypeAnnotation:
 		s.typeArguments(n.TypeArgs)
 	case *ast.Identifier:
@@ -30,6 +32,48 @@ func (s *sourceLayout) markExpression(node ast.Node) {
 	case *ast.GenericTypeRef:
 		s.typeArguments(n.TypeArgs)
 	}
+}
+
+// A statement-list lambda owns an END even without BEGIN. When its only
+// statement is a BEGIN block, the parser anchors the lambda's End at the
+// block's END but also consumes the following END if present. Reserve just
+// the lambda terminator before pairBlocks matches ordinary BEGIN blocks.
+func (s *sourceLayout) markLambda(n *ast.LambdaExpression) {
+	open := s.index(n.Pos())
+	if open < 0 {
+		return
+	}
+	if s.kind(open+1) == token.LPAREN {
+		s.parts[open+1].parameters = true
+	}
+	if n.IsShorthand || s.kind(open) != token.LAMBDA || n.Body == nil {
+		return
+	}
+	last := s.last(n.End())
+	if s.kind(s.index(n.Body.Pos())) == token.BEGIN {
+		last++
+	}
+	if last > open && s.kind(last) == token.END {
+		s.pair(open, last)
+		s.breakable[open] = n
+	}
+}
+
+// Wait for the body's statement breaks and the actual starting column
+// before deciding whether a short lambda fits on one line. Keep parameter
+// groups and the return type together in the header.
+func (s *sourceLayout) lambdaBody(open, col int, n *ast.LambdaExpression) {
+	end := s.parts[open].mate
+	if s.fitsExpression(open+1, end+1, col) {
+		return
+	}
+	header := open
+	if n.ReturnType != nil {
+		header = s.last(n.ReturnType.End())
+	} else if s.kind(open+1) == token.LPAREN {
+		header = s.parts[open+1].mate
+	}
+	s.clauses(header, end)
 }
 
 func (s *sourceLayout) typeArguments(args []ast.TypeExpression) {
@@ -88,7 +132,9 @@ func (s *sourceLayout) initializer(node ast.Node) {
 	operator := s.firstBrokenOperator(value)
 	if s.parts[first].lines > 0 || strings.Contains(s.parts[first].gap, "\n") {
 		s.indentRange(first, end)
-		if operator > first {
+		// A directive gap already owns the whitespace up to this operand.
+		// Padding it again would accumulate spaces on each pass.
+		if operator > first && s.trivia[first].fixed == "" {
 			s.parts[first].padding = columns(s.parts[operator].text) + 1
 		}
 	} else if operator > first {
@@ -115,13 +161,13 @@ func (s *sourceLayout) firstBrokenOperator(value ast.Expression) int {
 // emitted. An ELSE IF chain shares one continuation indent.
 func (s *sourceLayout) conditional(i, col int, n *ast.IfExpression) {
 	end := s.last(n.End()) + 1
-	if s.fits(i+1, end, col) {
+	if s.fitsExpression(i+1, end, col) {
 		return
 	}
 	if s.parts[i].lines == 0 {
 		s.indentRange(i+1, end)
 	}
-	for n != nil {
+	for {
 		then := s.last(n.Condition.End()) + 1
 		if s.kind(then) != token.THEN {
 			return
@@ -134,31 +180,11 @@ func (s *sourceLayout) conditional(i, col int, n *ast.IfExpression) {
 		}
 		s.breakBefore(after, 1)
 		s.join(after + 1)
-		n = s.conditions[after+1]
-		delete(s.conditions, after+1)
-	}
-}
-
-// Preserve explicit rows. Otherwise pack complete array elements, reserving
-// a comma and keeping the last occupied column below the wrapping threshold
-// (UAutoFormatTests.BreakupArrayConst). Never split a literal.
-func (s *sourceLayout) arrayRows(first, closing, depth int) {
-	for i := first; i < closing; i++ {
-		if s.parts[i].lines > 0 || strings.Contains(s.parts[i].gap, "\n") {
+		next, ok := s.breakable[after+1].(*ast.IfExpression)
+		if !ok {
 			return
 		}
-	}
-	indent := depth * columns(s.indent)
-	row := first
-	for item := first; item < closing; {
-		next := s.next(item, closing, token.COMMA)
-		if next < 0 {
-			next = closing
-		}
-		if item > row && !s.fits(row+1, next, indent+columns(s.parts[row].text)+2) {
-			s.breakBefore(item, 1)
-			row = item
-		}
-		item = next + 1
+		delete(s.breakable, after+1)
+		n = next
 	}
 }

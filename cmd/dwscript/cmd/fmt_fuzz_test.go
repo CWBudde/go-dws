@@ -56,6 +56,8 @@ func FuzzFormatRoundTrip(f *testing.F) {
 	f.Add("''a{comment}", byte(39), byte(255))
 	f.Add("π🙂\r\n", byte(54), byte(3))
 	f.Add("a\tb", byte(70), byte(41))
+	f.Add(strings.Repeat("x", 58), byte(80), byte(1))
+	f.Add("directive", byte(96), byte(2))
 	f.Add(strings.Repeat("x", maxTextBytes), byte(255), byte(15))
 	f.Add("'quoted'", byte(128), byte(0))
 
@@ -82,13 +84,16 @@ func FuzzFormatRoundTrip(f *testing.F) {
 		// Exercise additional source-only layouts that can lose optional
 		// punctuation when generated from a bare AST. Bound both the depth
 		// and indentation independently of the payload.
-		extra := []string{
+		layouts := [...]string{
 			"try try if True then begin PrintLn(%s) end else Foo except on E:Exception do Bar end finally Done end;",
 			"data := [0,1,2,3,F(%s),4,5,6];",
 			"var s := if b then %s else if c then 'yes' else 'no';",
 			"case a of -1..+1:Foo(%s);else Bar() end;",
 			"F(TMap<Integer,String>.Name, G(%s,2));",
-		}[int(variant>>4)%5]
+			"F(lambda if b then G(%s) else d end);",
+			"x:=\r\n{$ifdef TEST}x +{$endif}\r\n%s\r\n+ z;",
+		}
+		extra := layouts[int(variant>>4)%len(layouts)]
 		opts := printer.UpstreamOptions()
 		if variant&128 != 0 {
 			opts.UseSpaces, opts.IndentWidth = true, 1+int(n%16)

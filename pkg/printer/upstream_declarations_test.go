@@ -33,3 +33,18 @@ func TestUpstreamDeclarations(t *testing.T) {
 			"unit A;\n\ninterface\n\nuses X;\n\nprocedure F;\n\nimplementation\n\nprocedure F;\nbegin\nend;\n\ninitialization\n\tF;\n\nfinalization\n\tF;\nend.\n"},
 	})
 }
+
+func TestUpstreamCallingConventions(t *testing.T) {
+	checkUpstreamCases(t, []formatCase{
+		{"method", "type T=class procedure P(x:Integer);stdcall;procedure Y(x:Integer);end;",
+			"type\n\tT = class\n\t\tprocedure P(x : Integer); stdcall;\n\t\tprocedure Y(x : Integer);\n\tend;\n\n"},
+		{"after modifier", "type T=class procedure P;virtual;StdCall;procedure Q;end;",
+			"type\n\tT = class\n\t\tprocedure P; virtual; StdCall;\n\t\tprocedure Q;\n\tend;\n\n"},
+		{"contextual name", "type T=class F:Integer;stdcall:Integer;procedure Q;end;",
+			"type\n\tT = class\n\t\tF : Integer;\n\t\tstdcall : Integer;\n\n\t\tprocedure Q;\n\tend;\n\n"},
+	})
+	for _, name := range []string{"register", "pascal", "cdecl", "safecall", "stdcall", "fastcall", "reference"} {
+		checkUpstreamCases(t, []formatCase{{name, "procedure P;" + name + ";begin end;",
+			"procedure P; " + name + ";\nbegin\nend;\n\n"}})
+	}
+}

@@ -5,6 +5,17 @@ import (
 	"github.com/cwbudde/go-dws/pkg/token"
 )
 
+func (s *sourceLayout) markRoutine(n *ast.FunctionDecl) {
+	s.markParameters(n.Name)
+	if len(n.ClassTypeParams) > 0 && n.ClassName != nil {
+		s.markAngles(s.index(n.ClassName.Pos()) + 1)
+	}
+	// The lexer also accepts names like "stdcall" as ordinary identifiers.
+	if i := s.index(n.CallingConventionPos); i >= 0 {
+		s.parts[i].convention = true
+	}
+}
+
 func (s *sourceLayout) markParameters(name *ast.Identifier) {
 	if name != nil {
 		open := s.last(name.End()) + 1
@@ -95,6 +106,11 @@ func (s *sourceLayout) uses(n *ast.UsesClause) {
 		return
 	}
 	if (s.kind(0) == token.UNIT && len(n.Units) > 1) || !s.fits(first+1, end, len("uses")) {
+		stop := end
+		if s.kind(stop-1) == token.SEMICOLON {
+			stop--
+		}
+		s.packRows(first+1, stop, 1)
 		s.breakBefore(first+1, 1)
 		s.indentRange(first+1, end)
 	}
@@ -150,7 +166,7 @@ func (s *sourceLayout) routine(n *ast.FunctionDecl) {
 // inside the parameter list still separates groups of parameters.
 func (s *sourceLayout) afterSignature(first, end int) int {
 	for semi := s.next(first, end, token.SEMICOLON); semi >= 0; semi = s.next(semi+1, end, token.SEMICOLON) {
-		if semi+1 >= end || !routineDirective(s.kind(semi+1)) {
+		if semi+1 >= end || !s.parts[semi+1].routineDirective() {
 			return semi + 1
 		}
 		s.join(semi + 1)
@@ -158,14 +174,14 @@ func (s *sourceLayout) afterSignature(first, end int) int {
 	return end
 }
 
-func routineDirective(kind token.TokenType) bool {
-	switch kind {
+func (p *sourcePart) routineDirective() bool {
+	switch p.Type {
 	case token.OVERRIDE, token.VIRTUAL, token.STATIC, token.ABSTRACT, token.REINTRODUCE, token.FINAL,
 		token.OVERLOAD, token.EXTERNAL, token.FORWARD, token.DEPRECATED, token.INLINE, token.EXPORT,
-		token.EMPTY, token.STDCALL, token.PASCAL, token.CDECL, token.REGISTER, token.SAFECALL, token.FASTCALL, token.DEFAULT:
+		token.EMPTY, token.DEFAULT:
 		return true
 	}
-	return false
+	return p.convention
 }
 
 // Split a class, interface or record by visibility and then by member

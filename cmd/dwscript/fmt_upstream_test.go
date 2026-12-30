@@ -21,6 +21,7 @@ func TestFmtUpstreamStdin(t *testing.T) {
 		{"tabs disabled", input, "begin\n   PrintLn(1)\nend;\n", []string{"--tabs=false"}, 0},
 		{"tabs win", input, want, []string{"--tabs", "--indent=4"}, 0},
 		{"changed list", input, "<stdin>\n", []string{"-l"}, 0},
+		{"list takes priority", input, "<stdin>\n", []string{"-d", "-l"}, 0},
 		{"unchanged list", want, "", []string{"-l"}, 0},
 		{"changed diff", input, diff, []string{"-d"}, 1},
 		{"unchanged diff", want, "", []string{"-d"}, 0},
@@ -100,5 +101,24 @@ func TestFmtUpstreamFlags(t *testing.T) {
 	help, stderr := runFmtCLI(t, "", 0, "--help")
 	if !strings.Contains(help, "--style upstream") || !strings.Contains(help, "--tabs=false") || stderr != "" {
 		t.Errorf("incomplete help %q, stderr %q", help, stderr)
+	}
+}
+
+func TestFmtUpstreamWriteThenDiff(t *testing.T) {
+	for _, tt := range []struct{ name, source string }{
+		{"trailing call", "x:=if b then c else F(" + strings.Repeat("a", 55) + ");"},
+		{"separate semicolon", "x:=if b then c else F(x)\n;"},
+		{"joined LF", "if b then\nbegin // test\r\nq;end;"},
+		{"joined CRLF", "if b then\r\nbegin // test\nq;end;"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := fmtInput(t, t.TempDir(), "sample.dws", tt.source)
+			for _, flag := range []string{"-w", "-d"} {
+				out, stderr := runFmtCLI(t, "", 0, "--style=upstream", flag, path)
+				if out != "" || stderr != "" {
+					t.Errorf("%s: stdout %q, stderr %q", flag, out, stderr)
+				}
+			}
+		})
 	}
 }

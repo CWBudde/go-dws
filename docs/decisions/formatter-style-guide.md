@@ -30,6 +30,8 @@ With no paths, the CLI reads standard input and writes to standard output,
 including with `-w`. A recursive walk visits `.dws` files. Explicit paths can
 also name `.pas` files. A successful `-l` lists changed names and exits 0.
 A diff exits 1 on changes and 0 when clean. Neither mode edits files.
+If both `-l` and `-d` are present, listing takes precedence. Use `-d` alone
+when a changed file should fail a check.
 
 ## Upstream layout
 
@@ -51,14 +53,17 @@ code units, so `π` takes one column and `🌍` takes two.
   the keyword. Indent a single statement on the next line.
 - Break long calls inside the parentheses, one argument per line. A broken
   routine header keeps the closing parenthesis at parameter depth. Indent
-  continuations by one level, keeping explicit array rows together. Long
-  literals, single identifiers and existing rows may exceed 80 columns.
+  continuations by one level. Pack long arrays and `uses` lists at commas,
+  preserving explicit rows. Align existing breaks before binary operators.
+  Long literals, single identifiers, unbroken binary expressions and existing
+  rows may exceed 80 columns.
 - Keep up to one blank line between statements, and separate sections and
   routine implementations with a blank line. A routine can end with a blank
   line even at EOF, as in `SimpleFuncs`.
-- Use CRLF if the first line ends in CRLF, otherwise LF. Preserve a leading
-  UTF-8 BOM, literal contents, comments and inactive source. In a file with
-  mixed line endings, keep the line ending of a `//` comment. Empty input
+- Use the first input line ending (LF or CRLF), defaulting to LF. Preserve
+  the UTF-8 BOM, literal contents, comments and inactive source. In a mixed
+  file, joining lines can discard the first break. If preserved text supplies
+  the first output break, use its ending for generated lines too. Empty input
   stays empty. End formatted code with a newline.
 
 | Input | Upstream output |

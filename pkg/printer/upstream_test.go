@@ -51,6 +51,8 @@ func TestUpstreamComments(t *testing.T) {
 		{"uses include", "{$I 'missing.inc'}\nx:=1;", "{$I 'missing.inc'}\nx := 1;\n"},
 		{"inactive", "{$ifdef A}\nx:=  10; (* kept *)\n{$else}\nx:=5;\n{$endif}", "{$ifdef A}\nx:=  10; (* kept *)\n{$else}\nx := 5;\n{$endif}\n"},
 		{"comments between operands", "x:=1 // first\n  + 2;", "x := 1 // first\n\t+ 2;\n"},
+		{"directive before binary value", "var x:=\n{$define F}\r\n  a\n+ z;", "var x :=\n{$define F}\r\n  a\n\t+ z;\n"},
+		{"inactive before binary value", "x:=\n{$ifdef A}x and{$endif}\nb\nand c;", "x :=\n{$ifdef A} x and {$endif}\nb\n\tand c;\n"},
 		{"functions", "begin/* blabla */PrintLn('foo');// bar\nend; (* we're done here *)", "begin /* blabla */\n\tPrintLn('foo'); // bar\nend; (* we're done here *)\n"},
 		{"unit", "// Some // header\n\nunit  Foobar ;\n\n//---\ninterface\n//---\n\nimplementation\nend.", "// Some // header\n\nunit Foobar;\n\n//---\ninterface\n//---\n\nimplementation\nend.\n"},
 	})

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/token"
 )
 
@@ -49,19 +50,23 @@ func (s *sourceLayout) indentRange(start, end int) {
 }
 
 func (s *sourceLayout) boundaries() {
-	nesting := 0
+	// The innermost scope decides whether a semicolon separates statements
+	// or parameters. A call can contain a lambda with both kinds.
+	var closers []int
 	for i := range s.parts {
 		p := &s.parts[i]
+		for len(closers) > 0 && closers[len(closers)-1] <= i {
+			closers = closers[:len(closers)-1]
+		}
+		if p.mate > i {
+			closers = append(closers, p.mate)
+		}
 		if _, ok := s.trivia[i]; !ok {
 			s.breakBefore(i, breakCount(p.gap))
 		}
 		switch p.Type {
-		case token.LPAREN, token.LBRACK:
-			nesting++
-		case token.RPAREN, token.RBRACK:
-			nesting--
 		case token.SEMICOLON:
-			if nesting == 0 {
+			if len(closers) == 0 || s.kind(closers[len(closers)-1]) == token.END {
 				s.breakBefore(i+1, 1)
 			}
 		case token.BEGIN:
@@ -105,22 +110,27 @@ func (s *sourceLayout) fits(first, end, col int) bool {
 	return true
 }
 
+// A condition and a call at the end of its last arm must both account
+// for the statement terminator, but only when it shares their line.
+func (s *sourceLayout) fitsExpression(first, end, col int) bool {
+	if s.kind(end) == token.SEMICOLON && s.parts[end].lines == 0 && !strings.Contains(s.parts[end].gap, "\n") {
+		end++
+	}
+	return s.fits(first, end, col)
+}
+
 func (s *sourceLayout) group(open, col, depth int) {
 	p := &s.parts[open]
 	closing := p.mate
 	if closing <= open+1 {
 		return
 	}
-	end := closing + 1
-	if s.kind(end) == token.SEMICOLON {
-		end++
-	}
-	if s.fits(open+1, end, col) {
+	if s.fitsExpression(open+1, closing+1, col) {
 		return
 	}
 
 	if p.array {
-		s.arrayRows(open+1, closing, depth+1)
+		s.packRows(open+1, closing, depth+1)
 	}
 	s.breakBefore(open+1, 1)
 	s.breakBefore(closing, 1)
@@ -138,6 +148,30 @@ func (s *sourceLayout) group(open, col, depth int) {
 		} else if s.kind(i) == sep {
 			s.breakBefore(i+1, 1)
 		}
+	}
+}
+
+// Preserve explicit array and uses rows. Otherwise pack complete items,
+// reserving a comma and keeping the last occupied column below the wrapping
+// threshold (UAutoFormatTests.BreakupArrayConst). Never split a token.
+func (s *sourceLayout) packRows(first, closing, depth int) {
+	for i := first; i < closing; i++ {
+		if s.parts[i].lines > 0 || strings.Contains(s.parts[i].gap, "\n") {
+			return
+		}
+	}
+	indent := depth * columns(s.indent)
+	row := first
+	for item := first; item < closing; {
+		next := s.next(item, closing, token.COMMA)
+		if next < 0 {
+			next = closing
+		}
+		if item > row && !s.fits(row+1, next, indent+columns(s.parts[row].text)+2) {
+			s.breakBefore(item, 1)
+			row = item
+		}
+		item = next + 1
 	}
 }
 
@@ -166,8 +200,12 @@ func (s *sourceLayout) render() string {
 		col += columns(added)
 		if p.Type == token.LPAREN || p.Type == token.LBRACK {
 			s.group(i, col, depth)
-		} else if n := s.conditions[i]; n != nil {
+		}
+		switch n := s.breakable[i].(type) {
+		case *ast.IfExpression:
 			s.conditional(i, col, n)
+		case *ast.LambdaExpression:
+			s.lambdaBody(i, col, n)
 		}
 	}
 	if g, ok := s.trivia[len(s.parts)]; ok {

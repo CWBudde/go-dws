@@ -4428,3 +4428,24 @@ enum sharing a set name receives only one level of indentation.
 - Published [the four profiles](../decisions/formatter-style-guide.md)
   with examples, checks and a link to the earlier four-space proposal.
   The default and interpreter compatibility scores remain unchanged.
+
+### Phase 13 review
+
+- Measured the same trailing semicolon for conditional expressions and
+  calls. In mixed LF and CRLF files, the first preserved break can set the
+  ending when joining lines removes the original first break. Both cases
+  now give a clean `-d` immediately after `-w`.
+- Matched lambda terminators before pairing outer blocks. Distinguished
+  parameter separators from statements inside a call and measured the
+  lambda after applying nested branch and loop breaks. Kept single
+  statements under their `else` even with a line comment in between.
+- Kept parsed calling conventions on the routine header. Wrapped long
+  `uses` lists at commas and retained explicit rows. Kept the original
+  whitespace after directives so aligning binary operands cannot add
+  extra spaces on each pass.
+- Added regression tests and bounded fuzz cases. Temporary checks covered
+  eight indentation widths on the 819 supported scripts, 12 changes of
+  whitespace or comment placement per script, and 3,586 valid whitespace,
+  directive and comment variants of the five AutoFormat inputs.
+  Each produced a byte-identical second pass. No expectation files or
+  fixture baselines changed.

@@ -329,8 +329,8 @@ branches and recursion patterns. Other cases run directly in the fuzz worker.
 
 Keep generated programs small and never execute them. The formatter tests
 all four profiles using fixed syntax with up to 96 bytes of text. Additional
-upstream cases vary nested calls, handlers, case labels, arrays and conditional
-expressions at fixed depth. The lexer accepts up to 1 KiB
+upstream cases vary nested calls, handlers, case labels, arrays, conditional
+expressions, lambdas and directives at fixed depth. The lexer accepts up to 1 KiB
 with fixed in-memory includes and the generic tests cap expansion depth
 and name size. The collection target calls operations on small fixed
 values. JSON input is limited to 256 bytes of number-like text.
