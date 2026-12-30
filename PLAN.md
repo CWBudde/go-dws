@@ -171,7 +171,7 @@ Use the fixtures to settle layout differences and keep the [write safeguards](do
   Compare compilation, output and runtime errors before and after formatting trusted
   fixtures. Account for moved source positions explicitly. Report unsupported inputs
   by name and protect successful cases against new refusals.
-- [ ] 13.11 **Gate style changes.** Extend [`FuzzFormatRoundTrip`](cmd/dwscript/cmd/fmt_fuzz_test.go)
+- [x] 13.11 **Gate style changes.** Extend [`FuzzFormatRoundTrip`](cmd/dwscript/cmd/fmt_fuzz_test.go)
   to the new style, with bounded inputs and no execution of generated programs.
   Add the paired comparisons and stability checks to CI. Update the style guide to
   distinguish each supported profile from historical proposals.

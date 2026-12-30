@@ -55,7 +55,8 @@ Unqualified diagnostic fixture names in plans and logs refer to FailureScripts.
   targets. The AST evaluator defines the expected language behaviour. Production reports use
   DWScript expectations. The separate [upstream JavaScript comparison](compiler-backends.md#javascript-fixture-scores)
   uses JS-specific expectations when available.
-- **Formatter**: the [style guide](formatter-style-guide.md) and [AST audit](formatter-ast-audit.md)
-  remain design inputs. The [CLI tests](../../cmd/dwscript/fmt_cli_test.go) check
-  preservation of comments and directives separately from fixture scores.
-  See [formatter refusals](../guide/error-messages.md#formatter-refusals) for write safeguards.
+- **Formatter**. The [upstream profile](formatter-style-guide.md) tracks DWScript
+  AutoFormat separately from v1 fixture scores. The [paired CLI tests](../../cmd/dwscript/autoformat_test.go)
+  compare layout and the [corpus check](../../internal/interp/autoformat_test.go)
+  verifies stability, compilation and execution. See the [AST audit](formatter-ast-audit.md)
+  and [formatter refusals](../guide/error-messages.md#formatter-refusals) for write safeguards.

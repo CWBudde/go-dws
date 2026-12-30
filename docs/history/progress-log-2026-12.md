@@ -4413,3 +4413,18 @@ enum sharing a set name receives only one level of indentation.
 - The one intentional refusal is [SimpleScripts/include_expr.pas](../../testdata/fixtures/SimpleScripts/include_expr.pas),
   which uses location-sensitive expression includes. The test names the
   source and the reason and fails on a new refusal. No fixture scores changed.
+
+### 13.11. Style regression checks
+
+- Added all four source profiles to `FuzzFormatRoundTrip` and exercised
+  upstream calls, generic arguments, arrays, handlers, case ranges and
+  conditionals. Fixed-depth generated inputs carry at most 96 bytes of
+  variable text. They are parsed and reformatted without executing scripts.
+- Added the paired CLI comparisons, fuzz seeds and semantic corpus check
+  to the fixture workflow. Verified the commands on Go 1.24.13 and ran
+  the required three-package tests on Go 1.24.13 and 1.26.8. The 30-second
+  bounded fuzz run passed, including a repeat with the extra indentation
+  and nested-handler seeds.
+- Published [the four profiles](../decisions/formatter-style-guide.md)
+  with examples, checks and a link to the earlier four-space proposal.
+  The default and interpreter compatibility scores remain unchanged.

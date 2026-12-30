@@ -19,6 +19,12 @@ jobs:
       - name: Build CLI
         run: go build -o bin/dwscript ./cmd/dwscript
 
+      - name: Check DWScript AutoFormat pairs, CLI modes and round trips
+        run: |
+          go test -count=1 -run '^(TestAutoFormat|TestUpstream|TestFmt|TestFormatFuzzControls|FuzzFormatRoundTrip)' \
+            ./pkg/printer ./cmd/dwscript/cmd ./cmd/dwscript
+          go test -count=1 -v -run '^TestAutoFormat' ./internal/interp
+
       # Ground-truth, does-not-skip-anything compatibility table. Informational: the
       # regression gate itself lives in the Go harness (test-unit / TestDWScriptFixtures),
       # which fails the build if any category drops below its baseline.

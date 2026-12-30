@@ -293,6 +293,21 @@ the test binary so that `go test -race` also instruments their CLI path.
 - Use real DWScript programs from `testdata/`
 - Compare outputs with expected results
 
+### Formatter checks
+
+Run the [formatter profiles](docs/decisions/formatter-style-guide.md) and
+the upstream compatibility checks from the repository root.
+
+```bash
+go test -count=1 ./pkg/printer ./cmd/dwscript/cmd ./cmd/dwscript
+go test -count=1 -v -run '^TestAutoFormat' ./internal/interp
+```
+
+The CLI tests write to temporary copies. Keep the upstream `.fmt.pas`
+expectations unchanged. The corpus test executes only inventoried fixtures
+and checks each accepted file twice. Report a newly refused file by name
+and investigate the cause before changing the allowed refusals.
+
 ### Bounded fuzz tests
 
 Ordinary `go test` runs the deterministic seeds. For mutation testing,
@@ -312,8 +327,10 @@ timeout and a 64 MiB soft Go memory limit. Their child processes do not feed
 coverage back to the fuzz worker. Include explicit seeds for new scanner
 branches and recursion patterns. Other cases run directly in the fuzz worker.
 
-Keep generated programs small and never execute them. The formatter uses
-fixed syntax with up to 96 bytes of text, the lexer accepts up to 1 KiB
+Keep generated programs small and never execute them. The formatter tests
+all four profiles using fixed syntax with up to 96 bytes of text. Additional
+upstream cases vary nested calls, handlers, case labels, arrays and conditional
+expressions at fixed depth. The lexer accepts up to 1 KiB
 with fixed in-memory includes and the generic tests cap expansion depth
 and name size. The collection target calls operations on small fixed
 values. JSON input is limited to 256 bytes of number-like text.
