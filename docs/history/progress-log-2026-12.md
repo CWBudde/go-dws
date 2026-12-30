@@ -4245,3 +4245,17 @@ unit wrappers from script stack traces and recursion accounting. Real script
 routines retain their names and unit qualifiers. `TestBytecodeUnitDiagnostics`,
 `TestEngine_UnitErrorMessage` and `TestRegisterUnitStack` cover main, imported
 and reloaded paths. Both bytecode corpus checks passed.
+
+### Phase 11 review. Source identity in the Go API
+
+Added `Engine.CompileNamed(filename, source)` for the six file-based programs
+that lost their main filename, include context or same-stem unit selection
+when embedded as unnamed strings. Explicit unit paths retain precedence.
+Compiler file reads use the host filesystem. Existing `Compile` and `Eval`
+keep file includes in unnamed main source disabled.
+
+`TestCompileNamed` and `TestCompileNamedSourceLookup` pass in both modes,
+including repeated runs without the input files. A separate comparison
+matched all 960 successful bytecode drivers to the CLI artifacts after eager
+Go compilation and after delayed lowering of a checked AST program, twice
+each. The full Go 1.24 and 1.26 suites and focused 386 and race tests passed.

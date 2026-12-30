@@ -1300,9 +1300,10 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
   declaration. For example, `procedure P(x: Integer = 7);` can be implemented
   as `procedure P(x: Integer);`. Both `P()` and `MyUnit.P()` supply 7.
   An explicit argument is evaluated in the calling scope.
-- Embedding applications configure search directories with `dwscript.WithUnitSearchPaths`.
-  The CLI searches the script directory and its configured unit paths. Compilation and
-  execution share the analyzed unit ASTs, so unit programs receive type checking too.
+- In an embedding application, `engine.CompileNamed(filename, source)` searches the
+  main file's directory for units. Pass `dwscript.WithUnitSearchPaths` to choose
+  the search directories explicitly. The CLI searches the script directory and its
+  configured unit paths. Both engines check unit dependencies at compilation.
 - Unit file lookup prefers exact spelling within each extension and accepts mixed
   case. A missing dependency points to its name in the importing unit. The compiler
   continues through the remaining imports so one run can report multiple missing units.

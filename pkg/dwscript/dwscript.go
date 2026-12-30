@@ -53,28 +53,39 @@ func New(opts ...Option) (*Engine, error) {
 	return engine, nil
 }
 
-// Compile parses and type-checks the given DWScript source code,
-// returning a compiled Program that can be executed multiple times.
-//
-// This is useful when you want to compile once and run many times,
-// as it avoids re-parsing and re-checking the source code.
+// Compile compiles an unnamed string into a reusable [Program]. File
+// includes in the main source are disabled. Use [Engine.CompileNamed]
+// when the source has a path.
 func (e *Engine) Compile(source string) (*Program, error) {
-	hostCalls := make(map[*ast.Identifier]*types.FunctionType)
-	result := frontend.CompileWithOptions(source, frontend.Options{
-		HostCalls:             hostCalls,
-		DWScriptCompatibility: e.options.DWScriptCompatibility,
-		HintsLevel:            semantic.HintsLevelPedantic,
-		SkipTypeCheck:         !e.options.TypeCheck,
-		UnitSearchPaths:       e.options.UnitSearchPaths,
-		HostFunctions:         e.externalFunctions.FunctionTypes(),
-	})
+	return e.CompileNamed("", source)
+}
+
+// CompileNamed compiles the supplied source using filename for %MAINFILE%,
+// relative includes and unit lookup. It does not read the main file. A path
+// enables includes from the host filesystem during compilation, independent
+// of [WithPlatform]. Only use paths with source trusted to read those files.
+// An empty name or a display name such as "<eval>" disables file includes
+// in the main source.
+//
+// Unless [WithUnitSearchPaths] specifies directories, a path also selects
+// the main file's directory for unit lookup. Dependencies are resolved once
+// and the returned program can run after the source files are removed.
+func (e *Engine) CompileNamed(filename, source string) (*Program, error) {
+	opts := frontend.OptionsForFile(filename)
+	opts.HostCalls = make(map[*ast.Identifier]*types.FunctionType)
+	opts.DWScriptCompatibility = e.options.DWScriptCompatibility
+	opts.HintsLevel = semantic.HintsLevelPedantic
+	opts.SkipTypeCheck = !e.options.TypeCheck
+	opts.UnitSearchPaths = e.options.UnitSearchPaths
+	opts.HostFunctions = e.externalFunctions.FunctionTypes()
+	result := frontend.CompileWithOptions(source, opts)
 
 	if result.HasFatalDiagnostics() {
 		return nil, compileErrorFromFrontend(result)
 	}
 
 	program := &Program{
-		hostCalls:       hostCalls,
+		hostCalls:       opts.HostCalls,
 		ast:             result.Program,
 		unitRegistry:    result.UnitRegistry,
 		analyzer:        result.Analyzer,

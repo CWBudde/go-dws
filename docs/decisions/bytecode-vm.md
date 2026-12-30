@@ -34,6 +34,13 @@ code once, using the original checked units. `Run` applies the executing
 engine's platform, recursion limit and output policy. Platform files and
 explicitly shared global variables can persist between runs.
 
+For a file-backed program, pass its text to `engine.CompileNamed(filename, source)`.
+The filename sets `%MAINFILE%`, distinguishes the driver from a same-named
+unit and roots relative includes. Compilation reads dependencies from the
+host filesystem independently of the runtime platform. Use `Compile` for
+unnamed source with main-file includes disabled. Neither route rereads
+dependencies when a checked program is later lowered or executed.
+
 To share `ReadGlobalVar` and `WriteGlobalVar` across engines, create
 `shared := dwscript.ShareGlobalVars(host)` once and pass
 `dwscript.WithPlatform(shared)` to each engine. Passing `nil` for `host`

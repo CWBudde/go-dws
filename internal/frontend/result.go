@@ -266,11 +266,17 @@ func Parse(source string) *Result {
 	return ParseWithFilename(source, "")
 }
 
+// OptionsForFile sets the main source identity and its default include root.
+// Empty and display names keep the main file's include resolver disabled.
+func OptionsForFile(filename string) Options {
+	return Options{Filename: filename, IncludeDir: includeDirFor(filename)}
+}
+
 // ParseWithFilename parses source like Parse, additionally configuring the lexer to
 // resolve {$INCLUDE} directives relative to the directory of filename. An empty
 // filename disables include resolution.
 func ParseWithFilename(source, filename string) *Result {
-	return ParseWithOptions(source, Options{Filename: filename, IncludeDir: includeDirFor(filename)})
+	return ParseWithOptions(source, OptionsForFile(filename))
 }
 
 // ParseWithOptions parses source without semantic analysis.
@@ -334,11 +340,9 @@ func CompileWithOptions(source string, opts Options) *Result {
 // {$INCLUDE} directives resolve relative to the directory of filename; an empty
 // filename disables include resolution.
 func Compile(source, filename string, hintsLevel semantic.HintsLevel) *Result {
-	return CompileWithOptions(source, Options{
-		Filename:   filename,
-		IncludeDir: includeDirFor(filename),
-		HintsLevel: hintsLevel,
-	})
+	opts := OptionsForFile(filename)
+	opts.HintsLevel = hintsLevel
+	return CompileWithOptions(source, opts)
 }
 
 // includeDirFor derives the {$INCLUDE} root from a source filename. It is empty for ""

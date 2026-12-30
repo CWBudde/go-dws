@@ -391,10 +391,18 @@ Use a distinct program for each concurrent `Run`, or serialize access to a
 shared program. Protect shared host state and writers, including buffers.
 Call script callbacks synchronously during the host call.
 
-For scripts that import units, configure their directories with
-`dwscript.New(dwscript.WithUnitSearchPaths("./scripts", "./lib"))`. Compilation
-checks unit dependencies and the program together. Execution reuses the analyzed
-unit ASTs and runs unit initialization and finalization for each run.
+Use `engine.CompileNamed(filename, source)` to compile source text with a
+file's context. The compiler uses the supplied string for the main program,
+sets `%MAINFILE%` and reads relative includes and units from the file's
+directory. These reads use the host filesystem during compilation. Use a
+path only with trusted source. `engine.Compile(source)` keeps file includes
+in the main string disabled.
+
+To select unit directories explicitly, pass
+`dwscript.WithUnitSearchPaths("./scripts", "./lib")` to `dwscript.New`.
+This overrides the default unit directory and leaves include paths unchanged.
+Both execution modes reuse the compiled dependencies and run unit
+initialization and finalization on each call.
 
 On the command line, `dwscript -I <dir>` (repeatable) adds unit search paths. The
 full search order is:

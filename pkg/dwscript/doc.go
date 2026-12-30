@@ -40,6 +40,11 @@
 //
 // # Compiling and Running
 //
+// [Engine.Compile] accepts unnamed source. Use [Engine.CompileNamed] with a
+// file path to enable relative file includes and script-relative unit lookup.
+// The compiler reads dependencies from the host filesystem. [WithPlatform]
+// configures runtime services separately.
+//
 // For better performance when running the same script multiple times,
 // compile once and run many times:
 //
@@ -275,7 +280,7 @@
 // # Thread Safety
 //
 // With the default AST interpreter, goroutines can share a configured [Engine]
-// for Parse, Compile, Eval and Run. Each Eval compiles a separate program.
+// for Parse, Compile, CompileNamed, Eval and Run. Each Eval compiles a separate program.
 // Use a distinct [Program] for each concurrent Run. Serialize access to a
 // shared Program, including AST inspection, Symbols and TypeAt. Synchronize
 // access to a shared [Result] if any caller modifies it.
