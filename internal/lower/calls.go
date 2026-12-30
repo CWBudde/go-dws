@@ -406,7 +406,7 @@ func (b *body) callIntrinsic(site ast.Expression, name string, actual []*ir.Valu
 
 func (b *body) scalarResult(site ast.Expression, name string) ir.Type {
 	switch name {
-	case "print", "println", "setrandseed", "randomize":
+	case "print", "println", "setrandseed", "randomize", "savetexttofile", "writeglobalvar", "cleanupglobalvars":
 		return ir.Void
 	}
 	return b.resolved(site)
@@ -442,6 +442,9 @@ func scalarBuiltin(name string) bool {
 		return true
 	}
 	switch name {
+	case "savetexttofile", "loadtextfromfile", "writeglobalvar", "readglobalvar", "readglobalvardef", "deleteglobalvar",
+		"cleanupglobalvars", "incrementglobalvar", "compareexchangeglobalvar", "globalvarsnamescommatext":
+		return true
 	case "currentstacktrace", "random", "randomint", "setrandseed", "randseed", "randomize", "format", "hextoint",
 		"bytesizetostr", "asciiuppercase", "ansiuppercase", "asciilowercase", "ansilowercase",
 		"normalizestring", "strreplace", "stringofchar", "strtocsstext", "strtohtml", "strtohtmlattribute",

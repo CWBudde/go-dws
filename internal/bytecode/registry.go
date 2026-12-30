@@ -1,0 +1,94 @@
+package bytecode
+
+import (
+	"github.com/cwbudde/go-dws/internal/backend/compiled/rt"
+	"github.com/cwbudde/go-dws/internal/builtins"
+	"github.com/cwbudde/go-dws/internal/interp/runtime"
+	"github.com/cwbudde/go-dws/internal/types"
+)
+
+// bindRegistry resolves each overload once. The compiled service table checks
+// the concrete operand AND result types, including polymorphic declarations
+// whose public registry signature contains Variant. File and global services
+// are host-only and use the registry's fixed signatures.
+func bindRegistry(l *rt.Layout, f *rt.Function) builtins.BuiltinFunc {
+	if !f.Builtin || f.Abstract {
+		return nil
+	}
+	// Shared builtins already return a scalar of the selected runtime type.
+	if f.Name == "variant.result" && l.Bind(f) != nil {
+		return func(_ builtins.Context, values []runtime.Value) runtime.Value { return values[0] }
+	}
+	name := f.Name
+	if name == "string.copy" {
+		name = "copy"
+	}
+	entry, ok := builtins.DefaultRegistry.Get(name)
+	if !ok || entry.Signature == nil || entry.Signature.HasVarParams() {
+		return nil
+	}
+	if hostService(name) {
+		if !validHostSignature(entry.Signature, f) {
+			return nil
+		}
+		return entry.Function
+	}
+	if !scalarSignature(l, f) {
+		return nil
+	}
+	if f.Name == "string.copy" {
+		return methodCopy
+	}
+	return entry.Function
+}
+
+func scalarSignature(l *rt.Layout, f *rt.Function) bool {
+	name := f.Name
+	if l.Bind(f) == nil {
+		return false
+	}
+	for _, param := range f.Params {
+		if l.TypeKind(param) > rt.String && name != "print" && name != "println" {
+			return false
+		}
+	}
+	return f.Return <= rt.ID(rt.String)
+}
+
+func methodCopy(c builtins.Context, args []runtime.Value) runtime.Value {
+	// Method syntax clamps its start to one. The global accepts zero and
+	// returns the empty string, as specified by the evaluator.
+	if i, ok := args[1].(*runtime.IntegerValue); ok && i.Value < 1 {
+		args[1] = &runtime.IntegerValue{Value: 1}
+	}
+	return builtins.Copy(c, args)
+}
+
+func hostService(name string) bool {
+	switch name {
+	case "savetexttofile", "loadtextfromfile", "writeglobalvar", "readglobalvar", "readglobalvardef",
+		"deleteglobalvar", "cleanupglobalvars", "incrementglobalvar", "compareexchangeglobalvar", "globalvarsnamescommatext":
+		return true
+	}
+	return false
+}
+
+func validHostSignature(sig *builtins.FunctionSignature, f *rt.Function) bool {
+	if !sig.AcceptsArgCount(len(f.Params)) || len(f.Params) > len(sig.ParamTypes) {
+		return false
+	}
+	primitives := [...]types.Type{rt.Void: nil, rt.Boolean: types.BOOLEAN, rt.Integer: types.INTEGER, rt.Float: types.FLOAT, rt.String: types.STRING, rt.Variant: types.VARIANT}
+	if f.Return >= uint32(len(primitives)) || primitives[f.Return] != sig.ReturnType {
+		return false
+	}
+	for i, t := range f.Params {
+		if t >= uint32(len(primitives)) {
+			return false
+		}
+		want := sig.ParamTypes[i]
+		if want != primitives[t] && want != types.VARIANT && (want != types.FLOAT || t != uint32(rt.Integer)) {
+			return false
+		}
+	}
+	return true
+}

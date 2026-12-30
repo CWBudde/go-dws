@@ -804,7 +804,7 @@ the system build tools on Ubuntu 24.04. A developer with Go and Clang on
 `PATH` can run the same integration test from the repository root.
 
 ```sh
-CGO_ENABLED=0 go test -count=1 -tags=llvm -v ./internal/backend/llvm/... ./cmd/dwscript/cmd ./cmd/backend-report ./internal/testutil/llvmexec
+CGO_ENABLED=0 go test -count=1 -tags=llvm -v ./internal/backend/llvm/... ./internal/backend/compiled/... ./cmd/dwscript/cmd ./cmd/backend-report ./internal/testutil/llvmexec
 ```
 
 `TestNativeLink` emits two modules, links them against one small test archive,
@@ -815,7 +815,7 @@ validation and cancellation without requiring Clang.
 
 ## Native runtime
 
-The compiler embeds [Go runtime sources](../../internal/backend/llvm/rt/)
+The compiler embeds [Go runtime sources](../../internal/backend/compiled/rt/)
 and the [C archive entry points](../../internal/backend/llvm/bridge/).
 `llvm.BuildRuntime` extracts them into a private module with the standard
 library, the shared identifier comparison and the project's pinned

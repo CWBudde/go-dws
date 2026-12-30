@@ -28,7 +28,7 @@ import (
 //
 // This corresponds to DWScript's Write() function.
 func Print(ctx Context, args []Value) Value {
-	return PrintValues(ctx, args, false)
+	return printValues(ctx, args, false)
 }
 
 // PrintLn prints all arguments followed by a newline.
@@ -40,17 +40,11 @@ func Print(ctx Context, args []Value) Value {
 //
 // This corresponds to DWScript's WriteLn() function.
 func PrintLn(ctx Context, args []Value) Value {
-	return PrintValues(ctx, args, true)
+	return printValues(ctx, args, true)
 }
 
-// Output is the portion of a builtin context used by Print and PrintLn.
-type Output interface {
-	Write(string) Value
-	WriteLine(string) Value
-}
-
-// PrintValues preserves Print's per-argument writes and PrintLn's single write.
-func PrintValues(ctx Output, args []Value, newline bool) Value {
+// printValues preserves Print's per-argument writes and PrintLn's single write.
+func printValues(ctx Context, args []Value, newline bool) Value {
 	var line strings.Builder
 	for _, arg := range args {
 		text := "<nil>"

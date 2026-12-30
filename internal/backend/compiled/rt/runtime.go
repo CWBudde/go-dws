@@ -1,6 +1,5 @@
-// Package rt implements the DWScript runtime linked into native executables.
-// The compiler supplies immutable type and method tables. Native functions
-// implement all script control flow.
+// Package rt implements shared storage, lifetime management and intrinsics
+// for compiled DWScript programs. Each backend supplies script control flow.
 package rt
 
 import (

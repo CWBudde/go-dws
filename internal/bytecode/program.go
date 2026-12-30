@@ -6,21 +6,26 @@ import (
 	"fmt"
 
 	"github.com/cwbudde/go-dws/internal/backend"
+	"github.com/cwbudde/go-dws/internal/backend/compiled"
+	"github.com/cwbudde/go-dws/internal/backend/compiled/rt"
+	"github.com/cwbudde/go-dws/internal/builtins"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/ir"
-	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
 // Program is an immutable register program. Slot and routine numbers start
 // at one. Zero is reserved for absent operands and effect-only instructions.
 type Program struct {
 	routines []routine
+	layout   rt.Layout
+	files    bool
 }
 
 type routine struct {
-	name   string
-	slots  []ir.Type
-	blocks []block
+	builtin builtins.BuiltinFunc
+	name    string
+	slots   []ir.Type
+	blocks  []block
 }
 
 type block struct {
@@ -37,7 +42,7 @@ type operation struct {
 
 // Target runs verified bytecode in memory with fresh state on each invocation.
 func Target() backend.Target {
-	return backend.Target{Name: "bytecode", Compile: func(ctx context.Context, m *ir.Module, _ string) (backend.Program, error) {
+	return backend.Target{Name: "bytecode", HostFiles: true, Compile: func(ctx context.Context, m *ir.Module, _ string) (backend.Program, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -62,38 +67,37 @@ func Compile(m *ir.Module) (*Program, error) {
 	if main.Builtin || main.Abstract || main.Return != ir.Void || len(main.Params) > 0 {
 		return nil, errors.New("bytecode requires a parameterless procedure as entry")
 	}
-	p := &Program{routines: make([]routine, len(m.Functions)+1)}
-	ids := make(map[*ir.Function]uint32, len(m.Functions))
-	for i, f := range m.Functions {
-		ids[f] = uint32(i + 1)
-		p.routines[i+1].name = f.Name
+	tables, err := compiled.Describe(m)
+	if err != nil {
+		return nil, err
 	}
+	p := &Program{layout: tables.Layout, routines: make([]routine, len(m.Functions)+1)}
+	p.declare(m)
 	for i, f := range m.Functions {
-		if err := p.routines[i+1].emit(f, ids); err != nil {
+		if err := p.emit(&p.routines[i+1], f, tables); err != nil {
 			return nil, err
 		}
 	}
-	for _, f := range m.Functions {
-		if f.Builtin && !supportsBuiltin(f) {
+	for i, f := range m.Functions {
+		if f.Builtin && p.routines[i+1].builtin == nil {
 			return nil, fmt.Errorf("%w: builtin %q with this signature", backend.ErrUnsupported, f.Name)
 		}
 	}
 	return p, nil
 }
 
-func supportsBuiltin(f *ir.Function) bool {
-	if !f.Builtin || f.Return != ir.Void || !ident.Contains([]string{"print", "println"}, f.Name) {
-		return false
-	}
-	for _, param := range f.Params {
-		if param.Type < ir.Bool || param.Type > ir.String {
-			return false
+func (p *Program) declare(m *ir.Module) {
+	for i, f := range m.Functions {
+		decl := &p.layout.Functions[i+1]
+		p.routines[i+1].name = f.Name
+		if f.Builtin {
+			p.routines[i+1].builtin = bindRegistry(&p.layout, decl)
+			p.files = p.files || decl.Name == "savetexttofile" || decl.Name == "loadtextfromfile"
 		}
 	}
-	return true
 }
 
-func (f *routine) emit(src *ir.Function, ids map[*ir.Function]uint32) error {
+func (p *Program) emit(f *routine, src *ir.Function, tables *compiled.Tables) error {
 	slots := make(map[*ir.Value]uint32)
 	f.slots = []ir.Type{ir.Void}
 	define := func(v *ir.Value) {
@@ -116,7 +120,7 @@ func (f *routine) emit(src *ir.Function, ids map[*ir.Function]uint32) error {
 	for _, b := range src.Blocks {
 		var dst block
 		for _, in := range b.Instrs {
-			op := operation{op: in.Op, line: in.Pos.Line, column: in.Pos.Column, dst: slots[in.Result], callee: ids[in.Callee]}
+			op := operation{op: in.Op, line: in.Pos.Line, column: in.Pos.Column, dst: slots[in.Result], callee: tables.IDs[in.Callee]}
 			for _, arg := range in.Args {
 				op.args = append(op.args, slots[arg])
 			}
@@ -124,7 +128,7 @@ func (f *routine) emit(src *ir.Function, ids map[*ir.Function]uint32) error {
 			case ir.OpConst:
 				op.constant = literal(in.Literal)
 			case ir.OpCall:
-				if !supportsBuiltin(in.Callee) {
+				if p.routines[op.callee].builtin == nil {
 					return fmt.Errorf("%w: %s %s: call %q with this signature", backend.ErrUnsupported, f.name, in.Pos, in.Callee.Name)
 				}
 			default:

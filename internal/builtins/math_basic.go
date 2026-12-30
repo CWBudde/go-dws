@@ -2,8 +2,6 @@ package builtins
 
 import (
 	"math"
-	"sync/atomic"
-	"time"
 
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 )
@@ -615,10 +613,6 @@ func Random(ctx Context, args []Value) Value {
 	return &runtime.FloatValue{Value: ctx.RandSource().Float64()}
 }
 
-// randomizeSeedBase chains successive Randomize calls, so two calls within the
-// same millisecond still select different states (upstream's vSeedBase).
-var randomizeSeedBase atomic.Uint64
-
 // Randomize implements the Randomize() built-in procedure.
 // It reseeds the random number generator from the current time.
 // Randomize() - seeds RNG with current time (no return value)
@@ -627,15 +621,8 @@ func Randomize(ctx Context, args []Value) Value {
 		return ctx.NewError("Randomize() expects no arguments, got %d", len(args))
 	}
 
-	for {
-		base := randomizeSeedBase.Load()
-		x := uint64(time.Now().UnixMilli()) ^ base
-		x ^= x << 40
-		if randomizeSeedBase.CompareAndSwap(base, x) {
-			ctx.RandSource().SetState(x)
-			return &runtime.NilValue{}
-		}
-	}
+	ctx.RandSource().Randomize(ctx.Now().UnixMilli())
+	return &runtime.NilValue{}
 }
 
 // RandomInt implements the RandomInt() built-in function.

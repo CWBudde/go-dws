@@ -4040,3 +4040,15 @@ checks a positioned diagnostic in an unused routine. The first 16-folder report
 matched 22 executions and 13 diagnostics out of 976 scored scripts. Of the 941
 failures, 301 first reached global storage, 176 calls and 154 array allocation.
 The migration tests pin each remaining shared operation gap.
+
+### 11.6 Share values and host services
+
+Bytecode slots carry runtime.Value. The VM resolves concrete signatures before
+invoking the shared builtin registry. Both execution engines now share conversions,
+formatting and per-run Randomize state, including the host clock. Bytecode creates
+fresh global variables unless the host platform supplies GlobalVars. File operations
+use the host filesystem or a rooted working directory in the backend harness.
+The standalone Go storage runtime and layout builder moved under
+internal/backend/compiled for reuse by LLVM and bytecode. The race tests, LLVM
+link and execution tests, and tests for overloads, host isolation and writer
+failures passed.

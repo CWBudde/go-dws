@@ -8,7 +8,7 @@ import (
 	"cmp"
 	"unsafe"
 
-	"github.com/cwbudde/go-dws/internal/backend/llvm/rt"
+	"github.com/cwbudde/go-dws/internal/backend/compiled/rt"
 )
 
 // DWSFault signals a failed native guard.

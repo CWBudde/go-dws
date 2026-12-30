@@ -3,7 +3,7 @@ package llvm
 import (
 	"math"
 
-	"github.com/cwbudde/go-dws/internal/backend/llvm/rt"
+	"github.com/cwbudde/go-dws/internal/backend/compiled/rt"
 	"github.com/cwbudde/go-dws/internal/ir"
 	"github.com/llir/llvm/ir/constant"
 	"github.com/llir/llvm/ir/enum"

@@ -9,7 +9,7 @@ import (
 	"os"
 	"unsafe"
 
-	"github.com/cwbudde/go-dws/internal/backend/llvm/rt"
+	"github.com/cwbudde/go-dws/internal/backend/compiled/rt"
 )
 
 // DWSText imports a length-delimited UTF-8 constant, including embedded NUL.

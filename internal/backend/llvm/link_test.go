@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cwbudde/go-dws/internal/backend/llvm/rt"
+	"github.com/cwbudde/go-dws/internal/backend/compiled/rt"
 	"github.com/cwbudde/go-dws/internal/backend/llvm/toolchain"
 	"github.com/llir/llvm/ir"
 	"github.com/llir/llvm/ir/constant"

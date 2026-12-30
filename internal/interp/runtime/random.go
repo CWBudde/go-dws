@@ -13,7 +13,8 @@ const DefaultRandSeed uint64 = 88172645463325252
 // DefaultRandSeed instead (the state SetRandSeed(0) produces) so an unseeded
 // run stays reproducible.
 type XorShift struct {
-	state uint64
+	state         uint64
+	randomizeBase uint64
 }
 
 // NewXorShift returns a generator in its default state.
@@ -46,4 +47,13 @@ func (x *XorShift) Float64() float64 {
 	}
 	x.state = buf
 	return float64(buf>>1) * (1.0 / (1 << 63))
+}
+
+// Randomize mixes a host timestamp with this execution's previous seed.
+// Repeated calls in one millisecond still select different states.
+func (x *XorShift) Randomize(millis int64) {
+	seed := uint64(millis) ^ x.randomizeBase
+	seed ^= seed << 40
+	x.SetState(seed)
+	x.randomizeBase = x.state
 }

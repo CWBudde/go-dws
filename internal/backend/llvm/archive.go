@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/cwbudde/go-dws/internal/backend/compiled"
 	"github.com/cwbudde/go-dws/internal/backend/llvm/toolchain"
 	identcore "github.com/cwbudde/go-dws/internal/identcore"
 )
@@ -15,7 +16,7 @@ import (
 // Only the runtime sources shipped with this compiler are built. Never
 // discover or build packages from the script's working directory.
 //
-//go:embed rt/*.go bridge/*.go module/*.txt
+//go:embed bridge/*.go module/*.txt
 var sources embed.FS
 
 // BuildRuntime compiles the embedded runtime into a reusable native archive.
@@ -34,13 +35,14 @@ func BuildRuntime(ctx context.Context, dir string) (*toolchain.Archive, error) {
 	if err := extractModule(root); err != nil {
 		return nil, err
 	}
-	base := filepath.Join(root, "internal", "backend", "llvm")
-	for _, pkg := range []string{"rt", "bridge"} {
-		if err := extract(base, pkg); err != nil {
-			return nil, err
-		}
+	base := filepath.Join(root, "internal", "backend")
+	if err := extract(compiled.RuntimeSources, filepath.Join(base, "compiled"), "rt"); err != nil {
+		return nil, err
 	}
-	return toolchain.BuildRuntime(ctx, dir, filepath.Join(base, "bridge"))
+	if err := extract(sources, filepath.Join(base, "llvm"), "bridge"); err != nil {
+		return nil, err
+	}
+	return toolchain.BuildRuntime(ctx, dir, filepath.Join(base, "llvm", "bridge"))
 }
 
 // The archive imports the same version of x/text as the compiler and
@@ -62,7 +64,7 @@ func extractModule(root string) error {
 	return os.WriteFile(filepath.Join(dir, "equal.go"), []byte(identcore.Source), 0600)
 }
 
-func extract(base, pkg string) error {
+func extract(sources embed.FS, base, pkg string) error {
 	dst := filepath.Join(base, pkg)
 	if err := os.MkdirAll(dst, 0700); err != nil {
 		return err

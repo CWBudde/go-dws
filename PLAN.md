@@ -64,7 +64,7 @@ PrintLn(42);
   shared builtin. Reject unsupported operations with positions, even in uncalled
   functions. Register the target in [backend-report](cmd/backend-report/) and run
   `go run ./cmd/backend-report --target bytecode --corpus --list-fails` to guide 11.6–11.11.
-- [ ] 11.6 **Share values and builtins.** Use `internal/interp/runtime` values and adapt
+- [x] 11.6 **Share values and builtins.** Use `internal/interp/runtime` values and adapt
   [`builtins.Context`](internal/builtins/context.go) to the shared registry. Check
   conversions, overloaded signatures, writer failures, platform files, clock and random
   state. Keep execution state local to each run and test isolation under the race detector.

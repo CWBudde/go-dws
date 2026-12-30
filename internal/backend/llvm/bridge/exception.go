@@ -4,7 +4,7 @@ package main
 
 import "C"
 
-import "github.com/cwbudde/go-dws/internal/backend/llvm/rt"
+import "github.com/cwbudde/go-dws/internal/backend/compiled/rt"
 
 // DWSClassOf returns the nominal class reference of a live instance.
 //

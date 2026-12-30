@@ -39,7 +39,7 @@ import (
 	"os"
 	"unsafe"
 
-	"github.com/cwbudde/go-dws/internal/backend/llvm/rt"
+	"github.com/cwbudde/go-dws/internal/backend/compiled/rt"
 )
 
 var program *rt.Stack

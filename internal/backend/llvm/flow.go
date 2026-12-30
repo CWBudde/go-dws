@@ -5,7 +5,7 @@ import (
 	"strconv"
 
 	"github.com/cwbudde/go-dws/internal/backend"
-	"github.com/cwbudde/go-dws/internal/backend/llvm/rt"
+	"github.com/cwbudde/go-dws/internal/backend/compiled/rt"
 	"github.com/cwbudde/go-dws/internal/ir"
 	ll "github.com/llir/llvm/ir"
 	"github.com/llir/llvm/ir/enum"

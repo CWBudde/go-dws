@@ -4,14 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"strconv"
 
 	"github.com/cwbudde/go-dws/internal/backend"
-	"github.com/cwbudde/go-dws/internal/backend/llvm/rt"
+	"github.com/cwbudde/go-dws/internal/backend/compiled"
+	"github.com/cwbudde/go-dws/internal/backend/compiled/rt"
 	"github.com/cwbudde/go-dws/internal/backend/llvm/toolchain"
 	"github.com/cwbudde/go-dws/internal/ir"
-	"github.com/cwbudde/go-dws/pkg/ident"
 	ll "github.com/llir/llvm/ir"
 	"github.com/llir/llvm/ir/constant"
 	"github.com/llir/llvm/ir/enum"
@@ -34,12 +33,13 @@ func Compile(src *ir.Module) (*ll.Module, error) {
 	}
 	m := ll.NewModule()
 	m.TargetTriple = "x86_64-unknown-linux-gnu"
-	e := emitter{
-		src: src, m: m, api: declareRuntime(m), funcs: make(map[*ir.Function]*ll.Func), ids: make(map[*ir.Function]rt.ID),
-		indirect: make(map[*ir.Function]bool), globals: make(map[*ir.Global]rt.ID), text: make(map[string]constant.Constant),
-	}
-	if err := e.metadata(); err != nil {
+	tables, err := compiled.Describe(src)
+	if err != nil {
 		return nil, err
+	}
+	e := emitter{
+		src: src, m: m, api: declareRuntime(m), funcs: make(map[*ir.Function]*ll.Func),
+		text: make(map[string]constant.Constant), ids: tables.IDs, indirect: tables.Indirect, globals: tables.Globals, layout: tables.Layout,
 	}
 	if err := e.declare(); err != nil {
 		return nil, err
@@ -70,78 +70,6 @@ type emitter struct {
 	text     map[string]constant.Constant
 	dispatch *ll.Func
 	layout   rt.Layout
-}
-
-func (e *emitter) metadata() error {
-	for i, f := range e.src.Functions {
-		e.ids[f] = rt.ID(i + 1)
-	}
-	l := &e.layout
-	l.Version = rt.Version
-	for _, k := range []rt.Kind{rt.Invalid, rt.Void, rt.Boolean, rt.Integer, rt.Float, rt.String, rt.Variant, rt.ExceptionKind} {
-		l.Types = append(l.Types, rt.Type{Kind: k})
-	}
-	for i := range e.src.Types {
-		l.Types = append(l.Types, e.typeDef(&e.src.Types[i]))
-	}
-	for _, x := range e.src.Interfaces {
-		d := &l.Types[x.Class]
-		d.Interfaces = append(d.Interfaces, rt.Implementation{Type: rt.ID(x.Interface), Indirect: x.Indirect})
-	}
-	for _, x := range e.src.Dispatch {
-		if uint64(x.Slot) > math.MaxUint32 {
-			return fmt.Errorf("%w: method slot %d", backend.ErrUnsupported, x.Slot)
-		}
-		d := &l.Types[x.Class]
-		d.Methods = append(d.Methods, rt.Method{Signature: e.ids[x.Signature], Slot: rt.ID(x.Slot), Target: e.ids[x.Target]})
-		e.indirect[x.Target] = true
-	}
-	for i, g := range e.src.Globals {
-		l.Globals = append(l.Globals, rt.ID(g.Type))
-		e.globals[g] = rt.ID(i)
-	}
-	l.Functions = append(l.Functions, rt.Function{})
-	for _, fn := range e.src.Functions {
-		f := rt.Function{Name: fn.Name, Return: rt.ID(fn.Return), Builtin: fn.Builtin, Abstract: fn.Abstract}
-		if fn.Builtin {
-			f.Name = ident.Normalize(f.Name)
-		} else if fn == e.src.Functions[0] {
-			// DWScript reports the top-level position without a routine name.
-			f.Name = ""
-		}
-		for _, p := range fn.Params {
-			f.Params = append(f.Params, rt.ID(p.Type))
-		}
-		l.Functions = append(l.Functions, f)
-	}
-	if err := l.Validate(); err != nil {
-		return fmt.Errorf("%w: LLVM runtime layout: %v", backend.ErrUnsupported, err)
-	}
-	return nil
-}
-
-var kinds = map[ir.TypeKind]rt.Kind{
-	ir.AddressType: rt.Address, ir.ArrayType: rt.ArrayKind, ir.RecordType: rt.RecordKind, ir.ClassType: rt.Class,
-	ir.InterfaceType: rt.Interface, ir.EnumType: rt.Enum, ir.SetType: rt.SetKind, ir.MapType: rt.MapKind,
-	ir.FunctionType: rt.FunctionKind, ir.ClassRefType: rt.ClassRefKind,
-}
-
-func (e *emitter) typeDef(d *ir.TypeDef) rt.Type {
-	t := rt.Type{Name: d.Name, Kind: kinds[d.Kind], Elem: rt.ID(d.Elem), Key: rt.ID(d.Key), Low: d.Low, Len: d.Len, Parent: rt.ID(d.Parent), Return: rt.ID(d.Return)}
-	if d.Destructor != nil {
-		t.Destructor = e.ids[d.Destructor]
-		e.indirect[d.Destructor] = true
-	}
-	for _, p := range d.Params {
-		t.Params = append(t.Params, rt.ID(p))
-	}
-	for _, f := range d.Fields {
-		t.Fields = append(t.Fields, rt.Field{Name: f.Name, Type: rt.ID(f.Type)})
-	}
-	for _, m := range d.Members {
-		t.Members = append(t.Members, rt.Member{Name: m.Name, Ordinal: m.Ordinal})
-	}
-	return t
 }
 
 func (e *emitter) declare() error {

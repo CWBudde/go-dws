@@ -187,6 +187,7 @@ type ExternalFunctionRegistry = contracts.ExternalFunctionRegistry
 // itself is not immutable: it memoizes derivations of the program's own
 // structure (contractChains), so it is not safe to share across goroutines.
 type Evaluator struct {
+	builtins.ValueServices
 	output      io.Writer
 	config      *Config
 	typeSystem  *interptypes.TypeSystem
