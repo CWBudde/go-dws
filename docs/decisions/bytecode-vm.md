@@ -110,6 +110,18 @@ storage, dispatch, exception metadata and operations shared with LLVM.
 the unit resolver, parser, semantic analyzer or evaluator. Run
 `go list -deps ./internal/bytecode` to check transitive dependencies.
 
+Unit declarations precede initialization. On exit, successfully initialized
+units finalize in reverse dependency order before program, unit and static
+variables release their references. Cleanup also covers partial declarations
+and failed initializers. A unit section is a top-level scope. It contributes
+no artificial frame to `GetStackTrace` or to the recursion limit. Faults that
+escape a section identify its unit and stage, and script routine names in
+traces retain their unit qualifier.
+
+The compiled backends preserve the first failure if a finalizer raises
+during unwinding. The evaluator can report the finalizer error instead
+when both the program body and a unit finalizer fail.
+
 ## DWC 2.0 format
 
 The [writer](../../internal/bytecode/artifact.go) and [reader](../../internal/bytecode/load.go)

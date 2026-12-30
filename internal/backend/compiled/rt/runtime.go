@@ -192,6 +192,12 @@ func (r *Runtime) RaiseAt(e *Exception, pos Position) {
 // Failed reports whether generated code must branch to an exception edge.
 func (r *Runtime) Failed() bool { return r.pending != nil }
 
+// Pending identifies the exception currently unwinding, without consuming it.
+func (r *Runtime) Pending() *Exception { return r.pending }
+
+// UserRaised reports whether the script explicitly raised an exception object.
+func (e *Exception) UserRaised() bool { return e.userRaised }
+
 // Take transfers the pending exception to the handler and resumes ordinary execution.
 func (r *Runtime) Take() *Exception {
 	e := r.pending

@@ -113,6 +113,7 @@ finalization Print('L'); end.`,
 		{"owned failing declaration", `uses OwnedDecl; Print('m');`, "d", "Division by zero"},
 		{"owned failing init", `uses OwnedInit; Print('m');`, "iFdd", "Division by zero"},
 		{"owned failing final", `uses OwnedFinal; Print('m');`, "mfFdd", "Division by zero"},
+		{"secondary final failure", `uses OwnedFinal; raise Exception.Create('primary');`, "fFdd", "User defined exception: primary"},
 		{"trace", `uses Leaf;
 try Fail except on e:Exception do PrintLn(e.StackTrace) end;`,
 			"blLeaf.Fail [line: 4, column: 18]\n [line: 2, column: 5]\nL5", ""},
@@ -155,6 +156,25 @@ func TestRegisterGlobalLifetime(t *testing.T) {
 			}
 			checkOutput(t, other, tc.want)
 		})
+	}
+}
+
+func TestRegisterUnitStack(t *testing.T) {
+	p := compileUnits(t, "uses Test_Unit;", map[string]string{
+		"Test_Unit": `unit Test_Unit; interface implementation
+procedure P(n:Integer); begin Print(n); if n<2 then P(n+1); end;
+initialization P(1);
+finalization Print('done'); end.`,
+	})
+	var out strings.Builder
+	failure, err := p.Execute(t.Context(), Options{MaxRecursionDepth: 1, Output: &out})
+	if err != nil || failure == nil || !strings.Contains(failure.Message, "Maximal recursion exceeded (1)") || out.String() != "1" {
+		t.Fatalf("got %q, %+v, %v", out.String(), failure, err)
+	}
+	out.Reset()
+	failure, err = p.Execute(t.Context(), Options{MaxRecursionDepth: 2, Output: &out})
+	if err != nil || failure != nil || out.String() != "12done" {
+		t.Fatalf("got %q, %+v, %v", out.String(), failure, err)
 	}
 }
 

@@ -31,6 +31,7 @@ type routine struct {
 	blocks    []block
 	regions   []region
 	scratch   int
+	phase     backend.UnitPhase
 	record    bool
 }
 
@@ -148,7 +149,11 @@ func (p *Program) declare(m *ir.Module) {
 		p.routines[i+1].name = f.Name
 		p.routines[i+1].unit = f.Unit
 		p.routines[i+1].record = f.RecordMethod
-		if f.Unit != "" && !f.Builtin {
+		p.routines[i+1].phase = unitPhase(f)
+		if p.routines[i+1].phase != 0 {
+			// A top-level unit section has no script routine frame.
+			decl.Name = ""
+		} else if f.Unit != "" && !f.Builtin {
 			decl.Name = f.Unit + "." + f.Name
 		}
 		if f.Builtin {

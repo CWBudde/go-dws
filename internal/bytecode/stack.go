@@ -12,6 +12,16 @@ type callSite struct {
 	fn    uint32
 }
 
+// The main frame and a top-level unit section are outside the script's
+// recursion budget. Only discount a section called directly from main.
+func (m *machine) recursionExceeded() bool {
+	n := len(m.frames)
+	if n <= m.limit {
+		return false
+	}
+	return n > m.limit+1 || m.prog.routines[m.frames[1].fn].phase == 0
+}
+
 func (m *machine) CurrentUnit() string {
 	if len(m.frames) == 0 {
 		return ""
@@ -24,7 +34,7 @@ func (m *machine) CurrentUnit() string {
 func (m *machine) callSites() errors.StackTrace {
 	trace := make(errors.StackTrace, 0, len(m.frames))
 	for i, site := range m.frames {
-		if i == 0 {
+		if i == 0 || m.prog.routines[site.fn].phase != 0 {
 			continue
 		}
 		name := m.prog.layout.Functions[site.fn].Name

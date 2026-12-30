@@ -32,6 +32,17 @@ type Result struct {
 	Output  string
 }
 
+// UnitPhase identifies a unit lifecycle boundary crossed by a failure.
+// Zero means the fault escaped from ordinary program execution.
+type UnitPhase uint8
+
+// Each boundary has its own DWScript diagnostic.
+const (
+	UnitDeclaration UnitPhase = iota + 1
+	UnitInitialization
+	UnitFinalization
+)
+
 // Failure identifies an uncaught script error at its one-based source location.
 type Failure struct {
 	Message string
@@ -39,6 +50,7 @@ type Failure struct {
 	// The fault's own position is stored separately below.
 	Callers      string
 	Line, Column int
+	UnitPhase    UnitPhase
 }
 
 // Diagnostic joins the fault and its call sites in DWScript wire format.

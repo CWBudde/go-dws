@@ -4236,3 +4236,12 @@ A program failure takes precedence over errors raised during these releases.
 loads, initialization, finalization and more than 256 variables. The native
 and LLVM-tagged suites for the affected packages passed, including the scalar
 IR runner. Both bytecode corpus runs stayed at 973 of 976.
+
+### Phase 11 review. Unit errors and stack depth
+
+Name the failing unit and section in diagnostics, keeping the CLI's extra
+initialization context and the Go API's error format. Hide compiler-generated
+unit wrappers from script stack traces and recursion accounting. Real script
+routines retain their names and unit qualifiers. `TestBytecodeUnitDiagnostics`,
+`TestEngine_UnitErrorMessage` and `TestRegisterUnitStack` cover main, imported
+and reloaded paths. Both bytecode corpus checks passed.

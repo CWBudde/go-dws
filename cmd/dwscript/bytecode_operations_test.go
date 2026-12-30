@@ -70,6 +70,39 @@ end;
 	})
 }
 
+func TestBytecodeUnitDiagnostics(t *testing.T) {
+	const header = "unit U; interface implementation "
+	checkBytecodeOperations(t, []equivalence.Case{
+		{Name: "unit stack", Units: map[string]string{"U.pas": header + "initialization PrintLn(GetStackTrace()); finalization PrintLn(GetStackTrace()); end."},
+			Source: "uses U; PrintLn(42);", Output: "\n42\n\n"},
+		{Name: "caught in unit", Units: map[string]string{"U.pas": header + "initialization try PrintLn(1 div 0) except on e:Exception do PrintLn(e.Message) end; end."},
+			Source: "uses U; PrintLn(42);", Output: "Division by zero [line: 1, column: 63]\n42\n"},
+	})
+	// The CLI adds context to initialization errors. The embedding API
+	// has a separate diagnostic contract in TestEngine_UnitErrorMessage.
+	cli := testCLI(t)
+	for _, tc := range []struct {
+		name, body, output, message string
+		column                      int
+	}{
+		{"declaration", "var bad:=1 div 0;", "", "error importing symbols from unit 'U': Division by zero", 45},
+		{"init", "initialization PrintLn(1 div 0);", "", "failed to initialize units: error in initialization of unit 'U': Division by zero", 59},
+		{"final", "finalization PrintLn(1 div 0);", "42\n", "error in finalization of unit 'U': Division by zero", 57},
+		{"raise", "initialization raise Exception.Create('oops');", "", "failed to initialize units: exception in initialization of unit 'U': User defined exception: oops", 79},
+		{"raise final", "finalization raise Exception.Create('oops');", "42\n", "exception in finalization of unit 'U': User defined exception: oops", 77},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := equivalence.Case{Source: "uses U; PrintLn(42);", Units: map[string]string{"U.pas": header + tc.body + " end."}, Output: tc.output,
+				Failure: &equivalence.Diagnostic{Phase: equivalence.Runtime, Message: tc.message, Line: 1, Column: tc.column}}
+			prepareOperation(t, c)
+			writeOperationFile(t, "main.dws", c.Source)
+			checkOperationCLI(t, cli, c)
+			checkVMOperation(t, c, false)
+			checkVMOperation(t, c, true)
+		})
+	}
+}
+
 func checkBytecodeOperations(t *testing.T, cases []equivalence.Case) {
 	t.Helper()
 	cli := testCLI(t)

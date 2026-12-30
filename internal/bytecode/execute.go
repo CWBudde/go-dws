@@ -33,6 +33,7 @@ type machine struct {
 	prog         *Program
 	store        *rt.Runtime
 	writeFailure *backend.Failure
+	unitFailure  *unitFailure
 	err          error
 	services
 	frames           []callSite
@@ -83,7 +84,11 @@ func (p *Program) Execute(ctx context.Context, opts Options) (*backend.Failure, 
 		return nil, m.err
 	}
 	if e := store.Take(); e != nil {
-		return scriptFailure(e), nil
+		failure := scriptFailure(e)
+		if u := m.unitFailure; u != nil && u.cause == e {
+			u.annotate(failure)
+		}
+		return failure, nil
 	}
 	return nil, nil
 }
@@ -98,7 +103,7 @@ func (m *machine) stackTrace(p rt.Position) string {
 
 func (m *machine) run(id uint32, args []runtime.Value) runtime.Value {
 	fn := &m.prog.routines[id]
-	if len(m.frames) > m.limit {
+	if m.recursionExceeded() {
 		m.store.Raise(&rt.Exception{Class: "EScriptStackOverflow", Message: fmt.Sprintf("Maximal recursion exceeded (%d)", m.limit), Position: m.store.At})
 		return nil
 	}
@@ -112,6 +117,11 @@ func (m *machine) run(id uint32, args []runtime.Value) runtime.Value {
 	f := frame{fn: fn, slots: make([]runtime.Value, len(fn.slots)), scratch: make([]runtime.Value, fn.scratch)}
 	copy(f.slots[1:], args)
 	value := m.loop(&f, m.prog.layout.Functions[id].Name)
+	if fn.phase != 0 && m.store.Failed() && m.unitFailure == nil {
+		// A later finalizer may fail during unwinding. Only attach context
+		// if this very exception survives the remaining cleanup.
+		m.unitFailure = &unitFailure{cause: m.store.Pending(), section: fn}
+	}
 	last := len(m.frames) - 1
 	m.store.At = m.frames[last].saved
 	m.frames = m.frames[:last]

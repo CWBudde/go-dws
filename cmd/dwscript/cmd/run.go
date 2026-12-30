@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/cwbudde/go-dws/internal/backend"
 	"github.com/cwbudde/go-dws/internal/bytecode"
 	"github.com/cwbudde/go-dws/internal/encoding"
 	"github.com/cwbudde/go-dws/internal/errors"
@@ -593,7 +594,11 @@ func executeBytecode(ctx context.Context, program *bytecode.Program) error {
 	}
 	failure, err := program.Execute(ctx, bytecode.Options{Output: os.Stdout, MaxRecursionDepth: maxRecursion})
 	if failure != nil {
-		fmt.Fprintln(os.Stderr, "Runtime Error: "+failure.Diagnostic())
+		message := failure.Diagnostic()
+		if failure.UnitPhase == backend.UnitInitialization {
+			message = "failed to initialize units: " + message
+		}
+		fmt.Fprintln(os.Stderr, "Runtime Error: "+message)
 		return ErrSilent
 	}
 	return err

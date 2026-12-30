@@ -1,6 +1,7 @@
 package dwscript
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -106,15 +107,18 @@ func TestEngine_UnitErrorMessage(t *testing.T) {
 		"UInit":   "error in initialization of unit 'UInit': Division by zero",
 		"UFinal":  "error in finalization of unit 'UFinal': Division by zero",
 	} {
-		t.Run(unit, func(t *testing.T) {
-			engine, err := New(WithUnitSearchPaths(dir), WithOutput(nil))
-			if err != nil {
-				t.Fatal(err)
-			}
-			_, err = engine.Eval("uses " + unit + "; PrintLn('main');")
-			if err == nil || !strings.Contains(err.Error(), want) {
-				t.Fatalf("got %v, want %q", err, want)
-			}
-		})
+		for _, mode := range []CompileMode{CompileModeAST, CompileModeBytecode} {
+			t.Run(unit+"/"+mode.String(), func(t *testing.T) {
+				engine, err := New(WithUnitSearchPaths(dir), WithOutput(nil), WithCompileMode(mode))
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, err = engine.Eval("uses " + unit + "; PrintLn('main');")
+				var fault *RuntimeError
+				if !errors.As(err, &fault) || !strings.HasPrefix(fault.Message, want+" [line: 1, column: ") {
+					t.Fatalf("got %v, want %q and its location", err, want)
+				}
+			})
+		}
 	}
 }

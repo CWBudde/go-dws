@@ -351,7 +351,11 @@ func (e *Engine) runBytecode(program *Program, output io.Writer) (*Result, error
 		MaxRecursionDepth: e.options.MaxRecursionDepth,
 	})
 	if failure != nil {
-		script := &RuntimeError{Message: "ERROR: " + failure.Diagnostic()}
+		message := failure.Diagnostic()
+		if failure.UnitPhase == 0 {
+			message = "ERROR: " + message
+		}
+		script := &RuntimeError{Message: message}
 		if err != nil {
 			return &Result{}, &outputError{RuntimeError: script, cause: err}
 		}
