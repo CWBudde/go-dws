@@ -16,7 +16,9 @@ const (
 	// CompileModeAST executes programs using the existing AST interpreter.
 	CompileModeAST CompileMode = iota
 	// CompileModeBytecode compiles programs to bytecode and executes them on the VM.
-	// Experimental: the compiler and VM are incomplete and unmaintained.
+	// This experimental mode requires type checking, resolves imported units
+	// at compile time and rejects calls to registered Go functions and methods.
+	// Use [CompileModeAST] for scripts that need these host bindings.
 	CompileModeBytecode
 )
 
@@ -80,6 +82,7 @@ func WithDWScriptCompatibility(enabled bool) Option {
 // WithTypeCheck enables or disables semantic type checking. Compile still
 // resolves unit imports and specializes generic types in either mode.
 // A missing unit therefore fails compilation even with type checking off.
+// Disabling checks is incompatible with [CompileModeBytecode].
 //
 // Example:
 //

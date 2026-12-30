@@ -240,17 +240,18 @@ func TestCompileTargetErrors(t *testing.T) {
 	}{
 		{"unknown target", "PrintLn(1);", "--target unknown", `unknown compile target "unknown"`},
 		{"empty target", "PrintLn(1);", "--target=", "unknown compile target"},
-		{"js unchecked", "PrintLn(1);", "--target js --skip-type-check", "--skip-type-check requires --target bytecode"},
+		{"bytecode lower", "PrintLn(1);\nvar ext: Integer external;", "--target bytecode", "main.dws:2:1: external variable not lowered"},
+		{"js unchecked", "PrintLn(1);", "--target js --skip-type-check", "remove --skip-type-check"},
 		{"js disassemble", "PrintLn(1);", "--target js --disassemble", "--disassemble requires --target bytecode"},
 		{"js fatal", "PrintLn(1); {$FATAL 'stop'}", "--target js", "stop"},
 		{"js semantic", "PrintLn(missing);", "--target js", `Unknown name "missing"`},
 		{"js lower", "PrintLn(1);\nvar ext: Integer external;", "--target js", "main.dws:2:1: external variable not lowered"},
-		{"wasm unchecked", "PrintLn(1);", "--target wasm --skip-type-check", "--skip-type-check requires --target bytecode"},
+		{"wasm unchecked", "PrintLn(1);", "--target wasm --skip-type-check", "remove --skip-type-check"},
 		{"wasm disassemble", "PrintLn(1);", "--target wasm --disassemble", "--disassemble requires --target bytecode"},
 		{"wasm fatal", "PrintLn(1); {$FATAL 'stop'}", "--target wasm", "stop"},
 		{"wasm semantic", "PrintLn(missing);", "--target wasm", `Unknown name "missing"`},
 		{"wasm lower", "PrintLn(1);\nvar ext: Integer external;", "--target wasm", "main.dws:2:1: external variable not lowered"},
-		{"unchecked", "PrintLn(1);", "--target ir --skip-type-check", "--skip-type-check requires --target bytecode"},
+		{"unchecked", "PrintLn(1);", "--target ir --skip-type-check", "remove --skip-type-check"},
 		{"disassemble", "PrintLn(1);", "--target ir --disassemble", "--disassemble requires --target bytecode"},
 		{"fatal", "PrintLn(1); {$FATAL 'stop'}", "--target ir", "stop"},
 		{"parse", "var s := 'a'#99999999'b';", "--target ir", "Invalid char constant"},
@@ -299,6 +300,9 @@ func TestCompileTargetProtectsSource(t *testing.T) {
 		name, target, input, output string
 	}{
 		{nil, "inferred", "ir", "program.ir", ""},
+		{nil, "bytecode explicit", "bytecode", "program.dws", "program.dws"},
+		{os.Symlink, "bytecode inferred symlink", "bytecode", "program.dws", ""},
+		{os.Link, "bytecode hardlink", "bytecode", "program.dws", "alias"},
 		{nil, "explicit", "ir", "program.dws", "program.dws"},
 		{os.Symlink, "inferred symlink", "ir", "program.dws", ""},
 		{os.Symlink, "explicit symlink", "ir", "program.dws", "alias"},
@@ -312,6 +316,9 @@ func TestCompileTargetProtectsSource(t *testing.T) {
 			path := writeCompileFile(t, dir, tc.input, source)
 			args := []string{"compile", "--target", tc.target, path}
 			output := filepath.Join(dir, "program.ir")
+			if tc.target == "bytecode" {
+				output = filepath.Join(dir, "program.dwc")
+			}
 			if tc.target == "wasm" {
 				output = filepath.Join(dir, "program.wasm.js")
 			}

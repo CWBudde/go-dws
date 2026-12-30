@@ -209,6 +209,11 @@
 //	    dwscript.WithCompileMode(dwscript.CompileModeBytecode), // Use bytecode VM (experimental)
 //	)
 //
+// [CompileModeBytecode] uses verified SSA and supports a subset of DWScript.
+// It requires type checking. The experimental VM matched 973 of 976 scored
+// backend scripts, including 13 compiler diagnostics. The default evaluator
+// has a separate fixture suite. Use [CompileModeAST] for registered Go calls.
+//
 // # Foreign Function Interface (FFI)
 //
 // Register Go functions before compiling or evaluating a script. By

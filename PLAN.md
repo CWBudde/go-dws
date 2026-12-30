@@ -100,7 +100,7 @@ PrintLn(42);
   Require at least 90% in each of the 16 backend folders against DWScript expectations.
   Protect the population, executions and matching diagnostics by name in CI. Count
   unsupported constructs as failures. A timeout or invalid module invalidates the run.
-- [ ] 11.15 **Switch the public paths together.** Require the 11.3 compatibility cases
+- [x] 11.15 **Switch the public paths together.** Require the 11.3 compatibility cases
   and 11.14 scores first. Route `run --bytecode`, default and explicit bytecode
   `compile`, `.dwc` loading and the Go API through one implementation. Check `--trace`,
   `--disassemble`, unchecked options, host bindings and atomic output on failure.

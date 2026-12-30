@@ -29,10 +29,11 @@ type frame struct {
 }
 
 type machine struct {
-	ctx   context.Context
-	prog  *Program
-	store *rt.Runtime
-	err   error
+	ctx          context.Context
+	prog         *Program
+	store        *rt.Runtime
+	writeFailure *backend.Failure
+	err          error
 	services
 	frames           []callSite
 	limit, liveSlots int
@@ -74,13 +75,20 @@ func (p *Program) Execute(ctx context.Context, opts Options) (*backend.Failure, 
 	m.store = store
 	store.SetStackTrace(m.stackTrace)
 	m.run(1, nil)
+	if m.writeFailure != nil {
+		return m.writeFailure, errors.Join(m.writerErr, m.err)
+	}
 	if m.err != nil {
 		return nil, m.err
 	}
 	if e := store.Take(); e != nil {
-		return &backend.Failure{Message: e.UnhandledMessage(), Line: e.Position.Line, Column: e.Position.Column, Callers: e.Callers()}, m.writerErr
+		return scriptFailure(e), nil
 	}
-	return nil, m.writerErr
+	return nil, nil
+}
+
+func scriptFailure(e *rt.Exception) *backend.Failure {
+	return &backend.Failure{Message: e.UnhandledMessage(), Line: e.Position.Line, Column: e.Position.Column, Callers: e.Callers()}
 }
 
 func (m *machine) stackTrace(p rt.Position) string {
@@ -221,7 +229,12 @@ func (m *machine) builtin(id uint32, args []runtime.Value) runtime.Value {
 		m.failure = nil
 	}
 	if failure, ok := result.(*runtime.ErrorValue); ok {
-		m.store.Fail(failure.Message)
+		e := m.store.Fail(failure.Message)
+		// Script handlers and cleanup can raise a different exception. The
+		// host still needs the diagnostic for its original writer failure.
+		if m.writerErr != nil && m.writeFailure == nil {
+			m.writeFailure = scriptFailure(e)
+		}
 		return nil
 	}
 	return result

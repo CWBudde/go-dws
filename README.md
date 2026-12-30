@@ -191,25 +191,26 @@ through the other `.dws` files, so a failed run can still update supported files
 
 ### Bytecode Compilation (experimental)
 
-> **Status: experimental and incomplete.** The bytecode compiler/VM does not yet
-> support core constructs such as `for` loops and `case` statements, and runs only a
-> small subset of programs the AST interpreter handles. There is currently **no
-> verified performance advantage** over the AST interpreter — earlier "5–6× faster"
-> claims were not backed by a fair benchmark. Use the AST interpreter (the default
-> `run` command) for real work; the bytecode path is retained for development only.
-> See [docs/decisions/bytecode-vm.md](docs/decisions/bytecode-vm.md) for the
-> migration contract and instructions for rebuilding saved artifacts.
+The default runtime is the AST evaluator. The experimental VM compiles
+checked source and imported units through verified SSA. In the 16-folder
+backend suite, both live and reloaded bytecode matched **973 of 976** scored
+scripts. These results include 960 executions and 13 compiler diagnostics.
+See [VM coverage and limitations](docs/decisions/bytecode-vm.md#corpus-checks)
+for the three differences and two unscored drivers.
 
 ```bash
-# Compile a script to bytecode (subset of the language only)
-./bin/dwscript compile script.dws
-
-# Run the compiled bytecode
-./bin/dwscript run script.dwc
-
-# Show disassembled bytecode
+./bin/dwscript run --bytecode script.dws
 ./bin/dwscript compile script.dws --disassemble
+./bin/dwscript run script.dwc
 ```
+
+**Recompile version 1 files from source.** The loader accepts DWC 2.0 and
+validates a file before tracing or executing it. Only run trusted programs.
+Remove `--skip-type-check` or `--type-check=false` when using bytecode.
+In Go, use `dwscript.WithCompileMode(dwscript.CompileModeBytecode)` with
+type checking enabled. Keep the AST evaluator for registered Go calls.
+The [migration guide](docs/decisions/bytecode-vm.md#upgrading) covers flags
+and embedding options.
 
 ### Execution Mode
 
@@ -836,7 +837,7 @@ The platform abstraction layer (`pkg/platform/`) enables DWScript to run seamles
 
 Planned enhancements may include:
 
-- A rebuilt bytecode VM with a verified performance advantage (the current experimental VM does not provide one — see [docs/decisions/bytecode-vm.md](docs/decisions/bytecode-vm.md))
+- Reducing the [experimental VM](docs/decisions/bytecode-vm.md) execution and allocation costs
 - JIT compilation (if feasible in Go)
 - Additional platform targets (mobile, embedded)
 

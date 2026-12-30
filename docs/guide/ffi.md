@@ -8,6 +8,11 @@ Register Go functions with the DWScript engine before compiling a script.
 The engine checks calls against the registered signatures, converts values
 between Go and DWScript types and propagates Go errors as exceptions.
 
+Use the default AST evaluator for registered Go functions and methods.
+The [experimental VM](../decisions/bytecode-vm.md) checks host bindings
+but rejects calls to registered Go routines before running any code.
+Builtins that use the configured platform are supported on both engines.
+
 ## Basic Usage
 
 ### Output from separate evaluations
@@ -49,11 +54,11 @@ message for AST execution or a bytecode disassembly for the VM to stderr.
 
 ### Failed writes
 
-In the default AST interpreter, a failed `Print` or `PrintLn` interrupts
+In both engines, a failed `Print` or `PrintLn` interrupts
 the current block. The script can handle the exception and run cleanup
 code. Even if it handles the exception, `Run` and `Eval` report the first
 write failure and return a result with `Success` set to `false`. The
-interpreter makes no further writes to that writer during the run.
+engine makes no further writes to that writer during the run.
 
 The writer keeps any bytes it accepted, including part of a line.
 For example, if a stream accepts `ab` from `PrintLn('abc')` and then

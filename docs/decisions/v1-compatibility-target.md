@@ -47,7 +47,7 @@ Unqualified diagnostic fixture names in plans and logs refer to FailureScripts.
 
 ## Outside the v1.0 target
 
-- **Bytecode VM**: experimental and opt-in. The replacement has separate compatibility checks in
+- **Bytecode VM**: experimental and opt-in. Its separate compatibility checks are in
   [`bytecode-vm.md`](bytecode-vm.md).
 - **Host-library bindings and the capabilities model**: outside the language target. See
   [`out-of-scope.md`](out-of-scope.md).

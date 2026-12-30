@@ -65,7 +65,7 @@ func TestCompileLLVM_RejectsInvalidInput(t *testing.T) {
 		name, source, message string
 		skip, disasm          bool
 	}{
-		{"skip", "PrintLn(42);", "--skip-type-check requires --target bytecode", true, false},
+		{"skip", "PrintLn(42);", "remove --skip-type-check", true, false},
 		{"disassemble", "PrintLn(42);", "--disassemble requires --target bytecode", false, true},
 		{"semantic", "PrintLn(missing);", "compilation failed", false, false},
 		{"lower", "PrintLn(1);\nvar externalValue: Integer external;", "program.dws:2:1: external variable not lowered", false, false},

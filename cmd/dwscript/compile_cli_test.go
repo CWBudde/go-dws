@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cwbudde/go-dws/internal/testutil/equivalence"
 	"github.com/cwbudde/go-dws/pkg/dwscript"
 )
 
@@ -105,8 +106,8 @@ func checkRejectedSource(t *testing.T, dir, source, message string, line, column
 
 	const sentinel = "previous bytecode\x00"
 	output := writeCompileFile(t, dir, "existing.dwc", sentinel)
-	if got := checkCompileCLI(t, 1, "", "compile", "--skip-type-check", "-o", output, path); got != pretty {
-		t.Errorf("unchecked compile stderr = %q, run stderr = %q", got, pretty)
+	if got := checkCompileCLI(t, 1, "", "compile", "-o", output, path); got != pretty {
+		t.Errorf("compile -o stderr = %q, run stderr = %q", got, pretty)
 	}
 	if data, err := os.ReadFile(output); err != nil || string(data) != sentinel {
 		t.Errorf("existing bytecode changed: %q, %v", data, err)
@@ -152,36 +153,25 @@ func TestCompileUnitDiagnostics(t *testing.T) {
 		t.Errorf("existing bytecode changed: %q, %v", data, err)
 	}
 
-	// Skipping semantic checks cannot make a by-reference implementation
-	// safe on a VM whose calls only pass copies.
-	if got := checkCompileCLI(t, 1, "", "compile", "--skip-type-check", "-I", lib, "-o", output, path); !strings.Contains(got, "var parameter") {
-		t.Errorf("unchecked compile stderr = %q", got)
-	}
-	if data, err := os.ReadFile(output); err != nil || string(data) != sentinel {
-		t.Errorf("unchecked compile changed existing bytecode: %q, %v", data, err)
-	}
-
-	// A mismatched signature with a value implementation still exercises
-	// the unchecked path without depending on write-back.
-	writeCompileFile(t, lib, "Probe.pas", strings.Replace(header, "P(x:", "P(var x:", 1)+"procedure P(x: Integer); begin PrintLn(x); end;\nend.")
-	if stderr := checkCompileCLI(t, 0, "Compiled "+path+" -> "+output+"\n", "compile", "--skip-type-check", "-I", lib, "-o", output, path); stderr != "" {
-		t.Errorf("unchecked compile stderr = %q", stderr)
+	writeCompileFile(t, lib, "Probe.pas", header+"procedure P(x: Integer); begin PrintLn(x); end;"+"\nend.")
+	if stderr := checkCompileCLI(t, 0, "Compiled "+path+" -> "+output+"\n", "compile", "-I", lib, "-o", output, path); stderr != "" {
+		t.Errorf("compile stderr = %q", stderr)
 	}
 	if stderr := checkCompileCLI(t, 0, "1\n", "run", output); stderr != "" {
 		t.Errorf("run stderr = %q", stderr)
 	}
 }
 
-func TestUncheckedBytecodeRejectsMalformedUnitLiteral(t *testing.T) {
+func TestBytecodeRejectsMalformedUnitLiteral(t *testing.T) {
 	dir := t.TempDir()
 	path := writeCompileFile(t, dir, "main.dws", "uses Probe;")
 	probe := writeCompileFile(t, dir, "Probe.pas", "unit Probe; interface implementation initialization\nPrintLn('a'#99999999'b'); end.")
 	for _, args := range [][]string{
-		{"compile", "--skip-type-check", path},
-		{"run", "--bytecode", "--type-check=false", path},
+		{"compile", path},
+		{"run", "--bytecode", path},
 	} {
 		stderr := checkCompileCLI(t, 1, "", args...)
-		if !strings.Contains(stderr, probe+`:2:21: Invalid char constant "99999999"`) {
+		if !strings.Contains(stderr, probe+":2:21\nInvalid char constant \"99999999\"") {
 			t.Errorf("%v stderr = %q", args, stderr)
 		}
 	}
@@ -223,69 +213,32 @@ func TestBytecodeUnsafeRoutineCalls(t *testing.T) {
 		header   = "unit U; interface procedure Q; implementation\n"
 		both     = "unit U; interface procedure P; procedure Q; implementation\n"
 		prefix   = "PrintLn(1);\n"
-		implicit = `implicit call to "Q" is not supported in bytecode mode at 3:1`
-		direct   = `direct call to "Q" inside a routine is not supported in bytecode mode at `
 	)
+	var cases []equivalence.Case
 	for _, tc := range []struct {
-		name, unit, source, wantErr string
+		name, unit, source string
 	}{
-		{"bare local", "", q + prefix + "Q;", implicit},
-		{"bare imported", header + q + "end.", "uses U;\n" + prefix + "Q;", implicit},
-		{"bare builtin", "", prefix + "PrintLn;", `implicit call to "PrintLn" is not supported in bytecode mode at 2:1`},
-		{"nested local", "", q + p + prefix + "P();", direct + "3:3"},
-		{"nested imported", both + q + p + "end.", "uses U;\n" + prefix + "P();", direct + "4:3"},
-		{"bare recursion", "", recur + "P" + endRecur, `implicit call to "P" is not supported in bytecode mode at 2:3`},
-		{"nested record call", "", record + "procedure P; begin\n  TRec.Q(); end;\n" + prefix + "P();", direct + "4:8"},
-		{"top-level record call", "", record + prefix + "TRec.Q();", ""},
-		{"explicit recursion", "", recur + "P()" + endRecur, ""},
-		{"shadowed procedure name", "", "procedure P; begin var p := 42; P; PrintLn(p); end;\n" + prefix + "P();", ""},
-		{"explicit imported", header + q + "end.", "uses U;\n" + prefix + "Q();", ""},
-		{"shadowed local", "", q + "procedure P(q: Integer); begin Q; PrintLn(Q); end;\n" + prefix + "P(42);", ""},
+		{"bare local", "", q + prefix + "Q;"},
+		{"bare imported", header + q + "end.", "uses U;\n" + prefix + "Q;"},
+		{"bare builtin", "", prefix + "PrintLn;"},
+		{"nested local", "", q + p + prefix + "P();"},
+		{"nested imported", both + q + p + "end.", "uses U;\n" + prefix + "P();"},
+		{"bare recursion", "", recur + "P" + endRecur},
+		{"nested record call", "", record + "procedure P; begin\n  TRec.Q(); end;\n" + prefix + "P();"},
+		{"top-level record call", "", record + prefix + "TRec.Q();"},
+		{"explicit recursion", "", recur + "P()" + endRecur},
+		{"shadowed procedure name", "", "procedure P; begin var p := 42; P; PrintLn(p); end;\n" + prefix + "P();"},
+		{"explicit imported", header + q + "end.", "uses U;\n" + prefix + "Q();"},
+		{"shadowed local", "", q + "procedure P(q: Integer); begin Q; PrintLn(Q); end;\n" + prefix + "P(42);"},
 	} {
-		for _, mode := range []struct {
-			name, compileFlag, runFlag string
-		}{
-			{"checked", "--skip-type-check=false", "--type-check=true"},
-			{"unchecked", "--skip-type-check", "--type-check=false"},
-		} {
-			t.Run(tc.name+"/"+mode.name, func(t *testing.T) {
-				dir := t.TempDir()
-				path := writeCompileFile(t, dir, "main.dws", tc.source)
-				files := []string{"main.dws"}
-				if tc.unit != "" {
-					writeCompileFile(t, dir, "U.pas", tc.unit)
-					files = []string{"U.pas", "main.dws"}
-				}
-				if tc.wantErr == "" {
-					output := filepath.Join(dir, "main.dwc")
-					if got := checkCompileCLI(t, 0, "Compiled "+path+" -> "+output+"\n", "compile", mode.compileFlag, path); got != "" {
-						t.Errorf("compile stderr = %q", got)
-					}
-					for _, args := range [][]string{{"run", output}, {"run", "--bytecode", mode.runFlag, path}} {
-						if got := checkCompileCLI(t, 0, "1\n42\n", args...); got != "" {
-							t.Errorf("%v stderr = %q", args, got)
-						}
-					}
-					return
-				}
-
-				want := "Error: bytecode compilation failed: bytecode compile error: " + tc.wantErr + "\n"
-				for _, args := range [][]string{{"compile", mode.compileFlag, path}, {"run", "--bytecode", mode.runFlag, path}} {
-					if got := checkCompileCLI(t, 1, "", args...); got != want {
-						t.Errorf("%v stderr = %q, want %q", args, got, want)
-					}
-				}
-				checkDirEntries(t, dir, files...)
-
-				const sentinel = "previous bytecode\x00"
-				output := writeCompileFile(t, dir, "existing.dwc", sentinel)
-				if got := checkCompileCLI(t, 1, "", "compile", mode.compileFlag, "-o", output, path); got != want {
-					t.Errorf("compile -o stderr = %q, want %q", got, want)
-				}
-				if data, err := os.ReadFile(output); err != nil || string(data) != sentinel {
-					t.Errorf("existing bytecode changed, read error = %v", err)
-				}
-			})
+		c := equivalence.Case{Name: tc.name, Source: tc.source, Output: "1\n42\n"}
+		if tc.name == "bare builtin" {
+			c.Output = "1\n\n"
 		}
+		if tc.unit != "" {
+			c.Units = map[string]string{"U.pas": tc.unit}
+		}
+		cases = append(cases, c)
 	}
+	checkBytecodeOperations(t, cases)
 }

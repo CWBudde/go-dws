@@ -2,15 +2,19 @@ package dwscript
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 
 	"github.com/cwbudde/go-dws/internal/bytecode"
 	"github.com/cwbudde/go-dws/internal/frontend"
 	"github.com/cwbudde/go-dws/internal/interp"
 	"github.com/cwbudde/go-dws/internal/interp/contracts"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
+	"github.com/cwbudde/go-dws/internal/lower"
 	"github.com/cwbudde/go-dws/internal/semantic"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/internal/units"
@@ -39,6 +43,9 @@ func New(opts ...Option) (*Engine, error) {
 			return nil, fmt.Errorf("failed to apply option: %w", err)
 		}
 	}
+	if engine.options.CompileMode == CompileModeBytecode && !engine.options.TypeCheck {
+		return nil, errors.New("bytecode requires type checking, remove WithTypeCheck(false)")
+	}
 	if engine.options.Platform == nil {
 		engine.options.Platform = contracts.DefaultPlatform()
 	}
@@ -66,35 +73,35 @@ func (e *Engine) Compile(source string) (*Program, error) {
 		return nil, compileErrorFromFrontend(result)
 	}
 
-	program := result.Program
-	analyzer := result.Analyzer
-	semanticInfo := result.SemanticInfo
-
-	var chunk *bytecode.Chunk
+	program := &Program{
+		hostCalls:       hostCalls,
+		ast:             result.Program,
+		unitRegistry:    result.UnitRegistry,
+		analyzer:        result.Analyzer,
+		semanticInfo:    result.SemanticInfo,
+		unitSearchPaths: e.options.UnitSearchPaths,
+	}
+	if result.SemanticSuccessful && result.SemanticAttempted {
+		// AST callers can pass a checked program to another engine. Cache the
+		// immutable module, never the first engine's settings or mutable state.
+		program.bytecode = sync.OnceValues(func() (*bytecode.Program, error) {
+			module, err := lower.Lower(result)
+			if err != nil {
+				return nil, newBytecodeCompileError(err)
+			}
+			code, err := bytecode.Compile(module)
+			if err != nil {
+				return nil, newBytecodeCompileError(err)
+			}
+			return code, nil
+		})
+	}
 	if e.options.CompileMode == CompileModeBytecode {
-		bc := bytecode.NewCompiler("dwscript")
-
-		// Pass semantic info to bytecode compiler
-		if semanticInfo != nil {
-			bc.SetSemanticInfo(semanticInfo)
-		}
-
-		var err error
-		chunk, err = bc.Compile(program)
-		if err != nil {
-			return nil, newBytecodeCompileError(err)
+		if _, err := program.checkedBytecode(); err != nil {
+			return nil, err
 		}
 	}
-
-	return &Program{
-		hostCalls:       hostCalls,
-		ast:             program,
-		unitRegistry:    result.UnitRegistry,
-		analyzer:        analyzer,
-		semanticInfo:    semanticInfo,
-		unitSearchPaths: e.options.UnitSearchPaths,
-		bytecodeChunk:   chunk,
-	}, nil
+	return program, nil
 }
 
 // Parse parses the given DWScript source code and returns the AST without
@@ -191,19 +198,16 @@ func severityFromFrontend(sev frontend.Severity) ErrorSeverity {
 }
 
 func newBytecodeCompileError(err error) *CompileError {
-	return &CompileError{
-		Stage: "bytecode",
-		Errors: []*Error{
-			{
-				Message:  err.Error(),
-				Line:     0,
-				Column:   0,
-				Length:   0,
-				Severity: SeverityError,
-				Code:     "E_BYTECODE_COMPILE",
-			},
-		},
+	d := &Error{Message: err.Error(), Severity: SeverityError, Code: "E_BYTECODE_COMPILE"}
+	var gap *lower.UnsupportedError
+	if errors.As(err, &gap) {
+		d.Line, d.Column = gap.Pos.Line, gap.Pos.Column
+		d.Message = gap.Construct + " not lowered"
+		if gap.File != "" {
+			d.Message = gap.File + ": " + d.Message
+		}
 	}
+	return &CompileError{Stage: "bytecode", Errors: []*Error{d}}
 }
 
 // extractPositionFromError extracts position information from an error string.
@@ -258,7 +262,7 @@ func extractPositionFromError(errStr string) (int, int, string) {
 // Run returns both the error and a result with Success false and any
 // output captured during this call.
 //
-// In the AST interpreter, a failed Print or PrintLn raises a script error.
+// A failed Print or PrintLn raises a script error.
 // Run still reports the first write failure if the script handles it. Use
 // errors.As to obtain a *RuntimeError and errors.Is to check the writer's
 // error (io.ErrShortWrite for a short write with no error). The writer keeps
@@ -337,17 +341,26 @@ func (e *Engine) runInterpreter(program *Program, output io.Writer) (result *Res
 }
 
 func (e *Engine) runBytecode(program *Program, output io.Writer) (*Result, error) {
-	chunk, err := program.ensureBytecodeChunk()
+	code, err := program.checkedBytecode()
 	if err != nil {
 		return nil, err
 	}
-
-	vm := bytecode.NewVMWithOutput(output)
-	_, err = vm.Run(chunk)
-	if runtimeErr, ok := err.(*bytecode.RuntimeError); ok {
-		err = &RuntimeError{Message: runtimeErr.Error()}
+	failure, err := code.Execute(context.Background(), bytecode.Options{
+		Platform:          e.options.Platform,
+		Output:            output,
+		MaxRecursionDepth: e.options.MaxRecursionDepth,
+	})
+	if failure != nil {
+		script := &RuntimeError{Message: "ERROR: " + failure.Diagnostic()}
+		if err != nil {
+			return &Result{}, &outputError{RuntimeError: script, cause: err}
+		}
+		return &Result{}, script
 	}
-	return &Result{Success: err == nil}, err
+	if err != nil {
+		return &Result{}, &RuntimeError{Message: "ERROR: " + err.Error()}
+	}
+	return &Result{Success: true}, nil
 }
 
 // Eval compiles and runs the source code. Compilation errors return a nil
@@ -372,7 +385,7 @@ type Program struct {
 	ast             *ast.Program
 	analyzer        *semantic.Analyzer
 	semanticInfo    *ast.SemanticInfo
-	bytecodeChunk   *bytecode.Chunk
+	bytecode        func() (*bytecode.Program, error)
 	unitSearchPaths []string
 }
 
@@ -393,27 +406,11 @@ func (p *Program) AST() *ast.Program {
 	return p.ast
 }
 
-func (p *Program) ensureBytecodeChunk() (*bytecode.Chunk, error) {
-	if p == nil {
-		return nil, fmt.Errorf("program is nil")
+func (p *Program) checkedBytecode() (*bytecode.Program, error) {
+	if p.bytecode == nil {
+		return nil, newBytecodeCompileError(errors.New("bytecode requires a successful type check, recompile without WithTypeCheck(false)"))
 	}
-	if p.bytecodeChunk != nil {
-		return p.bytecodeChunk, nil
-	}
-	if p.ast == nil {
-		return nil, fmt.Errorf("bytecode compilation requires AST")
-	}
-
-	compiler := bytecode.NewCompiler("dwscript")
-	if p.semanticInfo != nil {
-		compiler.SetSemanticInfo(p.semanticInfo)
-	}
-	chunk, err := compiler.Compile(p.ast)
-	if err != nil {
-		return nil, err
-	}
-	p.bytecodeChunk = chunk
-	return chunk, nil
+	return p.bytecode()
 }
 
 // Result represents the result of executing a DWScript program.
@@ -428,7 +425,7 @@ type Result struct {
 
 // CompileError is returned when source code fails to compile or type-check.
 type CompileError struct {
-	// Stage indicates which compilation stage failed ("parsing" or "type checking").
+	// Stage indicates which compilation stage failed ("parsing", "type checking" or "bytecode").
 	Stage string
 
 	// Errors contains one or more structured errors describing what went wrong.

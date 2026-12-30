@@ -1371,9 +1371,9 @@ refuses to print the truncated script.
 | `run` | File or `-e`, accepts `--define` and `--include-dir` | Checks units and types | `--hints` defaults to `off`. Executes on the AST interpreter |
 | `run --compile-only` | Same as `run` with an anonymous main source. Diagnostics omit the main filename and `{$I %MAINFILE%}` expands to an empty string | Same as `run` | Prints all diagnostics at the selected hint level in plain format. Stops before execution |
 | `fmt` | Scans raw tokens and parses active source without expanding file includes | No unit loading or type checks | No hint report. Prints or writes formatted source |
-| `compile` | File, includes relative to the script, no extra defines | Checks units and types, then assembles units for bytecode | No hint report. Writes a `.dwc` file without executing it |
-| `run --bytecode` | Same as `run` | Same as `run`, then assembles units for bytecode | Same hints as `run`. Executes on the experimental VM |
-| `run file.dwc` | Loads saved bytecode directly | No source parsing, unit lookup or type checks | No compiler hints. Executes on the VM even if the source changed |
+| `compile` | File, includes relative to the script, no extra defines | Checks units and types, lowers to verified SSA | No hint report. Writes a `.dwc` file without executing it |
+| `run --bytecode` | Same as `run` | Checks units and types, lowers to verified SSA | Same hints as `run`. Executes on the experimental VM |
+| `run file.dwc` | Loads and verifies DWC 2.0 | No source parsing or unit lookup | No compiler hints. Executes on the VM even if the source changed |
 
 All source modes predefine `DWSCRIPT`. Only source-based `run` modes
 accept additional symbols via repeated `--define`. File inputs to `run`
@@ -1388,13 +1388,12 @@ The CLI searches those directories in order, then the default paths.
 Without `-I`, a script file's directory comes first. Imported units
 resolve their own file includes relative to the unit file.
 
-Source compilation specializes generics before type checking. You can
-skip semantic checks with Go's `WithTypeCheck(false)`, `run --type-check=false`
-or `compile --skip-type-check`. Parsing and specialization still run.
-Go's `WithCompileMode(dwscript.CompileModeBytecode)` requests in-memory
-bytecode. In this mode `Engine.Compile` returns an error for any program
-with a `uses` clause, because only the CLI commands assemble imported
-units for bytecode.
+Source compilation specializes generics before type checking. The AST
+interpreter accepts `WithTypeCheck(false)` or `run --type-check=false`.
+Bytecode requires semantic analysis. Remove `--skip-type-check` from
+`compile` and `--type-check=false` from VM runs. In Go, omit
+`WithTypeCheck(false)` when using `WithCompileMode(dwscript.CompileModeBytecode)`.
+Both the CLI and the Go API compile units with the checked program.
 
 The CLI rejects `--compile-only` and `--test-envelope` with either
 `--bytecode` or a precompiled file. `run` recognizes precompiled files by
@@ -1410,7 +1409,6 @@ from the script directory by default. In the main script and its includes,
 a fatal directive, malformed literal or missing include stops compilation
 before any bytecode is written.
 An existing `.dwc` or explicit `-o` file stays untouched on these errors.
-`--skip-type-check` still checks the source for fatal diagnostics.
 
 For `PrintLn(1); {$FATAL 'stop'} PrintLn(2);`, both commands report
 `stop` at line 1, column 15. `run --compile-only` prints
@@ -1424,9 +1422,6 @@ Importing a unit keeps type checking enabled for both `compile` and
 `run --bytecode`. For example, declaring `procedure P(x: Integer);` in a
 unit interface and implementing `procedure P(var x: Integer);` causes
 a parameter mode error at the implementation in the unit file.
-Use `compile --skip-type-check` or `run --bytecode --type-check=false`
-only when you intend to skip semantic checks. The bytecode commands still
-reject malformed constants in imported units.
 
 Use `dwscript compile --target ir script.dws` to inspect the verified
 [SSA graph](../decisions/compiler-backends.md#running-backend-fixtures).
@@ -1435,7 +1430,7 @@ The command writes readable text to `script.ir` or the file given by
 positioned `not lowered` diagnostic if it uses an unsupported construct.
 The compiler checks and verifies the graph before writing the dump.
 All targets reject output paths that refer to the source file.
-`--skip-type-check` and `--disassemble` require the default bytecode target.
+`--disassemble` requires the bytecode target. Every target requires type checking.
 The `.ir` file shows the graph before the
 [structured control-flow pass](../decisions/compiler-backends.md#structured-control-flow).
 Its phi inputs identify which value each incoming path supplies.
@@ -1483,25 +1478,17 @@ that runs under Node.js and matches its expected output counts as a passing
 execution.
 
 The [experimental VM](../decisions/bytecode-vm.md) supports a subset of
-the language. A valid script can therefore pass `run --compile-only` and
-still fail during bytecode generation. For example, a `for` loop in a
-unit can produce `unsupported statement type *ast.ForStatement`. Use the
-default `run` command to execute it with the AST interpreter.
+the language. A valid script can pass `run --compile-only` and still fail
+during lowering. For example, `var ext: Integer external;` reports
+`external variable not lowered`. The program does not run and an existing
+output file stays intact. A successful bytecode compile replaces the output
+only after writing and closing the entire artifact.
 
-Two other limitations affect routine calls. A bare procedure
-statement such as `P;` or `PrintLn;` is a call in DWScript, but the
-experimental compiler cannot emit it safely. Write `P();` for an explicit
-top-level call. A direct call from one routine to another, such as `Q()` or
-`TRec.Q()` inside `P`, also requires the AST interpreter. Explicit
-recursion such as `P()` inside `P` uses an indirect call and is
-unaffected. Bytecode compilation reports
-these errors even when type checking is disabled. Neither command starts
-the program or replaces an output file on such a failure.
-
-Bare calls of methods (`o.Q;`) and of variables that hold a routine (`f;`)
-are only reported where type checking recorded a type. It records none
-inside a lambda with an inferred result. Unreported calls are skipped
-silently at run time.
+An unsupported bytecode version requires recompilation from source.
+`run --trace app.dwc` verifies the file before listing it. Script faults
+in the VM use `Runtime Error:` with a source position and any caller lines.
+The VM retains output produced before the fault. The source excerpt and
+pretty exception formatting below apply to the AST interpreter.
 
 The CLI (`cmd/dwscript/cmd/run.go`) compiles through `internal/frontend` and presents its
 diagnostics in one of two styles, selected with `run --diagnostics=pretty|plain`:

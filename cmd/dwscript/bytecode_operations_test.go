@@ -40,16 +40,18 @@ func migrationOperations(t *testing.T) []equivalence.Case {
 // observations. A fresh directory per route prevents writes leaking into a
 // different run. The API compiles once and the artifact runs without source.
 func TestBytecodeOperations(t *testing.T) {
+	checkBytecodeOperations(t, append(equivalence.Cases(), migrationOperations(t)...))
+}
+
+func checkBytecodeOperations(t *testing.T, cases []equivalence.Case) {
+	t.Helper()
 	cli := testCLI(t)
-	for _, tc := range append(equivalence.Cases(), migrationOperations(t)...) {
+	for _, tc := range cases {
 		t.Run(tc.Name, func(t *testing.T) {
 			for _, route := range []string{"evaluator", "API", "bytecode", "dwc"} {
 				t.Run(route, func(t *testing.T) {
 					prepareOperation(t, tc)
 					writeOperationFile(t, "main.dws", tc.Source)
-					if route != "evaluator" && checkV1Difference(t, tc, route) {
-						return
-					}
 					switch route {
 					case "evaluator":
 						checkOperationCLI(t, cli, tc)

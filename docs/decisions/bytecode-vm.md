@@ -2,19 +2,42 @@
 
 ## Migration contract
 
-Phase 11 replaces the version 1 compiler and VM. The public commands still
-use version 1 until the replacement passes the compatibility checks below.
-The AST evaluator remains the default and the reference for program
-behaviour. Its [fixture results](../../testdata/fixtures/TEST_STATUS.md)
-measure the evaluator alone.
+The experimental VM compiles checked source to DWC 2.0. The AST evaluator
+remains the default and the reference for program behaviour. Its
+[fixture results](../../testdata/fixtures/TEST_STATUS.md) measure the
+evaluator alone. See the [VM results and limitations](#corpus-checks)
+for the separate backend population.
 
-The new compiler takes a checked frontend result through
-[lowering](compiler-backends.md#lowering-checked-programs) and verified SSA.
-One emitter serves CLI execution, saved files, backend measurements and
-the Go API. It must reject unsupported constructs during compilation,
-including in uncalled functions. VM execution must never invoke the
-evaluator to run the source. Keep execution state separate from immutable
-code. Use the shared runtime value model and builtin registry.
+```bash
+dwscript run --bytecode script.dws
+dwscript run --bytecode --trace script.dws
+dwscript compile --target bytecode script.dws --disassemble -o script.dwc
+dwscript run script.dwc
+```
+
+Both listing flags write to stderr. `--trace` lists the verified program
+once before execution. It does not record every instruction as it runs.
+A source or artifact error stops execution. An uncaught script error leaves
+prior output intact and reports the fault location and available callers.
+
+The [emitter](../../internal/bytecode/program.go) consumes
+[verified SSA](compiler-backends.md#lowering-checked-programs) across the
+CLI, Go API and backend harness. It checks every routine, including uncalled
+ones. Each execution has fresh frames, slots, globals and random state.
+The VM uses the shared runtime value model, builtin registry and compiled
+storage and dispatch code. It never falls back to the AST evaluator.
+
+In Go, select `dwscript.WithCompileMode(dwscript.CompileModeBytecode)`.
+`Compile` eagerly checks and emits a reusable program. A bytecode engine
+can also run an AST program compiled with type checking. It builds the VM
+code once, using the original checked units. `Run` applies the executing
+engine's platform, recursion limit and output policy. Platform files and
+explicitly shared global variables can persist between runs.
+
+Use the AST evaluator for calls to Go functions and methods registered with
+the embedding API. The VM rejects those calls during lowering. It also checks
+for missing or changed bindings before execution, including a registration
+that would shadow a builtin. Unused registrations do not prohibit compilation.
 
 ### Upgrading
 
@@ -37,7 +60,7 @@ or changing its header cannot recover the missing information. A failed
 compilation must leave an existing destination intact. Only execute trusted
 programs. Validation does not isolate a program from host services.
 
-### Compatibility checks before switching
+### Compatibility checks
 
 - Preserve the observable results of the [record method](../../testdata/bytecode_vm_record_static.dws),
   [array](../../testdata/test_array_bytecode.dws) and
@@ -53,9 +76,9 @@ programs. Validation does not isolate a program from host services.
   expected outputs, including partial output on failure.
 - Preserve `TestBytecodeUnitOrder`, source and include diagnostics, output
   alias checks and [Go capture behaviour](../../pkg/dwscript/output_test.go).
-  Replace temporary rejections in `TestBytecodeUnsafeRoutineCalls` and
-  `TestBytecodeVarArguments` with exact results only when the replacement
-  implements those calls. Keep an explicit unchecked-mode rejection test.
+  `TestBytecodeUnsafeRoutineCalls` and `TestBytecodeVarArguments`
+  compare exact results across the evaluator, VM, artifact and Go API.
+  `TestBytecodeCheckedOnly` covers incompatible options.
 - The [version 1 sample](../../cmd/dwscript/testdata/v1.dwc) prints 42 on
   version 1. Verify rejection with no script output on version 2. Keep the
   supported-version round trip independent of this sample.
@@ -162,95 +185,17 @@ can improve but must remain scored.
 - All 14 other folders matched every scored driver. These results cover the
   backend corpus only. The interpreter compatibility report is separate.
 
-## Version 1 inventory
+## Version 1 history
 
-`internal/bytecode` is about 12,900 non-test lines across 21 files (plus about 17,000 lines of tests):
+The [version 1 inventory](https://github.com/CWBudde/go-dws/blob/94960023/docs/decisions/bytecode-vm.md#version-1-inventory)
+records the previous stack VM, its independent compiler, values, builtins
+and format. Earlier compilers could discard a bare call, look up a routine
+in the wrong constant pool, lose `var` writes and count UTF-8 bytes in
+strings. The final version 1 compiler rejected some of those unsafe calls.
+Its checks cannot repair existing files. DWC 2.0 always requires recompilation
+of old artifacts, including the [version 1 control](../../cmd/dwscript/testdata/v1.dwc).
 
-| Area | Files |
-|---|---|
-| Compiler | `compiler_core.go`, `compiler_statements.go`, `compiler_expressions.go`, `compiler_functions.go`, `optimizer.go` |
-| Bytecode format | `bytecode.go` (32-bit instructions: 8-bit opcode, 24 bits of operands; constant pools; line info), `instruction.go` |
-| VM | `vm_core.go`, `vm_exec.go`, `vm_ops.go`, `vm_calls.go`, `vm_stack.go`, `runtime_error.go` |
-| Forked builtins | `vm_builtins*.go`, `builtins.go` (about 2,600 lines) |
-| Tooling | `disasm.go`, `serializer.go` (`.dwc` files) |
-
-Two design choices make it a fork rather than a backend:
-
-- It has its own tagged-union `Value`, `ObjectInstance`, and `Closure` types instead of the `internal/interp/runtime` value model.
-- It reimplements builtins by hand and does not import `internal/builtins` (which registers about 241 functions).
-
-The `.dwc` container is a small binary format: an 8-byte header (`DWC\0`, major/minor/patch, reserved) followed by the chunk name, local count, instructions, constants, line info, exception-handler table, and helper metadata. The serializer enforces semantic versioning (major must match; older minor versions load on newer VMs). Only nil, bool, int64, float64, string, function objects, and builtin references can appear in the constant pool.
-
-## What it cannot do
-
-Verified on 2026-09-06 with `dwscript run --bytecode -e ...`:
-
-- `for` statements: `bytecode compile error: unsupported statement type *ast.ForStatement`.
-- `case` statements: `unsupported statement type *ast.CaseStatement`.
-- Classes: a `TA.Create` call fails with `unknown identifier "TA"`.
-- Local function declarations: `local function declarations are not supported yet` (`compiler_statements.go:439`).
-- Constructors with arguments: `constructors with arguments are not supported in bytecode yet` (`compiler_expressions.go:444`).
-
-The compiler handles 18 of the 44 statement node types in `pkg/ast`; the evaluator's dispatch handles 35. Interfaces, virtual methods, external functions, and most of the OOP surface are absent.
-
-Additional compiler checks (2026-12-25, PLAN 7.16) reject two forms
-that previously produced incorrect bytecode. A bare named routine
-statement could load the procedure and discard it without calling it.
-The same applied to bare builtins, methods and routine variables; the
-last two are only recognized where type checking recorded a type.
-A direct call to a user routine inside another routine could use an
-index from the enclosing chunk's constant pool. These checks apply to
-the main source and imports. The VM, opcodes and artifact format are
-unchanged. Existing `.dwc` files bypass source checks.
-
-## Performance
-
-There is no verified speedup. The "5 to 6 times faster" figure that older documents quoted came from a benchmark that re-bootstrapped the whole interpreter (`runner.New(nil)`) inside the interpreter-side loop, which manufactured the ratio. A fair comparison on the subset of programs the VM can run showed roughly 2.4x, and that excludes compile time. See `docs/history/CODEBASE_REVIEW_2026-07.md`, section 4.6.
-
-Do not cite a speed figure for the VM until it runs the fixture corpus.
-
-## How to use it anyway
-
-Only for experiments. Expect compile errors on ordinary programs.
-
-```bash
-dwscript run --bytecode script.dws              # execute via the VM
-dwscript run --bytecode --trace script.dws      # print the disassembly while running
-dwscript compile script.dws                     # write script.dwc
-dwscript compile script.dws -o out.dwc          # custom output path
-dwscript compile script.dws --disassemble       # also show the bytecode
-dwscript compile script.dws --skip-type-check   # skip semantic analysis
-dwscript run script.dwc                         # run a precompiled file
-```
-
-Library API:
-
-```go
-engine, _ := dwscript.New(dwscript.WithCompileMode(dwscript.CompileModeBytecode))
-```
-
-Tests: `go test ./internal/bytecode` passes; `TestVMParity` covers the subset the VM supports.
-
-## Public surfaces that still expose it
-
-- `cmd/dwscript run --bytecode` (`cmd/dwscript/cmd/run.go`)
-- the `dwscript compile` subcommand (`cmd/dwscript/cmd/compile.go`)
-- `pkg/dwscript.CompileModeBytecode` and `WithCompileMode` (`pkg/dwscript/options.go`, `dwscript.go`)
-
-Their help text and godoc mark them as experimental. They must not be presented as a production mode.
-
-## Design history
-
-The original design documents are archived and describe the intended instruction set and value layout, not the current state:
-
-- [`../archive/bytecode-vm-design.md`](../archive/bytecode-vm-design.md)
-- [`../archive/bytecode-vm-quick-reference.md`](../archive/bytecode-vm-quick-reference.md)
-- [`../archive/bytecode-value-optimization.md`](../archive/bytecode-value-optimization.md)
-
-## Version 1 reference arguments
-
-The version 1 compiler rejects routines and lambdas with `var` parameters,
-including imported implementations and unchecked compilation. It copies
-arguments into local slots, which can silently lose writes. Existing
-`.dwc` files bypass source checks. Recompile from source and run affected
-programs on the AST evaluator.
+The archived [design](../archive/bytecode-vm-design.md),
+[quick reference](../archive/bytecode-vm-quick-reference.md) and
+[value experiments](../archive/bytecode-value-optimization.md) describe
+the previous implementation.

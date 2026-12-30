@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -96,11 +97,11 @@ func init() {
 
 	runCmd.Flags().StringVarP(&evalExpr, "eval", "e", "", "evaluate inline code instead of reading from file")
 	runCmd.Flags().BoolVar(&dumpAST, "dump-ast", false, "dump the parsed AST (for debugging)")
-	runCmd.Flags().BoolVar(&trace, "trace", false, "trace execution (for debugging)")
+	runCmd.Flags().BoolVar(&trace, "trace", false, "trace execution or list bytecode instructions on stderr")
 	runCmd.Flags().BoolVar(&typeCheck, "type-check", true, "perform semantic type checking before execution (default: true)")
 	runCmd.Flags().BoolVar(&showUnits, "show-units", false, "display unit dependency tree")
 	runCmd.Flags().IntVar(&maxRecursion, "max-recursion", 1024, "maximum recursion depth (default: 1024)")
-	runCmd.Flags().BoolVar(&bytecodeMode, "bytecode", false, "execute via bytecode VM instead of AST interpreter (experimental)")
+	runCmd.Flags().BoolVar(&bytecodeMode, "bytecode", false, "execute checked source on the experimental DWC 2.0 VM")
 	runCmd.Flags().StringVar(&hintsLevel, "hints", "off", "print compiler hints/warnings to stderr, non-fatal: off|normal|strict|pedantic (pedantic includes case-mismatch hints)")
 	runCmd.Flags().BoolVar(&dwscriptCompatibility, "dwscript-compatibility", false, "apply DWScript restrictions on closures, statement lambdas, lazy callbacks and compound property assignments")
 	runCmd.Flags().BoolVar(&symbolDictionaryDiagnostics, "symbol-dictionary-diagnostics", true, "enable unused-symbol and unwritten reference-parameter hints (subject to --hints)")
@@ -203,12 +204,25 @@ func runScript(cmd *cobra.Command, args []string) error {
 	if err := normalizeDiagnosticsMode(); err != nil {
 		return err
 	}
+	ctx := context.Background()
+	if cmd != nil && cmd.Context() != nil {
+		ctx = cmd.Context()
+	}
+	artifact := evalExpr == "" && len(args) == 1 && filepath.Ext(args[0]) == ".dwc"
+	if artifact || bytecodeMode {
+		if cmd != nil {
+			cmd.SilenceUsage = true
+		}
+		if !typeCheck {
+			return fmt.Errorf("bytecode requires type checking, remove --type-check=false")
+		}
+	}
 	// Precompiled bytecode files bypass the source pipeline entirely.
-	if evalExpr == "" && len(args) == 1 && filepath.Ext(args[0]) == ".dwc" {
+	if artifact {
 		if testEnvelope || compileOnly {
 			return fmt.Errorf("--test-envelope and --compile-only are not supported for precompiled .dwc files")
 		}
-		return runBytecodeFile(args[0])
+		return runBytecodeFile(ctx, args[0])
 	}
 	input, filename, err := loadRunInput(args)
 	if err != nil {
@@ -223,7 +237,7 @@ func runScript(cmd *cobra.Command, args []string) error {
 	if err != nil || done {
 		return err
 	}
-	return executeScript(cs)
+	return executeScript(ctx, cs)
 }
 
 // normalizeDiagnosticsMode validates --diagnostics and applies the plain mode that
@@ -276,8 +290,6 @@ type compiledScript struct {
 	input, filename string
 	result          *frontend.Result
 	program         *ast.Program // what the analyzer and the interpreter run
-	compiledProgram *ast.Program // what --dump-ast and the bytecode VM see (units spliced in)
-	unitRegistry    *units.UnitRegistry
 	usedUnits       []string
 	searchPaths     []string
 	envelopeMsgs    []string
@@ -310,7 +322,6 @@ func compileRunInput(input, filename string) (cs *compiledScript, done bool, err
 		return nil, false, reportCompileFailure(parsed, input, filename)
 	}
 	cs = &compiledScript{input: input, filename: filename, program: parsed.Program}
-	cs.compiledProgram = cs.program
 	cs.usedUnits = extractUsedUnits(cs.program)
 
 	// Unit search paths (shared by interpreter + bytecode modes)
@@ -320,13 +331,6 @@ func compileRunInput(input, filename string) (cs *compiledScript, done bool, err
 	cs.result = frontend.AnalyzeParsed(parsed, input, compileOpts)
 	if cs.result.HasFatalDiagnostics() || (cs.result.SemanticAttempted && !cs.result.SemanticSuccessful) {
 		return nil, false, reportCompileFailure(cs.result, input, filename)
-	}
-	// The bytecode program is assembled from the monomorphized AST.
-	if bytecodeMode {
-		cs.compiledProgram, cs.unitRegistry, err = buildBytecodeProgram(cs.result, compileOpts)
-		if err != nil {
-			return nil, false, fmt.Errorf("failed to prepare bytecode program: %w", err)
-		}
 	}
 	cs.envelopeMsgs, done = reportCompileMessages(cs.result, wantHints)
 	return cs, done, nil
@@ -361,21 +365,14 @@ func newRunInterpreter(stdout io.Writer, scriptClock bool) *interp.Interpreter {
 }
 
 // executeScript runs a compiled script on the bytecode VM or the AST interpreter.
-func executeScript(cs *compiledScript) error {
+func executeScript(ctx context.Context, cs *compiledScript) error {
 	if dumpAST {
 		fmt.Println("AST:")
-		fmt.Println(cs.compiledProgram.String())
+		fmt.Println(cs.result.Program.String())
 		fmt.Println()
 	}
 	if bytecodeMode {
-		if showUnits && cs.unitRegistry != nil && len(cs.usedUnits) > 0 {
-			displayUnitDependencyTree(cs.unitRegistry, cs.usedUnits)
-		}
-		return executeBytecodeProgram(cs.compiledProgram, bytecodeExecOptions{
-			filename:     cs.filename,
-			trace:        trace,
-			semanticInfo: cs.result.SemanticInfo,
-		})
+		return runBytecodeSource(ctx, cs)
 	}
 
 	// With --test-envelope the program's output is buffered so the framing can be
@@ -554,107 +551,52 @@ func reportRuntimeOutcome(exc *interp.ExceptionValue, result interp.Value) error
 	return nil
 }
 
-// runBytecodeFile loads and executes a precompiled bytecode file (.dwc)
-func runBytecodeFile(filename string) error {
+func runBytecodeSource(ctx context.Context, cs *compiledScript) error {
+	if showUnits && cs.result.UnitRegistry != nil && len(cs.usedUnits) > 0 {
+		displayUnitDependencyTree(cs.result.UnitRegistry, cs.usedUnits)
+	}
+	module, err := lowerCompileIR(cs.result, cs.filename)
+	if err != nil {
+		return err
+	}
+	program, err := bytecode.Compile(module)
+	if err != nil {
+		return fmt.Errorf("%s: %w", cs.filename, err)
+	}
+	return executeBytecode(ctx, program)
+}
+
+func runBytecodeFile(ctx context.Context, filename string) error {
 	if verbose {
 		fmt.Fprintf(os.Stderr, "Loading precompiled bytecode from %s...\n", filename)
 	}
-
-	// Read the bytecode file
-	data, err := os.ReadFile(filename)
+	file, err := os.Open(filename)
 	if err != nil {
 		return fmt.Errorf("failed to read bytecode file %s: %w", filename, err)
 	}
-
-	// Deserialize the bytecode
-	serializer := bytecode.NewSerializer()
-	chunk, err := serializer.DeserializeChunk(data)
+	program, err := bytecode.ReadProgram(file)
+	closeErr := file.Close()
 	if err != nil {
-		return fmt.Errorf("failed to deserialize bytecode: %w", err)
+		return fmt.Errorf("%s: %w", filename, err)
 	}
-
-	if verbose {
-		fmt.Fprintf(os.Stderr, "Loaded bytecode:\n")
-		fmt.Fprintf(os.Stderr, "  Name: %s\n", chunk.Name)
-		fmt.Fprintf(os.Stderr, "  Instructions: %d\n", len(chunk.Code))
-		fmt.Fprintf(os.Stderr, "  Constants: %d\n", len(chunk.Constants))
-		fmt.Fprintf(os.Stderr, "  Locals: %d\n", chunk.LocalCount)
+	if closeErr != nil {
+		return closeErr
 	}
+	return executeBytecode(ctx, program)
+}
 
-	// Show disassembly if trace is enabled
+func executeBytecode(ctx context.Context, program *bytecode.Program) error {
 	if trace {
-		fmt.Fprintf(os.Stderr, "\n== Bytecode Trace (%s) ==\n", chunk.Name)
-		bytecode.NewDisassembler(chunk, os.Stderr).Disassemble()
-	}
-
-	// Execute the bytecode
-	vm := bytecode.NewVMWithOutput(os.Stdout)
-	result, err := vm.Run(chunk)
-	if err != nil {
-		if runtimeErr, ok := err.(*bytecode.RuntimeError); ok {
-			fmt.Fprintf(os.Stderr, "Bytecode runtime error: %s\n", runtimeErr.Message)
-			if len(runtimeErr.Trace) > 0 {
-				fmt.Fprint(os.Stderr, runtimeErr.Trace.String())
-				fmt.Fprintln(os.Stderr)
-			}
-			return fmt.Errorf("bytecode execution failed: %w", runtimeErr)
+		if err := program.Disassemble(os.Stderr); err != nil {
+			return err
 		}
-		return fmt.Errorf("bytecode execution failed: %w", err)
 	}
-
-	if verbose && !result.IsNil() {
-		fmt.Fprintf(os.Stderr, "Bytecode result: %s\n", result.String())
+	failure, err := program.Execute(ctx, bytecode.Options{Output: os.Stdout, MaxRecursionDepth: maxRecursion})
+	if failure != nil {
+		fmt.Fprintln(os.Stderr, "Runtime Error: "+failure.Diagnostic())
+		return ErrSilent
 	}
-
-	return nil
-}
-
-type bytecodeExecOptions struct {
-	semanticInfo *ast.SemanticInfo
-	filename     string
-	trace        bool
-}
-
-func executeBytecodeProgram(program *ast.Program, opts bytecodeExecOptions) error {
-	if program == nil {
-		return fmt.Errorf("bytecode execution: nil program")
-	}
-
-	if verbose {
-		fmt.Fprintf(os.Stderr, "[Bytecode mode enabled - executing %s]\n", opts.filename)
-	}
-
-	compiler := bytecode.NewCompiler(opts.filename)
-	compiler.SetSemanticInfo(opts.semanticInfo)
-	chunk, err := compiler.Compile(program)
-	if err != nil {
-		return fmt.Errorf("bytecode compilation failed: %w", err)
-	}
-
-	if opts.trace {
-		fmt.Fprintf(os.Stderr, "\n== Bytecode Trace (%s) ==\n", chunk.Name)
-		bytecode.NewDisassembler(chunk, os.Stderr).Disassemble()
-	}
-
-	vm := bytecode.NewVMWithOutput(os.Stdout)
-	result, err := vm.Run(chunk)
-	if err != nil {
-		if runtimeErr, ok := err.(*bytecode.RuntimeError); ok {
-			fmt.Fprintf(os.Stderr, "Bytecode runtime error: %s\n", runtimeErr.Message)
-			if len(runtimeErr.Trace) > 0 {
-				fmt.Fprint(os.Stderr, runtimeErr.Trace.String())
-				fmt.Fprintln(os.Stderr)
-			}
-			return fmt.Errorf("bytecode execution failed: %w", runtimeErr)
-		}
-		return fmt.Errorf("bytecode execution failed: %w", err)
-	}
-
-	if verbose && !result.IsNil() {
-		fmt.Fprintf(os.Stderr, "Bytecode result: %s\n", result.String())
-	}
-
-	return nil
+	return err
 }
 
 // extractUsedUnits extracts unit names from uses clauses in the program
@@ -735,116 +677,6 @@ func displayUnitAndDependencies(registry *units.UnitRegistry, unitName string, p
 			displayUnitAndDependencies(registry, depName, nextPrefix, displayed, isLastDep)
 		}
 	}
-}
-
-// buildBytecodeProgram splices the original unit statements into the main
-// program. SemanticInfo is keyed by AST node identity, including in units.
-func buildBytecodeProgram(result *frontend.Result, opts frontend.Options) (*ast.Program, *units.UnitRegistry, error) {
-	program := result.Program
-	if program == nil {
-		return nil, nil, fmt.Errorf("bytecode: nil program")
-	}
-
-	usedUnits := extractUsedUnits(program)
-	filteredMain := filterOutUses(program.Statements)
-	if len(usedUnits) == 0 {
-		if len(filteredMain) == len(program.Statements) {
-			return program, nil, nil
-		}
-		return &ast.Program{Statements: filteredMain}, nil, nil
-	}
-
-	registry := result.UnitRegistry
-	if opts.SkipTypeCheck {
-		if registry == nil {
-			registry = units.NewUnitRegistry(opts.UnitSearchPaths)
-			registry.SetSourceFile(opts.Filename)
-			registry.SetDefines(opts.Defines)
-			registry.SetDWScriptCompatibility(opts.DWScriptCompatibility)
-		}
-		// Strict loading also rejects dependencies retained for diagnostic
-		// recovery when the frontend already loaded units for specialization.
-		for _, unitName := range usedUnits {
-			if _, err := registry.LoadUnit(unitName, nil); err != nil {
-				return nil, nil, fmt.Errorf("failed to load unit '%s': %w", unitName, err)
-			}
-		}
-	} else if registry == nil {
-		return nil, nil, fmt.Errorf("bytecode: missing analyzed unit registry")
-	}
-
-	order, err := registry.ComputeInitializationOrder()
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to compute unit initialization order: %w", err)
-	}
-
-	combined := &ast.Program{}
-	combined.Statements = append(combined.Statements, collectUnitImplementation(order, registry)...)
-	combined.Statements = append(combined.Statements, collectUnitInitialization(order, registry)...)
-	combined.Statements = append(combined.Statements, filteredMain...)
-	combined.Statements = append(combined.Statements, collectUnitFinalization(order, registry)...)
-
-	return combined, registry, nil
-}
-
-func collectUnitImplementation(order []string, registry *units.UnitRegistry) []ast.Statement {
-	var stmts []ast.Statement
-	for _, name := range order {
-		unit, ok := registry.GetUnit(name)
-		if !ok || unit == nil {
-			continue
-		}
-		stmts = append(stmts, blockStatements(unit.ImplementationSection)...)
-	}
-	return stmts
-}
-
-func collectUnitInitialization(order []string, registry *units.UnitRegistry) []ast.Statement {
-	var stmts []ast.Statement
-	for _, name := range order {
-		unit, ok := registry.GetUnit(name)
-		if !ok || unit == nil {
-			continue
-		}
-		stmts = append(stmts, blockStatements(unit.InitializationSection)...)
-	}
-	return stmts
-}
-
-func collectUnitFinalization(order []string, registry *units.UnitRegistry) []ast.Statement {
-	var stmts []ast.Statement
-	for i := len(order) - 1; i >= 0; i-- {
-		unit, ok := registry.GetUnit(order[i])
-		if !ok || unit == nil {
-			continue
-		}
-		stmts = append(stmts, blockStatements(unit.FinalizationSection)...)
-	}
-	return stmts
-}
-
-func blockStatements(block *ast.BlockStatement) []ast.Statement {
-	if block == nil {
-		return nil
-	}
-	return filterOutUses(block.Statements)
-}
-
-func filterOutUses(stmts []ast.Statement) []ast.Statement {
-	if len(stmts) == 0 {
-		return nil
-	}
-	filtered := make([]ast.Statement, 0, len(stmts))
-	for _, stmt := range stmts {
-		if stmt == nil {
-			continue
-		}
-		if _, ok := stmt.(*ast.UsesClause); ok {
-			continue
-		}
-		filtered = append(filtered, stmt)
-	}
-	return filtered
 }
 
 // formatUnhandledException renders an uncaught script exception as

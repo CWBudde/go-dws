@@ -23,11 +23,11 @@ func TestCompileScript_UnitSemantics(t *testing.T) {
 		{"unit signature", mismatch, call, "compilation failed with", false},
 		{"caller type", valid, "uses Probe; P('bad');", "compilation failed with", false},
 		{"supported", valid, call, "", false},
-		{"explicit skip", valid, call, "", true},
-		{"unsafe implementation despite skip", mismatch, call, `var parameter "x" is not supported`, true},
-		{"unsupported lowering", loop, call, "unsupported statement type *ast.ForStatement", false},
+		{"explicit skip", valid, call, "remove --skip-type-check", true},
+		{"unsafe implementation despite skip", mismatch, call, "remove --skip-type-check", true},
+		{"unit loop", loop, call, "", false},
 		{"malformed literal", malformed, call, "compilation failed with", false},
-		{"malformed literal despite skip", malformed, call, `Invalid char constant "99999999"`, true},
+		{"malformed literal despite skip", malformed, call, "remove --skip-type-check", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()

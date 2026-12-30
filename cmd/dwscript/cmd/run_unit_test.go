@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cwbudde/go-dws/internal/bytecode"
 	"github.com/cwbudde/go-dws/internal/frontend"
-	"github.com/cwbudde/go-dws/internal/units"
 )
 
 // TestRunWithUnits tests running a program that uses units
@@ -1178,8 +1178,8 @@ PrintLn('Value: ' + IntToStr(GetValue()));`
 	}
 }
 
-// Bytecode must use the exact nodes analyzed by the frontend. The unchecked
-// loader must also skip the same-name driver and honor predefined symbols.
+// A same-name driver must resolve its unit with the frontend's defines.
+// Removing the source after analysis catches a second, independent load.
 func TestBuildBytecodeProgram_UsesFrontendUnitSettings(t *testing.T) {
 	dir := t.TempDir()
 	driver := filepath.Join(dir, "Shared.dws")
@@ -1205,38 +1205,25 @@ end.
 		t.Fatal(err)
 	}
 
-	for _, mode := range []string{"checked", "unchecked"} {
-		t.Run(mode, func(t *testing.T) {
-			opts := frontend.Options{
-				Filename: driver, UnitSearchPaths: []string{dir},
-				Defines: []string{"CONDITION"}, SkipTypeCheck: mode == "unchecked",
-			}
-			result := frontend.CompileWithOptions(source, opts)
-			if result.HasFatalDiagnostics() {
-				t.Fatal(result.DiagnosticStrings())
-			}
-			program, registry, err := buildBytecodeProgram(result, opts)
-			if err != nil {
-				t.Fatalf("buildBytecodeProgram: %v", err)
-			}
-			if !opts.SkipTypeCheck && result.UnitRegistry == nil {
-				t.Fatal("missing analyzed units")
-			}
-			if result.UnitRegistry != nil && registry != result.UnitRegistry {
-				t.Fatal("bytecode discarded the frontend registry")
-			}
-			loaded, ok := registry.GetUnit("Shared")
-			if !ok || !strings.HasSuffix(loaded.FilePath, "Shared.pas") {
-				t.Fatalf("loaded unit = %#v, want Shared.pas", loaded)
-			}
-			body := loaded.ImplementationSection.String()
-			if !strings.Contains(body, "1") || strings.Contains(body, "2") {
-				t.Fatalf("implementation = %q, want only the CONDITION branch", body)
-			}
-			if len(program.Statements) != 2 || program.Statements[0] != loaded.ImplementationSection.Statements[0] {
-				t.Fatal("bytecode must splice the original unit implementation before the main call")
-			}
-		})
+	opts := frontend.Options{Filename: driver, UnitSearchPaths: []string{dir}, Defines: []string{"CONDITION"}}
+	result := frontend.CompileWithOptions(source, opts)
+	if result.HasFatalDiagnostics() || result.UnitRegistry == nil {
+		t.Fatal(result.DiagnosticStrings())
+	}
+	if err := os.Remove(filepath.Join(dir, "Shared.pas")); err != nil {
+		t.Fatal(err)
+	}
+	module, err := lowerCompileIR(result, driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, err := bytecode.Compile(module)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := program.Run(t.Context(), dir)
+	if err != nil || got.Failure != nil || got.Output != "1\n" {
+		t.Fatalf("got %+v, %v", got, err)
 	}
 }
 
@@ -1250,15 +1237,9 @@ func TestBuildBytecodeProgram_RejectsRecoveredDependency(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// The frontend can load units for specialization even without a type check.
-	result := frontend.Parse("uses Outer;")
-	result.UnitRegistry = units.NewUnitRegistry([]string{dir})
-	if err := result.UnitRegistry.LoadImports(units.ProgramImports(result.Program)); err != nil {
-		t.Fatal(err)
-	}
-	program, _, err := buildBytecodeProgram(result, frontend.Options{SkipTypeCheck: true})
-	if program != nil || err == nil || !strings.Contains(err.Error(), "Bad.pas:2:") || !strings.Contains(err.Error(), `Invalid char constant "99999999"`) {
-		t.Fatalf("expected malformed literal in dependency, got program %v, error %v", program, err)
+	output, err := captureRun(t, "uses Outer;", nil, func() { bytecodeMode = true; unitSearchPaths = []string{dir} })
+	if err == nil || !strings.Contains(output, "Bad.pas:2:") || !strings.Contains(output, "Invalid char constant \"99999999\"") {
+		t.Fatalf("expected malformed literal in dependency, got %q, %v", output, err)
 	}
 }
 

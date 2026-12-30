@@ -80,9 +80,14 @@ func (b *body) callOrMember(expr ast.Expression) *ir.Value {
 }
 
 func (b *body) isExpression(e *ast.IsExpression) *ir.Value {
-	if e.TargetType == nil && e.Right != nil {
+	// A bare name can denote a boolean value even when the parser also
+	// supplied a type annotation. Only boolean targets are evaluated.
+	if e.Right != nil {
 		if _, ok := types.GetUnderlyingType(b.info.GetResolvedType(e.Right)).(*types.BooleanType); ok {
 			return b.emit.Emit(ir.OpEq, ir.Bool, b.condition(e.Left), b.condition(e.Right))
+		}
+		if e.TargetType == nil {
+			return b.objectTest(e, e.Left, e.Right)
 		}
 	}
 	return b.objectTest(e, e.Left, e.TargetType)

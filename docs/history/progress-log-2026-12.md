@@ -4142,3 +4142,18 @@ and two unscored drivers [documented here](../decisions/bytecode-vm.md#corpus-ch
 Tests protect the exact threshold, distinguish diagnostic and execution losses,
 and detect a removed failing driver even if the total population stays constant.
 Race tests and `go run ./cmd/backend-report --target bytecode --corpus --check` passed.
+
+### 11.15 Public bytecode entry points
+
+All bytecode commands and the Go API now consume the same verified SSA emitter.
+The CLI checks DWC 2.0 before disassembly or execution, rejects old files with
+recompilation instructions and stages an artifact before replacing its destination.
+The API caches checked code, validates bindings and applies the running engine's
+platform, recursion limit and output policy. Registered Go calls still require
+the AST evaluator. VM compilation rejects them before script effects.
+
+The four-way migration cases now require exact results, including reference writes,
+imported routines and partial output. Additional tests cover class and Boolean
+`is`, unchecked options, aliases, cancellation, writer failures during cleanup and
+the two math examples with frontend errors. Public package tests, race tests,
+the LLVM suite, both VM corpus checks and lint on the changed code passed.

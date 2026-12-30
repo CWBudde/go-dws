@@ -225,7 +225,7 @@ func (b *body) inherited(e *ast.InheritedExpression) *ir.Value {
 	return b.methodCall(e, e, b.receiver, m, args, false)
 }
 
-func (b *body) objectTest(site, left ast.Expression, target ast.TypeExpression) *ir.Value {
+func (b *body) objectTest(site, left ast.Expression, target ast.Node) *ir.Value {
 	if target == nil {
 		return b.unsupported(site, "dynamic type test")
 	}

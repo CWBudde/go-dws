@@ -352,7 +352,7 @@ func TestCompilationModes(t *testing.T) {
 }
 
 // checkUncheckedModes pins what remains when semantic checks are skipped: a
-// type mismatch runs, but a fatal directive still stops every mode.
+// type mismatch runs on the evaluator, but a fatal directive still stops it.
 func checkUncheckedModes(t *testing.T) {
 	const source = "var x: Integer := 1.5; PrintLn(x);"
 	const fatal = source + " {$FATAL 'stop'}"
@@ -370,7 +370,7 @@ func checkUncheckedModes(t *testing.T) {
 	if program, err := engine.Compile(fatal); program != nil || err == nil {
 		t.Errorf("Go API accepted a fatal directive: %v, %v", program, err)
 	}
-	for mode, want := range map[string]string{"run": "1.5\n", "compile-only": "", "bytecode": "1.5\n"} {
+	for mode, want := range map[string]string{"run": "1.5\n", "compile-only": ""} {
 		configure := func() {
 			diagnosticsMode, typeCheck = "plain", false
 			compileOnly = mode == "compile-only"
@@ -486,13 +486,18 @@ func checkCompilationModeFiles(t *testing.T) {
 // checkAPIBytecodeUnits pins that only the CLI assembles imported units for bytecode.
 func checkAPIBytecodeUnits(t *testing.T, dir, source string) {
 	t.Helper()
-	engine, err := dwscript.New(dwscript.WithUnitSearchPaths(dir), dwscript.WithCompileMode(dwscript.CompileModeBytecode))
+	engine, err := dwscript.New(dwscript.WithUnitSearchPaths(dir), dwscript.WithOutput(nil), dwscript.WithCompileMode(dwscript.CompileModeBytecode))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var failure *dwscript.CompileError
-	if program, err := engine.Compile(source); program != nil || !errors.As(err, &failure) || failure.Stage != "bytecode" {
-		t.Errorf("Go API bytecode mode returned %v, %v", program, err)
+	program, err := engine.Compile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if result, err := engine.Run(program); err != nil || result.Output != "init\n" {
+			t.Errorf("Go API bytecode mode returned %v, %v", result, err)
+		}
 	}
 }
 

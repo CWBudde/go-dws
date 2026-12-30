@@ -147,9 +147,12 @@ type Exception struct {
 	thrown, userRaised bool
 }
 
-// Fail raises a runtime fault at the current source location.
-func (r *Runtime) Fail(message string) {
-	r.Raise(&Exception{Message: message, Class: "EScriptError", Position: r.At})
+// Fail raises a runtime fault at the current source location and returns
+// the diagnostic so a host can retain it across script exception handlers.
+func (r *Runtime) Fail(message string) *Exception {
+	e := &Exception{Message: message, Class: "EScriptError", Position: r.At}
+	r.Raise(e)
+	return e
 }
 
 // Raise initiates an unwind. No Go panic crosses the native call boundary.

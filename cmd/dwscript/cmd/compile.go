@@ -31,16 +31,15 @@ var compileCmd = &cobra.Command{
 	Short: "Compile a DWScript file to experimental bytecode, SSA IR, JavaScript, WebAssembly or a native executable",
 	Long: `Compile a DWScript program without running it.
 
-The default bytecode target writes a .dwc file. The bytecode compiler and
-VM are experimental, incomplete and unmaintained. They support only a
-subset of DWScript and no execution speedup is verified.
+The default bytecode target writes an experimental DWC 2.0 file.
+Recompile older .dwc files from their sources. All targets require type
+checking and support a subset of DWScript.
 
 The ir target writes a verified SSA graph as readable text (.ir) for
 inspection. The js target writes standalone JavaScript (.js) for Node.js.
 The wasm target embeds a WebAssembly module and its JavaScript host in
 a single script (.wasm.js) for Node.js 22 or later. The llvm target builds
-a native executable (.native) on Linux/amd64 using Go and Clang. These
-four targets require type checking and support a subset of DWScript.
+a native executable (.native) on Linux/amd64 using Go and Clang.
 
 Examples:
   # Compile a script to bytecode
@@ -64,10 +63,7 @@ Examples:
   ./script.native
 
   # Compile and show disassembled bytecode
-  dwscript compile script.dws --disassemble
-
-  # Compile bytecode without type checking
-  dwscript compile script.dws --skip-type-check`,
+  dwscript compile script.dws --disassemble`,
 	Args: cobra.ExactArgs(1),
 	RunE: compileScript,
 }
@@ -77,14 +73,14 @@ func init() {
 
 	compileCmd.Flags().StringVar(&compileTarget, "target", "bytecode", "output format (bytecode, ir, js, wasm or llvm)")
 	compileCmd.Flags().StringVarP(&outputFile, "output", "o", "", "output file (default: replace input extension with .dwc, .ir, .js, .wasm.js or .native)")
-	compileCmd.Flags().BoolVar(&skipTypeCheck, "skip-type-check", false, "skip semantic type checking (bytecode only)")
+	compileCmd.Flags().BoolVar(&skipTypeCheck, "skip-type-check", false, "obsolete (all compile targets require type checking)")
 	compileCmd.Flags().BoolVar(&disassemble, "disassemble", false, "show disassembled bytecode after compilation (bytecode only)")
 	compileCmd.Flags().BoolVarP(&compileVerbose, "verbose", "v", false, "verbose output")
 }
 
 type compileFormat struct {
 	link      func(context.Context, *ir.Module, string) (int64, error)
-	emit      func(*frontend.Result, frontend.Options) ([]byte, error)
+	emit      func(*ir.Module) ([]byte, error)
 	label     string
 	extension string
 }
@@ -93,22 +89,22 @@ func selectCompileFormat() (compileFormat, error) {
 	var format compileFormat
 	switch compileTarget {
 	case "bytecode":
-		return compileFormat{emit: emitBytecode, label: "Bytecode", extension: ".dwc"}, nil
+		format = compileFormat{emit: emitBytecode, label: "Bytecode", extension: ".dwc"}
 	case "ir":
-		format = compileFormat{emit: fromIR(dumpIR), label: "IR", extension: ".ir"}
+		format = compileFormat{emit: dumpIR, label: "IR", extension: ".ir"}
 	case "js":
-		format = compileFormat{emit: fromIR(js.Emit), label: "JavaScript", extension: ".js"}
+		format = compileFormat{emit: js.Emit, label: "JavaScript", extension: ".js"}
 	case "wasm":
-		format = compileFormat{emit: fromIR(wasm.Emit), label: "WebAssembly", extension: ".wasm.js"}
+		format = compileFormat{emit: wasm.Emit, label: "WebAssembly", extension: ".wasm.js"}
 	case "llvm":
 		format = compileFormat{link: linkNative, label: "Native executable", extension: ".native"}
 	default:
 		return compileFormat{}, fmt.Errorf("unknown compile target %q (expected bytecode, ir, js, wasm or llvm)", compileTarget)
 	}
 	if skipTypeCheck {
-		return compileFormat{}, fmt.Errorf("--skip-type-check requires --target bytecode")
+		return compileFormat{}, fmt.Errorf("all compile targets require type checking, remove --skip-type-check")
 	}
-	if disassemble {
+	if disassemble && compileTarget != "bytecode" {
 		return compileFormat{}, fmt.Errorf("--disassemble requires --target bytecode")
 	}
 	return format, nil
@@ -178,7 +174,6 @@ func (format compileFormat) compile(ctx context.Context, input, filename, outFil
 		Filename:        filename,
 		IncludeDir:      filepath.Dir(filename),
 		UnitSearchPaths: resolveUnitSearchPaths(filename),
-		SkipTypeCheck:   skipTypeCheck,
 	}
 	parsed := frontend.ParseWithOptions(input, opts)
 	if parsed.HasSemanticBlockingDiagnosticsInPhase(frontend.PhaseParsing) {
@@ -187,15 +182,14 @@ func (format compileFormat) compile(ctx context.Context, input, filename, outFil
 
 	result := frontend.AnalyzeParsed(parsed, input, opts)
 	// A fatal directive may leave a valid prefix and still allow analysis.
-	// Reject it even when type checking was skipped.
 	if result.HasFatalDiagnostics() || (result.SemanticAttempted && !result.SemanticSuccessful) {
 		return 0, reportCompileFailure(result, input, filename)
 	}
+	module, err := lowerCompileIR(result, filename)
+	if err != nil {
+		return 0, err
+	}
 	if format.link != nil {
-		module, err := lowerCompileIR(result, filename)
-		if err != nil {
-			return 0, err
-		}
 		if err := checkCompileOutput(filename, outFile, true); err != nil {
 			return 0, fmt.Errorf("failed to write output file %s: %w", outFile, err)
 		}
@@ -205,12 +199,16 @@ func (format compileFormat) compile(ctx context.Context, input, filename, outFil
 		}
 		return size, nil
 	}
-	data, err := format.emit(result, opts)
+	data, err := format.emit(module)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("%s: %w", filename, err)
 	}
 	if err = checkCompileOutput(filename, outFile, false); err == nil {
-		err = os.WriteFile(outFile, data, 0644)
+		if format.extension == ".dwc" {
+			err = writeBytecode(ctx, outFile, data)
+		} else {
+			err = os.WriteFile(outFile, data, 0644)
+		}
 	}
 	if err != nil {
 		return 0, fmt.Errorf("failed to write output file %s: %w", outFile, err)
@@ -230,53 +228,23 @@ func lowerCompileIR(result *frontend.Result, filename string) (*ir.Module, error
 	return module, nil
 }
 
-func fromIR(emit func(*ir.Module) ([]byte, error)) func(*frontend.Result, frontend.Options) ([]byte, error) {
-	return func(result *frontend.Result, opts frontend.Options) ([]byte, error) {
-		module, err := lowerCompileIR(result, opts.Filename)
-		if err != nil {
-			return nil, err
-		}
-		data, err := emit(module)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", opts.Filename, err)
-		}
-		return data, nil
-	}
-}
-
 func dumpIR(module *ir.Module) ([]byte, error) {
 	return []byte(ir.Dump(module)), nil
 }
 
-func emitBytecode(result *frontend.Result, opts frontend.Options) ([]byte, error) {
-	program, _, err := buildBytecodeProgram(result, opts)
+func emitBytecode(module *ir.Module) ([]byte, error) {
+	program, err := bytecode.Compile(module)
 	if err != nil {
-		return nil, fmt.Errorf("failed to prepare bytecode program: %w", err)
+		return nil, err
 	}
-
-	compiler := bytecode.NewCompiler(opts.Filename)
-	compiler.SetSemanticInfo(result.SemanticInfo)
-	chunk, err := compiler.Compile(program)
+	data, err := program.MarshalBinary()
 	if err != nil {
-		return nil, fmt.Errorf("bytecode compilation failed: %w", err)
+		return nil, err
 	}
-
-	if compileVerbose {
-		fmt.Fprintf(os.Stderr, "Bytecode compilation successful\n")
-		fmt.Fprintf(os.Stderr, "  Instructions: %d\n", len(chunk.Code))
-		fmt.Fprintf(os.Stderr, "  Constants: %d\n", len(chunk.Constants))
-		fmt.Fprintf(os.Stderr, "  Locals: %d\n", chunk.LocalCount)
-	}
-
 	if disassemble {
-		fmt.Fprintf(os.Stderr, "\n== Disassembled Bytecode (%s) ==\n", chunk.Name)
-		bytecode.NewDisassembler(chunk, os.Stderr).Disassemble()
-		fmt.Fprintln(os.Stderr)
-	}
-
-	data, err := bytecode.NewSerializer().SerializeChunk(chunk)
-	if err != nil {
-		return nil, fmt.Errorf("failed to serialize bytecode: %w", err)
+		if err := program.Disassemble(os.Stderr); err != nil {
+			return nil, err
+		}
 	}
 	return data, nil
 }
