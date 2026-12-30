@@ -197,6 +197,8 @@
 // # Configuration Options
 //
 // [WithPlatform] supplies the script filesystem, clock and sleeper.
+// Wrap a platform with [ShareGlobalVars] to share a private global-variable
+// store across runs or engines. Use the same wrapper for each engine.
 // [WithTrace] is deprecated. Neither execution mode emits a trace through
 // the Go API. The CLI handles its own --trace flag.
 //
@@ -294,8 +296,9 @@
 // retain them.
 //
 // Each Run starts with fresh ordinary unit variables, even after a failed
-// run. Host state and the process-wide GlobalVar and PrivateVar stores can
-// persist across executions.
+// run. Host state and the evaluator's process-wide GlobalVar and PrivateVar
+// stores can persist across executions. By default bytecode uses a fresh
+// global-variable store per run.
 //
 // # Compatibility
 //

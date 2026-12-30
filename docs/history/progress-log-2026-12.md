@@ -4192,3 +4192,13 @@ before reporting an empty replacement at `:=`. The replacement and index
 expressions run once each, in evaluator order. The four public paths pass
 `TestBytecodeUnicodeFields` and `TestBytecodeStringWritePositions`. The shared
 lowering and native formatting tests also pass.
+
+### Phase 11 review. Host global variables
+
+The VM passes scalar results, Unassigned, boxed nil and JSON to the global
+store in their script-visible forms. Unsupported values report DWScript
+symbol names. Go callers can reuse the platform returned by
+`dwscript.ShareGlobalVars(host)` for a private store across engines. Its
+clock follows the host. `TestBytecodeGlobalArguments` covers the four paths
+and `TestBytecodeSharedGlobals` uses only public packages. The affected
+packages passed under the race detector.

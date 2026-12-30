@@ -30,6 +30,12 @@ func bindRegistry(l *rt.Layout, f *rt.Function) builtins.BuiltinFunc {
 		if !validHostSignature(entry.Signature, f) {
 			return nil
 		}
+		switch name {
+		case "writeglobalvar":
+			return storeArguments(entry.Function, 1)
+		case "compareexchangeglobalvar":
+			return storeArguments(entry.Function, 2)
+		}
 		return entry.Function
 	}
 	if !scalarSignature(l, f) {
@@ -39,6 +45,25 @@ func bindRegistry(l *rt.Layout, f *rt.Function) builtins.BuiltinFunc {
 		return methodCopy
 	}
 	return entry.Function
+}
+
+// Convert only the value and optional comparand. A read's default value
+// stays in the VM, retaining its original Variant identity.
+func storeArguments(call builtins.BuiltinFunc, count int) builtins.BuiltinFunc {
+	return func(c builtins.Context, args []runtime.Value) runtime.Value {
+		for i := 1; i <= count; i++ {
+			v, err := rt.GlobalArgument(raw(args[i]))
+			if err != nil {
+				return c.NewError("%s", err)
+			}
+			if v == nil {
+				args[i] = &runtime.UnassignedValue{}
+			} else {
+				args[i] = wrap(v)
+			}
+		}
+		return call(c, args)
+	}
 }
 
 func scalarSignature(l *rt.Layout, f *rt.Function) bool {

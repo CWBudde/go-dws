@@ -437,11 +437,17 @@ the platform clock. [`Sleep`](docs/guide/date-time.md#host-clocks-and-delays)
 forwards positive delays to the platform and raises a script error if the
 duration is too large.
 
+For a private store that survives multiple runs, pass the same
+`dwscript.ShareGlobalVars(myPlatform)` result to `WithPlatform` on each
+engine that should share it. The store uses the host clock for expiration.
+By default the VM starts with empty script globals each run and the evaluator
+uses a process-wide store. Ordinary script variables always start fresh.
+
 Under WASM a host can install a JavaScript-backed filesystem at runtime
 through `init({fs})` or [`setFileSystem(fs)`](docs/wasm/API.md#setfilesystemfs).
 `setFileSystem(null)` restores the original virtual files.
 
-`dwscript.WithTypeCheck(false)` continues to skip semantic checking. Execution resolves
+In AST mode, `dwscript.WithTypeCheck(false)` skips semantic checking. Execution resolves
 structured type declarations as needed, including nested arrays and function pointers;
 it does not enable semantic analysis implicitly. Public external-function signatures
 continue to use strings.

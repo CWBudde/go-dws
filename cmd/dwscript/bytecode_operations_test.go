@@ -133,3 +133,29 @@ func TestBytecodeStringWritePositions(t *testing.T) {
 		{Name: "once", Source: `var s:='abc'; function Index:Integer; begin Print('i'); Result:=2 end; function Value:String; begin Print('v'); Result:='😌' end; s[Index()]:=Value(); PrintLn(s);`, Output: "via😌c\n"},
 	})
 }
+
+func TestBytecodeGlobalArguments(t *testing.T) {
+	checkBytecodeOperations(t, []equivalence.Case{
+		{Name: "scalar results", Source: `var v:Variant:=1;
+WriteGlobalVar('name',v+1); PrintLn(ReadGlobalVar('name')); PrintLn(VarType(ReadGlobalVar('name')));
+WriteGlobalVar('name',v+0.5); PrintLn(ReadGlobalVar('name')); PrintLn(VarType(ReadGlobalVar('name')));
+WriteGlobalVar('name',v=1); PrintLn(ReadGlobalVar('name')); PrintLn(VarType(ReadGlobalVar('name')));`,
+			Output: "2\n20\n1.5\n5\nTrue\n11\n"},
+		{Name: "nil and empty", Source: `var v:Variant;
+WriteGlobalVar('n',v); PrintLn(VarIsEmpty(ReadGlobalVar('n')));
+v:=nil; WriteGlobalVar('n',v); PrintLn(VarIsNull(ReadGlobalVar('n')));
+WriteGlobalVar('n', Unassigned); PrintLn(VarIsEmpty(ReadGlobalVar('n')));`, Output: "True\nTrue\nTrue\n"},
+		{Name: "compare exchange", Source: `PrintLn(VarIsEmpty(CompareExchangeGlobalVar('name',42,Unassigned)));
+PrintLn(ReadGlobalVar('name')); var v:Variant:=1;
+PrintLn(CompareExchangeGlobalVar('name',v+1,v+41)); PrintLn(ReadGlobalVar('name'));`, Output: "True\n42\n42\n2\n"},
+		{Name: "JSON", Source: `var j:=JSON.Parse('{"b":true,"a":"😌&","n":null,"f":123,"c":[1,false]}');
+WriteGlobalVar('x',j); PrintLn(ReadGlobalVar('x'));
+WriteGlobalVar('x',j.b); PrintLn(ReadGlobalVar('x'));
+WriteGlobalVar('x',j.a); PrintLn(ReadGlobalVar('x'));
+WriteGlobalVar('x',j.n); PrintLn(ReadGlobalVar('x'));
+WriteGlobalVar('x',j.f); PrintLn(ReadGlobalVar('x')); PrintLn(VarType(ReadGlobalVar('x')));`,
+			Output: `{"a":"😌\u0026","b":true,"c":[1,false],"f":123,"n":null}` + "\ntrue\n😌&\nnull\n123\n256\n"},
+		{Name: "object rejected", Source: `type T=class end; var o:=new T; var v:Variant:=o; WriteGlobalVar('n', v);`,
+			Failure: &equivalence.Diagnostic{Phase: equivalence.Runtime, Message: "Cannot store global of type TClassSymbol", Line: 1, Column: 51}},
+	})
+}

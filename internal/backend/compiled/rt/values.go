@@ -38,7 +38,7 @@ func (v interfaceView) release(r *Runtime) { v.object.release(r) }
 type jsonValue struct {
 	leaf  any
 	keys  []string
-	items []any
+	items []*jsonValue
 	array bool
 }
 

@@ -34,6 +34,14 @@ code once, using the original checked units. `Run` applies the executing
 engine's platform, recursion limit and output policy. Platform files and
 explicitly shared global variables can persist between runs.
 
+To share `ReadGlobalVar` and `WriteGlobalVar` across engines, create
+`shared := dwscript.ShareGlobalVars(host)` once and pass
+`dwscript.WithPlatform(shared)` to each engine. Passing `nil` for `host`
+wraps a new default platform. Each wrapper owns its store and uses the
+wrapped clock for expiration. Scalar results keep their types, boxed nil
+becomes Null, and JSON strings keep their decoded content. Other JSON
+values are stored as compact JSON text. A store never holds a VM object.
+
 Use the AST evaluator for calls to Go functions and methods registered with
 the embedding API. The VM rejects those calls during lowering. It also checks
 for missing or changed bindings before execution, including a registration

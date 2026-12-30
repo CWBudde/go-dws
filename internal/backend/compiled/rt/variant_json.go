@@ -38,7 +38,7 @@ func variantNativeParse(r *Runtime, args []any) any {
 	return value
 }
 
-func (p *nativeJSONReader) read(depth int) (any, error) {
+func (p *nativeJSONReader) read(depth int) (*jsonValue, error) {
 	if p.remaining == 0 {
 		return nil, errors.New("too many JSON values")
 	}
@@ -73,7 +73,7 @@ func (p *nativeJSONReader) read(depth int) (any, error) {
 	}
 }
 
-func (p *nativeJSONReader) container(open json.Delim, depth int) (any, error) {
+func (p *nativeJSONReader) container(open json.Delim, depth int) (*jsonValue, error) {
 	v := &jsonValue{array: open == '['}
 	seen := make(map[string]int)
 	for p.decoder.More() {
