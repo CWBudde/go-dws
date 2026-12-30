@@ -4355,3 +4355,13 @@ surrogate pairs. `TestUpstreamLayout` and `TestUpstreamOtherFormats` cover
 CLI defaults through the source options, AST rendering and unchanged tree,
 JSON and compact output. The three formatter packages passed on Go 1.24.13
 and 1.26.8.
+
+### 13.6. Declarations and units
+
+`TestUpstreamPairs` matched `class`, `functions` and `unit` and their
+byte-identical second passes, including the single-statement branches,
+loops and repeat block in those routines. `TestUpstreamDeclarations`
+covers attributes, grouped fields, visibility, default properties, method
+directives, nested types, helper targets and unit initialization and
+finalization. Source order keeps related members together. An implicit
+enum sharing a set name receives only one level of indentation.

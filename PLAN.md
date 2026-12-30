@@ -147,7 +147,7 @@ Use the fixtures to settle layout differences and keep the [write safeguards](do
   spacing, optional breaks and grouped lines. Measure tabs and Unicode consistently.
   Test lines just below, at and above the chosen width. Keep token boundaries in
   compact mode and leave tree and JSON output unchanged.
-- [ ] 13.6 **Format declarations and units.** Cover `uses`, interface and implementation
+- [x] 13.6 **Format declarations and units.** Cover `uses`, interface and implementation
   sections, attributes, types, records, visibility sections, fields, methods,
   properties and routine headers. Match `class`, `functions` and `unit` including
   comments between sections and the placement of `begin` and `end`.

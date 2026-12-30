@@ -26,9 +26,10 @@ type sourcePart struct {
 	gap  string
 	token.Token
 	mate        int  // matching delimiter, or -1
-	parameters  bool // opening parenthesis of a routine header
 	lines       int  // required line breaks before the token
 	depthChange int  // indentation change at this boundary
+	parameters  bool // opening parenthesis of a routine header
+	typeName    bool // already indented, including implicit set enumerations
 }
 
 func formatUpstream(source string, program *ast.Program, raw, active []token.Token, opts Options) (string, error) {
@@ -44,6 +45,7 @@ func formatUpstream(source string, program *ast.Program, raw, active []token.Tok
 	}
 	s.markSyntax(program)
 	s.boundaries()
+	s.applyRules(program)
 	result := s.render()
 	if text != source {
 		result = "\uFEFF" + result
@@ -144,25 +146,87 @@ func (s *sourceLayout) markSyntax(program *ast.Program) {
 				s.parts[i].text = s.parts[i].Literal
 			}
 		case *ast.FunctionDecl:
-			if n.Name != nil {
-				open := s.last(n.Name.End()) + 1
-				if s.kind(open) == token.LPAREN {
-					s.parts[open].parameters = true
-				}
-			}
-		case *ast.BlockStatement:
-			start, end := s.index(n.Pos()), s.last(n.End())
-			if s.kind(start) == token.BEGIN && s.kind(end) == token.END {
-				s.pair(start, end)
-			}
+			s.markParameters(n.Name)
+		case *ast.InterfaceMethodDecl:
+			s.markParameters(n.Name)
 		case *ast.ClassDecl:
-			start, end := s.index(n.Pos()), s.index(n.CompletionPos)
-			if s.kind(start) == token.CLASS && s.kind(end) == token.END {
-				s.pair(start, end)
-			}
+			s.markTypeBody(n.Name, n.End(), token.CLASS)
+		case *ast.RecordDecl:
+			s.markTypeBody(n.Name, n.End(), token.RECORD)
+		case *ast.InterfaceDecl:
+			s.markTypeBody(n.Name, n.End(), token.INTERFACE)
+		case *ast.HelperDecl:
+			s.markTypeBody(n.Name, n.End(), token.HELPER)
+		case *ast.AnonymousRecordExpression:
+			s.markEnd(s.index(n.Pos()), n.End())
 		}
 		return true
 	})
+	s.pairBlocks()
+}
+
+// BEGIN also occurs in routines with locals whose synthetic BlockStatement
+// starts on a separator. Pair the remaining statement blocks after marking
+// the ends belonging to structured types.
+func (s *sourceLayout) pairBlocks() {
+	var stack []int
+	for i := range s.parts {
+		if s.kind(i-1) == token.DOT || s.kind(i-1) == token.QUESTION_DOT {
+			continue
+		}
+		switch s.kind(i) {
+		case token.BEGIN, token.TRY, token.CASE:
+			stack = append(stack, i)
+		case token.END:
+			if len(stack) > 0 && s.parts[i].mate < 0 {
+				s.pair(stack[len(stack)-1], i)
+				stack = stack[:len(stack)-1]
+			}
+		}
+	}
+}
+
+func (s *sourceLayout) applyRules(program *ast.Program) {
+	for i := range s.parts {
+		switch s.kind(i) {
+		case token.CLASS, token.RECORD, token.INTERFACE:
+			if end := s.parts[i].mate; end > i {
+				s.members(s.afterAncestry(i, end), end)
+			}
+		}
+	}
+	// Helper declarations can expose a member through two lists. Apply
+	// indentation once even when the visitor reaches a shared child twice.
+	seen := make(map[ast.Node]bool)
+	ast.Inspect(program, func(node ast.Node) bool {
+		if seen[node] {
+			return false
+		}
+		seen[node] = true
+		s.declaration(node)
+		s.statement(node)
+		return true
+	})
+}
+
+// next finds a token at the current nesting level. Matched groups can
+// contain the same punctuation as their enclosing declaration.
+func (s *sourceLayout) next(start, limit int, kind token.TokenType) int {
+	for i := max(0, start); i < min(limit, len(s.parts)); i++ {
+		if s.kind(i) == kind {
+			return i
+		}
+		if end := s.parts[i].mate; end > i {
+			i = end
+		}
+	}
+	return -1
+}
+
+func (s *sourceLayout) join(i int) {
+	if i >= 0 && i < len(s.parts) {
+		s.parts[i].lines = 0
+	}
 }
 
 func (s *sourceLayout) needsSpace(i int) bool {

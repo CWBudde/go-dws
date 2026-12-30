@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/cwbudde/go-dws/pkg/printer"
 )
 
 func TestAutoFormatComparison(t *testing.T) {
@@ -51,20 +53,45 @@ func autoFormatInputs(t *testing.T, dir string) []string {
 	return inputs
 }
 
+func autoFormatPair(t *testing.T, dir, name string) (string, string) {
+	t.Helper()
+	read := func(suffix string) string {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join(dir, name+suffix))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	return read(".pas"), read(".fmt.pas")
+}
+
+func TestUpstreamPairs(t *testing.T) {
+	dir := filepath.Join("..", "..", "testdata", "fixtures", "AutoFormat")
+	for _, name := range []string{"class", "functions", "unit"} {
+		t.Run(name, func(t *testing.T) {
+			source, want := autoFormatPair(t, dir, name)
+			opts := printer.UpstreamOptions()
+			got, err := printer.FormatSource(source, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := autoFormatDiff(want, got); diff != "" {
+				t.Errorf("%s\n%s", diff, got)
+			}
+			if again, err := printer.FormatSource(got, opts); err != nil || again != got {
+				t.Errorf("unstable second pass: %v\n%s", err, again)
+			}
+		})
+	}
+}
+
 func TestAutoFormatPairs(t *testing.T) {
 	dir := filepath.Join("..", "..", "testdata", "fixtures", "AutoFormat")
 	inputs := autoFormatInputs(t, dir)
 	for _, name := range inputs {
 		t.Run(name, func(t *testing.T) {
-			read := func(suffix string) string {
-				t.Helper()
-				b, err := os.ReadFile(filepath.Join(dir, name+suffix))
-				if err != nil {
-					t.Fatal(err)
-				}
-				return string(b)
-			}
-			source, want := read(".pas"), read(".fmt.pas")
+			source, want := autoFormatPair(t, dir, name)
 			path := fmtInput(t, t.TempDir(), name+".pas", source)
 			preview := autoFormatPreview(t, path, source, want, name == "unit" || name == "functions")
 			autoFormatWrite(t, path, source, want, preview, name != "function_params")
