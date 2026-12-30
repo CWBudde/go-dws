@@ -12,6 +12,11 @@ import (
 // The emitter has the module's type table for builtins whose signatures depend
 // on the element type of an array or address.
 func (e *emitter) builtin(fn *ir.Function, args []string, pos token.Position) (string, error) {
+	if e.browser != nil {
+		if expr := e.browserCall(fn, args); expr != "" {
+			return expr, nil
+		}
+	}
 	if expr := e.arrayConversion(fn, args, pos); expr != "" {
 		return expr, nil
 	}

@@ -96,7 +96,13 @@ func (d *Document) Script() Source {
 		if part.Kind != JavaScript {
 			continue
 		}
-		b.add(d, last, mask(d.text[last:part.From]), false)
+		gap := mask(d.text[last:part.From])
+		if last != 0 {
+			// Each region ends a statement list even without an explicit
+			// semicolon. Reuse the closing delimiter's first column.
+			gap = ";" + gap[1:]
+		}
+		b.add(d, last, gap, false)
 		b.add(d, part.From, d.Body(part), true)
 		last = part.To
 	}

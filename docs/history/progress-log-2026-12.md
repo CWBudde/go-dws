@@ -4510,3 +4510,9 @@ enum sharing a set name receives only one level of indentation.
   ./internal/testutil/filtertest` passed twice with playwright-core 1.66.1
   and Chromium 161.0.8219.4. Controls include missing Chromium, recovery
   after a timeout, empty output, page errors and isolation.
+
+### 12.6 Browser code generation
+
+- Reused checked SSA and the JavaScript emitter. Page programs call the page's `Print` and `PrintLn` and let the browser report uncaught errors. The Node and Wasm runtime adapters retain their existing defaults.
+- Preserved the order of ordinary JS, shared declarations and unit lifetime by resuming the entry procedure at each subsequent block. Included templates use the same subfilter and source map.
+- Chromium matched `two_blocks`, `two_blocks2`, `exception`, `neg_constant` and `type_alias`. Controls covered cross-tag and adjacent blocks, page argument types and an embedded script terminator. Lowering, JS and Wasm package tests passed.

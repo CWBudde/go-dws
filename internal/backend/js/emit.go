@@ -1,4 +1,4 @@
-// Package js emits standalone Node.js programs from verified DWScript SSA.
+// Package js emits Node.js and browser programs from verified DWScript SSA.
 package js
 
 import (
@@ -16,16 +16,16 @@ import (
 // Interfaces boxed in Variants use the same representation as DWScript.
 // Invalid input and unsupported operations return no partial script.
 func Emit(m *ir.Module) ([]byte, error) {
-	return emit(m, true)
+	return emit(m, true, nil)
 }
 
 // EmitForUJSCodeGen preserves the Variant conventions of upstream's JavaScript
 // harness. It shares the production lowering and cleanup path.
 func EmitForUJSCodeGen(m *ir.Module) ([]byte, error) {
-	return emit(m, false)
+	return emit(m, false, nil)
 }
 
-func emit(m *ir.Module, nativeVariants bool) ([]byte, error) {
+func emit(m *ir.Module, nativeVariants bool, browser *browserHost) ([]byte, error) {
 	tree, err := structure.Build(m)
 	if err != nil {
 		return nil, fmt.Errorf("invalid IR: %w", err)
@@ -37,7 +37,8 @@ func emit(m *ir.Module, nativeVariants bool) ([]byte, error) {
 		return nil, err
 	}
 	e := emitter{
-		module: m, globals: make(map[*ir.Global]string), routines: make(map[*ir.Function]string),
+		browser: browser,
+		module:  m, globals: make(map[*ir.Global]string), routines: make(map[*ir.Function]string),
 		nativeVariants: nativeVariants,
 	}
 	if err = e.script(tree); err != nil {
@@ -47,6 +48,7 @@ func emit(m *ir.Module, nativeVariants bool) ([]byte, error) {
 }
 
 type emitter struct {
+	browser        *browserHost
 	module         *ir.Module
 	globals        map[*ir.Global]string
 	routines       map[*ir.Function]string
@@ -67,7 +69,11 @@ func (e *emitter) line(s string) {
 }
 
 func (e *emitter) script(tree *structure.Module) error {
-	e.line("(() => {")
+	if e.browser != nil {
+		e.line(e.browser.prefix() + "(() => {")
+	} else {
+		e.line("(() => {")
+	}
 	e.depth++
 	e.line("\"use strict\";")
 	e.prelude()
@@ -91,11 +97,15 @@ func (e *emitter) script(tree *structure.Module) error {
 			}
 		}
 	}
-	e.line("try {")
-	e.line("  $program();")
-	e.line("} catch (e) {")
-	e.failure()
-	e.line("}")
+	if e.browser != nil {
+		e.line("return $program();")
+	} else {
+		e.line("try {")
+		e.line("  $program();")
+		e.line("} catch (e) {")
+		e.failure()
+		e.line("}")
+	}
 	e.depth--
 	e.line("})();")
 	return nil
@@ -135,7 +145,11 @@ func (e *emitter) function(fn *structure.Function) error {
 	for _, v := range fn.Source.Params {
 		e.values[v] = names.claim("v_", v.Name)
 	}
-	e.line("function " + e.routines[fn.Source] + "(" + strings.Join(e.args(fn.Source.Params), ", ") + ") {")
+	kind := "function "
+	if e.browser != nil && e.browser.resume != "" && fn.Source == e.module.Functions[0] {
+		kind = "function* "
+	}
+	e.line(kind + e.routines[fn.Source] + "(" + strings.Join(e.args(fn.Source.Params), ", ") + ") {")
 	e.depth++
 	var locals []string
 	for _, v := range fn.Locals {

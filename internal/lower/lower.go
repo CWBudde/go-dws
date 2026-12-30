@@ -37,6 +37,16 @@ func (e *UnsupportedError) Error() string {
 // program entry, including initialization of global storage in source order.
 // Each invocation owns its graph and leaves the frontend result unchanged.
 func Lower(result *frontend.Result) (*ir.Module, error) {
+	return lower(result, nil)
+}
+
+// LowerBrowser preserves the points where execution returns to a page
+// between top-level pas2js regions. All regions share one lexical scope.
+func LowerBrowser(result *frontend.Result, boundaries []token.Position) (*ir.Module, error) {
+	return lower(result, boundaries)
+}
+
+func lower(result *frontend.Result, boundaries []token.Position) (*ir.Module, error) {
 	if result == nil || result.Program == nil || result.SemanticInfo == nil ||
 		!result.SemanticAttempted || !result.SemanticSuccessful || result.HasFatalDiagnostics() {
 		return nil, errors.New("lower: expected a successfully analyzed program")
@@ -64,7 +74,19 @@ func Lower(result *frontend.Result) (*ir.Module, error) {
 	}
 	b.prepare(result.Program.Statements)
 	b.prepareBoxes(result.Program)
-	b.statements(result.Program.Statements)
+	rest := result.Program.Statements
+	for _, stop := range boundaries {
+		i := 0
+		for i < len(rest) && rest[i].Pos().Offset < stop.Offset {
+			i++
+		}
+		b.statements(rest[:i])
+		if p.err == nil && b.block.Term == nil {
+			b.intrinsicAt(stop, "browser.yield", ir.Void)
+		}
+		rest = rest[i:]
+	}
+	b.statements(rest)
 	if p.err == nil {
 		p.bindMethods()
 	}

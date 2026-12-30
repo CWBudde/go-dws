@@ -21,27 +21,33 @@ func Compile(input string, opts Options) (*frontend.Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	source, err := doc.HTML(nil)
+	files := newFiles(opts)
+	source, err := files.template(doc)
 	if err != nil {
+		if files.failure != nil {
+			return files.failure, nil
+		}
 		return nil, err
 	}
-	return opts.analyze(source, true), nil
+	return files.analyze(source), nil
 }
 
-func (opts Options) analyzeScript(source Source) *frontend.Result {
+func newScriptFiles(opts Options) *files {
 	opts.Frontend.UnitExtensions = []string{".pas"}
-	return opts.analyze(source, false)
+	opts.Frontend.VariablesAsVarOnly = true
+	f := newFiles(opts)
+	f.script = true
+	return f
 }
 
-func (opts Options) analyze(source Source, server bool) *frontend.Result {
-	files := newFiles(opts)
-	source, err := files.expand(source, opts.Frontend.Filename)
+func (files *files) analyze(source Source) *frontend.Result {
+	source, err := files.expand(source, files.opts.Frontend.Filename)
 	if err != nil {
 		return files.failure
 	}
 	cfg := files.config()
 	result := frontend.ParseWithOptions(source.Text, cfg)
-	if server && result.Program != nil {
+	if !files.script && result.Program != nil {
 		// The HTML unit's historical aliases use the normal Print builtins.
 		// Parse them separately so they neither shift positions nor run
 		// through a caller's include resolver.
@@ -53,6 +59,9 @@ func (opts Options) analyze(source Source, server bool) *frontend.Result {
 		return files.failure
 	}
 	files.remap(result.Diagnostics)
+	if len(files.messages) > 0 {
+		result.Diagnostics = append(files.messages, result.Diagnostics...)
+	}
 	return result
 }
 

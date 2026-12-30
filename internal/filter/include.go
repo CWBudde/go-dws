@@ -17,9 +17,12 @@ import (
 
 // files is private to one compiler invocation, including its units.
 type files struct {
-	sources map[string]Source
-	failure *frontend.Result
-	opts    Options
+	sources  map[string]Source
+	failure  *frontend.Result
+	messages []frontend.Diagnostic
+	script   bool
+	nextID   uint
+	opts     Options
 }
 
 func newFiles(opts Options) *files {
@@ -123,6 +126,9 @@ func (f *files) expand(s Source, name string) (Source, error) {
 		}
 		child, err := f.open(d, stack, seen)
 		if err != nil {
+			if f.failure != nil {
+				return "", err
+			}
 			message := fmt.Sprintf("cannot include %q: %v", d.Name, err)
 			diag := frontend.Diagnostic{Message: message, Phase: frontend.PhaseParsing, Fatal: true, BlocksSemantic: true, Stop: true}
 			f.failure = &frontend.Result{Diagnostics: []frontend.Diagnostic{diag.At(pos.doc.Name, pos.doc.Position(pos.origin))}}
@@ -187,11 +193,14 @@ func (f *files) open(d lexer.IncludeDirective, stack []included, seen map[string
 	path := filepath.Join(root, rel)
 	child := included{path: rel, name: d.Name}
 	if d.Filtered {
+		if f.script {
+			return included{}, errors.New("filtered includes require an HTML block")
+		}
 		doc, err := Scan(path, data, DefaultPatterns())
 		if err != nil {
 			return included{}, err
 		}
-		child.code, err = doc.HTML(nil)
+		child.code, err = f.template(doc)
 		if err != nil {
 			return included{}, err
 		}

@@ -64,7 +64,7 @@ Keep those checks and measure the `.dws` drivers separately.
   Chromium pages with network access blocked, deadlines and output limits. Capture
   `document.body.innerText` at the upstream observation point. Test an empty body,
   script errors and timeouts. A missing browser must invalidate a browser run.
-- [ ] 12.6 **Emit browser-compatible blocks.** Reuse [lowering](internal/lower/) and [JS emission](internal/backend/js/)
+- [x] 12.6 **Emit browser-compatible blocks.** Reuse [lowering](internal/lower/) and [JS emission](internal/backend/js/)
   with a browser host for page-defined `Print` and `PrintLn`. Preserve surrounding
   JavaScript, execution order and shared declarations in `two_blocks` and `two_blocks2`.
   Escape script terminators in generated literals. Check `neg_constant`, `type_alias`

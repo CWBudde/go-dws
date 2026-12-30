@@ -133,7 +133,7 @@ func TestFilterScriptDependencies(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		r := opts.analyzeScript(d.Script())
+		r := newScriptFiles(opts).analyze(d.Script())
 		if tc.problem != "" {
 			if !r.HasFatalDiagnostics() || !strings.Contains(strings.Join(r.DiagnosticStrings(), "\n"), tc.problem) {
 				t.Errorf("%s: %v", tc.source, r.DiagnosticStrings())
@@ -152,5 +152,37 @@ func TestFilterScriptDependencies(t *testing.T) {
 		} else if len(r.Program.Statements) == 0 {
 			t.Error("empty include")
 		}
+	}
+}
+
+func TestIncludedBrowserProgram(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{
+		"render": "<script><%pas2js {$I 'decl'}%>Print('before');<%pas2js Print(n) %></script>",
+		"decl":   "var n:=1;",
+		"bad-js": "<script>\nπ<%pas2js Missing; %></script>",
+	})
+	opts := Options{Frontend: frontend.Options{Filename: "site", IncludeDir: root}}
+	r, err := Compile("<?pas {$F 'render'} ?>", opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.HasFatalDiagnostics() {
+		t.Fatal(r.DiagnosticStrings())
+	}
+	var output strings.Builder
+	engine := interp.New(&output)
+	engine.SetSemanticInfo(r.SemanticInfo)
+	engine.Eval(r.Program)
+	if s := output.String(); strings.Count(s, ".next();") < 2 || !strings.Contains(s, "Print('before');") {
+		t.Fatal("missing included script")
+	}
+
+	r, err = Compile("<?pas {$F 'bad-js'} ?>", opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.HasFatalDiagnostics() || filepath.Base(r.Diagnostics[0].SourceFile()) != "bad-js" || r.Diagnostics[0].Line != 2 || r.Diagnostics[0].Column != 11 {
+		t.Fatalf("expected mapped child script error: %v", r.Diagnostics)
 	}
 }
