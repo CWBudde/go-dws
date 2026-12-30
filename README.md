@@ -169,6 +169,20 @@ requires Go and Clang to build. The resulting executable runs without
 those tools. The experimental emitters handle a checked subset and report
 unsupported constructs during compilation.
 
+### Rendering trusted templates
+
+```bash
+./bin/dwscript run --template -e '<p><?pas=6*7?></p>'
+# <p>42</p>
+./bin/dwscript run --template page.html > rendered.html
+```
+
+In Go, use `engine.CompileTemplate(source, dwscript.TemplateOptions{})` and
+`engine.Run(program)`. Both entry points execute server blocks on the AST
+interpreter and leave generated JavaScript for the page. Expressions write raw
+HTML. See the [template guide](docs/guide/templates.md) for escaping, includes,
+browser bindings and the release profile.
+
 ### Formatting source files
 
 Preview changes with `dwscript fmt -d script.dws`. Use `dwscript fmt -w script.dws`

@@ -42,6 +42,11 @@ func Compile(input string, opts Options) (*frontend.Result, error) {
 }
 
 func newScriptFiles(opts Options) *files {
+	// Page code cannot call the server's Go bindings. Its lowering needs a
+	// checked program even when server-side type checking was disabled.
+	opts.Frontend.HostCalls = nil
+	opts.Frontend.HostFunctions = nil
+	opts.Frontend.SkipTypeCheck = false
 	opts.Frontend.FilterScript = true
 	opts.Frontend.UnitExtensions = []string{".pas"}
 	opts.Frontend.VariablesAsVarOnly = true

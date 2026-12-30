@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/cwbudde/go-dws/internal/bytecode"
+	"github.com/cwbudde/go-dws/internal/filter"
 	"github.com/cwbudde/go-dws/internal/frontend"
 	"github.com/cwbudde/go-dws/internal/hostplatform"
 	"github.com/cwbudde/go-dws/internal/interp"
@@ -71,6 +72,11 @@ func (e *Engine) Compile(source string) (*Program, error) {
 // the main file's directory for unit lookup. Dependencies are resolved once
 // and the returned program can run after the source files are removed.
 func (e *Engine) CompileNamed(filename, source string) (*Program, error) {
+	opts := e.compileOptions(filename)
+	return e.program(frontend.CompileWithOptions(source, opts), opts, false)
+}
+
+func (e *Engine) compileOptions(filename string) frontend.Options {
 	opts := frontend.OptionsForFile(filename)
 	opts.HostCalls = make(map[*ast.Identifier]*types.FunctionType)
 	opts.DWScriptCompatibility = e.options.DWScriptCompatibility
@@ -78,13 +84,16 @@ func (e *Engine) CompileNamed(filename, source string) (*Program, error) {
 	opts.SkipTypeCheck = !e.options.TypeCheck
 	opts.UnitSearchPaths = e.options.UnitSearchPaths
 	opts.HostFunctions = e.externalFunctions.FunctionTypes()
-	result := frontend.CompileWithOptions(source, opts)
+	return opts
+}
 
-	if result.HasFatalDiagnostics() {
+func (e *Engine) program(result *frontend.Result, opts frontend.Options, template bool) (*Program, error) {
+	if result.HasFatalDiagnostics() || template && result.SemanticAttempted && !result.SemanticSuccessful {
 		return nil, compileErrorFromFrontend(result)
 	}
 
 	program := &Program{
+		template:        template,
 		hostCalls:       opts.HostCalls,
 		ast:             result.Program,
 		unitRegistry:    result.UnitRegistry,
@@ -92,7 +101,7 @@ func (e *Engine) CompileNamed(filename, source string) (*Program, error) {
 		semanticInfo:    result.SemanticInfo,
 		unitSearchPaths: e.options.UnitSearchPaths,
 	}
-	if result.SemanticSuccessful && result.SemanticAttempted {
+	if !template && result.SemanticSuccessful && result.SemanticAttempted {
 		// AST callers can pass a checked program to another engine. Cache the
 		// immutable module, never the first engine's settings or mutable state.
 		program.bytecode = sync.OnceValues(func() (*bytecode.Program, error) {
@@ -172,14 +181,7 @@ func (e *Engine) Parse(source string) (*ast.Program, error) {
 func compileErrorFromFrontend(result *frontend.Result) *CompileError {
 	errors := make([]*Error, 0, len(result.Diagnostics))
 	for _, diag := range result.Diagnostics {
-		errors = append(errors, &Error{
-			Message:  diag.Message,
-			Line:     diag.Line,
-			Column:   diag.Column,
-			Length:   diag.Length,
-			Severity: severityFromFrontend(diag.Severity),
-			Code:     diag.Code,
-		})
+		errors = append(errors, publicDiagnostic(diag))
 	}
 
 	stage := "parsing"
@@ -193,6 +195,10 @@ func compileErrorFromFrontend(result *frontend.Result) *CompileError {
 		Stage:  stage,
 		Errors: errors,
 	}
+}
+
+func publicDiagnostic(diag frontend.Diagnostic) *Error {
+	return NewError(diag.Message, diag.Line, diag.Column, diag.Length, severityFromFrontend(diag.Severity), diag.Code)
 }
 
 func severityFromFrontend(sev frontend.Severity) ErrorSeverity {
@@ -314,6 +320,9 @@ func (e *Engine) runInterpreter(program *Program, output io.Writer) (result *Res
 	options := e.options
 	options.ExternalFunctions = e.externalFunctions
 	interpreter := interp.NewWithOptions(output, &options)
+	if program.template {
+		interpreter.SetLineEnding(filter.LineEnding)
+	}
 	if program.semanticInfo != nil {
 		interpreter.SetSemanticInfo(program.semanticInfo)
 		interpreter.SetHostCalls(program.hostCalls)
@@ -402,6 +411,7 @@ type Program struct {
 	semanticInfo    *ast.SemanticInfo
 	bytecode        func() (*bytecode.Program, error)
 	unitSearchPaths []string
+	template        bool
 }
 
 // AST returns the Abstract Syntax Tree of the compiled program.
@@ -422,6 +432,9 @@ func (p *Program) AST() *ast.Program {
 }
 
 func (p *Program) checkedBytecode() (*bytecode.Program, error) {
+	if p.template {
+		return nil, errTemplateBytecode
+	}
 	if p.bytecode == nil {
 		return nil, newBytecodeCompileError(errors.New("bytecode requires a successful type check, recompile without WithTypeCheck(false)"))
 	}

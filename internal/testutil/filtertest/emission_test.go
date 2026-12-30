@@ -1,10 +1,12 @@
 package filtertest
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/cwbudde/go-dws/internal/filter"
+	"github.com/cwbudde/go-dws/pkg/dwscript"
 )
 
 func TestJSFilterOutput(t *testing.T) {
@@ -80,12 +82,9 @@ func TestFilterOptimizations(t *testing.T) {
 }
 
 func TestDynamicCallChecksArguments(t *testing.T) {
-	r, err := compile(driver{name: "call", source: `<%pas2js var obj: Variant; obj.run(unknownArgument); %>`})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !r.HasFatalDiagnostics() || !strings.Contains(strings.Join(r.DiagnosticStrings(), "\n"), "unknownArgument") {
-		t.Fatalf("unchecked dynamic arguments: %v", r.DiagnosticStrings())
+	_, messages, err := compileDriver(driver{name: "call", source: `<%pas2js var obj: Variant; obj.run(unknownArgument); %>`}, filter.Options{})
+	if err == nil || !strings.Contains(strings.Join(messages, "\n"), "unknownArgument") {
+		t.Fatalf("unchecked dynamic arguments: %v", messages)
 	}
 }
 
@@ -105,12 +104,9 @@ func TestBrowserRoutineDiagnostics(t *testing.T) {
 		{"malformed async", "async var n:=1;", "Procedure or function expected"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r, err := compile(driver{name: tc.name, source: "<%pas2js " + tc.source + " %>"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !r.HasFatalDiagnostics() || !strings.Contains(strings.Join(r.DiagnosticStrings(), "\n"), tc.message) {
-				t.Fatalf("want %q, got %v", tc.message, r.DiagnosticStrings())
+			_, messages, err := compileDriver(driver{name: tc.name, source: "<%pas2js " + tc.source + " %>"}, filter.Options{})
+			if err == nil || !strings.Contains(strings.Join(messages, "\n"), tc.message) {
+				t.Fatalf("want %q, got %v", tc.message, messages)
 			}
 		})
 	}
@@ -121,19 +117,17 @@ func TestBrowserRoutineDiagnostics(t *testing.T) {
 func TestJSFilterScriptsFail(t *testing.T) {
 	for _, d := range inventory(t, "JSFilterScriptsFail", failNames) {
 		t.Run(d.name, func(t *testing.T) {
-			r, err := compile(d)
-			if err != nil {
-				t.Fatal(err)
+			run, messages, err := compileDriver(d, filter.Options{})
+			var ce *dwscript.CompileError
+			if d.want == "" && (run == nil || err != nil) || d.want != "" && (run != nil || !errors.As(err, &ce)) {
+				t.Fatalf("unexpected compilation status: %v", err)
 			}
 			got := ""
-			if len(r.Diagnostics) > 0 {
-				got = strings.Join(r.DiagnosticStrings(), "\n") + "\n"
+			if len(messages) > 0 {
+				got = strings.Join(messages, "\n") + "\n"
 			}
 			if err := d.compare("compiler messages", got, nil); err != nil {
 				t.Fatalf("%v\nall diagnostics: %s", err, got)
-			}
-			if (d.want == "" && !r.SemanticSuccessful) || (d.want != "") != r.HasFatalDiagnostics() {
-				t.Fatalf("wrong success status: fatal=%t semantic=%t", r.HasFatalDiagnostics(), r.SemanticSuccessful)
 			}
 		})
 	}

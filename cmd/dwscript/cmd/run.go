@@ -13,6 +13,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/bytecode"
 	"github.com/cwbudde/go-dws/internal/encoding"
 	"github.com/cwbudde/go-dws/internal/errors"
+	"github.com/cwbudde/go-dws/internal/filter"
 	"github.com/cwbudde/go-dws/internal/fixtureconfig"
 	"github.com/cwbudde/go-dws/internal/frontend"
 	"github.com/cwbudde/go-dws/internal/interp"
@@ -34,6 +35,8 @@ var (
 	showUnits                   bool
 	maxRecursion                int
 	bytecodeMode                bool
+	templateMode                bool
+	templateRelease             bool
 	hintsLevel                  string
 	symbolDictionaryDiagnostics bool
 	dwscriptCompatibility       bool
@@ -78,6 +81,9 @@ Examples:
   # Run a script file
   dwscript run script.dws
 
+  # Render a trusted HTML template, leaving JavaScript for the browser
+  dwscript run --template page.html
+
   # Evaluate an inline expression
   dwscript run -e "PrintLn('Hello, World!');"
 
@@ -103,6 +109,8 @@ func init() {
 	runCmd.Flags().BoolVar(&showUnits, "show-units", false, "display unit dependency tree")
 	runCmd.Flags().IntVar(&maxRecursion, "max-recursion", 1024, "maximum recursion depth (default: 1024)")
 	runCmd.Flags().BoolVar(&bytecodeMode, "bytecode", false, "execute checked source on the experimental DWC 2.0 VM")
+	runCmd.Flags().BoolVar(&templateMode, "template", false, "render trusted HTML with <?pas, <?pas= and <%pas2js blocks on the AST interpreter")
+	runCmd.Flags().BoolVar(&templateRelease, "template-release", false, "optimize, smart-link and obfuscate page scripts, omitting browser checks and finalizers (requires --template)")
 	runCmd.Flags().StringVar(&hintsLevel, "hints", "off", "print compiler hints/warnings to stderr, non-fatal: off|normal|strict|pedantic (pedantic includes case-mismatch hints)")
 	runCmd.Flags().BoolVar(&dwscriptCompatibility, "dwscript-compatibility", false, "apply DWScript restrictions on closures, statement lambdas, lazy callbacks and compound property assignments")
 	runCmd.Flags().BoolVar(&symbolDictionaryDiagnostics, "symbol-dictionary-diagnostics", true, "enable unused-symbol and unwritten reference-parameter hints (subject to --hints)")
@@ -209,23 +217,16 @@ func runScript(cmd *cobra.Command, args []string) error {
 	if cmd != nil && cmd.Context() != nil {
 		ctx = cmd.Context()
 	}
-	artifact := evalExpr == "" && len(args) == 1 && filepath.Ext(args[0]) == ".dwc"
-	if artifact || bytecodeMode {
-		if cmd != nil {
-			cmd.SilenceUsage = true
-		}
-		if !typeCheck {
-			return fmt.Errorf("bytecode requires type checking, remove --type-check=false")
-		}
+	inline := evalExpr != "" || templateMode && cmd != nil && cmd.Flags().Changed("eval")
+	artifact := !inline && len(args) == 1 && filepath.Ext(args[0]) == ".dwc"
+	if err := validateRunInput(cmd, artifact); err != nil {
+		return err
 	}
 	// Precompiled bytecode files bypass the source pipeline entirely.
 	if artifact {
-		if testEnvelope || compileOnly {
-			return fmt.Errorf("--test-envelope and --compile-only are not supported for precompiled .dwc files")
-		}
 		return runBytecodeFile(ctx, args[0])
 	}
-	input, filename, err := loadRunInput(args)
+	input, filename, err := loadRunInput(args, inline)
 	if err != nil {
 		return err
 	}
@@ -234,11 +235,30 @@ func runScript(cmd *cobra.Command, args []string) error {
 		// script's, so do not append the usage block to diagnostics.
 		cmd.SilenceUsage = true
 	}
-	cs, done, err := compileRunInput(input, filename)
+	cs, done, err := compileRunInput(input, filename, inline)
 	if err != nil || done {
 		return err
 	}
 	return executeScript(ctx, cs)
+}
+
+func validateRunInput(cmd *cobra.Command, artifact bool) error {
+	if err := validateTemplateFlags(artifact); err != nil {
+		return err
+	}
+	if !artifact && !bytecodeMode {
+		return nil
+	}
+	if cmd != nil {
+		cmd.SilenceUsage = true
+	}
+	if !typeCheck {
+		return fmt.Errorf("bytecode requires type checking, remove --type-check=false")
+	}
+	if artifact && (testEnvelope || compileOnly) {
+		return fmt.Errorf("--test-envelope and --compile-only are not supported for precompiled .dwc files")
+	}
+	return nil
 }
 
 // normalizeDiagnosticsMode validates --diagnostics and applies the plain mode that
@@ -269,8 +289,8 @@ func normalizeDiagnosticsMode() error {
 
 // loadRunInput returns the script source and the name to report it under: the -e
 // expression as "<eval>", or the decoded contents of the single file argument.
-func loadRunInput(args []string) (input, filename string, err error) {
-	if evalExpr != "" {
+func loadRunInput(args []string, inline bool) (input, filename string, err error) {
+	if inline {
 		return evalExpr, evalFilename, nil
 	}
 	if len(args) != 1 {
@@ -294,24 +314,28 @@ type compiledScript struct {
 	usedUnits       []string
 	searchPaths     []string
 	envelopeMsgs    []string
+	template        bool
 }
 
 // compileRunInput runs the shared frontend (the same pipeline pkg/dwscript and the
 // fixture harness use) and reports its diagnostics. done is true when nothing is
 // left to execute (--compile-only); a non-nil error means compilation failed.
-func compileRunInput(input, filename string) (cs *compiledScript, done bool, err error) {
+func compileRunInput(input, filename string, inline bool) (cs *compiledScript, done bool, err error) {
 	// Without an explicit include root, only file inputs enable includes.
 	hintLevel, wantHints := parseHintsLevel(hintsLevel)
 	compileOpts := frontend.Options{Filename: filename, HintsLevel: hintLevel, Defines: predefinedSymbols, DisableSymbolDictionaryDiagnostics: !symbolDictionaryDiagnostics}
 	compileOpts.DWScriptCompatibility = dwscriptCompatibility
 	compileOpts.AnonymousMain = compileOnly
-	if testEnvelope && evalExpr == "" {
+	if testEnvelope && !inline {
 		compileOpts.MainFileName = fixtureconfig.MainFileName(filename)
 	}
 	if includeDir != "" {
 		compileOpts.IncludeDir = includeDir
-	} else if evalExpr == "" {
+	} else if !inline {
 		compileOpts.IncludeDir = filepath.Dir(filename)
+	}
+	if templateMode {
+		return compileRunTemplate(input, compileOpts, wantHints)
 	}
 
 	parse := frontend.ParseWithOptions
@@ -384,6 +408,9 @@ func executeScript(ctx context.Context, cs *compiledScript) error {
 		stdout = &progOut
 	}
 	interpreter := newRunInterpreter(stdout, testClock)
+	if cs.template {
+		interpreter.SetLineEnding(filter.LineEnding)
+	}
 	if memoryTestHost {
 		var host fixtureconfig.MemoryHost
 		if err := host.Bind(interpreter.RegisterObjectProcedure, interpreter.RetainObject); err != nil {

@@ -11,17 +11,59 @@ import (
 	"github.com/cwbudde/go-dws/internal/interp"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/semantic"
+	"github.com/cwbudde/go-dws/pkg/dwscript"
 )
 
-func compile(d driver) (*frontend.Result, error) {
-	return compileWith(d, filter.Options{})
+// Exercise the public embedding path for every driver. Keep compilation and
+// execution separate so the diagnostic suite can never run a template.
+func compileDriver(d driver, opts filter.Options) (run func() (string, error), messages []string, err error) {
+	if opts.Optimize || opts.SmartLink || opts.Obfuscate {
+		// Isolate individual passes in compiler controls only. The public
+		// release preset enables all of them together.
+		return compileControl(d, opts)
+	}
+	engine, err := dwscript.New(dwscript.WithOutput(nil), dwscript.WithUnitSearchPaths(root+"JSFilterScripts"))
+	if err != nil {
+		return nil, nil, err
+	}
+	p, err := engine.CompileTemplate(d.source, dwscript.TemplateOptions{
+		Filename: d.name, IncludeDir: root + "SimpleScripts", Release: opts.Release,
+		OnDiagnostic: func(diag dwscript.TemplateDiagnostic) { messages = append(messages, diag.Rendered) },
+	})
+	if err != nil {
+		return nil, messages, err
+	}
+	return func() (string, error) {
+		r, err := engine.Run(p)
+		if err != nil {
+			return "", err
+		}
+		return r.Output, nil
+	}, messages, nil
 }
 
-func compileWith(d driver, opts filter.Options) (*frontend.Result, error) {
+func compileControl(d driver, opts filter.Options) (func() (string, error), []string, error) {
 	opts.Frontend = frontend.Options{
 		Filename: d.name, IncludeDir: root + "SimpleScripts", UnitSearchPaths: []string{root + "JSFilterScripts"},
 	}
-	return filter.Compile(d.source, opts)
+	r, err := filter.Compile(d.source, opts)
+	if err != nil {
+		return nil, nil, err
+	}
+	if r.HasFatalDiagnostics() || !r.SemanticSuccessful {
+		return nil, nil, fmt.Errorf("compile: %s", strings.Join(r.DiagnosticStrings(), "\n"))
+	}
+	return func() (string, error) {
+		var b strings.Builder
+		engine := interp.New(&b)
+		engine.SetLineEnding(filter.LineEnding)
+		engine.SetSemanticInfo(r.SemanticInfo)
+		v := engine.Eval(r.Program)
+		if v != nil && runtime.KindOf(v) == runtime.KindError {
+			return "", errors.New(v.String())
+		}
+		return b.String(), nil
+	}, r.DiagnosticStrings(), nil
 }
 
 func render(d driver) (string, error) {
@@ -29,26 +71,14 @@ func render(d driver) (string, error) {
 }
 
 func renderWith(d driver, opts filter.Options) (string, error) {
-	r, err := compileWith(d, opts)
+	run, messages, err := compileDriver(d, opts)
 	if err != nil {
 		return "", err
 	}
-	if len(r.Diagnostics) > 0 || !r.SemanticSuccessful {
-		return "", fmt.Errorf("compile: %s", strings.Join(r.DiagnosticStrings(), "\n"))
+	if len(messages) > 0 {
+		return "", fmt.Errorf("compile: %s", strings.Join(messages, "\n"))
 	}
-	return execute(r)
-}
-
-func execute(r *frontend.Result) (string, error) {
-	var b strings.Builder
-	engine := interp.New(&b)
-	engine.SetLineEnding(filter.LineEnding)
-	engine.SetSemanticInfo(r.SemanticInfo)
-	v := engine.Eval(r.Program)
-	if v != nil && runtime.KindOf(v) == runtime.KindError {
-		return "", errors.New(v.String())
-	}
-	return b.String(), nil
+	return run()
 }
 
 func checkHTML(t *testing.T, d driver) {

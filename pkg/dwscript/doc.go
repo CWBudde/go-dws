@@ -45,6 +45,10 @@
 // The compiler reads dependencies from the host filesystem. [WithPlatform]
 // configures runtime services separately.
 //
+// Use [Engine.CompileTemplate] to process trusted templates on the AST
+// interpreter. Expressions write raw HTML. Page scripts are emitted as
+// JavaScript for the browser. Ordinary scripts never enable these filters.
+//
 // For better performance when running the same script multiple times,
 // compile once and run many times:
 //

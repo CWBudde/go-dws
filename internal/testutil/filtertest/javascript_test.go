@@ -24,18 +24,12 @@ func checkScriptsWith(t *testing.T, drivers []driver, opts filter.Options) {
 	var prefixes []string
 	var ready []driver
 	for _, d := range drivers {
-		r, err := compileWith(d, opts)
+		run, messages, err := compileDriver(d, opts)
 		if err != nil {
 			t.Run(d.name, func(t *testing.T) { t.Fatal(d.compare("compile", "", err)) })
 			continue
 		}
-		if r.HasFatalDiagnostics() || !r.SemanticSuccessful {
-			t.Run(d.name, func(t *testing.T) {
-				t.Fatal(d.compare("compile", "", errors.New(strings.Join(r.DiagnosticStrings(), "\n"))))
-			})
-			continue
-		}
-		html, err := execute(r)
+		html, err := run()
 		if err != nil {
 			t.Run(d.name, func(t *testing.T) { t.Fatal(d.compare("template", "", err)) })
 			continue
@@ -43,8 +37,8 @@ func checkScriptsWith(t *testing.T, drivers []driver, opts filter.Options) {
 		pages = append(pages, html)
 		ready = append(ready, d)
 		prefix := ""
-		if len(r.Diagnostics) > 0 {
-			prefix = "Errors >>>>\n" + strings.Join(r.DiagnosticStrings(), "\n") + "\nResult >>>>\n"
+		if len(messages) > 0 {
+			prefix = "Errors >>>>\n" + strings.Join(messages, "\n") + "\nResult >>>>\n"
 		}
 		prefixes = append(prefixes, prefix)
 	}

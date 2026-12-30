@@ -96,7 +96,7 @@ Keep those checks and measure the `.dws` drivers separately.
   preserving external and published names. Check collisions with page variables.
   Repeat all 57 positive cases with the settings from `UJSFilterTests.ReleaseScripts`.
   Prove the options affect generated code and report release results separately.
-- [ ] 12.14 **Expose explicit template processing.** Share an opt-in path between
+- [x] 12.14 **Expose explicit template processing.** Share an opt-in path between
   the Go API and CLI. Test literal-only input, mixed templates, includes, diagnostics
   and unchanged ordinary scripts. Document trusted input, raw HTML and JavaScript
   execution boundaries. Keep the browser dependency in the test runner.

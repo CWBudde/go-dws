@@ -44,6 +44,7 @@ Status figures are generated, never hand-edited:
 | [`guide/error-messages.md`](guide/error-messages.md) | Error message format, positions, stack traces; DWScript wire format appendix |
 | [`guide/ffi-guide.md`](guide/ffi-guide.md) | Foreign function interface quick start |
 | [`guide/ffi.md`](guide/ffi.md) | Full FFI reference |
+| [`guide/templates.md`](guide/templates.md) | Trusted HTML templates, includes and browser JavaScript |
 
 ## Architecture (how the code is built)
 
