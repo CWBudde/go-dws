@@ -44,6 +44,7 @@ import (
 type Lexer struct {
 	hintsLevel         token.HintLevel
 	includeResolver    IncludeResolver
+	visitInclude       func(IncludeDirective) (string, error)
 	decls              *declTracker
 	constants          constTracker
 	defines            map[string]struct{}

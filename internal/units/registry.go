@@ -19,6 +19,7 @@ import (
 // It caches compiled units to avoid reloading and detects circular dependencies.
 type UnitRegistry struct {
 	includeResolver lexer.IncludeResolver
+	readSource      func(string) ([]byte, error)
 	// units maps unit names to loaded Unit instances (case-insensitive)
 	units *ident.Map[*Unit]
 
@@ -50,6 +51,12 @@ type UnitRegistry struct {
 func (r *UnitRegistry) SetSourceLookup(extensions []string, resolver lexer.IncludeResolver) {
 	r.extensions = slices.Clone(extensions)
 	r.includeResolver = resolver
+}
+
+// SetSourceReader supplies a host reader after unit name and path resolution.
+// The default is os.ReadFile.
+func (r *UnitRegistry) SetSourceReader(read func(string) ([]byte, error)) {
+	r.readSource = read
 }
 
 // SetSourceFile excludes the top-level source from subsequent unit lookup.
@@ -196,7 +203,11 @@ func (r *UnitRegistry) loadUnit(name string, searchPaths []string, forAnalysis b
 
 func (r *UnitRegistry) readUnit(name, filePath string, forAnalysis bool) (*Unit, []*ast.Identifier, error) {
 	// Read the source file
-	source, err := os.ReadFile(filePath)
+	read := r.readSource
+	if read == nil {
+		read = os.ReadFile
+	}
+	source, err := read(filePath)
 	if err != nil {
 		return nil, nil, fmt.Errorf("cannot read unit file '%s': %w", filePath, err)
 	}

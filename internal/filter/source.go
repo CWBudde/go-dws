@@ -58,13 +58,33 @@ func (s Source) Location(line, column int) (string, token.Position) {
 		}
 		column--
 	}
-	i := sort.Search(len(s.spans), func(i int) bool { return s.spans[i].start > at }) - 1
+	a := s.at(at)
+	return a.doc.Name, a.doc.Position(a.origin)
+}
+
+func (s Source) at(offset int) span {
+	i := sort.Search(len(s.spans), func(i int) bool { return s.spans[i].start > offset }) - 1
 	a := s.spans[i]
-	pos := a.origin
 	if a.copied {
-		pos += at - a.start
+		a.origin += offset - a.start
 	}
-	return a.doc.Name, a.doc.Position(pos)
+	return a
+}
+
+// appendRange preserves the maps on both sides of an include or replacement.
+func (b *builder) appendRange(s Source, start, end int) {
+	if start >= end {
+		return
+	}
+	a := s.at(start)
+	b.spans = append(b.spans, span{a.doc, b.out.Len(), a.origin, a.copied})
+	i := sort.Search(len(s.spans), func(i int) bool { return s.spans[i].start > start })
+	for ; i < len(s.spans) && s.spans[i].start < end; i++ {
+		next := s.spans[i]
+		next.start += b.out.Len() - start
+		b.spans = append(b.spans, next)
+	}
+	b.out.WriteString(s.Text[start:end])
 }
 
 // Script selects all pas2js blocks as one program. Mask the rest to keep

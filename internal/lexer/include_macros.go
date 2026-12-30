@@ -57,6 +57,9 @@ func (l *Lexer) handleIncludeMacro(raw string, startPos Position, terminated boo
 		return true
 	}
 	l.directiveToken = replacement
+	if l.visitInclude != nil && ident.Contains([]string{"file", "line", "linenum"}, name) {
+		l.visitSource(IncludeDirective{Macro: ident.Normalize(name), Start: startPos.Offset})
+	}
 	return true
 }
 

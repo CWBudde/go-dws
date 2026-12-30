@@ -1,0 +1,202 @@
+package filter
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/cwbudde/go-dws/internal/encoding"
+	"github.com/cwbudde/go-dws/internal/frontend"
+	"github.com/cwbudde/go-dws/internal/lexer"
+	"github.com/cwbudde/go-dws/pkg/ident"
+)
+
+// files is private to one compiler invocation, including its units.
+type files struct {
+	sources map[string]Source
+	failure *frontend.Result
+	opts    Options
+}
+
+func newFiles(opts Options) *files {
+	if opts.MaxDepth <= 0 || opts.MaxDepth > lexer.MaxIncludeDepth {
+		opts.MaxDepth = lexer.MaxIncludeDepth
+	}
+	return &files{opts: opts, sources: make(map[string]Source)}
+}
+
+func (f *files) config() frontend.Options {
+	cfg := f.opts.Frontend
+	if len(cfg.UnitSearchPaths) == 0 {
+		// An unnamed template must not implicitly search the process CWD.
+		cfg.UnitSearchPaths = []string{cfg.IncludeDir}
+	}
+	cfg.UnitReader = f.unit
+	// Do not let the ordinary lexer reopen dependencies relative to CWD
+	// or to an imported unit after the mapped expansion pass.
+	cfg.IncludeResolver = func(name, _ string) (string, string, error) {
+		return "", "", fmt.Errorf("unexpanded include %q", name)
+	}
+	return cfg
+}
+
+// Use os.Root even for a resolved unit, since a symlink can point outside
+// a configured directory. The open file is the only content we decode.
+func readWithin(root, name string) (string, error) {
+	if root == "" {
+		return "", errors.New("no include root configured")
+	}
+	if !filepath.IsLocal(name) {
+		return "", fmt.Errorf("path %q outside configured root", name)
+	}
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return "", err
+	}
+	data, err := fs.ReadFile(dir.FS(), filepath.ToSlash(filepath.Clean(name)))
+	if err = errors.Join(err, dir.Close()); err != nil {
+		return "", err
+	}
+	return encoding.DecodeBytes(data)
+}
+
+func rawSource(name, text string) Source {
+	d := &Document{Name: name, text: text, lines: lineStarts(text)}
+	return Source{text, d.lines, []span{{doc: d, copied: true}}}
+}
+
+func (f *files) unit(path string) ([]byte, error) {
+	text, err := readWithin(filepath.Dir(path), filepath.Base(path))
+	if err != nil {
+		return nil, err
+	}
+	s, err := f.expand(rawSource(path, text), path)
+	if err != nil {
+		return nil, err
+	}
+	return []byte(s.Text), nil
+}
+
+type included struct {
+	path, name string
+	code       Source
+	cursor     int
+}
+
+// expand walks active file directives in the lexer's own nesting order.
+// The second pass parses one source, so a declaration in a child is
+// visible to its caller and diagnostics are still ordered by execution.
+func (f *files) expand(s Source, name string) (Source, error) {
+	if !strings.Contains(s.Text, "{$") {
+		f.sources[name] = s
+		return s, nil
+	}
+	var out builder
+	stack := []included{{code: s}}
+	seen := make(map[string]bool)
+	finish := func(depth int) {
+		for len(stack) > depth {
+			top := stack[len(stack)-1]
+			out.appendRange(top.code, top.cursor, len(top.code.Text))
+			stack = stack[:len(stack)-1]
+			if len(stack) > 0 {
+				// Separate tokens and stop a trailing line comment in the child.
+				parent := stack[len(stack)-1]
+				pos := parent.code.at(parent.cursor)
+				out.add(pos.doc, pos.origin, "\n", false)
+			}
+		}
+	}
+	err := lexer.WalkIncludes(s.Text, f.opts.Frontend.Defines, func(d lexer.IncludeDirective) (string, error) {
+		finish(d.Depth + 1)
+		parent := &stack[d.Depth]
+		out.appendRange(parent.code, parent.cursor, d.Start)
+		parent.cursor = d.End
+		pos := parent.code.at(d.Start)
+		if d.Macro != "" {
+			out.add(pos.doc, pos.origin, macro(d.Macro, parent.name, pos), false)
+			return "", nil
+		}
+		child, err := f.open(d, stack, seen)
+		if err != nil {
+			message := fmt.Sprintf("cannot include %q: %v", d.Name, err)
+			diag := frontend.Diagnostic{Message: message, Phase: frontend.PhaseParsing, Fatal: true, BlocksSemantic: true, Stop: true}
+			f.failure = &frontend.Result{Diagnostics: []frontend.Diagnostic{diag.At(pos.doc.Name, pos.doc.Position(pos.origin))}}
+			return "", err
+		}
+		out.add(pos.doc, pos.origin, " ", false)
+		if child.code.Text != "" {
+			stack = append(stack, child)
+		}
+		return child.code.Text, nil
+	})
+	if err != nil {
+		return Source{}, err
+	}
+	finish(0)
+	result := out.source()
+	f.sources[name] = result
+	return result, nil
+}
+
+func macro(kind, name string, pos span) string {
+	if kind == "file" {
+		if name == "" {
+			name = "*MainModule*"
+		}
+		return "'" + literalEscapes.Replace(name) + "'"
+	}
+	n := strconv.Itoa(pos.doc.Position(pos.origin).Line)
+	if kind == "linenum" {
+		return n
+	}
+	return "'" + n + "'"
+}
+
+func (f *files) open(d lexer.IncludeDirective, stack []included, seen map[string]bool) (included, error) {
+	if d.Name == "" {
+		return included{}, errors.New("name of include file expected")
+	}
+	rel := filepath.FromSlash(strings.ReplaceAll(d.Name, "\\", "/"))
+	if filepath.IsAbs(rel) || filepath.VolumeName(rel) != "" {
+		return included{}, errors.New("path outside configured root")
+	}
+	rel = filepath.Join(filepath.Dir(stack[d.Depth].path), rel)
+	key := ident.Normalize(rel)
+	if d.Once && seen[key] {
+		return included{}, nil
+	}
+	if d.Depth >= f.opts.MaxDepth {
+		return included{}, fmt.Errorf("maximum include depth %d exceeded", f.opts.MaxDepth)
+	}
+	for _, frame := range stack {
+		if frame.path == rel {
+			return included{}, errors.New("cyclic include")
+		}
+	}
+	root := f.opts.Frontend.IncludeDir
+	data, err := readWithin(root, rel)
+	if err != nil {
+		return included{}, err
+	}
+	seen[key] = true
+	path := filepath.Join(root, rel)
+	child := included{path: rel, name: d.Name}
+	if d.Filtered {
+		doc, err := Scan(path, data, DefaultPatterns())
+		if err != nil {
+			return included{}, err
+		}
+		child.code, err = doc.HTML(nil)
+		if err != nil {
+			return included{}, err
+		}
+	} else {
+		child.code = rawSource(path, data)
+	}
+	return child, nil
+}

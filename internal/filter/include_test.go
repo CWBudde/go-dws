@@ -1,0 +1,156 @@
+package filter
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/cwbudde/go-dws/internal/frontend"
+	"github.com/cwbudde/go-dws/internal/interp"
+	"github.com/cwbudde/go-dws/internal/interp/runtime"
+)
+
+func writeFiles(t *testing.T, root string, files map[string]string) {
+	t.Helper()
+	for name, s := range files {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(s), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestFilteredIncludes(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{
+		"B": "B", "C": "({C} )();", "D": "\tD\n",
+		"lib/header": "\ufeff<b><?pas {$filter 'content'} ?></b>", "lib/content": "<?pas=x?>",
+		"lib/inc": "{$define imported}Print(x+1);",
+		"loc":     "head\n<?pas Print({$I %FILE%},':',{$I %LINE%}); ?>",
+		"once":    "{$include_once 'once'} Print('ok');",
+	})
+	for _, tc := range []struct{ name, in, want string }{
+		{"one", "a<?pas\r\n{$F \"B\"}\r\n?>c", "aBc"},
+		{"many", "a<?pas\n{$F \"B\"}\n{$F \"C\"}\n{$F \"D\"}\n?>f<?pas= \"g\" ?>", "aB({C} )();\tD\nfg"},
+		{"relative nested", "<?pas var x:=41; {$F 'lib/header'} {$I 'lib/inc'} {$ifdef imported}Print('!');{$endif}?>", "<b>41</b>42!"},
+		{"inactive", "<?pas {$ifdef never}{$F 'no'}{$endif} Print('{$F bad}'); ?>", "{$F bad}"},
+		{"locations", "<?pas {$F 'loc'} ?>", "head\nloc:2"},
+		{"once", "<?pas {$include_once 'once'}{$include_once 'once'} ?>", "ok"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := Compile(tc.in, Options{Frontend: frontend.Options{IncludeDir: root}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.HasFatalDiagnostics() {
+				t.Fatal(r.DiagnosticStrings())
+			}
+			var output strings.Builder
+			engine := interp.New(&output)
+			engine.SetSemanticInfo(r.SemanticInfo)
+			if v := engine.Eval(r.Program); v != nil && runtime.KindOf(v) == runtime.KindError {
+				t.Fatal(v.String())
+			}
+			if output.String() != tc.want {
+				t.Errorf("got %q, want %q", output.String(), tc.want)
+			}
+		})
+	}
+}
+
+func TestFilteredIncludeErrors(t *testing.T) {
+	parent := t.TempDir()
+	root := filepath.Join(parent, "site")
+	writeFiles(t, parent, map[string]string{"out": "outside", "site/one": "<?pas {$F 'two'} ?>", "site/two": "<?pas {$F 'one'} ?>", "site/bad": "hi\nπ<?pas=Missing?>", "site/start": "A<?pas {$F 'bad'} ?>", "site/raw": "UnknownName;"})
+	for _, tc := range []struct {
+		name, in, file, problem string
+		depth, line, col        int
+	}{
+		{"cycle", "<?pas {$F 'one'} ?>", "two", "cycl", 0, 1, 7},
+		{"depth", "<?pas {$F 'one'} ?>", "one", "depth", 1, 1, 7},
+		{"missing", "body\n<?pas {$F 'no'} ?>", "index.dws", "no", 0, 2, 7},
+		{"traversal", "<?pas {$F '../out'} ?>", "index.dws", "outside", 0, 1, 7},
+		{"absolute", "<?pas {$I '" + filepath.Join(parent, "out") + "'} ?>", "index.dws", "outside", 0, 1, 7},
+		{"inner", "<?pas {$F 'start'} ?>", "bad", "Missing", 0, 2, 8},
+		{"raw", "<?pas {$I 'raw'} ?>", "raw", "UnknownName", 0, 1, 1},
+		{"after", "<?pas {$F 'one0'} ?>\n<?pas=BadName?>", "index.dws", "BadName", 0, 2, 7},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			writeFiles(t, root, map[string]string{"one0": "long\n\r\ntext"})
+			opts := Options{Frontend: frontend.OptionsForFile(filepath.Join(root, "index.dws")), MaxDepth: tc.depth}
+			r, err := Compile(tc.in, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !r.HasFatalDiagnostics() {
+				t.Fatal("missing diagnostic")
+			}
+			d := r.Diagnostics[0]
+			if !strings.Contains(d.Render(), tc.problem) || d.SourceFile() != filepath.Join(root, tc.file) || d.Line != tc.line || d.Column != tc.col {
+				t.Errorf("got %q %d:%d %s", d.SourceFile(), d.Line, d.Column, d.Render())
+			}
+		})
+	}
+}
+
+func TestFilterRoots(t *testing.T) {
+	parent := t.TempDir()
+	root := filepath.Join(parent, "site")
+	writeFiles(t, parent, map[string]string{"out.pas": "unit Other; interface implementation end.", "site/plain": "ok"})
+	if err := os.Symlink("../out.pas", filepath.Join(root, "Other.pas")); err != nil {
+		t.Skip(err)
+	}
+	for _, body := range []string{"{$F 'Other.pas'}", "{$I 'Other.pas'}", "uses Other;"} {
+		r, err := Compile("<?pas "+body+" ?>", Options{Frontend: frontend.OptionsForFile(filepath.Join(root, "main.dws"))})
+		if err != nil || !r.HasFatalDiagnostics() {
+			t.Fatalf("%s escaped root: %v, %v", body, r, err)
+		}
+	}
+	t.Chdir(root)
+	for _, body := range []string{"{$F 'plain'}", "{$I 'plain'}", "uses Other;"} {
+		r, err := Compile("<?pas "+body+" ?>", Options{})
+		if err != nil || !r.HasFatalDiagnostics() {
+			t.Fatalf("%s read from cwd: %v, %v", body, r, err)
+		}
+	}
+}
+
+func TestFilterScriptDependencies(t *testing.T) {
+	root := "../../testdata/fixtures"
+	opts := Options{Frontend: frontend.Options{Filename: "unit-test.dws", IncludeDir: filepath.Join(root, "SimpleScripts"), UnitSearchPaths: []string{filepath.Join(root, "JSFilterScripts")}}}
+	for _, tc := range []struct{ source, unit, problem string }{
+		{"uses Hello; HelloFunc('world');", "Hello", ""},
+		{"uses ExternalNative; var o:TNative;", "ExternalNative", ""},
+		{"{$I 'include.inc'}", "", ""},
+		{"uses MissingUnit;", "", "MissingUnit"},
+		{"{$I 'Hello.pas'}", "", "Hello.pas"},
+	} {
+		d, err := Scan(opts.Frontend.Filename, "<%pas2js "+tc.source+" %>", DefaultPatterns())
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := opts.analyzeScript(d.Script())
+		if tc.problem != "" {
+			if !r.HasFatalDiagnostics() || !strings.Contains(strings.Join(r.DiagnosticStrings(), "\n"), tc.problem) {
+				t.Errorf("%s: %v", tc.source, r.DiagnosticStrings())
+			}
+			continue
+		}
+		if !r.SemanticSuccessful || r.HasFatalDiagnostics() {
+			t.Errorf("%s: %v", tc.source, r.DiagnosticStrings())
+			continue
+		}
+		if tc.unit != "" {
+			u, ok := r.UnitRegistry.GetUnit(tc.unit)
+			if !ok || filepath.Base(u.FilePath) != tc.unit+".pas" {
+				t.Errorf("unit %s: %v", tc.unit, u)
+			}
+		} else if len(r.Program.Statements) == 0 {
+			t.Error("empty include")
+		}
+	}
+}

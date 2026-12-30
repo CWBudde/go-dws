@@ -53,7 +53,7 @@ Keep those checks and measure the `.dws` drivers separately.
   text through the existing frontend and evaluator. Verify `eval`, `tight`, `variables`,
   both `stuffed` cases and `bigblock`. Preserve literal text and distinguish raw output
   from escaping. Require all ten HTML results.
-- [ ] 12.4 **Resolve filtered includes and units.** Exercise `{$F}` with the upstream
+- [x] 12.4 **Resolve filtered includes and units.** Exercise `{$F}` with the upstream
   include controls. Respect configured roots, cycle and depth limits and original
   filenames. Resolve JS units from `JSFilterScripts` and includes from `SimpleScripts`.
   Test `Hello.pas`, `ExternalNative.pas` and a missing dependency.

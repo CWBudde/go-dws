@@ -239,6 +239,8 @@ type Options struct {
 	// IncludeResolver overrides IncludeDir and unit-relative lookup for
 	// hosts that supply a single include callback for every source.
 	IncludeResolver lexer.IncludeResolver
+	// UnitReader optionally decodes and transforms resolved unit files.
+	UnitReader func(string) ([]byte, error)
 	// Filename is recorded in diagnostics and passed to the analyzer; it may be "" or "<eval>".
 	Filename string
 	// MainFileName overrides Filename for %MAINFILE% without changing

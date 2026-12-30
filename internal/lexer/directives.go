@@ -143,7 +143,11 @@ func (l *Lexer) processDirective() {
 		l.handleIf(content, parentActive, startPos)
 		l.condStack[len(l.condStack)-1].skipPos = conditionalArgumentEnd(content, startPos)
 	case "include", "i", "include_once":
-		l.handleInclude(name, content, parentActive, startPos, closePos)
+		if l.visitInclude != nil && parentActive {
+			l.visitFile(name, content, startPos)
+		} else {
+			l.handleInclude(name, content, parentActive, startPos, closePos)
+		}
 	case "hint":
 		l.handleMessageDirective(content, parentActive, startPos, closePos, SeverityHint, "Hint", false)
 	case "warning":
@@ -156,9 +160,12 @@ func (l *Lexer) processDirective() {
 		l.handleSwitchToggle(name, content, parentActive, startPos, closePos)
 	case "r", "resource":
 		l.handleStringSwitch(content, parentActive, startPos, closePos)
-	case "region", "endregion", "filter", "f":
-		// Recognized and ignored: {$REGION} only structures source for editors, and
-		// {$FILTER} is an include variant whose filtering is not implemented.
+	case "filter", "f":
+		if l.visitInclude != nil && parentActive {
+			l.visitFile(name, content, startPos)
+		}
+	case "region", "endregion":
+		// Editor structure only.
 	default:
 		// Gated on parentActive: an unknown switch inside a dead {$IFDEF} branch is
 		// not reported (FailureScripts/switch_invalid3).

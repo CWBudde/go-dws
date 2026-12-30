@@ -20,9 +20,9 @@ import (
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
-// maxIncludeDepth bounds the include stack to guard against runaway recursion via
+// MaxIncludeDepth bounds the include stack to guard against runaway recursion via
 // plain {$INCLUDE} (which, unlike {$INCLUDE_ONCE}, has no self-reference guard).
-const maxIncludeDepth = 1024
+const MaxIncludeDepth = 1024
 
 // IncludeResolver loads the source referenced by an include directive.
 //
@@ -147,7 +147,7 @@ func (l *Lexer) handleInclude(name, content string, parentActive bool, startPos,
 	}
 	l.includedPaths[canonical] = struct{}{}
 
-	if len(l.includeStack) >= maxIncludeDepth {
+	if len(l.includeStack) >= MaxIncludeDepth {
 		l.addIncludeError("include nesting too deep (possible cyclic {$INCLUDE})", startPos)
 		return
 	}

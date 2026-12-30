@@ -4485,3 +4485,15 @@ enum sharing a set name receives only one level of indentation.
 - All 10 HTML drivers matched exactly, including the two `stuffed` drivers
   that first exposed the LF difference. The frontend, interpreter,
   evaluator, embedding and filter tests passed with `go test -count=1`.
+
+### 12.4 Filtered includes and unit lookup
+
+- Walked active directives in lexer order so filtered `{$F}` and plain
+  `{$I}` files share scope, nested definitions and include-once state.
+  Preserved positions and location macros through expansion. Kept file
+  access under the configured roots, with cycle and depth checks.
+- Verified both upstream include examples, relative nesting, inactive
+  branches, symlinks, missing files and diagnostics in included files.
+  The JS dependency controls load `Hello.pas` and `ExternalNative.pas`
+  from JSFilterScripts and `include.inc` from SimpleScripts.
+- Filter, lexer, parser, unit, frontend and embedding tests passed.
