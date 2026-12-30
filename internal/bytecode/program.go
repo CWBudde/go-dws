@@ -92,6 +92,9 @@ func Compile(m *ir.Module) (*Program, error) {
 	if main.Builtin || main.Abstract || main.Return != ir.Void || len(main.Params) > 0 {
 		return nil, errors.New("bytecode requires a parameterless procedure as entry")
 	}
+	if err := checkLimits(m); err != nil {
+		return nil, fmt.Errorf("invalid bytecode: %w", err)
+	}
 	tables, err := compiled.Describe(m)
 	if err != nil {
 		return nil, err

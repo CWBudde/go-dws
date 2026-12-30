@@ -1,6 +1,7 @@
 package bytecode
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -14,11 +15,18 @@ import (
 // ReadProgram reads one complete DWC file, rejecting oversized input even
 // when the reader cannot report a length.
 func ReadProgram(r io.Reader) (*Program, error) {
-	data, err := io.ReadAll(io.LimitReader(r, maxArtifactBytes+1))
-	if err != nil {
+	var header [len(artifactHeader)]byte
+	if _, err := io.ReadFull(r, header[:]); err != nil {
+		return nil, fmt.Errorf("read bytecode header: %w", err)
+	}
+	if err := checkHeader(header[:]); err != nil {
+		return nil, err
+	}
+	data := bytes.NewBuffer(header[:])
+	if _, err := data.ReadFrom(io.LimitReader(r, int64(maxArtifactBytes-len(header)+1))); err != nil {
 		return nil, fmt.Errorf("read bytecode: %w", err)
 	}
-	return Load(data)
+	return Load(data.Bytes())
 }
 
 // Load relinks DWC 2.0 without source or an interpreter. Reconstruct the
@@ -28,7 +36,7 @@ func Load(data []byte) (*Program, error) {
 	if err := checkHeader(data); err != nil {
 		return nil, err
 	}
-	d := decoder{data: data, at: len(artifactHeader), remaining: 1 << 20}
+	d := decoder{data: data, at: len(artifactHeader), remaining: maxTableEntries}
 	m := d.module()
 	if d.err != nil {
 		return nil, d.err
@@ -38,7 +46,9 @@ func Load(data []byte) (*Program, error) {
 	}
 	p, err := Compile(m)
 	if err != nil {
-		return nil, fmt.Errorf("invalid bytecode program: %w", err)
+		// A persisted declaration that cannot be linked invalidates the
+		// artifact. Do not classify it as a source coverage limitation.
+		return nil, fmt.Errorf("invalid bytecode program: %v", err)
 	}
 	return p, nil
 }
@@ -111,13 +121,24 @@ func (d *decoder) number() int {
 	return int(n)
 }
 func (d *decoder) count(what string, minBytes int) int {
+	return d.limited(what, minBytes, maxTableEntries)
+}
+func (d *decoder) limited(what string, minBytes, limit int) int {
 	n := d.number()
-	if n > d.remaining || n > (len(d.data)-d.at)/minBytes {
+	if n > limit || n > d.remaining || n > (len(d.data)-d.at)/minBytes {
 		d.fail("invalid %s count %d", what, n)
 		return 0
 	}
 	d.remaining -= n
 	return n
+}
+func (d *decoder) label() string {
+	n := d.number()
+	if n > maxLabelBytes {
+		d.fail("label exceeds %d bytes", maxLabelBytes)
+		return ""
+	}
+	return string(d.read(n))
 }
 func (d *decoder) text() string { return string(d.read(d.number())) }
 func (d *decoder) boolean() bool {
@@ -144,11 +165,11 @@ func ref[T any](d *decoder, items []*T, id uint32, what string) *T {
 
 func (d *decoder) module() *ir.Module {
 	m := &ir.Module{}
-	m.Functions = make([]*ir.Function, d.count("function", 29))
+	m.Functions = make([]*ir.Function, d.limited("function", 29, maxDeclarations))
 	for i := range m.Functions {
 		m.Functions[i] = &ir.Function{}
 	}
-	m.Types = make([]ir.TypeDef, d.count("type", 61))
+	m.Types = make([]ir.TypeDef, d.limited("type", 61, maxDeclarations))
 	for i := range m.Types {
 		d.typedef(m, i)
 		if d.err != nil {
@@ -172,24 +193,24 @@ func (d *decoder) module() *ir.Module {
 func (d *decoder) typedef(m *ir.Module, i int) {
 	t := &m.Types[i]
 	t.Kind = ir.TypeKind(d.u8())
-	t.Name = d.text()
+	t.Name = d.label()
 	t.Elem = ir.Type(d.u32())
 	t.Key = ir.Type(d.u32())
 	t.Parent = ir.Type(d.u32())
 	t.Return = ir.Type(d.u32())
 	t.Destructor = ref(d, m.Functions, d.u32(), "destructor")
 	t.Low, t.Len = int64(d.u64()), int64(d.u64())
-	t.Params = make([]ir.Type, d.count("type parameter", 4))
+	t.Params = make([]ir.Type, d.limited("type parameter", 4, maxOperands))
 	for j := range t.Params {
 		t.Params[j] = ir.Type(d.u32())
 	}
 	t.Fields = make([]ir.Field, d.count("field", 8))
 	for j := range t.Fields {
-		t.Fields[j] = ir.Field{Name: d.text(), Type: ir.Type(d.u32())}
+		t.Fields[j] = ir.Field{Name: d.label(), Type: ir.Type(d.u32())}
 	}
 	t.Members = make([]ir.EnumMember, d.count("member", 12))
 	for j := range t.Members {
-		t.Members[j] = ir.EnumMember{Name: d.text(), Ordinal: int64(d.u64())}
+		t.Members[j] = ir.EnumMember{Name: d.label(), Ordinal: int64(d.u64())}
 	}
 	class := ir.Type(i) + ir.FirstUser
 	for range d.count("interface", 5) {

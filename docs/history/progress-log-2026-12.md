@@ -4117,3 +4117,17 @@ output, unit finalization and named fault with its caller. The tests also check
 NUL and supplementary text, exact float bits, back edges, escaping closures,
 dispatch and typed handlers. An independent version 1 test checks the rebuild
 instruction. Race tests passed for the VM, IR and reporting command.
+
+### 11.13 Verify artifacts before use
+
+Added cumulative table and file budgets, per-frame and operand limits, bounded
+handler and layout depth, and checks for source positions, method slots and
+script-only callbacks. Old headers are rejected before the body is read.
+Truncated files, invalid references, inconsistent control flow, and unknown or
+incompatible builtin declarations yield no program. An invalid saved module
+invalidates a backend run even when the corresponding source operation would
+have counted as unsupported.
+
+Verified the changes with race and 386 tests. Two bounded `FuzzLoad` runs passed,
+including 1,395,156 coverage-guided executions over 150 seconds. The harness
+performs round trips and disassembly only. See the [limits and reproducer](../decisions/bytecode-vm.md#validation-and-resource-limits).

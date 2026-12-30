@@ -112,6 +112,28 @@ The file contains no source text, host pointers or mutable execution state.
 See `TestArtifactVersionTwoLayout` for the minimal encoding and
 `TestArtifactOtherProcess` for a source-free reload with an imported routine.
 
+### Validation and resource limits
+
+The loader checks the header before reading the body and caps a file at 32 MiB.
+Every count is checked against the remaining bytes before allocation. The whole
+file shares a budget of 262,144 table entries, including nested fields, parameters,
+registers, instructions, operands, regions, blocks, phis and edge transfers. The
+[compiler limits](../../internal/bytecode/limits.go) also cap types and routines at
+16,384 each, blocks at 16,384 per routine, operands at 4,096 per instruction and
+the frame at 65,536 slots including the reserved slot and parallel-copy scratch.
+Names allow up to 4,096 UTF-8 bytes and exclude control characters. Class chains,
+inline layouts and nested exception handlers are limited to 256 levels.
+
+The verifier checks definition order, use and dominance, types, call signatures,
+branch and handler targets, dispatch and destructor declarations, and all builtin
+bindings before returning a program. Only a successfully loaded program can be
+listed or executed. This bounds decoding and verification. Executing a valid
+program can still consume resources and use the host's granted services.
+
+Run `go test ./internal/bytecode -run '^$' -fuzz '^FuzzLoad$' -fuzztime=2m -parallel=4`
+to exercise arbitrary files and mutations inside valid modules. The fuzz target
+checks byte-for-byte re-encoding and disassembly without executing fuzz inputs.
+
 ## Version 1 inventory
 
 `internal/bytecode` is about 12,900 non-test lines across 21 files (plus about 17,000 lines of tests):

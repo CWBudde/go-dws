@@ -92,7 +92,7 @@ PrintLn(42);
   layout, stable ordering and version checks. Verify equivalent disassembly and results
   after reload in another process without source files. Keep version 1 compatibility
   tests separate from new-format tests.
-- [ ] 11.13 **Validate before loading or tracing.** Bound total allocations and nesting.
+- [x] 11.13 **Validate before loading or tracing.** Bound total allocations and nesting.
   Check lengths, opcodes, indices, jump targets, frame sizes, handler ranges and
   builtin signatures. Fuzz decoding and verification with bounded inputs. Reject
   malformed files before any instruction runs, without panics or partial writes.

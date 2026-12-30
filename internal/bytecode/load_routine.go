@@ -22,10 +22,10 @@ func (r *routineDecoder) function() {
 		return
 	}
 	f.Builtin, f.Abstract, f.RecordMethod = flags&flagBuiltin != 0, flags&flagAbstract != 0, flags&flagRecord != 0
-	f.Name, f.Unit, f.Return = r.text(), r.text(), ir.Type(r.u32())
+	f.Name, f.Unit, f.Return = r.label(), r.label(), ir.Type(r.u32())
 	params := r.number()
-	r.slots = make([]ir.Value, r.count("register", 4))
-	if params > len(r.slots) {
+	r.slots = make([]ir.Value, r.limited("register", 4, maxFrameSlots-1))
+	if params > maxOperands || params > len(r.slots) {
 		r.fail("more parameters than registers")
 		return
 	}
@@ -59,11 +59,11 @@ func (r *routineDecoder) target() *ir.Block {
 
 func (r *routineDecoder) structure() {
 	f := r.fn
-	f.Blocks = make([]*ir.Block, r.count("block", 33))
+	f.Blocks = make([]*ir.Block, r.limited("block", 33, maxBlocks))
 	for i := range f.Blocks {
 		f.Blocks[i] = &ir.Block{}
 	}
-	f.Regions = make([]*ir.Region, r.count("handler", 9))
+	f.Regions = make([]*ir.Region, r.limited("handler", 9, len(f.Blocks)))
 	for i := range f.Regions {
 		f.Regions[i] = &ir.Region{}
 	}
@@ -121,11 +121,7 @@ func (r *routineDecoder) block(b *ir.Block) {
 		r.fail("raise site on non-throw block")
 		return
 	}
-	n := r.count("successor", 8)
-	if n > 2 {
-		r.fail("too many successors")
-		return
-	}
+	n := r.limited("successor", 8, 2)
 	for range n {
 		r.edge(b)
 	}
@@ -169,7 +165,7 @@ func (r *routineDecoder) instruction() *ir.Instr {
 	} else {
 		in.Index = index
 	}
-	in.Args = make([]*ir.Value, r.count("operand", 4))
+	in.Args = make([]*ir.Value, r.limited("operand", 4, maxOperands))
 	for i := range in.Args {
 		in.Args[i] = r.slot()
 	}
