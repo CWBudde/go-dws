@@ -4062,3 +4062,13 @@ short-circuit operands, nested loops, integer extremes, NaN and cancellation.
 String reads and writes now use the same source position as the evaluator.
 Shared UTF-8 helpers keep edits character-based. The 16-folder report matched
 202 executions and 13 diagnostics. All other cases stopped before execution.
+
+### 11.8 Preserve writes across calls
+
+The new backend runs implicit, recursive and nested calls, overloads, defaults,
+procedure references and escaping closures. It keeps projected cell addresses
+and unwinds compiler-generated cleanup regions. TestRegisterWritableArguments
+checks exact output for the five 11.1 cases twice. The public version 1 guard
+stays active until the coordinated switch in 11.15. All 15 shared operation
+controls passed without gaps, and 459 executions plus 13 diagnostics matched
+across the corpus.

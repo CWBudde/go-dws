@@ -7,26 +7,20 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cwbudde/go-dws/internal/testutil/equivalence"
 	"github.com/cwbudde/go-dws/pkg/dwscript"
 )
 
 func TestBytecodeVarArguments(t *testing.T) {
-	const write = "procedure P(var n: Integer); begin n := 42; end; "
-	for _, tc := range []struct{ name, unit, source, want string }{
-		{"local", "", write + "var x := 1; P(x); PrintLn(x);", "42\n"},
-		{"lambda", "", "var P := lambda(var n: Integer) begin n := 42; end; var x := 1; P(x); PrintLn(x);", "42\n"},
-		{"aliases", "", "procedure P(var x, y: Integer); begin x := 20; y := x + 22; end; var n := 1; P(n,n); PrintLn(n);", "42\n"},
-		{"index", "", write + "var a: array of Integer := [1,2]; P(a[1]); PrintLn(a[1]);", "42\n"},
-		{"import", "unit U; interface procedure P(var n: Integer); implementation " + write + "end.", "uses U; var x := 1; P(x); PrintLn(x);", "42\n"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, tc := range equivalence.WritableArguments() {
+		t.Run(tc.Name, func(t *testing.T) {
 			dir := t.TempDir()
-			if tc.unit != "" {
-				writeCompileFile(t, dir, "U.pas", tc.unit)
+			if tc.Units["U.pas"] != "" {
+				writeCompileFile(t, dir, "U.pas", tc.Units["U.pas"])
 			}
-			src := writeCompileFile(t, dir, "test.dws", tc.source)
+			src := writeCompileFile(t, dir, "test.dws", tc.Source)
 			out := writeCompileFile(t, dir, "test.dwc", "previous")
-			if stderr := checkCompileCLI(t, 0, tc.want, "run", src); stderr != "" {
+			if stderr := checkCompileCLI(t, 0, tc.Output, "run", src); stderr != "" {
 				t.Fatal(stderr)
 			}
 			for _, checked := range []bool{true, false} {
@@ -41,8 +35,8 @@ func TestBytecodeVarArguments(t *testing.T) {
 				if data, err := os.ReadFile(out); err != nil || string(data) != "previous" {
 					t.Errorf("overwrote previous artifact: %v", err)
 				}
-				diagnostic := goCompileFailure(t, tc.source, dwscript.WithTypeCheck(checked), dwscript.WithCompileMode(dwscript.CompileModeBytecode), dwscript.WithUnitSearchPaths(dir))
-				if tc.unit == "" && !strings.Contains(diagnostic.Message, "var parameter") {
+				diagnostic := goCompileFailure(t, tc.Source, dwscript.WithTypeCheck(checked), dwscript.WithCompileMode(dwscript.CompileModeBytecode), dwscript.WithUnitSearchPaths(dir))
+				if tc.Units["U.pas"] == "" && !strings.Contains(diagnostic.Message, "var parameter") {
 					t.Error(diagnostic.Message)
 				}
 			}

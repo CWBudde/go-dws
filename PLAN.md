@@ -72,7 +72,7 @@ PrintLn(42);
 - [x] 11.7 **Implement scalar operations and branches.** Cover integer limits, checked
   division, float and Boolean operations, short circuiting, simultaneous phi copies,
   `for`, `case`, nested loops, `break` and `continue`. Test both taken and untaken edges.
-- [ ] 11.8 **Implement calls and storage.** Cover `Result`, implicit and nested calls,
+- [x] 11.8 **Implement calls and storage.** Cover `Result`, implicit and nested calls,
   recursion limits, defaults, overloads, aliased `var` arguments and escaping closures.
   Turn the temporary rejections in 11.1 into exact write-back tests.
 - [ ] 11.9 **Implement compound values.** Distinguish copies of records and static arrays

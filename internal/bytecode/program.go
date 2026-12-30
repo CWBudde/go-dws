@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 
 	"github.com/cwbudde/go-dws/internal/backend"
 	"github.com/cwbudde/go-dws/internal/backend/compiled"
@@ -22,18 +23,25 @@ type Program struct {
 }
 
 type routine struct {
-	builtin builtins.BuiltinFunc
-	name    string
-	slots   []ir.Type
-	blocks  []block
-	scratch int
+	builtin   builtins.BuiltinFunc
+	intrinsic rt.Builtin
+	name      string
+	slots     []ir.Type
+	blocks    []block
+	regions   []region
+	scratch   int
+}
+
+type region struct {
+	handler, parent uint32
+	kind            ir.RegionKind
 }
 
 type block struct {
-	code   []operation
-	edges  []edge
-	result uint32
-	kind   ir.TermKind
+	code           []operation
+	edges          []edge
+	result, region uint32
+	kind           ir.TermKind
 }
 
 // Every transfer performs a simultaneous assignment of the destination
@@ -92,25 +100,34 @@ func Compile(m *ir.Module) (*Program, error) {
 		}
 	}
 	for i, f := range m.Functions {
-		if f.Builtin && p.routines[i+1].builtin == nil {
+		if f.Builtin && !p.routines[i+1].bound() {
 			return nil, fmt.Errorf("%w: builtin %q with this signature", backend.ErrUnsupported, f.Name)
 		}
 	}
 	return p, nil
 }
 
+func (f *routine) bound() bool { return f.builtin != nil || f.intrinsic != nil }
+
 func (p *Program) declare(m *ir.Module) {
 	for i, f := range m.Functions {
 		decl := &p.layout.Functions[i+1]
 		p.routines[i+1].name = f.Name
 		if f.Builtin {
-			p.routines[i+1].builtin = bindRegistry(&p.layout, decl)
+			fn := &p.routines[i+1]
+			fn.builtin = bindRegistry(&p.layout, decl)
+			if fn.builtin == nil {
+				switch decl.Name {
+				case "variant.assign", "variant.box", "object.assign":
+					fn.intrinsic = p.layout.Bind(decl)
+				}
+			}
 			p.files = p.files || decl.Name == "savetexttofile" || decl.Name == "loadtextfromfile"
 		}
 	}
 }
 
-func (p *Program) emit(f *routine, src *ir.Function, tables *compiled.Tables) error {
+func (f *routine) assignSlots(src *ir.Function) map[*ir.Value]uint32 {
 	slots := make(map[*ir.Value]uint32)
 	f.slots = []ir.Type{ir.Void}
 	define := func(v *ir.Value) {
@@ -130,13 +147,27 @@ func (p *Program) emit(f *routine, src *ir.Function, tables *compiled.Tables) er
 			define(in.Result)
 		}
 	}
+	return slots
+}
+
+func (p *Program) emit(f *routine, src *ir.Function, tables *compiled.Tables) error {
+	slots := f.assignSlots(src)
 	blocks := make(map[*ir.Block]uint32, len(src.Blocks))
 	for i, b := range src.Blocks {
 		blocks[b] = uint32(i)
 	}
+	regions := make(map[*ir.Region]uint32, len(src.Regions))
+	for i, r := range src.Regions {
+		regions[r] = uint32(i + 1)
+	}
+	f.regions = make([]region, len(src.Regions)+1)
+	for i, r := range src.Regions {
+		f.regions[i+1] = region{kind: r.Kind, parent: regions[r.Parent], handler: blocks[r.Handler]}
+	}
 	f.blocks = make([]block, len(src.Blocks))
 	for i, b := range src.Blocks {
 		dst := &f.blocks[i]
+		dst.region = regions[b.Region]
 		dst.kind, dst.result = b.Term.Kind, slots[b.Term.Value]
 		for _, target := range b.Term.Targets {
 			dst.edges = append(dst.edges, edge{target: blocks[target]})
@@ -148,9 +179,6 @@ func (p *Program) emit(f *routine, src *ir.Function, tables *compiled.Tables) er
 				return err
 			}
 			dst.code[n] = op
-		}
-		if b.Term.Kind == ir.Throw || b.Region != nil {
-			return fmt.Errorf("%w: %s: exception handling", backend.ErrUnsupported, f.name)
 		}
 	}
 	f.linkPhis(src, slots, blocks)
@@ -184,16 +212,31 @@ func (p *Program) encode(f *routine, in *ir.Instr, tables *compiled.Tables, slot
 		op.constant = literal(in.Literal)
 	case in.Op == ir.OpGlobal:
 		op.index = tables.Globals[in.Global]
-	case in.Op >= ir.OpAdd && in.Op <= ir.OpStore:
-	case in.Op == ir.OpLen && in.Args[0].Type == ir.String:
+	case in.Op == ir.OpField:
+		if uint64(in.Index) > math.MaxUint32 {
+			return operation{}, fmt.Errorf("%w: field index %d", backend.ErrUnsupported, in.Index)
+		}
+		op.index = uint32(in.Index)
+	case supportedOperation(in):
 	case in.Op == ir.OpCall:
-		if p.routines[op.callee].builtin == nil {
+		if in.Callee.Builtin && !p.routines[op.callee].bound() {
 			return operation{}, fmt.Errorf("%w: %s %s: call %q with this signature", backend.ErrUnsupported, f.name, in.Pos, in.Callee.Name)
 		}
 	default:
 		return operation{}, fmt.Errorf("%w: %s %s: %s", backend.ErrUnsupported, f.name, in.Pos, in.Op)
 	}
 	return op, nil
+}
+
+func supportedOperation(in *ir.Instr) bool {
+	switch in.Op {
+	case ir.OpNew:
+		return len(in.Args) == 0
+	case ir.OpClassRef, ir.OpVirtualCall, ir.OpInterfaceCall:
+		return false
+	default:
+		return in.Op >= ir.OpAdd && in.Op <= ir.OpInvoke && in.Op != ir.OpCall
+	}
 }
 
 func literal(x any) runtime.Value {

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/cwbudde/go-dws/internal/backend"
 	"github.com/cwbudde/go-dws/internal/backend/compiled/rt"
@@ -18,8 +17,9 @@ import (
 // Options supplies host facilities for a single execution. A nil output
 // discards writes. A platform can opt into sharing a global variable store.
 type Options struct {
-	Platform platform.Platform
-	Output   io.Writer
+	Platform          platform.Platform
+	Output            io.Writer
+	MaxRecursionDepth int
 }
 
 type frame struct {
@@ -28,11 +28,13 @@ type frame struct {
 	scratch []runtime.Value
 }
 type machine struct {
-	ctx   context.Context
-	prog  *Program
-	store *rt.Runtime
-	err   error
+	ctx    context.Context
+	prog   *Program
+	store  *rt.Runtime
+	err    error
+	frames []rt.Position
 	services
+	limit, liveSlots int
 }
 
 // Run executes in a private working directory for the backend harness.
@@ -60,7 +62,11 @@ func (p *Program) Execute(ctx context.Context, opts Options) (*backend.Failure, 
 		return nil, err
 	}
 	m := machine{services: newServices(opts), ctx: ctx, prog: p}
-	store, err := rt.NewWithDispatcher(p.layout, nil)
+	m.limit = opts.MaxRecursionDepth
+	if m.limit <= 0 {
+		m.limit = 1024
+	}
+	store, err := rt.NewWithDispatcher(p.layout, m.callback)
 	if err != nil {
 		return nil, err
 	}
@@ -77,8 +83,28 @@ func (p *Program) Execute(ctx context.Context, opts Options) (*backend.Failure, 
 
 func (m *machine) run(id uint32, args []runtime.Value) runtime.Value {
 	fn := &m.prog.routines[id]
+	if len(m.frames) > m.limit {
+		m.store.Raise(&rt.Exception{Class: "EScriptStackOverflow", Message: fmt.Sprintf("Maximal recursion exceeded (%d)", m.limit), Position: m.store.At})
+		return nil
+	}
+	size := len(fn.slots) + fn.scratch
+	if size > rt.MaxElements || m.liveSlots > 4*rt.MaxElements-size || len(m.frames) >= 1<<15 {
+		m.err = errors.New("bytecode call stack exceeds resource limit")
+		return nil
+	}
+	m.frames = append(m.frames, m.store.At)
+	m.liveSlots += size
 	f := frame{fn: fn, slots: make([]runtime.Value, len(fn.slots)), scratch: make([]runtime.Value, fn.scratch)}
 	copy(f.slots[1:], args)
+	value := m.loop(&f, m.prog.layout.Functions[id].Name)
+	last := len(m.frames) - 1
+	m.store.At = m.frames[last]
+	m.frames = m.frames[:last]
+	m.liveSlots -= size
+	return value
+}
+
+func (m *machine) loop(f *frame, name string) runtime.Value {
 	var pc uint32
 	for {
 		if err := m.ctx.Err(); err != nil {
@@ -86,30 +112,40 @@ func (m *machine) run(id uint32, args []runtime.Value) runtime.Value {
 			return nil
 		}
 		b := &f.fn.blocks[pc]
-		m.step(&f, b, m.prog.layout.Functions[id].Name)
-		if m.err != nil || m.store.Failed() {
+		m.step(f, b, name)
+		if m.err != nil {
 			return nil
 		}
-		switch b.kind {
-		case ir.Return:
+		if !m.store.Failed() && b.kind == ir.Throw {
+			e, ok := raw(f.slots[b.result]).(*rt.Exception)
+			if !ok {
+				e = nil
+			}
+			m.store.Raise(e)
+		}
+		if m.store.Failed() {
+			if b.region == 0 {
+				return nil
+			}
+			// The verifier requires OpException first in every handler.
+			pc = f.fn.regions[b.region].handler
+			continue
+		}
+		if b.kind == ir.Return {
 			return f.slots[b.result]
-		case ir.Jump:
-			pc = f.transfer(&b.edges[0])
-		case ir.Branch:
+		}
+		edge := 0
+		if b.kind == ir.Branch {
 			test, ok := f.slots[b.result].(*runtime.BooleanValue)
 			if !ok {
 				m.err = errors.New("bytecode: invalid branch condition")
 				return nil
 			}
-			n := 0
 			if !test.Value {
-				n = 1
+				edge = 1
 			}
-			pc = f.transfer(&b.edges[n])
-		default:
-			m.err = fmt.Errorf("bytecode: invalid terminator %d", b.kind)
-			return nil
 		}
+		pc = f.transfer(&b.edges[edge])
 	}
 }
 
@@ -145,28 +181,18 @@ func (m *machine) execute(f *frame, in *operation) runtime.Value {
 	switch in.op {
 	case ir.OpConst:
 		return in.constant
-	case ir.OpGlobal:
-		return wrap(&m.store.Globals[in.index])
-	case ir.OpAlloc:
-		return wrap(m.store.NewCell(m.store.Types[f.fn.slots[in.dst]].Elem))
-	case ir.OpLoad:
-		return wrap(m.store.Load(m.address(f.slots[in.args[0]])))
-	case ir.OpStore:
-		m.store.Store(m.address(f.slots[in.args[0]]), raw(f.slots[in.args[1]]))
-		return nil
-	case ir.OpCall:
-		args := make([]runtime.Value, len(in.args))
-		for i, s := range in.args {
-			args[i] = f.slots[s]
-		}
-		return m.builtin(in.callee, args)
-	case ir.OpLen:
-		return literal(int64(utf8.RuneCountInString(f.slots[in.args[0]].String())))
+	case ir.OpCall, ir.OpClosure, ir.OpInvoke:
+		return m.call(f, in)
+	case ir.OpException:
+		return wrap(m.store.Take())
 	case ir.OpConvert:
 		a := in.args[0]
 		return wrap(m.store.Convert(uint32(f.fn.slots[a]), uint32(f.fn.slots[in.dst]), raw(f.slots[a])))
 	default:
-		return m.scalar(f, in)
+		if in.op >= ir.OpAdd && in.op <= ir.OpGe {
+			return m.scalar(f, in)
+		}
+		return m.storage(f, in)
 	}
 }
 

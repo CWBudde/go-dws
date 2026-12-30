@@ -2,9 +2,11 @@ package bytecode
 
 import (
 	"fmt"
+	"unicode/utf8"
 
 	"github.com/cwbudde/go-dws/internal/backend/compiled/rt"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
+	"github.com/cwbudde/go-dws/internal/ir"
 )
 
 // A handle transports a compiled address or aggregate through a typed
@@ -52,4 +54,73 @@ func (m *machine) address(v runtime.Value) *rt.Cell {
 		m.err = fmt.Errorf("bytecode: expected an address, got %T", v)
 	}
 	return c
+}
+
+func (m *machine) storage(f *frame, in *operation) runtime.Value {
+	dst := uint32(f.fn.slots[in.dst])
+	switch in.op {
+	case ir.OpGlobal:
+		return wrap(&m.store.Globals[in.index])
+	case ir.OpAlloc:
+		return wrap(m.store.NewCell(m.store.Types[dst].Elem))
+	case ir.OpNew:
+		if m.store.TypeKind(dst) == rt.Class {
+			return wrap(m.store.NewObject(dst))
+		}
+		return wrap(m.store.Initial(dst))
+	case ir.OpArray:
+		n := m.store.Types[dst].Len
+		if len(in.args) != 0 {
+			n = m.store.IntegerValue(raw(f.slots[in.args[0]]))
+		}
+		return wrap(m.store.NewArray(dst, n))
+	}
+	base := f.slots[in.args[0]]
+	switch in.op {
+	case ir.OpLoad:
+		return wrap(m.store.Load(m.address(base)))
+	case ir.OpStore:
+		m.store.Store(m.address(base), raw(f.slots[in.args[1]]))
+	case ir.OpIndex, ir.OpField:
+		return m.project(f, in, raw(base))
+	case ir.OpLen:
+		return literal(length(base))
+	case ir.OpRetain:
+		m.store.Retain(raw(base))
+	case ir.OpRelease:
+		m.store.Release(raw(base))
+	default:
+		m.err = fmt.Errorf("bytecode: unknown opcode %d", in.op)
+	}
+	return nil
+}
+
+func (m *machine) project(f *frame, in *operation, base any) runtime.Value {
+	t := uint32(f.fn.slots[in.args[0]])
+	if m.store.TypeKind(t) == rt.Address {
+		t = m.store.Types[t].Elem
+	}
+	if in.op == ir.OpField {
+		return wrap(m.store.Field(base, t, in.index))
+	}
+	key := raw(f.slots[in.args[1]])
+	if m.store.TypeKind(t) == rt.MapKind {
+		return wrap(m.store.MapIndex(base, key, m.store.Types[t].Elem))
+	}
+	return wrap(m.store.Index(base, m.store.IntegerValue(key)))
+}
+
+func length(v runtime.Value) int64 {
+	if text, ok := v.(*runtime.StringValue); ok {
+		return int64(utf8.RuneCountInString(text.Value))
+	}
+	switch x := raw(v).(type) {
+	case *rt.Array:
+		if x != nil {
+			return int64(len(x.Cells))
+		}
+	case *rt.Map:
+		return x.Len()
+	}
+	return 0
 }

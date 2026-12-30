@@ -13,6 +13,9 @@ func (m *machine) scalar(f *frame, in *operation) runtime.Value {
 	if len(in.args) == 2 {
 		y = f.slots[in.args[1]]
 	}
+	if t := f.fn.slots[in.args[0]]; t > ir.String && (in.op == ir.OpEq || in.op == ir.OpNe) {
+		return literal(m.store.Same(uint32(t), raw(x), raw(y)) == (in.op == ir.OpEq))
+	}
 	switch v := x.(type) {
 	case *runtime.IntegerValue:
 		if w, ok := y.(*runtime.IntegerValue); ok {

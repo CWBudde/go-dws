@@ -23,8 +23,19 @@ import (
 // entries fail the test. Host access is reported separately from compile gaps.
 func CheckOperations(t *testing.T, target backend.Target, expectedGaps map[string]string) {
 	t.Helper()
+	checkCases(t, target, equivalence.Cases(), expectedGaps)
+}
+
+// CheckCases compiles every named case and checks both executions, with no gaps.
+func CheckCases(t *testing.T, target backend.Target, cases []equivalence.Case) {
+	t.Helper()
+	checkCases(t, target, cases, nil)
+}
+
+func checkCases(t *testing.T, target backend.Target, cases []equivalence.Case, expectedGaps map[string]string) {
+	t.Helper()
 	remaining := maps.Clone(expectedGaps)
-	for _, tc := range equivalence.Cases() {
+	for _, tc := range cases {
 		want, listed := remaining[tc.Name]
 		delete(remaining, tc.Name)
 		t.Run(tc.Name, func(t *testing.T) {
