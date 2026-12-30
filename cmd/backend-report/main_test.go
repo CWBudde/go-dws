@@ -17,14 +17,12 @@ func TestBackendOperations(t *testing.T) {
 		var gaps map[string]string
 		if target.Name == "bytecode" {
 			gaps = map[string]string{
-				"counter/script":                 "backend: $program 0:0: global",
-				"counter/unit":                   "backend: $program 0:0: call \"$declare_Counter\" with this signature",
-				"storage/unit":                   "backend: $program 0:0: call \"$declare_LastUnit\" with this signature",
-				"storage/unit-initializer":       "backend: $program 0:0: call \"$declare_SeedUnit\" with this signature",
-				"var/direct":                     "backend: $program 0:0: global",
-				"var/boxed":                      "backend: $program 2:19: convert",
-				"output/host-write-before-error": "backend: $program 0:0: global",
-				"output/before-error":            "backend: $program 0:0: global",
+				"counter/script":           "backend: $program 4:1: call \"Caller\" with this signature",
+				"counter/unit":             "backend: $program 0:0: call \"$declare_Counter\" with this signature",
+				"storage/unit":             "backend: $program 0:0: call \"$declare_LastUnit\" with this signature",
+				"storage/unit-initializer": "backend: $program 0:0: call \"$declare_SeedUnit\" with this signature",
+				"var/direct":               "backend: $program 3:1: call \"P\" with this signature",
+				"var/boxed":                "backend: $program 2:19: call \"variant.box\" with this signature",
 			}
 		}
 		t.Run(target.Name, func(t *testing.T) { backendcheck.CheckOperations(t, target, gaps) })

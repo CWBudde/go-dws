@@ -26,18 +26,31 @@ type routine struct {
 	name    string
 	slots   []ir.Type
 	blocks  []block
+	scratch int
 }
 
 type block struct {
-	code []operation
+	code   []operation
+	edges  []edge
+	result uint32
+	kind   ir.TermKind
 }
 
+// Every transfer performs a simultaneous assignment of the destination
+// block's phi operands before executing its first instruction.
+type edge struct {
+	moves  []move
+	target uint32
+}
+
+type move struct{ dst, src uint32 }
+
 type operation struct {
-	constant     runtime.Value
-	args         []uint32
-	line, column int
-	dst, callee  uint32
-	op           ir.Op
+	constant           runtime.Value
+	args               []uint32
+	line, column       int
+	dst, callee, index uint32
+	op                 ir.Op
 }
 
 // Target runs verified bytecode in memory with fresh state on each invocation.
@@ -117,31 +130,70 @@ func (p *Program) emit(f *routine, src *ir.Function, tables *compiled.Tables) er
 			define(in.Result)
 		}
 	}
-	for _, b := range src.Blocks {
-		var dst block
-		for _, in := range b.Instrs {
-			op := operation{op: in.Op, line: in.Pos.Line, column: in.Pos.Column, dst: slots[in.Result], callee: tables.IDs[in.Callee]}
-			for _, arg := range in.Args {
-				op.args = append(op.args, slots[arg])
-			}
-			switch in.Op {
-			case ir.OpConst:
-				op.constant = literal(in.Literal)
-			case ir.OpCall:
-				if p.routines[op.callee].builtin == nil {
-					return fmt.Errorf("%w: %s %s: call %q with this signature", backend.ErrUnsupported, f.name, in.Pos, in.Callee.Name)
-				}
-			default:
-				return fmt.Errorf("%w: %s %s: %s", backend.ErrUnsupported, f.name, in.Pos, in.Op)
-			}
-			dst.code = append(dst.code, op)
-		}
-		if b.Term.Kind != ir.Return || len(b.Phis) != 0 || b.Region != nil {
-			return fmt.Errorf("%w: %s: control flow", backend.ErrUnsupported, f.name)
-		}
-		f.blocks = append(f.blocks, dst)
+	blocks := make(map[*ir.Block]uint32, len(src.Blocks))
+	for i, b := range src.Blocks {
+		blocks[b] = uint32(i)
 	}
+	f.blocks = make([]block, len(src.Blocks))
+	for i, b := range src.Blocks {
+		dst := &f.blocks[i]
+		dst.kind, dst.result = b.Term.Kind, slots[b.Term.Value]
+		for _, target := range b.Term.Targets {
+			dst.edges = append(dst.edges, edge{target: blocks[target]})
+		}
+		dst.code = make([]operation, len(b.Instrs))
+		for n, in := range b.Instrs {
+			op, err := p.encode(f, in, tables, slots)
+			if err != nil {
+				return err
+			}
+			dst.code[n] = op
+		}
+		if b.Term.Kind == ir.Throw || b.Region != nil {
+			return fmt.Errorf("%w: %s: exception handling", backend.ErrUnsupported, f.name)
+		}
+	}
+	f.linkPhis(src, slots, blocks)
 	return nil
+}
+
+func (f *routine) linkPhis(src *ir.Function, slots map[*ir.Value]uint32, blocks map[*ir.Block]uint32) {
+	for i, b := range src.Blocks {
+		f.scratch = max(f.scratch, len(b.Phis))
+		for _, phi := range b.Phis {
+			for _, input := range phi.Inputs {
+				pred := &f.blocks[blocks[input.From]]
+				for k := range pred.edges {
+					e := &pred.edges[k]
+					if e.target == uint32(i) {
+						e.moves = append(e.moves, move{dst: slots[phi.Result], src: slots[input.Value]})
+					}
+				}
+			}
+		}
+	}
+}
+
+func (p *Program) encode(f *routine, in *ir.Instr, tables *compiled.Tables, slots map[*ir.Value]uint32) (operation, error) {
+	op := operation{op: in.Op, line: in.Pos.Line, column: in.Pos.Column, dst: slots[in.Result], callee: tables.IDs[in.Callee], args: make([]uint32, len(in.Args))}
+	for i, arg := range in.Args {
+		op.args[i] = slots[arg]
+	}
+	switch {
+	case in.Op == ir.OpConst:
+		op.constant = literal(in.Literal)
+	case in.Op == ir.OpGlobal:
+		op.index = tables.Globals[in.Global]
+	case in.Op >= ir.OpAdd && in.Op <= ir.OpStore:
+	case in.Op == ir.OpLen && in.Args[0].Type == ir.String:
+	case in.Op == ir.OpCall:
+		if p.routines[op.callee].builtin == nil {
+			return operation{}, fmt.Errorf("%w: %s %s: call %q with this signature", backend.ErrUnsupported, f.name, in.Pos, in.Callee.Name)
+		}
+	default:
+		return operation{}, fmt.Errorf("%w: %s %s: %s", backend.ErrUnsupported, f.name, in.Pos, in.Op)
+	}
+	return op, nil
 }
 
 func literal(x any) runtime.Value {

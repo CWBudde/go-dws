@@ -69,7 +69,7 @@ PrintLn(42);
   conversions, overloaded signatures, writer failures, platform files, clock and random
   state. Keep execution state local to each run and test isolation under the race detector.
   Honour explicit host sharing of global variables.
-- [ ] 11.7 **Implement scalar operations and branches.** Cover integer limits, checked
+- [x] 11.7 **Implement scalar operations and branches.** Cover integer limits, checked
   division, float and Boolean operations, short circuiting, simultaneous phi copies,
   `for`, `case`, nested loops, `break` and `continue`. Test both taken and untaken edges.
 - [ ] 11.8 **Implement calls and storage.** Cover `Result`, implicit and nested calls,

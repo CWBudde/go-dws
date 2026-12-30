@@ -3,6 +3,7 @@ package evaluator
 import (
 	"unicode/utf8"
 
+	"github.com/cwbudde/go-dws/internal/dwsstring"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 )
 
@@ -230,17 +231,7 @@ func RuneAt(s string, index int) (rune, bool) {
 // RuneReplace replaces the rune at the given 1-based index with the given rune.
 // Returns the new string and true if successful, or empty string and false otherwise.
 func RuneReplace(s string, index int, replacement rune) (string, bool) {
-	if index < 1 {
-		return "", false
-	}
-
-	runes := []rune(s)
-	if index > len(runes) {
-		return "", false
-	}
-
-	runes[index-1] = replacement
-	return string(runes), true
+	return dwsstring.Replace(s, int64(index), replacement)
 }
 
 // IsFalsey determines if a value is "falsey" (default/zero value for its type).

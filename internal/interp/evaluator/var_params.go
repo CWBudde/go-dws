@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cwbudde/go-dws/internal/dwsstring"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
@@ -617,7 +618,7 @@ func (e *Evaluator) builtinSetLength(args []ast.Expression, ctx *ExecutionContex
 	// Handle strings
 	if strVal, ok := currentVal.(*runtime.StringValue); ok {
 		// Use rune-based SetLength to handle UTF-8 correctly
-		newStr := runeSetLength(strVal.Value, newLength)
+		newStr := dwsstring.SetLength(strVal.Value, newLength)
 
 		// Create new StringValue
 		newValue := &runtime.StringValue{Value: newStr}
@@ -686,12 +687,12 @@ func (e *Evaluator) builtinInsert(args []ast.Expression, ctx *ExecutionContext) 
 		return e.newError(nil, "Insert() expects Integer as third argument (position), got %s", posVal.Type())
 	}
 
-	pos := int(posInt.Value)
+	pos := posInt.Value
 	target := targetStr.Value
 	source := sourceStr.Value
 
 	// Use rune-based insertion to handle UTF-8 correctly
-	newStr := runeInsert(source, target, pos)
+	newStr := dwsstring.Insert(source, target, pos)
 
 	// Update the target variable with the new string
 	newValue := &runtime.StringValue{Value: newStr}
@@ -752,7 +753,7 @@ func (e *Evaluator) builtinDeleteString(args []ast.Expression, ctx *ExecutionCon
 	}
 
 	// Use rune-based deletion to handle UTF-8 correctly
-	newStr := runeDelete(strVal.Value, posInt.Value, countInt.Value)
+	newStr := dwsstring.Delete(strVal.Value, posInt.Value, countInt.Value)
 
 	// Update the string variable with the new value
 	newValue := &runtime.StringValue{Value: newStr}
@@ -761,77 +762,6 @@ func (e *Evaluator) builtinDeleteString(args []ast.Expression, ctx *ExecutionCon
 	}
 
 	return &runtime.NilValue{}
-}
-
-// ============================================================================
-// String Helper Functions (rune-based for UTF-8 correctness)
-// ============================================================================
-
-// runeDelete deletes count characters from string s starting at position pos (1-based).
-// The count is clamped before adding, so it cannot overflow the end position.
-func runeDelete(s string, pos, count int64) string {
-	if pos < 1 || count <= 0 {
-		return s
-	}
-
-	runes := []rune(s)
-	length := int64(len(runes))
-
-	startPos := pos - 1 // Convert to 0-based
-	if startPos >= length {
-		return s
-	}
-
-	endPos := startPos + min(count, length-startPos)
-
-	// Concatenate the part before deletion and the part after
-	return string(runes[:startPos]) + string(runes[endPos:])
-}
-
-// runeInsert inserts source string into target at position pos (1-based).
-func runeInsert(source, target string, pos int) string {
-	if pos < 1 {
-		pos = 1
-	}
-
-	runes := []rune(target)
-	length := len(runes)
-
-	insertPos := pos - 1 // Convert to 0-based
-	if insertPos > length {
-		insertPos = length
-	}
-
-	return string(runes[:insertPos]) + source + string(runes[insertPos:])
-}
-
-// runeSetLength sets the length of string s to newLength characters.
-// If truncating, removes characters from the end.
-// If extending, pads with spaces to match DWScript semantics.
-func runeSetLength(s string, newLength int) string {
-	if newLength < 0 {
-		newLength = 0
-	}
-
-	runes := []rune(s)
-	currentLength := len(runes)
-
-	if newLength == currentLength {
-		return s
-	}
-
-	if newLength < currentLength {
-		// Truncate
-		return string(runes[:newLength])
-	}
-
-	// Extend with spaces to match DWScript semantics
-	padding := newLength - currentLength
-	spaces := make([]rune, padding)
-	for i := range spaces {
-		spaces[i] = ' '
-	}
-	return s + string(spaces)
 }
 
 // ============================================================================

@@ -15,6 +15,9 @@ func bindRegistry(l *rt.Layout, f *rt.Function) builtins.BuiltinFunc {
 	if !f.Builtin || f.Abstract {
 		return nil
 	}
+	if op := textIntrinsic(f.Name); op != nil && l.Bind(f) != nil {
+		return op
+	}
 	// Shared builtins already return a scalar of the selected runtime type.
 	if f.Name == "variant.result" && l.Bind(f) != nil {
 		return func(_ builtins.Context, values []runtime.Value) runtime.Value { return values[0] }

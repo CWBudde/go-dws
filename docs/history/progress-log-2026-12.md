@@ -4052,3 +4052,13 @@ The standalone Go storage runtime and layout builder moved under
 internal/backend/compiled for reuse by LLVM and bytecode. The race tests, LLVM
 link and execution tests, and tests for overloads, host isolation and writer
 failures passed.
+
+### 11.7 Execute scalar operations and branches
+
+The register VM implements arithmetic, comparisons, checked faults, scalar
+storage and conditional edges. Each edge snapshots its phi inputs before
+writing any result, including simultaneous swaps. Tests exercise untaken
+short-circuit operands, nested loops, integer extremes, NaN and cancellation.
+String reads and writes now use the same source position as the evaluator.
+Shared UTF-8 helpers keep edits character-based. The 16-folder report matched
+202 executions and 13 diagnostics. All other cases stopped before execution.

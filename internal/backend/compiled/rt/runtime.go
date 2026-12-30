@@ -27,6 +27,17 @@ type Runtime struct {
 // New checks the program metadata before allocating any script storage.
 // The callback dispatches to compiled functions by their declaration ID.
 func New(layout Layout, call func(ID, []any) any) (*Runtime, error) {
+	return newRuntime(layout, call, true)
+}
+
+// NewWithDispatcher installs a backend that has already resolved all its
+// builtin signatures. Script callbacks use the same dispatcher as direct
+// calls, including any calls made by storage operations during unwinding.
+func NewWithDispatcher(layout Layout, call func(ID, []any) any) (*Runtime, error) {
+	return newRuntime(layout, call, false)
+}
+
+func newRuntime(layout Layout, call func(ID, []any) any, native bool) (*Runtime, error) {
 	widths, err := layout.validate()
 	if err != nil {
 		return nil, err
@@ -35,7 +46,7 @@ func New(layout Layout, call func(ID, []any) any) (*Runtime, error) {
 	r.bindings = make([]Builtin, len(layout.Functions))
 	for i := range r.Functions {
 		fn := &r.Functions[i]
-		if !fn.Builtin {
+		if !native || !fn.Builtin {
 			continue
 		}
 		r.bindings[i] = r.Bind(fn)

@@ -9,8 +9,12 @@ import (
 )
 
 func (b *body) intrinsicCall(site ast.Node, name string, result ir.Type, args ...*ir.Value) *ir.Value {
+	return b.intrinsicAt(site.Pos(), name, result, args...)
+}
+
+func (b *body) intrinsicAt(pos token.Position, name string, result ir.Type, args ...*ir.Value) *ir.Value {
 	fn := b.intrinsic(name, result, args)
-	if v := b.emit.CallAt(site.Pos(), fn, args...); v != nil {
+	if v := b.emit.CallAt(pos, fn, args...); v != nil {
 		return v
 	}
 	return &ir.Value{Type: ir.Void}
@@ -319,7 +323,7 @@ func (b *body) readIndex(e *ast.IndexExpression) *ir.Value {
 		return b.intrinsicCall(e, "variant.index", ir.Variant, x, b.expr(e.Index))
 	}
 	if x.Type == ir.String {
-		return b.intrinsicCall(e, "string.index", ir.String, x, b.expr(e.Index))
+		return b.intrinsicAt(e.Left.End(), "string.index", ir.String, x, b.expr(e.Index))
 	}
 	ptr, t := b.elementAddress(e, x, b.indexOperand(x, e.Index))
 	return b.emit.Emit(ir.OpLoad, t, ptr)
@@ -334,6 +338,6 @@ func (b *body) writeStringIndex(s *ast.AssignmentStatement, idx *ast.IndexExpres
 	index, char := b.expr(idx.Index), b.expr(s.Value)
 	// Either operand can assign the string. Update its current value.
 	x := b.emit.Emit(ir.OpLoad, t, addr)
-	result := b.intrinsicCall(idx, "string.set", ir.String, x, index, char)
+	result := b.intrinsicAt(idx.Left.End(), "string.set", ir.String, x, index, char)
 	b.emit.Effect(ir.OpStore, addr, result)
 }
