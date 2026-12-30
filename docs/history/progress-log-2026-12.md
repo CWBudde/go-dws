@@ -4314,3 +4314,12 @@ on both sides, then trimming only the expected end of each line.
 
 All four refusals left the original bytes intact. The paired files and
 the v1.0 interpreter baselines remain read-only inputs.
+
+### 13.2. Profile and flags
+
+[The profile](../decisions/formatter-style-guide.md) records the source
+examples, three-column tabs and 80-column soft limit. The CLI rejects
+indentation widths outside 1–16 before reading or writing files.
+`TestFmtIndentFlags` caught all three formerly accepted invalid widths.
+`TestUpstreamIndentOptions` covers explicit spaces and tabs in either order.
+Detailed and multiline still default to two spaces.

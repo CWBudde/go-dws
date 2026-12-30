@@ -39,6 +39,7 @@ func TestStyleString(t *testing.T) {
 		{name: "StyleDetailed", style: printer.StyleDetailed, expected: "detailed"},
 		{name: "StyleCompact", style: printer.StyleCompact, expected: "compact"},
 		{name: "StyleMultiline", style: printer.StyleMultiline, expected: "multiline"},
+		{name: "StyleUpstream", style: printer.StyleUpstream, expected: "upstream"},
 		{name: "unknown style", style: printer.Style(999), expected: "unknown"},
 	}
 

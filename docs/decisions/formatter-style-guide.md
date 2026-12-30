@@ -1,6 +1,41 @@
-> **Parked.** The [v1.0 scope review](v1-compatibility-target.md#outside-the-v10-target) retained this design input for a separate formatter project.
+# Formatter profiles
 
-# DWScript Formatter Style Guide (Phase 12.1.1)
+## Phase 13 source profile
+
+The target for `upstream` is the [AutoFormat suite](../../testdata/fixtures/UAutoFormatTests.pas).
+The [pinned formatter](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/SourceUtils/dwsAutoFormat.pas#L47-L55)
+uses a tab per level. Its [column counter](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/SourceUtils/dwsCodeDOM.pas#L876-L913)
+measures a tab as three columns. Use the desired width of 80 throughout,
+without the separate 90-column tolerance. Count UTF-16 code units, so
+`π` takes one column and `🌍` takes two. A continuation adds one level.
+Preserve multiline lists. Never split a token to reach a width target.
+
+An explicit `--indent=N` selects spaces. Accept 1 through 16, including
+when `--tabs` is present. An explicit `--tabs` or `--tabs=false` chooses
+tabs or spaces in either flag order. With no width, spaces use three columns
+for `upstream` and two for the other styles. Compact output has no indentation.
+
+In these examples `\t` denotes a tab and `\n` a line ending. Use CRLF if the
+first source line ends in CRLF, otherwise LF. Keep the bytes inside literals
+and comments. Empty input stays empty. End a nonempty result with a newline.
+Keep one blank line between sections and after a routine implementation,
+even at EOF, as in `SimpleFuncs`.
+
+| Input | Upstream output |
+| --- | --- |
+| `BeGiN MyVar:=true;END;` | `begin\n\tMyVar := True;\nend;\n` |
+| Same, with `--indent=2` | `begin\n  MyVar := True;\nend;\n` |
+| `var a :=\nb;` | `var a :=\n\tb;\n` |
+| `a;\n\n\nb` | `a;\n\nb\n` |
+| `procedure P;begin X end;` | `procedure P;\nbegin\n\tX\nend;\n\n` |
+
+Use lowercase keywords, `True` and `False`, and the original spelling of
+identifiers, literals and escaped names. Preserve optional punctuation.
+See [function_params](../../testdata/fixtures/AutoFormat/function_params.fmt.pas)
+for an overlong parameter and call, and [unit](../../testdata/fixtures/AutoFormat/unit.fmt.pas)
+for section spacing.
+
+## Historical proposal (former Phase 12.1.1)
 
 This document defines the canonical formatting rules that the Phase 12 formatter must apply. The rules pull from existing DWScript fixtures (`testdata/**/*.dws`), Delphi/DWScript conventions, and the _Object Pascal Style Guide_ (Borland/Inprise, 1997) suggested in the task description. All formatter features, whether used by the CLI, LSP, or playground, must emit code that matches this guide unless a user overrides specific options.
 

@@ -22,8 +22,6 @@ var (
 	fmtList      bool   // -l: list files whose formatting differs from gofmt's
 	fmtDiff      bool   // -d: display diffs instead of rewriting files
 	fmtStyle     string // --style: formatting style (detailed, compact, multiline)
-	fmtIndent    int    // --indent: number of spaces per indentation level
-	fmtUseTabs   bool   // --tabs: use tabs instead of spaces for indentation
 	fmtSimplify  bool   // -s: simplify code (future enhancement)
 	fmtRecursive bool   // -r: process directories recursively
 
@@ -69,7 +67,7 @@ Flags:
              file differs, so CI checks can rely on the exit status)
   -r         process directories recursively
   --style    formatting style: detailed (default), compact, or multiline
-  --indent   number of spaces per indentation level (default: 2)
+  --indent   number of spaces per indentation level (1 to 16, default: 2)
   --tabs     use tabs instead of spaces for indentation
 
 Examples:
@@ -104,9 +102,37 @@ func init() {
 	fmtCmd.Flags().BoolVarP(&fmtDiff, "diff", "d", false, "display diffs instead of rewriting files")
 	fmtCmd.Flags().BoolVarP(&fmtRecursive, "recursive", "r", false, "process directories recursively")
 	fmtCmd.Flags().StringVar(&fmtStyle, "style", "detailed", "formatting style: detailed, compact, or multiline")
-	fmtCmd.Flags().IntVar(&fmtIndent, "indent", 2, "number of spaces per indentation level")
-	fmtCmd.Flags().BoolVar(&fmtUseTabs, "tabs", false, "use tabs instead of spaces for indentation")
+	addIndentFlags(fmtCmd)
 	fmtCmd.Flags().BoolVarP(&fmtSimplify, "simplify", "s", false, "simplify code (future enhancement)")
+}
+
+func addIndentFlags(cmd *cobra.Command) {
+	cmd.Flags().Int("indent", 2, "spaces per indentation level (1 to 16)")
+	cmd.Flags().Bool("tabs", false, "use tabs instead of spaces for indentation")
+}
+
+func formatOptions(cmd *cobra.Command, style printer.Style) (printer.Options, error) {
+	opts := printer.DefaultOptions()
+	opts.Style = style
+	if style == printer.StyleUpstream {
+		opts = printer.UpstreamOptions()
+	}
+	flags := cmd.Flags()
+	if flags.Changed("indent") {
+		width, err := flags.GetInt("indent")
+		if err != nil || width < 1 || width > 16 {
+			return opts, errors.New("--indent must be between 1 and 16")
+		}
+		opts.IndentWidth, opts.UseSpaces = width, true
+	}
+	if flags.Changed("tabs") {
+		tabs, err := flags.GetBool("tabs")
+		if err != nil {
+			return opts, err
+		}
+		opts.UseSpaces = !tabs
+	}
+	return opts, nil
 }
 
 func runFmt(cmd *cobra.Command, args []string) error {
@@ -133,12 +159,9 @@ func runFmt(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("unknown style: %s (use detailed, compact, or multiline)", fmtStyle)
 	}
 
-	// Build printer options
-	opts := printer.Options{
-		Format:      printer.FormatDWScript,
-		Style:       style,
-		IndentWidth: fmtIndent,
-		UseSpaces:   !fmtUseTabs,
+	opts, err := formatOptions(cmd, style)
+	if err != nil {
+		return err
 	}
 
 	cmd.SilenceUsage = true

@@ -1,5 +1,11 @@
 package printer
 
+// UpstreamOptions selects the opt-in AutoFormat profile. Each level uses one
+// tab. Switching UseSpaces on uses three spaces unless IndentWidth is changed.
+func UpstreamOptions() Options {
+	return Options{Format: FormatDWScript, Style: StyleUpstream, IndentWidth: 3}
+}
+
 // This file provides pre-configured printer styles for common use cases.
 // These helpers make it easy to create printers without manually constructing Options.
 

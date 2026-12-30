@@ -52,6 +52,9 @@ const (
 
 	// StyleMultiline ensures every statement is on a new line.
 	StyleMultiline
+
+	// StyleUpstream selects DWScript AutoFormat conventions for source formatting.
+	StyleUpstream
 )
 
 // String returns the string representation of the style.
@@ -63,6 +66,8 @@ func (s Style) String() string {
 		return "compact"
 	case StyleMultiline:
 		return "multiline"
+	case StyleUpstream:
+		return "upstream"
 	default:
 		return "unknown"
 	}
@@ -73,11 +78,11 @@ type Options struct {
 	// Format specifies the output format (DWScript, Tree, JSON).
 	Format Format
 
-	// Style specifies the formatting style (Detailed, Compact, Multiline).
+	// Style specifies the DWScript formatting style.
 	Style Style
 
 	// IndentWidth specifies the number of spaces per indent level.
-	// Default is 2 for DWScript format, 2 for Tree format.
+	// The default is 2, or 3 for the upstream source profile.
 	IndentWidth int
 
 	// UseSpaces specifies whether to use spaces (true) or tabs (false) for indentation.
@@ -113,8 +118,11 @@ type Printer struct {
 // New creates a new Printer with the given options.
 func New(opts Options) *Printer {
 	// Apply defaults for unset values
-	if opts.IndentWidth == 0 {
+	if opts.IndentWidth <= 0 {
 		opts.IndentWidth = 2
+		if opts.Format == FormatDWScript && opts.Style == StyleUpstream {
+			opts.IndentWidth = UpstreamOptions().IndentWidth
+		}
 	}
 	return &Printer{
 		opts:   opts,

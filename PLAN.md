@@ -126,7 +126,7 @@ Use the fixtures to settle layout differences and keep the [write safeguards](do
   separately. Run writes on temporary copies and never regenerate the expectations.
   Current `fmt -w` refuses `class`, `functions`, `try` and `unit` for changed token counts.
   It writes `function_params` with different layout.
-- [ ] 13.2 **Specify the profile.** Pin examples for tabs, indentation overrides,
+- [x] 13.2 **Specify the profile.** Pin examples for tabs, indentation overrides,
   keyword case, blank lines, continuation widths, long tokens, final newlines and
   line endings. Define precedence for `--indent` and `--tabs` and reject invalid widths.
   Check existing [printer options](pkg/printer/styles.go) and CLI defaults for regressions.
