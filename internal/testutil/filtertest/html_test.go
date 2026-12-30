@@ -13,14 +13,24 @@ import (
 	"github.com/cwbudde/go-dws/internal/semantic"
 )
 
+func compile(d driver) (*frontend.Result, error) {
+	return filter.Compile(d.source, filter.Options{Frontend: frontend.Options{
+		Filename: d.name, IncludeDir: root + "SimpleScripts", UnitSearchPaths: []string{root + "JSFilterScripts"},
+	}})
+}
+
 func render(d driver) (string, error) {
-	r, err := filter.Compile(d.source, filter.Options{Frontend: frontend.Options{Filename: d.name}})
+	r, err := compile(d)
 	if err != nil {
 		return "", err
 	}
 	if len(r.Diagnostics) > 0 || !r.SemanticSuccessful {
 		return "", fmt.Errorf("compile: %s", strings.Join(r.DiagnosticStrings(), "\n"))
 	}
+	return execute(r)
+}
+
+func execute(r *frontend.Result) (string, error) {
 	var b strings.Builder
 	engine := interp.New(&b)
 	engine.SetLineEnding(filter.LineEnding)

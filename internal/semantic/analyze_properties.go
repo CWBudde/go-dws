@@ -229,12 +229,19 @@ func (a *Analyzer) analyzePropertyDecl(prop *ast.PropertyDecl, classType *types.
 	classType.Properties[propName] = propInfo
 
 	// Validate read specifier
-	if prop.ReadSpec != nil {
+	if key, ok := prop.ReadSpec.(*ast.StringLiteral); ok && a.filterScript && classType.IsExternal {
+		propInfo.ReadSpec = key.Value
+		propInfo.ReadKind = types.PropAccessField
+		propInfo.ReadStorage = types.PropStorageField
+	} else if prop.ReadSpec != nil {
 		a.validateReadSpec(prop, classType, propInfo, totalIndexParamTypes)
 	}
 
 	// Validate write specifier
-	if prop.WriteSpec != nil {
+	if key, ok := prop.WriteSpec.(*ast.StringLiteral); ok && a.filterScript && classType.IsExternal {
+		propInfo.WriteSpec = key.Value
+		propInfo.WriteKind = types.PropAccessField
+	} else if prop.WriteSpec != nil {
 		a.validateWriteSpec(prop, classType, propInfo, totalIndexParamTypes)
 	} else if prop.WriteStmt != nil {
 		a.validateWriteExprSpec(prop, classType, propInfo)

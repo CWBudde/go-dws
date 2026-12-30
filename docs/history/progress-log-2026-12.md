@@ -4516,3 +4516,8 @@ enum sharing a set name receives only one level of indentation.
 - Reused checked SSA and the JavaScript emitter. Page programs call the page's `Print` and `PrintLn` and let the browser report uncaught errors. The Node and Wasm runtime adapters retain their existing defaults.
 - Preserved the order of ordinary JS, shared declarations and unit lifetime by resuming the entry procedure at each subsequent block. Included templates use the same subfilter and source map.
 - Chromium matched `two_blocks`, `two_blocks2`, `exception`, `neg_constant` and `type_alias`. Controls covered cross-tag and adjacent blocks, page argument types and an embedded script terminator. Lowering, JS and Wasm package tests passed.
+
+### 12.7 Compiler diagnostics
+
+- Scoped the JS language extension and variable argument policy to browser code and its units. Added the external `JObject` root and external property keys, distinguished implicit construction from a declared `Create` member, and kept a local external declaration separate from the unit-qualified name.
+- Compared all five `JSFilterScriptsFail` compilations in order, without evaluation. All matched, including the empty expectation. Chromium also matched both warning positions and the entire `Errors >>>>` / `Result >>>>` envelope in `hint`.

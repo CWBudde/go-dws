@@ -144,8 +144,19 @@ func (a *Analyzer) importUnitTree(name string, symbols *SymbolTable, seen map[*S
 	}
 	for typeName, typ := range symbols.exportedTypes {
 		for _, importedName := range []string{typeName, name + "." + typeName} {
-			if existing, ok := a.typeRegistry.Resolve(importedName); ok && existing == typ {
-				continue
+			if existing, ok := a.typeRegistry.Resolve(importedName); ok {
+				if existing == typ {
+					continue
+				}
+				// The page can redeclare an external imported from a unit.
+				// Keep the local shell and the unit-qualified declaration.
+				if a.filterScript && importedName == typeName && a.predeclaredClassTypes[ident.Normalize(importedName)] {
+					local, _ := existing.(*types.ClassType)
+					foreign, _ := typ.(*types.ClassType)
+					if local != nil && local.IsExternal && foreign != nil && foreign.IsExternal {
+						continue
+					}
+				}
 			}
 			if err := a.typeRegistry.registerImported(importedName, typ, name); err != nil {
 				return err

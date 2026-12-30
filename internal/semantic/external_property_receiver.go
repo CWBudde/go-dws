@@ -5,8 +5,21 @@ import (
 	"github.com/cwbudde/go-dws/pkg/ast"
 )
 
+// SetFilterScript installs the JavaScript language extension before
+// analyzing a pas2js section or a unit that belongs to it.
+func (a *Analyzer) SetFilterScript(enabled bool) {
+	if !enabled || a.filterScript {
+		return
+	}
+	a.filterScript = true
+	object := types.NewClassType("JObject", a.getClassType("TObject"))
+	object.IsExternal = true
+	object.ExternalName = "Object"
+	a.registerBuiltinType("JObject", object)
+}
+
 func (a *Analyzer) jsExternalClass(class *types.ClassType) bool {
-	return class.IsExternal && a.semanticInfo.ConditionalDefined("JS_CODEGEN")
+	return class.IsExternal && (a.filterScript || a.semanticInfo.ConditionalDefined("JS_CODEGEN"))
 }
 
 // externalPropertyReceiver commits the implicit zero-argument call only for

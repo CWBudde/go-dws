@@ -95,6 +95,7 @@ type BlockContext struct {
 // Parser represents the DWScript parser.
 type Parser struct {
 	dwscriptCompatibility bool
+	filterScript          bool
 	routineName           string
 	l                     *lexer.Lexer
 	prefixParseFns        map[lexer.TokenType]prefixParseFn

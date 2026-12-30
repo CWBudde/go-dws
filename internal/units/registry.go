@@ -43,6 +43,7 @@ type UnitRegistry struct {
 	searchPaths           []string
 	defines               []string
 	dwscriptCompatibility bool
+	filterScript          bool
 }
 
 // SetSourceLookup configures the unit file suffixes and include callback before
@@ -67,6 +68,11 @@ func (r *UnitRegistry) SetSourceFile(path string) {
 // SetDWScriptCompatibility applies the main program's parser rules to imported units.
 func (r *UnitRegistry) SetDWScriptCompatibility(enabled bool) {
 	r.dwscriptCompatibility = enabled
+}
+
+// SetFilterScript applies the caller's pas2js grammar to dependencies.
+func (r *UnitRegistry) SetFilterScript(enabled bool) {
+	r.filterScript = enabled
 }
 
 // SetDefines configures initial conditional symbols for loaded unit sources.
@@ -218,7 +224,7 @@ func (r *UnitRegistry) readUnit(name, filePath string, forAnalysis bool) (*Unit,
 		resolver = lexer.NewFileIncludeResolver(filepath.Dir(filePath))
 	}
 	l := lexer.New(string(source), lexer.WithIncludeResolver(resolver), lexer.WithDefines(r.defines...))
-	p := parser.NewParserBuilder(l).WithStrictMode(r.dwscriptCompatibility).Build()
+	p := parser.NewParserBuilder(l).WithStrictMode(r.dwscriptCompatibility).WithFilterScript(r.filterScript).Build()
 	program := p.ParseProgram()
 
 	unit := NewUnit(name, filePath)
@@ -508,6 +514,7 @@ func (r *UnitRegistry) CloneForExecution() *UnitRegistry {
 	clone.SetSourceLookup(r.extensions, r.includeResolver)
 	clone.SetDefines(r.defines)
 	clone.SetDWScriptCompatibility(r.dwscriptCompatibility)
+	clone.SetFilterScript(r.filterScript)
 	clone.registrationOrder = slices.Clone(r.registrationOrder)
 	r.units.Range(func(name string, unit *Unit) bool {
 		executionUnit := *unit

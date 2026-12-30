@@ -226,7 +226,11 @@ func (a *Analyzer) analyzeNewExpression(expr *ast.NewExpression) types.Type {
 	}
 
 	if len(constructorOverloads) == 0 {
-		if classType.IsExternal && ident.Equal(expr.Token.Literal, "new") {
+		if classType.IsExternal && a.filterScript && expr.ConstructorPos.IsValid() {
+			a.addCompilerStop(NewAccessibleMemberError(expr.ConstructorPos, "Create", "class of "+classType.Name))
+			return nil
+		}
+		if classType.IsExternal && !a.filterScript && ident.Equal(expr.Token.Literal, "new") {
 			a.addCompilerStop(NewGenericError(newExpressionNamePos(expr), `Class "`+classType.Name+`" has no default constructor`))
 			return nil
 		}
@@ -822,7 +826,9 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 		return types.NewMethodPointerType([]types.Type{}, classType)
 	}
 
-	if isMetaclass && ident.Equal(memberName, "create") {
+	// A browser constructor can be invoked with new, but a named .Create
+	// member is visible on an external only if it was explicitly declared.
+	if isMetaclass && ident.Equal(memberName, "create") && !(a.filterScript && classType.IsExternal) {
 		if classType.IsAbstract || len(a.getUnimplementedAbstractMethods(classType)) > 0 {
 			a.addStructuredError(NewAbstractInstantiationError(expr.Member.Token.Pos))
 			return classType

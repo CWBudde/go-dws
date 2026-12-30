@@ -33,6 +33,7 @@ func Compile(input string, opts Options) (*frontend.Result, error) {
 }
 
 func newScriptFiles(opts Options) *files {
+	opts.Frontend.FilterScript = true
 	opts.Frontend.UnitExtensions = []string{".pas"}
 	opts.Frontend.VariablesAsVarOnly = true
 	f := newFiles(opts)

@@ -15,6 +15,8 @@ type ParserConfig struct {
 
 	// StrictMode enforces DWScript statement-lambda termination.
 	StrictMode bool
+	// FilterScript accepts the JavaScript filter's grammar extensions.
+	FilterScript bool
 
 	// MaxRecursionDepth sets the maximum recursion depth for expression parsing
 	// to prevent stack overflow on deeply nested expressions (future use)
@@ -68,6 +70,12 @@ func (b *ParserBuilder) WithStrictMode(enabled bool) *ParserBuilder {
 	return b
 }
 
+// WithFilterScript enables language extensions local to pas2js.
+func (b *ParserBuilder) WithFilterScript(enabled bool) *ParserBuilder {
+	b.config.FilterScript = enabled
+	return b
+}
+
 // WithReservedKeywordsAsIdentifiers allows or disallows reserved keywords as identifiers.
 func (b *ParserBuilder) WithReservedKeywordsAsIdentifiers(enabled bool) *ParserBuilder {
 	b.config.AllowReservedKeywordsAsIdentifiers = enabled
@@ -86,6 +94,7 @@ func (b *ParserBuilder) Build() *Parser {
 	// Create parser with basic configuration
 	p := &Parser{
 		dwscriptCompatibility: b.config.StrictMode,
+		filterScript:          b.config.FilterScript,
 		l:                     b.lexer,
 		errors:                []*ParserError{},
 		prefixParseFns:        make(map[lexer.TokenType]prefixParseFn),

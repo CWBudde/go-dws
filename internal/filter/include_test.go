@@ -186,3 +186,26 @@ func TestIncludedBrowserProgram(t *testing.T) {
 		t.Fatalf("expected mapped child script error: %v", r.Diagnostics)
 	}
 }
+
+func TestFilterLanguageIsolation(t *testing.T) {
+	for _, s := range []string{"type TItem = class(JObject) end;", "type TExt = class external end; var o:=new TExt;", "type T = class external property Name:String read external 'n'; end;"} {
+		ordinary := frontend.CompileWithOptions(s, frontend.Options{})
+		if !ordinary.HasFatalDiagnostics() {
+			t.Errorf("ordinary compiler accepted %s", s)
+		}
+		r, err := Compile("<?pas "+s+" ?>", Options{})
+		if err != nil || !r.HasFatalDiagnostics() {
+			t.Errorf("server accepted %s", s)
+		}
+		r = newScriptFiles(Options{}).analyze(rawSource("", s))
+		if r.HasFatalDiagnostics() || !r.SemanticSuccessful {
+			t.Errorf("browser rejected %s: %v", s, r.DiagnosticStrings())
+		}
+	}
+	for _, s := range []string{"type T = class external end; type t=class external end;", "type T=class external end; T.Create();"} {
+		r := newScriptFiles(Options{}).analyze(rawSource("", s))
+		if !r.HasFatalDiagnostics() {
+			t.Errorf("browser accepted %s", s)
+		}
+	}
+}

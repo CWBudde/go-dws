@@ -46,6 +46,18 @@ func (p *Parser) checkExpressionAccessor(owner propertyOwner) {
 	}
 }
 
+// externalAccessor consumes a JavaScript field key. Keep it as a literal
+// so it cannot resolve to a case-insensitive DWScript declaration.
+func (p *Parser) externalAccessor() *ast.StringLiteral {
+	if !p.peekTokenIs(lexer.STRING) {
+		t := p.foundToken()
+		p.recordError(NewParserError(t.Pos, t.Length(), "String expected", ErrUnexpectedToken))
+		return &ast.StringLiteral{BaseNode: ast.BaseNode{Token: p.cursor.Current()}}
+	}
+	p.nextToken()
+	return &ast.StringLiteral{BaseNode: ast.BaseNode{Token: p.cursor.Current()}, Value: p.cursor.Current().Literal}
+}
+
 // Interfaces cannot synthesize a backing field.
 //
 //nolint:gocyclo // Property parser handling multiple directives and indexed params
@@ -157,6 +169,10 @@ parseDirectives:
 			// - Expression in parentheses: read (FValue * 2)
 			p.nextToken() // move to 'read'
 			p.nextToken() // move to read specifier
+			if p.filterScript && owner == propertyOwnerExternalClass && p.curTokenIs(lexer.EXTERNAL) {
+				prop.ReadSpec = p.externalAccessor()
+				continue
+			}
 
 			// Check if read spec is an expression in parentheses
 			if p.curTokenIs(lexer.LPAREN) {
@@ -188,6 +204,10 @@ parseDirectives:
 			// - Parenthesized assignment statement: write (Field := Value div 2)
 			p.nextToken() // move to 'write'
 			p.nextToken() // move to write specifier start
+			if p.filterScript && owner == propertyOwnerExternalClass && p.curTokenIs(lexer.EXTERNAL) {
+				prop.WriteSpec = p.externalAccessor()
+				continue
+			}
 
 			switch {
 			case p.curTokenIs(lexer.LPAREN):
@@ -274,6 +294,12 @@ parseDirectives:
 
 	// A missing semicolon is recoverable: the property has already been
 	// declared, and the next token still belongs to the class member loop.
+	if p.filterScript && owner == propertyOwnerExternalClass && !p.peekTokenIs(lexer.SEMICOLON) {
+		t := p.foundToken()
+		p.recordError(NewParserError(t.Pos, t.Length(), `";" expected.`, ErrUnexpectedToken))
+		builder.Finish(prop)
+		return prop
+	}
 	if !p.expectPeek(lexer.SEMICOLON) {
 		builder.Finish(prop)
 		return prop

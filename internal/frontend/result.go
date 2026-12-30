@@ -265,6 +265,9 @@ type Options struct {
 	// VariablesAsVarOnly restricts var parameters to named variable slots
 	// when emulating compilers that cannot forward fields and elements.
 	VariablesAsVarOnly bool
+	// FilterScript enables browser language extensions for pas2js regions
+	// and their units. It is independent of ordinary JS code generation.
+	FilterScript bool
 	// AnonymousMain compiles the main source without a logical unit filename,
 	// as in DWScript's CompilationFailure harness. Filename still identifies
 	// the physical source for imports and diagnostics.
@@ -309,7 +312,7 @@ func ParseWithOptions(source string, opts Options) *Result {
 		mainFile = opts.Filename
 	}
 	l := lexer.New(source, lexer.WithIncludeResolver(resolver), lexer.WithDefines(opts.Defines...), lexer.WithMainFileName(mainFile))
-	p := parser.NewParserBuilder(l).WithStrictMode(opts.DWScriptCompatibility).Build()
+	p := parser.NewParserBuilder(l).WithStrictMode(opts.DWScriptCompatibility).WithFilterScript(opts.FilterScript).Build()
 	program := p.ParseProgram()
 
 	// Include-resolution failures (e.g. an unresolvable {$INCLUDE}) are otherwise
@@ -390,6 +393,7 @@ func compileParsedResult(result *Result, source string, opts Options) *Result {
 	analyzer.SetHintsLevel(opts.HintsLevel)
 	analyzer.SetSymbolDictionaryDiagnostics(!opts.DisableSymbolDictionaryDiagnostics)
 	analyzer.SetVariablesAsVarOnly(opts.VariablesAsVarOnly)
+	analyzer.SetFilterScript(opts.FilterScript)
 	location := opts.Filename
 	if opts.AnonymousMain {
 		location = ""

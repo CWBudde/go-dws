@@ -77,6 +77,7 @@ type Analyzer struct {
 	hostCalls             map[*ast.Identifier]*types.FunctionType
 	reportedLazyTypes     map[ast.TypeExpression]bool
 	dwscriptCompatibility bool
+	filterScript          bool
 	enumElements          map[*types.EnumType]map[string]*Symbol
 
 	// mainStatement is the top-level main-program statement being analyzed, if any;

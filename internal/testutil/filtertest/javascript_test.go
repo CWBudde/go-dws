@@ -15,15 +15,32 @@ import (
 func checkScripts(t *testing.T, drivers []driver) {
 	t.Helper()
 	var pages []string
+	var prefixes []string
 	var ready []driver
 	for _, d := range drivers {
-		html, err := render(d)
+		r, err := compile(d)
+		if err != nil {
+			t.Run(d.name, func(t *testing.T) { t.Fatal(d.compare("compile", "", err)) })
+			continue
+		}
+		if r.HasFatalDiagnostics() || !r.SemanticSuccessful {
+			t.Run(d.name, func(t *testing.T) {
+				t.Fatal(d.compare("compile", "", errors.New(strings.Join(r.DiagnosticStrings(), "\n"))))
+			})
+			continue
+		}
+		html, err := execute(r)
 		if err != nil {
 			t.Run(d.name, func(t *testing.T) { t.Fatal(d.compare("template", "", err)) })
 			continue
 		}
 		pages = append(pages, html)
 		ready = append(ready, d)
+		prefix := ""
+		if len(r.Diagnostics) > 0 {
+			prefix = "Errors >>>>\n" + strings.Join(r.DiagnosticStrings(), "\n") + "\nResult >>>>\n"
+		}
+		prefixes = append(prefixes, prefix)
 	}
 	if len(pages) == 0 {
 		t.Fatal("no browser scripts compiled")
@@ -39,7 +56,7 @@ func checkScripts(t *testing.T, drivers []driver) {
 			if r.Error != "" {
 				problem = errors.New(r.Error)
 			}
-			if err := d.compare("browser", r.Body, problem); err != nil {
+			if err := d.compare("browser", prefixes[i]+r.Body, problem); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -49,7 +66,7 @@ func checkScripts(t *testing.T, drivers []driver) {
 func TestJSFilterScripts(t *testing.T) {
 	var drivers []driver
 	for _, d := range inventory(t, "JSFilterScripts", jsNames) {
-		if slices.Contains(strings.Fields("two_blocks two_blocks2 type_alias neg_constant exception"), d.name) {
+		if slices.Contains(strings.Fields("two_blocks two_blocks2 type_alias neg_constant exception hint"), d.name) {
 			drivers = append(drivers, d)
 		}
 	}

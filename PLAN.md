@@ -69,7 +69,7 @@ Keep those checks and measure the `.dws` drivers separately.
   JavaScript, execution order and shared declarations in `two_blocks` and `two_blocks2`.
   Escape script terminators in generated literals. Check `neg_constant`, `type_alias`
   and `exception` as controls. Keep Node and Wasm host output stable.
-- [ ] 12.7 **Match filter diagnostics.** Scope compiler options to filtered sources.
+- [x] 12.7 **Match filter diagnostics.** Scope compiler options to filtered sources.
   Check overloads, constructors, external properties and duplicate names. Compare all
   five failure drivers without executing them, including the empty `external_already_defined`.
   Check both warning positions and the `Errors >>>>` / `Result >>>>` framing in `hint`.

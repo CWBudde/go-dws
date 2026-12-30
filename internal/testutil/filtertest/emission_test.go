@@ -14,3 +14,26 @@ func TestJSFilterOutput(t *testing.T) {
 		t.Fatal("wrong script boundaries or Node host in browser output")
 	}
 }
+
+// Upstream FailureScripts only compiles. In particular an empty expectation
+// must be a successful compilation, never an empty browser observation.
+func TestJSFilterScriptsFail(t *testing.T) {
+	for _, d := range inventory(t, "JSFilterScriptsFail", failNames) {
+		t.Run(d.name, func(t *testing.T) {
+			r, err := compile(d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := ""
+			if len(r.Diagnostics) > 0 {
+				got = strings.Join(r.DiagnosticStrings(), "\n") + "\n"
+			}
+			if err := d.compare("compiler messages", got, nil); err != nil {
+				t.Fatalf("%v\nall diagnostics: %s", err, got)
+			}
+			if (d.want == "" && !r.SemanticSuccessful) || (d.want != "") != r.HasFatalDiagnostics() {
+				t.Fatalf("wrong success status: fatal=%t semantic=%t", r.HasFatalDiagnostics(), r.SemanticSuccessful)
+			}
+		})
+	}
+}
