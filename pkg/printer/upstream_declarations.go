@@ -112,6 +112,7 @@ func (s *sourceLayout) typeDeclaration(name *ast.Identifier) {
 		return
 	}
 	s.parts[first].typeName = true
+	s.markAngles(first + 1)
 	// Attributes belong to this declaration, even when the name is the
 	// first token represented by the tree.
 	s.breakBefore(first, 1)

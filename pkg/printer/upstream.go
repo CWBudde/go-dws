@@ -15,6 +15,7 @@ import (
 type sourceLayout struct {
 	offsets    map[int]int
 	trivia     map[int]sourceGap
+	conditions map[int]*ast.IfExpression
 	newline    string
 	indent     string
 	parts      []sourcePart
@@ -28,7 +29,9 @@ type sourcePart struct {
 	mate        int  // matching delimiter, or -1
 	lines       int  // required line breaks before the token
 	depthChange int  // indentation change at this boundary
+	padding     int  // extra spaces to align a leading binary operator
 	parameters  bool // opening parenthesis of a routine header
+	array       bool // opening bracket of an array constant
 	typeName    bool // already indented, including implicit set enumerations
 	unarySign   bool // + or - introducing an operand, including range endpoints
 }
@@ -58,6 +61,7 @@ func newSourceLayout(text string, active []token.Token, opts Options) (*sourceLa
 	s := &sourceLayout{
 		parts:      make([]sourcePart, len(active)),
 		offsets:    make(map[int]int, len(active)),
+		conditions: make(map[int]*ast.IfExpression),
 		newline:    "\n",
 		indent:     opts.indentation(1),
 		finalLines: 1,
@@ -140,11 +144,8 @@ func (s *sourceLayout) normalizeKeywords() {
 func (s *sourceLayout) markSyntax(program *ast.Program) {
 	s.normalizeKeywords()
 	ast.Inspect(program, func(node ast.Node) bool {
+		s.markExpression(node)
 		switch n := node.(type) {
-		case *ast.UnaryExpression:
-			if i := s.index(n.Pos()); s.kind(i) == token.PLUS || s.kind(i) == token.MINUS {
-				s.parts[i].unarySign = true
-			}
 		case *ast.Identifier:
 			// Contextual keywords can also name variables and members.
 			if i := s.index(n.Token.Pos); i >= 0 && s.kind(i).IsKeyword() {
@@ -152,6 +153,9 @@ func (s *sourceLayout) markSyntax(program *ast.Program) {
 			}
 		case *ast.FunctionDecl:
 			s.markParameters(n.Name)
+			if len(n.ClassTypeParams) > 0 && n.ClassName != nil {
+				s.markAngles(s.index(n.ClassName.Pos()) + 1)
+			}
 		case *ast.InterfaceMethodDecl:
 			s.markParameters(n.Name)
 		case *ast.ClassDecl:
@@ -210,6 +214,7 @@ func (s *sourceLayout) applyRules(program *ast.Program) {
 		seen[node] = true
 		s.declaration(node)
 		s.statement(node)
+		s.initializer(node)
 		return true
 	})
 }
@@ -239,14 +244,17 @@ func (s *sourceLayout) needsSpace(i int) bool {
 	if needsTokenSeparator([]byte(s.parts[i-1].text), s.parts[i].text) {
 		return true
 	}
-	if s.parts[i-1].unarySign {
+	if s.parts[i-1].unarySign || (left == token.LESS && s.parts[i-1].mate >= 0) {
 		return false
 	}
 	switch right {
+	case token.LESS, token.GREATER, token.GREATER_GREATER:
+		return s.parts[i].mate < 0
 	case token.SEMICOLON, token.COMMA, token.RPAREN, token.RBRACK, token.DOT, token.DOTDOT, token.QUESTION_DOT:
 		return false
 	case token.LPAREN, token.LBRACK:
-		if left == token.IDENT || left == token.RPAREN || left == token.RBRACK {
+		if left == token.IDENT || left == token.RPAREN || left == token.RBRACK ||
+			((left == token.GREATER || left == token.GREATER_GREATER) && s.parts[i-1].mate >= 0) {
 			return false
 		}
 	}

@@ -105,7 +105,7 @@ func (s *sourceLayout) fits(first, end, col int) bool {
 	return true
 }
 
-func (s *sourceLayout) group(open, col int) {
+func (s *sourceLayout) group(open, col, depth int) {
 	p := &s.parts[open]
 	closing := p.mate
 	if closing <= open+1 {
@@ -119,6 +119,9 @@ func (s *sourceLayout) group(open, col int) {
 		return
 	}
 
+	if p.array {
+		s.arrayRows(open+1, closing, depth+1)
+	}
 	s.breakBefore(open+1, 1)
 	s.breakBefore(closing, 1)
 	sep, after := token.COMMA, closing
@@ -126,6 +129,9 @@ func (s *sourceLayout) group(open, col int) {
 		sep, after = token.SEMICOLON, closing+1
 	}
 	s.indentRange(open+1, after)
+	if p.array {
+		return
+	}
 	for i := open + 1; i < closing; i++ {
 		if match := s.parts[i].mate; match > i && match < closing {
 			i = match
@@ -147,6 +153,9 @@ func (s *sourceLayout) render() string {
 		} else {
 			s.separate(&out, p.lines, depth, i > 0 && s.needsSpace(i), false)
 		}
+		if p.padding > 0 {
+			out.WriteString(strings.Repeat(" ", p.padding))
+		}
 		out.WriteString(p.text)
 
 		added := out.String()[start:]
@@ -156,7 +165,9 @@ func (s *sourceLayout) render() string {
 		}
 		col += columns(added)
 		if p.Type == token.LPAREN || p.Type == token.LBRACK {
-			s.group(i, col)
+			s.group(i, col, depth)
+		} else if n := s.conditions[i]; n != nil {
+			s.conditional(i, col, n)
 		}
 	}
 	if g, ok := s.trivia[len(s.parts)]; ok {

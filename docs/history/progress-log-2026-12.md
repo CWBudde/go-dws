@@ -4375,3 +4375,14 @@ enum sharing a set name receives only one level of indentation.
   the upstream control-flow examples with exact, two-pass tests.
 - Reparsed both forms of the dangling `else` and asserted the owning `if`
   and the presence or absence of the enclosing block.
+
+### 13.8. Expressions and lists
+
+- Matched `function_params` and the upstream examples for nested calls, array
+  rows, assignment continuations, aligned binary expressions and conditional
+  expressions. All five pairs now pass the library comparison and second pass.
+- Grouped generic type arguments using parsed type positions so a comma
+  inside a specialization stays out of the enclosing call's separator list.
+  Kept distinct comparison, shift, unary and binary operator tokens.
+- Added exact two-pass checks for selectors, indexes, ranges, exponents, long
+  literals, explicit rows and comments before continued expressions.
