@@ -4221,3 +4221,18 @@ nonvirtual methods on nil, inherited destruction and indexed accessors that do
 not use Self working. `TestBytecodeDestroyedReceiver` covers the CLI, Go and
 reloaded paths against the evaluator. The lowering, backend and public tests
 passed, as did both bytecode corpus checks, including `ifthenelse_optimize2.pas`.
+
+### Phase 11 review. Program and unit ownership
+
+Global storage survives every user finalizer. The entry graph now drops
+main, unit and static references in order, even after a partial declaration,
+failed initializer or finalizer. A managed unit variable and its aliases
+release the underlying object once. Separate cleanup handlers let subsequent
+destructors run without adding script calls or nesting one handler per slot.
+A program failure takes precedence over errors raised during these releases.
+
+`TestBytecodeUnitOwnership` compares all four entry points. `TestRegisterUnits`,
+`TestLower_UnitFinalization` and `TestRegisterGlobalLifetime` exercise failed
+loads, initialization, finalization and more than 256 variables. The native
+and LLVM-tagged suites for the affected packages passed, including the scalar
+IR runner. Both bytecode corpus runs stayed at 973 of 976.

@@ -70,6 +70,7 @@ func Lower(result *frontend.Result) (*ir.Module, error) {
 	}
 	b.finish()
 	b.finalizeUnits(finalizers, result.Program)
+	b.releaseGlobals()
 	if p.err != nil {
 		return nil, p.err
 	}
@@ -94,6 +95,7 @@ type program struct {
 	arrays          map[arrayLayout]ir.Type
 	enums           map[*types.EnumType]ir.Type
 	collections     map[collectionLayout]ir.Type
+	staticGlobals   []*ir.Global
 	objects
 	layouts
 	helpers
@@ -206,8 +208,9 @@ type body struct {
 	cleanup   *cleanup
 	caught    *ir.Value
 	helperScope
-	depth       int
-	globalScope bool
+	ownedGlobals []*ir.Global
+	depth        int
+	globalScope  bool
 }
 
 func (p *program) body(fn *ir.Function, enclosing *body) *body {
@@ -330,8 +333,12 @@ func (b *body) bindStorage(name string, v *ir.Value, done func()) *ir.Value {
 	if done != nil {
 		done()
 	}
-	if (b.managed(v.Type) || b.ownedInline(v.Type)) && (s.global == nil || b.fn == b.module.Functions[0]) {
-		b.protectSlot(addr)
+	if b.managed(v.Type) || b.ownedInline(v.Type) {
+		if s.global != nil {
+			b.ownedGlobals = append(b.ownedGlobals, s.global)
+		} else {
+			b.protectSlot(addr)
+		}
 	}
 	return addr
 }

@@ -215,7 +215,7 @@ func (b *body) helperField(h *helper, name *ast.Identifier, t ast.TypeExpression
 	}
 	s := storage{global: b.module.AddGlobal(h.decl.Name.Value+"."+name.Value, v.Type), typ: v.Type}
 	h.fields[ident.Normalize(name.Value)] = s
-	b.emit.Effect(ir.OpStore, b.addr(s), v)
+	b.storeStatic(s, v)
 }
 
 func (b *body) helperRoutine(d *ast.FunctionDecl) bool {

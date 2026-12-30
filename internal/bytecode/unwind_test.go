@@ -1,6 +1,7 @@
 package bytecode
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,6 +87,7 @@ func compileUnits(t testing.TB, src string, files map[string]string) *Program {
 }
 
 func TestRegisterUnits(t *testing.T) {
+	const owner = `type Owner=class destructor Destroy; override; begin Print('d') end; end; var o:=new Owner; `
 	files := map[string]string{
 		"Base": `unit Base; interface implementation initialization var n:=4; Inc(n); Print('b'); finalization Print(n); end.`,
 		"Leaf": `unit Leaf; interface uses Base; procedure Fail; implementation
@@ -95,8 +97,12 @@ begin
 end;
 initialization Print('l');
 finalization Print('L'); end.`,
-		"BadInit":  `unit BadInit; interface uses Leaf; implementation initialization Print('i'); Print(1 div 0); finalization Print('x'); end.`,
-		"BadFinal": `unit BadFinal; interface uses Leaf; implementation finalization Print('f'); Print(1 div 0); end.`,
+		"BadInit":    `unit BadInit; interface uses Leaf; implementation initialization Print('i'); Print(1 div 0); finalization Print('x'); end.`,
+		"BadFinal":   `unit BadFinal; interface uses Leaf; implementation finalization Print('f'); Print(1 div 0); end.`,
+		"Owned":      "unit Owned; interface implementation " + owner + "finalization Print('F'); end.",
+		"OwnedDecl":  "unit OwnedDecl; interface implementation " + owner + "var n:=1 div 0; finalization Print('x'); end.",
+		"OwnedInit":  "unit OwnedInit; interface uses Owned; implementation " + owner + "initialization Print('i'); Print(1 div 0); finalization Print('x'); end.",
+		"OwnedFinal": "unit OwnedFinal; interface uses Owned; implementation " + owner + "finalization Print('f'); Print(1 div 0); end.",
 	}
 	for _, tc := range []struct{ name, src, out, fault string }{
 		{"normal", `uses Leaf; Print('m');`, "blmL5", ""},
@@ -104,6 +110,9 @@ finalization Print('L'); end.`,
 		{"failing body", `uses Leaf; Print('m'); Print(1 div 0);`, "blmL5", "Division by zero"},
 		{"failing init", `uses BadInit; Print('m');`, "bliL5", "Division by zero"},
 		{"failing final", `uses BadFinal; Print('m');`, "blmfL5", "Division by zero"},
+		{"owned failing declaration", `uses OwnedDecl; Print('m');`, "d", "Division by zero"},
+		{"owned failing init", `uses OwnedInit; Print('m');`, "iFdd", "Division by zero"},
+		{"owned failing final", `uses OwnedFinal; Print('m');`, "mfFdd", "Division by zero"},
 		{"trace", `uses Leaf;
 try Fail except on e:Exception do PrintLn(e.StackTrace) end;`,
 			"blLeaf.Fail [line: 4, column: 18]\n [line: 2, column: 5]\nL5", ""},
@@ -116,6 +125,35 @@ try Fail except on e:Exception do PrintLn(e.StackTrace) end;`,
 					t.Fatalf("got %q, %+v, %v", got.Output, got.Failure, err)
 				}
 			}
+		})
+	}
+}
+
+func TestRegisterGlobalLifetime(t *testing.T) {
+	// Each global must remain live without consuming a level of exception
+	// nesting. Both source and reloaded modules must stay within the limit.
+	const owner = `type T=class destructor Destroy; override; begin Print('drop') end; end; `
+	var many strings.Builder
+	for i := 0; i <= maxNesting; i++ {
+		fmt.Fprintf(&many, "var v%d:T; ", i)
+	}
+	globals := owner + many.String() + "var x:=new T; var y:=x; "
+	for _, tc := range []struct{ name, unit, src, want string }{
+		{"unit", globals + "finalization Print('f'); ", "uses Lib; Print('m');", "mfdrop"},
+		{"program", "", globals + "Print('m');", "mdrop"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := compileUnits(t, tc.src, map[string]string{"Lib": "unit Lib; interface implementation " + tc.unit + "end."})
+			checkOutput(t, p, tc.want)
+			data, err := p.MarshalBinary()
+			if err != nil {
+				t.Fatal(err)
+			}
+			other, err := Load(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkOutput(t, other, tc.want)
 		})
 	}
 }

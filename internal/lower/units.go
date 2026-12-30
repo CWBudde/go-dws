@@ -175,6 +175,9 @@ func (b *body) unitSection(section []ast.Statement) {
 
 func (b *body) initializeUnit(plan unitPlan) *ir.Function {
 	scope := plan.scope
+	// Declaration and initialization share one unit lifetime. Keep them
+	// together even though all declarations execute before the first init.
+	b.ownedGlobals = append(b.ownedGlobals, scope.ownedGlobals...)
 	if init := plan.decl.InitSection; init != nil {
 		scope = b.body(b.module.AddFunction("$init_"+plan.decl.Name.Value, ir.Void), scope)
 		// Top-level initialization variables survive until finalization. They
@@ -186,6 +189,7 @@ func (b *body) initializeUnit(plan unitPlan) *ir.Function {
 			return nil
 		}
 		b.emit.Call(scope.fn)
+		b.ownedGlobals = append(b.ownedGlobals, scope.ownedGlobals...)
 	}
 	return scope.finalizer(plan.decl)
 }

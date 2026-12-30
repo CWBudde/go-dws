@@ -43,6 +43,33 @@ func TestBytecodeOperations(t *testing.T) {
 	checkBytecodeOperations(t, append(equivalence.Cases(), migrationOperations(t)...))
 }
 
+func TestBytecodeUnitOwnership(t *testing.T) {
+	const object = `type T=class
+ n:Integer;
+ constructor Create(i:Integer); begin n:=i end;
+ destructor Destroy; override; begin PrintLn('drop'+IntToStr(n)) end;
+end;
+`
+	const base = "unit Base; interface implementation " + object + "var a:=new T(1); "
+	const final = "finalization PrintLn('final'); end."
+	unit := map[string]string{"Base.pas": base + final}
+	checkBytecodeOperations(t, []equivalence.Case{
+		{Name: "no finalizer", Units: map[string]string{"Base.pas": base + "end."}, Source: "uses Base; PrintLn(42);", Output: "42\ndrop1\n"},
+		{Name: "early", Units: unit, Source: "uses Base; PrintLn(42); Exit;", Output: "42\nfinal\ndrop1\n"},
+		{Name: "exception", Units: unit, Source: "uses Base; PrintLn(42); PrintLn(1 div 0);", Output: "42\nfinal\ndrop1\n",
+			Failure: &equivalence.Diagnostic{Phase: equivalence.Runtime, Message: "Division by zero", Line: 1, Column: 35}},
+		{Name: "alias", Units: map[string]string{"Base.pas": base + "var b:=a; " + final}, Source: "uses Base; PrintLn(42);", Output: "42\nfinal\ndrop1\n"},
+		{Name: "release after last finalizer", Units: map[string]string{"Base.pas": "unit Base; interface implementation " + final},
+			Source: "uses Base; " + object + "var x:=new T(5);", Output: "final\ndrop5\n"},
+		{Name: "scope order", Units: map[string]string{
+			"Base.pas": base + "initialization var c:=new T(3); " + final,
+			"Leaf.pas": "unit Leaf; interface uses Base; implementation " + strings.ReplaceAll(object, " T=", " Child=") +
+				"var b:=new Child(2); initialization var d:=new Child(4); finalization PrintLn('leaf'); end.",
+		}, Source: "uses Leaf; " + object + "var x:=new T(5); PrintLn(42);", Output: "42\nleaf\nfinal\ndrop5\ndrop4\ndrop2\ndrop3\ndrop1\n"},
+		{Name: "class variable", Source: object + "type Holder=class class var x:T; end; Holder.x:=new T(8); PrintLn(42);", Output: "42\ndrop8\n"},
+	})
+}
+
 func checkBytecodeOperations(t *testing.T, cases []equivalence.Case) {
 	t.Helper()
 	cli := testCLI(t)

@@ -120,7 +120,7 @@ func (b *body) sharedVariable(t ir.Type, name string, v *ir.Value) {
 	s := storage{global: g, typ: v.Type}
 	b.shared[memberKey{ident.Normalize(name), t}] = s
 	b.vars[ident.Normalize(name)] = s
-	b.emit.Effect(ir.OpStore, b.addr(s), v)
+	b.storeStatic(s, v)
 }
 
 func (b *body) initializeFields(x *ir.Value) {

@@ -197,6 +197,102 @@ func (b *body) protectSlot(addr *ir.Value) {
 	b.protectReference(addr, nil)
 }
 
+// Class and helper fields outlive ordinary program variables.
+func (b *body) storeStatic(s storage, v *ir.Value) {
+	if b.managed(s.typ) {
+		b.acquire(v)
+	}
+	b.emit.Effect(ir.OpStore, b.addr(s), v)
+	if b.managed(s.typ) || b.ownedInline(s.typ) {
+		b.staticGlobals = append(b.staticGlobals, s.global)
+	}
+}
+
+// Release globals after all user finalizers, even when declarations or
+// initialization failed. Use sibling handlers so the number of globals
+// does not add to exception nesting or the script call stack.
+func (b *body) releaseGlobals() {
+	if b.err != nil || len(b.ownedGlobals)+len(b.staticGlobals) == 0 {
+		return
+	}
+	// Scalar Variants cannot own destructible values in a module without
+	// any aggregate or reference types. Avoid introducing exception
+	// handling into these programs just to discard primitive values.
+	if !slices.ContainsFunc(b.module.Types, func(d ir.TypeDef) bool { return d.Kind != ir.AddressType }) {
+		return
+	}
+	original := b.globalExit()
+	pending := original
+	for _, g := range slices.Backward(slices.Concat(b.staticGlobals, b.ownedGlobals)) {
+		pending = b.releaseGlobal(g, pending)
+	}
+
+	// An existing program failure takes precedence over a destructor
+	// failure. Otherwise a later destructor may replace an earlier fault.
+	failed := b.fn.AddBlock("global.failed")
+	done := b.fn.AddBlock("global.done")
+	b.emit.Branch(b.emit.Emit(ir.OpNe, ir.Bool, pending, b.zero(ir.Exception)), failed, done)
+	b.enter(failed)
+	resume := b.fn.AddBlock("global.resume")
+	raised := b.fn.AddBlock("global.raised")
+	b.emit.Branch(b.emit.Emit(ir.OpNe, ir.Bool, original, b.zero(ir.Exception)), resume, raised)
+	b.enter(resume)
+	b.emit.Throw(original)
+	b.enter(raised)
+	b.emit.Throw(pending)
+	b.enter(done)
+	b.emit.Return(nil)
+	b.checkBuilder()
+}
+
+// Surround the completed entry graph, including unit finalization, with a
+// single handler. Merge normal exits and the pending fault before teardown.
+func (b *body) globalExit() *ir.Value {
+	blocks, regions := b.fn.Blocks, b.fn.Regions
+	handler := b.fn.AddBlock("global.unwind")
+	outer := b.fn.AddRegion(ir.Finally, handler, nil)
+	for _, region := range regions {
+		if region.Parent == nil {
+			region.Parent = outer
+		}
+	}
+	b.region = nil
+	b.enter(handler)
+	fault := b.emit.Emit(ir.OpException, ir.Exception)
+	release := b.fn.AddBlock("global.release")
+	b.emit.Jump(release)
+	b.enter(release)
+	incoming := b.emit.Phi(ir.Exception, ir.Input{From: handler, Value: fault})
+	for _, block := range blocks {
+		if block.Region == nil {
+			block.Region = outer
+		}
+		if block.Term.Kind == ir.Return {
+			block.Term = nil
+			emit := ir.NewBuilder(block)
+			incoming.AddInput(block, emit.Const(ir.Exception, nil))
+			emit.Jump(release)
+		}
+	}
+	return incoming.Result
+}
+
+// The cell may be untouched, reassigned by a finalizer, or aliased. Read
+// its final value at the point of release. An untouched cell owns nothing.
+func (b *body) releaseGlobal(g *ir.Global, pending *ir.Value) *ir.Value {
+	drop := b.block
+	handler := b.fn.AddBlock("global.catch")
+	next := b.fn.AddBlock("global.next")
+	drop.Region = b.fn.AddRegion(ir.Catch, handler, nil)
+	b.releaseSlot(b.emit.Global(g, b.address(g.Type)))
+	b.emit.Jump(next)
+	b.enter(handler)
+	fault := b.emit.Emit(ir.OpException, ir.Exception)
+	b.emit.Jump(next)
+	b.enter(next)
+	return b.emit.Phi(ir.Exception, ir.Input{From: drop, Value: pending}, ir.Input{From: handler, Value: fault}).Result
+}
+
 func (b *body) protectReference(addr, v *ir.Value) {
 	outer := b.region
 	c := &cleanup{slot: addr, temporary: v, parent: b.cleanup, outer: outer, loop: b.loop, caught: b.caught, vars: b.vars, aliases: b.aliases}

@@ -175,6 +175,12 @@ func TestLower_UnitFinalization(t *testing.T) {
 		"BadFinal": `unit BadFinal; interface uses Base; implementation
  finalization Print('x'); Print(1 div 0);
  end.`,
+		"Owned": `unit Owned; interface uses Base; implementation
+ type T=class destructor Destroy; override; begin Print('d') end; end;
+ var a:=new T;
+ initialization var b:=a;
+ finalization Print('o');
+ end.`,
 	}
 	for _, tc := range []struct{ name, src, want, err string }{
 		{"normal", `uses Leaf; Print('m');`, "blmL5", ""},
@@ -185,6 +191,8 @@ func TestLower_UnitFinalization(t *testing.T) {
 		{"failed initialization", `uses Failing;`, "bf5", "Division by zero"},
 		{"two finalizer errors", `uses Twice;`, "byx5", "first"},
 		{"failed finalization", `uses BadFinal;`, "bx5", "Division by zero"},
+		{"release", `uses Owned; Print('m');`, "bmo5d", ""},
+		{"release during unwind", `uses Owned; raise new Exception('boom');`, "bo5d", "boom"},
 		{"driver", `unit Main; interface uses Leaf; implementation initialization var v:='m'; Print(v); finalization Print(v); end.`, "blmmL5", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) { runUnitJS(t, checkedUnits(t, tc.src, files), tc.want, tc.err) })
