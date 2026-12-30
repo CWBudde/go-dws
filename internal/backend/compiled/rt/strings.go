@@ -184,7 +184,28 @@ func textSubstring(_ *Runtime, a textArgs) any {
 
 func textCharAt(_ *Runtime, a textArgs) any { return a.text(0).Copy(a.number(1, 0), 1) }
 
-func textLeft(r *Runtime, a textArgs) any { return r.StringValue(a[0]).Copy(1, a.number(1, 0)) }
+func textLeft(r *Runtime, a textArgs) any {
+	s, _ := r.textPrefix(r.StringValue(a[0]), max(0, a.number(1, 0)))
+	return s
+}
+
+// textPrefix measures the same units for cutting and padding. A negative
+// precision means the full string. Walk pairs without allocating a rune slice.
+func (r *Runtime) textPrefix(s Text, precision int64) (Text, int) {
+	if !r.CodePointFields {
+		if precision >= 0 {
+			s = s.Copy(1, precision)
+		}
+		return s, len(s) / 2
+	}
+	offset, count := 0, 0
+	for offset < len(s) && (precision < 0 || int64(count) < precision) {
+		_, size := s[offset:].firstRune()
+		offset += size
+		count++
+	}
+	return s[:offset], count
+}
 
 func textRight(_ *Runtime, a textArgs) any {
 	s := a.text(0)

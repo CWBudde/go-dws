@@ -330,14 +330,26 @@ func (b *body) readIndex(e *ast.IndexExpression) *ir.Value {
 }
 
 func (b *body) writeStringIndex(s *ast.AssignmentStatement, idx *ast.IndexExpression) {
+	// Simple assignment evaluates the replacement before the target.
+	char := b.expr(s.Value)
 	addr, t := b.target(idx.Left)
 	if t != ir.String || s.Operator != token.ASSIGN && s.Operator != 0 {
 		b.unsupported(s, "string index write")
 		return
 	}
-	index, char := b.expr(idx.Index), b.expr(s.Value)
+	index := b.expr(idx.Index)
 	// Either operand can assign the string. Update its current value.
 	x := b.emit.Emit(ir.OpLoad, t, addr)
-	result := b.intrinsicAt(idx.Left.End(), "string.set", ir.String, x, index, char)
+	pos := idx.Left.End()
+	switch s.Value.(type) {
+	case *ast.CharLiteral, *ast.StringLiteral:
+		// The checker already requires one character for a literal.
+	default:
+		// Check the index first at the bracket. A dynamic replacement
+		// can be empty, which is an error at the assignment operator.
+		b.intrinsicAt(pos, "string.index", ir.String, x, index)
+		pos = s.Pos()
+	}
+	result := b.intrinsicAt(pos, "string.set", ir.String, x, index, char)
 	b.emit.Effect(ir.OpStore, addr, result)
 }

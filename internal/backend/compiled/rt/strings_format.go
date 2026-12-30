@@ -151,9 +151,9 @@ func (f textField) render(r *Runtime, value any) (Text, bool) {
 	switch f.verb {
 	case 's', 'v':
 		if a, ok := value.(*Array); ok {
-			return f.renderString(r.joinText(a, "\x00,")), true
+			return f.renderString(r, r.joinText(a, "\x00,")), true
 		}
-		return f.renderString(r.StringValue(value)), true
+		return f.renderString(r, r.StringValue(value)), true
 	case 'f':
 		if !numeric(value) {
 			return "", false
@@ -178,12 +178,9 @@ func (f textField) render(r *Runtime, value any) (Text, bool) {
 	}
 }
 
-// Unlike fmt's string verbs, both width and precision count UTF-16 units.
-func (f textField) renderString(s Text) Text {
-	if f.precision >= 0 {
-		s = s.Copy(1, int64(f.precision))
-	}
-	fill := Text(strings.Repeat("\x00 ", max(0, f.width-len(s)/2)))
+func (f textField) renderString(r *Runtime, s Text) Text {
+	s, width := r.textPrefix(s, int64(f.precision))
+	fill := Text(strings.Repeat("\x00 ", max(0, f.width-width)))
 	if f.left {
 		return s + fill
 	}

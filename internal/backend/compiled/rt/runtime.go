@@ -22,6 +22,9 @@ type Runtime struct {
 	Globals  []Cell
 	widths   []int64
 	At       Position
+	// CodePointFields makes LeftStr and Format count Unicode code points.
+	// Native programs retain their UTF-16 field widths by default.
+	CodePointFields bool
 }
 
 // New checks the program metadata before allocating any script storage.

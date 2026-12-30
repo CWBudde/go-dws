@@ -115,3 +115,21 @@ func checkVMOperation(t *testing.T, tc equivalence.Case, artifact bool) {
 		}
 	}
 }
+
+func TestBytecodeUnicodeFields(t *testing.T) {
+	checkBytecodeOperations(t, []equivalence.Case{
+		{Name: "variant slice", Source: `var v:Variant:='A😌B'; PrintLn(LeftStr(v,2)); PrintLn(LeftStr(v,-1)); PrintLn(LeftStr(v,9));`, Output: "A😌\n\nA😌B\n"},
+		{Name: "field widths", Source: `PrintLn(Format('%.1s', ['😀a'])); PrintLn(Format('|%4.2s|%-3s|',['A😌b', '😀']));`, Output: "😀\n|  A😌|😀  |\n"},
+		{Name: "variant precision", Source: `var v:Variant:='A😌B'; PrintLn(Format('|%3.2s|',[v]));`, Output: "| A😌|\n"},
+	})
+}
+
+func TestBytecodeStringWritePositions(t *testing.T) {
+	checkBytecodeOperations(t, []equivalence.Case{
+		{Name: "empty", Source: `var s:='abc'; var t:=''; s[2]  := t; PrintLn(s);`,
+			Failure: &equivalence.Diagnostic{Phase: equivalence.Runtime, Message: "cannot assign empty string to string index", Line: 1, Column: 32}},
+		{Name: "bounds before empty", Source: `var s:='abc'; var t:=''; s[4]  := t; PrintLn(s);`,
+			Failure: &equivalence.Diagnostic{Phase: equivalence.Runtime, Message: "Upper bound exceeded! Index 4", Line: 1, Column: 27}},
+		{Name: "once", Source: `var s:='abc'; function Index:Integer; begin Print('i'); Result:=2 end; function Value:String; begin Print('v'); Result:='😌' end; s[Index()]:=Value(); PrintLn(s);`, Output: "via😌c\n"},
+	})
+}

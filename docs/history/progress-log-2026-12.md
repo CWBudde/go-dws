@@ -4182,3 +4182,13 @@ time for the VM. The evaluator took 2.1 to 11.7 times as long on repeat runs.
 The VM allocated fewer bytes per run but made more allocations in the loop.
 The VM remains experimental. Both bytecode paths matched 973 of 976 scored
 drivers in the final 16-folder check.
+
+### Phase 11 review. Unicode fields and indexed assignment
+
+The VM now counts complete code points in Variant `LeftStr` and in both the
+precision and width of formatted strings. The native backend retains its
+UTF-16 policy. Dynamic string writes check bounds at the opening bracket
+before reporting an empty replacement at `:=`. The replacement and index
+expressions run once each, in evaluator order. The four public paths pass
+`TestBytecodeUnicodeFields` and `TestBytecodeStringWritePositions`. The shared
+lowering and native formatting tests also pass.

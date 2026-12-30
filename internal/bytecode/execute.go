@@ -73,6 +73,7 @@ func (p *Program) Execute(ctx context.Context, opts Options) (*backend.Failure, 
 		return nil, err
 	}
 	m.store = store
+	store.CodePointFields = true
 	store.SetStackTrace(m.stackTrace)
 	m.run(1, nil)
 	if m.writeFailure != nil {
