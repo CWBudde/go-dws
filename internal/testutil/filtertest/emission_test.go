@@ -15,6 +15,16 @@ func TestJSFilterOutput(t *testing.T) {
 	}
 }
 
+func TestDynamicCallChecksArguments(t *testing.T) {
+	r, err := compile(driver{name: "call", source: `<%pas2js var obj: Variant; obj.run(unknownArgument); %>`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.HasFatalDiagnostics() || !strings.Contains(strings.Join(r.DiagnosticStrings(), "\n"), "unknownArgument") {
+		t.Fatalf("unchecked dynamic arguments: %v", r.DiagnosticStrings())
+	}
+}
+
 // Upstream FailureScripts only compiles. In particular an empty expectation
 // must be a successful compilation, never an empty browser observation.
 func TestJSFilterScriptsFail(t *testing.T) {

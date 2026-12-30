@@ -33,6 +33,10 @@ func (b *body) scalarIntrinsic(node ast.Node, name string, ret ir.Type, args ...
 
 func (b *body) specialIntrinsic(site ast.Expression, name string, args []ast.Expression) (*ir.Value, bool) {
 	switch name {
+	case "typeof":
+		if b.browser != nil && len(args) == 1 {
+			return b.intrinsicCall(site, "browser.typeof", ir.String, b.expr(args[0])), true
+		}
 	case "format":
 		if len(args) == 2 {
 			return b.formatValues(site, args[0], args[1])
@@ -212,13 +216,8 @@ func (b *body) instanceMember(site, object ast.Expression, member *ast.Identifie
 	if b.objectType(x.Type) {
 		return b.objectMember(site, member, x, key, args)
 	}
-	// A bare v.Clone reads a key, while v.Clone() invokes a connector
-	// method. Argument count alone cannot distinguish the two.
-	if _, field := site.(*ast.MemberAccessExpression); !field && types.IsJSONVariant(b.info.GetResolvedType(object)) {
-		return b.unsupported(site, "JSONVariant method")
-	}
-	if x.Type == ir.Variant && len(args) == 0 {
-		return b.variantMember(site, object, member, x)
+	if x.Type == ir.Variant {
+		return b.variantMember(site, object, member, x, args)
 	}
 	if x.Type == ir.Exception && (key == "message" || key == "classname" || key == "stacktrace") {
 		return b.intrinsicCall(member, "exception."+key, ir.String, x)
@@ -226,14 +225,29 @@ func (b *body) instanceMember(site, object ast.Expression, member *ast.Identifie
 	return b.valueMember(site, member, x, key, args)
 }
 
-// A native JSON array or string exposes a Length member. Bracketed
-// string keys still perform ordinary object lookup.
-func (b *body) variantMember(site, object ast.Expression, member *ast.Identifier, x *ir.Value) *ir.Value {
+// A bare v.Clone reads a key, while v.Clone() invokes a connector
+// method. Argument count alone cannot distinguish the two.
+func (b *body) variantMember(site, object ast.Expression, member *ast.Identifier, x *ir.Value, args []ast.Expression) *ir.Value {
+	json := types.IsJSONVariant(b.info.GetResolvedType(object))
+	_, field := site.(*ast.MemberAccessExpression)
+	key := b.emit.Const(ir.String, member.Value)
+	if b.browser != nil && !json {
+		if field {
+			return b.intrinsicCall(site, "browser.read", ir.Variant, x, key)
+		}
+		return b.pageInvoke(site, x, key, args)
+	}
+	if !field && json {
+		return b.unsupported(site, "JSONVariant method")
+	}
+	if len(args) > 0 {
+		return b.valueMember(site, member, x, ident.Normalize(member.Value), args)
+	}
 	name := "variant.index"
-	if ident.Equal(member.Value, "length") && types.IsJSONVariant(b.info.GetResolvedType(object)) {
+	if json && ident.Equal(member.Value, "length") {
 		name = "variant.lengthmember"
 	}
-	return b.intrinsicCall(site, name, ir.Variant, x, b.emit.Const(ir.String, member.Value))
+	return b.intrinsicCall(site, name, ir.Variant, x, key)
 }
 
 func (b *body) valueMember(site ast.Expression, member *ast.Identifier, x *ir.Value, key string, args []ast.Expression) *ir.Value {
@@ -320,6 +334,9 @@ func (b *body) readIndex(e *ast.IndexExpression) *ir.Value {
 		b.keepAlive(x)
 	}
 	if x.Type == ir.Variant {
+		if b.browser != nil && !types.IsJSONVariant(b.info.GetResolvedType(e.Left)) {
+			return b.intrinsicCall(e, "browser.read", ir.Variant, x, b.expr(e.Index))
+		}
 		return b.intrinsicCall(e, "variant.index", ir.Variant, x, b.expr(e.Index))
 	}
 	if x.Type == ir.String {

@@ -79,10 +79,6 @@ func (e *emitter) pageBuiltin(fn *ir.Function, args []string, name string) strin
 		return "new (" + pageClass(fn.Return) + ")(" + strings.Join(args, ", ") + ")"
 	case "browser.cast":
 		return "(" + e.toPage(fn.Params[0].Type, args[0]) + ")"
-	case "browser.read":
-		return e.fromPage(fn.Return, args[0]+"["+args[1]+"]")
-	case "browser.write":
-		return args[0] + "[" + args[1] + "] = " + e.toPage(fn.Params[2].Type, args[2])
 	case "object.is":
 		if len(args) == 2 && fn.Params[1].Type == ir.Int {
 			return "$pageIs(" + args[0] + ", Number(" + args[1] + "))"
@@ -98,6 +94,45 @@ func (e *emitter) pageBuiltin(fn *ir.Function, args []string, name string) strin
 			name = "Print"
 		}
 		return e.pageCall(fn, browser.Import{Name: name}, args)
+	}
+	return e.pageDynamic(fn, args, name)
+}
+
+func (e *emitter) pageDynamic(fn *ir.Function, args []string, name string) string {
+	switch name {
+	case "browser.from":
+		switch fn.Return {
+		case ir.Bool:
+			return "Boolean(" + args[0] + ")"
+		case ir.String:
+			return "String(" + args[0] + ")"
+		case ir.Float:
+			return "Number(" + args[0] + ")"
+		}
+		return "(" + e.fromPage(fn.Return, args[0]) + ")"
+	case "browser.typeof":
+		return "(typeof " + e.toPage(fn.Params[0].Type, args[0]) + ")"
+	case "defined":
+		if len(args) == 1 {
+			return "(" + args[0] + " !== undefined)"
+		}
+	case "browser.keys":
+		return "Object.keys(" + args[0] + ").map(value => ({value}))"
+	case "browser.invoke":
+		return args[0] + "(" + strings.Join(args[1:], ", ") + ")"
+	case "browser.method":
+		return args[0] + "[" + args[1] + "](" + strings.Join(args[2:], ", ") + ")"
+	case "browser.read":
+		return e.fromPage(fn.Return, args[0]+"["+args[1]+"]")
+	case "browser.write":
+		t := fn.Params[2].Type
+		v := e.toPage(t, args[2])
+		if e.definition(t).Kind == ir.ArrayType {
+			// A typed array stored in a dynamic property is a value
+			// snapshot. Explicit casts still share the underlying array.
+			v = "Array.from(" + v + ")"
+		}
+		return args[0] + "[" + args[1] + "] = " + v
 	}
 	return ""
 }

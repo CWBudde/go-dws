@@ -66,7 +66,7 @@ func checkScripts(t *testing.T, drivers []driver) {
 func TestJSFilterScripts(t *testing.T) {
 	var drivers []driver
 	for _, d := range inventory(t, "JSFilterScripts", jsNames) {
-		if strings.HasPrefix(d.name, "asm_") || strings.HasPrefix(d.name, "external_") || slices.Contains(strings.Fields("two_blocks two_blocks2 type_alias neg_constant exception hint uses_hello publish_properties1 anonymous_class anonymous_record auto_init_class_array wrap_js_except"), d.name) {
+		if !slices.Contains(strings.Fields("callback closure_anonymous closure_method closure_simple anonymous_procs local_var_param_boxing async_await"), d.name) {
 			drivers = append(drivers, d)
 		}
 	}
@@ -123,5 +123,37 @@ func TestInlineJavaScript(t *testing.T) {
 		{"routine value", `<script><%pas2js
 			function Plus(n:Integer):Integer;begin Result:=n+1;end;
 			asm document.write(@pLUS(7)); end; %></script>`, "8"},
+	})
+}
+
+func TestBrowserDynamicValues(t *testing.T) {
+	checkScripts(t, []driver{
+		{"loop binding", `<script>function Print(n){document.write(n)}
+		<%pas2js procedure Check;
+		begin
+			var obj:Variant:=new JObject; obj.first:=3; obj.second:=4;
+			for var name in obj do begin
+				var f := lambda (k:Integer):Integer
+					for var name in [5] do Result := name+k;
+				end;
+				Print(name); Print(f(Integer(obj[name])));
+			end;
+		end;
+		Check; %></script>`, "first8second9"},
+		{"index once", `<script>function Print(n){document.write(n)}
+		<%pas2js var v:Variant:=new JObject; var count:=0;
+			function Key:String;begin Inc(count);Result:='key';end;
+			v.key:=5; v[Key()]+=2; Print(count); Print(v.key); %></script>`, "17"},
+		{"missing values", `<script>function Print(n){document.write(n,'|')}
+		<%pas2js var v:Variant:=new JObject;
+			Print(Defined(v.Absent)); Print(TypeOf(v.Absent));
+			v.x:=null; Print(Defined(v.x)); Print(TypeOf(v.x)); Print(v.x); %></script>`, "false|undefined|true|object|null|"},
+		{"live receiver", `<script>function Print(n){document.write(n, '|')}
+		<%pas2js var v:Variant; asm @v={n:1, add(x){ this.n += x; return this }}; end;
+		Print(v.add(3).add(5).n); Print(v.n); Print(v.add(0)=v); %></script>`, "9|9|true|"},
+		{"typed view", `<script>function Print(n){document.write(n)}
+		<%pas2js type Numbers=array of Integer;
+			var v:Variant; asm @v=[3,4]; end; var a:=Numbers(v);
+			a[1]:=7; Print(v[1]); v[0]:=8; Print(a[0]); %></script>`, "78"},
 	})
 }

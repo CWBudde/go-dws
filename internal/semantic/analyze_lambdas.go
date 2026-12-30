@@ -504,6 +504,9 @@ func (a *Analyzer) analyzeCapturedVariables(body *ast.BlockStatement, lambdaScop
 		return nil
 	}
 
+	if a.filterScript {
+		return scriptCaptures(body, lambdaScope)
+	}
 	a.checkLambdaCaptures(body, lambdaScope)
 
 	// Collect all identifiers used in the body

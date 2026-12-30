@@ -133,6 +133,10 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 
 	objectType = a.externalPropertyReceiver(expr.Object, objectType, propertyReceiver)
 
+	if a.filterScript && types.GetUnderlyingType(objectType) == types.VARIANT {
+		return a.analyzeScriptCall(expr.Arguments)
+	}
+
 	// Method call on a JSONVariant receiver: v.TypeName(), v.Add(x), ...
 	if types.IsJSONVariant(objectType) {
 		return a.analyzeJSONMethodResult(expr.Method.Value, expr.Arguments, expr.ParenPos)

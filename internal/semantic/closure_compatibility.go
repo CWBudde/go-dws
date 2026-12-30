@@ -3,6 +3,7 @@ package semantic
 import (
 	"fmt"
 	"maps"
+	"slices"
 
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -75,6 +76,26 @@ type closureVisitor struct {
 	scope    *SymbolTable
 	locals   map[string]bool
 	label    *ast.Identifier
+	captures map[string]bool
+}
+
+// Browser lambdas may escape. Collect actual lexical uses, including
+// writes, with the same shadowing rules used for closure diagnostics.
+// The receiver is bound separately by the lowerer.
+func scriptCaptures(body *ast.BlockStatement, scope *SymbolTable) []string {
+	v := closureVisitor{scope: scope, locals: make(map[string]bool), captures: make(map[string]bool)}
+	ast.Walk(v, body)
+	return slices.Sorted(maps.Keys(v.captures))
+}
+
+func (v closureVisitor) reference(name string) {
+	key := ident.Normalize(name)
+	if v.locals[key] || key == "result" || v.scope.IsDeclaredInCurrentScope(name) {
+		return
+	}
+	if _, ok := v.scope.outer.Resolve(name); ok {
+		v.captures[key] = true
+	}
 }
 
 func (v closureVisitor) capture(name string, pos token.Position) {
@@ -131,18 +152,56 @@ func (v closureVisitor) declare(value ast.Expression, names ...*ast.Identifier) 
 	}
 }
 
-func (v closureVisitor) loop(inline bool, name *ast.Identifier) closureVisitor {
-	if inline && name != nil {
-		v.locals = maps.Clone(v.locals)
-		v.locals[ident.Normalize(name.Value)] = true
+func (v closureVisitor) loop(inline bool, name *ast.Identifier, body ast.Statement, bounds ...ast.Expression) ast.Visitor {
+	if !inline || name == nil {
+		return v
 	}
-	return v
+	// The collection (or bounds) may refer to a name from the outer scope.
+	if v.captures != nil {
+		for _, expr := range bounds {
+			if expr != nil {
+				ast.Walk(v, expr)
+			}
+		}
+	}
+	v.locals = maps.Clone(v.locals)
+	v.locals[ident.Normalize(name.Value)] = true
+	if v.captures == nil {
+		return v
+	}
+	ast.Walk(v, body)
+	return nil
+}
+
+func (v closureVisitor) use(node ast.Node) {
+	switch n := node.(type) {
+	case *ast.SelfExpression:
+		if v.captures == nil {
+			v.capture("Self", n.Pos())
+		}
+	case *ast.Identifier:
+		if n == v.label || v.locals[ident.Normalize(n.Value)] {
+			return
+		}
+		if v.captures != nil {
+			v.reference(n.Value)
+		} else {
+			v.check(n)
+		}
+	}
 }
 
 // Visit walks expression uses and keeps declaration and member labels out of the capture list.
 func (v closureVisitor) Visit(node ast.Node) ast.Visitor {
 	switch n := node.(type) {
-	case *ast.LambdaExpression, *ast.FunctionDecl:
+	case *ast.LambdaExpression:
+		if v.captures != nil {
+			for _, name := range n.CapturedVars {
+				v.reference(name)
+			}
+		}
+		return nil
+	case *ast.FunctionDecl:
 		return nil
 	case *ast.BlockStatement:
 		if !n.SharesEnclosingScope {
@@ -159,15 +218,11 @@ func (v closureVisitor) Visit(node ast.Node) ast.Visitor {
 		v.declare(n.Value, n.Name)
 		return nil
 	case *ast.ForStatement:
-		return v.loop(n.InlineVar, n.Variable)
+		return v.loop(n.InlineVar, n.Variable, n.Body, n.Start, n.EndValue, n.Step)
 	case *ast.ForInStatement:
-		return v.loop(n.InlineVar, n.Variable)
-	case *ast.SelfExpression:
-		v.capture("Self", n.Pos())
-	case *ast.Identifier:
-		if n != v.label && !v.locals[ident.Normalize(n.Value)] {
-			v.check(n)
-		}
+		return v.loop(n.InlineVar, n.Variable, n.Body, n.Collection, n.Step)
+	default:
+		v.use(node)
 	}
 	return v
 }

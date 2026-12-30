@@ -308,7 +308,7 @@ func (b *body) lambda(e *ast.LambdaExpression, t ir.Type) *ir.Value {
 	fn := b.module.AddFunction("$lambda", d.Return)
 	f := b.body(fn, b)
 	f.prepareBoxes(e.Body)
-	captures := b.environmentParams(f, e.Body, e.CapturedVars...)
+	captures := b.environmentParams(f, e.Body, e)
 	for i, typ := range d.Params {
 		name := "$unused"
 		if i < len(e.Parameters) {
@@ -334,7 +334,7 @@ func (b *body) lambda(e *ast.LambdaExpression, t ir.Type) *ir.Value {
 
 // A nested routine can also borrow caller addresses while it stays on the
 // stack. closure rejects such a pointer when converting to a function value.
-func (b *body) environmentParams(f *body, block ast.Node, names ...string) []*ir.Value {
+func (b *body) environmentParams(f *body, block ast.Node, lambda *ast.LambdaExpression) []*ir.Value {
 	var captures []*ir.Value
 	params := make(map[*ir.Value]*ir.Value)
 	bind := func(name string, x *ir.Value) *ir.Value {
@@ -350,9 +350,11 @@ func (b *body) environmentParams(f *body, block ast.Node, names ...string) []*ir
 	}
 	referenced := referencedNames(block)
 	used := referenced
-	if len(names) > 0 {
+	// Browser lambdas have a scope-aware capture list. An empty list
+	// explicitly excludes shadowing loop variables and parameters.
+	if lambda != nil && (b.browser != nil || len(lambda.CapturedVars) > 0) {
 		used = make(map[string]bool)
-		for _, key := range names {
+		for _, key := range lambda.CapturedVars {
 			used[ident.Normalize(key)] = true
 		}
 	}
@@ -414,7 +416,7 @@ func (b *body) nested(d *ast.FunctionDecl) *body {
 	explicit := fn.Params
 	fn.Params = nil
 	f := b.body(fn, b)
-	captures := b.environmentParams(f, d.Body)
+	captures := b.environmentParams(f, d.Body, nil)
 	b.captures[d] = append([]*ir.Value{}, captures...)
 	f.captures[d] = slices.Clone(fn.Params)
 	fn.Params = append(fn.Params, explicit...)

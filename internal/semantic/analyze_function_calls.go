@@ -250,6 +250,9 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 			return nil
 		}
 
+		if a.filterScript && types.GetUnderlyingType(objectType) == types.VARIANT {
+			return a.analyzeScriptCall(expr.Arguments)
+		}
 		// Method call on a JSONVariant receiver (v.TypeName(), v.Add(x), ...).
 		if types.IsJSONVariant(objectType) {
 			return a.analyzeJSONMethodResult(memberAccess.Member.Value, expr.Arguments, expr.ParenPos)
@@ -704,6 +707,9 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 	} else {
 		if sym.unitBody != nil {
 			a.semanticInfo.SetUnitRoutine(funcIdent, sym.unitBody)
+		}
+		if a.filterScript && types.GetUnderlyingType(sym.Type) == types.VARIANT {
+			return a.analyzeScriptCall(expr.Arguments)
 		}
 		// Check function pointer first
 		if funcPtrType := a.analyzeFunctionPointerCall(expr, sym.Type); funcPtrType != nil {

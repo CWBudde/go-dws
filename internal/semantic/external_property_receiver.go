@@ -22,6 +22,15 @@ func (a *Analyzer) jsExternalClass(class *types.ClassType) bool {
 	return class.IsExternal && (a.filterScript || a.semanticInfo.ConditionalDefined("JS_CODEGEN"))
 }
 
+// Script Variants can hold a JavaScript function or a method receiver.
+// The host supplies the signature, but the arguments still need checking.
+func (a *Analyzer) analyzeScriptCall(args []ast.Expression) types.Type {
+	for _, arg := range args {
+		a.analyzeExpression(arg)
+	}
+	return types.VARIANT
+}
+
 // externalPropertyReceiver commits the implicit zero-argument call only for
 // a declared external property. Lookup must remain on the selected symbol,
 // since a local or a host function can share the property's spelling.

@@ -17,7 +17,7 @@ func (b *body) lazyArgument(arg ast.Expression, t ir.Type) *ir.Value {
 	result := b.definition(t).Return
 	fn := b.module.AddFunction("$lazy", result)
 	f := b.body(fn, b)
-	captures := b.environmentParams(f, arg)
+	captures := b.environmentParams(f, arg, nil)
 	v := f.assignedValue(arg, result)
 	if b.managed(result) {
 		f.acquire(v)

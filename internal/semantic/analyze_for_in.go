@@ -54,7 +54,12 @@ func (a *Analyzer) analyzeForIn(stmt *ast.ForInStatement) {
 	enumerable := true
 	iteratesString := false
 
-	if collectionType != nil {
+	switch {
+	case a.filterScript && types.GetUnderlyingType(collectionType) == types.VARIANT:
+		// A browser Variant enumerates JavaScript property names, including
+		// array indices. An explicit array cast iterates the elements.
+		elementType = types.STRING
+	case collectionType != nil:
 		switch ct := collectionType.(type) {
 		case *types.ArrayType:
 			// Arrays are enumerable, element type is the array's element type
@@ -107,7 +112,7 @@ func (a *Analyzer) analyzeForIn(stmt *ast.ForInStatement) {
 			a.reportNotEnumerable(stmt.Collection, collectionType, inPos, &enumerable)
 			elementType = types.VOID
 		}
-	} else {
+	default:
 		// Collection type could not be determined, use VOID
 		elementType = types.VOID
 	}

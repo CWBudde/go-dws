@@ -123,8 +123,13 @@ func (b *body) call(site ast.Expression, id *ast.Identifier, args []ast.Expressi
 		return v
 	}
 	key := ident.Normalize(id.Value)
-	if s, ok := b.lookup(id); ok && b.definition(s.typ).Kind == ir.FunctionType && !ident.Equal(id.Value, b.fn.Name) {
-		return b.callback(site, b.emit.Emit(ir.OpLoad, s.typ, b.addr(s)), args)
+	if s, ok := b.lookup(id); ok && !ident.Equal(id.Value, b.fn.Name) {
+		if b.definition(s.typ).Kind == ir.FunctionType {
+			return b.callback(site, b.emit.Emit(ir.OpLoad, s.typ, b.addr(s)), args)
+		}
+		if b.browser != nil && s.typ == ir.Variant {
+			return b.pageInvoke(site, b.emit.Emit(ir.OpLoad, s.typ, b.addr(s)), nil, args)
+		}
 	}
 	if ds := b.names[key]; len(ds) == 1 && b.captures[ds[0]] != nil {
 		return b.direct(site, ds[0], args)

@@ -20,16 +20,17 @@ func (p *Parser) parseAnonymousFunction() ast.Expression {
 			return nil
 		}
 	}
-	if p.cursor.Peek(1).Type != lexer.COLON {
-		p.addExpectedStop(lexer.COLON)
-		return nil
+	if expr.Token.Type == lexer.FUNCTION {
+		if p.cursor.Peek(1).Type != lexer.COLON {
+			p.addExpectedStop(lexer.COLON)
+			return nil
+		}
+		p.cursor = p.cursor.Advance().Advance()
+		expr.ReturnType = p.parseFunctionReturnType()
+		if expr.ReturnType == nil {
+			return nil
+		}
 	}
-	p.cursor = p.cursor.Advance().Advance()
-	result := p.parseFunctionReturnType()
-	if result == nil {
-		return nil
-	}
-	expr.ReturnType = result
 	if p.cursor.Peek(1).Type != lexer.BEGIN {
 		p.addExpectedStop(lexer.BEGIN)
 		return nil

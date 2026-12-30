@@ -137,6 +137,9 @@ func (b *body) iterationSource(s *ast.ForInStatement) (x, start, limit *ir.Value
 	x = b.expr(s.Collection)
 	d := b.definition(x.Type)
 	switch {
+	case b.browser != nil && x.Type == ir.Variant:
+		t := b.arrayLayout(arrayLayout{length: -1, elem: ir.String})
+		x = b.intrinsicCall(s, "browser.keys", t, x)
 	case d.Kind == ir.SetType:
 		t := b.arrayLayout(arrayLayout{length: -1, elem: d.Elem})
 		x = b.intrinsicCall(s, "set.items", t, x)

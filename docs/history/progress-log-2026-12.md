@@ -4533,3 +4533,9 @@ enum sharing a set name receives only one level of indentation.
 - Resolved inline references to checked addresses, var-parameter boxes, receivers and first-class routines. Boundaries convert integers for JavaScript and keep callbacks alive. Native errors enter DWScript's exception handlers with the JS name and message.
 - Preserved quoted text, escaped delimiters, comments, regular expressions, object keys and source positions after multiline blocks. Escaped closing script tags. Ordinary scripts and HTML statements reject this extension.
 - All six `asm_*` drivers and `wrap_js_except` passed, bringing Chromium coverage to 33 drivers. Additional tests cover malformed bindings, a Unicode diagnostic, routine references, shadowing and inline strings.
+
+### 12.10 Dynamic browser values
+
+- Added JavaScript property and index access, receiver-preserving calls, dynamic function values, `Defined`, `TypeOf` and key enumeration. An explicit array cast provides a live typed view. Assigning a typed array to a dynamic property takes a snapshot.
+- Filter lambdas now use scope-aware capture lists, including an empty list when an inner loop shadows an outer variable.
+- Chromium matched all 50 drivers reached so far, including the Variant, connector, DOM and iteration cases. Controls check argument diagnostics, undefined and null, chained identity, index evaluation, loop scope and two-way mutation.

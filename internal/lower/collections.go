@@ -84,6 +84,9 @@ func (b *body) contextualValue(expr ast.Expression, t ir.Type) *ir.Value {
 		}
 	}
 	if d.Kind == ir.FunctionType {
+		if b.browser != nil && types.GetUnderlyingType(b.info.GetResolvedType(expr)) == types.VARIANT {
+			return b.convert(expr, b.expr(expr), t)
+		}
 		if _, call := expr.(*ast.CallExpression); !call {
 			return b.functionValue(expr, expr, t)
 		}

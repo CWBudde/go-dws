@@ -80,7 +80,7 @@ Keep those checks and measure the `.dws` drivers separately.
 - [x] 12.9 **Support embedded JavaScript.** Restrict JS `asm` to the filter context.
   Resolve `@name` references through checked bindings, including writable arguments.
   Test the `asm_*` family, escaped braces and strings, and `wrap_js_except`.
-- [ ] 12.10 **Bridge dynamic values.** Exercise the `variant_*`, `connector*`, `defined`,
+- [x] 12.10 **Bridge dynamic values.** Exercise the `variant_*`, `connector*`, `defined`,
   `typeof`, `array_cast`, `for_in*` and `dom_test` drivers. Check missing members, null
   and undefined, identity, array mutations, chained calls and receiver binding.
 - [ ] 12.11 **Preserve callbacks and scheduling.** Cover `callback`, `closure_*`,

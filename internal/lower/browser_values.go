@@ -18,6 +18,12 @@ func (b *body) pageConversion(node ast.Node, v *ir.Value, to ir.Type) *ir.Value 
 	if to == ir.Variant && b.definition(v.Type).Kind == ir.RecordType {
 		return b.exposeRecord(node, v)
 	}
+	if to == ir.Variant && v.Type != ir.Void {
+		return b.intrinsicCall(node, "browser.cast", to, v)
+	}
+	if v.Type == ir.Variant && to != ir.Void {
+		return b.intrinsicCall(node, "browser.from", to, v)
+	}
 	if c := b.browser.Classes[to]; c != nil && c.External != "" {
 		return b.intrinsicCall(node, "browser.cast", to, v)
 	}
@@ -55,16 +61,52 @@ func (b *body) inlineScript(s *ast.JavaScriptStatement) {
 	b.emit.CallAt(s.Pos(), fn, args...)
 }
 
-// A native member write is an operation on the receiver, not an address
-// inside a DWScript aggregate. Materialize the receiver before the RHS.
+// Keep the receiver until the call so a JS method can use this.
+func (b *body) pageInvoke(site ast.Expression, x, key *ir.Value, args []ast.Expression) *ir.Value {
+	name := "browser.invoke"
+	actual := []*ir.Value{x}
+	if key != nil {
+		name = "browser.method"
+		actual = append(actual, key)
+	}
+	for _, arg := range args {
+		actual = append(actual, b.assignedValue(arg, ir.Variant))
+	}
+	return b.intrinsicCall(site, name, ir.Variant, actual...)
+}
+
+// A native member write operates on the receiver directly. Materialize
+// the receiver and key once, before the RHS, including for a compound write.
 func (b *body) pageAssign(s *ast.AssignmentStatement) bool {
-	m, ok := s.Target.(*ast.MemberAccessExpression)
-	if !ok || b.info.GetResolvedType(m.Object) != types.VARIANT || s.Operator != token.ASSIGN {
+	var object, index ast.Expression
+	var field string
+	switch m := s.Target.(type) {
+	case *ast.MemberAccessExpression:
+		object, field = m.Object, m.Member.Value
+	case *ast.IndexExpression:
+		object, index = m.Left, m.Index
+	default:
 		return false
 	}
-	x := b.expr(m.Object)
-	key := b.emit.Const(ir.String, m.Member.Value)
-	v := b.expr(s.Value)
+	if types.GetUnderlyingType(b.info.GetResolvedType(object)) != types.VARIANT {
+		return false
+	}
+	x := b.expr(object)
+	var key, v *ir.Value
+	if index != nil {
+		key = b.expr(index)
+	} else {
+		key = b.emit.Const(ir.String, field)
+	}
+	if op, ok := compound[s.Operator]; ok {
+		old := b.intrinsicCall(s, "browser.read", ir.Variant, x, key)
+		v = b.operation(s, op, old, b.expr(s.Value))
+	} else if s.Operator == token.ASSIGN || s.Operator == 0 {
+		v = b.expr(s.Value)
+	} else {
+		b.unsupported(s, "dynamic member assignment")
+		return true
+	}
 	if b.definition(v.Type).Kind == ir.RecordType {
 		v = b.exposeRecord(s.Value, v)
 	}
