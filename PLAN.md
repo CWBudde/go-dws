@@ -2,16 +2,15 @@
 
 ## Open work
 
-These two phases are active beyond the v1.0 language target. They can start
-independently. Work through each checklist in order.
+Phase 12 remains open beyond the v1.0 language target. Work through its
+checklist in order.
 The [issue tracker](https://github.com/CWBudde/go-dws/issues) collects reports.
 See the [documentation index](docs/README.md) for reference and [history](docs/history/)
-for completed phases 1–11.
+for completed phases 1–11 and 13.
 
 | Phase | First task | Completion check |
 | --- | --- | --- |
 | [12. Filter scripts](#phase-12-filter-scripts) | Identify the actual template drivers | Rendered HTML, browser output and compiler messages match upstream |
-| [13. Formatter style](#phase-13-formatter-style) | Measure the five AutoFormat pairs | Stable formatting preserves source and program behaviour |
 
 Reopen language work when a failing fixture or user report identifies a specific gap.
 Follow the [acceptance rules](docs/decisions/v1-compatibility-target.md#accepting-work)
@@ -112,74 +111,13 @@ and `go run ./cmd/backend-report --target wasm --corpus --check` after shared em
 
 ## Phase 13. Formatter style
 
-Target [upstream AutoFormat](testdata/fixtures/UAutoFormatTests.pas) through an opt-in
-`dwscript fmt --style upstream` profile. Keep the two-space `detailed` default, `compact`
-and `multiline` available. The [historical style guide](docs/decisions/formatter-style-guide.md)
-suggests four spaces and a 100-column soft limit. The upstream examples use tabs.
-Use the fixtures to settle layout differences and keep the [write safeguards](docs/guide/error-messages.md#formatter-refusals).
-
-### Baseline and source preservation
-
-- [x] 13.1 **Add a formatter-specific comparison.** Pair each [AutoFormat](testdata/fixtures/AutoFormat/)
-  input with its `.fmt.pas` file. Follow `CheckAutoFormatted` for line endings and
-  trailing whitespace. Report preview errors, write refusals and layout differences
-  separately. Run writes on temporary copies and never regenerate the expectations.
-  Current `fmt -w` refuses `class`, `functions`, `try` and `unit` for changed token counts.
-  It writes `function_params` with different layout.
-- [x] 13.2 **Specify the profile.** Pin examples for tabs, indentation overrides,
-  keyword case, blank lines, continuation widths, long tokens, final newlines and
-  line endings. Define precedence for `--indent` and `--tabs` and reject invalid widths.
-  Check existing [printer options](pkg/printer/styles.go) and CLI defaults for regressions.
-- [x] 13.3 **Retain original syntax.** Compare the [AST audit](docs/decisions/formatter-ast-audit.md)
-  against today's parser and raw tokens. Track missing boundaries for declarations,
-  parameter lists and blocks. Preserve optional semicolons, parentheses, escaped
-  identifiers, numeric bases and literal spelling. Eliminate inserted tokens at the
-  source of the four refusals, keeping the one-to-one token check.
-- [x] 13.4 **Place comments and directives.** Keep inline, trailing and standalone
-  comments attached across line breaks. Preserve BOM, multiline strings, inactive
-  branches and includes without reading other files. Exercise `functions`, `unit`,
-  `SkipComments` and `Conditionals`. Unsafe macros or ambiguous placement must still
-  leave the original file untouched.
-
-### Layout rules
-
-- [x] 13.5 **Share layout decisions.** Give the DWScript printer explicit indentation,
-  spacing, optional breaks and grouped lines. Measure tabs and Unicode consistently.
-  Test lines just below, at and above the chosen width. Keep token boundaries in
-  compact mode and leave tree and JSON output unchanged.
-- [x] 13.6 **Format declarations and units.** Cover `uses`, interface and implementation
-  sections, attributes, types, records, visibility sections, fields, methods,
-  properties and routine headers. Match `class`, `functions` and `unit` including
-  comments between sections and the placement of `begin` and `end`.
-- [x] 13.7 **Format control flow.** Cover single statements, nested blocks, dangling
-  `else`, `case` labels and ranges, loops and `try`/`except`/`finally`. Match `try`,
-  including typed handlers. Check grouping and branch ownership after reparsing.
-- [x] 13.8 **Wrap expressions and lists.** Match `function_params` and the upstream
-  nested call, array constant, binary operator and conditional expression tests.
-  Keep unary and binary operators distinct. Test generic type arguments, selectors,
-  indexing, ranges and literals that cannot be split.
-
-### Public behaviour and regression checks
-
-- [x] 13.9 **Connect the profile to the CLI.** Share one checked formatting path for
-  upstream previews, diffs and writes. Verify stdin, files, recursive input,
-  `-l`, `-d`, `-w`, exit codes and error messages. Retain atomic replacement,
-  permissions and symlink handling. Document options and before/after examples.
-- [x] 13.10 **Check stability and semantics.** Port the inline cases in
-  `UAutoFormatTests`. Keep malformed examples such as the unfinished comment in
-  `SimpleClass` as refusal tests. Inventory the 13 folders from `UAutoFormatTests.SetUp`.
-  Compare compilation, output and runtime errors before and after formatting trusted
-  fixtures. Account for moved source positions explicitly. Report unsupported inputs
-  by name and protect successful cases against new refusals.
-- [x] 13.11 **Gate style changes.** Extend [`FuzzFormatRoundTrip`](cmd/dwscript/cmd/fmt_fuzz_test.go)
-  to the new style, with bounded inputs and no execution of generated programs.
-  Add the paired comparisons and stability checks to CI. Update the style guide to
-  distinguish each supported profile from historical proposals.
-
-**Exit checks.** All five upstream pairs must match through preview and checked write.
-A second pass must produce byte-identical output. Require existing styles and
-refusal tests to pass with `go test -count=1 ./pkg/printer ./cmd/dwscript/cmd ./cmd/dwscript`.
-Run the [bounded formatter fuzz test](CONTRIBUTING.md#bounded-fuzz-tests).
+- [x] **13.1–13.11 complete.** The opt-in `dwscript fmt --style upstream`
+  matches all five AutoFormat pairs through preview and checked writes.
+  Of 820 trusted inputs, 819 preserve program behaviour and produce identical
+  bytes on a second pass. `SimpleScripts/include_expr.pas` is refused because
+  it uses location-sensitive macros. See the [completed checklist](https://github.com/CWBudde/go-dws/blob/385321244a809b2266d106adf070c0126db63eac/PLAN.md#phase-13-formatter-style),
+  [progress log](docs/history/progress-log-2026-12.md#phase-13-formatter-style)
+  and [formatter profiles](docs/decisions/formatter-style-guide.md).
 
 ## Parked
 
