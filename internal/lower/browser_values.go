@@ -61,6 +61,22 @@ func (b *body) inlineScript(s *ast.JavaScriptStatement) {
 	b.emit.CallAt(s.Pos(), fn, args...)
 }
 
+// Calling a property, including a computed key, binds the receiver. Calling
+// the result of a preceding invocation uses the returned function directly.
+func (b *body) pageCallable(call *ast.CallExpression) *ir.Value {
+	switch f := ungroup(call.Function).(type) {
+	case *ast.IndexExpression:
+		if types.GetUnderlyingType(b.info.GetResolvedType(f.Left)) == types.VARIANT {
+			return b.pageInvoke(call, b.expr(f.Left), b.expr(f.Index), call.Arguments)
+		}
+	case *ast.MemberAccessExpression:
+		if types.GetUnderlyingType(b.info.GetResolvedType(f.Object)) == types.VARIANT {
+			return b.pageInvoke(call, b.expr(f.Object), b.emit.Const(ir.String, f.Member.Value), call.Arguments)
+		}
+	}
+	return b.pageInvoke(call, b.expr(call.Function), nil, call.Arguments)
+}
+
 // Keep the receiver until the call so a JS method can use this.
 func (b *body) pageInvoke(site ast.Expression, x, key *ir.Value, args []ast.Expression) *ir.Value {
 	name := "browser.invoke"
@@ -123,45 +139,44 @@ type pageMember struct {
 	property bool
 }
 
-func (b *body) recordKeys(t ir.Type, s *ast.RecordDecl) {
-	published := func(id *ast.Identifier) bool {
-		current := len(s.VisibilitySections) == 0
-		for _, section := range s.VisibilitySections {
-			if section.Pos.Offset > id.Pos().Offset {
-				break
-			}
-			current = section.Specifier == "published"
+func publishedAt(sections []ast.RecordVisibilitySection, id *ast.Identifier, initial bool) bool {
+	for _, section := range sections {
+		if section.Pos.Offset > id.Pos().Offset {
+			break
 		}
-		return current
+		initial = section.Specifier == "published"
 	}
+	return initial
+}
+
+func (b *body) recordKeys(t ir.Type, s *ast.RecordDecl) {
+	initial := len(s.VisibilitySections) == 0
 	var keys []pageMember
 	for _, f := range s.Fields {
-		if published(f.Name) {
+		if publishedAt(s.VisibilitySections, f.Name, initial) {
 			keys = append(keys, pageMember{f.Name, cmp.Or(f.ExternalName, f.Name.Value), false})
 		}
 	}
-	for _, p := range s.Properties {
-		if published(p.Name) && len(p.IndexParams) == 0 && (p.ReadField != "" || p.ReadExpr != nil) {
-			keys = append(keys, pageMember{p.Name, cmp.Or(p.ExternalName, p.Name.Value), true})
-		}
-	}
-	b.publishKeys(t, keys)
+	b.publishKeys(t, keys, s.Properties, s.VisibilitySections, initial)
 }
 
 func (b *body) inlineKeys(t ir.Type, s *ast.AnonymousRecordExpression) {
+	// Anonymous fields are published up to the first explicit section.
 	var keys []pageMember
 	for _, f := range s.Fields {
-		keys = append(keys, pageMember{f.Name, cmp.Or(f.ExternalName, f.Name.Value), false})
+		if publishedAt(s.VisibilitySections, f.Name, true) {
+			keys = append(keys, pageMember{f.Name, cmp.Or(f.ExternalName, f.Name.Value), false})
+		}
 	}
-	for _, p := range s.Properties {
-		if len(p.IndexParams) == 0 && (p.ReadField != "" || p.ReadExpr != nil) {
+	b.publishKeys(t, keys, s.Properties, s.VisibilitySections, true)
+}
+
+func (b *body) publishKeys(t ir.Type, keys []pageMember, props []ast.RecordPropertyDecl, sections []ast.RecordVisibilitySection, initial bool) {
+	for _, p := range props {
+		if publishedAt(sections, p.Name, initial) && len(p.IndexParams) == 0 && (p.ReadField != "" || p.ReadExpr != nil) {
 			keys = append(keys, pageMember{p.Name, cmp.Or(p.ExternalName, p.Name.Value), true})
 		}
 	}
-	b.publishKeys(t, keys)
-}
-
-func (b *body) publishKeys(t ir.Type, keys []pageMember) {
 	if b.published == nil {
 		b.published = make(map[ir.Type][]pageMember)
 	}

@@ -5,6 +5,7 @@ import (
 
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/ident"
 	"github.com/cwbudde/go-dws/pkg/token"
 )
 
@@ -47,6 +48,9 @@ func (p *Parser) parseAnonymousRecordExpression() ast.Expression {
 			return nil
 		}
 		if p.filterScript && (current.Type == lexer.PRIVATE || current.Type == lexer.PUBLIC || current.Type == lexer.PUBLISHED) {
+			recordExpr.VisibilitySections = append(recordExpr.VisibilitySections, ast.RecordVisibilitySection{
+				Specifier: ident.Normalize(current.Literal), Pos: current.Pos,
+			})
 			p.nextToken()
 			continue
 		}

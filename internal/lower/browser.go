@@ -83,12 +83,27 @@ func (b *body) pageMethod(owner ir.Type, fn *ir.Function, d *ast.FunctionDecl) {
 	}
 }
 
-func (b *body) pageConstruct(site ast.Expression, class ir.Type, key string, args []ast.Expression) *ir.Value {
+// An inherited external constructor is the native super constructor. Invoke
+// it once via new on the requested class, never as an instance method.
+func (b *body) nativeConstructor(class ir.Type, m *method) bool {
+	if b.browser.Classes[class].External != "" {
+		return true
+	}
+	if m == nil || m.decl == nil || !m.decl.IsConstructor {
+		return false
+	}
+	_, native := b.browser.Imports[m.fn]
+	return native
+}
+
+func (b *body) pageConstruct(site ast.Expression, class ir.Type, m *method, args []ast.Expression) *ir.Value {
 	var params []*ir.Value
-	if m := b.findMethod(site, class, key); m != nil && m.decl != nil {
+	if m != nil && m.decl != nil {
 		params = b.arguments(site, m.decl, m.fn.Params[1:], args)
 	} else if len(args) != 0 {
 		return b.unsupported(site, "external constructor arguments")
 	}
-	return b.intrinsicCall(site, "browser.new", class, params...)
+	x := b.intrinsicCall(site, "browser.new", class, params...)
+	b.initializeFields(x)
+	return x
 }

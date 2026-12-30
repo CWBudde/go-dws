@@ -99,6 +99,7 @@ func TestBrokenInlineScriptStopsLinking(t *testing.T) {
 func TestBrowserRoutineDiagnostics(t *testing.T) {
 	for _, tc := range []struct{ name, source, message string }{
 		{"body", "var f:=procedure begin MissingName; end;", "MissingName"},
+		{"indexed argument", "var v:Variant;v['method'](MissingArg);", "MissingArg"},
 		{"await at top level", "var x:=await 1;", "async"},
 		{"nested await", "async procedure P;begin var f:=procedure begin var x:=await 2;end;end;", "async"},
 		{"malformed async", "async var n:=1;", "Procedure or function expected"},

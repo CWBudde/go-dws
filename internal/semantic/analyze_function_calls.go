@@ -306,6 +306,9 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 		if calleeType == nil {
 			return nil
 		}
+		if a.filterScript && types.GetUnderlyingType(calleeType) == types.VARIANT {
+			return a.analyzeScriptCall(expr.Arguments)
+		}
 		if result, handled := a.analyzeGroupedHelperValueCall(expr, calleeType); handled {
 			return result
 		}

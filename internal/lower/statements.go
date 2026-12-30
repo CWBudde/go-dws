@@ -39,7 +39,7 @@ func (b *body) statement(stmt ast.Statement) {
 		}
 	case *ast.ExpressionStatement:
 		defer b.temporaries()()
-		v := b.expr(s.Expression)
+		v := b.promiseOperand(s.Expression)
 		if b.definition(v.Type).Kind == ir.FunctionType {
 			if d := b.definition(v.Type); len(d.Params) == 0 && d.Return == ir.Void {
 				b.callback(s.Expression, v, nil)
@@ -47,15 +47,19 @@ func (b *body) statement(stmt ast.Statement) {
 		}
 
 	case *ast.BlockStatement:
-		if !sharedScope(s) {
-			defer b.scope()()
-		}
-		b.statements(s.Statements)
+		b.statementBlock(s, nil)
 	case *ast.AssignmentStatement:
 		b.assign(s)
 	default:
 		b.declarationOrControl(stmt)
 	}
+}
+
+func (b *body) statementBlock(s *ast.BlockStatement, stops []token.Position) {
+	if !sharedScope(s) {
+		defer b.scope()()
+	}
+	b.sections(s.Statements, stops)
 }
 
 func (b *body) declarationOrControl(stmt ast.Statement) {

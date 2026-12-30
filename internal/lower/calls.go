@@ -202,11 +202,19 @@ func (b *body) boundCall(site ast.Expression, name string, binding ast.OverloadB
 
 func (b *body) direct(site ast.Expression, d *ast.FunctionDecl, args []ast.Expression) *ir.Value {
 	fn := b.routines[d]
+	if d.IsAsync && fn.Return != ir.Void && site != b.promiseSite {
+		return b.unsupported(site, "async function result without await")
+	}
 	captures := b.captures[d]
 	actual := b.arguments(site, d, fn.Params[len(captures):], args)
 	actual = append(slices.Clone(captures), actual...)
 	if b.err != nil {
 		return &ir.Value{}
+	}
+	if d.IsAsync && fn.Return != ir.Void {
+		// The eventual result may be managed, but the promise itself
+		// belongs to JavaScript and must not enter DWScript cleanup.
+		return b.emit.CallAt(site.Pos(), fn, actual...)
 	}
 	return b.invoke(site, fn, actual)
 }

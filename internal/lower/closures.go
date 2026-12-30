@@ -132,6 +132,9 @@ func (b *body) resolveFunction(site ast.Expression, n *ast.Identifier, key strin
 		fn := b.routines[d]
 		captures := b.captures[d]
 		if fn != nil && b.sameCallable(fn, t, len(captures)) {
+			if d.IsAsync && fn.Return != ir.Void {
+				return b.unsupported(site, "async function reference without await")
+			}
 			return b.closure(site, t, fn, captures)
 		}
 	}

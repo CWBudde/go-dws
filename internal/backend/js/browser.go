@@ -17,6 +17,7 @@ type browserHost struct {
 	direct    map[methodSlot]bool
 	resume    string
 	links     map[string]string
+	reserved  map[string]bool
 	accessors []string
 	obfuscate bool
 }
@@ -46,6 +47,7 @@ func EmitBrowser(m *browser.Program, sections int, id uint, opts BrowserOptions)
 		opts = BrowserOptions{Optimize: true, SmartLink: true, Obfuscate: true}
 	}
 	h := &browserHost{Program: m, links: make(map[string]string), obfuscate: opts.Obfuscate}
+	h.reserveInlineNames()
 	if opts.Optimize {
 		h.constants = make(map[*ir.Value]any)
 	}
@@ -77,6 +79,23 @@ func EmitBrowser(m *browser.Program, sections int, id uint, opts BrowserOptions)
 		out[sections-1] += h.resume + " = undefined;"
 	}
 	return out, nil
+}
+
+// Inline code shares a lexical scope with the generated program (including
+// return and loop control). Keep compiler variables out of the way of page
+// references and local declarations. Reserving extra words from comments
+// and literals is harmless and avoids a second JavaScript parser.
+var inlineName = regexp.MustCompile(`(?:fn|g|v)_[a-zA-Z_$0-9]*`)
+
+func (h *browserHost) reserveInlineNames() {
+	h.reserved = make(map[string]bool)
+	for _, block := range h.Inline {
+		for _, raw := range block.Fragments {
+			for _, name := range inlineName.FindAllString(raw, -1) {
+				h.reserved[name] = true
+			}
+		}
+	}
 }
 
 func (e *emitter) browserCall(fn *ir.Function, args []string) string {
@@ -125,6 +144,8 @@ func (e *emitter) pageDynamic(fn *ir.Function, args []string, name string) strin
 	switch name {
 	case "browser.from":
 		switch fn.Return {
+		case ir.Int:
+			return "$pageInteger(" + args[0] + ")"
 		case ir.Bool:
 			return "Boolean(" + args[0] + ")"
 		case ir.String:
@@ -194,7 +215,7 @@ func (e *emitter) toPage(t ir.Type, v string) string {
 		return "Number(" + v + ")"
 	}
 	if d := e.definition(t); d.Kind == ir.ArrayType {
-		return "$outArray(" + v + ", x => " + e.toPage(d.Elem, "x") + ", x => " + e.fromPage(d.Elem, "x") + ")"
+		return "$outArray(" + v + ", " + strconv.Itoa(int(t)) + ", x => " + e.toPage(d.Elem, "x") + ", x => " + e.fromPage(d.Elem, "x") + ")"
 	} else if d.Kind == ir.FunctionType {
 		return e.pageCallback(t, v, true)
 	}
@@ -206,7 +227,7 @@ func (e *emitter) fromPage(t ir.Type, v string) string {
 		return "BigInt(" + v + ")"
 	}
 	if d := e.definition(t); d.Kind == ir.ArrayType {
-		return "$inArray(" + v + ", x => " + e.fromPage(d.Elem, "x") + ", x => " + e.toPage(d.Elem, "x") + ")"
+		return "$inArray(" + v + ", " + strconv.Itoa(int(t)) + ", x => " + e.fromPage(d.Elem, "x") + ", x => " + e.toPage(d.Elem, "x") + ")"
 	} else if d.Kind == ir.FunctionType {
 		return e.pageCallback(t, v, false)
 	}

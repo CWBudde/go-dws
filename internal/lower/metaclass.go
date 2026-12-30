@@ -176,8 +176,9 @@ func (b *body) allocateInstance(site ast.Expression, class ir.Type, key string, 
 	if b.definition(class).Kind != ir.ClassType {
 		return b.unsupported(site, "constructor type")
 	}
-	if b.browser != nil && b.browser.Classes[class] != nil && b.browser.Classes[class].External != "" {
-		return b.pageConstruct(site, class, key, args)
+	m := b.findMethod(site, class, key)
+	if b.browser != nil && b.browser.Classes[class] != nil && b.nativeConstructor(class, m) {
+		return b.pageConstruct(site, class, m, args)
 	}
 	var operands []*ir.Value
 	if ref != nil {
@@ -191,7 +192,6 @@ func (b *body) allocateInstance(site ast.Expression, class ir.Type, key string, 
 	} else {
 		b.emit.DispatchAt(site.Pos(), ir.OpVirtualCall, b.initializerMethod(class), 0, x)
 	}
-	m := b.findMethod(site, class, key)
 	if m == nil {
 		if key == "create" && len(args) == 0 {
 			return x

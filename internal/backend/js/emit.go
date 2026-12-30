@@ -68,6 +68,14 @@ func (e *emitter) line(s string) {
 	e.out.WriteByte('\n')
 }
 
+func (e *emitter) claim(names nameSet, prefix, source string) string {
+	name := names.claim(prefix, source)
+	for e.browser != nil && e.browser.reserved[name] {
+		name = names.claim(prefix, source)
+	}
+	return name
+}
+
 func (e *emitter) script(tree *structure.Module) error {
 	if e.browser == nil {
 		e.line("(() => {")
@@ -78,7 +86,7 @@ func (e *emitter) script(tree *structure.Module) error {
 	e.line("")
 	names := make(nameSet)
 	for _, g := range tree.Source.Globals {
-		name := names.claim("g_", g.Name)
+		name := e.claim(names, "g_", g.Name)
 		e.globals[g] = name
 		value := e.cell(g.Type)
 		if e.browser != nil && e.browser.Globals[g] != "" {
@@ -131,7 +139,7 @@ func (e *emitter) declare(tree *structure.Module, names nameSet) error {
 				return err
 			}
 		default:
-			e.routines[f] = names.claim("fn_", f.Name)
+			e.routines[f] = e.claim(names, "fn_", f.Name)
 		}
 	}
 	return nil
@@ -146,7 +154,7 @@ func (e *emitter) function(fn *structure.Function) error {
 	e.bindConstants(fn.Body)
 	names := make(nameSet)
 	for _, v := range fn.Source.Params {
-		e.values[v] = names.claim("v_", v.Name)
+		e.values[v] = e.claim(names, "v_", v.Name)
 	}
 	kind := "function "
 	if e.browser != nil && e.browser.resume != "" && fn.Source == e.module.Functions[0] {
@@ -161,7 +169,7 @@ func (e *emitter) function(fn *structure.Function) error {
 		if _, ok := e.values[v]; ok {
 			continue
 		}
-		name := names.claim("v_", v.Name)
+		name := e.claim(names, "v_", v.Name)
 		e.values[v] = name
 		locals = append(locals, name)
 		if len(locals) == 8 {

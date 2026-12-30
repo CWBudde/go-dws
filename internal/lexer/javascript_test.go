@@ -52,3 +52,18 @@ func TestJavaScriptBoundaries(t *testing.T) {
 		}
 	}
 }
+
+func TestJavaScriptInterpolation(t *testing.T) {
+	const body = "const text = `@skip end \\${@@a} ${ @n } ${({end: `${@Self.Value}`}).end }" +
+		"${ /[}@]/.test('} @no') ? @x /* } */ : end }`; @result=text; "
+	var refs []string
+	n, ok := ScanJavaScript(body+"end;", func(i, j int) { refs = append(refs, body[i:j]) })
+	if !ok || n != len(body) || !slices.Equal(refs, []string{"@n", "@Self.Value", "@x", "@result"}) {
+		t.Errorf("end=%d closed=%t references=%v", n, ok, refs)
+	}
+	for _, s := range []string{"`${@a end;", "`${@a} end;", "`${ `${ end;"} {
+		if _, ok := ScanJavaScript(s, nil); ok {
+			t.Errorf("premature end inside %q", s)
+		}
+	}
+}

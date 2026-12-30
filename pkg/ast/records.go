@@ -313,9 +313,11 @@ func (rle *RecordLiteralExpression) String() string {
 // is kept verbatim in the Name identifier so that names which are not valid
 // identifiers ("i*i", "2i") survive into serialization.
 type AnonymousRecordExpression struct {
-	Fields     []*FieldInitializer
-	Properties []RecordPropertyDecl
-	Methods    []*FunctionDecl
+	// VisibilitySections preserves explicit browser publication boundaries.
+	VisibilitySections []RecordVisibilitySection `ast:"skip"`
+	Fields             []*FieldInitializer
+	Properties         []RecordPropertyDecl
+	Methods            []*FunctionDecl
 	BaseNode
 }
 

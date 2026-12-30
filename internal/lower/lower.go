@@ -225,6 +225,9 @@ type body struct {
 	receiver     *ir.Value
 	method       *method
 	accessorName *ast.Identifier
+	// Only the direct operand of await or an expression statement can
+	// produce a promise in place of its declared result.
+	promiseSite ast.Expression
 	lifetime
 	postScope *cleanup
 	result    *ir.Value
@@ -450,17 +453,41 @@ func (b *body) initial(t ast.TypeExpression, value ast.Expression) *ir.Value {
 	return b.assignedValue(value, typ)
 }
 
-func (b *body) sections(rest []ast.Statement, boundaries []token.Position) {
-	for _, stop := range boundaries {
-		i := 0
-		for i < len(rest) && rest[i].Pos().Offset < stop.Offset {
-			i++
+// A page resumes exactly once at each subsequent script tag. A plain
+// begin/end can span tags and retain its locals. A split inside a branch,
+// loop or routine could skip or repeat a suspension, so reject it at the
+// delimiter instead of silently moving code across page JavaScript.
+func (b *body) sections(stmts []ast.Statement, stops []token.Position) {
+	for i, stmt := range stmts {
+		if len(stops) == 0 {
+			b.statements(stmts[i:])
+			return
 		}
-		b.statements(rest[:i])
-		if b.err == nil && b.block.Term == nil {
+		if b.err != nil || b.block.Term != nil {
+			return
+		}
+		for len(stops) > 0 && stops[0].Offset <= stmt.Pos().Offset {
+			b.intrinsicAt(stops[0], "browser.yield", ir.Void)
+			stops = stops[1:]
+		}
+		// The first delimiter byte becomes a synthetic semicolon.
+		n := 0
+		for n < len(stops) && stops[n].Offset+1 < stmt.End().Offset {
+			n++
+		}
+		if n == 0 {
+			b.statement(stmt)
+		} else if block, ok := stmt.(*ast.BlockStatement); ok {
+			b.statementBlock(block, stops[:n])
+			stops = stops[n:]
+		} else {
+			b.err = &UnsupportedError{Pos: stops[0], Construct: "pas2js boundary inside a statement"}
+			return
+		}
+	}
+	if b.err == nil && b.block.Term == nil {
+		for _, stop := range stops {
 			b.intrinsicAt(stop, "browser.yield", ir.Void)
 		}
-		rest = rest[i:]
 	}
-	b.statements(rest)
 }

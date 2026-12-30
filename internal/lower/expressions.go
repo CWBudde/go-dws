@@ -65,6 +65,9 @@ func (b *body) callOrMember(expr ast.Expression) *ir.Value {
 		if member, ok := e.Function.(*ast.MemberAccessExpression); ok {
 			return b.memberCall(e, member.Object, member.Member, e.Arguments)
 		}
+		if b.browser != nil && types.GetUnderlyingType(b.info.GetResolvedType(e.Function)) == types.VARIANT {
+			return b.pageCallable(e)
+		}
 		return b.callback(e, b.expr(e.Function), e.Arguments)
 	case *ast.MethodCallExpression:
 		return b.memberCall(e, e.Object, e.Method, e.Arguments)
@@ -141,13 +144,28 @@ func integerConversion(from, to ir.Type) bool {
 	return from == ir.Int && (to == ir.Float || to == ir.Bool)
 }
 
+func (b *body) promiseOperand(expr ast.Expression) *ir.Value {
+	if b.browser == nil {
+		return b.expr(expr)
+	}
+	prev := b.promiseSite
+	b.promiseSite = ungroup(expr)
+	v := b.expr(expr)
+	b.promiseSite = prev
+	return v
+}
+
 func (b *body) unary(e *ast.UnaryExpression) *ir.Value {
-	v := b.expr(e.Right)
-	switch ident.Normalize(e.Operator) {
-	case "await":
-		if b.browser != nil && b.browser.Async[b.fn] {
-			return b.intrinsicCall(e, "browser.await", ir.Variant, v)
+	op := ident.Normalize(e.Operator)
+	if op == "await" && b.browser != nil && b.browser.Async[b.fn] {
+		v := b.promiseOperand(e.Right)
+		if v.Type == ir.Void {
+			return b.unsupported(e, "await of procedure")
 		}
+		return b.intrinsicCall(e, "browser.await", ir.Variant, v)
+	}
+	v := b.expr(e.Right)
+	switch op {
 	case "+":
 		if numeric(v.Type) {
 			return v

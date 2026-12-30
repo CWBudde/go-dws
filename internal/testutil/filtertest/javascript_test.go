@@ -82,6 +82,11 @@ func TestBrowserOptimizations(t *testing.T) {
 }
 
 func TestBrowserPromiseOrder(t *testing.T) {
+	bothProfiles(t, checkPromiseOrder)
+}
+
+func checkPromiseOrder(t *testing.T, opts filter.Options) {
+	t.Helper()
 	const host = `<body><script>
 		let resolve, finish;
 		const word = new Promise(r=>resolve=r);
@@ -105,6 +110,17 @@ func TestBrowserPromiseOrder(t *testing.T) {
 			Work;
 			Print('sync');
 		`, "before|sync|", "before|sync|after|"},
+		{"await result", `
+			async function Two:Integer;begin Result:=2;end;
+			async procedure Work;
+			begin
+				var value:=await (Two());
+				Print(value+1);
+				Finish;
+			end;
+			Work();
+			Print('sync');
+		`, "sync|", "sync|3|"},
 		{"rejection", `
 			function Reject:Variant;external;
 			async procedure Work;
@@ -137,7 +153,7 @@ func TestBrowserPromiseOrder(t *testing.T) {
 	}
 	var pages []string
 	for _, tc := range cases {
-		page, err := render(driver{name: tc.name, source: host + tc.source + end})
+		page, err := renderWith(driver{name: tc.name, source: host + tc.source + end}, opts)
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}

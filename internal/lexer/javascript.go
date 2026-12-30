@@ -17,9 +17,10 @@ func WithFilterScript(enabled bool) LexerOption {
 // the text after asm. A callback receives each unquoted @name or @obj.key
 // reference. Both the template scanner and the parser use this grammar.
 func ScanJavaScript(text string, binding func(start, end int)) (int, bool) {
+	var templates jsTemplates
 	for i := 0; i < len(text); {
 		start := i
-		if next := jsTrivia(text, i); next != i {
+		if next := templates.skip(text, i); next != i {
 			i = next
 			continue
 		}
@@ -42,11 +43,56 @@ func ScanJavaScript(text string, binding func(start, end int)) (int, bool) {
 			i++
 			continue
 		}
-		if jsEnd(text, start, i) {
+		if len(templates) == 0 && jsEnd(text, start, i) {
 			return start, true
 		}
 	}
 	return len(text), false
+}
+
+// Each open template interpolation keeps its own object/block brace depth.
+// Only the embedded expressions can bind DWScript variables. Keeping this
+// stack explicitly avoids recursion for deeply nested template literals.
+type jsTemplates []int
+
+func (t *jsTemplates) skip(text string, i int) int {
+	top := len(*t) - 1
+	switch text[i] {
+	case '`':
+		return t.literal(text, i+1)
+	case '{':
+		if top >= 0 {
+			(*t)[top]++
+		}
+		return i + 1
+	case '}':
+		if top >= 0 {
+			if (*t)[top] == 0 {
+				*t = (*t)[:top]
+				return t.literal(text, i+1)
+			}
+			(*t)[top]--
+		}
+		return i + 1
+	}
+	return jsTrivia(text, i)
+}
+
+func (t *jsTemplates) literal(text string, i int) int {
+	for ; i < len(text); i++ {
+		switch text[i] {
+		case '\\':
+			i++
+		case '`':
+			return i + 1
+		case '$':
+			if i+1 < len(text) && text[i+1] == '{' {
+				*t = append(*t, 0)
+				return i + 2
+			}
+		}
+	}
+	return len(text)
 }
 
 func jsEnd(text string, start, end int) bool {
@@ -89,7 +135,7 @@ func (l *Lexer) javascript(pos Position) Token {
 
 func jsTrivia(text string, i int) int {
 	switch ch := text[i]; ch {
-	case '"', '\'', '`':
+	case '"', '\'':
 		i++
 		for i < len(text) {
 			c := text[i]
