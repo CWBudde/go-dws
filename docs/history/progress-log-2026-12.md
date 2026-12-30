@@ -4021,3 +4021,12 @@ records the public options, v1 example inventory and checked compilation
 requirements. The original source is required to upgrade old files.
 `TestBytecodeVersionOne` runs the saved 1.0 sample independently of the
 current serializer. The migration tests passed with the legacy compiler.
+
+### 11.4 Compare execution paths
+
+TestBytecodeOperations runs the shared operation suite and eight migration cases
+through the evaluator, live and saved CLI bytecode and the embedding API. It
+compares output, exit status, diagnostics, locations and file effects, runs each
+embedded program twice and removes unit sources before loading the artifact.
+Named version 1 differences are checked exactly until the public switch in 11.15.
+The CLI, embedding and bytecode package tests passed.

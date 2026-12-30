@@ -19,7 +19,7 @@ func TestOperationEquivalence(t *testing.T) {
 		t.Run(tc.Name, func(t *testing.T) {
 			t.Run("API", func(t *testing.T) {
 				prepareOperation(t, tc)
-				checkOperationAPI(t, tc)
+				checkOperationAPI(t, tc, dwscript.CompileModeAST)
 			})
 			t.Run("CLI", func(t *testing.T) {
 				prepareOperation(t, tc)
@@ -69,9 +69,9 @@ func seedOperation(t *testing.T, tc equivalence.Case, seed string, execute bool)
 	}
 }
 
-func checkOperationAPI(t *testing.T, tc equivalence.Case) {
+func checkOperationAPI(t *testing.T, tc equivalence.Case, mode dwscript.CompileMode) {
 	var output bytes.Buffer
-	engine, err := dwscript.New(dwscript.WithOutput(&output), dwscript.WithUnitSearchPaths("units"))
+	engine, err := dwscript.New(dwscript.WithCompileMode(mode), dwscript.WithOutput(&output), dwscript.WithUnitSearchPaths("units"))
 	if err != nil {
 		t.Fatal(err)
 	}

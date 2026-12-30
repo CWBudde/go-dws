@@ -51,7 +51,7 @@ PrintLn(42);
   CLI flags, Go options and version 1 `.dwc` files. Document supported versions, how to
   recompile incompatible files and how unchecked callers migrate to checked lowering.
   Update the VM decision before switching any public entry point.
-- [ ] 11.4 **Build a differential runner.** Compare stdout, partial output, exit status,
+- [x] 11.4 **Build a differential runner.** Compare stdout, partial output, exit status,
   diagnostics, locations and side effects across the four paths above. Run a compiled
   program twice with fresh state. Include `TestBytecodeUnitOrder`, `TestBytecodeUnsafeRoutineCalls`
   and the [shared operation cases](internal/testutil/equivalence/cases.go).

@@ -1,0 +1,115 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/cwbudde/go-dws/internal/testutil/equivalence"
+	"github.com/cwbudde/go-dws/pkg/dwscript"
+)
+
+func migrationOperations(t *testing.T) []equivalence.Case {
+	t.Helper()
+	cases := []equivalence.Case{
+		{Name: "fresh state", Source: "var i:=1; i:=i+1; PrintLn(i);", Output: "2\n"},
+		{Name: "implicit call", Source: "procedure Q; begin PrintLn(42); end; Q;", Output: "42\n"},
+		{Name: "nested call", Source: "procedure Q; begin PrintLn(42); end; procedure P; begin Q(); end; P();", Output: "42\n"},
+		{Name: "unit order", Units: map[string]string{
+			"Base.pas":  "unit Base; interface implementation initialization PrintLn('init Base'); finalization PrintLn('final Base'); end.",
+			"Probe.pas": "unit Probe; interface uses Base; procedure P(x: Integer); implementation procedure P(x: Integer); begin PrintLn(x); end; initialization PrintLn('init Probe'); finalization PrintLn('final Probe'); end.",
+		}, Source: "uses Probe; P(42);", Output: "init Base\ninit Probe\n42\nfinal Probe\nfinal Base\n"},
+		{Name: "position", Source: "PrintLn('before'); PrintLn(5 div 0);", Output: "before\n", Failure: &equivalence.Diagnostic{Phase: equivalence.Runtime, Message: "Division by zero", Line: 1, Column: 30}},
+	}
+	for _, example := range []struct{ name, output string }{
+		{"bytecode_vm_record_static", "Static Record Methods Test\n=====================================\nHello from TTest static method!\nNumber: 42\nSum: 42\nProduct: 42\n=====================================\nSUCCESS: Static Record Methods verified!\n"},
+		{"test_array_bytecode", "0\n0\n3\n3\n1\n-1\n2\ndone\n"},
+		{"test_field_initializers_bytecode", "Field1: 42\nField2: Hello\nField3: 100\nField initializers work!\n"},
+	} {
+		src, err := os.ReadFile("../../testdata/" + example.name + ".dws")
+		if err != nil {
+			t.Fatal(err)
+		}
+		cases = append(cases, equivalence.Case{Name: example.name, Source: string(src), Output: example.output})
+	}
+	return cases
+}
+
+// TestBytecodeOperations checks every public route against the same fixed
+// observations. A fresh directory per route prevents writes leaking into a
+// different run. The API compiles once and the artifact runs without source.
+func TestBytecodeOperations(t *testing.T) {
+	cli := testCLI(t)
+	for _, tc := range append(equivalence.Cases(), migrationOperations(t)...) {
+		t.Run(tc.Name, func(t *testing.T) {
+			for _, route := range []string{"evaluator", "API", "bytecode", "dwc"} {
+				t.Run(route, func(t *testing.T) {
+					prepareOperation(t, tc)
+					writeOperationFile(t, "main.dws", tc.Source)
+					if route != "evaluator" && checkV1Difference(t, tc, route) {
+						return
+					}
+					switch route {
+					case "evaluator":
+						checkOperationCLI(t, cli, tc)
+					case "API":
+						checkOperationAPI(t, tc, dwscript.CompileModeBytecode)
+					default:
+						checkVMOperation(t, tc, route == "dwc")
+					}
+				})
+			}
+		})
+	}
+}
+
+func checkVMOperation(t *testing.T, tc equivalence.Case, artifact bool) {
+	t.Helper()
+	rejected := tc.Failure != nil && tc.Failure.Phase != equivalence.Runtime
+	args := []string{"run", "--diagnostics=plain", "--hints=off", "-I", "units", "--bytecode", "main.dws"}
+	if artifact {
+		checkFile := seedOperation(t, tc, "compile", false)
+		if rejected {
+			stderr := checkCompileCLI(t, 1, "", "compile", "-I", "units", "main.dws")
+			want := tc.Failure
+			if !strings.Contains(stderr, fmt.Sprintf("main.dws:%d:%d", want.Line, want.Column)) || !strings.Contains(stderr, want.Message) {
+				t.Errorf("compile stderr = %q", stderr)
+			}
+			if _, err := os.Stat("main.dwc"); !os.IsNotExist(err) {
+				t.Errorf("unexpected artifact: %v", err)
+			}
+			checkFile()
+			return
+		}
+		if stderr := checkCompileCLI(t, 0, "Compiled main.dws -> main.dwc\n", "compile", "-I", "units", "main.dws"); stderr != "" {
+			t.Fatal(stderr)
+		}
+		checkFile()
+		if err := os.Remove("main.dws"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.RemoveAll("units"); err != nil {
+			t.Fatal(err)
+		}
+		args = []string{"run", "--diagnostics=plain", "main.dwc"}
+	}
+	code := 0
+	var want string
+	if tc.Failure != nil {
+		code = 1
+		kind := "Runtime Error: "
+		if rejected {
+			kind = "Syntax Error: "
+		}
+		want = kind + operationMessage(*tc.Failure) + "\n"
+	}
+	for i := 1; i <= 2; i++ {
+		checkFile := seedOperation(t, tc, fmt.Sprintf("run %d", i), !rejected)
+		got := checkCompileCLI(t, code, tc.Output, args...)
+		checkFile()
+		if got != want {
+			t.Errorf("run %d stderr = %q, want %q", i, got, want)
+		}
+	}
+}
