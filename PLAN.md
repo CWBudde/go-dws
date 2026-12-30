@@ -83,7 +83,7 @@ Keep those checks and measure the `.dws` drivers separately.
 - [x] 12.10 **Bridge dynamic values.** Exercise the `variant_*`, `connector*`, `defined`,
   `typeof`, `array_cast`, `for_in*` and `dom_test` drivers. Check missing members, null
   and undefined, identity, array mutations, chained calls and receiver binding.
-- [ ] 12.11 **Preserve callbacks and scheduling.** Cover `callback`, `closure_*`,
+- [x] 12.11 **Preserve callbacks and scheduling.** Cover `callback`, `closure_*`,
   `anonymous_procs`, `local_var_param_boxing` and `async_await`. Verify capture lifetimes
   and the order of synchronous output before promise completion without timing sleeps.
 

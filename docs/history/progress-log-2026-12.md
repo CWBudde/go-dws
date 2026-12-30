@@ -4539,3 +4539,9 @@ enum sharing a set name receives only one level of indentation.
 - Added JavaScript property and index access, receiver-preserving calls, dynamic function values, `Defined`, `TypeOf` and key enumeration. An explicit array cast provides a live typed view. Assigning a typed array to a dynamic property takes a snapshot.
 - Filter lambdas now use scope-aware capture lists, including an empty list when an inner loop shadows an outer variable.
 - Chromium matched all 50 drivers reached so far, including the Variant, connector, DOM and iteration cases. Controls check argument diagnostics, undefined and null, chained identity, index evaluation, loop scope and two-way mutation.
+
+### 12.11 Callbacks and promise scheduling
+
+- Added checked browser procedure bodies and async routines, including suspension and re-entry at `await`. Pending promises release their synchronous recursion frames. The page owns program globals and escaped callbacks, with typed conversions in both directions.
+- Chromium matched all 57 ordinary JS drivers, including the seven callback, local parameter, closure and async cases. All 10 HTML results and five diagnostics also passed with no skips.
+- Additional tests exercise separate counter lifetimes, retained callbacks, global state, callback identity, rejected promises and 1,030 pending calls. The scheduling test takes the upstream snapshot first and reads the settled result via a completion promise, with no sleep.

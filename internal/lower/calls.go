@@ -23,6 +23,13 @@ func (b *body) signature(d *ast.FunctionDecl) {
 		ret = b.resolved(d.ReturnType)
 	}
 	fn := b.module.AddFunction(d.Name.Value, ret)
+	if d.IsAsync {
+		if b.browser == nil || d.IsExternal {
+			b.unsupported(d, "async routine")
+			return
+		}
+		b.browser.Async[fn] = true
+	}
 	if d.IsExternal {
 		b.pageRoutine(fn, d, ir.Invalid)
 	}

@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const { chromium } = require('playwright-core');
 
-async function observe(browser, html, millis) {
+async function observe(browser, html, millis, settled) {
     const context = await browser.newContext({
         offline: true,
         serviceWorkers: 'block',
@@ -30,7 +30,7 @@ async function observe(browser, html, millis) {
 
         // Mirror UJSTestChromium.LoadAndWait. Take the snapshot in the last
         // inline script, before document.close and before timers can run.
-        const read = page.evaluate(async source => {
+        const read = page.evaluate(async ({source, settled}) => {
             let text;
             document.open();
             const parsed = new Promise(resolve => {
@@ -49,10 +49,20 @@ async function observe(browser, html, millis) {
             if (text.length > 1048576 || new TextEncoder().encode(text).length > 1048576) {
                 throw new Error('browser output limit exceeded');
             }
-            return text;
-        }, html);
-        const Body = await Promise.race([read, deadline]);
-        return problem ? { Error: problem } : { Body };
+            const result = { Body: text };
+            // Only a scheduling control supplies this completion promise.
+            // Never delay or replace the upstream observation above.
+            if (settled) {
+                if (!(globalThis.testSettled instanceof Promise)) throw new Error('missing completion promise');
+                await globalThis.testSettled;
+                const after = document.body.innerText;
+                if (new TextEncoder().encode(after).length > 1048576) throw new Error('browser output limit exceeded');
+                result.Settled = after;
+            }
+            return result;
+        }, {source: html, settled});
+        const result = await Promise.race([read, deadline]);
+        return problem ? { Error: problem } : result;
     } catch (e) {
         return { Error: e.message.slice(0, 2048) };
     } finally {
@@ -62,11 +72,11 @@ async function observe(browser, html, millis) {
 }
 
 async function main() {
-    const { Pages, Millis } = JSON.parse(fs.readFileSync(0, 'utf8'));
+    const { Pages, Millis, Settled } = JSON.parse(fs.readFileSync(0, 'utf8'));
     const browser = await chromium.launch({ headless: true, timeout: 15000 });
     try {
         const results = [];
-        for (const html of Pages) results.push(await observe(browser, html, Millis));
+        for (const html of Pages) results.push(await observe(browser, html, Millis, Settled));
         process.stdout.write(JSON.stringify(results));
     } finally {
         await browser.close();

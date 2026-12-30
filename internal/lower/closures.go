@@ -253,6 +253,13 @@ func (b *body) prepareBoxes(node ast.Node) {
 		return true
 	})
 	if len(nested) > 0 {
+		if b.browser != nil {
+			// A bare nested routine may itself escape as a callback.
+			// Allocate its captured locals before binding the parameters.
+			for key := range nested {
+				referenced[key] = true
+			}
+		}
 		maps.Copy(referenced, b.boxed)
 		b.boxIndirect(nested, referenced)
 	}

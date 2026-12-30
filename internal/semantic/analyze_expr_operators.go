@@ -1080,6 +1080,13 @@ func (a *Analyzer) analyzeUnaryExpression(expr *ast.UnaryExpression) types.Type 
 
 	operator := expr.Operator
 
+	if a.filterScript && expr.Token.Type == token.AWAIT {
+		if a.inLambda || a.currentFunction == nil || !a.currentFunction.IsAsync {
+			a.addStructuredError(NewGenericError(expr.Pos(), "Await requires an async routine"))
+		}
+		return types.VARIANT
+	}
+
 	if sig, ok := a.resolveUnaryOperator(operator, operandType); ok {
 		a.bindOperatorUse(expr, sig)
 		if sig.ResultType != nil {

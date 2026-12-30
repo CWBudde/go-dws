@@ -58,7 +58,7 @@ func (a *Analyzer) analyzeLambdaExpression(expr *ast.LambdaExpression) types.Typ
 			// For now, mark as needing inference
 			paramTypes = append(paramTypes, nil)
 		} else {
-			paramType, err := a.resolveType(getTypeExpressionName(param.Type))
+			paramType, err := a.lambdaParameterType(param.Type)
 			if err != nil {
 				a.addError("unknown parameter type '%s' in lambda at %s",
 					getTypeExpressionName(param.Type), param.Type.Pos().String())
@@ -135,11 +135,7 @@ func (a *Analyzer) analyzeLambdaExpression(expr *ast.LambdaExpression) types.Typ
 	}
 
 	a.reservedRoutineResult = returnType != nil && returnType != types.VOID
-	// Analyze lambda body (only if we had an explicit return type)
-	// If return type was inferred, the body was already analyzed during inference
-	if expr.ReturnType != nil && expr.Body != nil {
-		a.analyzeRootBlock(expr.Body)
-	}
+	a.checkLambdaBody(expr)
 
 	// Perform closure capture analysis
 	// Identify variables from outer scopes used in the lambda
@@ -215,7 +211,7 @@ func (a *Analyzer) analyzeLambdaExpressionWithContext(expr *ast.LambdaExpression
 			}
 		} else {
 			// Explicit type provided - validate it's compatible with expected type
-			paramType, err := a.resolveType(getTypeExpressionName(param.Type))
+			paramType, err := a.lambdaParameterType(param.Type)
 			if err != nil {
 				a.addError("unknown parameter type '%s' in lambda at %s",
 					getTypeExpressionName(param.Type), param.Type.Pos().String())
@@ -326,11 +322,7 @@ func (a *Analyzer) analyzeLambdaExpressionWithContext(expr *ast.LambdaExpression
 	}
 
 	a.reservedRoutineResult = returnType != nil && returnType != types.VOID
-	// Analyze lambda body (only if we had an explicit return type)
-	// If return type was inferred, the body was already analyzed during inference
-	if expr.ReturnType != nil && expr.Body != nil {
-		a.analyzeRootBlock(expr.Body)
-	}
+	a.checkLambdaBody(expr)
 
 	// Perform closure capture analysis
 	capturedVars := a.analyzeCapturedVariables(expr.Body, lambdaScope, oldSymbols)
@@ -643,4 +635,19 @@ func (a *Analyzer) collectIdentifiers(node ast.Node) []string {
 	}
 
 	return identifiers
+}
+
+func (a *Analyzer) lambdaParameterType(t ast.TypeExpression) (types.Type, error) {
+	if a.filterScript {
+		return a.resolveTypeExpression(t)
+	}
+	return a.resolveType(getTypeExpressionName(t))
+}
+
+// Return inference visits result expressions only. The browser backend
+// also needs bindings in the rest of the routine body.
+func (a *Analyzer) checkLambdaBody(expr *ast.LambdaExpression) {
+	if expr.Body != nil && (expr.ReturnType != nil || a.filterScript && !expr.IsShorthand) {
+		a.analyzeRootBlock(expr.Body)
+	}
 }

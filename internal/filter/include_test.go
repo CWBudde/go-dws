@@ -188,7 +188,14 @@ func TestIncludedBrowserProgram(t *testing.T) {
 }
 
 func TestFilterLanguageIsolation(t *testing.T) {
-	for _, s := range []string{"type TItem = class(JObject) end;", "type TExt = class external end; var o:=new TExt;", "type T = class external property Name:String read external 'n'; end;"} {
+	for _, s := range []string{
+		"type TItem = class(JObject) end;",
+		"type TExt = class external end; var o:=new TExt;",
+		"type T = class external property Name:String read external 'n'; end;",
+		"async procedure Work;begin var v:=await 1;end;",
+		"var f:=procedure begin Print('hello');end;",
+		"var v:Variant; v.methodName();",
+	} {
 		ordinary := frontend.CompileWithOptions(s, frontend.Options{})
 		if !ordinary.HasFatalDiagnostics() {
 			t.Errorf("ordinary compiler accepted %s", s)

@@ -9,6 +9,20 @@ import (
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
+func (p *Parser) parseAsyncRoutine() *ast.FunctionDecl {
+	t := p.cursor.Peek(1)
+	if t.Type != lexer.PROCEDURE && t.Type != lexer.FUNCTION {
+		p.recordStop(NewParserError(t.Pos, t.Length(), "Procedure or function expected", ErrUnexpectedToken))
+		return nil
+	}
+	p.cursor = p.cursor.Advance()
+	fn := p.parseFunctionDeclaration()
+	if fn != nil {
+		fn.IsAsync = true
+	}
+	return fn
+}
+
 // The lexer supplies one token so that lookahead never treats JS as
 // Pascal. Rebuild only the host references as ordinary expression nodes.
 func (p *Parser) parseJavaScript() ast.Statement {

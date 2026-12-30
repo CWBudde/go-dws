@@ -182,6 +182,7 @@ type FunctionDecl struct {
 	IsAbstract    bool
 	IsStatic      bool
 	IsExternal    bool
+	IsAsync       bool // browser routine that may suspend at an await expression
 	IsExport      bool // "export;" retains the ordinary routine body
 	HasExportName bool // distinguishes an explicit empty export name from no name
 	IsClassMethod bool

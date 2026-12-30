@@ -3,12 +3,22 @@
 // Present both views of the same array, including through a round trip.
 const $pageArrays = new WeakMap(), $typedArrays = new WeakMap();
 
-const $pageCallbacks = new WeakMap();
+const $pageCallbacks = new WeakMap(), $typedCallbacks = new WeakMap();
 
-function $pageCallback(fn, invoke) {
+function $pageCallback(fn, signature, outward, invoke) {
   if (fn == null) return fn;
-  if (!$pageCallbacks.has(fn)) $pageCallbacks.set(fn, (...args) => invoke(fn, args));
-  return $pageCallbacks.get(fn);
+  const source = outward ? $pageCallbacks : $typedCallbacks;
+  const destination = outward ? $typedCallbacks : $pageCallbacks;
+  let views = source.get(fn);
+  if (!views) source.set(fn, views = new Map());
+  if (views.has(signature)) return views.get(signature);
+  // The host can keep the callback beyond the caller's final release.
+  // Weak keys let the browser reclaim the wrapper and its entire closure.
+  if (outward) $retain(fn);
+  const view = (...args) => invoke(fn, args);
+  views.set(signature, view);
+  destination.set(view, new Map([[signature, fn]]));
+  return view;
 }
 
 function $pageException(error) {

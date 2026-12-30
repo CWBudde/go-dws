@@ -87,6 +87,8 @@ func (e *emitter) pageBuiltin(fn *ir.Function, args []string, name string) strin
 		if e.browser.resume != "" && signature(fn, ir.Void) {
 			return "yield"
 		}
+	case "browser.await":
+		return e.toPage(fn.Params[0].Type, "(await "+args[0]+")")
 	case "print", "println":
 		if name == "println" {
 			name = "PrintLn"
@@ -173,12 +175,7 @@ func (e *emitter) toPage(t ir.Type, v string) string {
 	if d := e.definition(t); d.Kind == ir.ArrayType {
 		return "$outArray(" + v + ", x => " + e.toPage(d.Elem, "x") + ", x => " + e.fromPage(d.Elem, "x") + ")"
 	} else if d.Kind == ir.FunctionType {
-		args := make([]string, len(d.Params))
-		for i, typ := range d.Params {
-			args[i] = e.fromPage(typ, "a["+strconv.Itoa(i)+"]")
-		}
-		call := "fn(" + strings.Join(args, ", ") + ")"
-		return "$pageCallback(" + v + ", (fn, a) => " + e.toPage(d.Return, call) + ")"
+		return e.pageCallback(t, v, true)
 	}
 	return v
 }
@@ -189,8 +186,26 @@ func (e *emitter) fromPage(t ir.Type, v string) string {
 	}
 	if d := e.definition(t); d.Kind == ir.ArrayType {
 		return "$inArray(" + v + ", x => " + e.fromPage(d.Elem, "x") + ", x => " + e.toPage(d.Elem, "x") + ")"
+	} else if d.Kind == ir.FunctionType {
+		return e.pageCallback(t, v, false)
 	}
 	return v
+}
+
+// Convert parameters in the opposite direction from the returned value.
+// One page function can have several DWScript signatures.
+func (e *emitter) pageCallback(t ir.Type, v string, outward bool) string {
+	d := e.definition(t)
+	in, out := e.fromPage, e.toPage
+	if !outward {
+		in, out = out, in
+	}
+	args := make([]string, len(d.Params))
+	for i, typ := range d.Params {
+		args[i] = in(typ, "a["+strconv.Itoa(i)+"]")
+	}
+	call := out(d.Return, "fn("+strings.Join(args, ", ")+")")
+	return "$pageCallback(" + v + ", " + strconv.Itoa(int(t)) + ", " + strconv.FormatBool(outward) + ", (fn, a) => " + call + ")"
 }
 
 func (e *emitter) pageCell(t ir.Type, ref string) string {

@@ -144,6 +144,10 @@ func integerConversion(from, to ir.Type) bool {
 func (b *body) unary(e *ast.UnaryExpression) *ir.Value {
 	v := b.expr(e.Right)
 	switch ident.Normalize(e.Operator) {
+	case "await":
+		if b.browser != nil && b.browser.Async[b.fn] {
+			return b.intrinsicCall(e, "browser.await", ir.Variant, v)
+		}
 	case "+":
 		if numeric(v.Type) {
 			return v

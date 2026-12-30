@@ -88,7 +88,11 @@ func lower(result *frontend.Result, boundaries []token.Position, page *browser.P
 	}
 	b.finish()
 	b.finalizeUnits(finalizers, result.Program)
-	b.releaseGlobals()
+	// Page callbacks and pending promises can still reach program globals
+	// after the final script tag. Their lifetime follows the host page.
+	if p.browser == nil {
+		b.releaseGlobals()
+	}
 	if p.err != nil {
 		return nil, p.err
 	}

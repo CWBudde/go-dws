@@ -156,6 +156,8 @@ func (e *emitter) function(fn *structure.Function) error {
 	kind := "function "
 	if e.browser != nil && e.browser.resume != "" && fn.Source == e.module.Functions[0] {
 		kind = "function* "
+	} else if e.browser != nil && e.browser.Async[fn.Source] {
+		kind = "async function "
 	}
 	e.line(kind + e.routines[fn.Source] + "(" + strings.Join(e.args(fn.Source.Params), ", ") + ") {")
 	e.depth++
@@ -226,7 +228,14 @@ func (e *emitter) instruction(in *ir.Instr) error {
 	if in.Result != nil {
 		rhs = e.values[in.Result] + " = " + rhs
 	}
-	e.line(rhs + ";")
+	if e.browser != nil && in.Op == ir.OpCall && in.Callee.Builtin && in.Callee.Name == "browser.await" {
+		// A pending promise owns no synchronous stack frame. Re-enter
+		// the routine even if the promise rejected and unwinding resumes.
+		e.line("$callDepth--;")
+		e.line("try { " + rhs + "; } finally { $enter(" + quoted(e.routine) + "); }")
+	} else {
+		e.line(rhs + ";")
+	}
 	return nil
 }
 

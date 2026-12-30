@@ -13,6 +13,7 @@ type Program struct {
 	Imports map[*ir.Function]Import
 	Classes map[ir.Type]*Class
 	Inline  map[*ir.Function]*Block
+	Async   map[*ir.Function]bool
 }
 
 // Block is an inline statement with a checked operand between each pair
@@ -45,5 +46,6 @@ func NewProgram() *Program {
 		Imports: make(map[*ir.Function]Import),
 		Classes: make(map[ir.Type]*Class),
 		Inline:  make(map[*ir.Function]*Block),
+		Async:   make(map[*ir.Function]bool),
 	}
 }

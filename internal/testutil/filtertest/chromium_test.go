@@ -15,18 +15,24 @@ import (
 // A missing observation, including a failed worker, cannot pass an empty
 // expectation. The page script must report either Body or Error.
 type observation struct {
-	Body  string
-	Error string
+	Body    string
+	Settled string
+	Error   string
 }
 
 func observe(parent context.Context, pages []string, timeout time.Duration) ([]observation, error) {
+	return observePages(parent, pages, timeout, false)
+}
+
+func observePages(parent context.Context, pages []string, timeout time.Duration, settled bool) ([]observation, error) {
 	if timeout < time.Millisecond || len(pages) == 0 {
 		return nil, errors.New("expected pages and a positive Chromium timeout")
 	}
 	input, err := json.Marshal(struct {
-		Pages  []string
-		Millis int64
-	}{pages, timeout.Milliseconds()})
+		Pages   []string
+		Millis  int64
+		Settled bool
+	}{pages, timeout.Milliseconds(), settled})
 	if err != nil {
 		return nil, err
 	}
@@ -47,22 +53,30 @@ func observe(parent context.Context, pages []string, timeout time.Duration) ([]o
 		}
 		return nil, fmt.Errorf("Chromium: %w", err)
 	}
+	return decodeObservations(out, len(pages), settled)
+}
+
+func decodeObservations(out []byte, count int, settled bool) ([]observation, error) {
 	var results []struct {
-		Body  *string
-		Error string
+		Body    *string
+		Settled *string
+		Error   string
 	}
 	if err := json.Unmarshal(out, &results); err != nil {
 		return nil, fmt.Errorf("Chromium response: %w", err)
 	}
-	if len(results) != len(pages) {
-		return nil, fmt.Errorf("Chromium returned %d results for %d pages", len(results), len(pages))
+	if len(results) != count {
+		return nil, fmt.Errorf("Chromium returned %d results for %d pages", len(results), count)
 	}
 	got := make([]observation, len(results))
 	for i, r := range results {
 		switch {
-		case r.Body != nil && r.Error == "":
+		case r.Body != nil && r.Error == "" && (r.Settled != nil) == settled:
 			got[i].Body = *r.Body
-		case r.Body == nil && r.Error != "":
+			if settled {
+				got[i].Settled = *r.Settled
+			}
+		case r.Body == nil && r.Settled == nil && r.Error != "":
 			got[i].Error = r.Error
 		default:
 			return nil, fmt.Errorf("invalid Chromium observation for page %d", i)

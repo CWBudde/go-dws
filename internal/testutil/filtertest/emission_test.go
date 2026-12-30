@@ -25,6 +25,25 @@ func TestDynamicCallChecksArguments(t *testing.T) {
 	}
 }
 
+func TestBrowserRoutineDiagnostics(t *testing.T) {
+	for _, tc := range []struct{ name, source, message string }{
+		{"body", "var f:=procedure begin MissingName; end;", "MissingName"},
+		{"await at top level", "var x:=await 1;", "async"},
+		{"nested await", "async procedure P;begin var f:=procedure begin var x:=await 2;end;end;", "async"},
+		{"malformed async", "async var n:=1;", "Procedure or function expected"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := compile(driver{name: tc.name, source: "<%pas2js " + tc.source + " %>"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !r.HasFatalDiagnostics() || !strings.Contains(strings.Join(r.DiagnosticStrings(), "\n"), tc.message) {
+				t.Fatalf("want %q, got %v", tc.message, r.DiagnosticStrings())
+			}
+		})
+	}
+}
+
 // Upstream FailureScripts only compiles. In particular an empty expectation
 // must be a successful compilation, never an empty browser observation.
 func TestJSFilterScriptsFail(t *testing.T) {
