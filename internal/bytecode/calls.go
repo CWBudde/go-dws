@@ -28,6 +28,13 @@ func (m *machine) call(f *frame, in *operation) runtime.Value {
 		return wrap(m.store.BindClosure(in.callee, f.operands(in.args)))
 	case ir.OpInvoke:
 		return wrap(m.store.Invoke(raw(f.slots[in.args[0]]), f.operands(in.args[1:])))
+	case ir.OpVirtualCall, ir.OpInterfaceCall:
+		receiver := raw(f.slots[in.args[0]])
+		id := m.store.Resolve(receiver, in.callee, in.index, in.op == ir.OpInterfaceCall)
+		if id == 0 {
+			return nil
+		}
+		return m.run(id, f.arguments(in.args))
 	}
 	decl := &m.prog.routines[in.callee]
 	if decl.intrinsic != nil {

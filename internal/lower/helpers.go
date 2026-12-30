@@ -262,7 +262,9 @@ func (h *helper) matches(t types.Type) bool {
 	case *types.RecordMetaType:
 		t = meta.SourceType
 	}
-	if h.decl != nil && h.decl.IsStrict {
+	// A helper declared on an alias is only visible through that alias.
+	// A cast back to the underlying class restores its own methods.
+	if _, alias := h.target.(*types.TypeAlias); alias || h.decl != nil && h.decl.IsStrict {
 		return ident.Equal(t.String(), h.target.String())
 	}
 	return types.GetUnderlyingType(t).Equals(types.GetUnderlyingType(h.target))

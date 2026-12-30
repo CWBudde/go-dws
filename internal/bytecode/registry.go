@@ -97,7 +97,7 @@ func validHostSignature(sig *builtins.FunctionSignature, f *rt.Function) bool {
 // Compiled intrinsics use explicit storage operands and exact overloads.
 // The layout binder checks every operand type, even in an unused routine.
 func bindIntrinsic(l *rt.Layout, f *rt.Function) rt.Builtin {
-	if strings.HasPrefix(f.Name, "exception.") || strings.HasPrefix(f.Name, "object.") && f.Name != "object.assign" {
+	if strings.HasPrefix(f.Name, "exception.") {
 		return nil
 	}
 	call := l.Bind(f)

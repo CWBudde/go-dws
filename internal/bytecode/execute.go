@@ -182,8 +182,10 @@ func (m *machine) execute(f *frame, in *operation) runtime.Value {
 	switch in.op {
 	case ir.OpConst:
 		return in.constant
-	case ir.OpCall, ir.OpClosure, ir.OpInvoke:
+	case ir.OpCall, ir.OpClosure, ir.OpInvoke, ir.OpVirtualCall, ir.OpInterfaceCall:
 		return m.call(f, in)
+	case ir.OpNew, ir.OpClassRef:
+		return m.construct(f, in)
 	case ir.OpException:
 		return wrap(m.store.Take())
 	case ir.OpConvert:

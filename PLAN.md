@@ -78,7 +78,7 @@ PrintLn(42);
 - [x] 11.9 **Implement compound values.** Distinguish copies of records and static arrays
   from shared dynamic arrays and maps. Test nested writes, bounds, sets, enums, Variant
   boxing, nil and equality through the shared operations.
-- [ ] 11.10 **Implement object dispatch and ownership.** Cover constructor arguments,
+- [x] 11.10 **Implement object dispatch and ownership.** Cover constructor arguments,
   properties, helpers, class references, virtual and interface calls. Verify receiver
   lifetimes and exactly one destructor call on normal and exceptional exits.
 - [ ] 11.11 **Unwind exceptions and units.** Test typed catches, rethrows, `finally` on

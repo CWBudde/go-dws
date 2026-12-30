@@ -4082,3 +4082,13 @@ as compiled operations. Added checks for nested writes, bounds, equality, signed
 zero and splitting supplementary characters. The bytecode, compiled runtime and
 backend-report tests passed under the race detector. The in-memory corpus matched
 698 of 976 cases, including 13 matching diagnostics.
+
+### 11.10 Resolve methods against the live receiver
+
+Implemented static and dynamic class references, dynamic construction and virtual
+and interface calls using the compiled dispatch and ownership tables. Tests check
+constructor arguments, properties, nil class errors, replacement of a receiver
+during argument evaluation and one destructor call on normal and exceptional
+exits. Casting an alias back to its underlying class now selects the class method
+instead of the alias helper. The shared lowering and VM race tests passed, as did
+the JavaScript and WebAssembly corpus checks. The VM matched 899 of 976 cases.

@@ -77,11 +77,6 @@ func (m *machine) storage(f *frame, in *operation) runtime.Value {
 		return wrap(&m.store.Globals[in.index])
 	case ir.OpAlloc:
 		return wrap(m.store.NewCell(m.store.Types[dst].Elem))
-	case ir.OpNew:
-		if m.store.TypeKind(dst) == rt.Class {
-			return wrap(m.store.NewObject(dst))
-		}
-		return wrap(m.store.Initial(dst))
 	case ir.OpArray:
 		n := m.store.Types[dst].Len
 		if len(in.args) != 0 {
@@ -107,6 +102,33 @@ func (m *machine) storage(f *frame, in *operation) runtime.Value {
 		m.err = fmt.Errorf("bytecode: unknown opcode %d", in.op)
 	}
 	return nil
+}
+
+func (m *machine) construct(f *frame, in *operation) runtime.Value {
+	t := uint32(f.fn.slots[in.dst])
+	if in.op == ir.OpClassRef {
+		if len(in.args) == 0 {
+			return wrap(rt.ClassRef(m.store.Types[t].Elem))
+		}
+		o, ok := raw(f.slots[in.args[0]]).(*rt.Object)
+		if !ok {
+			m.store.Fail("Object not instantiated")
+			return nil
+		}
+		return wrap(m.store.ClassOf(o))
+	}
+	if m.store.TypeKind(t) != rt.Class {
+		return wrap(m.store.Initial(t))
+	}
+	if len(in.args) != 0 {
+		ref, ok := raw(f.slots[in.args[0]]).(rt.ClassRef)
+		if !ok {
+			m.store.Fail("ClassType is nil")
+			return nil
+		}
+		t = uint32(ref)
+	}
+	return wrap(m.store.NewObject(t))
 }
 
 func (m *machine) project(f *frame, in *operation, base any) runtime.Value {

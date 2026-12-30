@@ -209,31 +209,19 @@ func (p *Program) encode(f *routine, in *ir.Instr, tables *compiled.Tables, slot
 		op.constant = literal(in.Literal)
 	case in.Op == ir.OpGlobal:
 		op.index = tables.Globals[in.Global]
-	case in.Op == ir.OpField:
+	case in.Op == ir.OpField || in.Op == ir.OpVirtualCall || in.Op == ir.OpInterfaceCall:
 		if uint64(in.Index) > math.MaxUint32 {
-			return operation{}, fmt.Errorf("%w: field index %d", backend.ErrUnsupported, in.Index)
+			return operation{}, fmt.Errorf("%w: %s %s: %s index %d", backend.ErrUnsupported, f.name, in.Pos, in.Op, in.Index)
 		}
 		op.index = uint32(in.Index)
-	case supportedOperation(in):
 	case in.Op == ir.OpCall:
 		if in.Callee.Builtin && !p.routines[op.callee].bound() {
 			return operation{}, fmt.Errorf("%w: %s %s: call %q with this signature", backend.ErrUnsupported, f.name, in.Pos, in.Callee.Name)
 		}
-	default:
+	case in.Op < ir.OpAdd || in.Op > ir.OpClassRef:
 		return operation{}, fmt.Errorf("%w: %s %s: %s", backend.ErrUnsupported, f.name, in.Pos, in.Op)
 	}
 	return op, nil
-}
-
-func supportedOperation(in *ir.Instr) bool {
-	switch in.Op {
-	case ir.OpNew:
-		return len(in.Args) == 0
-	case ir.OpClassRef, ir.OpVirtualCall, ir.OpInterfaceCall:
-		return false
-	default:
-		return in.Op >= ir.OpAdd && in.Op <= ir.OpInvoke && in.Op != ir.OpCall
-	}
 }
 
 func literal(x any) runtime.Value {

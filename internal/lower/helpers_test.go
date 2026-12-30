@@ -45,6 +45,9 @@ func TestLower_Helpers(t *testing.T) {
 		{"array constructor", `type Items=array of Integer;
  type H=helper for Items class function Create(n:Integer):Items; static; begin Result.Add(n) end; end;
  var v:=Items.Create(1); PrintLn(v[0]);`, []string{"H.Create", "call f1"}},
+		{"alias cast", `type C=class function M:Integer; begin Result:=1 end; end;
+ type A=C; type H=helper for A function M:Integer; begin Result:=2 end; end;
+ var xs:array of A; xs.Add(A.Create()); PrintLn(xs[0].M); PrintLn(C(xs[0]).M);`, []string{"call f1", "call f2"}},
 		{"expression property", `type T=class class var n:Integer; end;
  type H=class helper for T class property P:Integer read (n*2) write (n:=Value div 2); end;
  T.P:=10; PrintLn(T.P);`, []string{"$read.", "$write.", "mul"}},
