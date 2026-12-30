@@ -68,7 +68,7 @@ func autoFormatPair(t *testing.T, dir, name string) (string, string) {
 
 func TestUpstreamPairs(t *testing.T) {
 	dir := filepath.Join("..", "..", "testdata", "fixtures", "AutoFormat")
-	for _, name := range []string{"class", "functions", "unit"} {
+	for _, name := range []string{"class", "functions", "try", "unit"} {
 		t.Run(name, func(t *testing.T) {
 			source, want := autoFormatPair(t, dir, name)
 			opts := printer.UpstreamOptions()

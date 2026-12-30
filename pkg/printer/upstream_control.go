@@ -24,12 +24,52 @@ func (s *sourceLayout) statement(node ast.Node) {
 	case *ast.WhileStatement:
 		s.body(token.DO, n.Body)
 	case *ast.RepeatStatement:
-		first, until := s.index(n.Pos())+1, s.index(n.UntilPos)
-		if first > 0 && until >= first {
-			s.breakBefore(first, 1)
-			s.breakBefore(until, 1)
-			s.indentRange(first, until)
+		s.clauses(s.index(n.Pos()), s.index(n.UntilPos))
+	case *ast.CaseStatement:
+		s.clauses(s.index(n.OfPos), s.last(n.End()), s.beforeBody(token.ELSE, n.Else))
+		for _, branch := range n.Cases {
+			s.breakBefore(s.index(branch.Pos()), 1)
 		}
+	case *ast.TryStatement:
+		s.tryStatement(n)
+	case *ast.ExceptionHandler:
+		// The parser also represents a bare except body as a handler.
+		if i := s.index(n.Pos()); s.kind(i) == token.ON {
+			s.breakBefore(i, 1)
+			s.body(token.DO, n.Statement)
+		}
+	}
+}
+
+func (s *sourceLayout) tryStatement(n *ast.TryStatement) {
+	except, fallback, finally := -1, -1, -1
+	if clause := n.ExceptClause; clause != nil {
+		except = s.index(clause.Pos())
+		if clause.ElseBlock != nil {
+			fallback = s.beforeBody(token.ELSE, clause.ElseBlock)
+		}
+	}
+	if n.FinallyClause != nil {
+		finally = s.index(n.FinallyClause.Pos())
+	}
+	s.clauses(s.index(n.Pos()), s.last(n.End()), except, fallback, finally)
+}
+
+// Indent each body between its header and the next clause or terminator.
+// The AST gives us the outer dividers even if a nested statement also has
+// an ELSE of its own. Absent clauses have index -1.
+func (s *sourceLayout) clauses(header, end int, dividers ...int) {
+	if header < 0 || end <= header {
+		return
+	}
+	for _, next := range append(dividers, end) {
+		if next <= header || next > end {
+			continue
+		}
+		s.breakBefore(header+1, 1)
+		s.indentRange(header+1, next)
+		s.breakBefore(next, 1)
+		header = next
 	}
 }
 
@@ -59,7 +99,7 @@ func (s *sourceLayout) body(keyword token.TokenType, body ast.Statement) {
 		return
 	}
 	first := at + 1
-	if s.kind(first) == token.BEGIN {
+	if s.kind(first) == token.BEGIN || s.kind(first) == token.SEMICOLON {
 		s.join(first)
 		return
 	}

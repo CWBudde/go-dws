@@ -30,6 +30,7 @@ type sourcePart struct {
 	depthChange int  // indentation change at this boundary
 	parameters  bool // opening parenthesis of a routine header
 	typeName    bool // already indented, including implicit set enumerations
+	unarySign   bool // + or - introducing an operand, including range endpoints
 }
 
 func formatUpstream(source string, program *ast.Program, raw, active []token.Token, opts Options) (string, error) {
@@ -140,6 +141,10 @@ func (s *sourceLayout) markSyntax(program *ast.Program) {
 	s.normalizeKeywords()
 	ast.Inspect(program, func(node ast.Node) bool {
 		switch n := node.(type) {
+		case *ast.UnaryExpression:
+			if i := s.index(n.Pos()); s.kind(i) == token.PLUS || s.kind(i) == token.MINUS {
+				s.parts[i].unarySign = true
+			}
 		case *ast.Identifier:
 			// Contextual keywords can also name variables and members.
 			if i := s.index(n.Token.Pos); i >= 0 && s.kind(i).IsKeyword() {
@@ -233,6 +238,9 @@ func (s *sourceLayout) needsSpace(i int) bool {
 	left, right := s.kind(i-1), s.kind(i)
 	if needsTokenSeparator([]byte(s.parts[i-1].text), s.parts[i].text) {
 		return true
+	}
+	if s.parts[i-1].unarySign {
+		return false
 	}
 	switch right {
 	case token.SEMICOLON, token.COMMA, token.RPAREN, token.RBRACK, token.DOT, token.DOTDOT, token.QUESTION_DOT:

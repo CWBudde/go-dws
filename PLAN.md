@@ -151,7 +151,7 @@ Use the fixtures to settle layout differences and keep the [write safeguards](do
   sections, attributes, types, records, visibility sections, fields, methods,
   properties and routine headers. Match `class`, `functions` and `unit` including
   comments between sections and the placement of `begin` and `end`.
-- [ ] 13.7 **Format control flow.** Cover single statements, nested blocks, dangling
+- [x] 13.7 **Format control flow.** Cover single statements, nested blocks, dangling
   `else`, `case` labels and ranges, loops and `try`/`except`/`finally`. Match `try`,
   including typed handlers. Check grouping and branch ownership after reparsing.
 - [ ] 13.8 **Wrap expressions and lists.** Match `function_params` and the upstream

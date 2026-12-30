@@ -4365,3 +4365,13 @@ covers attributes, grouped fields, visibility, default properties, method
 directives, nested types, helper targets and unit initialization and
 finalization. Source order keeps related members together. An implicit
 enum sharing a set name receives only one level of indentation.
+
+### 13.7. Control flow
+
+- Matched the `try` pair, including nested blocks, typed handlers, the fallback
+  `else` and `finally`. Clause boundaries come from the parsed statement.
+- Kept the sign attached to each range endpoint and an empty loop's terminator
+  on the loop header. Covered single statements, nested loops, case labels and
+  the upstream control-flow examples with exact, two-pass tests.
+- Reparsed both forms of the dangling `else` and asserted the owning `if`
+  and the presence or absence of the enclosing block.
