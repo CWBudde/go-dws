@@ -90,3 +90,11 @@ The original design documents are archived and describe the intended instruction
 - [`../archive/bytecode-vm-design.md`](../archive/bytecode-vm-design.md)
 - [`../archive/bytecode-vm-quick-reference.md`](../archive/bytecode-vm-quick-reference.md)
 - [`../archive/bytecode-value-optimization.md`](../archive/bytecode-value-optimization.md)
+
+## Version 1 reference arguments
+
+The version 1 compiler rejects routines and lambdas with `var` parameters,
+including imported implementations and unchecked compilation. It copies
+arguments into local slots, which can silently lose writes. Existing
+`.dwc` files bypass source checks. Recompile from source and run affected
+programs on the AST evaluator.

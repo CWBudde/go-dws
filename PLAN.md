@@ -39,7 +39,7 @@ var s := 'é'; PrintLn(Length(s));
 PrintLn(42);
 ```
 
-- [ ] 11.1 **Prevent lost writes through `var` parameters.** The first program prints
+- [x] 11.1 **Prevent lost writes through `var` parameters.** The first program prints
   `42` on the evaluator and `1` on all three VM paths. Check aliases, indexed arguments and
   imported routines. Reject unsupported calls before emitting code until 11.8 supports
   them. Test both checked and unchecked entry points. Warn that existing `.dwc` files

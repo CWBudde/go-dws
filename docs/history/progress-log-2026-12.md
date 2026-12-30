@@ -3994,3 +3994,14 @@ for target in js js-dwscript wasm llvm; do
   go run ./cmd/backend-report --target "$target" --corpus --check --list-fails
 done
 ```
+
+## Phase 11. Bytecode VM
+
+### 11.1 Guard reference arguments during migration
+
+Version 1 passed copies for `var` arguments, so an assignment of 42 left
+the caller's value at 1. The compiler now rejects these declarations in
+named routines and lambdas, including imported implementations. Existing
+artifacts bypass the check. `TestBytecodeVarArguments` covers direct,
+aliased, indexed, lambda and imported calls and protects existing files.
+The CLI, embedding and bytecode package tests passed.

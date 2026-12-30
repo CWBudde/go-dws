@@ -463,17 +463,18 @@ func (c *Compiler) compileFunctionDecl(fn *ast.FunctionDecl) error {
 	child := c.newChildCompiler(fn.Name.Value)
 	child.beginScope()
 
-	// Track var parameters for the function
-	varParams := make([]bool, len(fn.Parameters))
-	for i, param := range fn.Parameters {
+	for _, param := range fn.Parameters {
 		if param == nil || param.Name == nil {
 			return c.errorf(fn, "function parameter missing identifier")
+		}
+		// Direct and indirect calls both copy arguments to local slots.
+		if param.ByRef {
+			return c.errorf(param.Name, "var parameter %q is not supported in bytecode mode", param.Name.Value)
 		}
 		paramType := typeFromAnnotation(param.Type)
 		if _, err := child.declareLocal(param.Name, paramType); err != nil {
 			return err
 		}
-		varParams[i] = param.ByRef
 	}
 
 	if fn.Body == nil {
@@ -489,8 +490,7 @@ func (c *Compiler) compileFunctionDecl(fn *ast.FunctionDecl) error {
 	child.ensureFunctionReturn(lineOf(fn))
 	child.chunk.Optimize()
 
-	// Create function object with var parameter info
-	functionObject := NewFunctionObjectWithVarParams(fn.Name.Value, child.chunk, len(fn.Parameters), varParams)
+	functionObject := NewFunctionObject(fn.Name.Value, child.chunk, len(fn.Parameters))
 	functionObject.UpvalueDefs = child.buildUpvalueDefs()
 
 	fnConstIndex := c.chunk.AddConstant(FunctionValue(functionObject))

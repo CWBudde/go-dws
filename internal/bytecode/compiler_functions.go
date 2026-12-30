@@ -21,6 +21,10 @@ func (c *Compiler) compileLambdaExpression(expr *ast.LambdaExpression) error {
 		if param == nil || param.Name == nil {
 			return c.errorf(expr, "lambda parameter missing identifier")
 		}
+		// Direct and indirect calls both copy arguments to local slots.
+		if param.ByRef {
+			return c.errorf(param.Name, "var parameter %q is not supported in bytecode mode", param.Name.Value)
+		}
 		paramType := typeFromAnnotation(param.Type)
 		if _, err := child.declareLocal(param.Name, paramType); err != nil {
 			return err

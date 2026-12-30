@@ -152,6 +152,18 @@ func TestCompileUnitDiagnostics(t *testing.T) {
 		t.Errorf("existing bytecode changed: %q, %v", data, err)
 	}
 
+	// Skipping semantic checks cannot make a by-reference implementation
+	// safe on a VM whose calls only pass copies.
+	if got := checkCompileCLI(t, 1, "", "compile", "--skip-type-check", "-I", lib, "-o", output, path); !strings.Contains(got, "var parameter") {
+		t.Errorf("unchecked compile stderr = %q", got)
+	}
+	if data, err := os.ReadFile(output); err != nil || string(data) != sentinel {
+		t.Errorf("unchecked compile changed existing bytecode: %q, %v", data, err)
+	}
+
+	// A mismatched signature with a value implementation still exercises
+	// the unchecked path without depending on write-back.
+	writeCompileFile(t, lib, "Probe.pas", strings.Replace(header, "P(x:", "P(var x:", 1)+"procedure P(x: Integer); begin PrintLn(x); end;\nend.")
 	if stderr := checkCompileCLI(t, 0, "Compiled "+path+" -> "+output+"\n", "compile", "--skip-type-check", "-I", lib, "-o", output, path); stderr != "" {
 		t.Errorf("unchecked compile stderr = %q", stderr)
 	}
