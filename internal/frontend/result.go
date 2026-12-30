@@ -92,6 +92,21 @@ func (d Diagnostic) SourceFile() string {
 	return *d.sourceFile
 }
 
+// At returns the final diagnostic at its original source location after a
+// source transformation. Change only the trailing wire location, never text
+// supplied by a script in the diagnostic itself.
+func (d Diagnostic) At(filename string, pos token.Position) Diagnostic {
+	if !pos.IsValid() {
+		return d
+	}
+	old := fmt.Sprintf("[line: %d, column: %d]", d.Line, d.Column)
+	if head, ok := strings.CutSuffix(d.Rendered, old); ok {
+		d.Rendered = fmt.Sprintf("%s[line: %d, column: %d]", head, pos.Line, pos.Column)
+	}
+	d.Line, d.Column, d.sourceFile = pos.Line, pos.Column, &filename
+	return d
+}
+
 // Render returns the centralized rendered form of the diagnostic.
 func (d Diagnostic) Render() string {
 	if d.Rendered != "" {

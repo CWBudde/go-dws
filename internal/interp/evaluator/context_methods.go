@@ -161,7 +161,10 @@ func (e *builtinContext) write(s string, newline bool) Value {
 	want := len(s)
 	var n int
 	var err error
-	if newline {
+	if ending := e.engineState.LineEnding; newline && ending != "" {
+		want += len(ending)
+		n, err = io.WriteString(e.output, s+ending)
+	} else if newline {
 		want++
 		n, err = fmt.Fprintln(e.output, s)
 	} else {

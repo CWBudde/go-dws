@@ -49,7 +49,7 @@ Keep those checks and measure the `.dws` drivers separately.
   statements, `<?pas= … ?>` expressions and `<%pas2js … %>` blocks. Map diagnostics
   back to file, line and column. Cover adjacent blocks, quotes, comments, BOM, Unicode,
   CRLF, XML headers and the upstream pattern, editor mode and unclosed-block tests.
-- [ ] 12.3 **Render HTML as one program.** Carry scope and control flow across literal
+- [x] 12.3 **Render HTML as one program.** Carry scope and control flow across literal
   text through the existing frontend and evaluator. Verify `eval`, `tight`, `variables`,
   both `stuffed` cases and `bigblock`. Preserve literal text and distinguish raw output
   from escaping. Require all ten HTML results.

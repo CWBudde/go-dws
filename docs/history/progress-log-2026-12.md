@@ -4473,3 +4473,15 @@ enum sharing a set name receives only one level of indentation.
   mode and pattern examples.
 - `go test -count=1 -cover ./internal/filter ./internal/testutil/filtertest`
   passed. The scanner and source builder reached 96.1% statement coverage.
+
+### 12.3 One HTML program
+
+- Translated literal regions to single print calls and evaluated statements,
+  expressions, loops and conditionals together through the shared frontend
+  and AST evaluator. Kept raw interpolation distinct from `StrToHtml`.
+- Matched the template result unit's CRLF for line writes and its `Send`
+  and `SendLn` aliases. Ordinary scripts still use LF. Compiler messages
+  retain the original template filename and location.
+- All 10 HTML drivers matched exactly, including the two `stuffed` drivers
+  that first exposed the LF difference. The frontend, interpreter,
+  evaluator, embedding and filter tests passed with `go test -count=1`.

@@ -1,0 +1,90 @@
+package filtertest
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/cwbudde/go-dws/internal/filter"
+	"github.com/cwbudde/go-dws/internal/frontend"
+	"github.com/cwbudde/go-dws/internal/interp"
+	"github.com/cwbudde/go-dws/internal/interp/runtime"
+	"github.com/cwbudde/go-dws/internal/semantic"
+)
+
+func render(d driver) (string, error) {
+	r, err := filter.Compile(d.source, filter.Options{Frontend: frontend.Options{Filename: d.name}})
+	if err != nil {
+		return "", err
+	}
+	if len(r.Diagnostics) > 0 || !r.SemanticSuccessful {
+		return "", fmt.Errorf("compile: %s", strings.Join(r.DiagnosticStrings(), "\n"))
+	}
+	var b strings.Builder
+	engine := interp.New(&b)
+	engine.SetLineEnding(filter.LineEnding)
+	engine.SetSemanticInfo(r.SemanticInfo)
+	v := engine.Eval(r.Program)
+	if v != nil && runtime.KindOf(v) == runtime.KindError {
+		return "", errors.New(v.String())
+	}
+	return b.String(), nil
+}
+
+func checkHTML(t *testing.T, d driver) {
+	t.Helper()
+	s, err := render(d)
+	if err := d.compare("HTML", s, err); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestHTMLFilterScripts(t *testing.T) {
+	for _, d := range inventory(t, "HTMLFilterScripts", htmlNames) {
+		t.Run(d.name, func(t *testing.T) { checkHTML(t, d) })
+	}
+}
+
+func TestHTMLFilterControls(t *testing.T) {
+	for _, d := range []driver{
+		{"raw", `<?pas var x := '<b>&'; ?><?pas=x?>|<?pas=StrToHtml(x)?>`, "<b>&|&lt;b&gt;&amp;"},
+		{"send", "<?pas Send('hello');", "hello"},
+		{"sendln", "<?pas SendLn('hello'); ?>", "hello\r\n"},
+		{"open", `<?pas var hello="world";?><?pas=hello`, "world"},
+		{"single controlled region", "<?pas if false then ?>not 'this'\n\t<?pas Print('ok'); ?>", "ok"},
+		{"loop", "<?pas for var i:=1 to 3 do begin ?>[<?pas=i?>]<?pas end; ?>", "[1][2][3]"},
+		{"literal endings", "a\r<?pas PrintLn('b'#10'c')?>d\n", "a\rb\nc\r\nd\n"},
+	} {
+		t.Run(d.name, func(t *testing.T) { checkHTML(t, d) })
+	}
+	for _, text := range []string{"hello\nworld", "hello\tworld", "'", "'\r", "'''", "'\r'", "'$<>\x00🚲", "<?xml version='1'?>", "<script>let x = '?>';</script>"} {
+		checkHTML(t, driver{"literal", text, text})
+	}
+}
+
+func TestHTMLDiagnostics(t *testing.T) {
+	for _, tc := range []struct {
+		source    string
+		line, col int
+	}{
+		{"<p>\r\nß<?pas=Missing?>", 2, 8},
+		{"<?pas=1?>ß<?pas Missing;?>", 1, 17},
+		{"<p>\n<?pas=1+?>", 2, 9},
+	} {
+		r, err := filter.Compile(tc.source, filter.Options{Frontend: frontend.Options{Filename: "site/index.dws"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !r.HasFatalDiagnostics() {
+			t.Fatalf("%q: missing error", tc.source)
+		}
+		d := r.Diagnostics[0]
+		if d.SourceFile() != "site/index.dws" || d.Line != tc.line || d.Column != tc.col || !strings.Contains(d.Render(), fmt.Sprintf("[line: %d, column: %d]", tc.line, tc.col)) {
+			t.Errorf("%q: %s %d:%d %s", tc.source, d.SourceFile(), d.Line, d.Column, d.Render())
+		}
+	}
+	if r := frontend.Compile("Send('plain');", "", semantic.HintsLevelDisabled); !r.HasFatalDiagnostics() {
+		t.Fatal("Send leaked to ordinary compiler")
+	}
+}

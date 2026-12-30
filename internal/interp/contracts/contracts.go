@@ -61,6 +61,7 @@ type EngineState struct {
 	ExternalFunctionCaller func(funcName string, args []Value, ctx *runtime.ExecutionContext) Value
 	SourceCode             string
 	SourceFile             string
+	LineEnding             string
 	LoadedUnits            []string
 	MaxRecursionDepth      int
 }

@@ -136,6 +136,12 @@ func (i *Interpreter) SetSemanticInfo(info *ast.SemanticInfo) {
 	i.engineState.SemanticInfo = info
 }
 
+// SetLineEnding selects the terminator added by PrintLn. An empty value
+// keeps LF. Literal writes, including embedded newlines, are unchanged.
+func (i *Interpreter) SetLineEnding(ending string) {
+	i.engineState.LineEnding = ending
+}
+
 // SetHostCalls restricts host dispatch to calls bound by the compiler.
 // A nil table retains dynamic lookup for unchecked and interpreter-only uses.
 func (i *Interpreter) SetHostCalls(calls map[*ast.Identifier]*types.FunctionType) {
