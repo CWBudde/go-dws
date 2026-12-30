@@ -178,6 +178,11 @@ func (b *body) methodCall(site ast.Expression, at ast.Node, x *ir.Value, m *meth
 }
 func (b *body) dispatchMethod(at ast.Node, m *method, actual []*ir.Value, dispatch bool) *ir.Value {
 	if !dispatch || !m.virtual {
+		if dispatch && at != b.accessorName && !m.decl.IsConstructor {
+			// Arguments have already been evaluated. Virtual calls perform
+			// this check as part of method resolution.
+			b.checkReceiver(at, actual[0], true)
+		}
 		return b.invoke(at, m.fn, actual)
 	}
 	op := ir.OpVirtualCall
@@ -188,6 +193,18 @@ func (b *body) dispatchMethod(at ast.Node, m *method, actual []*ir.Value, dispat
 		return b.returned(v)
 	}
 	return &ir.Value{Type: ir.Void}
+}
+
+// Direct methods can run on nil until they need Self. Ordinary property
+// reads require a live instance even if the getter ignores Self.
+func (b *body) checkReceiver(at ast.Node, x *ir.Value, allowNil bool) {
+	if b.definition(x.Type).Kind != ir.ClassType {
+		return
+	}
+	if member, ok := at.(*ast.MemberAccessExpression); ok {
+		at = member.Member
+	}
+	b.intrinsicCall(at, "object.check", ir.Void, x, b.emit.Const(ir.Bool, allowNil))
 }
 
 func (b *body) inherited(e *ast.InheritedExpression) *ir.Value {

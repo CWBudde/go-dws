@@ -4212,3 +4212,12 @@ fixed arrays use their captured storage, while map insertion still uses the
 original address. Parentheses no longer hide a writable argument.
 `TestRegisterWritableArguments` and `TestBytecodeVarArguments` exercise these
 paths, including the case where a later argument raises before the call.
+
+### Phase 11 review. Method receivers
+
+Direct instance calls check for destruction after evaluating their arguments.
+Ordinary property reads check at the member, before invoking a getter. Keep
+nonvirtual methods on nil, inherited destruction and indexed accessors that do
+not use Self working. `TestBytecodeDestroyedReceiver` covers the CLI, Go and
+reloaded paths against the evaluator. The lowering, backend and public tests
+passed, as did both bytecode corpus checks, including `ifthenelse_optimize2.pas`.

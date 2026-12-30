@@ -287,6 +287,9 @@ func (b *body) readProperty(site ast.Expression, x *ir.Value, p *property, indic
 		return b.unsupported(site, "property index count")
 	}
 	args := b.indexArguments(p, b.propertyAt(site, p, x), indices)
+	if len(indices) == 0 {
+		b.checkReceiver(site, args[0], false)
+	}
 	return b.invoke(site, b.accessor(p, false), args)
 }
 func (b *body) selfType(t ir.Type) ir.Type {
@@ -320,6 +323,9 @@ func (b *body) accessor(p *property, writer bool) *ir.Function {
 	}
 	*fn = b.module.AddFunction(prefix+b.definition(p.owner).Name+"."+p.name.Value, ret)
 	f := b.body(*fn, b)
+	// The access site owns the receiver check. Indexed reads and writes
+	// can call a nonvirtual accessor without inspecting Self.
+	f.accessorName = p.name
 	f.receiver = f.fn.AddParam("Self", b.propertySelfType(p))
 	f.vars = make(map[string]storage)
 	var args []ast.Expression

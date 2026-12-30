@@ -124,6 +124,10 @@ func (e *emitter) objectCall(fn *ir.Function, args []string, pos token.Position)
 		return ""
 	}
 	switch name {
+	case "object.check":
+		if e.definition(t).Kind == ir.ClassType && signature(fn, ir.Void, t, ir.Bool) {
+			return checked("$checkReceiver", args[0]+", "+args[1]+", "+quoted(e.routine), pos)
+		}
 	case "object.classname":
 		if signature(fn, ir.String, t) {
 			return checked("$objectClassName", fmt.Sprintf("%s, %t, %s", args[0], e.definition(t).Kind == ir.InterfaceType, quoted(e.routine)), pos)

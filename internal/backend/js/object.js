@@ -61,6 +61,10 @@ function $objectState(x, fromInterface, routine, line, column) {
   return state;
 }
 
+function $checkReceiver(x, allowNil, routine, line, column) {
+  if (x != null || !allowNil) $objectState(x, false, routine, line, column);
+}
+
 function $objectClassName(x, fromInterface, routine, line, column) {
   const type = x?.[$classRef] ?? $objectState(x, fromInterface, routine, line, column).type;
   return $classes.get(type).name;

@@ -22,6 +22,13 @@ func (l *Layout) bindObject(f *Function) Builtin {
 
 func objectLibrary() serviceTable {
 	s := make(serviceTable)
+	s.add("object.check", func(r *Runtime, args []any) any {
+		o := as[*Object](args[0])
+		if o != nil || !as[bool](args[1]) {
+			r.liveObject(o, false)
+		}
+		return nil
+	}, Void, Class, Boolean)
 	for _, k := range []Kind{Class, Interface, ClassRefKind} {
 		s.add("object.classname", className(k), String, k)
 		s.add("object.is", classTest(false), Boolean, k, Integer)

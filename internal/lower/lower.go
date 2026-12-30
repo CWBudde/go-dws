@@ -189,14 +189,15 @@ type body struct {
 	*program
 	environment
 	contractState
-	fn       *ir.Function
-	block    *ir.Block
-	emit     *ir.Builder
-	vars     map[string]storage
-	names    map[string][]*ast.FunctionDecl
-	aliases  map[string]ir.Type
-	receiver *ir.Value
-	method   *method
+	fn           *ir.Function
+	block        *ir.Block
+	emit         *ir.Builder
+	vars         map[string]storage
+	names        map[string][]*ast.FunctionDecl
+	aliases      map[string]ir.Type
+	receiver     *ir.Value
+	method       *method
+	accessorName *ast.Identifier
 	lifetime
 	postScope *cleanup
 	result    *ir.Value

@@ -450,7 +450,9 @@ func (b *body) helperExpression(site ast.Expression, p *property, x *ir.Value, a
 		x = b.temporary(x)
 	}
 	if !write {
-		return b.readProperty(site, x, p, nil)
+		// A helper can supply a placeholder Self for a class property.
+		// There is no instance dispatch in that case.
+		return b.invoke(site, b.accessor(p, false), b.indexArguments(p, x, nil))
 	}
 	actual := b.indexArguments(p, x, nil, args[0])
 	value := b.assignedValue(args[0], p.typ)
