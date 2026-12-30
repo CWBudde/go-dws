@@ -132,7 +132,8 @@ func (r *Runtime) StringValue(value any) Text {
 	return ""
 }
 
-func (r *Runtime) printText(v any) string {
+// PrintText renders a compiled value for Print or PrintLn.
+func (r *Runtime) PrintText(v any) string {
 	if _, ok := v.(Null); ok {
 		return "Null"
 	}

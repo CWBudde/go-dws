@@ -31,6 +31,21 @@ func (r *Runtime) dateFormats() *dateFormats {
 	return r.formats
 }
 
+// CalendarSettings is a UTF-8 snapshot of the script's FormatSettings.
+// A backend using a host date library must observe the same assignments
+// as compiled intrinsics such as DecodeDate.
+type CalendarSettings struct {
+	ShortDate, LongDate, ShortTime, LongTime string
+	AM, PM                                   string
+	Zone                                     int64
+}
+
+// Calendar returns the current execution's settings.
+func (r *Runtime) Calendar() CalendarSettings {
+	f := r.dateFormats()
+	return CalendarSettings{ShortDate: f.shortDate.String(), LongDate: f.longDate.String(), ShortTime: f.shortTime.String(), LongTime: f.longTime.String(), AM: f.am.String(), PM: f.pm.String(), Zone: f.zone}
+}
+
 const (
 	dateUnixEpoch = 25569
 	secondsInDay  = 86400

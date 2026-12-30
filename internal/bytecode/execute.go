@@ -27,13 +27,14 @@ type frame struct {
 	slots   []runtime.Value
 	scratch []runtime.Value
 }
+
 type machine struct {
-	ctx    context.Context
-	prog   *Program
-	store  *rt.Runtime
-	err    error
-	frames []rt.Position
+	ctx   context.Context
+	prog  *Program
+	store *rt.Runtime
+	err   error
 	services
+	frames           []rt.Position
 	limit, liveSlots int
 }
 
@@ -172,7 +173,7 @@ func (m *machine) step(f *frame, b *block, routine string) {
 			return
 		}
 		if in.dst != 0 {
-			f.slots[in.dst] = out
+			f.slots[in.dst] = typed(f.fn.slots[in.dst], out)
 		}
 	}
 }
@@ -197,6 +198,16 @@ func (m *machine) execute(f *frame, in *operation) runtime.Value {
 }
 
 func (m *machine) builtin(id uint32, args []runtime.Value) runtime.Value {
+	decl := &m.prog.layout.Functions[id]
+	if decl.Name == "print" || decl.Name == "println" {
+		// Dynamic values may carry typed nil, JSON, or comparison markers
+		// private to the compiled runtime. Preserve them until formatting.
+		for i, t := range decl.Params {
+			if t == uint32(ir.Variant) {
+				args[i] = literal(m.store.PrintText(raw(args[i])))
+			}
+		}
+	}
 	result := m.prog.routines[id].builtin(m, args)
 	if m.failure != nil {
 		result = m.failure

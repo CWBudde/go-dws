@@ -92,7 +92,7 @@ func TestVariant_Kinds(t *testing.T) {
 			t.Errorf("VarType(%v) = %v, want %d", x, got, tc.code)
 		}
 		checkVariantKinds(t, r, x, tc.code)
-		if got := r.printText(x); got != tc.printed {
+		if got := r.PrintText(x); got != tc.printed {
 			t.Errorf("print(%v) = %q, want %q", x, got, tc.printed)
 		}
 		want := tc.printed
@@ -127,14 +127,14 @@ func TestVariant_JSONOrder(t *testing.T) {
 	index := variantCall(t, r, "variant.index", v, v, i)
 	member := variantCall(t, r, "variant.index", v, v, s)
 	object := parse(TextOf(`{"b":12,"1":"hi","0":"zero","t":2,"b":44}`))
-	if got := r.printText(object); got != `{"1":"hi","0":"zero","t":2,"b":44}` {
+	if got := r.PrintText(object); got != `{"1":"hi","0":"zero","t":2,"b":44}` {
 		t.Errorf("duplicate keys or numeric member order changed: %q", got)
 	}
 	if scalar(index(object, int64(0))) != TextOf("hi") || scalar(index(object, int64(1))) != TextOf("zero") || scalar(member(object, TextOf("b"))) != int64(44) {
 		t.Error("object indexing disagrees with serialization")
 	}
 	const source = `[9223372036854775807,-9223372036854775808,1.25,true,"a\"b"]`
-	if got := r.printText(parse(TextOf(source))); got != source {
+	if got := r.PrintText(parse(TextOf(source))); got != source {
 		t.Errorf("JSON scalar values = %q, want %q", got, source)
 	}
 	if parse(TextOf("  \n ")) != nil || r.Failed() {
@@ -162,7 +162,7 @@ func TestVariant_JSONComparison(t *testing.T) {
 		}
 		want := jsonvalue.Stringify(value)
 		a, other := parse(TextOf(doc)), parse(TextOf(doc))
-		if got := r.printText(a); got != want {
+		if got := r.PrintText(a); got != want {
 			t.Errorf("serialization of %s = %s, want %s", doc, got, want)
 		}
 		if eq(a, other) != true || strict(a, other) != true || eq(a, TextOf(want)) != true || eq(TextOf(want), a) != true {
@@ -184,7 +184,7 @@ func TestVariant_JSONMembers(t *testing.T) {
 	member := variantCall(t, r, "variant.index", v, v, s)
 	obj := parse(TextOf(`{"Items":[9007199254740993,null,{"a":"<ok>"},["😀a"]],"length":"custom","__proto__":false}`))
 	array := member(obj, TextOf("Items"))
-	if got := r.printText(array); got != `[9007199254740993,null,{"a":"<ok>"},["\uD83D\uDE00a"]]` {
+	if got := r.PrintText(array); got != `[9007199254740993,null,{"a":"<ok>"},["\uD83D\uDE00a"]]` {
 		t.Errorf("nested array = %q", got)
 	}
 	if scalar(index(array, int64(0))) != int64(9007199254740993) || scalar(index(array, int64(1))) != (Null{}) {
@@ -320,7 +320,7 @@ func TestVariant_ResultBinding(t *testing.T) {
 	if logical(int64(7)) != false || logical(raw) != false {
 		t.Error("wrong logical not")
 	}
-	if variantType(raw) != 20 || r.printText(raw) != "7" {
+	if variantType(raw) != 20 || r.PrintText(raw) != "7" {
 		t.Error("raw result changed its scalar type or text")
 	}
 }

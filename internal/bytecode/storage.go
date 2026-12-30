@@ -16,8 +16,22 @@ type handle struct{ payload any }
 func (h *handle) Type() string   { return "REFERENCE" }
 func (h *handle) String() string { return "<reference>" }
 
+// Keep the declared Variant boundary even when its payload is scalar.
+// A fresh Variant differs from an explicitly boxed script nil.
+func typed(t ir.Type, v runtime.Value) runtime.Value {
+	if t != ir.Variant {
+		return v
+	}
+	if _, empty := v.(*runtime.NilValue); empty {
+		return runtime.BoxVariant(nil)
+	}
+	return runtime.BoxVariant(v)
+}
+
 func wrap(v any) runtime.Value {
 	switch x := v.(type) {
+	case rt.Null:
+		return &runtime.NullValue{}
 	case rt.Text:
 		return &runtime.StringValue{Value: x.String()}
 	case nil, int64, float64, bool:

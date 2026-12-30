@@ -75,7 +75,7 @@ PrintLn(42);
 - [x] 11.8 **Implement calls and storage.** Cover `Result`, implicit and nested calls,
   recursion limits, defaults, overloads, aliased `var` arguments and escaping closures.
   Turn the temporary rejections in 11.1 into exact write-back tests.
-- [ ] 11.9 **Implement compound values.** Distinguish copies of records and static arrays
+- [x] 11.9 **Implement compound values.** Distinguish copies of records and static arrays
   from shared dynamic arrays and maps. Test nested writes, bounds, sets, enums, Variant
   boxing, nil and equality through the shared operations.
 - [ ] 11.10 **Implement object dispatch and ownership.** Cover constructor arguments,

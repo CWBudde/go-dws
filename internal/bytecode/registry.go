@@ -1,6 +1,8 @@
 package bytecode
 
 import (
+	"strings"
+
 	"github.com/cwbudde/go-dws/internal/backend/compiled/rt"
 	"github.com/cwbudde/go-dws/internal/builtins"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
@@ -17,10 +19,6 @@ func bindRegistry(l *rt.Layout, f *rt.Function) builtins.BuiltinFunc {
 	}
 	if op := textIntrinsic(f.Name); op != nil && l.Bind(f) != nil {
 		return op
-	}
-	// Shared builtins already return a scalar of the selected runtime type.
-	if f.Name == "variant.result" && l.Bind(f) != nil {
-		return func(_ builtins.Context, values []runtime.Value) runtime.Value { return values[0] }
 	}
 	name := f.Name
 	if name == "string.copy" {
@@ -94,4 +92,27 @@ func validHostSignature(sig *builtins.FunctionSignature, f *rt.Function) bool {
 		}
 	}
 	return true
+}
+
+// Compiled intrinsics use explicit storage operands and exact overloads.
+// The layout binder checks every operand type, even in an unused routine.
+func bindIntrinsic(l *rt.Layout, f *rt.Function) rt.Builtin {
+	if strings.HasPrefix(f.Name, "exception.") || strings.HasPrefix(f.Name, "object.") && f.Name != "object.assign" {
+		return nil
+	}
+	call := l.Bind(f)
+	if call == nil || f.Name != "strsplit" {
+		return call
+	}
+	// Splitting on an empty separator follows go-dws character boundaries.
+	chars := l.Bind(&rt.Function{Builtin: true, Name: "string.characters", Return: f.Return, Params: f.Params[:1]})
+	if chars == nil {
+		return nil
+	}
+	return func(r *rt.Runtime, args []any) any {
+		if args[1] == rt.Text("") {
+			return chars(r, args[:1])
+		}
+		return call(r, args)
+	}
 }

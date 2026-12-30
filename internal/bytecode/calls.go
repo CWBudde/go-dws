@@ -48,7 +48,7 @@ func (m *machine) callback(id rt.ID, values []any) any {
 	}
 	args := make([]runtime.Value, len(values))
 	for i, v := range values {
-		args[i] = wrap(v)
+		args[i] = typed(ir.Type(m.prog.layout.Functions[id].Params[i]), wrap(v))
 	}
 	return raw(m.run(id, args))
 }

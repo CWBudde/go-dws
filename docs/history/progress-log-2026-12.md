@@ -4072,3 +4072,13 @@ checks exact output for the five 11.1 cases twice. The public version 1 guard
 stays active until the coordinated switch in 11.15. All 15 shared operation
 controls passed without gaps, and 459 executions plus 13 diagnostics matched
 across the corpus.
+
+### 11.9 Distinguish copied and shared storage
+
+Bound the shared compiled operations for records, static and dynamic arrays, maps,
+sets and enums. Preserved Variant boxes, nil, Null and empty values through calls
+and output. The builtin registry now sees the same per-run date and time settings
+as compiled operations. Added checks for nested writes, bounds, equality, signed
+zero and splitting supplementary characters. The bytecode, compiled runtime and
+backend-report tests passed under the race detector. The in-memory corpus matched
+698 of 976 cases, including 13 matching diagnostics.

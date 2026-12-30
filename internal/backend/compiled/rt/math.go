@@ -69,7 +69,13 @@ func mathIntegerCalls(s serviceTable) {
 
 func mathFloatCalls(s serviceTable) {
 	s.add("sqr", mathUnary(func(x float64) float64 { return x * x }), Float, Float)
-	s.add("float.mod", mathBinary(math.Mod), Float, Float, Float)
+	s.add("float.mod", mathBinary(func(x, y float64) float64 {
+		// As in the evaluator, only the remainder operator normalizes -0.
+		if r := math.Mod(x, y); r != 0 {
+			return r
+		}
+		return 0
+	}), Float, Float, Float)
 	s.add("isnan", mathUnary(math.IsNaN), Boolean, Float)
 	s.add("isfinite", mathUnary(func(x float64) bool { return !math.IsNaN(x) && !math.IsInf(x, 0) }), Boolean, Float)
 	s.add("isinfinite", mathUnary(func(x float64) bool { return math.IsInf(x, 0) }), Boolean, Float)

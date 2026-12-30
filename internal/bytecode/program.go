@@ -117,10 +117,7 @@ func (p *Program) declare(m *ir.Module) {
 			fn := &p.routines[i+1]
 			fn.builtin = bindRegistry(&p.layout, decl)
 			if fn.builtin == nil {
-				switch decl.Name {
-				case "variant.assign", "variant.box", "object.assign":
-					fn.intrinsic = p.layout.Bind(decl)
-				}
+				fn.intrinsic = bindIntrinsic(&p.layout, decl)
 			}
 			p.files = p.files || decl.Name == "savetexttofile" || decl.Name == "loadtextfromfile"
 		}

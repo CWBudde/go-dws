@@ -106,7 +106,7 @@ func (l *Layout) bindOutput(f *Function) Builtin {
 	}
 	return func(r *Runtime, args []any) any {
 		for _, a := range args {
-			if _, err := io.WriteString(r.Output, r.printText(a)); err != nil {
+			if _, err := io.WriteString(r.Output, r.PrintText(a)); err != nil {
 				r.Fail(err.Error())
 				return nil
 			}
