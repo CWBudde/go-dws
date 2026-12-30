@@ -32,6 +32,9 @@ jobs:
             bin/backend-report --target ir --category "$suite" --check
           done
 
+      - name: Check in-memory and reloaded bytecode against every DWScript folder
+        run: bin/backend-report --target bytecode --corpus --check
+
       - name: Set up Node.js for generated programs
         uses: actions/setup-node@v7
         with:

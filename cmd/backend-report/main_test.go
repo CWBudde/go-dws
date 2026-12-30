@@ -118,3 +118,47 @@ func TestLLVMArchiveBuildFailure(t *testing.T) {
 		t.Fatalf("runner left %v, %v", files, err)
 	}
 }
+
+func TestBytecodeReport(t *testing.T) {
+	t.Chdir(t.TempDir())
+	dir := filepath.Join("testdata", "fixtures", "Sample")
+	floors := filepath.Join("testdata", "backend", "bytecode")
+	for _, path := range []string{dir, floors} {
+		if err := os.MkdirAll(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(name, value string) {
+		t.Helper()
+		if err := os.WriteFile(name, []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(dir, "main.pas"), "PrintLn(42);")
+	write(filepath.Join(dir, "main.txt"), "42\n")
+	write(filepath.Join(dir, "main.jstxt"), "wrong\n")
+	invoke := func(target, flag string, want int) string {
+		t.Helper()
+		var out, diagnostics bytes.Buffer
+		code := run(t.Context(), []string{"--category", "Sample", "--target", target, flag}, &out, &diagnostics)
+		if code != want {
+			t.Fatalf("%s %s exited %d: %s\n%s", target, flag, code, &out, &diagnostics)
+		}
+		return out.String() + diagnostics.String()
+	}
+	floor := invoke("bytecode", "--print-floor", 0)
+	if got := invoke("bytecode-reload", "--print-floor", 0); got != floor {
+		t.Fatalf("reload floor:\n%s\nwant:\n%s", got, floor)
+	}
+	write(filepath.Join(floors, "Sample.json"), floor)
+	if got := invoke("bytecode", "--check", 0); !strings.Contains(got, "bytecode/Sample") || !strings.Contains(got, "bytecode-reload/Sample") || strings.Count(got, "Passing executions 1") != 2 {
+		t.Fatal(got)
+	}
+	write(filepath.Join(dir, "limit.pas"), "var ext:Integer external;")
+	if got := invoke("bytecode", "--check", 1); strings.Count(got, "90%") != 2 {
+		t.Fatal(got)
+	}
+	if got := invoke("bytecode-reload", "--list-fails", 0); !strings.Contains(got, "limit.pas [lower]") {
+		t.Fatal(got)
+	}
+}

@@ -134,6 +134,34 @@ Run `go test ./internal/bytecode -run '^$' -fuzz '^FuzzLoad$' -fuzztime=2m -para
 to exercise arbitrary files and mutations inside valid modules. The fuzz target
 checks byte-for-byte re-encoding and disassembly without executing fuzz inputs.
 
+## Corpus checks
+
+Run `go run ./cmd/backend-report --target bytecode --corpus --check` from the
+repository root. The command checks all 16 folders twice, first in memory,
+then after serializing and loading each program. Add `--list-fails` for the
+individual differences. To inspect just the second pass, use
+`--target bytecode-reload`. Each pass runs in fresh directories against the
+DWScript expectations and must independently reach 90% in every folder.
+Unsupported sources count as failures. Timeouts and invalid artifacts
+invalidate the run.
+
+Both paths matched **973 of 976** scored drivers in Phase 11. The
+[shared floors](../../testdata/backend/bytecode/) protect all 978 driver names,
+including 960 executions, 13 matching frontend diagnostics, three unmatched
+scripts and two drivers without expectations. Each execution must remain an
+execution and each diagnostic must continue to match. An unmatched script
+can improve but must remain scored.
+
+- `SimpleScripts` matched 440 of 443. `external.pas` declares an external
+  routine that checked lowering rejects. `for_in_str.pas` and `for_in_str2.pas`
+  expect UTF-16 code units during iteration where go-dws uses
+  [Unicode code points](string-encoding.md).
+- `BuildScripts` matched 36 executions and 13 diagnostics. `ImplUsesA.dws`
+  and `InitFactoryMain.dws` have no corresponding `.txt` expectation and
+  remain unscored under the shared fixture policy.
+- All 14 other folders matched every scored driver. These results cover the
+  backend corpus only. The interpreter compatibility report is separate.
+
 ## Version 1 inventory
 
 `internal/bytecode` is about 12,900 non-test lines across 21 files (plus about 17,000 lines of tests):

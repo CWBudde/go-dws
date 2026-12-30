@@ -26,7 +26,7 @@ import (
 // Targets that need no per-invocation preparation also run the shared
 // operation controls without the llvm integration tag.
 func targets() []backend.Target {
-	return []backend.Target{irexec.Target(), bytecode.Target(), jsexec.Target(), jsexec.DWScriptTarget(), wasmexec.Target()}
+	return []backend.Target{irexec.Target(), bytecode.Target(), bytecode.ReloadTarget(), jsexec.Target(), jsexec.DWScriptTarget(), wasmexec.Target()}
 }
 
 // Same order and folder set as UJSCodeGenTests.SetUp. Other backends
@@ -43,10 +43,10 @@ func main() { os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stder
 func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 	flags := flag.NewFlagSet("backend-report", flag.ContinueOnError)
 	flags.SetOutput(diagnostics)
-	name := flags.String("target", "ir", "backend profile (ir, bytecode, js for UJSCodeGen, js-dwscript for production JavaScript, wasm or llvm)")
+	name := flags.String("target", "ir", "backend profile (ir, bytecode, bytecode-reload, js for UJSCodeGen, js-dwscript for production JavaScript, wasm or llvm)")
 	suite := flags.String("category", "SimpleScripts", "execution suite directory name")
 	corpus := flags.Bool("corpus", false, "score all upstream code generation folders in order")
-	check := flags.Bool("check", false, "protect named matches and population per folder, cap js mismatches and require at least 90% for js-dwscript, wasm and llvm")
+	check := flags.Bool("check", false, "protect named matches and population per folder, cap js mismatches and require at least 90% for bytecode (including reload), js-dwscript, wasm and llvm")
 	snapshot := flags.Bool("print-floor", false, "print candidate floor JSON instead of the report")
 	list := flags.Bool("list-fails", false, "include the stage and reason for each failure")
 	timeout := flags.Duration("timeout", 20*time.Second, "per-fixture backend compilation and execution deadline")
@@ -61,7 +61,7 @@ func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 		flags.Usage()
 		return 2
 	}
-	return withTarget(ctx, *name, diagnostics, func(target backend.Target) int {
+	score := func(target backend.Target) int {
 		status := 0
 		for _, category := range suites {
 			report, err := fixture.RunCategory(ctx, "testdata/fixtures", category, target, *timeout)
@@ -74,7 +74,12 @@ func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 			}
 		}
 		return status
-	})
+	}
+	status := withTarget(ctx, *name, diagnostics, score)
+	if *check && *name == "bytecode" && status != 2 {
+		status = max(status, score(bytecode.ReloadTarget()))
+	}
+	return status
 }
 
 // Share the runtime archive across all categories in one invocation.
@@ -139,13 +144,13 @@ func writeReport(out, diagnostics io.Writer, r fixture.Report, list, snapshot, c
 	if !check {
 		return 0
 	}
-	path := filepath.Join("testdata", "backend", r.Target, r.Category+".json")
+	path := filepath.Join("testdata", "backend", r.FloorTarget(), r.Category+".json")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return fail(diagnostics, 2, err)
 	}
 	if err := r.CheckFloor(bytes.NewReader(data)); err != nil {
-		return fail(diagnostics, 1, fmt.Errorf("%s: %w", path, err))
+		return fail(diagnostics, 1, fmt.Errorf("%s (%s): %w", path, r.Target, err))
 	}
 	return 0
 }

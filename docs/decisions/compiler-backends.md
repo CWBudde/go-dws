@@ -11,9 +11,9 @@ generates native executables for Linux on amd64.
 
 ## Context
 
-go-dws compiles a checked DWScript subset to JavaScript, WebAssembly and native code through
-LLVM. The AST evaluator remains the production engine. The
-[bytecode VM](bytecode-vm.md) is experimental and unmaintained.
+go-dws compiles a checked DWScript subset to JavaScript, WebAssembly, native code
+through LLVM and [experimental bytecode](bytecode-vm.md). The AST evaluator
+remains the production engine.
 
 Every target has to make the same language decisions: overload selection, implicit calls of
 parameterless routines, property reads and writes, helper receivers, default parameters,
@@ -32,15 +32,13 @@ Source → frontend (lexer, parser, semantic analyzer) → frontend.Result
                           ├→ structuring (out of SSA, control-flow recovery)
                           │     ├→ JavaScript emitter
                           │     └→ WebAssembly emitter
+                          ├→ register bytecode → VM or DWC 2.0
                           └→ LLVM emitter
 ```
 
-Why not one AST walker per backend: three walkers would each implement the language decisions
-listed above, and would drift apart, as the bytecode VM did when it became a fork of the
-evaluator with its own values and builtins.
-With a shared IR they are lowered once, verified once and covered by one set of golden tests.
-The cost is that the IR package and the lowering (PLAN 1.2 and 1.3) must exist before the
-first JavaScript output runs. After that, the three backends are developed in parallel.
+The first bytecode VM duplicated the evaluator's language decisions, values
+and builtins. The implementations drifted apart. Shared lowering now lets the
+backends use one set of verified semantics and regression tests.
 
 The [archived Stage 11 design](../archive/CodeGenTODO.md) (its "MIR") is design input for the
 IR. Its task list and numbering are not used.
@@ -638,10 +636,12 @@ Run these commands from the repository root.
 ```sh
 go run ./cmd/backend-report --target ir --category SimpleScripts --check
 go run ./cmd/backend-report --target ir --category FunctionsMath --list-fails
+go run ./cmd/backend-report --target bytecode --corpus --check
+go run ./cmd/backend-report --target bytecode-reload --corpus --list-fails
 go test -count=1 -v -run '^TestBackendOperations$' ./cmd/backend-report
 ```
 
-The IR, Wasm and LLVM runners use the frontend options and output normalization from
+The IR, bytecode, Wasm and LLVM runners use the frontend options and output normalization from
 `fixture-report`. JavaScript has [two profiles](#javascript-fixture-scores).
 The runner accepts execution suites and reports matching compiler
 diagnostics separately from passing executions. Both contribute to the
@@ -675,8 +675,11 @@ original group. A new success cannot hide a lost pass.
 
 ## Relation to the bytecode VM and `pkg/wasm`
 
-- The bytecode VM is not a backend base. The IR does not depend on `internal/bytecode`, and
-  the VM keeps the status set out in [`bytecode-vm.md`](bytecode-vm.md).
+- The [bytecode VM](bytecode-vm.md) and LLVM share storage and dispatch in
+  `internal/backend/compiled`. The IR remains independent of each emitter.
+- Checking `--target bytecode` also runs `bytecode-reload`. Both must meet the
+  [same named floors](../../testdata/backend/bytecode/) and the raw 90% threshold
+  in every folder. Use `--target bytecode-reload` to inspect just the reloaded path.
 - `dwscript compile` defaults to `--target bytecode` and writes `.dwc` files.
 - [`pkg/wasm`](../wasm/BUILD.md) compiles the interpreter itself to WebAssembly for the
   browser. The WebAssembly backend compiles DWScript programs to modules and shares no code

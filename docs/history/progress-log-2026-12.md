@@ -4131,3 +4131,14 @@ have counted as unsupported.
 Verified the changes with race and 386 tests. Two bounded `FuzzLoad` runs passed,
 including 1,395,156 coverage-guided executions over 150 seconds. The harness
 performs round trips and disassembly only. See the [limits and reproducer](../decisions/bytecode-vm.md#validation-and-resource-limits).
+
+### 11.14 Check the same 16 folders in memory and after reload
+
+The bytecode CI check now runs both paths against one reviewed baseline.
+Compared every filename and outcome from both runs and verified the complete
+driver set on disk. Each path matched 960 executions and 13 diagnostics out of
+976 scored scripts. Every folder exceeded 90%, with the same three differences
+and two unscored drivers [documented here](../decisions/bytecode-vm.md#corpus-checks).
+Tests protect the exact threshold, distinguish diagnostic and execution losses,
+and detect a removed failing driver even if the total population stays constant.
+Race tests and `go run ./cmd/backend-report --target bytecode --corpus --check` passed.

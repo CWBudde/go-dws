@@ -96,7 +96,7 @@ PrintLn(42);
   Check lengths, opcodes, indices, jump targets, frame sizes, handler ranges and
   builtin signatures. Fuzz decoding and verification with bounded inputs. Reject
   malformed files before any instruction runs, without panics or partial writes.
-- [ ] 11.14 **Enforce corpus coverage.** Check both in-memory and reloaded modules.
+- [x] 11.14 **Enforce corpus coverage.** Check both in-memory and reloaded modules.
   Require at least 90% in each of the 16 backend folders against DWScript expectations.
   Protect the population, executions and matching diagnostics by name in CI. Count
   unsupported constructs as failures. A timeout or invalid module invalidates the run.

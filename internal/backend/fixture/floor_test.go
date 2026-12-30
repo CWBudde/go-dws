@@ -65,8 +65,8 @@ func TestJavaScriptCodegenFloorRejectsNewFailures(t *testing.T) {
 }
 
 func TestLanguageFloorRate(t *testing.T) {
-	for _, target := range []string{"js-dwscript", "wasm", "llvm"} {
-		floor := fmt.Sprintf(`{"target":"%s","category":"Sample","scored":1,"passed":["a.pas"],"diagnostics":[]}`, target)
+	for _, target := range []string{"js-dwscript", "wasm", "llvm", "bytecode", "bytecode-reload"} {
+		floor := fmt.Sprintf(`{"target":"%s","category":"Sample","scored":1,"passed":["a.pas"],"diagnostics":[]}`, strings.TrimSuffix(target, "-reload"))
 		for _, tc := range []struct {
 			name            string
 			matches, failed int
@@ -91,5 +91,40 @@ func TestLanguageFloorRate(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestBytecodePopulation(t *testing.T) {
+	before := Report{Target: "bytecode", Category: "Sample", Passed: []string{"a.pas"}, Diagnostics: []string{"b.pas"}, Failed: []Failure{{Name: "c.pas"}}}
+	for i := range 7 {
+		before.Passed = append(before.Passed, fmt.Sprintf("d%d.pas", i))
+	}
+	var floor bytes.Buffer
+	if err := before.WriteFloor(&floor); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"bytecode", "bytecode-reload"} {
+		t.Run(target, func(t *testing.T) {
+			r := before
+			r.Target = target
+			check := func(lost string) {
+				t.Helper()
+				err := r.CheckFloor(bytes.NewReader(floor.Bytes()))
+				if lost == "" && err != nil || lost != "" && (err == nil || !strings.Contains(err.Error(), lost)) {
+					t.Fatalf("expected %q, got %v", lost, err)
+				}
+			}
+			check("")
+			// All three classifications are protected even with a constant score.
+			r.Failed = []Failure{{Name: "new.pas"}}
+			check("c.pas")
+			r.Failed = nil
+			r.Diagnostics = []string{"b.pas", "c.pas"}
+			check("")
+			r.Diagnostics = []string{"a.pas", "c.pas"}
+			r.Passed = append([]string{"b.pas"}, before.Passed[1:]...)
+			check("a.pas")
+			check("b.pas")
+		})
 	}
 }

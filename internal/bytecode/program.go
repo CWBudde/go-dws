@@ -67,12 +67,38 @@ type operation struct {
 
 // Target runs verified bytecode in memory with fresh state on each invocation.
 func Target() backend.Target {
-	return backend.Target{Name: "bytecode", HostFiles: true, Compile: func(ctx context.Context, m *ir.Module, _ string) (backend.Program, error) {
+	return target("bytecode", false)
+}
+
+// ReloadTarget serializes each compiled program and executes only the
+// independently linked artifact. It uses the same host policy as Target.
+func ReloadTarget() backend.Target {
+	return target("bytecode-reload", true)
+}
+
+func target(name string, reload bool) backend.Target {
+	return backend.Target{Name: name, HostFiles: true, Compile: func(ctx context.Context, m *ir.Module, _ string) (backend.Program, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		p, err := Compile(m)
 		if err != nil {
+			return nil, err
+		}
+		if reload {
+			data, err := p.MarshalBinary()
+			if err != nil {
+				return nil, err
+			}
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			p, err = Load(data)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		return p, nil
