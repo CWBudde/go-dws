@@ -4461,3 +4461,15 @@ enum sharing a set name receives only one level of indentation.
   missing pairs, case duplicates and empty files. The first difference
   includes the stage, line, character column and a short excerpt.
 - Verified with `go test -count=1 ./internal/testutil/filtertest`.
+
+### 12.2 Template blocks and locations
+
+- Added a scanner for text, statements, expressions and browser code.
+  It uses raw DWScript tokens to ignore closing delimiters inside strings
+  and comments. An open block can run to the end of the source.
+- Kept a sparse mapping from generated regions to the original filename,
+  line, rune column and byte offset. Checked actual compiler errors after
+  XML, adjacent tags, Unicode, a BOM and CRLF, and the upstream editor
+  mode and pattern examples.
+- `go test -count=1 -cover ./internal/filter ./internal/testutil/filtertest`
+  passed. The scanner and source builder reached 96.1% statement coverage.

@@ -45,7 +45,7 @@ Keep those checks and measure the `.dws` drivers separately.
   with its expectation and reproduce each upstream runner's decoding and line endings.
   Fail on missing files, duplicate names or an empty suite. Distinguish an empty
   `.txt` from a missing one. Report the first failing stage and a focused diff.
-- [ ] 12.2 **Scan templates with original positions.** Separate text, `<?pas … ?>`
+- [x] 12.2 **Scan templates with original positions.** Separate text, `<?pas … ?>`
   statements, `<?pas= … ?>` expressions and `<%pas2js … %>` blocks. Map diagnostics
   back to file, line and column. Cover adjacent blocks, quotes, comments, BOM, Unicode,
   CRLF, XML headers and the upstream pattern, editor mode and unclosed-block tests.
