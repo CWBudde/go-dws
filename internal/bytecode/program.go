@@ -44,6 +44,7 @@ type block struct {
 	edges                  []edge
 	raiseLine, raiseColumn int
 	result, region         uint32
+	firstPhi, phiCount     uint32
 	kind                   ir.TermKind
 }
 
@@ -173,6 +174,10 @@ func (p *Program) emit(f *routine, src *ir.Function, tables *compiled.Tables) er
 	for i, b := range src.Blocks {
 		dst := &f.blocks[i]
 		dst.region = regions[b.Region]
+		if len(b.Phis) > 0 {
+			dst.firstPhi = slots[b.Phis[0].Result]
+			dst.phiCount = uint32(len(b.Phis))
+		}
 		dst.kind, dst.result = b.Term.Kind, slots[b.Term.Value]
 		dst.raiseLine, dst.raiseColumn = b.Term.RaisePos.Line, b.Term.RaisePos.Column
 		for _, target := range b.Term.Targets {

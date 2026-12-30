@@ -88,7 +88,7 @@ PrintLn(42);
 
 ### Artifacts, integration and evidence
 
-- [ ] 11.12 **Round-trip versioned artifacts.** Specify the instruction and metadata
+- [x] 11.12 **Round-trip versioned artifacts.** Specify the instruction and metadata
   layout, stable ordering and version checks. Verify equivalent disassembly and results
   after reload in another process without source files. Keep version 1 compatibility
   tests separate from new-format tests.

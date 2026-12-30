@@ -64,6 +64,54 @@ programs. Validation does not isolate a program from host services.
   90% in each folder, with passing executions and diagnostics protected
   separately by name. Publish fair benchmarks only after these checks.
 
+## DWC 2.0 format
+
+The [writer](../../internal/bytecode/artifact.go) and [reader](../../internal/bytecode/load.go)
+use little-endian integers with no padding. A word is an unsigned 32-bit integer.
+A vector starts with a word containing its length. A string is a byte vector.
+Positions are pairs of words giving one-based line and column, or two zeros for
+a synthetic site. Signed 64-bit values use two's complement. The discriminants
+for types, operations, regions and terminators are the byte values in the
+[SSA model](../../internal/ir/model.go). Changing an existing wire value or
+layout requires a format version change.
+
+1. The eight header bytes are `44 57 43 00 02 00 00 00` (magic, major, minor,
+   patch, reserved). Check the full header before decoding a table. Reject
+   incompatible versions, unknown flags, truncation and trailing bytes.
+2. Write the routine count, the user type vector, the vector of global type
+   IDs, then each routine. Use declaration order throughout. The primitive
+   types occupy IDs 1–7. User types start at 8. Routine, region and register
+   IDs start at 1. Zero means absent. Globals, blocks, fields and dispatch
+   slots start at 0. Routine 1 is the parameterless entry procedure.
+3. A type has a kind byte, name, element, key, parent, return and destructor
+   IDs, then signed 64-bit lower bound and length. Five vectors follow in
+   order, holding parameter type IDs, fields (name and type), enum members
+   (name and signed 64-bit ordinal), interfaces (type and indirect byte),
+   and methods (signature ID, slot and target ID). A length of −1 denotes a
+   dynamic array. Each class stores only its own declarations.
+4. A routine starts with a flags byte (1 builtin, 2 abstract, 4 record method),
+   source name, unit name, return ID, parameter count and register type vector.
+   The parameters occupy the first registers. Next come the block and region
+   counts, all regions (kind byte, handler block, parent region), all block
+   headers (region, first phi register, phi count), then all block bodies.
+5. A block body holds an instruction vector, terminator byte, result or test
+   register, explicit raise position and edge vector. An edge contains its
+   target block and the input register vector for that block's consecutive
+   phi registers. Transfer them simultaneously. Branch edges are ordered
+   true then false.
+6. Each instruction contains an opcode byte, destination register, position,
+   callee ID, index and operand register vector. The index selects a global,
+   field or dispatch slot. Unused fields are zero. Constants append a tag byte
+   and payload. Tag 0 is nil, 1 a Boolean byte (0 or 1), 2 a signed 64-bit
+   integer, 3 the exact IEEE 754 binary64 bits and 4 a string.
+
+Loading temporarily reconstructs the typed graph for verification. The loader
+resolves every builtin against its full signature and links the same execution
+tables as source compilation. Only immutable instructions and metadata survive.
+The file contains no source text, host pointers or mutable execution state.
+See `TestArtifactVersionTwoLayout` for the minimal encoding and
+`TestArtifactOtherProcess` for a source-free reload with an imported routine.
+
 ## Version 1 inventory
 
 `internal/bytecode` is about 12,900 non-test lines across 21 files (plus about 17,000 lines of tests):

@@ -4107,3 +4107,13 @@ The affected packages passed their race tests. The in-memory backend matched
 `SimpleScripts/external.pas` needs external symbol lowering. `for_in_str.pas`
 and `for_in_str2.pas` expect UTF-16 code units where go-dws iterates Unicode
 code points. All three are still counted as failures.
+
+### 11.12 Serialize and relink DWC 2.0
+
+Specified the little-endian [wire layout](../decisions/bytecode-vm.md#dwc-20-format)
+and implemented deterministic encoding, loading and disassembly. A fresh process
+loads the artifact after source cleanup and reproduces the listing, partial
+output, unit finalization and named fault with its caller. The tests also check
+NUL and supplementary text, exact float bits, back edges, escaping closures,
+dispatch and typed handlers. An independent version 1 test checks the rebuild
+instruction. Race tests passed for the VM, IR and reporting command.
