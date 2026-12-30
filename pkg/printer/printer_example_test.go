@@ -8,6 +8,17 @@ import (
 	"github.com/cwbudde/go-dws/pkg/token"
 )
 
+func ExampleFormatSource() {
+	output, err := printer.FormatSource("BeGiN PrintLn(1) END;", printer.UpstreamOptions())
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Printf("%q\n", output)
+	// Output:
+	// "begin\n\tPrintLn(1)\nend;\n"
+}
+
 // Example demonstrates basic printer usage with DWScript format.
 func Example() {
 	// Create a simple AST: var x: Integer := 42

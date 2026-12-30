@@ -172,7 +172,17 @@ func TestFmtWriteNotIn(t *testing.T) {
 }
 
 func TestFmtWriteReplacesFile(t *testing.T) {
-	const input, want = "var i:=1;", "var i := 1;"
+	for _, tt := range []struct{ style, want string }{
+		{"detailed", "var i := 1;"},
+		{"upstream", "var i := 1;\n"},
+	} {
+		t.Run(tt.style, func(t *testing.T) { checkFmtReplacement(t, tt.style, tt.want) })
+	}
+}
+
+func checkFmtReplacement(t *testing.T, style, want string) {
+	t.Helper()
+	const input = "var i:=1;"
 
 	t.Run("keeps mode and symbolic link", func(t *testing.T) {
 		dir := t.TempDir()
@@ -188,7 +198,7 @@ func TestFmtWriteReplacesFile(t *testing.T) {
 		if err := os.Symlink(path, link); err != nil {
 			t.Skipf("symbolic links unavailable: %v", err)
 		}
-		runFmtCLI(t, "", 0, "-w", link)
+		runFmtCLI(t, "", 0, "--style", style, "-w", link)
 		checkFmtFile(t, path, want)
 		if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
 			t.Errorf("link was replaced: %v, %v", info, err)
@@ -217,7 +227,7 @@ func TestFmtWriteReplacesFile(t *testing.T) {
 			f.Close()
 			t.Skip("file permissions are not enforced for this user")
 		}
-		runFmtCLI(t, "", 1, "-w", path)
+		runFmtCLI(t, "", 1, "--style", style, "-w", path)
 		checkFmtFile(t, path, input)
 		checkDirEntries(t, dir, "readonly.dws")
 	})
@@ -263,6 +273,7 @@ func TestFmtRecursiveRoundTrip(t *testing.T) {
 		{"detailed", prefix + " " + suffix},
 		{"compact", prefix + suffix},
 		{"multiline", prefix + " " + suffix},
+		{"upstream", prefix + " " + suffix},
 	} {
 		t.Run(tc.style, func(t *testing.T) {
 			dir := t.TempDir()
@@ -272,7 +283,10 @@ func TestFmtRecursiveRoundTrip(t *testing.T) {
 			}
 			const invalid = "var i := ;"
 			const macro = "PrintLn({$I %LINE%});"
-			const stable = "PrintLn(2);"
+			stable := "PrintLn(2);"
+			if tc.style == "upstream" {
+				stable += "\n"
+			}
 			bad := fmtInput(t, dir, "bad.dws", invalid)
 			second := fmtInput(t, nested, "bad2.dws", macro)
 			changed := fmtInput(t, nested, "changed.dws", input)

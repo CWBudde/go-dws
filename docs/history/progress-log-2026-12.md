@@ -4386,3 +4386,14 @@ enum sharing a set name receives only one level of indentation.
   Kept distinct comparison, shift, unary and binary operator tokens.
 - Added exact two-pass checks for selectors, indexes, ranges, exponents, long
   literals, explicit rows and comments before continued expressions.
+
+### 13.9. Command-line profile
+
+- Enabled `dwscript fmt --style upstream`. The library's checked path applies
+  to previews, lists, diffs and writes. The default profile remains `detailed`.
+- Required all five AutoFormat pairs to match in CLI preview and on temporary
+  write copies. Checked byte-identical preview and file contents, stable second
+  writes, directory traversal, stdin, flags, diagnostics and exit codes.
+- Exercised the existing atomic replacement path with both profiles, including
+  file modes, symlinks and read-only files where enforced. Documented the
+  formatter and ran the README example with a freshly built CLI.

@@ -93,41 +93,30 @@ func TestAutoFormatPairs(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			source, want := autoFormatPair(t, dir, name)
 			path := fmtInput(t, t.TempDir(), name+".pas", source)
-			preview := autoFormatPreview(t, path, source, want, name == "unit" || name == "functions")
-			autoFormatWrite(t, path, source, want, preview, name != "function_params")
+			preview := autoFormatPreview(t, path, source, want)
+			autoFormatWrite(t, path, source, want, preview)
 		})
 	}
 }
 
-func autoFormatPreview(t *testing.T, path, source, want string, previewRefusal bool) string {
+func autoFormatPreview(t *testing.T, path, source, want string) string {
 	t.Helper()
-	// Until the upstream profile reaches the CLI, measure the detailed
-	// baseline. Two previews already run the token check for comments.
-	preview, msg, code := invokeFmtTestCommand(t, "fmt", "", path)
+	preview, msg, code := invokeFmtTestCommand(t, "fmt", "", "--style", "upstream", path)
 	checkFmtFile(t, path, source)
-	if previewRefusal && code == 1 && strings.Contains(msg, "token count") {
-		t.Logf("preview error: %s", msg)
-	} else if previewRefusal || code != 0 || msg != "" {
+	if code != 0 || msg != "" {
 		t.Errorf("preview error (exit %d): %s", code, msg)
 	} else if diff := autoFormatDiff(want, preview); diff != "" {
-		t.Logf("preview layout: %s", diff)
+		t.Errorf("preview layout: %s", diff)
 	}
 	return preview
 }
 
-func autoFormatWrite(t *testing.T, path, source, want, preview string, writeRefusal bool) {
+func autoFormatWrite(t *testing.T, path, source, want, preview string) {
 	t.Helper()
-	out, msg, code := invokeFmtTestCommand(t, "fmt", "", "-w", path)
+	out, msg, code := invokeFmtTestCommand(t, "fmt", "", "--style", "upstream", "-w", path)
 	if code != 0 {
 		checkFmtFile(t, path, source)
-		if writeRefusal && code == 1 && strings.Contains(msg, "token count") {
-			t.Logf("write refused: %s", msg)
-			return
-		}
 		t.Fatalf("write refused (exit %d): %s", code, msg)
-	}
-	if writeRefusal {
-		t.Errorf("write no longer refused")
 	}
 	if out != "" || msg != "" {
 		t.Errorf("unexpected write output: %q, %q", out, msg)
@@ -137,10 +126,12 @@ func autoFormatWrite(t *testing.T, path, source, want, preview string, writeRefu
 		t.Fatal(err)
 	}
 	if diff := autoFormatDiff(want, string(written)); diff != "" {
-		t.Logf("write layout: %s", diff)
+		t.Errorf("write layout: %s", diff)
 	}
 	checkFmtFile(t, path, preview)
-	runFmtCLI(t, "", 0, "-w", path)
+	if out, msg := runFmtCLI(t, "", 0, "--style", "upstream", "-w", path); out != "" || msg != "" {
+		t.Errorf("second write output: %q, %q", out, msg)
+	}
 	checkFmtFile(t, path, string(written))
 }
 

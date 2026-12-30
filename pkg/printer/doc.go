@@ -23,6 +23,12 @@
 //
 // # Custom Formatting
 //
+// Use [FormatSource] with [UpstreamOptions] to format a full source file
+// using the DWScript AutoFormat layout. It retains the original punctuation,
+// literal spelling, comments and directives, checks the tokens and reparses
+// the result. [PreviewSource] performs the same checks for [StyleUpstream].
+// Printing an AST alone cannot recover syntax that was omitted from the tree.
+//
 // For more control, create a Printer with custom options:
 //
 //	p := printer.New(printer.Options{

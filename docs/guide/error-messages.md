@@ -881,11 +881,12 @@ column 12. The script produces no output. The formatter rejects the same input.
 `Engine.Parse` can return a partial tree along with the error.
 
 To include a zero in a string, use the DWScript escape `'a'#0'b'`.
-In a string expression, the formatter writes this as `"a"#0"b"`. The source contains the characters
+In a string expression, the default formatter writes this as `"a"#0"b"`. The source contains the characters
 `#0`, and the running program receives a single zero byte between the letters.
 Likewise, the formatter uses `#13` for carriage return and `#10` for line
 feed. It doubles embedded double quotes, so `'say "hi"'` becomes
-`"say ""hi"""`. All three formatting styles preserve the decoded value.
+`"say ""hi"""`. All four formatting styles preserve the decoded value.
+The `upstream` profile also keeps the original quotes and character codes.
 Quoted declaration values, including export names, can retain single
 quotes. They also use character codes for embedded zero bytes.
 
@@ -897,10 +898,13 @@ newline after a line comment. It preserves nested directives and inactive
 branches as written. Include directives such as `{$I 'part.inc'}` stay in the
 driver. Formatting does not load or validate the contents of included files.
 
-The formatter checks the printed tokens before putting comments and directives
-back. It then checks the entire token sequence, including inactive code, and
-reparses the result. These checks also apply to previews of files with comments
-or directives. If a check fails, edit the file manually.
+The `upstream` profile lays out the original tokens using the parsed syntax.
+It checks the entire token sequence, including inactive code, and reparses
+the result for every mode, including `-l` and `-d`. If a check fails, edit
+the file manually. The other [profiles](../decisions/formatter-style-guide.md)
+print the AST and restore comments and directives after checking that they
+can be placed between the same tokens. They check all writes and previews
+of files with comments or directives.
 
 Compact mode keeps spaces where removing one could join two tokens.
 For example, `dwscript fmt --style compact` prints
@@ -919,8 +923,10 @@ When using `pkg/printer` directly, pass the entire `*ast.Program` to
 `printer.Print` to get complete declaration terminators. Printing a single
 declaration produces a fragment. A bodyless exported procedure now follows
 this convention too. The surrounding statement list supplies its semicolon.
+For checked formatting with the original spelling, use
+`printer.FormatSource(source, printer.UpstreamOptions())`.
 
-All three styles keep `1 not in [0,2]` as an infix comparison. Moving `not`
+All four styles keep `1 not in [0,2]` as an infix comparison. Moving `not`
 before `1` would negate the integer and change the result from `True` to
 `False`. A comment between `not` and `in` stays in place. Explicit parentheses
 survive formatting, and the printer adds them when needed for a constructed

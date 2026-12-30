@@ -172,13 +172,27 @@ unsupported constructs during compilation.
 ### Formatting source files
 
 Preview changes with `dwscript fmt -d script.dws`. Use `dwscript fmt -w script.dws`
-to apply supported changes. The formatter keeps comments, conditional branches
-and include directives in place. It does not open included files. Use
-`--style compact` to remove optional spacing or `--style multiline` for
-line breaks between statements. The default style is `detailed`.
-Plain previews can still contain unsupported rewrites. Write mode
-[checks the tokens and reparses the result](docs/guide/error-messages.md#formatter-refusals)
-before replacing the file. Keep the original file when reviewing preview output.
+to apply supported changes. The default `detailed` style uses two spaces.
+Choose `--style compact` for minimal spacing, `--style multiline` for statement
+breaks or `--style upstream` for the layout in DWScript's AutoFormat examples.
+
+The upstream profile uses tabs and preserves literal spelling and optional
+punctuation. To use spaces, pass `--indent=N` (1–16). An explicit `--tabs` or
+`--tabs=false` takes precedence in either order. For example, running
+`printf '%s' 'BeGiN PrintLn(1) END;' | dwscript fmt --style upstream --indent 2`
+prints the following block.
+
+```pascal
+begin
+  PrintLn(1)
+end;
+```
+
+The formatter keeps comments, conditional branches and includes in place
+without opening included files. All writes and all upstream previews, lists
+and diffs [check the tokens and reparse the result](docs/guide/error-messages.md#formatter-refusals).
+Plain previews in other styles can contain rewrites that write mode refuses.
+See the [formatter profiles](docs/decisions/formatter-style-guide.md) for details.
 
 | Command | When formatting differs | When unchanged |
 | --- | --- | --- |
@@ -186,6 +200,7 @@ before replacing the file. Keep the original file when reviewing preview output.
 | `dwscript fmt -l` | Prints the filename and exits 0 | Silent, exits 0 |
 
 Without paths, both modes read standard input and use `<stdin>` as the filename.
+With standard input, `-w` sends the result to standard output.
 Errors go to stderr and cause a nonzero exit. With `-r`, the formatter continues
 through the other `.dws` files, so a failed run can still update supported files.
 

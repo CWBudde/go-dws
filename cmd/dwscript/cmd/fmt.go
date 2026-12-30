@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/cwbudde/go-dws/pkg/ident"
 	"github.com/cwbudde/go-dws/pkg/printer"
 	"github.com/spf13/cobra"
 )
@@ -15,9 +16,9 @@ import (
 var (
 	// Format command flags
 	fmtWrite     bool   // -w: write result to (source) file instead of stdout
-	fmtList      bool   // -l: list files whose formatting differs from gofmt's
+	fmtList      bool   // -l: list files whose formatting would change
 	fmtDiff      bool   // -d: display diffs instead of rewriting files
-	fmtStyle     string // --style: formatting style (detailed, compact, multiline)
+	fmtStyle     string // --style: formatter profile
 	fmtSimplify  bool   // -s: simplify code (future enhancement)
 	fmtRecursive bool   // -r: process directories recursively
 
@@ -31,43 +32,27 @@ var fmtCmd = &cobra.Command{
 	Short: "Format DWScript source files",
 	Long: `Format DWScript source files using the AST-driven formatter.
 
-The formatter reads DWScript source code, parses it into an AST,
-and then pretty-prints it back to source code with consistent formatting.
+The default detailed style uses two spaces per level. Use --style upstream
+for DWScript AutoFormat layout, tabs and original literal spelling.
+An explicit --indent selects spaces. An explicit --tabs or --tabs=false
+takes priority in either flag order. Without a width, --tabs=false uses
+three spaces for upstream and two for detailed and multiline.
 
 Comments, directives and inactive branches stay between their original tokens.
 Includes are kept as written and their files are not loaded. Expression macros
 and comments that cannot be safely placed cause an error.
 
-Plain previews can contain unsupported rewrites. Inspect the diff with -d
-first. Write mode (-w) refuses results that fail to parse or change the
-program's tokens. Rejected files stay unchanged.
+All writes and every upstream preview, list or diff check the token
+sequence and reparse the result. Plain previews in other styles can
+contain unsupported rewrites. Rejected files stay unchanged.
 
-Usage:
-  dwscript fmt file.dws              # Format to stdout
-  dwscript fmt -w file.dws           # Overwrite file with formatted version
-  dwscript fmt -l *.dws              # List files that need formatting
-  dwscript fmt -d file.dws           # Show diff of changes
-  dwscript fmt -r src/               # Format all .dws files in directory
-
-By default, fmt formats the files named on the command line and writes
-the result to standard output. If no path is provided, it reads from
-standard input. With stdin, -l prints <stdin> only when formatting differs
-and exits zero on success. With -d, differences produce a unified diff and
-exit status 1. Unchanged input produces no output in either mode.
-Recursive formatting continues after errors and exits nonzero if any file failed.
-
-Flags:
-  -w         write result to (source) file instead of stdout
-  -l         list files whose formatting differs
-  -d         display diffs instead of rewriting files (exits non-zero if any
-             file differs, so CI checks can rely on the exit status)
-  -r         process directories recursively
-  --style    formatting style: detailed (default), compact, or multiline
-  --indent   number of spaces per indentation level (1 to 16, default: 2)
-  --tabs     use tabs instead of spaces for indentation
-
-Examples:
-  # Format a single file to stdout
+Without paths, fmt reads standard input. In that case -w writes to stdout.
+With -l, changed files are listed by name (<stdin> for standard input)
+and a successful run exits zero. With -d, differences produce a unified
+diff and exit status 1. Both modes are silent for unchanged input.
+With -r, fmt visits all .dws files, continues after errors and exits
+nonzero if any file failed.`,
+	Example: `  # Format a single file to stdout
   dwscript fmt hello.dws
 
   # Format and overwrite files
@@ -85,6 +70,9 @@ Examples:
   # Use compact style
   dwscript fmt --style compact script.dws
 
+  # Review upstream formatting with four spaces per level
+  dwscript fmt --style upstream --indent 4 -d script.dws
+
   # Use tabs for indentation
   dwscript fmt --tabs -w script.dws`,
 	RunE: runFmt,
@@ -97,14 +85,14 @@ func init() {
 	fmtCmd.Flags().BoolVarP(&fmtList, "list", "l", false, "list files whose formatting differs")
 	fmtCmd.Flags().BoolVarP(&fmtDiff, "diff", "d", false, "display diffs instead of rewriting files")
 	fmtCmd.Flags().BoolVarP(&fmtRecursive, "recursive", "r", false, "process directories recursively")
-	fmtCmd.Flags().StringVar(&fmtStyle, "style", "detailed", "formatting style: detailed, compact, or multiline")
+	fmtCmd.Flags().StringVar(&fmtStyle, "style", "detailed", "formatting style: detailed, compact, multiline or upstream")
 	addIndentFlags(fmtCmd)
 	fmtCmd.Flags().BoolVarP(&fmtSimplify, "simplify", "s", false, "simplify code (future enhancement)")
 }
 
 func addIndentFlags(cmd *cobra.Command) {
-	cmd.Flags().Int("indent", 2, "spaces per indentation level (1 to 16)")
-	cmd.Flags().Bool("tabs", false, "use tabs instead of spaces for indentation")
+	cmd.Flags().Int("indent", 2, "select spaces per level (1 to 16, upstream defaults to tabs)")
+	cmd.Flags().Bool("tabs", false, "use tabs for indentation (upstream default)")
 }
 
 func formatOptions(cmd *cobra.Command, style printer.Style) (printer.Options, error) {
@@ -144,15 +132,17 @@ func runFmt(cmd *cobra.Command, args []string) error {
 
 	// Parse style option
 	var style printer.Style
-	switch strings.ToLower(fmtStyle) {
+	switch ident.Normalize(fmtStyle) {
 	case "detailed":
 		style = printer.StyleDetailed
 	case "compact":
 		style = printer.StyleCompact
 	case "multiline":
 		style = printer.StyleMultiline
+	case "upstream":
+		style = printer.StyleUpstream
 	default:
-		return fmt.Errorf("unknown style: %s (use detailed, compact, or multiline)", fmtStyle)
+		return fmt.Errorf("unknown style: %s (use detailed, compact, multiline or upstream)", fmtStyle)
 	}
 
 	opts, err := formatOptions(cmd, style)
@@ -313,6 +303,9 @@ func FormatFile(filename string, opts printer.Options) (bool, error) {
 	original := string(src)
 	formatted, err := printer.FormatSource(original, opts)
 	if err != nil {
+		if opts.Style == printer.StyleUpstream {
+			return false, fmt.Errorf("refusing to overwrite file (edit manually): %w", err)
+		}
 		return false, fmt.Errorf("refusing to overwrite file (edit manually or try -d where supported): %w", err)
 	}
 	if original == formatted {

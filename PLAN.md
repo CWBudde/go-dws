@@ -161,7 +161,7 @@ Use the fixtures to settle layout differences and keep the [write safeguards](do
 
 ### Public behaviour and regression checks
 
-- [ ] 13.9 **Connect the profile to the CLI.** Share one checked formatting path for
+- [x] 13.9 **Connect the profile to the CLI.** Share one checked formatting path for
   upstream previews, diffs and writes. Verify stdin, files, recursive input,
   `-l`, `-d`, `-w`, exit codes and error messages. Retain atomic replacement,
   permissions and symlink handling. Document options and before/after examples.
