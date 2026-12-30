@@ -9,6 +9,11 @@ import (
 	"github.com/cwbudde/go-dws/pkg/platform"
 )
 
+// TimeZone is the IANA location used to score DWScript fixtures. The
+// FunctionsTime suite expects CET and CEST offsets in incmonth and
+// local_utc_unix. The encode and utc scripts reject a UTC host.
+const TimeZone = "Europe/Berlin"
+
 // UsesScriptClock selects the fixture whose first increments must all run
 // before its 1 ms expiration, regardless of host scheduling or output delays.
 func UsesScriptClock(category, path string) bool {

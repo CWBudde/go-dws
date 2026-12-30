@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cwbudde/go-dws/internal/testutil/backendcheck"
 )
@@ -116,6 +118,33 @@ func TestLLVMArchiveBuildFailure(t *testing.T) {
 	}
 	if files, err := os.ReadDir(dir); err != nil || len(files) != 0 {
 		t.Fatalf("runner left %v, %v", files, err)
+	}
+}
+
+func TestBytecodeReportTimeZone(t *testing.T) {
+	const child = "GO_DWS_TEST_BACKEND_REPORT_TIME_ZONE"
+	if os.Getenv(child) == "1" {
+		// The host location may have been used before the command starts.
+		_ = time.Now().Location().String()
+		os.Args = []string{"backend-report", "--target", "bytecode", "--category", "FunctionsTime", "--check", "--list-fails"}
+		main()
+		return
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, host := range []string{"UTC", "America/New_York"} {
+		t.Run(host, func(t *testing.T) {
+			cmd := exec.CommandContext(t.Context(), exe, "-test.run=^TestBytecodeReportTimeZone$")
+			cmd.Dir = filepath.Join("..", "..")
+			cmd.Env = append(cmd.Environ(), child+"=1", "TZ="+host)
+			out, err := cmd.CombinedOutput()
+			if err != nil || !bytes.Contains(out, []byte("bytecode/FunctionsTime")) ||
+				!bytes.Contains(out, []byte("bytecode-reload/FunctionsTime")) || bytes.Count(out, []byte("Fail 0")) != 2 {
+				t.Fatalf("backend-report under %s: %v\n%s", host, err, out)
+			}
+		})
 	}
 }
 

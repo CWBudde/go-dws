@@ -38,7 +38,17 @@ var codegenCorpus = []string{
 	"FunctionsTime", "FunctionsVariant",
 }
 
-func main() { os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr)) }
+func main() {
+	// Generated programs get TZ in their child process. The VM runs in
+	// this process, where time.Local may already have cached the host's
+	// zone. Configure the report executable once, before scoring starts.
+	zone, err := time.LoadLocation(fixtureconfig.TimeZone)
+	if err != nil {
+		os.Exit(fail(os.Stderr, 2, fmt.Errorf("fixture time zone %q: %w", fixtureconfig.TimeZone, err)))
+	}
+	time.Local = zone
+	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
+}
 
 func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 	flags := flag.NewFlagSet("backend-report", flag.ContinueOnError)

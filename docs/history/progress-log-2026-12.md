@@ -4281,3 +4281,16 @@ record six cases where the evaluator and compiled targets can differ.
   regression checks. The LLVM-tagged tests, `just wasm-test-unit` and
   `just wasm-smoke` passed. Three minutes of `FuzzLoad` completed 1,527,011
   executions without failure.
+
+### Phase 11 CI. Consistent date fixtures
+
+The [first fixture run](https://github.com/CWBudde/go-dws/actions/runs/52818550553/job/163498410917)
+reproduced a host-dependent score. Under UTC, both VM paths matched 26 of
+30 time scripts. The report now uses the shared `Europe/Berlin` fixture
+location for in-process execution, matching the interpreter and generated
+program workers. Normal CLI and embedding time zones are unchanged.
+
+`TestBytecodeReportTimeZone` failed before the fix on UTC and New York
+hosts. Both paths now match all 30 under those zones and under Kathmandu,
+Sydney and Berlin. The full `TZ=UTC` bytecode report and interpreter fixture
+report match the local results. No baselines or thresholds changed.

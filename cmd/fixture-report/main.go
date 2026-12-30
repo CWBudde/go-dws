@@ -58,16 +58,6 @@ const fixturesBase = "testdata/fixtures"
 // timeoutSentinel stands in for the output of a fixture that never terminated.
 const timeoutSentinel = "__TIMEOUT__"
 
-// fixtureTimeZone is the IANA zone every fixture is scored under. Several
-// FunctionsTime fixtures are inherited verbatim from DWScript's own suite and
-// were written on a Central European machine: they hard-code the CET/CEST
-// offsets (incmonth, local_utc_unix) or refuse to run at all when the local
-// zone is UTC (encode, utc, which print "cannot perform test for GMT+0").
-// Leaving them on the host's zone would make the pass count depend on where
-// the suite runs, so the harness fixes the zone instead. Keep in sync with the
-// constant of the same name in internal/interp/fixture_test.go.
-const fixtureTimeZone = "Europe/Berlin"
-
 // outOfScopeCategories are the host-library suites excluded from the compatibility
 // target (docs/decisions/v1-compatibility-target.md), per docs/decisions/out-of-scope.md: they bind Windows COM, a database, a
 // filesystem, a GUI or Delphi RTTI, none of which a portable scripting engine
@@ -192,7 +182,7 @@ func runOne(cli, category, pasFile string, timeout time.Duration) string {
 
 	args := fixtureArgs(category, pasFile)
 	cmd := exec.CommandContext(ctx, cli, args...)
-	cmd.Env = append(os.Environ(), "NO_COLOR=1", "TZ="+fixtureTimeZone)
+	cmd.Env = append(os.Environ(), "NO_COLOR=1", "TZ="+fixtureconfig.TimeZone)
 	out, err := cmd.CombinedOutput()
 	if ctx.Err() == context.DeadlineExceeded {
 		return timeoutSentinel

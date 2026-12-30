@@ -130,14 +130,16 @@ Live per-category pass/skip numbers are generated into [TEST_STATUS.md](TEST_STA
 
 ### Fixed timezone
 
-Both runners execute every fixture with `TZ=Europe/Berlin`. Four `FunctionsTime` fixtures come
-from DWScript's own suite and assume a Central European host: `incmonth` and `local_utc_unix`
-hard-code the +1/+2 offsets in their expected output, while `encode` and `utc` print
-`Cannot perform test for GMT+0` under UTC. Without a fixed zone the category would score 27,
-25 or 23 depending on where the suite runs. The zone is set in `internal/interp/fixture_test.go`
-(`fixtureTimeZone`, applied to each worker subprocess) and in `cmd/fixture-report/main.go`
-(the same constant, applied to each CLI invocation); keep the two in sync. `TestDWScriptFixtures`
-fails immediately if the host has no zone database.
+The [shared fixture timezone](../../internal/fixtureconfig/clock.go) is
+`Europe/Berlin`. Four `FunctionsTime` scripts assume a Central European host.
+`incmonth` and `local_utc_unix` expect winter and summer offsets of +1 and
++2 hours. The `encode` and `utc` scripts reject a UTC host.
+
+The interpreter workers, CLI report and generated programs receive the
+zone through `TZ` in their child processes. `backend-report` also sets its
+own Go location at startup because it runs live and reloaded bytecode
+in process. The fixture harness needs an available IANA timezone database.
+Normal CLI and embedding calls use the host's local timezone.
 
 ### Expiration fixture clock
 

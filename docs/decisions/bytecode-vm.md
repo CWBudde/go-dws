@@ -206,6 +206,12 @@ DWScript expectations and must independently reach 90% in every folder.
 Unsupported sources count as failures. Timeouts and invalid artifacts
 invalidate the run.
 
+The report command sets its local time zone to
+[`Europe/Berlin`](../../testdata/fixtures/README.md#fixed-timezone)
+before running either VM path. The four upstream date scripts that depend
+on Central European time then use the same offsets as the interpreter and
+other backends. Normal `dwscript` and Go API execution use the host zone.
+
 Both paths matched **973 of 976** scored drivers in Phase 11. The
 [shared floors](../../testdata/backend/bytecode/) protect all 978 driver names,
 including 960 executions, 13 matching frontend diagnostics, three unmatched
