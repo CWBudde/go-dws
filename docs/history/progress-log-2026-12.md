@@ -4527,3 +4527,9 @@ enum sharing a set name receives only one level of indentation.
 - Bound page variables, globals, functions, constructors, properties, static and instance members by declaration identity. Native subclasses preserve the prototype chain, page receiver and case-sensitive keys. Imported routines follow the same rules.
 - Added anonymous class and record initializers, typed arrays and published record snapshots. A filter-only inline statement preserves the original JavaScript initializers and checks their DWScript references.
 - All 15 `external_*` drivers, `uses_hello`, `anonymous_class`, `anonymous_record`, `publish_properties1` and `auto_init_class_array` matched in Chromium. With earlier controls that brings the browser run to 26 passing drivers. Extra cases cover lexical collisions, dotted receivers and different reader and writer keys.
+
+### 12.9 Embedded JavaScript
+
+- Resolved inline references to checked addresses, var-parameter boxes, receivers and first-class routines. Boundaries convert integers for JavaScript and keep callbacks alive. Native errors enter DWScript's exception handlers with the JS name and message.
+- Preserved quoted text, escaped delimiters, comments, regular expressions, object keys and source positions after multiline blocks. Escaped closing script tags. Ordinary scripts and HTML statements reject this extension.
+- All six `asm_*` drivers and `wrap_js_except` passed, bringing Chromium coverage to 33 drivers. Additional tests cover malformed bindings, a Unicode diagnostic, routine references, shadowing and inline strings.

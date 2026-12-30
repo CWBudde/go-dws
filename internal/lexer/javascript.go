@@ -42,11 +42,21 @@ func ScanJavaScript(text string, binding func(start, end int)) (int, bool) {
 			i++
 			continue
 		}
-		if ident.Equal(text[start:i], "end") && (start == 0 || text[start-1] != '.') {
+		if jsEnd(text, start, i) {
 			return start, true
 		}
 	}
 	return len(text), false
+}
+
+func jsEnd(text string, start, end int) bool {
+	if !ident.Equal(text[start:end], "end") {
+		return false
+	}
+	// Member names and object keys are part of JavaScript.
+	before := strings.TrimRight(text[:start], " \r\n\t")
+	after := strings.TrimLeft(text[end:], " \r\n\t")
+	return !strings.HasSuffix(before, ".") && !strings.HasPrefix(after, ":")
 }
 
 func jsWord(text string, i int) int {
@@ -68,6 +78,10 @@ func (l *Lexer) javascript(pos Position) Token {
 	}
 	end := start + n
 	for l.position < end && l.position < len(l.input) {
+		if l.ch == '\n' {
+			l.line++
+			l.column = 0
+		}
 		l.readChar()
 	}
 	return NewToken(ASM, l.input[start-3:end], pos)
@@ -104,6 +118,34 @@ func jsTrivia(text string, i int) int {
 			}
 			return i + n + 4
 		}
+		return jsPattern(text, i)
 	}
 	return i
+}
+
+// A slash can be either division or the start of a regular expression.
+// In expression-start positions skip escaped slashes and character classes.
+func jsPattern(text string, start int) int {
+	left := strings.TrimRight(text[:start], " \t\r\n")
+	if left != "" && !strings.ContainsRune("=([{,:;!?&|+-*%^~<>", rune(left[len(left)-1])) && !strings.HasSuffix(left, "return") {
+		return start
+	}
+	group := false
+	for i := start + 1; i < len(text); i++ {
+		switch text[i] {
+		case '\\':
+			i++
+		case '[':
+			group = true
+		case ']':
+			group = false
+		case '\n', '\r':
+			return start
+		case '/':
+			if !group {
+				return i + 1
+			}
+		}
+	}
+	return start
 }

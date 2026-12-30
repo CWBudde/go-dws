@@ -77,7 +77,7 @@ Keep those checks and measure the `.dws` drivers separately.
   fields, properties, methods, receivers and casts in `external_*` and `uses_hello`.
   Preserve published names in `publish_properties1`. Verify `anonymous_class`,
   `anonymous_record` and `auto_init_class_array` with their original initializers.
-- [ ] 12.9 **Support embedded JavaScript.** Restrict JS `asm` to the filter context.
+- [x] 12.9 **Support embedded JavaScript.** Restrict JS `asm` to the filter context.
   Resolve `@name` references through checked bindings, including writable arguments.
   Test the `asm_*` family, escaped braces and strings, and `wrap_js_except`.
 - [ ] 12.10 **Bridge dynamic values.** Exercise the `variant_*`, `connector*`, `defined`,

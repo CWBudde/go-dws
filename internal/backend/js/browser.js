@@ -3,6 +3,20 @@
 // Present both views of the same array, including through a round trip.
 const $pageArrays = new WeakMap(), $typedArrays = new WeakMap();
 
+const $pageCallbacks = new WeakMap();
+
+function $pageCallback(fn, invoke) {
+  if (fn == null) return fn;
+  if (!$pageCallbacks.has(fn)) $pageCallbacks.set(fn, (...args) => invoke(fn, args));
+  return $pageCallbacks.get(fn);
+}
+
+function $pageException(error) {
+  if (error instanceof $ScriptError) return error;
+  const message = error instanceof Error ? error.name + ", " + error.message : String(error);
+  return new $ScriptError(message, 0, 0, "Exception");
+}
+
 function $pageBinding(slot, read, write) {
   return {
     get v() { return read(slot.value); },

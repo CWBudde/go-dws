@@ -137,6 +137,13 @@ func (e *emitter) toPage(t ir.Type, v string) string {
 	}
 	if d := e.definition(t); d.Kind == ir.ArrayType {
 		return "$outArray(" + v + ", x => " + e.toPage(d.Elem, "x") + ", x => " + e.fromPage(d.Elem, "x") + ")"
+	} else if d.Kind == ir.FunctionType {
+		args := make([]string, len(d.Params))
+		for i, typ := range d.Params {
+			args[i] = e.fromPage(typ, "a["+strconv.Itoa(i)+"]")
+		}
+		call := "fn(" + strings.Join(args, ", ") + ")"
+		return "$pageCallback(" + v + ", (fn, a) => " + e.toPage(d.Return, call) + ")"
 	}
 	return v
 }
@@ -186,12 +193,19 @@ func (e *emitter) pageCall(fn *ir.Function, imp browser.Import, args []string) s
 	return e.fromPage(fn.Return, target)
 }
 
+var scriptEnd = regexp.MustCompile(`(?i)</script`)
+
 func (e *emitter) inlineScript(block *browser.Block, fn *ir.Function, args []string) string {
 	var code strings.Builder
 	code.WriteString("{\n")
 	for i, arg := range args {
 		code.WriteString(block.Fragments[i])
-		t := e.definition(fn.Params[i].Type).Elem
+		param := fn.Params[i].Type
+		if e.definition(param).Kind != ir.AddressType {
+			code.WriteString(e.toPage(param, arg))
+			continue
+		}
+		t := e.definition(param).Elem
 		code.WriteString("$pageBinding(" + arg + ", x => " + e.toPage(t, "x") + ", x => " + e.fromPage(t, "x") + ")")
 		if !block.Boxed[i] {
 			code.WriteString(".v")
@@ -199,5 +213,6 @@ func (e *emitter) inlineScript(block *browser.Block, fn *ir.Function, args []str
 	}
 	code.WriteString(block.Fragments[len(args)])
 	code.WriteString("\n}")
-	return code.String()
+	// Browsers recognize a closing tag even in a JS string or comment.
+	return scriptEnd.ReplaceAllStringFunc(code.String(), func(tag string) string { return `<\` + tag[1:] })
 }

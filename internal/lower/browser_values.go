@@ -33,6 +33,16 @@ func (b *body) inlineScript(s *ast.JavaScriptStatement) {
 	block := &browser.Block{Fragments: s.Fragments, Boxed: make([]bool, len(s.Bindings))}
 	var args []*ir.Value
 	for i, ref := range s.Bindings {
+		// A routine is a first-class reference in asm, never an implicit
+		// zero-argument call. Keep the closure edge in the SSA graph.
+		if t := b.resolved(ref); b.definition(t).Kind == ir.FunctionType {
+			args = append(args, b.functionValue(ref, ref, t))
+			continue
+		}
+		if _, ok := ref.(*ast.SelfExpression); ok && b.receiver != nil {
+			args = append(args, b.self())
+			continue
+		}
 		v, _ := b.target(ref)
 		if b.err != nil {
 			return

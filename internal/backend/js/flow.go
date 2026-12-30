@@ -81,15 +81,19 @@ func (e *emitter) transfer(stmt structure.Stmt) error {
 	return nil
 }
 
-// Normal cleanup and exceptional rethrows are explicit in the IR. Catch
-// only script errors so an unexpected host failure cannot look like success.
+// Normal cleanup and exceptional rethrows are explicit in the IR.
+// Only the filter language exposes native JS errors to script handlers.
 func (e *emitter) protect(s *structure.Try) error {
 	if err := e.block("try", s.Body); err != nil {
 		return err
 	}
 	e.line("catch ($error) {")
 	e.depth++
-	e.line("if (!($error instanceof $ScriptError)) throw $error;")
+	if e.browser != nil {
+		e.line("$error = $pageException($error);")
+	} else {
+		e.line("if (!($error instanceof $ScriptError)) throw $error;")
+	}
 	e.line(e.values[s.Exception] + " = $error;")
 	err := e.seq(s.Handler)
 	e.depth--

@@ -66,7 +66,7 @@ func checkScripts(t *testing.T, drivers []driver) {
 func TestJSFilterScripts(t *testing.T) {
 	var drivers []driver
 	for _, d := range inventory(t, "JSFilterScripts", jsNames) {
-		if strings.HasPrefix(d.name, "external_") || slices.Contains(strings.Fields("two_blocks two_blocks2 type_alias neg_constant exception hint uses_hello publish_properties1 anonymous_class anonymous_record auto_init_class_array"), d.name) {
+		if strings.HasPrefix(d.name, "asm_") || strings.HasPrefix(d.name, "external_") || slices.Contains(strings.Fields("two_blocks two_blocks2 type_alias neg_constant exception hint uses_hello publish_properties1 anonymous_class anonymous_record auto_init_class_array wrap_js_except"), d.name) {
 			drivers = append(drivers, d)
 		}
 	}
@@ -102,5 +102,26 @@ func TestPageBindings(t *testing.T) {
 		end;
 		var o external 'data':T;
 		o.p:=o.P+3; %>document.write(JSON.stringify(data))</script>`, `{"Before":4,"After":7}`},
+	})
+}
+
+func TestInlineJavaScript(t *testing.T) {
+	checkScripts(t, []driver{
+		{"literals", `<script><%pas2js
+			var n:=1;
+			asm
+			// @absent end %>
+			const x = {str: "a \" end @missing } %>"};
+			/* end @n++ */
+			@n += 3;
+			document.write(x.str + @n);
+			end; %></script>`, `a " end @missing } %>4`},
+		{"script end", `<script><%pas2js asm document.write("</ScrIPt>".length); end; %></script>`, "9"},
+		{"scope", `<script>function Print(n){document.write(n)}
+			<%pas2js var n:=1; procedure Add; var n:=2; begin asm @N++; end; Print(n); end;
+			Add; Print(n); %></script>`, "31"},
+		{"routine value", `<script><%pas2js
+			function Plus(n:Integer):Integer;begin Result:=n+1;end;
+			asm document.write(@pLUS(7)); end; %></script>`, "8"},
 	})
 }
