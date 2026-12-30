@@ -47,7 +47,7 @@ PrintLn(42);
 - [x] 11.2 **Fix character counts.** The second program prints `1` on the evaluator and
   `2` on all three VM paths. Check literals and variables, indexing, `Copy`, empty text and
   supplementary characters against the [string rules](docs/decisions/string-encoding.md).
-- [ ] 11.3 **Record the migration contract.** Inventory working programs, rejection tests,
+- [x] 11.3 **Record the migration contract.** Inventory working programs, rejection tests,
   CLI flags, Go options and version 1 `.dwc` files. Document supported versions, how to
   recompile incompatible files and how unchecked callers migrate to checked lowering.
   Update the VM decision before switching any public entry point.

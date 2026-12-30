@@ -77,7 +77,7 @@ Status figures are generated, never hand-edited:
 | [`decisions/delphi-to-go-mapping.md`](decisions/delphi-to-go-mapping.md) | How Delphi OOP concepts map onto Go structures |
 | [`decisions/visitor-pattern.md`](decisions/visitor-pattern.md) | Generated type-safe AST visitor over reflection |
 | [`decisions/compiler-backends.md`](decisions/compiler-backends.md) | Compiler backends (JS, WebAssembly, LLVM): one SSA IR from the analyzed AST, structuring for JS/WASM, per-backend decisions |
-| [`decisions/bytecode-vm.md`](decisions/bytecode-vm.md) | Bytecode VM status: experimental, parked, no verified speedup |
+| [`decisions/bytecode-vm.md`](decisions/bytecode-vm.md) | Experimental bytecode VM and migration contract |
 | [`decisions/formatter-style-guide.md`](decisions/formatter-style-guide.md) | Historical style proposal for the formatter |
 | [`decisions/formatter-ast-audit.md`](decisions/formatter-ast-audit.md) | Historical AST audit. See [formatter checks](guide/error-messages.md#formatter-refusals) for current behavior |
 

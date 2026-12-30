@@ -88,3 +88,11 @@ func TestBytecodeStringCharacters(t *testing.T) {
 		})
 	}
 }
+
+// v1.dwc was compiled from "PrintLn(42);" in v1.dws with compiler cda62114.
+// Keep the original bytes so a new writer cannot mask a reader incompatibility.
+func TestBytecodeVersionOne(t *testing.T) {
+	if stderr := checkCompileCLI(t, 0, "42\n", "run", filepath.Join("testdata", "v1.dwc")); stderr != "" {
+		t.Fatal(stderr)
+	}
+}

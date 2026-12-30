@@ -1,12 +1,70 @@
-# Bytecode VM: experimental and parked
+# Experimental bytecode VM
 
-## Status
+## Migration contract
 
-- **Owner decision (2026-07-04):** keep `internal/bytecode` in the tree, unmaintained and opt-in. Do not extend it.
-- The delete-versus-rebuild question is open and needs a separate owner decision. A rebuilt VM would have to sit on the shared `internal/interp/runtime` values and the `internal/builtins` registry rather than its own forks.
-- The AST evaluator (`internal/interp/evaluator`) is the only production execution path. Every fixture number in `testdata/fixtures/TEST_STATUS.md` is measured on it.
+Phase 11 replaces the version 1 compiler and VM. The public commands still
+use version 1 until the replacement passes the compatibility checks below.
+The AST evaluator remains the default and the reference for program
+behaviour. Its [fixture results](../../testdata/fixtures/TEST_STATUS.md)
+measure the evaluator alone.
 
-## What exists
+The new compiler takes a checked frontend result through
+[lowering](compiler-backends.md#lowering-checked-programs) and verified SSA.
+One emitter serves CLI execution, saved files, backend measurements and
+the Go API. It must reject unsupported constructs during compilation,
+including in uncalled functions. VM execution must never invoke the
+evaluator to run the source. Keep execution state separate from immutable
+code. Use the shared runtime value model and builtin registry.
+
+### Upgrading
+
+| Surface | Version 1 | Version 2 |
+| --- | --- | --- |
+| `run` and `dwscript.New()` | AST by default | Unchanged |
+| `run --bytecode`, `compile`, `compile --target bytecode` | Experimental AST-to-bytecode compiler | Checked SSA compiler |
+| `compile -o`, `--disassemble`, `run --trace` | Write an artifact or display instructions on stderr | Same options, new instruction listing |
+| `run file.dwc` | Reads 1.0 artifacts | Validate 2.0 artifacts before disassembly or execution |
+| `--skip-type-check`, `--type-check=false` in VM mode | Skip semantic analysis | Reject explicitly. Remove these flags and fix reported source errors |
+| `WithCompileMode(CompileModeBytecode)` | In-memory compilation, no unit assembly in the Go API | Checked compilation with unit resolution. Omit `WithTypeCheck(false)` |
+| `WithOutput`, `WithTrace` | Per-run capture and forwarding, deprecated trace option has no effect | Preserve both contracts |
+| Unit paths, compatibility diagnostics, platform and recursion limits | Vary by entry point | Resolve units during compilation, apply host settings at execution |
+
+Version 2 rejects old files with a recompile instruction. Keep the original
+source and unit dependencies. Run `dwscript compile --target bytecode app.dws -o app.dwc`
+with the same unit paths, then `dwscript run app.dwc`. Rebuilding matters
+because an old file may already contain an incorrect call. Renaming a file
+or changing its header cannot recover the missing information. A failed
+compilation must leave an existing destination intact. Only execute trusted
+programs. Validation does not isolate a program from host services.
+
+### Compatibility checks before switching
+
+- Preserve the observable results of the [record method](../../testdata/bytecode_vm_record_static.dws),
+  [array](../../testdata/test_array_bytecode.dws) and
+  [field initializer](../../testdata/test_field_initializers_bytecode.dws) examples.
+  The two `test_math_medium_bytecode*.dws` examples already fail frontend
+  checks on the AST and VM paths. Keep those diagnostics visible.
+- Keep the scalar arithmetic, strings, short-circuiting, loops, bitwise
+  operators and Boolean `is` cases from `TestVMParityBasic` and
+  `TestVMParityIsExpressions` where the checked frontend accepts the input.
+  The legacy parser-only test also accepts Integer operands for `is True`.
+  Checked source reports `Object expected`. Retain the checked diagnostic.
+  Check the CLI and API against independent
+  expected outputs, including partial output on failure.
+- Preserve `TestBytecodeUnitOrder`, source and include diagnostics, output
+  alias checks and [Go capture behaviour](../../pkg/dwscript/output_test.go).
+  Replace temporary rejections in `TestBytecodeUnsafeRoutineCalls` and
+  `TestBytecodeVarArguments` with exact results only when the replacement
+  implements those calls. Keep an explicit unchecked-mode rejection test.
+- The [version 1 sample](../../cmd/dwscript/testdata/v1.dwc) prints 42 on
+  version 1. Verify rejection with no script output on version 2. Keep the
+  supported-version round trip independent of this sample.
+- Check every [backend folder](compiler-backends.md#running-backend-fixtures)
+  in memory and after reload against DWScript expectations. Require at least
+  90% in each folder, with passing executions and diagnostics protected
+  separately by name. Publish fair benchmarks only after these checks.
+
+## Version 1 inventory
 
 `internal/bytecode` is about 12,900 non-test lines across 21 files (plus about 17,000 lines of tests):
 

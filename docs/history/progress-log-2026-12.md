@@ -4013,3 +4013,11 @@ substring helper for `Copy` and indexed reads. `TestBytecodeStringCharacters`
 compares AST, live VM, saved artifact and Go API results, including empty
 strings, bounds errors, supplementary characters and an array control.
 The CLI, embedding and VM tests passed, including the focused 386 checks.
+
+### 11.3 Document the version 2 migration
+
+The [migration contract](../decisions/bytecode-vm.md#migration-contract)
+records the public options, v1 example inventory and checked compilation
+requirements. The original source is required to upgrade old files.
+`TestBytecodeVersionOne` runs the saved 1.0 sample independently of the
+current serializer. The migration tests passed with the legacy compiler.

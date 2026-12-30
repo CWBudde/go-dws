@@ -197,8 +197,8 @@ through the other `.dws` files, so a failed run can still update supported files
 > verified performance advantage** over the AST interpreter — earlier "5–6× faster"
 > claims were not backed by a fair benchmark. Use the AST interpreter (the default
 > `run` command) for real work; the bytecode path is retained for development only.
-> See [docs/decisions/bytecode-vm.md](docs/decisions/bytecode-vm.md) for its status; rebuilding it on the
-> shared runtime or removing it needs a separate owner decision.
+> See [docs/decisions/bytecode-vm.md](docs/decisions/bytecode-vm.md) for the
+> migration contract and instructions for rebuilding saved artifacts.
 
 ```bash
 # Compile a script to bytecode (subset of the language only)
