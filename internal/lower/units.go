@@ -98,6 +98,7 @@ func (p *program) unitFile(node ast.Node) string {
 }
 
 func (b *body) planUnit(unit *ast.UnitDeclaration) unitPlan {
+	b.fn.Unit = unit.Name.Value
 	plan := unitPlan{scope: b, decl: unit}
 	for _, section := range []*ast.BlockStatement{unit.InterfaceSection, unit.ImplementationSection} {
 		if section == nil {

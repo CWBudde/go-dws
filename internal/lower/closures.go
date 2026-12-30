@@ -50,7 +50,7 @@ func (b *body) callback(site ast.Expression, callback *ir.Value, args []ast.Expr
 	actual := make([]*ir.Value, len(args))
 	for i, arg := range args {
 		if b.definition(d.Params[i]).Kind == ir.AddressType {
-			actual[i], _ = b.target(arg)
+			actual[i] = b.referenceArgument(arg)
 			if actual[i].Type != d.Params[i] {
 				return b.unsupported(arg, "callback reference argument")
 			}

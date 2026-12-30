@@ -40,7 +40,6 @@ func (s *services) NewError(format string, args ...any) runtime.Value {
 	return &runtime.ErrorValue{Message: fmt.Sprintf(format, args...)}
 }
 func (s *services) CurrentNode() ast.Node         { return nil }
-func (s *services) CurrentUnit() string           { return "" }
 func (s *services) FS() platform.FileSystem       { return s.host.FS() }
 func (s *services) Now() time.Time                { return s.host.Now() }
 func (s *services) Sleep(d time.Duration)         { s.host.Sleep(d) }

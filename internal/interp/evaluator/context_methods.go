@@ -9,7 +9,6 @@ import (
 	"github.com/cwbudde/go-dws/internal/interp/contracts"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/lexer"
-	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/platform"
 )
@@ -217,37 +216,9 @@ func (e *builtinContext) GetCallStackString() string {
 // GetCallStackArray returns the current call stack as an array of records.
 func (e *builtinContext) GetCallStackArray() Value {
 	if e.ctx == nil {
-		return &runtime.ArrayValue{
-			Elements:  []runtime.Value{},
-			ArrayType: types.NewDynamicArrayType(types.VARIANT),
-		}
+		return runtime.StackRecords(nil)
 	}
-
-	frames := e.ctx.GetCallStack().Frames()
-	elements := make([]runtime.Value, len(frames))
-
-	for idx, frame := range frames {
-		fields := make(map[string]runtime.Value)
-		fields["FunctionName"] = &runtime.StringValue{Value: frame.FunctionName}
-
-		if frame.Position != nil {
-			fields["Line"] = &runtime.IntegerValue{Value: int64(frame.Position.Line)}
-			fields["Column"] = &runtime.IntegerValue{Value: int64(frame.Position.Column)}
-		} else {
-			fields["Line"] = &runtime.IntegerValue{Value: 0}
-			fields["Column"] = &runtime.IntegerValue{Value: 0}
-		}
-
-		elements[idx] = &runtime.RecordValue{
-			Fields:     fields,
-			RecordType: nil,
-		}
-	}
-
-	return &runtime.ArrayValue{
-		Elements:  elements,
-		ArrayType: types.NewDynamicArrayType(types.VARIANT),
-	}
+	return runtime.StackRecords(e.ctx.GetCallStack().Frames())
 }
 
 // RaiseAssertionFailed raises an EAssertionFailed exception with an optional custom message.

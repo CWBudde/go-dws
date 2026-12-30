@@ -167,11 +167,7 @@ func execute(parent context.Context, target backend.Target, m *ir.Module, timeou
 
 func output(messages []string, r backend.Result) string {
 	if f := r.Failure; f != nil {
-		msg := "Runtime Error: " + f.Message
-		if f.Line > 0 {
-			msg += fmt.Sprintf(" [line: %d, column: %d]", f.Line, f.Column)
-		}
-		messages = append(messages, msg)
+		messages = append(messages, "Runtime Error: "+f.Diagnostic())
 	}
 	if len(messages) == 0 {
 		return r.Output

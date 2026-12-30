@@ -224,7 +224,7 @@ func (b *body) arguments(site ast.Expression, d *ast.FunctionDecl, params []*ir.
 		case param.IsConst && b.definition(want).Kind == ir.AddressType:
 			actual[i] = b.receiverValue(arg, b.definition(want).Elem)
 		case param.ByRef:
-			actual[i], _ = b.target(arg)
+			actual[i] = b.referenceArgument(arg)
 			if actual[i].Type != want {
 				b.unsupported(arg, "reference conversion")
 				return nil
@@ -237,6 +237,18 @@ func (b *body) arguments(site ast.Expression, d *ast.FunctionDecl, params []*ir.
 		}
 	}
 	return actual
+}
+
+// Checking a writable index happens when the whole argument has been
+// consumed. A value read instead reports the closing bracket.
+func (b *body) referenceArgument(arg ast.Expression) *ir.Value {
+	if idx, ok := arg.(*ast.IndexExpression); ok {
+		x := b.projection(idx.Left)
+		v, _ := b.elementAddressAt(idx, x, b.indexOperand(x, idx.Index), idx.End())
+		return v
+	}
+	v, _ := b.target(arg)
+	return v
 }
 
 // Lower nonliteral defaults in the declaration environment. A constant
@@ -442,7 +454,7 @@ func scalarBuiltin(name string) bool {
 		return true
 	}
 	switch name {
-	case "savetexttofile", "loadtextfromfile", "writeglobalvar", "readglobalvar", "readglobalvardef", "deleteglobalvar",
+	case "getstacktrace", "savetexttofile", "loadtextfromfile", "writeglobalvar", "readglobalvar", "readglobalvardef", "deleteglobalvar",
 		"cleanupglobalvars", "incrementglobalvar", "compareexchangeglobalvar", "globalvarsnamescommatext":
 		return true
 	case "currentstacktrace", "random", "randomint", "setrandseed", "randseed", "randomize", "format", "hextoint",

@@ -244,5 +244,11 @@ func (b *Builder) Return(v *Value) {
 
 // Throw raises or rethrows an exception.
 func (b *Builder) Throw(v *Value) {
-	b.terminate(&Term{Kind: Throw, Value: v})
+	b.ThrowAt(token.Position{}, v)
+}
+
+// ThrowAt preserves the reporting position of an explicit raise. An exception's
+// construction site is independent and remains visible on its stack trace.
+func (b *Builder) ThrowAt(pos token.Position, v *Value) {
+	b.terminate(&Term{Kind: Throw, Value: v, RaisePos: pos})
 }

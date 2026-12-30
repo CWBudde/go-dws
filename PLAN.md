@@ -81,7 +81,7 @@ PrintLn(42);
 - [x] 11.10 **Implement object dispatch and ownership.** Cover constructor arguments,
   properties, helpers, class references, virtual and interface calls. Verify receiver
   lifetimes and exactly one destructor call on normal and exceptional exits.
-- [ ] 11.11 **Unwind exceptions and units.** Test typed catches, rethrows, `finally` on
+- [x] 11.11 **Unwind exceptions and units.** Test typed catches, rethrows, `finally` on
   early exits, initialization order and reverse finalization after failure. For
   `PrintLn('before'); PrintLn(5 div 0);` retain the output and report column 30,
   where the current VM reports column 1. Preserve routine and unit names in traces.

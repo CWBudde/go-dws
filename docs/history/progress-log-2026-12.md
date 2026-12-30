@@ -4092,3 +4092,18 @@ during argument evaluation and one destructor call on normal and exceptional
 exits. Casting an alias back to its underlying class now selects the class method
 instead of the alias helper. The shared lowering and VM race tests passed, as did
 the JavaScript and WebAssembly corpus checks. The VM matched 899 of 976 cases.
+
+### 11.11 Preserve exceptions across calls and unit cleanup
+
+Bound the compiled exception operations and preserved constructor, fault,
+explicit raise and re-raise positions independently. Callers survive unwinding,
+including the declaring unit and the member position of a record method. Tests
+cover typed catches, nested handlers, early transfers, partial output at column
+30, failures in initialization, the program body and finalization, and cleanup
+in reverse order. Writable array arguments now report the end of the argument.
+
+The affected packages passed their race tests. The in-memory backend matched
+973 of 976 upstream cases (960 executions and 13 compiler diagnostics).
+`SimpleScripts/external.pas` needs external symbol lowering. `for_in_str.pas`
+and `for_in_str2.pas` expect UTF-16 code units where go-dws iterates Unicode
+code points. All three are still counted as failures.

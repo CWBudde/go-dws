@@ -93,13 +93,51 @@ func (e *Exception) displayMessage() Text {
 // DiagnosticMessage includes a faulting routine name but leaves the source
 // position to the separate line and column fields on the diagnostic stream.
 func (e *Exception) DiagnosticMessage() string {
-	if !e.explicit && e.Position.Routine != "" && e.Position.Line > 0 && (e.Class == "EScriptError" || e.Class == "EDelphi") {
+	if !e.explicit && !e.Position.RecordMethod && e.Position.Routine != "" && e.Position.Line > 0 && (e.Class == "EScriptError" || e.Class == "EDelphi") {
 		return e.Message + " in " + e.Position.Routine
 	}
 	return e.Message
 }
 
+// UnhandledMessage formats the message for an uncaught exception. The
+// initial location is embedded only when both raise sites must be displayed.
+func (e *Exception) UnhandledMessage() string {
+	msg := e.DiagnosticMessage()
+	if e.userRaised {
+		msg = "User defined exception: " + msg
+	}
+	if e.reRaise.Line > 0 {
+		if e.Position.Line > 0 && !strings.Contains(msg, "[line:") {
+			msg += e.Position.location()
+		}
+		msg += e.reRaise.location()
+	}
+	return msg
+}
+
 func (p Position) location() string { return fmt.Sprintf(" [line: %d, column: %d]", p.Line, p.Column) }
+
+// Callers returns the snapshot above the fault's own position. It survives
+// rethrows and cleanup calls after the original frames have been popped.
+func (e *Exception) Callers() string {
+	_, tail, _ := strings.Cut(e.trace, "\n")
+	return tail
+}
+
+// ScriptStackTrace keeps the constructor frame for user exceptions. A
+// runtime fault already reports its actual instruction in the message.
+func (e *Exception) ScriptStackTrace() Text {
+	if e == nil {
+		return ""
+	}
+	if e.explicit {
+		return TextOf(e.trace)
+	}
+	return TextOf(e.Callers())
+}
+
+// SetStackTrace supplies a snapshot of the active backend's script frames.
+func (r *Runtime) SetStackTrace(fn func(Position) string) { r.snapshot = fn }
 
 func (r *Runtime) trace(p Position) string {
 	if r.snapshot != nil {
@@ -114,8 +152,14 @@ func (r *Runtime) trace(p Position) string {
 // Record positions while all callers are live. Catching or rethrowing the
 // exception later must preserve that original chain.
 func (s *Stack) stackTrace(p Position) string {
+	return FormatTrace(p, len(s.frames)-1, func(i int) Position { return s.frames[i+1].saved })
+}
+
+// FormatTrace renders the current instruction and its callers. Frame zero
+// is the program entry, which has no caller.
+func FormatTrace(p Position, depth int, caller func(int) Position) string {
 	var b strings.Builder
-	for i := len(s.frames) - 1; i >= 1; i-- {
+	for i := depth - 1; i >= 0; i-- {
 		if p.Line > 0 {
 			if b.Len() != 0 {
 				b.WriteByte('\n')
@@ -123,7 +167,9 @@ func (s *Stack) stackTrace(p Position) string {
 			b.WriteString(p.Routine)
 			b.WriteString(p.location())
 		}
-		p = s.frames[i].saved
+		if i > 0 {
+			p = caller(i)
+		}
 	}
 	return b.String()
 }

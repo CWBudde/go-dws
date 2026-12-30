@@ -1,8 +1,6 @@
 package bytecode
 
 import (
-	"strings"
-
 	"github.com/cwbudde/go-dws/internal/backend/compiled/rt"
 	"github.com/cwbudde/go-dws/internal/builtins"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
@@ -67,7 +65,7 @@ func methodCopy(c builtins.Context, args []runtime.Value) runtime.Value {
 
 func hostService(name string) bool {
 	switch name {
-	case "savetexttofile", "loadtextfromfile", "writeglobalvar", "readglobalvar", "readglobalvardef",
+	case "getstacktrace", "savetexttofile", "loadtextfromfile", "writeglobalvar", "readglobalvar", "readglobalvardef",
 		"deleteglobalvar", "cleanupglobalvars", "incrementglobalvar", "compareexchangeglobalvar", "globalvarsnamescommatext":
 		return true
 	}
@@ -97,10 +95,16 @@ func validHostSignature(sig *builtins.FunctionSignature, f *rt.Function) bool {
 // Compiled intrinsics use explicit storage operands and exact overloads.
 // The layout binder checks every operand type, even in an unused routine.
 func bindIntrinsic(l *rt.Layout, f *rt.Function) rt.Builtin {
-	if strings.HasPrefix(f.Name, "exception.") {
-		return nil
-	}
 	call := l.Bind(f)
+	if call != nil && f.Name == "exception.stacktrace" {
+		return func(_ *rt.Runtime, args []any) any {
+			e, ok := args[0].(*rt.Exception)
+			if !ok {
+				return rt.Text("")
+			}
+			return e.ScriptStackTrace()
+		}
+	}
 	if call == nil || f.Name != "strsplit" {
 		return call
 	}

@@ -168,6 +168,7 @@ func (b *body) addMethod(owner ir.Type, d *ast.FunctionDecl) {
 		ret = b.resolved(d.ReturnType)
 	}
 	fn := b.module.AddFunction(b.definition(owner).Name+"."+d.Name.Value, ret)
+	fn.RecordMethod = b.definition(owner).Kind == ir.RecordType
 	fn.Abstract = d.IsAbstract
 	fn.AddParam("Self", b.methodSelfType(owner, d))
 	b.parameters(fn, d)

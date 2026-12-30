@@ -119,13 +119,15 @@ type Global struct {
 // Abstract methods supply a dispatch signature only. Blocks[0] is the sole
 // entry and has no predecessors. Params are defined at function entry.
 type Function struct {
-	Name     string
-	Params   []*Value
-	Blocks   []*Block
-	Regions  []*Region
-	Return   Type
-	Builtin  bool
-	Abstract bool
+	Name         string
+	Unit         string // lexical declaring unit, empty for the main module
+	Params       []*Value
+	Blocks       []*Block
+	Regions      []*Region
+	Return       Type
+	Builtin      bool
+	Abstract     bool
+	RecordMethod bool // the receiver's name is omitted from a runtime fault
 }
 
 // Value is a single definition by a parameter, phi or instruction.
@@ -243,9 +245,10 @@ func (op Op) String() string {
 
 // Term ends a block. Targets list normal successors in execution-choice order.
 type Term struct {
-	Value   *Value
-	Targets []*Block
-	Kind    TermKind
+	Value    *Value
+	Targets  []*Block
+	RaisePos token.Position // end of an explicit raise expression, zero for cleanup or bare raise
+	Kind     TermKind
 }
 
 // TermKind specifies the control transfer and the role of Term.Value.

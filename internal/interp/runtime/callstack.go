@@ -5,6 +5,7 @@ import (
 
 	"github.com/cwbudde/go-dws/internal/errors"
 	"github.com/cwbudde/go-dws/internal/lexer"
+	"github.com/cwbudde/go-dws/internal/types"
 )
 
 // CallStack manages the function call stack for execution tracking.
@@ -158,4 +159,32 @@ func (cs *CallStack) FindFrame(functionName string) (*errors.StackFrame, int) {
 func (cs *CallStack) ContainsFunction(functionName string) bool {
 	_, index := cs.FindFrame(functionName)
 	return index != -1
+}
+
+// StackRecords builds the script-visible GetCallStack result, oldest first.
+func StackRecords(frames errors.StackTrace) *ArrayValue {
+	elements := make([]Value, len(frames))
+
+	for idx, frame := range frames {
+		fields := make(map[string]Value)
+		fields["FunctionName"] = &StringValue{Value: frame.FunctionName}
+
+		if frame.Position != nil {
+			fields["Line"] = &IntegerValue{Value: int64(frame.Position.Line)}
+			fields["Column"] = &IntegerValue{Value: int64(frame.Position.Column)}
+		} else {
+			fields["Line"] = &IntegerValue{Value: 0}
+			fields["Column"] = &IntegerValue{Value: 0}
+		}
+
+		elements[idx] = &RecordValue{
+			Fields:     fields,
+			RecordType: nil,
+		}
+	}
+
+	return &ArrayValue{
+		Elements:  elements,
+		ArrayType: types.NewDynamicArrayType(types.VARIANT),
+	}
 }

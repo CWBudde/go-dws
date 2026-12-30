@@ -190,7 +190,11 @@ func (b *body) raise(s *ast.RaiseStatement) {
 		args := []*ir.Value{ex}
 		ex = b.emit.CallAt(s.ValidationPos, b.intrinsic("exception.raised", ir.Exception, args), args...)
 	}
-	b.emit.Throw(ex)
+	if s.Exception == nil {
+		b.emit.Throw(ex)
+		return
+	}
+	b.emit.ThrowAt(s.Exception.End(), ex)
 }
 
 func (b *body) newException(e *ast.NewExpression) *ir.Value {

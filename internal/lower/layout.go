@@ -8,6 +8,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
+	"github.com/cwbudde/go-dws/pkg/token"
 )
 
 // Array types are structural. Separate occurrences of "array of T" must
@@ -136,6 +137,17 @@ func (p *program) receiverType(x *ir.Value) ir.TypeDef {
 }
 
 func (b *body) elementAddress(site ast.Node, x, i *ir.Value) (*ir.Value, ir.Type) {
+	pos := site.Pos()
+	if idx, ok := site.(*ast.IndexExpression); ok {
+		pos = idx.End()
+		if pos.Column > 1 {
+			pos.Column--
+		}
+	}
+	return b.elementAddressAt(site, x, i, pos)
+}
+
+func (b *body) elementAddressAt(site ast.Node, x, i *ir.Value, pos token.Position) (*ir.Value, ir.Type) {
 	d := b.receiverType(x)
 	if d.Kind == ir.MapType {
 		key := b.convert(site, i, d.Key)
@@ -146,13 +158,6 @@ func (b *body) elementAddress(site ast.Node, x, i *ir.Value) (*ir.Value, ir.Type
 	}
 	if d.Kind != ir.ArrayType || i.Type != ir.Int {
 		return b.unsupported(site, "array index"), ir.Invalid
-	}
-	pos := site.Pos()
-	if idx, ok := site.(*ast.IndexExpression); ok {
-		pos = idx.End()
-		if pos.Column > 1 {
-			pos.Column--
-		}
 	}
 	return b.emit.EmitAt(pos, ir.OpIndex, b.address(d.Elem), x, i), d.Elem
 }

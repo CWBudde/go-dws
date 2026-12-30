@@ -34,7 +34,7 @@ type machine struct {
 	store *rt.Runtime
 	err   error
 	services
-	frames           []rt.Position
+	frames           []callSite
 	limit, liveSlots int
 }
 
@@ -72,14 +72,19 @@ func (p *Program) Execute(ctx context.Context, opts Options) (*backend.Failure, 
 		return nil, err
 	}
 	m.store = store
+	store.SetStackTrace(m.stackTrace)
 	m.run(1, nil)
 	if m.err != nil {
 		return nil, m.err
 	}
 	if e := store.Take(); e != nil {
-		return &backend.Failure{Message: e.DiagnosticMessage(), Line: e.Position.Line, Column: e.Position.Column}, m.writerErr
+		return &backend.Failure{Message: e.UnhandledMessage(), Line: e.Position.Line, Column: e.Position.Column, Callers: e.Callers()}, m.writerErr
 	}
 	return nil, m.writerErr
+}
+
+func (m *machine) stackTrace(p rt.Position) string {
+	return rt.FormatTrace(p, len(m.frames), func(i int) rt.Position { return m.frames[i].saved })
 }
 
 func (m *machine) run(id uint32, args []runtime.Value) runtime.Value {
@@ -93,13 +98,13 @@ func (m *machine) run(id uint32, args []runtime.Value) runtime.Value {
 		m.err = errors.New("bytecode call stack exceeds resource limit")
 		return nil
 	}
-	m.frames = append(m.frames, m.store.At)
+	m.frames = append(m.frames, callSite{saved: m.store.At, fn: id})
 	m.liveSlots += size
 	f := frame{fn: fn, slots: make([]runtime.Value, len(fn.slots)), scratch: make([]runtime.Value, fn.scratch)}
 	copy(f.slots[1:], args)
 	value := m.loop(&f, m.prog.layout.Functions[id].Name)
 	last := len(m.frames) - 1
-	m.store.At = m.frames[last]
+	m.store.At = m.frames[last].saved
 	m.frames = m.frames[:last]
 	m.liveSlots -= size
 	return value
@@ -122,7 +127,7 @@ func (m *machine) loop(f *frame, name string) runtime.Value {
 			if !ok {
 				e = nil
 			}
-			m.store.Raise(e)
+			m.store.RaiseAt(e, rt.Position{Routine: name, Line: b.raiseLine, Column: b.raiseColumn, RecordMethod: f.fn.record})
 		}
 		if m.store.Failed() {
 			if b.region == 0 {
@@ -167,7 +172,7 @@ func (m *machine) step(f *frame, b *block, routine string) {
 			return
 		}
 		in := &b.code[i]
-		m.store.At = rt.Position{Routine: routine, Line: in.line, Column: in.column}
+		m.store.At = rt.Position{Routine: routine, Line: in.line, Column: in.column, RecordMethod: f.fn.record}
 		out := m.execute(f, in)
 		if m.err != nil || m.store.Failed() {
 			return

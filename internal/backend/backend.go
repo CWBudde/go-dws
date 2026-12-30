@@ -4,6 +4,8 @@ package backend
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 
 	"github.com/cwbudde/go-dws/internal/ir"
 )
@@ -32,8 +34,23 @@ type Result struct {
 
 // Failure identifies an uncaught script error at its one-based source location.
 type Failure struct {
-	Message      string
+	Message string
+	// Callers contains the remaining DWScript trace lines, newest first.
+	// The fault's own position is stored separately below.
+	Callers      string
 	Line, Column int
+}
+
+// Diagnostic joins the fault and its call sites in DWScript wire format.
+func (f Failure) Diagnostic() string {
+	msg := f.Message
+	if f.Line > 0 && !strings.Contains(msg, "[line:") {
+		msg += fmt.Sprintf(" [line: %d, column: %d]", f.Line, f.Column)
+	}
+	if f.Callers != "" {
+		msg += "\n" + f.Callers
+	}
+	return msg
 }
 
 // ErrUnsupported marks a target limitation. Wrap it with a specific reason.

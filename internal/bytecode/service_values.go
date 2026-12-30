@@ -83,9 +83,6 @@ func (s *services) EvalFunctionPointer(runtime.Value, []runtime.Value) runtime.V
 	return s.NewError("function pointer calls require a compiled invocation")
 }
 
-func (s *services) GetCallStackString() string       { return "" }
-func (s *services) GetCallStackArray() runtime.Value { return s.CreateStringArray(nil) }
-
 func (s *services) ParseJSONString(text string) (runtime.Value, error) {
 	v, err := jsonvalue.Parse(text)
 	if err != nil {

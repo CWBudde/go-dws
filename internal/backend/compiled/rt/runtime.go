@@ -131,17 +131,20 @@ func (r *Runtime) Call(id ID, args []any) any {
 type Position struct {
 	Routine      string
 	Line, Column int
+	RecordMethod bool
 }
 
 // Exception is a script exception. Native handlers take the same object on a
 // rethrow, preserving both its DWScript class and the original source position.
 type Exception struct {
-	Message, Class string
-	trace          string
-	units          Text
-	Position       Position
-	Type           ID
-	explicit       bool
+	Message, Class     string
+	trace              string
+	units              Text
+	Position           Position
+	reRaise            Position
+	Type               ID
+	explicit           bool
+	thrown, userRaised bool
 }
 
 // Fail raises a runtime fault at the current source location.
@@ -157,7 +160,27 @@ func (r *Runtime) Raise(e *Exception) {
 	if e.trace == "" {
 		e.trace = r.trace(e.Position)
 	}
+	e.thrown = true
 	r.pending = e
+}
+
+// RaiseAt distinguishes an explicit raise from a bare rethrow. Clone the
+// diagnostic so a nested catch cannot modify the outer handler's exception.
+func (r *Runtime) RaiseAt(e *Exception, pos Position) {
+	if e == nil || pos.Line == 0 {
+		r.Raise(e)
+		return
+	}
+	next := *e
+	switch {
+	case e.thrown:
+		next.reRaise = pos
+		next.trace = r.trace(pos)
+	case e.explicit:
+		next.userRaised = true
+		next.Position = pos
+	}
+	r.Raise(&next)
 }
 
 // Failed reports whether generated code must branch to an exception edge.

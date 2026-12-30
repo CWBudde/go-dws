@@ -26,10 +26,12 @@ type routine struct {
 	builtin   builtins.BuiltinFunc
 	intrinsic rt.Builtin
 	name      string
+	unit      string
 	slots     []ir.Type
 	blocks    []block
 	regions   []region
 	scratch   int
+	record    bool
 }
 
 type region struct {
@@ -38,10 +40,11 @@ type region struct {
 }
 
 type block struct {
-	code           []operation
-	edges          []edge
-	result, region uint32
-	kind           ir.TermKind
+	code                   []operation
+	edges                  []edge
+	raiseLine, raiseColumn int
+	result, region         uint32
+	kind                   ir.TermKind
 }
 
 // Every transfer performs a simultaneous assignment of the destination
@@ -113,6 +116,11 @@ func (p *Program) declare(m *ir.Module) {
 	for i, f := range m.Functions {
 		decl := &p.layout.Functions[i+1]
 		p.routines[i+1].name = f.Name
+		p.routines[i+1].unit = f.Unit
+		p.routines[i+1].record = f.RecordMethod
+		if f.Unit != "" && !f.Builtin {
+			decl.Name = f.Unit + "." + f.Name
+		}
 		if f.Builtin {
 			fn := &p.routines[i+1]
 			fn.builtin = bindRegistry(&p.layout, decl)
@@ -166,6 +174,7 @@ func (p *Program) emit(f *routine, src *ir.Function, tables *compiled.Tables) er
 		dst := &f.blocks[i]
 		dst.region = regions[b.Region]
 		dst.kind, dst.result = b.Term.Kind, slots[b.Term.Value]
+		dst.raiseLine, dst.raiseColumn = b.Term.RaisePos.Line, b.Term.RaisePos.Column
 		for _, target := range b.Term.Targets {
 			dst.edges = append(dst.edges, edge{target: blocks[target]})
 		}

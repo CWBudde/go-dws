@@ -218,6 +218,7 @@ func (p *program) body(fn *ir.Function, enclosing *body) *body {
 		b.captures = make(map[*ast.FunctionDecl][]*ir.Value)
 		b.aliases = make(map[string]ir.Type)
 	} else {
+		fn.Unit = enclosing.fn.Unit
 		b.helperScope = enclosing.helperScope
 		b.vars = maps.Clone(enclosing.vars)
 		b.names = maps.Clone(enclosing.names)
