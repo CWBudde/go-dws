@@ -3,7 +3,7 @@ package interp
 import (
 	"io"
 
-	"github.com/cwbudde/go-dws/internal/interp/contracts"
+	"github.com/cwbudde/go-dws/internal/hostplatform"
 	"github.com/cwbudde/go-dws/internal/interp/evaluator"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	interptypes "github.com/cwbudde/go-dws/internal/interp/types"
@@ -36,7 +36,7 @@ func NewWithOptions(output io.Writer, opts Options) *Interpreter {
 	if hostPlatform == nil {
 		// Standalone interpreters need a default. dwscript.New supplies the
 		// engine's platform to each interpreter it creates.
-		hostPlatform = contracts.DefaultPlatform()
+		hostPlatform = hostplatform.Default()
 	}
 
 	evalConfig := &evaluator.Config{

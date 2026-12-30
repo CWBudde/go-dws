@@ -1,265 +1,85 @@
 package bytecode_test
 
 import (
-	"strings"
 	"testing"
+
+	"github.com/cwbudde/go-dws/internal/testutil/equivalence"
 )
 
-// ============================================================================
-// String Helper Method Tests
-// Tests that bytecode VM produces the same output as AST interpreter
-// ============================================================================
-
 func TestVMParity_StringHelpers(t *testing.T) {
-	tests := []struct {
-		name   string
-		source string
-	}{
-		// Conversion helpers
-		{
-			name: "ToUpper basic",
-			source: `
-				var s := 'hello';
-				PrintLn(s.ToUpper);
-			`,
-		},
-		{
-			name: "ToLower basic",
-			source: `
-				var s := 'WORLD';
-				PrintLn(s.ToLower);
-			`,
-		},
-		{
-			name: "ToInteger basic",
-			source: `
-				var s := '123';
-				PrintLn(IntToStr(s.ToInteger));
-			`,
-		},
-		{
-			name: "ToFloat basic",
-			source: `
-				var s := '3.14';
-				PrintLn(FloatToStr(s.ToFloat));
-			`,
-		},
-		{
-			name: "ToString identity",
-			source: `
-				var s := 'test';
-				PrintLn(s.ToString);
-			`,
-		},
-
-		// Search/Check helpers
-		{
-			name: "StartsWith true",
-			source: `
-				var s := 'hello';
-				if s.StartsWith('he') then
-					PrintLn('yes')
-				else
-					PrintLn('no');
-			`,
-		},
-		{
-			name: "StartsWith false",
-			source: `
-				var s := 'hello';
-				if s.StartsWith('wo') then
-					PrintLn('yes')
-				else
-					PrintLn('no');
-			`,
-		},
-		{
-			name: "EndsWith true",
-			source: `
-				var s := 'hello';
-				if s.EndsWith('lo') then
-					PrintLn('yes')
-				else
-					PrintLn('no');
-			`,
-		},
-		{
-			name: "Contains true",
-			source: `
-				var s := 'hello world';
-				if s.Contains('lo wo') then
-					PrintLn('found')
-				else
-					PrintLn('not found');
-			`,
-		},
-		{
-			name: "IndexOf found",
-			source: `
-				var s := 'hello';
-				PrintLn(IntToStr(s.IndexOf('ll')));
-			`,
-		},
-		{
-			name: "IndexOf not found",
-			source: `
-				var s := 'hello';
-				PrintLn(IntToStr(s.IndexOf('xyz')));
-			`,
-		},
-
-		// Extraction helpers
-		{
-			name: "Copy with 2 params",
-			source: `
-				var s := 'hello';
-				PrintLn(s.Copy(2, 3));
-			`,
-		},
-		{
-			name: "Copy with 1 param",
-			source: `
-				var s := 'hello';
-				PrintLn(s.Copy(3));
-			`,
-		},
-		{
-			name: "Before found",
-			source: `
-				var s := 'hello world';
-				PrintLn(s.Before(' '));
-			`,
-		},
-		{
-			name: "After found",
-			source: `
-				var s := 'hello world';
-				PrintLn(s.After(' '));
-			`,
-		},
-
-		// Split helper
-		{
-			name: "Split basic",
-			source: `
-				var s := 'a,b,c';
-				var parts := s.Split(',');
-				PrintLn(parts[0]);
-				PrintLn(parts[1]);
-				PrintLn(parts[2]);
-			`,
-		},
-
-		// Method chaining (via intermediate variables - direct chaining not yet fully supported)
-		{
-			name: "ToLower then Copy via variable",
-			source: `
-				var s := 'HELLO';
-				var lower := s.ToLower;
-				PrintLn(lower.Copy(2, 3));
-			`,
-		},
-
-		// Helpers on string literals
-		{
-			name: "Literal ToUpper",
-			source: `
-				PrintLn('hello'.ToUpper);
-			`,
-		},
-		{
-			name: "Literal Copy",
-			source: `
-				PrintLn('hello'.Copy(2, 3));
-			`,
-		},
-		{
-			name: "Literal StartsWith",
-			source: `
-				if 'test'.StartsWith('te') then
-					PrintLn('yes')
-				else
-					PrintLn('no');
-			`,
-		},
-
-		// Helpers in expressions
-		{
-			name: "Helper in concatenation",
-			source: `
-				PrintLn('hello'.ToUpper + ' ' + 'world'.ToLower);
-			`,
-		},
-		{
-			name: "Helper in arithmetic",
-			source: `
-				var result := '10'.ToInteger + '20'.ToInteger;
-				PrintLn(IntToStr(result));
-			`,
-		},
-
-		// Edge cases
-		{
-			name: "Empty string ToUpper",
-			source: `
-				var s := '';
-				PrintLn(s.ToUpper);
-			`,
-		},
-		{
-			name: "ToUpper with parens",
-			source: `
-				var s := 'test';
-				PrintLn(s.ToUpper());
-			`,
-		},
-		{
-			name: "StartsWith empty",
-			source: `
-				if 'test'.StartsWith('') then
-					PrintLn('yes')
-				else
-					PrintLn('no');
-			`,
-		},
-
-		// Complex scenarios
-		{
-			name: "Multiple helpers",
-			source: `
-				var s := 'hello world';
-				PrintLn(s.ToUpper);
-				PrintLn(s.Copy(1, 5));
-				if s.StartsWith('hello') then PrintLn('starts');
-				if s.EndsWith('world') then PrintLn('ends');
-				if s.Contains('lo wo') then PrintLn('contains');
-			`,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Run with AST interpreter
-			astOutput := runWithInterpreter(t, tt.source)
-
-			// Run with bytecode VM
-			bcOutput := runWithBytecode(t, tt.source)
-
-			// Compare outputs (normalize boolean case differences)
-			astNorm := normalizeOutput(astOutput)
-			bcNorm := normalizeOutput(bcOutput)
-
-			if astNorm != bcNorm {
-				t.Errorf("Output mismatch:\nAST output:\n%s\nBytecode output:\n%s", astOutput, bcOutput)
-			}
-		})
-	}
-}
-
-// normalizeOutput normalizes boolean output differences between interpreters
-// (AST interpreter outputs "True"/"False", bytecode VM outputs "true"/"false")
-func normalizeOutput(s string) string {
-	s = strings.ReplaceAll(s, "True", "true")
-	s = strings.ReplaceAll(s, "False", "false")
-	return s
+	checkVMParity(t, []equivalence.Case{
+		{Name: "ToUpper basic", Source: `var s := 'hello';
+PrintLn(s.ToUpper);`, Output: "HELLO\n"},
+		{Name: "ToLower basic", Source: `var s := 'WORLD';
+PrintLn(s.ToLower);`, Output: "world\n"},
+		{Name: "ToInteger basic", Source: `var s := '123';
+PrintLn(IntToStr(s.ToInteger));`, Output: "123\n"},
+		{Name: "ToFloat basic", Source: `var s := '3.14';
+PrintLn(FloatToStr(s.ToFloat));`, Output: "3.14\n"},
+		{Name: "ToString identity", Source: `var s := 'test';
+PrintLn(s.ToString);`, Output: "test\n"},
+		{Name: "StartsWith true", Source: `var s := 'hello';
+if s.StartsWith('he') then
+	PrintLn('yes')
+else
+	PrintLn('no');`, Output: "yes\n"},
+		{Name: "StartsWith false", Source: `var s := 'hello';
+if s.StartsWith('wo') then
+	PrintLn('yes')
+else
+	PrintLn('no');`, Output: "no\n"},
+		{Name: "EndsWith true", Source: `var s := 'hello';
+if s.EndsWith('lo') then
+	PrintLn('yes')
+else
+	PrintLn('no');`, Output: "yes\n"},
+		{Name: "Contains true", Source: `var s := 'hello world';
+if s.Contains('lo wo') then
+	PrintLn('found')
+else
+	PrintLn('not found');`, Output: "found\n"},
+		{Name: "IndexOf found", Source: `var s := 'hello';
+PrintLn(IntToStr(s.IndexOf('ll')));`, Output: "3\n"},
+		{Name: "IndexOf not found", Source: `var s := 'hello';
+PrintLn(IntToStr(s.IndexOf('xyz')));`, Output: "0\n"},
+		{Name: "Copy with 2 params", Source: `var s := 'hello';
+PrintLn(s.Copy(2, 3));`, Output: "ell\n"},
+		{Name: "Copy with 1 param", Source: `var s := 'hello';
+PrintLn(s.Copy(3));`, Output: "llo\n"},
+		{Name: "Before found", Source: `var s := 'hello world';
+PrintLn(s.Before(' '));`, Output: "hello\n"},
+		{Name: "After found", Source: `var s := 'hello world';
+PrintLn(s.After(' '));`, Output: "world\n"},
+		{Name: "Split basic", Source: `var s := 'a,b,c';
+var parts := s.Split(',');
+PrintLn(parts[0]);
+PrintLn(parts[1]);
+PrintLn(parts[2]);`, Output: "a\nb\nc\n"},
+		{Name: "ToLower then Copy via variable", Source: `var s := 'HELLO';
+var lower := s.ToLower;
+PrintLn(lower.Copy(2, 3));`, Output: "ell\n"},
+		{Name: "Literal ToUpper", Source: `PrintLn('hello'.ToUpper);`, Output: "HELLO\n"},
+		{Name: "Literal Copy", Source: `PrintLn('hello'.Copy(2, 3));`, Output: "ell\n"},
+		{Name: "Literal StartsWith", Source: `if 'test'.StartsWith('te') then
+	PrintLn('yes')
+else
+	PrintLn('no');`, Output: "yes\n"},
+		{Name: "Helper in concatenation", Source: `PrintLn('hello'.ToUpper + ' ' + 'world'.ToLower);`, Output: "HELLO world\n"},
+		{Name: "Helper in arithmetic", Source: `var result := '10'.ToInteger + '20'.ToInteger;
+PrintLn(IntToStr(result));`, Output: "30\n"},
+		{Name: "Empty string ToUpper", Source: `var s := '';
+PrintLn(s.ToUpper);`, Output: "\n"},
+		{Name: "ToUpper with parens", Source: `var s := 'test';
+PrintLn(s.ToUpper());`, Output: "TEST\n"},
+		{Name: "StartsWith empty", Source: `if 'test'.StartsWith('') then
+	PrintLn('yes')
+else
+	PrintLn('no');`, Output: "no\n"},
+		{Name: "Multiple helpers", Source: `var s := 'hello world';
+PrintLn(s.ToUpper);
+PrintLn(s.Copy(1, 5));
+if s.StartsWith('hello') then PrintLn('starts');
+if s.EndsWith('world') then PrintLn('ends');
+if s.Contains('lo wo') then PrintLn('contains');`, Output: "HELLO WORLD\nhello\nstarts\nends\ncontains\n"},
+	})
 }

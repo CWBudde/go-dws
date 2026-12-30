@@ -2,6 +2,7 @@ package rt
 
 import (
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -51,6 +52,22 @@ func TestScalarServices(t *testing.T) {
 		if e := r.Take(); e == nil {
 			t.Fatalf("%s accepted invalid input", name)
 		}
+	}
+}
+
+func TestObjectOutput(t *testing.T) {
+	l := objectLayout()
+	r, err := New(l, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var output strings.Builder
+	r.Output = &output
+	writeLine := builtinFor(t, &l, "println", objVoid, objBase, objReader, objBase, objReader)
+	child := r.NewObject(objChild)
+	writeLine(r, []any{child, child, (*Object)(nil), nil})
+	if got := output.String(); got != "Child instanceTInterfaceSymbolnilnil\n" || r.Failed() {
+		t.Fatalf("got %q, failure %v", got, r.Take())
 	}
 }
 

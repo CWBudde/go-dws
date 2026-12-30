@@ -29,7 +29,7 @@ func HexToInt(ctx Context, args []Value) Value {
 	intValue, err := strconv.ParseInt(s, 16, 64)
 	if err != nil {
 		msg := fmt.Sprintf("%q is not a valid hexadecimal number", strVal.Value)
-		if node := ctx.CurrentNode(); node != nil {
+		if node := currentNode(ctx); node != nil {
 			if posNode, ok := node.(interface{ Pos() lexer.Position }); ok {
 				pos := posNode.Pos()
 				if raiser, ok := ctx.(interface {

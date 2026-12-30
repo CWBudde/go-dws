@@ -4,11 +4,19 @@
 >
 > Date: 2025-11-21
 
-## Executive Summary
+## Current status
 
-Var parameters (by-reference parameters) allow functions/procedures to modify the caller's variables directly. This document analyzes the current implementation status and provides design guidance for completing var parameter support, particularly in the bytecode compiler/VM.
+A `var` parameter refers to the caller's storage. The evaluator uses a
+reference value. The [DWC 2.0 compiler](bytecode-vm.md) lowers the argument
+to a typed SSA address in [calls.go](../../internal/lower/calls.go).
+The [shared controls](../../internal/testutil/equivalence/var.go) cover
+aliasing, indexing, imports and lambdas across all execution paths.
 
-## Current Implementation Status
+The 2025 design below records the former stack VM and its proposed opcodes.
+Phase 11 superseded that proposal with verified SSA. Old `.dwc` files must
+be rebuilt from source.
+
+## Original implementation status
 
 ### Fully Implemented Layers
 
@@ -85,7 +93,7 @@ begin
 end;
 ```
 
-## Current Implementation Details
+## Original implementation details
 
 ### AST Node (pkg/ast/functions.go)
 
@@ -179,11 +187,11 @@ The following builtins require var parameter support (internal/interp/functions_
 - `TryStrToFloat(s, var value)` - Try parse float
 - `SetLength(var arr, newLen)` - Resize dynamic array
 
-## Bytecode Compiler Design
+## Original bytecode compiler proposal
 
-### Current Gap
+### Version 1 gap
 
-The bytecode compiler (internal/bytecode/compiler_statements.go:449-454) ignores `ByRef`:
+The initial stack compiler ignored `ByRef`. Its parameter loop was
 
 ```go
 for _, param := range fn.Parameters {
@@ -402,7 +410,7 @@ Run existing fixtures that use var parameters:
 - `testdata/fixtures/SimpleScripts/func_ptr_var.pas`
 - `testdata/fixtures/SimpleScripts/stack_depth.pas`
 
-## Implementation Plan
+## Original implementation plan
 
 ### Phase 1: Bytecode Infrastructure (1.3.7.1-1.3.7.3)
 
@@ -430,7 +438,7 @@ Run existing fixtures that use var parameters:
 3. Run fixture tests in bytecode mode
 4. Performance benchmarking
 
-## Acceptance Criteria
+## Original acceptance criteria
 
 - [ ] Parser correctly marks var parameters (DONE)
 - [ ] Semantic analyzer validates var parameter usage (DONE)

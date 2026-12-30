@@ -7,9 +7,8 @@ import (
 	"time"
 
 	"github.com/cwbudde/go-dws/internal/builtins"
-	"github.com/cwbudde/go-dws/internal/interp/contracts"
+	"github.com/cwbudde/go-dws/internal/hostplatform"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
-	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/platform"
 )
 
@@ -31,7 +30,7 @@ var _ builtins.Context = (*machine)(nil)
 func newServices(opts Options) services {
 	host := opts.Platform
 	if host == nil {
-		host = contracts.DefaultPlatform()
+		host = hostplatform.Default()
 	}
 	return services{host: host, output: opts.Output, random: runtime.NewXorShift()}
 }
@@ -39,7 +38,6 @@ func newServices(opts Options) services {
 func (s *services) NewError(format string, args ...any) runtime.Value {
 	return &runtime.ErrorValue{Message: fmt.Sprintf(format, args...)}
 }
-func (s *services) CurrentNode() ast.Node         { return nil }
 func (s *services) FS() platform.FileSystem       { return s.host.FS() }
 func (s *services) Now() time.Time                { return s.host.Now() }
 func (s *services) Sleep(d time.Duration)         { s.host.Sleep(d) }

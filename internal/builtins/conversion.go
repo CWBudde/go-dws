@@ -179,7 +179,7 @@ func StrToInt(ctx Context, args []Value) Value {
 		if base < 2 || base > 36 {
 			msg := fmt.Sprintf("Invalid base for string to integer conversion (%d)", base)
 
-			if node := ctx.CurrentNode(); node != nil {
+			if node := currentNode(ctx); node != nil {
 				if posNode, ok := node.(interface{ Pos() lexer.Position }); ok {
 					pos := posNode.Pos()
 					msg = fmt.Sprintf("%s [line: %d, column: %d]", msg, pos.Line, pos.Column)
@@ -226,7 +226,7 @@ func StrToInt(ctx Context, args []Value) Value {
 		}
 
 		// Attach source position if available
-		if node := ctx.CurrentNode(); node != nil {
+		if node := currentNode(ctx); node != nil {
 			if posNode, ok := node.(interface{ Pos() lexer.Position }); ok {
 				pos := posNode.Pos()
 				msg = fmt.Sprintf("%s [line: %d, column: %d]", msg, pos.Line, pos.Column)
@@ -274,7 +274,7 @@ func StrToFloat(ctx Context, args []Value) Value {
 		msg := fmt.Sprintf("%q is not a valid floating point value", strVal.Value)
 
 		// Attach source position if available
-		if node := ctx.CurrentNode(); node != nil {
+		if node := currentNode(ctx); node != nil {
 			if posNode, ok := node.(interface{ Pos() lexer.Position }); ok {
 				pos := posNode.Pos()
 				msg = fmt.Sprintf("%s [line: %d, column: %d]", msg, pos.Line, pos.Column)

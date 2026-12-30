@@ -132,6 +132,20 @@ func (r *Runtime) StringValue(value any) Text {
 	return ""
 }
 
+// PrintArgument preserves the declared view of an object. Both class and
+// interface registers store the same receiver, but their display differs.
+func (r *Runtime) PrintArgument(t ID, v any) string {
+	switch r.TypeKind(t) {
+	case Class:
+		if v == nil || v == (*Object)(nil) {
+			return "nil"
+		}
+	case Interface:
+		v = interfaceView{as[*Object](v)}
+	}
+	return r.PrintText(v)
+}
+
 // PrintText renders a compiled value for Print or PrintLn.
 func (r *Runtime) PrintText(v any) string {
 	if _, ok := v.(Null); ok {

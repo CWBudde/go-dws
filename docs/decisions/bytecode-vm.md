@@ -87,6 +87,21 @@ programs. Validation does not isolate a program from host services.
   90% in each folder, with passing executions and diagnostics protected
   separately by name. Publish fair benchmarks only after these checks.
 
+## Execution boundary
+
+Production code under `internal/bytecode` receives a verified module or a
+complete DWC file. The [dependency check](../../internal/bytecode/boundary_test.go)
+keeps source handling out of the VM. The interpreter and VM share the
+[runtime value types](../../internal/interp/runtime/) and
+[builtin registry](../../internal/builtins/). The evaluator can supply a
+current AST node for a diagnostic. The VM uses the instruction position.
+
+The [compiled runtime](../../internal/backend/compiled/) provides typed
+storage, dispatch, exception metadata and operations shared with LLVM.
+[Platform selection](../../internal/hostplatform/) works without loading
+the unit resolver, parser, semantic analyzer or evaluator. Run
+`go list -deps ./internal/bytecode` to check transitive dependencies.
+
 ## DWC 2.0 format
 
 The [writer](../../internal/bytecode/artifact.go) and [reader](../../internal/bytecode/load.go)

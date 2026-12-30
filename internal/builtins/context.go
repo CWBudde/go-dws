@@ -4,12 +4,8 @@
 // interpreter package. Built-in functions are implemented as regular functions
 // that take a Context interface, rather than methods on the Interpreter.
 //
-// The Context interface provides the minimal functionality that built-ins need:
-// - Error reporting with location information
-// - Access to the current AST node (for error messages)
-//
-// This allows both the legacy Interpreter and the new Evaluator to use the same
-// built-in implementations by implementing the Context interface.
+// The AST evaluator and compiled runtimes share the same registry. Builtins
+// that evaluate expressions use the separate VarParamContext interface.
 package builtins
 
 import (
@@ -32,24 +28,19 @@ type EnumTypeValueAccessor interface {
 // All built-in functions work with Value types.
 type Value = runtime.Value
 
-// Context provides the minimal interface that built-in functions need
-// to interact with the interpreter/evaluator.
-//
-// The Interpreter implements this interface to provide error reporting
-// and AST node tracking for built-in functions.
-//
-// Design rationale:
-// - Avoids circular dependency (builtins → interp → builtins)
-// - Enables code reuse between Interpreter and Evaluator
-// - Keeps built-in functions focused and testable
-type Context interface {
-	// NewError creates an error value with location information from the current node.
-	// It formats the message using fmt.Sprintf semantics.
-	NewError(format string, args ...interface{}) Value
+// currentNode supplies additional source context for evaluator errors.
+// Compiled execution attaches the position of the failing instruction.
+func currentNode(ctx Context) ast.Node {
+	if source, ok := ctx.(interface{ CurrentNode() ast.Node }); ok {
+		return source.CurrentNode()
+	}
+	return nil
+}
 
-	// CurrentNode returns the AST node currently being evaluated.
-	// This is used for error reporting to provide source location context.
-	CurrentNode() ast.Node
+// Context supplies the value and host services used by builtin functions.
+type Context interface {
+	// NewError creates a script error using fmt.Sprintf semantics.
+	NewError(format string, args ...interface{}) Value
 
 	// CurrentUnit returns the unit containing the executing expression.
 	// An empty name identifies the main module.

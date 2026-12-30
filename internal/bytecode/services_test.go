@@ -14,7 +14,7 @@ import (
 
 	"github.com/cwbudde/go-dws/internal/backend"
 	"github.com/cwbudde/go-dws/internal/builtins"
-	"github.com/cwbudde/go-dws/internal/interp/contracts"
+	"github.com/cwbudde/go-dws/internal/hostplatform"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/ir"
 	"github.com/cwbudde/go-dws/pkg/platform"
@@ -106,7 +106,7 @@ func TestBytecodeHostServices(t *testing.T) {
  PrintLn(YearOf(Now)); Sleep(2);
  PrintLn(IncrementGlobalVar('n'));
  WriteGlobalVar('v',42); PrintLn(ReadGlobalVar('v'));`)
-	host := &isolatedHost{Platform: contracts.DefaultPlatform(), store: builtins.NewGlobalVarStore(), fs: memoryFS{}}
+	host := &isolatedHost{Platform: hostplatform.Default(), store: builtins.NewGlobalVarStore(), fs: memoryFS{}}
 	for i := 1; i <= 2; i++ {
 		var out strings.Builder
 		failure, err := p.Execute(t.Context(), Options{Platform: host, Output: &out})
@@ -143,7 +143,7 @@ func TestBytecodeIsolatedServices(t *testing.T) {
 
 func TestBytecodeRandomizeUsesHostClock(t *testing.T) {
 	p := compileSource(t, "Randomize; PrintLn(RandSeed); Randomize; PrintLn(RandSeed);")
-	host := &isolatedHost{Platform: contracts.DefaultPlatform()}
+	host := &isolatedHost{Platform: hostplatform.Default()}
 	first := uint64(host.Now().UnixMilli())
 	first ^= first << 40
 	second := uint64(host.Now().UnixMilli()) ^ first

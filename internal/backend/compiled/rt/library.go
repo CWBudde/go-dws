@@ -99,14 +99,14 @@ func (l *Layout) bindOutput(f *Function) Builtin {
 	}
 	for _, p := range f.Params {
 		switch l.TypeKind(p) {
-		case Integer, Float, Boolean, String, Variant, Enum:
+		case Integer, Float, Boolean, String, Variant, Enum, Class, Interface:
 		default:
 			return nil
 		}
 	}
 	return func(r *Runtime, args []any) any {
-		for _, a := range args {
-			if _, err := io.WriteString(r.Output, r.PrintText(a)); err != nil {
+		for i, a := range args {
+			if _, err := io.WriteString(r.Output, r.PrintArgument(f.Params[i], a)); err != nil {
 				r.Fail(err.Error())
 				return nil
 			}

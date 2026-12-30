@@ -11,8 +11,8 @@ import (
 
 	"github.com/cwbudde/go-dws/internal/bytecode"
 	"github.com/cwbudde/go-dws/internal/frontend"
+	"github.com/cwbudde/go-dws/internal/hostplatform"
 	"github.com/cwbudde/go-dws/internal/interp"
-	"github.com/cwbudde/go-dws/internal/interp/contracts"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/lower"
 	"github.com/cwbudde/go-dws/internal/semantic"
@@ -47,7 +47,7 @@ func New(opts ...Option) (*Engine, error) {
 		return nil, errors.New("bytecode requires type checking, remove WithTypeCheck(false)")
 	}
 	if engine.options.Platform == nil {
-		engine.options.Platform = contracts.DefaultPlatform()
+		engine.options.Platform = hostplatform.Default()
 	}
 
 	return engine, nil
@@ -494,7 +494,7 @@ func (e *RuntimeError) Error() string {
 func (e *Engine) Platform() platform.Platform {
 	if e.options.Platform == nil {
 		// Preserve filesystem access for a zero-value Engine constructed without New.
-		return contracts.DefaultPlatform()
+		return hostplatform.Default()
 	}
 	return e.options.Platform
 }

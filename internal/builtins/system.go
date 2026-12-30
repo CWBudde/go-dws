@@ -322,7 +322,7 @@ func Format(ctx Context, args []Value) Value {
 		msg := baseMsg
 
 		// Get position from current node for error reporting
-		node := ctx.CurrentNode()
+		node := currentNode(ctx)
 		var pos interface{}
 		if node != nil {
 			nodePos := node.Pos()

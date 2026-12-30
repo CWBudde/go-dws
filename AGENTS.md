@@ -88,7 +88,7 @@ just run testdata/hello.dws    # Run a script
 # Run a script (AST interpreter - default)
 ./bin/dwscript run script.dws
 
-# Run with the experimental bytecode VM (incomplete; no verified speedup)
+# Run checked code on the experimental DWC 2.0 VM
 ./bin/dwscript run --bytecode script.dws
 
 # Show disassembled bytecode
@@ -127,8 +127,8 @@ just run testdata/hello.dws    # Run a script
                                     │
 Source Code → Lexer → Parser → AST → Semantic Analyzer
                                     │
-                                    └→ Bytecode Compiler → Bytecode VM → Output
-                                                          (experimental, incomplete)
+                                    └→ Verified SSA → Bytecode compiler → VM → Output
+                                                                       (experimental)
 ```
 
 ### Package Structure
@@ -189,14 +189,16 @@ The project follows standard Go project layout with `cmd/`, `internal/`, and `pk
   - See `docs/architecture/interp-evaluator-steady-state.md` for the current steady-state boundary
   - See `docs/history/progress-log-2026-09.md` for the completed shell cleanup and type-model consolidation
 
-- `internal/bytecode/` - Bytecode VM (experimental, incomplete, unmaintained; no verified speedup)
-  - `compiler.go`: AST-to-bytecode compiler with optimizations
-  - `vm.go`: Stack-based virtual machine with built-in function support
-  - `bytecode.go`: Bytecode format, constant pools, value types
-  - `disasm.go`: Bytecode disassembler for debugging
-  - `instruction.go`: 116 opcodes for DWScript operations
-  - `serializer.go`: Bytecode serialization/deserialization (.dwc file format)
-  - See [docs/decisions/bytecode-vm.md](docs/decisions/bytecode-vm.md) for details
+- `internal/bytecode/` - Experimental register VM for verified SSA
+  - `program.go` emits typed register code from `internal/lower` output
+  - `execute.go` and `calls.go` run fresh frames with shared runtime values
+  - `registry.go` binds checked calls to the builtin registry and compiled runtime
+  - `artifact.go`, `load.go` and `limits.go` write and validate DWC 2.0
+  - `listing.go` disassembles verified programs
+  - See [the VM decision](docs/decisions/bytecode-vm.md) for migration and coverage
+
+- `internal/backend/compiled/` supplies storage and dispatch shared with LLVM
+- `internal/hostplatform/` selects the default platform for both execution engines
 
 - `internal/errors/` - Error handling utilities
   - Error formatting and reporting
@@ -434,4 +436,4 @@ Revise `docs/` or `README.md` when interfaces, flags, or directory layout shift.
 
 **Memory Management**: Go's GC handles cleanup; no manual reference counting needed like Delphi.
 
-**Performance**: The AST evaluator is the only production engine. The bytecode VM is experimental and has no verified speedup; see `docs/decisions/bytecode-vm.md`.
+**Performance**. The AST evaluator is the only production engine. The bytecode VM is experimental. See [the VM decision](docs/decisions/bytecode-vm.md) for measured coverage and benchmark scope.

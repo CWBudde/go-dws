@@ -1,14 +1,15 @@
 //go:build js && wasm
 
-package contracts
+// Package hostplatform selects the default platform shared by execution engines.
+package hostplatform
 
 import (
 	"github.com/cwbudde/go-dws/pkg/platform"
 	wasmplatform "github.com/cwbudde/go-dws/pkg/platform/wasm"
 )
 
-// DefaultPlatform creates a WASM platform with a fresh in-memory filesystem.
+// Default creates a WASM platform with a fresh in-memory filesystem.
 // Engines reuse the platform across runs so files stay local to each engine.
-func DefaultPlatform() platform.Platform {
+func Default() platform.Platform {
 	return wasmplatform.NewWASMPlatform()
 }

@@ -4157,3 +4157,17 @@ imported routines and partial output. Additional tests cover class and Boolean
 `is`, unchecked options, aliases, cancellation, writer failures during cleanup and
 the two math examples with frontend errors. Public package tests, race tests,
 the LLVM suite, both VM corpus checks and lint on the changed code passed.
+
+### 11.16 Retire the stack compiler and VM
+
+Removed the version 1 AST compiler, stack instructions, optimizer, serializer,
+values and private builtin implementations. Migrated the language controls to
+fixed expectations on the evaluator, live VM and reloaded VM. Re-enabled the
+loop and function cases and covered implicit calls, cast targets, typed nil
+and class versus interface output. The original DWC 1.0 rejection sample stays.
+
+The value builtin context no longer requires a current AST node. Moving default
+platform selection to `internal/hostplatform` removed the transitive dependency
+on the unit loader, parser and semantic analyzer. The boundary test and
+`go list -deps ./internal/bytecode` confirmed the separation. Native, LLVM,
+WebAssembly and npm smoke tests passed. Lint found no new issues.

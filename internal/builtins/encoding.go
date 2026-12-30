@@ -178,7 +178,7 @@ func StrToXML(ctx Context, args []Value) Value {
 		// Enrich error with source position if available
 		msg := err.Error()
 		var excPos *lexer.Position
-		if node := ctx.CurrentNode(); node != nil {
+		if node := currentNode(ctx); node != nil {
 			switch n := node.(type) {
 			case *pkgast.MethodCallExpression:
 				pos := n.Method.Pos()

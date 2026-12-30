@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/cwbudde/go-dws/internal/builtins"
-	"github.com/cwbudde/go-dws/internal/interp/contracts"
+	"github.com/cwbudde/go-dws/internal/hostplatform"
 	"github.com/cwbudde/go-dws/pkg/platform"
 )
 
@@ -25,7 +25,7 @@ type ScriptClock struct {
 // NewScriptClock gives one fixture run an independent clock and global store.
 func NewScriptClock() *ScriptClock {
 	clock := &ScriptClock{
-		Platform: contracts.DefaultPlatform(),
+		Platform: hostplatform.Default(),
 		now:      time.Date(2026, 9, 19, 0, 0, 0, 0, time.UTC),
 		globals:  builtins.NewGlobalVarStore(),
 	}

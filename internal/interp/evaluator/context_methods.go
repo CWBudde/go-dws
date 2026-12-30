@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/cwbudde/go-dws/internal/builtins"
-	"github.com/cwbudde/go-dws/internal/interp/contracts"
+	"github.com/cwbudde/go-dws/internal/hostplatform"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -117,7 +117,7 @@ func (e *Evaluator) hostPlatform() platform.Platform {
 		// installed. Resolve the default per call rather than caching it here:
 		// an engine can be shared across goroutines, and a lazy write to shared
 		// state would be a race for the sake of an allocation nobody measured.
-		return contracts.DefaultPlatform()
+		return hostplatform.Default()
 	}
 	return e.engineState.Platform
 }

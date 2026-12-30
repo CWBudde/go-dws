@@ -5,7 +5,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/cwbudde/go-dws/internal/interp/contracts"
+	"github.com/cwbudde/go-dws/internal/hostplatform"
 	"github.com/cwbudde/go-dws/pkg/platform"
 )
 
@@ -21,7 +21,7 @@ func newDirectoryHost(dir string) (*directoryHost, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &directoryHost{Platform: contracts.DefaultPlatform(), root: root}, nil
+	return &directoryHost{Platform: hostplatform.Default(), root: root}, nil
 }
 
 func (h *directoryHost) FS() platform.FileSystem { return h }

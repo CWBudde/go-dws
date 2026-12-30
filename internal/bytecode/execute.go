@@ -215,11 +215,12 @@ func (m *machine) execute(f *frame, in *operation) runtime.Value {
 func (m *machine) builtin(id uint32, args []runtime.Value) runtime.Value {
 	decl := &m.prog.layout.Functions[id]
 	if decl.Name == "print" || decl.Name == "println" {
-		// Dynamic values may carry typed nil, JSON, or comparison markers
-		// private to the compiled runtime. Preserve them until formatting.
+		// Keep the declared receiver view and private runtime markers
+		// (typed nil, JSON, comparisons) until the last formatting step.
 		for i, t := range decl.Params {
-			if t == uint32(ir.Variant) {
-				args[i] = literal(m.store.PrintText(raw(args[i])))
+			switch m.store.TypeKind(t) {
+			case rt.Variant, rt.Class, rt.Interface:
+				args[i] = literal(m.store.PrintArgument(t, raw(args[i])))
 			}
 		}
 	}

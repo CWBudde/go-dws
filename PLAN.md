@@ -104,7 +104,7 @@ PrintLn(42);
   and 11.14 scores first. Route `run --bytecode`, default and explicit bytecode
   `compile`, `.dwc` loading and the Go API through one implementation. Check `--trace`,
   `--disassemble`, unchecked options, host bindings and atomic output on failure.
-- [ ] 11.16 **Retire the legacy implementation.** Migrate remaining test callers and
+- [x] 11.16 **Retire the legacy implementation.** Migrate remaining test callers and
   remove the duplicate AST compiler, value types and builtin implementations. Keep
   the agreed version 1 loading or rejection tests. Check for stale runtime dependencies.
 - [ ] 11.17 **Measure performance fairly.** Check results before timing. Separate
