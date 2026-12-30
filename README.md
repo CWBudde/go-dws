@@ -196,10 +196,11 @@ checked source and imported units through verified SSA. In the 16-folder
 backend suite, both live and reloaded bytecode matched **973 of 976** scored
 scripts. These results include 960 executions and 13 compiler diagnostics.
 See [VM coverage and limitations](docs/decisions/bytecode-vm.md#corpus-checks)
-for the three differences and two unscored drivers.
+for the three mismatches, two unscored drivers and additional differences
+observed outside that corpus.
 
 In [five Go benchmarks](docs/decisions/bytecode-vm.md#performance), bytecode
-compilation took 34% to 63% longer. The evaluator took 2.1 to 11.7 times as
+compilation took 35% to 71% longer. The evaluator took 2.1 to 11.7 times as
 long on repeated runs. Results depend on the script and machine.
 
 ```bash

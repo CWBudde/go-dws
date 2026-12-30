@@ -125,10 +125,6 @@ no artificial frame to `GetStackTrace` or to the recursion limit. Faults that
 escape a section identify its unit and stage, and script routine names in
 traces retain their unit qualifier.
 
-The compiled backends preserve the first failure if a finalizer raises
-during unwinding. The evaluator can report the finalizer error instead
-when both the program body and a unit finalizer fail.
-
 ## DWC 2.0 format
 
 The [writer](../../internal/bytecode/artifact.go) and [reader](../../internal/bytecode/load.go)
@@ -227,6 +223,29 @@ can improve but must remain scored.
 - All 14 other folders matched every scored driver. These results cover the
   backend corpus only. The interpreter compatibility report is separate.
 
+### Differences outside the scored corpus
+
+The shared compiler and the evaluator can produce different results on the
+following inputs. These observations come from separate source comparisons.
+They do not change the DWScript scores above.
+
+| Input | AST evaluator | Bytecode VM |
+| --- | --- | --- |
+| Assign `s[Change()] := '-'` when `s` starts as `'abc'` and `Change` sets `s := 'xyz'` and returns 2 | Leaves `xyz` | Updates the new string to `x-z` |
+| Pass `r.n` and `r` by reference. Replace the whole record with one containing 2, then write 42 through the first argument | Writes to the old field. The new record holds 2 | The address still refers to the same storage. The new record holds 42 |
+| Pass `m['missing'].item.n` by reference and assign 42 through it, where `item` is a nested record | Leaves the map empty | Inserts the record with `n = 42` |
+| A class helper property forwards a write through a nil instance to another class helper property that uses only class storage | Reports `Object not instantiated` | Calls the class accessor |
+| Run a unit with a finalization section as the main file | Skips that section | Runs it on successful exit before imported units finalize |
+| A program body and a unit finalizer both fail | Reports the finalizer error | Preserves the original error during unwinding |
+
+For code that runs on both engines, evaluate side-effecting indices before
+assignment, avoid overwriting the parent of a live field argument, and
+initialize a missing map entry before passing a nested field by reference.
+See the [storage model](compiler-backends.md) and the existing
+[string assignment](../../internal/lower/operand_lifetime_test.go),
+[helper](../../internal/lower/helpers_test.go) and
+[unit](../../internal/lower/units_test.go) controls.
+
 ## Performance
 
 The [benchmarks](../../pkg/dwscript/compile_mode_bench_test.go) cover five
@@ -261,15 +280,17 @@ is outside the timer. Every `Run` initializes fresh execution state.
   **load** measures `bytecode.Load` from memory, including verification and
   linking. These operations exclude disk I/O and script execution.
 
-The tables report independent medians of seven samples per measurement on
-Linux/amd64, AMD Ryzen 5 4600H, Go 1.26.8, one logical processor
+The tables report independent medians of seven samples per measurement at
+[commit f5f88565](https://github.com/CWBudde/go-dws/commit/f5f885656d301df8908ceba8a959ae50d130c737)
+on Linux/amd64, AMD Ryzen 5 4600H, Go 1.26.8, one logical processor
 (`-cpu=1`). Time is in microseconds per operation. Bytes and allocation counts
 are heap allocations per operation. The byte counts measure allocation traffic.
 
-On this machine the VM took **34% to 63% more time to compile** than the
-evaluator. The evaluator took **2.1 to 11.7 times as long** to run the five
-programs again. The VM allocated fewer bytes on every execution, but its
-counted loop made 8,750 allocations compared with 4,428 on the evaluator.
+On this machine the VM took **35% to 71% more time to compile** than the
+evaluator. The evaluator took 2.2 to 11.3 times as long for the first run
+and **2.1 to 11.7 times as long** on repeated runs. The VM allocated fewer
+bytes on every execution, but its counted loop made 8,750 allocations
+compared with 4,428 on the evaluator.
 A script that spends little time executing may never recover the extra
 compilation cost. Measure the actual workload before choosing an engine.
 These small programs do not establish production readiness. The VM remains
@@ -279,31 +300,31 @@ experimental pending a separate review.
 
 | Script | Stage | AST µs | VM µs | AST bytes | VM bytes | AST allocs | VM allocs |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Loops | compile | 230.21 | 317.34 | 193,136 | 226,664 | 2,244 | 2,582 |
-| Loops | first | 1,192.54 | 544.07 | 201,174 | 79,088 | 4,428 | 8,750 |
-| Loops | repeat | 1,158.27 | 551.53 | 201,163 | 79,088 | 4,428 | 8,750 |
-| Calls | compile | 304.33 | 407.24 | 219,504 | 268,456 | 2,438 | 2,907 |
-| Calls | first | 2,189.60 | 340.50 | 561,396 | 92,072 | 12,444 | 4,361 |
-| Calls | repeat | 2,236.41 | 323.21 | 561,384 | 92,072 | 12,444 | 4,361 |
-| Strings | compile | 295.46 | 399.36 | 207,616 | 253,200 | 2,371 | 2,798 |
-| Strings | first | 4,086.15 | 349.97 | 681,987 | 65,600 | 28,735 | 4,544 |
-| Strings | repeat | 4,037.84 | 344.70 | 681,976 | 65,600 | 28,735 | 4,544 |
-| Collections | compile | 304.84 | 480.39 | 206,752 | 295,424 | 2,322 | 3,153 |
-| Collections | first | 1,514.71 | 223.83 | 274,683 | 49,360 | 7,316 | 2,840 |
-| Collections | repeat | 1,506.88 | 222.51 | 274,672 | 49,360 | 7,316 | 2,840 |
-| Objects | compile | 421.66 | 688.48 | 266,975 | 364,317 | 2,859 | 3,927 |
-| Objects | first | 2,083.55 | 206.35 | 668,768 | 54,536 | 14,704 | 2,124 |
-| Objects | repeat | 2,170.07 | 200.59 | 668,778 | 54,536 | 14,704 | 2,124 |
+| Loops | compile | 236.03 | 318.56 | 193,136 | 226,728 | 2,244 | 2,582 |
+| Loops | first | 1,198.35 | 550.40 | 201,174 | 79,088 | 4,428 | 8,750 |
+| Loops | repeat | 1,190.23 | 554.98 | 201,163 | 79,088 | 4,428 | 8,750 |
+| Calls | compile | 304.89 | 413.59 | 219,504 | 268,552 | 2,438 | 2,907 |
+| Calls | first | 2,198.15 | 348.85 | 561,396 | 92,072 | 12,444 | 4,361 |
+| Calls | repeat | 2,281.22 | 332.65 | 561,384 | 92,072 | 12,444 | 4,361 |
+| Strings | compile | 287.92 | 390.60 | 207,616 | 253,264 | 2,371 | 2,798 |
+| Strings | first | 3,980.95 | 351.93 | 681,987 | 65,600 | 28,735 | 4,544 |
+| Strings | repeat | 3,956.56 | 337.79 | 681,977 | 65,600 | 28,735 | 4,544 |
+| Collections | compile | 297.02 | 492.31 | 206,752 | 303,656 | 2,322 | 3,266 |
+| Collections | first | 1,507.02 | 241.35 | 274,683 | 49,520 | 7,316 | 2,842 |
+| Collections | repeat | 1,456.76 | 220.83 | 274,672 | 49,512 | 7,316 | 2,842 |
+| Objects | compile | 425.83 | 727.01 | 266,975 | 378,287 | 2,859 | 4,055 |
+| Objects | first | 2,079.58 | 199.36 | 668,767 | 54,760 | 14,704 | 2,126 |
+| Objects | repeat | 2,111.98 | 200.29 | 668,778 | 54,752 | 14,704 | 2,126 |
 
 ### DWC 2.0 results
 
 | Script | Encode µs | Load µs | Encode bytes | Load bytes | Encode allocs | Load allocs |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Loops | 4.13 | 31.53 | 3,320 | 23,440 | 9 | 202 |
-| Calls | 6.64 | 45.66 | 5,368 | 32,096 | 10 | 269 |
-| Strings | 6.75 | 46.58 | 5,368 | 31,128 | 10 | 255 |
-| Collections | 14.12 | 90.36 | 12,536 | 57,136 | 12 | 495 |
-| Objects | 15.96 | 105.92 | 12,536 | 61,656 | 12 | 604 |
+| Loops | 4.25 | 32.10 | 3,320 | 23,440 | 9 | 202 |
+| Calls | 6.50 | 45.55 | 5,368 | 32,096 | 10 | 269 |
+| Strings | 6.85 | 46.69 | 5,368 | 31,128 | 10 | 255 |
+| Collections | 14.94 | 102.50 | 12,536 | 62,568 | 12 | 569 |
+| Objects | 20.61 | 124.22 | 17,912 | 70,856 | 13 | 686 |
 
 ## Version 1 history
 

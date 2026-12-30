@@ -4177,7 +4177,7 @@ WebAssembly and npm smoke tests passed. Lint found no new issues.
 [Reproducible benchmarks](../decisions/bytecode-vm.md#performance) exercise
 loops, calls, Unicode strings, collections and virtual dispatch. Each script
 has an independent output check on the evaluator, live VM and reloaded VM.
-Seven samples per operation on Linux/amd64 showed 34% to 63% more compile
+Seven samples per operation on Linux/amd64 showed 35% to 71% more compile
 time for the VM. The evaluator took 2.1 to 11.7 times as long on repeat runs.
 The VM allocated fewer bytes per run but made more allocations in the loop.
 The VM remains experimental. Both bytecode paths matched 973 of 976 scored
@@ -4259,3 +4259,25 @@ including repeated runs without the input files. A separate comparison
 matched all 960 successful bytecode drivers to the CLI artifacts after eager
 Go compilation and after delayed lowering of a checked AST program, twice
 each. The full Go 1.24 and 1.26 suites and focused 386 and race tests passed.
+
+### Phase 11 verification
+
+The [final measurements](../decisions/bytecode-vm.md#performance) use
+`f5f88565`, after the review fixes. Seven samples for each of 40 operations
+gave 280 samples. All 120 published time, byte and allocation medians were
+checked against the raw measurements. The [additional comparisons](../decisions/bytecode-vm.md#differences-outside-the-scored-corpus)
+record six cases where the evaluator and compiled targets can differ.
+
+- `go test -count=1 ./...` passed on Go 1.24.13 and 1.26.8, as did
+  `go test -count=1 -race ./...` on 1.26.8. Each covered 56 test packages.
+  Focused 386 tests, a clean exported build, vet, formatting, tidy and
+  changed-line lint checks passed.
+- `go run ./cmd/backend-report --target bytecode --corpus --check` passed
+  for both paths. All 960 executable drivers produced identical artifacts
+  and listings on the two toolchains. Live and reloaded output, diagnostics
+  and exit codes agreed. Interpreter fixture results were unchanged, with
+  1,793 passes, two existing Unicode iteration failures and 26 skips in scope.
+- The scalar IR, both JavaScript profiles, Wasm and LLVM 18 passed their
+  regression checks. The LLVM-tagged tests, `just wasm-test-unit` and
+  `just wasm-smoke` passed. Three minutes of `FuzzLoad` completed 1,527,011
+  executions without failure.
