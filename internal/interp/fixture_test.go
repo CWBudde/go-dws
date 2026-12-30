@@ -403,6 +403,14 @@ type fixtureRequest struct {
 	Source       string `json:"source"`
 	Hints        int    `json:"hints"`
 	ExpectErrors bool   `json:"expect_errors"`
+	AutoFormat   bool   `json:"auto_format,omitempty"`
+}
+
+func (req fixtureRequest) check() (testResult, string) {
+	if req.AutoFormat {
+		return runAutoFormatFixture(req.Source)
+	}
+	return runFixtureTest(req.Source, req.ExpectErrors, semantic.HintsLevel(req.Hints))
 }
 
 // fixtureResponse is a worker's verdict for a single fixture.
@@ -429,7 +437,7 @@ func TestFixtureWorkerMain(t *testing.T) {
 			var req fixtureRequest
 			var resp fixtureResponse
 			if jsonErr := json.Unmarshal(line, &req); jsonErr == nil {
-				result, detail := runFixtureTest(req.Source, req.ExpectErrors, semantic.HintsLevel(req.Hints))
+				result, detail := req.check()
 				resp = fixtureResponse{Result: int(result), Detail: detail}
 			} else {
 				// Emit an explicit failure instead of staying silent, so the parent fails

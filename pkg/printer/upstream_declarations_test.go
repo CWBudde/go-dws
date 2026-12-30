@@ -18,7 +18,10 @@ func TestUpstreamDeclarations(t *testing.T) {
 		{"forward", "type TA=class; TB=class(TA) end;", "type\n\tTA = class;\n\tTB = class (TA)\n\tend;\n\n"},
 		{"routine locals", "procedure Outer;var x: Integer;begin if a then x:=1 else x:=2; end;",
 			"procedure Outer;\nvar x : Integer;\nbegin\n\tif a then\n\t\tx := 1\n\telse x := 2;\nend;\n\n"},
-		{"SimpleFuncs", "procedure Hello;begin i:=1 end;", "procedure Hello;\nbegin\n\ti := 1\nend;\n\n"},
+		// FuncCalls repeats the first SimpleFuncs input and expectation.
+		{"SimpleFuncs/hello", "procedure Hello;begin i:=1 end;", "procedure Hello;\nbegin\n\ti := 1\nend;\n\n"},
+		{"SimpleFuncs/boolean", "procedure PrintBool(v:Variant);begin PrintLn(if v then'True' else'False');end;",
+			"procedure PrintBool(v : Variant);\nbegin\n\tPrintLn(if v then 'True' else 'False');\nend;\n\n"},
 		{"default property", "type T=class F:Integer;property Data[i:Integer]:Integer read F;default;end;",
 			"type\n\tT = class\n\t\tF : Integer;\n\n\t\tproperty Data[i : Integer] : Integer read F; default;\n\tend;\n\n"},
 		{"shared type name", "type TFlags=set of (Foo,Bar); var f:TFlags;", "type\n\tTFlags = set of (Foo, Bar);\nvar f : TFlags;\n"},

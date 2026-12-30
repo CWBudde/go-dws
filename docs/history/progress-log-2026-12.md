@@ -4397,3 +4397,19 @@ enum sharing a set name receives only one level of indentation.
 - Exercised the existing atomic replacement path with both profiles, including
   file modes, symlinks and read-only files where enforced. Documented the
   formatter and ran the README example with a freshly built CLI.
+
+### 13.10. Stability and semantics
+
+- Covered all 44 inline assertions in `UAutoFormatTests.pas`. There are
+  42 formatting assertions (one repeated `Hello` case) and two malformed
+  `SimpleClass` examples whose unfinished comments must refuse a write.
+- Checked all 820 named Pascal sources from the 13 folders in `SetUp`
+  against the existing source manifest. The test only executes these trusted
+  inputs in isolated workers, using decoded source and the shared frontend.
+- 819 were byte-identical on a second pass and equivalent in compilation,
+  output and runtime errors, including nine runtime failures. All 38 observed
+  differences in reported locations mapped to the same token boundaries.
+  Other bytes and stack frames must match. Both normal and race runs passed.
+- The one intentional refusal is [SimpleScripts/include_expr.pas](../../testdata/fixtures/SimpleScripts/include_expr.pas),
+  which uses location-sensitive expression includes. The test names the
+  source and the reason and fails on a new refusal. No fixture scores changed.

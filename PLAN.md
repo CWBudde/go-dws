@@ -165,7 +165,7 @@ Use the fixtures to settle layout differences and keep the [write safeguards](do
   upstream previews, diffs and writes. Verify stdin, files, recursive input,
   `-l`, `-d`, `-w`, exit codes and error messages. Retain atomic replacement,
   permissions and symlink handling. Document options and before/after examples.
-- [ ] 13.10 **Check stability and semantics.** Port the inline cases in
+- [x] 13.10 **Check stability and semantics.** Port the inline cases in
   `UAutoFormatTests`. Keep malformed examples such as the unfinished comment in
   `SimpleClass` as refusal tests. Inventory the 13 folders from `UAutoFormatTests.SetUp`.
   Compare compilation, output and runtime errors before and after formatting trusted
