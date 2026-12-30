@@ -26,6 +26,8 @@ func (b *body) statements(stmts []ast.Statement) {
 
 func (b *body) statement(stmt ast.Statement) {
 	switch s := stmt.(type) {
+	case *ast.JavaScriptStatement:
+		b.inlineScript(s)
 	case nil, *ast.EmptyStatement:
 		return
 	case *ast.UsesClause:
@@ -93,6 +95,12 @@ func (b *body) declarationOrControl(stmt ast.Statement) {
 }
 
 func (b *body) variables(s *ast.VarDeclStatement) {
+	if s.IsExternal && b.browser != nil {
+		for _, name := range s.Names {
+			b.pageVariable(ir.Invalid, name.Value, s.ExternalName, s.Type, s.Value)
+		}
+		return
+	}
 	if s.IsExternal {
 		b.unsupported(s, "external variable")
 		return
@@ -167,6 +175,9 @@ var compound = map[token.TokenType]ir.Op{
 
 func (b *body) assign(s *ast.AssignmentStatement) {
 	defer b.temporaries()()
+	if b.browser != nil && b.pageAssign(s) {
+		return
+	}
 	if b.helperAssign(s) || b.compoundMethod(s) || b.propertyAssign(s) {
 		return
 	}

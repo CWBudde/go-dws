@@ -2,14 +2,21 @@ package js
 
 import (
 	"errors"
+	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/ir"
+	"github.com/cwbudde/go-dws/internal/ir/browser"
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
-type browserHost struct{ resume string }
+type browserHost struct {
+	*browser.Program
+	resume    string
+	links     map[string]string
+	accessors []string
+}
 
 // ResumeName is the one page-level binding needed when a generator
 // continues across script tags. The caller chooses a free numeric suffix.
@@ -28,15 +35,15 @@ func (h *browserHost) prefix() string {
 // locals, unit initialization and finalization in a single activation while
 // the page runs its own JavaScript between calls. Single sections need no
 // global binding. Script failures propagate to the browser.
-func EmitBrowser(m *ir.Module, sections int, id uint) ([]string, error) {
+func EmitBrowser(m *browser.Program, sections int, id uint) ([]string, error) {
 	if sections < 1 {
 		return nil, errors.New("browser program has no sections")
 	}
-	h := &browserHost{}
+	h := &browserHost{Program: m, links: make(map[string]string)}
 	if sections > 1 {
 		h.resume = ResumeName(id)
 	}
-	code, err := emit(m, false, h)
+	code, err := emit(m.Module, false, h)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +59,34 @@ func EmitBrowser(m *ir.Module, sections int, id uint) ([]string, error) {
 }
 
 func (e *emitter) browserCall(fn *ir.Function, args []string) string {
-	switch name := ident.Normalize(fn.Name); name {
+	if block := e.browser.Inline[fn]; block != nil {
+		return e.inlineScript(block, fn, args)
+	}
+	if imp, ok := e.browser.Imports[fn]; ok {
+		return e.pageCall(fn, imp, args)
+	}
+	return e.pageBuiltin(fn, args, ident.Normalize(fn.Name))
+}
+
+func (e *emitter) pageBuiltin(fn *ir.Function, args []string, name string) string {
+	switch name {
+	case "browser.object":
+		return "({})"
+	case "browser.new":
+		for i, a := range args {
+			args[i] = e.toPage(fn.Params[i].Type, a)
+		}
+		return "new (" + pageClass(fn.Return) + ")(" + strings.Join(args, ", ") + ")"
+	case "browser.cast":
+		return "(" + e.toPage(fn.Params[0].Type, args[0]) + ")"
+	case "browser.read":
+		return e.fromPage(fn.Return, args[0]+"["+args[1]+"]")
+	case "browser.write":
+		return args[0] + "[" + args[1] + "] = " + e.toPage(fn.Params[2].Type, args[2])
+	case "object.is":
+		if len(args) == 2 && fn.Params[1].Type == ir.Int {
+			return "$pageIs(" + args[0] + ", Number(" + args[1] + "))"
+		}
 	case "browser.yield":
 		if e.browser.resume != "" && signature(fn, ir.Void) {
 			return "yield"
@@ -63,12 +97,107 @@ func (e *emitter) browserCall(fn *ir.Function, args []string) string {
 		} else {
 			name = "Print"
 		}
-		for i, p := range fn.Params {
-			if p.Type == ir.Int {
-				args[i] = "Number(" + args[i] + ")"
-			}
-		}
-		return name + "(" + strings.Join(args, ", ") + ")"
+		return e.pageCall(fn, browser.Import{Name: name}, args)
 	}
 	return ""
+}
+
+// Keep lexical page variables and dotted receivers outside the generated
+// scope, even when they happen to have the same names as compiler locals.
+// Only an identifier can be emitted verbatim. All keys are quoted.
+var pageIdentifier = regexp.MustCompile(`^[a-zA-Z_$][a-zA-Z_$0-9]*$`)
+
+const pageReserved = " arguments await break case catch class const continue debugger default delete do else enum eval export extends false finally for function if implements import in instanceof interface let new null package private protected public return static super switch this throw true try typeof var void while with yield "
+
+func (h *browserHost) link(name string) string {
+	if seen := h.links[name]; seen != "" {
+		return seen
+	}
+	path := strings.Split(name, ".")
+	root := path[0]
+	if !pageIdentifier.MatchString(root) || strings.Contains(pageReserved, " "+root+" ") {
+		root = "globalThis[" + quoted(root) + "]"
+	}
+	arg := "$arg"
+	if root == arg {
+		arg += "$"
+	}
+	for _, s := range path[1:] {
+		root += "[" + quoted(s) + "]"
+	}
+	ref := "$page[" + strconv.Itoa(len(h.accessors)) + "]"
+	h.links[name] = ref
+	h.accessors = append(h.accessors, "{get value() { return "+root+"; }, set value("+arg+") { "+root+" = "+arg+"; }, call(..."+arg+") { return "+root+"(..."+arg+"); }}")
+	return ref
+}
+
+func (e *emitter) toPage(t ir.Type, v string) string {
+	if t == ir.Int || e.definition(t).Kind == ir.EnumType {
+		return "Number(" + v + ")"
+	}
+	if d := e.definition(t); d.Kind == ir.ArrayType {
+		return "$outArray(" + v + ", x => " + e.toPage(d.Elem, "x") + ", x => " + e.fromPage(d.Elem, "x") + ")"
+	}
+	return v
+}
+
+func (e *emitter) fromPage(t ir.Type, v string) string {
+	if t == ir.Int || e.definition(t).Kind == ir.EnumType {
+		return "BigInt(" + v + ")"
+	}
+	if d := e.definition(t); d.Kind == ir.ArrayType {
+		return "$inArray(" + v + ", x => " + e.fromPage(d.Elem, "x") + ", x => " + e.toPage(d.Elem, "x") + ")"
+	}
+	return v
+}
+
+func (e *emitter) pageCell(t ir.Type, ref string) string {
+	return "{get value(){ return " + e.fromPage(t, ref) + "; }, set value(x){ " + ref + " = " + e.toPage(t, "x") + "; }}"
+}
+
+func (e *emitter) pageCall(fn *ir.Function, imp browser.Import, args []string) string {
+	for i, a := range args {
+		args[i] = e.toPage(fn.Params[i].Type, a)
+	}
+	start := 0
+	var target string
+	if imp.Owner == ir.Invalid {
+		ref := e.browser.link(imp.Name)
+		if imp.Property {
+			target = ref + ".value"
+		} else {
+			target = ref + ".call"
+		}
+	} else {
+		start = 1
+		receiver := args[0]
+		if imp.Static {
+			receiver = pageClass(imp.Owner)
+		}
+		target = receiver + "[" + quoted(imp.Name) + "]"
+	}
+	if imp.Property {
+		if len(args) > start {
+			target += "[" + args[start] + "]"
+		}
+	} else {
+		target += "(" + strings.Join(args[start:], ", ") + ")"
+	}
+	return e.fromPage(fn.Return, target)
+}
+
+func (e *emitter) inlineScript(block *browser.Block, fn *ir.Function, args []string) string {
+	var code strings.Builder
+	code.WriteString("{\n")
+	for i, arg := range args {
+		code.WriteString(block.Fragments[i])
+		t := e.definition(fn.Params[i].Type).Elem
+		code.WriteString("$pageBinding(" + arg + ", x => " + e.toPage(t, "x") + ", x => " + e.fromPage(t, "x") + ")")
+		if !block.Boxed[i] {
+			code.WriteString(".v")
+		}
+	}
+	code.WriteString(block.Fragments[len(args)])
+	code.WriteString("\n}")
+	return code.String()
 }

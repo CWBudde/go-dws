@@ -330,6 +330,15 @@ func (p *Parser) parseClassLevelMember(cursor *TokenCursor, classDecl *ast.Class
 // parseInstanceLevelMember parses instance-level members (regular fields, methods, properties, etc.).
 func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.ClassDecl, currentVisibility ast.Visibility) *TokenCursor {
 	currentType := cursor.Current().Type
+	if classDecl.IsAnonymous && (currentType == lexer.STRING || currentType == lexer.IDENT && cursor.Peek(1).Type == lexer.EQ) {
+		field := p.parseBrowserInitializer()
+		if field != nil {
+			decl := fieldsFromNames([]*ast.Identifier{field.Name}, field.Type, field.Value, currentVisibility, p.foundToken().Pos)[0]
+			decl.ExternalName = field.ExternalName
+			classDecl.Fields = append(classDecl.Fields, decl)
+		}
+		return p.cursor
+	}
 
 	switch currentType {
 	case lexer.CONST:
@@ -451,6 +460,11 @@ func (p *Parser) parseClassFieldQualifiers(fields []*ast.FieldDecl) {
 		p.nextToken()
 		if p.peekTokenIs(lexer.STRING) {
 			p.nextToken()
+			if p.filterScript {
+				for _, field := range fields {
+					field.ExternalName = p.cursor.Current().Literal
+				}
+			}
 		} else {
 			anchor := p.foundToken()
 			p.recordError(NewParserError(anchor.Pos, anchor.Length(), "String expected", ErrUnexpectedToken))
@@ -469,15 +483,95 @@ func (p *Parser) parseClassFieldQualifiers(fields []*ast.FieldDecl) {
 }
 
 func (p *Parser) parseClassDeclarationBody(nameIdent *ast.Identifier) *ast.ClassDecl {
+	return p.classBody(nameIdent, false)
+}
+
+func (p *Parser) classBody(nameIdent *ast.Identifier, anonymous bool) *ast.ClassDecl {
 	builder := p.StartNode()
 	cursor := p.cursor
 
 	classDecl := &ast.ClassDecl{
+		IsAnonymous: anonymous,
 		BaseNode:    ast.BaseNode{Token: cursor.Current()}, // 'class' token
 		Name:        nameIdent,
 		NestedTypes: []ast.Statement{},
 	}
 
+	p.classModifiers(classDecl)
+	if p.stopped() {
+		builder.Finish(classDecl)
+		return classDecl
+	}
+	cursor = p.cursor
+
+	// Check for forward declaration: type TForward = class;
+	if cursor.Peek(1).Type == lexer.SEMICOLON {
+		cursor = cursor.Advance() // move to semicolon
+		classDecl.CompletionPos = cursor.Current().Pos
+		p.cursor = cursor
+		p.parseClassDeprecatedDirective(classDecl)
+		// A bare "class;" with no parent/interfaces is a forward declaration whose
+		// full definition appears later. "class(TParent);" is instead a complete
+		// empty subclass, so it must not be treated as forward.
+		if classDecl.Parent == nil && len(classDecl.Interfaces) == 0 {
+			classDecl.IsForward = true
+		}
+		// Do NOT initialize the slices - leave them as nil so semantic analyzer
+		// can detect this as a forward declaration
+		builder.Finish(classDecl)
+		return classDecl
+	}
+
+	pendingAttributes, ok := p.classMembers(classDecl)
+	if !ok {
+		builder.Finish(classDecl)
+		annotateDeclaringClass(classDecl)
+		return classDecl
+	}
+	cursor = p.cursor
+
+	// Expect 'end'
+	if cursor.Current().Type != lexer.END {
+		if cursor.Current().Type == lexer.EOF {
+			// Upstream's member loop wants another member name once the input
+			// has run out (class_error5, empty_body), anchored at the last token.
+			// The code says what really went wrong, for the frontend's filters.
+			anchor := p.anchorFor(cursor.Current())
+			p.recordStop(NewParserError(anchor.Pos, anchor.Length(), expectedSentence(lexer.IDENT), ErrMissingEnd))
+		} else {
+			p.addError("expected 'end' to close class declaration", ErrMissingEnd)
+		}
+		builder.Finish(classDecl)
+		annotateDeclaringClass(classDecl)
+		return classDecl
+	}
+
+	for _, open := range pendingAttributes {
+		p.recordError(NewParserError(open.Pos, open.Length(), "Dangling attribute declaration", ErrInvalidSyntax))
+	}
+	classDecl.CompletionPos = cursor.Current().Pos
+	if anonymous {
+		builder.Finish(classDecl)
+		annotateDeclaringClass(classDecl)
+		return classDecl
+	}
+
+	// Expect terminating semicolon
+	if cursor.Peek(1).Type != lexer.SEMICOLON {
+		p.addExpected(lexer.SEMICOLON)
+		return nil
+	}
+	cursor = cursor.Advance() // move to SEMICOLON
+	p.cursor = cursor
+	p.parseClassDeprecatedDirective(classDecl)
+
+	builder.Finish(classDecl)
+	annotateDeclaringClass(classDecl)
+	return classDecl
+}
+
+func (p *Parser) classModifiers(classDecl *ast.ClassDecl) {
+	cursor := p.cursor
 	if cursor.Peek(1).Type == lexer.STATIC {
 		cursor = cursor.Advance() // move to 'static'
 		p.cursor = cursor
@@ -490,8 +584,7 @@ func (p *Parser) parseClassDeclarationBody(nameIdent *ast.Identifier) *ast.Class
 	p.parseClassParentAndInterfaces(classDecl)
 	cursor = p.cursor
 	if p.stopped() {
-		builder.Finish(classDecl)
-		return classDecl
+		return
 	}
 
 	// ABSTRACT and SEALED share a single modifier slot before ancestry.
@@ -503,8 +596,7 @@ func (p *Parser) parseClassDeclarationBody(nameIdent *ast.Identifier) *ast.Class
 		p.parseClassParentAndInterfaces(classDecl)
 		cursor = p.cursor
 		if p.stopped() {
-			builder.Finish(classDecl)
-			return classDecl
+			return
 		}
 	}
 
@@ -529,8 +621,7 @@ func (p *Parser) parseClassDeclarationBody(nameIdent *ast.Identifier) *ast.Class
 		p.parseClassParentAndInterfaces(classDecl)
 		cursor = p.cursor
 		if p.stopped() {
-			builder.Finish(classDecl)
-			return classDecl
+			return
 		}
 	}
 
@@ -539,33 +630,12 @@ func (p *Parser) parseClassDeclarationBody(nameIdent *ast.Identifier) *ast.Class
 		p.cursor = cursor.Advance()
 		classDecl.IsPartial = true
 		p.parseClassParentAndInterfaces(classDecl)
-		cursor = p.cursor
-		if p.stopped() {
-			builder.Finish(classDecl)
-			return classDecl
-		}
 	}
+}
 
-	// Check for forward declaration: type TForward = class;
-	if cursor.Peek(1).Type == lexer.SEMICOLON {
-		cursor = cursor.Advance() // move to semicolon
-		classDecl.CompletionPos = cursor.Current().Pos
-		p.cursor = cursor
-		p.parseClassDeprecatedDirective(classDecl)
-		// A bare "class;" with no parent/interfaces is a forward declaration whose
-		// full definition appears later. "class(TParent);" is instead a complete
-		// empty subclass, so it must not be treated as forward.
-		if classDecl.Parent == nil && len(classDecl.Interfaces) == 0 {
-			classDecl.IsForward = true
-		}
-		// Do NOT initialize the slices - leave them as nil so semantic analyzer
-		// can detect this as a forward declaration
-		decl := builder.Finish(classDecl).(*ast.ClassDecl)
-		return decl
-	}
-
+func (p *Parser) classMembers(classDecl *ast.ClassDecl) ([]lexer.Token, bool) {
 	// Parse class body (fields and methods) until 'end'
-	cursor = cursor.Advance() // move past 'class' or ')' or 'abstract' or 'external' or external name
+	cursor := p.cursor.Advance() // move past 'class' or ')' or 'abstract' or 'external' or external name
 	p.cursor = cursor
 
 	classDecl.Fields = []*ast.FieldDecl{}
@@ -591,8 +661,7 @@ func (p *Parser) parseClassDeclarationBody(nameIdent *ast.Identifier) *ast.Class
 			p.cursor = cursor
 			open := cursor.Current()
 			if p.parseAttribute() == nil {
-				builder.Finish(classDecl)
-				return classDecl
+				return nil, false
 			}
 			pendingAttributes = append(pendingAttributes, open)
 			cursor = p.cursor.Advance()
@@ -605,7 +674,7 @@ func (p *Parser) parseClassDeclarationBody(nameIdent *ast.Identifier) *ast.Class
 			p.cursor = cursor
 			nestedStmt := p.parseTypeDeclaration()
 			if nestedStmt != nil {
-				p.appendNestedType(classDecl, nestedStmt, nameIdent)
+				p.appendNestedType(classDecl, nestedStmt, classDecl.Name)
 			}
 			cursor = p.cursor
 			cursor = cursor.Advance()
@@ -627,49 +696,14 @@ func (p *Parser) parseClassDeclarationBody(nameIdent *ast.Identifier) *ast.Class
 		}
 
 		if p.stopped() {
-			builder.Finish(classDecl)
-			annotateDeclaringClass(classDecl)
-			return classDecl
+			return nil, false
 		}
 
 		cursor = cursor.Advance()
 		p.cursor = cursor
 	}
 
-	// Expect 'end'
-	if cursor.Current().Type != lexer.END {
-		if cursor.Current().Type == lexer.EOF {
-			// Upstream's member loop wants another member name once the input
-			// has run out (class_error5, empty_body), anchored at the last token.
-			// The code says what really went wrong, for the frontend's filters.
-			anchor := p.anchorFor(cursor.Current())
-			p.recordStop(NewParserError(anchor.Pos, anchor.Length(), expectedSentence(lexer.IDENT), ErrMissingEnd))
-		} else {
-			p.addError("expected 'end' to close class declaration", ErrMissingEnd)
-		}
-		decl, _ := builder.Finish(classDecl).(*ast.ClassDecl)
-		annotateDeclaringClass(decl)
-		return decl
-	}
-
-	for _, open := range pendingAttributes {
-		p.recordError(NewParserError(open.Pos, open.Length(), "Dangling attribute declaration", ErrInvalidSyntax))
-	}
-	classDecl.CompletionPos = cursor.Current().Pos
-
-	// Expect terminating semicolon
-	if cursor.Peek(1).Type != lexer.SEMICOLON {
-		p.addExpected(lexer.SEMICOLON)
-		return nil
-	}
-	cursor = cursor.Advance() // move to SEMICOLON
-	p.cursor = cursor
-	p.parseClassDeprecatedDirective(classDecl)
-
-	decl := builder.Finish(classDecl).(*ast.ClassDecl)
-	annotateDeclaringClass(decl)
-
-	return decl
+	return pendingAttributes, true
 }
 
 // annotateDeclaringClass records the owning class name on every routine declared
@@ -789,6 +823,14 @@ func (p *Parser) parseFieldDeclarations(visibility ast.Visibility) []*ast.FieldD
 	if fieldNames == nil {
 		return nil
 	}
+	externalName := ""
+	if p.filterScript && p.peekTokenIs(lexer.EXTERNAL) {
+		p.nextToken()
+		if !p.expectPeek(lexer.STRING) {
+			return nil
+		}
+		externalName = p.cursor.Current().Literal
+	}
 	cursor := p.cursor
 
 	// Parse optional type and/or initialization
@@ -843,7 +885,11 @@ func (p *Parser) parseFieldDeclarations(visibility ast.Visibility) []*ast.FieldD
 	cursor = cursor.Advance() // move to SEMICOLON
 	p.cursor = cursor
 
-	return fieldsFromNames(fieldNames, fieldType, initValue, visibility, cursor.Current().Pos)
+	fields := fieldsFromNames(fieldNames, fieldType, initValue, visibility, cursor.Current().Pos)
+	for _, field := range fields {
+		field.ExternalName = externalName
+	}
+	return fields
 }
 
 // Handles obj.field, obj.method(), and TClass.Create() syntax.

@@ -73,7 +73,7 @@ Keep those checks and measure the `.dws` drivers separately.
   Check overloads, constructors, external properties and duplicate names. Compare all
   five failure drivers without executing them, including the empty `external_already_defined`.
   Check both warning positions and the `Errors >>>>` / `Result >>>>` framing in `hint`.
-- [ ] 12.8 **Bind JavaScript externals.** Cover renamed globals, constructors, inheritance,
+- [x] 12.8 **Bind JavaScript externals.** Cover renamed globals, constructors, inheritance,
   fields, properties, methods, receivers and casts in `external_*` and `uses_hello`.
   Preserve published names in `publish_properties1`. Verify `anonymous_class`,
   `anonymous_record` and `auto_init_class_array` with their original initializers.

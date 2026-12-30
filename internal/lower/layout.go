@@ -48,6 +48,9 @@ func (p *program) arrayLayout(layout arrayLayout) ir.Type {
 
 func (b *body) prepareRecord(s *ast.RecordDecl) {
 	t := b.resolved(s)
+	if b.browser != nil {
+		b.recordKeys(t, s)
+	}
 	b.aliases[ident.Normalize(s.Name.Value)] = t
 	b.recordMembers(t, s.Methods, s.Properties)
 }

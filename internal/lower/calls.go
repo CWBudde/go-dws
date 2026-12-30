@@ -14,7 +14,7 @@ func (b *body) signature(d *ast.FunctionDecl) {
 	if d.IsForward {
 		return
 	}
-	if d.ClassName != nil || d.IsHelper || d.IsExternal || d.Body == nil {
+	if d.ClassName != nil || d.IsHelper || d.IsExternal && b.browser == nil || !d.IsExternal && d.Body == nil {
 		b.unsupported(d, "routine declaration")
 		return
 	}
@@ -23,6 +23,9 @@ func (b *body) signature(d *ast.FunctionDecl) {
 		ret = b.resolved(d.ReturnType)
 	}
 	fn := b.module.AddFunction(d.Name.Value, ret)
+	if d.IsExternal {
+		b.pageRoutine(fn, d, ir.Invalid)
+	}
 	b.parameters(fn, d)
 	b.routines[d] = fn
 	key := ident.Normalize(d.Name.Value)
@@ -43,7 +46,7 @@ func (b *body) parameters(fn *ir.Function, d *ast.FunctionDecl) {
 }
 
 func (b *body) routine(d *ast.FunctionDecl) {
-	if d.IsForward || b.helperRoutine(d) {
+	if d.IsForward || b.helperRoutine(d) || b.browser != nil && d.IsExternal {
 		return
 	}
 	fn := b.routines[d]

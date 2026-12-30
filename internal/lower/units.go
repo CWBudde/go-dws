@@ -110,7 +110,7 @@ func (b *body) planUnit(unit *ast.UnitDeclaration) unitPlan {
 		if section.Token.Type == token.IMPLEMENTATION {
 			stmts = &plan.private
 		}
-		*stmts = appendUnitDeclarations(*stmts, section.Token.Type, section.Statements)
+		*stmts = b.appendUnitDeclarations(*stmts, section.Token.Type, section.Statements)
 	}
 	b.setHelperUnit(unit.Name.Value, plan.public)
 	b.prepare(plan.public)
@@ -120,11 +120,11 @@ func (b *body) planUnit(unit *ast.UnitDeclaration) unitPlan {
 
 // Grouped type sections share the unit scope. Expose every declaration to
 // prepare before matching out-of-line method implementations.
-func appendUnitDeclarations(dst []ast.Statement, section token.TokenType, stmts []ast.Statement) []ast.Statement {
+func (b *body) appendUnitDeclarations(dst []ast.Statement, section token.TokenType, stmts []ast.Statement) []ast.Statement {
 	for _, stmt := range stmts {
 		if block, ok := stmt.(*ast.BlockStatement); ok && block.Token.Type == token.TYPE {
-			dst = appendUnitDeclarations(dst, section, block.Statements)
-		} else if !unitHeader(section, stmt) {
+			dst = b.appendUnitDeclarations(dst, section, block.Statements)
+		} else if !b.unitHeader(section, stmt) {
 			dst = append(dst, stmt)
 		}
 	}
@@ -134,12 +134,15 @@ func appendUnitDeclarations(dst []ast.Statement, section token.TokenType, stmts 
 // Checked calls already carry their resolved implementations. A bodyless
 // interface header has no code, nor does an external class or routine.
 // Only explicitly supported external calls can lower at use sites.
-func unitHeader(section token.TokenType, stmt ast.Statement) bool {
+func (b *body) unitHeader(section token.TokenType, stmt ast.Statement) bool {
 	switch d := stmt.(type) {
 	case *ast.FunctionDecl:
-		return d.IsExternal || (section == token.INTERFACE && d.Body == nil)
+		if d.IsExternal {
+			return b.browser == nil
+		}
+		return section == token.INTERFACE && d.Body == nil
 	case *ast.ClassDecl:
-		return d.IsExternal
+		return d.IsExternal && b.browser == nil
 	}
 	return false
 }

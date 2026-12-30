@@ -1104,6 +1104,12 @@ func (a *Analyzer) analyzeTypeCast(typeName string, args []ast.Expression, expr 
 		return nil, true
 	}
 
+	// A browser external describes an existing JS value. Its native
+	// prototype may expose methods even on a primitive such as a string.
+	if target, ok := targetType.(*types.ClassType); ok && target.IsExternal && a.filterScript {
+		return targetType, true
+	}
+
 	// ReadTypeCast recovers with a typed result for invalid scalar
 	// operands. Keep go-dws's numeric formatting extension for String.
 	if message := scalarCastError(types.GetUnderlyingType(argType), types.GetUnderlyingType(targetType)); message != "" {

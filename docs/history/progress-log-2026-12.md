@@ -4521,3 +4521,9 @@ enum sharing a set name receives only one level of indentation.
 
 - Scoped the JS language extension and variable argument policy to browser code and its units. Added the external `JObject` root and external property keys, distinguished implicit construction from a declared `Create` member, and kept a local external declaration separate from the unit-qualified name.
 - Compared all five `JSFilterScriptsFail` compilations in order, without evaluation. All matched, including the empty expectation. Chromium also matched both warning positions and the entire `Errors >>>>` / `Result >>>>` envelope in `hint`.
+
+### 12.8 JavaScript bindings and published values
+
+- Bound page variables, globals, functions, constructors, properties, static and instance members by declaration identity. Native subclasses preserve the prototype chain, page receiver and case-sensitive keys. Imported routines follow the same rules.
+- Added anonymous class and record initializers, typed arrays and published record snapshots. A filter-only inline statement preserves the original JavaScript initializers and checks their DWScript references.
+- All 15 `external_*` drivers, `uses_hello`, `anonymous_class`, `anonymous_record`, `publish_properties1` and `auto_init_class_array` matched in Chromium. With earlier controls that brings the browser run to 26 passing drivers. Extra cases cover lexical collisions, dotted receivers and different reader and writer keys.

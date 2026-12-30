@@ -5,6 +5,7 @@ import (
 
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/token"
 )
 
 // parseAnonymousRecordExpression parses DWScript's anonymous record constructor
@@ -44,6 +45,10 @@ func (p *Parser) parseAnonymousRecordExpression() ast.Expression {
 		if current.Type == lexer.EOF {
 			p.addError("expected 'end' to close record expression", ErrMissingEnd)
 			return nil
+		}
+		if p.filterScript && (current.Type == lexer.PRIVATE || current.Type == lexer.PUBLIC || current.Type == lexer.PUBLISHED) {
+			p.nextToken()
+			continue
 		}
 		switch current.Type {
 		case lexer.PROPERTY:
@@ -101,6 +106,9 @@ func (p *Parser) parseAnonymousRecordField() *ast.FieldInitializer {
 		p.addError(fmt.Sprintf("expected record field name, got %s", nameToken.Type), ErrUnexpectedToken)
 		return nil
 	}
+	if p.filterScript {
+		return p.parseBrowserInitializer()
+	}
 
 	fieldName := &ast.Identifier{
 		BaseNode: ast.BaseNode{
@@ -131,4 +139,44 @@ func (p *Parser) parseAnonymousRecordField() *ast.FieldInitializer {
 		Name:  fieldName,
 		Value: value,
 	}
+}
+
+// Inline types are hoisted just ahead of the statement, like inline enums.
+// The expression still constructs a fresh object on every evaluation.
+func (p *Parser) parseAnonymousClass() ast.Expression {
+	start := p.cursor.Current()
+	name := &ast.Identifier{BaseNode: ast.BaseNode{Token: start}, Value: fmt.Sprintf("$class$%d", start.Pos.Offset)}
+	decl := p.classBody(name, true)
+	if decl == nil || decl.IsForward || p.stopped() {
+		return nil
+	}
+	if decl.Parent == nil {
+		decl.Parent = &ast.Identifier{BaseNode: name.BaseNode, Value: "JObject"}
+	}
+	p.pendingTypeDecls = append(p.pendingTypeDecls, decl)
+	return &ast.NewExpression{BaseNode: ast.BaseNode{Token: token.NewToken(lexer.NEW, "new", start.Pos), EndPos: p.cursor.Current().End()}, ClassName: name}
+}
+
+// Browser object literals accept both initializer operators, quoted keys,
+// an optional annotation, and a separately spelled external key.
+func (p *Parser) parseBrowserInitializer() *ast.FieldInitializer {
+	t := p.cursor.Current()
+	name := &ast.Identifier{BaseNode: ast.BaseNode{Token: t}, Value: t.Literal}
+	var annotation ast.VarDeclStatement
+	p.parseVarType(&annotation)
+	value := p.parseFieldInitializer([]*ast.Identifier{name})
+	if value == nil && annotation.Type == nil {
+		p.addExpectedStop(lexer.ASSIGN)
+		return nil
+	}
+	f := &ast.FieldInitializer{BaseNode: name.BaseNode, Type: annotation.Type, Name: name, Value: value}
+	if p.peekTokenIs(lexer.SEMICOLON) && p.cursor.Peek(2).Type == lexer.EXTERNAL {
+		p.cursor = p.cursor.AdvanceN(2)
+		if !p.expectPeek(lexer.STRING) {
+			return nil
+		}
+		f.ExternalName = p.cursor.Current().Literal
+	}
+	f.EndPos = p.cursor.Current().End()
+	return f
 }

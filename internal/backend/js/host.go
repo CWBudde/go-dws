@@ -42,6 +42,8 @@ func (e *emitter) prelude() {
 	e.line("}")
 	if e.browser == nil {
 		e.line("function $write(s) { process.stdout.write(s); }")
+	} else {
+		e.line(browserJS)
 	}
 	for _, source := range []string{runtimeJS, collectionsJS, objectJS, mathlib.Runtime(), stringlib.Runtime(), datelib.Runtime(), variantlib.Runtime(e.nativeVariants)} {
 		for line := range strings.Lines(source) {

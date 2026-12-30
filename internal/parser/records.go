@@ -292,7 +292,7 @@ func (p *Parser) parseRecordFieldDeclarations(visibility ast.Visibility) []*ast.
 	var initValue ast.Expression
 
 	// Check if this is type inference (Name := Value) or explicit type (Name : Type [= Value])
-	if cursor.Peek(1).Type == lexer.ASSIGN {
+	if cursor.Peek(1).Type == lexer.ASSIGN || p.filterScript && cursor.Peek(1).Type == lexer.EQ {
 		// Type inference: Name := Value
 		if len(fieldNames) > 1 {
 			p.addError("type inference not allowed for comma-separated field declarations", ErrInvalidExpression)

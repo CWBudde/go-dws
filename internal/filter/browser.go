@@ -36,7 +36,7 @@ func (f *files) template(d *Document) (Source, error) {
 	if len(stops) != len(ends)-1 {
 		return Source{}, errors.New("pas2js section boundary lost during preprocessing")
 	}
-	m, err := lower.LowerBrowser(result, stops)
+	m, err := lower.Browser(result, stops)
 	if err != nil {
 		var unsupported *lower.UnsupportedError
 		if errors.As(err, &unsupported) && unsupported.File == "" {

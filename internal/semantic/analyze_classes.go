@@ -606,7 +606,7 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 			return nil
 		}
 
-		if objectTypeResolved == types.VARIANT && a.jsExternalVariantRead(expr.Object) {
+		if objectTypeResolved == types.VARIANT && (a.filterScript || a.jsExternalVariantRead(expr.Object)) {
 			return types.VARIANT
 		}
 		a.addCompilerStop(NewAccessibleMemberError(expr.Member.Token.Pos, expr.Member.Value, objectType.String()))
@@ -828,7 +828,7 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 
 	// A browser constructor can be invoked with new, but a named .Create
 	// member is visible on an external only if it was explicitly declared.
-	if isMetaclass && ident.Equal(memberName, "create") && !(a.filterScript && classType.IsExternal) {
+	if isMetaclass && ident.Equal(memberName, "create") && (!a.filterScript || !classType.IsExternal) {
 		if classType.IsAbstract || len(a.getUnimplementedAbstractMethods(classType)) > 0 {
 			a.addStructuredError(NewAbstractInstantiationError(expr.Member.Token.Pos))
 			return classType

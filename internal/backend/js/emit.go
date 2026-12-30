@@ -70,7 +70,7 @@ func (e *emitter) line(s string) {
 
 func (e *emitter) script(tree *structure.Module) error {
 	if e.browser != nil {
-		e.line(e.browser.prefix() + "(() => {")
+		e.line(e.browser.prefix() + "(($page) => {")
 	} else {
 		e.line("(() => {")
 	}
@@ -82,7 +82,11 @@ func (e *emitter) script(tree *structure.Module) error {
 	for _, g := range tree.Source.Globals {
 		name := names.claim("g_", g.Name)
 		e.globals[g] = name
-		e.line("const " + name + " = " + e.cell(g.Type) + ";")
+		value := e.cell(g.Type)
+		if e.browser != nil && e.browser.Globals[g] != "" {
+			value = e.pageCell(g.Type, e.browser.link(e.browser.Globals[g])+".value")
+		}
+		e.line("const " + name + " = " + value + ";")
 	}
 	if err := e.declare(tree, names); err != nil {
 		return err
@@ -107,7 +111,11 @@ func (e *emitter) script(tree *structure.Module) error {
 		e.line("}")
 	}
 	e.depth--
-	e.line("})();")
+	if e.browser != nil {
+		e.line("})([" + strings.Join(e.browser.accessors, ", ") + "]);")
+	} else {
+		e.line("})();")
+	}
 	return nil
 }
 

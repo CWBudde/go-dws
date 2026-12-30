@@ -40,6 +40,9 @@ func (e *emitter) classes() error {
 		t := ir.FirstUser + ir.Type(i)
 		e.line(fmt.Sprintf("$classes.set(%d, {ref: new $ClassRef(%d), name: %s, parent: %d, fields: () => [%s], destroy: %s, interfaces: new Map(), methods: new Map()});",
 			t, t, quoted(d.Name), d.Parent, strings.Join(fields, ", "), destroy))
+		if e.browser != nil && e.browser.Classes[t] != nil {
+			e.pageClass(t)
+		}
 	}
 	for _, impl := range e.module.Interfaces {
 		e.line(fmt.Sprintf("$classes.get(%d).interfaces.set(%d, %t);", impl.Class, impl.Interface, !impl.Indirect))
@@ -83,6 +86,9 @@ func (e *emitter) resolveMethod(in *ir.Instr, receiver string) string {
 }
 
 func (e *emitter) classField(in *ir.Instr, x string) string {
+	if e.browser != nil && e.browser.Classes[in.Args[0].Type] != nil {
+		return e.pageField(in, x)
+	}
 	// IR field indices are local to the static receiver's declaration.
 	// Object storage starts with all fields inherited from its ancestors.
 	offset := in.Index
@@ -94,6 +100,9 @@ func (e *emitter) classField(in *ir.Instr, x string) string {
 
 func (e *emitter) objectCast(in *ir.Instr, x string) string {
 	from, to := in.Args[0].Type, in.Result.Type
+	if e.browser != nil && (e.browser.Classes[to] != nil || e.browser.Classes[from] != nil && e.definition(to).Kind == ir.ClassType) {
+		return x
+	}
 	if e.objectType(from) && to == ir.Variant {
 		if e.definition(from).Kind == ir.InterfaceType {
 			if e.nativeVariants {

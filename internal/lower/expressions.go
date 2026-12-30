@@ -113,6 +113,11 @@ func (b *body) convert(node ast.Node, v *ir.Value, to ir.Type) *ir.Value {
 	if from == to && from != ir.Void {
 		return v
 	}
+	if b.browser != nil {
+		if value := b.pageConversion(node, v, to); value != nil {
+			return value
+		}
+	}
 	if x, ok := b.collectionCast(node, v, to); ok {
 		return x
 	}

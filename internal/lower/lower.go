@@ -10,6 +10,7 @@ import (
 
 	"github.com/cwbudde/go-dws/internal/frontend"
 	"github.com/cwbudde/go-dws/internal/ir"
+	"github.com/cwbudde/go-dws/internal/ir/browser"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/internal/units"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -37,21 +38,28 @@ func (e *UnsupportedError) Error() string {
 // program entry, including initialization of global storage in source order.
 // Each invocation owns its graph and leaves the frontend result unchanged.
 func Lower(result *frontend.Result) (*ir.Module, error) {
-	return lower(result, nil)
+	return lower(result, nil, nil)
 }
 
-// LowerBrowser preserves the points where execution returns to a page
+// Browser preserves the points where execution returns to a page
 // between top-level pas2js regions. All regions share one lexical scope.
-func LowerBrowser(result *frontend.Result, boundaries []token.Position) (*ir.Module, error) {
-	return lower(result, boundaries)
+func Browser(result *frontend.Result, boundaries []token.Position) (*browser.Program, error) {
+	page := browser.NewProgram()
+	m, err := lower(result, boundaries, page)
+	if err != nil {
+		return nil, err
+	}
+	page.Module = m
+	return page, nil
 }
 
-func lower(result *frontend.Result, boundaries []token.Position) (*ir.Module, error) {
+func lower(result *frontend.Result, boundaries []token.Position, page *browser.Program) (*ir.Module, error) {
 	if result == nil || result.Program == nil || result.SemanticInfo == nil ||
 		!result.SemanticAttempted || !result.SemanticSuccessful || result.HasFatalDiagnostics() {
 		return nil, errors.New("lower: expected a successfully analyzed program")
 	}
 	p := &program{
+		browser: page,
 		info:    result.SemanticInfo,
 		units:   result.UnitRegistry,
 		objects: newObjects(), layouts: newLayouts(),
@@ -74,19 +82,7 @@ func lower(result *frontend.Result, boundaries []token.Position) (*ir.Module, er
 	}
 	b.prepare(result.Program.Statements)
 	b.prepareBoxes(result.Program)
-	rest := result.Program.Statements
-	for _, stop := range boundaries {
-		i := 0
-		for i < len(rest) && rest[i].Pos().Offset < stop.Offset {
-			i++
-		}
-		b.statements(rest[:i])
-		if p.err == nil && b.block.Term == nil {
-			b.intrinsicAt(stop, "browser.yield", ir.Void)
-		}
-		rest = rest[i:]
-	}
-	b.statements(rest)
+	b.sections(result.Program.Statements, boundaries)
 	if p.err == nil {
 		p.bindMethods()
 	}
@@ -103,6 +99,8 @@ func lower(result *frontend.Result, boundaries []token.Position) (*ir.Module, er
 }
 
 type program struct {
+	published       map[ir.Type][]pageMember
+	browser         *browser.Program
 	operatorTargets map[*types.FunctionType]*ast.FunctionDecl
 	activeException *ir.Global
 	err             error
@@ -445,4 +443,19 @@ func (b *body) initial(t ast.TypeExpression, value ast.Expression) *ir.Value {
 		return b.zero(typ)
 	}
 	return b.assignedValue(value, typ)
+}
+
+func (b *body) sections(rest []ast.Statement, boundaries []token.Position) {
+	for _, stop := range boundaries {
+		i := 0
+		for i < len(rest) && rest[i].Pos().Offset < stop.Offset {
+			i++
+		}
+		b.statements(rest[:i])
+		if b.err == nil && b.block.Term == nil {
+			b.intrinsicAt(stop, "browser.yield", ir.Void)
+		}
+		rest = rest[i:]
+	}
+	b.statements(rest)
 }

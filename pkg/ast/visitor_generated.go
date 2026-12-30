@@ -120,6 +120,8 @@ func Walk(v Visitor, node Node) {
 		walkInvariantClause(n, v)
 	case *IsExpression:
 		walkIsExpression(n, v)
+	case *JavaScriptStatement:
+		walkJavaScriptStatement(n, v)
 	case *LambdaExpression:
 		walkLambdaExpression(n, v)
 	case *MemberAccessExpression:
@@ -524,6 +526,9 @@ func walkFieldDecl(n *FieldDecl, v Visitor) {
 
 // walkFieldInitializer walks a FieldInitializer node
 func walkFieldInitializer(n *FieldInitializer, v Visitor) {
+	if n.Type != nil {
+		Walk(v, n.Type)
+	}
 	if n.Value != nil {
 		Walk(v, n.Value)
 	}
@@ -827,6 +832,15 @@ func walkIsExpression(n *IsExpression, v Visitor) {
 	}
 	if n.Right != nil {
 		Walk(v, n.Right)
+	}
+}
+
+// walkJavaScriptStatement walks a JavaScriptStatement node
+func walkJavaScriptStatement(n *JavaScriptStatement, v Visitor) {
+	for _, item := range n.Bindings {
+		if item != nil {
+			Walk(v, item)
+		}
 	}
 }
 

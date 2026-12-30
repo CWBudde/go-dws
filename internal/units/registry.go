@@ -223,7 +223,7 @@ func (r *UnitRegistry) readUnit(name, filePath string, forAnalysis bool) (*Unit,
 	if resolver == nil {
 		resolver = lexer.NewFileIncludeResolver(filepath.Dir(filePath))
 	}
-	l := lexer.New(string(source), lexer.WithIncludeResolver(resolver), lexer.WithDefines(r.defines...))
+	l := lexer.New(string(source), lexer.WithIncludeResolver(resolver), lexer.WithDefines(r.defines...), lexer.WithFilterScript(r.filterScript))
 	p := parser.NewParserBuilder(l).WithStrictMode(r.dwscriptCompatibility).WithFilterScript(r.filterScript).Build()
 	program := p.ParseProgram()
 

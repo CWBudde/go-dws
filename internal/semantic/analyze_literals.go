@@ -714,6 +714,16 @@ func (a *Analyzer) analyzeAnonymousRecordExpression(expr *ast.AnonymousRecordExp
 		}
 		memberNames[key] = true
 
+		if field.Type != nil {
+			typ, err := a.resolveTypeExpression(field.Type)
+			if err != nil {
+				a.addStructuredError(NewGenericError(field.Type.Pos(), err.Error()))
+				continue
+			}
+			a.validateFieldInitializer(&ast.FieldDecl{BaseNode: field.BaseNode, InitValue: field.Value}, field.Name.Value, typ)
+			recordType.AddField(field.Name.Value, typ, true)
+			continue
+		}
 		fieldType := a.analyzeExpression(field.Value)
 		if fieldType == nil {
 			return nil

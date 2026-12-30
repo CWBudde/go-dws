@@ -311,7 +311,7 @@ func ParseWithOptions(source string, opts Options) *Result {
 	} else if mainFile == "" {
 		mainFile = opts.Filename
 	}
-	l := lexer.New(source, lexer.WithIncludeResolver(resolver), lexer.WithDefines(opts.Defines...), lexer.WithMainFileName(mainFile))
+	l := lexer.New(source, lexer.WithIncludeResolver(resolver), lexer.WithDefines(opts.Defines...), lexer.WithMainFileName(mainFile), lexer.WithFilterScript(opts.FilterScript))
 	p := parser.NewParserBuilder(l).WithStrictMode(opts.DWScriptCompatibility).WithFilterScript(opts.FilterScript).Build()
 	program := p.ParseProgram()
 

@@ -41,14 +41,14 @@ func newScriptFiles(opts Options) *files {
 	return f
 }
 
-func (files *files) analyze(source Source) *frontend.Result {
-	source, err := files.expand(source, files.opts.Frontend.Filename)
+func (f *files) analyze(source Source) *frontend.Result {
+	source, err := f.expand(source, f.opts.Frontend.Filename)
 	if err != nil {
-		return files.failure
+		return f.failure
 	}
-	cfg := files.config()
+	cfg := f.config()
 	result := frontend.ParseWithOptions(source.Text, cfg)
-	if !files.script && result.Program != nil {
+	if !f.script && result.Program != nil {
 		// The HTML unit's historical aliases use the normal Print builtins.
 		// Parse them separately so they neither shift positions nor run
 		// through a caller's include resolver.
@@ -56,12 +56,12 @@ func (files *files) analyze(source Source) *frontend.Result {
 		result.Program.Statements = append(aliases.Program.Statements, result.Program.Statements...)
 	}
 	frontend.AnalyzeParsed(result, source.Text, cfg)
-	if files.failure != nil {
-		return files.failure
+	if f.failure != nil {
+		return f.failure
 	}
-	files.remap(result.Diagnostics)
-	if len(files.messages) > 0 {
-		result.Diagnostics = append(files.messages, result.Diagnostics...)
+	f.remap(result.Diagnostics)
+	if len(f.messages) > 0 {
+		result.Diagnostics = append(f.messages, result.Diagnostics...)
 	}
 	return result
 }

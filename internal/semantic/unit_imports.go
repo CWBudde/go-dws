@@ -148,14 +148,8 @@ func (a *Analyzer) importUnitTree(name string, symbols *SymbolTable, seen map[*S
 				if existing == typ {
 					continue
 				}
-				// The page can redeclare an external imported from a unit.
-				// Keep the local shell and the unit-qualified declaration.
-				if a.filterScript && importedName == typeName && a.predeclaredClassTypes[ident.Normalize(importedName)] {
-					local, _ := existing.(*types.ClassType)
-					foreign, _ := typ.(*types.ClassType)
-					if local != nil && local.IsExternal && foreign != nil && foreign.IsExternal {
-						continue
-					}
+				if importedName == typeName && a.pageRedeclaration(typeName, existing, typ) {
+					continue
 				}
 			}
 			if err := a.typeRegistry.registerImported(importedName, typ, name); err != nil {
@@ -165,6 +159,17 @@ func (a *Analyzer) importUnitTree(name string, symbols *SymbolTable, seen map[*S
 	}
 
 	return nil
+}
+
+// A page can redeclare an external imported from a unit. Keep the local
+// shell and also expose the unit-qualified declaration.
+func (a *Analyzer) pageRedeclaration(name string, existing, imported types.Type) bool {
+	if !a.filterScript || !a.predeclaredClassTypes[ident.Normalize(name)] {
+		return false
+	}
+	local, localClass := existing.(*types.ClassType)
+	foreign, foreignClass := imported.(*types.ClassType)
+	return localClass && local.IsExternal && foreignClass && foreign.IsExternal
 }
 
 func (a *Analyzer) importUnitUses(section *ast.BlockStatement, available map[string]*SymbolTable, imported map[string]string) error {

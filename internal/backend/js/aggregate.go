@@ -124,11 +124,14 @@ func (e *emitter) construct(in *ir.Instr, args []string) string {
 	d := e.definition(in.Result.Type)
 	switch d.Kind {
 	case ir.ClassRefType:
-		if len(args) == 0 {
+		if len(args) == 0 || e.browser != nil && e.browser.Classes[d.Elem] != nil {
 			return fmt.Sprintf("$classes.get(%d).ref", d.Elem)
 		}
 		return checked("$classOf", args[0]+", "+quoted(e.routine), in.Pos)
 	case ir.ClassType:
+		if e.browser != nil && e.browser.Classes[in.Result.Type] != nil {
+			return "new (" + pageClass(in.Result.Type) + ")()"
+		}
 		if len(args) == 0 {
 			return fmt.Sprintf("new $Object(%d)", in.Result.Type)
 		}

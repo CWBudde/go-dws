@@ -12,8 +12,8 @@ type IncludeDirective struct {
 // returns the text to scan in place of each file directive. This shares the
 // conditional compiler and declaration state across the file boundary, while
 // avoiding parser lookahead and rewinds in source-to-source transformations.
-func WalkIncludes(input string, defines []string, visit func(IncludeDirective) (string, error)) error {
-	l := New(input, WithDefines(defines...))
+func WalkIncludes(input string, defines []string, filterScript bool, visit func(IncludeDirective) (string, error)) error {
+	l := New(input, WithDefines(defines...), WithFilterScript(filterScript))
 	var failure error
 	l.visitInclude = func(d IncludeDirective) (string, error) {
 		text, err := visit(d)

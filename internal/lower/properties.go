@@ -10,16 +10,17 @@ import (
 )
 
 type property struct {
-	name           *ast.Identifier
-	load, store    *ir.Function
-	read           ast.Expression
-	write          ast.Statement
-	index          ast.Expression
-	getter, setter string
-	indices        []*ast.Parameter
-	indexTypes     []ir.Type
-	owner, typ     ir.Type
-	classProperty  bool
+	readKey, writeKey *ast.StringLiteral
+	name              *ast.Identifier
+	load, store       *ir.Function
+	read              ast.Expression
+	write             ast.Statement
+	index             ast.Expression
+	getter, setter    string
+	indices           []*ast.Parameter
+	indexTypes        []ir.Type
+	owner, typ        ir.Type
+	classProperty     bool
 }
 type memberKey struct {
 	name  string
@@ -47,6 +48,14 @@ func (b *body) registerProperties(owner ir.Type, props []*ast.PropertyDecl) {
 		}
 		if id, ok := d.WriteSpec.(*ast.Identifier); ok {
 			p.setter = id.Value
+		}
+		if b.browser != nil && b.browser.Classes[owner] != nil {
+			if key, ok := d.ReadSpec.(*ast.StringLiteral); ok {
+				p.readKey = key
+			}
+			if key, ok := d.WriteSpec.(*ast.StringLiteral); ok {
+				p.writeKey = key
+			}
 		}
 		b.registerProperty(p, d.IsDefault)
 	}
@@ -125,6 +134,10 @@ func (b *body) sharedVariable(t ir.Type, name string, v *ir.Value) {
 
 func (b *body) initializeFields(x *ir.Value) {
 	t := b.receiverID(x)
+	// Native base storage and its constructor belong to JavaScript.
+	if b.browser != nil && b.browser.Classes[t] != nil && b.browser.Classes[t].External != "" {
+		return
+	}
 	if parent := b.definition(t).Parent; parent != ir.Invalid {
 		b.initializeFields(b.emit.Emit(ir.OpConvert, parent, x))
 	}
@@ -347,6 +360,8 @@ func (b *body) accessor(p *property, writer bool) *ir.Function {
 func (b *body) compileReader(p *property, args []ast.Expression) {
 	var v *ir.Value
 	switch {
+	case p.readKey != nil:
+		v = b.intrinsicCall(p.name, "browser.read", p.typ, b.receiver, b.emit.Const(ir.String, p.readKey.Value))
 	case p.read != nil:
 		v = b.expr(p.read)
 	case p.getter != "":
@@ -364,6 +379,10 @@ func (b *body) compileReader(p *property, args []ast.Expression) {
 }
 func (b *body) compileWriter(p *property, args []ast.Expression) {
 	value := b.fn.AddParam("Value", p.typ)
+	if p.writeKey != nil {
+		b.intrinsicCall(p.name, "browser.write", ir.Void, b.receiver, b.emit.Const(ir.String, p.writeKey.Value), value)
+		return
+	}
 	b.declare("Value", value)
 	if p.write != nil {
 		b.statement(p.write)
@@ -415,7 +434,11 @@ func (b *body) declareFields(t ir.Type, fields, variables []*ast.FieldDecl, cons
 		case *ast.ConstDecl:
 			b.sharedVariable(t, m.Name.Value, b.memberConstant(t, m))
 		case *ast.FieldDecl:
-			b.sharedVariable(t, m.Name.Value, b.initial(m.Type, m.InitValue))
+			if b.browser != nil && m.ExternalName != "" {
+				b.pageVariable(t, m.Name.Value, m.ExternalName, m.Type, m.InitValue)
+			} else {
+				b.sharedVariable(t, m.Name.Value, b.initial(m.Type, m.InitValue))
+			}
 		}
 	}
 }

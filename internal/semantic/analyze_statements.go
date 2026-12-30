@@ -29,6 +29,10 @@ func (a *Analyzer) analyzeStatement(stmt ast.Statement) {
 	}
 
 	switch s := stmt.(type) {
+	case *ast.JavaScriptStatement:
+		for _, binding := range s.Bindings {
+			a.analyzeExpression(binding)
+		}
 	case *ast.VarDeclStatement:
 		a.analyzeVarDecl(s)
 	case *ast.ConstDecl:

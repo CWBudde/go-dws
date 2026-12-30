@@ -59,6 +59,8 @@ func (v Visibility) String() string {
 //	  // partial class (can be declared multiple times)
 //	end;
 type ClassDecl struct {
+	// IsAnonymous marks an inline class constructed at its expression site.
+	IsAnonymous bool
 	// SpecializationPos anchors diagnostics at the first use of a concrete generic class.
 	SpecializationPos token.Position
 	Constructor       *FunctionDecl
@@ -241,6 +243,8 @@ func (cd *ClassDecl) String() string {
 //	class var Count: Integer := 42;   // class variable with initialization
 //	property PropertyName: Type read FFieldName write FFieldName;
 type FieldDecl struct {
+	// ExternalName preserves the case-sensitive JavaScript binding.
+	ExternalName string
 	// InitCheckPos is the token after the initializer, where DWScript checks inference.
 	InitCheckPos token.Position
 	Type         TypeExpression

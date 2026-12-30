@@ -66,7 +66,7 @@ func checkScripts(t *testing.T, drivers []driver) {
 func TestJSFilterScripts(t *testing.T) {
 	var drivers []driver
 	for _, d := range inventory(t, "JSFilterScripts", jsNames) {
-		if slices.Contains(strings.Fields("two_blocks two_blocks2 type_alias neg_constant exception hint"), d.name) {
+		if strings.HasPrefix(d.name, "external_") || slices.Contains(strings.Fields("two_blocks two_blocks2 type_alias neg_constant exception hint uses_hello publish_properties1 anonymous_class anonymous_record auto_init_class_array"), d.name) {
 			drivers = append(drivers, d)
 		}
 	}
@@ -85,5 +85,22 @@ func TestJSBlockOrder(t *testing.T) {
 		{"host", `<script>function Print(n){document.write(typeof n)}
   function PrintLn(n){document.write('line'+n)}
   <%pas2js Print(3);Print(True);PrintLn(42) %></script>`, "numberbooleanline42"},
+	})
+}
+
+func TestPageBindings(t *testing.T) {
+	checkScripts(t, []driver{
+		{"lexical alias", `<script>let g_local=7; function Print(n){document.write(n)}
+		<%pas2js var local:=3; var alias external 'g_local':Integer;
+			Print(alias); alias+=local; %>Print(g_local)</script>`, "710"},
+		{"method context", `<script>const thing={n:12, get(){return this.n}};
+		function Print(n){document.write(n)}
+		<%pas2js function readIt:Integer; external 'thing.get'; Print(ReadIt()); %></script>`, "12"},
+		{"property keys", `<script>const data={Before:4};
+		<%pas2js type T=class external
+			property P:Integer read external 'Before' write external 'After';
+		end;
+		var o external 'data':T;
+		o.p:=o.P+3; %>document.write(JSON.stringify(data))</script>`, `{"Before":4,"After":7}`},
 	})
 }

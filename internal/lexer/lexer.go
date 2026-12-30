@@ -68,6 +68,7 @@ type Lexer struct {
 	column             int
 	ch                 rune
 	preserveComments   bool
+	filterScript       bool
 	rawComments        bool
 	tracing            bool
 	// stopped is set by fatal lexical errors and directive compiler stops:
@@ -1469,6 +1470,9 @@ func (l *Lexer) handleDefault(pos Position) Token {
 		// Identifier or keyword
 		literal := l.readIdentifier()
 		tokenType := LookupIdent(literal)
+		if l.filterScript && tokenType == ASM {
+			return l.javascript(pos)
+		}
 		return NewToken(tokenType, literal, pos)
 	case isDigit(l.ch):
 		// Number literal

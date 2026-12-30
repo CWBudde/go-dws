@@ -176,6 +176,9 @@ func (b *body) allocateInstance(site ast.Expression, class ir.Type, key string, 
 	if b.definition(class).Kind != ir.ClassType {
 		return b.unsupported(site, "constructor type")
 	}
+	if b.browser != nil && b.browser.Classes[class] != nil && b.browser.Classes[class].External != "" {
+		return b.pageConstruct(site, class, key, args)
+	}
 	var operands []*ir.Value
 	if ref != nil {
 		operands = append(operands, b.convert(site, ref, b.classRef(class)))
@@ -183,7 +186,7 @@ func (b *body) allocateInstance(site ast.Expression, class ir.Type, key string, 
 	x := b.emit.EmitAt(site.Pos(), ir.OpNew, class, operands...)
 	b.acquire(x)
 	b.returned(x)
-	if ref == nil {
+	if ref == nil || b.browser != nil && b.browser.Classes[class] != nil {
 		b.initializeFields(x)
 	} else {
 		b.emit.DispatchAt(site.Pos(), ir.OpVirtualCall, b.initializerMethod(class), 0, x)

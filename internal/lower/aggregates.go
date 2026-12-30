@@ -148,6 +148,9 @@ func (b *body) anonymousRecord(e *ast.AnonymousRecordExpression) *ir.Value {
 		return b.unsupported(e, "anonymous record type")
 	}
 	if len(e.Methods) == 0 || b.routines[e.Methods[0]] == nil {
+		if b.browser != nil {
+			b.inlineKeys(t, e)
+		}
 		b.recordMembers(t, e.Methods, e.Properties)
 		for _, d := range e.Methods {
 			b.routine(d)
@@ -155,6 +158,9 @@ func (b *body) anonymousRecord(e *ast.AnonymousRecordExpression) *ir.Value {
 	}
 	result := b.returned(b.zero(t))
 	for _, f := range e.Fields {
+		if f.Value == nil {
+			continue
+		}
 		ptr, typ := b.fieldAddress(f, result, f.Name.Value)
 		b.write(ptr, b.assignedValue(f.Value, typ))
 	}

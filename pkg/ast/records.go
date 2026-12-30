@@ -226,6 +226,9 @@ func (pd RecordPropertyDecl) String() string {
 // DWScript syntax: fieldName: value
 // The Name can be nil for positional initialization (not yet implemented).
 type FieldInitializer struct {
+	// Type and ExternalName are optional in anonymous browser records.
+	Type         TypeExpression
+	ExternalName string
 	// ValueCheckPos is the token following a record field value.
 	ValueCheckPos token.Position
 	Value         Expression

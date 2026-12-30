@@ -45,6 +45,7 @@ func (p *program) classType(node ast.Node, c *types.ClassType) ir.Type {
 	if c.Parent != nil {
 		parent = p.classType(node, c.Parent)
 	}
+	p.pageClass(id, parent, c)
 	for _, name := range slices.Sorted(maps.Keys(c.Fields)) {
 		fields = append(fields, ir.Field{Name: name, Type: p.valueType(node, c.Fields[name])})
 	}
@@ -110,7 +111,7 @@ func (b *body) prepareTypes(stmts []ast.Statement) {
 		case *ast.HelperDecl:
 			b.prepareHelper(d)
 		case *ast.ClassDecl:
-			if !d.IsExternal && !d.IsForward {
+			if (b.browser != nil || !d.IsExternal) && !d.IsForward {
 				b.prepareClass(d)
 			}
 		case *ast.InterfaceDecl:
@@ -152,6 +153,9 @@ func classMethods(d *ast.ClassDecl) []*ast.FunctionDecl {
 }
 func (b *body) prepareClass(d *ast.ClassDecl) {
 	id := b.resolved(d)
+	if b.browser != nil {
+		b.pageFields(id, d)
+	}
 	b.aliases[ident.Normalize(b.definition(id).Name)] = id
 	b.prepare(d.NestedTypes)
 	b.registerProperties(id, d.Properties)
@@ -172,6 +176,9 @@ func (b *body) addMethod(owner ir.Type, d *ast.FunctionDecl) {
 	fn.Abstract = d.IsAbstract
 	fn.AddParam("Self", b.methodSelfType(owner, d))
 	b.parameters(fn, d)
+	if b.browser != nil {
+		b.pageMethod(owner, fn, d)
+	}
 	m := &method{decl: d, fn: fn, owner: owner, name: ident.Normalize(d.Name.Value), virtual: d.IsVirtual || d.IsOverride || d.IsAbstract}
 	b.members[owner] = append(b.members[owner], m)
 	b.owners[d] = m

@@ -77,7 +77,7 @@ func Scan(name, input string, p Patterns) (*Document, error) {
 			k = Expression
 			from += len(p.Eval)
 		}
-		to := from + closingOffset(input[from:], closePattern)
+		to := from + closingOffset(input[from:], closePattern, k == JavaScript)
 		start = min(len(input), to+len(closePattern))
 		d.Blocks = append(d.Blocks, Block{k, i, from, to, start})
 	}
@@ -86,12 +86,12 @@ func Scan(name, input string, p Patterns) (*Document, error) {
 
 // Find a delimiter outside strings and comments with the same lexer that
 // reads the program. In particular, do not interpret a directive twice.
-func closingOffset(body, closePattern string) int {
+func closingOffset(body, closePattern string, script bool) int {
 	offset := strings.Index(body, closePattern)
 	if offset < 0 {
 		return len(body)
 	}
-	l := lexer.New(body, lexer.WithRawComments())
+	l := lexer.New(body, lexer.WithRawComments(), lexer.WithFilterScript(script))
 	skip := len(body) - len(strings.TrimPrefix(body, "\ufeff"))
 	for {
 		t := l.NextToken()
@@ -102,7 +102,7 @@ func closingOffset(body, closePattern string) int {
 		if end <= offset {
 			continue
 		}
-		if t.Type != token.STRING && t.Type != token.COMMENT && t.Type != token.ILLEGAL {
+		if t.Type != token.STRING && t.Type != token.COMMENT && t.Type != token.ILLEGAL && (!script || t.Type != token.ASM) {
 			return offset
 		}
 		next := strings.Index(body[end:], closePattern)

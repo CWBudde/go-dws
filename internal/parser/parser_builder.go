@@ -152,6 +152,9 @@ func (b *ParserBuilder) registerParseFunctions(p *Parser) {
 	p.registerPrefix(lexer.SELF, func(_ lexer.Token) ast.Expression { return p.parseSelfExpression() })
 	p.registerPrefix(lexer.IF, func(_ lexer.Token) ast.Expression { return p.parseIfExpression() })
 	p.registerPrefix(lexer.RECORD, func(_ lexer.Token) ast.Expression { return p.parseAnonymousRecordExpression() })
+	if p.filterScript {
+		p.registerPrefix(lexer.CLASS, func(_ lexer.Token) ast.Expression { return p.parseAnonymousClass() })
+	}
 
 	// "empty" and "inline" are contextual keywords: reserved only in a routine's
 	// directive position (handled explicitly in parseSingleDirective); everywhere

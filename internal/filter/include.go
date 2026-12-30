@@ -20,9 +20,9 @@ type files struct {
 	sources  map[string]Source
 	failure  *frontend.Result
 	messages []frontend.Diagnostic
+	opts     Options
 	script   bool
 	nextID   uint
-	opts     Options
 }
 
 func newFiles(opts Options) *files {
@@ -114,7 +114,7 @@ func (f *files) expand(s Source, name string) (Source, error) {
 			}
 		}
 	}
-	err := lexer.WalkIncludes(s.Text, f.opts.Frontend.Defines, func(d lexer.IncludeDirective) (string, error) {
+	err := lexer.WalkIncludes(s.Text, f.opts.Frontend.Defines, f.script, func(d lexer.IncludeDirective) (string, error) {
 		finish(d.Depth + 1)
 		parent := &stack[d.Depth]
 		out.appendRange(parent.code, parent.cursor, d.Start)

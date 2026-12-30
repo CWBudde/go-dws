@@ -154,6 +154,9 @@ func (p *Parser) parseStatementInner(declarationSection bool) ast.Statement {
 	// As we implement each statement cursor handler, they'll be added here
 
 	currentToken := p.cursor.Current()
+	if p.filterScript && currentToken.Type == lexer.ASM {
+		return p.parseJavaScript()
+	}
 
 	switch currentToken.Type {
 	case lexer.EOF:
@@ -806,6 +809,10 @@ func (p *Parser) parseSingleVarDeclaration() *ast.VarDeclStatement {
 		return nil
 	}
 
+	// JS variable aliases precede the annotation or inferred initializer.
+	if p.filterScript {
+		p.parseVarExternalClause(stmt)
+	}
 	p.parseVarType(stmt)
 	if p.stopped() {
 		// Keep a partial inline type so its earlier member diagnostics survive,
