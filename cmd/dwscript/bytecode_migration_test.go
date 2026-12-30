@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -44,6 +45,45 @@ func TestBytecodeVarArguments(t *testing.T) {
 				if tc.unit == "" && !strings.Contains(diagnostic.Message, "var parameter") {
 					t.Error(diagnostic.Message)
 				}
+			}
+		})
+	}
+}
+
+func TestBytecodeStringCharacters(t *testing.T) {
+	for _, tc := range []struct{ name, source, output, failure string }{
+		{"length", "var s := 'é'; PrintLn(Length(s)); PrintLn(Length('😌')); PrintLn(Length(''));", "1\n1\n0\n", ""},
+		{"index", "var s := 'é😌abc'; PrintLn(s[1]); PrintLn(s[2]); PrintLn(s[5]);", "é\n😌\nc\n", ""},
+		{"copy", "var s := 'é😌abc'; PrintLn(Copy(s, 2, 2)); PrintLn(Copy(s, 2)); PrintLn(Copy(s, 0, 3));", "😌a\n😌abc\n\n", ""},
+		{"low", "var s := 'é'; PrintLn(s[0]);", "", "Lower bound exceeded! Index 0"},
+		{"high", "var s := 'é'; PrintLn(s[2]);", "", "Upper bound exceeded! Index 2"},
+		{"empty", "var s := ''; PrintLn(s[1]);", "", "Upper bound exceeded! Index 1"},
+		{"array control", "var a: array of Integer := [10, 20]; PrintLn(a[0]); PrintLn(Length(a));", "10\n2\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			src := writeCompileFile(t, dir, "test.dws", tc.source)
+			out := filepath.Join(dir, "test.dwc")
+			if stderr := checkCompileCLI(t, 0, "Compiled "+src+" -> "+out+"\n", "compile", src); stderr != "" {
+				t.Fatal(stderr)
+			}
+			code := 0
+			if tc.failure != "" {
+				code = 1
+			}
+			for _, args := range [][]string{{"run", src}, {"run", "--bytecode", src}, {"run", out}} {
+				stderr := checkCompileCLI(t, code, tc.output, args...)
+				if (tc.failure == "" && stderr != "") || !strings.Contains(stderr, tc.failure) {
+					t.Errorf("%v stderr: %s", args, stderr)
+				}
+			}
+			e, err := dwscript.New(dwscript.WithCompileMode(dwscript.CompileModeBytecode), dwscript.WithOutput(nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := e.Eval(tc.source)
+			if got == nil || got.Output != tc.output || got.Success != (code == 0) || (err != nil) != (code == 1) || err != nil && !strings.Contains(err.Error(), tc.failure) {
+				t.Errorf("Eval returned %#v, %v", got, err)
 			}
 		})
 	}

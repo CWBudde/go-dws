@@ -44,7 +44,7 @@ PrintLn(42);
   imported routines. Reject unsupported calls before emitting code until 11.8 supports
   them. Test both checked and unchecked entry points. Warn that existing `.dwc` files
   bypass source checks and must be rebuilt from source.
-- [ ] 11.2 **Fix character counts.** The second program prints `1` on the evaluator and
+- [x] 11.2 **Fix character counts.** The second program prints `1` on the evaluator and
   `2` on all three VM paths. Check literals and variables, indexing, `Copy`, empty text and
   supplementary characters against the [string rules](docs/decisions/string-encoding.md).
 - [ ] 11.3 **Record the migration contract.** Inventory working programs, rejection tests,

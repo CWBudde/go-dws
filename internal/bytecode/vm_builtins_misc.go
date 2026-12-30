@@ -2,6 +2,7 @@ package bytecode
 
 import (
 	"fmt"
+	"unicode/utf8"
 )
 
 // registerMiscBuiltins registers miscellaneous functions (Print, I/O, array helpers)
@@ -56,7 +57,7 @@ func builtinLength(vm *VM, args []Value) (Value, error) {
 	}
 	arg := args[0]
 	if arg.IsString() {
-		return IntValue(int64(len(arg.AsString()))), nil
+		return IntValue(int64(utf8.RuneCountInString(arg.AsString()))), nil
 	}
 	if arg.IsArray() {
 		arr := arg.AsArray()

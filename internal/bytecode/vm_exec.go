@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/cwbudde/go-dws/internal/dwsstring"
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
@@ -470,6 +471,18 @@ func (vm *VM) Run(chunk *Chunk) (Value, error) {
 			arrVal, err := vm.pop()
 			if err != nil {
 				return NilValue(), err
+			}
+			if arrVal.IsString() && indexVal.IsInt() {
+				index := indexVal.AsInt()
+				if index < 1 {
+					return NilValue(), vm.runtimeError("Lower bound exceeded! Index %d", index)
+				}
+				ch := dwsstring.Copy(arrVal.AsString(), index, 1)
+				if ch == "" {
+					return NilValue(), vm.runtimeError("Upper bound exceeded! Index %d", index)
+				}
+				vm.push(StringValue(ch))
+				break
 			}
 			idx, err := vm.requireInt(indexVal, "ARRAY_GET index")
 			if err != nil {

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/cwbudde/go-dws/internal/dwsstring"
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
 	"golang.org/x/text/unicode/norm"
@@ -82,28 +83,14 @@ func builtinCopy(vm *VM, args []Value) (Value, error) {
 	}
 
 	str := args[0].AsString()
-	start := int(args[1].AsInt()) - 1 // DWScript uses 1-based indexing
-
-	if start < 0 {
-		start = 0
-	}
-	if start >= len(str) {
-		return StringValue(""), nil
-	}
-
-	length := len(str) - start
+	count := int64(len(str))
 	if len(args) == 3 {
 		if !args[2].IsInt() {
 			return NilValue(), vm.runtimeError("Copy expects an integer as third argument")
 		}
-		length = int(args[2].AsInt())
+		count = args[2].AsInt()
 	}
-
-	if start+length > len(str) {
-		length = len(str) - start
-	}
-
-	return StringValue(str[start : start+length]), nil
+	return StringValue(dwsstring.Copy(str, args[1].AsInt(), count)), nil
 }
 
 func builtinSubStr(vm *VM, args []Value) (Value, error) {

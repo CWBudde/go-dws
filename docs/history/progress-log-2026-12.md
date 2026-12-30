@@ -4005,3 +4005,11 @@ named routines and lambdas, including imported implementations. Existing
 artifacts bypass the check. `TestBytecodeVarArguments` covers direct,
 aliased, indexed, lambda and imported calls and protects existing files.
 The CLI, embedding and bytecode package tests passed.
+
+### 11.2 Use character positions in bytecode strings
+
+Version 1 now counts Unicode code points and uses the shared one-based
+substring helper for `Copy` and indexed reads. `TestBytecodeStringCharacters`
+compares AST, live VM, saved artifact and Go API results, including empty
+strings, bounds errors, supplementary characters and an array control.
+The CLI, embedding and VM tests passed, including the focused 386 checks.
