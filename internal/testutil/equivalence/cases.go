@@ -35,6 +35,7 @@ func Cases() []Case {
 	cases := append(ScalarCases(), CompositeDefaults()...)
 	cases = append(cases, OverloadReferences()...)
 	cases = append(cases, ConstructorSelections()...)
+	cases = append(cases, HelperOwners()...)
 	return append(cases,
 		Case{
 			Name: "sizeof/upstream",

@@ -20,7 +20,7 @@ func (e *Evaluator) namedHelperReceiver(object ast.Expression, ctx *ExecutionCon
 		}
 		if resolved := info.GetResolvedType(object); resolved != nil {
 			if helper, ok := resolved.(*types.HelperType); ok {
-				return e.lookupMutableHelper(helper.Name)
+				return e.declaringHelper(helper, "")
 			}
 			return nil
 		}
@@ -69,7 +69,11 @@ func (e *Evaluator) evalExplicitHelperCall(helper HelperInfo, member *ast.Identi
 		}
 		return nil, false
 	}
-	helper = method.OwnerHelper
+	return e.invokeExplicitHelper(method, expressions, node, ctx)
+}
+
+func (e *Evaluator) invokeExplicitHelper(method *HelperMethodResult, expressions []ast.Expression, node ast.Node, ctx *ExecutionContext) (Value, bool) {
+	helper := method.OwnerHelper
 	views, originals := e.explicitHelperCallViews(helper, method, node)
 	selected := views[0]
 	var cached []Value
@@ -80,7 +84,7 @@ func (e *Evaluator) evalExplicitHelperCall(helper HelperInfo, member *ast.Identi
 	} else if len(views) == 1 {
 		cached, err = e.ResolveOverloadFast(selected, expressions, ctx)
 	} else {
-		selected, cached, err = e.ResolveOverloadMultiple(helper.Name+"."+member.Value, views, expressions, ctx)
+		selected, cached, err = e.ResolveOverloadMultiple(helper.Name+"."+method.Method.Name.Value, views, expressions, ctx)
 	}
 	if err != nil {
 		if ctx.Exception() != nil {
@@ -201,7 +205,8 @@ func (e *Evaluator) selectExplicitLazyHelper(views []*ast.FunctionDecl, args []a
 }
 
 // Mirrors DWScript CreateHelperMethodExpr/CreateSelfParameter: class methods
-// need Self only when nonstatic and extending a class, metaclass, or record.
+// need Self only when nonstatic and extending a class or record. A class
+// reference does not have a further metatype.
 func explicitHelperNeedsReceiver(target types.Type, method *ast.FunctionDecl) bool {
 	if !method.IsClassMethod {
 		return true
@@ -210,7 +215,7 @@ func explicitHelperNeedsReceiver(target types.Type, method *ast.FunctionDecl) bo
 		return false
 	}
 	switch types.GetUnderlyingType(target).(type) {
-	case *types.ClassType, *types.ClassOfType, *types.RecordType:
+	case *types.ClassType, *types.RecordType:
 		return true
 	default:
 		return false

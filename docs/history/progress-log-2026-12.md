@@ -5001,3 +5001,64 @@ parent case prints `777s8/5`, a tied nonempty call `7b89b89b83f8/6`, the
 out-of-line case `7778`, virtual dispatch `b7b7b7b7b9b9` and the named
 default `5a5cc`. The metaclass expression and supplied argument run once
 per use (`m7mn8/2`). The focused checks passed 20 shuffled runs.
+
+### 15.6 Helper receivers and declaration ownership
+
+The [input matrix](../../internal/frontend/helper_overload_ownership_test.go)
+uses pedantic diagnostics in both checked modes. The expected results below
+come from reading the pinned source. A local Delphi compiler was unavailable. The [member reader](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5992-L6018)
+enters [ReadTypeHelper](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L14821-L14906)
+before native metatype dispatch. [FindLocal](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L6966-L6994)
+and [sorted insertion](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L7419-L7443)
+use the same midpoint. Each [method declaration](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L3680-L3685)
+searches before insertion. With only two `Pick` entries this finds the
+second declaration. With three it finds the middle declaration. Other
+member names participate in that search.
+
+For `T`, pair instance `Pick(Integer)`, class `Pick(String)` and static
+`Pick(Boolean)` in each order. Calling `o.Pick` with the first declaration's
+argument used to succeed in all six cases. Now each reports only no matching
+overload at 7:3. A type call through an initial instance member reports
+class method or constructor expected there. A type call through the class
+or static member succeeds. [TOverloadedExpr](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsExprs.pas#L7551-L7574)
+inserts one receiver according to the initial member. It [transfers those arguments](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsExprs.pas#L7594-L7639)
+to the selected declaration. A [lexical call](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L7143-L7170)
+uses the body's Self. Hence the instance body `Apply` calling `Pick('x')`
+in the instance/class pair has no match at 5:25 and `Pick(1)` succeeds.
+
+The same lookup applies to a [record type value](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5261-L5267).
+The older class-first `R.Pick(1)` control missed the initial instance method.
+It gets the receiver error followed by no match at 6:3, while `R.Pick('a')`
+gets just the receiver error. Reverse the declarations or use `H.Pick(R,1)`
+and the class overload runs. [CreateSelfParameter](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L9652-L9673)
+supplies no Self to a primitive class method. The former positive control now
+uses a class target, with a separate primitive unknown-name error at 3:66.
+
+[Helper eligibility](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L9696-L9707),
+[target distance](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L3303-L3310)
+and [local-before-import enumeration](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L7182-L7195)
+explain three earlier failures. Derived targets missed base helpers, strict
+Integer helpers leaked onto aliases, and imported declarations could replace
+local ones. The strict alias and underlying controls now reject `Pick` at
+6:3, the strict ancestor at 7:3. Ordinary inheritance and explicit calls
+succeed. A closer helper cannot borrow another's overload (10:3).
+[Ordinal casts](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L14558-L14580)
+retain their alias. An imported and local `H` on Integer used to print
+`ISI` and fail lowering. Runtime registration and call selection now preserve
+the declaring AST even for equal names and targets.
+
+The [17 shared scripts](../../internal/testutil/equivalence/helper_owners.go)
+run through the public engine in both modes and twice on each backend.
+The two three-way orders print `CTCTITCTS`, the two lexical bodies `ITCTIT`
+and `CTITCT`, written Self `ITSITIT`, receiver as argument `97z7x3a` and
+dynamic class as argument `C3B1CaC2`. Derived and imported base helpers
+both print `ISSS`, the closer child `CSSI`, local and same-name shadows
+`LSS` and `LSL`, alias and fallback `AIIA` and `3`, metaclass `MSM`,
+class Self `CBCC` and the callback parameter `LI`. The [guide](../guide/helpers.md#method-resolution-priority)
+prints `basebase`. The [parent-helper extension](../../pkg/dwscript/helper_owners_test.go)
+prints `KSI` in the evaluator and rejects borrowing a hidden overload at
+8:3. [ReadHelperDecl](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L10429-L10441)
+has no parent syntax. These two extension checks carry no upstream or
+compiled-backend claim.
+The ownership checks passed 20 shuffled runs. Both fixture runners retained
+all 150 named cases and the same two known string differences.

@@ -2,8 +2,27 @@ package dwscript
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
+
+	"github.com/cwbudde/go-dws/internal/testutil/equivalence"
 )
+
+func checkBothModesCases(t *testing.T, cases []equivalence.Case) {
+	t.Helper()
+	for _, tc := range cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			dir := t.TempDir()
+			for name, source := range tc.Units {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			checkBothModesOutput(t, tc.Source, tc.Output, WithUnitSearchPaths(dir))
+		})
+	}
+}
 
 func checkBothModesOutput(t *testing.T, source, want string, options ...Option) {
 	t.Helper()

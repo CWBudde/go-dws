@@ -3,8 +3,6 @@ package dwscript
 import (
 	"bytes"
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -14,17 +12,7 @@ import (
 )
 
 func TestOverloadReferences(t *testing.T) {
-	for _, tc := range equivalence.OverloadReferences() {
-		t.Run(tc.Name, func(t *testing.T) {
-			dir := t.TempDir()
-			for name, source := range tc.Units {
-				if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			checkBothModesOutput(t, tc.Source, tc.Output, WithUnitSearchPaths(dir))
-		})
-	}
+	checkBothModesCases(t, equivalence.OverloadReferences())
 }
 
 func TestOverloadReferencesLocal(t *testing.T) {

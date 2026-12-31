@@ -228,21 +228,21 @@ func TestCompile_HelperCallParenthesesMatchBareAccess(t *testing.T) {
 
 // TestCompile_HelperStaticnessFollowsTheOverload pins that `static` is read off
 // the declaration an out-of-line implementation actually belongs to. With one
-// static and one ordinary overload of the same name, the ordinary one still has
-// a Self; only the static one does not.
+// static and one ordinary overload on a class target, only the ordinary
+// one has Self. A primitive class helper has no metatype in either case.
 func TestCompile_HelperStaticnessFollowsTheOverload(t *testing.T) {
-	source := "type THelper = helper for Integer\n" +
+	source := "type THelper = helper for TObject\n" +
 		"   class function F(a : Integer) : Integer; overload; static;\n" +
 		"   class function F(a : String) : Integer; overload;\n" +
 		"end;\n" +
 		"class function THelper.F(a : Integer) : Integer;\nbegin\n   Result := a;\nend;\n" +
-		"class function THelper.F(a : String) : Integer;\nbegin\n   Result := Self;\nend;\n" +
+		"class function THelper.F(a : String) : Integer;\nbegin\n   Result := Length(Self.ClassName);\nend;\n" +
 		"PrintLn(1);\n"
 	if got := Compile(source, "<test>", semantic.HintsLevelPedantic).DiagnosticStrings(); len(got) != 0 {
 		t.Fatalf("expected no diagnostics, got %q", got)
 	}
 
-	staticSelf := "type THelper = helper for Integer\n" +
+	staticSelf := "type THelper = helper for TObject\n" +
 		"   class function F(a : Integer) : Integer; overload; static;\n" +
 		"   class function F(a : String) : Integer; overload;\n" +
 		"end;\n" +
@@ -253,6 +253,10 @@ func TestCompile_HelperStaticnessFollowsTheOverload(t *testing.T) {
 	if got := Compile(staticSelf, "<test>", semantic.HintsLevelPedantic).DiagnosticStrings(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("diagnostics mismatch\n got: %q\nwant: %q", got, want)
 	}
+	assertCallableDiagnostics(t, `type H = helper for Integer
+ class function F(a: Integer): Integer; overload; static; begin Result := a; end;
+ class function F(a: String): Integer; overload; begin Result := Self; end;
+end;`, `Syntax Error: Unknown name "Self" [line: 3, column: 66]`)
 }
 
 // TestCompile_MetaclassHelperPrecedenceIsStable pins that two helpers for

@@ -10,6 +10,18 @@ import (
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
+func (e *Evaluator) helperClassReceiver(self Value) Value {
+	if instance, ok := self.(RecordInstanceValue); ok {
+		if record := e.typeSystem.LookupRecord(instance.GetRecordTypeName()); record != nil {
+			return record
+		}
+	}
+	if class, ok := e.classInfoForMethodSelf(self).(*runtime.ClassInfo); ok {
+		return &runtime.ClassValue{ClassInfo: class}
+	}
+	return self
+}
+
 // resolveHelperOverload is the fallback for callers without semantic bindings.
 // Checked calls retain compiler selection and never enter this value-based path.
 func (e *Evaluator) resolveHelperOverload(overloads []*ast.FunctionDecl, args []Value, ctx *ExecutionContext) *ast.FunctionDecl {
@@ -97,12 +109,28 @@ func (e *Evaluator) declaringHelper(owner *types.HelperType, name string) Helper
 		}
 		// Function helpers can share their synthetic owner name even on
 		// the same target. Their source declaration supplies the identity.
-		if declaration, functionHelper := owner.Decl.(*ast.FunctionDecl); functionHelper && candidate.Methods[ident.Normalize(name)] != declaration {
-			continue
+		switch declaration := owner.Decl.(type) {
+		case *ast.FunctionDecl:
+			if candidate.Methods[ident.Normalize(name)] != declaration {
+				continue
+			}
+		case *ast.HelperDecl:
+			if candidate.Declaration != declaration {
+				continue
+			}
 		}
 		return candidate
 	}
 	return nil
+}
+
+func (e *Evaluator) helperByIdentifier(id *ast.Identifier) HelperInfo {
+	if info := e.SemanticInfo(); info != nil {
+		if owner, ok := info.GetResolvedType(id).(*types.HelperType); ok && owner.TargetType != nil {
+			return e.declaringHelper(owner, "")
+		}
+	}
+	return e.lookupMutableHelper(id.Value)
 }
 
 func (e *Evaluator) helperMethodAt(helper HelperInfo, name string, index int) (*HelperMethodResult, bool) {
@@ -120,6 +148,10 @@ func (e *Evaluator) evalSelectedHelperCall(method *HelperMethodResult, self Valu
 		return e.newError(node, "selected helper method not implemented")
 	}
 	view := boundHelperCallView(method.Method)
+	binding, _ := e.overloadBinding(node)
+	if binding.HelperReceiver == ast.HelperClassArgument {
+		view.Parameters = view.Parameters[1:]
+	}
 	cached, err := e.ResolveOverloadFast(&view, expressions, ctx)
 	var args []Value
 	if err == nil {
@@ -131,10 +163,42 @@ func (e *Evaluator) evalSelectedHelperCall(method *HelperMethodResult, self Valu
 	if err != nil {
 		return e.newError(node, "%s", err)
 	}
+	if binding.HelperReceiver == ast.HelperClassArgument {
+		args = append([]Value{e.helperClassReceiver(self)}, args...)
+	}
 	return e.CallASTHelperMethod(method.OwnerHelper, method.Method, self, args, node, ctx)
 }
 
+// Convert a mixed call to the same argument list as an explicit helper
+// invocation before reading the receiver. This keeps var and lazy parameters
+// attached to their original expressions and avoids evaluating Self twice.
+func (e *Evaluator) shiftedHelperCall(receiver ast.Expression, member *ast.Identifier, args []ast.Expression, node ast.Node, ctx *ExecutionContext) (Value, bool) {
+	binding, ok := e.overloadBinding(member)
+	if !ok {
+		return nil, false
+	}
+	switch binding.HelperReceiver {
+	case ast.HelperFirstArgument:
+		if receiver == nil {
+			receiver = &ast.SelfExpression{BaseNode: ast.BaseNode{Token: member.Token}}
+		}
+		args = append([]ast.Expression{receiver}, args...)
+	case ast.HelperWrittenSelf:
+		// The argument list already contains Self.
+	default:
+		return nil, false
+	}
+	method, _ := e.selectedHelperCall(member)
+	if method == nil {
+		return e.newError(node, "selected helper method not implemented"), true
+	}
+	return e.invokeExplicitHelper(method, args, node, ctx)
+}
+
 func (e *Evaluator) evalSelectedBoundHelperCall(member *ast.Identifier, expressions []ast.Expression, node ast.Node, ctx *ExecutionContext) (Value, bool) {
+	if result, handled := e.shiftedHelperCall(nil, member, expressions, node, ctx); handled {
+		return result, true
+	}
 	method, bound := e.selectedHelperCall(member)
 	if !bound {
 		return nil, false

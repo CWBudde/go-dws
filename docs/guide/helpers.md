@@ -22,7 +22,7 @@ Helpers enable you to:
 - Define class constants and variables within helpers
 - Add properties to existing types
 
-Multiple helpers can extend the same type, and all their methods will be available.
+Multiple helpers can extend the same type. Each call uses one declaring helper.
 
 ## Syntax
 
@@ -160,8 +160,9 @@ A non-static class method in a record helper takes a record type value in that
 position, including the record type name, an alias, or an inferred value such as
 `var recordType := TRecord`. Its `Self` is that type value. See
 [Records and record type values](records.md).
-Static class methods and class methods on primitive targets take only their declared
-arguments; a parameterless one can be called as `THelper.Method` or `THelper.Method()`.
+Static class methods and class methods on primitive, interface and class-reference
+targets take only their declared arguments. A parameterless one can be called as
+`THelper.Method` or `THelper.Method()`.
 
 A named array type can also expose a helper class function through its type name:
 
@@ -438,28 +439,47 @@ end.
 
 ### Method Resolution Priority
 
-When calling a method on an object, the resolution order is:
+For a helper call the compiler first finds the closest eligible target that
+declares the name. A helper for a base class extends its descendants unless
+declared `strict`. A strict helper for a scalar alias applies only to that
+alias. At the same target a local helper precedes an imported helper. If the
+chosen helper lacks a matching overload, the call fails there.
 
-1. **Instance methods** (from the class/record definition)
-2. **Helper methods** (from all applicable helpers)
+```pascal
+type B = class end;
+type C = class(B) end;
+type H = helper for B
+  function Pick(n: Integer): String; overload; begin Result := 'base'; end;
+end;
+var o := C.Create;
+Print(o.Pick(1));   // base
+Print(H.Pick(o,1)); // base
+```
 
-This means that instance methods always take precedence over helper methods. If a helper defines a method with the same name as an instance method, the instance method will be called.
+The separate `helper(ParentHelper)` extension inherits a whole overload set
+when the child has no declaration of that name. A declaration in the child
+hides the parent's set. You can still call the parent helper by name.
 
 ### Self Binding
 
-Within helper methods:
-- `Self` refers to the instance of the target type
-- For basic types (Integer, String, etc.), `Self` is the value itself
-- For records, `Self` is the record instance
-- For classes, `Self` is the object instance
+In an instance method, `Self` is the extended value. In a nonstatic class
+method on a class or record it is the type value. An object held in a base
+variable supplies its dynamic class. Static methods and class methods without
+a metatype have no `Self`.
+
+When overloads mix those roles, the first member found by the compiler's
+sorted lookup determines whether the receiver enters the argument list.
+Adding a member can change which declaration that lookup finds. Use explicit
+helper calls for predictable argument lists. For instance, if `Pick(Integer)`
+is an instance method on `T` and `Pick(Boolean)` is static, write
+`H.Pick(obj, 1)` and `H.Pick(true)`.
 
 ### Type Resolution
 
-Helpers are registered at runtime in the interpreter and at compile-time in the semantic analyzer. When a method is called on a value, the interpreter:
-
-1. Checks if it's an instance method (for classes/records)
-2. If not found, searches all helpers registered for that type
-3. Executes the first matching helper method found
+Checked calls preserve the helper declaration, overload slot and receiver
+role chosen at compilation. This also applies inside a helper body and when a
+unit supplies the implementation. A parameter with the same name as a method
+can shadow it. Unchecked execution uses runtime lookup.
 
 ### Storage
 
@@ -472,11 +492,9 @@ Helpers are registered at runtime in the interpreter and at compile-time in the 
 
 1. **No Operator Overloading:** Helpers cannot override operators (use regular operator overloading instead)
 2. **No Field Access:** Helpers cannot directly access private fields of classes (must use public methods/properties)
-3. **No External Methods:** Helper methods must be defined inline within the helper declaration block
-4. **Static Resolution:** Helper methods are resolved at runtime, not compile-time (slight performance overhead)
-5. **No record-type metaclass access:** a record helper's class property is reachable
+3. **No record-type metaclass access:** a record helper's class property is reachable
    through a record *instance*, but not through the record type's name (`TRec.ClassProp`)
-6. **Accessor expressions are not type-checked:** a helper property's `read (...)` /
+4. **Accessor expressions are not type-checked:** a helper property's `read (...)` /
    `write (...)` expression is evaluated at runtime but not analyzed semantically
 
 ### Future Enhancements

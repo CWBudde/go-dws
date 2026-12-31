@@ -63,6 +63,9 @@ func (e *Evaluator) VisitMethodCallExpression(node *ast.MethodCallExpression, ct
 	if unit := e.unitReceiver(node.Object, ctx); unit != "" {
 		return e.executeQualifiedFunctionCall(unit, node.Method, node.Arguments, node, ctx)
 	}
+	if result, handled := e.shiftedHelperCall(node.Object, node.Method, node.Arguments, node, ctx); handled {
+		return result
+	}
 
 	// Evaluate the object first. A receiver reached through an index is
 	// resolved as an lvalue container: a method may mutate it in place

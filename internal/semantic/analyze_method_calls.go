@@ -197,7 +197,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 			return methodType.ReturnType
 		}
 
-		a.analyzeHelperCallArguments(objectType, methodName, methodType, expr.Arguments, expr.Method.Token.Pos)
+		a.analyzeHelperCallArguments(objectType, expr.Method, methodType, expr.Arguments)
 
 		return methodType.ReturnType
 	}
@@ -251,7 +251,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 				a.addIdentifierCaseHint(expr.Method, a.declaredHelperCallName(objectType, methodName))
 			}
 
-			a.analyzeHelperCallArguments(objectType, methodName, method, expr.Arguments, expr.Method.Token.Pos)
+			a.analyzeHelperCallArguments(objectType, expr.Method, method, expr.Arguments)
 
 			return method.ReturnType
 		}
@@ -328,7 +328,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 			a.semanticInfo.SetHelperReceiver(expr.Method, objectType)
 		}
 
-		a.analyzeHelperCallArguments(objectType, methodName, helperMethod, expr.Arguments, expr.Method.Token.Pos)
+		a.analyzeHelperCallArguments(objectType, expr.Method, helperMethod, expr.Arguments)
 
 		return helperMethod.ReturnType
 	}
@@ -529,7 +529,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 	}
 
 	if len(overloads) == 0 {
-		a.analyzeHelperCallArguments(objectType, methodName, methodType, expr.Arguments, expr.Method.Token.Pos)
+		a.analyzeHelperCallArguments(objectType, expr.Method, methodType, expr.Arguments)
 	} else {
 		a.bindMethodSignature(expr.Method, methodType, len(overloads) < allCandidates || a.jsExternalClass(classType))
 		a.analyzeClassCallArguments(methodType, expr.Arguments, expr.Method.Token.Pos)

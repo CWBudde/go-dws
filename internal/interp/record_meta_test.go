@@ -156,8 +156,15 @@ type H=helper for R
  class function Pick(n: Integer): String; overload; begin Result:='class'; end;
  function Pick(s: String): String; overload; begin Result:='instance'; end;
 end;
-PrintLn(R.Pick(1)); var item:R; PrintLn(item.Pick('ok'));
+PrintLn(H.Pick(R,1)); var item:R; PrintLn(item.Pick('ok'));
 `, "record_helper_overloads.dws", "class\ninstance\n")
+	compileAndRunWithHelperTransfer(t, `type R=record x: Integer; end;
+type H=helper for R
+ function Pick(s: String): String; overload; begin Result:='instance'; end;
+ class function Pick(n: Integer): String; overload; begin Result:='class'; end;
+end;
+PrintLn(R.Pick(1)); var item:R; PrintLn(H.Pick(item,'ok'));
+`, "record_helper_instance_first.dws", "class\ninstance\n")
 }
 
 func TestRecordMeta_HelperPrecedenceAndInheritance(t *testing.T) {

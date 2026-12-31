@@ -44,7 +44,7 @@ func (e *Evaluator) VisitFunctionDecl(node *ast.FunctionDecl, ctx *ExecutionCont
 			return &runtime.NilValue{}
 		}
 
-		if helperInfo := e.lookupMutableHelper(typeName); helperInfo != nil {
+		if helperInfo := e.helperByIdentifier(node.ClassName); helperInfo != nil {
 			// Each user helper is backed by exactly one runtime instance
 			// (VisitHelperDecl reuses the semantic-transfer instance), so the
 			// implementation only needs to be bound once.
@@ -1285,19 +1285,18 @@ func (e *Evaluator) VisitHelperDecl(node *ast.HelperDecl, ctx *ExecutionContext)
 			node.ForType.String(), node.Name.Value)
 	}
 
-	// Reuse the instance already registered under this helper's name (created
-	// by TransferHelpersFromSemanticAnalysis when the engine transfers semantic
-	// helpers) so each user helper is backed by exactly ONE
-	// *runtime.MutableHelperInfo. Creating a second instance here would leave
-	// two copies in the slice-valued helper registry, making first-match
-	// lookups depend on map iteration order.
-	helperInfo := e.lookupMutableHelper(node.Name.Value)
-	if helperInfo != nil && helperInfo.TargetType != nil && !helperTargetTypesMatch(helperInfo.TargetType, targetType) {
-		// Same name but different target type: treat as a distinct helper.
-		helperInfo = nil
+	// Reuse only this declaration's transferred instance. A local helper
+	// may shadow an imported declaration with the same name and target.
+	var helperInfo HelperInfo
+	for _, registered := range e.typeSystem.LookupHelpers(targetType.String()) {
+		if registered.Declaration == node {
+			helperInfo = registered
+			break
+		}
 	}
 	if helperInfo == nil {
 		helperInfo = runtime.NewMutableHelperInfo(node.Name.Value, targetType, node.IsRecordHelper)
+		helperInfo.Declaration = node
 	} else {
 		helperInfo.TargetType = targetType
 		helperInfo.IsRecordHelper = node.IsRecordHelper
@@ -1310,7 +1309,7 @@ func (e *Evaluator) VisitHelperDecl(node *ast.HelperDecl, ctx *ExecutionContext)
 	if node.ParentHelper != nil {
 		parentHelperName := node.ParentHelper.Value
 
-		foundParent := e.lookupMutableHelper(parentHelperName)
+		foundParent := e.helperByIdentifier(node.ParentHelper)
 		if foundParent == nil {
 			return e.newError(node.ParentHelper,
 				"unknown parent helper '%s' for helper '%s'",

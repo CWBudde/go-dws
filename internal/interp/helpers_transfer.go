@@ -30,7 +30,6 @@ func (i *Interpreter) TransferHelpersFromSemanticAnalysis(semanticHelpers map[st
 	// semantic helper exactly ONCE and register that single runtime instance
 	// under every key, so each user helper is backed by one *HelperInfo.
 	converted := make(map[*types.HelperType]*HelperInfo)
-	helperMap := make(map[string]*HelperInfo) // Map from helper name to runtime info
 
 	for typeName, helperList := range semanticHelpers {
 		for _, semanticHelper := range helperList {
@@ -51,9 +50,6 @@ func (i *Interpreter) TransferHelpersFromSemanticAnalysis(semanticHelpers map[st
 					continue
 				}
 				converted[semanticHelper] = runtimeHelper
-
-				// Store in map for parent resolution
-				helperMap[ident.Normalize(semanticHelper.Name)] = runtimeHelper
 			}
 
 			// Register in TypeSystem
@@ -63,26 +59,9 @@ func (i *Interpreter) TransferHelpersFromSemanticAnalysis(semanticHelpers map[st
 		}
 	}
 
-	// Second pass: Resolve parent helper references
-	for _, helperList := range semanticHelpers {
-		for _, semanticHelper := range helperList {
-			if semanticHelper.Decl == nil || semanticHelper.ParentHelper == nil {
-				continue
-			}
-
-			// Find the runtime helper we just created
-			runtimeHelper := helperMap[ident.Normalize(semanticHelper.Name)]
-			if runtimeHelper == nil {
-				continue
-			}
-
-			// Find the parent runtime helper
-			parentName := ident.Normalize(semanticHelper.ParentHelper.Name)
-			parentRuntime := helperMap[parentName]
-			if parentRuntime != nil {
-				runtimeHelper.ParentHelper = parentRuntime
-			}
-		}
+	// Parent links have already been resolved in their declaring scopes.
+	for helper, instance := range converted {
+		instance.ParentHelper = converted[helper.ParentHelper]
 	}
 }
 
@@ -112,7 +91,7 @@ func convertHelperTypeToHelperInfoNoParent(semanticHelper *types.HelperType) *He
 
 	// Parent helper references are resolved in a second pass
 	// (after all helpers are converted)
-	runtimeHelper.ParentHelper = nil
+	runtimeHelper.Declaration = decl
 
 	// Transfer methods from AST declaration
 	// The semantic analyzer validated these, so we just copy them

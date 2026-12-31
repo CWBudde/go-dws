@@ -133,7 +133,10 @@ end;`
 		call  string
 		valid bool
 	}{
-		{`PrintLn(R.Pick(1));`, true},
+		// The initial member is the instance overload. Only an explicit
+		// helper call bypasses the rejected type receiver in this order.
+		{`PrintLn(R.Pick(1));`, false},
+		{`PrintLn(H.Pick(R,1));`, true},
 		{`PrintLn(R.Pick('bad'));`, false},
 		{`var item:R; PrintLn(item.Pick('ok'));`, true},
 	} {

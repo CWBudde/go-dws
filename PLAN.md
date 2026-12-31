@@ -91,7 +91,7 @@ defaults. Preserve the [existing helper controls](docs/architecture/helper-overl
   preserves siblings. Keep [directional defaults](internal/frontend/forward_default_direction_test.go)
   and [result conflicts](internal/frontend/overload_result_test.go). Ordinary
   calls rank arguments. Only references supply an expected routine signature.
-- [ ] 15.5 **Measure inherited constructor selection.** With `Create(N: Integer = 7)`
+- [x] [15.5](https://github.com/CWBudde/go-dws/commit/a9e85b254f073b41523e55099d5e3cdd6070d913) **Measure inherited constructor selection.** With `Create(N: Integer = 7)`
   inherited through two empty subclasses, `C.Create`, `C.Create()` and
   `C.Create(8)` print 7, 7 and 8. Adding `overload` currently rejects the empty
   call. Distinguish synthetic and explicit parameterless candidates, hiding,

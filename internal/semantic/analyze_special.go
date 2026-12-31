@@ -311,9 +311,9 @@ func (a *Analyzer) analyzeSelfExpression(se *ast.SelfExpression) types.Type {
 		}
 	}
 
-	// A static helper class method has no Self at all: upstream reports the
-	// name as simply unknown (HelpersFail/static_class_method_self).
-	if a.inStaticHelperMethod {
+	// Static helpers and class helpers without a metatype have no Self
+	// parameter (HelpersFail/static_class_method_self).
+	if a.inStaticHelperMethod || a.currentHelperType != nil && a.currentSelfType == nil {
 		a.addCompilerStop(NewUnknownNameError(se.Token.Pos, "Self"))
 		return nil
 	}

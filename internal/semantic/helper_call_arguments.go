@@ -26,7 +26,15 @@ func (a *Analyzer) isBoundHelperMethod(name string, signature *types.FunctionTyp
 // Instance helpers (including function helpers) and nonstatic class helpers for
 // structured targets pass Self as argument zero upstream. Static methods and
 // class helpers for primitive/interface targets have no receiver argument.
-func (a *Analyzer) analyzeHelperCallArguments(receiver types.Type, name string, signature *types.FunctionType, args []ast.Expression, pos token.Position) {
+func (a *Analyzer) analyzeHelperCallArguments(receiver types.Type, member *ast.Identifier, signature *types.FunctionType, args []ast.Expression) {
+	if binding, ok := a.semanticInfo.GetOverload(member); ok && binding.HelperReceiver != ast.HelperReceiverDefault {
+		a.analyzeMemberCallArguments(signature, args, member.Pos(), binding.HelperReceiver != ast.HelperWrittenSelf)
+		return
+	}
+	a.checkHelperArguments(receiver, member.Value, signature, args, member.Pos())
+}
+
+func (a *Analyzer) checkHelperArguments(receiver types.Type, name string, signature *types.FunctionType, args []ast.Expression, pos token.Position) {
 	hasSelf := true
 	key := ident.Normalize(name)
 	for _, helper := range a.getHelpersForType(receiver) {
@@ -35,7 +43,7 @@ func (a *Analyzer) analyzeHelperCallArguments(receiver types.Type, name string, 
 				hasSelf = false
 			} else if slices.Contains(owner.ClassMethodOverloads[key], signature) {
 				switch types.GetUnderlyingType(owner.TargetType).(type) {
-				case *types.ClassType, *types.ClassOfType, *types.RecordType, *types.RecordMetaType:
+				case *types.ClassType, *types.RecordType:
 					hasSelf = true
 				default:
 					hasSelf = false

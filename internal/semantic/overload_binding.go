@@ -259,6 +259,6 @@ func (a *Analyzer) inheritedHelperOverload(expr *ast.InheritedExpression, candid
 	}
 	method := overloads[index]
 	a.semanticInfo.SetOverload(expr, ast.OverloadBinding{Owner: owner, Signature: method, HelperIndex: index})
-	a.analyzeHelperCallArguments(owner.TargetType, name, method, expr.Arguments, pos)
+	a.checkHelperArguments(owner.TargetType, name, method, expr.Arguments, pos)
 	return method.ReturnType, true
 }

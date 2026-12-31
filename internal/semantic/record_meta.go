@@ -148,13 +148,10 @@ func recordMetaHelperOrder(helpers []*types.HelperType, source types.Type) []*ty
 	return ordered
 }
 
-// helperBodySelfType changes only the record class-helper receiver category;
-// other helpers retain their established body scope rules.
+// A class method on a structured target receives its metatype.
 func helperBodySelfType(target types.Type, method *ast.FunctionDecl) types.Type {
 	if method.IsClassMethod {
-		if meta := types.NewRecordMetaType(target); meta != nil {
-			return meta
-		}
+		return explicitHelperReceiverType(target, method)
 	}
 	return target
 }

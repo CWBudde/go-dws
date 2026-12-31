@@ -15,16 +15,25 @@ import (
 // read before reporting the enclosing no-match at the member, without falling
 // back to another helper or to an inaccessible-member diagnostic.
 func (a *Analyzer) selectHelperCallOverload(candidates []*types.FunctionType, marked bool, args []ast.Expression, pos token.Position, name string) int {
+	return a.rankHelperCall(candidates, marked, args, pos, name, nil)
+}
+
+func (a *Analyzer) rankHelperCall(candidates []*types.FunctionType, marked bool, args []ast.Expression, pos token.Position, name string, self types.Type) int {
 	if len(candidates) == 1 && !marked {
 		return 0
 	}
 	argTypes := make([]types.Type, len(args))
 	failed := false
+	offset := 0
+	if self != nil {
+		offset = 1
+	}
 	for i, arg := range args {
-		if len(candidates) == 1 && i < len(candidates[0].Parameters) {
+		slot := i + offset
+		if len(candidates) == 1 && slot < len(candidates[0].Parameters) {
 			signature := candidates[0]
-			strict := i < len(signature.StrictParams) && signature.StrictParams[i]
-			argTypes[i] = a.analyzeArgumentForParameter(arg, signature.Parameters[i], strict)
+			strict := slot < len(signature.StrictParams) && signature.StrictParams[slot]
+			argTypes[i] = a.analyzeArgumentForParameter(arg, signature.Parameters[slot], strict)
 		} else {
 			argTypes[i] = a.analyzeOverloadArgument(arg)
 		}
@@ -36,7 +45,12 @@ func (a *Analyzer) selectHelperCallOverload(candidates []*types.FunctionType, ma
 	}
 	selected := -1
 	if !failed {
-		if index, err := types.ResolveOverloadWithStorage(signatures, argTypes, argumentStorageTypes(args, argTypes)); err == nil {
+		storage := argumentStorageTypes(args, argTypes)
+		if self != nil {
+			argTypes = append([]types.Type{self}, argTypes...)
+			storage = append([]types.Type{self}, storage...)
+		}
+		if index, err := types.ResolveOverloadWithStorage(signatures, argTypes, storage); err == nil {
 			selected = index
 		}
 	}
@@ -69,13 +83,11 @@ func (a *Analyzer) analyzeBoundHelperCall(member *ast.Identifier, args []ast.Exp
 		candidates[i] = signature
 		marked = marked || candidate.HasOverloadDirective
 	}
-	selected := a.selectHelperCallOverload(candidates, marked, args, member.Token.Pos, symbol.Name)
-	if selected < 0 {
+	signature := a.selectBoundHelperOverload(a.currentHelperType, member, candidates, marked, args, a.currentSelfType, true)
+	if signature == nil {
 		return nil, true
 	}
-	signature := candidates[selected]
-	a.annotateHelperCall(a.currentHelperType, member, signature)
-	a.analyzeHelperCallArguments(a.currentHelperType.TargetType, member.Value, signature, args, member.Token.Pos)
+	a.analyzeHelperCallArguments(a.currentHelperType.TargetType, member, signature, args)
 	return signature.ReturnType, true
 }
 
@@ -106,7 +118,10 @@ func (a *Analyzer) helperCallOwner(receiver types.Type, name string) *types.Help
 			if helper.TargetType == nil || !ident.Equal(helper.TargetType.String(), tier.TargetType.String()) || !declares(helper) || helper.BuiltinMethods[key] != "" {
 				continue
 			}
-			if winner == nil || helperInherits(helper, winner) {
+			// EnumerateHelpers visits the local table before imported tables.
+			// A closer target still wins over an unrelated local helper.
+			if winner == nil || helperInherits(helper, winner) ||
+				a.helperImports[winner] != "" && a.helperImports[helper] == "" {
 				winner = helper
 			}
 		}
@@ -127,7 +142,15 @@ func (a *Analyzer) declaredHelperCallName(receiver types.Type, name string) stri
 
 func (a *Analyzer) isHelperCallClassMethod(receiver types.Type, name string) bool {
 	owner := a.helperCallOwner(receiver, name)
-	return owner != nil && owner.ClassMethods[ident.Normalize(name)]
+	if owner == nil {
+		return false
+	}
+	key := ident.Normalize(name)
+	if methods := owner.MethodOverloads[key]; len(methods) > 1 {
+		primary := a.helperLookupSlot(owner, key, len(methods))
+		return methods[primary].IsClassMethod
+	}
+	return owner.ClassMethods[key]
 }
 
 // annotateHelperCall records the declaring helper and its original overload

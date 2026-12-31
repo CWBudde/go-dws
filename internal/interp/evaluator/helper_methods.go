@@ -543,15 +543,12 @@ func (e *Evaluator) CallASTHelperMethod(
 	ctx.PushEnvWithParent(ctx.UnitEnv(method.Body))
 	defer ctx.PopEnv()
 
-	// Class helpers on a record instance receive the record's metatype.
-	if method.IsClassMethod {
-		if instance, ok := selfValue.(RecordInstanceValue); ok {
-			if record := e.typeSystem.LookupRecord(instance.GetRecordTypeName()); record != nil {
-				selfValue = record
-			}
+	// A class helper receives a type even when selected through an instance.
+	// Use the runtime class so a base-typed variable retains its dynamic type.
+	if explicitHelperNeedsReceiver(helper.TargetType, method) {
+		if method.IsClassMethod {
+			selfValue = e.helperClassReceiver(selfValue)
 		}
-	}
-	if !method.IsStatic {
 		ctx.Env().Define("Self", selfValue)
 	}
 	ctx.Env().Define("__CurrentHelperMethod__", &runtime.StringValue{Value: method.Name.Value})

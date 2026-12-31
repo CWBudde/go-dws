@@ -114,8 +114,6 @@ func explicitHelperReceiverType(target types.Type, method *ast.FunctionDecl) typ
 	switch target := types.GetUnderlyingType(target).(type) {
 	case *types.ClassType:
 		return types.NewClassOfType(target)
-	case *types.ClassOfType:
-		return target
 	case *types.RecordType:
 		return types.NewRecordMetaType(target)
 	default:

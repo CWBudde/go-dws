@@ -57,12 +57,16 @@ func (b *body) prepareHelper(d *ast.HelperDecl) {
 }
 
 func (b *body) namedHelper(name string) *helper {
+	var imported *helper
 	for _, h := range b.helperList {
 		if b.helperVisible(h) && h.decl != nil && ident.Equal(h.decl.Name.Value, name) {
-			return h
+			if h.unit == b.helperUnit {
+				return h
+			}
+			imported = h
 		}
 	}
-	return nil
+	return imported
 }
 
 func sameHelperMethod(x, y *ast.FunctionDecl) bool {
@@ -172,6 +176,8 @@ func (b *body) helperSignatures(h *helper) {
 		fn := b.module.AddFunction(h.decl.Name.Value+"."+m.Name.Value, ret)
 		if !m.IsClassMethod {
 			fn.AddParam("Self", h.id)
+		} else if !m.IsStatic && b.definition(h.id).Kind == ir.ClassType {
+			fn.AddParam("Self", b.classRef(h.id))
 		}
 		b.parameters(fn, impl)
 		b.helperOwners[fn] = h
@@ -228,7 +234,7 @@ func (b *body) helperRoutine(d *ast.FunctionDecl) bool {
 	f := b.body(fn, b)
 	maps.Copy(f.vars, h.fields)
 	params := fn.Params
-	if !d.IsClassMethod {
+	if len(params) > len(d.Parameters) {
 		f.receiver = params[0]
 		params = params[1:]
 	}
@@ -374,17 +380,33 @@ func (b *body) helperCall(site, object ast.Expression, member *ast.Identifier, a
 	if h.decl == nil {
 		return b.direct(site, h.methods[key][0], append([]ast.Expression{object}, args...)), true
 	}
+	if binding, ok := b.info.GetOverload(site); ok {
+		switch binding.HelperReceiver {
+		case ast.HelperWrittenSelf:
+			return b.helperAccess(site, h, key, nil, args, false), true
+		case ast.HelperFirstArgument:
+			return b.helperAccess(site, h, key, nil, append([]ast.Expression{object}, args...), false), true
+		}
+	}
 	var x *ir.Value
-	if !b.helperQualifier(h, object) {
+	if !b.helperQualifier(h, object, key) {
 		x = b.expr(object)
 	}
 	return b.helperAccess(site, h, key, x, args, false), true
 }
 
-func (b *body) helperQualifier(h *helper, object ast.Expression) bool {
+func (b *body) helperQualifier(h *helper, object ast.Expression, key string) bool {
 	id, ok := object.(*ast.Identifier)
 	if !ok {
 		return false
+	}
+	switch types.GetUnderlyingType(b.info.GetResolvedType(id)).(type) {
+	case *types.HelperType:
+		return true // an imported declaration has no unit storage
+	case *types.ClassOfType:
+		if len(h.methods[key]) > 0 {
+			return false // pass the class reference as Self
+		}
 	}
 	if _, ok := b.lookup(id); ok {
 		return false
@@ -394,6 +416,12 @@ func (b *body) helperQualifier(h *helper, object ast.Expression) bool {
 
 func (b *body) implicitHelper(site ast.Expression, id *ast.Identifier, args []ast.Expression) (*ir.Value, bool) {
 	key := ident.Normalize(id.Value)
+	if local, ok := b.vars[key]; ok && b.definition(local.typ).Kind == ir.FunctionType {
+		// A callback parameter can hide an overloaded helper method.
+		if _, bound := b.info.GetResolvedType(id).(*types.HelperType); !bound {
+			return nil, false
+		}
+	}
 	h := b.helperOwners[b.fn]
 	if h != nil && key == "classname" && len(args) == 0 && b.definition(h.id).Kind == ir.ClassType {
 		if b.receiver == nil {
@@ -402,6 +430,15 @@ func (b *body) implicitHelper(site ast.Expression, id *ast.Identifier, args []as
 		return nil, false
 	}
 	if h != nil && h.has(key) {
+		if binding, ok := b.info.GetOverload(site); ok {
+			switch binding.HelperReceiver {
+			case ast.HelperWrittenSelf:
+				return b.helperAccess(site, h, key, nil, args, false), true
+			case ast.HelperFirstArgument:
+				self := &ast.SelfExpression{BaseNode: ast.BaseNode{Token: id.Token}}
+				return b.helperAccess(site, h, key, nil, append([]ast.Expression{self}, args...), false), true
+			}
+		}
 		return b.helperAccess(site, h, key, b.receiver, args, false), true
 	}
 	if b.receiver == nil {
@@ -496,7 +533,14 @@ func (b *body) helperInvoke(site ast.Expression, d *ast.FunctionDecl, x *ir.Valu
 	if fn == nil {
 		return b.unsupported(site, "helper target")
 	}
-	if d.IsClassMethod {
+	if binding, ok := b.info.GetOverload(site); ok && binding.HelperReceiver == ast.HelperClassArgument {
+		view := *d
+		view.Parameters = d.Parameters[1:]
+		first := b.savedOperand(b.adaptReceiver(site, x, fn.Params[0].Type), args...)
+		actual := b.arguments(site, &view, fn.Params[1:], args)
+		return b.invoke(site, fn, append([]*ir.Value{first}, actual...))
+	}
+	if len(fn.Params) == len(d.Parameters) {
 		return b.direct(site, d, args)
 	}
 	if x == nil {
@@ -505,7 +549,7 @@ func (b *body) helperInvoke(site ast.Expression, d *ast.FunctionDecl, x *ir.Valu
 		}
 		x, args = b.expr(args[0]), args[1:]
 	}
-	actual := []*ir.Value{b.savedOperand(b.convert(site, x, fn.Params[0].Type), args...)}
+	actual := []*ir.Value{b.savedOperand(b.adaptReceiver(site, x, fn.Params[0].Type), args...)}
 	actual = append(actual, b.arguments(site, d, fn.Params[1:], args)...)
 	if b.err != nil {
 		return &ir.Value{}
@@ -528,7 +572,7 @@ func (b *body) helperAssign(s *ast.AssignmentStatement) bool {
 		return true
 	}
 	var x *ir.Value
-	if !b.helperQualifier(h, m.Object) {
+	if !b.helperQualifier(h, m.Object, key) {
 		if p := h.properties[key]; p != nil && p.WriteStmt != nil && !p.IsClassProperty {
 			x = b.receiverValue(m.Object, h.id)
 		} else {

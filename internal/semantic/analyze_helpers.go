@@ -126,6 +126,7 @@ func (a *Analyzer) analyzeHelperDecl(decl *ast.HelperDecl) {
 				} else {
 					// All validations passed - set up the inheritance chain
 					helperType.ParentHelper = parentHelper
+					a.semanticInfo.SetResolvedType(decl.ParentHelper, parentHelper)
 				}
 			}
 		}
@@ -249,6 +250,7 @@ func (a *Analyzer) getHelperType(name string) *types.HelperType {
 }
 
 func (a *Analyzer) analyzeHelperMethodImplementation(decl *ast.FunctionDecl, helperType *types.HelperType) {
+	a.semanticInfo.SetResolvedType(decl.ClassName, helperType)
 	if !a.helperMethodImplementationMatchesDeclaration(decl, helperType) {
 		a.analyzeHelperMethod(decl, helperType, helperType.Name)
 	}
@@ -923,6 +925,23 @@ func (a *Analyzer) registerDeclaredHelper(helper *types.HelperType, decl *ast.He
 	if name := ident.Normalize(getTypeExpressionName(decl.ForType)); name != "" && name != target {
 		a.registerHelper(name, helper)
 	}
+	// A non-strict scalar alias also helps its underlying type. Keep a
+	// single declaration and index it after intrinsics, before exact matches.
+	if alias, ok := helper.TargetType.(*types.TypeAlias); ok && !helper.IsStrict {
+		base := types.GetUnderlyingType(alias)
+		switch base {
+		case types.INTEGER, types.FLOAT, types.BOOLEAN, types.STRING, types.VARIANT:
+			key := ident.Normalize(base.String())
+			at := 0
+			for _, h := range a.helpers[key] {
+				if h.Decl != nil && ident.Equal(h.TargetType.String(), key) {
+					break
+				}
+				at++
+			}
+			a.helpers[key] = slices.Insert(a.helpers[key], at, helper)
+		}
+	}
 }
 
 // registerHelper records helper under key and, the first time the helper is
@@ -996,6 +1015,16 @@ func (a *Analyzer) getHelpersForType(typ types.Type) []*types.HelperType {
 		}
 	}
 
+	// An ordinary helper on a base class is visible to derived instances.
+	// This is target inheritance, independent of the parent-helper extension.
+	if class, ok := types.GetUnderlyingType(typ).(*types.ClassType); ok {
+		for parent := class.Parent; parent != nil; parent = parent.Parent {
+			if inherited := a.helpers[ident.Normalize(parent.Name)]; len(inherited) != 0 {
+				helpers = slices.Concat(inherited, helpers)
+			}
+		}
+	}
+
 	// A class-reference value also sees helpers declared for a metaclass type
 	// it is assignable to. `helper for TClass` is `helper for class of TObject`,
 	// so it covers every class reference; the helper is registered under the
@@ -1025,6 +1054,12 @@ func (a *Analyzer) getHelpersForType(typ types.Type) []*types.HelperType {
 	}
 
 	helpers = a.visibleHelpers(helpers)
+	hidden := func(h *types.HelperType) bool {
+		return h.IsStrict && !ident.Equal(h.TargetType.String(), typeName)
+	}
+	if slices.ContainsFunc(helpers, hidden) {
+		helpers = slices.DeleteFunc(slices.Clone(helpers), hidden)
+	}
 	if recordMeta {
 		return recordMetaHelperOrder(helpers, typ)
 	}
@@ -1230,16 +1265,15 @@ func (a *Analyzer) parameterlessHelperMethod(typ types.Type, member *ast.Identif
 // member whose overload set cannot accept the call. The latter owns its error.
 func (a *Analyzer) resolveHelperMethodForCall(typ types.Type, member *ast.Identifier, args []ast.Expression) (*types.FunctionType, bool) {
 	methodName := member.Value
-	pos := member.Token.Pos
-	if _, meta := recordReceiverType(typ); meta && !a.isHelperClassMethod(typ, methodName) {
-		return nil, false
-	}
 	key := ident.Normalize(methodName)
 	if helper := a.helperCallOwner(typ, methodName); helper != nil {
-		overloads := helper.MethodOverloads[key]
-		if _, meta := recordReceiverType(typ); meta {
-			overloads = helper.ClassMethodOverloads[key]
+		if record, meta := recordReceiverType(typ); meta && !a.isHelperCallClassMethod(typ, methodName) {
+			// A found instance member emits a receiver error, then the
+			// compiler keeps reading with the expected instance type.
+			a.addStructuredError(NewClassMethodOrConstructorExpectedError(member.Pos()))
+			typ = record
 		}
+		overloads := helper.MethodOverloads[key]
 		if len(overloads) == 0 {
 			if method := findMethodCaseInsensitive(helper.Methods, methodName); method != nil {
 				a.addIdentifierCaseHint(member, a.declaredHelperCallName(typ, methodName))
@@ -1252,12 +1286,7 @@ func (a *Analyzer) resolveHelperMethodForCall(typ types.Type, member *ast.Identi
 		a.addIdentifierCaseHint(member, declared)
 		_, declaration := a.helperSignatureDeclaration(typ, methodName, overloads[len(overloads)-1])
 		marked := declaration != nil && declaration.IsOverload
-		selected := a.selectHelperCallOverload(overloads, marked, args, pos, declared)
-		if selected < 0 {
-			return nil, true
-		}
-		a.annotateHelperCall(helper, member, overloads[selected])
-		return overloads[selected], true
+		return a.selectBoundHelperOverload(helper, member, overloads, marked, args, typ, false), true
 	}
 	return nil, false
 }

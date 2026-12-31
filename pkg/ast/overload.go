@@ -2,6 +2,21 @@ package ast
 
 import "github.com/cwbudde/go-dws/internal/types"
 
+// HelperReceiver describes an argument shift when the initial member and
+// the selected overload give the receiver different roles.
+type HelperReceiver uint8
+
+const (
+	// HelperReceiverDefault keeps the selected declaration's usual receiver.
+	HelperReceiverDefault HelperReceiver = iota
+	// HelperWrittenSelf takes Self from the first written argument.
+	HelperWrittenSelf
+	// HelperFirstArgument passes the receiver to a regular first parameter.
+	HelperFirstArgument
+	// HelperClassArgument passes the receiver's runtime class instead.
+	HelperClassArgument
+)
+
 // OverloadBinding identifies one checked call. Signature describes the arguments
 // as checked, independently of the expression's result type. Declaration is the
 // source implementation when available. Owner is the declaring class, record or
@@ -14,8 +29,9 @@ type OverloadBinding struct {
 	Declaration *FunctionDecl
 	Method      *types.MethodInfo
 	// HelperIndex is the selected slot in the declaring helper's overload set.
-	HelperIndex int
-	Builtin     bool
+	HelperIndex    int
+	HelperReceiver HelperReceiver
+	Builtin        bool
 	// Reference captures the selected routine without calling it.
 	Reference bool
 }

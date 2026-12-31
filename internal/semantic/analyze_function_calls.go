@@ -860,7 +860,7 @@ func (a *Analyzer) analyzeImplicitHelperCall(member *ast.Identifier, args []ast.
 		return nil, found
 	}
 
-	a.analyzeHelperCallArguments(selfType, member.Value, methodType, args, member.Token.Pos)
+	a.analyzeHelperCallArguments(selfType, member, methodType, args)
 
 	return methodType.ReturnType, true
 }
@@ -1090,6 +1090,7 @@ func (a *Analyzer) analyzeTypeCast(typeName string, args []ast.Expression, expr 
 		return nil, false
 	}
 
+	declaredTarget := targetType
 	if typeAlias, ok := targetType.(*types.TypeAlias); ok {
 		targetType = typeAlias.AliasedType
 	}
@@ -1113,6 +1114,11 @@ func (a *Analyzer) analyzeTypeCast(typeName string, args []ast.Expression, expr 
 	}
 	if !a.isValidCast(argType, targetType, expressionStart(args[0])) {
 		return nil, true
+	}
+	// ReadTypeCast preserves the written ordinal type. A strict helper
+	// distinguishes Alias(i) from Integer(i) even when the value is unchanged.
+	if types.GetUnderlyingType(targetType) == types.INTEGER {
+		return declaredTarget, true
 	}
 	return targetType, true
 }
