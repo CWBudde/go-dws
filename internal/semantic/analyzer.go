@@ -147,6 +147,8 @@ type Analyzer struct {
 	retainedScopes           []*SymbolTable
 	deferredClassChecks      []deferredClassCheck
 	pendingClassMemberDecls  map[string]int
+	deferredConstructions    []deferredConstruction
+	classCompletions         map[string]*diagnosticInsertion
 	errors                   []string
 	// Each unit has its own analyzer. Keep local class identities separate
 	// from imported types, including those available through aliases.
@@ -564,6 +566,7 @@ func (a *Analyzer) Analyze(program *ast.Program) (err error) {
 	a.analyzeDeferredProgramFunctions(program, deferred)
 
 	a.promoteUnresolvedIndexStops()
+	a.checkDeferredConstructions()
 	a.suppressSelfAssignmentAfterErrors()
 	a.reportUnimplementedForwards(a.symbols)
 	a.validateForwardDeclarations()

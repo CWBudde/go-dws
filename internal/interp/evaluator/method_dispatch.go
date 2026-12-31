@@ -99,6 +99,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cwbudde/go-dws/internal/errors"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -771,6 +772,9 @@ func (e *Evaluator) callClassConstructor(classMeta ClassMetaValue, methodName st
 	classInfo := classMeta.GetClassInfo()
 	if classInfo == nil {
 		return e.newError(node, "invalid class reference")
+	}
+	if classInfo.IsAbstract() {
+		return e.newError(node, errors.AbstractClassMessage)
 	}
 
 	obj := runtime.NewObjectInstance(classInfo)

@@ -72,7 +72,7 @@ func (a *Analyzer) validateVirtualOverride(method *ast.FunctionDecl, classType *
 	methodName := method.Name.Value
 
 	if method.IsOverride {
-		parent := a.overrideTarget(method, methodType, classType.Parent)
+		parent := a.overrideTarget(method.Name.Value, methodType, classType.Parent, method.IsOverload)
 		switch {
 		case parent == nil:
 			a.addMethodDirectiveError(method, `No method "%s" found in class: "override" not applicable`)
@@ -105,10 +105,9 @@ func (a *Analyzer) validateVirtualOverride(method *ast.FunctionDecl, classType *
 
 // ReadMethodDecl selects the inherited name before checking its signature.
 // Explicit overloads instead require an exact match in the inherited set.
-func (a *Analyzer) overrideTarget(method *ast.FunctionDecl, sig *types.FunctionType, parent *types.ClassType) *types.MethodInfo {
-	name := method.Name.Value
-	if method.IsOverload {
-		if method.IsConstructor {
+func (a *Analyzer) overrideTarget(name string, sig *types.FunctionType, parent *types.ClassType, overloaded bool) *types.MethodInfo {
+	if overloaded {
+		if sig.IsConstructor {
 			return a.findMatchingConstructorInParent(name, sig, parent)
 		}
 		return a.findMatchingOverloadInParent(name, sig, parent)
@@ -123,7 +122,7 @@ func (a *Analyzer) overrideTarget(method *ast.FunctionDecl, sig *types.FunctionT
 				if first == nil {
 					first = candidate
 				}
-				if candidate.IsConstructor == method.IsConstructor && a.parametersMatch(sig, candidate.Signature) {
+				if candidate.IsConstructor == sig.IsConstructor && a.parametersMatch(sig, candidate.Signature) {
 					return candidate
 				}
 			}
@@ -298,35 +297,17 @@ func (a *Analyzer) checkVisibility(memberClass *types.ClassType, visibility int,
 	return visibility == int(ast.VisibilityProtected) && a.isDescendantOf(a.currentClass, memberClass)
 }
 
-// validateAbstractClass validates abstract class rules:
-// 1. Abstract methods can only exist in abstract classes
-// 2. Concrete classes must implement all inherited abstract methods
-// 3. Abstract methods are implicitly virtual
+// validateAbstractClass records the final obligation on the checked class.
+// Dynamic construction needs the status of the actual class at runtime.
 func (a *Analyzer) validateAbstractClass(classType *types.ClassType) {
-	// Rule 1: Classes with abstract methods are implicitly abstract
-	// If a class has abstract methods, mark it as abstract automatically
-	hasAbstractMethods := false
-	for _, isAbstract := range classType.AbstractMethods {
-		if isAbstract {
-			hasAbstractMethods = true
-			break
-		}
-	}
-	if hasAbstractMethods {
-		classType.IsAbstract = true
-	}
-
-	// Abstract methods are implicitly virtual
 	for methodName, isAbstract := range classType.AbstractMethods {
 		if isAbstract {
 			classType.VirtualMethods[methodName] = true
 		}
 	}
-
-	// Rule 2: Concrete classes must implement all inherited abstract methods
-	// NOTE: We don't report this error during class declaration anymore.
-	// Instead, we report it during instantiation (see analyzeNewExpression).
-	// This matches DWScript behavior where the error is reported when trying to
-	// create an instance, not when declaring the class.
-	// The check is still performed in analyzeNewExpression via getUnimplementedAbstractMethods.
+	// A later part can supply the missing override. An immediate tail is
+	// still counted until analyzeClassDecl returns, a deferred tail is not.
+	if a.pendingClassMemberDecls[ident.Normalize(classType.Name)] <= 1 && !a.classAncestorsPending(classType) {
+		classType.IsAbstract = classType.IsAbstract || a.hasUnimplementedAbstractMethods(classType)
+	}
 }

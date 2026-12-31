@@ -1,8 +1,10 @@
 package lower
 
 import (
+	"fmt"
 	"maps"
 
+	"github.com/cwbudde/go-dws/internal/errors"
 	"github.com/cwbudde/go-dws/internal/ir"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -182,7 +184,9 @@ func (b *body) allocateInstance(site ast.Expression, class ir.Type, key string, 
 	}
 	var operands []*ir.Value
 	if ref != nil {
-		operands = append(operands, b.convert(site, ref, b.classRef(class)))
+		ref = b.convert(site, ref, b.classRef(class))
+		b.checkAbstractReference(site, class, ref)
+		operands = append(operands, ref)
 	}
 	x := b.emit.EmitAt(site.Pos(), ir.OpNew, class, operands...)
 	b.acquire(x)
@@ -203,6 +207,38 @@ func (b *body) allocateInstance(site ast.Expression, class ir.Type, key string, 
 	}
 	b.methodCall(site, site, x, m, args, ref != nil)
 	return x
+}
+
+// Compare the already evaluated reference with the exact abstract targets
+// assignable to its static view. A subclass of an abstract class can be
+// concrete. Reject before allocating storage or running field initializers.
+func (b *body) checkAbstractReference(site ast.Expression, class ir.Type, ref *ir.Value) {
+	var reject *ir.Value
+	for _, target := range b.abstractClasses {
+		for owner := target; owner != nil; owner = owner.Parent {
+			if b.classes[owner] != class {
+				continue
+			}
+			literal := b.emit.Emit(ir.OpClassRef, b.classRef(b.classType(site, target)))
+			match := b.operation(site, ir.OpEq, ref, literal)
+			if reject == nil {
+				reject = match
+			} else {
+				reject = b.emit.Emit(ir.OpOr, ir.Bool, reject, match)
+			}
+			break
+		}
+	}
+	if reject == nil {
+		return
+	}
+	fail, pass := b.fn.AddBlock("abstract"), b.fn.AddBlock("construct")
+	b.emit.Branch(reject, fail, pass)
+	b.enter(fail)
+	pos := site.Pos()
+	msg := fmt.Sprintf("%s [line: %d, column: %d]", errors.AbstractClassMessage, pos.Line, pos.Column)
+	b.emit.Throw(b.intrinsicCall(site, "exception.create", ir.Exception, b.emit.Const(ir.String, "Exception"), b.emit.Const(ir.String, msg)))
+	b.enter(pass)
 }
 
 // A built-in class name such as TObject has no local type declaration.

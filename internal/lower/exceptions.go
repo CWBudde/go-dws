@@ -1,7 +1,6 @@
 package lower
 
 import (
-	"github.com/cwbudde/go-dws/internal/frontend"
 	"github.com/cwbudde/go-dws/internal/ir"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -242,27 +241,6 @@ func (p *program) exceptionType(t *types.ClassType) bool {
 		return true
 	}
 	return false
-}
-
-// ExceptObject has dynamic scope and may be read from a routine called by a
-// handler. Reserve a module-local slot only for programs that can observe it.
-func (p *program) prepareExceptions(result *frontend.Result) {
-	inspect := func(root ast.Node) {
-		ast.Inspect(root, func(n ast.Node) bool {
-			if id, ok := n.(*ast.Identifier); ok && ident.Equal(id.Value, "ExceptObject") && p.activeException == nil {
-				p.activeException = p.module.AddGlobal("$exception", ir.Exception)
-			}
-			return p.activeException == nil
-		})
-	}
-	inspect(result.Program)
-	if result.UnitRegistry != nil && p.activeException == nil {
-		for _, name := range result.UnitRegistry.ListUnits() {
-			if unit, ok := result.UnitRegistry.GetUnit(name); ok && unit.Declaration != nil {
-				inspect(unit.Declaration)
-			}
-		}
-	}
 }
 
 func (b *body) exceptionSlot() *ir.Value {

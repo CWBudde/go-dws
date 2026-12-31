@@ -650,7 +650,19 @@ external routine needs no `forward` directive. With hints enabled, an explicit
 `forward` in a unit interface receives the usual implicit-forward hint.
 
 Leave abstract methods without a body. Even `empty` counts as an implementation.
-Supply a concrete override in a subclass.
+Supply a concrete `override` for each abstract overload in a subclass.
+A new method with the same name or a `reintroduce` declaration leaves the
+inherited virtual method abstract.
+
+The compiler checks a named construction such as `TC.Create` against all
+parts of `TC` and its ancestors. This also applies when go-dws knows the
+class name before reading the declaration. Later fields and methods remain
+unavailable at that point. An explicit forward declaration must be completed
+before calling the constructor.
+
+A `class of TC` variable can refer to a concrete descendant. In that case the
+runtime checks the selected class before allocating an instance. A `try…except`
+block can catch a failed construction.
 
 Write `overload` before `virtual` or `override`. A later `overload` stops
 parsing with `Name expected`. Match the declared parameters, return type

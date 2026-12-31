@@ -338,14 +338,14 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 	if node.IsPartial {
 		classInfo.SetPartialClass(true)
 	}
-	if node.IsAbstract {
+	resolvedClass, checkedClass := e.resolvedSemanticType(node).(*types.ClassType)
+	if node.IsAbstract || checkedClass && resolvedClass.IsAbstract {
 		classInfo.SetAbstractClass(true)
 	}
 	if node.IsExternal {
 		classInfo.SetExternalClass(true, node.ExternalName)
 	}
 
-	resolvedClass, checkedClass := e.resolvedSemanticType(node).(*types.ClassType)
 	if concrete, ok := classInfo.(*runtime.ClassInfo); ok && checkedClass {
 		concrete.SetResolvedType(resolvedClass)
 	}

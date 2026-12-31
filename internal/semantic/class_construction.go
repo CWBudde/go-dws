@@ -527,6 +527,10 @@ func (a *Analyzer) markClassDeclAnalyzed(decl *ast.ClassDecl) {
 	}
 	if remaining := a.pendingClassMemberDecls[key]; remaining > 0 {
 		a.pendingClassMemberDecls[key] = remaining - 1
+		if remaining == 1 && a.classCompletions != nil {
+			// A deferred body can still stop compilation before this point.
+			a.classCompletions[key] = a.newDiagnosticInsertion()
+		}
 	}
 }
 
@@ -626,4 +630,81 @@ func (a *Analyzer) runDeferredClassChecks() {
 		})
 	}
 	a.deferredClassChecks = nil
+}
+
+// A predeclared class may acquire abstract methods or concrete overrides in
+// a later declaration. Remember only the identity and the diagnostic site.
+// Replaying lookup here would make later members visible to earlier code.
+type deferredConstruction struct {
+	class     *types.ClassType
+	insertion *diagnosticInsertion
+	pos       token.Position
+}
+
+// A class-reference variable or call can denote a concrete descendant of
+// its declared type. Only a named class has a known construction target.
+func (a *Analyzer) checkConstructorReceiver(class *types.ClassType, receiver ast.Expression, pos token.Position) bool {
+	if a.hasLexicalValueReceiver(receiver) {
+		return false
+	}
+	// A member of a type or unit can itself hold a class reference. A
+	// qualified class name instead carries the selected class identity.
+	if member, ok := ungroupOperand(receiver).(*ast.MemberAccessExpression); ok &&
+		a.semanticInfo.GetResolvedType(member.Member) != class && a.getClassType(member.String()) != class {
+		return false
+	}
+	return a.checkAbstractConstruction(class, pos)
+}
+
+// checkAbstractConstruction reports whether construction was rejected now.
+// An explicit abstract flag is final even on a predeclared shell.
+func (a *Analyzer) checkAbstractConstruction(class *types.ClassType, pos token.Position) bool {
+	if !class.IsAbstract && a.deferClassMethodBodies &&
+		(a.pendingClassMemberDecls[ident.Normalize(class.Name)] > 0 || a.classAncestorsPending(class)) {
+		if a.classCompletions == nil {
+			a.classCompletions = make(map[string]*diagnosticInsertion)
+		}
+		a.deferredConstructions = append(a.deferredConstructions, deferredConstruction{
+			class: class, insertion: a.newDiagnosticInsertion(), pos: pos,
+		})
+		return false
+	}
+	if !class.IsAbstract && !a.hasUnimplementedAbstractMethods(class) {
+		return false
+	}
+	err := NewAbstractInstantiationError(pos)
+	if class.IsStatic {
+		a.reportStaticClassError(err)
+	} else {
+		a.addStructuredError(err)
+	}
+	return true
+}
+
+// Wait for stops in deferred bodies too. A stop between a construction and
+// the last required declaration leaves the virtual method table incomplete.
+func (a *Analyzer) checkDeferredConstructions() {
+	for _, check := range a.deferredConstructions {
+		if !a.constructionReady(check.class) {
+			continue
+		}
+		a.analyzeAtDiagnosticInsertion(check.insertion, func() {
+			a.checkAbstractConstruction(check.class, check.pos)
+		})
+	}
+	a.deferredConstructions = nil
+	a.classCompletions = nil
+}
+
+func (a *Analyzer) constructionReady(class *types.ClassType) bool {
+	for ; class != nil; class = class.Parent {
+		key := ident.Normalize(class.Name)
+		if class.IsForward || a.pendingClassMemberDecls[key] > 0 {
+			return false
+		}
+		if end := a.classCompletions[key]; end != nil && !a.insertionPrecedesStop(end) {
+			return false
+		}
+	}
+	return true
 }

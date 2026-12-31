@@ -1147,52 +1147,36 @@ func (a *Analyzer) parametersMatch(sig1, sig2 *types.FunctionType) bool {
 // Abstract Method Helpers
 // ============================================================================
 
-// getUnimplementedAbstractMethods returns a list of abstract methods from the inheritance chain
-// that are not implemented in the given class or its ancestors.
-func (a *Analyzer) getUnimplementedAbstractMethods(classType *types.ClassType) []string {
-	unimplemented := []string{}
-
-	if classType == nil {
-		return unimplemented
-	}
-
-	// Collect abstract methods from this class and its parent chain.
-	abstractMethods := a.collectAbstractMethods(classType)
-
-	// Check which ones are not implemented in this class
-	for methodName := range abstractMethods {
-		lowerMethodName := ident.Normalize(methodName)
-		methodOwner := a.getMethodOwner(classType, lowerMethodName)
-		hasOwnMethod := methodOwner != nil && methodOwner == classType
-
-		if !hasOwnMethod {
-			// Method not defined in this class at all - inherited but not implemented
-			unimplemented = append(unimplemented, methodName)
-		} else {
-			// Method is defined in this class
-			if isReintroduce, exists := classType.ReintroduceMethods[lowerMethodName]; exists && isReintroduce {
-				// Reintroduced method doesn't implement the parent abstract method
-				unimplemented = append(unimplemented, methodName)
-			} else if isAbstract, exists := classType.AbstractMethods[lowerMethodName]; exists && isAbstract {
-				// Still abstract in this class - not implemented
-				unimplemented = append(unimplemented, methodName)
+// hasUnimplementedAbstractMethods walks from the most derived class up.
+// Only an override replaces its target's virtual slot. An unrelated overload,
+// a hiding declaration and a new virtual method all leave the old slot intact.
+func (a *Analyzer) hasUnimplementedAbstractMethods(classType *types.ClassType) bool {
+	overridden := make(map[*types.MethodInfo]bool)
+	for owner := classType; owner != nil; owner = owner.Parent {
+		for name, methods := range owner.MethodOverloads {
+			for _, method := range methods {
+				if method.IsAbstract && !overridden[method] {
+					return true
+				}
+				if method.IsOverride {
+					target := a.overrideTarget(name, method.Signature, owner.Parent, method.HasOverloadDirective)
+					if target != nil {
+						overridden[target] = true
+					}
+				}
 			}
 		}
-	}
-
-	// Constructors have separate overload sets. A concrete override only
-	// satisfies the abstract constructor with the same parameter list.
-	for owner := classType; owner != nil; owner = owner.Parent {
+		// Inherited constructors are copied with a new result type, so
+		// their declarations are matched by parameter list.
 		for name, constructors := range owner.ConstructorOverloads {
 			for _, ctor := range constructors {
 				if ctor.IsAbstract && !a.hasConstructorOverride(classType, owner, name, ctor.Signature) {
-					unimplemented = append(unimplemented, name)
-					break
+					return true
 				}
 			}
 		}
 	}
-	return unimplemented
+	return false
 }
 
 func (a *Analyzer) hasConstructorOverride(class, owner *types.ClassType, name string, signature *types.FunctionType) bool {
@@ -1204,33 +1188,6 @@ func (a *Analyzer) hasConstructorOverride(class, owner *types.ClassType, name st
 		}
 	}
 	return false
-}
-
-// collectAbstractMethods recursively collects abstract methods that remain unimplemented
-// at the given point in the inheritance chain.
-func (a *Analyzer) collectAbstractMethods(classType *types.ClassType) map[string]bool {
-	abstractMethods := make(map[string]bool)
-
-	if classType == nil {
-		return abstractMethods
-	}
-
-	for methodName := range a.collectAbstractMethods(classType.Parent) {
-		abstractMethods[methodName] = true
-	}
-
-	for methodName := range classType.MethodOverloads {
-		if isReintroduce, exists := classType.ReintroduceMethods[methodName]; exists && isReintroduce {
-			continue
-		}
-		if isAbstract, exists := classType.AbstractMethods[methodName]; exists && isAbstract {
-			abstractMethods[methodName] = true
-			continue
-		}
-		delete(abstractMethods, methodName)
-	}
-
-	return abstractMethods
 }
 
 // ============================================================================

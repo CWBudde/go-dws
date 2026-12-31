@@ -98,6 +98,46 @@ var x := T.Create; x.Invariants := 42; Print(x.Invariants);`,
 			Output: "42",
 		},
 		Case{
+			Name: "construction/early",
+			Source: `var c := TC.Create;
+type TB = class procedure Go; virtual; abstract; end;
+type TC = class(TB) end;`,
+			Failure: &Diagnostic{TypeChecking, "Error: Trying to create an instance of an abstract class", 1, 13},
+		},
+		Case{
+			Name: "construction/dynamic",
+			Source: `type TB = class procedure Go; virtual; abstract; end;
+type TC = class(TB) end;
+type TD = class(TC) procedure Go; override; begin Print("ok"); end; end;
+var m: class of TC := TD;
+var c := new m;
+c.Go;
+m := TC;
+try m.Create; Print("created"); except on E: Exception do Print(E.Message); end;`,
+			Output: "okTrying to create an instance of an abstract class [line: 8, column: 5]",
+		},
+		Case{
+			Name: "construction/unit",
+			Units: map[string]string{"Factory.pas": `unit Factory;
+interface
+type TBase = class end;
+type TKind = class of TBase;
+procedure Make(k: TKind);
+implementation
+procedure Make(k: TKind);
+begin
+  try var obj := new k; Print(obj.ClassName);
+  except on E: Exception do Print("reject"); end;
+end;
+end.`},
+			Source: `uses Factory;
+type TAbstract = class abstract(TBase) end;
+type TConcrete = class(TAbstract) end;
+type TUnfinished = class(TBase) procedure Go; virtual; abstract; end;
+Make(TAbstract); Make(TConcrete); Make(TUnfinished);`,
+			Output: "rejectTConcretereject",
+		},
+		Case{
 			Name: "callback-nil/unassigned",
 			Source: `type T = function: TObject;
 var f: T;

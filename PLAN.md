@@ -113,7 +113,7 @@ Print(SizeOf(t));'
   inherited calls, normal and exceptional exits and recursion from a getter.
   Reuse [contract handling](internal/interp/evaluator/contracts.go) and
   [contract lowering](internal/lower/contracts.go). Document any parser-only extension.
-- [ ] 14.7 **Measure early construction of abstract descendants.** Put `var c := TC.Create;`
+- [x] 14.7 **Measure early construction of abstract descendants.** Put `var c := TC.Create;`
   before and after the declaration of a base with a virtual abstract method and
   an empty descendant `TC`. Only the later form currently reports the error.
   Compare explicit abstract, concrete override, forward, partial and cyclic cases.

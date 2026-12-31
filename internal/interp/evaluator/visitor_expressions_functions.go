@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"github.com/cwbudde/go-dws/internal/builtins"
+	"github.com/cwbudde/go-dws/internal/errors"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -1250,7 +1251,7 @@ func (e *Evaluator) VisitNewExpression(node *ast.NewExpression, ctx *ExecutionCo
 
 	// Validate class can be instantiated
 	if classInfo.IsAbstract() {
-		return e.newError(node, "Trying to create an instance of an abstract class")
+		return e.newError(node, errors.AbstractClassMessage)
 	}
 	if classInfo.IsExternal() {
 		return e.newError(node, "cannot instantiate external class '%s' - external classes are not supported", className)

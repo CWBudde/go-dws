@@ -4719,3 +4719,59 @@ The valid `Invariants: Integer` field previously failed at the colon.
 The parser now distinguishes fields from the clause and the AST prints
 the plural keyword on a [round trip](../../internal/parser/class_members_test.go).
 The [shared field case](../../internal/testutil/equivalence/cases.go) prints `42`.
+
+### 14.7 Early construction of abstract descendants
+
+The [pinned name reader](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L4909-L4923)
+stops on an unknown name. go-dws predeclares top-level class names, so the
+early form below is a go-dws extension. The comparison uses the later form,
+[abstract.pas](../../testdata/fixtures/FailureScripts/abstract.pas) and
+[its expected errors](../../testdata/fixtures/FailureScripts/abstract.txt).
+The pinned compiler [checks the final class](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompilerUtils.pas#L337-L351)
+and assigns the same [virtual slot](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L5678-L5724)
+only to an override.
+
+```pascal
+var c := TC.Create;
+type TB = class procedure Go; virtual; abstract; end;
+type TC = class(TB) end;
+```
+
+The CLI ran with `--compile-only --diagnostics=plain --hints=pedantic`,
+with and without `--dwscript-compatibility`. Both modes gave the same
+results. The [frontend tests](../../internal/frontend/early_construction_test.go)
+pin full messages, order and positions. Here `abstract` means `Error:
+Trying to create an instance of an abstract class`.
+
+| Construction site | Before | After |
+| --- | --- | --- |
+| First line above | Accepted | abstract at 1:13 |
+| After both declarations | abstract at 3:13 | Same |
+| `TC.Create()` or `new TC` first | Accepted | abstract at 1:10 |
+| Explicit `TC = class abstract end` | abstract at 1:13 | Same |
+| Child of an explicitly abstract base with no outstanding methods | Accepted | Same |
+| After the base, before the child's concrete override | abstract at 2:13 | Accepted, `c.Go` prints `ok` |
+| Between partial declarations with an override in the last part | abstract at 3:13 | Accepted |
+| After child and forward parent, before parent's abstract method | Accepted | abstract at 3:13 |
+| After a forward declaration of `TC` | Incomplete class, then inaccessible `Create` | Same |
+| Cycle closed by `TB = class(TC)` | Incomplete `TC` at 3:15 | Same |
+| One of two abstract overloads left open | Accepted | abstract at the call in either order |
+
+The analyzer keeps the class identity and diagnostic position until all
+required declarations are complete. A stop in an earlier deferred body
+can still prevent that completion. Calling a later method or reading a later
+field still reports an inaccessible member. The earlier hints, method
+overlap warning and compiler stop remain in source order.
+
+The [pin restricts the compile-time check](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompilerUtils.pas#L482-L494)
+to a constant class reference. For `var m: class of TC := TD` where `TD`
+overrides `Go`, the evaluator previously printed `ok` before the declarations
+and rejected the same call afterwards. [Both orders](../../pkg/dwscript/early_construction_test.go)
+now print `ok` for `m.Create`, `m.Create()`, `new m` and `new (m)`. Assigning
+`TC` to `m` raises a catchable error before initialization. This extends
+the [go-dws runtime check](../decisions/known-divergences.md#working-controls)
+to all construction paths. The shared dynamic case changed from `okcreated`
+in compiled code to `okTrying to create an instance of an abstract class
+[line: 8, column: 5]`. A factory in a separate unit prints `rejectTConcretereject`
+for an explicitly abstract class, its concrete child and an unrelated class
+with an unimplemented method.

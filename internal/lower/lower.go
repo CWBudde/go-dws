@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/frontend"
@@ -75,7 +76,7 @@ func lower(result *frontend.Result, boundaries []token.Position, page *browser.P
 		enums:           make(map[*types.EnumType]ir.Type),
 		collections:     make(map[collectionLayout]ir.Type),
 	}
-	p.prepareExceptions(result)
+	p.prepareRuntimeMetadata(result)
 	b := p.body(p.module.AddFunction("$program", ir.Void), nil)
 	finalizers := b.loadUnits(result.UnitRegistry)
 	if p.err != nil {
@@ -125,6 +126,38 @@ type program struct {
 	layouts
 	helpers
 	module ir.Module
+}
+
+// A unit routine can read ExceptObject or construct a class passed by the
+// main program. Collect both before lowering any unit bodies.
+func (p *program) prepareRuntimeMetadata(result *frontend.Result) {
+	seen := make(map[*types.ClassType]bool)
+	inspect := func(root ast.Node) {
+		ast.Inspect(root, func(n ast.Node) bool {
+			switch node := n.(type) {
+			case *ast.Identifier:
+				if p.activeException == nil && ident.Equal(node.Value, "ExceptObject") {
+					p.activeException = p.module.AddGlobal("$exception", ir.Exception)
+				}
+			case *ast.ClassDecl:
+				if class, ok := p.info.GetResolvedType(node).(*types.ClassType); ok && class.IsAbstract && !seen[class] {
+					p.abstractClasses = append(p.abstractClasses, class)
+					seen[class] = true
+				}
+			}
+			return true
+		})
+	}
+	inspect(result.Program)
+	if result.UnitRegistry != nil {
+		names := result.UnitRegistry.ListUnits()
+		slices.Sort(names)
+		for _, name := range names {
+			if unit, ok := result.UnitRegistry.GetUnit(name); ok && unit.Declaration != nil {
+				inspect(unit.Declaration)
+			}
+		}
+	}
 }
 
 // Latch the first error like ir.Builder. A failed expression can propagate

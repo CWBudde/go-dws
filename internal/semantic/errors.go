@@ -497,7 +497,7 @@ func NewUnknownMethodForTypeError(pos lexer.Position, methodName, typeName strin
 func NewAbstractInstantiationError(pos lexer.Position) *SemanticError {
 	return &SemanticError{
 		Type:     ErrorAbstractClass,
-		Message:  "Error: Trying to create an instance of an abstract class",
+		Message:  "Error: " + errors.AbstractClassMessage,
 		Pos:      pos,
 		Severity: SeverityError,
 	}

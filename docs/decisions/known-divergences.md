@@ -104,6 +104,14 @@ behaviour. A passing control alone gives no reason to widen a feature.
 
 ### Working controls
 
+- **Early class construction.** In both modes go-dws [predeclares class names](../../internal/semantic/class_construction.go).
+  The [construction checks](../../internal/frontend/early_construction_test.go)
+  use the completed virtual methods while keeping source-order member lookup.
+  A [class-reference variable](../guide/dwscript-features.md#classes) selects
+  the target at runtime. go-dws checks that target for all constructors.
+  The pin explicitly checks [virtual constructors](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsMethodExprs.pas#L706-L717)
+  and omits the check in [static allocation](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsMethodExprs.pas#L658-L672).
+
 - **Routine variables and nil.** [The comparison tests](../../internal/frontend/callback_nil_test.go)
   distinguish a call from an assignment check. The [guide](../guide/lambdas.md#testing-whether-a-callback-is-assigned)
   covers return types and operand order. This measurement leaves comparisons
@@ -162,10 +170,6 @@ behaviour. A passing control alone gives no reason to widen a feature.
 
 ## Known analyzer limitations
 
-- [Class construction](../../internal/semantic/class_construction.go) links
-  ancestors before member analysis. Instantiating a descendant before the base
-  declares its abstract method can still miss the error. Task 14.7 compares the
-  same use before and after the declarations.
 - [Unused-private hints](../../internal/semantic/unused_warnings.go) depend on
   which errors have been reported. `OverloadsFail/overloads_not_implem` emits
   the field hint before six missing bodies. Tasks 17.6–17.7 distinguish record

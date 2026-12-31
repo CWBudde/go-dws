@@ -19,9 +19,7 @@ func (a *Analyzer) reportStaticClassError(err *SemanticError) {
 // inherited TObject.Create has no static declaration of its own.
 func (a *Analyzer) rejectStaticConstructor(class *types.ClassType, name string, pos token.Position) {
 	a.reportStaticClassError(NewStaticClassInstantiationError(pos, class.Name))
-	if class.IsAbstract || len(a.getUnimplementedAbstractMethods(class)) > 0 {
-		a.reportStaticClassError(NewAbstractInstantiationError(pos))
-	}
+	a.checkAbstractConstruction(class, pos)
 	// Inherited constructor signatures are copied into each descendant.
 	// Only the declaring class owns the source position.
 	key := ident.Normalize(name)

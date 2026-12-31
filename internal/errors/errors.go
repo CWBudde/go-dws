@@ -378,9 +378,13 @@ func FormatNoOverloadError(functionName string, line, column int) string {
 	return FormatDWScriptError(message, line, column)
 }
 
-// FormatAbstractClassError formats an abstract class instantiation error in DWScript format
+// AbstractClassMessage identifies the same failure at compile time and
+// when a class reference selects an abstract target at runtime.
+const AbstractClassMessage = "Trying to create an instance of an abstract class"
+
+// FormatAbstractClassError formats an abstract class instantiation error in DWScript format.
 func FormatAbstractClassError(line, column int) string {
-	return fmt.Sprintf("Error: Trying to create an instance of an abstract class [line: %d, column: %d]", line, column)
+	return fmt.Sprintf("Error: %s [line: %d, column: %d]", AbstractClassMessage, line, column)
 }
 
 // FormatVisibilityError formats a visibility/accessibility error in DWScript format

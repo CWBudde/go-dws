@@ -151,6 +151,8 @@ func plainOperationDiagnostic(d equivalence.Diagnostic) string {
 	kind := "Syntax Error: "
 	if d.Phase == equivalence.Runtime {
 		kind = "Runtime Error: "
+	} else if strings.HasPrefix(d.Message, "Error: ") {
+		kind = "Error: "
 	}
 	return kind + strings.TrimPrefix(operationMessage(d), kind) + "\n"
 }

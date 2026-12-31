@@ -195,16 +195,11 @@ func (a *Analyzer) analyzeNewExpression(expr *ast.NewExpression) types.Type {
 		return classType
 	}
 
-	// Check if trying to instantiate an abstract class
-	if classType.IsAbstract {
-		a.addStructuredError(NewAbstractInstantiationError(expr.Token.Pos))
-		return nil
+	receiver := expr.Operand
+	if expr.ClassName != nil {
+		receiver = expr.ClassName
 	}
-
-	// Check for unimplemented abstract methods (inherited but not overridden)
-	unimplementedMethods := a.getUnimplementedAbstractMethods(classType)
-	if len(unimplementedMethods) > 0 {
-		a.addStructuredError(NewAbstractInstantiationError(expr.Token.Pos))
+	if a.checkConstructorReceiver(classType, receiver, expr.Token.Pos) {
 		return nil
 	}
 
@@ -813,10 +808,7 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 				a.rejectStaticConstructor(classType, memberName, expr.Member.Pos())
 				return classType
 			}
-			if classType.IsAbstract || len(a.getUnimplementedAbstractMethods(classType)) > 0 {
-				a.addStructuredError(NewAbstractInstantiationError(expr.Member.Token.Pos))
-				return classType
-			}
+			a.checkConstructorReceiver(classType, expr.Object, expr.Member.Token.Pos)
 			return classType
 		}
 		// All overloads require arguments. Keep a method pointer for deferred invocation.
@@ -829,10 +821,7 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 	// A browser constructor can be invoked with new, but a named .Create
 	// member is visible on an external only if it was explicitly declared.
 	if isMetaclass && ident.Equal(memberName, "create") && (!a.filterScript || !classType.IsExternal) {
-		if classType.IsAbstract || len(a.getUnimplementedAbstractMethods(classType)) > 0 {
-			a.addStructuredError(NewAbstractInstantiationError(expr.Member.Token.Pos))
-			return classType
-		}
+		a.checkConstructorReceiver(classType, expr.Object, expr.Member.Token.Pos)
 		return classType
 	}
 

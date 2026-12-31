@@ -264,7 +264,7 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 
 		// Constructor call on an instance: obj.Create(args)
 		if classType, isClassType := objectType.(*types.ClassType); isClassType {
-			return a.analyzeConstructorCall(expr, classType, memberAccess.Member.Value, false)
+			return a.analyzeConstructorCall(expr, classType, memberAccess, false)
 		}
 
 		// Static method call on record: TRecord.Method(args)
@@ -279,7 +279,7 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 
 		// Constructor via metaclass variable: cls.Create(args)
 		if metaclassType, isMetaclassType := objectType.(*types.ClassOfType); isMetaclassType {
-			return a.analyzeConstructorCall(expr, metaclassType.ClassType, memberAccess.Member.Value, true)
+			return a.analyzeConstructorCall(expr, metaclassType.ClassType, memberAccess, true)
 		}
 
 		// Normal method call
@@ -991,7 +991,8 @@ func implicitCallReturnTypeFromType(typ types.Type) types.Type {
 
 // analyzeConstructorCall analyzes constructor calls like TClass.Create(args).
 // Handles overload resolution, visibility, and argument validation.
-func (a *Analyzer) analyzeConstructorCall(expr *ast.CallExpression, classType *types.ClassType, constructorName string, isMetaclass bool) types.Type {
+func (a *Analyzer) analyzeConstructorCall(expr *ast.CallExpression, classType *types.ClassType, member *ast.MemberAccessExpression, isMetaclass bool) types.Type {
+	constructorName := member.Member.Value
 	if classType.IsStatic {
 		a.rejectStaticConstructor(classType, constructorName, constructorCallPosition(expr))
 		return classType
@@ -1004,14 +1005,7 @@ func (a *Analyzer) analyzeConstructorCall(expr *ast.CallExpression, classType *t
 				classType.Name, constructorName, expr.Token.Pos.String())
 			return classType
 		}
-		if classType.IsAbstract {
-			a.addStructuredError(NewAbstractInstantiationError(expr.Token.Pos))
-			return classType
-		}
-		if unimplementedMethods := a.getUnimplementedAbstractMethods(classType); len(unimplementedMethods) > 0 {
-			a.addStructuredError(NewAbstractInstantiationError(expr.Token.Pos))
-			return classType
-		}
+		a.checkConstructorReceiver(classType, member.Object, expr.Token.Pos)
 		return classType
 	}
 
@@ -1040,15 +1034,7 @@ func (a *Analyzer) analyzeConstructorCall(expr *ast.CallExpression, classType *t
 
 	a.analyzeClassCallArguments(selectedSignature, expr.Arguments, callNamePos(expr.Function, expr.Token.Pos))
 
-	if classType.IsAbstract {
-		a.addStructuredError(NewAbstractInstantiationError(expr.Token.Pos))
-		return classType
-	}
-	if unimplementedMethods := a.getUnimplementedAbstractMethods(classType); len(unimplementedMethods) > 0 {
-		a.addStructuredError(NewAbstractInstantiationError(expr.Token.Pos))
-		return classType
-	}
-
+	a.checkConstructorReceiver(classType, member.Object, expr.Token.Pos)
 	return classType
 }
 

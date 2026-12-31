@@ -13,10 +13,11 @@ import (
 // Keep the nominal identity from analysis. Equal spellings in separate units
 // are different classes. Reserve the type before walking recursive fields.
 type objects struct {
-	classes    map[*types.ClassType]ir.Type
-	interfaces map[*types.InterfaceType]ir.Type
-	members    map[ir.Type][]*method
-	owners     map[*ast.FunctionDecl]*method
+	classes         map[*types.ClassType]ir.Type
+	abstractClasses []*types.ClassType
+	interfaces      map[*types.InterfaceType]ir.Type
+	members         map[ir.Type][]*method
+	owners          map[*ast.FunctionDecl]*method
 }
 type method struct {
 	decl    *ast.FunctionDecl

@@ -365,16 +365,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 			return classType
 		}
 
-		if classType.IsAbstract {
-			a.addStructuredError(NewAbstractInstantiationError(expr.Token.Pos))
-			return classType
-		}
-
-		if unimplementedMethods := a.getUnimplementedAbstractMethods(classType); len(unimplementedMethods) > 0 {
-			a.addStructuredError(NewAbstractInstantiationError(expr.Token.Pos))
-			return classType
-		}
-
+		a.checkConstructorReceiver(classType, expr.Object, expr.Token.Pos)
 		return classType
 	}
 
@@ -545,19 +536,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 	}
 
 	if classType.HasConstructor(methodName) {
-		// Check if trying to instantiate an abstract class via constructor call
-		if classType.IsAbstract {
-			a.addStructuredError(NewAbstractInstantiationError(expr.Token.Pos))
-			return classType
-		}
-
-		// Check if class has unimplemented abstract methods
-		unimplementedMethods := a.getUnimplementedAbstractMethods(classType)
-		if len(unimplementedMethods) > 0 {
-			a.addStructuredError(NewAbstractInstantiationError(expr.Token.Pos))
-			return classType
-		}
-
+		a.checkConstructorReceiver(classType, expr.Object, expr.Token.Pos)
 		return classType
 	}
 	return methodType.ReturnType
