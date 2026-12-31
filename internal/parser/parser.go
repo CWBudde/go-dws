@@ -208,13 +208,12 @@ func (p *Parser) expectPeek(t lexer.TokenType) bool {
 	return false
 }
 
-// isIdentifierToken returns true for IDENT and contextual keywords (STEP, SELF,
-// HELPER, INDEX, FLAGS, OLD). OLD is a soft keyword: it only has special meaning as `old(expr)`
+// isIdentifierToken accepts names and contextual keywords. OLD only has special meaning as `old(expr)`
 // inside contract postconditions (parsed via its prefix function), so it is a
 // valid ordinary identifier in name positions (e.g. `var old : TFunc`).
 func (p *Parser) isIdentifierToken(t lexer.TokenType) bool {
 	return t == lexer.IDENT || t == lexer.STEP || t == lexer.SELF || t == lexer.HELPER || t == lexer.OLD ||
-		t == lexer.EMPTY || t == lexer.INLINE || t == lexer.INDEX || t == lexer.FLAGS
+		t == lexer.EMPTY || t == lexer.INLINE || t == lexer.INDEX || t == lexer.FLAGS || t == lexer.INVARIANTS
 }
 
 // isMemberNameToken returns true for tokens that DWScript allows after a dot.

@@ -114,6 +114,11 @@ behaviour. A passing control alone gives no reason to widen a feature.
   checks the declared bounds at compile time and values at run time.
   The extension applies to the AST evaluator in both language modes.
 
+- **Class invariants.** The pinned compiler reads `Invariants` as a field
+  name. The [go-dws parser](../guide/contracts.md#class-invariants) preserves
+  a separate clause in the AST for source tools. The evaluator ignores the
+  clause and lowering rejects the class.
+
 - **Record type values.** [Name and visibility checks](../../internal/frontend/record_meta_test.go)
   cover aliases and qualified names. The [runtime test](../../pkg/dwscript/record_meta_test.go)
   assigns an alias to `m` and increments `m.Count`. Reading `R.Count` prints 1
@@ -132,8 +137,6 @@ behaviour. A passing control alone gives no reason to widen a feature.
 
 ### Open comparisons
 
-- [Phase 14](../../PLAN.md#phase-14-types-and-contracts) checks class contracts.
-  The parser stores `ClassDecl.Invariants` without evaluating them.
 - [Phase 15](../../PLAN.md#phase-15-callable-signatures-and-overloads) covers
   default parameters and modifiers, composite forward defaults, exact overload
   matching and inherited constructor candidates. One helper implementation

@@ -386,8 +386,14 @@ func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.Cl
 		}
 
 	case lexer.INVARIANTS:
-		// Invariant clause
-		p.cursor = cursor // sync cursor before calling parser function
+		// ReadClassDecl treats Invariants as a field name. Preserve the
+		// parser-only clause when the next token starts its condition.
+		p.cursor = cursor
+		switch cursor.Peek(1).Type {
+		case lexer.COLON, lexer.COMMA, lexer.ASSIGN, lexer.EQ:
+			p.parseInstanceFields(classDecl, currentVisibility)
+			return p.cursor
+		}
 		if classDecl.Invariants != nil {
 			p.addError("class already has invariants defined", ErrInvalidSyntax)
 		} else {
@@ -419,18 +425,7 @@ func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.Cl
 				classDecl.Constants = append(classDecl.Constants, constant)
 			}
 		case lexer.COLON, lexer.COMMA, lexer.ASSIGN:
-			// Regular instance field declaration (may be comma-separated)
-			// Supports: FieldName: Type; or FieldName := Value; or FieldName: Type := Value;
-			fields := p.parseFieldDeclarations(currentVisibility)
-			if fields != nil && p.curTokenIs(lexer.SEMICOLON) {
-				p.parseClassFieldQualifiers(fields)
-			}
-
-			for _, field := range fields {
-				if field != nil {
-					classDecl.Fields = append(classDecl.Fields, field)
-				}
-			}
+			p.parseInstanceFields(classDecl, currentVisibility)
 		default:
 			// Unexpected identifier in class body - likely a field missing its type declaration
 			p.addExpected(lexer.COLON)
@@ -451,6 +446,18 @@ func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.Cl
 	}
 
 	return p.cursor
+}
+
+func (p *Parser) parseInstanceFields(decl *ast.ClassDecl, visibility ast.Visibility) {
+	fields := p.parseFieldDeclarations(visibility)
+	if fields != nil && p.curTokenIs(lexer.SEMICOLON) {
+		p.parseClassFieldQualifiers(fields)
+	}
+	for _, field := range fields {
+		if field != nil {
+			decl.Fields = append(decl.Fields, field)
+		}
+	}
 }
 
 // parseClassFieldQualifiers owns the directives after a successfully terminated

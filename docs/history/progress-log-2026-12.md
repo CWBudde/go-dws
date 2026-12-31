@@ -4690,3 +4690,32 @@ bounds and value. The evaluator checks the destination before replacing
 its binding. A failed second write through `var` now preserves 10. Assigning
 to a copy leaves the original alone. The VM probe `type T = 1..10; var d:
 T := 1; Print(d);` still stops at `TypeDeclaration not lowered` at 1:1.
+
+### 14.6 Class invariants
+
+The pin defines an [invariants token](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsTokenTypes.pas#L42)
+and a [symbol](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L843-L850).
+The word is absent from [reserved names](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsPascalTokenizer.pas#L80-L92)
+and the [class member switch](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L9313-L9383).
+Following the source for `type T = class invariants False; end;` gives
+[`Colon ":" expected`](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L10335-L10341)
+after the field name. `False` cannot start the next [name list](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L8736-L8744),
+giving `Name expected`. There is no upstream class check to schedule.
+
+With pedantic hints in both modes, the go-dws CLI accepted `invariants False;`,
+`invariants 42 : Missing();` and `invariants Missing();`. Each constructed
+object printed `True` from `Assigned(o)`. An empty condition still gives
+`Expression expected`. In `invariants True; invariants False;` the second
+`invariants` can now be an identifier. The [syntax check](../../internal/frontend/constant_contract_test.go)
+retains `Name expected` at `False` and drops the earlier error on the identifier.
+[TestClassInvariantExtension](../../pkg/dwscript/invariants_test.go)
+prints `00BCfail00False1broken1` with the clause, matching the control without
+it. Construction, an override calling its parent and a caught exception
+leave both counters at zero. Explicit getter and message calls increment
+them once each. [Lowering](../../internal/lower/contracts_test.go) returns
+`class declaration not lowered` at 1:10 for the minimal class, with no module.
+
+The valid `Invariants: Integer` field previously failed at the colon.
+The parser now distinguishes fields from the clause and the AST prints
+the plural keyword on a [round trip](../../internal/parser/class_members_test.go).
+The [shared field case](../../internal/testutil/equivalence/cases.go) prints `42`.

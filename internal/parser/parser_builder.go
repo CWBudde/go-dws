@@ -169,6 +169,8 @@ func (b *ParserBuilder) registerParseFunctions(p *Parser) {
 	p.registerPrefix(lexer.READONLY, func(_ lexer.Token) ast.Expression { return p.parseIdentifier() })
 	// INDEX introduces a property directive only after the property signature.
 	p.registerPrefix(lexer.INDEX, func(_ lexer.Token) ast.Expression { return p.parseIdentifier() })
+	// INVARIANTS can name a field, including an unqualified read in a method.
+	p.registerPrefix(lexer.INVARIANTS, func(_ lexer.Token) ast.Expression { return p.parseIdentifier() })
 
 	// Register contextual keywords that can be used as identifiers
 	if b.config.AllowReservedKeywordsAsIdentifiers {

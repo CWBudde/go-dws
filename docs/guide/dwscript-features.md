@@ -1247,17 +1247,12 @@ an index or a member (`a[0].TEST := 3`, `v.List[0] := 'zero'`), which are always
 
 ### Contracts (Design by Contract)
 
-**Test Evidence**: Language docs mentions
+The evaluator and compiled targets implement routine preconditions (`require`),
+postconditions (`ensure`) and snapshots (`old`). See the [contract guide](contracts.md)
+and [execution tests](../../internal/lower/contracts_test.go).
 
-#### DWScript Features
-- `require` clauses (pre-conditions)
-- `ensure` clauses (post-conditions)
-- `old` keyword (reference old value in post-condition)
-- `invariant` clauses
-- Runtime checking
-
-#### go-dws Status
-- ⏸️ Contracts (tasks 8.236-8.238 pending)
+The [class `invariants` clause](contracts.md#class-invariants) is a parser-only
+extension. `Invariants` can also name an ordinary field.
 
 ---
 

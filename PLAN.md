@@ -106,7 +106,7 @@ Print(SizeOf(t));'
   and 11. Preserve the [existing assignment tests](internal/semantic/subrange_test.go)
   unless the reference requires earlier rejection. Check that failed writes
   preserve the original value and report the correct source location.
-- [ ] 14.6 **Measure class invariants.** [Parsing](internal/parser/class_members_test.go)
+- [x] 14.6 **Measure class invariants.** [Parsing](internal/parser/class_members_test.go)
   retains `ClassDecl.Invariants` but a false condition currently does nothing.
   Establish whether the pin accepts the syntax and when a check is required.
   For supported rules, test Boolean validation, message evaluation, construction,

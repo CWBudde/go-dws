@@ -545,16 +545,13 @@ func (se *SelfExpression) String() string {
 // Class Invariants
 // ============================================================================
 
-// InvariantClause represents class invariants for Design-by-Contract.
-// Invariants are checked after constructors, destructors, and optionally
-// after public method execution. They ensure that class instances maintain
-// consistent state throughout their lifetime.
-//
-// DWScript syntax:
+// InvariantClause preserves the go-dws class clause for source tools. The
+// AST engine neither type-checks nor evaluates its conditions. Compiled
+// targets reject a class with this clause during lowering.
 //
 //	type TPoint = class
 //	   FX, FY: Float;
-//	   invariant
+//	   invariants
 //	      FX >= 0.0 : 'X coordinate must be non-negative';
 //	      FY >= 0.0 : 'Y coordinate must be non-negative';
 //	end;
@@ -568,7 +565,7 @@ func (ic *InvariantClause) statementNode() {}
 func (ic *InvariantClause) String() string {
 	var out bytes.Buffer
 
-	out.WriteString("invariant\n")
+	out.WriteString("invariants\n")
 	for i, cond := range ic.Conditions {
 		out.WriteString("   ")
 		out.WriteString(cond.String())

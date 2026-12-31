@@ -300,6 +300,28 @@ end;
 // Class Invariant Tests
 // ============================================================================
 
+func TestParseClassInvariantFieldAndClause(t *testing.T) {
+	const source = `type T = class
+  Invariants: Integer;
+  invariants
+    Invariants > 0 : 'invalid';
+end;`
+	parse := func(src string) *ast.ClassDecl {
+		t.Helper()
+		p := New(lexer.New(src))
+		program := p.ParseProgram()
+		checkParserErrors(t, p)
+		decl := program.Statements[0].(*ast.ClassDecl)
+		if len(decl.Fields) != 1 || decl.Fields[0].Name.Value != "Invariants" ||
+			decl.Invariants == nil || len(decl.Invariants.Conditions) != 1 || decl.Invariants.Conditions[0].Message == nil {
+			t.Fatalf("fields = %v, clause = %v", decl.Fields, decl.Invariants)
+		}
+		return decl
+	}
+	decl := parse(source)
+	parse(decl.String() + ";")
+}
+
 func TestParseClassInvariants(t *testing.T) {
 	input := `
 type TPoint = class

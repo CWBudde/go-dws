@@ -7,6 +7,17 @@ import (
 	"github.com/cwbudde/go-dws/internal/semantic"
 )
 
+func TestCompile_ClassInvariantClauseSyntax(t *testing.T) {
+	assertDiagnostics(t, "type T = class\n  invariants ;\nend;", "", []string{
+		"Syntax Error: Expression expected [line: 2, column: 14]",
+	})
+	// After a separator, Invariants itself can be a condition. A second
+	// expression without a separator still makes the class malformed.
+	assertDiagnostics(t, "type T = class\n  invariants True; invariants False;\nend;", "", []string{
+		"Syntax Error: Name expected [line: 2, column: 31]",
+	})
+}
+
 func TestCompile_ConstantContractFixtures(t *testing.T) {
 	for _, name := range []string{"contracts_warnings", "contracts_error1", "contracts_error3", "contracts_unfinished3", "contracts_types"} {
 		t.Run(name, func(t *testing.T) {

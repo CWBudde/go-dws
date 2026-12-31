@@ -11,7 +11,6 @@ DWScript supports **Design by Contract** (DbC), a programming methodology that a
 - **`old` keyword**: Reference pre-execution values in postconditions
 - **Custom error messages**: Optional descriptive messages for contract failures
 - **Contract inheritance**: Overridden methods inherit their ancestors' conditions
-- **Full DWScript compatibility**: 100% compatible with original DWScript contract syntax
 
 ## Syntax
 
@@ -281,17 +280,34 @@ end;
 
 ## Limitations
 
-### Current Limitations
+### Class invariants
 
-1. **Class invariants**: `invariants` clauses parse but are never evaluated at runtime
-2. **Root-only preconditions**: upstream rejects `require` on a non-root method with
-   `Preconditions must be defined in the root method only`; go-dws accepts and evaluates it
+`Invariants` is a valid field name. For example, `type T = class
+Invariants: Integer; end;` declares an ordinary Integer field.
 
-### Future Enhancements
+The following clause is a **parser-only go-dws extension**. The pinned
+DWScript compiler rejects it.
 
-The following features are planned:
+```pascal
+type T = class
+  Count: Integer;
+  invariants
+    Count >= 0 : 'invalid count';
+end;
+```
 
-1. **Invariants**: Class invariants that must hold before and after every public method call
+In both language modes, the parser retains the conditions and messages in
+`ClassDecl.Invariants` for source tools. The checker skips name and Boolean
+validation inside the clause. Construction, inherited calls, normal returns
+and exceptions never evaluate these expressions. A getter in a condition
+cannot trigger a recursive check. Lowering rejects the class before emitting
+a module. Use a routine's `require` or `ensure` for an executable check.
+See the [source comparison and controls](../history/progress-log-2026-12.md#146-class-invariants).
+
+### Root-only preconditions
+
+Upstream rejects `require` on a non-root method with `Preconditions must be
+defined in the root method only`. Go-dws accepts and evaluates it.
 
 ## Best Practices
 

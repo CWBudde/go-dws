@@ -92,6 +92,12 @@ Print(f <> nil); Print(nil = f); Print(calls);`,
 			Output: "TrueFalseTrueFalse4",
 		},
 		Case{
+			Name: "contracts/invariants-field",
+			Source: `type T = class Invariants: Integer; end;
+var x := T.Create; x.Invariants := 42; Print(x.Invariants);`,
+			Output: "42",
+		},
+		Case{
 			Name: "callback-nil/unassigned",
 			Source: `type T = function: TObject;
 var f: T;

@@ -1,11 +1,25 @@
 package lower_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/cwbudde/go-dws/internal/lower"
 )
+
+func TestLower_ClassInvariantExtension(t *testing.T) {
+	const src = "type T = class\n  invariants False;\nend;\nvar o := T.Create; Print(Assigned(o));"
+	m, err := lower.Lower(checked(t, src))
+	var unsupported *lower.UnsupportedError
+	if m != nil || !errors.As(err, &unsupported) || unsupported.Construct != "class declaration" ||
+		unsupported.Pos.Line != 1 || unsupported.Pos.Column != 10 {
+		t.Fatalf("want a class error at 1:10 without a module, got %v, %v", m, err)
+	}
+	verified(t, checked(t, strings.Replace(src, "invariants False;", "Invariants: Boolean;", 1)))
+}
 
 func TestLower_Contracts(t *testing.T) {
 	for _, tc := range []struct{ name, src, want string }{
