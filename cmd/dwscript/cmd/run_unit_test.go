@@ -764,10 +764,9 @@ PrintLn(GetMessage());`
 	}
 }
 
-// TestQualifiedNameAccess tests using qualified names (UnitName.FunctionName)
-// Note: This tests a feature that may not be fully implemented yet
+// Two imports can supply the same routine name. Each qualification must
+// keep the selected unit through the call.
 func TestQualifiedNameAccess(t *testing.T) {
-	t.Skip("Qualified name access (UnitName.FunctionName) not yet fully implemented")
 	tempDir := t.TempDir()
 
 	// Create two units with functions of the same name
@@ -808,39 +807,9 @@ PrintLn('Unit2: ' + IntToStr(UnitTwo.GetValue()));`
 		t.Fatalf("Failed to create main.dws: %v", err)
 	}
 
-	// Reset global state
-	oldSearchPaths := unitSearchPaths
-	defer func() {
-		unitSearchPaths = oldSearchPaths
-	}()
-	unitSearchPaths = []string{tempDir}
-
-	// Capture stdout
-	oldStdout := os.Stdout
-	r, w, _ := os.Pipe()
-	os.Stdout = w
-
-	// Run the command
-	err := runScript(runCmd, []string{mainPath})
-
-	// Close and restore
-	w.Close()
-	os.Stdout = oldStdout
-
-	var buf bytes.Buffer
-	buf.ReadFrom(r)
-	output := buf.String()
-
-	if err != nil {
-		t.Fatalf("runScript failed: %v\nOutput: %s", err, output)
-	}
-
-	// Verify both qualified calls work
-	if !strings.Contains(output, "Unit1: 1") {
-		t.Error("Expected 'Unit1: 1' in output")
-	}
-	if !strings.Contains(output, "Unit2: 2") {
-		t.Error("Expected 'Unit2: 2' in output")
+	out, err := captureRun(t, "", []string{mainPath}, func() { unitSearchPaths = []string{tempDir} })
+	if err != nil || out != "Unit1: 1\nUnit2: 2\n" {
+		t.Fatalf("qualified unit calls returned %q, %v", out, err)
 	}
 }
 
@@ -959,67 +928,36 @@ end.`
 	}
 }
 
-// TestMissingImplementation tests when interface declares but implementation is missing
-// Note: This tests semantic validation that may not yet be enforced
+// The imported routine is checked only when compilation reaches the
+// end of the main file. Neither error path may execute the last statement.
 func TestMissingImplementation(t *testing.T) {
-	t.Skip("Missing implementation validation not yet enforced in semantic analysis")
-	tempDir := t.TempDir()
-
-	// Create unit with missing implementation
-	badUnit := `unit BadUnit;
+	dir := t.TempDir()
+	const unit = `unit BadUnit;
 interface
 function DeclaredButNotImplemented: Integer;
 implementation
-// Missing implementation!
 end.`
-
-	if err := os.WriteFile(filepath.Join(tempDir, "BadUnit.dws"), []byte(badUnit), 0644); err != nil {
-		t.Fatalf("Failed to create BadUnit.dws: %v", err)
+	if err := os.WriteFile(filepath.Join(dir, "BadUnit.dws"), []byte(unit), 0o600); err != nil {
+		t.Fatal(err)
 	}
-
-	// Create main program
-	mainProgram := `uses BadUnit;
-PrintLn('Should not get here');`
-
-	mainPath := filepath.Join(tempDir, "main.dws")
-	if err := os.WriteFile(mainPath, []byte(mainProgram), 0644); err != nil {
-		t.Fatalf("Failed to create main.dws: %v", err)
-	}
-
-	// Reset global state
-	oldSearchPaths := unitSearchPaths
-	defer func() {
-		unitSearchPaths = oldSearchPaths
-	}()
-	unitSearchPaths = []string{tempDir}
-
-	// Capture stderr
-	oldStderr := os.Stderr
-	r, w, _ := os.Pipe()
-	os.Stderr = w
-
-	// Run the command (should fail)
-	err := runScript(runCmd, []string{mainPath})
-
-	// Restore stderr
-	w.Close()
-	os.Stderr = oldStderr
-
-	var buf bytes.Buffer
-	buf.ReadFrom(r)
-	stderrOutput := buf.String()
-
-	// Should fail
-	if err == nil {
-		t.Error("Expected error for missing implementation, but got none")
-	}
-
-	// Verify error message mentions missing implementation or the function
-	if !strings.Contains(stderrOutput, "DeclaredButNotImplemented") &&
-		!strings.Contains(stderrOutput, "implementation") &&
-		!strings.Contains(stderrOutput, "not implemented") {
-		t.Logf("Stderr output: %s", stderrOutput)
-		t.Error("Expected error message about missing implementation")
+	for _, tc := range []struct{ name, statement, want string }{
+		{"completed", "", `Syntax Error: The function "DeclaredButNotImplemented" was forward declared but not implemented [line: 3, column: 10, file: BadUnit]`},
+		{"stopped", "Default.Low(;", `Syntax Error: Unknown name "Default.Low" [line: 2, column: 9]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source := "uses BadUnit;\n" + tc.statement + "\nPrintLn('unreachable');"
+			path := filepath.Join(dir, "main.dws")
+			if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			out, err := captureRun(t, "", []string{path}, func() {
+				unitSearchPaths = []string{dir}
+				diagnosticsMode = "plain"
+			})
+			if err == nil || out != tc.want+"\n" {
+				t.Fatalf("unit error returned %q, %v, want %q", out, err, tc.want)
+			}
+		})
 	}
 }
 
