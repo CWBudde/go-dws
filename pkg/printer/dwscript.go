@@ -206,10 +206,13 @@ func (p *Printer) printRecordLiteral(rl *ast.RecordLiteralExpression) {
 }
 
 func (p *Printer) printLambdaExpression(le *ast.LambdaExpression) {
-	anonymous := le.Token.Type == token.FUNCTION
-	if anonymous {
+	anonymous := le.Token.Type == token.FUNCTION || le.Token.Type == token.PROCEDURE
+	switch le.Token.Type {
+	case token.FUNCTION:
 		p.write("function")
-	} else {
+	case token.PROCEDURE:
+		p.write("procedure")
+	default:
 		p.write("lambda")
 		p.space()
 	}
@@ -227,10 +230,12 @@ func (p *Printer) printLambdaExpression(le *ast.LambdaExpression) {
 			p.space()
 		}
 	}
-	if anonymous {
+	if le.Token.Type == token.FUNCTION {
 		p.write(":")
 		p.space()
 		p.printDWScript(le.ReturnType)
+	}
+	if anonymous {
 		p.requiredSpace()
 	}
 	if le.Body != nil {

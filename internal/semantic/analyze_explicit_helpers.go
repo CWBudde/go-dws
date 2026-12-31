@@ -29,38 +29,16 @@ func (a *Analyzer) explicitHelperSignatures(helper *types.HelperType, name strin
 				continue
 			}
 			declaredName = method.Name.Value
-			var params []types.Type
-			var names []string
-			var defaults []interface{}
-			var lazy, byRef, constant, strict []bool
+			// Start from the checked signature. Re-reading the AST here would
+			// restore rejected defaults and resolve names in the caller's scope.
+			overloads := owner.MethodOverloads[ident.Normalize(name)]
+			if len(signatures) >= len(overloads) {
+				break
+			}
+			typ := overloads[len(signatures)]
 			if receiver := explicitHelperReceiverType(owner.TargetType, method); receiver != nil && !method.IsHelper {
-				params = append(params, receiver)
-				names = append(names, "Self")
-				defaults = append(defaults, nil)
-				lazy, byRef, constant = append(lazy, false), append(byRef, false), append(constant, false)
-				// A record class receiver must be the actual matching metatype;
-				// the general Variant conversion policy cannot supply this role.
-				_, recordMeta := receiver.(*types.RecordMetaType)
-				strict = append(strict, recordMeta)
+				typ = withHelperReceiver(typ, receiver)
 			}
-			for _, param := range method.Parameters {
-				paramType, err := a.resolveTypeExpression(param.Type)
-				if err != nil {
-					return nil, declaredName
-				}
-				params, names = append(params, paramType), append(names, param.Name.Value)
-				// Keep an absent default as a nil interface, not a typed nil.
-				var defaultValue interface{}
-				if param.DefaultValue != nil {
-					defaultValue = param.DefaultValue
-				}
-				defaults = append(defaults, defaultValue)
-				lazy, byRef, constant = append(lazy, param.IsLazy), append(byRef, param.ByRef), append(constant, param.IsConst)
-				strict = append(strict, isStrictTypeAnnotation(param.Type))
-			}
-			typ := types.NewFunctionTypeWithMetadata(params, names, defaults,
-				lazy, byRef, constant, a.helperMethodReturnType(method))
-			typ.StrictParams = strict
 			signatures = append(signatures, explicitHelperSignature{typ: typ, owner: owner, index: len(signatures), marked: method.IsOverload})
 		}
 		if len(signatures) != 0 {
@@ -68,6 +46,25 @@ func (a *Analyzer) explicitHelperSignatures(helper *types.HelperType, name strin
 		}
 	}
 	return nil, ""
+}
+
+// withHelperReceiver adds a written Self argument without changing the
+// signature used by bound calls.
+func withHelperReceiver(method *types.FunctionType, receiver types.Type) *types.FunctionType {
+	view := types.NewFunctionType(append([]types.Type{receiver}, method.Parameters...), method.ReturnType)
+	view.ParamNames[0] = "Self"
+	_, view.StrictParams[0] = receiver.(*types.RecordMetaType)
+	copy(view.ParamNames[1:], method.ParamNames)
+	copy(view.ParamTypeNames[1:], method.ParamTypeNames)
+	copy(view.DefaultValues[1:], method.DefaultValues)
+	copy(view.VarParams[1:], method.VarParams)
+	copy(view.ConstParams[1:], method.ConstParams)
+	copy(view.LazyParams[1:], method.LazyParams)
+	copy(view.StrictParams[1:], method.StrictParams)
+	if method.OpenArrayParams != nil {
+		view.OpenArrayParams = append([]bool{false}, method.OpenArrayParams...)
+	}
+	return view
 }
 
 func (a *Analyzer) analyzeExplicitHelperCall(helper *types.HelperType, member *ast.Identifier, args []ast.Expression) (types.Type, bool) {

@@ -64,7 +64,7 @@ Keep a single selection in [overload bindings](internal/semantic/overload_bindin
 Checked evaluation and SSA must consume its declaring owner, signature and
 defaults. Preserve the [existing helper controls](docs/architecture/helper-overload-measurement-2026-10.md).
 
-- [ ] 15.1 **Track each missing helper body.** Declare `H.Pick(Integer)` and
+- [x] [15.1](https://github.com/CWBudde/go-dws/commit/5a0460cf370afbd6810e72bcce105d4a5df66222) **Track each missing helper body.** Declare `H.Pick(Integer)` and
   `H.Pick(String)` as overloads and implement only the first. Today both obligations
   disappear. Replace [name-only tracking](internal/semantic/analyze_helpers.go)
   with ordered entries for the original declarations. Report the String overload

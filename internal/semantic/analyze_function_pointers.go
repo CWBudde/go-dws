@@ -84,7 +84,7 @@ func (a *Analyzer) resolveFunctionPointerTypeNode(node *ast.FunctionPointerTypeN
 			return nil, fmt.Errorf("unknown parameter type '%s' in function pointer type at %s",
 				getTypeExpressionName(param.Type), param.Type.Pos().String())
 		}
-		a.checkLazyCallback(param, paramType)
+		a.analyzeParameterDeclaration(param, paramType)
 		params = append(params, paramType)
 	}
 	var result types.Type

@@ -131,6 +131,9 @@ func (a *Analyzer) analyzeHelperDecl(decl *ast.HelperDecl) {
 		}
 	}
 
+	for _, classConst := range decl.ClassConsts {
+		a.analyzeHelperClassConst(classConst, helperType, helperName)
+	}
 	// First collect the complete helper surface. Bodies are analyzed only after
 	// every member is registered so inline methods can call later helper members.
 	for _, method := range decl.Methods {
@@ -141,9 +144,6 @@ func (a *Analyzer) analyzeHelperDecl(decl *ast.HelperDecl) {
 	}
 	for _, classVar := range decl.ClassVars {
 		a.analyzeHelperClassVar(classVar, helperType, helperName)
-	}
-	for _, classConst := range decl.ClassConsts {
-		a.analyzeHelperClassConst(classConst, helperType, helperName)
 	}
 
 	a.registerDeclaredHelper(helperType, decl)
@@ -223,7 +223,7 @@ func (a *Analyzer) analyzeFunctionHelperDecl(decl *ast.FunctionDecl, paramTypes 
 		funcType = types.NewFunctionType(methodParams, returnType)
 	}
 	if len(decl.Parameters) == len(paramTypes) {
-		setMemberParameterMetadata(funcType, decl.Parameters[1:])
+		a.setMemberParameterMetadata(funcType, decl.Parameters[1:], nil)
 	}
 	helperType.MethodDeclNames = map[string]string{ident.Normalize(methodName): methodName}
 	helperType.Methods[ident.Normalize(methodName)] = funcType
@@ -270,6 +270,7 @@ func (a *Analyzer) helperMethodImplementationMatchesDeclaration(decl *ast.Functi
 		if err != nil || paramType == nil {
 			return false
 		}
+		a.analyzeParameterDeclaration(param, paramType)
 		paramTypes = append(paramTypes, paramType)
 	}
 
@@ -602,17 +603,50 @@ func (a *Analyzer) enterHelperMethodContext(decl *ast.FunctionDecl, helperType *
 	}
 }
 
+// Record and helper defaults can refer to constants of their own owner.
+// Keep those names local to the header, even on an interrupted initializer.
+func (a *Analyzer) enterMemberConstants(owner types.Type) func() {
+	outer := a.symbols
+	switch t := owner.(type) {
+	case *types.RecordType:
+		if len(t.Constants) != 0 {
+			a.symbols = NewEnclosedSymbolTable(outer)
+			for _, c := range t.Constants {
+				a.symbols.DefineConst(c.Name, c.Type, c.Value, token.Position{})
+			}
+		}
+	case *types.HelperType:
+		if decl, ok := t.Decl.(*ast.HelperDecl); ok && len(decl.ClassConsts) != 0 {
+			a.symbols = NewEnclosedSymbolTable(outer)
+			for _, c := range decl.ClassConsts {
+				key := ident.Normalize(c.Name.Value)
+				if typ := t.ClassConstTypes[key]; typ != nil {
+					a.symbols.DefineConst(c.Name.Value, typ, t.ClassConsts[key], c.Name.Pos())
+				}
+			}
+		}
+	}
+	return func() { a.symbols = outer }
+}
+
 // Bound signatures omit Self. The argument checker applies the receiver
 // shift to diagnostic positions while reading metadata by declared parameter.
-func setMemberParameterMetadata(signature *types.FunctionType, params []*ast.Parameter) {
+func (a *Analyzer) setMemberParameterMetadata(signature *types.FunctionType, params []*ast.Parameter, owner types.Type) {
+	if owner != nil && slices.ContainsFunc(params, func(p *ast.Parameter) bool { return p.DefaultValue != nil }) {
+		defer a.enterMemberConstants(owner)()
+	}
 	for i, param := range params {
 		signature.ParamNames[i] = param.Name.Value
 		signature.VarParams[i] = param.ByRef
 		signature.LazyParams[i] = param.IsLazy
 		signature.ConstParams[i] = param.IsConst
 		signature.StrictParams[i] = isStrictTypeAnnotation(param.Type)
-		if param.DefaultValue != nil {
-			signature.DefaultValues[i] = param.DefaultValue
+		signature.DefaultValues[i] = a.analyzeParameterDeclaration(param, signature.Parameters[i])
+		if declaresArrayOfConst(param.Type) {
+			if signature.OpenArrayParams == nil {
+				signature.OpenArrayParams = make([]bool, len(params))
+			}
+			signature.OpenArrayParams[i] = true
 		}
 	}
 }
@@ -645,13 +679,12 @@ func (a *Analyzer) analyzeHelperMethod(method *ast.FunctionDecl, helperType *typ
 	var paramTypes []types.Type
 	var params []*ast.Parameter
 	for _, param := range method.Parameters {
-		paramType, err := a.resolveType(getTypeExpressionName(param.Type))
+		paramType, err := a.resolveTypeExpression(param.Type)
 		if err != nil {
 			a.addError("unknown type '%s' for parameter '%s' in helper method '%s.%s' at %s",
 				getTypeExpressionName(param.Type), param.Name.Value, helperName, methodName, param.Token.Pos.String())
 			continue
 		}
-		a.checkLazyCallback(param, paramType)
 		paramTypes = append(paramTypes, paramType)
 		params = append(params, param)
 	}
@@ -673,7 +706,7 @@ func (a *Analyzer) analyzeHelperMethod(method *ast.FunctionDecl, helperType *typ
 	} else {
 		funcType = types.NewProcedureType(paramTypes)
 	}
-	setMemberParameterMetadata(funcType, params)
+	a.setMemberParameterMetadata(funcType, params, helperType)
 	funcType.Name, funcType.IsClassMethod = methodName, method.IsClassMethod
 	a.semanticInfo.SetOverloadDeclaration(funcType, helperType, method)
 

@@ -157,11 +157,12 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 			constType = constValueType
 		}
 
-		// Create constant info (value evaluation will be done at runtime)
+		// Retain foldable values for defaults in the record declaration.
+		value, _ := a.evaluateConstant(constant.Value)
 		constInfo := &types.ConstantInfo{
 			Name:         constName,
 			Type:         constType,
-			Value:        nil, // Will be set by interpreter
+			Value:        value,
 			IsClassConst: constant.IsClassConst,
 		}
 
@@ -246,7 +247,6 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 					getTypeExpressionName(param.Type), param.Name.Value, methodName, param.Token.Pos.String())
 				continue
 			}
-			a.checkLazyCallback(param, paramType)
 			paramTypes = append(paramTypes, paramType)
 			params = append(params, param)
 		}
@@ -269,7 +269,7 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 			funcType = types.NewProcedureType(paramTypes)
 		}
 		funcType.Name, funcType.IsClassMethod = methodName, method.IsClassMethod
-		setMemberParameterMetadata(funcType, params)
+		a.setMemberParameterMetadata(funcType, params, recordType)
 
 		overloads := recordType.GetMethodOverloads(lowerMethodName)
 		if method.IsClassMethod {

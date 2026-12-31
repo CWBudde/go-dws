@@ -25,6 +25,7 @@ func (a *Analyzer) validateMethodSignature(implDecl *ast.FunctionDecl, declaredT
 			return fmt.Errorf("unknown parameter type '%s' in method '%s.%s'",
 				getTypeExpressionName(param.Type), className, implDecl.Name.Value)
 		}
+		a.analyzeParameterDeclaration(param, paramType)
 		implParamTypes = append(implParamTypes, paramType)
 	}
 

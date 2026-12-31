@@ -185,13 +185,6 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 		}
 
 		defaultValue := a.analyzeParameterDeclaration(param, paramType)
-		if !param.IsConst && openArray {
-			pos := param.Type.Pos()
-			if array, ok := param.Type.(*ast.ArrayTypeNode); ok {
-				pos = array.ElementType.Pos()
-			}
-			a.addError("open array parameter must be const at %s", pos.String())
-		}
 
 		paramTypes = append(paramTypes, paramType)
 		paramNames = append(paramNames, param.Name.Value)
@@ -699,50 +692,65 @@ func (a *Analyzer) isConstantParameterDefaultCall(expr *ast.CallExpression) bool
 	return false
 }
 
-// ReadParams rejects a lazy callable after resolving its type, including
-// aliases. Several names can share one type annotation in a parameter group.
-func (a *Analyzer) checkLazyCallback(param *ast.Parameter, typ types.Type) {
-	if !a.dwscriptCompatibility || !param.IsLazy || param.Type == nil || !types.IsPointerType(typ) {
-		return
+// analyzeParameterDeclaration mirrors ReadParams. The parser shares a type
+// and initializer across the names in one group. Check them once, including
+// when a signature is revisited, and only retain an accepted value default.
+func (a *Analyzer) analyzeParameterDeclaration(param *ast.Parameter, typ types.Type) ast.Expression {
+	if param.Type == nil {
+		return nil
 	}
-	if a.reportedLazyTypes == nil {
-		a.reportedLazyTypes = make(map[ast.TypeExpression]bool)
+	open := !param.IsConst && declaresArrayOfConst(param.Type)
+	lazyCallback := a.dwscriptCompatibility && param.IsLazy && types.IsPointerType(typ)
+	if !open && !lazyCallback && param.DefaultValue == nil {
+		return nil
 	}
-	if !a.reportedLazyTypes[param.Type] {
-		a.reportedLazyTypes[param.Type] = true
+	if value, checked := a.checkedParamGroups[param.Type]; checked {
+		return value
+	}
+	if a.checkedParamGroups == nil {
+		a.checkedParamGroups = make(map[ast.TypeExpression]ast.Expression)
+	}
+	if open {
+		pos := param.Type.Pos()
+		if array, ok := param.Type.(*ast.ArrayTypeNode); ok && array.ElementType != nil {
+			pos = array.ElementType.Pos()
+		}
+		a.addStructuredError(NewGenericError(pos, "open array parameter must be const"))
+	}
+	if lazyCallback {
 		a.addStructuredError(NewGenericError(param.Type.Pos(), "Lazy parameter cannot be a function pointer"))
 	}
+	value := a.checkParameterDefault(param, typ)
+	a.checkedParamGroups[param.Type] = value
+	return value
 }
 
-// analyzeParameterDeclaration checks lazy callbacks and validates the initializer without making a
-// rejected or modified default optional. Errors remain after child diagnostics
-// and before calls in subsequent declarations/instructions on the same line.
-func (a *Analyzer) analyzeParameterDeclaration(param *ast.Parameter, paramType types.Type) interface{} {
-	a.checkLazyCallback(param, paramType)
-	var defaultValue interface{}
-	if param.DefaultValue != nil {
-		mark := len(a.errors)
-		defaultType := a.analyzeExpressionWithExpectedType(param.DefaultValue, paramType)
-		if defaultType != nil && !a.errorsSince(mark) {
-			switch {
-			case !a.isConstantParameterDefault(param.DefaultValue):
-				a.addStructuredError(&SemanticError{
-					Type: ErrorInvalidOperation, Message: "Syntax Error: Constant expression expected",
-					Pos: param.DefaultValue.End(), Severity: SeverityError, AfterChildren: true,
-				})
-			case !a.canAssign(defaultType, paramType):
-				pos := param.DefaultValue.Pos()
-				if param.DefaultValueSeparatorPos.Line > 0 && a.isConstantScalar(param.DefaultValue) {
-					pos = param.DefaultValueSeparatorPos
-				}
-				err := NewIncompatibleTypesPairError(pos,
-					semanticTypeNameForDiagnostic(paramType), semanticTypeNameForDiagnostic(defaultType))
-				err.AfterChildren = true
-				a.addStructuredError(err)
-			case !param.IsLazy && !param.ByRef && !param.IsConst:
-				defaultValue = param.DefaultValue
-			}
-		}
+func (a *Analyzer) checkParameterDefault(param *ast.Parameter, paramType types.Type) ast.Expression {
+	if param.DefaultValue == nil {
+		return nil
 	}
-	return defaultValue
+	mark := len(a.errors)
+	defaultType := a.analyzeExpressionWithExpectedType(param.DefaultValue, paramType)
+	if defaultType == nil || a.errorsSince(mark) {
+		return nil
+	}
+	switch {
+	case !a.isConstantParameterDefault(param.DefaultValue):
+		a.addStructuredError(&SemanticError{
+			Type: ErrorInvalidOperation, Message: "Syntax Error: Constant expression expected",
+			Pos: param.DefaultValue.End(), Severity: SeverityError, AfterChildren: true,
+		})
+	case !a.canAssign(defaultType, paramType):
+		pos := param.DefaultValue.Pos()
+		if param.DefaultValueSeparatorPos.Line > 0 && a.isConstantScalar(param.DefaultValue) {
+			pos = param.DefaultValueSeparatorPos
+		}
+		err := NewIncompatibleTypesPairError(pos,
+			semanticTypeNameForDiagnostic(paramType), semanticTypeNameForDiagnostic(defaultType))
+		err.AfterChildren = true
+		a.addStructuredError(err)
+	case !param.IsLazy && !param.ByRef && !param.IsConst:
+		return param.DefaultValue
+	}
+	return nil
 }

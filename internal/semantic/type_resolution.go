@@ -1412,17 +1412,6 @@ func (a *Analyzer) incompleteInlineRecordMethodSignature(method *ast.FunctionDec
 		}
 	}
 	signature := types.NewFunctionType(params, result)
-	signature.VarParams = make([]bool, len(params))
-	signature.ConstParams = make([]bool, len(params))
-	signature.StrictParams = make([]bool, len(params))
-	signature.DefaultValues = make([]interface{}, len(params))
-	for i, param := range method.Parameters {
-		signature.VarParams[i] = param.ByRef
-		signature.ConstParams[i] = param.IsConst
-		signature.StrictParams[i] = isStrictTypeAnnotation(param.Type)
-		if param.DefaultValue != nil {
-			signature.DefaultValues[i] = param.DefaultValue
-		}
-	}
+	a.setMemberParameterMetadata(signature, method.Parameters, nil)
 	return signature
 }

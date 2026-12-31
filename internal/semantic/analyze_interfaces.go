@@ -88,7 +88,7 @@ func (a *Analyzer) analyzeInterfaceMethodDecl(method *ast.InterfaceMethodDecl, i
 	// Build parameter types list
 	var paramTypes []types.Type
 	for _, param := range method.Parameters {
-		paramType, err := a.resolveType(getTypeExpressionName(param.Type))
+		paramType, err := a.resolveTypeExpression(param.Type)
 		if err != nil {
 			if isRefusedTypeExpression(param.Type) {
 				return
@@ -121,13 +121,7 @@ func (a *Analyzer) analyzeInterfaceMethodDecl(method *ast.InterfaceMethodDecl, i
 	// Create function type for this interface method
 	funcType := types.NewFunctionType(paramTypes, returnType)
 	funcType.Name = methodName
-	for i, param := range method.Parameters {
-		funcType.ParamNames[i] = param.Name.Value
-		funcType.DefaultValues[i] = a.analyzeParameterDeclaration(param, paramTypes[i])
-		funcType.VarParams[i] = param.ByRef
-		funcType.ConstParams[i] = param.IsConst
-		funcType.LazyParams[i] = param.IsLazy
-	}
+	a.setMemberParameterMetadata(funcType, method.Parameters, nil)
 
 	// Check for duplicate method (case-insensitive)
 	methodKey := ident.Normalize(methodName)

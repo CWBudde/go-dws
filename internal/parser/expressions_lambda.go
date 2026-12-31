@@ -1,8 +1,6 @@
 package parser
 
 import (
-	"fmt"
-
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/pkg/ast"
 )
@@ -221,42 +219,15 @@ func (p *Parser) parseDWScriptLambdaBody(header lexer.Token) *ast.BlockStatement
 // PRE: cursor is on LPAREN
 // POST: cursor is on RPAREN
 func (p *Parser) parseLambdaParameterList() []*ast.Parameter {
-	params := []*ast.Parameter{}
 	prevLambda := p.parsingLambdaParameters
 	p.parsingLambdaParameters = true
 	defer func() { p.parsingLambdaParameters = prevLambda }()
 
-	// Check if empty parameter list
-	nextToken := p.cursor.Peek(1)
-	if nextToken.Type == lexer.RPAREN {
-		p.cursor = p.cursor.Advance() // move to ')'
-		return params
+	// Share the named group reader, including the trailing-default rule.
+	// Duplicate names are checked by the lambda analyzer.
+	p.cursor = p.cursor.Advance()
+	if p.cursor.Current().Type == lexer.RPAREN {
+		return []*ast.Parameter{}
 	}
-
-	// Parse first parameter group
-	p.cursor = p.cursor.Advance() // move past '(' to first parameter
-	groupParams := p.parseParameterGroup()
-	params = append(params, groupParams...)
-
-	// Parse additional parameter groups separated by semicolons
-	for {
-		nextToken = p.cursor.Peek(1)
-		if nextToken.Type == lexer.EOF {
-			break
-		}
-		if nextToken.Type == lexer.SEMICOLON {
-			p.cursor = p.cursor.Advance() // move to ';'
-			p.cursor = p.cursor.Advance() // move past ';' to next parameter
-			groupParams = p.parseParameterGroup()
-			params = append(params, groupParams...)
-		} else if nextToken.Type == lexer.RPAREN {
-			p.cursor = p.cursor.Advance() // move to ')'
-			break
-		} else {
-			p.addError(fmt.Sprintf("expected ';' or ')' in parameter list, got %s", nextToken.Literal), ErrUnexpectedToken)
-			break
-		}
-	}
-
-	return params
+	return p.parseParameterListAtToken(nil)
 }

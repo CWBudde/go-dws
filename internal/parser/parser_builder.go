@@ -145,6 +145,7 @@ func (b *ParserBuilder) registerParseFunctions(p *Parser) {
 	p.registerPrefix(lexer.NEW, func(_ lexer.Token) ast.Expression { return p.parseNewExpression() })
 	p.registerPrefix(lexer.DEFAULT, func(_ lexer.Token) ast.Expression { return p.parseDefaultExpression() })
 	p.registerPrefix(lexer.AT, func(_ lexer.Token) ast.Expression { return p.parseAddressOfExpression() })
+	p.registerPrefix(lexer.PROCEDURE, func(_ lexer.Token) ast.Expression { return p.parseAnonymousFunction() })
 	p.registerPrefix(lexer.FUNCTION, func(_ lexer.Token) ast.Expression { return p.parseAnonymousFunction() })
 	p.registerPrefix(lexer.LAMBDA, func(_ lexer.Token) ast.Expression { return p.parseLambdaExpression() })
 	p.registerPrefix(lexer.OLD, func(_ lexer.Token) ast.Expression { return p.parseOldExpression() })
@@ -155,7 +156,6 @@ func (b *ParserBuilder) registerParseFunctions(p *Parser) {
 	if p.filterScript {
 		p.registerPrefix(lexer.AWAIT, func(_ lexer.Token) ast.Expression { return p.parsePrefixExpression() })
 		p.registerPrefix(lexer.CLASS, func(_ lexer.Token) ast.Expression { return p.parseAnonymousClass() })
-		p.registerPrefix(lexer.PROCEDURE, func(_ lexer.Token) ast.Expression { return p.parseAnonymousFunction() })
 	}
 
 	// "empty" and "inline" are contextual keywords: reserved only in a routine's

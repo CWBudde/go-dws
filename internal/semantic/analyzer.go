@@ -75,7 +75,7 @@ const (
 type Analyzer struct {
 	hostFunctions         map[string]*types.FunctionType
 	hostCalls             map[*ast.Identifier]*types.FunctionType
-	reportedLazyTypes     map[ast.TypeExpression]bool
+	checkedParamGroups    map[ast.TypeExpression]ast.Expression
 	dwscriptCompatibility bool
 	filterScript          bool
 	enumElements          map[*types.EnumType]map[string]*Symbol

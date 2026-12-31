@@ -816,7 +816,7 @@ func (p *Parser) parseParameterListAtToken(seen map[string]bool) []*ast.Paramete
 		// even if that initializer failed validation. Diagnose the group once.
 		if len(group) > 0 && group[0].DefaultValueSeparatorPos.IsValid() {
 			defaultsRequired = true
-		} else if defaultsRequired {
+		} else if defaultsRequired && len(group) > 0 && group[0].Type != nil {
 			anchor := p.foundToken()
 			p.recordError(NewParserError(anchor.Pos, anchor.Length(), "Default value required", ErrInvalidSyntax))
 		}

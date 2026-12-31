@@ -6,6 +6,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	identpkg "github.com/cwbudde/go-dws/pkg/ident"
+	"github.com/cwbudde/go-dws/pkg/token"
 )
 
 // ============================================================================
@@ -64,6 +65,7 @@ func (a *Analyzer) analyzeLambdaExpression(expr *ast.LambdaExpression) types.Typ
 					getTypeExpressionName(param.Type), param.Type.Pos().String())
 				return nil
 			}
+			a.analyzeParameterDeclaration(param, paramType)
 			paramTypes = append(paramTypes, paramType)
 		}
 	}
@@ -226,6 +228,7 @@ func (a *Analyzer) analyzeLambdaExpressionWithContext(expr *ast.LambdaExpression
 				return nil
 			}
 
+			a.analyzeParameterDeclaration(param, paramType)
 			paramTypes = append(paramTypes, paramType)
 		}
 	}
@@ -375,6 +378,9 @@ func (a *Analyzer) defineInferredLambdaResult(expr *ast.LambdaExpression, result
 // return wrapping an arrow expression. ReadLambda rejects the latter when
 // neither the target nor the expression supplies a result.
 func (a *Analyzer) inferLambdaReturnType(expr *ast.LambdaExpression, expected types.Type) types.Type {
+	if expr.Token.Type == token.PROCEDURE {
+		return types.VOID
+	}
 	// ReadLambda reads the arrow expression with the target result type.
 	// A bare routine can supply either a value or a compatible callback.
 	if expr.IsShorthand && expected != nil && expected != types.VOID && expr.Body != nil && len(expr.Body.Statements) == 1 {
@@ -647,7 +653,7 @@ func (a *Analyzer) lambdaParameterType(t ast.TypeExpression) (types.Type, error)
 // Return inference visits result expressions only. The browser backend
 // also needs bindings in the rest of the routine body.
 func (a *Analyzer) checkLambdaBody(expr *ast.LambdaExpression) {
-	if expr.Body != nil && (expr.ReturnType != nil || a.filterScript && !expr.IsShorthand) {
+	if expr.Body != nil && (expr.ReturnType != nil || expr.Token.Type == token.PROCEDURE || a.filterScript && !expr.IsShorthand) {
 		a.analyzeRootBlock(expr.Body)
 	}
 }

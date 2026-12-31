@@ -163,9 +163,19 @@ For a variable of type `class of T`, a helper declared for that reference
 type gets the first chance to supply a class method. Lookup falls back to
 `T` when the helper has no method of that name.
 
-Once a named parameter group has a default, every later group in that
-signature needs one. For example, `procedure P(a: Integer = 1; b: String);`
+A parameter default must be a constant assignable to the declared type.
+This check applies to routine and method pointers, anonymous routines,
+constructors, methods and unit signatures. For example,
+`type P = procedure(a: Float = Random);` fails at the closing parenthesis.
+Use `a: Float = 2` for a constant default. A group such as `a,b: Float = 2`
+gives each parameter the same default. Once a named group has a default,
+every later typed group needs one. For example, `procedure P(a: Integer = 1; b: String);`
 reports `Default value required` at the closing parenthesis.
+
+Parameters marked `lazy`, `var` or `const` cannot have defaults. An open
+`array of const` parameter must itself have the `const` modifier. An
+operator declaration lists operand types only. Put parameter names and
+defaults on the function named after `uses`.
 
 To use a trailing parameter’s default, omit the argument and its comma. For
 example, if the second parameter has a default, `Test(1)` uses it. Writing

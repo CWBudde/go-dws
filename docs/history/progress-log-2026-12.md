@@ -4874,3 +4874,26 @@ The analyzer now uses the same ordered list as classes and records, with an
 entry for each pending signature. This follows [CheckMethodsImplemented](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L3113-L3144)
 and [ReadProcBody](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L4043-L4052).
 Twenty shuffled runs gave the same complete diagnostics with pedantic hints.
+
+### 15.2 Callable default validation
+
+[The parameter matrix](../../internal/frontend/required_default_test.go)
+compiles eleven forms in both modes. The routine already rejected
+`a: Float = Random`. A procedure pointer accepted it, as did helper,
+record and anonymous function declarations. The procedure pointer now
+reports `Constant expression expected` at 1:37. Grouped initializers are
+checked once in the declaring scope following [ReadParams](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L12447-L12484).
+On line two, `a,b: Float = Random; c,d: Integer)` reports a nonconstant
+at column 20 and a missing default at 34. `a,b: Integer = 1.5` reports
+the type error at 14. `a,b: array of const` requires `const` at 15,
+while `const a,b: array of const` and `a,b: array of Variant` compile.
+
+Tests include legacy pointer hints, nested signatures, modified defaults,
+unit interfaces and implementations, and both forms of helper call after a
+rejected default. [Operator operands](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L4377-L4383)
+are types. The routine after `uses` gets normal validation. The parser now
+accepts the same [anonymous procedure](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L11950-L11953)
+syntax as the existing filter reader. Its body is checked and the printer
+preserves the header. [Runtime controls](../../pkg/dwscript/callable_defaults_test.go)
+print `8` after printing and recompiling, and `77899` for two member
+constants plus an explicit argument from the caller.

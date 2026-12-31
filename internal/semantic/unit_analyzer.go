@@ -330,6 +330,15 @@ func (a *Analyzer) analyzeUnitImplementationSection(
 // private routine. It reports whether to check the body, even if a duplicate
 // declaration prevented it from being bound.
 func (a *Analyzer) bindUnitImplementation(decl *ast.FunctionDecl, candidates []*ast.FunctionDecl, implemented map[*ast.FunctionDecl]bool) bool {
+	// Matching a public signature bypasses registerRoutineHeader. Check
+	// implementation defaults here, before any body or later imports.
+	if len(candidates) != 0 {
+		for _, param := range decl.Parameters {
+			if typ, err := a.unitSignatureType(param.Type); err == nil {
+				a.analyzeParameterDeclaration(param, typ)
+			}
+		}
+	}
 	var mismatch error
 	for i, candidate := range candidates {
 		if err := a.validateFunctionSignatureMatch(candidate, decl); err != nil {
@@ -497,7 +506,6 @@ func (a *Analyzer) buildFunctionType(decl *ast.FunctionDecl) (*types.FunctionTyp
 			return nil, fmt.Errorf("unknown type '%s' for parameter '%s': %v", getTypeExpressionName(param.Type), param.Name.Value, err)
 		}
 
-		a.checkLazyCallback(param, paramType)
 		funcType.Parameters = append(funcType.Parameters, paramType)
 	}
 

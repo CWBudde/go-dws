@@ -45,9 +45,12 @@ func (le *LambdaExpression) expressionNode() {}
 func (le *LambdaExpression) String() string {
 	var out bytes.Buffer
 
-	if le.Token.Type == token.FUNCTION {
+	switch le.Token.Type {
+	case token.FUNCTION:
 		out.WriteString("function")
-	} else {
+	case token.PROCEDURE:
+		out.WriteString("procedure")
+	default:
 		out.WriteString("lambda")
 	}
 
