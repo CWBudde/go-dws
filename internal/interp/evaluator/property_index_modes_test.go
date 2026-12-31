@@ -77,3 +77,61 @@ func TestPropertyIndexModes_RejectPartialSignature(t *testing.T) {
 		t.Fatal("partial explicit mode signature must not silently default to value")
 	}
 }
+
+func TestIncompletePropertyBindings(t *testing.T) {
+	id := &ast.Identifier{Value: "P"}
+	bad := &ast.Identifier{Value: "Missing"}
+	site := &ast.MemberAccessExpression{Object: bad, Member: id}
+	prop := &types.PropertyInfo{Name: "P", ReadKind: types.PropAccessMethod, WriteKind: types.PropAccessMethod}
+	for name, binding := range map[string]*ast.PropertyBinding{
+		"empty":                 {},
+		"missing-accessor":      {Read: site},
+		"missing-receiver":      {Read: &ast.MemberAccessExpression{Member: id}, Property: prop},
+		"missing-member":        {Read: &ast.MemberAccessExpression{Object: bad}, Property: prop},
+		"missing-method-owner":  {Read: site, Property: prop, Method: &ast.PropertyMethodBinding{}},
+		"missing-owner":         {Read: site, Property: prop, Method: &ast.PropertyMethodBinding{Owner: types.NewClassType("Gone", nil), Name: "Get"}},
+		"missing-helper-target": {Read: site, Property: prop, Helper: &types.HelperType{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			info := ast.NewSemanticInfo()
+			info.SetPropertyRead(id, binding)
+			info.SetPropertyWrite(id, binding)
+			e := NewEvaluator(interptypes.NewTypeSystem(), nil, nil, nil, info, runtime.NewRefCountManager())
+			ctx := runtime.NewExecutionContext(runtime.NewEnvironment())
+			if got := e.Eval(id, ctx); !isError(got) {
+				t.Fatalf("read = %v, want script error", got)
+			}
+			if got := e.Eval(&ast.AssignmentStatement{Target: id, Value: &ast.IntegerLiteral{Value: 2}}, ctx); !isError(got) {
+				t.Fatalf("write = %v, want script error", got)
+			}
+		})
+	}
+}
+
+func TestIncompleteRecordIndexBinding(t *testing.T) {
+	id := &ast.Identifier{Value: "r"}
+	node := &ast.IndexExpression{Left: id, Index: &ast.IntegerLiteral{Value: 1}}
+	prop := &types.RecordPropertyInfo{Name: "P", IsIndexed: true, IndexParamNames: []string{"i"}, ReadKind: types.PropAccessExpression, WriteKind: types.PropAccessExpression}
+	owner := types.NewRecordType("T", nil)
+	for name, binding := range map[string]*ast.RecordIndexBinding{
+		"empty":             {},
+		"missing-owner":     {Receiver: id, Property: prop, Indices: []ast.Expression{node.Index}},
+		"missing-index":     {Receiver: id, Property: prop, Owner: owner, Indices: []ast.Expression{nil}, Reader: prop, Writer: prop},
+		"missing-bodies":    {Receiver: id, Property: prop, Owner: owner, Indices: []ast.Expression{node.Index}, Reader: prop, Writer: prop},
+		"missing-accessors": {Receiver: id, Property: prop, Owner: owner, Indices: []ast.Expression{node.Index}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			info := ast.NewSemanticInfo()
+			info.SetRecordIndex(node, binding)
+			e := NewEvaluator(interptypes.NewTypeSystem(), nil, nil, nil, info, runtime.NewRefCountManager())
+			ctx := runtime.NewExecutionContext(runtime.NewEnvironment())
+			ctx.Env().Define("r", &runtime.RecordValue{RecordType: owner})
+			if got := e.Eval(node, ctx); !isError(got) {
+				t.Fatalf("read = %v, want script error", got)
+			}
+			if got := e.Eval(&ast.AssignmentStatement{Target: node, Value: &ast.IntegerLiteral{Value: 2}}, ctx); !isError(got) {
+				t.Fatalf("write = %v, want script error", got)
+			}
+		})
+	}
+}

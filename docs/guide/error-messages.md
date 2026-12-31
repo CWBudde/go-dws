@@ -465,6 +465,13 @@ In both cases the getter runs before the last index or call.
 function or function variable returning that instance, `F()[i]`, `F[i]`
 and `F.Prop()[i]` each call `F` once.
 
+An explicitly destroyed receiver raises `Object already destroyed` before
+an accessor method evaluates the indices or assigned value. A nonvirtual
+instance method can run with nil `Self` until it dereferences the object.
+Virtual dispatch needs a live object before the arguments run. A direct
+field store checks the instance after evaluating the assigned value.
+The error points to the property name, or to the receiver in `obj[i]`.
+
 A missing or empty declared index group reports `More arguments expected` at the
 consumed compatibility `)` if the accessor still needs arguments after insertion
 of an `index` constant and trailing defaults. An unfinished group keeps child-expression diagnostics
@@ -692,10 +699,16 @@ Recognized empty groups keep ordinary count recovery and later diagnostics, whil
 ordinary arrays and genuine child/enclosing stops retain their cutoff. Declined
 receiver probes do not repeat diagnostics or symbol usages.
 
-Class-object element coercion into typed interface arrays remains incomplete;
-storing already interface-typed elements works. Opaque unchecked receivers, indexed
-field writers, record execution/helper paths and remaining compound/inherited writes
-remain open.
+With `WithTypeCheck(false)`, the interpreter can use declarations to resolve
+these [record indices](records.md#indexed-property-declarations) and class
+property calls at runtime. It looks up the receiver and accessor before
+capturing the operands. A missing accessor, inaccessible name or bad argument
+count gives a runtime error. A failing getter or callback keeps its original
+error and any output already produced. Checking remains the default. Use it
+when the receiver's type cannot be determined from runtime declarations.
+
+Class-object element coercion into typed interface arrays remains incomplete.
+Storing already interface-typed elements works.
 
 A `var` index reads one term. An ungrouped outer operator reports `")" expected`
 at the first unread operator, including in square brackets, and skips later
@@ -971,6 +984,12 @@ Quoted declaration values, including export names, can retain single
 quotes. They also use character codes for embedded zero bytes.
 
 ### Formatter refusals
+
+Both formatter profiles preserve grouped property indices, the `index`
+directive and compatibility parentheses. For `obj.P()[]`, formatting checks
+that a declared indexed property owns the empty group. That check uses
+only the current source, so a declaration available only from another file
+may be insufficient. An ordinary array expression `a[]` is refused.
 
 `dwscript fmt -w` leaves a file untouched if parsing or validation fails.
 The formatter keeps comments between their original tokens, including the

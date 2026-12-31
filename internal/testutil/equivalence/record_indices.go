@@ -14,6 +14,13 @@ PrintLn(r[(i)]); PrintLn(i);`
 	const want = "4\n4\n5\n5\n"
 	return []Case{
 		{Name: "record-index/named", Source: "type TR = record" + member + "var r: TR;\n" + read, Output: want},
+		{Name: "record-index/via-var", Source: "type TR = record" + member + `var i:=3;
+procedure Check(var r: TR); begin Print(r.P[i]); Print(i); Print(r[i]); Print(i); end;
+var row:TR; Check(row);`, Output: "4455"},
+		{Name: "record-index/via-method", Source: "type TR = record" + member + `var i:=3;
+var row: TR;
+type Box=class function Give: TR; begin Print('B'); Result:=row; end; end;
+var b:=new Box; Print(b.Give().P[i]); Print(i); Print(b.Give()[i]); Print(i);`, Output: "B44B55"},
 		{Name: "record-index/inline", Source: "var r: record" + member + read, Output: want},
 		{Name: "record-index/anonymous", Source: "var r := record" + member + read, Output: want},
 		{Name: "record-index/alias", Source: `type TI = Integer;

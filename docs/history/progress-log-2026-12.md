@@ -5616,3 +5616,78 @@ passes that symbol into [CreateTyped](https://github.com/EricGrange/DWScript/blo
 which immediately reads its type. This source path supplies no reliable
 diagnostic for a missing `SelfSym`. The existing rejections remain unchanged.
 This comparison establishes neither new static support nor a fixture gain.
+
+### 16.9 Unchecked property execution and formatting
+
+[The API tests](../../pkg/dwscript/property_calls_test.go) initially failed
+on 81 of 87 unchecked programs. For example, an index passed by reference
+printed `4343` instead of `4455`. The interpreter treated `obj.Prop()` as a
+method call and rejected an assignment to the same spelling. A read-only
+record property evaluated its RHS. A missing receiver in a partial binding
+caused a Go panic.
+
+[Declarations](../../internal/property/declaration.go) now supply the
+same index groups, passing modes and argument order to both paths. With
+`WithTypeCheck(false)`, the [evaluator](../../internal/interp/evaluator/property_unchecked.go)
+uses storage types and declared results to select a property without running
+a candidate getter. The first implementation lost a writable index through
+a `var` record parameter and ran a private getter through dynamic lookup.
+The [record tests](../../internal/testutil/equivalence/record_indices.go)
+now print `4455` through the parameter and `B44B55` through a returning
+method. The [class control](../../internal/testutil/equivalence/property_calls.go)
+prints `BVG9BVVS99BVG9`. Each `B` marks a single receiver call.
+
+The first formatter run failed 138 of 261 round trips. It lost declaration
+order, groups, defaults, directives or call syntax. The [printer](../../pkg/printer/declaration_members.go)
+now emits declarations in source order and groups parameters by the shared
+type node from the parser. [FormatSource](../../pkg/printer/source.go)
+checks provisional empty groups on a separate local parse, preserving the
+original generic syntax and avoiding unit and include loading. The
+[round trips](../../pkg/printer/property_calls_test.go) check stable second
+output and execute the result for the printer and both profiles. They ignore
+only the changed source coordinates in caught messages. Unformatted tests
+still check those coordinates. A mixed `obj.P[]` and `a[]` file is refused.
+
+**Receiver lifetime comparison.** Three earlier [CLI and VM expectations](../../cmd/dwscript/bytecode_operations_test.go)
+disagreed with the pinned implementation. The compiler constructs an
+[ordinary method call for a property](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5624-L5658).
+[Method selection](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompilerUtils.pas#L508-L516)
+chooses [nonvirtual](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsMethodExprs.pas#L521-L531)
+or [virtual](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsMethodExprs.pas#L581-L591)
+dispatch. The [receiver check](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsMethodExprs.pas#L385-L405)
+precedes [argument evaluation](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsExprs.pas#L5112-L5121).
+An ordinary [field assignment](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsExprs.pas#L4468-L4474)
+evaluates the value before [dereferencing the field](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCoreExprs.pas#L3059-L3065).
+
+The following are complete observations on `c175f2b1` and the corrected
+evaluator, with plain diagnostics, hints off and dictionary diagnostics
+disabled, in both modes. Normal exits are zero with empty stderr. Errors
+exit 1 and print one `Runtime Error` line at the listed position.
+
+| Case in `TestBytecodeDestroyedReceiver` | Before | After |
+| --- | --- | --- |
+| `nil property`, read `obj.X` without touching `Self` | Empty output, `Object not instantiated` at 1:131 | `body\n1\n` |
+| `indexed getter`, read on nil then after `Free` | `1\n2\n` | `1\n`, `Object already destroyed` at 1:177 |
+| `setter`, assign through an explicitly freed instance | `1\n` | Empty output, `Object already destroyed` at 1:127 |
+
+The virtual controls skip all index and value effects on nil. A named getter
+and setter report `Object not instantiated` at 8:15 and 9:9. Default calls
+preserve the receiver positions at 8:11 and 9:5. A field-backed write prints
+the RHS marker before the exception at 12:9. Lowering previously reported
+a generated writer at 6:11. The class-expression control still reads
+`TC.Prop[1]` from shared storage and prints `42` without an instance.
+
+The [unchecked failure table](../../pkg/dwscript/property_calls_test.go)
+runs 25 programs twice in each language mode. It requires a positioned
+`RuntimeError` with the appropriate message and exact partial output.
+The missing record writer used to print `VV` before failing. It now skips
+both operands. A callback error after a getter still prints exactly `G`.
+[Partial bindings](../../internal/interp/evaluator/property_index_modes_test.go)
+exercise the evaluator directly with absent declarations and arguments.
+
+The final table contains 29 record and 65 class cases, including six
+combined assignments using the default extension. The other 88 run in
+both language modes with and without type checking. All 282 round trips
+passed. The upstream corpus retained 819 stable and equivalent programs
+out of 820, including nine runtime errors. The sole refusal is still
+`SimpleScripts/include_expr.pas`.

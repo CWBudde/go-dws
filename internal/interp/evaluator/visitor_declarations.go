@@ -6,6 +6,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/genericname"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	interptypes "github.com/cwbudde/go-dws/internal/interp/types"
+	"github.com/cwbudde/go-dws/internal/property"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/internal/units"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -253,7 +254,7 @@ type classDeclarationInfo interface {
 	InheritConstantValuesFrom(parent any)
 	AddNestedClassRef(nestedName string, nestedClass any)
 	AddFieldDeclaration(fieldDecl *ast.FieldDecl, fieldType types.Type)
-	AddClassVarValue(name string, value Value)
+	AddClassVarValue(name string, value Value, declared types.Type)
 	AddMethodDeclaration(method *ast.FunctionDecl, className string, registry *runtime.MethodRegistry) bool
 	InheritDestructorMetadataIfMissing()
 	SetPropertyInfo(name string, propInfo *types.PropertyInfo)
@@ -501,7 +502,7 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 			if statementStopped(varValue, ctx) {
 				return varValue
 			}
-			classInfo.AddClassVarValue(fieldName, runtime.CopyValue(varValue))
+			classInfo.AddClassVarValue(fieldName, runtime.CopyValue(varValue), fieldType)
 			ctx.OwnStaticField(classInfo.GetClassVarsMap(), fieldName)
 			continue
 		}
@@ -530,14 +531,23 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 		if propDecl == nil {
 			continue
 		}
-		// A bare promotion `property Prop;` carries no type/accessors of its own;
-		// InheritParentPropertyInfos (below) copies the parent property down.
 		if propDecl.IsPromotion {
+			if !checkedClass && classInfo.GetParent() != nil {
+				parent, _ := classInfo.GetParent().GetClassType().GetProperty(propDecl.Name.Value)
+				if parent != nil {
+					classInfo.SetPropertyInfo(propDecl.Name.Value, property.Promote(parent, propDecl.Visibility))
+				}
+			}
 			continue
 		}
 		propInfo := e.convertPropertyDecl(classInfo, propDecl, ctx)
 		if propInfo == nil {
 			return e.newError(propDecl, "failed to add property '%s' to class '%s'", propDecl.Name.Value, className)
+		}
+		if !checkedClass {
+			if err := e.describeUncheckedProperty(classInfo, propInfo, propDecl, classConstValues, ctx); err != nil {
+				return err
+			}
 		}
 		// Keep the declaration selected during checking. A scalar property
 		// can use class storage on just one side, even without a class directive.
@@ -670,40 +680,28 @@ func (e *Evaluator) VisitInterfaceDecl(node *ast.InterfaceDecl, ctx *ExecutionCo
 	return &runtime.NilValue{}
 }
 
-// Converts AST property declaration to PropertyInfo for runtime access.
-// Used by interface, class, and record evaluation.
-// indexParamNames returns the declared index parameter names of an indexed
-// property, in declaration order, for expression-based accessors to bind.
-func indexParamNames(params []*ast.Parameter) []string {
-	if len(params) == 0 {
-		return nil
-	}
-	names := make([]string, 0, len(params))
-	for _, param := range params {
-		if param == nil || param.Name == nil {
-			continue
-		}
-		names = append(names, param.Name.Value)
-	}
-	return names
-}
-
 func (e *Evaluator) convertPropertyDecl(classInfo classDeclarationInfo, propDecl *ast.PropertyDecl, ctx *ExecutionContext) *types.PropertyInfo {
 	propType, err := e.ResolveTypeFromAnnotation(propDecl.Type, ctx)
 	if err != nil || propType == nil {
 		propType = types.NIL
 	}
+	return e.describeProperty(classInfo, propDecl, propType)
+}
 
+func (e *Evaluator) describeProperty(classInfo classDeclarationInfo, propDecl *ast.PropertyDecl, propType types.Type) *types.PropertyInfo {
 	propInfo := &types.PropertyInfo{
 		Name:            propDecl.Name.Value,
+		Visibility:      int(propDecl.Visibility),
+		ClassReader:     propDecl.IsClassProperty,
+		ClassWriter:     propDecl.IsClassProperty,
 		Type:            propType,
 		IsIndexed:       len(propDecl.IndexParams) > 0,
 		IsDefault:       propDecl.IsDefault,
 		IsClassProperty: propDecl.IsClassProperty,
 		IsReintroduce:   propDecl.IsReintroduce,
 		ExternalName:    propDecl.ExternalName,
-		IndexParamNames: indexParamNames(propDecl.IndexParams),
-		IndexParamModes: indexParamModes(propDecl.IndexParams),
+		IndexParamNames: property.IndexNames(propDecl.IndexParams),
+		IndexParamModes: property.IndexModes(propDecl.IndexParams),
 	}
 
 	// Extract index value if present
@@ -753,51 +751,36 @@ func (e *Evaluator) convertPropertyDecl(classInfo classDeclarationInfo, propDecl
 		propInfo.WriteKind = types.PropAccessNone
 	}
 
-	// A property may use a previously declared property as its accessor. Carry
-	// the selected accessor through to runtime, where the original property
-	// name would otherwise be mistaken for a field or method.
 	if classInfo != nil {
-		readSource, hasReadSource := propDecl.ReadSpec.(*ast.Identifier)
-		writeSource, hasWriteSource := propDecl.WriteSpec.(*ast.Identifier)
-		readResolved, writeResolved := false, false
-		metadata := classInfo.GetMetadata()
-		for metadata != nil {
-			for name, referenced := range metadata.Properties {
-				if referenced == nil || ident.Equal(name, propInfo.Name) {
-					continue
-				}
-				if hasReadSource && !readResolved && ident.Equal(name, readSource.Value) {
-					propInfo.ReadKind, propInfo.ReadSpec, propInfo.ReadExpr = referenced.ReadKind, referenced.ReadSpec, referenced.ReadExpr
-					readResolved = true
-				}
-				if hasWriteSource && !writeResolved && ident.Equal(name, writeSource.Value) {
-					propInfo.WriteKind, propInfo.WriteSpec, propInfo.WriteExpr = referenced.WriteKind, referenced.WriteSpec, referenced.WriteExpr
-					writeResolved = true
-				}
-			}
-			metadata = metadata.Parent
-		}
+		forwardPropertyAccessors(classInfo, propInfo, propDecl)
 	}
-
 	return propInfo
 }
 
-func indexParamModes(params []*ast.Parameter) []types.PropertyIndexMode {
-	if len(params) == 0 {
-		return nil
-	}
-	modes := make([]types.PropertyIndexMode, len(params))
-	for i, param := range params {
-		if param == nil {
-			continue
+// A property may use a previously declared property as its accessor. Carry
+// the selected accessor through to runtime, where the original property
+// name would otherwise be mistaken for a field or method.
+func forwardPropertyAccessors(classInfo classDeclarationInfo, propInfo *types.PropertyInfo, propDecl *ast.PropertyDecl) {
+	readSource, hasReadSource := propDecl.ReadSpec.(*ast.Identifier)
+	writeSource, hasWriteSource := propDecl.WriteSpec.(*ast.Identifier)
+	readResolved, writeResolved := false, false
+	metadata := classInfo.GetMetadata()
+	for metadata != nil {
+		for name, referenced := range metadata.Properties {
+			if referenced == nil || ident.Equal(name, propInfo.Name) {
+				continue
+			}
+			if hasReadSource && !readResolved && ident.Equal(name, readSource.Value) {
+				propInfo.ReadKind, propInfo.ReadSpec, propInfo.ReadExpr = referenced.ReadKind, referenced.ReadSpec, referenced.ReadExpr
+				readResolved = true
+			}
+			if hasWriteSource && !writeResolved && ident.Equal(name, writeSource.Value) {
+				propInfo.WriteKind, propInfo.WriteSpec, propInfo.WriteExpr = referenced.WriteKind, referenced.WriteSpec, referenced.WriteExpr
+				writeResolved = true
+			}
 		}
-		if param.ByRef {
-			modes[i] = types.PropertyIndexVar
-		} else if param.IsConst {
-			modes[i] = types.PropertyIndexConst
-		}
+		metadata = metadata.Parent
 	}
-	return modes
 }
 
 // writeSpecAssignment turns an lvalue write specifier into the assignment it is
@@ -1198,40 +1181,7 @@ func (e *Evaluator) VisitRecordDecl(node *ast.RecordDecl, ctx *ExecutionContext)
 		if err != nil {
 			return e.newError(node, "%s", err)
 		}
-		propInfo := &types.RecordPropertyInfo{
-			Name:       propName,
-			Type:       propType,
-			ReadField:  prop.ReadField,
-			WriteField: prop.WriteField,
-			IsDefault:  prop.IsDefault,
-			IsIndexed:  len(prop.IndexParams) > 0,
-
-			IndexParamTypes: indexTypes,
-			IndexParamNames: indexParamNames(prop.IndexParams),
-			IndexParamModes: indexParamModes(prop.IndexParams),
-			IsClassProperty: prop.IsClassProperty,
-		}
-
-		switch {
-		case prop.ReadField != "":
-			propInfo.ReadKind = types.PropAccessField
-		case prop.ReadExpr != nil:
-			propInfo.ReadKind = types.PropAccessExpression
-			propInfo.ReadExpr = prop.ReadExpr
-		default:
-			propInfo.ReadKind = types.PropAccessNone
-		}
-		switch {
-		case prop.WriteField != "":
-			propInfo.WriteKind = types.PropAccessField
-		case prop.WriteStmt != nil:
-			propInfo.WriteKind = types.PropAccessExpression
-			propInfo.WriteExpr = prop.WriteStmt
-		default:
-			propInfo.WriteKind = types.PropAccessNone
-		}
-
-		recordType.Properties[propNameLower] = propInfo
+		recordType.Properties[propNameLower] = property.RecordInfo(&prop, propType, indexTypes)
 	}
 
 	// Runtime declaration maps remain mutable; the analyzed type is shared read-only.
@@ -1343,29 +1293,9 @@ func (e *Evaluator) VisitHelperDecl(node *ast.HelperDecl, ctx *ExecutionContext)
 			return e.newError(prop, "unknown type '%s' for property '%s'",
 				prop.Type.String(), prop.Name.Value)
 		}
-		propInfo := &types.PropertyInfo{Name: prop.Name.Value, Type: propType, IsClassProperty: prop.IsClassProperty}
-		if prop.ReadSpec != nil {
-			if identExpr, ok := prop.ReadSpec.(*ast.Identifier); ok {
-				propInfo.ReadKind = types.PropAccessMethod
-				propInfo.ReadSpec = identExpr.Value
-			} else {
-				propInfo.ReadKind = types.PropAccessExpression
-				propInfo.ReadSpec = prop.ReadSpec.String()
-				propInfo.ReadExpr = prop.ReadSpec
-			}
-		}
-		if prop.WriteSpec != nil {
-			if identExpr, ok := prop.WriteSpec.(*ast.Identifier); ok {
-				propInfo.WriteKind = types.PropAccessMethod
-				propInfo.WriteSpec = identExpr.Value
-			} else {
-				propInfo.WriteKind = types.PropAccessExpression
-				propInfo.WriteSpec = prop.WriteSpec.String()
-				propInfo.WriteExpr = writeSpecAssignment(prop.WriteSpec)
-			}
-		} else if prop.WriteStmt != nil {
-			propInfo.WriteKind = types.PropAccessExpression
-			propInfo.WriteExpr = prop.WriteStmt
+		propInfo := e.describeProperty(nil, prop, propType)
+		if class, ok := types.GetUnderlyingType(targetType).(*types.ClassType); ok {
+			propInfo.ReadOwner, propInfo.WriteOwner = class.Name, class.Name
 		}
 		// Key by normalized name so this overwrites the spec-less entry a
 		// reused semantic-transfer instance carries for the same property

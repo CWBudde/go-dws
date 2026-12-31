@@ -311,7 +311,7 @@ func (e *Evaluator) bindRecordMethodParameters(method *ast.FunctionDecl, args []
 		if !param.ByRef && !param.IsConst {
 			arg = runtime.CopyValue(arg)
 		}
-		ctx.DefineVariable(param.Name.Value, arg)
+		ctx.DefineVariable(param.Name.Value, e.uncheckedReferenceType(param, arg, ctx))
 	}
 }
 

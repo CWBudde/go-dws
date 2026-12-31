@@ -454,6 +454,9 @@ func (e *Evaluator) bindDeclaredClass(name string, annotation ast.TypeExpression
 	if annotation == nil || e.engineState == nil || e.SemanticInfo() != nil || e.typeSystem == nil {
 		return
 	}
+	if meta, ok := annotation.(*ast.ClassOfTypeNode); ok && meta.ClassType != nil {
+		annotation = meta.ClassType
+	}
 	typeName := annotation.String()
 	class := e.lookupVisibleClass(typeName, ctx)
 	if class == nil {

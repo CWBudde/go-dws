@@ -332,6 +332,7 @@ func (p *Printer) printDWScript(node ast.Node) {
 	// Basic expressions
 	case *ast.Identifier:
 		p.printIdentifier(n.Value, n.Token)
+		p.printTypeArguments(n.TypeArgs)
 	case *ast.BinaryExpression:
 		p.printBinaryExpression(n)
 	case *ast.UnaryExpression:
@@ -410,6 +411,8 @@ func (p *Printer) printDWScript(node ast.Node) {
 		p.printOperatorDecl(n)
 	case *ast.RecordPropertyDecl:
 		p.printRecordPropertyDecl(n)
+	case *ast.RecordTypeNode:
+		p.printRecordBody(&ast.RecordDecl{Fields: n.Fields, Methods: n.Methods, Properties: n.Properties, Constants: n.Constants, ClassVars: n.ClassVars, VisibilitySections: n.VisibilitySections})
 
 	// Collection expressions
 	case *ast.ArrayLiteralExpression:

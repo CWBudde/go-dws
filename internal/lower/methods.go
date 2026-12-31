@@ -195,8 +195,8 @@ func (b *body) dispatchMethod(at ast.Node, m *method, actual []*ir.Value, dispat
 	return &ir.Value{Type: ir.Void}
 }
 
-// Direct methods can run on nil until they need Self. Ordinary property
-// reads require a live instance even if the getter ignores Self.
+// Direct methods can run on nil until they need Self. Field access and
+// virtual dispatch require a live instance.
 func (b *body) checkReceiver(at ast.Node, x *ir.Value, allowNil bool) {
 	if b.browser != nil && (b.browser.Release || b.browser.Classes[x.Type] != nil) {
 		return

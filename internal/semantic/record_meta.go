@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"github.com/cwbudde/go-dws/internal/property"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
@@ -68,7 +69,7 @@ func (a *Analyzer) recordIndexBinding(expr *ast.IndexExpression) *ast.RecordInde
 	if preview == nil {
 		return nil
 	}
-	prop := recordMetaPropertyByName(preview, name)
+	prop := property.RecordMember(preview, name)
 	if prop == nil || !prop.IsIndexed {
 		return nil
 	}
@@ -77,14 +78,11 @@ func (a *Analyzer) recordIndexBinding(expr *ast.IndexExpression) *ast.RecordInde
 	if record == nil {
 		return nil
 	}
-	prop = recordMetaPropertyByName(record, name)
+	prop = property.RecordMember(record, name)
 	if prop == nil || !prop.IsIndexed || meta && !recordPropertyIsStatic(record, prop) {
 		return nil
 	}
-	return &ast.RecordIndexBinding{
-		Receiver: receiver, Owner: record, Property: prop, Indices: indices,
-		Reader: record.IndexAccessor(prop, false), Writer: record.IndexAccessor(prop, true),
-	}
+	return property.RecordIndex(receiver, record, prop, indices)
 }
 
 func (a *Analyzer) indexReceiverPreview(receiver ast.Expression) types.Type {
@@ -179,19 +177,6 @@ func (a *Analyzer) checkRecordIndexWrite(stmt *ast.AssignmentStatement, binding 
 		writer = record.GetClassMethod(prop.WriteField)
 	}
 	a.checkPropertyWriteArguments(stmt, prop.IndexSignature(), args, value, writer, pos)
-}
-
-// recordMetaPropertyByName selects the default property when no name is supplied.
-func recordMetaPropertyByName(record *types.RecordType, name string) *types.RecordPropertyInfo {
-	if name != "" {
-		return record.GetProperty(name)
-	}
-	for _, prop := range record.Properties {
-		if prop.IsDefault {
-			return prop
-		}
-	}
-	return nil
 }
 
 // recordMetaHelperOrder retains the existing reverse-search convention while

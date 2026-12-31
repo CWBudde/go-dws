@@ -9,7 +9,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/testutil/equivalence"
 )
 
-func checkBothModesCases(t *testing.T, cases []equivalence.Case) {
+func checkBothModesCases(t *testing.T, cases []equivalence.Case, options ...Option) {
 	t.Helper()
 	for _, tc := range cases {
 		t.Run(tc.Name, func(t *testing.T) {
@@ -19,7 +19,7 @@ func checkBothModesCases(t *testing.T, cases []equivalence.Case) {
 					t.Fatal(err)
 				}
 			}
-			checkBothModesOutput(t, tc.Source, tc.Output, WithUnitSearchPaths(dir))
+			checkBothModesOutput(t, tc.Source, tc.Output, append([]Option{WithUnitSearchPaths(dir)}, options...)...)
 		})
 	}
 }

@@ -145,7 +145,7 @@ func (e *Evaluator) BindFunctionParameters(
 		// Store the argument in the function's environment
 		// For var parameters, this will be a ReferenceValue
 		// For regular parameters, this will be the actual value (possibly converted)
-		ctx.DefineVariable(param.Name.Value, arg)
+		ctx.DefineVariable(param.Name.Value, e.uncheckedReferenceType(param, arg, ctx))
 	}
 
 	return nil

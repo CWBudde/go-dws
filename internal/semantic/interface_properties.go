@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"github.com/cwbudde/go-dws/internal/property"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
@@ -224,7 +225,7 @@ func (a *Analyzer) checkInterfacePropertyAccess(prop *types.PropertyInfo, node a
 }
 
 func (a *Analyzer) resolveInterfacePropertyIndices(prop *ast.PropertyDecl, propInfo *types.PropertyInfo) bool {
-	propInfo.IndexParamModes = propertyIndexParamModes(prop.IndexParams)
+	propInfo.IndexParamModes = property.IndexModes(prop.IndexParams)
 	for _, param := range prop.IndexParams {
 		paramType, err := a.resolveTypeExpression(param.Type)
 		if err != nil {

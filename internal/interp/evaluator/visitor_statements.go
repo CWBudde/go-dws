@@ -378,10 +378,18 @@ func (e *Evaluator) VisitConstDecl(node *ast.ConstDecl, ctx *ExecutionContext) V
 func (e *Evaluator) VisitAssignmentStatement(node *ast.AssignmentStatement, ctx *ExecutionContext) Value {
 	isCompound := node.Operator != token.ASSIGN && node.Operator != token.TokenType(0)
 
+	var binding *ast.PropertyBinding
 	if info := e.SemanticInfo(); info != nil {
-		if binding := info.PropertyWrite(node.Target); binding != nil {
-			return e.evalBoundPropertyWrite(binding, node, isCompound, ctx)
+		binding = info.PropertyWrite(node.Target)
+	} else {
+		var failure Value
+		binding, failure = e.uncheckedPropertyBinding(node.Target, node, ctx)
+		if failure != nil {
+			return failure
 		}
+	}
+	if binding != nil {
+		return e.evalBoundPropertyWrite(binding, node, isCompound, ctx)
 	}
 	if slot, ok := e.variableSlot(node.Target, ctx); ok {
 		return e.assignVariable(slot, node, isCompound, ctx)

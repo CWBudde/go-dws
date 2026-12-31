@@ -5,6 +5,7 @@ import (
 	"sort"
 
 	"github.com/cwbudde/go-dws/internal/errors"
+	"github.com/cwbudde/go-dws/internal/property"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
@@ -790,8 +791,8 @@ func (a *Analyzer) analyzeHelperProperty(prop *ast.PropertyDecl, helperType *typ
 		ClassWriter:       prop.IsClassProperty,
 		IsDeprecated:      prop.IsDeprecated,
 		DeprecatedMessage: prop.DeprecatedMessage,
-		IndexParamNames:   propertyIndexParamNames(prop.IndexParams),
-		IndexParamModes:   propertyIndexParamModes(prop.IndexParams),
+		IndexParamNames:   property.IndexNames(prop.IndexParams),
+		IndexParamModes:   property.IndexModes(prop.IndexParams),
 		IsDefault:         prop.IsDefault,
 		IsClassProperty:   prop.IsClassProperty,
 	}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/cwbudde/go-dws/internal/property"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	pkgident "github.com/cwbudde/go-dws/pkg/ident"
@@ -42,21 +43,6 @@ func pluralizeParam(count int) string {
 
 func formatInt(v int) string {
 	return strconv.Itoa(v)
-}
-
-// propertyIndexParamNames returns the declared index parameter names in order.
-func propertyIndexParamNames(params []*ast.Parameter) []string {
-	if len(params) == 0 {
-		return nil
-	}
-	names := make([]string, 0, len(params))
-	for _, param := range params {
-		if param == nil || param.Name == nil {
-			continue
-		}
-		names = append(names, param.Name.Value)
-	}
-	return names
 }
 
 // classMemberAtVisibility follows TMembersSymbolTable.FindSymbol. A hidden
@@ -111,14 +97,9 @@ func (a *Analyzer) promoteProperty(prop *ast.PropertyDecl, owner *types.ClassTyp
 	case parent.Visibility > int(prop.Visibility):
 		a.addStructuredError(NewPropertyDeclarationError(pos, "Cannot demote property visibility"))
 	default:
-		promoted := *parent
-		promoted.Visibility = int(prop.Visibility)
-		// ReadProperty creates a fresh declaration around the same accessors.
-		promoted.IsReintroduce = false
-		promoted.IsDeprecated = false
-		promoted.DeprecatedMessage = ""
-		owner.Properties[promoted.Name] = &promoted
-		a.copyPropertyWriterSignature(&promoted, parent)
+		promoted := property.Promote(parent, prop.Visibility)
+		owner.Properties[promoted.Name] = promoted
+		a.copyPropertyWriterSignature(promoted, parent)
 	}
 }
 
@@ -232,9 +213,9 @@ func (a *Analyzer) analyzePropertyDecl(prop *ast.PropertyDecl, classType *types.
 		ExternalName:      prop.ExternalName,
 		DeprecatedMessage: prop.DeprecatedMessage,
 		IsDeprecated:      prop.IsDeprecated,
-		IndexParamNames:   propertyIndexParamNames(prop.IndexParams),
+		IndexParamNames:   property.IndexNames(prop.IndexParams),
 		IndexParamTypes:   indexParamTypes,
-		IndexParamModes:   propertyIndexParamModes(prop.IndexParams),
+		IndexParamModes:   property.IndexModes(prop.IndexParams),
 	}
 	if prop.IndexValue != nil {
 		propInfo.HasIndexValue = true
@@ -335,24 +316,6 @@ func forwardedIndexSignatureMatches(propInfo, referenced *types.PropertyInfo, in
 		}
 	}
 	return true
-}
-
-func propertyIndexParamModes(params []*ast.Parameter) []types.PropertyIndexMode {
-	if len(params) == 0 {
-		return nil
-	}
-	modes := make([]types.PropertyIndexMode, len(params))
-	for i, param := range params {
-		if param == nil {
-			continue
-		}
-		if param.ByRef {
-			modes[i] = types.PropertyIndexVar
-		} else if param.IsConst {
-			modes[i] = types.PropertyIndexConst
-		}
-	}
-	return modes
 }
 
 // validateReadSpec validates the read specifier of a property.

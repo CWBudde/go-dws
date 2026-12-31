@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"github.com/cwbudde/go-dws/internal/property"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
@@ -60,28 +61,16 @@ func (a *Analyzer) propertyMethodBinding(r propertyRequest, indices []ast.Expres
 	if sig == nil {
 		return nil
 	}
-	// ReadPropertyArrayAccessor appends the directive, then the RHS, before
-	// filling any trailing defaults. A missing index can shift both operands.
-	args := make([]ast.Expression, 0, len(sig.Parameters))
-	args = append(args, indices...)
-	if prop.HasIndexValue {
-		directive, ok := prop.IndexExpr.(ast.Expression)
-		if !ok || directive == nil {
+	return property.Method(owner, name, prop, indices, stmt, len(sig.Parameters), func(i int) ast.Expression {
+		if i >= len(sig.DefaultValues) {
 			return nil
 		}
-		args = append(args, directive)
-	}
-	if stmt != nil {
-		args = append(args, stmt.Value)
-	}
-	for i := len(args); i < len(sig.Parameters) && i < len(sig.DefaultValues); i++ {
 		expr, ok := sig.DefaultValues[i].(ast.Expression)
 		if !ok || expr == nil {
-			break
+			return nil
 		}
-		args = append(args, a.semanticInfo.ParameterDefault(expr))
-	}
-	return &ast.PropertyMethodBinding{Owner: owner, Name: name, Arguments: args}
+		return a.semanticInfo.ParameterDefault(expr)
+	})
 }
 
 // Save plain accesses as well as calls. Resolving the same name against the

@@ -4,8 +4,45 @@ import (
 	"errors"
 
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
+	"github.com/cwbudde/go-dws/internal/property"
+	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 )
+
+// An incomplete binding is an error. Repeating lookup after evaluating
+// part of it could execute the receiver, a getter or an argument twice.
+func (e *Evaluator) validatePropertyBinding(b *ast.PropertyBinding, node ast.Node, write bool) Value {
+	if b.Read == nil || b.Read.Member == nil || b.Read.Object == nil || b.Property == nil || e.typeSystem == nil ||
+		b.Helper != nil && b.Helper.TargetType == nil {
+		return e.newError(node, "missing property metadata")
+	}
+	if b.Method != nil {
+		for _, arg := range b.Method.Arguments {
+			if arg == nil {
+				return e.newError(node, "missing argument for property '%s'", b.Property.Name)
+			}
+		}
+	}
+	return e.checkPropertyDirection(b.Property, node, write)
+}
+
+func (e *Evaluator) checkPropertyDirection(prop *types.PropertyInfo, node ast.Node, write bool) Value {
+	if prop.IsIndexed {
+		if write && (prop.WriteKind == types.PropAccessField || prop.WriteKind == types.PropAccessNone && prop.WriteSpec != "") {
+			return e.newError(node, "indexed property '%s' setter method '%s' not found", prop.Name, prop.WriteSpec)
+		}
+		if !write && (prop.ReadKind == types.PropAccessField || prop.ReadKind == types.PropAccessNone && prop.ReadSpec != "") {
+			return e.newError(node, "indexed property '%s' getter method '%s' not found", prop.Name, prop.ReadSpec)
+		}
+	}
+	if write && prop.WriteKind == types.PropAccessNone {
+		return e.newError(node, readOnlyPropertyWriteMessage)
+	}
+	if !write && e.SemanticInfo() == nil && prop.ReadKind == types.PropAccessNone {
+		return e.newError(node, "property '%s' is write-only", prop.Name)
+	}
+	return nil
+}
 
 // A cast determines the static declaration at check time. Dispatch the
 // selected accessor against the wrapped instance, including virtual methods.
@@ -24,8 +61,20 @@ func (e *Evaluator) propertyReceiver(binding *ast.PropertyBinding, write bool, c
 	if receiver == nil || runtime.KindOf(receiver) == runtime.KindNil {
 		return e.nilPropertyReceiver(binding, receiver, write)
 	}
+	if _, meta := receiver.(ClassMetaValue); meta && e.SemanticInfo() == nil {
+		prop := binding.Property
+		shared, kind := prop.ClassReader, prop.ReadKind
+		if write {
+			shared, kind = prop.ClassWriter, prop.WriteKind
+		}
+		// In unchecked code an expression may use only lexical class
+		// storage. An instance method or field needs an actual object.
+		if !shared && !prop.IsClassProperty && kind != types.PropAccessExpression {
+			return e.newError(site.Member, "instance required for property '%s'", prop.Name)
+		}
+	}
 	if obj, ok := receiver.(*runtime.ObjectInstance); ok && obj.ExplicitlyFreed {
-		return e.newError(site.Member, "Object already destroyed")
+		return e.newError(property.ReceiverSite(site), "Object already destroyed")
 	}
 	return receiver
 }
@@ -47,7 +96,7 @@ func (e *Evaluator) nilPropertyReceiver(binding *ast.PropertyBinding, receiver V
 		return meta
 	}
 	if needsClass {
-		return e.newError(binding.Read.Member, "Object not instantiated")
+		return e.newError(property.ReceiverSite(binding.Read), "Object not instantiated")
 	}
 	return receiver
 }
@@ -67,6 +116,11 @@ func (e *Evaluator) evalPropertyMethod(binding *ast.PropertyBinding, write bool,
 	if isError(receiver) || ctx.Exception() != nil {
 		return receiver
 	}
+	// Virtual dispatch selects the method before evaluating any operands.
+	// A nonvirtual accessor can run with nil Self until it uses a field.
+	if virtualPropertyMethod(method) && (receiver == nil || runtime.KindOf(receiver) == runtime.KindNil) {
+		return e.newError(property.ReceiverSite(site), "Object not instantiated")
+	}
 	ctx.HoldTemporary(receiver)
 	args, err := e.prepareArgsForParameters(decl.Parameters, call.Arguments, ctx)
 	if ctx.Exception() != nil {
@@ -82,12 +136,16 @@ func (e *Evaluator) evalPropertyMethod(binding *ast.PropertyBinding, write bool,
 	return e.invokeResolvedProperty(binding, owner, method, receiver, args, write, ctx)
 }
 
+func virtualPropertyMethod(method *runtime.MethodMetadata) bool {
+	return method.IsVirtual || method.IsOverride || method.IsAbstract
+}
+
 func (e *Evaluator) invokeResolvedProperty(binding *ast.PropertyBinding, owner runtime.IClassInfo, method *runtime.MethodMetadata, receiver Value, args []Value, write bool, ctx *ExecutionContext) Value {
 	site := binding.Read
 	class := e.helperReceiverClassInfo(receiver)
 	if class == nil {
-		if method.IsVirtual || method.IsOverride || method.IsAbstract {
-			return e.newError(site, "Object not instantiated")
+		if virtualPropertyMethod(method) {
+			return e.newError(property.ReceiverSite(site), "Object not instantiated")
 		}
 		class = owner
 		if _, current, ok := currentClassMetaValue(ctx); ok {
@@ -136,6 +194,9 @@ func (e *Evaluator) boundPropertyMethod(binding *ast.PropertyBinding) (runtime.I
 // Capturing one target also serves the Go extension for combined writes.
 // Both accessors see the original receiver and the same caller locations.
 func (e *Evaluator) evalBoundPropertyWrite(binding *ast.PropertyBinding, stmt *ast.AssignmentStatement, compound bool, ctx *ExecutionContext) Value {
+	if failure := e.validatePropertyBinding(binding, stmt, true); failure != nil {
+		return failure
+	}
 	if !compound && binding.Method != nil {
 		return e.evalPropertyMethod(binding, true, ctx)
 	}
@@ -189,6 +250,9 @@ func (e *Evaluator) storeBoundProperty(binding *ast.PropertyBinding, receiver Va
 	}
 	if meta, ok := receiver.(ClassMetaValue); ok {
 		return e.evalClassPropertyWrite(meta.GetClassInfo(), prop, value, stmt, ctx)
+	}
+	if prop.WriteKind == types.PropAccessField && (receiver == nil || runtime.KindOf(receiver) == runtime.KindNil) {
+		return e.newError(property.ReceiverSite(binding.Read), "Object not instantiated")
 	}
 	return e.executePropertyWrite(receiver, prop, value, stmt, ctx)
 }

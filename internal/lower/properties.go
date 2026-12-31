@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/cwbudde/go-dws/internal/ir"
+	propmeta "github.com/cwbudde/go-dws/internal/property"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
@@ -251,12 +252,13 @@ func (b *body) propertyMethod(site ast.Expression, binding *ast.PropertyBinding)
 		return b.unsupported(site, "property method")
 	}
 	receiver := b.expr(binding.Read.Object)
+	at := propmeta.ReceiverSite(binding.Read)
 	// A freed receiver must fail at the property name before any argument
 	// side effects. Nil Self remains valid for nonvirtual instance methods.
 	if len(call.Arguments) > 0 {
-		b.checkReceiver(binding.Read.Member, receiver, true)
+		b.checkReceiver(at, receiver, !m.virtual)
 	}
-	return b.methodCall(site, binding.Read.Member, receiver, m, call.Arguments, true)
+	return b.methodCall(site, at, receiver, m, call.Arguments, true)
 }
 
 func (b *body) propertyTarget(e ast.Expression) (*property, *ir.Value, []ast.Expression) {
@@ -366,6 +368,11 @@ func (b *body) propertyAssign(s *ast.AssignmentStatement) bool {
 		value = b.convert(s, b.operation(s, op, old, b.expr(s.Value)), p.typ)
 	} else {
 		value = b.assignedValue(s.Value, p.typ)
+	}
+	// An instance field store dereferences its receiver after the value is
+	// evaluated. Locate a failure at the user's member, outside the wrapper.
+	if binding := b.info.PropertyWrite(s.Target); binding != nil && binding.Property.WriteKind == types.PropAccessField {
+		b.checkReceiver(binding.Read.Member, args[0], false)
 	}
 	b.invoke(s.Target, b.accessorAt(s.Target, p, true), append(args, value))
 	return true

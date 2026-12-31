@@ -1,5 +1,21 @@
 package equivalence
 
+// PropertyCases covers indexed records and property calls in both
+// language modes, including when semantic checking is disabled.
+func PropertyCases() []Case {
+	cases := append(RecordIndexReads(), RecordIndexWrites()...)
+	cases = append(cases, RecordIndexAccessors()...)
+	cases = append(cases, PropertyCallReads()...)
+	cases = append(cases, PropertyCallVisibility()...)
+	cases = append(cases, PropertyCallWrites()...)
+	return append(cases, PropertyCallDirectives()...)
+}
+
+// PropertyCompounds requires the combined assignment extension.
+func PropertyCompounds() []Case {
+	return append(IndexCompounds(), PropertyCallCompounds()...)
+}
+
 const readObject = `type T = class
  function Get(i: Integer): Integer; begin Print('G'); Result := 10+i; end;
  property Prop[i: Integer]: Integer read Get reintroduce; default;
@@ -601,5 +617,59 @@ Obj.Free;
 function I: Integer; begin Print('I'); Result:=2; end;
 try Print(Obj.Prop()[I()]); except on E:Exception do Print(E.Message); end;
 try Obj.Prop[I()] := I(); except on E:Exception do Print(E.Message); end;`, Output: "Object already destroyed [line: 9, column: 15]Object already destroyed [line: 10, column: 9]"},
+		{Name: "property-call/receiver-storage", Source: `type C=class
+ n: Integer;
+ function Get: Integer; begin Print('G'); Result:=1; end;
+ procedure Put(v: Integer); begin Print('S'); Print(v); end;
+ property Value: Integer read Get write Put;
+ property Field: Integer read n write n;
+end;
+var obj:C;
+function Mark:Integer; begin Print('I'); Result:=7; end;
+Print(obj.Value); obj.Value:=Mark();
+try Print(obj.Field); except on E:Exception do Print(E.Message); end;
+try obj.Field:=Mark(); except on E:Exception do Print(E.Message); end;
+obj:=new C; obj.Free;
+try obj.Value:=Mark(); except on E:Exception do Print(E.Message); end;`, Output: "G1IS7Object not instantiated [line: 11, column: 15]IObject not instantiated [line: 12, column: 9]Object already destroyed [line: 14, column: 9]"},
+		{Name: "property-call/receiver-default", Source: `type C=class
+ function Get(i: Integer): Integer; begin Print('G'); Result:=i; end;
+ procedure Put(i,v: Integer); begin Print('S'); Print(i); Print(v); end;
+ property Items[i: Integer]: Integer read Get write Put; default;
+end;
+var obj:C;
+function Mark:Integer; begin Print('I'); Result:=7; end;
+Print(obj[Mark()]); obj[Mark()]:=Mark();
+obj:=new C; obj.Free;
+try Print(obj[Mark()]); except on E:Exception do Print(E.Message); end;
+try obj[Mark()]:=Mark(); except on E:Exception do Print(E.Message); end;`, Output: "IG7IIS77Object already destroyed [line: 10, column: 11]Object already destroyed [line: 11, column: 5]"},
+		{Name: "property-call/receiver-default-virtual", Source: `type C=class
+ function Get(i: Integer): Integer; virtual; begin Print('G'); Result:=i; end;
+ procedure Put(i,v: Integer); virtual; begin Print('S'); end;
+ property Value[i:Integer]: Integer read Get write Put; default;
+end;
+var obj:C;
+function Mark:Integer; begin Print('I'); Result:=7; end;
+try Print(obj[Mark()]); except on E:Exception do Print(E.Message); end;
+try obj[Mark()]:=Mark(); except on E:Exception do Print(E.Message); end;`, Output: "Object not instantiated [line: 8, column: 11]Object not instantiated [line: 9, column: 5]"},
+		{Name: "property-call/receiver-method", Source: `type T=class
+ function Get(i:Integer):Integer; begin Print('G'); Result:=i; end;
+ procedure Put(i,v:Integer); begin Print('S'); Print(i); Print(v); end;
+ property P[i:Integer]:Integer read Get write Put reintroduce; default;
+end;
+var obj:=new T;
+function V:Integer; begin Print('V'); Result:=9; end;
+type Box=class function Give:T; begin Print('B'); Result:=obj; end; end;
+var b:=new Box;
+Print(b.Give().P()[V()]); b.Give().P()[V()]:=V();
+Print(b.Give.P()[V()]);`, Output: "BVG9BVVS99BVG9"},
+		{Name: "property-call/receiver-virtual", Source: `type C=class
+ function Get(i: Integer): Integer; virtual; begin Print('G'); Result:=i; end;
+ procedure Put(i,v: Integer); virtual; begin Print('S'); end;
+ property Value[i:Integer]: Integer read Get write Put reintroduce;
+end;
+var obj:C;
+function Mark:Integer; begin Print('I'); Result:=7; end;
+try Print(obj.Value()[Mark()]); except on E:Exception do Print(E.Message); end;
+try obj.Value[Mark()]:=Mark(); except on E:Exception do Print(E.Message); end;`, Output: "Object not instantiated [line: 8, column: 15]Object not instantiated [line: 9, column: 9]"},
 	}
 }

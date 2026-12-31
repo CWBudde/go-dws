@@ -2,6 +2,7 @@ package evaluator
 
 import (
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
+	"github.com/cwbudde/go-dws/internal/property"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
@@ -17,35 +18,17 @@ func (e *Evaluator) bindRecordMetaMembers(record *runtime.RecordTypeValue, ctx *
 }
 
 func recordMetaProperty(record *runtime.RecordTypeValue, name string) *types.RecordPropertyInfo {
-	if record == nil || record.RecordType == nil {
+	if record == nil {
 		return nil
 	}
-	if name != "" {
-		return record.RecordType.Properties[ident.Normalize(name)]
-	}
-	for _, prop := range record.RecordType.Properties {
-		if prop.IsDefault {
-			return prop
-		}
-	}
-	return nil
+	return property.RecordMember(record.RecordType, name)
 }
 
 // resolveRecordMetaIndexedProperty captures one bracket list. Commas belong to
 // this property's arguments; earlier brackets belong to its receiver, which
 // may itself select a metatype from an aggregate.
 func (e *Evaluator) resolveRecordMetaIndexedProperty(node *ast.IndexExpression, ctx *ExecutionContext) (*runtime.RecordTypeValue, *types.RecordPropertyInfo, []Value, bool, Value) {
-	indices := []ast.Expression{node.Index}
-	first := node
-	for first.CommaPos.Line != 0 {
-		inner, ok := first.Left.(*ast.IndexExpression)
-		if !ok {
-			break
-		}
-		indices = append([]ast.Expression{inner.Index}, indices...)
-		first = inner
-	}
-	receiver := first.Left
+	receiver, indices := propertyIndexGroup(node)
 	name := ""
 	if member, ok := receiver.(*ast.MemberAccessExpression); ok {
 		receiver, name = member.Object, member.Member.Value
@@ -54,7 +37,7 @@ func (e *Evaluator) resolveRecordMetaIndexedProperty(node *ast.IndexExpression, 
 	if meta == nil {
 		return nil, nil, nil, false, nil
 	}
-	prop := recordMetaProperty(&runtime.RecordTypeValue{RecordType: meta.RecordType}, name)
+	prop := property.RecordMember(meta.RecordType, name)
 	if prop == nil || !prop.IsIndexed {
 		return nil, nil, nil, false, nil
 	}

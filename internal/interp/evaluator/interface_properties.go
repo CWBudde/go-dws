@@ -152,6 +152,11 @@ func (e *Evaluator) propertyResultIndex(node *ast.IndexExpression, ctx *Executio
 		if info := e.SemanticInfo(); info != nil && info.IsResolvedIndexedProperty(inner) {
 			return true
 		}
+		if e.SemanticInfo() == nil {
+			if binding, err := e.uncheckedPropertyBinding(inner, nil, ctx); binding != nil || err != nil || e.recordIndexBinding(inner, ctx) != nil {
+				return true
+			}
+		}
 		if _, prop, _ := e.interfaceIndexedPropertyContract(inner, ctx); prop != nil {
 			return true
 		}

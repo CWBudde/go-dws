@@ -3,6 +3,7 @@ package semantic
 import (
 	"fmt"
 
+	"github.com/cwbudde/go-dws/internal/property"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
@@ -26,26 +27,7 @@ func (a *Analyzer) recordPropertyInfo(prop *ast.RecordPropertyDecl, owner string
 	if typ == nil {
 		return nil
 	}
-	info := &types.RecordPropertyInfo{
-		Name: prop.Name.Value, Type: typ, Visibility: int(prop.Visibility),
-		ReadField: prop.ReadField, WriteField: prop.WriteField,
-		IsDefault: prop.IsDefault, IsIndexed: len(prop.IndexParams) > 0,
-		IsClassProperty: prop.IsClassProperty, ExternalName: prop.ExternalName,
-		DeprecatedMessage: prop.DeprecatedMessage, IsDeprecated: prop.IsDeprecated,
-		IndexParamTypes: indices, IndexParamNames: propertyIndexParamNames(prop.IndexParams),
-		IndexParamModes: propertyIndexParamModes(prop.IndexParams),
-	}
-	if prop.ReadField != "" {
-		info.ReadKind = types.PropAccessField
-	} else if prop.ReadExpr != nil {
-		info.ReadKind, info.ReadExpr = types.PropAccessExpression, prop.ReadExpr
-	}
-	if prop.WriteField != "" {
-		info.WriteKind = types.PropAccessField
-	} else if prop.WriteStmt != nil {
-		info.WriteKind, info.WriteExpr = types.PropAccessExpression, prop.WriteStmt
-	}
-	return info
+	return property.RecordInfo(prop, typ, indices)
 }
 
 // validateRecordPropertyDeclarations uses the record's own declaration view:

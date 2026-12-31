@@ -92,7 +92,7 @@ func (e *Evaluator) bindClassPropertyExprSelf(classInfo runtime.IClassInfo, prop
 			owner = parent
 		}
 	}
-	bindClassVarsForProperty(owner, ctx)
+	e.bindClassVarsForProperty(owner, ctx)
 
 	if classVal, err := e.typeSystem.CreateClassValue(classInfo.GetName()); err == nil && classVal != nil {
 		if classMeta, ok := classVal.(ClassMetaValue); ok {
@@ -218,7 +218,7 @@ func (e *Evaluator) executeClassPropertyMethod(
 	}
 	ctx.Env().Define("__CurrentMethod__", &runtime.StringValue{Value: method.Name.Value})
 	ctx.Env().Define("__CurrentMethodClass__", &runtime.StringValue{Value: defining.GetName()})
-	bindClassVarsForProperty(defining, ctx)
+	e.bindClassVarsForProperty(defining, ctx)
 
 	if len(args) > 0 && len(method.Parameters) > 0 {
 		ctx.DefineVariable(method.Parameters[0].Name.Value, args[0])
@@ -250,9 +250,18 @@ func (e *Evaluator) executeClassPropertyMethod(
 	return e.nilValue()
 }
 
-func bindClassVarsForProperty(classInfo runtime.IClassInfo, ctx *ExecutionContext) {
+func (e *Evaluator) bindClassVarsForProperty(classInfo runtime.IClassInfo, ctx *ExecutionContext) {
 	for _, cls := range classInfoHierarchy(classInfo) {
 		ctx.Env().BindClassVars(cls.GetClassVarsMap(), nil)
+		// A nil class variable has no dynamic type. Its declaration can
+		// still select a class helper in a nested property expression.
+		if typ := cls.GetClassType(); typ != nil && e.SemanticInfo() == nil && e.typeSystem != nil {
+			for name, field := range typ.ClassVars {
+				if declared, ok := types.GetUnderlyingType(field).(*types.ClassType); ok {
+					ctx.Env().BindDeclaredClass(name, e.lookupVisibleClass(declared.Name, ctx))
+				}
+			}
+		}
 	}
 }
 

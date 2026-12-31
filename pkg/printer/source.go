@@ -6,8 +6,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/cwbudde/go-dws/internal/generics"
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/internal/parser"
+	"github.com/cwbudde/go-dws/internal/semantic"
 	"github.com/cwbudde/go-dws/pkg/ast"
 )
 
@@ -146,7 +148,7 @@ func parseFormatSource(source string) (*ast.Program, error) {
 			lexErrs = append(lexErrs, diag)
 		}
 	}
-	if len(p.Errors()) > 0 || len(lexErrs) > 0 {
+	if len(lexErrs) > 0 || len(p.Errors()) > 0 && !resolvedPropertyGroups(source, p.Errors()) {
 		var errMsg strings.Builder
 		errMsg.WriteString("Parse errors:\n")
 		for _, err := range lexErrs {
@@ -159,4 +161,51 @@ func parseFormatSource(source string) (*ast.Program, error) {
 	}
 
 	return program, nil
+}
+
+// Empty [] is a provisional parser error. Only a declared indexed property
+// can consume it. Keep the tree being printed untouched by specialization
+// and semantic analysis, and never resolve includes or units while formatting.
+func resolvedPropertyGroups(source string, stops []*parser.ParserError) (ok bool) {
+	for _, stop := range stops {
+		if stop.DeferredIndex == nil || !stop.DeferredIndex.Empty {
+			return false
+		}
+	}
+	// As in the compiler, a failed analysis cannot establish a valid group.
+	// Keep the original parse diagnostics if the probe fails.
+	defer func() {
+		if recover() != nil {
+			ok = false
+		}
+	}()
+	l := lexer.New(source)
+	p := parser.New(l)
+	program := p.ParseProgram()
+	if program == nil || len(p.Errors()) != len(stops) {
+		return false
+	}
+	indices := make([]*ast.IndexExpression, len(stops))
+	for i, stop := range p.Errors() {
+		indices[i] = stop.DeferredIndex
+	}
+	if err := generics.Monomorphize(program); err != nil {
+		return false
+	}
+	a := semantic.NewAnalyzer()
+	a.SetSource(source, "")
+	a.SetParseHadErrors(true)
+	a.SetCompileStopped(true)
+	a.SetDeferredIndexStops(indices)
+	info := a.GetSemanticInfo()
+	info.SetConditionalDefines(l.ConditionalDefines())
+	if err := a.Analyze(program); err != nil && len(a.Errors()) == 0 {
+		return false
+	}
+	for _, idx := range indices {
+		if !info.IsResolvedIndexedProperty(idx) {
+			return false
+		}
+	}
+	return true
 }

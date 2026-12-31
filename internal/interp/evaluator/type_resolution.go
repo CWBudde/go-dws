@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
+	"github.com/cwbudde/go-dws/internal/property"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
@@ -201,19 +202,7 @@ func (e *Evaluator) resolveRecordTypeNode(recordNode *ast.RecordTypeNode, ctx *E
 			return nil, err
 		}
 		propKey := ident.Normalize(prop.Name.Value)
-		recordType.Properties[propKey] = &types.RecordPropertyInfo{
-			Name:       prop.Name.Value,
-			Type:       propType,
-			ReadField:  prop.ReadField,
-			WriteField: prop.WriteField,
-			IsDefault:  prop.IsDefault,
-			IsIndexed:  len(prop.IndexParams) > 0,
-
-			IndexParamTypes: indexTypes,
-			IndexParamNames: indexParamNames(prop.IndexParams),
-			IndexParamModes: indexParamModes(prop.IndexParams),
-			IsClassProperty: prop.IsClassProperty,
-		}
+		recordType.Properties[propKey] = property.RecordInfo(&prop, propType, indexTypes)
 	}
 
 	return recordType, nil

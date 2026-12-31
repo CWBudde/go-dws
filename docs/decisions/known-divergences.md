@@ -146,6 +146,11 @@ behaviour. A passing control alone gives no reason to widen a feature.
   needs its own body or exemption. The [Phase 15 checks](../history/progress-log-2026-12.md#phase-15-callable-signatures-and-overloads)
   cover declaration matching, inherited constructors, defaults, helper
   selection and [stored callbacks](../guide/lambdas.md#calling-a-stored-callback).
+- **Indexed records and property calls.** The [Phase 16 checks](../history/progress-log-2026-12.md#phase-16-indexed-records-and-property-calls)
+  cover [record indices](../guide/records.md#indexed-property-declarations),
+  grouped and chained reads, assignment through `reintroduce` properties,
+  returning callbacks and declaration hiding. The three `property_reintroduce`
+  fixtures and both property expression suites pass.
 
 ### Open comparisons
 
@@ -155,13 +160,10 @@ behaviour. A passing control alone gives no reason to widen a feature.
   leaves the selected global overload uncertain for this input. Give
   `@Fn` a [typed callback variable](../guide/helpers.md#choosing-an-overload)
   before calling `Pick`.
-- [Phase 16](../../PLAN.md#phase-16-indexed-records-and-property-calls) covers
-  [record index execution](../guide/records.md) and further property call forms.
-  All three `property_reintroduce` fixtures pass. Checked scalar reads support
-  explicit, implicit and named inherited receivers. Indexed reads include
-  [named inherited access](../../internal/frontend/property_inherited_indexed_test.go)
-  ([#472](https://github.com/CWBudde/go-dws/pull/472)). Bare `Prop[i]`, default
-  property chains, writes and function-valued results need separate checks.
+- **Static inherited access.** In a static method, `inherited Prop[i]` and
+  `inherited Prop()[i]` still fail. The [pinned source](../history/progress-log-2026-12.md#168-property-declaration-visibility)
+  leaves the upstream diagnostic uncertain. The [inherited access tests](../../internal/frontend/property_inherited_indexed_test.go)
+  cover both forms with a receiver.
 - [Phase 17](../../PLAN.md#phase-17-name-lookup-and-diagnostic-recovery) covers
   `Internal` and `System` lookup, malformed calls and unused-private hints.
   `Default.Low(;` still reports `Expression expected` at the semicolon.

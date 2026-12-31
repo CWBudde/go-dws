@@ -2,6 +2,7 @@ package evaluator
 
 import (
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
+	"github.com/cwbudde/go-dws/internal/property"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
@@ -60,25 +61,7 @@ func (e *Evaluator) VisitAnonymousRecordExpression(node *ast.AnonymousRecordExpr
 			if err != nil {
 				return e.newError(node, "%s", err)
 			}
-			info := &types.RecordPropertyInfo{Name: prop.Name.Value, Type: propType,
-				ReadField: prop.ReadField, WriteField: prop.WriteField,
-				IsIndexed: len(prop.IndexParams) > 0, IsDefault: prop.IsDefault, IsClassProperty: prop.IsClassProperty,
-				IndexParamTypes: indexTypes,
-				IndexParamNames: indexParamNames(prop.IndexParams),
-				IndexParamModes: indexParamModes(prop.IndexParams)}
-			if prop.ReadField != "" {
-				info.ReadKind = types.PropAccessField
-			} else if prop.ReadExpr != nil {
-				info.ReadKind = types.PropAccessExpression
-				info.ReadExpr = prop.ReadExpr
-			}
-			if prop.WriteField != "" {
-				info.WriteKind = types.PropAccessField
-			} else if prop.WriteStmt != nil {
-				info.WriteKind = types.PropAccessExpression
-				info.WriteExpr = prop.WriteStmt
-			}
-			recordType.Properties[ident.Normalize(prop.Name.Value)] = info
+			recordType.Properties[ident.Normalize(prop.Name.Value)] = property.RecordInfo(&prop, propType, indexTypes)
 		}
 	}
 

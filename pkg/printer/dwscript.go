@@ -127,16 +127,25 @@ func (p *Printer) printSetLiteral(sl *ast.SetLiteral) {
 }
 
 func (p *Printer) printNewExpression(ne *ast.NewExpression) {
-	p.write("new")
-	p.space()
+	// The parser represents T.Create(...) and new T(...) with the same
+	// node. Preserve the spelling, including the empty pair on Create().
+	explicit := ne.ConstructorPos.IsValid()
+	if !explicit {
+		p.write("new")
+		p.space()
+	}
 	if ne.ClassName != nil {
 		p.printDWScript(ne.ClassName)
+		p.printTypeArguments(ne.TypeArgs)
 	} else if ne.Operand != nil {
 		p.write("(")
 		p.printDWScript(ne.Operand)
 		p.write(")")
 	}
-	if len(ne.Arguments) > 0 {
+	if explicit {
+		p.write(".Create")
+	}
+	if explicit || len(ne.Arguments) > 0 {
 		p.write("(")
 		for i, arg := range ne.Arguments {
 			p.printDWScript(arg)
@@ -693,7 +702,7 @@ func (p *Printer) printFunctionDirectives(fd *ast.FunctionDecl) bool {
 func (p *Printer) printFunctionDecl(fd *ast.FunctionDecl) {
 	// Print visibility for class methods (only if not public and part of a class)
 	// Standalone functions don't have visibility modifiers
-	if fd.ClassName != nil && fd.Visibility != ast.VisibilityPublic {
+	if fd.ClassName != nil && !fd.ClassName.Pos().IsValid() && fd.Visibility != ast.VisibilityPublic {
 		switch fd.Visibility {
 		case ast.VisibilityPrivate, ast.VisibilityProtected:
 			p.write(fd.Visibility.String())
@@ -720,21 +729,14 @@ func (p *Printer) printFunctionDecl(fd *ast.FunctionDecl) {
 	}
 	p.requiredSpace()
 
-	// Print name
-	p.printDWScript(fd.Name)
-
-	// Print parameters
-	if len(fd.Parameters) > 0 {
-		p.write("(")
-		for i, param := range fd.Parameters {
-			p.printParameter(param)
-			if i < len(fd.Parameters)-1 {
-				p.write(";")
-				p.space()
-			}
-		}
-		p.write(")")
+	// The class qualifier belongs only to an out-of-line implementation.
+	if fd.ClassName != nil && fd.ClassName.Pos().IsValid() {
+		p.printDWScript(fd.ClassName)
+		p.printTypeParameters(fd.ClassTypeParams)
+		p.write(".")
 	}
+	p.printDWScript(fd.Name)
+	p.printParameters(fd.Parameters, "(", ")")
 
 	// Print return type for functions
 	if fd.ReturnType != nil {
@@ -752,11 +754,17 @@ func (p *Printer) printFunctionDecl(fd *ast.FunctionDecl) {
 	if hasBody && fd.Body != nil {
 		p.write(";")
 		p.newline()
+		p.writeIndent()
 		p.printDWScript(fd.Body)
 	}
 }
 
 func (p *Printer) printParameter(param *ast.Parameter) {
+	p.printParameterGroup([]*ast.Parameter{param})
+}
+
+func (p *Printer) printParameterGroup(group []*ast.Parameter) {
+	param := group[0]
 	// Print parameter modifiers
 	if param.IsConst {
 		p.write("const")
@@ -766,8 +774,17 @@ func (p *Printer) printParameter(param *ast.Parameter) {
 		p.space()
 	}
 
-	// Print name
-	p.printDWScript(param.Name)
+	if param.IsLazy {
+		p.write("lazy")
+		p.requiredSpace()
+	}
+	for i, part := range group {
+		if i > 0 {
+			p.write(",")
+			p.space()
+		}
+		p.printDWScript(part.Name)
+	}
 
 	// Print type
 	if param.Type != nil {
@@ -785,69 +802,11 @@ func (p *Printer) printParameter(param *ast.Parameter) {
 	}
 }
 
-// printClassMembers prints all class members (constants, fields, properties, methods, etc.)
-func (p *Printer) printClassMembers(cd *ast.ClassDecl) {
-	// Constants
-	for _, constant := range cd.Constants {
-		p.writeIndent()
-		p.printConstDecl(constant)
-		p.write(";")
-		p.newline()
-	}
-
-	// Fields
-	for _, field := range cd.Fields {
-		p.writeIndent()
-		p.printFieldDecl(field)
-		p.write(";")
-		p.newline()
-	}
-
-	// Properties
-	for _, prop := range cd.Properties {
-		p.writeIndent()
-		p.printPropertyDecl(prop)
-		p.write(";")
-		p.newline()
-	}
-
-	// Constructor
-	if cd.Constructor != nil {
-		p.writeIndent()
-		p.printFunctionDecl(cd.Constructor)
-		p.write(";")
-		p.newline()
-	}
-
-	// Destructor
-	if cd.Destructor != nil {
-		p.writeIndent()
-		p.printFunctionDecl(cd.Destructor)
-		p.write(";")
-		p.newline()
-	}
-
-	// Methods
-	for _, method := range cd.Methods {
-		p.writeIndent()
-		p.printFunctionDecl(method)
-		p.write(";")
-		p.newline()
-	}
-
-	// Operators
-	for _, operator := range cd.Operators {
-		p.writeIndent()
-		p.printOperatorDecl(operator)
-		p.write(";")
-		p.newline()
-	}
-}
-
 func (p *Printer) printClassDecl(cd *ast.ClassDecl) {
 	p.write("type")
 	p.space()
 	p.printDWScript(cd.Name)
+	p.printTypeParameters(cd.TypeParams)
 	p.space()
 	p.write("=")
 	p.space()
@@ -947,77 +906,11 @@ func (p *Printer) printRecordDecl(rd *ast.RecordDecl) {
 	p.write("type")
 	p.space()
 	p.printDWScript(rd.Name)
+	p.printTypeParameters(rd.TypeParams)
 	p.space()
 	p.write("=")
 	p.space()
-	p.write("record")
-	p.newline()
-
-	p.incIndent()
-
-	// Print constants
-	for _, constant := range rd.Constants {
-		p.writeIndent()
-		if constant.IsClassConst {
-			p.write("class")
-			p.space()
-		}
-		p.write("const")
-		p.space()
-		p.printDWScript(constant.Name)
-		if constant.Type != nil {
-			p.write(":")
-			p.space()
-			p.printDWScript(constant.Type)
-		}
-		p.space()
-		p.write("=")
-		p.space()
-		p.printDWScript(constant.Value)
-		p.write(";")
-		p.newline()
-	}
-
-	// Print class variables
-	for _, classVar := range rd.ClassVars {
-		p.writeIndent()
-		p.write("class")
-		p.space()
-		p.write("var")
-		p.space()
-		p.printFieldDecl(classVar)
-		p.write(";")
-		p.newline()
-	}
-
-	// Print fields
-	for _, field := range rd.Fields {
-		p.writeIndent()
-		p.printFieldDecl(field)
-		p.write(";")
-		p.newline()
-	}
-
-	// Print methods
-	for _, method := range rd.Methods {
-		p.writeIndent()
-		p.printFunctionDecl(method)
-		p.write(";")
-		p.newline()
-	}
-
-	// Print properties through the common accessor-preserving owner.
-	for i := range rd.Properties {
-		p.writeIndent()
-		p.printRecordPropertyDecl(&rd.Properties[i])
-		p.write(";")
-		p.newline()
-	}
-
-	p.decIndent()
-
-	p.writeIndent()
-	p.write("end")
+	p.printRecordBody(rd)
 }
 
 func (p *Printer) printEnumDecl(ed *ast.EnumDecl) {
@@ -1282,7 +1175,7 @@ func (p *Printer) printHelperDecl(hd *ast.HelperDecl) {
 	// Print properties
 	for _, prop := range hd.Properties {
 		p.writeIndent()
-		p.printDWScript(prop)
+		p.printPropertyDecl(prop)
 		p.write(";")
 		p.newline()
 	}
@@ -1343,9 +1236,14 @@ func (p *Printer) printOperatorDecl(od *ast.OperatorDecl) {
 }
 
 func (p *Printer) printRecordPropertyDecl(rpd *ast.RecordPropertyDecl) {
+	if rpd.IsClassProperty {
+		p.write("class")
+		p.requiredSpace()
+	}
 	p.write("property")
 	p.space()
 	p.printDWScript(rpd.Name)
+	p.printParameters(rpd.IndexParams, "[", "]")
 	p.write(":")
 	p.space()
 	p.printDWScript(rpd.Type)
@@ -1377,6 +1275,11 @@ func (p *Printer) printRecordPropertyDecl(rpd *ast.RecordPropertyDecl) {
 		}
 		p.write(")")
 	}
+	if rpd.IsDefault {
+		p.write(";")
+		p.space()
+		p.write("default")
+	}
 }
 
 // Type annotation printing methods
@@ -1391,43 +1294,63 @@ func (p *Printer) printTypeAnnotation(ta *ast.TypeAnnotation) {
 		p.printDWScript(ta.InlineType)
 	} else if ta.Name != "" {
 		p.printIdentifier(ta.Name, ta.Token)
+		p.printTypeArguments(ta.TypeArgs)
 	}
 }
 
 func (p *Printer) printArrayTypeAnnotation(ata *ast.ArrayTypeAnnotation) {
-	p.write("array")
+	p.printArrayTypeNode(arrayDimension(ata))
+}
 
-	// Print bounds if present
-	if ata.LowBound != nil && ata.HighBound != nil {
-		p.write("[")
-		p.printDWScript(ata.LowBound)
-		p.write("..")
-		p.printDWScript(ata.HighBound)
-		p.write("]")
+func arrayDimension(ata *ast.ArrayTypeAnnotation) *ast.ArrayTypeNode {
+	return &ast.ArrayTypeNode{Token: ata.Token, LowBound: ata.LowBound, HighBound: ata.HighBound, IndexType: ata.IndexType, ElementType: ata.ElementType}
+}
+
+// Nested dimensions desugared from one bracket list share the array
+// keyword. A second array keyword starts a genuine nested array type.
+func nextDimension(atn *ast.ArrayTypeNode) *ast.ArrayTypeNode {
+	if !atn.Token.Pos.IsValid() {
+		return nil
 	}
-
-	p.space()
-	p.write("of")
-	p.space()
-	p.printDWScript(ata.ElementType)
+	child := atn.ElementType
+	if annotation, ok := child.(*ast.TypeAnnotation); ok {
+		child = annotation.InlineType
+	}
+	var next *ast.ArrayTypeNode
+	switch v := child.(type) {
+	case *ast.ArrayTypeNode:
+		next = v
+	case *ast.ArrayTypeAnnotation:
+		next = arrayDimension(v)
+	}
+	if next == nil || next.Token.Pos != atn.Token.Pos {
+		return nil
+	}
+	return next
 }
 
 func (p *Printer) printArrayTypeNode(atn *ast.ArrayTypeNode) {
 	p.write("array")
-
-	// Print index type or bounds
-	if atn.IndexType != nil {
+	if atn.IndexType != nil || atn.LowBound != nil && atn.HighBound != nil {
 		p.write("[")
-		p.printDWScript(atn.IndexType)
-		p.write("]")
-	} else if atn.LowBound != nil && atn.HighBound != nil {
-		p.write("[")
-		p.printDWScript(atn.LowBound)
-		p.write("..")
-		p.printDWScript(atn.HighBound)
+		for {
+			if atn.IndexType != nil {
+				p.printDWScript(atn.IndexType)
+			} else {
+				p.printDWScript(atn.LowBound)
+				p.write("..")
+				p.printDWScript(atn.HighBound)
+			}
+			next := nextDimension(atn)
+			if next == nil {
+				break
+			}
+			p.write(",")
+			p.space()
+			atn = next
+		}
 		p.write("]")
 	}
-
 	p.space()
 	p.write("of")
 	p.space()

@@ -101,13 +101,13 @@ Keep accessor identity and argument modes in the checked binding used by
   and `Obj.Prop()[i] := v` against ordinary writes. For a function-valued
   property distinguish reading a reference, calling it and calling a nil
   result. Verify hint locations and getter, setter and callback counts.
-- [x] 16.8 **Preserve the visible declaration.** Combine promotion, generic
+- [x] [16.8](https://github.com/CWBudde/go-dws/commit/1b027606ddfdb92d1c78d187331234e94495cc51) **Preserve the visible declaration.** Combine promotion, generic
   specialization, descendant hiding and a helper property or method of the
   same name. Compare private, deprecated, static, write-only and inherited
   cases with the [existing indexed tests](internal/frontend/property_implicit_indexed_test.go).
   Pin the order of casing, deprecation, bracket hints, child errors and access
   checks. A rejected receiver must not trigger a getter.
-- [ ] 16.9 **Check unchecked execution and printing.** Run each accepted form
+- [x] 16.9 **Check unchecked execution and printing.** Run each accepted form
   through `WithTypeCheck(false)` as well as a checked program. Test missing
   metadata and unsupported forms for script errors, never a panic or duplicate
   call. Round-trip grouped indices, `reintroduce` and compatibility brackets

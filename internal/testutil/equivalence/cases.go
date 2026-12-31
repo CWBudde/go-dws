@@ -39,15 +39,8 @@ func Cases() []Case {
 	cases = append(cases, HelperRanking()...)
 	cases = append(cases, HelperArguments()...)
 	cases = append(cases, CallableMembers()...)
-	cases = append(cases, RecordIndexReads()...)
-	cases = append(cases, RecordIndexWrites()...)
-	cases = append(cases, IndexCompounds()...)
-	cases = append(cases, RecordIndexAccessors()...)
-	cases = append(cases, PropertyCallReads()...)
-	cases = append(cases, PropertyCallVisibility()...)
-	cases = append(cases, PropertyCallCompounds()...)
-	cases = append(cases, PropertyCallWrites()...)
-	cases = append(cases, PropertyCallDirectives()...)
+	cases = append(cases, PropertyCases()...)
+	cases = append(cases, PropertyCompounds()...)
 	return append(cases,
 		Case{
 			Name: "sizeof/upstream",

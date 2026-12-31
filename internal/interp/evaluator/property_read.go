@@ -611,29 +611,49 @@ func (e *Evaluator) checkIndexedAccessorArity(
 		pInfo.Name, role, methodName, len(methodDecl.Parameters), argCount)
 }
 
-// evalBoundPropertyRead executes checked calls and index groups. Visitors keep
-// their ordinary lookup paths when semantic analysis supplied no binding.
+// evalBoundPropertyRead uses one invocation path for checked accesses
+// and accesses resolved from declarations at runtime.
 func (e *Evaluator) evalBoundPropertyRead(expr ast.Expression, ctx *ExecutionContext) (result Value, bound bool) {
 	info := e.SemanticInfo()
-	if info == nil {
-		return nil, false
+	var binding *ast.PropertyBinding
+	if info != nil {
+		binding = info.PropertyRead(expr)
+	} else {
+		var failure Value
+		binding, failure = e.uncheckedPropertyBinding(expr, nil, ctx)
+		if failure != nil {
+			return failure, true
+		}
 	}
-	binding := info.PropertyRead(expr)
 	if binding == nil {
 		return nil, false
+	}
+	if failure := e.validatePropertyBinding(binding, expr, false); failure != nil {
+		return failure, true
 	}
 	// The compatibility pair reads a callback. Only an enclosing value
 	// context can request its implicit invocation. Indexed results are
 	// already handled by VisitIndexExpression.
-	if _, index := expr.(*ast.IndexExpression); !index && info.IsImplicitCall(expr) {
+	if _, index := expr.(*ast.IndexExpression); !index && info != nil && info.IsImplicitCall(expr) {
 		defer func() { result = e.finishImplicitCallableRead(result, expr, ctx, true) }()
 	}
+	if info == nil && !binding.Property.IsReintroduce {
+		// Plain callback properties use the call to invoke the returned
+		// pointer. A compatibility pair only reads that pointer.
+		if args, called := propertyCallArgs(expr); called {
+			defer func() { result = e.callStoredPointer(result, args, expr, ctx) }()
+		}
+	}
+	return e.readBoundProperty(binding, ctx), true
+}
+
+func (e *Evaluator) readBoundProperty(binding *ast.PropertyBinding, ctx *ExecutionContext) Value {
 	if binding.Method != nil {
-		return e.evalPropertyMethod(binding, false, ctx), true
+		return e.evalPropertyMethod(binding, false, ctx)
 	}
 	receiver := e.propertyReceiver(binding, false, ctx)
 	if isError(receiver) || ctx.Exception() != nil {
-		return receiver, true
+		return receiver
 	}
 	var indices []Value
 	if binding.Property.IsIndexed {
@@ -641,10 +661,10 @@ func (e *Evaluator) evalBoundPropertyRead(expr ast.Expression, ctx *ExecutionCon
 		var err Value
 		indices, err = e.preparePropertyIndices(binding.Property, binding.Indices, binding.Read, ctx)
 		if err != nil || ctx.Exception() != nil {
-			return err, true
+			return err
 		}
 	}
-	return e.evalResolvedPropertyRead(binding, receiver, indices, ctx), true
+	return e.evalResolvedPropertyRead(binding, receiver, indices, ctx)
 }
 
 func (e *Evaluator) evalResolvedPropertyRead(binding *ast.PropertyReadBinding, receiver Value, indices []Value, ctx *ExecutionContext) Value {
@@ -667,7 +687,7 @@ func (e *Evaluator) evalResolvedPropertyRead(binding *ast.PropertyReadBinding, r
 		})
 	}
 	if prop.ReadStorage != types.PropStorageNone {
-		return e.evalInheritedPropertyStorage(receiver, owner, prop, binding.Read)
+		return e.evalInheritedPropertyStorage(receiver, owner, prop, binding.Read.Member)
 	}
 	method := owner.LookupMethod(prop.ReadSpec)
 	if method == nil {
@@ -678,8 +698,8 @@ func (e *Evaluator) evalResolvedPropertyRead(binding *ast.PropertyReadBinding, r
 	}
 	dynamicClass := e.helperReceiverClassInfo(receiver)
 	if dynamicClass == nil {
-		if method.IsVirtual || method.IsOverride || method.IsAbstract {
-			return e.newError(binding.Read, "Object not instantiated")
+		if virtualPropertyMethod(method) {
+			return e.newError(binding.Read.Member, "Object not instantiated")
 		}
 		dynamicClass = owner
 		if _, currentClass, ok := currentClassMetaValue(ctx); ok {
@@ -719,7 +739,7 @@ func (e *Evaluator) evalInheritedPropertyStorage(receiver Value, owner runtime.I
 // original slot. A name lookup or fallback to the original declaration would
 // either enter the new chain or lose overrides preceding its restart.
 func inheritedPropertyGetter(owner, dynamicClass runtime.IClassInfo, method *runtime.MethodMetadata) *runtime.MethodMetadata {
-	if !method.IsVirtual && !method.IsOverride && !method.IsAbstract {
+	if !virtualPropertyMethod(method) {
 		return method
 	}
 	signature := ident.Normalize(method.Name) + "_" + strconv.Itoa(len(method.Parameters))
@@ -795,7 +815,7 @@ func (e *Evaluator) evalInheritedPropertyExpression(receiver Value, owner runtim
 	defer ctx.PopEnv()
 	ctx.Env().Define("Self", receiver)
 	ctx.Env().Define("__CurrentMethodClass__", &runtime.StringValue{Value: owner.GetName()})
-	bindClassVarsForProperty(owner, ctx)
+	e.bindClassVarsForProperty(owner, ctx)
 	e.bindClassConstantsForMethod(owner, ctx)
 	if object, ok := receiver.(ObjectValue); ok {
 		for _, class := range classInfoHierarchy(owner) {

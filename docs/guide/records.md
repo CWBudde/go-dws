@@ -178,6 +178,18 @@ sides separately, including to private members of the same record.
 Circular forwarding and attempts to use a missing getter or setter are
 declaration errors.
 
+With `WithTypeCheck(false)` or `run --type-check=false` the evaluator uses
+the record declaration to find the accessor and passing modes. For example,
+`Check(var row: TCounter)` can use `row.P[i]` and `row[i]` to update the
+caller's `i`. A call such as `box.Give().P[i]` runs `Give` once. An
+inaccessible property, a missing method or incompatible parameter modes
+produce a runtime error when the property is used. Keep checking enabled
+to diagnose invalid declarations even when no code reaches them.
+
+Both [formatter profiles](../decisions/formatter-style-guide.md) preserve
+the grouped parameters and the position of each declaration within its
+visibility section. This also applies to an inline or anonymous record.
+
 ### Reading declaration errors
 
 If a record index says `array of ]`, the compiler reports `Type expected`

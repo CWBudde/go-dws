@@ -117,8 +117,8 @@ type indexedTarget struct {
 }
 
 func (e *Evaluator) captureIndexedPropertyTarget(target *ast.IndexExpression, stmt *ast.AssignmentStatement, ctx *ExecutionContext) (*indexedTarget, Value) {
-	if binding := e.recordIndexBinding(target); binding != nil {
-		record, err := e.prepareRecordIndex(target, binding, ctx)
+	if binding := e.recordIndexBinding(target, ctx); binding != nil {
+		record, err := e.prepareRecordIndex(target, binding, true, ctx)
 		if err != nil || ctx.Exception() != nil {
 			return nil, err
 		}

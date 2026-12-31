@@ -26,15 +26,8 @@ func (p *Printer) printAnonymousRecord(are *ast.AnonymousRecordExpression) {
 		p.write(";")
 		p.space()
 	}
-	for i := range are.Properties {
-		p.printRecordPropertyDecl(&are.Properties[i])
-		p.write(";")
-		p.space()
-	}
-	for _, method := range are.Methods {
-		p.printFunctionDecl(method)
-		p.write(";")
-		p.space()
-	}
+	var members declarationMembers
+	p.addRecordMembers(&members, are.Methods, are.Properties)
+	p.printMembers(members, are.VisibilitySections, true)
 	p.write("end")
 }

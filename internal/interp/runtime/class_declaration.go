@@ -156,9 +156,12 @@ func (c *ClassInfo) AddFieldDeclaration(fieldDecl *ast.FieldDecl, fieldType type
 }
 
 // AddClassVarValue stores a class variable value under its declared name.
-func (c *ClassInfo) AddClassVarValue(name string, value Value) {
+func (c *ClassInfo) AddClassVarValue(name string, value Value, declared types.Type) {
 	if c != nil {
 		c.ClassVars[name] = value
+		if !c.typeShared && c.Type != nil {
+			c.Type.ClassVars[ident.Normalize(name)] = declared
+		}
 	}
 }
 
@@ -181,6 +184,12 @@ func (c *ClassInfo) InheritDestructorMetadataIfMissing() {
 func (c *ClassInfo) SetPropertyInfo(name string, propInfo *types.PropertyInfo) {
 	if c != nil && propInfo != nil {
 		c.Properties[name] = propInfo
+		// The runtime descriptor table also inherits parent members. Retain
+		// just the local declarations on an unchecked class for lexical lookup.
+		// Never mutate analyzer-owned types, which outlive this run.
+		if !c.typeShared && c.Type != nil {
+			c.Type.Properties[name] = propInfo
+		}
 	}
 }
 

@@ -18,6 +18,9 @@ func (e *Evaluator) preparePropertyIndices(prop *types.PropertyInfo, expressions
 	}
 	args := make([]Value, len(expressions))
 	for i, expr := range expressions {
+		if expr == nil {
+			return nil, e.newError(node, "indexed property '%s' is missing an argument", prop.Name)
+		}
 		if ctx.Exception() != nil {
 			return nil, e.nilValue()
 		}

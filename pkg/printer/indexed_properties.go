@@ -15,6 +15,10 @@ func (p *Printer) printIndexExpression(ie *ast.IndexExpression) {
 	}
 	p.printReceiver(first.Left)
 	p.write("[")
+	if ie.Empty {
+		p.write("]")
+		return
+	}
 	for i := len(indices) - 1; i >= 0; i-- {
 		if i < len(indices)-1 {
 			p.write(",")
@@ -33,20 +37,19 @@ func (p *Printer) printPropertyDecl(pd *ast.PropertyDecl) {
 	p.write("property")
 	p.space()
 	p.printDWScript(pd.Name)
-	if len(pd.IndexParams) > 0 {
-		p.write("[")
-		for i, param := range pd.IndexParams {
-			if i > 0 {
-				p.write(";")
-				p.space()
-			}
-			p.printParameter(param)
-		}
-		p.write("]")
+	if pd.IsPromotion {
+		return
 	}
+	p.printParameters(pd.IndexParams, "[", "]")
 	p.write(":")
 	p.space()
 	p.printDWScript(pd.Type)
+	if pd.IndexValue != nil {
+		p.requiredSpace()
+		p.write("index")
+		p.requiredSpace()
+		p.printDWScript(pd.IndexValue)
+	}
 
 	if pd.ReadSpec != nil {
 		p.space()

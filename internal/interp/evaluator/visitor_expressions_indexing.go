@@ -27,8 +27,8 @@ func (e *Evaluator) VisitIndexExpression(node *ast.IndexExpression, ctx *Executi
 	if value, bound := e.evalBoundPropertyRead(node, ctx); bound {
 		return value
 	}
-	if binding := e.recordIndexBinding(node); binding != nil {
-		target, failure := e.prepareRecordIndex(node, binding, ctx)
+	if binding := e.recordIndexBinding(node, ctx); binding != nil {
+		target, failure := e.prepareRecordIndex(node, binding, false, ctx)
 		if failure != nil {
 			return failure
 		}
@@ -74,6 +74,13 @@ func (e *Evaluator) readMemberRootedIndex(member *ast.MemberAccessExpression, in
 	// Looking for an indexer by name would rediscover a hidden class member.
 	if info := e.SemanticInfo(); info != nil && (info.PropertyRead(member) != nil || info.HelperReceiver(member.Member) != nil) {
 		return e.indexCapturedMemberValue(e.Eval(member, ctx), node, ctx)
+	}
+	if e.SemanticInfo() == nil && e.typeSystem != nil && member.Member != nil {
+		if class := e.uncheckedPropertyClass(member.Object, ctx); class != nil {
+			if _, _, found := e.uncheckedHelperMember(class, member.Member.Value, ctx); found {
+				return e.indexCapturedMemberValue(e.Eval(member, ctx), node, ctx)
+			}
+		}
 	}
 	value, handled := e.captureMemberReceiver(member, ctx)
 	if !handled {

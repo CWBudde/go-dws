@@ -230,10 +230,11 @@ func TestBytecodeDestroyedReceiver(t *testing.T) {
 		{Name: "prop", Source: `type C=class function Get:Integer; begin PrintLn('bad'); Result:=1 end; property X:Integer read Get; end; var obj:=new C; obj.Free; PrintLn(obj.X);`, Failure: destroyed(145)},
 		{Name: "inherited", Source: `type Base=class destructor Destroy; override; begin PrintLn('base') end; end; type C=class(Base) destructor Destroy; override; begin PrintLn('derived'); inherited Destroy; end; end; var obj:=new C; obj.Free;`, Output: "derived\nbase\n"},
 		{Name: "regular", Source: `type C=class end; procedure Pass(obj:C); begin PrintLn('passed') end; var obj:=new C; obj.Free; Pass(obj);`, Output: "passed\n"},
-		{Name: "nil property", Source: `type C=class function Get:Integer; begin PrintLn('body'); Result:=1 end; property X:Integer read Get; end; var obj:C; PrintLn(obj.X);`,
-			Failure: &equivalence.Diagnostic{Phase: equivalence.Runtime, Message: "Object not instantiated", Line: 1, Column: 131}},
-		{Name: "indexed getter", Source: `type C=class function Get(i:Integer):Integer; begin Result:=i end; property X[i:Integer]:Integer read Get; end; var obj:C; PrintLn(obj.X[1]); obj:=new C; obj.Free; PrintLn(obj.X[2]);`, Output: "1\n2\n"},
-		{Name: "setter", Source: `type C=class procedure Set(i:Integer); begin PrintLn(i) end; property X:Integer write Set; end; var obj:=new C; obj.Free; obj.X:=1;`, Output: "1\n"},
+		// Nonvirtual accessors accept nil Self. A destroyed object fails
+		// before a getter or setter can run, even if its body ignores Self.
+		{Name: "nil property", Source: `type C=class function Get:Integer; begin PrintLn('body'); Result:=1 end; property X:Integer read Get; end; var obj:C; PrintLn(obj.X);`, Output: "body\n1\n"},
+		{Name: "indexed getter", Source: `type C=class function Get(i:Integer):Integer; begin Result:=i end; property X[i:Integer]:Integer read Get; end; var obj:C; PrintLn(obj.X[1]); obj:=new C; obj.Free; PrintLn(obj.X[2]);`, Output: "1\n", Failure: destroyed(177)},
+		{Name: "setter", Source: `type C=class procedure Set(i:Integer); begin PrintLn(i) end; property X:Integer write Set; end; var obj:=new C; obj.Free; obj.X:=1;`, Failure: destroyed(127)},
 		{Name: "caught", Source: `type C=class procedure P; begin PrintLn('BAD') end; end; var obj:=new C; obj.Free; try obj.P() except PrintLn('caught') end; PrintLn(3);`, Output: "caught\n3\n"},
 	})
 }

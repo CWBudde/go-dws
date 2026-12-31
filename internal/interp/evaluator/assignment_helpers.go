@@ -120,6 +120,12 @@ func (e *Evaluator) buildMethodPointerFromMemberAccess(expr *ast.MemberAccessExp
 		return nil
 	}
 
+	// A function-valued property returns a pointer. The name belongs
+	// to the getter, so it cannot be captured as a method of its own.
+	if value, bound := e.evalBoundPropertyRead(expr, ctx); bound {
+		return value
+	}
+
 	if e.isDefaultNamespaceObject(expr.Object, ctx) {
 		return e.defaultNamespacePointer(expr.Member, expr)
 	}

@@ -2,8 +2,10 @@ package evaluator
 
 import (
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
+	"github.com/cwbudde/go-dws/internal/property"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
 // A binding contains only syntax and declaration data. Each execution captures
@@ -14,18 +16,67 @@ type recordIndex struct {
 	indices        []Value
 }
 
-func (e *Evaluator) recordIndexBinding(node *ast.IndexExpression) *ast.RecordIndexBinding {
+func (e *Evaluator) recordIndexBinding(node *ast.IndexExpression, ctx *ExecutionContext) *ast.RecordIndexBinding {
 	if info := e.SemanticInfo(); info != nil {
 		return info.RecordIndex(node)
+	}
+	// Classify from storage and declared result types alone. A speculative
+	// evaluation here would repeat the receiver or change ordinary array
+	// assignment order, particularly for rows[Next()].P[i].
+	root, indices := propertyIndexGroup(node)
+	bind := func(receiver ast.Expression, name string) *ast.RecordIndexBinding {
+		var owner *types.RecordType
+		switch typ := e.uncheckedReceiverType(receiver, ctx).(type) {
+		case *types.RecordType:
+			owner = typ
+		case *types.RecordMetaType:
+			owner = typ.RecordType
+		}
+		prop := property.RecordMember(owner, name)
+		if prop == nil || !prop.IsIndexed {
+			return nil
+		}
+		return property.RecordIndex(receiver, owner, prop, indices)
+	}
+	if member, ok := root.(*ast.MemberAccessExpression); ok && member.Member != nil {
+		if binding := bind(member.Object, member.Member.Value); binding != nil {
+			return binding
+		}
+	}
+	return bind(root, "")
+}
+
+func (e *Evaluator) validateRecordIndexBinding(node *ast.IndexExpression, b *ast.RecordIndexBinding, write bool, ctx *ExecutionContext) Value {
+	if b.Property == nil || b.Receiver == nil || b.Owner == nil {
+		return e.newError(node, "missing indexed record property metadata")
+	}
+	if e.SemanticInfo() == nil && b.Property.Visibility == int(ast.VisibilityPrivate) && !insideRecord(b.Owner, ctx) {
+		return e.newError(node, `Member symbol "%s" is not visible from this scope`, b.Property.Name)
+	}
+	accessor := b.Reader
+	if write {
+		accessor = b.Writer
+	}
+	if accessor == nil {
+		if e.SemanticInfo() == nil {
+			return e.newError(node, "circular property reference detected: %s", b.Property.Name)
+		}
+		return e.newError(node, "missing indexed record property accessor")
+	}
+	if write && accessor.WriteKind == types.PropAccessNone {
+		return e.newError(node, readOnlyPropertyWriteMessage)
+	}
+	if !write && accessor.ReadKind == types.PropAccessNone {
+		return e.newError(node, "missing indexed record property reader")
 	}
 	return nil
 }
 
-func (e *Evaluator) prepareRecordIndex(node *ast.IndexExpression, binding *ast.RecordIndexBinding, ctx *ExecutionContext) (recordIndex, Value) {
-	prop := binding.Property
-	if prop == nil || binding.Receiver == nil {
-		return recordIndex{}, e.newError(node, "missing indexed record property metadata")
+func (e *Evaluator) prepareRecordIndex(node *ast.IndexExpression, binding *ast.RecordIndexBinding, write bool, ctx *ExecutionContext) (recordIndex, Value) {
+	if failure := e.validateRecordIndexBinding(node, binding, write, ctx); failure != nil {
+		return recordIndex{}, failure
 	}
+	prop := binding.Property
 	receiver := e.Eval(binding.Receiver, ctx)
 	receiver = e.normalizeMemberReceiver(receiver, binding.Receiver, node, ctx)
 	if isError(receiver) || ctx.Exception() != nil {
@@ -37,11 +88,67 @@ func (e *Evaluator) prepareRecordIndex(node *ast.IndexExpression, binding *ast.R
 			receiver = owner
 		}
 	}
+	if e.SemanticInfo() == nil {
+		if failure := e.checkRecordIndexAccessor(node, binding, receiver, write); failure != nil {
+			return recordIndex{}, failure
+		}
+	}
 	indices, failure := e.preparePropertyIndices(prop.IndexSignature(), binding.Indices, node, ctx)
 	if failure != nil {
 		return recordIndex{}, failure
 	}
 	return recordIndex{receiver: receiver, reader: binding.Reader, writer: binding.Writer, indices: indices}, nil
+}
+
+func insideRecord(owner *types.RecordType, ctx *ExecutionContext) bool {
+	self, found := ctx.Env().Get("Self")
+	if !found {
+		self, _ = ctx.Env().Get("__CurrentRecord__")
+	}
+	if record, ok := self.(interface{ GetRecordType() *types.RecordType }); ok {
+		current := record.GetRecordType()
+		return current == owner || current != nil && owner.Name != "" && ident.Equal(owner.Name, current.Name)
+	}
+	return false
+}
+
+// Check the callable shape before capturing indices or evaluating an RHS.
+// In particular a value parameter cannot receive a live var argument just
+// because the type checker was disabled.
+func (e *Evaluator) checkRecordIndexAccessor(node ast.Node, binding *ast.RecordIndexBinding, receiver Value, write bool) Value {
+	accessor, role := binding.Reader, "getter"
+	count := len(binding.Property.IndexParamNames)
+	if write {
+		accessor, role = binding.Writer, "setter"
+		count++
+	}
+	name, kind := accessor.ReadField, accessor.ReadKind
+	if write {
+		name, kind = accessor.WriteField, accessor.WriteKind
+	}
+	if kind == types.PropAccessExpression {
+		return nil
+	}
+	var method *ast.FunctionDecl
+	switch record := receiver.(type) {
+	case *runtime.RecordValue:
+		method, _ = record.GetRecordMethod(name)
+	case *runtime.RecordTypeValue:
+		method = record.ClassMethods[ident.Normalize(name)]
+	}
+	if method == nil {
+		return e.newError(node, "indexed property '%s' %s method '%s' not found", binding.Property.Name, role, name)
+	}
+	if len(method.Parameters) != count || write != (method.ReturnType == nil) {
+		return e.newError(node, "property %s '%s' has incompatible parameters", role, name)
+	}
+	modes := property.IndexModes(method.Parameters)
+	for i := range binding.Property.IndexParamNames {
+		if modes[i] != binding.Property.IndexMode(i) {
+			return e.newError(node, "property %s '%s' has incompatible parameters", role, name)
+		}
+	}
+	return nil
 }
 
 func (e *Evaluator) readRecordIndex(target recordIndex, node ast.Node, ctx *ExecutionContext) Value {
