@@ -137,7 +137,7 @@ func (e *Evaluator) evalPropertyMethod(binding *ast.PropertyBinding, write bool,
 		return receiver
 	}
 	ctx.HoldTemporary(receiver)
-	args, failure := e.propertyMethodArguments(site, decl, call, nil, ctx)
+	args, failure := e.propertyMethodArguments(site, owner, decl, call, nil, ctx)
 	if failure != nil {
 		return failure
 	}
@@ -146,12 +146,30 @@ func (e *Evaluator) evalPropertyMethod(binding *ast.PropertyBinding, write bool,
 
 // A compound setter has already captured its indices, directive and
 // computed value. Only trailing defaults remain to be evaluated.
-func (e *Evaluator) propertyMethodArguments(site ast.Node, decl *ast.FunctionDecl, call *ast.PropertyMethodBinding, prefix []Value, ctx *ExecutionContext) ([]Value, Value) {
+func (e *Evaluator) propertyMethodArguments(site ast.Node, owner runtime.IClassInfo, decl *ast.FunctionDecl, call *ast.PropertyMethodBinding, prefix []Value, ctx *ExecutionContext) ([]Value, Value) {
 	start := len(prefix)
-	if start > len(decl.Parameters) || start > call.Supplied {
+	if start > call.Supplied {
 		return nil, e.newError(site, "invalid property method argument count")
 	}
-	args, err := e.prepareArgsForParameters(decl.Parameters[start:], call.Arguments[start:], ctx)
+	count := len(call.Arguments)
+	if count != len(decl.Parameters) {
+		return nil, e.newError(site, "wrong number of arguments: expected %d, got %d", len(decl.Parameters), count)
+	}
+	// Checked defaults have already been folded. In an unchecked
+	// program only the supplied arguments belong to the caller.
+	if e.SemanticInfo() == nil {
+		count = call.Supplied
+	}
+	args, err := e.prepareArgsForParameters(decl.Parameters[start:count], call.Arguments[start:count], ctx)
+	if start != 0 {
+		args = append(prefix, args...)
+	}
+	if err == nil && count < len(decl.Parameters) {
+		ctx.PushEnvWithParent(ctx.UnitEnv(decl.Body))
+		defer ctx.PopEnv()
+		e.bindClassConstantsForMethod(owner, ctx)
+		args, err = e.EvaluateDefaultParameters(decl, args, ctx)
+	}
 	if ctx.Exception() != nil {
 		return nil, e.nilValue()
 	}
@@ -162,10 +180,7 @@ func (e *Evaluator) propertyMethodArguments(site ast.Node, decl *ast.FunctionDec
 		}
 		return nil, e.newError(site, "%s", err)
 	}
-	if start == 0 {
-		return args, nil
-	}
-	return append(prefix, args...), nil
+	return args, nil
 }
 
 func virtualPropertyMethod(method *runtime.MethodMetadata) bool {
@@ -308,7 +323,7 @@ func (e *Evaluator) updatePropertyMethods(b *ast.PropertyBinding, receiver Value
 	if b.Method.Supplied != n+1 || len(setter.Parameters) != len(b.Method.Arguments) {
 		return e.newError(site, "invalid property setter argument count")
 	}
-	args, failure := e.propertyMethodArguments(site, runtime.MethodDeclaration(reader), b.Getter, nil, ctx)
+	args, failure := e.propertyMethodArguments(site, readOwner, runtime.MethodDeclaration(reader), b.Getter, nil, ctx)
 	if failure != nil {
 		return failure
 	}
@@ -328,7 +343,7 @@ func (e *Evaluator) updatePropertyMethods(b *ast.PropertyBinding, receiver Value
 			prefix := make([]Value, n+1)
 			copy(prefix, args[:n])
 			prefix[n] = value
-			values, err := e.propertyMethodArguments(site, setter, b.Method, prefix, ctx)
+			values, err := e.propertyMethodArguments(site, writeOwner, setter, b.Method, prefix, ctx)
 			if err != nil {
 				return err
 			}

@@ -136,14 +136,35 @@ end;
 `
 const propertyDefaults = defaultClass + "var Obj := new T;\n"
 
+const defaultConstants = "const VAL = 4; const VDEF = 9;\n"
+const constantMethods = ` function Get(a: Integer; tag: Integer = VAL): Integer;
+ begin Print('G'); Print(a); Print(tag); Result := a+tag; end;
+ procedure Put(a: Integer; tag: Integer = VAL; v: Integer = VDEF);
+ begin Print('S'); Print(a); Print(tag); Print(v); end;
+ property P[i: Integer]: Integer index 7 read Get write Put reintroduce; default;
+end;
+`
+const constantDefaults = defaultConstants + "type T = class\n" + constantMethods
+
 // PropertyCallDirectives checks the method argument list after inserting an index constant.
 func PropertyCallDirectives() []Case {
+	const shadow = `var Obj := new T;
+procedure Check(VAL, VDEF: Integer);
+begin Print(Obj.P[]); Obj.P := VAL; Obj.P[] := VDEF; end;
+Check(3,8);`
 	const implicit = `; default;
  procedure Check; begin Print(P); P := 5; Print(Self.P); Self.P := 6; end;
 end;
 var Obj := new T;
 Obj.Check;`
 	return []Case{
+		{Name: "property-call/default-scope", Source: constantDefaults + shadow, Output: "G7411S739S789"},
+		{Name: "property-call/default-class-scope", Source: "type T = class\n" + defaultConstants + constantMethods + shadow, Output: "G7411S739S789"},
+		{Name: "property-call/default-base-scope", Source: constantDefaults + `type S = class(T)
+ procedure Check(VAL, VDEF: Integer); begin Print(inherited P()); inherited P[] := VAL; end;
+end;
+var Obj := new S;
+Obj.Check(3,8);`, Output: "G7411S739"},
 		{Name: "property-call/bare-defaults", Source: propertyDefaults + `Print(Obj.P); Obj.P := 5;`, Output: "G7411S759"},
 		{Name: "property-call/implicit-defaults", Source: defaultMethods + " reintroduce" + implicit, Output: "G7411S759G7411S769"},
 		{Name: "property-call/plain-implicit-defaults", Source: defaultMethods + implicit, Output: "G7411S759G7411S769"},
@@ -397,6 +418,8 @@ try obj.Value()[Mark()] += Mark(); except on E: Exception do Print(E.Message); e
 	return []Case{
 		{Name: "property-call/compound-nil", Source: virtual + "var obj: C;" + call, Output: "Object not instantiated [line: 8, column: 9]"},
 		{Name: "property-call/compound-live", Source: virtual + "var obj := new C;" + call, Output: "IGIS"},
+		{Name: "property-call/compound-scope", Source: constantDefaults + `var Obj := new T;
+procedure Check(VAL,VDEF:Integer); begin Obj.P() += VAL; end; Check(3,8);`, Output: "G74S7149"},
 		{Name: "property-call/compound-reader-nil", Source: reader + "var obj: C;" + call, Output: "Object not instantiated [line: 8, column: 9]"},
 		{Name: "property-call/compound-reader", Source: reader + "var obj := new C;" + call, Output: "IGI14"},
 		{Name: "property-call/compound-writer-nil", Source: writer + "var obj: C;" + call, Output: "Object not instantiated [line: 8, column: 9]"},

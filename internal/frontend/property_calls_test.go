@@ -253,6 +253,8 @@ Obj.P[] += 5;`
 	const virtual = `Hint: Property "Value" reintroduced a method, you should remove empty brackets () [line: 8, column: 14]
 Syntax Error: Cannot use combined assignment on property [line: 8, column: 25]`
 	want := map[string]string{
+		"property-call/compound-scope": `Hint: Property "P" reintroduced a method, you should remove empty brackets () [line: 10, column: 47]
+Syntax Error: Cannot use combined assignment on property [line: 10, column: 50]`,
 		"property-call/compound-nil":        virtual,
 		"property-call/compound-live":       virtual,
 		"property-call/compound-reader":     virtual,
