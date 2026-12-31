@@ -96,7 +96,8 @@ type SemanticInfo struct {
 	implicitRecordWriters     map[*Identifier]*types.RecordPropertyInfo
 	resolvedIndexedProperties map[*IndexExpression]bool
 	callableReads             map[Expression]callableRead
-	callbackDefaults          map[Node][]CallbackDefault
+	parameterDefaults         map[Expression]Expression
+	callbacks                 map[Node]CallbackBinding
 	defaultNamespace          map[Expression]bool
 	jsonNamespace             map[Expression]bool
 	unitReceivers             map[Expression]string
@@ -283,7 +284,8 @@ func (si *SemanticInfo) Clear() {
 	si.propertyReads = make(map[Expression]*PropertyReadBinding)
 	si.resolvedIndexedProperties = make(map[*IndexExpression]bool)
 	si.callableReads = make(map[Expression]callableRead)
-	si.callbackDefaults = nil
+	si.parameterDefaults = nil
+	si.callbacks = nil
 	si.defaultNamespace = make(map[Expression]bool)
 	si.jsonNamespace = nil
 	si.implicitRecordWriters = nil
@@ -333,6 +335,28 @@ const (
 	storedMember
 )
 
+// SetParameterDefault associates a checked default with the constant
+// captured in the declaration's scope. The source AST stays unchanged.
+func (si *SemanticInfo) SetParameterDefault(source, value Expression) {
+	si.mu.Lock()
+	defer si.mu.Unlock()
+	if si.parameterDefaults == nil {
+		si.parameterDefaults = make(map[Expression]Expression)
+	}
+	si.parameterDefaults[source] = value
+}
+
+// ParameterDefault returns the declaration's constant, or the original
+// expression when no detached value is available.
+func (si *SemanticInfo) ParameterDefault(source Expression) Expression {
+	si.mu.RLock()
+	defer si.mu.RUnlock()
+	if value := si.parameterDefaults[source]; value != nil {
+		return value
+	}
+	return source
+}
+
 // CallbackDefault is an omitted argument typed by the declared callback,
 // independently of which implementation the variable currently holds.
 type CallbackDefault struct {
@@ -340,21 +364,29 @@ type CallbackDefault struct {
 	Type  types.Type
 }
 
-// SetCallbackDefaults records the trailing arguments omitted at this call.
-func (si *SemanticInfo) SetCallbackDefaults(site Node, defaults []CallbackDefault) {
-	si.mu.Lock()
-	defer si.mu.Unlock()
-	if si.callbackDefaults == nil {
-		si.callbackDefaults = make(map[Node][]CallbackDefault)
-	}
-	si.callbackDefaults[site] = defaults
+// CallbackBinding preserves the declared passing modes and omitted arguments
+// at one invocation. A lazy parameter and a parameterless function can have
+// identical lowered types but require different treatment of their arguments.
+type CallbackBinding struct {
+	Signature *types.FunctionPointerType
+	Defaults  []CallbackDefault
 }
 
-// CallbackDefaults returns the read-only list of omitted arguments in order.
-func (si *SemanticInfo) CallbackDefaults(site Node) []CallbackDefault {
+// SetCallbackBinding records the checked signature at a callback invocation.
+func (si *SemanticInfo) SetCallbackBinding(site Node, binding CallbackBinding) {
+	si.mu.Lock()
+	defer si.mu.Unlock()
+	if si.callbacks == nil {
+		si.callbacks = make(map[Node]CallbackBinding)
+	}
+	si.callbacks[site] = binding
+}
+
+// CallbackBinding returns the read-only call binding, or its zero value.
+func (si *SemanticInfo) CallbackBinding(site Node) CallbackBinding {
 	si.mu.RLock()
 	defer si.mu.RUnlock()
-	return si.callbackDefaults[site]
+	return si.callbacks[site]
 }
 
 // SetStoredMember marks a read, call or address of a callback held in a

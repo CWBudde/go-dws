@@ -10,12 +10,7 @@ import (
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
-type parameterDefaults map[ast.Expression]defaultConstant
-
-type defaultConstant struct {
-	data     any
-	snapshot ast.Expression
-}
+type parameterDefaults map[ast.Expression]any
 
 func parameterDefaultMismatchMessage(index int, name string) string {
 	return fmt.Sprintf("Parameter %d (%s) - default value at implementation does not match declaration or forward", index, name)
@@ -56,8 +51,8 @@ func (values parameterDefaults) constant(value any) (any, bool) {
 	case *ast.FloatLiteral:
 		return v.Value, true
 	case ast.Expression:
-		entry, known := values[v]
-		return entry.data, known
+		data, known := values[v]
+		return data, known
 	default:
 		return value, true
 	}
@@ -123,6 +118,9 @@ func sameArrayData(x, y any, t *types.ArrayType) bool {
 func defaultScalar(value any, typ types.Type) (any, bool) {
 	switch v := canonicalConstant(value).(type) {
 	case nil:
+		if enum, ok := typ.(*types.EnumType); ok {
+			return enum.DefaultOrdinal(), true
+		}
 		switch typ {
 		case types.INTEGER:
 			return int64(0), true

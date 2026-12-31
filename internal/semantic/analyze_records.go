@@ -337,6 +337,7 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 
 		// Create record property info
 		propInfo := &types.RecordPropertyInfo{
+			Visibility: int(prop.Visibility),
 			Name:       propName,
 			Type:       propType,
 			ReadField:  prop.ReadField,
@@ -550,6 +551,9 @@ func (a *Analyzer) analyzeRecordFieldAccessWithExpectedType(obj ast.Expression, 
 	if recordType.Properties != nil {
 		propInfo, propExists := recordType.Properties[lowerFieldName]
 		if propExists && (!isMeta || recordPropertyIsStatic(recordType, propInfo)) {
+			if !a.recordCallbackPropertyVisible(recordType, propInfo, field) {
+				return nil
+			}
 			a.warnDeprecatedRecordPropertyUsage(propInfo, field.Token.Pos)
 			if propInfo.Name != "" && propInfo.Name != fieldName && ident.Equal(propInfo.Name, fieldName) {
 				a.addIdentifierCaseHint(field, propInfo.Name)

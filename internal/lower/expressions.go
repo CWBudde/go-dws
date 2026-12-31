@@ -26,7 +26,7 @@ func (b *body) expr(expr ast.Expression) *ir.Value {
 	case *ast.CharLiteral:
 		return b.emit.Const(ir.String, string(e.Value))
 	case *ast.GroupedExpression:
-		return b.expr(e.Expression)
+		return b.readStoredValue(e, b.expr(e.Expression))
 	case *ast.Identifier:
 		return b.identifier(e)
 	case *ast.BinaryExpression:

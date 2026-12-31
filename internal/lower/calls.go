@@ -42,15 +42,20 @@ func (b *body) signature(d *ast.FunctionDecl) {
 
 func (b *body) parameters(fn *ir.Function, d *ast.FunctionDecl) {
 	for _, param := range d.Parameters {
-		typ := b.resolved(param.Type)
-		if param.IsLazy {
-			typ = b.callableType(nil, typ)
-		}
-		if param.ByRef || param.IsConst && b.definition(typ).Kind == ir.RecordType {
-			typ = b.address(typ)
-		}
+		typ := b.parameterType(b.resolved(param.Type), param.IsLazy, param.ByRef, param.IsConst)
 		fn.AddParam(param.Name.Value, typ)
 	}
+}
+
+// Named routines and stored callbacks must agree on how values are passed.
+func (p *program) parameterType(typ ir.Type, lazy, byRef, constant bool) ir.Type {
+	if lazy {
+		return p.callableType(nil, typ)
+	}
+	if byRef || constant && p.definition(typ).Kind == ir.RecordType {
+		return p.address(typ)
+	}
+	return typ
 }
 
 func (b *body) routine(d *ast.FunctionDecl) {
@@ -108,18 +113,21 @@ func (b *body) bindParameters(d *ast.FunctionDecl) {
 		offset = 1
 	}
 	for i, param := range params {
-		v := fn.Params[i+offset]
-		if def := b.definition(v.Type); def.Kind == ir.AddressType {
-			b.vars[ident.Normalize(param.Name.Value)] = storage{local: v, typ: def.Elem}
-		} else {
-			b.declare(param.Name.Value, v)
-			if param.IsLazy {
-				key := ident.Normalize(param.Name.Value)
-				s := b.vars[key]
-				s.lazy = true
-				b.vars[key] = s
-			}
-		}
+		b.bindParameter(param, fn.Params[i+offset])
+	}
+}
+
+func (b *body) bindParameter(param *ast.Parameter, v *ir.Value) {
+	key := ident.Normalize(param.Name.Value)
+	if def := b.definition(v.Type); def.Kind == ir.AddressType {
+		b.vars[key] = storage{local: v, typ: def.Elem}
+		return
+	}
+	b.declare(param.Name.Value, v)
+	if param.IsLazy {
+		s := b.vars[key]
+		s.lazy = true
+		b.vars[key] = s
 	}
 }
 
@@ -242,10 +250,6 @@ func (b *body) arguments(site ast.Expression, d *ast.FunctionDecl, params []*ir.
 			arg = args[i]
 		} else {
 			arg = b.defaultArgument(d, i)
-			if b.zeroArrayDefault(arg, params[i].Type) {
-				actual[i] = b.returned(b.zero(params[i].Type))
-				continue
-			}
 			if f := b.defaults[param]; f != nil {
 				actual[i] = b.invoke(site, f, nil)
 				continue
@@ -275,12 +279,6 @@ func (b *body) arguments(site ast.Expression, d *ast.FunctionDecl, params []*ir.
 		}
 	}
 	return actual
-}
-
-// An empty bracket default initializes the entire fixed array.
-func (b *body) zeroArrayDefault(arg ast.Expression, typ ir.Type) bool {
-	elems, _, brackets := ast.BracketElements(ungroup(arg))
-	return brackets && len(elems) == 0 && b.definition(typ).Kind == ir.ArrayType && b.definition(typ).Len >= 0
 }
 
 // Checking a writable index happens when the whole argument has been

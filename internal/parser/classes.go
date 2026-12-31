@@ -1012,6 +1012,7 @@ func (p *Parser) parseMemberAccess(left ast.Expression) ast.Expression {
 	}
 
 	// Otherwise, this is simple member access: obj.field
+	memberName.NextTokenPos = p.anchorFor(nextToken).Pos
 	memberAccess := &ast.MemberAccessExpression{
 		BaseNode: ast.BaseNode{
 			Token: dotToken,

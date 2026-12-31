@@ -597,20 +597,14 @@ func (a *Analyzer) analyzeMemberParameter(param *ast.Parameter, typ, owner types
 	return a.analyzeParameterDeclaration(param, typ)
 }
 
-// Member defaults can refer to constants of their own owner.
+// Member defaults can refer to constants visible at their declaration.
 // Keep those names local to the header, even on an interrupted initializer.
 func (a *Analyzer) enterMemberConstants(owner types.Type) func() {
 	outer := a.symbols
 	switch t := owner.(type) {
 	case *types.ClassType:
-		if len(t.Constants) != 0 {
-			a.symbols = NewEnclosedSymbolTable(outer)
-			for name, value := range t.Constants {
-				if typ := t.ConstantTypes[name]; typ != nil {
-					a.symbols.DefineConst(name, typ, value, token.Position{})
-				}
-			}
-		}
+		a.symbols = NewEnclosedSymbolTable(outer)
+		a.bindClassConstants(t)
 	case *types.RecordType:
 		if len(t.Constants) != 0 {
 			a.symbols = NewEnclosedSymbolTable(outer)
@@ -634,6 +628,22 @@ func (a *Analyzer) enterMemberConstants(owner types.Type) func() {
 		}
 	}
 	return func() { a.symbols = outer }
+}
+
+// Walk the static receiver's ancestors nearest first. A subclass of the
+// declaring type may introduce another constant before the method is called.
+func (a *Analyzer) bindClassConstants(class *types.ClassType) {
+	for owner := class; owner != nil; owner = owner.Parent {
+		for name, typ := range owner.ConstantTypes {
+			if typ == nil || a.symbols.IsDeclaredInCurrentScope(name) {
+				continue
+			}
+			if visibility, ok := owner.ConstantVisibility[name]; ok && !a.checkVisibility(owner, visibility, name, "constant") {
+				continue
+			}
+			a.symbols.DefineConst(name, typ, owner.Constants[name], token.Position{})
+		}
+	}
 }
 
 // Bound signatures omit Self. The argument checker applies the receiver

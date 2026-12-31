@@ -266,6 +266,8 @@ func (ie *InvalidExpression) String() string {
 type GroupedExpression struct {
 	Expression Expression
 	BaseNode
+	// NextTokenPos anchors a callback invoked after the complete group.
+	NextTokenPos token.Position
 }
 
 func (ge *GroupedExpression) expressionNode() {}

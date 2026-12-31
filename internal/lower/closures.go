@@ -30,46 +30,47 @@ func (p *program) functionType(node ast.Node, t *types.FunctionPointerType) ir.T
 	}
 	params := make([]ir.Type, len(t.Parameters))
 	for i, param := range t.Parameters {
-		typ := p.valueType(node, param)
-		if i < len(t.VarParams) && t.VarParams[i] {
-			typ = p.address(typ)
-		}
-		params[i] = typ
+		lazy := i < len(t.LazyParams) && t.LazyParams[i]
+		byRef := i < len(t.VarParams) && t.VarParams[i]
+		constant := i < len(t.ConstParams) && t.ConstParams[i]
+		params[i] = p.parameterType(p.valueType(node, param), lazy, byRef, constant)
 	}
 	return p.callableType(params, ret)
 }
 
 func (b *body) callback(site ast.Expression, callback *ir.Value, args []ast.Expression) *ir.Value {
 	d := b.definition(callback.Type)
-	defaults := b.info.CallbackDefaults(site)
-	if d.Kind != ir.FunctionType || len(args)+len(defaults) != len(d.Params) {
+	binding := b.info.CallbackBinding(site)
+	if d.Kind != ir.FunctionType || len(args)+len(binding.Defaults) != len(d.Params) {
 		return b.unsupported(site, "callback signature")
 	}
 	if len(d.Params) > 0 {
 		b.keepAlive(callback)
 	}
 	actual := make([]*ir.Value, len(d.Params))
+	sig := binding.Signature
 	for i, arg := range args {
-		if b.definition(d.Params[i]).Kind == ir.AddressType {
+		want := d.Params[i]
+		switch {
+		case sig != nil && i < len(sig.LazyParams) && sig.LazyParams[i]:
+			actual[i] = b.lazyArgument(arg, want)
+		case sig != nil && i < len(sig.ConstParams) && sig.ConstParams[i] && b.definition(want).Kind == ir.AddressType:
+			actual[i] = b.receiverValue(arg, b.definition(want).Elem)
+		case b.definition(want).Kind == ir.AddressType:
 			actual[i] = b.referenceArgument(arg)
-			if actual[i].Type != d.Params[i] {
+			if actual[i].Type != want {
 				return b.unsupported(arg, "callback reference argument")
 			}
-		} else {
-			actual[i] = b.assignedValue(arg, d.Params[i])
+		default:
+			actual[i] = b.assignedValue(arg, want)
 			if i+1 < len(actual) {
 				actual[i] = b.savedArgument(actual[i])
 			}
 		}
 	}
-	for i, missing := range defaults {
+	for i, missing := range binding.Defaults {
 		index := len(args) + i
-		want := d.Params[index]
-		if b.zeroArrayDefault(missing.Value, want) {
-			actual[index] = b.returned(b.zero(want))
-		} else {
-			actual[index] = b.assignedValue(missing.Value, want)
-		}
+		actual[index] = b.assignedValue(missing.Value, d.Params[index])
 	}
 	return b.invokeCallback(site, callback, actual...)
 }
@@ -257,7 +258,11 @@ func (b *body) prepareBoxes(node ast.Node) {
 	ast.Inspect(node, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.CallExpression:
-			b.lazyCaptures(x)
+			if !b.lazyCallbackCaptures(x, x.Arguments) {
+				b.lazyCaptures(x)
+			}
+		case *ast.MethodCallExpression:
+			b.lazyCallbackCaptures(x, x.Arguments)
 		case *ast.FunctionDecl:
 			if !b.globalScope && x.Name != nil && x.Body != nil {
 				key := ident.Normalize(x.Name.Value)
@@ -344,11 +349,7 @@ func (b *body) lambda(e *ast.LambdaExpression, t ir.Type) *ir.Value {
 		if i >= len(e.Parameters) {
 			continue
 		}
-		if def := b.definition(typ); def.Kind == ir.AddressType {
-			f.vars[ident.Normalize(name)] = storage{local: v, typ: def.Elem}
-		} else {
-			f.declare(name, v)
-		}
+		f.bindParameter(e.Parameters[i], v)
 	}
 	if fn.Return != ir.Void {
 		f.result = f.declare("Result", f.zero(fn.Return))

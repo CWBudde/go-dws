@@ -1,6 +1,8 @@
 package lower
 
 import (
+	"maps"
+
 	"github.com/cwbudde/go-dws/internal/ir"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
@@ -41,12 +43,22 @@ func (b *body) lazyCaptures(call *ast.CallExpression) {
 			if !p.IsLazy || i >= len(call.Arguments) {
 				continue
 			}
-			ast.Inspect(call.Arguments[i], func(n ast.Node) bool {
-				if ref, ok := n.(*ast.Identifier); ok {
-					b.boxed[ident.Normalize(ref.Value)] = true
-				}
-				return true
-			})
+			maps.Copy(b.boxed, referencedNames(call.Arguments[i]))
 		}
 	}
+}
+
+// A callback's current target is unknown. Its declared signature determines
+// which expressions need live storage, even for grouped and dotted calls.
+func (b *body) lazyCallbackCaptures(site ast.Node, args []ast.Expression) bool {
+	sig := b.info.CallbackBinding(site).Signature
+	if sig == nil {
+		return false
+	}
+	for i, lazy := range sig.LazyParams {
+		if lazy && i < len(args) {
+			maps.Copy(b.boxed, referencedNames(args[i]))
+		}
+	}
+	return true
 }

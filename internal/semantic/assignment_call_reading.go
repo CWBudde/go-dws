@@ -142,7 +142,7 @@ func (a *Analyzer) recordAssignmentCall(value ast.Expression, actual, result typ
 		a.addMoreArgumentsExpected(value.Pos())
 	} else if types.IsPointerType(actual) {
 		if pointer, _ := implicitSignature(actual); pointer != nil {
-			a.bindCallbackDefaults(value, pointer, 0)
+			a.bindCallback(value, pointer, 0)
 		}
 	}
 	a.semanticInfo.SetImplicitCall(value)

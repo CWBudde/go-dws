@@ -207,6 +207,7 @@ func (p *Parser) parseRecordBody(recordDecl *ast.RecordDecl, currentVisibility a
 				// Class property: class property Name: Type read X write Y;
 				prop := p.parseRecordPropertyDeclaration()
 				if prop != nil {
+					prop.Visibility = currentVisibility
 					prop.IsClassProperty = true
 					recordDecl.Properties = append(recordDecl.Properties, *prop)
 					p.addRecordAutoPropertyBackingField(recordDecl, prop, currentVisibility)
@@ -242,6 +243,7 @@ func (p *Parser) parseRecordBody(recordDecl *ast.RecordDecl, currentVisibility a
 		if cursor.Current().Type == lexer.PROPERTY {
 			prop := p.parseRecordPropertyDeclaration()
 			if prop != nil {
+				prop.Visibility = currentVisibility
 				recordDecl.Properties = append(recordDecl.Properties, *prop)
 				p.addRecordAutoPropertyBackingField(recordDecl, prop, currentVisibility)
 			}

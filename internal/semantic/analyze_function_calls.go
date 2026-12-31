@@ -171,7 +171,11 @@ func (a *Analyzer) analyzeArgumentForParameter(arg ast.Expression, paramType typ
 	if strict {
 		return a.analyzeExpression(arg)
 	}
-	return a.analyzeExpressionWithExpectedType(arg, paramType)
+	actual := a.analyzeExpressionWithExpectedType(arg, paramType)
+	if paramType != nil && !types.IsPointerType(paramType) {
+		return a.readBareStoredCallback(arg, actual)
+	}
+	return actual
 }
 
 // analyzeTruncatedCall handles any call form the parser marked as truncated: a
@@ -381,44 +385,11 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 			methodNameLower := ident.Normalize(funcIdent.Value)
 			overloads := a.getMethodOverloadsInHierarchy(methodNameLower, a.currentClass)
 			if len(overloads) > 0 {
-				var selectedMethod *types.MethodInfo
 				allCandidates := len(overloads)
-				if len(overloads) == 1 && !overloads[0].HasOverloadDirective {
-					selectedMethod = overloads[0]
-				} else {
-					argTypes := make([]types.Type, len(expr.Arguments))
-					failed := false
-					for i, arg := range expr.Arguments {
-						argType := a.analyzeOverloadArgument(arg)
-						if argType == nil {
-							failed = true
-						}
-						argTypes[i] = argType
-					}
-
-					if failed {
-						return nil
-					}
-
+				if allCandidates > 1 || overloads[0].HasOverloadDirective {
 					overloads = a.visibleMethodOverloads(a.currentClass, methodNameLower, overloads)
-					candidates := make([]*Symbol, len(overloads))
-					for i, overload := range overloads {
-						candidates[i] = &Symbol{Type: overload.Signature}
-					}
-					selected, err := resolveCallOverload(candidates, expr.Arguments, argTypes)
-					if err != nil {
-						diagnostic := NewNoOverloadMatchError(funcIdent.Token.Pos, funcIdent.Value)
-						diagnostic.AfterChildren = true
-						a.addStructuredError(diagnostic)
-						return nil
-					}
-					for i, candidate := range candidates {
-						if candidate == selected {
-							selectedMethod = overloads[i]
-							break
-						}
-					}
 				}
+				selectedMethod := a.selectMemberCallOverload(overloads, expr.Arguments, funcIdent.Value, funcIdent.Pos())
 				if selectedMethod == nil {
 					return nil
 				}
@@ -769,8 +740,7 @@ func (a *Analyzer) checkFunctionArguments(expr *ast.CallExpression, funcIdent *a
 	mark := len(a.errors)
 	count := len(expr.Arguments)
 	for i := range min(count, fixed) {
-		strict := !hasOverloads && i < len(funcType.StrictParams) && funcType.StrictParams[i]
-		a.checkFixedArgument(expr, funcType, i, strict)
+		a.checkFixedArgument(expr, funcType, i, hasOverloads)
 	}
 	if variadic {
 		for i := fixed; i < count; i++ {
@@ -794,19 +764,28 @@ func (a *Analyzer) checkFunctionArguments(expr *ast.CallExpression, funcIdent *a
 	return nil
 }
 
-func (a *Analyzer) checkFixedArgument(expr *ast.CallExpression, fn *types.FunctionType, i int, strict bool) {
+func (a *Analyzer) checkFixedArgument(expr *ast.CallExpression, fn *types.FunctionType, i int, overloaded bool) {
 	arg, expected := expr.Arguments[i], fn.Parameters[i]
-	isVar := i < len(fn.VarParams) && fn.VarParams[i]
+	strict := !overloaded && parameterFlag(fn.StrictParams, i)
+	isVar := parameterFlag(fn.VarParams, i)
 	if isVar {
 		a.markVarArgumentWritten(arg)
 	}
-	if i < len(fn.LazyParams) && fn.LazyParams[i] {
+	if parameterFlag(fn.LazyParams, i) {
 		a.checkLazyArgument(arg, fn, i, strict)
 		return
 	}
 
 	mark := len(a.errors)
-	actual := a.analyzeArgumentForParameter(arg, expected, strict)
+	var actual types.Type
+	if overloaded {
+		// Selection already ranked this operand. A Variant overload can
+		// receive a method pointer when a competing var slot cannot.
+		// Rechecking its type must not turn it into a zero-argument call.
+		actual = a.analyzeExpressionWithExpectedType(arg, expected)
+	} else {
+		actual = a.analyzeArgumentForParameter(arg, expected, strict)
+	}
 	if actual == nil || a.errorsSince(mark) {
 		return
 	}

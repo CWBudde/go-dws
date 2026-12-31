@@ -105,8 +105,13 @@ func (b *body) projection(expr ast.Expression) *ir.Value {
 	}
 	d := b.definition(t)
 	if d.Kind == ir.RecordType || (d.Kind == ir.ArrayType && d.Len >= 0) {
+		// A parameterless call produces a value, even when its spelling
+		// before the dot is just the name of the routine.
+		if b.info.IsImplicitCall(expr) {
+			return b.expr(expr)
+		}
 		if m, ok := expr.(*ast.MemberAccessExpression); ok {
-			if _, array := b.info.GetResolvedType(m.Object).(*types.ArrayType); array || b.info.IsImplicitCall(expr) {
+			if _, array := b.info.GetResolvedType(m.Object).(*types.ArrayType); array {
 				return b.expr(expr)
 			}
 		}

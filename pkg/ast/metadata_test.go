@@ -47,24 +47,42 @@ func TestSemanticInfo_ResolvedIndexedProperty(t *testing.T) {
 	}
 }
 
+func TestSemanticInfo_ParameterDefault(t *testing.T) {
+	info := NewSemanticInfo()
+	source, other := &Identifier{Value: "C"}, &Identifier{Value: "C"}
+	value := &IntegerLiteral{Value: 7}
+	info.SetParameterDefault(source, value)
+	if info.ParameterDefault(source) != value || info.ParameterDefault(other) != other {
+		t.Fatal("parameter default does not belong to its declaration")
+	}
+	info.Clear()
+	if info.ParameterDefault(source) != source {
+		t.Fatal("Clear retained a parameter default")
+	}
+}
+
 func TestSemanticInfo_StoredCallback(t *testing.T) {
 	info := NewSemanticInfo()
 	read, other := &Identifier{Value: "cb"}, &Identifier{Value: "cb"}
 	value := &IntegerLiteral{Value: 7}
 	info.SetStoredMember(read)
 	info.SetImplicitCall(read)
-	info.SetCallbackDefaults(read, []CallbackDefault{{Value: value, Type: types.INTEGER}})
+	sig := types.NewProcedurePointerType([]types.Type{types.INTEGER})
+	info.SetCallbackBinding(read, CallbackBinding{Signature: sig, Defaults: []CallbackDefault{{Value: value, Type: types.INTEGER}}})
+	if info.CallbackBinding(read).Signature != sig {
+		t.Fatal("lost the callback signature")
+	}
 	if !info.IsStoredMember(read) || !info.IsImplicitCall(read) || info.IsMethodReference(read) {
 		t.Fatal("implicit invocation lost the selected storage")
 	}
-	if got := info.CallbackDefaults(read); len(got) != 1 || got[0].Value != value || got[0].Type != types.INTEGER {
+	if got := info.CallbackBinding(read).Defaults; len(got) != 1 || got[0].Value != value || got[0].Type != types.INTEGER {
 		t.Fatalf("callback defaults = %+v", got)
 	}
-	if info.IsStoredMember(other) || info.CallbackDefaults(other) != nil {
+	if info.IsStoredMember(other) || info.CallbackBinding(other).Signature != nil {
 		t.Fatal("binding leaked to another occurrence")
 	}
 	info.Clear()
-	if info.IsStoredMember(read) || info.IsImplicitCall(read) || info.CallbackDefaults(read) != nil {
+	if info.IsStoredMember(read) || info.IsImplicitCall(read) || info.CallbackBinding(read).Signature != nil {
 		t.Fatal("Clear retained a callback binding")
 	}
 }

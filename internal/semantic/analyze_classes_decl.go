@@ -924,6 +924,7 @@ func (a *Analyzer) foldClassConstants(decl *ast.ClassDecl, owner *types.ClassTyp
 	outer := a.symbols
 	a.symbols = NewEnclosedSymbolTable(outer)
 	defer func() { a.symbols = outer }()
+	a.bindClassConstants(owner.Parent)
 	for _, c := range decl.Constants {
 		name := c.Name.Value
 		if typ := owner.ConstantTypes[name]; typ != nil {

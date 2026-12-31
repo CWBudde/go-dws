@@ -28,9 +28,11 @@ func (e *Evaluator) VisitSelfExpression(node *ast.SelfExpression, ctx *Execution
 
 // VisitGroupedExpression evaluates a grouped expression (parenthesized).
 func (e *Evaluator) VisitGroupedExpression(node *ast.GroupedExpression, ctx *ExecutionContext) Value {
-	// Grouped expressions just evaluate their inner expression
-	// Parentheses are only for precedence, they don't change the value
-	return e.Eval(node.Expression, ctx)
+	value := e.Eval(node.Expression, ctx)
+	if e.engineState != nil && e.SemanticInfo() != nil && e.SemanticInfo().IsImplicitCall(node) {
+		return e.finishImplicitCallableRead(value, node, ctx, true)
+	}
+	return value
 }
 
 // VisitOldExpression evaluates an 'old' expression (used in postconditions).

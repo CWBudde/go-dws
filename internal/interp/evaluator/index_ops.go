@@ -136,6 +136,9 @@ func (e *Evaluator) getZeroValueForType(t types.Type, ctx *ExecutionContext) run
 	if bounds, ok := t.(*types.SubrangeType); ok {
 		return runtime.NewSubrangeValueZero(bounds)
 	}
+	if enum, ok := t.(*types.EnumType); ok {
+		return runtime.NewEnumValue(enum.Name, enum, enum.DefaultOrdinal())
+	}
 
 	switch t.TypeKind() {
 	case "INTEGER":

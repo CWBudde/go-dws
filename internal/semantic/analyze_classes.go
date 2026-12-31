@@ -713,6 +713,9 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 
 	// Look up property (including inherited properties)
 	if propInfo := visibleClassProperty(classType, memberName); propInfo != nil {
+		if !a.classCallbackPropertyVisible(classType, propInfo, expr.Member) {
+			return nil
+		}
 		a.addIdentifierCaseHint(expr.Member, propInfo.Name)
 		a.warnDeprecatedPropertyUsage(propInfo, expr.Member.Token.Pos)
 		if a.rejectUnusedProperty(expr, propInfo, expr.Member.Token.Pos) {

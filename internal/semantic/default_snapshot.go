@@ -22,26 +22,21 @@ func (a *Analyzer) captureDefault(expr ast.Expression) {
 	if a.defaultConstants == nil {
 		a.defaultConstants = make(parameterDefaults)
 	}
-	entry := defaultConstant{data: data, snapshot: literal}
-	a.defaultConstants[expr] = entry
-	a.defaultConstants[literal] = entry
-}
-
-func (values parameterDefaults) snapshot(expr ast.Expression) ast.Expression {
-	if entry, ok := values[expr]; ok {
-		return entry.snapshot
+	a.defaultConstants[expr] = data
+	if literal != expr {
+		a.defaultConstants[literal] = data
+		a.semanticInfo.SetParameterDefault(expr, literal)
 	}
-	return expr
 }
 
 // Keep the declaration signature and its source locations intact. Only
 // the bound implementation receives a view with detached defaults.
-func (values parameterDefaults) bindForward(signature *types.FunctionType) *types.FunctionType {
+func (a *Analyzer) bindForwardDefaults(signature *types.FunctionType) *types.FunctionType {
 	bound := *signature
 	bound.DefaultValues = slices.Clone(signature.DefaultValues)
 	for i, value := range signature.DefaultValues {
 		if expr, ok := value.(ast.Expression); ok {
-			bound.DefaultValues[i] = values.snapshot(expr)
+			bound.DefaultValues[i] = a.semanticInfo.ParameterDefault(expr)
 		}
 	}
 	return &bound

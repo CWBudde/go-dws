@@ -90,6 +90,9 @@ func (e *Evaluator) evalArrayLiteralDirect(node *ast.ArrayLiteralExpression, ctx
 
 	// Get or infer array type
 	arrayType := e.getArrayTypeFromAnnotation(node, ctx)
+	if arrayType != nil {
+		return e.evalArrayLiteralWithType(node, arrayType, ctx)
+	}
 	evaluatedElements, elementTypes, err := e.evaluateArrayElements(node, arrayType, ctx)
 	if err != nil {
 		return err
@@ -263,7 +266,7 @@ func (e *Evaluator) evaluateSingleArrayElement(elem ast.Expression, arrayType *t
 	// Try nested array evaluation with expected element type
 	if arrayType != nil {
 		if elemLit, ok := elem.(*ast.ArrayLiteralExpression); ok {
-			if expectedElemArr, ok := arrayType.ElementType.(*types.ArrayType); ok {
+			if expectedElemArr, ok := types.GetUnderlyingType(arrayType.ElementType).(*types.ArrayType); ok {
 				return e.evalArrayLiteralWithExpectedType(elemLit, expectedElemArr, ctx)
 			}
 		}
@@ -352,6 +355,11 @@ func (e *Evaluator) evalArrayFromBrackets(node *ast.SetLiteral, typ *types.Array
 
 // evalArrayLiteralWithType evaluates array literal with known type (when semanticInfo unavailable).
 func (e *Evaluator) evalArrayLiteralWithType(node *ast.ArrayLiteralExpression, arrayType *types.ArrayType, ctx *ExecutionContext) Value {
+	// [] initializes the entire fixed storage, including inside another
+	// array or a record. A nonempty literal must still have the exact size.
+	if len(node.Elements) == 0 && arrayType.IsStatic() {
+		return e.createArrayZeroValue(arrayType, ctx)
+	}
 	elements, elementTypes, failure := e.evaluateArrayElements(node, arrayType, ctx)
 	if failure != nil {
 		return failure

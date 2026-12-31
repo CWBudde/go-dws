@@ -182,11 +182,17 @@ example, if the second parameter has a default, `Test(1)` uses it. Writing
 `Test(1, )` stops compilation with `Expression expected` at the closing parenthesis.
 The same rule applies to builtins such as `Inc` and to overloaded routines.
 
-A helper or interface method looks up constants in its default arguments
-where the method was declared. An inherited method keeps that scope.
-For example, if the interface declares `ReadIt(x: Integer = 7)`, calling
-`item.ReadIt()` through that interface supplies 7 even when the implementing
-class has a different default. Explicit arguments use the caller's scope.
+Default arguments use constants visible where the signature was declared.
+If a method declares `x: Integer = N` and inherits `N = 7`, a subclass
+declaring `N = 5` still gets 7 from that method. Saving the method as
+`var cb := @item.ReadIt` keeps its default. Likewise, a call through an
+interface uses the interface's default even when the implementing class
+declares a different one. Explicit arguments use the caller's scope.
+
+Each call gets fresh storage for a record default. In a field of type
+`array[0..1] of Integer`, `[]` initializes both elements to zero.
+An omitted enumeration field starts at its first declared member, even
+when that member has a nonzero ordinal.
 
 A `var` parameter needs writable storage. Passing a constant or a read-only
 parameter to a method, constructor, helper or procedure pointer is an error.

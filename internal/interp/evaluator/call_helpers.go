@@ -43,7 +43,7 @@ func (e *Evaluator) executeFunctionPointerDirect(funcPtr Value, args []Value, no
 		defer mgr.DecrementRef(ctx.RetainTemporary(funcPtr))
 	}
 	if info := e.SemanticInfo(); info != nil {
-		for _, missing := range info.CallbackDefaults(node) {
+		for _, missing := range info.CallbackBinding(node).Defaults {
 			value := e.evalParameterDefault(missing.Value, missing.Type, ctx)
 			if isError(value) || ctx.Exception() != nil {
 				return value

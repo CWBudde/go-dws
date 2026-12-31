@@ -87,6 +87,68 @@ T.cb:=@Twice; R.cb:=@Triple; Print(T.cb(3)); Print(T.Check()); Print(R.cb(3)); P
 			Output: "6699",
 		},
 		{
+			Name: "callable-member/bare",
+			Source: `type F=function(x:Integer=7):Integer;
+type R=record cb:F;end;
+function Emit(x:Integer=3):Integer; begin Print('H'); Result:=x; end;
+procedure UseValue(x:Integer); begin Print(x); end;
+procedure UsePointer(f1:F); begin Print(f1(4)); end;
+var item:R; item.cb:=@Emit;
+item.cb; (item.cb); Print(item.cb); Print((item.cb));
+UseValue(item.cb); UsePointer(item.cb); UsePointer(@item.cb);`,
+			Output: "HHH7H7H7H4H4",
+		},
+		{
+			Name: "callable-member/bare-procedure",
+			Source: `type F=procedure(x:Integer=7);
+type R=record cb:F;end;
+procedure Emit(x:Integer=3); begin Print(x); end;
+var item:R; item.cb:=@Emit; item.cb; (item.cb); item.cb();`,
+			Output: "777",
+		},
+		{
+			Name: "callable-member/lazy",
+			Source: `type F=function(lazy x:Integer):Integer;
+type R=record cb:F;end;
+function Twice(lazy x:Integer):Integer; begin Result:=x+x; end;
+function Arg:Integer; begin Print('A'); Result:=3; end;
+var item:R; item.cb:=@Twice;
+Print(item.cb(Arg())); Print((item.cb)(Arg()));
+var cb:F:=@Twice; Print(cb(Arg()));
+item.cb:=function(lazy x:Integer):Integer begin Result:=x+x; end;
+Print(item.cb(Arg()));`,
+			Output: "AA6AA6AA6AA6",
+		},
+		{
+			Name: "callable-member/lazy-storage",
+			Source: `type F=function(lazy x:Integer; var y:Integer):Integer;
+type R=record cb:F;end;
+function Twice(lazy x:Integer; var y:Integer):Integer;
+begin Result:=x; Inc(y); Result:=Result+x; end;
+procedure Probe;
+var item:R; var v:=3;
+begin item.cb:=@Twice; Print(item.cb(v,v)); Print(v); end;
+Probe;`,
+			Output: "74",
+		},
+		{
+			Name: "callable-member/const-record",
+			Source: `type R=record n:Integer;end;
+type F=function(const x:R):Integer;
+type T=class cb:F;end;
+function Twice(const x:R):Integer; begin Result:=x.n*2; end;
+var obj:=new T; obj.cb:=@Twice;
+var data:R; data.n:=4; Print(obj.cb((n:3))); Print(obj.cb(data));`,
+			Output: "68",
+		},
+		{
+			Name: "callable-member/record-result",
+			Source: funcs + `type R=record cb:F;end;
+function Receiver:R; begin Print('R'); Result.cb:=@Twice; end;
+Print(Receiver.cb(3)); Print(Receiver().cb(4));`,
+			Output: "R6R8",
+		},
+		{
 			Name: "callable-member/read-before-args",
 			Source: funcs + `type T=class
  data:F;

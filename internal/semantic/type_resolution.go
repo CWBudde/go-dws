@@ -155,6 +155,7 @@ func (a *Analyzer) resolveRecordTypeNode(recordNode *ast.RecordTypeNode) (types.
 		}
 		propKey := ident.Normalize(prop.Name.Value)
 		propInfo := &types.RecordPropertyInfo{
+			Visibility: int(prop.Visibility),
 			Name:       prop.Name.Value,
 			Type:       propType,
 			ReadField:  prop.ReadField,

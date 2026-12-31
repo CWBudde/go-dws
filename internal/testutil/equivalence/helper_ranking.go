@@ -50,6 +50,18 @@ Print(o.Choose(1)); Print(o.Choose(1.5)); Print(o.Choose(v));`,
 			Output: "IFFiff",
 		},
 		{
+			Name: "helper-rank/implicit-owner",
+			Source: `type A=class
+ function Choose(x:Integer; y:Float):String; overload; begin Result:='a'; end;
+end;
+type B=class(A)
+ function Choose(x:Float; y:Integer):String; overload; begin Result:='b'; end;
+ function Probe:String; begin Result:=Choose(1,1)+Self.Choose(1,1)+Choose(1,1.5); end;
+end;
+var o:=B.Create; Print(o.Probe());`,
+			Output: "bba",
+		},
+		{
 			Name: "helper-rank/inherited",
 			Source: `type A=class
  function Choose(x:Integer; y:Float):String; overload; begin Result:='a'; end;

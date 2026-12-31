@@ -38,6 +38,7 @@ func (p *Parser) parseAnonymousRecordExpression() ast.Expression {
 	// Move past 'record' to the first field name (or straight to 'end')
 	p.cursor = p.cursor.Advance()
 
+	visibility := ast.VisibilityPublic
 	for !p.stopped() {
 		current := p.cursor.Current()
 		if current.Type == lexer.END {
@@ -48,6 +49,10 @@ func (p *Parser) parseAnonymousRecordExpression() ast.Expression {
 			return nil
 		}
 		if p.filterScript && (current.Type == lexer.PRIVATE || current.Type == lexer.PUBLIC || current.Type == lexer.PUBLISHED) {
+			visibility = ast.VisibilityPublic
+			if current.Type == lexer.PRIVATE {
+				visibility = ast.VisibilityPrivate
+			}
 			recordExpr.VisibilitySections = append(recordExpr.VisibilitySections, ast.RecordVisibilitySection{
 				Specifier: ident.Normalize(current.Literal), Pos: current.Pos,
 			})
@@ -60,6 +65,7 @@ func (p *Parser) parseAnonymousRecordExpression() ast.Expression {
 			if property == nil {
 				return nil
 			}
+			property.Visibility = visibility
 			recordExpr.Properties = append(recordExpr.Properties, *property)
 			p.cursor = p.cursor.Advance()
 			continue

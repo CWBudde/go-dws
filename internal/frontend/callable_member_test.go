@@ -97,8 +97,25 @@ func TestCompile_CallableMemberAccess(t *testing.T) {
 				`Syntax Error: Member symbol "cb" is not visible from this scope [line: 4, column: 9]`)
 			assertCallableDiagnostics(t, prefix+"data:F; property cb:F write data; end;\nvar r:T;\nPrint(r.cb(3));",
 				`Syntax Error: Cannot read a write only property [line: 4, column: 9]`)
+			const private = "private data:F; property cb:F read data; public function Run:Integer; begin Result:=cb(3); end; end;\nvar r:T;\n"
+			assertCallableDiagnostics(t, prefix+private+`Print(r.cb(3));
+Print((r.cb)(3));
+var copy:F:=@r.cb;`,
+				`Syntax Error: Member symbol "cb" is not visible from this scope [line: 4, column: 9]`,
+				`Syntax Error: Member symbol "cb" is not visible from this scope [line: 5, column: 10]`,
+				`Syntax Error: Member symbol "cb" is not visible from this scope [line: 6, column: 16]`)
+			assertCallableDiagnostics(t, prefix+"private data:F; public property cb:F read data; end;\nvar r:T;\nPrint(r.cb(3));")
 		})
 	}
+}
+
+func TestCompile_CallableMemberInheritedProperty(t *testing.T) {
+	assertCallableDiagnostics(t, `type F=function(x:Integer):Integer;
+type A=class private data:F; protected property cb:F read data; end;
+type B=class(A) function Run:Integer; begin Result:=cb(3)+Self.cb(4); end; end;
+var r:B;
+Print(r.cb(3));`,
+		`Syntax Error: Member symbol "cb" is not visible from this scope [line: 5, column: 9]`)
 }
 
 func TestCompile_CallableMemberDefaults(t *testing.T) {
@@ -114,4 +131,28 @@ Print(r.a()); Print(r.c()); Print(r.b(1,2));`,
 		`Syntax Error: More arguments expected [line: 9, column: 10]`,
 		`Syntax Error: More arguments expected [line: 9, column: 24]`,
 		`Syntax Error: Too many arguments [line: 9, column: 38]`)
+}
+
+func TestCompile_CallableMemberBare(t *testing.T) {
+	const prefix = `type F=function(i:Integer):Integer;
+type T=record cb:F;end;
+var r:T;
+`
+	assertCallableDiagnostics(t, prefix+`r.cb;
+(r.cb);
+Print(r.cb);
+Print((r.cb));
+Print(r.cb
+  );
+Print((r.cb)
+  );`,
+		`Syntax Error: More arguments expected [line: 4, column: 5]`,
+		`Syntax Error: More arguments expected [line: 5, column: 7]`,
+		`Syntax Error: More arguments expected [line: 6, column: 11]`,
+		`Syntax Error: More arguments expected [line: 7, column: 13]`,
+		`Syntax Error: More arguments expected [line: 9, column: 3]`,
+		`Syntax Error: More arguments expected [line: 11, column: 3]`)
+	assertCallableDiagnostics(t, prefix+`var f1:F:=(r.cb);
+var f2:F:=@r.cb;
+Print(Assigned(r.cb)); Print(Assigned((r.cb)));`)
 }

@@ -598,26 +598,23 @@ func (a *Analyzer) analyzeFunctionPointerCallArgs(site ast.Expression, args []as
 		// A gap between disjoint builtin arities lies below a valid count.
 		a.addCallCountAfterChildren(pos, msgMoreArgumentsExpected)
 	default:
-		a.bindCallbackDefaults(site, funcPtr, len(args))
+		a.bindCallback(site, funcPtr, len(args))
 	}
 	return result
 }
 
 // The pointer type owns the default values. A later assignment can change
 // the implementation, so neither execution engine should ask it for them.
-func (a *Analyzer) bindCallbackDefaults(site ast.Expression, pointer *types.FunctionPointerType, supplied int) {
-	if supplied >= len(pointer.Parameters) || len(pointer.DefaultValues) != len(pointer.Parameters) {
-		return
-	}
-	defaults := make([]ast.CallbackDefault, 0, len(pointer.Parameters)-supplied)
-	for i := supplied; i < len(pointer.Parameters); i++ {
+func (a *Analyzer) bindCallback(site ast.Expression, pointer *types.FunctionPointerType, supplied int) {
+	binding := ast.CallbackBinding{Signature: pointer}
+	for i := supplied; i < len(pointer.Parameters) && i < len(pointer.DefaultValues); i++ {
 		value, ok := pointer.DefaultValues[i].(ast.Expression)
 		if !ok || value == nil {
-			return // Builtins handle their own optional arguments.
+			break // Builtins handle their own optional arguments.
 		}
-		defaults = append(defaults, ast.CallbackDefault{Type: pointer.Parameters[i], Value: a.defaultConstants.snapshot(value)})
+		binding.Defaults = append(binding.Defaults, ast.CallbackDefault{Type: pointer.Parameters[i], Value: a.semanticInfo.ParameterDefault(value)})
 	}
-	a.semanticInfo.SetCallbackDefaults(site, defaults)
+	a.semanticInfo.SetCallbackBinding(site, binding)
 }
 
 // functionPointerCallResult is the type a call through the pointer yields.
@@ -789,7 +786,7 @@ func (a *Analyzer) setPointerParameterMetadata(pointer *types.FunctionPointerTyp
 			if pointer.DefaultValues == nil {
 				pointer.DefaultValues = make([]any, len(params))
 			}
-			pointer.DefaultValues[i] = a.defaultConstants.snapshot(value)
+			pointer.DefaultValues[i] = a.semanticInfo.ParameterDefault(value)
 		}
 	}
 }

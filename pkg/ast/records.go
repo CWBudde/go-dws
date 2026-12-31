@@ -123,6 +123,7 @@ func (rd *RecordDecl) String() string {
 type RecordPropertyDecl struct {
 	Type       TypeExpression
 	Name       *Identifier
+	Visibility Visibility
 	ReadField  string
 	WriteField string
 	// ReadExpr holds an expression-based read specifier: read (2*Field).

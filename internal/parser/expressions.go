@@ -521,8 +521,9 @@ func (p *Parser) parseGroupedExpression() ast.Expression {
 	// Preserve the successful single-expression bracket as a term barrier.
 	// Arrays and malformed/missing-close recovery returned above keep their shapes.
 	return &ast.GroupedExpression{
-		BaseNode:   ast.BaseNode{Token: lparenToken, EndPos: p.cursor.Current().End()},
-		Expression: exp,
+		BaseNode:     ast.BaseNode{Token: lparenToken, EndPos: p.cursor.Current().End()},
+		Expression:   exp,
+		NextTokenPos: p.anchorFor(p.cursor.Peek(1)).Pos,
 	}
 
 }

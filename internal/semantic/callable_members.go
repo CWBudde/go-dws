@@ -23,6 +23,38 @@ func (a *Analyzer) storedMemberCall(site ast.Expression, member *ast.Identifier,
 	return a.analyzeFunctionPointerCallArgs(site, args, pointer)
 }
 
+// ReadInstr and ReadArguments call a stored function in statement or
+// non-delegate argument position. Preserve addresses, routine results and
+// typed references. Parentheses move the call site beyond the entire group.
+func (a *Analyzer) readBareStoredCallback(site ast.Expression, actual types.Type) types.Type {
+	if !types.IsPointerType(actual) || a.parseHadErrors || a.semanticInfo.IsImplicitCall(site) {
+		return actual
+	}
+	operand := ungroupOperand(site)
+	if a.semanticInfo.IsImplicitCall(operand) {
+		return actual
+	}
+	switch ref := operand.(type) {
+	case *ast.Identifier:
+		if !a.semanticInfo.IsStoredMember(ref) {
+			sym, found := a.symbols.Resolve(ref.Value)
+			if !found || !types.IsPointerType(sym.Type) {
+				return actual
+			}
+		}
+	case *ast.MemberAccessExpression:
+		if !a.isAssignmentCallableReference(ref) {
+			return actual
+		}
+	default:
+		return actual
+	}
+	result := a.analyzeFunctionPointerCallArgs(site, nil, actual)
+	a.semanticInfo.SetImplicitCall(site)
+	a.semanticInfo.SetResolvedType(site, result)
+	return result
+}
+
 // A method's synthesized symbols take precedence over outer globals. Its
 // parameters and local variables can still shadow the implicit receiver.
 func (a *Analyzer) implicitStoredMember(member *ast.Identifier, sym *Symbol) (types.Type, bool) {
@@ -73,6 +105,9 @@ func (a *Analyzer) storedMemberType(receiver types.Type, member *ast.Identifier)
 func (a *Analyzer) storedClassMemberType(class *types.ClassType, member *ast.Identifier, meta bool) (types.Type, bool) {
 	name := member.Value
 	if prop := visibleClassProperty(class, name); prop != nil && !prop.IsIndexed && types.IsPointerType(prop.Type) {
+		if !a.classCallbackPropertyVisible(class, prop, member) {
+			return nil, true
+		}
 		a.addIdentifierCaseHint(member, prop.Name)
 		a.warnDeprecatedPropertyUsage(prop, member.Pos())
 		if meta && !prop.IsClassProperty {
@@ -122,6 +157,9 @@ func (a *Analyzer) storedRecordMemberType(record *types.RecordType, member *ast.
 	}
 	if prop := record.GetProperty(key); prop != nil && !prop.IsIndexed && types.IsPointerType(prop.Type) &&
 		(!meta || recordPropertyIsStatic(record, prop)) {
+		if !a.recordCallbackPropertyVisible(record, prop, member) {
+			return nil, true
+		}
 		a.addIdentifierCaseHint(member, prop.Name)
 		a.warnDeprecatedRecordPropertyUsage(prop, member.Pos())
 		if prop.ReadKind == types.PropAccessNone {
@@ -130,4 +168,25 @@ func (a *Analyzer) storedRecordMemberType(record *types.RecordType, member *ast.
 		return prop.Type, true
 	}
 	return nil, false
+}
+
+// FindStructMember checks the property before reading the callback.
+// The getter may have a different visibility or belong to an ancestor.
+func (a *Analyzer) classCallbackPropertyVisible(class *types.ClassType, prop *types.PropertyInfo, member *ast.Identifier) bool {
+	if !prop.IsIndexed && types.IsPointerType(prop.Type) {
+		owner := classPropertyOwner(class, prop)
+		if owner != nil && !a.checkVisibility(owner, prop.Visibility, prop.Name, "property") {
+			a.addStructuredError(NewVisibilityScopeError(member.Pos(), member.Value))
+			return false
+		}
+	}
+	return true
+}
+
+func (a *Analyzer) recordCallbackPropertyVisible(record *types.RecordType, prop *types.RecordPropertyInfo, member *ast.Identifier) bool {
+	if !prop.IsIndexed && types.IsPointerType(prop.Type) && !a.isRecordMemberVisible(record, prop.Visibility) {
+		a.addStructuredError(NewVisibilityScopeError(member.Pos(), member.Value))
+		return false
+	}
+	return true
 }

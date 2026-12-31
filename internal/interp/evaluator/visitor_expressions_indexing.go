@@ -469,7 +469,7 @@ func (e *Evaluator) VisitRecordLiteralExpression(node *ast.RecordLiteralExpressi
 	var recordType *types.RecordType
 	var metadata *runtime.RecordMetadata
 	var fieldDecls map[string]*ast.FieldDecl
-	literal, isRecord := e.resolvedSemanticType(node).(*types.RecordType)
+	literal, isRecord := types.GetUnderlyingType(e.resolvedSemanticType(node)).(*types.RecordType)
 	switch {
 	case node.TypeName != nil:
 		recordTypeName = node.TypeName.Value
@@ -478,10 +478,12 @@ func (e *Evaluator) VisitRecordLiteralExpression(node *ast.RecordLiteralExpressi
 				recordType = resolvedRecord
 			}
 		}
-	case isRecord && literal.MapElement != nil:
-		// The enclosing map or slice knows only the field value type.
-		// Each checked literal carries the names to actually initialize.
+	case isRecord:
+		// Use the checked argument type even when a stored callback has
+		// no live parameter scope or the caller is building another record.
+		// For maps this also supplies the names to actually initialize.
 		recordType = literal
+		recordTypeName = recordType.Name
 		// Array literals in the fields have their own checked types, even
 		// when this map is itself an element of an enclosing array.
 		previous := ctx.ArrayTypeContext()
@@ -536,14 +538,7 @@ func (e *Evaluator) VisitRecordLiteralExpression(node *ast.RecordLiteralExpressi
 		}
 
 		expectedFieldType := recordType.Fields[fieldNameNorm]
-		prevRecordType := ctx.RecordTypeContext()
-		if nestedRecordType, ok := types.GetUnderlyingType(expectedFieldType).(*types.RecordType); ok {
-			ctx.SetRecordTypeContext(nestedRecordType)
-		}
-
-		// Evaluate the field value expression
-		fieldValue := e.Eval(field.Value, ctx)
-		ctx.SetRecordTypeContext(prevRecordType)
+		fieldValue := e.evalWithExpectedType(field.Value, expectedFieldType, ctx)
 		if isError(fieldValue) {
 			return fieldValue
 		}

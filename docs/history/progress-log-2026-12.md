@@ -4955,7 +4955,7 @@ The two older controls that allowed renaming now check a rejected rename
 and a case-only change. The existing directional-default and result-conflict
 tests pass. Twenty shuffled runs produced the same outcomes.
 
-[ReadImplicitCall](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L7680-L7704)
+[WrapUpFunctionRead](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L7680-L7704)
 can supply a delegate signature to [ResolveOverload](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L7353-L7367).
 An ordinary `Pick(1)` still selects Integer even when String is expected.
 A Float callback previously lost the selection at `@Pick` or left the
@@ -5109,14 +5109,24 @@ treats a bare routine as a call. A missing argument at 9:8 or a failed
 overload at 10:8 precedes the outer mismatch at column 3. In a common
 slot, `Inner` at 8:10 and `Other` at 8:29 precede `Take` at 8:3.
 
-One narrower case remains unverified. In the two-signature `Fn` and
-two-signature `Pick` error probe, `n.Pick(@Fn)` without a target type
-reports unexpected `@` at 10:8 and no match at 10:3 in both modes.
+One narrower case remains unverified. Append `n.Pick(@Fn);` to the
+`overloaded` input in [TestCompile_HelperRankingCallbackErrors](../../internal/frontend/helper_ranking_test.go).
+Both `Fn` and `Pick` have two signatures. With pedantic hints and no
+target type, both compiler modes give these messages in order.
+
+```text
+Syntax Error: unexpected "@" [line: 10, column: 8]
+Syntax Error: There is no overloaded version of "Pick" that can be called with these arguments [line: 10, column: 3]
+```
+
 [ReadAt](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L11828-L11856)
 asks for any routine and the [reference](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsExprs.pas#L5698-L5702)
-keeps the initial symbol. We could not establish which global overload
-would be captured for this program. This specific reading is unchanged.
-`var cb:F := @Fn` followed by `n.Pick(cb)` selects the Integer signature.
+keeps the initial symbol. [FindLocal](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L6966-L6994)
+searches a [sorted table](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L7043-L7074)
+where equal names can exchange places. We could not establish which global
+overload would be captured for this program. This specific reading is
+unchanged. Both `var cb:F := @Fn; n.Pick(cb);` and its `G` equivalent
+compile without diagnostics and select the requested signature.
 
 [Receiver creation](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompilerUtils.pas#L574-L590)
 discards a static receiver. The unused case now prints `IS0` instead
@@ -5146,7 +5156,7 @@ at 6:13, Boolean argument 0 at 7:12, casing hint at 8:9 and omission at 9:3.
 Child errors at 5:16 and 5:26 precede the excess argument at 5:11.
 A private field or write-only property reports its own error at 4:9.
 
-The [23 shared scripts](../../internal/testutil/equivalence/callable_members.go)
+The original [23 shared scripts](../../internal/testutil/equivalence/callable_members.go)
 exercise the checked API and CLI, bytecode and reload, both JavaScript profiles,
 WebAssembly and LLVM. A global used to mask the selected callback inside a
 class. The direct, grouped, saved, local and implicit receiver combinations
@@ -5179,3 +5189,63 @@ record and set literals `7TrueFalse`, named composites `7True4` (previously
 8, 14 and 6 on separate lines in both modes and bytecode. The focused
 tests passed 20 shuffled runs. Both fixture runners retained the same
 150 named passes, two known string differences and 26 skips.
+
+### Phase 15 review fixes
+
+The [default argument tests](../../internal/testutil/equivalence/defaults.go)
+now include three cases from review. The checker records each folded
+default with its declaration. Both the evaluator and lowering use that
+value for a direct call and a saved reference.
+
+- With a global `N=9`, an inherited `N=7` and a later subclass's `N=5`,
+  `defaults/inherited-constant` printed `59559` in the evaluator and `79559`
+  in compiled code. Both print `77559`. A derived signature can see a
+  [protected constant](../../internal/frontend/composite_defaults_test.go)
+  while a private one stays inaccessible.
+- `defaults/nested-storage` compares `(n:1;a:[])` with `(n:1;a:[0,0])`.
+  Both passed comparison but the nested empty array failed at execution
+  and lowering. Each omitted argument now owns a fresh two-element array.
+  Mutating it on every call gives `100200100200`.
+- `defaults/enum-field` uses [TEnumerationSymbol.DefaultValue](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L8531-L8543).
+  Omitting a field compares equal to naming the first member and differs
+  from naming the second. The first ordinals are 0 and 2. A direct call,
+  a callback and a typed record argument together print `102202314`.
+
+In the [inherited ranking test](../../internal/testutil/equivalence/helper_ranking.go)
+the implicit `Choose` previously reported no match at 6:39. It now uses
+the same declaring class as `Self.Choose`. A Float in the second slot
+selects the base method. The three calls print `bba`. An overload that accepts a
+[method pointer as a Variant](../../internal/semantic/writable_arguments_test.go)
+keeps the supplied pointer during the final argument check.
+
+Six more [callback scripts](../../internal/testutil/equivalence/callable_members.go)
+bring that group to 29. [ReadInstr](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L4688-L4694)
+and [ReadArguments](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L7777-L7791)
+invoke a stored callback in a statement and when a value is expected.
+[Print](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsResultFunctions.pas#L53-L56) supplies a Variant
+for its [first argument](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsExprs.pas#L5089-L5094).
+The two bare-call scripts now print `HHH7H7H7H4H4` and `777`. A required
+argument gives `More arguments expected` at 4:5, 5:7, 6:11, 7:13, 9:3
+and 11:3 in the [grouping test](../../internal/frontend/callable_member_test.go).
+An unchecked local call also reports its arity error without a panic.
+
+A callback accepting a lazy argument now reads it once per use in
+compiled code, including anonymous functions (`AA6AA6AA6AA6`).
+An intervening `var` write is visible to the second read (`74`).
+A `const` record works as a literal or a variable (`68`). Calling
+through a returned record evaluates the receiver once with or without
+explicit parentheses (`R6R8`).
+
+[FindStructMember](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L13283-L13290)
+checks visibility [before reading a property](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L6020-L6056).
+Both [class](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L9337-L9345)
+and [record](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L10173-L10175)
+properties have their own visibility. External direct, grouped and `@`
+reads of a private callback property now fail at 4:9, 5:10 and 6:16.
+A derived class can call a protected property that fails externally at
+5:9. A public property can still expose a private field.
+
+The [filter language tests](../../internal/filter/include_test.go) now
+check anonymous procedures in ordinary code and both filter modes. The
+ordinary language accepts them under the same [upstream rule](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L11950-L11953)
+as in 15.2.

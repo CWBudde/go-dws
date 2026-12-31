@@ -198,6 +198,7 @@ type RecordPropertyInfo struct {
 	Type       Type
 	ReadExpr   any
 	WriteExpr  any
+	Visibility int // Declared ast.Visibility, independent of the reader.
 	Name       string
 	ReadField  string
 	WriteField string
@@ -623,6 +624,15 @@ func (et *EnumType) GetEnumName(value int64) string {
 		}
 	}
 	return ""
+}
+
+// DefaultOrdinal returns the first declared element's ordinal, as used
+// when initializing enum storage. It need not be zero or the minimum.
+func (et *EnumType) DefaultOrdinal() int64 {
+	if len(et.OrderedNames) == 0 {
+		return 0
+	}
+	return et.Values[et.OrderedNames[0]]
 }
 
 // MinOrdinal returns the minimum ordinal value in the enum.

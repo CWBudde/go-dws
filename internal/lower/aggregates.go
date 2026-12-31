@@ -75,6 +75,9 @@ func (b *body) typedArrayLiteral(site ast.Expression, t ir.Type, elements []ast.
 	if d.Kind != ir.ArrayType {
 		return b.unsupported(site, "array literal type")
 	}
+	if d.Len >= 0 && len(elements) == 0 {
+		return b.returned(b.zero(t))
+	}
 	var values []*ir.Value
 	for i, expr := range elements {
 		if r, ok := expr.(*ast.RangeExpression); ok {
@@ -134,7 +137,7 @@ func (b *body) recordLiteral(e *ast.RecordLiteralExpression) *ir.Value {
 			return b.unsupported(e, "positional field")
 		}
 		ptr, typ := b.fieldAddress(e, result, f.Name.Value)
-		b.emit.Effect(ir.OpStore, ptr, b.convert(f.Value, b.expr(f.Value), typ))
+		b.emit.Effect(ir.OpStore, ptr, b.assignedValue(f.Value, typ))
 	}
 	return result
 }

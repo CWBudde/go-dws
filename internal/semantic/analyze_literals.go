@@ -756,7 +756,8 @@ func (a *Analyzer) analyzeAnonymousRecordExpression(expr *ast.AnonymousRecordExp
 			memberNames[ident.Normalize(prop.ReadField)] = true
 		}
 		info := &types.RecordPropertyInfo{
-			Name: prop.Name.Value, Type: propType,
+			Visibility: int(prop.Visibility),
+			Name:       prop.Name.Value, Type: propType,
 			ReadField: prop.ReadField, WriteField: prop.WriteField,
 			IsDefault: prop.IsDefault, IsIndexed: len(prop.IndexParams) > 0,
 			IndexParamTypes: indexTypes,

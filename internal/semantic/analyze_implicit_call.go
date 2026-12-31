@@ -59,7 +59,7 @@ func (a *Analyzer) readValueOperand(expr ast.Expression, actual types.Type, arit
 	if required > 0 {
 		a.addMoreArgumentsExpected(arityPos)
 	} else if types.IsPointerType(typ) {
-		a.bindCallbackDefaults(expr, pointer, 0)
+		a.bindCallback(expr, pointer, 0)
 	}
 	a.semanticInfo.SetImplicitCall(expr)
 	a.semanticInfo.SetResolvedType(expr, result)

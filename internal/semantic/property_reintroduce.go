@@ -53,15 +53,15 @@ func (a *Analyzer) implicitPropertyMethodScope(name string) *SymbolTable {
 	return nil
 }
 
-func compatibilityPropertyOwner(class *types.ClassType, prop *types.PropertyInfo) string {
+func classPropertyOwner(class *types.ClassType, prop *types.PropertyInfo) *types.ClassType {
 	for current := class; current != nil; current = current.Parent {
 		for _, candidate := range current.Properties {
 			if candidate == prop {
-				return current.Name
+				return current
 			}
 		}
 	}
-	return ""
+	return nil
 }
 
 func (a *Analyzer) inheritedPropertyHasClassReader(prop *types.PropertyInfo) bool {
@@ -252,8 +252,12 @@ func (a *Analyzer) resolvePropertyRead(r propertyReadRequest) types.Type {
 			return result
 		}
 	}
+	var ownerName string
+	if owner := classPropertyOwner(r.class, prop); owner != nil {
+		ownerName = owner.Name
+	}
 	a.semanticInfo.SetPropertyRead(target, &ast.PropertyReadBinding{
-		Read: r.read, Property: prop, Owner: compatibilityPropertyOwner(r.class, prop), Indices: indices, Mode: r.mode,
+		Read: r.read, Property: prop, Owner: ownerName, Indices: indices, Mode: r.mode,
 	})
 	return result
 }

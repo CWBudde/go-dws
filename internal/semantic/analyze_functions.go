@@ -224,7 +224,7 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 		// its defaults to themselves (some have no supported fold).
 		for _, forward := range a.symbols.GetOverloadSet(decl.Name.Value) {
 			if forward.Type == funcType {
-				forward.forwardDefaultSignature = a.defaultConstants.bindForward(funcType)
+				forward.forwardDefaultSignature = a.bindForwardDefaults(funcType)
 				break
 			}
 		}

@@ -71,6 +71,9 @@ func (a *Analyzer) analyzeRegisteredBuiltin(name string, args []ast.Expression, 
 // value. Preserve explicit addresses and arguments accepted as references.
 func (a *Analyzer) analyzeBuiltinArgument(sig *builtins.FunctionSignature, index int, arg ast.Expression) types.Type {
 	actual := a.analyzeExpression(arg)
+	if index < len(sig.ParamTypes) && !sig.IsVarParam(index) && !types.IsPointerType(sig.ParamTypes[index]) {
+		actual = a.readBareStoredCallback(arg, actual)
+	}
 	if !types.IsPointerType(actual) || sig.IsVarParam(index) || sig.AcceptsArgument(index, actual) {
 		return actual
 	}
@@ -93,7 +96,7 @@ func (a *Analyzer) analyzeBuiltinArgument(sig *builtins.FunctionSignature, index
 // been reported (FailureScripts/array_error6).
 func (a *Analyzer) checkValuelessBuiltinArgument(sig *builtins.FunctionSignature, index int, arg ast.Expression, actual types.Type, mark int) bool {
 	// Output procedures read a bare parameterless routine as a call.
-	// Keep explicit addresses and variables holding procedure pointers intact.
+	// Explicit addresses remain references.
 	if sig.IsVariadic && sig.ReturnType == nil && types.IsPointerType(actual) {
 		if _, _, result := a.resolveImplicitCall(arg); result == types.VOID {
 			actual = result

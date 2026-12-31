@@ -32,12 +32,17 @@ func TestCompile_CompositeDefaults(t *testing.T) {
 		{"changed set", "type E=(A,B,C); type T=set of E;", "[]", "[A]", true},
 		{"named record", "type T=record a,b:Integer;end; const D:T=(a:1;b:2);", "D", "(B:1+1;A:1)", false},
 		{"zero field", "type T=record a,b:Integer;end;", "(a:1)", "(b:0;a:1)", false},
+		{"enum field", "type E=(A,B); type T=record n:Integer; e:E;end;", "(n:1)", "(n:1;e:A)", false},
+		{"first enum ordinal", "type E=(A=2,B=4); type T=record n:Integer; e:E;end;", "(n:1;e:A)", "(n:1)", false},
+		{"changed enum field", "type E=(A=2,B=4); type T=record n:Integer; e:E;end;", "(n:1)", "(n:1;e:B)", true},
 		{"new field", "type T=record a,b:Integer;end;", "(a:1)", "(a:1;b:2)", true},
 		{"record alias", "type R=record s:String;end; type T=R;", "(s:'a')", "(S:'A')", true},
 		{"array of records", "type P=record a:Integer;end;type T=array[0..1] of P;", "[(a:1),(a:2)]", "[(a:1),(a:3)]", true},
 		{"record of arrays", "type V=array[0..1] of Integer;type T=record a:V;end;", "(a:[1,2])", "(a:[1,1+1])", false},
 		{"changed nested", "type V=array[0..1] of Integer;type T=record a:V;end;", "(a:[1,2])", "(a:[1,3])", true},
 		{"omitted array field", "type V=array[0..1] of Integer;type T=record n:Integer; a:V;end;", "(n:1)", "(n:1;a:[0,0])", false},
+		{"empty array field", "type V=array[0..1] of Integer;type T=record n:Integer; a:V;end;", "(n:1;a:[])", "(n:1;a:[0,0])", false},
+		{"changed empty array field", "type V=array[0..1] of Integer;type T=record n:Integer; a:V;end;", "(n:1;a:[])", "(n:1;a:[0,1])", true},
 		{"changed array field", "type V=array[0..1] of Integer;type T=record n:Integer; a:V;end;", "(n:1)", "(n:1;a:[0,1])", true},
 		{"cannot fold", "type T=array[0..1] of Integer;", "[1,StrToInt('bad')]", "[1,0]", true},
 		{"neither folds", "type T=array[0..1] of Integer;", "[1,StrToInt('bad')]", "[1,StrToInt('worse')]", true},
@@ -55,6 +60,13 @@ func TestCompile_CompositeDefaults(t *testing.T) {
 }
 
 func TestCompile_DefaultClassConstants(t *testing.T) {
+	assertCallableDiagnostics(t, `type A=class protected const N=7; end;
+type B=class(A) end;
+type C=class(B) procedure Pick(x:Integer=N); end;
+procedure C.Pick(x:Integer=7); begin Print(x); end;`)
+	assertCallableDiagnostics(t, `type A=class private const N=7; end;
+type B=class(A) procedure Pick(x:Integer=N); begin Print(x); end; end;`,
+		`Syntax Error: Member symbol "N" is not visible from this scope [line: 2, column: 42]`)
 	const prefix = `type T=class const N=2; const D=N+5; procedure Pick(x:Integer=D); end;
 procedure T.Pick(x:Integer=`
 	assertCallableDiagnostics(t, prefix+"7); begin Print(x); end;")

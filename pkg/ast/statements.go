@@ -147,6 +147,11 @@ func CallbackPosition(site Node) token.Position {
 		return n.End()
 	case *MemberAccessExpression:
 		return CallbackPosition(n.Member)
+	case *GroupedExpression:
+		if n.NextTokenPos.IsValid() {
+			return n.NextTokenPos
+		}
+		return n.End()
 	case *CallExpression:
 		if n.ParenPos.IsValid() {
 			return n.ParenPos

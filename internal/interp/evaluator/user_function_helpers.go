@@ -104,10 +104,8 @@ func (e *Evaluator) EvaluateDefaultParameters(
 }
 
 func (e *Evaluator) evalParameterDefault(value ast.Expression, expected types.Type, ctx *ExecutionContext) Value {
-	if array, ok := types.GetUnderlyingType(expected).(*types.ArrayType); ok && array.IsStatic() {
-		if elems, _, brackets := ast.BracketElements(value); brackets && len(elems) == 0 {
-			return e.GetDefaultValue(array, ctx)
-		}
+	if e.engineState != nil && e.SemanticInfo() != nil {
+		value = e.SemanticInfo().ParameterDefault(value)
 	}
 	return e.evalWithExpectedType(value, expected, ctx)
 }

@@ -51,6 +51,9 @@ func (a *Analyzer) analyzeStatement(stmt ast.Statement) {
 		}
 		mark := len(a.errors)
 		exprType := a.analyzeExpression(s.Expression)
+		if !a.errorsSince(mark) {
+			a.readBareStoredCallback(s.Expression, exprType)
+		}
 		if _, indexed := s.Expression.(*ast.IndexExpression); indexed && exprType == nil {
 			a.addStructuredError(NewInvalidInstructionError(s.Expression.Pos()))
 		}

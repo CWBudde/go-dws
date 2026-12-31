@@ -242,7 +242,6 @@ func TestFilterLanguageIsolation(t *testing.T) {
 		"type TExt = class external end; var o:=new TExt;",
 		"type T = class external property Name:String read external 'n'; end;",
 		"async procedure Work;begin var v:=await 1;end;",
-		"var f:=procedure begin Print('hello');end;",
 		"var v:Variant; v.methodName();",
 		"var v:Variant; v['methodName'](1);",
 	} {
@@ -263,6 +262,27 @@ func TestFilterLanguageIsolation(t *testing.T) {
 		r := newScriptFiles(Options{}).analyze(rawSource("", s))
 		if !r.HasFatalDiagnostics() {
 			t.Errorf("browser accepted %s", s)
+		}
+	}
+}
+
+// Anonymous procedures are ordinary DWScript terms. Their parameters and
+// call sites must work in the server and browser sections of the same filter.
+func TestFilterAnonymousProcedure(t *testing.T) {
+	for _, src := range []string{
+		"var f:=procedure begin Print('hello');end; f();",
+		"var f:=procedure(x:Integer=7) begin Print(x);end; f();",
+	} {
+		ordinary := frontend.CompileWithOptions(src, frontend.Options{})
+		server, err := Compile("<?pas "+src+" ?>", Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		browser := newScriptFiles(Options{}).analyze(rawSource("", src))
+		for name, result := range map[string]*frontend.Result{"ordinary": ordinary, "server": server, "browser": browser} {
+			if result.HasFatalDiagnostics() || !result.SemanticSuccessful {
+				t.Errorf("%s rejected %s: %v", name, src, result.DiagnosticStrings())
+			}
 		}
 	}
 }

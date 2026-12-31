@@ -167,11 +167,24 @@ The declared type `F` supplies the default for `r.cb()` and `saved()`.
 Calling `Twice()` directly uses its own default. A required argument
 stays required even if the assigned routine could supply one.
 
+As a statement, `r.cb;` invokes the callback and discards its result.
+In this example `Print(r.cb)` and `Print((r.cb))` each print 14.
+Passing `r.cb` to a parameter of type `F` gives the callee the callback.
+Use `Assigned(r.cb)` to test it without calling it.
+
+Parameter modes also travel with the signature. For a callback declared
+as `function(lazy x: Integer): Integer`, a body that reads `x + x`
+evaluates the argument twice. If the argument reads a variable changed
+between those reads, the second read sees the change.
+
 `@r.cb` copies the current callback. A later assignment to `r.cb` leaves
 the copy intact. A call reads the receiver and getter once, before the
 arguments, so even an argument that replaces the field cannot change
 the current call. Inside a method, a local variable or parameter named
 `cb` hides the member. Use `Self.cb(3)` to call the member explicitly.
+For a property, access depends on the property's visibility. A public
+property may read a private field. Grouping a private property or taking
+its address still requires access to the property.
 
 ### Callable return types
 

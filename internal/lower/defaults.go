@@ -10,8 +10,8 @@ import (
 func (b *body) defaultArgument(decl *ast.FunctionDecl, i int) ast.Expression {
 	if signature, ok := b.info.GetResolvedType(decl).(*types.FunctionType); ok && i < len(signature.DefaultValues) {
 		if value, ok := signature.DefaultValues[i].(ast.Expression); ok {
-			return value
+			return b.info.ParameterDefault(value)
 		}
 	}
-	return decl.Parameters[i].DefaultValue
+	return b.info.ParameterDefault(decl.Parameters[i].DefaultValue)
 }
