@@ -13,6 +13,9 @@ import (
 
 // VisitIdentifier evaluates an identifier (variable reference).
 func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext) Value {
+	if binding, bound := e.overloadBinding(node); bound && binding.Reference {
+		return e.captureOverload(node, nil, binding, ctx)
+	}
 	if value, handled := e.captureHelperIdentifier(node, ctx); handled {
 		return value
 	}

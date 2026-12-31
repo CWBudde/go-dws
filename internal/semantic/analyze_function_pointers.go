@@ -113,7 +113,7 @@ func (a *Analyzer) resolveFunctionPointerTypeNode(node *ast.FunctionPointerTypeN
 
 // analyzeAddressOfExpression analyzes an address-of expression (@FunctionName).
 // Examples: @Ascending, @MyCallback, @TMyClass.MyMethod
-func (a *Analyzer) analyzeAddressOfExpression(expr *ast.AddressOfExpression) types.Type {
+func (a *Analyzer) analyzeAddressOfExpression(expr *ast.AddressOfExpression, expected types.Type) types.Type {
 	if expr == nil || expr.Operator == nil {
 		return nil
 	}
@@ -135,29 +135,17 @@ func (a *Analyzer) analyzeAddressOfExpression(expr *ast.AddressOfExpression) typ
 	case *ast.Identifier:
 		// A member of the implicit Self shadows routines of the same name,
 		// including builtins such as Length.
-		if ptr, handled := a.analyzeAddressOfImplicitMember(target, expr); handled {
+		if ptr, handled := a.analyzeAddressOfImplicitMember(target, expr, expected); handled {
 			return ptr
 		}
-		// Simple function/procedure reference: @FunctionName
-		if sym, ok := a.symbols.Resolve(target.Value); ok {
-			a.addIdentifierCaseHint(target, sym.Name)
-		} else {
-			a.addIdentifierCaseHint(target, a.builtinDeclarationName(target.Value))
-		}
-		if a.isBareTypeValue(target) {
-			a.addStructuredError(NewGenericError(identifierLookaheadPos(target), `"(" expected`))
-			a.addUnexpectedAddressOf(expr.Token.Pos)
-			return nil
-		}
-		a.checkLocalDelegate(target)
-		return a.analyzeAddressOfFunction(target.Value, expr)
+		return a.routineAddress(target, expr, expected)
 
 	case *ast.MemberAccessExpression:
 		if a.isDefaultNamespace(target.Object) {
 			return a.analyzeDefaultNamespaceMember(target, nil, true)
 		}
 		// Bound method reference: @instance.MethodName
-		return a.analyzeAddressOfMethod(target, expr)
+		return a.analyzeAddressOfMethod(target, expr, expected)
 
 	case *ast.AddressOfExpression:
 		// ReadAt has already requested a routine when it reaches the next @.
@@ -170,16 +158,43 @@ func (a *Analyzer) analyzeAddressOfExpression(expr *ast.AddressOfExpression) typ
 	}
 }
 
+func (a *Analyzer) routineAddress(target *ast.Identifier, expr *ast.AddressOfExpression, expected types.Type) types.Type {
+	sym, found := a.symbols.Resolve(target.Value)
+	if found {
+		a.addIdentifierCaseHint(target, sym.Name)
+	} else {
+		a.addIdentifierCaseHint(target, a.builtinDeclarationName(target.Value))
+	}
+	if a.isBareTypeValue(target) {
+		a.addStructuredError(NewGenericError(identifierLookaheadPos(target), `"(" expected`))
+		a.addUnexpectedAddressOf(expr.Token.Pos)
+		return nil
+	}
+	a.checkLocalDelegate(target)
+	if found && types.IsPointerType(expected) {
+		if ptr := a.overloadedRoutineReference(target, sym, expected); ptr != nil {
+			a.recordSymbolUsage(target.Value, target.Pos())
+			a.semanticInfo.SetType(expr, &ast.TypeAnnotation{Name: ptr.String()})
+			return ptr
+		}
+	}
+	return a.analyzeAddressOfFunction(target.Value, expr)
+}
+
 // analyzeAddressOfMethod resolves a bound method reference (@instance.Method)
 // and produces a method pointer type describing the method's signature.
 //
 // Through a class name, the target must support a class receiver.
-func (a *Analyzer) analyzeAddressOfMethod(target *ast.MemberAccessExpression, expr *ast.AddressOfExpression) types.Type {
+func (a *Analyzer) analyzeAddressOfMethod(target *ast.MemberAccessExpression, expr *ast.AddressOfExpression, expected types.Type) types.Type {
 	if target.Member == nil {
 		a.addError("address-of operator (@) requires a method name at %s", expr.Token.Pos.String())
 		return nil
 	}
 
+	if pointer := a.unitOverloadReference(target, expected); pointer != nil {
+		a.semanticInfo.SetType(expr, &ast.TypeAnnotation{Name: pointer.String()})
+		return pointer
+	}
 	objectType := a.analyzeExpression(target.Object)
 	if objectType == nil {
 		// The receiver already produced a diagnostic; do not pile on.
@@ -215,7 +230,10 @@ func (a *Analyzer) analyzeAddressOfMethod(target *ast.MemberAccessExpression, ex
 		}
 	}
 
-	method := a.firstBindableMethodOverload(methodName, classType, classMethodsOnly)
+	method := a.methodReferenceOverload(target.Member, classType, expected, classMethodsOnly)
+	if method == nil {
+		method = a.firstBindableMethodOverload(methodName, classType, classMethodsOnly)
+	}
 	if method == nil {
 		a.addError("'%s' is not a method of class '%s' at %s",
 			methodName, classType.Name, expr.Token.Pos.String())
@@ -228,7 +246,7 @@ func (a *Analyzer) analyzeAddressOfMethod(target *ast.MemberAccessExpression, ex
 // analyzeAddressOfImplicitMember resolves `@Name` against the members of the
 // implicit Self inside a class method body. handled is false when Name is not
 // such a member, leaving it to routine and builtin lookup.
-func (a *Analyzer) analyzeAddressOfImplicitMember(target *ast.Identifier, expr *ast.AddressOfExpression) (types.Type, bool) {
+func (a *Analyzer) analyzeAddressOfImplicitMember(target *ast.Identifier, expr *ast.AddressOfExpression, expected types.Type) (types.Type, bool) {
 	classType := a.currentClass
 	if classType == nil {
 		return nil, false
@@ -237,7 +255,11 @@ func (a *Analyzer) analyzeAddressOfImplicitMember(target *ast.Identifier, expr *
 		return nil, false
 	}
 
-	if method := a.firstBindableMethodOverload(target.Value, classType, false); method != nil {
+	method := a.methodReferenceOverload(target, classType, expected, a.inClassMethod)
+	if method == nil {
+		method = a.firstBindableMethodOverload(target.Value, classType, false)
+	}
+	if method != nil {
 		if a.inClassMethod && !method.IsClassMethod {
 			a.addStructuredError(NewClassMethodOrConstructorExpectedError(target.Token.Pos))
 			return nil, true
@@ -319,14 +341,32 @@ func addressOfReceiverClass(objectType types.Type) (classType *types.ClassType, 
 	return classType, false, ok
 }
 
-// firstBindableMethodOverload returns the overload a method pointer binds to. A
-// pointer cannot represent an overload set, so the runtime and the analyzer agree
-// on the first declared non-constructor overload.
-//
-// classMethodsOnly restricts the candidates to the class side, which is what a
-// metaclass receiver (@TClass.M) can bind and all the runtime's
-// CreateClassMethodPointer looks at; without it a same-named instance overload
-// declared first would be recorded here while the runtime binds a class one.
+// methodReferenceOverload records the visible method matching a typed
+// reference. Keep the receiver separate so a virtual slot is still dispatched
+// on the object captured at the point of reference.
+func (a *Analyzer) methodReferenceOverload(id *ast.Identifier, class *types.ClassType, expected types.Type, classOnly bool) *types.MethodInfo {
+	if !types.IsPointerType(expected) {
+		return nil
+	}
+	methods := a.getMethodOverloadsInHierarchy(id.Value, class)
+	if len(methods) == 0 || len(methods) == 1 && !methods[0].HasOverloadDirective {
+		return nil
+	}
+	for _, method := range a.visibleMethodOverloads(class, id.Value, methods) {
+		if method.IsConstructor || classOnly && !method.IsClassMethod || !methodPointerFromFunctionType(method.Signature).IsCompatibleWith(expected) {
+			continue
+		}
+		a.semanticInfo.SetOverload(id, ast.OverloadBinding{
+			Owner: class, Signature: method.Signature, Method: method, Reference: true,
+		})
+		delete(a.unusedPrivateOverloads, method)
+		class.MarkMethodUsed(id.Value)
+		return method
+	}
+	return nil
+}
+
+// An untyped address keeps the first non-constructor on the requested side.
 func (a *Analyzer) firstBindableMethodOverload(
 	methodName string,
 	classType *types.ClassType,

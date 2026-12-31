@@ -17,18 +17,70 @@ func isOverloadedMethodSet(methods []*types.MethodInfo) bool {
 	return len(methods) != 0 && methods[len(methods)-1].HasOverloadDirective
 }
 
-// selectMethodImplementation mirrors ReadMethodImpl. A failed exact lookup keeps
-// the most recent local method as the recovery target. Its body counts toward
-// completion, but its declared signature must remain unchanged.
+// Records and helpers share the checked header shape for out-of-line bodies.
+func (a *Analyzer) memberImplementationSignature(decl *ast.FunctionDecl, owner types.Type) *types.FunctionType {
+	params := make([]types.Type, len(decl.Parameters))
+	for i, param := range decl.Parameters {
+		typ, err := a.resolveTypeExpression(param.Type)
+		if err != nil || typ == nil {
+			return nil
+		}
+		params[i] = typ
+	}
+	var result types.Type = types.VOID
+	if decl.ReturnType != nil {
+		typ, err := a.resolveTypeExpression(decl.ReturnType)
+		if err != nil || typ == nil {
+			return nil
+		}
+		result = typ
+	}
+	sig := types.NewFunctionType(params, result)
+	sig.Name, sig.IsClassMethod = decl.Name.Value, decl.IsClassMethod
+	sig.IsConstructor, sig.IsDestructor = decl.IsConstructor, decl.IsDestructor
+	a.setMemberParameterMetadata(sig, decl.Parameters, owner)
+	return sig
+}
+
+func (a *Analyzer) bindRecordOverload(decl *ast.FunctionDecl, owner *types.RecordType, sig *types.FunctionType, overloads []*types.MethodInfo) {
+	for _, candidate := range overloads {
+		if !sameOverloadDeclaration(candidate.Signature, sig, a.defaultConstants) {
+			continue
+		}
+		if candidate.IsForwarded {
+			candidate.IsForwarded = false
+			a.semanticInfo.SetOverloadDeclaration(candidate.Signature, owner, decl)
+		} else {
+			a.addOverloadDeclarationError(decl.HeaderEndPos, errMethodAlreadyExists(decl.Name.Value).Error())
+		}
+		a.checkRoutineSemicolon(decl, true)
+		return
+	}
+	a.noMatchingImplementation(decl)
+}
+
+func (a *Analyzer) noMatchingImplementation(decl *ast.FunctionDecl) {
+	a.addOverloadDeclarationError(decl.Name.Pos(), fmt.Sprintf(`There is no overloaded version of "%s" declared with these arguments`, decl.Name.Value))
+}
+
+// selectMethodImplementation keeps a mismatched overload pending. For a
+// completely unrelated argument list, ReadMethodImpl recovers against the
+// last local class method (OverloadsFail/overload_missing).
 func (a *Analyzer) selectMethodImplementation(decl *ast.FunctionDecl, signature *types.FunctionType, methods []*types.MethodInfo) (*types.MethodInfo, bool) {
+	sameParams := false
 	for _, candidate := range methods {
-		if candidate.IsClassMethod == decl.IsClassMethod && types.SignaturesEqual(candidate.Signature, signature) &&
-			candidate.Signature.ReturnType.Equals(signature.ReturnType) {
+		if sameOverloadDeclaration(candidate.Signature, signature, a.defaultConstants) {
 			return candidate, true
 		}
+		if candidate.IsClassMethod == decl.IsClassMethod && a.parametersMatch(candidate.Signature, signature) {
+			sameParams = true
+		}
+	}
+	a.noMatchingImplementation(decl)
+	if sameParams {
+		return nil, false
 	}
 	pos := decl.Name.Pos()
-	a.addOverloadDeclarationError(pos, fmt.Sprintf(`There is no overloaded version of "%s" declared with these arguments`, decl.Name.Value))
 	target := methods[len(methods)-1]
 	if target.IsClassMethod && !decl.IsClassMethod {
 		a.addOverloadDeclarationError(pos, `Declaration should start with "class"`)

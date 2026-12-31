@@ -3,6 +3,7 @@ package semantic
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/cwbudde/go-dws/internal/types"
@@ -455,6 +456,14 @@ func (st *SymbolTable) DefineOverload(
 	isForward bool,
 	pos token.Position,
 ) error {
+	var matched *Symbol
+	if !isForward {
+		matched = st.matchingForward(name, funcType, nil)
+	}
+	return st.defineOverload(name, funcType, hasOverloadDirective, isForward, pos, matched)
+}
+
+func (st *SymbolTable) defineOverload(name string, funcType *types.FunctionType, hasOverloadDirective, isForward bool, pos token.Position, matched *Symbol) error {
 	st.declarations.find(name)
 	existing, exists := st.symbols.Get(name)
 
@@ -467,27 +476,20 @@ func (st *SymbolTable) DefineOverload(
 		return err
 	}
 
-	// An ordinary forward binds by name, including mismatching headers. A lone
-	// explicit overload must select its signature before replacement clears the
-	// pending forward; otherwise a genuinely new overload consumes that forward.
-	if !existing.IsOverloadSet && !isForward && existing.matchesForward(funcType, false) {
-		// The analyzer checks ordinary headers against this declaration.
-		// Even after a mismatch, keep the original signature for calls.
-		existing.IsForward = false
-		if !existing.HasOverloadDirective && hasOverloadDirective {
+	if matched != nil {
+		if !matched.HasOverloadDirective && hasOverloadDirective {
 			return fmt.Errorf("implementation has 'overload' directive but forward declaration does not for '%s'", name)
+		}
+		matched.IsForward = false
+		if existing.IsOverloadSet && !matched.HasOverloadDirective {
+			matched.Type = funcType
 		}
 		return nil
 	}
 
-	if !existing.IsForward && isForward {
-		return errForwardAfterImplementation(name)
-	}
-
-	if !existing.IsOverloadSet && existing.IsForward && isForward {
-		if existingFunc, ok := existing.Type.(*types.FunctionType); ok &&
-			SignaturesEqual(existingFunc, funcType) && existingFunc.ReturnType.Equals(funcType.ReturnType) {
-			return errDuplicateForward()
+	if isForward {
+		if err := checkAdditionalForward(name, existing, funcType); err != nil {
+			return err
 		}
 	}
 
@@ -495,13 +497,8 @@ func (st *SymbolTable) DefineOverload(
 		return err
 	}
 
-	// Check for duplicate signatures and resolve forward declarations in overload sets
-	resolved, err := st.checkSignaturesAndResolveForward(name, existing, funcType, hasOverloadDirective, isForward)
-	if err != nil {
+	if err := checkDuplicateOverload(name, existing, funcType, isForward); err != nil {
 		return err
-	}
-	if resolved {
-		return nil
 	}
 
 	// A new member of an existing overload set (one that did not implement a
@@ -519,21 +516,18 @@ func (st *SymbolTable) DefineOverload(
 	return st.addOverloadToSet(name, existing, funcType, hasOverloadDirective, isForward, pos)
 }
 
-// forwardSignaturesMatch selects an explicitly overloaded forward using the
-// existing parameter/mode and return criteria. An implementation can omit a
-// declared default, but cannot add one. Names and default data remain unchecked.
-func forwardSignaturesMatch(forward, implementation *types.FunctionType) bool {
-	if !SignaturesEqual(forward, implementation) || !forward.ReturnType.Equals(implementation.ReturnType) {
-		return false
+func checkAdditionalForward(name string, existing *Symbol, funcType *types.FunctionType) error {
+	if !existing.IsForward {
+		return errForwardAfterImplementation(name)
 	}
-	for i := range implementation.Parameters {
-		hasForward := i < len(forward.DefaultValues) && forward.DefaultValues[i] != nil
-		hasImplementation := i < len(implementation.DefaultValues) && implementation.DefaultValues[i] != nil
-		if hasImplementation && !hasForward {
-			return false
+
+	if !existing.IsOverloadSet {
+		if existingFunc, ok := existing.Type.(*types.FunctionType); ok &&
+			SignaturesEqual(existingFunc, funcType) && existingFunc.ReturnType.Equals(funcType.ReturnType) {
+			return errDuplicateForward()
 		}
 	}
-	return true
+	return nil
 }
 
 func (st *SymbolTable) defineNewSymbol(name string, funcType *types.FunctionType, hasOverloadDirective, isForward bool, pos token.Position) {
@@ -608,92 +602,39 @@ func (st *SymbolTable) validateOverloadDirectives(name string, existing *Symbol,
 			existing.HasOverloadDirective = true
 		}
 	}
-	// For existing.IsOverloadSet case, we check directive requirement in addOverloadToSet
-	// because we need to know if it matches a forward first (which is checked in checkSignaturesAndResolveForward)
-
 	return nil
 }
 
-func (st *SymbolTable) checkSignaturesAndResolveForward(
-	name string,
-	existing *Symbol,
-	funcType *types.FunctionType,
-	hasOverloadDirective, isForward bool,
-) (bool, error) {
-	if existing.IsOverloadSet {
-		for i, overload := range existing.Overloads {
-			existingFunc, ok := overload.Type.(*types.FunctionType)
-			if !ok {
-				// This should ideally not happen if 'overload' is indeed part of an overload set
-				return false, fmt.Errorf("expected function type for overload in set, but got %T", overload.Type)
-			}
-			if SignaturesEqual(existingFunc, funcType) {
-				if existingFunc.ReturnType.Equals(funcType.ReturnType) {
-					hasDefaults1 := hasDefaultParameters(existingFunc)
-					hasDefaults2 := hasDefaultParameters(funcType)
-
-					// Forward + implementation pair: check if default parameters match
-					if overload.IsForward && !isForward {
-						if !overload.matchesForward(funcType, true) {
-							continue
-						}
-						// Forward can have 'overload'; implementation can omit it
-						if !overload.HasOverloadDirective && hasOverloadDirective {
-							return false, fmt.Errorf("implementation has 'overload' directive but forward declaration does not for '%s'", name)
-						}
-						existing.Overloads[i].IsForward = false
-						if !overload.HasOverloadDirective {
-							existing.Overloads[i].Type = funcType
-						}
-						return true, nil
-					}
-
-					// Check for duplicate forwards
-					if overload.IsForward && isForward {
-						return false, errDuplicateForward()
-					}
-
-					if hasDefaults1 && !hasDefaults2 {
-						return false, errMethodAlreadyExists(name)
-					} else if !hasDefaults1 && hasDefaults2 {
-						continue
-					} else if defaultParametersMatch(existingFunc, funcType) {
-						return false, errMethodAlreadyExists(name)
-					} else {
-						continue
-					}
-				}
-				// The declaration pass diagnoses return-only differences before registration.
-			}
-		}
-	} else {
-		// Check if new signature is different from existing
-		existingFunc, ok := existing.Type.(*types.FunctionType)
+// An unmatched forward is still pending. A new declaration with the same
+// argument types conflicts with it instead of redefining an existing body.
+func checkDuplicateOverload(name string, existing *Symbol, sig *types.FunctionType, isForward bool) error {
+	for _, candidate := range unitCandidates(existing) {
+		other, ok := candidate.Type.(*types.FunctionType)
 		if !ok {
-			// This should ideally not happen if 'existing' is indeed a function symbol
-			return false, fmt.Errorf("expected function type for existing symbol, but got %T", existing.Type)
+			return fmt.Errorf("expected function type for overload, got %T", candidate.Type)
 		}
-		if SignaturesEqual(existingFunc, funcType) {
-			if existingFunc.ReturnType.Equals(funcType.ReturnType) {
-				hasDefaults1 := hasDefaultParameters(existingFunc)
-				hasDefaults2 := hasDefaultParameters(funcType)
-
-				if (hasDefaults1 && !hasDefaults2) || defaultParametersMatch(existingFunc, funcType) {
-					// ReadProcDecl checks ordinary names at the identifier. An
-					// overload instead reaches the body redefinition check.
-					if !existing.HasOverloadDirective {
-						return false, &scriptDiagnostic{
-							msg:       fmt.Sprintf(`Name "%s" already exists`, name),
-							anchor:    anchorRoutineName,
-							checkBody: true,
-						}
-					}
-					return false, errMethodAlreadyExists(name)
-				}
+		if !SignaturesEqual(other, sig) || !other.ReturnType.Equals(sig.ReturnType) {
+			continue
+		}
+		if candidate.IsForward {
+			if isForward {
+				return errDuplicateForward()
+			}
+			continue
+		}
+		if !defaultParametersMatch(other, sig) && (!hasDefaultParameters(other) || hasDefaultParameters(sig)) {
+			continue
+		}
+		if !existing.IsOverloadSet && !existing.HasOverloadDirective {
+			return &scriptDiagnostic{
+				msg:       fmt.Sprintf(`Name "%s" already exists`, name),
+				anchor:    anchorRoutineName,
+				checkBody: true,
 			}
 		}
+		return errMethodAlreadyExists(name)
 	}
-	return false, nil
+	return nil
 }
 
 // requireOverloadDirective rejects an implementation joining an existing
@@ -785,34 +726,20 @@ func getFunctionKind(funcType *types.FunctionType) string {
 // checkAmbiguousOverload checks if a new overload would be ambiguous with existing overloads,
 // especially with default parameters.
 func (st *SymbolTable) checkAmbiguousOverload(name string, newSig *types.FunctionType, existing *Symbol) error {
-	// Get all existing signatures
-	var existingSigs []*types.FunctionType
-	if existing.IsOverloadSet {
-		for _, overload := range existing.Overloads {
-			funcType, ok := overload.Type.(*types.FunctionType)
-			if !ok {
-				// This indicates an internal inconsistency, should not happen
-				return fmt.Errorf("expected function type for overload, but got %T", overload.Type)
-			}
-			existingSigs = append(existingSigs, funcType)
-		}
-	} else {
-		funcType, ok := existing.Type.(*types.FunctionType)
+	for _, candidate := range unitCandidates(existing) {
+		other, ok := candidate.Type.(*types.FunctionType)
 		if !ok {
-			// This indicates an internal inconsistency, should not happen
-			return fmt.Errorf("expected function type for existing symbol, but got %T", existing.Type)
+			return fmt.Errorf("expected function type for overload, got %T", candidate.Type)
 		}
-		existingSigs = []*types.FunctionType{funcType}
-	}
-
-	// Check if the new signature could be ambiguous with any existing signature
-	// due to default parameters
-	for _, existingSig := range existingSigs {
-		if isAmbiguous(newSig, existingSig) {
+		// A passing mode alone cannot turn an unmatched implementation
+		// into a new overload of the pending declaration.
+		if candidate.IsForward && !SignaturesEqual(other, newSig) && slices.EqualFunc(other.Parameters, newSig.Parameters, types.IsIdentical) {
+			return errOverloadAmbiguous(name)
+		}
+		if isAmbiguous(newSig, other) {
 			return errOverloadAmbiguous(name)
 		}
 	}
-
 	return nil
 }
 

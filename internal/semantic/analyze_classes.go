@@ -913,6 +913,9 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 // procedure/function distinction is normalised so a procedure method is a
 // procedure pointer, not a function-returning-void.
 func (a *Analyzer) analyzeMethodReferenceInPointerContext(expr *ast.MemberAccessExpression, expected types.Type) (types.Type, bool) {
+	if pointer := a.unitOverloadReference(expr, expected); pointer != nil {
+		return pointer, true
+	}
 	objectType := a.analyzeExpression(expr.Object)
 	if objectType == nil {
 		return nil, false
@@ -974,11 +977,15 @@ func (a *Analyzer) analyzeMethodReferenceInPointerContext(expr *ast.MemberAccess
 		}
 	}
 
+	classMethod := a.isClassMethodInHierarchy(classType, memberName)
+	if selected := a.methodReferenceOverload(expr.Member, classType, expected, isMetaclass); selected != nil {
+		methodType, classMethod = selected.Signature, selected.IsClassMethod
+	}
 	ptrType := methodPointerFromFunctionType(methodType)
 	if name := a.declaredMethodName(classType, memberName); name != "" {
 		ptrType.Name = name
 	}
-	ptrType.IsClassMethod = a.isClassMethodInHierarchy(classType, memberName)
+	ptrType.IsClassMethod = classMethod
 	a.semanticInfo.SetMethodMember(expr.Member)
 	a.annotateMemberPointerType(expr, ptrType)
 	return ptrType, true

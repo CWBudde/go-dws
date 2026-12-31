@@ -10,6 +10,8 @@ import (
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
+type parameterDefaults map[ast.Expression]any
+
 func parameterDefaultMismatchMessage(index int, name string) string {
 	return fmt.Sprintf("Parameter %d (%s) - default value at implementation does not match declaration or forward", index, name)
 }
@@ -25,17 +27,17 @@ func (a *Analyzer) captureDefault(value ast.Expression) {
 	}
 }
 
-// parameterDefaultMismatch mirrors CheckParams. A body can omit a default.
+// mismatch mirrors CheckParams. A body can omit a default.
 // A repeated expression must produce the same data in its own scope.
-func (a *Analyzer) parameterDefaultMismatch(declared *types.FunctionType, value any, index int) bool {
+func (values parameterDefaults) mismatch(declared *types.FunctionType, value any, index int) bool {
 	if value == nil {
 		return false
 	}
 	if index >= len(declared.DefaultValues) || declared.DefaultValues[index] == nil {
 		return true
 	}
-	x, xok := a.defaultConstant(declared.DefaultValues[index])
-	y, yok := a.defaultConstant(value)
+	x, xok := values.constant(declared.DefaultValues[index])
+	y, yok := values.constant(value)
 	if !xok || !yok {
 		return true
 	}
@@ -48,19 +50,23 @@ func (a *Analyzer) parameterDefaultMismatch(declared *types.FunctionType, value 
 	return !sameDefaultData(x, y, typ)
 }
 
-func (a *Analyzer) defaultConstant(value any) (any, bool) {
-	expr, ok := value.(ast.Expression)
-	if !ok {
+func (values parameterDefaults) constant(value any) (any, bool) {
+	// Public unit headers can hold a detached scalar snapshot.
+	switch v := value.(type) {
+	case *ast.IntegerLiteral:
+		return v.Value, true
+	case *ast.BooleanLiteral:
+		return v.Value, true
+	case *ast.StringLiteral:
+		return v.Value, true
+	case *ast.FloatLiteral:
+		return v.Value, true
+	case ast.Expression:
+		data, known := values[v]
+		return data, known
+	default:
 		return value, true
 	}
-	switch expr.(type) {
-	case *ast.IntegerLiteral, *ast.BooleanLiteral, *ast.StringLiteral, *ast.FloatLiteral:
-		// A unit's public signature can hold a detached scalar snapshot.
-		v, err := a.evaluateConstant(expr)
-		return v, err == nil
-	}
-	v, ok := a.defaultConstants[expr]
-	return v, ok
 }
 
 // Walk the declared type so nested aliases and integer-to-float promotions
@@ -206,7 +212,7 @@ func (a *Analyzer) checkImplementationDefaults(method *ast.FunctionDecl, declare
 		pos = method.AfterSignaturePos
 	}
 	for i, param := range method.Parameters {
-		if a.parameterDefaultMismatch(declared, a.checkedParamGroups[param.Type], i) {
+		if a.defaultConstants.mismatch(declared, a.checkedParamGroups[param.Type], i) {
 			name := functionParameterName(declared, i)
 			a.addStructuredError(NewGenericError(pos, parameterDefaultMismatchMessage(i, name)))
 		}

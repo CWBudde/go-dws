@@ -24,11 +24,11 @@ func (a *Analyzer) bindMemberOverload(site ast.Node, receiver types.Type, select
 	})
 }
 
-func (a *Analyzer) bindRoutineOverload(id *ast.Identifier, selected *Symbol, signature *types.FunctionType) {
+func (a *Analyzer) bindRoutineOverload(id *ast.Identifier, selected *Symbol, signature *types.FunctionType, reference bool) {
 	if selected.unitBody != nil {
 		a.semanticInfo.SetUnitRoutine(id, selected.unitBody)
 	}
-	a.semanticInfo.SetOverload(id, ast.OverloadBinding{Signature: signature, Declaration: selected.unitBody})
+	a.semanticInfo.SetOverload(id, ast.OverloadBinding{Signature: signature, Declaration: selected.unitBody, Reference: reference})
 }
 
 // An explicit overload directive can extend a builtin. Compare the registry's
@@ -112,11 +112,14 @@ func (a *Analyzer) bindOperatorUse(site ast.Node, sig *types.OperatorSignature) 
 // A bare overloaded routine in value position has one call reading when the
 // empty argument list selects a unique signature, including default arguments.
 func (a *Analyzer) bareRoutineOverload(expr ast.Expression, id *ast.Identifier, sym *Symbol, expected types.Type) types.Type {
-	if types.IsPointerType(expected) || (!sym.IsOverloadSet && !sym.HasOverloadDirective) {
+	if !sym.IsOverloadSet && !sym.HasOverloadDirective {
 		return nil
 	}
 	if a.currentFunction != nil && ident.Equal(a.currentFunction.Name.Value, id.Value) {
 		return nil
+	}
+	if types.IsPointerType(expected) {
+		return a.overloadedRoutineReference(id, sym, expected)
 	}
 	selected, err := ResolveOverload(unitCandidates(sym), nil)
 	if err != nil {
@@ -129,10 +132,62 @@ func (a *Analyzer) bareRoutineOverload(expr ast.Expression, id *ast.Identifier, 
 	if a.isBoundHelperMethod(id.Value, fn) {
 		a.annotateHelperCall(a.currentHelperType, id, fn)
 	} else {
-		a.bindRoutineOverload(id, selected, fn)
+		a.bindRoutineOverload(id, selected, fn, false)
 	}
 	a.semanticInfo.SetImplicitCall(expr)
 	return fn.ReturnType
+}
+
+// A qualified routine has a namespace, not a receiver expression to evaluate.
+func (a *Analyzer) unitOverloadReference(member *ast.MemberAccessExpression, expected types.Type) types.Type {
+	if !types.IsPointerType(expected) {
+		return nil
+	}
+	symbol := a.unitMember(member)
+	if symbol == nil || !symbol.IsOverloadSet {
+		return nil
+	}
+	pointer := a.overloadedRoutineReference(member.Member, symbol, expected)
+	a.annotateMemberPointerType(member, pointer)
+	return pointer
+}
+
+// ReadImplicitCall uses the delegate's parameter list only for a reference.
+// Prefer a compatible signature, including parameter modes and result. If
+// none fits, report a bad argument list or let assignment diagnose the
+// selected pointer's incompatible type.
+func (a *Analyzer) overloadedRoutineReference(id *ast.Identifier, sym *Symbol, expected types.Type) types.Type {
+	if !sym.IsOverloadSet {
+		return nil
+	}
+	target, _ := implicitSignature(expected)
+	if target == nil {
+		return nil
+	}
+	var selected *Symbol
+	for _, candidate := range sym.Overloads {
+		if sig, ok := candidate.Type.(*types.FunctionType); ok && types.FunctionPointerFromFunctionType(sig).IsCompatibleWith(expected) {
+			selected = candidate
+			break
+		}
+	}
+	if selected == nil {
+		var err error
+		selected, err = ResolveOverload(sym.Overloads, target.Parameters)
+		if err != nil {
+			a.addStructuredError(NewNoOverloadMatchError(id.Pos(), sym.Name))
+			return expected
+		}
+	}
+	signature, ok := selected.Type.(*types.FunctionType)
+	if !ok {
+		return nil
+	}
+	a.bindRoutineOverload(id, selected, signature, true)
+	pointer := types.FunctionPointerFromFunctionType(signature)
+	pointer.Name = sym.Name
+	a.semanticInfo.SetResolvedType(id, pointer)
+	return pointer
 }
 
 func (a *Analyzer) bareClassOverload(member *ast.Identifier, class *types.ClassType, expected types.Type, classOnly bool) *types.MethodInfo {

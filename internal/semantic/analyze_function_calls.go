@@ -706,7 +706,7 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 			a.addError("selected overload for '%s' is not a function type at %s", funcIdent.Value, expr.Token.Pos.String())
 			return nil
 		}
-		a.bindRoutineOverload(funcIdent, selected, funcType)
+		a.bindRoutineOverload(funcIdent, selected, funcType, false)
 	} else {
 		if sym.unitBody != nil {
 			a.semanticInfo.SetUnitRoutine(funcIdent, sym.unitBody)
@@ -737,7 +737,7 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 			return nil
 		}
 		if sym.HasOverloadDirective {
-			a.bindRoutineOverload(funcIdent, sym, funcType)
+			a.bindRoutineOverload(funcIdent, sym, funcType, false)
 		}
 	}
 	return a.checkFunctionArguments(expr, funcIdent, funcType, sym, sym.IsOverloadSet)

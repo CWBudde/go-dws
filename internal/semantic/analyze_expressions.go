@@ -85,7 +85,7 @@ func (a *Analyzer) analyzeExpression(expr ast.Expression) (resolvedType types.Ty
 	case *ast.IndexExpression:
 		return a.analyzeIndexExpression(e)
 	case *ast.AddressOfExpression:
-		return a.analyzeAddressOfExpression(e)
+		return a.analyzeAddressOfExpression(e, nil)
 	case *ast.LambdaExpression:
 		return a.analyzeLambdaExpression(e)
 	case *ast.OldExpression:
@@ -248,17 +248,20 @@ func (a *Analyzer) analyzeExpressionWithExpectedType(expr ast.Expression, expect
 			// enclosing argument checker reports its own mismatch and continues.
 			return types.NIL
 		}
-		resultType := a.resolvePointerRead(e, a.analyzeExpression(e), expectedType)
+		resultType := a.resolvePointerRead(e, a.analyzeAddressOfExpression(e, expectedType), expectedType)
 		a.checkPointerContextArity(e, resultType, expectedType)
 		return resultType
 	case *ast.CallExpression:
 		// Overloads are selected by arguments. Expected result types do not break ties.
 		return a.analyzeCallExpression(e)
 	case *ast.GroupedExpression:
+		if _, address := ungroupOperand(e).(*ast.AddressOfExpression); address && types.IsPointerType(expectedType) {
+			return a.analyzeExpressionWithExpectedType(e.Expression, expectedType)
+		}
 		result := a.analyzeExpression(e.Expression)
 		// Grouped helper reads lose the outer expected type in DWScript. Other
 		// routine references retain the behavior from before grouping was preserved.
-		if result != nil && expectedType != nil && types.IsPointerType(expectedType) && !a.isGroupedHelperValue(e) {
+		if types.IsPointerType(expectedType) && !a.isGroupedHelperValue(e) {
 			return a.analyzeExpressionWithExpectedType(e.Expression, expectedType)
 		}
 		return result

@@ -330,6 +330,17 @@ func (a *Analyzer) analyzeUnitImplementationSection(
 // private routine. It reports whether to check the body, even if a duplicate
 // declaration prevented it from being bound.
 func (a *Analyzer) bindUnitImplementation(decl *ast.FunctionDecl, candidates []*ast.FunctionDecl, implemented map[*ast.FunctionDecl]bool) bool {
+	if len(candidates) != 0 && candidates[0].IsOverload && !decl.IsForward {
+		header, rejected := a.unitOverloadHeader(decl, candidates)
+		if rejected {
+			// Check the rejected body, leaving the public forwards untouched.
+			return decl.Body != nil
+		}
+		if header != nil {
+			return a.completeUnitHeader(header, decl, implemented)
+		}
+		candidates = nil // New private overload.
+	}
 	// Matching a public signature bypasses registerRoutineHeader. Check
 	// implementation defaults here, before any body or later imports.
 	if len(candidates) != 0 {
@@ -347,42 +358,7 @@ func (a *Analyzer) bindUnitImplementation(decl *ast.FunctionDecl, candidates []*
 			}
 			continue
 		}
-		// EXPORT is only unexpected while the header still awaits its body; after
-		// that the routine is a duplicate and is reported as one below.
-		if decl.IsExport && candidate.IsForward && !candidate.IsExternal && !implemented[candidate] {
-			a.addPunctuationStop(decl.ExportPos, "BEGIN expected")
-		}
-		if decl.IsForward && !decl.IsExternal {
-			a.rejectUnitForward(decl, candidate, implemented[candidate])
-			return false
-		}
-		if implemented[candidate] {
-			// Keep the first binding and check the duplicate body in source order.
-			if candidate.IsOverload {
-				a.addStructuredError(NewGenericError(decl.HeaderEndPos, errMethodAlreadyExists(decl.Name.Value).Error()))
-			} else {
-				a.addStructuredError(NewGenericError(decl.Name.Pos(), fmt.Sprintf(`Name "%s" already exists`, decl.Name.Value)))
-			}
-			a.recoverableRoutineErrors++
-			return decl.Body != nil
-		}
-		signature := a.symbols.outer.bindUnitBody(candidate, decl)
-		if signature != nil {
-			a.checkImplementationDefaults(decl, signature)
-		}
-		if signature != nil && requiredParamCount(signature) < len(decl.Parameters) {
-			// The interface supplies the defaults. The body still refers to
-			// its own parameter names, which may differ from the interface.
-			bound := *signature
-			bound.ParamNames = make([]string, len(decl.Parameters))
-			for i, param := range decl.Parameters {
-				bound.ParamNames[i] = param.Name.Value
-			}
-			a.semanticInfo.SetResolvedType(decl, &bound)
-		}
-		a.semanticInfo.SetUnitRoutine(candidate.Name, decl)
-		implemented[candidate] = true
-		return true
+		return a.completeUnitHeader(candidate, decl, implemented)
 	}
 	if len(candidates) > 0 && (!decl.IsOverload || !candidates[0].IsOverload) {
 		a.addStructuredError(NewGenericError(decl.Name.Pos(), fmt.Sprintf(
@@ -392,6 +368,84 @@ func (a *Analyzer) bindUnitImplementation(decl *ast.FunctionDecl, candidates []*
 	a.registerRoutineHeader(decl, false)
 	a.symbols.bindUnitBody(decl, decl)
 	return true
+}
+
+func (a *Analyzer) completeUnitHeader(candidate, decl *ast.FunctionDecl, implemented map[*ast.FunctionDecl]bool) bool {
+	// EXPORT is only unexpected while the header still awaits its body; after
+	// that the routine is a duplicate and is reported as one below.
+	if decl.IsExport && candidate.IsForward && !candidate.IsExternal && !implemented[candidate] {
+		a.addPunctuationStop(decl.ExportPos, "BEGIN expected")
+	}
+	if decl.IsForward && !decl.IsExternal {
+		a.rejectUnitForward(decl, candidate, implemented[candidate])
+		return false
+	}
+	if implemented[candidate] {
+		// Keep the first binding and check the duplicate body in source order.
+		if candidate.IsOverload {
+			a.addStructuredError(NewGenericError(decl.HeaderEndPos, errMethodAlreadyExists(decl.Name.Value).Error()))
+		} else {
+			a.addStructuredError(NewGenericError(decl.Name.Pos(), fmt.Sprintf(`Name "%s" already exists`, decl.Name.Value)))
+		}
+		a.recoverableRoutineErrors++
+		return decl.Body != nil
+	}
+	signature := a.symbols.outer.bindUnitBody(candidate, decl)
+	if signature != nil {
+		a.checkImplementationDefaults(decl, signature)
+	}
+	if signature != nil && requiredParamCount(signature) < len(decl.Parameters) {
+		// The interface supplies the defaults. The body still refers to
+		// its own parameter names, which may differ from the interface.
+		bound := *signature
+		bound.ParamNames = make([]string, len(decl.Parameters))
+		for i, param := range decl.Parameters {
+			bound.ParamNames[i] = param.Name.Value
+		}
+		a.semanticInfo.SetResolvedType(decl, &bound)
+	}
+	a.semanticInfo.SetUnitRoutine(candidate.Name, decl)
+	implemented[candidate] = true
+	return true
+}
+
+// unitOverloadHeader compares the implementation in its own scope with the
+// already resolved public headers. Importing the unit must produce the same
+// selection as reading the declarations in a single program.
+func (a *Analyzer) unitOverloadHeader(decl *ast.FunctionDecl, headers []*ast.FunctionDecl) (header *ast.FunctionDecl, rejected bool) {
+	sig := a.routineSignature(decl)
+	if sig == nil {
+		return nil, true
+	}
+	exports, name := a.symbols.outer, decl.Name.Value
+	if match := exports.matchingForward(name, sig, a.defaultConstants); match != nil {
+		for _, candidate := range headers {
+			if candidate.Name.Pos() == match.DeclPosition {
+				return candidate, false
+			}
+		}
+	}
+	existing, found := exports.symbols.Get(name)
+	if !found {
+		return nil, false
+	}
+	var err error
+	switch {
+	case !decl.IsOverload:
+		err = exports.validateOverloadDirectives(name, existing, false, false)
+		if err == nil {
+			err = requireOverloadDirective(name, existing, false, false)
+		}
+	case exports.hasReturnTypeConflict(name, sig):
+		err = errOverloadAmbiguous(name)
+	default:
+		err = exports.checkAmbiguousOverload(name, sig, existing)
+	}
+	if err != nil {
+		a.addStructuredError(NewGenericError(decl.Pos(), err.Error()))
+		a.recoverableRoutineErrors++
+	}
+	return nil, err != nil
 }
 
 // rejectUnitForward mirrors DefineOverload without changing the public symbols.

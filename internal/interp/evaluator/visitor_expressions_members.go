@@ -31,7 +31,9 @@ import (
 // - Inheritance chain searched for class vars/consts/methods
 // - Type helpers can extend any type with properties/methods
 func (e *Evaluator) VisitMemberAccessExpression(node *ast.MemberAccessExpression, ctx *ExecutionContext) (result Value) {
-	if binding, bound := e.overloadBinding(node); bound && binding.Method != nil {
+	if binding, bound := e.overloadBinding(node); bound && binding.Reference {
+		return e.captureOverload(node.Member, node.Object, binding, ctx)
+	} else if bound && binding.Method != nil {
 		return e.VisitMethodCallExpression(&ast.MethodCallExpression{
 			BaseNode: node.BaseNode, Object: node.Object, Method: node.Member,
 		}, ctx)

@@ -77,6 +77,55 @@ func (e *Evaluator) boundRoutine(binding ast.OverloadBinding, candidates []*ast.
 	return nil
 }
 
+// captureOverload binds a checked reference once. A qualified unit name
+// identifies a declaration scope and has no receiver value to evaluate.
+func (e *Evaluator) captureOverload(id *ast.Identifier, receiver ast.Expression, binding ast.OverloadBinding, ctx *ExecutionContext) Value {
+	if binding.Method != nil {
+		return e.captureMethodOverload(id, receiver, ctx)
+	}
+	var candidates []*ast.FunctionDecl
+	if receiver != nil {
+		candidates = e.visibleFunctions(e.unitReceiver(receiver, ctx), id)
+	} else if set := visibleLocalFunctions(ctx.Env(), id.Value, true); set != nil {
+		if fn := e.boundRoutine(binding, set.Decls, ctx); fn != nil {
+			selected := *set
+			selected.Decls = []*ast.FunctionDecl{fn}
+			return e.localRoutinePointer(&selected, nil, ctx)
+		}
+	} else {
+		candidates = e.unqualifiedFunctions(id, ctx)
+	}
+	fn := e.boundRoutine(binding, candidates, ctx)
+	if fn == nil {
+		return e.newError(id, "selected overload of %q is unavailable", id.Value)
+	}
+	return &runtime.FunctionPointerValue{
+		Function: fn, Closure: ctx.Env(), PointerType: e.buildFunctionPointerType(fn, ctx),
+	}
+}
+
+func (e *Evaluator) captureMethodOverload(id *ast.Identifier, receiver ast.Expression, ctx *ExecutionContext) Value {
+	var self Value
+	if receiver != nil {
+		self = e.normalizeMemberReceiver(e.Eval(receiver, ctx), receiver, id, ctx)
+		if isError(self) || ctx.Exception() != nil {
+			return self
+		}
+	} else if value, ok := ctx.Env().Get("Self"); ok {
+		self = value
+	} else {
+		self, _, _ = currentClassMetaValue(ctx)
+	}
+	method := e.checkedReceiverMethod(e.helperReceiverClassInfo(self), id.Value, id, ctx)
+	if method == nil {
+		return e.newError(id, "selected method overload of %q is unavailable", id.Value)
+	}
+	if obj, ok := self.(ObjectValue); ok && method.IsClassMethod {
+		self = e.classSelfForInstance(obj, self)
+	}
+	return e.createFunctionPointerFromDecl(method, self, ctx)
+}
+
 // boundClassMethod finds the selected signature on its declaring class, then
 // follows only overrides of that slot. Runtime method lists are derived-first.
 // The VMT's name/arity key alone cannot distinguish same-arity overloads.

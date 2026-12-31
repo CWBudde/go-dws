@@ -81,6 +81,8 @@ func (b *body) invokeCallback(site ast.Node, callback *ir.Value, actual ...*ir.V
 
 func (b *body) functionValue(site, target ast.Expression, t ir.Type) *ir.Value {
 	switch n := target.(type) {
+	case *ast.GroupedExpression:
+		return b.functionValue(n.Expression, n.Expression, t)
 	case *ast.AddressOfExpression:
 		return b.functionValue(site, n.Operator, t)
 	case *ast.LambdaExpression:
@@ -90,6 +92,11 @@ func (b *body) functionValue(site, target ast.Expression, t ir.Type) *ir.Value {
 	case *ast.Identifier:
 		return b.namedFunction(site, n, t)
 	case *ast.MemberAccessExpression:
+		if b.info.UnitReceiver(n.Object) != "" {
+			if binding, ok := b.info.GetOverload(site); ok && binding.Reference && binding.Declaration != nil {
+				return b.resolveFunction(site, n.Member, ident.Normalize(n.Member.Value), t, []*ast.FunctionDecl{binding.Declaration})
+			}
+		}
 		if key := ident.Normalize(n.Member.Value); key == "classname" || key == "classtype" {
 			return b.classReferenceMethod(n.Member, b.expr(n.Object), key, t)
 		}

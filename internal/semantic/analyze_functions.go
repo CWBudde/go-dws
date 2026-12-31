@@ -118,126 +118,11 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 		}
 	}()
 
-	// Regular function (not method): resolve parameter and return types
-	paramTypes = make([]types.Type, 0, len(decl.Parameters))
-	paramNames := make([]string, 0, len(decl.Parameters))
-	paramTypeNames := make([]string, 0, len(decl.Parameters))
-	defaultValues := make([]interface{}, 0, len(decl.Parameters))
-	lazyParams := make([]bool, 0, len(decl.Parameters))
-	varParams := make([]bool, 0, len(decl.Parameters))
-	constParams := make([]bool, 0, len(decl.Parameters))
-	strictParams := make([]bool, 0, len(decl.Parameters))
-	var openArrayParams []bool
-
-	for i, param := range decl.Parameters {
-		// Validate that lazy, var, and const are mutually exclusive
-		exclusiveCount := 0
-		if param.IsLazy {
-			exclusiveCount++
-		}
-		if param.ByRef {
-			exclusiveCount++
-		}
-		if param.IsConst {
-			exclusiveCount++
-		}
-		if exclusiveCount > 1 {
-			a.addError("parameter '%s' cannot have multiple modifiers (lazy/var/const) in function '%s' at %s",
-				param.Name.Value, decl.Name.Value, param.Token.Pos.String())
-			return nil, nil, false
-		}
-
-		if param.Type == nil {
-			a.addError("parameter '%s' missing type annotation in function '%s'",
-				param.Name.Value, decl.Name.Value)
-			return nil, nil, false
-		}
-		if isRefusedTypeExpression(param.Type) {
-			// The parser already reported "Type expected" for it.
-			return nil, nil, false
-		}
-		paramType, err := a.resolveTypeExpression(param.Type)
-		if _, ok := err.(notATypeError); ok {
-			a.addStructuredError(NewGenericError(param.Type.Pos(), err.Error()))
-			paramType, err = types.VARIANT, nil
-		}
-		if err == nil && paramType == nil {
-			return nil, nil, false
-		}
-		if err != nil {
-			a.addError("unknown parameter type '%s' in function '%s': %v",
-				getTypeExpressionName(param.Type), decl.Name.Value, err)
-			return nil, nil, false
-		}
-		// Open arrays and named aliases can resolve to the same type.
-		// Capture the declaration before normalizing const Variant arrays.
-		openArray := declaresArrayOfConst(param.Type)
-		if openArray {
-			if openArrayParams == nil {
-				openArrayParams = make([]bool, len(decl.Parameters))
-			}
-			openArrayParams[i] = true
-		}
-		if param.IsConst {
-			if arrayType, ok := paramType.(*types.ArrayType); ok && arrayType.ElementType == types.VARIANT {
-				paramType = types.ARRAY_OF_CONST
-			}
-		}
-
-		defaultValue := a.analyzeParameterDeclaration(param, paramType)
-
-		paramTypes = append(paramTypes, paramType)
-		paramNames = append(paramNames, param.Name.Value)
-		paramTypeNames = append(paramTypeNames, semanticDeclaredTypeName(param.Type, paramType))
-		defaultValues = append(defaultValues, defaultValue)
-		lazyParams = append(lazyParams, param.IsLazy)
-		varParams = append(varParams, param.ByRef)
-		constParams = append(constParams, param.IsConst)
-		strictParams = append(strictParams, isStrictTypeAnnotation(param.Type))
+	funcType := a.routineSignature(decl)
+	if funcType == nil {
+		return nil, nil, false
 	}
-
-	// Determine return type
-	if decl.ReturnType != nil {
-		var err error
-		a.checkOpenArrayStorage(decl.ReturnType)
-		returnType, err = a.resolveTypeExpression(decl.ReturnType)
-		if err != nil {
-			a.addError("unknown return type '%s' in function '%s': %v",
-				getTypeExpressionName(decl.ReturnType), decl.Name.Value, err)
-			return nil, nil, false
-		}
-	} else {
-		returnType = types.VOID
-	}
-
-	// Create function type with metadata (handles lazy, var, const, defaults)
-	var funcType *types.FunctionType
-	if len(paramTypes) > 0 {
-		// Check if last parameter is dynamic array (variadic)
-		lastParamType := paramTypes[len(paramTypes)-1]
-		if arrayType, ok := lastParamType.(*types.ArrayType); ok && arrayType.IsDynamic() {
-			variadicType := arrayType.ElementType
-			funcType = types.NewVariadicFunctionTypeWithMetadata(
-				paramTypes, paramNames, defaultValues, lazyParams, varParams, constParams,
-				variadicType, returnType,
-			)
-		} else {
-			funcType = types.NewFunctionTypeWithMetadata(
-				paramTypes, paramNames, defaultValues, lazyParams, varParams, constParams, returnType,
-			)
-		}
-	} else {
-		funcType = types.NewFunctionTypeWithMetadata(
-			paramTypes, paramNames, defaultValues, lazyParams, varParams, constParams, returnType,
-		)
-	}
-	funcType.Name = decl.Name.Value
-	funcType.IsClassMethod = decl.IsClassMethod
-	funcType.IsConstructor = decl.IsConstructor
-	funcType.IsDestructor = decl.IsDestructor
-	funcType.ParamTypeNames = paramTypeNames
-	funcType.StrictParams = strictParams
-	funcType.OpenArrayParams = openArrayParams
+	paramTypes, returnType = funcType.Parameters, funcType.ReturnType
 
 	// Register function/overload with position info for error messages
 	// `forward` is meaningless on an external routine (the host implements it),
@@ -245,7 +130,7 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 	isForward := decl.IsForward && !decl.IsExternal
 	var matchedForward *Symbol
 	if !isForward {
-		matchedForward = a.symbols.matchingForward(decl.Name.Value, funcType)
+		matchedForward = a.symbols.matchingForward(decl.Name.Value, funcType, a.defaultConstants)
 	}
 	repeatedExport := decl.IsExport && matchedForward != nil
 	if conventionHintPending && !decl.IsForward {
@@ -271,7 +156,7 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 	if decl.IsOverload && a.symbols.hasReturnTypeConflict(decl.Name.Value, funcType) {
 		a.addStructuredError(NewGenericError(decl.Pos(), errOverloadAmbiguous(decl.Name.Value).Error()))
 	}
-	if err := a.symbols.DefineOverload(decl.Name.Value, funcType, decl.IsOverload, isForward, decl.Name.Token.Pos); err != nil {
+	if err := a.symbols.defineOverload(decl.Name.Value, funcType, decl.IsOverload, isForward, decl.Name.Token.Pos, matchedForward); err != nil {
 		pos := decl.Token.Pos
 		switch declarationAnchor(err) {
 		case anchorRoutineName:
@@ -329,8 +214,7 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 		// view of this successfully bound declaration with the original defaults.
 		if bound := matchedForward.forwardDefaultSignature; bound != nil {
 			if matchedForward.HasOverloadDirective {
-				// Explicit overload selection can match a differently named
-				// implementation parameter. Keep its lexical name in the body.
+				// Keep the implementation's spelling and the declaration's defaults.
 				funcType.DefaultValues = bound.DefaultValues
 				bound = funcType
 			}
@@ -338,8 +222,13 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 		}
 	}
 	if isForward {
-		if forward := a.symbols.matchingForward(decl.Name.Value, funcType); forward != nil {
-			forward.forwardDefaultSignature = a.bindForwardDefaultSignature(funcType)
+		// This is the newly registered declaration itself. Do not compare
+		// its defaults to themselves (some have no supported fold).
+		for _, forward := range a.symbols.GetOverloadSet(decl.Name.Value) {
+			if forward.Type == funcType {
+				forward.forwardDefaultSignature = a.bindForwardDefaultSignature(funcType)
+				break
+			}
 		}
 	}
 
@@ -348,6 +237,101 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 	}
 
 	return paramTypes, returnType, true
+}
+
+// routineSignature resolves an ordinary header in the current lexical
+// scope. Unit implementations and local routines use the same metadata.
+func (a *Analyzer) routineSignature(decl *ast.FunctionDecl) *types.FunctionType {
+	sig := types.NewFunctionType(make([]types.Type, len(decl.Parameters)), types.VOID)
+	sig.Name, sig.IsClassMethod = decl.Name.Value, decl.IsClassMethod
+	sig.IsConstructor, sig.IsDestructor = decl.IsConstructor, decl.IsDestructor
+	for i, param := range decl.Parameters {
+		paramType := a.routineParameterType(decl, param)
+		if paramType == nil {
+			return nil
+		}
+		sig.Parameters[i] = paramType
+		sig.ParamTypeNames[i] = semanticDeclaredTypeName(param.Type, paramType)
+		a.setParameterMetadata(sig, param, i)
+	}
+	if decl.ReturnType != nil {
+		a.checkOpenArrayStorage(decl.ReturnType)
+		result, err := a.resolveTypeExpression(decl.ReturnType)
+		if err != nil {
+			a.addError("unknown return type '%s' in function '%s': %v", getTypeExpressionName(decl.ReturnType), decl.Name.Value, err)
+			return nil
+		}
+		sig.ReturnType = result
+	}
+	if n := len(sig.Parameters); n > 0 {
+		if array, ok := sig.Parameters[n-1].(*types.ArrayType); ok && array.IsDynamic() {
+			sig.IsVariadic, sig.VariadicType = true, array.ElementType
+		}
+	}
+	return sig
+}
+
+func (a *Analyzer) routineParameterType(decl *ast.FunctionDecl, param *ast.Parameter) types.Type {
+	// Validate that lazy, var, and const are mutually exclusive
+	exclusiveCount := 0
+	if param.IsLazy {
+		exclusiveCount++
+	}
+	if param.ByRef {
+		exclusiveCount++
+	}
+	if param.IsConst {
+		exclusiveCount++
+	}
+	if exclusiveCount > 1 {
+		a.addError("parameter '%s' cannot have multiple modifiers (lazy/var/const) in function '%s' at %s",
+			param.Name.Value, decl.Name.Value, param.Token.Pos.String())
+		return nil
+	}
+
+	if param.Type == nil {
+		a.addError("parameter '%s' missing type annotation in function '%s'",
+			param.Name.Value, decl.Name.Value)
+		return nil
+	}
+	if isRefusedTypeExpression(param.Type) {
+		// The parser already reported "Type expected" for it.
+		return nil
+	}
+	paramType, err := a.resolveTypeExpression(param.Type)
+	if _, ok := err.(notATypeError); ok {
+		a.addStructuredError(NewGenericError(param.Type.Pos(), err.Error()))
+		paramType, err = types.VARIANT, nil
+	}
+	if err == nil && paramType == nil {
+		return nil
+	}
+	if err != nil {
+		a.addError("unknown parameter type '%s' in function '%s': %v",
+			getTypeExpressionName(param.Type), decl.Name.Value, err)
+		return nil
+	}
+	if param.IsConst {
+		if arrayType, ok := paramType.(*types.ArrayType); ok && arrayType.ElementType == types.VARIANT {
+			paramType = types.ARRAY_OF_CONST
+		}
+	}
+	return paramType
+}
+
+func (a *Analyzer) setParameterMetadata(signature *types.FunctionType, param *ast.Parameter, i int) {
+	signature.ParamNames[i] = param.Name.Value
+	signature.VarParams[i] = param.ByRef
+	signature.LazyParams[i] = param.IsLazy
+	signature.ConstParams[i] = param.IsConst
+	signature.StrictParams[i] = isStrictTypeAnnotation(param.Type)
+	signature.DefaultValues[i] = a.analyzeParameterDeclaration(param, signature.Parameters[i])
+	if declaresArrayOfConst(param.Type) {
+		if signature.OpenArrayParams == nil {
+			signature.OpenArrayParams = make([]bool, len(signature.Parameters))
+		}
+		signature.OpenArrayParams[i] = true
+	}
 }
 
 // bindForwardDefaultSignature captures scalar defaults at their declaration,

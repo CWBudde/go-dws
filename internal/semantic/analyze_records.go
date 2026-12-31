@@ -267,6 +267,7 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 			funcType = types.NewProcedureType(paramTypes)
 		}
 		funcType.Name, funcType.IsClassMethod = methodName, method.IsClassMethod
+		funcType.IsConstructor, funcType.IsDestructor = method.IsConstructor, method.IsDestructor
 		a.setMemberParameterMetadata(funcType, params, recordType)
 
 		overloads := recordType.GetMethodOverloads(lowerMethodName)

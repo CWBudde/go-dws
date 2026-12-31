@@ -3,12 +3,58 @@ package dwscript
 import (
 	"bytes"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/cwbudde/go-dws/internal/testutil/equivalence"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/printer"
 )
+
+func TestOverloadReferences(t *testing.T) {
+	for _, tc := range equivalence.OverloadReferences() {
+		t.Run(tc.Name, func(t *testing.T) {
+			dir := t.TempDir()
+			for name, source := range tc.Units {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			checkBothModesOutput(t, tc.Source, tc.Output, WithUnitSearchPaths(dir))
+		})
+	}
+}
+
+func TestOverloadReferencesLocal(t *testing.T) {
+	const src = `type F=function(n:Float):String;
+procedure Outer(p:String);
+begin
+ function Pick(x:Integer): Integer; overload; begin Result:=x; end;
+ function Pick(x:Float): String; overload; begin Result:=p; end;
+ var f1:F:=@Pick; Print(f1(3)); f1:=Pick; Print(f1(4)); Print(Pick(5));
+end;
+Outer('l'); Outer('m');`
+	engine, err := New(WithOutput(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, err := engine.Compile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := engine.Run(program)
+	if err != nil || result.Output != "ll5mm5" {
+		t.Fatalf("local capture = %+v, %v", result, err)
+	}
+	if engine, err = New(WithDWScriptCompatibility(true)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = engine.Compile(src); err == nil || !strings.Contains(err.Error(), "Local procedure/function cannot be used as delegate") {
+		t.Fatalf("compatibility error = %v", err)
+	}
+}
 
 func TestForwardDefaultDirection_ExportStops(t *testing.T) {
 	for _, suffix := range []string{"export; begin end;", "export;", "export", "export 42; cdecl; begin Bad; end; {$ERROR 'late'} Later;"} {
@@ -342,18 +388,16 @@ Caller;`
 }
 
 func TestForwardDefaultDirection_OverloadBodyNames(t *testing.T) {
-	// Explicit overload matching currently allows different names. Its body
-	// uses the implementation name even when it inherits a default.
-	const source = "procedure P(X: Integer = 2); overload; forward; procedure P(Y: Integer); begin PrintLn(Y); end; P();"
-	var output bytes.Buffer
-	engine, err := New(WithOutput(&output))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := engine.Eval(source); err != nil {
-		t.Fatal(err)
-	}
-	if got := output.String(); got != "2\n" {
-		t.Fatalf("got %q", got)
+	const header = "procedure P(X: Integer = 2); overload; forward; "
+	checkBothModesOutput(t, header+"procedure P(x: Integer); begin PrintLn(x); end; P();", "2\n")
+	for _, compat := range []bool{false, true} {
+		engine, err := New(WithOutput(nil), WithDWScriptCompatibility(compat))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = engine.Compile(header + "procedure P(Y: Integer); begin PrintLn(Y); end; P();")
+		if err == nil || !strings.Contains(err.Error(), `Overloaded procedure "P"`) || !strings.Contains(err.Error(), `"P" was forward declared but not implemented`) {
+			t.Errorf("compatibility=%t: renamed implementation: %v", compat, err)
+		}
 	}
 }

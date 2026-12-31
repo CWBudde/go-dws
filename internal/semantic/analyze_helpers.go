@@ -264,49 +264,33 @@ func (a *Analyzer) helperMethodImplementationMatchesDeclaration(decl *ast.Functi
 		return false
 	}
 
-	paramTypes := make([]types.Type, 0, len(decl.Parameters))
-	for _, param := range decl.Parameters {
-		paramType, err := a.resolveTypeExpression(param.Type)
-		if err != nil || paramType == nil {
-			return false
-		}
-		a.analyzeMemberParameter(param, paramType, helperType)
-		paramTypes = append(paramTypes, paramType)
+	sig := a.memberImplementationSignature(decl, helperType)
+	if sig == nil {
+		return false
 	}
-
-	var returnType types.Type = types.VOID
-	if decl.ReturnType != nil {
-		resolvedReturn, err := a.resolveTypeExpression(decl.ReturnType)
-		if err != nil || resolvedReturn == nil {
-			return false
-		}
-		returnType = resolvedReturn
-	}
-
 	for _, overload := range overloads {
-		if overload == nil || len(overload.Parameters) != len(paramTypes) {
+		if overload == nil {
 			continue
 		}
-		matches := true
-		for i, paramType := range paramTypes {
-			if !types.IsIdentical(overload.Parameters[i], paramType) {
-				matches = false
-				break
+		pending := a.helperForwards[overload]
+		if len(overloads) > 1 || pending != nil && pending.HasOverloadDirective {
+			if !sameOverloadDeclaration(overload, sig, a.defaultConstants) {
+				continue
 			}
+		} else if !SignaturesEqual(overload, sig) || !overload.ReturnType.Equals(sig.ReturnType) {
+			continue
 		}
-		if matches && types.IsIdentical(overload.ReturnType, returnType) {
-			pending := a.helperForwards[overload]
-			if pending == nil || !pending.IsForwarded {
-				a.addOverloadDeclarationError(decl.HeaderEndPos, errMethodAlreadyExists(overload.Name).Error())
-				return true
-			}
-			a.checkImplementationDefaults(decl, overload)
-			pending.IsForwarded = false
-			a.semanticInfo.SetOverloadDeclaration(overload, helperType, decl)
+		if pending == nil || !pending.IsForwarded {
+			a.addOverloadDeclarationError(decl.HeaderEndPos, errMethodAlreadyExists(overload.Name).Error())
 			return true
 		}
+		a.checkImplementationDefaults(decl, overload)
+		pending.IsForwarded = false
+		a.semanticInfo.SetOverloadDeclaration(overload, helperType, decl)
+		return true
 	}
-	return false
+	a.noMatchingImplementation(decl)
+	return true
 }
 
 // isStaticHelperMethod reports whether a helper method is a static class method.
@@ -657,18 +641,7 @@ func (a *Analyzer) setMemberParameterMetadata(signature *types.FunctionType, par
 		defer a.enterMemberConstants(owner)()
 	}
 	for i, param := range params {
-		signature.ParamNames[i] = param.Name.Value
-		signature.VarParams[i] = param.ByRef
-		signature.LazyParams[i] = param.IsLazy
-		signature.ConstParams[i] = param.IsConst
-		signature.StrictParams[i] = isStrictTypeAnnotation(param.Type)
-		signature.DefaultValues[i] = a.analyzeParameterDeclaration(param, signature.Parameters[i])
-		if declaresArrayOfConst(param.Type) {
-			if signature.OpenArrayParams == nil {
-				signature.OpenArrayParams = make([]bool, len(params))
-			}
-			signature.OpenArrayParams[i] = true
-		}
+		a.setParameterMetadata(signature, param, i)
 	}
 }
 
@@ -729,6 +702,7 @@ func (a *Analyzer) analyzeHelperMethod(method *ast.FunctionDecl, helperType *typ
 	}
 	a.setMemberParameterMetadata(funcType, params, helperType)
 	funcType.Name, funcType.IsClassMethod = methodName, method.IsClassMethod
+	funcType.IsConstructor, funcType.IsDestructor = method.IsConstructor, method.IsDestructor
 	a.semanticInfo.SetOverloadDeclaration(funcType, helperType, method)
 
 	// Add method to helper
@@ -759,7 +733,7 @@ func (a *Analyzer) analyzeHelperMethod(method *ast.FunctionDecl, helperType *typ
 		if a.helperForwards == nil {
 			a.helperForwards = make(map[*types.FunctionType]*types.MethodInfo)
 		}
-		info := &types.MethodInfo{Signature: funcType, IsForwarded: true}
+		info := &types.MethodInfo{Signature: funcType, IsForwarded: true, HasOverloadDirective: method.IsOverload}
 		a.helperForwards[funcType] = info
 		a.forwardMethodOrder = append(a.forwardMethodOrder, forwardMethod{
 			prototype: method, ownerName: helperName, info: info, name: methodName, pos: method.Name.Pos(),

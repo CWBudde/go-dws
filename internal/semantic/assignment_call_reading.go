@@ -69,8 +69,11 @@ func (a *Analyzer) analyzeAssignmentUnitMember(member *ast.MemberAccessExpressio
 	if unit == nil {
 		return nil, false
 	}
-	actual := a.analyzeExpression(member)
 	symbol, found := unit.Resolve(member.Member.Value)
+	if found && symbol.IsOverloadSet && types.IsPointerType(expected) {
+		return a.analyzeExpressionWithExpectedType(member, expected), true
+	}
+	actual := a.analyzeExpression(member)
 	if !found || symbol.IsOverloadSet {
 		return actual, true
 	}

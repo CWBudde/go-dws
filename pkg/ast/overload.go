@@ -16,6 +16,8 @@ type OverloadBinding struct {
 	// HelperIndex is the selected slot in the declaring helper's overload set.
 	HelperIndex int
 	Builtin     bool
+	// Reference captures the selected routine without calling it.
+	Reference bool
 }
 
 type overloadDeclaration struct {
@@ -53,6 +55,10 @@ func (si *SemanticInfo) LinkOverloadDeclaration(view, original *types.FunctionTy
 // its original name token. A call through another call has a separate identity.
 func overloadKey(node Node) Node {
 	switch n := node.(type) {
+	case *AddressOfExpression:
+		if n != nil && n.Operator != nil {
+			return overloadKey(n.Operator)
+		}
 	case *CallExpression:
 		if n != nil {
 			return overloadCallee(n)

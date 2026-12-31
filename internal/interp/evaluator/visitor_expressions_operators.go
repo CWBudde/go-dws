@@ -175,7 +175,7 @@ func (e *Evaluator) VisitUnaryExpression(node *ast.UnaryExpression, ctx *Executi
 // **FUNCTION POINTERS**:
 //   - Regular function/procedure references
 //   - Resolved via function registry (case-insensitive lookup)
-//   - For overloaded functions, the first overload is used
+//   - Typed references keep the overload selected by the analyzer
 //   - The function pointer captures the closure environment
 //
 // **METHOD POINTERS** (procedure/function of object):
@@ -189,6 +189,9 @@ func (e *Evaluator) VisitUnaryExpression(node *ast.UnaryExpression, ctx *Executi
 //   - Method pointers are marked as "of object" type
 //   - Used for type checking during assignment and calls
 func (e *Evaluator) VisitAddressOfExpression(node *ast.AddressOfExpression, ctx *ExecutionContext) Value {
+	if binding, bound := e.overloadBinding(node); bound && binding.Reference {
+		return e.Eval(node.Operator, ctx)
+	}
 	// The operator should be an identifier (function/procedure name) or member access (for methods)
 	switch operand := node.Operator.(type) {
 	case *ast.Identifier:
@@ -243,8 +246,7 @@ func (e *Evaluator) VisitAddressOfExpression(node *ast.AddressOfExpression, ctx 
 			return e.newError(node, "undefined function or procedure: %s", operand.Value)
 		}
 
-		// For overloaded functions, use the first overload
-		// Note: Function pointers cannot represent overload sets, only single functions
+		// Untyped addresses retain the first registered declaration.
 		function := overloads[0]
 
 		// Build the function pointer type and create the value

@@ -266,14 +266,28 @@ Call;
 ```
 
 A lone explicitly overloaded forward can coexist with a new overload whose
-parameter types differ. The new overload can use `export`; a later implementation
-of the original signature needs no repeated `overload`. Only the selected forward
-is consumed. Its matching implementation may omit declared defaults: omitted calls
-retain the original scalar values, while supplied arguments override them. Constants
-in the covered defaults retain their declaration meaning through caller shadows;
-source printing keeps the implementation's omitted defaults. Explicit overload
-selection still permits renamed parameters. Exact default-value matching for
-overloads remains incomplete.
+parameter types differ. The new overload can use `export`. A body for the
+original signature needs no repeated `overload`. It must match the declaring
+scope, routine kind, parameter names (case-insensitive), passing modes,
+strictness, types and result. The same default rules apply. A rejected
+rename leaves the original forward pending. You can still supply the right
+body for that signature or any sibling. Printing the source preserves an
+omitted default.
+
+An ordinary call selects an overload from its arguments. To capture a
+specific overload, provide a typed callback variable or parameter.
+The callback's own parameter names may differ. This example prints `f6`.
+Both `@Pick` and `Pick` capture the Float overload in the assignment.
+
+```pascal
+type F = function(n: Float): String;
+function Pick(x: Integer): Integer; overload; forward;
+function Pick(x: Float): String; overload; begin Result := 'f'; end;
+function Pick(x: Integer): Integer; begin Result := 2*x; end;
+var p: F := @Pick;
+Print(p(3));
+Print(Pick(3));
+```
 
 ---
 

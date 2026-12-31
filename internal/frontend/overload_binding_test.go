@@ -21,7 +21,7 @@ func TestCompile_OverloadBindings(t *testing.T) {
 		{"local", "procedure Outer; begin " + pair + " Pick(2); end; Outer();", ""},
 		{"forward", `function Pick(n: Integer): Integer; overload; forward;
  function Pick(s: String): Integer; overload; begin Result := Pick(2) end;
- function Pick(i: Integer): Integer; begin Result := i end;`, ""},
+ function Pick(N: Integer): Integer; begin Result := N end;`, ""},
 		{"record", "type R = record " + pair + " end; var v: R; v.Pick(2);", "R"},
 		{"helper", "type H = helper for Integer " + pair + " end; var v: Integer; v.Pick(2);", "H"},
 		{"class", `type T = class

@@ -76,7 +76,7 @@ type Analyzer struct {
 	hostFunctions         map[string]*types.FunctionType
 	hostCalls             map[*ast.Identifier]*types.FunctionType
 	checkedParamGroups    map[ast.TypeExpression]ast.Expression
-	defaultConstants      map[ast.Expression]any
+	defaultConstants      parameterDefaults
 	dwscriptCompatibility bool
 	filterScript          bool
 	enumElements          map[*types.EnumType]map[string]*Symbol

@@ -79,7 +79,7 @@ defaults. Preserve the [existing helper controls](docs/architecture/helper-overl
   signatures. Compare grouped `lazy`, `var`, `const`, open arrays, missing trailing
   defaults and incompatible constants. Keep working class, record, interface and
   helper checks. Follow [ReadParams](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L12447-L12484).
-- [ ] 15.3 **Compare composite defaults.** Extend [default comparison](internal/semantic/parameter_default_comparison.go)
+- [x] [15.3](https://github.com/CWBudde/go-dws/commit/99c3b5034971083da7b48ffc9d2f6b6090b4cc53) **Compare composite defaults.** Extend [default comparison](internal/semantic/parameter_default_comparison.go)
   beyond scalars for accepted array, set and record constants. Compare folded
   values including one differing nested element, aliases and empty values. Keep
   unsupported expressions distinct from equal values. Exercise omission, addition

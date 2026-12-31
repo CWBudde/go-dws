@@ -189,6 +189,9 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 				a.isClassMethodInHierarchy(a.currentClass, identifier.Value) {
 				a.addIdentifierCaseHint(identifier, a.declaredMethodName(a.currentClass, identifier.Value))
 				a.recordClassMethodUsage(a.currentClass, identifier.Value)
+				if ref := a.methodReferenceOverload(identifier, a.currentClass, expected, a.inClassMethod); ref != nil {
+					return methodPointerFromFunctionType(ref.Signature)
+				}
 				if method := a.bareClassOverload(identifier, a.currentClass, expected, a.inClassMethod); method != nil {
 					return method.Signature.ReturnType
 				}
@@ -252,6 +255,9 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 							return nil
 						}
 						a.recordClassMethodUsage(methodOwner, identifier.Value)
+					}
+					if ref := a.methodReferenceOverload(identifier, a.currentClass, expected, false); ref != nil {
+						return methodPointerFromFunctionType(ref.Signature)
 					}
 					if method := a.bareClassOverload(identifier, a.currentClass, expected, false); method != nil {
 						return method.Signature.ReturnType

@@ -958,7 +958,7 @@ func (a *Analyzer) analyzeClassMethodImplementation(decl *ast.FunctionDecl, clas
 
 	// Resolve overloaded implementations after building their full signature,
 	// including class membership and parameter modes, even on an arity mismatch.
-	if !decl.IsConstructor && isOverloadedMethodSet(classType.GetMethodOverloads(methodName)) {
+	if (!decl.IsConstructor && isOverloadedMethodSet(classType.GetMethodOverloads(methodName))) || (decl.IsConstructor && isOverloadedMethodSet(classType.GetConstructorOverloads(methodName))) {
 		a.analyzeMethodDecl(decl, classType)
 		return
 	}
@@ -1022,6 +1022,13 @@ func (a *Analyzer) analyzeRecordMethodImplementation(decl *ast.FunctionDecl, rec
 	if decl.IsClassMethod {
 		overloads = recordType.GetClassMethodOverloads(lowerMethodName)
 		declaredMethod = recordType.ClassMethods[lowerMethodName]
+	}
+	if isOverloadedMethodSet(overloads) {
+		if signature := a.memberImplementationSignature(decl, recordType); signature != nil {
+			a.bindRecordOverload(decl, recordType, signature, overloads)
+			a.analyzeRecordMethodBody(decl, recordType)
+			return
+		}
 	}
 	if len(overloads) != 0 {
 		declaredMethod, _ = a.findMatchingOverloadForImplementation(decl, overloads)
@@ -1401,7 +1408,7 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 		}
 		methodInfo.HasOverloadDirective = true
 		existingOverloads = nil
-	} else if !method.IsConstructor && method.ClassName != nil && isOverloadedMethodSet(existingOverloads) {
+	} else if method.ClassName != nil && isOverloadedMethodSet(existingOverloads) {
 		target, matched := a.selectMethodImplementation(method, funcType, existingOverloads)
 		if matched {
 			existingOverloads = []*types.MethodInfo{target}

@@ -49,7 +49,7 @@ func (a *Analyzer) forwardParameterMismatch(original, impl *types.FunctionType, 
 	if mode != "" {
 		return fmt.Sprintf("Parameter %d (%s) - %s-parameter expected", i, name, mode)
 	}
-	if a.parameterDefaultMismatch(original, impl.DefaultValues[i], i) {
+	if a.defaultConstants.mismatch(original, impl.DefaultValues[i], i) {
 		return parameterDefaultMismatchMessage(i, name)
 	}
 	return ""

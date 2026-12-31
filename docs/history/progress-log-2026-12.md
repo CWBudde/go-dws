@@ -4931,3 +4931,39 @@ caller and global constants, `7799` for an imported unit and `000078` for
 two fresh zero arrays and two repeated dynamic-array initializers. All pass
 twice on the API, CLI, bytecode, reloaded bytecode, both JavaScript targets,
 WebAssembly and LLVM. The guide example prints 7 then 99 in both modes.
+
+### 15.4 Exact overload declarations and typed references
+
+For `procedure P(x: Integer=1); overload; forward;`, changing only `x` to
+`y`, adding `type` or replacing 1 with 2 used to consume the declaration.
+[The matrix](../../internal/frontend/exact_overload_test.go) checks the
+entire diagnostic stream in both modes with pedantic hints. An unmarked
+mismatch now reports the missing directive at 2:1, then the pending forward
+at 1:11. Marking the renamed body `overload` produces ambiguity at 2:1,
+then the same pending forward. Changing only the result also conflicts.
+A nested routine or a new overload with distinct parameter types leaves
+only the pending forward. Omitting the default, changing case or repeating
+`2-1` works. A rejected body cannot consume a later correct implementation
+or its String sibling. This covers imported unit headers and class, record
+and helper overloads. Class recovery for an unrelated parameter list
+preserves the full `OverloadsFail/overload_missing` diagnostic sequence.
+
+The pinned source checks the [lexical level](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L9774-L9786),
+[routine kind, result and parameters](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L4563-L4580)
+and [parameter names, modes and options](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L6662-L6670).
+The two older controls that allowed renaming now check a rejected rename
+and a case-only change. The existing directional-default and result-conflict
+tests pass. Twenty shuffled runs produced the same outcomes.
+
+[ReadImplicitCall](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L7680-L7704)
+can supply a delegate signature to [ResolveOverload](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L7353-L7367).
+An ordinary `Pick(1)` still selects Integer even when String is expected.
+A Float callback previously lost the selection at `@Pick` or left the
+destination undeclared. During testing the evaluator still printed `6f6`
+where compiled targets printed `ff6`. The checked binding now identifies a
+reference and keeps the selected implementation across grouping, local
+captures, implicit receivers, class methods and unit qualification.
+[The four shared cases](../../internal/testutil/equivalence/overloads.go)
+print `ff6ffff`, `ff567ff`, `TT3` and `uu3uu` twice on each backend.
+Local captures print `ll5mm5` in default mode. Compatibility mode retains
+its local-delegate diagnostic. The guide example prints `f6` in both modes.
