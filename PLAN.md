@@ -93,11 +93,11 @@ Keep accessor identity and argument modes in the checked binding used by
   and `inherited Prop[i]`. Keep `F.Prop()[i]` calling a returning function once.
   Measure `Obj()[i]` versus `Obj[i]` and a callable returning an indexable object.
   Distinguish `[i,j]` from `[i][j]` and test a trailing call on the result.
-- [x] 16.6 **Bind explicit and implicit index values.** Measure a property
+- [x] [16.6](https://github.com/CWBudde/go-dws/commit/de361047459479603f6b900e93feb13fb09bc9fb) **Bind explicit and implicit index values.** Measure a property
   combining `index` with declared parameters against [the reference reader](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5419-L5483).
   Verify argument order, defaults, storage modes, range and error anchors
   for read, write and inherited access. Feed the directive value once.
-- [ ] 16.7 **Measure writes and callback invocation.** Check `Obj.Prop() := v`
+- [x] 16.7 **Measure writes and callback invocation.** Check `Obj.Prop() := v`
   and `Obj.Prop()[i] := v` against ordinary writes. For a function-valued
   property distinguish reading a reference, calling it and calling a nil
   result. Verify hint locations and getter, setter and callback counts.

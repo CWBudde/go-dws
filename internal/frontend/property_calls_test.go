@@ -3,6 +3,9 @@ package frontend
 import (
 	"strings"
 	"testing"
+
+	"github.com/cwbudde/go-dws/internal/semantic"
+	"github.com/cwbudde/go-dws/internal/testutil/equivalence"
 )
 
 func TestCompile_PropertyCallReads(t *testing.T) {
@@ -135,5 +138,97 @@ Syntax Error: ")" expected [line: 6, column: 14]`},
 		if r.Analyzer != nil || r.SemanticAttempted || r.SemanticSuccessful || r.SemanticInfo != nil {
 			t.Errorf("unchecked compilation exposed a checked program")
 		}
+	}
+}
+
+func TestCompile_PropertyCallWrites(t *testing.T) {
+	const scalar = `type T = class
+ f: Integer;
+ function Get: Integer; begin Print('G'); Result := f; end;
+ procedure Put(v: Integer); begin Print('S'); Print(v); f := v; end;
+ property Prop: Integer read Get write Put reintroduce;
+ property Plain: Integer read Get write Put;
+ property Field: Integer read f write f reintroduce;
+ property ReadOnly: Integer read Get reintroduce;
+ property WriteOnly: Integer write Put reintroduce;
+end;
+var Obj := new T;
+function F: T; begin Print('F'); Result := Obj; end;
+function V: Integer; begin Print('V'); Result := 3; end;
+`
+	const indexed = `type T = class
+ function Get(i: Integer): Integer; begin Print('G'); Result := i; end;
+ procedure Put(i,v: Integer); begin Print('S'); Print(i); Print(v); end;
+ property Prop[i: Integer]: Integer read Get write Put reintroduce; default;
+ property Plain[i: Integer]: Integer read Get write Put;
+ property ReadOnly[i: Integer]: Integer read Get reintroduce;
+ property WriteOnly[i: Integer]: Integer write Put reintroduce;
+end;
+var Obj := new T;
+function F: T; begin Print('F'); Result := Obj; end;
+function I: Integer; begin Print('I'); Result := 2; end;
+function V: Integer; begin Print('V'); Result := 3; end;
+`
+	const callback = `type TFunc = function: Integer;
+function Answer: Integer; begin Print('C'); Result := 42; end;
+type T = class
+ function Get: TFunc; begin Print('G'); Result := @Answer; end;
+ function None: TFunc; begin Print('N'); Result := nil; end;
+ property Prop: TFunc read Get reintroduce;
+ property Plain: TFunc read Get;
+ property Nope: TFunc read None reintroduce;
+end;
+var Obj := new T;
+`
+	const hint = `Hint: Property "Prop" reintroduced a method, you should remove empty brackets ()`
+	const bad = `Syntax Error: Invalid Instruction - function or assignment expected`
+	const ro = `Syntax Error: Cannot set a value for a read-only property`
+	for _, tc := range []struct{ prefix, stmt, want string }{
+		{scalar, "Obj.Prop := 2;", ""},
+		{scalar, "Obj.Prop() := 2;", hint + " [line: 14, column: 9]"},
+		{scalar, "Obj.Prop() := True;", hint + ` [line: 14, column: 9]
+Syntax Error: Argument 0 expects type "Integer" instead of "Boolean" [line: 14, column: 10]`},
+		{scalar, "Obj.ReadOnly() := V();", `Hint: Property "ReadOnly" reintroduced a method, you should remove empty brackets () [line: 14, column: 13]
+` + ro + " [line: 14, column: 14]"},
+		{scalar, "Obj.Plain() := V();", bad + " [line: 14, column: 5]\nSyntax Error: Not a method [line: 14, column: 10]"},
+		{scalar, "F() := Obj;", "Syntax Error: invalid assignment target [line: 14, column: 5]"},
+		{scalar, "Obj.Get() := 1;", "Syntax Error: invalid assignment target [line: 14, column: 11]"},
+		{indexed, "Obj.Prop() := 2;", hint + " [line: 13, column: 9]\nSyntax Error: More arguments expected [line: 13, column: 10]"},
+		{indexed, "Print(Obj.Prop());", hint + " [line: 13, column: 15]\nSyntax Error: More arguments expected [line: 13, column: 16]"},
+		{indexed, "Obj.Prop[I()] := 2;", ""},
+		{indexed, "Obj.Prop()[I()] := 2;", hint + " [line: 13, column: 9]"},
+		{indexed, "Obj.Prop()[True] := False;", hint + ` [line: 13, column: 9]
+Syntax Error: Argument 0 expects type "Integer" instead of "Boolean" [line: 13, column: 10]
+Syntax Error: Argument 1 expects type "Integer" instead of "Boolean" [line: 13, column: 10]`},
+		{indexed, "Obj.ReadOnly()[I()] := V();", `Hint: Property "ReadOnly" reintroduced a method, you should remove empty brackets () [line: 13, column: 13]
+` + ro + " [line: 13, column: 14]"},
+		{indexed, "Obj.Plain()[Missing] := Unknown;", bad + " [line: 13, column: 5]\nSyntax Error: Not a method [line: 13, column: 10]"},
+		{callback, "var p: TFunc := Obj.Prop;", ""},
+		{callback, "var p: TFunc := Obj.Prop();", hint + " [line: 11, column: 25]"},
+		{callback, "Print(Obj.Prop()());", hint + " [line: 11, column: 15]"},
+		{callback, "Print(Obj.Plain());", ""},
+		{callback, "Print(Obj.Plain()());", "Syntax Error: Not a method [line: 11, column: 18]"},
+	} {
+		t.Run(tc.stmt, func(t *testing.T) { checkPropertyDiagnostics(t, tc.prefix+tc.stmt, tc.want) })
+	}
+}
+
+func TestCompile_PropertyCallCompounds(t *testing.T) {
+	want := map[string]string{
+		"property-call/compound-scalar": `Hint: Property "Prop" reintroduced a method, you should remove empty brackets () [line: 14, column: 9]
+Syntax Error: Cannot use combined assignment on property [line: 14, column: 12]
+Hint: Property "Field" reintroduced a method, you should remove empty brackets () [line: 14, column: 46]
+Syntax Error: Cannot use combined assignment on property [line: 14, column: 49]`,
+		"property-call/compound-index": `Hint: Property "Prop" reintroduced a method, you should remove empty brackets () [line: 13, column: 7]
+Syntax Error: Cannot use combined assignment on property [line: 13, column: 15]`,
+	}
+	for _, tc := range equivalence.PropertyCallCompounds() {
+		t.Run(tc.Name, func(t *testing.T) {
+			opts := Options{DWScriptCompatibility: true, HintsLevel: semantic.HintsLevelNormal, DisableSymbolDictionaryDiagnostics: true}
+			result := CompileWithOptions(tc.Source, opts)
+			if got := strings.Join(result.DiagnosticStrings(), "\n"); got != want[tc.Name] || got == "" {
+				t.Fatalf("got %q, want %q", got, want[tc.Name])
+			}
+		})
 	}
 }

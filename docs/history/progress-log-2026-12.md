@@ -5509,3 +5509,41 @@ then summary at 4:47 and 4:57. A variable directive gives only
 `Constant expression expected` at 5:42. Parser-only clients retain the
 provisional empty-group error. Unchecked compilation resolves that ambiguity
 without publishing a checked program or suppressing an ordinary array error.
+
+### 16.7 Compatibility writes and returned callbacks
+
+The [pinned reader](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5421-L5435)
+consumes `()` before choosing [write](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5510-L5563)
+or read. A [further pair](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5748-L5762)
+invokes the result. [Statements](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L4686-L4695)
+and [value arguments](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L7785-L7791)
+may invoke the callback implicitly. [Assigned](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L14266-L14274)
+tests the reference itself. These are source comparisons against the pinned
+revision. [Cases and exact traces](../../internal/testutil/equivalence/property_calls.go)
+run in Go and through the compiled operations suite.
+
+Before the fix, `Obj.Prop() := V()` failed with `invalid assignment target`
+at 14:12 and the indexed write failed member lookup at 13:5. The ordinary
+controls printed `VS3G3` and `IVS23`. The [parser](../../internal/parser/assignments_test.go)
+now retains a named empty pair. Binding rejects assignments to functions
+and methods at `:=`. [Diagnostics in both modes](../../internal/frontend/property_calls_test.go)
+with normal hints and dictionary diagnostics off pin the hint at 14:9 or
+13:9, then any argument mismatch at the closing parenthesis. Writing an
+inherited read-only property hints at 4:21 and reports the error at 4:22.
+The implicit write-only read gives the hint at 3:26 and error at 3:27.
+An ordinary non-callback property in call syntax reports the invalid
+instruction at the member and stops at `(` before reaching operands.
+
+Explicit, unqualified and inherited setters now call once. Returning
+receivers and indexed writes print `FIVS23`. Failures before the setter
+and a successful retry print `BobjFXargFIXargFIVS23`. Default combined
+writes print `GVS3G3V6` and `FIGVS25`. In compatibility mode the errors
+are at 14:12 and 14:49, or 13:15, after the corresponding hints.
+
+A typed callback destination previously received an Integer for `Prop()`.
+A second call stopped at its opening parenthesis. The reference, value
+argument and explicit calls now print `GTrueC42GTrueC42GC42GC42GC42`.
+Both parameterized forms print `GC8GIC6GIC6` together. An inherited result
+also works as a callee. A nil reference is unassigned and calling it gives
+`Function pointer is nil` at 12:21. A throwing getter skips the argument
+and callback (`Ggetter`). Parser coverage rose to 5,104/6,440 (79.3%).

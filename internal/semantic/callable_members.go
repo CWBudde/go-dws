@@ -42,7 +42,7 @@ func (a *Analyzer) readBareStoredCallback(site ast.Expression, actual types.Type
 				return actual
 			}
 		}
-	case *ast.MemberAccessExpression:
+	case *ast.MemberAccessExpression, *ast.MethodCallExpression, *ast.CallExpression, *ast.InheritedExpression, *ast.IndexExpression:
 		if !a.isAssignmentCallableReference(ref) {
 			return actual
 		}

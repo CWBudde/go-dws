@@ -13,3 +13,13 @@ func TestPropertyCallReads(t *testing.T) {
 func TestPropertyCallDirectives(t *testing.T) {
 	checkBothModesCases(t, equivalence.PropertyCallDirectives())
 }
+
+func TestPropertyCallWrites(t *testing.T) {
+	checkBothModesCases(t, equivalence.PropertyCallWrites())
+}
+
+func TestPropertyCallCompounds(t *testing.T) {
+	for _, tc := range equivalence.PropertyCallCompounds() {
+		t.Run(tc.Name, func(t *testing.T) { runPropertyIndexProgram(t, tc.Source, tc.Output, true) })
+	}
+}

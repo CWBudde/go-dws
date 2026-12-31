@@ -21,7 +21,7 @@ func TestCompile_ImplicitReintroducedProperty(t *testing.T) {
 		{"bare read", "begin Result := Prop; end;", "", semantic.HintsLevelNormal},
 		{"ordinary scalar", "begin Result := Plain(); Missing; end;", `Syntax Error: Not a method [line: 3, column: 22]`, semantic.HintsLevelNormal},
 		{"grouped scalar", "begin Result := (Prop)(); end;", `Syntax Error: Not a method [line: 3, column: 23]`, semantic.HintsLevelNormal},
-		{"write only", "begin Result := WriteOnly(); end;", "Hint: Property \"WriteOnly\" reintroduced a method, you should remove empty brackets () [line: 3, column: 26]\nSyntax Error: Cannot read a write only property [line: 3, column: 17]", semantic.HintsLevelNormal},
+		{"write only", "begin Result := WriteOnly(); end;", "Hint: Property \"WriteOnly\" reintroduced a method, you should remove empty brackets () [line: 3, column: 26]\nSyntax Error: Cannot read a write only property [line: 3, column: 27]", semantic.HintsLevelNormal},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

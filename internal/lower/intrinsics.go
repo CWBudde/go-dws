@@ -326,9 +326,6 @@ func (b *body) mutateSequence(site ast.Expression, name string, args []ast.Expre
 }
 
 func (b *body) readIndex(e *ast.IndexExpression) *ir.Value {
-	if binding := b.info.PropertyRead(e); binding != nil && binding.Method != nil {
-		return b.propertyMethod(e, binding)
-	}
 	if p, x, args := b.propertyTarget(e); p != nil {
 		return b.readProperty(e, x, p, args)
 	}

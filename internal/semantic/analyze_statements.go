@@ -969,7 +969,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 		}
 
 	case *ast.IndexExpression:
-		if a.analyzeLexicalIndexAssignment(target, stmt) {
+		if a.analyzePropertyTarget(stmt) {
 			return
 		}
 		previousTarget := a.indexedAssignmentTarget
@@ -1099,6 +1099,10 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 			a.reportAssignmentTypeMismatch(pos, stmt.Token.Pos, valueType, targetType)
 		}
 
+	case *ast.MethodCallExpression, *ast.CallExpression, *ast.InheritedExpression:
+		if !a.analyzePropertyTarget(stmt) {
+			a.addStructuredError(NewGenericError(stmt.Token.Pos, "invalid assignment target"))
+		}
 	case *ast.SelfExpression:
 		a.addStructuredError(NewGenericError(stmt.Token.Pos, "Cannot assign a value to the left-side argument"))
 	default:

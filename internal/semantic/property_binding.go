@@ -67,19 +67,39 @@ func (a *Analyzer) propertyMethodBinding(r propertyRequest, indices []ast.Expres
 }
 
 // Resolve a lexical property before probing a default indexer on its value.
-func (a *Analyzer) analyzeLexicalIndexAssignment(target *ast.IndexExpression, stmt *ast.AssignmentStatement) bool {
-	root, nodes := propertyIndexNodes(target)
+func (a *Analyzer) analyzePropertyTarget(stmt *ast.AssignmentStatement) bool {
+	root := stmt.Target
+	var nodes []*ast.IndexExpression
+	if index, ok := root.(*ast.IndexExpression); ok {
+		root, nodes = propertyIndexNodes(index)
+	}
 	var r propertyRequest
 	var ok bool
 	switch v := root.(type) {
 	case *ast.Identifier:
 		r, ok = a.implicitPropertyRequest(nil, v, nodes)
+	case *ast.CallExpression:
+		if name, named := v.Function.(*ast.Identifier); named {
+			r, ok = a.implicitPropertyRequest(v, name, nodes)
+		}
+	case *ast.MethodCallExpression:
+		if !v.Truncated && len(v.Arguments) == 0 {
+			class, prop, meta, found := a.calledPropertyReceiver(v, len(nodes) > 0)
+			if found {
+				r, ok = explicitPropertyRead(v, class, prop, meta, nodes), true
+			}
+		}
 	case *ast.InheritedExpression:
-		if !v.IsCall && a.currentClass != nil && a.currentHelperType == nil {
+		if a.currentClass != nil && a.currentHelperType == nil {
 			r, ok = a.inheritedPropertyRequest(v, a.currentClass.Parent, nodes)
 		}
 	}
 	if ok {
+		if r.called && !r.prop.IsReintroduce {
+			a.addStructuredError(NewInvalidInstructionError(r.read.Member.Pos()))
+			a.addPunctuationStop(r.paren, "Not a method")
+			return true
+		}
 		a.resolvePropertyWrite(r, stmt)
 	}
 	return ok
@@ -129,7 +149,7 @@ func (a *Analyzer) resolvePropertyWrite(r propertyRequest, stmt *ast.AssignmentS
 func (a *Analyzer) checkWriterArguments(r propertyRequest, stmt *ast.AssignmentStatement, args []propertyIndexArgument, value types.Type) {
 	prop := r.prop
 	signature := a.propertyClassAccessor(r.class, prop, true)
-	if r.mode == ast.PropertyReadExplicit && !r.called && !prop.HasIndexValue && !setterValueByRef(signature) && a.checkValueIndices(prop, args) {
+	if prop.IsIndexed && r.mode == ast.PropertyReadExplicit && !r.called && !prop.HasIndexValue && !setterValueByRef(signature) && a.checkValueIndices(prop, args) {
 		// Preserve the usual index and assignment diagnostics for value slots.
 		if value != nil && !a.canAssign(value, prop.Type) {
 			a.reportAssignmentTypeMismatch(allocationMismatchPos(stmt.Value, stmt.Token.Pos), stmt.Token.Pos, value, prop.Type)

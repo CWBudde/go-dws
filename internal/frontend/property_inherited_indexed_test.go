@@ -87,7 +87,8 @@ func TestCompile_InheritedIndexedReadBoundaries(t *testing.T) {
 	const prefix = "type TBase = class function Get(I: Integer): Integer; begin Result := I; end; property Prop[I: Integer]: Integer read Get reintroduce; end;\ntype TChild = class(TBase) procedure Read; end;\nprocedure TChild.Read;\n"
 	tests := []struct{ name, body, want string }{
 		{"nonempty call", "begin PrintLn(inherited Prop(1)[2]); end;", "Syntax Error: cannot call property 'Prop' as a method [line: 4, column: 15]"},
-		{"compatibility write remains unsupported", "begin inherited Prop()[1] := 2; end;", "Syntax Error: cannot call property 'Prop' as a method [line: 4, column: 7]"},
+		{"compatibility write to read-only property", "begin inherited Prop()[1] := 2; end;", `Hint: Property "Prop" reintroduced a method, you should remove empty brackets () [line: 4, column: 21]
+Syntax Error: Cannot set a value for a read-only property [line: 4, column: 22]`},
 		{"bare write to read-only property", "begin inherited Prop[1] := 2; end;", "Syntax Error: Cannot set a value for a read-only property [line: 4, column: 21]"},
 	}
 	for _, tt := range tests {

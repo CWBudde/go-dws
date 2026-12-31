@@ -31,7 +31,7 @@ func (a *Analyzer) analyzeIndexedCompatibilityRead(expr *ast.IndexExpression) (t
 		if call.Truncated || len(call.Arguments) != 0 {
 			return nil, false
 		}
-		class, prop, metaclass, ok := a.indexedCompatibilityReceiver(call)
+		class, prop, metaclass, ok := a.calledPropertyReceiver(call, true)
 		if !ok || (prop.IsReintroduce && call.FirstArgumentToken.Type != token.RPAREN) {
 			return nil, false
 		}
@@ -150,10 +150,10 @@ func indexedCompatibilityClassReader(class *types.ClassType, prop *types.Propert
 	return false
 }
 
-// indexedCompatibilityReceiver must analyze the receiver to classify the
+// calledPropertyReceiver must analyze the receiver to classify the
 // member. When the member is no compatibility candidate, the analyzed type is
 // handed to the ordinary method-call path instead of being analyzed again.
-func (a *Analyzer) indexedCompatibilityReceiver(call *ast.MethodCallExpression) (*types.ClassType, *types.PropertyInfo, bool, bool) {
+func (a *Analyzer) calledPropertyReceiver(call *ast.MethodCallExpression, indexed bool) (*types.ClassType, *types.PropertyInfo, bool, bool) {
 	if a.isNamespaceReceiver(call.Object) {
 		return nil, nil, false, false
 	}
@@ -169,7 +169,7 @@ func (a *Analyzer) indexedCompatibilityReceiver(call *ast.MethodCallExpression) 
 	if ok && a.hasHelperMethod(objectType, call.Method.Value) == nil {
 		prop = visibleClassProperty(class, call.Method.Value)
 	}
-	if prop == nil || !prop.IsIndexed {
+	if !propertyConsumesCall(prop, indexed) {
 		if a.probedReceivers == nil {
 			a.probedReceivers = make(map[ast.Expression]types.Type)
 		}

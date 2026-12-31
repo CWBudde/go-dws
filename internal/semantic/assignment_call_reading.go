@@ -151,6 +151,8 @@ func (a *Analyzer) recordAssignmentCall(value ast.Expression, actual, result typ
 
 func (a *Analyzer) isAssignmentCallableReference(value ast.Expression) bool {
 	switch expr := value.(type) {
+	case *ast.CallExpression, *ast.MethodCallExpression, *ast.InheritedExpression:
+		return a.semanticInfo.PropertyRead(expr) != nil
 	case *ast.IndexExpression:
 		return true
 	case *ast.MemberAccessExpression:

@@ -111,9 +111,22 @@ func explicitPropertyRead(call *ast.MethodCallExpression, class *types.ClassType
 	}
 }
 
+// A plain callback owns its own parentheses. A reintroduced property
+// consumes the first pair before a possible argument list on its result.
+// A declared index group can also be absent when accessor defaults suffice.
+func propertyConsumesCall(prop *types.PropertyInfo, indexed bool) bool {
+	if prop == nil {
+		return false
+	}
+	if indexed {
+		return prop.IsIndexed
+	}
+	return prop.IsReintroduce || (!prop.IsIndexed && !isFunctionPointerType(prop.Type))
+}
+
 func (a *Analyzer) analyzePropertyCompatibilityRead(call *ast.MethodCallExpression, class *types.ClassType) (types.Type, bool) {
 	prop := visibleClassProperty(class, call.Method.Value)
-	if prop == nil || prop.IsIndexed || isFunctionPointerType(prop.Type) {
+	if !propertyConsumesCall(prop, false) || (len(call.Arguments) > 0 && (prop.IsIndexed || isFunctionPointerType(prop.Type))) {
 		return nil, false
 	}
 	return a.resolvePropertyRead(explicitPropertyRead(call, class, prop, false, nil)), true
@@ -136,7 +149,7 @@ func (a *Analyzer) implicitPropertyRequest(call *ast.CallExpression, name *ast.I
 		return propertyRequest{}, false
 	}
 	prop := visibleClassProperty(a.currentClass, name.Value)
-	if prop == nil || prop.IsIndexed != (len(nodes) > 0) || (!prop.IsIndexed && isFunctionPointerType(prop.Type)) {
+	if !propertyConsumesCall(prop, len(nodes) > 0) {
 		return propertyRequest{}, false
 	}
 	r := propertyRequest{
@@ -166,7 +179,7 @@ func (a *Analyzer) inheritedPropertyRequest(expr *ast.InheritedExpression, paren
 		return propertyRequest{}, false
 	}
 	prop := visibleClassProperty(parent, expr.Method.Value)
-	if prop == nil || (!prop.IsIndexed && isFunctionPointerType(prop.Type)) || (len(nodes) > 0 && !prop.IsIndexed) {
+	if prop == nil || (!prop.IsIndexed && !prop.IsReintroduce && isFunctionPointerType(prop.Type)) || (len(nodes) > 0 && !prop.IsIndexed) {
 		return propertyRequest{}, false
 	}
 	r := propertyRequest{
@@ -178,16 +191,21 @@ func (a *Analyzer) inheritedPropertyRequest(expr *ast.InheritedExpression, paren
 		if a.inheritedIndexRecovery != nil && a.inheritedIndexRecovery.expression == expr || a.isInheritedIndexWriteTarget(r.index(), expr) {
 			return propertyRequest{}, false
 		}
-		for scope := a.symbols; scope != nil; scope = scope.outer {
-			if scope.classMethodOwner != nil {
-				if scope.classMethodStatic {
-					return propertyRequest{}, false
-				}
-				break
-			}
+		if a.inStaticMethod() {
+			return propertyRequest{}, false
 		}
 	}
 	return r, true
+}
+
+// The closest method supplies Self even inside a nested routine.
+func (a *Analyzer) inStaticMethod() bool {
+	for scope := a.symbols; scope != nil; scope = scope.outer {
+		if scope.classMethodOwner != nil {
+			return scope.classMethodStatic
+		}
+	}
+	return false
 }
 
 // checkPropertyCall preserves the diagnostic order of ReadName, ReadInherited
@@ -231,7 +249,7 @@ func (a *Analyzer) checkPropertyCall(r propertyRequest) {
 }
 
 func (r propertyRequest) diagnosticPosition() token.Position {
-	if r.prop.IsReintroduce && (r.prop.IsIndexed || r.mode == ast.PropertyReadInherited) {
+	if r.prop.IsReintroduce && (r.called || r.prop.IsIndexed || r.mode == ast.PropertyReadInherited) {
 		if r.called {
 			return previousColumn(r.root.End())
 		}

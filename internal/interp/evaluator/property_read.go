@@ -613,7 +613,7 @@ func (e *Evaluator) checkIndexedAccessorArity(
 
 // evalBoundPropertyRead executes checked calls and index groups. Visitors keep
 // their ordinary lookup paths when semantic analysis supplied no binding.
-func (e *Evaluator) evalBoundPropertyRead(expr ast.Expression, ctx *ExecutionContext) (Value, bool) {
+func (e *Evaluator) evalBoundPropertyRead(expr ast.Expression, ctx *ExecutionContext) (result Value, bound bool) {
 	info := e.SemanticInfo()
 	if info == nil {
 		return nil, false
@@ -622,7 +622,13 @@ func (e *Evaluator) evalBoundPropertyRead(expr ast.Expression, ctx *ExecutionCon
 	if binding == nil {
 		return nil, false
 	}
-	if binding.Property.IsIndexed && binding.Method != nil {
+	// The compatibility pair reads a callback. Only an enclosing value
+	// context can request its implicit invocation. Indexed results are
+	// already handled by VisitIndexExpression.
+	if _, index := expr.(*ast.IndexExpression); !index && info.IsImplicitCall(expr) {
+		defer func() { result = e.finishImplicitCallableRead(result, expr, ctx, true) }()
+	}
+	if binding.Method != nil {
 		return e.evalPropertyMethod(binding, false, ctx), true
 	}
 	// Explicit scalar reads retain the ordinary member's dispatch semantics.

@@ -67,6 +67,57 @@ Print(Obj.Rows[I()][J()]);`, Output: "BreceiverXindexIRJ5"},
 	}
 }
 
+const writeObject = `type T = class
+ f: Integer;
+ function Get: Integer; begin Print('G'); Result := f; end;
+ procedure Put(v: Integer); begin Print('S'); Print(v); f := v; end;
+ property Prop: Integer read Get write Put reintroduce;
+ property Plain: Integer read Get write Put;
+ property Field: Integer read f write f reintroduce;
+ property ReadOnly: Integer read Get reintroduce;
+ property WriteOnly: Integer write Put reintroduce;
+end;
+var Obj := new T;
+function F: T; begin Print('F'); Result := Obj; end;
+function V: Integer; begin Print('V'); Result := 3; end;
+`
+
+const writeIndex = `type T = class
+ function Get(i: Integer): Integer; begin Print('G'); Result := i; end;
+ procedure Put(i,v: Integer); begin Print('S'); Print(i); Print(v); end;
+ property Prop[i: Integer]: Integer read Get write Put reintroduce; default;
+ property Plain[i: Integer]: Integer read Get write Put;
+ property ReadOnly[i: Integer]: Integer read Get reintroduce;
+ property WriteOnly[i: Integer]: Integer write Put reintroduce;
+end;
+var Obj := new T;
+function F: T; begin Print('F'); Result := Obj; end;
+function I: Integer; begin Print('I'); Result := 2; end;
+function V: Integer; begin Print('V'); Result := 3; end;
+`
+
+const propertyCallback = `type TFunc = function: Integer;
+function Answer: Integer; begin Print('C'); Result := 42; end;
+type T = class
+ function Get: TFunc; begin Print('G'); Result := @Answer; end;
+ function None: TFunc; begin Print('N'); Result := nil; end;
+ property Prop: TFunc read Get reintroduce;
+ property Plain: TFunc read Get;
+ property Nope: TFunc read None reintroduce;
+end;
+var Obj := new T;
+`
+
+const propertyDefaults = `type T = class
+ function Get(a: Integer; tag: Integer = 4): Integer;
+ begin Print('G'); Print(a); Print(tag); Result := a+tag; end;
+ procedure Put(a: Integer; tag: Integer = 4; v: Integer = 9);
+ begin Print('S'); Print(a); Print(tag); Print(v); end;
+ property P[i: Integer]: Integer index 7 read Get write Put reintroduce; default;
+end;
+var Obj := new T;
+`
+
 // PropertyCallDirectives checks the method argument list after inserting an index constant.
 func PropertyCallDirectives() []Case {
 	return []Case{
@@ -111,15 +162,7 @@ var Obj := new T;
 var x := 3;
 var y := 8;
 Print(Obj.P()[x,1]); Print(x); Obj.P[x,2] := y; Print(x); Print(y);`, Output: "G41-224S52-2959"},
-		{Name: "property-call/directive-defaults", Source: `type T = class
- function Get(a: Integer; tag: Integer = 4): Integer;
- begin Print('G'); Print(a); Print(tag); Result := a+tag; end;
- procedure Put(a: Integer; tag: Integer = 4; v: Integer = 9);
- begin Print('S'); Print(a); Print(tag); Print(v); end;
- property P[i: Integer]: Integer index 7 read Get write Put reintroduce; default;
-end;
-var Obj := new T;
-Print(Obj.P()[3]); Obj.P[3] := 5;
+		{Name: "property-call/directive-defaults", Source: propertyDefaults + `Print(Obj.P()[3]); Obj.P[3] := 5;
 Print(Obj.P[]); Obj.P[] := 6;`, Output: "G3710S375G7411S769"},
 		{Name: "property-call/directive-range", Source: `type T = class
  function Get(a: Integer; tag: Integer): Integer; begin Print(a); Result := tag; end;
@@ -175,5 +218,142 @@ Obj.Test(8);`, Output: "3747874759"},
 end;
 var Obj := new T;
 Print(Obj.P); Obj.P := 'xyz';`, Output: "ababxyz"},
+	}
+}
+
+// PropertyCallWrites compares the old empty call syntax with ordinary assignments and callbacks.
+func PropertyCallWrites() []Case {
+	return []Case{
+		{Name: "property-call/write-scalar", Source: writeObject + `Obj.Prop := V(); Print(Obj.Prop); Obj.Prop() := V(); Print(Obj.Prop());
+F().Prop := V(); F.Prop() := V(); F().WriteOnly() := V();`, Output: "VS3G3VS3G3FVS3FVS3FVS3"},
+		{Name: "property-call/write-field", Source: writeObject + `Obj.Field := 2; Print(Obj.Field()); Obj.Field() := 3; Print(Obj.Field);`, Output: "23"},
+		{Name: "property-call/write-named", Source: writeIndex + `Obj.Prop[I()] := V(); Obj.Prop()[I()] := V(); Obj[I()] := V();
+F.Prop()[I()] := V(); F().Prop()[I()] := V(); Obj.WriteOnly()[I()] := V();`, Output: "IVS23IVS23IVS23FIVS23FIVS23IVS23"},
+		{Name: "property-call/write-stops", Source: writeIndex + `function Broken: T; begin Print('B'); raise Exception.Create('obj'); end;
+function Fail: Integer; begin Print('X'); raise Exception.Create('arg'); end;
+try Broken.Prop()[I()] := V(); except on E: Exception do Print(E.Message); end;
+try F.Prop()[Fail()] := V(); except on E: Exception do Print(E.Message); end;
+try F.Prop()[I()] := Fail(); except on E: Exception do Print(E.Message); end;
+F.Prop()[I()] := V();`, Output: "BobjFXargFIXargFIVS23"},
+		{Name: "property-call/write-lexical", Source: `type TBase = class
+ f: Integer;
+ function Get: Integer; begin Print('G'); Result := f; end;
+ procedure Put(v: Integer); begin Print('S'); Print(v); f := v; end;
+ property Prop: Integer read Get write Put reintroduce;
+end;
+type T = class(TBase)
+ procedure Test;
+end;
+procedure T.Test;
+begin
+ Prop() := 2; Self.Prop() := 4; inherited Prop() := 6; Print(inherited Prop());
+end;
+var Obj := new T;
+Obj.Test;`, Output: "S2S4S6G6"},
+		{Name: "property-call/write-inherited", Source: `type TBase = class
+ function Get(a, tag: Integer): Integer; begin Print('G'); Print(a); Print(tag); Result := a+tag; end;
+ procedure Put(a, tag, v: Integer); begin Print('S'); Print(a); Print(tag); Print(v); end;
+ property P[i: Integer]: Integer index 7 read Get write Put reintroduce; default;
+end;
+type T = class(TBase)
+ procedure Test;
+end;
+procedure T.Test;
+begin
+ P()[1] := 2; Self.P()[3] := 4; inherited P()[5] := 6;
+end;
+var Obj := new T;
+Obj.Test;`, Output: "S172S374S576"},
+		{Name: "property-call/write-callback", Source: propertyCallback + `var p: TFunc := Obj.Prop; Print(Assigned(p)); Print(p());
+p := Obj.Prop(); Print(Assigned(p)); Print(p());
+Print(Obj.Plain()); Print(Obj.Prop()); Print(Obj.Prop()());`, Output: "GTrueC42GTrueC42GC42GC42GC42"},
+		{Name: "property-call/write-callback-args", Source: `type TFunc = function(n: Integer): Integer;
+function Double(n: Integer): Integer; begin Print('C'); Result := n*2; end;
+type T = class
+ function Get: TFunc; begin Print('G'); Result := @Double; end;
+ property Prop: TFunc read Get reintroduce;
+ property Plain: TFunc read Get;
+end;
+var Obj := new T;
+function I: Integer; begin Print('I'); Result := 3; end;
+var p: TFunc := Obj.Prop(); Print(p(4));
+Print(Obj.Plain(I())); Print(Obj.Prop()(I()));`, Output: "GC8GIC6GIC6"},
+		{Name: "property-call/write-callback-nil", Source: propertyCallback + `var p: TFunc := Obj.Nope(); Print(Assigned(p));
+try Print(Obj.Nope()()); except on E: Exception do Print(E.Message); end;
+Print(Obj.Prop()());`, Output: "NFalseNFunction pointer is nil [line: 12, column: 21]GC42"},
+		{Name: "property-call/write-callback-store", Source: `type TFunc = function: Integer;
+function Answer: Integer; begin Print('C'); Result := 42; end;
+type T = class
+ f: TFunc;
+ function Get: TFunc; begin Print('G'); Result := f; end;
+ procedure Put(v: TFunc); begin Print('S'); f := v; end;
+ property Prop: TFunc read Get write Put reintroduce;
+end;
+var Obj := new T;
+Obj.Prop() := @Answer; Print(Obj.Prop()()); Obj.Prop() := nil;
+Print(Assigned(Obj.Prop()));`, Output: "SGC42SGFalse"},
+		{Name: "property-call/write-callback-scope", Source: `type TFunc = function: Integer;
+function Answer: Integer; begin Print('C'); Result := 42; end;
+type T = class
+ function Get: TFunc; begin Print('G'); Result := @Answer; end;
+ function None: TFunc; begin Print('N'); Result := nil; end;
+ property Prop: TFunc read Get reintroduce;
+ property Plain: TFunc read Get;
+ property Nope: TFunc read None reintroduce;
+end;
+type U = class(T)
+ procedure Test;
+end;
+procedure U.Test;
+begin
+ var fn: TFunc := Prop(); Print(fn()); Print(Self.Prop()()); Print(inherited Prop()());
+end;
+var Obj:=new U;
+Obj.Test;
+`, Output: "GC42GC42GC42"},
+		{Name: "property-call/write-callback-exception", Source: `type TFunc = function(n: Integer): Integer;
+function Double(n: Integer): Integer; begin Print('C'); Result := n*2; end;
+type T = class
+ function Get: TFunc; begin Print('G'); raise Exception.Create('getter'); end;
+ property Prop: TFunc read Get reintroduce;
+ property Plain: TFunc read Get;
+end;
+var Obj := new T;
+function I: Integer; begin Print('I'); Result := 3; end;
+try Print(Obj.Prop()(I())); except on E: Exception do Print(E.Message); end;`, Output: "Ggetter"},
+		{Name: "property-call/write-callback-stmt", Source: propertyCallback + `Obj.Prop(); Obj.Prop()(); Obj.Plain();`, Output: "GCGCGC"},
+		{Name: "property-call/write-callback-assign", Source: propertyCallback + `var x: Integer := Obj.Prop(); Print(x);`, Output: "GC42"},
+		{Name: "property-call/write-callback-proc", Source: `type TProc = procedure(var n: Integer);
+procedure IncByOne(var n: Integer); begin Print('C'); Inc(n); end;
+type T = class
+ function Get: TProc; begin Print('G'); Result := @IncByOne; end;
+ property Prop: TProc read Get reintroduce;
+end;
+var Obj := new T;
+var n:=1;
+var fn:TProc:=Obj.Prop(); fn(n); Obj.Prop()(n); Print(n);`, Output: "GCGC3"},
+		{Name: "property-call/write-class", Source: `type T = class
+ class var f: Integer;
+ class function Get: Integer; begin Print('G'); Result := f; end;
+ class procedure Put(v: Integer); begin Print('S'); f := v; end;
+ class property Prop: Integer read Get write Put reintroduce;
+end;
+T.Prop() := 2; Print(T.Prop());`, Output: "SG2"},
+		{Name: "property-call/write-expressions", Source: `type T=class
+ f: Integer;
+ property Prop: Integer read (f+1) write (f) reintroduce;
+end;
+var Obj := new T;
+Obj.Prop() := 3; Print(Obj.Prop());`, Output: "4"},
+		{Name: "property-call/write-omitted", Source: propertyDefaults + `Print(Obj.P()[3]); Obj.P[3] := 5;
+Print(Obj.P()); Obj.P() := 6;`, Output: "G3710S375G7411S769"},
+	}
+}
+
+// PropertyCallCompounds uses the default extension. Compatibility diagnoses the operator.
+func PropertyCallCompounds() []Case {
+	return []Case{
+		{Name: "property-call/compound-scalar", Source: writeObject + `Obj.Prop() += V(); Print(Obj.Prop); Obj.Field() += V(); Print(Obj.Field);`, Output: "GVS3G3V6"},
+		{Name: "property-call/compound-index", Source: writeIndex + `F.Prop()[I()] += V();`, Output: "FIGVS25"},
 	}
 }

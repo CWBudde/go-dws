@@ -272,3 +272,49 @@ func TestMemberAssignmentStatements(t *testing.T) {
 }
 
 // TestCallExpressionParsing verifies parsing of function call expressions.
+
+func TestAssignment_PropertyCallTarget(t *testing.T) {
+	for _, tc := range []struct {
+		source string
+		column int
+	}{
+		{"Obj.Prop() := 2;", 9},
+		{"Prop() := 2;", 5},
+		{"inherited Prop() := 2;", 15},
+		{"inherited Prop := 2;", 0},
+	} {
+		t.Run(tc.source, func(t *testing.T) {
+			p := testParser(tc.source)
+			program := p.ParseProgram()
+			checkParserErrors(t, p)
+			if len(program.Statements) != 1 {
+				t.Fatalf("statements = %d", len(program.Statements))
+			}
+			stmt, ok := program.Statements[0].(*ast.AssignmentStatement)
+			if !ok {
+				t.Fatalf("statement = %T", program.Statements[0])
+			}
+			var col int
+			switch target := stmt.Target.(type) {
+			case *ast.MethodCallExpression:
+				col = target.ParenPos.Column
+			case *ast.CallExpression:
+				col = target.ParenPos.Column
+			case *ast.InheritedExpression:
+				col = target.ParenPos.Column
+			default:
+				t.Fatalf("target = %T", target)
+			}
+			if col != tc.column {
+				t.Fatalf("parenthesis column = %d, want %d", col, tc.column)
+			}
+		})
+	}
+	for _, source := range []string{"Obj.Prop(1) := 2;", "Prop(1) := 2;", "inherited Prop(1) := 2;", "Obj.Prop()() := 2;", "1 := 2;"} {
+		p := testParser(source)
+		p.ParseProgram()
+		if len(p.Errors()) == 0 {
+			t.Errorf("%s unexpectedly parsed", source)
+		}
+	}
+}

@@ -465,7 +465,8 @@ function or function variable returning that instance, `F()[i]`, `F[i]`
 and `F.Prop()[i]` each call `F` once.
 
 A missing or empty declared index group reports `More arguments expected` at the
-consumed compatibility `)`. An unfinished group keeps child-expression diagnostics
+consumed compatibility `)` if the accessor still needs arguments after insertion
+of an `index` constant and trailing defaults. An unfinished group keeps child-expression diagnostics
 then stops with `")" expected` at the unexpected token, before getter eligibility
 or argument checks. Ordinary array indexing retains its own `"]" expected`
 recovery. Parser-only clients keep provisional errors until semantic analysis
@@ -490,6 +491,35 @@ property called with `()` instead stops with `Not a method` at `(` before readin
 arguments. Actual methods and ordinary function-valued properties retain their
 existing call paths.
 
+### Compatibility writes and callback properties
+
+A property marked `reintroduce` also accepts `obj.Prop() := value` or
+`obj.Prop()[i] := value`. The empty pair gives the same hint at `(` as a
+read. The receiver and indices run once before the assigned expression.
+A plain write calls only the setter. An exception in an earlier operand
+skips the rest of the assignment. A read-only property reports its error
+at `)`. The default engine also supports combined assignments. Compatibility
+mode rejects those at the operator after reporting the hint.
+
+When `Prop` returns a callback, the first empty pair belongs to the property.
+Given `TFunc = function: Integer` and `var f: TFunc`, these expressions
+have different effects.
+
+| Expression | Effect |
+| --- | --- |
+| `f := obj.Prop` | Store the getter result. |
+| `f := obj.Prop()` | Store the same result and report the hint. |
+| `Assigned(obj.Prop())` | Inspect the result without invoking it. |
+| `obj.Prop()()` | Call the returned function once. |
+| `obj.Prop()(x)` | Call a function taking one argument, after the getter runs. |
+| `Print(obj.Prop())` | The value argument invokes the parameterless function implicitly. |
+
+A getter can return nil. Storing that reference succeeds. An explicit call
+reports `Function pointer is nil` at the second `(`. For an ordinary callback
+property without `reintroduce` the first pair calls the returned function.
+
+### Scalar property lookup
+
 Checked scalar reads cover explicit receivers and unqualified empty calls in
 class methods, including aliases/implicit routine receivers, inherited descriptors
 and class properties. Local callable variables and parameters hide unqualified
@@ -503,7 +533,7 @@ deprecated-property warning order/anchors are a diagnostic follow-up; the checke
 indexed cases above preserve their order.
 The source printer preserves the declaration marker.
 [Phase 16](../../PLAN.md#phase-16-indexed-records-and-property-calls) covers
-compatibility writes, function-valued properties and unchecked execution.
+visibility, accessor selection and unchecked execution.
 [Task 17.4](../../PLAN.md#phase-17-name-lookup-and-diagnostic-recovery) covers
 nonempty malformed calls, EOF and `end` boundaries, directive handling and
 discarded enclosing calls, including unqualified and inherited forms.

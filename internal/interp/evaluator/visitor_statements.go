@@ -378,9 +378,9 @@ func (e *Evaluator) VisitConstDecl(node *ast.ConstDecl, ctx *ExecutionContext) V
 func (e *Evaluator) VisitAssignmentStatement(node *ast.AssignmentStatement, ctx *ExecutionContext) Value {
 	isCompound := node.Operator != token.ASSIGN && node.Operator != token.TokenType(0)
 
-	if info := e.SemanticInfo(); info != nil && !isCompound {
-		if binding := info.PropertyWrite(node.Target); binding != nil && binding.Method != nil {
-			return e.evalPropertyMethod(binding, true, ctx)
+	if info := e.SemanticInfo(); info != nil {
+		if binding := info.PropertyWrite(node.Target); binding != nil {
+			return e.evalBoundPropertyWrite(binding, node, isCompound, ctx)
 		}
 	}
 	if slot, ok := e.variableSlot(node.Target, ctx); ok {

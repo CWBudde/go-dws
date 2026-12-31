@@ -13,21 +13,11 @@ import (
 // while capturing references, even if a later argument replaces its owner.
 func (e *Evaluator) evalPropertyMethod(binding *ast.PropertyBinding, write bool, ctx *ExecutionContext) Value {
 	site, call := binding.Read, binding.Method
-	if call.Owner == nil || e.typeSystem == nil {
-		return e.newError(site, "missing property method owner")
-	}
-	owner := e.typeSystem.LookupClass(call.Owner.Name)
-	if owner == nil {
-		return e.newError(site, "property accessor owner '%s' not found", call.Owner.Name)
-	}
-	method := owner.LookupMethod(call.Name)
-	if method == nil {
-		method = owner.LookupClassMethod(call.Name)
+	owner, method, failure := e.boundPropertyMethod(binding)
+	if failure != nil {
+		return failure
 	}
 	decl := runtime.MethodDeclaration(method)
-	if decl == nil {
-		return e.newError(site, "property accessor '%s' not found", call.Name)
-	}
 	receiver := e.Eval(site.Object, ctx)
 	if binding.Mode == ast.PropertyReadExplicit {
 		receiver = e.normalizeMemberReceiver(receiver, site.Object, site, ctx)
@@ -72,4 +62,84 @@ func (e *Evaluator) invokeResolvedProperty(binding *ast.PropertyBinding, owner r
 	props.InPropertySetter = true
 	defer func() { props.InPropertySetter = saved }()
 	return invoke()
+}
+
+func (e *Evaluator) boundPropertyMethod(binding *ast.PropertyBinding) (runtime.IClassInfo, *runtime.MethodMetadata, Value) {
+	site, call := binding.Read, binding.Method
+	if call.Owner == nil || e.typeSystem == nil {
+		return nil, nil, e.newError(site, "missing property method owner")
+	}
+	owner := e.typeSystem.LookupClass(call.Owner.Name)
+	if owner == nil {
+		return nil, nil, e.newError(site, "property accessor owner '%s' not found", call.Owner.Name)
+	}
+	method := owner.LookupMethod(call.Name)
+	if method == nil {
+		method = owner.LookupClassMethod(call.Name)
+	}
+
+	if runtime.MethodDeclaration(method) == nil {
+		return nil, nil, e.newError(site, "property accessor '%s' not found", call.Name)
+	}
+	return owner, method, nil
+}
+
+// Capturing one target also serves the Go extension for combined writes.
+// Both accessors see the original receiver and the same caller locations.
+func (e *Evaluator) evalBoundPropertyWrite(binding *ast.PropertyBinding, stmt *ast.AssignmentStatement, compound bool, ctx *ExecutionContext) Value {
+	if !compound && binding.Method != nil {
+		return e.evalPropertyMethod(binding, true, ctx)
+	}
+	site := binding.Read
+	receiver := e.Eval(site.Object, ctx)
+	if binding.Mode == ast.PropertyReadExplicit {
+		receiver = e.normalizeMemberReceiver(receiver, site.Object, site, ctx)
+	}
+	if isError(receiver) || ctx.Exception() != nil {
+		return receiver
+	}
+	ctx.HoldTemporary(receiver)
+	var indices []Value
+	if binding.Property.IsIndexed {
+		var failure Value
+		indices, failure = e.preparePropertyIndices(binding.Property, binding.Indices, site, ctx)
+		if failure != nil || ctx.Exception() != nil {
+			return failure
+		}
+	}
+	target := &indexedTarget{
+		read:  func() Value { return e.evalResolvedPropertyRead(binding, receiver, indices, ctx) },
+		write: func(value Value) Value { return e.storeBoundProperty(binding, receiver, indices, value, stmt, ctx) },
+	}
+	if compound {
+		return e.updateIndexedProperty(target, stmt, ctx)
+	}
+	value := e.evalCompositeRHS(stmt, ctx)
+	if isError(value) || ctx.Exception() != nil {
+		return value
+	}
+	return target.write(value)
+}
+
+func (e *Evaluator) storeBoundProperty(binding *ast.PropertyBinding, receiver Value, indices []Value, value Value, stmt *ast.AssignmentStatement, ctx *ExecutionContext) Value {
+	prop := binding.Property
+	if binding.Method != nil {
+		owner, method, failure := e.boundPropertyMethod(binding)
+		if failure != nil {
+			return failure
+		}
+		args, failure := e.indexedAccessorArgs(prop, indices, stmt, value)
+		if failure != nil {
+			return failure
+		}
+		return e.invokeResolvedProperty(binding, owner, method, receiver, args, true, ctx)
+	}
+	if prop.IsIndexed {
+		result, _ := e.executeIndexedPropertyExpressionWrite(receiver, prop, indices, value, stmt, ctx)
+		return result
+	}
+	if meta, ok := receiver.(ClassMetaValue); ok {
+		return e.evalClassPropertyWrite(meta.GetClassInfo(), prop, value, stmt, ctx)
+	}
+	return e.executePropertyWrite(receiver, prop, value, stmt, ctx)
 }

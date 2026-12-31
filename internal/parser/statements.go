@@ -325,13 +325,11 @@ func (p *Parser) parseAssignmentStatement(builder *NodeBuilder, left ast.Express
 	p.cursor = p.cursor.Advance() // Move to assignment operator
 	assignOp := p.cursor.Current().Type
 
-	// Determine what kind of assignment this is
-	switch leftExpr := left.(type) {
-	case *ast.Identifier, *ast.MemberAccessExpression, *ast.IndexExpression, *ast.SelfExpression:
+	if isAssignmentTarget(left) {
 		// Valid assignment targets
 		stmt := &ast.AssignmentStatement{
 			BaseNode: ast.BaseNode{Token: p.cursor.Current()},
-			Target:   leftExpr,
+			Target:   left,
 			Operator: assignOp,
 		}
 
@@ -356,20 +354,36 @@ func (p *Parser) parseAssignmentStatement(builder *NodeBuilder, left ast.Express
 		}
 		stmt, _ = builder.FinishWithToken(stmt, p.cursor.Current()).(*ast.AssignmentStatement)
 		return stmt
-
-	default:
-		// Invalid assignment target - use structured error
-		err := NewStructuredError(ErrKindInvalid).
-			WithCode(ErrInvalidSyntax).
-			WithMessage("invalid assignment target").
-			WithPosition(p.cursor.Current().Pos, p.cursor.Current().Length()).
-			WithSuggestion("assignment target must be a variable, field access, or array element").
-			WithNote("Valid: x := 10, obj.field := 20, arr[i] := 30").
-			WithParsePhase("assignment statement").
-			Build()
-		p.addStructuredError(err)
-		return nil
 	}
+
+	// Invalid assignment target - use structured error
+	err := NewStructuredError(ErrKindInvalid).
+		WithCode(ErrInvalidSyntax).
+		WithMessage("invalid assignment target").
+		WithPosition(p.cursor.Current().Pos, p.cursor.Current().Length()).
+		WithSuggestion("assignment target must be a variable, field access, or array element").
+		WithNote("Valid: x := 10, obj.field := 20, arr[i] := 30").
+		WithParsePhase("assignment statement").
+		Build()
+	p.addStructuredError(err)
+	return nil
+}
+
+// Only name lookup can tell an empty compatibility pair from a method
+// call. Keep the original node and both punctuation positions for it.
+func isAssignmentTarget(expr ast.Expression) bool {
+	switch target := expr.(type) {
+	case *ast.Identifier, *ast.MemberAccessExpression, *ast.IndexExpression, *ast.SelfExpression:
+		return true
+	case *ast.MethodCallExpression:
+		return !target.Truncated && target.FirstArgumentToken.Type == lexer.RPAREN
+	case *ast.CallExpression:
+		_, named := target.Function.(*ast.Identifier)
+		return named && !target.Truncated && len(target.Arguments) == 0 && target.ParenPos.IsValid()
+	case *ast.InheritedExpression:
+		return target.Method != nil && !target.Truncated && len(target.Arguments) == 0
+	}
+	return false
 }
 
 func (p *Parser) parseExpressionStatementFromExpression(builder *NodeBuilder, startToken lexer.Token, expr ast.Expression) ast.Statement {

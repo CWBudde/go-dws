@@ -11,6 +11,16 @@ func (b *body) expr(expr ast.Expression) *ir.Value {
 	if b.err != nil {
 		return &ir.Value{}
 	}
+	if binding := b.info.PropertyRead(expr); binding != nil {
+		if binding.Method != nil {
+			return b.readStoredValue(expr, b.propertyMethod(expr, binding))
+		}
+		p, x, args := b.propertyTarget(expr)
+		if p == nil {
+			return b.unsupported(expr, "property read")
+		}
+		return b.readStoredValue(expr, b.readProperty(expr, x, p, args))
+	}
 	if binding, ok := b.info.EnumElementBinding(expr); ok && binding.EnumType != nil {
 		return b.convert(expr, b.emit.Const(ir.Int, irOrdinal(binding.Ordinal)), b.valueType(expr, binding.EnumType))
 	}

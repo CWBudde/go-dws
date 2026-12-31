@@ -254,20 +254,20 @@ func (b *body) propertyMethod(site ast.Expression, binding *ast.PropertyBinding)
 }
 
 func (b *body) propertyTarget(e ast.Expression) (*property, *ir.Value, []ast.Expression) {
+	binding := b.info.PropertyWrite(e)
+	if binding == nil {
+		binding = b.info.PropertyRead(e)
+	}
+	if binding != nil {
+		owner := b.classes[binding.DeclaringClass]
+		p := b.property(owner, ident.Normalize(binding.Property.Name))
+		if p == nil || len(p.indices) != len(binding.Indices) {
+			b.unsupported(e, "class property binding")
+			return nil, nil, nil
+		}
+		return p, b.expr(binding.Read.Object), binding.Indices
+	}
 	if idx, ok := e.(*ast.IndexExpression); ok {
-		binding := b.info.PropertyWrite(idx)
-		if binding == nil {
-			binding = b.info.PropertyRead(idx)
-		}
-		if binding != nil {
-			owner := b.classes[binding.DeclaringClass]
-			p := b.property(owner, ident.Normalize(binding.Property.Name))
-			if p == nil || len(p.indices) != len(binding.Indices) {
-				b.unsupported(e, "class property binding")
-				return nil, nil, nil
-			}
-			return p, b.expr(binding.Read.Object), binding.Indices
-		}
 		if binding := b.info.RecordIndex(idx); binding != nil {
 			owner := b.records[binding.Owner]
 			p := b.property(owner, ident.Normalize(binding.Property.Name))
