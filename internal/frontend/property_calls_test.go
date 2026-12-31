@@ -232,3 +232,114 @@ Syntax Error: Cannot use combined assignment on property [line: 13, column: 15]`
 		})
 	}
 }
+
+// FindStructMember reports visibility before matching case. ReadPropertyExpr
+// then warns at the name, consumes () and only then reads the index terms.
+func TestCompile_PropertyCallVisibility(t *testing.T) {
+	const private = `type TBase = class
+ function Get(i: Integer): Integer; begin Print('B'); Result := 10+i; end;
+ procedure Put(i,v: Integer); begin Print('S'); Print(i); Print(v); end;
+ private
+ property Prop[i: Integer]: Integer read Get write Put reintroduce; deprecated 'old';
+ property One: Integer read (1) reintroduce; deprecated 'old';
+end;
+var Obj:=new TBase;
+`
+	public := strings.Replace(private, "private", "public", 1)
+	const base = `type TBase = class
+ function Get(i: Integer): Integer; begin Print('B'); Result := 10+i; end;
+ procedure Put(i,v: Integer); begin Print('S'); Print(i); Print(v); end;
+ property Prop[i: Integer]: Integer read Get write Put reintroduce;
+end;
+`
+	deprecated := strings.Replace(base, "reintroduce;", "reintroduce; deprecated 'old';", 1)
+	promotion := deprecated + `type TChild = class(TBase) public property Prop; end;
+var Obj:=new TChild;
+`
+	const generic = `type TBase<T> = class
+ function Get(i: T): T; begin Print('G'); Result := i; end;
+ procedure Put(i,v: T); begin Print('S'); Print(i); Print(v); end;
+ property Prop[i: T]: T read Get write Put reintroduce; deprecated 'old';
+end;
+var Obj := new TBase<Integer>;
+`
+	const helper = base + `type TInts = array of Integer;
+type TH = helper for TBase
+ function Values: TInts; begin Print('H'); Result := [30,31,32]; end;
+ property Prop: TInts read Values;
+end;
+var Obj:=new TBase;
+`
+	const indexed = `type TH = helper for TBase
+ function Get(i: Integer): Integer; begin Print('H'); Result := 30+i; end;
+ procedure Put(i,v: Integer); begin Print('J'); Print(i); Print(v); end;
+ property Prop[i: Integer]: Integer read Get write Put reintroduce; deprecated 'helper';
+end;
+var Obj:=new TBase;
+`
+	const invisible = `Syntax Error: Member symbol "pROP" is not visible from this scope [line: 9, column: 11]`
+	const name = `Hint: "pROP" does not match case of declaration ("Prop") [line: 9, column: 11]
+Warning: "Prop" has been deprecated: old [line: 9, column: 11]`
+	const call = name + `
+Hint: Property "Prop" reintroduced a method, you should remove empty brackets () [line: 9, column: 15]`
+	const meta = `Hint: "pROP" does not match case of declaration ("Prop") [line: 9, column: 13]
+Warning: "Prop" has been deprecated: old [line: 9, column: 13]
+Hint: Property "Prop" reintroduced a method, you should remove empty brackets () [line: 9, column: 17]`
+	const one = `Syntax Error: Member symbol "oNe" is not visible from this scope [line: 9, column: 11]
+Hint: "oNe" does not match case of declaration ("One") [line: 9, column: 11]
+Warning: "One" has been deprecated: old [line: 9, column: 11]`
+	const genericName = `Warning: "Prop" has been deprecated: old [line: 7, column: 11]`
+	for _, tc := range []struct{ name, source, want string }{
+		{"private", private + "Print(Obj.pROP[3]);", invisible + "\n" + name},
+		{"private call", private + "Print(Obj.pROP()[True]);", invisible + "\n" + call + `
+Syntax Error: Argument 0 expects type "Integer" instead of "Boolean" [line: 9, column: 16]`},
+		{"private write", private + "Obj.pROP()[Missing] := 2;", `Syntax Error: Member symbol "pROP" is not visible from this scope [line: 9, column: 5]
+Hint: "pROP" does not match case of declaration ("Prop") [line: 9, column: 5]
+Warning: "Prop" has been deprecated: old [line: 9, column: 5]
+Hint: Property "Prop" reintroduced a method, you should remove empty brackets () [line: 9, column: 9]
+Syntax Error: Unknown name "Missing" [line: 9, column: 12]`},
+		{"scalar", private + "Print(Obj.oNe);", one},
+		{"scalar call", private + "Print(Obj.oNe());", one + `
+Hint: Property "One" reintroduced a method, you should remove empty brackets () [line: 9, column: 14]`},
+		{"write only", strings.Replace(public, "read Get ", "", 1) + "Print(Obj.pROP()[Missing]);", call + `
+Syntax Error: Cannot read a write only property [line: 9, column: 16]
+Syntax Error: Array expected [line: 9, column: 17]`},
+		{"class receiver", public + "Print(TBase.pROP()[True]);", meta + `
+Syntax Error: Read access of property should be a static method [line: 9, column: 18]
+Syntax Error: Class method or constructor expected [line: 9, column: 18]
+Syntax Error: Argument 0 expects type "Integer" instead of "Boolean" [line: 9, column: 18]`},
+		{"class child", public + "Print(TBase.pROP()[Missing]);", meta + `
+Syntax Error: Unknown name "Missing" [line: 9, column: 20]`},
+		{"class write child", public + "TBase.pROP()[Missing] := 2;", `Hint: "pROP" does not match case of declaration ("Prop") [line: 9, column: 7]
+Warning: "Prop" has been deprecated: old [line: 9, column: 7]
+Hint: Property "Prop" reintroduced a method, you should remove empty brackets () [line: 9, column: 11]
+Syntax Error: Unknown name "Missing" [line: 9, column: 14]`},
+		{"bad receiver", public + "Print(Missing.pROP()[Unknown]);", `Syntax Error: Unknown name "Missing" [line: 9, column: 7]`},
+		{"promoted", promotion + "Print(Obj.Prop[3]);", ""},
+		{"promoted pair", promotion + "Print(Obj.Prop()[3]);", `Syntax Error: More arguments expected [line: 8, column: 11]
+Syntax Error: Not a method [line: 8, column: 15]`},
+		{"specialized", generic + "Print(Obj.Prop[3]);", genericName},
+		{"specialized pair", generic + "Print(Obj.Prop()[3]);", genericName + `
+Syntax Error: More arguments expected [line: 7, column: 11]
+Syntax Error: Not a method [line: 7, column: 15]`},
+		{"ordinary helper", helper + "Print(Obj.Prop()[1]);", `Syntax Error: Not a method [line: 12, column: 15]`},
+		{"indexed helper", deprecated + indexed + "Print(Obj.pROP()[True]);", `Hint: "pROP" does not match case of declaration ("Prop") [line: 12, column: 11]
+Warning: "Prop" has been deprecated: helper [line: 12, column: 11]
+Hint: Property "Prop" reintroduced a method, you should remove empty brackets () [line: 12, column: 15]
+Syntax Error: Argument 0 expects type "Integer" instead of "Boolean" [line: 12, column: 16]`},
+		{"inherited private", strings.Replace(deprecated, "= class", "= class private", 1) + `type TChild = class(TBase)
+ function Value: Integer; begin Result := inherited pROP()[True]; end;
+end;`, `Warning: "Prop" has been deprecated: old [line: 7, column: 53]
+Hint: Property "Prop" reintroduced a method, you should remove empty brackets () [line: 7, column: 57]
+Syntax Error: Argument 0 expects type "Integer" instead of "Boolean" [line: 7, column: 58]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, compat := range []bool{false, true} {
+				result := CompileWithOptions(tc.source, Options{Filename: "<test>", HintsLevel: semantic.HintsLevelPedantic, DWScriptCompatibility: compat, DisableSymbolDictionaryDiagnostics: true})
+				if got := strings.Join(result.DiagnosticStrings(), "\n"); got != tc.want {
+					t.Errorf("compatibility=%t\ngot:\n%s\nwant:\n%s", compat, got, tc.want)
+				}
+			}
+		})
+	}
+}

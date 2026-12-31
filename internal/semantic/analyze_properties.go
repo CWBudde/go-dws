@@ -59,42 +59,50 @@ func propertyIndexParamNames(params []*ast.Parameter) []string {
 	return names
 }
 
-// promotionTarget finds the nearest inherited member visible to a subclass.
-// A field or method can hide a property further up the ancestor chain.
-func promotionTarget(parent *types.ClassType, name string) (property *types.PropertyInfo, other string) {
+// classMemberAtVisibility follows TMembersSymbolTable.FindSymbol. A hidden
+// declaration cannot mask a visible ancestor. An ordinary member at the
+// selected level prevents lookup from continuing to an unrelated property.
+func classMemberAtVisibility(class *types.ClassType, name string, minimum int) (*types.PropertyInfo, string) {
 	key := pkgident.Normalize(name)
-	const minimum = int(ast.VisibilityProtected)
-	for owner := parent; owner != nil; owner = owner.Parent {
-		for declared, prop := range owner.Properties {
-			if pkgident.Equal(declared, name) && prop.Visibility >= minimum {
-				return prop, ""
-			}
+	for owner := class; owner != nil; owner = owner.Parent {
+		if prop := findPropertyCaseInsensitive(owner.Properties, name); prop != nil && prop.Visibility >= minimum {
+			return prop, ""
 		}
-		if owner.FieldVisibility[key] >= minimum {
-			return nil, owner.FieldDeclNames[key]
+		if other := propertyShadow(owner, key, minimum); other != "" {
+			return nil, other
 		}
-		if owner.ClassVarVisibility[key] >= minimum {
-			return nil, owner.ClassVarDeclNames[key]
-		}
-		for _, overloads := range [][]*types.MethodInfo{owner.MethodOverloads[key], owner.ConstructorOverloads[key]} {
-			for _, method := range overloads {
-				if method.Visibility >= minimum && owner.MethodDeclNames[key] != "" {
-					return nil, owner.MethodDeclNames[key]
-				}
-			}
-		}
-		for declared, visibility := range owner.ConstantVisibility {
-			if pkgident.Equal(declared, name) && visibility >= minimum {
-				return nil, declared
-			}
+		if minimum == int(ast.VisibilityPrivate) {
+			minimum = int(ast.VisibilityProtected)
 		}
 	}
 	return nil, ""
 }
 
+func propertyShadow(owner *types.ClassType, key string, minimum int) string {
+	if visibility, ok := owner.FieldVisibility[key]; ok && visibility >= minimum {
+		return owner.FieldDeclNames[key]
+	}
+	if visibility, ok := owner.ClassVarVisibility[key]; ok && visibility >= minimum {
+		return owner.ClassVarDeclNames[key]
+	}
+	for _, overloads := range [][]*types.MethodInfo{owner.MethodOverloads[key], owner.ConstructorOverloads[key]} {
+		for _, method := range overloads {
+			if method.Visibility >= minimum && owner.MethodDeclNames[key] != "" {
+				return owner.MethodDeclNames[key]
+			}
+		}
+	}
+	for declared := range owner.Constants {
+		if pkgident.Equal(declared, key) && owner.ConstantVisibility[declared] >= minimum {
+			return declared
+		}
+	}
+	return ""
+}
+
 func (a *Analyzer) promoteProperty(prop *ast.PropertyDecl, owner *types.ClassType) {
 	name, pos := prop.Name.Value, prop.Name.Pos()
-	parent, other := promotionTarget(owner.Parent, name)
+	parent, other := classMemberAtVisibility(owner.Parent, name, int(ast.VisibilityProtected))
 	switch {
 	case other != "":
 		a.addStructuredError(NewPropertyDeclarationError(pos, fmt.Sprintf(`"%s" is not a property`, other)))
@@ -105,6 +113,10 @@ func (a *Analyzer) promoteProperty(prop *ast.PropertyDecl, owner *types.ClassTyp
 	default:
 		promoted := *parent
 		promoted.Visibility = int(prop.Visibility)
+		// ReadProperty creates a fresh declaration around the same accessors.
+		promoted.IsReintroduce = false
+		promoted.IsDeprecated = false
+		promoted.DeprecatedMessage = ""
 		owner.Properties[promoted.Name] = &promoted
 		a.copyPropertyWriterSignature(&promoted, parent)
 	}
@@ -638,6 +650,7 @@ func (a *Analyzer) validateWriteSpec(prop *ast.PropertyDecl, classType *types.Cl
 		if found {
 			fieldOwner := a.getFieldOwner(classType, writeSpecName)
 			if fieldOwner != nil {
+				propInfo.WriteOwner = fieldOwner.Name
 				key := pkgident.Normalize(writeSpecName)
 				visibility, hasVisibility := fieldOwner.FieldVisibility[key]
 				if hasVisibility && !a.checkVisibility(fieldOwner, visibility, writeSpecName, "field") {
@@ -779,6 +792,7 @@ func (a *Analyzer) validateWriteExprSpec(prop *ast.PropertyDecl, classType *type
 	}
 
 	propInfo.WriteKind = types.PropAccessExpression
+	propInfo.WriteOwner = classType.Name
 	propInfo.WriteExpr = prop.WriteStmt
 	if expression, ok := prop.WriteStmt.(*ast.ExpressionStatement); ok && null {
 		// Keep the source instruction and successful inner brackets in the AST;

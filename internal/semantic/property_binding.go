@@ -13,11 +13,29 @@ func (a *Analyzer) propertyBinding(r propertyRequest, indices []ast.Expression, 
 	binding := &ast.PropertyBinding{
 		Read: r.read, Property: r.prop, DeclaringClass: owner, Indices: indices, Mode: r.mode,
 	}
+	if r.helper != nil {
+		binding.Helper = r.helper
+		binding.Owner = r.helper.Name
+		a.semanticInfo.SetHelperReceiver(r.read.Member, r.helper.TargetType)
+		return binding
+	}
 	if owner != nil {
 		binding.Owner = owner.Name
 	}
 	binding.Method = a.propertyMethodBinding(r, indices, stmt)
 	return binding
+}
+
+func (a *Analyzer) propertyAccessor(r propertyRequest, write bool) *types.FunctionType {
+	if r.helper == nil {
+		return a.propertyClassAccessor(r.class, r.prop, write)
+	}
+	name := r.prop.ReadSpec
+	if write {
+		name = r.prop.WriteSpec
+	}
+	sig, _, _ := r.helper.GetMethod(name)
+	return sig
 }
 
 func (a *Analyzer) propertyMethodBinding(r propertyRequest, indices []ast.Expression, stmt *ast.AssignmentStatement) *ast.PropertyMethodBinding {
@@ -66,6 +84,31 @@ func (a *Analyzer) propertyMethodBinding(r propertyRequest, indices []ast.Expres
 	return &ast.PropertyMethodBinding{Owner: owner, Name: name, Arguments: args}
 }
 
+// Save plain accesses as well as calls. Resolving the same name against the
+// runtime class could select a different nonvirtual getter or storage slot.
+// External and synthesized declarations have their own runtime protocols.
+func (a *Analyzer) bindScalarProperty(target ast.Expression, class *types.ClassType, prop *types.PropertyInfo, stmt *ast.AssignmentStatement) {
+	if prop.IsIndexed || class.IsExternal || prop.ReadOwner == "" {
+		return
+	}
+	r := propertyRequest{root: target, class: class, prop: prop}
+	switch v := target.(type) {
+	case *ast.MemberAccessExpression:
+		r.mode, r.read = ast.PropertyReadExplicit, v
+	case *ast.Identifier:
+		r.mode = ast.PropertyReadImplicit
+		r.read = &ast.MemberAccessExpression{BaseNode: v.BaseNode, Object: &ast.SelfExpression{BaseNode: v.BaseNode}, Member: v}
+	default:
+		return
+	}
+	binding := a.propertyBinding(r, nil, stmt)
+	if stmt != nil {
+		a.semanticInfo.SetPropertyWrite(target, binding)
+	} else {
+		a.semanticInfo.SetPropertyRead(target, binding)
+	}
+}
+
 // Resolve a lexical property before probing a default indexer on its value.
 func (a *Analyzer) analyzePropertyTarget(stmt *ast.AssignmentStatement) bool {
 	root := stmt.Target
@@ -84,10 +127,7 @@ func (a *Analyzer) analyzePropertyTarget(stmt *ast.AssignmentStatement) bool {
 		}
 	case *ast.MethodCallExpression:
 		if !v.Truncated && len(v.Arguments) == 0 {
-			class, prop, meta, found := a.calledPropertyReceiver(v, len(nodes) > 0)
-			if found {
-				r, ok = explicitPropertyRead(v, class, prop, meta, nodes), true
-			}
+			r, ok = a.calledPropertyReceiver(v, nodes)
 		}
 	case *ast.InheritedExpression:
 		if a.currentClass != nil && a.currentHelperType == nil {
@@ -148,7 +188,7 @@ func (a *Analyzer) resolvePropertyWrite(r propertyRequest, stmt *ast.AssignmentS
 
 func (a *Analyzer) checkWriterArguments(r propertyRequest, stmt *ast.AssignmentStatement, args []propertyIndexArgument, value types.Type) {
 	prop := r.prop
-	signature := a.propertyClassAccessor(r.class, prop, true)
+	signature := a.propertyAccessor(r, true)
 	if prop.IsIndexed && r.mode == ast.PropertyReadExplicit && !r.called && !prop.HasIndexValue && !setterValueByRef(signature) && a.checkValueIndices(prop, args) {
 		// Preserve the usual index and assignment diagnostics for value slots.
 		if value != nil && !a.canAssign(value, prop.Type) {

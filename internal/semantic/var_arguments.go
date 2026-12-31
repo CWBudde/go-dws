@@ -128,7 +128,7 @@ func (a *Analyzer) classPropertyVarTarget(expr *ast.MemberAccessExpression) bool
 	if class == nil {
 		return false
 	}
-	prop := visibleClassProperty(class, expr.Member.Value)
+	prop := a.visibleClassProperty(class, expr.Member.Value)
 	if prop == nil {
 		return false
 	}

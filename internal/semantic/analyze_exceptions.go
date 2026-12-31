@@ -19,6 +19,7 @@ func NewDelphiExceptionType(parent *types.ClassType) *types.ClassType {
 	cls.FieldVisibility[ident.Normalize(field)] = int(ast.VisibilityProtected)
 	cls.Properties["ExceptionClass"] = &types.PropertyInfo{
 		Name:        "ExceptionClass",
+		Visibility:  int(ast.VisibilityPublic),
 		Type:        types.STRING,
 		ReadSpec:    field,
 		WriteSpec:   field,

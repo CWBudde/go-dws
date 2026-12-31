@@ -673,48 +673,43 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 				return
 			}
 
-			// Check if it's a property of the current class
-			// DWScript is case-insensitive, so we need to search all properties
-			// Also search parent class hierarchy
-			for class := a.currentClass; class != nil; class = class.Parent {
-				for propName, propInfo := range class.Properties {
-					if ident.Equal(propName, target.Value) {
-						if a.inClassMethod && !propInfo.ClassWriter {
-							a.reportImplicitPropertyReceiverError(target)
-							return
-						}
-						isCompound = a.checkPropertyAssignmentOperator(stmt)
-						if isCompound && propInfo.ReadKind == types.PropAccessNone {
-							a.addStructuredError(NewWriteOnlyPropertyError(target.Token.Pos, target.Value))
-							return
-						}
-						// Check if property is writable
-						if propInfo.WriteKind == types.PropAccessNone {
-							a.addStructuredError(NewReadOnlyPropertyError(target.Token.Pos, target.Value))
-							// An implicit setter assignment has no instruction left
-							// after its target is rejected.
-							if a.inPropertyExpr && stmt.Token.Type == lexer.LPAREN {
-								a.warnNullPropertyWriter(stmt)
-							}
-							a.reportUnconsumedPropertyValue(stmt)
-							return
-						}
-						valueType := a.analyzeAssignmentValue(stmt, propInfo.Type)
-						if valueType == nil {
-							return
-						}
-						if isCompound {
-							valid, _ := a.isCompoundOperatorValid(stmt, propInfo.Type, valueType)
-							if !valid {
-								return
-							}
-						}
-						if !a.canAssign(valueType, propInfo.Type) {
-							a.reportPropertyAssignmentMismatch(stmt.Value, propInfo, valueType, target.Token.Pos, stmt.Token.Pos)
-						}
+			if propInfo := a.visibleClassProperty(a.currentClass, target.Value); propInfo != nil {
+				a.checkPropertyVisibility(a.currentClass, propInfo, target)
+				if a.inClassMethod && !propInfo.ClassWriter {
+					a.reportImplicitPropertyReceiverError(target)
+					return
+				}
+				isCompound = a.checkPropertyAssignmentOperator(stmt)
+				if isCompound && propInfo.ReadKind == types.PropAccessNone {
+					a.addStructuredError(NewWriteOnlyPropertyError(target.Token.Pos, target.Value))
+					return
+				}
+				// Check if property is writable
+				if propInfo.WriteKind == types.PropAccessNone {
+					a.addStructuredError(NewReadOnlyPropertyError(target.Token.Pos, target.Value))
+					// An implicit setter assignment has no instruction left
+					// after its target is rejected.
+					if a.inPropertyExpr && stmt.Token.Type == lexer.LPAREN {
+						a.warnNullPropertyWriter(stmt)
+					}
+					a.reportUnconsumedPropertyValue(stmt)
+					return
+				}
+				valueType := a.analyzeAssignmentValue(stmt, propInfo.Type)
+				if valueType == nil {
+					return
+				}
+				if isCompound {
+					valid, _ := a.isCompoundOperatorValid(stmt, propInfo.Type, valueType)
+					if !valid {
 						return
 					}
 				}
+				if !a.canAssign(valueType, propInfo.Type) {
+					a.reportPropertyAssignmentMismatch(stmt.Value, propInfo, valueType, target.Token.Pos, stmt.Token.Pos)
+				}
+				a.bindScalarProperty(target, a.currentClass, propInfo, stmt)
+				return
 			}
 		}
 
@@ -856,7 +851,12 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 					a.addError("Cannot assign a value to the left-side argument at %s", stmt.Token.Pos.String())
 					return
 				}
-				if propInfo, found := classType.GetProperty(memberName); found {
+				if propInfo, helper := a.classPropertyMember(objectType, memberName); propInfo != nil {
+					if helper != nil {
+						a.resolvePropertyWrite(propertyRequest{root: target, read: target, class: classType, prop: propInfo, helper: helper, metaclass: isMetaclass, mode: ast.PropertyReadExplicit}, stmt)
+						return
+					}
+					a.checkPropertyVisibility(classType, propInfo, target.Member)
 					a.addIdentifierCaseHint(target.Member, propInfo.Name)
 					a.warnDeprecatedPropertyUsage(propInfo, target.Member.Token.Pos)
 					isCompound = a.checkPropertyAssignmentOperator(stmt)
@@ -928,6 +928,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 					if !usesClassOperator && !a.canAssign(valueType, propInfo.Type) {
 						a.reportPropertyAssignmentMismatch(stmt.Value, propInfo, valueType, target.Member.Token.Pos, stmt.Token.Pos)
 					}
+					a.bindScalarProperty(target, classType, propInfo, stmt)
 					return
 				}
 			}

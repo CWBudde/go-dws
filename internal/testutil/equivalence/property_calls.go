@@ -357,3 +357,249 @@ func PropertyCallCompounds() []Case {
 		{Name: "property-call/compound-index", Source: writeIndex + `F.Prop()[I()] += V();`, Output: "FIGVS25"},
 	}
 }
+
+// PropertyCallVisibility exercises static declaration lookup, distinct from virtual dispatch.
+func PropertyCallVisibility() []Case {
+	const base = `type TBase = class
+ function Get(i: Integer): Integer; begin Print('B'); Result := 10+i; end;
+ procedure Put(i,v: Integer); begin Print('S'); Print(i); Print(v); end;
+ property Prop[i: Integer]: Integer read Get write Put reintroduce;
+end;
+`
+	const withScalar = `type TBase = class
+ function Get(i: Integer): Integer; begin Print('B'); Result := 10+i; end;
+ procedure Put(i,v: Integer); begin Print('S'); Print(i); Print(v); end;
+ property Prop[i: Integer]: Integer read Get write Put reintroduce;
+ function Value: Integer; begin Print('V'); Result := 10; end;
+ property One: Integer read Value reintroduce;
+ function BaseRead: Integer; begin Result := Prop()[1]+One(); end;
+end;
+`
+	const generic = `type TBase<T> = class
+ function Get(i: T): T; begin Print('G'); Result := i; end;
+ procedure Put(i,v: T); begin Print('S'); Print(i); Print(v); end;
+ property Prop[i: T]: T read Get write Put reintroduce;
+end;
+`
+	return []Case{
+		{Name: "property-call/hiding", Source: withScalar + `type TChild = class(TBase)
+ function Get(i: Integer): Integer; begin Print('D'); Result := 20+i; end;
+ procedure Put(i,v: Integer); begin Print('T'); Print(i); Print(v); end;
+ property Prop[i: Integer]: Integer read Get write Put reintroduce;
+ function Value: Integer; begin Print('W'); Result := 20; end;
+ property One: Integer read Value reintroduce;
+ procedure Test;
+end;
+procedure TChild.Test;
+begin
+ Print(Prop[1]); Print(Self.Prop()[2]); Print(inherited Prop()[3]); inherited Prop()[4] := 5;
+ Print(One()); Print(inherited One());
+end;
+var Obj:=new TChild;
+var Base:TBase:=Obj;
+Obj.Test; Print(Obj.BaseRead);
+Print(Base.Prop[6]); Base.Prop[7] := 8;
+Print(Base.Prop()[6]); Base.Prop()[7] := 8;
+Print(Base.One); Print(Base.One());`, Output: "D21D22B13S45W20V10BV21B16S78B16S78V10V10"},
+		{Name: "property-call/private", Source: withScalar + `type TChild = class(TBase)
+ function Get(i: Integer): Integer; begin Print('D'); Result := 20+i; end;
+ procedure Put(i,v: Integer); begin Print('T'); Print(i); Print(v); end;
+ private
+ property Prop[i: Integer]: Integer read Get write Put reintroduce;
+ function Value: Integer; begin Print('W'); Result := 20; end;
+ property One: Integer read Value reintroduce;
+public
+ procedure Test;
+end;
+procedure TChild.Test;
+begin
+ Print(Prop[1]); Print(Self.Prop()[2]); Print(inherited Prop()[3]); inherited Prop()[4] := 5;
+ Print(One()); Print(inherited One());
+end;
+var Obj:=new TChild;
+Print(Obj.Prop[3]); Print(Obj.Prop()[3]); Obj.Prop()[4] := 5; Print(Obj.One()); Print(Obj.One); Obj.Test;`, Output: "B13B13S45V10V10D21D22B13S45W20V10"},
+		{Name: "property-call/storage", Source: `type TBase = class
+ Field: Integer;
+ property One: Integer read Field write Field reintroduce;
+ function Current: Integer; begin Result := One; end;
+end;
+type TChild = class(TBase)
+ Field: Integer;
+ property One: Integer read Field write Field reintroduce;
+ procedure Change; begin inherited One() := 2; One := 5; Print(inherited One()); Print(One()); end;
+end;
+var Obj:=new TChild;
+var Base:TBase:=Obj;
+Obj.Change;
+Print(Base.Current); Print(Base.One); Print(Base.One()); Print(Obj.One);
+Base.One := 6; Print(Base.One()); Print(Obj.One());
+Base.One() := 7; Print(Base.One); Print(Obj.One());`, Output: "2522256575"},
+		{Name: "property-call/promotion", Source: `type TBase = class
+protected
+ function Get(i: Integer): Integer; begin Print('B'); Result := 10+i; end;
+ procedure Put(i,v: Integer); begin Print('S'); Print(i); Print(v); end;
+ property Prop[i: Integer]: Integer read Get write Put reintroduce;
+end;
+type TChild = class(TBase)
+ public
+ property Prop;
+ function Read: Integer; begin Result := Prop[1]+inherited Prop()[2]; end;
+end;
+var Obj:=new TChild;
+Print(Obj.Read); Print(Obj.Prop[3]); Obj.Prop[4] := 5;`, Output: "BB23B13S45"},
+		{Name: "property-call/generic", Source: generic + `type TChild = class(TBase<Integer>)
+ function Get(i: Integer): Integer; begin Print('D'); Result := 20+i; end;
+ property Prop[i: Integer]: Integer read Get reintroduce;
+ function Read: Integer; begin Result := Prop()[1]+inherited Prop[2]; end;
+end;
+var Obj := new TChild;
+var Base: TBase<Integer> := Obj;
+Print(Obj.Read); Print(Obj.Prop[3]); Print(Base.Prop[4]); Base.Prop[5] := 6;`, Output: "DG23D23G4S56"},
+		{Name: "property-call/helper-method", Source: base + `type TInts = array of Integer;
+type TH = helper for TBase
+ function Prop: TInts; begin Print('H'); Result := [30,31,32]; end;
+end;
+var Obj:=new TBase;
+Print(Obj.Prop()[1]); Print(Obj.Prop[1]);`, Output: "H31H31"},
+		{Name: "property-call/helper-value", Source: base + `type TInts = array of Integer;
+type TH = helper for TBase
+ function Values: TInts; begin Print('H'); Result := [30,31,32]; end;
+ property Prop: TInts read Values reintroduce;
+end;
+var Obj:=new TBase;
+Print(Obj.Prop[1]); Print(Obj.Prop()[2]);`, Output: "H31H32"},
+		{Name: "property-call/helper-index", Source: base + `type TH = helper for TBase
+ function Get(i: Integer): Integer; begin Print('H'); Result := 30+i; end;
+ procedure Put(i,v: Integer); begin Print('J'); Print(i); Print(v); end;
+ property Prop[i: Integer]: Integer read Get write Put reintroduce;
+end;
+var Obj:=new TBase;
+Print(Obj.Prop[1]); Print(Obj.Prop()[2]); Obj.Prop[3] := 4; Obj.Prop()[5] := 6;`, Output: "H31H32J34J56"},
+		{Name: "property-call/receiver", Source: base + `function Fail: TBase; begin Print('R'); raise Exception.Create('stop'); end;
+function I: Integer; begin Print('I'); Result := 1; end;
+try Print(Fail.Prop()[I()]); except on E: Exception do Print(E.Message); end;
+try Fail().Prop[I()] := I(); except on E: Exception do Print(E.Message); end;`, Output: "RstopRstop"},
+		{Name: "property-call/ordinary", Source: base + `type TChild = class(TBase)
+ property Prop[i: Integer]: Integer read (i+10);
+ function Read: Integer; begin Result := inherited Prop()[3]; end;
+end;
+var Obj:=new TChild;
+Print(Obj.Prop[1]); Print(Obj.Read);`, Output: "11B13"},
+		{Name: "property-call/combined", Source: generic + `type TPromoted = class(TBase<Integer>)
+ property Prop;
+end;
+type TChild = class(TPromoted)
+ function Get(i: Integer): Integer; begin Print('D'); Result := 20+i; end;
+ property Prop[i: Integer]: Integer read Get reintroduce;
+ function Read: Integer; begin Result := Prop()[1]+inherited Prop[2]; end;
+end;
+type TH = helper for TChild
+ function Get(i: Integer): Integer; begin Print('H'); Result := 30+i; end;
+ procedure Put(i,v: Integer); begin Print('J'); Print(i); Print(v); end;
+ property Prop[i: Integer]: Integer read Get write Put reintroduce;
+end;
+var Obj:=new TChild;
+var Base: TPromoted := Obj;
+Print(Obj.Read); Print(Obj.Prop[3]); Print(Obj.Prop()[4]); Print(Base.Prop[5]); Base.Prop[6] := 7;`, Output: "DG23H33H34G5S67"},
+		{Name: "property-call/lookup-virtual", Source: `type TBase = class
+ function Get(i: Integer): Integer; virtual; begin Print('B'); Result := 10+i; end;
+ procedure Put(i,v: Integer); virtual; begin Print('S'); Print(i); Print(v); end;
+ property Prop[i: Integer]: Integer read Get write Put reintroduce;
+end;
+type TChild = class(TBase)
+ function Get(i: Integer): Integer; override; begin Print('D'); Result := 20+i; end;
+ procedure Put(i,v: Integer); override; begin Print('T'); Print(i); Print(v); end;
+ property Prop[i: Integer]: Integer read (i+30) reintroduce;
+ function Value: Integer; begin Result := inherited Prop()[3]; end;
+end;
+var Obj:=new TChild;
+var Base:TBase:=Obj;
+Print(Obj.Prop()[1]); Print(Base.Prop()[2]); Print(Obj.Value); Base.Prop[4] := 5;`, Output: "31D22D23T45"},
+		{Name: "property-call/lookup-method", Source: base + `type TChild = class(TBase)
+ function Prop: Integer; begin Print('M'); Result:=4; end;
+ function Read: Integer; begin Result:=inherited Prop[3]; end;
+end;
+var Obj:=new TChild;
+var Base:TBase:=Obj;
+Print(Obj.Prop()); Print(Obj.Read); Print(Base.Prop()[2]);`, Output: "M4B13B12"},
+		{Name: "property-call/lookup-helper-expression", Source: base + `type TH = helper for TBase
+ property Prop[i: Integer]: Integer read (30+i) write (Print(i+Value)) reintroduce;
+end;
+var Obj := new TBase;
+Print(Obj.Prop()[1]); Obj.Prop()[2] := 3;`, Output: "315"},
+		{Name: "property-call/lookup-helper-storage", Source: base + `type TH = helper for TBase
+ function Get(var i: Integer): Integer; begin Print('H'); Inc(i); Result := 30+i; end;
+ procedure Put(var i: Integer; v: Integer); begin Print('J'); Inc(i); Print(i); Print(v); end;
+ property Prop[var i: Integer]: Integer read Get write Put reintroduce;
+end;
+var Obj:=new TBase;
+var i:=1; Print(Obj.Prop()[i]); Obj.Prop[i]:=5; Print(i);`, Output: "H32J353"},
+		{Name: "property-call/lookup-scalar-helper", Source: withScalar + `type TH = helper for TBase
+ function OneGet: Integer; begin Print('H'); Result := 31; end;
+ procedure OnePut(v: Integer); begin Print('J'); Print(v); end;
+ property One: Integer read OneGet write OnePut reintroduce;
+end;
+var Obj:=new TBase;
+Print(Obj.One); Print(Obj.One()); Obj.One:=1; Obj.One():=2;`, Output: "H31H31J1J2"},
+		{Name: "property-call/lookup-metaclass", Source: `type TBase = class
+ class function Get(i: Integer): Integer; begin Print('B'); Result := 10+i; end;
+ class procedure Put(i,v: Integer); begin Print('S'); Print(i); Print(v); end;
+ class property Prop[i: Integer]: Integer read Get write Put reintroduce;
+ class function Value: Integer; begin Print('V'); Result := 10; end;
+ class procedure SetOne(v: Integer); begin Print('S'); Print(v); end;
+ class property One: Integer read Value write SetOne reintroduce;
+ function BaseRead: Integer; begin Result := Prop()[1]+One(); end;
+end;
+type TChild=class(TBase)
+ class function Get(i: Integer): Integer; begin Print('D'); Result:=20+i; end;
+ class function Value: Integer; begin Print('W'); Result:=20; end;
+ class property Prop[i: Integer]: Integer read Get reintroduce;
+ class procedure SetOne(v: Integer); begin Print('T'); Print(v); end;
+ class property One: Integer read Value write SetOne reintroduce;
+end;
+var Obj:=new TChild;
+var C: class of TBase := TChild;
+var B: TBase:=Obj;
+Print(B.One); Print(B.One()); Print(C.One); Print(C.One()); Print(B.Prop[1]); Print(C.Prop()[2]); Print(Obj.One);
+B.One:=3; B.One():=4; C.One:=5; C.One():=6; Obj.One:=7;`, Output: "V10V10V10V10B11B12W20S3S4S5S6T7"},
+		{Name: "property-call/lookup-class-override", Source: `type TBase = class
+ class function Get(i: Integer): Integer; begin Print('B'); Result := 10+i; end;
+ class procedure Put(i,v: Integer); begin Print('S'); Print(i); Print(v); end;
+ class property Prop[i: Integer]: Integer read Get write Put reintroduce;
+ class function Value: Integer; virtual; begin Print('V'); Result := 10; end;
+ class property One: Integer read Value reintroduce;
+ function BaseRead: Integer; begin Result := Prop()[1]+One(); end;
+end;
+type TChild=class(TBase)
+ class function Value: Integer; override; begin Print('W'); Result:=20; end;
+end;
+var Obj:=new TChild;
+var C: class of TBase := TChild;
+var B: TBase:=Obj;
+Print(B.One); Print(B.One()); Print(C.One); Print(C.One());`, Output: "W20W20W20W20"},
+		{Name: "property-call/helper-nested", Source: `type T=class class var n:Integer; end;
+ type H=class helper for T class property P:Integer read (n*2) write (n:=Value div 2); end;
+ type U=class class var obj:T; end;
+ type V=class helper for U class property P:Integer read (obj.P) write (obj.P); end;
+ U.P:=10; PrintLn(T.n); PrintLn(U.P);`, Output: "5\n10\n"},
+		{Name: "property-call/nil-class", Source: `type TBase = class
+ class function Get(i: Integer): Integer; begin Print('B'); Result := 10+i; end;
+ class procedure Put(i,v: Integer); begin Print('S'); Print(i); Print(v); end;
+ property Prop[i: Integer]: Integer read Get write Put reintroduce;
+end;
+var Obj:TBase;
+function I: Integer; begin Print('I'); Result:=2; end;
+try Print(Obj.Prop()[I()]); except on E:Exception do Print(E.Message); end;
+try Obj.Prop[I()] := I(); except on E:Exception do Print(E.Message); end;`, Output: "Object not instantiated [line: 8, column: 15]Object not instantiated [line: 9, column: 9]"},
+		{Name: "property-call/destroyed", Source: `type TBase = class
+ function Get(i: Integer): Integer; begin Print('B'); Result := 10+i; end;
+ procedure Put(i,v: Integer); begin Print('S'); Print(i); Print(v); end;
+ property Prop[i: Integer]: Integer read Get write Put reintroduce;
+end;
+var Obj:=new TBase;
+Obj.Free;
+function I: Integer; begin Print('I'); Result:=2; end;
+try Print(Obj.Prop()[I()]); except on E:Exception do Print(E.Message); end;
+try Obj.Prop[I()] := I(); except on E:Exception do Print(E.Message); end;`, Output: "Object already destroyed [line: 9, column: 15]Object already destroyed [line: 10, column: 9]"},
+	}
+}

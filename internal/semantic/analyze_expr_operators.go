@@ -175,7 +175,7 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 					a.addStructuredError(NewClassMethodOrConstructorExpectedError(identifier.Pos()))
 					return nil
 				}
-				if prop, ok := a.currentClass.GetProperty(identifier.Value); ok {
+				if prop := a.visibleClassProperty(a.currentClass, identifier.Value); prop != nil {
 					if !prop.ClassReader {
 						a.reportImplicitPropertyReceiverError(identifier)
 						return nil
@@ -184,6 +184,7 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 						a.addStructuredError(NewWriteOnlyPropertyError(identifier.Token.Pos, identifier.Value))
 						return nil
 					}
+					a.bindScalarProperty(identifier, a.currentClass, prop, nil)
 					return prop.Type
 				}
 			}
@@ -227,26 +228,21 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 					return fieldType
 				}
 
-				// Check property in current class and parent hierarchy
-				for class := a.currentClass; class != nil; class = class.Parent {
-					for propName, propInfo := range class.Properties {
-						if ident.Equal(propName, identifier.Value) {
-							if a.inPropertyExpr && ident.Equal(propName, a.currentProperty) {
-								a.addStructuredError(NewGenericError(identifier.Pos(), "Property cannot be read-accessed"))
-								return nil
-							}
-							if propInfo.ReadKind == types.PropAccessNone {
-								a.addStructuredError(NewWriteOnlyPropertyError(identifier.Token.Pos, identifier.Value))
-								return nil
-							}
-							// An indexed property named without its indices is a
-							// read of the accessor with no arguments.
-							if !a.inIndexBase && len(a.getIndexedPropertyParamTypes(propInfo, class)) > 0 {
-								a.addMoreArgumentsExpected(identifier.Token.Pos)
-							}
-							return propInfo.Type
-						}
+				if propInfo := a.visibleClassProperty(a.currentClass, identifier.Value); propInfo != nil {
+					a.checkPropertyVisibility(a.currentClass, propInfo, identifier)
+					if a.inPropertyExpr && ident.Equal(propInfo.Name, a.currentProperty) {
+						a.addStructuredError(NewGenericError(identifier.Pos(), "Property cannot be read-accessed"))
+						return nil
 					}
+					if propInfo.ReadKind == types.PropAccessNone {
+						a.addStructuredError(NewWriteOnlyPropertyError(identifier.Token.Pos, identifier.Value))
+						return nil
+					}
+					if !a.inIndexBase && len(a.getIndexedPropertyParamTypes(propInfo, a.currentClass)) > 0 {
+						a.addMoreArgumentsExpected(identifier.Token.Pos)
+					}
+					a.bindScalarProperty(identifier, a.currentClass, propInfo, nil)
+					return propInfo.Type
 				}
 
 				// Check methods in current class

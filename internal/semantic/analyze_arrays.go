@@ -309,7 +309,7 @@ func (a *Analyzer) analyzeIndexedPropertyAccess(memberAccess *ast.MemberAccessEx
 
 	// Handle class instance properties
 	if classType, ok := objectResolved.(*types.ClassType); ok {
-		if propInfo, found := classType.GetProperty(memberName); found {
+		if propInfo, _ := a.classPropertyMember(objectType, memberName); propInfo != nil {
 			if !propInfo.IsIndexed {
 				// Not an indexed property – let general indexing rules apply to the property type
 				return nil, false
@@ -444,7 +444,7 @@ func (a *Analyzer) multiIndexedClassProperty(root ast.Expression, allowDefault b
 	}
 	var propInfo *types.PropertyInfo
 	if named {
-		propInfo, _ = classType.GetProperty(ident.Normalize(memberAccess.Member.Value))
+		propInfo, _ = a.classPropertyMember(objectType, memberAccess.Member.Value)
 	} else {
 		propInfo = a.getDefaultClassProperty(classType)
 	}
@@ -621,16 +621,8 @@ func (a *Analyzer) indexedPropertyOfMemberAccess(expr ast.Expression) *types.Pro
 	if objectType == nil {
 		return nil
 	}
-	objectResolved := types.GetUnderlyingType(objectType)
-	if metaclassType, ok := objectResolved.(*types.ClassOfType); ok {
-		objectResolved = metaclassType.ClassType
-	}
-	classType, ok := objectResolved.(*types.ClassType)
-	if !ok {
-		return nil
-	}
-	propInfo, found := classType.GetProperty(ident.Normalize(memberAccess.Member.Value))
-	if !found || !propInfo.IsIndexed {
+	propInfo, _ := a.classPropertyMember(objectType, memberAccess.Member.Value)
+	if propInfo == nil || !propInfo.IsIndexed {
 		return nil
 	}
 	return propInfo

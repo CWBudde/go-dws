@@ -443,7 +443,7 @@ type PropertyInfo struct {
 	Type           Type
 	// ReadOwner names the class that declares the resolved reader, including forwarding.
 	ReadOwner string
-	// WriteOwner names the declaring class of a class variable or setter.
+	// WriteOwner names the class declaring the selected writer or storage slot.
 	WriteOwner string
 	ReadSpec   string
 	WriteSpec  string

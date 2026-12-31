@@ -450,8 +450,9 @@ Named inherited indexed reads accept both `inherited Prop()[i, j]` and
 `inherited Prop[i, j]`. They select the lexical method owner's parent descriptor,
 retain the accessor's storage owner and dispatch virtual getters on dynamic Self.
 They bypass member-casing hints; deprecation precedes the compatibility hint.
-Static inherited callers retain their existing unsupported behavior; their upstream
-contract remains a separate investigation.
+Static methods have no implicit `Self`. Both inherited indexed forms remain
+unsupported in a static caller. The [reference source comparison](../history/progress-log-2026-12.md#168-property-declaration-visibility)
+did not establish the upstream diagnostic for this case.
 
 Only the first bracket group supplies property arguments. For a getter with
 two indices, use `obj.Grid[i, j]`. Writing `obj.Grid[i][j]` supplies one
@@ -520,20 +521,32 @@ property without `reintroduce` the first pair calls the returned function.
 
 ### Scalar property lookup
 
-Checked scalar reads cover explicit receivers and unqualified empty calls in
-class methods, including aliases/implicit routine receivers, inherited descriptors
-and class properties. Local callable variables and parameters hide unqualified
-properties; class members take priority over same-named global routines. Descendant
-methods and helper methods retain their call paths. Getters execute once; virtual
-instance/class getters keep dynamic dispatch and original exceptions. Unqualified
-compatibility calls preserve the declaring descriptor when descendants redeclare
-the property; reads also work inside another getter/setter. Static class methods
-have no implicit receiver and stop before a compatibility hint. Remaining scalar
-deprecated-property warning order/anchors are a diagnostic follow-up; the checked
-indexed cases above preserve their order.
+The receiver's declared type determines which property a read or write
+uses. Given `var b: TBase := new TChild`, both `b.Prop` and `b.Prop()`
+select the declaration on `TBase`. If its accessor is virtual, the override
+in `TChild` can run. A new property or a new nonvirtual accessor in
+`TChild` leaves the original field or method available through `b` and
+`inherited Prop`. The same rules apply to indexed and class properties.
+
+A parameter or local variable can hide an unqualified property. Class
+members take priority over global routines. For dotted names, an applicable
+helper takes priority over an ordinary class member. For example, if
+`obj.Prop` is a helper method returning an array, `obj.Prop[1]` indexes
+the result of one call even when the class declares a property called
+`Prop` with an index. A promotion (`property Prop;`) exposes the inherited
+accessors and declared parameters with the new visibility. It does not
+copy `reintroduce` or the deprecation message. A generic specialization
+keeps the message and also drops `reintroduce`.
+
+A private declaration can hide an ancestor inside its own class while
+callers outside it still see the public ancestor. When no declaration is
+accessible, the visibility error precedes the spelling hint. Deprecation
+warnings point to the name and precede the hint at `(`. Named inherited
+access omits the spelling hint. A static method has no implicit receiver
+and stops before the bracket hint. An exception while evaluating the
+receiver prevents index, getter, value and setter evaluation.
+
 The source printer preserves the declaration marker.
-[Phase 16](../../PLAN.md#phase-16-indexed-records-and-property-calls) covers
-visibility, accessor selection and unchecked execution.
 [Task 17.4](../../PLAN.md#phase-17-name-lookup-and-diagnostic-recovery) covers
 nonempty malformed calls, EOF and `end` boundaries, directive handling and
 discarded enclosing calls, including unqualified and inherited forms.

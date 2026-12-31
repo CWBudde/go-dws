@@ -153,7 +153,11 @@ func (e *Evaluator) executeFieldBackedPropertyWrite(obj Value, _ ObjectValue, pI
 		return e.newError(node, "property '%s' uses an index directive and cannot be field-backed for write", pInfo.Name)
 	}
 
-	// Try to set the field via ObjectFieldSetter interface
+	// The writer may expose an ancestor's field hidden on this instance.
+	if instance, ok := obj.(*runtime.ObjectInstance); ok && pInfo.WriteOwner != "" {
+		instance.SetFieldFromClass(fieldName, cloneIfCopyable(value), pInfo.WriteOwner)
+		return value
+	}
 	if setter, ok := obj.(ObjectFieldSetter); ok {
 		setter.SetField(fieldName, cloneIfCopyable(value))
 		return value

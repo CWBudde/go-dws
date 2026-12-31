@@ -104,8 +104,8 @@ func (a *Analyzer) storedMemberType(receiver types.Type, member *ast.Identifier)
 
 func (a *Analyzer) storedClassMemberType(class *types.ClassType, member *ast.Identifier, meta bool) (types.Type, bool) {
 	name := member.Value
-	if prop := visibleClassProperty(class, name); prop != nil && !prop.IsIndexed && types.IsPointerType(prop.Type) {
-		if !a.classCallbackPropertyVisible(class, prop, member) {
+	if prop := a.visibleClassProperty(class, name); prop != nil && !prop.IsIndexed && types.IsPointerType(prop.Type) {
+		if !a.checkPropertyVisibility(class, prop, member) {
 			return nil, true
 		}
 		a.addIdentifierCaseHint(member, prop.Name)
@@ -168,19 +168,6 @@ func (a *Analyzer) storedRecordMemberType(record *types.RecordType, member *ast.
 		return prop.Type, true
 	}
 	return nil, false
-}
-
-// FindStructMember checks the property before reading the callback.
-// The getter may have a different visibility or belong to an ancestor.
-func (a *Analyzer) classCallbackPropertyVisible(class *types.ClassType, prop *types.PropertyInfo, member *ast.Identifier) bool {
-	if !prop.IsIndexed && types.IsPointerType(prop.Type) {
-		owner := classPropertyOwner(class, prop)
-		if owner != nil && !a.checkVisibility(owner, prop.Visibility, prop.Name, "property") {
-			a.addStructuredError(NewVisibilityScopeError(member.Pos(), member.Value))
-			return false
-		}
-	}
-	return true
 }
 
 func (a *Analyzer) recordCallbackPropertyVisible(record *types.RecordType, prop *types.RecordPropertyInfo, member *ast.Identifier) bool {

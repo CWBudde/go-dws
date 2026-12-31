@@ -332,6 +332,9 @@ func (e *Evaluator) AddLoadedUnit(unitName string) {
 
 // SemanticInfo returns the semantic analysis metadata.
 func (e *Evaluator) SemanticInfo() *ast.SemanticInfo {
+	if e.engineState == nil {
+		return nil
+	}
 	return e.engineState.SemanticInfo
 }
 

@@ -70,6 +70,11 @@ func (e *Evaluator) VisitIndexExpression(node *ast.IndexExpression, ctx *Executi
 // readMemberRootedIndex retains the captured receiver if property lookup falls
 // back to an ordinary member. Each original index node keeps its own call intent.
 func (e *Evaluator) readMemberRootedIndex(member *ast.MemberAccessExpression, indices []ast.Expression, node *ast.IndexExpression, ctx *ExecutionContext) Value {
+	// A selected scalar getter or helper method returns the container.
+	// Looking for an indexer by name would rediscover a hidden class member.
+	if info := e.SemanticInfo(); info != nil && (info.PropertyRead(member) != nil || info.HelperReceiver(member.Member) != nil) {
+		return e.indexCapturedMemberValue(e.Eval(member, ctx), node, ctx)
+	}
 	value, handled := e.captureMemberReceiver(member, ctx)
 	if !handled {
 		if result, indexed := e.readMemberIndexedProperty(value, member, indices, node, ctx); indexed {

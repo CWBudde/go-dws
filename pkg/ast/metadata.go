@@ -629,8 +629,10 @@ type PropertyMethodBinding struct {
 // PropertyBinding keeps the original receiver and member positions in Read.
 // DeclaringClass is the lexical declaration used by lowering. Owner is its
 // runtime name, while Property.ReadOwner declares the selected accessor.
+// Helper identifies a selected extension instead of a class declaration.
 // Indices contains only the arguments of the property's own bracket group.
 type PropertyBinding struct {
+	Helper         *types.HelperType
 	Method         *PropertyMethodBinding
 	Read           *MemberAccessExpression
 	Property       *types.PropertyInfo

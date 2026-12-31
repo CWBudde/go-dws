@@ -31,11 +31,11 @@ func (a *Analyzer) analyzeIndexedCompatibilityRead(expr *ast.IndexExpression) (t
 		if call.Truncated || len(call.Arguments) != 0 {
 			return nil, false
 		}
-		class, prop, metaclass, ok := a.calledPropertyReceiver(call, true)
-		if !ok || (prop.IsReintroduce && call.FirstArgumentToken.Type != token.RPAREN) {
+		r, ok := a.calledPropertyReceiver(call, nodes)
+		if !ok || (r.prop.IsReintroduce && call.FirstArgumentToken.Type != token.RPAREN) {
 			return nil, false
 		}
-		return a.resolvePropertyRead(explicitPropertyRead(call, class, prop, metaclass, nodes)), true
+		return a.resolvePropertyRead(r), true
 	default:
 		return nil, false
 	}
@@ -70,21 +70,16 @@ func (a *Analyzer) classIndexReceiver(expr ast.Expression, typ types.Type) types
 
 // namedClassIndex resolves a member before considering the default property
 // on its result. Probes from interface and record lookup must not re-read it.
-func (a *Analyzer) namedClassIndex(root ast.Expression) (*ast.MemberAccessExpression, *types.PropertyInfo) {
+func (a *Analyzer) namedClassIndex(root ast.Expression) (*ast.MemberAccessExpression, *types.PropertyInfo, *types.HelperType) {
 	member, ok := a.indexPropertyMember(root)
 	if !ok {
-		return nil, nil
+		return nil, nil, nil
 	}
-	typ := a.indexReceiverPreview(member.Object)
-	class, _ := propertyIndexClassReceiver(typ)
-	if class == nil || a.hasHelperMethod(typ, member.Member.Value) != nil {
-		return nil, nil
-	}
-	prop := visibleClassProperty(class, member.Member.Value)
+	prop, helper := a.classPropertyMember(a.indexReceiverPreview(member.Object), member.Member.Value)
 	if prop == nil || !prop.IsIndexed {
-		return nil, nil
+		return nil, nil, nil
 	}
-	return member, prop
+	return member, prop, helper
 }
 
 func (a *Analyzer) analyzeClassIndexRead(expr *ast.IndexExpression) (types.Type, bool) {
@@ -106,7 +101,7 @@ func (a *Analyzer) analyzeClassIndexRead(expr *ast.IndexExpression) (types.Type,
 
 func (a *Analyzer) classIndexRequest(expr *ast.IndexExpression) (propertyRequest, bool) {
 	root, nodes := propertyIndexNodes(expr)
-	member, prop := a.namedClassIndex(root)
+	member, prop, helper := a.namedClassIndex(root)
 	first := nodes[len(nodes)-1]
 	if member == nil {
 		typ := a.indexReceiverPreview(root)
@@ -129,7 +124,7 @@ func (a *Analyzer) classIndexRequest(expr *ast.IndexExpression) (propertyRequest
 		return propertyRequest{}, true
 	}
 	return propertyRequest{
-		root: root, read: member, mode: ast.PropertyReadExplicit, class: class, prop: prop,
+		root: root, read: member, mode: ast.PropertyReadExplicit, class: class, prop: prop, helper: helper,
 		nodes: nodes, afterName: first.Token.Pos, metaclass: meta,
 	}, true
 }
@@ -153,31 +148,25 @@ func indexedCompatibilityClassReader(class *types.ClassType, prop *types.Propert
 // calledPropertyReceiver must analyze the receiver to classify the
 // member. When the member is no compatibility candidate, the analyzed type is
 // handed to the ordinary method-call path instead of being analyzed again.
-func (a *Analyzer) calledPropertyReceiver(call *ast.MethodCallExpression, indexed bool) (*types.ClassType, *types.PropertyInfo, bool, bool) {
+func (a *Analyzer) calledPropertyReceiver(call *ast.MethodCallExpression, nodes []*ast.IndexExpression) (propertyRequest, bool) {
 	if a.isNamespaceReceiver(call.Object) {
-		return nil, nil, false, false
+		return propertyRequest{}, false
 	}
 	analyzed := a.analyzeProbedReceiver(call.Object)
-	objectType := a.indexTypePreview(call.Object, analyzed)
-	resolved := types.GetUnderlyingType(objectType)
-	class, ok := resolved.(*types.ClassType)
-	metaclass := false
-	if meta, isMeta := resolved.(*types.ClassOfType); isMeta {
-		class, ok, metaclass = meta.ClassType, true, true
-	}
-	var prop *types.PropertyInfo
-	if ok && a.hasHelperMethod(objectType, call.Method.Value) == nil {
-		prop = visibleClassProperty(class, call.Method.Value)
-	}
-	if !propertyConsumesCall(prop, indexed) {
+	receiver := a.indexTypePreview(call.Object, analyzed)
+	prop, helper := a.classPropertyMember(receiver, call.Method.Value)
+	if !propertyConsumesCall(prop, len(nodes) > 0) {
 		if a.probedReceivers == nil {
 			a.probedReceivers = make(map[ast.Expression]types.Type)
 		}
 		a.probedReceivers[call.Object] = analyzed
-		return nil, nil, false, false
+		return propertyRequest{}, false
 	}
 	a.classIndexReceiver(call.Object, analyzed)
-	return class, prop, metaclass, true
+	class, meta := propertyIndexClassReceiver(receiver)
+	r := explicitPropertyRead(call, class, prop, meta, nodes)
+	r.helper = helper
+	return r, true
 }
 
 // isNamespaceReceiver mirrors the receivers analyzeMethodCallExpression
@@ -205,7 +194,7 @@ func (a *Analyzer) checkIndexedCompatibilityArguments(r propertyRequest, indices
 	if stopped {
 		return false
 	}
-	if r.metaclass && !indexedCompatibilityClassReader(class, prop) {
+	if r.metaclass && !prop.ClassReader && !indexedCompatibilityClassReader(class, prop) {
 		readerError := NewPropertyReadShouldBeStaticMethodError(pos)
 		readerError.AfterChildren = true
 		a.addStructuredError(readerError)
@@ -216,7 +205,7 @@ func (a *Analyzer) checkIndexedCompatibilityArguments(r propertyRequest, indices
 	if r.mode == ast.PropertyReadExplicit && !r.called && !prop.HasIndexValue && a.checkValueIndices(prop, args) {
 		return true
 	}
-	a.checkPropertyReadArguments(prop, args, a.propertyClassAccessor(class, prop, false), pos)
+	a.checkPropertyReadArguments(prop, args, a.propertyAccessor(r, false), pos)
 	return true
 }
 

@@ -1051,3 +1051,35 @@ func extractSimpleTypeName(typeName string) string {
 	}
 	return typeName
 }
+
+// boundHelperProperty retains the lexical helper, even if the receiver's
+// dynamic class has a property or a different helper with the same spelling.
+func (e *Evaluator) boundHelperProperty(binding *ast.PropertyBinding, receiver Value, indices []Value, value Value, write bool, ctx *ExecutionContext) Value {
+	prop, node := binding.Property, binding.Read
+	helper := e.declaringHelper(binding.Helper, prop.Name)
+	if helper == nil {
+		return e.newError(node, "property helper '%s' not found", binding.Owner)
+	}
+	if !prop.IsIndexed {
+		if write {
+			return e.executeHelperPropertyWrite(helper, prop, receiver, value, node, ctx)
+		}
+		return e.executeHelperPropertyRead(helper, prop, receiver, node, ctx)
+	}
+	if write && prop.WriteKind == types.PropAccessExpression {
+		defer enterDeclarationEnv(helper.DeclarationEnv, ctx)()
+		result, _ := e.executeIndexedPropertyExpressionWrite(receiver, prop, indices, value, node, ctx)
+		return result
+	}
+	if !write && prop.ReadKind == types.PropAccessExpression {
+		defer enterDeclarationEnv(helper.DeclarationEnv, ctx)()
+		return e.executeIndexedPropertyExpressionRead(receiver, prop, indices, node, ctx)
+	}
+	name := prop.ReadSpec
+	if write {
+		name = prop.WriteSpec
+		indices = append(indices, value)
+	}
+	method := e.findHelperMethodInHelper(helper, ident.Normalize(name))
+	return e.CallHelperMethod(method, receiver, indices, node, ctx)
+}

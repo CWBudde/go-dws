@@ -11,6 +11,7 @@ import (
 )
 
 type property struct {
+	helper            *helper
 	readKey, writeKey *ast.StringLiteral
 	name              *ast.Identifier
 	load, store       *ir.Function
@@ -250,13 +251,34 @@ func (b *body) propertyMethod(site ast.Expression, binding *ast.PropertyBinding)
 		return b.unsupported(site, "property method")
 	}
 	receiver := b.expr(binding.Read.Object)
-	return b.methodCall(site, binding.Read, receiver, m, call.Arguments, true)
+	// A freed receiver must fail at the property name before any argument
+	// side effects. Nil Self remains valid for nonvirtual instance methods.
+	if len(call.Arguments) > 0 {
+		b.checkReceiver(binding.Read.Member, receiver, true)
+	}
+	return b.methodCall(site, binding.Read.Member, receiver, m, call.Arguments, true)
 }
 
 func (b *body) propertyTarget(e ast.Expression) (*property, *ir.Value, []ast.Expression) {
 	binding := b.info.PropertyWrite(e)
 	if binding == nil {
 		binding = b.info.PropertyRead(e)
+	}
+	if binding != nil && binding.Helper != nil {
+		key := ident.Normalize(binding.Property.Name)
+		if h := b.checkedHelper(binding.Helper, key); h != nil {
+			if p := h.accessors[h.properties[key]]; p != nil && len(p.indices) == len(binding.Indices) {
+				x := b.expr(binding.Read.Object)
+				// A helper expression's class storage is lexical. Preserve
+				// receiver effects before supplying its declaring class.
+				if p.classProperty && (p.read != nil || p.write != nil) && b.definition(h.id).Kind == ir.ClassType {
+					x = b.emit.EmitAt(e.Pos(), ir.OpClassRef, b.classRef(h.id))
+				}
+				return p, x, binding.Indices
+			}
+		}
+		b.unsupported(e, "helper property binding")
+		return nil, nil, nil
 	}
 	if binding != nil {
 		owner := b.classes[binding.DeclaringClass]
@@ -297,7 +319,9 @@ func (b *body) propertyTarget(e ast.Expression) (*property, *ir.Value, []ast.Exp
 	if m, ok := e.(*ast.MemberAccessExpression); ok {
 		receiver = m.Object
 		key = ident.Normalize(m.Member.Value)
-		owner = b.aggregateType(receiver)
+		if b.info.HelperReceiver(m.Member) == nil {
+			owner = b.aggregateType(receiver)
+		}
 	} else if id, ok := e.(*ast.Identifier); ok && b.receiver != nil {
 		if _, local := b.lookup(id); !local {
 			owner = b.receiverID(b.receiver)
@@ -448,6 +472,8 @@ func (b *body) compileReader(p *property, args []ast.Expression) {
 		v = b.intrinsicCall(p.name, "browser.read", p.typ, b.receiver, b.emit.Const(ir.String, p.readKey.Value))
 	case p.read != nil:
 		v = b.expr(p.read)
+	case p.helper != nil && p.getter != "":
+		v = b.helperMethod(p.name, p.helper, ident.Normalize(p.getter), b.receiver, args)
 	case p.getter != "":
 		v = b.objectMember(p.name, p.name, b.receiver, ident.Normalize(p.getter), args)
 	default:
@@ -473,6 +499,10 @@ func (b *body) compileWriter(p *property, args []ast.Expression) {
 		return
 	}
 	key := ident.Normalize(p.setter)
+	if p.helper != nil {
+		b.helperMethod(p.name, p.helper, key, b.receiver, append(args, &ast.Identifier{Value: "Value"}))
+		return
+	}
 	if m := b.findMethod(p.name, p.owner, key); m != nil {
 		arg := &ast.Identifier{Value: "Value"}
 		b.methodCall(p.name, p.name, b.receiver, m, append(args, arg), true)

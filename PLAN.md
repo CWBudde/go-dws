@@ -97,11 +97,11 @@ Keep accessor identity and argument modes in the checked binding used by
   combining `index` with declared parameters against [the reference reader](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5419-L5483).
   Verify argument order, defaults, storage modes, range and error anchors
   for read, write and inherited access. Feed the directive value once.
-- [x] 16.7 **Measure writes and callback invocation.** Check `Obj.Prop() := v`
+- [x] [16.7](https://github.com/CWBudde/go-dws/commit/4a1294f10e80d5e41618fe7283787a5b1efc5cb9) **Measure writes and callback invocation.** Check `Obj.Prop() := v`
   and `Obj.Prop()[i] := v` against ordinary writes. For a function-valued
   property distinguish reading a reference, calling it and calling a nil
   result. Verify hint locations and getter, setter and callback counts.
-- [ ] 16.8 **Preserve the visible declaration.** Combine promotion, generic
+- [x] 16.8 **Preserve the visible declaration.** Combine promotion, generic
   specialization, descendant hiding and a helper property or method of the
   same name. Compare private, deprecated, static, write-only and inherited
   cases with the [existing indexed tests](internal/frontend/property_implicit_indexed_test.go).

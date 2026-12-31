@@ -351,6 +351,13 @@ func (m *monomorphizer) instantiate(owner *templateScope, tpl templateInfo, base
 	specializeDecl(clone, mangled)
 	if class, ok := clone.(*ast.ClassDecl); ok {
 		class.SpecializationPos = start
+		// TPropertySymbol.Specialize carries the accessors, indices and
+		// deprecation message into a fresh declaration, omitting reintroduce.
+		for _, prop := range class.Properties {
+			if prop != nil {
+				prop.IsReintroduce = false
+			}
+		}
 	}
 
 	// Rewrite any generic references inside the freshly specialized declaration,

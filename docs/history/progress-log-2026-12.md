@@ -5547,3 +5547,72 @@ Both parameterized forms print `GC8GIC6GIC6` together. An inherited result
 also works as a callee. A nil reference is unassigned and calling it gives
 `Function pointer is nil` at 12:21. A throwing getter skips the argument
 and callback (`Ggetter`). Parser coverage rose to 5,104/6,440 (79.3%).
+
+### 16.8 Property declaration visibility
+
+The [pinned name reader](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L6004-L6056)
+tries a [helper](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L14825-L14858)
+before [ordinary lookup](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L13283-L13291).
+[Member lookup](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L7564-L7611) skips hidden
+declarations. Only a failed visible search retries without access restrictions
+to diagnose the inaccessible member. The [inherited reader](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L4775-L4806)
+starts with the immediate parent. [Promotion](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L9697-L9709)
+constructs a property around existing accessors and declared indices.
+[Specialization](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L5218-L5243) also copies the
+deprecation message. Neither constructor carries the compatibility marker.
+These comparisons use the pinned Pascal source and the existing
+[implicit](../../internal/frontend/property_implicit_indexed_test.go) and
+[inherited](../../internal/frontend/property_inherited_indexed_test.go) tests.
+
+Before the change, `Base.One` called the descendant getter (`W20`) while
+`Base.One()` called the selected one (`V10`). A private shadow printed
+`D23D23T45W20W20` from outside the class, and the same-named class indexer
+printed `B11B12S34S56` in place of the helper. [Execution cases](../../internal/testutil/equivalence/property_calls.go)
+in both modes cover the following results with hints disabled.
+
+| Program | Complete output |
+| --- | --- |
+| Base variable and inherited access | `D21D22B13S45W20V10BV21B16S78B16S78V10V10` |
+| Private property inside and outside the class | `B13B13S45V10V10D21D22B13S45W20V10` |
+| Same-named fields | `2522256575` |
+| Promotion and specialization controls | `BB23B13S45` and `DG23D23G4S56` |
+| Helper method, array property, indexed getter and setter | `H31H31`, `H31H32` and `H31H32J34J56` |
+| All four forms of lookup in one program | `DG23H33H34G5S67` |
+| Virtual indexer, hiding method and ordinary property | `31D22D23T45`, `M4B13B12` and `11B13` |
+| Helper expression, writable index and scalar helper | `315`, `H32J353` and `H31H31J1J2` |
+| Class receivers and class override | `V10V10V10V10B11B12W20S3S4S5S6T7` and `W20W20W20W20` |
+| Nested helper class storage | `5` then `10` on separate lines, matching [the lowering control](../../internal/lower/helpers_test.go) |
+| Throwing receiver on read and write | `RstopRstop` |
+
+The [diagnostic cases](../../internal/frontend/property_calls_test.go) use
+pedantic hints with dictionary diagnostics off in both modes. They assert
+the complete ordered lists. For `Print(Obj.pROP()[True])`, an inaccessible
+declaration reports visibility, spelling and deprecation at 9:11, the hint
+at 9:15 and the type error at 9:16. A write-only reader stops before
+`Missing`, reporting the reader at 9:16 and the bracket at 9:17. Through
+a class name an unknown child at 9:20 suppresses both eligibility messages.
+An ordinary helper property rejects `()` at 12:15. Promoted and specialized
+pairs report missing arguments at column 11 and stop at column 15 on lines
+8 and 7 respectively. The specialized case warns first. The inherited
+private read warns at 7:53, hints at 7:57 and diagnoses the type at 7:58.
+A [destroyed receiver](../../internal/testutil/equivalence/property_calls.go) reports `Object already destroyed` at 9:15 and 10:9.
+A class accessor through a nil instance reports `Object not instantiated`
+at 8:15 and 9:9. Neither reaches the index, value or accessor. The compiled
+path previously evaluated these operands on a freed instance and located
+the nil error on the receiver. The [class property fixture](../../testdata/fixtures/SimpleScripts/class_property.pas)
+also caught that change at 69:4. Both engines now report 69:6. The existing
+[nil instance controls](../../internal/interp/nil_property_chain_test.go)
+still permit nonvirtual accessors that do not dereference `Self`.
+
+**Static caller comparison.** In [the inherited test](../../internal/frontend/property_inherited_indexed_test.go)
+a static `TChild.Read(Prop: Integer)` contains `inherited Prop()[Prop]` or
+`inherited Prop[Prop]`. In both modes with normal hints and dictionary
+diagnostics off, the first reports `cannot call property 'Prop' as a method`
+at 7:17 and the second reports `Array expected` at 7:31. Removing `static`
+from the declaration accepts the first with just the bracket hint at 7:31.
+The pinned [static directive](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L4937-L4948)
+clears `SelfSym`. [ReadInherited](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L4799-L4805)
+passes that symbol into [CreateTyped](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCoreExprs.pas#L1869-L1877),
+which immediately reads its type. This source path supplies no reliable
+diagnostic for a missing `SelfSym`. The existing rejections remain unchanged.
+This comparison establishes neither new static support nor a fixture gain.

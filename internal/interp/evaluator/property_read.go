@@ -631,16 +631,7 @@ func (e *Evaluator) evalBoundPropertyRead(expr ast.Expression, ctx *ExecutionCon
 	if binding.Method != nil {
 		return e.evalPropertyMethod(binding, false, ctx), true
 	}
-	// Explicit scalar reads retain the ordinary member's dispatch semantics.
-	// Let that visitor evaluate the receiver exactly once.
-	if !binding.Property.IsIndexed && binding.Mode == ast.PropertyReadExplicit {
-		return e.Eval(binding.Read, ctx), true
-	}
-
-	receiver := e.Eval(binding.Read.Object, ctx)
-	if binding.Mode == ast.PropertyReadExplicit {
-		receiver = e.normalizeMemberReceiver(receiver, binding.Read.Object, expr, ctx)
-	}
+	receiver := e.propertyReceiver(binding, false, ctx)
 	if isError(receiver) || ctx.Exception() != nil {
 		return receiver, true
 	}
@@ -652,64 +643,26 @@ func (e *Evaluator) evalBoundPropertyRead(expr ast.Expression, ctx *ExecutionCon
 		if err != nil || ctx.Exception() != nil {
 			return err, true
 		}
-	} else if binding.Mode == ast.PropertyReadImplicit {
-		return e.evalImplicitPropertyRead(binding, receiver, ctx), true
 	}
 	return e.evalResolvedPropertyRead(binding, receiver, indices, ctx), true
 }
 
-// Generic member lookup could rediscover a descendant's property or suppress
-// a nested read while another accessor is active. Keep the lexical descriptor.
-func (e *Evaluator) evalImplicitPropertyRead(binding *ast.PropertyReadBinding, receiver Value, ctx *ExecutionContext) Value {
-	read := binding.Read
-	// Runtime declarations give identifier readers field-first lookup and
-	// provide the descriptor identity used by the property recursion guard.
-	owner := e.typeSystem.LookupClass(binding.Owner)
-	if owner == nil {
-		return e.newError(read, "property owner '%s' not found", binding.Owner)
-	}
-	descriptor := owner.LookupProperty(binding.Property.Name)
-	if descriptor == nil {
-		return e.newError(read, "property '%s' not found in '%s'", read.Member.Value, binding.Owner)
-	}
-	prop, ok := unwrapPropertyInfo(descriptor.Impl)
-	if !ok {
-		return e.newError(read, "invalid property info type")
-	}
-	if prop.IsClassProperty {
-		class := e.helperReceiverClassInfo(receiver)
-		if class == nil {
-			return e.newError(read, "class property requires a class receiver")
-		}
-		// Storage belongs to the declaring class. Getter methods retain the dynamic
-		// metaclass so virtual dispatch still selects descendant overrides.
-		if prop.ReadKind == types.PropAccessField {
-			if storage, _ := owner.LookupClassVar(prop.ReadSpec); storage != nil {
-				return e.evalClassPropertyRead(owner, prop, read, ctx)
-			}
-		}
-		return e.evalClassPropertyRead(class, prop, read, ctx)
-	}
-	object, ok := receiver.(ObjectValue)
-	if !ok {
-		return e.newError(read, "property requires an object receiver")
-	}
-	if prop.ReadKind == types.PropAccessField {
-		if value := getFieldWithStaticClass(object, prop.ReadSpec, binding.Owner); value != nil {
-			return value
-		}
-	}
-	return e.executePropertyRead(receiver, prop, read, ctx)
-}
-
 func (e *Evaluator) evalResolvedPropertyRead(binding *ast.PropertyReadBinding, receiver Value, indices []Value, ctx *ExecutionContext) Value {
 	prop := binding.Property
+	if binding.Helper != nil {
+		return e.boundHelperProperty(binding, receiver, indices, nil, false, ctx)
+	}
 	owner := e.typeSystem.LookupClass(prop.ReadOwner)
 	if owner == nil {
 		return e.newError(binding.Read, "property accessor owner '%s' not found", prop.ReadOwner)
 	}
 	if prop.ReadKind == types.PropAccessExpression {
 		return e.withResolvedPropertyContext(prop, binding.Read, ctx, func() Value {
+			if prop.IsClassProperty && !prop.IsIndexed {
+				if class := e.helperReceiverClassInfo(receiver); class != nil {
+					return e.evalClassPropertyExpressionRead(class, prop, binding.Read, ctx)
+				}
+			}
 			return e.evalInheritedPropertyExpression(receiver, owner, prop, binding.Read, indices, ctx)
 		})
 	}

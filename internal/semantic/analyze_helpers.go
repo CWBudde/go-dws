@@ -779,18 +779,40 @@ func (a *Analyzer) analyzeHelperProperty(prop *ast.PropertyDecl, helperType *typ
 	// analysis sees the same read/write kinds the evaluator derives from the same
 	// AST (see convertHelperPropertyDecl); leaving them at PropAccessNone made every
 	// helper property look inaccessible to any check that consults ReadKind.
-	// The accessor expression itself is not analyzed here.
+	// Expression accessors on class targets share the class property scope.
+	// Bind nested accesses at declaration time, before a caller can hide them.
 	propInfo := &types.PropertyInfo{
-		Name:            propName,
-		Type:            propType,
-		IsIndexed:       len(prop.IndexParams) > 0,
-		IsDefault:       prop.IsDefault,
-		IsClassProperty: prop.IsClassProperty,
+		Name:              propName,
+		Type:              propType,
+		IsIndexed:         len(prop.IndexParams) > 0,
+		IsReintroduce:     prop.IsReintroduce,
+		ClassReader:       prop.IsClassProperty,
+		ClassWriter:       prop.IsClassProperty,
+		IsDeprecated:      prop.IsDeprecated,
+		DeprecatedMessage: prop.DeprecatedMessage,
+		IndexParamNames:   propertyIndexParamNames(prop.IndexParams),
+		IndexParamModes:   propertyIndexParamModes(prop.IndexParams),
+		IsDefault:         prop.IsDefault,
+		IsClassProperty:   prop.IsClassProperty,
 	}
+	for _, param := range prop.IndexParams {
+		typ, err := a.resolveTypeExpression(param.Type)
+		if err != nil {
+			a.addStructuredError(NewPropertyDeclarationError(param.Name.Pos(), err.Error()))
+			return
+		}
+		propInfo.IndexParamTypes = append(propInfo.IndexParamTypes, typ)
+		a.semanticInfo.SetResolvedType(param.Type, typ)
+	}
+	class, isClass := types.GetUnderlyingType(helperType.TargetType).(*types.ClassType)
 	if prop.ReadSpec != nil {
 		if identExpr, ok := prop.ReadSpec.(*ast.Identifier); ok {
 			propInfo.ReadKind = types.PropAccessMethod
 			propInfo.ReadSpec = identExpr.Value
+			propInfo.ClassReader = helperType.ClassMethods[ident.Normalize(identExpr.Value)]
+		} else if isClass {
+			propInfo.ReadOwner = class.Name
+			a.validateReadSpec(prop, class, propInfo, propInfo.IndexParamTypes)
 		} else {
 			propInfo.ReadKind = types.PropAccessExpression
 			propInfo.ReadSpec = prop.ReadSpec.String()
@@ -802,14 +824,18 @@ func (a *Analyzer) analyzeHelperProperty(prop *ast.PropertyDecl, helperType *typ
 		if identExpr, ok := prop.WriteSpec.(*ast.Identifier); ok {
 			propInfo.WriteKind = types.PropAccessMethod
 			propInfo.WriteSpec = identExpr.Value
+			propInfo.ClassWriter = helperType.ClassMethods[ident.Normalize(identExpr.Value)]
 		} else {
 			propInfo.WriteKind = types.PropAccessExpression
 			propInfo.WriteSpec = prop.WriteSpec.String()
 		}
+	case prop.WriteStmt != nil && isClass:
+		a.validateWriteExprSpec(prop, class, propInfo)
 	case prop.WriteStmt != nil:
 		if _, null := prop.WriteStmt.(*ast.EmptyStatement); null {
 			a.warnNullPropertyWriter(prop.WriteStmt)
 		}
+		propInfo.WriteExpr = prop.WriteStmt
 		propInfo.WriteKind = types.PropAccessExpression
 	}
 

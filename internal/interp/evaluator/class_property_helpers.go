@@ -70,7 +70,7 @@ func (e *Evaluator) evalClassPropertyExpressionRead(
 	ctx.PushEnv()
 	defer ctx.PopEnv()
 
-	e.bindClassPropertyExprSelf(classInfo, propInfo, ctx)
+	e.bindClassPropertyExprSelf(classInfo, propInfo, propInfo.ReadOwner, ctx)
 
 	return e.Eval(exprNode, ctx)
 }
@@ -78,13 +78,19 @@ func (e *Evaluator) evalClassPropertyExpressionRead(
 // bindClassPropertyExprSelf preserves the dynamic metaclass for Self. Inherited
 // properties share their descriptor with the class declaring the expression,
 // whose class variables are in scope for bare names.
-func (e *Evaluator) bindClassPropertyExprSelf(classInfo runtime.IClassInfo, prop *types.PropertyInfo, ctx *ExecutionContext) {
+func (e *Evaluator) bindClassPropertyExprSelf(classInfo runtime.IClassInfo, prop *types.PropertyInfo, declared string, ctx *ExecutionContext) {
 	owner := classInfo
-	for parent := classInfo.GetParent(); parent != nil; parent = parent.GetParent() {
-		if inherited := parent.LookupProperty(prop.Name); inherited == nil || inherited.Impl != prop {
-			break
+	if declared != "" && e.typeSystem != nil {
+		if selected := e.typeSystem.LookupClass(declared); selected != nil {
+			owner = selected
 		}
-		owner = parent
+	} else {
+		for parent := classInfo.GetParent(); parent != nil; parent = parent.GetParent() {
+			if inherited := parent.LookupProperty(prop.Name); inherited == nil || inherited.Impl != prop {
+				break
+			}
+			owner = parent
+		}
 	}
 	bindClassVarsForProperty(owner, ctx)
 
@@ -169,7 +175,7 @@ func (e *Evaluator) evalClassPropertyExpressionWrite(
 	ctx.PushEnv()
 	defer ctx.PopEnv()
 
-	e.bindClassPropertyExprSelf(classInfo, propInfo, ctx)
+	e.bindClassPropertyExprSelf(classInfo, propInfo, propInfo.WriteOwner, ctx)
 	ctx.DefineVariable("Value", value)
 
 	result := e.Eval(stmt, ctx)

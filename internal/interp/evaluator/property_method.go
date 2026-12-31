@@ -7,6 +7,51 @@ import (
 	"github.com/cwbudde/go-dws/pkg/ast"
 )
 
+// A cast determines the static declaration at check time. Dispatch the
+// selected accessor against the wrapped instance, including virtual methods.
+func (e *Evaluator) propertyReceiver(binding *ast.PropertyBinding, write bool, ctx *ExecutionContext) Value {
+	site := binding.Read
+	receiver := e.Eval(site.Object, ctx)
+	if binding.Mode == ast.PropertyReadExplicit {
+		receiver = e.normalizeMemberReceiver(receiver, site.Object, site, ctx)
+	}
+	if cast, ok := receiver.(TypeCastAccessor); ok {
+		receiver = cast.GetWrappedValue()
+	}
+	if isError(receiver) || ctx.Exception() != nil {
+		return receiver
+	}
+	if receiver == nil || runtime.KindOf(receiver) == runtime.KindNil {
+		return e.nilPropertyReceiver(binding, receiver, write)
+	}
+	if obj, ok := receiver.(*runtime.ObjectInstance); ok && obj.ExplicitlyFreed {
+		return e.newError(site.Member, "Object already destroyed")
+	}
+	return receiver
+}
+
+// A class accessor needs its dynamic metaclass before evaluating the
+// arguments. A helper class expression can also use its lexical class
+// storage. An instance method may still accept nil Self.
+func (e *Evaluator) nilPropertyReceiver(binding *ast.PropertyBinding, receiver Value, write bool) Value {
+	prop := binding.Property
+	owner, needsClass := prop.ReadOwner, prop.ClassReader
+	if write {
+		owner, needsClass = prop.WriteOwner, prop.ClassWriter
+	}
+	if binding.Helper != nil && prop.IsClassProperty && owner != "" {
+		meta, err := e.typeSystem.CreateClassValue(owner)
+		if err != nil {
+			return e.newError(binding.Read.Member, "%s", err)
+		}
+		return meta
+	}
+	if needsClass {
+		return e.newError(binding.Read.Member, "Object not instantiated")
+	}
+	return receiver
+}
+
 // evalPropertyMethod calls the accessor selected at the declaration. Its
 // complete argument list has already been checked, including any index
 // directive, the assigned expression and defaults. Keep the receiver live
@@ -18,10 +63,7 @@ func (e *Evaluator) evalPropertyMethod(binding *ast.PropertyBinding, write bool,
 		return failure
 	}
 	decl := runtime.MethodDeclaration(method)
-	receiver := e.Eval(site.Object, ctx)
-	if binding.Mode == ast.PropertyReadExplicit {
-		receiver = e.normalizeMemberReceiver(receiver, site.Object, site, ctx)
-	}
+	receiver := e.propertyReceiver(binding, write, ctx)
 	if isError(receiver) || ctx.Exception() != nil {
 		return receiver
 	}
@@ -53,7 +95,14 @@ func (e *Evaluator) invokeResolvedProperty(binding *ast.PropertyBinding, owner r
 		}
 	}
 	method = inheritedPropertyGetter(owner, class, method)
-	invoke := func() Value { return e.invokePropertyMethod(receiver, class, method, args, site, ctx) }
+	invoke := func() Value {
+		// Scalar class accessors share the class-property frame, which
+		// binds bare class variables to their original storage.
+		if binding.Property.IsClassProperty && !binding.Property.IsIndexed && !binding.Property.HasIndexValue && len(args) <= 1 {
+			return e.executeClassPropertyMethod(class, method, args, site, ctx)
+		}
+		return e.invokePropertyMethod(receiver, class, method, args, site, ctx)
+	}
 	if !write {
 		return e.withResolvedPropertyContext(binding.Property, site, ctx, invoke)
 	}
@@ -91,10 +140,7 @@ func (e *Evaluator) evalBoundPropertyWrite(binding *ast.PropertyBinding, stmt *a
 		return e.evalPropertyMethod(binding, true, ctx)
 	}
 	site := binding.Read
-	receiver := e.Eval(site.Object, ctx)
-	if binding.Mode == ast.PropertyReadExplicit {
-		receiver = e.normalizeMemberReceiver(receiver, site.Object, site, ctx)
-	}
+	receiver := e.propertyReceiver(binding, true, ctx)
 	if isError(receiver) || ctx.Exception() != nil {
 		return receiver
 	}
@@ -123,6 +169,9 @@ func (e *Evaluator) evalBoundPropertyWrite(binding *ast.PropertyBinding, stmt *a
 
 func (e *Evaluator) storeBoundProperty(binding *ast.PropertyBinding, receiver Value, indices []Value, value Value, stmt *ast.AssignmentStatement, ctx *ExecutionContext) Value {
 	prop := binding.Property
+	if binding.Helper != nil {
+		return e.boundHelperProperty(binding, receiver, indices, value, true, ctx)
+	}
 	if binding.Method != nil {
 		owner, method, failure := e.boundPropertyMethod(binding)
 		if failure != nil {

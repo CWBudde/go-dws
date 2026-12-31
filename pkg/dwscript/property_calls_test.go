@@ -23,3 +23,7 @@ func TestPropertyCallCompounds(t *testing.T) {
 		t.Run(tc.Name, func(t *testing.T) { runPropertyIndexProgram(t, tc.Source, tc.Output, true) })
 	}
 }
+
+func TestPropertyCallVisibility(t *testing.T) {
+	checkBothModesCases(t, equivalence.PropertyCallVisibility())
+}

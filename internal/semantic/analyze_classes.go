@@ -622,8 +622,11 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 		}
 		return a.analyzeBareHelperMethod(expr, helperLookupType, helperMethod, expected)
 	}
-	if helperProp := a.hasHelperProperty(helperLookupType, memberName); helperProp != nil {
-		return helperProp.Type
+	if prop, helper := a.classPropertyMember(helperLookupType, memberName); helper != nil {
+		if !prop.IsIndexed && helper.Decl != nil {
+			return a.resolvePropertyRead(propertyRequest{root: expr, read: expr, class: classType, prop: prop, helper: helper, metaclass: isMetaclass, mode: ast.PropertyReadExplicit})
+		}
+		return prop.Type
 	}
 	if _, helperClassVar := a.hasHelperClassVar(helperLookupType, memberName); helperClassVar != nil {
 		return helperClassVar
@@ -712,8 +715,8 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 	}
 
 	// Look up property (including inherited properties)
-	if propInfo := visibleClassProperty(classType, memberName); propInfo != nil {
-		if !a.classCallbackPropertyVisible(classType, propInfo, expr.Member) {
+	if propInfo := a.visibleClassProperty(classType, memberName); propInfo != nil {
+		if !a.checkPropertyVisibility(classType, propInfo, expr.Member) && types.IsPointerType(propInfo.Type) {
 			return nil
 		}
 		a.addIdentifierCaseHint(expr.Member, propInfo.Name)
@@ -759,6 +762,7 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 			a.addStructuredError(NewObjectReferenceNeededError(expr.Member.Token.Pos))
 			return nil
 		}
+		a.bindScalarProperty(expr, classType, propInfo, nil)
 		return propInfo.Type
 	}
 

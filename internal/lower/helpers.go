@@ -25,7 +25,7 @@ type helper struct {
 	methods          map[string][]*ast.FunctionDecl
 	fields           map[string]storage
 	properties       map[string]*ast.PropertyDecl
-	expressions      map[*ast.PropertyDecl]*property
+	accessors        map[*ast.PropertyDecl]*property
 	unit             string
 	id               ir.Type
 	active, exported bool
@@ -147,11 +147,19 @@ func (b *body) helperDeclaration(d *ast.HelperDecl) {
 		b.helperField(h, v.Name, v.Type, v.InitValue)
 	}
 	b.helperSignatures(h)
-	h.expressions = make(map[*ast.PropertyDecl]*property)
-	for _, p := range d.Properties {
-		if _, method := p.ReadSpec.(*ast.Identifier); !method && p.ReadSpec != nil || p.WriteStmt != nil {
-			h.expressions[p] = &property{name: p.Name, read: p.ReadSpec, write: p.WriteStmt, owner: h.id, typ: b.helperFieldType(p.Type)}
+	h.accessors = make(map[*ast.PropertyDecl]*property)
+	for _, decl := range d.Properties {
+		p := &property{helper: h, name: decl.Name, read: decl.ReadSpec, write: decl.WriteStmt, owner: h.id, typ: b.helperFieldType(decl.Type), indices: decl.IndexParams, classProperty: decl.IsClassProperty}
+		for _, index := range decl.IndexParams {
+			p.indexTypes = append(p.indexTypes, b.helperFieldType(index.Type))
 		}
+		if name, ok := decl.ReadSpec.(*ast.Identifier); ok {
+			p.read, p.getter = nil, name.Value
+		}
+		if name, ok := decl.WriteSpec.(*ast.Identifier); ok {
+			p.setter = name.Value
+		}
+		h.accessors[decl] = p
 	}
 	for _, m := range d.Methods {
 		if m.Body != nil && b.err == nil {
@@ -460,7 +468,7 @@ func (b *body) helperAccess(site ast.Expression, h *helper, key string, x *ir.Va
 			return b.unsupported(site, "indexed helper property")
 		}
 		if !ok {
-			return b.helperExpression(site, h.expressions[p], x, args, write)
+			return b.helperExpression(site, h.accessors[p], x, args, write)
 		}
 		key = ident.Normalize(id.Value)
 	}
@@ -478,7 +486,11 @@ func (b *body) helperExpression(site ast.Expression, p *property, x *ir.Value, a
 	if p == nil || write && p.write == nil || !write && p.read == nil {
 		return b.unsupported(site, "helper property")
 	}
-	if x == nil {
+	// A nested helper expression can name class storage through an
+	// uninitialized instance. Its declaration supplies the metaclass.
+	if p.classProperty && b.definition(p.owner).Kind == ir.ClassType {
+		x = b.emit.EmitAt(site.Pos(), ir.OpClassRef, b.classRef(p.owner))
+	} else if x == nil {
 		x = b.zero(p.owner)
 	}
 	if b.definition(x.Type).Kind == ir.RecordType {
@@ -555,6 +567,9 @@ func (b *body) helperInvoke(site ast.Expression, d *ast.FunctionDecl, x *ir.Valu
 }
 
 func (b *body) helperAssign(s *ast.AssignmentStatement) bool {
+	if b.info.PropertyWrite(s.Target) != nil {
+		return false
+	}
 	m, ok := s.Target.(*ast.MemberAccessExpression)
 	if !ok {
 		return false

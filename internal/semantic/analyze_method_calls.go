@@ -99,15 +99,9 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 	if propertyReceiver == nil {
 		propertyReceiver = objectType
 	}
-	var propertyClass *types.ClassType
-	if class, ok := types.GetUnderlyingType(propertyReceiver).(*types.ClassType); ok {
-		propertyClass = class
-	}
-	if meta, ok := types.GetUnderlyingType(propertyReceiver).(*types.ClassOfType); ok {
-		propertyClass = meta.ClassType
-	}
-	if propertyClass != nil && a.hasHelperMethod(propertyReceiver, expr.Method.Value) == nil {
-		if result, handled := a.analyzePropertyCompatibilityRead(expr, propertyClass); handled {
+	propertyClass, _ := propertyIndexClassReceiver(propertyReceiver)
+	if propertyClass != nil {
+		if result, handled := a.analyzePropertyCompatibilityRead(expr, objectType, propertyReceiver); handled {
 			return result
 		}
 	}
