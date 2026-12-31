@@ -228,7 +228,48 @@ Syntax Error: Argument 1 expects type "Integer" instead of "Boolean" [line: 13, 
 }
 
 func TestCompile_PropertyCallCompounds(t *testing.T) {
+	const missingReaderArgument = `type T = class
+ function Get(a: Integer; tag: Integer): Integer;
+ begin Print('G'); Print(a); Print(tag); Result := a+tag; end;
+ procedure Put(a: Integer; tag: Integer = 4; v: Integer = 9);
+ begin Print('S'); Print(a); Print(tag); Print(v); end;
+ property P[i: Integer]: Integer index 7 read Get write Put reintroduce; default;
+end;
+var Obj := new T;
+Obj.P[] += 5;`
+	for _, tc := range []struct {
+		want   string
+		compat bool
+	}{
+		{"Syntax Error: More arguments expected [line: 9, column: 6]", false},
+		{"Syntax Error: Cannot use combined assignment on property [line: 9, column: 9]", true},
+	} {
+		opts := Options{DWScriptCompatibility: tc.compat, DisableSymbolDictionaryDiagnostics: true}
+		got := strings.Join(CompileWithOptions(missingReaderArgument, opts).DiagnosticStrings(), "\n")
+		if got != tc.want {
+			t.Errorf("missing getter argument compatibility=%t got %q, want %q", tc.compat, got, tc.want)
+		}
+	}
+	const virtual = `Hint: Property "Value" reintroduced a method, you should remove empty brackets () [line: 8, column: 14]
+Syntax Error: Cannot use combined assignment on property [line: 8, column: 25]`
 	want := map[string]string{
+		"property-call/compound-nil":        virtual,
+		"property-call/compound-live":       virtual,
+		"property-call/compound-reader":     virtual,
+		"property-call/compound-reader-nil": virtual,
+		"property-call/compound-writer":     virtual,
+		"property-call/compound-writer-nil": virtual,
+		"property-call/compound-var-result": `Hint: Property "P" reintroduced a method, you should remove empty brackets () [line: 9, column: 16]
+Syntax Error: Cannot use combined assignment on property [line: 9, column: 22]`,
+		"property-call/compound-reference": `Hint: Property "P" reintroduced a method, you should remove empty brackets () [line: 12, column: 4]
+Syntax Error: Cannot use combined assignment on property [line: 12, column: 15]`,
+		"property-call/compound-defaults": `Syntax Error: Cannot use combined assignment on property [line: 9, column: 9]
+Hint: Property "P" reintroduced a method, you should remove empty brackets () [line: 10, column: 6]
+Syntax Error: Cannot use combined assignment on property [line: 10, column: 9]
+Syntax Error: Cannot use combined assignment on property [line: 11, column: 7]
+Syntax Error: Cannot use combined assignment on property [line: 12, column: 7]
+Hint: Property "P" reintroduced a method, you should remove empty brackets () [line: 13, column: 6]
+Syntax Error: Cannot use combined assignment on property [line: 13, column: 12]`,
 		"property-call/compound-scalar": `Hint: Property "Prop" reintroduced a method, you should remove empty brackets () [line: 14, column: 9]
 Syntax Error: Cannot use combined assignment on property [line: 14, column: 12]
 Hint: Property "Field" reintroduced a method, you should remove empty brackets () [line: 14, column: 46]

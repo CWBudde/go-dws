@@ -321,25 +321,32 @@ func (a *Analyzer) resolvePropertyRead(r propertyRequest) types.Type {
 			a.semanticInfo.MarkResolvedIndexedProperty(r.index())
 		}
 	case r.metaclass:
-		classReader := prop.ClassReader
-		if r.mode == ast.PropertyReadExplicit && !classReader && prop.ReadKind == types.PropAccessMethod {
-			a.addStructuredError(NewPropertyReadShouldBeStaticMethodError(r.diagnosticPosition()))
-			a.addStructuredError(NewClassMethodOrConstructorExpectedError(r.diagnosticPosition()))
-			return nil
-		}
-		if r.mode == ast.PropertyReadInherited {
-			classReader = a.inheritedPropertyHasClassReader(prop)
-		}
-		if !classReader {
-			a.addStructuredError(NewObjectReferenceNeededError(r.read.Member.Token.Pos))
-			if r.mode == ast.PropertyReadImplicit {
-				return nil
-			}
-			return result
-		}
+		return a.resolveMetaclassPropertyRead(r)
 	}
 	a.semanticInfo.SetPropertyRead(target, a.propertyBinding(r, indices, nil))
 	return result
+}
+
+func (a *Analyzer) resolveMetaclassPropertyRead(r propertyRequest) types.Type {
+	prop := r.prop
+	classReader := prop.ClassReader
+	if r.mode == ast.PropertyReadExplicit && !classReader && prop.ReadKind == types.PropAccessMethod {
+		a.addStructuredError(NewPropertyReadShouldBeStaticMethodError(r.diagnosticPosition()))
+		a.addStructuredError(NewClassMethodOrConstructorExpectedError(r.diagnosticPosition()))
+		return nil
+	}
+	if r.mode == ast.PropertyReadInherited {
+		classReader = a.inheritedPropertyHasClassReader(prop)
+	}
+	if !classReader {
+		a.addStructuredError(NewObjectReferenceNeededError(r.read.Member.Token.Pos))
+		if r.mode == ast.PropertyReadImplicit {
+			return nil
+		}
+		return prop.Type
+	}
+	a.semanticInfo.SetPropertyRead(r.root, a.propertyBinding(r, nil, nil))
+	return prop.Type
 }
 
 func (a *Analyzer) recoverWriteOnlyRead(r propertyRequest) types.Type {

@@ -475,10 +475,19 @@ func (e *Evaluator) uncheckedPropertyBinding(expr ast.Expression, stmt *ast.Assi
 		return nil, nil
 	}
 	b.Indices = indices
+	return e.uncheckedPropertyMethods(b, stmt, ctx)
+}
+
+func (e *Evaluator) uncheckedPropertyMethods(b *ast.PropertyBinding, stmt *ast.AssignmentStatement, ctx *ExecutionContext) (*ast.PropertyBinding, Value) {
 	if b.Helper != nil {
 		return b, nil
 	}
-	return e.uncheckedAccessorMethod(b, stmt, ctx)
+	var failure Value
+	b.Method, failure = e.uncheckedAccessorMethod(b, stmt, ctx)
+	if failure == nil && stmt != nil && compoundAssignment(stmt) {
+		b.Getter, failure = e.uncheckedAccessorMethod(b, nil, ctx)
+	}
+	return b, failure
 }
 
 func (e *Evaluator) checkUncheckedCall(b *ast.PropertyBinding, root ast.Expression, stmt *ast.AssignmentStatement) Value {
@@ -494,14 +503,14 @@ func (e *Evaluator) checkUncheckedCall(b *ast.PropertyBinding, root ast.Expressi
 	return nil
 }
 
-func (e *Evaluator) uncheckedAccessorMethod(b *ast.PropertyBinding, stmt *ast.AssignmentStatement, ctx *ExecutionContext) (*ast.PropertyBinding, Value) {
+func (e *Evaluator) uncheckedAccessorMethod(b *ast.PropertyBinding, stmt *ast.AssignmentStatement, ctx *ExecutionContext) (*ast.PropertyMethodBinding, Value) {
 	prop, indices := b.Property, b.Indices
 	name, owner, kind := prop.ReadSpec, prop.ReadOwner, prop.ReadKind
 	if stmt != nil {
 		name, owner, kind = prop.WriteSpec, prop.WriteOwner, prop.WriteKind
 	}
 	if kind != types.PropAccessMethod {
-		return b, nil
+		return nil, nil
 	}
 	class := e.lookupVisibleClass(owner, ctx)
 	if class == nil {
@@ -515,14 +524,14 @@ func (e *Evaluator) uncheckedAccessorMethod(b *ast.PropertyBinding, stmt *ast.As
 	if decl == nil {
 		return nil, e.newError(b.Read.Member, "property accessor '%s' not found", name)
 	}
-	b.Method = property.Method(class.GetClassType(), name, prop, indices, stmt, len(decl.Parameters), func(i int) ast.Expression {
+	call := property.Method(class.GetClassType(), name, prop, indices, stmt, len(decl.Parameters), func(i int) ast.Expression {
 		return decl.Parameters[i].DefaultValue
 	})
-	if b.Method != nil && prop.IsIndexed && len(indices) == 0 && len(b.Method.Arguments) < len(decl.Parameters) {
-		return nil, e.newError(b.Read.Member, "indexed property '%s' requires index arguments", prop.Name)
-	}
-	if b.Method == nil {
+	if call == nil {
 		return nil, e.newError(b.Read.Member, "missing property method metadata")
 	}
-	return b, nil
+	if prop.IsIndexed && len(indices) == 0 && len(call.Arguments) < len(decl.Parameters) {
+		return nil, e.newError(b.Read.Member, "indexed property '%s' requires index arguments", prop.Name)
+	}
+	return call, nil
 }

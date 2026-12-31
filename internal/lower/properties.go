@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/cwbudde/go-dws/internal/ir"
-	propmeta "github.com/cwbudde/go-dws/internal/property"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
@@ -239,28 +238,6 @@ func (b *body) aggregateDescriptor(typ types.Type) ir.Type {
 	return ir.Invalid
 }
 
-// A checked method call bypasses the synthetic wrapper. This preserves
-// the selected method slot and any references or defaults on the writer.
-func (b *body) propertyMethod(site ast.Expression, binding *ast.PropertyBinding) *ir.Value {
-	call := binding.Method
-	owner, ok := b.classes[call.Owner]
-	if !ok {
-		return b.unsupported(site, "property method owner")
-	}
-	m := b.findMethod(site, owner, ident.Normalize(call.Name))
-	if m == nil {
-		return b.unsupported(site, "property method")
-	}
-	receiver := b.expr(binding.Read.Object)
-	at := propmeta.ReceiverSite(binding.Read)
-	// A freed receiver must fail at the property name before any argument
-	// side effects. Nil Self remains valid for nonvirtual instance methods.
-	if len(call.Arguments) > 0 {
-		b.checkReceiver(at, receiver, !m.virtual)
-	}
-	return b.methodCall(site, at, receiver, m, call.Arguments, true)
-}
-
 func (b *body) propertyTarget(e ast.Expression) (*property, *ir.Value, []ast.Expression) {
 	binding := b.info.PropertyWrite(e)
 	if binding == nil {
@@ -350,41 +327,22 @@ func (b *body) propertyTarget(e ast.Expression) (*property, *ir.Value, []ast.Exp
 	return p, b.receiverValue(receiver, owner), indices
 }
 
-// A value wrapper would discard the address of a setter's var
-// parameter. Use its selected method, even through forwarding.
-func (b *body) directPropertySetter(s *ast.AssignmentStatement) bool {
-	if binding := b.info.PropertyWrite(s.Target); binding != nil && binding.Method != nil {
-		b.propertyMethod(s.Target, binding)
-		return true
-	}
-	index, ok := s.Target.(*ast.IndexExpression)
-	if !ok {
-		return false
-	}
-	binding := b.info.RecordIndex(index)
-	if binding == nil || !binding.WriterByRef {
-		return false
-	}
-	owner := b.records[binding.Owner]
-	m := b.findMethod(index, owner, ident.Normalize(binding.Writer.WriteField))
-	if m == nil {
-		b.unsupported(index, "record property setter")
-		return true
-	}
-	x := b.receiverValue(binding.Receiver, owner)
-	args := append(slices.Clone(binding.Indices), s.Value)
-	b.methodCall(index, index, x, m, args, true)
-	return true
-}
-
 func (b *body) propertyAssign(s *ast.AssignmentStatement) bool {
 	op, combined := compound[s.Operator]
+	binding := b.info.PropertyWrite(s.Target)
+	if combined && binding != nil && binding.Getter != nil && binding.Method != nil {
+		b.compoundPropertyMethods(s, binding, op)
+		return true
+	}
 	if !combined && b.directPropertySetter(s) {
 		return true
 	}
 	p, x, indices := b.propertyTarget(s.Target)
 	if p == nil {
 		return false
+	}
+	if combined && binding != nil {
+		b.checkMixedAccessor(s.Target, binding, x)
 	}
 	args := b.indexArguments(p, b.propertyAt(s.Target, p, x), indices, s.Value)
 	var value *ir.Value
@@ -396,7 +354,7 @@ func (b *body) propertyAssign(s *ast.AssignmentStatement) bool {
 	}
 	// An instance field store dereferences its receiver after the value is
 	// evaluated. Locate a failure at the user's member, outside the wrapper.
-	if binding := b.info.PropertyWrite(s.Target); binding != nil && binding.Property.WriteKind == types.PropAccessField {
+	if binding != nil && binding.Property.WriteKind == types.PropAccessField {
 		b.checkReceiver(binding.Read.Member, args[0], false)
 	}
 	b.invoke(s.Target, b.accessorAt(s.Target, p, true), append(args, value))

@@ -24,6 +24,9 @@ func (a *Analyzer) propertyBinding(r propertyRequest, indices []ast.Expression, 
 		binding.Owner = owner.Name
 	}
 	binding.Method = a.propertyMethodBinding(r, indices, stmt)
+	if stmt != nil && isCompoundAssignment(stmt) && !a.dwscriptCompatibility {
+		binding.Getter = a.propertyMethodBinding(r, indices, nil)
+	}
 	return binding
 }
 
@@ -170,7 +173,13 @@ func (a *Analyzer) resolvePropertyWrite(r propertyRequest, stmt *ast.AssignmentS
 		}
 		value = prop.Type
 	}
+	mark := len(a.errors)
 	a.checkWriterArguments(r, stmt, args, value)
+	// A setter can accept an abbreviated list even when the getter
+	// lacks a corresponding default. Check both without rereading indices.
+	if compound && len(indices) < len(prop.IndexParamTypes) && !a.errorsSince(mark) {
+		a.checkPropertyReadArguments(prop, args, a.propertyAccessor(r, false), pos)
+	}
 	a.semanticInfo.SetResolvedType(stmt.Target, prop.Type)
 	a.semanticInfo.SetPropertyWrite(stmt.Target, a.propertyBinding(r, indices, stmt))
 }
@@ -186,7 +195,6 @@ func (a *Analyzer) checkWriterArguments(r propertyRequest, stmt *ast.AssignmentS
 	} else {
 		a.checkPropertyWriteArguments(stmt, prop, args, value, signature, r.diagnosticPosition())
 	}
-
 }
 
 func setterValueByRef(signature *types.FunctionType) bool {

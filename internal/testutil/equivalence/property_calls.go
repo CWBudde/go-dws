@@ -383,7 +383,50 @@ Print(Obj.P()); Obj.P() := 6;`, Output: "G3710S375G7411S769"},
 
 // PropertyCallCompounds uses the default extension. Compatibility diagnoses the operator.
 func PropertyCallCompounds() []Case {
+	const methods = `type C = class
+ function Get(i: Integer): Integer; virtual; begin Print('G'); Result := i; end;
+ procedure Put(i,v: Integer); virtual; begin Print('S'); end;
+ property Value[i: Integer]: Integer read `
+	const tail = " reintroduce;\nend;\n"
+	const virtual = methods + "Get write Put" + tail
+	const reader = methods + "Get write (Print(Value))" + tail
+	const writer = methods + "(i+2) write Put" + tail
+	const call = `
+function Mark: Integer; begin Print('I'); Result := 7; end;
+try obj.Value()[Mark()] += Mark(); except on E: Exception do Print(E.Message); end;`
 	return []Case{
+		{Name: "property-call/compound-nil", Source: virtual + "var obj: C;" + call, Output: "Object not instantiated [line: 8, column: 9]"},
+		{Name: "property-call/compound-live", Source: virtual + "var obj := new C;" + call, Output: "IGIS"},
+		{Name: "property-call/compound-reader-nil", Source: reader + "var obj: C;" + call, Output: "Object not instantiated [line: 8, column: 9]"},
+		{Name: "property-call/compound-reader", Source: reader + "var obj := new C;" + call, Output: "IGI14"},
+		{Name: "property-call/compound-writer-nil", Source: writer + "var obj: C;" + call, Output: "Object not instantiated [line: 8, column: 9]"},
+		{Name: "property-call/compound-writer", Source: writer + "var obj := new C;" + call, Output: "IIS"},
+		{Name: "property-call/compound-var-result", Source: `type T = class
+ function Get(a: Integer; tag: Integer = 4): Integer;
+ begin Print('G'); Print(a); Print(tag); Result := a+tag; end;
+ procedure Put(a: Integer; tag: Integer; var v: Integer);
+ begin Print('S'); Print(a); Print(tag); Print(v); Inc(v); end;
+ property P[i: Integer]: Integer index 7 read Get write Put reintroduce; default;
+end;
+var Obj := new T;
+var y:=5; Obj.P()[3] += y; Print(y);`, Output: "G37S37155"},
+		{Name: "property-call/compound-reference", Source: `type T = class
+ function Get(var i: Integer; tag: Integer): Integer;
+ begin Print('G'); Inc(i); Print(i); Print(tag); Result := i+tag; end;
+ procedure Put(var i: Integer; tag, v: Integer);
+ begin Print('S'); Print(i); Print(tag); Print(v); Inc(i); end;
+ property P[var slot: Integer]: Integer index 7 read Get write Put reintroduce;
+end;
+var Obj := new T; var a: array of Integer := [1]; var saved := a;
+function F: T; begin Print('F'); Result := Obj; end;
+function I: Integer; begin Print('I'); Result := 0; end;
+function V: Integer; begin Print('V'); a := [8]; Result := 5; end;
+F.P()[a[I()]] += V(); Print(saved[0]); Print(a[0]);`, Output: "FIG27VS271438"},
+		{Name: "property-call/compound-defaults", Source: propertyDefaults + `Obj.P[] += 5;
+Obj.P() += 5;
+Obj.P += 5;
+Obj[] += 5;
+Obj.P()[3] += 5;`, Output: "G74S7169G74S7169G74S7169G74S7169G37S3715"},
 		{Name: "property-call/compound-scalar", Source: writeObject + `Obj.Prop() += V(); Print(Obj.Prop); Obj.Field() += V(); Print(Obj.Field);`, Output: "GVS3G3V6"},
 		{Name: "property-call/compound-index", Source: writeIndex + `F.Prop()[I()] += V();`, Output: "FIGVS25"},
 	}

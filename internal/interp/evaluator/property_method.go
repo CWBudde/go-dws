@@ -16,8 +16,14 @@ func (e *Evaluator) validatePropertyBinding(b *ast.PropertyBinding, node ast.Nod
 		b.Helper != nil && b.Helper.TargetType == nil {
 		return e.newError(node, "missing property metadata")
 	}
-	if b.Method != nil {
-		for _, arg := range b.Method.Arguments {
+	for _, call := range []*ast.PropertyMethodBinding{b.Method, b.Getter} {
+		if call == nil {
+			continue
+		}
+		if call.Supplied < 0 || call.Supplied > len(call.Arguments) {
+			return e.newError(node, "invalid argument count for property '%s'", b.Property.Name)
+		}
+		for _, arg := range call.Arguments {
 			if arg == nil {
 				return e.newError(node, "missing argument for property '%s'", b.Property.Name)
 			}
@@ -95,8 +101,22 @@ func (e *Evaluator) nilPropertyReceiver(binding *ast.PropertyBinding, receiver V
 		}
 		return meta
 	}
-	if needsClass {
+	if needsClass || binding.Getter != nil && prop.ClassReader {
 		return e.newError(property.ReceiverSite(binding.Read), "Object not instantiated")
+	}
+	// Virtual dispatch needs the object before any arguments. Either
+	// side of a compound write may be the only virtual accessor.
+	for _, call := range []*ast.PropertyMethodBinding{binding.Getter, binding.Method} {
+		if call == nil {
+			continue
+		}
+		_, method, failure := e.boundPropertyMethod(binding.Read, call)
+		if failure != nil {
+			return failure
+		}
+		if virtualPropertyMethod(method) {
+			return e.newError(property.ReceiverSite(binding.Read), "Object not instantiated")
+		}
 	}
 	return receiver
 }
@@ -107,7 +127,7 @@ func (e *Evaluator) nilPropertyReceiver(binding *ast.PropertyBinding, receiver V
 // while capturing references, even if a later argument replaces its owner.
 func (e *Evaluator) evalPropertyMethod(binding *ast.PropertyBinding, write bool, ctx *ExecutionContext) Value {
 	site, call := binding.Read, binding.Method
-	owner, method, failure := e.boundPropertyMethod(binding)
+	owner, method, failure := e.boundPropertyMethod(binding.Read, binding.Method)
 	if failure != nil {
 		return failure
 	}
@@ -116,24 +136,36 @@ func (e *Evaluator) evalPropertyMethod(binding *ast.PropertyBinding, write bool,
 	if isError(receiver) || ctx.Exception() != nil {
 		return receiver
 	}
-	// Virtual dispatch selects the method before evaluating any operands.
-	// A nonvirtual accessor can run with nil Self until it uses a field.
-	if virtualPropertyMethod(method) && (receiver == nil || runtime.KindOf(receiver) == runtime.KindNil) {
-		return e.newError(property.ReceiverSite(site), "Object not instantiated")
-	}
 	ctx.HoldTemporary(receiver)
-	args, err := e.prepareArgsForParameters(decl.Parameters, call.Arguments, ctx)
+	args, failure := e.propertyMethodArguments(site, decl, call, nil, ctx)
+	if failure != nil {
+		return failure
+	}
+	return e.invokeResolvedProperty(binding, owner, method, receiver, args, write, ctx)
+}
+
+// A compound setter has already captured its indices, directive and
+// computed value. Only trailing defaults remain to be evaluated.
+func (e *Evaluator) propertyMethodArguments(site ast.Node, decl *ast.FunctionDecl, call *ast.PropertyMethodBinding, prefix []Value, ctx *ExecutionContext) ([]Value, Value) {
+	start := len(prefix)
+	if start > len(decl.Parameters) || start > call.Supplied {
+		return nil, e.newError(site, "invalid property method argument count")
+	}
+	args, err := e.prepareArgsForParameters(decl.Parameters[start:], call.Arguments[start:], ctx)
 	if ctx.Exception() != nil {
-		return e.nilValue()
+		return nil, e.nilValue()
 	}
 	if err != nil {
 		var original *argumentValueError
 		if errors.As(err, &original) {
-			return original.value
+			return nil, original.value
 		}
-		return e.newError(site, "%s", err)
+		return nil, e.newError(site, "%s", err)
 	}
-	return e.invokeResolvedProperty(binding, owner, method, receiver, args, write, ctx)
+	if start == 0 {
+		return args, nil
+	}
+	return append(prefix, args...), nil
 }
 
 func virtualPropertyMethod(method *runtime.MethodMetadata) bool {
@@ -171,8 +203,7 @@ func (e *Evaluator) invokeResolvedProperty(binding *ast.PropertyBinding, owner r
 	return invoke()
 }
 
-func (e *Evaluator) boundPropertyMethod(binding *ast.PropertyBinding) (runtime.IClassInfo, *runtime.MethodMetadata, Value) {
-	site, call := binding.Read, binding.Method
+func (e *Evaluator) boundPropertyMethod(site *ast.MemberAccessExpression, call *ast.PropertyMethodBinding) (runtime.IClassInfo, *runtime.MethodMetadata, Value) {
 	if call.Owner == nil || e.typeSystem == nil {
 		return nil, nil, e.newError(site, "missing property method owner")
 	}
@@ -206,6 +237,9 @@ func (e *Evaluator) evalBoundPropertyWrite(binding *ast.PropertyBinding, stmt *a
 		return receiver
 	}
 	ctx.HoldTemporary(receiver)
+	if compound && binding.Getter != nil && binding.Method != nil {
+		return e.updatePropertyMethods(binding, receiver, stmt, ctx)
+	}
 	var indices []Value
 	if binding.Property.IsIndexed {
 		var failure Value
@@ -234,7 +268,7 @@ func (e *Evaluator) storeBoundProperty(binding *ast.PropertyBinding, receiver Va
 		return e.boundHelperProperty(binding, receiver, indices, value, true, ctx)
 	}
 	if binding.Method != nil {
-		owner, method, failure := e.boundPropertyMethod(binding)
+		owner, method, failure := e.boundPropertyMethod(binding.Read, binding.Method)
 		if failure != nil {
 			return failure
 		}
@@ -255,4 +289,50 @@ func (e *Evaluator) storeBoundProperty(binding *ast.PropertyBinding, receiver Va
 		return e.newError(property.ReceiverSite(binding.Read), "Object not instantiated")
 	}
 	return e.executePropertyWrite(receiver, prop, value, stmt, ctx)
+}
+
+// updatePropertyMethods shares caller operands, never accessor defaults.
+// For example, P[] += x with index 7 can call Get(7, 4) and Put(7, sum, 9).
+func (e *Evaluator) updatePropertyMethods(b *ast.PropertyBinding, receiver Value, stmt *ast.AssignmentStatement, ctx *ExecutionContext) Value {
+	site := b.Read
+	readOwner, reader, failure := e.boundPropertyMethod(site, b.Getter)
+	if failure != nil {
+		return failure
+	}
+	writeOwner, writer, failure := e.boundPropertyMethod(site, b.Method)
+	if failure != nil {
+		return failure
+	}
+	n := b.Getter.Supplied
+	setter := runtime.MethodDeclaration(writer)
+	if b.Method.Supplied != n+1 || len(setter.Parameters) != len(b.Method.Arguments) {
+		return e.newError(site, "invalid property setter argument count")
+	}
+	args, failure := e.propertyMethodArguments(site, runtime.MethodDeclaration(reader), b.Getter, nil, ctx)
+	if failure != nil {
+		return failure
+	}
+	// The last value operand must also live through the getter and RHS.
+	// References keep their location and must not be dereferenced here.
+	if n > 0 && n == len(args) && !setter.Parameters[n-1].ByRef {
+		args[n-1] = captureOperand(args[n-1], true, ctx)
+	}
+	return e.updateIndexedProperty(&indexedTarget{
+		read: func() Value {
+			return e.invokeResolvedProperty(b, readOwner, reader, receiver, args, false, ctx)
+		},
+		write: func(value Value) Value {
+			if setter.Parameters[n].ByRef {
+				value = ctx.TemporaryReference("Value", value, nil, nil)
+			}
+			prefix := make([]Value, n+1)
+			copy(prefix, args[:n])
+			prefix[n] = value
+			values, err := e.propertyMethodArguments(site, setter, b.Method, prefix, ctx)
+			if err != nil {
+				return err
+			}
+			return e.invokeResolvedProperty(b, writeOwner, writer, receiver, values, true, ctx)
+		},
+	}, stmt, ctx)
 }

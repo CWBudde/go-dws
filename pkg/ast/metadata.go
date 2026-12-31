@@ -624,6 +624,9 @@ type PropertyMethodBinding struct {
 	Owner     *types.ClassType
 	Name      string
 	Arguments []Expression
+	// Supplied counts arguments before trailing defaults. A compound
+	// setter reuses the getter's supplied arguments and adds its result.
+	Supplied int
 }
 
 // PropertyBinding keeps the original receiver and member positions in Read.
@@ -632,8 +635,11 @@ type PropertyMethodBinding struct {
 // Helper identifies a selected extension instead of a class declaration.
 // Indices contains only the arguments of the property's own bracket group.
 type PropertyBinding struct {
-	Helper         *types.HelperType
-	Method         *PropertyMethodBinding
+	Helper *types.HelperType
+	Method *PropertyMethodBinding
+	// Getter is the read side of a compound write. Its defaults can
+	// differ from the writer's defaults when indices are omitted.
+	Getter         *PropertyMethodBinding
 	Read           *MemberAccessExpression
 	Property       *types.PropertyInfo
 	Owner          string

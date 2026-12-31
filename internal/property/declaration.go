@@ -119,14 +119,15 @@ func Method(owner *types.ClassType, name string, prop *types.PropertyInfo, indic
 	if stmt != nil {
 		args = append(args, stmt.Value)
 	}
-	for i := len(args); i < count; i++ {
+	supplied := len(args)
+	for i := supplied; i < count; i++ {
 		expr := defaultAt(i)
 		if expr == nil {
 			break
 		}
 		args = append(args, expr)
 	}
-	return &ast.PropertyMethodBinding{Owner: owner, Name: name, Arguments: args}
+	return &ast.PropertyMethodBinding{Owner: owner, Name: name, Arguments: args, Supplied: supplied}
 }
 
 // ReceiverSite locates a failed dispatch at the written name. A default

@@ -71,18 +71,12 @@ func (a *Analyzer) recordIndexBinding(expr *ast.IndexExpression) *ast.RecordInde
 		}
 	}
 	preview, _ := recordReceiverType(a.indexReceiverPreview(receiver))
-	if preview == nil {
-		return nil
-	}
 	prop := property.RecordMember(preview, name)
 	if prop == nil || !prop.IsIndexed {
 		return nil
 	}
 	typ := a.analyzeIndexBase(receiver)
 	record, meta := recordReceiverType(a.interfacePropertyReceiverType(receiver, typ))
-	if record == nil {
-		return nil
-	}
 	prop = property.RecordMember(record, name)
 	if prop == nil || !prop.IsIndexed || meta && !recordPropertyIsStatic(record, prop) {
 		return nil
