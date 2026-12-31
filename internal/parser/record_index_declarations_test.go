@@ -88,13 +88,25 @@ func assertRecoveredRecordIndexGroups(t *testing.T, prop *ast.RecordPropertyDecl
 }
 
 func TestRecordIndexDeclarations_MalformedComposite(t *testing.T) {
-	p := New(lexer.New(`property P[var a: array of ]: Integer read (1);`))
-	prop := p.parseRecordPropertyDeclaration()
-	if prop == nil || prop.Type != nil || !p.stopped() {
-		t.Fatalf("malformed array type recovered as a valid declaration: %v, %v", prop, p.Errors())
-	}
-	if len(p.Errors()) < 1 || p.Errors()[0].Message != "expected type expression after 'array of'" {
-		t.Fatal(p.Errors())
+	for _, list := range []string{"var a: array of ", "var a,b: array of ; const c: Integer", "var a: array[0..1] of array of "} {
+		p := New(lexer.New("property P[" + list + "]: Integer read (1);"))
+		prop := p.parseRecordPropertyDeclaration()
+		if prop == nil || prop.Type == nil || p.stopped() || len(p.Errors()) != 1 || p.Errors()[0].Message != "Type expected" {
+			t.Fatalf("%s: property %v, errors %+v", list, prop, p.Errors())
+		}
+		if p.cursor.Current().Type != lexer.SEMICOLON || prop.ReadExpr == nil || len(prop.IndexParams) == 0 || !prop.IndexParams[0].ByRef {
+			t.Fatalf("recovery lost declaration after %s", list)
+		}
+		typ := prop.IndexParams[0].Type
+		if strings.Contains(list, "[0..1]") {
+			typ = typ.(*ast.ArrayTypeNode).ElementType
+		}
+		if typ.(*ast.ArrayTypeNode).ElementType.String() != "Variant" {
+			t.Fatalf("missing element of %s did not recover as Variant", list)
+		}
+		if strings.Contains(list, ";") && (len(prop.IndexParams) != 3 || prop.IndexParams[1].Type != typ || !prop.IndexParams[2].IsConst) {
+			t.Fatal("lost grouped or following parameters")
+		}
 	}
 }
 

@@ -66,7 +66,7 @@ func (a *Analyzer) resolveTypeExpression(typeExpr ast.TypeExpression) (resolvedT
 
 	// Handle ArrayTypeNode directly to avoid string conversion issues
 	if arrayNode, ok := typeExpr.(*ast.ArrayTypeNode); ok {
-		return a.resolveArrayTypeNode(arrayNode)
+		return a.resolveArrayTypeNode(arrayNode, a.resolveTypeExpression)
 	}
 
 	if recordNode, ok := typeExpr.(*ast.RecordTypeNode); ok {
@@ -135,61 +135,10 @@ func (a *Analyzer) resolveRecordTypeNode(recordNode *ast.RecordTypeNode) (types.
 		recordType.SetFieldVisibility(fieldName, int(field.Visibility))
 	}
 
-	indexSignatures := make([][]types.Type, len(recordNode.Properties))
-	for i, prop := range recordNode.Properties {
-		indexSignatures[i] = a.resolveRecordPropertyIndexParamTypes(prop.IndexParams)
-	}
-
-	for i, prop := range recordNode.Properties {
-		if prop.Type == nil {
-			continue
+	for i := range recordNode.Properties {
+		if info := a.recordPropertyInfo(&recordNode.Properties[i], "inline record"); info != nil {
+			recordType.Properties[ident.Normalize(info.Name)] = info
 		}
-		propType, err := a.resolveTypeExpression(prop.Type)
-		if err != nil {
-			if recordNode.Incomplete {
-				a.addStructuredError(NewGenericError(prop.Token.Pos, fmt.Sprintf(
-					"unknown type '%s' for property '%s' in inline record", getTypeExpressionName(prop.Type), prop.Name.Value)))
-				continue
-			}
-			return nil, err
-		}
-		propKey := ident.Normalize(prop.Name.Value)
-		propInfo := &types.RecordPropertyInfo{
-			Visibility: int(prop.Visibility),
-			Name:       prop.Name.Value,
-			Type:       propType,
-			ReadField:  prop.ReadField,
-			WriteField: prop.WriteField,
-			IsDefault:  prop.IsDefault,
-			IsIndexed:  len(prop.IndexParams) > 0,
-
-			DeprecatedMessage: prop.DeprecatedMessage,
-			IsDeprecated:      prop.IsDeprecated,
-
-			IndexParamTypes: indexSignatures[i],
-			IndexParamNames: propertyIndexParamNames(prop.IndexParams),
-			IndexParamModes: propertyIndexParamModes(prop.IndexParams),
-			IsClassProperty: prop.IsClassProperty,
-		}
-		switch {
-		case prop.ReadField != "":
-			propInfo.ReadKind = types.PropAccessField
-		case prop.ReadExpr != nil:
-			propInfo.ReadKind = types.PropAccessExpression
-			propInfo.ReadExpr = prop.ReadExpr
-		default:
-			propInfo.ReadKind = types.PropAccessNone
-		}
-		switch {
-		case prop.WriteField != "":
-			propInfo.WriteKind = types.PropAccessField
-		case prop.WriteStmt != nil:
-			propInfo.WriteKind = types.PropAccessExpression
-			propInfo.WriteExpr = prop.WriteStmt
-		default:
-			propInfo.WriteKind = types.PropAccessNone
-		}
-		recordType.Properties[propKey] = propInfo
 	}
 
 	a.analyzeInlineRecordMethods(recordNode, recordType)
@@ -629,7 +578,7 @@ func (a *Analyzer) resolveInlineArrayType(signature string) (types.Type, error) 
 
 // resolveArrayTypeNode resolves an ArrayTypeNode directly from the AST
 // (avoids string conversion issues with parentheses and negative bounds).
-func (a *Analyzer) resolveArrayTypeNode(arrayNode *ast.ArrayTypeNode) (types.Type, error) {
+func (a *Analyzer) resolveArrayTypeNode(arrayNode *ast.ArrayTypeNode, resolveElement func(ast.TypeExpression) (types.Type, error)) (types.Type, error) {
 	if arrayNode == nil {
 		return nil, fmt.Errorf("nil array type node")
 	}
@@ -678,7 +627,7 @@ func (a *Analyzer) resolveArrayTypeNode(arrayNode *ast.ArrayTypeNode) (types.Typ
 
 	// Preserve structural element types, including anonymous records and nested
 	// arrays, instead of resolving their display names as declared identifiers.
-	elementType, err := a.resolveTypeExpression(arrayNode.ElementType)
+	elementType, err := resolveElement(arrayNode.ElementType)
 	if err != nil {
 		return nil, fmt.Errorf("unknown element type '%s': %w", getTypeExpressionName(arrayNode.ElementType), err)
 	}
@@ -686,21 +635,24 @@ func (a *Analyzer) resolveArrayTypeNode(arrayNode *ast.ArrayTypeNode) (types.Typ
 		return nil, nil
 	}
 
-	// Check if dynamic or static array
+	return arrayTypeWithBounds(arrayNode, elementType, indexType, lowBound, highBound, associative), nil
+}
+
+func arrayTypeWithBounds(arrayNode *ast.ArrayTypeNode, elementType, indexType types.Type, lowBound, highBound int, associative bool) types.Type {
 	if arrayNode.IsDynamic() {
-		if ident.Normalize(getTypeExpressionName(arrayNode.ElementType)) == "const" {
-			return types.ARRAY_OF_CONST, nil
+		if ident.Equal(getTypeExpressionName(arrayNode.ElementType), "const") {
+			return types.ARRAY_OF_CONST
 		}
-		return types.NewDynamicArrayType(elementType), nil
+		return types.NewDynamicArrayType(elementType)
 	}
 
 	if associative {
-		return types.NewAssociativeArrayType(indexType, elementType), nil
+		return types.NewAssociativeArrayType(indexType, elementType)
 	}
 	if indexType != nil && indexType.TypeKind() != "INTEGER" {
-		return types.NewStaticArrayTypeWithIndexType(elementType, indexType, lowBound, highBound), nil
+		return types.NewStaticArrayTypeWithIndexType(elementType, indexType, lowBound, highBound)
 	}
-	return types.NewStaticArrayType(elementType, lowBound, highBound), nil
+	return types.NewStaticArrayType(elementType, lowBound, highBound)
 }
 
 func (a *Analyzer) resolveOrdinalArrayBounds(node *ast.ArrayTypeNode) (int, int, types.Type, bool) {

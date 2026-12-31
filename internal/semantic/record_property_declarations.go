@@ -9,6 +9,45 @@ import (
 	"github.com/cwbudde/go-dws/pkg/token"
 )
 
+// recordPropertyInfo resolves a reached declaration in all three record
+// forms. A stop inside the indices leaves the result type unread. An invalid
+// result type discards just that property, keeping valid siblings available.
+func (a *Analyzer) recordPropertyInfo(prop *ast.RecordPropertyDecl, owner string) *types.RecordPropertyInfo {
+	indices := a.resolveRecordPropertyIndexParamTypes(prop.IndexParams)
+	if prop.Type == nil {
+		return nil
+	}
+	typ, err := a.resolveTypeExpression(prop.Type)
+	if err != nil {
+		a.addStructuredError(NewGenericError(prop.Token.Pos, fmt.Sprintf(
+			"unknown type '%s' for property '%s' in %s", getTypeExpressionName(prop.Type), prop.Name.Value, owner)))
+		return nil
+	}
+	if typ == nil {
+		return nil
+	}
+	info := &types.RecordPropertyInfo{
+		Name: prop.Name.Value, Type: typ, Visibility: int(prop.Visibility),
+		ReadField: prop.ReadField, WriteField: prop.WriteField,
+		IsDefault: prop.IsDefault, IsIndexed: len(prop.IndexParams) > 0,
+		IsClassProperty: prop.IsClassProperty, ExternalName: prop.ExternalName,
+		DeprecatedMessage: prop.DeprecatedMessage, IsDeprecated: prop.IsDeprecated,
+		IndexParamTypes: indices, IndexParamNames: propertyIndexParamNames(prop.IndexParams),
+		IndexParamModes: propertyIndexParamModes(prop.IndexParams),
+	}
+	if prop.ReadField != "" {
+		info.ReadKind = types.PropAccessField
+	} else if prop.ReadExpr != nil {
+		info.ReadKind, info.ReadExpr = types.PropAccessExpression, prop.ReadExpr
+	}
+	if prop.WriteField != "" {
+		info.WriteKind = types.PropAccessField
+	} else if prop.WriteStmt != nil {
+		info.WriteKind, info.WriteExpr = types.PropAccessExpression, prop.WriteStmt
+	}
+	return info
+}
+
 // validateRecordPropertyDeclarations uses the record's own declaration view:
 // method AST parameters already exclude Self, including instance methods.
 // It reports invalid plain getters for the fieldless record diagnostic.

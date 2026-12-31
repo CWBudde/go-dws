@@ -130,3 +130,47 @@ var r: T;
 	checkPropertyDiagnostics(t, split+"Print(r.Both[1]);", `Syntax Error: Argument 0 (left) cannot be passed as Var-parameter [line: 7, column: 9]`)
 	checkPropertyDiagnostics(t, split+"r.Both[1] := 2;", `Syntax Error: Argument 0 (right) cannot be passed as Var-parameter [line: 7, column: 3]`)
 }
+
+func TestCompile_RecordIndexRecovery(t *testing.T) {
+	const member = " property Next[key: Integer]: Integer read (key+1);\nend;\n"
+	const previous = ` function Get(x: String): Integer; begin Result := 0; end;
+ property P[var a: Integer]: Integer read Get;
+ property Q[a: Integer]: MissingType read Get;
+`
+	for _, form := range []struct{ start, variable, owner string }{
+		{"type T = record", "var r: T;\n", "record 'T'"},
+		{"var r: record", "", "inline record"},
+		{"var r := record", "", "record expression"},
+	} {
+		t.Run(form.start, func(t *testing.T) {
+			initial := form.start + "\n"
+			tail := member + form.variable
+			for _, tc := range []struct{ list, want string }{
+				{"a: array of Integer", ""},
+				{"a: array of ", "Syntax Error: Type expected [line: 2, column: 25]"},
+				{"var a,b: array of ; const k: Integer", "Syntax Error: Type expected [line: 2, column: 31]"},
+				{"a: array[0..1] of array of ", "Syntax Error: Type expected [line: 2, column: 40]"},
+				{"a: array of Missing", `Syntax Error: Unknown name "Missing" [line: 2, column: 32]`},
+			} {
+				t.Run(tc.list, func(t *testing.T) {
+					src := initial + " property P[" + tc.list + "]: Integer read (1);\n" + tail
+					checkPropertyDiagnostics(t, src+"Print(r.Next[1]);", tc.want)
+				})
+			}
+			line := 7 + strings.Count(form.variable, "\n")
+			reached := `Syntax Error: Parameter 0 - Type "Integer" expected (instead of "String") [line: 3, column: 46]
+Syntax Error: Method "Get" has incompatible parameters [line: 3, column: 46]
+Syntax Error: unknown type 'MissingType' for property 'Q' in ` + form.owner + " [line: 4, column: 2]"
+			checkPropertyDiagnostics(t, initial+previous+tail+"Print(r.Next[True]);", reached+
+				fmt.Sprintf(`
+Syntax Error: Array index expected "Integer" but got "Boolean" [line: %d, column: 14]`, line))
+			const stop = " property U[slot: MissingIndex : Integer read (1);\n"
+			checkPropertyDiagnostics(t, initial+previous+stop+tail+"Tail; {$ERROR 'unread'}", reached+`
+Syntax Error: Unknown name "MissingIndex" [line: 5, column: 31]
+Syntax Error: "]" expected [line: 5, column: 32]`)
+			checkPropertyDiagnostics(t, initial+" property P[a: array of : Integer read (1);\n"+tail+"Tail; {$ERROR 'unread'}",
+				`Syntax Error: Type expected [line: 2, column: 25]
+Syntax Error: "]" expected [line: 2, column: 25]`)
+		})
+	}
+}

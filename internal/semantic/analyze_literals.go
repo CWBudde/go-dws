@@ -742,42 +742,13 @@ func (a *Analyzer) analyzeAnonymousRecordExpression(expr *ast.AnonymousRecordExp
 			return nil
 		}
 		memberNames[key] = true
-		indexTypes := a.resolveRecordPropertyIndexParamTypes(prop.IndexParams)
-		if prop.Type == nil {
+		info := a.recordPropertyInfo(&prop, "record expression")
+		if info == nil {
 			continue
 		}
-		propType, err := a.resolveTypeExpression(prop.Type)
-		if err != nil {
-			a.addError("unknown type for property '%s' in record expression", prop.Name.Value)
-			return nil
-		}
 		if prop.IsAutoProperty && !recordType.HasField(prop.ReadField) {
-			recordType.AddField(prop.ReadField, propType, false)
+			recordType.AddField(prop.ReadField, info.Type, false)
 			memberNames[ident.Normalize(prop.ReadField)] = true
-		}
-		info := &types.RecordPropertyInfo{
-			Visibility: int(prop.Visibility),
-			Name:       prop.Name.Value, Type: propType,
-			ReadField: prop.ReadField, WriteField: prop.WriteField,
-			IsDefault: prop.IsDefault, IsIndexed: len(prop.IndexParams) > 0,
-			IndexParamTypes: indexTypes,
-			IndexParamNames: propertyIndexParamNames(prop.IndexParams),
-			IndexParamModes: propertyIndexParamModes(prop.IndexParams),
-			IsClassProperty: prop.IsClassProperty,
-		}
-		switch {
-		case prop.ReadField != "":
-			info.ReadKind = types.PropAccessField
-		case prop.ReadExpr != nil:
-			info.ReadKind = types.PropAccessExpression
-			info.ReadExpr = prop.ReadExpr
-		}
-		switch {
-		case prop.WriteField != "":
-			info.WriteKind = types.PropAccessField
-		case prop.WriteStmt != nil:
-			info.WriteKind = types.PropAccessExpression
-			info.WriteExpr = prop.WriteStmt
 		}
 		recordType.Properties[key] = info
 	}

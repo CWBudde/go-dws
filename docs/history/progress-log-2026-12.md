@@ -5404,3 +5404,32 @@ static forwarding `46` and independent read/write chains `5910`. The
 setter reading its own getter prints `910`. An exception in each accessor
 preserves the index mutations, skips the failed field store and leaves
 the next access usable (`fail1fail20844`).
+
+### 16.4 Record declaration recovery
+
+[TestCompile_RecordIndexRecovery](../../internal/frontend/record_indices_test.go)
+compares named, inline and anonymous records with normal hints and symbol
+dictionary diagnostics disabled, in both modes. The valid `array of Integer`
+control and `Next[1]` compile cleanly. The old array reader consumed `]` or
+`;` after `array of` and reported a second, spurious missing bracket. The old
+inline declaration discarded the entire record at `1:8`. The anonymous
+declaration lost the location and an earlier accessor error.
+
+The [pinned parameter reader](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L12267-L12309)
+calls [ReadType](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L10998-L11050)
+again for [array elements](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L7953-L7971).
+The index reader now keeps the separator and recovers just the element
+as Variant. The only syntax error is `Type expected` at 2:25 for `]`,
+2:31 for the grouped `;` or 2:40 for the nested array. A named missing
+element instead gives `Unknown name "Missing"` at 2:32. The
+[metadata check](../../internal/semantic/record_index_declarations_test.go)
+verifies both dimensions and the shared grouped type.
+
+[All three forms](../../internal/semantic/record_property_declarations.go)
+now keep a prior parameter mismatch and incompatible method at 3:46, report
+the invalid property `Q` and its owner at 4:2 and type-check the following
+`Next[True]` at 8:14 (named) or 7:14 (inline and anonymous). A later
+malformed list instead ends with `Unknown name "MissingIndex"` at 5:31
+and `"]" expected` at 5:32. A missing element immediately followed by `:`
+reports both `Type expected` and `"]" expected` at 2:25. Both stops
+suppress `Tail` and the following error directive.

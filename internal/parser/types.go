@@ -108,7 +108,7 @@ func (p *Parser) parseTypeExpressionInner() ast.TypeExpression {
 
 	case lexer.ARRAY:
 		// Array type: array of ElementType
-		return p.parseArrayType()
+		return p.parseArrayType(false)
 
 	case lexer.RECORD:
 		return p.parseInlineRecordType()
@@ -479,7 +479,7 @@ type dimensionPair struct {
 // Multi-dimensional arrays are desugared into nested array types:
 //
 //	array[0..1, 0..2] of Integer → array[0..1] of array[0..2] of Integer
-func (p *Parser) parseArrayType() ast.TypeExpression {
+func (p *Parser) parseArrayType(recordProperty bool) ast.TypeExpression {
 	cursor := p.cursor
 	builder := p.StartNode()
 
@@ -548,37 +548,8 @@ func (p *Parser) parseArrayType() ast.TypeExpression {
 	cursor = cursor.Advance() // move to OF
 	p.cursor = cursor
 
-	// Parse element type
-	cursor = cursor.Advance() // move to element type
-	p.cursor = cursor
-
-	if !isTypeExpressionStartToken(cursor.Current().Type) {
-		err := NewStructuredError(ErrKindInvalid).
-			WithCode(ErrExpectedType).
-			WithMessage("expected type expression after 'array of'").
-			WithPosition(cursor.Current().Pos, cursor.Current().Length()).
-			WithExpectedString("type name").
-			WithSuggestion("specify the element type, like 'Integer' or 'String'").
-			WithParsePhase("array element type").
-			Build()
-		p.addStructuredError(err)
-		return p.partialArrayType(arrayToken, dimensions, indexType)
-	}
-
-	errorCount := len(p.errors)
-	elementType := p.parseTypeExpression()
+	elementType := p.parseArrayElementType(recordProperty)
 	if isInvalidTypeExpression(elementType) {
-		if len(p.errors) == errorCount {
-			err := NewStructuredError(ErrKindInvalid).
-				WithCode(ErrExpectedType).
-				WithMessage("expected type expression after 'array of'").
-				WithPosition(cursor.Current().Pos, cursor.Current().Length()).
-				WithExpectedString("type name").
-				WithSuggestion("specify the element type, like 'Integer' or 'String'").
-				WithParsePhase("array element type").
-				Build()
-			p.addStructuredError(err)
-		}
 		return p.partialArrayType(arrayToken, dimensions, indexType)
 	}
 
@@ -632,6 +603,34 @@ func (p *Parser) parseArrayType() ast.TypeExpression {
 	}
 
 	return result.(*ast.ArrayTypeNode)
+}
+
+// parseArrayElementType starts on "of". Record property index lists own
+// their delimiters even when the element is missing. Recover only the
+// element as Variant, retaining array dimensions and following groups.
+func (p *Parser) parseArrayElementType(recordProperty bool) ast.TypeExpression {
+	if recordProperty {
+		return p.parsePropertyIndexParameterType(true)
+	}
+	p.nextToken()
+	token := p.cursor.Current()
+	if isTypeExpressionStartToken(token.Type) {
+		before := len(p.errors)
+		typ := p.parseTypeExpression()
+		if !isInvalidTypeExpression(typ) || len(p.errors) != before {
+			return typ
+		}
+	}
+	err := NewStructuredError(ErrKindInvalid).
+		WithCode(ErrExpectedType).
+		WithMessage("expected type expression after 'array of'").
+		WithPosition(token.Pos, token.Length()).
+		WithExpectedString("type name").
+		WithSuggestion("specify the element type, like 'Integer' or 'String'").
+		WithParsePhase("array element type").
+		Build()
+	p.addStructuredError(err)
+	return nil
 }
 
 // partialArrayType preserves bounds parsed before a malformed delimiter. Semantic

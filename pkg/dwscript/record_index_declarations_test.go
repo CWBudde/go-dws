@@ -463,7 +463,9 @@ func TestEngineCompile_RecordIndexCompletePropertyError(t *testing.T) {
  property Q[a: Integer]: MissingType read Get;
 end;`
 	result := compilePropertyUseSite(t, source, "<test>", semantic.HintsLevelNormal)
-	want := `Syntax Error: unknown type 'record' [line: 1, column: 8]`
+	want := `Syntax Error: Parameter 0 - Type "Integer" expected (instead of "String") [line: 3, column: 46]
+Syntax Error: Method "Get" has incompatible parameters [line: 3, column: 46]
+Syntax Error: unknown type 'MissingType' for property 'Q' in inline record [line: 4, column: 2]`
 	if got := strings.Join(result.DiagnosticStrings(), "\n"); got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}

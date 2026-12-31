@@ -318,68 +318,16 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 		}
 	}
 
-	// Process properties if any
-	for _, prop := range decl.Properties {
-		indexTypes := a.resolveRecordPropertyIndexParamTypes(prop.IndexParams)
-		if prop.Type == nil {
-			continue
-		} // The parser retained only reached index declarations.
-		propName := prop.Name.Value
-		lowerPropName := ident.Normalize(propName)
-
-		// Resolve property type
-		propType, err := a.resolveTypeExpression(prop.Type)
-		if err != nil {
-			a.addError("unknown type '%s' for property '%s' in record '%s' at %s",
-				getTypeExpressionName(prop.Type), propName, recordName, prop.Token.Pos.String())
+	for i := range decl.Properties {
+		prop := &decl.Properties[i]
+		info := a.recordPropertyInfo(prop, "record '"+recordName+"'")
+		if info == nil {
 			continue
 		}
-
-		// Create record property info
-		propInfo := &types.RecordPropertyInfo{
-			Visibility: int(prop.Visibility),
-			Name:       propName,
-			Type:       propType,
-			ReadField:  prop.ReadField,
-			WriteField: prop.WriteField,
-			IsDefault:  prop.IsDefault,
-			IsIndexed:  len(prop.IndexParams) > 0,
-
-			DeprecatedMessage: prop.DeprecatedMessage,
-			IsDeprecated:      prop.IsDeprecated,
-
-			IndexParamTypes: indexTypes,
-			IndexParamNames: propertyIndexParamNames(prop.IndexParams),
-			IndexParamModes: propertyIndexParamModes(prop.IndexParams),
-			IsClassProperty: prop.IsClassProperty,
-			ExternalName:    prop.ExternalName,
+		if _, null := prop.WriteStmt.(*ast.EmptyStatement); null {
+			a.warnNullPropertyWriter(prop.WriteStmt)
 		}
-
-		// Determine read/write access kinds (field vs. expression).
-		switch {
-		case prop.ReadField != "":
-			propInfo.ReadKind = types.PropAccessField
-		case prop.ReadExpr != nil:
-			propInfo.ReadKind = types.PropAccessExpression
-			propInfo.ReadExpr = prop.ReadExpr
-		default:
-			propInfo.ReadKind = types.PropAccessNone
-		}
-		switch {
-		case prop.WriteField != "":
-			propInfo.WriteKind = types.PropAccessField
-		case prop.WriteStmt != nil:
-			if _, null := prop.WriteStmt.(*ast.EmptyStatement); null {
-				a.warnNullPropertyWriter(prop.WriteStmt)
-			}
-			propInfo.WriteKind = types.PropAccessExpression
-			propInfo.WriteExpr = prop.WriteStmt
-		default:
-			propInfo.WriteKind = types.PropAccessNone
-		}
-
-		// Store with lowercase key for case-insensitive lookup
-		recordType.Properties[lowerPropName] = propInfo
+		recordType.Properties[ident.Normalize(info.Name)] = info
 	}
 
 	// Inline bodies need the same implicit property bindings as out-of-line
@@ -620,15 +568,30 @@ func (a *Analyzer) resolveRecordPropertyIndexParamTypes(params []*ast.Parameter)
 }
 
 func (a *Analyzer) resolveRecordPropertyIndexParamType(param *ast.Parameter) types.Type {
-	paramType, err := a.resolveTypeExpression(param.Type)
-	if err == nil {
-		return paramType
+	typ, err := a.resolveRecordIndexType(param.Type)
+	if err != nil {
+		a.addStructuredError(NewGenericError(param.Type.Pos(), fmt.Sprintf("unknown type '%s' for record property index parameter '%s'", getTypeExpressionName(param.Type), param.Name.Value)))
 	}
-	if annotation, ok := param.Type.(*ast.TypeAnnotation); ok && annotation.InlineType == nil && len(annotation.TypeArgs) == 0 {
-		a.addStructuredError(NewUnknownNameError(annotation.End(), annotation.Name))
-		a.semanticInfo.SetResolvedType(annotation, types.VARIANT)
-		return types.VARIANT // ReadType keeps compiling after an unknown named type.
+	return typ
+}
+
+// ReadType recovers the unknown name where it occurs, including within a
+// composite. Bounds still use the ordinary array resolver in source order.
+func (a *Analyzer) resolveRecordIndexType(expr ast.TypeExpression) (types.Type, error) {
+	if array, ok := expr.(*ast.ArrayTypeNode); ok {
+		typ, err := a.resolveArrayTypeNode(array, a.resolveRecordIndexType)
+		if typ != nil && err == nil {
+			a.semanticInfo.SetResolvedType(array, typ)
+		}
+		return typ, err
 	}
-	a.addStructuredError(NewGenericError(param.Type.Pos(), fmt.Sprintf("unknown type '%s' for record property index parameter '%s'", getTypeExpressionName(param.Type), param.Name.Value)))
-	return nil
+	typ, err := a.resolveTypeExpression(expr)
+	if err != nil {
+		if annotation, ok := expr.(*ast.TypeAnnotation); ok && annotation.InlineType == nil && len(annotation.TypeArgs) == 0 {
+			a.addStructuredError(NewUnknownNameError(annotation.End(), annotation.Name))
+			a.semanticInfo.SetResolvedType(annotation, types.VARIANT)
+			return types.VARIANT, nil
+		}
+	}
+	return typ, err
 }

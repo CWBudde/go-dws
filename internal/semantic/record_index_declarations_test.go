@@ -69,6 +69,47 @@ Tail; {$ERROR 'unread'}`
 	assertUnreadRecordPropertyAccessors(t, node.Properties[2])
 }
 
+func TestRecordIndexDeclarations_CompositeRecovery(t *testing.T) {
+	const source = `var r: record
+ property P[var a,b: array[0..1] of array of Missing]: Integer read (1);
+ property Q[x: Integer]: MissingType read (1);
+ property Next[k: Integer]: Integer read (k+1);
+end;`
+	p := parser.New(lexer.New(source))
+	program := p.ParseProgram()
+	if len(p.Errors()) != 0 {
+		t.Fatal(p.Errors())
+	}
+	node := program.Statements[0].(*ast.VarDeclStatement).Type.(*ast.RecordTypeNode)
+	a := NewAnalyzer()
+	typ, err := a.resolveRecordTypeNode(node)
+	if err != nil || typ == nil {
+		t.Fatalf("lost record after property errors: %v, %v", typ, err)
+	}
+	record := typ.(*types.RecordType)
+	if record.GetProperty("Q") != nil || record.GetProperty("Next") == nil || record.GetProperty("Next").Type != types.INTEGER {
+		t.Fatal("invalid property survived or valid sibling was lost")
+	}
+	property := record.GetProperty("P")
+	if property == nil || len(property.IndexParamTypes) != 2 || property.IndexParamTypes[0] != property.IndexParamTypes[1] {
+		t.Fatal("lost grouped index types")
+	}
+	assertRecoveredArrayElement(t, a.GetSemanticInfo(), node.Properties[0].IndexParams[0].Type, property.IndexParamTypes[0])
+}
+
+func assertRecoveredArrayElement(t *testing.T, info *ast.SemanticInfo, expr ast.TypeExpression, typ types.Type) {
+	t.Helper()
+	outer := typ.(*types.ArrayType)
+	inner := outer.ElementType.(*types.ArrayType)
+	outerNode := expr.(*ast.ArrayTypeNode)
+	innerNode := outerNode.ElementType.(*ast.ArrayTypeNode)
+	if outer.Size() != 2 || inner.IsStatic() || inner.ElementType != types.VARIANT ||
+		info.GetResolvedType(outerNode) != outer || info.GetResolvedType(innerNode) != inner ||
+		info.GetResolvedType(innerNode.ElementType) != types.VARIANT {
+		t.Fatal("recovery must replace only the unknown element type")
+	}
+}
+
 func parseStoppedInlineRecord(t *testing.T, source string, propertyCount int) *ast.RecordTypeNode {
 	t.Helper()
 	p := parser.New(lexer.New(source))

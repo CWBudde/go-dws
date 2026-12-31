@@ -575,10 +575,13 @@ func (p *Parser) parsePropertyIndexParameterType(composite bool) ast.TypeExpress
 	if composite && !isTypeExpressionStartToken(p.cursor.Peek(1).Type) && !p.peekTokenIs(lexer.TYPE) {
 		tok := p.cursor.Peek(1)
 		p.addTypeExpectedAt(tok)
-		return &ast.TypeAnnotation{Token: tok, Name: "Variant"}
+		return &ast.TypeAnnotation{Token: tok, Name: "Variant", EndPos: tok.Pos}
 	}
 	p.nextToken()
 	if composite {
+		if p.curTokenIs(lexer.ARRAY) {
+			return p.parseArrayType(true)
+		}
 		return p.parseTypeExpression()
 	}
 	if !p.curTokenIs(lexer.IDENT) {

@@ -76,12 +76,12 @@ Keep accessor identity and argument modes in the checked binding used by
   RHS and setter in order. A copied record stays independent. An index error
   must skip the RHS and setter. Exercise class indexers as controls and check
   compound writes in both default and compatibility modes.
-- [x] 16.3 **Execute expressions and forwarded accessors.** Check
+- [x] [16.3](https://github.com/CWBudde/go-dws/commit/d01eb53e1300f1d8c23537097911d833087f9fad) **Execute expressions and forwarded accessors.** Check
   `property P[a: Integer]: Integer read (a+1)` at `P[3]` and a two-hop
   forwarding chain with renamed indices. Resolve names in the declaring
   accessor, preserve live caller storage through getters and setters, and
   reject circular or inaccessible accessors. Test exception propagation.
-- [ ] 16.4 **Finish declaration recovery.** Compare a missing composite array
+- [x] 16.4 **Finish declaration recovery.** Compare a missing composite array
   element type and a bad completed property type across named, complete inline
   and anonymous records. Preserve reached diagnostics before the stopping
   token. Keep valid following members available after recoverable errors.

@@ -178,6 +178,19 @@ sides separately, including to private members of the same record.
 Circular forwarding and attempts to use a missing getter or setter are
 declaration errors.
 
+### Reading declaration errors
+
+If a record index says `array of ]`, the compiler reports `Type expected`
+at `]` and keeps the bracket to finish the index list. A missing element
+before `;` works the same way. The compiler uses `Variant` for the missing
+element while checking subsequent declarations. A named element it cannot
+resolve, as in `array of Missing`, reports `Unknown name "Missing"`.
+
+An invalid property result type leaves the other fields, methods and
+properties available for checking. A missing closing bracket stops the
+declaration instead. Earlier diagnostics remain visible and later code is
+unread. None of these errors produces an executable program.
+
 ## Helpers
 
 A nonstatic class method in a record helper receives a record type value as
