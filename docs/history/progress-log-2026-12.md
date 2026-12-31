@@ -4581,6 +4581,13 @@ enum sharing a set name receives only one level of indentation.
 
 ## Phase 14. Types and contracts
 
+The [completed checklist](https://github.com/CWBudde/go-dws/blob/07e239bfb9c6bf1a5cb72dc9ebbe2a87f3876303/PLAN.md#phase-14-types-and-contracts)
+links each item to its implementation. The measurements below use go-dws
+in default and DWScript compatibility modes. Reference outcomes come from
+upstream tests and the [pinned compiler source](https://github.com/EricGrange/DWScript/tree/1dbf8a90329cc3f2638516e89c0668f916c1ddb9).
+No Delphi compiler was available. The [verification results](#phase-14-verification)
+keep the interpreter and compiled targets separate.
+
 ### 14.1 SizeOf in the evaluator
 
 The [upstream example](../../testdata/fixtures/UCornerCasesTests.pas#L2566-L2583)
@@ -4638,7 +4645,6 @@ run with checking enabled in both default and DWScript compatibility modes.
 Expected outcomes below are derived from the pin's [implicit call reader](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5294-L5321),
 [comparison branches](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L11186-L11241)
 and [dynamic array comparison](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsArrayExprs.pas#L3498-L3512).
-The measurements execute go-dws. No Delphi compiler was run.
 
 | Operand `f` in `Print(…)` | `f = nil` / `f <> nil` | `nil = f` / `nil <> f` |
 | --- | --- | --- |
@@ -4791,3 +4797,56 @@ in compiled code to `okTrying to create an instance of an abstract class
 [line: 8, column: 5]`. A factory in a separate unit prints `rejectTConcretereject`
 for an explicitly abstract class, its concrete child and an unrelated class
 with an unimplemented method.
+
+### Phase 14 verification
+
+The [interpreter checks](../../CONTRIBUTING.md#regression-checks) ran before
+14.1, after each numbered item, after lint cleanup and after the
+[review fixes](https://github.com/CWBudde/go-dws/commit/07e239bfb9c6bf1a5cb72dc9ebbe2a87f3876303).
+All ten runs passed the per-file baseline check. The Go and CLI reports
+agreed on all 41 in-scope categories each time. Of 1,821 inputs, 1,793 passed,
+26 were skipped and the same two [string cases](../decisions/known-divergences.md#fixtures-that-cannot-pass-as-written)
+failed, `SimpleScripts/for_in_str` and `SimpleScripts/for_in_str2`.
+No baseline or fixture was changed.
+
+Both Linux widths passed the focused tests with CGO disabled. The full
+suite passed all 58 packages with tests on Go 1.26.8 and again under the
+race detector on Go 1.24.13. `go vet ./...` and the lint check against the
+start of the phase were clean. The following commands reproduce the main
+language and shared backend checks from the repository root.
+
+```sh
+go test -count=1 ./internal/types ./internal/semantic ./internal/frontend ./internal/interp ./internal/lower ./pkg/dwscript
+for arch in 386 amd64; do
+  GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go test -count=1 \
+    -run 'SizeOf|VariantSlots|Subrange|TestValidateRange|CallbackNil|ClassInvariant|InvariantsIdentifier|EarlyConstruction|ClassConstruction|AbstractConstructor|ConstructorOverride' \
+    ./internal/types ./internal/semantic ./internal/frontend ./internal/interp ./internal/lower ./pkg/ast ./pkg/dwscript
+done
+go test -count=1 -tags llvm -run '^Test(BackendOperations|BytecodeOperations|OperationEquivalence|BackendOperationsLLVM)$' ./cmd/backend-report ./cmd/dwscript
+```
+
+Every Phase 14 operation ran on each applicable path. The scalar IR
+executor checks the unevaluated operand and the missing-name error.
+Aggregate cases run on the evaluator and compiled targets. The shared
+suite skipped two unrelated host-file operations on each target without
+a writable host filesystem (IR, both JS profiles, Wasm and LLVM).
+
+The [backend fixture checks](../decisions/compiler-backends.md#running-backend-fixtures)
+passed their existing thresholds with Go 1.24.13, Node 22.22.1 and Clang
+21.1.8 on Linux amd64. These counts include earlier mismatches and
+unsupported programs. They are separate from the interpreter score.
+
+| Target | Suites | Inputs | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scalar IR | 6 | 684 | 174 | 508 | 2 |
+| VM | 16 | 978 | 973 | 3 | 2 |
+| Reloaded DWC | 16 | 978 | 973 | 3 | 2 |
+| JavaScript | 16 | 975 | 939 | 36 | 0 |
+| JavaScript DWScript profile | 16 | 975 | 948 | 27 | 0 |
+| Wasm | 16 | 978 | 951 | 25 | 2 |
+| Native LLVM | 16 | 978 | 969 | 7 | 2 |
+
+The IR sample covers Algorithms, BuildScripts, FunctionsMath, FunctionsString,
+OverloadsPass and SimpleScripts with `--category` and `--check`. The other
+targets used `--corpus --check --list-fails`. The final review fixes left
+these counts and the reported failing filenames unchanged.

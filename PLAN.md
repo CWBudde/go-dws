@@ -2,14 +2,13 @@
 
 ## Open work
 
-Start with **14.1**. The first failing example is four lines in
-[SizeOfSpecial](testdata/fixtures/UCornerCasesTests.pas#L2566-L2583).
+Start with **15.1**. Implementing one overloaded helper method currently
+clears the missing-body check for its other signatures.
 Work down one checklist at a time. The dependencies below allow independent
 work on the JavaScript backend, parser tools and embedding API.
 
 | Phase | Depends on | Completion check |
 | --- | --- | --- |
-| [14. Types and contracts](#phase-14-types-and-contracts) | Existing frontend | `SizeOfSpecial` prints `112` and each disputed rule has a tested outcome |
 | [15. Callable signatures and overloads](#phase-15-callable-signatures-and-overloads) | Existing call bindings | Each signature gets the right body, arguments and diagnostics |
 | [16. Indexed records and property calls](#phase-16-indexed-records-and-property-calls) | 15 for accessor signatures | Reads and writes use the selected accessor and evaluate each operand once |
 | [17. Name lookup and diagnostic recovery](#phase-17-name-lookup-and-diagnostic-recovery) | 15–16 for completion and property cases | Exact message order, positions and stopping points |
@@ -25,7 +24,7 @@ work on the JavaScript backend, parser tools and embedding API.
 
 ### Working rules
 
-- Phases 1–13 are complete. See [history](docs/history/), the [documentation
+- Phases 1–14 are complete. See [history](docs/history/), the [documentation
   index](docs/README.md) and [issue tracker](https://github.com/CWBudde/go-dws/issues).
   These checklists describe future work. They leave the [v1.0 target](docs/decisions/v1-compatibility-target.md),
   intentional [divergences](docs/decisions/known-divergences.md) and default engine settings intact.
@@ -44,7 +43,7 @@ work on the JavaScript backend, parser tools and embedding API.
   may close an investigation. It cannot count as a shipped feature or fixture pass.
 - The proposed APIs, flags and check commands below belong to their numbered
   tasks. Use the linked source and existing commands to establish the baseline.
-- For phases 14–17, compare the **names** from both interpreter runners before
+- For phases 15–17, compare the **names** from both interpreter runners before
   and after each change. Exercise default and compatibility modes. Keep the
   [two intentional string differences](docs/decisions/known-divergences.md#fixtures-that-cannot-pass-as-written)
   visible. Add shared execution cases to [equivalence](internal/testutil/equivalence/cases.go)
@@ -54,75 +53,10 @@ work on the JavaScript backend, parser tools and embedding API.
 
 | Case | What the test must prove |
 | --- | --- |
-| Side effects inside `SizeOf` (14.1–14.3) | No backend calls the operand. |
 | Two same-named declarations (15.1, 16.8) | Implementing or hiding one leaves the other intact. |
 | A malformed call next to a directive (17.2–17.4) | Reached messages survive and later messages stay suppressed. |
 | A driver silently drops out (18.12, 19.1, 21.1) | Each report fails even if the remaining results match. |
 | A program crosses engines (20.7, 21.6) | The executing engine controls access and owns live handles. |
-
-## Phase 14. Types and contracts
-
-Use [known divergences](docs/decisions/known-divergences.md#behaviour-without-a-fixture-that-demands-it)
-to distinguish current gaps from old reports. Record type values, type parameter
-constraints and set loop variable checks already have working paths.
-Reproduce the first failure from the repository root with the upstream input.
-
-```sh
-go run ./cmd/dwscript run --diagnostics=plain -e 'Print(SizeOf(1));
-Print(SizeOf("hello"));
-var t : array [0..1] of Integer;
-Print(SizeOf(t));'
-```
-
-- [x] [14.1](https://github.com/CWBudde/go-dws/commit/c0a07963539c4ae21dc348dc2487d2132a8af842) **Implement `SizeOf` for the upstream example.** Add `TestSizeOfSpecial`
-  in `pkg/dwscript` through `Engine.Compile` and `Run`. Today compilation stops
-  with `Unknown name "SizeOf"` at 1:7. Require exactly `112` with no newline.
-  Add a checked Variant slot count in [types](internal/types/) for the integer,
-  string and two-element static array. Resolve the [operand type](internal/semantic/), store the
-  integer constant in [SemanticInfo](pkg/ast/metadata.go) and consume it in the
-  evaluator. Prove a function used as the operand never runs. Keep missing
-  parentheses, unknown operands and qualified special names diagnostic.
-- [x] [14.2](https://github.com/CWBudde/go-dws/commit/3435da998d5480bbdcd766332275d8ec6da1cdcd) **Count Variant slots for composite types.** Extend the calculation
-  from 14.1 following the upstream [record](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L3442-L3453),
-  [static array](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L8214-L8222)
-  and [set](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L7726-L7733)
-  rules. Sets of 63, 64 and 65 values take 1, 2 and 2 slots respectively.
-  A record with one Integer and an array of two Integers takes three slots on
-  both 386 and amd64. Test aliases, empty and nested records, nonzero array
-  bounds, references and overflow. Keep Go byte sizes out.
-- [x] [14.3](https://github.com/CWBudde/go-dws/commit/e634dffac0291c3e05688314bb108c1c6432d7d9) **Lower the same constant.** Check [the compiler rule](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L14376-L14379)
-  in a constant initializer and a normal expression. Verify the IR contains no
-  operand call, then run `SizeOfSpecial` on the VM, a reloaded DWC file, JS,
-  Wasm and native LLVM. An unavailable type must fail before emission.
-- [x] [14.4](https://github.com/CWBudde/go-dws/commit/7051c2bde1c8b789a6d458093e07487809a1ca0c) **Measure routine references against `nil`.** Try both operand orders
-  for `=` and `<>` with an empty and a bound procedure, a returning function,
-  and an object method. The CLI currently says `requires comparable types`.
-  Distinguish invalid operands, an implicit call and a reference comparison
-  using a call counter. Keep `Assigned(f)`, explicit `f()` and nil assignment
-  as controls. Apply the result consistently to checking, evaluation and lowering.
-- [x] [14.5](https://github.com/CWBudde/go-dws/commit/4cc708dd3e284bd8fd04a61ad48d617ddd7de9a5) **Measure subrange assignments.** `type T = 1..10;` already checks
-  declaration bounds. Initializing or assigning `20` currently fails at run time.
-  Compare literal, folded constant, parameter and variable sources at 0, 1, 10
-  and 11. Preserve the [existing assignment tests](internal/semantic/subrange_test.go)
-  unless the reference requires earlier rejection. Check that failed writes
-  preserve the original value and report the correct source location.
-- [x] [14.6](https://github.com/CWBudde/go-dws/commit/f2899772876940c956e943668611c2d926df8bd2) **Measure class invariants.** [Parsing](internal/parser/class_members_test.go)
-  retains `ClassDecl.Invariants` but a false condition currently does nothing.
-  Establish whether the pin accepts the syntax and when a check is required.
-  For supported rules, test Boolean validation, message evaluation, construction,
-  inherited calls, normal and exceptional exits and recursion from a getter.
-  Reuse [contract handling](internal/interp/evaluator/contracts.go) and
-  [contract lowering](internal/lower/contracts.go). Document any parser-only extension.
-- [x] [14.7](https://github.com/CWBudde/go-dws/commit/6054f084443ed0387dcd89ea793119cc2dde17ce) **Measure early construction of abstract descendants.** Put `var c := TC.Create;`
-  before and after the declaration of a base with a virtual abstract method and
-  an empty descendant `TC`. Only the later form currently reports the error.
-  Compare explicit abstract, concrete override, forward, partial and cyclic cases.
-  Resolve any missing obligation through [class construction](internal/semantic/class_construction.go)
-  without exposing later members or changing which earlier error stops compilation.
-
-**Exit checks.** Run `go test -count=1 ./internal/types ./internal/semantic ./internal/frontend ./internal/interp ./internal/lower ./pkg/dwscript`,
-the [width checks](CONTRIBUTING.md#regression-checks) and the shared backend
-cases. Verify `112` on every listed path and record the result of each measurement.
 
 ## Phase 15. Callable signatures and overloads
 
@@ -769,3 +703,13 @@ completed checklists are linked below.
   it uses location-sensitive macros. See the [completed checklist](https://github.com/CWBudde/go-dws/blob/385321244a809b2266d106adf070c0126db63eac/PLAN.md#phase-13-formatter-style),
   [progress log](docs/history/progress-log-2026-12.md#phase-13-formatter-style)
   and [formatter profiles](docs/decisions/formatter-style-guide.md).
+
+## Phase 14. Types and contracts
+
+- [x] **14.1–14.7 complete.** `SizeOfSpecial` prints exactly `112` on the
+  evaluator, VM, reloaded DWC, both JS profiles, Wasm and native LLVM.
+  Regression tests cover callback comparisons, subrange writes, parser-only
+  invariant clauses and early construction of abstract classes. See the
+  [completed checklist and commits](https://github.com/CWBudde/go-dws/blob/07e239bfb9c6bf1a5cb72dc9ebbe2a87f3876303/PLAN.md#phase-14-types-and-contracts),
+  [measurements](docs/history/progress-log-2026-12.md#phase-14-types-and-contracts)
+  and [compatibility limits](docs/decisions/known-divergences.md#working-controls).
