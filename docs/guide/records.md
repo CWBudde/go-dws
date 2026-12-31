@@ -120,11 +120,11 @@ outside index equality. Forwarded properties validate the selected underlying
 accessor while retaining their own index signature. Record property printing
 preserves class/default flags and index groups.
 
-This declaration support does not complete record index execution. Caller
-references, expression accessors, forwarding and receiver capture are
-[parked](../decisions/known-divergences.md#behaviour-without-a-fixture-that-demands-it). Missing composite array element types and completed
-property type failures in complete-inline/anonymous records also have separate
-recovery follow-ups; they are not covered by declaration acceptance.
+The compiler checks these declarations, but indexed record access can still
+fail with `Array expected`. [Tasks 16.1–16.3](../../PLAN.md#record-accessors)
+cover caller references, expression accessors, forwarding and receiver capture.
+Task 16.4 covers recovery for missing composite array element types and invalid
+property types in inline and anonymous records.
 
 ## Helpers
 

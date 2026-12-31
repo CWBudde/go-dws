@@ -65,8 +65,8 @@ Live per-category pass/skip numbers are generated into [TEST_STATUS.md](TEST_STA
 - **JSONConnectorFail** (9 tests) - JSON error cases
 - **LinqJSON** (6 tests) - LINQ-style JSON queries
 - **Linq** (7 tests) - LINQ-style queries
-- **DOMParser** (23 tests) - XML/DOM parsing
-- **DelegateLib** (14 tests) - Delegate library tests [requires external libs]
+- **DOMParser** (23 pairs) - [Pascal source outlines](../../PLAN.md#phase-19-pascal-source-outlines)
+- **DelegateLib** (13 drivers and one support unit) - [Host callbacks](../../PLAN.md#phase-21-host-units-and-callbacks)
 - **DataBaseLib** (36 tests) - Database operations [requires sqlite3.dll]
 - **COMConnector** (19 tests) - COM interop tests [Windows only]
 - **COMConnectorFailure** (8 tests) - COM error cases [Windows only]
@@ -354,10 +354,12 @@ See `TEST_STATUS.md` for detailed pass/fail counts per category and known issues
 - Helpers
 - Lambdas
 
-❌ **Not Yet Implemented** (Stage 9+)
-- JavaScript codegen/transpilation
-- Some advanced libraries (COM, graphics)
-- Platform-specific features
+**Separate checks and exclusions**
+
+- [JavaScript reports](#codegen-dependencies) and [template filters](#template-filter-checks)
+  have their own comparisons.
+- [Optional libraries and platform-specific features](../../docs/decisions/out-of-scope.md)
+  stay outside the v1 language target.
 
 ## Dependencies
 
@@ -377,7 +379,12 @@ suites. The [missing expectation rules](#a-missing-txt-means-must-print-nothing-
 explain which sources are skipped.
 
 ### Codegen Dependencies
-JavaScript transpilation tests require Stage 12 (Codegen) implementation and are currently skipped.
+
+The [JavaScript reports](../../docs/decisions/compiler-backends.md#javascript-fixture-scores)
+run 975 drivers under Node.js with separate upstream JavaScript and production
+DWScript expectations. [Phase 18](../../PLAN.md#phase-18-standalone-javascript-profiles)
+tracks the remaining standalone generator profiles. The browser-based
+[filter checks](#template-filter-checks) run separately.
 
 ## Contributing
 

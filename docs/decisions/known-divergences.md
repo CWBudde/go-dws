@@ -1,9 +1,9 @@
 # Known divergences and declined work
 
-Behaviour where go-dws deliberately does not match an upstream fixture, and work that was measured
-and declined. Each entry states why and what would reopen it. Scope-level exclusions (host
-libraries, COM, databases, …) are in [`out-of-scope.md`](out-of-scope.md); the string model is in
-[`string-encoding.md`](string-encoding.md); the bytecode VM is in [`bytecode-vm.md`](bytecode-vm.md).
+This page distinguishes deliberate differences, verified behaviour and open
+language questions. See [host-library scope](out-of-scope.md), the
+[string model](string-encoding.md) and the [bytecode VM](bytecode-vm.md)
+for their separate compatibility decisions.
 
 ## Fixtures that cannot pass as written
 
@@ -97,79 +97,71 @@ for every script. All eight affected compile-only fixtures now pass.
 
 ## Behaviour without a fixture that demands it
 
-Each was measured against the corpus and has zero fixture yield. Reopen only on new evidence (a
-fixture, a user report, or an upstream test).
+The two in-scope failures above concern strings. The cases below come from
+upstream unit tests, smaller examples and earlier reports. Use the
+[measurement rules](../../PLAN.md#working-rules) before changing language
+behaviour. A passing control alone gives no reason to widen a feature.
 
-- Unused-private hints for record fields and class vars (no usage tracking).
-- Record-type metaclass member access via the type name.
-- Class invariants: parsed into `ClassDecl.Invariants`, never evaluated.
-- Type-parameter constraints `<T: TObject>`: parsed, ignored.
-- Function-pointer `= nil` comparison still reports "operator = requires comparable types".
-- A for-in loop variable is not checked against a set's element type.
-- Subrange bounds are not checked at compile time; no fixture declares a subrange type.
-- Reintroduced-property compatibility brackets (`Prop()`) beyond the shipped read contexts.
-  - Shipped: explicit, unqualified and named-inherited scalar reads; named and unqualified
-    indexed reads. [Named inherited indexed reads](../../internal/frontend/property_inherited_indexed_test.go)
-    shipped in [#472](https://github.com/CWBudde/go-dws/pull/472).
-  - Only three fixtures use `property … reintroduce` (`property_reintroduce1`/`2`,
-    `SimpleScripts/property_reintroduce`), and all three pass.
-  - Parked: bare `Prop[i]`; `Obj()[i]` and other default-property postfixes; `index` directive
-    combined with index parameters; `F.Prop()[i]`; writes; function-valued properties;
-    unchecked execution; visibility promotions and generic specialisations; helper-property
-    precedence and deprecation ordering; private-access/static/write-only call ordering.
-  - Checked property reads share one resolver, semantic binding and evaluator entry point.
-    Reopen parked contexts on new evidence.
-- Inherited constructor sets can be ambiguous when a synthetic parameterless constructor competes
-  with an all-optional signature (candidate policy; see the
-  [error-message guide](../guide/error-messages.md)).
-- Record indexed properties beyond declarations: caller references, expression accessors,
-  forwarding and receiver capture at run time (see the [records guide](../guide/records.md)).
-- Qualified builtin calls through `Internal`/`System` (`Internal.Abs(-3)`), and method-call
-  syntax on those qualifiers.
-- After a write to a read-only property inside `begin…end`, upstream reports a follow-up
-  diagnostic for the value left unconsumed; go-dws reports only `Cannot set a value for a
-  read-only property`. `PropertyExpressionsFail/expr_write_readonly_property` covers
-  expression setters and does not exercise this block context.
-- Full validation of declaration modifiers and default expressions across all callable types.
-  Regular routine, native record, helper and interface defaults are checked.
-- Helper overloads: the overload policy is unchanged until fixtures distinguish mixed receiver
-  roles, inheritance, Variant ranking or common argument expectations (see the
-  [helper overload measurement](../architecture/helper-overload-measurement-2026-10.md)).
-  Outstanding helper method bodies are tracked by name (`HelperType.ForwardedMethods`), while
-  class and record methods are tracked per overload in declaration order.
-- Exact matching of explicit overloads outside OverloadsFail/OverloadsPass, and comparison of
-  composite (non-scalar) defaults between forward and implementing declarations.
-- `SizeOf`: upstream expresses sizes in Variant slots (`UCornerCasesTests.pas`, the `SizeOf`
-  test prints `112`); go-dws has no `SizeOf` and stops with `Unknown name "SizeOf"` at line 1,
-  column 7 of that script. No scored fixture uses it.
-- Overload selection by result type. Ordinary calls rank arguments with no result-type
-  tie-break; taking a routine reference uses the expected routine signature, as the pinned
-  upstream compiler does. No in-scope failure involves a record callable field or a record
-  method shadowing `Ord` either.
-- Truncated-call recovery tails, measured against the truncated-call carrier. No fixture
-  contains these shapes:
-  - `Default.Low(;` reports the parser's `Expression expected` at the `;`. Upstream stops
-    earlier with `Unknown name "Default.Low"` at the member token, as the completed
-    `Default.Low(Integer)` already does. The enumeration-type form of the same shape
-    (`TElement.low(;`, `FailureScripts/enums8`) is fixed.
-  - `PrintLn(debugbreak(;` drops the pedantic casing hint for `debugbreak` and reports only
-    `")" expected`. The top-level `debugbreak(;` keeps it, and `FailureScripts/debugbreak`
-    passes.
-  - Nonempty and EOF recovery after reintroduced-property brackets. `t.Prop2(1;` reports two
-    `")" expected` errors without the compatibility hint, and `t.Prop2(` at EOF reports
-    `";" expected` before `")" expected`. The shipped `t.Prop2(;` recovery passes
-    (`property_reintroduce1`/`2`).
+### Working controls
+
+- **Record type values.** [Name and visibility checks](../../internal/frontend/record_meta_test.go)
+  cover aliases and qualified names. The [runtime test](../../pkg/dwscript/record_meta_test.go)
+  assigns an alias to `m` and increments `m.Count`. Reading `R.Count` prints 1
+  on each run of the same program.
+- **Generic constraints.** [Specialization checks](../../internal/frontend/generic_constraints_test.go)
+  already reject unrelated classes in `GenericsFail/constraint1`. Specializing
+  `T: TObject` with `Integer` also produces a type error.
+- **Set iteration.** [Loop checking](../../internal/semantic/analyze_for_in.go)
+  compares a declared variable with the element type. A `String` variable
+  iterating over a set of enumeration `T` gets `Incompatible types: "String" and "T"`.
+  [for_in_set](../../testdata/fixtures/SetOfPass/for_in_set.pas) covers valid iteration.
+- **Call selection.** [Ordinary overloads](../history/progress-log-2026-12.md#dispatch-measurement)
+  rank arguments without a result-type tie-break. A routine reference can supply
+  an expected signature. A record's [own `Ord` method](../../internal/frontend/ord_test.go)
+  accepts a Float. A record field holding a doubling function returns 6 for `r.cb(3)`.
+
+### Open comparisons
+
+- [Phase 14](../../PLAN.md#phase-14-types-and-contracts) starts with
+  [SizeOfSpecial](../../testdata/fixtures/UCornerCasesTests.pas#L2566-L2583).
+  Upstream counts Variant slots and prints `112`. The CLI stops at 1:7 with
+  `Unknown name "SizeOf"`. Comparing a function pointer with `nil` currently
+  fails with `operator = requires comparable types`. Subrange declarations validate their bounds,
+  while an out-of-range assignment fails at run time. The parser stores
+  `ClassDecl.Invariants` without evaluating them.
+- [Phase 15](../../PLAN.md#phase-15-callable-signatures-and-overloads) covers
+  default parameters and modifiers, composite forward defaults, exact overload
+  matching and inherited constructor candidates. One helper implementation
+  currently clears every pending overload with the same name. The
+  [helper comparison](../architecture/helper-overload-measurement-2026-10.md)
+  explains why changing shared overload ranking requires separate evidence.
+- [Phase 16](../../PLAN.md#phase-16-indexed-records-and-property-calls) covers
+  [record index execution](../guide/records.md) and further property call forms.
+  All three `property_reintroduce` fixtures pass. Checked scalar reads support
+  explicit, implicit and named inherited receivers. Indexed reads include
+  [named inherited access](../../internal/frontend/property_inherited_indexed_test.go)
+  ([#472](https://github.com/CWBudde/go-dws/pull/472)). Bare `Prop[i]`, default
+  property chains, writes and function-valued results need separate checks.
+- [Phase 17](../../PLAN.md#phase-17-name-lookup-and-diagnostic-recovery) covers
+  `Internal` and `System` lookup, malformed calls and unused-private hints.
+  `Default.Low(;` still reports `Expression expected` at the semicolon.
+  `PrintLn(debugbreak(;` loses the casing hint that a top-level call retains.
+  With the assignment in [property_reintroduce2](../../testdata/fixtures/FailureScripts/property_reintroduce2.pas),
+  both `t.Prop2(1;` and `t.Prop2(` at EOF retain the compatibility hint.
+  The former emits two `")" expected` messages. The latter reports `";" expected`
+  first. Inside `begin…end`, assigning a read-only property omits the upstream
+  follow-up for the unconsumed value.
 
 ## Known analyzer limitations
 
-- **Source-order abstract checks.** `var c := TC.Create;` written *before* the abstract ancestor's
-  declaration misses the abstract-instantiation error, because class checks run in source order.
-  The multi-pass design in [`../architecture/semantic-passes.md`](../architecture/semantic-passes.md)
-  would fix it; nothing currently requires it.
-- **Unused-private hints** depend on when errors are reported.
-  [The collector](../../internal/semantic/unused_warnings.go) suppresses field
-  and name-based method hints after an error. `OverloadsFail/overloads_not_implem`
-  passes because the field hint precedes six missing-body errors.
+- [Class construction](../../internal/semantic/class_construction.go) links
+  ancestors before member analysis. Instantiating a descendant before the base
+  declares its abstract method can still miss the error. Task 14.7 compares the
+  same use before and after the declarations.
+- [Unused-private hints](../../internal/semantic/unused_warnings.go) depend on
+  which errors have been reported. `OverloadsFail/overloads_not_implem` emits
+  the field hint before six missing bodies. Tasks 17.6–17.7 distinguish record
+  fields from class variables and test recovery and hint order.
 
 ## Hint configuration
 

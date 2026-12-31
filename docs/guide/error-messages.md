@@ -121,7 +121,8 @@ when the argument is on a later line. Omitted default parameters remain optional
 and execute normally. Constructor dispatch respects an unmarked constructor's
 hiding of same-named ancestor constructors. Inherited constructor sets can still
 be ambiguous when a synthetic parameterless constructor competes with an
-all-optional signature; that candidate-policy issue is [parked](../decisions/known-divergences.md#behaviour-without-a-fixture-that-demands-it).
+all-optional signature. [Task 15.5](../../PLAN.md#phase-15-callable-signatures-and-overloads)
+compares these candidates with and without `overload`.
 
 Count and overload diagnostics anchor at the method or constructor name,
 including the name following `inherited`. For `new T(...)`, the anchor is `T`
@@ -299,10 +300,9 @@ Value and grouped uses report `Expression expected` at the following token.
 Taking its address reports that child error before `unexpected "@"`; it does not
 create a callback. Constant recovery substitutes null and keeps the declared name
 available to later checks, including through unary/binary constant operators.
-A nested malformed call (`PrintLn(debugbreak(;`) drops its casing hint; no fixture needs
-it, so it is parked in [known divergences](../decisions/known-divergences.md). Reserved declaration-name validation remains in Phase 3. The remaining
-reintroduced-property contexts are parked (Phase 2.4). Default type/alias
-validation is tracked separately in Phase 4.2.
+A nested malformed call (`PrintLn(debugbreak(;`) drops the casing hint.
+[Task 17.3](../../PLAN.md#phase-17-name-lookup-and-diagnostic-recovery)
+compares this with a direct call at each hint level.
 
 ### Default result namespace
 
@@ -313,9 +313,10 @@ and special functions do not become its members: `Default.Low(Integer)` and
 and statement diagnostics are suppressed. A pedantic casing hint checks the
 qualifier (`default` versus `Default`); qualified member spelling has no separate
 casing hint. Truncated calls now keep their callee (see
-[compile stops](../architecture/compile-stops.md)). `Default.Low(;` still reports the parser's
-`Expression expected` at the `;` instead of upstream's `Unknown name` stop at the member; no
-fixture needs it (see [known divergences](../decisions/known-divergences.md)).
+[compile stops](../architecture/compile-stops.md)). `Default.Low(;` still reports
+`Expression expected` at the `;`. Upstream stops at the member with `Unknown name`.
+[Task 17.2](../../PLAN.md#phase-17-name-lookup-and-diagnostic-recovery)
+tracks this difference.
 
 On an enumeration type name, `TElement.Name(…)` stops with
 `There is no accessible method with name "Name" for type TElement` at the member token, before
@@ -343,7 +344,7 @@ procedures, cannot supply a value argument to another call.
 `Internal.High(…)` and the bare `System.Low` stop with
 `Unknown name "System.Low"` (etc.) at the member token, before any argument is
 read, and later diagnostics are suppressed. Qualified builtin calls such as
-`Internal.Abs(-3)` remain open in Phase 2.1.
+`Internal.Abs(-3)` are tracked in [task 17.1](../../PLAN.md#phase-17-name-lookup-and-diagnostic-recovery).
 
 ### Class, record and helper member headers
 
@@ -481,16 +482,15 @@ the property; reads also work inside another getter/setter. Static class methods
 have no implicit receiver and stop before a compatibility hint. Remaining scalar
 deprecated-property warning order/anchors are a diagnostic follow-up; the checked
 indexed cases above preserve their order.
-The source printer preserves the declaration marker. Nonempty compatibility-token recovery,
-EOF/end boundaries, lexer-directive reach after recovery, discarded enclosing calls,
-malformed/nonempty unqualified/inherited calls, static inherited property contexts,
-ordinary bare unqualified `Prop[i]` reads,
-remaining default-property call contexts,
-combined index parameters and `index` directives, writes, flagged function-valued
-properties and unchecked execution are [parked](../decisions/known-divergences.md#behaviour-without-a-fixture-that-demands-it). These need their own parsing/dispatch acceptance;
-passing the scalar fixtures does not close the full property item. Parser-only
-clients retain the provisional `Expression expected` stop for a malformed boundary
-call until semantic analysis resolves its property identity.
+The source printer preserves the declaration marker.
+[Phase 16](../../PLAN.md#phase-16-indexed-records-and-property-calls) covers
+bare `Prop[i]` reads, default properties, combined index parameters and `index`
+directives, writes, function-valued properties and unchecked execution.
+[Task 17.4](../../PLAN.md#phase-17-name-lookup-and-diagnostic-recovery) covers
+nonempty malformed calls, EOF and `end` boundaries, directive handling and
+discarded enclosing calls, including unqualified and inherited forms.
+Parser-only clients retain the provisional `Expression expected` stop for a
+malformed boundary call until semantic analysis resolves its property identity.
 
 ### Routine export declarations
 

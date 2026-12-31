@@ -71,8 +71,8 @@ Status figures are generated, never hand-edited:
 | File | Decision |
 | --- | --- |
 | [`decisions/v1-compatibility-target.md`](decisions/v1-compatibility-target.md) | The v1.0 compatibility target, its scope, the acceptance rules for new work and what lies outside it |
-| [`decisions/out-of-scope.md`](decisions/out-of-scope.md) | What go-dws will not implement (COM, DB, graphics, file I/O, …); defines the excluded fixture categories |
-| [`decisions/known-divergences.md`](decisions/known-divergences.md) | Deliberate per-fixture divergences, measured-and-declined features and refactors, and what would reopen each |
+| [`decisions/out-of-scope.md`](decisions/out-of-scope.md) | Host responsibilities, excluded fixture categories and planned optional library checks |
+| [`decisions/known-divergences.md`](decisions/known-divergences.md) | Intentional differences, working controls, open language comparisons and declined refactors |
 | [`decisions/string-encoding.md`](decisions/string-encoding.md) | UTF-8-native strings (intentional divergence from UTF-16 upstream) |
 | [`decisions/refcounting-design.md`](decisions/refcounting-design.md) | Reference counting for interface/object lifetimes in the runtime |
 | [`decisions/var-parameters-design.md`](decisions/var-parameters-design.md) | By-reference parameters; appendix on type-alias transparency for arrays |

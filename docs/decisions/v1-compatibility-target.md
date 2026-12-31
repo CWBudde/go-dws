@@ -32,9 +32,10 @@ keeps the extensions enabled by default.
 
 - **Behaviour changes** start from a named failing fixture, a user report or a measured shape.
   Pin the failure through the real compile/run path first. The work is done when the named
-  fixtures pass with the complete expected output in both runners and nothing new fails. New
-  contexts without evidence stay parked (see
-  [behaviour without a fixture](known-divergences.md#behaviour-without-a-fixture-that-demands-it)).
+  fixtures pass with the complete expected output in both runners and nothing new fails.
+  Use the [measurement rules](../../PLAN.md#working-rules) for
+  [cases without a scored fixture](known-divergences.md#behaviour-without-a-fixture-that-demands-it).
+  Leave behaviour unchanged until there is evidence for a specific change.
 - **Refactors** keep behaviour unchanged, keep the real-path controls passing and remove the
   duplication they set out to remove.
 - **Measurement** ends with named targets or a documented reason to park. A passing control alone

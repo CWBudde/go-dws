@@ -1,7 +1,23 @@
 # Out-of-Scope Features for go-dws
 
 This document describes the limits of the language port and the
-responsibilities that stay with the host. Last updated 2026-12-30.
+responsibilities that stay with the host. Last updated 2026-12-31.
+
+## Planned comparisons outside the language target
+
+The [v1.0 score](v1-compatibility-target.md#target) excludes
+[20 categories](../../cmd/fixture-report/main.go#L61-L76). They still appear
+in the full report. The roadmap assigns their 219 scored fixtures as follows.
+
+| Fixtures | Comparison |
+| ---: | --- |
+| 23 | [Phase 19](../../PLAN.md#phase-19-pascal-source-outlines) compares Pascal source outlines. |
+| 72 | [Phases 21–26](../../PLAN.md#phase-21-host-units-and-callbacks) compare selected libraries through an explicitly configured Go host. |
+| 124 | [Scope boundaries](../../PLAN.md#scope-boundaries) list the missing host contracts and platform decisions. |
+
+The host check will also exercise `External/simple.pas`, which the interpreter
+report skips. `DelegateLib/factory.pas` is a support unit. These plans leave
+the current pass criteria and default library registrations unchanged.
 
 ---
 
@@ -70,6 +86,10 @@ a file or replaces its contents.
 overwrite files with the permissions of the host process. WASM builds
 default to an in-memory filesystem. To restrict these built-ins, supply a
 platform with a restricted filesystem through `dwscript.WithPlatform`.
+
+[Phase 22](../../PLAN.md#phase-22-collections-and-file-helpers) selects two
+path manipulation cases that need no file access. The other 13 drivers
+require an upstream temporary directory and file services.
 
 **Test Evidence**: `FunctionsFile/`
 
@@ -165,7 +185,8 @@ script.RegisterFunction("GetUser", func(id int) User {
 
 ## Conditionally Out of Scope
 
-These features *could* be added later if there's strong demand, but are currently not prioritized:
+These features remain outside the language target. The following sections
+identify the subsets planned as optional libraries or separate checks.
 
 ### 8. Running JavaScript inside the Go host
 
@@ -184,9 +205,14 @@ at compile time. Chromium is a test dependency.
 
 `HTMLFilterScripts` covers rendering trusted local templates. Server-side
 `<?pas … ?>` and `<?pas= … ?>` blocks use the AST evaluator. Remote content
-retrieval, web scraping, a Go-side HTML DOM and the upstream `DOMParser`
-library remain outside scope. An application can supply its own services
+retrieval, web scraping and a Go-side HTML DOM remain outside scope.
+An application can supply its own services
 through [registered Go functions](../guide/ffi.md#registering-functions).
+
+The similarly named [DOMParser suite](../../testdata/fixtures/UCodeDOMTests.pas)
+compares Pascal source outlines. [Phase 19](../../PLAN.md#phase-19-pascal-source-outlines)
+tracks this parser work. The [WebLib request in phase 21](../../PLAN.md#phase-21-host-units-and-callbacks)
+uses an in-memory request with fixed headers.
 
 ---
 
@@ -203,7 +229,9 @@ through [registered Go functions](../guide/ffi.md#registering-functions).
 - Go has `math/big`, `math/cmplx` for these
 - Performance-critical, better in Go
 
-**Possible Future**: Expose specific operations via FFI if needed
+[Phase 24](../../PLAN.md#phase-24-numeric-libraries) covers the operations in
+the complex, vector and arbitrary-precision suites. Additional statistical
+and matrix functions need their own reference examples.
 
 **Test Evidence**: `FunctionsMathComplex/`, `FunctionsMath3D/`, `BigInteger/`
 
@@ -218,7 +246,9 @@ through [registered Go functions](../guide/ffi.md#registering-functions).
 - Go has better libraries (gonum, gota)
 - Scripts manipulating large datasets is inefficient
 
-**Possible Future**: Expose data operations via FFI
+[Phase 26](../../PLAN.md#phase-26-time-series-and-tables) covers five time
+series drivers and `TabularLib/newcolumns_compute`. The other 15 table
+drivers require SQLite.
 
 **Test Evidence**: `TimeSeriesLib/`, `TabularLib/`
 
@@ -228,9 +258,13 @@ through [registered Go functions](../guide/ffi.md#registering-functions).
 
 - Generic types and lambdas are supported. See [known divergences](known-divergences.md)
   for compatibility details.
-- The host suites `Linq`, `LinqJSON` and `DelegateLib` are outside the target.
+- The [delegate tests](../../PLAN.md#phase-21-host-units-and-callbacks) and
+  [queries over in-memory JSON](../../PLAN.md#phase-25-json-queries) have
+  separate host checks planned. `Linq` requires a database.
 - Both `AttributesFail` scripts match the expected diagnostics.
-  [Attribute reflection and attachment](../guide/dwscript-features.md#attributes) remain incomplete.
+  [Attribute reflection and attachment](../guide/dwscript-features.md#attributes)
+  remain incomplete. [Phase 23](../../PLAN.md#phase-23-script-attributes-and-reflection)
+  limits reflection to script declarations.
 - [JSON parsing and serialization](../guide/json-type-mapping.md) are built in.
 - [Go host functions](../guide/ffi.md#registering-functions) registered with
   `Engine.RegisterFunction` are available to scripts without an `external`
@@ -247,7 +281,10 @@ the platform filesystem.
 
 ### Capabilities Model (Future)
 
-A future capability API could let a host grant individual permissions.
+[Phase 20](../../PLAN.md#phase-20-host-capabilities) proposes separate
+grants for source dependencies, runtime file access, shared state, clock,
+sleep and registered calls. `WithPlatform` currently governs the platform
+services. Embedders must also review unit and include paths during compilation.
 
 ---
 
