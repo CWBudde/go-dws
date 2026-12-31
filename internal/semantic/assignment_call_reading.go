@@ -54,7 +54,7 @@ func (a *Analyzer) analyzeCallableValue(value ast.Expression, expected types.Typ
 	// annotated method references supply an original callable here.
 	if a.isAssignmentCallableReference(value) {
 		if result, required, call := a.assignmentCallableResult(actual, expected, readRejectedReference); call {
-			a.recordAssignmentCall(value, result, required)
+			a.recordAssignmentCall(value, actual, result, required)
 			return result
 		}
 	}
@@ -83,7 +83,7 @@ func (a *Analyzer) analyzeAssignmentUnitMember(member *ast.MemberAccessExpressio
 		a.annotateMemberPointerType(member, actual)
 	}
 	if call {
-		a.recordAssignmentCall(member, result, required)
+		a.recordAssignmentCall(member, actual, result, required)
 		return result, true
 	}
 	return actual, true
@@ -105,7 +105,7 @@ func (a *Analyzer) analyzeAssignmentIdentifierCall(identifier *ast.Identifier, e
 	}
 	// Analyze once to retain symbol usage, casing and deprecation diagnostics.
 	a.analyzeIdentifier(identifier)
-	a.recordAssignmentCall(identifier, result, required)
+	a.recordAssignmentCall(identifier, symbol.Type, result, required)
 	return result, true
 }
 
@@ -137,9 +137,13 @@ func (a *Analyzer) assignmentCallableResult(actual, expected types.Type, readRej
 	return result, required, true
 }
 
-func (a *Analyzer) recordAssignmentCall(value ast.Expression, result types.Type, required int) {
+func (a *Analyzer) recordAssignmentCall(value ast.Expression, actual, result types.Type, required int) {
 	if required > 0 {
 		a.addMoreArgumentsExpected(value.Pos())
+	} else if types.IsPointerType(actual) {
+		if pointer, _ := implicitSignature(actual); pointer != nil {
+			a.bindCallbackDefaults(value, pointer, 0)
+		}
 	}
 	a.semanticInfo.SetImplicitCall(value)
 	a.semanticInfo.SetResolvedType(value, result)

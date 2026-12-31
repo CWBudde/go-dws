@@ -70,6 +70,15 @@ func (a *Analyzer) analyzeClassCallArguments(signature *types.FunctionType, args
 // occupies argument 0 upstream. It shifts both diagnostic indices and the lookup
 // into written argument positions; the final argument falls back to the method.
 func (a *Analyzer) analyzeMemberCallArguments(signature *types.FunctionType, args []ast.Expression, pos token.Position, hasSelfArgument bool) {
+	if a.checkMemberCallArguments(signature, args, pos, hasSelfArgument) {
+		a.addMemberCallCountError(signature, len(args), pos)
+	}
+}
+
+// checkMemberCallArguments reads every child before the signature check.
+// A mismatch in that check suppresses the call's own count diagnostic.
+// Stored pointers share this order but may accept disjoint argument counts.
+func (a *Analyzer) checkMemberCallArguments(signature *types.FunctionType, args []ast.Expression, pos token.Position, hasSelfArgument bool) bool {
 	argTypes := make([]types.Type, len(args))
 	failed := make([]bool, len(args))
 	for i, arg := range args {
@@ -110,9 +119,7 @@ func (a *Analyzer) analyzeMemberCallArguments(signature *types.FunctionType, arg
 			a.checkVarParameter(index, functionParameterName(signature, i), args[i], argType, expected, argPos)
 		}
 	}
-	if !a.errorsSince(mark) {
-		a.addMemberCallCountError(signature, len(args), pos)
-	}
+	return !a.errorsSince(mark)
 }
 
 // addMemberCallCountError is for ordinary named members. Unlike specialized

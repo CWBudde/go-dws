@@ -19,7 +19,9 @@ type Symbol struct {
 	// externalProperty retains a bodyless property getter across unit imports.
 	// It is not a script implementation or an ordinary host function binding.
 	externalProperty *ast.FunctionDecl
-	// forwardDefaultSignature captures scalar default expressions in the original
+	// constantShape retains the literal for folded array, set and record defaults.
+	constantShape ast.Expression
+	// forwardDefaultSignature captures default expressions in the original
 	// declaration scope. It is immutable after successful forward registration.
 	forwardDefaultSignature *types.FunctionType
 	// EnumElement marks an enum constant; enum-typed variables leave it nil.

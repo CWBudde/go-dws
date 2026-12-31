@@ -1109,6 +1109,15 @@ func (a *Analyzer) analyzeRecordMethodBody(decl *ast.FunctionDecl, recordType *t
 		a.symbols.DefineFunction(recordType.ClassMethodNames[methodName], methodType, token.Position{})
 	}
 
+	// Remember synthesized fields and properties before parameters and
+	// locals replace them. An outer variable is a distinct storage slot.
+	a.symbols.symbols.Range(func(_ string, sym *Symbol) bool {
+		if types.IsPointerType(sym.Type) {
+			sym.methodScopeMember = true
+		}
+		return true
+	})
+
 	// Bind parameters to scope.
 	for _, param := range decl.Parameters {
 		paramTypeName := getTypeExpressionName(param.Type)

@@ -2,12 +2,10 @@ package semantic
 
 import (
 	"errors"
-	"strconv"
 
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
-	"github.com/cwbudde/go-dws/pkg/token"
 )
 
 // ============================================================================
@@ -226,7 +224,7 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 		// its defaults to themselves (some have no supported fold).
 		for _, forward := range a.symbols.GetOverloadSet(decl.Name.Value) {
 			if forward.Type == funcType {
-				forward.forwardDefaultSignature = a.bindForwardDefaultSignature(funcType)
+				forward.forwardDefaultSignature = a.defaultConstants.bindForward(funcType)
 				break
 			}
 		}
@@ -332,44 +330,6 @@ func (a *Analyzer) setParameterMetadata(signature *types.FunctionType, param *as
 		}
 		signature.OpenArrayParams[i] = true
 	}
-}
-
-// bindForwardDefaultSignature captures scalar defaults at their declaration,
-// rather than allowing a caller's local names to rebind constant references.
-// The symbol's original signature and the source expressions stay unchanged.
-func (a *Analyzer) bindForwardDefaultSignature(signature *types.FunctionType) *types.FunctionType {
-	bound := *signature
-	bound.DefaultValues = append([]interface{}(nil), signature.DefaultValues...)
-	for i, value := range signature.DefaultValues {
-		expression, ok := value.(ast.Expression)
-		if !ok || expression == nil {
-			continue
-		}
-		constant, known := a.defaultConstants[expression]
-		if !known {
-			continue
-		}
-		position := expression.Pos()
-		switch value := constant.(type) {
-		case int64:
-			bound.DefaultValues[i] = &ast.IntegerLiteral{Value: value,
-				BaseNode: ast.BaseNode{Token: token.NewToken(token.INT, strconv.FormatInt(value, 10), position)}}
-		case bool:
-			kind := token.FALSE
-			if value {
-				kind = token.TRUE
-			}
-			bound.DefaultValues[i] = &ast.BooleanLiteral{Value: value,
-				BaseNode: ast.BaseNode{Token: token.NewToken(kind, strconv.FormatBool(value), position)}}
-		case string:
-			bound.DefaultValues[i] = &ast.StringLiteral{Value: value,
-				BaseNode: ast.BaseNode{Token: token.NewToken(token.STRING, value, position)}}
-		case float64:
-			bound.DefaultValues[i] = &ast.FloatLiteral{Value: value,
-				BaseNode: ast.BaseNode{Token: token.NewToken(token.FLOAT, strconv.FormatFloat(value, 'g', -1, 64), position)}}
-		}
-	}
-	return &bound
 }
 
 // analyzeFunctionBody analyzes a regular function's body in a fresh scope, using the
@@ -496,7 +456,7 @@ func (a *Analyzer) analyzeContractTest(test ast.Expression) types.Type {
 	if id, ok := test.(*ast.Identifier); ok && specialFunctionName(id.Value) == "" && !a.specialFunctionHasShadow(id.Value) {
 		if sig, found := a.builtinRegistry.GetSignature(id.Value); found && sig.ReturnType == nil && sig.MinArgs > 0 {
 			a.addIdentifierCaseHint(id, a.builtinDeclarationName(id.Value))
-			a.recordAssignmentCall(id, types.VOID, sig.MinArgs)
+			a.recordAssignmentCall(id, nil, types.VOID, sig.MinArgs)
 			return types.VOID
 		}
 	}
@@ -705,10 +665,10 @@ func (a *Analyzer) analyzeParameterDeclaration(param *ast.Parameter, typ types.T
 		a.addStructuredError(NewGenericError(param.Type.Pos(), "Lazy parameter cannot be a function pointer"))
 	}
 	value := a.checkParameterDefault(param, typ)
-	a.checkedParamGroups[param.Type] = value
 	if value != nil {
 		a.captureDefault(value)
 	}
+	a.checkedParamGroups[param.Type] = value
 	return value
 }
 

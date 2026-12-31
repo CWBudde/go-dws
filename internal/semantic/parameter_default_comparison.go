@@ -10,21 +10,15 @@ import (
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
-type parameterDefaults map[ast.Expression]any
+type parameterDefaults map[ast.Expression]defaultConstant
+
+type defaultConstant struct {
+	data     any
+	snapshot ast.Expression
+}
 
 func parameterDefaultMismatchMessage(index int, name string) string {
 	return fmt.Sprintf("Parameter %d (%s) - default value at implementation does not match declaration or forward", index, name)
-}
-
-// Capture data while the declaring unit and owner are in scope. A missing
-// entry means not foldable, distinct from a successfully folded nil.
-func (a *Analyzer) captureDefault(value ast.Expression) {
-	if data, err := a.evaluateConstant(value); err == nil {
-		if a.defaultConstants == nil {
-			a.defaultConstants = make(map[ast.Expression]any)
-		}
-		a.defaultConstants[value] = data
-	}
 }
 
 // mismatch mirrors CheckParams. A body can omit a default.
@@ -62,8 +56,8 @@ func (values parameterDefaults) constant(value any) (any, bool) {
 	case *ast.FloatLiteral:
 		return v.Value, true
 	case ast.Expression:
-		data, known := values[v]
-		return data, known
+		entry, known := values[v]
+		return entry.data, known
 	default:
 		return value, true
 	}

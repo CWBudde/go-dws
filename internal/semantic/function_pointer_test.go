@@ -514,7 +514,7 @@ func TestFunctionPointerCallErrors(t *testing.T) {
 					result := op('hello', 3);
 				end.
 			`,
-			expectedErr: "type mismatch",
+			expectedErr: `Argument 0 expects type "Integer" instead of "String"`,
 		},
 	}
 

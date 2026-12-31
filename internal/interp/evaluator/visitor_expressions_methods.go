@@ -96,6 +96,15 @@ func (e *Evaluator) VisitMethodCallExpression(node *ast.MethodCallExpression, ct
 		return e.evalSelectedHelperCall(selected, obj, node.Arguments, node, ctx)
 	}
 
+	if info := e.SemanticInfo(); info != nil && info.IsStoredMember(node) {
+		obj = e.normalizeMemberReceiver(obj, node.Object, node, ctx)
+		if isError(obj) || ctx.Exception() != nil {
+			return obj
+		}
+		read := &ast.MemberAccessExpression{BaseNode: node.BaseNode, Object: node.Object, Member: node.Method}
+		return e.callStoredPointer(e.readResolvedMember(read, obj, ctx), node.Arguments, node, ctx)
+	}
+
 	methodName := node.Method.Value
 	if result, handled := e.evalArrayMathCall(obj, node, ctx); handled {
 		return result
@@ -183,18 +192,7 @@ func (e *Evaluator) VisitMethodCallExpression(node *ast.MethodCallExpression, ct
 		return e.DispatchMethodCall(obj, methodName, args, node, ctx)
 	}
 
-	// Resolve a stored callback before an argument can overwrite it. Use
-	// the already evaluated receiver for fields, properties and records.
-	if e.methodNameIsCallableMember(node.Method, ctx) {
-		memberVal, ok := e.readCallableMemberValue(obj, node, ctx)
-		if !ok {
-			memberVal = e.readResolvedMember(&ast.MemberAccessExpression{BaseNode: node.BaseNode, Object: node.Object, Member: node.Method}, obj, ctx)
-		}
-		if isError(memberVal) || ctx.Exception() != nil {
-			return memberVal
-		}
-		return e.callStoredPointer(memberVal, node.Arguments, node, ctx)
-	}
+	// Unchecked programs can still contain callable fields.
 	if instance, ok := obj.(ObjectValue); ok && instance.GetMethodDecl(methodName) == nil {
 		if field := instance.GetField(methodName); isCallablePointerValue(field) {
 			return e.callStoredPointer(field, node.Arguments, node, ctx)
@@ -216,59 +214,19 @@ func (e *Evaluator) VisitMethodCallExpression(node *ast.MethodCallExpression, ct
 	return e.DispatchMethodCall(obj, methodName, args, node, ctx)
 }
 
-// methodNameIsCallableMember reports whether the analyzer annotated this method
-// identifier as a function/method pointer type — i.e. the "method" is really a
-// proc-typed field, class var, or property to be read and called.
-func (e *Evaluator) methodNameIsCallableMember(method *ast.Identifier, ctx *ExecutionContext) bool {
-	if method == nil || e.SemanticInfo() == nil {
-		return false
-	}
-	kind := e.resolvedExpressionTypeKind(method, ctx)
-	return kind == "FUNCTION_POINTER" || kind == "METHOD_POINTER"
-}
-
-// readCallableMemberValue reads a proc-typed member (readable property, field,
-// or class var) from an already-evaluated receiver, so a proc-typed
-// member call (o.FEvent(1)) does not re-evaluate the receiver expression. The
-// member kinds and precedence mirror VisitMemberAccessExpression's object case.
-// It returns (value, true) for object and metaclass receivers and (nil, false) for any other
-// receiver kind, so the caller can fall back to member-access evaluation.
-func (e *Evaluator) readCallableMemberValue(obj Value, node *ast.MethodCallExpression, ctx *ExecutionContext) (Value, bool) {
-	if meta, ok := obj.(ClassMetaValue); ok {
-		member := &ast.MemberAccessExpression{BaseNode: node.BaseNode, Object: node.Object, Member: node.Method}
-		return e.resolveClassMetaMember(obj, meta, node.Method.Value, member, ctx), true
-	}
-	objVal, ok := obj.(ObjectValue)
-	if !ok {
-		return nil, false
-	}
-	memberName := node.Method.Value
-
-	// Property (respecting getter/setter recursion guards), then field
-	// (static-class aware for shadowed fields), then class var.
-	propCtx := ctx.PropContext()
-	if propCtx == nil || (!propCtx.InPropertyGetter && !propCtx.InPropertySetter) {
-		if objVal.HasProperty(memberName) {
-			propValue := objVal.ReadProperty(memberName, func(propInfo any) Value {
-				return e.executePropertyRead(obj, propInfo, node, ctx)
-			})
-			if propValue != nil {
-				return propValue, true
-			}
+// readImplicitStoredMember uses the same member read for cb(3), (cb)(3)
+// and @cb. A class method of a record has a type receiver and no Self.
+func (e *Evaluator) readImplicitStoredMember(member *ast.Identifier, ctx *ExecutionContext) Value {
+	self, found := ctx.Env().Get("Self")
+	if !found {
+		self, found = ctx.Env().Get("__CurrentRecord__")
+		if !found {
+			return e.newError(member, "missing receiver for callback '%s'", member.Value)
 		}
 	}
-	if fieldValue := getFieldWithStaticClass(objVal, memberName, e.staticClassNameOf(node.Object, ctx)); fieldValue != nil {
-		return fieldValue, true
-	}
-	// The static-class-scoped read misses when the receiver has no static-type
-	// annotation (e.g. a call/index result); fall back to a plain dynamic read.
-	if fieldValue := objVal.GetField(memberName); fieldValue != nil {
-		return fieldValue, true
-	}
-	if classVarValue, found := objVal.GetClassVar(memberName); found {
-		return classVarValue, true
-	}
-	return nil, false
+	receiver := &ast.Identifier{BaseNode: member.BaseNode, Value: "Self"}
+	read := &ast.MemberAccessExpression{BaseNode: member.BaseNode, Object: receiver, Member: member}
+	return e.readResolvedMember(read, self, ctx)
 }
 
 // lookupUnambiguousMethodDecl resolves the declaration of a method call target

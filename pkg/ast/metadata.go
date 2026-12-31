@@ -96,6 +96,7 @@ type SemanticInfo struct {
 	implicitRecordWriters     map[*Identifier]*types.RecordPropertyInfo
 	resolvedIndexedProperties map[*IndexExpression]bool
 	callableReads             map[Expression]callableRead
+	callbackDefaults          map[Node][]CallbackDefault
 	defaultNamespace          map[Expression]bool
 	jsonNamespace             map[Expression]bool
 	unitReceivers             map[Expression]string
@@ -282,6 +283,7 @@ func (si *SemanticInfo) Clear() {
 	si.propertyReads = make(map[Expression]*PropertyReadBinding)
 	si.resolvedIndexedProperties = make(map[*IndexExpression]bool)
 	si.callableReads = make(map[Expression]callableRead)
+	si.callbackDefaults = nil
 	si.defaultNamespace = make(map[Expression]bool)
 	si.jsonNamespace = nil
 	si.implicitRecordWriters = nil
@@ -325,10 +327,54 @@ func (si *SemanticInfo) SetResolvedType(node Node, typ types.Type) {
 type callableRead uint8
 
 const (
-	implicitCall callableRead = iota + 1
+	implicitCall callableRead = 1 << iota
 	methodReference
 	methodMember
+	storedMember
 )
+
+// CallbackDefault is an omitted argument typed by the declared callback,
+// independently of which implementation the variable currently holds.
+type CallbackDefault struct {
+	Value Expression
+	Type  types.Type
+}
+
+// SetCallbackDefaults records the trailing arguments omitted at this call.
+func (si *SemanticInfo) SetCallbackDefaults(site Node, defaults []CallbackDefault) {
+	si.mu.Lock()
+	defer si.mu.Unlock()
+	if si.callbackDefaults == nil {
+		si.callbackDefaults = make(map[Node][]CallbackDefault)
+	}
+	si.callbackDefaults[site] = defaults
+}
+
+// CallbackDefaults returns the read-only list of omitted arguments in order.
+func (si *SemanticInfo) CallbackDefaults(site Node) []CallbackDefault {
+	si.mu.RLock()
+	defer si.mu.RUnlock()
+	return si.callbackDefaults[site]
+}
+
+// SetStoredMember marks a read, call or address of a callback held in a
+// field or property. A bare member can also have an implicit invocation.
+func (si *SemanticInfo) SetStoredMember(site Expression) {
+	si.mu.Lock()
+	defer si.mu.Unlock()
+	if si.callableReads == nil {
+		si.callableReads = make(map[Expression]callableRead)
+	}
+	si.callableReads[site] |= storedMember
+}
+
+// IsStoredMember distinguishes a stored callback from a method, local
+// routine or builtin at the same spelling.
+func (si *SemanticInfo) IsStoredMember(site Expression) bool {
+	si.mu.RLock()
+	defer si.mu.RUnlock()
+	return si.callableReads[site]&storedMember != 0
+}
 
 // SetMethodMember records that a member read selected a method, without
 // committing a bare name to a specific overload.
@@ -369,7 +415,7 @@ func (si *SemanticInfo) IsMethodReference(id *Identifier) bool {
 func (si *SemanticInfo) SetImplicitCall(expr Expression) {
 	si.mu.Lock()
 	defer si.mu.Unlock()
-	si.callableReads[expr] = implicitCall
+	si.callableReads[expr] = si.callableReads[expr]&storedMember | implicitCall
 }
 
 // IsImplicitCall reports an analyzed call reading, independently of result type.
@@ -377,7 +423,7 @@ func (si *SemanticInfo) SetImplicitCall(expr Expression) {
 func (si *SemanticInfo) IsImplicitCall(expr Expression) bool {
 	si.mu.RLock()
 	defer si.mu.RUnlock()
-	return si.callableReads[expr] == implicitCall
+	return si.callableReads[expr]&implicitCall != 0
 }
 
 // SetUnitStorage records the declaring unit of an imported variable or

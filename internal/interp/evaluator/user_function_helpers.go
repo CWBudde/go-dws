@@ -92,13 +92,7 @@ func (e *Evaluator) EvaluateDefaultParameters(
 		if err != nil {
 			return nil, fmt.Errorf("resolving type for default parameter '%s': %w", param.Name.Value, err)
 		}
-		if array, ok := types.GetUnderlyingType(expected).(*types.ArrayType); ok && array.IsStatic() {
-			if elems, _, brackets := ast.BracketElements(param.DefaultValue); brackets && len(elems) == 0 {
-				result[idx] = e.GetDefaultValue(array, ctx)
-				continue
-			}
-		}
-		defaultVal := e.evalWithExpectedType(param.DefaultValue, expected, ctx)
+		defaultVal := e.evalParameterDefault(param.DefaultValue, expected, ctx)
 		if isError(defaultVal) {
 			return nil, fmt.Errorf("error evaluating default for parameter '%s': %v",
 				param.Name.Value, defaultVal)
@@ -107,6 +101,15 @@ func (e *Evaluator) EvaluateDefaultParameters(
 	}
 
 	return result, nil
+}
+
+func (e *Evaluator) evalParameterDefault(value ast.Expression, expected types.Type, ctx *ExecutionContext) Value {
+	if array, ok := types.GetUnderlyingType(expected).(*types.ArrayType); ok && array.IsStatic() {
+		if elems, _, brackets := ast.BracketElements(value); brackets && len(elems) == 0 {
+			return e.GetDefaultValue(array, ctx)
+		}
+	}
+	return e.evalWithExpectedType(value, expected, ctx)
 }
 
 // ImplicitConversionFunc is a callback type for implicit type conversion.

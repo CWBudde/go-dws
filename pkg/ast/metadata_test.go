@@ -47,6 +47,28 @@ func TestSemanticInfo_ResolvedIndexedProperty(t *testing.T) {
 	}
 }
 
+func TestSemanticInfo_StoredCallback(t *testing.T) {
+	info := NewSemanticInfo()
+	read, other := &Identifier{Value: "cb"}, &Identifier{Value: "cb"}
+	value := &IntegerLiteral{Value: 7}
+	info.SetStoredMember(read)
+	info.SetImplicitCall(read)
+	info.SetCallbackDefaults(read, []CallbackDefault{{Value: value, Type: types.INTEGER}})
+	if !info.IsStoredMember(read) || !info.IsImplicitCall(read) || info.IsMethodReference(read) {
+		t.Fatal("implicit invocation lost the selected storage")
+	}
+	if got := info.CallbackDefaults(read); len(got) != 1 || got[0].Value != value || got[0].Type != types.INTEGER {
+		t.Fatalf("callback defaults = %+v", got)
+	}
+	if info.IsStoredMember(other) || info.CallbackDefaults(other) != nil {
+		t.Fatal("binding leaked to another occurrence")
+	}
+	info.Clear()
+	if info.IsStoredMember(read) || info.IsImplicitCall(read) || info.CallbackDefaults(read) != nil {
+		t.Fatal("Clear retained a callback binding")
+	}
+}
+
 func TestSemanticInfo_TypeOperations(t *testing.T) {
 	si := NewSemanticInfo()
 

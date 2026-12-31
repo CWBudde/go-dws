@@ -97,7 +97,7 @@ func (a *Analyzer) resolveFunctionPointerTypeNode(node *ast.FunctionPointerTypeN
 		}
 	}
 	signature := types.NewFunctionPointerType(params, result)
-	setPointerParameterMetadata(signature, node.Parameters)
+	a.setPointerParameterMetadata(signature, node.Parameters)
 	if node.OfObject {
 		if first {
 			a.hintLegacyCallableModifier(node.OfObjectPos, "OF OBJECT")
@@ -133,6 +133,14 @@ func (a *Analyzer) analyzeAddressOfExpression(expr *ast.AddressOfExpression, exp
 		a.addUnexpectedAddressOf(expr.Token.Pos)
 		return nil
 	case *ast.Identifier:
+		sym, _ := a.symbols.Resolve(target.Value)
+		if pointer, stored := a.implicitStoredMember(target, sym); stored {
+			if pointer != nil {
+				a.bindStoredMember(target, target, pointer)
+				a.semanticInfo.SetResolvedType(expr, pointer)
+			}
+			return pointer
+		}
 		// A member of the implicit Self shadows routines of the same name,
 		// including builtins such as Length.
 		if ptr, handled := a.analyzeAddressOfImplicitMember(target, expr, expected); handled {
@@ -146,6 +154,16 @@ func (a *Analyzer) analyzeAddressOfExpression(expr *ast.AddressOfExpression, exp
 		}
 		// Bound method reference: @instance.MethodName
 		return a.analyzeAddressOfMethod(target, expr, expected)
+
+	case *ast.GroupedExpression:
+		// ReadBracket drops the outer signature. A stored pointer is
+		// already a callable value, so @ preserves the value of the group.
+		if typ := a.analyzeExpression(target); types.IsPointerType(typ) {
+			a.semanticInfo.SetResolvedType(expr, typ)
+			return typ
+		}
+		a.addUnexpectedAddressOf(expr.Pos())
+		return nil
 
 	case *ast.AddressOfExpression:
 		// ReadAt has already requested a routine when it reaches the next @.
@@ -201,6 +219,27 @@ func (a *Analyzer) analyzeAddressOfMethod(target *ast.MemberAccessExpression, ex
 		return nil
 	}
 
+	objectType = a.implicitStructuredReceiver(target.Object, objectType)
+	if pointer, stored := a.storedMemberType(objectType, target.Member); stored {
+		if pointer != nil {
+			a.bindStoredMember(expr, target.Member, pointer)
+			a.semanticInfo.SetResolvedType(target, pointer)
+			a.semanticInfo.SetResolvedType(expr, pointer)
+		}
+		return pointer
+	}
+	if iface, ok := types.GetUnderlyingType(objectType).(*types.InterfaceType); ok {
+		if ptr, found := a.analyzeInterfaceMethodReference(target, iface); found {
+			a.semanticInfo.SetMethodReference(target.Member)
+			a.semanticInfo.SetResolvedType(expr, ptr)
+			return ptr
+		}
+	}
+
+	return a.analyzeClassMethodAddress(target, expr, objectType, expected)
+}
+
+func (a *Analyzer) analyzeClassMethodAddress(target *ast.MemberAccessExpression, expr *ast.AddressOfExpression, objectType, expected types.Type) types.Type {
 	classType, isMetaclass, ok := addressOfReceiverClass(objectType)
 	if !ok {
 		a.addError("address-of operator (@) requires an object instance to bind a method, got %s at %s",
@@ -525,14 +564,15 @@ func (a *Analyzer) buildFunctionPointerType(funcName string, funcType *types.Fun
 // Validates argument types and infers the return type from the function pointer.
 func (a *Analyzer) analyzeFunctionPointerCall(callExpr *ast.CallExpression, calleeType types.Type) types.Type {
 	calleeType = a.resolvePointerRead(callExpr.Function, calleeType, nil)
-	return a.analyzeFunctionPointerCallArgs(callExpr.Arguments, calleeType, callExpr.Token.Pos)
+	return a.analyzeFunctionPointerCallArgs(callExpr, callExpr.Arguments, calleeType)
 }
 
 // analyzeFunctionPointerCallArgs validates a call to a function/method pointer
 // value given the raw argument list and a call position. It is shared by the
 // bare-variable call path (analyzeFunctionPointerCall) and the member-call path
 // (a proc-typed field/property invoked as o.FEvent(x)).
-func (a *Analyzer) analyzeFunctionPointerCallArgs(args []ast.Expression, calleeType types.Type, pos token.Position) types.Type {
+func (a *Analyzer) analyzeFunctionPointerCallArgs(site ast.Expression, args []ast.Expression, calleeType types.Type) types.Type {
+	pos := ast.CallbackPosition(site)
 	underlyingType := types.GetUnderlyingType(calleeType)
 
 	// Extract function pointer type (could be FunctionPointerType or MethodPointerType)
@@ -545,54 +585,39 @@ func (a *Analyzer) analyzeFunctionPointerCallArgs(args []ast.Expression, calleeT
 		return nil
 	}
 
-	// Validate argument count. Pointers to builtins with optional parameters
-	// accept any arity between the required count and the full parameter list.
-	required := funcPtr.RequiredParamCount()
+	result := functionPointerCallResult(funcPtr)
+	signature := types.NewFunctionTypeWithMetadata(funcPtr.Parameters, funcPtr.ParamNames, nil,
+		funcPtr.LazyParams, funcPtr.VarParams, funcPtr.ConstParams, result)
+	if !a.checkMemberCallArguments(signature, args, pos, false) {
+		return result
+	}
 	switch {
-	case len(args) < required:
-		a.addMoreArgumentsExpected(pos)
-		return functionPointerCallResult(funcPtr)
 	case len(args) > len(funcPtr.Parameters):
-		// `Too many arguments` even when the pointer declares no parameters at
-		// all: `No arguments expected` belongs to the intrinsic array helpers,
-		// which upstream reaches through a different reader (func_ptr1 calls a
-		// `procedure` pointer with one argument and gets `Too many arguments`).
 		a.addTooManyArguments(pos)
-		return functionPointerCallResult(funcPtr)
 	case !funcPtr.AcceptsArgCount(len(args)):
-		// A gap between disjoint arities always lies below a larger valid one.
-		a.addMoreArgumentsExpected(pos)
-		return functionPointerCallResult(funcPtr)
+		// A gap between disjoint builtin arities lies below a valid count.
+		a.addCallCountAfterChildren(pos, msgMoreArgumentsExpected)
+	default:
+		a.bindCallbackDefaults(site, funcPtr, len(args))
 	}
+	return result
+}
 
-	// Validate each argument type
-	for i, arg := range args {
-		expectedType := funcPtr.Parameters[i]
-		mark := len(a.errors)
-		argType := a.analyzeExpressionWithExpectedType(arg, expectedType)
-		if argType == nil {
-			continue
-		}
-		if i < len(funcPtr.VarParams) && funcPtr.VarParams[i] {
-			if a.errorsSince(mark) {
-				continue
-			}
-			if !a.argumentMatchesParameter(argType, expectedType, false) {
-				a.addArgumentTypeError(i, semanticTypeNameForDiagnostic(expectedType), argType, arg.Pos())
-				continue
-			}
-			var name string
-			if i < len(funcPtr.ParamNames) {
-				name = funcPtr.ParamNames[i]
-			}
-			a.checkVarParameter(i, name, arg, argType, expectedType, arg.Pos())
-		} else if !a.canAssign(argType, expectedType) {
-			a.addError("function pointer call argument %d type mismatch at %s: expected %s, got %s",
-				i+1, pos.String(), expectedType.String(), argType.String())
-		}
+// The pointer type owns the default values. A later assignment can change
+// the implementation, so neither execution engine should ask it for them.
+func (a *Analyzer) bindCallbackDefaults(site ast.Expression, pointer *types.FunctionPointerType, supplied int) {
+	if supplied >= len(pointer.Parameters) || len(pointer.DefaultValues) != len(pointer.Parameters) {
+		return
 	}
-
-	return functionPointerCallResult(funcPtr)
+	defaults := make([]ast.CallbackDefault, 0, len(pointer.Parameters)-supplied)
+	for i := supplied; i < len(pointer.Parameters); i++ {
+		value, ok := pointer.DefaultValues[i].(ast.Expression)
+		if !ok || value == nil {
+			return // Builtins handle their own optional arguments.
+		}
+		defaults = append(defaults, ast.CallbackDefault{Type: pointer.Parameters[i], Value: a.defaultConstants.snapshot(value)})
+	}
+	a.semanticInfo.SetCallbackDefaults(site, defaults)
 }
 
 // functionPointerCallResult is the type a call through the pointer yields.
@@ -608,37 +633,8 @@ func functionPointerCallResult(funcPtr *types.FunctionPointerType) types.Type {
 	return types.VOID
 }
 
-// classCallableMemberType returns the function/method pointer type of a field,
-// class var, or readable property named memberName on classType, or nil if the
-// member is absent or not of pointer type. Used so a proc-typed member can be
-// invoked directly: o.FEvent(1).
-func (a *Analyzer) classCallableMemberType(classType *types.ClassType, memberName string) types.Type {
-	if fieldType, found := classType.GetField(memberName); found {
-		if isFunctionPointerType(fieldType) {
-			return fieldType
-		}
-	}
-	if classVarType, found := classType.GetClassVar(memberName); found {
-		if isFunctionPointerType(classVarType) {
-			return classVarType
-		}
-	}
-	if propInfo, found := classType.GetProperty(memberName); found && propInfo.Type != nil {
-		if propInfo.ReadKind != types.PropAccessNone && isFunctionPointerType(propInfo.Type) {
-			return propInfo.Type
-		}
-	}
-	return nil
-}
-
-// classCallableMemberVisible reports whether the callable proc-typed member
-// (field or class var) named memberName on classType — as resolved by
-// classCallableMemberType — is accessible from the current scope. It mirrors the
-// field/class-var visibility rules of ordinary member access so a private or
-// protected proc-typed member cannot be invoked from outside its declaring scope
-// merely by adding parentheses (o.FEvent(...)). A visibility diagnostic is
-// emitted at member's position when access is denied. Properties are not
-// visibility-checked here, matching ordinary property member access.
+// A stored routine has the same access rules as any other field or class
+// variable, even when called with parentheses or read through @.
 func (a *Analyzer) classCallableMemberVisible(classType *types.ClassType, memberName string, member *ast.Identifier) bool {
 	normalized := ident.Normalize(memberName)
 	if _, found := classType.GetField(memberName); found {
@@ -777,7 +773,7 @@ func parameterlessPointerTarget(t types.Type) *types.FunctionPointerType {
 }
 
 // setPointerParameterMetadata records the names and passing modes in an AST signature.
-func setPointerParameterMetadata(pointer *types.FunctionPointerType, params []*ast.Parameter) {
+func (a *Analyzer) setPointerParameterMetadata(pointer *types.FunctionPointerType, params []*ast.Parameter) {
 	pointer.ParamNames = make([]string, len(params))
 	pointer.VarParams = make([]bool, len(params))
 	pointer.ConstParams = make([]bool, len(params))
@@ -789,6 +785,12 @@ func setPointerParameterMetadata(pointer *types.FunctionPointerType, params []*a
 		pointer.VarParams[i] = param.ByRef
 		pointer.ConstParams[i] = param.IsConst
 		pointer.LazyParams[i] = param.IsLazy
+		if value := a.checkedParamGroups[param.Type]; value != nil {
+			if pointer.DefaultValues == nil {
+				pointer.DefaultValues = make([]any, len(params))
+			}
+			pointer.DefaultValues[i] = a.defaultConstants.snapshot(value)
+		}
 	}
 }
 

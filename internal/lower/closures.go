@@ -41,13 +41,14 @@ func (p *program) functionType(node ast.Node, t *types.FunctionPointerType) ir.T
 
 func (b *body) callback(site ast.Expression, callback *ir.Value, args []ast.Expression) *ir.Value {
 	d := b.definition(callback.Type)
-	if d.Kind != ir.FunctionType || len(args) != len(d.Params) {
+	defaults := b.info.CallbackDefaults(site)
+	if d.Kind != ir.FunctionType || len(args)+len(defaults) != len(d.Params) {
 		return b.unsupported(site, "callback signature")
 	}
-	if len(args) > 0 {
+	if len(d.Params) > 0 {
 		b.keepAlive(callback)
 	}
-	actual := make([]*ir.Value, len(args))
+	actual := make([]*ir.Value, len(d.Params))
 	for i, arg := range args {
 		if b.definition(d.Params[i]).Kind == ir.AddressType {
 			actual[i] = b.referenceArgument(arg)
@@ -56,9 +57,18 @@ func (b *body) callback(site ast.Expression, callback *ir.Value, args []ast.Expr
 			}
 		} else {
 			actual[i] = b.assignedValue(arg, d.Params[i])
-			if i+1 < len(args) {
+			if i+1 < len(actual) {
 				actual[i] = b.savedArgument(actual[i])
 			}
+		}
+	}
+	for i, missing := range defaults {
+		index := len(args) + i
+		want := d.Params[index]
+		if b.zeroArrayDefault(missing.Value, want) {
+			actual[index] = b.returned(b.zero(want))
+		} else {
+			actual[index] = b.assignedValue(missing.Value, want)
 		}
 	}
 	return b.invokeCallback(site, callback, actual...)
@@ -113,6 +123,9 @@ func (b *body) functionValue(site, target ast.Expression, t ir.Type) *ir.Value {
 }
 
 func (b *body) namedFunction(site ast.Expression, n *ast.Identifier, t ir.Type) *ir.Value {
+	if b.info.IsStoredMember(n) {
+		return b.identifier(n)
+	}
 	if s, ok := b.lookup(n); ok && s.typ == t {
 		return b.emit.Emit(ir.OpLoad, t, b.addr(s))
 	}

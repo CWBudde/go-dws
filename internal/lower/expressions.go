@@ -97,6 +97,9 @@ func (b *body) isExpression(e *ast.IsExpression) *ir.Value {
 }
 
 func (b *body) identifier(e *ast.Identifier) *ir.Value {
+	if b.receiver != nil && b.info.IsStoredMember(e) {
+		return b.objectMember(e, e, b.receiver, ident.Normalize(e.Value), nil)
+	}
 	if s, ok := b.lookup(e); ok {
 		v := b.emit.Emit(ir.OpLoad, s.typ, b.addr(s))
 		if s.lazy {

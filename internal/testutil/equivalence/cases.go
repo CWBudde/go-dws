@@ -38,6 +38,7 @@ func Cases() []Case {
 	cases = append(cases, HelperOwners()...)
 	cases = append(cases, HelperRanking()...)
 	cases = append(cases, HelperArguments()...)
+	cases = append(cases, CallableMembers()...)
 	return append(cases,
 		Case{
 			Name: "sizeof/upstream",

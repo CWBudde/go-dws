@@ -478,7 +478,13 @@ func (a *Analyzer) analyzeConstDecl(stmt *ast.ConstDecl) {
 }
 
 func (a *Analyzer) defineConstant(stmt *ast.ConstDecl, constType types.Type, constValue any) {
+	var shape ast.Expression
+	switch constValue.(type) {
+	case []any, map[string]any:
+		shape = a.defaultShape(stmt.Value)
+	}
 	constant := a.symbols.DefineConst(stmt.Name.Value, constType, constValue, stmt.Name.Token.Pos)
+	constant.constantShape = shape
 	constant.isResourceString = stmt.IsResourceString
 	if stmt.IsDeprecated {
 		a.symbols.MarkDeprecated(stmt.Name.Value, stmt.DeprecatedMessage)

@@ -195,6 +195,9 @@ func (e *Evaluator) VisitAddressOfExpression(node *ast.AddressOfExpression, ctx 
 	// The operator should be an identifier (function/procedure name) or member access (for methods)
 	switch operand := node.Operator.(type) {
 	case *ast.Identifier:
+		if info := e.SemanticInfo(); info != nil && info.IsStoredMember(operand) {
+			return e.readImplicitStoredMember(operand, ctx)
+		}
 		// A variable holding a function pointer denotes that value, and `@f` is
 		// the identity on it. The environment is consulted first so a local
 		// variable shadowing a routine of the same name wins, matching how
@@ -260,6 +263,9 @@ func (e *Evaluator) VisitAddressOfExpression(node *ast.AddressOfExpression, ctx 
 	case *ast.MemberAccessExpression:
 		return e.addressOfMember(node, operand, ctx)
 
+	case *ast.GroupedExpression:
+		return e.Eval(operand, ctx)
+
 	default:
 		return e.newError(node, "address-of operator requires function or method name, got %T", operand)
 	}
@@ -269,6 +275,9 @@ func (e *Evaluator) VisitAddressOfExpression(node *ast.AddressOfExpression, ctx 
 // may be an object instance (a bound method pointer), or a class reference (a
 // class-method pointer, or one of TObject's intrinsic parameterless members).
 func (e *Evaluator) addressOfMember(node *ast.AddressOfExpression, operand *ast.MemberAccessExpression, ctx *ExecutionContext) Value {
+	if info := e.SemanticInfo(); info != nil && (info.IsStoredMember(node) || info.IsMethodReference(operand.Member)) {
+		return e.Eval(operand, ctx)
+	}
 	if e.isDefaultNamespaceObject(operand.Object, ctx) {
 		return e.defaultNamespacePointer(operand.Member, node)
 	}

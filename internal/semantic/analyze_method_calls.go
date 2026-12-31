@@ -132,6 +132,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 	}
 
 	objectType = a.externalPropertyReceiver(expr.Object, objectType, propertyReceiver)
+	objectType = a.implicitStructuredReceiver(expr.Object, objectType)
 
 	if a.filterScript && types.GetUnderlyingType(objectType) == types.VARIANT {
 		return a.analyzeScriptCall(expr.Arguments)
@@ -166,7 +167,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 	}
 
 	// Check if object is an interface type
-	if interfaceType, ok := objectType.(*types.InterfaceType); ok {
+	if interfaceType, ok := types.GetUnderlyingType(objectType).(*types.InterfaceType); ok {
 		// Look up method in interface (including inherited methods from parent interfaces)
 		methodType, found := interfaceType.GetMethod(methodNameLower)
 
@@ -177,6 +178,9 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 		}
 
 		if !found {
+			if pointer, stored := a.storedMemberType(interfaceType, expr.Method); stored {
+				return a.storedMemberCall(expr, expr.Method, expr.Arguments, pointer)
+			}
 			helperMethod, found := a.resolveHelperMethodForCall(objectType, expr.Method, expr.Arguments)
 			if !found {
 				a.addCompilerStop(NewAccessibleMemberError(expr.Method.Token.Pos, expr.Method.Value, objectType.String()))
@@ -203,7 +207,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 	}
 
 	// Check if object is a class type
-	classType, ok := objectType.(*types.ClassType)
+	classType, ok := types.GetUnderlyingType(objectType).(*types.ClassType)
 	if !ok {
 		if assoc, isAssoc := types.GetUnderlyingType(objectType).(*types.AssociativeArrayType); isAssoc {
 			if result := a.analyzeAssociativeArrayMethodCall(expr, assoc); result != nil {
@@ -224,33 +228,17 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 			if len(overloads) > 0 {
 				return a.analyzeRecordCall(overloads, expr.Arguments, expr.Method, recordType)
 			}
-			var method *types.FunctionType
-			if method == nil {
-				// A proc-typed record field is directly callable: rec.Proc1(x).
-				if fieldType := recordType.GetFieldType(methodNameLower); !isMeta && fieldType != nil && isFunctionPointerType(fieldType) {
-					if a.semanticInfo != nil && expr.Method != nil {
-						a.semanticInfo.SetType(expr.Method, &ast.TypeAnnotation{
-							Token: expr.Method.Token,
-							Name:  types.GetUnderlyingType(fieldType).String(),
-						})
-						a.semanticInfo.SetResolvedType(expr.Method, fieldType)
-					}
-					return a.analyzeFunctionPointerCallArgs(expr.Arguments, fieldType, expr.Token.Pos)
-				}
-				// Method not found in record, check if a helper provides it
-				helperMethod, found := a.resolveHelperMethodForCall(objectType, expr.Method, expr.Arguments)
-				if !found {
-					a.addCompilerStop(NewAccessibleMemberError(expr.Method.Token.Pos, expr.Method.Value, objectType.String()))
-					return nil
-				}
-				if helperMethod == nil {
-					return nil
-				}
-				// Use the helper method
-				method = helperMethod
-				a.addIdentifierCaseHint(expr.Method, a.declaredHelperCallName(objectType, methodName))
+			if pointer, stored := a.storedMemberType(objectType, expr.Method); stored {
+				return a.storedMemberCall(expr, expr.Method, expr.Arguments, pointer)
 			}
-
+			method, found := a.resolveHelperMethodForCall(objectType, expr.Method, expr.Arguments)
+			if !found {
+				a.addCompilerStop(NewAccessibleMemberError(expr.Method.Token.Pos, expr.Method.Value, objectType.String()))
+			}
+			if method == nil {
+				return nil
+			}
+			a.addIdentifierCaseHint(expr.Method, a.declaredHelperCallName(objectType, methodName))
 			a.analyzeHelperCallArguments(objectType, expr.Method, method, expr.Arguments)
 
 			return method.ReturnType
@@ -453,31 +441,8 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 				return nil
 			}
 			methodType = helperMethod
-		} else if callableType := a.classCallableMemberType(classType, methodName); callableType != nil {
-			if isMetaclass {
-				prop, hasProperty := classType.GetProperty(methodName)
-				_, classVar := classType.GetClassVar(methodName)
-				if !classVar && (!hasProperty || !prop.IsClassProperty) {
-					a.addStructuredError(NewClassMethodOrConstructorExpectedError(expr.Method.Token.Pos))
-					return nil
-				}
-			}
-			// A private/protected proc-typed field or class var must not become
-			// callable from outside its scope just by adding parentheses.
-			if !a.classCallableMemberVisible(classType, methodName, expr.Method) {
-				return nil
-			}
-			// A field, class var, or readable property of function-pointer type is
-			// directly callable: o.FEvent(1). Annotate so the evaluator reads the
-			// stored pointer instead of dispatching a same-named method.
-			if a.semanticInfo != nil && expr.Method != nil {
-				a.semanticInfo.SetType(expr.Method, &ast.TypeAnnotation{
-					Token: expr.Method.Token,
-					Name:  types.GetUnderlyingType(callableType).String(),
-				})
-				a.semanticInfo.SetResolvedType(expr.Method, callableType)
-			}
-			return a.analyzeFunctionPointerCallArgs(expr.Arguments, callableType, expr.Token.Pos)
+		} else if pointer, stored := a.storedClassMemberType(classType, expr.Method, isMetaclass); stored {
+			return a.storedMemberCall(expr, expr.Method, expr.Arguments, pointer)
 		} else if isMetaclass {
 			a.addStructuredError(NewClassMethodOrConstructorExpectedError(expr.Method.Token.Pos))
 			return nil

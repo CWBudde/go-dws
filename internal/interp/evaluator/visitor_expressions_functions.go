@@ -26,6 +26,9 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 		return e.newError(node, "call expression missing function")
 	}
 	if member, ok := node.Function.(*ast.Identifier); ok {
+		if info := e.SemanticInfo(); info != nil && info.IsStoredMember(node) {
+			return e.callStoredPointer(e.readImplicitStoredMember(member, ctx), node.Arguments, node, ctx)
+		}
 		if result, bound := e.evalSelectedBoundHelperCall(member, node.Arguments, node, ctx); bound {
 			return result
 		}
@@ -220,19 +223,29 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 		return e.ExecuteUserFunctionDirect(fn, args, ctx)
 	}
 
-	// Inside an instance record method, a same-named class method joins Self's
-	// overload set instead of taking priority over every instance signature.
-	if selfRaw, exists := ctx.Env().Get("Self"); exists {
-		if result, handled := e.tryMixedRecordCall(selfRaw, funcName.Value, node.Arguments, node, ctx); handled {
-			return result
-		}
+	// A bare special keyword can select an intrinsic even when a record
+	// declares a method of the same name (Ord vs Self.Ord).
+	intrinsic := binding.Builtin
+	if info := e.SemanticInfo(); info != nil {
+		body, selected := info.UnitRoutine(funcName)
+		intrinsic = intrinsic || selected && body == nil
 	}
-
-	// The implicit type receiver is supplied by the executing record method.
-	if current, ok := ctx.Env().Get("__CurrentRecord__"); ok {
-		if recordType, ok := current.(*RecordTypeValue); ok && recordType.HasStaticMethod(funcName.Value) {
-			return e.evalRecordStaticCall(recordType, funcName.Value, node, ctx)
+	if !intrinsic {
+		// Inside an instance record method, a same-named class method joins Self's
+		// overload set instead of taking priority over every instance signature.
+		if selfRaw, exists := ctx.Env().Get("Self"); exists {
+			if result, handled := e.tryMixedRecordCall(selfRaw, funcName.Value, node.Arguments, node, ctx); handled {
+				return result
+			}
 		}
+
+		// The implicit type receiver is supplied by the executing record method.
+		if current, ok := ctx.Env().Get("__CurrentRecord__"); ok {
+			if recordType, ok := current.(*RecordTypeValue); ok && recordType.HasStaticMethod(funcName.Value) {
+				return e.evalRecordStaticCall(recordType, funcName.Value, node, ctx)
+			}
+		}
+
 	}
 
 	// Built-in functions with var parameter handling
@@ -399,6 +412,9 @@ func pointerParameters(val Value) []*ast.Parameter {
 // callStoredPointer captures the callee before its arguments can replace
 // the variable, field or element that owned the bound receiver.
 func (e *Evaluator) callStoredPointer(val Value, arguments []ast.Expression, node ast.Node, ctx *ExecutionContext) Value {
+	if isError(val) || ctx.Exception() != nil {
+		return val
+	}
 	if len(arguments) > 0 {
 		ctx.HoldTemporary(val)
 	}

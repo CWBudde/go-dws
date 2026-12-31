@@ -842,3 +842,19 @@ func TestFunctionPointerFromFunctionType_Metadata(t *testing.T) {
 		t.Fatal("nil signature must remain nil")
 	}
 }
+
+func TestFunctionPointerType_Defaults(t *testing.T) {
+	fn := NewProcedureType([]Type{INTEGER, INTEGER})
+	fn.DefaultValues[1] = int64(7)
+	ptr := FunctionPointerFromFunctionType(fn)
+	if ptr.RequiredParamCount() != 1 || ptr.AcceptsArgCount(0) || !ptr.AcceptsArgCount(1) || !ptr.AcceptsArgCount(2) || ptr.AcceptsArgCount(3) {
+		t.Fatal("only the trailing argument should be optional")
+	}
+	ptr.DefaultValues[0] = int64(0)
+	if !ptr.AcceptsArgCount(0) || fn.DefaultValues[0] != nil {
+		t.Fatal("an all-optional pointer must keep its own default list")
+	}
+	if !ptr.IsCompatibleWith(NewProcedurePointerType([]Type{INTEGER, INTEGER})) {
+		t.Fatal("defaults changed compatibility with a routine of the same signature")
+	}
+}

@@ -28,15 +28,17 @@ type FunctionPointerType struct {
 	LazyParams  []bool
 	ReturnType  Type
 	Parameters  []Type
+	// DefaultValues holds checked defaults in parameter order, like
+	// FunctionType. A stored pointer's own declaration supplies omissions.
+	DefaultValues []any
 
 	// Overloaded marks an address whose signature still needs to be selected
 	// by a typed delegate context. Each accepted arity denotes a distinct
 	// prefix of Parameters.
 	Overloaded bool
 
-	// MinArgs is the number of leading parameters a call must supply. Zero
-	// means every parameter is required, which is the common case. It is
-	// non-zero only for pointers to builtins that declare optional
+	// MinArgs overrides the required count computed from DefaultValues.
+	// It is non-zero only for pointers to builtins that declare optional
 	// parameters, such as @IntToHex, where both IntToHex(5) and
 	// IntToHex(5, 1) are valid through the pointer.
 	MinArgs int
@@ -71,7 +73,7 @@ func FunctionPointerFromFunctionType(ft *FunctionType) *FunctionPointerType {
 		IsConstructor: ft.IsConstructor, IsDestructor: ft.IsDestructor,
 		Parameters: ft.Parameters, ParamNames: slices.Clone(ft.ParamNames), ReturnType: ret,
 		VarParams: slices.Clone(ft.VarParams), ConstParams: slices.Clone(ft.ConstParams),
-		LazyParams: slices.Clone(ft.LazyParams),
+		LazyParams: slices.Clone(ft.LazyParams), DefaultValues: slices.Clone(ft.DefaultValues),
 	}
 }
 
@@ -92,7 +94,11 @@ func (f *FunctionPointerType) RequiredParamCount() int {
 	if f.MinArgs > 0 && f.MinArgs <= len(f.Parameters) {
 		return f.MinArgs
 	}
-	return len(f.Parameters)
+	n := len(f.Parameters)
+	for n > 0 && n <= len(f.DefaultValues) && f.DefaultValues[n-1] != nil {
+		n--
+	}
+	return n
 }
 
 // AcceptsArgCount reports whether a call through this pointer may supply n

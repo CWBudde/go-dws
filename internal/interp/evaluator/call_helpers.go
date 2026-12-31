@@ -42,6 +42,15 @@ func (e *Evaluator) executeFunctionPointerDirect(funcPtr Value, args []Value, no
 	if mgr := ctx.RefCountManager(); mgr != nil && runtime.HasManagedStorage(funcPtr) {
 		defer mgr.DecrementRef(ctx.RetainTemporary(funcPtr))
 	}
+	if info := e.SemanticInfo(); info != nil {
+		for _, missing := range info.CallbackDefaults(node) {
+			value := e.evalParameterDefault(missing.Value, missing.Type, ctx)
+			if isError(value) || ctx.Exception() != nil {
+				return value
+			}
+			args = append(args, value)
+		}
+	}
 	if pointer, ok := funcPtr.(*helperMethodPointer); ok {
 		if pointer.explicit {
 			return e.callExplicitHelperMethod(pointer.helper, pointer.method, args, node, ctx)

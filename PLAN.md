@@ -102,7 +102,7 @@ defaults. Preserve the [existing helper controls](docs/architecture/helper-overl
   helpers, metaclass targets, strict aliases and local shadows. Compare bound,
   explicit and helper-body calls. Keep the port's parent-helper extension
   separate from target-class inheritance.
-- [ ] 15.7 **Measure helper ranking and argument context.** Use distinguishing
+- [x] [15.7](https://github.com/CWBudde/go-dws/commit/59cd2d7e6ec2ae2b6a52301b07eb9d33cdf7ebd0) **Measure helper ranking and argument context.** Use distinguishing
   Integer, Float and Variant arguments, boxing, tied candidates and inherited
   owners. Give each overload a distinct printed marker. Check common versus
   conflicting expectations for `nil`, `[]` and callbacks. Capture child errors

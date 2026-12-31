@@ -141,6 +141,38 @@ The same rules apply to an array of callbacks. `Assigned(a[i])` reads the
 binding. For an object result, `a[NextIndex()] = nil` calls `NextIndex`
 once and invokes the selected callback once.
 
+### Calling a stored callback
+
+A record or class field can hold a callback. Readable properties can
+expose callbacks through a record, class or interface.
+
+```pascal
+type F = function(x: Integer = 7): Integer;
+type T = record cb: F; end;
+function Twice(x: Integer = 3): Integer;
+begin
+  Result := x * 2;
+end;
+
+var r: T;
+r.cb := @Twice;
+var saved: F := (r.cb);
+PrintLn(r.cb(3));    // 6
+PrintLn((r.cb)(4));  // 8
+PrintLn(saved());    // 14
+PrintLn(Twice());    // 6
+```
+
+The declared type `F` supplies the default for `r.cb()` and `saved()`.
+Calling `Twice()` directly uses its own default. A required argument
+stays required even if the assigned routine could supply one.
+
+`@r.cb` copies the current callback. A later assignment to `r.cb` leaves
+the copy intact. A call reads the receiver and getter once, before the
+arguments, so even an argument that replaces the field cannot change
+the current call. Inside a method, a local variable or parameter named
+`cb` hides the member. Use `Self.cb(3)` to call the member explicitly.
+
 ### Callable return types
 
 Callable signatures can contain other callable signatures as parameters or return

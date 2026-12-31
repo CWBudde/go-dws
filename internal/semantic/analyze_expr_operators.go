@@ -127,6 +127,12 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 	// A local value can shadow a type name even when it uses the canonical
 	// spelling. Resolve built-in types with the other types after lookup.
 	sym, ok := a.symbols.Resolve(identifier.Value)
+	if pointer, stored := a.implicitStoredMember(identifier, sym); stored {
+		if pointer != nil {
+			a.bindStoredMember(identifier, identifier, pointer)
+		}
+		return pointer
+	}
 	// The built-in JSON class is also in the type registry. When an
 	// implicit Self member shadows it, continue to member lookup below.
 	if !ok && (!ident.Equal(identifier.Value, "JSON") || a.isJSONNamespace(identifier)) {

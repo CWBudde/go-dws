@@ -135,6 +135,9 @@ func (b *body) call(site ast.Expression, id *ast.Identifier, args []ast.Expressi
 		return v
 	}
 	key := ident.Normalize(id.Value)
+	if b.receiver != nil && b.info.IsStoredMember(site) {
+		return b.objectMember(site, id, b.receiver, key, args)
+	}
 	if s, ok := b.lookup(id); ok && !ident.Equal(id.Value, b.fn.Name) {
 		if b.definition(s.typ).Kind == ir.FunctionType {
 			return b.callback(site, b.emit.Emit(ir.OpLoad, s.typ, b.addr(s)), args)
@@ -147,6 +150,9 @@ func (b *body) call(site ast.Expression, id *ast.Identifier, args []ast.Expressi
 		return b.direct(site, ds[0], args)
 	}
 	if b.receiver != nil {
+		if decl, bound := b.info.UnitRoutine(id); bound && decl == nil {
+			return b.externalCall(site, id, key, args)
+		}
 		if v, ok := b.implicitMember(site, id, key, args); ok {
 			return v
 		}
@@ -236,11 +242,9 @@ func (b *body) arguments(site ast.Expression, d *ast.FunctionDecl, params []*ir.
 			arg = args[i]
 		} else {
 			arg = b.defaultArgument(d, i)
-			if elems, _, brackets := ast.BracketElements(ungroup(arg)); brackets && len(elems) == 0 {
-				if t := b.definition(params[i].Type); t.Kind == ir.ArrayType && t.Len >= 0 {
-					actual[i] = b.returned(b.zero(params[i].Type))
-					continue
-				}
+			if b.zeroArrayDefault(arg, params[i].Type) {
+				actual[i] = b.returned(b.zero(params[i].Type))
+				continue
 			}
 			if f := b.defaults[param]; f != nil {
 				actual[i] = b.invoke(site, f, nil)
@@ -271,6 +275,12 @@ func (b *body) arguments(site ast.Expression, d *ast.FunctionDecl, params []*ir.
 		}
 	}
 	return actual
+}
+
+// An empty bracket default initializes the entire fixed array.
+func (b *body) zeroArrayDefault(arg ast.Expression, typ ir.Type) bool {
+	elems, _, brackets := ast.BracketElements(ungroup(arg))
+	return brackets && len(elems) == 0 && b.definition(typ).Kind == ir.ArrayType && b.definition(typ).Len >= 0
 }
 
 // Checking a writable index happens when the whole argument has been

@@ -5128,3 +5128,54 @@ the shared backend tests including LLVM. The ranking and diagnostic tests
 passed 20 shuffled runs.
 The final phase checks passed, both runners retained all 150 named cases
 and the two intentional string differences, and changed-line lint was clean.
+
+### 15.8 Callable members and callback defaults
+
+[func_ptr3](../../testdata/fixtures/SimpleScripts/func_ptr3.pas) covers record
+and class fields and a property. A doubling function in `r.cb` still returns
+6 for `r.cb(3)`. The pinned [member reader](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L6039-L6061)
+reads a field or property before [ReadSymbol](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5748-L5763)
+invokes the result. [GetFuncExpr](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L1463-L1472)
+uses the current token position. Previously the direct call could point
+at the dot, skip nested errors or try to invoke a method named `cb`.
+The [diagnostic matrix](../../internal/frontend/callable_member_test.go)
+checks both modes with pedantic hints. A record field, class field, record
+or class property, interface property and inherited interface property give
+the same missing argument at 4:11, excess argument at 5:12, grouped omission
+at 6:13, Boolean argument 0 at 7:12, casing hint at 8:9 and omission at 9:3.
+Child errors at 5:16 and 5:26 precede the excess argument at 5:11.
+A private field or write-only property reports its own error at 4:9.
+
+The [23 shared scripts](../../internal/testutil/equivalence/callable_members.go)
+exercise the checked API and CLI, bytecode and reload, both JavaScript profiles,
+WebAssembly and LLVM. A global used to mask the selected callback inside a
+class. The direct, grouped, saved, local and implicit receiver combinations
+now print `69810686696` for all five storage forms and `6666969` with an
+earlier global and a local variable. [ReadAt](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L11828-L11856)
+preserves an existing callback. Three saved references survive reassignment
+(`68109`), the interface property prints `69`, and a captured interface
+method survives clearing its source variable (`6810`). Calling a nil field
+raises `Function pointer is nil` at 6:9 or 7:11 for the grouped call, and
+at 19:9 through an interface. No-argument callbacks print `1111`, shared
+class and record variables `6699`. `RGA6G9RG9` shows one receiver and getter
+before the argument changes the callback, including a bare receiver on the
+last call. [ReadName](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L4899-L4907)
+checks special names first. Explicit `Ord(1.5)` methods and bare `Ord('A')`
+now coexist (`1226566676768`). A bare `Ord(1.5)` in a method gives
+`Invalid Operands` at 6:14.
+
+A missing argument previously failed even when the pointer type supplied
+a default. [TFuncPtrExpr](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsExprs.pas#L5763-L5781)
+uses the declared pointer type. [TypeCheckArguments](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompilerUtils.pas#L664-L675)
+completes its missing arguments from that signature. The checked call
+retains a snapshot of the folded values while the original declaration
+keeps its source expressions. Required, partial and excess calls still
+report errors at 9:10, 9:24 and 9:38. With a declaration default of 7,
+implementation default of 3 and local constant of 99, the explicit and
+implicit calls print `1414141414141661414`. Fresh arrays give `170270394`,
+record and set literals `7TrueFalse`, named composites `7True4` (previously
+`9False6`), a unit signature `14` and inferred routines `681012`. The
+[guide example](../guide/lambdas.md#calling-a-stored-callback) prints 6,
+8, 14 and 6 on separate lines in both modes and bytecode. The focused
+tests passed 20 shuffled runs. Both fixture runners retained the same
+150 named passes, two known string differences and 26 skips.

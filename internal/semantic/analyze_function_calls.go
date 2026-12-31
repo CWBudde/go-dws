@@ -309,9 +309,6 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 		if a.filterScript && types.GetUnderlyingType(calleeType) == types.VARIANT {
 			return a.analyzeScriptCall(expr.Arguments)
 		}
-		if result, handled := a.analyzeGroupedHelperValueCall(expr, calleeType); handled {
-			return result
-		}
 		if funcPtrType := a.analyzeFunctionPointerCall(expr, calleeType); funcPtrType != nil {
 			return funcPtrType
 		}
@@ -331,18 +328,31 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 	}
 
 	sym, ok := a.symbols.Resolve(funcIdent.Value)
+	if pointer, stored := a.implicitStoredMember(funcIdent, sym); stored {
+		return a.storedMemberCall(expr, funcIdent, expr.Arguments, pointer)
+	}
+	// Only signatures injected into the record scope are implicit methods.
+	// Keep real parameters and local routines ahead of those members.
+	var recordMethod string
+	if ok && sym.Type != nil && a.currentRecord != nil {
+		name := ident.Normalize(funcIdent.Value)
+		if sym.Type == a.currentRecord.Methods[name] || sym.Type == a.currentRecord.ClassMethods[name] {
+			// ReadName checks special keywords first. Self.Ord names a
+			// method, while bare Ord(x) uses the intrinsic's operand rules.
+			if specialFunctionName(name) == "" {
+				recordMethod = name
+			} else {
+				ok = false
+			}
+		}
+	}
 	if ok && !sym.methodResultAlias {
 		a.addIdentifierCaseHint(funcIdent, sym.Name)
 		a.warnDeprecatedSymbolUsage(sym, funcIdent.Token.Pos)
 	}
-	// Record method signatures are placed in the body scope as functions. Keep
-	// that binding check so parameters and local routines can still shadow them.
-	if ok && a.currentRecord != nil {
-		name := ident.Normalize(funcIdent.Value)
-		if sym.Type == a.currentRecord.Methods[name] || sym.Type == a.currentRecord.ClassMethods[name] {
-			if overloads := a.implicitRecordCallOverloads(name); len(overloads) > 0 {
-				return a.analyzeRecordCall(overloads, expr.Arguments, funcIdent, a.currentRecord)
-			}
+	if recordMethod != "" {
+		if overloads := a.implicitRecordCallOverloads(recordMethod); len(overloads) > 0 {
+			return a.analyzeRecordCall(overloads, expr.Arguments, funcIdent, a.currentRecord)
 		}
 	}
 	if !ok {

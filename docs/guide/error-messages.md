@@ -119,10 +119,10 @@ A supplied parameter's type mismatch suppresses the count error. An error inside
 an argument is reported first and can still be followed by the count error, even
 when the argument is on a later line. Omitted default parameters remain optional
 and execute normally. Constructor dispatch respects an unmarked constructor's
-hiding of same-named ancestor constructors. Inherited constructor sets can still
-be ambiguous when a synthetic parameterless constructor competes with an
-all-optional signature. [Task 15.5](../../PLAN.md#phase-15-callable-signatures-and-overloads)
-compares these candidates with and without `overload`.
+hiding of same-named ancestor constructors. An inherited all-optional
+`Create` remains callable through empty subclasses. The declaring class
+breaks a tie with `TObject.Create`. Two competing default constructors on
+the same class can still produce a [declaration conflict](../history/progress-log-2026-12.md#155-inherited-constructor-selection).
 
 Count and overload diagnostics anchor at the method or constructor name,
 including the name following `inherited`. For `new T(...)`, the anchor is `T`
@@ -145,6 +145,14 @@ receiver stays outside the argument list: argument indices start at 0 and type
 errors anchor at the supplied expression. All supplied children are read before
 count validation, and supplied type mismatches suppress count errors. The method's
 return type remains available for subsequent assignment checks.
+
+For a [stored callback](lambdas.md#calling-a-stored-callback), the opening
+parenthesis identifies the call. In `r.cb()` a missing required argument
+points at `(`, and in `(r.cb)()` it points at the second `(`. Calling a
+nil pointer reports `Function pointer is nil` at the same position.
+Argument numbers start at zero even for callbacks stored in records.
+An ordinary method such as `rec.Ord(1.5)` uses the method's own signature.
+Inside that method's class or record, bare `Ord` still names the intrinsic.
 
 Unmarked parenthesized helper calls through a receiver use the same child-before-count
 and supplied-type-before-count policy. Count errors anchor at the member name

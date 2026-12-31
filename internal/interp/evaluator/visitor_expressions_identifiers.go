@@ -28,6 +28,9 @@ func (e *Evaluator) VisitIdentifier(node *ast.Identifier, ctx *ExecutionContext)
 	// Assignment analysis records call intent independently of the result type:
 	// a factory may return a pointer that must be stored without another call.
 	implicitCall := e.engineState != nil && e.engineState.SemanticInfo != nil && e.engineState.SemanticInfo.IsImplicitCall(node)
+	if info := e.SemanticInfo(); info != nil && info.IsStoredMember(node) {
+		return e.finishImplicitCallableRead(e.readImplicitStoredMember(node, ctx), node, ctx, implicitCall)
+	}
 	// Self keyword refers to current object instance
 	if node.Value == "Self" {
 		val, ok := ctx.Env().Get("Self")

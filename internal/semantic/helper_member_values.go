@@ -198,25 +198,6 @@ func (a *Analyzer) isGroupedHelperValue(expr ast.Expression) bool {
 	return annotation != nil && (strings.HasPrefix(annotation.Name, "__helper_member:") || strings.HasPrefix(annotation.Name, "__helper_body_member:"))
 }
 
-func (a *Analyzer) analyzeGroupedHelperValueCall(expr *ast.CallExpression, callee types.Type) (types.Type, bool) {
-	if !a.isGroupedHelperValue(expr.Function) {
-		return nil, false
-	}
-	var pointer *types.FunctionPointerType
-	switch value := types.GetUnderlyingType(callee).(type) {
-	case *types.FunctionPointerType:
-		pointer = value
-	case *types.MethodPointerType:
-		pointer = &value.FunctionPointerType
-	default:
-		return nil, false
-	}
-	signature := types.NewFunctionTypeWithMetadata(pointer.Parameters, pointer.ParamNames, nil,
-		pointer.LazyParams, pointer.VarParams, pointer.ConstParams, functionPointerCallResult(pointer))
-	a.analyzeMemberCallArguments(signature, expr.Arguments, expr.Token.Pos, false)
-	return signature.ReturnType, true
-}
-
 func helperMemberAnnotation(owner *types.HelperType, name string, signature *types.FunctionType) string {
 	index := slices.Index(owner.MethodOverloads[ident.Normalize(name)], signature)
 	if index < 0 {
