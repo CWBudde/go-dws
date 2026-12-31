@@ -87,11 +87,32 @@ function Receiver: T; begin Print('R'); Result := obj; end;
 // RecordIndexWrites traces receiver capture, index slots and values, then the
 // RHS and setter. Replacing a in the RHS must leave the captured slot live.
 func RecordIndexWrites() []Case {
+	expression := func(mode string) string {
+		return `type R = record n: Integer; end;
+type T = record property P[` + mode + `x: R]: Integer write (x.n := Value); end;
+var a: R; var b: T; b.P[a] := 5; Print(a.n);`
+	}
+	method := func(mode string) string {
+		return `type R = record n: Integer; end;
+type T = record
+ procedure Put(` + mode + `v: R; n: Integer); begin Print(v.n); end;
+ property P[` + mode + `x: R]: Integer write Put;
+end;
+var a: R; var b: T;
+function RHS: Integer; begin a.n := 9; Result := 0; end;
+b.P[a] := RHS(); Print(a.n);`
+	}
 	const result = `
 PrintLn(rows[0,0].F); PrintLn(other.F); PrintLn(saved[0]); PrintLn(a[0]);`
 	const write = `[a[I()],J()] := RHS();`
 	const want = "RCIJVS12\n1\n5\n100\n"
 	return []Case{
+		{Name: "record-index/expression-copy", Source: expression(""), Output: "0"},
+		{Name: "record-index/expression-const", Source: expression("const "), Output: "0"},
+		{Name: "record-index/expression-alias", Source: expression("var "), Output: "5"},
+		{Name: "record-index/method-copy", Source: method(""), Output: "09"},
+		{Name: "record-index/method-const", Source: method("const "), Output: "09"},
+		{Name: "record-index/method-alias", Source: method("var "), Output: "99"},
 		{Name: "record-index/named-write", Source: recordRows + "rows[Row(),Col()].P" + write + result, Output: want},
 		{Name: "record-index/default-write", Source: recordRows + "rows[Row(),Col()]" + write + result, Output: want},
 		{Name: "record-index/class-write", Source: classRow + "Receiver().P" + write +

@@ -39,7 +39,10 @@ func (e *Evaluator) preparePropertyIndices(prop *types.PropertyInfo, expressions
 			}
 			args[i] = ref
 		} else {
-			args[i] = captureArgument(e.Eval(expr, ctx), i, len(args), nil, ctx)
+			// Even the last index precedes the RHS and may be bound
+			// directly into an expression accessor. Only var aliases
+			// the original inline storage.
+			args[i] = captureOperand(e.Eval(expr, ctx), true, ctx)
 		}
 		if isError(args[i]) {
 			return nil, args[i]

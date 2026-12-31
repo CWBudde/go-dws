@@ -427,15 +427,10 @@ func (e *Evaluator) executeIndexedPropertyRead(obj Value, propInfo any, indices 
 // executeExpressionBackedPropertyRead plus the index parameters bound by name,
 // so the expression can reference them the way a getter method body would.
 func (e *Evaluator) executeIndexedPropertyExpressionRead(obj Value, pInfo *types.PropertyInfo, indices []Value, node ast.Node, ctx *ExecutionContext) Value {
-	if len(pInfo.IndexParamNames) != len(indices) {
-		return e.newError(node, "indexed property '%s' expects %d index argument(s), got %d",
-			pInfo.Name, len(pInfo.IndexParamNames), len(indices))
-	}
-
 	ctx.PushEnv()
 	defer ctx.PopEnv()
 
-	if errVal := e.bindIndexedPropertyReadScope(obj, pInfo.IndexParamNames, indices, ctx); errVal != nil {
+	if errVal := e.bindIndexedPropertyReadScope(obj, pInfo, indices, node, ctx); errVal != nil {
 		return errVal
 	}
 
@@ -453,7 +448,7 @@ func (e *Evaluator) executeIndexedPropertyExpressionRead(obj Value, pInfo *types
 // bindIndexedPropertyReadScope binds Self, the receiver's fields, and the index
 // parameters for an expression-based indexed property getter. The caller owns the
 // pushed environment.
-func (e *Evaluator) bindIndexedPropertyReadScope(obj Value, paramNames []string, indices []Value, ctx *ExecutionContext) Value {
+func (e *Evaluator) bindIndexedPropertyReadScope(obj Value, prop *types.PropertyInfo, indices []Value, node ast.Node, ctx *ExecutionContext) Value {
 	e.bindPropertyExprSelf(obj, ctx)
 
 	if fieldBinder, ok := obj.(FieldBinder); ok {
@@ -462,7 +457,7 @@ func (e *Evaluator) bindIndexedPropertyReadScope(obj Value, paramNames []string,
 		})
 	}
 
-	return e.bindIndexedPropertyParams(paramNames, indices, ctx)
+	return e.bindIndexedPropertyParams(prop, indices, node, ctx)
 }
 
 // bindIndexedPropertyWriteScope binds Self and the index parameters for an
@@ -471,16 +466,21 @@ func (e *Evaluator) bindIndexedPropertyReadScope(obj Value, paramNames []string,
 // `write (F := Value)` must fall through to implicit-Self assignment, and a local
 // binding named F would swallow the write instead. Bare reads of F still resolve
 // through Self, exactly as they do in the non-indexed setter path.
-func (e *Evaluator) bindIndexedPropertyWriteScope(obj Value, paramNames []string, indices []Value, ctx *ExecutionContext) Value {
+func (e *Evaluator) bindIndexedPropertyWriteScope(obj Value, prop *types.PropertyInfo, indices []Value, node ast.Node, ctx *ExecutionContext) Value {
 	e.bindPropertyExprSelf(obj, ctx)
 
-	return e.bindIndexedPropertyParams(paramNames, indices, ctx)
+	return e.bindIndexedPropertyParams(prop, indices, node, ctx)
 }
 
 // bindIndexedPropertyParams defines the index parameters by name. They bind last
 // so they shadow any same-named member.
-func (e *Evaluator) bindIndexedPropertyParams(paramNames []string, indices []Value, ctx *ExecutionContext) Value {
-	for i, name := range paramNames {
+func (e *Evaluator) bindIndexedPropertyParams(prop *types.PropertyInfo, indices []Value, node ast.Node, ctx *ExecutionContext) Value {
+	if len(prop.IndexParamNames) != len(indices) {
+		return e.newError(node, "indexed property '%s' expects %d index argument(s), got %d",
+			prop.Name, len(prop.IndexParamNames), len(indices))
+	}
+
+	for i, name := range prop.IndexParamNames {
 		e.DefineVar(ctx, name, indices[i])
 	}
 	return nil
@@ -829,7 +829,7 @@ func (e *Evaluator) evalInheritedPropertyExpression(receiver Value, owner runtim
 		}
 	}
 	if prop.IsIndexed {
-		if err := e.bindIndexedPropertyParams(prop.IndexParamNames, indices, ctx); err != nil {
+		if err := e.bindIndexedPropertyParams(prop, indices, node, ctx); err != nil {
 			return err
 		}
 	}

@@ -108,6 +108,18 @@ func TestIncompletePropertyBindings(t *testing.T) {
 	}
 }
 
+func TestIncompletePropertyParameterNames(t *testing.T) {
+	e := NewEvaluator(interptypes.NewTypeSystem(), nil, nil, nil, nil, runtime.NewRefCountManager())
+	ctx := runtime.NewExecutionContext(runtime.NewEnvironment())
+	class := runtime.NewClassInfo("Base")
+	expr := &ast.Identifier{Value: "I"}
+	prop := &types.PropertyInfo{Name: "P", IsIndexed: true, IndexParamNames: []string{"I", "J"}, ReadExpr: expr}
+	indices := []Value{&runtime.IntegerValue{Value: 3}}
+	if got := e.evalInheritedPropertyExpression(&runtime.NilValue{}, class, prop, expr, indices, ctx); !isError(got) {
+		t.Fatalf("read = %v, want script error for inconsistent parameter names", got)
+	}
+}
+
 func TestIncompleteRecordIndexBinding(t *testing.T) {
 	id := &ast.Identifier{Value: "r"}
 	node := &ast.IndexExpression{Left: id, Index: &ast.IntegerLiteral{Value: 1}}

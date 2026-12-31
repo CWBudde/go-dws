@@ -223,10 +223,7 @@ func (e *Evaluator) evalRecordExpression(receiver Value, prop *types.RecordPrope
 	case *runtime.RecordTypeValue:
 		e.bindRecordMetaMembers(record, ctx)
 	}
-	if len(prop.IndexParamNames) != len(indices) {
-		return e.newError(node, "invalid index parameters for property '%s'", prop.Name)
-	}
-	if err := e.bindIndexedPropertyParams(prop.IndexParamNames, indices, ctx); err != nil {
+	if err := e.bindIndexedPropertyParams(prop.IndexSignature(), indices, node, ctx); err != nil {
 		return err
 	}
 	if value == nil {

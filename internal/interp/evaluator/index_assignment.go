@@ -642,15 +642,10 @@ func (e *Evaluator) executeIndexedPropertyExpressionWrite(
 		target = ifaceInst.Object
 	}
 
-	if len(pInfo.IndexParamNames) != len(indexValues) {
-		return e.newError(stmt, "indexed property '%s' expects %d index argument(s), got %d",
-			pInfo.Name, len(pInfo.IndexParamNames), len(indexValues)), true
-	}
-
 	ctx.PushEnv()
 	defer ctx.PopEnv()
 
-	if errVal := e.bindIndexedPropertyWriteScope(target, pInfo.IndexParamNames, indexValues, ctx); errVal != nil {
+	if errVal := e.bindIndexedPropertyWriteScope(target, pInfo, indexValues, stmt, ctx); errVal != nil {
 		return errVal, true
 	}
 	e.DefineVar(ctx, "Value", value)
