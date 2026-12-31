@@ -181,8 +181,8 @@ func (a *Analyzer) analyzeArgumentForParameter(arg ast.Expression, paramType typ
 // analyzeTruncatedCall handles any call form the parser marked as truncated: a
 // compiler stop cut its argument list short. Upstream's ReadArguments compiles
 // each argument as it reads it, so the completed arguments the parser kept are
-// analyzed, but the call is never resolved: no argument-count, argument-type or
-// end-of-program checks run. The parser retains the authoritative stop.
+// analyzed once the callee lookup has succeeded. No argument-count,
+// argument-type or end-of-program checks run on an interrupted call.
 func (a *Analyzer) analyzeTruncatedCall(args []ast.Expression) types.Type {
 	a.skipEndOfProgramChecks = true
 	for _, arg := range args {
@@ -193,6 +193,9 @@ func (a *Analyzer) analyzeTruncatedCall(args []ast.Expression) types.Type {
 
 func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 	if expr.Truncated {
+		if member, ok := ungroupOperand(expr.Function).(*ast.MemberAccessExpression); ok {
+			a.bindTruncatedUnitCall(member.Object, member.Member)
+		}
 		return a.analyzeTruncatedCall(expr.Arguments)
 	}
 	// The parser represents old P(...) with old P as the callee. ReadNameOld

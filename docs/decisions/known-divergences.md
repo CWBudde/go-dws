@@ -153,7 +153,8 @@ behaviour. A passing control alone gives no reason to widen a feature.
   fixtures and both property expression suites pass.
 - **Qualified builtins.** [Unit-local lookup](../guide/error-messages.md#qualified-builtins)
   accepts `Internal.Abs` and `Default.PrintLn`. It rejects `System.Abs` and
-  unit-qualified compiler specials before reading their arguments.
+  unit-qualified compiler specials before reading their arguments, even
+  for [incomplete calls](../../internal/frontend/truncated_call_test.go).
 
 ### Open comparisons
 
@@ -169,7 +170,6 @@ behaviour. A passing control alone gives no reason to widen a feature.
   cover both forms with a receiver.
 - [Phase 17](../../PLAN.md#phase-17-name-lookup-and-diagnostic-recovery) covers
   malformed calls and unused-private hints.
-  `Default.Low(;` still reports `Expression expected` at the semicolon.
   `PrintLn(debugbreak(;` loses the casing hint that a top-level call retains.
   With the assignment in [property_reintroduce2](../../testdata/fixtures/FailureScripts/property_reintroduce2.pas),
   both `t.Prop2(1;` and `t.Prop2(` at EOF retain the compatibility hint.

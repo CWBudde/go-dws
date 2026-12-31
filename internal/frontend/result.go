@@ -332,6 +332,7 @@ func ParseWithOptions(source string, opts Options) *Result {
 	diags := lexerDiagnostics(p.LexerIncludeErrors(), true)
 	diags = append(diags, lexerDiagnostics(reachedLexerDiagnostics(p.LexerDirectiveDiagnostics(), p.Errors()), false)...)
 	diags = append(diags, parserDiagnostics(p.Errors())...)
+	setDiagnosticSource(diags, opts.Filename)
 	deferredLexer := lexerDiagnostics(deferredIndexLexerDiagnostics(p.LexerDirectiveDiagnostics(), p.Errors()), false)
 
 	return &Result{

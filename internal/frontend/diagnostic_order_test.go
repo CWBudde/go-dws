@@ -2,10 +2,21 @@ package frontend
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/cwbudde/go-dws/internal/semantic"
 )
+
+func diagnosticFixture(t *testing.T, suite, name string) string {
+	t.Helper()
+	source, err := os.ReadFile(filepath.Join("..", "..", "testdata", "fixtures", suite, name+".pas"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(source)
+}
 
 // expectedMessage checks both the public tuple and the DWScript wire format.
 // An ordinary error may be followed by other diagnostics. A stop may not.

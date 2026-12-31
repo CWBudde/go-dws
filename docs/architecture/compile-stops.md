@@ -104,9 +104,13 @@ Every call form keeps its node when a stop cuts its argument list short: `CallEx
 truncated call. A record-literal-or-call list becomes a truncated `CallExpression`
 (`buildTruncatedCallFromFields`, `expressions_calls.go`).
 
-The analyzer's `analyzeTruncatedCall` (`analyze_function_calls.go:130`) analyzes the
-completed arguments only and never resolves the call: no arity, overload or argument-type
-checks, and no end-of-program checks. `containsParserRecovery`
+For a unit-qualified callee, [`bindTruncatedUnitCall`](../../internal/semantic/unit_receiver.go)
+looks up the member before any arguments. An implicit unit uses its own exports.
+A source unit uses its public declarations, including class names used for casts.
+An unknown member stops there and suppresses later arguments and directives.
+The analyzer's `analyzeTruncatedCall` then visits only the completed arguments of
+calls that reached the list. It skips arity, overload, argument-type and
+end-of-program checks. `containsParserRecovery`
 (`recovery_diagnostics.go:10`) treats a truncated call like an `InvalidExpression`.
 `DebugBreakExpression.Incomplete` and `RecordTypeNode.Incomplete` are separate
 retain-for-diagnostics flags.

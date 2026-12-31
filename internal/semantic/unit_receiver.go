@@ -65,6 +65,24 @@ func (a *Analyzer) resolveUnitMember(name string, unit *SymbolTable, member *ast
 	return sym
 }
 
+// ReadName precedes ReadArguments even when the latter never completes.
+// Retain the lookup and any qualifier hint without selecting an overload.
+func (a *Analyzer) bindTruncatedUnitCall(object ast.Expression, member *ast.Identifier) bool {
+	if name, unit := a.unitReceiver(object); unit != nil {
+		// A type cast also starts with a unit-local name. Its declaration
+		// need not have an entry in the unit's table of callable values.
+		if _, found := unit.findLocalIdentity(member.Value); !found {
+			a.addCompilerStop(NewUnknownNameError(member.Pos(), name+"."+member.Value))
+		}
+		return true
+	}
+	if unit := a.builtinNamespace(object); unit != "" {
+		a.bindUnitBuiltin(unit, object, member)
+		return true
+	}
+	return false
+}
+
 // unitMember returns the export named by a unit-qualified expression, or nil
 // when the receiver is not a unit or has no such public declaration.
 func (a *Analyzer) unitMember(expr *ast.MemberAccessExpression) *Symbol {

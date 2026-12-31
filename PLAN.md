@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **17.2**. Resolve the callee before diagnosing a truncated call.
+Start with **17.3**. Retain the hints reached inside a truncated argument.
 Work down one checklist at a time. The dependencies below allow independent
 work on the JavaScript backend, parser tools and embedding API.
 
@@ -61,13 +61,13 @@ Use [compiler stops](docs/architecture/compile-stops.md) and
 ordered message lists, including severity, file, line, column and the
 absence of messages beyond a stop.
 
-- [x] 17.1 **Measure qualified builtin lookup.** `Internal.Abs(-3)` and
+- [x] [17.1](https://github.com/CWBudde/go-dws/commit/3d2667cee11ba269d52362f66b789b7ab523499e) **Measure qualified builtin lookup.** `Internal.Abs(-3)` and
   `System.Abs(-3)` currently produce a dot diagnostic. Identify the owning
   unit for each tested builtin and bind only its exported names. Compare
   call, reference and method syntax, mixed case, missing members and a
   shadowing parameter or imported unit. Keep [qualified specials](internal/frontend/unit_qualified_special_test.go)
   invalid and `Default.PrintLn` callable.
-- [ ] 17.2 **Retain the callee on a truncated call.** `Default.Low(;` should
+- [x] 17.2 **Retain the callee on a truncated call.** `Default.Low(;` should
   stop with `Unknown name "Default.Low"` at 1:9. The parser currently reports
   `Expression expected` at 1:13. Pair it with `Default.Low(Integer)`,
   `FailureScripts/enums8` and [completed arguments](internal/frontend/truncated_call_test.go).

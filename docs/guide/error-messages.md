@@ -319,12 +319,15 @@ and special functions do not become its members: `Default.Low(Integer)` and
 `Default.Length('abc')` stop with `Unknown name "Default.Low"` or
 `Unknown name "Default.Length"`, anchored at the member token. Later argument
 and statement diagnostics are suppressed. A pedantic casing hint checks the
-qualifier (`default` versus `Default`); qualified member spelling has no separate
-casing hint. Truncated calls now keep their callee (see
-[compile stops](../architecture/compile-stops.md)). `Default.Low(;` still reports
-`Expression expected` at the `;`. Upstream stops at the member with `Unknown name`.
-[Task 17.2](../../PLAN.md#phase-17-name-lookup-and-diagnostic-recovery)
-tracks this difference.
+qualifier (`default` versus `Default`). Qualified member spelling has no separate
+casing hint.
+
+The compiler [looks up the member](../architecture/compile-stops.md) before
+reading the arguments. Even `Default.Low(;` stops at `Low` (1:9) with
+`Unknown name "Default.Low"`. Parsing alone reports `Expression expected` at
+the semicolon (1:13). When the member exists, as in `Default.PrintLn(;`,
+the compiler reaches the missing expression (1:17). Diagnostics from
+completed arguments survive, but the incomplete list has no arity check.
 
 On an enumeration type name, `TElement.Name(…)` stops with
 `There is no accessible method with name "Name" for type TElement` at the member token, before

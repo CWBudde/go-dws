@@ -30,14 +30,14 @@ func (a *Analyzer) analyzeStopDeferredCall(expr *ast.MethodCallExpression) types
 func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) types.Type {
 	a.stopEnumerationTypeCall(expr)
 	if expr.Truncated {
+		if a.bindTruncatedUnitCall(expr.Object, expr.Method) {
+			return a.analyzeTruncatedCall(expr.Arguments)
+		}
 		if name, ok := expr.Object.(*ast.Identifier); ok && !a.specialFunctionHasShadow(name.Value) {
 			return a.analyzeTruncatedCall(expr.Arguments)
 		}
 	}
 	if _, unit := a.unitReceiver(expr.Object); unit != nil {
-		if expr.Truncated {
-			return a.analyzeTruncatedCall(expr.Arguments)
-		}
 		return a.analyzeCallExpression(&ast.CallExpression{
 			BaseNode:  expr.BaseNode,
 			Function:  &ast.MemberAccessExpression{BaseNode: expr.BaseNode, Object: expr.Object, Member: expr.Method},
@@ -53,9 +53,6 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 		return a.analyzeJSONNamespaceResult(expr.Object, expr.Method.Value, expr.Arguments)
 	}
 	if unit := a.builtinNamespace(expr.Object); unit != "" {
-		if expr.Truncated {
-			return a.analyzeTruncatedCall(expr.Arguments)
-		}
 		return a.analyzeUnitBuiltinCall(unit, expr.Object, expr.Method, &ast.CallExpression{
 			BaseNode: expr.BaseNode, ParenPos: expr.ParenPos, ArgumentCommas: expr.ArgumentCommas, Arguments: expr.Arguments,
 		})

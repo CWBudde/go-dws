@@ -5933,3 +5933,23 @@ Of 1,821 inputs, 1,793 passed, 26 were skipped and the same two
 [`for_in_str` and `for_in_str2` fixtures](../decisions/known-divergences.md#fixtures-that-cannot-pass-as-written)
 failed. All eight execution cases passed on the evaluator, VM, reloaded
 bytecode, both JavaScript profiles, Wasm and native LLVM.
+
+### 17.2 Interrupted unit calls
+
+[ReadName](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L4926-L4962)
+checks the qualifier and looks up the member before the argument reader
+runs. With pedantic hints in either mode, `Default.Low(;` used to report
+`Expression expected` at 1:13. `Default.Low(Unknown, ;` instead stopped at
+`Unknown`. Both now give only `Syntax Error: Unknown name "Default.Low"
+[line: 1, column: 9]`, just like `Default.Low(Integer);`. Parsing alone
+keeps the first syntax error at 1:13 and now carries the main filename.
+
+The [ordered cases](../../internal/frontend/truncated_call_test.go) cover
+qualified calls inside discarded outer calls, grouped callees, source-unit
+routines and casts, directives, prior errors and pending forward declarations.
+`Default.PrintLn(12+'x' 1);` reaches `Invalid Operands` at 1:19 before
+`")" expected` at 1:24. [enums8](../../testdata/fixtures/FailureScripts/enums8.txt)
+still stops at 3:19. The CLI reproduced the member stop even with a later
+fatal directive inside the argument list.
+Both fixture runs matched 17.1 by name and category, and the qualified
+lookup and interrupted call tests passed ten shuffled repetitions.
