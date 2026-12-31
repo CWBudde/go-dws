@@ -57,6 +57,25 @@ A standalone routine marked `helper` needs a first parameter for the receiver.
 
 ## Features
 
+### Overloaded implementations
+
+Each overload needs its own body. You can write the bodies in either order.
+The compiler reports each missing implementation at its original method name.
+An `empty` method has an empty body, and `abstract` and `external` declarations
+do not require a script implementation.
+
+```pascal
+type H = helper for Integer
+  procedure Pick(x: Integer); overload;
+  procedure Pick(x: String); overload;
+end;
+procedure H.Pick(x: String); begin Print(x); end;
+procedure H.Pick(x: Integer); begin Print(Self + x); end;
+var n := 4;
+n.Pick('answer=');
+n.Pick(3); // answer=7
+```
+
 ### Built-in string replacement
 
 `String.Replace(sub: String; newSub: String): String` returns a string with all

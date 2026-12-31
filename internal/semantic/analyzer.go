@@ -87,43 +87,41 @@ type Analyzer struct {
 	currentStatement    ast.Statement
 	caseHintIdentifiers map[*ast.Identifier]bool
 	currentSelfType     types.Type
-	forwardMethodNames  map[string]string
 	// operatorDeclarations retains source-local signatures even when a binding
 	// fails validation. Only valid bindings enter the local registry.
-	operatorDeclarations  map[*SymbolTable][]*types.OperatorSignature
-	operatorBindings      map[*types.OperatorSignature]ast.OverloadBinding
-	subranges             map[string]*types.SubrangeType
-	functionPointers      map[string]*types.FunctionPointerType
-	currentFunction       *ast.FunctionDecl
-	currentClassMethod    *types.MethodInfo
-	currentRecord         *types.RecordType
-	helpers               map[string][]*types.HelperType
-	helperOrder           []*types.HelperType
-	helperImports         map[*types.HelperType]string
-	currentHelperType     *types.HelperType
-	symbols               *SymbolTable
-	forwardMethodReported map[string]bool
-	forwardMethodOrder    []forwardMethod
-	forwardTypes          []types.Type
-	conversionRegistry    *types.ConversionRegistry
-	builtinRegistry       *builtins.Registry
-	semanticInfo          *ast.SemanticInfo
-	unitMethodScopes      map[*ast.BlockStatement]unitMethodScope
-	unitDeclScopes        map[ast.Statement]unitMethodScope
-	unitConstraints       map[string]map[ast.GenericConstraint]types.Type
-	unitSymbols           map[string]*SymbolTable
-	availableUnitSymbols  map[string]*SymbolTable
-	interfaceUses         map[string]bool
-	currentNestedTypes    map[string]string
-	nestedTypeAliases     map[string]map[string]string
-	forwardMethodPos      map[string]token.Position
-	currentClass          *types.ClassType
-	memberTypeWarnings    []memberTypeWarning
-	typeRegistry          *TypeRegistry
-	currentProperty       string
-	sourceCode            string
-	sourceFile            string
-	pendingClassWarnings  []*types.ClassType
+	operatorDeclarations map[*SymbolTable][]*types.OperatorSignature
+	operatorBindings     map[*types.OperatorSignature]ast.OverloadBinding
+	subranges            map[string]*types.SubrangeType
+	functionPointers     map[string]*types.FunctionPointerType
+	currentFunction      *ast.FunctionDecl
+	currentClassMethod   *types.MethodInfo
+	currentRecord        *types.RecordType
+	helpers              map[string][]*types.HelperType
+	helperOrder          []*types.HelperType
+	helperImports        map[*types.HelperType]string
+	currentHelperType    *types.HelperType
+	symbols              *SymbolTable
+	forwardMethodOrder   []forwardMethod
+	helperForwards       map[*types.FunctionType]*types.MethodInfo
+	forwardTypes         []types.Type
+	conversionRegistry   *types.ConversionRegistry
+	builtinRegistry      *builtins.Registry
+	semanticInfo         *ast.SemanticInfo
+	unitMethodScopes     map[*ast.BlockStatement]unitMethodScope
+	unitDeclScopes       map[ast.Statement]unitMethodScope
+	unitConstraints      map[string]map[ast.GenericConstraint]types.Type
+	unitSymbols          map[string]*SymbolTable
+	availableUnitSymbols map[string]*SymbolTable
+	interfaceUses        map[string]bool
+	currentNestedTypes   map[string]string
+	nestedTypeAliases    map[string]map[string]string
+	currentClass         *types.ClassType
+	memberTypeWarnings   []memberTypeWarning
+	typeRegistry         *TypeRegistry
+	currentProperty      string
+	sourceCode           string
+	sourceFile           string
+	pendingClassWarnings []*types.ClassType
 
 	// Overloads have independent declaration positions and usage, unlike name-keyed members.
 	unusedPrivateOverloads map[*types.MethodInfo]*ast.Identifier
@@ -235,9 +233,6 @@ func NewAnalyzer() *Analyzer {
 		builtinRegistry:         builtins.DefaultRegistry,
 		semanticInfo:            ast.NewSemanticInfo(),
 		nestedTypeAliases:       make(map[string]map[string]string),
-		forwardMethodPos:        make(map[string]token.Position),
-		forwardMethodNames:      make(map[string]string),
-		forwardMethodReported:   make(map[string]bool),
 		predeclaredClassTypes:   make(map[string]bool),
 		pendingClassMemberDecls: make(map[string]int),
 		hintsLevel:              HintsLevelNormal,
@@ -581,9 +576,6 @@ func (a *Analyzer) Analyze(program *ast.Program) (err error) {
 	hasActualErrors := a.hasActualErrors()
 	if !hasActualErrors || a.canCheckMethodForwards() {
 		a.validateForwardMethods()
-	}
-	if !hasActualErrors {
-		a.validateForwardHelperMethods()
 		hasActualErrors = a.hasActualErrors()
 	}
 
@@ -736,7 +728,7 @@ func (a *Analyzer) canCheckMethodForwards() bool {
 	return count == 0
 }
 
-// Each declaration keeps the exact class or record overload awaiting a body.
+// Each declaration keeps the exact class, record or helper overload awaiting a body.
 // A name or position alone cannot distinguish multiple pending overloads.
 type forwardMethod struct {
 	prototype *ast.FunctionDecl

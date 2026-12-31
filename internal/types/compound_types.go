@@ -740,10 +740,6 @@ type HelperType struct {
 	ClassConsts          map[string]any
 	ClassConstTypes      map[string]Type
 	BuiltinMethods       map[string]string
-	// ForwardedMethods holds the normalized names of methods declared in the
-	// helper body without a body of their own; an out-of-line implementation
-	// clears the entry.
-	ForwardedMethods map[string]bool
 	// ClassMethods marks, by normalized name, the methods declared with the
 	// `class` prefix. Only those are reachable through a type name or a class
 	// reference.
@@ -879,7 +875,6 @@ func NewHelperType(name string, targetType Type, isRecordHelper bool) *HelperTyp
 		ClassConsts:          make(map[string]interface{}),
 		ClassConstTypes:      make(map[string]Type),
 		BuiltinMethods:       make(map[string]string),
-		ForwardedMethods:     make(map[string]bool),
 		ClassMethods:         make(map[string]bool),
 		IsRecordHelper:       isRecordHelper,
 	}

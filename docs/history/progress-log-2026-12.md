@@ -4850,3 +4850,27 @@ The IR sample covers Algorithms, BuildScripts, FunctionsMath, FunctionsString,
 OverloadsPass and SimpleScripts with `--category` and `--check`. The other
 targets used `--corpus --check --list-fails`. The final review fixes left
 these counts and the reported failing filenames unchanged.
+
+## Phase 15. Callable signatures and overloads
+
+These checks use the public compiler and engine in default and DWScript
+compatibility modes. The reference is the [pinned DWScript source](https://github.com/EricGrange/DWScript/tree/1dbf8a90329cc3f2638516e89c0668f916c1ddb9)
+and upstream fixtures. No Delphi compiler was available.
+
+### 15.1 Helper implementations
+
+With only `H.Pick(Integer)` implemented, compilation previously succeeded.
+[HelperImplementationBySignature](../../internal/frontend/helper_implementation_test.go)
+now gets `Method "Pick" of class "H" not implemented` at 3:12. Implementing
+only the String overload moves the error to 2:12. Omitting both gives
+both errors in that order. A duplicate Integer body reports
+`There is already a method with name "Pick"` at 6:29 and leaves the String
+declaration pending. Mixed case, reversed bodies and the
+[guide example](../guide/helpers.md#overloaded-implementations) work
+(`answer=7`). Inline, empty, abstract and external declarations need no
+additional body. A compiler stop skips the final check.
+
+The analyzer now uses the same ordered list as classes and records, with an
+entry for each pending signature. This follows [CheckMethodsImplemented](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L3113-L3144)
+and [ReadProcBody](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L4043-L4052).
+Twenty shuffled runs gave the same complete diagnostics with pedantic hints.

@@ -252,9 +252,6 @@ func (a *Analyzer) analyzeHelperMethodImplementation(decl *ast.FunctionDecl, hel
 	if !a.helperMethodImplementationMatchesDeclaration(decl, helperType) {
 		a.analyzeHelperMethod(decl, helperType, helperType.Name)
 	}
-	if decl != nil && decl.Name != nil {
-		a.clearHelperForwardMethod(helperType, decl.Name.Value)
-	}
 	a.analyzeHelperMethodBody(decl, helperType)
 }
 
@@ -297,6 +294,12 @@ func (a *Analyzer) helperMethodImplementationMatchesDeclaration(decl *ast.Functi
 			}
 		}
 		if matches && types.IsIdentical(overload.ReturnType, returnType) {
+			pending := a.helperForwards[overload]
+			if pending == nil || !pending.IsForwarded {
+				a.addOverloadDeclarationError(decl.HeaderEndPos, errMethodAlreadyExists(overload.Name).Error())
+				return true
+			}
+			pending.IsForwarded = false
 			a.semanticInfo.SetOverloadDeclaration(overload, helperType, decl)
 			return true
 		}
@@ -695,62 +698,18 @@ func (a *Analyzer) analyzeHelperMethod(method *ast.FunctionDecl, helperType *typ
 	helperType.Methods[methodNameLower] = funcType
 	helperType.MethodOverloads[methodNameLower] = append(helperType.MethodOverloads[methodNameLower], funcType)
 
-	// A body-less helper method awaits an out-of-line implementation, exactly
-	// like a body-less class method (see analyzeClassMethodDecl).
+	// The signature pointer identifies the original declaration, even for
+	// same-named helpers in different scopes. Report in declaration order
+	// alongside the class and record forwards, never by iterating the map.
 	if method.Body == nil && !method.IsEmpty && !method.IsExternal && !method.IsAbstract {
-		if helperType.ForwardedMethods == nil {
-			helperType.ForwardedMethods = make(map[string]bool)
+		if a.helperForwards == nil {
+			a.helperForwards = make(map[*types.FunctionType]*types.MethodInfo)
 		}
-		helperType.ForwardedMethods[methodNameLower] = true
-		key := helperForwardMethodKey(helperType, methodNameLower)
-		a.forwardMethodPos[key] = method.Name.Token.Pos
-		a.forwardMethodNames[key] = methodName
-	}
-}
-
-// helperForwardMethodKey builds the a.forwardMethodPos/forwardMethodNames key for
-// a helper method. The "helper " prefix keeps helpers from colliding with a class
-// of the same name.
-func helperForwardMethodKey(helperType *types.HelperType, normalizedMethodName string) string {
-	return "helper " + ident.Normalize(helperType.Name) + "." + normalizedMethodName
-}
-
-// clearHelperForwardMethod marks a forward-declared helper method as implemented.
-func (a *Analyzer) clearHelperForwardMethod(helperType *types.HelperType, methodName string) {
-	if helperType == nil || methodName == "" {
-		return
-	}
-	normalized := ident.Normalize(methodName)
-	delete(helperType.ForwardedMethods, normalized)
-	key := helperForwardMethodKey(helperType, normalized)
-	delete(a.forwardMethodPos, key)
-	delete(a.forwardMethodNames, key)
-}
-
-// validateForwardHelperMethods reports every helper method that was declared in a
-// helper body but never given an implementation. Mirrors validateForwardMethods
-// for classes.
-func (a *Analyzer) validateForwardHelperMethods() {
-	seen := make(map[*types.HelperType]bool)
-	for _, helpers := range a.helpers {
-		for _, helperType := range helpers {
-			if helperType == nil || seen[helperType] {
-				continue
-			}
-			seen[helperType] = true
-			for methodName := range helperType.ForwardedMethods {
-				key := helperForwardMethodKey(helperType, methodName)
-				if a.forwardMethodReported[key] {
-					continue
-				}
-				displayName := a.forwardMethodNames[key]
-				if displayName == "" {
-					displayName = methodName
-				}
-				a.addStructuredError(NewMethodNotImplementedError(a.forwardMethodPos[key], displayName, helperType.Name))
-				a.forwardMethodReported[key] = true
-			}
-		}
+		info := &types.MethodInfo{Signature: funcType, IsForwarded: true}
+		a.helperForwards[funcType] = info
+		a.forwardMethodOrder = append(a.forwardMethodOrder, forwardMethod{
+			prototype: method, ownerName: helperName, info: info, name: methodName, pos: method.Name.Pos(),
+		})
 	}
 }
 
