@@ -107,7 +107,7 @@ Keep accessor identity and argument modes in the checked binding used by
   cases with the [existing indexed tests](internal/frontend/property_implicit_indexed_test.go).
   Pin the order of casing, deprecation, bracket hints, child errors and access
   checks. A rejected receiver must not trigger a getter.
-- [x] 16.9 **Check unchecked execution and printing.** Run each accepted form
+- [x] [16.9](https://github.com/CWBudde/go-dws/commit/ed82b9ff73470e4e5cacd15599d8932b49104499) **Check unchecked execution and printing.** Run each accepted form
   through `WithTypeCheck(false)` as well as a checked program. Test missing
   metadata and unsupported forms for script errors, never a panic or duplicate
   call. Round-trip grouped indices, `reintroduce` and compatibility brackets

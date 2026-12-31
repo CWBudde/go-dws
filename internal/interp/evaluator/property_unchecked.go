@@ -25,50 +25,94 @@ func (e *Evaluator) uncheckedReceiverType(expr ast.Expression, ctx *ExecutionCon
 			return e.uncheckedNamedType(id.Value, ctx)
 		}
 	case *ast.IndexExpression:
-		switch typ := e.uncheckedReceiverType(node.Left, ctx).(type) {
-		case *types.ArrayType:
-			return types.GetUnderlyingType(typ.ElementType)
-		case *types.AssociativeArrayType:
-			return types.GetUnderlyingType(typ.ElementType)
-		}
+		return e.uncheckedIndexResult(node, ctx)
 	case *ast.MemberAccessExpression:
-		return e.uncheckedMemberType(node.Object, node.Member, ctx)
+		typ, _ := e.uncheckedMemberType(node.Object, node.Member, ctx)
+		return typ
 	case *ast.MethodCallExpression:
-		return e.uncheckedMemberType(node.Object, node.Method, ctx)
+		typ, _ := e.uncheckedMemberType(node.Object, node.Method, ctx)
+		return typ
 	}
 	return nil
+}
+
+// One group can belong to a named indexer or to the value on its left.
+// Keep the result's declared type, including for a default property, so
+// looking up the next member does not require executing the first getter.
+func (e *Evaluator) uncheckedIndexResult(index *ast.IndexExpression, ctx *ExecutionContext) types.Type {
+	root, indices := propertyIndexGroup(index)
+	var typ types.Type
+	var named bool
+	switch v := root.(type) {
+	case *ast.MemberAccessExpression:
+		typ, named = e.uncheckedMemberType(v.Object, v.Member, ctx)
+	case *ast.MethodCallExpression:
+		typ, named = e.uncheckedMemberType(v.Object, v.Method, ctx)
+	default:
+		typ = e.uncheckedReceiverType(root, ctx)
+	}
+	if named {
+		return typ
+	}
+	switch owner := typ.(type) {
+	case *types.RecordType:
+		if p := property.RecordMember(owner, ""); p != nil {
+			return types.GetUnderlyingType(p.Type)
+		}
+	case *types.ClassType:
+		if p := defaultClassProperty(owner); p != nil {
+			return types.GetUnderlyingType(p.Type)
+		}
+	default:
+		return arrayElementAfter(typ, len(indices))
+	}
+	return nil
+}
+
+func arrayElementAfter(typ types.Type, count int) types.Type {
+	for range count {
+		switch array := typ.(type) {
+		case *types.ArrayType:
+			typ = types.GetUnderlyingType(array.ElementType)
+		case *types.AssociativeArrayType:
+			typ = types.GetUnderlyingType(array.ElementType)
+		default:
+			return nil
+		}
+	}
+	return typ
 }
 
 // An explicit call and a parameterless member read can both supply the
 // result used as the next receiver. Inspect the declared return type so
 // the call runs only when the ordinary evaluation reaches it.
-func (e *Evaluator) uncheckedMemberType(object ast.Expression, member *ast.Identifier, ctx *ExecutionContext) types.Type {
+func (e *Evaluator) uncheckedMemberType(object ast.Expression, member *ast.Identifier, ctx *ExecutionContext) (types.Type, bool) {
 	if member == nil {
-		return nil
+		return nil, false
 	}
 	name := member.Value
 	switch owner := e.uncheckedReceiverType(object, ctx).(type) {
 	case *types.RecordType:
 		if prop := owner.GetProperty(name); prop != nil {
-			return types.GetUnderlyingType(prop.Type)
+			return types.GetUnderlyingType(prop.Type), prop.IsIndexed
 		}
 		if method := owner.GetMethod(name); method != nil {
-			return types.GetUnderlyingType(method.ReturnType)
+			return types.GetUnderlyingType(method.ReturnType), false
 		}
-		return types.GetUnderlyingType(owner.GetFieldType(name))
+		return types.GetUnderlyingType(owner.GetFieldType(name)), false
 	case *types.ClassType:
 		if prop, ok := owner.GetProperty(name); ok && prop != nil {
-			return types.GetUnderlyingType(prop.Type)
+			return types.GetUnderlyingType(prop.Type), prop.IsIndexed
 		}
 		if field, ok := owner.GetField(name); ok {
-			return types.GetUnderlyingType(field)
+			return types.GetUnderlyingType(field), false
 		}
 		if e.typeSystem == nil {
-			return nil
+			return nil, false
 		}
 		class := e.lookupVisibleClass(owner.Name, ctx)
 		if class == nil {
-			return nil
+			return nil, false
 		}
 		method := class.LookupMethod(name)
 		if method == nil {
@@ -76,12 +120,12 @@ func (e *Evaluator) uncheckedMemberType(object ast.Expression, member *ast.Ident
 		}
 		if method != nil {
 			if method.ReturnType != nil {
-				return types.GetUnderlyingType(method.ReturnType)
+				return types.GetUnderlyingType(method.ReturnType), false
 			}
-			return e.uncheckedRoutineResult(runtime.MethodDeclaration(method), ctx)
+			return e.uncheckedRoutineResult(runtime.MethodDeclaration(method), ctx), false
 		}
 	}
-	return nil
+	return nil, false
 }
 
 // Preserve the declared aggregate type of a var parameter. Discovering it
@@ -111,6 +155,9 @@ func (e *Evaluator) uncheckedReferenceType(param *ast.Parameter, arg Value, ctx 
 }
 
 func (e *Evaluator) uncheckedNamedType(name string, ctx *ExecutionContext) types.Type {
+	if class := ctx.Env().DeclaredClass(name); class != nil {
+		return class.GetClassType()
+	}
 	if value, found := ctx.Env().Get(name); found {
 		if ref, ok := value.(*methodArgumentReference); ok {
 			return types.GetUnderlyingType(ref.argumentType)

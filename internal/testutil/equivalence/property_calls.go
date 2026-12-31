@@ -398,6 +398,26 @@ end;
 end;
 `
 	return []Case{
+		{Name: "property-call/hidden-field-result", Source: `type TB=class property P[i:Integer]:Integer read (1) reintroduce; end;
+type TC=class(TB) private property P[i:Integer]:Integer read (2) reintroduce; end;
+type X=class F:TB; end;
+var x1:=new X; x1.F:=new TC;
+Print(x1.F.P[0]); Print(x1.F.P()[0]);`, Output: "11"},
+		{Name: "property-call/hidden-index-result", Source: `type TB=class
+ function Get(i:Integer):Integer; begin Result:=1; end;
+ property P[i:Integer]:Integer read Get reintroduce;
+end;
+type TC=class(TB)
+ function Get(i:Integer):Integer; begin Result:=2; end;
+ property P[i:Integer]:Integer read Get reintroduce;
+end;
+var b:TB:=new TC;
+type Box=class
+ function Give(i:Integer):TB; begin Print('B'); Result:=b; end;
+ property Items[i:Integer]:TB read Give; default;
+end;
+var x:=new Box;
+Print(x[0].P[0]); Print(x.Items[0].P()[0]);`, Output: "B1B1"},
 		{Name: "property-call/hiding", Source: withScalar + `type TChild = class(TBase)
  function Get(i: Integer): Integer; begin Print('D'); Result := 20+i; end;
  procedure Put(i,v: Integer); begin Print('T'); Print(i); Print(v); end;

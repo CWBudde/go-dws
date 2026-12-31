@@ -135,9 +135,12 @@ func (b *body) projection(expr ast.Expression) *ir.Value {
 	}
 	d := b.definition(t)
 	if d.Kind == ir.RecordType || (d.Kind == ir.ArrayType && d.Len >= 0) {
-		// A parameterless call produces a value, even when its spelling
-		// before the dot is just the name of the routine.
-		if b.info.IsImplicitCall(expr) {
+		// Getter and routine results are values. Treating a property as
+		// an address would lower its brackets as an array projection.
+		if b.info.IsImplicitCall(expr) || b.info.PropertyRead(expr) != nil {
+			return b.expr(expr)
+		}
+		if index, ok := expr.(*ast.IndexExpression); ok && b.info.RecordIndex(index) != nil {
 			return b.expr(expr)
 		}
 		if m, ok := expr.(*ast.MemberAccessExpression); ok {

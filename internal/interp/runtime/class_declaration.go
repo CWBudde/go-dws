@@ -153,6 +153,11 @@ func (c *ClassInfo) AddFieldDeclaration(fieldDecl *ast.FieldDecl, fieldType type
 	fieldMeta := FieldMetadataFromAST(fieldDecl)
 	fieldMeta.Type = fieldType
 	AddFieldToClass(c.Metadata, fieldMeta)
+	// Unchecked member chains need the declared field type even when the
+	// current object is nil or a descendant hides the selected property.
+	if !c.typeShared && c.Type != nil {
+		c.Type.Fields[ident.Normalize(fieldMeta.Name)] = fieldType
+	}
 }
 
 // AddClassVarValue stores a class variable value under its declared name.

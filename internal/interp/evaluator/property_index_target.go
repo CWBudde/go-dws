@@ -53,14 +53,18 @@ func classHasCapturableProperty(class *types.ClassType, name string) bool {
 		prop, ok := class.GetProperty(name)
 		return ok && capturableIndexedProperty(prop)
 	}
+	return capturableIndexedProperty(defaultClassProperty(class))
+}
+
+func defaultClassProperty(class *types.ClassType) *types.PropertyInfo {
 	for current := class; current != nil; current = current.Parent {
 		for _, prop := range current.Properties {
-			if prop.IsDefault {
-				return capturableIndexedProperty(prop)
+			if prop != nil && prop.IsDefault {
+				return prop
 			}
 		}
 	}
-	return false
+	return nil
 }
 
 func (e *Evaluator) uncheckedIndexedPropertyReceiverKnown(receiver ast.Expression, name string, ctx *ExecutionContext) bool {

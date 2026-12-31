@@ -12,7 +12,19 @@ end;
 PrintLn(r.P[i]); PrintLn(i);
 PrintLn(r[(i)]); PrintLn(i);`
 	const want = "4\n4\n5\n5\n"
+	const row = "type TR = record" + member + "var j := 3;\n"
+	const items = `
+ function Give(i: Integer): TR; begin Print('B'); Result := r; end;
+ property Items[i: Integer]: TR read Give; default;
+end;
+`
+	const chain = "Print(x[0].P[j]); Print(j); Print(x.Items[0][j]); Print(j);"
 	return []Case{
+		{Name: "record-index/field-result", Source: row + `type X = class F: TR; end;
+var x1 := new X;
+Print(x1.F.P[j]); Print(j); Print(x1.F[j]); Print(j);`, Output: "4455"},
+		{Name: "record-index/class-index-result", Source: row + "var r: TR; type Box = class" + items + "var x := new Box; " + chain, Output: "B44B55"},
+		{Name: "record-index/record-index-result", Source: row + "var r: TR; type Box = record" + items + "var x: Box; " + chain, Output: "B44B55"},
 		{Name: "record-index/named", Source: "type TR = record" + member + "var r: TR;\n" + read, Output: want},
 		{Name: "record-index/via-var", Source: "type TR = record" + member + `var i:=3;
 procedure Check(var r: TR); begin Print(r.P[i]); Print(i); Print(r[i]); Print(i); end;
