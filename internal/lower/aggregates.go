@@ -150,15 +150,10 @@ func (b *body) anonymousRecord(e *ast.AnonymousRecordExpression) *ir.Value {
 	if b.definition(t).Kind != ir.RecordType {
 		return b.unsupported(e, "anonymous record type")
 	}
-	if len(e.Methods) == 0 || b.routines[e.Methods[0]] == nil {
-		if b.browser != nil {
-			b.inlineKeys(t, e)
-		}
-		b.recordMembers(t, e.Methods, e.Properties)
-		for _, d := range e.Methods {
-			b.routine(d)
-		}
+	if b.browser != nil {
+		b.inlineKeys(t, e)
 	}
+	b.unnamedRecordMembers(t, e.Methods, e.Properties)
 	result := b.returned(b.zero(t))
 	for _, f := range e.Fields {
 		if f.Value == nil {
@@ -168,6 +163,18 @@ func (b *body) anonymousRecord(e *ast.AnonymousRecordExpression) *ir.Value {
 		b.write(ptr, b.assignedValue(f.Value, typ))
 	}
 	return result
+}
+
+// Inline declarations and record expressions have no separate type statement
+// at which to register their accessors. Compile members once per layout.
+func (b *body) unnamedRecordMembers(t ir.Type, methods []*ast.FunctionDecl, props []ast.RecordPropertyDecl) {
+	if len(methods) > 0 && b.routines[methods[0]] != nil {
+		return
+	}
+	b.recordMembers(t, methods, props)
+	for _, d := range methods {
+		b.routine(d)
+	}
 }
 
 func (b *body) bound(x *ir.Value, name string) *ir.Value {

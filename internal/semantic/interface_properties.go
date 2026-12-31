@@ -52,16 +52,16 @@ func (a *Analyzer) validateInterfacePropertyAccessors(decl *ast.PropertyDecl, pr
 // interfaceIndexedProperty resolves one bracket group without treating its
 // property name as a read. Assignments use this path for write-only properties.
 func (a *Analyzer) interfaceIndexedProperty(expr *ast.IndexExpression) (*types.PropertyInfo, *types.InterfaceType, []ast.Expression, bool) {
-	root, indices := interfacePropertyIndexChain(expr)
+	root, indices := propertyIndexGroup(expr)
 	if a.isNonInterfaceIndexVariable(root) {
 		return nil, nil, nil, false
 	}
 	var prop *types.PropertyInfo
 	var contract *types.InterfaceType
 	if member, ok := a.indexPropertyMember(root); ok {
-		var classProperty bool
-		prop, contract, classProperty = a.namedInterfaceIndexProperty(member)
-		if classProperty {
+		var concreteProperty bool
+		prop, contract, concreteProperty = a.namedInterfaceIndexProperty(member)
+		if concreteProperty {
 			return nil, nil, nil, false
 		}
 	}
@@ -96,10 +96,8 @@ func (a *Analyzer) interfaceIndexedProperty(expr *ast.IndexExpression) (*types.P
 
 func (a *Analyzer) namedInterfaceIndexProperty(member *ast.MemberAccessExpression) (*types.PropertyInfo, *types.InterfaceType, bool) {
 	inferred := a.inferMemberObjectType(member.Object)
-	if class, _ := propertyIndexClassReceiver(inferred); class != nil {
-		if property, found := class.GetProperty(member.Member.Value); found && property.IsIndexed {
-			return nil, nil, true
-		}
+	if hasConcreteIndexer(inferred, member.Member.Value) {
+		return nil, nil, true
 	}
 	if inferred != nil {
 		if _, iface := types.GetUnderlyingType(a.interfacePropertyReceiverType(member.Object, inferred)).(*types.InterfaceType); !iface {
@@ -112,21 +110,26 @@ func (a *Analyzer) namedInterfaceIndexProperty(member *ast.MemberAccessExpressio
 		if prop := iface.GetProperty(member.Member.Value); prop != nil && prop.IsIndexed {
 			return prop, iface, false
 		}
-	} else if class, _ := propertyIndexClassReceiver(receiver); class != nil {
-		// Dynamic receivers already read here are consumed by the named class path.
-		if property, found := class.GetProperty(member.Member.Value); found && property.IsIndexed {
-			if a.probedReceivers == nil {
-				a.probedReceivers = make(map[ast.Expression]types.Type)
-			}
-			a.probedReceivers[member.Object] = analyzed
-			return nil, nil, true
-		}
 	}
 	if a.probedReceivers == nil {
 		a.probedReceivers = make(map[ast.Expression]types.Type)
 	}
 	a.probedReceivers[member.Object] = analyzed
-	return nil, nil, false
+	return nil, nil, hasConcreteIndexer(receiver, member.Member.Value)
+}
+
+// A concrete named property must consume its own brackets before an interface
+// probe can mistake its result for a receiver with a default property.
+func hasConcreteIndexer(typ types.Type, name string) bool {
+	if class, _ := propertyIndexClassReceiver(typ); class != nil {
+		prop, _ := class.GetProperty(name)
+		return prop != nil && prop.IsIndexed
+	}
+	if record, _ := recordReceiverType(typ); record != nil {
+		prop := record.GetProperty(name)
+		return prop != nil && prop.IsIndexed
+	}
+	return false
 }
 
 func (a *Analyzer) analyzeInterfaceIndexedProperty(expr *ast.IndexExpression, write, compound bool, stmt *ast.AssignmentStatement) (types.Type, bool) {
@@ -136,7 +139,7 @@ func (a *Analyzer) analyzeInterfaceIndexedProperty(expr *ast.IndexExpression, wr
 		if a.propertyArgumentsStopped(mark) {
 			return nil, true
 		}
-		root, _ := interfacePropertyIndexChain(expr)
+		root, _ := propertyIndexGroup(expr)
 		if receiver, analyzed := a.probedReceivers[root]; analyzed && receiver == nil {
 			// A failed receiver read has no type for another index owner to
 			// probe. Keep its original diagnostics and leave operands unread.
@@ -163,7 +166,7 @@ func (a *Analyzer) analyzeInterfaceIndexedProperty(expr *ast.IndexExpression, wr
 }
 
 func (a *Analyzer) analyzeInterfacePropertyArguments(expr *ast.IndexExpression, prop *types.PropertyInfo, contract *types.InterfaceType, indices []ast.Expression, write, compound bool, stmt *ast.AssignmentStatement) types.Type {
-	root, _ := interfacePropertyIndexChain(expr)
+	root, _ := propertyIndexGroup(expr)
 	first := expr
 	for first.CommaPos.IsValid() {
 		inner, ok := first.Left.(*ast.IndexExpression)
@@ -246,7 +249,7 @@ func (a *Analyzer) validateInterfaceDefaultProperty(prop *ast.PropertyDecl, prop
 	}
 }
 
-func interfacePropertyIndexChain(expr *ast.IndexExpression) (ast.Expression, []ast.Expression) {
+func propertyIndexGroup(expr *ast.IndexExpression) (ast.Expression, []ast.Expression) {
 	nodes := []*ast.IndexExpression{expr}
 	root := expr.Left
 	for nodes[len(nodes)-1].CommaPos.IsValid() {

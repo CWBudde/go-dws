@@ -66,7 +66,7 @@ Keep accessor identity and argument modes in the checked binding used by
 
 ### Record accessors
 
-- [ ] 16.1 **Bind named and default record indices.** A declared `P[var a: Integer]`
+- [x] 16.1 **Bind named and default record indices.** A declared `P[var a: Integer]`
   with a getter that increments and returns `a` currently gives `Array expected`
   at `r.P[i]`. Start `i` at 3 and require 4 twice for the result and caller.
   Cover grouped value, `var` and `const` indices, aliases, named, inline and

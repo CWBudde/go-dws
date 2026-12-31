@@ -27,6 +27,13 @@ func (e *Evaluator) VisitIndexExpression(node *ast.IndexExpression, ctx *Executi
 	if value, bound := e.evalBoundPropertyRead(node, ctx); bound {
 		return value
 	}
+	if binding := e.recordIndexBinding(node); binding != nil {
+		target, failure := e.prepareRecordIndex(node, binding, ctx)
+		if failure != nil {
+			return failure
+		}
+		return e.readRecordIndex(target, node, ctx)
+	}
 
 	if record, prop, indices, handled, err := e.resolveRecordMetaIndexedProperty(node, ctx); handled {
 		if err != nil {

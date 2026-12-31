@@ -480,6 +480,9 @@ func (b *body) initial(t ast.TypeExpression, value ast.Expression) *ir.Value {
 		return b.expr(value)
 	}
 	typ := b.resolved(t)
+	if inline, ok := t.(*ast.RecordTypeNode); ok {
+		b.unnamedRecordMembers(typ, inline.Methods, inline.Properties)
+	}
 	if value == nil {
 		return b.zero(typ)
 	}

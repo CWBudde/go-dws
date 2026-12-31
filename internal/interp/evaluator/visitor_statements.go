@@ -1269,7 +1269,16 @@ func (e *Evaluator) createZeroValue(typeExpr ast.TypeExpression, node ast.Node, 
 		}
 		return &runtime.NilValue{}
 	}
-	return e.createZeroValueForResolvedType(resolved, ctx)
+	value := e.createZeroValueForResolvedType(resolved, ctx)
+	if record, ok := value.(*runtime.RecordValue); ok {
+		if annotation, ok := typeExpr.(*ast.TypeAnnotation); ok {
+			typeExpr = annotation.InlineType
+		}
+		if inline, ok := typeExpr.(*ast.RecordTypeNode); ok {
+			record.Metadata = e.unnamedRecordMetadata(record.RecordType, inline.Methods, ctx)
+		}
+	}
+	return value
 }
 
 // createZeroValueForResolvedType preserves declared type metadata when initializing

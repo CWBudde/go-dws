@@ -93,6 +93,7 @@ type SemanticInfo struct {
 	foldedPredicates          map[*Identifier]bool
 	foldedIntegers            map[*Identifier]int64
 	propertyReads             map[Expression]*PropertyReadBinding
+	recordIndices             map[*IndexExpression]*RecordIndexBinding
 	implicitRecordWriters     map[*Identifier]*types.RecordPropertyInfo
 	resolvedIndexedProperties map[*IndexExpression]bool
 	callableReads             map[Expression]callableRead
@@ -282,6 +283,7 @@ func (si *SemanticInfo) Clear() {
 	si.foldedPredicates = make(map[*Identifier]bool)
 	si.foldedIntegers = nil
 	si.propertyReads = make(map[Expression]*PropertyReadBinding)
+	si.recordIndices = nil
 	si.resolvedIndexedProperties = make(map[*IndexExpression]bool)
 	si.callableReads = make(map[Expression]callableRead)
 	si.parameterDefaults = nil
@@ -639,6 +641,32 @@ func (si *SemanticInfo) PropertyRead(expr Expression) *PropertyReadBinding {
 	si.mu.RLock()
 	defer si.mu.RUnlock()
 	return si.propertyReads[expr]
+}
+
+// RecordIndexBinding identifies a single property bracket group. Receiver
+// includes earlier groups, if any. Property owns the argument names and modes.
+type RecordIndexBinding struct {
+	Receiver Expression
+	Owner    *types.RecordType
+	Property *types.RecordPropertyInfo
+	Indices  []Expression
+}
+
+// SetRecordIndex binds a named or default property to its complete index list.
+func (si *SemanticInfo) SetRecordIndex(expr *IndexExpression, binding *RecordIndexBinding) {
+	si.mu.Lock()
+	defer si.mu.Unlock()
+	if si.recordIndices == nil {
+		si.recordIndices = make(map[*IndexExpression]*RecordIndexBinding)
+	}
+	si.recordIndices[expr] = binding
+}
+
+// RecordIndex returns the immutable record binding, or nil for another index.
+func (si *SemanticInfo) RecordIndex(expr *IndexExpression) *RecordIndexBinding {
+	si.mu.RLock()
+	defer si.mu.RUnlock()
+	return si.recordIndices[expr]
 }
 
 // SetImplicitRecordWriter binds a bare assignment target to its record property.

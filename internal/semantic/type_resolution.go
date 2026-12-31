@@ -192,9 +192,7 @@ func (a *Analyzer) resolveRecordTypeNode(recordNode *ast.RecordTypeNode) (types.
 		recordType.Properties[propKey] = propInfo
 	}
 
-	if recordNode.Incomplete {
-		a.analyzeIncompleteInlineRecordMethods(recordNode, recordType)
-	}
+	a.analyzeInlineRecordMethods(recordNode, recordType)
 	a.validateRecordPropertyDeclarations(recordType, recordNode.Properties, recordNode.Methods)
 	if recordNode.Incomplete {
 		return nil, nil
@@ -1336,11 +1334,11 @@ func (a *Analyzer) resolveClassOfTypeNode(classOfNode *ast.ClassOfTypeNode) (typ
 	}, nil
 }
 
-// analyzeIncompleteInlineRecordMethods preserves reached body diagnostics using
-// local declaration metadata. The incomplete type is never returned or registered.
-func (a *Analyzer) analyzeIncompleteInlineRecordMethods(node *ast.RecordTypeNode, record *types.RecordType) {
+// analyzeInlineRecordMethods binds all signatures before analyzing bodies.
+// An incomplete type retains reached diagnostics but is never registered.
+func (a *Analyzer) analyzeInlineRecordMethods(node *ast.RecordTypeNode, record *types.RecordType) {
 	for _, method := range node.Methods {
-		signature := a.incompleteInlineRecordMethodSignature(method)
+		signature := a.inlineRecordMethodSignature(method)
 		if signature == nil {
 			continue
 		}
@@ -1367,7 +1365,7 @@ func (a *Analyzer) analyzeIncompleteInlineRecordMethods(node *ast.RecordTypeNode
 	}
 }
 
-func (a *Analyzer) incompleteInlineRecordMethodSignature(method *ast.FunctionDecl) *types.FunctionType {
+func (a *Analyzer) inlineRecordMethodSignature(method *ast.FunctionDecl) *types.FunctionType {
 	params := make([]types.Type, len(method.Parameters))
 	for i, param := range method.Parameters {
 		var err error
@@ -1385,6 +1383,7 @@ func (a *Analyzer) incompleteInlineRecordMethodSignature(method *ast.FunctionDec
 		}
 	}
 	signature := types.NewFunctionType(params, result)
+	signature.Name, signature.IsClassMethod = method.Name.Value, method.IsClassMethod
 	a.setMemberParameterMetadata(signature, method.Parameters, nil)
 	return signature
 }

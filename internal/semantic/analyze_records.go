@@ -558,6 +558,9 @@ func (a *Analyzer) analyzeRecordFieldAccessWithExpectedType(obj ast.Expression, 
 			if propInfo.Name != "" && propInfo.Name != fieldName && ident.Equal(propInfo.Name, fieldName) {
 				a.addIdentifierCaseHint(field, propInfo.Name)
 			}
+			if propInfo.IsIndexed {
+				a.addMoreArgumentsExpected(field.Pos())
+			}
 			return propInfo.Type
 		}
 	}

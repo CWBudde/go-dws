@@ -27,3 +27,14 @@ func (p *RecordPropertyInfo) IndexMode(index int) PropertyIndexMode {
 	}
 	return PropertyIndexValue
 }
+
+// IndexSignature presents a record's declared indices to the same argument
+// checker and storage preparation used by class and interface accessors.
+// The slices are immutable. The record still owns accessor lookup.
+func (p *RecordPropertyInfo) IndexSignature() *PropertyInfo {
+	return &PropertyInfo{
+		Name: p.Name, Type: p.Type, IsIndexed: p.IsIndexed,
+		IndexParamNames: p.IndexParamNames, IndexParamTypes: p.IndexParamTypes,
+		IndexParamModes: p.IndexParamModes,
+	}
+}

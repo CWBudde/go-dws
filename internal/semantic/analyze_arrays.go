@@ -76,10 +76,8 @@ func (a *Analyzer) analyzeIndexExpression(expr *ast.IndexExpression) types.Type 
 		return typ
 	}
 
-	recordPropertyType, recordProperty, leftType, baseAnalyzed := a.analyzeRecordMetaIndex(expr)
-	if recordProperty {
-		a.markIndexedAssignmentProperty(expr)
-		return recordPropertyType
+	if binding := a.recordIndexBinding(expr); binding != nil {
+		return a.analyzeRecordIndex(expr, binding)
 	}
 
 	// Special-case indexed properties: obj.Prop[index]
@@ -96,9 +94,7 @@ func (a *Analyzer) analyzeIndexExpression(expr *ast.IndexExpression) types.Type 
 	}
 
 	// Analyze the left side (what's being indexed)
-	if !baseAnalyzed {
-		leftType = a.analyzeIndexBase(expr.Left)
-	}
+	leftType := a.analyzeIndexBase(expr.Left)
 
 	// `Test[Index]` where Test is a parameterless function indexes the call's
 	// result, not the function itself. Member access unwraps the same way.
@@ -198,35 +194,6 @@ func (a *Analyzer) analyzeIndexExpression(expr *ast.IndexExpression) types.Type 
 			a.analyzeExpression(expr.Index)
 			// Result type is Variant since we don't know the JSON structure at compile time
 			return types.VARIANT
-		}
-
-		// Check if this is a record type with a default property
-		if recordType, isRecord := leftType.(*types.RecordType); isRecord {
-			// Look for a default property (marked with IsDefault)
-			var defaultProp *types.RecordPropertyInfo
-			for _, propInfo := range recordType.Properties {
-				if propInfo.IsDefault {
-					defaultProp = propInfo
-					break
-				}
-			}
-
-			if defaultProp != nil {
-				if defaultProp.IsIndexed {
-					a.markIndexedAssignmentProperty(expr)
-				}
-				expectedIndexTypes := a.getIndexedRecordPropertyParamTypes(defaultProp, recordType)
-				if len(expectedIndexTypes) > 0 {
-					indexType := a.analyzeExpressionWithExpectedType(expr.Index, expectedIndexTypes[0])
-					if indexType != nil && !a.canAssign(indexType, expectedIndexTypes[0]) {
-						a.addStructuredError(NewArrayIndexError(expr.Index.Pos(), expectedIndexTypes[0].String(), indexType.String()))
-						return defaultProp.Type
-					}
-				} else {
-					a.analyzeExpression(expr.Index)
-				}
-				return defaultProp.Type
-			}
 		}
 
 		if expr.CommaPos.Line != 0 {
@@ -521,16 +488,7 @@ func (a *Analyzer) getIndexedPropertyParamTypes(propInfo *types.PropertyInfo, cl
 		})
 }
 
-// getIndexedRecordPropertyParamTypes is the record counterpart of
-// getIndexedPropertyParamTypes. Record accessors are recorded as field names,
-// so the fallback resolves a name that turns out to be a record method.
-func (a *Analyzer) getIndexedRecordPropertyParamTypes(propInfo *types.RecordPropertyInfo, recordType *types.RecordType) []types.Type {
-	return indexedPropertyParamTypes(propInfo.IndexParamTypes, propInfo.ReadField, propInfo.WriteField,
-		recordType.GetMethod)
-}
-
-// indexedPropertyParamTypes derives the index parameter types of an indexed
-// property, shared by the class and record property shapes.
+// indexedPropertyParamTypes derives the index parameter types of a class property.
 //
 // Preference order:
 //  1. Declared index parameters, which are authoritative and — unlike an

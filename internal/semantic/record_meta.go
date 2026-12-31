@@ -49,58 +49,92 @@ func recordPropertyIsStatic(record *types.RecordType, prop *types.RecordProperty
 	return prop.ReadField != "" || prop.WriteField != ""
 }
 
-// analyzeRecordMetaIndex validates one bracket list against its actual receiver.
-// The final two results let ordinary single-index analysis reuse a receiver
-// already analyzed here, without repeating its diagnostics.
-func (a *Analyzer) analyzeRecordMetaIndex(expr *ast.IndexExpression) (types.Type, bool, types.Type, bool) {
-	indices := []ast.Expression{expr.Index}
-	first := expr
-	for first.CommaPos.Line != 0 {
-		inner, ok := first.Left.(*ast.IndexExpression)
-		if !ok {
-			break
-		}
-		indices = append([]ast.Expression{inner.Index}, indices...)
-		first = inner
-	}
-	base := first.Left
-	receiver := base
-	name := ""
-	if member, ok := a.indexPropertyMember(base); ok {
-		receiver, name = member.Object, member.Member.Value
-	}
-	// Keep unrelated lexical receivers on their existing analysis paths.
-	typ := a.semanticInfo.GetResolvedType(receiver)
-	if typ == nil {
-		typ = a.inferMemberObjectType(receiver)
-	}
-	if typ != nil {
-		if _, meta := recordReceiverType(typ); !meta {
-			return nil, false, nil, false
+// recordIndexBinding consumes only this bracket group. A named indexer
+// belongs to its object, while a field or scalar property can itself return
+// a record with a default indexer. Reuse the interface probe in both cases.
+func (a *Analyzer) recordIndexBinding(expr *ast.IndexExpression) *ast.RecordIndexBinding {
+	root, indices := propertyIndexGroup(expr)
+	receiver, name := root, ""
+	if member, ok := a.indexPropertyMember(root); ok {
+		obj := a.indexReceiverPreview(member.Object)
+		if record, _ := recordReceiverType(obj); record != nil {
+			if p := record.GetProperty(member.Member.Value); p != nil && p.IsIndexed {
+				receiver, name = member.Object, member.Member.Value
+			}
 		}
 	}
-	typ = a.analyzeIndexBase(receiver)
-	record, meta := recordReceiverType(typ)
-	if !meta {
-		return nil, false, typ, receiver == expr.Left
+	preview, _ := recordReceiverType(a.indexReceiverPreview(receiver))
+	if preview == nil {
+		return nil
 	}
-	prop := recordMetaPropertyByName(record, name)
-	if prop == nil || !prop.IsIndexed || !recordPropertyIsStatic(record, prop) {
-		return nil, false, typ, receiver == expr.Left
+	prop := recordMetaPropertyByName(preview, name)
+	if prop == nil || !prop.IsIndexed {
+		return nil
 	}
-	a.warnDeprecatedRecordPropertyUsage(prop, base.Pos())
-	expected := a.getIndexedRecordPropertyParamTypes(prop, record)
-	if len(indices) != len(expected) {
-		a.addArgumentCountError(expr.Token.Pos, len(indices), len(expected), len(expected))
-		return prop.Type, true, nil, false
+	typ := a.analyzeIndexBase(receiver)
+	record, meta := recordReceiverType(a.interfacePropertyReceiverType(receiver, typ))
+	if record == nil {
+		return nil
 	}
-	for i, index := range indices {
-		got := a.analyzeExpressionWithExpectedType(index, expected[i])
-		if got != nil && !a.canAssign(got, expected[i]) {
-			a.addStructuredError(NewArrayIndexError(index.Pos(), expected[i].String(), got.String()))
+	prop = recordMetaPropertyByName(record, name)
+	if prop == nil || !prop.IsIndexed || meta && !recordPropertyIsStatic(record, prop) {
+		return nil
+	}
+	return &ast.RecordIndexBinding{Receiver: receiver, Owner: record, Property: prop, Indices: indices}
+}
+
+func (a *Analyzer) indexReceiverPreview(receiver ast.Expression) types.Type {
+	typ, probed := a.probedReceivers[receiver]
+	if !probed {
+		typ = a.semanticInfo.GetResolvedType(receiver)
+		if typ == nil {
+			typ = a.inferMemberObjectType(receiver)
 		}
 	}
-	return prop.Type, true, nil, false
+	return a.implicitCallTypePreview(receiver, typ)
+}
+
+func (a *Analyzer) analyzeRecordIndex(expr *ast.IndexExpression, binding *ast.RecordIndexBinding) types.Type {
+	record, prop := binding.Owner, binding.Property
+	root, _ := propertyIndexGroup(expr)
+	pos := expr.Token.Pos
+	if member, ok := root.(*ast.MemberAccessExpression); ok && member.Object == binding.Receiver {
+		pos = member.Member.Pos()
+		a.addIdentifierCaseHint(member.Member, prop.Name)
+	}
+	a.semanticInfo.MarkResolvedIndexedProperty(expr)
+	if !a.isRecordMemberVisible(record, prop.Visibility) {
+		a.addStructuredError(NewVisibilityScopeError(pos, prop.Name))
+		return nil
+	}
+	a.warnDeprecatedRecordPropertyUsage(prop, pos)
+	if prop.ReadKind == types.PropAccessNone && a.indexedAssignmentTarget != expr {
+		a.addStructuredError(NewWriteOnlyPropertyError(pos, prop.Name))
+		return nil
+	}
+	signature := prop.IndexSignature()
+	args, stopped := a.readPropertyIndexArguments(signature, binding.Indices, expr)
+	if stopped {
+		return nil
+	}
+	a.semanticInfo.SetRecordIndex(expr, binding)
+	// Ordinary value indexers report a type mismatch at the operand. Var
+	// indexers also need the selected method's parameter names and modes.
+	if !propertyHasVarIndices(signature) && len(args) == len(prop.IndexParamTypes) {
+		for i, arg := range args {
+			expected := prop.IndexParamTypes[i]
+			if arg.typ != nil && expected != nil && !a.canAssign(arg.typ, expected) {
+				a.addStructuredError(NewArrayIndexError(arg.expression.Pos(), expected.String(), arg.typ.String()))
+			}
+		}
+		return prop.Type
+	}
+	reader := record.GetMethod(prop.ReadField)
+	if reader == nil || prop.IsClassProperty {
+		reader = record.GetClassMethod(prop.ReadField)
+	}
+	a.checkPropertyReadArguments(signature, args, reader, pos)
+	return prop.Type
 }
 
 // recordMetaPropertyByName selects the default property when no name is supplied.

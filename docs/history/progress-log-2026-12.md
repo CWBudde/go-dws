@@ -5326,3 +5326,34 @@ count successful executions and matching compiler diagnostics respectively.
 IR ran Algorithms, BuildScripts, FunctionsMath, FunctionsString,
 OverloadsPass and SimpleScripts with `--category NAME --check --list-fails`.
 The other profiles used `--corpus --check --list-fails`.
+
+## Phase 16. Indexed records and property calls
+
+### 16.1 Record index arguments
+
+[RecordIndexReads](../../internal/testutil/equivalence/record_indices.go)
+started with `Array expected` at 7:12 on `r.P[i]`. Supplying six arguments
+to the default getter produced five `Too many indices` errors. The class
+control already printed `4455`. The record type receiver printed `4343`
+because it passed copies of the indices. Resolving the declarations first
+revealed the same lost update on instances and a missing method on inline
+records.
+
+A checked [binding](../../pkg/ast/metadata.go) now identifies the receiver,
+record declaration, property and operands of one bracket group. The
+evaluator and SSA carry addresses through both calls for `var` indices.
+Inline and anonymous values keep their own methods. In default and
+compatibility modes, the named, inline and anonymous scripts print `4`,
+`4`, `5` and `5` on separate lines, starting from 3. The alias and static
+cases print `4455`. The grouped test prints `50`, `77`, `34` and `89`.
+All six traces matched on the compiled targets.
+
+[Argument checks](../../internal/frontend/record_indices_test.go) cover both
+modes and all three declaration forms. Missing, empty or short lists report
+`More arguments expected`. Extra arguments, a Boolean in an Integer slot,
+a literal, a constant and a computed `var` argument are rejected. The last
+three name the getter parameter `actual`. The first regression run caught
+a changed error on [record_default_property_index_type](../../testdata/fixtures/FailureScripts/record_default_property_index_type.pas).
+A value index of the wrong type again reports `Array index expected "Integer" but got "String"`
+at the operand, 13:11. The named fixture and `TestRecordDefaultPropertyIndexType`
+pass with their original expectations.

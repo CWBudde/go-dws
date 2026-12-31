@@ -82,19 +82,7 @@ func (e *Evaluator) VisitAnonymousRecordExpression(node *ast.AnonymousRecordExpr
 		}
 	}
 
-	var metadata *runtime.RecordMetadata
-	if len(node.Methods) != 0 || len(node.Properties) != 0 {
-		methods := make(map[string]*ast.FunctionDecl)
-		overloads := make(map[string][]*ast.FunctionDecl)
-		for _, method := range node.Methods {
-			key := ident.Normalize(method.Name.Value)
-			if _, exists := methods[key]; !exists {
-				methods[key] = method
-			}
-			overloads[key] = append(overloads[key], method)
-		}
-		metadata = e.buildRecordMetadata("", recordType, methods, nil, overloads, nil, nil, nil, ctx)
-	}
+	metadata := e.unnamedRecordMetadata(recordType, node.Methods, ctx)
 
 	recordValue := runtime.NewRecordValueWithInitializer(recordType, metadata,
 		func(fieldName string, fieldType types.Type) runtime.Value {
@@ -105,4 +93,22 @@ func (e *Evaluator) VisitAnonymousRecordExpression(node *ast.AnonymousRecordExpr
 		})
 
 	return recordValue
+}
+
+// Unnamed records have no registry key. Keep their methods on each created
+// value so two inline declarations cannot replace each other's getters.
+func (e *Evaluator) unnamedRecordMetadata(recordType *types.RecordType, declarations []*ast.FunctionDecl, ctx *ExecutionContext) *runtime.RecordMetadata {
+	if len(declarations) == 0 && len(recordType.Properties) == 0 {
+		return nil
+	}
+	methods := make(map[string]*ast.FunctionDecl)
+	overloads := make(map[string][]*ast.FunctionDecl)
+	for _, method := range declarations {
+		key := ident.Normalize(method.Name.Value)
+		if methods[key] == nil {
+			methods[key] = method
+		}
+		overloads[key] = append(overloads[key], method)
+	}
+	return e.buildRecordMetadata("", recordType, methods, nil, overloads, nil, nil, nil, ctx)
 }

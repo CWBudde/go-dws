@@ -120,11 +120,27 @@ outside index equality. Forwarded properties validate the selected underlying
 accessor while retaining their own index signature. Record property printing
 preserves class/default flags and index groups.
 
-The compiler checks these declarations, but indexed record access can still
-fail with `Array expected`. [Tasks 16.1–16.3](../../PLAN.md#record-accessors)
-cover caller references, expression accessors, forwarding and receiver capture.
-Task 16.4 covers recovery for missing composite array element types and invalid
-property types in inline and anonymous records.
+Use `r.P[i]` to call a getter by name. With `default;` on the declaration,
+`r[i]` calls the same getter. The compiler checks the whole comma-separated
+list. A `var` index needs writable storage, which the getter can change.
+
+```pascal
+type TCounter = record
+  function Next(var n: Integer): Integer;
+  begin Inc(n); Result := n; end;
+  property P[var a: Integer]: Integer read Next; default;
+end;
+var r: TCounter;
+var i := 3;
+PrintLn(r.P[i]);
+PrintLn(i);
+PrintLn(r[i]);
+PrintLn(i);
+```
+
+This prints `4`, `4`, `5` and `5` on separate lines. Passing `(i)` also
+preserves the location. A literal or a computed value such as `(i+1)`
+cannot supply a `var` index.
 
 ## Helpers
 

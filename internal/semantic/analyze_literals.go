@@ -815,6 +815,8 @@ func (a *Analyzer) analyzeAnonymousRecordExpression(expr *ast.AnonymousRecordExp
 		} else {
 			signature = types.NewFunctionType(params, result)
 		}
+		signature.Name, signature.IsClassMethod = method.Name.Value, method.IsClassMethod
+		a.setMemberParameterMetadata(signature, method.Parameters, recordType)
 		info := &types.MethodInfo{Signature: signature, IsClassMethod: method.IsClassMethod}
 		if method.IsClassMethod {
 			recordType.ClassMethods[key] = signature

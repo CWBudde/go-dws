@@ -946,6 +946,8 @@ failed property reads, right-hand sides, and compound operations skip the write.
 - ✅ Named, inline and anonymous record index declarations retain names, types,
   modes and class/default flags. Record accessor checks preserve type, mode,
   default-value and count priority, including forwarded accessor signatures.
+  [Named and default reads](records.md#indexed-property-declarations) pass
+  writable indices through to the getter, including through type aliases.
 - ✅ Class accessor index defaults must match the property declaration after
   type/mode agreement; setter Value and implicit index defaults remain exempt.
   Selected inherited/forwarded signatures own these checks. Interface declaration

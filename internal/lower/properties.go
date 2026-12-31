@@ -236,6 +236,17 @@ func (b *body) aggregateDescriptor(typ types.Type) ir.Type {
 }
 
 func (b *body) propertyTarget(e ast.Expression) (*property, *ir.Value, []ast.Expression) {
+	if idx, ok := e.(*ast.IndexExpression); ok {
+		if binding := b.info.RecordIndex(idx); binding != nil {
+			owner := b.records[binding.Owner]
+			p := b.property(owner, ident.Normalize(binding.Property.Name))
+			if p == nil || len(p.indices) != len(binding.Indices) {
+				b.unsupported(e, "record property binding")
+				return nil, nil, nil
+			}
+			return p, b.receiverValue(binding.Receiver, owner), binding.Indices
+		}
+	}
 	var indices []ast.Expression
 	for {
 		idx, ok := e.(*ast.IndexExpression)
@@ -318,6 +329,10 @@ func (b *body) indexArguments(p *property, x *ir.Value, indices []ast.Expression
 	later := slices.Concat(indices, value)
 	args := []*ir.Value{b.savedOperand(b.propertyReceiver(p, x), later...)}
 	for i, e := range indices {
+		if p.indices[i].ByRef {
+			args = append(args, b.referenceArgument(e))
+			continue
+		}
 		v := b.assignedValue(e, p.indexTypes[i])
 		args = append(args, b.savedOperand(v, later[i+1:]...))
 	}
@@ -343,7 +358,11 @@ func (b *body) accessor(p *property, writer bool) *ir.Function {
 	f.vars = make(map[string]storage)
 	var args []ast.Expression
 	for i, param := range p.indices {
-		f.declare(param.Name.Value, f.fn.AddParam(param.Name.Value, p.indexTypes[i]))
+		t := p.indexTypes[i]
+		if param.ByRef {
+			t = b.address(t)
+		}
+		f.bindParameter(param, f.fn.AddParam(param.Name.Value, t))
 		args = append(args, param.Name)
 	}
 	if p.index != nil {

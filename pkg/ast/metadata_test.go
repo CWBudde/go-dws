@@ -28,6 +28,8 @@ func TestSemanticInfo_ResolvedIndexedProperty(t *testing.T) {
 	info := NewSemanticInfo()
 	selected, ordinary := &IndexExpression{}, &IndexExpression{}
 	info.MarkResolvedIndexedProperty(selected)
+	binding := &RecordIndexBinding{Receiver: &Identifier{Value: "r"}, Property: &types.RecordPropertyInfo{Name: "P"}}
+	info.SetRecordIndex(selected, binding)
 	var readers sync.WaitGroup
 	for range 8 {
 		readers.Add(1)
@@ -37,12 +39,15 @@ func TestSemanticInfo_ResolvedIndexedProperty(t *testing.T) {
 				if !info.IsResolvedIndexedProperty(selected) || info.IsResolvedIndexedProperty(ordinary) {
 					t.Error("resolved property group identity lost")
 				}
+				if info.RecordIndex(selected) != binding || info.RecordIndex(ordinary) != nil {
+					t.Error("record index binding identity lost")
+				}
 			}
 		}()
 	}
 	readers.Wait()
 	info.Clear()
-	if info.IsResolvedIndexedProperty(selected) {
+	if info.IsResolvedIndexedProperty(selected) || info.RecordIndex(selected) != nil {
 		t.Fatal("Clear retained resolved group")
 	}
 }
