@@ -6124,3 +6124,74 @@ the bundled Pascal options against the [shared settings](../../testdata/fixtures
 The pinned runners confirm the strict default outside `UScriptTests`.
 Nine in-scope categories and both Windows COM suites previously enabled
 the dictionary in error. No case-mismatch rule or fixture baseline changed.
+
+### Phase 17 review fixes
+
+The independent review of [17.1 through 17.7](https://github.com/CWBudde/go-dws/compare/5a2cdd510ff1491c3371d5c6e64dbeb07e66c1fc...45db1b1cad9f40e68629ce0fe056513389640794)
+found two execution failures. Both had passed the original focused tests.
+The [new call tests](../../internal/frontend/truncated_call_test.go)
+and [write tests](../../pkg/dwscript/qualified_builtin_test.go) reproduce
+them through the frontend and the embedding API.
+
+- `begin Internal.Abs(123 {$HINT 'early'} end; {$HINT 'late'} PrintLn('REACHED');`
+  previously ran through to `PrintLn`. With pedantic hints in either mode
+  it now reports `early` at 1:26 and stops with `")" expected` at 1:40.
+  Both argument readers follow [ReadArguments](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L7752-L7804).
+  An incomplete call inside `[…]` or `@` retains its own callee and reached
+  arguments. `PrintLn([Default.Low(;` stops at 1:18.
+- Calling `@Internal.VarClear` left the caller's Variant unchanged.
+  `var f := @Internal.VarClear;` now reports `unexpected "@"` at 1:10.
+  Unchecked execution reports `cannot take address of Internal.VarClear`
+  before the next statement. Direct calls still clear the slot. The
+  same protection applies to `Delete` and `SetLength`.
+
+The [internal declarations](../../internal/builtins/internal_syntax.go)
+and registered signatures identify all 14 writable routines. The
+[call checks](../../internal/frontend/qualified_builtin_test.go) follow
+[TypeCheckArguments](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompilerUtils.pas#L604-L730)
+after reading the arguments. `Internal.DivMod(Missing); {$HINT 'late'}`
+formerly produced an overload error and the hint. The only diagnostic is
+now `Unknown name "Missing"` at 1:17. `Internal.DivMod(1,2,3,4)` reports
+non-writable `result` at 1:21 and `remainder` at 1:23. Replacing `4` with
+`Missing` gives just the unknown name at 1:23. The parameter names
+come from the pinned [math](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsMathFunctions.pas#L1101-L1103),
+[string](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsStringFunctions.pas#L1481-L1523),
+[Variant](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsVariantFunctions.pas#L318),
+[time](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsTimeFunctions.pas#L1065-L1068)
+and [global variable](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsGlobalVarsFunctions.pas#L1023-L1047)
+registrations. The checks cover the existing Go call forms, including
+both `TryStrToInt` arities. The optional time-zone argument in the
+Pascal declarations remains outside the Go handlers.
+
+Two [shared cases](../../internal/testutil/equivalence/qualified_builtins.go)
+bring the execution set to ten. An integer field named `Internal` now
+wins over `uses Internal` in both the bare and parenthesized `Abs` reads,
+producing `44` for `-4`. An inferred `@Internal.Sqr` callback now squares
+integer and floating-point values in the compiled targets and accepts
+both numeric Variant payloads in the evaluator. Invalid string operands
+still expose the runtime difference between the evaluator's `STRING`
+and the VM wrapper's `VARIANT` in the error text and stack location.
+
+The [directive tests](../../internal/frontend/debugbreak_test.go) include
+`PrintLn(debugbreak({$HINT 'seen'}`. The first implementation dropped
+`seen`. The scanner now retains the casing hint at 1:9, `seen` at 1:22
+and the missing closer at 1:19, in that order. The cursor reaches EOF
+even though the displayed position remains on `(`.
+For a [reintroduced property](../../internal/frontend/property_interruption_test.go)
+only an immediate `)` counts. A later one in `var a := t.Prop2(1);`
+leaves the same four messages as the unclosed form in 17.4. The
+[read-only cases](../../internal/frontend/readonly_write_test.go) now
+select the active closer in `repeat`, `try`, `except` and `finally` using
+[the upstream block reader](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L4459-L4483).
+
+The [private member controls](../../internal/frontend/private_methods_test.go)
+credit exactly the getter, setter or typed method reference that resolved,
+including an accessor whose type check failed. Imported routine forwards
+wait alongside missing method bodies. With an unused `Data.T.F` and
+an unimplemented `Data.Pending`, `uses Data; Default.Low(; {$HINT 'late'}`
+produces only the unknown member at 1:20. A prior recoverable unit
+error survives the stop. With just `uses Data;`, the field hint at
+3:25 precedes the missing routine at 4:11 in `Data`. Recovered unit
+diagnostics and missing bodies include the logical filename, following
+[TScriptPos.AsInfo](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsScriptSource.pas#L305-L328)
+and [the sections fixture](../../testdata/fixtures/BuildScripts/sections_test.txt).

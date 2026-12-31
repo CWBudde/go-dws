@@ -50,17 +50,21 @@ func (a *Analyzer) AnalyzeUnit(unit *ast.UnitDeclaration) error {
 //
 // The analyzed unit's exported symbols (and imported symbols) are added to the analyzer's symbol table.
 func (a *Analyzer) AnalyzeUnitWithDependencies(unit *ast.UnitDeclaration, availableUnits map[string]*SymbolTable) error {
-	finish, err := a.PrepareUnit(unit, availableUnits)
+	finish, err := a.prepareUnit(unit, availableUnits, false)
 	if err != nil {
 		return err
 	}
 	return finish()
 }
 
-// PrepareUnit publishes the interface and returns the implementation pass.
+// PrepareUnit publishes an imported interface and returns its implementation pass.
 // The caller may add peer interfaces to availableUnits before calling finish.
-// Each unit has its own analyzer and both passes use the same source nodes.
+// CompleteUnitMembers settles missing bodies once the importing program ends.
 func (a *Analyzer) PrepareUnit(unit *ast.UnitDeclaration, availableUnits map[string]*SymbolTable) (finish func() error, err error) {
+	return a.prepareUnit(unit, availableUnits, true)
+}
+
+func (a *Analyzer) prepareUnit(unit *ast.UnitDeclaration, availableUnits map[string]*SymbolTable, importedUnit bool) (finish func() error, err error) {
 	if unit == nil {
 		return nil, fmt.Errorf("cannot analyze nil unit")
 	}
@@ -143,9 +147,13 @@ func (a *Analyzer) PrepareUnit(unit *ast.UnitDeclaration, availableUnits map[str
 			exports.resolveForwardAt(decl.Name.Value, decl.Name.Token.Pos)
 		}
 		a.analyzeUnitLifecycleSections(unit)
-		// DWScript checks forwards once the whole unit has been read, so these
-		// follow the unit's other diagnostics.
-		a.reportUnimplementedForwards(exports, a.symbols)
+		// The importer may still encounter a compiler stop. Preserve the
+		// declared routines before settling their exported forward flags.
+		if importedUnit {
+			a.unitRoutineForwards = unimplementedForwards(exports, a.symbols)
+		} else {
+			a.reportUnimplementedForwards(exports, a.symbols)
+		}
 		// The importing program must not report them again.
 		exports.resolveForwards()
 		if a.hasActualErrors() {
@@ -162,6 +170,10 @@ func (a *Analyzer) CompleteUnitMembers(end token.Position) []*SemanticError {
 	start := len(a.structuredErrors)
 	a.reportPrivateMemberHints(end)
 	a.validateForwardMethods()
+	if !a.compileStopped() {
+		a.reportRoutineForwards(a.unitRoutineForwards)
+	}
+	a.unitRoutineForwards = nil
 	return a.structuredErrors[start:]
 }
 

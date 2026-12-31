@@ -42,6 +42,64 @@ end;`)
 	}
 }
 
+func TestCompile_PrivateAccessorReferences(t *testing.T) {
+	const members = `type T = class
+ private function Get: Integer; overload; begin Result := 1; end;
+ function Get(i: Integer): Integer; overload; begin Result := i; end;
+ procedure SetV(v: Integer); overload; begin end;
+ procedure SetV(i, v: Integer); overload; begin end;
+ public property P: Integer read Get write SetV;
+end;`
+	checkOrderedMessages(t, members, privateMethodHint(5, 12, "SetV"), privateMethodHint(3, 11, "Get"))
+
+	// Accessors are recorded by symbol even when validation fails.
+	const prop = "type T = class\n private F: Integer;\n public property P: String "
+	checkOrderedMessages(t, prop+"read F;\nend;", syntaxAt(3, 33, `Field/method "F" has an incompatible type`))
+	checkOrderedMessages(t, prop+"write F;\nend;", syntaxAt(3, 34, `Symbol "F" has an incompatible type`))
+	checkOrderedMessages(t, `type T = class
+ private function Get: Integer; begin Result:=1; end;
+ public property P: String read Get;
+end;`, syntaxAt(3, 33, `Field/method "Get" has an incompatible type`))
+	checkOrderedMessages(t, `type T = class
+ private procedure M; begin PrintLn('called'); end;
+ public procedure Run; begin var p: procedure := Self.M; p(); end;
+end;
+var obj := new T; obj.Run();`)
+}
+
+func TestCompile_PrivateFieldUnitPendingRoutine(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "Data.pas")
+	const unit = `unit Data;
+interface
+type T = record private F: Integer; end;
+procedure Pending;
+implementation
+end.`
+	if err := os.WriteFile(path, []byte(unit), 0600); err != nil {
+		t.Fatal(err)
+	}
+	opts := Options{Filename: filepath.Join(dir, "Main.dws"), HintsLevel: semantic.HintsLevelPedantic}
+	hint := privateFieldHint(3, 25, "F")
+	hint.path, hint.unit = path, "Data"
+	body := syntaxAt(4, 11, `The function "Pending" was forward declared but not implemented`)
+	body.path, body.unit = path, "Data"
+	checkMessagesWithOptions(t, "uses Data;", opts, hint, body)
+	checkMessagesWithOptions(t, "uses Data; Default.Low(; {$HINT 'late'}", opts, stopAt(1, 20, `Unknown name "Default.Low"`))
+	checkMessagesWithOptions(t, "uses Data; Missing;", opts, stopAt(1, 12, `Unknown name "Missing"`))
+	checkMessagesWithOptions(t, "uses Data; var i:=1; i:='a';", opts,
+		syntaxAt(1, 25, `Incompatible types: Cannot assign "String" to "Integer"`), hint, body)
+
+	const recovered = "procedure Test; begin var i:=1; i:='a'; PrintLn(i); end;\n"
+	if err := os.WriteFile(path, []byte(strings.TrimSuffix(unit, "end.")+recovered+"end."), 0600); err != nil {
+		t.Fatal(err)
+	}
+	mismatch := syntaxAt(6, strings.Index(recovered, "'a'")+1, `Incompatible types: Cannot assign "String" to "Integer"`)
+	mismatch.path, mismatch.unit = path, "Data"
+	checkMessagesWithOptions(t, "uses Data; Default.Low(; {$HINT 'late'}", opts, mismatch, stopAt(1, 20, `Unknown name "Default.Low"`))
+	checkMessagesWithOptions(t, "uses Data;", opts, mismatch, hint, body)
+}
+
 func TestCompile_PrivateMethodUnitCompletion(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "Data.pas")

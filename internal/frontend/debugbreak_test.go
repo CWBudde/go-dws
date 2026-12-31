@@ -110,9 +110,37 @@ func TestCompile_DebugBreakReachedHints(t *testing.T) {
 		{"intervening hint", "PrintLn(debugbreak({$HINT 'seen'}; {$HINT 'late'}", []expectedMessage{
 			hintAt(1, 9, casing), hintAt(1, 22, "seen"), stopAt(1, 34, closeParen),
 		}},
+		{"directive before EOF", "PrintLn(debugbreak({$HINT 'seen'}", []expectedMessage{
+			hintAt(1, 9, casing), hintAt(1, 22, "seen"), stopAt(1, 19, closeParen),
+		}},
+		{"warning before EOF", "PrintLn(debugbreak(\n{$WARNING 'seen'}", []expectedMessage{
+			hintAt(1, 9, casing), warningAt(2, 3, "seen"), stopAt(1, 19, closeParen),
+		}},
+		{"error before EOF", "PrintLn(debugbreak({$ERROR 'seen'}", []expectedMessage{
+			hintAt(1, 9, casing), {line: 1, column: 22, text: "seen", directive: true}, stopAt(1, 19, closeParen),
+		}},
+		{"error then reached hint", "PrintLn(1+'x', debugbreak({$HINT 'seen'}; {$HINT 'late'}", []expectedMessage{
+			syntaxAt(1, 10, "Invalid Operands"), hintAt(1, 16, casing), hintAt(1, 29, "seen"), stopAt(1, 41, closeParen),
+		}},
+		{"error then reached warning", "PrintLn(1+'x', debugbreak(\n{$WARNING 'seen'}\n; {$HINT 'late'}", []expectedMessage{
+			syntaxAt(1, 10, "Invalid Operands"), hintAt(1, 16, casing), warningAt(2, 3, "seen"), stopAt(3, 1, closeParen),
+		}},
+		{"error then directive before EOF", "PrintLn(1+'x', debugbreak({$HINT 'seen'}", []expectedMessage{
+			syntaxAt(1, 10, "Invalid Operands"), hintAt(1, 16, casing), hintAt(1, 29, "seen"), stopAt(1, 26, closeParen),
+		}},
 		{"pending forward", "procedure F; forward;\nPrintLn(debugbreak(;\nMissing;", []expectedMessage{hintAt(2, 9, casing), stopAt(2, 20, closeParen)}},
 		{"grouped", "PrintLn((debugbreak(;", []expectedMessage{hintAt(1, 10, casing), stopAt(1, 21, closeParen)}},
 		{"operand", "PrintLn(1+debugbreak(;", []expectedMessage{hintAt(1, 11, casing), stopAt(1, 22, closeParen)}},
+		{"array element", "PrintLn([debugbreak({$HINT 'seen'};", []expectedMessage{
+			hintAt(1, 10, casing), hintAt(1, 23, "seen"), stopAt(1, 35, closeParen),
+		}},
+		{"second element", "PrintLn([1, debugbreak(;", []expectedMessage{hintAt(1, 13, casing), stopAt(1, 24, closeParen)}},
+		{"earlier element stops", "PrintLn([Unknown, debugbreak(;", []expectedMessage{stopAt(1, 10, `Unknown name "Unknown"`)}},
+		{"invalid array", "PrintLn([1, );", []expectedMessage{stopAt(1, 13, "Expression expected")}},
+		{"address", "PrintLn(@debugbreak({$HINT 'seen'};", []expectedMessage{
+			hintAt(1, 10, casing), hintAt(1, 23, "seen"), stopAt(1, 35, closeParen),
+		}},
+		{"address EOF", "PrintLn(@debugbreak(", []expectedMessage{hintAt(1, 10, casing), stopAt(1, 20, closeParen)}},
 		{"unreached operator", "PrintLn('bad'*debugbreak(;", []expectedMessage{hintAt(1, 15, casing), stopAt(1, 26, closeParen)}},
 		{"stopped left operand", "PrintLn(Unknown+debugbreak(;", []expectedMessage{stopAt(1, 9, `Unknown name "Unknown"`)}},
 		{"two intrinsics", "PrintLn(debugbreak(), debugbreak(;", []expectedMessage{

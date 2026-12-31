@@ -119,6 +119,9 @@ end-of-program checks. `containsParserRecovery`
 [`stopAnalysis`](../../internal/semantic/compile_stop.go) unwinds the statement
 after that hint, leaving the missing closer to the parser. This prevents a
 parent operator from checking an operand that never returned a value.
+Array elements and address expressions retain a stopped child too.
+After a completed argument, both argument readers require `)` even
+before an enclosing `end`. They leave the enclosing token unread.
 
 **Statement-boundary calls.** An opening parenthesis followed by `;`, `end`
 or EOF may start a reintroduced property read. This includes implicit and
@@ -127,6 +130,10 @@ records a provisional `Expression expected` and leaves the boundary unread.
 An interrupted named call carries [`CallInterruption`](../../pkg/ast/statements.go)
 with the first token, fatal directive status and any unclosed grouping.
 Explicit method calls retain `StopDeferred` for the semantic decision.
+A later `)` may close an ordinary call. Implicit and inherited calls with
+arguments retain the first token as well, since a reintroduced scalar
+property checks only for an immediate `)`. The parser tracks surrounding
+parentheses separately from the property's own opener.
 A fatal directive owns its stop. An enclosing argument list confirms its
 parser stop through `finishArgument`.
 
@@ -153,7 +160,8 @@ after the operator. Its display position is the property, and its emission
 cursor is the operator. This distinction orders directive messages on
 either side of `:=`. The enclosing statement list can consume its own
 delimiter or stop at the untouched token. Synthetic property writers
-have no value token.
+have no value token. Nested `repeat`, `try`, `except` and `finally` lists
+install their own legal terminators while analyzing the list.
 
 ### 2.3 Analyzer stops
 
@@ -192,13 +200,22 @@ have no value token.
   file. A private hint has its own semantic kind so a directive cannot
   sort behind it based on the declaration position. `mergeUnitDiagnostics`
   puts unit hints after main hints and before missing bodies. It emits
-  deferred unit method errors only after the main file reaches completion.
+  deferred unit method and routine errors only after the main file reaches
+  completion. The unit retains unresolved routine symbols before clearing
+  the exported forward flags. A recoverable implementation error still
+  permits analysis of the importer. A unit stop ends that work.
 - `frontend.semanticDiagnostics` (`result.go:843`) collects every semantic diagnostic; it no
   longer stops at the first stop. Deferred bodies positioned after a stop never run
   (`insertionPrecedesStop`), so whatever else the analyzer emitted out of source order is left
   to the frontend's cut.
 
 ### 2.4 Frontend (`internal/frontend/result.go`)
+
+At EOF the diagnostic displays the last real token. `ParserError.Cursor`
+and `SemanticError.Cursor` record the scanner position separately when
+needed. Use the cursor for stop cuts and directive order, keeping the
+display position for rendering. This preserves a directive read after
+the final token without admitting one after an earlier semantic stop.
 
 `compileParsedResult` (`:303`) runs analysis, then for the main file:
 

@@ -15,6 +15,13 @@ function $mathAbs(x, line, column) {
   throw new $ScriptError("Abs() expects Integer or Float, got VARIANT", line, column);
 }
 
+function $mathSqr(x, line, column) {
+  x = $variantPayload(x);
+  if (typeof x === "bigint") return $i64(x * x);
+  if (typeof x === "number") return x * x;
+  throw new $ScriptError("Sqr() expects Integer or Float, got VARIANT", line, column);
+}
+
 function $mathRound(x, line, column) {
   x = $variantPayload(x);
   if (typeof x === "bigint") return x;

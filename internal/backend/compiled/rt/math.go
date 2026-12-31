@@ -57,6 +57,7 @@ func mathConstant(value any) Builtin {
 func mathIntegerCalls(s serviceTable) {
 	s.add("odd", mathUnary(func(x int64) bool { return x&1 != 0 }), Boolean, Integer)
 	s.add("sqr", mathUnary(func(x int64) int64 { return x * x }), Integer, Integer)
+	s.add("sqr", mathVariantSquare, Variant, Variant)
 	s.add("unsigned32", mathUnary(func(x int64) int64 { return int64(uint32(x)) }), Integer, Integer)
 	s.add("popcount", mathUnary(func(x int64) int64 { return int64(bits.OnesCount64(uint64(x))) }), Integer, Integer)
 	s.add("testbit", mathBinary(func(x, n int64) bool { return n >= 0 && n < 64 && x&(1<<n) != 0 }), Boolean, Integer, Integer)
@@ -190,6 +191,19 @@ func mathAbs(r *Runtime, args []any) any {
 		return math.Abs(x)
 	default:
 		r.Fail("Abs() expects Integer or Float, got VARIANT")
+		return nil
+	}
+}
+
+// An inferred Sqr callback can receive either numeric payload.
+func mathVariantSquare(r *Runtime, args []any) any {
+	switch x := variantPayload(args[0]).(type) {
+	case int64:
+		return x * x
+	case float64:
+		return x * x
+	default:
+		r.Fail("Sqr() expects Integer or Float, got VARIANT")
 		return nil
 	}
 }

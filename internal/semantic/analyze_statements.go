@@ -1176,6 +1176,15 @@ func builtinCompoundOperandsCompatible(op lexer.TokenType, left, right types.Typ
 			(left.Equals(types.VARIANT) && right.Equals(types.STRING)))
 }
 
+// A read-only write leaves its value unread. The surrounding statement
+// list, including synthetic lists without a BEGIN token, owns that value.
+func (a *Analyzer) withStatementClosers(closers string, analyze func()) {
+	previous := a.statementClosers
+	defer func() { a.statementClosers = previous }()
+	a.statementClosers = closers
+	analyze()
+}
+
 // analyzeBlock analyzes a block statement
 func (a *Analyzer) analyzeBlock(stmt *ast.BlockStatement) {
 	a.analyzeBlockWithReachability(stmt, false)
@@ -1408,7 +1417,7 @@ func (a *Analyzer) analyzeRepeat(stmt *ast.RepeatStatement) {
 	if isTruncatedBlock(stmt.Body) {
 		a.markLoopExitable(LoopExitBreak)
 	}
-	a.analyzeStatement(stmt.Body)
+	a.withStatementClosers(`"until"`, func() { a.analyzeStatement(stmt.Body) })
 
 	// Check condition type
 	condType := a.analyzeExpression(stmt.Condition)

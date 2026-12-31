@@ -12,7 +12,10 @@ type ParserError struct {
 	Message string
 	Code    string
 	Pos     lexer.Position
-	Length  int
+	// Cursor identifies where the scanner emitted an EOF diagnostic when
+	// its displayed position stays on the last actual token.
+	Cursor lexer.Position
+	Length int
 	// Stop marks a compiler stop: DWScript's AddCompilerStop raises and abandons
 	// the compilation, so no diagnostic recorded after it reaches the user.
 	Stop bool

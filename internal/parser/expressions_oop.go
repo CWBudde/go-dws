@@ -72,8 +72,8 @@ func (p *Parser) parseInheritedExpression() ast.Expression {
 				inheritedExpr.Interruption = boundary
 			} else {
 				inheritedExpr.Arguments, inheritedExpr.Truncated, _ = p.parseCallArguments()
-				if inheritedExpr.Truncated {
-					inheritedExpr.Interruption = &ast.CallInterruption{First: first}
+				if first.Type != lexer.RPAREN {
+					inheritedExpr.Interruption = p.propertyPunctuation(first)
 				}
 			}
 			// Set end position after closing parenthesis (cursor is now at RPAREN)

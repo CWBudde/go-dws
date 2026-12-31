@@ -44,6 +44,7 @@ func (s *FunctionSignature) WithConstraints(constraints ...ParameterConstraint) 
 func (s *FunctionSignature) WithVarParams(indexes ...int) *FunctionSignature {
 	if len(s.VarParams) < len(s.ParamTypes) {
 		s.VarParams = make([]bool, len(s.ParamTypes))
+		s.VarNames = make([]string, len(s.ParamTypes))
 	}
 	if len(s.Constraints) < len(s.ParamTypes) {
 		constraints := make([]ParameterConstraint, len(s.ParamTypes))
@@ -56,6 +57,15 @@ func (s *FunctionSignature) WithVarParams(indexes ...int) *FunctionSignature {
 		}
 		s.VarParams[index] = true
 		s.Constraints[index] = exactParameter
+	}
+	return s
+}
+
+// withVarNames marks consecutive output parameters in declaration order.
+func (s *FunctionSignature) withVarNames(first int, names ...string) *FunctionSignature {
+	for i, name := range names {
+		s.WithVarParams(first + i)
+		s.VarNames[first+i] = name
 	}
 	return s
 }

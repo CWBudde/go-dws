@@ -77,7 +77,7 @@ func (a *Analyzer) bindTruncatedUnitCall(object ast.Expression, member *ast.Iden
 		return true
 	}
 	if unit := a.builtinNamespace(object); unit != "" {
-		a.bindUnitBuiltin(unit, object, member)
+		a.bindUnitBuiltin(unit, object, member, 0)
 		return true
 	}
 	return false

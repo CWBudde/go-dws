@@ -16,12 +16,6 @@ import (
 	"github.com/cwbudde/go-dws/pkg/token"
 )
 
-type deferredUnitForwardCheck struct {
-	analyzer        *semantic.Analyzer
-	source          string
-	diagnosticCount int
-}
-
 func (r *Result) deferredIndexStops() []*ast.IndexExpression {
 	var indices []*ast.IndexExpression
 	for _, diag := range r.Diagnostics {
@@ -30,24 +24,6 @@ func (r *Result) deferredIndexStops() []*ast.IndexExpression {
 		}
 	}
 	return indices
-}
-
-// completeDeferredUnitIndexForwards applies the resolved main-file stop state
-// only to the held unit end checks. Their diagnostics retain unit source ownership.
-func completeDeferredUnitIndexForwards(result *Result, mainDiagnostics []Diagnostic) []Diagnostic {
-	mainStopped := false
-	for _, diag := range mainDiagnostics {
-		mainStopped = mainStopped || diag.Stop
-	}
-	var diags []Diagnostic
-	for _, pending := range result.deferredUnitForwards {
-		pending.analyzer.CompleteDeferredIndexForwardChecks(mainStopped)
-		updated := semanticDiagnostics(pending.analyzer)[pending.diagnosticCount:]
-		setDiagnosticSource(updated, pending.source)
-		diags = append(diags, updated...)
-	}
-	result.deferredUnitForwards = nil
-	return diags
 }
 
 func safeAnalyzeWithUnits(analyzer *semantic.Analyzer, result *Result, opts Options) (err error) {
@@ -262,8 +238,6 @@ func prepareUnit(result *Result, analyzer *semantic.Analyzer, unit *units.Unit, 
 	// the program's, so a stop in the main source skips the end-of-compilation
 	// checks of the units too.
 	unitAnalyzer.SetCompileStopped(result.HasParserStop())
-	indexStops := result.deferredIndexStops()
-	unitAnalyzer.SetDeferredIndexStops(indexStops)
 	unitAnalyzer.SetSource(unit.Source, unit.FilePath)
 	finish, prepareErr := unitAnalyzer.PrepareUnit(unit.Declaration, available)
 	complete := func() error {
@@ -271,9 +245,17 @@ func prepareUnit(result *Result, analyzer *semantic.Analyzer, unit *units.Unit, 
 		if err == nil {
 			err = finish()
 		}
-		fatal := result.collectUnitDiagnostics(unit, unitAnalyzer, directives, recovering, len(indexStops) != 0)
+		// A completed unit with an ordinary body error still exports its
+		// interface. The main script may stop before the tables initialize.
+		var analysis *semantic.AnalysisError
+		resume := prepareErr == nil && errors.As(err, &analysis) &&
+			!slices.ContainsFunc(unitAnalyzer.StructuredErrors(), func(d *semantic.SemanticError) bool { return d.Stop })
+		fatal := result.collectUnitDiagnostics(unit, unitAnalyzer, directives, recovering || resume)
 		if err != nil && !fatal {
 			return result.unitFailure(err)
+		}
+		if resume {
+			return nil
 		}
 		return err
 	}
@@ -287,7 +269,7 @@ func prepareUnit(result *Result, analyzer *semantic.Analyzer, unit *units.Unit, 
 
 // collectUnitDiagnostics records one unit's messages and reports whether a
 // fatal diagnostic already explains an analysis failure.
-func (r *Result) collectUnitDiagnostics(unit *units.Unit, unitAnalyzer *semantic.Analyzer, directives []Diagnostic, recovering, deferred bool) bool {
+func (r *Result) collectUnitDiagnostics(unit *units.Unit, unitAnalyzer *semantic.Analyzer, directives []Diagnostic, recovering bool) bool {
 	diagnostics := semanticDiagnostics(unitAnalyzer)
 	// A malformed header can be recognized only after resolving its owner.
 	// Keep the warning and stop at the same token together at the import.
@@ -311,11 +293,6 @@ func (r *Result) collectUnitDiagnostics(unit *units.Unit, unitAnalyzer *semantic
 		r.unitMemberChecks = make(map[*units.Unit]*semantic.Analyzer)
 	}
 	r.unitMemberChecks[unit] = unitAnalyzer
-	if deferred {
-		r.deferredUnitForwards = append(r.deferredUnitForwards, deferredUnitForwardCheck{
-			analyzer: unitAnalyzer, source: unit.FilePath, diagnosticCount: len(diagnostics),
-		})
-	}
 	if recovering {
 		if r.unitRecovery == nil {
 			r.unitRecovery = make(map[*units.Unit][]Diagnostic)

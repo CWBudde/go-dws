@@ -28,19 +28,12 @@ func TestParser_InterruptedPropertyCall(t *testing.T) {
 			var interruptions []*ast.CallInterruption
 			var later bool
 			ast.Inspect(program, func(n ast.Node) bool {
-				var interrupted *ast.CallInterruption
-				switch call := n.(type) {
-				case *ast.CallExpression:
-					interrupted = call.Interruption
+				if call, ok := n.(*ast.CallExpression); ok {
 					if name, ok := call.Function.(*ast.Identifier); ok && name.Value == "PrintLn" {
 						later = true
 					}
-				case *ast.MethodCallExpression:
-					interrupted = call.Interruption
-				case *ast.InheritedExpression:
-					interrupted = call.Interruption
 				}
-				if interrupted != nil {
+				if interrupted := truncatedPropertyCall(n); interrupted != nil {
 					interruptions = append(interruptions, interrupted)
 				}
 				return true
@@ -57,6 +50,20 @@ func TestParser_InterruptedPropertyCall(t *testing.T) {
 			}
 		})
 	}
+}
+
+func truncatedPropertyCall(n ast.Node) *ast.CallInterruption {
+	switch call := n.(type) {
+	case *ast.CallExpression:
+		if call.Truncated {
+			return call.Interruption
+		}
+	case *ast.MethodCallExpression:
+		return call.Interruption
+	case *ast.InheritedExpression:
+		return call.Interruption
+	}
+	return nil
 }
 
 func TestCallExpressionParsing(t *testing.T) {

@@ -209,12 +209,26 @@ func (a *Analyzer) recordClassMethodUsage(classType *types.ClassType, name strin
 	}
 }
 
+// recordMethodSignatureUsage finds the declaration selected by GetMethod.
+// Only its owner supplies class flags and only this overload is referenced.
+func (a *Analyzer) recordMethodSignatureUsage(class *types.ClassType, name string, signature *types.FunctionType) *types.ClassType {
+	for owner := class; owner != nil; owner = owner.Parent {
+		for _, method := range owner.GetMethodOverloads(name) {
+			if method.Signature == signature {
+				delete(a.unusedPrivateMethods, method)
+				return owner
+			}
+		}
+	}
+	return class
+}
+
 // PrivateMemberHint is a declaration that has no reference when the entire
 // compilation finishes. Imported units retain their own source positions.
 type PrivateMemberHint struct {
 	Message string
-	Pos     token.Position
 	name    string
+	Pos     token.Position
 }
 
 func unusedMember(kind, name string, pos token.Position) PrivateMemberHint {

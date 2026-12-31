@@ -127,7 +127,7 @@ func (a *Analyzer) reportReadOnlyWrite(pos token.Position, name string) {
 		}
 	case token.EOF:
 		if a.statementClosers != "" {
-			a.addPunctuationStop(stmt.Token.Pos, a.statementClosers+" expected")
+			a.addEOFStop(stmt.Token.Pos, first.Pos, a.statementClosers+" expected")
 		}
 		return
 	}

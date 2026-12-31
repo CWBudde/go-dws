@@ -375,7 +375,6 @@ func (a *Analyzer) validateReadSpec(prop *ast.PropertyDecl, classType *types.Cla
 				a.addStructuredError(NewGenericError(ident.Token.Pos, "Function expected"))
 				return
 			}
-			a.recordClassFieldUsage(classType, readSpecName)
 			propInfo.ReadOwner = fieldOwner.Name
 			propInfo.ClassReader = true
 			propInfo.ReadStorage = types.PropStorageClassVar
@@ -415,19 +414,19 @@ func (a *Analyzer) validateReadSpec(prop *ast.PropertyDecl, classType *types.Cla
 						return
 					}
 				}
+				// ReadProperty records the resolved symbol even if the
+				// accessor's type or index signature fails validation.
+				a.recordClassFieldUsage(fieldOwner, readSpecName)
 				// A field of a derived class may back a property of a base
 				// class type (covariant read access).
 				if !propType.Equals(fieldType) && !a.canAssign(fieldType, propType) {
 					a.reportPropertyAccessorTypeMismatch(prop, classType, readSpecName, false)
 					return
 				}
-				// The backing field is referenced by this accessor; mark it used
-				// so it is not flagged as an unused private field.
 				if propInfo.IsIndexed {
 					a.addStructuredError(NewGenericError(ident.Token.Pos, "Function expected"))
 					return
 				}
-				a.recordClassFieldUsage(fieldOwner, readSpecName)
 				propInfo.ReadOwner = fieldOwner.Name
 				propInfo.ReadStorage = types.PropStorageField
 				propInfo.ReadKind = types.PropAccessField
@@ -456,7 +455,7 @@ func (a *Analyzer) validateReadSpec(prop *ast.PropertyDecl, classType *types.Cla
 		// If method, verify method exists with correct signature
 		if methodType, found := classType.GetMethod(pkgident.Normalize(readSpecName)); found {
 			// Validate the selected signature, not a different same-named overload.
-			owner := propertyMethodOwner(classType, readSpecName, methodType)
+			owner := a.recordMethodSignatureUsage(classType, readSpecName, methodType)
 			propInfo.ReadOwner = owner.Name
 			propInfo.ClassReader = owner.ClassMethodFlags[pkgident.Normalize(readSpecName)]
 			if propInfo.IsClassProperty {
@@ -486,9 +485,6 @@ func (a *Analyzer) validateReadSpec(prop *ast.PropertyDecl, classType *types.Cla
 				return
 			}
 
-			a.recordClassMethodUsage(classType, readSpecName)
-			propInfo.ReadKind = types.PropAccessMethod
-			propInfo.ReadSpec = readSpecName
 			return
 		}
 
@@ -621,6 +617,7 @@ func (a *Analyzer) validateWriteSpec(prop *ast.PropertyDecl, classType *types.Cl
 						fmt.Sprintf(`Field/method "%s" not found`, writeSpecName)))
 					return
 				}
+				a.recordClassFieldUsage(fieldOwner, writeSpecName)
 				if fieldOwner.ReadOnlyFields[key] {
 					a.addStructuredError(NewGenericError(ident.Pos(), fmt.Sprintf(`Field "%s" is readonly`, fieldOwner.FieldDeclNames[key])))
 				}
@@ -633,10 +630,6 @@ func (a *Analyzer) validateWriteSpec(prop *ast.PropertyDecl, classType *types.Cl
 			a.reportPropertyAccessorTypeMismatch(prop, classType, writeSpecName, true)
 			return
 		}
-		// The backing field is referenced by this accessor; mark it used
-		// so it is not flagged as an unused private field.
-		a.recordClassFieldUsage(a.getFieldOwner(classType, writeSpecName), writeSpecName)
-		a.recordClassFieldUsage(classType, writeSpecName)
 		propInfo.WriteKind = types.PropAccessField
 		propInfo.WriteSpec = writeSpecName
 		return
@@ -658,7 +651,7 @@ func (a *Analyzer) validateWriteSpec(prop *ast.PropertyDecl, classType *types.Cl
 
 	// If method, verify method exists with correct signature
 	if methodType, found := classType.GetMethod(pkgident.Normalize(writeSpecName)); found {
-		owner := propertyMethodOwner(classType, writeSpecName, methodType)
+		owner := a.recordMethodSignatureUsage(classType, writeSpecName, methodType)
 		propInfo.WriteOwner = owner.Name
 		propInfo.ClassWriter = owner.ClassMethodFlags[pkgident.Normalize(writeSpecName)]
 		if propInfo.IsClassProperty {
@@ -687,7 +680,6 @@ func (a *Analyzer) validateWriteSpec(prop *ast.PropertyDecl, classType *types.Cl
 			return
 		}
 
-		a.recordClassMethodUsage(classType, writeSpecName)
 		propInfo.WriteKind = types.PropAccessMethod
 		propInfo.WriteSpec = writeSpecName
 		return
@@ -837,17 +829,6 @@ func (a *Analyzer) getConstantType(classType *types.ClassType, constantName stri
 	}
 
 	return nil, false
-}
-
-// propertyMethodOwner locates the class whose method signature was selected
-// by GetMethod. Other surviving overloads must not contribute its class flags.
-func propertyMethodOwner(class *types.ClassType, name string, signature *types.FunctionType) *types.ClassType {
-	for current := class; current != nil; current = current.Parent {
-		if current.Methods[pkgident.Normalize(name)] == signature {
-			return current
-		}
-	}
-	return class
 }
 
 // warnNullPropertyWriter reports only an instruction classified as null. Its

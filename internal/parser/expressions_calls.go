@@ -24,9 +24,9 @@ func (p *Parser) parseCallExpression(function ast.Expression) ast.Expression {
 			}
 		}
 		expr := p.parseCallOrRecordLiteral(ident)
-		if call, ok := expr.(*ast.CallExpression); ok && call.Truncated && p.routineName != "" {
+		if call, ok := expr.(*ast.CallExpression); ok && p.routineName != "" && first.Type != lexer.RPAREN {
 			call.ParenPos = open.Pos
-			call.Interruption = &ast.CallInterruption{First: first}
+			call.Interruption = p.propertyPunctuation(first)
 		}
 		return expr
 	}
@@ -57,6 +57,12 @@ func (p *Parser) parseCallExpression(function ast.Expression) ast.Expression {
 	return builder.Finish(exp).(ast.Expression) // cursor is now at RPAREN
 }
 
+// A reintroduced property accepts only an immediate ')'. A later closer
+// can finish an ordinary call but cannot consume this token for a property.
+func (p *Parser) propertyPunctuation(first lexer.Token) *ast.CallInterruption {
+	return &ast.CallInterruption{First: first, UnclosedGroup: p.insideParentheses}
+}
+
 // callBoundary leaves a statement boundary immediately after '('
 // unread. A reintroduced property can recover at this point and continue.
 // Other calls use the provisional stop at the same token. A fatal directive
@@ -68,8 +74,8 @@ func (p *Parser) callBoundary(first lexer.Token) *ast.CallInterruption {
 	if p.l != nil && p.l.StoppedByFatal() && p.atTruncatedEnd() {
 		return &ast.CallInterruption{First: first, ByDirective: true}
 	}
-	p.deferExpressionStop(p.anchorFor(first))
-	return &ast.CallInterruption{First: first}
+	p.deferExpressionStop(first)
+	return p.propertyPunctuation(first)
 }
 
 // parseCallOrRecordLiteral parses either a function call or a typed record literal.
@@ -208,6 +214,7 @@ func (p *Parser) buildTruncatedCallFromFields(typeName *ast.Identifier, items []
 // PRE: cursor is on LPAREN
 // POST: cursor is on end token
 func (p *Parser) parseArgumentsOrFields(end lexer.TokenType) ([]*ast.FieldInitializer, bool, []lexer.Position) {
+	defer p.enterParentheses()()
 	var commas []lexer.Position
 	var items []*ast.FieldInitializer
 	allHaveColons := true
@@ -383,10 +390,6 @@ func (p *Parser) advanceToNextItem(end lexer.TokenType, allowTrailingSeparator b
 		p.cursor = p.cursor.Advance() // consume terminator
 		return false, true
 	}
-	if nextToken.Type == lexer.EOF || nextToken.Type == lexer.END {
-		return false, true
-	}
-
 	// Unexpected token: ReadArguments' missing closer is an AddCompilerStop upstream.
 	p.addExpectedStop(end)
 	return false, false

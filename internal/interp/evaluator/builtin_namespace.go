@@ -34,7 +34,7 @@ func (e *Evaluator) builtinNamespace(obj ast.Expression, ctx *ExecutionContext) 
 			return ""
 		}
 	}
-	if _, exists := ctx.Env().Get(name.Value); exists || e.unitReceiver(obj, ctx) != "" {
+	if e.hasValueReceiver(name.Value, ctx) || e.unitReceiver(obj, ctx) != "" {
 		return ""
 	}
 	return unit

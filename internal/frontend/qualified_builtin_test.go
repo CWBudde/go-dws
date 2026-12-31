@@ -55,6 +55,59 @@ func TestCompile_QualifiedBuiltinLookup(t *testing.T) {
 	}
 }
 
+func TestCompile_QualifiedBuiltinWritableArguments(t *testing.T) {
+	for _, name := range []string{
+		"DivMod", "Insert", "TryStrToInt", "TryStrToFloat", "DecodeDate", "DecodeTime", "Delete", "SetLength", "VarClear",
+		"TryReadGlobalVar", "GlobalQueuePull", "GlobalQueuePop", "GlobalQueueFirst", "GlobalQueuePeek",
+	} {
+		t.Run(name, func(t *testing.T) {
+			prefix := "Internal." + name + "("
+			checkOrderedMessages(t, prefix+"Missing); {$HINT 'late'}",
+				stopAt(1, len(prefix)+1, `Unknown name "Missing"`))
+			checkOrderedMessages(t, "var f := @Internal."+name+";", syntaxAt(1, 10, `unexpected "@"`))
+		})
+	}
+	checkOrderedMessages(t, "Internal.DivMod(1,2,3,4);",
+		syntaxAt(1, 21, "Argument 2 (result) cannot be passed as Var-parameter"),
+		syntaxAt(1, 23, "Argument 3 (remainder) cannot be passed as Var-parameter"))
+	checkOrderedMessages(t, "Internal.DivMod(1,2,3,Missing); {$HINT 'late'}", stopAt(1, 23, `Unknown name "Missing"`))
+	checkOrderedMessages(t, "Internal.DivMod(1+'x');",
+		syntaxAt(1, 18, "Invalid Operands"), syntaxAt(1, 10, `There is no overloaded version of "DivMod" that can be called with these arguments`))
+	checkOrderedMessages(t, "Internal.Insert('x','a',1);", syntaxAt(1, 21, "Argument 1 (S) cannot be passed as Var-parameter"))
+	checkOrderedMessages(t, "Internal.TryStrToInt('1',3);", syntaxAt(1, 26, "Argument 1 (value) cannot be passed as Var-parameter"))
+	checkOrderedMessages(t, "Internal.TryStrToFloat('2',2.0);", syntaxAt(1, 28, "Argument 1 (value) cannot be passed as Var-parameter"))
+	checkOrderedMessages(t, "Internal.SetLength('abc',2);", syntaxAt(1, 20, "Argument 0 (S) cannot be passed as Var-parameter"))
+	checkOrderedMessages(t, "Internal.Delete('abc',1,1);", syntaxAt(1, 17, "Argument 0 (S) cannot be passed as Var-parameter"))
+	checkOrderedMessages(t, "var s := 'abc'; Internal.Delete(s,1);", syntaxAt(1, 26, "More arguments expected"))
+	checkOrderedMessages(t, "Internal.TryStrToInt('ff',16,3);", syntaxAt(1, 30, "Argument 2 (value) cannot be passed as Var-parameter"))
+	checkOrderedMessages(t, "Internal.TryStrToInt('x','y');", syntaxAt(1, 26, `Argument 1 expects type "Integer" instead of "String"`))
+	checkOrderedMessages(t, "var s := 'a'; Internal.SetLength(s,'x');", syntaxAt(1, 36, `Argument 1 expects type "Integer" instead of "String"`))
+	checkOrderedMessages(t, "Internal.VarClear(3);", syntaxAt(1, 19, `Argument 0 expects type "Variant" instead of "Integer"`))
+	checkOrderedMessages(t, "Internal.DecodeDate(1.0,1,2,3);",
+		syntaxAt(1, 25, "Argument 1 (y) cannot be passed as Var-parameter"),
+		syntaxAt(1, 27, "Argument 2 (m) cannot be passed as Var-parameter"),
+		syntaxAt(1, 29, "Argument 3 (d) cannot be passed as Var-parameter"))
+	checkOrderedMessages(t, "Internal.DecodeTime(1.0,1,2,3,4);",
+		syntaxAt(1, 25, "Argument 1 (h) cannot be passed as Var-parameter"),
+		syntaxAt(1, 27, "Argument 2 (m) cannot be passed as Var-parameter"),
+		syntaxAt(1, 29, "Argument 3 (s) cannot be passed as Var-parameter"),
+		syntaxAt(1, 31, "Argument 4 (ms) cannot be passed as Var-parameter"))
+	checkOrderedMessages(t, `var a,b,c,d: Integer;
+var x: Float;
+var s: String;
+var v: Variant;
+Internal.DivMod(9,4,a,b);
+Internal.TryStrToInt('12',a);
+Internal.TryStrToInt('ff',16,b);
+Internal.TryStrToFloat('2.5',x);
+Internal.DecodeDate(1.0,a,b,c);
+Internal.DecodeTime(1.0,a,b,c,d);
+Internal.Insert('x',s,1);
+Internal.Delete(s,1,1);
+Internal.SetLength(s,2);
+Internal.VarClear(v);`)
+}
+
 func TestCompile_QualifiedBuiltinImportedUnit(t *testing.T) {
 	dir := t.TempDir()
 	source := "unit Internal; interface function Abs(S: String): String; implementation function Abs(S: String): String; begin Result := S; end; end."

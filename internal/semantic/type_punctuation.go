@@ -13,8 +13,14 @@ func identifierLookaheadPos(identifier *ast.Identifier) token.Position {
 }
 
 func (a *Analyzer) addPunctuationStop(pos token.Position, message string) {
-	diagnostic := NewGenericError(pos, message)
-	a.addCompilerStop(diagnostic)
+	a.addCompilerStop(NewGenericError(pos, message))
+}
+
+// At EOF the scanner has read beyond the last token used by HotPos.
+func (a *Analyzer) addEOFStop(anchor, cursor token.Position, message string) {
+	err := NewGenericError(anchor, message)
+	err.Cursor = cursor
+	a.addCompilerStop(err)
 }
 
 func (a *Analyzer) addUnexpectedAddressOf(pos token.Position) {

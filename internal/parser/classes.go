@@ -543,8 +543,7 @@ func (p *Parser) classBody(nameIdent *ast.Identifier, anonymous bool) *ast.Class
 			// Upstream's member loop wants another member name once the input
 			// has run out (class_error5, empty_body), anchored at the last token.
 			// The code says what really went wrong, for the frontend's filters.
-			anchor := p.anchorFor(cursor.Current())
-			p.recordStop(NewParserError(anchor.Pos, anchor.Length(), expectedSentence(lexer.IDENT), ErrMissingEnd))
+			p.recordStop(p.errorAtToken(cursor.Current(), expectedSentence(lexer.IDENT), ErrMissingEnd))
 		} else {
 			p.addError("expected 'end' to close class declaration", ErrMissingEnd)
 		}
@@ -993,8 +992,8 @@ func (p *Parser) parseMemberAccess(left ast.Expression) ast.Expression {
 			methodCall.StopDeferred = !boundary.ByDirective
 		} else {
 			methodCall.Arguments, methodCall.Truncated, methodCall.ArgumentCommas = p.parseCallArguments()
-			if methodCall.Truncated {
-				methodCall.Interruption = &ast.CallInterruption{First: methodCall.FirstArgumentToken}
+			if methodCall.Truncated || (p.insideParentheses && len(methodCall.Arguments) != 0) {
+				methodCall.Interruption = p.propertyPunctuation(methodCall.FirstArgumentToken)
 			}
 		}
 

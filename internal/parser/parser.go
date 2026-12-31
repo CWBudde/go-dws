@@ -107,6 +107,9 @@ type Parser struct {
 	pendingTypeDecls      []ast.Statement
 	parsingInlineEnum     bool
 	parsingParameterList  bool
+	// A call that resolves to a property can leave its first argument
+	// unread. An enclosing ReadArguments or ReadBracket then needs ')'.
+	insideParentheses bool
 	// parsingLambdaParameters is set while a lambda's parameter list is read,
 	// where a parameter may omit its type.
 	parsingLambdaParameters bool
@@ -279,8 +282,8 @@ func (p *Parser) recordStop(err *ParserError) {
 
 // deferExpressionStop keeps the parse-only fallback when only name
 // resolution can decide whether the expression is required.
-func (p *Parser) deferExpressionStop(anchor lexer.Token) {
-	err := NewParserError(anchor.Pos, anchor.Length(), "Expression expected", ErrInvalidExpression)
+func (p *Parser) deferExpressionStop(found lexer.Token) {
+	err := p.errorAtToken(found, "Expression expected", ErrInvalidExpression)
 	err.Stop, err.Provisional = true, true
 	p.recordError(err)
 }
@@ -305,6 +308,12 @@ func (p *Parser) stoppedSince(mark int) bool {
 		}
 	}
 	return false
+}
+
+func (p *Parser) enterParentheses() func() {
+	outer := p.insideParentheses
+	p.insideParentheses = true
+	return func() { p.insideParentheses = outer }
 }
 
 // parseCallArguments reads the argument list of any call form. When a compiler
@@ -333,31 +342,37 @@ func (p *Parser) finishArgument(arg ast.Expression, mark int) (keep, stop bool) 
 	if !stop {
 		return arg != nil, false
 	}
-	_, interrupted := interruptedCall(arg)
-	return interrupted, true
+	return interruptedCall(arg), true
 }
 
 // Only the final operand can be interrupted. Earlier operands completed
 // before the parser reached the call and must stay in source order.
-func interruptedCall(expr ast.Expression) (*ast.CallInterruption, bool) {
+func interruptedCall(expr ast.Expression) bool {
 	for {
 		switch n := expr.(type) {
 		case *ast.CallExpression:
-			return n.Interruption, n.Truncated
+			return n.Truncated
 		case *ast.NewExpression:
-			return nil, n.Truncated
+			return n.Truncated
 		case *ast.MethodCallExpression:
-			return n.Interruption, n.Truncated
+			return n.Truncated
 		case *ast.InheritedExpression:
-			return n.Interruption, n.Truncated
+			return n.Truncated
 		case *ast.DebugBreakExpression:
-			return nil, n.Incomplete
+			return n.Incomplete
+		case *ast.AddressOfExpression:
+			expr = n.Operator
+		case *ast.ArrayLiteralExpression:
+			if len(n.Elements) == 0 {
+				return false
+			}
+			expr = n.Elements[len(n.Elements)-1]
 		case *ast.UnaryExpression:
 			expr = n.Right
 		case *ast.BinaryExpression:
 			expr = n.Right
 		default:
-			return nil, false
+			return false
 		}
 	}
 }
@@ -414,8 +429,7 @@ func (p *Parser) noPrefixParseFnError(tok lexer.Token) {
 		msg = fmt.Sprintf("Expression expected before %s", tok.Type)
 	}
 
-	anchor := p.anchorFor(tok)
-	err := NewParserError(anchor.Pos, anchor.Length(), msg, ErrInvalidExpression)
+	err := p.errorAtToken(tok, msg, ErrInvalidExpression)
 	if msg == "Expression expected" {
 		// ReadTerm's "no expression found" is an AddCompilerStop upstream.
 		p.recordStop(err)

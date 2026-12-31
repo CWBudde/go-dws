@@ -97,7 +97,7 @@ absence of messages beyond a stop.
   control. The [collector](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L13321-L13371)
   checks fields and methods, and [class variables](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L1470-L1473)
   have a distinct symbol type.
-- [x] 17.7 **Measure private hint timing.** Compare an earlier recoverable
+- [x] [17.7](https://github.com/CWBudde/go-dws/commit/45db1b1cad9f40e68629ce0fe056513389640794) **Measure private hint timing.** Compare an earlier recoverable
   error, a terminal stop and a later missing body for fields, ordinary methods,
   overloaded methods and interface implementations. Preserve the field hint
   before all six missing bodies in `OverloadsFail/overloads_not_implem`.

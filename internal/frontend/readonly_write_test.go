@@ -24,6 +24,18 @@ func TestCompile_ReadOnlyWrite(t *testing.T) {
 		{"nested", "begin t.Prop := 1; end; Missing;", []expectedMessage{
 			syntaxAt(3, 9, readOnlyWrite), stopAt(3, 17, inner),
 		}},
+		{"repeat", "repeat t.Prop := 1; until False;", []expectedMessage{
+			syntaxAt(3, 10, readOnlyWrite), stopAt(3, 18, `"until" expected but "Integer Literal" found`),
+		}},
+		{"try", "try t.Prop := 1; finally end;", []expectedMessage{
+			syntaxAt(3, 7, readOnlyWrite), stopAt(3, 15, `"except" or "finally" expected but "Integer Literal" found`),
+		}},
+		{"except", "try except t.Prop := 1; end;", []expectedMessage{
+			syntaxAt(3, 14, readOnlyWrite), stopAt(3, 22, `"finally" or "end" expected but "Integer Literal" found`),
+		}},
+		{"finally", "try finally t.Prop := 1; end;", []expectedMessage{
+			syntaxAt(3, 15, readOnlyWrite), stopAt(3, 23, inner),
+		}},
 		{"procedure", "procedure Run; begin t.Prop := 1; end;", []expectedMessage{
 			syntaxAt(3, 24, readOnlyWrite), stopAt(3, 32, routine),
 		}},
@@ -42,6 +54,9 @@ func TestCompile_ReadOnlyWrite(t *testing.T) {
 		}},
 		{"reached directive", "begin t.Prop := {$HINT 'early'} 1; end;", []expectedMessage{
 			syntaxAt(3, 9, readOnlyWrite), hintAt(3, 19, "early"), stopAt(3, 33, inner),
+		}},
+		{"reached directive before EOF", "begin t.Prop := {$HINT 'seen'}", []expectedMessage{
+			syntaxAt(3, 9, readOnlyWrite), hintAt(3, 19, "seen"), stopAt(3, 14, `"end" expected`),
 		}},
 		{"directives around operator", "begin t.Prop {$HINT 'a'} := {$WARNING 'b'} 1; {$HINT 'c'} end;", []expectedMessage{
 			hintAt(3, 16, "a"), syntaxAt(3, 9, readOnlyWrite), warningAt(3, 31, "b"), stopAt(3, 44, inner),

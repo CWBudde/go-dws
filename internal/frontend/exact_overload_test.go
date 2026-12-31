@@ -52,9 +52,9 @@ procedure P(x:A=[1,3]); begin end;`,
 }
 
 func TestCompile_ExactOverloadUnit(t *testing.T) {
-	const missing = `Syntax Error: Overloaded procedure "P" must be marked with the "overload" directive [line: 6, column: 1]`
-	const conflict = `Syntax Error: Overload of "P" will be ambiguous with a previously declared version [line: 6, column: 1]`
-	const pending = `Syntax Error: The function "P" was forward declared but not implemented [line: 3, column: 11]`
+	const missing = `Syntax Error: Overloaded procedure "P" must be marked with the "overload" directive [line: 6, column: 1, file: U]`
+	const conflict = `Syntax Error: Overload of "P" will be ambiguous with a previously declared version [line: 6, column: 1, file: U]`
+	const pending = `Syntax Error: The function "P" was forward declared but not implemented [line: 3, column: 11, file: U]`
 	for _, tc := range []struct {
 		header, tail string
 		want         []string

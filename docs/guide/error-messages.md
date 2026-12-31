@@ -328,6 +328,9 @@ reading the arguments. Even `Default.Low(;` stops at `Low` (1:9) with
 the semicolon (1:13). When the member exists, as in `Default.PrintLn(;`,
 the compiler reaches the missing expression (1:17). Diagnostics from
 completed arguments survive, but the incomplete list has no arity check.
+A block's `end` cannot close a call. At EOF, `PrintLn(1 {$HINT 'seen'}`
+reports the hint at 1:13 and then `")" expected` at 1:9. The scanner
+has reached the hint even though the error points back to the last token.
 
 On an enumeration type name, `TElement.Name(…)` stops with
 `There is no accessible method with name "Name" for type TElement` at the member token, before
@@ -356,8 +359,8 @@ procedures, cannot supply a value argument to another call.
 `Internal.Abs(-3)` returns `3`. `System.Abs(-3)` stops with
 `Unknown name "System.Abs"` at the `A` in column 8. The qualifier selects
 the unit's own declarations, even when the caller declares another `Abs`.
-A parameter or imported source unit named `Internal` takes precedence over
-the implicit unit. A pedantic spelling hint checks the qualifier alone.
+A parameter, field or imported source unit named `Internal` takes precedence
+over the implicit unit. A pedantic spelling hint checks the qualifier alone.
 
 ```pascal
 type TAbs = function(x: Integer): Integer;
@@ -372,6 +375,15 @@ so `Internal.Pi` yields a number and `Internal.Abs` alone has no matching
 overload. `Print` and `PrintLn` belong to `Default`. The special forms
 `Low`, `High`, `Length` and `SizeOf` take no unit prefix. A missing
 member stops lookup before any argument or later statement is checked.
+
+Call routines with `var` parameters directly so the output reaches the
+caller. For example, `Internal.DivMod(9,4,q,r)` stores `2` in `q` and `1`
+in `r`. A literal in place of `q` gives
+`Argument 2 (result) cannot be passed as Var-parameter`. The compiler
+reads the argument list before checking the output slots. An unknown
+name in place of `r` stops the call before that check.
+`@Internal.DivMod` and `@Internal.VarClear` report `unexpected "@"`.
+With type checking disabled the evaluator rejects these addresses at runtime.
 See the [examples and source comparison](../history/progress-log-2026-12.md#171-qualified-builtins).
 
 ### Class, record and helper member headers
@@ -424,6 +436,12 @@ At normal hint level it reports
 at the opening `(`. Bare reads have no compatibility hint. Pedantic hints report
 wrong member casing before the compatibility hint, using declaration casing.
 `{$HINTS OFF}` and disabled hints suppress the hint.
+
+For a reintroduced scalar property the closing parenthesis must come
+immediately after the opener. In `obj.Prop(1)` the compiler reports
+`")" expected` at `1`, leaving that token for the enclosing statement or
+argument list. A second `")" expected` can therefore come from an outer
+call at the same position. This also applies to implicit and inherited reads.
 
 Inside a method, `inherited Prop` reads the property selected from that method
 owner's parent. If that descriptor has `reintroduce`, `inherited Prop()` is also
@@ -531,6 +549,10 @@ identifies the statement list.
 | Script scope | `Unexpected "Integer Literal"` |
 | Inside `begin…end` | `"end" expected but "Integer Literal" found` |
 | Directly inside a routine body | `"ensure" or "end" expected but "Integer Literal" found` |
+| Inside `repeat` | `"until" expected but "Integer Literal" found` |
+| Inside `try` | `"except" or "finally" expected but "Integer Literal" found` |
+| Inside `except` | `"finally" or "end" expected but "Integer Literal" found` |
+| Inside `finally` | `"end" expected but "Integer Literal" found` |
 
 With `begin t.Prop := Missing; end;`, the compiler reports
 `"end" expected but identifier found` without resolving `Missing`. With
@@ -1808,8 +1830,15 @@ produces unused hints for `M` and `F`, then the error that `M` has no body.
 
 A resolved reference counts even when it also reports a visibility error.
 Record and class methods used as property accessors count as referenced.
-Calling an overload or using it to implement an interface exempts just that
-declaration. See [implementing interfaces](interfaces-guide.md).
+An incompatible field type can still give a property error. The resolved
+field counts as used. A call, accessor, typed method reference or interface
+implementation exempts just the selected overload. See
+[implementing interfaces](interfaces-guide.md).
+
+An imported routine without a body follows the same completion rule.
+If the main script stops, earlier errors in the unit remain visible and
+the missing body is suppressed. When compilation reaches the end, the
+diagnostic includes the unit name and points at the declaration.
 
 The fixture harness and CLI report set this option explicitly from the same category
 policy. Execution categories collected by `UScriptTests` disable it. That runner's

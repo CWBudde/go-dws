@@ -113,14 +113,16 @@ func (as *AssignmentStatement) String() string {
 	return out.String()
 }
 
-// CallInterruption retains punctuation for named calls that might be
-// reintroduced properties. Only interrupted calls allocate one.
+// CallInterruption retains punctuation for a named call that might be a
+// reintroduced property. Only Truncated indicates an actual parser stop.
+// Otherwise the property reader can still reject a nonempty argument list.
 type CallInterruption struct {
 	// First follows the opening parenthesis and may remain unread.
 	First token.Token
 	// ByDirective distinguishes a fatal directive from an ordinary EOF.
 	ByDirective bool
-	// UnclosedGroup means an enclosing bracket also requires a closer.
+	// UnclosedGroup means an enclosing group or call also needs a closer
+	// if the property reader leaves First unread.
 	UnclosedGroup bool
 }
 

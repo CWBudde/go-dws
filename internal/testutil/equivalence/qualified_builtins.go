@@ -24,6 +24,14 @@ Print(f(-4)); Print(g(-0.25)); Print(h('ok'));`,
 			Output: "40.25OK",
 		},
 		{
+			Name: "qualified-builtin/inferred-square",
+			Source: `var f := @Internal.Sqr;
+var v: Variant := 4;
+Print(f(3)); Print(f(1.5)); Print(f(v));
+v := 2.5; Print(f(v));`,
+			Output: "92.25166.25",
+		},
+		{
 			Name: "qualified-builtin/reference-context",
 			Source: `type TF = function: Float;
 type TI = function(x: Integer): Integer;
@@ -56,6 +64,16 @@ end;
 procedure Show(Internal: T); begin Print(Internal.Abs(-3)); end;
 Show(new T); Print(Internal.Abs(-3));`,
 			Output: "73",
+		},
+		{
+			Name: "qualified-builtin/shadowed-unit",
+			Source: `uses Internal;
+type T = class
+ Internal: Integer;
+ procedure P; begin Print(Internal.Abs()); Print(Internal.Abs); end;
+end;
+var obj := new T; obj.Internal := -4; obj.P();`,
+			Output: "44",
 		},
 		{
 			Name: "qualified-builtin/source-unit",

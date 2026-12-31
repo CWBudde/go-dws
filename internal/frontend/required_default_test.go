@@ -108,9 +108,9 @@ func TestCompile_ImportedParameterDefaults(t *testing.T) {
 		want               []string
 	}{
 		{"valid", "procedure P(a: Float = 2);", "procedure P(a: Float); begin end;", nil},
-		{"interface", "procedure P(a: Float = Random);", "procedure P(a: Float); begin end;", []string{"Syntax Error: Constant expression expected [line: 3, column: 30]"}},
-		{"implementation", "procedure P(a: Float);", "procedure P(a: Float = Random); begin end;", []string{"Syntax Error: Constant expression expected [line: 5, column: 30]"}},
-		{"pointer", "type P = procedure(a: Float = Random);", "", []string{"Syntax Error: Constant expression expected [line: 3, column: 37]"}},
+		{"interface", "procedure P(a: Float = Random);", "procedure P(a: Float); begin end;", []string{"Syntax Error: Constant expression expected [line: 3, column: 30, file: U]"}},
+		{"implementation", "procedure P(a: Float);", "procedure P(a: Float = Random); begin end;", []string{"Syntax Error: Constant expression expected [line: 5, column: 30, file: U]"}},
+		{"pointer", "type P = procedure(a: Float = Random);", "", []string{"Syntax Error: Constant expression expected [line: 3, column: 37, file: U]"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()

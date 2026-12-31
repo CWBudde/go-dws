@@ -158,15 +158,15 @@ func Sqr(ctx Context, args []Value) Value {
 		return ctx.NewError("Sqr() expects exactly 1 argument, got %d", len(args))
 	}
 
-	arg := args[0]
-
-	switch v := arg.(type) {
+	// An inferred callback uses the registry's Variant signature. Dispatch
+	// on its numeric payload, retaining the supplied type in an error.
+	switch v := ctx.UnwrapVariant(args[0]).(type) {
 	case *runtime.IntegerValue:
 		return &runtime.IntegerValue{Value: v.Value * v.Value}
 	case *runtime.FloatValue:
 		return &runtime.FloatValue{Value: v.Value * v.Value}
 	default:
-		return ctx.NewError("Sqr() expects Integer or Float, got %s", arg.Type())
+		return ctx.NewError("Sqr() expects Integer or Float, got %s", args[0].Type())
 	}
 }
 

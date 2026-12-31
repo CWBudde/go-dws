@@ -18,10 +18,24 @@ func (r propertyRequest) interruptedPropertyArgument() *ast.CallInterruption {
 	}
 	switch call := r.root.(type) {
 	case *ast.MethodCallExpression:
+		if !call.Truncated {
+			if len(call.Arguments) == 0 || isFunctionPointerType(r.prop.Type) {
+				return nil
+			}
+			if call.Interruption == nil {
+				return &ast.CallInterruption{First: call.FirstArgumentToken}
+			}
+		}
 		return call.Interruption
 	case *ast.CallExpression:
+		if !call.Truncated && isFunctionPointerType(r.prop.Type) {
+			return nil
+		}
 		return call.Interruption
 	case *ast.InheritedExpression:
+		if !call.Truncated && isFunctionPointerType(r.prop.Type) {
+			return nil
+		}
 		return call.Interruption
 	}
 	return nil
@@ -40,7 +54,7 @@ func (a *Analyzer) recoverPropertyArgument(r propertyRequest, interrupted *ast.C
 	if first.Type == token.EOF {
 		pos = r.paren
 	}
-	a.reportMissingPropertyCloser(pos, interrupted.UnclosedGroup || a.inTruncatedArgument)
+	a.reportMissingPropertyCloser(pos, first.Pos, interrupted.UnclosedGroup || a.inTruncatedArgument)
 	switch first.Type {
 	case token.SEMICOLON, token.END, token.EOF:
 		// The parser left the boundary in place for the statement reader.
@@ -60,11 +74,14 @@ func (a *Analyzer) recoverPropertyArgument(r propertyRequest, interrupted *ast.C
 	a.stopAtUnconsumedValue(first)
 }
 
-func (a *Analyzer) reportMissingPropertyCloser(pos token.Position, enclosed bool) {
-	a.addStructuredError(NewGenericError(pos, `")" expected`))
+func (a *Analyzer) reportMissingPropertyCloser(pos, cursor token.Position, enclosed bool) {
+	inner := NewGenericError(pos, `")" expected`)
+	inner.Cursor = cursor
+	a.addStructuredError(inner)
 	if enclosed {
 		// ReadArguments or ReadBracket independently requires its own closing parenthesis.
 		outer := NewGenericError(pos, `")" expected`)
+		outer.Cursor = cursor
 		outer.PreserveDuplicate = true
 		a.addCompilerStop(outer)
 	}

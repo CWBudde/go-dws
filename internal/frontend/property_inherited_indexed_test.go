@@ -261,7 +261,7 @@ func TestCompile_DeferredIndexImportedForwardChecks(t *testing.T) {
 	}
 	tests := []struct{ name, source, want string }{
 		{"ordinary empty index suppresses unit forward", "uses Fwd;\nvar A: array of Integer;\nvar B := A[];", "Syntax Error: Expression expected [line: 3, column: 12]"},
-		{"recovered property retains unit forward", "uses Fwd;\ntype T = class function Get(I: Integer): Integer; begin Result := I; end; property Prop[I: Integer]: Integer read Get reintroduce; end;\nvar O := T.Create;\nvar A := O.Prop()[];", "Hint: Property \"Prop\" reintroduced a method, you should remove empty brackets () [line: 4, column: 16]\nSyntax Error: More arguments expected [line: 4, column: 17]\nSyntax Error: The function \"Pending\" was forward declared but not implemented [line: 3, column: 11]"},
+		{"recovered property retains unit forward", "uses Fwd;\ntype T = class function Get(I: Integer): Integer; begin Result := I; end; property Prop[I: Integer]: Integer read Get reintroduce; end;\nvar O := T.Create;\nvar A := O.Prop()[];", "Hint: Property \"Prop\" reintroduced a method, you should remove empty brackets () [line: 4, column: 16]\nSyntax Error: More arguments expected [line: 4, column: 17]\nSyntax Error: The function \"Pending\" was forward declared but not implemented [line: 3, column: 11, file: Fwd]"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -89,6 +89,9 @@ type FunctionSignature struct {
 	// makes the signature unusable as a function pointer.
 	VarParams []bool
 
+	// VarNames holds the declared names used in var-argument diagnostics.
+	VarNames []string
+
 	// AllowedArgCounts describes disjoint overload arities, such as Trim's 1 or 3.
 	// When empty, MinArgs and MaxArgs define the accepted interval.
 	AllowedArgCounts []int
@@ -187,21 +190,28 @@ func (r *Registry) RegisterWithSignature(name string, fn BuiltinFunc, category C
 }
 
 // ExportedBy implements unit-local lookup for a known implicit unit. The
-// compiler specials and Go extensions are never namespace members. Six
-// internal procedures/functions take writable expressions and have only
-// dedicated AST handlers, with no ordinary registry signature.
+// compiler specials and Go extensions are never namespace members.
 func (r *Registry) ExportedBy(unit, name string) bool {
+	return r.UnitRoutine(unit, name, 0) != nil
+}
+
+// UnitRoutine returns the declaration visible in the selected implicit
+// unit. For a wrong argument count it still returns a declaration, so the
+// caller can read the arguments before reporting a count error.
+func (r *Registry) UnitRoutine(unit, name string, argc int) *FunctionInfo {
 	if unit == "" {
-		return false
+		return nil
 	}
 	if info, ok := r.Get(name); ok {
-		return ident.Equal(info.Unit, unit)
+		if ident.Equal(info.Unit, unit) {
+			return info
+		}
+		return nil
 	}
-	switch ident.Normalize(name) {
-	case "decodedate", "decodetime", "divmod", "insert", "trystrtofloat", "trystrtoint":
-		return ident.Equal(unit, "Internal")
+	if !ident.Equal(unit, "Internal") {
+		return nil
 	}
-	return false
+	return internalSyntaxRoutine(name, argc)
 }
 
 // Only registrations backed by the pinned compiler's RegisterInternal*

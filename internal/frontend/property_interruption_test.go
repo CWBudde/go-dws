@@ -39,6 +39,8 @@ func TestCompile_InterruptedPropertyRead(t *testing.T) {
 		{"fixture", "var a := t.Prop2(;", []expectedMessage{hint, syntaxAt(10, 18, propertyCloser)}},
 		{"closed", "var a := t.Prop2();", []expectedMessage{hint}},
 		{"unconsumed integer", "var a := t.Prop2(1;", integer},
+		{"unconsumed integer with closer", "var a := t.Prop2(1); {$HINT 'late'}", integer},
+		{"unconsumed expression with closer", "var a := t.Prop2(1 + Missing); Later;", integer},
 		{"unconsumed expression", "var a := t.Prop2(1 + Missing; Later;", integer},
 		{"unconsumed name", "var a := t.Prop2(Missing; Later;", []expectedMessage{
 			hint, syntaxAt(10, 18, propertyCloser), syntaxAt(10, 18, propertySemi), stopAt(10, 18, `Unknown name "Missing"`),
@@ -46,6 +48,12 @@ func TestCompile_InterruptedPropertyRead(t *testing.T) {
 		{"late directive", "var a := t.Prop2(1 {$HINT 'late'}; Missing;", integer},
 		{"late fatal", "var a := t.Prop2(1; {$FATAL 'late'}", integer},
 		{"EOF", "var a := t.Prop2(", []expectedMessage{hint, syntaxAt(10, 17, propertyCloser), syntaxAt(10, 17, propertySemi)}},
+		{"directive before EOF", "var a := t.Prop2({$HINT 'seen'}", []expectedMessage{
+			hint, hintAt(10, 20, "seen"), syntaxAt(10, 17, propertyCloser), syntaxAt(10, 17, propertySemi),
+		}},
+		{"nested directive before EOF", "PrintLn(t.Prop2({$HINT 'seen'}", []expectedMessage{
+			bracketsAt(10, 16, "Prop2"), hintAt(10, 19, "seen"), syntaxAt(10, 16, propertyCloser), stopAt(10, 16, propertyCloser),
+		}},
 		{"EOF after comment", "var a := t.Prop2( {note}\n ", []expectedMessage{hint, syntaxAt(10, 17, propertyCloser), syntaxAt(10, 17, propertySemi)}},
 		{"root end", "var a := t.Prop2(end;\nMissing;", []expectedMessage{
 			hint, syntaxAt(10, 18, propertyCloser), syntaxAt(10, 18, propertySemi),
@@ -77,6 +85,9 @@ func TestCompile_InterruptedPropertyRead(t *testing.T) {
 			bracketsAt(10, 16, "Prop2"), syntaxAt(10, 17, propertyCloser), stopAt(10, 17, propertyCloser),
 		}},
 		{"discarded call before integer", "PrintLn(t.Prop2(1; Later;", []expectedMessage{
+			bracketsAt(10, 16, "Prop2"), syntaxAt(10, 17, propertyCloser), stopAt(10, 17, propertyCloser),
+		}},
+		{"fully parsed outer call", "PrintLn(t.Prop2(1), Missing); {$HINT 'late'}", []expectedMessage{
 			bracketsAt(10, 16, "Prop2"), syntaxAt(10, 17, propertyCloser), stopAt(10, 17, propertyCloser),
 		}},
 		{"discarded call at EOF", "PrintLn(t.Prop2(", []expectedMessage{
@@ -121,6 +132,11 @@ begin
 			checkOrderedMessages(t, decl+"1; {$HINT 'late'}\nend;",
 				hint, syntaxAt(5, pos+1, propertyCloser), syntaxAt(5, pos+1, propertySemi),
 				stopAt(5, pos+1, `"ensure" or "end" expected but "Integer Literal" found`))
+			checkOrderedMessages(t, decl+"1); {$HINT 'late'}\nend;",
+				hint, syntaxAt(5, pos+1, propertyCloser), syntaxAt(5, pos+1, propertySemi),
+				stopAt(5, pos+1, `"ensure" or "end" expected but "Integer Literal" found`))
+			checkOrderedMessages(t, prefix+"PrintLn("+receiver+"P(1), Missing);\nend;",
+				bracketsAt(5, pos-1, "P"), syntaxAt(5, pos, propertyCloser), stopAt(5, pos, propertyCloser))
 			checkOrderedMessages(t, prefix+"PrintLn("+receiver+"P(;\nend;",
 				bracketsAt(5, pos-1, "P"), syntaxAt(5, pos, propertyCloser), stopAt(5, pos, propertyCloser))
 			checkMessagesWithOptions(t, decl+"\nend;", Options{DisableSymbolDictionaryDiagnostics: true, HintsLevel: semantic.HintsLevelPedantic},

@@ -27,7 +27,7 @@ func (a *Analyzer) stopAtCallBoundary(open token.Position, first token.Token) {
 	case token.SEMICOLON, token.END:
 		a.addPunctuationStop(first.Pos, "Expression expected")
 	case token.EOF:
-		a.addPunctuationStop(open, "Expression expected")
+		a.addEOFStop(open, first.Pos, "Expression expected")
 	}
 }
 

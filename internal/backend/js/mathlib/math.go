@@ -69,10 +69,11 @@ func extrema(helper string) []overload {
 	}
 }
 
-// The scalar emitter already handles Pi, Sqr, Sqrt, Round(Float), Trunc and IsNaN(Float).
+// The scalar emitter handles Pi, numeric Sqr, Sqrt, Round(Float), Trunc and IsNaN(Float).
 var calls = map[string][]overload{
 	"float.mod": {plain("$mathMod", float, float, float)},
 	"abs":       {plain("$mathAbsInt", integer, integer), plain("Math.abs", float, float), checked("$mathAbs", variant, variant)},
+	"sqr":       {checked("$mathSqr", variant, variant)},
 	"min":       extrema("$mathMin"),
 	"max":       extrema("$mathMax"),
 	"minint":    {plain("$mathMinInt", integer), plain("$mathMin", integer, integer, integer)},

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -112,6 +113,9 @@ func TestCompile_DefaultImplementationSites(t *testing.T) {
 				case "forward":
 					assertCallableDiagnostics(t, prefix+dec+" forward;\n"+body, want...)
 				case "unit":
+					if tc.mismatch {
+						want[0] = strings.TrimSuffix(want[0], "]") + ", file: U]"
+					}
 					dir := t.TempDir()
 					unit := "unit U;\ninterface\n" + prefix + dec + "\nimplementation\n" + body + "\nend."
 					if err := os.WriteFile(filepath.Join(dir, "U.pas"), []byte(unit), 0600); err != nil {

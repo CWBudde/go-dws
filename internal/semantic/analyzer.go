@@ -145,7 +145,7 @@ type Analyzer struct {
 	propertyTermMark         *int
 	propertyWriterSignatures map[*types.PropertyInfo]*types.FunctionType
 	deferredIndexStops       []*ast.IndexExpression
-	deferredIndexForwards    []*Symbol
+	unitRoutineForwards      []*Symbol
 	predeclaredClassTypes    map[string]bool
 	deferredMethodBodies     []deferredMethodBody
 	retainedScopes           []*SymbolTable
@@ -662,17 +662,19 @@ func (a *Analyzer) reportUnimplementedForwards(scopes ...*SymbolTable) {
 	if a.compileStopped() {
 		return
 	}
+	a.reportRoutineForwards(unimplementedForwards(scopes...))
+}
+
+func unimplementedForwards(scopes ...*SymbolTable) []*Symbol {
 	var forwards []*Symbol
 	for _, scope := range scopes {
 		forwards = append(forwards, scope.UnimplementedForwards()...)
 	}
 	sortForwards(forwards)
-	if a.hasUnresolvedIndexStop() {
-		// Imported units finish before the main file's index types resolve.
-		// Keep typed symbols before export forward state is settled by the unit.
-		a.deferredIndexForwards = append(a.deferredIndexForwards, forwards...)
-		return
-	}
+	return forwards
+}
+
+func (a *Analyzer) reportRoutineForwards(forwards []*Symbol) {
 	for _, sym := range forwards {
 		a.addStructuredError(NewForwardNotImplementedError(sym.DeclPosition, sym.Name))
 	}
@@ -815,17 +817,6 @@ func (a *Analyzer) hasUnresolvedIndexStop() bool {
 		}
 	}
 	return false
-}
-
-// CompleteDeferredIndexForwardChecks settles only imported-unit forwards held
-// while a main-source index stop was provisional. Unit body errors are unchanged.
-func (a *Analyzer) CompleteDeferredIndexForwardChecks(mainStopped bool) {
-	if !mainStopped && !a.compileStopped() && !a.hasUnresolvedIndexStop() {
-		for _, sym := range a.deferredIndexForwards {
-			a.addStructuredError(NewForwardNotImplementedError(sym.DeclPosition, sym.Name))
-		}
-	}
-	a.deferredIndexForwards = nil
 }
 
 // SetHintsLevel configures which hints should be emitted.

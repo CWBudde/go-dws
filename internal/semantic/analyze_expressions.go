@@ -5,6 +5,7 @@ import (
 
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/token"
 )
 
 // ============================================================================
@@ -25,6 +26,9 @@ func (a *Analyzer) analyzeExpression(expr ast.Expression) (resolvedType types.Ty
 	switch e := expr.(type) {
 	case *ast.InvalidExpression:
 		if e.DeferredAssignment {
+			if stmt, ok := a.currentStatement.(*ast.AssignmentStatement); ok && stmt.ValueStart.Type == token.EOF {
+				a.addEOFStop(e.Pos(), stmt.ValueStart.Pos, "Expression expected")
+			}
 			a.addPunctuationStop(e.Pos(), "Expression expected")
 		}
 		return nil

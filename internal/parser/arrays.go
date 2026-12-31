@@ -183,9 +183,18 @@ func (p *Parser) parseArrayLiteral() ast.Expression {
 		}
 
 		// Parse element expression
+		mark := len(p.errors)
 		elementExpr := p.parseExpression(LOWEST)
 		if isInvalidExpression(elementExpr) {
 			return nil
+		}
+		if interruptedCall(elementExpr) {
+			// A stopped call cannot consume a range, comma or closing
+			// bracket. Keep the element so analysis reaches its callee.
+			p.finishArgument(elementExpr, mark)
+			elements = append(elements, elementExpr)
+			elementPositions = append(elementPositions, elementPos)
+			break
 		}
 
 		elem := elementExpr

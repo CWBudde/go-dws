@@ -341,7 +341,7 @@ func (p *Parser) parseAssignmentStatement(builder *NodeBuilder, left ast.Express
 			missing := &ast.InvalidExpression{BaseNode: ast.BaseNode{Token: anchor}, Reason: "expression expected"}
 			if first.Type != lexer.EOF || p.l == nil || !p.l.StoppedByFatal() {
 				stmt.ValueStart = first
-				p.deferExpressionStop(anchor)
+				p.deferExpressionStop(first)
 				missing.DeferredAssignment = true
 			}
 			stmt.Value = missing
@@ -557,8 +557,7 @@ func (p *Parser) parseBlockClosedBy(closers closerSet) *ast.BlockStatement {
 		// ReadBlocks stops at the last token on EOF. This preserves diagnostics
 		// from completed statements and prevents enclosing blocks repeating it.
 		block.Truncated = true
-		anchor := p.anchorFor(currentToken)
-		p.recordStop(NewParserError(anchor.Pos, anchor.Length(), "expected 'end' to close block", ErrMissingEnd))
+		p.recordStop(p.errorAtToken(currentToken, "expected 'end' to close block", ErrMissingEnd))
 	}
 
 	stmt, _ := builder.FinishWithToken(block, p.cursor.Current()).(*ast.BlockStatement)

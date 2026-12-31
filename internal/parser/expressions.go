@@ -311,6 +311,7 @@ func (p *Parser) parseInfixExpression(left ast.Expression) ast.Expression {
 // PRE: cursor is before the list (at opening delimiter)
 // POST: cursor is at the terminator or where the first stop left it.
 func (p *Parser) parseExpressionList() ([]ast.Expression, []lexer.Position) {
+	defer p.enterParentheses()()
 	var commas []lexer.Position
 	list := []ast.Expression{}
 	if p.cursor.Peek(1).Type == lexer.RPAREN {
@@ -352,9 +353,9 @@ func (p *Parser) parseExpressionList() ([]ast.Expression, []lexer.Position) {
 			commas = append(commas, p.cursor.Peek(1).Pos)
 			p.cursor = p.cursor.Advance()
 			continue
-		case lexer.END:
-			// Leave the enclosing block's terminator to its reader.
 		default:
+			// Even a block terminator requires the missing closer. Report
+			// it without consuming the token owned by the enclosing block.
 			p.addExpectedStop(lexer.RPAREN)
 		}
 		break
@@ -372,6 +373,7 @@ func (p *Parser) parseExpressionList() ([]ast.Expression, []lexer.Position) {
 //
 //nolint:gocyclo // Grouped expression parser handling multiple constructs
 func (p *Parser) parseGroupedExpression() ast.Expression {
+	defer p.enterParentheses()()
 	lparenToken := p.cursor.Current()
 
 	// Only calls may have empty parentheses. An empty group reaches
@@ -393,10 +395,7 @@ func (p *Parser) parseGroupedExpression() ast.Expression {
 
 	// The child stopped before the group closed. Preserve its diagnostics
 	// without inventing a second closer or a completed grouping node.
-	if call, interrupted := interruptedCall(exp); interrupted {
-		if call != nil {
-			call.UnclosedGroup = true
-		}
+	if interruptedCall(exp) {
 		return exp
 	}
 

@@ -61,28 +61,39 @@ func (p *Parser) anchorFor(tok lexer.Token) lexer.Token {
 	return tok
 }
 
+// A directive between the last token and EOF has already been processed
+// when an expectation fails. Retain the read position as well as HotPos.
+func (p *Parser) errorAtToken(found lexer.Token, message, code string) *ParserError {
+	anchor := p.anchorFor(found)
+	err := NewParserError(anchor.Pos, anchor.Length(), message, code)
+	if found.Type == lexer.EOF {
+		err.Cursor = found.Pos
+	}
+	return err
+}
+
 // addExpected records DWScript's "X expected" error for a missing token, anchored at
 // the token found instead (the one after the cursor). The cursor is left alone: the
 // caller decides whether to carry on as if the token were present.
 func (p *Parser) addExpected(t lexer.TokenType) {
-	p.addExpectedAt(p.foundToken(), t)
+	p.addExpectedAt(p.cursor.Peek(1), t)
 }
 
 // addExpectedStop records the same diagnostic as a compiler stop, for the places
 // DWScript raises with AddCompilerStop.
 func (p *Parser) addExpectedStop(t lexer.TokenType) {
-	p.addExpectedStopAt(p.foundToken(), t)
+	p.addExpectedStopAt(p.cursor.Peek(1), t)
 }
 
 // addExpectedCurrent records the diagnostic when the cursor already sits on the
 // token found in place of the expected one.
 func (p *Parser) addExpectedCurrent(t lexer.TokenType) {
-	p.addExpectedAt(p.anchorFor(p.cursor.Current()), t)
+	p.addExpectedAt(p.cursor.Current(), t)
 }
 
 // addExpectedStopCurrent is addExpectedCurrent as a compiler stop.
 func (p *Parser) addExpectedStopCurrent(t lexer.TokenType) {
-	p.addExpectedStopAt(p.anchorFor(p.cursor.Current()), t)
+	p.addExpectedStopAt(p.cursor.Current(), t)
 }
 
 // addProcedureOrFunctionStop rejects an invalid class member header at the
@@ -95,14 +106,12 @@ func (p *Parser) addProcedureOrFunctionStop(found lexer.Token) {
 // addExpectedAt records the diagnostic at an explicit anchor, the token found in
 // place of the expected one; the end-of-input rule applies to it too.
 func (p *Parser) addExpectedAt(found lexer.Token, t lexer.TokenType) {
-	anchor := p.anchorFor(found)
-	p.recordError(NewParserError(anchor.Pos, anchor.Length(), expectedSentence(t), getErrorCodeForMissingToken(t)))
+	p.recordError(p.errorAtToken(found, expectedSentence(t), getErrorCodeForMissingToken(t)))
 }
 
 // addExpectedStopAt records the diagnostic at an explicit anchor as a compiler stop.
 func (p *Parser) addExpectedStopAt(found lexer.Token, t lexer.TokenType) {
-	anchor := p.anchorFor(found)
-	p.recordStop(NewParserError(anchor.Pos, anchor.Length(), expectedSentence(t), getErrorCodeForMissingToken(t)))
+	p.recordStop(p.errorAtToken(found, expectedSentence(t), getErrorCodeForMissingToken(t)))
 }
 
 // addTypeExpected records DWScript's "Type expected" for a missing type, anchored

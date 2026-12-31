@@ -170,6 +170,14 @@ func (a *Analyzer) analyzeAddressOfExpression(expr *ast.AddressOfExpression, exp
 		a.addCompilerStop(NewGenericError(target.Pos(), `unexpected "@"`))
 		return nil
 
+	case *ast.MethodCallExpression:
+		if target.Truncated {
+			a.analyzeExpression(target)
+			return nil
+		}
+		a.addUnexpectedAddressOf(expr.Pos())
+		return nil
+
 	default:
 		a.addUnexpectedAddressOf(expr.Pos())
 		return nil

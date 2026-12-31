@@ -74,7 +74,7 @@ end.`
 	// the change at the body without rewriting the literal.
 	checkUnitDefaultEvaluation(t, dir, src, "7\n2\n", false)
 	result := frontend.Compile(src, filepath.Join(dir, "Main.dws"), semantic.HintsLevelDisabled)
-	if got := result.DiagnosticStrings(); len(got) != 1 || got[0] != "Syntax Error: Parameter 0 (x) - default value at implementation does not match declaration or forward [line: 6, column: 38]" {
+	if got := result.DiagnosticStrings(); len(got) != 1 || got[0] != "Syntax Error: Parameter 0 (x) - default value at implementation does not match declaration or forward [line: 6, column: 38, file: Defaults]" {
 		t.Fatalf("diagnostics: %v", got)
 	}
 	u, ok := result.UnitRegistry.GetUnit("Defaults")

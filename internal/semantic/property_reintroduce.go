@@ -204,7 +204,7 @@ func (a *Analyzer) implicitPropertyRequest(call *ast.CallExpression, name *ast.I
 	if call != nil {
 		r.root, r.called, r.paren = call, true, call.ParenPos
 		if len(call.Arguments) != 0 && !call.Truncated {
-			if !reintroducedCallback(prop) {
+			if !canRecoverPropertyCall(prop, call.Interruption) {
 				return propertyRequest{}, false
 			}
 			// A nonempty call retains the opening parenthesis on its
@@ -236,10 +236,6 @@ func (a *Analyzer) analyzeInheritedPropertyRead(expr *ast.InheritedExpression, p
 	return a.resolvePropertyRead(r), true
 }
 
-func reintroducedCallback(prop *types.PropertyInfo) bool {
-	return prop.IsReintroduce && !prop.IsIndexed && isFunctionPointerType(prop.Type)
-}
-
 func (a *Analyzer) inheritedPropertyRequest(expr *ast.InheritedExpression, parent *types.ClassType, nodes []*ast.IndexExpression) (propertyRequest, bool) {
 	if expr.Method == nil {
 		return propertyRequest{}, false
@@ -251,7 +247,8 @@ func (a *Analyzer) inheritedPropertyRequest(expr *ast.InheritedExpression, paren
 	if expr.Truncated && !canRecoverPropertyCall(prop, expr.Interruption) {
 		return propertyRequest{}, false
 	}
-	if !expr.Truncated && len(expr.Arguments) != 0 && (prop.IsIndexed || !isFunctionPointerType(prop.Type)) {
+	if !expr.Truncated && len(expr.Arguments) != 0 && !canRecoverPropertyCall(prop, expr.Interruption) &&
+		(prop.IsIndexed || !isFunctionPointerType(prop.Type)) {
 		return propertyRequest{}, false
 	}
 	r := propertyRequest{
@@ -339,7 +336,7 @@ func (a *Analyzer) resolvePropertyRead(r propertyRequest) types.Type {
 	if interrupted := r.interruptedPropertyArgument(); interrupted != nil {
 		a.recoverPropertyArgument(r, interrupted)
 	} else if pos := r.unexpectedCallArgument(); pos.IsValid() {
-		a.reportMissingPropertyCloser(pos, a.inTruncatedArgument)
+		a.reportMissingPropertyCloser(pos, pos, a.inTruncatedArgument)
 		if isFunctionPointerType(prop.Type) {
 			return nil
 		}

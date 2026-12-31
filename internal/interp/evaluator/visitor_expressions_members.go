@@ -152,16 +152,26 @@ func (e *Evaluator) unitReceiver(object ast.Expression, ctx *ExecutionContext) s
 		if unit := info.UnitReceiver(object); unit != "" {
 			return unit
 		}
+		if info.GetResolvedType(object) != nil {
+			return ""
+		}
 	}
 	// Direct evaluator callers may supply unannotated single-name receivers.
-	if name, ok := object.(*ast.Identifier); ok {
-		if _, exists := ctx.Env().Get(name.Value); !exists {
-			if _, exists := e.UnitRegistry().GetUnit(name.Value); exists {
-				return name.Value
-			}
+	if name, ok := object.(*ast.Identifier); ok && !e.hasValueReceiver(name.Value, ctx) {
+		if _, exists := e.UnitRegistry().GetUnit(name.Value); exists {
+			return name.Value
 		}
 	}
 	return ""
+}
+
+// Unchecked code can reach an implicit Self field or property before a
+// unit of the same name. Probe the declaration without executing a getter.
+func (e *Evaluator) hasValueReceiver(name string, ctx *ExecutionContext) bool {
+	if _, exists := ctx.Env().Get(name); exists {
+		return true
+	}
+	return e.identifierIsInstanceMember(name, ctx)
 }
 
 // normalizeMemberReceiver dereferences storage and invokes an implicit callable

@@ -74,7 +74,7 @@ func RegisterGlobalVarsFunctions(r *Registry) {
 		Sig([]types.Type{S, V}, V))
 	r.registerInternal("TryReadGlobalVar", varParamOnlyGlobalVarFunc("TryReadGlobalVar"), CategoryGlobalVars,
 		"Reads a process-wide global into a var parameter, reporting whether it existed",
-		Sig([]types.Type{S, V}, B).WithVarParams(1))
+		Sig([]types.Type{S, V}, B).withVarNames(1, "v"))
 	r.registerInternal("DeleteGlobalVar", DeleteGlobalVar, CategoryGlobalVars,
 		"Deletes a process-wide global, reporting whether it existed",
 		Sig([]types.Type{S}, B))
@@ -109,16 +109,16 @@ func RegisterGlobalVarsFunctions(r *Registry) {
 		Sig([]types.Type{S, V}, B))
 	r.registerInternal("GlobalQueuePull", varParamOnlyGlobalVarFunc("GlobalQueuePull"), CategoryGlobalVars,
 		"Removes the front value of a process-wide queue into a var parameter",
-		Sig([]types.Type{S, V}, B).WithVarParams(1))
+		Sig([]types.Type{S, V}, B).withVarNames(1, "v"))
 	r.registerInternal("GlobalQueuePop", varParamOnlyGlobalVarFunc("GlobalQueuePop"), CategoryGlobalVars,
 		"Removes the back value of a process-wide queue into a var parameter",
-		Sig([]types.Type{S, V}, B).WithVarParams(1))
+		Sig([]types.Type{S, V}, B).withVarNames(1, "v"))
 	r.registerInternal("GlobalQueueFirst", varParamOnlyGlobalVarFunc("GlobalQueueFirst"), CategoryGlobalVars,
 		"Reads the front value of a process-wide queue without removing it",
-		Sig([]types.Type{S, V}, B).WithVarParams(1))
+		Sig([]types.Type{S, V}, B).withVarNames(1, "v"))
 	r.registerInternal("GlobalQueuePeek", varParamOnlyGlobalVarFunc("GlobalQueuePeek"), CategoryGlobalVars,
 		"Reads the back value of a process-wide queue without removing it",
-		Sig([]types.Type{S, V}, B).WithVarParams(1))
+		Sig([]types.Type{S, V}, B).withVarNames(1, "v"))
 	r.registerInternal("GlobalQueueLength", GlobalQueueLength, CategoryGlobalVars,
 		"Returns the number of entries in a process-wide queue",
 		Sig([]types.Type{S}, I))
@@ -751,7 +751,7 @@ func RegisterVariantFunctions(r *Registry) {
 	r.registerInternal("VarAsType", VarAsType, CategoryVariant, "Converts Variant to specified type code",
 		Sig([]types.Type{V, I}, V).WithConstraints(autoBoxedVariantParameter, ParameterConstraint{Types: []types.Type{types.INTEGER, types.STRING}}))
 	r.registerInternal("VarClear", VarClear, CategoryVariant, "Clears a Variant variable to its unassigned state",
-		Sig([]types.Type{V}, nil).WithConstraints(varVariantParameter)) // Procedure with a var parameter
+		SigOverloaded([]types.Type{V}, nil, 1).withVarNames(0, "v").WithConstraints(varVariantParameter))
 }
 
 // RegisterArrayFunctions registers all array built-in functions.
@@ -779,9 +779,9 @@ func RegisterArrayFunctions(r *Registry) {
 	r.RegisterWithSignature("Add", Add, CategoryArray, "Appends an element to the end of a dynamic array",
 		Sig([]types.Type{V, V}, nil)) // Procedure
 	r.registerInternal("Delete", Delete, CategoryArray, "Removes an element at the specified index from a dynamic array",
-		SigOptional([]types.Type{V, I, I}, nil, 2)) // Optional count
+		SigOptional([]types.Type{V, I, I}, nil, 2).withVarNames(0, "S"))
 	r.registerInternal("SetLength", SetLength, CategoryArray, "Resizes a dynamic array or string to the specified length",
-		Sig([]types.Type{V, I}, nil)) // Procedure
+		Sig([]types.Type{V, I}, nil).withVarNames(0, "S"))
 	r.RegisterWithSignature("Concat", Concat, CategoryArray, "Concatenates multiple strings or arrays into a new array/string",
 		SigVariadic([]types.Type{V}, V, 1))
 	r.RegisterWithSignature("Slice", Slice, CategoryArray, "Extracts a portion of an array",

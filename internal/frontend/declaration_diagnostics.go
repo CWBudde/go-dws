@@ -59,7 +59,7 @@ func restoreDeclarationDiagnosticOrder(diags []Diagnostic) {
 }
 
 func diagnosticPositionBefore(left, right Diagnostic) bool {
-	return left.Line < right.Line || (left.Line == right.Line && left.Column < right.Column)
+	return positionBefore(left.cutPosition(), right.cutPosition())
 }
 
 func isDeclarationBoundaryDiagnostic(diag Diagnostic) bool {

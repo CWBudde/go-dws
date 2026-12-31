@@ -58,6 +58,38 @@ func TestCompile_TruncatedQualifiedCall(t *testing.T) {
 	})
 }
 
+func TestCompile_TruncatedCallClosers(t *testing.T) {
+	// ReadArguments requires the closing parenthesis even when the next
+	// token closes the block. The EOF anchor is the last token consumed.
+	const closer = `")" expected`
+	for _, tt := range []struct {
+		source string
+		want   []expectedMessage
+	}{
+		{"begin Internal.Abs(123 {$HINT 'early'} end; {$HINT 'late'} PrintLn('REACHED');", []expectedMessage{
+			hintAt(1, 26, "early"), stopAt(1, 40, closer),
+		}},
+		{"begin PrintLn(1 end;", []expectedMessage{stopAt(1, 17, closer)}},
+		{"var x:=1; begin PrintLn(x end;", []expectedMessage{stopAt(1, 27, closer)}},
+		{"var x:=1; begin Internal.Abs(x end;", []expectedMessage{stopAt(1, 32, closer)}},
+		{"var x:=1; PrintLn(x", []expectedMessage{stopAt(1, 19, closer)}},
+		{"var x:=1; PrintLn(x {$HINT 'seen'}", []expectedMessage{hintAt(1, 23, "seen"), stopAt(1, 19, closer)}},
+		{"PrintLn(1 {$HINT 'seen'}", []expectedMessage{hintAt(1, 13, "seen"), stopAt(1, 9, closer)}},
+		{"var x:=1; begin PrintLn(x); end; {$HINT 'later'}", []expectedMessage{hintAt(1, 36, "later")}},
+	} {
+		checkOrderedMessages(t, tt.source, tt.want...)
+	}
+	const source = "default.println({$HINT 'seen'}"
+	stop := stopAt(1, 16, "Expression expected")
+	seen := hintAt(1, 19, "seen")
+	checkOrderedMessages(t, source, hintAt(1, 1, `"default" does not match case of declaration ("Default")`), seen, stop)
+	checkMessagesWithOptions(t, source, Options{SkipTypeCheck: true, HintsLevel: semantic.HintsLevelPedantic}, seen, stop)
+	checkOrderedMessages(t, "Default.Low({$HINT 'late'}", stopAt(1, 9, `Unknown name "Default.Low"`))
+	checkOrderedMessages(t, "PrintLn([Default.Low({$HINT 'late'};", stopAt(1, 18, `Unknown name "Default.Low"`))
+	checkOrderedMessages(t, "PrintLn([1, Default.Low(;", stopAt(1, 21, `Unknown name "Default.Low"`))
+	checkOrderedMessages(t, "PrintLn(@Default.Low(;", stopAt(1, 18, `Unknown name "Default.Low"`))
+}
+
 func TestCompile_TruncatedImportedCall(t *testing.T) {
 	dir := t.TempDir()
 	unit := "unit Tools; interface type T = class end; procedure Work; implementation procedure Work; begin end; end."

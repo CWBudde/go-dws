@@ -965,6 +965,8 @@ func (a *Analyzer) analyzeMethodReferenceInPointerContext(expr *ast.MemberAccess
 	classMethod := a.isClassMethodInHierarchy(classType, memberName)
 	if selected := a.methodReferenceOverload(expr.Member, classType, expected, isMetaclass); selected != nil {
 		methodType, classMethod = selected.Signature, selected.IsClassMethod
+	} else {
+		a.recordMethodSignatureUsage(classType, memberName, methodType)
 	}
 	ptrType := methodPointerFromFunctionType(methodType)
 	if name := a.declaredMethodName(classType, memberName); name != "" {

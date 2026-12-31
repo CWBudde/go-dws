@@ -78,17 +78,17 @@ func (a *Analyzer) analyzeTryStatement(stmt *ast.TryStatement) {
 
 	// Analyze try block
 	if stmt.TryBlock != nil {
-		a.analyzeBlock(stmt.TryBlock)
+		a.withStatementClosers(`"except" or "finally"`, func() { a.analyzeBlock(stmt.TryBlock) })
 	}
 
 	// Analyze except clause if present
 	if stmt.ExceptClause != nil {
-		a.analyzeExceptClause(stmt.ExceptClause)
+		a.withStatementClosers(`"finally" or "end"`, func() { a.analyzeExceptClause(stmt.ExceptClause) })
 	}
 
 	// Analyze finally clause if present
 	if stmt.FinallyClause != nil {
-		a.analyzeFinallyClause(stmt.FinallyClause)
+		a.withStatementClosers(`"end"`, func() { a.analyzeFinallyClause(stmt.FinallyClause) })
 	}
 
 	// Validate that at least one of except or finally is present

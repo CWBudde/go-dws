@@ -151,7 +151,6 @@ type Result struct {
 	conditionalDefines        []string
 	deferredLexerDiagnostics  []Diagnostic
 	deferredParserDiagnostics []Diagnostic
-	deferredUnitForwards      []deferredUnitForwardCheck
 	unitMemberChecks          map[*units.Unit]*semantic.Analyzer
 	unitRecovery              map[*units.Unit][]Diagnostic
 }
@@ -496,8 +495,6 @@ func compileParsedResult(result *Result, source string, opts Options) *Result {
 	mainDiagnostics = dropResolvedIndexStops(dropProvisional(mainDiagnostics), result.SemanticInfo)
 	mainDiagnostics = dropDiagnosticsAfterStop(append(mainDiagnostics, semanticDiagnostics(analyzer)...))
 	setDiagnosticSource(mainDiagnostics, opts.Filename)
-	deferredUnitDiagnostics := completeDeferredUnitIndexForwards(result, mainDiagnostics)
-	unitDiagnostics = append(unitDiagnostics, deferredUnitDiagnostics...)
 	restoreStatementWarningOrder(mainDiagnostics)
 	sortDiagnostics(mainDiagnostics)
 	restoreDeclarationDiagnosticOrder(mainDiagnostics)
@@ -585,7 +582,7 @@ func dropDiagnosticsAfterStop(diags []Diagnostic) []Diagnostic {
 	cut, stopPhase := stop.cutPosition(), stop.Phase
 	kept := diags[:0]
 	for _, diag := range diags {
-		pos := diag.position()
+		pos := diag.cutPosition()
 		if diag.atEOF || positionBefore(cut, pos) ||
 			(pos == cut && stopPhase == PhaseSemantic && diag.Phase == PhaseParsing) {
 			continue
@@ -675,26 +672,27 @@ func safeAnalyze(analyzer *semantic.Analyzer, result *Result) (err error) {
 	return analyzer.Analyze(result.Program)
 }
 
-// A directive can be ordered against a semantic advisory or a diagnostic
-// with an explicit emission cursor. A read-only write, for example, is
-// displayed at the member but emitted after consuming the operator.
+// Compare a directive with each reached diagnostic, regardless of severity.
+// A read-only write, for example, is displayed at the member but emitted
+// after consuming the operator. A missing closer at EOF points backwards.
 //
 // A diagnostic from a different source uses independent line numbers. Keep
 // its position in the merged stream, including hints inserted at a uses clause.
-func directiveAgainstSemantic(left, right Diagnostic) bool {
+func directiveAtBoundary(left, right Diagnostic) bool {
 	if left.sourceFile != right.sourceFile {
 		return false
 	}
-	return isDirectiveDiagnostic(left) && hasSemanticEmissionPosition(right) ||
-		isDirectiveDiagnostic(right) && hasSemanticEmissionPosition(left)
+	return isDirectiveDiagnostic(left) && hasEmissionPosition(right) ||
+		isDirectiveDiagnostic(right) && hasEmissionPosition(left)
 }
 
 func isDirectiveDiagnostic(diag Diagnostic) bool {
 	return diag.lexerDirective && diag.Line != 0
 }
 
-func hasSemanticEmissionPosition(diag Diagnostic) bool {
-	return diag.Phase == PhaseSemantic && diag.Line != 0 && (diag.Severity != SeverityError || diag.cursorLine != 0)
+func hasEmissionPosition(diag Diagnostic) bool {
+	return diag.Line != 0 && (diag.Phase == PhaseSemantic || diag.cursorLine != 0) &&
+		diagnosticDeferredBucket(diag) == immediateBucket
 }
 
 func setDiagnosticSource(diags []Diagnostic, filename string) {
@@ -735,7 +733,7 @@ func sortDiagnostics(diags []Diagnostic) {
 		// semantic one, which the rule below would then pin there. Order such a
 		// diagnostic against a semantic message by its emission position
 		// when known, including on a shared line.
-		if directiveAgainstSemantic(left, right) {
+		if directiveAtBoundary(left, right) {
 			return positionBefore(left.cutPosition(), right.cutPosition())
 		}
 
@@ -951,14 +949,18 @@ func parserStopPositions(errs []*parser.ParserError) (first, definite lexer.Posi
 		if err == nil || !err.Stop {
 			continue
 		}
-		if first.Line == 0 || positionBefore(err.Pos, first) {
-			first = err.Pos
+		at := err.Pos
+		if err.Cursor.IsValid() {
+			at = err.Cursor
+		}
+		if first.Line == 0 || positionBefore(at, first) {
+			first = at
 		}
 		if err.Provisional || err.DeferredIndex != nil {
 			continue
 		}
-		if definite.Line == 0 || positionBefore(err.Pos, definite) {
-			definite = err.Pos
+		if definite.Line == 0 || positionBefore(at, definite) {
+			definite = at
 		}
 	}
 	return first, definite
@@ -1063,6 +1065,8 @@ func parserDiagnostics(errors []*parser.ParserError) []Diagnostic {
 			Phase:          PhaseParsing,
 			Line:           err.Pos.Line,
 			Column:         err.Pos.Column,
+			cursorLine:     err.Cursor.Line,
+			cursorColumn:   err.Cursor.Column,
 			Length:         err.Length,
 			Severity:       SeverityError,
 			Fatal:          true,
