@@ -44,7 +44,49 @@ func (e *Evaluator) recordIndexBinding(node *ast.IndexExpression, ctx *Execution
 			return binding
 		}
 	}
+	if id, ok := root.(*ast.Identifier); ok {
+		if binding := uncheckedRecordMember(id, indices, ctx); binding != nil {
+			return binding
+		}
+	}
 	return bind(root, "")
+}
+
+// Look only as far as the nearest receiver. A local hides the property,
+// while a global outside the record's scope does not.
+func uncheckedRecordMember(id *ast.Identifier, indices []ast.Expression, ctx *ExecutionContext) *ast.RecordIndexBinding {
+	for scope := ctx.Env(); scope != nil; scope = scope.Outer() {
+		if _, ok := scope.GetLocal(id.Value); ok {
+			return nil
+		}
+		if _, ok := scope.GetLocal(localFunctionSetKey(id.Value)); ok {
+			return nil
+		}
+		self, found := scope.GetLocal("Self")
+		if !found {
+			self, found = scope.GetLocal("__CurrentRecord__")
+		}
+		if !found {
+			continue
+		}
+		record, ok := self.(interface{ GetRecordType() *types.RecordType })
+		if !ok {
+			return nil
+		}
+		owner := record.GetRecordType()
+		prop := property.RecordMember(owner, id.Value)
+		if prop == nil || !prop.IsIndexed {
+			return nil
+		}
+		class, meta := self.(*runtime.RecordTypeValue)
+		if meta && !prop.IsClassProperty && !class.HasStaticMethod(prop.ReadField) && !class.HasStaticMethod(prop.WriteField) {
+			return nil
+		}
+		binding := property.RecordIndex(&ast.SelfExpression{BaseNode: id.BaseNode}, owner, prop, indices)
+		binding.RecordTypeReceiver = meta
+		return binding
+	}
+	return nil
 }
 
 func (e *Evaluator) validateRecordIndexBinding(node *ast.IndexExpression, b *ast.RecordIndexBinding, write bool, ctx *ExecutionContext) Value {
@@ -78,8 +120,16 @@ func (e *Evaluator) prepareRecordIndex(node *ast.IndexExpression, binding *ast.R
 		return recordIndex{}, failure
 	}
 	prop := binding.Property
-	receiver := e.Eval(binding.Receiver, ctx)
-	receiver = e.normalizeMemberReceiver(receiver, binding.Receiver, node, ctx)
+	var receiver Value
+	if binding.RecordTypeReceiver {
+		receiver, _ = ctx.Env().Get("__CurrentRecord__")
+		if receiver == nil {
+			return recordIndex{}, e.newError(node, "missing enclosing record type")
+		}
+	} else {
+		receiver = e.Eval(binding.Receiver, ctx)
+		receiver = e.normalizeMemberReceiver(receiver, binding.Receiver, node, ctx)
+	}
 	if isError(receiver) || ctx.Exception() != nil {
 		return recordIndex{}, receiver
 	}

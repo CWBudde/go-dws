@@ -185,6 +185,22 @@ PrintLn(rows[0,0].F); PrintLn(other.F); PrintLn(saved[0]); PrintLn(a[0]);`
 // RecordIndexAccessors exercises bodies in their declaring scope. Forwarding
 // changes the public parameter names without changing storage or evaluation.
 func RecordIndexAccessors() []Case {
+	const staticMethods = `type T = record
+ class function Get(var i: Integer): Integer; begin Inc(i); Result := i; end;
+ class procedure Put(var i: Integer; v: Integer); begin Inc(i); Print(v); end;
+`
+	const staticUse = ` property P[var j: Integer]: Integer read Get write Put;
+ class procedure Test; begin var j := 3; Print(P[j]); Print(j); P[j] := 8; Print(j); end;
+end; T.Test;`
+	const implicit = `type T = record
+ function Get(var i: Integer): Integer; begin Inc(i); Result := i; end;
+ procedure Put(var i: Integer; v: Integer); begin Inc(i); Print(v); end;
+ property P[var j: Integer]: Integer read Get write Put;
+`
+	const call = ` end;
+end; var r: T; r.Test;`
+	const bare = ` procedure Test; begin var j := 3; Print(P[j]); Print(j); P[j] := 8; Print(j);`
+	const shadow = ` var j := 0; Print(P[j]); Print(j); P[j] := 8; Print(P[0]);`
 	const members = `
  property P[a: Integer]: Integer read (a+1) write (F := Value+a);
  property Q[b: Integer]: Integer read P write P;
@@ -194,6 +210,26 @@ end;
 	const use = `var a := 100;
 Print(r.P[3]); Print(r.Last[5]); r[7] := 2; Print(r.F); Print(a);`
 	return []Case{
+		{Name: "record-index/bare-index-result", Source: `type TR=record
+ function Get(var n:Integer):Integer; begin Inc(n); Result:=n; end;
+ property P[var i:Integer]:Integer read Get; default;
+end;
+var r:TR; var j:=3;
+type Box=record
+ function Give(i:Integer):TR; begin Print('B'); Result:=r; end;
+ property Items[i:Integer]:TR read Give; default;
+ procedure Test; begin Print(Items[0].P[j]); Print(j); Print(Items[0][j]); Print(j); end;
+end;
+var x:Box; x.Test;`, Output: "B44B55"},
+		{Name: "record-index/bare-class-method", Source: staticMethods + staticUse, Output: "4485"},
+		{Name: "record-index/bare-static", Source: staticMethods + " class" + staticUse, Output: "4485"},
+		{Name: "record-index/bare", Source: implicit + bare + call, Output: "4485"},
+		{Name: "record-index/self", Source: implicit + ` procedure Test; begin var j := 3; Print(Self.P[j]); Print(j); Self.P[j] := 8; Print(j);` + call, Output: "4485"},
+		{Name: "record-index/bare-global", Source: "var P: array of Integer := [0,0,0,3];\n" + implicit + bare + call + " Print(P[3]);", Output: "44853"},
+		{Name: "record-index/bare-local", Source: implicit + ` procedure Test; begin var P: array of Integer := [4];` + shadow + call, Output: "408"},
+		{Name: "record-index/bare-parameter", Source: implicit + ` procedure Test(P: array of Integer); begin` + shadow + " end; end; var r: T; r.Test([4]);", Output: "408"},
+		{Name: "record-index/bare-expression", Source: implicit + ` property Q[var k: Integer]: Integer read (P[k]) write (P[k] := Value);
+ procedure Test; begin var j := 3; Print(Q[j]); Print(j); Q[j] := 8; Print(j);` + call, Output: "4485"},
 		{Name: "record-index/expression", Source: "type T = record F: Integer;" + members + "var r: T; " + use, Output: "469100"},
 		{Name: "record-index/expression-inline", Source: "var r: record F: Integer;" + members + use, Output: "469100"},
 		{Name: "record-index/expression-anonymous", Source: "var r := record F := 0;" + members + use, Output: "469100"},

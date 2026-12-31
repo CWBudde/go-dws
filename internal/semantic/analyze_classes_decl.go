@@ -1118,8 +1118,10 @@ func (a *Analyzer) bindRecordProperties(recordType *types.RecordType, classMetho
 			continue
 		}
 		a.symbols.Define(propInfo.Name, propInfo.Type, token.Position{})
-		if !classMethod && !propInfo.IsIndexed && !recordPropertyIsStatic(recordType, propInfo) {
-			if sym, ok := a.symbols.Resolve(propInfo.Name); ok {
+		if sym, ok := a.symbols.Resolve(propInfo.Name); ok {
+			if propInfo.IsIndexed {
+				sym.methodScopeMember = true
+			} else if !classMethod && !recordPropertyIsStatic(recordType, propInfo) {
 				sym.recordProperty = propInfo
 			}
 		}

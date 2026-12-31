@@ -48,6 +48,11 @@ func (e *Evaluator) uncheckedIndexResult(index *ast.IndexExpression, ctx *Execut
 		typ, named = e.uncheckedMemberType(v.Object, v.Member, ctx)
 	case *ast.MethodCallExpression:
 		typ, named = e.uncheckedMemberType(v.Object, v.Method, ctx)
+	case *ast.Identifier:
+		if binding := uncheckedRecordMember(v, indices, ctx); binding != nil {
+			return types.GetUnderlyingType(binding.Property.Type)
+		}
+		typ = e.uncheckedNamedType(v.Value, ctx)
 	default:
 		typ = e.uncheckedReceiverType(root, ctx)
 	}

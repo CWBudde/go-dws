@@ -56,6 +56,11 @@ func recordPropertyIsStatic(record *types.RecordType, prop *types.RecordProperty
 // a record with a default indexer. Reuse the interface probe in both cases.
 func (a *Analyzer) recordIndexBinding(expr *ast.IndexExpression) *ast.RecordIndexBinding {
 	root, indices := propertyIndexGroup(expr)
+	if id, ok := root.(*ast.Identifier); ok && a.currentRecord != nil {
+		if binding := a.implicitRecordIndex(id, indices); binding != nil {
+			return binding
+		}
+	}
 	receiver, name := root, ""
 	if member, ok := a.indexPropertyMember(root); ok {
 		obj := a.indexReceiverPreview(member.Object)
@@ -85,6 +90,28 @@ func (a *Analyzer) recordIndexBinding(expr *ast.IndexExpression) *ast.RecordInde
 	return property.RecordIndex(receiver, record, prop, indices)
 }
 
+// Only the synthesized member can consume the brackets. A parameter
+// or a nearer local array with the same spelling still owns its indices.
+func (a *Analyzer) implicitRecordIndex(id *ast.Identifier, indices []ast.Expression) *ast.RecordIndexBinding {
+	sym, ok := a.symbols.Resolve(id.Value)
+	if !ok || !sym.methodScopeMember {
+		return nil
+	}
+	prop := a.currentRecord.GetProperty(id.Value)
+	if prop == nil || !prop.IsIndexed {
+		return nil
+	}
+	self := &ast.SelfExpression{BaseNode: id.BaseNode}
+	binding := property.RecordIndex(self, a.currentRecord, prop, indices)
+	if a.inClassMethod {
+		binding.RecordTypeReceiver = true
+		a.semanticInfo.SetResolvedType(self, types.NewRecordMetaType(a.currentRecord))
+	} else {
+		a.semanticInfo.SetResolvedType(self, a.currentRecord)
+	}
+	return binding
+}
+
 func (a *Analyzer) indexReceiverPreview(receiver ast.Expression) types.Type {
 	typ, probed := a.probedReceivers[receiver]
 	if !probed {
@@ -103,6 +130,9 @@ func (a *Analyzer) analyzeRecordIndex(expr *ast.IndexExpression, binding *ast.Re
 	if member, ok := root.(*ast.MemberAccessExpression); ok && member.Object == binding.Receiver {
 		pos = member.Member.Pos()
 		a.addIdentifierCaseHint(member.Member, prop.Name)
+	} else if id, ok := root.(*ast.Identifier); ok && id != binding.Receiver {
+		pos = id.Pos()
+		a.addIdentifierCaseHint(id, prop.Name)
 	}
 	a.semanticInfo.MarkResolvedIndexedProperty(expr)
 	if !a.isRecordMemberVisible(record, prop.Visibility) {

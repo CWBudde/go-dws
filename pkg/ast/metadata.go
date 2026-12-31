@@ -693,6 +693,9 @@ type RecordIndexBinding struct {
 	// WriterByRef means the final setter parameter takes the address of
 	// the assigned expression, independently of any var index parameters.
 	WriterByRef bool
+	// RecordTypeReceiver selects the enclosing class method's record
+	// type for a bare property. Such methods have no instance Self.
+	RecordTypeReceiver bool
 }
 
 // SetRecordIndex binds a named or default property to its complete index list.
