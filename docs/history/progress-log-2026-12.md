@@ -5249,3 +5249,76 @@ The [filter language tests](../../internal/filter/include_test.go) now
 check anonymous procedures in ordinary code and both filter modes. The
 ordinary language accepts them under the same [upstream rule](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L11950-L11953)
 as in 15.2.
+
+### Phase 15 verification
+
+The [interpreter checks](../../CONTRIBUTING.md#regression-checks) ran at
+[the starting commit](https://github.com/CWBudde/go-dws/commit/afd25e241b5ccb64196414cfee22364c673ce2de),
+after each numbered item and after the
+[review fixes](https://github.com/CWBudde/go-dws/commit/f52885f2b213a6d8940f21e80302969f9618a45e).
+The Go and CLI reports agreed on counts and failure names in all 41
+in-scope categories. Of 1,821 inputs, 1,793 passed, 26 were skipped
+and the two [documented string cases](../decisions/known-divergences.md#fixtures-that-cannot-pass-as-written)
+failed, `SimpleScripts/for_in_str` and `SimpleScripts/for_in_str2`.
+All 150 required names matched the files, source manifest and pass
+manifest. No fixture, baseline or generated status file changed.
+
+| Suites | Pass suite matched | Fail suite matched | Skipped |
+| --- | ---: | ---: | ---: |
+| Helpers | 27 | 18 | 0 |
+| Overloads | 39 | 14 | 0 |
+| Interfaces | 33 | 19 | 0 |
+
+All 87 focused tests passed on Linux 386 and amd64 with CGO disabled.
+Twenty shuffled repetitions on amd64 kept the same ordered diagnostics,
+including the checks in both language modes. The full suite passed all
+58 packages with tests on Go 1.26.8 and under the race detector on Go
+1.24.13. Formatting, `go mod tidy -diff`, `go vet ./...` and lint against
+the starting commit passed. The browser checks matched 10 HTML outputs,
+57 JS outputs in each of two modes and five diagnostic lists. The Wasm
+unit tests and five Node smoke suites also passed.
+
+```sh
+go test -count=1 ./internal/frontend ./internal/semantic ./internal/interp ./internal/lower ./pkg/dwscript
+checks="^Test(Compile_(CallableMember|OrdOperands|CompositeDefault|Default(Class|Implementation|\
+Parameter)|ImportedParameter|ConstructorSelection|ExactOverload|Overload(Reference|\
+ReturnType|Simple)|ForwardDefaultDirection|Helper|RecordHelper)|UnitChangedDefault|\
+FunctionPointerType_Defaults|MergeOrdinalRanges|BestOverloadsWithStorage_OmittedArguments|\
+SemanticInfo_(StoredCallback|ParameterDefault)|MemberDefaultLocalConstant|\
+AnonymousProcedureDefaultSource|CompositeDefault|CallableMembers|ConstructorSelection|\
+OverloadReferences|Helper(Owners|Ranking)|ParentHelperOverloadOwnership|\
+FilterAnonymousProcedure|AssignmentCallReading_UncheckedLocalName|\
+WritableArgumentCompatibility)"
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go test -count=20 -shuffle=on -run "$checks" \
+  ./internal/frontend ./internal/semantic ./internal/interp/evaluator ./internal/filter \
+  ./internal/lower ./pkg/ast ./pkg/dwscript ./internal/types
+go test -count=1 -tags llvm -run '^Test(BackendOperations|BytecodeOperations|OperationEquivalence|BackendOperationsLLVM)$' ./cmd/backend-report ./cmd/dwscript
+```
+
+All 84 [shared cases](../../internal/testutil/equivalence/cases.go) ran
+on the API, CLI, checked evaluator, VM, DWC reload, both JavaScript profiles,
+Wasm and native LLVM. They cover seven defaults, four typed references,
+ten constructors, 17 helper owner cases, ten ranking cases, seven argument
+contexts and 29 stored callbacks. The scalar IR executor runs its own
+subset. An unresolved comparison in [15.7](#157-helper-ranking-and-argument-context)
+contributes no pass.
+
+The separate [backend fixture checks](../decisions/compiler-backends.md#running-backend-fixtures)
+met all existing thresholds on Linux amd64 with Go 1.24.13, Node 22.22.1
+and Clang 21.1.8. The review fixes left the counts, execution and diagnostic
+breakdown and failing filenames unchanged. The two middle result columns
+count successful executions and matching compiler diagnostics respectively.
+
+| Target | Suites | Inputs | Executions | Diagnostics | Failed | Skipped |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Scalar IR | 6 | 684 | 161 | 13 | 508 | 2 |
+| VM | 16 | 978 | 960 | 13 | 3 | 2 |
+| Reloaded DWC | 16 | 978 | 960 | 13 | 3 | 2 |
+| JavaScript | 16 | 975 | 922 | 17 | 36 | 0 |
+| JavaScript DWScript profile | 16 | 975 | 935 | 13 | 27 | 0 |
+| Wasm | 16 | 978 | 938 | 13 | 25 | 2 |
+| Native LLVM | 16 | 978 | 956 | 13 | 7 | 2 |
+
+IR ran Algorithms, BuildScripts, FunctionsMath, FunctionsString,
+OverloadsPass and SimpleScripts with `--category NAME --check --list-fails`.
+The other profiles used `--corpus --check --list-fails`.

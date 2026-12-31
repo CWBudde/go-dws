@@ -109,7 +109,7 @@ defaults. Preserve the [existing helper controls](docs/architecture/helper-overl
   before the outer mismatch and count evaluations
   of receiver, `var` and lazy arguments. Retest ordinary and method overloads
   before changing shared ranking weights.
-- [ ] 15.8 **Verify callable member dispatch.** Keep `r.cb(3)` returning 6 for
+- [x] [15.8](https://github.com/CWBudde/go-dws/commit/6c9e63bd91d84e32fa5d56b38b726cf9fcf1ac30) **Verify callable member dispatch.** Keep `r.cb(3)` returning 6 for
   a stored doubling function and [record Ord](internal/frontend/ord_test.go)
   accepting a Float. Compare a missing argument, grouped reference, nil field,
   same-named local and implicit receiver in record, class and interface methods.

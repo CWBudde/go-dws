@@ -142,15 +142,19 @@ behaviour. A passing control alone gives no reason to widen a feature.
   rank arguments without a result-type tie-break. A routine reference can supply
   an expected signature. A record's [own `Ord` method](../../internal/frontend/ord_test.go)
   accepts a Float. A record field holding a doubling function returns 6 for `r.cb(3)`.
+- **Callable signatures.** Each [helper overload](../guide/helpers.md#overloaded-implementations)
+  needs its own body or exemption. The [Phase 15 checks](../history/progress-log-2026-12.md#phase-15-callable-signatures-and-overloads)
+  cover declaration matching, inherited constructors, defaults, helper
+  selection and [stored callbacks](../guide/lambdas.md#calling-a-stored-callback).
 
 ### Open comparisons
 
-- [Phase 15](../../PLAN.md#phase-15-callable-signatures-and-overloads) covers
-  default parameters and modifiers, composite forward defaults, exact overload
-  matching and inherited constructor candidates. One helper implementation
-  currently clears every pending overload with the same name. The
-  [helper comparison](../architecture/helper-overload-measurement-2026-10.md)
-  explains why changing shared overload ranking requires separate evidence.
+- **Untyped overloaded references.** When `Fn` and `Pick` each have Integer
+  and String alternatives and `Pick` expects different callback signatures,
+  go-dws rejects `n.Pick(@Fn)`. The [pinned source](../history/progress-log-2026-12.md#157-helper-ranking-and-argument-context)
+  leaves the selected global overload uncertain for this input. Give
+  `@Fn` a [typed callback variable](../guide/helpers.md#choosing-an-overload)
+  before calling `Pick`.
 - [Phase 16](../../PLAN.md#phase-16-indexed-records-and-property-calls) covers
   [record index execution](../guide/records.md) and further property call forms.
   All three `property_reintroduce` fixtures pass. Checked scalar reads support
