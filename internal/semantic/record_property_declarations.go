@@ -44,6 +44,10 @@ func (a *Analyzer) validateRecordPropertyDeclarations(record *types.RecordType, 
 		if info == nil || len(info.IndexParamTypes) != len(prop.IndexParams) {
 			continue
 		}
+		// The named accessors refer to methods as soon as the property is
+		// declared. A writer takes one additional argument for the value.
+		a.useRecordAccessor(record, prop.ReadField, info.IsClassProperty, len(info.IndexParamTypes))
+		a.useRecordAccessor(record, prop.WriteField, info.IsClassProperty, len(info.IndexParamTypes)+1)
 		if !info.IsIndexed {
 			// Binding an accessor is itself a reference, even if no one
 			// reads or writes the property later.
@@ -72,6 +76,18 @@ func (a *Analyzer) validateRecordPropertyDeclarations(record *types.RecordType, 
 	}
 	a.checkRecordIndexCycles(props)
 	return invalidGetter
+}
+
+func (a *Analyzer) useRecordAccessor(record *types.RecordType, name string, class bool, count int) {
+	if name == "" || len(a.unusedPrivateMethods) == 0 {
+		return
+	}
+	for _, method := range recordCallOverloads(record, name, class) {
+		if len(method.Signature.Parameters) == count {
+			delete(a.unusedPrivateMethods, method)
+			return
+		}
+	}
 }
 
 // Named forwarding is resolved before this pass. Follow Self references

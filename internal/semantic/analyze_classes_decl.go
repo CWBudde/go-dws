@@ -1037,7 +1037,6 @@ func (a *Analyzer) analyzeRecordMethodImplementation(decl *ast.FunctionDecl, rec
 		a.addStructuredError(NewGenericError(decl.Name.Pos(),
 			fmt.Sprintf(`"%s" is not a method of class "%s"`, methodName, recordType.Name)))
 		a.checkRoutineSemicolon(decl, false)
-		a.recoverableRoutineErrors++
 		a.analyzeRecordMethodBody(decl, recordType)
 		return
 	}
@@ -1258,7 +1257,7 @@ func (a *Analyzer) registerDefaultConstructor(owner *types.ClassType, method *as
 // analyzeMethodDecl analyzes a method declaration within a class.
 func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.ClassType) {
 	if classType.IsStatic && method.ClassName == nil && !method.IsClassMethod {
-		a.reportStaticClassError(NewStaticClassNoInstancesError(method.Name.Pos(), classType.Name))
+		a.addStructuredError(NewStaticClassNoInstancesError(method.Name.Pos(), classType.Name))
 	}
 	if method.IsOverload && method.ClassName == nil && !allowsMethodOverloads(classType) {
 		a.addOverloadDeclarationError(method.Token.Pos, "Overload not allowed")
@@ -1421,7 +1420,9 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 	}
 
 	if a.ambiguousMethodOverload(method, funcType, existingOverloads) {
-		return
+		// ReadMethodDecl still registers this declaration. Do not bind a
+		// conflicting prototype as an implementation of its predecessor.
+		existingOverloads = nil
 	}
 
 	recoveringMethod := false
@@ -1500,16 +1501,11 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 
 	// Add new overload if it's not an implementation of a forward declaration.
 	if !isImplementationOfForward && !recoveringMethod {
+		a.trackPrivateMethod(classType, methodInfo, method)
 		if method.IsConstructor {
 			classType.AddConstructorOverload(method.Name.Value, methodInfo)
 		} else {
 			classType.AddMethodOverload(method.Name.Value, methodInfo)
-			if methodInfo.HasOverloadDirective && method.Visibility == ast.VisibilityPrivate {
-				if a.unusedPrivateOverloads == nil {
-					a.unusedPrivateOverloads = make(map[*types.MethodInfo]*ast.Identifier)
-				}
-				a.unusedPrivateOverloads[methodInfo] = method.Name
-			}
 		}
 		if method.IsDefault {
 			a.registerDefaultConstructor(classType, method)
@@ -1536,7 +1532,9 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 	if _, exists := classType.MethodVisibility[methodKey]; !exists {
 		classType.MethodVisibility[methodKey] = int(method.Visibility)
 	}
-	if !recoveringMethod {
+	// Only the declaration supplies a dictionary entry. An undeclared
+	// out-of-line body can be checked without inventing a private method.
+	if !recoveringMethod && method.ClassName == nil {
 		classType.SetMethodDeclPosition(method.Name.Value, method.Name.Token.Pos)
 	}
 

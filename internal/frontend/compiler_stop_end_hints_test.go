@@ -27,7 +27,7 @@ func TestCompile_CompilerStopPrivateEndHints(t *testing.T) {
 		{"semantic special stop", field + "var A := Low;\nMissing;", "Syntax Error: \"(\" expected [line: 5, column: 13]"},
 		{"ordinary type punctuation keeps later error", field + "var A := Integer;\nMissing;", "Syntax Error: \"(\" expected [line: 5, column: 17]\nSyntax Error: Unknown name \"Missing\" [line: 6, column: 1]"},
 		{"ordinary empty index suppresses end hint", field + "var A: array of Integer;\nvar B := A[];", "Syntax Error: Expression expected [line: 6, column: 12]"},
-		{"recovered property empty index keeps later directive", field + "type R = class function Get(I: Integer): Integer; begin Result := I; end; property Prop[I: Integer]: Integer read Get reintroduce; end;\nvar O := R.Create;\nvar A := O.Prop()[];\n{$ERROR 'later'}", "Hint: Property \"Prop\" reintroduced a method, you should remove empty brackets () [line: 7, column: 16]\nSyntax Error: More arguments expected [line: 7, column: 17]\nCompile Error: later [line: 8, column: 3]"},
+		{"recovered property empty index keeps later directive and end hint", field + "type R = class function Get(I: Integer): Integer; begin Result := I; end; property Prop[I: Integer]: Integer read Get reintroduce; end;\nvar O := R.Create;\nvar A := O.Prop()[];\n{$ERROR 'later'}", "Hint: Property \"Prop\" reintroduced a method, you should remove empty brackets () [line: 7, column: 16]\nSyntax Error: More arguments expected [line: 7, column: 17]\nCompile Error: later [line: 8, column: 3]\n" + fieldHint},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -46,7 +46,7 @@ func TestCompile_PrivateEndHintOptions(t *testing.T) {
 		opts frontend.Options
 	}{
 		{"disabled hints", frontend.Options{HintsLevel: semantic.HintsLevelDisabled}},
-		{"normal hints", frontend.Options{HintsLevel: semantic.HintsLevelNormal}},
+		{"normal hints without dictionary", frontend.Options{HintsLevel: semantic.HintsLevelNormal, DisableSymbolDictionaryDiagnostics: true}},
 		{"disabled dictionary", frontend.Options{HintsLevel: semantic.HintsLevelPedantic, DisableSymbolDictionaryDiagnostics: true}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

@@ -248,7 +248,12 @@ end;
 - List interface after class parent: `class(TParent, IInterface)`
 - Implement ALL interface methods
 - Methods should be `virtual` for polymorphism
-- Implementing methods may be private; calls through the interface remain available
+- A class can implement an interface with a private method of its own.
+  Calls through the interface remain available. If several overloads share
+  a name, only the matching implementation is exempt from the unused-method hint.
+- A subclass inherits an interface already implemented by its parent.
+  When a subclass adds a new interface, only public ancestor methods
+  can satisfy the new contract.
 
 ### Implementing Multiple Interfaces
 

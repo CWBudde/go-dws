@@ -44,8 +44,8 @@ func TestSymbolDictionaryDiagnostics_InterfaceImplementation(t *testing.T) {
 		`type I = interface procedure Hello; end;
 type T = class(TObject, I) private procedure Hello; begin end; procedure Unused; begin end; end;`,
 		`type I = interface procedure Hello; end;
-type TBase = class private procedure Hello; begin end; procedure Unused; begin end; end;
-type T = class(TBase, I) end;`,
+type TBase = class(TObject, I) private procedure Hello; begin end; procedure Unused; begin end; end;
+type T = class(TBase) end;`,
 		`type I = interface procedure Hello; end;
 type IChild = interface(I) end;
 type T = class(TObject, IChild) private procedure hELLo; begin end; procedure Unused; begin end; end;`,

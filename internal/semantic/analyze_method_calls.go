@@ -451,16 +451,11 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 	}
 	if selectedOverload != nil {
 		a.bindMemberOverload(expr, classType, selectedOverload, allCandidates)
-		delete(a.unusedPrivateOverloads, selectedOverload)
-	} else if methodOwner != nil && len(overloads) > 0 {
-		visibility, hasVisibility := methodOwner.MethodVisibility[ident.Normalize(methodName)]
-		if hasVisibility && !a.checkVisibility(methodOwner, visibility, methodName, "method") {
-			a.addStructuredError(NewVisibilityScopeError(expr.Method.Token.Pos, expr.Method.Value))
-			if methodOwner.HasConstructor(methodName) {
-				return classType
-			}
-			return methodType.ReturnType
+	} else if len(overloads) > 0 && !a.checkClassMethodReference(methodOwner, expr.Method) {
+		if methodOwner.HasConstructor(methodName) {
+			return classType
 		}
+		return methodType.ReturnType
 	}
 
 	if len(overloads) == 0 {

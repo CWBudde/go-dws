@@ -313,7 +313,7 @@ func (a *Analyzer) analyzeVarDecl(stmt *ast.VarDeclStatement) {
 		if classType, ok := types.GetUnderlyingType(varType).(*types.ClassType); ok && classType.IsStatic {
 			pos := name.Token.Pos
 			pos.Column += len(name.Value) + 1
-			a.reportStaticClassError(NewStaticClassNoInstancesError(pos, classType.Name))
+			a.addStructuredError(NewStaticClassNoInstancesError(pos, classType.Name))
 		}
 		// CreateDataSymbol checks each name after the initializer, then
 		// registers it even after a collision so later lookups can recover.
@@ -644,13 +644,9 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 				}
 				fieldOwner := a.getFieldOwner(a.currentClass, target.Value)
 				if fieldOwner != nil {
-					lowerFieldName := ident.Normalize(target.Value)
-					visibility, hasVisibility := fieldOwner.FieldVisibility[lowerFieldName]
-					if hasVisibility && !a.checkVisibility(fieldOwner, visibility, target.Value, "field") {
-						a.addStructuredError(NewVisibilityScopeError(target.Token.Pos, target.Value))
+					if !a.checkClassFieldReference(fieldOwner, target) {
 						return
 					}
-					a.recordClassFieldUsage(fieldOwner, target.Value)
 					if a.rejectReadOnlyFieldWrite(fieldOwner, target.Value, stmt) {
 						return
 					}
@@ -890,13 +886,11 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 								if !a.canAssign(valueType, propInfo.Type) {
 									a.addStructuredError(NewPropertyValueTypeMismatchError(target.Member.Token.Pos, propInfo.Type.String(), valueType.String()))
 								}
-								a.addForwardMethodNotImplementedIfForwarded(classType, propInfo.WriteSpec)
 								return
 							}
 							if propInfo.WriteSpec != "" {
 								a.addStructuredError(NewPropertyWriteShouldBeStaticMethodError(target.Member.Token.Pos))
 								a.addStructuredError(NewClassMethodOrConstructorExpectedError(target.Member.Token.Pos))
-								a.addForwardMethodNotImplementedIfForwarded(classType, propInfo.WriteSpec)
 								return
 							}
 							a.addStructuredError(NewClassMethodOrConstructorExpectedError(target.Member.Token.Pos))

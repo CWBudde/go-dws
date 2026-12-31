@@ -279,7 +279,6 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 		}
 		if len(paramTypes) == len(method.Parameters) && a.ambiguousMethodOverload(method, funcType, overloads) {
 			ambiguousMethods = true
-			continue
 		}
 
 		a.semanticInfo.SetOverloadDeclaration(funcType, recordType, method)
@@ -293,6 +292,7 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 			Visibility:           int(method.Visibility),
 		}
 
+		a.trackPrivateMethod(recordType, methodInfo, method)
 		if methodInfo.IsForwarded {
 			a.forwardMethodOrder = append(a.forwardMethodOrder, forwardMethod{
 				ownerName: recordName, info: methodInfo, name: methodName, pos: method.Name.Token.Pos,
@@ -491,6 +491,7 @@ func (a *Analyzer) analyzeRecordFieldAccessWithExpectedType(obj ast.Expression, 
 		if expected != nil && types.IsPointerType(expected) {
 			for _, candidate := range overloads {
 				if a.canAssign(candidate.Signature, expected) {
+					delete(a.unusedPrivateMethods, candidate)
 					return candidate.Signature
 				}
 			}

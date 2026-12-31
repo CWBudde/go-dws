@@ -637,7 +637,6 @@ func (p *Parser) parseSeparatedListBeforeStart(opts ListParseOptions, parseItem 
 
 // ParseProgram parses the entire program and returns the AST root node.
 func (p *Parser) ParseProgram() *ast.Program {
-	builder := p.StartNode()
 	program := &ast.Program{}
 	program.Statements = []ast.Statement{}
 
@@ -647,6 +646,7 @@ func (p *Parser) ParseProgram() *ast.Program {
 		if unit != nil {
 			program.Statements = append(program.Statements, unit)
 		}
+		program.EndPos = p.cursor.Current().End()
 		return program
 	}
 
@@ -706,9 +706,10 @@ func (p *Parser) ParseProgram() *ast.Program {
 		p.nextToken()
 	}
 
-	result, _ := builder.Finish(program).(*ast.Program)
-
-	return result
+	// Program has no BaseNode for NodeBuilder to finish. Keep the final
+	// token, including directives after the last statement, for end checks.
+	program.EndPos = p.cursor.Current().End()
+	return program
 }
 
 // isVarDeclBlock checks if a BlockStatement wraps var declarations (VAR token, not BEGIN).

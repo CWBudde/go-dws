@@ -1794,14 +1794,27 @@ while `Self.F := F` refers to both. The hint names the original declaration
 and includes the unit name for an import. A `class var` is a separate
 symbol and receives no unused-field hint.
 
-Methods that implement an interface are exempt from unused-private hints, including
-inherited implementations. Other unused private methods still produce hints when
-dictionary diagnostics and the appropriate hint level are enabled.
+Private field and method hints use the hint level at the end of the script.
+With the dictionary enabled, `normal`, `strict` and `pedantic` all report
+unused members. A trailing `{$HINTS OFF}` suppresses those hints for the
+script and its units. An ordinary type error leaves the check enabled.
+A compiler stop skips the check and suppresses missing-body diagnostics.
+
+The compiler checks the main script first, then each imported unit's
+interface and implementation. Within a table it visits names in reverse
+alphabetical order. It reports unused members before missing method bodies.
+For example, `type T = class private F: Integer; procedure M; end;`
+produces unused hints for `M` and `F`, then the error that `M` has no body.
+
+A resolved reference counts even when it also reports a visibility error.
+Record and class methods used as property accessors count as referenced.
+Calling an overload or using it to implement an interface exempts just that
+declaration. See [implementing interfaces](interfaces-guide.md).
 
 The fixture harness and CLI report set this option explicitly from the same category
-policy. Execution categories collected by `UScriptTests` disable it; that runner's
-nonoptimized failure categories enable it. Other categories retain their existing
-setting. See [the fixture README](../../testdata/fixtures/README.md#symbol-dictionary-diagnostics).
+policy. Execution categories collected by `UScriptTests` disable it. That runner's
+nonoptimized failure categories enable it. See [the fixture README](../../testdata/fixtures/README.md#symbol-dictionary-diagnostics)
+for the other runners' settings.
 
 ### Example Output
 

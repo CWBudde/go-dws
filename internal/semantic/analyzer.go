@@ -3,6 +3,7 @@ package semantic
 import (
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/builtins"
@@ -104,6 +105,7 @@ type Analyzer struct {
 	currentHelperType    *types.HelperType
 	symbols              *SymbolTable
 	forwardMethodOrder   []forwardMethod
+	unitForwardBoundary  int
 	helperForwards       map[*types.FunctionType]*types.MethodInfo
 	forwardTypes         []types.Type
 	conversionRegistry   *types.ConversionRegistry
@@ -124,10 +126,11 @@ type Analyzer struct {
 	sourceCode           string
 	sourceFile           string
 	pendingPrivateTypes  []types.Type
+	privateUnitBoundary  int
 	unusedRecordFields   map[*types.RecordType]map[string]*ast.Identifier
 
-	// Overloads have independent declaration positions and usage, unlike name-keyed members.
-	unusedPrivateOverloads map[*types.MethodInfo]*ast.Identifier
+	// Each method retains its identity when an out-of-line body replaces its signature.
+	unusedPrivateMethods map[*types.MethodInfo]*ast.Identifier
 	// assignmentCallRecovery scopes bad-arity result recovery to the exact RHS call.
 	assignmentCallRecovery *ast.CallExpression
 
@@ -159,12 +162,12 @@ type Analyzer struct {
 	// bodies after every other top-level statement and only splices each one
 	// back once it is finished, so the raw error list is not in source order
 	// while the body is running; see errorsPrecedeCurrentStatement.
-	deferredBody                       deferredBodyErrorBounds
-	diagnosticInsertions               []*diagnosticInsertion
-	reservedRoutineResult              bool
-	loopPosStack                       []token.Position
-	structuredErrors                   []*SemanticError
-	recoverableRoutineErrors           int
+	deferredBody          deferredBodyErrorBounds
+	diagnosticInsertions  []*diagnosticInsertion
+	reservedRoutineResult bool
+	loopPosStack          []token.Position
+	structuredErrors      []*SemanticError
+
 	loopExitabilityStack               []LoopExitability
 	loopDepth                          int
 	hintsLevel                         HintsLevel
@@ -564,23 +567,16 @@ func (a *Analyzer) Analyze(program *ast.Program) (err error) {
 	a.promoteUnresolvedIndexStops()
 	a.checkDeferredConstructions()
 	a.suppressSelfAssignmentAfterErrors()
+
+	// The compiler reads all implementations before it walks the symbol
+	// dictionary. It initializes the tables only after that walk.
+	a.reportPrivateMemberHints(program.End())
 	a.reportUnimplementedForwards(a.symbols)
 	a.validateForwardDeclarations()
-
-	// Private member hints precede missing implementations. A missing
-	// method body must not suppress a hint already earned by its class.
-	for _, hint := range a.TakePrivateMemberHints() {
-		a.errors = append(a.errors, hint.String())
-	}
-
-	hasActualErrors := a.hasActualErrors()
-	if !hasActualErrors || a.canCheckMethodForwards() {
-		a.validateForwardMethods()
-		hasActualErrors = a.hasActualErrors()
-	}
+	a.validateForwardMethods()
 
 	// Return errors if any (hints and warnings don't prevent success)
-	if hasActualErrors {
+	if a.hasActualErrors() {
 		return &AnalysisError{Errors: a.errors}
 	}
 
@@ -708,26 +704,6 @@ func (a *Analyzer) validateForwardDeclarations() {
 	}
 }
 
-// Argument count, overload and member collisions leave method declarations intact.
-// Other errors can still mean incomplete class or implementation recovery.
-// Each structured error also contributes one entry to the legacy list, so
-// account for both lists to avoid overlooking an unstructured error.
-func (a *Analyzer) canCheckMethodForwards() bool {
-	count := a.recoverableRoutineErrors
-	for _, diagnostic := range a.structuredErrors {
-		switch diagnostic.Type {
-		case ErrorArgumentCount, ErrorOverloadDeclaration, ErrorMemberCollision:
-			count++
-		}
-	}
-	for _, message := range a.errors {
-		if isActualError(message) {
-			count--
-		}
-	}
-	return count == 0
-}
-
 // Each declaration keeps the exact class, record or helper overload awaiting a body.
 // A name or position alone cannot distinguish multiple pending overloads.
 type forwardMethod struct {
@@ -744,27 +720,24 @@ func (a *Analyzer) validateForwardMethods() {
 	if a.compileStopped() {
 		return
 	}
-	for i := range a.forwardMethodOrder {
-		a.reportForwardMethod(&a.forwardMethodOrder[i])
-	}
+	a.reportTableMethods(a.forwardMethodOrder[:a.unitForwardBoundary])
+	a.reportTableMethods(a.forwardMethodOrder[a.unitForwardBoundary:])
 }
 
-// A property write can diagnose a missing setter before final validation.
-func (a *Analyzer) addForwardMethodNotImplementedIfForwarded(classType *types.ClassType, methodName string) {
-	for i := range a.forwardMethodOrder {
-		method := &a.forwardMethodOrder[i]
-		if method.class == classType && ident.Equal(method.name, methodName) {
-			a.reportForwardMethod(method)
+// TSymbolTable.Initialize visits types in ascending name order.
+// CheckMethodsImplemented retains declaration order inside each type.
+func (a *Analyzer) reportTableMethods(methods []forwardMethod) {
+	sort.SliceStable(methods, func(i, j int) bool {
+		return ident.Normalize(methods[i].ownerName) < ident.Normalize(methods[j].ownerName)
+	})
+	for i := range methods {
+		method := &methods[i]
+		if method.reported || method.info.IsAbstract || !method.info.IsForwarded {
+			continue
 		}
+		a.addStructuredError(NewMethodNotImplementedError(method.pos, method.name, method.ownerName))
+		method.reported = true
 	}
-}
-
-func (a *Analyzer) reportForwardMethod(method *forwardMethod) {
-	if method.reported || method.info.IsAbstract || !method.info.IsForwarded {
-		return
-	}
-	a.addStructuredError(NewMethodNotImplementedError(method.pos, method.name, method.ownerName))
-	method.reported = true
 }
 
 // spliceBack moves list[from:] to position at (at <= from), keeping the moved

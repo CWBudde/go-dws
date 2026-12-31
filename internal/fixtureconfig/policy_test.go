@@ -67,9 +67,60 @@ func TestSymbolDictionaryDiagnostics_MatchesBundledUScriptTests(t *testing.T) {
 			t.Errorf("%s: got %v, want %v", category, got, want)
 		}
 	}
-	for _, category := range []string{"Memory", "FunctionsMath", "JSONConnectorPass", "Unknown"} {
-		if !SymbolDictionaryDiagnostics(category) {
-			t.Errorf("%s should retain dictionary diagnostics", category)
-		}
+	if !SymbolDictionaryDiagnostics("Unknown") {
+		t.Error("unclassified suites should retain the existing default")
+	}
+}
+
+func TestSymbolDictionaryDiagnostics_OtherRunners(t *testing.T) {
+	// Match the path producing the ordinary .txt expectation. Compilation
+	// smoke tests and optimized runs can select different options.
+	for _, tt := range []struct {
+		runner, method string
+		categories     []string
+		dictionary     bool
+	}{
+		{"UAlgorithmsTests", "ExecutionNonOptimized", []string{"Algorithms"}, false},
+		{"UAutoFormatTests", "SetUp", []string{"AutoFormat"}, true},
+		{"UBuildTests", "ExecutionNonOptimized", []string{"BuildScripts"}, false},
+		{"UCOMConnectorTests", "ExecutionNonOptimized", []string{"COMConnector"}, false},
+		{"UCOMConnectorTests", "CompilationFailure", []string{"COMConnectorFailure"}, false},
+		{"UdwsEncodingTests", "ExecutionNonOptimized", []string{"EncodingLib"}, false},
+		{"UExternalFunctionTests", "", []string{"External"}, false},
+		{"UdwsFunctionsTests", "ExecutionNonOptimized", []string{
+			"FunctionsByteBuffer", "FunctionsDebug", "FunctionsGlobalVars", "FunctionsMath",
+			"FunctionsString", "FunctionsTime", "FunctionsVariant",
+		}, true},
+		{"UJSFilterTests", "", []string{"JSFilterScripts", "JSFilterScriptsFail"}, false},
+		{"UJSONConnectorTests", "ExecutionNonOptimized", []string{"JSONConnectorPass"}, false},
+		{"UJSONConnectorTests", "CompilationFailure", []string{"JSONConnectorFail"}, false},
+		{"UMemoryTests", "ExecutionNonOptimized", []string{"Memory"}, false},
+	} {
+		t.Run(tt.runner+"/"+tt.method, func(t *testing.T) {
+			source, err := os.ReadFile(filepath.Join("..", "..", "testdata", "fixtures", tt.runner+".pas"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if regexp.MustCompile(`(?i)HintsLevel\s*:=`).Match(source) {
+				t.Fatal("runner overrides the strict default, recheck category policy")
+			}
+			if tt.method == "" {
+				// The HTML filter's inner JS compiler is separate from the
+				// main compiler used for these fixtures.
+				if regexp.MustCompile(`(?i)F(?:Main)?Compiler\.Config\.CompilerOptions\s*:=`).Match(source) {
+					t.Fatal("runner no longer uses the default compiler options")
+				}
+			} else {
+				re := regexp.MustCompile(`(?is)procedure\s+\w+\.` + tt.method + `\s*;.*?CompilerOptions\s*:=\s*([^;]+);`)
+				if m := re.FindSubmatch(source); m == nil || regexp.MustCompile(`(?i)\bcoSymbolDictionary\b`).Match(m[1]) != tt.dictionary {
+					t.Fatalf("recheck dictionary setting for %s", tt.method)
+				}
+			}
+			for _, category := range tt.categories {
+				if HintsLevel(category) != semantic.HintsLevelStrict || SymbolDictionaryDiagnostics(category) != tt.dictionary {
+					t.Errorf("%s: want strict, dictionary=%t", category, tt.dictionary)
+				}
+			}
+		})
 	}
 }

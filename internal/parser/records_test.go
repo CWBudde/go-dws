@@ -11,6 +11,30 @@ import (
 // Record Declaration Parser Tests
 // ============================================================================
 
+func TestRecordMethodVisibility(t *testing.T) {
+	p := New(lexer.New(`type T = record
+ procedure A;
+ private procedure B; class procedure C;
+ public class procedure D;
+end;`))
+	program := p.ParseProgram()
+	checkParserErrors(t, p)
+	methods := program.Statements[0].(*ast.RecordDecl).Methods
+	want := []ast.Visibility{ast.VisibilityPublic, ast.VisibilityPrivate, ast.VisibilityPrivate, ast.VisibilityPublic}
+	if len(methods) != len(want) {
+		t.Fatalf("got %d methods, want %d", len(methods), len(want))
+	}
+	for i, method := range methods {
+		if method.Visibility != want[i] {
+			t.Errorf("%s visibility = %v, want %v", method.Name.Value, method.Visibility, want[i])
+		}
+	}
+	expr := parseSingleRecordExpr(t, "record A := 1; procedure B; begin end; end")
+	if len(expr.Methods) != 1 || expr.Methods[0].Visibility != ast.VisibilityPublic {
+		t.Errorf("anonymous record lost method visibility: %#v", expr.Methods)
+	}
+}
+
 // Test basic record declaration parsing
 func TestParseRecordDeclaration(t *testing.T) {
 	t.Run("Basic record with simple fields", func(t *testing.T) {

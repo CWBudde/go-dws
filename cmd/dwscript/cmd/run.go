@@ -185,11 +185,16 @@ func prettyCompilerErrors(res *frontend.Result, source, filename string) []*erro
 			out = append(out, fromDiagnostic(d))
 		}
 	}
-	if res.Analyzer != nil && len(res.Analyzer.StructuredErrors()) > 0 {
+	if res.Analyzer != nil {
+		parseCount := len(out)
 		for _, se := range res.Analyzer.StructuredErrors() {
-			out = append(out, se.ToCompilerError(source, filename))
+			if se.Severity == semantic.SeverityError {
+				out = append(out, se.ToCompilerError(source, filename))
+			}
 		}
-		return out
+		if len(out) > parseCount {
+			return out
+		}
 	}
 	for _, d := range res.Diagnostics {
 		if d.Severity == frontend.SeverityError && d.Phase != frontend.PhaseParsing {

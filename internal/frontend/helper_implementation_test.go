@@ -59,11 +59,11 @@ end;`, nil},
 end;`, []string{missingInt}},
 		{"stop", decl + "SizeOf(Print(1));", []string{"Syntax Error: Invalid Operands [line: 5, column: 8]"}},
 		{"unknown name", decl + "Missing;", []string{`Syntax Error: Unknown name "Missing" [line: 5, column: 1]`}},
-		{"owners in order", decl + `type T = class procedure Last; end;
+		{"owners in symbol table order", decl + `type T = class procedure Last; end;
 type G = helper for String procedure pICK; end;`, []string{
+			`Syntax Error: Method "pICK" of class "G" not implemented [line: 6, column: 38]`,
 			missingInt, missingStr,
 			`Syntax Error: Method "Last" of class "T" not implemented [line: 5, column: 26]`,
-			`Syntax Error: Method "pICK" of class "G" not implemented [line: 6, column: 38]`,
 		}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

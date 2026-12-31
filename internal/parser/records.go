@@ -197,6 +197,7 @@ func (p *Parser) parseRecordBody(recordDecl *ast.RecordDecl, currentVisibility a
 				// Class method
 				method := p.parseFunctionDeclarationInContext(memberRoutineDeclaration, recordDecl.Name)
 				if method != nil {
+					method.Visibility = currentVisibility
 					method.IsClassMethod = true
 					recordDecl.Methods = append(recordDecl.Methods, method)
 				}
@@ -226,6 +227,7 @@ func (p *Parser) parseRecordBody(recordDecl *ast.RecordDecl, currentVisibility a
 			errorCount := len(p.errors)
 			method := p.parseFunctionDeclarationInContext(memberRoutineDeclaration, recordDecl.Name)
 			if method != nil {
+				method.Visibility = currentVisibility
 				recordDecl.Methods = append(recordDecl.Methods, method)
 				seenMethod = true
 			}

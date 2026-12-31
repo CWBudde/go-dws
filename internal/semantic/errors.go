@@ -90,6 +90,8 @@ const (
 	ErrorInterface         SemanticErrorType = "interface"
 	ErrorClassForward      SemanticErrorType = "class_forward"
 	ErrorInterfaceForward  SemanticErrorType = "interface_forward"
+	ErrorMethodForward     SemanticErrorType = "method_forward"
+	ErrorRoutineForward    SemanticErrorType = "routine_forward"
 	ErrorGeneric           SemanticErrorType = "generic"
 	ErrorArrayBounds       SemanticErrorType = "array_bounds"
 	ErrorArrayIndex        SemanticErrorType = "array_index"
@@ -106,6 +108,10 @@ const (
 	WarningUnusedParameter SemanticErrorType = "unused_parameter"
 	WarningUnusedFunction  SemanticErrorType = "unused_function"
 	WarningDeprecated      SemanticErrorType = "deprecated"
+
+	// HintUnusedPrivateMember is emitted at program completion. Its position
+	// points back to the declaration, not the point at which it was reported.
+	HintUnusedPrivateMember SemanticErrorType = "unused_private_member"
 )
 
 // SemanticError represents a structured semantic/compile-time error or warning
@@ -145,6 +151,9 @@ func (e *SemanticError) IsWarning() bool {
 
 // Error implements the error interface
 func (e *SemanticError) Error() string {
+	if e.Type == HintUnusedPrivateMember {
+		return PrivateMemberHint{Pos: e.Pos, Message: e.Message}.String()
+	}
 	return fmt.Sprintf("%s at %s", e.Message, e.Pos.String())
 }
 
@@ -662,7 +671,7 @@ func NewPropertyDeclarationTypeMismatchError(pos lexer.Position, message string)
 // NewMethodNotImplementedError creates the DWScript missing-method-implementation diagnostic.
 func NewMethodNotImplementedError(pos lexer.Position, methodName, className string) *SemanticError {
 	return &SemanticError{
-		Type:         ErrorInvalidOperation,
+		Type:         ErrorMethodForward,
 		Message:      fmt.Sprintf(`Method "%s" of class "%s" not implemented`, methodName, className),
 		Pos:          pos,
 		Severity:     SeverityError,
@@ -676,7 +685,7 @@ func NewMethodNotImplementedError(pos lexer.Position, methodName, className stri
 // says "function" for procedures too.
 func NewForwardNotImplementedError(pos lexer.Position, name string) *SemanticError {
 	return &SemanticError{
-		Type:         ErrorInvalidOperation,
+		Type:         ErrorRoutineForward,
 		Message:      fmt.Sprintf(`The function "%s" was forward declared but not implemented`, name),
 		Pos:          pos,
 		Severity:     SeverityError,

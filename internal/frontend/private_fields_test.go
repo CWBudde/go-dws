@@ -65,7 +65,7 @@ type TSecond = record
  public procedure Use; begin PrintLn(Second); end;
 end;`
 	checkOrderedMessages(t, source,
-		privateFieldHint(2, 17, "Second"), privateFieldHint(6, 10, "Second"), privateFieldHint(9, 10, "First"))
+		privateFieldHint(9, 10, "First"), privateFieldHint(2, 17, "Second"), privateFieldHint(6, 10, "Second"))
 	checkMessagesWithOptions(t, source, Options{HintsLevel: semantic.HintsLevelPedantic, DisableSymbolDictionaryDiagnostics: true})
 	checkMessagesWithOptions(t, source, Options{HintsLevel: semantic.HintsLevelDisabled})
 	checkMessagesWithOptions(t, source, Options{HintsLevel: semantic.HintsLevelPedantic, SkipTypeCheck: true})
@@ -129,6 +129,9 @@ end;`
 		return h
 	}
 	checkMessagesWithOptions(t, source, opts, privateFieldHint(3, 10, "V"), unitHint(4), unitHint(12), unitHint(15))
+	checkMessagesWithOptions(t, source+"\ntype TPending = class procedure P; end;", opts,
+		privateFieldHint(3, 10, "V"), unitHint(4), unitHint(12), unitHint(15), missingBody(5, 33, "TPending", "P"))
+	checkMessagesWithOptions(t, source+"\n{$HINTS OFF}", opts)
 	// ReadConstRecord records the resolved write even when it also reports
 	// visibility. The same-named implementation fields remain untouched.
 	checkMessagesWithOptions(t, "uses Data;\nconst c: TPublic = (V: 1);", opts,

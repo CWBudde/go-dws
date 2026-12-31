@@ -16,7 +16,8 @@ func TestAnalyzer_CompilerStopPrivateEndHints(t *testing.T) {
 	const local = "Hint: Variable \"U\" declared but not used [line: 6, column: 24]"
 	for _, stopped := range []bool{false, true} {
 		name := "completed compilation"
-		want := local + "\nHint: Private field \"F\" declared but never used [line: 3, column: 2]\nHint: Private method \"M\" declared but never used [line: 4, column: 12]"
+		// The completed scope's local precedes the reverse dictionary walk.
+		want := local + "\nHint: Private method \"M\" declared but never used [line: 4, column: 12]\nHint: Private field \"F\" declared but never used [line: 3, column: 2]"
 		if stopped {
 			name, want = "compiler stop", local
 		}

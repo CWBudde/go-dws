@@ -234,8 +234,8 @@ end;
 	}
 }
 
-// TestUnusedPrivateFieldHint_NotEmittedBelowPedantic keeps the hint gated.
-func TestUnusedPrivateFieldHint_NotEmittedBelowPedantic(t *testing.T) {
+// HintIfUnused calls AddCompilerHintFmt at its default level, hlNormal.
+func TestUnusedPrivateFieldHint_NormalWithDictionary(t *testing.T) {
 	input := `
 type TTest = class
 private
@@ -251,8 +251,10 @@ end;
 
 	analyzer := NewAnalyzer()
 	analyzer.SetHintsLevel(HintsLevelNormal)
-	_ = analyzer.Analyze(program)
-	if hasUnusedPrivateFieldHint(analyzer.Errors(), "FValue") {
-		t.Errorf("hint should be pedantic-only, got: %v", analyzer.Errors())
+	if err := analyzer.Analyze(program); err != nil {
+		t.Fatal(err)
+	}
+	if !hasUnusedPrivateFieldHint(analyzer.Errors(), "FValue") {
+		t.Errorf("missing unused-field hint, got: %v", analyzer.Errors())
 	}
 }

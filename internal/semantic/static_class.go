@@ -7,18 +7,11 @@ import (
 	"github.com/cwbudde/go-dws/pkg/token"
 )
 
-// Static class restrictions leave the declarations and pending method bodies
-// intact. Report missing implementations even after rejecting an instance.
-func (a *Analyzer) reportStaticClassError(err *SemanticError) {
-	a.addStructuredError(err)
-	a.recoverableRoutineErrors++
-}
-
 // ReadStaticMethod rejects the receiver before GetMethodExpr checks the
 // abstract class and the constructor's declaring class. A synthesized or
 // inherited TObject.Create has no static declaration of its own.
 func (a *Analyzer) rejectStaticConstructor(class *types.ClassType, name string, pos token.Position) {
-	a.reportStaticClassError(NewStaticClassInstantiationError(pos, class.Name))
+	a.addStructuredError(NewStaticClassInstantiationError(pos, class.Name))
 	a.checkAbstractConstruction(class, pos)
 	// Inherited constructor signatures are copied into each descendant.
 	// Only the declaring class owns the source position.
@@ -31,7 +24,7 @@ func (a *Analyzer) rejectStaticConstructor(class *types.ClassType, name string, 
 			if ctor.DeclarationKind == token.CONSTRUCTOR {
 				err := NewStaticClassInstantiationError(pos, owner.Name)
 				err.PreserveDuplicate = true
-				a.reportStaticClassError(err)
+				a.addStructuredError(err)
 				return
 			}
 		}
@@ -42,7 +35,7 @@ func (a *Analyzer) rejectStaticConstructor(class *types.ClassType, name string, 
 // may refer to a concrete descendant at runtime.
 func (a *Analyzer) checkAbstractClassCall(receiver ast.Expression, member *ast.Identifier, method *types.MethodInfo) {
 	if method != nil && method.IsClassMethod && method.IsAbstract && a.isTypeMetaValueExpression(receiver) {
-		a.reportStaticClassError(&SemanticError{
+		a.addStructuredError(&SemanticError{
 			Type: ErrorAbstractClass, Message: "Error: Trying to use an abstract class",
 			Pos: member.Pos(), Severity: SeverityError,
 		})

@@ -354,8 +354,7 @@ func (a *Analyzer) bindMethodAddress(
 		}
 	}
 
-	delete(a.unusedPrivateOverloads, method)
-	classType.MarkMethodUsed(methodName)
+	delete(a.unusedPrivateMethods, method)
 
 	methodPtrType := methodPointerFromFunctionType(method.Signature)
 	if name := a.declaredMethodName(classType, methodName); name != "" {
@@ -404,8 +403,7 @@ func (a *Analyzer) methodReferenceOverload(id *ast.Identifier, class *types.Clas
 		a.semanticInfo.SetOverload(id, ast.OverloadBinding{
 			Owner: class, Signature: method.Signature, Method: method, Reference: true,
 		})
-		delete(a.unusedPrivateOverloads, method)
-		class.MarkMethodUsed(id.Value)
+		delete(a.unusedPrivateMethods, method)
 		return method
 	}
 	return nil
@@ -641,14 +639,7 @@ func functionPointerCallResult(funcPtr *types.FunctionPointerType) types.Type {
 func (a *Analyzer) classCallableMemberVisible(classType *types.ClassType, memberName string, member *ast.Identifier) bool {
 	normalized := ident.Normalize(memberName)
 	if _, found := classType.GetField(memberName); found {
-		if owner := a.getFieldOwner(classType, memberName); owner != nil {
-			if visibility, ok := owner.FieldVisibility[normalized]; ok &&
-				!a.checkVisibility(owner, visibility, memberName, "field") {
-				a.addStructuredError(NewVisibilityScopeError(member.Token.Pos, member.Value))
-				return false
-			}
-		}
-		return true
+		return a.checkClassFieldReference(a.getFieldOwner(classType, memberName), member)
 	}
 	if _, found := classType.GetClassVar(memberName); found {
 		if owner := a.getClassVarOwner(classType, memberName); owner != nil {

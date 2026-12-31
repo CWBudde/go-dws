@@ -307,10 +307,10 @@ func (r *Result) collectUnitDiagnostics(unit *units.Unit, unitAnalyzer *semantic
 	directives = append(directives, parserDiagnostics(unit.SectionErrors)...)
 	unitDiagnostics := dropDiagnosticsAfterStop(append(directives, diagnostics...))
 	setDiagnosticSource(unitDiagnostics, unit.FilePath)
-	if r.unitPrivateMembers == nil {
-		r.unitPrivateMembers = make(map[*units.Unit]*semantic.Analyzer)
+	if r.unitMemberChecks == nil {
+		r.unitMemberChecks = make(map[*units.Unit]*semantic.Analyzer)
 	}
-	r.unitPrivateMembers[unit] = unitAnalyzer
+	r.unitMemberChecks[unit] = unitAnalyzer
 	if deferred {
 		r.deferredUnitForwards = append(r.deferredUnitForwards, deferredUnitForwardCheck{
 			analyzer: unitAnalyzer, source: unit.FilePath, diagnosticCount: len(diagnostics),
@@ -341,9 +341,9 @@ func (r *Result) mergeUnitDiagnostics(main []Diagnostic, level semantic.HintsLev
 	// Private members are checked after the main table, once per imported
 	// unit. Preserve the first uses spelling without sorting unrelated files
 	// by their declaration coordinates.
-	pending := r.unitPrivateMembers
-	r.unitPrivateMembers = nil
-	var privateHints []Diagnostic
+	pending := r.unitMemberChecks
+	r.unitMemberChecks = nil
+	var privateHints, missingBodies []Diagnostic
 	var visit func(string)
 	visit = func(name string) {
 		unit, ok := r.UnitRegistry.GetUnit(name)
@@ -353,12 +353,15 @@ func (r *Result) mergeUnitDiagnostics(main []Diagnostic, level semantic.HintsLev
 		seen[unit] = true
 		merged = appendUnitCaseHint(merged, unit, name, level)
 		if analyzer := pending[unit]; analyzer != nil {
-			for _, hint := range analyzer.TakePrivateMemberHints() {
-				privateHints = append(privateHints, Diagnostic{
-					Message: hint.Message, Phase: PhaseSemantic, Code: semanticCodeForSeverity(SeverityHint),
-					Rendered: strings.TrimSuffix(hint.String(), "]") + ", file: " + name + "]",
-					Line:     hint.Pos.Line, Column: hint.Pos.Column, Severity: SeverityHint, sourceFile: &unit.FilePath,
-				})
+			for _, member := range analyzer.CompleteUnitMembers(r.Program.End()) {
+				d := structuredDiagnostic(member)
+				d.Rendered = strings.TrimSuffix(d.Render(), "]") + ", file: " + name + "]"
+				d.sourceFile = &unit.FilePath
+				if member.Type == semantic.HintUnusedPrivateMember {
+					privateHints = append(privateHints, d)
+				} else {
+					missingBodies = append(missingBodies, d)
+				}
 			}
 		}
 		for _, dep := range unit.Uses {
@@ -382,10 +385,21 @@ func (r *Result) mergeUnitDiagnostics(main []Diagnostic, level semantic.HintsLev
 		visit(ref.Value)
 	}
 	merged = append(merged, main...)
-	if len(privateHints) == 0 || slices.ContainsFunc(merged, func(d Diagnostic) bool { return d.Stop }) {
+	if slices.ContainsFunc(merged, func(d Diagnostic) bool { return d.Stop }) {
 		return merged
 	}
-	return append(merged, privateHints...)
+	merged = append(merged, missingBodies...)
+	if len(privateHints) == 0 {
+		return merged
+	}
+	// All declarations are checked before either table is initialized.
+	beforeBodies := slices.IndexFunc(merged, func(d Diagnostic) bool {
+		return diagnosticDeferredBucket(d) > privateMemberBucket
+	})
+	if beforeBodies < 0 {
+		return append(merged, privateHints...)
+	}
+	return slices.Insert(merged, beforeBodies, privateHints...)
 }
 
 func appendUnitCaseHint(diags []Diagnostic, unit *units.Unit, name string, level semantic.HintsLevel) []Diagnostic {

@@ -134,11 +134,6 @@ func (a *Analyzer) storedClassMemberType(class *types.ClassType, member *ast.Ide
 	if !a.classCallableMemberVisible(class, name, member) {
 		return nil, true
 	}
-	if field {
-		if owner := a.getFieldOwner(class, name); owner != nil {
-			a.recordClassFieldUsage(owner, name)
-		}
-	}
 	return pointer, true
 }
 

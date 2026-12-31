@@ -672,12 +672,7 @@ func (a *Analyzer) checkAbstractConstruction(class *types.ClassType, pos token.P
 	if !class.IsAbstract && !a.hasUnimplementedAbstractMethods(class) {
 		return false
 	}
-	err := NewAbstractInstantiationError(pos)
-	if class.IsStatic {
-		a.reportStaticClassError(err)
-	} else {
-		a.addStructuredError(err)
-	}
+	a.addStructuredError(NewAbstractInstantiationError(pos))
 	return true
 }
 

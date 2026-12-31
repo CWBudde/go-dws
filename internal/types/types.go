@@ -522,7 +522,6 @@ type MethodInfo struct {
 // Classes support inheritance, fields, methods, and class variables (static fields).
 type ClassType struct {
 	FieldUsages         map[string]bool
-	MethodUsages        map[string]bool
 	ReintroduceMethods  map[string]bool
 	Fields              map[string]Type
 	ClassVars           map[string]Type
@@ -724,31 +723,12 @@ func (ct *ClassType) MarkFieldUsed(name string) {
 	ct.FieldUsages[ident.Normalize(name)] = true
 }
 
-// MarkMethodUsed marks a method as used.
-func (ct *ClassType) MarkMethodUsed(name string) {
-	if ct == nil {
-		return
-	}
-	if ct.MethodUsages == nil {
-		ct.MethodUsages = make(map[string]bool)
-	}
-	ct.MethodUsages[ident.Normalize(name)] = true
-}
-
 // FieldUsed reports whether a field has been marked as used.
 func (ct *ClassType) FieldUsed(name string) bool {
 	if ct == nil {
 		return false
 	}
 	return ct.FieldUsages[ident.Normalize(name)]
-}
-
-// MethodUsed reports whether a method has been marked as used.
-func (ct *ClassType) MethodUsed(name string) bool {
-	if ct == nil {
-		return false
-	}
-	return ct.MethodUsages[ident.Normalize(name)]
 }
 
 // AddConstructorOverload adds a constructor overload to the class
@@ -952,7 +932,6 @@ func NewClassType(name string, parent *ClassType) *ClassType {
 		ClassVarDeclNames:    make(map[string]string),
 		MethodDeclNames:      make(map[string]string),
 		FieldUsages:          make(map[string]bool),
-		MethodUsages:         make(map[string]bool),
 		VirtualMethods:       make(map[string]bool),
 		OverrideMethods:      make(map[string]bool),
 		AbstractMethods:      make(map[string]bool),

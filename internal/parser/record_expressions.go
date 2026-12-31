@@ -74,6 +74,7 @@ func (p *Parser) parseAnonymousRecordExpression() ast.Expression {
 			if method == nil {
 				return nil
 			}
+			method.Visibility = visibility
 			recordExpr.Methods = append(recordExpr.Methods, method)
 			p.cursor = p.cursor.Advance()
 			continue

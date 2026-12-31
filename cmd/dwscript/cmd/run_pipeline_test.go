@@ -165,6 +165,15 @@ func TestRun_PrettyKeepsExpectedGotDetail(t *testing.T) {
 	}
 }
 
+func TestRun_PrettyDoesNotCountPrivateHintAsError(t *testing.T) {
+	const source = "type T = class private F: Integer; end;\nvar x: Integer := 'hello';"
+	out, err := captureRun(t, source, nil, func() { hintsLevel = "pedantic" })
+	if err == nil || err.Error() != "compilation failed with 1 error(s)" ||
+		!strings.Contains(out, "Expected: Integer") || strings.Contains(out, "Private field") {
+		t.Fatalf("err=%v out=%q", err, out)
+	}
+}
+
 // Harness-only modes are refused where they cannot work.
 func TestRun_HarnessModesRejectBytecode(t *testing.T) {
 	_, err := captureRun(t, "PrintLn(1);", nil, func() { bytecodeMode = true; testEnvelope = true })

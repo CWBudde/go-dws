@@ -34,8 +34,6 @@ func (a *Analyzer) rejectUnusedProperty(expr ast.Expression, prop *types.Propert
 		}
 	}
 	a.addStructuredError(NewInvalidInstructionError(pos))
-	// The property declaration and its pending accessors are still intact.
-	a.recoverableRoutineErrors++
 	return true
 }
 

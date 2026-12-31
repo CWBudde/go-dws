@@ -302,23 +302,32 @@ func (a *Analyzer) missingInterfaceMethod(classType *types.ClassType, iface *typ
 			names = slices.Sorted(maps.Keys(current.Methods))
 		}
 		for _, methodName := range names {
-			classMethod, found := classType.GetMethod(methodName)
-			if !found || !a.methodSignaturesMatch(classMethod, current.Methods[methodName]) {
+			match := a.interfaceImplementation(classType, methodName, current.Methods[methodName])
+			if match == nil {
 				if declared := current.MethodDeclNames[methodName]; declared != "" {
 					return declared
 				}
 				return methodName
 			}
-			// Interface dispatch references the implementation even when no
-			// class-typed call names it. Credit its declaring owner so an
-			// inherited private implementation is exempt too.
-			for owner := classType; owner != nil; owner = owner.Parent {
-				if _, declared := owner.Methods[ident.Normalize(methodName)]; declared {
-					a.recordClassMethodUsage(owner, methodName)
-					break
-				}
-			}
+			// IsInterfaced belongs to the matched declaration, not its name.
+			delete(a.unusedPrivateMethods, match)
 		}
 	}
 	return ""
+}
+
+// DuckTypedMatchingMethod searches the implementing class at cvPrivate
+// and its ancestors at cvPublic, including every same-name overload.
+func (a *Analyzer) interfaceImplementation(class *types.ClassType, name string, signature *types.FunctionType) *types.MethodInfo {
+	for owner := class; owner != nil; owner = owner.Parent {
+		for _, method := range owner.GetMethodOverloads(name) {
+			if owner != class && method.Visibility < int(ast.VisibilityPublic) {
+				continue
+			}
+			if a.methodSignaturesMatch(method.Signature, signature) {
+				return method
+			}
+		}
+	}
+	return nil
 }

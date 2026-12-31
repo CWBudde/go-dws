@@ -113,6 +113,8 @@ func (a *Analyzer) PrepareUnit(unit *ast.UnitDeclaration, availableUnits map[str
 		return nil, err
 	}
 	a.publishUnitSymbols(unit, exports, beforeTypes)
+	a.privateUnitBoundary = len(a.pendingPrivateTypes)
+	a.unitForwardBoundary = len(a.forwardMethodOrder)
 
 	return func() (err error) {
 		defer a.recoverCompileStop(&err)
@@ -151,6 +153,16 @@ func (a *Analyzer) PrepareUnit(unit *ast.UnitDeclaration, availableUnits map[str
 		}
 		return nil
 	}, nil
+}
+
+// CompleteUnitMembers settles the unit after the main script has been read.
+// The frontend merges each unit's dictionary hints before checking bodies,
+// preserving the unit's source identity in both groups.
+func (a *Analyzer) CompleteUnitMembers(end token.Position) []*SemanticError {
+	start := len(a.structuredErrors)
+	a.reportPrivateMemberHints(end)
+	a.validateForwardMethods()
+	return a.structuredErrors[start:]
 }
 
 // analyzeUnitPublicSection registers public declarations in source order and
@@ -387,7 +399,6 @@ func (a *Analyzer) completeUnitHeader(candidate, decl *ast.FunctionDecl, impleme
 		} else {
 			a.addStructuredError(NewGenericError(decl.Name.Pos(), fmt.Sprintf(`Name "%s" already exists`, decl.Name.Value)))
 		}
-		a.recoverableRoutineErrors++
 		return decl.Body != nil
 	}
 	signature := a.symbols.outer.bindUnitBody(candidate, decl)
@@ -443,7 +454,6 @@ func (a *Analyzer) unitOverloadHeader(decl *ast.FunctionDecl, headers []*ast.Fun
 	}
 	if err != nil {
 		a.addStructuredError(NewGenericError(decl.Pos(), err.Error()))
-		a.recoverableRoutineErrors++
 	}
 	return nil, err != nil
 }
@@ -458,7 +468,6 @@ func (a *Analyzer) rejectUnitForward(decl, candidate *ast.FunctionDecl, implemen
 	if overloaded {
 		if err := exports.validateOverloadDirectives(name, existing, decl.IsOverload, true); err != nil {
 			a.addStructuredError(NewGenericError(decl.Pos(), err.Error()))
-			a.recoverableRoutineErrors++
 			return
 		}
 	}
@@ -467,7 +476,6 @@ func (a *Analyzer) rejectUnitForward(decl, candidate *ast.FunctionDecl, implemen
 	}
 	if overloaded {
 		a.addStructuredError(NewGenericError(decl.HeaderEndPos, errMethodAlreadyExists(name).Error()))
-		a.recoverableRoutineErrors++
 	} else {
 		a.addStructuredError(NewGenericError(decl.Pos(), errForwardAfterImplementation(name).Error()))
 	}

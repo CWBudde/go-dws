@@ -9,7 +9,9 @@ func TestCompile_MethodCompletion(t *testing.T) {
 		})
 	}
 
-	t.Run("declaration order after recoverable error", func(t *testing.T) {
+	// TSymbolTable.Initialize visits TA before TZ. CheckMethodsImplemented
+	// sorts missing methods by declaration position within each type.
+	t.Run("table then declaration order after recoverable error", func(t *testing.T) {
 		assertDiagnostics(t, `type TZ = class
   procedure Zed;
   procedure Alpha;
@@ -19,9 +21,9 @@ type TA = class
 end;
 new TA(1);`, "order.pas", []string{
 			`Syntax Error: Too many arguments [line: 8, column: 5]`,
+			`Syntax Error: Method "Create" of class "TA" not implemented [line: 6, column: 15]`,
 			`Syntax Error: Method "Zed" of class "TZ" not implemented [line: 2, column: 13]`,
 			`Syntax Error: Method "Alpha" of class "TZ" not implemented [line: 3, column: 13]`,
-			`Syntax Error: Method "Create" of class "TA" not implemented [line: 6, column: 15]`,
 		})
 	})
 	t.Run("parser stop", func(t *testing.T) {

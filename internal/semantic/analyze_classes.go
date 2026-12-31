@@ -190,7 +190,7 @@ func (a *Analyzer) analyzeNewExpression(expr *ast.NewExpression) types.Type {
 		if expr.ConstructorPos.IsValid() {
 			a.rejectStaticConstructor(classType, "Create", expr.ConstructorPos)
 		} else {
-			a.reportStaticClassError(NewStaticClassInstantiationError(expr.Pos(), classType.Name))
+			a.addStructuredError(NewStaticClassInstantiationError(expr.Pos(), classType.Name))
 		}
 		return classType
 	}
@@ -667,14 +667,8 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 			a.addStructuredError(NewClassMethodOrConstructorExpectedError(expr.Member.Token.Pos))
 			return nil
 		}
-		fieldOwner := a.getFieldOwner(classType, memberName)
-		if fieldOwner != nil {
-			visibility, hasVisibility := fieldOwner.FieldVisibility[memberName]
-			if hasVisibility && !a.checkVisibility(fieldOwner, visibility, memberName, "field") {
-				a.addStructuredError(NewVisibilityScopeError(expr.Member.Token.Pos, expr.Member.Value))
-				return nil
-			}
-			a.recordClassFieldUsage(fieldOwner, memberName)
+		if !a.checkClassFieldReference(a.getFieldOwner(classType, memberName), expr.Member) {
+			return nil
 		}
 		return fieldType
 	}
@@ -838,13 +832,8 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 			a.addIdentifierCaseHint(expr.Member, "Free")
 		}
 		methodOwner := a.getMethodOwner(classType, memberName)
-		if methodOwner != nil {
-			visibility, hasVisibility := methodOwner.MethodVisibility[ident.Normalize(memberName)]
-			if hasVisibility && !a.checkVisibility(methodOwner, visibility, memberName, "method") {
-				a.addStructuredError(NewVisibilityScopeError(expr.Member.Token.Pos, expr.Member.Value))
-				return nil
-			}
-			a.recordClassMethodUsage(methodOwner, memberName)
+		if !a.checkClassMethodReference(methodOwner, expr.Member) {
+			return nil
 		}
 		// Preserve the selected member kind independently of its result.
 		// A nearer method can hide a property of the same name.

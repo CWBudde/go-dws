@@ -963,6 +963,7 @@ func TestSortDiagnostics_DeferredMethodNotImplementedComesLast(t *testing.T) {
 	diags := []Diagnostic{
 		{
 			Message:  `Method "SetVal" of class "TMyClass" not implemented`,
+			Code:     string(semantic.ErrorMethodForward),
 			Phase:    PhaseSemantic,
 			Line:     3,
 			Column:   23,

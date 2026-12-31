@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **17.7**. Check private hints before errors, stops and missing bodies.
+Verify the **Phase 17** exit checks before starting 18.1.
 Work down one checklist at a time. The dependencies below allow independent
 work on the JavaScript backend, parser tools and embedding API.
 
@@ -90,14 +90,14 @@ absence of messages beyond a stop.
   `PropertyExpressionsFail/expr_write_readonly_property`. Pin the diagnostic
   for the unconsumed value. Preserve earlier messages and avoid duplicate
   RHS analysis.
-- [x] 17.6 **Track unused private record fields.** Compare unused, read,
+- [x] [17.6](https://github.com/CWBudde/go-dws/commit/99850bf3d4d07ef866a95d0ed3a10d0d32d144f9) **Track unused private record fields.** Compare unused, read,
   assigned, shadowed and accessor-backed fields with class fields. Record
   declaration identity in [usage tracking](internal/semantic/unused_warnings.go).
   Test symbol dictionary on/off and imports. Keep `class var` as a separate
   control. The [collector](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L13321-L13371)
   checks fields and methods, and [class variables](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L1470-L1473)
   have a distinct symbol type.
-- [ ] 17.7 **Measure private hint timing.** Compare an earlier recoverable
+- [x] 17.7 **Measure private hint timing.** Compare an earlier recoverable
   error, a terminal stop and a later missing body for fields, ordinary methods,
   overloaded methods and interface implementations. Preserve the field hint
   before all six missing bodies in `OverloadsFail/overloads_not_implem`.

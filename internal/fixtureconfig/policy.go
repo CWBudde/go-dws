@@ -87,11 +87,21 @@ func InitialDefines(category string) []string {
 	return nil
 }
 
-// SymbolDictionaryDiagnostics matches the selected upstream runner: UScriptTests
-// executes without coSymbolDictionary, but its nonoptimized failure checks enable
-// it. Other runners retain dictionary diagnostics independently of hint level.
+// SymbolDictionaryDiagnostics follows the runner that produces the ordinary
+// .txt expectation. Compilation-only smoke tests may enable extra options.
 func SymbolDictionaryDiagnostics(category string) bool {
-	return !pedanticCategories[category] || category == "FailureScripts" || ident.HasSuffix(category, "Fail")
+	if pedanticCategories[category] {
+		return category == "FailureScripts" || ident.HasSuffix(category, "Fail")
+	}
+	switch category {
+	case "Algorithms", "BuildScripts", "COMConnector", "COMConnectorFailure", "EncodingLib", "External",
+		"JSFilterScripts", "JSFilterScriptsFail", "JSONConnectorPass", "JSONConnectorFail", "Memory":
+		return false
+	default:
+		// The functions runner and AutoFormat enable the dictionary.
+		// Leave unclassified suites at the existing default.
+		return true
+	}
 }
 
 // ReadExpected reads a fixture's expectation with encoding detection. Output

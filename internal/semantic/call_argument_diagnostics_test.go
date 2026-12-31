@@ -59,13 +59,15 @@ func TestCallArgumentDiagnostics(t *testing.T) {
 			name: "method argument of the wrong type",
 			input: "type\n   TMyClass = class\n      procedure PrintMe(a : Integer);\n   end;\n" +
 				"var o : TMyClass;\no.PrintMe('x');\n",
-			want: []string{`Syntax Error: Argument 0 expects type "Integer" instead of "String" [line: 6, column: 11]`},
+			want: []string{`Syntax Error: Argument 0 expects type "Integer" instead of "String" [line: 6, column: 11]`,
+				`Method "PrintMe" of class "TMyClass" not implemented at 3:17`},
 		},
 		{
 			name: "class method argument of the wrong type",
 			input: "type\n   TMyClass = class\n      class procedure PrintMe(a, b : Integer);\n   end;\n" +
 				"TMyClass.PrintMe(1, 'x');\n",
-			want: []string{`Syntax Error: Argument 1 expects type "Integer" instead of "String" [line: 5, column: 21]`},
+			want: []string{`Syntax Error: Argument 1 expects type "Integer" instead of "String" [line: 5, column: 21]`,
+				`Method "PrintMe" of class "TMyClass" not implemented at 3:23`},
 		},
 		{
 			// HelpersFail/function_helper: the receiver is argument 0, and the

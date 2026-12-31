@@ -417,13 +417,9 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 				if a.semanticInfo != nil && len(overloads) < allCandidates {
 					a.semanticInfo.SetResolvedType(funcIdent, methodType)
 				}
-				if methodOwner := a.getMethodOwner(a.currentClass, methodNameLower); methodOwner != nil {
-					if allCandidates == 1 && !selectedMethod.HasOverloadDirective && !a.checkVisibility(methodOwner, selectedMethod.Visibility, funcIdent.Value, "method") {
-						a.addStructuredError(NewVisibilityScopeError(funcIdent.Token.Pos, funcIdent.Value))
-						return nil
-					}
-					delete(a.unusedPrivateOverloads, selectedMethod)
-					methodOwner.MarkMethodUsed(funcIdent.Value)
+				if allCandidates == 1 && !selectedMethod.HasOverloadDirective &&
+					!a.checkClassMethodReference(a.getMethodOwner(a.currentClass, methodNameLower), funcIdent) {
+					return nil
 				}
 
 				a.analyzeClassCallArguments(methodType, expr.Arguments, funcIdent.Token.Pos)
@@ -587,13 +583,8 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 		// Implicit class method call (fallback check)
 		if a.currentClass != nil {
 			if methodType, found := a.currentClass.GetMethod(funcIdent.Value); found {
-				if methodOwner := a.getMethodOwner(a.currentClass, funcIdent.Value); methodOwner != nil {
-					visibility, hasVisibility := methodOwner.MethodVisibility[ident.Normalize(funcIdent.Value)]
-					if hasVisibility && !a.checkVisibility(methodOwner, visibility, funcIdent.Value, "method") {
-						a.addStructuredError(NewVisibilityScopeError(funcIdent.Token.Pos, funcIdent.Value))
-						return nil
-					}
-					a.recordClassMethodUsage(methodOwner, funcIdent.Value)
+				if !a.checkClassMethodReference(a.getMethodOwner(a.currentClass, funcIdent.Value), funcIdent) {
+					return nil
 				}
 				a.analyzeClassCallArguments(methodType, expr.Arguments, funcIdent.Token.Pos)
 				return methodType.ReturnType

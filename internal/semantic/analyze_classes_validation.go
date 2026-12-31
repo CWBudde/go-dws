@@ -82,7 +82,6 @@ func (a *Analyzer) validateVirtualOverride(method *ast.FunctionDecl, classType *
 		default:
 			if message := overrideMismatch(method, methodType, parent); message != "" {
 				a.addStructuredError(NewInheritanceError(method.OverridePos, message))
-				a.recoverableRoutineErrors++
 				return
 			}
 			a.checkOverrideOverloadHint(method, classType)
@@ -91,7 +90,6 @@ func (a *Analyzer) validateVirtualOverride(method *ast.FunctionDecl, classType *
 	}
 	if method.IsFinal {
 		a.addStructuredError(NewInheritanceError(method.FinalPos, `Cannot mark "final" without overriding`))
-		a.recoverableRoutineErrors++
 	}
 
 	if method.IsReintroduce && method.ClassName == nil {
@@ -215,7 +213,6 @@ func (a *Analyzer) checkOverrideOverloadHint(method *ast.FunctionDecl, classType
 // A rejected directive leaves the prototype available for implementation.
 func (a *Analyzer) addMethodDirectiveError(method *ast.FunctionDecl, format string) {
 	a.addStructuredError(NewInheritanceError(method.Name.Pos(), fmt.Sprintf(format, method.Name.Value)))
-	a.recoverableRoutineErrors++
 }
 
 // ReadMethodDecl checks the nearest inherited name before overload matching.
@@ -280,6 +277,36 @@ func firstDeclaredConstructor(class *types.ClassType, name string) *types.Method
 		}
 	}
 	return nil
+}
+
+// FindStructMember returns the resolved declaration even on a visibility
+// error. It counts as a reference in the dictionary in either case.
+func (a *Analyzer) checkClassFieldReference(owner *types.ClassType, member *ast.Identifier) bool {
+	if owner == nil {
+		return true
+	}
+	a.recordClassFieldUsage(owner, member.Value)
+	if vis, ok := owner.FieldVisibility[ident.Normalize(member.Value)]; ok &&
+		!a.checkVisibility(owner, vis, member.Value, "field") {
+		a.addStructuredError(NewVisibilityScopeError(member.Pos(), member.Value))
+		return false
+	}
+	return true
+}
+
+// checkClassMethodReference handles name lookup. Ranked overload calls
+// record only the selected declaration after filtering on visibility.
+func (a *Analyzer) checkClassMethodReference(owner *types.ClassType, member *ast.Identifier) bool {
+	if owner == nil {
+		return true
+	}
+	a.recordClassMethodUsage(owner, member.Value)
+	if vis, ok := owner.MethodVisibility[ident.Normalize(member.Value)]; ok &&
+		!a.checkVisibility(owner, vis, member.Value, "method") {
+		a.addStructuredError(NewVisibilityScopeError(member.Pos(), member.Value))
+		return false
+	}
+	return true
 }
 
 // checkVisibility follows TMembersSymbolTable.VisibilityFromScope. A class

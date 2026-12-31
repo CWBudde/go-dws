@@ -4,7 +4,16 @@ import (
 	"testing"
 
 	"github.com/cwbudde/go-dws/internal/lexer"
+	"github.com/cwbudde/go-dws/pkg/token"
 )
+
+func TestProgramEndCarriesFinalHintLevel(t *testing.T) {
+	const source = "PrintLn(1);\n{$HINTS OFF}"
+	program := New(lexer.New(source)).ParseProgram()
+	if pos := program.End(); pos.Hints != token.HintLevelDisabled || pos.Line != 2 || pos.Offset != len(source) {
+		t.Fatalf("program ends at %#v, want EOF with hints off", pos)
+	}
+}
 
 func TestPositionTracking(t *testing.T) {
 	input := `var x: Integer := 42;

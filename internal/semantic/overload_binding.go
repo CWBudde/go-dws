@@ -11,6 +11,7 @@ import (
 // Keep the exact method selected before virtual dispatch. The source declaration
 // supplies the declaring owner even when lookup began on a derived class.
 func (a *Analyzer) bindMemberOverload(site ast.Node, receiver types.Type, selected *types.MethodInfo, count int) {
+	delete(a.unusedPrivateMethods, selected)
 	// A virtual method's static signature supplies omitted defaults, even
 	// when it's the only visible method. Bind calls through implicit Self
 	// in the same way as calls with an explicit receiver.
@@ -218,7 +219,7 @@ func (a *Analyzer) bareClassOverload(member *ast.Identifier, class *types.ClassT
 }
 
 func (a *Analyzer) bareRecordOverload(id *ast.Identifier, sym *Symbol, expected types.Type) types.Type {
-	if a.currentRecord == nil || sym.Type == nil || types.IsPointerType(expected) {
+	if a.currentRecord == nil || sym.Type == nil {
 		return nil
 	}
 	name := ident.Normalize(id.Value)
@@ -226,7 +227,13 @@ func (a *Analyzer) bareRecordOverload(id *ast.Identifier, sym *Symbol, expected 
 		return nil
 	}
 	overloads := a.implicitRecordCallOverloads(name)
-	if len(overloads) == 0 || len(overloads) == 1 && !overloads[0].HasOverloadDirective {
+	if len(overloads) == 1 && !overloads[0].HasOverloadDirective || types.IsPointerType(expected) {
+		for _, method := range overloads {
+			if method.Signature == sym.Type {
+				delete(a.unusedPrivateMethods, method)
+				break
+			}
+		}
 		return nil
 	}
 	for _, method := range overloads {

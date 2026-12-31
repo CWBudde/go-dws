@@ -465,7 +465,23 @@ dictionary-dependent hints in both the Go harness and `fixture-report`, which pa
 [UScriptTests.pas](UScriptTests.pas), `ExecutionNonOptimized` and `ExecutionOptimized`
 omit `coSymbolDictionary`, while `FailuresNonOptimized` enables it. Accordingly,
 the collected execution categories disable these hints and the nonoptimized failure
-categories enable them. Other runners retain the existing enabled setting.
+categories enable them. The other 17 in-scope categories use strict hints.
+The [policy tests](../../internal/fixtureconfig/policy_test.go) check the
+settings against the bundled Pascal runners.
+
+| Runner | Categories | Symbol dictionary |
+| --- | --- | --- |
+| [UdwsFunctionsTests](UdwsFunctionsTests.pas) | FunctionsByteBuffer, FunctionsDebug, FunctionsGlobalVars, FunctionsMath, FunctionsString, FunctionsTime, FunctionsVariant | On |
+| [UAutoFormatTests](UAutoFormatTests.pas) | AutoFormat | On |
+| [UAlgorithmsTests](UAlgorithmsTests.pas), [UBuildTests](UBuildTests.pas), [UdwsEncodingTests](UdwsEncodingTests.pas), [UExternalFunctionTests](UExternalFunctionTests.pas), [UMemoryTests](UMemoryTests.pas) | Algorithms, BuildScripts, EncodingLib, External, Memory | Off |
+| [UJSONConnectorTests](UJSONConnectorTests.pas) | JSONConnectorPass, JSONConnectorFail | Off |
+| [UJSFilterTests](UJSFilterTests.pas) | JSFilterScripts, JSFilterScriptsFail | Off for the main compiler. The inner JS compiler has its own options. |
+
+Fourteen compile-only suites are in scope. The Windows-only
+[UCOMConnectorTests](UCOMConnectorTests.pas) runner also compiles
+`COMConnectorFailure` with strict hints and the dictionary disabled.
+Its execution suite uses the same settings. Both are scored separately
+outside the compatibility target.
 
 This controls unused locals, unused `Result`, unused private members, and unwritten
 reference `var` parameter hints. Hint levels still apply independently. Interface

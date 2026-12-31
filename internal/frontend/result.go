@@ -152,7 +152,7 @@ type Result struct {
 	deferredLexerDiagnostics  []Diagnostic
 	deferredParserDiagnostics []Diagnostic
 	deferredUnitForwards      []deferredUnitForwardCheck
-	unitPrivateMembers        map[*units.Unit]*semantic.Analyzer
+	unitMemberChecks          map[*units.Unit]*semantic.Analyzer
 	unitRecovery              map[*units.Unit][]Diagnostic
 }
 
@@ -509,7 +509,7 @@ func compileParsedResult(result *Result, source string, opts Options) *Result {
 	result.Diagnostics = filterDiagnostics(result.Diagnostics)
 	sortDiagnostics(result.Diagnostics)
 	result.Diagnostics = result.mergeUnitDiagnostics(result.Diagnostics, opts.HintsLevel)
-	result.SemanticSuccessful = err == nil && len(deferredUnitDiagnostics) == 0 && len(result.unitRecovery) == 0
+	result.SemanticSuccessful = err == nil && !result.HasFatalDiagnosticsInPhase(PhaseSemantic) && len(result.unitRecovery) == 0
 
 	return result
 }
@@ -719,9 +719,12 @@ func sortDiagnostics(diags []Diagnostic) {
 		left := diags[i]
 		right := diags[j]
 
-		// The root block checks its conditional depth after reading its
-		// contents, before forward declarations are checked.
-		if left.atEOF != right.atEOF {
+		// After reading the root block comes the conditional-depth check,
+		// then the dictionary walk, then checks for missing implementations.
+		// The position of a private hint is the declaration, potentially
+		// many lines before the last directive read by the compiler.
+		if left.atEOF != right.atEOF || left.Code == string(semantic.HintUnusedPrivateMember) ||
+			right.Code == string(semantic.HintUnusedPrivateMember) {
 			return diagnosticDeferredBucket(left) < diagnosticDeferredBucket(right)
 		}
 
@@ -759,9 +762,9 @@ func sortDiagnostics(diags []Diagnostic) {
 		if leftBucket != rightBucket {
 			return leftBucket < rightBucket
 		}
-		if leftBucket == forwardNotImplementedBucket {
-			// Already in DWScript's (name-sorted) order; see
-			// SymbolTable.UnimplementedForwards.
+		if leftBucket == forwardNotImplementedBucket || leftBucket == methodForwardBucket {
+			// The analyzer already ordered these by table, owner and
+			// declaration, or by routine name for global forwards.
 			return false
 		}
 
@@ -892,28 +895,30 @@ func diagnosticStaticClassPriority(diag Diagnostic) (int, bool) {
 	}
 }
 
-// forwardNotImplementedBucket holds "was forward declared but not implemented",
-// which DWScript reports after reading the whole program, ordered by routine
-// name rather than by position.
-const forwardNotImplementedBucket = 3
+const (
+	immediateBucket = iota
+	endOfFileBucket
+	privateMemberBucket
+	typeForwardBucket
+	methodForwardBucket
+	forwardNotImplementedBucket
+)
 
 func diagnosticDeferredBucket(diag Diagnostic) int {
 	if diag.atEOF {
-		return 1
+		return endOfFileBucket
 	}
-	if diag.Phase == PhaseSemantic &&
-		strings.HasPrefix(strings.TrimPrefix(diag.Message, "Syntax Error: "), `The function "`) &&
-		strings.HasSuffix(diag.Message, `" was forward declared but not implemented`) {
+	switch semantic.SemanticErrorType(diag.Code) {
+	case semantic.HintUnusedPrivateMember:
+		return privateMemberBucket
+	case semantic.ErrorInterfaceForward, semantic.ErrorClassForward:
+		return typeForwardBucket
+	case semantic.ErrorMethodForward:
+		return methodForwardBucket
+	case semantic.ErrorRoutineForward:
 		return forwardNotImplementedBucket
 	}
-	if diag.Phase == PhaseSemantic &&
-		(diag.Code == string(semantic.ErrorInterfaceForward) ||
-			(strings.HasPrefix(diag.Message, `Method "`) &&
-				strings.Contains(diag.Message, `" not implemented`)) ||
-			diag.Code == string(semantic.ErrorClassForward)) {
-		return 2
-	}
-	return 0
+	return immediateBucket
 }
 
 func diagnosticPhasePriority(diag Diagnostic) int {
@@ -1129,6 +1134,25 @@ func normalizeParserDiagnosticMessage(message string) string {
 	return message
 }
 
+func structuredDiagnostic(err *semantic.SemanticError) Diagnostic {
+	severity := severityFromSemantic(err.Severity)
+	message, line, column, rendered := normalizeSemanticDiagnostic(err.Error(), err.Message, err.Pos.Line, err.Pos.Column, severity)
+	return Diagnostic{
+		afterChildren: err.AfterChildren,
+		Stop:          err.Stop,
+		cursorLine:    err.Cursor.Line,
+		cursorColumn:  err.Cursor.Column,
+		Message:       message,
+		Rendered:      rendered,
+		Code:          string(err.Type),
+		Phase:         PhaseSemantic,
+		Line:          line,
+		Column:        column,
+		Severity:      severity,
+		Fatal:         err.Severity == semantic.SeverityError,
+	}
+}
+
 func semanticDiagnostics(analyzer *semantic.Analyzer) []Diagnostic {
 	if analyzer == nil {
 		return nil
@@ -1151,21 +1175,7 @@ func semanticDiagnostics(analyzer *semantic.Analyzer) []Diagnostic {
 		if candidates := structuredByMessage[errStr]; len(candidates) > 0 {
 			err := candidates[0]
 			structuredByMessage[errStr] = candidates[1:]
-			message, line, column, rendered := normalizeSemanticDiagnostic(err.Error(), err.Message, err.Pos.Line, err.Pos.Column, severityFromSemantic(err.Severity))
-			diag := Diagnostic{
-				afterChildren: err.AfterChildren,
-				Stop:          err.Stop,
-				cursorLine:    err.Cursor.Line,
-				cursorColumn:  err.Cursor.Column,
-				Message:       message,
-				Rendered:      rendered,
-				Code:          string(err.Type),
-				Phase:         PhaseSemantic,
-				Line:          line,
-				Column:        column,
-				Severity:      severityFromSemantic(err.Severity),
-				Fatal:         err.Severity == semantic.SeverityError,
-			}
+			diag := structuredDiagnostic(err)
 			if _, ok := seen[diag.Render()]; ok && !err.PreserveDuplicate {
 				continue
 			}

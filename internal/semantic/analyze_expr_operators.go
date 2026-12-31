@@ -219,16 +219,8 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 			if !a.inClassMethod {
 				// Check if identifier is a field of the current class (implicit Self, instance methods only)
 				if fieldType, exists := a.currentClass.GetField(identifier.Value); exists {
-					// Check field visibility
-					fieldOwner := a.getFieldOwner(a.currentClass, identifier.Value)
-					if fieldOwner != nil {
-						lowerFieldName := ident.Normalize(identifier.Value)
-						visibility, hasVisibility := fieldOwner.FieldVisibility[lowerFieldName]
-						if hasVisibility && !a.checkVisibility(fieldOwner, visibility, identifier.Value, "field") {
-							a.addStructuredError(NewVisibilityScopeError(identifier.Token.Pos, identifier.Value))
-							return nil
-						}
-						a.recordClassFieldUsage(fieldOwner, identifier.Value)
+					if !a.checkClassFieldReference(a.getFieldOwner(a.currentClass, identifier.Value), identifier) {
+						return nil
 					}
 					return fieldType
 				}
@@ -254,14 +246,8 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 				methodType, found := a.currentClass.GetMethod(identifier.Value)
 				if found {
 					a.addIdentifierCaseHint(identifier, a.declaredMethodName(a.currentClass, identifier.Value))
-					methodOwner := a.getMethodOwner(a.currentClass, identifier.Value)
-					if methodOwner != nil {
-						visibility, hasVisibility := methodOwner.MethodVisibility[identifier.Value]
-						if hasVisibility && !a.checkVisibility(methodOwner, visibility, identifier.Value, "method") {
-							a.addStructuredError(NewVisibilityScopeError(identifier.Token.Pos, identifier.Value))
-							return nil
-						}
-						a.recordClassMethodUsage(methodOwner, identifier.Value)
+					if !a.checkClassMethodReference(a.getMethodOwner(a.currentClass, identifier.Value), identifier) {
+						return nil
 					}
 					if ref := a.methodReferenceOverload(identifier, a.currentClass, expected, false); ref != nil {
 						return methodPointerFromFunctionType(ref.Signature)

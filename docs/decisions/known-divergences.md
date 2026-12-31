@@ -164,6 +164,12 @@ behaviour. A passing control alone gives no reason to widen a feature.
 - **Private record fields.** [Usage tracking](../../internal/frontend/private_fields_test.go)
   distinguishes each field declaration from shadowing names, property
   parameters, fields in other units and class variables.
+- **Private-member diagnostics.** A recoverable error leaves the
+  [dictionary walk](../../internal/frontend/private_timing_test.go) enabled.
+  A compiler stop skips it. The field hint in
+  `OverloadsFail/overloads_not_implem` precedes all six missing bodies.
+  [Interface matching](../../internal/frontend/private_methods_test.go)
+  exempts the implementing overload only.
 
 ### Open comparisons
 
@@ -177,13 +183,6 @@ behaviour. A passing control alone gives no reason to widen a feature.
   `inherited Prop()[i]` still fail. The [pinned source](../history/progress-log-2026-12.md#168-property-declaration-visibility)
   leaves the upstream diagnostic uncertain. The [inherited access tests](../../internal/frontend/property_inherited_indexed_test.go)
   cover both forms with a receiver.
-
-## Known analyzer limitations
-
-- [Unused-private hints](../../internal/semantic/unused_warnings.go) depend on
-  which errors have been reported. `OverloadsFail/overloads_not_implem` emits
-  the field hint before six missing bodies. Task 17.7 checks recovery and
-  hint order.
 
 ## Hint configuration
 

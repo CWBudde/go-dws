@@ -181,10 +181,18 @@ have no value token.
   element it has already read, so the element's own diagnostics come first although they are
   displayed after it (`array_of_proc2`).
 - `compileStopped()` is true after a raised stop or when `skipEndOfProgramChecks` is set. It
-  guards the end-of-program checks: `reportUnimplementedForwards` (`analyzer.go:593`),
-  `validateForwardDeclarations` (`:608`) and `validateForwardMethods` (`:629`).
+  guards `reportPrivateMemberHints`, `reportUnimplementedForwards`,
+  `validateForwardDeclarations` and `validateForwardMethods`. An ordinary
+  error can coexist with all four checks. There is no count of permitted
+  errors to reconcile with the analyzer's legacy diagnostic strings.
   `skipEndOfProgramChecks` is set by `SetCompileStopped` (`:719`, from the frontend when the
   parser stopped, for the program and every unit) and by `analyzeTruncatedCall`.
+- `Program.End()` carries the final token's hint directive. The dictionary
+  walk uses that setting even for an earlier declaration in an imported
+  file. A private hint has its own semantic kind so a directive cannot
+  sort behind it based on the declaration position. `mergeUnitDiagnostics`
+  puts unit hints after main hints and before missing bodies. It emits
+  deferred unit method errors only after the main file reaches completion.
 - `frontend.semanticDiagnostics` (`result.go:843`) collects every semantic diagnostic; it no
   longer stops at the first stop. Deferred bodies positioned after a stop never run
   (`insertionPrecedesStop`), so whatever else the analyzer emitted out of source order is left

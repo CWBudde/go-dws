@@ -6076,3 +6076,51 @@ removes just the 4:10 hint and retains the visibility error at 2:21.
 The tests also cover duplicate import paths and a stop in the main file.
 Ten shuffled runs passed. Both fixture runners retained the same 41
 category results and named failures as 17.5.
+
+### 17.7 Private hints and missing bodies
+
+The pinned [compiler](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L1731-L1741)
+checks the dictionary after reading implementations and before initializing
+the program and unit tables. A stop skips both steps. Ordinary errors
+allow both to run. The [collector](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L13321-L13371)
+uses the [normal hint level](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsErrors.pas#L229-L233)
+and the [active setting at emission](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L12807-L12815).
+Previously a recoverable assignment error hid unused fields, ordinary
+methods and missing bodies. Overloads followed a different rule.
+
+The [timing tests](../../internal/frontend/private_timing_test.go) use
+`type TObj = class`, ` private F: Integer;` and `end;` on separate lines.
+They append `var i: Integer;`, `i := 'a';` and `type TPending = class procedure P; end;`.
+With the dictionary and pedantic hints in either mode, the complete result is
+
+1. `Syntax Error: Incompatible types: Cannot assign "String" to "Integer"` at 5:6.
+2. `Hint: Private field "F" declared but never used` at 2:10.
+3. `Syntax Error: Method "P" of class "TPending" not implemented` at 6:33.
+
+Appending `Missing;` keeps the first error and stops at 7:1 with
+`Unknown name "Missing"`. Disabling the dictionary alone removes just the
+hint. The same timing holds for records, ordinary methods and overloaded
+methods. With no errors the unused members still produce hints at normal,
+strict and pedantic levels. A final `{$HINTS OFF}` suppresses them.
+
+The [method tests](../../internal/frontend/private_methods_test.go)
+distinguish references by declaration, including property accessors,
+method references and imported units. [Interface matching](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L3321-L3338)
+can use a private method on the implementing class. Ancestor lookup
+requires public visibility. Only [the selected overload](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L5526-L5537)
+is exempt. A resolved reference still counts after a visibility error.
+
+The [enumerator](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L7525-L7549)
+visits a name-sorted table backwards for private hints.
+[Initialization](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L6954-L6988)
+visits it forwards, then [orders missing bodies by declaration](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L3111-L3143)
+within each type. [overloads_not_implem](../../testdata/fixtures/OverloadsFail/overloads_not_implem.txt)
+keeps its field hint at 4:5, then six errors for `Create` at 6:17,
+`Exec` at 7:14 and `Match` at 8:14, 9:14, 10:20 and 11:20. A setter
+call leaves this check until the body can be known.
+
+The [runner tests](../../internal/fixtureconfig/policy_test.go) check
+the bundled Pascal options against the [shared settings](../../testdata/fixtures/README.md#symbol-dictionary-diagnostics).
+The pinned runners confirm the strict default outside `UScriptTests`.
+Nine in-scope categories and both Windows COM suites previously enabled
+the dictionary in error. No case-mismatch rule or fixture baseline changed.

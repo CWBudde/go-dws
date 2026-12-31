@@ -177,9 +177,6 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 		} else {
 			// Preserve the legacy Syntax Error prefix exposed by the embedding API.
 			a.addError("Syntax Error: %s [line: %d, column: %d]", err.Error(), pos.Line, pos.Column)
-			if checkBody {
-				a.recoverableRoutineErrors++
-			}
 		}
 		if repeatedExport {
 			a.addPunctuationStop(decl.ExportPos, "BEGIN expected")
