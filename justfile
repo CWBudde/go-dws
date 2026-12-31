@@ -174,6 +174,11 @@ wasm-smoke:
             "$tmp/dwscript.wasm" "$goroot/lib/wasm/wasm_exec.js"
     done
 
+# Type-check the npm declarations (npx downloads the pinned compiler if needed)
+wasm-types:
+    npx --yes --package=typescript@6.0.3 -- tsc --strict --noEmit --target es2022 --module esnext \
+        --moduleResolution bundler build/wasm/api-types.test.ts
+
 # Optimize existing WASM binary
 wasm-optimize file="build/wasm/dist/dwscript.wasm":
     @echo "Optimizing WASM binary..."

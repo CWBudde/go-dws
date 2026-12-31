@@ -271,7 +271,7 @@ using identical fixtures, expectations and pass thresholds.
 
 For concurrency changes, run the CI race checks with `just test-unit`. For the
 [WASM interpreter bridge](docs/wasm/BUILD.md#go-and-nodejs-integration-tests),
-run `just wasm-test-unit` and `just wasm-smoke`.
+run `just wasm-test-unit`, `just wasm-smoke` and `just wasm-types`.
 
 For [template filters](testdata/fixtures/README.md#template-filter-checks),
 install the pinned test dependencies once with `just filter-setup`. Run
