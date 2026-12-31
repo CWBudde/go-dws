@@ -27,7 +27,13 @@ func restoreDeclarationDiagnosticOrder(diags []Diagnostic) {
 		atStop := diag.Phase == PhaseParsing && stop != nil && diag.position() == stop.position()
 		missingName := diag.Phase == PhaseParsing && diag.Code == parser.ErrExpectedIdent && diag.Message == "Name expected"
 		missingSemi := diag.Phase == PhaseParsing && diag.Code == parser.ErrMissingSemicolon
-		if isDeclarationBoundaryDiagnostic(diag) || atStop || missingName || missingSemi {
+		// Punctuation at a deferred boundary already follows the semantic
+		// check at that token. Keep it together and ahead of completion hints.
+		if diag.boundaryFollowup && !diag.lexerDirective {
+			remaining = append(remaining, diag)
+			continue
+		}
+		if isDeclarationBoundaryDiagnostic(diag) || atStop || missingName || missingSemi || diag.boundaryFollowup {
 			boundaries = append(boundaries, diag)
 		} else {
 			remaining = append(remaining, diag)

@@ -393,7 +393,10 @@ func (p *Parser) parseGroupedExpression() ast.Expression {
 
 	// The child stopped before the group closed. Preserve its diagnostics
 	// without inventing a second closer or a completed grouping node.
-	if endsInInterruptedCall(exp) {
+	if call, interrupted := interruptedCall(exp); interrupted {
+		if call != nil {
+			call.UnclosedGroup = true
+		}
 		return exp
 	}
 

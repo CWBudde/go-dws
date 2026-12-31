@@ -5979,3 +5979,39 @@ the identifier-first reader discarded even after 17.2. The analyzer
 unwinds before checking a parent operator. Directives reached on the same
 line are ordered against semantic hints by column. Both runners matched
 the 17.2 fixture results by name.
+
+### 17.4 Malformed reintroduced property reads
+
+[ReadPropertyExpr](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5421-L5436)
+checks for an immediate closer and reports a recoverable error without
+consuming a mismatch. [TestDelete](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsTokenizer.pas#L1343-L1359)
+leaves the last token's position intact at EOF.
+[ReadVarDeclBlock](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L2793-L2803)
+then requires [a semicolon](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L2375-L2382).
+[ReadRootBlock](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L2315-L2358)
+and [UnexpectedBlockTokenError](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L4460-L4484)
+explain the terminal literal diagnostic.
+
+The [tests](../../internal/frontend/property_interruption_test.go) replace
+line 10 in memory in [property_reintroduce2](../../testdata/fixtures/FailureScripts/property_reintroduce2.pas).
+With pedantic hints in either mode, `var a := t.Prop2(1;` previously gave
+two closing errors at 10:18 and 10:19. At EOF after the opener, the semicolon
+error at 10:17 preceded a closing error at 10:18. Checked declarations now
+give the compatibility hint at 10:17 and the following errors in order.
+
+| Text after the opener | Diagnostics after the hint |
+| --- | --- |
+| `;` | `")" expected` at 10:18. The declaration is available afterwards. |
+| `1;` | `")" expected`, `";" expected`, then a stop with `Unexpected "Integer Literal"`, all at 10:18. |
+| EOF | `")" expected`, then `";" expected`, both at 10:17. |
+| `end;` at script scope | `")" expected`, `";" expected`, then `Unexpected END`, all at 10:18. |
+
+In `PrintLn(t.Prop2(;` the hint is at 10:16, followed by two identical
+closing errors at 10:17. Only the [enclosing argument reader](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L7798-L7805)
+stops. [ReadBracket](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L11998-L12005)
+also requires its own closer. Checks cover explicit, implicit and inherited
+reads, earlier arguments, a pending forward, late directives, an interrupted
+group and a fatal directive in place of a closer. Parse-only runs keep
+their provisional expression or closing error. No fixture files changed.
+The ordered cases passed ten shuffled repetitions. Both fixture runners
+matched 17.3 after the recovery change and the lexer cutoff refactor.

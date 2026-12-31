@@ -185,6 +185,9 @@ func (a *Analyzer) analyzeArgumentForParameter(arg ast.Expression, paramType typ
 // argument-type or end-of-program checks run on an interrupted call.
 func (a *Analyzer) analyzeTruncatedCall(args []ast.Expression) types.Type {
 	a.skipEndOfProgramChecks = true
+	previous := a.inTruncatedArgument
+	defer func() { a.inTruncatedArgument = previous }()
+	a.inTruncatedArgument = true
 	for _, arg := range args {
 		a.analyzeExpression(arg)
 	}
@@ -193,6 +196,15 @@ func (a *Analyzer) analyzeTruncatedCall(args []ast.Expression) types.Type {
 
 func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 	if expr.Truncated {
+		if name, ok := expr.Function.(*ast.Identifier); ok && expr.Interruption != nil {
+			if result, handled := a.analyzeImplicitPropertyCompatibilityRead(expr, name, nil); handled {
+				return result
+			}
+			if expr.Interruption.ByDirective {
+				a.stopAnalysis()
+			}
+			a.stopAtCallBoundary(expr.ParenPos, expr.Interruption.First)
+		}
 		if member, ok := ungroupOperand(expr.Function).(*ast.MemberAccessExpression); ok {
 			a.bindTruncatedUnitCall(member.Object, member.Member)
 		}

@@ -322,30 +322,34 @@ func (p *Parser) finishArgument(arg ast.Expression, mark int) (keep, stop bool) 
 		err.Provisional = false
 	}
 	stop = p.stoppedSince(mark)
-	return arg != nil && (!stop || endsInInterruptedCall(arg)), stop
+	if !stop {
+		return arg != nil, false
+	}
+	_, interrupted := interruptedCall(arg)
+	return interrupted, true
 }
 
 // Only the final operand can be interrupted. Earlier operands completed
 // before the parser reached the call and must stay in source order.
-func endsInInterruptedCall(expr ast.Expression) bool {
+func interruptedCall(expr ast.Expression) (*ast.CallInterruption, bool) {
 	for {
 		switch n := expr.(type) {
 		case *ast.CallExpression:
-			return n.Truncated
+			return n.Interruption, n.Truncated
 		case *ast.NewExpression:
-			return n.Truncated
+			return nil, n.Truncated
 		case *ast.MethodCallExpression:
-			return n.Truncated
+			return n.Interruption, n.Truncated
 		case *ast.InheritedExpression:
-			return n.Truncated
+			return n.Interruption, n.Truncated
 		case *ast.DebugBreakExpression:
-			return n.Incomplete
+			return nil, n.Incomplete
 		case *ast.UnaryExpression:
 			expr = n.Right
 		case *ast.BinaryExpression:
 			expr = n.Right
 		default:
-			return false
+			return nil, false
 		}
 	}
 }

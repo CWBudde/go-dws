@@ -110,6 +110,17 @@ func (as *AssignmentStatement) String() string {
 	return out.String()
 }
 
+// CallInterruption retains punctuation for named calls that might be
+// reintroduced properties. Only interrupted calls allocate one.
+type CallInterruption struct {
+	// First follows the opening parenthesis and may remain unread.
+	First token.Token
+	// ByDirective distinguishes a fatal directive from an ordinary EOF.
+	ByDirective bool
+	// UnclosedGroup means an enclosing bracket also requires a closer.
+	UnclosedGroup bool
+}
+
 // CallExpression represents a function call expression.
 // Examples:
 //
@@ -117,9 +128,10 @@ func (as *AssignmentStatement) String() string {
 //	Add(3, 5)
 //	Foo()
 type CallExpression struct {
+	Interruption *CallInterruption `ast:"skip"`
 	// ArgumentCommas preserves separator positions for intrinsic closing-parenthesis checks.
 	ArgumentCommas []token.Position `ast:"skip"`
-	// ParenPos retains the opening position of a direct empty call.
+	// ParenPos retains the opener of a direct empty or interrupted call.
 	ParenPos token.Position
 	// Truncated marks a call whose argument list was cut short by a compiler
 	// stop. Arguments holds the completed prefix and may end in an

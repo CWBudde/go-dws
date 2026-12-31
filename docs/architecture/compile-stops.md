@@ -120,25 +120,27 @@ end-of-program checks. `containsParserRecovery`
 after that hint, leaving the missing closer to the parser. This prevents a
 parent operator from checking an operand that never returned a value.
 
-**Statement-boundary calls.** `obj.M(` directly followed by `;`, `end` or EOF is a stop only
-if `M` is not a reintroduced property: upstream's `ReadPropertyExpr` recovers such a read with
-a hint and an ordinary `")" expected` and goes on. The parser cannot tell, so
-(`classes.go:840-856`):
+**Statement-boundary calls.** An opening parenthesis followed by `;`, `end`
+or EOF may start a reintroduced property read. This includes implicit and
+inherited names in methods. [`callBoundary`](../../internal/parser/expressions_calls.go)
+records a provisional `Expression expected` and leaves the boundary unread.
+An interrupted named call carries [`CallInterruption`](../../pkg/ast/statements.go)
+with the first token, fatal directive status and any unclosed grouping.
+Explicit method calls retain `StopDeferred` for the semantic decision.
+A fatal directive owns its stop. An enclosing argument list confirms its
+parser stop through `finishArgument`.
 
-- it marks the node `Truncated` and `StopDeferred` (`pkg/ast/classes.go:412`), and keeps
-  parsing after the `;`;
-- it records `Expression expected` as a `Provisional` stop, which `stopped()` ignores. That
-  error is what parse-only callers (`ParseWithOptions`, `SkipTypeCheck`, analysis blocked by
-  parser errors) see;
-- if an enclosing argument list is then cut short, `finishArgument` turns
-  the provisional stop into a real one;
-- at the end of a source cut by `{$FATAL}`, `StopDeferred` stays false: the directive is the
-  stop.
-
-`analyzeStopDeferredCall` (`analyze_method_calls.go:15`) decides a `StopDeferred` call once
-the member is resolved: unless it recorded a property read, it raises `Expression expected` as
-an analyzer stop at the parser's anchor. Once analysis has run, the frontend drops the
-provisional parser stops (`dropProvisional`, `result.go:347`).
+Parse-only callers see the syntax fallback. Checked compilation restores
+directives after provisional calls and indices up to the next definite
+stop. The analyzer resolves the member first. An ordinary call stops at the
+missing expression. A [reintroduced property](../../internal/semantic/property_interruption.go)
+reports the missing closer and leaves the token for the enclosing reader.
+A declaration requires a semicolon. An enclosing call or bracket requires
+its own closer and can stop with the same rendered message as the preceding
+recoverable error. `PreserveDuplicate` retains that independent check.
+The usual stop cut removes later diagnostics, including restored directives.
+Follow-up parser errors at the same deferred boundary keep their order
+after the property diagnostic and before completion hints.
 
 ### 2.3 Analyzer stops
 
@@ -210,9 +212,10 @@ provisional parser stops (`dropProvisional`, `result.go:347`).
 
 ### 2.5 Lexer cutoff and units
 
-`reachedLexerDiagnostics` (`result.go:660`) drops directive diagnostics positioned after the
-earliest **parser** stop, approximating the lazy tokenizer in `ParseWithOptions`. Analyzer
-stops cut directive diagnostics in `dropDiagnosticsAfterStop`.
+[`splitLexerDiagnostics`](../../internal/frontend/result.go) exposes directives
+through the first parser stop to parse-only clients. It retains directives
+between a provisional stop and the first definite stop for checked compilation.
+Analyzer stops cut that combined stream in `dropDiagnosticsAfterStop`.
 
 A unit that fails to parse fails to load (`internal/units/registry.go`), so a loaded unit's
 stops come from its analyzer. `analyzeUnits` (`internal/frontend/units.go`) passes the unit's
@@ -248,7 +251,7 @@ tokenization instead (`StoppedByFatal`), and the parser suppresses the truncatio
 4. **Ordering only.** Whatever remains of `sortDiagnostics` only interleaves the parser and
    analyzer streams into single-pass order. `refineTypePunctuationDiagnostics`,
    `refineDeferredPropertyCallDiagnostics`, `dropDiagnosticsAfterStop` and the stop-related text
-   filters in `filterDiagnostics` are deleted. `reachedLexerDiagnostics` folds into the one cut.
+   filters in `filterDiagnostics` are deleted. `splitLexerDiagnostics` folds into the one cut.
 
 **Status.** Steps 1 and 2 are in place for the call forms and the sites listed in §2.2–§2.3;
 `refineTypePunctuationDiagnostics` and `refineDeferredPropertyCallDiagnostics` are deleted.
@@ -262,7 +265,7 @@ closure tasks:
 - `{$FATAL}` and malformed constants are not stops in the cut, and the cut is by display
   position except for stops that carry a `Cursor`; the completion-point rule (step 3) covers
   blocks cut by a missing `END` and unused-symbol cleanup interrupted by a semantic stop.
-- `dropDiagnosticsAfterStop` and `reachedLexerDiagnostics` remain as two halves of the cut;
+- `dropDiagnosticsAfterStop` and `splitLexerDiagnostics` remain as two halves of the cut;
   the remaining text filters in `filterDiagnostics` remain.
 
 ## 4. Invariants

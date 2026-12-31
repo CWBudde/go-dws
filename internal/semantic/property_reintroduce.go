@@ -180,7 +180,7 @@ func (a *Analyzer) analyzeImplicitPropertyCompatibilityRead(call *ast.CallExpres
 }
 
 func (a *Analyzer) implicitPropertyRequest(call *ast.CallExpression, name *ast.Identifier, nodes []*ast.IndexExpression) (propertyRequest, bool) {
-	if a.currentClass == nil || (call != nil && call.Truncated) {
+	if a.currentClass == nil {
 		return propertyRequest{}, false
 	}
 	scope := a.implicitPropertyMethodScope(name.Value)
@@ -188,6 +188,9 @@ func (a *Analyzer) implicitPropertyRequest(call *ast.CallExpression, name *ast.I
 		return propertyRequest{}, false
 	}
 	prop := a.visibleClassProperty(a.currentClass, name.Value)
+	if call != nil && call.Truncated && !canRecoverPropertyCall(prop, call.Interruption) {
+		return propertyRequest{}, false
+	}
 	// Without parentheses this resolver handles named indexers, including
 	// a completely omitted group when the method has trailing defaults.
 	if !propertyConsumesCall(prop, call == nil || len(nodes) > 0) {
@@ -200,7 +203,7 @@ func (a *Analyzer) implicitPropertyRequest(call *ast.CallExpression, name *ast.I
 	}
 	if call != nil {
 		r.root, r.called, r.paren = call, true, call.ParenPos
-		if len(call.Arguments) != 0 {
+		if len(call.Arguments) != 0 && !call.Truncated {
 			if !reintroducedCallback(prop) {
 				return propertyRequest{}, false
 			}
@@ -238,14 +241,17 @@ func reintroducedCallback(prop *types.PropertyInfo) bool {
 }
 
 func (a *Analyzer) inheritedPropertyRequest(expr *ast.InheritedExpression, parent *types.ClassType, nodes []*ast.IndexExpression) (propertyRequest, bool) {
-	if expr.Method == nil || expr.Truncated {
+	if expr.Method == nil {
 		return propertyRequest{}, false
 	}
 	prop, _ := classMemberAtVisibility(parent, expr.Method.Value, int(ast.VisibilityPrivate))
 	if prop == nil || (len(nodes) > 0 && !prop.IsIndexed) {
 		return propertyRequest{}, false
 	}
-	if len(expr.Arguments) != 0 && (prop.IsIndexed || !isFunctionPointerType(prop.Type)) {
+	if expr.Truncated && !canRecoverPropertyCall(prop, expr.Interruption) {
+		return propertyRequest{}, false
+	}
+	if !expr.Truncated && len(expr.Arguments) != 0 && (prop.IsIndexed || !isFunctionPointerType(prop.Type)) {
 		return propertyRequest{}, false
 	}
 	r := propertyRequest{
@@ -330,8 +336,10 @@ func (a *Analyzer) resolvePropertyRead(r propertyRequest) types.Type {
 	if prop.IsIndexed && r.index() == nil && !r.called && a.rejectUnusedProperty(target, prop, r.read.Member.Pos()) {
 		return prop.Type
 	}
-	if pos := r.unexpectedCallArgument(); pos.IsValid() {
-		a.addStructuredError(NewGenericError(pos, `")" expected`))
+	if interrupted := r.interruptedPropertyArgument(); interrupted != nil {
+		a.recoverPropertyArgument(r, interrupted)
+	} else if pos := r.unexpectedCallArgument(); pos.IsValid() {
+		a.reportMissingPropertyCloser(pos, a.inTruncatedArgument)
 		if isFunctionPointerType(prop.Type) {
 			return nil
 		}

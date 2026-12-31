@@ -579,12 +579,25 @@ access omits the spelling hint. A static method has no implicit receiver
 and stops before the bracket hint. An exception while evaluating the
 receiver prevents index, getter, value and setter evaluation.
 
-The source printer preserves the declaration marker.
-[Task 17.4](../../PLAN.md#phase-17-name-lookup-and-diagnostic-recovery) covers
-nonempty malformed calls, EOF and `end` boundaries, directive handling and
-discarded enclosing calls, including unqualified and inherited forms.
-Parser-only clients retain the provisional `Expression expected` stop for a
-malformed boundary call until semantic analysis resolves its property identity.
+The source printer preserves the declaration marker. When an opening
+parenthesis lacks its immediate closer, the property reports `")" expected`
+and leaves the next token for the enclosing reader. This applies to
+`Prop(`, `Self.Prop(` and `inherited Prop(` as well as a named receiver.
+
+- In `var a := t.Prop2(;`, the semicolon lets the declaration finish.
+  The compiler still reads following directives and statements.
+- In `var a := t.Prop2(1;`, the declaration reports `";" expected` and
+  the script stops at the unread integer with `Unexpected "Integer Literal"`.
+  Both errors and the missing closer point to the integer.
+- At EOF, the missing closer and the required declaration semicolon point
+  to the opener. Before `end`, both point to `end`. An assignment can omit
+  its final semicolon in a block.
+- In `PrintLn(t.Prop2(;`, both readers report a missing closer at the same
+  semicolon. The outer call stops compilation there.
+
+Parsing alone retains the provisional `Expression expected` at a boundary
+or the call's own missing closer after a nonempty argument. See the
+[ordered examples](../../internal/frontend/property_interruption_test.go).
 
 ### Routine export declarations
 

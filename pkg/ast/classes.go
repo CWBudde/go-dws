@@ -430,6 +430,7 @@ func (ma *MemberAccessExpression) String() string {
 //	obj.MethodName(arg1, arg2)
 //	obj.MethodName()
 type MethodCallExpression struct {
+	Interruption *CallInterruption `ast:"skip"`
 	// ArgumentCommas preserves separator positions for intrinsic closing-parenthesis checks.
 	ArgumentCommas []token.Position `ast:"skip"`
 	// ParenPos and FirstArgumentToken retain punctuation before type resolution.
@@ -483,6 +484,7 @@ func (mc *MethodCallExpression) String() string {
 //	inherited MethodName
 //	inherited
 type InheritedExpression struct {
+	Interruption *CallInterruption `ast:"skip"`
 	// ParenPos retains the opening position of an explicit inherited call.
 	ParenPos token.Position
 	// AfterNamePos retains the lookahead after the member name or bare keyword.

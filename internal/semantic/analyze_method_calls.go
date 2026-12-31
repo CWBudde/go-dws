@@ -17,13 +17,18 @@ import (
 func (a *Analyzer) analyzeStopDeferredCall(expr *ast.MethodCallExpression) types.Type {
 	result := a.analyzeMethodCallExpression(expr)
 	if a.semanticInfo.PropertyRead(expr) == nil {
-		pos := expr.FirstArgumentToken.Pos
-		if expr.FirstArgumentToken.Type == token.EOF {
-			pos = expr.ParenPos // a stop at EOF is anchored on the last token
-		}
-		a.addCompilerStop(NewGenericError(pos, "Expression expected"))
+		a.stopAtCallBoundary(expr.ParenPos, expr.FirstArgumentToken)
 	}
 	return result
+}
+
+func (a *Analyzer) stopAtCallBoundary(open token.Position, first token.Token) {
+	switch first.Type {
+	case token.SEMICOLON, token.END:
+		a.addPunctuationStop(first.Pos, "Expression expected")
+	case token.EOF:
+		a.addPunctuationStop(open, "Expression expected")
+	}
 }
 
 // analyzeMethodCallExpression analyzes a method call on an object

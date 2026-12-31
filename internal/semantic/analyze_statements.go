@@ -1201,6 +1201,15 @@ func (a *Analyzer) analyzeRootBlock(stmt *ast.BlockStatement) {
 }
 
 func (a *Analyzer) analyzeBlockWithReachability(stmt *ast.BlockStatement, root bool) {
+	// A synthetic declaration group shares its surrounding statement list.
+	if root || stmt.Token.Type == lexer.BEGIN {
+		previous := a.statementClosers
+		defer func() { a.statementClosers = previous }()
+		a.statementClosers = `"end"`
+		if root {
+			a.statementClosers = `"ensure" or "end"`
+		}
+	}
 	// Check if this block is a declaration section (types/const/var).
 	// Declaration sections should not create a new scope - their symbols
 	// must stay visible to subsequent statements in the enclosing scope.

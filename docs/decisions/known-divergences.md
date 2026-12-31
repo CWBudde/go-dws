@@ -155,6 +155,9 @@ behaviour. A passing control alone gives no reason to widen a feature.
   accepts `Internal.Abs` and `Default.PrintLn`. It rejects `System.Abs` and
   unit-qualified compiler specials before reading their arguments, even
   for [incomplete calls](../../internal/frontend/truncated_call_test.go).
+- **Interrupted calls.** [Nested DebugBreak](../../internal/frontend/debugbreak_test.go)
+  keeps reached hints. [Malformed property reads](../../internal/frontend/property_interruption_test.go)
+  distinguish the recoverable missing closer from the enclosing reader's diagnostic.
 
 ### Open comparisons
 
@@ -168,13 +171,8 @@ behaviour. A passing control alone gives no reason to widen a feature.
   `inherited Prop()[i]` still fail. The [pinned source](../history/progress-log-2026-12.md#168-property-declaration-visibility)
   leaves the upstream diagnostic uncertain. The [inherited access tests](../../internal/frontend/property_inherited_indexed_test.go)
   cover both forms with a receiver.
-- [Phase 17](../../PLAN.md#phase-17-name-lookup-and-diagnostic-recovery) covers
-  malformed calls and unused-private hints.
-  With the assignment in [property_reintroduce2](../../testdata/fixtures/FailureScripts/property_reintroduce2.pas),
-  both `t.Prop2(1;` and `t.Prop2(` at EOF retain the compatibility hint.
-  The former emits two `")" expected` messages. The latter reports `";" expected`
-  first. Inside `begin…end`, assigning a read-only property omits the upstream
-  follow-up for the unconsumed value.
+- Inside `begin…end`, assigning a read-only property omits the upstream
+  follow-up for the unconsumed value (17.5).
 
 ## Known analyzer limitations
 

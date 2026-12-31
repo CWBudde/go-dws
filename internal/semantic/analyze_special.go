@@ -13,6 +13,17 @@ import (
 // analyzeInheritedExpression analyzes an inherited expression and returns its type.
 func (a *Analyzer) analyzeInheritedExpression(ie *ast.InheritedExpression) types.Type {
 	if ie.Truncated {
+		if ie.Interruption != nil {
+			if class := a.currentClass; class != nil && class.Parent != nil && a.currentHelperType == nil {
+				if result, handled := a.analyzeInheritedPropertyRead(ie, class.Parent, nil); handled {
+					return result
+				}
+			}
+			if ie.Interruption.ByDirective {
+				a.stopAnalysis()
+			}
+			a.stopAtCallBoundary(ie.ParenPos, ie.Interruption.First)
+		}
 		return a.analyzeTruncatedCall(ie.Arguments)
 	}
 	if a.currentHelperType != nil {

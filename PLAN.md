@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **17.4**. Compare malformed property calls with the pinned compiler.
+Start with **17.5**. Check read-only property writes inside a block.
 Work down one checklist at a time. The dependencies below allow independent
 work on the JavaScript backend, parser tools and embedding API.
 
@@ -72,12 +72,12 @@ absence of messages beyond a stop.
   `Expression expected` at 1:13. Pair it with `Default.Low(Integer)`,
   `FailureScripts/enums8` and [completed arguments](internal/frontend/truncated_call_test.go).
   Check that an unknown argument or pending forward cannot add a later error.
-- [x] 17.3 **Retain reached hints.** Compare `PrintLn(debugbreak(;` with the
+- [x] [17.3](https://github.com/CWBudde/go-dws/commit/219f75485bcc3b7d01da753e7da5ac8e74167e7e) **Retain reached hints.** Compare `PrintLn(debugbreak(;` with the
   top-level form and `FailureScripts/debugbreak`. Require the reached casing
   hint at 1:9 before the closing-parenthesis error at 1:20 under pedantic
   settings. Compare strict, normal and disabled hints. Exercise comments,
   line breaks, a nested sibling and EOF.
-- [ ] 17.4 **Recover malformed property calls.** Vary the last line of
+- [x] 17.4 **Recover malformed property calls.** Vary the last line of
   [property_reintroduce2](testdata/fixtures/FailureScripts/property_reintroduce2.pas)
   with `t.Prop2(1;`, `t.Prop2(` at EOF and `end`. Both malformed forms can
   retain the hint today at 10:17. Measure the two closing-parenthesis errors

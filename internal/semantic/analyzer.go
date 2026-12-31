@@ -85,7 +85,11 @@ type Analyzer struct {
 	// see reportUnconsumedPropertyValue.
 	mainStatement ast.Statement
 	// currentStatement distinguishes a discarded property from an assignment target.
-	currentStatement    ast.Statement
+	currentStatement ast.Statement
+	// statementClosers is the current statement list's expected terminator.
+	// An empty string denotes the main script, which has no required closer.
+	statementClosers    string
+	inTruncatedArgument bool
 	caseHintIdentifiers map[*ast.Identifier]bool
 	currentSelfType     types.Type
 	// operatorDeclarations retains source-local signatures even when a binding

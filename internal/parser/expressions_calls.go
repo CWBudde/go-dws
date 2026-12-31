@@ -13,8 +13,22 @@ func (p *Parser) parseCallExpression(function ast.Expression) ast.Expression {
 	// Check if this might be a typed record literal
 	// Pattern: Identifier(Identifier:Expression, ...)
 	if ident, ok := function.(*ast.Identifier); ok {
-		// Parse the arguments, but check if they're all colon-based field initializers
-		return p.parseCallOrRecordLiteral(ident)
+		open, first := p.cursor.Current(), p.cursor.Peek(1)
+		// A bare name in a routine may be an implicit Self property.
+		if p.routineName != "" {
+			if boundary := p.callBoundary(first); boundary != nil {
+				return &ast.CallExpression{
+					BaseNode: ast.BaseNode{Token: open, EndPos: open.End()},
+					Function: ident, ParenPos: open.Pos, Interruption: boundary, Truncated: true,
+				}
+			}
+		}
+		expr := p.parseCallOrRecordLiteral(ident)
+		if call, ok := expr.(*ast.CallExpression); ok && call.Truncated && p.routineName != "" {
+			call.ParenPos = open.Pos
+			call.Interruption = &ast.CallInterruption{First: first}
+		}
+		return expr
 	}
 
 	// Normal function call (non-identifier function)
@@ -41,6 +55,24 @@ func (p *Parser) parseCallExpression(function ast.Expression) ast.Expression {
 
 	exp.Arguments, exp.Truncated, exp.ArgumentCommas = p.parseCallArguments()
 	return builder.Finish(exp).(ast.Expression) // cursor is now at RPAREN
+}
+
+// callBoundary leaves a statement boundary immediately after '('
+// unread. A reintroduced property can recover at this point and continue.
+// Other calls use the provisional stop at the same token. A fatal directive
+// owns the synthetic end of input and must not produce another stop.
+func (p *Parser) callBoundary(first lexer.Token) *ast.CallInterruption {
+	if first.Type != lexer.SEMICOLON && first.Type != lexer.END && first.Type != lexer.EOF {
+		return nil
+	}
+	if p.l != nil && p.l.StoppedByFatal() && p.atTruncatedEnd() {
+		return &ast.CallInterruption{First: first, ByDirective: true}
+	}
+	anchor := p.anchorFor(first)
+	err := NewParserError(anchor.Pos, anchor.Length(), "Expression expected", ErrInvalidExpression)
+	err.Stop, err.Provisional = true, true
+	p.recordError(err)
+	return &ast.CallInterruption{First: first}
 }
 
 // parseCallOrRecordLiteral parses either a function call or a typed record literal.

@@ -25,6 +25,7 @@ type expectedMessage struct {
 	line, column int
 	severity     Severity
 	stop         bool
+	directive    bool
 }
 
 func syntaxAt(line, column int, text string) expectedMessage {
@@ -34,6 +35,12 @@ func syntaxAt(line, column int, text string) expectedMessage {
 func stopAt(line, column int, text string) expectedMessage {
 	m := syntaxAt(line, column, text)
 	m.stop = true
+	return m
+}
+
+func fatalAt(line, column int, text string) expectedMessage {
+	m := stopAt(line, column, text)
+	m.directive = true
 	return m
 }
 
@@ -61,6 +68,9 @@ func checkMessagesWithOptions(t *testing.T, source string, opts Options, want ..
 		for i, w := range want {
 			d := result.Diagnostics[i]
 			kind := "Syntax Error"
+			if w.directive {
+				kind = "Compile Error"
+			}
 			switch w.severity {
 			case SeverityHint:
 				kind = "Hint"

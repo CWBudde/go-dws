@@ -66,8 +66,16 @@ func (p *Parser) parseInheritedExpression() ast.Expression {
 			inheritedExpr.ParenPos = p.cursor.Current().Pos
 			inheritedExpr.IsCall = true
 
-			// Parse arguments
-			inheritedExpr.Arguments, inheritedExpr.Truncated, _ = p.parseCallArguments()
+			first := p.cursor.Peek(1)
+			if boundary := p.callBoundary(first); boundary != nil {
+				inheritedExpr.Truncated = true
+				inheritedExpr.Interruption = boundary
+			} else {
+				inheritedExpr.Arguments, inheritedExpr.Truncated, _ = p.parseCallArguments()
+				if inheritedExpr.Truncated {
+					inheritedExpr.Interruption = &ast.CallInterruption{First: first}
+				}
+			}
 			// Set end position after closing parenthesis (cursor is now at RPAREN)
 			return builder.Finish(inheritedExpr).(ast.Expression)
 		} else {

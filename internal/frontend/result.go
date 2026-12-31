@@ -77,6 +77,9 @@ type Diagnostic struct {
 	// provisional marks a parser stop that semantic analysis decides and
 	// reports itself (parser.ParserError.Provisional).
 	provisional bool
+	// boundaryFollowup marks a parser check at a deferred boundary or a
+	// directive restored when checked compilation can pass that boundary.
+	boundaryFollowup bool
 	// deferredIndex marks a parser stop that stands unless analysis resolves
 	// the bracket group as declared property arguments.
 	deferredIndex *ast.IndexExpression
@@ -330,10 +333,14 @@ func ParseWithOptions(source string, opts Options) *Result {
 	// malformed conditional directives are surfaced through the same path. Other
 	// lexer errors remain advisory and are not surfaced here.
 	diags := lexerDiagnostics(p.LexerIncludeErrors(), true)
-	diags = append(diags, lexerDiagnostics(reachedLexerDiagnostics(p.LexerDirectiveDiagnostics(), p.Errors()), false)...)
+	reached, deferred := splitLexerDiagnostics(p.LexerDirectiveDiagnostics(), p.Errors())
+	diags = append(diags, lexerDiagnostics(reached, false)...)
 	diags = append(diags, parserDiagnostics(p.Errors())...)
 	setDiagnosticSource(diags, opts.Filename)
-	deferredLexer := lexerDiagnostics(deferredIndexLexerDiagnostics(p.LexerDirectiveDiagnostics(), p.Errors()), false)
+	deferredLexer := lexerDiagnostics(deferred, false)
+	for i := range deferredLexer {
+		deferredLexer[i].boundaryFollowup = true
+	}
 
 	return &Result{
 		Program:                  program,
@@ -503,10 +510,16 @@ func dropResolvedIndexStops(diags []Diagnostic, info *ast.SemanticInfo) []Diagno
 // decided and reported itself.
 func dropProvisional(diags []Diagnostic) []Diagnostic {
 	kept := diags[:0]
+	var boundary lexer.Position
 	for _, diag := range diags {
-		if !diag.provisional {
-			kept = append(kept, diag)
+		if diag.provisional {
+			boundary = diag.position()
+			continue
 		}
+		if boundary.IsValid() && diag.Phase == PhaseParsing && diag.position() == boundary {
+			diag.boundaryFollowup = true
+		}
+		kept = append(kept, diag)
 	}
 	return kept
 }
@@ -808,13 +821,14 @@ func sortDiagnostics(diags []Diagnostic) {
 	restoreParserStopDiagnosticOrder(diags)
 }
 
-// restoreParserStopDiagnosticOrder moves only parser stops after the ordinary
+// restoreParserStopDiagnosticOrder moves parser stops and follow-up checks
+// on a deferred statement boundary after the ordinary
 // semantic checks reached at their own source anchor. Keeping this out of the
 // comparator avoids conflicting with phase priority across different sources.
 func restoreParserStopDiagnosticOrder(diags []Diagnostic) {
 	for i := len(diags) - 1; i >= 0; i-- {
 		stop := diags[i]
-		if stop.Phase != PhaseParsing || !stop.Stop || stop.Severity != SeverityError || stop.sourceFile == nil {
+		if stop.Phase != PhaseParsing || (!stop.Stop && !stop.boundaryFollowup) || stop.Severity != SeverityError || stop.sourceFile == nil {
 			continue
 		}
 		last := i
@@ -903,75 +917,47 @@ func diagnosticSpecificityPriority(diag Diagnostic) int {
 	}
 }
 
-// reachedLexerDiagnostics drops the lexer diagnostics DWScript would not reach. Its
-// tokenizer is pulled lazily by the parser, whereas the go-dws lexer runs ahead of the
-// parser through lookahead and error recovery.
-//
-// Only a compiler stop cuts them off. AddCompilerStop raises ECompileError, which is
-// caught only at the top of TdwsCompiler.Compile, so the compilation is abandoned
-// outright and nothing further is tokenized: every lexer diagnostic positioned after the
-// stop is dropped, malformed constants and message directives such as {$ERROR} alike
-// (FailureScripts/string_error, array_error8). The stop itself is a parser diagnostic and
-// is unaffected.
-//
-// An ordinary AddCompilerError does not abort the compile upstream, so a diagnostic after
-// one is still reached and kept.
-func reachedLexerDiagnostics(errs []lexer.LexerError, parseErrs []*parser.ParserError) []lexer.LexerError {
-	stop := lexer.Position{}
-	for _, err := range parseErrs {
+// parserStopPositions gives the parse-only cutoff and the first stop
+// that property resolution cannot recover. An ordinary compiler error
+// contributes to neither cutoff.
+func parserStopPositions(errs []*parser.ParserError) (first, definite lexer.Position) {
+	for _, err := range errs {
 		if err == nil || !err.Stop {
 			continue
 		}
-		if stop.Line == 0 || positionBefore(err.Pos, stop) {
-			stop = err.Pos
+		if first.Line == 0 || positionBefore(err.Pos, first) {
+			first = err.Pos
 		}
-	}
-	if stop.Line == 0 {
-		return errs
-	}
-	kept := make([]lexer.LexerError, 0, len(errs))
-	for _, err := range errs {
-		if err.AtEOF || positionBefore(stop, err.Pos) {
+		if err.Provisional || err.DeferredIndex != nil {
 			continue
 		}
-		kept = append(kept, err)
+		if definite.Line == 0 || positionBefore(err.Pos, definite) {
+			definite = err.Pos
+		}
 	}
-	return kept
+	return first, definite
 }
 
-// deferredIndexLexerDiagnostics retains only messages after a provisional index
-// stop and before any definite parser stop. Parse-only results keep their cutoff;
-// checked compilation restores these messages until the exact index is resolved.
-func deferredIndexLexerDiagnostics(errs []lexer.LexerError, parseErrs []*parser.ParserError) []lexer.LexerError {
-	provisional, definite := lexer.Position{}, lexer.Position{}
-	for _, err := range parseErrs {
-		if err == nil || !err.Stop {
-			continue
-		}
-		stop := &definite
-		if err.DeferredIndex != nil {
-			stop = &provisional
-		}
-		if stop.Line == 0 || positionBefore(err.Pos, *stop) {
-			*stop = err.Pos
-		}
+// DWScript pulls tokens lazily. Our lexer can read ahead during recovery.
+// The parser sees messages through its first stop. Checked compilation
+// restores those between a provisional call or index and the first definite
+// stop, then applies the semantic cutoff. EOF checks require reaching EOF.
+func splitLexerDiagnostics(errs []lexer.LexerError, parseErrs []*parser.ParserError) (reached, deferred []lexer.LexerError) {
+	first, definite := parserStopPositions(parseErrs)
+	if first.Line == 0 {
+		return errs, nil
 	}
-	if provisional.Line == 0 || (definite.Line != 0 && !positionBefore(provisional, definite)) {
-		return nil
-	}
-	var kept []lexer.LexerError
 	for _, err := range errs {
-		if err.AtEOF {
-			if definite.Line == 0 {
-				kept = append(kept, err)
-			}
+		if definite.Line != 0 && (err.AtEOF || positionBefore(definite, err.Pos)) {
 			continue
 		}
-		if positionBefore(provisional, err.Pos) && (definite.Line == 0 || !positionBefore(definite, err.Pos)) {
-			kept = append(kept, err)
+		if err.AtEOF || positionBefore(first, err.Pos) {
+			deferred = append(deferred, err)
+		} else {
+			reached = append(reached, err)
 		}
 	}
-	return kept
+	return reached, deferred
 }
 
 // positionBefore reports whether a precedes b in the same source.

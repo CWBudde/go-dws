@@ -987,24 +987,16 @@ func (p *Parser) parseMemberAccess(left ast.Expression) ast.Expression {
 			Arguments:          []ast.Expression{},
 		}
 
-		// At a statement boundary, retain the unresolved call and let semantic
-		// resolution choose property recovery or an ordinary expression stop.
-		// No argument token is consumed, so a property can continue after ';'.
-		// The provisional stop stands only where no analysis decides it.
-		first := methodCall.FirstArgumentToken.Type
-		if first == lexer.SEMICOLON || first == lexer.END || first == lexer.EOF {
+		if boundary := p.callBoundary(methodCall.FirstArgumentToken); boundary != nil {
 			methodCall.Truncated = true
-			anchor := p.anchorFor(methodCall.FirstArgumentToken)
-			err := NewParserError(anchor.Pos, anchor.Length(), "Expression expected", ErrInvalidExpression)
-			err.Stop = true
-			err.Provisional = true
-			p.recordError(err)
-			// At the end of a source cut by {$FATAL} the directive is the stop.
-			methodCall.StopDeferred = p.l == nil || !p.l.StoppedByFatal() || !p.atTruncatedEnd()
-			builder.Finish(methodCall)
-			return methodCall
+			methodCall.Interruption = boundary
+			methodCall.StopDeferred = !boundary.ByDirective
+		} else {
+			methodCall.Arguments, methodCall.Truncated, methodCall.ArgumentCommas = p.parseCallArguments()
+			if methodCall.Truncated {
+				methodCall.Interruption = &ast.CallInterruption{First: methodCall.FirstArgumentToken}
+			}
 		}
-		methodCall.Arguments, methodCall.Truncated, methodCall.ArgumentCommas = p.parseCallArguments()
 
 		expr := builder.Finish(methodCall).(*ast.MethodCallExpression)
 
