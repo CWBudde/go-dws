@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
+	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 )
 
@@ -87,7 +88,17 @@ func (e *Evaluator) EvaluateDefaultParameters(
 			return nil, fmt.Errorf("internal error: missing required parameter at index %d", idx)
 		}
 
-		defaultVal := e.Eval(param.DefaultValue, ctx)
+		expected, err := e.ResolveTypeFromAnnotation(param.Type, ctx)
+		if err != nil {
+			return nil, fmt.Errorf("resolving type for default parameter '%s': %w", param.Name.Value, err)
+		}
+		if array, ok := types.GetUnderlyingType(expected).(*types.ArrayType); ok && array.IsStatic() {
+			if elems, _, brackets := ast.BracketElements(param.DefaultValue); brackets && len(elems) == 0 {
+				result[idx] = e.GetDefaultValue(array, ctx)
+				continue
+			}
+		}
+		defaultVal := e.evalWithExpectedType(param.DefaultValue, expected, ctx)
 		if isError(defaultVal) {
 			return nil, fmt.Errorf("error evaluating default for parameter '%s': %v",
 				param.Name.Value, defaultVal)

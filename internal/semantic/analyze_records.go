@@ -157,12 +157,10 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 			constType = constValueType
 		}
 
-		// Retain foldable values for defaults in the record declaration.
-		value, _ := a.evaluateConstant(constant.Value)
 		constInfo := &types.ConstantInfo{
 			Name:         constName,
 			Type:         constType,
-			Value:        value,
+			Value:        a.memberConstantValue(constant.Value),
 			IsClassConst: constant.IsClassConst,
 		}
 

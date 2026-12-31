@@ -270,7 +270,7 @@ func (a *Analyzer) helperMethodImplementationMatchesDeclaration(decl *ast.Functi
 		if err != nil || paramType == nil {
 			return false
 		}
-		a.analyzeParameterDeclaration(param, paramType)
+		a.analyzeMemberParameter(param, paramType, helperType)
 		paramTypes = append(paramTypes, paramType)
 	}
 
@@ -300,6 +300,7 @@ func (a *Analyzer) helperMethodImplementationMatchesDeclaration(decl *ast.Functi
 				a.addOverloadDeclarationError(decl.HeaderEndPos, errMethodAlreadyExists(overload.Name).Error())
 				return true
 			}
+			a.checkImplementationDefaults(decl, overload)
 			pending.IsForwarded = false
 			a.semanticInfo.SetOverloadDeclaration(overload, helperType, decl)
 			return true
@@ -603,11 +604,27 @@ func (a *Analyzer) enterHelperMethodContext(decl *ast.FunctionDecl, helperType *
 	}
 }
 
-// Record and helper defaults can refer to constants of their own owner.
+func (a *Analyzer) analyzeMemberParameter(param *ast.Parameter, typ, owner types.Type) ast.Expression {
+	if param.DefaultValue != nil {
+		defer a.enterMemberConstants(owner)()
+	}
+	return a.analyzeParameterDeclaration(param, typ)
+}
+
+// Member defaults can refer to constants of their own owner.
 // Keep those names local to the header, even on an interrupted initializer.
 func (a *Analyzer) enterMemberConstants(owner types.Type) func() {
 	outer := a.symbols
 	switch t := owner.(type) {
+	case *types.ClassType:
+		if len(t.Constants) != 0 {
+			a.symbols = NewEnclosedSymbolTable(outer)
+			for name, value := range t.Constants {
+				if typ := t.ConstantTypes[name]; typ != nil {
+					a.symbols.DefineConst(name, typ, value, token.Position{})
+				}
+			}
+		}
 	case *types.RecordType:
 		if len(t.Constants) != 0 {
 			a.symbols = NewEnclosedSymbolTable(outer)
@@ -621,7 +638,11 @@ func (a *Analyzer) enterMemberConstants(owner types.Type) func() {
 			for _, c := range decl.ClassConsts {
 				key := ident.Normalize(c.Name.Value)
 				if typ := t.ClassConstTypes[key]; typ != nil {
-					a.symbols.DefineConst(c.Name.Value, typ, t.ClassConsts[key], c.Name.Pos())
+					value, known := t.ClassConsts[key]
+					if !known {
+						value = unfoldedMemberConstant{}
+					}
+					a.symbols.DefineConst(c.Name.Value, typ, value, c.Name.Pos())
 				}
 			}
 		}

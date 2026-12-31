@@ -237,9 +237,33 @@ then prints `derived` twice.
 
 An ordinary routine implementation must match its forward declaration.
 Parameter names are case-insensitive and unique across the full list.
-An implementation may omit a declared default. For ordinary forwards and
-non-overloaded class methods, repeating a scalar default with an equivalent
-constant expression is valid. Adding or changing the default is an error.
+An implementation may omit a declared default. Ordinary forwards, unit
+interfaces and methods also accept a repeated default with the same folded
+value. Adding or changing the default is an error. If the compiler cannot
+fold an expression for comparison, leave the default on the declaration.
+
+Fixed arrays compare in order. An empty `[]` default initializes every
+slot to zero. A dynamic-array parameter can repeat a different array
+initializer in the implementation. Calls still use the one in the
+declaration. Sets compare by membership, so `[A..C]` and
+`[C,B,A]` agree for `type E = (A,B,C)`. Records compare by field name
+regardless of order or casing, including nested fields and zero-initialized
+omissions. In this example the first call uses the original 7. The second
+uses the local 99.
+
+```pascal
+type Pair = array[0..1] of Integer;
+const D = 7;
+procedure Pick(x: Pair = [1,D]); forward;
+procedure Pick(x: Pair = [1,3+4]); begin PrintLn(x[1]); end;
+procedure Call;
+  const D = 99;
+begin
+  Pick();
+  Pick([1,D]);
+end;
+Call;
+```
 
 A lone explicitly overloaded forward can coexist with a new overload whose
 parameter types differ. The new overload can use `export`; a later implementation
@@ -249,7 +273,7 @@ retain the original scalar values, while supplied arguments override them. Const
 in the covered defaults retain their declaration meaning through caller shadows;
 source printing keeps the implementation's omitted defaults. Explicit overload
 selection still permits renamed parameters. Exact default-value matching for
-overloads and comparisons of composite defaults remain incomplete.
+overloads remains incomplete.
 
 ---
 

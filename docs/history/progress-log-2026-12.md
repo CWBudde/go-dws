@@ -4897,3 +4897,37 @@ syntax as the existing filter reader. Its body is checked and the printer
 preserves the header. [Runtime controls](../../pkg/dwscript/callable_defaults_test.go)
 print `8` after printing and recompiling, and `77899` for two member
 constants plus an explicit argument from the caller.
+
+### 15.3 Composite defaults and declaration scope
+
+An ordinary forward with `x: T = [1,2]` used to accept a body with
+`x: T = [2,1]` and run it with the replacement. [The comparison tests](../../internal/frontend/composite_defaults_test.go)
+now report `Parameter 0 (x) - default value at implementation does not match declaration or forward`
+at 3:31. The tests exercise omission, addition, equivalent repetition and
+replacement across ordinary forwards, classes, records, helpers and units.
+They cover named constants, aliases, a changed nested element, empty values,
+field order and case, zero fields and set ranges. The compiler compares
+data captured at declaration time. A repeated expression must fold successfully to compare equal. [Range merging](../../internal/types/ordinal_range_test.go)
+also covers both limits of Integer without expanding the set.
+
+[ReadProcDecl](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L3405-L3430)
+makes interface routines forwards. [CheckParams](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L13223-L13231)
+compares repeated defaults by [SameParam](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L6757-L6769).
+The previous [unit control](../../internal/lower/unit_defaults_test.go)
+accepted `Different(x: Integer = 9)` for a public 7. Checked compilation
+now reports the mismatch at 6:38, retaining the body literal. Unchecked
+calls still print 7 and 2. A named public 7 and a repeated literal 7
+compile and execute through both evaluators, IR and Node.
+
+The evaluator now supplies the declared type to anonymous record
+initializers. Lowering uses the owner's constants when building each default
+and prepares helper defaults from the original header. [GenerateParam](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L12337-L12345)
+initializes an empty array default with the target type's zero data. The
+pinned `SameParam` also permits different data for a dynamic-array parameter
+after alias resolution. The original declaration supplies that argument.
+Four [shared operations](../../internal/testutil/equivalence/defaults.go)
+print `7070998` after mutating a previous argument, `6788994` for member,
+caller and global constants, `7799` for an imported unit and `000078` for
+two fresh zero arrays and two repeated dynamic-array initializers. All pass
+twice on the API, CLI, bytecode, reloaded bytecode, both JavaScript targets,
+WebAssembly and LLVM. The guide example prints 7 then 99 in both modes.

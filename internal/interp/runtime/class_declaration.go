@@ -489,15 +489,14 @@ func parameterTypesEqualFold(params1, params2 []*ast.Parameter) bool {
 	return true
 }
 
-// mergeParameterDefaults copies parameter default values from the class
-// declaration into an out-of-line implementation that did not respecify them
-// (DWScript's "default not respecified" rule).
+// mergeParameterDefaults keeps the declaration's defaults on the runtime
+// copy, including when a body repeats a dynamic array initializer.
 func mergeParameterDefaults(impl, decl *ast.FunctionDecl) {
 	if impl == nil || decl == nil || len(impl.Parameters) != len(decl.Parameters) {
 		return
 	}
 	for i, declParam := range decl.Parameters {
-		if impl.Parameters[i].DefaultValue == nil && declParam.DefaultValue != nil {
+		if declParam.DefaultValue != nil {
 			impl.Parameters[i].DefaultValue = declParam.DefaultValue
 		}
 	}

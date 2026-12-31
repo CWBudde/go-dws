@@ -176,6 +176,7 @@ func (b *body) helperSignatures(h *helper) {
 		b.parameters(fn, impl)
 		b.helperOwners[fn] = h
 		b.routines[m], b.routines[impl] = fn, fn
+		b.compileDefaults(m, fn)
 	}
 }
 

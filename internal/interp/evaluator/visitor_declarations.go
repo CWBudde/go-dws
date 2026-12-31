@@ -102,9 +102,6 @@ func declarationWithDefaults(node *ast.FunctionDecl, signature *types.FunctionTy
 		return node
 	}
 	return units.WithParameterDefaults(node, func(i int) ast.Expression {
-		if node.Parameters[i].DefaultValue != nil {
-			return nil
-		}
 		if value, ok := signature.DefaultValues[i].(ast.Expression); ok {
 			return value
 		}

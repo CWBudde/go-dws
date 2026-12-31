@@ -72,7 +72,7 @@ defaults. Preserve the [existing helper controls](docs/architecture/helper-overl
   two missing bodies, compiler stops and `empty`, abstract and external exemptions.
   Follow [helper initialization](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L9687-L9692)
   and [declaration ordering](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L3113-L3144).
-- [ ] 15.2 **Validate defaults across callable forms.** `type P = procedure(a: Float = Random);`
+- [x] [15.2](https://github.com/CWBudde/go-dws/commit/4c341b093d0e8ada76506b9f0aecfa6726411621) **Validate defaults across callable forms.** `type P = procedure(a: Float = Random);`
   passes where an ordinary routine requires a constant. Extend the
   [parameter tests](internal/frontend/required_default_test.go) to routine and
   method pointers, anonymous routines, constructors, operators and imported

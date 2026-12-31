@@ -101,24 +101,6 @@ func mergeStrictParams(impl, decl *types.FunctionType) {
 	}
 }
 
-// mergeDefaultValues copies parameter default values from a declaration signature
-// into an implementation signature for parameters where the implementation did not
-// respecify them. DWScript allows (and expects) implementations to omit defaults
-// that were declared in the class/interface declaration.
-func mergeDefaultValues(impl, decl *types.FunctionType) {
-	if decl == nil || impl == nil || len(decl.DefaultValues) != len(decl.Parameters) {
-		return
-	}
-	if len(impl.DefaultValues) != len(impl.Parameters) || len(impl.Parameters) != len(decl.Parameters) {
-		return
-	}
-	for i, def := range decl.DefaultValues {
-		if impl.DefaultValues[i] == nil {
-			impl.DefaultValues[i] = def
-		}
-	}
-}
-
 // visibleMethodOverloads filters after inheritance and hiding, before
 // ranking argument conversions. An inherited overload retains its owner's
 // access rules even when a descendant adds another signature.

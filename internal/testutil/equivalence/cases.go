@@ -32,7 +32,8 @@ const (
 
 // Cases returns shared operations for the evaluator and compiled targets.
 func Cases() []Case {
-	return append(ScalarCases(),
+	cases := append(ScalarCases(), CompositeDefaults()...)
+	return append(cases,
 		Case{
 			Name: "sizeof/upstream",
 			Source: `Print(SizeOf(1));

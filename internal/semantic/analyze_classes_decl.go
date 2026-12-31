@@ -698,6 +698,7 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 			continue
 		}
 	}
+	a.foldClassConstants(decl, classType)
 
 	// A local class can be declared while the enclosing method queue is
 	// draining. Give it its own queue so its earlier fields exist at lookup.
@@ -915,6 +916,25 @@ func (a *Analyzer) isImportedMethodOwner(name string, class *types.ClassType) bo
 	return true
 }
 
+// Class constant expressions may use earlier constants from the same class.
+// Keep their scope local to the declaration and retain the data for headers.
+func (a *Analyzer) foldClassConstants(decl *ast.ClassDecl, owner *types.ClassType) {
+	if len(decl.Constants) == 0 {
+		return
+	}
+	outer := a.symbols
+	a.symbols = NewEnclosedSymbolTable(outer)
+	defer func() { a.symbols = outer }()
+	for _, c := range decl.Constants {
+		name := c.Name.Value
+		if typ := owner.ConstantTypes[name]; typ != nil {
+			value := a.memberConstantValue(c.Value)
+			owner.Constants[name] = value
+			a.symbols.DefineConst(name, typ, value, c.Name.Pos())
+		}
+	}
+}
+
 // analyzeClassMethodImplementation handles out-of-line class method implementations.
 func (a *Analyzer) analyzeClassMethodImplementation(decl *ast.FunctionDecl, classType *types.ClassType, className string) {
 	methodName := decl.Name.Value
@@ -982,7 +1002,7 @@ func (a *Analyzer) analyzeClassMethodImplementation(decl *ast.FunctionDecl, clas
 	// Validate method signature.
 	isOverloaded := len(classType.GetMethodOverloads(methodName)) > 1 || len(classType.GetConstructorOverloads(methodName)) > 1
 	if !isOverloaded {
-		if err := a.validateMethodSignature(decl, declaredMethod, className); err != nil {
+		if err := a.validateMethodSignature(decl, declaredMethod, className, classType); err != nil {
 			a.addError("%s at %s", err.Error(), decl.Token.Pos.String())
 			return
 		}
@@ -1017,10 +1037,11 @@ func (a *Analyzer) analyzeRecordMethodImplementation(decl *ast.FunctionDecl, rec
 
 	a.checkRoutineSemicolon(decl, true)
 	// Arity alone can select a fallback. Only a validated signature supplies a body.
-	if err := a.validateMethodSignature(decl, declaredMethod, recordName); err != nil {
+	if err := a.validateMethodSignature(decl, declaredMethod, recordName, recordType); err != nil {
 		a.addError("%s at %s", err.Error(), decl.Token.Pos.String())
 		return
 	}
+	a.checkImplementationDefaults(decl, declaredMethod)
 	for _, method := range overloads {
 		if method.Signature == declaredMethod {
 			method.IsForwarded = false
@@ -1258,7 +1279,7 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 		paramTypes = append(paramTypes, paramType)
 		paramNames = append(paramNames, param.Name.Value)
 		paramTypeNames = append(paramTypeNames, semanticDeclaredTypeName(param.Type, paramType))
-		defaultValues = append(defaultValues, a.analyzeParameterDeclaration(param, paramType))
+		defaultValues = append(defaultValues, a.analyzeMemberParameter(param, paramType, classType))
 		lazyParams = append(lazyParams, param.IsLazy)
 		varParams = append(varParams, param.ByRef)
 		constParams = append(constParams, param.IsConst)
@@ -1403,12 +1424,11 @@ func (a *Analyzer) analyzeMethodDecl(method *ast.FunctionDecl, classType *types.
 				methodInfo.IsAbstract = existing.IsAbstract
 				methodInfo.IsStatic = methodInfo.IsStatic || existing.IsStatic
 				methodInfo.IsOverride = methodInfo.IsOverride || existing.IsOverride
-				// The implementation may omit parameter defaults declared in the
-				// class declaration ("default not respecified"); keep them.
+				// Even after a rejected addition, calls use the declared defaults.
 				if method.ClassName != nil && !existing.HasOverloadDirective {
-					a.checkMethodDefaults(method, existing.Signature, funcType)
+					a.checkImplementationDefaults(method, existing.Signature)
 				}
-				mergeDefaultValues(funcType, existing.Signature)
+				funcType.DefaultValues = existing.Signature.DefaultValues
 				// Likewise a `type` (strict) modifier on the declaration binds
 				// callers even when the implementation spells the plain type.
 				mergeStrictParams(funcType, existing.Signature)

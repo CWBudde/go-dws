@@ -11,7 +11,7 @@ import (
 
 // validateMethodSignature validates that an out-of-line method implementation
 // signature matches the forward declaration.
-func (a *Analyzer) validateMethodSignature(implDecl *ast.FunctionDecl, declaredType *types.FunctionType, className string) error {
+func (a *Analyzer) validateMethodSignature(implDecl *ast.FunctionDecl, declaredType *types.FunctionType, className string, owner types.Type) error {
 	// Resolve parameter types from implementation
 	implParamTypes := make([]types.Type, 0, len(implDecl.Parameters))
 	for _, param := range implDecl.Parameters {
@@ -25,7 +25,7 @@ func (a *Analyzer) validateMethodSignature(implDecl *ast.FunctionDecl, declaredT
 			return fmt.Errorf("unknown parameter type '%s' in method '%s.%s'",
 				getTypeExpressionName(param.Type), className, implDecl.Name.Value)
 		}
-		a.analyzeParameterDeclaration(param, paramType)
+		a.analyzeMemberParameter(param, paramType, owner)
 		implParamTypes = append(implParamTypes, paramType)
 	}
 

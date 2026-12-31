@@ -59,12 +59,11 @@ end;`)
 }
 
 func TestIntegerDefaultWidth_LegacyScalar(t *testing.T) {
-	a := NewAnalyzer()
 	for _, value := range []any{int(5), int64(5)} {
-		if got, ok := a.scalarParameterDefault(value, types.INTEGER); !ok || got != int64(5) {
+		if got, ok := defaultScalar(value, types.INTEGER); !ok || got != int64(5) {
 			t.Errorf("Integer default from %T: %T(%v), known %v", value, got, got, ok)
 		}
-		if got, ok := a.scalarParameterDefault(value, types.FLOAT); !ok || got != float64(5) {
+		if got, ok := defaultScalar(value, types.FLOAT); !ok || got != float64(5) {
 			t.Errorf("Float default from %T: %T(%v), known %v", value, got, got, ok)
 		}
 	}

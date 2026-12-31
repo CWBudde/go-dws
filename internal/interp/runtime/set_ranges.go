@@ -1,9 +1,9 @@
 package runtime
 
 import (
-	"cmp"
-	"math"
 	"slices"
+
+	"github.com/cwbudde/go-dws/internal/types"
 )
 
 // SetRanges contains sorted, disjoint, non-adjacent inclusive ranges.
@@ -13,10 +13,7 @@ type SetRanges []IntRange
 // expanding ranges. Its size depends on the stored entries, not their width.
 func (s *SetValue) NormalizedRanges() SetRanges {
 	spans := make(SetRanges, 0, len(s.Ranges)+len(s.MapStore))
-	for _, r := range s.Ranges {
-		lo, hi := r.bounds()
-		spans = append(spans, IntRange{Start: lo, End: hi})
-	}
+	spans = append(spans, s.Ranges...)
 	for v := range s.MapStore {
 		spans = append(spans, IntRange{Start: v, End: v})
 	}
@@ -25,29 +22,12 @@ func (s *SetValue) NormalizedRanges() SetRanges {
 			spans = append(spans, IntRange{Start: bit, End: bit})
 		}
 	}
-	return mergeRanges(spans)
-}
-
-// mergeRanges sorts and compacts a private slice in place.
-func mergeRanges(spans SetRanges) SetRanges {
-	slices.SortFunc(spans, func(a, b IntRange) int { return cmp.Compare(a.Start, b.Start) })
-	merged := spans[:0]
-	for _, r := range spans {
-		if len(merged) > 0 {
-			last := &merged[len(merged)-1]
-			if last.End == math.MaxInt64 || r.Start <= last.End+1 {
-				last.End = max(last.End, r.End)
-				continue
-			}
-		}
-		merged = append(merged, r)
-	}
-	return merged
+	return types.MergeOrdinalRanges(spans)
 }
 
 // Union returns the members of either set.
 func (a SetRanges) Union(b SetRanges) SetRanges {
-	return mergeRanges(slices.Concat(a, b))
+	return types.MergeOrdinalRanges(slices.Concat(a, b))
 }
 
 // Intersection returns the members common to both sets.

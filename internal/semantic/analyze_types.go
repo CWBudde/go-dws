@@ -29,6 +29,18 @@ func nativeOrdinal(value int64) (int, bool) {
 	return int(value), value >= math.MinInt && value <= math.MaxInt
 }
 
+// A member initializer can be constant without a supported fold. Keep the
+// name in scope without letting it masquerade as nil or a zero field.
+type unfoldedMemberConstant struct{}
+
+func (a *Analyzer) memberConstantValue(expr ast.Expression) any {
+	value, err := a.evaluateConstant(expr)
+	if err != nil {
+		return unfoldedMemberConstant{}
+	}
+	return value
+}
+
 // evaluateConstant evaluates a compile-time constant expression.
 // Returns the constant value and an error if the expression is not a constant.
 func (a *Analyzer) evaluateConstant(expr ast.Expression) (interface{}, error) {
@@ -92,6 +104,9 @@ func (a *Analyzer) evaluateConstant(expr ast.Expression) (interface{}, error) {
 		}
 		if !sym.IsConst {
 			return nil, fmt.Errorf("identifier '%s' is not a constant", e.Value)
+		}
+		if _, unknown := sym.Value.(unfoldedMemberConstant); unknown {
+			return nil, fmt.Errorf("constant '%s' has no folded value", e.Value)
 		}
 		if sym.EnumElement != nil {
 			a.semanticInfo.SetEnumElementBinding(e, *sym.EnumElement)
@@ -230,6 +245,9 @@ func (a *Analyzer) evaluateConstant(expr ast.Expression) (interface{}, error) {
 		// Evaluate all field values recursively to ensure they're constants
 		constFields := make(map[string]interface{})
 		for _, field := range e.Fields {
+			if field.Name == nil {
+				return nil, fmt.Errorf("unnamed constant record field")
+			}
 			fieldVal, err := a.evaluateConstant(field.Value)
 			if err != nil {
 				return nil, fmt.Errorf("record field '%s' is not constant: %v", field.Name.Value, err)
@@ -239,6 +257,9 @@ func (a *Analyzer) evaluateConstant(expr ast.Expression) (interface{}, error) {
 		return constFields, nil
 
 	case *ast.ArrayLiteralExpression:
+		if _, set := types.GetUnderlyingType(a.semanticInfo.GetResolvedType(e)).(*types.SetType); set {
+			return a.evaluateConstantSetElements(e.Elements)
+		}
 		// Support array literals in const declarations
 		// Evaluate all elements recursively to ensure they're constants
 		constElements := make([]interface{}, len(e.Elements))

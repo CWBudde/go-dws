@@ -5,11 +5,11 @@ import (
 	"testing"
 )
 
-func checkBothModesOutput(t *testing.T, source, want string) {
+func checkBothModesOutput(t *testing.T, source, want string, options ...Option) {
 	t.Helper()
 	for _, strict := range []bool{false, true} {
 		t.Run(fmt.Sprintf("compatibility=%t", strict), func(t *testing.T) {
-			engine, err := New(WithOutput(nil), WithDWScriptCompatibility(strict))
+			engine, err := New(append([]Option{WithOutput(nil), WithDWScriptCompatibility(strict)}, options...)...)
 			if err != nil {
 				t.Fatal(err)
 			}

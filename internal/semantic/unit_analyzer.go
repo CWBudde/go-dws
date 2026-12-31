@@ -367,6 +367,9 @@ func (a *Analyzer) bindUnitImplementation(decl *ast.FunctionDecl, candidates []*
 			return decl.Body != nil
 		}
 		signature := a.symbols.outer.bindUnitBody(candidate, decl)
+		if signature != nil {
+			a.checkImplementationDefaults(decl, signature)
+		}
 		if signature != nil && requiredParamCount(signature) < len(decl.Parameters) {
 			// The interface supplies the defaults. The body still refers to
 			// its own parameter names, which may differ from the interface.

@@ -29,7 +29,7 @@ implementation
 procedure P(x: iNTEGER); begin PrintLn(x) end;
 function Q(actual: Integer): Integer; begin Result := actual + 1 end;
 procedure Repeated(x: Integer = Answer); begin PrintLn(x) end;
-procedure Different(x: Integer = 9); begin PrintLn(x) end;
+procedure Different(x: Integer = 7); begin PrintLn(x) end;
 procedure Hidden(x: Integer); begin PrintLn(x) end;
 procedure Pick(x: String; y: String); overload; begin PrintLn(x,y) end;
 procedure Pick(x: Integer; y: Integer); overload; begin PrintLn(x,y) end;
@@ -55,6 +55,36 @@ Hidden(); Defaults.Hidden();`
 		t.Fatal(err)
 	}
 	checkUnitDefaultSource(t, checkUnitDefaultCalls(t, dir, src, want))
+}
+
+func TestUnitChangedDefault(t *testing.T) {
+	const unit = `unit Defaults;
+interface
+const Answer = 7;
+procedure Different(x: Integer = Answer);
+implementation
+procedure Different(x: Integer = 9); begin PrintLn(x) end;
+end.`
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "Defaults.pas"), []byte(unit), 0600); err != nil {
+		t.Fatal(err)
+	}
+	const src = "uses Defaults; Different(); Defaults.Different(2);"
+	// The unchecked registry still uses the interface. Checking diagnoses
+	// the change at the body without rewriting the literal.
+	checkUnitDefaultEvaluation(t, dir, src, "7\n2\n", false)
+	result := frontend.Compile(src, filepath.Join(dir, "Main.dws"), semantic.HintsLevelDisabled)
+	if got := result.DiagnosticStrings(); len(got) != 1 || got[0] != "Syntax Error: Parameter 0 (x) - default value at implementation does not match declaration or forward [line: 6, column: 38]" {
+		t.Fatalf("diagnostics: %v", got)
+	}
+	u, ok := result.UnitRegistry.GetUnit("Defaults")
+	if !ok {
+		t.Fatal("missing unit")
+	}
+	body := u.Declaration.ImplementationSection.Statements[0].(*ast.FunctionDecl)
+	if lit, ok := body.Parameters[0].DefaultValue.(*ast.IntegerLiteral); !ok || lit.Value != 9 {
+		t.Fatalf("rewritten default: %v", body.Parameters[0].DefaultValue)
+	}
 }
 
 func checkUnitDefaultCalls(t *testing.T, dir, src, want string) *frontend.Result {
@@ -161,7 +191,7 @@ func checkUnitDefaultSource(t *testing.T, r *frontend.Result) {
 				}
 				continue
 			case "Different":
-				if got, ok := decl.Parameters[0].DefaultValue.(*ast.IntegerLiteral); !ok || got.Value != 9 {
+				if got, ok := decl.Parameters[0].DefaultValue.(*ast.IntegerLiteral); !ok || got.Value != 7 {
 					t.Errorf("analysis or lowering replaced literal default with %v", got)
 				}
 				continue

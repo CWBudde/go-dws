@@ -361,8 +361,8 @@ func (a *Analyzer) bindForwardDefaultSignature(signature *types.FunctionType) *t
 		if !ok || expression == nil {
 			continue
 		}
-		constant, err := a.evaluateConstant(expression)
-		if err != nil {
+		constant, known := a.defaultConstants[expression]
+		if !known {
 			continue
 		}
 		position := expression.Pos()
@@ -722,6 +722,9 @@ func (a *Analyzer) analyzeParameterDeclaration(param *ast.Parameter, typ types.T
 	}
 	value := a.checkParameterDefault(param, typ)
 	a.checkedParamGroups[param.Type] = value
+	if value != nil {
+		a.captureDefault(value)
+	}
 	return value
 }
 

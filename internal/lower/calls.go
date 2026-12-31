@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"maps"
 	"math"
 	"slices"
 
@@ -235,6 +236,12 @@ func (b *body) arguments(site ast.Expression, d *ast.FunctionDecl, params []*ir.
 			arg = args[i]
 		} else {
 			arg = b.defaultArgument(d, i)
+			if elems, _, brackets := ast.BracketElements(ungroup(arg)); brackets && len(elems) == 0 {
+				if t := b.definition(params[i].Type); t.Kind == ir.ArrayType && t.Len >= 0 {
+					actual[i] = b.returned(b.zero(params[i].Type))
+					continue
+				}
+			}
 			if f := b.defaults[param]; f != nil {
 				actual[i] = b.invoke(site, f, nil)
 				continue
@@ -338,6 +345,11 @@ func (b *body) compileDefaults(d *ast.FunctionDecl, fn *ir.Function) {
 		target := b.module.AddFunction("$default."+fn.Name+"."+param.Name.Value, want)
 		b.defaults[param] = target
 		f := b.body(target, b)
+		if owner := b.owners[d]; owner != nil {
+			f.bindShared(owner.owner)
+		} else if h := b.helperOwners[fn]; h != nil {
+			maps.Copy(f.vars, h.fields)
+		}
 		v := f.assignedValue(arg, want)
 		if f.managed(v.Type) {
 			f.acquire(v)

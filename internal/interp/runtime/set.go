@@ -8,28 +8,8 @@ import (
 	"github.com/cwbudde/go-dws/internal/types"
 )
 
-// IntRange represents an integer range for lazy set storage.
-// Used by SetValue to efficiently represent large contiguous ranges
-// without allocating individual elements.
-type IntRange struct {
-	Start int64
-	End   int64
-}
-
-func (r IntRange) bounds() (int64, int64) {
-	return min(r.Start, r.End), max(r.Start, r.End)
-}
-
-// AddTo expands an inclusive range in either direction into an ordinal map.
-func (r IntRange) AddTo(ordinals map[int64]bool) {
-	lo, hi := r.bounds()
-	for v := lo; ; v++ {
-		ordinals[v] = true
-		if v == hi {
-			return // Stop before incrementing High(Integer).
-		}
-	}
-}
+// IntRange is the shared inclusive ordinal range for set storage.
+type IntRange = types.OrdinalRange
 
 // SetValue represents a set value in DWScript.
 // Sets are collections of enumerated values or integers with set operations.
@@ -129,7 +109,7 @@ func (s *SetValue) HasElement(ordinal int64) bool {
 
 	// First check lazy ranges (most common for large sets)
 	for _, r := range s.Ranges {
-		lo, hi := r.bounds()
+		lo, hi := r.Bounds()
 		if lo <= ordinal && ordinal <= hi {
 			return true
 		}
@@ -199,7 +179,7 @@ func (s *SetValue) RemoveElement(ordinal int64) {
 func (s *SetValue) removeFromRanges(ordinal int64) {
 	remaining := make([]IntRange, 0, len(s.Ranges))
 	for _, r := range s.Ranges {
-		lo, hi := r.bounds()
+		lo, hi := r.Bounds()
 		if ordinal < lo || ordinal > hi {
 			remaining = append(remaining, r)
 			continue
