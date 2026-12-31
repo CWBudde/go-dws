@@ -56,6 +56,7 @@ func captureRun(t *testing.T, source string, args []string, configure func()) (s
 	dumpAST, trace, typeCheck, showUnits, bytecodeMode, testEnvelope, compileOnly, verbose = false, false, true, false, false, false, false, false
 	maxRecursion, unitSearchPaths = 1024, nil
 	symbolDictionaryDiagnostics = true
+	runCmd.SilenceUsage = false
 	if configure != nil {
 		configure()
 	}
@@ -182,9 +183,14 @@ func TestRun_HarnessModesRejectBytecode(t *testing.T) {
 	}
 }
 
-// A missing argument is a usage error and must not be silenced.
+// Only the failing script suppresses usage. A fresh invocation with a
+// missing argument must still show usage, regardless of test order.
 func TestRun_NoArgsKeepsUsage(t *testing.T) {
-	_, err := captureRun(t, "", nil, func() { evalExpr = "" })
+	out, err := captureRun(t, "Default.Low(;", nil, func() { diagnosticsMode = "plain" })
+	if err == nil || !runCmd.SilenceUsage || !strings.Contains(out, `Unknown name "Default.Low"`) {
+		t.Fatalf("expected a script error without usage, err=%v silenced=%v out=%q", err, runCmd.SilenceUsage, out)
+	}
+	_, err = captureRun(t, "", nil, nil)
 	if err == nil || runCmd.SilenceUsage {
 		t.Fatalf("expected a usage error with usage enabled, err=%v silenced=%v", err, runCmd.SilenceUsage)
 	}
