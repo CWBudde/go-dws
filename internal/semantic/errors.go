@@ -129,9 +129,8 @@ type SemanticError struct {
 	PreserveDuplicate bool
 	// Stop marks a diagnostic that abandons compilation after its child errors.
 	Stop bool
-	// Cursor is the scanner position upstream had reached when it raised this
-	// stop, where it is past Pos: an after-children stop displayed at the start
-	// of a construct it has already read. The frontend cuts there. Zero means Pos.
+	// Cursor is the scanner position at emission when it differs from Pos.
+	// The frontend uses it to order directives and locate stops. Zero means Pos.
 	Cursor lexer.Position
 }
 

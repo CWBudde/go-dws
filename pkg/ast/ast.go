@@ -246,6 +246,9 @@ func (ue *UnaryExpression) String() string {
 // InvalidExpression is a recoverable placeholder used when parsing encounters a
 // malformed subexpression but keeps enough structure to continue parsing.
 type InvalidExpression struct {
+	// DeferredAssignment requires an expression stop only if the assignment
+	// reads its value. A rejected read-only property never reaches it.
+	DeferredAssignment bool
 	// MemberReceiver retains a completed member before a dangling dot.
 	// Only statement recovery may resolve it. It is not an executable child.
 	MemberReceiver *MemberAccessExpression `ast:"skip"`

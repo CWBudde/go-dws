@@ -590,24 +590,25 @@ var
 	access: TAccess;
 	x: Integer;
 begin
-	access.ReadOnlyValue := 1;
 	x := access.WriteOnlyValue;
 	access.Value := 'bad';
 	x := TAccess.ReadOnlyValue;
 	TAccess.Value := 1;
 	TStaticWrite.Value := 'bad';
+	access.ReadOnlyValue := 1;
 end;
 `
 
 	result := Compile(source, "property_use_site_bucket.pas", semantic.HintsLevelPedantic)
 	got := result.DiagnosticStrings()
 	want := []string{
-		`Syntax Error: Cannot set a value for a read-only property [line: 19, column: 9]`,
-		`Syntax Error: Cannot read a write only property [line: 20, column: 14]`,
-		`Syntax Error: Incompatible types: Cannot assign "String" to "Integer" [line: 21, column: 18]`,
-		`Syntax Error: Object reference needed to read/write an object field [line: 22, column: 15]`,
-		`Syntax Error: Object reference needed to read/write an object field [line: 23, column: 16]`,
-		`Syntax Error: Argument 0 expects type "Integer" instead of "String" [line: 24, column: 15]`,
+		`Syntax Error: Cannot read a write only property [line: 19, column: 14]`,
+		`Syntax Error: Incompatible types: Cannot assign "String" to "Integer" [line: 20, column: 18]`,
+		`Syntax Error: Object reference needed to read/write an object field [line: 21, column: 15]`,
+		`Syntax Error: Object reference needed to read/write an object field [line: 22, column: 16]`,
+		`Syntax Error: Argument 0 expects type "Integer" instead of "String" [line: 23, column: 15]`,
+		`Syntax Error: Cannot set a value for a read-only property [line: 24, column: 9]`,
+		`Syntax Error: "end" expected but "Integer Literal" found [line: 24, column: 26]`,
 	}
 
 	if len(got) != len(want) {

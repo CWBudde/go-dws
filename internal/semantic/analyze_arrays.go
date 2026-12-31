@@ -640,7 +640,7 @@ func (a *Analyzer) checkIndexedPropertyWriteTarget(target ast.Expression, propIn
 	}
 	pos := memberAccess.Member.Token.Pos
 	if propInfo.WriteKind == types.PropAccessNone {
-		a.addStructuredError(NewReadOnlyPropertyError(pos, memberAccess.Member.Value))
+		a.reportReadOnlyWrite(pos, memberAccess.Member.Value)
 		return false
 	}
 

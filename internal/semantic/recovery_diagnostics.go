@@ -97,49 +97,41 @@ func containsParserRecovery(expr ast.Expression) bool {
 	return found
 }
 
-// reportUnconsumedPropertyValue mirrors how DWScript recovers from assigning to a
-// read-only property. Upstream consumes the assignment operator, reports the read-only
-// property and ends the statement there, leaving the value unread. The main program's
-// statement loop then finds that value where it expects a ';' and stops with
-// `Unexpected "<token>"` at the value's first token.
-//
-// Only a top-level main-program statement gets the follow-up: inside a block the loop
-// words it differently. The token is named in upstream's vocabulary only for the kinds
-// recognisable from the AST; anything else gets no follow-up rather than a guessed one.
-func (a *Analyzer) reportUnconsumedPropertyValue(stmt *ast.AssignmentStatement) {
-	if stmt == nil || stmt.Value == nil || a.mainStatement != ast.Statement(stmt) {
+// ReadPropertyWriteExpr consumes the operator, diagnoses the target and
+// returns without reading the value. Only the enclosing statement list can
+// decide what the untouched token means. Value.Pos may point at an operator
+// or a nested expression, so use the parser's original token.
+func (a *Analyzer) reportReadOnlyWrite(pos token.Position, name string) {
+	stmt, ok := a.currentStatement.(*ast.AssignmentStatement)
+	err := NewReadOnlyPropertyError(pos, name)
+	if ok && stmt.ValueStart.Pos.IsValid() {
+		err.Cursor = stmt.Token.Pos
+	}
+	a.addStructuredError(err)
+	if !ok {
 		return
 	}
-	pos := stmt.Value.Pos()
-	name := ""
-	ast.Inspect(stmt.Value, func(n ast.Node) bool {
-		if name != "" || n == nil {
-			return false
-		}
-		if n.Pos() != pos {
-			return true
-		}
-		switch lit := n.(type) {
-		case *ast.IntegerLiteral:
-			name = "Integer Literal"
-		case *ast.FloatLiteral:
-			name = "Float Literal"
-		case *ast.StringLiteral:
-			name = "UnicodeString Literal"
-		case *ast.Identifier:
-			name = "name"
-		case *ast.BooleanLiteral:
-			name = "False"
-			if lit.Value {
-				name = "True"
-			}
-		case *ast.NilLiteral:
-			name = "nil"
-		}
-		return name == ""
-	})
-	if name == "" {
+	if a.inPropertyExpr && stmt.Token.Type == token.LPAREN {
+		// A synthetic setter has no instruction left after its target fails.
+		a.warnNullPropertyWriter(stmt)
 		return
 	}
-	a.addError("Syntax Error: Unexpected \"%s\" [line: %d, column: %d]", name, pos.Line, pos.Column)
+	first := stmt.ValueStart
+	if !first.Pos.IsValid() {
+		return
+	}
+	switch first.Type {
+	case token.SEMICOLON:
+		return
+	case token.END:
+		if a.statementClosers != "" {
+			return
+		}
+	case token.EOF:
+		if a.statementClosers != "" {
+			a.addPunctuationStop(stmt.Token.Pos, a.statementClosers+" expected")
+		}
+		return
+	}
+	a.stopAtUnconsumedValue(first)
 }

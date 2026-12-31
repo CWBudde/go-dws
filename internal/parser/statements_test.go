@@ -173,6 +173,32 @@ end;
 	}
 }
 
+func TestAssignmentFirstValueToken(t *testing.T) {
+	p := testParser("t.Prop := { note }\n  (1 + 2); t.Prop := ; t.Prop := 5;")
+	program := p.ParseProgram()
+	if errs := p.Errors(); len(errs) != 1 || !errs[0].Stop || !errs[0].Provisional || errs[0].Message != "Expression expected" {
+		t.Fatalf("assignment boundary = %v", errs)
+	}
+	if len(program.Statements) != 3 {
+		t.Fatalf("got %d statements, want 3", len(program.Statements))
+	}
+	for i, want := range []struct {
+		kind   lexer.TokenType
+		column int
+	}{{lexer.LPAREN, 3}, {lexer.SEMICOLON, 22}, {lexer.INT, 34}} {
+		stmt, ok := program.Statements[i].(*ast.AssignmentStatement)
+		if !ok {
+			t.Fatalf("statement %d = %T", i, program.Statements[i])
+		}
+		if got := stmt.ValueStart; got.Type != want.kind || got.Pos.Line != 2 || got.Pos.Column != want.column {
+			t.Errorf("statement %d: got %v, want %s at 2:%d", i, got, want.kind, want.column)
+		}
+		if invalid, ok := stmt.Value.(*ast.InvalidExpression); ok != (i == 1) || (ok && !invalid.DeferredAssignment) {
+			t.Errorf("statement %d: unexpected assignment value %v", i, stmt.Value)
+		}
+	}
+}
+
 // TestBlockStatementAssignments ensures assignments inside blocks are parsed correctly.
 func TestBlockStatementAssignments(t *testing.T) {
 	input := `

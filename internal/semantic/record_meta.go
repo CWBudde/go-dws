@@ -175,7 +175,7 @@ func (a *Analyzer) checkRecordIndexWrite(stmt *ast.AssignmentStatement, binding 
 	record, prop := binding.Owner, binding.Property
 	compound := a.checkPropertyAssignmentOperator(stmt)
 	if prop.WriteKind == types.PropAccessNone {
-		a.addStructuredError(NewReadOnlyPropertyError(pos, prop.Name))
+		a.reportReadOnlyWrite(pos, prop.Name)
 		return
 	}
 	if compound && prop.ReadKind == types.PropAccessNone {

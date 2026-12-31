@@ -519,6 +519,26 @@ property called with `()` instead stops with `Not a method` at `(` before readin
 arguments. Actual methods and ordinary function-valued properties retain their
 existing call paths.
 
+### Read-only property writes
+
+An assignment to a property without a setter reports `Cannot set a value for a read-only property`
+at the property name. The compiler consumes `:=` and leaves the value unread.
+For `t.Prop := 1`, the next message stops compilation at `1`. Its wording
+identifies the statement list.
+
+| Where the write appears | Stop |
+| --- | --- |
+| Script scope | `Unexpected "Integer Literal"` |
+| Inside `begin…end` | `"end" expected but "Integer Literal" found` |
+| Directly inside a routine body | `"ensure" or "end" expected but "Integer Literal" found` |
+
+With `begin t.Prop := Missing; end;`, the compiler reports
+`"end" expected but identifier found` without resolving `Missing`. With
+`begin t.Prop := ; end;`, the semicolon finishes the rejected write. A
+writable property still requires a value and reports `Expression expected`.
+An implicit assignment in `write (ReadOnly)` has no explicit value. Its
+read-only error is followed by `Property writer does nothing`.
+
 ### Compatibility writes and callback properties
 
 A property marked `reintroduce` also accepts `obj.Prop() := value` or

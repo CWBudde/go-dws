@@ -16,10 +16,9 @@ type ParserError struct {
 	// Stop marks a compiler stop: DWScript's AddCompilerStop raises and abandons
 	// the compilation, so no diagnostic recorded after it reaches the user.
 	Stop bool
-	// Provisional marks the stop of a call cut at a statement boundary
-	// (`obj.M(;`). Whether it is one depends on what M resolves to, so the
-	// parser keeps going past it and semantic analysis, when it runs, decides
-	// and reports it instead. An enclosing stopped call confirms it.
+	// Provisional marks a missing argument or assignment value at a statement
+	// boundary. The parser keeps going. Semantic analysis decides whether the
+	// resolved member needs the expression and reports the stop if so.
 	Provisional bool
 	// DeferredIndex retains punctuation whose meaning depends on whether the
 	// bracket group supplies declared property arguments or indexes a value.

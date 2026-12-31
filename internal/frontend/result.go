@@ -83,7 +83,7 @@ type Diagnostic struct {
 	// deferredIndex marks a parser stop that stands unless analysis resolves
 	// the bracket group as declared property arguments.
 	deferredIndex *ast.IndexExpression
-	// cursorLine and cursorColumn locate the scanner position a stop was raised
+	// cursorLine and cursorColumn locate the scanner position a diagnostic was raised
 	// at, when it is past the displayed position (semantic.SemanticError.Cursor).
 	cursorLine, cursorColumn int
 }
@@ -140,18 +140,19 @@ func (d Diagnostic) String() string {
 // Result is the shared front-end compile result for parser and semantic diagnostics.
 type Result struct {
 	// UnitRegistry retains the specialized unit ASTs for execution.
-	UnitRegistry             *units.UnitRegistry
-	unitOrder                []*units.Unit
-	Program                  *ast.Program
-	Analyzer                 *semantic.Analyzer
-	SemanticInfo             *ast.SemanticInfo
-	Diagnostics              []Diagnostic
-	SemanticAttempted        bool
-	SemanticSuccessful       bool
-	conditionalDefines       []string
-	deferredLexerDiagnostics []Diagnostic
-	deferredUnitForwards     []deferredUnitForwardCheck
-	unitRecovery             map[*units.Unit][]Diagnostic
+	UnitRegistry              *units.UnitRegistry
+	unitOrder                 []*units.Unit
+	Program                   *ast.Program
+	Analyzer                  *semantic.Analyzer
+	SemanticInfo              *ast.SemanticInfo
+	Diagnostics               []Diagnostic
+	SemanticAttempted         bool
+	SemanticSuccessful        bool
+	conditionalDefines        []string
+	deferredLexerDiagnostics  []Diagnostic
+	deferredParserDiagnostics []Diagnostic
+	deferredUnitForwards      []deferredUnitForwardCheck
+	unitRecovery              map[*units.Unit][]Diagnostic
 }
 
 // HasFatalDiagnostics reports whether compilation produced fatal front-end diagnostics.
@@ -341,13 +342,32 @@ func ParseWithOptions(source string, opts Options) *Result {
 	for i := range deferredLexer {
 		deferredLexer[i].boundaryFollowup = true
 	}
+	diags, later := splitAtProvisionalStop(filterDiagnostics(diags))
 
 	return &Result{
-		Program:                  program,
-		conditionalDefines:       l.ConditionalDefines(),
-		Diagnostics:              filterDiagnostics(diags),
-		deferredLexerDiagnostics: deferredLexer,
+		Program:                   program,
+		conditionalDefines:        l.ConditionalDefines(),
+		Diagnostics:               diags,
+		deferredParserDiagnostics: later,
+		deferredLexerDiagnostics:  deferredLexer,
 	}
+}
+
+// The parser continues past an ambiguous property boundary for checked
+// compilation. Parse-only callers see its immediate punctuation checks, but
+// no second stop or diagnostics from later statements.
+func splitAtProvisionalStop(diags []Diagnostic) (reached, deferred []Diagnostic) {
+	for i, d := range diags {
+		if !d.provisional {
+			continue
+		}
+		i++
+		for i < len(diags) && !diags[i].Stop && diags[i].position() == d.position() {
+			i++
+		}
+		return diags[:i:i], diags[i:]
+	}
+	return diags, nil
 }
 
 // AnalyzeParsed runs the post-parse half of the pipeline on a ParseWithOptions result:
@@ -363,6 +383,8 @@ func AnalyzeParsed(result *Result, source string, opts Options) *Result {
 		}
 		return result
 	}
+	result.Diagnostics = append(result.Diagnostics, result.deferredParserDiagnostics...)
+	result.deferredParserDiagnostics = nil
 	result.Diagnostics = append(result.Diagnostics, filterSourceHints(result.deferredLexerDiagnostics, opts.HintsLevel)...)
 	result.deferredLexerDiagnostics = nil
 	return compileParsedResult(result, source, opts)
@@ -577,8 +599,8 @@ func (d Diagnostic) position() lexer.Position {
 	return lexer.Position{Line: d.Line, Column: d.Column}
 }
 
-// cutPosition returns where a stop cuts the compilation: the scanner position
-// it was raised at, which may lie past its displayed position.
+// cutPosition returns the scanner position at emission. For a stop, this is
+// where compilation ends. It may lie past the displayed position.
 func (d Diagnostic) cutPosition() lexer.Position {
 	if d.cursorLine != 0 {
 		return lexer.Position{Line: d.cursorLine, Column: d.cursorColumn}
@@ -652,27 +674,26 @@ func safeAnalyze(analyzer *semantic.Analyzer, result *Result) (err error) {
 	return analyzer.Analyze(result.Program)
 }
 
-// directiveAgainstSemanticAdvisory reports whether exactly one of the two
-// diagnostics comes from a compiler directive and the other is a semantic hint
-// or warning. Such a pair is the one case where the appended-first lexer stream
-// misrepresents upstream's emission order; see sortDiagnostics.
+// A directive can be ordered against a semantic advisory or a diagnostic
+// with an explicit emission cursor. A read-only write, for example, is
+// displayed at the member but emitted after consuming the operator.
 //
 // A diagnostic from a different source uses independent line numbers. Keep
 // its position in the merged stream, including hints inserted at a uses clause.
-func directiveAgainstSemanticAdvisory(left, right Diagnostic) bool {
+func directiveAgainstSemantic(left, right Diagnostic) bool {
 	if left.sourceFile != right.sourceFile {
 		return false
 	}
-	return isDirectiveDiagnostic(left) && isSemanticAdvisory(right) ||
-		isDirectiveDiagnostic(right) && isSemanticAdvisory(left)
+	return isDirectiveDiagnostic(left) && hasSemanticEmissionPosition(right) ||
+		isDirectiveDiagnostic(right) && hasSemanticEmissionPosition(left)
 }
 
 func isDirectiveDiagnostic(diag Diagnostic) bool {
 	return diag.lexerDirective && diag.Line != 0
 }
 
-func isSemanticAdvisory(diag Diagnostic) bool {
-	return diag.Phase == PhaseSemantic && diag.Severity != SeverityError && diag.Line != 0
+func hasSemanticEmissionPosition(diag Diagnostic) bool {
+	return diag.Phase == PhaseSemantic && diag.Line != 0 && (diag.Severity != SeverityError || diag.cursorLine != 0)
 }
 
 func setDiagnosticSource(diags []Diagnostic, filename string) {
@@ -708,11 +729,10 @@ func sortDiagnostics(diags []Diagnostic) {
 		// the compiler reached the directive. The go-dws lexer instead runs to
 		// completion first and its diagnostics are appended ahead of every
 		// semantic one, which the rule below would then pin there. Order such a
-		// diagnostic against a semantic hint or warning by position. The
-		// compiler can reach a name and a directive inside its argument
-		// list on the same line.
-		if directiveAgainstSemanticAdvisory(left, right) {
-			return positionBefore(left.position(), right.position())
+		// diagnostic against a semantic message by its emission position
+		// when known, including on a shared line.
+		if directiveAgainstSemantic(left, right) {
+			return positionBefore(left.cutPosition(), right.cutPosition())
 		}
 
 		if left.Severity != SeverityError && right.Severity != SeverityError {

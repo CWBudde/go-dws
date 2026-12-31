@@ -48,6 +48,10 @@ func hintAt(line, column int, text string) expectedMessage {
 	return expectedMessage{text: text, line: line, column: column, severity: SeverityHint}
 }
 
+func warningAt(line, column int, text string) expectedMessage {
+	return expectedMessage{text: text, line: line, column: column, severity: SeverityWarning}
+}
+
 func checkOrderedMessages(t *testing.T, source string, want ...expectedMessage) {
 	t.Helper()
 	checkMessagesWithOptions(t, source, Options{HintsLevel: semantic.HintsLevelPedantic}, want...)

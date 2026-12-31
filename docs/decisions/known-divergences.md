@@ -158,6 +158,9 @@ behaviour. A passing control alone gives no reason to widen a feature.
 - **Interrupted calls.** [Nested DebugBreak](../../internal/frontend/debugbreak_test.go)
   keeps reached hints. [Malformed property reads](../../internal/frontend/property_interruption_test.go)
   distinguish the recoverable missing closer from the enclosing reader's diagnostic.
+- **Read-only writes.** [The statement list](../guide/error-messages.md#read-only-property-writes)
+  diagnoses the first unread value token at script scope, inside a block
+  and in a routine body. A semicolon can finish the rejected assignment.
 
 ### Open comparisons
 
@@ -171,8 +174,6 @@ behaviour. A passing control alone gives no reason to widen a feature.
   `inherited Prop()[i]` still fail. The [pinned source](../history/progress-log-2026-12.md#168-property-declaration-visibility)
   leaves the upstream diagnostic uncertain. The [inherited access tests](../../internal/frontend/property_inherited_indexed_test.go)
   cover both forms with a receiver.
-- Inside `begin…end`, assigning a read-only property omits the upstream
-  follow-up for the unconsumed value (17.5).
 
 ## Known analyzer limitations
 

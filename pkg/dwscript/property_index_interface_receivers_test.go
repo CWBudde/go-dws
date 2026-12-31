@@ -317,7 +317,8 @@ func TestInterfacePropertyIndexModes_CheckedAggregateValidation(t *testing.T) {
 		{"storage", interfaceReceiverPrefix, "var Receivers: array of I := [O];\nPrintLn(Receivers[0][5, Other()]);", "Syntax Error: Argument 0 (X) cannot be passed as Var-parameter [line: 14, column: 21]"},
 		{"type", interfaceReceiverPrefix, "var Receivers: array of I := [O];\nPrintLn(Receivers[0][1.5, Other()]);", "Syntax Error: Argument 0 expects type \"Integer\" instead of \"Float\" [line: 14, column: 21]"},
 		{"groupedValue", interfaceReceiverPrefix, "var Receivers: array of I := [O];\nPrintLn(Receivers[0][(X + 1), Other()]);", "Syntax Error: Argument 0 (X) cannot be passed as Var-parameter [line: 14, column: 21]"},
-		{"readonly", strings.Replace(interfaceAggregateCapturePrefix, "read Get write Put; default;", "read Get; default;", 1), `Receivers[0][A[0], 1] := RHS();`, "Syntax Error: Cannot set a value for a read-only property [line: 21, column: 1]"},
+		{"readonly", strings.Replace(interfaceAggregateCapturePrefix, "read Get write Put; default;", "read Get; default;", 1), `Receivers[0][A[0], 1] := RHS();`, `Syntax Error: Cannot set a value for a read-only property [line: 21, column: 1]
+Syntax Error: Unexpected "name" [line: 21, column: 26]`},
 		{"writeonly", strings.Replace(interfaceAggregateCapturePrefix, "read Get write Put; default;", "write Put; default;", 1), `PrintLn(Receivers[0][A[0], 1]);`, "Syntax Error: Cannot read a write only property [line: 21, column: 21]\nSyntax Error: Array expected [line: 21, column: 21]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

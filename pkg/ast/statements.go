@@ -76,7 +76,10 @@ type AssignmentStatement struct {
 	Target Expression
 	Value  Expression
 	BaseNode
-	Operator token.TokenType
+	// ValueStart is the first token after the operator, including an opening
+	// parenthesis that is absent from Value. Synthetic writers leave it zero.
+	ValueStart token.Token
+	Operator   token.TokenType
 }
 
 func (as *AssignmentStatement) statementNode() {}

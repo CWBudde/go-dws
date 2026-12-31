@@ -68,10 +68,7 @@ func (p *Parser) callBoundary(first lexer.Token) *ast.CallInterruption {
 	if p.l != nil && p.l.StoppedByFatal() && p.atTruncatedEnd() {
 		return &ast.CallInterruption{First: first, ByDirective: true}
 	}
-	anchor := p.anchorFor(first)
-	err := NewParserError(anchor.Pos, anchor.Length(), "Expression expected", ErrInvalidExpression)
-	err.Stop, err.Provisional = true, true
-	p.recordError(err)
+	p.deferExpressionStop(p.anchorFor(first))
 	return &ast.CallInterruption{First: first}
 }
 

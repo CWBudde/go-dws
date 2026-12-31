@@ -24,6 +24,9 @@ func (a *Analyzer) analyzeExpression(expr ast.Expression) (resolvedType types.Ty
 
 	switch e := expr.(type) {
 	case *ast.InvalidExpression:
+		if e.DeferredAssignment {
+			a.addPunctuationStop(e.Pos(), "Expression expected")
+		}
 		return nil
 	case *ast.DebugBreakExpression:
 		return a.analyzeDebugBreak(e, false)

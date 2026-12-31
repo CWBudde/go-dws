@@ -203,7 +203,8 @@ var Obj := new T;
 		{scalar, "Obj.Prop() := True;", hint + ` [line: 14, column: 9]
 Syntax Error: Argument 0 expects type "Integer" instead of "Boolean" [line: 14, column: 10]`},
 		{scalar, "Obj.ReadOnly() := V();", `Hint: Property "ReadOnly" reintroduced a method, you should remove empty brackets () [line: 14, column: 13]
-` + ro + " [line: 14, column: 14]"},
+` + ro + ` [line: 14, column: 14]
+Syntax Error: Unexpected "name" [line: 14, column: 19]`},
 		{scalar, "Obj.Plain() := V();", bad + " [line: 14, column: 5]\nSyntax Error: Not a method [line: 14, column: 10]"},
 		{scalar, "F() := Obj;", "Syntax Error: invalid assignment target [line: 14, column: 5]"},
 		{scalar, "Obj.Get() := 1;", "Syntax Error: invalid assignment target [line: 14, column: 11]"},
@@ -215,7 +216,8 @@ Syntax Error: Argument 0 expects type "Integer" instead of "Boolean" [line: 14, 
 Syntax Error: Argument 0 expects type "Integer" instead of "Boolean" [line: 13, column: 10]
 Syntax Error: Argument 1 expects type "Integer" instead of "Boolean" [line: 13, column: 10]`},
 		{indexed, "Obj.ReadOnly()[I()] := V();", `Hint: Property "ReadOnly" reintroduced a method, you should remove empty brackets () [line: 13, column: 13]
-` + ro + " [line: 13, column: 14]"},
+` + ro + ` [line: 13, column: 14]
+Syntax Error: Unexpected "name" [line: 13, column: 24]`},
 		{indexed, "Obj.Plain()[Missing] := Unknown;", bad + " [line: 13, column: 5]\nSyntax Error: Not a method [line: 13, column: 10]"},
 		{callback, "var p: TFunc := Obj.Prop;", ""},
 		{callback, "var p: TFunc := Obj.Prop();", hint + " [line: 11, column: 25]"},

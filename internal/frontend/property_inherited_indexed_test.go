@@ -88,8 +88,10 @@ func TestCompile_InheritedIndexedReadBoundaries(t *testing.T) {
 	tests := []struct{ name, body, want string }{
 		{"nonempty call", "begin PrintLn(inherited Prop(1)[2]); end;", "Syntax Error: cannot call property 'Prop' as a method [line: 4, column: 15]"},
 		{"compatibility write to read-only property", "begin inherited Prop()[1] := 2; end;", `Hint: Property "Prop" reintroduced a method, you should remove empty brackets () [line: 4, column: 21]
-Syntax Error: Cannot set a value for a read-only property [line: 4, column: 22]`},
-		{"bare write to read-only property", "begin inherited Prop[1] := 2; end;", "Syntax Error: Cannot set a value for a read-only property [line: 4, column: 21]"},
+Syntax Error: Cannot set a value for a read-only property [line: 4, column: 22]
+Syntax Error: "ensure" or "end" expected but "Integer Literal" found [line: 4, column: 30]`},
+		{"bare write to read-only property", "begin inherited Prop[1] := 2; end;", `Syntax Error: Cannot set a value for a read-only property [line: 4, column: 21]
+Syntax Error: "ensure" or "end" expected but "Integer Literal" found [line: 4, column: 28]`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

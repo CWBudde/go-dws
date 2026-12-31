@@ -128,13 +128,12 @@ func TestCompile_DWScriptRecoverySentences(t *testing.T) {
 			want:   []string{`Syntax Error: "(" expected [line: 2, column: 22]`},
 		},
 		{
-			// Inside a block upstream's statement loop words the leftover value
-			// differently; go-dws does not guess at that sentence.
 			name: "read-only property assigned inside a block",
 			source: "type\n   TMyClass = class\n      Field : Integer;\n      property Prop : Integer read Field;\n   end;\n" +
 				"var o := new TMyClass;\nbegin\n   o.Prop:=1;\nend;",
 			want: []string{
 				`Syntax Error: Cannot set a value for a read-only property [line: 8, column: 6]`,
+				`Syntax Error: "end" expected but "Integer Literal" found [line: 8, column: 12]`,
 			},
 		},
 	}

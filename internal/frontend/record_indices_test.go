@@ -51,7 +51,8 @@ var r: TR; var i := 1;
 	for _, tc := range []struct{ stmt, want string }{
 		{"r[i] := 3;", ""},
 		{"r.Q[1] := 3;", "Syntax Error: Argument 0 (y) cannot be passed as Var-parameter [line: 8, column: 3]"},
-		{"r.P[i] := 3;", "Syntax Error: Cannot set a value for a read-only property [line: 8, column: 3]"},
+		{"r.P[i] := 3;", `Syntax Error: Cannot set a value for a read-only property [line: 8, column: 3]
+Syntax Error: Unexpected "Integer Literal" [line: 8, column: 11]`},
 		{"Print(r.Q[i]);", "Syntax Error: Cannot read a write only property [line: 8, column: 9]"},
 	} {
 		t.Run(tc.stmt, func(t *testing.T) { checkPropertyDiagnostics(t, prefix+tc.stmt, tc.want) })

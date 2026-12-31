@@ -89,12 +89,18 @@ func (a *Analyzer) stopAtUnconsumedValue(first token.Token) {
 		name = "False"
 	case token.NIL:
 		name = "nil"
+	case token.SELF:
+		name = "name"
+	default:
+		if first.Type.IsKeyword() {
+			name = token.GetKeywordLiteral(name)
+		}
 	}
 	if a.statementClosers == "" {
 		a.addPunctuationStop(first.Pos, fmt.Sprintf(`Unexpected "%s"`, name))
 	}
 	found := `"` + name + `"`
-	if first.Type == token.IDENT {
+	if first.Type == token.IDENT || first.Type == token.SELF {
 		found = "identifier"
 	}
 	a.addPunctuationStop(first.Pos, a.statementClosers+" expected but "+found+" found")

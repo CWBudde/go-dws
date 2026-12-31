@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **17.5**. Check read-only property writes inside a block.
+Start with **17.6**. Track private record fields by declaration.
 Work down one checklist at a time. The dependencies below allow independent
 work on the JavaScript backend, parser tools and embedding API.
 
@@ -77,7 +77,7 @@ absence of messages beyond a stop.
   hint at 1:9 before the closing-parenthesis error at 1:20 under pedantic
   settings. Compare strict, normal and disabled hints. Exercise comments,
   line breaks, a nested sibling and EOF.
-- [x] 17.4 **Recover malformed property calls.** Vary the last line of
+- [x] [17.4](https://github.com/CWBudde/go-dws/commit/7ca7a93eb3068ed83897dda43620bff619196865) **Recover malformed property calls.** Vary the last line of
   [property_reintroduce2](testdata/fixtures/FailureScripts/property_reintroduce2.pas)
   with `t.Prop2(1;`, `t.Prop2(` at EOF and `end`. Both malformed forms can
   retain the hint today at 10:17. Measure the two closing-parenthesis errors
@@ -85,7 +85,7 @@ absence of messages beyond a stop.
   10:17 in the second. Cover implicit and inherited reads, discarded outer
   calls, late directives and later statements. Keep parse-only results distinct
   from checked recovery.
-- [ ] 17.5 **Recover a read-only write inside a block.** Compare `begin t.Prop := 1; end;`
+- [x] 17.5 **Recover a read-only write inside a block.** Compare `begin t.Prop := 1; end;`
   with a top-level write, an invalid RHS, a writable property and
   `PropertyExpressionsFail/expr_write_readonly_property`. Pin the diagnostic
   for the unconsumed value. Preserve earlier messages and avoid duplicate

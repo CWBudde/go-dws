@@ -142,6 +142,19 @@ The usual stop cut removes later diagnostics, including restored directives.
 Follow-up parser errors at the same deferred boundary keep their order
 after the property diagnostic and before completion hints.
 
+**Assignment values.** [The parser](../../internal/parser/statements.go)
+keeps the first token after the operator on `AssignmentStatement`. This
+preserves the opening parenthesis of a group and the first operand of a
+binary expression. At `;`, `end` or EOF it defers the expression stop. The
+frontend keeps any second stop for checked compilation only. An ordinary
+write reaches the missing value and raises the expression stop. A
+[read-only write](../../internal/semantic/recovery_diagnostics.go) returns
+after the operator. Its display position is the property, and its emission
+cursor is the operator. This distinction orders directive messages on
+either side of `:=`. The enclosing statement list can consume its own
+delimiter or stop at the untouched token. Synthetic property writers
+have no value token.
+
 ### 2.3 Analyzer stops
 
 - `addCompilerStop` (`internal/semantic/compile_stop.go`) records the diagnostic with `Stop`

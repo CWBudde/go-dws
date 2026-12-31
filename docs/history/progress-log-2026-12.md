@@ -6015,3 +6015,35 @@ group and a fatal directive in place of a closer. Parse-only runs keep
 their provisional expression or closing error. No fixture files changed.
 The ordered cases passed ten shuffled repetitions. Both fixture runners
 matched 17.3 after the recovery change and the lexer cutoff refactor.
+
+### 17.5 Read-only writes and unread values
+
+[ReadPropertyWriteExpr](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5502-L5565)
+consumes the operator and emits a recoverable error at the property. The
+[root](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L2324-L2355)
+and [block readers](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L4461-L4546)
+then test the same untouched value token. [Routine bodies](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L4147)
+allow two closers. The [token names and enumeration order](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsTokenTypes.pas#L73-L140)
+determine the wording.
+
+The [ordered tests](../../internal/frontend/readonly_write_test.go) declare
+`TObj.Prop` backed by `F` and instantiate `t` on line 2. In both modes
+with pedantic hints, each line below first reports `Cannot set a value for a read-only property`.
+Previously only script scope produced the second error, and compilation
+continued to later names. The second error now stops compilation.
+
+| Line 3 | First error | Stop |
+| --- | --- | --- |
+| `t.Prop := 1; Missing;` | 3:3 | `Unexpected "Integer Literal"` at 3:11 |
+| `begin t.Prop := 1; end; Missing;` | 3:9 | `"end" expected but "Integer Literal" found` at 3:17 |
+| `procedure Run; begin t.Prop := 1; end;` | 3:24 | `"ensure" or "end" expected but "Integer Literal" found` at 3:32 |
+| `begin t.Prop := Missing; end;` | 3:9 | `"end" expected but identifier found` at 3:17 |
+
+Grouped and malformed values use the first token. A writable control
+accepts `1`, stops on `Missing` and reports `Invalid Operands` once for
+`1+True`. Empty values defer the parser stop until the assignment needs
+the expression. Reached directives keep their order around the operator.
+The tests cover class, interface and record targets, including implicit,
+inherited and indexed writes. The [writer fixture](../../testdata/fixtures/PropertyExpressionsFail/expr_write_readonly_property.txt)
+retains all seven messages. The ordered cases passed ten shuffled repetitions.
+Both fixture runners matched 17.4 across all 41 categories.

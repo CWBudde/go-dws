@@ -153,7 +153,7 @@ func (a *Analyzer) resolvePropertyWrite(r propertyRequest, stmt *ast.AssignmentS
 	compound := a.checkPropertyAssignmentOperator(stmt)
 	switch {
 	case prop.WriteKind == types.PropAccessNone:
-		a.addStructuredError(NewReadOnlyPropertyError(pos, prop.Name))
+		a.reportReadOnlyWrite(pos, prop.Name)
 		return
 	case compound && prop.ReadKind == types.PropAccessNone:
 		a.addStructuredError(NewWriteOnlyPropertyError(pos, prop.Name))

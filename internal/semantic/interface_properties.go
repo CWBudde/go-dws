@@ -155,7 +155,7 @@ func (a *Analyzer) analyzeInterfaceIndexedProperty(expr *ast.IndexExpression, wr
 	}
 
 	if !a.checkInterfacePropertyAccess(prop, expr, write, compound) {
-		return prop.Type, true
+		return nil, true
 	}
 	for n, index := range indices {
 		got := a.analyzeExpressionWithExpectedType(index, prop.IndexParamTypes[n])
@@ -214,7 +214,7 @@ func (a *Analyzer) analyzeInterfacePropertyArguments(expr *ast.IndexExpression, 
 
 func (a *Analyzer) checkInterfacePropertyAccess(prop *types.PropertyInfo, node ast.Node, write, compound bool) bool {
 	if write && prop.WriteKind == types.PropAccessNone {
-		a.addStructuredError(NewReadOnlyPropertyError(node.Pos(), prop.Name))
+		a.reportReadOnlyWrite(node.Pos(), prop.Name)
 		return false
 	}
 	if (!write || compound) && prop.ReadKind == types.PropAccessNone {

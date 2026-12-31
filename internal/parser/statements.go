@@ -333,8 +333,27 @@ func (p *Parser) parseAssignmentStatement(builder *NodeBuilder, left ast.Express
 			Operator: assignOp,
 		}
 
-		// Move to value expression
+		// A read-only property leaves the boundary for the statement list.
+		// Keep END unread so the enclosing block can still close.
+		first := p.cursor.Peek(1)
+		if first.Type == lexer.SEMICOLON || first.Type == lexer.END || first.Type == lexer.EOF {
+			anchor := p.anchorFor(first)
+			missing := &ast.InvalidExpression{BaseNode: ast.BaseNode{Token: anchor}, Reason: "expression expected"}
+			if first.Type != lexer.EOF || p.l == nil || !p.l.StoppedByFatal() {
+				stmt.ValueStart = first
+				p.deferExpressionStop(anchor)
+				missing.DeferredAssignment = true
+			}
+			stmt.Value = missing
+			if first.Type == lexer.SEMICOLON {
+				p.cursor = p.cursor.Advance()
+			}
+			builder.FinishWithToken(stmt, p.cursor.Current())
+			return stmt
+		}
+
 		p.cursor = p.cursor.Advance()
+		stmt.ValueStart = first
 
 		// Parse value expression
 		stmt.Value = p.parseExpression(ASSIGN)

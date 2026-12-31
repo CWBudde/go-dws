@@ -509,6 +509,10 @@ func (a *Analyzer) analyzeRecordFieldAccessWithExpectedType(obj ast.Expression, 
 			if propInfo.IsIndexed {
 				a.addMoreArgumentsExpected(field.Pos())
 			}
+			if stmt, writing := a.currentStatement.(*ast.AssignmentStatement); writing && stmt.Target == member && propInfo.WriteKind == types.PropAccessNone {
+				a.reportReadOnlyWrite(field.Pos(), propInfo.Name)
+				return nil
+			}
 			return propInfo.Type
 		}
 	}

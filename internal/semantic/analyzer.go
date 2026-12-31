@@ -81,9 +81,6 @@ type Analyzer struct {
 	filterScript          bool
 	enumElements          map[*types.EnumType]map[string]*Symbol
 
-	// mainStatement is the top-level main-program statement being analyzed, if any;
-	// see reportUnconsumedPropertyValue.
-	mainStatement ast.Statement
 	// currentStatement distinguishes a discarded property from an assignment target.
 	currentStatement ast.Statement
 	// statementClosers is the current statement list's expected terminator.
@@ -550,10 +547,7 @@ func (a *Analyzer) Analyze(program *ast.Program) (err error) {
 			}
 			continue
 		}
-		a.mainStatement = stmt
-		stopped := a.analyzeTopLevelStatement(stmt)
-		a.mainStatement = nil
-		if stopped {
+		if a.analyzeTopLevelStatement(stmt) {
 			break
 		}
 		reach.after(stmt)

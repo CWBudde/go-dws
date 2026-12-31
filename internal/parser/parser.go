@@ -277,6 +277,14 @@ func (p *Parser) recordStop(err *ParserError) {
 	p.recordError(err)
 }
 
+// deferExpressionStop keeps the parse-only fallback when only name
+// resolution can decide whether the expression is required.
+func (p *Parser) deferExpressionStop(anchor lexer.Token) {
+	err := NewParserError(anchor.Pos, anchor.Length(), "Expression expected", ErrInvalidExpression)
+	err.Stop, err.Provisional = true, true
+	p.recordError(err)
+}
+
 // stopped reports whether a compiler stop has been recorded. It is derived from the
 // error list so speculative parses that restore an earlier error list also undo it.
 func (p *Parser) stopped() bool {

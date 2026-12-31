@@ -100,7 +100,6 @@ type stopContext struct {
 	currentRecord            *types.RecordType
 	currentHelperType        *types.HelperType
 	currentSelfType          types.Type
-	mainStatement            ast.Statement
 	indexedWriteTargetMember ast.Expression
 	indexedAssignmentTarget  *ast.IndexExpression
 	inheritedIndexRecovery   *inheritedIndexRecovery
@@ -132,7 +131,6 @@ func (a *Analyzer) saveStopContext() stopContext {
 		currentHelperType:        a.currentHelperType,
 		currentSelfType:          a.currentSelfType,
 		currentProperty:          a.currentProperty,
-		mainStatement:            a.mainStatement,
 		deferredBody:             a.deferredBody,
 		loopPosStack:             len(a.loopPosStack),
 		loopExitabilityStack:     len(a.loopExitabilityStack),
@@ -163,7 +161,6 @@ func (c stopContext) restore(a *Analyzer) {
 	a.currentHelperType = c.currentHelperType
 	a.currentSelfType = c.currentSelfType
 	a.currentProperty = c.currentProperty
-	a.mainStatement = c.mainStatement
 	a.deferredBody = c.deferredBody
 	a.loopPosStack = a.loopPosStack[:min(c.loopPosStack, len(a.loopPosStack))]
 	a.loopExitabilityStack = a.loopExitabilityStack[:min(c.loopExitabilityStack, len(a.loopExitabilityStack))]

@@ -689,13 +689,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 				}
 				// Check if property is writable
 				if propInfo.WriteKind == types.PropAccessNone {
-					a.addStructuredError(NewReadOnlyPropertyError(target.Token.Pos, target.Value))
-					// An implicit setter assignment has no instruction left
-					// after its target is rejected.
-					if a.inPropertyExpr && stmt.Token.Type == lexer.LPAREN {
-						a.warnNullPropertyWriter(stmt)
-					}
-					a.reportUnconsumedPropertyValue(stmt)
+					a.reportReadOnlyWrite(target.Token.Pos, target.Value)
 					return
 				}
 				valueType := a.analyzeAssignmentValue(stmt, propInfo.Type)
@@ -730,7 +724,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 		}
 		if prop := sym.recordProperty; prop != nil && !isCompound {
 			if prop.WriteKind == types.PropAccessNone {
-				a.addStructuredError(NewReadOnlyPropertyError(target.Pos(), target.Value))
+				a.reportReadOnlyWrite(target.Pos(), target.Value)
 				return
 			}
 			a.semanticInfo.SetImplicitRecordWriter(target, prop)
@@ -871,8 +865,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 						return
 					}
 					if propInfo.WriteKind == types.PropAccessNone {
-						a.addStructuredError(NewReadOnlyPropertyError(target.Member.Token.Pos, target.Member.Value))
-						a.reportUnconsumedPropertyValue(stmt)
+						a.reportReadOnlyWrite(target.Member.Token.Pos, target.Member.Value)
 						return
 					}
 					sharedField := propInfo.ClassWriter && propInfo.WriteKind == types.PropAccessField
