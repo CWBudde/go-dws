@@ -35,8 +35,9 @@ func implicitSignature(actual types.Type) (*types.FunctionPointerType, int) {
 
 // readValueOperand reads one implicit call in an expression with no expected
 // delegate type. An explicit address or a pointer returned by another call
-// is already a value. Callers pass the ungrouped operand after checking it.
-func (a *Analyzer) readValueOperand(expr ast.Expression, actual types.Type) types.Type {
+// is already a value. The caller supplies the diagnostic position because
+// the comparison reader has advanced to the token after a callback.
+func (a *Analyzer) readValueOperand(expr ast.Expression, actual types.Type, arityPos token.Position) types.Type {
 	typ := actual
 	if id, ok := expr.(*ast.Identifier); ok {
 		// Prefer the declaration for default arguments lost on conversion
@@ -55,8 +56,36 @@ func (a *Analyzer) readValueOperand(expr ast.Expression, actual types.Type) type
 		return actual
 	}
 	result := functionPointerCallResult(pointer)
-	a.recordAssignmentCall(expr, result, required)
+	if required > 0 {
+		a.addMoreArgumentsExpected(arityPos)
+	}
+	a.semanticInfo.SetImplicitCall(expr)
+	a.semanticInfo.SetResolvedType(expr, result)
 	return result
+}
+
+// readNilOperand follows ReadImplicitCall. Only Assigned supplies an expected
+// delegate context. A nil literal across a comparison does not. Keep track
+// of the call even when the result type alone cannot distinguish it from
+// an ordinary value, e.g. nil = f() versus nil = aStoredReference.
+func (a *Analyzer) readNilOperand(expr ast.Expression, actual types.Type) (types.Type, bool) {
+	operand := ungroupOperand(expr)
+	switch operand.(type) {
+	case *ast.CallExpression, *ast.MethodCallExpression:
+		return actual, true
+	}
+	if a.semanticInfo.IsImplicitCall(operand) {
+		return actual, true
+	}
+	if _, routine := actual.(*types.FunctionType); !routine && !types.IsPointerType(actual) {
+		return actual, false
+	}
+	result := a.readValueOperand(operand, actual, ast.CallbackPosition(operand))
+	for expr != operand {
+		a.semanticInfo.SetResolvedType(expr, result)
+		expr = expr.(*ast.GroupedExpression).Expression
+	}
+	return result, true
 }
 
 // checkImplicitCallArity reports a statement that names a routine without an
@@ -329,15 +358,8 @@ func (a *Analyzer) reportImplicitCallArity(expr ast.Expression) {
 // reportOperandImplicitCallArity applies the same rule to a binary operand,
 // which has no name token of its own to anchor at.
 //
-// A function-pointer *variable* is implicitly called too — `callback <> nil` is
-// `callback(x, y) <> nil` — and upstream anchors the resulting diagnostic at the
-// operator, alongside the `Invalid Operands` that follows it. Reports whether
-// any operand was short of arguments.
-//
-// Only operands that require arguments are covered. A parameterless pointer is
-// implicitly called as well, and its result may well be comparable, but no
-// fixture pins what upstream does with `callback = callback` and the evaluator
-// has no matching implicit call, so that case is deliberately left as it was.
+// Comparisons against nil already read the call and its result in readNilOperand.
+// Comparisons between two pointers retain their existing arity check.
 func (a *Analyzer) reportOperandImplicitCallArity(pos token.Position, operandTypes ...types.Type) bool {
 	reported := false
 	for _, operandType := range operandTypes {

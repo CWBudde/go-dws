@@ -1,7 +1,6 @@
 package dwscript
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 )
@@ -20,7 +19,7 @@ Print(sIzEoF(F())); Print(calls); Print(F()); Print(calls);`, "1091"},
 		{"control", `var t: array [0..1] of Integer; Print(Length(t));`, "2"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			checkSizeOfOutput(t, tt.source, tt.want)
+			checkBothModesOutput(t, tt.source, tt.want)
 		})
 	}
 }
@@ -79,30 +78,7 @@ Print(SizeOf(GetData())); Print(SizeOf(GetData)); Print(SizeOf(@GetData)); Print
 Print(SizeOf(a)); Print(SizeOf(['a', 'b', 'c'])); Print(SizeOf(a[99]));`, "131"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			checkSizeOfOutput(t, tt.source, tt.want)
-		})
-	}
-}
-
-func checkSizeOfOutput(t *testing.T, source, want string) {
-	t.Helper()
-	for _, strict := range []bool{false, true} {
-		t.Run(fmt.Sprintf("compatibility=%t", strict), func(t *testing.T) {
-			engine, err := New(WithOutput(nil), WithDWScriptCompatibility(strict))
-			if err != nil {
-				t.Fatal(err)
-			}
-			program, err := engine.Compile(source)
-			if err != nil {
-				t.Fatal(err)
-			}
-			result, err := engine.Run(program)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !result.Success || result.Output != want {
-				t.Fatalf("run = %+v, want output %q", result, want)
-			}
+			checkBothModesOutput(t, tt.source, tt.want)
 		})
 	}
 }

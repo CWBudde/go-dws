@@ -211,16 +211,29 @@ func ungroup(expr ast.Expression) ast.Expression {
 	}
 }
 
-// A leading nil has no representation until the other operand is known.
+// Choose the representation of nil from the other operand. A dynamic
+// array is equal to nil exactly when its length is zero, in either order.
 func (b *body) nilComparison(e *ast.BinaryExpression) (*ir.Value, bool) {
-	if !isNilLiteral(e.Left) {
-		return nil, false
-	}
 	op := operators[e.Operator]
 	if op != ir.OpEq && op != ir.OpNe {
 		return nil, false
 	}
-	right := types.GetUnderlyingType(b.info.GetResolvedType(e.Right))
+	other := e.Right
+	leadingNil := isNilLiteral(e.Left)
+	if !leadingNil {
+		if !isNilLiteral(e.Right) {
+			return nil, false
+		}
+		other = e.Left
+	}
+	right := types.GetUnderlyingType(b.info.GetResolvedType(other))
+	if arr, ok := right.(*types.ArrayType); ok && arr.IsDynamic() {
+		length := b.emit.Emit(ir.OpLen, ir.Int, b.expr(other))
+		return b.emit.Emit(op, ir.Bool, length, b.zero(ir.Int)), true
+	}
+	if !leadingNil {
+		return nil, false
+	}
 	if _, ok := right.(*types.VariantType); ok {
 		return b.operation(e, op, b.intrinsicCall(e.Left, "variant.nil", ir.Variant), b.expr(e.Right)), true
 	}
@@ -299,7 +312,7 @@ func (b *body) binaryOperands(e *ast.BinaryExpression, x *ir.Value, name string)
 	if isNilLiteral(e.Right) && x.Type == ir.Variant {
 		return b.operation(e, op, x, b.intrinsicCall(e.Right, "variant.nil", ir.Variant))
 	}
-	if _, nilValue := e.Right.(*ast.NilLiteral); nilValue && (b.objectType(x.Type) || x.Type == ir.Exception || b.definition(x.Type).Kind == ir.FunctionType) {
+	if isNilLiteral(e.Right) && (b.objectType(x.Type) || x.Type == ir.Exception || b.definition(x.Type).Kind == ir.FunctionType) {
 		return b.operation(e, op, x, b.zero(x.Type))
 	}
 	if b.definition(x.Type).Kind == ir.SetType {

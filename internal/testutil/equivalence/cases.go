@@ -49,6 +49,57 @@ const N = SizeOf(r);
 Print(N); Print(SizeOf(r.B));`,
 			Output: "32",
 		},
+		Case{
+			Name: "callback-nil/function",
+			Source: `type T = function: TObject;
+var calls := 0;
+function Get: TObject; begin Inc(calls); Result := nil; end;
+var f: T := @Get;
+Print(Assigned(f)); Print(calls);
+Print(f = nil); Print(calls);
+Print((f) <> nil); Print(calls);
+Print(f() = nil); Print(calls);
+f := nil; Print(Assigned(f)); Print(calls);`,
+			Output: "True0True1False2True3False3",
+		},
+		Case{
+			Name: "callback-nil/method",
+			Source: `type T = function: TObject of object;
+var calls := 0;
+type TObj = class
+  function Get: TObject;
+end;
+function TObj.Get: TObject; begin Inc(calls); Result := Self; end;
+var obj := TObj.Create;
+var f: T := @obj.Get;
+Print(Assigned(f)); Print(calls);
+Print(f = nil); Print(calls);
+Print(f <> nil); Print(calls);
+Print(f() = nil); Print(calls);
+f := nil; Print(Assigned(f)); Print(calls);`,
+			Output: "True0False1True2False3False3",
+		},
+		Case{
+			Name: "callback-nil/array",
+			Source: `type TItems = array of Integer;
+type TGet = function: TItems;
+var calls := 0;
+function Get: TItems;
+begin Inc(calls); if calls > 2 then Result := [42]; end;
+var f: TGet := @Get;
+Print(f = nil); Print(nil <> f);
+Print(f <> nil); Print(nil = f); Print(calls);`,
+			Output: "TrueFalseTrueFalse4",
+		},
+		Case{
+			Name: "callback-nil/unassigned",
+			Source: `type T = function: TObject;
+var f: T;
+try Print(f = nil); except on E: Exception do Print(E.Message); end;
+try Print(f() <> nil); except on E: Exception do Print(E.Message); end;
+Print(Assigned(f));`,
+			Output: "Function pointer is nil [line: 3, column: 13]Function pointer is nil [line: 4, column: 12]False",
+		},
 	)
 }
 
@@ -71,6 +122,11 @@ Print(N); Print(SizeOf(Next())); Print(i); Print(Next());`,
 			Name:    "sizeof/missing",
 			Source:  `Print(SizeOf(Missing));`,
 			Failure: &Diagnostic{TypeChecking, `Unknown name "Missing"`, 1, 14},
+		},
+		{
+			Name:    "callback-nil/procedure",
+			Source:  `var f: procedure; Print(f <> nil);`,
+			Failure: &Diagnostic{TypeChecking, "Syntax Error: Invalid Operands", 1, 27},
 		},
 		// TestEngine_SliceBounds
 		{Name: "copy/global", Source: "Print(Copy('abcd', 2, High(Integer)));", Output: "bcd"},

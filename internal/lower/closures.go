@@ -73,11 +73,7 @@ func (b *body) invokeCallback(site ast.Node, callback *ir.Value, actual ...*ir.V
 			return b.unsupported(site, "callback parameter type")
 		}
 	}
-	pos := site.Pos()
-	if id, ok := site.(*ast.Identifier); ok {
-		pos = id.End()
-	}
-	if v := b.emit.InvokeAt(pos, d.Return, callback, actual...); v != nil {
+	if v := b.emit.InvokeAt(ast.CallbackPosition(site), d.Return, callback, actual...); v != nil {
 		return b.returned(v)
 	}
 	return &ir.Value{Type: ir.Void}

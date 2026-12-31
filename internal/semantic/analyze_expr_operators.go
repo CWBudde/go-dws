@@ -433,6 +433,33 @@ func (a *Analyzer) additionOperandType(operand ast.Expression, actual types.Type
 	return actual
 }
 
+// checkNilEquality handles the array and routine cases in ReadExpr after
+// operator resolution. Ordinary stored references keep their existing rules.
+func (a *Analyzer) checkNilEquality(pos token.Position, left, right types.Type, routine bool) bool {
+	other := left
+	if left == types.NIL {
+		other = right
+	}
+	if arr, ok := types.GetUnderlyingType(other).(*types.ArrayType); ok && arr.IsDynamic() {
+		return true
+	}
+	if !routine {
+		return false
+	}
+	// ReadExpr chooses the reference comparison from the left type. A
+	// leading nil falls through to the interface diagnostic.
+	if left == types.NIL {
+		a.addStructuredError(NewGenericError(pos, "Interface expected"))
+		return true
+	}
+	switch types.GetUnderlyingType(left).(type) {
+	case *types.ClassType, *types.ClassOfType, *types.InterfaceType, *types.VariantType:
+	default:
+		a.addStructuredError(NewInvalidOperandsError(pos))
+	}
+	return true
+}
+
 // canWidenClassArray implements DWScript's directional element check for
 // dynamic class arrays in argument and coalescing contexts. This does not
 // change array identity or permit element conversions such as Integer to Float.
@@ -542,6 +569,15 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 	if operator == "+" {
 		leftType = a.additionOperandType(expr.Left, leftType)
 		rightType = a.additionOperandType(expr.Right, rightType)
+	}
+	nilEquality := (operator == "=" || operator == "==" || operator == "<>") && (leftType == types.NIL || rightType == types.NIL)
+	var routineAgainstNil bool
+	if nilEquality {
+		if rightType == types.NIL {
+			leftType, routineAgainstNil = a.readNilOperand(expr.Left, leftType)
+		} else {
+			rightType, routineAgainstNil = a.readNilOperand(expr.Right, rightType)
+		}
 	}
 
 	if sig, ok := a.resolveBinaryOperator(operator, leftType, rightType); ok {
@@ -739,6 +775,9 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 			a.addStructuredError(diagnostic)
 			return types.BOOLEAN
 		}
+		if nilEquality && a.checkNilEquality(expr.Token.Pos, leftType, rightType, routineAgainstNil) {
+			return types.BOOLEAN
+		}
 		// Set comparisons: = / <> (equality), <= (subset), >= (superset).
 		// DWScript does not define proper subset/superset (< and >) for sets.
 		leftSetType, leftIsSetCmp := types.GetUnderlyingType(leftType).(*types.SetType)
@@ -802,12 +841,8 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 			}
 			// If either operand is Variant, allow the comparison
 			if !leftIsVariant && !rightIsVariant {
-				// A function-pointer operand is implicitly called before it is
-				// compared, so one that needs arguments is short of them first
-				// and only then an invalid operand (callback_err_vs_nil). Both
-				// diagnostics are anchored at the operator, which is the only
-				// position the comparison has — the operand may be a variable
-				// with no routine name to point at.
+				// Remaining pointer comparisons diagnose missing arguments
+				// before rejecting incomparable operands.
 				if a.reportOperandImplicitCallArity(expr.Token.Pos, leftType, rightType) {
 					a.addStructuredError(NewInvalidOperandsError(expr.Token.Pos))
 					return nil

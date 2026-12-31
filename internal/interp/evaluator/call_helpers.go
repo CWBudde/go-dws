@@ -1,6 +1,7 @@
 package evaluator
 
 import (
+	"fmt"
 	"slices"
 
 	"github.com/cwbudde/go-dws/internal/builtins"
@@ -8,7 +9,32 @@ import (
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
+	"github.com/cwbudde/go-dws/pkg/token"
 )
+
+// Only source calls have an invocation position. A host invocation or an
+// automatic conversion in a Boolean expression has no checked call site.
+func (e *Evaluator) raiseNilCallback(node ast.Node, ctx *ExecutionContext) Value {
+	var pos token.Position
+	switch n := node.(type) {
+	case *ast.ExpressionStatement:
+		pos = ast.CallbackPosition(n.Expression)
+	case *ast.CallExpression, *ast.MethodCallExpression:
+		pos = ast.CallbackPosition(node)
+	case ast.Expression:
+		if info := e.SemanticInfo(); info != nil && info.IsImplicitCall(n) {
+			pos = ast.CallbackPosition(n)
+		}
+	}
+	message := "Function pointer is nil"
+	var location *token.Position
+	if pos.IsValid() {
+		message += fmt.Sprintf(" [line: %d, column: %d]", pos.Line, pos.Column)
+		location = &pos
+	}
+	ctx.SetException(e.createException("Exception", message, location, ctx))
+	return e.nilValue()
+}
 
 func (e *Evaluator) executeFunctionPointerDirect(funcPtr Value, args []Value, node ast.Node, ctx *ExecutionContext) Value {
 	// A callback may clear its last external reference during the call.
@@ -27,9 +53,7 @@ func (e *Evaluator) executeFunctionPointerDirect(funcPtr Value, args []Value, no
 		return e.newError(node, "invalid function pointer type: got %T", funcPtr)
 	}
 	if callable.IsNil() {
-		exc := e.createException("Exception", "Function pointer is nil", nil, ctx)
-		ctx.SetException(exc)
-		return e.nilValue()
+		return e.raiseNilCallback(node, ctx)
 	}
 
 	if callable.IsLambda() {

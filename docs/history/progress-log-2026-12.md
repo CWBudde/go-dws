@@ -4625,3 +4625,35 @@ Wasm and native LLVM matched on repeat runs. The scalar IR executor joins
 the call counter and missing-name checks. `Next` changes the counter only
 when called explicitly (`2178`). A missing operand fails at 1:14 before
 emission and creates no DWC file.
+
+### 14.4 Routine comparisons with nil
+
+The [failing callback fixture](../../testdata/fixtures/FailureScripts/callback_err_vs_nil.txt)
+requires an argument error followed by `Invalid Operands`. For parameterless
+variables, the old CLI reported `requires comparable types` in both orders.
+The [frontend matrix](../../internal/frontend/callback_nil_test.go) uses
+pedantic hints. The [public API controls](../../pkg/dwscript/callback_nil_test.go)
+run with checking enabled in both default and DWScript compatibility modes.
+
+Expected outcomes below are derived from the pin's [implicit call reader](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5294-L5321),
+[comparison branches](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L11186-L11241)
+and [dynamic array comparison](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsArrayExprs.pas#L3498-L3512).
+The measurements execute go-dws. No Delphi compiler was run.
+
+| Operand `f` in `Print(…)` | `f = nil` / `f <> nil` | `nil = f` / `nil <> f` |
+| --- | --- | --- |
+| Unassigned procedure or procedure bound to `P` | Invalid Operands | Invalid Operands |
+| Function returning Integer | Invalid Operands | Interface expected |
+| Function returning a nil object | True / False | Interface expected |
+| Bound method returning Self | False / True | Interface expected |
+| Function returning an empty dynamic array | True / False | True / False |
+| Function returning `[42]` | False / True | False / True |
+
+Both operator errors point at the operator (column 9 or 11 for `f`).
+Explicit calls give the same result. Accepted expressions call once.
+`Assigned(f)` leaves the counter at zero, `f()` advances it and `f := nil`
+clears the binding. Calling the unbound object function raises
+`Function pointer is nil` at the following token, as in
+[GetFuncExpr](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L1465-L1472).
+The [shared operations](../../internal/testutil/equivalence/cases.go) check
+the exact counter sequence, both exception positions and compile rejection.

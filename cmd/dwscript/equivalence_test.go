@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/cwbudde/go-dws/internal/testutil/equivalence"
@@ -144,6 +145,16 @@ func operationMessage(d equivalence.Diagnostic) string {
 	return fmt.Sprintf("%s [line: %d, column: %d]", d.Message, d.Line, d.Column)
 }
 
+// Some semantic diagnostics already include the wire prefix in the API.
+// The CLI always prints it once.
+func plainOperationDiagnostic(d equivalence.Diagnostic) string {
+	kind := "Syntax Error: "
+	if d.Phase == equivalence.Runtime {
+		kind = "Runtime Error: "
+	}
+	return kind + strings.TrimPrefix(operationMessage(d), kind) + "\n"
+}
+
 func checkOperationCLI(t *testing.T, cli string, tc equivalence.Case) {
 	// Both compiler phases can print "Syntax Error". For these main-source
 	// cases the first failing command distinguishes the phase independently.
@@ -177,11 +188,7 @@ func checkOperationCLI(t *testing.T, cli string, tc equivalence.Case) {
 		}
 		if step.fails {
 			wantCode = 1
-			kind := "Syntax Error: "
-			if tc.Failure.Phase == equivalence.Runtime {
-				kind = "Runtime Error: "
-			}
-			wantErr = kind + operationMessage(*tc.Failure) + "\n"
+			wantErr = plainOperationDiagnostic(*tc.Failure)
 		}
 		if code := cmd.ProcessState.ExitCode(); code != wantCode || stdout.String() != wantOut || stderr.String() != wantErr {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q, want %d, %q, %q", step.name, code, stdout.String(), stderr.String(), wantCode, wantOut, wantErr)

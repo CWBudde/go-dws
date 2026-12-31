@@ -160,11 +160,7 @@ func checkVMOperation(t *testing.T, tc equivalence.Case, artifact bool) {
 	var want string
 	if tc.Failure != nil {
 		code = 1
-		kind := "Runtime Error: "
-		if rejected {
-			kind = "Syntax Error: "
-		}
-		want = kind + operationMessage(*tc.Failure) + "\n"
+		want = plainOperationDiagnostic(*tc.Failure)
 	}
 	for i := 1; i <= 2; i++ {
 		checkFile := seedOperation(t, tc, fmt.Sprintf("run %d", i), !rejected)

@@ -135,6 +135,36 @@ func (ce *CallExpression) expressionNode() {}
 // Pos returns the start position from the Function expression.
 func (ce *CallExpression) Pos() token.Position { return ce.Function.Pos() }
 
+// CallbackPosition identifies the invocation of a stored routine. DWScript's
+// GetFuncExpr has read the pointer, so it reports the following token (the
+// opening parenthesis on an explicit call). Ordinary calls retain their Pos.
+func CallbackPosition(site Node) token.Position {
+	switch n := site.(type) {
+	case *Identifier:
+		if n.NextTokenPos.IsValid() {
+			return n.NextTokenPos
+		}
+		return n.End()
+	case *MemberAccessExpression:
+		return CallbackPosition(n.Member)
+	case *CallExpression:
+		if n.ParenPos.IsValid() {
+			return n.ParenPos
+		}
+		return n.Function.End()
+	case *MethodCallExpression:
+		if n.ParenPos.IsValid() {
+			return n.ParenPos
+		}
+		return n.Method.End()
+	case *IndexExpression:
+		return n.End()
+	case nil:
+		return token.Position{}
+	}
+	return site.Pos()
+}
+
 func (ce *CallExpression) String() string {
 	var out bytes.Buffer
 

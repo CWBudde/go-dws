@@ -104,6 +104,11 @@ behaviour. A passing control alone gives no reason to widen a feature.
 
 ### Working controls
 
+- **Routine variables and nil.** [The comparison tests](../../internal/frontend/callback_nil_test.go)
+  distinguish a call from an assignment check. The [guide](../guide/lambdas.md#testing-whether-a-callback-is-assigned)
+  covers return types and operand order. This measurement leaves comparisons
+  between two callable variables and stored interface values unchanged.
+
 - **Record type values.** [Name and visibility checks](../../internal/frontend/record_meta_test.go)
   cover aliases and qualified names. The [runtime test](../../pkg/dwscript/record_meta_test.go)
   assigns an alias to `m` and increments `m.Count`. Reading `R.Count` prints 1
@@ -122,9 +127,8 @@ behaviour. A passing control alone gives no reason to widen a feature.
 
 ### Open comparisons
 
-- [Phase 14](../../PLAN.md#phase-14-types-and-contracts) checks routine
-  references and type contracts. Comparing a function pointer with `nil` currently
-  fails with `operator = requires comparable types`. Subrange declarations validate their bounds,
+- [Phase 14](../../PLAN.md#phase-14-types-and-contracts) checks type contracts.
+  Subrange declarations validate their bounds,
   while an out-of-range assignment fails at run time. The parser stores
   `ClassDecl.Invariants` without evaluating them.
 - [Phase 15](../../PLAN.md#phase-15-callable-signatures-and-overloads) covers

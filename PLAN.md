@@ -94,7 +94,7 @@ Print(SizeOf(t));'
   in a constant initializer and a normal expression. Verify the IR contains no
   operand call, then run `SizeOfSpecial` on the VM, a reloaded DWC file, JS,
   Wasm and native LLVM. An unavailable type must fail before emission.
-- [ ] 14.4 **Measure routine references against `nil`.** Try both operand orders
+- [x] 14.4 **Measure routine references against `nil`.** Try both operand orders
   for `=` and `<>` with an empty and a bound procedure, a returning function,
   and an object method. The CLI currently says `requires comparable types`.
   Distinguish invalid operands, an implicit call and a reference comparison

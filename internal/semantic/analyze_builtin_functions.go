@@ -192,7 +192,7 @@ func (a *Analyzer) analyzeSizeOf(args []ast.Expression, call *ast.CallExpression
 		}
 	}
 	if !a.errorsSince(mark) {
-		typ = a.readValueOperand(operand, typ)
+		typ = a.readValueOperand(operand, typ, operand.Pos())
 	}
 	if !a.errorsSince(mark) {
 		slots, ok := types.VariantSlots(typ)

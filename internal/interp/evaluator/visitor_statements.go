@@ -195,14 +195,7 @@ func (e *Evaluator) VisitExpressionStatement(node *ast.ExpressionStatement, ctx 
 			return val
 		}
 		if funcPtr.ParamCount() == 0 {
-			if funcPtr.IsNil() {
-				pos := node.Expression.End()
-				msg := fmt.Sprintf("Function pointer is nil [line: %d, column: %d]", pos.Line, pos.Column)
-				exc := e.createException("Exception", msg, &node.Token.Pos, ctx)
-				ctx.SetException(exc)
-				return &runtime.NilValue{}
-			}
-			return e.executeFunctionPointerDirect(val, []Value{}, node, ctx)
+			return e.executeFunctionPointerDirect(val, nil, node, ctx)
 		}
 	}
 

@@ -116,6 +116,17 @@ func (e *Evaluator) VisitBinaryExpression(node *ast.BinaryExpression, ctx *Execu
 	case op == "=" || op == "<>":
 		// An explicit class cast compares by the reference it wraps.
 		left, right = unwrapTypeCast(left), unwrapTypeCast(right)
+		// TDynArrayCmpEqualExpr compares an array against nil by length,
+		// including an allocated array whose last item has been removed.
+		if runtime.KindOf(left) == runtime.KindNil || runtime.KindOf(right) == runtime.KindNil {
+			other := left
+			if runtime.KindOf(left) == runtime.KindNil {
+				other = right
+			}
+			if a, ok := other.(*runtime.ArrayValue); ok && a.ArrayType != nil && a.ArrayType.IsDynamic() {
+				return &runtime.BooleanValue{Value: (len(a.Elements) == 0) == (op == "=")}
+			}
+		}
 		// Validate type compatibility for equality operators
 		// Reject primitive type mismatches
 		if !areEqualityCompatible(left, right) {

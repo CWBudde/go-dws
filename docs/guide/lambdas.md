@@ -113,6 +113,30 @@ Exceptions from invoked callbacks propagate normally, including nil-pointer call
 a skipped callback is never invoked. Assigning a callback to another function
 pointer still preserves the callback without invoking it.
 
+### Testing whether a callback is assigned
+
+Use `Assigned(f)` to inspect a routine variable. Assign `nil` to clear it.
+Neither operation calls the routine. In `f = nil` and `f <> nil` the
+compiler instead reads a call and compares its result.
+
+```pascal
+type TGet = function: TObject;
+var calls := 0;
+function Get: TObject; begin Inc(calls); Result := nil; end;
+var f: TGet := @Get;
+PrintLn(Assigned(f));  // True, calls = 0
+PrintLn(f = nil);      // True, calls = 1
+PrintLn(f() <> nil);   // False, calls = 2
+f := nil;
+PrintLn(Assigned(f));  // False, calls = 2
+```
+
+Calling an unassigned function raises `Function pointer is nil`. Procedures
+have no result to compare, and an Integer result also gives `Invalid Operands`.
+For object results keep `nil` on the right. With `nil = f` the compiler
+reports `Interface expected`. A dynamic array result accepts either order
+and compares equal to `nil` whenever its length is zero.
+
 ### Callable return types
 
 Callable signatures can contain other callable signatures as parameters or return
