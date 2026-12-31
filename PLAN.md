@@ -2,14 +2,13 @@
 
 ## Open work
 
-Start with **16.1**. A record getter with a `var` index should update
-the caller's variable. The compiler currently reports `Array expected`.
+Start with **17.1**. Compare qualified builtins such as `Internal.Abs(-3)`
+and `System.Abs(-3)` with the pinned compiler.
 Work down one checklist at a time. The dependencies below allow independent
 work on the JavaScript backend, parser tools and embedding API.
 
 | Phase | Depends on | Completion check |
 | --- | --- | --- |
-| [16. Indexed records and property calls](#phase-16-indexed-records-and-property-calls) | 15 for accessor signatures | Reads and writes use the selected accessor and evaluate each operand once |
 | [17. Name lookup and diagnostic recovery](#phase-17-name-lookup-and-diagnostic-recovery) | 15–16 for completion and property cases | Exact message order, positions and stopping points |
 | [18. Standalone JavaScript profiles](#phase-18-standalone-javascript-profiles) | 12 and the Node emitter | Two compilation and seven execution profiles measured independently |
 | [19. Pascal source outlines](#phase-19-pascal-source-outlines) | Lexer and parser, with 13 as a regression check | 23 verbose outlines, 46 compact examples and 870 parse checks |
@@ -23,7 +22,7 @@ work on the JavaScript backend, parser tools and embedding API.
 
 ### Working rules
 
-- Phases 1–15 are complete. See [history](docs/history/), the [documentation
+- Phases 1–16 are complete. See [history](docs/history/), the [documentation
   index](docs/README.md) and [issue tracker](https://github.com/CWBudde/go-dws/issues).
   These checklists describe future work. They leave the [v1.0 target](docs/decisions/v1-compatibility-target.md),
   intentional [divergences](docs/decisions/known-divergences.md) and default engine settings intact.
@@ -42,7 +41,7 @@ work on the JavaScript backend, parser tools and embedding API.
   may close an investigation. It cannot count as a shipped feature or fixture pass.
 - The proposed APIs, flags and check commands below belong to their numbered
   tasks. Use the linked source and existing commands to establish the baseline.
-- For phases 16–17, compare the **names** from both interpreter runners before
+- For Phase 17, compare the **names** from both interpreter runners before
   and after each change. Exercise default and compatibility modes. Keep the
   [two intentional string differences](docs/decisions/known-divergences.md#fixtures-that-cannot-pass-as-written)
   visible. Add shared execution cases to [equivalence](internal/testutil/equivalence/cases.go)
@@ -52,72 +51,9 @@ work on the JavaScript backend, parser tools and embedding API.
 
 | Case | What the test must prove |
 | --- | --- |
-| Two same-named declarations (16.8) | Hiding a property preserves the inherited declaration. |
 | A malformed call next to a directive (17.2–17.4) | Reached messages survive and later messages stay suppressed. |
 | A driver silently drops out (18.12, 19.1, 21.1) | Each report fails even if the remaining results match. |
 | A program crosses engines (20.7, 21.6) | The executing engine controls access and owns live handles. |
-
-## Phase 16. Indexed records and property calls
-
-Start from [record declarations](pkg/dwscript/record_index_declarations_test.go)
-and the [shared read resolver](internal/semantic/property_reintroduce.go).
-Keep accessor identity and argument modes in the checked binding used by
-[evaluation](internal/interp/evaluator/property_read.go) and [lowering](internal/lower/properties.go).
-
-### Record accessors
-
-- [x] [16.1](https://github.com/CWBudde/go-dws/commit/6bded079ec2afc8af824e5096292508824e0e00e) **Bind named and default record indices.** A declared `P[var a: Integer]`
-  with a getter that increments and returns `a` currently gives `Array expected`
-  at `r.P[i]`. Start `i` at 3 and require 4 twice for the result and caller.
-  Cover grouped value, `var` and `const` indices, aliases, named, inline and
-  anonymous records. Reject wrong arity, wrong type and non-writable arguments.
-- [x] [16.2](https://github.com/CWBudde/go-dws/commit/12ff7a79217a294aa2e5d95861f569e591dfb0a4) **Capture write targets.** Extend [target preparation](internal/interp/evaluator/property_index_target.go)
-  to record storage. Trace a nested array element, side-effecting index,
-  RHS and setter in order. A copied record stays independent. An index error
-  must skip the RHS and setter. Exercise class indexers as controls and check
-  compound writes in both default and compatibility modes.
-- [x] [16.3](https://github.com/CWBudde/go-dws/commit/d01eb53e1300f1d8c23537097911d833087f9fad) **Execute expressions and forwarded accessors.** Check
-  `property P[a: Integer]: Integer read (a+1)` at `P[3]` and a two-hop
-  forwarding chain with renamed indices. Resolve names in the declaring
-  accessor, preserve live caller storage through getters and setters, and
-  reject circular or inaccessible accessors. Test exception propagation.
-- [x] [16.4](https://github.com/CWBudde/go-dws/commit/3365be78350063bfab87017ba1005e6e31112e1e) **Finish declaration recovery.** Compare a missing composite array
-  element type and a bad completed property type across named, complete inline
-  and anonymous records. Preserve reached diagnostics before the stopping
-  token. Keep valid following members available after recoverable errors.
-
-### Reintroduced properties
-
-- [x] [16.5](https://github.com/CWBudde/go-dws/commit/c374f0fbef1ffc80c750f39f5aa3038178d3d873) **Measure unqualified and chained reads.** Compare bare `Prop[i]`
-  inside a method (currently `Array expected`) with `Prop()[i]`, `Self.Prop[i]`
-  and `inherited Prop[i]`. Keep `F.Prop()[i]` calling a returning function once.
-  Measure `Obj()[i]` versus `Obj[i]` and a callable returning an indexable object.
-  Distinguish `[i,j]` from `[i][j]` and test a trailing call on the result.
-- [x] [16.6](https://github.com/CWBudde/go-dws/commit/de361047459479603f6b900e93feb13fb09bc9fb) **Bind explicit and implicit index values.** Measure a property
-  combining `index` with declared parameters against [the reference reader](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5419-L5483).
-  Verify argument order, defaults, storage modes, range and error anchors
-  for read, write and inherited access. Feed the directive value once.
-- [x] [16.7](https://github.com/CWBudde/go-dws/commit/4a1294f10e80d5e41618fe7283787a5b1efc5cb9) **Measure writes and callback invocation.** Check `Obj.Prop() := v`
-  and `Obj.Prop()[i] := v` against ordinary writes. For a function-valued
-  property distinguish reading a reference, calling it and calling a nil
-  result. Verify hint locations and getter, setter and callback counts.
-- [x] [16.8](https://github.com/CWBudde/go-dws/commit/1b027606ddfdb92d1c78d187331234e94495cc51) **Preserve the visible declaration.** Combine promotion, generic
-  specialization, descendant hiding and a helper property or method of the
-  same name. Compare private, deprecated, static, write-only and inherited
-  cases with the [existing indexed tests](internal/frontend/property_implicit_indexed_test.go).
-  Pin the order of casing, deprecation, bracket hints, child errors and access
-  checks. A rejected receiver must not trigger a getter.
-- [x] [16.9](https://github.com/CWBudde/go-dws/commit/ed82b9ff73470e4e5cacd15599d8932b49104499) **Check unchecked execution and printing.** Run each accepted form
-  through `WithTypeCheck(false)` as well as a checked program. Test missing
-  metadata and unsupported forms for script errors, never a panic or duplicate
-  call. Round-trip grouped indices, `reintroduce` and compatibility brackets
-  through [the printer](pkg/printer/) and both formatting profiles.
-
-**Exit checks.** Run `go test -count=1 ./internal/frontend ./internal/semantic ./internal/interp/... ./internal/lower ./pkg/dwscript ./pkg/printer`
-and the [formatter checks](CONTRIBUTING.md#formatter-checks). Keep
-`FailureScripts/property_reintroduce1` and `2`, `SimpleScripts/property_reintroduce`
-and both PropertyExpressions suites passing. Require identical traces on
-supported compiled paths. Phase 17 owns malformed calls.
 
 ## Phase 17. Name lookup and diagnostic recovery
 
@@ -662,3 +598,15 @@ completed checklists are linked below.
   [measurements](docs/history/progress-log-2026-12.md#phase-15-callable-signatures-and-overloads),
   [verification results](docs/history/progress-log-2026-12.md#phase-15-verification)
   and [unverified overload case](docs/history/progress-log-2026-12.md#157-helper-ranking-and-argument-context).
+
+## Phase 16. Indexed records and property calls
+
+- [x] **16.1–16.9 complete.** Named and default record indices preserve
+  writable arguments. Property reads, writes and callbacks keep the selected
+  declaration and evaluate each operand once. Both interpreter runners
+  matched all 32 named fixtures. All 136 shared cases passed across supported
+  execution paths and all 408 printer and formatter round trips passed.
+  See the [completed checklist and commits](https://github.com/CWBudde/go-dws/blob/b06c982c39ecdbd5b64468c44bf6e4cd185c139b/PLAN.md#phase-16-indexed-records-and-property-calls),
+  [measurements](docs/history/progress-log-2026-12.md#phase-16-indexed-records-and-property-calls),
+  [verification results](docs/history/progress-log-2026-12.md#phase-16-verification)
+  and [unverified static inherited access](docs/history/progress-log-2026-12.md#168-property-declaration-visibility).

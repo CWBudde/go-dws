@@ -150,7 +150,7 @@ The lowering reads only the frontend's result:
 - `frontend.Result` (`internal/frontend/result.go`): `Program`, `SemanticInfo`, `UnitRegistry`
   and the diagnostics. Lowering runs only when the result has no fatal diagnostics.
 - `*ast.SemanticInfo` (`pkg/ast/metadata.go`): the resolved types, enum element bindings,
-  property-read bindings, implicit record writers, resolved indexed properties, callable-read
+  property reads and writes, implicit record writers, resolved indexed properties, callable-read
   kinds (implicit call, method reference, method member), helper receivers, unit routines and
   receivers, default-namespace reads, conditional defines and folded predicates.
 - The type model in `internal/types`.
@@ -167,6 +167,23 @@ method, helper index or builtin. A forward and its implementation share
 a signature binding. Virtual dispatch can override the implementation
 within that signature. The [language guide](../guide/dwscript-features.md)
 illustrates the difference between checked and unchecked evaluation.
+
+For a class property, [`SemanticInfo.PropertyRead` and `PropertyWrite`](../../pkg/ast/metadata.go)
+identify the declaration selected at the use site, including a helper
+when applicable. `PropertyReadBinding` remains an alias for `PropertyBinding`.
+For a method accessor, `Method.Arguments` contains the arguments in call
+order, including the `index` constant, any assigned expression and trailing
+defaults. `Supplied` counts the arguments before those defaults. For a
+combined write, [lowering](../../internal/lower/property_methods.go)
+uses `Getter` for the read and `Method` for the write. It captures the
+shared operands once and applies each method's own defaults.
+
+`SemanticInfo.RecordIndex` binds a named or default record property to
+one bracket group. In `box.Items[0][i]` the receiver of the second group
+already includes `Items[0]`. `Property` supplies the public signature.
+`Reader` and `Writer` supply the parameter names inside each accessor,
+including through [forwarding](../guide/records.md#expressions-and-forwarding).
+`WriterByRef` tracks the assigned value independently of any `var` indices.
 
 ## Lowering checked programs
 

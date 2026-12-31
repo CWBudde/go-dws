@@ -5329,6 +5329,14 @@ The other profiles used `--corpus --check --list-fails`.
 
 ## Phase 16. Indexed records and property calls
 
+The [completed checklist](https://github.com/CWBudde/go-dws/blob/b06c982c39ecdbd5b64468c44bf6e4cd185c139b/PLAN.md#phase-16-indexed-records-and-property-calls)
+links each of the nine items to its implementation. The comparisons use
+the [pinned DWScript source](https://github.com/EricGrange/DWScript/tree/1dbf8a90329cc3f2638516e89c0668f916c1ddb9)
+and upstream fixtures. No Delphi compiler was available. Unless stated
+otherwise the tests use both the default and DWScript compatibility modes.
+The [review fixes](#phase-16-review-fixes) add further cases to the
+[verification results](#phase-16-verification).
+
 ### 16.1 Record index arguments
 
 [RecordIndexReads](../../internal/testutil/equivalence/record_indices.go)
@@ -5678,16 +5686,207 @@ a generated writer at 6:11. The class-expression control still reads
 `TC.Prop[1]` from shared storage and prints `42` without an instance.
 
 The [unchecked failure table](../../pkg/dwscript/property_calls_test.go)
-runs 25 programs twice in each language mode. It requires a positioned
+initially ran 25 programs twice in each language mode. It requires a positioned
 `RuntimeError` with the appropriate message and exact partial output.
 The missing record writer used to print `VV` before failing. It now skips
 both operands. A callback error after a getter still prints exactly `G`.
 [Partial bindings](../../internal/interp/evaluator/property_index_modes_test.go)
 exercise the evaluator directly with absent declarations and arguments.
 
-The final table contains 29 record and 65 class cases, including six
-combined assignments using the default extension. The other 88 run in
+Before review the shared execution tests covered 29 record and 65 class cases,
+including six combined assignments using the default extension. The other 88 ran in
 both language modes with and without type checking. All 282 round trips
 passed. The upstream corpus retained 819 stable and equivalent programs
 out of 820, including nine runtime errors. The sole refusal is still
 `SimpleScripts/include_expr.pas`.
+
+### Phase 16 review fixes
+
+Review of the nine changes identified eight further mismatches. Each has
+a failing example and a passing control in the [record](../../internal/testutil/equivalence/record_indices.go)
+or [class](../../internal/testutil/equivalence/property_calls.go) cases.
+The [record diagnostics](../../internal/frontend/record_indices_test.go)
+and [class diagnostics](../../internal/frontend/property_calls_test.go)
+use normal hints with symbol dictionary diagnostics disabled.
+
+1. [Chained reads](https://github.com/CWBudde/go-dws/commit/ba53bdbfd6d873de44d8e08f857cd03b03f0fe05)
+   now use the field or accessor's declared result. With `j=3`,
+   `x[0].P[j]` and `x.Items[0][j]` each call the outer getter once.
+   Printing each result and `j` gives `B44B55` in place of `B43B43`
+   on unchecked reads. A field gives `4455`. The same paths with a
+   descendant hiding the base property print `B1B1` and `11`.
+2. [Record arguments](https://github.com/CWBudde/go-dws/commit/a15afd41717d125fbce4481407c9f7e6f663ace0)
+   now capture even the final index before the RHS. After `b.P[a] := 5`,
+   an expression assigning `x.n := Value` leaves `a.n` at 0 for value
+   and `const` indices, and sets it to 5 for `var`. Previously all three
+   printed `5`. An RHS setting `a.n` to 9 before the setter runs gives
+   `09`, `09` and `99` respectively. A partial parameter-name list now
+   gives a [script error](../../internal/interp/evaluator/property_index_modes_test.go).
+3. [Setter values](https://github.com/CWBudde/go-dws/commit/be0d95887bb728d7e635feff8c8fe41ead06ad97)
+   follow the last formal's mode. With `SetX(i: Integer; var v: Integer)`
+   incrementing and printing `v`, `var x:=1; r.P[2]:=x; Print(x);` now
+   prints `22` instead of `21`, matching the class control. The forwarded
+   array slot gives `IVS3II!`, including the out-of-bounds stop. A literal
+   gives `Syntax Error: Argument 1 (v) cannot be passed as Var-parameter`
+   at 4:27. Unchecked execution reports `var parameter requires a variable`
+   with empty output.
+4. [Unqualified record reads and writes](https://github.com/CWBudde/go-dws/commit/a0501e60f3f86c211841d856e11225a1fb8d0209)
+   previously produced `Array expected`. Starting at `j=3`, reading
+   `P[j]`, printing `j`, writing 8 and printing `j` gives `4485` for
+   bare, explicit `Self`, expression and class accessors. A same-named
+   global array stays unchanged (`44853`). A local array or parameter
+   hides the property (`408`).
+5. [Omitted indices](https://github.com/CWBudde/go-dws/commit/d5286f6acb7c2996adba5357739e1f649650255b)
+   follow the same [argument insertion order](#166-declared-indices-and-the-index-directive)
+   as `[]`. With `index 7` and defaults 4 and 9,
+   `Print(Obj.P); Obj.P := 5;` calls `Get(7,4)` and `Put(7,5,9)`
+   (`G7411S759`). It previously failed to supply an index. The inherited
+   form has the same output. Without a directive or defaults, each
+   operation gives only `Syntax Error: More arguments expected`,
+   at 7:12 on the read and 7:7 on the write.
+6. [Combined assignments](https://github.com/CWBudde/go-dws/commit/ef0e12d84db2d483136f18a6a2129aa40f0bb21a)
+   in the default language retain both accessor signatures. Adding 5
+   through `Obj.P[]`, `Obj.P()`, `Obj.P` or `Obj[]` now gives `G74S7169`
+   for each, and `Obj.P()[3]` gives `G37S3715`. A saved array element
+   remains live through rebinding (`FIG27VS271438`). In
+   `obj.Value()[Mark()] += Mark()`, the method pair and two mixed
+   expression cases print `IGIS`, `IGI14` and `IIS` on a live instance.
+   On nil each gives only `Object not instantiated [line: 8, column: 9]`,
+   before either marker. With a missing getter argument, `Obj.P[] += 5`
+   gives `Syntax Error: More arguments expected` at 9:6. Compatibility
+   mode rejects the extension with `Syntax Error: Cannot use combined assignment on property`
+   at 9:9.
+7. [Unchecked defaults](https://github.com/CWBudde/go-dws/commit/4ff4b8b64eac0bafd7aeb10e3323f8c834e26b44)
+   use the declaring scope. With constants `VAL=4` and `VDEF=9`,
+   calling `Check(3,8)` with those same parameter names used to give
+   `G7310S738S788`. Global and class constants now both give
+   `G7411S739S789`. Inherited access gives `G7411S739` and the
+   default-language combined write gives `G74S7149`.
+8. [Callback arguments](https://github.com/CWBudde/go-dws/commit/b06c982c39ecdbd5b64468c44bf6e4cd185c139b)
+   follow the [empty pair rule](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5424-L5435)
+   for [implicit](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5029-L5036)
+   and [inherited](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L4799-L4805)
+   reads too. Previously `Print(Obj.Prop(3));` executed and printed
+   `GC6` without a hint. It now gives exactly the two lines below.
+   `Prop(3)`, `Self.Prop(3)` and `inherited Prop(3)` report the same
+   messages on line 9 at columns 35/36, 40/41 and 45/46 respectively.
+   With checking off, `Obj.Prop(I())` fails with `takes no call arguments`
+   before any output. `Prop()(I())` and ordinary `Plain(I())` each give
+   `GIC6`, also with `Self` or `inherited`. An ordinary `inherited Plain()`
+   missing its argument gives only `Syntax Error: More arguments expected`
+   at 9:46.
+
+```text
+Hint: Property "Prop" reintroduced a method, you should remove empty brackets () [line: 10, column: 15]
+Syntax Error: ")" expected [line: 10, column: 16]
+```
+
+**Private default indexer control.** The following eight lines use the
+same property name in both declarations.
+
+```pascal
+type TBase = class
+ property P[i: Integer]: Integer read (1); default;
+end;
+type TChild = class(TBase)
+ private property P[i: Integer]: Integer read (2); default;
+end;
+var x := new TChild;
+Print(x[3]);
+```
+
+In both modes with plain diagnostics, normal hints and dictionary
+diagnostics off, the CLI exits 1 with only `Syntax Error: Member symbol "P" is not visible from this scope`
+at 8:8. With type checking and hints off it exits 1 with the same message
+as a runtime error at 8:7. Both have empty script output. Substituting
+`Print(TBase(x)[3]);` or `Print(x.P[3]);` prints `1` with exit 0 in all
+four configurations. The default lookup keeps its visibility check.
+These controls document the existing rule without claiming upstream parity.
+
+### Phase 16 verification
+
+The [interpreter checks](../../CONTRIBUTING.md#regression-checks) ran at
+[the starting commit](https://github.com/CWBudde/go-dws/commit/c175f2b17e8353603ba120e198494fbafee10a48),
+after every numbered item and after the [review fixes](#phase-16-review-fixes).
+The Go and CLI reports agreed on counts and failure names in all 41
+in-scope categories. Of 1,821 inputs, 1,793 passed, 26 were skipped
+and the two [documented string cases](../decisions/known-divergences.md#fixtures-that-cannot-pass-as-written)
+failed, `SimpleScripts/for_in_str` and `SimpleScripts/for_in_str2`.
+All 32 required filenames matched the files, source manifest and pass
+manifest. No fixture, baseline or generated status file changed.
+
+| Required cases | Matched |
+| --- | ---: |
+| PropertyExpressionsPass | 19/19 |
+| PropertyExpressionsFail | 10/10 |
+| FailureScripts/property_reintroduce1 and property_reintroduce2 | 2/2 |
+| SimpleScripts/property_reintroduce | 1/1 |
+
+The [shared tests](../../internal/testutil/equivalence/property_calls.go)
+cover 51 record-index cases, including class controls, and 85 property-call
+cases. The [checked and unchecked API tests](../../pkg/dwscript/property_calls_test.go)
+run 120 in both modes. The other 16 use combined assignments in the default
+language, with [record](../../internal/frontend/record_indices_test.go)
+and [class](../../internal/frontend/property_calls_test.go) checks for
+the compatibility-mode rejection. The 27 unchecked error programs ran
+twice per mode. All 108 executions produced the expected script error
+and partial output.
+
+The 136 programs passed on the API, CLI, checked evaluator, VM, DWC reload,
+both JavaScript profiles, Wasm and native LLVM. The scalar IR executor runs
+its own subset. The [formatter checks](../../CONTRIBUTING.md#formatter-checks)
+passed all 408 round trips across the printer and two profiles.
+The upstream comparison retained 819 of 820 stable, equivalent inputs,
+including nine runtime errors. `SimpleScripts/include_expr.pas` remained
+the only refusal.
+
+All 93 focused tests passed on Linux 386 and amd64 with CGO disabled.
+Twenty shuffled repetitions on amd64 preserved the traces and ordered
+diagnostics. Parser statement coverage rose from 5,080/6,429 (79.0%)
+to 5,104/6,440 (79.3%).
+
+```sh
+go test -count=1 ./internal/frontend ./internal/semantic ./internal/interp/... ./internal/lower ./pkg/dwscript ./pkg/printer
+checks="^Test(Compile_(RecordIndex|PropertyCall|InheritedIndexed|IndexedProperty(Empty|Unfinished)|DeferredIndex)|\
+RecordIndex|Engine(Compile|Run)_RecordIndex|PropertyCall|PropertyIndexModes|UncheckedProperty|\
+PropertyRoundTrip|FormatPropertyEmptyGroups|Incomplete(Property|RecordIndex)|Assignment_PropertyCallTarget|\
+SemanticInfo_(PropertyBindingsIndependent|MemberSelectionLifetime)|BytecodeDestroyedReceiver)"
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go test -count=20 -shuffle=on -run "$checks" \
+  ./internal/frontend ./internal/parser ./internal/semantic ./internal/interp/evaluator \
+  ./pkg/ast ./pkg/dwscript ./pkg/printer ./cmd/dwscript
+go test -count=1 -tags llvm -run '^Test(BackendOperations|BytecodeOperations|OperationEquivalence|BackendOperationsLLVM)$' ./cmd/backend-report ./cmd/dwscript
+```
+
+All 58 packages with tests passed `go test -count=1 ./...` on Go 1.26.8
+and `go test -race -count=1 ./...` on Go 1.24.13. The full
+[LLVM checks](../../.github/workflows/test-llvm.yaml) also passed locally
+with `CGO_ENABLED=0` and Go 1.24.13.
+`go vet ./...`, `go mod tidy -diff` and lint against `c175f2b1` were clean.
+The recursive formatting recipe picked up untracked generated files in
+`.claude`. Both `gofmt -l` on the tracked files and `just check-fmt` on a
+clean export of the same 2,003 Go files passed. The three
+[record examples](../guide/records.md#indexed-property-declarations)
+produced the documented output in each mode on checked, unchecked and
+bytecode CLI runs. The browser checks matched 10 HTML outputs, 57 JS
+outputs in each of two modes and five diagnostic lists. The Wasm unit
+tests and five Node smoke suites passed.
+
+The [backend fixture checks](../decisions/compiler-backends.md#running-backend-fixtures)
+met all existing thresholds on Linux amd64 with Go 1.24.13, Node 22.22.1
+and Clang 21.1.8. Each category retained the same counts, failure names
+and failure stages as `c175f2b1`. The middle two result columns count
+successful executions and matching compiler diagnostics respectively.
+
+| Target | Suites | Inputs | Executions | Diagnostics | Failed | Skipped |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Scalar IR | 6 | 684 | 161 | 13 | 508 | 2 |
+| VM | 16 | 978 | 960 | 13 | 3 | 2 |
+| Reloaded DWC | 16 | 978 | 960 | 13 | 3 | 2 |
+| JavaScript | 16 | 975 | 922 | 17 | 36 | 0 |
+| JavaScript DWScript profile | 16 | 975 | 935 | 13 | 27 | 0 |
+| Wasm | 16 | 978 | 938 | 13 | 25 | 2 |
+| Native LLVM | 16 | 978 | 956 | 13 | 7 | 2 |
+
+IR ran Algorithms, BuildScripts, FunctionsMath, FunctionsString,
+OverloadsPass and SimpleScripts with `--category NAME --check --list-fails`.
+The other profiles used `--corpus --check --list-fails`.

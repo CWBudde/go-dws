@@ -142,11 +142,23 @@ This prints `4`, `4`, `5` and `5` on separate lines. Passing `(i)` also
 preserves the location. A literal or a computed value such as `(i+1)`
 cannot supply a `var` index.
 
+Inside a record method, `P[i]` and `Self.P[i]` use the same property
+unless a local name or parameter hides `P`. The same index modes apply
+when the record comes from a field, a method or another indexed property.
+For example, `box.Items[0][i]` calls `Items` once and passes `i` to the
+returned record's default getter.
+
 An indexed write evaluates the receiver first, then each index from left
 to right, then the assigned value. For example, `rows[Row()].P[a[I()]] := RHS()`
 passes the original array element to a `var` index even if `RHS` replaces
 `a` or `rows`. A separate copy of the record keeps its old fields. If an
 index raises an exception, neither `RHS` nor the setter runs.
+
+When an index is itself a record, a value or `const` parameter captures
+its value before the assigned expression runs. A `var` parameter observes
+later changes to the caller's record. A setter can also take its last
+parameter by reference. With `procedure Put(i: Integer; var v: Integer)`,
+`r.P[2] := x` lets `Put` update `x`. A literal cannot supply `v`.
 
 In the default language, `r.P[i] += n` calls the getter, evaluates `n`
 and calls the setter with the same captured arguments. A getter that

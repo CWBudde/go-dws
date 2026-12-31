@@ -912,16 +912,18 @@ failed property reads, right-hand sides, and compound operations skip the write.
 - ✅ Property inheritance
 - A subclass method can hide an inherited property. A receiver declared
   as the base class or cast to it still selects the property.
-- Inside a record method, `Prop := value` uses the record's setter unless a
-  local declaration shadows the property.
+- Inside a record method, `Prop := value` and `Prop[i] := value` use the
+  record's setter unless a local declaration shadows the property.
 - For `outer.Sub[key] := value`, the receiver is evaluated once before the
   index and value. A nonvirtual indexed getter or method-backed setter
   can run with nil `Self`. Accessing an instance field inside the method
   raises an error. Virtual accessors require an instance.
-- Checked reads of reintroduced properties accept empty parentheses in
+- Reads and writes of reintroduced properties accept empty parentheses in
   `obj.Prop()`, `Prop()` and `inherited Prop()`. For an indexed property,
-  `obj.Prop()[i, j]` supplies both arguments to the getter. A subsequent
-  bracket group indexes its result. The receiver is evaluated once.
+  `obj.Prop()[i, j]` supplies both arguments to the accessor. A subsequent
+  bracket group indexes the getter result. The receiver is evaluated once.
+  Use [a second pair of parentheses](error-messages.md#compatibility-writes-and-callback-properties)
+  to invoke a returned callback explicitly.
 - A property can declare a constant such as `property Size: Integer read FSize default 7;`.
   The compiler checks it against the property type and retains it as metadata.
   The backing field keeps its own initial value. A separate `; default;` after
@@ -936,18 +938,20 @@ failed property reads, right-hand sides, and compound operations skip the write.
   zero or one parameter. The optional external name precedes `property`.
 - Reading a non-callable property as a standalone statement is invalid.
   Use its value in an expression or assign to a writable property.
-- A class property declaration can combine explicit indices with a constant
-  integer directive, as in `property Items[I: String]: String index 7 read GetItem write SetItem;`.
+- A class property declaration can combine explicit indices with a typed
+  constant, as in `property Items[I: String]: String index 7 read GetItem write SetItem;`.
   The getter receives `I` and then `7`. The setter receives the assigned value
-  last. The same order applies when the property is the default indexer.
+  next. [Trailing defaults](error-messages.md#property-and-operator-declarations)
+  fill any remaining parameters. The same order applies to a default indexer.
 - ✅ Indexed properties, including multi-index `Data[x, y: Integer]`
 - ✅ Class/interface/record index declarations preserve grouped `var`/`const` modes,
   validate accessor mode agreement and round-trip through source printing.
 - ✅ Named, inline and anonymous record index declarations retain names, types,
   modes and class/default flags. Record accessor checks preserve type, mode,
   default-value and count priority, including forwarded accessor signatures.
-  [Named and default reads](records.md#indexed-property-declarations) pass
-  writable indices through to the getter, including through type aliases.
+  [Named and default accesses](records.md#indexed-property-declarations) pass
+  writable indices through getters and setters, including through type aliases,
+  expression accessors and forwarded properties.
 - ✅ Class accessor index defaults must match the property declaration after
   type/mode agreement; setter Value and implicit index defaults remain exempt.
   Selected inherited/forwarded signatures own these checks. Interface declaration
@@ -955,8 +959,10 @@ failed property reads, right-hand sides, and compound operations skip the write.
 - ✅ Ordinary class named/default `var` indices retain live caller storage. Eligible
   method/expression setters capture their receiver and indices before the RHS;
   later container rebinding keeps the captured slot and index exceptions skip the RHS.
-  Opaque unchecked default receivers, cast-index dispatch and indexed field writers
-  remain open. Record index execution and helper dispatch are incomplete.
+  Checked and unchecked calls preserve the declared receiver type through
+  fields and indexed results. An applicable helper can hide a class property.
+  Opaque unchecked default receivers, general cast-index dispatch and
+  indexed field writers remain open.
 - ✅ Interface named/default indices retain live caller storage, using the static
   interface accessor contract. Eligible writes capture receiver and indices before
   the RHS; existing Go compound paths reuse those references. Checked inherited and
@@ -965,8 +971,8 @@ failed property reads, right-hand sides, and compound operations skip the write.
   keeps one declared comma group and separate receiver/result brackets. Static
   accessor selection and original slots survive later receiver/container rebinding.
   Empty groups retain ordinary count recovery; declined probes record receivers once.
-  Class-element interface-array coercion, opaque unchecked receivers, remaining
-  ordinary class compound behavior and compatibility/inherited writers remain open.
+  Class-element interface-array coercion and opaque unchecked interface receivers
+  remain open.
 - ✅ Class/default/interface and inherited compatibility index checking retains
   parentheses and reports the first unread operator for a `var` index. Use `(i)`
   to retain variable storage; `(i + 1)` consumes the expression but cannot supply

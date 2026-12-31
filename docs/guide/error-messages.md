@@ -510,8 +510,7 @@ at `)`. The default engine also supports combined assignments. Compatibility
 mode rejects those at the operator after reporting the hint.
 
 When `Prop` returns a callback, the first empty pair belongs to the property.
-Given `TFunc = function: Integer` and `var f: TFunc`, these expressions
-have different effects.
+Given `TFunc = function: Integer`, `var f: TFunc` can hold the getter result.
 
 | Expression | Effect |
 | --- | --- |
@@ -519,12 +518,17 @@ have different effects.
 | `f := obj.Prop()` | Store the same result and report the hint. |
 | `Assigned(obj.Prop())` | Inspect the result without invoking it. |
 | `obj.Prop()()` | Call the returned function once. |
-| `obj.Prop()(x)` | Call a function taking one argument, after the getter runs. |
 | `Print(obj.Prop())` | The value argument invokes the parameterless function implicitly. |
+
+For a callback taking one argument, use `obj.Prop()(x)`. The getter runs
+before the argument expression. In `obj.Prop(x)` the compiler gives the
+compatibility hint at `(` and reports `")" expected` at `x`. The same rule
+applies to `Prop(x)`, `Self.Prop(x)` and `inherited Prop(x)`.
 
 A getter can return nil. Storing that reference succeeds. An explicit call
 reports `Function pointer is nil` at the second `(`. For an ordinary callback
-property without `reintroduce` the first pair calls the returned function.
+property without `reintroduce` the first pair calls the returned function,
+as in `obj.Plain(x)` or `inherited Plain(x)`.
 
 ### Scalar property lookup
 
@@ -545,9 +549,11 @@ accessors and declared parameters with the new visibility. It does not
 copy `reintroduce` or the deprecation message. A generic specialization
 keeps the message and also drops `reintroduce`.
 
-A private declaration can hide an ancestor inside its own class while
-callers outside it still see the public ancestor. When no declaration is
-accessible, the visibility error precedes the spelling hint. Deprecation
+A private named property can hide an ancestor inside its own class while
+callers outside it still see the public ancestor. If the default indexer
+is private, `obj[i]` gives a visibility error. An explicit `TBase(obj)[i]`
+can select the public base indexer. When no declaration is accessible,
+the visibility error precedes the spelling hint. Deprecation
 warnings point to the name and precede the hint at `(`. Named inherited
 access omits the spelling hint. A static method has no implicit receiver
 and stops before the bracket hint. An exception while evaluating the
@@ -663,8 +669,13 @@ storage, including when a setter accepts the assigned value by reference.
 Argument numbers start at zero and include the directive.
 
 Defaults fill only trailing arguments after insertion. With
-`Get(i: Integer; tag: Integer = 4)`, `obj.P[]` calls `Get(7, 4)`.
-Without that default the empty list gives `More arguments expected`.
+`Get(i: Integer; tag: Integer = 4)`, both `obj.P` and `obj.P[]` call
+`Get(7, 4)`. With `Put(i: Integer; tag: Integer = 4; v: Integer = 9)`,
+`obj.P := 5` calls `Put(7, 5, 9)`. Names in defaults refer to the
+accessor's declaration, even with type checking disabled. In the default
+language, `obj.P += 5` uses the getter and setter defaults independently.
+If the getter returns `11`, the setter receives `7, 16, 9`.
+Without enough defaults the empty list gives `More arguments expected`.
 A parser-only result retains the provisional empty-bracket error until
 compilation identifies the declared property. An ordinary array still
 requires an index.
