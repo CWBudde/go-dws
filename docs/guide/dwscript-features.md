@@ -822,6 +822,31 @@ bound class when used as a value. For example, `var c := TRef` allows
 `c.Create()` to construct a TItem. An array can also store class references. Its
 elements can hold a compatible class or `nil`.
 
+A constructor marked `overload` keeps inherited candidates visible.
+If several constructors match the arguments equally well, the one
+declared closest to the receiver's static type wins. An empty subclass
+keeps that order. In this example all three calls run `A.Create`, printing
+`778`. The empty calls use the declared 7. Removing `= 7` leaves
+`TObject.Create` available for empty calls and only the last call prints.
+
+```pascal
+type A = class
+  constructor Create(N: Integer = 7); overload; begin Print(N); end;
+end;
+type B = class(A) end;
+type C = class(B) end;
+C.Create;
+C.Create();
+C.Create(8);
+```
+
+An unmarked constructor hides inherited constructors of the same name.
+Declaring two overloads on one class that both accept no arguments is
+ambiguous. For `new` the compiler looks for a `default` constructor, then
+`Create`, at each level before moving to the parent. A written `.Create()`
+always selects the name `Create`. Through a metaclass, the static signature
+supplies omitted arguments even when a virtual override runs.
+
 A declaration such as `Count: Integer; readonly;` allows initialization
 and assignment in the declaring class's constructor. Other methods and
 descendant constructors cannot assign the field directly. A property can

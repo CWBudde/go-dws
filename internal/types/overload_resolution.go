@@ -364,33 +364,47 @@ func ResolveOverloadWithStorage(candidates, argTypes, storageTypes []Type) (int,
 		return 0, nil
 	}
 
-	bestMatches, minDist := closestCandidates(candidates, argTypes, storageTypes)
-	if len(bestMatches) == 0 {
+	bestMatches, minDist := BestOverloadsWithStorage(candidates, argTypes, storageTypes)
+	switch len(bestMatches) {
+	case 0:
 		return -1, fmt.Errorf("no matching overload for argument types: %s", formatArgTypes(argTypes))
-	}
-
-	bestMatches = closestToStorage(candidates, bestMatches, argTypes, storageTypes)
-
-	// Exactly one best match
-	if len(bestMatches) == 1 {
+	case 1:
 		return bestMatches[0], nil
-	}
-
-	// Tie-break: a non-variadic exact-arity candidate beats variadic ones
-	// (e.g. F(a, b) beats F(a, b, const rest: array of X) for a 2-arg call).
-	var nonVariadic []int
-	for _, match := range bestMatches {
-		if ft, ok := candidates[match].(*FunctionType); ok && !ft.IsVariadic {
-			nonVariadic = append(nonVariadic, match)
-		}
-	}
-	if len(nonVariadic) == 1 {
-		return nonVariadic[0], nil
 	}
 
 	// Ambiguous: multiple equally good matches
 	return -1, fmt.Errorf("ambiguous overload call: %d candidates with equal distance %d for argument types: %s",
 		len(bestMatches), minDist, formatArgTypes(argTypes))
+}
+
+// BestOverloadsWithStorage returns the indexes of all equally good
+// signatures in declaration order, and the conversion distance. No match
+// has distance -1. Method selection can break a tie by declaring class
+// without changing how arguments are ranked for ordinary routines.
+func BestOverloadsWithStorage(candidates, argTypes, storageTypes []Type) ([]int, int) {
+	if len(argTypes) != len(storageTypes) {
+		return nil, -1
+	}
+	matches, distance := closestCandidates(candidates, argTypes, storageTypes)
+	if len(matches) > 1 {
+		matches = closestToStorage(candidates, matches, argTypes, storageTypes)
+	}
+	if len(matches) > 1 {
+		// Prefer a sole fixed-arity signature to variadic alternatives.
+		fixed := -1
+		for _, index := range matches {
+			if fn, ok := candidates[index].(*FunctionType); ok && !fn.IsVariadic {
+				if fixed >= 0 {
+					return matches, distance
+				}
+				fixed = index
+			}
+		}
+		if fixed >= 0 {
+			return []int{fixed}, distance
+		}
+	}
+	return matches, distance
 }
 
 // closestCandidates returns the indexes of the compatible candidates with the

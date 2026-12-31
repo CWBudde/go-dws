@@ -85,7 +85,7 @@ defaults. Preserve the [existing helper controls](docs/architecture/helper-overl
   unsupported expressions distinct from equal values. Exercise omission, addition
   and replacement on forwards, unit implementations and member declarations.
   Omitted calls must see the declaring scope even when a caller shadows a constant.
-- [ ] 15.4 **Measure exact overload matching.** Vary one of routine kind, scope,
+- [x] [15.4](https://github.com/CWBudde/go-dws/commit/58182afe76b98422c15a9eee0ae5afc6d27e0bed) **Measure exact overload matching.** Vary one of routine kind, scope,
   parameter names, mode, type, default and result across explicit forwards and
   implementations. Check a mismatched body leaves the original pending and
   preserves siblings. Keep [directional defaults](internal/frontend/forward_default_direction_test.go)

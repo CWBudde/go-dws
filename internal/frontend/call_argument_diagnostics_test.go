@@ -126,10 +126,14 @@ func TestCompile_ReceiverCallArgumentDiagnostics(t *testing.T) {
 			want: []string{`Syntax Error: Argument 0 expects type "Integer" instead of "String" [line: 3, column: 3]`},
 		},
 		{
-			// Constructor candidates include an implicit parameterless overload.
-			// The resolution failure is anchored at the inherited member name.
-			name: "inherited constructor overload failure",
+			name: "inherited single constructor",
 			source: "type TBase = class constructor Build(v: Integer); begin end; end;\n" +
+				"type TChild = class(TBase) constructor Build; begin inherited Build(\n  'bad'); end; end;",
+			want: []string{`Syntax Error: Argument 0 expects type "Integer" instead of "String" [line: 3, column: 3]`},
+		},
+		{
+			name: "inherited constructor overload failure",
+			source: "type TBase = class constructor Build(v: Integer); overload; begin end; end;\n" +
 				"type TChild = class(TBase) constructor Build; begin inherited Build(\n  'bad'); end; end;",
 			want: []string{`Syntax Error: There is no overloaded version of "Build" that can be called with these arguments [line: 2, column: 63]`},
 		},

@@ -206,7 +206,10 @@ func (a *Analyzer) analyzeNewExpression(expr *ast.NewExpression) types.Type {
 	// Get all constructor overloads. The hierarchy lookup also returns same-named
 	// class methods (a constructor name can be shared with overloaded class
 	// methods); "new" only ever invokes actual constructors, so filter those out.
-	constructorName := a.getDefaultConstructorName(classType)
+	constructorName := "Create"
+	if !expr.ConstructorPos.IsValid() {
+		constructorName = a.getDefaultConstructorName(classType)
+	}
 	allOverloads := a.getMethodOverloadsInHierarchy(constructorName, classType)
 	constructorOverloads := make([]*types.MethodInfo, 0, len(allOverloads))
 	for _, overload := range allOverloads {
@@ -237,29 +240,16 @@ func (a *Analyzer) analyzeNewExpression(expr *ast.NewExpression) types.Type {
 		return classType
 	}
 
-	// Filter out implicit parameterless constructor if there are explicit constructors
-	validConstructors := make([]*types.MethodInfo, 0, len(constructorOverloads))
-	hasExplicitConstructor := false
-	for _, ctor := range constructorOverloads {
-		if ctor.Visibility != 0 || len(ctor.Signature.Parameters) > 0 {
-			validConstructors = append(validConstructors, ctor)
-			hasExplicitConstructor = true
-		}
-	}
-	if !hasExplicitConstructor {
-		validConstructors = constructorOverloads
-	}
-
 	var selectedConstructor *types.MethodInfo
 	marked := false
-	for _, ctor := range validConstructors {
+	for _, ctor := range constructorOverloads {
 		marked = marked || ctor.HasOverloadDirective
 	}
 	if marked {
-		selectedConstructor = a.selectMemberCallOverload(validConstructors, expr.Arguments, constructorName, newExpressionNamePos(expr))
+		selectedConstructor = a.selectMemberCallOverload(constructorOverloads, expr.Arguments, constructorName, newExpressionNamePos(expr))
 	} else {
-		matching := make([]*types.MethodInfo, 0, len(validConstructors))
-		for _, ctor := range validConstructors {
+		matching := make([]*types.MethodInfo, 0, len(constructorOverloads))
+		for _, ctor := range constructorOverloads {
 			if len(expr.Arguments) >= requiredParamCount(ctor.Signature) &&
 				len(expr.Arguments) <= len(ctor.Signature.Parameters) {
 				matching = append(matching, ctor)
@@ -269,10 +259,10 @@ func (a *Analyzer) analyzeNewExpression(expr *ast.NewExpression) types.Type {
 		case 0:
 			// An unmarked signature still checks its supplied arguments before
 			// reporting a short or excessive call.
-			if len(validConstructors) == 1 {
-				selectedConstructor = validConstructors[0]
+			if len(constructorOverloads) == 1 {
+				selectedConstructor = constructorOverloads[0]
 			} else {
-				minWanted, maxWanted := constructorArityBounds(validConstructors)
+				minWanted, maxWanted := constructorArityBounds(constructorOverloads)
 				a.addArgumentCountError(newExpressionNamePos(expr), len(expr.Arguments), minWanted, maxWanted)
 			}
 		case 1:
@@ -284,18 +274,12 @@ func (a *Analyzer) analyzeNewExpression(expr *ast.NewExpression) types.Type {
 	if selectedConstructor == nil {
 		return classType
 	}
-	a.bindMemberOverload(expr, classType, selectedConstructor, len(validConstructors))
+	a.bindMemberOverload(expr, classType, selectedConstructor, len(constructorOverloads))
 	selectedSignature := selectedConstructor.Signature
 
-	// Check constructor visibility
-	var ownerClass *types.ClassType
-	for class := classType; class != nil; class = class.Parent {
-		if class.HasConstructor(constructorName) {
-			ownerClass = class
-			break
-		}
-	}
-	if ownerClass != nil && selectedConstructor != nil {
+	// Visibility belongs to the original declaration, even when the
+	// inherited signature returns an instance of the child.
+	if ownerClass := selectedConstructor.DeclaringClass; ownerClass != nil {
 		visibility := selectedConstructor.Visibility
 		if !a.checkVisibility(ownerClass, visibility, constructorName, "constructor") {
 			visibilityStr := ast.Visibility(visibility).String()
@@ -776,7 +760,14 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 	}
 
 	// Look up constructor (constructors are stored separately)
-	constructorOverloads := classType.GetConstructorOverloads(memberName)
+	var constructorOverloads []*types.MethodInfo
+	if classType.HasConstructor(memberName) {
+		for _, method := range a.getMethodOverloadsInHierarchy(memberName, classType) {
+			if method.IsConstructor {
+				constructorOverloads = append(constructorOverloads, method)
+			}
+		}
+	}
 	if len(constructorOverloads) == 0 {
 		if ctorType, found := classType.GetConstructor(memberName); found {
 			constructorOverloads = []*types.MethodInfo{{Signature: ctorType}}
@@ -811,7 +802,16 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 			a.checkConstructorReceiver(classType, expr.Object, expr.Member.Token.Pos)
 			return classType
 		}
-		// All overloads require arguments. Keep a method pointer for deferred invocation.
+		// A bare read still calls the constructor. An unmarked constructor
+		// hiding an inherited default must reject the missing arguments here.
+		if !types.IsPointerType(expected) {
+			if len(constructorOverloads) == 1 && !constructorOverloads[0].HasOverloadDirective {
+				a.addMoreArgumentsExpected(expr.Member.Pos())
+			} else {
+				a.addStructuredError(NewNoOverloadMatchError(expr.Member.Pos(), declaredCtor))
+			}
+			return classType
+		}
 		if len(constructorOverloads) == 1 {
 			return methodPointerFromFunctionType(constructorOverloads[0].Signature)
 		}
@@ -1089,6 +1089,11 @@ func (a *Analyzer) getDefaultConstructorName(class *types.ClassType) string {
 	for current := class; current != nil; current = current.Parent {
 		if current.DefaultConstructor != "" {
 			return current.DefaultConstructor
+		}
+		for _, ctor := range current.GetConstructorOverloads("Create") {
+			if ctor.DeclaringClass == current {
+				return "Create"
+			}
 		}
 	}
 	// No default constructor found, use "Create" as fallback

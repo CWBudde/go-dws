@@ -97,9 +97,6 @@ func (c *ClassInfo) SetParentClass(parent any) {
 	for name, overloads := range parentClass.ConstructorOverloads {
 		c.ConstructorOverloads[ident.Normalize(name)] = append([]*MethodMetadata(nil), overloads...)
 	}
-	if parentClass.DefaultConstructor != "" {
-		c.DefaultConstructor = parentClass.DefaultConstructor
-	}
 
 	c.Operators = parentClass.Operators.Clone()
 }
@@ -177,41 +174,6 @@ func (c *ClassInfo) AddNestedClassRef(nestedName string, nestedClass any) {
 func (c *ClassInfo) InheritDestructorMetadataIfMissing() {
 	if c != nil && c.Metadata.Destructor == nil && c.Parent != nil && c.Parent.Metadata.Destructor != nil {
 		c.Metadata.Destructor = c.Parent.Metadata.Destructor
-	}
-}
-
-// SynthesizeImplicitDefaultConstructor adds a parameterless constructor for an overloaded constructor group that lacks one.
-func (c *ClassInfo) SynthesizeImplicitDefaultConstructor() {
-	if c == nil {
-		return
-	}
-	for ctorName, overloads := range c.ConstructorOverloads {
-		hasOverloadDirective := false
-		hasParameterlessOverload := false
-		for _, ctor := range overloads {
-			if ctor.Declaration != nil && ctor.Declaration.IsOverload {
-				hasOverloadDirective = true
-			}
-			if len(ctor.Parameters) == 0 {
-				hasParameterlessOverload = true
-			}
-		}
-		if hasOverloadDirective && !hasParameterlessOverload {
-			implicitConstructor := &ast.FunctionDecl{
-				BaseNode:      ast.BaseNode{},
-				Name:          &ast.Identifier{Value: ctorName},
-				Parameters:    []*ast.Parameter{},
-				IsConstructor: true,
-				IsOverload:    true,
-			}
-			normalizedName := ident.Normalize(ctorName)
-			callable := MethodMetadataFromAST(implicitConstructor)
-			callable.Owner = c
-			if _, exists := c.Constructors[normalizedName]; !exists {
-				c.Constructors[normalizedName] = callable
-			}
-			c.ConstructorOverloads[normalizedName] = append(c.ConstructorOverloads[normalizedName], callable)
-		}
 	}
 }
 

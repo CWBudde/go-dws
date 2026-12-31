@@ -1025,39 +1025,11 @@ func (a *Analyzer) getMethodOverloadsInHierarchy(methodName string, classType *t
 
 	var result []*types.MethodInfo
 
-	// Check if this is a constructor call (case-insensitive), stored separately in ConstructorOverloads
-	var constructorOverloads []*types.MethodInfo
-	for ctorName, overloads := range classType.ConstructorOverloads {
-		if ident.Equal(ctorName, methodName) {
-			constructorOverloads = append(constructorOverloads, overloads...)
-		}
-	}
-	if len(constructorOverloads) > 0 {
-		result = append(result, constructorOverloads...)
-
-		// Add implicit parameterless constructor if not already present
-		// (DWScript allows calling constructors with no arguments)
-		hasParameterlessConstructor := false
-		for _, ctor := range constructorOverloads {
-			if len(ctor.Signature.Parameters) == 0 {
-				hasParameterlessConstructor = true
-				break
-			}
-		}
-		if !hasParameterlessConstructor {
-			// Add implicit parameterless constructor that returns the class type
-			implicitConstructor := &types.MethodInfo{
-				Signature:     types.NewFunctionType([]types.Type{}, classType),
-				IsConstructor: true,
-				IsSynthesized: true,
-			}
-			result = append(result, implicitConstructor)
-		}
-		// A constructor name can also be shared by overloaded class methods
-		// (e.g. "constructor Create(i: Integer); overload;" next to
-		// "class procedure Create(b: Boolean); overload;"), so fall through and
-		// merge regular method overloads into the candidate set.
-	}
+	// A marked Create can reach TObject.Create through normal inheritance.
+	// Adding a zero-argument copy on each class would hide explicit defaults
+	// and invent empty calls on unrelated names such as Build.
+	constructorOverloads := classType.GetConstructorOverloads(methodName)
+	result = append(result, constructorOverloads...)
 
 	// Collect overloads from current class (regular methods)
 	overloads := classType.GetMethodOverloads(methodName)

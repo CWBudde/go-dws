@@ -4967,3 +4967,37 @@ captures, implicit receivers, class methods and unit qualification.
 print `ff6ffff`, `ff567ff`, `TT3` and `uu3uu` twice on each backend.
 Local captures print `ll5mm5` in default mode. Compatibility mode retains
 its local-delegate diagnostic. The guide example prints `f6` in both modes.
+
+### 15.5 Inherited constructor selection
+
+The [guide example](../guide/dwscript-features.md#classes) with two empty
+subclasses prints `778`. With `overload` the original implementation
+accepted `C.Create` and `C.Create(8)` but rejected `C.Create()` at 7:3.
+It also rejected `new C`, `new C()` and the corresponding metaclass calls.
+All twelve [call sites](../../internal/frontend/constructor_selection_test.go)
+now bind the same original default and out-of-line body. Omitting `overload`
+gives the same output. Removing `= 7` prints just `8`, matching the
+[upstream parameterless fallback](../../testdata/fixtures/OverloadsPass/overload_constructor.pas).
+
+The pinned compiler declares [TObject.Create](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L15056-L15060)
+once, [collects visible overloads](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L7251-L7272)
+and [ranks declaring classes after arguments](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L7463-L7494).
+The port now retains that owner through inherited views and no longer adds
+a new zero-argument body on each class or named constructor. Two empty-call
+signatures on the same class are a [declaration conflict](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L4530-L4558)
+at 3:3, in either order. The [inherited reader](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L4795-L4797)
+checks a single unmarked `Build(Integer)` against its argument. Two older tests
+assumed a generated overload. They now cover both the argument position for
+an unmarked declaration and the member position for a marked one.
+[FindDefaultConstructor](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L5896-L5922)
+prefers a local default, then a local Create, before searching the parent.
+Explicit `.Create()` stays distinct from `new`.
+
+Ten [execution cases](../../internal/testutil/equivalence/constructors.go)
+run in both checked modes and twice on each backend. The inherited and
+derived-default cases print `778778778778/12`, the explicit zero-argument
+child `zz8zz8zz8zz8/12` and the implicit fallback `8888/4`. The overloaded
+parent case prints `777s8/5`, a tied nonempty call `7b89b89b83f8/6`, the
+out-of-line case `7778`, virtual dispatch `b7b7b7b7b9b9` and the named
+default `5a5cc`. The metaclass expression and supplied argument run once
+per use (`m7mn8/2`). The focused checks passed 20 shuffled runs.

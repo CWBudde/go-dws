@@ -167,7 +167,9 @@ func (b *body) construct(site ast.Expression, class ir.Type, key string, args []
 				ref = b.emit.Emit(ir.OpLoad, s.typ, b.addr(s))
 			}
 		}
-		if !e.ConstructorPos.IsValid() {
+		if binding, ok := b.info.GetOverload(site); ok && binding.Method != nil && binding.Method.IsConstructor && binding.Signature.Name != "" {
+			key = ident.Normalize(binding.Signature.Name)
+		} else if !e.ConstructorPos.IsValid() {
 			key = b.defaultConstructor(class)
 		}
 	}

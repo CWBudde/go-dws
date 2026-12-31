@@ -842,7 +842,6 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 			a.synthesizeDefaultConstructor(classType)
 		}
 	}
-	a.synthesizeImplicitParameterlessConstructor(classType)
 
 	// Analyze properties, operators, and validate class structure.
 	for _, property := range decl.Properties {
@@ -1201,11 +1200,17 @@ func (a *Analyzer) findMatchingOverloadForImplementation(implDecl *ast.FunctionD
 // The result type cannot distinguish two overloads. A qualified definition
 // instead binds the matching forward, even if it repeats the directive.
 func (a *Analyzer) ambiguousMethodOverload(method *ast.FunctionDecl, signature *types.FunctionType, existing []*types.MethodInfo) bool {
-	if !method.IsOverload || method.ClassName != nil || method.IsConstructor {
+	if !method.IsOverload || method.ClassName != nil {
 		return false
 	}
 	for _, prev := range existing {
-		if prev.HasOverloadDirective && types.SignaturesEqual(prev.Signature, signature) {
+		if prev.IsSynthesized {
+			continue
+		}
+		// IsValidOverloadOf rejects two local declarations that would
+		// accept the same call after omitting trailing defaults.
+		if prev.HasOverloadDirective && (types.SignaturesEqual(prev.Signature, signature) ||
+			method.IsConstructor && isAmbiguous(prev.Signature, signature)) {
 			a.addStructuredError(NewGenericError(method.Token.Pos, errOverloadAmbiguous(method.Name.Value).Error()))
 			return true
 		}

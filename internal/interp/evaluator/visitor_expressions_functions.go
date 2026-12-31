@@ -1119,6 +1119,26 @@ func (e *Evaluator) lookupNestedClassInScope(className string, ctx *ExecutionCon
 	return nil
 }
 
+// A checked call keeps its static constructor name through metaclass
+// dispatch. For an unchecked new, prefer a class's own default or Create
+// before looking at its parent. A written .Create always names Create.
+func (e *Evaluator) constructorName(node *ast.NewExpression, class runtime.IClassInfo) string {
+	if binding, ok := e.overloadBinding(node); ok && binding.Method != nil && binding.Method.IsConstructor && binding.Signature.Name != "" {
+		return binding.Signature.Name
+	}
+	if !node.ConstructorPos.IsValid() {
+		for current := class; current != nil; current = current.GetParent() {
+			if name := current.GetDefaultConstructor(); name != "" {
+				return name
+			}
+			if create := current.GetConstructor("Create"); create != nil && create.Owner == current {
+				break
+			}
+		}
+	}
+	return "Create"
+}
+
 func (e *Evaluator) VisitNewExpression(node *ast.NewExpression, ctx *ExecutionContext) Value {
 	var className string
 	var classInfoAny any
@@ -1257,19 +1277,7 @@ func (e *Evaluator) VisitNewExpression(node *ast.NewExpression, ctx *ExecutionCo
 		return e.newError(node, "cannot instantiate external class '%s' - external classes are not supported", className)
 	}
 
-	// Resolve the constructor `new` should invoke. DWScript's `new TClass(...)`
-	// calls the class's *default* constructor — the one declared with the
-	// `default` directive (which may be named other than "Create"), searched up
-	// the hierarchy — falling back to "Create" when none is marked. A class that
-	// declares only non-default constructors (e.g. `constructor World;` without
-	// `default`) therefore instantiates via plain allocation, matching DWScript.
-	ctorName := "Create"
-	for current := runtime.IClassInfo(classInfo); current != nil; current = current.GetParent() {
-		if dc := current.GetDefaultConstructor(); dc != "" {
-			ctorName = dc
-			break
-		}
-	}
+	ctorName := e.constructorName(node, classInfo)
 
 	// Execute constructor: when the declaration is unambiguous and declares
 	// var/lazy parameters, wrap the arguments (by-ref references / lazy

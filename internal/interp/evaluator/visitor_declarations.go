@@ -256,7 +256,6 @@ type classDeclarationInfo interface {
 	AddClassVarValue(name string, value Value)
 	AddMethodDeclaration(method *ast.FunctionDecl, className string, registry *runtime.MethodRegistry) bool
 	InheritDestructorMetadataIfMissing()
-	SynthesizeImplicitDefaultConstructor()
 	SetPropertyInfo(name string, propInfo *types.PropertyInfo)
 	DeterminePropertyAccessKind(specName string) types.PropAccessKind
 	InheritParentPropertyInfos()
@@ -525,9 +524,6 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 
 	// Inherit destructor from parent if missing
 	classInfo.InheritDestructorMetadataIfMissing()
-
-	// Synthesize default constructor if any constructor uses 'overload'
-	classInfo.SynthesizeImplicitDefaultConstructor()
 
 	// Register properties (after fields/methods so they can reference them)
 	for _, propDecl := range node.Properties {

@@ -23,23 +23,36 @@ func (a *Analyzer) selectMemberCallOverload(overloads []*types.MethodInfo, args 
 	if failed {
 		return nil
 	}
-	candidates := make([]*Symbol, len(overloads))
+	candidates := make([]types.Type, len(overloads))
 	for i, method := range overloads {
-		candidates[i] = &Symbol{Type: method.Signature}
+		candidates[i] = method.Signature
 	}
-	selected, err := resolveCallOverload(candidates, args, argTypes)
-	if err != nil {
-		diagnostic := NewNoOverloadMatchError(pos, name)
-		diagnostic.AfterChildren = true
-		a.addStructuredError(diagnostic)
+	matches, _ := types.BestOverloadsWithStorage(candidates, argTypes, argumentStorageTypes(args, argTypes))
+	if selected := nearestMember(overloads, matches); selected != nil {
+		return selected
+	}
+	diagnostic := NewNoOverloadMatchError(pos, name)
+	diagnostic.AfterChildren = true
+	a.addStructuredError(diagnostic)
+	return nil
+}
+
+// CollectMethodOverloads visits the closest class first. Only the declaring
+// class breaks a distance tie, so copied signatures in empty subclasses
+// never outrank local declarations. Preserve ambiguity within one owner.
+func nearestMember(overloads []*types.MethodInfo, matches []int) *types.MethodInfo {
+	if len(matches) == 0 {
 		return nil
 	}
-	for i, candidate := range candidates {
-		if candidate == selected {
-			return overloads[i]
+	first := overloads[matches[0]]
+	for _, index := range matches[1:] {
+		other := overloads[index]
+		if first.DeclaringClass == nil || other.DeclaringClass == nil ||
+			first.DeclaringClass == other.DeclaringClass || !types.IsSubclassOf(first.DeclaringClass, other.DeclaringClass) {
+			return nil
 		}
 	}
-	return nil
+	return first
 }
 
 // analyzeClassCallArguments reads every supplied argument before validating the

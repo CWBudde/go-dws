@@ -1,6 +1,28 @@
 package types
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
+
+func TestBestOverloadsWithStorage_OmittedArguments(t *testing.T) {
+	first := NewProcedureType([]Type{INTEGER, INTEGER})
+	first.DefaultValues[1] = int64(7)
+	second := NewProcedureType([]Type{INTEGER})
+	other := NewProcedureType([]Type{FLOAT})
+	candidates := []Type{first, other, second}
+	args := []Type{INTEGER}
+	got, distance := BestOverloadsWithStorage(candidates, args, args)
+	if !slices.Equal(got, []int{0, 2}) || distance != 0 {
+		t.Fatalf("matches %v at distance %d", got, distance)
+	}
+	if _, err := ResolveOverload(candidates, args); err == nil {
+		t.Fatal("ordinary overloads have no declaring class to break this tie")
+	}
+	if got, distance = BestOverloadsWithStorage(candidates, args, nil); len(got) != 0 || distance != -1 {
+		t.Fatalf("mismatched storage lengths returned %v at distance %d", got, distance)
+	}
+}
 
 func TestResolveOverload_CandidateIndex(t *testing.T) {
 	integer := NewFunctionType([]Type{INTEGER}, INTEGER)

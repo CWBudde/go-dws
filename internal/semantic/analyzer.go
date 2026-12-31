@@ -300,6 +300,7 @@ func (a *Analyzer) registerBuiltinExceptionTypes() {
 	objectClass := types.NewClassType("TObject", nil)
 
 	objectClass.AddConstructorOverload("Create", &types.MethodInfo{
+		IsSynthesized: true,
 		Signature: &types.FunctionType{
 			Name: "Create", IsConstructor: true,
 			Parameters: []types.Type{},

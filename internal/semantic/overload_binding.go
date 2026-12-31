@@ -15,7 +15,10 @@ func (a *Analyzer) bindMemberOverload(site ast.Node, receiver types.Type, select
 	// when it's the only visible method. Bind calls through implicit Self
 	// in the same way as calls with an explicit receiver.
 	virtual := selected.IsVirtual || selected.IsOverride || selected.IsAbstract
-	if count < 2 && !selected.HasOverloadDirective &&
+	if selected.IsConstructor && selected.DeclaringClass != nil {
+		receiver = selected.DeclaringClass
+	}
+	if count < 2 && !selected.HasOverloadDirective && (!selected.IsConstructor || selected.IsSynthesized) &&
 		(!virtual || selected.Signature == nil || requiredParamCount(selected.Signature) == len(selected.Signature.Parameters)) {
 		return
 	}

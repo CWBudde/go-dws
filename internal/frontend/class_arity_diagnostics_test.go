@@ -87,7 +87,10 @@ func TestCompile_NamedInheritedArity(t *testing.T) {
 		{"marked", "type B = class procedure Take(v: Integer); overload; begin end; end;\ntype C = class(B) procedure Run; begin\n  inherited Take();\nend; end;", []string{
 			"Syntax Error: There is no overloaded version of \"Take\" that can be called with these arguments [line: 3, column: 13]",
 		}},
-		{"constructor overload", "type B = class constructor Build(v: Integer); begin end; end;\ntype C = class(B) constructor Build; begin\n  inherited Build(true);\nend; end;", []string{
+		{"single constructor", "type B = class constructor Build(v: Integer); begin end; end;\ntype C = class(B) constructor Build; begin\n  inherited Build(true);\nend; end;", []string{
+			"Syntax Error: Argument 0 expects type \"Integer\" instead of \"Boolean\" [line: 3, column: 19]",
+		}},
+		{"constructor overload", "type B = class constructor Build(v: Integer); overload; begin end; end;\ntype C = class(B) constructor Build; begin\n  inherited Build(true);\nend; end;", []string{
 			"Syntax Error: There is no overloaded version of \"Build\" that can be called with these arguments [line: 3, column: 13]",
 		}},
 	} {
