@@ -10,6 +10,11 @@ func TestHelperOwners(t *testing.T) {
 	checkBothModesCases(t, equivalence.HelperOwners())
 }
 
+func TestHelperRanking(t *testing.T) {
+	checkBothModesCases(t, equivalence.HelperRanking())
+	checkBothModesCases(t, equivalence.HelperArguments())
+}
+
 // Parent-helper syntax is a port extension, independent of target inheritance.
 func TestParentHelperOverloadOwnership(t *testing.T) {
 	checkBothModesOutput(t, `type H = helper for Integer

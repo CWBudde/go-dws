@@ -130,7 +130,11 @@ Verification results are recorded in the October progress log.
 | Receiver, explicit helper, bound body | Nested recoverable no-match plus failing ordinary sibling | Both child errors precede the enclosing no-overload |
 | Receiver and explicit helper | Successful selection with a failing ordinary child | Emit that child diagnostic once |
 
-## Remaining measurement and runtime work
+## Ranking questions from the October measurement
+
+The [December measurements](../history/progress-log-2026-12.md#156-helper-receivers-and-declaration-ownership)
+cover mixed owners, inheritance, imported helpers, conversion costs, tied
+helper candidates and callback context. The original questions follow.
 
 The first batch does not replace the shared Go overload-ranking policy. Upstream
 uses Variant-to-Integer cost 256 versus cost 1 for other compatible Variant
@@ -211,6 +215,6 @@ interface receivers in both declaration orders; explicit-name and bound calls;
 static Variant, lazy/var arguments, receiver/argument side effects, class/static
 roles, inline visibility, out-of-line bodies, strict aliases, and owner collisions.
 One unchecked execution control and two compile diagnostic cases pin fallback and
-ownership rejection. General mixed/inherited candidate collection, target-class
-inheritance, ambiguity/tie policy, common contextual routine arguments, defaults,
-and imported/metaclass helper availability remain open in their owning PLAN tasks.
+ownership rejection. For the later results see the
+[helper ranking cases](../../internal/testutil/equivalence/helper_ranking.go)
+and [argument checks](../../internal/testutil/equivalence/helper_arguments.go).

@@ -253,7 +253,7 @@ func (a *Analyzer) inheritedHelperOverload(expr *ast.InheritedExpression, candid
 	if expr.Method != nil {
 		pos = expr.Method.Pos()
 	}
-	index := a.selectHelperCallOverload(overloads, decl.IsOverload, expr.Arguments, pos, name)
+	index := a.rankHelperCall(owner, overloads, decl.IsOverload, expr.Arguments, pos, name, nil)
 	if index < 0 {
 		return nil, true
 	}

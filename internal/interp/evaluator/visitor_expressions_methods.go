@@ -66,6 +66,13 @@ func (e *Evaluator) VisitMethodCallExpression(node *ast.MethodCallExpression, ct
 	if result, handled := e.shiftedHelperCall(node.Object, node.Method, node.Arguments, node, ctx); handled {
 		return result
 	}
+	selected, bound := e.selectedHelperCall(node.Method)
+	if selected != nil && !explicitHelperNeedsReceiver(selected.OwnerHelper.TargetType, selected.Method) {
+		if binding, _ := e.overloadBinding(node); binding.HelperReceiver != ast.HelperClassArgument {
+			result, _ := e.invokeExplicitHelper(selected, node.Arguments, node, ctx)
+			return result
+		}
+	}
 
 	// Evaluate the object first. A receiver reached through an index is
 	// resolved as an lvalue container: a method may mutate it in place
@@ -81,7 +88,7 @@ func (e *Evaluator) VisitMethodCallExpression(node *ast.MethodCallExpression, ct
 	if len(node.Arguments) > 0 {
 		ctx.HoldTemporary(obj)
 	}
-	if selected, bound := e.selectedHelperCall(node.Method); bound {
+	if bound {
 		obj = e.normalizeMemberReceiver(obj, node.Object, node, ctx)
 		if isError(obj) || ctx.Exception() != nil {
 			return obj

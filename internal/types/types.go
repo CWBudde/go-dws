@@ -489,7 +489,8 @@ type PropertyInfo struct {
 // This allows tracking virtual/override/abstract/overload per method signature
 type MethodInfo struct {
 	Signature *FunctionType
-	// DeclaringClass survives inherited constructor views with a new result.
+	// DeclaringClass breaks equally ranked inherited method ties and
+	// survives inherited constructor views with a new result.
 	DeclaringClass *ClassType
 	// DeclarationKind preserves the source keyword, including METHOD, which
 	// cannot be inferred from the presence of a return value.
@@ -661,6 +662,9 @@ func (ct *ClassType) GetConstructorOverloads(name string) []*MethodInfo {
 
 // AddMethodOverload adds a method overload to the class
 func (ct *ClassType) AddMethodOverload(name string, info *MethodInfo) {
+	if info.DeclaringClass == nil {
+		info.DeclaringClass = ct
+	}
 	// Normalize method names for case-insensitive lookup
 	normalizedName := ident.Normalize(name)
 	ct.MethodOverloads[normalizedName] = append(ct.MethodOverloads[normalizedName], info)

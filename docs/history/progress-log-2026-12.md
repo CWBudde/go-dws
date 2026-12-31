@@ -5062,3 +5062,69 @@ has no parent syntax. These two extension checks carry no upstream or
 compiled-backend claim.
 The ownership checks passed 20 shuffled runs. Both fixture runners retained
 all 150 named cases and the same two known string differences.
+
+### 15.7 Helper ranking and argument context
+
+Before changing shared costs, the ordinary, method, constructor and helper
+overload controls passed. New [ranking scripts](../../internal/testutil/equivalence/helper_ranking.go)
+rejected the Integer/Float choice for `v: Variant := 1` and printed `IIBB`
+for the boxing probe. [ResolveOverload](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L7375-L7458)
+charges 256 for Variant to Integer, 1 for other compatible reads, 128 for
+scalar boxing and 256 for class or interface boxing.
+[Variant compatibility](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L6376-L6392)
+excludes arrays and callbacks as destinations. Without that check the
+array and callback overloads both beat Integer (`AF`). The port retains
+its one-way metatype and value-returning routine boxing controls.
+[Empty literals](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L8092-L8099)
+rank as zero-length static arrays. An element conversion cannot break
+a tie for `[]`.
+
+[Equal scores](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L7472-L7495)
+favor the deeper declaring class. Equal helper candidates retain the
+first visited member and produce an ambiguity hint. The
+[enumerator](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L7525-L7547)
+walks the sorted table backwards. With pedantic hints the tied `Pick`
+calls in [helper_ranking_test.go](../../internal/frontend/helper_ranking_test.go)
+report one hint each at 4:25, 7:3 and 8:3. With hints disabled they
+report nothing. The two declaration orders print `AAAB` and `BBAB`.
+The Variant probes print `IFFFF` in both orders, `IFVVV` with a third
+exact overload, `VIFB` for boxing and `Ii` for restricted conversions.
+The ordinary routine and method pair prints `IFFiff`, inherited methods
+and separately owned helpers `babBAA`, and the [guide](../guide/helpers.md#choosing-an-overload)
+`IFF`. A Variant passed to an array or callback and an array passed to
+a Variant now report no match at 8:3, 9:3 and 10:3. Scalar boxing succeeds.
+
+[ExpectedArg](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsExprs.pas#L7998-L8014)
+and [ReadParams](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L12418-L12433)
+supply an agreed callback type or stop at a missing colon (8:16).
+The [argument scripts](../../internal/testutil/equivalence/helper_arguments.go)
+print `688101214` for shared callbacks, `ISI` with conflicting signatures,
+`I0S0` for shared nil and array types and `ABIS` for unrelated classes and
+arrays (previously `ABSS`). The ambiguous `nil` callback gives a hint at
+8:3, the two `[]` calls at 6:3 and 7:3. The typed controls have no hints.
+As in [overload_ambiguous_delegate](../../testdata/fixtures/OverloadsPass/overload_ambiguous_delegate.pas),
+`Fn`, `@Fn` and `Fn()` with a competing value overload give `IFI`, formerly
+`FFI`. Without a common delegate type, [WrapUpFunctionRead](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L7680-L7704)
+treats a bare routine as a call. A missing argument at 9:8 or a failed
+overload at 10:8 precedes the outer mismatch at column 3. In a common
+slot, `Inner` at 8:10 and `Other` at 8:29 precede `Take` at 8:3.
+
+One narrower case remains unverified. In the two-signature `Fn` and
+two-signature `Pick` error probe, `n.Pick(@Fn)` without a target type
+reports unexpected `@` at 10:8 and no match at 10:3 in both modes.
+[ReadAt](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L11828-L11856)
+asks for any routine and the [reference](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsExprs.pas#L5698-L5702)
+keeps the initial symbol. We could not establish which global overload
+would be captured for this program. This specific reading is unchanged.
+`var cb:F := @Fn` followed by `n.Pick(cb)` selects the Integer signature.
+
+[Receiver creation](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompilerUtils.pas#L574-L590)
+discards a static receiver. The unused case now prints `IS0` instead
+of `RIS0`. Lowering previously treated a lazy argument as its thunk in
+arithmetic. Sharing the ordinary parameter binder gives `RILL8RILL17RILL26156`,
+one receiver and index per call, two lazy reads and three writes to the
+same slot. All 16 execution cases passed in both checked modes and in
+the shared backend tests including LLVM. The ranking and diagnostic tests
+passed 20 shuffled runs.
+The final phase checks passed, both runners retained all 150 named cases
+and the two intentional string differences, and changed-line lint was clean.

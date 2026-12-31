@@ -39,15 +39,8 @@ func (a *Analyzer) checkHelperArguments(receiver types.Type, name string, signat
 	key := ident.Normalize(name)
 	for _, helper := range a.getHelpersForType(receiver) {
 		for owner := helper; owner != nil; owner = owner.ParentHelper {
-			if owner.StaticMethods[signature] {
-				hasSelf = false
-			} else if slices.Contains(owner.ClassMethodOverloads[key], signature) {
-				switch types.GetUnderlyingType(owner.TargetType).(type) {
-				case *types.ClassType, *types.RecordType:
-					hasSelf = true
-				default:
-					hasSelf = false
-				}
+			if slices.Contains(owner.ClassMethodOverloads[key], signature) {
+				hasSelf = types.HelperNeedsReceiver(owner.TargetType, true, owner.StaticMethods[signature])
 			}
 		}
 	}

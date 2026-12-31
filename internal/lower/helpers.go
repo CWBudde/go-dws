@@ -233,19 +233,10 @@ func (b *body) helperRoutine(d *ast.FunctionDecl) bool {
 	}
 	f := b.body(fn, b)
 	maps.Copy(f.vars, h.fields)
-	params := fn.Params
-	if len(params) > len(d.Parameters) {
-		f.receiver = params[0]
-		params = params[1:]
+	if len(fn.Params) > len(d.Parameters) {
+		f.receiver = fn.Params[0]
 	}
-	for i, p := range d.Parameters {
-		v := params[i]
-		if p.ByRef {
-			f.vars[ident.Normalize(v.Name)] = storage{local: v, typ: b.resolved(p.Type)}
-		} else {
-			f.declare(p.Name.Value, v)
-		}
-	}
+	f.bindParameters(d)
 	if fn.Return != ir.Void {
 		f.result = f.declare("Result", f.zero(fn.Return))
 	}
@@ -386,7 +377,13 @@ func (b *body) helperCall(site, object ast.Expression, member *ast.Identifier, a
 			return b.helperAccess(site, h, key, nil, args, false), true
 		case ast.HelperFirstArgument:
 			return b.helperAccess(site, h, key, nil, append([]ast.Expression{object}, args...), false), true
+		case ast.HelperReceiverDefault:
+			if m := b.helperTarget(h, key, binding); m != nil && !types.HelperNeedsReceiver(h.target, m.IsClassMethod, m.IsStatic) {
+				return b.helperInvoke(site, m, nil, args), true
+			}
 		}
+	} else if methods := h.methods[key]; len(methods) == 1 && !types.HelperNeedsReceiver(h.target, methods[0].IsClassMethod, methods[0].IsStatic) {
+		return b.helperInvoke(site, methods[0], nil, args), true
 	}
 	var x *ir.Value
 	if !b.helperQualifier(h, object, key) {

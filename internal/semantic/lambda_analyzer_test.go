@@ -238,7 +238,7 @@ func TestLambdaErrors(t *testing.T) {
 			input: `
 				var f := lambda(x): Integer begin Result := x * 2; end;
 			`,
-			expectedErr: "not fully implemented",
+			expectedErr: `Colon ":" expected`,
 		},
 		{
 			name: "conflicting return types",
@@ -638,7 +638,7 @@ func TestLambdaParameterTypeInferenceErrors(t *testing.T) {
 			input: `
 				var f := lambda(x) => x * 2;
 			`,
-			expectedErr: "not fully implemented",
+			expectedErr: `Colon ":" expected`,
 		},
 	}
 

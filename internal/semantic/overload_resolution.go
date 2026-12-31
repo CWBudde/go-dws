@@ -65,12 +65,11 @@ func (a *Analyzer) declaredMethodName(classType *types.ClassType, name string) s
 }
 
 // analyzeOverloadArgument analyzes a call argument for overload resolution.
-// An empty array literal carries no inherent element type; it gets an
-// "array of Variant" placeholder so it can match any array-typed parameter
-// (the winning overload's parameter type then applies at the call).
+// An uncontextualized [] is a zero-length static array. A dynamic Variant
+// array here would incorrectly favor a particular element conversion.
 func (a *Analyzer) analyzeOverloadArgument(arg ast.Expression) types.Type {
-	if lit, ok := arg.(*ast.ArrayLiteralExpression); ok && len(lit.Elements) == 0 {
-		return types.NewDynamicArrayType(types.VARIANT)
+	if elements, _, ok := ast.BracketElements(arg); ok && len(elements) == 0 {
+		return types.NewStaticArrayType(types.VARIANT, 0, -1)
 	}
 	return a.analyzeExpression(arg)
 }

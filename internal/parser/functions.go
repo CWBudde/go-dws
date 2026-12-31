@@ -949,7 +949,12 @@ func (p *Parser) parseParameterGroup() []*ast.Parameter {
 		p.addExpectedStop(lexer.COLON)
 		return nil
 	}
-	// If no colon, typeExpr remains nil (valid for lambda parameters)
+	// Retain the token where ReadParams needs a colon if the surrounding
+	// call cannot supply a common lambda parameter type.
+	var untypedEnd lexer.Position
+	if typeExpr == nil {
+		untypedEnd = cursor.Peek(1).Pos
+	}
 
 	// Parse optional default value
 	var defaultValue ast.Expression
@@ -990,6 +995,7 @@ func (p *Parser) parseParameterGroup() []*ast.Parameter {
 			IsLazy:                   isLazy,
 			DefaultValue:             defaultValue,
 			DefaultValueSeparatorPos: defaultValueSeparatorPos,
+			EndPos:                   untypedEnd,
 		}
 		params = append(params, param)
 	}

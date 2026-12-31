@@ -481,6 +481,37 @@ role chosen at compilation. This also applies inside a helper body and when a
 unit supplies the implementation. A parameter with the same name as a method
 can shadow it. Unchecked execution uses runtime lookup.
 
+### Choosing an overload
+
+The compiler ranks each argument by its declared type. Given these two
+choices, a `Variant` holding `1` selects `Float`. Adding an exact `Variant`
+overload would select that overload for `v`.
+
+```pascal
+type H = helper for Integer
+  function Pick(x: Integer): String; overload; begin Result := 'I'; end;
+  function Pick(x: Float): String; overload; begin Result := 'F'; end;
+end;
+var n := 1;
+var v: Variant := 1;
+Print(n.Pick(1));
+Print(n.Pick(1.5));
+Print(n.Pick(v));  // Together these print IFF.
+```
+
+If the best helper candidates tie, the compiler keeps the first one it
+visits and emits an ambiguity hint when hints are enabled. Give `nil`
+and `[]` a typed variable when more than one declaration could accept
+them. A shared callback parameter lets the compiler infer the parameter
+types of `lambda(i) => i*2` or choose an overload of a named routine.
+When the callback signatures disagree, supply the type in the lambda
+or assign the routine to a typed callback first.
+
+An instance call evaluates its receiver once. A static helper without a
+receiver discards that expression, including any side effects. A `var`
+argument identifies one storage location. A `lazy` argument runs each time
+its value is read and can go unused.
+
 ### Storage
 
 - **Runtime:** Helpers are stored in a map indexed by target type name: `map[string][]*HelperInfo`

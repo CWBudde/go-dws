@@ -405,43 +405,23 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 			return nil
 		}
 
-		// Convert MethodInfo to Symbol for ResolveOverload
-		candidates := make([]*Symbol, len(overloads))
-		for i, overload := range overloads {
-			candidates[i] = &Symbol{
-				Type: overload.Signature,
-			}
-		}
-
-		// Resolve overload based on argument types
-		var selected *Symbol
-		var err error
+		// Keep declaring classes available to break ties after argument
+		// ranking, including on an implicit parameterless call.
 		if hasImplicitCallable {
-			selected, err = resolveCallOverload(candidates, expr.Arguments, valueTypes)
+			selectedOverload = rankMemberOverloads(overloads, expr.Arguments, valueTypes)
 		}
-		if !hasImplicitCallable || err != nil {
-			selected, err = resolveCallOverload(candidates, expr.Arguments, argTypes)
+		if selectedOverload == nil {
+			selectedOverload = rankMemberOverloads(overloads, expr.Arguments, argTypes)
 		}
-		if err != nil {
+		if selectedOverload == nil {
 			diagnostic := NewNoOverloadMatchError(expr.Method.Token.Pos, methodName)
 			diagnostic.AfterChildren = true
 			a.addStructuredError(diagnostic)
 			return nil
 		}
 
-		var ok bool
-		methodType, ok = selected.Type.(*types.FunctionType)
-		if !ok {
-			a.addError("internal error: expected function type for selected overloaded method, but got %T", selected.Type)
-			return nil
-		}
-		for i := range candidates {
-			if candidates[i] == selected {
-				selectedOverload = overloads[i]
-				break
-			}
-		}
-		if isMetaclass && selectedOverload != nil && !selectedOverload.IsClassMethod {
+		methodType = selectedOverload.Signature
+		if isMetaclass && !selectedOverload.IsClassMethod {
 			a.addStructuredError(NewClassMethodOrConstructorExpectedError(expr.Method.Token.Pos))
 			return nil
 		}

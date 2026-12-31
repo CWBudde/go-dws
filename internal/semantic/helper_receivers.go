@@ -9,15 +9,15 @@ import (
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
-// helperLookupSlot reproduces FindLocal and AddSymbolDirect for one name.
+// helperLookupOrder reproduces FindLocal and AddSymbolDirect for one name.
 // In the pinned compiler every method declaration first searches the member
 // table. An equal name is inserted at that search's midpoint. The next lookup
 // can therefore hit a different overload even after adding another name.
 // Keep source slots intact for forward implementations and runtime dispatch.
-func (a *Analyzer) helperLookupSlot(owner *types.HelperType, key string, count int) int {
+func (a *Analyzer) helperLookupOrder(owner *types.HelperType, key string, count int) (int, []int) {
 	decl, ok := owner.Decl.(*ast.HelperDecl)
 	if !ok || count < 2 {
-		return 0
+		return 0, nil
 	}
 	var inline *ast.FunctionDecl
 	if owner == a.currentHelperType {
@@ -40,9 +40,13 @@ func (a *Analyzer) helperLookupSlot(owner *types.HelperType, key string, count i
 		total++
 	}
 	if len(order) != count {
-		return 0
+		return 0, nil
 	}
-	return order[helperMidpoint(before, len(order), total)]
+	// TSymbolTable's enumerator walks the table from the end. On a
+	// score tie the first enumerated candidate supplies the body.
+	primary := order[helperMidpoint(before, len(order), total)]
+	slices.Reverse(order)
+	return primary, order
 }
 
 func helperMemberNames(decl *ast.HelperDecl, inline *ast.FunctionDecl) []*ast.Identifier {
@@ -97,14 +101,14 @@ func helperMidpoint(before, group, total int) int {
 func (a *Analyzer) selectBoundHelperOverload(owner *types.HelperType, member *ast.Identifier, methods []*types.FunctionType, marked bool, args []ast.Expression, receiver types.Type, lexical bool) *types.FunctionType {
 	key := ident.Normalize(member.Value)
 	if len(methods) < 2 || !owner.ClassMethods[key] {
-		index := a.selectHelperCallOverload(methods, marked, args, member.Pos(), owner.MethodDeclNames[key])
+		index := a.rankHelperCall(owner, methods, marked, args, member.Pos(), owner.MethodDeclNames[key], nil)
 		if index < 0 {
 			return nil
 		}
 		a.annotateHelperCall(owner, member, methods[index])
 		return methods[index]
 	}
-	primary := a.helperLookupSlot(owner, key, len(methods))
+	primary, _ := a.helperLookupOrder(owner, key, len(methods))
 	views, name := a.explicitHelperSignatures(owner, key)
 	if len(views) < len(methods) {
 		return nil
@@ -123,7 +127,7 @@ func (a *Analyzer) selectBoundHelperOverload(owner *types.HelperType, member *as
 			}
 		}
 	}
-	index := a.rankHelperCall(candidates, marked, args, member.Pos(), name, self)
+	index := a.rankHelperCall(owner, candidates, marked, args, member.Pos(), name, self)
 	if index < 0 {
 		return nil
 	}

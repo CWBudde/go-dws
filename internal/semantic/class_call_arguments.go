@@ -23,18 +23,22 @@ func (a *Analyzer) selectMemberCallOverload(overloads []*types.MethodInfo, args 
 	if failed {
 		return nil
 	}
-	candidates := make([]types.Type, len(overloads))
-	for i, method := range overloads {
-		candidates[i] = method.Signature
-	}
-	matches, _ := types.BestOverloadsWithStorage(candidates, argTypes, argumentStorageTypes(args, argTypes))
-	if selected := nearestMember(overloads, matches); selected != nil {
+	if selected := rankMemberOverloads(overloads, args, argTypes); selected != nil {
 		return selected
 	}
 	diagnostic := NewNoOverloadMatchError(pos, name)
 	diagnostic.AfterChildren = true
 	a.addStructuredError(diagnostic)
 	return nil
+}
+
+func rankMemberOverloads(overloads []*types.MethodInfo, args []ast.Expression, argTypes []types.Type) *types.MethodInfo {
+	candidates := make([]types.Type, len(overloads))
+	for i, method := range overloads {
+		candidates[i] = method.Signature
+	}
+	matches, _ := types.BestOverloadsWithStorage(candidates, argTypes, argumentStorageTypes(args, argTypes))
+	return nearestMember(overloads, matches)
 }
 
 // CollectMethodOverloads visits the closest class first. Only the declaring

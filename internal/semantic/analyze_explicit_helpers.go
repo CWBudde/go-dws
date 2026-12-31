@@ -98,18 +98,18 @@ func (a *Analyzer) selectExplicitHelperOverload(signatures []explicitHelperSigna
 	for i, signature := range signatures {
 		candidates[i] = signature.typ
 	}
-	selected := a.selectHelperCallOverload(candidates, signatures[len(signatures)-1].marked, args, member.Token.Pos, declaredName)
+	selected := a.rankHelperCall(signatures[0].owner, candidates, signatures[len(signatures)-1].marked, args, member.Token.Pos, declaredName, nil)
 	return selected, selected >= 0
 }
 
 // DWScript's CreateSelfParameter uses the target's metaclass for a nonstatic
 // class helper method. Primitive and interface class helpers have no receiver.
 func explicitHelperReceiverType(target types.Type, method *ast.FunctionDecl) types.Type {
+	if !types.HelperNeedsReceiver(target, method.IsClassMethod, method.IsStatic) {
+		return nil
+	}
 	if !method.IsClassMethod {
 		return target
-	}
-	if method.IsStatic {
-		return nil
 	}
 	switch target := types.GetUnderlyingType(target).(type) {
 	case *types.ClassType:

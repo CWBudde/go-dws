@@ -204,22 +204,8 @@ func (e *Evaluator) selectExplicitLazyHelper(views []*ast.FunctionDecl, args []a
 	return views[selected]
 }
 
-// Mirrors DWScript CreateHelperMethodExpr/CreateSelfParameter: class methods
-// need Self only when nonstatic and extending a class or record. A class
-// reference does not have a further metatype.
 func explicitHelperNeedsReceiver(target types.Type, method *ast.FunctionDecl) bool {
-	if !method.IsClassMethod {
-		return true
-	}
-	if method.IsStatic {
-		return false
-	}
-	switch types.GetUnderlyingType(target).(type) {
-	case *types.ClassType, *types.RecordType:
-		return true
-	default:
-		return false
-	}
+	return types.HelperNeedsReceiver(target, method.IsClassMethod, method.IsStatic)
 }
 
 func explicitHelperObject(node ast.Node) ast.Expression {

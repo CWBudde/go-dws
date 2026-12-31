@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -10,57 +11,97 @@ import (
 	"github.com/cwbudde/go-dws/pkg/token"
 )
 
-// selectHelperCallOverload separates candidate selection from argument checking.
+// rankHelperCall separates candidate selection from argument checking.
 // Even one marked declaration is an overload set. Recoverable child errors are
 // read before reporting the enclosing no-match at the member, without falling
 // back to another helper or to an inaccessible-member diagnostic.
-func (a *Analyzer) selectHelperCallOverload(candidates []*types.FunctionType, marked bool, args []ast.Expression, pos token.Position, name string) int {
-	return a.rankHelperCall(candidates, marked, args, pos, name, nil)
-}
-
-func (a *Analyzer) rankHelperCall(candidates []*types.FunctionType, marked bool, args []ast.Expression, pos token.Position, name string, self types.Type) int {
+func (a *Analyzer) rankHelperCall(owner *types.HelperType, candidates []*types.FunctionType, marked bool, args []ast.Expression, pos token.Position, name string, self types.Type) int {
 	if len(candidates) == 1 && !marked {
 		return 0
 	}
-	argTypes := make([]types.Type, len(args))
-	failed := false
+	matches := a.helperCallMatches(candidates, args, self)
+	switch len(matches) {
+	case 0:
+		diagnostic := NewNoOverloadMatchError(pos, name)
+		diagnostic.AfterChildren = true
+		a.addStructuredError(diagnostic)
+		return -1
+	case 1:
+		return matches[0]
+	default:
+		a.addHintAt(pos, `Ambiguous matching overloads of "%s" [line: %d, column: %d]`, name, pos.Line, pos.Column)
+		_, order := a.helperLookupOrder(owner, ident.Normalize(name), len(candidates))
+		for _, index := range order {
+			if slices.Contains(matches, index) {
+				return index
+			}
+		}
+		return matches[0]
+	}
+}
+
+func (a *Analyzer) helperCallMatches(candidates []*types.FunctionType, args []ast.Expression, self types.Type) []int {
 	offset := 0
 	if self != nil {
 		offset = 1
 	}
+	argTypes := make([]types.Type, len(args))
 	for i, arg := range args {
-		slot := i + offset
-		if len(candidates) == 1 && slot < len(candidates[0].Parameters) {
-			signature := candidates[0]
-			strict := slot < len(signature.StrictParams) && signature.StrictParams[slot]
-			argTypes[i] = a.analyzeArgumentForParameter(arg, signature.Parameters[slot], strict)
+		if expected := commonHelperParameter(candidates, i+offset); expected != nil {
+			argTypes[i] = a.analyzeExpressionWithExpectedType(arg, expected)
 		} else {
-			argTypes[i] = a.analyzeOverloadArgument(arg)
+			argTypes[i] = a.helperArgumentWithoutContext(arg)
 		}
-		failed = failed || argTypes[i] == nil
+	}
+	if slices.Contains(argTypes, nil) {
+		return nil
 	}
 	signatures := make([]types.Type, len(candidates))
 	for i, candidate := range candidates {
 		signatures[i] = candidate
 	}
-	selected := -1
-	if !failed {
-		storage := argumentStorageTypes(args, argTypes)
-		if self != nil {
-			argTypes = append([]types.Type{self}, argTypes...)
-			storage = append([]types.Type{self}, storage...)
-		}
-		if index, err := types.ResolveOverloadWithStorage(signatures, argTypes, storage); err == nil {
-			selected = index
+	storage := argumentStorageTypes(args, argTypes)
+	if self != nil {
+		argTypes = append([]types.Type{self}, argTypes...)
+		storage = append([]types.Type{self}, storage...)
+	}
+	matches, _ := types.BestOverloadsWithStorage(signatures, argTypes, storage)
+	return matches
+}
+
+// WrapUpFunctionRead reads a bare routine as a call when the candidates
+// supply no delegate context. Use the same argument checks as an explicit
+// empty list, including any error on the child before the outer mismatch.
+// Stored callbacks and explicit addresses remain values.
+func (a *Analyzer) helperArgumentWithoutContext(arg ast.Expression) types.Type {
+	id, ok := ungroupOperand(arg).(*ast.Identifier)
+	if !ok || a.currentFunction != nil && ident.Equal(a.currentFunction.Name.Value, id.Value) {
+		return a.analyzeOverloadArgument(arg)
+	}
+	if symbol, found := a.symbols.Resolve(id.Value); found {
+		if _, routine := symbol.Type.(*types.FunctionType); routine || symbol.IsOverloadSet {
+			a.semanticInfo.SetImplicitCall(id)
+			return a.analyzeCallExpression(&ast.CallExpression{BaseNode: id.BaseNode, Function: id})
 		}
 	}
-	if selected < 0 {
-		diagnostic := NewNoOverloadMatchError(pos, name)
-		diagnostic.AfterChildren = true
-		a.addStructuredError(diagnostic)
-		return -1
+	return a.analyzeOverloadArgument(arg)
+}
+
+// TFuncExprOverloadsHelper.ExpectedArg provides context only when the
+// parameter exists across the set. Strict parameters require the actual
+// type, without any conversion from an expected type.
+func commonHelperParameter(candidates []*types.FunctionType, slot int) types.Type {
+	var expected types.Type
+	for _, fn := range candidates {
+		if slot >= len(fn.Parameters) || slot < len(fn.StrictParams) && fn.StrictParams[slot] {
+			return nil
+		}
+		if expected != nil && !types.SameStorageType(expected, fn.Parameters[slot]) {
+			return nil
+		}
+		expected = fn.Parameters[slot]
 	}
-	return selected
+	return expected
 }
 
 // analyzeBoundHelperCall uses the already-visible lexical overload set, rather
@@ -147,7 +188,7 @@ func (a *Analyzer) isHelperCallClassMethod(receiver types.Type, name string) boo
 	}
 	key := ident.Normalize(name)
 	if methods := owner.MethodOverloads[key]; len(methods) > 1 {
-		primary := a.helperLookupSlot(owner, key, len(methods))
+		primary, _ := a.helperLookupOrder(owner, key, len(methods))
 		return methods[primary].IsClassMethod
 	}
 	return owner.ClassMethods[key]

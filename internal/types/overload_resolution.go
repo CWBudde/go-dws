@@ -65,8 +65,9 @@ func SignaturesEqual(sig1, sig2 *FunctionType) bool {
 //
 //	 0 = Exact match (same type)
 //	 1 = Implicit conversion (Integer -> Float, derived class -> base class)
-//	 2 = Conversion from Variant; reference/array conversions may add penalties
-//	 4 = Boxing into Variant
+//	 1 = Variant to a compatible non-Integer type
+//	 128 = Scalar boxing into Variant
+//	 256 = Variant to Integer, or class/interface boxing into Variant
 //	-1 = Incompatible (no conversion possible)
 //
 // This is used to rank overload candidates when multiple overloads could match
@@ -155,16 +156,32 @@ func argumentDistance(argType, storageType, paramType Type, signature *FunctionT
 	return typeDistance(argType, paramType)
 }
 
-func isProcedureReference(t Type) bool {
-	switch routine := t.(type) {
-	case *FunctionType:
-		return routine.ReturnType == nil || routine.IsProcedure()
-	case *FunctionPointerType:
-		return routine.IsProcedure()
-	case *MethodPointerType:
-		return routine.IsProcedure()
+// TBaseVariantSymbol.DoIsCompatible admits scalar values and object
+// references. A Variant cannot be implicitly read as a callback or array.
+func variantOverloadType(kind string) bool {
+	switch kind {
+	case "INTEGER", "FLOAT", "STRING", "BOOLEAN", "DATETIME", "ENUM", "SUBRANGE",
+		"NIL", "CLASS", "INTERFACE", "JSON_VARIANT":
+		return true
 	default:
 		return false
+	}
+}
+
+// The port can also carry a first-class metatype or a value-returning
+// routine in a Variant. This is a one-way fallback for an existing value.
+func canBoxOverloadValue(from Type) bool {
+	switch value := from.(type) {
+	case *RecordMetaType, *ClassOfType:
+		return true
+	case *FunctionType:
+		return value.ReturnType != nil && !value.IsProcedure()
+	case *FunctionPointerType:
+		return !value.IsProcedure()
+	case *MethodPointerType:
+		return !value.IsProcedure()
+	default:
+		return variantOverloadType(from.TypeKind())
 	}
 }
 
@@ -239,20 +256,26 @@ func typeDistance(from, to Type) int {
 		return 1
 	}
 
-	// Variant conversions. Boxing into a Variant
-	// parameter is ranked worse than element-wise/shape conversions so an
-	// "array of Variant" parameter beats a plain "Variant" one for array
-	// arguments (see fixture OverloadsPass/arrays).
+	// DWScript ResolveOverload adds costs across all arguments. Scalar
+	// boxing costs 128, structured references cost 256, and reading a
+	// Variant as Integer costs more than reading it as Float.
 	if toKind == "VARIANT" {
-		// A procedure invocation has no value to box. A reference to the
-		// procedure can still match a typed callback parameter above.
-		if fromKind == "VOID" || isProcedureReference(from) {
+		if !canBoxOverloadValue(from) {
 			return -1
 		}
-		return 4
+		if fromKind == "CLASS" || fromKind == "INTERFACE" {
+			return 256
+		}
+		return 128
 	}
 	if fromKind == "VARIANT" {
-		return 2 // Variant can be converted to any type (runtime checked)
+		if !variantOverloadType(toKind) {
+			return -1
+		}
+		if toKind == "INTEGER" {
+			return 256
+		}
+		return 1
 	}
 
 	// String conversions (if needed)
@@ -288,15 +311,22 @@ func arrayDistance(from, to *ArrayType) int {
 		return -1
 	}
 
+	// [] has no elements to convert. Rank all dynamic destinations alike.
+	if from.Size() == 0 && to.IsDynamic() {
+		return 1
+	}
+
 	elemDist := typeDistance(from.ElementType, to.ElementType)
 	if elemDist < 0 {
 		return -1
 	}
-	// Element-wise Variant boxing is preferred over boxing the whole array
-	// into a plain Variant parameter (which costs 4): cap it at 2 so an
-	// "array of Variant" parameter wins for array arguments.
-	if elemDist > 2 && GetUnderlyingType(to.ElementType).TypeKind() == "VARIANT" {
-		elemDist = 2
+	// Only a nonempty static array constructor needs to box its
+	// elements. Compatible dynamic arrays use the ordinary conversion.
+	if elemDist > 0 && to.IsDynamic() && GetUnderlyingType(to.ElementType).TypeKind() == "VARIANT" {
+		if from.IsStatic() {
+			return 128
+		}
+		return 1
 	}
 
 	distance := elemDist

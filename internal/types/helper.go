@@ -6,6 +6,25 @@ import (
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
+// HelperNeedsReceiver reports whether CreateHelperMethodExpr passes Self.
+// Class helpers with no metatype and static helpers discard the receiver
+// expression before evaluation. Mixed overloads can shift it to a regular
+// parameter instead, as recorded on the checked call.
+func HelperNeedsReceiver(target Type, classMethod, static bool) bool {
+	if !classMethod {
+		return true
+	}
+	if static {
+		return false
+	}
+	switch GetUnderlyingType(target).(type) {
+	case *ClassType, *RecordType:
+		return true
+	default:
+		return false
+	}
+}
+
 // HelperRegistry manages the mapping of types to their helpers.
 // In DWScript, helpers extend existing types with additional methods and properties.
 // Multiple helpers can be defined for the same type, with the most recently defined

@@ -97,7 +97,7 @@ defaults. Preserve the [existing helper controls](docs/architecture/helper-overl
   call. Distinguish synthetic and explicit parameterless candidates, hiding,
   inherited defaults, `new` and metaclass receivers. Verify the selected
   constructor runs exactly once and genuine ambiguity retains its diagnostic.
-- [ ] 15.6 **Measure helper ownership.** Exercise mixed instance, class and
+- [x] [15.6](https://github.com/CWBudde/go-dws/commit/dfabf5d8347ca3a9e7998fb72b0f2b4fc7074429) **Measure helper ownership.** Exercise mixed instance, class and
   static overloads in both declaration orders, a derived target, imported
   helpers, metaclass targets, strict aliases and local shadows. Compare bound,
   explicit and helper-body calls. Keep the port's parent-helper extension

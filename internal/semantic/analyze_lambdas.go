@@ -48,36 +48,21 @@ func (a *Analyzer) analyzeLambdaExpression(expr *ast.LambdaExpression) types.Typ
 		paramNames[param.Name.Value] = true
 	}
 
-	// Validate and infer parameter types
+	// Without expected lambda parameters, ReadParams stops at the
+	// missing colon. In particular there is no enclosing overload error.
 	paramTypes := make([]types.Type, 0, len(expr.Parameters))
-	hasUntypedParams := false
-
 	for _, param := range expr.Parameters {
 		if param.Type == nil {
-			hasUntypedParams = true
-			// Try to infer parameter type from context
-			// For now, mark as needing inference
-			paramTypes = append(paramTypes, nil)
-		} else {
-			paramType, err := a.lambdaParameterType(param.Type)
-			if err != nil {
-				a.addError("unknown parameter type '%s' in lambda at %s",
-					getTypeExpressionName(param.Type), param.Type.Pos().String())
-				return nil
-			}
-			a.analyzeParameterDeclaration(param, paramType)
-			paramTypes = append(paramTypes, paramType)
+			a.addCompilerStop(NewGenericError(param.End(), `Colon ":" expected`))
 		}
-	}
-
-	// If we have untyped parameters, attempt type inference
-	if hasUntypedParams {
-		// Try to infer from context
-		// This would require passing expected type from parent expression
-		// For now, report an error
-		a.addError("lambda parameter type inference not fully implemented at %s - please provide explicit types",
-			expr.Token.Pos.String())
-		return nil
+		paramType, err := a.lambdaParameterType(param.Type)
+		if err != nil {
+			a.addError("unknown parameter type '%s' in lambda at %s",
+				getTypeExpressionName(param.Type), param.Type.Pos().String())
+			return nil
+		}
+		a.analyzeParameterDeclaration(param, paramType)
+		paramTypes = append(paramTypes, paramType)
 	}
 
 	// Lambdas start a routine boundary even when they return no value.
