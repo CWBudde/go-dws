@@ -6195,3 +6195,122 @@ error survives the stop. With just `uses Data;`, the field hint at
 diagnostics and missing bodies include the logical filename, following
 [TScriptPos.AsInfo](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsScriptSource.pas#L305-L328)
 and [the sections fixture](../../testdata/fixtures/BuildScripts/sections_test.txt).
+
+### Phase 17 verification
+
+The [completed checklist](https://github.com/CWBudde/go-dws/blob/b618d41271cf438d48f10f8707d1e38b7bd61a28/PLAN.md#phase-17-name-lookup-and-diagnostic-recovery)
+links all seven commits. A [final review commit](https://github.com/CWBudde/go-dws/commit/b618d41271cf438d48f10f8707d1e38b7bd61a28)
+covers the additional regressions above. The evidence comes from the
+pinned [Pascal sources](https://github.com/EricGrange/DWScript/tree/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source),
+upstream expected results and Go executions. No Delphi compiler was
+available for a fresh reference run.
+
+The Go harness and CLI agreed on counts and failing filenames in all
+61 categories at the [starting commit](https://github.com/CWBudde/go-dws/commit/5a2cdd510ff1491c3371d5c6e64dbeb07e66c1fc),
+after each item and after review. The [runner settings](../../internal/fixtureconfig/policy.go)
+determine hints, dictionary use and execution separately for each category.
+The [ten CLI comparisons](../../cmd/dwscript/diagnostic_parity_test.go)
+matched frontend messages, order and exit status under `run --compile-only
+--dwscript-compatibility --hints pedantic`. The frontend cases exercise
+both language modes and assert severity, file, line, column and stop status.
+
+| Selection | Suites | Inputs | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| In-scope compile only | 14 | 654 | 641 | 0 | 13 |
+| All compile only, including Windows COM | 15 | 662 | 641 | 8 | 13 |
+| In-scope interpreter | 41 | 1,821 | 1,793 | 2 | 26 |
+| All interpreter categories | 61 | 2,041 | 1,793 | 221 | 27 |
+
+Both runners kept the two [intentional string differences](../decisions/known-divergences.md#fixtures-that-cannot-pass-as-written),
+`SimpleScripts/for_in_str` and `SimpleScripts/for_in_str2`. The eight
+`COMConnectorFailure` cases require a Windows host. The five named controls
+`FailureScripts/enums8`, `FailureScripts/debugbreak`,
+`FailureScripts/property_reintroduce2`,
+`PropertyExpressionsFail/expr_write_readonly_property` and
+`OverloadsFail/overloads_not_implem` remained in both source and pass
+manifests. Their scripts and expected output were byte-identical across
+the nine snapshots. No fixture expectations, baseline or status report changed.
+
+```sh
+go test -count=1 ./internal/parser ./internal/frontend ./internal/semantic ./cmd/dwscript ./pkg/dwscript
+order="^Test(Compile_(QualifiedBuiltin|UnitQualifiedSpecial|Truncated|DebugBreak|Interrupted|ReadOnlyWrite|Private)|\
+CompileOnlyDiagnosticParity|Parser_InterruptedProperty|SymbolDictionaryDiagnostics|\
+Analyzer_CompilerStopPrivateEndHints|UnusedPrivateFieldHint)"
+go test -count=10 -shuffle=on -run "$order" \
+  ./internal/frontend ./internal/parser ./internal/semantic ./cmd/dwscript ./internal/fixtureconfig
+just fixture-check
+FIXTURE_LIST_FAILS=1 go test -count=1 -v ./internal/interp -run '^TestDWScriptFixtures$'
+just fixture-report --in-scope --list-fails
+just fixture-report --list-fails
+```
+
+All five exit packages and ten shuffled repetitions of the ordering
+checks passed. The full suite passed in all 58 packages with tests on
+Go 1.26.8. Parser statement coverage rose from 5,104/6,440 (79.25%)
+to 5,138/6,463 (79.50%). `go vet ./...`, `go mod tidy -diff` and
+`golangci-lint run --new-from-rev=5a2cdd51 --timeout=10m ./...` passed.
+All 2,015 tracked Go files passed `gofmt -l`. A clean export also passed
+`just check-fmt` and reproduced the generated AST visitor byte for byte.
+
+The formatter retained 819 of 820 stable, equivalent inputs including
+nine runtime errors. `SimpleScripts/include_expr.pas` remained the sole
+refusal. The browser checks passed 10 HTML outputs, 57 ordinary JS outputs,
+57 release outputs and five diagnostic lists. The Wasm unit tests and all
+five Node smoke suites passed.
+
+The [CLI unit controls](https://github.com/CWBudde/go-dws/commit/0b1c9c6eecc9d593fa72fa09b475d2eb32359398)
+now run as ordinary tests. `UnitOne.GetValue()` and `UnitTwo.GetValue()`
+returned `1` and `2` respectively at both revisions. On the starting
+revision `TestMissingImplementation` reported a missing body without its
+unit name even when the main file stopped. The same test now reports
+the declaration at 3:10 in `BadUnit` on completion, or just
+`Unknown name "Default.Low"` at 2:9 after the interrupted call. The
+final `PrintLn` runs in neither case.
+
+A shuffled CLI test run (seed `1798740542384295156`, `-tags=llvm`)
+exposed a test isolation problem on both revisions. A previous script
+could leave usage text disabled for the next invocation. The
+[capture helper](https://github.com/CWBudde/go-dws/commit/82ae3b67fd2ca5e572b0ad0d3d1666f4bbc30642)
+now resets that flag alongside the run options.
+`TestRun_NoArgsKeepsUsage` first checks that `Default.Low(;` suppresses
+usage and then that a fresh invocation without input keeps it enabled.
+The original order and two fresh shuffles passed.
+
+On Go 1.24.13, 93 focused tests passed on Linux amd64 and 386 with CGO
+disabled. The race detector passed all 58 packages with tests on amd64.
+The [LLVM workflow's tests](../../.github/workflows/test-llvm.yaml)
+passed with Clang 18.1.8. The ten qualified builtin operations passed
+through the API, CLI, bytecode, DWC reload, both JavaScript profiles,
+Wasm and native LLVM. The Go API controls also ran with type checking off.
+
+The [backend reports](../decisions/compiler-backends.md#running-backend-fixtures)
+ran with `--check --list-fails` on the starting and reviewed code.
+IR ran its six registered categories separately. The other targets used
+`--corpus`. Counts, failing filenames and failure stages matched in
+all 102 target and category pairs. Each column below counts individual
+drivers, with matching compiler diagnostics separate from executions.
+
+| Target | Suites | Inputs | Executions | Diagnostics | Failed | Skipped |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Scalar IR | 6 | 684 | 161 | 13 | 508 | 2 |
+| VM | 16 | 978 | 960 | 13 | 3 | 2 |
+| Reloaded DWC | 16 | 978 | 960 | 13 | 3 | 2 |
+| JavaScript | 16 | 975 | 922 | 17 | 36 | 0 |
+| JavaScript DWScript profile | 16 | 975 | 935 | 13 | 27 | 0 |
+| Wasm | 16 | 978 | 938 | 13 | 25 | 2 |
+| Native LLVM | 16 | 978 | 956 | 13 | 7 | 2 |
+
+### Phase 17 scope and limits
+
+The lookup measurements cover registered routines and their owning units.
+They leave type casts such as `System.Integer(...)`, the spelling rules
+for source units, source-unit routine addresses and host-specific overloads
+such as `MinInt` and array `Copy` unchanged. Unknown unqualified partial calls
+keep their existing syntax fallback. General recovery from syntax errors
+inside a malformed imported file remains separate from deciding when a
+successfully parsed unit reports missing bodies.
+
+Private usage tracks the declaration the analyzer selected. These checks
+do not establish runtime dispatch for every overloaded property accessor
+or general record callback capture. See the [review cases](#phase-17-review-fixes)
+for the remaining callback error-format difference.

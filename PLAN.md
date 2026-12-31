@@ -2,13 +2,12 @@
 
 ## Open work
 
-Verify the **Phase 17** exit checks before starting 18.1.
+Start with **18.1** and model the nine standalone JavaScript configurations.
 Work down one checklist at a time. The dependencies below allow independent
 work on the JavaScript backend, parser tools and embedding API.
 
 | Phase | Depends on | Completion check |
 | --- | --- | --- |
-| [17. Name lookup and diagnostic recovery](#phase-17-name-lookup-and-diagnostic-recovery) | 15–16 for completion and property cases | Exact message order, positions and stopping points |
 | [18. Standalone JavaScript profiles](#phase-18-standalone-javascript-profiles) | 12 and the Node emitter | Two compilation and seven execution profiles measured independently |
 | [19. Pascal source outlines](#phase-19-pascal-source-outlines) | Lexer and parser, with 13 as a regression check | 23 verbose outlines, 46 compact examples and 870 parse checks |
 | [20. Host capabilities](#phase-20-host-capabilities) | Existing engine and platform API | Explicit grants enforced at compilation and execution |
@@ -21,7 +20,7 @@ work on the JavaScript backend, parser tools and embedding API.
 
 ### Working rules
 
-- Phases 1–16 are complete. See [history](docs/history/), the [documentation
+- Phases 1–17 are complete. See [history](docs/history/), the [documentation
   index](docs/README.md) and [issue tracker](https://github.com/CWBudde/go-dws/issues).
   These checklists describe future work. They leave the [v1.0 target](docs/decisions/v1-compatibility-target.md),
   intentional [divergences](docs/decisions/known-divergences.md) and default engine settings intact.
@@ -40,74 +39,16 @@ work on the JavaScript backend, parser tools and embedding API.
   may close an investigation. It cannot count as a shipped feature or fixture pass.
 - The proposed APIs, flags and check commands below belong to their numbered
   tasks. Use the linked source and existing commands to establish the baseline.
-- For Phase 17, compare the **names** from both interpreter runners before
-  and after each change. Exercise default and compatibility modes. Keep the
-  [two intentional string differences](docs/decisions/known-divergences.md#fixtures-that-cannot-pass-as-written)
-  visible. Add shared execution cases to [equivalence](internal/testutil/equivalence/cases.go)
+- Keep the [two intentional string differences](docs/decisions/known-divergences.md#fixtures-that-cannot-pass-as-written)
+  visible in both interpreter runners. Add shared execution cases to [equivalence](internal/testutil/equivalence/cases.go)
   when lowering changes. Keep each backend, outline and optional library report separate.
 
 ### Review focus
 
 | Case | What the test must prove |
 | --- | --- |
-| A malformed call next to a directive (17.2–17.4) | Reached messages survive and later messages stay suppressed. |
 | A driver silently drops out (18.12, 19.1, 21.1) | Each report fails even if the remaining results match. |
 | A program crosses engines (20.7, 21.6) | The executing engine controls access and owns live handles. |
-
-## Phase 17. Name lookup and diagnostic recovery
-
-Use [compiler stops](docs/architecture/compile-stops.md) and
-[the runner settings](internal/fixtureconfig/policy.go). Assert complete
-ordered message lists, including severity, file, line, column and the
-absence of messages beyond a stop.
-
-- [x] [17.1](https://github.com/CWBudde/go-dws/commit/3d2667cee11ba269d52362f66b789b7ab523499e) **Measure qualified builtin lookup.** `Internal.Abs(-3)` and
-  `System.Abs(-3)` currently produce a dot diagnostic. Identify the owning
-  unit for each tested builtin and bind only its exported names. Compare
-  call, reference and method syntax, mixed case, missing members and a
-  shadowing parameter or imported unit. Keep [qualified specials](internal/frontend/unit_qualified_special_test.go)
-  invalid and `Default.PrintLn` callable.
-- [x] [17.2](https://github.com/CWBudde/go-dws/commit/9d908d4e327539e65c0faca6436c3b861126aa5d) **Retain the callee on a truncated call.** `Default.Low(;` should
-  stop with `Unknown name "Default.Low"` at 1:9. The parser currently reports
-  `Expression expected` at 1:13. Pair it with `Default.Low(Integer)`,
-  `FailureScripts/enums8` and [completed arguments](internal/frontend/truncated_call_test.go).
-  Check that an unknown argument or pending forward cannot add a later error.
-- [x] [17.3](https://github.com/CWBudde/go-dws/commit/219f75485bcc3b7d01da753e7da5ac8e74167e7e) **Retain reached hints.** Compare `PrintLn(debugbreak(;` with the
-  top-level form and `FailureScripts/debugbreak`. Require the reached casing
-  hint at 1:9 before the closing-parenthesis error at 1:20 under pedantic
-  settings. Compare strict, normal and disabled hints. Exercise comments,
-  line breaks, a nested sibling and EOF.
-- [x] [17.4](https://github.com/CWBudde/go-dws/commit/7ca7a93eb3068ed83897dda43620bff619196865) **Recover malformed property calls.** Vary the last line of
-  [property_reintroduce2](testdata/fixtures/FailureScripts/property_reintroduce2.pas)
-  with `t.Prop2(1;`, `t.Prop2(` at EOF and `end`. Both malformed forms can
-  retain the hint today at 10:17. Measure the two closing-parenthesis errors
-  at 10:18 and 10:19 in the first case and the extra semicolon error at
-  10:17 in the second. Cover implicit and inherited reads, discarded outer
-  calls, late directives and later statements. Keep parse-only results distinct
-  from checked recovery.
-- [x] [17.5](https://github.com/CWBudde/go-dws/commit/35ad1e8d3324b04f49fe273199d69c2da2dbed5a) **Recover a read-only write inside a block.** Compare `begin t.Prop := 1; end;`
-  with a top-level write, an invalid RHS, a writable property and
-  `PropertyExpressionsFail/expr_write_readonly_property`. Pin the diagnostic
-  for the unconsumed value. Preserve earlier messages and avoid duplicate
-  RHS analysis.
-- [x] [17.6](https://github.com/CWBudde/go-dws/commit/99850bf3d4d07ef866a95d0ed3a10d0d32d144f9) **Track unused private record fields.** Compare unused, read,
-  assigned, shadowed and accessor-backed fields with class fields. Record
-  declaration identity in [usage tracking](internal/semantic/unused_warnings.go).
-  Test symbol dictionary on/off and imports. Keep `class var` as a separate
-  control. The [collector](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L13321-L13371)
-  checks fields and methods, and [class variables](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L1470-L1473)
-  have a distinct symbol type.
-- [x] [17.7](https://github.com/CWBudde/go-dws/commit/45db1b1cad9f40e68629ce0fe056513389640794) **Measure private hint timing.** Compare an earlier recoverable
-  error, a terminal stop and a later missing body for fields, ordinary methods,
-  overloaded methods and interface implementations. Preserve the field hint
-  before all six missing bodies in `OverloadsFail/overloads_not_implem`.
-  Verify each category's upstream hint and dictionary settings before extending
-  case-mismatch coverage.
-
-**Exit checks.** Run `go test -count=1 ./internal/parser ./internal/frontend ./internal/semantic ./cmd/dwscript ./pkg/dwscript`.
-Compare `dwscript run --compile-only --dwscript-compatibility --hints pedantic`
-with the frontend at identical settings, then run all compile-only suites
-with their own settings. Repeat the ordering tests under `-count=10`.
 
 ## Phase 18. Standalone JavaScript profiles
 
@@ -609,3 +550,14 @@ completed checklists are linked below.
   [measurements](docs/history/progress-log-2026-12.md#phase-16-indexed-records-and-property-calls),
   [verification results](docs/history/progress-log-2026-12.md#phase-16-verification)
   and [unverified static inherited access](docs/history/progress-log-2026-12.md#168-property-declaration-visibility).
+
+## Phase 17. Name lookup and diagnostic recovery
+
+- [x] **17.1–17.7 complete.** Qualified builtins resolve in their owning
+  units. Interrupted calls and rejected property writes preserve reached
+  diagnostics. Private hints identify the selected declarations and precede
+  missing bodies. Both fixture runners matched all 641 scored in-scope
+  compile-only cases. See the [completed checklist and commits](https://github.com/CWBudde/go-dws/blob/b618d41271cf438d48f10f8707d1e38b7bd61a28/PLAN.md#phase-17-name-lookup-and-diagnostic-recovery),
+  [measurements](docs/history/progress-log-2026-12.md#phase-17-name-lookup-and-diagnostic-recovery),
+  [review fixes](docs/history/progress-log-2026-12.md#phase-17-review-fixes)
+  and [verification results](docs/history/progress-log-2026-12.md#phase-17-verification).
