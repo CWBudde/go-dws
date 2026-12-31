@@ -122,8 +122,8 @@ type CallExpression struct {
 	// ParenPos retains the opening position of a direct empty call.
 	ParenPos token.Position
 	// Truncated marks a call whose argument list was cut short by a compiler
-	// stop. Arguments then holds only the arguments completed before the stop;
-	// the call itself is never resolved (see Parser.parseCallArguments).
+	// stop. Arguments holds the completed prefix and may end in an
+	// interrupted call retained for diagnostics. Never check this list's arity.
 	Truncated bool
 	Function  Expression
 	Arguments []Expression

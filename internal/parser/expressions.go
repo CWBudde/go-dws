@@ -309,111 +309,56 @@ func (p *Parser) parseInfixExpression(left ast.Expression) ast.Expression {
 
 // parseExpressionList parses a comma-separated list of expressions.
 // PRE: cursor is before the list (at opening delimiter)
-// POST: cursor is at terminator (RPAREN)
+// POST: cursor is at the terminator or where the first stop left it.
 func (p *Parser) parseExpressionList() ([]ast.Expression, []lexer.Position) {
 	var commas []lexer.Position
-	errorStart := len(p.errors)
 	list := []ast.Expression{}
-
-	// Check for empty list
-	nextToken := p.cursor.Peek(1)
-	if nextToken.Type == lexer.RPAREN {
-		p.cursor = p.cursor.Advance() // consume terminator
+	if p.cursor.Peek(1).Type == lexer.RPAREN {
+		p.cursor = p.cursor.Advance()
 		return list, commas
 	}
 
-	// Advance to first item
-	p.cursor = p.cursor.Advance()
-
-	// Parse first expression. An item cut short by a compiler stop is not
-	// kept (see completedArgument).
-	mark := len(p.errors)
-	expr := p.parseExpression(LOWEST)
-	confirmed := p.confirmDeferredCallStops(errorStart)
-	if p.completedArgument(expr, mark) {
-		list = append(list, expr)
-	}
-	if confirmed {
-		return list, commas
-	}
-
-	// Parse remaining expressions (separated by commas)
 	for {
-		recoveredOnBoundary := isInvalidExpression(expr) &&
-			tokenTypeIsOneOf(p.cursor.Current().Type, lexer.COMMA, lexer.RPAREN, lexer.END, lexer.EOF)
-		nextToken = p.cursor.Peek(1)
-
-		// A recovered nested parse can legitimately leave the cursor sitting on
-		// the separator/terminator token instead of the preceding child node.
-		if recoveredOnBoundary && p.cursor.Current().Type == lexer.RPAREN {
+		// Move past the opener or comma. Read an expression even after a
+		// trailing comma so a missing argument is diagnosed at the closer.
+		p.cursor = p.cursor.Advance()
+		mark := len(p.errors)
+		expr := p.parseExpression(LOWEST)
+		keep, stop := p.finishArgument(expr, mark)
+		if keep {
+			list = append(list, expr)
+		}
+		if stop {
 			break
 		}
-		if nextToken.Type == lexer.EOF {
+
+		// Recovery can leave the cursor on a separator or closer.
+		next := p.cursor.Peek(1).Type
+		if isInvalidExpression(expr) {
+			switch p.cursor.Current().Type {
+			case lexer.RPAREN:
+				return list, commas
+			case lexer.COMMA:
+				if next != lexer.RPAREN && next != lexer.EOF && next != lexer.END {
+					continue
+				}
+			}
+		}
+
+		switch next {
+		case lexer.RPAREN:
+			p.cursor = p.cursor.Advance()
+		case lexer.COMMA:
+			commas = append(commas, p.cursor.Peek(1).Pos)
+			p.cursor = p.cursor.Advance()
+			continue
+		case lexer.END:
+			// Leave the enclosing block's terminator to its reader.
+		default:
 			p.addExpectedStop(lexer.RPAREN)
-			break
 		}
-		if nextToken.Type == lexer.END {
-			break
-		}
-		if recoveredOnBoundary && p.cursor.Current().Type == lexer.COMMA {
-			// Check for trailing comma before terminator.
-			if nextToken.Type == lexer.RPAREN {
-				p.cursor = p.cursor.Advance() // consume terminator
-				break
-			}
-
-			// Move from current comma to the next expression.
-			p.cursor = p.cursor.Advance()
-			mark = len(p.errors)
-			expr = p.parseExpression(LOWEST)
-			confirmed = p.confirmDeferredCallStops(errorStart)
-			if p.completedArgument(expr, mark) {
-				list = append(list, expr)
-			}
-			if confirmed {
-				return list, commas
-			}
-			continue
-		}
-
-		// Check for terminator
-		if nextToken.Type == lexer.RPAREN {
-			p.cursor = p.cursor.Advance() // consume terminator
-			break
-		}
-
-		// Check for comma separator
-		if nextToken.Type == lexer.COMMA {
-			commas = append(commas, nextToken.Pos)
-			p.cursor = p.cursor.Advance() // consume comma
-
-			// A comma requires another expression. Let parseExpression report
-			// the usual compiler stop if the next token is ')'.
-			p.cursor = p.cursor.Advance()
-
-			// Parse next expression
-			mark = len(p.errors)
-			expr = p.parseExpression(LOWEST)
-			confirmed = p.confirmDeferredCallStops(errorStart)
-			if p.completedArgument(expr, mark) {
-				list = append(list, expr)
-			}
-			if confirmed {
-				return list, commas
-			}
-			continue
-		}
-
-		// Unexpected token - no separator found
-		if nextToken.Type == lexer.RPAREN {
-			p.cursor = p.cursor.Advance() // consume terminator
-			break
-		}
-		// ReadArguments' missing ")" is an AddCompilerStop upstream.
-		p.addExpectedStop(lexer.RPAREN)
 		break
 	}
-
 	return list, commas
 }
 
@@ -444,6 +389,12 @@ func (p *Parser) parseGroupedExpression() ast.Expression {
 	exp := p.parseExpression(LOWEST)
 	if exp == nil {
 		return nil
+	}
+
+	// The child stopped before the group closed. Preserve its diagnostics
+	// without inventing a second closer or a completed grouping node.
+	if endsInInterruptedCall(exp) {
+		return exp
 	}
 
 	// Check if this is an array literal: (expr, expr, ...)

@@ -36,6 +36,12 @@ func (a *Analyzer) addCompilerStop(err *SemanticError) {
 // and abandons the analysis of the current statement. It does not return.
 func (a *Analyzer) raiseCompileStop(err *SemanticError) {
 	err.Stop = true
+	a.stopAnalysis()
+}
+
+// stopAnalysis abandons the current statement. A stop already reported by
+// the parser needs the same unwind without a second semantic diagnostic.
+func (a *Analyzer) stopAnalysis() {
 	a.stopped = true
 	panic(compileStopSignal{})
 }

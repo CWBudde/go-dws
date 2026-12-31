@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **17.3**. Retain the hints reached inside a truncated argument.
+Start with **17.4**. Compare malformed property calls with the pinned compiler.
 Work down one checklist at a time. The dependencies below allow independent
 work on the JavaScript backend, parser tools and embedding API.
 
@@ -67,12 +67,12 @@ absence of messages beyond a stop.
   call, reference and method syntax, mixed case, missing members and a
   shadowing parameter or imported unit. Keep [qualified specials](internal/frontend/unit_qualified_special_test.go)
   invalid and `Default.PrintLn` callable.
-- [x] 17.2 **Retain the callee on a truncated call.** `Default.Low(;` should
+- [x] [17.2](https://github.com/CWBudde/go-dws/commit/9d908d4e327539e65c0faca6436c3b861126aa5d) **Retain the callee on a truncated call.** `Default.Low(;` should
   stop with `Unknown name "Default.Low"` at 1:9. The parser currently reports
   `Expression expected` at 1:13. Pair it with `Default.Low(Integer)`,
   `FailureScripts/enums8` and [completed arguments](internal/frontend/truncated_call_test.go).
   Check that an unknown argument or pending forward cannot add a later error.
-- [ ] 17.3 **Retain reached hints.** Compare `PrintLn(debugbreak(;` with the
+- [x] 17.3 **Retain reached hints.** Compare `PrintLn(debugbreak(;` with the
   top-level form and `FailureScripts/debugbreak`. Require the reached casing
   hint at 1:9 before the closing-parenthesis error at 1:20 under pedantic
   settings. Compare strict, normal and disabled hints. Exercise comments,

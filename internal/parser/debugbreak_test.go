@@ -63,6 +63,56 @@ func TestParseDebugBreak_IntrinsicAndPositions(t *testing.T) {
 	}
 }
 
+func TestParseDebugBreak_InterruptedArgument(t *testing.T) {
+	p := testParser("PrintLn(1, debugbreak(, Later);")
+	program := p.ParseProgram()
+	if len(p.Errors()) != 1 || !p.Errors()[0].Stop || len(program.Statements) != 1 {
+		t.Fatalf("want one stopped call, got %v, %v", program.Statements, p.Errors())
+	}
+	stmt := program.Statements[0].(*ast.ExpressionStatement)
+	call, ok := stmt.Expression.(*ast.CallExpression)
+	if !ok || !call.Truncated || len(call.Arguments) != 2 {
+		t.Fatalf("expected the completed argument and the interrupted intrinsic, got %#v", stmt.Expression)
+	}
+	debug, ok := call.Arguments[1].(*ast.DebugBreakExpression)
+	if !ok || !debug.Incomplete || debug.Pos().Column != 12 || debug.NextTokenPos.Column != 23 {
+		t.Fatalf("lost intrinsic or punctuation anchor: %#v", call.Arguments[1])
+	}
+}
+
+func TestParseDebugBreak_NestedArgument(t *testing.T) {
+	for _, prefix := range []string{
+		"PrintLn(new TObject(", "PrintLn(inherited Work(", "PrintLn(Internal.Abs(",
+		"PrintLn(1, PrintLn(", "PrintLn((1+-",
+	} {
+		t.Run(prefix, func(t *testing.T) {
+			p := testParser(prefix + "debugbreak(, Later);")
+			program := p.ParseProgram()
+			if len(p.Errors()) != 1 || !p.Errors()[0].Stop {
+				t.Fatalf("want one punctuation stop, got %v", p.Errors())
+			}
+			var reached int
+			ast.Inspect(program, func(n ast.Node) bool {
+				switch node := n.(type) {
+				case *ast.DebugBreakExpression:
+					if !node.Incomplete || node.Pos().Column != len(prefix)+1 {
+						t.Errorf("unexpected intrinsic: %#v", node)
+					}
+					reached++
+				case *ast.Identifier:
+					if node.Value == "Later" {
+						t.Error("argument after stop entered the tree")
+					}
+				}
+				return true
+			})
+			if reached != 1 {
+				t.Fatalf("got %d interrupted intrinsics, want 1", reached)
+			}
+		})
+	}
+}
+
 func TestParseDebugBreak_QualifiedMember(t *testing.T) {
 	p := testParser("Obj.DebugBreak(7);")
 	program := p.ParseProgram()

@@ -170,7 +170,6 @@ behaviour. A passing control alone gives no reason to widen a feature.
   cover both forms with a receiver.
 - [Phase 17](../../PLAN.md#phase-17-name-lookup-and-diagnostic-recovery) covers
   malformed calls and unused-private hints.
-  `PrintLn(debugbreak(;` loses the casing hint that a top-level call retains.
   With the assignment in [property_reintroduce2](../../testdata/fixtures/FailureScripts/property_reintroduce2.pas),
   both `t.Prop2(1;` and `t.Prop2(` at EOF retain the compatibility hint.
   The former emits two `")" expected` messages. The latter reports `";" expected`

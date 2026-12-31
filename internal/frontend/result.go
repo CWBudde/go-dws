@@ -695,14 +695,11 @@ func sortDiagnostics(diags []Diagnostic) {
 		// the compiler reached the directive. The go-dws lexer instead runs to
 		// completion first and its diagnostics are appended ahead of every
 		// semantic one, which the rule below would then pin there. Order such a
-		// diagnostic against a semantic hint or warning by source line, the order
-		// a single pass would have emitted them in (`hint_pedantic`: the line-9
-		// case hint precedes the line-11 unknown switch).
+		// diagnostic against a semantic hint or warning by position. The
+		// compiler can reach a name and a directive inside its argument
+		// list on the same line.
 		if directiveAgainstSemanticAdvisory(left, right) {
-			if left.Line != right.Line {
-				return left.Line < right.Line
-			}
-			return false
+			return positionBefore(left.position(), right.position())
 		}
 
 		if left.Severity != SeverityError && right.Severity != SeverityError {

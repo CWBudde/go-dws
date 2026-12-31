@@ -5953,3 +5953,29 @@ still stops at 3:19. The CLI reproduced the member stop even with a later
 fatal directive inside the argument list.
 Both fixture runs matched 17.1 by name and category, and the qualified
 lookup and interrupted call tests passed ten shuffled repetitions.
+
+### 17.3 Hints inside an interrupted argument
+
+[ReadName](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L4852-L4860)
+calls [CheckSpecialNameCase](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L13057-L13065)
+before [ReadSpecialFunction](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L14196-L14206)
+checks the optional empty pair. In both modes `debugbreak(;` already
+reported the pedantic case hint at 1:1 before the closing error at 1:12.
+The nested [frontend case](../../internal/frontend/debugbreak_test.go)
+`PrintLn(debugbreak(;` originally lost the first line. It now produces
+
+```text
+Hint: "debugbreak" does not match case of declaration ("DebugBreak") [line: 1, column: 9]
+Syntax Error: ")" expected [line: 1, column: 20]
+```
+
+Strict, normal, disabled and parse-only checks give only the closing
+error. EOF moves it to the opener at 1:19. The correctly cased
+[debugbreak fixture](../../testdata/fixtures/FailureScripts/debugbreak.txt)
+still produces only the error at 3:12. Both argument readers retain the
+interrupted child and stop before its siblings. This also preserves a
+nested unit lookup such as `PrintLn(Internal.Missing(;` at 1:18, which
+the identifier-first reader discarded even after 17.2. The analyzer
+unwinds before checking a parent operator. Directives reached on the same
+line are ordered against semantic hints by column. Both runners matched
+the 17.2 fixture results by name.

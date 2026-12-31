@@ -180,7 +180,6 @@ func (p *Parser) buildTruncatedCallFromFields(typeName *ast.Identifier, items []
 // POST: cursor is on end token
 func (p *Parser) parseArgumentsOrFields(end lexer.TokenType) ([]*ast.FieldInitializer, bool, []lexer.Position) {
 	var commas []lexer.Position
-	errorStart := len(p.errors)
 	var items []*ast.FieldInitializer
 	allHaveColons := true
 
@@ -198,19 +197,20 @@ func (p *Parser) parseArgumentsOrFields(end lexer.TokenType) ([]*ast.FieldInitia
 		// Parse either a field initializer (name: value) or plain expression
 		mark := len(p.errors)
 		item, hasColon := p.parseSingleArgumentOrField()
-		if p.confirmDeferredCallStops(errorStart) {
+		if item == nil {
 			return items, false, commas
 		}
-		if item == nil || !p.completedArgument(item.Value, mark) {
-			// Missing, or cut short by a compiler stop: not a completed argument.
+		keep, stop := p.finishArgument(item.Value, mark)
+		if !keep {
 			return items, false, commas
 		}
-
 		if !hasColon {
 			allHaveColons = false
 		}
-
 		items = append(items, item)
+		if stop {
+			return items, allHaveColons, commas
+		}
 
 		recoveredOnBoundary := isInvalidExpression(item.Value) &&
 			(p.cursor.Current().Type == end || p.cursor.Current().Type == lexer.COMMA || p.cursor.Current().Type == lexer.SEMICOLON)

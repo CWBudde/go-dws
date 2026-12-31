@@ -315,8 +315,8 @@ type NewExpression struct {
 	OperandPos token.Position // Opening parenthesis of new (expr)
 	Arguments  []Expression
 	// Truncated marks a call whose argument list was cut short by a compiler
-	// stop. Arguments then holds only the arguments completed before the stop;
-	// the call itself is never resolved (see Parser.parseCallArguments).
+	// stop. Arguments holds the completed prefix and may end in an
+	// interrupted call retained for diagnostics. Never check this list's arity.
 	Truncated bool
 	// TypeArgs holds the generic type arguments for `new TTest<Integer>(...)`.
 	// Nil for non-generic instantiations. When ClassName refers to a collected
@@ -436,8 +436,8 @@ type MethodCallExpression struct {
 	ParenPos           token.Position
 	FirstArgumentToken token.Token
 	// Truncated marks a call whose argument list was cut short by a compiler
-	// stop. Arguments then holds only the arguments completed before the stop;
-	// the call itself is never resolved (see Parser.parseCallArguments).
+	// stop. Arguments holds the completed prefix and may end in an
+	// interrupted call retained for diagnostics. Never check this list's arity.
 	Truncated bool
 	// StopDeferred marks a truncated call cut at a statement boundary right
 	// after its '(' (`obj.M(;`). Whether that is a compiler stop depends on
@@ -493,8 +493,8 @@ type InheritedExpression struct {
 	IsCall   bool
 	IsMember bool
 	// Truncated marks a call whose argument list was cut short by a compiler
-	// stop. Arguments then holds only the arguments completed before the stop;
-	// the call itself is never resolved (see Parser.parseCallArguments).
+	// stop. Arguments holds the completed prefix and may end in an
+	// interrupted call retained for diagnostics. Never check this list's arity.
 	Truncated bool
 }
 

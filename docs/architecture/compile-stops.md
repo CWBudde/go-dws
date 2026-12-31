@@ -99,21 +99,26 @@ before ordering the result.
 
 Every call form keeps its node when a stop cuts its argument list short: `CallExpression`,
 `NewExpression`, `MethodCallExpression` and `InheritedExpression` carry `Truncated bool`.
-`parseCallArguments` (`parser.go:301`) returns the completed arguments plus the flag;
-`completedArgument` (`:309`) keeps an argument only if no stop cut it, or if it is itself a
-truncated call. A record-literal-or-call list becomes a truncated `CallExpression`
-(`buildTruncatedCallFromFields`, `expressions_calls.go`).
+[`finishArgument`](../../internal/parser/parser.go) decides separately whether to
+retain the current argument and whether to read another one. Both argument
+readers keep completed arguments and a final interrupted call, including an
+incomplete `DebugBreak` or a call in the last operand. An unclosed group can
+return that child without constructing a successful grouping node. No sibling
+after a stop enters the list. A record-literal-or-call list becomes a truncated
+`CallExpression` (`buildTruncatedCallFromFields`, `expressions_calls.go`).
 
 For a unit-qualified callee, [`bindTruncatedUnitCall`](../../internal/semantic/unit_receiver.go)
 looks up the member before any arguments. An implicit unit uses its own exports.
 A source unit uses its public declarations, including class names used for casts.
 An unknown member stops there and suppresses later arguments and directives.
-The analyzer's `analyzeTruncatedCall` then visits only the completed arguments of
+The analyzer's `analyzeTruncatedCall` then visits the retained arguments of
 calls that reached the list. It skips arity, overload, argument-type and
 end-of-program checks. `containsParserRecovery`
 (`recovery_diagnostics.go:10`) treats a truncated call like an `InvalidExpression`.
-`DebugBreakExpression.Incomplete` and `RecordTypeNode.Incomplete` are separate
-retain-for-diagnostics flags.
+`DebugBreakExpression.Incomplete` retains the intrinsic's casing hint.
+[`stopAnalysis`](../../internal/semantic/compile_stop.go) unwinds the statement
+after that hint, leaving the missing closer to the parser. This prevents a
+parent operator from checking an operand that never returned a value.
 
 **Statement-boundary calls.** `obj.M(` directly followed by `;`, `end` or EOF is a stop only
 if `M` is not a reintroduced property: upstream's `ReadPropertyExpr` recovers such a read with
@@ -125,8 +130,8 @@ a hint and an ordinary `")" expected` and goes on. The parser cannot tell, so
 - it records `Expression expected` as a `Provisional` stop, which `stopped()` ignores. That
   error is what parse-only callers (`ParseWithOptions`, `SkipTypeCheck`, analysis blocked by
   parser errors) see;
-- if an enclosing argument list is then cut short, `confirmDeferredCallStops`
-  (`parser.go:697`) turns the provisional stop into a real one;
+- if an enclosing argument list is then cut short, `finishArgument` turns
+  the provisional stop into a real one;
 - at the end of a source cut by `{$FATAL}`, `StopDeferred` stays false: the directive is the
   stop.
 
@@ -253,7 +258,7 @@ The broader target still differs in these respects; these are not additional fix
 closure tasks:
 
 - The statement-boundary call keeps a provisional parser error as the parse-only fallback,
-  and `confirmDeferredCallStops` for nested lists.
+  and `finishArgument` for nested lists.
 - `{$FATAL}` and malformed constants are not stops in the cut, and the cut is by display
   position except for stops that carry a `Cursor`; the completion-point rule (step 3) covers
   blocks cut by a missing `END` and unused-symbol cleanup interrupted by a semantic stop.

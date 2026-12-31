@@ -61,6 +61,71 @@ func TestCompile_DebugBreakCaseHintBeforeStop(t *testing.T) {
 	}
 }
 
+// CheckSpecialNameCase precedes the DebugBreak punctuation check in
+// ReadSpecialFunction. The call consumes no argument, even when nested.
+func TestCompile_DebugBreakReachedHints(t *testing.T) {
+	const casing = `"debugbreak" does not match case of declaration ("DebugBreak")`
+	const closeParen = `")" expected`
+	for _, tt := range []struct {
+		name  string
+		level semantic.HintsLevel
+	}{
+		{"pedantic", semantic.HintsLevelPedantic},
+		{"strict", semantic.HintsLevelStrict},
+		{"normal", semantic.HintsLevelNormal},
+		{"disabled", semantic.HintsLevelDisabled},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			opts := Options{HintsLevel: tt.level}
+			for _, prefix := range []string{"", "PrintLn("} {
+				var want []expectedMessage
+				if tt.level == semantic.HintsLevelPedantic {
+					want = append(want, hintAt(1, len(prefix)+1, casing))
+				}
+				want = append(want, stopAt(1, len(prefix)+12, closeParen))
+				checkMessagesWithOptions(t, prefix+"debugbreak(;", opts, want...)
+			}
+			checkMessagesWithOptions(t, diagnosticFixture(t, "FailureScripts", "debugbreak"), opts, stopAt(3, 12, closeParen))
+		})
+	}
+
+	for _, tt := range []struct {
+		name, source string
+		want         []expectedMessage
+	}{
+		{"canonical", "PrintLn(DebugBreak(;", []expectedMessage{stopAt(1, 20, closeParen)}},
+		{"comment and newline", "PrintLn(\n  debugbreak {note}\n  ( {more}\n  ;", []expectedMessage{hintAt(2, 3, casing), stopAt(4, 3, closeParen)}},
+		{"EOF", "PrintLn(debugbreak(", []expectedMessage{hintAt(1, 9, casing), stopAt(1, 19, closeParen)}},
+		{"EOF with comment", "PrintLn(debugbreak( {note}\n", []expectedMessage{hintAt(1, 9, casing), stopAt(1, 19, closeParen)}},
+		{"nested sibling", "PrintLn(1, PrintLn(debugbreak(;", []expectedMessage{hintAt(1, 20, casing), stopAt(1, 31, closeParen)}},
+		{"earlier argument", "PrintLn(1+'x', debugbreak(;", []expectedMessage{
+			syntaxAt(1, 10, "Invalid Operands"), hintAt(1, 16, casing), stopAt(1, 27, closeParen),
+		}},
+		{"earlier call", "PrintLn(abs(2), debugbreak(; Later;", []expectedMessage{
+			hintAt(1, 9, `"abs" does not match case of declaration ("Abs")`), hintAt(1, 17, casing), stopAt(1, 28, closeParen),
+		}},
+		{"earlier stop", "PrintLn(Unknown, debugbreak(;", []expectedMessage{stopAt(1, 9, `Unknown name "Unknown"`)}},
+		{"missing member", "Default.Low(debugbreak(;", []expectedMessage{stopAt(1, 9, `Unknown name "Default.Low"`)}},
+		{"unreached argument", "PrintLn(debugbreak(, Unknown);", []expectedMessage{hintAt(1, 9, casing), stopAt(1, 20, closeParen)}},
+		{"intervening hint", "PrintLn(debugbreak({$HINT 'seen'}; {$HINT 'late'}", []expectedMessage{
+			hintAt(1, 9, casing), hintAt(1, 22, "seen"), stopAt(1, 34, closeParen),
+		}},
+		{"pending forward", "procedure F; forward;\nPrintLn(debugbreak(;\nMissing;", []expectedMessage{hintAt(2, 9, casing), stopAt(2, 20, closeParen)}},
+		{"grouped", "PrintLn((debugbreak(;", []expectedMessage{hintAt(1, 10, casing), stopAt(1, 21, closeParen)}},
+		{"operand", "PrintLn(1+debugbreak(;", []expectedMessage{hintAt(1, 11, casing), stopAt(1, 22, closeParen)}},
+		{"unreached operator", "PrintLn('bad'*debugbreak(;", []expectedMessage{hintAt(1, 15, casing), stopAt(1, 26, closeParen)}},
+		{"stopped left operand", "PrintLn(Unknown+debugbreak(;", []expectedMessage{stopAt(1, 9, `Unknown name "Unknown"`)}},
+		{"two intrinsics", "PrintLn(debugbreak(), debugbreak(;", []expectedMessage{
+			hintAt(1, 9, casing), syntaxAt(1, 21, "Expression expected"), hintAt(1, 23, casing), stopAt(1, 34, closeParen),
+		}},
+		{"completed intrinsic", "PrintLn(debugbreak());", []expectedMessage{hintAt(1, 9, casing), syntaxAt(1, 21, "Expression expected")}},
+	} {
+		t.Run(tt.name, func(t *testing.T) { checkOrderedMessages(t, tt.source, tt.want...) })
+	}
+	checkMessagesWithOptions(t, "PrintLn(debugbreak(;", Options{SkipTypeCheck: true, HintsLevel: semantic.HintsLevelPedantic},
+		stopAt(1, 20, closeParen))
+}
+
 func TestCompile_DebugBreakFixture(t *testing.T) {
 	path := filepath.Join("..", "..", "testdata", "fixtures", "FailureScripts", "debugbreak")
 	source, err := os.ReadFile(path + ".pas")

@@ -301,16 +301,16 @@ routines, ordinary builtin references, and callable variables remain valid.
 `DebugBreak()` execute as a no-op. If `(` is present, the next token must be `)`;
 otherwise compilation stops with `")" expected` at that token before reading an
 argument. Comments/newlines do not change this rule; EOF uses the opening `(`.
-A direct malformed call retains its earlier pedantic casing hint. Ordinary
-qualified member calls such as `obj.DebugBreak(1)` retain method lookup.
+A malformed call retains its earlier pedantic casing hint, even inside
+another argument. For `PrintLn(debugbreak(;` the hint at 1:9 precedes
+`")" expected` at 1:20. Strict, normal and disabled hints leave only
+the error. A stop in an earlier argument prevents both messages.
+Qualified member calls such as `obj.DebugBreak(1)` retain method lookup.
 
 Value and grouped uses report `Expression expected` at the following token.
 Taking its address reports that child error before `unexpected "@"`; it does not
 create a callback. Constant recovery substitutes null and keeps the declared name
 available to later checks, including through unary/binary constant operators.
-A nested malformed call (`PrintLn(debugbreak(;`) drops the casing hint.
-[Task 17.3](../../PLAN.md#phase-17-name-lookup-and-diagnostic-recovery)
-compares this with a direct call at each hint level.
 
 ### Default result namespace
 

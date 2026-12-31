@@ -302,8 +302,8 @@ func (p *Parser) stoppedSince(mark int) bool {
 // parseCallArguments reads the argument list of any call form. When a compiler
 // stop cuts the list short, upstream's ReadArguments has already compiled the
 // arguments it finished, so their diagnostics stand, but the call itself is never
-// resolved. truncated reports that case; args then holds only the completed
-// arguments (see parseExpressionList).
+// resolved. truncated reports that case. args can end in an interrupted
+// call carrying diagnostics of its own (see finishArgument).
 // PRE: cursor is LPAREN
 // POST: cursor is RPAREN, or where the stop left it
 func (p *Parser) parseCallArguments() (args []ast.Expression, truncated bool, commas []lexer.Position) {
@@ -311,32 +311,43 @@ func (p *Parser) parseCallArguments() (args []ast.Expression, truncated bool, co
 	return args, p.stopped(), commas
 }
 
-// completedArgument reports whether an argument parsed since mark may be kept in
-// its call: either no stop cut it short, or it is itself a truncated call, which
-// carries only its own completed arguments.
-func (p *Parser) completedArgument(arg ast.Expression, mark int) bool {
-	if arg == nil {
-		return false
+// finishArgument distinguishes retention from continuation. A stopped
+// argument can contain an interrupted call with a reached name or completed
+// children. Keep that information, but never read another separator or
+// argument past the stop. Other partial expressions are not safe to check.
+func (p *Parser) finishArgument(arg ast.Expression, mark int) (keep, stop bool) {
+	// A boundary inside an unfinished list is a real stop for the outer
+	// call. Keep the token position of the provisional diagnostic.
+	for _, err := range p.errors[mark:] {
+		err.Provisional = false
 	}
-	if !p.stoppedSince(mark) {
-		return true
-	}
-	return isTruncatedCall(arg)
+	stop = p.stoppedSince(mark)
+	return arg != nil && (!stop || endsInInterruptedCall(arg)), stop
 }
 
-// isTruncatedCall reports whether expr is a call node carrying the truncation marker.
-func isTruncatedCall(expr ast.Expression) bool {
-	switch call := expr.(type) {
-	case *ast.CallExpression:
-		return call.Truncated
-	case *ast.NewExpression:
-		return call.Truncated
-	case *ast.MethodCallExpression:
-		return call.Truncated
-	case *ast.InheritedExpression:
-		return call.Truncated
+// Only the final operand can be interrupted. Earlier operands completed
+// before the parser reached the call and must stay in source order.
+func endsInInterruptedCall(expr ast.Expression) bool {
+	for {
+		switch n := expr.(type) {
+		case *ast.CallExpression:
+			return n.Truncated
+		case *ast.NewExpression:
+			return n.Truncated
+		case *ast.MethodCallExpression:
+			return n.Truncated
+		case *ast.InheritedExpression:
+			return n.Truncated
+		case *ast.DebugBreakExpression:
+			return n.Incomplete
+		case *ast.UnaryExpression:
+			expr = n.Right
+		case *ast.BinaryExpression:
+			expr = n.Right
+		default:
+			return false
+		}
 	}
-	return false
 }
 
 // atTruncatedEnd reports whether the parser has reached the synthetic end of input.
@@ -722,17 +733,4 @@ func (p *Parser) parseFieldInitializer(fieldNames []*ast.Identifier) ast.Express
 		return nil
 	}
 	return initValue
-}
-
-// confirmDeferredCallStops makes a boundary error authoritative when its call
-// was nested in an unfinished argument list. Keep the original token anchor.
-func (p *Parser) confirmDeferredCallStops(start int) bool {
-	confirmed := false
-	for _, err := range p.errors[start:] {
-		if err.Provisional {
-			err.Provisional = false
-			confirmed = true
-		}
-	}
-	return confirmed
 }
