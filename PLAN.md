@@ -74,7 +74,7 @@ var t : array [0..1] of Integer;
 Print(SizeOf(t));'
 ```
 
-- [x] 14.1 **Implement `SizeOf` for the upstream example.** Add `TestSizeOfSpecial`
+- [x] [14.1](https://github.com/CWBudde/go-dws/commit/c0a07963539c4ae21dc348dc2487d2132a8af842) **Implement `SizeOf` for the upstream example.** Add `TestSizeOfSpecial`
   in `pkg/dwscript` through `Engine.Compile` and `Run`. Today compilation stops
   with `Unknown name "SizeOf"` at 1:7. Require exactly `112` with no newline.
   Add a checked Variant slot count in [types](internal/types/) for the integer,
@@ -82,7 +82,7 @@ Print(SizeOf(t));'
   integer constant in [SemanticInfo](pkg/ast/metadata.go) and consume it in the
   evaluator. Prove a function used as the operand never runs. Keep missing
   parentheses, unknown operands and qualified special names diagnostic.
-- [x] 14.2 **Count Variant slots for composite types.** Extend the calculation
+- [x] [14.2](https://github.com/CWBudde/go-dws/commit/3435da998d5480bbdcd766332275d8ec6da1cdcd) **Count Variant slots for composite types.** Extend the calculation
   from 14.1 following the upstream [record](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L3442-L3453),
   [static array](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L8214-L8222)
   and [set](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L7726-L7733)
@@ -90,30 +90,30 @@ Print(SizeOf(t));'
   A record with one Integer and an array of two Integers takes three slots on
   both 386 and amd64. Test aliases, empty and nested records, nonzero array
   bounds, references and overflow. Keep Go byte sizes out.
-- [x] 14.3 **Lower the same constant.** Check [the compiler rule](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L14376-L14379)
+- [x] [14.3](https://github.com/CWBudde/go-dws/commit/e634dffac0291c3e05688314bb108c1c6432d7d9) **Lower the same constant.** Check [the compiler rule](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L14376-L14379)
   in a constant initializer and a normal expression. Verify the IR contains no
   operand call, then run `SizeOfSpecial` on the VM, a reloaded DWC file, JS,
   Wasm and native LLVM. An unavailable type must fail before emission.
-- [x] 14.4 **Measure routine references against `nil`.** Try both operand orders
+- [x] [14.4](https://github.com/CWBudde/go-dws/commit/7051c2bde1c8b789a6d458093e07487809a1ca0c) **Measure routine references against `nil`.** Try both operand orders
   for `=` and `<>` with an empty and a bound procedure, a returning function,
   and an object method. The CLI currently says `requires comparable types`.
   Distinguish invalid operands, an implicit call and a reference comparison
   using a call counter. Keep `Assigned(f)`, explicit `f()` and nil assignment
   as controls. Apply the result consistently to checking, evaluation and lowering.
-- [x] 14.5 **Measure subrange assignments.** `type T = 1..10;` already checks
+- [x] [14.5](https://github.com/CWBudde/go-dws/commit/4cc708dd3e284bd8fd04a61ad48d617ddd7de9a5) **Measure subrange assignments.** `type T = 1..10;` already checks
   declaration bounds. Initializing or assigning `20` currently fails at run time.
   Compare literal, folded constant, parameter and variable sources at 0, 1, 10
   and 11. Preserve the [existing assignment tests](internal/semantic/subrange_test.go)
   unless the reference requires earlier rejection. Check that failed writes
   preserve the original value and report the correct source location.
-- [x] 14.6 **Measure class invariants.** [Parsing](internal/parser/class_members_test.go)
+- [x] [14.6](https://github.com/CWBudde/go-dws/commit/f2899772876940c956e943668611c2d926df8bd2) **Measure class invariants.** [Parsing](internal/parser/class_members_test.go)
   retains `ClassDecl.Invariants` but a false condition currently does nothing.
   Establish whether the pin accepts the syntax and when a check is required.
   For supported rules, test Boolean validation, message evaluation, construction,
   inherited calls, normal and exceptional exits and recursion from a getter.
   Reuse [contract handling](internal/interp/evaluator/contracts.go) and
   [contract lowering](internal/lower/contracts.go). Document any parser-only extension.
-- [x] 14.7 **Measure early construction of abstract descendants.** Put `var c := TC.Create;`
+- [x] [14.7](https://github.com/CWBudde/go-dws/commit/6054f084443ed0387dcd89ea793119cc2dde17ce) **Measure early construction of abstract descendants.** Put `var c := TC.Create;`
   before and after the declaration of a base with a virtual abstract method and
   an empty descendant `TC`. Only the later form currently reports the error.
   Compare explicit abstract, concrete override, forward, partial and cyclic cases.

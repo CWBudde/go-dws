@@ -63,6 +63,17 @@ f := nil; Print(Assigned(f)); Print(calls);`,
 			Output: "True0True1False2True3False3",
 		},
 		Case{
+			Name: "callback-nil/element",
+			Source: `type T = function: TObject;
+function F: TObject; begin Print("called"); Result := nil; end;
+function I: Integer; begin Print("I"); Result := 0; end;
+var a: array of T := [@F];
+Print(Assigned(a[0])); Print(a[I()] = nil); Print(a[0] <> nil); Print(a[0]() = nil);
+var b: array [0..0] of T;
+try Print(b[0] = nil); except on E: Exception do Print(E.Message); end;`,
+			Output: "TrueIcalledTruecalledFalsecalledTrueFunction pointer is nil [line: 7, column: 15]",
+		},
+		Case{
 			Name: "callback-nil/method",
 			Source: `type T = function: TObject of object;
 var calls := 0;

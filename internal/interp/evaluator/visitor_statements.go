@@ -1280,8 +1280,6 @@ func (e *Evaluator) createZeroValueForResolvedType(resolved types.Type, ctx *Exe
 		return e.createArrayZeroValue(typ, ctx)
 	case *types.SetType:
 		return runtime.NewSetValue(typ)
-	case *types.SubrangeType:
-		return runtime.NewSubrangeValueZero(typ)
 	case *types.ClassOfType:
 		// An unassigned `class of X` variable is nil, but a nil metaclass is a
 		// distinct mistake from a nil object reference and DWScript reports it
@@ -1311,7 +1309,7 @@ func (e *Evaluator) createArrayZeroValue(arrayType *types.ArrayType, ctx *Execut
 		// An indexed write must find the storage of a container element here.
 		// A zero created by a later read would be thrown away.
 		switch types.GetUnderlyingType(elementType).TypeKind() {
-		case "ARRAY", "ASSOCIATIVE_ARRAY", "RECORD", "INTERFACE", "VARIANT":
+		case "ARRAY", "ASSOCIATIVE_ARRAY", "RECORD", "INTERFACE", "VARIANT", "SUBRANGE":
 			return e.getZeroValueForType(elementType, ctx)
 		}
 		// For basic types, return nil - runtime will use zero values

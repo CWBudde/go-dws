@@ -4658,6 +4658,13 @@ clears the binding. Calling the unbound object function raises
 The [shared operations](../../internal/testutil/equivalence/cases.go) check
 the exact counter sequence, both exception positions and compile rejection.
 
+Review found a different result for a callback stored in an array. The
+evaluator called `a[I()]` in `a[I()] = nil`, while compiled code read only
+the binding. Lowering now uses the checked call decision on the loaded
+element. The shared `callback-nil/element` case prints one `I` and three
+`called` markers across two comparisons and one explicit call. An empty
+slot raises `Function pointer is nil` at 7:15.
+
 ### 14.5 Subrange assignments
 
 The pin's [ReadType alternatives](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L10894-L10901)
@@ -4690,6 +4697,15 @@ bounds and value. The evaluator checks the destination before replacing
 its binding. A failed second write through `var` now preserves 10. Assigning
 to a copy leaves the original alone. The VM probe `type T = 1..10; var d:
 T := 1; Print(d);` still stops at `TypeDeclaration not lowered` at 1:1.
+
+Review also reproduced an error on the first valid class variable write
+and unchecked assignments to implicit fields inside class and record
+methods. Subrange storage now starts at the lower bound in each case.
+The [storage tests](../../pkg/dwscript/subrange_test.go) check `1111` for
+a record field, instance field, static array element and newly grown
+dynamic array element. Each method preserves 5 after rejecting 11 at 6:7.
+Raw Integer array literals such as `[1, 2]` still fail conversion to
+`array of T` as they did before 14.5. A literal containing a `T` works.
 
 ### 14.6 Class invariants
 

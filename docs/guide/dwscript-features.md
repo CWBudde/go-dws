@@ -615,11 +615,16 @@ PrintLn(x);  // 5
 ```
 
 The bounds must be ordered Integer constants that fit the host's signed
-integer range. A variable without an initializer starts at the lower bound.
-Initialization and assignment check the full Integer at run time, even
-when the source is constant. A failed write leaves the destination
-unchanged. An Integer copy of a subrange value has independent storage
-and accepts any Integer. See the [boundary and storage tests](../../pkg/dwscript/subrange_test.go).
+integer range. The default is the lower bound, including for fields, class
+variables and new array elements. Variable initialization and assignment
+check the full Integer at run time, even when the source is constant.
+A failed write leaves the destination unchanged. An Integer copy of a
+subrange value has independent storage and accepts any Integer.
+
+For an array literal, use elements of the declared subrange type.
+For example, `var a: array of T := [x];` works with `x: T` above.
+An array literal such as `[5]` keeps its Integer element type and fails
+the array conversion. See the [boundary and storage tests](../../pkg/dwscript/subrange_test.go).
 
 ---
 

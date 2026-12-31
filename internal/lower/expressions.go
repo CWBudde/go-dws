@@ -72,10 +72,10 @@ func (b *body) callOrMember(expr ast.Expression) *ir.Value {
 	case *ast.MethodCallExpression:
 		return b.memberCall(e, e.Object, e.Method, e.Arguments)
 	case *ast.IndexExpression:
-		return b.readIndex(e)
+		return b.readStoredValue(e, b.readIndex(e))
 	case *ast.MemberAccessExpression:
 		if s, ok := b.unitStorage(e); ok {
-			return b.emit.Emit(ir.OpLoad, s.typ, b.addr(s))
+			return b.readStoredValue(e, b.emit.Emit(ir.OpLoad, s.typ, b.addr(s)))
 		}
 		return b.memberCall(e, e.Object, e.Member, nil)
 	}
@@ -99,16 +99,25 @@ func (b *body) isExpression(e *ast.IsExpression) *ir.Value {
 func (b *body) identifier(e *ast.Identifier) *ir.Value {
 	if s, ok := b.lookup(e); ok {
 		v := b.emit.Emit(ir.OpLoad, s.typ, b.addr(s))
-		if s.lazy || b.definition(s.typ).Kind == ir.FunctionType && b.info.IsImplicitCall(e) {
+		if s.lazy {
 			return b.callback(e, v, nil)
 		}
-		return v
+		return b.readStoredValue(e, v)
 	}
 
 	if v, ok := b.classLiteral(e); ok {
 		return v
 	}
 	return b.call(e, e, nil)
+}
+
+// Use the checked reading of the loaded value. The index and its receiver
+// have already been evaluated, even when the value needs an implicit call.
+func (b *body) readStoredValue(site ast.Expression, value *ir.Value) *ir.Value {
+	if b.info.IsImplicitCall(site) && b.definition(value.Type).Kind == ir.FunctionType {
+		return b.callback(site, value, nil)
+	}
+	return value
 }
 
 func (b *body) convert(node ast.Node, v *ir.Value, to ir.Type) *ir.Value {

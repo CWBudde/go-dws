@@ -46,8 +46,35 @@ func TestSubrangeAssignment(t *testing.T) {
 func TestSubrangeStorage(t *testing.T) {
 	const decl = "type T = 1..10;\n"
 	const message = "value 11 is out of range for type T (1..10)"
+	const apply = ` v: T;
+  procedure Apply; begin
+    v := 5;
+    try
+      v := 11;
+    except on E: Exception do Print(E.Message); end;
+    Print(v);
+  end;
+end;
+`
 	for _, tt := range []struct{ name, source, want string }{
 		{"default", `var x: T; Print(x);`, "1"},
+		{"aggregate defaults", `type A = T;
+type R = record v: A; end;
+type C = class v: A; end;
+var rec: R; var obj := C.Create;
+var fixed: array [1..2] of T; var growing: array of T;
+growing.SetLength(1);
+Print(rec.v); Print(obj.v); Print(fixed[1]); Print(growing[0]);`, "1111"},
+		{"class variable", `type C = class class var v: T; end;
+Print(C.v); C.v := 5;
+try
+  C.v := 11;
+except on E: Exception do Print(E.Message); end;
+Print(C.v);`, "1" + message + " [line: 5, column: 3]5"},
+		{"implicit object field", "type C = class" + apply + "C.Create.Apply;",
+			message + " in C.Apply [line: 6, column: 7]5"},
+		{"implicit record field", "type R = record" + apply + "var rec: R; rec.Apply;",
+			message + " in R.Apply [line: 6, column: 7]5"},
 		{"integer copy", `var x: T := 5; var y: Integer := x;
 var z: Integer; z := x; x := 6;
 Print(y); Print(z); y := 11; z := 12; Print(x); Print(y); Print(z);`, "5561112"},

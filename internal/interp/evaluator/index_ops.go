@@ -133,6 +133,9 @@ func (e *Evaluator) getZeroValueForType(t types.Type, ctx *ExecutionContext) run
 		return &runtime.NilValue{}
 	}
 	t = types.GetUnderlyingType(t)
+	if bounds, ok := t.(*types.SubrangeType); ok {
+		return runtime.NewSubrangeValueZero(bounds)
+	}
 
 	switch t.TypeKind() {
 	case "INTEGER":

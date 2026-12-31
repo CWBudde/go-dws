@@ -502,6 +502,9 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 			}
 
 			varValue = e.coerceTypedStorageValue(varValue, fieldType, ctx)
+			if statementStopped(varValue, ctx) {
+				return varValue
+			}
 			classInfo.AddClassVarValue(fieldName, runtime.CopyValue(varValue))
 			ctx.OwnStaticField(classInfo.GetClassVarsMap(), fieldName)
 			continue

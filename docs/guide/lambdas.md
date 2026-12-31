@@ -137,6 +137,10 @@ For object results keep `nil` on the right. With `nil = f` the compiler
 reports `Interface expected`. A dynamic array result accepts either order
 and compares equal to `nil` whenever its length is zero.
 
+The same rules apply to an array of callbacks. `Assigned(a[i])` reads the
+binding. For an object result, `a[NextIndex()] = nil` calls `NextIndex`
+once and invokes the selected callback once.
+
 ### Callable return types
 
 Callable signatures can contain other callable signatures as parameters or return
