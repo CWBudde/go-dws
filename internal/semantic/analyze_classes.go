@@ -716,6 +716,12 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 
 	// Look up property (including inherited properties)
 	if propInfo := a.visibleClassProperty(classType, memberName); propInfo != nil {
+		if propInfo.IsIndexed && !a.inIndexBase {
+			return a.resolvePropertyRead(propertyRequest{
+				root: expr, read: expr, class: classType, prop: propInfo, mode: ast.PropertyReadExplicit,
+				metaclass: isMetaclass, afterName: expr.Member.NextTokenPos,
+			})
+		}
 		if !a.checkPropertyVisibility(classType, propInfo, expr.Member) && types.IsPointerType(propInfo.Type) {
 			return nil
 		}

@@ -674,6 +674,9 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 			}
 
 			if propInfo := a.visibleClassProperty(a.currentClass, target.Value); propInfo != nil {
+				if propInfo.IsIndexed && a.analyzePropertyTarget(stmt) {
+					return
+				}
 				a.checkPropertyVisibility(a.currentClass, propInfo, target)
 				if a.inClassMethod && !propInfo.ClassWriter {
 					a.reportImplicitPropertyReceiverError(target)
@@ -852,8 +855,11 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 					return
 				}
 				if propInfo, helper := a.classPropertyMember(objectType, memberName); propInfo != nil {
-					if helper != nil {
-						a.resolvePropertyWrite(propertyRequest{root: target, read: target, class: classType, prop: propInfo, helper: helper, metaclass: isMetaclass, mode: ast.PropertyReadExplicit}, stmt)
+					if helper != nil || propInfo.IsIndexed {
+						a.resolvePropertyWrite(propertyRequest{
+							root: target, read: target, class: classType, prop: propInfo, helper: helper,
+							metaclass: isMetaclass, mode: ast.PropertyReadExplicit, afterName: target.Member.NextTokenPos,
+						}, stmt)
 						return
 					}
 					a.checkPropertyVisibility(classType, propInfo, target.Member)

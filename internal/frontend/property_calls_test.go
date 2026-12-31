@@ -63,6 +63,20 @@ Syntax Error: Array expected [line: 11, column: 22]`},
 }
 
 func TestCompile_PropertyCallDirectives(t *testing.T) {
+	const required = `type T = class
+ function Get(a: Integer): Integer; begin Print('G'); Result := a; end;
+ procedure Put(a, n: Integer); begin Print('S'); Print(a); Print(n); end;
+ property P[i: Integer]: Integer read Get write Put reintroduce;
+end;
+var Obj := new T;
+`
+	for _, tc := range []struct{ stmt, want string }{
+		{"Print(Obj.P);", "Syntax Error: More arguments expected [line: 7, column: 12]"},
+		{"Obj.P := 5;", "Syntax Error: More arguments expected [line: 7, column: 7]"},
+		{"Print(Obj.P[1]); Obj.P[2] := 3;", ""},
+	} {
+		t.Run(tc.stmt, func(t *testing.T) { checkPropertyDiagnostics(t, required+tc.stmt, tc.want) })
+	}
 	const script = `type TBase = class
  function Get(a, tag: Integer): Integer; begin Print('G'); Print(a); Print(tag); Result := a+tag; end;
  procedure Put(a, tag, v: Integer); begin Print('S'); Print(a); Print(tag); Print(v); end;

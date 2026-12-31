@@ -124,19 +124,34 @@ end;
 var Obj := new T;
 `
 
-const propertyDefaults = `type T = class
+const defaultMethods = `type T = class
  function Get(a: Integer; tag: Integer = 4): Integer;
  begin Print('G'); Print(a); Print(tag); Result := a+tag; end;
  procedure Put(a: Integer; tag: Integer = 4; v: Integer = 9);
  begin Print('S'); Print(a); Print(tag); Print(v); end;
- property P[i: Integer]: Integer index 7 read Get write Put reintroduce; default;
+ property P[i: Integer]: Integer index 7 read Get write Put`
+
+const defaultClass = defaultMethods + ` reintroduce; default;
 end;
-var Obj := new T;
 `
+const propertyDefaults = defaultClass + "var Obj := new T;\n"
 
 // PropertyCallDirectives checks the method argument list after inserting an index constant.
 func PropertyCallDirectives() []Case {
+	const implicit = `; default;
+ procedure Check; begin Print(P); P := 5; Print(Self.P); Self.P := 6; end;
+end;
+var Obj := new T;
+Obj.Check;`
 	return []Case{
+		{Name: "property-call/bare-defaults", Source: propertyDefaults + `Print(Obj.P); Obj.P := 5;`, Output: "G7411S759"},
+		{Name: "property-call/implicit-defaults", Source: defaultMethods + " reintroduce" + implicit, Output: "G7411S759G7411S769"},
+		{Name: "property-call/plain-implicit-defaults", Source: defaultMethods + implicit, Output: "G7411S759G7411S769"},
+		{Name: "property-call/inherited-defaults", Source: defaultClass + `type S = class(T)
+ procedure Check; begin Print(inherited P); inherited P := 5; end;
+end;
+var Obj := new S;
+Obj.Check;`, Output: "G7411S759"},
 		{Name: "property-call/directive-implicit", Source: `type TBase = class
  function Get(a, tag: Integer): Integer; begin Print('G'); Print(a); Print(tag); Result := a+tag; end;
  procedure Put(a, tag, v: Integer); begin Print('S'); Print(a); Print(tag); Print(v); end;

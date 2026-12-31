@@ -188,13 +188,15 @@ func (a *Analyzer) implicitPropertyRequest(call *ast.CallExpression, name *ast.I
 		return propertyRequest{}, false
 	}
 	prop := a.visibleClassProperty(a.currentClass, name.Value)
-	if !propertyConsumesCall(prop, len(nodes) > 0) {
+	// Without parentheses this resolver handles named indexers, including
+	// a completely omitted group when the method has trailing defaults.
+	if !propertyConsumesCall(prop, call == nil || len(nodes) > 0) {
 		return propertyRequest{}, false
 	}
 	r := propertyRequest{
 		root: name, class: a.currentClass, prop: prop, nodes: nodes, mode: ast.PropertyReadImplicit,
 		read:      &ast.MemberAccessExpression{BaseNode: name.BaseNode, Object: &ast.SelfExpression{BaseNode: name.BaseNode}, Member: name},
-		metaclass: a.inClassMethod, static: scope.classMethodStatic,
+		metaclass: a.inClassMethod, static: scope.classMethodStatic, afterName: name.NextTokenPos,
 	}
 	if call != nil {
 		r.root, r.called, r.paren = call, true, call.ParenPos
@@ -300,6 +302,9 @@ func (a *Analyzer) resolvePropertyRead(r propertyRequest) types.Type {
 	target := r.root
 	result := prop.Type
 	var indices []ast.Expression
+	if prop.IsIndexed && r.index() == nil && !r.called && a.rejectUnusedProperty(target, prop, r.read.Member.Pos()) {
+		return prop.Type
+	}
 	if call, ok := r.root.(*ast.MethodCallExpression); ok && !prop.IsIndexed && call.FirstArgumentToken.Type != token.RPAREN {
 		a.addStructuredError(NewGenericError(call.FirstArgumentToken.Pos, `")" expected`))
 	}

@@ -166,6 +166,11 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 	}
 	if !ok {
 		if a.currentClass != nil {
+			if !a.inIndexBase {
+				if r, found := a.implicitPropertyRequest(nil, identifier, nil); found && r.prop.IsIndexed {
+					return a.resolvePropertyRead(r)
+				}
+			}
 			if a.inClassMethod {
 				if _, exists := a.currentClass.GetField(identifier.Value); exists {
 					a.addStructuredError(NewObjectReferenceNeededError(identifier.Token.Pos))
