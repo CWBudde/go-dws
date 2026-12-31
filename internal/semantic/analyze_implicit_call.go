@@ -81,9 +81,8 @@ func (a *Analyzer) readNilOperand(expr ast.Expression, actual types.Type) (types
 		return actual, false
 	}
 	result := a.readValueOperand(operand, actual, ast.CallbackPosition(operand))
-	for expr != operand {
-		a.semanticInfo.SetResolvedType(expr, result)
-		expr = expr.(*ast.GroupedExpression).Expression
+	for group, ok := expr.(*ast.GroupedExpression); ok; group, ok = group.Expression.(*ast.GroupedExpression) {
+		a.semanticInfo.SetResolvedType(group, result)
 	}
 	return result, true
 }

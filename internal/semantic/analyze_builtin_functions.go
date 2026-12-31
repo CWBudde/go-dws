@@ -47,7 +47,11 @@ func (a *Analyzer) analyzeBuiltinFunction(name string, args []ast.Expression, ca
 	case "default":
 		return a.analyzeDefault(args, callExpr), true
 	case "sizeof":
-		return a.analyzeSizeOf(args, callExpr), true
+		callee, ok := callExpr.Function.(*ast.Identifier)
+		if !ok {
+			return nil, false
+		}
+		return a.analyzeSizeOf(callee, callExpr), true
 	// Compile-time predicates: resolved during analysis and folded to a constant.
 	case "declared":
 		return a.analyzeDeclared(name, args, callExpr), true
@@ -176,9 +180,9 @@ func (a *Analyzer) getBuiltinReturnType(name string) (types.Type, bool) {
 
 // analyzeSizeOf follows ReadSpecialFunction. Check the expression normally
 // but retain only its static slot count for evaluation and code generation.
-func (a *Analyzer) analyzeSizeOf(args []ast.Expression, call *ast.CallExpression) types.Type {
-	callee, _ := call.Function.(*ast.Identifier)
+func (a *Analyzer) analyzeSizeOf(callee *ast.Identifier, call *ast.CallExpression) types.Type {
 	a.addIdentifierCaseHint(callee, "SizeOf")
+	args := call.Arguments
 	if len(args) == 0 {
 		a.addPunctuationStop(call.Token.Pos, "Expression expected")
 		return types.INTEGER

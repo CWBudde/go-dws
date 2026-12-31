@@ -18,28 +18,28 @@ func TestVariantSlots(t *testing.T) {
 	alias.AliasedType = alias
 	var low int
 	for _, tt := range []struct {
-		name string
 		typ  Type
+		name string
 		want int64
 		ok   bool
 	}{
-		{"two elements", NewStaticArrayType(INTEGER, -4, -3), 2, true},
-		{"large on 386", four, 1 << 62, true},
-		{"product overflow", NewStaticArrayType(four, 1, 2), 0, false},
-		{"sum overflow", &RecordType{Fields: map[string]Type{"a": four, "b": four}}, 0, false},
-		{"missing field type", &RecordType{Fields: map[string]Type{"a": nil}}, 0, false},
-		{"zero slots", NewStaticArrayType(&RecordType{}, -1, 7), 0, true},
-		{"missing bound", &ArrayType{LowBound: &low, ElementType: INTEGER}, 0, false},
-		{"reversed", NewStaticArrayType(INTEGER, 8, 2), 0, false},
-		{"full width", NewStaticArrayType(four, math.MinInt, math.MaxInt), 0, false},
-		{"unknown", nil, 0, false},
-		{"recursive value", recursive, 0, false},
-		{"cycle through reference", NewDynamicArrayType(recursive), 1, true},
-		{"cyclic alias", alias, 0, false},
-		{"void", VOID, 0, false},
-		{"unbounded set", NewSetType(INTEGER), 0, false},
-		{"reference", NewDynamicArrayType(four), 1, true},
-		{"subrange", NewSetType(&SubrangeType{LowBound: 1, HighBound: 63}), 1, true},
+		{NewStaticArrayType(INTEGER, -4, -3), "two elements", 2, true},
+		{four, "large on 386", 1 << 62, true},
+		{NewStaticArrayType(four, 1, 2), "product overflow", 0, false},
+		{&RecordType{Fields: map[string]Type{"a": four, "b": four}}, "sum overflow", 0, false},
+		{&RecordType{Fields: map[string]Type{"a": nil}}, "missing field type", 0, false},
+		{NewStaticArrayType(&RecordType{}, -1, 7), "zero slots", 0, true},
+		{&ArrayType{LowBound: &low, ElementType: INTEGER}, "missing bound", 0, false},
+		{NewStaticArrayType(INTEGER, 8, 2), "reversed", 0, false},
+		{NewStaticArrayType(four, math.MinInt, math.MaxInt), "full width", 0, false},
+		{nil, "unknown", 0, false},
+		{recursive, "recursive value", 0, false},
+		{NewDynamicArrayType(recursive), "cycle through reference", 1, true},
+		{alias, "cyclic alias", 0, false},
+		{VOID, "void", 0, false},
+		{NewSetType(INTEGER), "unbounded set", 0, false},
+		{NewDynamicArrayType(four), "reference", 1, true},
+		{NewSetType(&SubrangeType{LowBound: 1, HighBound: 63}), "subrange", 1, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if got, ok := VariantSlots(tt.typ); got != tt.want || ok != tt.ok {
