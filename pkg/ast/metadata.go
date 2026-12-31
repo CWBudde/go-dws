@@ -93,6 +93,7 @@ type SemanticInfo struct {
 	foldedPredicates          map[*Identifier]bool
 	foldedIntegers            map[*Identifier]int64
 	propertyReads             map[Expression]*PropertyReadBinding
+	propertyWrites            map[Expression]*PropertyBinding
 	recordIndices             map[*IndexExpression]*RecordIndexBinding
 	implicitRecordWriters     map[*Identifier]*types.RecordPropertyInfo
 	resolvedIndexedProperties map[*IndexExpression]bool
@@ -116,6 +117,7 @@ func NewSemanticInfo() *SemanticInfo {
 		types:                     make(map[Expression]*TypeAnnotation),
 		foldedPredicates:          make(map[*Identifier]bool),
 		propertyReads:             make(map[Expression]*PropertyReadBinding),
+		propertyWrites:            make(map[Expression]*PropertyBinding),
 		resolvedIndexedProperties: make(map[*IndexExpression]bool),
 		callableReads:             make(map[Expression]callableRead),
 		defaultNamespace:          make(map[Expression]bool),
@@ -283,6 +285,7 @@ func (si *SemanticInfo) Clear() {
 	si.foldedPredicates = make(map[*Identifier]bool)
 	si.foldedIntegers = nil
 	si.propertyReads = make(map[Expression]*PropertyReadBinding)
+	si.propertyWrites = make(map[Expression]*PropertyBinding)
 	si.recordIndices = nil
 	si.resolvedIndexedProperties = make(map[*IndexExpression]bool)
 	si.callableReads = make(map[Expression]callableRead)
@@ -614,17 +617,47 @@ const (
 	PropertyReadInherited
 )
 
-// PropertyReadBinding keeps the original receiver and member positions in Read.
+// PropertyMethodBinding captures the selected accessor and its complete
+// argument list in call order. Constants and defaults are folded in the
+// declaration scope. A writer includes the RHS, even when passed by reference.
+type PropertyMethodBinding struct {
+	Owner     *types.ClassType
+	Name      string
+	Arguments []Expression
+}
+
+// PropertyBinding keeps the original receiver and member positions in Read.
 // DeclaringClass is the lexical declaration used by lowering. Owner is its
 // runtime name, while Property.ReadOwner declares the selected accessor.
 // Indices contains only the arguments of the property's own bracket group.
-type PropertyReadBinding struct {
+type PropertyBinding struct {
+	Method         *PropertyMethodBinding
 	Read           *MemberAccessExpression
 	Property       *types.PropertyInfo
 	Owner          string
 	DeclaringClass *types.ClassType
 	Indices        []Expression
 	Mode           PropertyReadMode
+}
+
+// PropertyReadBinding is the read-side name of a checked property binding.
+type PropertyReadBinding = PropertyBinding
+
+// SetPropertyWrite associates a checked assignment target with its accessor.
+func (si *SemanticInfo) SetPropertyWrite(target Expression, binding *PropertyBinding) {
+	si.mu.Lock()
+	defer si.mu.Unlock()
+	if si.propertyWrites == nil {
+		si.propertyWrites = make(map[Expression]*PropertyBinding)
+	}
+	si.propertyWrites[target] = binding
+}
+
+// PropertyWrite returns the checked write for target, if any.
+func (si *SemanticInfo) PropertyWrite(target Expression) *PropertyBinding {
+	si.mu.RLock()
+	defer si.mu.RUnlock()
+	return si.propertyWrites[target]
 }
 
 // SetPropertyRead associates a checked read with its original expression.

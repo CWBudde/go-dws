@@ -121,7 +121,7 @@ func (a *Analyzer) analyzeIndexExpression(expr *ast.IndexExpression) types.Type 
 				return defaultProp.Type
 			}
 			if propertyHasVarIndices(defaultProp) {
-				return a.analyzeVarClassPropertyArguments(expr, defaultProp, classType, []ast.Expression{expr.Index}, nil, false, nil)
+				return a.analyzeVarClassPropertyArguments(expr, defaultProp, classType, []ast.Expression{expr.Index}, nil, false)
 			}
 			a.warnDeprecatedPropertyUsage(defaultProp, expr.Token.Pos)
 			expectedIndexTypes := a.getIndexedPropertyParamTypes(defaultProp, classType)
@@ -318,7 +318,7 @@ func (a *Analyzer) analyzeIndexedPropertyAccess(memberAccess *ast.MemberAccessEx
 				return propInfo.Type, true
 			}
 			if propertyHasVarIndices(propInfo) {
-				return a.analyzeVarClassPropertyArguments(expr, propInfo, classType, []ast.Expression{expr.Index}, memberAccess, isMetaclass, nil), true
+				return a.analyzeVarClassPropertyArguments(expr, propInfo, classType, []ast.Expression{expr.Index}, memberAccess, isMetaclass), true
 			}
 			a.warnDeprecatedPropertyUsage(propInfo, memberAccess.Member.Token.Pos)
 
@@ -398,7 +398,7 @@ func (a *Analyzer) analyzeMultiIndexPropertyAccess(expr *ast.IndexExpression) (t
 		return propInfo.Type, true
 	}
 	if propertyHasVarIndices(propInfo) {
-		return a.analyzeVarClassPropertyArguments(expr, propInfo, classType, indices, memberAccess, metaclass, nil), true
+		return a.analyzeVarClassPropertyArguments(expr, propInfo, classType, indices, memberAccess, metaclass), true
 	}
 	for i, indexExpr := range indices {
 		indexType := a.analyzeExpressionWithExpectedType(indexExpr, expectedIndexTypes[i])

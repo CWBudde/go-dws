@@ -503,8 +503,7 @@ deprecated-property warning order/anchors are a diagnostic follow-up; the checke
 indexed cases above preserve their order.
 The source printer preserves the declaration marker.
 [Phase 16](../../PLAN.md#phase-16-indexed-records-and-property-calls) covers
-combined index parameters and `index` directives, writes, function-valued
-properties and unchecked execution.
+compatibility writes, function-valued properties and unchecked execution.
 [Task 17.4](../../PLAN.md#phase-17-name-lookup-and-diagnostic-recovery) covers
 nonempty malformed calls, EOF and `end` boundaries, directive handling and
 discarded enclosing calls, including unqualified and inherited forms.
@@ -602,14 +601,33 @@ Count, getter result and writer value/kind checks retain their earlier priority.
 Class/record accessor index defaults are checked after type/mode agreement; the setter's
 assigned Value is excluded from index mode/default equality. Class checks also exempt
 the implicit index directive and retain the selected lexical accessor signature.
+
+For example, a class can declare
+`property P[i: Integer]: Integer index 7 read Get write Put;`.
+Reading `obj.P[3]` calls `Get(3, 7)`. Assigning `obj.P[3] := 5` calls
+`Put(3, 7, 5)`. The same order applies to default, unqualified and inherited
+access. The compiler folds the directive where the property is declared.
+Its type must match the corresponding accessor parameter. A constant can
+satisfy a value or `const` parameter. A `var` parameter requires writable
+storage, including when a setter accepts the assigned value by reference.
+Argument numbers start at zero and include the directive.
+
+Defaults fill only trailing arguments after insertion. With
+`Get(i: Integer; tag: Integer = 4)`, `obj.P[]` calls `Get(7, 4)`.
+Without that default the empty list gives `More arguments expected`.
+A parser-only result retains the provisional empty-bracket error until
+compilation identifies the declared property. An ordinary array still
+requires an index.
+
 Interface signatures still need default metadata before this check can apply to
 their declared defaults.
 Record missing index types report
 ordinary `Type expected`; unknown named index types report ordinary `Unknown name`
 at the consumed type's end. Variant recovery preserves later reached checks.
 Stopped record lists retain reached index annotations and earlier completed-member
-diagnostics while skipping unread property types/accessors. Complete-inline and
-anonymous completed-property type failures still have separate recovery gaps.
+diagnostics while skipping unread property types/accessors. A bad completed
+property type leaves later members available in named, inline and anonymous
+record declarations.
 AST and source printing preserve the groups and modes. Ordinary class indexed
 access retains live caller storage for `var` indices and original index errors.
 Eligible method/expression setters capture receiver and indices before the RHS;

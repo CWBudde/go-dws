@@ -178,7 +178,8 @@ func (a *Analyzer) analyzePropertyDecl(prop *ast.PropertyDecl, classType *types.
 
 	// The directive follows the caller's indices and precedes setter Value.
 	totalIndexParamTypes := indexParamTypes
-	var indexLiteralValue int64
+	var indexLiteralValue any
+	var indexType types.Type
 	if prop.IndexValue != nil {
 		savedClass, savedInClassMethod := a.currentClass, a.inClassMethod
 		a.currentClass, a.inClassMethod = classType, false
@@ -187,12 +188,16 @@ func (a *Analyzer) analyzePropertyDecl(prop *ast.PropertyDecl, classType *types.
 		if idxType == nil {
 			return
 		}
-		if !idxType.Equals(types.INTEGER) {
-			a.addStructuredError(NewPropertyDeclarationTypeMismatchError(prop.Token.Pos,
-				"property '"+propName+"' index directive must be an integer literal, got "+idxType.String()))
-			return
+		indexType = idxType
+		indexLiteralValue, err = a.evaluateConstant(prop.IndexValue)
+		if err == nil {
+			switch indexLiteralValue.(type) {
+			case int64, bool, string, float64:
+			default:
+				a.addStructuredError(NewPropertyDeclarationTypeMismatchError(prop.IndexValue.Pos(), "Unsupported property index constant"))
+				return
+			}
 		}
-		indexLiteralValue, err = a.evaluateConstantInt(prop.IndexValue)
 		if err != nil {
 			// Retain the inferred index type so both accessors can still be checked.
 			a.addStructuredError(NewGenericError(prop.AfterIndexPos, "Constant expression expected"))
@@ -222,7 +227,10 @@ func (a *Analyzer) analyzePropertyDecl(prop *ast.PropertyDecl, classType *types.
 	if prop.IndexValue != nil {
 		propInfo.HasIndexValue = true
 		propInfo.IndexValue = indexLiteralValue
-		propInfo.IndexValueType = types.INTEGER
+		propInfo.IndexValueType = indexType
+		if indexLiteralValue != nil {
+			propInfo.IndexExpr = a.defaultLiteral(prop.IndexValue, indexLiteralValue)
+		}
 	}
 
 	// Register property stub before validating specs (allows circular reference detection)

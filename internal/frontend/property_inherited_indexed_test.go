@@ -88,7 +88,7 @@ func TestCompile_InheritedIndexedReadBoundaries(t *testing.T) {
 	tests := []struct{ name, body, want string }{
 		{"nonempty call", "begin PrintLn(inherited Prop(1)[2]); end;", "Syntax Error: cannot call property 'Prop' as a method [line: 4, column: 15]"},
 		{"compatibility write remains unsupported", "begin inherited Prop()[1] := 2; end;", "Syntax Error: cannot call property 'Prop' as a method [line: 4, column: 7]"},
-		{"bare write remains unsupported", "begin inherited Prop[1] := 2; end;", "Syntax Error: Array expected [line: 4, column: 21]"},
+		{"bare write to read-only property", "begin inherited Prop[1] := 2; end;", "Syntax Error: Cannot set a value for a read-only property [line: 4, column: 21]"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

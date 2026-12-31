@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -348,7 +349,9 @@ func AnalyzeParsed(result *Result, source string, opts Options) *Result {
 	result.Diagnostics = filterSourceHints(result.Diagnostics, opts.HintsLevel)
 	if opts.SkipTypeCheck {
 		if result.Program != nil && !result.HasSemanticBlockingDiagnosticsInPhase(PhaseParsing) {
-			safeMonomorphize(result, opts)
+			if safeMonomorphize(result, opts) {
+				resolveUncheckedEmptyGroups(result, source, opts)
+			}
 		}
 		return result
 	}
@@ -382,17 +385,7 @@ func includeDirFor(filename string) string {
 	return filepath.Dir(filename)
 }
 
-func compileParsedResult(result *Result, source string, opts Options) *Result {
-	if result.Program == nil || result.HasSemanticBlockingDiagnosticsInPhase(PhaseParsing) {
-		return result
-	}
-
-	// Monomorphize generic types into concrete specializations before semantic
-	// analysis, so the analyzer and evaluator only ever see ordinary types.
-	if !safeMonomorphize(result, opts) {
-		return result
-	}
-
+func newSourceAnalyzer(result *Result, source string, opts Options) *semantic.Analyzer {
 	analyzer := semantic.NewAnalyzer()
 	analyzer.SetHostFunctions(opts.HostFunctions, opts.HostCalls)
 	analyzer.SetDWScriptCompatibility(opts.DWScriptCompatibility)
@@ -409,6 +402,55 @@ func compileParsedResult(result *Result, source string, opts Options) *Result {
 	analyzer.SetParseHadErrors(result.HasDiagnosticsInPhase(PhaseParsing))
 	analyzer.SetCompileStopped(result.HasParserStop())
 	analyzer.SetDeferredIndexStops(result.deferredIndexStops())
+	return analyzer
+}
+
+// [] is provisional syntax: only a declared property can consume the empty
+// argument list. Resolve that ambiguity without publishing type information,
+// rejecting unrelated type errors or changing parser-only diagnostics.
+func resolveUncheckedEmptyGroups(result *Result, source string, opts Options) {
+	for _, index := range result.deferredIndexStops() {
+		if !index.Empty {
+			continue
+		}
+		probe := *result
+		probe.Diagnostics = slices.Clone(result.Diagnostics)
+		opts.HostCalls = nil
+		analyzer := newSourceAnalyzer(&probe, source, opts)
+		if err := safeAnalyzeWithUnits(analyzer, &probe, opts); err != nil && len(analyzer.Errors()) == 0 {
+			// A failed probe without script diagnostics cannot establish ownership.
+			return
+		}
+		info := analyzer.GetSemanticInfo()
+		kept := result.Diagnostics[:0]
+		for _, diag := range result.Diagnostics {
+			if idx := diag.deferredIndex; idx != nil && idx.Empty && info.IsResolvedIndexedProperty(idx) {
+				continue
+			}
+			kept = append(kept, diag)
+		}
+		if len(kept) != len(result.Diagnostics) {
+			kept = append(kept, filterSourceHints(result.deferredLexerDiagnostics, opts.HintsLevel)...)
+			result.deferredLexerDiagnostics = nil
+			sortDiagnostics(kept)
+			result.Diagnostics = dropDiagnosticsAfterStop(kept)
+		}
+		return
+	}
+}
+
+func compileParsedResult(result *Result, source string, opts Options) *Result {
+	if result.Program == nil || result.HasSemanticBlockingDiagnosticsInPhase(PhaseParsing) {
+		return result
+	}
+
+	// Monomorphize generic types into concrete specializations before semantic
+	// analysis, so the analyzer and evaluator only ever see ordinary types.
+	if !safeMonomorphize(result, opts) {
+		return result
+	}
+
+	analyzer := newSourceAnalyzer(result, source, opts)
 	result.Analyzer = analyzer
 	result.SemanticAttempted = true
 

@@ -969,7 +969,7 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 		}
 
 	case *ast.IndexExpression:
-		if (!isCompound || a.dwscriptCompatibility) && a.analyzeIndexedClassAssignment(target, stmt, isCompound) {
+		if a.analyzeLexicalIndexAssignment(target, stmt) {
 			return
 		}
 		previousTarget := a.indexedAssignmentTarget
@@ -997,6 +997,12 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 		}
 		if binding := a.recordIndexBinding(target); binding != nil {
 			a.analyzeRecordIndex(target, binding, stmt)
+			return
+		}
+		if r, ok := a.classIndexRequest(target); ok {
+			if r.class != nil {
+				a.resolvePropertyWrite(r, stmt)
+			}
 			return
 		}
 		// Array index assignment: arr[i] := value or arr[i] += value

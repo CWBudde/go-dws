@@ -312,14 +312,14 @@ end;`,
 			expectedError: `Method "GetItem" has incompatible parameters`,
 		},
 		{
-			name: "index directive must be integer",
+			name: "index directive type must match getter",
 			input: `
 const cStr = 'hi';
 type TTest = class
 	function GetItem(i: Integer): String; begin Result := ''; end;
 	property First: String index cStr read GetItem;
 end;`,
-			expectedError: "index directive must be an integer",
+			expectedError: `Method "GetItem" has incompatible parameters`,
 		},
 		{
 			name: "index directive requires an extra parameter after bracket indices",

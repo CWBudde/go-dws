@@ -237,9 +237,29 @@ func (b *body) aggregateDescriptor(typ types.Type) ir.Type {
 	return ir.Invalid
 }
 
+// A checked method call bypasses the synthetic wrapper. This preserves
+// the selected method slot and any references or defaults on the writer.
+func (b *body) propertyMethod(site ast.Expression, binding *ast.PropertyBinding) *ir.Value {
+	call := binding.Method
+	owner, ok := b.classes[call.Owner]
+	if !ok {
+		return b.unsupported(site, "property method owner")
+	}
+	m := b.findMethod(site, owner, ident.Normalize(call.Name))
+	if m == nil {
+		return b.unsupported(site, "property method")
+	}
+	receiver := b.expr(binding.Read.Object)
+	return b.methodCall(site, binding.Read, receiver, m, call.Arguments, true)
+}
+
 func (b *body) propertyTarget(e ast.Expression) (*property, *ir.Value, []ast.Expression) {
 	if idx, ok := e.(*ast.IndexExpression); ok {
-		if binding := b.info.PropertyRead(idx); binding != nil {
+		binding := b.info.PropertyWrite(idx)
+		if binding == nil {
+			binding = b.info.PropertyRead(idx)
+		}
+		if binding != nil {
 			owner := b.classes[binding.DeclaringClass]
 			p := b.property(owner, ident.Normalize(binding.Property.Name))
 			if p == nil || len(p.indices) != len(binding.Indices) {
@@ -305,6 +325,12 @@ func (b *body) propertyTarget(e ast.Expression) (*property, *ir.Value, []ast.Exp
 }
 
 func (b *body) propertyAssign(s *ast.AssignmentStatement) bool {
+	if binding := b.info.PropertyWrite(s.Target); binding != nil && binding.Method != nil {
+		if _, compound := compound[s.Operator]; !compound {
+			b.propertyMethod(s.Target, binding)
+			return true
+		}
+	}
 	p, x, indices := b.propertyTarget(s.Target)
 	if p == nil {
 		return false

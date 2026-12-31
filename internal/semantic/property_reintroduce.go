@@ -81,10 +81,10 @@ func (a *Analyzer) inheritedPropertyHasClassReader(prop *types.PropertyInfo) boo
 	return false
 }
 
-// propertyReadRequest describes a named property after lexical lookup. The
+// propertyRequest describes a named property after lexical lookup. The
 // parser represents one comma-separated group as nested indices, outermost
 // first. A later bracket group belongs to the result of this read.
-type propertyReadRequest struct {
+type propertyRequest struct {
 	root                      ast.Expression
 	read                      *ast.MemberAccessExpression
 	class                     *types.ClassType
@@ -96,15 +96,15 @@ type propertyReadRequest struct {
 	called, metaclass, static bool
 }
 
-func (r propertyReadRequest) index() *ast.IndexExpression {
+func (r propertyRequest) index() *ast.IndexExpression {
 	if len(r.nodes) == 0 {
 		return nil
 	}
 	return r.nodes[0]
 }
 
-func explicitPropertyRead(call *ast.MethodCallExpression, class *types.ClassType, prop *types.PropertyInfo, metaclass bool, nodes []*ast.IndexExpression) propertyReadRequest {
-	return propertyReadRequest{
+func explicitPropertyRead(call *ast.MethodCallExpression, class *types.ClassType, prop *types.PropertyInfo, metaclass bool, nodes []*ast.IndexExpression) propertyRequest {
+	return propertyRequest{
 		root: call, class: class, prop: prop, nodes: nodes, mode: ast.PropertyReadExplicit,
 		read:   &ast.MemberAccessExpression{BaseNode: call.BaseNode, Object: call.Object, Member: call.Method},
 		called: true, paren: call.ParenPos, metaclass: metaclass,
@@ -120,18 +120,26 @@ func (a *Analyzer) analyzePropertyCompatibilityRead(call *ast.MethodCallExpressi
 }
 
 func (a *Analyzer) analyzeImplicitPropertyCompatibilityRead(call *ast.CallExpression, name *ast.Identifier, nodes []*ast.IndexExpression) (types.Type, bool) {
-	if a.currentClass == nil || (call != nil && (call.ParenPos.Line == 0 || len(call.Arguments) != 0)) {
+	r, ok := a.implicitPropertyRequest(call, name, nodes)
+	if !ok {
 		return nil, false
+	}
+	return a.resolvePropertyRead(r), true
+}
+
+func (a *Analyzer) implicitPropertyRequest(call *ast.CallExpression, name *ast.Identifier, nodes []*ast.IndexExpression) (propertyRequest, bool) {
+	if a.currentClass == nil || (call != nil && (call.ParenPos.Line == 0 || len(call.Arguments) != 0)) {
+		return propertyRequest{}, false
 	}
 	scope := a.implicitPropertyMethodScope(name.Value)
 	if scope == nil || a.hasHelperMethod(a.currentImplicitSelfType(), name.Value) != nil {
-		return nil, false
+		return propertyRequest{}, false
 	}
 	prop := visibleClassProperty(a.currentClass, name.Value)
 	if prop == nil || prop.IsIndexed != (len(nodes) > 0) || (!prop.IsIndexed && isFunctionPointerType(prop.Type)) {
-		return nil, false
+		return propertyRequest{}, false
 	}
-	r := propertyReadRequest{
+	r := propertyRequest{
 		root: name, class: a.currentClass, prop: prop, nodes: nodes, mode: ast.PropertyReadImplicit,
 		read:      &ast.MemberAccessExpression{BaseNode: name.BaseNode, Object: &ast.SelfExpression{BaseNode: name.BaseNode}, Member: name},
 		metaclass: a.inClassMethod, static: scope.classMethodStatic,
@@ -139,45 +147,53 @@ func (a *Analyzer) analyzeImplicitPropertyCompatibilityRead(call *ast.CallExpres
 	if call != nil {
 		r.root, r.called, r.paren = call, true, call.ParenPos
 		r.read.BaseNode = call.BaseNode
-	} else {
+	} else if len(nodes) > 0 {
 		r.afterName = nodes[len(nodes)-1].Token.Pos
+	}
+	return r, true
+}
+
+func (a *Analyzer) analyzeInheritedPropertyRead(expr *ast.InheritedExpression, parent *types.ClassType, nodes []*ast.IndexExpression) (types.Type, bool) {
+	r, ok := a.inheritedPropertyRequest(expr, parent, nodes)
+	if !ok {
+		return nil, false
 	}
 	return a.resolvePropertyRead(r), true
 }
 
-func (a *Analyzer) analyzeInheritedPropertyRead(expr *ast.InheritedExpression, parent *types.ClassType, nodes []*ast.IndexExpression) (types.Type, bool) {
+func (a *Analyzer) inheritedPropertyRequest(expr *ast.InheritedExpression, parent *types.ClassType, nodes []*ast.IndexExpression) (propertyRequest, bool) {
 	if expr.Method == nil || len(expr.Arguments) != 0 {
-		return nil, false
+		return propertyRequest{}, false
 	}
 	prop := visibleClassProperty(parent, expr.Method.Value)
 	if prop == nil || (!prop.IsIndexed && isFunctionPointerType(prop.Type)) || (len(nodes) > 0 && !prop.IsIndexed) {
-		return nil, false
+		return propertyRequest{}, false
 	}
-	r := propertyReadRequest{
+	r := propertyRequest{
 		root: expr, class: parent, prop: prop, nodes: nodes, mode: ast.PropertyReadInherited,
 		read:   &ast.MemberAccessExpression{BaseNode: expr.BaseNode, Object: &ast.SelfExpression{BaseNode: expr.BaseNode}, Member: expr.Method},
 		called: expr.IsCall, paren: expr.ParenPos, afterName: expr.AfterNamePos, metaclass: a.inClassMethod,
 	}
 	if prop.IsIndexed {
 		if a.inheritedIndexRecovery != nil && a.inheritedIndexRecovery.expression == expr || a.isInheritedIndexWriteTarget(r.index(), expr) {
-			return nil, false
+			return propertyRequest{}, false
 		}
 		for scope := a.symbols; scope != nil; scope = scope.outer {
 			if scope.classMethodOwner != nil {
 				if scope.classMethodStatic {
-					return nil, false
+					return propertyRequest{}, false
 				}
 				break
 			}
 		}
 	}
-	return a.resolvePropertyRead(r), true
+	return r, true
 }
 
 // checkPropertyCall preserves the diagnostic order of ReadName, ReadInherited
 // and ReadPropertyExpr. Only implicit scalar reads warn after consuming ().
 // Explicit scalar reads delegate deprecation to ordinary member analysis.
-func (a *Analyzer) checkPropertyCall(r propertyReadRequest) {
+func (a *Analyzer) checkPropertyCall(r propertyRequest) {
 	name, prop := r.read.Member, r.prop
 	if r.mode != ast.PropertyReadInherited {
 		a.addIdentifierCaseHint(name, prop.Name)
@@ -214,7 +230,7 @@ func (a *Analyzer) checkPropertyCall(r propertyReadRequest) {
 	}
 }
 
-func (r propertyReadRequest) diagnosticPosition() token.Position {
+func (r propertyRequest) diagnosticPosition() token.Position {
 	if r.prop.IsReintroduce && (r.prop.IsIndexed || r.mode == ast.PropertyReadInherited) {
 		if r.called {
 			return previousColumn(r.root.End())
@@ -224,7 +240,7 @@ func (r propertyReadRequest) diagnosticPosition() token.Position {
 	return r.read.Member.Token.Pos
 }
 
-func (a *Analyzer) resolvePropertyRead(r propertyReadRequest) types.Type {
+func (a *Analyzer) resolvePropertyRead(r propertyRequest) types.Type {
 	a.checkPropertyCall(r)
 	prop := r.prop
 	target := r.root
@@ -260,18 +276,11 @@ func (a *Analyzer) resolvePropertyRead(r propertyReadRequest) types.Type {
 			return result
 		}
 	}
-	owner := classPropertyOwner(r.class, prop)
-	var ownerName string
-	if owner != nil {
-		ownerName = owner.Name
-	}
-	a.semanticInfo.SetPropertyRead(target, &ast.PropertyReadBinding{
-		Read: r.read, Property: prop, Owner: ownerName, DeclaringClass: owner, Indices: indices, Mode: r.mode,
-	})
+	a.semanticInfo.SetPropertyRead(target, a.propertyBinding(r, indices, nil))
 	return result
 }
 
-func (a *Analyzer) recoverWriteOnlyRead(r propertyReadRequest) types.Type {
+func (a *Analyzer) recoverWriteOnlyRead(r propertyRequest) types.Type {
 	name := r.prop.Name
 	if !r.prop.IsIndexed && r.mode == ast.PropertyReadImplicit {
 		name = r.read.Member.Value

@@ -91,6 +91,20 @@ func (a *Analyzer) analyzeClassIndexRead(expr *ast.IndexExpression) (types.Type,
 	if a.indexedAssignmentTarget == expr {
 		return nil, false
 	}
+	r, ok := a.classIndexRequest(expr)
+	if !ok {
+		return nil, false
+	}
+	if r.class == nil {
+		return nil, true
+	}
+	if a.rejectUnusedProperty(expr, r.prop, r.read.Member.Pos(), indexedPropertyArguments(r.nodes)...) {
+		return r.prop.Type, true
+	}
+	return a.resolvePropertyRead(r), true
+}
+
+func (a *Analyzer) classIndexRequest(expr *ast.IndexExpression) (propertyRequest, bool) {
 	root, nodes := propertyIndexNodes(expr)
 	member, prop := a.namedClassIndex(root)
 	first := nodes[len(nodes)-1]
@@ -98,11 +112,11 @@ func (a *Analyzer) analyzeClassIndexRead(expr *ast.IndexExpression) (types.Type,
 		typ := a.indexReceiverPreview(root)
 		class, meta := propertyIndexClassReceiver(typ)
 		if class == nil || meta {
-			return nil, false
+			return propertyRequest{}, false
 		}
 		prop = a.getDefaultClassProperty(class)
 		if prop == nil || !prop.IsIndexed {
-			return nil, false
+			return propertyRequest{}, false
 		}
 		member = &ast.MemberAccessExpression{
 			BaseNode: first.BaseNode, Object: root,
@@ -112,15 +126,12 @@ func (a *Analyzer) analyzeClassIndexRead(expr *ast.IndexExpression) (types.Type,
 	receiver := a.classIndexReceiver(member.Object, a.analyzeIndexBase(member.Object))
 	class, meta := propertyIndexClassReceiver(receiver)
 	if class == nil {
-		return nil, true
+		return propertyRequest{}, true
 	}
-	if a.rejectUnusedProperty(expr, prop, member.Member.Pos(), indexedPropertyArguments(nodes)...) {
-		return prop.Type, true
-	}
-	return a.resolvePropertyRead(propertyReadRequest{
+	return propertyRequest{
 		root: root, read: member, mode: ast.PropertyReadExplicit, class: class, prop: prop,
 		nodes: nodes, afterName: first.Token.Pos, metaclass: meta,
-	}), true
+	}, true
 }
 
 func (a *Analyzer) addPropertyBracketHint(prop *types.PropertyInfo, pos token.Position) {
@@ -188,7 +199,7 @@ func (a *Analyzer) analyzeProbedReceiver(object ast.Expression) types.Type {
 	return a.analyzeExpression(object)
 }
 
-func (a *Analyzer) checkIndexedCompatibilityArguments(r propertyReadRequest, indices []ast.Expression) bool {
+func (a *Analyzer) checkIndexedCompatibilityArguments(r propertyRequest, indices []ast.Expression) bool {
 	class, prop, pos := r.class, r.prop, r.diagnosticPosition()
 	args, stopped := a.readPropertyIndexArguments(prop, indices, r.index())
 	if stopped {

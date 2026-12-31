@@ -66,3 +66,114 @@ Print(Obj.Rows[I()][J()]);`, Output: "BreceiverXindexIRJ5"},
 		{Name: "property-call/trailing-call", Source: readCallback + `Print(Obj.Prop[3](4)); Print(Obj.Prop()[5](6)); Print(Obj[7](8));`, Output: "G3C8G5C12G7C16"},
 	}
 }
+
+// PropertyCallDirectives checks the method argument list after inserting an index constant.
+func PropertyCallDirectives() []Case {
+	return []Case{
+		{Name: "property-call/directive-implicit", Source: `type TBase = class
+ function Get(a, tag: Integer): Integer; begin Print('G'); Print(a); Print(tag); Result := a+tag; end;
+ procedure Put(a, tag, v: Integer); begin Print('S'); Print(a); Print(tag); Print(v); end;
+ property P[i: Integer]: Integer index 7 read Get write Put reintroduce; default;
+end;
+type T = class(TBase)
+ procedure Test;
+end;
+procedure T.Test;
+begin
+ P[1] := 2; Self[3] := 4; inherited P[5] := 6;
+ Print(inherited P()[3]); Print(Self.P[2]); Print(P[1]);
+end;
+var Obj := new T;
+Obj.Test;`, Output: "S172S374S576G3710G279G178"},
+		{Name: "property-call/directive-order", Source: `const Code = 5;
+type T = class
+ function Get(a,b: Integer; const tag: Integer): Integer;
+ begin Print('G'); Print(a); Print(b); Print(tag); Result := a+b+tag; end;
+ procedure Put(a,b: Integer; const tag: Integer; v: Integer);
+ begin Print('S'); Print(a); Print(b); Print(tag); Print(v); end;
+ property P[i,j: Integer]: Integer index Code+2 read Get write Put reintroduce; default;
+end;
+var Obj := new T;
+function F: T; begin Print('F'); Result := Obj; end;
+function I: Integer; begin Print('I'); Result := 3; end;
+function J: Integer; begin Print('J'); Result := 4; end;
+function V: Integer; begin Print('V'); Result := 9; end;
+Print(F().P()[I(),J()]); F().P[I(),J()] := V();
+Print(Obj[I(),J()]); Obj[I(),J()] := V();`, Output: "FIJG34714FIJVS3479IJG34714IJVS3479"},
+		{Name: "property-call/directive-modes", Source: `type T = class
+ function Get(var a: Integer; const b: Integer; tag: Integer): Integer;
+ begin Inc(a); Print('G'); Print(a); Print(b); Print(tag); Result := a+tag; end;
+ procedure Put(var a: Integer; const b: Integer; tag: Integer; var v: Integer);
+ begin Inc(a); Inc(v); Print('S'); Print(a); Print(b); Print(tag); Print(v); end;
+ property P[var i: Integer; const j: Integer]: Integer index -2 read Get write Put reintroduce; default;
+end;
+var Obj := new T;
+var x := 3;
+var y := 8;
+Print(Obj.P()[x,1]); Print(x); Obj.P[x,2] := y; Print(x); Print(y);`, Output: "G41-224S52-2959"},
+		{Name: "property-call/directive-defaults", Source: `type T = class
+ function Get(a: Integer; tag: Integer = 4): Integer;
+ begin Print('G'); Print(a); Print(tag); Result := a+tag; end;
+ procedure Put(a: Integer; tag: Integer = 4; v: Integer = 9);
+ begin Print('S'); Print(a); Print(tag); Print(v); end;
+ property P[i: Integer]: Integer index 7 read Get write Put reintroduce; default;
+end;
+var Obj := new T;
+Print(Obj.P()[3]); Obj.P[3] := 5;
+Print(Obj.P[]); Obj.P[] := 6;`, Output: "G3710S375G7411S769"},
+		{Name: "property-call/directive-range", Source: `type T = class
+ function Get(a: Integer; tag: Integer): Integer; begin Print(a); Result := tag; end;
+ procedure Put(a,tag,v: Integer); begin Print(a); Print(tag); Print(v); end;
+ property P[i: Integer]: Integer index 4294967296 read Get write Put;
+ property Q[i: Integer]: Integer index -2147483649 read Get write Put;
+end;
+var Obj := new T;
+Print(Obj.P[1]); Obj.P[2] := 3; Print(Obj.Q[4]); Obj.Q[5] := 6;`, Output: "142949672962429496729634-21474836495-21474836496"},
+		{Name: "property-call/directive-typed", Source: `type T = class
+ function Get(a: Integer; tag: String): String; begin Print(a); Result := tag; end;
+ procedure Put(a: Integer; tag: String; v: String); begin Print(a); Print(tag); Print(v); end;
+ property P[i: Integer]: String index 'ab' read Get write Put;
+end;
+var Obj := new T;
+Print(Obj.P[1]); Obj.P[2] := 'xyz';`, Output: "1ab2abxyz"},
+		{Name: "property-call/directive-limits", Source: `type T = class
+ function Get(a: Integer; tag: Integer): Integer; begin Print(a); Result := tag; end;
+ procedure Put(a,tag,v: Integer); begin Print(a); Print(tag); Print(v); end;
+ property P[i: Integer]: Integer index High(Integer) read Get write Put;
+ property Q[i: Integer]: Integer index Low(Integer) read Get write Put;
+end;
+var Obj := new T;
+Print(Obj.P[1]); Obj.P[2] := 3; Print(Obj.Q[4]); Obj.Q[5] := 6;`, Output: "192233720368547758072922337203685477580734-92233720368547758085-92233720368547758086"},
+		{Name: "property-call/directive-primitives", Source: `type T = class
+ function ReadBool(i: Integer; tag: Boolean): Integer; begin if tag then Result := i else Result := -i; end;
+ function ReadFloat(i: Integer; tag: Float): Float; begin Result := i+tag; end;
+ property P[i: Integer]: Integer index False read ReadBool;
+ property Q[i: Integer]: Float index 1.5 read ReadFloat;
+end;
+var Obj := new T;
+Print(Obj.P[3]); Print(Obj.Q[4]);`, Output: "-35.5"},
+		{Name: "property-call/directive-shadow", Source: `const Tag = 7;
+type TBase = class
+ function Get(a: Integer; code: Integer = 4): Integer; begin Print(a); Result := code; end;
+ procedure Put(a: Integer; code: Integer = 4; v: Integer = 9); begin Print(a); Print(code); Print(v); end;
+ property P[i: Integer]: Integer index Tag read Get write Put reintroduce;
+end;
+type T = class(TBase)
+ procedure Test(Tag: Integer);
+end;
+procedure T.Test(Tag: Integer);
+begin
+ Print(inherited P()[3]); inherited P[4] := Tag;
+ Print(inherited P[]); inherited P[] := 5;
+end;
+var Obj := new T;
+Obj.Test(8);`, Output: "3747874759"},
+		{Name: "property-call/directive-scalar-typed", Source: `type T = class
+ function Get(tag: String): String; begin Result := tag; end;
+ procedure Put(tag: String; v: String); begin Print(tag); Print(v); end;
+ property P: String index 'ab' read Get write Put;
+end;
+var Obj := new T;
+Print(Obj.P); Obj.P := 'xyz';`, Output: "ababxyz"},
+	}
+}

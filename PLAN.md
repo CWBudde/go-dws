@@ -88,12 +88,12 @@ Keep accessor identity and argument modes in the checked binding used by
 
 ### Reintroduced properties
 
-- [x] 16.5 **Measure unqualified and chained reads.** Compare bare `Prop[i]`
+- [x] [16.5](https://github.com/CWBudde/go-dws/commit/c374f0fbef1ffc80c750f39f5aa3038178d3d873) **Measure unqualified and chained reads.** Compare bare `Prop[i]`
   inside a method (currently `Array expected`) with `Prop()[i]`, `Self.Prop[i]`
   and `inherited Prop[i]`. Keep `F.Prop()[i]` calling a returning function once.
   Measure `Obj()[i]` versus `Obj[i]` and a callable returning an indexable object.
   Distinguish `[i,j]` from `[i][j]` and test a trailing call on the result.
-- [ ] 16.6 **Bind explicit and implicit index values.** Measure a property
+- [x] 16.6 **Bind explicit and implicit index values.** Measure a property
   combining `index` with declared parameters against [the reference reader](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5419-L5483).
   Verify argument order, defaults, storage modes, range and error anchors
   for read, write and inherited access. Feed the directive value once.

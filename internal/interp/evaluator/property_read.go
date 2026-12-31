@@ -336,12 +336,28 @@ func (e *Evaluator) buildIndexDirectiveArgs(propInfo *types.PropertyInfo) ([]Val
 		return nil, nil
 	}
 
-	if propInfo.IndexValueType != nil && propInfo.IndexValueType.Equals(types.INTEGER) {
-		if intVal, ok := propInfo.IndexValue.(int64); ok {
-			return []Value{&runtime.IntegerValue{Value: intVal}}, nil
+	typ := types.GetUnderlyingType(propInfo.IndexValueType)
+	switch v := propInfo.IndexValue.(type) {
+	case int64:
+		if enum, ok := typ.(*types.EnumType); ok {
+			return []Value{runtime.NewEnumValue(enum.Name, enum, v)}, nil
+		}
+		if typ == types.INTEGER {
+			return []Value{&runtime.IntegerValue{Value: v}}, nil
+		}
+	case bool:
+		if typ == types.BOOLEAN {
+			return []Value{&runtime.BooleanValue{Value: v}}, nil
+		}
+	case string:
+		if typ == types.STRING {
+			return []Value{&runtime.StringValue{Value: v}}, nil
+		}
+	case float64:
+		if typ == types.FLOAT {
+			return []Value{&runtime.FloatValue{Value: v}}, nil
 		}
 	}
-
 	return nil, fmt.Errorf("property '%s' has unsupported index directive", propInfo.Name)
 }
 
@@ -606,6 +622,9 @@ func (e *Evaluator) evalBoundPropertyRead(expr ast.Expression, ctx *ExecutionCon
 	if binding == nil {
 		return nil, false
 	}
+	if binding.Property.IsIndexed && binding.Method != nil {
+		return e.evalPropertyMethod(binding, false, ctx), true
+	}
 	// Explicit scalar reads retain the ordinary member's dispatch semantics.
 	// Let that visitor evaluate the receiver exactly once.
 	if !binding.Property.IsIndexed && binding.Mode == ast.PropertyReadExplicit {
@@ -791,6 +810,10 @@ func (e *Evaluator) executeInheritedPropertyGetter(receiver Value, class runtime
 	if errVal != nil {
 		return errVal
 	}
+	return e.invokePropertyMethod(receiver, class, method, args, node, ctx)
+}
+
+func (e *Evaluator) invokePropertyMethod(receiver Value, class runtime.IClassInfo, method *runtime.MethodMetadata, args []Value, node ast.Node, ctx *ExecutionContext) Value {
 	if method.IsClassMethod {
 		value, err := e.typeSystem.CreateClassValue(class.GetName())
 		if err != nil {

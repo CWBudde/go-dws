@@ -436,6 +436,7 @@ type PropertyInfo struct {
 	// DefaultValue holds the folded declaration constant, not an initializer.
 	DefaultValue   any
 	IndexValue     any
+	IndexExpr      any // folded directive expression, independent of caller scope
 	ReadExpr       any
 	WriteExpr      any
 	IndexValueType Type

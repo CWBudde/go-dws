@@ -9,3 +9,7 @@ import (
 func TestPropertyCallReads(t *testing.T) {
 	checkBothModesCases(t, equivalence.PropertyCallReads())
 }
+
+func TestPropertyCallDirectives(t *testing.T) {
+	checkBothModesCases(t, equivalence.PropertyCallDirectives())
+}

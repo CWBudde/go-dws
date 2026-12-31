@@ -58,3 +58,82 @@ Syntax Error: Array expected [line: 11, column: 22]`},
 		})
 	}
 }
+
+func TestCompile_PropertyCallDirectives(t *testing.T) {
+	const script = `type TBase = class
+ function Get(a, tag: Integer): Integer; begin Print('G'); Print(a); Print(tag); Result := a+tag; end;
+ procedure Put(a, tag, v: Integer); begin Print('S'); Print(a); Print(tag); Print(v); end;
+ property P[i: Integer]: Integer index 7 read Get write Put reintroduce; default;
+end;
+type T = class(TBase)
+ procedure Test;
+end;
+procedure T.Test;
+begin
+ STMT
+end;
+var Obj := new T;
+Obj.Test;`
+	const typeError = `Syntax Error: Argument 0 expects type "Integer" instead of "Boolean"`
+	const valueError = `Syntax Error: Argument 2 expects type "Integer" instead of "Boolean"`
+	const varError = `Syntax Error: Argument 1 (tag) cannot be passed as Var-parameter`
+	const hint = `Hint: Property "P" reintroduced a method, you should remove empty brackets ()`
+	for _, tc := range []struct{ stmt, want string }{
+		{"Print(Self.P[3]); P[3] := 4; inherited P[3] := 4;", ""},
+		{"Print(Self.P[True]);", typeError + " [line: 11, column: 14]"},
+		{"Print(inherited P()[True]);", hint + " [line: 11, column: 19]\n" + typeError + " [line: 11, column: 20]"},
+		{"Self.P[True] := 4;", typeError + " [line: 11, column: 8]"},
+		{"Self.P[3] := True;", valueError + " [line: 11, column: 8]"},
+		{"P[3] := True;", valueError + " [line: 11, column: 3]"},
+		{"inherited P[True] := True;", typeError + " [line: 11, column: 13]\n" + valueError + " [line: 11, column: 13]"},
+		{"Self.P[3,7] := 4;", "Syntax Error: Too many arguments [line: 11, column: 8]"},
+		{"Self.P[] := 4;", "Syntax Error: More arguments expected [line: 11, column: 8]"},
+		{"Print(Self.P[]);", "Syntax Error: More arguments expected [line: 11, column: 14]"},
+	} {
+		t.Run(tc.stmt, func(t *testing.T) { checkPropertyDiagnostics(t, strings.Replace(script, "STMT", tc.stmt, 1), tc.want) })
+	}
+	t.Run("directive is a value", func(t *testing.T) {
+		source := strings.NewReplacer("a, tag: Integer", "a: Integer; var tag: Integer", "a, tag, v: Integer", "a: Integer; var tag: Integer; v: Integer", "STMT", "Print(Self.P[3]);\n inherited P[3] := 4;").Replace(script)
+		checkPropertyDiagnostics(t, source, varError+" [line: 11, column: 14]\n"+varError+" [line: 12, column: 13]")
+	})
+	t.Run("explicit index default mismatch", func(t *testing.T) {
+		const msg = "Syntax Error: Parameter 0 (i) - default value at implementation does not match declaration or forward"
+		source := strings.NewReplacer("a, tag: Integer", "a, tag: Integer = 0", "a, tag, v: Integer", "a, tag, v: Integer = 0", "STMT", "").Replace(script)
+		checkPropertyDiagnostics(t, source, msg+" [line: 4, column: 47]\n"+`Syntax Error: Method "Get" has incompatible parameters [line: 4, column: 47]`+"\n"+msg+" [line: 4, column: 57]\n"+`Syntax Error: Method "Put" has incompatible parameters [line: 4, column: 57]`)
+	})
+	t.Run("nonconstant directive", func(t *testing.T) {
+		source := "var v := 1;\n" + strings.NewReplacer("index 7", "index v", "STMT", "").Replace(script)
+		checkPropertyDiagnostics(t, source, "Syntax Error: Constant expression expected [line: 5, column: 42]")
+	})
+}
+
+func TestCompile_PropertyCallDirectiveEmptyGroup(t *testing.T) {
+	const prefix = `type T = class
+ function Get(a: Integer; tag: Integer = 4): Integer; begin Result := a+tag; end;
+ property P[i: Integer]: Integer index 7 read Get;
+end;
+var Obj := new T;
+`
+	opts := Options{SkipTypeCheck: true}
+	source := prefix + "Print(Obj.P[]);"
+	const provisional = "Syntax Error: Expression expected [line: 6, column: 13]"
+	if got := strings.Join(ParseWithOptions(source, opts).DiagnosticStrings(), "\n"); got != provisional {
+		t.Fatalf("parser diagnostics = %q", got)
+	}
+	for _, tc := range []struct{ source, want string }{
+		{source, ""},
+		{source + " UnknownName;", ""},
+		{source + " {$ERROR 'after'}", "Compile Error: after [line: 6, column: 19]"},
+		{prefix + "var a: array of Integer; Print(a[]);", "Syntax Error: Expression expected [line: 6, column: 34]"},
+		{prefix + "Print(Obj.P[1;);", `Syntax Error: "]" expected [line: 6, column: 14]
+Syntax Error: ")" expected [line: 6, column: 14]`},
+	} {
+		r := CompileWithOptions(tc.source, opts)
+		if got := strings.Join(r.DiagnosticStrings(), "\n"); got != tc.want {
+			t.Errorf("%s\ngot %q, want %q", tc.source, got, tc.want)
+		}
+		if r.Analyzer != nil || r.SemanticAttempted || r.SemanticSuccessful || r.SemanticInfo != nil {
+			t.Errorf("unchecked compilation exposed a checked program")
+		}
+	}
+}

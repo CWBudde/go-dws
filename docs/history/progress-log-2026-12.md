@@ -5464,3 +5464,48 @@ without the compatibility pair. Exceptions stop the chain
 (`BreceiverXindexIRJ5`). Calling a returned function prints `G3C8G5C12G7C16`
 for the plain, compatibility and default reads together. All 36 shared
 traces and both fixture comparisons passed.
+
+### 16.6 Declared indices and the index directive
+
+[ReadPropertyExpr](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5419-L5483)
+and [ReadPropertyWriteExpr](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5500-L5563)
+read the declared indices before invoking [ReadPropertyArrayAccessor](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5633-L5658).
+It appends the [typed constant](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L9745-L9754)
+and then the assigned expression. [TypeCheckArguments](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompilerUtils.pas#L647-L676)
+fills trailing defaults. [CheckPropertyFuncParams](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L9565-L9598)
+compares modes and defaults only for the explicit indices. Named
+[inherited access](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L4799-L4806)
+passes the same read/write flag and Self.
+
+Before this change `Self.P[3] := 4` printed `S374`, but `P[3] := 4` gave
+`More arguments expected` and `Array expected` at 11:2 and 11:3. The
+inherited variant gave `Array expected` at 11:13. A setter with `var v`
+mutated a copy, leaving the caller at 8. `P[]` could compile with an
+accessor default and fail at run time, while a write stopped at `]`.
+String, Boolean and Float directives were rejected as non-integers.
+
+The [checked binding](../../internal/semantic/property_binding.go)
+now records the method owner and complete arguments for evaluation and
+lowering. In [both modes](../../internal/testutil/equivalence/property_calls.go)
+unqualified, default and inherited accesses print `S172S374S576G3710G279G178`.
+Two explicit arguments, the constant 7 and the RHS print
+`FIJG34714FIJVS3479IJG34714IJVS3479`. The `var` index and assigned
+variable both retain storage (`G41-224S52-2959`). With `tag = 4` and
+`v = 9` as defaults, `P[]` calls `Get(7,4)` and `P[] := 6` calls
+`Put(7,6,9)`. The complete trace is `G3710S375G7411S769`.
+An inherited caller shadowing the declaration constant prints `3747874759`.
+The range cases retain 4294967296, -2147483649, `High(Integer)` and
+`Low(Integer)` in both directions. String, Boolean and Float controls
+print `1ab2abxyz`, `ababxyz` and `-35.5`.
+
+[Complete diagnostics](../../internal/frontend/property_calls_test.go)
+use normal hints and dictionary diagnostics off. For a flagged property
+the bare read checks argument 0 at 11:14. The inherited compatibility
+read hints at 11:19 then checks at 11:20. A wrong setter value is
+argument 2 at 11:8, 11:3 or 11:13 for explicit, implicit or inherited
+access. A `var` directive parameter rejects argument 1 at the read and
+write. An accessor-only default on a declared parameter emits the detail
+then summary at 4:47 and 4:57. A variable directive gives only
+`Constant expression expected` at 5:42. Parser-only clients retain the
+provisional empty-group error. Unchecked compilation resolves that ambiguity
+without publishing a checked program or suppressing an ordinary array error.

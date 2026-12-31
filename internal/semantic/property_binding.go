@@ -1,0 +1,149 @@
+package semantic
+
+import (
+	"github.com/cwbudde/go-dws/internal/types"
+	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/ident"
+)
+
+// Keep the public declaration separate from the method it exposes. A
+// promotion or forwarding property can belong to a different class.
+func (a *Analyzer) propertyBinding(r propertyRequest, indices []ast.Expression, stmt *ast.AssignmentStatement) *ast.PropertyBinding {
+	owner := classPropertyOwner(r.class, r.prop)
+	binding := &ast.PropertyBinding{
+		Read: r.read, Property: r.prop, DeclaringClass: owner, Indices: indices, Mode: r.mode,
+	}
+	if owner != nil {
+		binding.Owner = owner.Name
+	}
+	binding.Method = a.propertyMethodBinding(r, indices, stmt)
+	return binding
+}
+
+func (a *Analyzer) propertyMethodBinding(r propertyRequest, indices []ast.Expression, stmt *ast.AssignmentStatement) *ast.PropertyMethodBinding {
+	prop := r.prop
+	kind, class, name := prop.ReadKind, prop.ReadOwner, prop.ReadSpec
+	if stmt != nil {
+		kind, class, name = prop.WriteKind, prop.WriteOwner, prop.WriteSpec
+	}
+	if kind != types.PropAccessMethod {
+		return nil
+	}
+	owner := r.class
+	for ; owner != nil; owner = owner.Parent {
+		if ident.Equal(owner.Name, class) {
+			break
+		}
+	}
+	if owner == nil {
+		return nil
+	}
+	sig := a.propertyClassAccessor(r.class, prop, stmt != nil)
+	if sig == nil {
+		return nil
+	}
+	// ReadPropertyArrayAccessor appends the directive, then the RHS, before
+	// filling any trailing defaults. A missing index can shift both operands.
+	args := make([]ast.Expression, 0, len(sig.Parameters))
+	args = append(args, indices...)
+	if prop.HasIndexValue {
+		directive, ok := prop.IndexExpr.(ast.Expression)
+		if !ok || directive == nil {
+			return nil
+		}
+		args = append(args, directive)
+	}
+	if stmt != nil {
+		args = append(args, stmt.Value)
+	}
+	for i := len(args); i < len(sig.Parameters) && i < len(sig.DefaultValues); i++ {
+		expr, ok := sig.DefaultValues[i].(ast.Expression)
+		if !ok || expr == nil {
+			break
+		}
+		args = append(args, a.semanticInfo.ParameterDefault(expr))
+	}
+	return &ast.PropertyMethodBinding{Owner: owner, Name: name, Arguments: args}
+}
+
+// Resolve a lexical property before probing a default indexer on its value.
+func (a *Analyzer) analyzeLexicalIndexAssignment(target *ast.IndexExpression, stmt *ast.AssignmentStatement) bool {
+	root, nodes := propertyIndexNodes(target)
+	var r propertyRequest
+	var ok bool
+	switch v := root.(type) {
+	case *ast.Identifier:
+		r, ok = a.implicitPropertyRequest(nil, v, nodes)
+	case *ast.InheritedExpression:
+		if !v.IsCall && a.currentClass != nil && a.currentHelperType == nil {
+			r, ok = a.inheritedPropertyRequest(v, a.currentClass.Parent, nodes)
+		}
+	}
+	if ok {
+		a.resolvePropertyWrite(r, stmt)
+	}
+	return ok
+}
+
+// ReadPropertyWriteExpr consumes indices and the operator before checking
+// writer access. The method checks the whole list after reading the RHS.
+func (a *Analyzer) resolvePropertyWrite(r propertyRequest, stmt *ast.AssignmentStatement) {
+	a.checkPropertyCall(r)
+	prop, pos := r.prop, r.diagnosticPosition()
+	indices := indexedPropertyArguments(r.nodes)
+	if index := r.index(); index != nil {
+		a.semanticInfo.MarkResolvedIndexedProperty(index)
+	}
+	args, stopped := a.readPropertyIndexArguments(prop, indices, r.index())
+	if stopped {
+		return
+	}
+	compound := a.checkPropertyAssignmentOperator(stmt)
+	switch {
+	case prop.WriteKind == types.PropAccessNone:
+		a.addStructuredError(NewReadOnlyPropertyError(pos, prop.Name))
+		return
+	case compound && prop.ReadKind == types.PropAccessNone:
+		a.addStructuredError(NewWriteOnlyPropertyError(pos, prop.Name))
+		return
+	case r.metaclass && !prop.ClassWriter && !prop.IsClassProperty:
+		a.addStructuredError(NewPropertyWriteShouldBeStaticMethodError(pos))
+		a.addStructuredError(NewClassMethodOrConstructorExpectedError(pos))
+		return
+	}
+	value, stopped := a.readPropertyAssignmentValue(stmt, prop.Type)
+	if stopped {
+		return
+	}
+	if compound {
+		if value != nil {
+			a.isCompoundOperatorValid(stmt, prop.Type, value)
+		}
+		value = prop.Type
+	}
+	a.checkWriterArguments(r, stmt, args, value)
+	a.semanticInfo.SetResolvedType(stmt.Target, prop.Type)
+	a.semanticInfo.SetPropertyWrite(stmt.Target, a.propertyBinding(r, indices, stmt))
+}
+
+func (a *Analyzer) checkWriterArguments(r propertyRequest, stmt *ast.AssignmentStatement, args []propertyIndexArgument, value types.Type) {
+	prop := r.prop
+	signature := a.propertyClassAccessor(r.class, prop, true)
+	if r.mode == ast.PropertyReadExplicit && !r.called && !prop.HasIndexValue && !setterValueByRef(signature) && a.checkValueIndices(prop, args) {
+		// Preserve the usual index and assignment diagnostics for value slots.
+		if value != nil && !a.canAssign(value, prop.Type) {
+			a.reportAssignmentTypeMismatch(allocationMismatchPos(stmt.Value, stmt.Token.Pos), stmt.Token.Pos, value, prop.Type)
+		}
+	} else {
+		a.checkPropertyWriteArguments(stmt, prop, args, value, signature, r.diagnosticPosition())
+	}
+
+}
+
+func setterValueByRef(signature *types.FunctionType) bool {
+	if signature == nil {
+		return false
+	}
+	i := len(signature.Parameters) - 1
+	return i >= 0 && i < len(signature.VarParams) && signature.VarParams[i]
+}

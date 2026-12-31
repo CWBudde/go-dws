@@ -273,16 +273,14 @@ func (a *Analyzer) propertyClassAccessor(class *types.ClassType, prop *types.Pro
 	return signature
 }
 
-// analyzeVarClassPropertyArguments is entered after receiver/property lookup.
-// Writes consume the RHS before the selected method checks its indices.
-func (a *Analyzer) analyzeVarClassPropertyArguments(expr *ast.IndexExpression, prop *types.PropertyInfo, class *types.ClassType, indices []ast.Expression, member *ast.MemberAccessExpression, metaclass bool, stmt *ast.AssignmentStatement) types.Type {
+func (a *Analyzer) analyzeVarClassPropertyArguments(expr *ast.IndexExpression, prop *types.PropertyInfo, class *types.ClassType, indices []ast.Expression, member *ast.MemberAccessExpression, metaclass bool) types.Type {
 	pos := expr.Token.Pos
 	if member != nil {
 		pos = member.Member.Token.Pos
 	}
-	write := stmt != nil
+
 	a.warnDeprecatedPropertyUsage(prop, pos)
-	if !write && prop.ReadKind == types.PropAccessNone {
+	if prop.ReadKind == types.PropAccessNone {
 		a.addStructuredError(NewWriteOnlyPropertyError(pos, prop.Name))
 		a.addStructuredError(NewGenericError(expr.Token.Pos, "Array expected"))
 		return prop.Type
@@ -291,78 +289,10 @@ func (a *Analyzer) analyzeVarClassPropertyArguments(expr *ast.IndexExpression, p
 	if stopped {
 		return nil
 	}
-	if write {
-		a.checkPropertyAssignmentOperator(stmt)
-	}
-	if !a.checkVarClassPropertyAccess(prop, class, member, metaclass, write, pos) {
-		return prop.Type
-	}
-
-	if write {
-		value, stopped := a.readPropertyAssignmentValue(stmt, prop.Type)
-		if stopped {
-			return nil
-		}
-		a.checkPropertyWriteArguments(stmt, prop, args, value, a.propertyClassAccessor(class, prop, true), pos)
-	} else {
+	if !metaclass || member == nil || a.checkIndexedPropertyMetaclassAccess(class, prop, member) {
 		a.checkPropertyReadArguments(prop, args, a.propertyClassAccessor(class, prop, false), pos)
 	}
 	return prop.Type
-}
-
-func (a *Analyzer) checkVarClassPropertyAccess(prop *types.PropertyInfo, class *types.ClassType, member *ast.MemberAccessExpression, metaclass, write bool, pos token.Position) bool {
-	if write {
-		if member != nil {
-			return a.checkIndexedPropertyWriteTarget(member, prop)
-		}
-		if prop.WriteKind == types.PropAccessNone {
-			a.addStructuredError(NewReadOnlyPropertyError(pos, prop.Name))
-			return false
-		}
-	} else if metaclass && member != nil {
-		return a.checkIndexedPropertyMetaclassAccess(class, prop, member)
-	}
-	return true
-}
-
-// Var indices and strict combined writes need the setter path so the compiler
-// reaches the assignment operator only after reading all index arguments.
-func (a *Analyzer) analyzeIndexedClassAssignment(expr *ast.IndexExpression, stmt *ast.AssignmentStatement, compound bool) bool {
-	root, nodes := propertyIndexNodes(expr)
-	var member *ast.MemberAccessExpression
-	receiver := root
-	if m, ok := a.indexPropertyMember(root); ok {
-		member = m
-		receiver = m.Object
-	}
-	// Compatibility/inherited writes keep their deliberately separate boundary.
-	if _, inherited := root.(*ast.InheritedExpression); inherited {
-		return false
-	}
-	if !a.indexedClassAssignmentCandidate(receiver, member, compound) {
-		return false
-	}
-	objectType := a.analyzeExpression(receiver)
-	resolved := types.GetUnderlyingType(objectType)
-	class, ok := resolved.(*types.ClassType)
-	metaclass := false
-	if meta, isMeta := resolved.(*types.ClassOfType); isMeta {
-		class, ok, metaclass = meta.ClassType, true, true
-	}
-	if !ok {
-		return false
-	}
-	var prop *types.PropertyInfo
-	if member != nil {
-		prop, _ = class.GetProperty(member.Member.Value)
-	} else {
-		prop = a.getDefaultClassProperty(class)
-	}
-	if prop == nil || !prop.IsIndexed || (!compound && !propertyHasVarIndices(prop)) {
-		return false
-	}
-	a.analyzeVarClassPropertyArguments(expr, prop, class, indexedPropertyArguments(nodes), member, metaclass, stmt)
-	return true
 }
 
 // A setter's RHS is read before TypeCheckArguments, and a child compiler stop
@@ -377,7 +307,7 @@ func (a *Analyzer) readPropertyAssignmentValue(stmt *ast.AssignmentStatement, ex
 }
 
 func (a *Analyzer) checkPropertyWriteArguments(stmt *ast.AssignmentStatement, prop *types.PropertyInfo, indices []propertyIndexArgument, value types.Type, signature *types.FunctionType, pos token.Position) {
-	if prop.WriteKind == types.PropAccessField {
+	if prop.WriteKind == types.PropAccessField || value != nil && isJSONReferenceBoxingMismatch(value, prop.Type) {
 		if value != nil && !a.canAssign(value, prop.Type) {
 			a.reportPropertyAssignmentMismatch(stmt.Value, prop, value, pos, stmt.Token.Pos)
 		}
@@ -386,24 +316,6 @@ func (a *Analyzer) checkPropertyWriteArguments(stmt *ast.AssignmentStatement, pr
 	args := propertyAccessorArguments(prop, indices)
 	args = append(args, propertyIndexArgument{expression: stmt.Value, typ: value})
 	a.checkPropertyAccessorArguments(args, propertyAccessorSignature(prop, signature, true), pos)
-}
-
-func (a *Analyzer) indexedClassAssignmentCandidate(receiver ast.Expression, member *ast.MemberAccessExpression, compound bool) bool {
-	inferred := a.inferMemberObjectType(receiver)
-	if inferred == nil {
-		return true
-	}
-	class, _ := propertyIndexClassReceiver(inferred)
-	if class == nil {
-		return false
-	}
-	var prop *types.PropertyInfo
-	if member != nil {
-		prop, _ = class.GetProperty(member.Member.Value)
-	} else {
-		prop = a.getDefaultClassProperty(class)
-	}
-	return prop != nil && prop.IsIndexed && (compound || propertyHasVarIndices(prop))
 }
 
 // Copies declaration-selected immutable signatures, including forwarding and

@@ -44,6 +44,7 @@ func Cases() []Case {
 	cases = append(cases, IndexCompounds()...)
 	cases = append(cases, RecordIndexAccessors()...)
 	cases = append(cases, PropertyCallReads()...)
+	cases = append(cases, PropertyCallDirectives()...)
 	return append(cases,
 		Case{
 			Name: "sizeof/upstream",
