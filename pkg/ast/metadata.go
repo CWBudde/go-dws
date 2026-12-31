@@ -644,11 +644,14 @@ func (si *SemanticInfo) PropertyRead(expr Expression) *PropertyReadBinding {
 }
 
 // RecordIndexBinding identifies a single property bracket group. Receiver
-// includes earlier groups, if any. Property owns the argument names and modes.
+// includes earlier groups, if any. Property owns the public signature.
+// Reader and Writer own the parameter names in the selected accessor bodies.
 type RecordIndexBinding struct {
 	Receiver Expression
 	Owner    *types.RecordType
 	Property *types.RecordPropertyInfo
+	Reader   *types.RecordPropertyInfo
+	Writer   *types.RecordPropertyInfo
 	Indices  []Expression
 }
 

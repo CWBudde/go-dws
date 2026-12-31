@@ -119,3 +119,83 @@ PrintLn(rows[0,0].F); PrintLn(other.F); PrintLn(saved[0]); PrintLn(a[0]);`
 			"PrintLn(obj.F); PrintLn(saved[0]); PrintLn(a[0]);", Output: "RIJGVS20\n6\n100\n"},
 	}
 }
+
+// RecordIndexAccessors exercises bodies in their declaring scope. Forwarding
+// changes the public parameter names without changing storage or evaluation.
+func RecordIndexAccessors() []Case {
+	const members = `
+ property P[a: Integer]: Integer read (a+1) write (F := Value+a);
+ property Q[b: Integer]: Integer read P write P;
+ property Last[c: Integer]: Integer read Q write Q; default;
+end;
+`
+	const use = `var a := 100;
+Print(r.P[3]); Print(r.Last[5]); r[7] := 2; Print(r.F); Print(a);`
+	return []Case{
+		{Name: "record-index/expression", Source: "type T = record F: Integer;" + members + "var r: T; " + use, Output: "469100"},
+		{Name: "record-index/expression-inline", Source: "var r: record F: Integer;" + members + use, Output: "469100"},
+		{Name: "record-index/expression-anonymous", Source: "var r := record F := 0;" + members + use, Output: "469100"},
+		{Name: "record-index/forward-expression", Source: `var bias := 2;
+function Bump(var n: Integer): Integer;
+begin Print('G'); Inc(n); Result := n; end;
+type T = record
+ private
+  F: Integer;
+  property P[var slot: Integer; const delta: Integer]: Integer
+    read (Bump(slot)+delta+bias+Self.F) write (slot := Value+delta+bias);
+  property Q[var x: Integer; const y: Integer]: Integer read P write P;
+ public
+  property Last[var i: Integer; const j: Integer]: Integer read Q write Q; default;
+end;
+procedure Use;
+begin
+ var r: T; var a := 3; var bias := 100;
+ PrintLn(r.Last[a,1]); PrintLn(a);
+ r[a,5] := 8; PrintLn(a); PrintLn(bias);
+end;
+Use();`, Output: "G7\n4\n15\n100\n"},
+		{Name: "record-index/forward-method", Source: `type T = record
+ F: Integer;
+ function Get(var n: Integer): Integer;
+ begin Print('G'); Inc(n); Result := n+F; end;
+ procedure Put(var m: Integer; v: Integer);
+ begin Print('S'); m += v; F := m; end;
+ property P[var a: Integer]: Integer read Get write Put;
+ property Q[var b: Integer]: Integer read P write P;
+ property Last[var c: Integer]: Integer read Q write Q; default;
+end;
+var r: T; var i := 3;
+Print(r[i]); Print(i); r.Last[i] := 2; Print(i); Print(r.F);`, Output: "G44S66"},
+		{Name: "record-index/forward-static", Source: `type T = record
+ class property P[var a: Integer]: Integer read (a+1) write (a := Value+1);
+ class property Q[var b: Integer]: Integer read P write P; default;
+end;
+var i := 3; Print(T.Q[i]); T[i] := 5; Print(i);`, Output: "46"},
+		{Name: "record-index/forward-split", Source: `var F := 10;
+type T = record
+ F: Integer;
+ property Reader[var left: Integer]: Integer read (F+left);
+ property Writer[var right: Integer]: Integer write (right := Value+F);
+ property Both[var slot: Integer]: Integer read Reader write Writer;
+end;
+var r: T; r.F := 2; var i := 3;
+Print(r.Both[i]); r.Both[i] := 7; Print(i); Print(F);`, Output: "5910"},
+		{Name: "record-index/writer-reads", Source: `type T = record
+ F: Integer;
+ property P[a: Integer]: Integer read (F+a) write (F := Self.P[a]+Value);
+end;
+var r: T; r.F := 3; r.P[2] := 4; Print(r.F); Print(r.P[1]);`, Output: "910"},
+		{Name: "record-index/forward-exception", Source: `function Check(var i: Integer): Integer;
+begin Inc(i); if i<3 then raise Exception.Create('fail'); Result := i; end;
+type T = record
+ F: Integer;
+ property P[var a: Integer]: Integer read (Check(a)) write (F := Check(a)+Value);
+ property Q[var b: Integer]: Integer read P write P; default;
+end;
+var r: T; var i := 0;
+try Print(r[i]); except on E: Exception do Print(E.Message); end;
+Print(i);
+try r.Q[i] := 9; except on E: Exception do Print(E.Message); end;
+Print(i); Print(r.F); r[i] := 5; Print(r.F); Print(r.Q[i]); Print(i);`, Output: "fail1fail20844"},
+	}
+}

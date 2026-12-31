@@ -26,3 +26,7 @@ func TestRecordIndexWrites(t *testing.T) {
 		})
 	}
 }
+
+func TestRecordIndexAccessors(t *testing.T) {
+	checkBothModesCases(t, equivalence.RecordIndexAccessors())
+}

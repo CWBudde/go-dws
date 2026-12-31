@@ -153,6 +153,31 @@ and calls the setter with the same captured arguments. A getter that
 increments a `var` index changes what the setter sees. Compatibility mode
 rejects combined assignments to properties.
 
+### Expressions and forwarding
+
+An expression can use its own index names, the record's fields and names
+visible where the record was declared. A writer also receives `Value`.
+
+```pascal
+type TLookup = record
+  F: Integer;
+  property P[a: Integer]: Integer read (a+1) write (F := Value+a);
+  property Q[b: Integer]: Integer read P write P;
+  property Last[c: Integer]: Integer read Q write Q; default;
+end;
+var r: TLookup;
+PrintLn(r.P[3]);
+r[7] := 2;
+PrintLn(r.F);
+```
+
+This prints `4` and `9`. Both forwarded properties call the body declared
+on `P`, where the index is named `a`. Forwarding a `var` index passes
+the caller's storage all the way through. A property can forward its two
+sides separately, including to private members of the same record.
+Circular forwarding and attempts to use a missing getter or setter are
+declaration errors.
+
 ## Helpers
 
 A nonstatic class method in a record helper receives a record type value as

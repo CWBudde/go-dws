@@ -38,3 +38,27 @@ func (p *RecordPropertyInfo) IndexSignature() *PropertyInfo {
 		IndexParamModes: p.IndexParamModes,
 	}
 }
+
+// IndexAccessor follows one side of an indexed property to the declaration
+// that supplies its body. A reader and writer may lead to different properties.
+// A chain longer than the owner's property table must contain a cycle.
+func (rt *RecordType) IndexAccessor(p *RecordPropertyInfo, write bool) *RecordPropertyInfo {
+	if rt == nil || p == nil {
+		return nil
+	}
+	for range len(rt.Properties) + 1 {
+		name := p.ReadField
+		if write {
+			name = p.WriteField
+		}
+		if name == "" || rt.HasMethod(name) || rt.HasClassMethod(name) {
+			return p
+		}
+		next := rt.GetProperty(name)
+		if next == nil {
+			return p
+		}
+		p = next
+	}
+	return nil
+}

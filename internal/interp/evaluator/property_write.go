@@ -253,7 +253,7 @@ func (e *Evaluator) executeRecordPropertyWrite(record Value, propInfo *types.Rec
 	// Expression-based write: execute the assignment statement with Self, fields,
 	// and the implicit `Value` bound.
 	if propInfo.WriteKind == types.PropAccessExpression && propInfo.WriteExpr != nil {
-		return e.executeRecordExpressionWrite(recVal, propInfo, value, node, ctx)
+		return e.evalRecordExpression(recVal, propInfo, nil, value, node, ctx)
 	}
 
 	// Check if property has write access
@@ -269,37 +269,6 @@ func (e *Evaluator) executeRecordPropertyWrite(record Value, propInfo *types.Rec
 
 	// Field-backed property - direct field assignment
 	return e.executeRecordFieldBackedPropertyWrite(recVal, propInfo, value, node)
-}
-
-// executeRecordExpressionWrite executes an expression-based record property setter.
-// The write statement sees Self, live field references and the implicit
-// Value parameter, which can hide a field of the same name.
-func (e *Evaluator) executeRecordExpressionWrite(recVal *runtime.RecordValue, propInfo *types.RecordPropertyInfo, value Value, node ast.Node, ctx *ExecutionContext) Value {
-	stmt, ok := propInfo.WriteExpr.(ast.Statement)
-	if !ok {
-		return e.newError(node, "property '%s' has invalid write statement type", propInfo.Name)
-	}
-
-	defer enterDeclarationEnv(recordDeclarationEnv(recVal.Metadata), ctx)()
-	ctx.PushEnv()
-	defer ctx.PopEnv()
-
-	release, errVal := e.enterRecordPropertyExpr(propInfo, node, ctx)
-	if errVal != nil {
-		return errVal
-	}
-	defer release()
-
-	ctx.Env().Define("Self", recVal)
-	e.bindRecordMethodFields(recVal, ctx)
-	e.bindRecordMethodClassState(recVal, ctx)
-	ctx.DefineVariable("Value", value)
-
-	result := e.Eval(stmt, ctx)
-	if isError(result) {
-		return result
-	}
-	return value
 }
 
 // executeRecordFieldBackedPropertyWrite handles field-backed record property writes.

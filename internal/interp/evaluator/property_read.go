@@ -113,7 +113,7 @@ func (e *Evaluator) executeRecordPropertyRead(record Value, propInfo *types.Reco
 
 	// Expression-based read: evaluate with Self and fields bound.
 	if propInfo.ReadKind == types.PropAccessExpression && propInfo.ReadExpr != nil {
-		return e.executeRecordExpressionRead(recVal, propInfo, node, ctx)
+		return e.evalRecordExpression(recVal, propInfo, nil, nil, node, ctx)
 	}
 
 	if propInfo.ReadField == "" {
@@ -140,41 +140,14 @@ func (e *Evaluator) executeRecordPropertyRead(record Value, propInfo *types.Reco
 		propInfo.Name, propInfo.ReadField, recVal.GetRecordTypeName())
 }
 
-// executeRecordExpressionRead evaluates an expression-based record property
-// getter. Self and the record's fields are bound so the expression can reference
-// fields, other properties, and methods directly.
-func (e *Evaluator) executeRecordExpressionRead(recVal *runtime.RecordValue, propInfo *types.RecordPropertyInfo, node ast.Node, ctx *ExecutionContext) Value {
-	exprNode, ok := propInfo.ReadExpr.(ast.Expression)
-	if !ok {
-		return e.newError(node, "property '%s' has invalid read expression type", propInfo.Name)
-	}
-
-	defer enterDeclarationEnv(recordDeclarationEnv(recVal.Metadata), ctx)()
-	ctx.PushEnv()
-	defer ctx.PopEnv()
-
-	release, errVal := e.enterRecordPropertyExpr(propInfo, node, ctx)
-	if errVal != nil {
-		return errVal
-	}
-	defer release()
-
-	ctx.Env().Define("Self", recVal)
-	e.bindRecordMethodFields(recVal, ctx)
-	e.bindRecordMethodClassState(recVal, ctx)
-
-	return e.Eval(exprNode, ctx)
-}
-
 // enterRecordPropertyExpr guards an expression-backed record property accessor
 // against circular references. It pushes the property's identity onto the
 // property chain (so nested reads/writes of the same property are detected) and
 // returns a release function to pop it, or an error value if a cycle is found.
-// Keyed by RecordPropertyInfo identity so distinct same-named properties do not
-// collide.
-func (e *Evaluator) enterRecordPropertyExpr(propInfo *types.RecordPropertyInfo, node ast.Node, ctx *ExecutionContext) (func(), Value) {
+// Keyed by declaration and direction so a writer can call its getter.
+func (e *Evaluator) enterRecordPropertyExpr(propInfo *types.RecordPropertyInfo, write bool, node ast.Node, ctx *ExecutionContext) (func(), Value) {
 	propCtx := ctx.PropContext()
-	propKey := fmt.Sprintf("%p", propInfo)
+	propKey := fmt.Sprintf("%p/%t", propInfo, write)
 	for _, prop := range propCtx.PropertyChain {
 		if prop == propKey {
 			return nil, e.newError(node, "circular property reference detected: %s", propInfo.Name)

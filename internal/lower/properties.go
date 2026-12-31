@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/cwbudde/go-dws/internal/ir"
@@ -13,6 +14,7 @@ type property struct {
 	readKey, writeKey *ast.StringLiteral
 	name              *ast.Identifier
 	load, store       *ir.Function
+	globals           map[string]storage
 	read              ast.Expression
 	write             ast.Statement
 	index             ast.Expression
@@ -298,12 +300,12 @@ func (b *body) propertyAssign(s *ast.AssignmentStatement) bool {
 	args := b.indexArguments(p, b.propertyAt(s.Target, p, x), indices, s.Value)
 	var value *ir.Value
 	if op, ok := compound[s.Operator]; ok {
-		old := b.invoke(s.Target, b.accessor(p, false), args)
+		old := b.invoke(s.Target, b.accessorAt(s.Target, p, false), args)
 		value = b.convert(s, b.operation(s, op, old, b.expr(s.Value)), p.typ)
 	} else {
 		value = b.assignedValue(s.Value, p.typ)
 	}
-	b.invoke(s.Target, b.accessor(p, true), append(args, value))
+	b.invoke(s.Target, b.accessorAt(s.Target, p, true), append(args, value))
 	return true
 }
 func (b *body) readProperty(site ast.Expression, x *ir.Value, p *property, indices []ast.Expression) *ir.Value {
@@ -314,8 +316,31 @@ func (b *body) readProperty(site ast.Expression, x *ir.Value, p *property, indic
 	if len(indices) == 0 {
 		b.checkReceiver(site, args[0], false)
 	}
-	return b.invoke(site, b.accessor(p, false), args)
+	return b.invoke(site, b.accessorAt(site, p, false), args)
 }
+
+// Forwarding reuses the original accessor. Its own names bind the already
+// prepared arguments, including live addresses. The two sides can differ.
+func (b *body) accessorAt(site ast.Expression, p *property, write bool) *ir.Function {
+	if index, ok := site.(*ast.IndexExpression); ok {
+		if binding := b.info.RecordIndex(index); binding != nil {
+			owner := binding.Reader
+			if write {
+				owner = binding.Writer
+			}
+			if owner != nil && owner != binding.Property {
+				next := b.property(p.owner, ident.Normalize(owner.Name))
+				if next == nil || len(next.indices) != len(p.indices) {
+					b.unsupported(index, "forwarded record property accessor")
+				} else {
+					p = next
+				}
+			}
+		}
+	}
+	return b.accessor(p, write)
+}
+
 func (b *body) selfType(t ir.Type) ir.Type {
 	if b.definition(t).Kind == ir.RecordType {
 		return b.address(t)
@@ -356,6 +381,8 @@ func (b *body) accessor(p *property, writer bool) *ir.Function {
 	f.accessorName = p.name
 	f.receiver = f.fn.AddParam("Self", b.propertySelfType(p))
 	f.vars = make(map[string]storage)
+	maps.Copy(f.vars, p.globals)
+	f.bindShared(p.owner)
 	var args []ast.Expression
 	for i, param := range p.indices {
 		t := p.indexTypes[i]

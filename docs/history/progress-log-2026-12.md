@@ -5379,3 +5379,28 @@ The default mode prints `RCIJGVS20`, `1`, `6`, `100` on records and
 `RIJGVS20`, `6`, `100` on classes for combined writes. Compatibility
 mode rejects all four at `+=` with `Cannot use combined assignment on property`.
 All 18 shared traces so far matched across the compiled targets.
+
+### 16.3 Record expression scope and forwarding
+
+[RecordIndexAccessors](../../internal/testutil/equivalence/record_indices.go)
+started with `default property is write-only` for `P[3]` and
+`default property read accessor 'Q' is not a method` after two forwards.
+The SSA verifier caught a forwarded setter missing its indices. A local
+`bias` then exposed a missing declaration-scope global in the compiled
+accessor. The [pinned getter](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L9977-L10018)
+and [setter](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L10057-L10096)
+select the underlying symbol and give an expression its own parameters.
+
+[Declaration checks](../../internal/semantic/record_property_declarations.go)
+now check each expression once in record scope. Both engines use the checked
+reader and writer separately. The [frontend tests](../../internal/frontend/record_indices_test.go)
+pin circular names and `Self` expressions, wrong scope, missing accessors,
+private access and the original parameter names in rejected calls.
+
+In both modes the named, inline and anonymous cases print `469100`. The
+first digit is `P[3]`. The private expression sees the global 2, printing
+`G7`, `4`, `15` and the caller's `100`. Method forwarding prints `G44S66`,
+static forwarding `46` and independent read/write chains `5910`. The
+setter reading its own getter prints `910`. An exception in each accessor
+preserves the index mutations, skips the failed field store and leaves
+the next access usable (`fail1fail20844`).

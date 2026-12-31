@@ -1061,39 +1061,25 @@ func (a *Analyzer) analyzeRecordMethodImplementation(decl *ast.FunctionDecl, rec
 	a.analyzeRecordMethodBody(decl, recordType)
 }
 
-// analyzeRecordMethodBody analyzes the body of a record method.
-func (a *Analyzer) analyzeRecordMethodBody(decl *ast.FunctionDecl, recordType *types.RecordType) {
-	defer a.enterResultScope(decl.ReturnType != nil && !decl.IsConstructor)()
+// Record methods and expression accessors share the same member scope.
+// Bind parameters after the members so local names take precedence.
+func (a *Analyzer) enterRecordMemberScope(recordType *types.RecordType, classMethod bool, pos token.Position) func() {
 	previousRecord := a.currentRecord
 	a.currentRecord = recordType
-	defer func() { a.currentRecord = previousRecord }()
 
 	oldSymbols := a.symbols
 	a.symbols = newRoutineScope(oldSymbols)
-	defer func() { a.symbols = oldSymbols }()
-	defer a.emitUnusedWarningsOnCompletion()
 
 	// Record class methods have no Self; only class-side members are in scope.
 	previousClassMethod := a.inClassMethod
-	a.inClassMethod = decl.IsClassMethod
-	defer func() { a.inClassMethod = previousClassMethod }()
-	if !decl.IsClassMethod {
-		a.symbols.defineInternal("Self", recordType, decl.Token.Pos)
+	a.inClassMethod = classMethod
+	if !classMethod {
+		a.symbols.defineInternal("Self", recordType, pos)
 		for fieldName, fieldType := range recordType.Fields {
 			a.symbols.Define(recordType.FieldNames[fieldName], fieldType, token.Position{})
 		}
 	}
-	for _, propInfo := range recordType.Properties {
-		if decl.IsClassMethod && !recordPropertyIsStatic(recordType, propInfo) {
-			continue
-		}
-		a.symbols.Define(propInfo.Name, propInfo.Type, token.Position{})
-		if !decl.IsClassMethod && !propInfo.IsIndexed && !recordPropertyIsStatic(recordType, propInfo) {
-			if sym, ok := a.symbols.Resolve(propInfo.Name); ok {
-				sym.recordProperty = propInfo
-			}
-		}
-	}
+	a.bindRecordProperties(recordType, classMethod)
 	for _, constInfo := range recordType.Constants {
 		a.symbols.DefineConst(constInfo.Name, constInfo.Type, constInfo.Value, token.Position{})
 	}
@@ -1101,7 +1087,7 @@ func (a *Analyzer) analyzeRecordMethodBody(decl *ast.FunctionDecl, recordType *t
 		a.symbols.Define(recordType.ClassVarNames[varName], varType, token.Position{})
 	}
 	for methodName, methodType := range recordType.Methods {
-		if decl.IsClassMethod {
+		if classMethod {
 			continue
 		}
 		a.symbols.DefineFunction(recordType.MethodNames[methodName], methodType, token.Position{})
@@ -1118,6 +1104,33 @@ func (a *Analyzer) analyzeRecordMethodBody(decl *ast.FunctionDecl, recordType *t
 		}
 		return true
 	})
+
+	return func() {
+		a.currentRecord = previousRecord
+		a.symbols = oldSymbols
+		a.inClassMethod = previousClassMethod
+	}
+}
+
+func (a *Analyzer) bindRecordProperties(recordType *types.RecordType, classMethod bool) {
+	for _, propInfo := range recordType.Properties {
+		if classMethod && !recordPropertyIsStatic(recordType, propInfo) {
+			continue
+		}
+		a.symbols.Define(propInfo.Name, propInfo.Type, token.Position{})
+		if !classMethod && !propInfo.IsIndexed && !recordPropertyIsStatic(recordType, propInfo) {
+			if sym, ok := a.symbols.Resolve(propInfo.Name); ok {
+				sym.recordProperty = propInfo
+			}
+		}
+	}
+}
+
+// analyzeRecordMethodBody analyzes the body of a record method.
+func (a *Analyzer) analyzeRecordMethodBody(decl *ast.FunctionDecl, recordType *types.RecordType) {
+	defer a.enterResultScope(decl.ReturnType != nil && !decl.IsConstructor)()
+	defer a.enterRecordMemberScope(recordType, decl.IsClassMethod, decl.Token.Pos)()
+	defer a.emitUnusedWarningsOnCompletion()
 
 	// Bind parameters to scope.
 	for _, param := range decl.Parameters {

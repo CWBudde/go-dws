@@ -81,7 +81,10 @@ func (a *Analyzer) recordIndexBinding(expr *ast.IndexExpression) *ast.RecordInde
 	if prop == nil || !prop.IsIndexed || meta && !recordPropertyIsStatic(record, prop) {
 		return nil
 	}
-	return &ast.RecordIndexBinding{Receiver: receiver, Owner: record, Property: prop, Indices: indices}
+	return &ast.RecordIndexBinding{
+		Receiver: receiver, Owner: record, Property: prop, Indices: indices,
+		Reader: record.IndexAccessor(prop, false), Writer: record.IndexAccessor(prop, true),
+	}
 }
 
 func (a *Analyzer) indexReceiverPreview(receiver ast.Expression) types.Type {
@@ -122,25 +125,34 @@ func (a *Analyzer) analyzeRecordIndex(expr *ast.IndexExpression, binding *ast.Re
 	if stmt != nil {
 		a.semanticInfo.SetResolvedType(expr, prop.Type)
 		a.checkRecordIndexWrite(stmt, binding, args, pos)
-		return prop.Type
+	} else {
+		a.checkRecordIndexRead(binding, args, pos)
 	}
+	return prop.Type
+}
+
+func (a *Analyzer) checkRecordIndexRead(binding *ast.RecordIndexBinding, args []propertyIndexArgument, pos token.Position) {
+	record, prop := binding.Owner, binding.Property
 	// Ordinary value indexers report a type mismatch at the operand. Var
 	// indexers also need the selected method's parameter names and modes.
-	if !propertyHasVarIndices(signature) && len(args) == len(prop.IndexParamTypes) {
+	if !propertyHasVarIndices(prop.IndexSignature()) && len(args) == len(prop.IndexParamTypes) {
 		for i, arg := range args {
 			expected := prop.IndexParamTypes[i]
 			if arg.typ != nil && expected != nil && !a.canAssign(arg.typ, expected) {
 				a.addStructuredError(NewArrayIndexError(arg.expression.Pos(), expected.String(), arg.typ.String()))
 			}
 		}
-		return prop.Type
+		return
 	}
+	if binding.Reader == nil {
+		return // Circular forwarding is reported at the declaration.
+	}
+	prop = binding.Reader
 	reader := record.GetMethod(prop.ReadField)
 	if reader == nil || prop.IsClassProperty {
 		reader = record.GetClassMethod(prop.ReadField)
 	}
-	a.checkPropertyReadArguments(signature, args, reader, pos)
-	return prop.Type
+	a.checkPropertyReadArguments(prop.IndexSignature(), args, reader, pos)
 }
 
 // Check the selected setter only after its operands have been read. A simple
@@ -166,6 +178,10 @@ func (a *Analyzer) checkRecordIndexWrite(stmt *ast.AssignmentStatement, binding 
 		}
 		value = prop.Type
 	}
+	if binding.Writer == nil {
+		return
+	}
+	prop = binding.Writer
 	writer := record.GetMethod(prop.WriteField)
 	if writer == nil || prop.IsClassProperty {
 		writer = record.GetClassMethod(prop.WriteField)

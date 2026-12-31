@@ -71,12 +71,12 @@ Keep accessor identity and argument modes in the checked binding used by
   at `r.P[i]`. Start `i` at 3 and require 4 twice for the result and caller.
   Cover grouped value, `var` and `const` indices, aliases, named, inline and
   anonymous records. Reject wrong arity, wrong type and non-writable arguments.
-- [x] 16.2 **Capture write targets.** Extend [target preparation](internal/interp/evaluator/property_index_target.go)
+- [x] [16.2](https://github.com/CWBudde/go-dws/commit/12ff7a79217a294aa2e5d95861f569e591dfb0a4) **Capture write targets.** Extend [target preparation](internal/interp/evaluator/property_index_target.go)
   to record storage. Trace a nested array element, side-effecting index,
   RHS and setter in order. A copied record stays independent. An index error
   must skip the RHS and setter. Exercise class indexers as controls and check
   compound writes in both default and compatibility modes.
-- [ ] 16.3 **Execute expressions and forwarded accessors.** Check
+- [x] 16.3 **Execute expressions and forwarded accessors.** Check
   `property P[a: Integer]: Integer read (a+1)` at `P[3]` and a two-hop
   forwarding chain with renamed indices. Resolve names in the declaring
   accessor, preserve live caller storage through getters and setters, and

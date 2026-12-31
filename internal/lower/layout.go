@@ -67,9 +67,39 @@ func (b *body) recordMembers(t ir.Type, methods []*ast.FunctionDecl, properties 
 func (b *body) recordDeclaration(s *ast.RecordDecl) {
 	t := b.resolved(s)
 	b.declareFields(t, s.Fields, s.ClassVars, s.Constants)
+	b.recordAccessorScope(t, s.Properties)
 	for _, d := range s.Methods {
 		if d.Body != nil || d.IsEmpty {
 			b.routine(d)
+		}
+	}
+}
+
+// Accessors are compiled lazily, possibly inside a caller that shadows a
+// global. Keep the global storage visible at the declaration, excluding
+// names that belong to the record. Parameters bind last in accessor().
+func (b *body) recordAccessorScope(t ir.Type, props []ast.RecordPropertyDecl) {
+	for _, decl := range props {
+		if len(decl.IndexParams) == 0 || decl.ReadExpr == nil && decl.WriteStmt == nil {
+			continue
+		}
+		p := b.property(t, ident.Normalize(decl.Name.Value))
+		p.globals = make(map[string]storage)
+		for _, node := range []ast.Node{decl.ReadExpr, decl.WriteStmt} {
+			if node == nil {
+				continue
+			}
+			for key := range referencedNames(node) {
+				if s := b.vars[key]; s.global != nil && b.property(t, key) == nil {
+					p.globals[key] = s
+				}
+			}
+		}
+		for _, field := range b.definition(t).Fields {
+			delete(p.globals, ident.Normalize(field.Name))
+		}
+		for _, method := range b.members[t] {
+			delete(p.globals, method.name)
 		}
 	}
 }

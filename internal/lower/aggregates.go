@@ -172,6 +172,7 @@ func (b *body) unnamedRecordMembers(t ir.Type, methods []*ast.FunctionDecl, prop
 		return
 	}
 	b.recordMembers(t, methods, props)
+	b.recordAccessorScope(t, props)
 	for _, d := range methods {
 		b.routine(d)
 	}

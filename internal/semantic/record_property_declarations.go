@@ -13,6 +13,10 @@ import (
 // method AST parameters already exclude Self, including instance methods.
 // It reports invalid plain getters for the fieldless record diagnostic.
 func (a *Analyzer) validateRecordPropertyDeclarations(record *types.RecordType, props []ast.RecordPropertyDecl, methods []*ast.FunctionDecl) (invalidGetter bool) {
+	declarations := make(map[*types.RecordPropertyInfo]*ast.RecordPropertyDecl, len(props))
+	for i := range props {
+		declarations[record.GetProperty(props[i].Name.Value)] = &props[i]
+	}
 	for i := range props {
 		prop := &props[i]
 		info := record.GetProperty(prop.Name.Value)
@@ -33,52 +37,155 @@ func (a *Analyzer) validateRecordPropertyDeclarations(record *types.RecordType, 
 			continue
 		}
 		for _, write := range []bool{false, true} {
-			method, target := recordPropertyAccessor(props, methods, prop, write)
-			if method == nil {
-				if !write && target != nil {
-					a.validateRecordPropertyField(record, prop, info, target)
-				}
-				continue
-			}
-			a.validateRecordPropertyMethod(prop, info, method, write)
+			a.validateRecordIndexAccessor(record, declarations, methods, prop, info, write)
 		}
 	}
+	a.checkRecordIndexCycles(props)
 	return invalidGetter
 }
 
-func recordPropertyAccessor(props []ast.RecordPropertyDecl, methods []*ast.FunctionDecl, prop *ast.RecordPropertyDecl, write bool) (*ast.FunctionDecl, *ast.RecordPropertyDecl) {
-	seen := make(map[string]bool)
-	for prop != nil {
-		if synthetic := recordPropertyExpressionAccessor(prop, write); synthetic != nil {
-			return synthetic, prop
+// Named forwarding is resolved before this pass. Follow Self references
+// between checked expressions too, keeping the two bodies distinct so a
+// writer can legitimately use its own getter.
+func (a *Analyzer) checkRecordIndexCycles(props []ast.RecordPropertyDecl) {
+	active := make(map[ast.Node]bool)
+	var visit func(ast.Node)
+	visit = func(body ast.Node) {
+		if _, seen := active[body]; body == nil || seen {
+			return
 		}
-		name := prop.ReadField
-		if write {
-			name = prop.WriteField
+		active[body] = true
+		var target ast.Expression
+		if assignment, ok := body.(*ast.AssignmentStatement); ok {
+			target = assignment.Target
 		}
-		key := ident.Normalize(name)
-		if name == "" || seen[key] {
-			return nil, prop
-		}
-		seen[key] = true
-		for _, method := range methods {
-			if method.Name != nil && ident.Equal(method.Name.Value, name) {
-				return method, prop
+		ast.Inspect(body, func(n ast.Node) bool {
+			index, ok := n.(*ast.IndexExpression)
+			if !ok {
+				return true
 			}
-		}
-		next := (*ast.RecordPropertyDecl)(nil)
-		for i := range props {
-			if ident.Equal(props[i].Name.Value, name) {
-				next = &props[i]
-				break
+			binding := a.semanticInfo.RecordIndex(index)
+			if binding == nil {
+				return true
 			}
-		}
-		if next == nil {
-			return nil, prop
-		}
-		prop = next
+			if _, self := binding.Receiver.(*ast.SelfExpression); !self {
+				return true
+			}
+			prop, next := recordIndexBody(binding, index == target)
+			if next == nil {
+				return true
+			}
+			if active[next] {
+				pos := index.Token.Pos
+				if member, ok := index.Left.(*ast.MemberAccessExpression); ok {
+					pos = member.Member.Pos()
+				}
+				a.addStructuredError(NewPropertyDeclarationError(pos, fmt.Sprintf(`Circular property reference "%s"`, prop.Name)))
+			} else {
+				visit(next)
+			}
+			return true
+		})
+		active[body] = false
 	}
-	return nil, prop
+	for _, prop := range props {
+		if len(prop.IndexParams) > 0 {
+			visit(prop.ReadExpr)
+			visit(prop.WriteStmt)
+		}
+	}
+}
+
+func recordIndexBody(binding *ast.RecordIndexBinding, write bool) (*types.RecordPropertyInfo, ast.Node) {
+	if write && binding.Writer != nil {
+		if stmt, ok := binding.Writer.WriteExpr.(ast.Statement); ok {
+			return binding.Writer, stmt
+		}
+	} else if !write && binding.Reader != nil {
+		if expr, ok := binding.Reader.ReadExpr.(ast.Expression); ok {
+			return binding.Reader, expr
+		}
+	}
+	return nil, nil
+}
+
+func (a *Analyzer) validateRecordIndexAccessor(record *types.RecordType, declarations map[*types.RecordPropertyInfo]*ast.RecordPropertyDecl, methods []*ast.FunctionDecl, prop *ast.RecordPropertyDecl, info *types.RecordPropertyInfo, write bool) {
+	if write && info.WriteKind == types.PropAccessNone || !write && info.ReadKind == types.PropAccessNone {
+		return
+	}
+	pos := recordPropertyAccessorPos(prop, write)
+	owner := record.IndexAccessor(info, write)
+	if owner == nil {
+		a.addStructuredError(NewPropertyDeclarationError(pos, fmt.Sprintf(`Circular property reference "%s"`, info.Name)))
+		return
+	}
+	if write && owner.WriteKind == types.PropAccessNone {
+		a.addStructuredError(NewReadOnlyPropertyError(pos, owner.Name))
+		return
+	}
+	if !write && owner.ReadKind == types.PropAccessNone {
+		a.addStructuredError(NewWriteOnlyPropertyError(pos, owner.Name))
+		return
+	}
+	target := declarations[owner]
+	if target == nil {
+		return
+	}
+	if method := recordPropertyExpressionAccessor(target, write); method != nil {
+		if owner == info {
+			a.analyzeRecordIndexExpression(record, prop, info, method, write)
+		} else {
+			a.validateRecordPropertyMethod(prop, info, method, write)
+		}
+		return
+	}
+	a.validateNamedRecordIndexAccessor(record, methods, prop, info, target, write)
+}
+
+func (a *Analyzer) validateNamedRecordIndexAccessor(record *types.RecordType, methods []*ast.FunctionDecl, prop *ast.RecordPropertyDecl, info *types.RecordPropertyInfo, target *ast.RecordPropertyDecl, write bool) {
+	pos := recordPropertyAccessorPos(prop, write)
+	name := target.ReadField
+	if write {
+		name = target.WriteField
+	}
+	for _, method := range methods {
+		if method.Name != nil && ident.Equal(method.Name.Value, name) {
+			a.validateRecordPropertyMethod(prop, info, method, write)
+			return
+		}
+	}
+	if record.HasField(name) {
+		if !write {
+			a.validateRecordPropertyField(record, prop, info, target)
+		} else {
+			a.addStructuredError(NewPropertyDeclarationTypeMismatchError(pos, "Procedure expected"))
+		}
+		return
+	}
+	if target == prop {
+		a.addStructuredError(NewPropertyDeclarationError(pos, fmt.Sprintf(`Field/method "%s" not found`, name)))
+	}
+}
+
+// An expression accessor is an anonymous method in the declaring record.
+// Check its body just once, even when later properties forward to it.
+func (a *Analyzer) analyzeRecordIndexExpression(record *types.RecordType, prop *ast.RecordPropertyDecl, info *types.RecordPropertyInfo, method *ast.FunctionDecl, write bool) {
+	defer a.enterRecordMemberScope(record, info.IsClassProperty, prop.Pos())()
+	outer, class, self := a.currentFunction, a.currentClass, a.currentSelfType
+	a.currentFunction, a.currentClass, a.currentSelfType = method, nil, nil
+	defer func() { a.currentFunction, a.currentClass, a.currentSelfType = outer, class, self }()
+	for i, param := range prop.IndexParams {
+		a.symbols.defineDeclaredParameter(param, info.IndexParamTypes[i], param.IsConst)
+	}
+	if write {
+		a.symbols.DefineParameter("Value", info.Type, prop.WriteAccessorPos, true)
+		a.analyzeStatement(prop.WriteStmt)
+		return
+	}
+	if typ := a.analyzeExpressionWithExpectedType(prop.ReadExpr, info.Type); typ != nil && !a.canAssign(typ, info.Type) {
+		a.addStructuredError(NewPropertyDeclarationTypeMismatchError(prop.ReadExpr.Pos(),
+			fmt.Sprintf("property '%s' read expression has type %s, expected %s", info.Name, typ, info.Type)))
+	}
 }
 
 func (a *Analyzer) validateRecordPropertyMethod(prop *ast.RecordPropertyDecl, info *types.RecordPropertyInfo, method *ast.FunctionDecl, write bool) bool {
@@ -164,8 +271,7 @@ func recordPropertyIndexMismatch(i int, param *ast.Parameter, expected types.Typ
 	return ""
 }
 
-// recordPropertyExpressionAccessor mirrors anonymous declaration signatures only;
-// it does not register an executable method or make index names runnable in bodies.
+// recordPropertyExpressionAccessor exposes the anonymous method signature to forwarding declarations.
 func recordPropertyExpressionAccessor(prop *ast.RecordPropertyDecl, write bool) *ast.FunctionDecl {
 	if (!write && prop.ReadExpr == nil) || (write && prop.WriteStmt == nil) {
 		return nil
