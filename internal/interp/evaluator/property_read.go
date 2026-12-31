@@ -637,7 +637,7 @@ func (e *Evaluator) evalBoundPropertyRead(expr ast.Expression, ctx *ExecutionCon
 	if _, index := expr.(*ast.IndexExpression); !index && info != nil && info.IsImplicitCall(expr) {
 		defer func() { result = e.finishImplicitCallableRead(result, expr, ctx, true) }()
 	}
-	if info == nil && !binding.Property.IsReintroduce {
+	if !binding.Property.IsReintroduce && (info == nil || info.IsStoredMember(expr)) {
 		// Plain callback properties use the call to invoke the returned
 		// pointer. A compatibility pair only reads that pointer.
 		if args, called := propertyCallArgs(expr); called {

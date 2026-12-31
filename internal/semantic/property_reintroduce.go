@@ -162,7 +162,7 @@ func propertyConsumesCall(prop *types.PropertyInfo, indexed bool) bool {
 func (a *Analyzer) analyzePropertyCompatibilityRead(call *ast.MethodCallExpression, receiver, preview types.Type) (types.Type, bool) {
 	class, meta := propertyIndexClassReceiver(preview)
 	prop, helper := a.classPropertyMember(preview, call.Method.Value)
-	if !propertyConsumesCall(prop, false) || (len(call.Arguments) > 0 && (prop.IsIndexed || isFunctionPointerType(prop.Type))) {
+	if !propertyConsumesCall(prop, false) || (len(call.Arguments) > 0 && prop.IsIndexed) {
 		return nil, false
 	}
 	a.classIndexReceiver(call.Object, receiver)
@@ -180,7 +180,7 @@ func (a *Analyzer) analyzeImplicitPropertyCompatibilityRead(call *ast.CallExpres
 }
 
 func (a *Analyzer) implicitPropertyRequest(call *ast.CallExpression, name *ast.Identifier, nodes []*ast.IndexExpression) (propertyRequest, bool) {
-	if a.currentClass == nil || (call != nil && (call.ParenPos.Line == 0 || len(call.Arguments) != 0)) {
+	if a.currentClass == nil || (call != nil && call.Truncated) {
 		return propertyRequest{}, false
 	}
 	scope := a.implicitPropertyMethodScope(name.Value)
@@ -200,6 +200,17 @@ func (a *Analyzer) implicitPropertyRequest(call *ast.CallExpression, name *ast.I
 	}
 	if call != nil {
 		r.root, r.called, r.paren = call, true, call.ParenPos
+		if len(call.Arguments) != 0 {
+			if !reintroducedCallback(prop) {
+				return propertyRequest{}, false
+			}
+			// A nonempty call retains the opening parenthesis on its
+			// identifier, including the record-literal lookahead path.
+			r.paren = name.NextTokenPos
+		}
+		if !r.paren.IsValid() {
+			return propertyRequest{}, false
+		}
 		r.read.BaseNode = call.BaseNode
 	} else if len(nodes) > 0 {
 		r.afterName = nodes[len(nodes)-1].Token.Pos
@@ -212,15 +223,29 @@ func (a *Analyzer) analyzeInheritedPropertyRead(expr *ast.InheritedExpression, p
 	if !ok {
 		return nil, false
 	}
+	// With no compatibility pair the parentheses invoke the getter's
+	// result. The inherited lookup still owns the getter itself.
+	if expr.IsCall && !r.prop.IsIndexed && !r.prop.IsReintroduce && isFunctionPointerType(r.prop.Type) {
+		r.called = false
+		pointer := a.resolvePropertyRead(r)
+		return a.storedMemberCall(expr, expr.Method, expr.Arguments, pointer), true
+	}
 	return a.resolvePropertyRead(r), true
 }
 
+func reintroducedCallback(prop *types.PropertyInfo) bool {
+	return prop.IsReintroduce && !prop.IsIndexed && isFunctionPointerType(prop.Type)
+}
+
 func (a *Analyzer) inheritedPropertyRequest(expr *ast.InheritedExpression, parent *types.ClassType, nodes []*ast.IndexExpression) (propertyRequest, bool) {
-	if expr.Method == nil || len(expr.Arguments) != 0 {
+	if expr.Method == nil || expr.Truncated {
 		return propertyRequest{}, false
 	}
 	prop, _ := classMemberAtVisibility(parent, expr.Method.Value, int(ast.VisibilityPrivate))
-	if prop == nil || (!prop.IsIndexed && !prop.IsReintroduce && isFunctionPointerType(prop.Type)) || (len(nodes) > 0 && !prop.IsIndexed) {
+	if prop == nil || (len(nodes) > 0 && !prop.IsIndexed) {
+		return propertyRequest{}, false
+	}
+	if len(expr.Arguments) != 0 && (prop.IsIndexed || !isFunctionPointerType(prop.Type)) {
 		return propertyRequest{}, false
 	}
 	r := propertyRequest{
@@ -305,8 +330,11 @@ func (a *Analyzer) resolvePropertyRead(r propertyRequest) types.Type {
 	if prop.IsIndexed && r.index() == nil && !r.called && a.rejectUnusedProperty(target, prop, r.read.Member.Pos()) {
 		return prop.Type
 	}
-	if call, ok := r.root.(*ast.MethodCallExpression); ok && !prop.IsIndexed && call.FirstArgumentToken.Type != token.RPAREN {
-		a.addStructuredError(NewGenericError(call.FirstArgumentToken.Pos, `")" expected`))
+	if pos := r.unexpectedCallArgument(); pos.IsValid() {
+		a.addStructuredError(NewGenericError(pos, `")" expected`))
+		if isFunctionPointerType(prop.Type) {
+			return nil
+		}
 	}
 	switch {
 	case prop.ReadKind == types.PropAccessNone:
@@ -325,6 +353,29 @@ func (a *Analyzer) resolvePropertyRead(r propertyRequest) types.Type {
 	}
 	a.semanticInfo.SetPropertyRead(target, a.propertyBinding(r, indices, nil))
 	return result
+}
+
+// ReadPropertyExpr consumes the first pair before ReadSymbol considers
+// calling a returned function. Its closing parenthesis must be immediate.
+func (r propertyRequest) unexpectedCallArgument() token.Position {
+	if !r.called || r.prop.IsIndexed {
+		return token.Position{}
+	}
+	switch call := r.root.(type) {
+	case *ast.MethodCallExpression:
+		if call.FirstArgumentToken.Type != token.RPAREN {
+			return call.FirstArgumentToken.Pos
+		}
+	case *ast.CallExpression:
+		if len(call.Arguments) != 0 {
+			return expressionStart(call.Arguments[0])
+		}
+	case *ast.InheritedExpression:
+		if len(call.Arguments) != 0 {
+			return expressionStart(call.Arguments[0])
+		}
+	}
+	return token.Position{}
 }
 
 func (a *Analyzer) resolveMetaclassPropertyRead(r propertyRequest) types.Type {

@@ -162,6 +162,13 @@ func CallbackPosition(site Node) token.Position {
 			return n.ParenPos
 		}
 		return n.Method.End()
+	case *InheritedExpression:
+		if n.ParenPos.IsValid() {
+			return n.ParenPos
+		}
+		if n.AfterNamePos.IsValid() {
+			return n.AfterNamePos
+		}
 	case *IndexExpression:
 		return n.End()
 	case nil:

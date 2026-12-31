@@ -87,6 +87,16 @@ end; var r:T; var x:=1; r.P[2]:=3;`, "", "var parameter requires a variable"},
 		{"class-read-only", object + "obj.P()[1] := V();", "", "read-only property"},
 		{"class-write-only", object + "Print(obj.WriteOnly()[1]);", "", "is write-only"},
 		{"class-plain-call", object + "Print(obj.Plain());", "", "Not a method"},
+		{"callback-nonempty", `type TFunc = function(n: Integer): Integer;
+function Double(n: Integer): Integer; begin Print('C'); Result := n*2; end;
+type T = class
+ function Get: TFunc; begin Print('G'); Result := @Double; end;
+ property Prop: TFunc read Get reintroduce;
+ property Plain: TFunc read Get;
+end;
+var Obj := new T;
+function I: Integer; begin Print('I'); Result := 3; end;
+Print(Obj.Prop(I()));`, "", "takes no call arguments"},
 		{"class-method", `type T = class property P[i: Integer]: Integer read Missing reintroduce; end; var o:=new T; Print(o.P()[3]);`, "", "getter method 'Missing' not found"},
 		{"class-directive", `function Side: Integer; begin Print('X'); Result := 1; end;
  type T=class function Get(n:Integer):Integer; begin Print('G'); Result:=n;end;

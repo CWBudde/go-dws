@@ -227,6 +227,52 @@ Syntax Error: Argument 1 expects type "Integer" instead of "Boolean" [line: 13, 
 	}
 }
 
+func TestCompile_PropertyCallbackArguments(t *testing.T) {
+	const base = `type TFunc = function(n: Integer): Integer;
+function Double(n: Integer): Integer; begin Print('C'); Result := n*2; end;
+type T = class
+ function Get: TFunc; begin Print('G'); Result := @Double; end;
+ property Prop: TFunc read Get reintroduce;
+ property Plain: TFunc read Get;
+end;
+var Obj := new T;
+function I: Integer; begin Print('I'); Result := 3; end;
+`
+	const member = `type TFunc = function(n: Integer): Integer;
+function Double(n: Integer): Integer; begin Print('C'); Result := n*2; end;
+type T = class
+ function Get: TFunc; begin Print('G'); Result := @Double; end;
+ property Prop: TFunc read Get reintroduce;
+ property Plain: TFunc read Get;
+end;
+type Child=class(T)
+ procedure Check; begin Print(`
+	const end = `); end;
+end;
+var Obj:=new Child; Obj.Check;`
+	const hint = `Hint: Property "Prop" reintroduced a method, you should remove empty brackets ()`
+	const expected = `Syntax Error: ")" expected`
+	for _, tc := range []struct{ expr, want string }{
+		{"Obj.Prop(3)", hint + " [line: 10, column: 15]\n" + expected + " [line: 10, column: 16]"},
+		{"Obj.Prop(I())", hint + " [line: 10, column: 15]\n" + expected + " [line: 10, column: 16]"},
+		{"Obj.Prop()(3)", hint + " [line: 10, column: 15]"},
+		{"Obj.Plain(3)", ""},
+	} {
+		t.Run(tc.expr, func(t *testing.T) { checkPropertyDiagnostics(t, base+"Print("+tc.expr+");", tc.want) })
+	}
+	for _, tc := range []struct{ expr, want string }{
+		{"Prop(3)", hint + " [line: 9, column: 35]\n" + expected + " [line: 9, column: 36]"},
+		{"Prop (Obj.Plain(3))", hint + " [line: 9, column: 36]\n" + expected + " [line: 9, column: 37]"},
+		{"Self.Prop(3)", hint + " [line: 9, column: 40]\n" + expected + " [line: 9, column: 41]"},
+		{"inherited Prop(3)", hint + " [line: 9, column: 45]\n" + expected + " [line: 9, column: 46]"},
+		{"inherited Prop()(3)", hint + " [line: 9, column: 45]"},
+		{"inherited Plain(3)", ""},
+		{"inherited Plain()", "Syntax Error: More arguments expected [line: 9, column: 46]"},
+	} {
+		t.Run(tc.expr, func(t *testing.T) { checkPropertyDiagnostics(t, member+tc.expr+end, tc.want) })
+	}
+}
+
 func TestCompile_PropertyCallCompounds(t *testing.T) {
 	const missingReaderArgument = `type T = class
  function Get(a: Integer; tag: Integer): Integer;

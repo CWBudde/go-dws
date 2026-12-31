@@ -127,6 +127,9 @@ func (b *body) identifier(e *ast.Identifier) *ir.Value {
 // Use the checked reading of the loaded value. The index and its receiver
 // have already been evaluated, even when the value needs an implicit call.
 func (b *body) readStoredValue(site ast.Expression, value *ir.Value) *ir.Value {
+	if inherited, ok := site.(*ast.InheritedExpression); ok && inherited.IsCall && b.info.IsStoredMember(site) {
+		return b.callback(site, value, inherited.Arguments)
+	}
 	if b.info.IsImplicitCall(site) && b.definition(value.Type).Kind == ir.FunctionType {
 		return b.callback(site, value, nil)
 	}

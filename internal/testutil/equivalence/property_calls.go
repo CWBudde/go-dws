@@ -276,6 +276,23 @@ Print(Obj.P); Obj.P := 'xyz';`, Output: "ababxyz"},
 // PropertyCallWrites compares the old empty call syntax with ordinary assignments and callbacks.
 func PropertyCallWrites() []Case {
 	return []Case{
+		{Name: "property-call/callback-member-invocation", Source: `type TFunc = function(n: Integer): Integer;
+function Double(n: Integer): Integer; begin Print('C'); Result := n*2; end;
+type T = class
+ function Get: TFunc; begin Print('G'); Result := @Double; end;
+ property Prop: TFunc read Get reintroduce;
+ property Plain: TFunc read Get;
+end;
+function I: Integer; begin Print('I'); Result := 3; end;
+type Child = class(T)
+ procedure Check;
+ begin
+  Print(Prop()(I())); Print(Self.Prop()(I())); Print(inherited Prop()(I()));
+  Print(Plain(I())); Print(Self.Plain(I())); Print(inherited Plain(I()));
+ end;
+end;
+var Obj := new Child;
+Obj.Check;`, Output: "GIC6GIC6GIC6GIC6GIC6GIC6"},
 		{Name: "property-call/write-scalar", Source: writeObject + `Obj.Prop := V(); Print(Obj.Prop); Obj.Prop() := V(); Print(Obj.Prop());
 F().Prop := V(); F.Prop() := V(); F().WriteOnly() := V();`, Output: "VS3G3VS3G3FVS3FVS3FVS3"},
 		{Name: "property-call/write-field", Source: writeObject + `Obj.Field := 2; Print(Obj.Field()); Obj.Field() := 3; Print(Obj.Field);`, Output: "23"},
