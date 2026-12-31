@@ -107,29 +107,14 @@ func (a *Analyzer) analyzeAssignmentIdentifierCall(identifier *ast.Identifier, e
 }
 
 func (a *Analyzer) assignmentCallableResult(actual, expected types.Type, readRejectedReference bool) (types.Type, int, bool) {
-	var pointer *types.FunctionPointerType
-	required := 0
-	namedRoutine := false
-	switch declared := types.GetUnderlyingType(actual).(type) {
-	case *types.FunctionType:
-		pointer = types.FunctionPointerFromFunctionType(declared)
-		actual = pointer
-		required = requiredParamCount(declared)
-		namedRoutine = true
-	case *types.FunctionPointerType:
-		if declared.Overloaded {
-			// Let resolvePointerRead select a signature at the identifier.
-			return nil, 0, false
-		}
-		pointer = declared
-		actual = declared
-		required = declared.RequiredParamCount()
-	case *types.MethodPointerType:
-		pointer = &declared.FunctionPointerType
-		actual = declared
-		required = declared.RequiredParamCount()
-	default:
+	actual = types.GetUnderlyingType(actual)
+	pointer, required := implicitSignature(actual)
+	if pointer == nil {
 		return nil, 0, false
+	}
+	_, namedRoutine := actual.(*types.FunctionType)
+	if namedRoutine {
+		actual = pointer
 	}
 	if expected == nil {
 		// Keep inferred procedure/parameterized references; parameterless

@@ -7,6 +7,58 @@ import (
 	"github.com/cwbudde/go-dws/pkg/token"
 )
 
+func ungroupOperand(expr ast.Expression) ast.Expression {
+	for {
+		group, ok := expr.(*ast.GroupedExpression)
+		if !ok {
+			return expr
+		}
+		expr = group.Expression
+	}
+}
+
+// implicitSignature retains the minimum arity of a named routine, including
+// defaults that would be lost if only its pointer type were inspected.
+func implicitSignature(actual types.Type) (*types.FunctionPointerType, int) {
+	switch t := types.GetUnderlyingType(actual).(type) {
+	case *types.FunctionType:
+		return types.FunctionPointerFromFunctionType(t), requiredParamCount(t)
+	case *types.FunctionPointerType:
+		if !t.Overloaded {
+			return t, t.RequiredParamCount()
+		}
+	case *types.MethodPointerType:
+		return &t.FunctionPointerType, t.RequiredParamCount()
+	}
+	return nil, 0
+}
+
+// readValueOperand reads one implicit call in an expression with no expected
+// delegate type. An explicit address or a pointer returned by another call
+// is already a value. Callers pass the ungrouped operand after checking it.
+func (a *Analyzer) readValueOperand(expr ast.Expression, actual types.Type) types.Type {
+	typ := actual
+	if id, ok := expr.(*ast.Identifier); ok {
+		// Prefer the declaration for default arguments lost on conversion
+		// to a pointer. A routine's Result alias is already a value.
+		if a.currentFunction != nil && ident.Equal(a.currentFunction.Name.Value, id.Value) {
+			return actual
+		}
+		if sym, found := a.symbols.Resolve(id.Value); found && !sym.IsOverloadSet {
+			typ = sym.Type
+		}
+	} else if _, routine := actual.(*types.FunctionType); !routine && !a.isAssignmentCallableReference(expr) {
+		return actual
+	}
+	pointer, required := implicitSignature(typ)
+	if pointer == nil || a.semanticInfo.IsImplicitCall(expr) {
+		return actual
+	}
+	result := functionPointerCallResult(pointer)
+	a.recordAssignmentCall(expr, result, required)
+	return result
+}
+
 // checkImplicitCallArity reports a statement that names a routine without an
 // argument list when that routine requires arguments. DWScript reads a bare
 // routine name in statement position as a call — `Test;` is `Test()` — so a

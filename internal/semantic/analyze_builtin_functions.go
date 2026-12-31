@@ -185,6 +185,15 @@ func (a *Analyzer) analyzeSizeOf(args []ast.Expression, call *ast.CallExpression
 	}
 	mark := len(a.errors)
 	typ := a.analyzeExpression(args[0])
+	operand := ungroupOperand(args[0])
+	if id, ok := operand.(*ast.Identifier); ok && a.isBareTypeValue(id) {
+		if _, intf := types.GetUnderlyingType(typ).(*types.InterfaceType); !intf {
+			a.addStructuredError(NewGenericError(identifierLookaheadPos(id), `"(" expected`))
+		}
+	}
+	if !a.errorsSince(mark) {
+		typ = a.readValueOperand(operand, typ)
+	}
 	if !a.errorsSince(mark) {
 		slots, ok := types.VariantSlots(typ)
 		if !ok {

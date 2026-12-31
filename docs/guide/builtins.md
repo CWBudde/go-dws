@@ -42,6 +42,21 @@ procedures without a result are compile errors. With type checking disabled
 the evaluator reports that the static type is required and leaves the operand
 untouched.
 
+| Operand | Slots |
+| --- | --- |
+| Scalar, string, Variant, object, interface, routine address or type reference | 1 |
+| Dynamic or associative array | 1 regardless of length |
+| Static array | Element count times the size of one element |
+| Record value | Sum of all instance fields, including nested fields |
+| Set over an enumeration | `1 + ((High(enum) + 1) div 64)` for nonnegative ordinals |
+
+Use an instance to measure a record. The record name alone denotes a
+one-slot type reference. A bare scalar type name starts a cast, so use
+`SizeOf(0)` or `SizeOf(Default(Integer))` for an Integer. A bare
+parameterless function gives the size of its result. `SizeOf(@F)` measures
+its reference instead. An unbounded set has no fixed layout and a layout
+exceeding the Integer range is rejected at compile time.
+
 ## Debug introspection
 
 Three built-ins read the call stack of the running script.

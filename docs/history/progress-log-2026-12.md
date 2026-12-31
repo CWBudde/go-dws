@@ -4590,3 +4590,21 @@ bytes of `112`. The [intrinsic](../guide/builtins.md#sizeof) stores a checked
 slot count in semantic metadata. A call counter stays at zero until an
 explicit call. The frontend rejects missing punctuation, unknown names,
 procedures, extra arguments and qualified special names.
+
+### 14.2 Composite storage
+
+The initial `TestSizeOfComposite` run rejected records, sets and references.
+The [pinned symbols](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L7726-L7733)
+count instance fields and multiply by the inclusive static array length.
+[ReadSetOfType](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L7821-L7830)
+counts from zero even when early ordinals are unused. Spans of 63, 64
+and 65 values take 1, 2 and 2 slots.
+
+`TestVariantSlots` checks recursive layouts, overflow in sums and products
+and a `2^62` result without allocating the underlying data. Empty named
+records keep their declaration error. A record with only a shared variable,
+accepted by go-dws, takes zero instance slots. A record with one Integer
+and an array of two Integers takes three. The compiler distinguishes a
+bare function's result type from an explicit address and checks missing
+arguments without executing the call. The same tests passed on Linux
+386 and amd64 with CGO disabled.

@@ -82,7 +82,7 @@ Print(SizeOf(t));'
   integer constant in [SemanticInfo](pkg/ast/metadata.go) and consume it in the
   evaluator. Prove a function used as the operand never runs. Keep missing
   parentheses, unknown operands and qualified special names diagnostic.
-- [ ] 14.2 **Count Variant slots for composite types.** Extend the calculation
+- [x] 14.2 **Count Variant slots for composite types.** Extend the calculation
   from 14.1 following the upstream [record](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L3442-L3453),
   [static array](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L8214-L8222)
   and [set](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L7726-L7733)
