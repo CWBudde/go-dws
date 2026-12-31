@@ -16,13 +16,6 @@ type ReferenceValueAccessor interface {
 	Assign(value Value) error
 }
 
-// SubrangeValueAccessor validates and assigns subrange values.
-type SubrangeValueAccessor interface {
-	ValidateAndSet(intValue int) error
-	GetValue() int
-	GetTypeName() string
-}
-
 // cloneIfCopyable returns a defensive copy for static arrays (value semantics).
 // Dynamic arrays keep reference semantics.
 func cloneIfCopyable(val Value) Value {
@@ -85,9 +78,6 @@ func (e *Evaluator) evalSimpleAssignmentDirect(
 	}
 	if runtime.KindOf(existingVal) == runtime.KindExternalVar {
 		return e.errorForExternalVar(existingVal, target)
-	}
-	if subrangeVal, isSubrange := existingVal.(SubrangeValueAccessor); isSubrange {
-		return e.evalSubrangeAssignment(subrangeVal, value, target)
 	}
 	if _, ok := value.(*runtime.InterfaceInstance); ok {
 		return e.storeReference(existingVal, value, slot, slot.id, ctx)
@@ -421,6 +411,8 @@ func (e *Evaluator) prepareMemberStorage(value Value, ref *runtime.ReferenceValu
 		return e.newError(currentNode(ctx), "%s", err)
 	}
 	switch target := old.(type) {
+	case *runtime.SubrangeValue:
+		return e.subrangeConversion(value, target.SubrangeType, ctx)
 	case *runtime.InterfaceInstance:
 		if box, ok := value.(*runtime.VariantValue); ok && target.Interface != nil {
 			return e.variantInterfaceView(box, target.Interface, ctx)
@@ -522,32 +514,6 @@ func (e *Evaluator) evalReferenceAssignment(
 		return e.newError(target, "%s", err.Error())
 	}
 
-	return value
-}
-
-// evalSubrangeAssignment validates and assigns to a subrange variable.
-func (e *Evaluator) evalSubrangeAssignment(
-	subrangeVal SubrangeValueAccessor,
-	value Value,
-	target *ast.Identifier,
-) Value {
-	// Extract integer value from source
-	var intValue int
-	switch v := value.(type) {
-	case *runtime.IntegerValue:
-		intValue = int(v.Value)
-	case SubrangeValueAccessor:
-		intValue = v.GetValue()
-	default:
-		return e.newError(target, "cannot assign %s to subrange type %s", value.Type(), subrangeVal.GetTypeName())
-	}
-
-	// Validate the value is in range
-	if err := subrangeVal.ValidateAndSet(intValue); err != nil {
-		return e.newError(target, "%s", err.Error())
-	}
-
-	// Return the subrange value (modified in place)
 	return value
 }
 

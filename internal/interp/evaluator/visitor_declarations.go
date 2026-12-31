@@ -1049,7 +1049,7 @@ func (e *Evaluator) extractEnumOrdinal(val Value, enumName, valueName string, no
 		}
 		return int64(runes[0]), nil
 	case *runtime.SubrangeValue:
-		return int64(v.GetValue()), nil
+		return int64(v.Value), nil
 	}
 
 	if converted, ok := e.TryImplicitConversion(val, types.INTEGER, ctx); ok {

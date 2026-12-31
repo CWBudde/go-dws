@@ -596,17 +596,30 @@ the same property and method declarations.
 
 ### Type Aliases and Subranges
 
-**Test Evidence**: Core type tests
+An alias such as `type TFileName = String;` names an existing type.
+An Integer subrange such as `type TDigit = 0..9;` adds inclusive limits.
+Subranges are a go-dws AST interpreter extension in both language modes.
+The [pinned compiler](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L10894-L10905)
+does not recognize a numeric range as a type declaration. Compiled go-dws
+targets also reject these declarations during lowering.
 
-#### DWScript Features
-- Type aliases: `type TMyInt = Integer;`
-- Subrange types: `type TDigit = 0..9;`
-- String type aliases: `type TFileName = String;`
-- Pointer type aliases
+```pascal
+type T = 1..10;
+var x: T := 5;
+try
+  x := 11;
+except
+  on E: Exception do PrintLn(E.Message);
+end;
+PrintLn(x);  // 5
+```
 
-#### go-dws Status
-- ⏸️ Type aliases
-- ⏸️ Subrange types
+The bounds must be ordered Integer constants that fit the host's signed
+integer range. A variable without an initializer starts at the lower bound.
+Initialization and assignment check the full Integer at run time, even
+when the source is constant. A failed write leaves the destination
+unchanged. An Integer copy of a subrange value has independent storage
+and accepts any Integer. See the [boundary and storage tests](../../pkg/dwscript/subrange_test.go).
 
 ---
 

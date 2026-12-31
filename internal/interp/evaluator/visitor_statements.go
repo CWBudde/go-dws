@@ -303,22 +303,12 @@ func (e *Evaluator) VisitVarDeclStatement(node *ast.VarDeclStatement, ctx *Execu
 
 		// Type conversions and wrapping if explicit type declared
 		if node.Type != nil {
-			typeName := node.Type.String()
-			if e.typeSystem.HasSubrangeType(typeName) {
-				wrappedVal, err := e.wrapInSubrange(value, typeName, node)
-				if err != nil {
-					return e.newError(node, "%v", err)
-				}
-				value = wrappedVal
-			} else {
-				if converted, ok := e.TryImplicitConversionFromAnnotation(value, node.Type, ctx); ok {
-					value = converted
-				}
-				if ctx.Exception() != nil {
-					return e.nilValue()
-				}
+			if converted, ok := e.TryImplicitConversionFromAnnotation(value, node.Type, ctx); ok {
+				value = converted
 			}
-
+			if ctx.Exception() != nil {
+				return e.nilValue()
+			}
 		}
 	}
 

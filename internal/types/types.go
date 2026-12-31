@@ -302,10 +302,11 @@ func (s *SubrangeType) Contains(value int) bool {
 	return value >= s.LowBound && value <= s.HighBound
 }
 
-// ValidateRange validates that a value is within the subrange bounds.
+// ValidateRange checks the full DWScript Integer before any conversion to
+// a host int. Both bounds have already passed the native-width check.
 // Returns an error if the value is outside the allowed range.
-func ValidateRange(value int, subrange *SubrangeType) error {
-	if !subrange.Contains(value) {
+func ValidateRange(value int64, subrange *SubrangeType) error {
+	if value < int64(subrange.LowBound) || value > int64(subrange.HighBound) {
 		return fmt.Errorf("value %d is out of range for type %s (%d..%d)",
 			value, subrange.Name, subrange.LowBound, subrange.HighBound)
 	}

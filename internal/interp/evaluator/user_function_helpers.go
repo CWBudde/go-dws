@@ -121,6 +121,9 @@ func (e *Evaluator) BindFunctionParameters(
 				if converted, ok := converter(arg, paramTypeName); ok {
 					arg = converted
 				}
+				if ctx.Exception() != nil {
+					return nil
+				}
 			}
 			if !param.IsConst {
 				arg = runtime.CopyValue(arg)
@@ -329,6 +332,9 @@ func (e *Evaluator) ExecuteUserFunction(
 	// Bind parameters to arguments with implicit conversion
 	if err := e.BindFunctionParameters(fn, args, funcCtx, callbacks.ImplicitConversion); err != nil {
 		return nil, err
+	}
+	if funcCtx.Exception() != nil {
+		return e.nilValue(), nil
 	}
 
 	// Initialize Result variable for functions (not procedures)

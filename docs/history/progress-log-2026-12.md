@@ -4657,3 +4657,36 @@ clears the binding. Calling the unbound object function raises
 [GetFuncExpr](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L1465-L1472).
 The [shared operations](../../internal/testutil/equivalence/cases.go) check
 the exact counter sequence, both exception positions and compile rejection.
+
+### 14.5 Subrange assignments
+
+The pin's [ReadType alternatives](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L10894-L10901)
+exclude numeric types written as ranges. At the `1` of `type T = 1..10;`
+the [type-name fallback](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L10996-L11051)
+reports `Type expected`. This source comparison provides no evidence for
+rejecting an assignment earlier in the go-dws extension. The [existing
+semantic tests](../../internal/semantic/subrange_test.go) remain unchanged.
+
+[TestSubrangeAssignment](../../pkg/dwscript/subrange_test.go) compiles
+and runs both `var v: T := expr` and `v := expr` in both checked modes.
+Inputs are a literal `N`, `const K = N + 1 - 1`, an Integer parameter and
+an Integer variable. All four sources compile for every value tested.
+
+| Input | Initializer | Assignment starting at 5 |
+| --- | --- | --- |
+| 1 or 10 | Stores the input | Stores the input |
+| 0 or 11 | Runtime range error at `var` | Runtime range error at `v`, still 5 |
+| 4294967297 or −4294967295 | Same range error | Same range error, still 5 |
+
+On Linux 386 both wide values could narrow to 1 before validation.
+The check now uses the full Integer, with matching messages and positions
+on 386 and amd64. For example, the literal assignment gives `value 11 is
+out of range for type T (1..10) [line: 4, column: 5]`. The parameter case
+adds `in Apply` and reports line 6, column 5.
+
+`TestSubrangeStorage` also reproduced a `var` parameter, field or array
+write that stored 11, and an Integer copy that still shared the source's
+bounds and value. The evaluator checks the destination before replacing
+its binding. A failed second write through `var` now preserves 10. Assigning
+to a copy leaves the original alone. The VM probe `type T = 1..10; var d:
+T := 1; Print(d);` still stops at `TypeDeclaration not lowered` at 1:1.

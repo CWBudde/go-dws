@@ -32,35 +32,15 @@ func (sv *SubrangeValue) String() string {
 	return fmt.Sprintf("%d", sv.Value)
 }
 
-// ValidateAndSet checks if a value is within bounds and updates the subrange value.
-// Returns an error if the value is out of range.
-func (sv *SubrangeValue) ValidateAndSet(value int) error {
-	if err := types.ValidateRange(value, sv.SubrangeType); err != nil {
-		return err
-	}
-	sv.Value = value
-	return nil
-}
-
-// GetValue returns the current integer value.
-func (sv *SubrangeValue) GetValue() int {
-	return sv.Value
-}
-
-// GetTypeName returns the subrange type name.
-func (sv *SubrangeValue) GetTypeName() string {
-	return sv.SubrangeType.Name
-}
-
 // NewSubrangeValue creates a new SubrangeValue with the given type and initial value.
 // Returns an error if the initial value is out of range.
-func NewSubrangeValue(subrangeType *types.SubrangeType, initialValue int) (*SubrangeValue, error) {
+func NewSubrangeValue(subrangeType *types.SubrangeType, initialValue int64) (*SubrangeValue, error) {
 	if err := types.ValidateRange(initialValue, subrangeType); err != nil {
 		return nil, err
 	}
 	return &SubrangeValue{
 		SubrangeType: subrangeType,
-		Value:        initialValue,
+		Value:        int(initialValue), // validated against native bounds above
 	}, nil
 }
 

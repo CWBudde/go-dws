@@ -100,7 +100,7 @@ Print(SizeOf(t));'
   Distinguish invalid operands, an implicit call and a reference comparison
   using a call counter. Keep `Assigned(f)`, explicit `f()` and nil assignment
   as controls. Apply the result consistently to checking, evaluation and lowering.
-- [ ] 14.5 **Measure subrange assignments.** `type T = 1..10;` already checks
+- [x] 14.5 **Measure subrange assignments.** `type T = 1..10;` already checks
   declaration bounds. Initializing or assigning `20` currently fails at run time.
   Compare literal, folded constant, parameter and variable sources at 0, 1, 10
   and 11. Preserve the [existing assignment tests](internal/semantic/subrange_test.go)

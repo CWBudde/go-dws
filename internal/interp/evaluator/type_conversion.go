@@ -150,7 +150,17 @@ func (e *Evaluator) TryImplicitConversion(value Value, targetType types.Type, ct
 		return nil, false
 	}
 
-	if signature, ok := types.GetUnderlyingType(targetType).(*types.FunctionPointerType); ok {
+	// A subrange is a scalar. Rebinding the destination preserves copies
+	// already read from the source, including by-value parameters.
+	target := types.GetUnderlyingType(targetType)
+	if bounds, ok := target.(*types.SubrangeType); ok {
+		return e.subrangeConversion(value, bounds, ctx), true
+	}
+	if v, ok := value.(*runtime.SubrangeValue); ok && target == types.INTEGER {
+		return &runtime.IntegerValue{Value: int64(v.Value)}, true
+	}
+
+	if signature, ok := target.(*types.FunctionPointerType); ok {
 		if callback, converted := runtime.CallbackView(signature, value); converted {
 			return callback, true
 		}
@@ -191,14 +201,14 @@ func (e *Evaluator) TryImplicitConversion(value Value, targetType types.Type, ct
 	// Built-in conversions (no registry entry needed)
 
 	// User-defined implicit operators take precedence over ordinary boxing.
-	if types.GetUnderlyingType(targetType) == types.VARIANT {
+	if target == types.VARIANT {
 		box := runtime.BoxVariant(value)
 		return box, box != value
 	}
 
 	// A conversion constructs a view. Only the binding that stores the view
 	// obtains a reference, for declarations and value parameters alike.
-	if iface, ok := types.GetUnderlyingType(targetType).(*types.InterfaceType); ok {
+	if iface, ok := target.(*types.InterfaceType); ok {
 		if info := e.typeSystem.LookupInterface(iface.Name); info != nil {
 			if box, ok := value.(*runtime.VariantValue); ok {
 				return e.variantInterfaceView(box, info, ctx), true
@@ -213,7 +223,7 @@ func (e *Evaluator) TryImplicitConversion(value Value, targetType types.Type, ct
 	// element storage and the destination's type metadata. This also handles
 	// empty constants at initializer and var-parameter assignment boundaries.
 	if source, ok := value.(*runtime.ArrayValue); ok && source.ArrayType != nil && source.ArrayType.IsStatic() {
-		if destination, ok := types.GetUnderlyingType(targetType).(*types.ArrayType); ok && destination.IsDynamic() && types.IsCompatible(sourceType, targetType) {
+		if destination, ok := target.(*types.ArrayType); ok && destination.IsDynamic() && types.IsCompatible(sourceType, targetType) {
 			converted, ok := source.Copy().(*runtime.ArrayValue)
 			if !ok {
 				return value, false
@@ -322,20 +332,57 @@ func (e *Evaluator) variantInterfaceView(box *runtime.VariantValue, target runti
 	return e.nilValue()
 }
 
-// coerceTypedStorageValue preserves Variant and JSON representations and materializes static
-// arrays stored in dynamic array slots at aggregate storage boundaries.
+// subrangeConversion checks before the caller publishes a new binding.
+// Report writes at the target, initializers at the declaration.
+func (e *Evaluator) subrangeConversion(value Value, bounds *types.SubrangeType, ctx *ExecutionContext) Value {
+	var n int64
+	var err error
+	switch v := value.(type) {
+	case *runtime.IntegerValue:
+		n = v.Value
+	case *runtime.SubrangeValue:
+		if v.SubrangeType == bounds {
+			return v
+		}
+		n = int64(v.Value)
+	default:
+		err = fmt.Errorf("cannot convert %s to subrange type %s", value.Type(), bounds.Name)
+	}
+	if err == nil {
+		var result *runtime.SubrangeValue
+		result, err = runtime.NewSubrangeValue(bounds, n)
+		if err == nil {
+			return result
+		}
+	}
+	node := currentNode(ctx)
+	if stmt, ok := node.(*ast.AssignmentStatement); ok {
+		node = stmt.Target
+	}
+	failure := e.newError(node, "%s", err)
+	if ctx != nil {
+		e.raiseErrorValueAsException(failure, currentRoutineName(ctx), ctx)
+	}
+	return failure
+}
+
+// coerceTypedStorageValue applies declared storage conversions to aggregate slots.
 func (e *Evaluator) coerceTypedStorageValue(value Value, targetType types.Type, ctx *ExecutionContext) Value {
 	if targetType == nil {
 		return value
 	}
+	target := types.GetUnderlyingType(targetType)
+	_, subrangeTarget := target.(*types.SubrangeType)
+	_, subrangeSource := value.(*runtime.SubrangeValue)
+	rangeConversion := subrangeTarget || subrangeSource && target == types.INTEGER
 	arrayConversion := false
 	if source, ok := value.(*runtime.ArrayValue); ok && source.ArrayType != nil && source.ArrayType.IsStatic() {
-		if destination, ok := types.GetUnderlyingType(targetType).(*types.ArrayType); ok && destination.IsDynamic() {
+		if destination, ok := target.(*types.ArrayType); ok && destination.IsDynamic() {
 			arrayConversion = true
 		}
 	}
-	_, interfaceTarget := types.GetUnderlyingType(targetType).(*types.InterfaceType)
-	if !arrayConversion && !interfaceTarget && types.GetUnderlyingType(targetType) != types.VARIANT &&
+	_, interfaceTarget := target.(*types.InterfaceType)
+	if !arrayConversion && !rangeConversion && !interfaceTarget && target != types.VARIANT &&
 		!isJSONBoxed(value) && !types.IsJSONVariant(targetType) {
 		return value
 	}

@@ -11,33 +11,6 @@ import (
 )
 
 // ============================================================================
-// Subrange and Interface Wrapping
-// ============================================================================
-
-// wrapInSubrange creates a SubrangeValue from an integer value.
-// Self-contained: replaces e.oopEngine.WrapInSubrange.
-func (e *Evaluator) wrapInSubrange(value Value, typeName string, node ast.Node) (Value, error) {
-	subrangeType := e.typeSystem.LookupSubrangeType(typeName)
-	if subrangeType == nil {
-		return nil, fmt.Errorf("subrange type '%s' not found", typeName)
-	}
-	var intValue int
-	switch v := value.(type) {
-	case *runtime.IntegerValue:
-		intValue = int(v.Value)
-	case *runtime.SubrangeValue:
-		intValue = v.Value
-	default:
-		return nil, fmt.Errorf("cannot convert %s to subrange type %s", value.Type(), typeName)
-	}
-	subrangeVal := &runtime.SubrangeValue{SubrangeType: subrangeType}
-	if err := subrangeVal.ValidateAndSet(intValue); err != nil {
-		return nil, err
-	}
-	return subrangeVal, nil
-}
-
-// ============================================================================
 // TypeCast Wrapper
 // ============================================================================
 
