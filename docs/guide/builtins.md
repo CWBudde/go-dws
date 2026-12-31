@@ -23,6 +23,25 @@ This applies to built-ins that take *no* parameters at all: `Pi`, `Infinity`, `N
 Built-ins with optional parameters still need the call parentheses, and parameterless
 *procedures* such as `Randomize` have no value to yield.
 
+## SizeOf
+
+`SizeOf(expression)` returns an Integer counting the Variant slots used by
+the expression's static type. It measures script storage independently of Go
+byte sizes. The compiler checks the operand but never executes it, even when
+it contains a function call.
+
+```pascal
+Print(SizeOf(1));
+Print(SizeOf("hello"));
+var t : array [0..1] of Integer;
+Print(SizeOf(t));                    // combined output is 112
+```
+
+Use the unqualified name with exactly one operand. Missing names and
+procedures without a result are compile errors. With type checking disabled
+the evaluator reports that the static type is required and leaves the operand
+untouched.
+
 ## Debug introspection
 
 Three built-ins read the call stack of the running script.

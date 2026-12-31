@@ -46,6 +46,8 @@ func (a *Analyzer) analyzeBuiltinFunction(name string, args []ast.Expression, ca
 		return a.analyzeTryStrToFloat(args, callExpr), true
 	case "default":
 		return a.analyzeDefault(args, callExpr), true
+	case "sizeof":
+		return a.analyzeSizeOf(args, callExpr), true
 	// Compile-time predicates: resolved during analysis and folded to a constant.
 	case "declared":
 		return a.analyzeDeclared(name, args, callExpr), true
@@ -151,6 +153,8 @@ func (a *Analyzer) analyzeBuiltinFunction(name string, args []ast.Expression, ca
 // Intrinsics without runtime signatures retain their compile-time result here.
 func (a *Analyzer) getBuiltinReturnType(name string) (types.Type, bool) {
 	switch ident.Normalize(name) {
+	case "sizeof":
+		return types.INTEGER, true
 	case "floattostrf":
 		return types.STRING, true
 	case "trystrtoint", "trystrtofloat", "declared", "conditionaldefined":
@@ -168,6 +172,30 @@ func (a *Analyzer) getBuiltinReturnType(name string) (types.Type, bool) {
 		return types.VOID, true
 	}
 	return signature.ReturnType, true
+}
+
+// analyzeSizeOf follows ReadSpecialFunction. Check the expression normally
+// but retain only its static slot count for evaluation and code generation.
+func (a *Analyzer) analyzeSizeOf(args []ast.Expression, call *ast.CallExpression) types.Type {
+	callee, _ := call.Function.(*ast.Identifier)
+	a.addIdentifierCaseHint(callee, "SizeOf")
+	if len(args) == 0 {
+		a.addPunctuationStop(call.Token.Pos, "Expression expected")
+		return types.INTEGER
+	}
+	mark := len(a.errors)
+	typ := a.analyzeExpression(args[0])
+	if !a.errorsSince(mark) {
+		slots, ok := types.VariantSlots(typ)
+		if !ok {
+			a.addCompilerStop(NewInvalidOperandsError(expressionStart(args[0])))
+		}
+		a.semanticInfo.SetFoldedInteger(callee, slots)
+	}
+	if len(args) > 1 {
+		a.stopExtraIntrinsicArgument(args, call.ArgumentCommas, 1)
+	}
+	return types.INTEGER
 }
 
 // analyzeAssigned checks that Assigned's argument is something that can be

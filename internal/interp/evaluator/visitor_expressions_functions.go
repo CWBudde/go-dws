@@ -260,6 +260,13 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 		return e.builtinDivMod(node.Arguments, ctx)
 	case "declared", "conditionaldefined":
 		return e.builtinCompileTimePredicate(funcName, node, ctx)
+	case "sizeof":
+		if info := e.SemanticInfo(); info != nil {
+			if slots, ok := info.FoldedInteger(funcName); ok {
+				return &runtime.IntegerValue{Value: slots}
+			}
+		}
+		return e.newError(node, "SizeOf requires a statically checked operand")
 	case "tryreadglobalvar":
 		return e.builtinTryReadGlobalVar(node.Arguments, node, ctx)
 	case "readprivatevar":

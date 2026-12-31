@@ -27,7 +27,7 @@ func (a *Analyzer) hostFunction(callee *ast.Identifier, argc int) *types.Functio
 	key := ident.Normalize(callee.Value)
 	switch key {
 	case "inc", "dec", "setlength", "insert", "swap", "varclear", "include", "exclude", "divmod",
-		"declared", "conditionaldefined", "tryreadglobalvar", "readprivatevar", "globalqueuepull",
+		"declared", "conditionaldefined", "sizeof", "tryreadglobalvar", "readprivatevar", "globalqueuepull",
 		"globalqueuepop", "globalqueuefirst", "globalqueuepeek", "trystrtoint", "trystrtofloat",
 		"decodedate", "decodetime":
 		return nil

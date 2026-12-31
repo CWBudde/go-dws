@@ -74,7 +74,7 @@ var t : array [0..1] of Integer;
 Print(SizeOf(t));'
 ```
 
-- [ ] 14.1 **Implement `SizeOf` for the upstream example.** Add `TestSizeOfSpecial`
+- [x] 14.1 **Implement `SizeOf` for the upstream example.** Add `TestSizeOfSpecial`
   in `pkg/dwscript` through `Engine.Compile` and `Run`. Today compilation stops
   with `Unknown name "SizeOf"` at 1:7. Require exactly `112` with no newline.
   Add a checked Variant slot count in [types](internal/types/) for the integer,

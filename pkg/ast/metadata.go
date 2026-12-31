@@ -91,6 +91,7 @@ type SemanticInfo struct {
 	types                     map[Expression]*TypeAnnotation
 	conditionalDefines        map[string]struct{}
 	foldedPredicates          map[*Identifier]bool
+	foldedIntegers            map[*Identifier]int64
 	propertyReads             map[Expression]*PropertyReadBinding
 	implicitRecordWriters     map[*Identifier]*types.RecordPropertyInfo
 	resolvedIndexedProperties map[*IndexExpression]bool
@@ -167,8 +168,27 @@ func (si *SemanticInfo) ClearType(expr Expression) {
 }
 
 // ============================================================================
-// Compile-Time Predicate Cache
+// Compile-Time Constants
 // ============================================================================
+
+// FoldedInteger returns an intrinsic's compile-time integer result. A recorded
+// zero (for example the size of an empty record) is a valid result.
+func (si *SemanticInfo) FoldedInteger(callee *Identifier) (int64, bool) {
+	si.mu.RLock()
+	defer si.mu.RUnlock()
+	value, ok := si.foldedIntegers[callee]
+	return value, ok
+}
+
+// SetFoldedInteger binds a constant to the callee at one checked call site.
+func (si *SemanticInfo) SetFoldedInteger(callee *Identifier, value int64) {
+	si.mu.Lock()
+	defer si.mu.Unlock()
+	if si.foldedIntegers == nil {
+		si.foldedIntegers = make(map[*Identifier]int64)
+	}
+	si.foldedIntegers[callee] = value
+}
 
 // FoldedPredicate returns the compile-time value the semantic analyzer folded
 // for a predicate call site, keyed by the callee identifier. The second result
@@ -258,6 +278,7 @@ func (si *SemanticInfo) Clear() {
 	si.types = make(map[Expression]*TypeAnnotation)
 	si.conditionalDefines = nil
 	si.foldedPredicates = make(map[*Identifier]bool)
+	si.foldedIntegers = nil
 	si.propertyReads = make(map[Expression]*PropertyReadBinding)
 	si.resolvedIndexedProperties = make(map[*IndexExpression]bool)
 	si.callableReads = make(map[Expression]callableRead)

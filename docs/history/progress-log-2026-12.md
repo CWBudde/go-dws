@@ -4578,3 +4578,15 @@ enum sharing a set name receives only one level of indentation.
 - Fixed inherited native construction, per-signature array and callback views, anonymous record visibility and collisions between embedded JavaScript and generated locals. Embedded template expressions can use DWScript bindings.
 - Added checks for async results used without `await`, promise scheduling in both profiles, fractional Variant casts and indexed or chained calls that preserve the page receiver. The browser controls exercise case-sensitive keys and the distinction between native and DWScript class roots.
 - Verified all 58 tested packages and all 129 template comparisons with and without race detection. The interpreter, JS, JS-DWScript and Wasm reports matched the previous results. Wasm unit tests and all five smoke suites passed.
+
+## Phase 14. Types and contracts
+
+### 14.1 SizeOf in the evaluator
+
+The [upstream example](../../testdata/fixtures/UCornerCasesTests.pas#L2566-L2583)
+failed at 1:7 with `Unknown name "SizeOf"`. `TestSizeOfSpecial` now compiles
+and runs it through the public engine in both modes and compares all three
+bytes of `112`. The [intrinsic](../guide/builtins.md#sizeof) stores a checked
+slot count in semantic metadata. A call counter stays at zero until an
+explicit call. The frontend rejects missing punctuation, unknown names,
+procedures, extra arguments and qualified special names.

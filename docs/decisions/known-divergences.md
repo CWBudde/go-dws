@@ -122,10 +122,8 @@ behaviour. A passing control alone gives no reason to widen a feature.
 
 ### Open comparisons
 
-- [Phase 14](../../PLAN.md#phase-14-types-and-contracts) starts with
-  [SizeOfSpecial](../../testdata/fixtures/UCornerCasesTests.pas#L2566-L2583).
-  Upstream counts Variant slots and prints `112`. The CLI stops at 1:7 with
-  `Unknown name "SizeOf"`. Comparing a function pointer with `nil` currently
+- [Phase 14](../../PLAN.md#phase-14-types-and-contracts) checks routine
+  references and type contracts. Comparing a function pointer with `nil` currently
   fails with `operator = requires comparable types`. Subrange declarations validate their bounds,
   while an out-of-range assignment fails at run time. The parser stores
   `ClassDecl.Invariants` without evaluating them.
