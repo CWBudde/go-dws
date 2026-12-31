@@ -95,7 +95,7 @@ func (a *Analyzer) indexReceiverPreview(receiver ast.Expression) types.Type {
 			typ = a.inferMemberObjectType(receiver)
 		}
 	}
-	return a.implicitCallTypePreview(receiver, typ)
+	return a.indexTypePreview(receiver, typ)
 }
 
 func (a *Analyzer) analyzeRecordIndex(expr *ast.IndexExpression, binding *ast.RecordIndexBinding, stmt *ast.AssignmentStatement) types.Type {
@@ -133,15 +133,7 @@ func (a *Analyzer) analyzeRecordIndex(expr *ast.IndexExpression, binding *ast.Re
 
 func (a *Analyzer) checkRecordIndexRead(binding *ast.RecordIndexBinding, args []propertyIndexArgument, pos token.Position) {
 	record, prop := binding.Owner, binding.Property
-	// Ordinary value indexers report a type mismatch at the operand. Var
-	// indexers also need the selected method's parameter names and modes.
-	if !propertyHasVarIndices(prop.IndexSignature()) && len(args) == len(prop.IndexParamTypes) {
-		for i, arg := range args {
-			expected := prop.IndexParamTypes[i]
-			if arg.typ != nil && expected != nil && !a.canAssign(arg.typ, expected) {
-				a.addStructuredError(NewArrayIndexError(arg.expression.Pos(), expected.String(), arg.typ.String()))
-			}
-		}
+	if a.checkValueIndices(prop.IndexSignature(), args) {
 		return
 	}
 	if binding.Reader == nil {

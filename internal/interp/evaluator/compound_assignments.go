@@ -105,7 +105,7 @@ func (e *Evaluator) evalCompoundIndexAssignment(
 		}
 		return e.compoundRecordMetaProperty(record, prop, indices, indexExpr, stmt, ctx)
 	}
-	if e.interfacePropertyResultIndex(indexExpr, ctx) {
+	if e.propertyResultIndex(indexExpr, ctx) {
 		return e.evalCompoundPropertyResultIndex(indexExpr, stmt, ctx)
 	}
 	// A member-rooted index can name an indexed property, whose indices are

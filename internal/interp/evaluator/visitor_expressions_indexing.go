@@ -52,7 +52,7 @@ func (e *Evaluator) VisitIndexExpression(node *ast.IndexExpression, ctx *Executi
 	base, indices := CollectIndices(node)
 
 	// Check named properties before normal array/string indexing.
-	if memberAccess, ok := base.(*ast.MemberAccessExpression); ok && !e.interfacePropertyResultIndex(node, ctx) {
+	if memberAccess, ok := base.(*ast.MemberAccessExpression); ok && !e.propertyResultIndex(node, ctx) {
 		return e.readMemberRootedIndex(memberAccess, indices, node, ctx)
 	}
 

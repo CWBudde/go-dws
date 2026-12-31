@@ -140,14 +140,17 @@ func (e *Evaluator) readInterfaceIndexedProperty(obj Value, prop *types.Property
 	return e.executeIndexedPropertyRead(obj, prop, indices, node, ctx)
 }
 
-// interfacePropertyResultIndex distinguishes indexing an accessor's array result
+// propertyResultIndex distinguishes indexing an accessor's array result
 // from the arguments supplied to the accessor itself.
-func (e *Evaluator) interfacePropertyResultIndex(node *ast.IndexExpression, ctx *ExecutionContext) bool {
+func (e *Evaluator) propertyResultIndex(node *ast.IndexExpression, ctx *ExecutionContext) bool {
 	root, _ := propertyIndexGroup(node)
 	for {
 		inner, ok := root.(*ast.IndexExpression)
 		if !ok {
 			return false
+		}
+		if info := e.SemanticInfo(); info != nil && info.IsResolvedIndexedProperty(inner) {
+			return true
 		}
 		if _, prop, _ := e.interfaceIndexedPropertyContract(inner, ctx); prop != nil {
 			return true

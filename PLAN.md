@@ -81,14 +81,14 @@ Keep accessor identity and argument modes in the checked binding used by
   forwarding chain with renamed indices. Resolve names in the declaring
   accessor, preserve live caller storage through getters and setters, and
   reject circular or inaccessible accessors. Test exception propagation.
-- [x] 16.4 **Finish declaration recovery.** Compare a missing composite array
+- [x] [16.4](https://github.com/CWBudde/go-dws/commit/3365be78350063bfab87017ba1005e6e31112e1e) **Finish declaration recovery.** Compare a missing composite array
   element type and a bad completed property type across named, complete inline
   and anonymous records. Preserve reached diagnostics before the stopping
   token. Keep valid following members available after recoverable errors.
 
 ### Reintroduced properties
 
-- [ ] 16.5 **Measure unqualified and chained reads.** Compare bare `Prop[i]`
+- [x] 16.5 **Measure unqualified and chained reads.** Compare bare `Prop[i]`
   inside a method (currently `Array expected`) with `Prop()[i]`, `Self.Prop[i]`
   and `inherited Prop[i]`. Keep `F.Prop()[i]` calling a returning function once.
   Measure `Obj()[i]` versus `Obj[i]` and a callable returning an indexable object.

@@ -138,6 +138,21 @@ func (a *Analyzer) checkPropertyReadArguments(prop *types.PropertyInfo, args []p
 	a.checkPropertyAccessorArguments(propertyAccessorArguments(prop, args), propertyAccessorSignature(prop, signature, false), pos)
 }
 
+// Ordinary value indexers report a type mismatch at the operand. Arguments
+// passed by reference and mismatched counts need the accessor signature.
+func (a *Analyzer) checkValueIndices(prop *types.PropertyInfo, args []propertyIndexArgument) bool {
+	if propertyHasVarIndices(prop) || len(args) != len(prop.IndexParamTypes) {
+		return false
+	}
+	for i, arg := range args {
+		expected := prop.IndexParamTypes[i]
+		if arg.typ != nil && expected != nil && !a.canAssign(arg.typ, expected) {
+			a.addStructuredError(NewArrayIndexError(arg.expression.Pos(), expected.String(), arg.typ.String()))
+		}
+	}
+	return true
+}
+
 // Selected method parameters own checking. Expression accessors use the
 // declaration signature, including the setter value when present.
 func propertyAccessorSignature(prop *types.PropertyInfo, selected *types.FunctionType, write bool) *types.FunctionType {
@@ -313,16 +328,7 @@ func (a *Analyzer) checkVarClassPropertyAccess(prop *types.PropertyInfo, class *
 // Var indices and strict combined writes need the setter path so the compiler
 // reaches the assignment operator only after reading all index arguments.
 func (a *Analyzer) analyzeIndexedClassAssignment(expr *ast.IndexExpression, stmt *ast.AssignmentStatement, compound bool) bool {
-	nodes := []*ast.IndexExpression{expr}
-	root := expr.Left
-	for nodes[len(nodes)-1].CommaPos.IsValid() {
-		inner, ok := root.(*ast.IndexExpression)
-		if !ok {
-			return false
-		}
-		nodes = append(nodes, inner)
-		root = inner.Left
-	}
+	root, nodes := propertyIndexNodes(expr)
 	var member *ast.MemberAccessExpression
 	receiver := root
 	if m, ok := a.indexPropertyMember(root); ok {

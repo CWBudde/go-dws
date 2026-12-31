@@ -239,6 +239,15 @@ func (b *body) aggregateDescriptor(typ types.Type) ir.Type {
 
 func (b *body) propertyTarget(e ast.Expression) (*property, *ir.Value, []ast.Expression) {
 	if idx, ok := e.(*ast.IndexExpression); ok {
+		if binding := b.info.PropertyRead(idx); binding != nil {
+			owner := b.classes[binding.DeclaringClass]
+			p := b.property(owner, ident.Normalize(binding.Property.Name))
+			if p == nil || len(p.indices) != len(binding.Indices) {
+				b.unsupported(e, "class property binding")
+				return nil, nil, nil
+			}
+			return p, b.expr(binding.Read.Object), binding.Indices
+		}
 		if binding := b.info.RecordIndex(idx); binding != nil {
 			owner := b.records[binding.Owner]
 			p := b.property(owner, ident.Normalize(binding.Property.Name))
@@ -257,6 +266,9 @@ func (b *body) propertyTarget(e ast.Expression) (*property, *ir.Value, []ast.Exp
 		}
 		indices = append(indices, idx.Index)
 		e = idx.Left
+		if !idx.CommaPos.IsValid() {
+			break
+		}
 	}
 	slices.Reverse(indices)
 	var key string

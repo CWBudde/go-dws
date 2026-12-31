@@ -96,7 +96,7 @@ func (a *Analyzer) interfaceIndexedProperty(expr *ast.IndexExpression) (*types.P
 
 func (a *Analyzer) namedInterfaceIndexProperty(member *ast.MemberAccessExpression) (*types.PropertyInfo, *types.InterfaceType, bool) {
 	inferred := a.inferMemberObjectType(member.Object)
-	if hasConcreteIndexer(inferred, member.Member.Value) {
+	if hasConcreteIndexer(a.indexTypePreview(member.Object, inferred), member.Member.Value) {
 		return nil, nil, true
 	}
 	if inferred != nil {
@@ -250,6 +250,11 @@ func (a *Analyzer) validateInterfaceDefaultProperty(prop *ast.PropertyDecl, prop
 }
 
 func propertyIndexGroup(expr *ast.IndexExpression) (ast.Expression, []ast.Expression) {
+	root, nodes := propertyIndexNodes(expr)
+	return root, indexedPropertyArguments(nodes)
+}
+
+func propertyIndexNodes(expr *ast.IndexExpression) (ast.Expression, []*ast.IndexExpression) {
 	nodes := []*ast.IndexExpression{expr}
 	root := expr.Left
 	for nodes[len(nodes)-1].CommaPos.IsValid() {
@@ -260,7 +265,7 @@ func propertyIndexGroup(expr *ast.IndexExpression) (ast.Expression, []ast.Expres
 		nodes = append(nodes, inner)
 		root = inner.Left
 	}
-	return root, indexedPropertyArguments(nodes)
+	return root, nodes
 }
 
 func (a *Analyzer) isNonInterfaceIndexVariable(root ast.Expression) bool {

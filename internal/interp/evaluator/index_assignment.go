@@ -45,7 +45,7 @@ func (e *Evaluator) evalIndexAssignmentDirect(
 
 	// If base is a MemberAccessExpression, it's an indexed property: obj.Prop[i] := value
 	// or an indexed array/string field: obj.Field[i] := value.
-	if memberAccess, ok := base.(*ast.MemberAccessExpression); ok && !e.interfacePropertyResultIndex(target, ctx) {
+	if memberAccess, ok := base.(*ast.MemberAccessExpression); ok && !e.propertyResultIndex(target, ctx) {
 		// Preserve the member visitor's helper/namespace capture and implicit-call
 		// tail while retaining its receiver for the generic container read.
 		memberVal, handled := e.captureHelperMember(memberAccess, ctx)

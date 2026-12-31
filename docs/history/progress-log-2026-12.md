@@ -5433,3 +5433,34 @@ malformed list instead ends with `Unknown name "MissingIndex"` at 5:31
 and `"]" expected` at 5:32. A missing element immediately followed by `:`
 reports both `Type expected` and `"]" expected` at 2:25. Both stops
 suppress `Tail` and the following error directive.
+
+### 16.5 Property calls and bracket groups
+
+The [pinned compiler](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5018-L5036)
+uses Self for named properties inside a method. [ReadPropertyExpr](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5419-L5483)
+consumes a compatibility pair and one argument list. [ReadImplicitCall](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5294-L5324)
+and [ReadSymbol](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L5697-L5767)
+handle implicit calls, default properties and later operations on the result.
+The [frontend cases](../../internal/frontend/property_calls_test.go) record
+the full ordered messages in both modes with normal hints and dictionary
+diagnostics off. The [execution cases](../../internal/testutil/equivalence/property_calls.go)
+also run on compiled paths.
+
+Previously `Prop[3]` and a plain property failed with `Array expected` at 9:21.
+They now agree with `Prop()[3]`, `Self.Prop[3]` and both inherited forms
+(`G13`). Only a compatibility pair gives the hint at its opening parenthesis.
+`Prop[3]()` stops with `Not a method` at 9:24. A default read prints `IG13`.
+`Obj()[I(),J()]` stops at 11:10 with `Not a method`, replacing a generic
+function error at the closing parenthesis. A returning function or function
+variable prints `FIG13` for every named or default variant. Previously bare
+receivers failed at `[` or at the next member.
+
+A two-index getter used to accept both bracket spellings (`IJP31`). Now
+`Obj.Grid[I()][J()]` gives `More arguments expected` at 11:15 followed by
+`Array expected` at 11:20. A one-index array getter used to receive two
+arguments at run time for both spellings. `Rows[I(),J()]` now reports
+`Too many arguments` at 11:15 and `Rows[I()][J()]` prints `IRJ5` with or
+without the compatibility pair. Exceptions stop the chain
+(`BreceiverXindexIRJ5`). Calling a returned function prints `G3C8G5C12G7C16`
+for the plain, compatibility and default reads together. All 36 shared
+traces and both fixture comparisons passed.

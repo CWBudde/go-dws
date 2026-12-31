@@ -613,6 +613,9 @@ func (e *Evaluator) evalBoundPropertyRead(expr ast.Expression, ctx *ExecutionCon
 	}
 
 	receiver := e.Eval(binding.Read.Object, ctx)
+	if binding.Mode == ast.PropertyReadExplicit {
+		receiver = e.normalizeMemberReceiver(receiver, binding.Read.Object, expr, ctx)
+	}
 	if isError(receiver) || ctx.Exception() != nil {
 		return receiver, true
 	}

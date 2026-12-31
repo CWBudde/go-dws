@@ -714,6 +714,10 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 			if castType, handled := a.analyzeTypeCast(funcIdent.Value, expr.Arguments, expr); handled {
 				return castType
 			}
+			if _, object := types.GetUnderlyingType(sym.Type).(*types.ClassType); object && expr.ParenPos.IsValid() {
+				a.addPunctuationStop(expr.ParenPos, "Not a method")
+				return nil
+			}
 			a.addError("'%s' is not a function at %s", funcIdent.Value, expr.Token.Pos.String())
 			return nil
 		}

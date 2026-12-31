@@ -435,8 +435,8 @@ the remaining indices and getter. Virtual getters retain dynamic dispatch;
 indexed getters may recurse with different arguments. A subsequent bracket group
 indexes the returned value, so `obj.Prop()[i][j]` also works with array results.
 
-Inside an instance or class method, directly named indexed reads also accept
-`Prop()[i, j]`. Lookup keeps the lexical declaring class's descriptor while
+Inside an instance or class method, directly named indexed reads accept
+`Prop[i, j]` and, with `reintroduce`, `Prop()[i, j]`. Lookup keeps the lexical declaring class's descriptor while
 virtual getters dispatch on dynamic Self. Local callable variables, parameters,
 ordinary member shadows and helper methods retain their call behavior. Class
 methods may read properties backed by class getters, including ordinary properties;
@@ -452,6 +452,17 @@ retain the accessor's storage owner and dispatch virtual getters on dynamic Self
 They bypass member-casing hints; deprecation precedes the compatibility hint.
 Static inherited callers retain their existing unsupported behavior; their upstream
 contract remains a separate investigation.
+
+Only the first bracket group supplies property arguments. For a getter with
+two indices, use `obj.Grid[i, j]`. Writing `obj.Grid[i][j]` supplies one
+index and then tries to index the result. A getter returning an array accepts
+`obj.Rows[i][j]`, and a getter returning a function accepts `obj.Prop()[i](x)`.
+In both cases the getter runs before the last index or call.
+
+`obj[i]` selects the object's default property. `obj()[i]` stops at `(` with
+`Not a method` when `obj` is an ordinary instance. For a parameterless
+function or function variable returning that instance, `F()[i]`, `F[i]`
+and `F.Prop()[i]` each call `F` once.
 
 A missing or empty declared index group reports `More arguments expected` at the
 consumed compatibility `)`. An unfinished group keeps child-expression diagnostics
@@ -492,8 +503,8 @@ deprecated-property warning order/anchors are a diagnostic follow-up; the checke
 indexed cases above preserve their order.
 The source printer preserves the declaration marker.
 [Phase 16](../../PLAN.md#phase-16-indexed-records-and-property-calls) covers
-bare `Prop[i]` reads, default properties, combined index parameters and `index`
-directives, writes, function-valued properties and unchecked execution.
+combined index parameters and `index` directives, writes, function-valued
+properties and unchecked execution.
 [Task 17.4](../../PLAN.md#phase-17-name-lookup-and-diagnostic-recovery) covers
 nonempty malformed calls, EOF and `end` boundaries, directive handling and
 discarded enclosing calls, including unqualified and inherited forms.

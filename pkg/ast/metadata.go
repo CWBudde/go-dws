@@ -615,14 +615,16 @@ const (
 )
 
 // PropertyReadBinding keeps the original receiver and member positions in Read.
-// Owner declares the property, while Property.ReadOwner declares its accessor.
+// DeclaringClass is the lexical declaration used by lowering. Owner is its
+// runtime name, while Property.ReadOwner declares the selected accessor.
 // Indices contains only the arguments of the property's own bracket group.
 type PropertyReadBinding struct {
-	Read     *MemberAccessExpression
-	Property *types.PropertyInfo
-	Owner    string
-	Indices  []Expression
-	Mode     PropertyReadMode
+	Read           *MemberAccessExpression
+	Property       *types.PropertyInfo
+	Owner          string
+	DeclaringClass *types.ClassType
+	Indices        []Expression
+	Mode           PropertyReadMode
 }
 
 // SetPropertyRead associates a checked read with its original expression.
