@@ -14,6 +14,7 @@ type recordIndex struct {
 	receiver       Value
 	reader, writer *types.RecordPropertyInfo
 	indices        []Value
+	writerByRef    bool
 }
 
 func (e *Evaluator) recordIndexBinding(node *ast.IndexExpression, ctx *ExecutionContext) *ast.RecordIndexBinding {
@@ -88,16 +89,21 @@ func (e *Evaluator) prepareRecordIndex(node *ast.IndexExpression, binding *ast.R
 			receiver = owner
 		}
 	}
+	byRef := binding.WriterByRef
 	if e.SemanticInfo() == nil {
-		if failure := e.checkRecordIndexAccessor(node, binding, receiver, write); failure != nil {
+		method, failure := e.checkRecordIndexAccessor(node, binding, receiver, write)
+		if failure != nil {
 			return recordIndex{}, failure
+		}
+		if write && method != nil {
+			byRef = method.Parameters[len(method.Parameters)-1].ByRef
 		}
 	}
 	indices, failure := e.preparePropertyIndices(prop.IndexSignature(), binding.Indices, node, ctx)
 	if failure != nil {
 		return recordIndex{}, failure
 	}
-	return recordIndex{receiver: receiver, reader: binding.Reader, writer: binding.Writer, indices: indices}, nil
+	return recordIndex{receiver: receiver, reader: binding.Reader, writer: binding.Writer, indices: indices, writerByRef: byRef}, nil
 }
 
 func insideRecord(owner *types.RecordType, ctx *ExecutionContext) bool {
@@ -115,7 +121,7 @@ func insideRecord(owner *types.RecordType, ctx *ExecutionContext) bool {
 // Check the callable shape before capturing indices or evaluating an RHS.
 // In particular a value parameter cannot receive a live var argument just
 // because the type checker was disabled.
-func (e *Evaluator) checkRecordIndexAccessor(node ast.Node, binding *ast.RecordIndexBinding, receiver Value, write bool) Value {
+func (e *Evaluator) checkRecordIndexAccessor(node ast.Node, binding *ast.RecordIndexBinding, receiver Value, write bool) (*ast.FunctionDecl, Value) {
 	accessor, role := binding.Reader, "getter"
 	count := len(binding.Property.IndexParamNames)
 	if write {
@@ -127,7 +133,7 @@ func (e *Evaluator) checkRecordIndexAccessor(node ast.Node, binding *ast.RecordI
 		name, kind = accessor.WriteField, accessor.WriteKind
 	}
 	if kind == types.PropAccessExpression {
-		return nil
+		return nil, nil
 	}
 	var method *ast.FunctionDecl
 	switch record := receiver.(type) {
@@ -137,18 +143,18 @@ func (e *Evaluator) checkRecordIndexAccessor(node ast.Node, binding *ast.RecordI
 		method = record.ClassMethods[ident.Normalize(name)]
 	}
 	if method == nil {
-		return e.newError(node, "indexed property '%s' %s method '%s' not found", binding.Property.Name, role, name)
+		return nil, e.newError(node, "indexed property '%s' %s method '%s' not found", binding.Property.Name, role, name)
 	}
-	if len(method.Parameters) != count || write != (method.ReturnType == nil) {
-		return e.newError(node, "property %s '%s' has incompatible parameters", role, name)
+	if len(method.Parameters) != count || write != (method.ReturnType == nil) || write && method.Parameters[count-1] == nil {
+		return nil, e.newError(node, "property %s '%s' has incompatible parameters", role, name)
 	}
 	modes := property.IndexModes(method.Parameters)
 	for i := range binding.Property.IndexParamNames {
 		if modes[i] != binding.Property.IndexMode(i) {
-			return e.newError(node, "property %s '%s' has incompatible parameters", role, name)
+			return nil, e.newError(node, "property %s '%s' has incompatible parameters", role, name)
 		}
 	}
-	return nil
+	return method, nil
 }
 
 func (e *Evaluator) readRecordIndex(target recordIndex, node ast.Node, ctx *ExecutionContext) Value {
@@ -170,9 +176,11 @@ func (e *Evaluator) writeRecordIndex(target recordIndex, value Value, node ast.N
 	if prop == nil || prop.WriteKind == types.PropAccessNone {
 		return e.newError(node, readOnlyPropertyWriteMessage)
 	}
-	value = e.coerceTypedStorageValue(value, prop.Type, ctx)
-	if isError(value) || ctx.Exception() != nil {
-		return value
+	if !target.writerByRef {
+		value = e.coerceTypedStorageValue(value, prop.Type, ctx)
+		if isError(value) || ctx.Exception() != nil {
+			return value
+		}
 	}
 	if prop.WriteKind == types.PropAccessExpression {
 		return e.evalRecordExpression(target.receiver, prop, target.indices, value, node, ctx)

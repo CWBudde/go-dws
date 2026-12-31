@@ -69,6 +69,10 @@ function V:Integer; begin Print('V'); Result:=9; end;
 	for _, tc := range []struct{ name, source, output, message string }{
 		{"record-arity", record + "Print(r.P[x, V()]);", "", "expects 1 index argument(s), got 2"},
 		{"record-reference", record + "Print(r.P[3]);", "", "var parameter requires a variable"},
+		{"record-setter-reference", `type T=record
+ procedure SetX(i:Integer; var v:Integer); begin Inc(v); Print(v); end;
+ property P[i:Integer]:Integer write SetX;
+end; var r:T; var x:=1; r.P[2]:=3;`, "", "var parameter requires a variable"},
 		{"record-read-only", record + "r[x] := V();", "", "read-only property"},
 		{"record-method", `type T = record property P[i: Integer]: Integer read Missing; end; var r: T; Print(r.P[3]);`, "", "getter method 'Missing' not found"},
 		{"record-cycle", `type T = record property P[i: Integer]: Integer read Q; property Q[j: Integer]: Integer read P; end; var r: T; Print(r.P[3]);`, "", "circular property reference"},

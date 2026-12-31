@@ -690,6 +690,9 @@ type RecordIndexBinding struct {
 	Reader   *types.RecordPropertyInfo
 	Writer   *types.RecordPropertyInfo
 	Indices  []Expression
+	// WriterByRef means the final setter parameter takes the address of
+	// the assigned expression, independently of any var index parameters.
+	WriterByRef bool
 }
 
 // SetRecordIndex binds a named or default property to its complete index list.

@@ -23,6 +23,11 @@ func checkPropertyDiagnostics(t *testing.T, source, want string) {
 }
 
 func TestCompile_RecordIndexWrites(t *testing.T) {
+	checkPropertyDiagnostics(t, `type T=record
+ procedure SetX(i:Integer; var v:Integer); begin Inc(v); Print(v); end;
+ property P[i:Integer]:Integer write SetX;
+end; var r:T; var x:=1; r.P[2]:=3;`,
+		"Syntax Error: Argument 1 (v) cannot be passed as Var-parameter [line: 4, column: 27]")
 	for _, tc := range equivalence.IndexCompounds() {
 		t.Run(tc.Name, func(t *testing.T) {
 			options := Options{DWScriptCompatibility: true, DisableSymbolDictionaryDiagnostics: true}

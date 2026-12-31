@@ -25,19 +25,7 @@ func (e *Evaluator) preparePropertyIndices(prop *types.PropertyInfo, expressions
 			return nil, e.nilValue()
 		}
 		if prop.IndexMode(i) == types.PropertyIndexVar {
-			ref, err := e.prepareByRefArgument(expr, ctx)
-			// Keep the raised script exception, including its original message.
-			if ctx.Exception() != nil {
-				return nil, e.nilValue()
-			}
-			if err != nil {
-				var original *argumentValueError
-				if errors.As(err, &original) {
-					return nil, original.value
-				}
-				return nil, e.newError(node, "%s", err)
-			}
-			args[i] = ref
+			args[i] = e.propertyReference(expr, node, ctx)
 		} else {
 			// Even the last index precedes the RHS and may be bound
 			// directly into an expression accessor. Only var aliases
@@ -52,4 +40,21 @@ func (e *Evaluator) preparePropertyIndices(prop *types.PropertyInfo, expressions
 		}
 	}
 	return args, nil
+}
+
+// Keep the original argument failure or script exception for both var
+// indices and a var setter value. Neither may fall back to a value read.
+func (e *Evaluator) propertyReference(expr ast.Expression, node ast.Node, ctx *ExecutionContext) Value {
+	ref, err := e.prepareByRefArgument(expr, ctx)
+	if ctx.Exception() != nil {
+		return e.nilValue()
+	}
+	if err != nil {
+		var original *argumentValueError
+		if errors.As(err, &original) {
+			return original.value
+		}
+		return e.newError(node, "%s", err)
+	}
+	return ref
 }

@@ -350,12 +350,37 @@ func (b *body) propertyTarget(e ast.Expression) (*property, *ir.Value, []ast.Exp
 	return p, b.receiverValue(receiver, owner), indices
 }
 
-func (b *body) propertyAssign(s *ast.AssignmentStatement) bool {
+// A value wrapper would discard the address of a setter's var
+// parameter. Use its selected method, even through forwarding.
+func (b *body) directPropertySetter(s *ast.AssignmentStatement) bool {
 	if binding := b.info.PropertyWrite(s.Target); binding != nil && binding.Method != nil {
-		if _, compound := compound[s.Operator]; !compound {
-			b.propertyMethod(s.Target, binding)
-			return true
-		}
+		b.propertyMethod(s.Target, binding)
+		return true
+	}
+	index, ok := s.Target.(*ast.IndexExpression)
+	if !ok {
+		return false
+	}
+	binding := b.info.RecordIndex(index)
+	if binding == nil || !binding.WriterByRef {
+		return false
+	}
+	owner := b.records[binding.Owner]
+	m := b.findMethod(index, owner, ident.Normalize(binding.Writer.WriteField))
+	if m == nil {
+		b.unsupported(index, "record property setter")
+		return true
+	}
+	x := b.receiverValue(binding.Receiver, owner)
+	args := append(slices.Clone(binding.Indices), s.Value)
+	b.methodCall(index, index, x, m, args, true)
+	return true
+}
+
+func (b *body) propertyAssign(s *ast.AssignmentStatement) bool {
+	op, combined := compound[s.Operator]
+	if !combined && b.directPropertySetter(s) {
+		return true
 	}
 	p, x, indices := b.propertyTarget(s.Target)
 	if p == nil {
@@ -363,7 +388,7 @@ func (b *body) propertyAssign(s *ast.AssignmentStatement) bool {
 	}
 	args := b.indexArguments(p, b.propertyAt(s.Target, p, x), indices, s.Value)
 	var value *ir.Value
-	if op, ok := compound[s.Operator]; ok {
+	if combined {
 		old := b.invoke(s.Target, b.accessorAt(s.Target, p, false), args)
 		value = b.convert(s, b.operation(s, op, old, b.expr(s.Value)), p.typ)
 	} else {

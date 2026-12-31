@@ -429,7 +429,12 @@ func (e *Evaluator) VisitAssignmentStatement(node *ast.AssignmentStatement, ctx 
 			return e.evalCompoundIndexAssignment(target, node, ctx)
 		}
 
-		value := e.evalCompositeRHS(node, ctx)
+		var value Value
+		if property != nil && property.writerByRef {
+			value = e.propertyReference(node.Value, target, ctx)
+		} else {
+			value = e.evalCompositeRHS(node, ctx)
+		}
 		if isError(value) {
 			return value
 		}

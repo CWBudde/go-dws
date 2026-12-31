@@ -107,6 +107,28 @@ PrintLn(rows[0,0].F); PrintLn(other.F); PrintLn(saved[0]); PrintLn(a[0]);`
 	const write = `[a[I()],J()] := RHS();`
 	const want = "RCIJVS12\n1\n5\n100\n"
 	return []Case{
+		{Name: "record-index/setter-variable", Source: `type T=record
+ procedure SetX(i:Integer; var v:Integer); begin Inc(v); Print(v); end;
+ property P[i:Integer]:Integer write SetX;
+end; var r:T; var x:=1; r.P[2]:=x; Print(x);`, Output: "22"},
+		{Name: "record-index/setter-forwarded-slot", Source: `type T = record
+ procedure SetX(i: Integer; var v: Integer); begin Print('S'); v += i; end;
+ property P[j: Integer]: Integer write SetX;
+ property Q[k: Integer]: Integer write P; default;
+end;
+var r: T; var a: array of Integer := [1];
+function I: Integer; begin Print('I'); Result := 2; end;
+function V: Integer; begin Print('V'); Result := 0; end;
+r[I()] := a[V()]; Print(a[0]);
+try r.Q[I()] := a[I()]; except on E: Exception do Print('!'); end;`, Output: "IVS3II!"},
+		{Name: "record-index/class-setter-variable", Source: `type T=class
+ procedure SetX(i:Integer; var v:Integer); begin Inc(v); Print(v); end;
+ property P[i:Integer]:Integer write SetX;
+end; var r:=new T; var x:=1; r.P[2]:=x; Print(x);`, Output: "22"},
+		{Name: "record-index/static-setter-variable", Source: `type T=record
+ class procedure SetX(i:Integer; var v:Integer); begin Inc(v); Print(v); end;
+ class property P[i:Integer]:Integer write SetX;
+end; var x:=1; T.P[2]:=x; Print(x);`, Output: "22"},
 		{Name: "record-index/expression-copy", Source: expression(""), Output: "0"},
 		{Name: "record-index/expression-const", Source: expression("const "), Output: "0"},
 		{Name: "record-index/expression-alias", Source: expression("var "), Output: "5"},

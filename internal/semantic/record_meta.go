@@ -119,13 +119,13 @@ func (a *Analyzer) analyzeRecordIndex(expr *ast.IndexExpression, binding *ast.Re
 	if stopped {
 		return nil
 	}
-	a.semanticInfo.SetRecordIndex(expr, binding)
 	if stmt != nil {
 		a.semanticInfo.SetResolvedType(expr, prop.Type)
 		a.checkRecordIndexWrite(stmt, binding, args, pos)
 	} else {
 		a.checkRecordIndexRead(binding, args, pos)
 	}
+	a.semanticInfo.SetRecordIndex(expr, binding)
 	return prop.Type
 }
 
@@ -176,6 +176,7 @@ func (a *Analyzer) checkRecordIndexWrite(stmt *ast.AssignmentStatement, binding 
 	if writer == nil || prop.IsClassProperty {
 		writer = record.GetClassMethod(prop.WriteField)
 	}
+	binding.WriterByRef = setterValueByRef(writer)
 	a.checkPropertyWriteArguments(stmt, prop.IndexSignature(), args, value, writer, pos)
 }
 

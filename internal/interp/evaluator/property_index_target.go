@@ -116,8 +116,9 @@ func (e *Evaluator) uncheckedIndexedPropertyReceiverKnown(receiver ast.Expressio
 // assignment uses only write. A compound assignment first calls read, then
 // evaluates the RHS, and passes the result to write using the same locations.
 type indexedTarget struct {
-	read  func() Value
-	write func(Value) Value
+	read        func() Value
+	write       func(Value) Value
+	writerByRef bool
 }
 
 func (e *Evaluator) captureIndexedPropertyTarget(target *ast.IndexExpression, stmt *ast.AssignmentStatement, ctx *ExecutionContext) (*indexedTarget, Value) {
@@ -127,8 +128,9 @@ func (e *Evaluator) captureIndexedPropertyTarget(target *ast.IndexExpression, st
 			return nil, err
 		}
 		return &indexedTarget{
-			read:  func() Value { return e.readRecordIndex(record, target, ctx) },
-			write: func(value Value) Value { return e.writeRecordIndex(record, value, stmt, ctx) },
+			writerByRef: record.writerByRef,
+			read:        func() Value { return e.readRecordIndex(record, target, ctx) },
+			write:       func(value Value) Value { return e.writeRecordIndex(record, value, stmt, ctx) },
 		}, nil
 	}
 	if obj, prop, indices, handled, err := e.resolveInterfaceIndexedProperty(target, ctx); handled {
