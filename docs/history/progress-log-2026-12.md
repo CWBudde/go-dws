@@ -4853,9 +4853,13 @@ these counts and the reported failing filenames unchanged.
 
 ## Phase 15. Callable signatures and overloads
 
-These checks use the public compiler and engine in default and DWScript
-compatibility modes. The reference is the [pinned DWScript source](https://github.com/EricGrange/DWScript/tree/1dbf8a90329cc3f2638516e89c0668f916c1ddb9)
-and upstream fixtures. No Delphi compiler was available.
+The [completed checklist](https://github.com/CWBudde/go-dws/blob/9e73ed7a12b3a3f31214910facc4432e92192016/PLAN.md#phase-15-callable-signatures-and-overloads)
+links each item to its implementation. The checks use the public compiler
+and engine in default and DWScript compatibility modes. The reference is
+the [pinned DWScript source](https://github.com/EricGrange/DWScript/tree/1dbf8a90329cc3f2638516e89c0668f916c1ddb9)
+and upstream fixtures. No Delphi compiler was available. The
+[verification results](#phase-15-verification) separate the interpreter
+and backend reports.
 
 ### 15.1 Helper implementations
 

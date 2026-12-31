@@ -2,14 +2,13 @@
 
 ## Open work
 
-Start with **15.1**. Implementing one overloaded helper method currently
-clears the missing-body check for its other signatures.
+Start with **16.1**. A record getter with a `var` index should update
+the caller's variable. The compiler currently reports `Array expected`.
 Work down one checklist at a time. The dependencies below allow independent
 work on the JavaScript backend, parser tools and embedding API.
 
 | Phase | Depends on | Completion check |
 | --- | --- | --- |
-| [15. Callable signatures and overloads](#phase-15-callable-signatures-and-overloads) | Existing call bindings | Each signature gets the right body, arguments and diagnostics |
 | [16. Indexed records and property calls](#phase-16-indexed-records-and-property-calls) | 15 for accessor signatures | Reads and writes use the selected accessor and evaluate each operand once |
 | [17. Name lookup and diagnostic recovery](#phase-17-name-lookup-and-diagnostic-recovery) | 15–16 for completion and property cases | Exact message order, positions and stopping points |
 | [18. Standalone JavaScript profiles](#phase-18-standalone-javascript-profiles) | 12 and the Node emitter | Two compilation and seven execution profiles measured independently |
@@ -24,7 +23,7 @@ work on the JavaScript backend, parser tools and embedding API.
 
 ### Working rules
 
-- Phases 1–14 are complete. See [history](docs/history/), the [documentation
+- Phases 1–15 are complete. See [history](docs/history/), the [documentation
   index](docs/README.md) and [issue tracker](https://github.com/CWBudde/go-dws/issues).
   These checklists describe future work. They leave the [v1.0 target](docs/decisions/v1-compatibility-target.md),
   intentional [divergences](docs/decisions/known-divergences.md) and default engine settings intact.
@@ -43,7 +42,7 @@ work on the JavaScript backend, parser tools and embedding API.
   may close an investigation. It cannot count as a shipped feature or fixture pass.
 - The proposed APIs, flags and check commands below belong to their numbered
   tasks. Use the linked source and existing commands to establish the baseline.
-- For phases 15–17, compare the **names** from both interpreter runners before
+- For phases 16–17, compare the **names** from both interpreter runners before
   and after each change. Exercise default and compatibility modes. Keep the
   [two intentional string differences](docs/decisions/known-divergences.md#fixtures-that-cannot-pass-as-written)
   visible. Add shared execution cases to [equivalence](internal/testutil/equivalence/cases.go)
@@ -53,71 +52,10 @@ work on the JavaScript backend, parser tools and embedding API.
 
 | Case | What the test must prove |
 | --- | --- |
-| Two same-named declarations (15.1, 16.8) | Implementing or hiding one leaves the other intact. |
+| Two same-named declarations (16.8) | Hiding a property preserves the inherited declaration. |
 | A malformed call next to a directive (17.2–17.4) | Reached messages survive and later messages stay suppressed. |
 | A driver silently drops out (18.12, 19.1, 21.1) | Each report fails even if the remaining results match. |
 | A program crosses engines (20.7, 21.6) | The executing engine controls access and owns live handles. |
-
-## Phase 15. Callable signatures and overloads
-
-Keep a single selection in [overload bindings](internal/semantic/overload_binding.go).
-Checked evaluation and SSA must consume its declaring owner, signature and
-defaults. Preserve the [existing helper controls](docs/architecture/helper-overload-measurement-2026-10.md).
-
-- [x] [15.1](https://github.com/CWBudde/go-dws/commit/5a0460cf370afbd6810e72bcce105d4a5df66222) **Track each missing helper body.** Declare `H.Pick(Integer)` and
-  `H.Pick(String)` as overloads and implement only the first. Today both obligations
-  disappear. Replace [name-only tracking](internal/semantic/analyze_helpers.go)
-  with ordered entries for the original declarations. Report the String overload
-  at its name. Test reversed bodies, mixed casing, duplicate implementations,
-  two missing bodies, compiler stops and `empty`, abstract and external exemptions.
-  Follow [helper initialization](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L9687-L9692)
-  and [declaration ordering](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L3113-L3144).
-- [x] [15.2](https://github.com/CWBudde/go-dws/commit/4c341b093d0e8ada76506b9f0aecfa6726411621) **Validate defaults across callable forms.** `type P = procedure(a: Float = Random);`
-  passes where an ordinary routine requires a constant. Extend the
-  [parameter tests](internal/frontend/required_default_test.go) to routine and
-  method pointers, anonymous routines, constructors, operators and imported
-  signatures. Compare grouped `lazy`, `var`, `const`, open arrays, missing trailing
-  defaults and incompatible constants. Keep working class, record, interface and
-  helper checks. Follow [ReadParams](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L12447-L12484).
-- [x] [15.3](https://github.com/CWBudde/go-dws/commit/99c3b5034971083da7b48ffc9d2f6b6090b4cc53) **Compare composite defaults.** Extend [default comparison](internal/semantic/parameter_default_comparison.go)
-  beyond scalars for accepted array, set and record constants. Compare folded
-  values including one differing nested element, aliases and empty values. Keep
-  unsupported expressions distinct from equal values. Exercise omission, addition
-  and replacement on forwards, unit implementations and member declarations.
-  Omitted calls must see the declaring scope even when a caller shadows a constant.
-- [x] [15.4](https://github.com/CWBudde/go-dws/commit/58182afe76b98422c15a9eee0ae5afc6d27e0bed) **Measure exact overload matching.** Vary one of routine kind, scope,
-  parameter names, mode, type, default and result across explicit forwards and
-  implementations. Check a mismatched body leaves the original pending and
-  preserves siblings. Keep [directional defaults](internal/frontend/forward_default_direction_test.go)
-  and [result conflicts](internal/frontend/overload_result_test.go). Ordinary
-  calls rank arguments. Only references supply an expected routine signature.
-- [x] [15.5](https://github.com/CWBudde/go-dws/commit/a9e85b254f073b41523e55099d5e3cdd6070d913) **Measure inherited constructor selection.** With `Create(N: Integer = 7)`
-  inherited through two empty subclasses, `C.Create`, `C.Create()` and
-  `C.Create(8)` print 7, 7 and 8. Adding `overload` currently rejects the empty
-  call. Distinguish synthetic and explicit parameterless candidates, hiding,
-  inherited defaults, `new` and metaclass receivers. Verify the selected
-  constructor runs exactly once and genuine ambiguity retains its diagnostic.
-- [x] [15.6](https://github.com/CWBudde/go-dws/commit/dfabf5d8347ca3a9e7998fb72b0f2b4fc7074429) **Measure helper ownership.** Exercise mixed instance, class and
-  static overloads in both declaration orders, a derived target, imported
-  helpers, metaclass targets, strict aliases and local shadows. Compare bound,
-  explicit and helper-body calls. Keep the port's parent-helper extension
-  separate from target-class inheritance.
-- [x] [15.7](https://github.com/CWBudde/go-dws/commit/59cd2d7e6ec2ae2b6a52301b07eb9d33cdf7ebd0) **Measure helper ranking and argument context.** Use distinguishing
-  Integer, Float and Variant arguments, boxing, tied candidates and inherited
-  owners. Give each overload a distinct printed marker. Check common versus
-  conflicting expectations for `nil`, `[]` and callbacks. Capture child errors
-  before the outer mismatch and count evaluations
-  of receiver, `var` and lazy arguments. Retest ordinary and method overloads
-  before changing shared ranking weights.
-- [x] [15.8](https://github.com/CWBudde/go-dws/commit/6c9e63bd91d84e32fa5d56b38b726cf9fcf1ac30) **Verify callable member dispatch.** Keep `r.cb(3)` returning 6 for
-  a stored doubling function and [record Ord](internal/frontend/ord_test.go)
-  accepting a Float. Compare a missing argument, grouped reference, nil field,
-  same-named local and implicit receiver in record, class and interface methods.
-  Resolve discrepancies at the original call site before runtime dispatch.
-
-**Exit checks.** Run `go test -count=1 ./internal/frontend ./internal/semantic ./internal/interp ./internal/lower ./pkg/dwscript`.
-Keep all named Helpers, Overloads and Interfaces pass and failure cases in
-both runners. Verify repeated compilations produce the same diagnostic order.
 
 ## Phase 16. Indexed records and property calls
 
@@ -713,3 +651,14 @@ completed checklists are linked below.
   [completed checklist and commits](https://github.com/CWBudde/go-dws/blob/07e239bfb9c6bf1a5cb72dc9ebbe2a87f3876303/PLAN.md#phase-14-types-and-contracts),
   [measurements](docs/history/progress-log-2026-12.md#phase-14-types-and-contracts)
   and [compatibility limits](docs/decisions/known-divergences.md#working-controls).
+
+## Phase 15. Callable signatures and overloads
+
+- [x] **15.1–15.8 complete.** The compiler tracks helper bodies by signature
+  and preserves overload choices, defaults and callback arguments through
+  execution. Both interpreter runners matched all 150 named fixtures.
+  All 84 shared cases passed on the evaluator and compiled targets.
+  See the [completed checklist and commits](https://github.com/CWBudde/go-dws/blob/9e73ed7a12b3a3f31214910facc4432e92192016/PLAN.md#phase-15-callable-signatures-and-overloads),
+  [measurements](docs/history/progress-log-2026-12.md#phase-15-callable-signatures-and-overloads),
+  [verification results](docs/history/progress-log-2026-12.md#phase-15-verification)
+  and [unverified overload case](docs/history/progress-log-2026-12.md#157-helper-ranking-and-argument-context).
