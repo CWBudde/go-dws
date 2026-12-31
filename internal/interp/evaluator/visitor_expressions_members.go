@@ -1,6 +1,7 @@
 package evaluator
 
 import (
+	"github.com/cwbudde/go-dws/internal/builtins"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -81,8 +82,13 @@ func (e *Evaluator) captureMemberReceiver(node *ast.MemberAccessExpression, ctx 
 	if e.isJSONNamespaceObject(node.Object, ctx) {
 		return e.evalJSONNamespaceCall(node.Member.Value, nil, node, ctx), true
 	}
-	if e.isDefaultNamespaceObject(node.Object, ctx) {
-		return e.defaultNamespacePointer(node.Member, node), true
+	if unit := e.builtinNamespace(node.Object, ctx); unit != "" {
+		if info := e.SemanticInfo(); info == nil || info.BuiltinNamespace(node.Object) == "" {
+			if sig, ok := builtins.DefaultRegistry.GetSignature(node.Member.Value); ok && sig.AcceptsArgCount(0) && !e.memberWantsMethodPointer(node, ctx) {
+				return e.evalUnitBuiltinCall(unit, node.Member, nil, node, ctx), true
+			}
+		}
+		return e.unitBuiltinPointer(unit, node.Member, node), true
 	}
 
 	if value, handled := e.readUnitQualifiedMember(node, ctx); handled {

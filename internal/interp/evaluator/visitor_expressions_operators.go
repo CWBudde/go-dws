@@ -278,8 +278,8 @@ func (e *Evaluator) addressOfMember(node *ast.AddressOfExpression, operand *ast.
 	if info := e.SemanticInfo(); info != nil && (info.IsStoredMember(node) || info.IsMethodReference(operand.Member)) {
 		return e.Eval(operand, ctx)
 	}
-	if e.isDefaultNamespaceObject(operand.Object, ctx) {
-		return e.defaultNamespacePointer(operand.Member, node)
+	if unit := e.builtinNamespace(operand.Object, ctx); unit != "" {
+		return e.unitBuiltinPointer(unit, operand.Member, node)
 	}
 	objectVal := e.Eval(operand.Object, ctx)
 	if isError(objectVal) {

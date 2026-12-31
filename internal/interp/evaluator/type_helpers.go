@@ -106,6 +106,13 @@ func (e *Evaluator) localCallback(expr ast.Expression, expected types.Type, ctx 
 	if set := e.lookupLocalFunctions(id.Value, ctx); set != nil {
 		return e.localRoutinePointer(set, signature, ctx)
 	}
+	// In an unchecked typed initializer a numeric overload is a routine
+	// reference. Use ordinary address lookup so a shadow still wins.
+	if (ident.Equal(id.Value, "Abs") || ident.Equal(id.Value, "Sqr")) && len(signature.Parameters) == 1 {
+		if _, exists := ctx.Env().Get(id.Value); !exists {
+			return e.VisitAddressOfExpression(&ast.AddressOfExpression{BaseNode: id.BaseNode, Operator: id}, ctx)
+		}
+	}
 	return nil
 }
 

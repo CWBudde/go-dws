@@ -240,13 +240,8 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 		if a.isJSONNamespace(memberAccess.Object) {
 			return a.analyzeJSONNamespaceResult(memberAccess.Object, memberAccess.Member.Value, expr.Arguments)
 		}
-		if a.isDefaultNamespace(memberAccess.Object) {
-			builtinCall := *expr
-			builtinCall.Function = memberAccess.Member
-			return a.analyzeDefaultNamespaceCall(memberAccess.Object, memberAccess.Member, &builtinCall)
-		}
-		if a.stopUnitQualifiedSpecialName(memberAccess.Object, memberAccess.Member) {
-			return nil
+		if unit := a.builtinNamespace(memberAccess.Object); unit != "" {
+			return a.analyzeUnitBuiltinCall(unit, memberAccess.Object, memberAccess.Member, expr)
 		}
 
 		objectType := a.analyzeExpression(memberAccess.Object)

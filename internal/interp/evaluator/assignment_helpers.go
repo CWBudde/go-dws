@@ -126,8 +126,8 @@ func (e *Evaluator) buildMethodPointerFromMemberAccess(expr *ast.MemberAccessExp
 		return value
 	}
 
-	if e.isDefaultNamespaceObject(expr.Object, ctx) {
-		return e.defaultNamespacePointer(expr.Member, expr)
+	if unit := e.builtinNamespace(expr.Object, ctx); unit != "" {
+		return e.unitBuiltinPointer(unit, expr.Member, expr)
 	}
 
 	objVal := e.Eval(expr.Object, ctx)

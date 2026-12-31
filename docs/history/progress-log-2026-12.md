@@ -5890,3 +5890,46 @@ successful executions and matching compiler diagnostics respectively.
 IR ran Algorithms, BuildScripts, FunctionsMath, FunctionsString,
 OverloadsPass and SimpleScripts with `--category NAME --check --list-fails`.
 The other profiles used `--corpus --check --list-fails`.
+
+## Phase 17. Name lookup and diagnostic recovery
+
+### 17.1 Qualified builtins
+
+[ReadName](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L4927-L4964)
+checks the qualifier's spelling, then uses `FindLocal` on the selected
+table. The evidence here and throughout Phase 17 is the source at the
+repository's pinned revision and its tests. The downloaded archive's
+commit ID matched the gitlink. No Delphi compiler was available to run
+the upstream implementation.
+
+| Unit | Evidence and scope |
+| --- | --- |
+| Internal | [Implicit unit and registration](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsFunctions.pas#L810-L926) plus [Sin, Sqr, Abs, DivMod and Pi](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsMathFunctions.pas#L1044-L1116) and [IntToStr and UpperCase](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsStringFunctions.pas#L1475-L1514). [AddProcHelper](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsFunctions.pas#L487-L490) also installs the specified method aliases. |
+| System | [InitSystemTable](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L14993-L15142) defines the base type Integer. It has no Abs entry. |
+| Default | The [result unit](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsResultFunctions.pas#L47-L58) exports Print and PrintLn. |
+
+At the [starting commit](https://github.com/CWBudde/go-dws/commit/5a2cdd510ff1491c3371d5c6e64dbeb07e66c1fc)
+both `Internal.Abs(-3);` and `System.Abs(-3);` reported `Dot "." expected`
+at columns 9 and 7. The [lookup tests](../../internal/frontend/qualified_builtin_test.go)
+use pedantic hints and the symbol dictionary in both modes. The first
+program now compiles silently and the second stops with
+`Syntax Error: Unknown name "System.Abs" [line: 1, column: 8]`.
+`iNtErNaL.aBs(-3);` emits just the qualifier case hint at 1:1.
+`Internal.Abs(1, Missing);` stops at `Missing` at 1:17 before overload
+selection. A bare `Internal.Abs` with no delegate context has no matching
+overload. [WrapUpFunctionRead](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L7660-L7705)
+distinguishes typed references and calls. The tests include ordinary
+functions, an imported Internal unit, a shadowing parameter, explicit
+addresses, parameterless reads, numeric helpers and writable arguments.
+
+The registry marks 237 implemented routines with matching upstream
+registrations. Six more use dedicated handlers for writable arguments.
+Go-only names, compiler specials and host functions do not gain unit
+membership. The [eight execution cases](../../internal/testutil/equivalence/qualified_builtins.go)
+record the exact output separately from the lookup checks.
+
+Both fixture runners matched the starting 41 categories after 17.1.
+Of 1,821 inputs, 1,793 passed, 26 were skipped and the same two
+[`for_in_str` and `for_in_str2` fixtures](../decisions/known-divergences.md#fixtures-that-cannot-pass-as-written)
+failed. All eight execution cases passed on the evaluator, VM, reloaded
+bytecode, both JavaScript profiles, Wasm and native LLVM.

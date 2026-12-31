@@ -100,7 +100,7 @@ type SemanticInfo struct {
 	callableReads             map[Expression]callableRead
 	parameterDefaults         map[Expression]Expression
 	callbacks                 map[Node]CallbackBinding
-	defaultNamespace          map[Expression]bool
+	builtinNamespace          map[Expression]string
 	jsonNamespace             map[Expression]bool
 	unitReceivers             map[Expression]string
 	unitRoutines              map[*Identifier]*FunctionDecl
@@ -120,7 +120,6 @@ func NewSemanticInfo() *SemanticInfo {
 		propertyWrites:            make(map[Expression]*PropertyBinding),
 		resolvedIndexedProperties: make(map[*IndexExpression]bool),
 		callableReads:             make(map[Expression]callableRead),
-		defaultNamespace:          make(map[Expression]bool),
 	}
 }
 
@@ -291,7 +290,7 @@ func (si *SemanticInfo) Clear() {
 	si.callableReads = make(map[Expression]callableRead)
 	si.parameterDefaults = nil
 	si.callbacks = nil
-	si.defaultNamespace = make(map[Expression]bool)
+	si.builtinNamespace = nil
 	si.jsonNamespace = nil
 	si.implicitRecordWriters = nil
 	si.helperReceivers = nil
@@ -529,23 +528,32 @@ func (si *SemanticInfo) UnitReceiver(receiver Expression) string {
 	return si.unitReceivers[receiver]
 }
 
-// SetDefaultNamespace records a receiver bound to the standard result unit.
-// Its lexical identity must survive caller environments during execution.
-func (si *SemanticInfo) SetDefaultNamespace(expr Expression) {
+// SetBuiltinNamespace binds an implicit unit separately from a source unit
+// with the same spelling. Callers' locals cannot change the lexical choice.
+func (si *SemanticInfo) SetBuiltinNamespace(expr Expression, unit string) {
 	si.mu.Lock()
 	defer si.mu.Unlock()
-	if si.defaultNamespace == nil {
-		si.defaultNamespace = make(map[Expression]bool)
+	if si.builtinNamespace == nil {
+		si.builtinNamespace = make(map[Expression]string)
 	}
-	si.defaultNamespace[expr] = true
+	si.builtinNamespace[expr] = unit
+}
+
+// BuiltinNamespace returns the canonical name of a bound implicit unit.
+func (si *SemanticInfo) BuiltinNamespace(expr Expression) string {
+	si.mu.RLock()
+	defer si.mu.RUnlock()
+	return si.builtinNamespace[expr]
+}
+
+// SetDefaultNamespace records a receiver bound to the standard result unit.
+func (si *SemanticInfo) SetDefaultNamespace(expr Expression) {
+	si.SetBuiltinNamespace(expr, "Default")
 }
 
 // IsDefaultNamespace reports a compile-time result-unit receiver binding.
-// It is safe for concurrent reads after analysis.
 func (si *SemanticInfo) IsDefaultNamespace(expr Expression) bool {
-	si.mu.RLock()
-	defer si.mu.RUnlock()
-	return si.defaultNamespace[expr]
+	return si.BuiltinNamespace(expr) == "Default"
 }
 
 // SetJSONNamespace records a receiver bound to the built-in JSON static class.

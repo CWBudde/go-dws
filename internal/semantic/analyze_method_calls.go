@@ -52,19 +52,13 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 		}
 		return a.analyzeJSONNamespaceResult(expr.Object, expr.Method.Value, expr.Arguments)
 	}
-	if a.isDefaultNamespace(expr.Object) {
+	if unit := a.builtinNamespace(expr.Object); unit != "" {
 		if expr.Truncated {
 			return a.analyzeTruncatedCall(expr.Arguments)
 		}
-		builtinCall := &ast.CallExpression{
-			BaseNode:  ast.BaseNode{Token: expr.Token},
-			Function:  expr.Method,
-			Arguments: expr.Arguments,
-		}
-		return a.analyzeDefaultNamespaceCall(expr.Object, expr.Method, builtinCall)
-	}
-	if a.stopUnitQualifiedSpecialName(expr.Object, expr.Method) {
-		return nil
+		return a.analyzeUnitBuiltinCall(unit, expr.Object, expr.Method, &ast.CallExpression{
+			BaseNode: expr.BaseNode, ParenPos: expr.ParenPos, ArgumentCommas: expr.ArgumentCommas, Arguments: expr.Arguments,
+		})
 	}
 
 	// Analyze the object expression

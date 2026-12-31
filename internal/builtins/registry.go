@@ -55,6 +55,10 @@ const (
 
 // FunctionInfo holds metadata about a built-in function.
 type FunctionInfo struct {
+	// Unit names the implicitly imported unit that exports this function.
+	// Extensions and host registrations have no implicit unit.
+	Unit string
+
 	// Function is the implementation
 	Function BuiltinFunc
 
@@ -179,10 +183,39 @@ func (r *Registry) Register(name string, fn BuiltinFunc, category Category, desc
 // RegisterWithSignature adds a built-in function with type signature to the registry.
 // Enables semantic analysis of @Builtin address-of expressions.
 func (r *Registry) RegisterWithSignature(name string, fn BuiltinFunc, category Category, description string, sig *FunctionSignature) {
+	r.register("", name, fn, category, description, sig)
+}
+
+// ExportedBy implements unit-local lookup for a known implicit unit. The
+// compiler specials and Go extensions are never namespace members. Six
+// internal procedures/functions take writable expressions and have only
+// dedicated AST handlers, with no ordinary registry signature.
+func (r *Registry) ExportedBy(unit, name string) bool {
+	if unit == "" {
+		return false
+	}
+	if info, ok := r.Get(name); ok {
+		return ident.Equal(info.Unit, unit)
+	}
+	switch ident.Normalize(name) {
+	case "decodedate", "decodetime", "divmod", "insert", "trystrtofloat", "trystrtoint":
+		return ident.Equal(unit, "Internal")
+	}
+	return false
+}
+
+// Only registrations backed by the pinned compiler's RegisterInternal*
+// declarations belong to Internal. Category alone cannot identify exports.
+func (r *Registry) registerInternal(name string, fn BuiltinFunc, category Category, description string, sig *FunctionSignature) {
+	r.register("Internal", name, fn, category, description, sig)
+}
+
+func (r *Registry) register(unit, name string, fn BuiltinFunc, category Category, description string, sig *FunctionSignature) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	info := &FunctionInfo{
+		Unit:        unit,
 		Name:        name,
 		Function:    fn,
 		Category:    category,

@@ -149,8 +149,8 @@ func (a *Analyzer) analyzeAddressOfExpression(expr *ast.AddressOfExpression, exp
 		return a.routineAddress(target, expr, expected)
 
 	case *ast.MemberAccessExpression:
-		if a.isDefaultNamespace(target.Object) {
-			return a.analyzeDefaultNamespaceMember(target, nil, true)
+		if unit := a.builtinNamespace(target.Object); unit != "" {
+			return a.analyzeUnitBuiltinMember(unit, target, expected, expr)
 		}
 		// Bound method reference: @instance.MethodName
 		return a.analyzeAddressOfMethod(target, expr, expected)
@@ -195,6 +195,12 @@ func (a *Analyzer) routineAddress(target *ast.Identifier, expr *ast.AddressOfExp
 			a.semanticInfo.SetType(expr, &ast.TypeAnnotation{Name: ptr.String()})
 			return ptr
 		}
+	}
+	if !found && types.IsPointerType(expected) && (ident.Equal(target.Value, "Abs") || ident.Equal(target.Value, "Sqr")) {
+		pointer := a.builtinPointerForContext(target.Value, expected)
+		a.semanticInfo.SetUnitRoutine(target, nil)
+		a.semanticInfo.SetType(expr, &ast.TypeAnnotation{Name: pointer.String()})
+		return pointer
 	}
 	return a.analyzeAddressOfFunction(target.Value, expr)
 }
@@ -484,7 +490,7 @@ func (a *Analyzer) analyzeAddressOfFunction(funcName string, expr *ast.AddressOf
 }
 
 // buildFunctionPointerTypeFromBuiltin creates a FunctionPointerType from a builtin signature.
-func (a *Analyzer) buildFunctionPointerTypeFromBuiltin(funcName string, sig *builtins.FunctionSignature, expr *ast.AddressOfExpression) types.Type {
+func (a *Analyzer) buildFunctionPointerTypeFromBuiltin(funcName string, sig *builtins.FunctionSignature, expr *ast.AddressOfExpression) *types.FunctionPointerType {
 	var returnType types.Type
 	if sig.ReturnType != nil && sig.ReturnType != types.VOID {
 		returnType = sig.ReturnType

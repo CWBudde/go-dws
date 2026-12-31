@@ -23,28 +23,6 @@ func (a *Analyzer) isJSONNamespace(obj ast.Expression) bool {
 	return !a.specialFunctionHasShadow(identExpr.Value)
 }
 
-// isDefaultNamespace reports whether obj is the built-in `Default` namespace
-// containing the standard result procedures, unless a user symbol shadows it.
-func (a *Analyzer) isDefaultNamespace(obj ast.Expression) bool {
-	identExpr, ok := obj.(*ast.Identifier)
-	if !ok || !ident.Equal(identExpr.Value, "Default") {
-		return false
-	}
-	if _, imported := a.importedUnitNamespace(identExpr.Value); imported {
-		return false
-	}
-	selected, found := a.symbols.resolveIdentity(identExpr.Value, true)
-	if !found || !selected.isUnitName || a.specialFunctionHasShadow(identExpr.Value) {
-		return false
-	}
-	if record := a.currentRecord; record != nil {
-		if record.Methods[ident.Normalize(identExpr.Value)] != nil || record.ClassMethods[ident.Normalize(identExpr.Value)] != nil {
-			return false
-		}
-	}
-	return true
-}
-
 // jsonNamespaceMemberType returns the result type of a JSON static method /
 // factory (used for both bare access like JSON.NewArray and calls like
 // JSON.Parse(s)).

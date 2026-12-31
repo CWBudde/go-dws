@@ -9,11 +9,14 @@ type BuiltinHelperOperation string
 
 // Builtin helper operations used by the semantic and execution engines.
 const (
+	HelperBuiltinAbs             BuiltinHelperOperation = "Abs"
 	HelperBuiltinCompareNum      BuiltinHelperOperation = "CompareNum"
 	HelperBuiltinNormalizeString BuiltinHelperOperation = "NormalizeString"
 	HelperBuiltinPadLeft         BuiltinHelperOperation = "PadLeft"
 	HelperBuiltinPadRight        BuiltinHelperOperation = "PadRight"
 	HelperBuiltinPopCount        BuiltinHelperOperation = "PopCount"
+	HelperBuiltinSin             BuiltinHelperOperation = "Sin"
+	HelperBuiltinSqr             BuiltinHelperOperation = "Sqr"
 	HelperBuiltinStrArrayPack    BuiltinHelperOperation = "StrArrayPack"
 	HelperBuiltinStrDeleteLeft   BuiltinHelperOperation = "StrDeleteLeft"
 	HelperBuiltinStrDeleteRight  BuiltinHelperOperation = "StrDeleteRight"
@@ -149,6 +152,8 @@ var builtinHelperMembers = map[string][]BuiltinHelperMember{
 		{Name: "Sort", Operation: HelperArraySort, Method: true},
 	},
 	"integer": {
+		{Name: "Sqr", Operation: HelperBuiltinSqr, Method: true, Signature: func() *FunctionType { return NewFunctionType(nil, INTEGER) }},
+		{Name: "Abs", Operation: HelperBuiltinAbs, Method: true, Signature: func() *FunctionType { return NewFunctionType(nil, INTEGER) }},
 		{Name: "TestBit", Operation: HelperBuiltinTestBit, Method: true, Signature: func() *FunctionType { return NewFunctionType([]Type{INTEGER}, BOOLEAN) }},
 		{Name: "PopCount", Operation: HelperBuiltinPopCount, Method: true, Signature: func() *FunctionType { return NewFunctionType(nil, INTEGER) }},
 		{Name: "Compare", Operation: HelperBuiltinCompareNum, Method: true, Signature: func() *FunctionType { return NewFunctionType([]Type{FLOAT}, INTEGER) }},
@@ -166,6 +171,9 @@ var builtinHelperMembers = map[string][]BuiltinHelperMember{
 		{Name: "ToHexString", Operation: HelperIntegerToHexString, Method: true, Signature: func() *FunctionType { return NewFunctionType([]Type{INTEGER}, STRING) }},
 	},
 	"float": {
+		{Name: "Sin", Operation: HelperBuiltinSin, Method: true, Signature: func() *FunctionType { return NewFunctionType(nil, FLOAT) }},
+		{Name: "Sqr", Operation: HelperBuiltinSqr, Method: true, Signature: func() *FunctionType { return NewFunctionType(nil, FLOAT) }},
+		{Name: "Abs", Operation: HelperBuiltinAbs, Method: true, Signature: func() *FunctionType { return NewFunctionType(nil, FLOAT) }},
 		{Name: "Compare", Operation: HelperBuiltinCompareNum, Method: true, Signature: func() *FunctionType { return NewFunctionType([]Type{FLOAT}, INTEGER) }},
 		{Name: "ToString", Operation: HelperFloatToStringPrec, Method: true, Signature: func() *FunctionType { return NewFunctionType([]Type{INTEGER}, STRING) }, PropertyType: STRING, PropertyOperation: HelperFloatToStringDefault},
 	},

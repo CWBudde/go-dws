@@ -56,8 +56,8 @@ func (e *Evaluator) VisitMethodCallExpression(node *ast.MethodCallExpression, ct
 	if e.isJSONNamespaceObject(node.Object, ctx) {
 		return e.evalJSONNamespaceCall(node.Method.Value, node.Arguments, node, ctx)
 	}
-	if e.isDefaultNamespaceObject(node.Object, ctx) {
-		return e.evalDefaultNamespaceCall(node.Method, node.Arguments, node, ctx)
+	if unit := e.builtinNamespace(node.Object, ctx); unit != "" {
+		return e.evalUnitBuiltinCall(unit, node.Method, node.Arguments, node, ctx)
 	}
 
 	if unit := e.unitReceiver(node.Object, ctx); unit != "" {

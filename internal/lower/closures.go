@@ -103,6 +103,9 @@ func (b *body) functionValue(site, target ast.Expression, t ir.Type) *ir.Value {
 	case *ast.Identifier:
 		return b.namedFunction(site, n, t)
 	case *ast.MemberAccessExpression:
+		if b.info.BuiltinNamespace(n.Object) != "" {
+			return b.builtinReference(site, ident.Normalize(n.Member.Value), t)
+		}
 		if b.info.UnitReceiver(n.Object) != "" {
 			if binding, ok := b.info.GetOverload(site); ok && binding.Reference && binding.Declaration != nil {
 				return b.resolveFunction(site, n.Member, ident.Normalize(n.Member.Value), t, []*ast.FunctionDecl{binding.Declaration})

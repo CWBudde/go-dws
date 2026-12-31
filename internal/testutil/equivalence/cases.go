@@ -41,6 +41,7 @@ func Cases() []Case {
 	cases = append(cases, CallableMembers()...)
 	cases = append(cases, PropertyCases()...)
 	cases = append(cases, PropertyCompounds()...)
+	cases = append(cases, QualifiedBuiltins()...)
 	return append(cases,
 		Case{
 			Name: "sizeof/upstream",

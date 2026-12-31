@@ -348,11 +348,28 @@ The declaration remains available after that error, retaining an explicit type
 or recovering as Variant when inferred. Procedure calls, including bare output
 procedures, cannot supply a value argument to another call.
 
-`System` and `Internal` hold no special function either. `System.Low(Integer)`,
-`Internal.High(…)` and the bare `System.Low` stop with
-`Unknown name "System.Low"` (etc.) at the member token, before any argument is
-read, and later diagnostics are suppressed. Qualified builtin calls such as
-`Internal.Abs(-3)` are tracked in [task 17.1](../../PLAN.md#phase-17-name-lookup-and-diagnostic-recovery).
+### Qualified builtins
+
+`Internal.Abs(-3)` returns `3`. `System.Abs(-3)` stops with
+`Unknown name "System.Abs"` at the `A` in column 8. The qualifier selects
+the unit's own declarations, even when the caller declares another `Abs`.
+A parameter or imported source unit named `Internal` takes precedence over
+the implicit unit. A pedantic spelling hint checks the qualifier alone.
+
+```pascal
+type TAbs = function(x: Integer): Integer;
+var f: TAbs := Internal.Abs;
+Default.PrintLn(f(-3));
+Default.PrintLn((-3).Abs());
+```
+
+Both lines print `3`. A compatible callback type or `@` captures a
+reference. An ordinary value read invokes the routine without arguments,
+so `Internal.Pi` yields a number and `Internal.Abs` alone has no matching
+overload. `Print` and `PrintLn` belong to `Default`. The special forms
+`Low`, `High`, `Length` and `SizeOf` take no unit prefix. A missing
+member stops lookup before any argument or later statement is checked.
+See the [examples and source comparison](../history/progress-log-2026-12.md#171-qualified-builtins).
 
 ### Class, record and helper member headers
 

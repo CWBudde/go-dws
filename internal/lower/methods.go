@@ -19,9 +19,6 @@ func (b *body) staticMember(site, object ast.Expression, member *ast.Identifier,
 			}
 			return b.unsupported(site, "external property"), true
 		}
-		if b.info.IsDefaultNamespace(id) && (key == "print" || key == "println") {
-			return b.builtin(site, key, args), true
-		}
 	}
 	return nil, false
 }

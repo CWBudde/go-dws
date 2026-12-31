@@ -35,27 +35,6 @@ func (e *Evaluator) isJSONNamespaceObject(obj ast.Expression, ctx *ExecutionCont
 	return !exists
 }
 
-// isDefaultNamespaceObject reports whether obj is the built-in Default
-// namespace qualifier for the standard result procedures.
-func (e *Evaluator) isDefaultNamespaceObject(obj ast.Expression, ctx *ExecutionContext) bool {
-	identObj, ok := obj.(*ast.Identifier)
-	if !ok || !ident.Equal(identObj.Value, "Default") {
-		return false
-	}
-	// A checked ordinary receiver keeps its selected type even when the name
-	// is also a built-in namespace (including an implicit Self field).
-	if info := e.SemanticInfo(); info != nil {
-		if info.IsDefaultNamespace(obj) {
-			return true
-		}
-		if info.UnitReceiver(obj) != "" || info.GetResolvedType(obj) != nil {
-			return false
-		}
-	}
-	_, exists := ctx.Env().Get(identObj.Value)
-	return !exists
-}
-
 // evalJSONNamespaceCall dispatches JSON.<method>(args). argExprs is nil for bare
 // parameterless access such as `JSON.NewArray`.
 func (e *Evaluator) evalJSONNamespaceCall(method string, argExprs []ast.Expression, node ast.Node, ctx *ExecutionContext) Value {

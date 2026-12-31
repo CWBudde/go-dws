@@ -2,8 +2,7 @@
 
 ## Open work
 
-Start with **17.1**. Compare qualified builtins such as `Internal.Abs(-3)`
-and `System.Abs(-3)` with the pinned compiler.
+Start with **17.2**. Resolve the callee before diagnosing a truncated call.
 Work down one checklist at a time. The dependencies below allow independent
 work on the JavaScript backend, parser tools and embedding API.
 
@@ -62,7 +61,7 @@ Use [compiler stops](docs/architecture/compile-stops.md) and
 ordered message lists, including severity, file, line, column and the
 absence of messages beyond a stop.
 
-- [ ] 17.1 **Measure qualified builtin lookup.** `Internal.Abs(-3)` and
+- [x] 17.1 **Measure qualified builtin lookup.** `Internal.Abs(-3)` and
   `System.Abs(-3)` currently produce a dot diagnostic. Identify the owning
   unit for each tested builtin and bind only its exported names. Compare
   call, reference and method syntax, mixed case, missing members and a

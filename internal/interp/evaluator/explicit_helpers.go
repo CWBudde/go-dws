@@ -15,7 +15,7 @@ func (e *Evaluator) namedHelperReceiver(object ast.Expression, ctx *ExecutionCon
 		return nil
 	}
 	if info := e.SemanticInfo(); info != nil {
-		if info.IsDefaultNamespace(object) {
+		if info.BuiltinNamespace(object) != "" {
 			return nil
 		}
 		if resolved := info.GetResolvedType(object); resolved != nil {

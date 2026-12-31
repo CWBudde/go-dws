@@ -175,7 +175,7 @@ func (a *Analyzer) isNamespaceReceiver(object ast.Expression) bool {
 	if _, unit := a.unitReceiver(object); unit != nil {
 		return true
 	}
-	return a.isJSONNamespace(object) || a.isDefaultNamespace(object)
+	return a.isJSONNamespace(object) || a.builtinNamespace(object) != ""
 }
 
 // analyzeProbedReceiver consumes a receiver type a speculative probe already

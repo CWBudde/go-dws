@@ -140,6 +140,9 @@ func scalarMember(t ir.Type, key string) string {
 	if key == "tostring" {
 		return map[ir.Type]string{ir.Bool: "booltostr", ir.Int: "inttostr", ir.Float: "floattostr", ir.String: "string"}[t]
 	}
+	if numeric(t) && (key == "abs" || key == "sqr") || t == ir.Float && key == "sin" {
+		return key
+	}
 	if numeric(t) && key == "compare" {
 		return "comparenum"
 	}
@@ -158,6 +161,13 @@ func scalarMember(t ir.Type, key string) string {
 }
 
 func (b *body) memberCall(site, object ast.Expression, member *ast.Identifier, args []ast.Expression) *ir.Value {
+	if b.info.BuiltinNamespace(object) != "" {
+		key := ident.Normalize(member.Value)
+		if _, read := site.(*ast.MemberAccessExpression); read && types.IsPointerType(b.info.GetResolvedType(site)) {
+			return b.builtinReference(site, key, b.resolved(site))
+		}
+		return b.builtin(site, key, args)
+	}
 	if b.info.UnitReceiver(object) != "" {
 		return b.unitCall(site, object, member, args)
 	}

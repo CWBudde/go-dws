@@ -127,16 +127,24 @@ func (a *Analyzer) getBuiltinFunctionPointerType(name string) *types.FunctionPoi
 	return pointer
 }
 
-// builtinPointerForContext selects the integer Sqr overload when the
-// receiving signature supplies an integer parameter, including Array.Map.
-// The ordinary reference retains the floating-point signature.
+// A receiving signature can select one of the numeric overloads. Untyped
+// bare reads retain the default floating-point signature.
 func (a *Analyzer) builtinPointerForContext(name string, expected types.Type) *types.FunctionPointerType {
-	if ident.Equal(name, "Sqr") {
-		target, ok := types.GetUnderlyingType(expected).(*types.FunctionPointerType)
-		if ok && len(target.Parameters) == 1 && types.GetUnderlyingType(target.Parameters[0]) == types.INTEGER {
-			pointer := types.NewFunctionPointerType([]types.Type{types.INTEGER}, types.INTEGER)
-			pointer.Name = a.builtinDeclarationName(name)
-			return pointer
+	if target, ok := types.GetUnderlyingType(expected).(*types.FunctionPointerType); ok {
+		if len(target.Parameters) == 1 && (ident.Equal(name, "Abs") || ident.Equal(name, "Sqr")) {
+			t := types.GetUnderlyingType(target.Parameters[0])
+			if t == types.INTEGER || t == types.FLOAT || t == types.VARIANT && ident.Equal(name, "Abs") {
+				pointer := types.NewFunctionPointerType([]types.Type{t}, t)
+				pointer.Name = a.builtinDeclarationName(name)
+				return pointer
+			}
+		}
+		if len(target.Parameters) == 0 {
+			if sig, ok := a.builtinRegistry.GetSignature(name); ok && sig.MaxArgs == 0 {
+				pointer := types.NewFunctionPointerType(nil, sig.ReturnType)
+				pointer.Name = a.builtinDeclarationName(name)
+				return pointer
+			}
 		}
 	}
 	return a.getBuiltinFunctionPointerType(name)

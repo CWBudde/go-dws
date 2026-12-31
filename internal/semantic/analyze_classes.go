@@ -366,29 +366,12 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 		}
 		return sym.Type
 	}
-	if identExpr, ok := expr.Object.(*ast.Identifier); ok && !a.hasLexicalValueReceiver(expr.Object) {
-		switch ident.Normalize(identExpr.Value) {
-		case "system", "internal":
-			if a.stopUnitQualifiedSpecialName(expr.Object, expr.Member) {
-				return nil
-			}
-			if sym, err := a.ResolveQualifiedSymbol(identExpr.Value, expr.Member.Value); err == nil && sym != nil {
-				return sym.Type
-			}
-			a.addCompilerStop(NewUnknownNameError(expr.Member.Token.Pos, identExpr.Value+"."+expr.Member.Value))
-			return nil
-		case "json":
-			// Bare JSON namespace access (JSON.NewObject / JSON.NewArray invoked
-			// without parentheses), unless shadowed by a user symbol.
-			if a.isJSONNamespace(expr.Object) {
-				a.semanticInfo.SetJSONNamespace(expr.Object)
-				return jsonNamespaceMemberType(expr.Member.Value)
-			}
-		case "default":
-			if a.isDefaultNamespace(expr.Object) {
-				return a.analyzeDefaultNamespaceMember(expr, expected, false)
-			}
-		}
+	if unit := a.builtinNamespace(expr.Object); unit != "" {
+		return a.analyzeUnitBuiltinMember(unit, expr, expected, nil)
+	}
+	if a.isJSONNamespace(expr.Object) {
+		a.semanticInfo.SetJSONNamespace(expr.Object)
+		return jsonNamespaceMemberType(expr.Member.Value)
 	}
 
 	objectType := a.analyzeProbedReceiver(expr.Object)

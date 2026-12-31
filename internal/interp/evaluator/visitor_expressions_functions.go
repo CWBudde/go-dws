@@ -69,8 +69,8 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 		if e.isJSONNamespaceObject(memberAccess.Object, ctx) {
 			return e.evalJSONNamespaceCall(memberAccess.Member.Value, node.Arguments, node, ctx)
 		}
-		if e.isDefaultNamespaceObject(memberAccess.Object, ctx) {
-			return e.evalDefaultNamespaceCall(memberAccess.Member, node.Arguments, node, ctx)
+		if unit := e.builtinNamespace(memberAccess.Object, ctx); unit != "" {
+			return e.evalUnitBuiltinCall(unit, memberAccess.Member, node.Arguments, node, ctx)
 		}
 
 		if unit := e.unitReceiver(memberAccess.Object, ctx); unit != "" {
@@ -248,58 +248,11 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 
 	}
 
-	// Built-in functions with var parameter handling
-	switch funcNameLower {
-	case "inc":
-		return e.builtinInc(node.Arguments, ctx)
-	case "dec":
-		return e.builtinDec(node.Arguments, ctx)
-	case "setlength":
-		return e.builtinSetLength(node.Arguments, ctx)
-	case "insert":
-		return e.builtinInsert(node.Arguments, ctx)
-	case "swap":
-		return e.builtinSwap(node.Arguments, ctx)
-	case "varclear":
-		return e.builtinVarClear(node, node.Arguments, ctx)
-	case "currentsourcecodelocation", "callersourcecodelocation", "currentstacktrace":
-		if len(node.Arguments) == 0 {
-			if result, handled := e.evalDebugBuiltin(funcName.Value, node.Function, ctx); handled {
-				return result
-			}
-		}
-	case "include", "exclude":
-		return e.builtinIncludeExclude(funcNameLower, node.Arguments, ctx)
-	case "divmod":
-		return e.builtinDivMod(node.Arguments, ctx)
-	case "declared", "conditionaldefined":
-		return e.builtinCompileTimePredicate(funcName, node, ctx)
-	case "sizeof":
-		if info := e.SemanticInfo(); info != nil {
-			if slots, ok := info.FoldedInteger(funcName); ok {
-				return &runtime.IntegerValue{Value: slots}
-			}
-		}
-		return e.newError(node, "SizeOf requires a statically checked operand")
-	case "tryreadglobalvar":
-		return e.builtinTryReadGlobalVar(node.Arguments, node, ctx)
-	case "readprivatevar":
-		return e.builtinReadPrivateVar(node, funcName, ctx)
-	case "globalqueuepull", "globalqueuepop", "globalqueuefirst", "globalqueuepeek":
-		return e.builtinGlobalQueueRead(funcNameLower, node.Arguments, node, ctx)
-	case "trystrtoint":
-		return e.builtinTryStrToInt(node.Arguments, ctx)
-	case "trystrtofloat":
-		return e.builtinTryStrToFloat(node.Arguments, ctx)
-	case "decodedate":
-		return e.builtinDecodeDate(node.Arguments, ctx)
-	case "decodetime":
-		return e.builtinDecodeTime(node.Arguments, ctx)
-	case "delete":
-		// 3-parameter form modifies string in place
-		if len(node.Arguments) == 3 {
-			return e.builtinDeleteString(node.Arguments, ctx)
-		}
+	if result, handled := e.evalUnqualifiedIntrinsic(node, funcName, funcNameLower, ctx); handled {
+		return result
+	}
+	if result, handled := e.evalSyntaxBuiltin(node, funcName, funcNameLower, ctx); handled {
+		return result
 	}
 
 	// External (Go) functions with potential var parameters
@@ -357,6 +310,76 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 		}
 	}
 
+	return e.evalRegisteredBuiltin(node, funcName, funcNameLower, ctx)
+}
+
+// These intrinsics belong to the compiler, outside the implicit unit tables.
+func (e *Evaluator) evalUnqualifiedIntrinsic(node *ast.CallExpression, funcName *ast.Identifier, funcNameLower string, ctx *ExecutionContext) (Value, bool) {
+	switch funcNameLower {
+	case "inc":
+		return e.builtinInc(node.Arguments, ctx), true
+	case "dec":
+		return e.builtinDec(node.Arguments, ctx), true
+	case "swap":
+		return e.builtinSwap(node.Arguments, ctx), true
+	case "currentsourcecodelocation", "callersourcecodelocation", "currentstacktrace":
+		if len(node.Arguments) == 0 {
+			if result, handled := e.evalDebugBuiltin(funcName.Value, node.Function, ctx); handled {
+				return result, true
+			}
+		}
+	case "include", "exclude":
+		return e.builtinIncludeExclude(funcNameLower, node.Arguments, ctx), true
+	case "declared", "conditionaldefined":
+		return e.builtinCompileTimePredicate(funcName, node, ctx), true
+	case "sizeof":
+		if info := e.SemanticInfo(); info != nil {
+			if slots, ok := info.FoldedInteger(funcName); ok {
+				return &runtime.IntegerValue{Value: slots}, true
+			}
+		}
+		return e.newError(node, "SizeOf requires a statically checked operand"), true
+	}
+	return nil, false
+}
+
+// evalSyntaxBuiltin handles intrinsics that need unevaluated arguments,
+// including writable operands. It performs no lexical or host lookup.
+func (e *Evaluator) evalSyntaxBuiltin(node *ast.CallExpression, funcName *ast.Identifier, funcNameLower string, ctx *ExecutionContext) (Value, bool) {
+	switch funcNameLower {
+	case "setlength":
+		return e.builtinSetLength(node.Arguments, ctx), true
+	case "insert":
+		return e.builtinInsert(node.Arguments, ctx), true
+	case "varclear":
+		return e.builtinVarClear(node, node.Arguments, ctx), true
+	case "divmod":
+		return e.builtinDivMod(node.Arguments, ctx), true
+	case "tryreadglobalvar":
+		return e.builtinTryReadGlobalVar(node.Arguments, node, ctx), true
+	case "readprivatevar":
+		return e.builtinReadPrivateVar(node, funcName, ctx), true
+	case "globalqueuepull", "globalqueuepop", "globalqueuefirst", "globalqueuepeek":
+		return e.builtinGlobalQueueRead(funcNameLower, node.Arguments, node, ctx), true
+	case "trystrtoint":
+		return e.builtinTryStrToInt(node.Arguments, ctx), true
+	case "trystrtofloat":
+		return e.builtinTryStrToFloat(node.Arguments, ctx), true
+	case "decodedate":
+		return e.builtinDecodeDate(node.Arguments, ctx), true
+	case "decodetime":
+		return e.builtinDecodeTime(node.Arguments, ctx), true
+	case "delete":
+		// 3-parameter form modifies string in place
+		if len(node.Arguments) == 3 {
+			return e.builtinDeleteString(node.Arguments, ctx), true
+		}
+	}
+
+	return nil, false
+}
+
+func (e *Evaluator) evalRegisteredBuiltin(node *ast.CallExpression, funcName *ast.Identifier, funcNameLower string, ctx *ExecutionContext) Value {
 	// Standard built-in functions
 	args := make([]Value, len(node.Arguments))
 	for idx, arg := range node.Arguments {
@@ -369,13 +392,10 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 		if isError(val) {
 			return val
 		}
+		if ctx.Exception() != nil {
+			return e.nilValue()
+		}
 		args[idx] = captureArgument(val, idx, len(args), nil, ctx)
-	}
-
-	// If evaluating an argument raised an exception (e.g. a failed type cast
-	// inside the argument list), the call must not run.
-	if ctx.Exception() != nil {
-		return &runtime.NilValue{}
 	}
 
 	// Call built-in function from registry

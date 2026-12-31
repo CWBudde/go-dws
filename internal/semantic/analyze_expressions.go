@@ -215,8 +215,8 @@ func (a *Analyzer) analyzeExpressionWithExpectedType(expr ast.Expression, expect
 		// Float literals are always FLOAT type regardless of context
 		return types.FLOAT
 	case *ast.MemberAccessExpression:
-		if a.isDefaultNamespace(e.Object) {
-			return a.analyzeDefaultNamespaceMember(e, expectedType, false)
+		if unit := a.builtinNamespace(e.Object); unit != "" {
+			return a.analyzeUnitBuiltinMember(unit, e, expectedType, nil)
 		}
 		// In a function-pointer target context, a method reference `obj.Method`
 		// becomes a bound method pointer rather than an auto-invoked call.

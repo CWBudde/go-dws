@@ -151,6 +151,9 @@ behaviour. A passing control alone gives no reason to widen a feature.
   grouped and chained reads, assignment through `reintroduce` properties,
   returning callbacks and declaration hiding. The three `property_reintroduce`
   fixtures and both property expression suites pass.
+- **Qualified builtins.** [Unit-local lookup](../guide/error-messages.md#qualified-builtins)
+  accepts `Internal.Abs` and `Default.PrintLn`. It rejects `System.Abs` and
+  unit-qualified compiler specials before reading their arguments.
 
 ### Open comparisons
 
@@ -165,7 +168,7 @@ behaviour. A passing control alone gives no reason to widen a feature.
   leaves the upstream diagnostic uncertain. The [inherited access tests](../../internal/frontend/property_inherited_indexed_test.go)
   cover both forms with a receiver.
 - [Phase 17](../../PLAN.md#phase-17-name-lookup-and-diagnostic-recovery) covers
-  `Internal` and `System` lookup, malformed calls and unused-private hints.
+  malformed calls and unused-private hints.
   `Default.Low(;` still reports `Expression expected` at the semicolon.
   `PrintLn(debugbreak(;` loses the casing hint that a top-level call retains.
   With the assignment in [property_reintroduce2](../../testdata/fixtures/FailureScripts/property_reintroduce2.pas),
