@@ -57,6 +57,11 @@ parameterless function gives the size of its result. `SizeOf(@F)` measures
 its reference instead. An unbounded set has no fixed layout and a layout
 exceeding the Integer range is rejected at compile time.
 
+The result is a compile-time constant. For example, `const N = SizeOf(t);`
+after the declaration above permits `array [1..N] of String`. The evaluator,
+bytecode, JavaScript, WebAssembly and native LLVM targets use the same
+constant, including in an ordinary expression.
+
 ## Debug introspection
 
 Three built-ins read the call stack of the running script.

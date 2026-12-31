@@ -38,3 +38,19 @@ var x: T4;
 Print(SizeOf(x));`
 	assertDiagnostics(t, huge, "", []string{`Syntax Error: Invalid Operands [line: 6, column: 14]`})
 }
+
+func TestCompile_SizeOfConstant(t *testing.T) {
+	assertDiagnostics(t, `var a: array [1..3] of Integer;
+const N = SizeOf(a);
+var b: array [1..N] of Integer;
+Print(Length(b));`, "", nil)
+	assertDiagnostics(t, `function F: Integer; begin Result := 1 end;
+SizeOf(F());`, "", []string{
+		`Hint: Constant Instruction - has no effect [line: 2, column: 1]`,
+	})
+	for _, value := range []string{"1", "SizeOf(1)", "SizeOf(1) + 1"} {
+		assertDiagnostics(t, "const s: String = "+value+";", "", []string{
+			`Syntax Error: Incompatible types: "String" and "Integer" [line: 1, column: 17]`,
+		})
+	}
+}

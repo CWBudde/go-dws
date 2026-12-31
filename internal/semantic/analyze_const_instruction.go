@@ -102,7 +102,13 @@ func (a *Analyzer) isConstantInstruction(expr ast.Expression) bool {
 // the call: its body may do anything.
 func (a *Analyzer) isConstantBuiltinCall(call *ast.CallExpression) bool {
 	funcIdent, ok := call.Function.(*ast.Identifier)
-	if !ok || !statelessBuiltins[ident.Normalize(funcIdent.Value)] {
+	if !ok {
+		return false
+	}
+	if _, folded := a.semanticInfo.FoldedInteger(funcIdent); folded {
+		return true
+	}
+	if !statelessBuiltins[ident.Normalize(funcIdent.Value)] {
 		return false
 	}
 	if _, shadowed := a.symbols.Resolve(funcIdent.Value); shadowed {

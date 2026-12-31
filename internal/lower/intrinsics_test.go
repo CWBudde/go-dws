@@ -7,6 +7,35 @@ import (
 	"github.com/cwbudde/go-dws/internal/ir"
 )
 
+func TestLower_SizeOf(t *testing.T) {
+	const prefix = `function Operand: Integer; begin Print('called'); Result := 9 end;
+`
+	for _, tt := range []struct {
+		name, source string
+		wantCalls    int
+	}{
+		{"initializer", `const N = SizeOf(Operand()); Print(N);`, 0},
+		{"expression", `Print(SizeOf(Operand()));`, 0},
+		{"nested", `Print(SizeOf([Operand(), Operand()]));`, 0},
+		{"control", `Print(Operand());`, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m := verified(t, checked(t, prefix+tt.source))
+			calls := 0
+			for _, block := range m.Functions[0].Blocks {
+				for _, in := range block.Instrs {
+					if in.Op == ir.OpInvoke || (in.Op == ir.OpCall && !in.Callee.Builtin) {
+						calls++
+					}
+				}
+			}
+			if calls != tt.wantCalls {
+				t.Fatalf("got %d calls, want %d\n%s", calls, tt.wantCalls, ir.Dump(m))
+			}
+		})
+	}
+}
+
 func TestLower_ScalarMembers(t *testing.T) {
 	for _, tc := range []struct {
 		name, src string

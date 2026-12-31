@@ -499,6 +499,12 @@ func (a *Analyzer) isConstantScalar(expr ast.Expression) bool {
 		return a.isConstantScalar(e.Right)
 	case *ast.BinaryExpression:
 		return a.isConstantScalar(e.Left) && a.isConstantScalar(e.Right)
+	case *ast.CallExpression:
+		if id, ok := e.Function.(*ast.Identifier); ok {
+			_, folded := a.semanticInfo.FoldedInteger(id)
+			return folded
+		}
+		return false
 	default:
 		return false
 	}

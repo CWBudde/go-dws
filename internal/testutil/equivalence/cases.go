@@ -30,14 +30,48 @@ const (
 	Runtime      = "runtime"
 )
 
-// Cases returns fresh controls for shared operations and diagnostics.
+// Cases returns shared operations for the evaluator and compiled targets.
 func Cases() []Case {
+	return append(ScalarCases(),
+		Case{
+			Name: "sizeof/upstream",
+			Source: `Print(SizeOf(1));
+Print(SizeOf("hello"));
+var t : array [0..1] of Integer;
+Print(SizeOf(t));`,
+			Output: "112",
+		},
+		Case{
+			Name: "sizeof/layout",
+			Source: `type TR = record A: Integer; B: array [2..3] of Integer; end;
+var r: TR;
+const N = SizeOf(r);
+Print(N); Print(SizeOf(r.B));`,
+			Output: "32",
+		},
+	)
+}
+
+// ScalarCases also run on the scalar-only IR test executor.
+func ScalarCases() []Case {
 	const next = `var i := 7;
 function Next: Integer; begin Inc(i); Result := i; end;`
 	const counterOutput = "8\n42\n9\n"
 	const floatParam = "procedure P(var v: Float); begin v := 1.5; end;\n"
 	reject := Diagnostic{TypeChecking, "Argument 0 (v) cannot be passed as Var-parameter", 3, 3}
 	return []Case{
+		{
+			Name: "sizeof/unevaluated",
+			Source: next + `
+const N = SizeOf(Next()) + 1;
+Print(N); Print(SizeOf(Next())); Print(i); Print(Next());`,
+			Output: "2178",
+		},
+		{
+			Name:    "sizeof/missing",
+			Source:  `Print(SizeOf(Missing));`,
+			Failure: &Diagnostic{TypeChecking, `Unknown name "Missing"`, 1, 14},
+		},
 		// TestEngine_SliceBounds
 		{Name: "copy/global", Source: "Print(Copy('abcd', 2, High(Integer)));", Output: "bcd"},
 		{Name: "copy/method", Source: "Print('abcd'.Copy(2, High(Integer)));", Output: "bcd"},

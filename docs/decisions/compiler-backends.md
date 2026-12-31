@@ -650,6 +650,7 @@ go run ./cmd/backend-report --target ir --category FunctionsMath --list-fails
 go run ./cmd/backend-report --target bytecode --corpus --check
 go run ./cmd/backend-report --target bytecode-reload --corpus --list-fails
 go test -count=1 -v -run '^TestBackendOperations$' ./cmd/backend-report
+go test -count=1 -tags llvm -run '^TestBackendOperationsLLVM$' ./cmd/backend-report
 ```
 
 The IR, bytecode, Wasm and LLVM runners use the frontend options and output normalization from
@@ -668,9 +669,11 @@ to 512, execution to one million steps, output to 1 MiB and string
 operations to a 16 MiB budget. It rejects unsupported instructions even
 in untaken branches. It has no host filesystem. The shared operation
 tests report the two unavailable file controls for IR, JS, Wasm and LLVM.
-They check frontend rejections and run each
-compiled program twice with fresh state. These controls have no effect on
-fixture scores.
+The [scalar cases](../../internal/testutil/equivalence/cases.go) include
+the unevaluated `SizeOf` operand and frontend rejection. The compiled
+targets and evaluator also run the array and record cases. The tests
+check frontend rejections and run each compiled program twice with fresh
+state. These controls have no effect on fixture scores.
 
 To add a backend, implement [`backend.Target`](../../internal/backend/),
 register it in `cmd/backend-report` and check its operation controls.

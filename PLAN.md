@@ -90,7 +90,7 @@ Print(SizeOf(t));'
   A record with one Integer and an array of two Integers takes three slots on
   both 386 and amd64. Test aliases, empty and nested records, nonzero array
   bounds, references and overflow. Keep Go byte sizes out.
-- [ ] 14.3 **Lower the same constant.** Check [the compiler rule](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L14376-L14379)
+- [x] 14.3 **Lower the same constant.** Check [the compiler rule](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L14376-L14379)
   in a constant initializer and a normal expression. Verify the IR contains no
   operand call, then run `SizeOfSpecial` on the VM, a reloaded DWC file, JS,
   Wasm and native LLVM. An unavailable type must fail before emission.

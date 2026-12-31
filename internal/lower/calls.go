@@ -123,6 +123,10 @@ func (b *body) bindParameters(d *ast.FunctionDecl) {
 }
 
 func (b *body) call(site ast.Expression, id *ast.Identifier, args []ast.Expression) *ir.Value {
+	// SizeOf has no runtime operands, even if its argument contains calls.
+	if value, ok := b.info.FoldedInteger(id); ok {
+		return b.emit.Const(ir.Int, value)
+	}
 	if value, ok := b.info.FoldedPredicate(id); ok {
 		return b.emit.Const(ir.Bool, value)
 	}

@@ -4608,3 +4608,20 @@ and an array of two Integers takes three. The compiler distinguishes a
 bare function's result type from an explicit address and checks missing
 arguments without executing the call. The same tests passed on Linux
 386 and amd64 with CGO disabled.
+
+### 14.3 Constants and shared lowering
+
+`const N = SizeOf(Next()) + 1` initially failed with `Constant expression
+expected`, and a normal call reached lowering as an unresolved name.
+Constant evaluation, scalar diagnostic positions and SSA now consume the
+same checked value, following [ReadSpecialFunction](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L14376-L14379).
+`TestLower_SizeOf` finds zero operand calls in an initializer, an expression
+and a nested array literal. The explicit call control contains one.
+
+The [shared operations](../../internal/testutil/equivalence/cases.go) compare
+the exact `112` from the upstream script and `32` from a record and its
+two-element field. The Go engine, CLI, VM, DWC reload, both JS profiles,
+Wasm and native LLVM matched on repeat runs. The scalar IR executor joins
+the call counter and missing-name checks. `Next` changes the counter only
+when called explicitly (`2178`). A missing operand fails at 1:14 before
+emission and creates no DWC file.

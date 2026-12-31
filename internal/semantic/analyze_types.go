@@ -404,14 +404,15 @@ func (a *Analyzer) evaluateConstantFunction(call *ast.CallExpression) (interface
 		return nil, fmt.Errorf("nil function call")
 	}
 
-	// Get function name
-	funcName := ""
-	if ident, ok := call.Function.(*ast.Identifier); ok {
-		funcName = ident.Value
-	} else {
+	callee, ok := call.Function.(*ast.Identifier)
+	if !ok {
 		return nil, fmt.Errorf("function call is not a compile-time constant")
 	}
+	if value, folded := a.semanticInfo.FoldedInteger(callee); folded {
+		return value, nil
+	}
 
+	funcName := callee.Value
 	funcNameLower := pkgident.Normalize(funcName)
 
 	// Only support compile-time evaluable built-in functions

@@ -11,11 +11,18 @@ import (
 	"time"
 
 	"github.com/cwbudde/go-dws/internal/testutil/backendcheck"
+	"github.com/cwbudde/go-dws/internal/testutil/equivalence"
 )
 
 func TestBackendOperations(t *testing.T) {
 	for _, target := range targets() {
-		t.Run(target.Name, func(t *testing.T) { backendcheck.CheckOperations(t, target, nil) })
+		t.Run(target.Name, func(t *testing.T) {
+			if target.Name == "ir" {
+				backendcheck.CheckCases(t, target, equivalence.ScalarCases())
+				return
+			}
+			backendcheck.CheckOperations(t, target, nil)
+		})
 	}
 }
 
