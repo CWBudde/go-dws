@@ -132,16 +132,48 @@ func (a *Analyzer) recordClassFieldUsage(classType *types.ClassType, name string
 	classType.MarkFieldUsed(name)
 }
 
-// recordResolvedSymbolFieldUsage marks a class field used when a bare identifier
-// resolved to one of the synthesized field bindings of the enclosing method or
-// property-expression scope. Without it, every implicit-Self reference resolves
-// through the symbol table, never reaches the currentClass.GetField fallbacks
-// that do the marking, and leaves the field looking unused.
+// ShareUnitMemberUsage lets a resolved use in one source credit a declaration
+// in another. Each analyzer still owns its pending types and hint positions.
+func (a *Analyzer) ShareUnitMemberUsage(main *Analyzer) {
+	if !main.symbolDictionaryDiagnosticsEnabled() {
+		return
+	}
+	if main.unusedRecordFields == nil {
+		main.unusedRecordFields = make(map[*types.RecordType]map[string]*ast.Identifier)
+	}
+	a.unusedRecordFields = main.unusedRecordFields
+}
+
+// Keep the declaration on the candidate. A field in another record or an
+// imported unit may have the same spelling and even the same position.
+func (a *Analyzer) trackPrivateRecordField(owner *types.RecordType, field *ast.Identifier) {
+	if a.currentFunction != nil || !a.symbolDictionaryDiagnosticsEnabled() {
+		return
+	}
+	if a.unusedRecordFields == nil {
+		a.unusedRecordFields = make(map[*types.RecordType]map[string]*ast.Identifier)
+	}
+	if a.unusedRecordFields[owner] == nil {
+		a.pendingPrivateTypes = append(a.pendingPrivateTypes, owner)
+		a.unusedRecordFields[owner] = make(map[string]*ast.Identifier)
+	}
+	a.unusedRecordFields[owner][ident.Normalize(field.Value)] = field
+}
+
+func (a *Analyzer) useRecordField(owner *types.RecordType, name string) {
+	if fields := a.unusedRecordFields[owner]; fields != nil && name != "" {
+		delete(fields, ident.Normalize(name))
+	}
+}
+
+// A bare reference marks only the resolved field binding. Parameters and
+// locals that shadow a field carry neither owner.
 func (a *Analyzer) recordResolvedSymbolFieldUsage(sym *Symbol) {
 	if a == nil || sym == nil {
 		return
 	}
 	a.recordClassFieldUsage(sym.ClassFieldOwner, sym.Name)
+	a.useRecordField(sym.recordFieldOwner, sym.Name)
 }
 
 func (a *Analyzer) recordClassMethodUsage(classType *types.ClassType, name string) {
@@ -157,35 +189,60 @@ func (a *Analyzer) recordClassMethodUsage(classType *types.ClassType, name strin
 	classType.MarkMethodUsed(name)
 }
 
-func (a *Analyzer) queueUnusedPrivateClassMembers(classType *types.ClassType) {
-	if a == nil || classType == nil {
-		return
-	}
-	if a.pendingClassWarnings == nil {
-		a.pendingClassWarnings = make([]*types.ClassType, 0)
-	}
-	a.pendingClassWarnings = append(a.pendingClassWarnings, classType)
+// PrivateMemberHint is a declaration that has no reference when the entire
+// compilation finishes. Imported units retain their own source positions.
+type PrivateMemberHint struct {
+	Message string
+	Pos     token.Position
 }
 
-func (a *Analyzer) collectUnusedPrivateClassMemberWarnings(classType *types.ClassType) []string {
-	// Unlike routine-local hints, private member hints are collected only after
-	// the whole compilation completes. Deferred index stops are settled before
-	// this collector runs, so a recovered property read can still reach it.
-	if a.compileStopped() || !a.symbolDictionaryDiagnosticsEnabled() || classType == nil {
+func (h PrivateMemberHint) String() string {
+	return fmt.Sprintf("Hint: %s [line: %d, column: %d]", h.Message, h.Pos.Line, h.Pos.Column)
+}
+
+// TakePrivateMemberHints settles the pending types in declaration order.
+// The frontend waits for the main script before collecting a unit's hints.
+func (a *Analyzer) TakePrivateMemberHints() []PrivateMemberHint {
+	defer func() {
+		a.pendingPrivateTypes = nil
+		a.unusedRecordFields = nil
+	}()
+	if a.compileStopped() || !a.symbolDictionaryDiagnosticsEnabled() {
 		return nil
 	}
-	type memberWarning struct {
-		message string
-		pos     token.Position
-	}
-
-	warnings := make([]memberWarning, 0)
-
-	// A rejected overload call does not use any of its private candidates.
-	// Retain the existing error suppression for name-based usage records.
+	var out []PrivateMemberHint
 	hasErrors := a.hasActualErrors()
+	for _, owner := range a.pendingPrivateTypes {
+		var warnings []PrivateMemberHint
+		switch typ := owner.(type) {
+		case *types.RecordType:
+			if !hasErrors {
+				for _, field := range a.unusedRecordFields[typ] {
+					warnings = append(warnings, PrivateMemberHint{
+						Pos: field.Pos(), Message: fmt.Sprintf("Private field %q declared but never used", field.Value),
+					})
+				}
+			}
+		case *types.ClassType:
+			if !hasErrors {
+				warnings = unusedPrivateClassFields(typ)
+			}
+			warnings = append(warnings, a.unusedPrivateClassMethods(typ, hasErrors)...)
+		}
+		sortPrivateHints(warnings)
+		for _, hint := range warnings {
+			if a.hintsLevelAt(hint.Pos) >= HintsLevelPedantic {
+				out = append(out, hint)
+			}
+		}
+	}
+	return out
+}
+
+func unusedPrivateClassFields(classType *types.ClassType) []PrivateMemberHint {
+	var warnings []PrivateMemberHint
 	for name, vis := range classType.FieldVisibility {
-		if hasErrors || vis != int(ast.VisibilityPrivate) {
+		if vis != int(ast.VisibilityPrivate) {
 			continue
 		}
 		if classType.FieldUsed(name) {
@@ -199,20 +256,25 @@ func (a *Analyzer) collectUnusedPrivateClassMemberWarnings(classType *types.Clas
 		if declName == "" {
 			declName = name
 		}
-		warnings = append(warnings, memberWarning{
-			pos:     pos,
-			message: "Private field \"" + declName + "\" declared but never used",
+		warnings = append(warnings, PrivateMemberHint{
+			Pos:     pos,
+			Message: "Private field \"" + declName + "\" declared but never used",
 		})
 	}
 
+	return warnings
+}
+
+func (a *Analyzer) unusedPrivateClassMethods(classType *types.ClassType, hasErrors bool) []PrivateMemberHint {
+	var warnings []PrivateMemberHint
 	for name, vis := range classType.MethodVisibility {
 		overloads := classType.GetMethodOverloads(name)
 		if len(overloads) > 0 && overloads[0].HasOverloadDirective {
 			for _, method := range overloads {
 				if decl := a.unusedPrivateOverloads[method]; decl != nil {
-					warnings = append(warnings, memberWarning{
-						pos:     decl.Pos(),
-						message: fmt.Sprintf("Private method %q declared but never used", decl.Value),
+					warnings = append(warnings, PrivateMemberHint{
+						Pos:     decl.Pos(),
+						Message: fmt.Sprintf("Private method %q declared but never used", decl.Value),
 					})
 				}
 			}
@@ -232,32 +294,25 @@ func (a *Analyzer) collectUnusedPrivateClassMemberWarnings(classType *types.Clas
 		if declName == "" {
 			declName = name
 		}
-		warnings = append(warnings, memberWarning{
-			pos:     pos,
-			message: "Private method \"" + declName + "\" declared but never used",
+		warnings = append(warnings, PrivateMemberHint{
+			Pos:     pos,
+			Message: "Private method \"" + declName + "\" declared but never used",
 		})
 	}
 
+	return warnings
+}
+
+func sortPrivateHints(warnings []PrivateMemberHint) {
 	sort.SliceStable(warnings, func(i, j int) bool {
-		left := warnings[i].pos
-		right := warnings[j].pos
+		left := warnings[i].Pos
+		right := warnings[j].Pos
 		if left.Line != right.Line {
 			return left.Line < right.Line
 		}
 		if left.Column != right.Column {
 			return left.Column < right.Column
 		}
-		return warnings[i].message < warnings[j].message
+		return warnings[i].Message < warnings[j].Message
 	})
-
-	out := make([]string, 0, len(warnings))
-	for _, warning := range warnings {
-		if a.hintsLevelAt(warning.pos) < HintsLevelPedantic {
-			continue
-		}
-		out = append(out, fmt.Sprintf("Hint: %s [line: %d, column: %d]",
-			warning.message, warning.pos.Line, warning.pos.Column))
-	}
-
-	return out
 }

@@ -152,6 +152,7 @@ type Result struct {
 	deferredLexerDiagnostics  []Diagnostic
 	deferredParserDiagnostics []Diagnostic
 	deferredUnitForwards      []deferredUnitForwardCheck
+	unitPrivateMembers        map[*units.Unit]*semantic.Analyzer
 	unitRecovery              map[*units.Unit][]Diagnostic
 }
 

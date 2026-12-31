@@ -40,6 +40,9 @@ type Symbol struct {
 	// can be attributed back to the field for unused-private-field tracking; a
 	// local that shadows a field is an ordinary symbol and leaves it nil.
 	ClassFieldOwner *types.ClassType
+	// recordFieldOwner identifies the declaration behind an implicit Self
+	// binding. A shadowing parameter or local has its own symbol.
+	recordFieldOwner *types.RecordType
 	// recordProperty identifies an implicit instance property in a record
 	// method. Parameters and locals that shadow it carry no such binding.
 	recordProperty        *types.RecordPropertyInfo
@@ -323,6 +326,13 @@ func (st *SymbolTable) DefineClassField(name string, typ types.Type, owner *type
 		DeclPosition:    token.Position{},
 		Usages:          make([]token.Position, 0),
 	})
+}
+
+func (st *SymbolTable) defineRecordFields(owner *types.RecordType) {
+	for key, typ := range owner.Fields {
+		name := owner.FieldNames[key]
+		st.put(name, &Symbol{Name: name, Type: typ, recordFieldOwner: owner})
+	}
 }
 
 // DefineReadOnly defines a new read-only variable symbol in the current scope

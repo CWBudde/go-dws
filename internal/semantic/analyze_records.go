@@ -120,6 +120,9 @@ func (a *Analyzer) analyzeRecordDecl(decl *ast.RecordDecl) {
 
 		recordType.AddField(fieldName, fieldType, field.InitValue != nil)
 		recordType.SetFieldVisibility(fieldName, int(field.Visibility))
+		if field.Visibility == ast.VisibilityPrivate {
+			a.trackPrivateRecordField(recordType, field.Name)
+		}
 	}
 
 	// Process constants
@@ -397,10 +400,9 @@ func (a *Analyzer) isRecordMemberVisible(recordType *types.RecordType, visibilit
 	return recordType.Name != "" && ident.Equal(a.currentRecord.Name, recordType.Name)
 }
 
-// checkRecordMemberVisibility validates access to the record member stored under
-// normalizedName, reporting a DWScript-style visibility diagnostic when the
-// member is out of scope. It reports whether access is allowed.
-func (a *Analyzer) checkRecordMemberVisibility(
+// checkRecordFieldReference records an already resolved field, including
+// named writes in record initializers, and checks its visibility.
+func (a *Analyzer) checkRecordFieldReference(
 	recordType *types.RecordType,
 	normalizedName, declaredName string,
 	pos lexer.Position,
@@ -408,6 +410,7 @@ func (a *Analyzer) checkRecordMemberVisibility(
 	if recordType == nil {
 		return true
 	}
+	a.useRecordField(recordType, normalizedName)
 	// An absent entry means public (see types.RecordType.FieldVisibility).
 	visibility, ok := recordType.FieldVisibility[normalizedName]
 	if !ok {
@@ -456,7 +459,7 @@ func (a *Analyzer) analyzeRecordFieldAccessWithExpectedType(obj ast.Expression, 
 			declaredName != fieldName && ident.Equal(declaredName, fieldName) {
 			a.addIdentifierCaseHint(field, declaredName)
 		}
-		if !a.checkRecordMemberVisibility(recordType, lowerFieldName, fieldName, field.Token.Pos) {
+		if !a.checkRecordFieldReference(recordType, lowerFieldName, fieldName, field.Token.Pos) {
 			return nil
 		}
 		return fieldType

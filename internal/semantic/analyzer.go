@@ -123,7 +123,8 @@ type Analyzer struct {
 	currentProperty      string
 	sourceCode           string
 	sourceFile           string
-	pendingClassWarnings []*types.ClassType
+	pendingPrivateTypes  []types.Type
+	unusedRecordFields   map[*types.RecordType]map[string]*ast.Identifier
 
 	// Overloads have independent declaration positions and usage, unlike name-keyed members.
 	unusedPrivateOverloads map[*types.MethodInfo]*ast.Identifier
@@ -568,10 +569,9 @@ func (a *Analyzer) Analyze(program *ast.Program) (err error) {
 
 	// Private member hints precede missing implementations. A missing
 	// method body must not suppress a hint already earned by its class.
-	for _, classType := range a.pendingClassWarnings {
-		a.errors = append(a.errors, a.collectUnusedPrivateClassMemberWarnings(classType)...)
+	for _, hint := range a.TakePrivateMemberHints() {
+		a.errors = append(a.errors, hint.String())
 	}
-	a.pendingClassWarnings = nil
 
 	hasActualErrors := a.hasActualErrors()
 	if !hasActualErrors || a.canCheckMethodForwards() {

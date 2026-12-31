@@ -465,7 +465,7 @@ func (a *Analyzer) analyzeRecordLiteral(lit *ast.RecordLiteralExpression, expect
 		}
 
 		// A record literal may only initialize fields visible from this scope.
-		if !a.checkRecordMemberVisibility(recordType, lowerFieldName, fieldName, field.Name.Token.Pos) {
+		if !a.checkRecordFieldReference(recordType, lowerFieldName, fieldName, field.Name.Token.Pos) {
 			continue
 		}
 
@@ -854,7 +854,7 @@ func (a *Analyzer) analyzeRecordConstant(lit *ast.RecordLiteralExpression, recor
 		if !found {
 			a.addCompilerStop(NewAccessibleMemberError(field.Name.Pos(), name, record.Name))
 		}
-		a.checkRecordMemberVisibility(record, key, name, field.Name.Pos())
+		a.checkRecordFieldReference(record, key, name, field.Name.Pos())
 		if seen[key] {
 			a.addStructuredError(NewGenericError(field.Name.Pos(), "Field has already been set"))
 		}

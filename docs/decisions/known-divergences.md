@@ -161,6 +161,9 @@ behaviour. A passing control alone gives no reason to widen a feature.
 - **Read-only writes.** [The statement list](../guide/error-messages.md#read-only-property-writes)
   diagnoses the first unread value token at script scope, inside a block
   and in a routine body. A semicolon can finish the rejected assignment.
+- **Private record fields.** [Usage tracking](../../internal/frontend/private_fields_test.go)
+  distinguishes each field declaration from shadowing names, property
+  parameters, fields in other units and class variables.
 
 ### Open comparisons
 
@@ -179,8 +182,8 @@ behaviour. A passing control alone gives no reason to widen a feature.
 
 - [Unused-private hints](../../internal/semantic/unused_warnings.go) depend on
   which errors have been reported. `OverloadsFail/overloads_not_implem` emits
-  the field hint before six missing bodies. Tasks 17.6–17.7 distinguish record
-  fields from class variables and test recovery and hint order.
+  the field hint before six missing bodies. Task 17.7 checks recovery and
+  hint order.
 
 ## Hint configuration
 

@@ -22,6 +22,7 @@ func diagnosticFixture(t *testing.T, suite, name string) string {
 // An ordinary error may be followed by other diagnostics. A stop may not.
 type expectedMessage struct {
 	text         string
+	path, unit   string
 	line, column int
 	severity     Severity
 	stop         bool
@@ -81,10 +82,14 @@ func checkMessagesWithOptions(t *testing.T, source string, opts Options, want ..
 			case SeverityWarning:
 				kind = "Warning"
 			}
-			wire := fmt.Sprintf("%s: %s [line: %d, column: %d]", kind, w.text, w.line, w.column)
-			if d.SourceFile() != opts.Filename || d.Severity != w.severity || d.Line != w.line || d.Column != w.column || d.Stop != w.stop || d.Render() != wire {
+			path, suffix := opts.Filename, ""
+			if w.unit != "" {
+				path, suffix = w.path, ", file: "+w.unit
+			}
+			wire := fmt.Sprintf("%s: %s [line: %d, column: %d%s]", kind, w.text, w.line, w.column, suffix)
+			if d.SourceFile() != path || d.Severity != w.severity || d.Line != w.line || d.Column != w.column || d.Stop != w.stop || d.Render() != wire {
 				t.Errorf("compatibility=%t: %s\nmessage %d = %q in %q (%d %d:%d, stop=%t), want %q in %q (stop=%t)",
-					compat, source, i, d.Render(), d.SourceFile(), d.Severity, d.Line, d.Column, d.Stop, wire, opts.Filename, w.stop)
+					compat, source, i, d.Render(), d.SourceFile(), d.Severity, d.Line, d.Column, d.Stop, wire, path, w.stop)
 			}
 		}
 	}

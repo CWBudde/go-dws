@@ -671,8 +671,8 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 	previousClass := a.currentClass
 	a.currentClass = classType
 	defer func() { a.currentClass = previousClass }()
-	if !decl.IsPartial {
-		a.queueUnusedPrivateClassMembers(classType)
+	if !decl.IsPartial && a.currentFunction == nil && a.symbolDictionaryDiagnosticsEnabled() {
+		a.pendingPrivateTypes = append(a.pendingPrivateTypes, classType)
 	}
 
 	// Second pass: Analyze constant values.
@@ -1075,9 +1075,7 @@ func (a *Analyzer) enterRecordMemberScope(recordType *types.RecordType, classMet
 	a.inClassMethod = classMethod
 	if !classMethod {
 		a.symbols.defineInternal("Self", recordType, pos)
-		for fieldName, fieldType := range recordType.Fields {
-			a.symbols.Define(recordType.FieldNames[fieldName], fieldType, token.Position{})
-		}
+		a.symbols.defineRecordFields(recordType)
 	}
 	a.bindRecordProperties(recordType, classMethod)
 	for _, constInfo := range recordType.Constants {

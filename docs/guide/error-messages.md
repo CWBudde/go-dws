@@ -1786,6 +1786,14 @@ reference `var` parameters that are never written. The default is `true`, preser
 ordinary CLI behavior. This setting also applies to imported units; it does not
 disable case hints, source-message directives, or other diagnostics.
 
+For private record and class fields, a resolved read or assignment counts
+as a use. A property that names its backing field also counts, even when
+the script never calls the property. A method parameter named `F` can
+hide a field named `F`. Reading the parameter leaves the field unused,
+while `Self.F := F` refers to both. The hint names the original declaration
+and includes the unit name for an import. A `class var` is a separate
+symbol and receives no unused-field hint.
+
 Methods that implement an interface are exempt from unused-private hints, including
 inherited implementations. Other unused private methods still produce hints when
 dictionary diagnostics and the appropriate hint level are enabled.

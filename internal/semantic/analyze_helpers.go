@@ -523,9 +523,7 @@ func (a *Analyzer) defineHelperTargetMembersInScope(helperType *types.HelperType
 	}
 	if recordType, ok := underlying.(*types.RecordType); ok {
 		if !isClassMethod {
-			for fieldName, fieldType := range recordType.Fields {
-				a.symbols.Define(recordType.FieldNames[fieldName], fieldType, token.Position{})
-			}
+			a.symbols.defineRecordFields(recordType)
 		}
 		for name, typ := range recordType.ClassVars {
 			a.symbols.Define(recordType.ClassVarNames[name], typ, token.Position{})

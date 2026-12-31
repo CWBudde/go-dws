@@ -6047,3 +6047,32 @@ The tests cover class, interface and record targets, including implicit,
 inherited and indexed writes. The [writer fixture](../../testdata/fixtures/PropertyExpressionsFail/expr_write_readonly_property.txt)
 retains all seven messages. The ordered cases passed ten shuffled repetitions.
 Both fixture runners matched 17.4 across all 41 categories.
+
+### 17.6 Private record field references
+
+The pinned [field reader](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L10346-L10369)
+records a declaration for each name. The [collector](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L13321-L13371)
+visits structured types in the main and imported tables. It looks for a
+reference to that declaration. [Class variables](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L1470-L1473)
+have a separate symbol type. Both [property accessors](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L9805-L9846)
+and [named constant fields](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L12212-L12232)
+record references.
+
+With pedantic hints and the dictionary enabled, the [comparison tests](../../internal/frontend/private_fields_test.go)
+use `type TObj = record` or `type TObj = class` followed by ` private F: Integer;`.
+Previously only the class gave `Private field "F" declared but never used`
+at 2:10. Both now give exactly that hint when unused or shadowed by a local,
+parameter or index. Reads, writes, named accessors, expression accessors
+and callback invocations leave no unused-field hint. The analyzer resolves
+scalar record expression accessors in their declaring scope, including a
+writer's `Value` parameter. Private class variables and routine-local types
+fall outside this collection. Disabling the dictionary suppresses these
+hints in both modes.
+
+For `uses Data` the main record's `V` at 3:10 precedes the unit hints at
+4:10, 12:10 and 15:10. Writing a separate `V` in the implementation
+leaves those declarations unused. Initializing the imported `TPublic.V`
+removes just the 4:10 hint and retains the visibility error at 2:21.
+The tests also cover duplicate import paths and a stop in the main file.
+Ten shuffled runs passed. Both fixture runners retained the same 41
+category results and named failures as 17.5.

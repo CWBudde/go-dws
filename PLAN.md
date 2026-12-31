@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **17.6**. Track private record fields by declaration.
+Start with **17.7**. Check private hints before errors, stops and missing bodies.
 Work down one checklist at a time. The dependencies below allow independent
 work on the JavaScript backend, parser tools and embedding API.
 
@@ -85,12 +85,12 @@ absence of messages beyond a stop.
   10:17 in the second. Cover implicit and inherited reads, discarded outer
   calls, late directives and later statements. Keep parse-only results distinct
   from checked recovery.
-- [x] 17.5 **Recover a read-only write inside a block.** Compare `begin t.Prop := 1; end;`
+- [x] [17.5](https://github.com/CWBudde/go-dws/commit/35ad1e8d3324b04f49fe273199d69c2da2dbed5a) **Recover a read-only write inside a block.** Compare `begin t.Prop := 1; end;`
   with a top-level write, an invalid RHS, a writable property and
   `PropertyExpressionsFail/expr_write_readonly_property`. Pin the diagnostic
   for the unconsumed value. Preserve earlier messages and avoid duplicate
   RHS analysis.
-- [ ] 17.6 **Track unused private record fields.** Compare unused, read,
+- [x] 17.6 **Track unused private record fields.** Compare unused, read,
   assigned, shadowed and accessor-backed fields with class fields. Record
   declaration identity in [usage tracking](internal/semantic/unused_warnings.go).
   Test symbol dictionary on/off and imports. Keep `class var` as a separate

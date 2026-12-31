@@ -45,8 +45,17 @@ func (a *Analyzer) validateRecordPropertyDeclarations(record *types.RecordType, 
 			continue
 		}
 		if !info.IsIndexed {
-			// A plain property can read a field directly. Only a named
-			// getter needs the method result check here.
+			// Binding an accessor is itself a reference, even if no one
+			// reads or writes the property later.
+			if !info.IsClassProperty {
+				a.useRecordField(record, prop.ReadField)
+				a.useRecordField(record, prop.WriteField)
+			}
+			for _, write := range []bool{false, true} {
+				if method := recordPropertyExpressionAccessor(prop, write); method != nil {
+					a.analyzeRecordPropertyExpression(record, prop, info, method, write)
+				}
+			}
 			for _, method := range methods {
 				if method.Name != nil && len(method.Parameters) == 0 && ident.Equal(method.Name.Value, prop.ReadField) {
 					if !a.validateRecordPropertyMethod(prop, info, method, false) {
@@ -154,7 +163,7 @@ func (a *Analyzer) validateRecordIndexAccessor(record *types.RecordType, declara
 	}
 	if method := recordPropertyExpressionAccessor(target, write); method != nil {
 		if owner == info {
-			a.analyzeRecordIndexExpression(record, prop, info, method, write)
+			a.analyzeRecordPropertyExpression(record, prop, info, method, write)
 		} else {
 			a.validateRecordPropertyMethod(prop, info, method, write)
 		}
@@ -190,7 +199,7 @@ func (a *Analyzer) validateNamedRecordIndexAccessor(record *types.RecordType, me
 
 // An expression accessor is an anonymous method in the declaring record.
 // Check its body just once, even when later properties forward to it.
-func (a *Analyzer) analyzeRecordIndexExpression(record *types.RecordType, prop *ast.RecordPropertyDecl, info *types.RecordPropertyInfo, method *ast.FunctionDecl, write bool) {
+func (a *Analyzer) analyzeRecordPropertyExpression(record *types.RecordType, prop *ast.RecordPropertyDecl, info *types.RecordPropertyInfo, method *ast.FunctionDecl, write bool) {
 	defer a.enterRecordMemberScope(record, info.IsClassProperty, prop.Pos())()
 	outer, class, self := a.currentFunction, a.currentClass, a.currentSelfType
 	a.currentFunction, a.currentClass, a.currentSelfType = method, nil, nil

@@ -146,7 +146,7 @@ func (a *Analyzer) storedRecordMemberType(record *types.RecordType, member *ast.
 	key := ident.Normalize(member.Value)
 	if typ := record.GetFieldType(key); !meta && types.IsPointerType(typ) {
 		a.addIdentifierCaseHint(member, record.FieldNames[key])
-		if !a.checkRecordMemberVisibility(record, key, member.Value, member.Pos()) {
+		if !a.checkRecordFieldReference(record, key, member.Value, member.Pos()) {
 			return nil, true
 		}
 		return typ, true
