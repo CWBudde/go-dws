@@ -40,3 +40,82 @@ end;
 var i := 3; Print(TR.P[i]); Print(i); Print(TR[i]); Print(i);`, Output: "4455"},
 	}
 }
+
+const indexedStorage = `
+ F: Integer;
+ function Get(var x: Integer; const delta: Integer): Integer;
+ begin Print('G'); Inc(x); Result := F + x + delta; end;
+ procedure Put(var x: Integer; const delta: Integer; v: Integer);
+ begin Print('S'); x += delta; F := v + x; end;
+ property P[var slot: Integer; const n: Integer]: Integer read Get write Put; default;
+end;
+var a: array of Integer := [3]; var saved := a;
+function Row: Integer; begin Print('R'); Result := 0; end;
+function Col: Integer; begin Print('C'); Result := 0; end;
+function I: Integer; begin Print('I'); Result := 0; end;
+function J: Integer; begin Print('J'); Result := 2; end;
+function RHS: Integer; begin Print('V'); a := [100]; Result := 7; end;
+`
+
+const recordRows = "type T = record" + indexedStorage + `var rows: array [0..0,0..0] of T;
+rows[0,0].F := 1; var other := rows[0,0];
+`
+
+const classRow = "type T = class" + indexedStorage + `var obj := new T; obj.F := 1;
+function Receiver: T; begin Print('R'); Result := obj; end;
+`
+
+// RecordIndexWrites traces receiver capture, index slots and values, then the
+// RHS and setter. Replacing a in the RHS must leave the captured slot live.
+func RecordIndexWrites() []Case {
+	const result = `
+PrintLn(rows[0,0].F); PrintLn(other.F); PrintLn(saved[0]); PrintLn(a[0]);`
+	const write = `[a[I()],J()] := RHS();`
+	const want = "RCIJVS12\n1\n5\n100\n"
+	return []Case{
+		{Name: "record-index/named-write", Source: recordRows + "rows[Row(),Col()].P" + write + result, Output: want},
+		{Name: "record-index/default-write", Source: recordRows + "rows[Row(),Col()]" + write + result, Output: want},
+		{Name: "record-index/class-write", Source: classRow + "Receiver().P" + write +
+			"PrintLn(obj.F); PrintLn(saved[0]); PrintLn(a[0]);", Output: "RIJVS12\n5\n100\n"},
+		{Name: "record-index/raised-index", Source: recordRows + `function Fail: Integer; begin Print('!'); raise Exception.Create('index'); end;
+try rows[Row(),Col()].P[a[I()],Fail()] := RHS();
+except on E: Exception do PrintLn(E.Message); end;` + result, Output: "RCI!index\n1\n1\n3\n3\n"},
+		{Name: "record-index/bounds", Source: recordRows + `function Bad: Integer; begin Print('B'); Result := 1; end;
+try rows[Row(),Col()][a[Bad()],J()] := RHS();
+except on E: Exception do Print('caught'); end;` + result, Output: "RCBcaught1\n1\n3\n3\n"},
+		{Name: "record-index/rebind-receiver", Source: "type T = record" + indexedStorage + `type Alias = T;
+var rows: array of Alias; rows.SetLength(1);
+var original := rows;
+function Replace: Integer;
+begin Print('V'); rows := []; Result := 8; end;
+rows[Row()].P[a[I()],J()] := Replace();
+PrintLn(original[0].F); PrintLn(rows.Length); PrintLn(a[0]);`, Output: "RIJVS13\n0\n5\n"},
+		{Name: "record-index/raised-value", Source: recordRows + `function Fail: Integer; begin Print('!'); raise Exception.Create('value'); end;
+try rows[Row(),Col()].P[a[I()],J()] := Fail();
+except on E: Exception do PrintLn(E.Message); end;` + result, Output: "RCIJ!value\n1\n1\n3\n3\n"},
+		{Name: "record-index/write-only", Source: `type TR = record
+ F: Integer;
+ procedure Store(var n: Integer; v: Integer); begin Inc(n); F := v+n; end;
+ property P[var slot: Integer]: Integer write Store; default;
+end;
+var r: TR; var i := 3;
+r.P[i] := 6; Print(r.F); Print(i); r[i] := 10; Print(r.F); Print(i);`, Output: "104155"},
+	}
+}
+
+// IndexCompounds runs only in the default language. Compatibility mode
+// rejects combined assignments at the operator.
+func IndexCompounds() []Case {
+	const compound = `[a[I()],J()] += RHS();`
+	const result = `
+PrintLn(rows[0,0].F); PrintLn(other.F); PrintLn(saved[0]); PrintLn(a[0]);`
+	const want = "RCIJGVS20\n1\n6\n100\n"
+	return []Case{
+		{Name: "record-index/compound", Source: recordRows + "rows[Row(),Col()].P" + compound + result, Output: want},
+		{Name: "record-index/default-compound", Source: recordRows + "rows[Row(),Col()]" + compound + result, Output: want},
+		{Name: "record-index/class-compound", Source: classRow + "Receiver().P" + compound +
+			"PrintLn(obj.F); PrintLn(saved[0]); PrintLn(a[0]);", Output: "RIJGVS20\n6\n100\n"},
+		{Name: "record-index/class-default-compound", Source: classRow + "Receiver()" + compound +
+			"PrintLn(obj.F); PrintLn(saved[0]); PrintLn(a[0]);", Output: "RIJGVS20\n6\n100\n"},
+	}
+}

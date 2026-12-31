@@ -40,6 +40,8 @@ func Cases() []Case {
 	cases = append(cases, HelperArguments()...)
 	cases = append(cases, CallableMembers()...)
 	cases = append(cases, RecordIndexReads()...)
+	cases = append(cases, RecordIndexWrites()...)
+	cases = append(cases, IndexCompounds()...)
 	return append(cases,
 		Case{
 			Name: "sizeof/upstream",

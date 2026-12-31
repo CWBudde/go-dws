@@ -66,12 +66,12 @@ Keep accessor identity and argument modes in the checked binding used by
 
 ### Record accessors
 
-- [x] 16.1 **Bind named and default record indices.** A declared `P[var a: Integer]`
+- [x] [16.1](https://github.com/CWBudde/go-dws/commit/6bded079ec2afc8af824e5096292508824e0e00e) **Bind named and default record indices.** A declared `P[var a: Integer]`
   with a getter that increments and returns `a` currently gives `Array expected`
   at `r.P[i]`. Start `i` at 3 and require 4 twice for the result and caller.
   Cover grouped value, `var` and `const` indices, aliases, named, inline and
   anonymous records. Reject wrong arity, wrong type and non-writable arguments.
-- [ ] 16.2 **Capture write targets.** Extend [target preparation](internal/interp/evaluator/property_index_target.go)
+- [x] 16.2 **Capture write targets.** Extend [target preparation](internal/interp/evaluator/property_index_target.go)
   to record storage. Trace a nested array element, side-effecting index,
   RHS and setter in order. A copied record stays independent. An index error
   must skip the RHS and setter. Exercise class indexers as controls and check

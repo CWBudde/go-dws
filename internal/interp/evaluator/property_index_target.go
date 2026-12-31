@@ -108,15 +108,32 @@ func (e *Evaluator) uncheckedIndexedPropertyReceiverKnown(receiver ast.Expressio
 	return false
 }
 
-// captureIndexedPropertyTarget retains the static interface contract, receiver,
-// and original index storage before evaluating a property assignment's RHS.
-func (e *Evaluator) captureIndexedPropertyTarget(target *ast.IndexExpression, stmt *ast.AssignmentStatement, ctx *ExecutionContext) (func(Value) Value, Value) {
+// indexedTarget closes over one captured receiver and argument list. A plain
+// assignment uses only write. A compound assignment first calls read, then
+// evaluates the RHS, and passes the result to write using the same locations.
+type indexedTarget struct {
+	read  func() Value
+	write func(Value) Value
+}
+
+func (e *Evaluator) captureIndexedPropertyTarget(target *ast.IndexExpression, stmt *ast.AssignmentStatement, ctx *ExecutionContext) (*indexedTarget, Value) {
+	if binding := e.recordIndexBinding(target); binding != nil {
+		record, err := e.prepareRecordIndex(target, binding, ctx)
+		if err != nil || ctx.Exception() != nil {
+			return nil, err
+		}
+		return &indexedTarget{
+			read:  func() Value { return e.readRecordIndex(record, target, ctx) },
+			write: func(value Value) Value { return e.writeRecordIndex(record, value, stmt, ctx) },
+		}, nil
+	}
 	if obj, prop, indices, handled, err := e.resolveInterfaceIndexedProperty(target, ctx); handled {
 		if err != nil || ctx.Exception() != nil {
 			return nil, err
 		}
-		return func(value Value) Value {
-			return e.writeInterfaceIndexedProperty(obj, prop, indices, value, stmt, ctx)
+		return &indexedTarget{
+			read:  func() Value { return e.readInterfaceIndexedProperty(obj, prop, indices, target, ctx) },
+			write: func(value Value) Value { return e.writeInterfaceIndexedProperty(obj, prop, indices, value, stmt, ctx) },
 		}, nil
 	}
 	return e.captureIndexedClassPropertyTarget(target, stmt, ctx)
@@ -126,22 +143,21 @@ func (e *Evaluator) captureIndexedPropertyTarget(target *ast.IndexExpression, st
 // from a default writer on a scalar member result (outer.Sub[i]). Neither
 // classification may execute the receiver.
 func (e *Evaluator) indexedClassPropertyTarget(target *ast.IndexExpression, ctx *ExecutionContext) (ast.Expression, string, []ast.Expression) {
-	base, indices := CollectIndices(target)
+	base, indices := propertyIndexGroup(target)
 	if member, ok := base.(*ast.MemberAccessExpression); ok {
 		if e.indexedClassPropertyKnown(member.Object, member.Member.Value, ctx) {
 			return member.Object, member.Member.Value, indices
 		}
 	}
-	// Preserve the existing one-index default-property boundary.
-	if e.indexedClassPropertyKnown(target.Left, "", ctx) {
-		return target.Left, "", []ast.Expression{target.Index}
+	if e.indexedClassPropertyKnown(base, "", ctx) {
+		return base, "", indices
 	}
 	return nil, "", nil
 }
 
 // captureIndexedClassPropertyTarget retains the selected descriptor and caller
 // storage through RHS evaluation. Unsupported targets remain on the old path.
-func (e *Evaluator) captureIndexedClassPropertyTarget(target *ast.IndexExpression, stmt *ast.AssignmentStatement, ctx *ExecutionContext) (func(Value) Value, Value) {
+func (e *Evaluator) captureIndexedClassPropertyTarget(target *ast.IndexExpression, stmt *ast.AssignmentStatement, ctx *ExecutionContext) (*indexedTarget, Value) {
 	receiver, name, expressions := e.indexedClassPropertyTarget(target, ctx)
 	if receiver == nil {
 		return nil, nil
@@ -170,9 +186,15 @@ func (e *Evaluator) captureIndexedClassPropertyTarget(target *ast.IndexExpressio
 		if err != nil || ctx.Exception() != nil {
 			return nil, err
 		}
-		return func(value Value) Value {
-			result, _ := e.evalClassMetaIndexedPropertyWriteDescriptor(obj, class, classProperty, indices, value, stmt, ctx)
-			return result
+		return &indexedTarget{
+			read: func() Value {
+				result, _ := e.evalClassMetaIndexedPropertyValues(obj, class, name, indices, target, ctx)
+				return result
+			},
+			write: func(value Value) Value {
+				result, _ := e.evalClassMetaIndexedPropertyWriteDescriptor(obj, class, classProperty, indices, value, stmt, ctx)
+				return result
+			},
 		}, nil
 	}
 	if descriptor == nil {
@@ -186,15 +208,20 @@ func (e *Evaluator) captureIndexedClassPropertyTarget(target *ast.IndexExpressio
 	if err != nil || ctx.Exception() != nil {
 		return nil, err
 	}
-	return func(value Value) Value {
-		return e.evalIndexedPropertyAssignmentDescriptor(obj, descriptor, indices, value, stmt, ctx)
+	return &indexedTarget{
+		read: func() Value {
+			return e.executeIndexedPropertyRead(obj, prop, indices, target, ctx)
+		},
+		write: func(value Value) Value {
+			return e.evalIndexedPropertyAssignmentDescriptor(obj, descriptor, indices, value, stmt, ctx)
+		},
 	}, nil
 }
 
 // A nonvirtual indexed setter can be dispatched statically with nil Self.
 // Evaluate the index arguments before the RHS, then enter the method with
 // the original nil receiver so any field access still fails in the body.
-func (e *Evaluator) captureNilIndexedSetter(obj Value, receiver ast.Expression, name string, expressions []ast.Expression, target *ast.IndexExpression, ctx *ExecutionContext) (func(Value) Value, Value) {
+func (e *Evaluator) captureNilIndexedSetter(obj Value, receiver ast.Expression, name string, expressions []ast.Expression, target *ast.IndexExpression, ctx *ExecutionContext) (*indexedTarget, Value) {
 	class := e.staticClassInfoForNilReceiver(obj, receiver)
 	if class == nil {
 		return nil, e.newError(target, "%s", e.nilReceiverMessage(obj, receiver, ctx))
@@ -211,8 +238,19 @@ func (e *Evaluator) captureNilIndexedSetter(obj Value, receiver ast.Expression, 
 	if err != nil || ctx.Exception() != nil {
 		return nil, err
 	}
-	return func(value Value) Value {
-		return e.writeNilProperty(obj, receiver, class, prop, indices, value, target, ctx)
+	return &indexedTarget{
+		read: func() Value {
+			method := class.LookupMethod(prop.ReadSpec)
+			if method == nil || !isNonVirtualInstanceMethod(class, method) {
+				return e.newError(target, "%s", e.nilReceiverMessage(obj, receiver, ctx))
+			}
+			return e.withResolvedPropertyContext(prop, target, ctx, func() Value {
+				return e.executeInheritedPropertyGetter(obj, class, method, prop, target, indices, ctx)
+			})
+		},
+		write: func(value Value) Value {
+			return e.writeNilProperty(obj, receiver, class, prop, indices, value, target, ctx)
+		},
 	}, nil
 }
 

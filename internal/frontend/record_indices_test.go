@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/cwbudde/go-dws/internal/semantic"
+	"github.com/cwbudde/go-dws/internal/testutil/equivalence"
 )
 
 func checkPropertyDiagnostics(t *testing.T, source, want string) {
@@ -18,6 +19,37 @@ func checkPropertyDiagnostics(t *testing.T, source, want string) {
 		if got := strings.Join(result.DiagnosticStrings(), "\n"); got != want {
 			t.Errorf("compatibility=%t\n%s\ngot:\n%s\nwant:\n%s", strict, source, got, want)
 		}
+	}
+}
+
+func TestCompile_RecordIndexWrites(t *testing.T) {
+	for _, tc := range equivalence.IndexCompounds() {
+		t.Run(tc.Name, func(t *testing.T) {
+			options := Options{DWScriptCompatibility: true, DisableSymbolDictionaryDiagnostics: true}
+			result := CompileWithOptions(tc.Source, options)
+			prefix, _, _ := strings.Cut(tc.Source, " += RHS()")
+			line, column := strings.Count(prefix, "\n")+1, len(prefix)-strings.LastIndex(prefix, "\n")+1
+			want := fmt.Sprintf("Syntax Error: Cannot use combined assignment on property [line: %d, column: %d]", line, column)
+			if got := strings.Join(result.DiagnosticStrings(), "\n"); got != want {
+				t.Fatalf("got %q, want %q", got, want)
+			}
+		})
+	}
+	const prefix = `type TR = record
+ function Get(var x: Integer): Integer; begin Result := x; end;
+ procedure Put(var y: Integer; v: Integer); begin y := v; end;
+ property P[var a: Integer]: Integer read Get;
+ property Q[var a: Integer]: Integer write Put; default;
+end;
+var r: TR; var i := 1;
+`
+	for _, tc := range []struct{ stmt, want string }{
+		{"r[i] := 3;", ""},
+		{"r.Q[1] := 3;", "Syntax Error: Argument 0 (y) cannot be passed as Var-parameter [line: 8, column: 3]"},
+		{"r.P[i] := 3;", "Syntax Error: Cannot set a value for a read-only property [line: 8, column: 3]"},
+		{"Print(r.Q[i]);", "Syntax Error: Cannot read a write only property [line: 8, column: 9]"},
+	} {
+		t.Run(tc.stmt, func(t *testing.T) { checkPropertyDiagnostics(t, prefix+tc.stmt, tc.want) })
 	}
 }
 

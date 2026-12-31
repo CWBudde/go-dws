@@ -74,6 +74,22 @@ func (e *Evaluator) evalCompoundMemberAssignment(
 	return e.assignResolvedMember(memberAccess, result, stmt, obj, setter, ctx)
 }
 
+func (e *Evaluator) updateIndexedProperty(property *indexedTarget, stmt *ast.AssignmentStatement, ctx *ExecutionContext) Value {
+	current := property.read()
+	if isError(current) || ctx.Exception() != nil {
+		return current
+	}
+	right := e.Eval(stmt.Value, ctx)
+	if isError(right) || ctx.Exception() != nil {
+		return right
+	}
+	result := e.applyCompoundOperation(stmt.Operator, current, right, stmt, ctx)
+	if isError(result) || ctx.Exception() != nil {
+		return result
+	}
+	return property.write(result)
+}
+
 // evalCompoundIndexAssignment handles compound assignment to indexed access.
 // Example: arr[i] += value
 //
@@ -88,24 +104,6 @@ func (e *Evaluator) evalCompoundIndexAssignment(
 			return err
 		}
 		return e.compoundRecordMetaProperty(record, prop, indices, indexExpr, stmt, ctx)
-	}
-	if obj, prop, indices, handled, err := e.resolveInterfaceIndexedProperty(indexExpr, ctx); handled {
-		if err != nil {
-			return err
-		}
-		current := e.readInterfaceIndexedProperty(obj, prop, indices, indexExpr, ctx)
-		if isError(current) || ctx.Exception() != nil {
-			return current
-		}
-		right := e.Eval(stmt.Value, ctx)
-		if isError(right) || ctx.Exception() != nil {
-			return right
-		}
-		result := e.applyCompoundOperation(stmt.Operator, current, right, stmt, ctx)
-		if isError(result) || ctx.Exception() != nil {
-			return result
-		}
-		return e.writeInterfaceIndexedProperty(obj, prop, indices, result, stmt, ctx)
 	}
 	if e.interfacePropertyResultIndex(indexExpr, ctx) {
 		return e.evalCompoundPropertyResultIndex(indexExpr, stmt, ctx)

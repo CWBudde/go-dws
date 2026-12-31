@@ -995,6 +995,10 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 			}
 			return
 		}
+		if binding := a.recordIndexBinding(target); binding != nil {
+			a.analyzeRecordIndex(target, binding, stmt)
+			return
+		}
 		// Array index assignment: arr[i] := value or arr[i] += value
 		// Analyze the target to ensure it's valid. An indexed property is the one
 		// base that must not be analyzed on its own: `TC.Prop` without its index

@@ -77,7 +77,7 @@ func (a *Analyzer) analyzeIndexExpression(expr *ast.IndexExpression) types.Type 
 	}
 
 	if binding := a.recordIndexBinding(expr); binding != nil {
-		return a.analyzeRecordIndex(expr, binding)
+		return a.analyzeRecordIndex(expr, binding, nil)
 	}
 
 	// Special-case indexed properties: obj.Prop[index]

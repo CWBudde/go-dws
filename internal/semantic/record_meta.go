@@ -4,6 +4,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
+	"github.com/cwbudde/go-dws/pkg/token"
 )
 
 // recordReceiverType unwraps a record receiver for member ownership only.
@@ -94,7 +95,7 @@ func (a *Analyzer) indexReceiverPreview(receiver ast.Expression) types.Type {
 	return a.implicitCallTypePreview(receiver, typ)
 }
 
-func (a *Analyzer) analyzeRecordIndex(expr *ast.IndexExpression, binding *ast.RecordIndexBinding) types.Type {
+func (a *Analyzer) analyzeRecordIndex(expr *ast.IndexExpression, binding *ast.RecordIndexBinding, stmt *ast.AssignmentStatement) types.Type {
 	record, prop := binding.Owner, binding.Property
 	root, _ := propertyIndexGroup(expr)
 	pos := expr.Token.Pos
@@ -108,7 +109,7 @@ func (a *Analyzer) analyzeRecordIndex(expr *ast.IndexExpression, binding *ast.Re
 		return nil
 	}
 	a.warnDeprecatedRecordPropertyUsage(prop, pos)
-	if prop.ReadKind == types.PropAccessNone && a.indexedAssignmentTarget != expr {
+	if prop.ReadKind == types.PropAccessNone && stmt == nil {
 		a.addStructuredError(NewWriteOnlyPropertyError(pos, prop.Name))
 		return nil
 	}
@@ -118,6 +119,11 @@ func (a *Analyzer) analyzeRecordIndex(expr *ast.IndexExpression, binding *ast.Re
 		return nil
 	}
 	a.semanticInfo.SetRecordIndex(expr, binding)
+	if stmt != nil {
+		a.semanticInfo.SetResolvedType(expr, prop.Type)
+		a.checkRecordIndexWrite(stmt, binding, args, pos)
+		return prop.Type
+	}
 	// Ordinary value indexers report a type mismatch at the operand. Var
 	// indexers also need the selected method's parameter names and modes.
 	if !propertyHasVarIndices(signature) && len(args) == len(prop.IndexParamTypes) {
@@ -135,6 +141,36 @@ func (a *Analyzer) analyzeRecordIndex(expr *ast.IndexExpression, binding *ast.Re
 	}
 	a.checkPropertyReadArguments(signature, args, reader, pos)
 	return prop.Type
+}
+
+// Check the selected setter only after its operands have been read. A simple
+// write never requires a getter, including recovery after a combined operator.
+func (a *Analyzer) checkRecordIndexWrite(stmt *ast.AssignmentStatement, binding *ast.RecordIndexBinding, args []propertyIndexArgument, pos token.Position) {
+	record, prop := binding.Owner, binding.Property
+	compound := a.checkPropertyAssignmentOperator(stmt)
+	if prop.WriteKind == types.PropAccessNone {
+		a.addStructuredError(NewReadOnlyPropertyError(pos, prop.Name))
+		return
+	}
+	if compound && prop.ReadKind == types.PropAccessNone {
+		a.addStructuredError(NewWriteOnlyPropertyError(pos, prop.Name))
+		return
+	}
+	value, stopped := a.readPropertyAssignmentValue(stmt, prop.Type)
+	if stopped {
+		return
+	}
+	if compound && value != nil {
+		if valid, _ := a.isCompoundOperatorValid(stmt, prop.Type, value); !valid {
+			return
+		}
+		value = prop.Type
+	}
+	writer := record.GetMethod(prop.WriteField)
+	if writer == nil || prop.IsClassProperty {
+		writer = record.GetClassMethod(prop.WriteField)
+	}
+	a.checkPropertyWriteArguments(stmt, prop.IndexSignature(), args, value, writer, pos)
 }
 
 // recordMetaPropertyByName selects the default property when no name is supplied.

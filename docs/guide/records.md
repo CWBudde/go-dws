@@ -142,6 +142,17 @@ This prints `4`, `4`, `5` and `5` on separate lines. Passing `(i)` also
 preserves the location. A literal or a computed value such as `(i+1)`
 cannot supply a `var` index.
 
+An indexed write evaluates the receiver first, then each index from left
+to right, then the assigned value. For example, `rows[Row()].P[a[I()]] := RHS()`
+passes the original array element to a `var` index even if `RHS` replaces
+`a` or `rows`. A separate copy of the record keeps its old fields. If an
+index raises an exception, neither `RHS` nor the setter runs.
+
+In the default language, `r.P[i] += n` calls the getter, evaluates `n`
+and calls the setter with the same captured arguments. A getter that
+increments a `var` index changes what the setter sees. Compatibility mode
+rejects combined assignments to properties.
+
 ## Helpers
 
 A nonstatic class method in a record helper receives a record type value as

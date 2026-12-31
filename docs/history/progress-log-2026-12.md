@@ -5357,3 +5357,25 @@ a changed error on [record_default_property_index_type](../../testdata/fixtures/
 A value index of the wrong type again reports `Array index expected "Integer" but got "String"`
 at the operand, 13:11. The named fixture and `TestRecordDefaultPropertyIndexType`
 pass with their original expectations.
+
+### 16.2 Capture indexed write targets
+
+[RecordIndexWrites and IndexCompounds](../../internal/testutil/equivalence/record_indices.go)
+caught the RHS running before a failed index, a missing default argument and
+a class compound setter updating a copy (`RIJGVS19`, `3`, `100`). The
+[evaluator](../../internal/interp/evaluator/property_index_target.go)
+captures each receiver and each index once. It reuses the locations across
+a compound getter and setter. The [checker](../../internal/semantic/record_meta.go)
+now validates the selected writer, including its own parameter names.
+
+Both named and default writes print `RCIJVS12`, `1`, `5`, `100` on
+successive lines. The copy keeps 1. Replacing the receiver array still
+writes 13 to the original element. A thrown index stops at `RCI!index`
+and a bounds failure at `RCBcaught`. A thrown RHS stops at `RCIJ!value`.
+None of these failures runs the setter. The class control prints `RIJVS12`,
+`5`, `100`. The write-only record prints `104155`. Both modes agree.
+
+The default mode prints `RCIJGVS20`, `1`, `6`, `100` on records and
+`RIJGVS20`, `6`, `100` on classes for combined writes. Compatibility
+mode rejects all four at `+=` with `Cannot use combined assignment on property`.
+All 18 shared traces so far matched across the compiled targets.

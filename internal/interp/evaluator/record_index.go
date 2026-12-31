@@ -50,3 +50,26 @@ func (e *Evaluator) readRecordIndex(target recordIndex, node ast.Node, ctx *Exec
 	}
 	return e.executeRecordIndexedPropertyRead(target.receiver, target.property, target.indices, node, ctx)
 }
+
+func (e *Evaluator) writeRecordIndex(target recordIndex, value Value, node ast.Node, ctx *ExecutionContext) Value {
+	prop := target.property
+	if meta, ok := target.receiver.(*runtime.RecordTypeValue); ok {
+		return e.recordMetaPropertyWrite(meta, prop, target.indices, value, node, ctx)
+	}
+	record, ok := target.receiver.(*runtime.RecordValue)
+	if !ok {
+		return e.newError(node, "indexed property '%s' requires a record", prop.Name)
+	}
+	if prop.WriteField == "" {
+		return e.newError(node, readOnlyPropertyWriteMessage)
+	}
+	method, ok := record.GetRecordMethod(prop.WriteField)
+	if !ok {
+		return e.newError(node, "indexed property '%s' setter method '%s' not found", prop.Name, prop.WriteField)
+	}
+	value = e.coerceTypedStorageValue(value, prop.Type, ctx)
+	if isError(value) || ctx.Exception() != nil {
+		return value
+	}
+	return e.callRecordMethod(record, method, append(target.indices, value), node, ctx)
+}

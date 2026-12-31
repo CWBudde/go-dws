@@ -17,3 +17,12 @@ var obj := new T; var i := 3;
 Print(obj.P[i]); Print(i); Print(obj[i]); Print(i);`, "4455")
 	})
 }
+
+func TestRecordIndexWrites(t *testing.T) {
+	checkBothModesCases(t, equivalence.RecordIndexWrites())
+	for _, tc := range equivalence.IndexCompounds() {
+		t.Run(tc.Name, func(t *testing.T) {
+			runPropertyIndexProgram(t, tc.Source, tc.Output, true)
+		})
+	}
+}

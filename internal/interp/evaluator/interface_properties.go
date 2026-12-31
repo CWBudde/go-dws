@@ -58,7 +58,7 @@ func runtimePropertyImpl(prop *runtime.PropertyInfo) *types.PropertyInfo {
 }
 
 func (e *Evaluator) interfaceIndexedPropertyContract(node *ast.IndexExpression, ctx *ExecutionContext) (ast.Expression, *types.PropertyInfo, []ast.Expression) {
-	root, indices := interfacePropertyIndexGroup(node)
+	root, indices := propertyIndexGroup(node)
 	receiver := root
 	var prop *types.PropertyInfo
 	if member, ok := root.(*ast.MemberAccessExpression); ok {
@@ -143,7 +143,7 @@ func (e *Evaluator) readInterfaceIndexedProperty(obj Value, prop *types.Property
 // interfacePropertyResultIndex distinguishes indexing an accessor's array result
 // from the arguments supplied to the accessor itself.
 func (e *Evaluator) interfacePropertyResultIndex(node *ast.IndexExpression, ctx *ExecutionContext) bool {
-	root, _ := interfacePropertyIndexGroup(node)
+	root, _ := propertyIndexGroup(node)
 	for {
 		inner, ok := root.(*ast.IndexExpression)
 		if !ok {
@@ -152,13 +152,13 @@ func (e *Evaluator) interfacePropertyResultIndex(node *ast.IndexExpression, ctx 
 		if _, prop, _ := e.interfaceIndexedPropertyContract(inner, ctx); prop != nil {
 			return true
 		}
-		root, _ = interfacePropertyIndexGroup(inner)
+		root, _ = propertyIndexGroup(inner)
 	}
 }
 
-// interfacePropertyIndexGroup retains just the comma-separated operands in the
+// propertyIndexGroup retains just the comma-separated operands in the
 // current brackets. Earlier brackets belong to the receiver expression.
-func interfacePropertyIndexGroup(node *ast.IndexExpression) (ast.Expression, []ast.Expression) {
+func propertyIndexGroup(node *ast.IndexExpression) (ast.Expression, []ast.Expression) {
 	if node.Empty {
 		return node.Left, nil
 	}

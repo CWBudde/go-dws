@@ -405,14 +405,15 @@ func (e *Evaluator) VisitAssignmentStatement(node *ast.AssignmentStatement, ctx 
 		return e.evalMemberAssignmentDirect(target, captureOperand(value, true, ctx), node, ctx)
 
 	case *ast.IndexExpression:
-		if isCompound {
-			// Compound index assignment (arr[i] += value)
-			// Pattern: Read current value → apply operation → write back
-			return e.evalCompoundIndexAssignment(target, node, ctx)
-		}
-		write, captureErr := e.captureIndexedPropertyTarget(target, node, ctx)
-		if isError(captureErr) || ctx.Exception() != nil {
+		property, captureErr := e.captureIndexedPropertyTarget(target, node, ctx)
+		if captureErr != nil || ctx.Exception() != nil {
 			return captureErr
+		}
+		if isCompound {
+			if property != nil {
+				return e.updateIndexedProperty(property, node, ctx)
+			}
+			return e.evalCompoundIndexAssignment(target, node, ctx)
 		}
 
 		value := e.evalCompositeRHS(node, ctx)
@@ -424,8 +425,8 @@ func (e *Evaluator) VisitAssignmentStatement(node *ast.AssignmentStatement, ctx 
 			return &runtime.NilValue{}
 		}
 
-		if write != nil {
-			return write(value)
+		if property != nil {
+			return property.write(value)
 		}
 		return e.evalIndexAssignmentDirect(target, captureOperand(value, true, ctx), node, ctx)
 
