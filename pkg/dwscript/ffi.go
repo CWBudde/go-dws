@@ -62,6 +62,9 @@ type referenceArg interface {
 // Register before concurrent engine use. Executions may call fn concurrently.
 // Invoke script callbacks synchronously on the calling goroutine before fn
 // returns. Each callback re-enters the execution that supplied it.
+// With [WithCapabilities], grant name in [Capabilities.HostCalls] on the
+// executing engine. Each name is independent, even when two names refer
+// to the same fn. The Go function itself retains the host's authority.
 //
 // Calling Convention:
 // Go functions are called with type-safe marshaling. Arguments are automatically
@@ -151,21 +154,50 @@ func (e *Engine) RegisterFunction(name string, fn any) error {
 // Unchecked programs have no recorded bindings. Compare DWScript signatures
 // so a different receiver or implementation with the same contract is valid.
 func (e *Engine) validateHostCalls(calls map[*ast.Identifier]*types.FunctionType) error {
+	// Map traversal is unordered. Report the first failing source offset,
+	// breaking ties across units without sorting every successful run.
+	var first *RuntimeError
+	var offset int
 	for callee, want := range calls {
-		name := callee.Value
-		fn, found := e.externalFunctions.Get(name)
-		switch {
-		case want == nil && found:
-			return &RuntimeError{Message: fmt.Sprintf("host function %q shadows a compiled call", name)}
-		case want == nil:
+		if first != nil && callee.Pos().Offset > offset {
 			continue
-		case !found:
-			return &RuntimeError{Message: fmt.Sprintf("host function %q is not registered", name)}
 		}
-		wrapper, ok := fn.Wrapper.(*externalFunctionWrapper)
-		if !ok || !want.Equals(wrapper.functionType) || !slices.Equal(want.VarParams, wrapper.functionType.VarParams) {
-			return &RuntimeError{Message: fmt.Sprintf("host function %q has an incompatible signature", name)}
+		if err := e.validateHostCall(callee, want); err != nil && (first == nil || callee.Pos().Offset < offset || err.Message < first.Message) {
+			first, offset = err, callee.Pos().Offset
 		}
+	}
+	if first != nil {
+		return first
+	}
+	return nil
+}
+
+func (e *Engine) validateHostCall(callee *ast.Identifier, want *types.FunctionType) *RuntimeError {
+	name := callee.Value
+	if want != nil && want.ExternalName != "" {
+		// Historically, declared externals are resolved dynamically at
+		// invocation, even in checked scripts. Retain that default.
+		if e.access == nil {
+			return nil
+		}
+		name = want.ExternalName
+	}
+	fn, found := e.externalFunctions.Get(name)
+	switch {
+	case want == nil && found:
+		return &RuntimeError{Message: fmt.Sprintf("host function %q shadows a compiled call", name)}
+	case want == nil:
+		return nil
+	case !found:
+		return &RuntimeError{Message: fmt.Sprintf("host function %q is not registered", name)}
+	}
+	wrapper, ok := fn.Wrapper.(*externalFunctionWrapper)
+	if !ok || !want.Equals(wrapper.functionType) || !slices.Equal(want.VarParams, wrapper.functionType.VarParams) {
+		return &RuntimeError{Message: fmt.Sprintf("host function %q has an incompatible signature", name)}
+	}
+	if err := e.access.CheckHostCall(fn.Name); err != nil {
+		pos := callee.Pos()
+		return &RuntimeError{Message: fmt.Sprintf("%s [line: %d, column: %d]", err, pos.Line, pos.Column)}
 	}
 	return nil
 }

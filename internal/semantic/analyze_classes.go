@@ -357,6 +357,7 @@ func (a *Analyzer) analyzeMemberAccessWithExpectedType(expr *ast.MemberAccessExp
 		if result := a.bareRoutineOverload(expr, expr.Member, sym, expected); result != nil {
 			return result
 		}
+		a.recordExternalReference(expr.Member, sym.Type)
 		if sym.unitBody != nil {
 			a.semanticInfo.SetUnitRoutine(expr.Member, sym.unitBody)
 		}

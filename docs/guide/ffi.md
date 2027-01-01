@@ -13,6 +13,12 @@ The [experimental VM](../decisions/bytecode-vm.md) checks host bindings
 but rejects calls to registered Go routines before running any code.
 Builtins that use the configured platform are supported on both engines.
 
+With [an explicit capability policy](host-capabilities.md#registered-calls),
+list each allowed registration in `Capabilities.HostCalls`. A script alias
+uses the name it resolves to in the registry. The executing engine checks
+grants, including calls made by script callbacks. The Go implementation
+itself runs with the host's authority.
+
 ## Basic Usage
 
 ### Output from separate evaluations
@@ -83,8 +89,9 @@ used by the interpreter. Editing that tree can change later executions.
 Use `Engine.Parse` to obtain a separate tree for transformations.
 
 Running a compiled program again starts with fresh ordinary unit variables,
-even after a failed execution. Host state and the process-wide global and
-private variable stores can outlive an execution.
+even after a failed execution. Host state and the unrestricted interpreter's
+process stores can outlive an execution. See [restricted storage and explicit
+sharing](host-capabilities.md#globals-private-variables-and-queues).
 
 ### Synchronous script callbacks
 

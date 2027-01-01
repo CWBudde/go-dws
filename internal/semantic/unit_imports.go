@@ -265,6 +265,9 @@ func (st *SymbolTable) bindUnitBody(header, body *ast.FunctionDecl) *types.Funct
 	for _, candidate := range unitCandidates(sym) {
 		if candidate.DeclPosition == header.Name.Pos() {
 			candidate.unitBody = body
+			if sig, ok := candidate.Type.(*types.FunctionType); ok {
+				bindExternalName(sig, body)
+			}
 			return candidate.forwardDefaultSignature
 		}
 	}

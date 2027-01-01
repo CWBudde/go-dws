@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"cmp"
 	"errors"
 
 	"github.com/cwbudde/go-dws/internal/types"
@@ -239,6 +240,7 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 func (a *Analyzer) routineSignature(decl *ast.FunctionDecl) *types.FunctionType {
 	sig := types.NewFunctionType(make([]types.Type, len(decl.Parameters)), types.VOID)
 	sig.Name, sig.IsClassMethod = decl.Name.Value, decl.IsClassMethod
+	bindExternalName(sig, decl)
 	sig.IsConstructor, sig.IsDestructor = decl.IsConstructor, decl.IsDestructor
 	for i, param := range decl.Parameters {
 		paramType := a.routineParameterType(decl, param)
@@ -264,6 +266,13 @@ func (a *Analyzer) routineSignature(decl *ast.FunctionDecl) *types.FunctionType 
 		}
 	}
 	return sig
+}
+
+// A public header can acquire its host binding from the implementation.
+func bindExternalName(sig *types.FunctionType, decl *ast.FunctionDecl) {
+	if decl.IsExternal {
+		sig.ExternalName = cmp.Or(decl.ExternalName, decl.Name.Value)
+	}
 }
 
 func (a *Analyzer) routineParameterType(decl *ast.FunctionDecl, param *ast.Parameter) types.Type {

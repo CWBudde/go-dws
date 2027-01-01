@@ -19,6 +19,11 @@ func (i *Interpreter) CallExternalFunction(funcName string, args []Value) Value 
 // It uses the existing FFI error handling infrastructure to safely call the Go function
 // and convert any errors or panics to DWScript exceptions.
 func (i *Interpreter) callExternalFunction(extFunc *ExternalFunctionValue, args []Value) Value {
+	// This is also the boundary for unchecked calls, external aliases and
+	// script callbacks re-entering the interpreter through a Go function.
+	if err := i.engineState.Access.CheckHostCall(extFunc.Name); err != nil {
+		return i.newErrorWithLocation(i.ctx.CurrentNode(), "%s", err)
+	}
 	// Use the existing callExternalFunctionSafe wrapper which handles panics
 	// and converts them to EHost exceptions (from ffi_errors.go)
 	return i.callExternalFunctionSafe(func() (Value, error) {

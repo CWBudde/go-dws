@@ -138,3 +138,33 @@ and the operation use the same lock. Restoring a snapshot with a positive
 lifetime fails before replacing any entries. Bulk cleanup and replacing
 all globals with an untimed snapshot need only `SharedState`, since neither
 operation checks the old entries' lifetimes.
+
+## Registered calls
+
+Give `HostCalls` the names supplied to `RegisterFunction` and
+`RegisterMethod`. Matching uses the registry's case-insensitive lookup.
+Registering the same Go function or receiver method twice gives it two
+independently controlled names. An `external` routine in the script uses
+the name after `external`, or its own name if omitted. A local script
+routine that shadows a registration needs no grant for that registration.
+
+For example, given `function Show: Integer; external 'GoValue';`,
+grant `GoValue` for `Show()` or a reference to `@Show`. For
+`Apply(@Show)`, also grant `Apply` if it is registered in Go. The callback
+runs with the current script's grants. A Go registration by itself does
+not make `@GoValue` a supported script reference. See the [FFI callback
+example](ffi.md#parameterless-calls-and-callbacks).
+
+With type checking, the compiler records selected bindings. Before any
+unit or script effects, `Run` checks the executing engine's registrations,
+signatures and grants, including recorded calls in dead branches. With a
+policy this check also covers referenced `external` declarations. Unused
+declarations grant nothing and require nothing. A missing or changed
+binding, a newly shadowed compiled call or a denial returns a
+`*dwscript.RuntimeError` and a nil result.
+
+Unchecked execution resolves calls as it runs. The interpreter checks the
+actual registration immediately before calling Go, including on callback
+re-entry. Earlier output and effects can already have occurred. A granted
+Go function retains the host process's authority, including any filesystem
+or other services it calls directly. Review what each registration exposes.

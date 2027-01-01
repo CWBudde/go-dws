@@ -81,6 +81,7 @@ func (e *Engine) configureCapabilities() error {
 	opts.UnitSearchPaths = paths
 	e.sources = roots
 	e.access = &hostplatform.Access{
+		HostCalls:   calls,
 		ReadFiles:   policy.ReadFiles,
 		WriteFiles:  policy.WriteFiles,
 		SharedState: policy.SharedState,

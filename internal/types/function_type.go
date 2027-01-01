@@ -23,9 +23,9 @@ type FunctionType struct {
 	// ReturnTypeName preserves the declared result name for diagnostics.
 	ReturnTypeName string
 	Name           string
-	IsClassMethod  bool
-	IsConstructor  bool
-	IsDestructor   bool
+	// ExternalName identifies the binding of an explicit external routine,
+	// including the implicit target when no alias string was supplied.
+	ExternalName   string
 	ReturnType     Type
 	VariadicType   Type
 	Parameters     []Type
@@ -40,6 +40,9 @@ type FunctionType struct {
 	// when none are declared. Const arrays of Variant share the same element
 	// representation but accept dynamic arrays at call sites.
 	OpenArrayParams []bool
+	IsClassMethod   bool
+	IsConstructor   bool
+	IsDestructor    bool
 	IsVariadic      bool
 }
 

@@ -3,6 +3,7 @@
 package dwscript
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -13,6 +14,81 @@ import (
 
 func sourceGrants(roots ...string) Option {
 	return WithCapabilities(Capabilities{SourceRoots: roots})
+}
+
+func TestCapabilityHostUnitPreflight(t *testing.T) {
+	dir := t.TempDir()
+	for _, tc := range []struct{ name, decl, body, end, main, want string }{
+		{"ordinary", "", "HostFn()", "", "Print(Lib.Answer());", "init42end"},
+		{"alias", "function Wrapped:Integer; external 'HostFn';", "Wrapped()", "", "Print(Lib.Answer());", "init42end"},
+		{"finalization", "", "1", "Print(HostFn());", "Print(Lib.Answer());", "init142end"},
+		{"main", "", "1", "", "Print(HostFn());", "init42end"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			unit := "unit Lib; interface function Answer: Integer; implementation " + tc.decl +
+				" function Answer: Integer; begin Result:=" + tc.body + " end; initialization Print('init'); BeforeRun(); finalization " + tc.end + " Print('end'); end."
+			hostSource(t, dir, "Lib.pas", unit)
+			var initCalls, calls int
+			create := func(names ...string) *Engine {
+				return typedHostEngine(t, map[string]any{
+					"BeforeRun": func() { initCalls++ },
+					"HostFn":    func() int64 { calls++; return 42 },
+				}, WithCapabilities(Capabilities{SourceRoots: []string{dir}, HostCalls: names}))
+			}
+			denied := create("BeforeRun", "Wrapped")
+			p, err := denied.Compile("uses Lib; " + tc.main)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out bytes.Buffer
+			denied.SetOutput(&out)
+			r, err := denied.Run(p)
+			requireHostError(t, err, "HostFn", "access denied")
+			if r != nil || out.Len() != 0 || initCalls != 0 || calls != 0 {
+				t.Fatalf("checked denial: %+v %v, output=%q init=%d calls=%d", r, err, out.String(), initCalls, calls)
+			}
+			checkHostRun(t, create("BeforeRun", "HOSTFN"), p, tc.want)
+			if initCalls != 1 || calls != 1 {
+				t.Errorf("init=%d calls=%d, want one each", initCalls, calls)
+			}
+		})
+	}
+}
+
+func TestCapabilityHostUnitExport(t *testing.T) {
+	dir := t.TempDir()
+	for _, declaration := range []string{
+		"interface function Answer: Integer; external 'GoValue'; implementation",
+		"interface function Answer: Integer; implementation function Answer: Integer; external 'GoValue';",
+	} {
+		hostSource(t, dir, "Bridge.pas", "unit Bridge; "+declaration+" initialization BeforeRun(); end.")
+		for _, source := range []string{"uses Bridge; Print(Bridge.Answer());", "uses Bridge; Print(Answer());"} {
+			t.Run(declaration+source, func(t *testing.T) {
+				calls := 0
+				create := func(names ...string) *Engine {
+					return typedHostEngine(t, map[string]any{
+						"BeforeRun": func() { calls++ },
+						"GoValue":   func() int64 { calls++; return 42 },
+					}, WithCapabilities(Capabilities{SourceRoots: []string{dir}, HostCalls: names}))
+				}
+				e := create("BeforeRun", "GoValue")
+				p, err := e.Compile(source)
+				if err != nil {
+					t.Fatal(err)
+				}
+				checkHostRun(t, e, p, "42")
+				if calls != 2 {
+					t.Errorf("granted calls=%d, want two", calls)
+				}
+				calls = 0
+				r, err := create("BeforeRun", "Answer").Run(p)
+				requireHostError(t, err, "GoValue", "access denied")
+				if calls != 0 || r != nil {
+					t.Errorf("denied: %+v, %v, calls=%d", r, err, calls)
+				}
+			})
+		}
+	}
 }
 
 func TestDependencyClockGrants(t *testing.T) {

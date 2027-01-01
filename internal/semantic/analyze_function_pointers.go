@@ -215,6 +215,9 @@ func (a *Analyzer) routineAddress(target *ast.Identifier, expr *ast.AddressOfExp
 	if found && sym.unitBody != nil {
 		a.semanticInfo.SetUnitRoutine(target, sym.unitBody)
 	}
+	if found {
+		a.recordExternalReference(target, sym.Type)
+	}
 	return a.analyzeAddressOfFunction(target.Value, expr)
 }
 

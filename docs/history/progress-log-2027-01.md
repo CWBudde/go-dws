@@ -668,3 +668,31 @@ still round-trip untimed snapshots. Concurrent checked, unchecked and VM
 runs produce 150 increments with explicit sharing and none visible to
 the next isolated run. The race tests passed for all six affected runtime
 and dependency packages. The Wasm clock and global tests passed under Node.
+
+### 20.6 Registered Go calls
+
+`TestCapabilityHostIdentity` reproduced a denied call printing `before42`
+and invoking the Go function once. Two names for the same function or
+bound method are now independent. A script alias uses the resolved
+[registration name](../guide/host-capabilities.md#registered-calls).
+Both AST modes check the actual registration at the wrapper boundary,
+including on re-entry through a script callback. Denied direct calls
+make zero Go calls. A granted unchecked outer call can already have
+entered Go when a callback reaches a denied inner call.
+
+Checked bindings are validated before initialization. With a policy
+this includes selected `external` declarations, bare reads and script
+references. A unit that supplied its external binding in the implementation
+section initially invoked `BeforeRun` once before a denial. The public
+header now carries that target. `TestCapabilityHostUnitExport` confirms
+zero calls on denial and exactly two with both grants. Unused and shadowed
+declarations are excluded. The tests cover missing and changed bindings,
+overloads, registration after compilation and calls in finalization.
+
+A declared dynamic array was initially rejected for a compatible Go slice.
+It now counts as one argument and a changed variadic binding is rejected.
+When two calls were denied, `TestCapabilityHostErrorOrder` sometimes
+reported line 2. Validation now selects the earliest failing source offset
+with a deterministic tie break. Host, overload and callback race tests
+passed across the API, shell, evaluator and semantic packages. The host
+tests also passed under Node and in five shuffled native runs.

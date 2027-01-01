@@ -412,6 +412,7 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 			return funcType.ReturnType
 		}
 		// Outside function body: convert to function pointer type
+		a.recordExternalReference(identifier, funcType)
 		pointer := types.FunctionPointerFromFunctionType(funcType)
 		pointer.Name = sym.Name
 		return pointer

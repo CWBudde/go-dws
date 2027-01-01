@@ -18,6 +18,22 @@ func (a *Analyzer) SetHostFunctions(functions map[string]*types.FunctionType, ca
 	a.hostCalls = calls
 }
 
+// An external declaration resolves as a script routine, so it never goes
+// through hostFunction. Record only the selected declaration at each call
+// or reference. Unused declarations and shadowed names need no grant.
+func (a *Analyzer) recordExternalReference(id *ast.Identifier, typ types.Type) {
+	if fn, ok := typ.(*types.FunctionType); ok && fn.ExternalName != "" && a.hostCalls != nil {
+		// A declared routine passes its final dynamic array as one
+		// argument. Only direct Go calls spread a variadic tail.
+		if fn.IsVariadic {
+			declared := *fn
+			declared.IsVariadic, declared.VariadicType = false, nil
+			fn = &declared
+		}
+		a.hostCalls[id] = fn
+	}
+}
+
 // hostFunction follows VisitCallExpression: special calls that prepare their
 // own arguments take precedence over Go, ordinary builtins come afterwards.
 func (a *Analyzer) hostFunction(callee *ast.Identifier, argc int) *types.FunctionType {
@@ -726,6 +742,7 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 			a.bindRoutineOverload(funcIdent, sym, funcType, false)
 		}
 	}
+	a.recordExternalReference(funcIdent, funcType)
 	return a.checkFunctionArguments(expr, funcIdent, funcType, sym, sym.IsOverloadSet)
 }
 

@@ -2,8 +2,10 @@ package hostplatform
 
 import (
 	"errors"
+	"fmt"
 	"time"
 
+	"github.com/cwbudde/go-dws/pkg/ident"
 	"github.com/cwbudde/go-dws/pkg/platform"
 )
 
@@ -11,11 +13,22 @@ import (
 // Nil keeps the historical unrestricted behavior. A non-nil zero value denies
 // all services here. Compiler inputs and the output writer are separate.
 type Access struct {
+	// HostCalls uses the same normalized registration names as the registry.
+	HostCalls   map[string]bool
 	ReadFiles   bool
 	WriteFiles  bool
 	SharedState bool
 	Clock       bool
 	Sleep       bool
+}
+
+// CheckHostCall authorizes the registration, independently of its Go
+// implementation, receiver or any name the script uses to reach it.
+func (a *Access) CheckHostCall(name string) error {
+	if a != nil && !a.HostCalls[ident.Normalize(name)] {
+		return fmt.Errorf("host function %q access denied", name)
+	}
+	return nil
 }
 
 // CheckState guards global variables, queues and private variables, including

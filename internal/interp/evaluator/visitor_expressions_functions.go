@@ -255,15 +255,8 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 		return result
 	}
 
-	// External (Go) functions with potential var parameters
-	// A name can resolve to a script method at one site and a host at another.
-	// Only unchecked or interpreter-only calls use dynamic registry lookup.
-	if calls := e.engineState.HostCalls; calls != nil {
-		if checked := calls[funcName]; checked != nil {
-			return e.callExternalFunction(funcName.Value, node, checked, ctx)
-		}
-	} else if e.ExternalFunctions() != nil && e.ExternalFunctions().Has(funcName.Value) {
-		return e.callExternalFunction(funcName.Value, node, nil, ctx)
+	if signature, ok := e.directHostCall(funcName); ok {
+		return e.callExternalFunction(funcName.Value, node, signature, ctx)
 	}
 
 	// Integer bounds depend only on the argument's static type. Even a
@@ -858,6 +851,18 @@ func (e *Evaluator) wrapLazyArg(arg ast.Expression, ctx *ExecutionContext) Value
 			return e.Eval(arg, ctx)
 		}),
 	}
+}
+
+// directHostCall distinguishes a checked Go call from a script routine with
+// an external implementation. The latter uses ordinary script dispatch for
+// its parameters and defaults. Unchecked calls use dynamic registry lookup.
+func (e *Evaluator) directHostCall(name *ast.Identifier) (*types.FunctionType, bool) {
+	if calls := e.engineState.HostCalls; calls != nil {
+		sig := calls[name]
+		return sig, sig != nil && sig.ExternalName == ""
+	}
+	registry := e.ExternalFunctions()
+	return nil, registry != nil && registry.Has(name.Value)
 }
 
 // callExternalFunction prepares runtime arguments for an external Go function,

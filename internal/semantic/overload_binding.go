@@ -29,6 +29,7 @@ func (a *Analyzer) bindMemberOverload(site ast.Node, receiver types.Type, select
 }
 
 func (a *Analyzer) bindRoutineOverload(id *ast.Identifier, selected *Symbol, signature *types.FunctionType, reference bool) {
+	a.recordExternalReference(id, signature)
 	if selected.unitBody != nil {
 		a.semanticInfo.SetUnitRoutine(id, selected.unitBody)
 	}
