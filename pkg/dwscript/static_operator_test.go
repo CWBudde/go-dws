@@ -91,3 +91,52 @@ func TestStaticOperatorSelection(t *testing.T) {
 		})
 	}
 }
+
+func TestUnitOperatorScope(t *testing.T) {
+	e, err := dwscript.New(dwscript.WithOutput(nil), dwscript.WithCapabilities(dwscript.Capabilities{HostUnits: []string{"Ops"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = e.RegisterUnit(dwscript.HostUnit{Name: "Ops", Source: `unit Ops;
+ interface
+ type R = record v: Integer; end;
+ function Sum(a,b:R):Integer;
+ operator + (R,R):Integer uses Sum;
+ function Local:Integer;
+ implementation
+ function Sum(a,b:R):Integer; begin Result:=a.v+b.v end;
+ function PrivateOp(a,b:Integer):Integer; begin Result:=45 end;
+ operator - (Integer,Integer):Integer uses PrivateOp;
+ type H=helper for Integer
+    function Mul(b:Integer):Integer; begin Result:=Self+b end;
+ end;
+ operator * (Integer,Integer):Integer uses H.Mul;
+ function Local:Integer; begin Result:=(5-1)*2 end;
+ end.`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, source, want string }{
+		{"public", `uses Ops; var a:R; a.v:=3; PrintLn(a+a);`, "6\n"},
+		{"private", `uses Ops; PrintLn(Local()); PrintLn(5-1); PrintLn(3*2);`, "47\n4\n6\n"},
+		{"shadow", `uses Ops; function OverrideOp(a,b:R):Integer; begin Result:=7 end; operator + (R,R): Integer uses OverrideOp; var c:R; PrintLn(c+c);`, "7\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := e.Eval(tc.source)
+			if err != nil || r.Output != tc.want {
+				t.Fatalf("got %+v, %v, want %q", r, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestFloatRecordSlot(t *testing.T) {
+	e, err := dwscript.New(dwscript.WithOutput(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := e.Eval(`type R=record n:Float end; const c:R=(n:3); var a:=c; a.n:=4; PrintLn(c.n.ToString(2)); PrintLn(a.n.ToString(2));`)
+	if err != nil || r.Output != "3.00\n4.00\n" {
+		t.Fatalf("%+v, %v", r, err)
+	}
+}

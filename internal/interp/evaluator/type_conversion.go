@@ -382,7 +382,7 @@ func (e *Evaluator) coerceTypedStorageValue(value Value, targetType types.Type, 
 		}
 	}
 	_, interfaceTarget := target.(*types.InterfaceType)
-	if !arrayConversion && !rangeConversion && !interfaceTarget && target != types.VARIANT &&
+	if !arrayConversion && !rangeConversion && !interfaceTarget && target != types.FLOAT && target != types.VARIANT &&
 		!isJSONBoxed(value) && !types.IsJSONVariant(targetType) {
 		return value
 	}

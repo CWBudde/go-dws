@@ -268,6 +268,7 @@ func (a *Analyzer) publishUnitSymbols(unit *ast.UnitDeclaration, exports *Symbol
 	}
 	publicSymbols := NewSymbolTable()
 	publicSymbols.unitExport = exports.unitExport
+	publicSymbols.localOperators = exports.localOperators
 	// Keep declaration order and export each local helper once, even when
 	// indexed under both its named target and its underlying type.
 	seen := make(map[*types.HelperType]bool)

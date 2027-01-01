@@ -16,7 +16,12 @@ func (a *Analyzer) analyzeAbs(args []ast.Expression, callExpr *ast.CallExpressio
 		a.addNoOverloadedVersion("Abs", callNamePos(callExpr.Function, callExpr.Token.Pos))
 		return types.INTEGER
 	}
-	argType := a.analyzeExpression(args[0])
+	return a.absResult(a.analyzeExpression(args[0]), callExpr)
+}
+
+// absResult preserves the scalar result type even when an imported overload
+// makes the call go through the general (Variant) registry signature.
+func (a *Analyzer) absResult(argType types.Type, callExpr *ast.CallExpression) types.Type {
 	if argType != nil {
 		underlying := types.GetUnderlyingType(argType)
 		// A Variant operand is resolved to Integer or Float at runtime.

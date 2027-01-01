@@ -618,3 +618,41 @@ An incompatible handler raises a script exception and leaves the previous
 handler installed. Bound methods keep their receiver alive until the last
 reference is released. Replacing the handler or clearing it with `nil`
 releases the reference held by the event.
+
+## Numeric libraries
+
+Register the libraries individually before compiling. With an explicit
+[capability policy](host-capabilities.md), list the installed unit names in
+`HostUnits` on the executing engine. The implicit imports work in the
+checked AST interpreter with both default and DWScript compatibility
+settings. They require no files or network.
+
+### Complex numbers
+
+Call [`mathcomplex.Register(engine)`](../../pkg/dwscript/mathcomplex/mathcomplex.go)
+to install `System.MathComplex`. The two fields of a `TComplex` record
+are `Re` and `Im`, both Float. A default value has two zero components.
+Use `Complex(real, imaginary)` or a typed record constant. Operators
+`+`, `-`, `*` and `/` take two records. To use a real scalar, construct
+`Complex(scalar, 0)`. Division by a zero record gives two NaNs.
+
+```pascal
+const i = Complex(0, 1);
+const z: TComplex = (Re: 3; Im: -4);
+PrintLn(Abs(z));                  // 5
+PrintLn((z * i).ToString);        // 4.00 + 3.00i
+PrintLn(z.Conjugate.Imag);        // 4
+PrintLn(ComplexToStr(i * i));     // -1.00
+```
+
+`ComplexToStr` and `.ToString` show two fractional digits and omit a zero
+imaginary part. Use `.Real.ToString(3)` or `.Imag.ToString(3)` for finer
+precision. Other helpers are `Negate`, `Conjugate`, `Add`, `Sub`, `Mult`,
+`Div` and `Exp`. The corresponding functions start with `Complex`,
+including `ComplexReal`, `ComplexImag` and `ComplexNeg` for `Negate`.
+`Abs` returns the magnitude as Float and retains scalar overloads.
+
+The [reference implementation](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsMathComplexFunctions.pas)
+assigns the sine result to the real part of `ComplexExp` and the cosine
+result to the imaginary part. Thus `Complex(1, 2).Exp.ToString` produces
+`2.47 - 1.13i`, as in [exp.txt](../../testdata/fixtures/FunctionsMathComplex/exp.txt).

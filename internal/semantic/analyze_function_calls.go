@@ -733,6 +733,9 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 		}
 
 		if builtin != nil && a.builtinOverloadWins(builtin, candidates, argTypes) {
+			if ident.Equal(builtin.Name, "Abs") {
+				builtin.ReturnType = a.absResult(argTypes[0], expr)
+			}
 			a.semanticInfo.SetOverload(funcIdent, ast.OverloadBinding{Signature: builtin, Builtin: true})
 			if a.inUnitDecl || len(a.unitSymbols) > 0 {
 				a.semanticInfo.SetUnitRoutine(funcIdent, nil)

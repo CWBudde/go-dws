@@ -870,6 +870,12 @@ func (e *Evaluator) VisitOperatorDecl(node *ast.OperatorDecl, ctx *ExecutionCont
 		return &runtime.NilValue{}
 	}
 
+	// Unit operators are lexical. The checker bound each use to its
+	// declaration, including private operators in the implementation.
+	if binding, ok := e.overloadBinding(node); ok && binding.UnitOperator != nil {
+		return &runtime.NilValue{}
+	}
+
 	// Register global operator
 	entry := &interptypes.OperatorEntry{
 		Operator:        node.OperatorSymbol,

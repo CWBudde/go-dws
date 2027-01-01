@@ -237,8 +237,9 @@ func (a *Analyzer) evaluateConstant(expr ast.Expression) (interface{}, error) {
 		return result, nil
 
 	case *ast.CallExpression:
-
 		return a.evaluateConstantFunction(e)
+	case *ast.MethodCallExpression:
+		return a.evaluateRecordConstructor(e.Method, e.Arguments)
 
 	case *ast.RecordLiteralExpression:
 
@@ -420,14 +421,43 @@ func evaluateIntegerConstantBinary(operator string, left, right int64) (int64, e
 }
 
 // evaluateConstantFunction evaluates a compile-time constant function call like High(), Log2(), or Floor().
+// evaluateRecordConstructor checks every component without invoking a
+// script or host binding. Only the exact registered declaration carries a
+// field mapping, including when a qualified name selected the routine.
+func (a *Analyzer) evaluateRecordConstructor(name *ast.Identifier, args []ast.Expression) (any, error) {
+	body, _ := a.semanticInfo.UnitRoutine(name)
+	if body == nil {
+		return nil, fmt.Errorf("not a constant constructor")
+	}
+	fn, ok := a.semanticInfo.GetResolvedType(body.Name).(*types.FunctionType)
+	if !ok || len(fn.ConstantFields) == 0 || len(fn.ConstantFields) != len(args) {
+		return nil, fmt.Errorf("not a constant constructor")
+	}
+	fields := make(map[string]any, len(args))
+	for i, arg := range args {
+		value, err := a.evaluateConstant(arg)
+		if err != nil {
+			return nil, err
+		}
+		fields[fn.ConstantFields[i]] = value
+	}
+	return fields, nil
+}
+
 func (a *Analyzer) evaluateConstantFunction(call *ast.CallExpression) (interface{}, error) {
 	if call == nil || call.Function == nil {
 		return nil, fmt.Errorf("nil function call")
 	}
 
+	if member, ok := call.Function.(*ast.MemberAccessExpression); ok {
+		return a.evaluateRecordConstructor(member.Member, call.Arguments)
+	}
 	callee, ok := call.Function.(*ast.Identifier)
 	if !ok {
 		return nil, fmt.Errorf("function call is not a compile-time constant")
+	}
+	if body, _ := a.semanticInfo.UnitRoutine(callee); body != nil {
+		return a.evaluateRecordConstructor(callee, call.Arguments)
 	}
 	if value, folded := a.semanticInfo.FoldedInteger(callee); folded {
 		return value, nil

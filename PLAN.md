@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **24.1**.
+Start with **24.2**.
 Work down one checklist at a time. The later library phases build on the
 host capabilities and bindings in phases 20 and 21.
 
@@ -55,10 +55,11 @@ Keep these libraries independently selectable. Follow the [math runner](testdata
 and [BigInteger runner](testdata/fixtures/UBigIntegerTests.pas). Preserve
 ordinary Integer width, operator resolution and formatting on 386 and amd64.
 
-- [ ] 24.1 **Bind complex numbers.** Implement `TComplex` constants, component
+- [x] 24.1 **Bind complex numbers.** Implement `TComplex` constants, component
   access, arithmetic, helpers, overloads and output. Match `basic`, `abs`,
   `neg`, `mult`, `div` and `exp`. Check mixed operands, zero, signed values,
   formatting precision and the existing scalar `Abs`.
+  [6/6 verified](docs/history/progress-log-2027-01.md#241-complex-numbers).
 - [ ] 24.2 **Bind vectors.** Match `FunctionsMath3D/basic` for four components,
   typed constants, addition, subtraction, scalar multiplication in both
   directions and the final dot product of 105. Check normalization, record

@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"fmt"
+	"maps"
 
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -54,6 +55,7 @@ type unitExport struct {
 	deprecatedMessage string
 	reexports         []*SymbolTable
 	helpers           []*types.HelperType
+	operators         map[*types.OperatorSignature]ast.OverloadBinding
 	deprecated        bool
 }
 
@@ -128,6 +130,12 @@ func (a *Analyzer) importUnitTree(name string, symbols *SymbolTable, seen map[*S
 	a.symbols.importedParents = parents
 	unitKey := ident.Normalize(name)
 	if u := symbols.unitExport; u != nil && !a.typeRegistry.activeImports[unitKey] {
+		if len(u.operators) != 0 {
+			if a.operatorBindings == nil {
+				a.operatorBindings = make(map[*types.OperatorSignature]ast.OverloadBinding)
+			}
+			maps.Copy(a.operatorBindings, u.operators)
+		}
 		for _, helper := range u.helpers {
 			if decl, ok := helper.Decl.(*ast.HelperDecl); ok {
 				if a.helperImports == nil {

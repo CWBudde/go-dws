@@ -104,7 +104,16 @@ func (a *Analyzer) bindOperator(decl *ast.OperatorDecl, sig *types.OperatorSigna
 	if a.operatorBindings == nil {
 		a.operatorBindings = make(map[*types.OperatorSignature]ast.OverloadBinding)
 	}
+	if a.inUnitDecl && decl.Kind == ast.OperatorKindGlobal {
+		binding.UnitOperator = decl
+	}
 	a.operatorBindings[sig] = binding
+	if u := a.symbols.unitExport; u != nil && decl.Kind == ast.OperatorKindGlobal {
+		if u.operators == nil {
+			u.operators = make(map[*types.OperatorSignature]ast.OverloadBinding)
+		}
+		u.operators[sig] = binding
+	}
 	a.semanticInfo.SetOverload(decl, binding)
 }
 

@@ -34,7 +34,7 @@ var manifest = []suite{
 		excluded: strings.Fields("enum expand fileopen fileread fileseek filesize filetime flush locked read_write_binary readlines rename_copy subdir")},
 	{phase: 23, folder: "FunctionsRTTI", setup: "UdwsFunctionsTests.pas", units: "System.RTTI", services: "script metadata only (dwsRTTIFunctions)",
 		drivers: strings.Fields("class_attribs field_enum method_call method_enum property_enum property_event")},
-	{phase: 24, folder: "FunctionsMathComplex", setup: "UdwsFunctionsTests.pas", units: "dwsMathComplexFunctions (internal)", services: "arithmetic", drivers: strings.Fields("abs basic div exp mult neg")},
+	{phase: 24, folder: "FunctionsMathComplex", setup: "UdwsFunctionsTests.pas", units: "System.MathComplex", services: "arithmetic (dwsMathComplexFunctions)", drivers: strings.Fields("abs basic div exp mult neg")},
 	{phase: 24, folder: "FunctionsMath3D", setup: "UdwsFunctionsTests.pas", units: "dwsMath3DFunctions (internal)", services: "arithmetic", drivers: []string{"basic", "death_star"}},
 	{phase: 24, folder: "BigInteger", setup: "UBigIntegerTests.pas", units: "dwsBigIntegerFunctions.GMP (internal)", services: "arithmetic, local random state",
 		drivers: strings.Fields("basic_add basic_mul_mod bitlength bitset bittest blob blob_format blob_format2 float_cast isprime modinv modpow negate popcnt rabin_miller random")},

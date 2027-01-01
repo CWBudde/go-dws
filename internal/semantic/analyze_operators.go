@@ -291,13 +291,30 @@ func (a *Analyzer) operatorRegistryForDeclaration() *types.OperatorRegistry {
 
 func (a *Analyzer) lookupOperator(operator string, operands []types.Type) (*types.OperatorSignature, bool) {
 	for scope := a.symbols; scope != nil; scope = scope.outer {
-		if scope.localOperators != nil {
-			if sig, found := scope.localOperators.Lookup(operator, operands); found {
+		if sig, found := scope.localOperator(operator, operands); found {
+			return sig, true
+		}
+		// The implementation sees its own public declarations before
+		// implementation-only imports. Other imports use normal uses order.
+		if scope.outerBeforeImports && scope.outer != nil {
+			if sig, found := scope.outer.localOperator(operator, operands); found {
+				return sig, true
+			}
+		}
+		for _, parent := range scope.importedParents {
+			if sig, found := parent.localOperator(operator, operands); found {
 				return sig, true
 			}
 		}
 	}
 	return nil, false
+}
+
+func (s *SymbolTable) localOperator(operator string, operands []types.Type) (*types.OperatorSignature, bool) {
+	if s.localOperators == nil {
+		return nil, false
+	}
+	return s.localOperators.Lookup(operator, operands)
 }
 
 func (a *Analyzer) resolveBinaryOperator(operator string, leftType, rightType types.Type) (*types.OperatorSignature, bool) {

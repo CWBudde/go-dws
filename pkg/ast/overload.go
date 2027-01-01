@@ -27,7 +27,10 @@ type OverloadBinding struct {
 	Owner       types.Type
 	Signature   *types.FunctionType
 	Declaration *FunctionDecl
-	Method      *types.MethodInfo
+	// UnitOperator keeps checked operators out of the run-wide registry.
+	// Its binding names the selected unit routine or helper method.
+	UnitOperator *OperatorDecl
+	Method       *types.MethodInfo
 	// HelperIndex is the selected slot in the declaring helper's overload set.
 	HelperIndex    int
 	HelperReceiver HelperReceiver

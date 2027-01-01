@@ -42,10 +42,13 @@ type FunctionType struct {
 	// when none are declared. Const arrays of Variant share the same element
 	// representation but accept dynamic arrays at call sites.
 	OpenArrayParams []bool
-	IsClassMethod   bool
-	IsConstructor   bool
-	IsDestructor    bool
-	IsVariadic      bool
+	// ConstantFields maps each argument of a trusted record constructor
+	// to its destination field. Ordinary script routines have no mapping.
+	ConstantFields []string
+	IsClassMethod  bool
+	IsConstructor  bool
+	IsDestructor   bool
+	IsVariadic     bool
 }
 
 // String returns a string representation of the function type.

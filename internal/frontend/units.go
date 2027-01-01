@@ -285,6 +285,9 @@ func prepareUnit(result *Result, analyzer *semantic.Analyzer, unit *units.Unit, 
 		info.Equatable = true
 	}
 	unit.Symbols = unitAnalyzer.GetUnitSymbols(unit.Name)
+	if err := unit.BindNumericConstructor(); err != nil {
+		return nil, result.unitFailure(err)
+	}
 	available[ident.Normalize(unit.Name)] = unit.Symbols
 	return complete, nil
 }

@@ -497,6 +497,18 @@ func (e *Evaluator) evalTryOperator(operator string, operands []Value, exprs []a
 	if e.typeSystem == nil {
 		return nil, noOperator
 	}
+	if e.UnitRegistry() != nil {
+		if binding, ok := e.overloadBinding(node); ok && binding.UnitOperator != nil {
+			if fn := binding.Declaration; binding.UnitOperator.BindingHelper == nil && fn != nil {
+				return e.ExecuteUserFunctionDirect(e.typeSystem.UnitImplementation(fn), operands, ctx), valueOperator
+			}
+			name := binding.UnitOperator.Binding.Value
+			if method, _ := e.boundHelperMethod(node, name); method != nil {
+				return e.CallASTHelperMethod(method.OwnerHelper, method.Method, operands[0], operands[1:], node, ctx), valueOperator
+			}
+			return e.newError(node, "unit operator binding '%s' not found", name), valueOperator
+		}
+	}
 	operandTypes := make([]types.Type, len(operands))
 	for i, value := range operands {
 		typ := e.resolvedSemanticType(exprs[i])

@@ -1407,3 +1407,24 @@ the [review fixes](https://github.com/CWBudde/go-dws/commit/21abe808923672b3ab77
   and `just wasm-smoke` passed. `just filter-check` passed 10 HTML, 57 ordinary
   JS, 57 release JS and five diagnostic cases. Chromium and the Linux 386
   test binaries required execution outside the sandbox.
+
+## Phase 24. Numeric libraries
+
+### 24.1 Complex numbers
+
+Before installation, `TestNumericDrivers/FunctionsMathComplex` failed
+all six sources on unknown names. `TestNumericScalarControl` still printed
+7, 0.25 and 1. The first script unit exposed three missing behaviors.
+Imported operators were invisible to the checker, the stateless constructor
+could not initialize a constant and integer components in a typed Float
+record failed at `.ToString(2)`. Overloading `Abs` also changed scalar result
+selection to Variant (`VVVF` in `TestComplex/typed_Abs`, now `IFVF`).
+
+[`System.MathComplex`](../guide/host-units.md#complex-numbers) supplies real
+record declarations and helper bodies. The compiler recognizes the exact
+installed constructor and checks every constant argument without running
+unit code. Checked unit operators carry their declaring routine or helper.
+`TestUnitOperatorScope` catches private operators leaking into the caller
+and a local operator colliding with an import. Aggregate Float slots now
+widen integers at storage. `basic`, `abs`, `neg`, `mult`, `div` and `exp`
+match their complete output on Linux amd64 and 386 with cgo disabled.
