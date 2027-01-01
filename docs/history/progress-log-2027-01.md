@@ -534,3 +534,35 @@ argument's position in the source before merging them with parser messages.
 The error appeared at 1:5 on its own, at 2:7 after a Unicode line and before
 the following error at 3:6, and at 3:3 inside a multiline directive. Both
 tree layouts kept the switch. The valid quoted include required no file.
+
+### Phase 19 verification
+
+The [checked phase](https://github.com/CWBudde/go-dws/blob/9308435b838c2582054f20ffa90e5211e6e9600a/PLAN.md#phase-19-pascal-source-outlines)
+passed `just codedom-check` with 23/23 verbose comparisons, 46/46 compact
+comparisons and 870/870 error-free parses. The guide's three focused commands
+each selected one driver. An independent check of 2,006 complete and truncated
+source prefixes from the 69 examples found no dropped or reordered tokens.
+
+- `go test -count=1 ./internal/lexer ./internal/parser ./internal/codedom ./internal/testutil/codedom`
+  passed with and without the race detector. Statement coverage reached 89.4%
+  in the lexer, 80.0% in the parser and 99.1% in `internal/codedom` across
+  the two outline packages.
+- Both [formatter checks](../../CONTRIBUTING.md#formatter-checks) passed.
+  All five upstream pairs matched. The formatter accepted 819 of 820 inputs,
+  preserving the nine runtime errors. Its sole refusal was still
+  `SimpleScripts/include_expr.pas` at 1:9.
+- `just fixture-check` passed. The Go and CLI [regression checks](../../CONTRIBUTING.md#regression-checks)
+  kept `for_in_str` and `for_in_str2` as the only in-scope failures.
+  The CLI reported 1,793 passes, two failures and 26 skips among 1,821.
+  Across all categories the Go harness counted 1,793 passes, 221 failures
+  and 27 skips among 2,041. No fixture expectations or scores changed.
+- `just check-fmt`, `go vet ./...`, `go mod tidy -diff`, `actionlint` on
+  the changed workflow and the CI lint comparison against `87b8b9a8` passed.
+  Unrestricted lint with golangci-lint 2.14.0 still reports existing issues.
+  Comparing the reports by file and rule found 1,083 after this phase and
+  1,085 before, with no new findings.
+- `go test -count=1 -timeout=25m ./...` and `just test-unit` passed all
+  60 packages with tests. The race run used five concurrent packages and
+  a 30-minute package timeout. Repeating it after the switch fix reran
+  both changed packages. A separate inventory comparison matched the
+  passing test names to the Pascal unit and fixture directories.

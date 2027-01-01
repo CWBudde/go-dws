@@ -3,12 +3,11 @@
 ## Open work
 
 Start with **20.1**.
-Work down one checklist at a time. The dependencies below allow independent
-work on parser tools and the embedding API.
+Work down one checklist at a time. The later library phases build on the
+host capabilities and bindings in phases 20 and 21.
 
 | Phase | Depends on | Completion check |
 | --- | --- | --- |
-| [19. Pascal source outlines](#phase-19-pascal-source-outlines) | Lexer and parser, with 13 as a regression check | 23 verbose outlines, 46 compact examples and 870 parse checks |
 | [20. Host capabilities](#phase-20-host-capabilities) | Existing engine and platform API | Explicit grants enforced at compilation and execution |
 | [21. Host units and callbacks](#phase-21-host-units-and-callbacks) | 20 | One External driver, 13 delegate drivers and one offline request |
 | [22. Collections and file helpers](#phase-22-collections-and-file-helpers) | 21 | 12 class, two in-memory INI and two path comparisons |
@@ -19,7 +18,7 @@ work on parser tools and the embedding API.
 
 ### Working rules
 
-- Phases 1–18 are complete. See [history](docs/history/), the [documentation
+- Phases 1–19 are complete. See [history](docs/history/), the [documentation
   index](docs/README.md) and [issue tracker](https://github.com/CWBudde/go-dws/issues).
   These checklists describe future work. They leave the [v1.0 target](docs/decisions/v1-compatibility-target.md),
   intentional [divergences](docs/decisions/known-divergences.md) and default engine settings intact.
@@ -46,45 +45,8 @@ work on parser tools and the embedding API.
 
 | Case | What the test must prove |
 | --- | --- |
-| A driver silently drops out (19.1, 21.1) | Each report fails even if the remaining results match. |
+| A driver silently drops out (21.1) | Each report fails even if the remaining results match. |
 | A program crosses engines (20.7, 21.6) | The executing engine controls access and owns live handles. |
-
-## Phase 19. Pascal source outlines
-
-[UCodeDOMTests](testdata/fixtures/UCodeDOMTests.pas) parses Pascal source,
-including unresolved names, and compares the syntax tree as text. It never
-executes these files. Give [DOMParser](testdata/fixtures/DOMParser/) its own
-check alongside the existing formatter tests.
-
-- [x] 19.1 ([76de44a8](https://github.com/CWBudde/go-dws/commit/76de44a8ddec6c487701e9b38b25cc059032867c)) **Pin the three comparisons.** Add `TestCodeDOM` under
-  `internal/testutil/codedom`. Inventory each of the 23 `.pas`/`.txt` pairs,
-  each of the 46 inline compact assertions and the `ParseWithoutErrors` list.
-  Reject duplicate names, missing partners and changes to the exclusion list.
-  For verbose text apply only the upstream CRLF conversion and final right trim.
-- [x] 19.2 ([1b4f8d97](https://github.com/CWBudde/go-dws/commit/1b4f8d979dc6c2a9e45282a0724c299cacb92077)) **Retain concrete tokens.** Build `internal/codedom` on
-  [raw lexing](internal/lexer/raw_comments_test.go) and [parser](internal/parser/)
-  spans. Preserve spelling, escaped names, literal pieces, delimiters,
-  comments, inactive directives and blank lines. Verify `const_comment`,
-  `TailComment` and `Conditionals`. Never read an included file or run semantic
-  analysis to produce an outline.
-- [x] 19.3 ([c87bbf08](https://github.com/CWBudde/go-dws/commit/c87bbf08a5282f8237ad90a9f2a6b97334051063)) **Render expressions and statements.** Implement the verbose tree
-  and derive compact depth prefixes from the same nodes. Check `call.add.mult`,
-  `call.mult.add`, `array_field`, `call_nested`, `unary`, ranges, dangling
-  `else`, `case` and loop bodies. Compare the first differing line or node.
-- [x] 19.4 ([df44fc92](https://github.com/CWBudde/go-dws/commit/df44fc923d344d22fcc9739dfec8a09e8bde360f)) **Render declarations.** Exercise `class_decl`, `forward`,
-  `property_index_decl`, `const_record` and `type_section`. Retain separators,
-  visibility, comments and line flags. Prefix genuine parser messages in
-  source order and add a malformed control that cannot pass as an empty tree.
-- [x] 19.5 ([4d93f13f](https://github.com/CWBudde/go-dws/commit/4d93f13ff0220b87d6ebf86bcd26de209acd0d0a)) **Run the larger parse check.** Select `.pas` in the 14 upstream
-  folders including BuildScripts units. Of 874 files exclude only
-  `conditionals_ifndef.pas`, `include_expr.pas`, `Sections.pas` and
-  `UnfinishedDirective.pas`. Resolve remaining grammar gaps by name. Add a
-  CI command and document how to reproduce a single outline.
-
-**Exit checks.** Require 23/23 verbose, 46/46 compact and 870/870 error-free
-parses. Run `go test -count=1 ./internal/lexer ./internal/parser ./internal/codedom ./internal/testutil/codedom`
-and the [formatter checks](CONTRIBUTING.md#formatter-checks). Keep this
-parse-only comparison out of interpreter scores.
 
 ## Phase 20. Host capabilities
 
@@ -350,8 +312,9 @@ remaining drivers have their own supported host. Across phases 21–26 verify
 ## Scope boundaries
 
 The [20 categories excluded from v1](cmd/fixture-report/main.go#L61-L76)
-contain 219 scored fixtures. Phase 19 compares 23 as Pascal outlines. Phases
-21–26 cover 72 more, plus the separately unscored `External/simple.pas`.
+contain 219 scored fixtures. The [outline check](docs/guide/pascal-outlines.md)
+compares 23 as Pascal syntax trees. Phases 21–26 cover 72 more, plus
+the separately unscored `External/simple.pas`.
 `DelegateLib/factory.pas` supplies a unit. The other 124 scored fixtures and
 the additional work below need a change of target or a specific host contract.
 Keep the [scope decision](docs/decisions/out-of-scope.md) and full inventory intact.
@@ -457,3 +420,13 @@ completed checklists are linked below.
   [review fixes](docs/history/progress-log-2027-01.md#phase-18-review-fixes),
   [remaining differences](docs/decisions/compiler-backends.md#phase-18-comparisons)
   and [verification results](docs/history/progress-log-2027-01.md#phase-18-verification).
+
+## Phase 19. Pascal source outlines
+
+- [x] **19.1–19.5 complete.** The [Pascal outline check](docs/guide/pascal-outlines.md)
+  matched 23/23 verbose pairs and 46/46 compact assertions. All 870/870
+  selected sources parsed without errors. `just codedom-check` verifies
+  the driver names and results separately from interpreter scores.
+  See the [completed checklist and commits](https://github.com/CWBudde/go-dws/blob/9308435b838c2582054f20ffa90e5211e6e9600a/PLAN.md#phase-19-pascal-source-outlines),
+  [review fix](docs/history/progress-log-2027-01.md#phase-19-review-fix)
+  and [verification results](docs/history/progress-log-2027-01.md#phase-19-verification).
