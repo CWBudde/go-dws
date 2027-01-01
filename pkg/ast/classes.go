@@ -254,6 +254,8 @@ type FieldDecl struct {
 	Visibility Visibility
 	IsClassVar bool
 	ReadOnly   bool // Instance field marked readonly after its declaration.
+	// AutoPropertyBacking marks storage synthesized for a field-less property.
+	AutoPropertyBacking bool
 }
 
 func (fd *FieldDecl) statementNode()       {}

@@ -28,13 +28,15 @@ func (e *Evaluator) callRTTI(fn *ast.FunctionDecl, args []Value, ctx *ExecutionC
 	case "typeof":
 		var typ types.Type
 		if !runtime.IsNullish(args[0]) {
-			class := rttiClass(args[0])
+			class := e.rttiClass(args[0], ctx)
 			if class == nil {
 				return e.newError(fn, "class reference expected")
 			}
 			typ = class.GetClassType()
 		}
 		return e.rttiType(typ, ctx)
+	case "attributespending":
+		return &runtime.BooleanValue{Value: ctx.RTTI.Built < len(ctx.RTTI.Classes)}
 	case "buildattributes":
 		return e.buildAttributes(ctx)
 	default:
@@ -46,7 +48,7 @@ func (e *Evaluator) callRTTI(fn *ast.FunctionDecl, args []Value, ctx *ExecutionC
 		if !isObject || !ok || attr.Destroyed {
 			return e.raiseNativeMethodError(fmt.Errorf("invalid RTTI descriptor"), fn, ctx)
 		}
-		return e.callRTTIMember(operation, member, args[1:], fn, ctx)
+		return e.callRTTIMember(operation, *member, args[1:], fn, ctx)
 	}
 }
 
@@ -63,7 +65,7 @@ func (e *Evaluator) trackScriptClass(node *ast.ClassDecl, class runtime.IClassIn
 	}
 	ctx.RTTI.ByType[class.GetClassType()] = class
 	owner := runtime.ScriptClass{Decl: node, Class: class, Env: env, Unit: unit}
-	owner.Methods = publishedMethods(node, class)
+	owner.Members = append(publishedProperties(owner), publishedMethods(node, class)...)
 	ctx.RTTI.Classes = append(ctx.RTTI.Classes, owner)
 }
 
@@ -93,7 +95,11 @@ func (e *Evaluator) buildAttributes(ctx *ExecutionContext) Value {
 	// One temporary owns all completed entries while constructors can still
 	// fail. The unit takes its own reference only after a successful return.
 	ctx.HoldTemporary(attrs)
-	for _, owner := range ctx.RTTI.Classes {
+	r := ctx.RTTI
+	for _, row := range r.Tags {
+		attrs.AppendElement(row)
+	}
+	for _, owner := range r.Classes[r.Built:] {
 		if len(owner.Decl.Name.Attributes) == 0 {
 			continue
 		}
@@ -108,25 +114,31 @@ func (e *Evaluator) buildAttributes(ctx *ExecutionContext) Value {
 			e.appendAttribute(attrs, owner.Class, instance, ctx)
 		}
 	}
+	// Only commit after every new constructor succeeded. An exception
+	// preserves the old rows and allows the entire suffix to be retried.
+	r.Built = len(r.Classes)
+	r.Tags = attrs.Elements[:len(attrs.Elements):len(attrs.Elements)]
 	e.appendPublishedMembers(attrs, ctx)
 	return attrs
 }
 
 func (e *Evaluator) appendPublishedMembers(attrs *runtime.ArrayValue, ctx *ExecutionContext) {
-	ctx.RTTI.Members = make(map[*runtime.ObjectInstance]runtime.ScriptMember)
+	if ctx.RTTI.Members == nil {
+		ctx.RTTI.Members = make(map[*runtime.ObjectInstance]*runtime.ScriptMember)
+	}
 	tables := make(map[runtime.IClassInfo][]*runtime.MethodMetadata)
 	// A partial class can have several declaration blocks but only one
 	// sorted member list. Emit it at the class's first appearance.
-	grouped := make(map[runtime.IClassInfo][]runtime.ScriptMember)
+	grouped := make(map[runtime.IClassInfo][]*runtime.ScriptMember)
 	for _, owner := range ctx.RTTI.Classes {
-		members := grouped[owner.Class]
-		members = append(members, publishedProperties(owner)...)
-		grouped[owner.Class] = append(members, owner.Methods...)
+		for i := range owner.Members {
+			grouped[owner.Class] = append(grouped[owner.Class], &owner.Members[i])
+		}
 	}
 	for _, owner := range ctx.RTTI.Classes {
 		members := grouped[owner.Class]
 		delete(grouped, owner.Class)
-		slices.SortStableFunc(members, func(a, b runtime.ScriptMember) int {
+		slices.SortStableFunc(members, func(a, b *runtime.ScriptMember) int {
 			return strings.Compare(ident.Normalize(a.Name), ident.Normalize(b.Name))
 		})
 		for _, member := range members {
@@ -136,9 +148,11 @@ func (e *Evaluator) appendPublishedMembers(attrs *runtime.ArrayValue, ctx *Execu
 				table := e.rttiMethodTable(owner.Class, tables, ctx)
 				member.Slot = int64(slices.Index(table, member.Method))
 			}
-			attr := runtime.NewObjectInstance(e.typeSystem.LookupClass(kind))
-			ctx.RTTI.Members[attr] = member
-			e.appendAttribute(attrs, owner.Class, attr, ctx)
+			if member.Descriptor == nil {
+				member.Descriptor = runtime.NewObjectInstance(e.typeSystem.LookupClass(kind))
+				ctx.RTTI.Members[member.Descriptor] = member
+			}
+			e.appendAttribute(attrs, owner.Class, member.Descriptor, ctx)
 		}
 	}
 }
@@ -196,16 +210,37 @@ func (e *Evaluator) callRTTIMember(operation string, member runtime.ScriptMember
 }
 
 // The TClass parameter of TypeOf can be supplied by an instance.
-func rttiClass(value Value) runtime.IClassInfo {
+func (e *Evaluator) rttiClass(value Value, ctx *ExecutionContext) runtime.IClassInfo {
 	switch v := unwrapTypeCast(unwrapVariant(value)).(type) {
 	case ClassMetaValue:
 		return v.GetClassInfo()
+	case *runtime.TypeMetaValue:
+		// Transparent aliases are represented as type values even when
+		// assigned to TClass. Resolve the declared class before its name.
+		switch t := types.GetUnderlyingType(v.TypeInfo).(type) {
+		case *types.ClassType:
+			return e.rttiClassInfo(t, ctx)
+		case *types.ClassOfType:
+			return e.rttiClassInfo(t.ClassType, ctx)
+		}
 	case *runtime.ObjectInstance:
 		if v != nil && !v.Destroyed {
 			return v.Class
 		}
 	}
 	return nil
+}
+
+func (e *Evaluator) rttiClassInfo(typ *types.ClassType, ctx *ExecutionContext) runtime.IClassInfo {
+	if typ == nil {
+		return nil
+	}
+	if class := ctx.RTTI.ByType[typ]; class != nil {
+		return class
+	}
+	// The built-in metaclass TClass refers to TObject, which has no
+	// script declaration. Its runtime class is in the system registry.
+	return e.typeSystem.LookupClass(typ.Name)
 }
 
 func derivesFromClass(class, owner runtime.IClassInfo) bool {
@@ -231,16 +266,32 @@ func rttiReceiver(value Value, owner runtime.IClassInfo) *runtime.ObjectInstance
 // followed by an explicit check when no conversion applies.
 func (e *Evaluator) rttiArgument(value Value, target types.Type, node ast.Node, ctx *ExecutionContext) Value {
 	inner := unwrapTypeCast(unwrapVariant(value))
-	if signature, ok := types.GetUnderlyingType(target).(*types.FunctionPointerType); ok && !runtime.IsNullish(inner) {
-		// A Variant carries no assignment context. Check the original
-		// signature before a typed store can supply a missing one.
-		handler, valid := inner.(*runtime.FunctionPointerValue)
-		if !valid || handler == nil || !ctx.RTTI.AcceptsHandler(signature, handler.PointerType) {
-			return e.raiseNativeMethodError(fmt.Errorf("incompatible RTTI handler, expected %s", target), node, ctx)
+	underlying := types.GetUnderlyingType(target)
+	switch t := underlying.(type) {
+	case *types.FunctionPointerType:
+		return e.rttiHandler(inner, t, false, node, ctx)
+	case *types.MethodPointerType:
+		return e.rttiHandler(inner, &t.FunctionPointerType, true, node, ctx)
+	case *types.ClassOfType:
+		if runtime.IsNullish(inner) {
+			return e.nilValue()
 		}
-		return handler
+		class, ok := e.rttiClass(inner, ctx).(*runtime.ClassInfo)
+		if !ok || !derivesFromClass(class, e.rttiClassInfo(t.ClassType, ctx)) {
+			return e.raiseNativeMethodError(fmt.Errorf("incompatible RTTI class, expected %s", target), node, ctx)
+		}
+		return &runtime.ClassValue{ClassInfo: class}
 	}
-	if converted, ok := e.TryImplicitConversion(inner, target, ctx); ok {
+	// Scalar Variant conversions, such as a numeric string passed to an
+	// Integer, require the box. Validate its payload if conversion fails.
+	source := inner
+	if isVariantOperand(value) {
+		switch underlying {
+		case types.INTEGER, types.FLOAT, types.BOOLEAN, types.STRING:
+			source = value
+		}
+	}
+	if converted, ok := e.TryImplicitConversion(source, target, ctx); ok {
 		return converted
 	}
 	if ctx.Exception() != nil {
@@ -249,7 +300,7 @@ func (e *Evaluator) rttiArgument(value Value, target types.Type, node ast.Node, 
 	// Private classes in different units can have identical display names.
 	// Check an exact script identity before the general name-based rules.
 	compatible := types.IsCompatible(runtime.LanguageType(inner), target)
-	if class, ok := types.GetUnderlyingType(target).(*types.ClassType); ok && !runtime.IsNullish(inner) {
+	if class, ok := underlying.(*types.ClassType); ok && !runtime.IsNullish(inner) {
 		if owner := ctx.RTTI.ByType[class]; owner != nil {
 			compatible = rttiReceiver(inner, owner) != nil
 		}
@@ -258,4 +309,17 @@ func (e *Evaluator) rttiArgument(value Value, target types.Type, node ast.Node, 
 		return inner
 	}
 	return e.raiseNativeMethodError(fmt.Errorf("incompatible RTTI value, expected %s", target), node, ctx)
+}
+
+// Check the original signature before a typed store can supply a missing
+// one. An "of object" slot also needs a receiver unless it is being cleared.
+func (e *Evaluator) rttiHandler(value Value, signature *types.FunctionPointerType, bound bool, node ast.Node, ctx *ExecutionContext) Value {
+	handler, valid := value.(*runtime.FunctionPointerValue)
+	if runtime.IsNullish(value) || handler != nil && handler.IsNil() {
+		return &runtime.FunctionPointerValue{PointerType: signature}
+	}
+	if !valid || handler == nil || bound && !handler.HasSelfObject() || !ctx.RTTI.AcceptsHandler(signature, handler.PointerType) {
+		return e.raiseNativeMethodError(fmt.Errorf("incompatible RTTI handler, expected %s", signature), node, ctx)
+	}
+	return handler
 }

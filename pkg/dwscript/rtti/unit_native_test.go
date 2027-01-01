@@ -216,3 +216,29 @@ p.Setter(x,SecondHandler()); x.Change(2);`)
 		t.Fatalf("got %+v, %v", out, err)
 	}
 }
+
+func TestRTTIUnitInitialization(t *testing.T) {
+	dir := t.TempDir()
+	const src = `unit Early;
+interface
+type [TCustomAttribute] TFirst=class end;
+implementation
+initialization
+  Print(Length(RTTIRawAttributes));
+end.`
+	if err := os.WriteFile(filepath.Join(dir, "Early.pas"), []byte(src), 0600); err != nil {
+		t.Fatal(err)
+	}
+	compiler := compilerWithUnits(t, dir)
+	p, err := compiler.Compile(`uses Early;
+type [TCustomAttribute] TSecond=class end;
+var rows:=RTTIRawAttributes;
+for var i:=Low(rows) to High(rows) do Print(rows[i].T.Name);`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := engine(t, true, "System.RTTI").Run(p)
+	if err != nil || out.Output != "1TFirstTSecond" {
+		t.Fatalf("got %+v, %v", out, err)
+	}
+}

@@ -13,15 +13,17 @@ type ScriptClass struct {
 	Class   IClassInfo
 	Env     *Environment
 	Unit    string
-	Methods []ScriptMember
+	Members []ScriptMember
 }
 
 // ScriptMember describes an individual published declaration. Owner is the
 // declaring class, even when the receiver is an instance of a subclass.
 type ScriptMember struct {
-	Owner    IClassInfo
-	Property *types.PropertyInfo
-	Method   *MethodMetadata
+	// Descriptor remains stable as later declaration blocks become visible.
+	Descriptor *ObjectInstance
+	Owner      IClassInfo
+	Property   *types.PropertyInfo
+	Method     *MethodMetadata
 	// Keep the spelling of the prototype even after binding a separate body.
 	Name  string
 	Flags int64
@@ -43,9 +45,13 @@ type ScriptRTTI struct {
 	// ByType contains only checked script declarations from this run.
 	ByType map[*types.ClassType]IClassInfo
 	// Members binds only descriptors issued by RTTIRawAttributes in this run.
-	Members map[*ObjectInstance]ScriptMember
+	Members map[*ObjectInstance]*ScriptMember
 	ids     map[types.Type]int64
 	Classes []ScriptClass
+	// Tags contains the explicit constructor rows owned by the unit array.
+	Tags []Value
+	// Built counts declaration blocks in the last successful snapshot.
+	Built int
 }
 
 // TypeID uses nominal type identity even when two units use the same name.

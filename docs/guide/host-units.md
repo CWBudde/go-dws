@@ -491,11 +491,16 @@ scalar calls such as `TypeOf(42)` still return a string.
 
 `RTTIRawAttributes` returns rows with a declaring type `T` and an
 attribute object `A`. The first read constructs class attributes in
-declaration order using their original lexical scope. Later reads return
-a fresh array with the same objects. An exception discards the partial
-list, and a later read can retry. Recursive construction raises a script
-exception. Unit finalization releases the cached objects at the end of
-the run. No object is cached on the program.
+declaration order using their original lexical scope. Attributes on a
+forward and its definition share a type identity. A transparent alias
+names the same class.
+
+Each read returns a fresh array. If a unit initializer reads the list
+before the main program declares its classes, a later read adds those
+declarations. Existing attribute objects and member descriptors keep
+their identity. An exception discards the new entries and the next
+read can retry. Recursive construction raises a script exception. Unit
+finalization releases the cached objects at the end of the run.
 
 Only checked script classes participate. Registered host units, objects
 attached by Go and native Delphi metadata supply no rows. The
@@ -573,9 +578,11 @@ slot. Check `Info` with the class constants `infoOverlap`, `infoOverride`,
 take `nil` for the receiver. Other class methods can take a class
 reference. An instance method requires a live object of the declaring
 class or a subclass. The evaluator applies the selected signature's
-defaults and conversions before entering the method. Invalid arity,
-invalid values, an unresolved abstract call or a `var` parameter that
-requires writable storage raises an exception. Script exceptions from
+defaults and conversions before entering the method. A numeric `Variant`
+can supply a string parameter, and a boxed numeric string can supply an
+integer. Class reference arguments must satisfy the declared ancestry.
+Invalid arity, incompatible values, abstract calls and `var` parameters
+that require writable storage raise exceptions. Script exceptions from
 the body keep their original message.
 
 ### Event assignment
@@ -606,7 +613,8 @@ p.Setter(x, nil);
 ```
 
 The assignment checks parameter types, passing modes and the return type
-before calling a setter. An incompatible handler raises a script exception
-and leaves the previous handler installed. Bound methods keep their
-receiver alive until the last reference is released. Replacing the handler
-or clearing it with `nil` releases the reference held by the event.
+before calling a setter. A `procedure of object` requires a bound receiver.
+An incompatible handler raises a script exception and leaves the previous
+handler installed. Bound methods keep their receiver alive until the last
+reference is released. Replacing the handler or clearing it with `nil`
+releases the reference held by the event.

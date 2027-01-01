@@ -276,79 +276,61 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 
 	className := e.fullClassNameFromDecl(node)
 
-	// Handle partial class merging or create new class
-	var classInfo classDeclarationInfo
 	registryKey := classRegistryKey(ctx.Env().PrivateUnit(), className)
-	existingClass := e.typeSystem.LookupClass(registryKey)
-
-	// Forward declaration ("type TFoo = class;"): register a bare placeholder so
-	// the name resolves as a type, then let the later full definition complete it.
-	if node.IsForward {
-		if existingClass != nil {
-			// Already declared (forward or full) — nothing more to do.
-			return &runtime.NilValue{}
-		}
-		rawClassInfo, err := e.typeSystem.NewClassInfo(className)
+	existing := e.typeSystem.LookupClass(registryKey)
+	raw := existing
+	if raw == nil {
+		var err error
+		raw, err = e.typeSystem.NewClassInfo(className)
 		if err != nil {
 			return e.newError(node, "internal error: %s", err.Error())
 		}
-		ci, ok := rawClassInfo.(classDeclarationInfo)
-		if !ok {
-			return e.newError(node, "internal error: invalid class type for '%s'", className)
-		}
-		ci.SetForwardClass(true)
-		e.typeSystem.RegisterClassWithParent(registryKey, ci, "")
-		ci.DefineInEnv(ctx.Env())
-		return &runtime.NilValue{}
 	}
-
-	if existingClass != nil {
-		ci, ok := existingClass.(classDeclarationInfo)
-		if !ok {
-			return e.newError(node, "internal error: invalid class type for '%s'", className)
-		}
-
-		switch {
-		case ci.IsForwardClass():
-			// Completing a forward-declared class: reuse the placeholder and let
-			// the code below populate its parent, members, and VMT.
-			ci.SetForwardClass(false)
-			classInfo = ci
-		case ci.IsPartialClass():
-			classInfo = ci
-		default:
-			return e.newError(node, "class '%s' already declared", genericname.Display(className))
-		}
-	} else {
-		rawClassInfo, err := e.typeSystem.NewClassInfo(className)
-		if err != nil {
-			return e.newError(node, "internal error: %s", err.Error())
-		}
-		ci, ok := rawClassInfo.(classDeclarationInfo)
-		if !ok {
-			return e.newError(node, "internal error: invalid class type for '%s'", className)
-		}
-		classInfo = ci
-	}
-
-	// Set class flags
-	if node.IsPartial {
-		classInfo.SetPartialClass(true)
+	classInfo, ok := raw.(classDeclarationInfo)
+	if !ok {
+		return e.newError(node, "internal error: invalid class type for '%s'", className)
 	}
 	resolvedClass, checkedClass := e.resolvedSemanticType(node).(*types.ClassType)
-	if node.IsAbstract || checkedClass && resolvedClass.IsAbstract {
-		classInfo.SetAbstractClass(true)
+	track := ctx.RTTI != nil && checkedClass && !resolvedClass.IsExternal && !node.IsExternal &&
+		!node.IsAnonymous && ctx.GetCallStack().Depth() == 0
+	if existing != nil && !node.IsForward {
+		switch {
+		case classInfo.IsForwardClass():
+			classInfo.SetForwardClass(false)
+		case !classInfo.IsPartialClass():
+			return e.newError(node, "class '%s' already declared", genericname.Display(className))
+		}
 	}
-	if node.IsExternal {
-		classInfo.SetExternalClass(true, node.ExternalName)
-	}
-
 	if concrete, ok := classInfo.(*runtime.ClassInfo); ok {
 		if checkedClass {
 			concrete.SetResolvedType(resolvedClass)
 		} else if node.IsStaticClass {
 			concrete.MarkStaticClass()
 		}
+	}
+
+	// A forward and its definition share a single class identity, but the
+	// constructors on each declaration keep their own lexical position.
+	if node.IsForward {
+		if existing == nil {
+			classInfo.SetForwardClass(true)
+			e.typeSystem.RegisterClassWithParent(registryKey, classInfo, "")
+			classInfo.DefineInEnv(ctx.Env())
+		}
+		if track && len(node.Name.Attributes) != 0 {
+			e.trackScriptClass(node, classInfo, ctx.Env(), ctx)
+		}
+		return &runtime.NilValue{}
+	}
+
+	if node.IsPartial {
+		classInfo.SetPartialClass(true)
+	}
+	if node.IsAbstract || checkedClass && resolvedClass.IsAbstract {
+		classInfo.SetAbstractClass(true)
+	}
+	if node.IsExternal {
+		classInfo.SetExternalClass(true, node.ExternalName)
 	}
 
 	// Setup temporary environment for nested class context
@@ -609,7 +591,7 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 	classInfo.BuildVirtualMethodTableDirect()
 	e.typeSystem.RegisterClassWithParent(registryKey, classInfo, parentClassName)
 	classInfo.DefineInEnv(savedEnv)
-	if ctx.RTTI != nil && checkedClass && !node.IsExternal && !node.IsAnonymous && ctx.GetCallStack().Depth() == 0 {
+	if track {
 		e.trackScriptClass(node, classInfo, savedEnv, ctx)
 	}
 

@@ -35,9 +35,10 @@ func (p *Parser) addAutoPropertyBackingField(classDecl *ast.ClassDecl, property 
 			BaseNode: ast.BaseNode{Token: property.Name.Token},
 			Value:    backingName,
 		},
-		Type:       property.Type,
-		Visibility: ast.VisibilityPrivate,
-		IsClassVar: property.IsClassProperty,
+		Type:                property.Type,
+		Visibility:          ast.VisibilityPrivate,
+		IsClassVar:          property.IsClassProperty,
+		AutoPropertyBacking: true,
 	}
 	field.Token = property.Name.Token
 	classDecl.Fields = append(classDecl.Fields, field)

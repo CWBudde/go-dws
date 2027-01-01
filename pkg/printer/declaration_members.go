@@ -124,6 +124,10 @@ func (p *Printer) printClassMembers(cd *ast.ClassDecl) {
 		// In a comma group the parser shares one constructor list. Keep
 		// that group intact without merging separately written attributes.
 		first := fields[0]
+		if first.AutoPropertyBacking {
+			fields = fields[1:]
+			continue
+		}
 		n := 1
 		for n < len(fields) && len(first.Name.Attributes) > 0 && len(fields[n].Name.Attributes) > 0 &&
 			first.Name.Attributes[0] == fields[n].Name.Attributes[0] {

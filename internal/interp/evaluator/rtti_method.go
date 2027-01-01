@@ -119,7 +119,7 @@ func (e *Evaluator) invokeRTTIMethod(member runtime.ScriptMember, instance, argu
 	var self *runtime.ObjectInstance
 	var meta *runtime.ClassValue
 	if !declared.IsStatic {
-		class = rttiClass(instance)
+		class = e.rttiClass(instance, ctx)
 		if !derivesFromClass(class, member.Owner) {
 			return e.raiseNativeMethodError(fmt.Errorf("invalid receiver for %s.%s", member.Owner.GetName(), member.Name), site, ctx)
 		}

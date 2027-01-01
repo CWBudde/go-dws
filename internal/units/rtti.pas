@@ -59,6 +59,7 @@ begin
    if FID <> 0 then Result := FName;
 end;
 
+function AttributesPending: Boolean; external;
 function BuildAttributes: TRTTIRawAttributes; external;
 function SymbolName(attr: TCustomAttribute): String; external;
 function SymbolType(attr: TCustomAttribute): TRTTITypeInfo; external;
@@ -121,19 +122,19 @@ begin
 end;
 
 var Cached: TRTTIRawAttributes;
-var Ready, Building: Boolean;
+var Building: Boolean;
 
 // Keep one set of instances in private unit storage until finalization.
-// A failed build never publishes a partially initialized array.
+// Unit initialization and interleaved declarations can add classes after
+// an earlier read. A failed extension leaves the previous array intact.
 function RTTIRawAttributes: TRTTIRawAttributes;
 begin
-   if not Ready then begin
+   if AttributesPending() then begin
       if Building then
          raise Exception.Create('Recursive attribute construction');
       Building := True;
       try
          Cached := BuildAttributes;
-         Ready := True;
       finally
          Building := False;
       end;

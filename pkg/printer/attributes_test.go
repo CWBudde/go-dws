@@ -60,6 +60,10 @@ end;`
 func TestAttributeGroupFormatting(t *testing.T) {
 	for _, source := range []string{
 		"type [Mark] T=class(TObject);",
+		"type T=class published [Mark] property Value: Integer; end;",
+		"type T=class published [Mark] class property Value: Integer; end;",
+		"type T=class private FValue:Integer; published [Mark] property Value:Integer; end;",
+		"type [Mark] T=class; type T=class end;",
 		"type T=class [Mark(1)] F, G: Integer; [Mark(1)] H: Integer; end;",
 		"type [Mark(1)] T=class [Mark] class var A, B: Integer; end;",
 	} {

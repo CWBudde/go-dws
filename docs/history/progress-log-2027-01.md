@@ -1331,3 +1331,38 @@ until cleared. A rejected handler never enters the setter.
 the grant and independent cleanup on two granted engines. All six
 drivers now run under `just host-check`. The guide's
 [event example](../guide/host-units.md#event-assignment) prints `1` and `4`.
+
+### Phase 23 review fixes
+
+Review of the [checked list](https://github.com/CWBudde/go-dws/blob/c9f88b4dfb8860985524daae4aebe2fb19c355cc/PLAN.md#phase-23-script-attributes-and-reflection)
+found additional cases beyond the six drivers. The
+[public engine tests](../../pkg/dwscript/rtti/rtti_test.go) exercise
+each in both compatibility modes, compiling once and running twice.
+
+- `TestRTTILaterDeclarations` printed `00` after an empty read, a class
+  declaration and another read. It now prints `02`. The private unit
+  extends its cache after new declarations. Only the new constructors
+  run. Failed extensions clean up and can retry. Earlier descriptors
+  still work after an extension, even when a partial declaration changes
+  virtual slot order. [TestRTTIUnitInitialization](../../pkg/dwscript/rtti/unit_native_test.go)
+  also changed from `1TFirst` to `1TFirstTSecond`.
+- `TestRTTIForwardAttributes` produced `BC3TOtherTT`. A forward and
+  its completion now share one checked identity and retain both tags
+  in declaration order. The expected output is `ABC4TTOtherTT`.
+- `TestRTTIClassAliases` stopped after `TC` and `TestRTTIMetaclassArguments`
+  after `T`. A transparent alias now resolves to its underlying class.
+  Both `TClass` and a restricted `class of TBase` use the actual inheritance
+  chain when binding fields or method arguments.
+- `TestRTTIVariantArguments` printed `43` from a direct call, then
+  rejected the boxed numeric string in the reflected call. Both paths
+  now print `43`. A numeric value also converts to string on assignment.
+  Invalid text still fails before the target body runs.
+- `TestRTTIBoundEvent` called the first handler directly but failed
+  to reinstall it through the property. A method pointer now accepts a
+  compatible bound method or `nil`. The test checks rejected free routines,
+  mismatched signatures and release of the receiver.
+- [TestAttributeGroupFormatting](../../pkg/printer/attributes_test.go)
+  caught the detailed formatter emitting 23 tokens for a 15-token
+  declaration. The parser identifies synthesized auto-property storage.
+  The printer omits it and the implied accessors while preserving explicit
+  fields. Both styles round-trip annotated instance and class properties.

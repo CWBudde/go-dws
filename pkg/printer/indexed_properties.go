@@ -52,14 +52,14 @@ func (p *Printer) printPropertyDecl(pd *ast.PropertyDecl) {
 		p.printDWScript(pd.IndexValue)
 	}
 
-	if pd.ReadSpec != nil {
+	if !pd.IsAutoProperty && pd.ReadSpec != nil {
 		p.space()
 		p.write("read")
 		p.space()
 		p.printDWScript(pd.ReadSpec)
 	}
 
-	if pd.WriteSpec != nil {
+	if !pd.IsAutoProperty && pd.WriteSpec != nil {
 		p.space()
 		p.write("write")
 		p.space()
