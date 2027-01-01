@@ -3,7 +3,6 @@ package units
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -11,6 +10,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/internal/parser"
 	"github.com/cwbudde/go-dws/internal/semantic"
+	"github.com/cwbudde/go-dws/internal/sourcefs"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
@@ -18,6 +18,7 @@ import (
 // UnitRegistry manages loaded units and handles unit dependencies.
 // It caches compiled units to avoid reloading and detects circular dependencies.
 type UnitRegistry struct {
+	sources         *sourcefs.Roots
 	includeResolver lexer.IncludeResolver
 	readSource      func(string) ([]byte, error)
 	// units maps unit names to loaded Unit instances (case-insensitive)
@@ -83,10 +84,17 @@ func (r *UnitRegistry) SetDefines(names []string) {
 // NewUnitRegistry creates a new unit registry with the given search paths.
 // If no search paths are provided, only the current directory is searched.
 func NewUnitRegistry(searchPaths []string) *UnitRegistry {
-	if searchPaths == nil {
+	return NewSourceRegistry(searchPaths, nil)
+}
+
+// NewSourceRegistry scopes discovery, source reads and unit-relative includes
+// to the same roots. A restricted registry never consults the unrooted cache.
+func NewSourceRegistry(searchPaths []string, roots *sourcefs.Roots) *UnitRegistry {
+	if roots == nil && searchPaths == nil {
 		searchPaths = []string{"."}
 	}
 	return &UnitRegistry{
+		sources:      roots,
 		units:        ident.NewMap[*Unit](),
 		loading:      make(map[string]bool),
 		loadingChain: make([]string, 0),
@@ -169,7 +177,7 @@ func (r *UnitRegistry) loadUnit(name string, searchPaths []string, forAnalysis b
 
 	// Clear keeps the parse cache. Rebuild the dependency graph even on
 	// cache hits so validation and initialization see every peer.
-	if cached, found := r.cache.Get(normalized); found {
+	if cached, found := r.cachedUnit(normalized); found {
 		imports := sectionImports(nil, cached.InterfaceSection)
 		imports = sectionImports(imports, cached.ImplementationSection)
 		if err := r.loadImports(imports, paths, cached, forAnalysis); err != nil {
@@ -179,7 +187,7 @@ func (r *UnitRegistry) loadUnit(name string, searchPaths []string, forAnalysis b
 	}
 
 	// Find the unit file
-	filePath, err := findUnitExcluding(name, paths, r.sourceFile, r.extensions...)
+	filePath, err := findUnitExcluding(r.sources, name, paths, r.sourceFile, r.extensions...)
 	if errors.Is(err, errUnitNotFound) && semantic.IsImplicitUnit(name) {
 		// Keep the dependency graph intact for explicit uses. Its builtins
 		// already live in the enclosing compiler and interpreter scopes.
@@ -207,11 +215,18 @@ func (r *UnitRegistry) loadUnit(name string, searchPaths []string, forAnalysis b
 	return unit, nil
 }
 
+func (r *UnitRegistry) cachedUnit(name string) (*Unit, bool) {
+	if r.sources != nil {
+		return nil, false
+	}
+	return r.cache.Get(name)
+}
+
 func (r *UnitRegistry) readUnit(name, filePath string, forAnalysis bool) (*Unit, []*ast.Identifier, error) {
 	// Read the source file
 	read := r.readSource
 	if read == nil {
-		read = os.ReadFile
+		read = r.sources.ReadFile
 	}
 	source, err := read(filePath)
 	if err != nil {
@@ -221,7 +236,7 @@ func (r *UnitRegistry) readUnit(name, filePath string, forAnalysis bool) (*Unit,
 	// Parse the unit file
 	resolver := r.includeResolver
 	if resolver == nil {
-		resolver = lexer.NewFileIncludeResolver(filepath.Dir(filePath))
+		resolver = lexer.SourceIncludeResolver(filepath.Dir(filePath), r.sources)
 	}
 	l := lexer.New(string(source), lexer.WithIncludeResolver(resolver), lexer.WithDefines(r.defines...), lexer.WithFilterScript(r.filterScript))
 	p := parser.NewParserBuilder(l).WithStrictMode(r.dwscriptCompatibility).WithFilterScript(r.filterScript).Build()
@@ -526,7 +541,7 @@ func (r *UnitRegistry) ComputeInitializationOrder() ([]string, error) {
 // Each execution needs its own registry because importing unit implementations
 // fills FunctionSymbols lazily.
 func (r *UnitRegistry) CloneForExecution() *UnitRegistry {
-	clone := NewUnitRegistry(append([]string(nil), r.searchPaths...))
+	clone := NewSourceRegistry(append([]string(nil), r.searchPaths...), r.sources)
 	clone.SetSourceFile(r.sourceFile)
 	clone.SetSourceLookup(r.extensions, r.includeResolver)
 	clone.SetDefines(r.defines)

@@ -3,8 +3,6 @@ package filter
 import (
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -35,7 +33,7 @@ func newFiles(opts Options) *files {
 
 func (f *files) config() frontend.Options {
 	cfg := f.opts.Frontend
-	if len(cfg.UnitSearchPaths) == 0 {
+	if len(cfg.UnitSearchPaths) == 0 && cfg.SourceRoots == nil {
 		// An unnamed template must not implicitly search the process CWD.
 		cfg.UnitSearchPaths = []string{cfg.IncludeDir}
 	}
@@ -48,21 +46,10 @@ func (f *files) config() frontend.Options {
 	return cfg
 }
 
-// Use os.Root even for a resolved unit, since a symlink can point outside
-// a configured directory. The open file is the only content we decode.
-func readWithin(root, name string) (string, error) {
-	if root == "" {
-		return "", errors.New("no include root configured")
-	}
-	if !filepath.IsLocal(name) {
-		return "", fmt.Errorf("path %q outside configured root", name)
-	}
-	dir, err := os.OpenRoot(root)
+// Keep the template directory constraint inside any compiler source grant.
+func (f *files) readWithin(root, name string) (string, error) {
+	data, err := f.opts.Frontend.SourceRoots.ReadWithin(root, name)
 	if err != nil {
-		return "", err
-	}
-	data, err := fs.ReadFile(dir.FS(), filepath.ToSlash(filepath.Clean(name)))
-	if err = errors.Join(err, dir.Close()); err != nil {
 		return "", err
 	}
 	return encoding.DecodeBytes(data)
@@ -74,11 +61,16 @@ func rawSource(name, text string) Source {
 }
 
 func (f *files) unit(path string) ([]byte, error) {
-	text, err := readWithin(filepath.Dir(path), filepath.Base(path))
+	text, err := f.readWithin(filepath.Dir(path), filepath.Base(path))
 	if err != nil {
 		return nil, err
 	}
-	s, err := f.expand(rawSource(path, text), path, includeSite{})
+	var site includeSite
+	if f.opts.Frontend.SourceRoots != nil {
+		// A granted unit can live in a different directory from the page.
+		site.root = filepath.Dir(path)
+	}
+	s, err := f.expand(rawSource(path, text), path, site)
 	if err != nil {
 		return nil, err
 	}
@@ -88,8 +80,8 @@ func (f *files) unit(path string) ([]byte, error) {
 // A filtered include starts a separate page compiler. Retain the include's
 // directory and depth in that compiler while keeping the original root.
 type includeSite struct {
-	path, name string
-	depth      int
+	root, path, name string
+	depth            int
 }
 
 type included struct {
@@ -193,14 +185,17 @@ func (f *files) open(d lexer.IncludeDirective, stack []included, seen map[string
 			return included{}, errors.New("cyclic include")
 		}
 	}
-	root := f.opts.Frontend.IncludeDir
-	data, err := readWithin(root, rel)
+	root := parent.root
+	if root == "" {
+		root = f.opts.Frontend.IncludeDir
+	}
+	data, err := f.readWithin(root, rel)
 	if err != nil {
 		return included{}, err
 	}
 	seen[key] = true
 	path := filepath.Join(root, rel)
-	child := included{includeSite: includeSite{path: rel, name: d.Name, depth: parent.depth + 1}}
+	child := included{includeSite: includeSite{root: root, path: rel, name: d.Name, depth: parent.depth + 1}}
 	if d.Filtered {
 		if f.script {
 			return included{}, errors.New("filtered includes require an HTML block")

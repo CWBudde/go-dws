@@ -43,3 +43,37 @@ names, invalid roots and search paths outside the grants. It copies both
 lists. Keep them stable until construction returns, including when reusing
 the same option. `WithPlatform` works in either order. The Go host retains
 direct access to `Engine.Platform()` and `Engine.FS()`.
+
+## Source access during compilation
+
+`SourceRoots` grants directory trees for reading dependencies. It covers
+unit discovery, directory listings, ordinary and filtered includes, and
+the browser compiler used by templates. It is independent of the runtime
+filesystem. Supplying a filename never grants its directory or causes the
+compiler to load the main source from disk.
+
+- Use `CompileNamed` for file includes. A relative filename is interpreted
+  under the first grant. `%MAINFILE%` retains the spelling you supplied.
+  Nested includes resolve from their parent. With a policy, active file
+  includes in unnamed source and display names such as `<eval>` are errors.
+  Inactive directives need no grant.
+- The default unit search tries the source directory if granted, then the
+  roots in order. `WithUnitSearchPaths` replaces that list. There is no
+  fallback to the current directory, home directory or `DWSCRIPT_PATH`.
+  Exact filenames win. Multiple case-insensitive matches for the same
+  extension without an exact match produce an error.
+- Template `IncludeDir` and the page's directory are subject to the same
+  grants. An include must also stay within its template root. Under a policy,
+  an imported template unit resolves its includes within its own directory.
+- Restricted lookup uses [Go's rooted file operations](https://pkg.go.dev/os@go1.24.13#Root)
+  and checks that the opened root still identifies the configured directory.
+  A relative symlink can stay inside the root. Absolute symlinks and links
+  leading outside are rejected. Choose directories whose contents and mount
+  points you control. Go's root boundary permits mount points and special
+  files. The [JavaScript implementation](https://go.dev/blog/osroot)
+  cannot guarantee confinement during concurrent renames, so an explicit
+  policy on js/wasm rejects nonempty host source roots. Source strings,
+  implicit language units and the runtime virtual filesystem remain available.
+- Each restricted compilation resolves dependencies afresh. Reusing the
+  resulting program needs neither those files nor new source grants.
+  Code and literals already included in a program are part of that program.

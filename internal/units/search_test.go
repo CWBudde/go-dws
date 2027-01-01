@@ -172,14 +172,14 @@ func TestFindUnitExcludingSource(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := findUnitExcluding("Same", []string{dir}, driver)
+	got, err := findUnitExcluding(nil, "Same", []string{dir}, driver)
 	if err != nil || got != unit {
 		t.Fatalf("excluded driver: got %q, %v; want %q", got, err, unit)
 	}
 	if err := os.Remove(unit); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := findUnitExcluding("Same", []string{dir}, driver); err == nil {
+	if _, err := findUnitExcluding(nil, "Same", []string{dir}, driver); err == nil {
 		t.Fatal("excluded driver must not be used when no unit remains")
 	}
 }
@@ -298,7 +298,7 @@ func TestFileExists(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := unitFileExists(tt.path, "")
+			result, err := unitFileExists(nil, tt.path, "")
 			if err != nil {
 				t.Fatal(err)
 			}

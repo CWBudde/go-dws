@@ -46,7 +46,8 @@ type TemplateDiagnostic struct {
 // <%pas2js ... %> emits JavaScript for the page. Go never executes that code.
 //
 // Includes and units are read from the host filesystem at compile time,
-// independently of [WithPlatform]. Browser code always requires type checking
+// independently of [WithPlatform]. [WithCapabilities] limits both server
+// and browser dependencies. Browser code always requires type checking
 // and cannot call registered Go functions. Templates require [CompileModeAST].
 func (e *Engine) CompileTemplate(source string, options TemplateOptions) (*Program, error) {
 	if e.options.CompileMode == CompileModeBytecode {
@@ -60,6 +61,13 @@ func (e *Engine) CompileTemplate(source string, options TemplateOptions) (*Progr
 	opts.Defines = options.Defines
 	if options.IncludeDir != "" {
 		opts.IncludeDir = options.IncludeDir
+		if e.sources != nil {
+			dir, err := e.sources.IncludeDir(options.IncludeDir)
+			if err != nil {
+				return nil, err
+			}
+			opts.IncludeDir = dir
+		}
 	}
 	r, err := filter.Compile(source, filter.Options{Frontend: opts, MaxDepth: options.MaxIncludeDepth, Release: options.Release})
 	if err != nil {

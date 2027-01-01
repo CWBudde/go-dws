@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **20.3**.
+Start with **20.4**.
 Work down one checklist at a time. The later library phases build on the
 host capabilities and bindings in phases 20 and 21.
 
@@ -60,7 +60,7 @@ engine's service calls. A Go callback still has the authority of its host proces
   file builtins, shared variables, clock, sleep, output and Go callbacks from
   compile through finalization. Record which calls happen before `Run` and which
   are available with unchecked evaluation, checked AST and VM execution.
-- [x] 20.2 **Add explicit grants.** Introduce `WithCapabilities(Capabilities) Option`
+- [x] [20.2](https://github.com/CWBudde/go-dws/commit/c6c18090333d80a4ce9232c47680fe780e5f00de) **Add explicit grants.** Introduce `WithCapabilities(Capabilities) Option`
   in [pkg/dwscript](pkg/dwscript/). Omitting the option preserves existing
   behaviour. An explicit empty policy grants no source roots, file access,
   shared state, clock, sleep, registered calls or optional libraries. Treat
@@ -68,7 +68,7 @@ engine's service calls. A Go callback still has the authority of its host proces
   under both policies and verify the writer receives exactly `7`. Copy lists
   at engine construction. Reject invalid or conflicting settings and test
   option order with `WithPlatform`.
-- [ ] 20.3 **Constrain dependency lookup.** Route [unit search](internal/units/search.go),
+- [x] 20.3 **Constrain dependency lookup.** Route [unit search](internal/units/search.go),
   source reads, nested includes and [template expansion](internal/filter/include.go)
   through granted roots, including metadata lookups, alternate spellings and
   caches. Verify relative paths, symlinks, case collisions, cycles, inactive

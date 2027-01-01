@@ -18,6 +18,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/internal/parser"
 	"github.com/cwbudde/go-dws/internal/semantic"
+	"github.com/cwbudde/go-dws/internal/sourcefs"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/internal/units"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -245,6 +246,9 @@ func (r *Result) HintStrings() []string {
 
 // Options configures the shared compile pipeline.
 type Options struct {
+	// SourceRoots confines filesystem-backed sources and metadata. Nil
+	// preserves the ordinary host search and include defaults.
+	SourceRoots *sourcefs.Roots
 	// HostFunctions holds registered Go signatures keyed by normalized name.
 	HostFunctions map[string]*types.FunctionType
 	// HostCalls optionally collects checked lookups by callee node from
@@ -322,8 +326,8 @@ func ParseWithFilename(source, filename string) *Result {
 // ParseWithOptions parses source without semantic analysis.
 func ParseWithOptions(source string, opts Options) *Result {
 	resolver := opts.IncludeResolver
-	if resolver == nil && opts.IncludeDir != "" {
-		resolver = lexer.NewFileIncludeResolver(opts.IncludeDir)
+	if resolver == nil && (opts.IncludeDir != "" || opts.SourceRoots != nil) {
+		resolver = lexer.SourceIncludeResolver(opts.IncludeDir, opts.SourceRoots)
 	}
 	mainFile := opts.MainFileName
 	if opts.AnonymousMain {

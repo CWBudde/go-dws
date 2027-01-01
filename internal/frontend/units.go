@@ -65,14 +65,17 @@ func loadUnits(result *Result, opts Options) (err error) {
 	if len(imports) == 0 {
 		return nil
 	}
-	paths := opts.UnitSearchPaths
-	if len(paths) == 0 {
+	paths, source := opts.UnitSearchPaths, opts.Filename
+	if roots := opts.SourceRoots; roots != nil {
+		paths = roots.SearchPaths(opts.IncludeDir, paths)
+		source = roots.Anchor(source)
+	} else if len(paths) == 0 {
 		if dir := includeDirFor(opts.Filename); dir != "" {
 			paths = []string{dir}
 		}
 	}
-	registry := units.NewUnitRegistry(paths)
-	registry.SetSourceFile(opts.Filename)
+	registry := units.NewSourceRegistry(paths, opts.SourceRoots)
+	registry.SetSourceFile(source)
 	registry.SetSourceLookup(opts.UnitExtensions, opts.IncludeResolver)
 	registry.SetSourceReader(opts.UnitReader)
 	registry.SetDefines(opts.Defines)

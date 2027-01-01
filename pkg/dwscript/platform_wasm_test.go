@@ -48,3 +48,14 @@ func TestEngine_DefaultWASMFileSystem(t *testing.T) {
 	checkRun(second, "second\n")
 	checkRun(first, "first\n")
 }
+
+// A JS platform cannot provide descriptor-relative source confinement. Its
+// virtual files are runtime files and never serve as compiler source roots.
+func TestWASMSourceRoots(t *testing.T) {
+	if e, err := New(WithCapabilities(Capabilities{SourceRoots: []string{"."}})); e != nil || err == nil {
+		t.Fatalf("JS compiler accepted host source roots: %v, %v", e, err)
+	}
+	if _, err := New(WithCapabilities(Capabilities{})); err != nil {
+		t.Fatal(err)
+	}
+}

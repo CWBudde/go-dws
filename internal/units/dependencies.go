@@ -46,6 +46,9 @@ func (r *UnitRegistry) finishLoad(start int, loadErr error) error {
 		return loadErr
 	}
 	r.propagateRecovery(added)
+	if r.sources != nil {
+		return nil // Cache validation uses unscoped host metadata.
+	}
 	for _, name := range added {
 		unit, _ := r.GetUnit(name)
 		if !unit.Implicit && unit.RecoveryError == nil {

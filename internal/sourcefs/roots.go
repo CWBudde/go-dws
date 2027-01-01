@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 )
 
 // Roots records the directories selected by the host at engine construction.
@@ -21,6 +23,11 @@ type directory struct {
 
 // New resolves the host's paths once, so a later chdir cannot change the grant.
 func New(paths []string) (*Roots, error) {
+	// On GOOS=js os.Root cannot reliably confine symlinks across renames.
+	// Keep the in-memory compiler available, without granting host paths.
+	if runtime.GOOS == "js" && len(paths) != 0 {
+		return nil, fmt.Errorf("source roots are unavailable on js/wasm")
+	}
 	r := &Roots{}
 	for _, path := range paths {
 		if path == "" {
@@ -79,10 +86,45 @@ func (r *Roots) UnitPaths(paths []string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if _, _, err := r.locate(abs); err != nil {
+		info, err := r.Stat(abs)
+		if err != nil {
 			return nil, fmt.Errorf("unit search path: %w", err)
+		}
+		if !info.IsDir() {
+			return nil, fmt.Errorf("unit search path %q is not a directory", path)
 		}
 		result[i] = abs
 	}
 	return result, nil
+}
+
+// Anchor interprets relative source identities under the first grant. It
+// never consults the current directory or turns a display name into a path.
+func (r *Roots) Anchor(path string) string {
+	if path == "" || filepath.IsAbs(path) || len(r.dirs) == 0 {
+		return path
+	}
+	return filepath.Join(r.dirs[0].path, path)
+}
+
+// SearchPaths prefers the main source directory when it is inside a
+// grant. Explicit unit paths override these defaults.
+func (r *Roots) SearchPaths(dir string, explicit []string) []string {
+	if len(explicit) != 0 {
+		return explicit
+	}
+	paths := r.Paths()
+	if dir != "" {
+		if _, _, err := r.locate(dir); err == nil {
+			return append([]string{dir}, slices.DeleteFunc(paths, func(p string) bool { return p == dir })...)
+		}
+	}
+	return paths
+}
+
+// IncludeDir checks a template's explicit directory without reading it.
+func (r *Roots) IncludeDir(name string) (string, error) {
+	dir := r.Anchor(name)
+	_, _, err := r.locate(dir)
+	return dir, err
 }

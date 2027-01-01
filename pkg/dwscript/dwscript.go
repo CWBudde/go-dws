@@ -66,13 +66,15 @@ func (e *Engine) Compile(source string) (*Program, error) {
 // CompileNamed compiles the supplied source using filename for %MAINFILE%,
 // relative includes and unit lookup. It does not read the main file. A path
 // enables includes from the host filesystem during compilation, independent
-// of [WithPlatform]. Only use paths with source trusted to read those files.
-// An empty name or a display name such as "<eval>" disables file includes
-// in the main source.
+// of [WithPlatform]. Use [WithCapabilities] to limit all source dependencies.
+// With a policy, relative names start at the first granted root and file
+// includes in unnamed or display sources such as "<eval>" are errors.
+// Without one, such includes are ignored.
 //
-// Unless [WithUnitSearchPaths] specifies directories, a path also selects
-// the main file's directory for unit lookup. Dependencies are resolved once
-// and the returned program can run after the source files are removed.
+// Unless [WithUnitSearchPaths] specifies directories, unit lookup uses the
+// source directory when permitted, followed by any granted source roots.
+// Dependencies are resolved once. The returned program can run after the
+// source files are removed.
 func (e *Engine) CompileNamed(filename, source string) (*Program, error) {
 	opts := e.compileOptions(filename)
 	return e.program(frontend.CompileWithOptions(source, opts), opts, false)
@@ -80,6 +82,10 @@ func (e *Engine) CompileNamed(filename, source string) (*Program, error) {
 
 func (e *Engine) compileOptions(filename string) frontend.Options {
 	opts := frontend.OptionsForFile(filename)
+	if e.sources != nil {
+		opts.SourceRoots = e.sources
+		opts.IncludeDir = e.sources.Anchor(opts.IncludeDir)
+	}
 	opts.HostCalls = make(map[*ast.Identifier]*types.FunctionType)
 	opts.DWScriptCompatibility = e.options.DWScriptCompatibility
 	opts.HintsLevel = semantic.HintsLevelPedantic

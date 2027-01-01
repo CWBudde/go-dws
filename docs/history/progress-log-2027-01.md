@@ -598,3 +598,31 @@ final options, including the search path in either order.
 with default and explicit empty policies in all three modes. Supplying
 the platform before or after the policy made no service calls.
 The following items enforce the policy at each point of use.
+
+### 20.3 Source dependencies
+
+`TestSourceGrants` first showed all three modes compiling a disk include
+with an empty policy. `TestSourceGrantLinks` followed a link outside the
+root. Both server and page dependencies accepted ungranted template paths.
+`TestRestrictedUnitReload` reused an old unit after replacing its path with
+a link to a file having the same timestamp. The restricted compiler now
+uses [rooted lookup](../guide/host-capabilities.md#source-access-during-compilation)
+for metadata and content. Its per-compilation registry skips the ordinary
+file timestamp cache. A real read inside the grant reached the operation
+once and both ungranted controls reached it zero times.
+
+The controls cover changed working directories, environment paths,
+mixed case, ambiguous fallback, nested includes, implicit units, cycles,
+inactive directives, replacement of a root and source exclusion when a
+driver shares a unit's filename. Unit paths that point to files or escape
+through symlinks now fail construction. A template unit with its own
+include first failed without a page include directory. It now resolves
+the dependency within that unit's directory. The js/wasm build rejects
+host source roots because [Go documents a limitation](https://go.dev/blog/osroot)
+on symlink confinement there.
+
+`just filter-check` initially lost Chromium on launch in the sandbox,
+including `TestFilterBrowser` on the pre-phase tree. The offline run
+outside the sandbox passed 10/10 HTML, 57/57 ordinary and 57/57 release
+JavaScript drivers, and 5/5 negative cases. Both interpreter reports
+kept the same failing filenames.

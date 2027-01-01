@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/encoding"
+	"github.com/cwbudde/go-dws/internal/sourcefs"
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
@@ -59,7 +60,16 @@ type includeFrame struct {
 // BOM/UTF-16 handling as top-level sources so included content matches DWScript's
 // file reading.
 func NewFileIncludeResolver(baseDir string) IncludeResolver {
+	return SourceIncludeResolver(baseDir, nil)
+}
+
+// SourceIncludeResolver uses the compiler's directory grants for every level
+// of inclusion. An anonymous main source has no base for file directives.
+func SourceIncludeResolver(baseDir string, roots *sourcefs.Roots) IncludeResolver {
 	return func(name, fromPath string) (string, string, error) {
+		if roots != nil && baseDir == "" {
+			return "", "", fmt.Errorf("source access denied: file includes require a source path")
+		}
 		path := name
 		if !filepath.IsAbs(path) {
 			dir := baseDir
@@ -67,6 +77,15 @@ func NewFileIncludeResolver(baseDir string) IncludeResolver {
 				dir = filepath.Dir(fromPath)
 			}
 			path = filepath.Join(dir, name)
+		}
+		if roots != nil {
+			path = filepath.Clean(path)
+			data, err := roots.ReadFile(path)
+			if err != nil {
+				return "", "", err
+			}
+			content, err := encoding.DecodeBytes(data)
+			return content, path, err
 		}
 		content, err := encoding.DecodeFile(path)
 		if err != nil {

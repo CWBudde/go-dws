@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/cwbudde/go-dws/internal/sourcefs"
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
@@ -30,17 +31,19 @@ var errUnitNotFound = errors.New("unit file not found")
 //
 //	path, err := FindUnit("MyUnit", []string{".", "./lib", "/usr/share/dwscript"})
 func FindUnit(name string, paths []string) (string, error) {
-	return findUnitExcluding(name, paths, "")
+	return findUnitExcluding(nil, name, paths, "")
 }
 
 // findUnitExcluding retains the normal search order while skipping the source
 // currently being compiled, which can share a stem with a Pascal unit.
-func findUnitExcluding(name string, paths []string, sourceFile string, extensions ...string) (string, error) {
+func findUnitExcluding(roots *sourcefs.Roots, name string, paths []string, sourceFile string, extensions ...string) (string, error) {
 	if len(extensions) == 0 {
 		extensions = []string{".dws", ".pas"}
 	}
-	sourceFile = absoluteSourcePath(sourceFile)
-	paths = withDefaultPath(paths)
+	if roots == nil {
+		sourceFile = absoluteSourcePath(sourceFile)
+		paths = withDefaultPath(paths)
+	}
 
 	var attempted []string
 	var searchErr error
@@ -48,35 +51,26 @@ func findUnitExcluding(name string, paths []string, sourceFile string, extension
 		if dir == "" {
 			continue
 		}
-		root, err := filepath.Abs(dir)
-		if err != nil {
-			searchErr = err
-			continue
+		if roots == nil {
+			abs, err := filepath.Abs(dir)
+			if err != nil {
+				searchErr = err
+				continue
+			}
+			dir = abs
 		}
-		// Prefer the exact spelling within each extension. ReadDir returns
-		// sorted names, so mixed-case fallback is deterministic on Unix too.
-		var entries []os.DirEntry
+		search := directorySearch{roots: roots, dir: dir, excluded: sourceFile}
 		for _, ext := range extensions {
 			filename := name + ext
-			path := filepath.Join(root, filename)
-			attempted = append(attempted, path)
-			if found, err := unitFileExists(path, sourceFile); found {
+			attempted = append(attempted, filepath.Join(dir, filename))
+			path, err := search.match(filename)
+			if path != "" {
 				return path, nil
-			} else if err != nil {
-				searchErr = err
 			}
-			if entries == nil {
-				entries, err = os.ReadDir(root)
-				if err != nil {
-					if !os.IsNotExist(err) {
-						searchErr = err
-					}
-					continue
+			if err != nil {
+				if roots != nil {
+					return "", err
 				}
-			}
-			if candidate, err := unitCaseMatch(root, filename, sourceFile, entries); candidate != "" {
-				return candidate, nil
-			} else if err != nil {
 				searchErr = err
 			}
 		}
@@ -87,20 +81,68 @@ func findUnitExcluding(name string, paths []string, sourceFile string, extension
 	return "", fmt.Errorf("%w: '%s' (searched %d locations: %s)", errUnitNotFound, name, len(attempted), strings.Join(attempted[:min(5, len(attempted))], ", "))
 }
 
-func unitCaseMatch(root, filename, sourceFile string, entries []os.DirEntry) (string, error) {
+// Prefer an exact name within each extension. Directory entries are sorted
+// for the historical first-match rule. Restricted compilers reject ambiguous
+// fallback rather than silently selecting one of two different files.
+type directorySearch struct {
+	roots         *sourcefs.Roots
+	dir, excluded string
+	entries       []os.DirEntry
+}
+
+func (s *directorySearch) match(filename string) (string, error) {
+	path := filepath.Join(s.dir, filename)
+	found, searchErr := unitFileExists(s.roots, path, s.excluded)
+	if found {
+		return path, nil
+	}
+	if searchErr != nil && s.roots != nil {
+		return "", searchErr
+	}
+	if s.entries == nil {
+		entries, err := s.roots.ReadDir(s.dir)
+		if errors.Is(err, os.ErrNotExist) {
+			return "", searchErr
+		}
+		if err != nil {
+			return "", err
+		}
+		s.entries = entries
+	}
+	match, err := s.caseMatch(filename)
+	if err != nil || match != "" {
+		return match, err
+	}
+	return "", searchErr
+}
+
+func (s *directorySearch) caseMatch(filename string) (string, error) {
+	var match string
 	var searchErr error
-	for _, entry := range entries {
+	for _, entry := range s.entries {
 		if !ident.Equal(entry.Name(), filename) {
 			continue
 		}
-		candidate := filepath.Join(root, entry.Name())
-		if found, err := unitFileExists(candidate, sourceFile); found {
-			return candidate, nil
-		} else if err != nil {
+		candidate := filepath.Join(s.dir, entry.Name())
+		found, err := unitFileExists(s.roots, candidate, s.excluded)
+		if err != nil {
 			searchErr = err
 		}
+		if !found {
+			continue
+		}
+		if s.roots == nil {
+			return candidate, nil
+		}
+		if match != "" {
+			return "", fmt.Errorf("ambiguous unit filename %q", filename)
+		}
+		match = candidate
 	}
-	return "", searchErr
+	if searchErr != nil {
+		return "", searchErr
+	}
+	return match, nil
 }
 
 func withDefaultPath(paths []string) []string {
@@ -121,12 +163,12 @@ func absoluteSourcePath(path string) string {
 	return absolute
 }
 
-func unitFileExists(path, excluded string) (bool, error) {
+func unitFileExists(roots *sourcefs.Roots, path, excluded string) (bool, error) {
 	if path == excluded {
 		return false, nil
 	}
-	info, err := os.Stat(path)
-	if os.IsNotExist(err) {
+	info, err := roots.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
 	if err != nil {
