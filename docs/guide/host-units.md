@@ -333,6 +333,9 @@ PrintLn(b.ToString);   // another: 3
   use `Add` to insert in order. The default `dupIgnore` keeps an existing
   match. `dupAccept` permits duplicates and `dupError` raises an exception.
   Comparisons use the interpreter's `CompareStr` and `CompareText`.
+  As in the [reference list](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/ClassesLib/dwsClasses.pas#L766-L770),
+  `Exchange` can reorder a sorted list. Set `Sorted` to false and back
+  to true to restore order before a binary search or sorted insertion.
   File loading and saving are unavailable.
 
 ### Objects and ownership
@@ -383,8 +386,9 @@ r.Close;
   byte string. `Close` discards it.
 - Read entries in insertion order with `Count` and the zero-based
   `Names`, `ZipSize`, `FullSize` and `Data` properties. `IndexOf` returns
-  the first exact name match or `-1`. The reader checks lengths and CRC
-  when reading data. Corrupt data, bad indices and use after close raise
+  the first exact name match or `-1`. The reader verifies both lengths
+  and CRC on access, including the end of the compressed stream.
+  Corrupt data, bad indices and use after close raise
   `EHost`, including a second close.
 - `TDeflateCompressor.Create` defaults to level 7. Call `WriteData` for
   each chunk. `CRC32` and `SizeIn` track the input as it arrives. `Flush`

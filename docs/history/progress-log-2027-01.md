@@ -1138,3 +1138,67 @@ a planned one, failed the control. A [combined script](../../internal/testutil/h
 kept an INI document alive through its list, used a derived entry name
 and read the contents back from ZIP. Denying any one of its four host
 units on a separate executing engine prevented even the first print.
+
+### Phase 22 review fixes
+
+The independent review of [22.1–22.5](https://github.com/CWBudde/go-dws/blob/489a72600c46a4ffb8fcc4d7812b7a0e50dcead4/PLAN.md#phase-22-collections-and-file-helpers)
+and follow-up lifetime checks exposed three cases outside the original
+scripts. The [evaluator fix](https://github.com/CWBudde/go-dws/commit/3226e3765625b0ce1a88df0959fe40a7a4f9061a)
+and [ZIP fix](https://github.com/CWBudde/go-dws/commit/c69213e02cb23bd48e1f928c0b16461cf165d628)
+include reproductions for each case.
+
+- In [checked compound assignments](../../pkg/dwscript/compound_class_test.go),
+  a base-typed variable holding a derived instance called the child's
+  Variant operator. A base-typed field correctly called the base Integer
+  operator. The checker now records the target type when it binds the
+  operator. The evaluator preserves virtual overrides of the selected
+  method. Unchecked code still uses the runtime class.
+- A right-hand side clearing its receiver's last owner invoked the
+  destructor before the operator. [The builder test](../../internal/testutil/hosttest/classes_test.go)
+  failed with `host object already released` while a direct call succeeded.
+  Every target form now holds the receiver through argument evaluation
+  and releases it at the end of the statement, including on exceptions.
+  The trace changed from `drop arg push end` to `arg push drop end`.
+- [The ZIP reader](../../pkg/dwscript/ziplib/zip_test.go) initially
+  returned `abc` for a five-byte DEFLATE payload advertised as six bytes.
+  A reader-local decoder now checks for an exact end at the last block.
+  Changing the directory alone or both headers raises `EHost`. Valid
+  entries with and without data descriptors still pass.
+
+### Phase 22 verification
+
+Checks used Go 1.24.13, Linux amd64 and Node 22.22.1. All four
+[guide examples](../guide/host-units.md#classes) ran twice with only the
+corresponding unit granted.
+
+- `just host-check` matched all 31 installed drivers, including 12/12
+  ClassesLib, 2/2 IniFileLib and 2/2 selected FunctionsFile results.
+  Each original source compiled once and ran twice. The gate listed
+  42 planned drivers and named the 13 excluded file-service drivers
+  separately. A fresh engine without the units rejected the installed
+  sources even with grants.
+- `go test -count=1 -p=5 -timeout=25m ./...` and `just test-unit`
+  with `-count=1 -p=4 -timeout=40m` each passed in 67 packages.
+  `go test -count=1 -race ./pkg/dwscript ./internal/testutil/hosttest`
+  passed for each new library. A separate race run shared one configured
+  engine across four distinct programs and matched all 32 executions.
+- A public API check round-tripped 16 MiB twice. An extra byte hit the
+  raw compressor and expanded-size limits. A stored entry that would
+  exceed the archive limit failed, and the same writer then accepted a
+  smaller entry.
+- Both interpreter reports matched `298fba40`, including all individual
+  failing filenames. The Go and full CLI reports kept 1,793 passes,
+  221 failures and 27 skips. The in-scope CLI kept 1,793 passes, 26 skips
+  and only `SimpleScripts/for_in_str` and `SimpleScripts/for_in_str2`
+  failing. `just fixture-check` passed. No baseline or status files changed.
+- The focused platform, class, host and package tests passed with cgo
+  disabled on Linux amd64 and 386. The host tests also ran under js/wasm.
+  The four new packages and host tests cross-compiled for Windows amd64
+  and macOS arm64. Those binaries were not executed.
+- `just check-fmt`, goimports, `go vet ./...`, `go build ./...` and
+  `go mod tidy -diff` passed. golangci-lint found no new issues across
+  the phase. `just codedom-check`, `just wasm-test-unit` and
+  `just wasm-smoke` passed. The six CI IR reports and both bytecode
+  reports matched the base. Both VM paths kept 973/976 scored matches.
+  `just filter-check` passed 10 HTML, 57 ordinary JS, 57 release JS
+  and five diagnostic cases after running Chromium outside the sandbox.

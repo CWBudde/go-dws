@@ -8,7 +8,6 @@ host capabilities and bindings in phases 20 and 21.
 
 | Phase | Depends on | Completion check |
 | --- | --- | --- |
-| [22. Collections and file helpers](#phase-22-collections-and-file-helpers) | 21 | 12 class, two in-memory INI and two path comparisons |
 | [23. Script attributes and reflection](#phase-23-script-attributes-and-reflection) | 15–16 and 21 | Six script RTTI drivers and both existing attribute failures |
 | [24. Numeric libraries](#phase-24-numeric-libraries) | 21 | Six complex, two vector and 16 arbitrary-precision drivers |
 | [25. JSON queries](#phase-25-json-queries) | 21 | Six queries over in-memory JSON |
@@ -50,35 +49,6 @@ host capabilities and bindings in phases 20 and 21.
 | --- | --- |
 | A driver silently drops out ([21.1](docs/history/progress-log-2027-01.md#211-optional-fixture-inventory)) | Each report fails even if the remaining results match. |
 | A program crosses engines ([20.7](docs/history/progress-log-2027-01.md#207-reusable-programs-and-dwc), [21.6](docs/history/progress-log-2027-01.md#216-retained-handlers)) | The executing engine controls access and owns live handles. |
-
-## Phase 22. Collections and file helpers
-
-Use [UdwsClassesTests](testdata/fixtures/UdwsClassesTests.pas),
-[UdwsIniFileTests](testdata/fixtures/UdwsIniFileTests.pas) and
-[UdwsFunctionsTests](testdata/fixtures/UdwsFunctionsTests.pas) to select
-portable operations that work without granting filesystem access.
-
-- [x] [22.1](https://github.com/CWBudde/go-dws/commit/920336a9f04620529e6074025c4b2142f381389e) **Bind strings and builders.** Cover `TStringBuilder`, `TStrings`,
-  `TStrings2`, `TStrings_in`, `TStrings_names` and `inference`. Verify default
-  indexing, append, escaping, line endings, lookup, sorting and bounds errors.
-- [x] [22.2](https://github.com/CWBudde/go-dws/commit/583860ae3497a9ffef6d5de624048c35a92ca8a9) **Bind object collections.** Use `TList`, `TStrings_objects`,
-  `subclass1` and `contained` for nil entries, object identity, subclass
-  dispatch and ownership. Trace removals, replacement and teardown.
-- [x] [22.3](https://github.com/CWBudde/go-dws/commit/d5a4dbf220dc9a27cec1195893eec1e038a96a1d) **Compare in-memory compression.** Exercise `deflate_compressor`
-  and `zip_in_memory`. Compare bytes, CRC, lengths, entry order and empty
-  entries. Test malformed data, repeated close and bounded decompression.
-  Keep a byte mismatch visible even if a round trip succeeds.
-- [x] [22.4](https://github.com/CWBudde/go-dws/commit/f5995f4686e19410bfc3a8dad0c6aa87a3c2847c) **Implement in-memory INI operations.** Match `memory` and
-  `erase_delete` for section order, missing keys, updates, key deletion,
-  section erasure and exact serialization. Check isolation across instances.
-- [x] [22.5](https://github.com/CWBudde/go-dws/commit/acf367b210454b0dd1e3dbc783a75142a63ca9e4) **Implement pure path operations.** Match `FunctionsFile/changefileext`
-  and `extract` for empty names, drive paths, UNC names and trailing separators
-  on every host OS. Verify zero filesystem calls, even with access denied.
-
-**Exit checks.** Require `just host-check` to match 12/12 ClassesLib, 2/2
-IniFileLib and both named FunctionsFile cases. Report the other 13 file
-drivers separately. Run the existing [platform tests](pkg/dwscript/platform_test.go)
-to check the two built-in text operations.
 
 ## Phase 23. Script attributes and reflection
 
@@ -342,3 +312,14 @@ completed checklists are linked below.
   See the [completed checklist and commits](https://github.com/CWBudde/go-dws/blob/8d60ee1a4c14ea406bef5d5dc2a70de0be3e6cdd/PLAN.md#phase-21-host-units-and-callbacks),
   [review fixes](docs/history/progress-log-2027-01.md#phase-21-review-fixes)
   and [verification results](docs/history/progress-log-2027-01.md#phase-21-verification).
+
+## Phase 22. Collections and file helpers
+
+- [x] **22.1–22.5 complete.** [Optional host units](docs/guide/host-units.md)
+  provide collections, builders, in-memory ZIP, DEFLATE, INI documents
+  and pure path functions. `just host-check` matched 12/12 ClassesLib,
+  2/2 IniFileLib and 2/2 selected FunctionsFile drivers. The other 13
+  file drivers are listed separately. Both ordinary reports stayed unchanged.
+  See the [completed checklist and commits](https://github.com/CWBudde/go-dws/blob/489a72600c46a4ffb8fcc4d7812b7a0e50dcead4/PLAN.md#phase-22-collections-and-file-helpers),
+  [review fixes](docs/history/progress-log-2027-01.md#phase-22-review-fixes)
+  and [verification results](docs/history/progress-log-2027-01.md#phase-22-verification).
