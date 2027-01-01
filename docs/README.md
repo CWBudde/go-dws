@@ -36,6 +36,7 @@ Status figures are generated, never hand-edited:
 | [`guide/records.md`](guide/records.md) | Record instances, record type values, class members and helpers |
 | [`guide/variant.md`](guide/variant.md) | Variant type semantics and `VarType` codes |
 | [`guide/host-capabilities.md`](guide/host-capabilities.md) | Compile-time and runtime services for Go embedders |
+| [`guide/host-units.md`](guide/host-units.md) | Optional host libraries and their offline fixture inventory |
 | [`guide/global-vars.md`](guide/global-vars.md) | Process-wide global variables and global queues |
 | [`guide/helpers.md`](guide/helpers.md) | Type helpers (`helper for`) |
 | [`guide/interfaces-guide.md`](guide/interfaces-guide.md) | Interfaces: declaration, implementation, casting, external |

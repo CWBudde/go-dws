@@ -811,3 +811,18 @@ check service counts and repeat execution on different engines.
 - `just check-fmt`, `go vet ./...`, `go build ./...` and `go mod tidy -diff`
   passed. The CI lint comparison against `4303ec85` reported zero new
   issues. Unrestricted lint still reports existing findings.
+
+## Phase 21. Host units and callbacks
+
+### 21.1 Optional fixture inventory
+
+`TestHostInventory` first failed to build because there was no independent
+runner. The [manifest](../../internal/testutil/hosttest/inventory_test.go)
+now accounts for 73 drivers, four imports of one support unit and 30
+excluded siblings. `TestInventoryRejectsIncompleteSuites` caught a silent
+driver accepting an unexpected differently cased expectation. The inventory
+now checks that directory entry explicitly. `TestHostOutcomes` distinguishes
+setup, compilation, execution and whitespace failures from a successful
+silent run. `TestHostReportRequiresEveryDriver` rejects omitted, duplicated
+or substituted results, including future suites. All 62 tested Go packages
+passed. The two interpreter reports matched the Phase 20 baseline by name.
