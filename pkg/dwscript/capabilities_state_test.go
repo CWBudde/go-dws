@@ -180,6 +180,39 @@ func TestCapabilityExpiration(t *testing.T) {
 	})
 }
 
+func TestCapabilitySnapshotExpiry(t *testing.T) {
+	// Writing sets a one-second lifetime. Save at 999 ms, restore at
+	// 1,000 ms and read at 2,000 ms. Sampling twice while saving would
+	// encode the remaining millisecond as zero, which means permanent.
+	const source = `
+		WriteGlobalVar('key',42,1);
+		var saved := SaveGlobalVarsToString();
+		CleanupGlobalVars();
+		LoadGlobalVarsFromString(saved);
+		Print(ReadGlobalVarDef('key',0));`
+	for _, policy := range []bool{false, true} {
+		t.Run(fmt.Sprintf("explicit=%t", policy), func(t *testing.T) {
+			steps := []int64{0, 999, 1000, 2000}
+			reads := 0
+			store := builtins.NewGlobalVarStore()
+			store.SetClock(func() time.Time {
+				at := steps[min(reads, len(steps)-1)]
+				reads++
+				return time.UnixMilli(at)
+			})
+			h := &stateHost{Platform: testClock(), store: store}
+			options := []Option{WithPlatform(h), WithOutput(nil)}
+			if policy {
+				options = append(options, WithCapabilities(Capabilities{SharedState: true, Clock: true}))
+			}
+			result, err := newHostEngine(t, options...).Eval(source)
+			if err != nil || result == nil || result.Output != "0" || reads != len(steps) {
+				t.Fatalf("snapshot: %+v, %v, reads=%d", result, err, reads)
+			}
+		})
+	}
+}
+
 func TestCapabilityConcurrentStores(t *testing.T) {
 	for _, shared := range []bool{false, true} {
 		t.Run(fmt.Sprintf("shared=%t", shared), func(t *testing.T) {

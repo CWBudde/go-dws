@@ -129,6 +129,10 @@ func (s *GlobalVarStore) expiryInstant(seconds float64) time.Time {
 // the same lock so another engine cannot insert a timed value between them.
 // The store's direct Go methods pass nil and cannot get a policy error.
 func (s *GlobalVarStore) liveLocked(access *hostplatform.Access, name string, ttl float64) (*globalVarEntry, error) {
+	return s.liveAtLocked(access, name, ttl, s.now)
+}
+
+func (s *GlobalVarStore) liveAtLocked(access *hostplatform.Access, name string, ttl float64, now func() time.Time) (*globalVarEntry, error) {
 	entry := s.vars[name]
 	timed := entry != nil && !entry.expires.IsZero()
 	if timed || ttl > 0 {
@@ -136,7 +140,7 @@ func (s *GlobalVarStore) liveLocked(access *hostplatform.Access, name string, tt
 			return nil, err
 		}
 	}
-	if timed && !s.now().Before(entry.expires) {
+	if timed && !now().Before(entry.expires) {
 		delete(s.vars, name)
 		return nil, nil
 	}
@@ -548,25 +552,25 @@ func (s *GlobalVarStore) save(access *hostplatform.Access) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	// Use a single authorized instant for both liveness and remaining TTL.
+	// A second reading could turn a live key's TTL into zero (permanent).
+	now := sync.OnceValue(s.now)
+	if access == nil {
+		now() // Unrestricted snapshots always sampled the host clock.
+	}
 	names := make([]string, 0, len(s.vars))
-	hasExpiry := false
 	for name := range s.vars {
-		entry, err := s.liveLocked(access, name, 0)
+		entry, err := s.liveAtLocked(access, name, 0, now)
 		if err != nil {
 			return "", err
 		}
 		if entry != nil {
-			hasExpiry = hasExpiry || !entry.expires.IsZero()
 			names = append(names, name)
 		}
 	}
 	sort.Strings(names)
 
 	records := make([]serializedGlobalVar, 0, len(names))
-	var now time.Time
-	if hasExpiry || access == nil {
-		now = s.now()
-	}
 	for _, name := range names {
 		entry := s.vars[name]
 		record := serializedGlobalVar{
@@ -582,7 +586,7 @@ func (s *GlobalVarStore) save(access *hostplatform.Access) (string, error) {
 			record.FloatSpecial = special
 		}
 		if !entry.expires.IsZero() {
-			record.TTL = entry.expires.Sub(now).Seconds()
+			record.TTL = entry.expires.Sub(now()).Seconds()
 		}
 		records = append(records, record)
 	}

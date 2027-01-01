@@ -173,6 +173,10 @@ lifetime fails before replacing any entries. Bulk cleanup and replacing
 all globals with an untimed snapshot need only `SharedState`, since neither
 operation checks the old entries' lifetimes.
 
+Saving a snapshot uses one clock reading to check expiration and compute
+the remaining lifetime of every timed entry. Reloading starts each saved
+lifetime again from the time of restoration.
+
 ## Registered calls
 
 Give `HostCalls` the names supplied to `RegisterFunction` and
