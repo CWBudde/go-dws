@@ -639,3 +639,32 @@ line 2, column 9 for reads and column 3 for writes, preserving `before`
 and the previous file contents. The same test ran on native and Wasm
 defaults and injected filesystems. `TestSourceAndRuntimeFilesAreIndependent`
 checks both directions of the [source and runtime split](../guide/host-capabilities.md#files-during-execution).
+
+### 20.5 Clocks, delays and mutable state
+
+With an empty policy, `TestCapabilityTime` initially recorded one clock
+read and a 3 ms sleep. Granted time macros instead read the system clock,
+ignoring the platform. Active macros now use the [compiling engine's
+clock](../guide/host-capabilities.md#clock-and-sleep) under a policy.
+`TestMacroClockRewind` first returned 4, 5 and 6 on replay of the main
+source and two splices. It now replays 1, 2 and 3 without more calls.
+Runtime denials include indirect reads for two-digit years, UTC conversion,
+date defaults and random seeding. Positive delays have a separate grant.
+
+`TestCapabilityStoreLifetime` initially printed `100100` after seeding the
+process global with 99. Both units in `TestCapabilityPrivateUnits` read and
+overwrote the process entries. Each restricted run now has [its own storage](../guide/host-capabilities.md#globals-private-variables-and-queues)
+unless a host supplies a global store. The global control prints `11` on
+every isolated run. The two private partitions start empty, even when
+sharing globals. A private default runs exactly once per unit on a miss.
+Denied state operations made zero provider calls, including queue reads
+with writable arguments.
+
+Timed entries previously allowed an ungranted clock read through the
+shared store. The store now checks expiration while holding its lock.
+The fake clock keeps a one-second entry live at 999 ms and expires it
+at 1,000 ms. Snapshot round trips retain lifetimes. Clockless callers can
+still round-trip untimed snapshots. Concurrent checked, unchecked and VM
+runs produce 150 increments with explicit sharing and none visible to
+the next isolated run. The race tests passed for all six affected runtime
+and dependency packages. The Wasm clock and global tests passed under Node.

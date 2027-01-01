@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **20.5**.
+Start with **20.6**.
 Work down one checklist at a time. The later library phases build on the
 host capabilities and bindings in phases 20 and 21.
 
@@ -74,12 +74,12 @@ engine's service calls. A Go callback still has the authority of its host proces
   caches. Verify relative paths, symlinks, case collisions, cycles, inactive
   directives, paths supplied with `CompileNamed` and the absence of implicit
   environment or working-directory fallback under a restricted policy.
-- [x] 20.4 **Separate file reads and writes.** Enforce the executing engine's
+- [x] [20.4](https://github.com/CWBudde/go-dws/commit/ac6f253e508aa3f8780e6a30fa1290ec4208fc7a) **Separate file reads and writes.** Enforce the executing engine's
   permissions at [the builtin boundary](internal/builtins/file.go). Test read-only,
   write-only, both and neither with native temporary roots, injected filesystems
   and the Wasm virtual filesystem. A denied operation must give a positioned
   script error without invoking the underlying operation or truncating a file.
-- [ ] 20.5 **Isolate mutable services.** Test clock and sleep separately with
+- [x] 20.5 **Isolate mutable services.** Test clock and sleep separately with
   a fake clock. Cover global, private and queue operations, lazy defaults,
   expiry and [explicit sharing](pkg/dwscript/globalvars.go). A restricted run
   must never fall back to process-wide storage. Verify isolation between two

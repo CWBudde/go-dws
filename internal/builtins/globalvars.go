@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cwbudde/go-dws/internal/hostplatform"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
@@ -123,18 +124,23 @@ func (s *GlobalVarStore) expiryInstant(seconds float64) time.Time {
 	return s.now().Add(time.Duration(seconds * float64(time.Second)))
 }
 
-// liveLocked returns the entry for name if it exists and has not expired.
-// Expired entries are dropped. The caller must hold the write lock.
-func (s *GlobalVarStore) liveLocked(name string) (*globalVarEntry, bool) {
-	entry, ok := s.vars[name]
-	if !ok {
-		return nil, false
+// liveLocked checks both the old lifetime and any proposed new one before
+// reading the clock or changing the entry. The check and the operation hold
+// the same lock so another engine cannot insert a timed value between them.
+// The store's direct Go methods pass nil and cannot get a policy error.
+func (s *GlobalVarStore) liveLocked(access *hostplatform.Access, name string, ttl float64) (*globalVarEntry, error) {
+	entry := s.vars[name]
+	timed := entry != nil && !entry.expires.IsZero()
+	if timed || ttl > 0 {
+		if err := access.CheckClock(); err != nil {
+			return nil, err
+		}
 	}
-	if !entry.expires.IsZero() && !s.now().Before(entry.expires) {
+	if timed && !s.now().Before(entry.expires) {
 		delete(s.vars, name)
-		return nil, false
+		return nil, nil
 	}
-	return entry, true
+	return entry, nil
 }
 
 // Write stores value under name, replacing any previous value.
@@ -148,32 +154,55 @@ func (s *GlobalVarStore) Write(name string, value GlobalVarValue, expireSeconds 
 // Checking the old entry and replacing it happen atomically. The new expiration
 // replaces any previous expiration, with zero or negative meaning no expiration.
 func (s *GlobalVarStore) WriteWithResult(name string, value GlobalVarValue, expireSeconds float64) bool {
+	created, _ := s.write(nil, name, value, expireSeconds) //nolint:errcheck // Direct Go access has no clock restriction.
+	return created
+}
+
+func (s *GlobalVarStore) write(access *hostplatform.Access, name string, value GlobalVarValue, expireSeconds float64) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, existed := s.liveLocked(name)
+	entry, err := s.liveLocked(access, name, expireSeconds)
+	if err != nil {
+		return false, err
+	}
 	s.vars[name] = &globalVarEntry{value: value, expires: s.expiryInstant(expireSeconds)}
-	return !existed
+	return entry == nil, nil
 }
 
 // Read returns the value stored under name and whether it was present.
 // Expired entries report as absent.
 func (s *GlobalVarStore) Read(name string) (GlobalVarValue, bool) {
+	v, found, _ := s.ReadForScript(nil, name) //nolint:errcheck // Direct Go access has no clock restriction.
+	return v, found
+}
+
+// ReadForScript checks expiration on behalf of an authorized state operation.
+// The evaluator also uses it for TryReadGlobalVar's writable operand.
+func (s *GlobalVarStore) ReadForScript(access *hostplatform.Access, name string) (GlobalVarValue, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	entry, ok := s.liveLocked(name)
-	if !ok {
-		return GlobalVarValue{Kind: GlobalVarUnassigned}, false
+	entry, err := s.liveLocked(access, name, 0)
+	if entry == nil {
+		return GlobalVarValue{Kind: GlobalVarUnassigned}, false, err
 	}
-	return entry.value, true
+	return entry.value, true, nil
 }
 
 // Delete removes name from the store and reports whether it was present.
 func (s *GlobalVarStore) Delete(name string) bool {
+	deleted, _ := s.deleteVar(nil, name) //nolint:errcheck // Direct Go access has no clock restriction.
+	return deleted
+}
+
+func (s *GlobalVarStore) deleteVar(access *hostplatform.Access, name string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, existed := s.liveLocked(name)
+	entry, err := s.liveLocked(access, name, 0)
+	if err != nil {
+		return false, err
+	}
 	delete(s.vars, name)
-	return existed
+	return entry != nil, nil
 }
 
 // Cleanup removes every global whose name matches mask (case-insensitive
@@ -198,6 +227,11 @@ func (s *GlobalVarStore) Cleanup(mask string) {
 // Names returns the sorted names of all live globals matching mask.
 // An empty mask is treated as '*'.
 func (s *GlobalVarStore) Names(mask string) []string {
+	names, _ := s.names(nil, mask) //nolint:errcheck // Direct Go access has no clock restriction.
+	return names
+}
+
+func (s *GlobalVarStore) names(access *hostplatform.Access, mask string) ([]string, error) {
 	if mask == "" {
 		mask = "*"
 	}
@@ -205,15 +239,19 @@ func (s *GlobalVarStore) Names(mask string) []string {
 	defer s.mu.Unlock()
 	names := make([]string, 0, len(s.vars))
 	for name := range s.vars {
-		if _, ok := s.liveLocked(name); !ok {
+		if !matchesMask(name, mask) {
 			continue
 		}
-		if matchesMask(name, mask) {
+		entry, err := s.liveLocked(access, name, 0)
+		if err != nil {
+			return nil, err
+		}
+		if entry != nil {
 			names = append(names, name)
 		}
 	}
 	sort.Strings(names)
-	return names
+	return names, nil
 }
 
 // Increment atomically adds delta to the integer stored under name and returns
@@ -221,11 +259,20 @@ func (s *GlobalVarStore) Names(mask string) []string {
 // The expiration is always reset from expireSeconds, so incrementing without an
 // explicit lifetime clears any previous one.
 func (s *GlobalVarStore) Increment(name string, delta int64, expireSeconds float64) int64 {
+	result, _ := s.increment(nil, name, delta, expireSeconds) //nolint:errcheck // Direct Go access has no clock restriction.
+	return result
+}
+
+func (s *GlobalVarStore) increment(access *hostplatform.Access, name string, delta int64, expireSeconds float64) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	var base int64
-	if entry, ok := s.liveLocked(name); ok {
+	entry, err := s.liveLocked(access, name, expireSeconds)
+	if err != nil {
+		return 0, err
+	}
+	if entry != nil {
 		switch entry.value.Kind {
 		case GlobalVarInteger:
 			base = entry.value.Int
@@ -245,24 +292,33 @@ func (s *GlobalVarStore) Increment(name string, delta int64, expireSeconds float
 		value:   GlobalVarValue{Kind: GlobalVarInteger, Int: result},
 		expires: s.expiryInstant(expireSeconds),
 	}
-	return result
+	return result, nil
 }
 
 // CompareExchange atomically replaces the value stored under name with value
 // when the current value equals comparand, and returns the previous value.
 // A missing entry compares equal to Unassigned.
 func (s *GlobalVarStore) CompareExchange(name string, value, comparand GlobalVarValue) GlobalVarValue {
+	previous, _ := s.compareExchange(nil, name, value, comparand) //nolint:errcheck // Direct Go access has no clock restriction.
+	return previous
+}
+
+func (s *GlobalVarStore) compareExchange(access *hostplatform.Access, name string, value, comparand GlobalVarValue) (GlobalVarValue, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	previous := GlobalVarValue{Kind: GlobalVarUnassigned}
-	if entry, ok := s.liveLocked(name); ok {
+	entry, err := s.liveLocked(access, name, 0)
+	if err != nil {
+		return previous, err
+	}
+	if entry != nil {
 		previous = entry.value
 	}
 	if globalVarEqual(previous, comparand) {
 		s.vars[name] = &globalVarEntry{value: value}
 	}
-	return previous
+	return previous, nil
 }
 
 // matchesMask reports whether name matches a DWScript wildcard mask.
@@ -484,19 +540,33 @@ func decodeSpecialFloat(tag string) float64 {
 // LoadFromString can restore. Queues are not part of the snapshot, matching
 // DWScript.
 func (s *GlobalVarStore) SaveToString() string {
+	data, _ := s.save(nil) //nolint:errcheck // Direct Go access has no clock restriction.
+	return data
+}
+
+func (s *GlobalVarStore) save(access *hostplatform.Access) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	names := make([]string, 0, len(s.vars))
+	hasExpiry := false
 	for name := range s.vars {
-		if _, ok := s.liveLocked(name); ok {
+		entry, err := s.liveLocked(access, name, 0)
+		if err != nil {
+			return "", err
+		}
+		if entry != nil {
+			hasExpiry = hasExpiry || !entry.expires.IsZero()
 			names = append(names, name)
 		}
 	}
 	sort.Strings(names)
 
 	records := make([]serializedGlobalVar, 0, len(names))
-	now := s.now()
+	var now time.Time
+	if hasExpiry || access == nil {
+		now = s.now()
+	}
 	for _, name := range names {
 		entry := s.vars[name]
 		record := serializedGlobalVar{
@@ -523,13 +593,17 @@ func (s *GlobalVarStore) SaveToString() string {
 		// fail in practice; degrade to an empty snapshot rather than panic.
 		payload = []byte("[]")
 	}
-	return globalVarsFileTag + "\n" + string(payload)
+	return globalVarsFileTag + "\n" + string(payload), nil
 }
 
 // LoadFromString replaces the entire set of globals with the snapshot encoded
 // in data. An empty string clears the store. A payload that does not start
 // with the expected tag returns ErrInvalidGlobalVarsFileTag.
 func (s *GlobalVarStore) LoadFromString(data string) error {
+	return s.load(nil, data)
+}
+
+func (s *GlobalVarStore) load(access *hostplatform.Access, data string) error {
 	if data == "" {
 		s.Cleanup("*")
 		return nil
@@ -543,6 +617,15 @@ func (s *GlobalVarStore) LoadFromString(data string) error {
 	var records []serializedGlobalVar
 	if err := json.Unmarshal([]byte(payload), &records); err != nil {
 		return ErrInvalidGlobalVarsFileTag
+	}
+	// Validate the full snapshot before replacing any existing state.
+	for _, record := range records {
+		if record.TTL > 0 {
+			if err := access.CheckClock(); err != nil {
+				return err
+			}
+			break
+		}
 	}
 
 	s.mu.Lock()

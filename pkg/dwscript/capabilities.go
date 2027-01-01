@@ -25,8 +25,10 @@ type Capabilities struct {
 	ReadFiles  bool
 	WriteFiles bool
 	// SharedState grants global variables, queues and unit-private variables.
+	// Each run starts empty. Use [ShareGlobalVars] to share globals and queues.
 	SharedState bool
-	// Clock grants the current time, including compiler time macros.
+	// Clock grants the current time, including compiler time macros, expiration,
+	// implicit date defaults and Randomize.
 	Clock bool
 	// Sleep grants delays independently of Clock.
 	Sleep bool
@@ -79,8 +81,11 @@ func (e *Engine) configureCapabilities() error {
 	opts.UnitSearchPaths = paths
 	e.sources = roots
 	e.access = &hostplatform.Access{
-		ReadFiles:  policy.ReadFiles,
-		WriteFiles: policy.WriteFiles,
+		ReadFiles:   policy.ReadFiles,
+		WriteFiles:  policy.WriteFiles,
+		SharedState: policy.SharedState,
+		Clock:       policy.Clock,
+		Sleep:       policy.Sleep,
 	}
 	return nil
 }

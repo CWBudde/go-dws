@@ -2,6 +2,7 @@ package builtins
 
 import (
 	"math"
+	"time"
 
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 )
@@ -29,7 +30,11 @@ func dateTimeArgOrNow(ctx Context, args []Value, fn string) (float64, Value) {
 		return 0, errVal
 	}
 	if dt == 0 {
-		dt = nowDateTime(ctx)
+		now, err := nowDateTime(ctx, time.Local)
+		if err != nil {
+			return 0, ctx.NewError("%s", err)
+		}
+		return now, nil
 	}
 	return dt, nil
 }
@@ -99,7 +104,11 @@ func Now(ctx Context, args []Value) Value {
 	if len(args) != 0 {
 		return ctx.NewError("Now() expects 0 arguments, got %d", len(args))
 	}
-	return floatResult(nowDateTime(ctx))
+	now, err := nowDateTime(ctx, time.Local)
+	if err != nil {
+		return ctx.NewError("%s", err)
+	}
+	return floatResult(now)
 }
 
 // Date implements the Date() built-in function.
@@ -108,7 +117,11 @@ func Date(ctx Context, args []Value) Value {
 	if len(args) != 0 {
 		return ctx.NewError("Date() expects 0 arguments, got %d", len(args))
 	}
-	return floatResult(math.Trunc(nowDateTime(ctx)))
+	now, err := nowDateTime(ctx, time.Local)
+	if err != nil {
+		return ctx.NewError("%s", err)
+	}
+	return floatResult(math.Trunc(now))
 }
 
 // Time implements the Time() built-in function.
@@ -117,7 +130,10 @@ func Time(ctx Context, args []Value) Value {
 	if len(args) != 0 {
 		return ctx.NewError("Time() expects 0 arguments, got %d", len(args))
 	}
-	now := nowDateTime(ctx)
+	now, err := nowDateTime(ctx, time.Local)
+	if err != nil {
+		return ctx.NewError("%s", err)
+	}
 	return floatResult(now - math.Trunc(now))
 }
 
@@ -127,7 +143,11 @@ func UTCDateTime(ctx Context, args []Value) Value {
 	if len(args) != 0 {
 		return ctx.NewError("UTCDateTime() expects 0 arguments, got %d", len(args))
 	}
-	return floatResult(utcNowDateTime(ctx))
+	now, err := nowDateTime(ctx, time.UTC)
+	if err != nil {
+		return ctx.NewError("%s", err)
+	}
+	return floatResult(now)
 }
 
 // LocalDateTimeToUTCDateTime implements the LocalDateTimeToUTCDateTime()

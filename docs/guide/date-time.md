@@ -45,6 +45,11 @@ the instant from `Platform.Now()` and converts it to the host's local zone or UT
 requested. The zone attached to the returned Go `time.Time` does not change the host's
 local zone. `UnixTime` and `UnixTimeMSec` use the same clock.
 
+An [explicit host policy](host-capabilities.md#clock-and-sleep) requires
+`Clock` for current-time reads and `Sleep` for positive delays. This includes
+implicit reads such as `YearOf(0)` and interpreting a two-digit year. With a
+policy the compiler also uses the granted platform clock for time macros.
+
 `Sleep(ms)` calls `Platform.Sleep` once for delays from 1 to 9,223,372,036,854
 milliseconds. Larger values exceed Go's `time.Duration` range and raise a script error
 before the platform is called. Zero and negative delays return immediately.

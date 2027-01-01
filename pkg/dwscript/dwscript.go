@@ -8,6 +8,7 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/cwbudde/go-dws/internal/bytecode"
 	"github.com/cwbudde/go-dws/internal/filter"
@@ -81,14 +82,20 @@ func (e *Engine) CompileNamed(filename, source string) (*Program, error) {
 	return e.program(frontend.CompileWithOptions(source, opts), opts, false)
 }
 
-func (e *Engine) compileOptions(filename string) frontend.Options {
+func (e *Engine) sourceOptions(filename string) frontend.Options {
 	opts := frontend.OptionsForFile(filename)
-	if e.sources != nil {
+	opts.DWScriptCompatibility = e.options.DWScriptCompatibility
+	if e.access != nil {
 		opts.SourceRoots = e.sources
 		opts.IncludeDir = e.sources.Anchor(opts.IncludeDir)
+		opts.MacroClock = func() (time.Time, error) { return e.access.ReadClock(e.options.Platform) }
 	}
+	return opts
+}
+
+func (e *Engine) compileOptions(filename string) frontend.Options {
+	opts := e.sourceOptions(filename)
 	opts.HostCalls = make(map[*ast.Identifier]*types.FunctionType)
-	opts.DWScriptCompatibility = e.options.DWScriptCompatibility
 	opts.HintsLevel = semantic.HintsLevelPedantic
 	opts.SkipTypeCheck = !e.options.TypeCheck
 	opts.UnitSearchPaths = e.options.UnitSearchPaths
@@ -170,7 +177,7 @@ func (e *Engine) program(result *frontend.Result, opts frontend.Options, templat
 //	    }
 //	}
 func (e *Engine) Parse(source string) (*ast.Program, error) {
-	result := frontend.ParseWithOptions(source, frontend.Options{DWScriptCompatibility: e.options.DWScriptCompatibility})
+	result := frontend.ParseWithOptions(source, e.sourceOptions(""))
 	program := result.Program
 
 	// Always return the AST (even if there are errors)

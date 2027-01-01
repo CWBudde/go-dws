@@ -173,14 +173,13 @@ func utcDateTimeToLocalDateTime(dt float64) float64 {
 	return goTimeToDateTime(t.In(time.Local))
 }
 
-// nowDateTime returns the current local wall-clock time as a TDateTime.
-func nowDateTime(ctx Context) float64 {
-	return goTimeToDateTime(ctx.Now().Local())
-}
-
-// utcNowDateTime returns the current UTC wall-clock time as a TDateTime.
-func utcNowDateTime(ctx Context) float64 {
-	return goTimeToDateTime(ctx.Now().UTC())
+// nowDateTime reads the platform clock only for operations that need it.
+func nowDateTime(ctx Context, location *time.Location) (float64, error) {
+	now, err := ctx.Now()
+	if err != nil {
+		return 0, err
+	}
+	return goTimeToDateTime(now.In(location)), nil
 }
 
 // =============================================================================
@@ -747,9 +746,11 @@ func (d *dateTimeParser) grabLiteral(quote rune) bool {
 // explicit format string. It is a port of the clean-room parser in
 // Source/dwsDateTime.pas and reproduces its tolerances exactly, including the
 // two-digit-year window and the single trailing character it allows.
+// Format mismatches allow fallback. Denied clock reads terminate parsing
+// even for the functions that supply a default on conversion failure.
 //
 //nolint:gocyclo // a character-at-a-time scanner whose tolerances must stay in one place
-func tryStrToDateTimeFormat(ctx Context, format, str string, s *DateTimeFormatSettings, tz TimeZone) (float64, bool) {
+func tryStrToDateTimeFormat(ctx Context, format, str string, s *DateTimeFormatSettings, tz TimeZone) (float64, bool, error) {
 	d := &dateTimeParser{
 		settings: s,
 		format:   []rune(format),
@@ -807,7 +808,7 @@ func tryStrToDateTimeFormat(ctx Context, format, str string, s *DateTimeFormatSe
 			// dwsDateTime.pas compares with UnicodeCompareLen, which folds case.
 			if d.tokStart+4 <= len(d.format) && ident.Equal(string(d.format[d.tokStart:d.tokStart+4]), "ampm") {
 				if !d.grabAMPM() {
-					return 0, false
+					return 0, false, nil
 				}
 			}
 		case 'd':
@@ -816,14 +817,14 @@ func tryStrToDateTimeFormat(ctx Context, format, str string, s *DateTimeFormatSe
 				d.day = d.value
 			case 3:
 				if d.grabName(shortDayNames[:], 3) == 0 {
-					return 0, false
+					return 0, false, nil
 				}
 			case 4:
 				if d.grabName(longDayNames[:], 4) == 0 {
-					return 0, false
+					return 0, false, nil
 				}
 			default:
-				return 0, false
+				return 0, false, nil
 			}
 		case 'm':
 			switch d.tokLen {
@@ -836,65 +837,69 @@ func tryStrToDateTimeFormat(ctx Context, format, str string, s *DateTimeFormatSe
 			case 3:
 				month := d.grabName(shortMonthNames[:], 3)
 				if month == 0 {
-					return 0, false
+					return 0, false, nil
 				}
 				d.month = month
 			case 4:
 				month := d.grabName(longMonthNames[:], 4)
 				if month == 0 {
-					return 0, false
+					return 0, false, nil
 				}
 				d.month = month
 			default:
-				return 0, false
+				return 0, false, nil
 			}
 		case 'y':
 			switch d.tokLen {
 			case 4:
 				d.year = d.value
 			case 2:
-				currentYear := ctx.Now().Local().Year()
+				now, err := ctx.Now()
+				if err != nil {
+					return 0, false, err
+				}
+				currentYear := now.Local().Year()
 				d.year = (currentYear/100)*100 + d.value
 				if d.year > currentYear+50 {
 					d.year -= 100
 				}
 			default:
-				return 0, false
+				return 0, false, nil
 			}
 		case 'h':
 			if d.tokLen != 1 && d.tokLen != 2 {
-				return 0, false
+				return 0, false, nil
 			}
 			d.hours = d.value
 			d.hourToken = true
 		case 'n':
 			if d.tokLen != 1 && d.tokLen != 2 {
-				return 0, false
+				return 0, false, nil
 			}
 			d.minutes = d.value
 		case 's':
 			if d.tokLen != 1 && d.tokLen != 2 {
-				return 0, false
+				return 0, false, nil
 			}
 			d.seconds = d.value
 		case 'z':
 			if d.tokLen != 1 && d.tokLen != 3 {
-				return 0, false
+				return 0, false, nil
 			}
 			d.msec = d.value
 		default:
 			if c == '"' || c == '\'' {
 				if !d.grabLiteral(c) {
-					return 0, false
+					return 0, false, nil
 				}
 				d.hourToken = d.previousWasHour
 				break
 			}
 			if d.p < d.tokLen || d.p > len(d.str) {
-				return 0, false
+				return 0, false, nil
 			}
 			if string(d.str[d.p-d.tokLen:d.p]) != string(d.format[d.tokStart:d.tokStart+d.tokLen]) {
-				return 0, false
+				return 0, false, nil
 			}
 			d.hourToken = d.previousWasHour
 		}
@@ -903,14 +908,14 @@ func tryStrToDateTimeFormat(ctx Context, format, str string, s *DateTimeFormatSe
 
 	// DWScript tolerates exactly one unconsumed trailing character.
 	if d.p+1 < len(d.str) {
-		return 0, false
+		return 0, false, nil
 	}
 	if d.ampm != 0 && (d.hours < 0 || d.hours > 12) {
-		return 0, false
+		return 0, false, nil
 	}
 	if d.hours < 0 || d.hours >= 24 || d.minutes < 0 || d.minutes >= 60 ||
 		d.seconds < 0 || d.seconds >= 60 || d.msec < 0 || d.msec >= 1000 {
-		return 0, false
+		return 0, false, nil
 	}
 
 	var dt float64
@@ -918,12 +923,16 @@ func tryStrToDateTimeFormat(ctx Context, format, str string, s *DateTimeFormatSe
 		var ok bool
 		dt, ok = tryEncodeDateTime(d.year, d.month, d.day, d.hours, d.minutes, d.seconds, d.msec, s, tz)
 		if !ok {
-			return 0, false
+			return 0, false, nil
 		}
 	} else {
 		dth := encodeTimeOnly(d.hours, d.minutes, d.seconds, d.msec)
 		if s.resolveZone(tz) == TimeZoneUTC {
-			today := math.Trunc(nowDateTime(ctx))
+			now, err := nowDateTime(ctx, time.Local)
+			if err != nil {
+				return 0, false, err
+			}
+			today := math.Trunc(now)
 			dt = localDateTimeToUTCDateTime(today+dth) - math.Trunc(localDateTimeToUTCDateTime(today+dth))
 		} else {
 			dt = dth
@@ -932,7 +941,7 @@ func tryStrToDateTimeFormat(ctx Context, format, str string, s *DateTimeFormatSe
 	if d.ampm == 'p' {
 		dt += 0.5
 	}
-	return dt, true
+	return dt, true, nil
 }
 
 // nextFormatCharIsField reports whether the format character at index i starts
@@ -945,15 +954,15 @@ func nextFormatCharIsField(format []rune, i int) bool {
 }
 
 // tryStrToDateTimeSettings implements TdwsFormatSettings.TryStrToDateTime.
-func tryStrToDateTimeSettings(ctx Context, str string, s *DateTimeFormatSettings, tz TimeZone) (float64, bool) {
+func tryStrToDateTimeSettings(ctx Context, str string, s *DateTimeFormatSettings, tz TimeZone) (float64, bool, error) {
 	for _, format := range []string{
 		s.ShortDateFormat + " " + s.ShortTimeFormat,
 		s.ShortDateFormat + " " + s.LongTimeFormat,
 		s.LongDateFormat + " " + s.LongTimeFormat,
 		s.LongDateFormat + " " + s.ShortTimeFormat,
 	} {
-		if dt, ok := tryStrToDateTimeFormat(ctx, format, str, s, tz); ok {
-			return dt, true
+		if dt, ok, err := tryStrToDateTimeFormat(ctx, format, str, s, tz); ok || err != nil {
+			return dt, ok, err
 		}
 	}
 	// StrToDateTime and StrToDateTimeDef also accept a date without a time.
@@ -961,17 +970,17 @@ func tryStrToDateTimeSettings(ctx Context, str string, s *DateTimeFormatSettings
 }
 
 // tryStrToDateSettings implements TdwsFormatSettings.TryStrToDate.
-func tryStrToDateSettings(ctx Context, str string, s *DateTimeFormatSettings, tz TimeZone) (float64, bool) {
-	if dt, ok := tryStrToDateTimeFormat(ctx, s.ShortDateFormat, str, s, tz); ok {
-		return dt, true
+func tryStrToDateSettings(ctx Context, str string, s *DateTimeFormatSettings, tz TimeZone) (float64, bool, error) {
+	if dt, ok, err := tryStrToDateTimeFormat(ctx, s.ShortDateFormat, str, s, tz); ok || err != nil {
+		return dt, ok, err
 	}
 	return tryStrToDateTimeFormat(ctx, s.LongDateFormat, str, s, tz)
 }
 
 // tryStrToTimeSettings implements TdwsFormatSettings.TryStrToTime.
-func tryStrToTimeSettings(ctx Context, str string, s *DateTimeFormatSettings, tz TimeZone) (float64, bool) {
-	if dt, ok := tryStrToDateTimeFormat(ctx, s.ShortTimeFormat, str, s, tz); ok {
-		return dt, true
+func tryStrToTimeSettings(ctx Context, str string, s *DateTimeFormatSettings, tz TimeZone) (float64, bool, error) {
+	if dt, ok, err := tryStrToDateTimeFormat(ctx, s.ShortTimeFormat, str, s, tz); ok || err != nil {
+		return dt, ok, err
 	}
 	return tryStrToDateTimeFormat(ctx, s.LongTimeFormat, str, s, tz)
 }

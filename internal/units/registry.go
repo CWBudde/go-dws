@@ -20,6 +20,7 @@ import (
 type UnitRegistry struct {
 	sources         *sourcefs.Roots
 	includeResolver lexer.IncludeResolver
+	macroClock      lexer.MacroClock
 	readSource      func(string) ([]byte, error)
 	// units maps unit names to loaded Unit instances (case-insensitive)
 	units *ident.Map[*Unit]
@@ -59,6 +60,11 @@ func (r *UnitRegistry) SetSourceLookup(extensions []string, resolver lexer.Inclu
 // The default is os.ReadFile.
 func (r *UnitRegistry) SetSourceReader(read func(string) ([]byte, error)) {
 	r.readSource = read
+}
+
+// SetMacroClock selects the main compiler's clock for unit time macros.
+func (r *UnitRegistry) SetMacroClock(clock lexer.MacroClock) {
+	r.macroClock = clock
 }
 
 // SetSourceFile excludes the top-level source from subsequent unit lookup.
@@ -238,7 +244,8 @@ func (r *UnitRegistry) readUnit(name, filePath string, forAnalysis bool) (*Unit,
 	if resolver == nil {
 		resolver = lexer.SourceIncludeResolver(filepath.Dir(filePath), r.sources)
 	}
-	l := lexer.New(string(source), lexer.WithIncludeResolver(resolver), lexer.WithDefines(r.defines...), lexer.WithFilterScript(r.filterScript))
+	l := lexer.New(string(source), lexer.WithIncludeResolver(resolver), lexer.WithDefines(r.defines...),
+		lexer.WithFilterScript(r.filterScript), lexer.WithMacroClock(r.macroClock))
 	p := parser.NewParserBuilder(l).WithStrictMode(r.dwscriptCompatibility).WithFilterScript(r.filterScript).Build()
 	program := p.ParseProgram()
 

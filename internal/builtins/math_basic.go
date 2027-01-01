@@ -621,7 +621,11 @@ func Randomize(ctx Context, args []Value) Value {
 		return ctx.NewError("Randomize() expects no arguments, got %d", len(args))
 	}
 
-	ctx.RandSource().Randomize(ctx.Now().UnixMilli())
+	now, err := ctx.Now()
+	if err != nil {
+		return ctx.NewError("%s", err)
+	}
+	ctx.RandSource().Randomize(now.UnixMilli())
 	return &runtime.NilValue{}
 }
 

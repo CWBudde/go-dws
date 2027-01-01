@@ -92,3 +92,49 @@ filesystem. A denied operation returns a positioned script error and
 leaves the destination intact. Earlier captured output is still available
 in the result. A runtime grant does not allow source lookup, and a source
 root alone does not grant runtime access to any file in it.
+
+## Clock and sleep
+
+With an explicit policy, `Clock` grants the configured platform's
+`Now` method. During compilation, `%DATE%`, `%TIME%` and `%TIMESTAMP%`
+need it, including in units and template code. This also applies to
+`Engine.Parse`. An active macro without a grant gives a compile error.
+An inactive macro does nothing. Parser lookahead can revisit an occurrence
+without reading the host clock again. A compiled timestamp is a literal.
+
+During execution, the grant covers direct time functions, `Randomize`,
+expiration and date calculations that actually need the current instant.
+For example, `YearOf(0)` means the current year. Interpreting a two-digit
+year or converting a time without a date to UTC also needs the clock.
+Even a conversion with a default value reports a denied clock read.
+Arithmetic on explicit dates stays available.
+
+`Sleep` independently grants positive delays. A zero or negative delay
+is a no-op. See [host clocks and delays](date-time.md#host-clocks-and-delays)
+for the supported range and time zones.
+
+## Globals, private variables and queues
+
+`SharedState` grants the [variable and queue functions](global-vars.md).
+With an explicit policy, each run starts with empty stores. This includes
+repeated execution of one program on one engine. Units can exchange globals
+and queues during the run. Each unit has its own private variables.
+`ReadPrivateVar` evaluates its default only on an authorized miss.
+Ordinary script variables need no grant.
+
+To share globals and queues across executions, create one
+`shared := dwscript.ShareGlobalVars(host)` and pass `dwscript.WithPlatform(shared)`
+to each engine. Each restricted participant needs `SharedState`. The wrapper
+does not share restricted private variables. Give separate wrappers to
+callers whose data must stay separate. The [VM](../decisions/bytecode-vm.md)
+supports scalar reads, writes, deletes, cleanup, increments, compare-exchange
+and comma-separated names. Queues, private variables, snapshots and
+`TryReadGlobalVar` require the AST evaluator.
+
+Positive lifetimes also need `Clock`. A clockless run can work with untimed
+entries in a shared store. It cannot test the liveness of a timed key, even
+when overwriting it, listing matching names or saving a snapshot. The check
+and the operation use the same lock. Restoring a snapshot with a positive
+lifetime fails before replacing any entries. Bulk cleanup and replacing
+all globals with an untimed snapshot need only `SharedState`, since neither
+operation checks the old entries' lifetimes.

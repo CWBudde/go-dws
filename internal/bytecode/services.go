@@ -22,7 +22,7 @@ type services struct {
 	output    io.Writer
 	writerErr error
 	failure   *runtime.ErrorValue
-	globals   *builtins.GlobalVarStore
+	stores    builtins.RunStores
 	random    *runtime.XorShift
 }
 
@@ -41,8 +41,8 @@ func (s *services) NewError(format string, args ...any) runtime.Value {
 }
 func (s *services) HostAccess() *hostplatform.Access { return s.access }
 func (s *services) FS() platform.FileSystem          { return s.host.FS() }
-func (s *services) Now() time.Time                   { return s.host.Now() }
-func (s *services) Sleep(d time.Duration)            { s.host.Sleep(d) }
+func (s *services) Now() (time.Time, error)          { return s.access.ReadClock(s.host) }
+func (s *services) Sleep(d time.Duration) error      { return s.access.Delay(s.host, d) }
 func (s *services) RandSource() *runtime.XorShift    { return s.random }
 func (m *machine) DateTimeFormatSettings() *builtins.DateTimeFormatSettings {
 	current := m.store.Calendar()
@@ -54,18 +54,11 @@ func (m *machine) DateTimeFormatSettings() *builtins.DateTimeFormatSettings {
 }
 
 func (s *services) GlobalVars() *builtins.GlobalVarStore {
-	if s.globals == nil {
-		if host, ok := s.host.(interface {
-			GlobalVars() *builtins.GlobalVarStore
-		}); ok {
-			s.globals = host.GlobalVars()
-		}
-		if s.globals == nil {
-			s.globals = builtins.NewGlobalVarStore()
-			s.globals.SetClock(s.host.Now)
-		}
-	}
-	return s.globals
+	return s.stores.Globals(s.host, s.access)
+}
+
+func (s *services) PrivateVars() *builtins.PrivateVarStore {
+	return s.stores.Private(s.host, s.access)
 }
 
 func (s *services) WriteLine(text string) runtime.Value { return s.Write(text + "\n") }

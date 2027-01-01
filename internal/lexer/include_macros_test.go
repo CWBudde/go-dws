@@ -1,9 +1,42 @@
 package lexer
 
 import (
+	"errors"
 	"slices"
 	"testing"
+	"time"
 )
+
+func TestMacroClockRewind(t *testing.T) {
+	const input = "{$I %TIMESTAMP%} {$I 'stamp'} {$I 'stamp'}"
+	calls := 0
+	clock := func() (time.Time, error) {
+		calls++
+		return time.Unix(int64(calls), 0), nil
+	}
+	l := New(input, WithMacroClock(clock), WithIncludeResolver(mapIncludeResolver(map[string]string{"stamp": "{$I %TIMESTAMP%}"})))
+	state := l.SaveState()
+	for range 2 {
+		l.RestoreState(state)
+		if got := collectLiterals(l); !slices.Equal(got, []string{"1", "2", "3"}) || calls != 3 {
+			t.Errorf("macro values %v, reads %d", got, calls)
+		}
+	}
+}
+
+func TestMacroClockDiagnostics(t *testing.T) {
+	const input = "{$IF False} {$I %TIME%} {$ENDIF} {$I %DATE%}"
+	l := New(input, WithMacroClock(func() (time.Time, error) {
+		return time.Time{}, errors.New("no clock")
+	}))
+	collectLiterals(l)
+	if d := l.DirectiveDiagnostics(); len(d) != 1 || d[0].Message != "no clock" || d[0].Severity != SeverityError {
+		t.Errorf("diagnostics: %v", d)
+	}
+	if err := WalkIncludes(input, nil, false, func(IncludeDirective) (string, error) { t.Fatal("unexpected include"); return "", nil }); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // Include substitutions use the active source's line counter, then resume the
 // parent's counter when the include ends.

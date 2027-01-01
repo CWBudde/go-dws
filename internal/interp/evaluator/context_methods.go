@@ -133,13 +133,13 @@ func (e *Evaluator) FS() platform.FileSystem {
 }
 
 // Now reads the execution platform's clock.
-func (e *Evaluator) Now() time.Time {
-	return e.hostPlatform().Now()
+func (e *Evaluator) Now() (time.Time, error) {
+	return e.HostAccess().ReadClock(e.hostPlatform())
 }
 
 // Sleep requests a delay from the execution platform.
-func (e *Evaluator) Sleep(delay time.Duration) {
-	e.hostPlatform().Sleep(delay)
+func (e *Evaluator) Sleep(delay time.Duration) error {
+	return e.HostAccess().Delay(e.hostPlatform(), delay)
 }
 
 // RandSource returns the execution's random generator for built-in functions.

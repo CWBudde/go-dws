@@ -249,6 +249,8 @@ type Options struct {
 	// SourceRoots confines filesystem-backed sources and metadata. Nil
 	// preserves the ordinary host search and include defaults.
 	SourceRoots *sourcefs.Roots
+	// MacroClock supplies active time macros in the main source and units.
+	MacroClock lexer.MacroClock
 	// HostFunctions holds registered Go signatures keyed by normalized name.
 	HostFunctions map[string]*types.FunctionType
 	// HostCalls optionally collects checked lookups by callee node from
@@ -335,7 +337,8 @@ func ParseWithOptions(source string, opts Options) *Result {
 	} else if mainFile == "" {
 		mainFile = opts.Filename
 	}
-	l := lexer.New(source, lexer.WithIncludeResolver(resolver), lexer.WithDefines(opts.Defines...), lexer.WithMainFileName(mainFile), lexer.WithFilterScript(opts.FilterScript))
+	l := lexer.New(source, lexer.WithIncludeResolver(resolver), lexer.WithDefines(opts.Defines...),
+		lexer.WithMainFileName(mainFile), lexer.WithFilterScript(opts.FilterScript), lexer.WithMacroClock(opts.MacroClock))
 	p := parser.NewParserBuilder(l).WithStrictMode(opts.DWScriptCompatibility).WithFilterScript(opts.FilterScript).Build()
 	program := p.ParseProgram()
 

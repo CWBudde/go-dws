@@ -48,94 +48,98 @@ func RegisterGlobalVarsFunctions(r *Registry) {
 	B := types.BOOLEAN
 	V := types.VARIANT
 
-	// Private variables use the lexical unit as a process-wide namespace.
-	r.registerInternal("WritePrivateVar", WritePrivateVar, CategoryGlobalVars,
+	state := func(name string, fn BuiltinFunc, description string, sig *FunctionSignature) {
+		r.registerInternal(name, requireState(fn), CategoryGlobalVars, description, sig)
+	}
+
+	// Private variables use the lexical unit as their namespace.
+	state("WritePrivateVar", WritePrivateVar,
 		"Stores a unit-private Variant, returning whether the entry was new or expired",
 		SigOptional([]types.Type{S, V, F}, B, 2))
-	r.registerInternal("ReadPrivateVar", ReadPrivateVar, CategoryGlobalVars,
+	state("ReadPrivateVar", ReadPrivateVar,
 		"Reads a unit-private Variant, evaluating the optional default only when absent",
 		SigOptional([]types.Type{S, V}, V, 1))
-	r.registerInternal("PrivateVarsNames", PrivateVarsNames, CategoryGlobalVars,
+	state("PrivateVarsNames", PrivateVarsNames,
 		"Returns the names of private variables matching a wildcard mask",
 		Sig([]types.Type{S}, types.NewDynamicArrayType(S)))
-	r.registerInternal("CleanupPrivateVars", CleanupPrivateVars, CategoryGlobalVars,
+	state("CleanupPrivateVars", CleanupPrivateVars,
 		"Deletes private variables matching an optional wildcard mask",
 		SigOptional([]types.Type{S}, nil, 0))
 
 	// Global variables
-	r.registerInternal("WriteGlobalVar", WriteGlobalVar, CategoryGlobalVars,
-		"Stores a Variant in a process-wide global, with an optional expiration in seconds",
+	state("WriteGlobalVar", WriteGlobalVar,
+		"Stores a Variant in a global, with an optional expiration in seconds",
 		SigOptional([]types.Type{S, V, F}, nil, 2))
-	r.registerInternal("ReadGlobalVar", ReadGlobalVar, CategoryGlobalVars,
-		"Reads a process-wide global, returning Unassigned when absent",
+	state("ReadGlobalVar", ReadGlobalVar,
+		"Reads a global, returning Unassigned when absent",
 		Sig([]types.Type{S}, V))
-	r.registerInternal("ReadGlobalVarDef", ReadGlobalVarDef, CategoryGlobalVars,
-		"Reads a process-wide global, returning a default when absent",
+	state("ReadGlobalVarDef", ReadGlobalVarDef,
+		"Reads a global, returning a default when absent",
 		Sig([]types.Type{S, V}, V))
-	r.registerInternal("TryReadGlobalVar", varParamOnlyGlobalVarFunc("TryReadGlobalVar"), CategoryGlobalVars,
-		"Reads a process-wide global into a var parameter, reporting whether it existed",
+	state("TryReadGlobalVar", varParamOnlyGlobalVarFunc("TryReadGlobalVar"),
+		"Reads a global into a var parameter, reporting whether it existed",
 		Sig([]types.Type{S, V}, B).withVarNames(1, "v"))
-	r.registerInternal("DeleteGlobalVar", DeleteGlobalVar, CategoryGlobalVars,
-		"Deletes a process-wide global, reporting whether it existed",
+	state("DeleteGlobalVar", DeleteGlobalVar,
+		"Deletes a global, reporting whether it existed",
 		Sig([]types.Type{S}, B))
-	r.registerInternal("CleanupGlobalVars", CleanupGlobalVars, CategoryGlobalVars,
-		"Deletes all process-wide globals matching an optional wildcard mask",
+	state("CleanupGlobalVars", CleanupGlobalVars,
+		"Deletes all globals matching an optional wildcard mask",
 		SigOptional([]types.Type{S}, nil, 0))
-	r.registerInternal("GlobalVarsNames", GlobalVarsNames, CategoryGlobalVars,
+	state("GlobalVarsNames", GlobalVarsNames,
 		"Returns the names of all globals matching a wildcard mask",
 		Sig([]types.Type{S}, types.NewDynamicArrayType(S)))
-	r.registerInternal("GlobalVarsNamesCommaText", GlobalVarsNamesCommaText, CategoryGlobalVars,
+	state("GlobalVarsNamesCommaText", GlobalVarsNamesCommaText,
 		"Returns all global names joined by commas",
 		Sig(nil, S))
-	r.registerInternal("IncrementGlobalVar", IncrementGlobalVar, CategoryGlobalVars,
+	state("IncrementGlobalVar", IncrementGlobalVar,
 		"Atomically increments an integer global and returns the new value",
 		SigOptional([]types.Type{S, I, F}, I, 1))
-	r.registerInternal("CompareExchangeGlobalVar", CompareExchangeGlobalVar, CategoryGlobalVars,
+	state("CompareExchangeGlobalVar", CompareExchangeGlobalVar,
 		"Atomically writes a global when it matches a comparand, returning the previous value",
 		Sig([]types.Type{S, V, V}, V))
-	r.registerInternal("SaveGlobalVarsToString", SaveGlobalVarsToString, CategoryGlobalVars,
+	state("SaveGlobalVarsToString", SaveGlobalVarsToString,
 		"Serializes all globals into a string snapshot",
 		Sig(nil, S))
-	r.registerInternal("LoadGlobalVarsFromString", LoadGlobalVarsFromString, CategoryGlobalVars,
+	state("LoadGlobalVarsFromString", LoadGlobalVarsFromString,
 		"Restores all globals from a snapshot produced by SaveGlobalVarsToString",
 		Sig([]types.Type{S}, nil))
 
 	// Global queues
-	r.registerInternal("GlobalQueuePush", GlobalQueuePush, CategoryGlobalVars,
-		"Appends a value to the back of a process-wide queue",
+	state("GlobalQueuePush", GlobalQueuePush,
+		"Appends a value to the back of a queue",
 		Sig([]types.Type{S, V}, B))
-	r.registerInternal("GlobalQueueInsert", GlobalQueueInsert, CategoryGlobalVars,
-		"Prepends a value to the front of a process-wide queue",
+	state("GlobalQueueInsert", GlobalQueueInsert,
+		"Prepends a value to the front of a queue",
 		Sig([]types.Type{S, V}, B))
-	r.registerInternal("GlobalQueuePull", varParamOnlyGlobalVarFunc("GlobalQueuePull"), CategoryGlobalVars,
-		"Removes the front value of a process-wide queue into a var parameter",
+	state("GlobalQueuePull", varParamOnlyGlobalVarFunc("GlobalQueuePull"),
+		"Removes the front value of a queue into a var parameter",
 		Sig([]types.Type{S, V}, B).withVarNames(1, "v"))
-	r.registerInternal("GlobalQueuePop", varParamOnlyGlobalVarFunc("GlobalQueuePop"), CategoryGlobalVars,
-		"Removes the back value of a process-wide queue into a var parameter",
+	state("GlobalQueuePop", varParamOnlyGlobalVarFunc("GlobalQueuePop"),
+		"Removes the back value of a queue into a var parameter",
 		Sig([]types.Type{S, V}, B).withVarNames(1, "v"))
-	r.registerInternal("GlobalQueueFirst", varParamOnlyGlobalVarFunc("GlobalQueueFirst"), CategoryGlobalVars,
-		"Reads the front value of a process-wide queue without removing it",
+	state("GlobalQueueFirst", varParamOnlyGlobalVarFunc("GlobalQueueFirst"),
+		"Reads the front value of a queue without removing it",
 		Sig([]types.Type{S, V}, B).withVarNames(1, "v"))
-	r.registerInternal("GlobalQueuePeek", varParamOnlyGlobalVarFunc("GlobalQueuePeek"), CategoryGlobalVars,
-		"Reads the back value of a process-wide queue without removing it",
+	state("GlobalQueuePeek", varParamOnlyGlobalVarFunc("GlobalQueuePeek"),
+		"Reads the back value of a queue without removing it",
 		Sig([]types.Type{S, V}, B).withVarNames(1, "v"))
-	r.registerInternal("GlobalQueueLength", GlobalQueueLength, CategoryGlobalVars,
-		"Returns the number of entries in a process-wide queue",
+	state("GlobalQueueLength", GlobalQueueLength,
+		"Returns the number of entries in a queue",
 		Sig([]types.Type{S}, I))
-	r.registerInternal("GlobalQueueSnapshot", GlobalQueueSnapshot, CategoryGlobalVars,
-		"Returns a copy of a process-wide queue as an array of Variant",
+	state("GlobalQueueSnapshot", GlobalQueueSnapshot,
+		"Returns a copy of a queue as an array of Variant",
 		Sig([]types.Type{S}, types.NewDynamicArrayType(V)))
-	r.registerInternal("GlobalQueueSnapshotIntegers", GlobalQueueSnapshotIntegers, CategoryGlobalVars,
-		"Returns a copy of a process-wide queue as an array of Integer",
+	state("GlobalQueueSnapshotIntegers", GlobalQueueSnapshotIntegers,
+		"Returns a copy of a queue as an array of Integer",
 		Sig([]types.Type{S}, types.NewDynamicArrayType(I)))
-	r.registerInternal("GlobalQueueSnapshotFloats", GlobalQueueSnapshotFloats, CategoryGlobalVars,
-		"Returns a copy of a process-wide queue as an array of Float",
+	state("GlobalQueueSnapshotFloats", GlobalQueueSnapshotFloats,
+		"Returns a copy of a queue as an array of Float",
 		Sig([]types.Type{S}, types.NewDynamicArrayType(F)))
-	r.registerInternal("GlobalQueueSnapshotStrings", GlobalQueueSnapshotStrings, CategoryGlobalVars,
-		"Returns a copy of a process-wide queue as an array of String",
+	state("GlobalQueueSnapshotStrings", GlobalQueueSnapshotStrings,
+		"Returns a copy of a queue as an array of String",
 		Sig([]types.Type{S}, types.NewDynamicArrayType(S)))
-	r.registerInternal("CleanupGlobalQueues", CleanupGlobalQueues, CategoryGlobalVars,
-		"Deletes all process-wide queues matching an optional wildcard mask",
+	state("CleanupGlobalQueues", CleanupGlobalQueues,
+		"Deletes all queues matching an optional wildcard mask",
 		SigOptional([]types.Type{S}, nil, 0))
 
 	// Sleep is part of DWScript's global-vars unit surface and is required by

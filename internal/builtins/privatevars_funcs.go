@@ -42,9 +42,14 @@ func WritePrivateVar(ctx Context, args []Value) Value {
 		if !ok {
 			return ctx.NewError("WritePrivateVar() expects a Float expiration, got %s", args[2].Type())
 		}
+		if seconds > 0 {
+			if err := ctx.HostAccess().CheckClock(); err != nil {
+				return ctx.NewError("%s", err)
+			}
+		}
 		expire = seconds
 	}
-	return &runtime.BooleanValue{Value: DefaultPrivateVars.Write(unit, name, stored, expire)}
+	return &runtime.BooleanValue{Value: ctx.PrivateVars().Write(unit, name, stored, expire)}
 }
 
 // ReadPrivateVar reads a unit-private value, returning the optional default or
@@ -62,7 +67,7 @@ func ReadPrivateVar(ctx Context, args []Value) Value {
 	if errVal != nil {
 		return errVal
 	}
-	stored, found := DefaultPrivateVars.Read(unit, name)
+	stored, found := ctx.PrivateVars().Read(unit, name)
 	if !found && len(args) == 2 {
 		return ctx.UnwrapVariant(args[1])
 	}
@@ -82,7 +87,7 @@ func PrivateVarsNames(ctx Context, args []Value) Value {
 	if errVal != nil {
 		return errVal
 	}
-	return ctx.CreateStringArray(DefaultPrivateVars.Names(unit, mask))
+	return ctx.CreateStringArray(ctx.PrivateVars().Names(unit, mask))
 }
 
 // CleanupPrivateVars deletes private entries matching an optional mask.
@@ -99,6 +104,6 @@ func CleanupPrivateVars(ctx Context, args []Value) Value {
 	if errVal != nil {
 		return errVal
 	}
-	DefaultPrivateVars.Cleanup(unit, mask)
+	ctx.PrivateVars().Cleanup(unit, mask)
 	return &runtime.NilValue{}
 }

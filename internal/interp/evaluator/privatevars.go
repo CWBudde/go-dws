@@ -1,7 +1,6 @@
 package evaluator
 
 import (
-	"github.com/cwbudde/go-dws/internal/builtins"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -70,6 +69,9 @@ func (e *Evaluator) privateVarArgumentTypes(args []ast.Expression, ctx *Executio
 // builtinReadPrivateVar evaluates the fallback only when the private value is
 // absent. Ordinary registry dispatch would evaluate it before looking up the key.
 func (e *Evaluator) builtinReadPrivateVar(node *ast.CallExpression, name *ast.Identifier, ctx *ExecutionContext) Value {
+	if err := e.HostAccess().CheckState(); err != nil {
+		return e.newError(node, "%s", err)
+	}
 	if len(node.Arguments) < 1 || len(node.Arguments) > 2 {
 		return e.newError(node, "ReadPrivateVar() expects 1 or 2 arguments, got %d", len(node.Arguments))
 	}
@@ -93,10 +95,14 @@ func (e *Evaluator) builtinReadPrivateVar(node *ast.CallExpression, name *ast.Id
 	if !ok {
 		return e.newError(node, "ReadPrivateVar() expects a String name, got %s", key.Type())
 	}
-	stored, found := builtins.DefaultPrivateVars.Read(unit, keyString.Value)
+	stored, found := e.PrivateVars().Read(unit, keyString.Value)
 	if found || len(node.Arguments) == 1 {
 		return stored.ToRuntimeValue()
 	}
+	return e.privateVarDefault(node, name, args, ctx)
+}
+
+func (e *Evaluator) privateVarDefault(node *ast.CallExpression, name *ast.Identifier, args []Value, ctx *ExecutionContext) Value {
 	value := e.evalValueContextExpression(node.Arguments[1], ctx)
 	if isError(value) || ctx.Exception() != nil {
 		return value

@@ -2,6 +2,7 @@ package builtins
 
 import (
 	"math"
+	"time"
 )
 
 // =============================================================================
@@ -166,7 +167,7 @@ func StrToDateTimeDef(ctx Context, args []Value) Value {
 }
 
 // dateTimeTryParser is the shared shape of the settings-driven parsers.
-type dateTimeTryParser func(ctx Context, str string, s *DateTimeFormatSettings, tz TimeZone) (float64, bool)
+type dateTimeTryParser func(ctx Context, str string, s *DateTimeFormatSettings, tz TimeZone) (float64, bool, error)
 
 // parseWith implements the raising StrTo* family.
 func parseWith(ctx Context, args []Value, fn string, parse dateTimeTryParser) Value {
@@ -177,7 +178,10 @@ func parseWith(ctx Context, args []Value, fn string, parse dateTimeTryParser) Va
 	if errVal != nil {
 		return errVal
 	}
-	dt, ok := parse(ctx, str, settings(ctx), zoneArg(ctx, args, 1))
+	dt, ok, err := parse(ctx, str, settings(ctx), zoneArg(ctx, args, 1))
+	if err != nil {
+		return ctx.NewError("%s", err)
+	}
 	if !ok {
 		return ctx.NewError("%s", dateTimeConversionError(str).Error())
 	}
@@ -197,7 +201,10 @@ func parseWithDefault(ctx Context, args []Value, fn string, parse dateTimeTryPar
 	if errVal != nil {
 		return errVal
 	}
-	dt, ok := parse(ctx, str, settings(ctx), zoneArg(ctx, args, 2))
+	dt, ok, err := parse(ctx, str, settings(ctx), zoneArg(ctx, args, 2))
+	if err != nil {
+		return ctx.NewError("%s", err)
+	}
 	if !ok {
 		return floatResult(def)
 	}
@@ -220,7 +227,10 @@ func ParseDateTime(ctx Context, args []Value) Value {
 	if errVal != nil {
 		return errVal
 	}
-	dt, ok := tryStrToDateTimeFormat(ctx, format, str, settings(ctx), zoneArg(ctx, args, 2))
+	dt, ok, err := tryStrToDateTimeFormat(ctx, format, str, settings(ctx), zoneArg(ctx, args, 2))
+	if err != nil {
+		return ctx.NewError("%s", err)
+	}
 	if !ok {
 		return floatResult(0)
 	}
@@ -265,7 +275,11 @@ func UnixTime(ctx Context, args []Value) Value {
 	if len(args) != 0 {
 		return ctx.NewError("UnixTime() expects 0 arguments, got %d", len(args))
 	}
-	return int64Result(dateTimeToUnixTime(utcNowDateTime(ctx)))
+	now, err := nowDateTime(ctx, time.UTC)
+	if err != nil {
+		return ctx.NewError("%s", err)
+	}
+	return int64Result(dateTimeToUnixTime(now))
 }
 
 // UnixTimeMSec implements the UnixTimeMSec() built-in function.
@@ -273,7 +287,11 @@ func UnixTimeMSec(ctx Context, args []Value) Value {
 	if len(args) != 0 {
 		return ctx.NewError("UnixTimeMSec() expects 0 arguments, got %d", len(args))
 	}
-	return int64Result(dateTimeToUnixTimeMSec(utcNowDateTime(ctx)))
+	now, err := nowDateTime(ctx, time.UTC)
+	if err != nil {
+		return ctx.NewError("%s", err)
+	}
+	return int64Result(dateTimeToUnixTimeMSec(now))
 }
 
 // UnixTimeToDateTime implements the UnixTimeToDateTime() built-in function,

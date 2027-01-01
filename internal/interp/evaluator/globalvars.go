@@ -6,17 +6,20 @@ import (
 	"github.com/cwbudde/go-dws/pkg/ast"
 )
 
-// GlobalVars returns the process-wide store unless the platform supplies an
-// isolated store, allowing fixture expiration to use the same clock as Sleep.
+// GlobalVars selects the host's store or the evaluator's default for this run.
 func (e *Evaluator) GlobalVars() *builtins.GlobalVarStore {
-	if provider, ok := e.engineState.Platform.(interface {
-		GlobalVars() *builtins.GlobalVarStore
-	}); ok {
-		if store := provider.GlobalVars(); store != nil {
-			return store
-		}
+	if e.HostAccess() != nil {
+		return e.engineState.Stores.Globals(e.hostPlatform(), e.HostAccess())
+	}
+	if store := builtins.HostGlobals(e.engineState.Platform); store != nil {
+		return store
 	}
 	return builtins.DefaultGlobalVars
+}
+
+// PrivateVars keeps a restricted run's unit partitions separate from globals.
+func (e *Evaluator) PrivateVars() *builtins.PrivateVarStore {
+	return e.engineState.Stores.Private(e.hostPlatform(), e.HostAccess())
 }
 
 // ============================================================================
@@ -85,6 +88,9 @@ func (e *Evaluator) storeGlobalVarResult(
 
 // builtinTryReadGlobalVar implements TryReadGlobalVar(name, var value): Boolean.
 func (e *Evaluator) builtinTryReadGlobalVar(args []ast.Expression, node ast.Node, ctx *ExecutionContext) Value {
+	if err := e.HostAccess().CheckState(); err != nil {
+		return e.newError(node, "%s", err)
+	}
 	const fnName = "TryReadGlobalVar"
 	if len(args) != 2 {
 		return e.newError(node, "%s() expects exactly 2 arguments, got %d", fnName, len(args))
@@ -97,7 +103,10 @@ func (e *Evaluator) builtinTryReadGlobalVar(args []ast.Expression, node ast.Node
 	if errVal != nil {
 		return errVal
 	}
-	stored, found := e.GlobalVars().Read(name)
+	stored, found, err := e.GlobalVars().ReadForScript(e.HostAccess(), name)
+	if err != nil {
+		return e.newError(node, "%s", err)
+	}
 	if !found {
 		return &runtime.BooleanValue{Value: false}
 	}
@@ -124,6 +133,9 @@ func (e *Evaluator) builtinGlobalQueueRead(
 	node ast.Node,
 	ctx *ExecutionContext,
 ) Value {
+	if err := e.HostAccess().CheckState(); err != nil {
+		return e.newError(node, "%s", err)
+	}
 	reader, ok := globalQueueReaders[op]
 	if !ok {
 		return e.newError(node, "unknown global queue operation %q", op)

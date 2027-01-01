@@ -42,16 +42,14 @@ import (
 //   - "var Δ" → 'Δ' is at column 5 (5 runes, Δ is a single multi-byte rune)
 //   - "// 🚀" → '🚀' is at column 4 (4 runes: /, /, space, 🚀)
 type Lexer struct {
-	hintsLevel         token.HintLevel
+	macroSettings
 	includeResolver    IncludeResolver
 	visitInclude       func(IncludeDirective) (string, error)
 	decls              *declTracker
-	constants          constTracker
 	defines            map[string]struct{}
 	includedPaths      map[string]struct{}
 	includeNames       map[includeRequest]string
 	input              string
-	mainFileName       string
 	currentIncludePath string
 	includeErrors      []LexerError
 	directiveDiags     []LexerError
@@ -61,12 +59,14 @@ type Lexer struct {
 	condStack          []conditionalFrame
 	errors             []LexerError
 	tokenBuffer        []Token
+	constants          constTracker
 	position           int
 	readPosition       int
 	includeCount       int
 	line               int
 	column             int
 	ch                 rune
+	hintsLevel         token.HintLevel
 	preserveComments   bool
 	filterScript       bool
 	rawComments        bool

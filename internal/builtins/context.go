@@ -58,13 +58,16 @@ type Context interface {
 	FS() platform.FileSystem
 
 	// Now returns the current instant from the execution platform.
-	Now() time.Time
+	Now() (time.Time, error)
 
 	// Sleep requests a delay from the execution platform.
-	Sleep(time.Duration)
+	Sleep(time.Duration) error
 
 	// GlobalVars returns the store shared by global variable and queue built-ins.
 	GlobalVars() *GlobalVarStore
+
+	// PrivateVars returns unit partitions for this execution.
+	PrivateVars() *PrivateVarStore
 
 	// RandSource returns the per-execution random generator behind Random(),
 	// RandomInt(), RandG(), RandSeed(), SetRandSeed() and Randomize().

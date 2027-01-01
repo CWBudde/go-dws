@@ -6,10 +6,12 @@
 
 ## Overview
 
-DWScript exposes a **process-wide** store of named `Variant` values, plus a set
-of named double-ended queues. Both outlive a single script run: two scripts
-executed by the same host process see the same globals. This is DWScript's
-`dwsGlobalVarsFunctions` unit.
+The default AST interpreter uses a **process-wide** store of named `Variant`
+values and named double-ended queues, following DWScript's
+`dwsGlobalVarsFunctions` unit. A Go embedder can choose [run-local
+storage or explicit sharing](host-capabilities.md#globals-private-variables-and-queues).
+The bytecode VM supports a subset of global operations and uses run-local
+storage by default.
 
 Everything in this library is safe to use from several scripts at once. The
 store is guarded by a single `sync.RWMutex`, and each individual function is
@@ -138,9 +140,10 @@ Queues are not part of a snapshot.
 
 ## Private variables
 
-Private variables persist across script runs in the same host process, with a
-separate namespace for each declaring unit. Unit names are case-insensitive;
-variable names and masks follow the global-variable rules above. A unit can use
+In the unrestricted interpreter, private variables persist across script runs
+in the same host process. With an explicit policy they last for one run.
+Each declaring unit has a separate namespace. Unit names are case-insensitive.
+Variable names and masks follow the global-variable rules above. A unit can use
 the same name as another unit or a global without sharing its value.
 
 | Function | Result | Notes |
@@ -223,9 +226,12 @@ end;
 
 ## Embedding notes
 
-Ordinary scripts share `builtins.DefaultGlobalVars`, including scripts
-using `dwscript.WithPlatform`. Changing the platform clock alone leaves
-the process store on wall-clock time.
+The unrestricted interpreter uses `builtins.DefaultGlobalVars` unless the
+platform supplies a store. Changing the platform clock alone leaves the
+process store on wall-clock time. `dwscript.ShareGlobalVars` supplies one
+store using the wrapped platform's clock. With an explicit policy, grant
+`SharedState` for storage and `Clock` for expiration. Restricted stores
+also use the platform clock when no wrapper is present.
 
 The [expiration fixture](../../testdata/fixtures/README.md#expiration-fixture-clock)
 uses an internal platform that supplies its own `*builtins.GlobalVarStore`

@@ -15,6 +15,42 @@ func sourceGrants(roots ...string) Option {
 	return WithCapabilities(Capabilities{SourceRoots: roots})
 }
 
+func TestDependencyClockGrants(t *testing.T) {
+	root := t.TempDir()
+	const macro = "Print({$I %TIMESTAMP%});"
+	hostSource(t, root, "stamp.inc", macro)
+	hostSource(t, root, "Stamp.pas", "unit Stamp; interface implementation initialization {$I 'stamp.inc'} end.")
+	h := testClock()
+	denied := newHostEngine(t, WithPlatform(h), WithOutput(nil), sourceGrants(root))
+	allowed := newHostEngine(t, WithPlatform(h), WithOutput(nil), WithCapabilities(Capabilities{SourceRoots: []string{root}, Clock: true}))
+	for _, s := range []string{"uses Stamp;", "{$I 'stamp.inc'}"} {
+		h.reads = 0
+		requireSourceError(t, denied, "main.dws", s, "clock access denied")
+		if h.reads != 0 {
+			t.Error("denied dependency read the clock")
+		}
+		runSource(t, allowed, "main.dws", s, "42")
+		if h.reads != 1 {
+			t.Errorf("%q used the clock %d times", s, h.reads)
+		}
+	}
+	for _, s := range []string{"<?pas " + macro + " ?>", "<?pas uses Stamp; ?>", "<%pas2js " + macro + " %>"} {
+		h.reads = 0
+		opts := TemplateOptions{IncludeDir: root}
+		if p, err := denied.CompileTemplate(s, opts); p != nil || err == nil || !strings.Contains(err.Error(), "clock access denied") || h.reads != 0 {
+			t.Errorf("denied template %q: %v, %v, %d reads", s, p, err, h.reads)
+		}
+		p, err := allowed.CompileTemplate(s, opts)
+		if err != nil || h.reads != 1 {
+			t.Errorf("granted template %q: %v, reads %d", s, err, h.reads)
+			continue
+		}
+		if strings.HasPrefix(s, "<?pas") {
+			checkHostRun(t, denied, p, "42")
+		}
+	}
+}
+
 func requireSourceError(t *testing.T, e *Engine, name, source, part string) {
 	t.Helper()
 	p, err := e.CompileNamed(name, source)

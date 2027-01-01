@@ -12,9 +12,13 @@ import (
 // Each call creates an independent store. Expiration uses the host's clock.
 // A nil host selects the default platform for this build.
 //
-// Without a store supplied by the host, the VM starts each run with empty
-// globals and the evaluator uses its process-wide store. This wrapper does
-// not change the lifetime of variables declared in a script.
+// With [WithCapabilities], grant SharedState to use the store and Clock
+// to work with expiring values. Without this wrapper a restricted run
+// starts with empty globals. Unit-private state stays local to that run.
+//
+// Without a policy or a store supplied by the host, the VM starts each
+// run with empty globals and the evaluator uses its process-wide store.
+// This wrapper does not change the lifetime of variables declared in a script.
 func ShareGlobalVars(host platform.Platform) platform.Platform {
 	if host == nil {
 		host = hostplatform.Default()

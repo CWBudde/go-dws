@@ -16,7 +16,7 @@ func (l *Lexer) handleIncludeMacro(raw string, startPos Position, terminated boo
 	if terminated {
 		input += "}"
 	}
-	scanner := New(input)
+	scanner := New(input, WithRawComments(), WithPreserveComments(false))
 	directive := scanner.NextToken()
 	if !ident.Equal(directive.Literal, "i") && !ident.Equal(directive.Literal, "include") {
 		return false
@@ -121,6 +121,55 @@ func WithMainFileName(name string) LexerOption {
 	return func(l *Lexer) { l.mainFileName = name }
 }
 
+// MacroClock supplies the current instant for active time macros. A nil
+// clock preserves the compiler's default system clock.
+type MacroClock func() (time.Time, error)
+
+type macroSettings struct {
+	macroClock   MacroClock
+	times        map[macroLocation]time.Time
+	mainFileName string
+}
+
+type macroLocation struct {
+	path               string
+	occurrence, offset int
+}
+
+// WithMacroClock sets the clock used by %TIME%, %DATE% and %TIMESTAMP%.
+func WithMacroClock(clock MacroClock) LexerOption {
+	return func(l *Lexer) { l.macroClock = clock }
+}
+
+func (l *Lexer) macroTime(pos Position) time.Time {
+	if l.visitInclude != nil {
+		// Template expansion scans active directives before compilation.
+		// Only the final parse should evaluate the time.
+		return time.Time{}
+	}
+	if l.macroClock == nil {
+		return time.Now()
+	}
+	// A rewind must reproduce the same tokens without calling the host
+	// again. Separate splices of the same file remain distinct occurrences.
+	key := macroLocation{path: l.currentIncludePath, offset: pos.Offset}
+	if n := len(l.includeStack); n > 0 {
+		key.occurrence = l.includeStack[n-1].occurrence
+	}
+	if now, ok := l.times[key]; ok {
+		return now
+	}
+	now, err := l.macroClock()
+	if err != nil {
+		l.addDirectiveDiagnostic(err.Error(), pos, SeverityError, "")
+	}
+	if l.times == nil {
+		l.times = make(map[macroLocation]time.Time)
+	}
+	l.times[key] = now.Local()
+	return l.times[key]
+}
+
 func (l *Lexer) includeMacroValue(name string, line int, pos Position) (*Token, bool) {
 	var value string
 	kind := STRING
@@ -130,11 +179,11 @@ func (l *Lexer) includeMacroValue(name string, line int, pos Position) (*Token, 
 	case "linenum":
 		value, kind = strconv.Itoa(line), INT
 	case "time":
-		value = time.Now().Format("15:04:05")
+		value = l.macroTime(pos).Format("15:04:05")
 	case "date":
-		value = time.Now().Format("2006-01-02")
+		value = l.macroTime(pos).Format("2006-01-02")
 	case "timestamp":
-		value, kind = strconv.FormatInt(time.Now().Unix(), 10), INT
+		value, kind = strconv.FormatInt(l.macroTime(pos).Unix(), 10), INT
 	case "file":
 		value = "*MainModule*"
 		if depth := len(l.includeStack); depth > 0 {

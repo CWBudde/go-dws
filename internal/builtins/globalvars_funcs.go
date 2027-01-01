@@ -87,7 +87,9 @@ func WriteGlobalVar(ctx Context, args []Value) Value {
 		}
 		expire = seconds
 	}
-	ctx.GlobalVars().Write(name, stored, expire)
+	if _, err := ctx.GlobalVars().write(ctx.HostAccess(), name, stored, expire); err != nil {
+		return ctx.NewError("%s", err)
+	}
 	return &runtime.NilValue{}
 }
 
@@ -101,7 +103,10 @@ func ReadGlobalVar(ctx Context, args []Value) Value {
 	if errVal != nil {
 		return errVal
 	}
-	stored, _ := ctx.GlobalVars().Read(name)
+	stored, _, err := ctx.GlobalVars().ReadForScript(ctx.HostAccess(), name)
+	if err != nil {
+		return ctx.NewError("%s", err)
+	}
 	return stored.ToRuntimeValue()
 }
 
@@ -115,7 +120,10 @@ func ReadGlobalVarDef(ctx Context, args []Value) Value {
 	if errVal != nil {
 		return errVal
 	}
-	stored, found := ctx.GlobalVars().Read(name)
+	stored, found, err := ctx.GlobalVars().ReadForScript(ctx.HostAccess(), name)
+	if err != nil {
+		return ctx.NewError("%s", err)
+	}
 	if !found {
 		return ctx.UnwrapVariant(args[1])
 	}
@@ -132,7 +140,11 @@ func DeleteGlobalVar(ctx Context, args []Value) Value {
 	if errVal != nil {
 		return errVal
 	}
-	return &runtime.BooleanValue{Value: ctx.GlobalVars().Delete(name)}
+	deleted, err := ctx.GlobalVars().deleteVar(ctx.HostAccess(), name)
+	if err != nil {
+		return ctx.NewError("%s", err)
+	}
+	return &runtime.BooleanValue{Value: deleted}
 }
 
 // CleanupGlobalVars implements CleanupGlobalVars([mask]).
@@ -158,7 +170,11 @@ func GlobalVarsNames(ctx Context, args []Value) Value {
 	if errVal != nil {
 		return errVal
 	}
-	return ctx.CreateStringArray(ctx.GlobalVars().Names(mask))
+	names, err := ctx.GlobalVars().names(ctx.HostAccess(), mask)
+	if err != nil {
+		return ctx.NewError("%s", err)
+	}
+	return ctx.CreateStringArray(names)
 }
 
 // GlobalVarsNamesCommaText implements GlobalVarsNamesCommaText: String.
@@ -167,7 +183,11 @@ func GlobalVarsNamesCommaText(ctx Context, args []Value) Value {
 	if len(args) != 0 {
 		return ctx.NewError("GlobalVarsNamesCommaText expects no arguments, got %d", len(args))
 	}
-	return &runtime.StringValue{Value: strings.Join(ctx.GlobalVars().Names("*"), ",")}
+	names, err := ctx.GlobalVars().names(ctx.HostAccess(), "*")
+	if err != nil {
+		return ctx.NewError("%s", err)
+	}
+	return &runtime.StringValue{Value: strings.Join(names, ",")}
 }
 
 // IncrementGlobalVar implements IncrementGlobalVar(name [, delta [, expiration]]): Integer.
@@ -197,7 +217,11 @@ func IncrementGlobalVar(ctx Context, args []Value) Value {
 		}
 		expire = seconds
 	}
-	return &runtime.IntegerValue{Value: ctx.GlobalVars().Increment(name, delta, expire)}
+	result, err := ctx.GlobalVars().increment(ctx.HostAccess(), name, delta, expire)
+	if err != nil {
+		return ctx.NewError("%s", err)
+	}
+	return &runtime.IntegerValue{Value: result}
 }
 
 // CompareExchangeGlobalVar implements
@@ -220,7 +244,11 @@ func CompareExchangeGlobalVar(ctx Context, args []Value) Value {
 	if errVal != nil {
 		return errVal
 	}
-	return ctx.GlobalVars().CompareExchange(name, value, comparand).ToRuntimeValue()
+	previous, err := ctx.GlobalVars().compareExchange(ctx.HostAccess(), name, value, comparand)
+	if err != nil {
+		return ctx.NewError("%s", err)
+	}
+	return previous.ToRuntimeValue()
 }
 
 // SaveGlobalVarsToString implements SaveGlobalVarsToString: String.
@@ -229,7 +257,11 @@ func SaveGlobalVarsToString(ctx Context, args []Value) Value {
 	if len(args) != 0 {
 		return ctx.NewError("SaveGlobalVarsToString expects no arguments, got %d", len(args))
 	}
-	return &runtime.StringValue{Value: ctx.GlobalVars().SaveToString()}
+	data, err := ctx.GlobalVars().save(ctx.HostAccess())
+	if err != nil {
+		return ctx.NewError("%s", err)
+	}
+	return &runtime.StringValue{Value: data}
 }
 
 // LoadGlobalVarsFromString implements LoadGlobalVarsFromString(data).
@@ -244,7 +276,7 @@ func LoadGlobalVarsFromString(ctx Context, args []Value) Value {
 	if errVal != nil {
 		return errVal
 	}
-	if err := ctx.GlobalVars().LoadFromString(data); err != nil {
+	if err := ctx.GlobalVars().load(ctx.HostAccess(), data); err != nil {
 		return ctx.NewError("%s", err.Error())
 	}
 	return &runtime.NilValue{}
@@ -490,7 +522,9 @@ func Sleep(ctx Context, args []Value) Value {
 		return ctx.NewError("Sleep() delay exceeds the maximum of %d milliseconds, got %d", maxMillis, millis)
 	}
 	if millis > 0 {
-		ctx.Sleep(time.Duration(millis) * time.Millisecond)
+		if err := ctx.Sleep(time.Duration(millis) * time.Millisecond); err != nil {
+			return ctx.NewError("%s", err)
+		}
 	}
 	return &runtime.NilValue{}
 }

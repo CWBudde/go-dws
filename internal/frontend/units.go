@@ -78,6 +78,7 @@ func loadUnits(result *Result, opts Options) (err error) {
 	registry.SetSourceFile(source)
 	registry.SetSourceLookup(opts.UnitExtensions, opts.IncludeResolver)
 	registry.SetSourceReader(opts.UnitReader)
+	registry.SetMacroClock(opts.MacroClock)
 	registry.SetDefines(opts.Defines)
 	registry.SetDWScriptCompatibility(opts.DWScriptCompatibility)
 	registry.SetFilterScript(opts.FilterScript)
