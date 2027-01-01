@@ -6,6 +6,7 @@ import (
 	"slices"
 	"unicode"
 
+	"github.com/cwbudde/go-dws/internal/hostplatform"
 	"github.com/cwbudde/go-dws/internal/sourcefs"
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
@@ -77,6 +78,10 @@ func (e *Engine) configureCapabilities() error {
 	opts.Capabilities = &policy
 	opts.UnitSearchPaths = paths
 	e.sources = roots
+	e.access = &hostplatform.Access{
+		ReadFiles:  policy.ReadFiles,
+		WriteFiles: policy.WriteFiles,
+	}
 	return nil
 }
 

@@ -11,6 +11,7 @@ package builtins
 import (
 	"time"
 
+	"github.com/cwbudde/go-dws/internal/hostplatform"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -45,6 +46,9 @@ type Context interface {
 	// CurrentUnit returns the unit containing the executing expression.
 	// An empty name identifies the main module.
 	CurrentUnit() string
+
+	// HostAccess returns the running engine's grants, or nil for unrestricted use.
+	HostAccess() *hostplatform.Access
 
 	// FS returns the filesystem the host installed for this run, and is the
 	// only route a built-in may take to reach a file. It is never nil: an

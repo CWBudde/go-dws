@@ -146,7 +146,7 @@ wasm-test:
     @echo "✓ WASM compiles successfully"
     @rm /tmp/dwscript-test.wasm
 
-# Run the WASM packages and the engine's default filesystem test under Node
+# Run the WASM packages and engine filesystem and capability tests under Node
 wasm-test-unit:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -159,14 +159,17 @@ wasm-test-unit:
     go test -count=1 -exec="$runner" ./pkg/wasm/... ./pkg/platform/wasm/...
 
     # A missing or skipped test also makes go test -run exit successfully.
-    test_name=TestEngine_DefaultWASMFileSystem
+    tests=(TestEngine_DefaultWASMFileSystem TestWASMSourceRoots TestCapabilityFileAccess TestCapabilityOutput)
+    pattern=$(IFS='|'; echo "${tests[*]}")
     log=$(mktemp)
     trap 'rm -f "$log"' EXIT
-    go test -count=1 -exec="$runner" -v -run "^$test_name$" ./pkg/dwscript | tee "$log"
-    if ! grep -q "^--- PASS: $test_name " "$log"; then
-        echo "$test_name did not pass under js/wasm" >&2
-        exit 1
-    fi
+    go test -count=1 -exec="$runner" -v -run "^($pattern)$" ./pkg/dwscript | tee "$log"
+    for name in "${tests[@]}"; do
+        if ! grep -q "^--- PASS: $name " "$log"; then
+            echo "$name did not pass under js/wasm" >&2
+            exit 1
+        fi
+    done
 
 # Exercise the JavaScript and npm APIs against one private WASM build
 wasm-smoke:

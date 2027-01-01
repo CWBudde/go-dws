@@ -9,6 +9,7 @@ import (
 
 	"github.com/cwbudde/go-dws/internal/backend"
 	"github.com/cwbudde/go-dws/internal/backend/compiled/rt"
+	"github.com/cwbudde/go-dws/internal/hostplatform"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/ir"
 	"github.com/cwbudde/go-dws/pkg/platform"
@@ -17,6 +18,7 @@ import (
 // Options supplies host facilities for a single execution. A nil output
 // discards writes. A platform can opt into sharing a global variable store.
 type Options struct {
+	Access            *hostplatform.Access
 	Platform          platform.Platform
 	Output            io.Writer
 	MaxRecursionDepth int

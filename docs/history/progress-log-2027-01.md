@@ -626,3 +626,16 @@ including `TestFilterBrowser` on the pre-phase tree. The offline run
 outside the sandbox passed 10/10 HTML, 57/57 ordinary and 57/57 release
 JavaScript drivers, and 5/5 negative cases. Both interpreter reports
 kept the same failing filenames.
+
+### 20.4 Runtime file grants
+
+`TestCapabilityFileAccess` first read `original` and replaced it with
+`new` even with an empty policy. Both operations reached the platform.
+The [file builtins](../../internal/builtins/file.go) now consult the
+executing engine before requesting a filesystem. Across all four grant
+pairs, both AST modes and the VM, each granted operation reached the file
+once and denied operations made zero filesystem calls. Denials reported
+line 2, column 9 for reads and column 3 for writes, preserving `before`
+and the previous file contents. The same test ran on native and Wasm
+defaults and injected filesystems. `TestSourceAndRuntimeFilesAreIndependent`
+checks both directions of the [source and runtime split](../guide/host-capabilities.md#files-during-execution).

@@ -27,6 +27,7 @@ import (
 // Engine is the main entry point for the DWScript interpreter.
 // It provides a high-level API for compiling and executing DWScript programs.
 type Engine struct {
+	access            *hostplatform.Access
 	sources           *sourcefs.Roots
 	externalFunctions *interp.ExternalFunctionRegistry
 	options           Options
@@ -328,6 +329,7 @@ func (e *Engine) runInterpreter(program *Program, output io.Writer) (result *Res
 	options := e.options
 	options.ExternalFunctions = e.externalFunctions
 	interpreter := interp.NewWithOptions(output, &options)
+	interpreter.SetHostAccess(e.access)
 	if program.template {
 		interpreter.SetLineEnding(filter.LineEnding)
 	}
@@ -374,6 +376,7 @@ func (e *Engine) runBytecode(program *Program, output io.Writer) (*Result, error
 		return nil, err
 	}
 	failure, err := code.Execute(context.Background(), bytecode.Options{
+		Access:            e.access,
 		Platform:          e.options.Platform,
 		Output:            output,
 		MaxRecursionDepth: e.options.MaxRecursionDepth,

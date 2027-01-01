@@ -6,6 +6,7 @@ import (
 
 	"github.com/cwbudde/go-dws/internal/builtins"
 	"github.com/cwbudde/go-dws/internal/errors"
+	"github.com/cwbudde/go-dws/internal/hostplatform"
 	"github.com/cwbudde/go-dws/internal/interp/contracts"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	interptypes "github.com/cwbudde/go-dws/internal/interp/types"
@@ -140,6 +141,11 @@ func (i *Interpreter) SetSemanticInfo(info *ast.SemanticInfo) {
 // keeps LF. Literal writes, including embedded newlines, are unchanged.
 func (i *Interpreter) SetLineEnding(ending string) {
 	i.engineState.LineEnding = ending
+}
+
+// SetHostAccess installs the running engine's grants before unit imports.
+func (i *Interpreter) SetHostAccess(access *hostplatform.Access) {
+	i.engineState.Access = access
 }
 
 // SetHostCalls restricts host dispatch to calls bound by the compiler.

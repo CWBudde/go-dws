@@ -77,3 +77,18 @@ compiler to load the main source from disk.
 - Each restricted compilation resolves dependencies afresh. Reusing the
   resulting program needs neither those files nor new source grants.
   Code and literals already included in a program are part of that program.
+
+## Files during execution
+
+`ReadFiles` allows `LoadTextFromFile` and `WriteFiles` allows
+`SaveTextToFile`. Each grant covers the **entire filesystem of the
+executing platform**. For a smaller set of files, provide a platform
+whose filesystem enforces that limit. The native default can reach
+files accessible to the process. The Wasm default grants access to the
+engine's virtual files.
+
+The engine checks each operation before asking the platform for its
+filesystem. A denied operation returns a positioned script error and
+leaves the destination intact. Earlier captured output is still available
+in the result. A runtime grant does not allow source lookup, and a source
+root alone does not grant runtime access to any file in it.

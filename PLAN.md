@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **20.4**.
+Start with **20.5**.
 Work down one checklist at a time. The later library phases build on the
 host capabilities and bindings in phases 20 and 21.
 
@@ -68,13 +68,13 @@ engine's service calls. A Go callback still has the authority of its host proces
   under both policies and verify the writer receives exactly `7`. Copy lists
   at engine construction. Reject invalid or conflicting settings and test
   option order with `WithPlatform`.
-- [x] 20.3 **Constrain dependency lookup.** Route [unit search](internal/units/search.go),
+- [x] [20.3](https://github.com/CWBudde/go-dws/commit/7b8bfc2c8e99ba3d84972dd1caa35a4a2989954f) **Constrain dependency lookup.** Route [unit search](internal/units/search.go),
   source reads, nested includes and [template expansion](internal/filter/include.go)
   through granted roots, including metadata lookups, alternate spellings and
   caches. Verify relative paths, symlinks, case collisions, cycles, inactive
   directives, paths supplied with `CompileNamed` and the absence of implicit
   environment or working-directory fallback under a restricted policy.
-- [ ] 20.4 **Separate file reads and writes.** Enforce the executing engine's
+- [x] 20.4 **Separate file reads and writes.** Enforce the executing engine's
   permissions at [the builtin boundary](internal/builtins/file.go). Test read-only,
   write-only, both and neither with native temporary roots, injected filesystems
   and the Wasm virtual filesystem. A denied operation must give a positioned

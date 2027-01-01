@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cwbudde/go-dws/internal/hostplatform"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/platform"
@@ -41,6 +42,8 @@ func (m *mockContext) NewError(format string, args ...interface{}) Value {
 func (m *mockContext) CurrentNode() ast.Node {
 	return nil
 }
+
+func (m *mockContext) HostAccess() *hostplatform.Access { return nil }
 
 func (m *mockContext) CurrentUnit() string { return "" }
 

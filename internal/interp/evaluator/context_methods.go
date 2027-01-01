@@ -122,6 +122,11 @@ func (e *Evaluator) hostPlatform() platform.Platform {
 	return e.engineState.Platform
 }
 
+// HostAccess returns the current execution's service grants.
+func (e *Evaluator) HostAccess() *hostplatform.Access {
+	return e.engineState.Access
+}
+
 // FS returns the execution platform's filesystem.
 func (e *Evaluator) FS() platform.FileSystem {
 	return e.hostPlatform().FS()

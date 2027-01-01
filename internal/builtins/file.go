@@ -33,6 +33,9 @@ func LoadTextFromFile(ctx Context, args []Value) Value {
 		return ctx.NewError("LoadTextFromFile expects a string path, got %s", ctx.GetTypeOf(args[0]))
 	}
 
+	if access := ctx.HostAccess(); access != nil && !access.ReadFiles {
+		return ctx.NewError("LoadTextFromFile: file read access denied")
+	}
 	data, err := ctx.FS().ReadFile(path)
 	if err != nil {
 		return ctx.NewError("LoadTextFromFile(%q): %v", path, err)
@@ -58,6 +61,9 @@ func SaveTextToFile(ctx Context, args []Value) Value {
 		return ctx.NewError("SaveTextToFile expects string contents, got %s", ctx.GetTypeOf(args[1]))
 	}
 
+	if access := ctx.HostAccess(); access != nil && !access.WriteFiles {
+		return ctx.NewError("SaveTextToFile: file write access denied")
+	}
 	if err := ctx.FS().WriteFile(path, []byte(text)); err != nil {
 		return ctx.NewError("SaveTextToFile(%q): %v", path, err)
 	}

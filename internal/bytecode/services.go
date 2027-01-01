@@ -17,6 +17,7 @@ import (
 // Reference arguments and lazy operations have explicit SSA instructions.
 type services struct {
 	builtins.ValueServices
+	access    *hostplatform.Access
 	host      platform.Platform
 	output    io.Writer
 	writerErr error
@@ -32,16 +33,17 @@ func newServices(opts Options) services {
 	if host == nil {
 		host = hostplatform.Default()
 	}
-	return services{host: host, output: opts.Output, random: runtime.NewXorShift()}
+	return services{access: opts.Access, host: host, output: opts.Output, random: runtime.NewXorShift()}
 }
 
 func (s *services) NewError(format string, args ...any) runtime.Value {
 	return &runtime.ErrorValue{Message: fmt.Sprintf(format, args...)}
 }
-func (s *services) FS() platform.FileSystem       { return s.host.FS() }
-func (s *services) Now() time.Time                { return s.host.Now() }
-func (s *services) Sleep(d time.Duration)         { s.host.Sleep(d) }
-func (s *services) RandSource() *runtime.XorShift { return s.random }
+func (s *services) HostAccess() *hostplatform.Access { return s.access }
+func (s *services) FS() platform.FileSystem          { return s.host.FS() }
+func (s *services) Now() time.Time                   { return s.host.Now() }
+func (s *services) Sleep(d time.Duration)            { s.host.Sleep(d) }
+func (s *services) RandSource() *runtime.XorShift    { return s.random }
 func (m *machine) DateTimeFormatSettings() *builtins.DateTimeFormatSettings {
 	current := m.store.Calendar()
 	return &builtins.DateTimeFormatSettings{

@@ -208,3 +208,19 @@ func TestSourceGrantUnitDirectory(t *testing.T) {
 		}
 	}
 }
+
+func TestSourceAndRuntimeFilesAreIndependent(t *testing.T) {
+	root := t.TempDir()
+	body := hostSource(t, root, "body.inc", "Print('loaded');")
+	name := filepath.Join(root, "main.dws")
+	inc := "{$I 'body.inc'}"
+	read := "Print('before');\n  Print(LoadTextFromFile('" + strings.ReplaceAll(body, "'", "''") + "'));"
+	hostModes(t, func(t *testing.T, mode Option) {
+		source := newHostEngine(t, mode, WithOutput(nil), sourceGrants(root))
+		files := newHostEngine(t, mode, WithOutput(nil), WithCapabilities(Capabilities{ReadFiles: true}))
+		runSource(t, source, name, inc, "loaded")
+		requireSourceError(t, files, name, inc, "denied")
+		checkHostOperation(t, source, read, false, "", "file read", 9)
+		checkHostOperation(t, files, read, true, "beforePrint('loaded');", "file read", 9)
+	})
+}
