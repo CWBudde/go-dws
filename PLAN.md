@@ -2,13 +2,12 @@
 
 ## Open work
 
-Verify the Phase 18 exit checks.
+Start with **19.1**.
 Work down one checklist at a time. The dependencies below allow independent
-work on the JavaScript backend, parser tools and embedding API.
+work on parser tools and the embedding API.
 
 | Phase | Depends on | Completion check |
 | --- | --- | --- |
-| [18. Standalone JavaScript profiles](#phase-18-standalone-javascript-profiles) | 12 and the Node emitter | Two compilation and seven execution profiles measured independently |
 | [19. Pascal source outlines](#phase-19-pascal-source-outlines) | Lexer and parser, with 13 as a regression check | 23 verbose outlines, 46 compact examples and 870 parse checks |
 | [20. Host capabilities](#phase-20-host-capabilities) | Existing engine and platform API | Explicit grants enforced at compilation and execution |
 | [21. Host units and callbacks](#phase-21-host-units-and-callbacks) | 20 | One External driver, 13 delegate drivers and one offline request |
@@ -20,7 +19,7 @@ work on the JavaScript backend, parser tools and embedding API.
 
 ### Working rules
 
-- Phases 1–17 are complete. See [history](docs/history/), the [documentation
+- Phases 1–18 are complete. See [history](docs/history/), the [documentation
   index](docs/README.md) and [issue tracker](https://github.com/CWBudde/go-dws/issues).
   These checklists describe future work. They leave the [v1.0 target](docs/decisions/v1-compatibility-target.md),
   intentional [divergences](docs/decisions/known-divergences.md) and default engine settings intact.
@@ -47,124 +46,8 @@ work on the JavaScript backend, parser tools and embedding API.
 
 | Case | What the test must prove |
 | --- | --- |
-| A driver silently drops out (18.12, 19.1, 21.1) | Each report fails even if the remaining results match. |
+| A driver silently drops out (19.1, 21.1) | Each report fails even if the remaining results match. |
 | A program crosses engines (20.7, 21.6) | The executing engine controls access and owns live handles. |
-
-## Phase 18. Standalone JavaScript profiles
-
-Extend [standalone JS](internal/backend/js/emit.go) using the existing
-[filter transformations](internal/backend/js/browser_release.go). Keep
-the Node host, checked arithmetic, finalizers and exception locations.
-The browser release preset deliberately omits checks and finalizers.
-
-[UJSCodeGenTests](testdata/fixtures/UJSCodeGenTests.pas) starts from
-[optimized compilation with assertions](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L38).
-Each test starts with a fresh generator. All nine enable the symbol dictionary,
-context map, closures and `coVariablesAsVarOnly`. “Inline” permits builtins to
-be emitted directly. Only execution sets the `INLINE_MAGICS` define when
-inlining is enabled.
-
-| Upstream test | Optimize | Inline | Additional behaviour |
-| --- | --- | --- | --- |
-| `CompilationNormal` | yes | yes | Compile only |
-| `CompilationWithMapAndSymbols` | yes | no | Compile only |
-| `ExecutionNonOptimized` | no | no | Existing `js` report, verbose upstream emission |
-| `ExecutionNonOptimizedWithInlineMagics` | no | yes | Inline with optimization off |
-| `ExecutionOptimized` | yes | no | Optimize with inlining off |
-| `ExecutionOptimizedWithInlineMagics` | yes | yes | Optimize and inline |
-| `ExecutionOptimizedAndSmartLinked` | yes | yes | Smart-link and devirtualize |
-| `ExecutionOptimizedAndObfuscated` | yes | yes | Rename private symbols |
-| `ExecutionOptimizedObfuscatedSmartLinked` | yes | yes | Rename, smart-link and optimize for size |
-
-### Fixture runner
-
-- [x] [18.1](https://github.com/CWBudde/go-dws/commit/a84c4345f8d089e78326b26221c675b26178026e) **Model the nine configurations.** Add table-driven controls in
-  [fixtureconfig](internal/fixtureconfig/javascript.go). Keep `CONDITION`,
-  `JS_CODEGEN`, symbol dictionary, context map, closure and variable-argument
-  settings scoped to this harness and its units. Test includes, unit lookup,
-  pedantic compilation and the strict execution override for Algorithms and
-  Functions folders. Verify reversing the profile order gives the same decisions.
-- [x] [18.2](https://github.com/CWBudde/go-dws/commit/a53ec881a36d43b04803f19c774831bfec6ed47c) **Select expectations before compilation.** Use the [existing 16 folders](cmd/backend-report/main.go)
-  and 975 drivers, including BuildScripts `.dws` and excluding the three
-  `array_element_var` names. Optimized runs use `.optimized.jstxt`, then
-  `.jstxt`, then `.txt`. Require 1, 61 and 892 files respectively plus 21
-  silent cases. Unoptimized runs use 62, 892 and 21. Check
-  `SimpleScripts/compare_ints_table`, the empty `ignore_result.jstxt`, an
-  unreadable expectation, whitespace, CRLF and absent files.
-- [x] [18.3](https://github.com/CWBudde/go-dws/commit/36ce7771b53bd8c8c8d8c6f1b87e808cbdcf7482) **Separate compilation from execution.** Extend the [backend runner](internal/backend/fixture/runner.go)
-  to report verified emission, execution, matching frontend rejection and
-  failure by stage. Prove compile-only never starts Node. In execution retain
-  [diagnostic envelopes](internal/backend/fixture/profile.go), partial output,
-  deadlines, output limits and timezone. Invalid tools and incomplete runs
-  invalidate the report.
-- [x] [18.4](https://github.com/CWBudde/go-dws/commit/8ef489dd57c2ecaa568371526f4bd8dabe765241) **Support the JS harness language settings.** Exercise the guarded
-  `asm` in `SimpleScripts/external` and `FunctionsString/hextoint_err`.
-  Reuse checked JS bindings for `@i`, externals and callbacks without a page
-  or a DOM. Compare the Node observation with the upstream Chromium console
-  framing on these controls. Keep the extension disabled for ordinary scripts.
-
-### Emission and integration
-
-- [x] [18.5](https://github.com/CWBudde/go-dws/commit/f45a688c2df281d391f6de99820fa375ce7b9bb4) **Separate transformations from the host.** Add
-  `func EmitWithOptions(m *ir.Module, opts Options) ([]byte, error)` to
-  `internal/backend/js`. Require `Options{}` to match `js.Emit` byte for byte.
-  Keep inlining, optimization, smart linking, devirtualization, obfuscation
-  and size reduction independently testable. Share constant folding and the
-  esbuild transform with `EmitBrowser`. Keep `EmitForUJSCodeGen`'s Variant
-  conventions separate. Verify repeated emission from one immutable verified
-  module in any order, including an unsupported builtin in a dead routine.
-- [x] [18.6](https://github.com/CWBudde/go-dws/commit/4aecd301290a78a8a33dab590ab0e4a96ece1383) **Implement and test inline builtins.** Choose supported operations
-  from the pin, show the difference in emitted calls with inlining on and off,
-  and preserve evaluation count, error behaviour and argument conversion.
-  Check `HexToInt` with bad input and a valid control. Changing a define alone
-  cannot establish inlining.
-- [x] [18.7](https://github.com/CWBudde/go-dws/commit/5a830215f3b72f4f8001c6cd87b9d68ee82f8361) **Optimize checked expressions.** Prove a constant calculation
-  disappears. Exercise signed 64-bit overflow, shifts at 32 and 64, negative
-  zero, NaN and division by zero. Keep thrown errors, writes, retain/release
-  operations and calls in order. Compare output and failure positions with
-  unoptimized production code.
-- [x] [18.8](https://github.com/CWBudde/go-dws/commit/c165984908a2925df87de8007262a5d403329fe0) **Smart-link standalone programs.** Port `ClassSimple`, `AliasedRecord`,
-  `UnusedRecord` and `AnonymousProc` from [UJSSmartLinkerTests](testdata/fixtures/UJSSmartLinkerTests.pas).
-  Check retained and removed functions and type metadata before renaming.
-  Preserve entry, unit initialization/finalization, constructors, destructors,
-  dispatch tables, callbacks and embedded references. Prove the surviving
-  functions execute and a dead function disappears.
-- [x] [18.9](https://github.com/CWBudde/go-dws/commit/fc20a4c96119b619d8c6045ad191bf6fa88173ca) **Devirtualize only proven targets.** Compare a unique slot with
-  an override reached through a base, an interface and a metaclass. Assert
-  a direct call only in the proven case. Retain nil checks, receiver lifetime
-  and evaluation order.
-- [x] [18.10](https://github.com/CWBudde/go-dws/commit/31f8f874c60532ebd55f6c86c31fa8502c61737d) **Check obfuscation and size separately.** Prove a private
-  identifier changes while published, external and diagnostic names remain
-  usable. Test reserved words, shadowing, captured locals and runtime name
-  collisions. Compare byte counts with and without size optimization on a
-  fixed sample. Require deterministic, valid CommonJS and ES module output.
-- [x] [18.11](https://github.com/CWBudde/go-dws/commit/320204dbce74f00ca6a5f5bbc6d9d82618ffc908) **Expose explicit CLI choices.** Add `--js-optimize`, `--js-inline-magics`,
-  `--js-smart-link` and `--js-obfuscate` to [compile](cmd/dwscript/cmd/compile.go).
-  Let [backend-report](cmd/backend-report/) select a row by upstream test name
-  with `--js-profile`. Reject unknown profiles and invalid target combinations
-  before writing. Run Node on the actual artifact, preserve an existing output
-  on transform failure and keep the default production command unchanged.
-- [x] [18.12](https://github.com/CWBudde/go-dws/commit/310f79e881498ef751378876ad8aa77abb6d18cd) **Gate every profile.** Add `just js-profile-check` to run the
-  nine rows in CI with the [existing name checks](internal/backend/fixture/floor.go).
-  Test one omitted driver, a lost execution replaced by a diagnostic, a wrong
-  expectation and a missing runtime. Compare the optimized production variants
-  with ordinary production by driver. Resolve all new losses and explain any
-  remaining upstream differences by name. Start each execution profile with
-  the named `js` passes, using that profile's own expectations. Investigate
-  every difference before recording independent per-profile floors.
-
-**Exit checks.** Report all 1,950 compile-only and 6,825 execution-profile
-outcomes, counting expected compile errors separately. Require no missing or
-skipped results. Preserve the [two existing reports](docs/decisions/compiler-backends.md#javascript-fixture-scores)
-at `c53be22e`, including the production 90% floor in every folder.
-
-| Report | Matching executions | Matching diagnostics | Total matches |
-| --- | ---: | ---: | ---: |
-| `js` | 922 | 17 | 939/975 |
-| `js-dwscript` | 935 | 13 | 948/975 |
-
-Repeat `go run ./cmd/backend-report --target wasm --corpus --check` and
-`just filter-check`. Keep all 129 template results.
 
 ## Phase 19. Pascal source outlines
 
@@ -561,3 +444,16 @@ completed checklists are linked below.
   [measurements](docs/history/progress-log-2026-12.md#phase-17-name-lookup-and-diagnostic-recovery),
   [review fixes](docs/history/progress-log-2026-12.md#phase-17-review-fixes)
   and [verification results](docs/history/progress-log-2026-12.md#phase-17-verification).
+
+## Phase 18. Standalone JavaScript profiles
+
+- [x] **18.1–18.12 complete.** The [standalone compiler](docs/guide/javascript.md)
+  exposes four independent CLI switches. The two compilation profiles and
+  seven execution profiles scored all 975 drivers each without skips.
+  Upstream matched 940 per execution profile. Production matched 948
+  with every tested setting and met the 90% requirement in every folder.
+  See the [completed checklist and commits](https://github.com/CWBudde/go-dws/blob/43ec37374fd20fd383c5738698f427ee26781459/PLAN.md#phase-18-standalone-javascript-profiles),
+  [profile counts](docs/history/progress-log-2027-01.md#1812-profile-gates),
+  [review fixes](docs/history/progress-log-2027-01.md#phase-18-review-fixes),
+  [remaining differences](docs/decisions/compiler-backends.md#phase-18-comparisons)
+  and [verification results](docs/history/progress-log-2027-01.md#phase-18-verification).

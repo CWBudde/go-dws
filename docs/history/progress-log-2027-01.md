@@ -380,3 +380,49 @@ transform. The test now supplies two individually valid blocks that
 declare the same constant. The transform rejects the combined program
 and leaves the existing output unchanged. The separate malformed-block
 control still checks rejection of an individual driver.
+
+### Phase 18 verification
+
+The final switch check compiled the following program twice per setting.
+All 64 combinations of the six generator options used the same verified
+module. Each pair of artifacts was byte-identical and the module dump never
+changed. Each program ran as both CommonJS and an ES module in Node 22.22.1.
+All 16 combinations of the four public flags also went through the CLI.
+
+```pascal
+type TLease = class(IInterface)
+  procedure Speak; virtual; begin PrintLn(HexToInt('2A')); end;
+  destructor Destroy; override; begin PrintLn('released'); end;
+end;
+procedure Hidden; begin PrintLn('unreachable'); end;
+var lease:=new TLease;
+var held:IInterface:=lease;
+lease.Speak;
+PrintLn(12346-5);
+PrintLn(1 div 0);
+```
+
+All runs printed `42`, `12341` and `released` in order, exited with code 1
+and reported `Division by zero` at 10:11. Only linked programs removed the
+unreachable body. The Linux 386 and amd64 controls passed with CGO disabled.
+
+All 58 tested packages passed, including the race suite with Node 22.
+The profile tests passed on Node 22.22.1 and 24.17.0. Both versions
+produced identical reports for `js`, `js-dwscript` and `wasm`. Formatting,
+`go mod tidy -diff`, `go vet -tags=jsprofiles ./...` and lint on the Phase 18
+changes passed. The in-scope fixture report from a clean export matched the
+pre-phase report byte for byte.
+
+The [reviewed tree](https://github.com/CWBudde/go-dws/commit/43ec37374fd20fd383c5738698f427ee26781459)
+also passed the eight shared callback cases with Clang 21.1.8 using
+`CGO_ENABLED=0 go test -count=1 -tags=llvm -run '^TestBackendOperationsLLVM$/^callback' ./cmd/backend-report`.
+An independent inventory check matched the 16 folder lists to the fixture
+files and the two tables of differences to the unmatched names.
+
+An additional race-instrumented corpus check on the [initial profile
+gate](https://github.com/CWBudde/go-dws/commit/310f79e881498ef751378876ad8aa77abb6d18cd)
+hit the per-driver deadline in the compilation rows under concurrent load.
+Both passed separately. Repeating the complete instrumented run with two
+parallel rows passed all 16 comparisons at the original 20-second limit.
+The final checks above used the regular four-way profile command and the
+separate race-enabled package suite.
