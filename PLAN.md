@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **19.3**.
+Start with **19.4**.
 Work down one checklist at a time. The dependencies below allow independent
 work on parser tools and the embedding API.
 
@@ -61,13 +61,13 @@ check alongside the existing formatter tests.
   each of the 46 inline compact assertions and the `ParseWithoutErrors` list.
   Reject duplicate names, missing partners and changes to the exclusion list.
   For verbose text apply only the upstream CRLF conversion and final right trim.
-- [x] 19.2 **Retain concrete tokens.** Build `internal/codedom` on
+- [x] 19.2 ([1b4f8d97](https://github.com/CWBudde/go-dws/commit/1b4f8d979dc6c2a9e45282a0724c299cacb92077)) **Retain concrete tokens.** Build `internal/codedom` on
   [raw lexing](internal/lexer/raw_comments_test.go) and [parser](internal/parser/)
   spans. Preserve spelling, escaped names, literal pieces, delimiters,
   comments, inactive directives and blank lines. Verify `const_comment`,
   `TailComment` and `Conditionals`. Never read an included file or run semantic
   analysis to produce an outline.
-- [ ] 19.3 **Render expressions and statements.** Implement the verbose tree
+- [x] 19.3 **Render expressions and statements.** Implement the verbose tree
   and derive compact depth prefixes from the same nodes. Check `call.add.mult`,
   `call.mult.add`, `array_field`, `call_nested`, `unary`, ranges, dangling
   `else`, `case` and loop bodies. Compare the first differing line or node.

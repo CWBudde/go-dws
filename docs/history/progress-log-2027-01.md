@@ -457,3 +457,16 @@ rules. `{$}` and `{$42}` initially passed silently and now produce diagnostics.
 Controls retained both conditional branches and parsed unresolved calls
 after include and fatal directives. Lexer coverage went from 89.2% to 89.4%
 and parser coverage stayed at 79.5%.
+
+### 19.3. Expression and statement trees
+
+The raw tree failed both `call.add.mult` and `call.mult.add` at line 2
+with a name token where a call belonged. `TestCodeDOM` then matched all
+16 non-declaration verbose trees and 29 inline expression and statement
+examples. Tests cover grouped, indexed and dotted calls, right grouping
+of equal-precedence operators, unary signs, ranges, nested conditionals
+and loops. `TestOutlineTokenOrder` caught a lost comment before `not in`.
+Attaching the second token now preserves the first token's leading comments.
+`TestFirstDifference` reported node 5 instead of 4 for a comma followed by
+digits inside a string. The comparison skips the delimited token spelling
+when locating mismatches.

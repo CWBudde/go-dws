@@ -39,3 +39,26 @@ line before a token. A final comment ends its own line. A switch such as
 `{$ifdef A}` contributes its introducer, argument and closing brace. Both
 branches are source text. Includes stay in place, even if a named file
 exists. The reader does no unit lookup or semantic analysis.
+
+## Reading an outline
+
+A verbose outline indents each child by three spaces. Compact output writes
+the same nodes in the same order with decimal depth prefixes. For example,
+`f(1)` gives the following verbose outline.
+
+```text
+Main
+   Call
+      Reference
+         Token name <<f>>
+      Parameters
+         Token (
+         Token Integer Literal <<1>>
+         Token )
+```
+
+A semicolon after this call adds a `StatementList` containing the call
+and the separator. `a.b()` has a dotted reference. In `a().b` the field
+access follows a completed call. The [outline grammar](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/SourceUtils/dwsCodeDOMPascalParser.pas#L356-L406)
+groups repeated binary operators of the same precedence from the right.
+This is a display convention. Evaluation order follows the language parser.
