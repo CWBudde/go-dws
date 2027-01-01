@@ -978,15 +978,7 @@ func (a *Analyzer) canAssign(from, to types.Type) bool {
 	// on the names, but all statically known values must fit the Go element.
 	if dst, ok := types.GetUnderlyingType(to).(*types.RecordType); ok && dst.MapElement != nil {
 		if src, ok := types.GetUnderlyingType(from).(*types.RecordType); ok {
-			if src.MapElement != nil {
-				return a.canAssign(src.MapElement, dst.MapElement)
-			}
-			for _, field := range src.Fields {
-				if !a.canAssign(field, dst.MapElement) {
-					return false
-				}
-			}
-			return true
+			return src.FitsMap(dst.MapElement, a.canAssign)
 		}
 	}
 	if a.canAssignNil(from, to) {

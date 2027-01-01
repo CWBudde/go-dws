@@ -201,6 +201,13 @@ declarations grant nothing and require nothing. A missing or changed
 binding, a newly shadowed compiled call or a denial returns a
 `*dwscript.RuntimeError` and a nil result.
 
+For a declared external, use ordinary value parameters for Go inputs.
+A `lazy` parameter cannot bind to an eager Go value. A record passed by
+value can bind to a [string-keyed Go map](ffi.md#type-mapping) when its
+fields fit the map's element type. This input conversion does not apply
+to writable arguments or results. Replacing a checked direct Go binding
+with another map element type still requires recompilation.
+
 Unchecked execution resolves calls as it runs. The interpreter checks the
 actual registration immediately before calling Go, including on callback
 re-entry. Earlier output and effects can already have occurred. A granted

@@ -296,3 +296,99 @@ func TestCapabilityHostErrorOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestCapabilityHostLazyPreflight(t *testing.T) {
+	calls := 0
+	fn := func(i int64) int64 { calls++; return i }
+	registered := map[string]any{"GoValue": fn}
+	e := typedHostEngine(t, registered, hostCalls("GoValue"))
+	const source = "function Alias(lazy i: Integer): Integer; external 'GoValue'; Print('before'); Print(Alias(42));"
+	p, err := e.Compile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	e.SetOutput(&out)
+	r, err := e.Run(p)
+	requireHostError(t, err, "GoValue", "incompatible signature")
+	if r != nil || calls != 0 || out.Len() != 0 {
+		t.Errorf("lazy preflight: %+v, %v, calls=%d, output=%q", r, err, calls, out.String())
+	}
+	// Without a policy the declared external continues to resolve at the call.
+	r, err = typedHostEngine(t, registered).Run(p)
+	if r == nil || r.Output != "before" || err == nil || calls != 0 {
+		t.Errorf("default: %+v, %v, calls=%d", r, err, calls)
+	}
+	r, err = e.Eval(strings.Replace(source, "lazy ", "", 1))
+	if err != nil || r == nil || r.Output != "before42" || calls != 1 {
+		t.Errorf("by value: %+v, %v, calls=%d", r, err, calls)
+	}
+}
+
+func TestCapabilityHostRecordMaps(t *testing.T) {
+	const simple = "type TR = record x: Integer; end;"
+	const mixed = "type TR = record x: Integer; labelText: String; end;"
+	const nested = "type TInner = record x: Integer; end; type TR = record child: TInner; end;"
+	const decl = "function Alias(i: TR): Integer; external 'GoValue'; var a: TR; "
+	const call = "Print('before'); Print(Alias(a));"
+	calls := 0
+	integer := func(v map[string]int64) int64 { calls++; return v["x"] }
+	dynamic := func(v map[string]any) int64 { calls++; return v["x"].(int64) }
+	child := func(v map[string]map[string]int64) int64 { calls++; return v["child"]["x"] }
+	for _, tc := range []struct {
+		fn           any
+		name, source string
+		ok           bool
+	}{
+		{integer, "integer", simple + decl + "a.x := 42;" + call, true},
+		{dynamic, "dynamic", mixed + decl + "a.x := 42; a.labelText := 'text';" + call, true},
+		{child, "nested", nested + decl + "a.child.x := 42;" + call, true},
+		{integer, "mixed types", mixed + decl + "a.x := 42; a.labelText := 'text';" + call, false},
+		{integer, "nested mismatch", nested + decl + "a.child.x := 42;" + call, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			hosts := map[string]any{"GoValue": tc.fn}
+			compiler := typedHostEngine(t, hosts)
+			p, err := compiler.Compile(tc.source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			calls = 0
+			runner := typedHostEngine(t, hosts, hostCalls("GoValue"))
+			if tc.ok {
+				checkHostRun(t, compiler, p, "before42")
+				checkHostRun(t, runner, p, "before42")
+				if calls != 2 {
+					t.Errorf("calls=%d, want two", calls)
+				}
+				return
+			}
+			r, err := runner.Run(p)
+			requireHostError(t, err, "GoValue", "incompatible signature")
+			if r != nil || calls != 0 {
+				t.Errorf("mismatch: %+v, %v, calls=%d", r, err, calls)
+			}
+		})
+	}
+}
+
+func TestCapabilityHostMapSignatureChange(t *testing.T) {
+	const source = "type TR = record x: Integer; end; var a: TR; a.x := 42; Print(GoValue(a));"
+	calls := 0
+	compiler := typedHostEngine(t, map[string]any{
+		"GoValue": func(m map[string]int64) int64 { calls++; return m["x"] },
+	}, hostCalls("GoValue"))
+	p, err := compiler.Compile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkHostRun(t, compiler, p, "42")
+	runner := typedHostEngine(t, map[string]any{
+		"GoValue": func(map[string]any) int64 { calls++; return 0 },
+	}, hostCalls("GoValue"))
+	r, err := runner.Run(p)
+	requireHostError(t, err, "GoValue", "incompatible signature")
+	if r != nil || calls != 1 {
+		t.Errorf("changed registration: %+v, %v, calls=%d", r, err, calls)
+	}
+}

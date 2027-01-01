@@ -192,7 +192,7 @@ func (e *Engine) validateHostCall(callee *ast.Identifier, want *types.FunctionTy
 		return &RuntimeError{Message: fmt.Sprintf("host function %q is not registered", name)}
 	}
 	wrapper, ok := fn.Wrapper.(*externalFunctionWrapper)
-	if !ok || !want.Equals(wrapper.functionType) || !slices.Equal(want.VarParams, wrapper.functionType.VarParams) {
+	if !ok || !matchesHostSignature(want, wrapper.functionType) {
 		return &RuntimeError{Message: fmt.Sprintf("host function %q has an incompatible signature", name)}
 	}
 	if err := e.access.CheckHostCall(fn.Name); err != nil {
@@ -200,6 +200,40 @@ func (e *Engine) validateHostCall(callee *ast.Identifier, want *types.FunctionTy
 		return &RuntimeError{Message: fmt.Sprintf("%s [line: %d, column: %d]", err, pos.Line, pos.Column)}
 	}
 	return nil
+}
+
+// A direct Go call must keep its checked signature. A declared external
+// can additionally pass a record by value to a compatible string-keyed
+// map. This conversion is one-way, so never use it for var or result types.
+func matchesHostSignature(want, actual *types.FunctionType) bool {
+	if !slices.Equal(want.VarParams, actual.VarParams) || !slices.Equal(want.LazyParams, actual.LazyParams) {
+		return false
+	}
+	if want.ExternalName == "" {
+		return want.Equals(actual)
+	}
+	if want.IsVariadic || actual.IsVariadic || len(want.Parameters) != len(actual.Parameters) ||
+		!want.ReturnType.Equals(actual.ReturnType) {
+		return false
+	}
+	for i, from := range want.Parameters {
+		to := actual.Parameters[i]
+		if !from.Equals(to) && (actual.VarParams[i] || !hostRecordMatchesMap(from, to)) {
+			return false
+		}
+	}
+	return true
+}
+
+func hostRecordMatchesMap(from, to types.Type) bool {
+	src, record := types.GetUnderlyingType(from).(*types.RecordType)
+	dst, hostMap := types.GetUnderlyingType(to).(*types.RecordType)
+	if !record || !hostMap || dst.MapElement == nil {
+		return false
+	}
+	return src.FitsMap(dst.MapElement, func(field, element types.Type) bool {
+		return types.IsCompatible(field, element) || hostRecordMatchesMap(field, element)
+	})
 }
 
 // RegisterMethod registers a Go method from a struct to be callable from DWScript.

@@ -327,6 +327,21 @@ func (rt *RecordType) Equals(other Type) bool {
 	return true
 }
 
+// FitsMap reports whether all statically known values fit a host map's
+// element type. Hosts accept arbitrary string keys, including nested records
+// when the corresponding element conversion is available.
+func (rt *RecordType) FitsMap(element Type, accepts func(from, to Type) bool) bool {
+	if rt.MapElement != nil {
+		return accepts(rt.MapElement, element)
+	}
+	for _, field := range rt.Fields {
+		if !accepts(field, element) {
+			return false
+		}
+	}
+	return true
+}
+
 // HasField checks if the record has a field with the given name
 func (rt *RecordType) HasField(name string) bool {
 	if rt.MapElement != nil {
