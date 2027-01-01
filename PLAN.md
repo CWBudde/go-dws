@@ -61,7 +61,7 @@ portable operations that work without granting filesystem access.
 - [x] [22.1](https://github.com/CWBudde/go-dws/commit/920336a9f04620529e6074025c4b2142f381389e) **Bind strings and builders.** Cover `TStringBuilder`, `TStrings`,
   `TStrings2`, `TStrings_in`, `TStrings_names` and `inference`. Verify default
   indexing, append, escaping, line endings, lookup, sorting and bounds errors.
-- [ ] 22.2 **Bind object collections.** Use `TList`, `TStrings_objects`,
+- [x] [22.2](https://github.com/CWBudde/go-dws/commit/583860ae3497a9ffef6d5de624048c35a92ca8a9) **Bind object collections.** Use `TList`, `TStrings_objects`,
   `subclass1` and `contained` for nil entries, object identity, subclass
   dispatch and ownership. Trace removals, replacement and teardown.
 - [ ] 22.3 **Compare in-memory compression.** Exercise `deflate_compressor`

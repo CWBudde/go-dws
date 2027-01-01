@@ -1069,3 +1069,27 @@ keeps an object live. A destructor reading its replacement saw one entry
 and the new ID. An exception released the last local owner before the
 handler printed `caught`. An item retained until program exit printed
 its destructor marker after the last script statement.
+
+### 22.3 In-memory compression
+
+At `583860ae`, `TestClassesCompression` passed the builder control and
+failed to compile both ZIP drivers. The [pinned unit](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/ClassesLib/dwsZipLibModule.pas)
+uses raw DEFLATE. For ten writes of `hello` at level 1, Go 1.24.13
+`compress/flate` produced 34 bytes. zlib 1.3.1 with window bits `-15`
+produced the exact ten bytes `CB48CDC9C9CF20850000` from the fixture.
+
+[System.Zip](../guide/host-units.md#in-memory-compression) uses a final
+fixed-code or stored block for inputs through 1 KiB and Go's streaming
+encoder above that. The original `deflate_compressor` now matches the
+initial zeroes, complete bytes, CRC `8DB41C1A` and sizes 50 and 10 on
+both runs. Flipping one bit in a local copy of the expectation still
+fails comparison. The `zip_in_memory` archive matches 220 bytes and the
+two ordered entries. An independent [Go reader](../../pkg/dwscript/ziplib/zip_test.go)
+verified headers, both raw payloads and decoded data.
+
+The [bounds tests](../../pkg/dwscript/ziplib/archive_test.go) cover
+truncated and malformed data, incorrect CRCs including zero, overstated
+and understated lengths, aggregate size, metadata and entry limits.
+The public API tests cover high bytes and NUL, repeated close, repeated
+flush, a 100,005-byte input, unavailable file operations and cross-engine
+grants. Linux amd64 and 386 passed.

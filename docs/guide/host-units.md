@@ -354,3 +354,41 @@ object. A replacement is already visible to the old object's destructor.
 [The lifetime tests](../../internal/testutil/hosttest/classes_test.go)
 cover shared entries, subclass dispatch, self-assignment, explicit list
 destruction, exception unwinding and end of execution.
+
+## In-memory compression
+
+Install [`ziplib.Register(engine)`](../../pkg/dwscript/ziplib/) and grant
+`System.Zip` when using a capability policy. This unit is independent of
+`Classes`. It supplies no file constructors, file loading or disk extraction.
+
+```pascal
+var w := TZipWriter.CreateInMemory;
+w.AddData('abc', 1, 'a.txt');
+w.AddData('', 0, 'empty.bin');
+var r := TZipReader.FromData(w.CloseInMemory);
+PrintLn(r.Names[0]);   // a.txt
+PrintLn(r.Data[0]);    // abc
+PrintLn(r.FullSize[1]); // 0
+r.Close;
+```
+
+- `AddData` takes a [byte string](../decisions/string-encoding.md), a
+  compression level and a UTF-8 entry name. Level zero stores the data.
+  Levels 1–9 and the default level selector `-1` use DEFLATE. Names use
+  forward slashes. The writer uses the DOS epoch for reproducible archives
+  without clock access. `CloseInMemory` returns the complete archive as a
+  byte string. `Close` discards it.
+- Read entries in insertion order with `Count` and the zero-based
+  `Names`, `ZipSize`, `FullSize` and `Data` properties. `IndexOf` returns
+  the first exact name match or `-1`. The reader checks lengths and CRC
+  when reading data. Corrupt data, bad indices and use after close raise
+  `EHost`, including a second close.
+- `TDeflateCompressor.Create` defaults to level 7. Call `WriteData` for
+  each chunk. `CRC32` and `SizeIn` track the input as it arrives. `Flush`
+  returns the cached raw stream and sets `SizeOut`. Writing after a flush
+  raises `EHost`. The [byte tests](../../pkg/dwscript/ziplib/deflate_test.go)
+  pin the reference examples. Other valid streams can differ from zlib.
+- Each archive is limited to 4,096 entries, 16 MiB of archive bytes
+  and 16 MiB of uncompressed data across all entries. Each raw compressor
+  buffers up to 16 MiB of input. The reader limits decompression even
+  when the advertised size is wrong.

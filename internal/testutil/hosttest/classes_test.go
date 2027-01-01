@@ -1,17 +1,22 @@
 package hosttest
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/cwbudde/go-dws/pkg/dwscript/classes"
+	"github.com/cwbudde/go-dws/pkg/dwscript/ziplib"
 )
 
 func runClasses(d driver) result {
-	e, err := offline([]string{"Classes"})
+	e, err := offline([]string{"Classes", "System.Zip"})
 	if err != nil {
 		return result{d.name, unavailable, err.Error()}
 	}
 	if err := classes.Register(e); err != nil {
+		return result{d.name, unavailable, err.Error()}
+	}
+	if err := ziplib.Register(e); err != nil {
 		return result{d.name, unavailable, err.Error()}
 	}
 	return execute(d, e)
@@ -140,5 +145,23 @@ func TestClassesObjectLifetime(t *testing.T) {
 				t.Fatalf("%s: %s", got.state, got.detail)
 			}
 		})
+	}
+}
+
+func TestClassesCompression(t *testing.T) {
+	for _, name := range []string{"TStringBuilder", "deflate_compressor", "zip_in_memory"} {
+		t.Run(name, func(t *testing.T) {
+			if got := runClasses(fixture(t, "ClassesLib/"+name)); got.state != matched {
+				t.Fatalf("%s: %s", got.state, got.detail)
+			}
+		})
+	}
+}
+
+func TestClassesCompressionByteMismatch(t *testing.T) {
+	d := fixture(t, "ClassesLib/deflate_compressor")
+	d.want = strings.Replace(d.want, "CB48CDC9C9CF20850000", "CB48CDC9C9CF20850001", 1)
+	if got := runClasses(d); got.state != mismatch || !strings.Contains(got.detail, "CB48CDC9C9CF20850000") {
+		t.Fatalf("expected visible byte mismatch: %+v", got)
 	}
 }
