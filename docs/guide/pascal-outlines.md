@@ -111,3 +111,6 @@ Both layouts start with any lexer and parser messages in source order,
 then print the recovered tree. `ErrorsOnly()` returns just the messages.
 For example, `a := ;` reports `Syntax Error: Expression expected [line: 1, column: 6]`.
 An unresolved call such as `Unknown(Missing)` parses without errors.
+Switch arguments are still tokenized. In `{$I 'oops}` the unterminated
+string is reported at column 5. A well-formed `{$I 'missing.pas'}` needs
+no file on disk.

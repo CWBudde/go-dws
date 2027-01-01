@@ -111,6 +111,11 @@ func (s *source) addSwitch(p piece) {
 	for tok := l.NextToken(); tok.Type != token.EOF; tok = l.NextToken() {
 		s.add(piece{kind: tok.Type, text: body[tok.Pos.Offset:tok.End().Offset], pos: rebase(tok.Pos), end: rebase(tok.End())})
 	}
+	// Only this lexer sees the arguments. Give its messages the same
+	// source coordinates as the raw tokens before merging diagnostics.
+	for _, e := range l.Errors() {
+		s.messages = append(s.messages, diagnostic{e.Message, rebase(e.Pos)})
+	}
 	closePos := p.end
 	closePos.Offset--
 	closePos.Column--

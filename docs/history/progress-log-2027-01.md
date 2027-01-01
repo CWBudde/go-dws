@@ -524,3 +524,13 @@ A declaration control for `type T = class F := 1 end;` initially produced
 `TestOutlineFieldBoundary` covers the source anchor on typed and inferred
 fields with and without a final semicolon. Isolating that check removed a
 new complexity warning identified by comparing the full lint reports.
+
+### Phase 19 review fix
+
+`TestSwitchArgumentMessages` reproduced a missing lexical error in
+`{$I 'oops}`. The two outer lexers see a comment. Only the switch reader
+tokenizes the quoted argument. It now moves that lexer's diagnostics to the
+argument's position in the source before merging them with parser messages.
+The error appeared at 1:5 on its own, at 2:7 after a Unicode line and before
+the following error at 3:6, and at 3:3 inside a multiline directive. Both
+tree layouts kept the switch. The valid quoted include required no file.

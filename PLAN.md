@@ -75,7 +75,7 @@ check alongside the existing formatter tests.
   `property_index_decl`, `const_record` and `type_section`. Retain separators,
   visibility, comments and line flags. Prefix genuine parser messages in
   source order and add a malformed control that cannot pass as an empty tree.
-- [x] 19.5 **Run the larger parse check.** Select `.pas` in the 14 upstream
+- [x] 19.5 ([4d93f13f](https://github.com/CWBudde/go-dws/commit/4d93f13ff0220b87d6ebf86bcd26de209acd0d0a)) **Run the larger parse check.** Select `.pas` in the 14 upstream
   folders including BuildScripts units. Of 874 files exclude only
   `conditionals_ifndef.pas`, `include_expr.pas`, `Sections.pas` and
   `UnfinishedDirective.pas`. Resolve remaining grammar gaps by name. Add a
