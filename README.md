@@ -427,10 +427,11 @@ Call script callbacks synchronously during the host call.
 
 Use `engine.CompileNamed(filename, source)` to compile source text with a
 file's context. The compiler uses the supplied string for the main program,
-sets `%MAINFILE%` and reads relative includes and units from the file's
-directory. These reads use the host filesystem during compilation. Use a
-path only with trusted source. `engine.Compile(source)` keeps file includes
-in the main string disabled.
+sets `%MAINFILE%` and uses the file's directory for relative includes and
+unit lookup. These reads use the host filesystem independently of
+`WithPlatform`. Limit them with [source roots](docs/guide/host-capabilities.md#source-access-during-compilation).
+`engine.Compile(source)` disables file includes in the main string. With
+an explicit policy an active file include there is a compilation error.
 
 To select unit directories explicitly, pass
 `dwscript.WithUnitSearchPaths("./scripts", "./lib")` to `dwscript.New`.
@@ -457,19 +458,32 @@ Inline code passed with `-e` has no script directory, so it starts at entry 2.
 
 ### Filesystem access
 
-The file built-ins `LoadTextFromFile(path)` and `SaveTextToFile(path, text)` reach
-the host only through the engine's platform, and never through `os` directly.
-Native builds use the operating system by default. In a WASM build, each
-engine created by `dwscript.New` gets its own in-memory filesystem.
-Files written through `engine.FS()` or by scripts remain available to later
-runs on that engine. A second engine starts with an empty filesystem.
+**Native scripts can read and overwrite host files by default.** On Wasm
+the default runtime filesystem is in memory. Files written through
+`engine.FS()` or by scripts persist across runs on that engine. A second
+Wasm engine starts with empty virtual files.
 
-`dwscript.WithPlatform` replaces it, which is the seam to use for sandboxing,
-serving scripts from an embedded filesystem, or recording what a script touches:
+To start with no host grants and capture script output, use
 
 ```go
-engine, err := dwscript.New(dwscript.WithPlatform(myPlatform))
+engine, err := dwscript.New(
+    dwscript.WithCapabilities(dwscript.Capabilities{}),
+    dwscript.WithOutput(nil),
+)
 ```
+
+Omitting `WithCapabilities` keeps the defaults. With a policy, grant
+`SourceRoots` to read dependencies during compilation. Grant `ReadFiles`
+for `LoadTextFromFile` or `WriteFiles` for `SaveTextToFile` during execution.
+Each file grant covers the **whole runtime filesystem**. Use
+`dwscript.WithPlatform(myPlatform)` to supply a filesystem that limits
+paths. Source roots never limit runtime file paths.
+
+The [host guide and runnable examples](docs/guide/host-capabilities.md)
+also cover shared state, clock, sleep and registered Go functions.
+`Run` uses the executing engine's grants even for a program compiled
+elsewhere. A Go callback runs with the host's authority. The policy
+does not govern generated code running outside the engine.
 
 `myPlatform` implements `platform.Platform` (`FS`, `Console`, `Now`, `Sleep`)
 from `pkg/platform`; `pkg/platform/native` is the native implementation and
@@ -482,8 +496,10 @@ duration is too large.
 For a private store that survives multiple runs, pass the same
 `dwscript.ShareGlobalVars(myPlatform)` result to `WithPlatform` on each
 engine that should share it. The store uses the host clock for expiration.
-By default the VM starts with empty script globals each run and the evaluator
-uses a process-wide store. Ordinary script variables always start fresh.
+Without a policy the VM defaults to empty script globals each run and the
+evaluator uses a process-wide store. With a policy, grant `SharedState`
+for per-run storage or explicit sharing, and `Clock` for expiration.
+Ordinary script variables always start fresh.
 
 Under WASM a host can install a JavaScript-backed filesystem at runtime
 through `init({fs})` or [`setFileSystem(fs)`](docs/wasm/API.md#setfilesystemfs).

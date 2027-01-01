@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **20.8**.
+Phase 20 is in final verification.
 Work down one checklist at a time. The later library phases build on the
 host capabilities and bindings in phases 20 and 21.
 
@@ -89,12 +89,12 @@ engine's service calls. A Go callback still has the authority of its host proces
   shadowing, changed signatures, missing registrations and unchecked calls.
   Reuse [host call validation](pkg/dwscript/ffi.go) before initialization for
   checked programs. Enforce grants at invocation on paths without metadata.
-- [x] 20.7 **Keep grants out of reusable programs.** Compile on one engine and
+- [x] [20.7](https://github.com/CWBudde/go-dws/commit/c2ad3ac687a156250012597aee4c99fe4d4940b8) **Keep grants out of reusable programs.** Compile on one engine and
   run on a more restricted one, then reverse them. Exercise `Engine.Eval`,
   templates, lazy VM compilation, [VM services](internal/bytecode/services.go)
   and DWC reload. A cached program or artifact must confer no access to the
   compiling host. Unsupported host bindings must still fail explicitly.
-- [ ] 20.8 **Publish the host contract.** Add runnable examples for a restricted
+- [x] 20.8 **Publish the host contract.** Add runnable examples for a restricted
   evaluator, a read-only unit root and an explicitly granted callback. Document
   the default native and Wasm settings, compile-time versus runtime grants,
   output, generated code and the boundary around arbitrary Go code and page JS.

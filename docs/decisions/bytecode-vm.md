@@ -31,8 +31,10 @@ In Go, select `dwscript.WithCompileMode(dwscript.CompileModeBytecode)`.
 `Compile` eagerly checks and emits a reusable program. A bytecode engine
 can also run an AST program compiled with type checking. It builds the VM
 code once, using the original checked units. `Run` applies the executing
-engine's platform, recursion limit and output policy. Platform files and
-explicitly shared global variables can persist between runs.
+engine's platform, [service grants](../guide/host-capabilities.md#reusing-a-program),
+recursion limit and output policy. Neither cached code nor a DWC file
+carries runtime grants. Platform files and explicitly shared global
+variables can persist between runs.
 
 For a file-backed program, pass its text to `engine.CompileNamed(filename, source)`.
 The filename sets `%MAINFILE%`, distinguishes the driver from a same-named
@@ -48,6 +50,8 @@ wraps a new default platform. Each wrapper owns its store and uses the
 wrapped clock for expiration. Scalar results keep their types, boxed nil
 becomes Null, and JSON strings keep their decoded content. Other JSON
 values are stored as compact JSON text. A store never holds a VM object.
+With an explicit policy, grant `SharedState` to access the store and
+`Clock` for expiring entries.
 
 Use the AST evaluator for calls to Go functions and methods registered with
 the embedding API. The VM rejects those calls during lowering. It also checks

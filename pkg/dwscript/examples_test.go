@@ -2,11 +2,65 @@ package dwscript_test
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"log"
+	"strings"
 
 	"github.com/cwbudde/go-dws/pkg/dwscript"
 )
+
+// An explicit empty policy still allows computation and captured output.
+func ExampleWithCapabilities_restricted() {
+	engine, err := dwscript.New(
+		dwscript.WithCapabilities(dwscript.Capabilities{}),
+		dwscript.WithOutput(nil),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	result, err := engine.Eval("Print(6 * 7);")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(result.Output)
+
+	_, err = engine.Eval("Print(UnixTime());")
+	var runtimeErr *dwscript.RuntimeError
+	if errors.As(err, &runtimeErr) && strings.Contains(runtimeErr.Message, "clock access denied") {
+		fmt.Println("Clock access denied")
+	}
+	// Output:
+	// 42
+	// Clock access denied
+}
+
+// Grant Apply by its registered name. It calls a script function synchronously.
+func ExampleWithCapabilities_callback() {
+	engine, err := dwscript.New(
+		dwscript.WithCapabilities(dwscript.Capabilities{HostCalls: []string{"Apply"}}),
+		dwscript.WithOutput(nil),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	err = engine.RegisterFunction("Apply", func(f func() int64) int64 { return f() })
+	if err != nil {
+		log.Fatal(err)
+	}
+	result, err := engine.Eval(`
+		function Answer: Integer;
+		begin
+			Result := 42;
+		end;
+		Print(Apply(@Answer));
+	`)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(result.Output)
+	// Output: 42
+}
 
 // Example shows how the engine prints to stdout by default.
 func Example() {

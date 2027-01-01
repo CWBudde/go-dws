@@ -101,10 +101,16 @@ backend operation can stop emission after type checking.
   use `.pas` files. Set conditional symbols with repeated `--define` flags
   or `TemplateOptions.Defines`.
 - Compilation reads dependencies from the host filesystem independently of
-  `dwscript.WithPlatform`. Choose trusted roots. These settings govern
-  compiler file lookup and do not restrict runtime host calls.
+  `dwscript.WithPlatform`. Choose trusted roots. In Go, [source grants](host-capabilities.md#source-access-during-compilation)
+  cover both server and page dependencies. With a policy, the compiler
+  also searches granted roots for units unless you supply explicit unit
+  paths. A time macro needs `Clock`. Server blocks use the executing engine's
+  runtime grants, including `HostCalls` for Go functions.
 
 ## Browser scripts
+
+The Go engine's grants end at the server. Page JavaScript and inline
+`asm` execute with the permissions of the page in the browser.
 
 Provide the page bindings before the code that uses them. In this example
 the browser writes `42` into the output element. The Go process only renders

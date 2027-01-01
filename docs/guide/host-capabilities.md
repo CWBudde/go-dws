@@ -1,5 +1,33 @@
 # Host services in the Go API
 
+Use `dwscript.WithCapabilities` to select the services a script may use
+when you compile and run it. Start with an empty policy and add the grants
+the program needs.
+
+```go
+engine, err := dwscript.New(
+    dwscript.WithCapabilities(dwscript.Capabilities{}),
+    dwscript.WithOutput(nil),
+)
+if err != nil {
+    return err
+}
+result, err := engine.Eval("Print(6 * 7);")
+if err != nil {
+    return err
+}
+fmt.Println(result.Output) // 42
+```
+
+Run the examples from the repository root with
+`go test -count=1 -v -run '^ExampleWithCapabilities_' ./pkg/dwscript`.
+
+| Example | What to look for |
+| --- | --- |
+| [Restricted evaluator](../../pkg/dwscript/examples_test.go) | Printing works. Reading the clock gives a script error. |
+| [Read-only unit root](../../pkg/dwscript/example_units_test.go) | A native compiler imports `Numbers.pas`. A second engine with no grants runs the program. |
+| [Granted callback](../../pkg/dwscript/examples_test.go) | Go's `Apply` calls the script's `Answer` synchronously. Only `Apply` needs a registration and grant. |
+
 ## Without a capability policy
 
 The engine separates source dependencies from the platform supplied by
@@ -30,6 +58,10 @@ Pass `dwscript.WithCapabilities(dwscript.Capabilities{})` to select an
 explicit policy. Each grant starts off. The output writer is separate.
 For example, `WithOutput(nil)` captures each run in `Result.Output`, and
 `WithOutput(&buf)` also sends those bytes to a `bytes.Buffer`.
+Default stdout and other streaming writers only forward output. Use
+`WithOutput(io.Discard)` to discard it. Captured bytes remain available
+on runtime errors. A failure before execution returns a nil result.
+See [output handling](ffi.md#output-from-separate-evaluations).
 
 Set `SourceRoots` to existing host directories. An explicit
 `WithUnitSearchPaths` may narrow or reorder those directories. Relative
@@ -195,3 +227,24 @@ grants. Each execution supplies fresh services. Running an artifact with
 the CLI uses the CLI's settings. A Go engine's policy does not travel with
 the file. The experimental VM rejects templates and registered host calls
 even if their names are granted.
+
+## What the policy covers
+
+The Go engine checks its own services. Use trusted code and inputs even
+with an empty policy. These checks do not set CPU, memory or output limits.
+Go callbacks, platform implementations and writers can act with the
+permissions of the process. A registered function can read a file directly
+in Go even when `ReadFiles` is off. Grant it only if that behavior is intended.
+
+For [templates](templates.md), source grants apply to both server and
+browser dependencies. Server blocks run under the executing engine's
+policy. Page JavaScript, including inline `asm`, runs with browser
+permissions. Writing HTML does not escape or sanitize it. Code generated
+for a standalone JavaScript or native target runs under its own host.
+Configure that host separately.
+
+In a Go application built for js/wasm the same runtime grants apply to
+the virtual filesystem or the platform the application supplies. The
+[JavaScript wrapper](../wasm/API.md#setfilesystemfs) exposes a filesystem
+adapter and uses the existing defaults. Its JavaScript options do not
+accept Go's `Capabilities` value.

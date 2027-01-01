@@ -11,11 +11,13 @@ import (
 	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
-// Capabilities lists the host services a script may use. All grants are
-// independent. The zero value grants none. Output is selected by [WithOutput].
+// Capabilities lists the host services a script may use. The zero value
+// grants none. Select output separately with [WithOutput]. Some operations
+// use multiple services, such as a shared variable with an expiration time.
 type Capabilities struct {
 	// SourceRoots grants read-only host directories for source dependencies
 	// at compilation. Directories also serve as the default unit search path.
+	// Nonempty roots are unsupported on js/wasm.
 	SourceRoots []string
 	// HostCalls lists registered Go functions and bound methods by their
 	// case-insensitive registration names. It does not register them.
@@ -36,7 +38,12 @@ type Capabilities struct {
 
 // WithCapabilities selects an explicit host policy. Omitting this option
 // preserves the engine defaults. Supply it once, in any order relative to
-// [WithPlatform]. New copies both lists when applying the option.
+// [WithPlatform]. [New] copies both lists when applying the option.
+//
+// The compiling engine controls dependencies and time macros. [Engine.Run]
+// applies its own policy even to programs compiled by another engine.
+// These checks govern engine services. They cannot constrain arbitrary Go
+// implementations, page JavaScript or the resources a script consumes.
 func WithCapabilities(c Capabilities) Option {
 	return func(opts *Options) error {
 		if opts.Capabilities != nil {

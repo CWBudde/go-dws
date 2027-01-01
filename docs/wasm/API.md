@@ -321,6 +321,13 @@ intact. Even a program compiled before the switch uses the current filesystem
 on its next run. A rejected installation leaves that choice unchanged.
 Use `dws.setFileSystem(null)` to return to the original virtual files.
 
+The JavaScript wrapper keeps the default file grants. Both text file
+built-ins can use the installed filesystem. Restrict paths and operations
+in the adapter you supply. The [Go embedding API](../guide/host-capabilities.md)
+also supports explicit per-engine grants on js/wasm. Host source roots
+are unavailable under an explicit policy there. The JavaScript wrapper
+does not expose `WithCapabilities`.
+
 #### `version()`
 
 Get version information.

@@ -395,10 +395,13 @@ PrintLn(TrimRight('  hello  '));  // Output:   hello
 
 ## File Functions
 
-These are the only built-ins that touch the host filesystem, and they reach it
-exclusively through the engine's platform — see
-[`dwscript.WithPlatform`](../../README.md#filesystem-access). An embedder can
-therefore sandbox or virtualize file access without the script changing.
+These two built-ins use the [running engine's platform](../../README.md#filesystem-access).
+Native builds use the OS filesystem by default. With an [explicit host
+policy](host-capabilities.md#files-during-execution), grant `ReadFiles` for
+loading or `WriteFiles` for saving. Denial raises a script error before
+opening the file. To limit paths, supply a filesystem that enforces those
+limits through `dwscript.WithPlatform`. Compiler source roots have no effect
+on these built-ins.
 
 On WASM the default filesystem belongs to the engine. A script can save
 a file in one run and load it in another run on the same engine. A Go

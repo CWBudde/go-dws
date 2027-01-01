@@ -720,3 +720,31 @@ timestamp after the source disappears. Its finalizer uses the runner's
 file grant and preserves earlier output on denial. A granted Go binding
 works on the AST and in a template. VM `Eval` and lazy lowering both
 reject it before entering Go. Targeted Node and race runs passed.
+
+### 20.8 Host contract and exit checks
+
+The [host guide](../guide/host-capabilities.md), package GoDoc and
+[filesystem guidance](../../README.md#filesystem-access) now distinguish
+compilation and execution, native and Wasm defaults, script output, Go
+callbacks and code running in a separate host. The JavaScript adapter
+continues to expose its existing filesystem controls.
+
+The initial example check reported no tests. All three named examples
+now pass with `go test -count=1 -v -run '^ExampleWithCapabilities_' ./pkg/dwscript`.
+The [restricted evaluator and callback](../../pkg/dwscript/examples_test.go)
+also passed under Node. The [unit example](../../pkg/dwscript/example_units_test.go)
+uses a temporary native source directory and a separate runner without grants.
+
+- `go test -count=1 -race ./pkg/dwscript ./internal/builtins ./internal/bytecode ./internal/units ./internal/filter`
+  passed. The unconfigured-engine and VM checks passed in the full Go run
+  with 61 tested packages. Both fixture runners retained the same failing
+  names. The CLI matched 1,793 drivers with 26 unscored and the two
+  [intentional string differences](../decisions/known-divergences.md#fixtures-that-cannot-pass-as-written).
+- `just wasm-test-unit` passed, including explicit checks for reads, writes,
+  output, default storage and host source roots. `just wasm-smoke` passed all
+  five JavaScript and npm groups.
+- `just filter-check` passed 10 HTML, 57 ordinary browser, 57 release
+  browser and five diagnostic drivers using the offline Chromium runner.
+- `go run ./cmd/backend-report --target bytecode --corpus --check` passed
+  all 16 folders on both paths. Each matched 973 of 976 scored drivers
+  out of 978, as in the [VM baseline](../decisions/bytecode-vm.md#corpus-checks).

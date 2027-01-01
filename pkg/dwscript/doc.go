@@ -43,7 +43,8 @@
 // [Engine.Compile] accepts unnamed source. Use [Engine.CompileNamed] with a
 // file path to enable relative file includes and script-relative unit lookup.
 // The compiler reads dependencies from the host filesystem. [WithPlatform]
-// configures runtime services separately.
+// supplies runtime services. Use [WithCapabilities] to grant source roots
+// and runtime operations separately.
 //
 // Use [Engine.CompileTemplate] to process trusted templates on the AST
 // interpreter. Expressions write raw HTML. Page scripts are emitted as
@@ -204,6 +205,20 @@
 //   - Visitor pattern for AST traversal
 //
 // # Configuration Options
+//
+// Without a policy, native scripts have access to the host filesystem
+// and Wasm scripts have an engine-local virtual filesystem. To start
+// with no host services and capture output, use
+//
+//	engine, err := dwscript.New(
+//	    dwscript.WithCapabilities(dwscript.Capabilities{}),
+//	    dwscript.WithOutput(nil),
+//	)
+//
+// [Capabilities] governs the compilation and execution steps performed by
+// this engine. Compiled programs keep their inputs. Reusing them on another
+// engine applies that engine's runtime grants. A Go function registered and
+// allowed by the host can use any resource available to the process.
 //
 // [WithPlatform] supplies the script filesystem, clock and sleeper.
 // Wrap a platform with [ShareGlobalVars] to share a private global-variable

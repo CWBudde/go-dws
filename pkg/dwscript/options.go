@@ -175,7 +175,8 @@ func (o *Options) GetMaxRecursionDepth() int {
 
 // WithUnitSearchPaths sets directories searched for units, in priority order.
 // Each [New] call copies paths when it applies this option. Keep the slice
-// stable while applying the option, including when reusing it.
+// stable while applying the option, including when reusing it. With an
+// explicit [Capabilities] policy each path must be inside a source root.
 func WithUnitSearchPaths(paths ...string) Option {
 	return func(opts *Options) error {
 		opts.UnitSearchPaths = append([]string(nil), paths...)
@@ -193,9 +194,15 @@ func WithUnitSearchPaths(paths ...string) Option {
 // Without it the engine uses the build's default platform — the real operating
 // system for a native build, an in-memory virtual filesystem for a WASM one.
 //
-// Example — serve a script from an in-memory filesystem:
+// Use [WithCapabilities] to select which operations scripts can perform.
+// Compiler dependencies use the host filesystem independently of this
+// platform. For example, to allow runtime reads on a custom platform
+// while disabling file writes and compiler file access, use
 //
-//	engine, err := dwscript.New(dwscript.WithPlatform(myPlatform))
+//	engine, err := dwscript.New(
+//	    dwscript.WithPlatform(myPlatform),
+//	    dwscript.WithCapabilities(dwscript.Capabilities{ReadFiles: true}),
+//	)
 func WithPlatform(p platform.Platform) Option {
 	return func(opts *Options) error {
 		if p == nil {

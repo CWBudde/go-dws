@@ -84,8 +84,9 @@ a file or replaces its contents.
 
 **Native builds use the host filesystem by default.** Scripts can read and
 overwrite files with the permissions of the host process. WASM builds
-default to an in-memory filesystem. To restrict these built-ins, supply a
-platform with a restricted filesystem through `dwscript.WithPlatform`.
+default to an in-memory filesystem. Select allowed operations with
+`dwscript.WithCapabilities`. To restrict paths, also supply a platform
+with a restricted filesystem through `dwscript.WithPlatform`.
 
 [Phase 22](../../PLAN.md#phase-22-collections-and-file-helpers) selects two
 path manipulation cases that need no file access. The other 13 drivers
@@ -280,12 +281,14 @@ filesystem for the text file built-ins and review every registered Go
 function separately. A callback that calls `os.ReadFile` directly bypasses
 the platform filesystem.
 
-### Capabilities Model (Future)
+### Host capabilities
 
-[Phase 20](../../PLAN.md#phase-20-host-capabilities) proposes separate
-grants for source dependencies, runtime file access, shared state, clock,
-sleep and registered calls. `WithPlatform` currently governs the platform
-services. Embedders must also review unit and include paths during compilation.
+The [Go capability policy](../guide/host-capabilities.md) grants source
+dependencies, runtime reads and writes, shared state, clock, sleep and
+registered calls separately. An explicit empty policy grants none of
+them. The executing engine supplies the runtime grants. Output remains
+separately configurable. A grant does not install an optional library or
+extend the v1.0 compatibility target.
 
 ---
 
@@ -315,7 +318,10 @@ To provide an in-memory filesystem for the built-ins, pass a
 The [platform tests](../../pkg/dwscript/platform_test.go) show a working example.
 
 ```go
-engine, err := dwscript.New(dwscript.WithPlatform(myPlatform))
+engine, err := dwscript.New(
+    dwscript.WithPlatform(myPlatform),
+    dwscript.WithCapabilities(dwscript.Capabilities{ReadFiles: true}),
+)
 ```
 
 ---
