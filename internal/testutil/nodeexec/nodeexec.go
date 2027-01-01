@@ -30,7 +30,7 @@ func Target(name string, emit func(*ir.Module) ([]byte, error)) backend.Target {
 		}
 		return WriteProgram(dir, source)
 	}
-	return backend.Target{Name: name, Compile: compile}
+	return backend.Target{Name: name, Compile: compile, CheckRuntime: CheckRuntime}
 }
 
 // WriteProgram stores one standalone artifact without starting Node.js.

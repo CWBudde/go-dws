@@ -14,9 +14,12 @@ import (
 // The caller removes that directory after the last run. HostFiles reports
 // whether a script can modify files in the working directory.
 type Target struct {
-	Compile   func(context.Context, *ir.Module, string) (Program, error)
-	Name      string
-	HostFiles bool
+	Compile func(context.Context, *ir.Module, string) (Program, error)
+	// CheckRuntime, when set, validates the execution host even if all
+	// drivers in a fixture suite are rejected before reaching compilation.
+	CheckRuntime func(context.Context) error
+	Name         string
+	HostFiles    bool
 }
 
 // Program runs a compiled artifact in the specified working directory.

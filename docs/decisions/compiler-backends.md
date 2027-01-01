@@ -763,12 +763,15 @@ go test -count=1 -v -run '^TestBackendOperations$' ./cmd/backend-report
 go test -count=1 -tags llvm -run '^TestBackendOperationsLLVM$' ./cmd/backend-report
 ```
 
-The IR, bytecode, Wasm and LLVM runners use the frontend options and output normalization from
-`fixture-report`. JavaScript has [two profiles](#javascript-fixture-scores).
-The runner accepts execution suites and reports matching compiler
-diagnostics separately from passing executions. Both contribute to the
-upstream score. Unsupported language features and mismatches count as
-failures. A broken tool, invalid IR or timeout invalidates the run.
+The IR, bytecode, Wasm and LLVM runners use the frontend options and output
+normalization from `fixture-report`. JavaScript has [two targets](#javascript-fixture-scores).
+The `js` target accepts the [nine upstream profiles](../guide/javascript.md#upstream-compiler-profiles)
+through `--js-profile`. The `js-dwscript` target runs the production compiler.
+Execution suites report matching compiler diagnostics separately from
+passing executions. The two compile-only profiles count verified emissions
+and matching diagnostics without invoking Node. Unsupported language features
+and mismatches count as failures. A broken tool, invalid IR or timeout
+invalidates the run.
 Each target compiles and runs in a private directory with a shared
 `--timeout` per fixture (20 seconds by default). A target must honor the
 context when launching external processes.
@@ -786,16 +789,28 @@ check frontend rejections and run each compiled program twice with fresh
 state. These controls have no effect on fixture scores.
 
 To add a backend, implement [`backend.Target`](../../internal/backend/),
-register it in `cmd/backend-report` and check its operation controls.
-The `js` report uses `.jstxt` when present, including an empty file, and
-falls back to `.txt` only if missing. Other targets use `.txt`.
-Review each suite with `--list-fails` and use `--print-floor` to print
-candidate JSON. Commit the reviewed result under
-[`testdata/backend/<target>/<category>.json`](../../testdata/backend/)
-and add the corresponding `--check` command to the
-[fixture workflow](../../.github/workflows/test-fixtures.yaml).
-This protects the scored population and each passing filename in its
-original group. A new success cannot hide a lost pass.
+register it in `cmd/backend-report` and check its operation controls. Set
+`CheckRuntime` for an external runtime that must be available even when
+every driver in a category fails frontend checks.
+
+Optimized `js` profiles look for `.optimized.jstxt` first. All `js` profiles
+then try `.jstxt` and finally `.txt`. The first existing file wins, including
+an empty override. Other targets use `.txt`.
+
+Review each suite with `--list-fails`. For one category, `--print-floor`
+prints candidate JSON in one of two formats.
+
+- Without `--js-profile`, review the candidate against
+  [`testdata/backend/<target>/<category>.json`](../../testdata/backend/).
+- With `--js-profile`, check the shared driver list and merge only the
+  reviewed row into [`testdata/backend/js-profiles/<category>.json`](../../testdata/backend/js-profiles/).
+  Preserve the other rows, including the production control. The single-row
+  candidate cannot replace the complete file or the original `js` floor.
+
+Include the corresponding check in the
+[fixture workflow](../../.github/workflows/test-fixtures.yaml). This protects
+the scored population and each passing filename in its original group.
+A new success cannot hide a lost pass.
 
 ## Relation to the bytecode VM and `pkg/wasm`
 

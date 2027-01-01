@@ -9,6 +9,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cwbudde/go-dws/internal/backend"
+	"github.com/cwbudde/go-dws/internal/fixtureconfig"
+	"github.com/cwbudde/go-dws/internal/testutil/jsexec"
 )
 
 func TestJavaScriptCompilationOnly(t *testing.T) {
@@ -101,6 +105,37 @@ func TestJavaScriptExecutionRequiresRuntime(t *testing.T) {
 	r, err := RunJavaScriptCategory(t.Context(), root, "Algorithms", "ExecutionNonOptimized", time.Second)
 	if err == nil || !strings.Contains(err.Error(), "Node.js") || r.Scored() != 0 {
 		t.Fatalf("diagnostic-only report ignored missing runtime: %+v, %v", r, err)
+	}
+}
+
+func TestJavaScriptProductionRequiresRuntime(t *testing.T) {
+	root := fixtures(t, "BuildScripts", map[string]string{
+		"bad.dws": "PrintLn(bad);", "bad.txt": "Errors >>>>\nSyntax Error: Unknown name \"bad\" [line: 1, column: 9]\n",
+	})
+	p, ok := fixtureconfig.JavaScriptProfileByName("ExecutionOptimizedObfuscatedSmartLinked")
+	if !ok {
+		t.Fatal("missing optimized profile")
+	}
+	for _, tc := range []struct {
+		name   string
+		target backend.Target
+	}{
+		{"ordinary", jsexec.DWScriptTarget()},
+		{"transformed", jsexec.DWScriptTargetFor(p)},
+		{"codegen", jsexec.Target()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			run := func() (Report, error) {
+				return RunCategory(t.Context(), root, "BuildScripts", tc.target, 5*time.Second)
+			}
+			if r, err := run(); err != nil || !slices.Equal(r.Diagnostics, []string{"bad.dws"}) {
+				t.Fatalf("diagnostic control: %+v, %v", r, err)
+			}
+			t.Setenv("PATH", t.TempDir())
+			if r, err := run(); err == nil || !strings.Contains(err.Error(), "Node.js") || r.Scored() != 0 {
+				t.Fatalf("missing runtime returned a score: %+v, %v", r, err)
+			}
+		})
 	}
 }
 

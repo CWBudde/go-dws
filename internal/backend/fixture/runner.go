@@ -56,6 +56,7 @@ func RunCategory(ctx context.Context, root, category string, target backend.Targ
 		return Report{}, errors.New("expected a backend compiler")
 	}
 	profile := executionProfileFor(target.Name, category)
+	profile.runtime = target.CheckRuntime
 	profile.compile = func(ctx context.Context, r *frontend.Result, dir string) (backend.Program, error) {
 		m, err := lower.Lower(r)
 		if err != nil {
@@ -75,6 +76,9 @@ func RunJavaScriptCategory(ctx context.Context, root, category, name string, tim
 	}
 	profile := executionProfileFor(fixtureconfig.JSCodegen, category)
 	profile.js = &p
+	if !p.CompileOnly {
+		profile.runtime = nodeexec.CheckRuntime
+	}
 	profile.analyze = p.Analyze
 	profile.compile = func(ctx context.Context, r *frontend.Result, dir string) (backend.Program, error) {
 		return jsexec.CompileFixture(ctx, r, dir, p)
@@ -98,9 +102,9 @@ func runCategory(ctx context.Context, root, category, target string, timeout tim
 	r.Target, r.Category = target, category
 	if profile.js != nil {
 		r.Profile = profile.js.Name
-		if err := profile.checkRuntime(ctx, timeout); err != nil {
-			return Report{}, err
-		}
+	}
+	if err := profile.checkRuntime(ctx, timeout); err != nil {
+		return Report{}, err
 	}
 	if profile.js != nil || target == fixtureconfig.JSDWScript {
 		profile.oracles = sha256.New()
@@ -115,12 +119,12 @@ func runCategory(ctx context.Context, root, category, target string, timeout tim
 }
 
 func (p executionProfile) checkRuntime(ctx context.Context, timeout time.Duration) error {
-	if p.js.CompileOnly {
+	if p.runtime == nil {
 		return nil
 	}
 	probe, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	return nodeexec.CheckRuntime(probe)
+	return p.runtime(probe)
 }
 
 func (r *Report) runDrivers(ctx context.Context, dir string, entries []os.DirEntry, timeout time.Duration, profile executionProfile) error {

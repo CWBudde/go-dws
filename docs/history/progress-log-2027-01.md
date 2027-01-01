@@ -362,3 +362,14 @@ optimized, obfuscated, linked execution.
   calls in their own lexical scope, including a loop or exception block.
   A separately declared routine retains its original binding. This follows
   the [pinned generator's call-site lookup](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/JSCodeGen/dwsJSCodeGen.pas#L4829-L4842).
+
+`TestJavaScriptProductionRequiresRuntime` reproduced a successful
+`BuildScripts` report with one matching rejection and no Node executable.
+All Node execution targets now probe the runtime even for a folder of
+rejections. Compilation-only reports continue to work with an empty `PATH`.
+
+The `InnerClassesPass` control checked both `--print-floor` formats. The
+ordinary candidate matched the original `js` file. Naming
+`CompilationNormal` produced its two drivers and one of the ten stored
+rows. The [update instructions](../decisions/compiler-backends.md#running-backend-fixtures)
+now distinguish the two paths and protect the other rows.

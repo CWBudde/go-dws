@@ -17,6 +17,7 @@ import (
 type executionProfile struct {
 	oracles   hash.Hash
 	js        *fixtureconfig.JavaScriptProfile
+	runtime   func(context.Context) error
 	compile   func(context.Context, *frontend.Result, string) (backend.Program, error)
 	analyze   func(path, source string) *frontend.Result
 	rejection func(string) string
