@@ -35,9 +35,6 @@ func emit(m *ir.Module, nativeVariants bool, browser *browserHost, opts Options)
 	if len(tree.Functions) == 0 || tree.Functions[0].Source.Builtin || tree.Functions[0].Source.Abstract || tree.Functions[0].Source.Return != ir.Void || len(tree.Functions[0].Source.Params) != 0 {
 		return nil, errors.New("JavaScript requires a parameterless procedure as entry")
 	}
-	if err = checkLayouts(m); err != nil {
-		return nil, err
-	}
 	e := emitter{
 		browser: browser, options: opts,
 		module: m, globals: make(map[*ir.Global]string), routines: make(map[*ir.Function]string),
@@ -45,6 +42,9 @@ func emit(m *ir.Module, nativeVariants bool, browser *browserHost, opts Options)
 	}
 	if opts.SmartLink && !e.page() {
 		e.link()
+	}
+	if err = e.checkLayouts(); err != nil {
+		return nil, err
 	}
 	if err = e.script(tree); err != nil {
 		return nil, err
@@ -61,7 +61,7 @@ func emit(m *ir.Module, nativeVariants bool, browser *browserHost, opts Options)
 
 type emitter struct {
 	constants      map[*ir.Value]any
-	live           map[*ir.Function]bool
+	live           *liveSet
 	browser        *browserHost
 	module         *ir.Module
 	globals        map[*ir.Global]string
@@ -101,6 +101,9 @@ func (e *emitter) script(tree *structure.Module) error {
 	e.line("")
 	names := make(nameSet)
 	for _, g := range tree.Source.Globals {
+		if e.live != nil && !e.live.globals[g] {
+			continue
+		}
 		name := e.claim(names, "g_", g.Name)
 		e.globals[g] = name
 		value := e.cell(g.Type)

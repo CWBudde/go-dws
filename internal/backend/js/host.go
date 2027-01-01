@@ -14,8 +14,11 @@ import (
 	"github.com/cwbudde/go-dws/internal/structure"
 )
 
-func checkLayouts(m *ir.Module) error {
-	for _, d := range m.Types {
+func (e *emitter) checkLayouts() error {
+	for i, d := range e.module.Types {
+		if !e.keepsType(ir.FirstUser + ir.Type(i)) {
+			continue
+		}
 		// A static array must fit a JS Array even during global initialization.
 		if d.Kind == ir.ArrayType && d.Len > math.MaxUint32 {
 			return fmt.Errorf("%w: static array length %d", backend.ErrUnsupported, d.Len)
@@ -72,12 +75,12 @@ type Host struct{ e emitter }
 // NewHost validates the declarations in a structured program. callback
 // supplies the name of the host binding for each compiled routine.
 func NewHost(tree *structure.Module, callback func(int) string) (*Host, error) {
-	if err := checkLayouts(tree.Source); err != nil {
-		return nil, err
-	}
 	h := &Host{}
 	e := &h.e
 	e.module = tree.Source
+	if err := e.checkLayouts(); err != nil {
+		return nil, err
+	}
 	e.nativeVariants = true
 	e.routines = make(map[*ir.Function]string)
 	if err := e.declare(tree, make(nameSet)); err != nil {

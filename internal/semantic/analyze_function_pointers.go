@@ -210,6 +210,11 @@ func (a *Analyzer) routineAddress(target *ast.Identifier, expr *ast.AddressOfExp
 		a.semanticInfo.SetType(expr, &ast.TypeAnnotation{Name: pointer.String()})
 		return pointer
 	}
+	// A non-overloaded unit routine still needs its implementation identity
+	// when its address is taken. The unit interface declaration has no body.
+	if found && sym.unitBody != nil {
+		a.semanticInfo.SetUnitRoutine(target, sym.unitBody)
+	}
 	return a.analyzeAddressOfFunction(target.Value, expr)
 }
 

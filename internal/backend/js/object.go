@@ -29,7 +29,8 @@ func (e *emitter) classes() error {
 		e.browser.direct = directMethods(e.module)
 	}
 	for i, d := range e.module.Types {
-		if d.Kind != ir.ClassType {
+		t := ir.FirstUser + ir.Type(i)
+		if d.Kind != ir.ClassType || !e.keepsType(t) {
 			continue
 		}
 		fields := make([]string, len(d.Fields))
@@ -40,17 +41,27 @@ func (e *emitter) classes() error {
 		if err != nil {
 			return err
 		}
-		t := ir.FirstUser + ir.Type(i)
 		e.line(fmt.Sprintf("$classes.set(%d, {ref: new $ClassRef(%d), name: %s, parent: %d, fields: () => [%s], destroy: %s, interfaces: new Map(), methods: new Map()});",
 			t, t, quoted(d.Name), d.Parent, strings.Join(fields, ", "), destroy))
 		if e.browser != nil && e.browser.Classes[t] != nil {
 			e.pageClass(t)
 		}
 	}
+	return e.classBindings()
+}
+
+// Register methods only after every retained class has its own table.
+func (e *emitter) classBindings() error {
 	for _, impl := range e.module.Interfaces {
+		if !e.keepsType(impl.Class) {
+			continue
+		}
 		e.line(fmt.Sprintf("$classes.get(%d).interfaces.set(%d, %t);", impl.Class, impl.Interface, !impl.Indirect))
 	}
 	for _, m := range e.module.Dispatch {
+		if !e.keepsType(m.Class) {
+			continue
+		}
 		if e.browser != nil && e.browser.direct[methodSlot{m.Signature, m.Slot}] {
 			continue
 		}

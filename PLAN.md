@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **18.8**.
+Start with **18.9**.
 Work down one checklist at a time. The dependencies below allow independent
 work on the JavaScript backend, parser tools and embedding API.
 
@@ -118,12 +118,12 @@ inlining is enabled.
   and preserve evaluation count, error behaviour and argument conversion.
   Check `HexToInt` with bad input and a valid control. Changing a define alone
   cannot establish inlining.
-- [x] 18.7 **Optimize checked expressions.** Prove a constant calculation
+- [x] [18.7](https://github.com/CWBudde/go-dws/commit/5a830215f3b72f4f8001c6cd87b9d68ee82f8361) **Optimize checked expressions.** Prove a constant calculation
   disappears. Exercise signed 64-bit overflow, shifts at 32 and 64, negative
   zero, NaN and division by zero. Keep thrown errors, writes, retain/release
   operations and calls in order. Compare output and failure positions with
   unoptimized production code.
-- [ ] 18.8 **Smart-link standalone programs.** Port `ClassSimple`, `AliasedRecord`,
+- [x] 18.8 **Smart-link standalone programs.** Port `ClassSimple`, `AliasedRecord`,
   `UnusedRecord` and `AnonymousProc` from [UJSSmartLinkerTests](testdata/fixtures/UJSSmartLinkerTests.pas).
   Check retained and removed functions and type metadata before renaming.
   Preserve entry, unit initialization/finalization, constructors, destructors,

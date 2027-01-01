@@ -129,3 +129,18 @@ The emitter keeps reads, writes, calls and reference-count operations in
 program order. Floating-point constants preserve negative zero and NaN.
 The production host still reports the original DWScript source position
 if an operation throws.
+
+### Smart linking
+
+The linker starts at the entry procedure, which contains unit startup
+and cleanup. It follows calls, captured functions, globals and typed
+operands, including callbacks referenced only by an `asm` block. A live
+class keeps its parent, field layouts, destructor, interface bindings and
+dispatch targets. For example, a method called only through an interface
+still runs on the concrete receiver.
+
+An alias keeps its underlying record constructor. Live records in a linked
+program have named layout helpers until renaming. Unreachable records,
+classes, globals and their private routines need no generated code. Removing
+a declaration never changes the remaining type IDs or dispatch keys.
+External class tests also retain the native constructor used by `instanceof`.

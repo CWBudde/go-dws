@@ -761,13 +761,16 @@ func (p *Parser) parseFunctionDeclarationInContext(context routineDeclarationCon
 		}
 	}
 
-	// Expect semicolon after end
-	if cursor.Peek(1).Type != lexer.SEMICOLON {
+	// The JavaScript compiler accepts a final top-level routine at EOF
+	// without a separator (UJSSmartLinkerTests.UnusedRecord).
+	if cursor.Peek(1).Type == lexer.SEMICOLON {
+		cursor = cursor.Advance()
+		p.cursor = cursor
+	} else if !p.filterScript || context != ordinaryRoutineDeclaration || outerRoutine != "" ||
+		cursor.Current().Type != lexer.END || cursor.Peek(1).Type != lexer.EOF {
 		p.addExpected(lexer.SEMICOLON)
 		return nil
 	}
-	cursor = cursor.Advance() // move to SEMICOLON
-	p.cursor = cursor
 
 	// Parse postconditions after end (if present and not already parsed inline)
 	if cursor.Peek(1).Type == lexer.ENSURE {

@@ -20,13 +20,24 @@ func (e *emitter) inline(t ir.Type) bool {
 	return d.Kind == ir.RecordType || (d.Kind == ir.ArrayType && d.Len >= 0)
 }
 
-func constructor(t ir.Type) string { return "$make" + strconv.FormatUint(uint64(t), 10) }
+// Retain the canonical record name on live layout constructors in a linked
+// artifact. The numeric prefix still distinguishes same-named declarations.
+func (e *emitter) constructor(t ir.Type) string {
+	name := "$make" + strconv.FormatUint(uint64(t), 10)
+	if d := e.definition(t); e.live != nil && d.Kind == ir.RecordType && d.Name != "" {
+		return identifier(name+"_", d.Name)
+	}
+	return name
+}
 
 // Use one constructor per by-value layout. References to other layouts are
 // calls, so nested arrays and repeated field types don't expand the source.
 func (e *emitter) layouts() {
 	for i, d := range e.module.Types {
 		t := ir.FirstUser + ir.Type(i)
+		if !e.keepsType(t) {
+			continue
+		}
 		if d.Kind == ir.EnumType {
 			e.enumLayout(t, d.Members)
 		}
@@ -43,7 +54,7 @@ func (e *emitter) layouts() {
 			}
 			cells = "[" + strings.Join(fields, ", ") + "]"
 		}
-		e.line("function " + constructor(t) + "() { return $inline(" + cells + "); }")
+		e.line("function " + e.constructor(t) + "() { return $inline(" + cells + "); }")
 	}
 }
 

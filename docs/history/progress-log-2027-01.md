@@ -167,3 +167,32 @@ On Node 22.22.1, production matched 144 of 151 Algorithms, FunctionsMath
 and FunctionsString drivers. Optimization alone and the combined transforms
 preserved those matches and all seven differing outputs. All 129 template
 results also matched.
+
+### 18.8. Smart linking
+
+The [upstream controls](../../testdata/fixtures/UJSSmartLinkerTests.pas#L102-L219)
+now run with the standalone runtime checks intact. Tests inspect the output
+before renaming, then run it in Node. The reachability walk follows IR
+identities through both routine bodies and type metadata.
+
+| Control | Initial observation | Verified result |
+| --- | --- | --- |
+| `ClassSimple` | `TClass2` was registered | Its class row is gone. Using `TClass1` prints `live`. |
+| `AliasedRecord` | No `TRec` name in the generated code | The linked constructor carries `TRec`. Overwriting the source leaves 42 in the copy. |
+| `UnusedRecord` | A separator was required at EOF, then the unused record layout remained | The JS parser accepts the last routine without a trailing semicolon. The unused `r` hint remains at 6:5. No record helper or `Bogus` remains. |
+| `AnonymousProc` | The initial function walk already retained both callbacks | The bodies keep 123 and 789 and discard 456. Calling the exported and local fields prints 123 then 789. |
+
+Taking `@Show` from an imported unit lost the implementation at 1:35 in
+the shared case. Semantic analysis now preserves the unit binding for
+non-overloaded addresses. The linked lifecycle control printed
+`init new called final drop`. Further tests cover a callback visible only
+to embedded code, a native class used only in an `is` test, interface
+and virtual calls, nested record arrays, unused storage and a dead class
+with a virtual method and destructor. A static array too large for JavaScript
+fails emission only if its layout is needed or linking is off.
+
+Both smart-linked profiles preserved every result in the pre-transform
+optimized comparison, including the text of the 35 differences. Each
+matched 923 executions and 17 rejections. Neither skipped a driver. Parser
+coverage stayed at 79.5%. Both interpreter runners retained the same two
+intentional differences and Chromium reproduced all 129 template results.

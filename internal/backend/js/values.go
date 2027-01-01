@@ -20,6 +20,16 @@ func (names nameSet) claim(prefix, source string) string {
 		names[prefix]++
 		return prefix + "$" + strconv.Itoa(n)
 	}
+	base := identifier(prefix, source)
+	n := names[base]
+	names[base]++
+	if n == 0 {
+		return base
+	}
+	return base + "$" + strconv.Itoa(n)
+}
+
+func identifier(prefix, source string) string {
 	var key strings.Builder
 	key.WriteString(prefix)
 	for _, r := range source {
@@ -31,13 +41,7 @@ func (names nameSet) claim(prefix, source string) string {
 			key.WriteString("$u" + strconv.FormatInt(int64(r), 16) + "_")
 		}
 	}
-	base := key.String()
-	n := names[base]
-	names[base]++
-	if n == 0 {
-		return base
-	}
-	return base + "$" + strconv.Itoa(n)
+	return key.String()
 }
 
 func (e *emitter) initial(t ir.Type) string {
@@ -57,7 +61,7 @@ func (e *emitter) initial(t ir.Type) string {
 		d := e.definition(t)
 		switch {
 		case e.inline(t):
-			initial = constructor(t) + "()"
+			initial = e.constructor(t) + "()"
 		case d.Kind == ir.ArrayType:
 			initial = "[]"
 		case e.objectType(t), d.Kind == ir.FunctionType, d.Kind == ir.ClassRefType:
