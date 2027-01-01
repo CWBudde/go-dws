@@ -26,6 +26,9 @@ func (e *Evaluator) VisitCallExpression(node *ast.CallExpression, ctx *Execution
 	if node.Function == nil {
 		return e.newError(node, "call expression missing function")
 	}
+	if len(node.Arguments) == 1 && e.resolvedSemanticType(node.Function) == types.BigInteger {
+		return e.castBigInteger(node.Arguments[0], ctx)
+	}
 	if member, ok := node.Function.(*ast.Identifier); ok {
 		if info := e.SemanticInfo(); info != nil && info.IsStoredMember(node) {
 			return e.callStoredPointer(e.readImplicitStoredMember(member, ctx), node.Arguments, node, ctx)

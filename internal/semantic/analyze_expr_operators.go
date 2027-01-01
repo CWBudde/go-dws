@@ -588,6 +588,20 @@ func (a *Analyzer) analyzeBinaryExpression(expr *ast.BinaryExpression) types.Typ
 		return types.VOID
 	}
 
+	// Only the installed BigInteger type participates in these operators.
+	// Keep it out of implicit Float promotion and normal Integer arithmetic.
+	if left, right := types.GetUnderlyingType(leftType), types.GetUnderlyingType(rightType); left == types.BigInteger || right == types.BigInteger {
+		if (left == types.BigInteger || left == types.INTEGER) && (right == types.BigInteger || right == types.INTEGER) {
+			switch operator {
+			case "+", "-", "*", "div", "mod":
+				return types.BigInteger
+			case "=", "==", "<>", "<", "<=", ">", ">=":
+				return types.BOOLEAN
+			}
+		}
+		return a.invalidBinaryOperands(expr, leftType, rightType)
+	}
+
 	// Handle arithmetic operators
 	if operator == "+" || operator == "-" || operator == "*" || operator == "/" {
 		// Check for set operations first
@@ -1137,7 +1151,7 @@ func (a *Analyzer) analyzeUnaryExpression(expr *ast.UnaryExpression) types.Type 
 			return types.VARIANT
 		}
 
-		if !types.IsNumericType(operandType) {
+		if !types.IsNumericType(operandType) && types.GetUnderlyingType(operandType) != types.BigInteger {
 			a.addStructuredError(NewGenericError(expressionStart(expr.Right), "Numerical operand expected"))
 			return nil
 		}

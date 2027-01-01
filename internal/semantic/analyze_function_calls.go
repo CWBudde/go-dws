@@ -291,8 +291,9 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 	// Handle member access expressions (method calls like obj.Method())
 	if memberAccess, ok := expr.Function.(*ast.MemberAccessExpression); ok {
 		if name, symbols := a.unitReceiver(memberAccess.Object); symbols != nil {
-			if class := symbols.exportedClass(memberAccess.Member.Value); class != nil {
-				a.semanticInfo.SetResolvedType(memberAccess.Member, class)
+			typ := symbols.exportedType(memberAccess.Member.Value)
+			if _, class := typ.(*types.ClassType); class || typ == types.BigInteger {
+				a.semanticInfo.SetResolvedType(memberAccess.Member, typ)
 				if target, handled := a.analyzeTypeCast(name+"."+memberAccess.Member.Value, expr.Arguments, expr); handled {
 					return target
 				}
@@ -1178,6 +1179,10 @@ func (a *Analyzer) analyzeTypeCast(typeName string, args []ast.Expression, expr 
 	if !a.isValidCast(argType, targetType, expressionStart(args[0])) {
 		return nil, true
 	}
+	if types.GetUnderlyingType(targetType) == types.BigInteger {
+		// Record a checked cast, including unit-qualified names and aliases.
+		a.semanticInfo.SetResolvedType(expr.Function, types.BigInteger)
+	}
 	// ReadTypeCast preserves the written ordinal type. A strict helper
 	// distinguishes Alias(i) from Integer(i) even when the value is unchanged.
 	if types.GetUnderlyingType(targetType) == types.INTEGER {
@@ -1231,6 +1236,11 @@ func (a *Analyzer) isValidCast(sourceType, targetType types.Type, pos token.Posi
 
 	// Same type always valid
 	if sourceType.Equals(targetType) {
+		return true
+	}
+
+	if targetType == types.BigInteger && (sourceType == types.INTEGER || sourceType == types.FLOAT || sourceType == types.STRING) ||
+		sourceType == types.BigInteger && (targetType == types.INTEGER || targetType == types.FLOAT) {
 		return true
 	}
 

@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **24.3**.
+Start with **24.4**.
 Work down one checklist at a time. The later library phases build on the
 host capabilities and bindings in phases 20 and 21.
 
@@ -65,11 +65,13 @@ ordinary Integer width, operator resolution and formatting on 386 and amd64.
   typed constants, addition, subtraction, scalar multiplication in both
   directions and the final dot product of 105. Check normalization, record
   copies and every space and line in `death_star`.
-  [2/2 verified](docs/history/progress-log-2027-01.md#242-vectors).
-- [ ] 24.3 **Represent arbitrary precision values.** Use Go's `math/big` with
+  [2/2 verified](docs/history/progress-log-2027-01.md#242-vectors),
+  [fc304ad8](https://github.com/CWBudde/go-dws/commit/fc304ad8b322ef2878b1be898ea43122cab56fb4).
+- [x] 24.3 **Represent arbitrary precision values.** Use Go's `math/big` with
   explicit copy semantics. Cover `basic_add`, `basic_mul_mod`, `negate` and
   `float_cast`. Test zero values, negative division, truncation, conversion
   failures, values beyond 64 bits and assignment without shared mutation.
+  [4/4 verified](docs/history/progress-log-2027-01.md#243-arbitrary-precision-values).
 - [ ] 24.4 **Check bit and blob conversions.** Match `bitlength`, `bitset`,
   `bittest`, `popcnt`, `blob`, `blob_format` and `blob_format2`. Check bit
   boundaries, leading zeroes, signed values and exact bytes in both directions

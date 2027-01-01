@@ -1147,6 +1147,13 @@ func (a *Analyzer) isCompoundOperatorValid(stmt *ast.AssignmentStatement, target
 		a.bindOperatorUse(stmt, sig)
 		return true, true
 	}
+	if types.GetUnderlyingType(targetType) == types.BigInteger && op != lexer.DIVIDE_ASSIGN {
+		if rhs := types.GetUnderlyingType(valueType); rhs == types.INTEGER || rhs == types.BigInteger {
+			// A mixed compound operation returns BigInteger without requiring
+			// a general implicit conversion on assignment.
+			return true, true
+		}
+	}
 	if builtinCompoundOperandsCompatible(op, targetType, valueType) {
 		return true, false
 	}

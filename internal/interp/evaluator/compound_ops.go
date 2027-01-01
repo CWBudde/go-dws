@@ -67,6 +67,16 @@ func (e *Evaluator) builtinCompoundOperation(op token.TokenType, left, right Val
 		}
 	}
 
+	if runtime.KindOf(left) == runtime.KindBigInteger {
+		switch op {
+		case token.PLUS_ASSIGN:
+			return e.evalBigIntegerOp("+", left, right, node, ctx)
+		case token.MINUS_ASSIGN:
+			return e.evalBigIntegerOp("-", left, right, node, ctx)
+		case token.TIMES_ASSIGN:
+			return e.evalBigIntegerOp("*", left, right, node, ctx)
+		}
+	}
 	switch op {
 	case token.PLUS_ASSIGN:
 		return e.evalPlusAssign(left, right, node, ctx)

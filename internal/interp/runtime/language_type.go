@@ -78,6 +78,8 @@ func scalarLanguageType(value Value) types.Type {
 	switch value.(type) {
 	case *IntegerValue:
 		return types.INTEGER
+	case *BigIntegerValue:
+		return types.BigInteger
 	case *FloatValue:
 		return types.FLOAT
 	case *StringValue:

@@ -51,3 +51,18 @@ func (u *Unit) bindConstructor(name string, fields ...string) error {
 	}
 	return fmt.Errorf("missing numeric constructor %s.%s", u.Name, name)
 }
+
+// BigIntegersName identifies the opt-in arbitrary-precision integer unit.
+const BigIntegersName = "System.BigIntegers"
+
+//go:embed biginteger.pas
+var bigIntegersSource string
+
+// BigIntegersSource returns the declarations bound to numeric intrinsics.
+func BigIntegersSource() string { return bigIntegersSource }
+
+// IsBigIntegers requires the exact host declaration. File units and replacement
+// sources cannot add the intrinsic scalar type or call its native routines.
+func (u *Unit) IsBigIntegers() bool {
+	return u != nil && u.Host && ident.Equal(u.Name, BigIntegersName) && u.Source == bigIntegersSource
+}

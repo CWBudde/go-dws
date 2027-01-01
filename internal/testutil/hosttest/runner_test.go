@@ -59,7 +59,16 @@ func execute(d driver, e *dwscript.Engine) result {
 	if e == nil {
 		return result{d.name, unavailable, d.services}
 	}
-	p, err := e.Compile(d.source)
+	var prefix strings.Builder
+	var report func(dwscript.Diagnostic)
+	if d.setup == "UBigIntegerTests.pas" {
+		// UBigIntegerTests prepends prog.Msgs.AsInfo to each execution.
+		report = func(message dwscript.Diagnostic) {
+			prefix.WriteString(message.Rendered)
+			prefix.WriteByte('\n')
+		}
+	}
+	p, err := e.CompileWithDiagnostics("", d.source, report)
 	if err != nil {
 		return result{d.name, compileFailed, err.Error()}
 	}
@@ -71,7 +80,7 @@ func execute(d driver, e *dwscript.Engine) result {
 		if out == nil || !out.Success {
 			return result{d.name, runFailed, fmt.Sprintf("run %d: no successful result", i)}
 		}
-		if got := strings.ReplaceAll(out.Output, "\r\n", "\n"); got != d.want {
+		if got := strings.ReplaceAll(prefix.String()+out.Output, "\r\n", "\n"); got != d.want {
 			return result{d.name, mismatch, fmt.Sprintf("run %d: got %q, want %q", i, got, d.want)}
 		}
 	}

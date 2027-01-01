@@ -105,6 +105,9 @@ func (e *Evaluator) evalTypeCast(typeName string, argExpr ast.Expression, ctx *E
 	// TdwsJSONValue raises "Not a value" rather than reporting a variant cast.
 	switch lowerName {
 	case "integer", "float":
+		if n, ok := unwrapVariant(val).(*runtime.BigIntegerValue); ok {
+			return e.bigIntegerScalar(n, lowerName, argExpr, ctx)
+		}
 		if isJSONBoxed(val) {
 			if _, ok := jsonScalarFloat(jsonValueOf(val)); !ok {
 				return e.jsonNotAValue(ctx)

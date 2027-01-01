@@ -677,3 +677,34 @@ four components. The same operations are available as `a + b`, `a - b`,
 or `a * b` uses only X, Y and Z. `VectorNormalize` returns the unit direction
 with W cleared, or zero for a zero-length direction. These rules follow
 [the pinned 3D math unit](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsMath3DFunctions.pas).
+
+### Arbitrary-precision integers
+
+Call [`biginteger.Register(engine)`](../../pkg/dwscript/biginteger/biginteger.go)
+to install `System.BigIntegers`. A `BigInteger` starts at zero. Assignment,
+by-value parameters and arithmetic preserve independent values. Ordinary
+`Integer` stays signed and 64 bits wide on 386 and amd64.
+
+```pascal
+var a := BigInteger('18446744073709551616');
+var b := a;
+b += 7;
+PrintLn(a.ToHex);         // 10000000000000000
+PrintLn(b);               // 18446744073709551623
+PrintLn(BigInteger(-17) div 5);  // -3
+PrintLn(BigInteger(-17) mod 5);  // 3
+```
+
+Construct a value from an Integer, a finite Float or a decimal String.
+Use `'ff'.ToBigInteger(16)` or `HexToBigInteger('ff')` for other bases.
+The empty string denotes zero. `ToString` defaults to decimal and accepts
+a base from 2 through 62. `ToHex` uses lowercase letters. The equivalent
+functions are `StringToBigInteger`, `BigIntegerToString` and `BigIntegerToHex`.
+
+The operators `+`, `-`, `*`, `div`, `mod` and comparisons accept an Integer
+on either side of a BigInteger. The quotient truncates toward zero.
+The residue is nonnegative, even with a negative divisor. Use `+=`, `-=`
+and `*=` on a BigInteger variable. Both directions of Float conversion
+truncate toward zero. `Integer(b)` and `Float(b)` also work as `b.ToInteger`
+and `b.ToFloat`. Invalid digits, unsupported bases, out-of-range conversions
+and zero divisors raise catchable script exceptions.

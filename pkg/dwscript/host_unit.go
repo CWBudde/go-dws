@@ -91,11 +91,11 @@ func (e *Engine) RegisterUnit(unit HostUnit) error {
 }
 
 func (u HostUnit) checkBindings(unit *units.Unit, info *ast.SemanticInfo) (map[string]interp.ExternalFunctionWrapper, error) {
-	// System.RTTI consumes script values and checked declarations directly
-	// in the evaluator. Its exact source has no Go FFI bindings.
-	if unit.IsScriptRTTI() {
+	// These exact host units consume checked declarations and script
+	// values directly in the evaluator. Neither uses Go FFI bindings.
+	if unit.IsScriptRTTI() || unit.IsBigIntegers() {
 		if len(u.Bindings) != 0 {
-			return nil, fmt.Errorf("System.RTTI does not accept Go bindings")
+			return nil, fmt.Errorf("%s does not accept Go bindings", unit.Name)
 		}
 		return nil, nil
 	}

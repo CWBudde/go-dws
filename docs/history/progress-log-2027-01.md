@@ -1446,3 +1446,26 @@ default. Nested constants, copies and normalization now pass too.
 [`death_star`](../../testdata/fixtures/FunctionsMath3D/death_star.txt)
 includes all 42 rows of 81 characters, every trailing space and each
 newline. Both drivers run twice with only the vector unit installed.
+
+### 24.3 Arbitrary-precision values
+
+`TestNumericDrivers/BigInteger` first failed `basic_add`, `basic_mul_mod`,
+`negate` and `float_cast` on unknown `BigInteger` or `ToBigInteger`.
+The eight complex and vector drivers and the scalar control still passed.
+The opt-in [`System.BigIntegers` unit](../guide/host-units.md#arbitrary-precision-integers)
+exports its own checked scalar type. Each value owns its `math/big.Int`
+storage. The evaluator operates on independent copies. An imported name
+such as `System.BigIntegers.BigInteger` resolves before the implicit
+`System.` prefix is stripped, as checked by `TestBigInteger/qualified`.
+
+The [pinned integer unit](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/BigIntegersLib/dwsBigIntegerFunctions.GMP.pas)
+uses truncated division and nonnegative modulo. Tests cover signed operands,
+the exact 2^90 Float input, low bits dropped on conversion back to Float,
+zero defaults, copy isolation and conversion failures. Invalid text,
+non-finite inputs and signed 64-bit overflow raise script exceptions.
+
+[`UBigIntegerTests`](../../testdata/fixtures/UBigIntegerTests.pas) prepends
+compiler messages to each result. `Engine.CompileWithDiagnostics` reports
+these once and keeps them out of `Result.Output`. All four drivers match
+twice, including the ambiguous `--` warning at line 5, column 11 in
+[`negate`](../../testdata/fixtures/BigInteger/negate.txt).

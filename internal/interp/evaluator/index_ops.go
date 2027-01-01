@@ -141,6 +141,8 @@ func (e *Evaluator) getZeroValueForType(t types.Type, ctx *ExecutionContext) run
 	}
 
 	switch t.TypeKind() {
+	case "BIG_INTEGER":
+		return &runtime.BigIntegerValue{}
 	case "INTEGER":
 		return &runtime.IntegerValue{Value: 0}
 	case "FLOAT":

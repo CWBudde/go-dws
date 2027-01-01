@@ -10,6 +10,7 @@ import (
 	dwserrors "github.com/cwbudde/go-dws/internal/errors"
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/internal/semantic"
+	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/internal/units"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
@@ -252,7 +253,11 @@ func prepareUnit(result *Result, analyzer *semantic.Analyzer, unit *units.Unit, 
 	// checks of the units too.
 	unitAnalyzer.SetCompileStopped(result.HasParserStop())
 	unitAnalyzer.SetSource(unit.Source, unit.FilePath)
-	finish, prepareErr := unitAnalyzer.PrepareUnit(unit.Declaration, available)
+	var hostTypes []types.Type
+	if unit.IsBigIntegers() {
+		hostTypes = []types.Type{types.BigInteger}
+	}
+	finish, prepareErr := unitAnalyzer.PrepareUnit(unit.Declaration, available, hostTypes...)
 	complete := func() error {
 		err := prepareErr
 		if err == nil {

@@ -249,15 +249,19 @@ func (a *Analyzer) importedUnitNamespace(name string) (*SymbolTable, bool) {
 
 // exportedClass resolves a public class through its owning unit's interface.
 func (st *SymbolTable) exportedClass(name string) *types.ClassType {
+	if class, ok := st.exportedType(name).(*types.ClassType); ok {
+		return class
+	}
+	return nil
+}
+
+func (st *SymbolTable) exportedType(name string) types.Type {
 	if st == nil {
 		return nil
 	}
 	for key, typ := range st.exportedTypes {
 		if ident.Equal(name, key) {
-			if class, ok := typ.(*types.ClassType); ok {
-				return class
-			}
-			return nil
+			return typ
 		}
 	}
 	return nil

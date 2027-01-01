@@ -33,13 +33,8 @@ type TemplateOptions struct {
 	Release bool
 }
 
-// TemplateDiagnostic includes the original file and position and the
-// compiler's complete single-line message.
-type TemplateDiagnostic struct {
-	Filename string
-	Rendered string
-	Error
-}
+// TemplateDiagnostic is the diagnostic reported by [Engine.CompileTemplate].
+type TemplateDiagnostic = Diagnostic
 
 // CompileTemplate compiles a trusted HTML template for repeated [Engine.Run]
 // calls. Literal text is preserved. <?pas ... ?> runs on the server and
@@ -74,10 +69,6 @@ func (e *Engine) CompileTemplate(source string, options TemplateOptions) (*Progr
 	if err != nil {
 		return nil, err
 	}
-	if report := options.OnDiagnostic; report != nil {
-		for _, d := range r.Diagnostics {
-			report(TemplateDiagnostic{Filename: d.SourceFile(), Rendered: d.Render(), Error: *publicDiagnostic(d)})
-		}
-	}
+	reportDiagnostics(r, options.OnDiagnostic)
 	return e.program(r, opts, true)
 }

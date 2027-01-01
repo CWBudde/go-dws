@@ -82,6 +82,8 @@ func (e *Evaluator) VisitBinaryExpression(node *ast.BinaryExpression, ctx *Execu
 	switch {
 	case runtime.KindOf(left) == runtime.KindInteger && runtime.KindOf(right) == runtime.KindInteger:
 		return e.evalIntegerBinaryOp(op, left, right, node)
+	case runtime.KindOf(left) == runtime.KindBigInteger || runtime.KindOf(right) == runtime.KindBigInteger:
+		return e.evalBigIntegerOp(op, left, right, node, ctx)
 
 	case runtime.KindOf(left) == runtime.KindFloat || runtime.KindOf(right) == runtime.KindFloat:
 		return e.evalFloatBinaryOp(op, left, right, node)

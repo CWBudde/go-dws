@@ -308,6 +308,9 @@ func (e *Evaluator) ExecuteUserFunction(
 		}
 		if owner, ok := e.typeSystem.NodeUnit(fn); ok && owner != "" && e.UnitRegistry() != nil {
 			if unit, loaded := e.UnitRegistry().GetUnit(owner); loaded && unit.Host {
+				if unit.IsBigIntegers() {
+					return e.callBigInteger(fn, args, ctx), nil
+				}
 				if unit.IsScriptRTTI() {
 					return e.callRTTI(fn, args, ctx), nil
 				}

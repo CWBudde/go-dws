@@ -230,6 +230,9 @@ func (e *Evaluator) executeQualifiedFunctionCall(unitName string, member *ast.Id
 	}
 
 	if info := e.SemanticInfo(); info != nil && len(argsExpr) == 1 {
+		if info.GetResolvedType(member) == types.BigInteger {
+			return e.castBigInteger(argsExpr[0], ctx)
+		}
 		if class, ok := info.GetResolvedType(member).(*types.ClassType); ok {
 			return e.evalTypeCast(class.Name, argsExpr[0], ctx)
 		}

@@ -1097,6 +1097,9 @@ func (e *Evaluator) evalMinusUnaryOp(operand Value, node ast.Node) Value {
 	switch v := operand.(type) {
 	case *runtime.IntegerValue:
 		return &runtime.IntegerValue{Value: -v.Value}
+	case *runtime.BigIntegerValue:
+		n := v.BigInt()
+		return runtime.NewBigInteger(n.Neg(n))
 	case *runtime.FloatValue:
 		return &runtime.FloatValue{Value: -v.Value}
 	default:
@@ -1111,7 +1114,7 @@ func (e *Evaluator) evalPlusUnaryOp(operand Value, node ast.Node) Value {
 	operand = unwrapVariant(operand)
 
 	switch operand.(type) {
-	case *runtime.IntegerValue, *runtime.FloatValue:
+	case *runtime.IntegerValue, *runtime.FloatValue, *runtime.BigIntegerValue:
 		return operand
 	default:
 		return e.newError(node, "expected integer or float for unary plus, got %s", operand.Type())

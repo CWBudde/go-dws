@@ -107,6 +107,8 @@ const (
 	KindVariant ValueKind = 36
 	// KindByteBuffer identifies the BYTEBUFFER representation.
 	KindByteBuffer ValueKind = 37
+	// KindBigInteger identifies the optional arbitrary-precision integer.
+	KindBigInteger ValueKind = 38
 )
 
 // KindOf identifies built-in runtime representations without reading display strings.
@@ -126,6 +128,7 @@ var valueKindNames = [...]string{
 	KindAssociativeArray: "ASSOCIATIVE_ARRAY",
 	KindBoolean:          "BOOLEAN",
 	KindByteBuffer:       "BYTEBUFFER",
+	KindBigInteger:       "BIGINTEGER",
 	KindClass:            "CLASS",
 	KindClassInfo:        "CLASSINFO",
 	KindEnum:             "ENUM",

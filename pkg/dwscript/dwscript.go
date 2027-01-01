@@ -80,8 +80,33 @@ func (e *Engine) Compile(source string) (*Program, error) {
 // Dependencies are resolved once. The returned program can run after the
 // source files are removed.
 func (e *Engine) CompileNamed(filename, source string) (*Program, error) {
+	return e.CompileWithDiagnostics(filename, source, nil)
+}
+
+// Diagnostic contains the source location, structured error and the compiler's
+// complete single-line message for one diagnostic.
+type Diagnostic struct {
+	Filename string
+	Rendered string
+	Error
+}
+
+// CompileWithDiagnostics is like [Engine.CompileNamed]. It calls report in
+// source diagnostic order, including warnings and hints on successful builds.
+// A nil callback discards these notifications. Run never replays them.
+func (e *Engine) CompileWithDiagnostics(filename, source string, report func(Diagnostic)) (*Program, error) {
 	opts := e.compileOptions(filename)
-	return e.program(frontend.CompileWithOptions(source, opts), opts, false)
+	result := frontend.CompileWithOptions(source, opts)
+	reportDiagnostics(result, report)
+	return e.program(result, opts, false)
+}
+
+func reportDiagnostics(result *frontend.Result, report func(Diagnostic)) {
+	if report != nil {
+		for _, d := range result.Diagnostics {
+			report(Diagnostic{Filename: d.SourceFile(), Rendered: d.Render(), Error: *publicDiagnostic(d)})
+		}
+	}
 }
 
 func (e *Engine) sourceOptions(filename string) frontend.Options {

@@ -59,15 +59,17 @@ func (a *Analyzer) AnalyzeUnitWithDependencies(unit *ast.UnitDeclaration, availa
 
 // PrepareUnit publishes an imported interface and returns its implementation pass.
 // The caller may add peer interfaces to availableUnits before calling finish.
+// Host types are published alongside the unit's own declarations and are
+// visible only to programs importing its interface.
 // CompleteUnitMembers settles missing bodies once the importing program ends.
-func (a *Analyzer) PrepareUnit(unit *ast.UnitDeclaration, availableUnits map[string]*SymbolTable) (finish func() error, err error) {
+func (a *Analyzer) PrepareUnit(unit *ast.UnitDeclaration, availableUnits map[string]*SymbolTable, hostTypes ...types.Type) (finish func() error, err error) {
 	if a.hostCalls != nil {
 		a.hostCalls.unitReferences = make(map[*ast.Identifier]*types.FunctionType)
 	}
-	return a.prepareUnit(unit, availableUnits, true)
+	return a.prepareUnit(unit, availableUnits, true, hostTypes...)
 }
 
-func (a *Analyzer) prepareUnit(unit *ast.UnitDeclaration, availableUnits map[string]*SymbolTable, importedUnit bool) (finish func() error, err error) {
+func (a *Analyzer) prepareUnit(unit *ast.UnitDeclaration, availableUnits map[string]*SymbolTable, importedUnit bool, hostTypes ...types.Type) (finish func() error, err error) {
 	if unit == nil {
 		return nil, fmt.Errorf("cannot analyze nil unit")
 	}
@@ -107,6 +109,9 @@ func (a *Analyzer) prepareUnit(unit *ast.UnitDeclaration, availableUnits map[str
 		name: unit.Name.Value, deprecated: unit.IsDeprecated, deprecatedMessage: unit.DeprecatedMessage,
 	}
 	beforeTypes := a.typeRegistry.AllTypes()
+	for _, typ := range hostTypes {
+		a.registerTypeWithPos(typ.String(), typ, unit.Name.Pos())
+	}
 	interfaceFunctions := make(map[string][]*ast.FunctionDecl)
 	var bodies []*ast.FunctionDecl
 	bodyInsertions := make(map[*ast.FunctionDecl]*diagnosticInsertion)

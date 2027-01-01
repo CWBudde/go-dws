@@ -275,6 +275,11 @@ func (a *Analyzer) resolveType(typeName string) (types.Type, error) {
 	if dot := strings.Index(typeName, "."); dot > 0 {
 		unitPrefix := ident.Normalize(typeName[:dot])
 		if unitPrefix == "system" || unitPrefix == "internal" {
+			// A complete imported name such as System.BigIntegers.BigInteger
+			// takes precedence over the shorthand System.Integer.
+			if typ, ok := a.lookupType(typeName); ok {
+				return typ, nil
+			}
 			return a.resolveType(typeName[dot+1:])
 		}
 	}

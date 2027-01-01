@@ -78,8 +78,10 @@ func (e *Evaluator) convertNativeMethodArgs(
 // exception that `try ... except` can catch, and returns the error value that
 // unwinds the current evaluation.
 func (e *Evaluator) raiseNativeMethodError(err error, node ast.Node, ctx *ExecutionContext) Value {
-	message := err.Error()
+	return e.raiseNativeException(err.Error(), node, ctx)
+}
 
+func (e *Evaluator) raiseNativeException(message string, node ast.Node, ctx *ExecutionContext) Value {
 	// DWScript qualifies the message with the routine the failing statement
 	// belongs to, and points at the statement rather than the sub-expression.
 	if name := enclosingRoutineName(ctx); name != "" {

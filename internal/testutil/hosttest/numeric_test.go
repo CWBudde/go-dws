@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/cwbudde/go-dws/pkg/dwscript"
+	"github.com/cwbudde/go-dws/pkg/dwscript/biginteger"
 	"github.com/cwbudde/go-dws/pkg/dwscript/math3d"
 	"github.com/cwbudde/go-dws/pkg/dwscript/mathcomplex"
 )
@@ -15,6 +16,7 @@ type numericLibrary struct {
 }
 
 var numericLibraries = map[string]numericLibrary{
+	"BigInteger":           {biginteger.Register, "System.BigIntegers"},
 	"FunctionsMathComplex": {mathcomplex.Register, "System.MathComplex"},
 	"FunctionsMath3D":      {math3d.Register, "System.Math3D"},
 }
@@ -37,6 +39,13 @@ func TestNumericDrivers(t *testing.T) {
 		suite, _, _ := strings.Cut(d.name, "/")
 		if _, ok := numericLibraries[suite]; !ok {
 			continue
+		}
+		if suite == "BigInteger" {
+			switch d.name {
+			case "BigInteger/basic_add", "BigInteger/basic_mul_mod", "BigInteger/negate", "BigInteger/float_cast":
+			default:
+				continue
+			}
 		}
 		t.Run(d.name, func(t *testing.T) {
 			if got := runNumeric(d); got.state != matched {

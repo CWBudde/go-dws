@@ -229,7 +229,7 @@ func (e *Evaluator) GetDefaultValue(typ types.Type, ctx *ExecutionContext) Value
 		return &runtime.FloatValue{Value: 0.0}
 	case "BOOLEAN":
 		return &runtime.BooleanValue{Value: false}
-	case "INTERFACE", "SUBRANGE", "ENUM":
+	case "INTERFACE", "SUBRANGE", "ENUM", "BIG_INTEGER":
 		return e.getZeroValueForType(typ, ctx)
 	case "CLASS", "FUNCTION_POINTER", "METHOD_POINTER":
 		return e.nilValue()
