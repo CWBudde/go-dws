@@ -2,13 +2,12 @@
 
 ## Open work
 
-Phase 20 is complete. Start with **21.1**.
+Start with **21.1**.
 Work down one checklist at a time. The later library phases build on the
 host capabilities and bindings in phases 20 and 21.
 
 | Phase | Depends on | Completion check |
 | --- | --- | --- |
-| [20. Host capabilities](#phase-20-host-capabilities) | Existing engine and platform API | Explicit grants enforced at compilation and execution |
 | [21. Host units and callbacks](#phase-21-host-units-and-callbacks) | 20 | One External driver, 13 delegate drivers and one offline request |
 | [22. Collections and file helpers](#phase-22-collections-and-file-helpers) | 21 | 12 class, two in-memory INI and two path comparisons |
 | [23. Script attributes and reflection](#phase-23-script-attributes-and-reflection) | 15–16 and 21 | Six script RTTI drivers and both existing attribute failures |
@@ -18,7 +17,7 @@ host capabilities and bindings in phases 20 and 21.
 
 ### Working rules
 
-- Phases 1–19 are complete. See [history](docs/history/), the [documentation
+- Phases 1–20 are complete. See [history](docs/history/), the [documentation
   index](docs/README.md) and [issue tracker](https://github.com/CWBudde/go-dws/issues).
   These checklists describe future work. They leave the [v1.0 target](docs/decisions/v1-compatibility-target.md),
   intentional [divergences](docs/decisions/known-divergences.md) and default engine settings intact.
@@ -46,64 +45,7 @@ host capabilities and bindings in phases 20 and 21.
 | Case | What the test must prove |
 | --- | --- |
 | A driver silently drops out (21.1) | Each report fails even if the remaining results match. |
-| A program crosses engines (20.7, 21.6) | The executing engine controls access and owns live handles. |
-
-## Phase 20. Host capabilities
-
-Make restrictions explicit for embedders. Today [compilation](pkg/dwscript/dwscript.go)
-can read dependencies independently of [WithPlatform](pkg/dwscript/options.go).
-Native execution uses host files by default. A capability policy governs the
-engine's service calls. A Go callback still has the authority of its host process.
-
-- [x] [20.1](https://github.com/CWBudde/go-dws/commit/8bc2cdd192a239418a1e7b7e86cdf208243e95e4) **Map existing access paths.** Extend [platform tests](pkg/dwscript/platform_test.go)
-  with recording services. Trace source includes, units, template dependencies,
-  file builtins, shared variables, clock, sleep, output and Go callbacks from
-  compile through finalization. Record which calls happen before `Run` and which
-  are available with unchecked evaluation, checked AST and VM execution.
-- [x] [20.2](https://github.com/CWBudde/go-dws/commit/c6c18090333d80a4ce9232c47680fe780e5f00de) **Add explicit grants.** Introduce `WithCapabilities(Capabilities) Option`
-  in [pkg/dwscript](pkg/dwscript/). Omitting the option preserves existing
-  behaviour. An explicit empty policy grants no source roots, file access,
-  shared state, clock, sleep, registered calls or optional libraries. Treat
-  configured output separately. Run `Print(7)` through a configured writer
-  under both policies and verify the writer receives exactly `7`. Copy lists
-  at engine construction. Reject invalid or conflicting settings and test
-  option order with `WithPlatform`.
-- [x] [20.3](https://github.com/CWBudde/go-dws/commit/7b8bfc2c8e99ba3d84972dd1caa35a4a2989954f) **Constrain dependency lookup.** Route [unit search](internal/units/search.go),
-  source reads, nested includes and [template expansion](internal/filter/include.go)
-  through granted roots, including metadata lookups, alternate spellings and
-  caches. Verify relative paths, symlinks, case collisions, cycles, inactive
-  directives, paths supplied with `CompileNamed` and the absence of implicit
-  environment or working-directory fallback under a restricted policy.
-- [x] [20.4](https://github.com/CWBudde/go-dws/commit/ac6f253e508aa3f8780e6a30fa1290ec4208fc7a) **Separate file reads and writes.** Enforce the executing engine's
-  permissions at [the builtin boundary](internal/builtins/file.go). Test read-only,
-  write-only, both and neither with native temporary roots, injected filesystems
-  and the Wasm virtual filesystem. A denied operation must give a positioned
-  script error without invoking the underlying operation or truncating a file.
-- [x] [20.5](https://github.com/CWBudde/go-dws/commit/c98612b66500ce454217acb6d43231ac59c3854a) **Isolate mutable services.** Test clock and sleep separately with
-  a fake clock. Cover global, private and queue operations, lazy defaults,
-  expiry and [explicit sharing](pkg/dwscript/globalvars.go). A restricted run
-  must never fall back to process-wide storage. Verify isolation between two
-  engines, two runs and two units under the race detector.
-- [x] [20.6](https://github.com/CWBudde/go-dws/commit/aa2e995d95ea7fbf05baf7cf36ac5ead8016a8c9) **Restrict registered calls by identity.** Apply grants to functions,
-  bound methods, aliases and callback references. Check case-insensitive lookup,
-  shadowing, changed signatures, missing registrations and unchecked calls.
-  Reuse [host call validation](pkg/dwscript/ffi.go) before initialization for
-  checked programs. Enforce grants at invocation on paths without metadata.
-- [x] [20.7](https://github.com/CWBudde/go-dws/commit/c2ad3ac687a156250012597aee4c99fe4d4940b8) **Keep grants out of reusable programs.** Compile on one engine and
-  run on a more restricted one, then reverse them. Exercise `Engine.Eval`,
-  templates, lazy VM compilation, [VM services](internal/bytecode/services.go)
-  and DWC reload. A cached program or artifact must confer no access to the
-  compiling host. Unsupported host bindings must still fail explicitly.
-- [x] [20.8](https://github.com/CWBudde/go-dws/commit/2ec5c85b844274775cbcb0d177f02f30c82078c8) **Publish the host contract.** Add runnable examples for a restricted
-  evaluator, a read-only unit root and an explicitly granted callback. Document
-  the default native and Wasm settings, compile-time versus runtime grants,
-  output, generated code and the boundary around arbitrary Go code and page JS.
-  Keep [file access guidance](README.md#filesystem-access) and API examples aligned.
-
-**Exit checks.** Run `go test -count=1 -race ./pkg/dwscript ./internal/builtins ./internal/bytecode ./internal/units ./internal/filter`,
-`just wasm-test-unit`, `just wasm-smoke` and `just filter-check`. For each grant
-pair a successful operation with a denied operation and verify the host call
-count. Repeat the existing unconfigured-engine and VM compatibility tests.
+| A program crosses engines ([20.7](docs/history/progress-log-2027-01.md#207-reusable-programs-and-dwc), 21.6) | The executing engine controls access and owns live handles. |
 
 ## Phase 21. Host units and callbacks
 
@@ -430,3 +372,13 @@ completed checklists are linked below.
   See the [completed checklist and commits](https://github.com/CWBudde/go-dws/blob/9308435b838c2582054f20ffa90e5211e6e9600a/PLAN.md#phase-19-pascal-source-outlines),
   [review fix](docs/history/progress-log-2027-01.md#phase-19-review-fix)
   and [verification results](docs/history/progress-log-2027-01.md#phase-19-verification).
+
+## Phase 20. Host capabilities
+
+- [x] **20.1–20.8 complete.** The [Go embedding API](docs/guide/host-capabilities.md)
+  accepts explicit grants for source dependencies, file reads and writes,
+  shared state, clock access, sleep and registered Go calls. Programs keep
+  compiled data. The executing engine supplies the runtime grants.
+  See the [completed checklist and commits](https://github.com/CWBudde/go-dws/blob/9a67665ffb74d7b0fff22e7c117759e03acd5fa3/PLAN.md#phase-20-host-capabilities),
+  [review fixes](docs/history/progress-log-2027-01.md#phase-20-review-fixes)
+  and [verification results](docs/history/progress-log-2027-01.md#phase-20-verification).

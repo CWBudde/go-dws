@@ -785,3 +785,29 @@ the search with `WithUnitSearchPaths`. An expanded Node run also caught
 two configuration tests that assumed native source roots on js/wasm.
 The portable name and option checks run on both platforms. Native tests
 retain the directory checks and Node verifies that host roots are rejected.
+
+### Phase 20 verification
+
+After the review fixes, all [eight items](https://github.com/CWBudde/go-dws/blob/9a67665ffb74d7b0fff22e7c117759e03acd5fa3/PLAN.md#phase-20-host-capabilities)
+passed the exit checks again. The tests pair granted and denied calls,
+check service counts and repeat execution on different engines.
+
+- `go test -count=1 -timeout=25m ./...` and `just test-unit` passed all 61
+  packages with tests. The five-package race command in 20.8 and five
+  shuffled runs of the focused tests passed. Statement coverage reached
+  91.5% in the lexer, 92.4% in `pkg/dwscript` and 92.4% in `internal/sourcefs`
+  across its own tests and the API, lexer, unit and filter packages.
+- `just wasm-test-unit` passed both Wasm packages and 33 named API tests
+  and examples under Node. `just wasm-smoke` passed all five groups.
+  `just filter-check` again matched 10 HTML, 57 ordinary browser, 57
+  release browser and five diagnostic drivers.
+- `just fixture-check` and the [regression checks](../../CONTRIBUTING.md#regression-checks)
+  kept the same failures as `4303ec85`. The in-scope CLI report was
+  byte-for-byte identical, with 1,793 passes, 26 skips and only
+  `for_in_str` and `for_in_str2` failing. The full Go harness retained
+  1,793 passes, 221 failures and 27 skips across all categories.
+  The VM and reloaded DWC each matched 973 of 976 scored drivers, with
+  two unscored. No fixture expectations or baselines changed.
+- `just check-fmt`, `go vet ./...`, `go build ./...` and `go mod tidy -diff`
+  passed. The CI lint comparison against `4303ec85` reported zero new
+  issues. Unrestricted lint still reports existing findings.
