@@ -73,7 +73,7 @@ over Go objects remain excluded.
   for signatures, overloaded and overridden methods, dispatch slots, static
   methods and inherited order. Check argument conversion, wrong arity,
   abstract calls and exception propagation.
-- [ ] 23.5 **Assign events through metadata.** In `property_event` set the
+- [x] [23.5](https://github.com/CWBudde/go-dws/commit/71b60252142b203d4a4fc445c04e039e607a8205) **Assign events through metadata.** In `property_event` set the
   second handler through the reflected setter. Require 1 followed by 4.
   Check nil and wrong-signature handlers and release of the prior target.
 
