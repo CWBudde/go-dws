@@ -33,13 +33,18 @@ func (l *Lexer) handleIncludeMacro(raw string, startPos Position, terminated boo
 	macroPos := directiveTokenPosition(opening.Pos, startPos)
 	name, last := readIncludeMacroName(scanner, opening)
 	var replacement *Token
+	var readErr error
 	if name == "" {
 		l.addDirectiveDiagnostic("Include item expected", macroPos, SeverityError, "")
 		tok := NewToken(STRING, "", directiveNameColumn(startPos))
 		replacement = &tok // upstream simulates an empty string after this error
 	} else {
 		var known bool
-		replacement, known = l.includeMacroValue(name, macroPos.Line, directiveNameColumn(startPos))
+		pos := directiveNameColumn(startPos)
+		replacement, known, readErr = l.includeMacroValue(name, macroPos.Line, pos)
+		if readErr != nil {
+			l.addDirectiveDiagnostic(readErr.Error(), pos, SeverityError, "")
+		}
 		if !known {
 			l.addDirectiveDiagnostic(fmt.Sprintf("Include item %q unknown", name), macroPos, SeverityError, "")
 			tok := NewToken(STRING, "", directiveNameColumn(startPos))
@@ -57,8 +62,11 @@ func (l *Lexer) handleIncludeMacro(raw string, startPos Position, terminated boo
 		return true
 	}
 	l.directiveToken = replacement
-	if l.visitInclude != nil && ident.Contains([]string{"file", "line", "linenum"}, name) {
-		l.visitSource(IncludeDirective{Macro: ident.Normalize(name), Start: startPos.Offset})
+	if l.visitInclude != nil && replacement != nil {
+		switch key := ident.Normalize(name); key {
+		case "file", "line", "linenum", "time", "date", "timestamp":
+			l.visitSource(IncludeDirective{Macro: key, Start: startPos.Offset, Value: replacement.Literal, Err: readErr})
+		}
 	}
 	return true
 }
@@ -141,14 +149,9 @@ func WithMacroClock(clock MacroClock) LexerOption {
 	return func(l *Lexer) { l.macroClock = clock }
 }
 
-func (l *Lexer) macroTime(pos Position) time.Time {
-	if l.visitInclude != nil {
-		// Template expansion scans active directives before compilation.
-		// Only the final parse should evaluate the time.
-		return time.Time{}
-	}
+func (l *Lexer) macroTime(pos Position) (time.Time, error) {
 	if l.macroClock == nil {
-		return time.Now()
+		return time.Now(), nil
 	}
 	// A rewind must reproduce the same tokens without calling the host
 	// again. Separate splices of the same file remain distinct occurrences.
@@ -157,33 +160,36 @@ func (l *Lexer) macroTime(pos Position) time.Time {
 		key.occurrence = l.includeStack[n-1].occurrence
 	}
 	if now, ok := l.times[key]; ok {
-		return now
+		return now, nil
 	}
 	now, err := l.macroClock()
-	if err != nil {
-		l.addDirectiveDiagnostic(err.Error(), pos, SeverityError, "")
-	}
 	if l.times == nil {
 		l.times = make(map[macroLocation]time.Time)
 	}
 	l.times[key] = now.Local()
-	return l.times[key]
+	return l.times[key], err
 }
 
-func (l *Lexer) includeMacroValue(name string, line int, pos Position) (*Token, bool) {
+func (l *Lexer) includeMacroValue(name string, line int, pos Position) (*Token, bool, error) {
 	var value string
 	kind := STRING
-	switch ident.Normalize(name) {
+	switch key := ident.Normalize(name); key {
 	case "line":
 		value = strconv.Itoa(line)
 	case "linenum":
 		value, kind = strconv.Itoa(line), INT
-	case "time":
-		value = l.macroTime(pos).Format("15:04:05")
-	case "date":
-		value = l.macroTime(pos).Format("2006-01-02")
-	case "timestamp":
-		value, kind = strconv.FormatInt(l.macroTime(pos).Unix(), 10), INT
+	case "time", "date", "timestamp":
+		now, err := l.macroTime(pos)
+		switch key {
+		case "time":
+			value = now.Format("15:04:05")
+		case "date":
+			value = now.Format("2006-01-02")
+		case "timestamp":
+			value, kind = strconv.FormatInt(now.Unix(), 10), INT
+		}
+		tok := NewToken(kind, value, pos)
+		return &tok, true, err
 	case "file":
 		value = "*MainModule*"
 		if depth := len(l.includeStack); depth > 0 {
@@ -195,10 +201,10 @@ func (l *Lexer) includeMacroValue(name string, line int, pos Position) (*Token, 
 		// Lookahead may scan past a routine boundary before the parser enters it.
 		value, kind = "*Main*", FunctionMacro
 	case "exeversion":
-		return nil, true
+		return nil, true, nil
 	default:
-		return nil, false
+		return nil, false, nil
 	}
 	tok := NewToken(kind, value, pos)
-	return &tok, true
+	return &tok, true, nil
 }

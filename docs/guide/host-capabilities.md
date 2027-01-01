@@ -133,6 +133,8 @@ need it, including in units and template code. This also applies to
 `Engine.Parse`. An active macro without a grant gives a compile error.
 An inactive macro does nothing. Parser lookahead can revisit an occurrence
 without reading the host clock again. A compiled timestamp is a literal.
+Template expansion uses the same value to choose conditional includes and
+to compile the resulting code.
 
 During execution, the grant covers direct time functions, `Randomize`,
 expiration and date calculations that actually need the current instant.

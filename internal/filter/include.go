@@ -114,14 +114,20 @@ func (f *files) expand(s Source, name string, site includeSite) (Source, error) 
 			}
 		}
 	}
-	err := lexer.WalkIncludes(s.Text, f.opts.Frontend.Defines, f.script, func(d lexer.IncludeDirective) (string, error) {
+	cfg := f.opts.Frontend
+	err := lexer.WalkIncludes(s.Text, cfg.Defines, f.script, cfg.MacroClock, func(d lexer.IncludeDirective) (string, error) {
 		finish(d.Depth + 1)
 		parent := &stack[d.Depth]
 		out.appendRange(parent.code, parent.cursor, d.Start)
 		parent.cursor = d.End
 		pos := parent.code.at(d.Start)
 		if d.Macro != "" {
-			out.add(pos.doc, pos.origin, macro(d.Macro, parent.name, pos), false)
+			if d.Err != nil {
+				// The directive diagnostic is anchored just after "{$".
+				f.failAt(parent.code.at(d.Start+2), d.Err.Error())
+				return "", d.Err
+			}
+			out.add(pos.doc, pos.origin, macro(d, parent.name, pos), false)
 			return "", nil
 		}
 		child, err := f.open(d, stack, seen)
@@ -129,9 +135,7 @@ func (f *files) expand(s Source, name string, site includeSite) (Source, error) 
 			if f.failure != nil {
 				return "", err
 			}
-			message := fmt.Sprintf("cannot include %q: %v", d.Name, err)
-			diag := frontend.Diagnostic{Message: message, Phase: frontend.PhaseParsing, Fatal: true, BlocksSemantic: true, Stop: true}
-			f.failure = &frontend.Result{Diagnostics: []frontend.Diagnostic{diag.At(pos.doc.Name, pos.doc.Position(pos.origin))}}
+			f.failAt(pos, fmt.Sprintf("cannot include %q: %v", d.Name, err))
 			return "", err
 		}
 		out.add(pos.doc, pos.origin, " ", false)
@@ -149,15 +153,27 @@ func (f *files) expand(s Source, name string, site includeSite) (Source, error) 
 	return result, nil
 }
 
-func macro(kind, name string, pos span) string {
-	if kind == "file" {
+func (f *files) failAt(pos span, message string) {
+	diag := frontend.Diagnostic{Message: message, Phase: frontend.PhaseParsing, Fatal: true, BlocksSemantic: true, Stop: true}
+	f.failure = &frontend.Result{Diagnostics: []frontend.Diagnostic{diag.At(pos.doc.Name, pos.doc.Position(pos.origin))}}
+}
+
+func macro(d lexer.IncludeDirective, name string, pos span) string {
+	switch d.Macro {
+	case "time", "date":
+		// Freeze the value that selected the active includes. The final
+		// parse must see the same constant without a second clock read.
+		return " '" + d.Value + "' "
+	case "timestamp":
+		return " " + d.Value + " "
+	case "file":
 		if name == "" {
 			name = "*MainModule*"
 		}
 		return "'" + literalEscapes.Replace(name) + "'"
 	}
 	n := strconv.Itoa(pos.doc.Position(pos.origin).Line)
-	if kind == "linenum" {
+	if d.Macro == "linenum" {
 		return n
 	}
 	return "'" + n + "'"

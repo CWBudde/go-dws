@@ -1,8 +1,12 @@
 package lexer
 
-// IncludeDirective describes an active file splice or location macro.
+// IncludeDirective describes an active file splice or macro.
 // Start and End are byte offsets in the current parent file.
 type IncludeDirective struct {
+	// A time macro supplies the exact value used by conditional compilation,
+	// or the clock error to report at the directive's original location.
+	Err               error
+	Value             string
 	Name, Macro       string
 	Start, End, Depth int
 	Filtered, Once    bool
@@ -12,8 +16,8 @@ type IncludeDirective struct {
 // returns the text to scan in place of each file directive. This shares the
 // conditional compiler and declaration state across the file boundary, while
 // avoiding parser lookahead and rewinds in source-to-source transformations.
-func WalkIncludes(input string, defines []string, filterScript bool, visit func(IncludeDirective) (string, error)) error {
-	l := New(input, WithDefines(defines...), WithFilterScript(filterScript))
+func WalkIncludes(input string, defines []string, filterScript bool, clock MacroClock, visit func(IncludeDirective) (string, error)) error {
+	l := New(input, WithDefines(defines...), WithFilterScript(filterScript), WithMacroClock(clock))
 	var failure error
 	l.visitInclude = func(d IncludeDirective) (string, error) {
 		text, err := visit(d)

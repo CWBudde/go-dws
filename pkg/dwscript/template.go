@@ -21,7 +21,8 @@ type TemplateOptions struct {
 	// does not implicitly grant access to the current directory.
 	Filename string
 	// IncludeDir overrides the root for ordinary and filtered includes.
-	// Units use [WithUnitSearchPaths], defaulting to the include directory.
+	// Unless [WithUnitSearchPaths] replaces the unit search path, lookup
+	// tries the include directory and then any granted source roots.
 	IncludeDir string
 	// Defines predefines conditional compilation symbols in both languages.
 	Defines []string

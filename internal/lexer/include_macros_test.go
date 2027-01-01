@@ -33,8 +33,17 @@ func TestMacroClockDiagnostics(t *testing.T) {
 	if d := l.DirectiveDiagnostics(); len(d) != 1 || d[0].Message != "no clock" || d[0].Severity != SeverityError {
 		t.Errorf("diagnostics: %v", d)
 	}
-	if err := WalkIncludes(input, nil, false, func(IncludeDirective) (string, error) { t.Fatal("unexpected include"); return "", nil }); err != nil {
-		t.Fatal(err)
+	clockErr := errors.New("walk clock")
+	visits := 0
+	err := WalkIncludes(input, nil, false, func() (time.Time, error) { return time.Time{}, clockErr }, func(d IncludeDirective) (string, error) {
+		visits++
+		if d.Macro != "date" || d.Err != clockErr {
+			t.Errorf("unexpected directive: %+v", d)
+		}
+		return "", d.Err
+	})
+	if err != clockErr || visits != 1 {
+		t.Fatalf("walk: %v, visits=%d", err, visits)
 	}
 }
 
