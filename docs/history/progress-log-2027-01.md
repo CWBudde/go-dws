@@ -1366,3 +1366,44 @@ each in both compatibility modes, compiling once and running twice.
   declaration. The parser identifies synthesized auto-property storage.
   The printer omits it and the implied accessors while preserving explicit
   fields. Both styles round-trip annotated instance and class properties.
+
+### Phase 23 verification
+
+Verified on Linux amd64 with Go 1.24.13 and Node 22.22.1, including
+the [review fixes](https://github.com/CWBudde/go-dws/commit/21abe808923672b3ab77dd8bb0df99bd22ee6f69).
+
+- `just host-check` matched all 37 installed drivers and listed 36
+  planned. The six [FunctionsRTTI drivers](../../testdata/fixtures/FunctionsRTTI/)
+  each compiled once and ran twice with network and host files disabled.
+  The omission check removed each of 73 results in turn. Every installed
+  driver failed compilation without its library. `TestRTTIExcludesHostObjects`
+  confirmed a live host object contributed zero rows with the unit installed
+  and that reflection was unavailable without it.
+- A separate embedding check compiled all six sources in both compatibility
+  modes on an engine without a runtime grant. Reuse on the compiler or
+  an engine lacking the library failed in all 24 cases. A granted engine
+  matched each plain `.txt` expectation twice per mode, 24/24 executions.
+- `go test -count=1 ./internal/frontend ./pkg/ast ./pkg/printer ./pkg/dwscript`,
+  both exact `AttributesFail` cases, the package race checks, `go test ./...`
+  and `just test-unit` passed. Both full runs covered 68 test packages.
+  All four [guide examples](../guide/host-units.md#script-reflection) ran
+  successfully. The generated visitor matched the checked-in file.
+- The CLI formatter cases and both profiles passed. The corpus retained
+  819/820 stable and equivalent programs, including nine runtime errors.
+  `SimpleScripts/include_expr.pas` still triggers the documented refusal.
+- `just fixture-check` passed. Both ordinary runners kept the same counts
+  and failing names as [6b2785f6](https://github.com/CWBudde/go-dws/commit/6b2785f6c77c9b90034f3be088575f0cb5f8cbfd).
+  In scope, 1,793 passed, two failed and 26 were skipped. The failures
+  remain `for_in_str` and `for_in_str2`. The full report kept 1,793 passes,
+  221 failures and 27 skips. Optional host results stay separate.
+  No baseline, expected output or status file changed.
+- `just check-fmt`, goimports, `go vet ./...`, `go build ./...`,
+  `go mod tidy -diff` and the new-issue lint check passed. The six
+  CI IR reports and both bytecode reports matched the phase base exactly.
+  Each VM path matched 973/976 scored drivers.
+- The RTTI and host tests ran with cgo disabled on Linux amd64 and 386,
+  and under Node on js/wasm. Windows amd64 and macOS arm64 test binaries
+  cross-compiled without execution. `just codedom-check`, `just wasm-test-unit`
+  and `just wasm-smoke` passed. `just filter-check` passed 10 HTML, 57 ordinary
+  JS, 57 release JS and five diagnostic cases. Chromium and the Linux 386
+  test binaries required execution outside the sandbox.

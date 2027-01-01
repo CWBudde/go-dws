@@ -2,20 +2,19 @@
 
 ## Open work
 
-Start with **23.1**.
+Start with **24.1**.
 Work down one checklist at a time. The later library phases build on the
 host capabilities and bindings in phases 20 and 21.
 
 | Phase | Depends on | Completion check |
 | --- | --- | --- |
-| [23. Script attributes and reflection](#phase-23-script-attributes-and-reflection) | 15–16 and 21 | Six script RTTI drivers and both existing attribute failures |
 | [24. Numeric libraries](#phase-24-numeric-libraries) | 21 | Six complex, two vector and 16 arbitrary-precision drivers |
 | [25. JSON queries](#phase-25-json-queries) | 21 | Six queries over in-memory JSON |
 | [26. Time series and tables](#phase-26-time-series-and-tables) | 21 | Five time series and one database-free table driver |
 
 ### Working rules
 
-- Phases 1–22 are complete. See [history](docs/history/), the [documentation
+- Phases 1–23 are complete. See [history](docs/history/), the [documentation
   index](docs/README.md) and [issue tracker](https://github.com/CWBudde/go-dws/issues).
   These checklists describe future work. They leave the [v1.0 target](docs/decisions/v1-compatibility-target.md),
   intentional [divergences](docs/decisions/known-divergences.md) and default engine settings intact.
@@ -49,38 +48,6 @@ host capabilities and bindings in phases 20 and 21.
 | --- | --- |
 | A driver silently drops out ([21.1](docs/history/progress-log-2027-01.md#211-optional-fixture-inventory)) | Each report fails even if the remaining results match. |
 | A program crosses engines ([20.7](docs/history/progress-log-2027-01.md#207-reusable-programs-and-dwc), [21.6](docs/history/progress-log-2027-01.md#216-retained-handlers)) | The executing engine controls access and owns live handles. |
-
-## Phase 23. Script attributes and reflection
-
-Expose only script declarations described by [FunctionsRTTI](testdata/fixtures/FunctionsRTTI/).
-Use the engine's own metadata. Direct Delphi RTTI and unrestricted reflection
-over Go objects remain excluded.
-
-- [x] [23.1](https://github.com/CWBudde/go-dws/commit/784945b871d631138e51a57b8baec11f543f8d5e) **Preserve attribute attachment.** Extend [attribute checking](internal/semantic/analyze_attributes.go)
-  from type constructors to supported members. Bind the target declaration,
-  argument values and order through specialization and unit import. Check
-  short names, invalid targets, repeated attributes, AST traversal and both
-  printer profiles. Keep both `AttributesFail` diagnostic lists exact.
-- [x] [23.2](https://github.com/CWBudde/go-dws/commit/4590b396c33addbf4bf2538af9ed2de1fa7e3f76) **Expose typed attribute data.** Match `class_attribs` through
-  `TypeOf` and `RTTIRawAttributes`. Verify `MyAttribute`, `TCustomAttribute`
-  and `MyAttribute` in order. Separate immutable type identity from attribute
-  instances owned by a run. Check failed constructors and cleanup.
-- [x] [23.3](https://github.com/CWBudde/go-dws/commit/cee40bde61c1a45008b0d60bab1ba0c0c4a83195) **Enumerate fields and properties.** Match `field_enum` and
-  `property_enum` for published members, ancestors, types, capabilities and
-  direct versus computed accessors. Verify the writes reach the original
-  receiver. Exclude hidden members and reject incompatible receivers.
-- [x] [23.4](https://github.com/CWBudde/go-dws/commit/63fac09404d81c582a2b43394b8175ff795eb03c) **Bind method invocation.** Match `method_enum` and `method_call`
-  for signatures, overloaded and overridden methods, dispatch slots, static
-  methods and inherited order. Check argument conversion, wrong arity,
-  abstract calls and exception propagation.
-- [x] [23.5](https://github.com/CWBudde/go-dws/commit/71b60252142b203d4a4fc445c04e039e607a8205) **Assign events through metadata.** In `property_event` set the
-  second handler through the reflected setter. Require 1 followed by 4.
-  Check nil and wrong-signature handlers and release of the prior target.
-
-**Exit checks.** Require `just host-check` to match 6/6 RTTI results.
-Run `go test -count=1 ./internal/frontend ./pkg/ast ./pkg/printer ./pkg/dwscript`,
-the two attribute diagnostic cases and the formatter corpus. Verify disabled
-reflection cannot enumerate a registered host object.
 
 ## Phase 24. Numeric libraries
 
@@ -174,8 +141,8 @@ remaining drivers have their own supported host. Across phases 21–26 verify
 The [20 categories excluded from v1](cmd/fixture-report/main.go#L61-L76)
 contain 219 scored fixtures. The [outline check](docs/guide/pascal-outlines.md)
 compares 23 as Pascal syntax trees. The [host check](docs/guide/host-units.md)
-matches 30 more and the separately unscored `External/simple.pas`.
-`DelegateLib/factory.pas` supplies a unit. Phases 23–26 cover 42 more
+matches 36 more and the separately unscored `External/simple.pas`.
+`DelegateLib/factory.pas` supplies a unit. Phases 24–26 cover 36 more
 scored drivers. The other 124 scored fixtures and
 the additional work below need a change of target or a specific host contract.
 Keep the [scope decision](docs/decisions/out-of-scope.md) and full inventory intact.
@@ -323,3 +290,15 @@ completed checklists are linked below.
   See the [completed checklist and commits](https://github.com/CWBudde/go-dws/blob/489a72600c46a4ffb8fcc4d7812b7a0e50dcead4/PLAN.md#phase-22-collections-and-file-helpers),
   [review fixes](docs/history/progress-log-2027-01.md#phase-22-review-fixes)
   and [verification results](docs/history/progress-log-2027-01.md#phase-22-verification).
+
+## Phase 23. Script attributes and reflection
+
+- [x] **23.1–23.5 complete.** The checker and both formatter profiles
+  preserve [class and member attributes](docs/guide/dwscript-features.md#attributes).
+  The opt-in [System.RTTI unit](docs/guide/host-units.md#script-reflection)
+  exposes script class attributes, published fields, properties, methods
+  and events. `just host-check` matched 6/6 FunctionsRTTI drivers. Both
+  `AttributesFail` diagnostic lists and the ordinary reports stayed unchanged.
+  See the [completed checklist and commits](https://github.com/CWBudde/go-dws/blob/c9f88b4dfb8860985524daae4aebe2fb19c355cc/PLAN.md#phase-23-script-attributes-and-reflection),
+  [review fixes](docs/history/progress-log-2027-01.md#phase-23-review-fixes)
+  and [verification results](docs/history/progress-log-2027-01.md#phase-23-verification).
