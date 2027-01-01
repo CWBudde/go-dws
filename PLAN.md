@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **20.1**.
+Start with **20.2**.
 Work down one checklist at a time. The later library phases build on the
 host capabilities and bindings in phases 20 and 21.
 
@@ -55,7 +55,7 @@ can read dependencies independently of [WithPlatform](pkg/dwscript/options.go).
 Native execution uses host files by default. A capability policy governs the
 engine's service calls. A Go callback still has the authority of its host process.
 
-- [ ] 20.1 **Map existing access paths.** Extend [platform tests](pkg/dwscript/platform_test.go)
+- [x] 20.1 **Map existing access paths.** Extend [platform tests](pkg/dwscript/platform_test.go)
   with recording services. Trace source includes, units, template dependencies,
   file builtins, shared variables, clock, sleep, output and Go callbacks from
   compile through finalization. Record which calls happen before `Run` and which

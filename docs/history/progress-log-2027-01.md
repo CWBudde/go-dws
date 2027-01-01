@@ -566,3 +566,24 @@ source prefixes from the 69 examples found no dropped or reordered tokens.
   a 30-minute package timeout. Repeating it after the switch fix reran
   both changed packages. A separate inventory comparison matched the
   passing test names to the Pascal unit and fixture directories.
+
+## Phase 20. Host capabilities
+
+### 20.1 Host service inventory
+
+At `4303ec85`, a `TestPlatformAloneControlsCompilation` probe put
+`Print('disk');` in a disk-only include. With an empty platform filesystem
+and a clock set to Unix second 42, `{$I 'only.inc'} Print({$I %TIMESTAMP%});`
+still compiled and printed `disk1798809993` in all three modes. Neither
+platform service recorded a call. A queue push and length printed `1`
+and a unit-private write and read printed `9` on both interpreters.
+The VM reported a bytecode compilation error on each unsupported builtin.
+
+The permanent [timeline tests](../../pkg/dwscript/platform_test.go)
+record the [default contract](../guide/host-capabilities.md#without-a-capability-policy).
+A missing include fails before execution. Removing all three dependencies
+after compiling still yielded `init427live` in each mode with two platform
+reads, one write, one clock call and a 3 ms sleep. Both AST modes appended
+`gopartgo` with two callback invocations. The VM rejected the call and
+template before either could run. The unrestricted compiler and runtime
+clocks remain distinct.

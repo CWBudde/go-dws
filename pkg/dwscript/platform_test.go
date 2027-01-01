@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -261,4 +263,144 @@ func TestWithPlatform_RejectsNil(t *testing.T) {
 	if _, err := New(WithPlatform(nil)); err == nil {
 		t.Fatal("expected WithPlatform(nil) to be rejected")
 	}
+}
+
+// Each mode goes through the public compiler and execution entry points.
+func hostModes(t *testing.T, test func(*testing.T, Option)) {
+	t.Helper()
+	t.Run("unchecked", func(t *testing.T) { test(t, WithTypeCheck(false)) })
+	t.Run("checked", func(t *testing.T) { test(t, WithTypeCheck(true)) })
+	t.Run("vm", func(t *testing.T) { test(t, WithCompileMode(CompileModeBytecode)) })
+}
+
+func hostSource(t *testing.T, dir, name, source string) string {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// TestHostAccessTimeline distinguishes source dependencies from script
+// services. A run must see the compiled text and the live platform file.
+func TestHostAccessTimeline(t *testing.T) {
+	hostModes(t, func(t *testing.T, mode Option) {
+		dir := t.TempDir()
+		h := &clockPlatform{memPlatform: &memPlatform{fs: newMemFS()}, instant: time.Unix(42, 0)}
+		var out bytes.Buffer
+		e, err := New(mode, WithPlatform(ShareGlobalVars(h)), WithOutput(&out))
+		if err != nil {
+			t.Fatal(err)
+		}
+		file := filepath.Join(dir, "main.dws")
+		const src = "uses Stamp; {$I 'body.inc'}"
+		if p, err := e.CompileNamed(file, src); p != nil || err == nil || !strings.Contains(err.Error(), "body.inc") {
+			t.Fatalf("missing source: %v, %v", p, err)
+		}
+		body := hostSource(t, dir, "body.inc", `
+			Print(UnixTime()); Sleep(3);
+			SaveTextToFile('state', LoadTextFromFile('input'));
+			Print(ReadGlobalVar('key'));`)
+		unit := hostSource(t, dir, "Stamp.pas", `unit Stamp; interface implementation
+			initialization Print('init'); WriteGlobalVar('key', 7);
+			finalization Print(LoadTextFromFile('state')); end.`)
+		p, err := e.CompileNamed(file, src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{body, unit} {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if len(h.fs.reads)+len(h.fs.wrote)+out.Len()+h.reads+len(h.delays) != 0 {
+			t.Fatalf("compile touched runtime services: %+v %+v %q", h, h.fs, out.String())
+		}
+		h.fs.files["input"] = []byte("live")
+		got, err := e.Run(p)
+		if err != nil || got == nil || !got.Success || got.Output != "init427live" || out.String() != got.Output {
+			t.Fatalf("Run = %+v, %v, writer=%q", got, err, out.String())
+		}
+		if !slices.Equal(h.fs.reads, []string{"input", "state"}) || !slices.Equal(h.fs.wrote, []string{"state"}) ||
+			h.reads != 1 || !slices.Equal(h.delays, []time.Duration{3 * time.Millisecond}) {
+			t.Fatalf("runtime services: %+v %+v", h, h.fs)
+		}
+	})
+}
+
+func TestHostAccessBindings(t *testing.T) {
+	hostModes(t, func(t *testing.T, mode Option) {
+		var out bytes.Buffer
+		e, err := New(mode, WithOutput(&out))
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir := t.TempDir()
+		var calls int
+		if err := e.RegisterFunction("HostLabel", func() string {
+			calls++
+			return "go"
+		}); err != nil {
+			t.Fatal(err)
+		}
+		partial := hostSource(t, dir, "part.html", `part<?pas=HostLabel()?>`)
+		page, pageErr := e.CompileTemplate(`<?pas {$F 'part.html'} ?>`, TemplateOptions{IncludeDir: dir})
+		callback, callErr := e.Compile("Print(HostLabel());")
+		vm := e.options.CompileMode == CompileModeBytecode
+		if vm {
+			if page != nil || !errors.Is(pageErr, errTemplateBytecode) || callback != nil {
+				t.Fatalf("VM template or binding accepted: %v, %v", pageErr, callErr)
+			}
+			checkHostRejection(t, callErr, 1, 7)
+		} else if pageErr != nil || callErr != nil {
+			t.Fatalf("template: %v, callback: %v", pageErr, callErr)
+		}
+		if err := os.Remove(partial); err != nil {
+			t.Fatal(err)
+		}
+		if calls != 0 || out.Len() != 0 {
+			t.Fatalf("compile called host %d times, writer=%q", calls, out.String())
+		}
+		if !vm {
+			for _, program := range []*Program{callback, page} {
+				if _, err := e.Run(program); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if calls != 2 || out.String() != "gopartgo" {
+				t.Fatalf("%d calls, writer=%q", calls, out.String())
+			}
+		}
+	})
+}
+
+// Without a policy the compiler reads the host clock even when the script
+// clock is injected. Only the runtime UnixTime call sees the test instant.
+func TestHostAccessClockMacro(t *testing.T) {
+	hostModes(t, func(t *testing.T, mode Option) {
+		h := &clockPlatform{memPlatform: &memPlatform{fs: newMemFS()}, instant: time.Unix(42, 0)}
+		e, err := New(mode, WithPlatform(h), WithOutput(nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now().Unix()
+		p, err := e.Compile("Print({$I %TIMESTAMP%}); Print(':'); Print(UnixTime());")
+		end := time.Now().Unix()
+		if err != nil || h.reads != 0 {
+			t.Fatalf("compile: %v, platform reads %d", err, h.reads)
+		}
+		r, err := e.Run(p)
+		if err != nil || r == nil || h.reads != 1 {
+			t.Fatalf("run: %+v, %v, reads %d", r, err, h.reads)
+		}
+		stamp, now, ok := strings.Cut(r.Output, ":")
+		sec, err := strconv.ParseInt(stamp, 10, 64)
+		if !ok || now != "42" || err != nil || sec < start || sec > end {
+			t.Fatalf("compile time and runtime = %q, want %d..%d and 42", r.Output, start, end)
+		}
+	})
 }
