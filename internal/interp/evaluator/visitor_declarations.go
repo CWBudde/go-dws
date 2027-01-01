@@ -343,8 +343,12 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 		classInfo.SetExternalClass(true, node.ExternalName)
 	}
 
-	if concrete, ok := classInfo.(*runtime.ClassInfo); ok && checkedClass {
-		concrete.SetResolvedType(resolvedClass)
+	if concrete, ok := classInfo.(*runtime.ClassInfo); ok {
+		if checkedClass {
+			concrete.SetResolvedType(resolvedClass)
+		} else if node.IsStaticClass {
+			concrete.MarkStaticClass()
+		}
 	}
 
 	// Setup temporary environment for nested class context

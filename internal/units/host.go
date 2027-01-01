@@ -2,9 +2,11 @@ package units
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/cwbudde/go-dws/internal/lexer"
+	"github.com/cwbudde/go-dws/internal/semantic"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
 	"github.com/cwbudde/go-dws/pkg/token"
@@ -57,6 +59,26 @@ func hasImport(imports []*ast.Identifier, name string) bool {
 		}
 	}
 	return false
+}
+
+// Host units always see the compiler's built-in namespaces. They are
+// already in scope, so remove those redundant imports from the freshly
+// parsed sections before building the graph. The script may independently
+// import a file of the same name, in either order.
+func bindHostImports(section *ast.BlockStatement) {
+	if section == nil {
+		return
+	}
+	section.Statements = slices.DeleteFunc(section.Statements, func(stmt ast.Statement) bool {
+		uses, ok := stmt.(*ast.UsesClause)
+		if !ok {
+			return false
+		}
+		uses.Units = slices.DeleteFunc(uses.Units, func(ref *ast.Identifier) bool {
+			return semantic.IsImplicitUnit(ref.Value)
+		})
+		return len(uses.Units) == 0
+	})
 }
 
 // A host declaration must mean the same thing at registration and use.

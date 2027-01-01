@@ -98,7 +98,10 @@ has a fixed parameter list. A final array is one argument.
 when they omit `uses`. An explicit import takes precedence. An installed
 unit wins over a file with the same name. Host units themselves resolve
 their own declared dependencies from registered units and the built-in
-namespaces. They cannot read include files or the compiler clock.
+namespaces. Inside a host unit, `System`, `Internal` and `Default` always
+refer to the built-ins. An importing script can separately load a file
+with one of those names. Host units cannot read include files or the
+compiler clock.
 
 Use the checked AST interpreter. With an explicit
 [capability policy](host-capabilities.md), grant each loaded unit by name,
@@ -158,9 +161,15 @@ For a Go factory, take `dwscript.CallContext` as the first parameter.
 This adds no script argument. `call.NewObject("TBox")` invokes the
 parameterless `Create` constructor of a known concrete script class and
 returns a temporary handle. Return it to the script as `TBox{obj}` to
-pass ownership to the caller. The context expires when the Go function
-returns, including on panic. A later execution rejects handles from
-earlier runs. Objects are supported as direct arguments and results.
+pass ownership to the caller. A class declared `static` and its descendants
+cannot be instantiated. The context expires when the Go function returns,
+including on panic. A later execution rejects handles from earlier runs.
+Objects are supported as direct arguments and results.
+
+A named result from `RegisterFunction` uses the class declaration visible
+in the calling program. For example, if `MakeBox()` returns the Go wrapper
+`TBox`, both `MakeBox().N` and `var b := MakeBox(); Print(b.N)` can read
+the public field `TBox.N`. Private members retain their usual visibility.
 
 ## External
 

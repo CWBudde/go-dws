@@ -646,5 +646,8 @@ func (e *Evaluator) ConstructHostObject(name string, ctx *ExecutionContext) Valu
 	if !ok || meta.GetClassInfo().IsExternal() {
 		return e.newError(ctx.CurrentNode(), "cannot construct %s", name)
 	}
+	if class := meta.GetClassInfo().GetClassType(); class != nil && class.IsStatic {
+		return e.newError(ctx.CurrentNode(), "cannot construct static class %s", name)
+	}
 	return e.callClassConstructor(meta, "Create", nil, nil, ctx)
 }

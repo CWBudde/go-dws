@@ -952,3 +952,27 @@ WebLib in separate comparisons. Both are rejected. All 15 drivers
 failed compilation without their registrations. The runner grants
 only the required units and named functions. Source roots and host
 files are disabled, and the request has no network service.
+
+### Phase 21 review fixes
+
+The independent review of [21.1–21.8](https://github.com/CWBudde/go-dws/blob/8d60ee1a4c14ea406bef5d5dc2a70de0be3e6cdd/PLAN.md#phase-21-host-units-and-callbacks)
+found three cases outside the original drivers. All three failed through
+the public embedding API before the fixes.
+
+- [`TestHostUnitBuiltinImports`](../../pkg/dwscript/host_unit_native_test.go)
+  reproduced a host unit picking up a file after registration. An
+  `Internal.pas` in the script's source directory hid `Internal.Abs`.
+  Host imports now keep the compiler's built-in namespaces. The host
+  still prints `42`. Explicit script imports in either order run the
+  requested file initializer once and print `file42`.
+- [`TestHostObjectResultType`](../../pkg/dwscript/host_object_test.go)
+  initially required an explicit variable type to access a Go factory's
+  result. Checking now resolves the named result in the current program.
+  Direct reads, inferred variables, inherited members and assignment to a
+  base class work. The same registration can serve a second program with
+  a different class declaration without exposing the first one's members.
+- [`TestHostObjectStaticClass`](../../pkg/dwscript/host_object_test.go)
+  constructed both a static class and its descendant through Go. Factories
+  now reject both before allocation, including in unchecked scripts using
+  `RegisterFunction`. A concrete control still constructs normally. A
+  caught `EHost` preserves the factory diagnostic and call position.

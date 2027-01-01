@@ -303,3 +303,66 @@ func TestHostObjectLiveOwner(t *testing.T) {
 	}
 	hostOutput(t, e, "var o:=TObject.Create; Print(Cross(o));", "TObject")
 }
+
+func TestHostObjectStaticClass(t *testing.T) {
+	for _, checked := range []bool{true, false} {
+		e := unitEngine(t, WithTypeCheck(checked))
+		if err := e.RegisterFunction("MakeObject", func(c CallContext, name string) (Object, error) {
+			return c.NewObject(name)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		const classes = `type TService=class static end;
+type TDerived=class(TService) end;
+type TInstance=class end;`
+		hostOutput(t, e, classes+" Print(MakeObject('TInstance').ClassName);", "TInstance")
+		for _, name := range []string{"TService", "TDerived"} {
+			r, err := e.Eval(classes + " Print(MakeObject('" + name + "').ClassName);")
+			want := "cannot construct static class " + name
+			if err == nil || !strings.Contains(err.Error(), want) || r == nil || r.Output != "" {
+				t.Errorf("checked=%v %s: %+v %v", checked, name, r, err)
+			}
+			r, err = e.Eval(classes + " try MakeObject('" + name + "'); except on E:EHost do Print(E.Message); end;")
+			if err != nil || r == nil || r.Output != want+" [line: 3, column: 31]" {
+				t.Errorf("caught checked=%v %s: %+v %v", checked, name, r, err)
+			}
+		}
+	}
+}
+
+func TestHostObjectResultType(t *testing.T) {
+	e := unitEngine(t)
+	if err := e.RegisterFunction("MakeBox", func(c CallContext) (TBox, error) {
+		o, err := c.NewObject("TBox")
+		return TBox{o}, err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const numbers = `type TBase=class
+   N:Integer;
+   property Number:Integer read N;
+end;
+type TBox=class(TBase)
+private
+   Secret:String;
+public
+   constructor Create; begin N:=42; end;
+   function Twice:Integer; begin Result:=N*2; end;
+end; `
+	hostOutput(t, e, numbers+"var b:TBox:=MakeBox(); Print(b.N);", "42")
+	noHostCompile(t, e, numbers+"Print(MakeBox().Secret);")
+	t.Run("direct", func(t *testing.T) {
+		hostOutput(t, e, numbers+"Print(MakeBox().Number); Print(MakeBox().Twice());", "4284")
+	})
+	t.Run("inferred", func(t *testing.T) {
+		hostOutput(t, e, numbers+"var b:=MakeBox(); var a:TBase:=b; Print(b.N); Print(a.Number);", "4242")
+	})
+	t.Run("another program", func(t *testing.T) {
+		const words = `type tBOX=class
+   LabelText:String;
+   constructor Create; begin LabelText:='new'; end;
+end; `
+		hostOutput(t, e, words+"Print(MakeBox().LabelText);", "new")
+		noHostCompile(t, e, words+"Print(MakeBox().N);")
+	})
+}

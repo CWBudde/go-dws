@@ -1,8 +1,10 @@
 package interp
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 )
@@ -73,7 +75,9 @@ func (c *HostCall) NewHostObject(name string) (runtime.HostObject, error) {
 		return runtime.HostObject{}, fmt.Errorf("constructor: %w", err)
 	}
 	if isError(value) {
-		return runtime.HostObject{}, fmt.Errorf("%s", value.String())
+		// EHost.Message carries the diagnostic. The caller formats an
+		// uncaught error, including its prefix, exactly once.
+		return runtime.HostObject{}, errors.New(strings.TrimPrefix(value.String(), "ERROR: "))
 	}
 	i.ctx.HoldTemporary(value)
 	return i.ctx.BorrowObject(value, name)

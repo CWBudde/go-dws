@@ -109,6 +109,16 @@ func (a *Analyzer) analyzeHostCall(callee *ast.Identifier, expr *ast.CallExpress
 	if host == nil {
 		return nil, false
 	}
+	// A Go object wrapper supplies only a class name. Bind the result to
+	// this program's declaration so inferred values retain their members
+	// and ancestry. The registered signature is shared by all programs.
+	if result, ok := host.ReturnType.(*types.ClassType); ok {
+		if class := a.getClassType(result.Name); class != nil && result.Equals(class) {
+			resolved := *host
+			resolved.ReturnType = class
+			host = &resolved
+		}
+	}
 	a.addIdentifierCaseHint(callee, host.Name)
 	a.semanticInfo.SetResolvedType(callee, host)
 	if a.inUnitDecl || len(a.unitSymbols) > 0 {

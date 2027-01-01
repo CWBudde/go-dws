@@ -295,7 +295,10 @@ func (r *UnitRegistry) parseUnit(name, filePath, source string, l *lexer.Lexer, 
 	unit.Name = unitDecl.Name.Value
 	unit.Declaration = unitDecl
 	unit.Source = source
-	if !host {
+	if host {
+		bindHostImports(unitDecl.InterfaceSection)
+		bindHostImports(unitDecl.ImplementationSection)
+	} else {
 		r.host.Import(program)
 	}
 	unit.DirectiveDiagnostics = p.LexerDirectiveDiagnostics()
@@ -312,6 +315,9 @@ func (r *UnitRegistry) parseUnit(name, filePath, source string, l *lexer.Lexer, 
 	// graph needs names only, but a missing import belongs to its uses token.
 	var imports []*ast.Identifier
 	for _, ref := range ProgramImports(program) {
+		if _, registered := r.host.Sources[ident.Normalize(ref.Value)]; host && !registered {
+			return nil, nil, MissingImports{{Reference: ref, UnitName: unit.Name, FilePath: filePath}}
+		}
 		if !ident.Contains(unit.Uses, ref.Value) {
 			unit.Uses = append(unit.Uses, ref.Value)
 			imports = append(imports, ref)

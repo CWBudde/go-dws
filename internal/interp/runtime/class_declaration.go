@@ -46,6 +46,14 @@ func (c *ClassInfo) SetAbstractClass(isAbstract bool) {
 	}
 }
 
+// MarkStaticClass records a static declaration on an unchecked type.
+// The analyzer has already set this flag on shared, checked types.
+func (c *ClassInfo) MarkStaticClass() {
+	if c != nil && !c.typeShared && c.Type != nil {
+		c.Type.IsStatic = true
+	}
+}
+
 // SetExternalClass records whether the class is external and its host binding name.
 func (c *ClassInfo) SetExternalClass(isExternal bool, externalName string) {
 	if c == nil {
@@ -88,6 +96,9 @@ func (c *ClassInfo) SetParentClass(parent any) {
 	c.Parent = parentClass
 	if !c.typeShared && c.Type != nil {
 		c.Type.Parent = parentClass.GetClassType()
+		if c.Type.Parent != nil && c.Type.Parent.IsStatic {
+			c.Type.IsStatic = true
+		}
 	}
 	c.Metadata.Parent = parentClass.Metadata
 
