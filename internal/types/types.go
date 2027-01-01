@@ -591,7 +591,7 @@ func (ct *ClassType) Equals(other Type) bool {
 	if !ok {
 		return false
 	}
-	return ct.Name == otherClass.Name
+	return ident.Equal(ct.Name, otherClass.Name)
 }
 
 // HasField checks if the class or any of its ancestors has a field with the given name

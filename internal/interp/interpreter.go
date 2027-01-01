@@ -25,6 +25,7 @@ const DefaultMaxRecursionDepth = 1024
 type PropertyEvalContext = runtime.PropertyEvalContext
 
 type evaluatorShim interface {
+	ConstructHostObject(name string, ctx *runtime.ExecutionContext) Value
 	RunAutomaticDestructor(obj *runtime.ObjectInstance, ctx *runtime.ExecutionContext)
 	Eval(node ast.Node, ctx *runtime.ExecutionContext) Value
 	ExecuteUserFunctionDirect(fn *ast.FunctionDecl, args []Value, ctx *runtime.ExecutionContext) Value

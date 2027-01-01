@@ -61,7 +61,7 @@ API, with its names absent from an engine that did not install it.
   compilation failure and unavailable service.
   Reject duplicate names, absent files and unreported drivers. Keep
   [interpreter discovery](internal/fixtureconfig/policy.go) unchanged.
-- [ ] 21.2 **Register a typed host unit.** Add `func (e *Engine) RegisterUnit(unit HostUnit) error`
+- [x] [21.2](https://github.com/CWBudde/go-dws/commit/727b8e7c75296b3a050eae8636c33ffa6a1e8952) **Register a typed host unit.** Add `func (e *Engine) RegisterUnit(unit HostUnit) error`
   in `pkg/dwscript`. A `HostUnit` supplies its name, dependencies, visibility,
   declarations and Go implementations before compilation.
   Use existing unit resolution, [signature checking](pkg/dwscript/ffi.go) and

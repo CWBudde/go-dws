@@ -86,6 +86,10 @@ type referenceArg interface {
 //	- string ↔ String
 //	- bool ↔ Boolean
 //
+//	Objects:
+//	- [Object] or a named struct embedding only Object ↔ a script class
+//	- Optional leading [CallContext] is supplied by the engine
+//
 //	Collections:
 //	- []T ↔ array of T (dynamic arrays, also supports variadic-like behavior)
 //	- map[string]T ↔ record-like structure (associative array)
@@ -342,6 +346,12 @@ func (w *externalFunctionWrapper) CallWithInterpreter(caller *interp.Interpreter
 		return nil, err
 	}
 
+	offset := contextOffset(w.goFunc.Type())
+	if offset != 0 {
+		frame := &callFrame{caller: caller}
+		defer func() { frame.caller = nil }()
+		goArgs[0] = reflect.ValueOf(CallContext{frame})
+	}
 	// Call the Go function
 	var results []reflect.Value
 	if w.signature.IsVariadic {
@@ -354,7 +364,7 @@ func (w *externalFunctionWrapper) CallWithInterpreter(caller *interp.Interpreter
 	// A callback can fail to narrow its result after the host has already
 	// modified its pointer arguments. Skip writeback if the host propagates
 	// that failure, but preserve writeback on ordinary host errors.
-	result, callErr := handleReturnValues(results)
+	result, callErr := handleReturnValues(caller, results)
 	if callErr != nil && slices.Contains(w.signature.VarParams, true) && errors.Is(callErr, interp.ErrIntegerOverflow) {
 		return nil, callErr
 	}
@@ -363,7 +373,7 @@ func (w *externalFunctionWrapper) CallWithInterpreter(caller *interp.Interpreter
 	for i, ref := range varParamRefs {
 		if ref != nil {
 			// This was a var parameter - read the modified value and update the reference
-			modifiedVal, err := interp.UnmarshalFromGoPtr(goArgs[i])
+			modifiedVal, err := interp.UnmarshalFromGoPtr(goArgs[i+offset])
 			if err != nil {
 				return nil, fmt.Errorf("unmarshaling var parameter %d: %w", i, err)
 			}
@@ -381,7 +391,8 @@ func (w *externalFunctionWrapper) CallWithInterpreter(caller *interp.Interpreter
 // keeps references for writing back var parameters after the host call.
 func (w *externalFunctionWrapper) marshalArguments(caller *interp.Interpreter, args []interp.Value) ([]reflect.Value, []referenceArg, error) {
 	fnType := w.goFunc.Type()
-	fixed := fnType.NumIn()
+	offset := contextOffset(fnType)
+	fixed := fnType.NumIn() - offset
 	if w.signature.IsVariadic {
 		fixed--
 		if len(args) < fixed {
@@ -409,16 +420,16 @@ func (w *externalFunctionWrapper) marshalArguments(caller *interp.Interpreter, a
 			arg = actual
 		}
 
-		goArg, err := interp.MarshalToGo(arg, fnType.In(i), caller)
+		goArg, err := interp.MarshalToGo(arg, fnType.In(i+offset), caller)
 		if err != nil {
 			return nil, nil, fmt.Errorf("argument %d: %w", i, err)
 		}
-		goArgs[i] = reflect.ValueOf(goArg)
+		goArgs[i+offset] = reflect.ValueOf(goArg)
 	}
 
 	if w.signature.IsVariadic {
 		extra := args[fixed:]
-		sliceType := fnType.In(fixed)
+		sliceType := fnType.In(fixed + offset)
 		packed := reflect.MakeSlice(sliceType, len(extra), len(extra))
 		for i, arg := range extra {
 			goArg, err := interp.MarshalToGo(arg, sliceType.Elem(), caller)
@@ -427,7 +438,7 @@ func (w *externalFunctionWrapper) marshalArguments(caller *interp.Interpreter, a
 			}
 			packed.Index(i).Set(reflect.ValueOf(goArg))
 		}
-		goArgs[fixed] = packed
+		goArgs[fixed+offset] = packed
 	}
 
 	return goArgs, varParamRefs, nil
@@ -479,10 +490,18 @@ func hostTypeName(t types.Type) string {
 // detectSignature builds the same typed signature for a host function and
 // for a callback. A trailing error is the exception channel in both directions.
 func detectSignature(name string, fn reflect.Type, path map[reflect.Type]bool, callback bool) (*types.FunctionType, error) {
-	sig := types.NewFunctionType(make([]types.Type, fn.NumIn()), types.VOID)
+	offset := 0
+	if !callback {
+		offset = contextOffset(fn)
+	}
+	sig := types.NewFunctionType(make([]types.Type, fn.NumIn()-offset), types.VOID)
 	sig.Name = name
-	for i := range fn.NumIn() {
-		param := fn.In(i)
+	for i := range sig.Parameters {
+		param := fn.In(i + offset)
+		if class := interp.HostObjectClass(param); class != "" {
+			sig.Parameters[i] = types.NewClassType(class, nil)
+			continue
+		}
 		// Only fixed host arguments can be writable. Their contents must
 		// also marshal back into the script after the call.
 		if !callback && param.Kind() == reflect.Pointer {
@@ -497,7 +516,7 @@ func detectSignature(name string, fn reflect.Type, path map[reflect.Type]bool, c
 		sig.Parameters[i] = t
 	}
 	if fn.IsVariadic() {
-		tail, ok := sig.Parameters[fn.NumIn()-1].(*types.ArrayType)
+		tail, ok := sig.Parameters[len(sig.Parameters)-1].(*types.ArrayType)
 		if !ok {
 			return nil, fmt.Errorf("variadic parameter must be a slice")
 		}
@@ -527,6 +546,9 @@ func hostResultType(fn reflect.Type, path map[reflect.Type]bool, callback bool) 
 		return nil, fmt.Errorf("second return value must be error type")
 	}
 	if n == 1 {
+		if class := interp.HostObjectClass(fn.Out(0)); class != "" {
+			return types.NewClassType(class, nil), nil
+		}
 		t, err := goTypeToDWS(fn.Out(0), path, callback)
 		if err != nil {
 			return nil, fmt.Errorf("return type: %w", err)
@@ -582,7 +604,7 @@ func goTypeToDWS(t reflect.Type, path map[reflect.Type]bool, toGo bool) (types.T
 }
 
 // handleReturnValues processes the results from a Go function call and converts to DWScript values.
-func handleReturnValues(results []reflect.Value) (interp.Value, error) {
+func handleReturnValues(caller *interp.Interpreter, results []reflect.Value) (interp.Value, error) {
 	if len(results) == 0 {
 		// No return value -> Void
 		return interp.NewNilValue(), nil
@@ -597,7 +619,7 @@ func handleReturnValues(results []reflect.Value) (interp.Value, error) {
 			return nil, results[0].Interface().(error)
 		}
 		// Single non-error return value
-		return interp.MarshalToDWS(results[0].Interface())
+		return caller.MarshalHostValue(results[0])
 	}
 
 	// Two return values: (result, error)
@@ -607,7 +629,7 @@ func handleReturnValues(results []reflect.Value) (interp.Value, error) {
 			return nil, results[1].Interface().(error)
 		}
 		// Return the result value
-		return interp.MarshalToDWS(results[0].Interface())
+		return caller.MarshalHostValue(results[0])
 	}
 
 	return nil, fmt.Errorf("unexpected number of return values: %d", len(results))

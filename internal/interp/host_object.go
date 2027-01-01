@@ -1,0 +1,76 @@
+package interp
+
+import (
+	"fmt"
+	"reflect"
+
+	"github.com/cwbudde/go-dws/internal/interp/runtime"
+)
+
+// HostObjectClass matches an opaque handle or a named script class wrapper.
+// Extra fields, pointers and unrelated Go structs are never inspected.
+func HostObjectClass(t reflect.Type) string {
+	obj := reflect.TypeFor[runtime.HostObject]()
+	if t == obj {
+		return "TObject"
+	}
+	if t.Kind() == reflect.Struct && t.Name() != "" && t.NumField() == 1 {
+		if f := t.Field(0); f.Anonymous && f.IsExported() && f.Type == obj {
+			return t.Name()
+		}
+	}
+	return ""
+}
+
+func (i *Interpreter) marshalObject(v Value, target reflect.Type) (any, error) {
+	class := HostObjectClass(target)
+	if class == "" || i == nil {
+		return nil, fmt.Errorf("unsupported object target %s", target)
+	}
+	obj, err := i.ctx.BorrowObject(v, class)
+	if err != nil {
+		return nil, err
+	}
+	if target == reflect.TypeFor[runtime.HostObject]() {
+		return obj, nil
+	}
+	result := reflect.New(target).Elem()
+	result.Field(0).Set(reflect.ValueOf(obj))
+	return result.Interface(), nil
+}
+
+// MarshalHostValue converts a Go result or callback argument in the current
+// execution. Only the execution that lent a handle can accept it back.
+func (i *Interpreter) MarshalHostValue(value reflect.Value) (Value, error) {
+	if class := HostObjectClass(value.Type()); class != "" {
+		if i == nil {
+			return nil, fmt.Errorf("host object requires an active execution")
+		}
+		if value.Type() != reflect.TypeFor[runtime.HostObject]() {
+			value = value.Field(0)
+		}
+		obj, ok := value.Interface().(runtime.HostObject)
+		if !ok {
+			return nil, fmt.Errorf("invalid host object for %s", class)
+		}
+		return i.ctx.ResolveObject(obj, class)
+	}
+	return MarshalToDWS(value.Interface())
+}
+
+// NewHostObject constructs a script object on the active call frame. Its
+// first owner is the statement, including when Go returns an error.
+func (i *Interpreter) NewHostObject(name string) (runtime.HostObject, error) {
+	value := i.evaluatorInstance.ConstructHostObject(name, i.ctx)
+	if exc := i.exceptionValue(); exc != nil {
+		return runtime.HostObject{}, fmt.Errorf("constructor: %s", exc.Message)
+	}
+	if isError(value) {
+		return runtime.HostObject{}, fmt.Errorf("%s", value.String())
+	}
+	i.ctx.HoldTemporary(value)
+	return i.ctx.BorrowObject(value, name)
+}
+
+// CloseHostObjects revokes this execution's remaining host handles.
+func (i *Interpreter) CloseHostObjects() error { return i.ctx.CloseHostObjects() }

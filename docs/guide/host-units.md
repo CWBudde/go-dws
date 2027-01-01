@@ -95,3 +95,55 @@ The executing engine must install the same unit sources, byte for byte.
 This compares the declarations, dependencies and lifecycle code before any
 initializer can run. The Go implementations may differ. Separate engines
 can therefore supply different services for the same program.
+
+## Object lifetime
+
+Declare script classes, fields, visibility, constructors, properties and
+methods in the unit. Pass `Self` to a private external routine when a
+method needs Go state. This uses the same class metadata, inheritance and
+destruction rules as other script objects.
+
+A Go parameter or result of type `dwscript.Object` corresponds to
+`TObject`. To require a specific class, embed just that handle in a named
+struct. For example, these bindings implement the private routines
+`procedure Init(c: TCounter; n: Integer)` and
+`function ReadCount(c: TCounter): Integer`.
+
+```go
+type TCounter struct{ dwscript.Object }
+
+func initCounter(c TCounter, n int64) error {
+    return c.Attach(&n, nil)
+}
+
+func readCount(c TCounter) (int64, error) {
+    value, err := c.State()
+    if err != nil {
+        return 0, err
+    }
+    return *value.(*int64), nil
+}
+```
+
+See the [complete counter unit and tests](../../pkg/dwscript/host_object_test.go)
+for a constructor, property, method and derived class. The zero handle is
+script `nil`. Use `IsNil` to test for it, `==` for identity and
+`ClassName` for the dynamic type. Copies borrow the same instance and
+do not extend its lifetime. Use handles synchronously on the calling
+goroutine in the owning execution.
+
+An instance accepts one successful `Attach(value, release)`. The optional
+release function takes no arguments and runs once when construction
+fails, the script frees the instance, its final owner releases it, or
+execution ends. The handle is invalid inside the release function. Capture
+the resource directly. A rejected attachment leaves cleanup to the caller.
+A cleanup panic does not stop other cleanups. It fails an otherwise
+successful run. A released handle keeps its identity and rejects further use.
+
+For a Go factory, take `dwscript.CallContext` as the first parameter.
+This adds no script argument. `call.NewObject("TBox")` invokes the
+parameterless `Create` constructor of a known concrete script class and
+returns a temporary handle. Return it to the script as `TBox{obj}` to
+pass ownership to the caller. The context expires when the Go function
+returns, including on panic. A later execution rejects handles from
+earlier runs. Objects are supported as direct arguments and results.

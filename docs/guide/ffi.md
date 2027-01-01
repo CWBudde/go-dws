@@ -234,6 +234,12 @@ converts each field according to its actual Go value. An unsupported
 dynamic value or a circular reference produces a conversion error at
 runtime. Two fields may refer to the same array or record.
 
+### Object handles
+
+Use [borrowed handles](host-units.md#object-lifetime) for direct script
+object parameters and results. An optional leading `dwscript.CallContext`
+lets a Go factory construct instances for the calling script.
+
 ### Supported Pointer Types (Var Parameters)
 
 | Go Type | DWScript Usage | Notes |
@@ -256,7 +262,7 @@ The [error return](#error-return) has separate rules.
 - Function results that return another Go function
 - Arbitrary interface parameters outside the dynamic map case
 - Pointer results and pointers to unsupported types
-- Structs as data values
+- Structs as data values other than the object handles described above
 
 ## Function Signatures
 

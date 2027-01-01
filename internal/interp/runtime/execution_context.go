@@ -132,6 +132,7 @@ func NewPropertyEvalContext() *PropertyEvalContext {
 type ExecutionContext struct {
 	currentUnit               string
 	program                   *programBindings
+	hosts                     *hostObjects
 	hostRefs                  int
 	staticFields              *staticBindings
 	temporaries               *temporaryStack
@@ -162,6 +163,7 @@ func NewExecutionContext(env *Environment) *ExecutionContext {
 	return &ExecutionContext{
 		env:            env,
 		outputFailure:  &OutputFailure{},
+		hosts:          &hostObjects{},
 		envStack:       make([]*Environment, 0),
 		callStack:      NewCallStack(0),
 		controlFlow:    NewControlFlow(),
@@ -175,6 +177,7 @@ func NewExecutionContextWithMaxDepth(env *Environment, maxDepth int) *ExecutionC
 	return &ExecutionContext{
 		env:            env,
 		outputFailure:  &OutputFailure{},
+		hosts:          &hostObjects{},
 		envStack:       make([]*Environment, 0),
 		callStack:      NewCallStack(maxDepth),
 		controlFlow:    NewControlFlow(),
@@ -533,6 +536,7 @@ func (ctx *ExecutionContext) Clone() *ExecutionContext {
 
 	return &ExecutionContext{
 		currentUnit:               ctx.currentUnit,
+		hosts:                     ctx.hosts,
 		programImports:            ctx.programImports,
 		staticFields:              ctx.staticBindings(),
 		publicUnitEnvs:            ctx.publicUnitEnvs,
@@ -561,6 +565,10 @@ func (ctx *ExecutionContext) Clone() *ExecutionContext {
 func (ctx *ExecutionContext) Reset() error {
 	ctx.ReleaseTemporaries(0)
 	err := ctx.ReleaseProgramBindings()
+	if cleanup := ctx.CloseHostObjects(); err == nil {
+		err = cleanup
+	}
+	ctx.hosts = &hostObjects{}
 	ctx.staticFields = nil
 	ctx.currentUnit = ""
 	ctx.programImports = nil

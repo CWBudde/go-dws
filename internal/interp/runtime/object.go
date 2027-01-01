@@ -16,6 +16,7 @@ import (
 type ObjectInstance struct {
 	Class             IClassInfo
 	fieldManager      RefCountManager
+	host              *hostReference
 	Fields            map[string]Value
 	RefCount          int
 	DestroyCallDepth  int
@@ -142,6 +143,9 @@ func (o *ObjectInstance) SetFieldRefCountManager(mgr RefCountManager) {
 // ReleaseFields drops the object's field references after its outermost
 // destructor. Detach first so a nested destructor cannot release a slot twice.
 func (o *ObjectInstance) ReleaseFields() {
+	if o.host != nil {
+		o.host.close()
+	}
 	mgr := o.fieldManager
 	if mgr == nil {
 		return

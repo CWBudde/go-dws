@@ -843,3 +843,21 @@ implicit imports in file units, dependency ordering (`AB42ba`), grant
 snapshots, a conflicting global function and rejection before output when
 an executing engine lacks the source or grant. A second implementation of
 the same declarations printed `before47`.
+
+### 21.3 Host object lifetime
+
+`TestHostObjectIdentity` and `TestHostObjectConstructionFromGo` first
+failed to build without `Object` and `CallContext`. The interpreter now
+lends one handle per instance and releases attached state with the
+instance's managed fields. The executing context revokes remaining
+handles on exit. Constructors, methods, properties and inheritance use
+normal script classes. A Go factory can run a parameterless constructor
+during a call. `TestHostObjectSignatures` exposed a case-sensitive
+comparison between `tCOUnter` and `TCounter`. Class equality now follows
+DWScript identifier rules.
+
+Tests cover nil, aliases, a derived class, field privacy, construction
+failures on both sides, stale handles, mismatched return classes, final
+release, double attachment, explicit destruction and cleanup panic. The
+same program ran twice with different handles and one cleanup per run.
+A leading context also works with writable and variadic Go parameters.

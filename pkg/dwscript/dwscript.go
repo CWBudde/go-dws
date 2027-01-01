@@ -367,6 +367,10 @@ func (e *Engine) runInterpreter(program *Program, output io.Writer) (result *Res
 	// Importing symbols can execute unit declarations. Check for a write
 	// failure on every exit, including handled exceptions and cleanup errors.
 	defer func() {
+		if cleanup := interpreter.CloseHostObjects(); cleanup != nil && err == nil {
+			result = &Result{}
+			err = &RuntimeError{Message: cleanup.Error()}
+		}
 		if failure := interpreter.OutputFailure(); failure != nil {
 			result = &Result{}
 			err = &outputError{RuntimeError: &RuntimeError{Message: failure.ScriptError.String()}, cause: failure.Cause}

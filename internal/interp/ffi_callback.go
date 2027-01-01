@@ -33,7 +33,7 @@ func (i *Interpreter) callDWScriptFunction(
 	// 1. Marshal Go arguments to DWScript values
 	dwsArgs := make([]Value, len(goArgs))
 	for idx, arg := range goArgs {
-		val, err := MarshalToDWS(arg.Interface())
+		val, err := i.MarshalHostValue(arg)
 		if err != nil {
 			return nil, fmt.Errorf("callback argument %d: %w", idx, err)
 		}

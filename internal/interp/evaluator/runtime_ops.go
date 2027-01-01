@@ -634,3 +634,17 @@ func (e *Evaluator) callExternalFunctionViaEngineState(unit, funcName string, ar
 	}
 	return e.engineState.ExternalFunctionCaller(unit, funcName, args, ctx)
 }
+
+// ConstructHostObject executes a parameterless Create through the same
+// class metadata and field initialization path as a script constructor.
+func (e *Evaluator) ConstructHostObject(name string, ctx *ExecutionContext) Value {
+	v, err := e.typeSystem.CreateClassValue(name)
+	if err != nil {
+		return e.newError(ctx.CurrentNode(), "%s", err)
+	}
+	meta, ok := v.(ClassMetaValue)
+	if !ok || meta.GetClassInfo().IsExternal() {
+		return e.newError(ctx.CurrentNode(), "cannot construct %s", name)
+	}
+	return e.callClassConstructor(meta, "Create", nil, nil, ctx)
+}

@@ -29,6 +29,8 @@ var ErrIntegerOverflow = errors.New("integer out of range")
 // Pass nil if callbacks are not needed.
 func MarshalToGo(dwsValue Value, targetType reflect.Type, interp *Interpreter) (any, error) {
 	switch targetType.Kind() {
+	case reflect.Struct:
+		return interp.marshalObject(dwsValue, targetType)
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		goVal, err := GoInt(dwsValue)
 		if err != nil {
