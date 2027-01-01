@@ -1060,6 +1060,11 @@ func (e *Evaluator) resolveNewMetaclass(node *ast.NewExpression, ctx *ExecutionC
 		// class selected by the checker, including for imported specializations.
 		if node.Token.Type == token.LBRACK {
 			if typ, ok := e.resolvedSemanticType(node).(*types.ClassType); ok {
+				if ctx.RTTI != nil {
+					if class := ctx.RTTI.ByType[typ]; class != nil {
+						return class, typ.Name, true, false, nil
+					}
+				}
 				if class := e.lookupVisibleClass(typ.Name, ctx); class != nil {
 					return class, typ.Name, true, false, nil
 				}

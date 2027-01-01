@@ -32,7 +32,7 @@ func publishedProperties(owner runtime.ScriptClass) []runtime.ScriptMember {
 			prop.WriteSpec = name
 			prop.WriteOwner = class.Name
 		}
-		members = append(members, runtime.ScriptMember{Owner: owner.Class, Property: prop})
+		members = append(members, runtime.ScriptMember{Owner: owner.Class, Name: prop.Name, Property: prop})
 	}
 	for _, decl := range owner.Decl.Properties {
 		if decl.IsExternal || decl.IsClassProperty || !isPublished(owner.Decl, decl.Name, decl.Visibility) {
@@ -42,7 +42,7 @@ func publishedProperties(owner runtime.ScriptClass) []runtime.ScriptMember {
 		if !ok || prop.IsIndexed {
 			continue
 		}
-		members = append(members, runtime.ScriptMember{Owner: owner.Class, Property: prop})
+		members = append(members, runtime.ScriptMember{Owner: owner.Class, Name: prop.Name, Property: prop})
 	}
 	return members
 }

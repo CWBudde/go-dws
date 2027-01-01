@@ -65,7 +65,7 @@ over Go objects remain excluded.
   `TypeOf` and `RTTIRawAttributes`. Verify `MyAttribute`, `TCustomAttribute`
   and `MyAttribute` in order. Separate immutable type identity from attribute
   instances owned by a run. Check failed constructors and cleanup.
-- [ ] 23.3 **Enumerate fields and properties.** Match `field_enum` and
+- [x] [23.3](https://github.com/CWBudde/go-dws/commit/cee40bde61c1a45008b0d60bab1ba0c0c4a83195) **Enumerate fields and properties.** Match `field_enum` and
   `property_enum` for published members, ancestors, types, capabilities and
   direct versus computed accessors. Verify the writes reach the original
   receiver. Exclude hidden members and reject incompatible receivers.

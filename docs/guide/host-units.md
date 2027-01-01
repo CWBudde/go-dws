@@ -535,3 +535,44 @@ directive passes that argument to its accessors. Properties needing
 caller-supplied indices and class storage are outside this interface.
 Invalid receivers, directions and values raise script exceptions before
 any write. Accessor exceptions propagate to the caller.
+
+### Published methods
+
+Use an `RTTIMethodAttribute` to call the selected declaration. Each
+overload has its own row. `Name` keeps the prototype's spelling, and
+`Typ` is the return type. Procedures have an empty type. A method
+implemented outside the class keeps the descriptor of its prototype.
+
+```pascal
+type TCounter = class
+   private
+      Count: Integer;
+   published
+      function Add(n: Integer): Integer;
+      begin
+         Count += n;
+         Result := Count;
+      end;
+end;
+var x := new TCounter;
+var rows := RTTIRawAttributes;
+var m := RTTIMethodAttribute(rows[0].A);
+PrintLn(m.Call(x, [3]));  // 3
+PrintLn(m.Call(x, [4]));  // 7
+```
+
+`VMTIndex` is -1 for a nonvirtual method. Overrides reuse a slot,
+including overrides that are not published. A reintroduced virtual
+method gets a new slot. When walking ancestors, skip previously seen
+nonnegative indices to visit only the most derived declaration per
+slot. Check `Info` with the class constants `infoOverlap`, `infoOverride`,
+`infoStatic`, `infoClass`, `infoOverload`, `infoAbstract` and `infoFinal`.
+
+`Call` takes the receiver and an array of values. A static method can
+take `nil` for the receiver. Other class methods can take a class
+reference. An instance method requires a live object of the declaring
+class or a subclass. The evaluator applies the selected signature's
+defaults and conversions before entering the method. Invalid arity,
+invalid values, an unresolved abstract call or a `var` parameter that
+requires writable storage raises an exception. Script exceptions from
+the body keep their original message.

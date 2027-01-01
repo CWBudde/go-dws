@@ -9,10 +9,11 @@ import (
 // environment in this execution. Constructors use that scope, not the
 // caller's local variables or a later import of the same name.
 type ScriptClass struct {
-	Decl  *ast.ClassDecl
-	Class IClassInfo
-	Env   *Environment
-	Unit  string
+	Decl    *ast.ClassDecl
+	Class   IClassInfo
+	Env     *Environment
+	Unit    string
+	Methods []ScriptMember
 }
 
 // ScriptMember describes an individual published declaration. Owner is the
@@ -20,6 +21,19 @@ type ScriptClass struct {
 type ScriptMember struct {
 	Owner    IClassInfo
 	Property *types.PropertyInfo
+	Method   *MethodMetadata
+	// Keep the spelling of the prototype even after binding a separate body.
+	Name  string
+	Flags int64
+	Slot  int64
+}
+
+// Type is the field or property type, or a method's return type.
+func (m ScriptMember) Type() types.Type {
+	if m.Method != nil {
+		return m.Method.ReturnType
+	}
+	return m.Property.Type
 }
 
 // ScriptRTTI belongs to one run and is shared by its call frames. Only
@@ -27,6 +41,7 @@ type ScriptMember struct {
 // variable owns the actual attribute objects and releases them at teardown.
 type ScriptRTTI struct {
 	// Members binds only descriptors issued by RTTIRawAttributes in this run.
+	ByType  map[*types.ClassType]IClassInfo
 	Members map[*ObjectInstance]ScriptMember
 	ids     map[types.Type]int64
 	Classes []ScriptClass

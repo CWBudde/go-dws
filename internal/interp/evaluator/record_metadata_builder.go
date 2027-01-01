@@ -84,8 +84,18 @@ func (e *Evaluator) metadataTypeResolver(ctx *ExecutionContext) runtime.TypeReso
 }
 
 func (e *Evaluator) resolveClassCallableTypes(metadata *runtime.ClassMetadata, declaration *ast.FunctionDecl, ctx *ExecutionContext) {
+	if candidate := declaredClassMethod(metadata, declaration); candidate != nil {
+		candidate.ResolveTypes(e.metadataTypeResolver(ctx))
+		candidate.UnitName, _ = e.typeSystem.NodeUnit(declaration)
+		e.typeSystem.RegisterNodeAlias(candidate.Declaration, declaration)
+	}
+}
+
+// A later out-of-line implementation updates this callable in place.
+// Resolve it by declaration while the original prototype is still bound.
+func declaredClassMethod(metadata *runtime.ClassMetadata, declaration *ast.FunctionDecl) *runtime.MethodMetadata {
 	if metadata == nil || declaration == nil || declaration.Name == nil {
-		return
+		return nil
 	}
 	name := ident.Normalize(declaration.Name.Value)
 	candidates := []*runtime.MethodMetadata{metadata.Methods[name], metadata.ClassMethods[name], metadata.Constructors[name], metadata.Destructor}
@@ -94,12 +104,10 @@ func (e *Evaluator) resolveClassCallableTypes(metadata *runtime.ClassMetadata, d
 	candidates = append(candidates, metadata.ConstructorOverloads[name]...)
 	for _, candidate := range candidates {
 		if candidate != nil && (candidate.Declaration == declaration || candidate.SourceDeclaration == declaration) {
-			candidate.ResolveTypes(e.metadataTypeResolver(ctx))
-			candidate.UnitName, _ = e.typeSystem.NodeUnit(declaration)
-			e.typeSystem.RegisterNodeAlias(candidate.Declaration, declaration)
-			return
+			return candidate
 		}
 	}
+	return nil
 }
 
 // registerRecordMethodImplementation retains the implementation's lexical unit

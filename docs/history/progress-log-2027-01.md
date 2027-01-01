@@ -1281,3 +1281,28 @@ Member parsing now shares the attachment path for all routine kinds.
 section positions, grouped declarations, interrupted lists and malformed
 brackets. Parser statement coverage rose from 80.0% at the phase base to
 80.7%. Both attribute functions reached 100%.
+
+### 23.4. Method metadata and invocation
+
+At [cee40bde](https://github.com/CWBudde/go-dws/commit/cee40bde61c1a45008b0d60bab1ba0c0c4a83195),
+`TestRTTIMethods` passed the direct call but both original drivers
+reported an unknown `RTTIMethodAttribute`. After adding the declarations
+`method_enum` exposed an instance passed to a `TClass` parameter. It
+then failed to find `infoClass` through a cast. `TestClassConstantThroughCast`
+reproduced the missing static constant lookup without RTTI in both
+compatibility modes.
+
+The evaluator now binds descriptors to the exact runtime callable
+while the prototype is available. The [pinned virtual table](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas#L5667-L5708)
+includes hidden methods. The [method flags and invocation](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsRTTIFunctions.pas#L458-L548)
+are covered by the original scripts. `method_enum` now matches slots
+1 through 4, including the reintroduced `Overlap`. `method_call` prints
+123 and 246 on the base receiver, 492 and 984 on the subclass, then
+`There`, `Sub` and `Base`.
+
+Additional [controls](../../internal/testutil/hosttest/rtti_test.go)
+cover same-arity overloads, partial classes, differently cased bodies,
+defaults, conversions, abstract class methods, invalid arguments and
+exception propagation. `TestPrivateMemberOwners` first accepted a second
+unit's private `TItem` as an argument. Both arguments and receivers now
+use their checked script identities. See [published methods](../guide/host-units.md#published-methods).

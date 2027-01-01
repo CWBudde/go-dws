@@ -232,3 +232,123 @@ try p.Setter(x,2); except on E:Exception do Print(E.Message); end;`, "read!write
 		t.Run(tc.name, func(t *testing.T) { requireRTTI(t, driver{source: tc.source, want: tc.want}) })
 	}
 }
+
+func TestRTTIMethods(t *testing.T) {
+	t.Run("control", func(t *testing.T) {
+		requireRTTI(t, driver{source: `type T=class published
+ function Times(n:Integer):Integer; begin Result:=n*2;end; end;
+var x:=new T; Print(x.Times(3));`, want: "6"})
+	})
+	for _, name := range []string{"method_enum", "method_call"} {
+		t.Run(name, func(t *testing.T) { requireRTTI(t, fixture(t, "FunctionsRTTI/"+name)) })
+	}
+	for _, tc := range []struct{ name, source, want string }{
+		{"same arity overloads", `type TBase=class
+ protected
+   procedure Internal; virtual; begin end;
+ published
+   function Pick(n:Integer):Integer; overload; virtual; begin Result:=n+1;end;
+   function Pick(s:String):String; overload; virtual; begin Result:=s+'!';end;
+end;
+type TChild=class(TBase)
+ public
+   function Pick(n:Integer):Integer; override; begin Result:=n*2;end;
+end;
+var x:=new TChild;
+var rows:=RTTIRawAttributes;
+Print(Length(rows));
+for var i:=Low(rows) to High(rows) do begin
+ var m:=RTTIMethodAttribute(rows[i].A);
+ Print(m.Name()); Print(m.VMTIndex()); Print(m.Info() and m.infoOverload);
+ if m.Typ().Name='Integer' then Print(m.Call(x,[4]))
+ else Print(m.Call(x,['hi']));
+end;`, "2Pick2168Pick316hi!"},
+		{"typed arguments", `type T=class
+ published
+   function Add(x:Float; y:Integer):Float; begin Print('+'); Result:=x+y; end;
+end;
+var x:=new T;
+var rows:=RTTIRawAttributes;
+var m:=RTTIMethodAttribute(rows[0].A);
+Print(m.Call(x,[2,3])=5.0);
+try m.Call(x,[1]); except on E:Exception do Print('few'); end;
+try m.Call(x,[1,2,3]); except on E:Exception do Print('many'); end;
+try m.Call(x,['bad',3]); except on E:Exception do Print('type'); end;
+try m.Call(nil,[1,2]); except on E:Exception do Print('nil'); end;
+try m.Call(new TObject,[1,2]); except on E:Exception do Print('wrong'); end;
+Print(m.Call(x,[1.5,2])=3.5);`, "+Truefewmanytypenilwrong+True"},
+		{"instance storage and var parameter", `type T=class published
+ function Echo(other:T):T; begin Result:=other;end;
+ procedure Mutate(var n:Integer); begin n:=2; Print('called');end;
+end;
+var x:=new T;
+var rows:=RTTIRawAttributes;
+var echo:=RTTIMethodAttribute(rows[0].A);
+var change:=RTTIMethodAttribute(rows[1].A);
+Print(echo.Typ=TypeOf(T));
+Print(echo.Call(x,[x])=x);
+var n:=1;
+try change.Call(x,[n]); except on E:Exception do Print('var'); end;
+Print(n);
+try var fake:=new RTTIMethodAttribute; fake.Call(x,[]); except on E:Exception do Print('fake');end;`, "TrueTruevar1fake"},
+		{"declared defaults and casing", `type T=class published
+ function Scale(n: Integer = 5): Integer;
+end;
+function T.scale(n: Integer): Integer; begin Result:=n*2;end;
+var x:=new T;
+var rows:=RTTIRawAttributes;
+var m:=RTTIMethodAttribute(rows[0].A);
+Print(m.Name); Print(m.Call(x,[])); Print(m.Call(x,[6]));`, "Scale1012"},
+		{"typed cast", `type T=class published
+ Value:Integer=9;
+ function Get(other:T):Integer; begin Result:=other.Value; end;
+end;
+var x:TObject:=new T;
+var rows:=RTTIRawAttributes;
+var m:=RTTIMethodAttribute(rows[0].A);
+var p:=RTTIPropertyAttribute(rows[1].A);
+Print(p.Getter(T(x))); p.Setter(T(x),7);
+Print(m.Call(T(x),[T(x)]));`, "97"},
+		{"partial class", `type T=partial class
+ published
+   procedure Zed; virtual; begin Print('z');end;
+end;
+type T=partial class
+ published
+   procedure Alpha; virtual; begin Print('a');end;
+end;
+var x:=new T;
+var rows:=RTTIRawAttributes;
+for var i:=Low(rows) to High(rows) do begin
+ var m:=RTTIMethodAttribute(rows[i].A); Print(m.VMTIndex); m.Call(x,[]);
+end;`, "1a2z"},
+		{"static and external body", `type T=class published
+   class function Run(i:Integer):Integer; static;
+end;
+class function T.Run(i:Integer):Integer; begin Result:=i*3; end;
+var rows:=RTTIRawAttributes;
+var m:=RTTIMethodAttribute(rows[0].A);
+Print(m.Name); Print(m.VMTIndex); Print(m.Info); Print(m.Call(nil,[7]));`, "Run-11321"},
+		{"exception", `type T=class published
+   function Fail:Integer; begin raise Exception.Create('script failure'); end;
+end;
+var x:=new T;
+var rows:=RTTIRawAttributes;
+var m:=RTTIMethodAttribute(rows[0].A);
+try Print(m.Call(x,[])); except on E:Exception do Print(E.Message); end;
+Print('done');`, "script failuredone"},
+		{"abstract class method", `type T=class published
+   class function LabelText:String; virtual; abstract;
+end;
+type TSub=class(T)
+ public
+   class function LabelText:String; override; begin Result:='sub';end;
+end;
+var rows:=RTTIRawAttributes;
+var m:=RTTIMethodAttribute(rows[0].A);
+try m.Call(T,[]); except on E:Exception do Print(Pos('abstract',E.Message)>0); end;
+Print(m.Call(TSub,[]));`, "Truesub"},
+	} {
+		t.Run(tc.name, func(t *testing.T) { requireRTTI(t, driver{source: tc.source, want: tc.want}) })
+	}
+}

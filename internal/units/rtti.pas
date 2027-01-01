@@ -33,6 +33,22 @@ type
          function Setter(handle, value: Variant): String;
    end;
 
+   RTTIMethodAttribute = class(TCustomAttribute)
+      public
+         const infoOverlap = 1;
+         const infoOverride = 2;
+         const infoStatic = 4;
+         const infoClass = 8;
+         const infoOverload = 16;
+         const infoAbstract = 32;
+         const infoFinal = 64;
+         function Name: String;
+         function Typ: TRTTITypeInfo;
+         function Info: Integer;
+         function VMTIndex: Integer;
+         function Call(instance: Variant; const args: array of const): Variant;
+   end;
+
 function TypeOf(aClass: TClass): TRTTITypeInfo; overload; external;
 function RTTIRawAttributes: TRTTIRawAttributes;
 
@@ -49,6 +65,35 @@ function SymbolType(attr: TCustomAttribute): TRTTITypeInfo; external;
 function PropertyCapabilities(attr: RTTIPropertyAttribute): Integer; external;
 function ReadProperty(attr: RTTIPropertyAttribute; handle: Variant): Variant; external;
 function WriteProperty(attr: RTTIPropertyAttribute; handle, value: Variant): String; external;
+
+function MethodInfo(attr: RTTIMethodAttribute): Integer; external;
+function MethodSlot(attr: RTTIMethodAttribute): Integer; external;
+function InvokeMethod(attr: RTTIMethodAttribute; instance: Variant; const args: array of const): Variant; external;
+
+function RTTIMethodAttribute.Name: String;
+begin
+   Result := SymbolName(Self);
+end;
+
+function RTTIMethodAttribute.Typ: TRTTITypeInfo;
+begin
+   Result := SymbolType(Self);
+end;
+
+function RTTIMethodAttribute.Info: Integer;
+begin
+   Result := MethodInfo(Self);
+end;
+
+function RTTIMethodAttribute.VMTIndex: Integer;
+begin
+   Result := MethodSlot(Self);
+end;
+
+function RTTIMethodAttribute.Call(instance: Variant; const args: array of const): Variant;
+begin
+   Result := InvokeMethod(Self, instance, args);
+end;
 
 function RTTIPropertyAttribute.Name: String;
 begin

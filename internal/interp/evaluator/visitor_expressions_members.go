@@ -594,6 +594,14 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 			return classVarValue
 		}
 
+		// The cast selects the constant's declaring hierarchy even when a
+		// derived instance shadows the name with a different value.
+		if static, ok := e.lookupVisibleClass(typeCastVal.GetStaticTypeName(), ctx).(runtime.ClassConstantProvider); ok {
+			if v, found := static.GetClassConstant(memberName); found {
+				return v
+			}
+		}
+
 		// Field and property access on wrapped object
 		wrappedValue := castReceiver(typeCastVal)
 		if _, nilObject := wrappedValue.(*runtime.NilValue); nilObject {

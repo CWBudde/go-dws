@@ -28,11 +28,11 @@ func (e *Evaluator) callRTTI(fn *ast.FunctionDecl, args []Value, ctx *ExecutionC
 	case "typeof":
 		var typ types.Type
 		if !runtime.IsNullish(args[0]) {
-			class, ok := args[0].(interface{ GetClassInfo() runtime.IClassInfo })
-			if !ok || class.GetClassInfo() == nil {
+			class := rttiClass(args[0])
+			if class == nil {
 				return e.newError(fn, "class reference expected")
 			}
-			typ = class.GetClassInfo().GetClassType()
+			typ = class.GetClassType()
 		}
 		return e.rttiType(typ, ctx)
 	case "buildattributes":
@@ -58,7 +58,13 @@ func (e *Evaluator) trackScriptClass(node *ast.ClassDecl, class runtime.IClassIn
 			return
 		}
 	}
-	ctx.RTTI.Classes = append(ctx.RTTI.Classes, runtime.ScriptClass{Decl: node, Class: class, Env: env, Unit: unit})
+	if ctx.RTTI.ByType == nil {
+		ctx.RTTI.ByType = make(map[*types.ClassType]runtime.IClassInfo)
+	}
+	ctx.RTTI.ByType[class.GetClassType()] = class
+	owner := runtime.ScriptClass{Decl: node, Class: class, Env: env, Unit: unit}
+	owner.Methods = publishedMethods(node, class)
+	ctx.RTTI.Classes = append(ctx.RTTI.Classes, owner)
 }
 
 func (e *Evaluator) rttiRecord(name string) *runtime.RecordValue {
@@ -102,19 +108,39 @@ func (e *Evaluator) buildAttributes(ctx *ExecutionContext) Value {
 			e.appendAttribute(attrs, owner.Class, instance, ctx)
 		}
 	}
+	e.appendPublishedMembers(attrs, ctx)
+	return attrs
+}
+
+func (e *Evaluator) appendPublishedMembers(attrs *runtime.ArrayValue, ctx *ExecutionContext) {
 	ctx.RTTI.Members = make(map[*runtime.ObjectInstance]runtime.ScriptMember)
+	tables := make(map[runtime.IClassInfo][]*runtime.MethodMetadata)
+	// A partial class can have several declaration blocks but only one
+	// sorted member list. Emit it at the class's first appearance.
+	grouped := make(map[runtime.IClassInfo][]runtime.ScriptMember)
 	for _, owner := range ctx.RTTI.Classes {
-		members := publishedProperties(owner)
+		members := grouped[owner.Class]
+		members = append(members, publishedProperties(owner)...)
+		grouped[owner.Class] = append(members, owner.Methods...)
+	}
+	for _, owner := range ctx.RTTI.Classes {
+		members := grouped[owner.Class]
+		delete(grouped, owner.Class)
 		slices.SortStableFunc(members, func(a, b runtime.ScriptMember) int {
-			return strings.Compare(ident.Normalize(a.Property.Name), ident.Normalize(b.Property.Name))
+			return strings.Compare(ident.Normalize(a.Name), ident.Normalize(b.Name))
 		})
 		for _, member := range members {
-			attr := runtime.NewObjectInstance(e.typeSystem.LookupClass("RTTIPropertyAttribute"))
+			kind := "RTTIPropertyAttribute"
+			if member.Method != nil {
+				kind = "RTTIMethodAttribute"
+				table := e.rttiMethodTable(owner.Class, tables, ctx)
+				member.Slot = int64(slices.Index(table, member.Method))
+			}
+			attr := runtime.NewObjectInstance(e.typeSystem.LookupClass(kind))
 			ctx.RTTI.Members[attr] = member
 			e.appendAttribute(attrs, owner.Class, attr, ctx)
 		}
 	}
-	return attrs
 }
 
 func (e *Evaluator) appendAttribute(attrs *runtime.ArrayValue, owner runtime.IClassInfo, instance Value, ctx *ExecutionContext) {
@@ -136,11 +162,23 @@ func isPublished(decl *ast.ClassDecl, name *ast.Identifier, visibility ast.Visib
 }
 
 func (e *Evaluator) callRTTIMember(operation string, member runtime.ScriptMember, args []Value, node ast.Node, ctx *ExecutionContext) Value {
+	if operation != "symbolname" && operation != "symboltype" {
+		isMethod := operation == "methodslot" || operation == "methodinfo" || operation == "invokemethod"
+		if isMethod != (member.Method != nil) {
+			return e.raiseNativeMethodError(fmt.Errorf("wrong RTTI descriptor kind"), node, ctx)
+		}
+	}
 	switch operation {
 	case "symbolname":
-		return &runtime.StringValue{Value: member.Property.Name}
+		return &runtime.StringValue{Value: member.Name}
 	case "symboltype":
-		return e.rttiType(member.Property.Type, ctx)
+		return e.rttiType(member.Type(), ctx)
+	case "methodinfo":
+		return &runtime.IntegerValue{Value: member.Flags}
+	case "methodslot":
+		return &runtime.IntegerValue{Value: member.Slot}
+	case "invokemethod":
+		return e.invokeRTTIMethod(member, args[0], args[1], node, ctx)
 	case "propertycapabilities":
 		var mask int64
 		if member.Property.ReadKind != types.PropAccessNone {
@@ -157,32 +195,57 @@ func (e *Evaluator) callRTTIMember(operation string, member runtime.ScriptMember
 	}
 }
 
-// Compare runtime class identity along the actual inheritance chain. Two
-// units may each declare a private class of the same name.
-func rttiReceiver(value Value, owner runtime.IClassInfo) *runtime.ObjectInstance {
-	obj, ok := unwrapVariant(value).(*runtime.ObjectInstance)
-	if !ok || obj == nil || obj.Destroyed {
-		return nil
-	}
-	for c := obj.Class; c != nil; c = c.GetParent() {
-		if c == owner {
-			return obj
+// The TClass parameter of TypeOf can be supplied by an instance.
+func rttiClass(value Value) runtime.IClassInfo {
+	switch v := unwrapTypeCast(unwrapVariant(value)).(type) {
+	case ClassMetaValue:
+		return v.GetClassInfo()
+	case *runtime.ObjectInstance:
+		if v != nil && !v.Destroyed {
+			return v.Class
 		}
 	}
 	return nil
 }
 
+func derivesFromClass(class, owner runtime.IClassInfo) bool {
+	for c := class; c != nil; c = c.GetParent() {
+		if c == owner {
+			return true
+		}
+	}
+	return false
+}
+
+// Compare runtime class identity along the actual inheritance chain. Two
+// units may each declare a private class of the same name.
+func rttiReceiver(value Value, owner runtime.IClassInfo) *runtime.ObjectInstance {
+	obj, ok := unwrapTypeCast(unwrapVariant(value)).(*runtime.ObjectInstance)
+	if !ok || obj == nil || obj.Destroyed || !derivesFromClass(obj.Class, owner) {
+		return nil
+	}
+	return obj
+}
+
 // Dynamic calls need the same conversions as statically typed storage,
 // followed by an explicit check when no conversion applies.
 func (e *Evaluator) rttiArgument(value Value, target types.Type, node ast.Node, ctx *ExecutionContext) Value {
-	inner := unwrapVariant(value)
+	inner := unwrapTypeCast(unwrapVariant(value))
 	if converted, ok := e.TryImplicitConversion(inner, target, ctx); ok {
 		return converted
 	}
 	if ctx.Exception() != nil {
 		return e.nilValue()
 	}
-	if types.IsCompatible(runtime.LanguageType(inner), target) {
+	// Private classes in different units can have identical display names.
+	// Check an exact script identity before the general name-based rules.
+	compatible := types.IsCompatible(runtime.LanguageType(inner), target)
+	if class, ok := types.GetUnderlyingType(target).(*types.ClassType); ok && !runtime.IsNullish(inner) {
+		if owner := ctx.RTTI.ByType[class]; owner != nil {
+			compatible = rttiReceiver(inner, owner) != nil
+		}
+	}
+	if compatible {
 		return inner
 	}
 	return e.raiseNativeMethodError(fmt.Errorf("incompatible RTTI value, expected %s", target), node, ctx)

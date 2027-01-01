@@ -101,3 +101,38 @@ Print(Length(rows)); Print(rows[0].T=b); Print(rows[1].T=a);`)
 		t.Fatalf("got %+v, %v", out, err)
 	}
 }
+
+func TestPrivateMemberOwners(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"First", "Second"} {
+		unit := `unit ` + name + `;
+interface
+function Make` + name + `:TObject;
+implementation
+type TItem=class
+ published
+   function Use(other:TItem):String; begin Result:='` + name + `'; end;
+end;
+function Make` + name + `:TObject; begin Result:=new TItem; end;
+end.`
+		if err := os.WriteFile(filepath.Join(dir, name+".pas"), []byte(unit), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	compiler := compilerWithUnits(t, dir)
+	p, err := compiler.Compile(`uses First,Second;
+var a:=MakeFirst;
+var b:=MakeSecond;
+var rows:=RTTIRawAttributes;
+var m:=RTTIMethodAttribute(rows[0].A);
+Print(m.Call(b,[b]));
+try Print(m.Call(a,[b])); except on E:Exception do Print(' receiver'); end;
+try Print(m.Call(b,[a])); except on E:Exception do Print(' argument'); end;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := engine(t, true, "System.RTTI").Run(p)
+	if err != nil || out.Output != "Second receiver argument" {
+		t.Fatalf("got %+v, %v", out, err)
+	}
+}
