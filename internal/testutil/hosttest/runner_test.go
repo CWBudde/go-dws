@@ -71,3 +71,10 @@ func checkReport(drivers []driver, rows []result, through int) error {
 	}
 	return nil
 }
+
+// Scripts get only the listed in-memory units and calls. The runner,
+// outside the engine, loads the driver and its expected output.
+func offline(units []string, calls ...string) (*dwscript.Engine, error) {
+	return dwscript.New(dwscript.WithDWScriptCompatibility(true), dwscript.WithOutput(nil),
+		dwscript.WithCapabilities(dwscript.Capabilities{HostUnits: units, HostCalls: calls}))
+}

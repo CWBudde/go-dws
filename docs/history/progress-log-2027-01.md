@@ -861,3 +861,15 @@ failures on both sides, stale handles, mismatched return classes, final
 release, double attachment, explicit destruction and cleanup panic. The
 same program ran twice with different handles and one cleanup per run.
 A leading context also works with writable and variadic Go parameters.
+
+### 21.4 External
+
+`TestExternal` first failed to build without the dedicated host setup.
+The unchanged [simple.pas](../../testdata/fixtures/External/simple.pas)
+now completes twice with no output. Each run passes its arguments in
+order, gets the same boxed string back in both object calls, returns
+6 from `TestReturnInt(1,5)` and releases one box. Separate controls
+check both `EHost` messages, the upstream dynamic array mapping and
+the absence of these names on a default engine. With an explicit
+capability policy, missing or mismatched late declarations fail
+before the first print or host call.

@@ -13,6 +13,21 @@ import (
 
 const root = "../../../testdata/fixtures"
 
+func fixture(t *testing.T, name string) driver {
+	t.Helper()
+	ds, err := inventory(os.DirFS(root), manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range ds {
+		if d.name == name {
+			return d
+		}
+	}
+	t.Fatalf("driver %q not found", name)
+	return driver{}
+}
+
 func TestHostInventory(t *testing.T) {
 	drivers, err := inventory(os.DirFS(root), manifest)
 	if err != nil {

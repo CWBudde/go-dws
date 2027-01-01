@@ -68,7 +68,7 @@ API, with its names absent from an engine that did not install it.
   `pkg/ident`. Check imports, implicit visibility where upstream requires it,
   duplicate names, private members, dependency order and failed registration
   without partial installation. Keep ordinary `RegisterFunction` calls working.
-- [ ] 21.3 **Make host object lifetime explicit.** Bind the required constructors,
+- [x] [21.3](https://github.com/CWBudde/go-dws/commit/85943efd04a1c39c0d59d48d0a12c7facd32072e) **Make host object lifetime explicit.** Bind the required constructors,
   fields, properties, methods and cleanup through [runtime metadata](internal/interp/runtime/).
   Test identity, nil, inheritance, failure midway through construction, explicit
   `Free` and final release. Verify exactly one cleanup and a defined error on

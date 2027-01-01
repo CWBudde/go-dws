@@ -147,3 +147,19 @@ returns a temporary handle. Return it to the script as `TBox{obj}` to
 pass ownership to the caller. The context expires when the Go function
 returns, including on panic. A later execution rejects handles from
 earlier runs. Objects are supported as direct arguments and results.
+
+## External
+
+The [External setup](../../internal/testutil/hosttest/external_test.go)
+reproduces the Pascal test harness with an implicit `Helper` unit.
+It exports `TBoxedString` and `TStringDynArray`. The driver declares its
+own external procedures and functions. Install those with
+`RegisterFunction`, list them in `Capabilities.HostCalls` and grant
+`Helper` in `HostUnits`. The explicit policy ensures a missing or
+incompatible call fails before the script executes. The default CLI
+does not install these test bindings.
+
+The [driver](../../testdata/fixtures/External/simple.pas) should print
+nothing. The runner also compares the order, arguments and results of
+the Go calls, including two caught exceptions and a single release of
+the boxed string per run. It needs no external services.
