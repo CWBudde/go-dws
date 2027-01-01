@@ -47,19 +47,7 @@ func (e *Evaluator) evalCompoundMemberAssignment(
 		return &runtime.NilValue{}
 	}
 
-	// Evaluate RHS
-	rightValue := e.Eval(stmt.Value, ctx)
-	if isError(rightValue) {
-		return rightValue
-	}
-
-	// Check for exception during RHS evaluation
-	if ctx.Exception() != nil {
-		return &runtime.NilValue{}
-	}
-
-	// Apply compound operation
-	result, write := e.applyCompoundOperation(stmt, currentValue, rightValue, ctx)
+	result, write := e.applyCompoundOperation(stmt, currentValue, ctx)
 	if !write {
 		return result
 	}
@@ -76,11 +64,7 @@ func (e *Evaluator) updateIndexedProperty(property *indexedTarget, stmt *ast.Ass
 	if isError(current) || ctx.Exception() != nil {
 		return current
 	}
-	right := e.Eval(stmt.Value, ctx)
-	if isError(right) || ctx.Exception() != nil {
-		return right
-	}
-	result, write := e.applyCompoundOperation(stmt, current, right, ctx)
+	result, write := e.applyCompoundOperation(stmt, current, ctx)
 	if !write {
 		return result
 	}
@@ -207,11 +191,7 @@ func (e *Evaluator) evalCompoundCapturedIndex(container Value, indexExpr *ast.In
 	if isError(current) || ctx.Exception() != nil {
 		return current
 	}
-	right := e.Eval(stmt.Value, ctx)
-	if isError(right) || ctx.Exception() != nil {
-		return right
-	}
-	result, write := e.applyCompoundOperation(stmt, current, right, ctx)
+	result, write := e.applyCompoundOperation(stmt, current, ctx)
 	if !write {
 		return result
 	}
@@ -242,11 +222,7 @@ func (e *Evaluator) evalCompoundNamedIndexedProperty(obj Value, prop *runtime.Pr
 	if isError(current) || ctx.Exception() != nil {
 		return current
 	}
-	right := e.Eval(stmt.Value, ctx)
-	if isError(right) || ctx.Exception() != nil {
-		return right
-	}
-	result, write := e.applyCompoundOperation(stmt, current, right, ctx)
+	result, write := e.applyCompoundOperation(stmt, current, ctx)
 	if !write {
 		return result
 	}
@@ -266,11 +242,7 @@ func (e *Evaluator) evalCompoundClassIndexedProperty(obj Value, class ClassMetaV
 	if isError(current) || ctx.Exception() != nil {
 		return current
 	}
-	right := e.Eval(stmt.Value, ctx)
-	if isError(right) || ctx.Exception() != nil {
-		return right
-	}
-	result, write := e.applyCompoundOperation(stmt, current, right, ctx)
+	result, write := e.applyCompoundOperation(stmt, current, ctx)
 	if !write {
 		return result
 	}

@@ -68,3 +68,77 @@ func TestCompoundClassOperator(t *testing.T) {
 		})
 	}
 }
+
+func TestCompoundClassOperatorStaticTarget(t *testing.T) {
+	const types = `type TBase=class
+   procedure Add(i:Integer); begin Print('base'); end;
+   class operator += Integer uses Add;
+ end;
+ type TChild=class(TBase)
+   procedure Other(v:Variant); begin Print('child'); end;
+   class operator += Variant uses Other;
+ end;
+ `
+	for _, tc := range []struct{ name, source string }{
+		{"field control", `type TBox=class Item:TBase; end; var x:=TBox.Create; x.Item:=TChild.Create; x.Item+=1;`},
+		{"variable", `var item:TBase; item:=TChild.Create; item+=1;`},
+		{"parameter", `procedure Push(item:TBase);begin item+=1; end; Push(TChild.Create);`},
+		{"var parameter", `procedure Push(var item:TBase);begin item+=1; end; var b:TBase; b:=TChild.Create; Push(b);`},
+		{"implicit field", `type TBox=class Item:TBase; procedure Push; begin Item+=1; end; end;
+ var x:=TBox.Create; x.Item:=TChild.Create; x.Push;`},
+		{"property", `type TBox=class FItem:TBase; property Item:TBase read FItem write FItem; end;
+ var x:=TBox.Create; x.Item:=TChild.Create; x.Item+=1;`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			hostOutput(t, unitEngine(t), types+tc.source, "base")
+			hostOutput(t, unitEngine(t, WithTypeCheck(false)), types+tc.source, "child")
+		})
+	}
+	noHostCompile(t, unitEngine(t), types+`var item:TBase; item:=TChild.Create; item+='text';`)
+	// The declaration selects the operator, but the selected method can
+	// itself be virtual.
+	hostOutput(t, unitEngine(t), `type TBase=class
+   procedure Add(i:Integer); virtual; begin Print('base'); end;
+   class operator += Integer uses Add;
+ end;
+ type TChild=class(TBase)
+   procedure Add(i:Integer); override; begin Print('override'); end;
+   procedure Other(v:Variant); begin Print('child'); end;
+   class operator += Variant uses Other;
+ end;
+ var item:TBase; item:=TChild.Create; item+=1;`, "override")
+}
+
+func TestCompoundClassOperatorLifetime(t *testing.T) {
+	const item = `type TItem=class
+    function Push(n:Integer): Integer; begin Print('push '); Result:=n; end;
+    class operator += Integer uses Push;
+    destructor Destroy; override; begin Print('drop '); end;
+ end;
+ `
+	const variable = `var a:=TItem.Create;
+ function Arg:Integer; begin a:=nil; Print('arg '); Result:=1; end;
+ `
+	for _, tc := range []struct{ name, source, want string }{
+		{"method control", variable + `a.Push(Arg());`, "arg push drop end"},
+		{"variable", variable + `a+=Arg();`, "arg push drop end"},
+		{"field", `type TBox=class Item:TItem; end;
+ var x:=TBox.Create; x.Item:=TItem.Create;
+ function Arg:Integer; begin x.Item:=nil; Print('arg '); Result:=1; end;
+ x.Item+=Arg();`, "arg push drop end"},
+		{"array", `var arr:array of TItem; arr.Add(TItem.Create);
+ function Arg:Integer; begin arr[0]:=nil; Print('arg '); Result:=1; end;
+ arr[0]+=Arg();`, "arg push drop end"},
+		{"reference", variable + `procedure Invoke(var it:TItem);begin it+=Arg(); end; Invoke(a);`, "arg push drop end"},
+		{"failed argument", `var a:=TItem.Create;
+ function Arg:Integer; begin a:=nil; Print('arg '); raise Exception.Create('stop'); end;
+ try a+=Arg(); except Print('caught '); end;`, "arg drop caught end"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source := item + tc.source + ` Print('end');`
+			for _, check := range []bool{true, false} {
+				hostOutput(t, unitEngine(t, WithTypeCheck(check)), source, tc.want)
+			}
+		})
+	}
+}

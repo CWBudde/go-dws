@@ -165,3 +165,13 @@ func TestClassesCompressionByteMismatch(t *testing.T) {
 		t.Fatalf("expected visible byte mismatch: %+v", got)
 	}
 }
+
+func TestClassesBuilderSurvivesArgument(t *testing.T) {
+	for _, call := range []string{"b.Append(Arg());", "b+=Arg();"} {
+		src := `var b:=TStringBuilder.Create;
+   function Arg:Integer; begin b:=nil; Print('arg '); Result:=42; end; ` + call + ` Print(b=nil);`
+		if got := runClasses(driver{source: src, want: "arg True"}); got.state != matched {
+			t.Errorf("%s: %s %s", call, got.state, got.detail)
+		}
+	}
+}

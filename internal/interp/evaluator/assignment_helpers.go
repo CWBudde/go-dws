@@ -548,16 +548,8 @@ func (e *Evaluator) evalCompoundIdentifierAssignment(
 		return e.compoundAssignToReference(refVal, target, stmt, ctx)
 	}
 
-	// Regular variable - read-modify-write
-	rightVal := e.Eval(stmt.Value, ctx)
-	if isError(rightVal) {
-		return rightVal
-	}
-	if ctx.Exception() != nil {
-		return &runtime.NilValue{}
-	}
-
-	result, write := e.applyCompoundOperation(stmt, currentVal, rightVal, ctx)
+	// Regular variable or class operator.
+	result, write := e.applyCompoundOperation(stmt, currentVal, ctx)
 	if !write {
 		return result
 	}
@@ -635,15 +627,7 @@ func (e *Evaluator) compoundAssignToField(
 	selfVal Value,
 	ctx *ExecutionContext,
 ) Value {
-	rightVal := e.Eval(stmt.Value, ctx)
-	if isError(rightVal) {
-		return rightVal
-	}
-	if ctx.Exception() != nil {
-		return &runtime.NilValue{}
-	}
-
-	result, write := e.applyCompoundOperation(stmt, fieldValue, rightVal, ctx)
+	result, write := e.applyCompoundOperation(stmt, fieldValue, ctx)
 	if !write {
 		return result
 	}
@@ -664,15 +648,7 @@ func (e *Evaluator) compoundAssignToClassVarViaSelf(
 	selfVal Value,
 	ctx *ExecutionContext,
 ) Value {
-	rightVal := e.Eval(stmt.Value, ctx)
-	if isError(rightVal) {
-		return rightVal
-	}
-	if ctx.Exception() != nil {
-		return &runtime.NilValue{}
-	}
-
-	result, write := e.applyCompoundOperation(stmt, classVarValue, rightVal, ctx)
+	result, write := e.applyCompoundOperation(stmt, classVarValue, ctx)
 	if !write {
 		return result
 	}
@@ -709,15 +685,7 @@ func (e *Evaluator) compoundAssignToProperty(
 		return currentPropValue
 	}
 
-	rightVal := e.Eval(stmt.Value, ctx)
-	if isError(rightVal) {
-		return rightVal
-	}
-	if ctx.Exception() != nil {
-		return &runtime.NilValue{}
-	}
-
-	result, write := e.applyCompoundOperation(stmt, currentPropValue, rightVal, ctx)
+	result, write := e.applyCompoundOperation(stmt, currentPropValue, ctx)
 	if !write {
 		return result
 	}
@@ -745,15 +713,7 @@ func (e *Evaluator) compoundAssignToCurrentClassVar(
 		return nil
 	}
 
-	rightVal := e.Eval(stmt.Value, ctx) // Note: ctx not needed for class var eval
-	if isError(rightVal) {
-		return rightVal
-	}
-	if ctx.Exception() != nil {
-		return &runtime.NilValue{}
-	}
-
-	result, write := e.applyCompoundOperation(stmt, classVarValue, rightVal, ctx)
+	result, write := e.applyCompoundOperation(stmt, classVarValue, ctx)
 	if !write {
 		return result
 	}
@@ -776,15 +736,7 @@ func (e *Evaluator) compoundAssignToReference(
 		return e.newError(target, "%s", err.Error())
 	}
 
-	rightVal := e.Eval(stmt.Value, ctx)
-	if isError(rightVal) {
-		return rightVal
-	}
-	if ctx.Exception() != nil {
-		return &runtime.NilValue{}
-	}
-
-	result, write := e.applyCompoundOperation(stmt, derefVal, rightVal, ctx)
+	result, write := e.applyCompoundOperation(stmt, derefVal, ctx)
 	if !write {
 		return result
 	}

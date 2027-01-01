@@ -120,11 +120,7 @@ func (e *Evaluator) compoundRecordMetaProperty(record *runtime.RecordTypeValue, 
 	if isError(current) || ctx.Exception() != nil {
 		return current
 	}
-	right := e.Eval(stmt.Value, ctx)
-	if isError(right) || ctx.Exception() != nil {
-		return right
-	}
-	result, write := e.applyCompoundOperation(stmt, current, right, ctx)
+	result, write := e.applyCompoundOperation(stmt, current, ctx)
 	if !write {
 		return result
 	}

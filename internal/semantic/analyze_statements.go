@@ -1132,6 +1132,12 @@ func (a *Analyzer) isCompoundOperatorValid(stmt *ast.AssignmentStatement, target
 	}
 
 	if sig, ok := a.resolveBinaryOperator(opSymbol, targetType, valueType); ok {
+		// Some writable targets (notably bare identifiers) are checked as
+		// slots without analyzing a read expression. Keep their static
+		// receiver type for operator lookup, even on a derived instance.
+		if _, class := types.GetUnderlyingType(targetType).(*types.ClassType); class {
+			a.semanticInfo.SetResolvedType(stmt.Target, targetType)
+		}
 		a.bindOperatorUse(stmt, sig)
 		return true, true
 	}

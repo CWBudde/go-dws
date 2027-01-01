@@ -9,8 +9,20 @@ import (
 // applyCompoundOperation reports whether to store the result. A class
 // instance operator is a method call. Its return value (often an insertion
 // index) is discarded, and the target must not be assigned a second time.
-func (e *Evaluator) applyCompoundOperation(stmt *ast.AssignmentStatement, left, right Value, ctx *ExecutionContext) (Value, bool) {
-	if runtime.KindOf(left) == runtime.KindObject {
+func (e *Evaluator) applyCompoundOperation(stmt *ast.AssignmentStatement, left Value, ctx *ExecutionContext) (Value, bool) {
+	// All target forms borrow the value before evaluating the argument.
+	// The argument may clear the receiver's last owner, just as in an
+	// ordinary method call. FinishStatement releases it on every exit.
+	object := runtime.KindOf(left) == runtime.KindObject
+	if object {
+		ctx.HoldTemporary(left)
+	}
+	right := e.Eval(stmt.Value, ctx)
+	if isError(right) || ctx.Exception() != nil {
+		return right, false
+	}
+
+	if object {
 		var symbol string
 		switch stmt.Operator {
 		case token.PLUS_ASSIGN:
