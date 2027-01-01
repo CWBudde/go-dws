@@ -116,3 +116,16 @@ converts the result to `BigInt`. Signs, whitespace, prefixes and longer
 values use the full parser. Invalid digits and overflow still raise a
 script error at the call site. For example, `HexToInt('FF')` returns 255
 and `HexToInt('1FQ')` fails on the invalid suffix.
+
+### Checked expressions
+
+The optimizer substitutes scalar constants for addition, subtraction,
+multiplication, negation and nonnegative integer shifts. It uses signed
+64-bit integers on both 32-bit and 64-bit hosts. A negative shift still
+raises a script error. Checked division and modulo retain their divisor
+checks even when the program ignores the result.
+
+The emitter keeps reads, writes, calls and reference-count operations in
+program order. Floating-point constants preserve negative zero and NaN.
+The production host still reports the original DWScript source position
+if an operation throws.

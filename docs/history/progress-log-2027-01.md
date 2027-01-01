@@ -143,3 +143,27 @@ The evaluator reproduced both successful programs and the invalid suffix
 error. All four combinations matched the same 93 of 98 FunctionsMath and
 FunctionsString drivers. All five other outputs were identical across runs.
 The focused tests passed on Linux amd64 and 386 with CGO disabled.
+
+### 18.7. Checked constant expressions
+
+`TestOptimize_ConstantExpressions` initially found the folded `12341n` but
+also calls to `$shift` for constant nonnegative shifts. The shared optimizer
+now folds numeric negation and known safe shifts on the per-emission tree.
+The evaluator, production code and optimized code all printed `12341`,
+`-9223372036854775808`, `4294967296`, `0`, `-1`, `-1`, `0`, `0`, `0`
+on separate lines. The inputs include counts of 32, 64, 4294967296 and
+9223372036854775807. The checks passed on Linux amd64 and 386.
+
+Dividing one by two forms of negative zero produced negative infinity twice.
+Both forms of NaN survived and self-equality remained false. Negative shifts,
+integer division and modulo by zero, and checked division by negative zero
+still threw at 9:17 between `before` and an unreachable `after`. The real
+source control retained an interface alias, printed `alive call 42\ndrop 0\n`
+and threw `Division by zero` at 13:11 in the evaluator and both production
+configurations. These observations also held with every transform enabled
+except devirtualization.
+
+On Node 22.22.1, production matched 144 of 151 Algorithms, FunctionsMath
+and FunctionsString drivers. Optimization alone and the combined transforms
+preserved those matches and all seven differing outputs. All 129 template
+results also matched.
