@@ -65,7 +65,7 @@ Live per-category pass/skip numbers are generated into [TEST_STATUS.md](TEST_STA
 - **JSONConnectorFail** (9 tests) - JSON error cases
 - **LinqJSON** (6 tests) - LINQ-style JSON queries
 - **Linq** (7 tests) - LINQ-style queries
-- **DOMParser** (23 pairs) - [Pascal source outlines](../../PLAN.md#phase-19-pascal-source-outlines)
+- **DOMParser** (23 pairs) - [Pascal source outlines](../../docs/guide/pascal-outlines.md#running-the-checks) run separately with `just codedom-check`
 - **DelegateLib** (13 drivers and one support unit) - [Host callbacks](../../PLAN.md#phase-21-host-units-and-callbacks)
 - **DataBaseLib** (36 tests) - Database operations [requires sqlite3.dll]
 - **COMConnector** (19 tests) - COM interop tests [Windows only]

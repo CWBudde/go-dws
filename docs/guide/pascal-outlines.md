@@ -4,6 +4,29 @@
 independent syntax comparisons. The scripts can use unknown names. They
 are input to a parser and never run as part of this check.
 
+## Running the checks
+
+Run `just codedom-check` from the repository root. This is the
+[fixture CI command](../../.github/workflows/test-fixtures.yaml).
+The `TestCodeDOM/Totals` lines report the drivers that actually passed.
+They must match the independent inventory in name, order and number.
+The targets are 23/23 verbose, 46/46 compact and 870/870 error-free parses.
+
+Use the Go subtest name to reproduce a single outline. The verbose and
+compact comparisons print the actual outline on success with `-v`.
+On a mismatch they identify the first different line or node.
+
+```bash
+go test -count=1 -v -run '^TestCodeDOM$/^Verbose$/^class_decl$' ./internal/testutil/codedom
+go test -count=1 -v -run '^TestCodeDOM$/^Compact$/^SimpleClassDecl$/^2$' ./internal/testutil/codedom
+go test -count=1 -v -run '^TestCodeDOM$/^ParseWithoutErrors$/^SimpleScripts$/^external[.]pas$' ./internal/testutil/codedom
+```
+
+In the last command, success means that the parser produced no messages.
+It makes no claim about the tree layout or the behaviour of the program.
+Check the `PASS` line for the intended name. Go accepts a filter that
+selects no drivers. Run the full command to check coverage.
+
 ## Inputs
 
 - **ParsePascal** pairs each of the 23 [DOMParser](../../testdata/fixtures/DOMParser/)
@@ -39,6 +62,12 @@ line before a token. A final comment ends its own line. A switch such as
 `{$ifdef A}` contributes its introducer, argument and closing brace. Both
 branches are source text. Includes stay in place, even if a named file
 exists. The reader does no unit lookup or semantic analysis.
+
+In [`SimpleScripts/external.pas`](../../testdata/fixtures/SimpleScripts/external.pas)
+the `JS_CODEGEN` branch contains an [`asm` block](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/SourceUtils/dwsCodeDOMPascalParser.pas#L445-L449).
+CodeDOM keeps the individual tokens up to the next `end` keyword.
+An `end` inside a string or comment leaves the block open. No JavaScript
+bindings are evaluated and the following Pascal statements still parse.
 
 ## Reading an outline
 

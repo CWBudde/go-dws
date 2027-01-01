@@ -25,6 +25,8 @@ func (r *reader) statement() *node {
 		return nil
 	case token.BEGIN:
 		return r.block("BeginEnd")
+	case token.ASM:
+		return r.asmBlock()
 	case token.IF:
 		return r.conditional()
 	case token.WHILE:
@@ -73,6 +75,16 @@ func (r *reader) uses() *node {
 
 func (r *reader) block(label string) *node {
 	return group(label, r.take(), r.statements(token.END), r.match(token.END))
+}
+
+// Unlike a Pascal block, the contents of asm stay as individual tokens.
+func (r *reader) asmBlock() *node {
+	n := group("AsmBlock", r.take())
+	for !r.at(token.END, token.EOF) {
+		n.add(r.take())
+	}
+	n.add(r.match(token.END))
+	return n
 }
 
 func (r *reader) conditional() *node {

@@ -1810,16 +1810,18 @@ tests whether a string is nonempty, so `if v then` can differ from `if Boolean(v
 
 ### DOM Parser
 
-**Test Evidence**: `DOMParser/`
+[`UCodeDOMTests.pas`](../../testdata/fixtures/UCodeDOMTests.pas) reads
+Pascal source and compares the resulting syntax tree.
 
 #### DWScript Features
-- XML/HTML DOM parsing
-- Node navigation
-- Attribute access
-- XPath queries
+- Verbose and compact outlines of expressions, statements and declarations
+- Preservation of source spelling, comments and compiler directives
+- Syntax-only parsing of scripts and units with unresolved names
 
 #### go-dws Status
-- ⏸️ DOM parser
+
+Run [`just codedom-check`](pascal-outlines.md#running-the-checks) to
+compare the 23 outline pairs and 46 inline examples and check 870 parses.
 
 ---
 

@@ -25,8 +25,8 @@ func checkSetup(unit string) error {
 	if !ok || !end {
 		return fmt.Errorf("UCodeDOMTests: missing SetUp")
 	}
-	toks := setupTokens(setup)
-	if filter := setupTokens("const cFilter = '*.pas';"); len(toks) < len(filter) || !slices.Equal(toks[:len(filter)], filter) {
+	toks := pascalTokens(setup)
+	if filter := pascalTokens("const cFilter = '*.pas';"); len(toks) < len(filter) || !slices.Equal(toks[:len(filter)], filter) {
 		return fmt.Errorf("UCodeDOMTests: unexpected file filter")
 	}
 	start := slices.Index(toks, "FDOMTests")
@@ -45,10 +45,10 @@ func checkSetup(unit string) error {
 		fmt.Fprintf(&want, "if StrEndsWith(FTests[i], '%s') then FTests.Delete(i);", path.Base(name))
 	}
 	want.WriteString("end; end;")
-	return checkNames("SetUp token", toks[start:], setupTokens(want.String()))
+	return checkNames("SetUp token", toks[start:], pascalTokens(want.String()))
 }
 
-func setupTokens(code string) []string {
+func pascalTokens(code string) []string {
 	l := lexer.New(code, lexer.WithRawComments())
 	var list []string
 	for tok := l.NextToken(); tok.Type != lexer.EOF; tok = l.NextToken() {
@@ -57,6 +57,43 @@ func setupTokens(code string) []string {
 		}
 	}
 	return list
+}
+
+// DUnit only runs published methods. The two file-driven methods must
+// also visit every selected index and read the corresponding file.
+func checkMethods(unit string, methods []string) error {
+	tokens := pascalTokens(unit)
+	start := slices.Index(tokens, "published")
+	if start < 0 {
+		return fmt.Errorf("UCodeDOMTests: missing published section")
+	}
+	tokens = tokens[start+1:]
+	end := slices.Index(tokens, "end")
+	if end < 0 {
+		return fmt.Errorf("UCodeDOMTests: incomplete published section")
+	}
+	var want []string
+	for _, name := range methods {
+		want = append(want, "procedure", name, ";")
+	}
+	if err := checkNames("published", tokens[:end], want); err != nil {
+		return err
+	}
+	tokens = tokens[end+1:]
+	for _, loop := range []struct{ method, list string }{
+		{"ParsePascal", "FDOMTests"}, {"ParseWithoutErrors", "FTests"},
+	} {
+		i := slices.Index(tokens, loop.method)
+		if i < 0 {
+			return fmt.Errorf("UCodeDOMTests: missing %s", loop.method)
+		}
+		header := pascalTokens(fmt.Sprintf(`%s; begin for var i := 0 to %s.Count-1 do begin
+			var code := LoadTextFromFile(%s[i]);`, loop.method, loop.list, loop.list))
+		if err := checkNames(loop.method+" token", tokens[i:min(i+len(header), len(tokens))], header); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Read the small, closed CheckEquals(string [+ string], ToOutline(string))
@@ -73,6 +110,7 @@ func assertions(unit string) ([]example, error) {
 	}
 	const header = "procedure TCodeDOMTests."
 	seen := map[string]bool{}
+	methods := []string{"ParsePascal", "ParseWithoutErrors"}
 	var out []example
 	var names []string
 	for _, body := range strings.Split(tail, header)[1:] {
@@ -81,6 +119,7 @@ func assertions(unit string) ([]example, error) {
 			return nil, fmt.Errorf("malformed or duplicate compact test %q", name)
 		}
 		seen[ident.Normalize(name)] = true
+		methods = append(methods, name)
 		entries, err := method(name, body)
 		if err != nil {
 			return nil, err
@@ -89,6 +128,9 @@ func assertions(unit string) ([]example, error) {
 			names = append(names, fmt.Sprintf("%s %q", e.name, e.source))
 		}
 		out = append(out, entries...)
+	}
+	if err := checkMethods(unit, methods); err != nil {
+		return nil, err
 	}
 	if err := checkNames("compact", names, lines(compactNames)); err != nil {
 		return nil, err

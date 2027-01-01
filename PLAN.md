@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **19.5**.
+Start with **20.1**.
 Work down one checklist at a time. The dependencies below allow independent
 work on parser tools and the embedding API.
 
@@ -71,11 +71,11 @@ check alongside the existing formatter tests.
   and derive compact depth prefixes from the same nodes. Check `call.add.mult`,
   `call.mult.add`, `array_field`, `call_nested`, `unary`, ranges, dangling
   `else`, `case` and loop bodies. Compare the first differing line or node.
-- [x] 19.4 **Render declarations.** Exercise `class_decl`, `forward`,
+- [x] 19.4 ([df44fc92](https://github.com/CWBudde/go-dws/commit/df44fc923d344d22fcc9739dfec8a09e8bde360f)) **Render declarations.** Exercise `class_decl`, `forward`,
   `property_index_decl`, `const_record` and `type_section`. Retain separators,
   visibility, comments and line flags. Prefix genuine parser messages in
   source order and add a malformed control that cannot pass as an empty tree.
-- [ ] 19.5 **Run the larger parse check.** Select `.pas` in the 14 upstream
+- [x] 19.5 **Run the larger parse check.** Select `.pas` in the 14 upstream
   folders including BuildScripts units. Of 874 files exclude only
   `conditionals_ifndef.pas`, `include_expr.pas`, `Sections.pas` and
   `UnfinishedDirective.pas`. Resolve remaining grammar gaps by name. Add a

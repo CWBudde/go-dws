@@ -104,13 +104,15 @@ func (r *reader) names() *node {
 }
 
 func (r *reader) variable() *node {
+	return r.variableDecl("VarDeclaration")
+}
+
+func (r *reader) variableDecl(label string) *node {
+	// A member without an explicit type also uses CodeDOM's var_infer
+	// rule. It has a single name and no NameList or initializer wrapper.
 	if r.kind(1) == token.EQ || r.kind(1) == token.ASSIGN {
 		return group("VarDeclaration", r.take(), r.take(), r.expression())
 	}
-	return r.typedNames("VarDeclaration")
-}
-
-func (r *reader) typedNames(label string) *node {
 	n := group(label, r.names())
 	if r.at(token.COLON) {
 		n.add(r.take(), r.typeSpec())

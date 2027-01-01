@@ -7,12 +7,15 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	dom "github.com/cwbudde/go-dws/internal/codedom"
 )
 
 const root = "../../../testdata/fixtures"
 
 func TestCodeDOM(t *testing.T) {
-	inv, err := inventory(os.DirFS(root))
+	dir := os.DirFS(root)
+	inv, err := inventory(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,8 +41,37 @@ func TestCodeDOM(t *testing.T) {
 			}
 		}
 	})
-	runExamples(t, "Verbose", inv.verbose)
-	runExamples(t, "Compact", inv.compact)
+	verbose := runExamples(t, "Verbose", inv.verbose)
+	compact := runExamples(t, "Compact", inv.compact)
+	var parsed []string
+	t.Run("ParseWithoutErrors", func(t *testing.T) {
+		for _, name := range inv.parse {
+			t.Run(name, func(t *testing.T) {
+				code, err := read(dir, name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if messages := dom.Parse(code).ErrorsOnly(); messages != "" {
+					t.Fatalf("%s\n%s", name, messages)
+				}
+				parsed = append(parsed, name)
+			})
+		}
+	})
+	// A full check must visit every inventoried input, even when the ones
+	// that ran all passed. A focused -run selects a driver without Totals.
+	t.Run("Totals", func(t *testing.T) {
+		check := func(mode string, passed, want []string) {
+			t.Helper()
+			t.Logf("%s: %d/%d", mode, len(passed), len(want))
+			if err := checkNames(mode, passed, want); err != nil {
+				t.Error(err)
+			}
+		}
+		check("Verbose", verbose, names(inv.verbose))
+		check("Compact", compact, names(inv.compact))
+		check("ParseWithoutErrors", parsed, inv.parse)
+	})
 }
 
 func TestVerboseText(t *testing.T) {
@@ -92,6 +124,11 @@ func TestCodeDOMRejectsDrift(t *testing.T) {
 		{"different exclusion", "'include_expr.pas'", "'unknown.pas'"},
 		{"disabled exclusion", "if StrEndsWith(FTests[i], 'Sections.pas')", "// if StrEndsWith(FTests[i], 'Sections.pas')"},
 		{"changed iteration", "downto 0", "downto 1"},
+		{"unpublished example", "procedure SimpleAssignment;", "// procedure SimpleAssignment;"},
+		{"unpublished parse corpus", "procedure ParseWithoutErrors;", "procedure NotInUse;"},
+		{"skipped first pair", "0 to FDOMTests.Count-1", "1 to FDOMTests.Count-1"},
+		{"skipped last parse", "0 to FTests.Count-1", "0 to FTests.Count-2"},
+		{"repeated first parse", "LoadTextFromFile(FTests[i])", "LoadTextFromFile(FTests[0])"},
 		{"commented folder", "CollectFiles(basePath+'SetOfPass'", "// CollectFiles(basePath+'SetOfPass'"},
 		{"added exclusion", "if StrEndsWith(FTests[i], 'Sections.pas')", "if StrEndsWith(FTests[i], 'extra.pas') then FTests.Delete(i);\n      if StrEndsWith(FTests[i], 'Sections.pas')"},
 		{"changed suffix", "'*.pas'", "'*.dws'"},

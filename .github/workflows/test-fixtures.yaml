@@ -25,6 +25,12 @@ jobs:
             ./pkg/printer ./cmd/dwscript/cmd ./cmd/dwscript
           go test -count=1 -v -run '^TestAutoFormat' ./internal/interp
 
+      - name: Set up just
+        uses: extractions/setup-just@v4
+
+      - name: Check Pascal outlines and parse-only fixtures
+        run: just codedom-check
+
       # Ground-truth, does-not-skip-anything compatibility table. Informational: the
       # regression gate itself lives in the Go harness (test-unit / TestDWScriptFixtures),
       # which fails the build if any category drops below its baseline.

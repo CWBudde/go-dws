@@ -149,11 +149,30 @@ func (p *Parser) parseStatementInContext(context routineDeclarationContext, decl
 	}
 }
 
+// CodeDOM's asm rule matches arbitrary tokens up to END, even in an
+// inactive branch. Keep the span without interpreting the body or enabling
+// JavaScript bindings. A string or comment containing "end" is not a token
+// of type END.
+// PRE: ASM. POST: END, or the final token if END is missing.
+func (p *Parser) parseOutlineAsm() *ast.BlockStatement {
+	builder := p.StartNode()
+	block := &ast.BlockStatement{BaseNode: ast.BaseNode{Token: p.cursor.Current()}}
+	for !p.peekTokenIs(lexer.END) && !p.peekTokenIs(lexer.EOF) {
+		p.nextToken()
+	}
+	p.expectPeek(lexer.END)
+	builder.Finish(block)
+	return block
+}
+
 //nolint:gocyclo // Statement dispatcher with many statement types
 func (p *Parser) parseStatementInner(declarationSection bool) ast.Statement {
 	// As we implement each statement cursor handler, they'll be added here
 
 	currentToken := p.cursor.Current()
+	if p.outline && currentToken.Type == lexer.ASM {
+		return p.parseOutlineAsm()
+	}
 	if p.filterScript {
 		switch currentToken.Type {
 		case lexer.ASM:

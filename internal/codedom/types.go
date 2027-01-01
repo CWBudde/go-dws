@@ -126,7 +126,7 @@ func (r *reader) members(label string) *node {
 		case r.at(token.TYPE):
 			n.add(r.declaration(false))
 		case r.at(token.IDENT):
-			field := r.typedNames("FieldDeclaration")
+			field := r.variableDecl("FieldDeclaration")
 			if r.at(token.SEMICOLON) && r.kind(1) == token.READONLY {
 				field.add(group("Node", r.take(), r.take()))
 			}

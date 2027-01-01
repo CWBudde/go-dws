@@ -49,6 +49,10 @@ test-unit:
 fixture-check:
     go test ./internal/interp -run TestDWScriptFixtures
 
+# Check Pascal source outlines and the syntax-only corpus
+codedom-check:
+    go test -count=1 -v ./internal/codedom ./internal/testutil/codedom
+
 # Check all nine upstream JavaScript profiles and compare production variants in Node
 js-profile-check:
     go test -tags=jsprofiles -count=1 -v -timeout=90m -parallel=4 -run '^TestJavaScript(ProfileCorpus|ExpectationPopulation)$' ./cmd/backend-report

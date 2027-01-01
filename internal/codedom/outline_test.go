@@ -56,6 +56,9 @@ func TestDeclarationBoundaries(t *testing.T) {
 		{"method first",
 			"type T = class procedure P; end;",
 			"Main,1StatementList,2TypeInline,3Token type,3TypeDecl,4Reference,5Token name <<T>>,4Token =,4ClassDecl,5ClassFwd,6Token class,5ClassBody,6TypeInnerDecl,7FunctionDecl,8Token procedure,8Reference,9Token name <<P>>,7Token ;,6Token end,2Token ;"},
+		{"inferred field",
+			"type T = class F := 1 end;",
+			"Main,1StatementList,2TypeInline,3Token type,3TypeDecl,4Reference,5Token name <<T>>,4Token =,4ClassDecl,5ClassFwd,6Token class,5ClassBody,6TypeInnerDecl,7VarDeclaration,8Token name <<F>>,8Token :=,8Token Integer Literal <<1>>,6Token end,2Token ;"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tree := Parse(tc.code)
@@ -100,5 +103,19 @@ func TestOutlineTokenOrder(t *testing.T) {
 		if count != len(want) {
 			t.Errorf("%q: %d tokens, want %d", code, count, len(want))
 		}
+	}
+}
+
+func TestOutlineAsm(t *testing.T) {
+	const code = "{$ifdef JS_CODEGEN}\nasm f('end') { end }\nend;\n{$endif}\nAfterBlock()"
+	const want = "Main,1Switch,2Token switch <<{$ifdef>>,2Token name <<JS_CODEGEN>>,2Token } [LF]," +
+		"1StatementList,2AsmBlock,3Token asm,3Token name <<f>>,3Token (,3Token UnicodeString Literal <<'end'>>,3Token )," +
+		"4Comment,5Token comment <<{ end }>> [LF],3Token end,2Token ; [LF]," +
+		"2Switch,3Token switch <<{$endif>>,3Token } [LF],2Call,3Reference,4Token name <<AfterBlock>>,3Parameters,4Token (,4Token )"
+	if got := Parse(code).Compact(); got != want {
+		t.Errorf("got %s\nwant %s", got, want)
+	}
+	if got := Parse("asm // end").ErrorsOnly(); got == "" {
+		t.Fatal("unterminated asm passed without a message")
 	}
 }

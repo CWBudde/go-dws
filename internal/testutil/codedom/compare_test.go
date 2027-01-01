@@ -8,8 +8,17 @@ import (
 	dom "github.com/cwbudde/go-dws/internal/codedom"
 )
 
-func runExamples(t *testing.T, mode string, examples []example) {
+func names(examples []example) []string {
+	out := make([]string, len(examples))
+	for i, d := range examples {
+		out[i] = d.name
+	}
+	return out
+}
+
+func runExamples(t *testing.T, mode string, examples []example) []string {
 	t.Helper()
+	var passed []string
 	t.Run(mode, func(t *testing.T) {
 		for _, d := range examples {
 			t.Run(d.name, func(t *testing.T) {
@@ -23,10 +32,12 @@ func runExamples(t *testing.T, mode string, examples []example) {
 				if got != d.want {
 					t.Fatal(difference(mode, d.want, got))
 				}
+				passed = append(passed, d.name)
 				t.Log("\n" + got)
 			})
 		}
 	})
+	return passed
 }
 
 func difference(mode, want, got string) string {

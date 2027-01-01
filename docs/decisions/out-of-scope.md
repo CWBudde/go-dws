@@ -1,7 +1,7 @@
 # Out-of-Scope Features for go-dws
 
 This document describes the limits of the language port and the
-responsibilities that stay with the host. Last updated 2026-12-31.
+responsibilities that stay with the host. Last updated 2027-01-01.
 
 ## Planned comparisons outside the language target
 
@@ -11,7 +11,7 @@ in the full report. The roadmap assigns their 219 scored fixtures as follows.
 
 | Fixtures | Comparison |
 | ---: | --- |
-| 23 | [Phase 19](../../PLAN.md#phase-19-pascal-source-outlines) compares Pascal source outlines. |
+| 23 | The [Pascal outline check](../guide/pascal-outlines.md) compares each source with its verbose tree. |
 | 72 | [Phases 21–26](../../PLAN.md#phase-21-host-units-and-callbacks) compare selected libraries through an explicitly configured Go host. |
 | 124 | [Scope boundaries](../../PLAN.md#scope-boundaries) list the missing host contracts and platform decisions. |
 
@@ -210,8 +210,9 @@ An application can supply its own services
 through [registered Go functions](../guide/ffi.md#registering-functions).
 
 The similarly named [DOMParser suite](../../testdata/fixtures/UCodeDOMTests.pas)
-compares Pascal source outlines. [Phase 19](../../PLAN.md#phase-19-pascal-source-outlines)
-tracks this parser work. The [WebLib request in phase 21](../../PLAN.md#phase-21-host-units-and-callbacks)
+compares Pascal source outlines. [Its CI check](../guide/pascal-outlines.md#running-the-checks)
+also runs the inline assertions and syntax-only corpus.
+The [WebLib request in phase 21](../../PLAN.md#phase-21-host-units-and-callbacks)
 uses an in-memory request with fixed headers.
 
 ---

@@ -56,6 +56,9 @@ Unqualified diagnostic fixture names in plans and logs refer to FailureScripts.
   have a separate CI check for 72 `.dws` drivers including the 57 positive JS
   drivers run in both profiles. The three supporting Pascal units keep their
   original interpreter checks.
+- **[Pascal source outlines](../guide/pascal-outlines.md)** have a separate
+  syntax check for 23 verbose pairs, 46 compact assertions and 870 inputs
+  that must parse without errors. These checks do not execute the sources.
 - **[Compiler backends](compiler-backends.md)** (JavaScript, WebAssembly, LLVM) have separate
   targets. The AST evaluator defines the expected language behaviour. Production reports use
   DWScript expectations. The separate [upstream JavaScript comparison](compiler-backends.md#javascript-fixture-scores)

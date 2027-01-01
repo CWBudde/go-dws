@@ -858,7 +858,6 @@ func (p *Parser) parseFieldDeclarations(visibility ast.Visibility) []*ast.FieldD
 
 		// Parse optional field initializer after type
 		initValue = p.parseFieldInitializer(fieldNames)
-		cursor = p.cursor
 	} else if cursor.Peek(1).Type == lexer.ASSIGN || cursor.Peek(1).Type == lexer.EQ {
 		// Direct field initialization without type annotation: FField := Value; or FField = Value;
 		// This is a shorthand syntax for field initialization from constants
@@ -877,15 +876,11 @@ func (p *Parser) parseFieldDeclarations(visibility ast.Visibility) []*ast.FieldD
 			p.addError("expected initialization expression after := or =", ErrInvalidExpression)
 			return nil
 		}
-		cursor = p.cursor
 	}
 
-	end := cursor.Current().End()
-	if !p.outlineMemberEnd() || (fieldType == nil && initValue == nil) {
-		if !p.expectPeek(lexer.SEMICOLON) {
-			return nil
-		}
-		end = p.cursor.Current().Pos
+	end, ok := p.classFieldEnd(fieldType != nil || initValue != nil)
+	if !ok {
+		return nil
 	}
 
 	fields := fieldsFromNames(fieldNames, fieldType, initValue, visibility, end)
@@ -893,6 +888,19 @@ func (p *Parser) parseFieldDeclarations(visibility ast.Visibility) []*ast.FieldD
 		field.ExternalName = externalName
 	}
 	return fields
+}
+
+// classFieldEnd returns the initializer check position. The anchor is the
+// semicolon, or the end of the last real token for a complete outline member.
+// PRE: final field token. POST: semicolon if present, otherwise unchanged.
+func (p *Parser) classFieldEnd(complete bool) (lexer.Position, bool) {
+	if complete && p.outlineMemberEnd() {
+		return p.cursor.Current().End(), true
+	}
+	if !p.expectPeek(lexer.SEMICOLON) {
+		return lexer.Position{}, false
+	}
+	return p.cursor.Current().Pos, true
 }
 
 // Handles obj.field, obj.method(), and TClass.Create() syntax.

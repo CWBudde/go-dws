@@ -489,3 +489,38 @@ constants and forward declarations. `TestMalformedOutline` initially lost the
 message for `a := ;`. Both layouts now start with the expression error at 1:6
 and keep the recovery tokens. `TestOutlineMessages` verifies source order
 across switch and parser diagnostics. Parser coverage rose to 79.9%.
+
+### 19.5. Parse corpus and CI
+
+The first `TestCodeDOM/ParseWithoutErrors` run accepted 869 of 870 inputs.
+[`SimpleScripts/external.pas`](../../testdata/fixtures/SimpleScripts/external.pas)
+failed with `Expression expected before ASM` at 12:1 and `Colon ":" expected`
+at 13:20. The [upstream rule](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/SourceUtils/dwsCodeDOMPascalParser.pas#L445-L449)
+accepts arbitrary tokens through the next `end` keyword. The outline parser
+keeps that span and the tree retains its tokens. `TestOutlineAsm` verifies
+the same input still fails ordinary compilation, quoted and commented
+`end` tokens have no effect, and a missing terminator or malformed statement
+after the block produces a diagnostic.
+
+[The CI check](../guide/pascal-outlines.md#running-the-checks) now passes
+23/23 verbose pairs, 46/46 compact assertions and 870/870 error-free parses.
+The 14 folders contributed 874 Pascal files before the four upstream
+exclusions. All 52 eligible BuildScripts inputs ran. A separate traversal
+compared 113,581 physical tokens in those 870 trees with the raw spans in
+source order. Only the 23 pairs and 46 assertions have expected tree layouts.
+
+Using Go's `-skip` to omit `class_decl`, `SimpleAssignment/1` or
+`SimpleScripts/external.pas` initially left each check green. With
+`TestCodeDOM/Totals`, those runs failed separately at 22/23, 45/46 and
+869/870, identifying the missing name each time. `TestCodeDOMRejectsDrift`
+also caught missing published methods, shortened file loops and repeated
+reads of file zero after the harness began checking those source tokens.
+The interpreter's baseline files and both runners' failing names stayed
+unchanged.
+
+A declaration control for `type T = class F := 1 end;` initially produced
+`FieldDeclaration` and a synthetic name list. It now uses the upstream
+[inferred variable rule](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/SourceUtils/dwsCodeDOMPascalParser.pas#L657-L670).
+`TestOutlineFieldBoundary` covers the source anchor on typed and inferred
+fields with and without a final semicolon. Isolating that check removed a
+new complexity warning identified by comparing the full lint reports.

@@ -320,6 +320,15 @@ expectations unchanged. The corpus test executes only inventoried fixtures
 and checks each accepted file twice. Report a newly refused file by name
 and investigate the cause before changing the allowed refusals.
 
+### Pascal outline checks
+
+Run `just codedom-check` for changes to source spans, the raw scanner,
+the outline parser or the [Pascal outline comparisons](docs/guide/pascal-outlines.md#running-the-checks).
+The full run checks the names of all 23 verbose pairs, 46 compact assertions
+and 870 parse-only inputs. Use the guide's Go subtest commands to inspect
+a single tree or reproduce an error. Keep these results separate from the
+interpreter scores and run the [formatter checks](#formatter-checks) too.
+
 ### Bounded fuzz tests
 
 Ordinary `go test` runs the deterministic seeds. For mutation testing,
