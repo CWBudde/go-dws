@@ -92,7 +92,7 @@ func TestVerifyEmission(t *testing.T) {
 func TestCompileFixture_Transforms(t *testing.T) {
 	const code = `
 procedure Never; begin Print('dead-routine'); end;
-procedure Active; begin PrintLn(12346-5); end;
+procedure Active; begin PrintLn(12346-5); PrintLn(HexToInt('FF')); end;
 Active;`
 	for _, p := range fixtureconfig.JavaScriptProfiles() {
 		t.Run(p.Name, func(t *testing.T) {
@@ -110,9 +110,10 @@ Active;`
 				t.Fatal(err)
 			}
 			for needle, want := range map[string]bool{
-				"12341n":       p.Optimize,
-				"dead-routine": !p.SmartLink,
-				"fn_Active":    !p.Obfuscate,
+				"BigInt(parseInt(": p.InlineMagics,
+				"12341n":           p.Optimize,
+				"dead-routine":     !p.SmartLink,
+				"fn_Active":        !p.Obfuscate,
 			} {
 				if bytes.Contains(src, []byte(needle)) != want {
 					t.Errorf("want presence of %q = %t", needle, want)

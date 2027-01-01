@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **18.6**.
+Start with **18.7**.
 Work down one checklist at a time. The dependencies below allow independent
 work on the JavaScript backend, parser tools and embedding API.
 
@@ -105,7 +105,7 @@ inlining is enabled.
 
 ### Emission and integration
 
-- [x] 18.5 **Separate transformations from the host.** Add
+- [x] [18.5](https://github.com/CWBudde/go-dws/commit/f45a688c2df281d391f6de99820fa375ce7b9bb4) **Separate transformations from the host.** Add
   `func EmitWithOptions(m *ir.Module, opts Options) ([]byte, error)` to
   `internal/backend/js`. Require `Options{}` to match `js.Emit` byte for byte.
   Keep inlining, optimization, smart linking, devirtualization, obfuscation
@@ -113,7 +113,7 @@ inlining is enabled.
   esbuild transform with `EmitBrowser`. Keep `EmitForUJSCodeGen`'s Variant
   conventions separate. Verify repeated emission from one immutable verified
   module in any order, including an unsupported builtin in a dead routine.
-- [ ] 18.6 **Implement and test inline builtins.** Choose supported operations
+- [x] 18.6 **Implement and test inline builtins.** Choose supported operations
   from the pin, show the difference in emitted calls with inlining on and off,
   and preserve evaluation count, error behaviour and argument conversion.
   Check `HexToInt` with bad input and a valid control. Changing a define alone

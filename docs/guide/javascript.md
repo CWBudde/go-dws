@@ -102,3 +102,17 @@ Every module must pass verification. Without smart linking, an unsupported
 builtin fails emission even in an unused routine. With smart linking, the
 backend checks support for the declarations reachable from the program.
 Errors return no partial artifact.
+
+### Inline builtins
+
+`InlineMagics` expands integer `Odd` and `Abs`, floating-point `Floor`
+and `Ceil`, and the ordinary unsigned form of `HexToInt`. The generator
+uses the checked overload, after argument conversion and evaluation. It
+keeps signed 64-bit results, including the minimum integer's absolute value.
+
+One through thirteen hexadecimal digits fit exactly in a JavaScript
+`Number`. The fast path parses those digits in base 16 and immediately
+converts the result to `BigInt`. Signs, whitespace, prefixes and longer
+values use the full parser. Invalid digits and overflow still raise a
+script error at the call site. For example, `HexToInt('FF')` returns 255
+and `HexToInt('1FQ')` fails on the invalid suffix.

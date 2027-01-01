@@ -120,3 +120,26 @@ drivers. Each execution profile kept the same 36 matches and seven output
 differences. The release and ordinary browser profiles kept all 129 template
 results on Node 22.22.1. Separate controls for builtin expansions and direct
 method calls follow below.
+
+### 18.6. Typed builtin expansion
+
+The [pinned magic table](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/JSCodeGen/dwsJSRTL.pas#L1575-L1613)
+includes integer absolute value and parity, ceiling, floor and hexadecimal
+conversion. Before implementation, `TestInlineMagics_Calls` still found four
+helper calls and no direct parse in the entry body with inlining enabled.
+`TestCompileFixture_Transforms` found no parse in any of the six inline
+artifacts, including `CompilationNormal` which has no inline define.
+
+After expansion all nine artifacts select the expected code. With optimization
+and inlining toggled independently, four calls with side effects printed
+`11`, `2False`, `3-3`, `4255` and a final count of `4`. Controls covered a
+Variant converted to String, both hexadecimal prefixes, the 13-digit boundary,
+the maximum integer and the minimum integer's absolute value. Empty, `JKL`,
+`1FQ` and `8000000000000000` preserved `before\n` and the checked error
+at 2:9. The [bounded parse](../guide/javascript.md#inline-builtins) avoids
+upstream JavaScript's partial parses, rounded wide values and unchecked NaN.
+
+The evaluator reproduced both successful programs and the invalid suffix
+error. All four combinations matched the same 93 of 98 FunctionsMath and
+FunctionsString drivers. All five other outputs were identical across runs.
+The focused tests passed on Linux amd64 and 386 with CGO disabled.

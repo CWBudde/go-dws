@@ -17,6 +17,11 @@ func (e *emitter) builtin(fn *ir.Function, args []string, pos token.Position) (s
 			return expr, nil
 		}
 	}
+	if e.options.InlineMagics {
+		if expr := inlineMagic(fn, args, pos); expr != "" {
+			return expr, nil
+		}
+	}
 	if expr := e.arrayConversion(fn, args, pos); expr != "" {
 		return expr, nil
 	}
