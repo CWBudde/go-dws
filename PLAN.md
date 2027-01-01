@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **19.2**.
+Start with **19.3**.
 Work down one checklist at a time. The dependencies below allow independent
 work on parser tools and the embedding API.
 
@@ -56,12 +56,12 @@ including unresolved names, and compares the syntax tree as text. It never
 executes these files. Give [DOMParser](testdata/fixtures/DOMParser/) its own
 check alongside the existing formatter tests.
 
-- [x] 19.1 **Pin the three comparisons.** Add `TestCodeDOM` under
+- [x] 19.1 ([76de44a8](https://github.com/CWBudde/go-dws/commit/76de44a8ddec6c487701e9b38b25cc059032867c)) **Pin the three comparisons.** Add `TestCodeDOM` under
   `internal/testutil/codedom`. Inventory each of the 23 `.pas`/`.txt` pairs,
   each of the 46 inline compact assertions and the `ParseWithoutErrors` list.
   Reject duplicate names, missing partners and changes to the exclusion list.
   For verbose text apply only the upstream CRLF conversion and final right trim.
-- [ ] 19.2 **Retain concrete tokens.** Build `internal/codedom` on
+- [x] 19.2 **Retain concrete tokens.** Build `internal/codedom` on
   [raw lexing](internal/lexer/raw_comments_test.go) and [parser](internal/parser/)
   spans. Preserve spelling, escaped names, literal pieces, delimiters,
   comments, inactive directives and blank lines. Verify `const_comment`,

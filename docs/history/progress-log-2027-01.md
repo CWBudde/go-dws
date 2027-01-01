@@ -443,3 +443,17 @@ folder, a commented exclusion and a loop stopping at index 1. The check now
 compares selection tokens without comments. It rejects all three mutations,
 missing partners, duplicate names and equal-count replacements. The original
 test unit and files passed the inventory check. This measured the inputs only.
+
+### 19.2. Source spelling and spans
+
+`TestLiteralPieces` initially got one token for five adjacent literal parts.
+The opt-in scanner now splits them, leaving both default lexing and formatter
+lexing unchanged. `TestSourceComments` and `TestSourceSwitches` initially
+lost line flags and returned whole directives. The [source reader](../guide/pascal-outlines.md#source-text)
+now retains physical spans, including `const_comment`, all three tail comments
+and all three conditionals. It follows the upstream [unfinished comment](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/SourceUtils/dwsCodeDOM.pas#L522-L545)
+and [line flag](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/SourceUtils/dwsCodeDOM.pas#L1248-L1269)
+rules. `{$}` and `{$42}` initially passed silently and now produce diagnostics.
+Controls retained both conditional branches and parsed unresolved calls
+after include and fatal directives. Lexer coverage went from 89.2% to 89.4%
+and parser coverage stayed at 79.5%.

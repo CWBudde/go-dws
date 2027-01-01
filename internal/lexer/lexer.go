@@ -70,6 +70,7 @@ type Lexer struct {
 	preserveComments   bool
 	filterScript       bool
 	rawComments        bool
+	literalPieces      bool
 	tracing            bool
 	// stopped is set by fatal lexical errors and directive compiler stops:
 	// tokenization ends immediately, so nothing after the stop is compiled.
@@ -146,6 +147,12 @@ func WithRawComments() LexerOption {
 		l.preserveComments = true
 		l.rawComments = true
 	}
+}
+
+// WithLiteralPieces gives source tools one span per quoted string or
+// character code. The compiler normally concatenates adjacent pieces.
+func WithLiteralPieces() LexerOption {
+	return func(l *Lexer) { l.literalPieces = true }
 }
 
 // WithIncludeResolver configures how {$INCLUDE 'file'} / {$I 'file'} /
@@ -1411,7 +1418,7 @@ func (l *Lexer) readStringOrCharSequence() string {
 
 		// Check if next token is immediately adjacent (no whitespace allowed)
 		// Only concatenate truly adjacent string/char literals
-		if l.ch != '\'' && l.ch != '"' && l.ch != '#' {
+		if l.literalPieces || (l.ch != '\'' && l.ch != '"' && l.ch != '#') {
 			// No more adjacent literals
 			return builder.String()
 		}
