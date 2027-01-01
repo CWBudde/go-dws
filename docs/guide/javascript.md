@@ -149,14 +149,26 @@ Only trusted code generation fixtures and templates may include JavaScript
 `asm` blocks. In the standalone harness, `@name` refers to a checked
 DWScript variable or callback. Integer bindings convert between DWScript
 integers and JavaScript numbers. An external variable aliases a property of
-`globalThis`. An external routine can refer to a function declared in the
-top-level JavaScript block, even when called indirectly.
+`globalThis`. An external routine can refer to a function declared in a
+top-level JavaScript block, even when called indirectly or stored in a
+callback. A local override in a branch, loop or exception block ends when
+the block exits. For raw JavaScript data shared across separate `asm`
+blocks, use a function-scoped `var` or an explicit `globalThis` property.
+Generated cleanup blocks can give `let` and `const` separate lexical scopes.
+
+The host retains each exported callback view until the synchronous run
+ends, including when a script raises an exception. Replacing a managed
+variable through a binding releases its previous value. Native JavaScript
+exceptions expose their message to DWScript handlers. An uncaught error
+preserves the output already printed.
 
 Node provides no DOM. The harness supplies `Print` and `PrintLn` for raw
 JavaScript and keeps runtime checks and synchronous cleanup. Async routines
-are unsupported in this host. Embedded code executes with the privileges of
-the Node process. Defining `JS_CODEGEN` in an ordinary script does not enable
-the extension.
+are unsupported in this host. A `return`, `break` or `continue` that would
+leave an `asm` block is a backend error. Functions and loops inside the
+block can use their own control flow. Embedded code executes with the
+privileges of the Node process. Defining `JS_CODEGEN` in an ordinary script
+does not enable the extension.
 
 ## Generator options
 

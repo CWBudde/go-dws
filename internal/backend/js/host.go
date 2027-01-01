@@ -62,7 +62,11 @@ func (e *emitter) prelude() {
 }
 
 func (e *emitter) failure() {
-	e.line("  if (!(e instanceof $ScriptError)) throw e;")
+	if e.browser != nil && e.browser.Standalone {
+		e.line("  e = $hostException(e);")
+	} else {
+		e.line("  if (!(e instanceof $ScriptError)) throw e;")
+	}
 	e.line("  const error = { message: e.routine ? $message(e) : e.message, line: e.line, column: e.column };")
 	e.line("  process.stderr.write(JSON.stringify(error) + \"\\n\");")
 	e.line("  process.exitCode = 1;")

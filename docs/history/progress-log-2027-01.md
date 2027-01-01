@@ -333,3 +333,32 @@ across HTML (10), ordinary JS (57), release JS (57) and diagnostics (5).
 Both interpreter runners kept the same two in-scope failures,
 `SimpleScripts/for_in_str` and `SimpleScripts/for_in_str2`. The CLI
 reported 1,793 passes and 26 skips out of 1,821.
+
+### Phase 18 review fixes
+
+The [JavaScript interop tests](../../internal/backend/fixture/javascript_interop_test.go)
+exercise the checked fixture runner with a second driver after each case.
+They run a compilation profile, ordinary execution, inline execution and
+optimized, obfuscated, linked execution.
+
+- A native `TypeError` aborted a folder or added the JavaScript error class
+  to its message. The host now uses the [upstream message rule](../../testdata/fixtures/UJSCodeGenTests.pas#L337-L352)
+  and preserves earlier output, handlers and cleanup.
+- Taking the address of an external routine produced an invalid closure.
+  A typed adapter per declaration preserves identity and dotted receivers.
+  Dynamic calls now convert integer and callback arguments before losing
+  their type information. A side-effecting argument ran exactly once.
+- A method exposed to JavaScript kept its receiver alive after the driver
+  ended. Each exported callback view now releases its reference on normal
+  and exceptional exit. Managed slot writes and array replacements, appends,
+  deletions and truncations now retain and release the affected values.
+  A fixed array assignment preserves value semantics.
+- A raw `return` skipped cleanup and a raw `continue` bypassed the loop
+  increment. Parsing each live block separately rejects transfers to the
+  surrounding program while allowing local JavaScript functions and loops.
+- Shadowed helpers changed assignments, exception handling and call depth.
+  The controls now preserve record writes, a regular expression's end
+  anchor and 1,025 consecutive calls. Local declarations affect external
+  calls in their own lexical scope, including a loop or exception block.
+  A separately declared routine retains its original binding. This follows
+  the [pinned generator's call-site lookup](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/JSCodeGen/dwsJSCodeGen.pas#L4829-L4842).

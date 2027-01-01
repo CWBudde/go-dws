@@ -96,6 +96,9 @@ func lower(result *frontend.Result, boundaries []token.Position, page *browser.P
 	}
 	b.prepare(result.Program.Statements)
 	b.prepareBoxes(result.Program)
+	if page != nil && page.Standalone {
+		b.entry = result.Program
+	}
 	b.sections(result.Program.Statements, boundaries)
 	if p.err == nil {
 		p.bindMethods()
@@ -261,6 +264,7 @@ type body struct {
 	*program
 	environment
 	contractState
+	entry        *ast.Program
 	fn           *ir.Function
 	block        *ir.Block
 	emit         *ir.Builder

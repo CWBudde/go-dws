@@ -80,9 +80,17 @@ type emitter struct {
 	depth          int
 	options        Options
 	nativeVariants bool
+	inBody         bool
 }
 
 func (e *emitter) line(s string) {
+	if e.inBody && e.browser != nil && e.browser.Standalone {
+		s = e.browser.protectHelpers(s)
+	}
+	e.rawLine(s)
+}
+
+func (e *emitter) rawLine(s string) {
 	if s != "" {
 		e.out.WriteString(strings.Repeat("  ", e.depth))
 		e.out.WriteString(s)
@@ -142,7 +150,11 @@ func (e *emitter) script(tree *structure.Module) error {
 	}
 	e.bindHost()
 	e.line("try {")
-	e.line("  $program();")
+	if e.browser != nil && e.browser.Standalone {
+		e.line("  $runStandalone($program);")
+	} else {
+		e.line("  $program();")
+	}
 	e.line("} catch (e) {")
 	e.failure()
 	e.line("}")
@@ -167,6 +179,11 @@ func (e *emitter) declare(tree *structure.Module, names nameSet) error {
 		case f.Abstract:
 			continue
 		case f.Builtin:
+			if e.browser != nil && e.browser.Standalone {
+				if err := checkStandaloneBlock(e.browser.Inline[f]); err != nil {
+					return err
+				}
+			}
 			if _, err := e.builtin(f, make([]string, len(f.Params)), token.Position{}); err != nil {
 				return err
 			}
@@ -221,7 +238,10 @@ func (e *emitter) function(fn *structure.Function) error {
 	if len(locals) > 0 {
 		e.line("let " + strings.Join(locals, ", ") + ";")
 	}
-	if err := e.functionBody(fn); err != nil {
+	e.inBody = true
+	err := e.functionBody(fn)
+	e.inBody = false
+	if err != nil {
 		return err
 	}
 	e.depth--
@@ -279,14 +299,9 @@ func (e *emitter) instruction(in *ir.Instr) error {
 }
 
 func (e *emitter) emitResult(in *ir.Instr, rhs string) {
-	if h := e.browser; h != nil && h.Standalone {
-		if h.Inline[in.Callee] == nil {
-			rhs = h.protectHelpers(rhs)
-		} else if e.routine == "" {
-			// Global cleanup can put top-level asm inside a try block.
-			// Capture that block's lexical declarations for other routines.
-			e.bindImports()
-		}
+	if h := e.browser; h != nil && h.Standalone && h.Inline[in.Callee] != nil {
+		e.rawLine(rhs + ";")
+		return
 	}
 	if in.Result != nil {
 		rhs = e.values[in.Result] + " = " + rhs
@@ -312,7 +327,11 @@ func (e *emitter) functionBody(fn *structure.Function) error {
 	if err := e.block("try", fn.Body); err != nil {
 		return err
 	}
-	e.line("finally { $callDepth--; }")
+	if e.browser != nil && e.browser.Standalone {
+		e.line("finally { $leave(); }")
+	} else {
+		e.line("finally { $callDepth--; }")
+	}
 	return nil
 }
 

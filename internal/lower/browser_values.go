@@ -36,7 +36,11 @@ func (b *body) inlineScript(s *ast.JavaScriptStatement) {
 		return
 	}
 	defer b.temporaries()()
-	block := &browser.Block{Fragments: s.Fragments, Boxed: make([]bool, len(s.Bindings))}
+	block := &browser.Block{
+		Fragments: s.Fragments,
+		Boxed:     make([]bool, len(s.Bindings)),
+		TopLevel:  b.entry != nil && slices.Contains(b.entry.Statements, ast.Statement(s)),
+	}
 	var args []*ir.Value
 	for i, ref := range s.Bindings {
 		// A routine is a first-class reference in asm, never an implicit
@@ -86,9 +90,26 @@ func (b *body) pageInvoke(site ast.Expression, x, key *ir.Value, args []ast.Expr
 		actual = append(actual, key)
 	}
 	for _, arg := range args {
-		actual = append(actual, b.assignedValue(arg, ir.Variant))
+		actual = append(actual, b.pageArgument(arg))
 	}
 	return b.intrinsicCall(site, name, ir.Variant, actual...)
+}
+
+// A dynamic JavaScript call has no typed formals. Adapt its arguments at
+// this boundary while their types are known. Ordinary standalone Variant
+// assignment must still use DWScript's checked conversions.
+func (b *body) pageArgument(arg ast.Expression) *ir.Value {
+	if !b.browser.Standalone || isNilLiteral(arg) {
+		return b.assignedValue(arg, ir.Variant)
+	}
+	v := b.expr(arg)
+	if v.Type == ir.Variant {
+		return v
+	}
+	if x := b.pageConversion(arg, v, ir.Variant); x != nil {
+		return x
+	}
+	return b.unsupported(arg, "JavaScript call argument")
 }
 
 // A native member write operates on the receiver directly. Materialize

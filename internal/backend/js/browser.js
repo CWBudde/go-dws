@@ -16,11 +16,14 @@ function $pageView(value, signature, outward, create) {
   return view;
 }
 
-function $pageCallback(fn, signature, outward, invoke) {
+function $pageCallback(fn, signature, outward, invoke, retained) {
   return $pageView(fn, signature, outward, () => {
     // The host can keep the callback beyond the caller's final release.
     // Weak keys let the browser reclaim the wrapper and its entire closure.
-    if (outward) $retain(fn);
+    if (outward) {
+      $retain(fn);
+      retained?.push(fn);
+    }
     return (...args) => invoke(fn, args);
   });
 }
@@ -37,10 +40,14 @@ function $pageInteger(value) {
   return typeof value === "number" ? $round(value) : BigInt(value);
 }
 
-function $pageBinding(slot, read, write) {
+function $pageBinding(slot, read, write, store) {
   return {
     get v() { return read(slot.value); },
-    set v(x) { slot.value = write(x); }
+    set v(x) {
+      const next = write(x);
+      if (store) store(slot, next);
+      else slot.value = next;
+    }
   };
 }
 
@@ -48,15 +55,21 @@ function $arrayKey(k) {
   return typeof k === "string" && /^(0|[1-9][0-9]*)$/.test(k);
 }
 
-function $outArray(a, signature, read, write) {
+function $outArray(a, signature, read, write, owner) {
   return $pageView(a, signature, true, () => new Proxy(a, {
     get(t, k) { return $arrayKey(k) && k in t ? read(t[k].value) : t[k]; },
     set(t, k, v) {
-      if (!$arrayKey(k)) t[k] = v;
-      else if (k in t) t[k].value = write(v);
-      else t[k] = { value: write(v) };
+      if (k === "length" && owner) owner.resize(t, v);
+      else if (!$arrayKey(k)) t[k] = v;
+      else {
+        const next = write(v);
+        const slot = t[k] ??= {};
+        if (owner) owner.store(t, slot, next);
+        else slot.value = next;
+      }
       return true;
-    }
+    },
+    deleteProperty: owner?.deleteProperty
   }));
 }
 

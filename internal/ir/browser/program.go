@@ -26,6 +26,8 @@ type Program struct {
 type Block struct {
 	Fragments []string
 	Boxed     []bool
+	// TopLevel declarations survive synthetic blocks for managed cleanup.
+	TopLevel bool
 }
 
 // Import describes a page function, method or indexed property.

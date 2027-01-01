@@ -172,25 +172,31 @@ func (b *body) resolveFunction(site ast.Expression, n *ast.Identifier, key strin
 	return b.unsupported(site, "callable reference")
 }
 
-// Builtins do not have an executable IR body. Materialize a checked
-// adapter for the requested arity and reuse it for reference equality.
 func (b *body) builtinReference(site ast.Expression, key string, t ir.Type) *ir.Value {
 	d := b.definition(t)
-	for builtin, wrapper := range b.adapters {
-		if builtin.Name == key && b.sameCallable(wrapper, t, 0) {
-			return b.closure(site, t, wrapper, nil)
-		}
+	params := make([]*ir.Value, len(d.Params))
+	for i, typ := range d.Params {
+		params[i] = &ir.Value{Type: typ}
 	}
-	fn := b.module.AddFunction("$builtin."+key, d.Return)
-	for _, typ := range d.Params {
-		fn.AddParam("", typ)
+	return b.closure(site, t, b.intrinsic(key, d.Return, params), nil)
+}
+
+// Neither intrinsics nor imported JavaScript functions have an executable
+// IR body. A closure needs one. Cache it by declaration so repeated addresses
+// compare equal without merging distinct imports with the same signature.
+func (b *body) builtinAdapter(site ast.Expression, intrinsic *ir.Function) *ir.Function {
+	if fn := b.adapters[intrinsic]; fn != nil {
+		return fn
 	}
-	intrinsic := b.intrinsic(key, d.Return, fn.Params)
+	fn := b.module.AddFunction("$builtin."+intrinsic.Name, intrinsic.Return)
+	for _, param := range intrinsic.Params {
+		fn.AddParam(param.Name, param.Type)
+	}
 	b.adapters[intrinsic] = fn
 	f := b.body(fn, b)
 	f.emit.Return(f.emit.CallAt(site.Pos(), intrinsic, fn.Params...))
 	f.finish()
-	return b.closure(site, t, fn, nil)
+	return fn
 }
 
 func (b *body) classReferenceMethod(site *ast.Identifier, x *ir.Value, key string, t ir.Type) *ir.Value {
@@ -222,6 +228,9 @@ func (b *body) closure(site ast.Expression, t ir.Type, fn *ir.Function, captures
 		if b.definition(x.Type).Kind == ir.AddressType {
 			return b.unsupported(site, "escaping reference parameter")
 		}
+	}
+	if fn.Builtin {
+		fn = b.builtinAdapter(site, fn)
 	}
 	return b.emit.ClosureAt(site.Pos(), t, fn, captures...)
 }

@@ -144,7 +144,7 @@ inlining is enabled.
   with `--js-profile`. Reject unknown profiles and invalid target combinations
   before writing. Run Node on the actual artifact, preserve an existing output
   on transform failure and keep the default production command unchanged.
-- [x] 18.12 **Gate every profile.** Add `just js-profile-check` to run the
+- [x] [18.12](https://github.com/CWBudde/go-dws/commit/310f79e881498ef751378876ad8aa77abb6d18cd) **Gate every profile.** Add `just js-profile-check` to run the
   nine rows in CI with the [existing name checks](internal/backend/fixture/floor.go).
   Test one omitted driver, a lost execution replaced by a diagnostic, a wrong
   expectation and a missing runtime. Compare the optimized production variants

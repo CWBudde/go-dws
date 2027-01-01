@@ -573,7 +573,15 @@ func scalarBuiltin(name string) bool {
 // Intrinsics have a concrete signature per argument tuple, including PrintLn.
 func (p *program) intrinsic(name string, ret ir.Type, args []*ir.Value) *ir.Function {
 	for _, fn := range p.module.Functions {
-		if fn.Builtin && fn.Name == name && fn.Return == ret && slices.EqualFunc(fn.Params, args, func(a, b *ir.Value) bool { return a.Type == b.Type }) {
+		if !fn.Builtin || fn.Name != name || fn.Return != ret {
+			continue
+		}
+		if p.browser != nil {
+			if _, imported := p.browser.Imports[fn]; imported {
+				continue
+			}
+		}
+		if slices.EqualFunc(fn.Params, args, func(a, b *ir.Value) bool { return a.Type == b.Type }) {
 			return fn
 		}
 	}

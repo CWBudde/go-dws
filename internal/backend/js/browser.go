@@ -13,12 +13,13 @@ import (
 
 type browserHost struct {
 	*browser.Program
-	resume    string
-	host      string
-	links     map[string]string
-	reserved  map[string]bool
-	accessors []string
-	helpers   []string
+	resume      string
+	host        string
+	links       map[string]string
+	reserved    map[string]bool
+	accessors   []string
+	importNames []string
+	helpers     []string
 }
 
 // ResumeName is the one page-level binding needed when a generator
@@ -225,6 +226,7 @@ func (h *browserHost) link(name string) string {
 	table := "$page"
 	if h.Standalone {
 		table = h.host + ".imports"
+		h.importNames = append(h.importNames, name)
 	}
 	ref := table + "[" + strconv.Itoa(len(h.accessors)) + "]"
 	h.links[name] = ref
@@ -242,7 +244,11 @@ func (e *emitter) toPage(t ir.Type, v string) string {
 		return "Number(" + v + ")"
 	}
 	if d := e.definition(t); d.Kind == ir.ArrayType {
-		return "$outArray(" + v + ", " + strconv.Itoa(int(t)) + ", x => " + e.toPage(d.Elem, "x") + ", x => " + e.fromPage(d.Elem, "x") + ")"
+		var owner string
+		if e.browser.Standalone && e.managed(d.Elem) {
+			owner = ", $hostArray"
+		}
+		return "$outArray(" + v + ", " + strconv.Itoa(int(t)) + ", x => " + e.toPage(d.Elem, "x") + ", x => " + e.fromPage(d.Elem, "x") + owner + ")"
 	} else if d.Kind == ir.FunctionType {
 		return e.pageCallback(t, v, true)
 	}
@@ -274,6 +280,9 @@ func (e *emitter) pageCallback(t ir.Type, v string, outward bool) string {
 		args[i] = in(typ, "a["+strconv.Itoa(i)+"]")
 	}
 	call := out(d.Return, "fn("+strings.Join(args, ", ")+")")
+	if outward && e.browser.Standalone {
+		call += ", $hostCallbacks"
+	}
 	return "$pageCallback(" + v + ", " + strconv.Itoa(int(t)) + ", " + strconv.FormatBool(outward) + ", (fn, a) => " + call + ")"
 }
 
@@ -314,6 +323,19 @@ func (e *emitter) pageCall(fn *ir.Function, imp browser.Import, args []string) s
 
 var scriptEnd = regexp.MustCompile(`(?i)</script`)
 
+// A standalone binding can replace an owning slot, just like a DWScript
+// var argument. Assign inline values into their existing backing storage.
+func (e *emitter) inlineBinding(t ir.Type, arg string) string {
+	var store string
+	if e.browser.Standalone && e.managed(t) {
+		store = ", $storeRef"
+		if e.inline(t) {
+			store = ", (slot, value) => $assign($writable(slot), value)"
+		}
+	}
+	return "$pageBinding(" + arg + ", x => " + e.toPage(t, "x") + ", x => " + e.fromPage(t, "x") + store + ")"
+}
+
 func (e *emitter) inlineScript(block *browser.Block, fn *ir.Function, args []string) string {
 	var code strings.Builder
 	if e.page() {
@@ -326,8 +348,7 @@ func (e *emitter) inlineScript(block *browser.Block, fn *ir.Function, args []str
 			code.WriteString(e.browser.protectHelpers(e.toPage(param, arg)))
 			continue
 		}
-		t := e.definition(param).Elem
-		binding := "$pageBinding(" + arg + ", x => " + e.toPage(t, "x") + ", x => " + e.fromPage(t, "x") + ")"
+		binding := e.inlineBinding(e.definition(param).Elem, arg)
 		code.WriteString(e.browser.protectHelpers(binding))
 		if !block.Boxed[i] {
 			code.WriteString(".v")

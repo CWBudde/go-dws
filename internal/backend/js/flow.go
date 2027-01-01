@@ -8,6 +8,11 @@ import (
 )
 
 func (e *emitter) seq(body structure.Seq) error {
+	if h := e.browser; h != nil && len(h.importNames) != 0 && len(h.Inline) != 0 {
+		outer := h.links
+		e.bindScopeImports(body)
+		defer func() { h.links = outer }()
+	}
 	for _, s := range body {
 		if err := e.statement(s); err != nil {
 			return err
@@ -89,9 +94,12 @@ func (e *emitter) protect(s *structure.Try) error {
 	}
 	e.line("catch ($error) {")
 	e.depth++
-	if e.browser != nil {
+	switch {
+	case e.browser != nil && e.browser.Standalone:
+		e.line("$error = $hostException($error);")
+	case e.browser != nil:
 		e.line("$error = $pageException($error);")
-	} else {
+	default:
 		e.line("if (!($error instanceof $ScriptError)) throw $error;")
 	}
 	e.line(e.values[s.Exception] + " = $error;")
