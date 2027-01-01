@@ -373,3 +373,10 @@ ordinary candidate matched the original `js` file. Naming
 `CompilationNormal` produced its two drivers and one of the ten stored
 rows. The [update instructions](../decisions/compiler-backends.md#running-backend-fixtures)
 now distinguish the two paths and protect the other rows.
+
+The earlier per-block check caught the malformed source in
+`TestCompileJS_TransformFailure` before it reached the whole-program
+transform. The test now supplies two individually valid blocks that
+declare the same constant. The transform rejects the combined program
+and leaves the existing output unchanged. The separate malformed-block
+control still checks rejection of an individual driver.

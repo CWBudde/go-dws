@@ -19,9 +19,10 @@ func TestCompileJS_TransformFailure(t *testing.T) {
 	if err := os.WriteFile(out, []byte("keep"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	// Only the trusted harness can supply raw JS. Use its malformed
-	// fragment to exercise a real esbuild error at the emitter boundary.
-	r := fixtureconfig.AnalyzeJavaScript(path, "asm const = 1; end;")
+	// Each trusted block passes its own syntax and control-flow checks.
+	// Combining the declarations in one scope must fail during the actual
+	// whole-program transform, before the CLI replaces the previous file.
+	r := fixtureconfig.AnalyzeJavaScript(path, "asm const x = 1; end; asm const x = 2; end;")
 	m, err := lower.JavaScript(r)
 	if err != nil {
 		t.Fatal(err)
