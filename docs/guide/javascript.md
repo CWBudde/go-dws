@@ -82,3 +82,23 @@ JavaScript and keeps runtime checks and synchronous cleanup. Async routines
 are unsupported in this host. Embedded code executes with the privileges of
 the Node process. Defining `JS_CODEGEN` in an ordinary script does not enable
 the extension.
+
+## Generator options
+
+Inside the repository, `js.EmitWithOptions(module, js.Options{})` is
+byte-for-byte equivalent to `js.Emit(module)`. A standalone program always
+uses the checked Node host. The fixture harness applies the same transforms
+with its own Variant conventions. The browser compiler shares folding and
+the esbuild transform and controls its page wrapper separately.
+
+The six switches are independent. `Optimize` folds constants and simplifies
+syntax, `InlineMagics` selects builtin expansions, `SmartLink` removes dead
+declarations, `Devirtualize` specializes proven method calls, `Obfuscate`
+renames private identifiers and `OptimizeForSize` removes unnecessary
+whitespace. Compiling a driver with different settings reuses no mutable
+generator state.
+
+Every module must pass verification. Without smart linking, an unsupported
+builtin fails emission even in an unused routine. With smart linking, the
+backend checks support for the declarations reachable from the program.
+Errors return no partial artifact.

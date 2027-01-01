@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/evanw/esbuild/pkg/api"
+
 	"github.com/cwbudde/go-dws/internal/ir"
 	"github.com/cwbudde/go-dws/internal/structure"
 	"github.com/cwbudde/go-dws/pkg/token"
@@ -16,16 +18,16 @@ import (
 // Interfaces boxed in Variants use the same representation as DWScript.
 // Invalid input and unsupported operations return no partial script.
 func Emit(m *ir.Module) ([]byte, error) {
-	return emit(m, true, nil)
+	return EmitWithOptions(m, Options{})
 }
 
 // EmitForUJSCodeGen preserves the Variant conventions of upstream's JavaScript
 // harness. It shares the production lowering and cleanup path.
 func EmitForUJSCodeGen(m *ir.Module) ([]byte, error) {
-	return emit(m, false, nil)
+	return emit(m, false, nil, Options{})
 }
 
-func emit(m *ir.Module, nativeVariants bool, browser *browserHost) ([]byte, error) {
+func emit(m *ir.Module, nativeVariants bool, browser *browserHost, opts Options) ([]byte, error) {
 	tree, err := structure.Build(m)
 	if err != nil {
 		return nil, fmt.Errorf("invalid IR: %w", err)
@@ -37,17 +39,29 @@ func emit(m *ir.Module, nativeVariants bool, browser *browserHost) ([]byte, erro
 		return nil, err
 	}
 	e := emitter{
-		browser: browser,
-		module:  m, globals: make(map[*ir.Global]string), routines: make(map[*ir.Function]string),
+		browser: browser, options: opts,
+		module: m, globals: make(map[*ir.Global]string), routines: make(map[*ir.Function]string),
 		nativeVariants: nativeVariants,
+	}
+	if opts.SmartLink && !e.page() {
+		e.link()
 	}
 	if err = e.script(tree); err != nil {
 		return nil, err
 	}
-	return []byte(e.out.String()), nil
+	code := e.out.String()
+	if !e.page() {
+		code, err = opts.transform(code, api.PlatformNode)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return []byte(code), nil
 }
 
 type emitter struct {
+	constants      map[*ir.Value]any
+	live           map[*ir.Function]bool
 	browser        *browserHost
 	module         *ir.Module
 	globals        map[*ir.Global]string
@@ -57,6 +71,7 @@ type emitter struct {
 	routine        string
 	out            strings.Builder
 	depth          int
+	options        Options
 	nativeVariants bool
 }
 
@@ -101,7 +116,7 @@ func (e *emitter) script(tree *structure.Module) error {
 		return err
 	}
 	for _, fn := range tree.Functions {
-		if !fn.Source.Builtin && !fn.Source.Abstract {
+		if e.keeps(fn.Source) && !fn.Source.Builtin && !fn.Source.Abstract {
 			if err := e.function(fn); err != nil {
 				return fmt.Errorf("function %q: %w", fn.Source.Name, err)
 			}
@@ -129,6 +144,9 @@ func (e *emitter) declare(tree *structure.Module, names nameSet) error {
 	for i, fn := range tree.Functions {
 		f := fn.Source
 		e.functionIDs[f] = i
+		if !e.keeps(f) {
+			continue
+		}
 		switch {
 		case i == 0:
 			e.routines[f] = "$program"
@@ -145,12 +163,21 @@ func (e *emitter) declare(tree *structure.Module, names nameSet) error {
 	return nil
 }
 
-func (e *emitter) function(fn *structure.Function) error {
-	e.routine = ""
-	if fn.Source != e.module.Functions[0] && (e.browser == nil || !e.browser.obfuscate) {
-		e.routine = fn.Source.Name
+// Standalone exception messages always identify the DWScript routine,
+// including when its private JavaScript identifier has been shortened.
+func (e *emitter) diagnosticName(f *ir.Function) string {
+	if f == e.module.Functions[0] || e.page() && e.options.Obfuscate {
+		return ""
 	}
+	return f.Name
+}
+
+func (e *emitter) function(fn *structure.Function) error {
+	e.routine = e.diagnosticName(fn.Source)
 	e.values = make(map[*ir.Value]string, len(fn.Locals)+len(fn.Source.Params))
+	if e.options.Optimize {
+		e.constants = make(map[*ir.Value]any)
+	}
 	e.bindConstants(fn.Body)
 	names := make(nameSet)
 	for _, v := range fn.Source.Params {

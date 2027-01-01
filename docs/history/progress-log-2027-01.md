@@ -96,3 +96,27 @@ Node matched the two driver expectations. Its checked conversion throws on
 `JKL` before the JavaScript guard. A separate control verifies writes to `@i`.
 Compilation reached 958 emissions plus 17 rejections. Execution gained
 `external` with no lost matches, reaching 923 executions plus 17 rejections.
+
+### 18.5. Independent emission options
+
+`TestEmitWithOptions_RepeatedEmissions` initially retained the subtraction,
+the unused routine and the private name, and size reduction had no effect.
+`TestEmitWithOptions_DeadUnsupported` also failed on an unreachable builtin.
+The [standalone options](../guide/javascript.md#generator-options) now drive
+a per-emission constant table and shared esbuild transform. Smart linking
+starts after full IR verification and before generating intrinsic adapters.
+The reachable and malformed controls both reject without returning code.
+
+Eight configurations of one verified graph produced the same bytes in
+forward and reverse order. A pre-phase CLI and this compiler generated
+identical 99,096-byte programs for a boxed interface, subtraction and final
+release. Both printed `TInterfaceSymbol`, `12341` and `released` on separate
+lines. With a division by zero at 7:11, the optimized linked and renamed
+program retained the error coordinates and cleanup. The upstream Variant
+control printed `[]` where production printed `TInterfaceSymbol`.
+
+Both compilation profiles emitted all 43 InterfacesPass and FunctionsVariant
+drivers. Each execution profile kept the same 36 matches and seven output
+differences. The release and ordinary browser profiles kept all 129 template
+results on Node 22.22.1. Separate controls for builtin expansions and direct
+method calls follow below.

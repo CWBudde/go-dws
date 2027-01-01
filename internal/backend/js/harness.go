@@ -9,13 +9,13 @@ import (
 
 // EmitHarness emits a checked Node.js program for the trusted upstream
 // JavaScript harness, including its typed external and inline bindings.
-func EmitHarness(m *browser.Program) ([]byte, error) {
+func EmitHarness(m *browser.Program, opts Options) ([]byte, error) {
 	if m == nil || !m.Standalone || m.Release {
 		return nil, errors.New("expected checked standalone JavaScript bindings")
 	}
 	h := &browserHost{Program: m, links: make(map[string]string)}
 	h.reserveInlineNames()
-	return emit(m.Module, false, h)
+	return emit(m.Module, false, h, opts)
 }
 
 func (e *emitter) page() bool {

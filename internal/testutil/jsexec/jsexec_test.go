@@ -1,13 +1,16 @@
 package jsexec
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/cwbudde/go-dws/internal/backend"
 	"github.com/cwbudde/go-dws/internal/backend/js"
+	"github.com/cwbudde/go-dws/internal/fixtureconfig"
 	"github.com/cwbudde/go-dws/internal/ir"
 )
 
@@ -83,5 +86,38 @@ func TestVerifyEmission(t *testing.T) {
 	}
 	if err := verifyEmission(src); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCompileFixture_Transforms(t *testing.T) {
+	const code = `
+procedure Never; begin Print('dead-routine'); end;
+procedure Active; begin PrintLn(12346-5); end;
+Active;`
+	for _, p := range fixtureconfig.JavaScriptProfiles() {
+		t.Run(p.Name, func(t *testing.T) {
+			dir := t.TempDir()
+			result := p.Analyze("SimpleScripts/test.pas", code)
+			if _, err := CompileFixture(t.Context(), result, dir, p); err != nil {
+				t.Fatal(err)
+			}
+			files, err := filepath.Glob(filepath.Join(dir, "*.js"))
+			if err != nil || len(files) != 1 {
+				t.Fatalf("generated files %v, %v", files, err)
+			}
+			src, err := os.ReadFile(files[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			for needle, want := range map[string]bool{
+				"12341n":       p.Optimize,
+				"dead-routine": !p.SmartLink,
+				"fn_Active":    !p.Obfuscate,
+			} {
+				if bytes.Contains(src, []byte(needle)) != want {
+					t.Errorf("want presence of %q = %t", needle, want)
+				}
+			}
+		})
 	}
 }

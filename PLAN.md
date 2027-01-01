@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **18.5**.
+Start with **18.6**.
 Work down one checklist at a time. The dependencies below allow independent
 work on the JavaScript backend, parser tools and embedding API.
 
@@ -97,7 +97,7 @@ inlining is enabled.
   [diagnostic envelopes](internal/backend/fixture/profile.go), partial output,
   deadlines, output limits and timezone. Invalid tools and incomplete runs
   invalidate the report.
-- [x] 18.4 **Support the JS harness language settings.** Exercise the guarded
+- [x] [18.4](https://github.com/CWBudde/go-dws/commit/8ef489dd57c2ecaa568371526f4bd8dabe765241) **Support the JS harness language settings.** Exercise the guarded
   `asm` in `SimpleScripts/external` and `FunctionsString/hextoint_err`.
   Reuse checked JS bindings for `@i`, externals and callbacks without a page
   or a DOM. Compare the Node observation with the upstream Chromium console
@@ -105,7 +105,7 @@ inlining is enabled.
 
 ### Emission and integration
 
-- [ ] 18.5 **Separate transformations from the host.** Add
+- [x] 18.5 **Separate transformations from the host.** Add
   `func EmitWithOptions(m *ir.Module, opts Options) ([]byte, error)` to
   `internal/backend/js`. Require `Options{}` to match `js.Emit` byte for byte.
   Keep inlining, optimization, smart linking, devirtualization, obfuscation

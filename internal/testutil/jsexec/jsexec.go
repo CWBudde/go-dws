@@ -33,7 +33,11 @@ func CompileFixture(ctx context.Context, r *frontend.Result, dir string, p fixtu
 	if err != nil {
 		return nil, err
 	}
-	code, err := js.EmitHarness(m)
+	code, err := js.EmitHarness(m, js.Options{
+		Optimize: p.Optimize, InlineMagics: p.InlineMagics,
+		SmartLink: p.SmartLink, Devirtualize: p.Devirtualize,
+		Obfuscate: p.Obfuscate, OptimizeForSize: p.OptimizeForSize,
+	})
 	if err != nil {
 		return nil, err
 	}

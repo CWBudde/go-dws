@@ -13,13 +13,11 @@ import (
 
 type browserHost struct {
 	*browser.Program
-	constants map[*ir.Value]any
 	direct    map[methodSlot]bool
 	resume    string
 	links     map[string]string
 	reserved  map[string]bool
 	accessors []string
-	obfuscate bool
 }
 
 // ResumeName is the one page-level binding needed when a generator
@@ -46,15 +44,12 @@ func EmitBrowser(m *browser.Program, sections int, id uint, opts BrowserOptions)
 	if m.Release {
 		opts = BrowserOptions{Optimize: true, SmartLink: true, Obfuscate: true}
 	}
-	h := &browserHost{Program: m, links: make(map[string]string), obfuscate: opts.Obfuscate}
+	h := &browserHost{Program: m, links: make(map[string]string)}
 	h.reserveInlineNames()
-	if opts.Optimize {
-		h.constants = make(map[*ir.Value]any)
-	}
 	if sections > 1 {
 		h.resume = ResumeName(id)
 	}
-	code, err := emit(m.Module, false, h)
+	code, err := emit(m.Module, false, h, Options{Optimize: opts.Optimize, Obfuscate: opts.Obfuscate})
 	if err != nil {
 		return nil, err
 	}
