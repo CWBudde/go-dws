@@ -557,8 +557,8 @@ func (e *Evaluator) evalCompoundIdentifierAssignment(
 		return &runtime.NilValue{}
 	}
 
-	result := e.applyCompoundOperation(stmt.Operator, currentVal, rightVal, stmt, ctx)
-	if isError(result) || ctx.Exception() != nil {
+	result, write := e.applyCompoundOperation(stmt, currentVal, rightVal, ctx)
+	if !write {
 		return result
 	}
 
@@ -643,8 +643,8 @@ func (e *Evaluator) compoundAssignToField(
 		return &runtime.NilValue{}
 	}
 
-	result := e.applyCompoundOperation(stmt.Operator, fieldValue, rightVal, target, ctx)
-	if isError(result) || ctx.Exception() != nil {
+	result, write := e.applyCompoundOperation(stmt, fieldValue, rightVal, ctx)
+	if !write {
 		return result
 	}
 
@@ -672,8 +672,8 @@ func (e *Evaluator) compoundAssignToClassVarViaSelf(
 		return &runtime.NilValue{}
 	}
 
-	result := e.applyCompoundOperation(stmt.Operator, classVarValue, rightVal, target, ctx)
-	if isError(result) || ctx.Exception() != nil {
+	result, write := e.applyCompoundOperation(stmt, classVarValue, rightVal, ctx)
+	if !write {
 		return result
 	}
 
@@ -717,8 +717,8 @@ func (e *Evaluator) compoundAssignToProperty(
 		return &runtime.NilValue{}
 	}
 
-	result := e.applyCompoundOperation(stmt.Operator, currentPropValue, rightVal, target, ctx)
-	if isError(result) || ctx.Exception() != nil {
+	result, write := e.applyCompoundOperation(stmt, currentPropValue, rightVal, ctx)
+	if !write {
 		return result
 	}
 
@@ -753,8 +753,8 @@ func (e *Evaluator) compoundAssignToCurrentClassVar(
 		return &runtime.NilValue{}
 	}
 
-	result := e.applyCompoundOperation(stmt.Operator, classVarValue, rightVal, target, ctx)
-	if isError(result) || ctx.Exception() != nil {
+	result, write := e.applyCompoundOperation(stmt, classVarValue, rightVal, ctx)
+	if !write {
 		return result
 	}
 
@@ -784,8 +784,8 @@ func (e *Evaluator) compoundAssignToReference(
 		return &runtime.NilValue{}
 	}
 
-	result := e.applyCompoundOperation(stmt.Operator, derefVal, rightVal, stmt, ctx)
-	if isError(result) || ctx.Exception() != nil {
+	result, write := e.applyCompoundOperation(stmt, derefVal, rightVal, ctx)
+	if !write {
 		return result
 	}
 

@@ -66,6 +66,37 @@ func (r *OperatorRegistry) Lookup(operator string, operandTypes []Type) (*Operat
 	return SelectOperatorOverload(operandTypes, entries, func(entry *OperatorSignature) []Type { return entry.OperandTypes })
 }
 
+func (r *OperatorRegistry) lookupClass(operator string, operands []Type) (*OperatorSignature, bool) {
+	entries, _ := r.entries.Get(operator)
+	return SelectClassOperatorOverload(operator, operands, entries, func(entry *OperatorSignature) []Type { return entry.OperandTypes })
+}
+
+// SelectClassOperatorOverload resolves an instance operator on one class.
+// A Variant parameter is a fallback after the typed matches. Keep this
+// conversion local to class operators, where the operand is a method argument.
+func SelectClassOperatorOverload[T any](operator string, operands []Type, entries []T, signature func(T) []Type) (T, bool) {
+	selected, ok := SelectOperatorOverload(operands, entries, signature)
+	if ok || len(entries) == 0 || len(operands) != 2 {
+		return selected, ok
+	}
+	arg := 1
+	switch operator {
+	case "+=", "-=", "*=", "/=", "^=":
+	default:
+		if !ident.Equal(operator, "in") {
+			return selected, false
+		}
+		arg = 0
+	}
+	actual := GetUnderlyingType(operands[arg])
+	if actual == nil || !variantOverloadType(actual.TypeKind()) {
+		return selected, false
+	}
+	boxed := [2]Type{operands[0], operands[1]}
+	boxed[arg] = VARIANT
+	return SelectOperatorOverload(boxed[:], entries, signature)
+}
+
 // SelectOperatorOverload chooses an exact signature before compatible signatures.
 // Class ancestor distances are ordered left to right, matching the runtime's
 // historical operand-chain traversal. Equal matches retain declaration order.

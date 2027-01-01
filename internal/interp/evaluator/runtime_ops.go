@@ -471,21 +471,31 @@ func (e *Evaluator) evalTryBinaryOperator(operator string, left, right Value, le
 	if stmt, ok := node.(*ast.AssignmentStatement); ok && leftExpr == nil && rightExpr == nil {
 		leftExpr, rightExpr = stmt.Target, stmt.Value
 	}
-	return e.evalTryOperator(operator, []Value{left, right}, []ast.Expression{leftExpr, rightExpr}, node, ctx)
+	result, kind := e.evalTryOperator(operator, []Value{left, right}, []ast.Expression{leftExpr, rightExpr}, node, ctx)
+	return result, kind != noOperator
 }
 
 // evalTryUnaryOperator invokes a matching class or global unary operator.
 func (e *Evaluator) evalTryUnaryOperator(operator string, operand Value, operandExpr ast.Expression, node ast.Node, ctx *ExecutionContext) (Value, bool) {
-	return e.evalTryOperator(operator, []Value{operand}, []ast.Expression{operandExpr}, node, ctx)
+	result, kind := e.evalTryOperator(operator, []Value{operand}, []ast.Expression{operandExpr}, node, ctx)
+	return result, kind != noOperator
 }
+
+type operatorCall uint8
+
+const (
+	noOperator operatorCall = iota
+	valueOperator
+	instanceOperator
+)
 
 // evalTryOperator searches the operand classes in source order, then globals.
 // Both lookups use the checked operand types. A derived instance in a base
 // variable can override a virtual implementation, but cannot select another
 // operator declaration. Unchecked expressions retain value-based lookup.
-func (e *Evaluator) evalTryOperator(operator string, operands []Value, exprs []ast.Expression, node ast.Node, ctx *ExecutionContext) (Value, bool) {
+func (e *Evaluator) evalTryOperator(operator string, operands []Value, exprs []ast.Expression, node ast.Node, ctx *ExecutionContext) (Value, operatorCall) {
 	if e.typeSystem == nil {
-		return nil, false
+		return nil, noOperator
 	}
 	operandTypes := make([]types.Type, len(operands))
 	for i, value := range operands {
@@ -505,13 +515,17 @@ func (e *Evaluator) evalTryOperator(operator string, operands []Value, exprs []a
 			continue
 		}
 		if entry, found := info.LookupOperator(operator, operandTypes); found {
-			return e.invokeRuntimeOperatorEntry(entry, operands, node, ctx), true
+			kind := valueOperator
+			if !entry.IsClassMethod && entry.SelfIndex == 0 {
+				kind = instanceOperator
+			}
+			return e.invokeRuntimeOperatorEntry(entry, operands, node, ctx), kind
 		}
 	}
 	if entry, found := e.typeSystem.Operators().Lookup(operator, operandTypes); found {
-		return e.invokeGlobalOperatorEntry(entry, operands, node, ctx), true
+		return e.invokeGlobalOperatorEntry(entry, operands, node, ctx), valueOperator
 	}
-	return nil, false
+	return nil, noOperator
 }
 
 func (e *Evaluator) operatorClass(class *types.ClassType, operand Value) runtime.IClassInfo {
@@ -555,13 +569,7 @@ func (e *Evaluator) invokeRuntimeOperatorEntry(entry *runtime.OperatorEntry, ope
 		if method == nil {
 			return e.newError(node, "operator method '%s' not found", entry.BindingName)
 		}
-		result := e.executeObjectMethodDirect(obj, method, args, node, ctx)
-		// For procedures (no return type), return self so compound assignment
-		// like 't += x' doesn't overwrite t with nil.
-		if method.IsProcedure() {
-			return selfVal
-		}
-		return result
+		return e.executeObjectMethodDirect(obj, method, args, node, ctx)
 	}
 
 	// Global operator — no class

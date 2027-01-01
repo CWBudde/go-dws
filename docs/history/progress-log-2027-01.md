@@ -1012,3 +1012,35 @@ the checks gave the following results.
 - `just check-fmt`, `go vet ./...`, `go build ./...`, `go mod tidy -diff`
   and `actionlint .github/workflows/test-fixtures.yaml` passed.
   The lint comparison with `46f8f3b6` reported zero new findings.
+
+## Phase 22. Collections and file helpers
+
+### 22.1 Strings and builders
+
+[The six original drivers](../../internal/testutil/hosttest/classes_test.go)
+initially failed to compile in `TestClassesStrings` on `298fba40`. The
+`VarToStr` control printed `3.14`. After registration, `TStrings2` exposed
+an integer replacing the receiver of `+=` and `TStringBuilder` rejected a
+string for the Variant operand. [The class operator test](../../pkg/dwscript/compound_class_test.go)
+reproduced both in isolation. It also exposed a setter call and a restored
+binding after a method cleared its own receiver.
+
+The [pinned compiler](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompilerUtils.pas)
+builds a method call for these operators. The evaluator now preserves
+the method's effects and discards its result without a write to the
+receiver. The checker and evaluator consider a compatible Variant method
+after typed matches in each class. A further control initially dispatched
+to a parent String method ahead of a child's Variant method. The runtime
+now [searches each class in turn](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsSymbols.pas)
+without duplicating parent entries. Both checked and unchecked tests pass.
+
+The opt-in [Classes unit](../guide/host-units.md#classes) uses managed
+entries and per-instance builders. The [reference declarations](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/ClassesLib/dwsClassesLibModule.dfm),
+[string list implementation](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/ClassesLib/dwsClasses.pas)
+and [stream implementation](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsUtils.pas)
+supply the field quoting, lookup and stream-size rules. Each original
+`TStringBuilder`, `TStrings`, `TStrings2`, `TStrings_in`, `TStrings_names`
+and `inference` driver compiled once and matched twice. Additional tests
+check CRLF directly, empty fields, doubled quotes, chaining, duplicate
+policies, sorted insertion, missing keys, failed edits and cross-engine
+grants.

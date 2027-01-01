@@ -255,21 +255,13 @@ func (c *ClassInfo) GetVirtualMethodTable() map[string]*VirtualMethodEntry {
 	return c.VirtualMethods
 }
 
-// LookupOperator finds an operator overload
-// Note: This method doesn't support inheritance checking because it can't access typeSystem
-// (interface constraint). Use lookupOperator directly when inheritance checking is needed.
+// LookupOperator selects the nearest class's matching method using the
+// same per-class order as the type checker.
 func (c *ClassInfo) LookupOperator(operator string, operandTypes []types.Type) (*OperatorEntry, bool) {
-	if c == nil || c.Operators == nil {
-		return nil, false
-	}
-	// Use nil typeSystem for exact match only (no inheritance checking)
 	entry, found := c.lookupOperator(operator, operandTypes)
-	if !found || entry == nil {
+	if !found {
 		return nil, false
 	}
-	// Note: OperatorEntry is currently a placeholder.
-	// Operator lookup is only used within interp package, so returning
-	// a simplified version here. Full implementation when needed.
 	return &OperatorEntry{
 		Operator:      entry.Operator,
 		OperandTypes:  entry.OperandTypes,
@@ -557,13 +549,17 @@ func (c *ClassInfo) getDefaultProperty() *types.PropertyInfo {
 
 // lookupOperator searches class operators using assignment-compatible operand types.
 func (c *ClassInfo) lookupOperator(operator string, operandTypes []types.Type) (*ClassOperatorEntry, bool) {
-	var entries []*ClassOperatorEntry
+	key := ident.Normalize(operator)
 	for current := c; current != nil; current = current.Parent {
-		if current.Operators != nil {
-			entries = append(entries, current.Operators.entries[ident.Normalize(operator)]...)
+		if current.Operators == nil {
+			continue
+		}
+		entries := current.Operators.entries[key]
+		if entry, ok := types.SelectClassOperatorOverload(operator, operandTypes, entries, func(e *ClassOperatorEntry) []types.Type { return e.OperandTypes }); ok {
+			return entry, true
 		}
 	}
-	return types.SelectOperatorOverload(operandTypes, entries, func(entry *ClassOperatorEntry) []types.Type { return entry.OperandTypes })
+	return nil, false
 }
 
 // HasConstructor checks whether the class or its ancestors declare a constructor with the given name.

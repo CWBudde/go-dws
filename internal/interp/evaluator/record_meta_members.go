@@ -124,8 +124,8 @@ func (e *Evaluator) compoundRecordMetaProperty(record *runtime.RecordTypeValue, 
 	if isError(right) || ctx.Exception() != nil {
 		return right
 	}
-	result := e.applyCompoundOperation(stmt.Operator, current, right, stmt, ctx)
-	if isError(result) || ctx.Exception() != nil {
+	result, write := e.applyCompoundOperation(stmt, current, right, ctx)
+	if !write {
 		return result
 	}
 	return e.recordMetaPropertyWrite(record, prop, indices, result, stmt, ctx)

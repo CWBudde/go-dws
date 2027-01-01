@@ -290,3 +290,44 @@ exists. Reading either member without a configured request raises
 Use a separate engine per request and a separate program for each
 concurrent execution. The executing engine must grant `System.Net` under
 an explicit policy. DNS lookups and response APIs are outside this subset.
+
+## Classes
+
+Import [`pkg/dwscript/classes`](../../pkg/dwscript/classes/) and call
+`classes.Register(engine)` before compiling. This imports `Classes` implicitly.
+With an explicit policy, include `"Classes"` in `Capabilities.HostUnits`.
+No source directory, host call or file grant is needed.
+
+```pascal
+var lines := TStringList.Create;
+lines.CommaText := '"first, second",last';
+lines += 'another';
+lines.Sort;
+var b := TStringBuilder.Create;
+b.Append(lines[0]).Append(': ');
+b += lines.Count;
+PrintLn(b.ToString);   // another: 3
+```
+
+- `TStringBuilder.Append` converts a Variant to text and returns the same
+  builder. `+=`, `Clear`, `Length` and `ToString` operate on that instance.
+  Like the original write stream, the builder reports its byte count in
+  UTF-16. For example, appending `é😀` adds six bytes. The resulting script
+  string still has [two characters](../decisions/string-encoding.md).
+- `TStrings` supports zero-based `Strings[i]`, also written `list[i]`.
+  Use `Count`, `Get`, `Add`, `Insert`, `Delete`, `Exchange`, `Move`, `Remove`,
+  `Clear`, `IndexOf` and `Contains`. The operators `+=`, `-=` and `in`
+  call the corresponding methods. Invalid indices raise an exception.
+- `Text` accepts CR, LF and CRLF, and writes CRLF after each entry.
+  `CommaText` accepts commas and unquoted whitespace as separators.
+  Use double quotes around a field with spaces or commas and double an
+  embedded quote. `Names[i]`, `Values[name]`, `ValueFromIndex[i]` and
+  `IndexOfName` use the first equals sign. Assigning an empty `Values[name]`
+  deletes that entry. A missing value reads as the empty string.
+- `TStringList` adds `CaseSensitive` (initially false), `Sort`, `Sorted`,
+  `Find` and `Duplicates`. `Find` searches ordered entries and sets its
+  index argument to the match or insertion point. With `Sorted` enabled,
+  use `Add` to insert in order. The default `dupIgnore` keeps an existing
+  match. `dupAccept` permits duplicates and `dupError` raises an exception.
+  Comparisons use the interpreter's `CompareStr` and `CompareText`.
+  File loading and saving are unavailable.

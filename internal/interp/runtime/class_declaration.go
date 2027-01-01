@@ -86,7 +86,8 @@ func (c *ClassInfo) DefineInEnv(env *Environment) {
 	}
 }
 
-// SetParentClass sets the parent once and inherits its field, method, constructor, and operator bindings.
+// SetParentClass links the parent and inherits its constructors. Operator
+// resolution walks the parent chain after checking the local declarations.
 func (c *ClassInfo) SetParentClass(parent any) {
 	parentClass, ok := parent.(*ClassInfo)
 	if c == nil || !ok || parentClass == nil || c.Parent != nil {
@@ -108,8 +109,6 @@ func (c *ClassInfo) SetParentClass(parent any) {
 	for name, overloads := range parentClass.ConstructorOverloads {
 		c.ConstructorOverloads[ident.Normalize(name)] = append([]*MethodMetadata(nil), overloads...)
 	}
-
-	c.Operators = parentClass.Operators.Clone()
 }
 
 // AddImplementedInterface records an implemented runtime interface and its metadata name.

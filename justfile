@@ -51,7 +51,7 @@ fixture-check:
 
 # Compare installed offline libraries separately from the language score
 host-check:
-    go test -count=1 -v ./internal/testutil/hosttest ./pkg/dwscript/weblib
+    go test -count=1 -v ./internal/testutil/hosttest ./pkg/dwscript/weblib ./pkg/dwscript/classes
 
 # Check Pascal source outlines and the syntax-only corpus
 codedom-check:

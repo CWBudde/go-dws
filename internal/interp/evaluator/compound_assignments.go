@@ -59,12 +59,9 @@ func (e *Evaluator) evalCompoundMemberAssignment(
 	}
 
 	// Apply compound operation
-	result := e.applyCompoundOperation(stmt.Operator, currentValue, rightValue, stmt, ctx)
-	if isError(result) {
+	result, write := e.applyCompoundOperation(stmt, currentValue, rightValue, ctx)
+	if !write {
 		return result
-	}
-	if ctx.Exception() != nil {
-		return &runtime.NilValue{}
 	}
 
 	// Member storage owns its copy of a record result, as in simple assignment.
@@ -83,8 +80,8 @@ func (e *Evaluator) updateIndexedProperty(property *indexedTarget, stmt *ast.Ass
 	if isError(right) || ctx.Exception() != nil {
 		return right
 	}
-	result := e.applyCompoundOperation(stmt.Operator, current, right, stmt, ctx)
-	if isError(result) || ctx.Exception() != nil {
+	result, write := e.applyCompoundOperation(stmt, current, right, ctx)
+	if !write {
 		return result
 	}
 	return property.write(result)
@@ -214,8 +211,8 @@ func (e *Evaluator) evalCompoundCapturedIndex(container Value, indexExpr *ast.In
 	if isError(right) || ctx.Exception() != nil {
 		return right
 	}
-	result := e.applyCompoundOperation(stmt.Operator, current, right, stmt, ctx)
-	if isError(result) || ctx.Exception() != nil {
+	result, write := e.applyCompoundOperation(stmt, current, right, ctx)
+	if !write {
 		return result
 	}
 	return e.assignResolvedIndex(container, index, result, stmt, ctx)
@@ -249,8 +246,8 @@ func (e *Evaluator) evalCompoundNamedIndexedProperty(obj Value, prop *runtime.Pr
 	if isError(right) || ctx.Exception() != nil {
 		return right
 	}
-	result := e.applyCompoundOperation(stmt.Operator, current, right, stmt, ctx)
-	if isError(result) || ctx.Exception() != nil {
+	result, write := e.applyCompoundOperation(stmt, current, right, ctx)
+	if !write {
 		return result
 	}
 	return e.evalIndexedPropertyAssignmentDescriptor(obj, prop, indices, result, stmt, ctx)
@@ -273,8 +270,8 @@ func (e *Evaluator) evalCompoundClassIndexedProperty(obj Value, class ClassMetaV
 	if isError(right) || ctx.Exception() != nil {
 		return right
 	}
-	result := e.applyCompoundOperation(stmt.Operator, current, right, stmt, ctx)
-	if isError(result) || ctx.Exception() != nil {
+	result, write := e.applyCompoundOperation(stmt, current, right, ctx)
+	if !write {
 		return result
 	}
 	written, _ := e.evalClassMetaIndexedPropertyWriteValues(obj, class, memberName, indices, result, stmt, ctx)

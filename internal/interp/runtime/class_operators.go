@@ -43,17 +43,3 @@ func (r *ClassOperatorRegistry) Register(entry *ClassOperatorEntry) error {
 	r.entries[key] = append(r.entries[key], entry)
 	return nil
 }
-
-// Clone copies the registry while preserving the shared immutable bindings.
-func (r *ClassOperatorRegistry) Clone() *ClassOperatorRegistry {
-	if r == nil {
-		return NewClassOperatorRegistry()
-	}
-	clone := NewClassOperatorRegistry()
-	for op, list := range r.entries {
-		copied := make([]*ClassOperatorEntry, len(list))
-		copy(copied, list)
-		clone.entries[op] = copied
-	}
-	return clone
-}

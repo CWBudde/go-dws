@@ -6,59 +6,38 @@ import (
 	"github.com/cwbudde/go-dws/pkg/token"
 )
 
-// applyCompoundOperation applies a compound assignment operation (+=, -=, *=, /=).
-//
-// Handles:
-// - Integer operations: += -= *= /= between integers
-// - Float operations: += -= *= /= between floats and integers (with implicit conversion)
-// - String concatenation: += for strings
-// - Variant operations: delegates to evalVariantBinaryOp
-// - Class operator overloads: uses TryBinaryOperator infrastructure
-func (e *Evaluator) applyCompoundOperation(op token.TokenType, left, right Value, node ast.Node, ctx *ExecutionContext) Value {
-	// Check for class operator overloads first
-	// Use existing TryBinaryOperator infrastructure
+// applyCompoundOperation reports whether to store the result. A class
+// instance operator is a method call. Its return value (often an insertion
+// index) is discarded, and the target must not be assigned a second time.
+func (e *Evaluator) applyCompoundOperation(stmt *ast.AssignmentStatement, left, right Value, ctx *ExecutionContext) (Value, bool) {
 	if runtime.KindOf(left) == runtime.KindObject {
-		// Try operator overload - first try the compound operator directly
-		var compoundOpSymbol string
-		switch op {
+		var symbol string
+		switch stmt.Operator {
 		case token.PLUS_ASSIGN:
-			compoundOpSymbol = "+="
+			symbol = "+="
 		case token.MINUS_ASSIGN:
-			compoundOpSymbol = "-="
+			symbol = "-="
 		case token.TIMES_ASSIGN:
-			compoundOpSymbol = "*="
+			symbol = "*="
 		case token.DIVIDE_ASSIGN:
-			compoundOpSymbol = "/="
+			symbol = "/="
 		default:
-			return e.newError(node, "unknown compound operator: %v", op)
+			return e.newError(stmt, "unknown compound operator: %v", stmt.Operator), false
 		}
-
-		// Try to find compound operator overload on the object (e.g., +=, -=, *=, /=)
-		if result, found := e.evalTryBinaryOperator(compoundOpSymbol, left, right, nil, nil, node, ctx); found {
-			return result
+		result, kind := e.evalTryOperator(symbol, []Value{left, right}, []ast.Expression{stmt.Target, stmt.Value}, stmt, ctx)
+		if kind != noOperator {
+			return result, kind != instanceOperator && !isError(result) && ctx.Exception() == nil
 		}
-
-		// If no compound operator found, try the corresponding binary operator (e.g., +, -, *, /)
-		// This allows compound assignment to fall back to the binary operator if needed
-		var binaryOp string
-		switch op {
-		case token.PLUS_ASSIGN:
-			binaryOp = "+"
-		case token.MINUS_ASSIGN:
-			binaryOp = "-"
-		case token.TIMES_ASSIGN:
-			binaryOp = "*"
-		case token.DIVIDE_ASSIGN:
-			binaryOp = "/"
+		// An unchecked extension may supply a corresponding binary operator.
+		if result, ok := e.evalTryBinaryOperator(symbol[:1], left, right, nil, nil, stmt, ctx); ok {
+			return result, !isError(result) && ctx.Exception() == nil
 		}
-
-		if result, found := e.evalTryBinaryOperator(binaryOp, left, right, nil, nil, node, ctx); found {
-			return result
-		}
-
-		// No overload found, fall through to standard operations
 	}
+	result := e.builtinCompoundOperation(stmt.Operator, left, right, stmt, ctx)
+	return result, !isError(result) && ctx.Exception() == nil
+}
 
+func (e *Evaluator) builtinCompoundOperation(op token.TokenType, left, right Value, node ast.Node, ctx *ExecutionContext) Value {
 	// Upstream converts a Variant RHS to the scalar target type before
 	// executing the selected compound operator, just as for assignment.
 	if _, variant := right.(runtime.VariantWrapper); variant {

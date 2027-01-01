@@ -761,7 +761,7 @@ func (ct *ClassType) LookupOperator(operator string, operandTypes []Type) (*Oper
 		return nil, false
 	}
 	if ct.Operators != nil {
-		if sig, ok := ct.Operators.Lookup(operator, operandTypes); ok {
+		if sig, ok := ct.Operators.lookupClass(operator, operandTypes); ok {
 			return sig, true
 		}
 	}
