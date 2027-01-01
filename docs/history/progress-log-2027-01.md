@@ -1,0 +1,28 @@
+# Progress log — January 2027
+
+## Phase 18. Standalone JavaScript profiles
+
+At [1aeae5da](https://github.com/CWBudde/go-dws/commit/1aeae5dac885b1a466acc3fb403775eaab9c7ace)
+the two checked JavaScript reports reproduced 922 executions and 17
+diagnostic matches for `js`, 935 and 13 for `js-dwscript`. Each ran against
+975 drivers with no skips. Both interpreter runners had only `for_in_str`
+and `for_in_str2` failing in scope. Measurements used Go 1.24.13 and Node
+24.17.0 on Linux amd64 unless noted.
+
+### 18.1. Independent compilers
+
+[UJSCodeGenTests](../../testdata/fixtures/UJSCodeGenTests.pas) starts from
+[optimization and assertions](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L38).
+The [compiler](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L7686)
+permits local routine addresses with `coAllowClosures` and skips
+[the capture restriction](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L11701).
+`TestAnalyzeJavaScript_AllowClosures` initially rejected both `@Local` at
+6:20 and captured `n` at 8:32. The JS harness now accepts both while ordinary
+compatibility checking still rejects them. The optional context map indexes
+the enclosing AST scope of each use across driver and units. It is local to
+that compilation.
+
+`TestJavaScriptProfiles` ran all nine [configurations](../guide/javascript.md#upstream-compiler-profiles)
+in forward and reverse order. It checked the conditional symbols in nested
+includes and a unit, lookup priority, the strict and pedantic hints, captures,
+the context map and rejected array-element `var` storage inside a unit.

@@ -139,6 +139,8 @@ func (d Diagnostic) String() string {
 
 // Result is the shared front-end compile result for parser and semantic diagnostics.
 type Result struct {
+	// SourceContexts indexes syntax by lexical owner when requested.
+	SourceContexts map[ast.Node]ast.Node
 	// UnitRegistry retains the specialized unit ASTs for execution.
 	UnitRegistry              *units.UnitRegistry
 	unitOrder                 []*units.Unit
@@ -274,6 +276,12 @@ type Options struct {
 	// DWScriptCompatibility applies upstream restrictions on closures,
 	// statement lambdas, lazy callbacks and combined property assignments.
 	DWScriptCompatibility bool
+	// AllowClosures enables coAllowClosures without relaxing the other
+	// DWScript compatibility checks.
+	AllowClosures bool
+	// CollectSourceContexts indexes declarations and uses in the driver
+	// and each imported unit, as requested by coContextMap.
+	CollectSourceContexts bool
 	// VariablesAsVarOnly restricts var parameters to named variable slots
 	// when emulating compilers that cannot forward fields and elements.
 	VariablesAsVarOnly bool
@@ -419,6 +427,7 @@ func newSourceAnalyzer(result *Result, source string, opts Options) *semantic.An
 	analyzer := semantic.NewAnalyzer()
 	analyzer.SetHostFunctions(opts.HostFunctions, opts.HostCalls)
 	analyzer.SetDWScriptCompatibility(opts.DWScriptCompatibility)
+	analyzer.SetAllowClosures(opts.AllowClosures)
 	analyzer.GetSemanticInfo().SetConditionalDefines(result.conditionalDefines)
 	analyzer.SetHintsLevel(opts.HintsLevel)
 	analyzer.SetSymbolDictionaryDiagnostics(!opts.DisableSymbolDictionaryDiagnostics)
@@ -491,6 +500,9 @@ func compileParsedResult(result *Result, source string, opts Options) *Result {
 
 	err := safeAnalyzeWithUnits(analyzer, result, opts)
 	result.SemanticInfo = analyzer.GetSemanticInfo()
+	if opts.CollectSourceContexts && err == nil {
+		result.collectSourceContexts()
+	}
 	unitDiagnostics := result.Diagnostics[len(mainDiagnostics):]
 	mainDiagnostics = dropResolvedIndexStops(dropProvisional(mainDiagnostics), result.SemanticInfo)
 	mainDiagnostics = dropDiagnosticsAfterStop(append(mainDiagnostics, semanticDiagnostics(analyzer)...))

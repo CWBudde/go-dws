@@ -362,9 +362,9 @@ Units come from `.pas` files in BuildScripts. These settings apply to the
 fixture runner only. The profile enables
 `coVariablesAsVarOnly` for declared reference parameters. Passing a field
 or index reports the upstream diagnostic except for records, which have
-inline storage. The frontend lacks a separate `coAllowClosures` option.
-Compatibility checking can reject captures that upstream's JS configuration permits.
-Unexpected rejections count as failures.
+inline storage. The [JS profiles](../guide/javascript.md#upstream-compiler-profiles)
+also collect lexical contexts and enable captures in the driver and its units.
+Other compatibility checks remain in force.
 
 The initial corpus has 62 `.jstxt` expectations and 892 `.txt` fallbacks.
 An empty override counts. The remaining 21 programs must print nothing.

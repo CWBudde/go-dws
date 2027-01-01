@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **18.1** and model the nine standalone JavaScript configurations.
+Start with **18.2**.
 Work down one checklist at a time. The dependencies below allow independent
 work on the JavaScript backend, parser tools and embedding API.
 
@@ -78,7 +78,7 @@ inlining is enabled.
 
 ### Fixture runner
 
-- [ ] 18.1 **Model the nine configurations.** Add table-driven controls in
+- [x] 18.1 **Model the nine configurations.** Add table-driven controls in
   [fixtureconfig](internal/fixtureconfig/javascript.go). Keep `CONDITION`,
   `JS_CODEGEN`, symbol dictionary, context map, closure and variable-argument
   settings scoped to this harness and its units. Test includes, unit lookup,

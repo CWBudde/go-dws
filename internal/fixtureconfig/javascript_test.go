@@ -126,3 +126,26 @@ uses Facade;
 		}
 	}
 }
+
+func TestAnalyzeJavaScript_AllowClosures(t *testing.T) {
+	const source = `type TProc = procedure;
+procedure Outer;
+begin
+  var n := 1;
+  procedure Local; begin PrintLn(n); end;
+  var p: TProc := @Local;
+  p();
+  p := procedure begin PrintLn(n); end;
+  p();
+end;
+Outer;`
+	const path = "SimpleScripts/nested.pas"
+	native := AnalyzeSource(path, source, false, HintsLevel("SimpleScripts"))
+	if got := strings.Join(native.DiagnosticStrings(), "\n"); !strings.Contains(got, "cannot be used as delegate") || !strings.Contains(got, "cannot be captured") {
+		t.Fatalf("ordinary compatibility checks = %q", got)
+	}
+	js := AnalyzeJavaScript(path, source)
+	if js.HasFatalDiagnostics() || !js.SemanticSuccessful {
+		t.Fatalf("coAllowClosures: %v", js.DiagnosticStrings())
+	}
+}

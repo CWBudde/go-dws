@@ -487,7 +487,7 @@ func (a *Analyzer) analyzeCapturedVariables(body *ast.BlockStatement, lambdaScop
 		return nil
 	}
 
-	if a.filterScript {
+	if a.filterScript || a.allowClosures {
 		return scriptCaptures(body, lambdaScope)
 	}
 	a.checkLambdaCaptures(body, lambdaScope)

@@ -20,6 +20,7 @@ Current open work: `PLAN.md` at the repository root. Documentation index: `docs/
 - [`phase-3.2-summary.md`](phase-3.2-summary.md) — Phase 3.2: Migrate Interpreter.Eval() Switch to Evaluator - Summary
 - [`phase-4.1-audit.md`](phase-4.1-audit.md) — Phase 4.1 Audit Report
 - [`phase-4.7-verification.md`](phase-4.7-verification.md) — Phase 4.7 Verification
+- [`progress-log-2027-01.md`](progress-log-2027-01.md) — Standalone JavaScript profiles (Phase 18)
 - [`progress-log-2026-07.md`](progress-log-2026-07.md) — Progress log — July 2026 (P0–P4)
 - [`progress-log-2026-09.md`](progress-log-2026-09.md) — Progress log — September 2026 (PLAN.md Phase 1)
 - [`progress-log-2026-12.md`](progress-log-2026-12.md) — Unit initialization and finalization order (PLAN 5.2a)

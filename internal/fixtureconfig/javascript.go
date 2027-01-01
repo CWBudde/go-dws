@@ -23,14 +23,64 @@ func IsJavaScriptTarget(target string) bool {
 	return target == JSCodegen || target == JSDWScript
 }
 
-// AnalyzeJavaScript applies UJSCodeGenTests.ExecutionNonOptimized to a decoded
-// fixture. The harness keeps coSymbolDictionary and omits INLINE_MAGICS.
+// JavaScriptProfile describes one fresh UJSCodeGenTests compiler and generator.
+// Verbose records the upstream formatting choice. It does not change semantics.
+type JavaScriptProfile struct {
+	Name                       string
+	CompileOnly, Verbose       bool
+	Optimize, InlineMagics     bool
+	SmartLink, Devirtualize    bool
+	Obfuscate, OptimizeForSize bool
+}
+
+// DefaultJSProfile is the historical js report.
+const DefaultJSProfile = "ExecutionNonOptimized"
+
+// JavaScriptProfiles returns a private copy in upstream test order.
+func JavaScriptProfiles() []JavaScriptProfile {
+	return []JavaScriptProfile{
+		{Name: "CompilationNormal", CompileOnly: true, Optimize: true, InlineMagics: true},
+		{Name: "CompilationWithMapAndSymbols", CompileOnly: true, Optimize: true},
+		{Name: DefaultJSProfile, Verbose: true},
+		{Name: "ExecutionNonOptimizedWithInlineMagics", InlineMagics: true},
+		{Name: "ExecutionOptimized", Optimize: true},
+		{Name: "ExecutionOptimizedWithInlineMagics", Optimize: true, InlineMagics: true},
+		{Name: "ExecutionOptimizedAndSmartLinked", Optimize: true, InlineMagics: true, SmartLink: true, Devirtualize: true},
+		{Name: "ExecutionOptimizedAndObfuscated", Optimize: true, InlineMagics: true, Obfuscate: true},
+		{Name: "ExecutionOptimizedObfuscatedSmartLinked", Optimize: true, InlineMagics: true, SmartLink: true, Obfuscate: true, OptimizeForSize: true},
+	}
+}
+
+// JavaScriptProfileByName selects an exact upstream test name.
+func JavaScriptProfileByName(name string) (JavaScriptProfile, bool) {
+	for _, p := range JavaScriptProfiles() {
+		if p.Name == name {
+			return p, true
+		}
+	}
+	return JavaScriptProfile{}, false
+}
+
+// AnalyzeJavaScript applies UJSCodeGenTests.ExecutionNonOptimized.
 func AnalyzeJavaScript(path, source string) *frontend.Result {
+	profile, _ := JavaScriptProfileByName(DefaultJSProfile)
+	return profile.Analyze(path, source)
+}
+
+// Analyze applies this harness's options to a decoded driver and its units.
+// Compilation does not perform Execution's hint or conditional overrides.
+func (p JavaScriptProfile) Analyze(path, source string) *frontend.Result {
 	dir := filepath.Dir(path)
 	category := filepath.Base(dir)
 	hints := semantic.HintsLevelPedantic
-	if category == "Algorithms" || ident.HasPrefix(category, "Functions") {
-		hints = semantic.HintsLevelStrict
+	defines := []string{"CONDITION", "JS_CODEGEN"}
+	if !p.CompileOnly {
+		if category == "Algorithms" || ident.HasPrefix(category, "Functions") {
+			hints = semantic.HintsLevelStrict
+		}
+		if p.InlineMagics {
+			defines = append(defines, "INLINE_MAGICS")
+		}
 	}
 
 	root := filepath.Dir(dir)
@@ -40,8 +90,10 @@ func AnalyzeJavaScript(path, source string) *frontend.Result {
 		MainFileName:          filepath.Base(path),
 		DWScriptCompatibility: true,
 		VariablesAsVarOnly:    true,
+		AllowClosures:         true,
+		CollectSourceContexts: true,
 		HintsLevel:            hints,
-		Defines:               []string{"CONDITION", "JS_CODEGEN"},
+		Defines:               defines,
 		UnitSearchPaths:       []string{build},
 		UnitExtensions:        []string{".pas"},
 		IncludeResolver:       javaScriptIncludes(filepath.Join(root, "SimpleScripts"), build),

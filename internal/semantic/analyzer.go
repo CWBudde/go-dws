@@ -79,6 +79,7 @@ type Analyzer struct {
 	checkedParamGroups    map[ast.TypeExpression]ast.Expression
 	defaultConstants      parameterDefaults
 	dwscriptCompatibility bool
+	allowClosures         bool
 	filterScript          bool
 	enumElements          map[*types.EnumType]map[string]*Symbol
 

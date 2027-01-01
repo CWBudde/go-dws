@@ -227,6 +227,7 @@ func prepareUnit(result *Result, analyzer *semantic.Analyzer, unit *units.Unit, 
 	unitAnalyzer := semantic.NewAnalyzer()
 	unitAnalyzer.SetHostFunctions(opts.HostFunctions, opts.HostCalls)
 	unitAnalyzer.SetDWScriptCompatibility(opts.DWScriptCompatibility)
+	unitAnalyzer.SetAllowClosures(opts.AllowClosures)
 	unitAnalyzer.SetSemanticInfo(analyzer.GetSemanticInfo())
 	unitAnalyzer.ShareUnitGenericScopes(analyzer)
 	unitAnalyzer.ShareUnitMemberUsage(analyzer)

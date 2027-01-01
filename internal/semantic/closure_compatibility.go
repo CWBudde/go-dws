@@ -16,6 +16,12 @@ func (a *Analyzer) SetDWScriptCompatibility(enabled bool) {
 	a.dwscriptCompatibility = enabled
 }
 
+// SetAllowClosures permits captures and addresses of nested routines even
+// under DWScript compatibility checking (coAllowClosures).
+func (a *Analyzer) SetAllowClosures(enabled bool) {
+	a.allowClosures = enabled
+}
+
 // declaredInRoutine distinguishes a nested routine from a top-level routine
 // reached through one or more block scopes.
 func (st *SymbolTable) declaredInRoutine(sym *Symbol) bool {
@@ -44,7 +50,7 @@ func (a *Analyzer) reportLocalDelegate(pos token.Position) {
 // WrapUpFunctionRead checks a nested routine when it is converted to a
 // delegate. A normal call in its enclosing routine remains valid.
 func (a *Analyzer) checkLocalDelegate(id *ast.Identifier) {
-	if !a.dwscriptCompatibility || a.inLambda {
+	if !a.dwscriptCompatibility || a.allowClosures || a.inLambda {
 		return
 	}
 	sym, ok := a.symbols.Resolve(id.Value)
@@ -79,7 +85,7 @@ type closureVisitor struct {
 	captures map[string]bool
 }
 
-// Browser lambdas may escape. Collect actual lexical uses, including
+// JavaScript lambdas may escape. Collect actual lexical uses, including
 // writes, with the same shadowing rules used for closure diagnostics.
 // The receiver is bound separately by the lowerer.
 func scriptCaptures(body *ast.BlockStatement, scope *SymbolTable) []string {
