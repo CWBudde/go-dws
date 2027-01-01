@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **19.1**.
+Start with **19.2**.
 Work down one checklist at a time. The dependencies below allow independent
 work on parser tools and the embedding API.
 
@@ -56,7 +56,7 @@ including unresolved names, and compares the syntax tree as text. It never
 executes these files. Give [DOMParser](testdata/fixtures/DOMParser/) its own
 check alongside the existing formatter tests.
 
-- [ ] 19.1 **Pin the three comparisons.** Add `TestCodeDOM` under
+- [x] 19.1 **Pin the three comparisons.** Add `TestCodeDOM` under
   `internal/testutil/codedom`. Inventory each of the 23 `.pas`/`.txt` pairs,
   each of the 46 inline compact assertions and the `ParseWithoutErrors` list.
   Reject duplicate names, missing partners and changes to the exclusion list.

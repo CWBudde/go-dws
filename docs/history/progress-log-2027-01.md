@@ -426,3 +426,20 @@ Both passed separately. Repeating the complete instrumented run with two
 parallel rows passed all 16 comparisons at the original 20-second limit.
 The final checks above used the regular four-way profile command and the
 separate race-enabled package suite.
+
+## Phase 19. Pascal source outlines
+
+At [87b8b9a8](https://github.com/CWBudde/go-dws/commit/87b8b9a89846673ccc512a136d9c1c2e1b1de135)
+`go test ./...` passed all 58 packages with tests. The interpreter and
+CLI reports both retained only `SimpleScripts/for_in_str` and `for_in_str2`
+as in-scope failures. Checks used Linux amd64, Go 1.24.13 and Node 22.22.1.
+
+### 19.1. Driver inventory
+
+There was no Pascal outline check. The new `TestCodeDOM` inventories the
+[three populations](../guide/pascal-outlines.md#inputs) independently of
+interpreter results. `TestCodeDOMRejectsDrift` initially accepted a commented
+folder, a commented exclusion and a loop stopping at index 1. The check now
+compares selection tokens without comments. It rejects all three mutations,
+missing partners, duplicate names and equal-count replacements. The original
+test unit and files passed the inventory check. This measured the inputs only.

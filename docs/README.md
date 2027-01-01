@@ -46,6 +46,7 @@ Status figures are generated, never hand-edited:
 | [`guide/ffi-guide.md`](guide/ffi-guide.md) | Foreign function interface quick start |
 | [`guide/ffi.md`](guide/ffi.md) | Full FFI reference |
 | [`guide/javascript.md`](guide/javascript.md) | Standalone JavaScript and upstream compiler profiles |
+| [`guide/pascal-outlines.md`](guide/pascal-outlines.md) | Pascal source outlines and parse-only checks |
 | [`guide/templates.md`](guide/templates.md) | Trusted HTML templates, includes and browser JavaScript |
 
 ## Architecture (how the code is built)
