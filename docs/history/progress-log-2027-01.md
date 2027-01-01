@@ -1093,3 +1093,22 @@ and understated lengths, aggregate size, metadata and entry limits.
 The public API tests cover high bytes and NUL, repeated close, repeated
 flush, a 100,005-byte input, unavailable file operations and cross-engine
 grants. Linux amd64 and 386 passed.
+
+### 22.4 In-memory INI files
+
+At `d5a4dbf2`, the array control in `TestIniFileDrivers` printed `a,b`.
+Both original drivers and all four editing cases failed on the unknown
+`TIniFile`. The [pinned declarations](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/ClassesLib/dwsIniFileModule.dfm)
+and [implementation](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/ClassesLib/dwsIniFileModule.pas)
+use a separate memory document per instance, a default empty fallback
+and string lists for input and output.
+
+With [System.IniFiles](../guide/host-units.md#in-memory-ini-files),
+`memory` and `erase_delete` matched twice. The latter kept all three
+section names after deleting the only key in `test`, then reported
+`test,test3` after erasing `test2`. [Editing cases](../../internal/testutil/hosttest/inifile_test.go)
+checked exact CRLF output before line-ending normalization, updates,
+deletion, reinsertion, missing and empty values, and isolated arrays and
+instances. [Public API checks](../../pkg/dwscript/inifiles/inifiles_test.go)
+also passed across engines, including denial before the first print
+and rejection of file-backed operations. Checks ran on Linux amd64 and 386.

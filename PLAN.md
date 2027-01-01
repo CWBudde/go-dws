@@ -64,7 +64,7 @@ portable operations that work without granting filesystem access.
 - [x] [22.2](https://github.com/CWBudde/go-dws/commit/583860ae3497a9ffef6d5de624048c35a92ca8a9) **Bind object collections.** Use `TList`, `TStrings_objects`,
   `subclass1` and `contained` for nil entries, object identity, subclass
   dispatch and ownership. Trace removals, replacement and teardown.
-- [ ] 22.3 **Compare in-memory compression.** Exercise `deflate_compressor`
+- [x] [22.3](https://github.com/CWBudde/go-dws/commit/d5a4dbf220dc9a27cec1195893eec1e038a96a1d) **Compare in-memory compression.** Exercise `deflate_compressor`
   and `zip_in_memory`. Compare bytes, CRC, lengths, entry order and empty
   entries. Test malformed data, repeated close and bounded decompression.
   Keep a byte mismatch visible even if a round trip succeeds.

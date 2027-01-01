@@ -392,3 +392,29 @@ r.Close;
   and 16 MiB of uncompressed data across all entries. Each raw compressor
   buffers up to 16 MiB of input. The reader limits decompression even
   when the advertised size is wrong.
+
+## In-memory INI files
+
+Install [`inifiles.Register(engine)`](../../pkg/dwscript/inifiles/) and
+grant `System.IniFiles` under an explicit policy. Each `TIniFile` owns its
+own text. It has no backing file, file constructor or auto-save operation.
+
+```pascal
+var ini := TIniFile.CreateInMemory('[view]'#10'zoom=2');
+ini.WriteString('view', 'theme', 'light');
+PrintLn(ini.ReadSectionNames('view').Join(',')); // zoom,theme
+PrintLn(ini.ReadString('view', 'mode', 'auto')); // auto
+```
+
+- Section and key lookup ignores case. `ReadSections` and
+  `ReadSectionNames(section)` return independent arrays in insertion
+  order. Updating a value keeps its key's original position and spelling.
+- `ReadString` returns the supplied fallback for a missing section or key.
+  The fallback defaults to the empty string. An explicitly empty value
+  stays present and reads back as empty.
+- `DeleteKey` preserves the section even when it removes the last key.
+  `EraseSection` removes the entire section. Both ignore absent names.
+- Input accepts CR, LF and CRLF. Each key and value split at the first
+  equals sign. Blank lines and semicolon comments are ignored. `ToString`
+  writes CRLF lines and an empty line after every section, including the
+  last. An empty document serializes to the empty string.
