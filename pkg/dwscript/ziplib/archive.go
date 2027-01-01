@@ -2,7 +2,9 @@ package ziplib
 
 import (
 	"archive/zip"
+	"bufio"
 	"bytes"
+	"compress/flate"
 	"errors"
 	"fmt"
 	"hash/crc32"
@@ -112,6 +114,30 @@ func (w *writer) finish() (string, error) {
 	return out, nil
 }
 
+// A DEFLATE decoder can reach the final block before consuming the
+// advertised compressed size. archive/zip checks the decoded length and
+// CRC, but would otherwise accept trailing bytes from the next record.
+type entryInflater struct {
+	io.ReadCloser
+	src *bufio.Reader
+}
+
+func inflateEntry(raw io.Reader) io.ReadCloser {
+	// Supplying ReadByte keeps flate from reading beyond the final byte.
+	src := bufio.NewReader(raw)
+	return &entryInflater{ReadCloser: flate.NewReader(src), src: src}
+}
+
+func (d *entryInflater) Read(p []byte) (int, error) {
+	n, err := d.ReadCloser.Read(p)
+	if err == io.EOF {
+		if _, end := d.src.Peek(1); end != io.EOF {
+			return n, zip.ErrFormat
+		}
+	}
+	return n, err
+}
+
 type archive struct {
 	files  []*zip.File
 	closed bool
@@ -128,6 +154,7 @@ func openArchive(data []byte) (*archive, error) {
 	if len(z.File) > maxEntries {
 		return nil, errors.New("too many ZIP entries")
 	}
+	z.RegisterDecompressor(zip.Deflate, inflateEntry)
 	remaining := uint64(maxBytes)
 	for _, f := range z.File {
 		if f.UncompressedSize64 > remaining || f.CompressedSize64 > uint64(len(data)) {

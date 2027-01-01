@@ -152,3 +152,26 @@ func TestZipNoFileOperations(t *testing.T) {
 		}
 	}
 }
+
+func TestZipDeflateExtent(t *testing.T) {
+	const source = `var w:=TZipWriter.CreateInMemory; w.AddData('abc',1,'x');
+ var data:=w.CloseInMemory;
+ var i:=Pos('PK'#1#2,data)+20;
+ PrintLn(Ord(data[i]));
+ `
+	for _, tc := range []struct{ name, edit, want string }{
+		{"control", "", "5\nabc"},
+		{"directory only", "data[i]:=#6;", "5\ninvalid"},
+		{"both headers", "data[i]:=#6; data[19]:=#6;", "5\ninvalid"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := engine(t, true).Eval(source + tc.edit + `
+  try
+   var r:=TZipReader.FromData(data); Print(r.Data[0]);
+  except on e:EHost do Print('invalid'); end;`)
+			if err != nil || r.Output != tc.want {
+				t.Fatalf("%+v, %v, want %q", r, err, tc.want)
+			}
+		})
+	}
+}
