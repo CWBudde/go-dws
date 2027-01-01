@@ -12,12 +12,12 @@ in the full report. The table accounts for all 219 scored fixtures.
 | Fixtures | Comparison |
 | ---: | --- |
 | 23 | The [Pascal outline check](../guide/pascal-outlines.md) compares each source with its verbose tree. |
-| 72 | The [host inventory](../guide/host-units.md#inventory) includes 14 active and 58 planned comparisons through a configured Go host. |
+| 72 | The [host inventory](../guide/host-units.md#inventory) includes 30 active and 42 planned comparisons through a configured Go host. |
 | 124 | [Scope boundaries](../../PLAN.md#scope-boundaries) list the missing host contracts and platform decisions. |
 
 `just host-check` also exercises `External/simple.pas`, which the interpreter
 report skips. It requires silence. `DelegateLib/factory.pas` is a support
-unit. The [15 active comparisons](../guide/host-units.md) run independently
+unit. The [31 active comparisons](../guide/host-units.md) run independently
 of the language score. Installation is always explicit.
 
 ---
@@ -89,9 +89,12 @@ default to an in-memory filesystem. Select allowed operations with
 `dwscript.WithCapabilities`. To restrict paths, also supply a platform
 with a restricted filesystem through `dwscript.WithPlatform`.
 
-[Phase 22](../../PLAN.md#phase-22-collections-and-file-helpers) selects two
-path manipulation cases that need no file access. The other 13 drivers
-require an upstream temporary directory and file services.
+[System.FilePaths](../guide/host-units.md#pure-path-operations) matches both
+selected path drivers without file access. The host check lists the 13
+other drivers separately. They require a temporary directory or file
+services. [Collections](../guide/host-units.md#classes),
+[ZIP](../guide/host-units.md#in-memory-compression) and
+[INI](../guide/host-units.md#in-memory-ini-files) also run in memory.
 
 **Test Evidence**: `FunctionsFile/`
 

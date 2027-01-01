@@ -68,7 +68,7 @@ portable operations that work without granting filesystem access.
   and `zip_in_memory`. Compare bytes, CRC, lengths, entry order and empty
   entries. Test malformed data, repeated close and bounded decompression.
   Keep a byte mismatch visible even if a round trip succeeds.
-- [ ] 22.4 **Implement in-memory INI operations.** Match `memory` and
+- [x] [22.4](https://github.com/CWBudde/go-dws/commit/f5995f4686e19410bfc3a8dad0c6aa87a3c2847c) **Implement in-memory INI operations.** Match `memory` and
   `erase_delete` for section order, missing keys, updates, key deletion,
   section erasure and exact serialization. Check isolation across instances.
 - [ ] 22.5 **Implement pure path operations.** Match `FunctionsFile/changefileext`

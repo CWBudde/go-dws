@@ -12,19 +12,22 @@ It also checks that a fresh engine without the library rejects the driver.
 | External | 1/1 | [Helper and typed bindings](#external) |
 | DelegateLib | 13/13 | [Test.Delegate and Factory](#callbacks-and-named-routines) |
 | WebLib | 1/1 offline request | [System.Net](#weblib-request) |
+| ClassesLib | 12/12 | [Classes](#classes) and [System.Zip](#in-memory-compression) |
+| IniFileLib | 2/2 | [System.IniFiles](#in-memory-ini-files) |
+| FunctionsFile | 2/2 selected paths | [System.FilePaths](#pure-path-operations) |
 
 The two upstream test harnesses, External and DelegateLib, live in the
 test package. The public embedding API provides the types and registration
-methods they use. The WebLib subset is a separately importable Go package.
-None of these libraries is installed by default. The other 58 drivers
-remain planned and contribute no passes.
+methods they use. The other four suites use the opt-in packages described
+below. No library is installed by default. The gate requires 31 matches
+and reports 42 planned drivers separately.
 
 ## Inventory
 
 The [manifest](../../internal/testutil/hosttest/inventory_test.go) pins the
 names, setup files, unit or internal module, services and support sources for
 each group. It covers 73 drivers across 13 directories in the
-[fixture tree](../../testdata/fixtures/). The upstream unit names refer to
+[fixture tree](../../testdata/fixtures/). The upstream names refer to
 [the pinned DWScript revision](https://github.com/EricGrange/DWScript/tree/1dbf8a90329cc3f2638516e89c0668f916c1ddb9).
 A listed upstream module can contain services beyond those exercised here.
 
@@ -418,3 +421,30 @@ PrintLn(ini.ReadString('view', 'mode', 'auto')); // auto
   equals sign. Blank lines and semicolon comments are ignored. `ToString`
   writes CRLF lines and an empty line after every section, including the
   last. An empty document serializes to the empty string.
+
+## Pure path operations
+
+Install [`filepaths.Register(engine)`](../../pkg/dwscript/filepaths/) and
+grant `System.FilePaths` under an explicit policy. This is the Go host
+unit for the four stateless routines in the upstream internal module
+[`dwsFileFunctions`](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsFileFunctions.pas).
+
+```pascal
+var path := 'D:\archive.v1\demo.ini';
+PrintLn(ExtractFilePath(path));       // D:\archive.v1\
+PrintLn(ExtractFileName(path));       // demo.ini
+PrintLn(ExtractFileExt(path));        // .ini
+PrintLn(ChangeFileExt(path, '.bak')); // D:\archive.v1\demo.bak
+```
+
+The routines split at the last slash, backslash or drive separator on
+every OS, preserving UNC prefixes and trailing separators. Only the last
+dot in the final component starts an extension. `ChangeFileExt` appends
+the replacement exactly as supplied. Pass an empty string to remove the
+extension or include the dot to add one.
+
+Both [path drivers](../../internal/testutil/hosttest/paths_test.go) run
+with zero filesystem calls. The [built-in text file operations](../../README.md#filesystem-access)
+still use the platform and their own grants. The host report lists the
+other 13 FunctionsFile drivers as excluded. They require a temporary
+directory or host file services.

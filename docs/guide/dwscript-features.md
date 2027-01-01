@@ -766,6 +766,11 @@ You can use `flags` as a parameter name and read it in the routine body.
 In a declaration such as `type TOptions = flags(Read, Write);`, it still
 introduces a flag enumeration.
 
+[Optional collections](host-units.md#classes) include `TStringBuilder`,
+`TStrings`, `TStringList` and `TList`. Their host suite also exercises
+[in-memory ZIP and DEFLATE](host-units.md#in-memory-compression). The
+12 ClassesLib comparisons run separately from the language fixtures.
+
 **Test Evidence**: `ClassesLib/`, Core OOP tests
 
 #### DWScript Class Features
@@ -1643,8 +1648,13 @@ extension. `Invariants` can also name an ordinary field.
 #### go-dws Status
 - `LoadTextFromFile(path)` and `SaveTextToFile(path, text)` use the
   [platform filesystem](../../README.md#filesystem-access). Native builds
-  use the host filesystem by default. The broader `FunctionsFile` library
-  is outside the compatibility target.
+  use the host filesystem by default.
+- [System.FilePaths](host-units.md#pure-path-operations) supplies the four
+  path routines without filesystem access. The optional host check compares
+  `changefileext` and `extract` and lists 13 other file drivers separately.
+- [System.IniFiles](host-units.md#in-memory-ini-files) provides
+  `TIniFile.CreateInMemory` for the two IniFileLib drivers. It has no
+  backing file.
 
 ---
 

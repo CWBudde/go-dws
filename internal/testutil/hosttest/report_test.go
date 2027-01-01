@@ -38,12 +38,21 @@ func TestHostSuites(t *testing.T) {
 		suite, _, _ := strings.Cut(row.name, "/")
 		passed[suite]++
 	}
-	want := map[string]int{"External": 1, "DelegateLib": 13, "WebLib": 1}
+	want := map[string]int{
+		"External": 1, "DelegateLib": 13, "WebLib": 1,
+		"ClassesLib": 12, "IniFileLib": 2, "FunctionsFile": 2,
+	}
 	for _, suite := range slices.Sorted(maps.Keys(want)) {
 		t.Logf("%s matched %d/%d", suite, passed[suite], want[suite])
 	}
+	files := slices.IndexFunc(manifest, func(s suite) bool { return s.folder == "FunctionsFile" })
+	if files < 0 || !slices.Equal(manifest[files].drivers, []string{"changefileext", "extract"}) || len(manifest[files].excluded) != 13 {
+		t.Fatal("FunctionsFile requires both path drivers and 13 separate file-service drivers")
+	}
+	excluded := manifest[files].excluded
+	t.Logf("FunctionsFile excluded %d file-service drivers: %s", len(excluded), strings.Join(excluded, ", "))
 	t.Logf("%d installed drivers and %d planned drivers", len(rows)-future, future)
-	if !maps.Equal(passed, want) || future != 58 || len(installed) != len(want) {
+	if !maps.Equal(passed, want) || future != 42 || len(installed) != len(want) {
 		t.Fatalf("unexpected host coverage %v, %d planned", passed, future)
 	}
 }
@@ -54,14 +63,12 @@ func TestHostGateControls(t *testing.T) {
 	if err := checkReport(ds, rows, activeThrough); err != nil {
 		t.Fatal(err)
 	}
-	// Lose a real delegate result while leaving every other result intact.
-	i := slices.IndexFunc(rows, func(row result) bool { return row.name == "DelegateLib/eventL1" })
-	if i < 0 {
-		t.Fatal("missing control")
-	}
-	missing := slices.Delete(slices.Clone(rows), i, i+1)
-	if err := checkReport(ds, missing, activeThrough); err == nil || !strings.Contains(err.Error(), "DelegateLib/eventL1") {
-		t.Fatalf("omitted result: %v", err)
+	// Remove one result at a time, keeping all other outcomes intact.
+	for i, row := range rows {
+		missing := slices.Delete(slices.Clone(rows), i, i+1)
+		if err := checkReport(ds, missing, activeThrough); err == nil || !strings.Contains(err.Error(), row.name) {
+			t.Errorf("omitted %s: %v", row.name, err)
+		}
 	}
 	without := maps.Clone(installed)
 	delete(without, "WebLib")

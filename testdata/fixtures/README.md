@@ -52,7 +52,7 @@ Live per-category pass/skip numbers are generated into [TEST_STATUS.md](TEST_STA
 - **FunctionsString** (58 tests) - String manipulation functions
 - **FunctionsTime** (30 tests) - Date/time functions
 - **FunctionsByteBuffer** (19 tests) - Byte buffer operations
-- **FunctionsFile** (15 tests) - File I/O functions
+- **FunctionsFile** (15 tests) - [Two pure path drivers](#optional-host-libraries) and 13 file-service drivers
 - **FunctionsGlobalVars** (16 tests) - Global variable functions
 - **FunctionsVariant** (10 tests) - Variant type functions
 - **FunctionsRTTI** (6 tests) - Runtime type information functions
@@ -60,7 +60,7 @@ Live per-category pass/skip numbers are generated into [TEST_STATUS.md](TEST_STA
 
 ### Library Tests
 
-- **ClassesLib** (12 tests) - Classes library tests [requires external libs]
+- **ClassesLib** (12 tests) - [Collections, builders and compression](#optional-host-libraries)
 - **JSONConnectorPass** (82 tests) - JSON parsing and generation
 - **JSONConnectorFail** (9 tests) - JSON error cases
 - **LinqJSON** (6 tests) - LINQ-style JSON queries
@@ -75,7 +75,7 @@ Live per-category pass/skip numbers are generated into [TEST_STATUS.md](TEST_STA
 - **TabularLib** (16 tests) - Tabular data operations
 - **TimeSeriesLib** (5 tests) - Time series data
 - **SystemInfoLib** (3 tests) - System information [requires external libs]
-- **IniFileLib** (2 tests) - INI file operations
+- **IniFileLib** (2 tests) - [In-memory INI operations](#optional-host-libraries)
 - **WebLib** (3 tests) - [One offline request](#optional-host-libraries) and two excluded DNS drivers
 - **GraphicsLib** (4 tests) - Graphics operations [requires external libs]
 
@@ -375,10 +375,14 @@ documents the explicit units, bindings and services.
   [Factory](DelegateLib/factory.pas), which is never executed as a driver.
 - [WebLib/webrequest](WebLib/webrequest.pas) must print `GET` and `World`
   using an injected request. The scripts need no network or host files.
+- All 12 ClassesLib and both IniFileLib drivers must match in memory.
+- [FunctionsFile/changefileext](FunctionsFile/changefileext.pas) and
+  [extract](FunctionsFile/extract.pas) must match without filesystem calls.
+  The check lists the 13 file-service drivers separately by name.
 
-The other 58 drivers appear as planned. A missing result or disabled
-library fails the host check. This check is separate from the interpreter
-scores and their baselines.
+The check requires 31 matches and reports 42 planned drivers. A missing
+result or disabled library fails the host check. This check is separate
+from the interpreter scores and their baselines.
 
 ### External Libraries
 Some test categories require external dependencies:
@@ -388,7 +392,6 @@ Some test categories require external dependencies:
 - **GraphicsLib** - Requires graphics library
 - **WebLib** - DNS drivers would need network services
 - **SystemInfoLib** - Platform-specific system information
-- **ClassesLib** - Requires an additional library implementation
 
 The full report scores these suites when they have expectations, even when
 the host libraries are unavailable. Use `--in-scope` to omit the host-library

@@ -30,7 +30,7 @@ var manifest = []suite{
 	{phase: 22, folder: "ClassesLib", setup: "UdwsClassesTests.pas", units: "Classes, System.Zip", services: "memory only",
 		drivers: strings.Fields("TList TStringBuilder TStrings TStrings2 TStrings_in TStrings_names TStrings_objects contained deflate_compressor inference subclass1 zip_in_memory")},
 	{phase: 22, folder: "IniFileLib", setup: "UdwsIniFileTests.pas", units: "System.IniFiles", services: "memory only", drivers: []string{"erase_delete", "memory"}},
-	{phase: 22, folder: "FunctionsFile", setup: "UdwsFunctionsTests.pas", units: "dwsFileFunctions (internal)", services: "pure paths", drivers: []string{"changefileext", "extract"},
+	{phase: 22, folder: "FunctionsFile", setup: "UdwsFunctionsTests.pas", units: "System.FilePaths", services: "pure paths (dwsFileFunctions)", drivers: []string{"changefileext", "extract"},
 		excluded: strings.Fields("enum expand fileopen fileread fileseek filesize filetime flush locked read_write_binary readlines rename_copy subdir")},
 	{phase: 23, folder: "FunctionsRTTI", setup: "UdwsFunctionsTests.pas", units: "dwsRTTIFunctions (internal)", services: "script metadata only",
 		drivers: strings.Fields("class_attribs field_enum method_call method_enum property_enum property_event")},

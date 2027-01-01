@@ -1112,3 +1112,29 @@ deletion, reinsertion, missing and empty values, and isolated arrays and
 instances. [Public API checks](../../pkg/dwscript/inifiles/inifiles_test.go)
 also passed across engines, including denial before the first print
 and rejection of file-backed operations. Checks ran on Linux amd64 and 386.
+
+### 22.5 Pure path operations
+
+At `f5995f46`, `TestPathDrivers` passed the unchanged path literal.
+The two original scripts failed on unknown `ChangeFileExt` and
+`ExtractFileExt`. The updated host gate reported 0/12 ClassesLib, 0/2
+IniFileLib and 0/2 FunctionsFile before the three installations were
+enabled.
+
+[System.FilePaths](../guide/host-units.md#pure-path-operations) exposes
+the four stateless string functions from the [upstream internal module](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsFileFunctions.pas).
+The [original scripts](../../internal/testutil/hosttest/paths_test.go)
+matched twice, preserving drive prefixes, UNC shares and trailing
+separators. The platform recorded zero filesystem calls with both read
+and write permissions enabled and with both denied. A separate
+`LoadTextFromFile` control made one call with access and none without.
+All ten [existing platform tests](../../pkg/dwscript/platform_test.go)
+passed, including the read and write checks for both text built-ins.
+
+The [host gate](../../internal/testutil/hosttest/report_test.go) now
+requires all 31 installed results. It lists the 13 other FunctionsFile
+sources separately by name. Removing any one of the 73 results, even
+a planned one, failed the control. A [combined script](../../internal/testutil/hosttest/collections_test.go)
+kept an INI document alive through its list, used a derived entry name
+and read the contents back from ZIP. Denying any one of its four host
+units on a separate executing engine prevented even the first print.

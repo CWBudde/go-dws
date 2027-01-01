@@ -26,12 +26,15 @@ type result struct {
 
 // Raising the phase requires every driver through that phase to have a
 // working installation. Future suites stay visible and earn no passes.
-const activeThrough = 21
+const activeThrough = 22
 
 var installed = map[string]func(driver) result{
-	"External":    runExternal,
-	"DelegateLib": runDelegate,
-	"WebLib":      runWebRequest,
+	"External":      runExternal,
+	"DelegateLib":   runDelegate,
+	"WebLib":        runWebRequest,
+	"ClassesLib":    runClasses,
+	"IniFileLib":    runIniFile,
+	"FunctionsFile": runPaths,
 }
 
 func compare(drivers []driver, libraries map[string]func(driver) result) []result {
