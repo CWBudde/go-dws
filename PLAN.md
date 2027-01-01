@@ -53,7 +53,7 @@ Build the opt-in path used by phases 22–26. Keep [host suites](docs/decisions/
 outside the language score. Each library must work through the actual embedding
 API, with its names absent from an engine that did not install it.
 
-- [ ] 21.1 **Inventory optional fixtures.** Add a separate runner in
+- [x] [21.1](https://github.com/CWBudde/go-dws/commit/3a96ac7449a5239601b341ef7087e242ac0bc7b4) **Inventory optional fixtures.** Add a separate runner in
   `internal/testutil/hosttest`. Inventory the 73 drivers for phases 21–26
   up front. Report planned suites separately until their phase ships. Map each
   driver to its upstream setup, units, expected text, allowed services and

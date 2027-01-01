@@ -919,7 +919,7 @@ func (e *Evaluator) callExternalFunction(
 		args[idx] = captureArgument(val, idx, len(args), nil, ctx)
 	}
 
-	return e.callExternalFunctionViaEngineState(funcName, args, node, ctx)
+	return e.callExternalFunctionViaEngineState("", funcName, args, node, ctx)
 }
 
 // Checked calls carry concrete record literal fields and the element

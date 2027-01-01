@@ -10,7 +10,9 @@ import (
 // RoutineWithDefaults preserves the selected interface defaults on a per-run
 // view. Keep the implementation's body, parameter names and source AST intact.
 func (u *Unit) RoutineWithDefaults(fn *ast.FunctionDecl, info *ast.SemanticInfo) *ast.FunctionDecl {
-	if fn.Body == nil || fn.Name == nil || len(fn.Parameters) == 0 {
+	// A host implementation can supply a body in Go for a public
+	// forward declaration with default arguments.
+	if (fn.Body == nil && (!u.Host || !fn.IsExternal)) || fn.Name == nil || len(fn.Parameters) == 0 {
 		return fn
 	}
 	if info != nil {

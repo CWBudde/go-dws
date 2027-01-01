@@ -58,15 +58,19 @@ func NewWithOptions(output io.Writer, opts Options) *Interpreter {
 	interpreter := NewWithDeps(output, opts, env, ts, eval, refCountMgr)
 
 	// Wire host-function invocation after the evaluator has prepared runtime values.
-	eval.EngineState().ExternalFunctionCaller = func(funcName string, args []Value, ctx *runtime.ExecutionContext) Value {
-		if ctx == interpreter.ctx {
-			return interpreter.CallExternalFunction(funcName, args)
-		}
+	eval.EngineState().ExternalFunctionCaller = func(unit, funcName string, args []Value, ctx *runtime.ExecutionContext) Value {
 		// Script routines clone their execution context. Bind the host call
 		// to that frame so a local handler can catch EHost without leaving a
 		// pending exception on the root interpreter.
-		caller := *interpreter
-		caller.ctx = ctx
+		caller := interpreter
+		if ctx != interpreter.ctx {
+			frame := *interpreter
+			frame.ctx = ctx
+			caller = &frame
+		}
+		if unit != "" {
+			return caller.callUnitFunction(unit, funcName, args)
+		}
 		return caller.CallExternalFunction(funcName, args)
 	}
 

@@ -246,6 +246,8 @@ func (r *Result) HintStrings() []string {
 
 // Options configures the shared compile pipeline.
 type Options struct {
+	// HostUnits supplies in-memory units and implicit imports.
+	HostUnits units.HostSources
 	// SourceRoots confines filesystem-backed sources and metadata. Nil
 	// preserves the ordinary host search and include defaults.
 	SourceRoots *sourcefs.Roots

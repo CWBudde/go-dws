@@ -36,6 +36,8 @@ import (
 //	  // Cleanup code
 //	end.
 type Unit struct {
+	// Host marks a unit provided in memory by the embedding application.
+	Host bool
 	// Implicit marks a compiler-provided namespace with no source file.
 	Implicit bool
 	// DirectiveDiagnostics retains lexer messages for the shared compile frontend.

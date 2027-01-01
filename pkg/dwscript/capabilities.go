@@ -22,6 +22,9 @@ type Capabilities struct {
 	// HostCalls lists registered Go functions and bound methods by their
 	// case-insensitive registration names. It does not register them.
 	HostCalls []string
+	// HostUnits permits the named in-memory units, including dependency
+	// units. Register their implementations separately with [Engine.RegisterUnit].
+	HostUnits []string
 	// ReadFiles and WriteFiles grant operations on the running platform's
 	// entire filesystem. SourceRoots does not restrict these paths.
 	ReadFiles  bool
@@ -38,7 +41,7 @@ type Capabilities struct {
 
 // WithCapabilities selects an explicit host policy. Omitting this option
 // preserves the engine defaults. Supply it once, in any order relative to
-// [WithPlatform]. [New] copies both lists when applying the option.
+// [WithPlatform]. [New] copies the lists when applying the option.
 //
 // The compiling engine controls dependencies and time macros. [Engine.Run]
 // applies its own policy even to programs compiled by another engine.
@@ -74,6 +77,17 @@ func (e *Engine) configureCapabilities() error {
 		}
 		calls[key] = true
 	}
+	units := make(map[string]bool, len(policy.HostUnits))
+	for _, name := range policy.HostUnits {
+		if !validUnitName(name) {
+			return fmt.Errorf("invalid host unit name %q", name)
+		}
+		key := ident.Normalize(name)
+		if units[key] {
+			return fmt.Errorf("duplicate host unit name %q", name)
+		}
+		units[key] = true
+	}
 	roots, err := sourcefs.New(policy.SourceRoots)
 	if err != nil {
 		return err
@@ -83,12 +97,14 @@ func (e *Engine) configureCapabilities() error {
 		return err
 	}
 	policy.HostCalls = slices.Clone(policy.HostCalls)
+	policy.HostUnits = slices.Clone(policy.HostUnits)
 	policy.SourceRoots = roots.Paths()
 	opts.Capabilities = &policy
 	opts.UnitSearchPaths = paths
 	e.sources = roots
 	e.access = &hostplatform.Access{
 		HostCalls:   calls,
+		HostUnits:   units,
 		ReadFiles:   policy.ReadFiles,
 		WriteFiles:  policy.WriteFiles,
 		SharedState: policy.SharedState,

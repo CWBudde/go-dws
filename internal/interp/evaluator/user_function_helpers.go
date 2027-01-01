@@ -306,8 +306,13 @@ func (e *Evaluator) ExecuteUserFunction(
 		if name == "" {
 			name = fn.Name.Value
 		}
+		if owner, ok := e.typeSystem.NodeUnit(fn); ok && owner != "" && e.UnitRegistry() != nil {
+			if unit, loaded := e.UnitRegistry().GetUnit(owner); loaded && unit.Host {
+				return e.callExternalFunctionViaEngineState(unit.Name, name, args, fn, ctx), nil
+			}
+		}
 		if e.ExternalFunctions().Has(name) {
-			return e.callExternalFunctionViaEngineState(name, args, fn, ctx), nil
+			return e.callExternalFunctionViaEngineState("", name, args, fn, ctx), nil
 		}
 	}
 

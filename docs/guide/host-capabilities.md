@@ -40,6 +40,7 @@ the defaults. A checked program can run on a different engine.
 | Template files, filtered includes and page units | Template compilation, on the host filesystem | Yes, page checked | Yes | Unsupported |
 | `%DATE%`, `%TIME%`, `%TIMESTAMP%` | Compilation, on the system clock | Yes | Yes | Yes |
 | Go function and bound method signatures | Compilation and validation before initialization | Lookup at invocation | Yes | Host calls rejected |
+| [Registered in-memory units](host-units.md) | Compile-time declarations and per-run bindings | Unsupported | Yes | Unsupported |
 | Go invocation | Execution, including unit code | Yes | Yes | Unsupported |
 | `LoadTextFromFile`, `SaveTextToFile`, current time, positive `Sleep` | Execution, through the running platform | Yes | Yes | Yes |
 | Scalar global variables | Execution | Process store | Process store | Per run, supported subset |
@@ -67,11 +68,13 @@ Set `SourceRoots` to existing host directories. An explicit
 `WithUnitSearchPaths` may narrow or reorder those directories. Relative
 configuration paths are resolved at `New`. `HostCalls` takes individual
 DWScript registration names, without wildcards. Granting a name does
-not install the function or an optional library. No optional library
-is installed by this API.
+not install the function or an optional library. `HostUnits` grants
+separately [registered units](host-units.md#installing-a-unit) by name.
+Include each dependency in this list. Each unit owns its Go bindings.
+Other services and calls to standalone Go functions need their own grants.
 
 `New` rejects multiple policies, duplicate roots or names, malformed
-names, invalid roots and search paths outside the grants. It copies both
+names, invalid roots and search paths outside the grants. It copies the
 lists. Keep them stable until construction returns, including when reusing
 the same option. `WithPlatform` works in either order. The Go host retains
 direct access to `Engine.Platform()` and `Engine.FS()`.

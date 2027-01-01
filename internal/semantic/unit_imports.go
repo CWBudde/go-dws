@@ -257,7 +257,7 @@ func (st *SymbolTable) exportedClass(name string) *types.ClassType {
 
 // bindUnitBody links the signature in the declaration scope to its body. Return
 // the defaults captured for this exact overload in the public scope.
-func (st *SymbolTable) bindUnitBody(header, body *ast.FunctionDecl) *types.FunctionType {
+func (a *Analyzer) bindUnitBody(st *SymbolTable, header, body *ast.FunctionDecl) *types.FunctionType {
 	sym, ok := st.symbols.Get(header.Name.Value)
 	if !ok {
 		return nil
@@ -267,6 +267,15 @@ func (st *SymbolTable) bindUnitBody(header, body *ast.FunctionDecl) *types.Funct
 			candidate.unitBody = body
 			if sig, ok := candidate.Type.(*types.FunctionType); ok {
 				bindExternalName(sig, body)
+				if body.IsExternal && a.hostUnit != "" {
+					sig.ExternalUnit = a.hostUnit
+					a.semanticInfo.SetResolvedType(body, sig)
+					// The public header captured defaults before it knew which
+					// external implementation would supply the body.
+					if defaults := candidate.forwardDefaultSignature; defaults != nil {
+						defaults.ExternalUnit, defaults.ExternalName = sig.ExternalUnit, sig.ExternalName
+					}
+				}
 			}
 			return candidate.forwardDefaultSignature
 		}

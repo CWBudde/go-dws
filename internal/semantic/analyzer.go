@@ -74,6 +74,7 @@ const (
 
 // Analyzer performs semantic analysis on a DWScript program.
 type Analyzer struct {
+	hostUnit              string
 	hostFunctions         map[string]*types.FunctionType
 	hostCalls             *hostCallSet
 	checkedParamGroups    map[ast.TypeExpression]ast.Expression

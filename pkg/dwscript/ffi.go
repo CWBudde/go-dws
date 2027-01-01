@@ -116,38 +116,44 @@ type referenceArg interface {
 //	var sum := Add(40, 2);
 //	var scores := GetScores();
 func (e *Engine) RegisterFunction(name string, fn any) error {
-	// Use reflection to analyze the function
-	fnValue := reflect.ValueOf(fn)
-	if !fnValue.IsValid() || (fnValue.Kind() == reflect.Func && fnValue.IsNil()) {
-		return fmt.Errorf("cannot register nil function")
-	}
-	fnType := fnValue.Type()
-
-	// Validate it's actually a function
-	if fnType.Kind() != reflect.Func {
-		return fmt.Errorf("expected function, got %s", fnType.Kind())
-	}
-
-	// Detect the signature
-	sig, err := detectSignature(name, fnType, make(map[reflect.Type]bool), false)
+	wrapper, err := wrapFunction(name, fn)
 	if err != nil {
-		return fmt.Errorf("invalid function signature for %s: %w", name, err)
+		return err
 	}
-
-	// Create a wrapper that handles marshaling
-	wrapper := &externalFunctionWrapper{
-		name:         name,
-		goFunc:       fnValue,
-		signature:    publicSignature(sig),
-		functionType: sig,
-	}
-
 	// Register with the engine's registry
 	if e.externalFunctions == nil {
 		e.externalFunctions = interp.NewExternalFunctionRegistry()
 	}
 
 	return e.externalFunctions.Register(name, wrapper)
+}
+
+func wrapFunction(name string, fn any) (*externalFunctionWrapper, error) {
+	// Use reflection to analyze the function
+	fnValue := reflect.ValueOf(fn)
+	if !fnValue.IsValid() || (fnValue.Kind() == reflect.Func && fnValue.IsNil()) {
+		return nil, fmt.Errorf("cannot register nil function")
+	}
+	fnType := fnValue.Type()
+
+	// Validate it's actually a function
+	if fnType.Kind() != reflect.Func {
+		return nil, fmt.Errorf("expected function, got %s", fnType.Kind())
+	}
+
+	// Detect the signature
+	sig, err := detectSignature(name, fnType, make(map[reflect.Type]bool), false)
+	if err != nil {
+		return nil, fmt.Errorf("invalid function signature for %s: %w", name, err)
+	}
+
+	// Create a wrapper that handles marshaling
+	return &externalFunctionWrapper{
+		name:         name,
+		goFunc:       fnValue,
+		signature:    publicSignature(sig),
+		functionType: sig,
+	}, nil
 }
 
 // validateHostCalls runs before unit initialization or any script effects.

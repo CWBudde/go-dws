@@ -25,7 +25,9 @@ type FunctionType struct {
 	Name           string
 	// ExternalName identifies the binding of an explicit external routine,
 	// including the implicit target when no alias string was supplied.
-	ExternalName   string
+	ExternalName string
+	// ExternalUnit scopes an implementation to a registered unit.
+	ExternalUnit   string
 	ReturnType     Type
 	VariadicType   Type
 	Parameters     []Type

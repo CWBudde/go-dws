@@ -35,6 +35,7 @@ type evaluatorShim interface {
 // Interpreter executes DWScript AST nodes and manages the runtime environment.
 // Thin orchestrator delegating evaluation logic to the Evaluator.
 type Interpreter struct {
+	unitFunctions     map[string]map[string]ExternalFunctionWrapper
 	output            io.Writer
 	engineState       *contracts.EngineState
 	typeSystem        *interptypes.TypeSystem

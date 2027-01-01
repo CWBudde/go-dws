@@ -15,6 +15,7 @@ import (
 type Access struct {
 	// HostCalls uses the same normalized registration names as the registry.
 	HostCalls   map[string]bool
+	HostUnits   map[string]bool
 	ReadFiles   bool
 	WriteFiles  bool
 	SharedState bool
@@ -27,6 +28,15 @@ type Access struct {
 func (a *Access) CheckHostCall(name string) error {
 	if a != nil && !a.HostCalls[ident.Normalize(name)] {
 		return fmt.Errorf("host function %q access denied", name)
+	}
+	return nil
+}
+
+// CheckHostUnit authorizes one explicitly installed library, including
+// its private implementations. It grants no standalone host functions.
+func (a *Access) CheckHostUnit(name string) error {
+	if a != nil && !a.HostUnits[ident.Normalize(name)] {
+		return fmt.Errorf("host unit %q access denied", name)
 	}
 	return nil
 }

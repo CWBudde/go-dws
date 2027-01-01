@@ -826,3 +826,20 @@ setup, compilation, execution and whitespace failures from a successful
 silent run. `TestHostReportRequiresEveryDriver` rejects omitted, duplicated
 or substituted results, including future suites. All 62 tested Go packages
 passed. The two interpreter reports matched the Phase 20 baseline by name.
+
+### 21.2 Typed host units
+
+`TestRegisterHostUnit` failed to build before the new API. The
+[registration path](../../pkg/dwscript/host_unit.go) now checks complete
+in-memory unit sources through the frontend and validates both public and
+private bindings before installation. `TestHostUnitExternalDefaults` first
+lost the external name in the saved defaults, then saw a missing argument
+at runtime. The resolved implementation keeps both the binding and the
+public defaults. The passing case applies a writable Go parameter to the
+result and prints 12.
+
+Tests cover dotted names, case collisions, private symbols, templates,
+implicit imports in file units, dependency ordering (`AB42ba`), grant
+snapshots, a conflicting global function and rejection before output when
+an executing engine lacks the source or grant. A second implementation of
+the same declarations printed `before47`.

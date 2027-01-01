@@ -26,6 +26,9 @@ func (a *Analyzer) SetHostFunctions(functions map[string]*types.FunctionType, ca
 	}
 }
 
+// SetHostUnit scopes this analyzer's external routines to a single host unit.
+func (a *Analyzer) SetHostUnit(name string) { a.hostUnit = name }
+
 // An external declaration resolves as a script routine, so it never goes
 // through hostFunction. Record only the selected declaration at each call
 // or reference. Unused declarations and shadowed names need no grant.
@@ -56,7 +59,8 @@ func (a *Analyzer) ResolveUnitHostCalls() {
 }
 
 func (a *Analyzer) recordDeclaredHostCall(id *ast.Identifier, fn *types.FunctionType) {
-	if fn.ExternalName == "" {
+	// Unit bindings are checked as a group when the unit is installed.
+	if fn.ExternalName == "" || fn.ExternalUnit != "" {
 		return
 	}
 	// A declared routine passes its final dynamic array as one

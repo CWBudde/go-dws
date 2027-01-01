@@ -18,6 +18,7 @@ import (
 // UnitRegistry manages loaded units and handles unit dependencies.
 // It caches compiled units to avoid reloading and detects circular dependencies.
 type UnitRegistry struct {
+	host            HostSources
 	sources         *sourcefs.Roots
 	includeResolver lexer.IncludeResolver
 	macroClock      lexer.MacroClock
@@ -198,7 +199,11 @@ func (r *UnitRegistry) discoverUnit(name string, searchPaths []string, forAnalys
 	}
 
 	// Find the unit file
-	filePath, err := findUnitExcluding(r.sources, name, paths, r.sourceFile, r.extensions...)
+	filePath := name + ".pas"
+	var err error
+	if _, host := r.host.Sources[normalized]; !host {
+		filePath, err = findUnitExcluding(r.sources, name, paths, r.sourceFile, r.extensions...)
+	}
 	if errors.Is(err, errUnitNotFound) && semantic.IsImplicitUnit(name) {
 		// Keep the dependency graph intact for explicit uses. Its builtins
 		// already live in the enclosing compiler and interpreter scopes.
@@ -227,14 +232,16 @@ func (r *UnitRegistry) discoverUnit(name string, searchPaths []string, forAnalys
 }
 
 func (r *UnitRegistry) cachedUnit(name string) (*Unit, bool) {
-	if r.sources != nil {
+	if r.sources != nil || len(r.host.Sources) > 0 {
 		return nil, false
 	}
 	return r.cache.Get(name)
 }
 
 func (r *UnitRegistry) readUnit(name, filePath string, forAnalysis bool) (*Unit, []*ast.Identifier, error) {
-	// Read the source file
+	if source, ok := r.host.Sources[ident.Normalize(name)]; ok {
+		return r.parseUnit(name, filePath, source, hostLexer(source), true, forAnalysis)
+	}
 	read := r.readSource
 	if read == nil {
 		read = r.sources.ReadFile
@@ -251,10 +258,15 @@ func (r *UnitRegistry) readUnit(name, filePath string, forAnalysis bool) (*Unit,
 	}
 	l := lexer.New(string(source), lexer.WithIncludeResolver(resolver), lexer.WithDefines(r.defines...),
 		lexer.WithFilterScript(r.filterScript), lexer.WithMacroClock(r.macroClock))
-	p := parser.NewParserBuilder(l).WithStrictMode(r.dwscriptCompatibility).WithFilterScript(r.filterScript).Build()
+	return r.parseUnit(name, filePath, string(source), l, false, forAnalysis)
+}
+
+func (r *UnitRegistry) parseUnit(name, filePath, source string, l *lexer.Lexer, host, forAnalysis bool) (*Unit, []*ast.Identifier, error) {
+	p := parser.NewParserBuilder(l).WithStrictMode(r.dwscriptCompatibility).WithFilterScript(r.filterScript && !host).Build()
 	program := p.ParseProgram()
 
 	unit := NewUnit(name, filePath)
+	unit.Host = host
 	if err := checkUnitSource(unit, p, forAnalysis); err != nil {
 		// A source reader may have expanded includes. Keep the token
 		// locations available for the reader's original-source mapping.
@@ -270,6 +282,9 @@ func (r *UnitRegistry) readUnit(name, filePath string, forAnalysis bool) (*Unit,
 		return nil, nil, fmt.Errorf("unit file '%s' is empty", filePath)
 	}
 
+	if host && len(program.Statements) != 1 {
+		return nil, nil, fmt.Errorf("expected a single declaration for host unit %q", name)
+	}
 	unitDecl, ok := program.Statements[0].(*ast.UnitDeclaration)
 	if !ok {
 		// This might be a program file, not a unit file
@@ -279,7 +294,10 @@ func (r *UnitRegistry) readUnit(name, filePath string, forAnalysis bool) (*Unit,
 	// Create the unit from the parsed declaration
 	unit.Name = unitDecl.Name.Value
 	unit.Declaration = unitDecl
-	unit.Source = string(source)
+	unit.Source = source
+	if !host {
+		r.host.Import(program)
+	}
 	unit.DirectiveDiagnostics = p.LexerDirectiveDiagnostics()
 	unit.SectionErrors = p.Errors()
 

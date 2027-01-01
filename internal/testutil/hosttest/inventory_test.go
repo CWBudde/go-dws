@@ -14,10 +14,9 @@ import (
 // Names are pinned independently of directory discovery. Every .pas must
 // have one role, including siblings needing services outside this comparison.
 type suite struct {
-	folder, setup, units, services string
-	drivers, excluded, factory     []string
-	silent                         string
-	phase                          int
+	folder, setup, units, services, silent string
+	drivers, excluded, factory             []string
+	phase                                  int
 }
 
 var manifest = []suite{

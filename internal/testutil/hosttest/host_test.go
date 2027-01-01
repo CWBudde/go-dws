@@ -23,18 +23,7 @@ func TestHostInventory(t *testing.T) {
 	for _, d := range drivers {
 		counts[d.phase]++
 		t.Logf("phase %d %s, %s, %s, %s", d.phase, d.name, d.setup, d.units, d.services)
-		switch d.name {
-		case "DelegateLib/factory":
-			t.Fatal("support unit counted")
-		case "External/simple":
-			if d.want != "" || d.expected != "" {
-				t.Fatal("must require silence")
-			}
-		case "WebLib/webrequest":
-			if d.want != "GET\nWorld\n" {
-				t.Errorf("want %q", d.want)
-			}
-		}
+		checkDriver(t, d)
 		if d.support != "" {
 			factories++
 			if !strings.HasPrefix(d.support, "unit Factory;") || !strings.Contains(d.source, "Factory;") {
@@ -135,6 +124,22 @@ func TestHostReportRequiresEveryDriver(t *testing.T) {
 	} {
 		if err := checkReport(drivers, tc.rows, 21); (err == nil) != tc.ok {
 			t.Errorf("%s: %v", tc.name, err)
+		}
+	}
+}
+
+func checkDriver(t *testing.T, d driver) {
+	t.Helper()
+	switch d.name {
+	case "DelegateLib/factory":
+		t.Fatal("support unit counted")
+	case "External/simple":
+		if d.want != "" || d.expected != "" {
+			t.Fatal("must require silence")
+		}
+	case "WebLib/webrequest":
+		if d.want != "GET\nWorld\n" {
+			t.Errorf("want %q", d.want)
 		}
 	}
 }

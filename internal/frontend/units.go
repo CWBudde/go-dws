@@ -61,6 +61,7 @@ func (r *Result) unitFailure(err error) error {
 // checks are disabled. Keep these exact declarations for analysis and execution.
 func loadUnits(result *Result, opts Options) (err error) {
 	defer recoverUnitPanic(result, &err)
+	opts.HostUnits.Import(result.Program)
 	imports := units.ProgramImports(result.Program)
 	if len(imports) == 0 {
 		return nil
@@ -76,6 +77,7 @@ func loadUnits(result *Result, opts Options) (err error) {
 	}
 	registry := units.NewSourceRegistry(paths, opts.SourceRoots)
 	registry.SetSourceFile(source)
+	registry.SetHostSources(opts.HostUnits)
 	registry.SetSourceLookup(opts.UnitExtensions, opts.IncludeResolver)
 	registry.SetSourceReader(opts.UnitReader)
 	registry.SetMacroClock(opts.MacroClock)
@@ -233,6 +235,9 @@ func prepareUnit(result *Result, analyzer *semantic.Analyzer, unit *units.Unit, 
 	}
 	unitAnalyzer := semantic.NewAnalyzer()
 	unitAnalyzer.SetHostFunctions(opts.HostFunctions, opts.HostCalls)
+	if unit.Host {
+		unitAnalyzer.SetHostUnit(unit.Name)
+	}
 	unitAnalyzer.SetDWScriptCompatibility(opts.DWScriptCompatibility)
 	unitAnalyzer.SetAllowClosures(opts.AllowClosures)
 	unitAnalyzer.SetSemanticInfo(analyzer.GetSemanticInfo())

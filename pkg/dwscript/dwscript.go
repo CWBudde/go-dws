@@ -28,6 +28,8 @@ import (
 // Engine is the main entry point for the DWScript interpreter.
 // It provides a high-level API for compiling and executing DWScript programs.
 type Engine struct {
+	hostSources       units.HostSources
+	hostUnits         map[string]map[string]interp.ExternalFunctionWrapper
 	access            *hostplatform.Access
 	sources           *sourcefs.Roots
 	externalFunctions *interp.ExternalFunctionRegistry
@@ -100,6 +102,7 @@ func (e *Engine) compileOptions(filename string) frontend.Options {
 	opts.SkipTypeCheck = !e.options.TypeCheck
 	opts.UnitSearchPaths = e.options.UnitSearchPaths
 	opts.HostFunctions = e.externalFunctions.FunctionTypes()
+	opts.HostUnits = e.hostSources
 	return opts
 }
 
@@ -119,6 +122,9 @@ func (e *Engine) program(result *frontend.Result, opts frontend.Options, templat
 		unitRegistry: result.UnitRegistry,
 		analyzer:     result.Analyzer,
 		semanticInfo: result.SemanticInfo,
+	}
+	if result.UnitRegistry != nil && len(e.hostUnits) > 0 {
+		program.hostUnits = result.UnitRegistry.HostUnits()
 	}
 	if !template && result.SemanticSuccessful && result.SemanticAttempted {
 		// AST callers can pass a checked program to another engine. Cache the
@@ -308,6 +314,9 @@ func (e *Engine) Run(program *Program) (*Result, error) {
 		return nil, fmt.Errorf("program is nil")
 	}
 
+	if err := e.validateHostUnits(program.hostUnits); err != nil {
+		return nil, err
+	}
 	if err := e.validateHostCalls(program.hostCalls); err != nil {
 		return nil, err
 	}
@@ -340,6 +349,9 @@ func (e *Engine) runInterpreter(program *Program, output io.Writer) (result *Res
 	options.ExternalFunctions = e.externalFunctions
 	interpreter := interp.NewWithOptions(output, &options)
 	interpreter.SetHostAccess(e.access)
+	for _, unit := range program.hostUnits {
+		interpreter.BindHostUnit(unit.Name, e.hostUnits[unit.NormalizedName()])
+	}
 	if program.template {
 		interpreter.SetLineEnding(filter.LineEnding)
 	}
@@ -427,6 +439,7 @@ func (e *Engine) Eval(source string) (*Result, error) {
 // supplies its own permissions, platform, output and Go implementations.
 // Serialize uses of the same program, including [Program.AST] inspection.
 type Program struct {
+	hostUnits    []*units.Unit
 	hostCalls    map[*ast.Identifier]*types.FunctionType
 	unitRegistry *units.UnitRegistry
 	ast          *ast.Program
@@ -454,6 +467,9 @@ func (p *Program) AST() *ast.Program {
 }
 
 func (p *Program) checkedBytecode() (*bytecode.Program, error) {
+	if len(p.hostUnits) > 0 {
+		return nil, newBytecodeCompileError(errors.New("host units require the AST interpreter"))
+	}
 	if p.template {
 		return nil, errTemplateBytecode
 	}

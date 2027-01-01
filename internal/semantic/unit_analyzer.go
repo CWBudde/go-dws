@@ -215,7 +215,7 @@ func (a *Analyzer) analyzeUnitPublicSection(
 				// A peer implementation can be checked before this unit's
 				// implementation in a cycle. Keep the selected signature's
 				// identity until we can link it to the matching body.
-				a.symbols.bindUnitBody(decl, decl)
+				a.bindUnitBody(a.symbols, decl, decl)
 				if decl.Body != nil {
 					recordBody(decl)
 				}
@@ -393,7 +393,7 @@ func (a *Analyzer) bindUnitImplementation(decl *ast.FunctionDecl, candidates []*
 		return false
 	}
 	a.registerRoutineHeader(decl, false)
-	a.symbols.bindUnitBody(decl, decl)
+	a.bindUnitBody(a.symbols, decl, decl)
 	return true
 }
 
@@ -416,7 +416,7 @@ func (a *Analyzer) completeUnitHeader(candidate, decl *ast.FunctionDecl, impleme
 		}
 		return decl.Body != nil
 	}
-	signature := a.symbols.outer.bindUnitBody(candidate, decl)
+	signature := a.bindUnitBody(a.symbols.outer, candidate, decl)
 	if signature != nil {
 		a.checkImplementationDefaults(decl, signature)
 	}
