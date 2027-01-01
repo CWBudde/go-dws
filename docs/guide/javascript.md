@@ -157,3 +157,17 @@ The receiver and arguments are evaluated once in their original order.
 The standalone host checks the receiver at the original call position,
 including when invoking a captured method later. Smart linking alone
 does not enable this transformation.
+
+### Private names and size
+
+Obfuscation shortens private JavaScript identifiers. Published field names,
+external property keys and DWScript routine names in stack traces remain
+readable. The standalone harness reserves imported names before allocating
+locals. When an external name starts with `$`, an explicit `globalThis`
+binding takes precedence over a same-named runtime helper. Dotted imports
+preserve the receiver.
+
+Size optimization removes whitespace independently of renaming. Neither
+setting changes the module format. Run `go test -count=1 -v -run
+'^TestObfuscate_' ./internal/backend/js` to print the byte counts for a
+fixed closure example and execute the CommonJS and ES module controls.

@@ -83,6 +83,18 @@ var inlineName = regexp.MustCompile(`(?:fn|g|v)_[a-zA-Z_$0-9]*`)
 
 func (h *browserHost) reserveInlineNames() {
 	h.reserved = make(map[string]bool)
+	if h.Standalone {
+		// Names used only by external declarations may never appear
+		// in raw code. Keep generated fn_, g_ and v_ locals distinct.
+		for _, imp := range h.Imports {
+			root, _, _ := strings.Cut(imp.Name, ".")
+			h.reserved[root] = true
+		}
+		for _, class := range h.Classes {
+			root, _, _ := strings.Cut(class.External, ".")
+			h.reserved[root] = true
+		}
+	}
 	for _, block := range h.Inline {
 		for _, raw := range block.Fragments {
 			for _, name := range inlineName.FindAllString(raw, -1) {
@@ -191,19 +203,31 @@ func (h *browserHost) link(name string) string {
 	}
 	path := strings.Split(name, ".")
 	root := path[0]
-	if !pageIdentifier.MatchString(root) || strings.Contains(pageReserved, " "+root+" ") {
-		root = "globalThis[" + quoted(root) + "]"
-	}
 	arg := "$arg"
 	if root == arg {
 		arg += "$"
+	}
+	if !pageIdentifier.MatchString(root) || strings.Contains(pageReserved, " "+root+" ") {
+		root = "globalThis[" + quoted(root) + "]"
+	} else if h.Standalone && strings.HasPrefix(root, "$") {
+		// Standalone accessors run inside the program so they can close
+		// over asm declarations. Prefer a provided host binding to a
+		// same-named compiler local (such as $write). Look up at call
+		// time, after initialization, and retain any dotted receiver.
+		key := quoted(root)
+		root = "(" + key + " in globalThis ? globalThis[" + key + "] : " + root + ")"
 	}
 	for _, s := range path[1:] {
 		root += "[" + quoted(s) + "]"
 	}
 	ref := "$page[" + strconv.Itoa(len(h.accessors)) + "]"
 	h.links[name] = ref
-	h.accessors = append(h.accessors, "{get value() { return "+root+"; }, set value("+arg+") { "+root+" = "+arg+"; }, call(..."+arg+") { return "+root+"(..."+arg+"); }}")
+	accessor := "{get value() { return " + root + "; }, "
+	if !h.Standalone {
+		// Standalone external variables use externalVariable directly.
+		accessor += "set value(" + arg + ") { " + root + " = " + arg + "; }, "
+	}
+	h.accessors = append(h.accessors, accessor+"call(..."+arg+") { return "+root+"(..."+arg+"); }}")
 	return ref
 }
 

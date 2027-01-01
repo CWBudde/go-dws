@@ -217,3 +217,31 @@ removed the single-method table.
 The complete 975-driver report for `ExecutionOptimizedAndSmartLinked`
 was byte-identical before and after the change, including all 35 failure
 details. The 129 browser checks also passed.
+
+### 18.10. Obfuscation and size
+
+Two standalone external calls initially resolved to generated names.
+An external `$write` sent a number to the Node output stream. A routine
+named `fn_Hidden` invoked the DWScript routine with an unconverted number.
+The emitter now reserves external roots and resolves host bindings that
+collide with runtime helpers. An inline `parseInt` still shadows Node's
+function. These cases, a dotted receiver, a reserved word and a published
+record field all printed 42 in CommonJS and ES modules.
+
+[TestObfuscate_PrivateNamesAndSize](../../internal/backend/js/obfuscate_test.go)
+measured the complete program in bytes with optimization, inlining and
+linking off. Repeated emissions were identical for each option set.
+
+| Private identifiers | Original spacing | Size optimization |
+| --- | ---: | ---: |
+| Readable | 100,016 | 68,012 |
+| Renamed | 69,543 | 47,784 |
+
+The captured local changed before invocation. All four programs printed
+42 followed by the shadowed global 10. The renamed exception control
+retained `HiddenProcedure` at 3:19 and its caller at 5:5.
+
+Both obfuscated profiles kept all 923 executions and 17 matching compiler
+diagnostics and reproduced the 35 differing outputs exactly. Neither
+skipped a driver. The focused race tests on Node 22 and all 129 browser
+comparisons passed.

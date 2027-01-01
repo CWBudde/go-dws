@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **18.10**.
+Start with **18.11**.
 Work down one checklist at a time. The dependencies below allow independent
 work on the JavaScript backend, parser tools and embedding API.
 
@@ -129,11 +129,11 @@ inlining is enabled.
   Preserve entry, unit initialization/finalization, constructors, destructors,
   dispatch tables, callbacks and embedded references. Prove the surviving
   functions execute and a dead function disappears.
-- [x] 18.9 **Devirtualize only proven targets.** Compare a unique slot with
+- [x] [18.9](https://github.com/CWBudde/go-dws/commit/fc20a4c96119b619d8c6045ad191bf6fa88173ca) **Devirtualize only proven targets.** Compare a unique slot with
   an override reached through a base, an interface and a metaclass. Assert
   a direct call only in the proven case. Retain nil checks, receiver lifetime
   and evaluation order.
-- [ ] 18.10 **Check obfuscation and size separately.** Prove a private
+- [x] 18.10 **Check obfuscation and size separately.** Prove a private
   identifier changes while published, external and diagnostic names remain
   usable. Test reserved words, shadowing, captured locals and runtime name
   collisions. Compare byte counts with and without size optimization on a
