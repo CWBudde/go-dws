@@ -92,7 +92,7 @@ API, with its names absent from an engine that did not install it.
   for `WebLib/webrequest`. Inject `GET` and the `Hello` header so output is
   `GET` then `World`. Check absent headers, no configured request and two
   concurrent requests. This case needs no network service.
-- [ ] 21.8 **Gate opt-in runs.** Add `just host-check` to run the inventory and
+- [x] [21.8](https://github.com/CWBudde/go-dws/commit/e8ffbec8a2faeb86d41f20866bfaebe3e9423a6f) **Gate opt-in runs.** Add `just host-check` to run the inventory and
   each installed suite in CI. Include a missing result and a disabled library
   as negative controls. Check the same sources through `Engine.Compile` and
   repeated `Run` calls. Document library installation and service requirements.
