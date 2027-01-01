@@ -4,6 +4,7 @@ package fixture
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"os"
@@ -24,7 +25,9 @@ import (
 // executions, matching frontend rejections, failures and skipped inputs.
 // File names include the source suffix. No driver appears in two groups.
 type Report struct {
-	Target, Category, Profile    string
+	Target, Category, Profile string
+	// Expectations identifies the selected JavaScript oracles in driver order.
+	Expectations                 string
 	Emitted                      []string
 	Passed, Diagnostics, Skipped []string
 	Failed                       []Failure
@@ -95,31 +98,48 @@ func runCategory(ctx context.Context, root, category, target string, timeout tim
 	r.Target, r.Category = target, category
 	if profile.js != nil {
 		r.Profile = profile.js.Name
-		if !profile.js.CompileOnly {
-			probe, cancel := context.WithTimeout(ctx, timeout)
-			err := nodeexec.CheckRuntime(probe)
-			cancel()
-			if err != nil {
-				return Report{}, err
-			}
+		if err := profile.checkRuntime(ctx, timeout); err != nil {
+			return Report{}, err
 		}
 	}
+	if profile.js != nil || target == fixtureconfig.JSDWScript {
+		profile.oracles = sha256.New()
+	}
+	if err := r.runDrivers(ctx, dir, entries, timeout, profile); err != nil {
+		return Report{}, err
+	}
+	if profile.oracles != nil {
+		r.Expectations = fmt.Sprintf("%x", profile.oracles.Sum(nil))
+	}
+	return r, nil
+}
+
+func (p executionProfile) checkRuntime(ctx context.Context, timeout time.Duration) error {
+	if p.js.CompileOnly {
+		return nil
+	}
+	probe, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	return nodeexec.CheckRuntime(probe)
+}
+
+func (r *Report) runDrivers(ctx context.Context, dir string, entries []os.DirEntry, timeout time.Duration, profile executionProfile) error {
 	for _, entry := range entries {
 		if entry.IsDir() || !r.isDriver(entry.Name()) {
 			continue
 		}
 		path := filepath.Join(dir, entry.Name())
 		if err := r.score(ctx, path, timeout, profile); err != nil {
-			return Report{}, fmt.Errorf("%s: %w", path, err)
+			return fmt.Errorf("%s: %w", path, err)
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return Report{}, err
+		return err
 	}
 	if r.Scored()+len(r.Skipped) == 0 {
-		return Report{}, fmt.Errorf("no fixture sources in %s", dir)
+		return fmt.Errorf("no fixture sources in %s", dir)
 	}
-	return r, nil
+	return nil
 }
 
 func (r Report) isDriver(name string) bool {

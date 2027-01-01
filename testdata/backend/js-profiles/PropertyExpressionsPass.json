@@ -1,0 +1,106 @@
+{
+  "category": "PropertyExpressionsPass",
+  "drivers": [
+    "asclass_property.pas",
+    "chained_as_properties.pas",
+    "class_helpers_property_write_expressions.pas",
+    "class_property_expressions.pas",
+    "class_property_write_expressions.pas",
+    "double_brackets.pas",
+    "helpers_property_expressions.pas",
+    "indexed_expressions.pas",
+    "indexed_write_expressions.pas",
+    "interface_write_expressions.pas",
+    "object_write_statement.pas",
+    "object_writer_statement.pas",
+    "property_auto_field.pas",
+    "read_write_other_property.pas",
+    "record_helpers_property_write_expressions.pas",
+    "record_write_statement.pas",
+    "simple_instance_expressions.pas",
+    "simple_interface_expressions.pas",
+    "simple_record_expressions.pas"
+  ],
+  "profiles": [
+    {
+      "name": "CompilationNormal",
+      "expectations": "7655f2442bf32c72a67c10028998b91254b3fcc85434e3bfdd73c339217cced7",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 19,
+      "passed": 0
+    },
+    {
+      "name": "CompilationWithMapAndSymbols",
+      "expectations": "7655f2442bf32c72a67c10028998b91254b3fcc85434e3bfdd73c339217cced7",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 19,
+      "passed": 0
+    },
+    {
+      "name": "ExecutionNonOptimized",
+      "expectations": "7655f2442bf32c72a67c10028998b91254b3fcc85434e3bfdd73c339217cced7",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 19
+    },
+    {
+      "name": "ExecutionNonOptimizedWithInlineMagics",
+      "expectations": "7655f2442bf32c72a67c10028998b91254b3fcc85434e3bfdd73c339217cced7",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 19
+    },
+    {
+      "name": "ExecutionOptimized",
+      "expectations": "7655f2442bf32c72a67c10028998b91254b3fcc85434e3bfdd73c339217cced7",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 19
+    },
+    {
+      "name": "ExecutionOptimizedWithInlineMagics",
+      "expectations": "7655f2442bf32c72a67c10028998b91254b3fcc85434e3bfdd73c339217cced7",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 19
+    },
+    {
+      "name": "ExecutionOptimizedAndSmartLinked",
+      "expectations": "7655f2442bf32c72a67c10028998b91254b3fcc85434e3bfdd73c339217cced7",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 19
+    },
+    {
+      "name": "ExecutionOptimizedAndObfuscated",
+      "expectations": "7655f2442bf32c72a67c10028998b91254b3fcc85434e3bfdd73c339217cced7",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 19
+    },
+    {
+      "name": "ExecutionOptimizedObfuscatedSmartLinked",
+      "expectations": "7655f2442bf32c72a67c10028998b91254b3fcc85434e3bfdd73c339217cced7",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 19
+    },
+    {
+      "name": "js-dwscript",
+      "expectations": "7655f2442bf32c72a67c10028998b91254b3fcc85434e3bfdd73c339217cced7",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 19
+    }
+  ]
+}

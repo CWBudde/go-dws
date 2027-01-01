@@ -103,3 +103,18 @@ func TestJavaScriptExecutionRequiresRuntime(t *testing.T) {
 		t.Fatalf("diagnostic-only report ignored missing runtime: %+v, %v", r, err)
 	}
 }
+
+func TestJavaScriptTransformRejection(t *testing.T) {
+	root := fixtures(t, "SimpleScripts", map[string]string{
+		"a.pas": "asm const = 1; end;",
+		"b.pas": "PrintLn(42);", "b.txt": "42\n",
+	})
+	for _, name := range []string{"CompilationNormal", "ExecutionNonOptimized", "ExecutionOptimizedAndObfuscated"} {
+		t.Run(name, func(t *testing.T) {
+			r, err := RunJavaScriptCategory(t.Context(), root, "SimpleScripts", name, 10*time.Second)
+			if err != nil || r.Matched() != 1 || len(r.Failed) != 1 || r.Failed[0].Name != "a.pas" || r.Failed[0].Stage != "backend" || !strings.Contains(r.Failed[0].Detail, "JavaScript") {
+				t.Fatalf("transform rejection should identify the driver and preserve the control: %+v, %v", r, err)
+			}
+		})
+	}
+}

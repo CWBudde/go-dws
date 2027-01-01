@@ -1,0 +1,89 @@
+{
+  "category": "InnerClassesPass",
+  "drivers": [
+    "hello_alice_bob.pas",
+    "inner_implem.pas"
+  ],
+  "profiles": [
+    {
+      "name": "CompilationNormal",
+      "expectations": "66ad6da057489dda85d46b5ede63bd36755eef62aa6170f2bae0b16b4d2d393f",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 2,
+      "passed": 0
+    },
+    {
+      "name": "CompilationWithMapAndSymbols",
+      "expectations": "66ad6da057489dda85d46b5ede63bd36755eef62aa6170f2bae0b16b4d2d393f",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 2,
+      "passed": 0
+    },
+    {
+      "name": "ExecutionNonOptimized",
+      "expectations": "66ad6da057489dda85d46b5ede63bd36755eef62aa6170f2bae0b16b4d2d393f",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 2
+    },
+    {
+      "name": "ExecutionNonOptimizedWithInlineMagics",
+      "expectations": "66ad6da057489dda85d46b5ede63bd36755eef62aa6170f2bae0b16b4d2d393f",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 2
+    },
+    {
+      "name": "ExecutionOptimized",
+      "expectations": "66ad6da057489dda85d46b5ede63bd36755eef62aa6170f2bae0b16b4d2d393f",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 2
+    },
+    {
+      "name": "ExecutionOptimizedWithInlineMagics",
+      "expectations": "66ad6da057489dda85d46b5ede63bd36755eef62aa6170f2bae0b16b4d2d393f",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 2
+    },
+    {
+      "name": "ExecutionOptimizedAndSmartLinked",
+      "expectations": "66ad6da057489dda85d46b5ede63bd36755eef62aa6170f2bae0b16b4d2d393f",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 2
+    },
+    {
+      "name": "ExecutionOptimizedAndObfuscated",
+      "expectations": "66ad6da057489dda85d46b5ede63bd36755eef62aa6170f2bae0b16b4d2d393f",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 2
+    },
+    {
+      "name": "ExecutionOptimizedObfuscatedSmartLinked",
+      "expectations": "66ad6da057489dda85d46b5ede63bd36755eef62aa6170f2bae0b16b4d2d393f",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 2
+    },
+    {
+      "name": "js-dwscript",
+      "expectations": "66ad6da057489dda85d46b5ede63bd36755eef62aa6170f2bae0b16b4d2d393f",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 2
+    }
+  ]
+}

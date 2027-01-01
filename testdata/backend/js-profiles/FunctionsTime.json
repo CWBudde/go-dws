@@ -1,0 +1,121 @@
+{
+  "category": "FunctionsTime",
+  "drivers": [
+    "dateinfo.pas",
+    "datetime_strings.pas",
+    "decode.pas",
+    "default_values.pas",
+    "encode.pas",
+    "format_days_months.pas",
+    "format_specials.pas",
+    "format_utc.pas",
+    "inc_time.pas",
+    "incmonth.pas",
+    "iso8601.errors.pas",
+    "iso8601.pas",
+    "iso8601.prec.pas",
+    "iso8601_msec.pas",
+    "local_utc_unix.pas",
+    "now.pas",
+    "parse_day_month.pas",
+    "parse_day_month2.pas",
+    "parse_year.pas",
+    "rfc822.pas",
+    "settings.pas",
+    "sleep.pas",
+    "strto_fail.pas",
+    "strtodate.pas",
+    "strtodatedef.pas",
+    "time_str.pas",
+    "unixtime.pas",
+    "utc.pas",
+    "week_number.pas",
+    "yearof.pas"
+  ],
+  "profiles": [
+    {
+      "name": "CompilationNormal",
+      "expectations": "4d819f20da0acfa4ef5b33af78d7df672aab89fac6c264a5dddc570c592e7e2c",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 30,
+      "passed": 0
+    },
+    {
+      "name": "CompilationWithMapAndSymbols",
+      "expectations": "4d819f20da0acfa4ef5b33af78d7df672aab89fac6c264a5dddc570c592e7e2c",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 30,
+      "passed": 0
+    },
+    {
+      "name": "ExecutionNonOptimized",
+      "expectations": "4d819f20da0acfa4ef5b33af78d7df672aab89fac6c264a5dddc570c592e7e2c",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 30
+    },
+    {
+      "name": "ExecutionNonOptimizedWithInlineMagics",
+      "expectations": "4d819f20da0acfa4ef5b33af78d7df672aab89fac6c264a5dddc570c592e7e2c",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 30
+    },
+    {
+      "name": "ExecutionOptimized",
+      "expectations": "4d819f20da0acfa4ef5b33af78d7df672aab89fac6c264a5dddc570c592e7e2c",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 30
+    },
+    {
+      "name": "ExecutionOptimizedWithInlineMagics",
+      "expectations": "4d819f20da0acfa4ef5b33af78d7df672aab89fac6c264a5dddc570c592e7e2c",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 30
+    },
+    {
+      "name": "ExecutionOptimizedAndSmartLinked",
+      "expectations": "4d819f20da0acfa4ef5b33af78d7df672aab89fac6c264a5dddc570c592e7e2c",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 30
+    },
+    {
+      "name": "ExecutionOptimizedAndObfuscated",
+      "expectations": "4d819f20da0acfa4ef5b33af78d7df672aab89fac6c264a5dddc570c592e7e2c",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 30
+    },
+    {
+      "name": "ExecutionOptimizedObfuscatedSmartLinked",
+      "expectations": "4d819f20da0acfa4ef5b33af78d7df672aab89fac6c264a5dddc570c592e7e2c",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 30
+    },
+    {
+      "name": "js-dwscript",
+      "expectations": "38f489dcfb39f7116a5ad25e3ae20295f4068b3b2208bf06027f11f363f27e85",
+      "unmatched": {
+        "iso8601.errors.pas": "output",
+        "iso8601.pas": "output",
+        "strto_fail.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 27
+    }
+  ]
+}

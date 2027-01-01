@@ -103,6 +103,46 @@ second envelope around the output produced before the exception. Expected
 lines get the final terminator used by DWScript's `TStringList.Text`.
 The comparison normalizes CRLF and preserves spaces, tabs and blank lines.
 
+## Regression checks
+
+Run the complete profile check with Go and Node.js 22 on `PATH`.
+
+```sh
+just js-profile-check
+go run ./cmd/backend-report --target js --js-profile ExecutionOptimized \
+  --category SimpleScripts --check --list-fails
+```
+
+The first command measures all nine rows and seven production runs.
+It checks each of the 16 folders independently. The production control
+uses the ordinary compiler. Six more runs select the execution rows'
+generator options while keeping the production frontend, host and
+`.txt` expectations. They must reproduce the control's results by filename,
+including the stage and text of every difference. The existing per-folder
+90% requirement still applies to production.
+
+The second command checks one upstream row against its
+[recorded floor](../../testdata/backend/js-profiles/). Every folder has a
+single sorted driver list. Each row lists its matching diagnostics and
+unmatched drivers with their failure stage. The remaining names must
+each be a verified emission or a matching execution as appropriate.
+An improvement elsewhere cannot replace a missing driver or an execution
+that became a diagnostic.
+
+The `expectations` field is a SHA-256 digest of the selections made during
+that run. Each entry contains the filename, selected suffix and expected
+text with the harness's line endings. This detects a lost override even
+when the fallback contains identical text. A missing runtime or an
+incomplete run returns exit code 2. A completed check that misses its
+floor returns 1.
+
+For a proposed baseline change, compare the affected names and output
+first. Replace `--check --list-fails` with `--print-floor` to print the
+selected row and the inventory for review. A single-row candidate only
+describes that row. Keep the other profiles when updating a folder. The
+command never writes baseline files. The [comparison notes](../decisions/compiler-backends.md#phase-18-comparisons)
+explain the current differences by name.
+
 ## Embedded JavaScript in the fixture runner
 
 Only trusted code generation fixtures and templates may include JavaScript
@@ -198,7 +238,10 @@ does not enable this transformation.
 Obfuscation shortens private JavaScript identifiers. Published field names,
 external property keys and DWScript routine names in stack traces remain
 readable. The standalone harness reserves imported names before allocating
-locals. When an external name starts with `$`, an explicit `globalThis`
+locals. It captures the helpers used by typed expressions outside the scope
+of embedded declarations. For example, an external `parseInt` can call a
+local JavaScript function while an inlined `HexToInt` still uses the built-in
+conversion. When an external name starts with `$`, an explicit `globalThis`
 binding takes precedence over a same-named runtime helper. Dotted imports
 preserve the receiver.
 

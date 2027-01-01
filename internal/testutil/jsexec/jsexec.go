@@ -12,6 +12,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/backend/js"
 	"github.com/cwbudde/go-dws/internal/fixtureconfig"
 	"github.com/cwbudde/go-dws/internal/frontend"
+	"github.com/cwbudde/go-dws/internal/ir"
 	"github.com/cwbudde/go-dws/internal/lower"
 	"github.com/cwbudde/go-dws/internal/testutil/nodeexec"
 )
@@ -26,6 +27,22 @@ func DWScriptTarget() backend.Target {
 	return nodeexec.Target(fixtureconfig.JSDWScript, js.Emit)
 }
 
+// DWScriptTargetFor applies a row's generator switches to the production
+// host. The frontend, Variant semantics and .txt expectations stay native.
+func DWScriptTargetFor(p fixtureconfig.JavaScriptProfile) backend.Target {
+	return nodeexec.Target(fixtureconfig.JSDWScript, func(m *ir.Module) ([]byte, error) {
+		return js.EmitWithOptions(m, options(p))
+	})
+}
+
+func options(p fixtureconfig.JavaScriptProfile) js.Options {
+	return js.Options{
+		Optimize: p.Optimize, InlineMagics: p.InlineMagics,
+		SmartLink: p.SmartLink, Devirtualize: p.Devirtualize,
+		Obfuscate: p.Obfuscate, OptimizeForSize: p.OptimizeForSize,
+	}
+}
+
 // CompileFixture lowers and emits one checked upstream driver. The two
 // compilation tests require a syntactically valid artifact without Node.js.
 func CompileFixture(ctx context.Context, r *frontend.Result, dir string, p fixtureconfig.JavaScriptProfile) (backend.Program, error) {
@@ -33,15 +50,14 @@ func CompileFixture(ctx context.Context, r *frontend.Result, dir string, p fixtu
 	if err != nil {
 		return nil, err
 	}
-	code, err := js.EmitHarness(m, js.Options{
-		Optimize: p.Optimize, InlineMagics: p.InlineMagics,
-		SmartLink: p.SmartLink, Devirtualize: p.Devirtualize,
-		Obfuscate: p.Obfuscate, OptimizeForSize: p.OptimizeForSize,
-	})
+	code, err := js.EmitHarness(m, options(p))
 	if err != nil {
 		return nil, err
 	}
-	if p.CompileOnly {
+	// Parse raw asm even when the profile skips all text transforms.
+	// Syntax errors belong to the driver, before runtime completion is
+	// required. Tool failures or an early process exit still invalidate a run.
+	if p.CompileOnly || len(m.Inline) != 0 {
 		if err := verifyEmission(code); err != nil {
 			return nil, err
 		}

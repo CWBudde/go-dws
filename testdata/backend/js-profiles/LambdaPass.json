@@ -1,0 +1,93 @@
+{
+  "category": "LambdaPass",
+  "drivers": [
+    "immediate.pas",
+    "implicit_params.pas",
+    "map.pas",
+    "simple_func.pas",
+    "simple_proc.pas",
+    "sort.pas"
+  ],
+  "profiles": [
+    {
+      "name": "CompilationNormal",
+      "expectations": "39b253aad51bf69b47e1e9ec25eeb1266ce9ff21a51a01ca29bbe96205d7fc2d",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 6,
+      "passed": 0
+    },
+    {
+      "name": "CompilationWithMapAndSymbols",
+      "expectations": "39b253aad51bf69b47e1e9ec25eeb1266ce9ff21a51a01ca29bbe96205d7fc2d",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 6,
+      "passed": 0
+    },
+    {
+      "name": "ExecutionNonOptimized",
+      "expectations": "39b253aad51bf69b47e1e9ec25eeb1266ce9ff21a51a01ca29bbe96205d7fc2d",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 6
+    },
+    {
+      "name": "ExecutionNonOptimizedWithInlineMagics",
+      "expectations": "39b253aad51bf69b47e1e9ec25eeb1266ce9ff21a51a01ca29bbe96205d7fc2d",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 6
+    },
+    {
+      "name": "ExecutionOptimized",
+      "expectations": "39b253aad51bf69b47e1e9ec25eeb1266ce9ff21a51a01ca29bbe96205d7fc2d",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 6
+    },
+    {
+      "name": "ExecutionOptimizedWithInlineMagics",
+      "expectations": "39b253aad51bf69b47e1e9ec25eeb1266ce9ff21a51a01ca29bbe96205d7fc2d",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 6
+    },
+    {
+      "name": "ExecutionOptimizedAndSmartLinked",
+      "expectations": "39b253aad51bf69b47e1e9ec25eeb1266ce9ff21a51a01ca29bbe96205d7fc2d",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 6
+    },
+    {
+      "name": "ExecutionOptimizedAndObfuscated",
+      "expectations": "39b253aad51bf69b47e1e9ec25eeb1266ce9ff21a51a01ca29bbe96205d7fc2d",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 6
+    },
+    {
+      "name": "ExecutionOptimizedObfuscatedSmartLinked",
+      "expectations": "39b253aad51bf69b47e1e9ec25eeb1266ce9ff21a51a01ca29bbe96205d7fc2d",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 6
+    },
+    {
+      "name": "js-dwscript",
+      "expectations": "39b253aad51bf69b47e1e9ec25eeb1266ce9ff21a51a01ca29bbe96205d7fc2d",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 6
+    }
+  ]
+}

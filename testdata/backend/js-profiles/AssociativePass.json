@@ -1,0 +1,132 @@
+{
+  "category": "AssociativePass",
+  "drivers": [
+    "array_of_dyn.pas",
+    "array_of_static.pas",
+    "basic.pas",
+    "bounds_dynamic.pas",
+    "bounds_static0.pas",
+    "bounds_static1.pas",
+    "by_ref.pas",
+    "by_ref2.pas",
+    "contains.pas",
+    "data_key.pas",
+    "delete.pas",
+    "delete_record.pas",
+    "delete_sequence.pas",
+    "delete_value.pas",
+    "elements_of_value.pas",
+    "init_associ_empty.pas",
+    "integer_float.pas",
+    "keys.pas",
+    "keys_str_int.pas",
+    "object_array.pas",
+    "parameters.pas",
+    "record_record.pas",
+    "records.pas",
+    "squares.pas",
+    "string_string.pas",
+    "value_key.pas",
+    "variant_key_cast.pas"
+  ],
+  "profiles": [
+    {
+      "name": "CompilationNormal",
+      "expectations": "ba171c481c7ac70a1007928752063d8b70ad9f6d6f733e586891203c6bc3747d",
+      "unmatched": {},
+      "diagnostics": [
+        "by_ref2.pas"
+      ],
+      "emitted": 26,
+      "passed": 0
+    },
+    {
+      "name": "CompilationWithMapAndSymbols",
+      "expectations": "ba171c481c7ac70a1007928752063d8b70ad9f6d6f733e586891203c6bc3747d",
+      "unmatched": {},
+      "diagnostics": [
+        "by_ref2.pas"
+      ],
+      "emitted": 26,
+      "passed": 0
+    },
+    {
+      "name": "ExecutionNonOptimized",
+      "expectations": "ba171c481c7ac70a1007928752063d8b70ad9f6d6f733e586891203c6bc3747d",
+      "unmatched": {},
+      "diagnostics": [
+        "by_ref2.pas"
+      ],
+      "emitted": 0,
+      "passed": 26
+    },
+    {
+      "name": "ExecutionNonOptimizedWithInlineMagics",
+      "expectations": "ba171c481c7ac70a1007928752063d8b70ad9f6d6f733e586891203c6bc3747d",
+      "unmatched": {},
+      "diagnostics": [
+        "by_ref2.pas"
+      ],
+      "emitted": 0,
+      "passed": 26
+    },
+    {
+      "name": "ExecutionOptimized",
+      "expectations": "ba171c481c7ac70a1007928752063d8b70ad9f6d6f733e586891203c6bc3747d",
+      "unmatched": {},
+      "diagnostics": [
+        "by_ref2.pas"
+      ],
+      "emitted": 0,
+      "passed": 26
+    },
+    {
+      "name": "ExecutionOptimizedWithInlineMagics",
+      "expectations": "ba171c481c7ac70a1007928752063d8b70ad9f6d6f733e586891203c6bc3747d",
+      "unmatched": {},
+      "diagnostics": [
+        "by_ref2.pas"
+      ],
+      "emitted": 0,
+      "passed": 26
+    },
+    {
+      "name": "ExecutionOptimizedAndSmartLinked",
+      "expectations": "ba171c481c7ac70a1007928752063d8b70ad9f6d6f733e586891203c6bc3747d",
+      "unmatched": {},
+      "diagnostics": [
+        "by_ref2.pas"
+      ],
+      "emitted": 0,
+      "passed": 26
+    },
+    {
+      "name": "ExecutionOptimizedAndObfuscated",
+      "expectations": "ba171c481c7ac70a1007928752063d8b70ad9f6d6f733e586891203c6bc3747d",
+      "unmatched": {},
+      "diagnostics": [
+        "by_ref2.pas"
+      ],
+      "emitted": 0,
+      "passed": 26
+    },
+    {
+      "name": "ExecutionOptimizedObfuscatedSmartLinked",
+      "expectations": "ba171c481c7ac70a1007928752063d8b70ad9f6d6f733e586891203c6bc3747d",
+      "unmatched": {},
+      "diagnostics": [
+        "by_ref2.pas"
+      ],
+      "emitted": 0,
+      "passed": 26
+    },
+    {
+      "name": "js-dwscript",
+      "expectations": "4bfacd6b56db03f83436239e7e40167b63790188c8a6b4a114a79ff656f9bc9d",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 27
+    }
+  ]
+}

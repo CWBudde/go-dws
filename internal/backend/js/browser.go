@@ -14,9 +14,11 @@ import (
 type browserHost struct {
 	*browser.Program
 	resume    string
+	host      string
 	links     map[string]string
 	reserved  map[string]bool
 	accessors []string
+	helpers   []string
 }
 
 // ResumeName is the one page-level binding needed when a generator
@@ -79,7 +81,7 @@ func EmitBrowser(m *browser.Program, sections int, id uint, opts BrowserOptions)
 // return and loop control). Keep compiler variables out of the way of page
 // references and local declarations. Reserving extra words from comments
 // and literals is harmless and avoids a second JavaScript parser.
-var inlineName = regexp.MustCompile(`(?:fn|g|v)_[a-zA-Z_$0-9]*`)
+var inlineName = regexp.MustCompile(`[a-zA-Z_$][a-zA-Z_$0-9]*`)
 
 func (h *browserHost) reserveInlineNames() {
 	h.reserved = make(map[string]bool)
@@ -220,7 +222,11 @@ func (h *browserHost) link(name string) string {
 	for _, s := range path[1:] {
 		root += "[" + quoted(s) + "]"
 	}
-	ref := "$page[" + strconv.Itoa(len(h.accessors)) + "]"
+	table := "$page"
+	if h.Standalone {
+		table = h.host + ".imports"
+	}
+	ref := table + "[" + strconv.Itoa(len(h.accessors)) + "]"
 	h.links[name] = ref
 	accessor := "{get value() { return " + root + "; }, "
 	if !h.Standalone {
@@ -317,11 +323,12 @@ func (e *emitter) inlineScript(block *browser.Block, fn *ir.Function, args []str
 		code.WriteString(block.Fragments[i])
 		param := fn.Params[i].Type
 		if e.definition(param).Kind != ir.AddressType {
-			code.WriteString(e.toPage(param, arg))
+			code.WriteString(e.browser.protectHelpers(e.toPage(param, arg)))
 			continue
 		}
 		t := e.definition(param).Elem
-		code.WriteString("$pageBinding(" + arg + ", x => " + e.toPage(t, "x") + ", x => " + e.fromPage(t, "x") + ")")
+		binding := "$pageBinding(" + arg + ", x => " + e.toPage(t, "x") + ", x => " + e.fromPage(t, "x") + ")"
+		code.WriteString(e.browser.protectHelpers(binding))
 		if !block.Boxed[i] {
 			code.WriteString(".v")
 		}

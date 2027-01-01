@@ -380,6 +380,87 @@ requires exact diagnostics. Compiler errors use the `Errors >>>>` envelope.
 An uncaught exception puts its message before the partial output without
 adding source coordinates. Compiler hints wrap that entire result.
 
+### Phase 18 comparisons
+
+`just js-profile-check` runs each of the [nine upstream configurations](../guide/javascript.md#upstream-compiler-profiles)
+and compares the production emitter with the seven execution settings. The
+[profile floors](../../testdata/backend/js-profiles/) cover every driver.
+The two original reports below remain independent checks.
+
+| Configuration | Drivers per row | Emissions | Matching executions | Matching diagnostics | Differences |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Both compilation rows | 975 | 958 | 0 | 17 | 0 |
+| Each upstream execution row | 975 | 0 | 923 | 17 | 35 |
+| Production, including each transformed run | 975 | 0 | 935 | 13 | 27 |
+
+The 13 BuildScripts rejections match across both hosts. The upstream
+`var` restriction also rejects `SimpleScripts/field_as_var`,
+`SimpleScripts/var_param_rec_field`, `ArrayPass/array_element_byref` and
+`AssociativePass/by_ref2`. Each counts as a matching compiler diagnostic
+in all nine upstream rows. The [full run](../history/progress-log-2027-01.md#1812-profile-gates)
+includes the control counts and command lines.
+
+#### Upstream differences
+
+All 35 differences are output comparisons. The same 35 names differ in
+each execution row. The table gives the observed distinction for each
+source stem. The runner keeps the selected file even if another expectation
+would give a pass.
+
+| Folder | Drivers | Observation |
+| --- | --- | --- |
+| Algorithms | `maze_generation` | A different pseudorandom path changes the printed maze. |
+| FunctionsMath | `randseed` | The seeded sequence starts with 1234 and 47687. The JS file starts with 0 and 485023. |
+| FunctionsMath | `divmod`, `maxint` | Full-width arithmetic preserves the remainder 3456789 and signed 64-bit bounds. The JS text rounds large integers. |
+| FunctionsString | `chr` | The fixture checks one character per supplementary code point. JavaScript length counts two UTF-16 code units. |
+| FunctionsString | `float_precision_neg` | Formatting handles negative precision. The JS file expects a `toFixed` range error. |
+| FunctionsVariant | `varisarray`, `varisclear` | The harness prints `Null` and `[]` for interface values. These native fallbacks expect `nil` and `TInterfaceSymbol`. |
+| InterfacesPass | `interface_lifetime`, `interface_lifetime_scope`, `interface_lifetime_scope_ex1`, `interface_lifetime_scope_ex2`, `interface_lifetime_simple` | Deterministic cleanup prints `Destroy` before `end`. The JS files omit that line. |
+| OverloadsPass | `arrays`, `many_class_methods` | The upstream files include unused-result hints absent from the checked frontend. |
+| SimpleScripts | `assigned_funcresult`, `exceptobj`, `exceptobj2` | The handler can access `ExceptObject`. The JS files expect a missing-symbol error. |
+| SimpleScripts | `compare_ints_table` | Signed shifts preserve all 64 bits. Of 36 lines, 26 differ with `.jstxt` and 18 with `.optimized.jstxt`. The first changed operands are −4294967296 and 4294967295 respectively. |
+| SimpleScripts | `int_hex_constant` | A shift produces 34359738368 where the JS expectation has zero. |
+| SimpleScripts | `for_step_overflow`, `low_high`, `mult_by2` | The generated program prints exact integers where the JS files contain rounded values. |
+| SimpleScripts | `const_block`, `inference2` | Constant-block hints name different variables. The inferred object adds an unused-variable hint. |
+| SimpleScripts | `include_expr` | The active include and main-file macros produce extra file and line information. |
+| SimpleScripts | `destroy` | The checked runtime reports access to an already destroyed object. The JS expectation continues reading it. |
+| SimpleScripts | `div_by_zero_int`, `mod_by_zero_int`, `re_raise` | Checked integer division and remainder throw. The JS files expect infinity, NaN or silence after a rethrow. |
+| SimpleScripts | `ignore_result` | Ignored expressions still run conversion and character checks. The empty override expects silence. |
+| SimpleScripts | `raise_nil` | A caught missing-object error replaces a raw JavaScript null-property exception. |
+| SimpleScripts | `for_step_sign`, `string_bounds2` | The first output has nested hint and error envelopes. The second lacks the expected index error coordinates. |
+| SimpleScripts | `variant_ops` | Rounding 16.5 to even gives 16 twice. The JS file expects 17. |
+
+#### Production differences
+
+All seven production runs had the same 27 differences, including the same
+failure stage and text. The 25 output differences and two implementation
+gaps remain visible. Every folder meets the production threshold, including
+FunctionsTime at exactly 27/30.
+
+| Folder | Drivers | Observation |
+| --- | --- | --- |
+| Algorithms | `lu_factorization` | Matrix output includes negative zero where the expectation prints `0.00`. |
+| ArrayPass | `array_element_byref` | The backend rejects the lowered `LeftStr` signature. |
+| ArrayPass | `array_index_of_func_ptr` | Method references compare unequal in `IndexOf`, yielding −1 for the last four searches. |
+| ArrayPass | `array_variant_index` | An empty string index converts without the expected Variant-to-integer error. |
+| FunctionsMath | `nans` | Special values print as `NaN` and `Infinity` instead of `NAN` and `INF`. |
+| FunctionsString | `case`, `compare_locale` | Uppercasing changes an accented letter and French comparison orders one pair differently. |
+| FunctionsString | `chr` | The UTF-16 length checks differ as in the upstream run. |
+| FunctionsString | `format_typecheck` | The exception class and formatting error text differ from Delphi's. |
+| FunctionsString | `strtofloat_exc` | Parsing the invalid string produces no expected conversion message. |
+| FunctionsTime | `iso8601`, `iso8601.errors` | Empty ISO input fails instead of producing the zero date. Malformed strings have different error text. |
+| FunctionsTime | `strto_fail` | The three expected date and time parsing diagnostics are absent. |
+| InterfacesPass | `interface_cast_to_obj`, `intf_in_record` | A caught cast loses its location. The nil-interface error names the record method and omits the caller frame. |
+| SetOfPass | `set_to_integer2` | The second result prints as `[3]` instead of `3`. |
+| SimpleScripts | `external` | Production lowering rejects the external declaration. This driver supplies a function only under `JS_CODEGEN`. |
+| SimpleScripts | `class_cast`, `classname_nil_call` | The caught cast error lacks coordinates. The nil call reports an uninstantiated object instead of a nil class type. |
+| SimpleScripts | `coalesce_dynarray` | An empty left array wins over the populated fallback, producing zero lengths. |
+| SimpleScripts | `div_by_zero_float` | Infinity prints as `Infinity` instead of `INF`. |
+| SimpleScripts | `exception_nested_call`, `exception_nested_call2`, `exceptobj2` | The uncaught message lacks the native user-defined exception prefix. |
+| SimpleScripts | `format_incorrect_params` | The formatter returns a JavaScript argument error with different wording. |
+| SimpleScripts | `ignore_result` | The integer and character errors appear. The floating-point conversion error is missing. |
+| SimpleScripts | `re_raise` | The original error location survives. The two rethrow and caller positions are absent. |
+
 ### Initial measurements for PLAN 2.2
 
 | Folder | Scored | Executions matched | Diagnostics matched | Failed | Score |
@@ -487,8 +568,8 @@ cannot be met in the two folders above while preserving the language rules.
 exclusions as `js`. It compiles each one with the evaluator fixture's
 defines, hints, unit paths and diagnostic settings. In particular,
 `JS_CODEGEN` is absent, so a conditional import of `JS_JSON` leaves the
-native JSON parser in use. The verified IR goes to `js.Emit`, the emitter
-called by `dwscript compile --target js`. The upstream profile uses `js.EmitHarness`
+native JSON parser in use. The verified IR goes to `js.Emit`, equivalent to the default
+`dwscript compile --target js` call to `js.EmitWithOptions`. The upstream profile uses `js.EmitHarness`
 with the Variant conventions of `js.EmitForUJSCodeGen`. Both retain
 observable destructor calls.
 
@@ -500,7 +581,7 @@ retain their source coordinates. Both JavaScript comparisons preserve
 whitespace, including the final newline of actual output.
 
 Node.js 22.22.1 and 24.17.0 gave identical results on 2026-12-25.
-The [named floors](../../testdata/backend/js-dwscript/) cover the following
+The original [named floors](../../testdata/backend/js-dwscript/) cover the following
 executions and diagnostics. CI compares the integer counts before rounding.
 
 | Folder | Scored | Executions matched | Diagnostics matched | Failed | Score |

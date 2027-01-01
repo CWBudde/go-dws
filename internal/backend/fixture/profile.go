@@ -2,6 +2,9 @@ package fixture
 
 import (
 	"context"
+	"fmt"
+	"hash"
+	"path/filepath"
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/backend"
@@ -12,6 +15,7 @@ import (
 // An executionProfile pairs the upstream compiler configuration with the
 // matching output protocol. All profiles use the same verified backend path.
 type executionProfile struct {
+	oracles   hash.Hash
 	js        *fixtureconfig.JavaScriptProfile
 	compile   func(context.Context, *frontend.Result, string) (backend.Program, error)
 	analyze   func(path, source string) *frontend.Result
@@ -58,7 +62,7 @@ func javaScriptOutput(messages []string, result backend.Result) string {
 	return output(messages, result)
 }
 
-func sameJavaScriptOutput(want, got string) bool {
+func canonicalJSExpectation(want string) string {
 	// TStringList.Text terminates every expected line. Chromium's console
 	// callback concatenates the actual messages without adding a newline.
 	want = strings.ReplaceAll(want, "\r\n", "\n")
@@ -66,13 +70,27 @@ func sameJavaScriptOutput(want, got string) bool {
 	if want != "" && !strings.HasSuffix(want, "\n") {
 		want += "\n"
 	}
-	return want == strings.ReplaceAll(got, "\r\n", "\n")
+	return want
+}
+
+func sameJavaScriptOutput(want, got string) bool {
+	return canonicalJSExpectation(want) == strings.ReplaceAll(got, "\r\n", "\n")
 }
 
 func (p executionProfile) expected(target, category, path string) (string, bool, error) {
+	var text string
+	var err error
+	suffix, scored := ".txt", true
 	if p.js != nil {
-		text, _, err := p.js.Expected(path)
-		return text, true, err
+		text, suffix, err = p.js.Expected(path)
+	} else {
+		text, scored, err = fixtureconfig.BackendExpected(target, category, path)
 	}
-	return fixtureconfig.BackendExpected(target, category, path)
+	if p.oracles != nil && err == nil {
+		// Record exactly what the runner selected, even if the script was
+		// already failing or the fallback has identical contents. Quoting
+		// frames each field independently of whitespace and line endings.
+		_, err = fmt.Fprintf(p.oracles, "%q %q %q\n", filepath.Base(path), suffix, canonicalJSExpectation(text))
+	}
+	return text, scored, err
 }

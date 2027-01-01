@@ -22,9 +22,12 @@ type floor struct {
 	Scored      int      `json:"scored"`
 }
 
-// FloorTarget selects a single expectation for both bytecode execution
-// paths so a regression cannot be hidden behind a weaker reload baseline.
+// FloorTarget selects the baseline directory. Named JavaScript rows have
+// their own shared inventory. Both bytecode paths use one baseline.
 func (r Report) FloorTarget() string {
+	if r.Profile != "" {
+		return "js-profiles"
+	}
 	if r.Target == "bytecode-reload" {
 		return "bytecode"
 	}
@@ -33,6 +36,9 @@ func (r Report) FloorTarget() string {
 
 // WriteFloor writes a candidate baseline for review. It does not update files.
 func (r Report) WriteFloor(w io.Writer) error {
+	if r.Profile != "" {
+		return WriteJavaScriptFloors(w, r)
+	}
 	if r.Scored() == 0 {
 		return errors.New("cannot record a floor without scored fixtures")
 	}
@@ -48,19 +54,29 @@ func (r Report) WriteFloor(w io.Writer) error {
 	return enc.Encode(f)
 }
 
+func decodeFloor(reader io.Reader, dst any) error {
+	dec := json.NewDecoder(reader)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		return err
+	}
+	if err := dec.Decode(new(any)); err != io.EOF {
+		return errors.New("trailing data after backend floor")
+	}
+	return nil
+}
+
 // CheckFloor enforces the scored population and each previously passing
 // fixture by name. A new success cannot offset a regression in the suite.
 // The DWScript profiles for bytecode, JavaScript, Wasm and LLVM require at least
 // 90% in every category. The raw JS report caps its number of mismatches.
 func (r Report) CheckFloor(reader io.Reader) error {
-	var f floor
-	dec := json.NewDecoder(reader)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&f); err != nil {
-		return err
+	if r.Profile != "" {
+		return r.CheckJavaScriptFloor(reader)
 	}
-	if err := dec.Decode(new(any)); err != io.EOF {
-		return errors.New("trailing data after backend floor")
+	var f floor
+	if err := decodeFloor(reader, &f); err != nil {
+		return err
 	}
 	if f.Target != r.FloorTarget() {
 		return fmt.Errorf("wrong target %q for %s", f.Target, r.Target)
@@ -120,12 +136,21 @@ func (r Report) checkRate(f floor) error {
 	return nil
 }
 
-func checkNames(kind string, before, now []string) error {
-	var missing []string
-	for i, name := range before {
-		if name == "" || (i > 0 && name <= before[i-1]) {
+func sortedNames(kind string, names []string) error {
+	for i, name := range names {
+		if name == "" || i > 0 && name <= names[i-1] {
 			return fmt.Errorf("invalid %s floor at %q: require sorted unique names", kind, name)
 		}
+	}
+	return nil
+}
+
+func checkNames(kind string, before, now []string) error {
+	if err := sortedNames(kind, before); err != nil {
+		return err
+	}
+	var missing []string
+	for _, name := range before {
 		if _, ok := slices.BinarySearch(now, name); !ok {
 			missing = append(missing, name)
 		}

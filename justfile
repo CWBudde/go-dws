@@ -49,6 +49,10 @@ test-unit:
 fixture-check:
     go test ./internal/interp -run TestDWScriptFixtures
 
+# Check all nine upstream JavaScript profiles and compare production variants in Node
+js-profile-check:
+    go test -tags=jsprofiles -count=1 -v -timeout=90m -parallel=4 -run '^TestJavaScript(ProfileCorpus|ExpectationPopulation)$' ./cmd/backend-report
+
 # Install the pinned test-only Playwright and Chromium headless shell
 filter-setup:
     node internal/testutil/filtertest/check.cjs setup

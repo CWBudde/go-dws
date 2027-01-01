@@ -66,6 +66,21 @@ PrintLn(ReadHost(1));`},
 function Hidden(n:Integer):Integer; begin Result:=n-1; end;
 function ReadHost(n:Integer):Integer; external 'fn_Hidden';
 PrintLn(ReadHost(Hidden(42)));`},
+		{"lexical runtime", `asm function $write(n) { return n+1; } end;
+function ReadHost(n:Integer):Integer; external '$write';
+PrintLn(ReadHost(41));`},
+		{"lexical text", `asm const g_Host = 0; function $printText(n) { return n+1; } end;
+function ReadHost(n:Integer):Integer; external '$printText';
+PrintLn(ReadHost(41));`},
+		{"lexical imports", `asm function $page(n) { return n+1; } end;
+function ReadHost(n:Integer):Integer; external '$page';
+PrintLn(ReadHost(41));`},
+		{"lexical binding", `var i:Integer;
+asm
+  function $pageBinding() { return {}; }
+  @i = 42;
+end;
+PrintLn(i);`},
 		{"runtime", `asm globalThis.$write = n => n+1; end;
 function ReadHost(n:Integer):Integer; external '$write';
 PrintLn(ReadHost(41));`},

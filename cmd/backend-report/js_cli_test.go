@@ -71,3 +71,47 @@ func TestJSProfileCLIInvalid(t *testing.T) {
 		}
 	}
 }
+
+func TestJSProfileCLIFloor(t *testing.T) {
+	jsReportInputs(t)
+	dir := filepath.Join("testdata", "backend", "js-profiles")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	invoke := func(status int, profile, flag string) string {
+		t.Helper()
+		var out, diag bytes.Buffer
+		if got := run(t.Context(), []string{"--target=js", "--js-profile", profile, flag}, &out, &diag); got != status {
+			t.Fatalf("%s %s status=%d stdout=%s stderr=%s", profile, flag, got, &out, &diag)
+		}
+		if status != 0 {
+			return diag.String()
+		}
+		return out.String()
+	}
+	const name = "ExecutionOptimized"
+	write := func(profile string) {
+		t.Helper()
+		candidate := invoke(0, profile, "--print-floor")
+		if err := os.WriteFile(filepath.Join(dir, "SimpleScripts.json"), []byte(candidate), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(name)
+	invoke(0, name, "--check")
+	if problem := invoke(1, "ExecutionOptimizedWithInlineMagics", "--check"); !strings.Contains(problem, "missing JavaScript profile") {
+		t.Errorf("used another row: %s", problem)
+	}
+	if err := os.WriteFile(filepath.Join("testdata", "fixtures", "SimpleScripts", "a.optimized.jstxt"), []byte("wrong"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if problem := invoke(1, name, "--check"); !strings.Contains(problem, "a.pas") {
+		t.Errorf("lost execution: %s", problem)
+	}
+	t.Setenv("PATH", t.TempDir())
+	if problem := invoke(2, name, "--check"); !strings.Contains(problem, "Node.js") {
+		t.Errorf("missing Node: %s", problem)
+	}
+	write("CompilationNormal")
+	invoke(0, "CompilationNormal", "--check")
+}

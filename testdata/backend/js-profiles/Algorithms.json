@@ -1,0 +1,156 @@
+{
+  "category": "Algorithms",
+  "drivers": [
+    "100_doors.pas",
+    "Levenshtein.pas",
+    "aes_encryption.pas",
+    "array_stats.pas",
+    "bottles_of_beer.pas",
+    "bubble_sort.pas",
+    "cholesky_decomposition.pas",
+    "crc32.pas",
+    "death_star.pas",
+    "dot_product.pas",
+    "draw_sphere.pas",
+    "eratosthene.pas",
+    "eratosthene_array.pas",
+    "evenly_divisible.pas",
+    "execute_hq9plus.pas",
+    "extract_ranges.pas",
+    "factorize.pas",
+    "fast_search.pas",
+    "fft.pas",
+    "fibonacci.pas",
+    "fizz_buzz.pas",
+    "gnome_sort.pas",
+    "gray_code.pas",
+    "hanoi.pas",
+    "happy_numbers.pas",
+    "high_order_func.pas",
+    "horizontal_sundial.pas",
+    "jensen_device.pas",
+    "koch.pas",
+    "leap_year.pas",
+    "lerp.pas",
+    "lu_factorization.pas",
+    "lucas_lehmer.pas",
+    "mandelbrot.pas",
+    "max_recursion.pas",
+    "maze_generation.pas",
+    "multiplication_table.pas",
+    "one_dim_automata.pas",
+    "pascal_triangle.pas",
+    "pi.pas",
+    "primes.pas",
+    "quicksort.pas",
+    "quicksort_dyn.pas",
+    "quicksort_iterative.pas",
+    "roman_numerals.pas",
+    "roots_of_a_function.pas",
+    "selection_sort.pas",
+    "sierpinski.pas",
+    "sierpinski_carpet.pas",
+    "sparse_matmult.pas",
+    "sum_of_a_series.pas",
+    "vigenere.pas",
+    "yin_yang.pas"
+  ],
+  "profiles": [
+    {
+      "name": "CompilationNormal",
+      "expectations": "40e8010486250ed9cc7e9629927ca80bf46ccc0911ef2ca5e0f57715acc0bf6a",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 53,
+      "passed": 0
+    },
+    {
+      "name": "CompilationWithMapAndSymbols",
+      "expectations": "40e8010486250ed9cc7e9629927ca80bf46ccc0911ef2ca5e0f57715acc0bf6a",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 53,
+      "passed": 0
+    },
+    {
+      "name": "ExecutionNonOptimized",
+      "expectations": "40e8010486250ed9cc7e9629927ca80bf46ccc0911ef2ca5e0f57715acc0bf6a",
+      "unmatched": {
+        "maze_generation.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 52
+    },
+    {
+      "name": "ExecutionNonOptimizedWithInlineMagics",
+      "expectations": "40e8010486250ed9cc7e9629927ca80bf46ccc0911ef2ca5e0f57715acc0bf6a",
+      "unmatched": {
+        "maze_generation.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 52
+    },
+    {
+      "name": "ExecutionOptimized",
+      "expectations": "40e8010486250ed9cc7e9629927ca80bf46ccc0911ef2ca5e0f57715acc0bf6a",
+      "unmatched": {
+        "maze_generation.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 52
+    },
+    {
+      "name": "ExecutionOptimizedWithInlineMagics",
+      "expectations": "40e8010486250ed9cc7e9629927ca80bf46ccc0911ef2ca5e0f57715acc0bf6a",
+      "unmatched": {
+        "maze_generation.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 52
+    },
+    {
+      "name": "ExecutionOptimizedAndSmartLinked",
+      "expectations": "40e8010486250ed9cc7e9629927ca80bf46ccc0911ef2ca5e0f57715acc0bf6a",
+      "unmatched": {
+        "maze_generation.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 52
+    },
+    {
+      "name": "ExecutionOptimizedAndObfuscated",
+      "expectations": "40e8010486250ed9cc7e9629927ca80bf46ccc0911ef2ca5e0f57715acc0bf6a",
+      "unmatched": {
+        "maze_generation.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 52
+    },
+    {
+      "name": "ExecutionOptimizedObfuscatedSmartLinked",
+      "expectations": "40e8010486250ed9cc7e9629927ca80bf46ccc0911ef2ca5e0f57715acc0bf6a",
+      "unmatched": {
+        "maze_generation.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 52
+    },
+    {
+      "name": "js-dwscript",
+      "expectations": "fc5c79059d05d43ade1866334a6a77f9b38273793170bf06c552d911a7acd94d",
+      "unmatched": {
+        "lu_factorization.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 52
+    }
+  ]
+}

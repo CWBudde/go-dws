@@ -1,0 +1,147 @@
+{
+  "category": "OverloadsPass",
+  "drivers": [
+    "array_param1.pas",
+    "array_subclass_match.pas",
+    "arrays.pas",
+    "class_equal_diff.pas",
+    "class_method_static_virtual.pas",
+    "class_vs_proc.pas",
+    "classname_hide_with_default.pas",
+    "constructor_new.pas",
+    "default_not_respecified.pas",
+    "dynamic_array_vs_class.pas",
+    "dynamic_array_vs_subclass.pas",
+    "dynarray_result.pas",
+    "forwards.pas",
+    "forwards_unit.pas",
+    "inherited_overloaded_constructor.pas",
+    "many_class_methods.pas",
+    "meth_overload_hide.pas",
+    "meth_overload_one_param.pas",
+    "meth_overload_simple.pas",
+    "meth_private_public.pas",
+    "overload_ambiguous_delegate.pas",
+    "overload_array.pas",
+    "overload_class_method.pas",
+    "overload_constructor.pas",
+    "overload_constructor2.pas",
+    "overload_func_ptr_param.pas",
+    "overload_internal.pas",
+    "overload_nested.pas",
+    "overload_nested_overwrite.pas",
+    "overload_non_overload_in_subclass.pas",
+    "overload_on_metaclass.pas",
+    "overload_override.pas",
+    "overload_simple.pas",
+    "overload_variant.pas",
+    "overload_virtual.pas",
+    "overload_virtual2.pas",
+    "record_class_method_static.pas",
+    "self_class_method_static.pas",
+    "static_arrays.pas"
+  ],
+  "profiles": [
+    {
+      "name": "CompilationNormal",
+      "expectations": "f8829ae9b7cba0fe36f3fb44e2c8ec4cd90d49cdda15096a3fa52611b20a0bc5",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 39,
+      "passed": 0
+    },
+    {
+      "name": "CompilationWithMapAndSymbols",
+      "expectations": "f8829ae9b7cba0fe36f3fb44e2c8ec4cd90d49cdda15096a3fa52611b20a0bc5",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 39,
+      "passed": 0
+    },
+    {
+      "name": "ExecutionNonOptimized",
+      "expectations": "f8829ae9b7cba0fe36f3fb44e2c8ec4cd90d49cdda15096a3fa52611b20a0bc5",
+      "unmatched": {
+        "arrays.pas": "output",
+        "many_class_methods.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 37
+    },
+    {
+      "name": "ExecutionNonOptimizedWithInlineMagics",
+      "expectations": "f8829ae9b7cba0fe36f3fb44e2c8ec4cd90d49cdda15096a3fa52611b20a0bc5",
+      "unmatched": {
+        "arrays.pas": "output",
+        "many_class_methods.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 37
+    },
+    {
+      "name": "ExecutionOptimized",
+      "expectations": "f8829ae9b7cba0fe36f3fb44e2c8ec4cd90d49cdda15096a3fa52611b20a0bc5",
+      "unmatched": {
+        "arrays.pas": "output",
+        "many_class_methods.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 37
+    },
+    {
+      "name": "ExecutionOptimizedWithInlineMagics",
+      "expectations": "f8829ae9b7cba0fe36f3fb44e2c8ec4cd90d49cdda15096a3fa52611b20a0bc5",
+      "unmatched": {
+        "arrays.pas": "output",
+        "many_class_methods.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 37
+    },
+    {
+      "name": "ExecutionOptimizedAndSmartLinked",
+      "expectations": "f8829ae9b7cba0fe36f3fb44e2c8ec4cd90d49cdda15096a3fa52611b20a0bc5",
+      "unmatched": {
+        "arrays.pas": "output",
+        "many_class_methods.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 37
+    },
+    {
+      "name": "ExecutionOptimizedAndObfuscated",
+      "expectations": "f8829ae9b7cba0fe36f3fb44e2c8ec4cd90d49cdda15096a3fa52611b20a0bc5",
+      "unmatched": {
+        "arrays.pas": "output",
+        "many_class_methods.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 37
+    },
+    {
+      "name": "ExecutionOptimizedObfuscatedSmartLinked",
+      "expectations": "f8829ae9b7cba0fe36f3fb44e2c8ec4cd90d49cdda15096a3fa52611b20a0bc5",
+      "unmatched": {
+        "arrays.pas": "output",
+        "many_class_methods.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 37
+    },
+    {
+      "name": "js-dwscript",
+      "expectations": "ca350667c504b7950ec124d7c8d2b7c191db7d0dcca94773e69f980fad157953",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 39
+    }
+  ]
+}

@@ -74,6 +74,26 @@ func TestInlineMagics_CheckedHex(t *testing.T) {
 	}
 }
 
+func TestInlineMagics_HostBindings(t *testing.T) {
+	// A host function named parseInt is also a valid external. Inlining
+	// HexToInt must not redirect the compiler's conversion to that function.
+	const src = `asm
+  function parseInt() { return 7; }
+  const Math = {floor() { return 10; }, ceil() { return 11; }};
+  function $i64() { return 99n; }
+end;
+function ReadHost:Integer; external 'parseInt';
+PrintLn(ReadHost());
+PrintLn(HexToInt('2A'));
+PrintLn(Floor(3.2));
+PrintLn(Ceil(3.2));
+PrintLn(Abs(-6));
+PrintLn('Keep "parseInt" $i64 Math.floor');`
+	for _, opts := range []js.Options{{}, {InlineMagics: true}, {InlineMagics: true, Optimize: true, Obfuscate: true, SmartLink: true}} {
+		execute(t, linkHarness(t, src, opts), ".mjs", "7\n42\n3\n4\n6\nKeep \"parseInt\" $i64 Math.floor\n", "")
+	}
+}
+
 func TestInlineMagics_Typed(t *testing.T) {
 	// Inline selection cannot turn a malformed signature into a valid call.
 	m := new(ir.Module)

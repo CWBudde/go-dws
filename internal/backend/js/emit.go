@@ -8,6 +8,7 @@ import (
 
 	"github.com/evanw/esbuild/pkg/api"
 
+	"github.com/cwbudde/go-dws/internal/backend"
 	"github.com/cwbudde/go-dws/internal/ir"
 	"github.com/cwbudde/go-dws/internal/structure"
 	"github.com/cwbudde/go-dws/pkg/token"
@@ -53,6 +54,11 @@ func emit(m *ir.Module, nativeVariants bool, browser *browserHost, opts Options)
 	if !e.page() {
 		code, err = opts.transform(code, api.PlatformNode)
 		if err != nil {
+			// A trusted asm block can supply syntax the JS transform
+			// rejects. Attribute that rejection to the individual driver.
+			if browser != nil && len(browser.Inline) != 0 {
+				return nil, fmt.Errorf("%w: %w", backend.ErrUnsupported, err)
+			}
 			return nil, err
 		}
 	}
@@ -98,9 +104,12 @@ func (e *emitter) script(tree *structure.Module) error {
 	}
 	e.depth++
 	e.line("\"use strict\";")
+	names := make(nameSet)
+	if e.browser != nil && e.browser.Standalone {
+		e.browser.host = e.claim(names, "g_", "Host")
+	}
 	e.prelude()
 	e.line("")
-	names := make(nameSet)
 	for _, g := range tree.Source.Globals {
 		if e.live != nil && !e.live.globals[g] {
 			continue
@@ -131,6 +140,7 @@ func (e *emitter) script(tree *structure.Module) error {
 		e.line("return $program();")
 		return nil
 	}
+	e.bindHost()
 	e.line("try {")
 	e.line("  $program();")
 	e.line("} catch (e) {")
@@ -269,10 +279,14 @@ func (e *emitter) instruction(in *ir.Instr) error {
 }
 
 func (e *emitter) emitResult(in *ir.Instr, rhs string) {
-	if e.browser != nil && e.browser.Standalone && e.routine == "" && e.browser.Inline[in.Callee] != nil {
-		// Global cleanup or unit finalization can put top-level asm inside a
-		// try block. Capture that block's lexical declarations for other routines.
-		e.bindImports()
+	if h := e.browser; h != nil && h.Standalone {
+		if h.Inline[in.Callee] == nil {
+			rhs = h.protectHelpers(rhs)
+		} else if e.routine == "" {
+			// Global cleanup can put top-level asm inside a try block.
+			// Capture that block's lexical declarations for other routines.
+			e.bindImports()
+		}
 	}
 	if in.Result != nil {
 		rhs = e.values[in.Result] + " = " + rhs

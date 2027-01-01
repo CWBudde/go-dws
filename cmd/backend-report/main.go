@@ -50,6 +50,8 @@ func main() {
 	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
 }
 
+const fixtureTimeout = 20 * time.Second
+
 type reportOptions struct {
 	profile               string
 	timeout               time.Duration
@@ -83,7 +85,7 @@ func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 	flags.BoolVar(&opts.check, "check", false, "protect named matches and population per folder, cap js mismatches and require at least 90% for bytecode (including reload), js-dwscript, wasm and llvm")
 	flags.BoolVar(&opts.snapshot, "print-floor", false, "print candidate floor JSON instead of the report")
 	flags.BoolVar(&opts.list, "list-fails", false, "include the stage and reason for each failure")
-	flags.DurationVar(&opts.timeout, "timeout", 20*time.Second, "per-fixture backend compilation and execution deadline")
+	flags.DurationVar(&opts.timeout, "timeout", fixtureTimeout, "per-fixture backend compilation and execution deadline")
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
@@ -111,9 +113,6 @@ func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 func (o reportOptions) validateProfile(name string) error {
 	if o.profile != "" && name != fixtureconfig.JSCodegen {
 		return fmt.Errorf("--js-profile requires --target js")
-	}
-	if o.profile != "" && (o.check || o.snapshot) {
-		return fmt.Errorf("cannot use a generic floor for --js-profile")
 	}
 	return nil
 }

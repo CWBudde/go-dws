@@ -1,0 +1,165 @@
+{
+  "category": "InterfacesPass",
+  "drivers": [
+    "call_interface_method.pas",
+    "declare_emtpy_interface.pas",
+    "declare_interface.pas",
+    "implement_interface1.pas",
+    "interface_cast_to_obj.pas",
+    "interface_implements_intf.pas",
+    "interface_inheritance_declare.pas",
+    "interface_inheritance_declare_ex.pas",
+    "interface_inheritance_instance.pas",
+    "interface_inheritence.pas",
+    "interface_lifetime.pas",
+    "interface_lifetime_scope.pas",
+    "interface_lifetime_scope_ex1.pas",
+    "interface_lifetime_scope_ex2.pas",
+    "interface_lifetime_simple.pas",
+    "interface_multiple.pas",
+    "interface_multiple_cast.pas",
+    "interface_nil_cast_from_intf.pas",
+    "interface_nil_cast_from_obj.pas",
+    "interface_nil_implements_from_obj.pas",
+    "interface_properties.pas",
+    "intf_assigned.pas",
+    "intf_casts.pas",
+    "intf_compare.pas",
+    "intf_delegate.pas",
+    "intf_in_parent.pas",
+    "intf_in_record.pas",
+    "intf_private.pas",
+    "intf_self_ref.pas",
+    "intf_spread.pas",
+    "intf_spread_virtual.pas",
+    "partial_class1.pas",
+    "virtual_override.pas"
+  ],
+  "profiles": [
+    {
+      "name": "CompilationNormal",
+      "expectations": "0e641c83686d5f39f24bb9ae89744e049a0adb34d7b33924b2bacbebf18100f7",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 33,
+      "passed": 0
+    },
+    {
+      "name": "CompilationWithMapAndSymbols",
+      "expectations": "0e641c83686d5f39f24bb9ae89744e049a0adb34d7b33924b2bacbebf18100f7",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 33,
+      "passed": 0
+    },
+    {
+      "name": "ExecutionNonOptimized",
+      "expectations": "0e641c83686d5f39f24bb9ae89744e049a0adb34d7b33924b2bacbebf18100f7",
+      "unmatched": {
+        "interface_lifetime.pas": "output",
+        "interface_lifetime_scope.pas": "output",
+        "interface_lifetime_scope_ex1.pas": "output",
+        "interface_lifetime_scope_ex2.pas": "output",
+        "interface_lifetime_simple.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 28
+    },
+    {
+      "name": "ExecutionNonOptimizedWithInlineMagics",
+      "expectations": "0e641c83686d5f39f24bb9ae89744e049a0adb34d7b33924b2bacbebf18100f7",
+      "unmatched": {
+        "interface_lifetime.pas": "output",
+        "interface_lifetime_scope.pas": "output",
+        "interface_lifetime_scope_ex1.pas": "output",
+        "interface_lifetime_scope_ex2.pas": "output",
+        "interface_lifetime_simple.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 28
+    },
+    {
+      "name": "ExecutionOptimized",
+      "expectations": "0e641c83686d5f39f24bb9ae89744e049a0adb34d7b33924b2bacbebf18100f7",
+      "unmatched": {
+        "interface_lifetime.pas": "output",
+        "interface_lifetime_scope.pas": "output",
+        "interface_lifetime_scope_ex1.pas": "output",
+        "interface_lifetime_scope_ex2.pas": "output",
+        "interface_lifetime_simple.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 28
+    },
+    {
+      "name": "ExecutionOptimizedWithInlineMagics",
+      "expectations": "0e641c83686d5f39f24bb9ae89744e049a0adb34d7b33924b2bacbebf18100f7",
+      "unmatched": {
+        "interface_lifetime.pas": "output",
+        "interface_lifetime_scope.pas": "output",
+        "interface_lifetime_scope_ex1.pas": "output",
+        "interface_lifetime_scope_ex2.pas": "output",
+        "interface_lifetime_simple.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 28
+    },
+    {
+      "name": "ExecutionOptimizedAndSmartLinked",
+      "expectations": "0e641c83686d5f39f24bb9ae89744e049a0adb34d7b33924b2bacbebf18100f7",
+      "unmatched": {
+        "interface_lifetime.pas": "output",
+        "interface_lifetime_scope.pas": "output",
+        "interface_lifetime_scope_ex1.pas": "output",
+        "interface_lifetime_scope_ex2.pas": "output",
+        "interface_lifetime_simple.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 28
+    },
+    {
+      "name": "ExecutionOptimizedAndObfuscated",
+      "expectations": "0e641c83686d5f39f24bb9ae89744e049a0adb34d7b33924b2bacbebf18100f7",
+      "unmatched": {
+        "interface_lifetime.pas": "output",
+        "interface_lifetime_scope.pas": "output",
+        "interface_lifetime_scope_ex1.pas": "output",
+        "interface_lifetime_scope_ex2.pas": "output",
+        "interface_lifetime_simple.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 28
+    },
+    {
+      "name": "ExecutionOptimizedObfuscatedSmartLinked",
+      "expectations": "0e641c83686d5f39f24bb9ae89744e049a0adb34d7b33924b2bacbebf18100f7",
+      "unmatched": {
+        "interface_lifetime.pas": "output",
+        "interface_lifetime_scope.pas": "output",
+        "interface_lifetime_scope_ex1.pas": "output",
+        "interface_lifetime_scope_ex2.pas": "output",
+        "interface_lifetime_simple.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 28
+    },
+    {
+      "name": "js-dwscript",
+      "expectations": "0012ae65bd05bf008657ae43bb3752c3a200d8aa73c57fd88d0047ee524321c8",
+      "unmatched": {
+        "interface_cast_to_obj.pas": "output",
+        "intf_in_record.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 31
+    }
+  ]
+}

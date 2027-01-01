@@ -60,3 +60,26 @@ jobs:
 
       - name: Check WebAssembly floors and 90% threshold per folder
         run: bin/backend-report --target wasm --corpus --check
+
+  javascript-profiles:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: "1.24"
+          cache: true
+
+      - name: Set up Node.js for generated programs
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Set up just
+        uses: extractions/setup-just@v4
+
+      - name: Check nine upstream JavaScript profiles and production equivalence
+        run: just js-profile-check

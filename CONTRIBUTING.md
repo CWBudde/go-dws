@@ -273,6 +273,12 @@ For concurrency changes, run the CI race checks with `just test-unit`. For the
 [WASM interpreter bridge](docs/wasm/BUILD.md#go-and-nodejs-integration-tests),
 run `just wasm-test-unit` and `just wasm-smoke`.
 
+For [standalone JavaScript](docs/guide/javascript.md#regression-checks),
+run `just js-profile-check` with Node.js 22 on `PATH`. It checks all nine
+upstream rows and compares each set of execution options with the production
+control. Use `go run ./cmd/backend-report --target js --js-profile
+CompilationNormal --corpus --check` for one compile-only row without Node.
+
 For [template filters](testdata/fixtures/README.md#template-filter-checks),
 install the pinned test dependencies once with `just filter-setup`. Run
 `just filter-check` with Node.js 22 on `PATH`. The command runs trusted

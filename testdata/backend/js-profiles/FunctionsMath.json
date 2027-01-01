@@ -1,0 +1,157 @@
+{
+  "category": "FunctionsMath",
+  "drivers": [
+    "IncDec.pas",
+    "MinMax.pas",
+    "OddEven.pas",
+    "abs.pas",
+    "add_sub.pas",
+    "arctan2.pas",
+    "array_funcs.pas",
+    "basic.pas",
+    "clamp.pas",
+    "compare_num.pas",
+    "divmod.pas",
+    "factorial.pas",
+    "factorial2.pas",
+    "gcd.pas",
+    "haversine.pas",
+    "high_random.pas",
+    "hyperbolic.pas",
+    "inc_dec_func.pas",
+    "inc_dec_variant_op.pas",
+    "inc_in_proc.pas",
+    "is_prime.pas",
+    "lcm.pas",
+    "least_factor.pas",
+    "maxint.pas",
+    "minmax64.pas",
+    "minmax_expr.pas",
+    "nans.pas",
+    "popcnt.pas",
+    "power.pas",
+    "precedence.pas",
+    "random.pas",
+    "randseed.pas",
+    "round_as_float.pas",
+    "rounding.pas",
+    "sign.pas",
+    "sort_nums.pas",
+    "sqr.pas",
+    "testbit.pas",
+    "trigonometry.pas",
+    "unsigned32.pas"
+  ],
+  "profiles": [
+    {
+      "name": "CompilationNormal",
+      "expectations": "1b2ed2714c5f2cf62333ec15b29bd5c45b44e0192ec554f97668a3d92603a476",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 40,
+      "passed": 0
+    },
+    {
+      "name": "CompilationWithMapAndSymbols",
+      "expectations": "1b2ed2714c5f2cf62333ec15b29bd5c45b44e0192ec554f97668a3d92603a476",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 40,
+      "passed": 0
+    },
+    {
+      "name": "ExecutionNonOptimized",
+      "expectations": "1b2ed2714c5f2cf62333ec15b29bd5c45b44e0192ec554f97668a3d92603a476",
+      "unmatched": {
+        "divmod.pas": "output",
+        "maxint.pas": "output",
+        "randseed.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 37
+    },
+    {
+      "name": "ExecutionNonOptimizedWithInlineMagics",
+      "expectations": "1b2ed2714c5f2cf62333ec15b29bd5c45b44e0192ec554f97668a3d92603a476",
+      "unmatched": {
+        "divmod.pas": "output",
+        "maxint.pas": "output",
+        "randseed.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 37
+    },
+    {
+      "name": "ExecutionOptimized",
+      "expectations": "1b2ed2714c5f2cf62333ec15b29bd5c45b44e0192ec554f97668a3d92603a476",
+      "unmatched": {
+        "divmod.pas": "output",
+        "maxint.pas": "output",
+        "randseed.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 37
+    },
+    {
+      "name": "ExecutionOptimizedWithInlineMagics",
+      "expectations": "1b2ed2714c5f2cf62333ec15b29bd5c45b44e0192ec554f97668a3d92603a476",
+      "unmatched": {
+        "divmod.pas": "output",
+        "maxint.pas": "output",
+        "randseed.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 37
+    },
+    {
+      "name": "ExecutionOptimizedAndSmartLinked",
+      "expectations": "1b2ed2714c5f2cf62333ec15b29bd5c45b44e0192ec554f97668a3d92603a476",
+      "unmatched": {
+        "divmod.pas": "output",
+        "maxint.pas": "output",
+        "randseed.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 37
+    },
+    {
+      "name": "ExecutionOptimizedAndObfuscated",
+      "expectations": "1b2ed2714c5f2cf62333ec15b29bd5c45b44e0192ec554f97668a3d92603a476",
+      "unmatched": {
+        "divmod.pas": "output",
+        "maxint.pas": "output",
+        "randseed.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 37
+    },
+    {
+      "name": "ExecutionOptimizedObfuscatedSmartLinked",
+      "expectations": "1b2ed2714c5f2cf62333ec15b29bd5c45b44e0192ec554f97668a3d92603a476",
+      "unmatched": {
+        "divmod.pas": "output",
+        "maxint.pas": "output",
+        "randseed.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 37
+    },
+    {
+      "name": "js-dwscript",
+      "expectations": "522bebca8642625c95bd3e508525a0a0bd1ae89cc86e6234cc4f9a9773234c84",
+      "unmatched": {
+        "nans.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 39
+    }
+  ]
+}

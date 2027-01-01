@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **18.12**.
+Verify the Phase 18 exit checks.
 Work down one checklist at a time. The dependencies below allow independent
 work on the JavaScript backend, parser tools and embedding API.
 
@@ -138,13 +138,13 @@ inlining is enabled.
   usable. Test reserved words, shadowing, captured locals and runtime name
   collisions. Compare byte counts with and without size optimization on a
   fixed sample. Require deterministic, valid CommonJS and ES module output.
-- [x] 18.11 **Expose explicit CLI choices.** Add `--js-optimize`, `--js-inline-magics`,
+- [x] [18.11](https://github.com/CWBudde/go-dws/commit/320204dbce74f00ca6a5f5bbc6d9d82618ffc908) **Expose explicit CLI choices.** Add `--js-optimize`, `--js-inline-magics`,
   `--js-smart-link` and `--js-obfuscate` to [compile](cmd/dwscript/cmd/compile.go).
   Let [backend-report](cmd/backend-report/) select a row by upstream test name
   with `--js-profile`. Reject unknown profiles and invalid target combinations
   before writing. Run Node on the actual artifact, preserve an existing output
   on transform failure and keep the default production command unchanged.
-- [ ] 18.12 **Gate every profile.** Add `just js-profile-check` to run the
+- [x] 18.12 **Gate every profile.** Add `just js-profile-check` to run the
   nine rows in CI with the [existing name checks](internal/backend/fixture/floor.go).
   Test one omitted driver, a lost execution replaced by a diagnostic, a wrong
   expectation and a missing runtime. Compare the optimized production variants

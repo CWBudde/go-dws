@@ -35,9 +35,9 @@ type program struct {
 // Stop the child as soon as either pipe exceeds its byte budget, even if it
 // continues executing after the write.
 type limitedOutput struct {
-	trailerBytes int
 	cancel       context.CancelCauseFunc
 	text         strings.Builder
+	trailerBytes int
 }
 
 func (w *limitedOutput) Write(p []byte) (int, error) {

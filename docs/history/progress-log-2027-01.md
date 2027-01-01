@@ -271,3 +271,65 @@ With Node absent from `PATH`, the CLI scored 958 emissions and 17 matching
 rejections in each of the two full compile-only rows, with no failures or
 skips. All seven execution names also ran both `InnerClassesPass` drivers
 through the CLI.
+
+### 18.12. Profile gates
+
+The [profile check](../../cmd/backend-report/js_corpus_test.go) runs as a
+separate CI job. Each [folder](../../testdata/backend/js-profiles/) records
+one sorted driver list, the outcomes for each profile and a digest of its
+chosen expectations. The tests removed a failing driver, replaced a matching
+execution with a diagnostic and removed an optimized expectation whose
+fallback had identical contents. All three changes failed the check.
+Missing Node, timeouts and early exits invalidate execution reports.
+
+A malformed embedded block initially aborted the entire folder. It now
+counts as a backend failure for that driver, and the next program still
+runs. A local `$write` also swallowed output and a local `$pageBinding`
+prevented a write to `@i`. The two programs now print 42 in CommonJS and
+ES modules. Separate controls verify that `parseInt`, `Math` and `$i64`
+declared in embedded code cannot redirect the tested scalar operations.
+
+Each row below scored all 975 drivers in 16 folders, with zero skips.
+Diagnostics are matching frontend rejections. Differences are executed
+programs whose output differs from the selected expectation.
+
+| Upstream test | Verified emissions | Matching executions | Diagnostics | Differences |
+| --- | ---: | ---: | ---: | ---: |
+| `CompilationNormal` | 958 | 0 | 17 | 0 |
+| `CompilationWithMapAndSymbols` | 958 | 0 | 17 | 0 |
+| `ExecutionNonOptimized` | 0 | 923 | 17 | 35 |
+| `ExecutionNonOptimizedWithInlineMagics` | 0 | 923 | 17 | 35 |
+| `ExecutionOptimized` | 0 | 923 | 17 | 35 |
+| `ExecutionOptimizedWithInlineMagics` | 0 | 923 | 17 | 35 |
+| `ExecutionOptimizedAndSmartLinked` | 0 | 923 | 17 | 35 |
+| `ExecutionOptimizedAndObfuscated` | 0 | 923 | 17 | 35 |
+| `ExecutionOptimizedObfuscatedSmartLinked` | 0 | 923 | 17 | 35 |
+
+The 1,950 compilation outcomes comprise 1,916 emissions and 34 diagnostics.
+The 6,825 execution outcomes comprise 6,461 matching runs, 119 diagnostics
+and 245 output differences. All profiles kept every applicable named match
+from [c53be22e](https://github.com/CWBudde/go-dws/commit/c53be22e).
+`SimpleScripts/external` raised `js` from 939 to 940 matches.
+
+Ordinary production and the six transformed production runs each matched
+935 executions and 13 diagnostics. All 27 remaining differences agreed
+by driver, stage and text. Every folder reached 90%, with FunctionsTime
+at 27/30. The [comparison notes](../decisions/compiler-backends.md#phase-18-comparisons)
+explain each upstream and production difference by name.
+
+```sh
+just js-profile-check
+go run ./cmd/backend-report --target js --corpus --check
+go run ./cmd/backend-report --target js-dwscript --corpus --check
+go run ./cmd/backend-report --target wasm --corpus --check
+just filter-check
+just fixture-check
+just fixture-report --in-scope --list-fails
+```
+
+Wasm repeated its 938 matching executions, 13 diagnostics, 25 differences
+and two unscored drivers. The Node 22 browser checks kept all 129 results
+across HTML (10), ordinary JS (57), release JS (57) and diagnostics (5).
+Both interpreter runners kept the same two in-scope failures,
+`SimpleScripts/for_in_str` and `SimpleScripts/for_in_str2`. The CLI
+reported 1,793 passes and 26 skips out of 1,821.

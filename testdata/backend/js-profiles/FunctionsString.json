@@ -1,0 +1,172 @@
+{
+  "category": "FunctionsString",
+  "drivers": [
+    "begin_end.pas",
+    "between.pas",
+    "bool_str.pas",
+    "bytesizetostring.pas",
+    "case.pas",
+    "char_at.pas",
+    "chr.pas",
+    "compare_locale.pas",
+    "comparisons.pas",
+    "conversions.pas",
+    "copy.pas",
+    "delete_insert.pas",
+    "delimiters.pas",
+    "float_precision.pas",
+    "float_precision_neg.pas",
+    "format_byref_arg.pas",
+    "format_typecheck.pas",
+    "hextoint_err.pas",
+    "int_padding.pas",
+    "intostr_base.pas",
+    "inttobin.pas",
+    "join_from_map.pas",
+    "matches.pas",
+    "midstr.pas",
+    "normalize.pas",
+    "pad_left_right.pas",
+    "pos_posex.pas",
+    "quotedstr.pas",
+    "replace.pas",
+    "replacemacros.pas",
+    "reverse_string.pas",
+    "setlength.pas",
+    "str_delete.pas",
+    "strafter.pas",
+    "strafterlast.pas",
+    "strbefore.pas",
+    "strbeforelast.pas",
+    "strcontains.pas",
+    "strfind.pas",
+    "string_of.pas",
+    "stripaccents.pas",
+    "strisascii.pas",
+    "strjoin.pas",
+    "strsplit.pas",
+    "strsplit2.pas",
+    "strsplit_empty.pas",
+    "strtofloat_exc.pas",
+    "strtoint_base.pas",
+    "strtoint_exc.pas",
+    "substrings.pas",
+    "tocsstext.pas",
+    "tohtml.pas",
+    "tojson.pas",
+    "toxml.pas",
+    "trims.pas",
+    "trims_nb.pas",
+    "trystrtofloat.pas",
+    "vartofloat.pas"
+  ],
+  "profiles": [
+    {
+      "name": "CompilationNormal",
+      "expectations": "03b408656ddc8de5fca698bc31e7ca316ca9e206b90d03ae7ddbf2ee2e517628",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 58,
+      "passed": 0
+    },
+    {
+      "name": "CompilationWithMapAndSymbols",
+      "expectations": "03b408656ddc8de5fca698bc31e7ca316ca9e206b90d03ae7ddbf2ee2e517628",
+      "unmatched": {},
+      "diagnostics": [],
+      "emitted": 58,
+      "passed": 0
+    },
+    {
+      "name": "ExecutionNonOptimized",
+      "expectations": "03b408656ddc8de5fca698bc31e7ca316ca9e206b90d03ae7ddbf2ee2e517628",
+      "unmatched": {
+        "chr.pas": "output",
+        "float_precision_neg.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 56
+    },
+    {
+      "name": "ExecutionNonOptimizedWithInlineMagics",
+      "expectations": "03b408656ddc8de5fca698bc31e7ca316ca9e206b90d03ae7ddbf2ee2e517628",
+      "unmatched": {
+        "chr.pas": "output",
+        "float_precision_neg.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 56
+    },
+    {
+      "name": "ExecutionOptimized",
+      "expectations": "03b408656ddc8de5fca698bc31e7ca316ca9e206b90d03ae7ddbf2ee2e517628",
+      "unmatched": {
+        "chr.pas": "output",
+        "float_precision_neg.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 56
+    },
+    {
+      "name": "ExecutionOptimizedWithInlineMagics",
+      "expectations": "03b408656ddc8de5fca698bc31e7ca316ca9e206b90d03ae7ddbf2ee2e517628",
+      "unmatched": {
+        "chr.pas": "output",
+        "float_precision_neg.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 56
+    },
+    {
+      "name": "ExecutionOptimizedAndSmartLinked",
+      "expectations": "03b408656ddc8de5fca698bc31e7ca316ca9e206b90d03ae7ddbf2ee2e517628",
+      "unmatched": {
+        "chr.pas": "output",
+        "float_precision_neg.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 56
+    },
+    {
+      "name": "ExecutionOptimizedAndObfuscated",
+      "expectations": "03b408656ddc8de5fca698bc31e7ca316ca9e206b90d03ae7ddbf2ee2e517628",
+      "unmatched": {
+        "chr.pas": "output",
+        "float_precision_neg.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 56
+    },
+    {
+      "name": "ExecutionOptimizedObfuscatedSmartLinked",
+      "expectations": "03b408656ddc8de5fca698bc31e7ca316ca9e206b90d03ae7ddbf2ee2e517628",
+      "unmatched": {
+        "chr.pas": "output",
+        "float_precision_neg.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 56
+    },
+    {
+      "name": "js-dwscript",
+      "expectations": "21f524bc343201f4f6093804c42ba3e69542cad8740b3f46f58bff3d2b25e4e3",
+      "unmatched": {
+        "case.pas": "output",
+        "chr.pas": "output",
+        "compare_locale.pas": "output",
+        "format_typecheck.pas": "output",
+        "strtofloat_exc.pas": "output"
+      },
+      "diagnostics": [],
+      "emitted": 0,
+      "passed": 53
+    }
+  ]
+}
