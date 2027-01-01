@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **20.2**.
+Start with **20.3**.
 Work down one checklist at a time. The later library phases build on the
 host capabilities and bindings in phases 20 and 21.
 
@@ -55,12 +55,12 @@ can read dependencies independently of [WithPlatform](pkg/dwscript/options.go).
 Native execution uses host files by default. A capability policy governs the
 engine's service calls. A Go callback still has the authority of its host process.
 
-- [x] 20.1 **Map existing access paths.** Extend [platform tests](pkg/dwscript/platform_test.go)
+- [x] [20.1](https://github.com/CWBudde/go-dws/commit/8bc2cdd192a239418a1e7b7e86cdf208243e95e4) **Map existing access paths.** Extend [platform tests](pkg/dwscript/platform_test.go)
   with recording services. Trace source includes, units, template dependencies,
   file builtins, shared variables, clock, sleep, output and Go callbacks from
   compile through finalization. Record which calls happen before `Run` and which
   are available with unchecked evaluation, checked AST and VM execution.
-- [ ] 20.2 **Add explicit grants.** Introduce `WithCapabilities(Capabilities) Option`
+- [x] 20.2 **Add explicit grants.** Introduce `WithCapabilities(Capabilities) Option`
   in [pkg/dwscript](pkg/dwscript/). Omitting the option preserves existing
   behaviour. An explicit empty policy grants no source roots, file access,
   shared state, clock, sleep, registered calls or optional libraries. Treat

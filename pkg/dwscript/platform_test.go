@@ -285,6 +285,23 @@ func hostSource(t *testing.T, dir, name, source string) string {
 	return path
 }
 
+func newHostEngine(t *testing.T, opts ...Option) *Engine {
+	t.Helper()
+	e, err := New(opts...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+func checkHostRun(t *testing.T, e *Engine, p *Program, want string) {
+	t.Helper()
+	got, err := e.Run(p)
+	if err != nil || got == nil || !got.Success || got.Output != want {
+		t.Fatalf("Run = %+v, %v, want %q", got, err, want)
+	}
+}
+
 // TestHostAccessTimeline distinguishes source dependencies from script
 // services. A run must see the compiled text and the live platform file.
 func TestHostAccessTimeline(t *testing.T) {
@@ -292,10 +309,7 @@ func TestHostAccessTimeline(t *testing.T) {
 		dir := t.TempDir()
 		h := &clockPlatform{memPlatform: &memPlatform{fs: newMemFS()}, instant: time.Unix(42, 0)}
 		var out bytes.Buffer
-		e, err := New(mode, WithPlatform(ShareGlobalVars(h)), WithOutput(&out))
-		if err != nil {
-			t.Fatal(err)
-		}
+		e := newHostEngine(t, mode, WithPlatform(ShareGlobalVars(h)), WithOutput(&out))
 		file := filepath.Join(dir, "main.dws")
 		const src = "uses Stamp; {$I 'body.inc'}"
 		if p, err := e.CompileNamed(file, src); p != nil || err == nil || !strings.Contains(err.Error(), "body.inc") {
@@ -321,9 +335,9 @@ func TestHostAccessTimeline(t *testing.T) {
 			t.Fatalf("compile touched runtime services: %+v %+v %q", h, h.fs, out.String())
 		}
 		h.fs.files["input"] = []byte("live")
-		got, err := e.Run(p)
-		if err != nil || got == nil || !got.Success || got.Output != "init427live" || out.String() != got.Output {
-			t.Fatalf("Run = %+v, %v, writer=%q", got, err, out.String())
+		checkHostRun(t, e, p, "init427live")
+		if out.String() != "init427live" {
+			t.Fatalf("writer=%q", out.String())
 		}
 		if !slices.Equal(h.fs.reads, []string{"input", "state"}) || !slices.Equal(h.fs.wrote, []string{"state"}) ||
 			h.reads != 1 || !slices.Equal(h.delays, []time.Duration{3 * time.Millisecond}) {
@@ -335,10 +349,7 @@ func TestHostAccessTimeline(t *testing.T) {
 func TestHostAccessBindings(t *testing.T) {
 	hostModes(t, func(t *testing.T, mode Option) {
 		var out bytes.Buffer
-		e, err := New(mode, WithOutput(&out))
-		if err != nil {
-			t.Fatal(err)
-		}
+		e := newHostEngine(t, mode, WithOutput(&out))
 		dir := t.TempDir()
 		var calls int
 		if err := e.RegisterFunction("HostLabel", func() string {
@@ -366,11 +377,8 @@ func TestHostAccessBindings(t *testing.T) {
 			t.Fatalf("compile called host %d times, writer=%q", calls, out.String())
 		}
 		if !vm {
-			for _, program := range []*Program{callback, page} {
-				if _, err := e.Run(program); err != nil {
-					t.Fatal(err)
-				}
-			}
+			checkHostRun(t, e, callback, "go")
+			checkHostRun(t, e, page, "partgo")
 			if calls != 2 || out.String() != "gopartgo" {
 				t.Fatalf("%d calls, writer=%q", calls, out.String())
 			}
@@ -383,10 +391,7 @@ func TestHostAccessBindings(t *testing.T) {
 func TestHostAccessClockMacro(t *testing.T) {
 	hostModes(t, func(t *testing.T, mode Option) {
 		h := &clockPlatform{memPlatform: &memPlatform{fs: newMemFS()}, instant: time.Unix(42, 0)}
-		e, err := New(mode, WithPlatform(h), WithOutput(nil))
-		if err != nil {
-			t.Fatal(err)
-		}
+		e := newHostEngine(t, mode, WithPlatform(h), WithOutput(nil))
 		start := time.Now().Unix()
 		p, err := e.Compile("Print({$I %TIMESTAMP%}); Print(':'); Print(UnixTime());")
 		end := time.Now().Unix()

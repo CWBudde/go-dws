@@ -23,3 +23,23 @@ variables have their own store. Native file builtins use the OS by default.
 The Wasm platform has a virtual filesystem local to the engine. A configured
 writer receives output independently of file access. See the [API tests](../../pkg/dwscript/platform_test.go)
 for the order of effects across initialization, the main body and finalization.
+
+## Selecting a policy
+
+Pass `dwscript.WithCapabilities(dwscript.Capabilities{})` to select an
+explicit policy. Each grant starts off. The output writer is separate.
+For example, `WithOutput(nil)` captures each run in `Result.Output`, and
+`WithOutput(&buf)` also sends those bytes to a `bytes.Buffer`.
+
+Set `SourceRoots` to existing host directories. An explicit
+`WithUnitSearchPaths` may narrow or reorder those directories. Relative
+configuration paths are resolved at `New`. `HostCalls` takes individual
+DWScript registration names, without wildcards. Granting a name does
+not install the function or an optional library. No optional library
+is installed by this API.
+
+`New` rejects multiple policies, duplicate roots or names, malformed
+names, invalid roots and search paths outside the grants. It copies both
+lists. Keep them stable until construction returns, including when reusing
+the same option. `WithPlatform` works in either order. The Go host retains
+direct access to `Engine.Platform()` and `Engine.FS()`.

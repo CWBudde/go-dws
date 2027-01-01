@@ -587,3 +587,14 @@ reads, one write, one clock call and a 3 ms sleep. Both AST modes appended
 `gopartgo` with two callback invocations. The VM rejected the call and
 template before either could run. The unrestricted compiler and runtime
 clocks remain distinct.
+
+### 20.2 Policy construction
+
+`TestCapabilitiesSnapshot` reproduced caller edits changing an engine's
+lists. `TestCapabilityConfiguration` caught all 14 invalid configurations
+with a pass-through option. `New` now copies grants and validates the
+final options, including the search path in either order.
+`TestCapabilityOutput` delivered exactly `7` to the writer for `Print(7)`
+with default and explicit empty policies in all three modes. Supplying
+the platform before or after the policy made no service calls.
+The following items enforce the policy at each point of use.

@@ -35,15 +35,17 @@ func (m CompileMode) String() string {
 
 // Options configures the behavior of the DWScript engine.
 type Options struct {
-	// UnitSearchPaths lists directories used to resolve uses clauses.
-	UnitSearchPaths []string
+	// Capabilities is nil for the unrestricted default. See [WithCapabilities].
+	Capabilities *Capabilities
 	// Output controls forwarding and capture. See [WithOutput].
 	Output            io.Writer
 	ExternalFunctions *interp.ExternalFunctionRegistry
 	// Platform supplies the filesystem, console and clock the script sees.
 	// Nil means the build default: the real OS natively, an in-memory
 	// virtual filesystem under WASM.
-	Platform          platform.Platform
+	Platform platform.Platform
+	// UnitSearchPaths lists directories used to resolve uses clauses.
+	UnitSearchPaths   []string
 	MaxRecursionDepth int
 	CompileMode       CompileMode
 	TypeCheck         bool
@@ -161,12 +163,12 @@ func (o *Options) GetExternalFunctions() *interp.ExternalFunctionRegistry {
 	return o.ExternalFunctions
 }
 
-// GetMaxRecursionDepth returns the maximum recursion depth for function calls.
 // GetPlatform returns the configured platform, or nil to accept the default.
 func (o *Options) GetPlatform() platform.Platform {
 	return o.Platform
 }
 
+// GetMaxRecursionDepth returns the maximum recursion depth for function calls.
 func (o *Options) GetMaxRecursionDepth() int {
 	return o.MaxRecursionDepth
 }

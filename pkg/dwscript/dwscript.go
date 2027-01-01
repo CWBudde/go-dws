@@ -17,6 +17,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/lower"
 	"github.com/cwbudde/go-dws/internal/semantic"
+	"github.com/cwbudde/go-dws/internal/sourcefs"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/internal/units"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -26,6 +27,7 @@ import (
 // Engine is the main entry point for the DWScript interpreter.
 // It provides a high-level API for compiling and executing DWScript programs.
 type Engine struct {
+	sources           *sourcefs.Roots
 	externalFunctions *interp.ExternalFunctionRegistry
 	options           Options
 }
@@ -34,15 +36,15 @@ type Engine struct {
 // Without [WithPlatform], each engine gets its own default platform.
 // On WASM its in-memory files persist across runs of that engine.
 func New(opts ...Option) (*Engine, error) {
-	engine := &Engine{
-		options:           defaultOptions(),
-		externalFunctions: interp.NewExternalFunctionRegistry(),
-	}
-
+	options := defaultOptions()
 	for _, opt := range opts {
-		if err := opt(&engine.options); err != nil {
+		if err := opt(&options); err != nil {
 			return nil, fmt.Errorf("failed to apply option: %w", err)
 		}
+	}
+	engine := &Engine{options: options, externalFunctions: interp.NewExternalFunctionRegistry()}
+	if err := engine.configureCapabilities(); err != nil {
+		return nil, err
 	}
 	if engine.options.CompileMode == CompileModeBytecode && !engine.options.TypeCheck {
 		return nil, errors.New("bytecode requires type checking, remove WithTypeCheck(false)")
