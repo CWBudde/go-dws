@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/cwbudde/go-dws/pkg/dwscript"
+	"github.com/cwbudde/go-dws/pkg/dwscript/math3d"
 	"github.com/cwbudde/go-dws/pkg/dwscript/mathcomplex"
 )
 
@@ -15,6 +16,7 @@ type numericLibrary struct {
 
 var numericLibraries = map[string]numericLibrary{
 	"FunctionsMathComplex": {mathcomplex.Register, "System.MathComplex"},
+	"FunctionsMath3D":      {math3d.Register, "System.Math3D"},
 }
 
 func runNumeric(d driver) result {

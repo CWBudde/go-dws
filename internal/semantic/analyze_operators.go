@@ -103,6 +103,14 @@ func (a *Analyzer) analyzeOperatorDecl(decl *ast.OperatorDecl) {
 		return
 	}
 
+	// VectorScale and similar routines use the same name for both operand
+	// orders. Select the overload first, then enforce the stricter operator
+	// rules below (including no implicit widening, defaults or var slots).
+	if validCount && sym.IsOverloadSet && decl.Kind == ast.OperatorKindGlobal {
+		if selected, err := ResolveOverload(sym.Overloads, operandTypes); err == nil {
+			sym = selected
+		}
+	}
 	funcType, ok := sym.Type.(*types.FunctionType)
 	if !ok {
 		a.reportOperatorDeclarationError(decl.Binding.Pos(), "Function expected")

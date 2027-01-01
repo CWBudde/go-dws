@@ -656,3 +656,24 @@ The [reference implementation](https://github.com/EricGrange/DWScript/blob/1dbf8
 assigns the sine result to the real part of `ComplexExp` and the cosine
 result to the imaginary part. Thus `Complex(1, 2).Exp.ToString` produces
 `2.47 - 1.13i`, as in [exp.txt](../../testdata/fixtures/FunctionsMathComplex/exp.txt).
+
+### Vectors
+
+Call [`math3d.Register(engine)`](../../pkg/dwscript/math3d/math3d.go)
+to install `System.Math3D`. A `TVector` has four Float fields. The fourth
+argument to `Vector` defaults to zero. Assigning a record copies its
+components. `VectorToStr` prints all four with two decimal places.
+
+```pascal
+const a: TVector = (X: 3; Y: 4; Z: 0; W: 9);
+PrintLn(a * a);                           // 25
+PrintLn(VectorToStr(VectorNormalize(a))); // [0.60 0.80 0.00 0.00]
+PrintLn(VectorToStr(0.5 * a));            // [1.50 2.00 0.00 4.50]
+```
+
+`VectorAdd`, `VectorSub` and both `VectorScale` overloads operate on all
+four components. The same operations are available as `a + b`, `a - b`,
+`a * f` and `f * a` for two vectors and a Float. `VectorDotProduct(a, b)`
+or `a * b` uses only X, Y and Z. `VectorNormalize` returns the unit direction
+with W cleared, or zero for a zero-length direction. These rules follow
+[the pinned 3D math unit](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsMath3DFunctions.pas).

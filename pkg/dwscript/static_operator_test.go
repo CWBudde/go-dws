@@ -140,3 +140,25 @@ func TestFloatRecordSlot(t *testing.T) {
 		t.Fatalf("%+v, %v", r, err)
 	}
 }
+
+func TestOperatorRoutineOverload(t *testing.T) {
+	e, err := dwscript.New(dwscript.WithOutput(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const overloads = `type R=record n:Integer end;
+ function Scale(v:R; f:Float):String; overload; begin Result:='right' end;
+ function Scale(f:Float; v:R):String; overload; begin Result:='left' end;`
+	r, err := e.Eval(overloads + `
+ operator * (R,Float):String uses Scale;
+ operator * (Float,R):String uses Scale;
+ var v:R; PrintLn(v*2.0); PrintLn(3.0*v);`)
+	if err != nil || r.Output != "right\nleft\n" {
+		t.Fatalf("got %+v, %v", r, err)
+	}
+	for _, decl := range []string{"operator * (Integer,R):String uses Scale;", "operator * (R,Float):Integer uses Scale;", "operator * (R,R):String uses Scale;"} {
+		if _, err := e.Compile(overloads + decl); err == nil {
+			t.Errorf("accepted incompatible overload %s", decl)
+		}
+	}
+}

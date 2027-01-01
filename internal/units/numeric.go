@@ -17,6 +17,15 @@ var complexSource string
 // MathComplexSource returns the complete, checked DWScript implementation.
 func MathComplexSource() string { return complexSource }
 
+// Math3DName identifies the optional vector arithmetic unit.
+const Math3DName = "System.Math3D"
+
+//go:embed vector.pas
+var vectorSource string
+
+// Math3DSource returns the complete, checked DWScript implementation.
+func Math3DSource() string { return vectorSource }
+
 // BindNumericConstructor describes the stateless field initializers supplied
 // by the installed numeric units. Neither a source file nor a replacement
 // routine with the same spelling is eligible for constant evaluation.
@@ -24,7 +33,10 @@ func (u *Unit) BindNumericConstructor() error {
 	if !u.Host {
 		return nil
 	}
-	if ident.Equal(u.Name, MathComplexName) && u.Source == complexSource {
+	switch {
+	case ident.Equal(u.Name, Math3DName) && u.Source == vectorSource:
+		return u.bindConstructor("Vector", "X", "Y", "Z", "W")
+	case ident.Equal(u.Name, MathComplexName) && u.Source == complexSource:
 		return u.bindConstructor("Complex", "Re", "Im")
 	}
 	return nil

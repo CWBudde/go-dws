@@ -1428,3 +1428,21 @@ unit code. Checked unit operators carry their declaring routine or helper.
 and a local operator colliding with an import. Aggregate Float slots now
 widen integers at storage. `basic`, `abs`, `neg`, `mult`, `div` and `exp`
 match their complete output on Linux amd64 and 386 with cgo disabled.
+
+### 24.2 Vectors
+
+`TestNumericDrivers/FunctionsMath3D` failed both sources on unknown
+`TVector`, `Vector` and `VectorNormalize` before installation. The six
+complex sources and scalar control stayed green. The first
+[`System.Math3D` unit](../guide/host-units.md#vectors) brought out a
+`Function expected` error on both operators bound to `VectorScale`.
+The checker now selects the overload by operand order before checking
+its exact signature. `TestOperatorRoutineOverload` also rejects a return
+mismatch or a declaration that needs a widening conversion.
+`TestVector/default_W` exposed constant checking ignoring the constructor
+default. Nested constants, copies and normalization now pass too.
+
+`basic` ends in 105. The comparison for
+[`death_star`](../../testdata/fixtures/FunctionsMath3D/death_star.txt)
+includes all 42 rows of 81 characters, every trailing space and each
+newline. Both drivers run twice with only the vector unit installed.

@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **24.2**.
+Start with **24.3**.
 Work down one checklist at a time. The later library phases build on the
 host capabilities and bindings in phases 20 and 21.
 
@@ -59,11 +59,13 @@ ordinary Integer width, operator resolution and formatting on 386 and amd64.
   access, arithmetic, helpers, overloads and output. Match `basic`, `abs`,
   `neg`, `mult`, `div` and `exp`. Check mixed operands, zero, signed values,
   formatting precision and the existing scalar `Abs`.
-  [6/6 verified](docs/history/progress-log-2027-01.md#241-complex-numbers).
-- [ ] 24.2 **Bind vectors.** Match `FunctionsMath3D/basic` for four components,
+  [6/6 verified](docs/history/progress-log-2027-01.md#241-complex-numbers),
+  [719ed8d0](https://github.com/CWBudde/go-dws/commit/719ed8d0593317941ffc7183db9aba7b1da322d0).
+- [x] 24.2 **Bind vectors.** Match `FunctionsMath3D/basic` for four components,
   typed constants, addition, subtraction, scalar multiplication in both
   directions and the final dot product of 105. Check normalization, record
   copies and every space and line in `death_star`.
+  [2/2 verified](docs/history/progress-log-2027-01.md#242-vectors).
 - [ ] 24.3 **Represent arbitrary precision values.** Use Go's `math/big` with
   explicit copy semantics. Cover `basic_add`, `basic_mul_mod`, `negate` and
   `float_cast`. Test zero values, negative division, truncation, conversion

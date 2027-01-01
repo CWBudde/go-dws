@@ -430,16 +430,20 @@ func (a *Analyzer) evaluateRecordConstructor(name *ast.Identifier, args []ast.Ex
 		return nil, fmt.Errorf("not a constant constructor")
 	}
 	fn, ok := a.semanticInfo.GetResolvedType(body.Name).(*types.FunctionType)
-	if !ok || len(fn.ConstantFields) == 0 || len(fn.ConstantFields) != len(args) {
+	if !ok || len(fn.ConstantFields) == 0 || len(args) > len(fn.ConstantFields) {
 		return nil, fmt.Errorf("not a constant constructor")
 	}
-	fields := make(map[string]any, len(args))
-	for i, arg := range args {
+	fields := make(map[string]any, len(fn.ConstantFields))
+	for i, name := range fn.ConstantFields {
+		arg := body.Parameters[i].DefaultValue
+		if i < len(args) {
+			arg = args[i]
+		}
 		value, err := a.evaluateConstant(arg)
 		if err != nil {
 			return nil, err
 		}
-		fields[fn.ConstantFields[i]] = value
+		fields[name] = value
 	}
 	return fields, nil
 }
