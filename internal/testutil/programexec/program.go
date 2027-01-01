@@ -20,21 +20,29 @@ func Command(label, path string, args ...string) backend.Program {
 	return program{label: label, path: path, args: args}
 }
 
+// CommandWithCompletion requires a final marker on stderr after a normal
+// return or a reported script error. A tool that ignores its input or exits
+// early cannot pass as a program that prints nothing.
+func CommandWithCompletion(label, path, marker string, args ...string) backend.Program {
+	return program{label: label, path: path, marker: marker, args: args}
+}
+
 type program struct {
-	label, path string
-	args        []string
+	label, path, marker string
+	args                []string
 }
 
 // Stop the child as soon as either pipe exceeds its byte budget, even if it
 // continues executing after the write.
 type limitedOutput struct {
-	cancel context.CancelCauseFunc
-	text   strings.Builder
+	trailerBytes int
+	cancel       context.CancelCauseFunc
+	text         strings.Builder
 }
 
 func (w *limitedOutput) Write(p []byte) (int, error) {
 	const limit = 1 << 20
-	if len(p) > limit-w.text.Len() {
+	if len(p) > limit+w.trailerBytes-w.text.Len() {
 		err := errors.New("generated program output limit exceeded")
 		w.cancel(err)
 		return 0, err
@@ -45,7 +53,8 @@ func (w *limitedOutput) Write(p []byte) (int, error) {
 func (p program) Run(ctx context.Context, dir string) (backend.Result, error) {
 	child, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	stdout, stderr := &limitedOutput{cancel: cancel}, &limitedOutput{cancel: cancel}
+	stdout := &limitedOutput{cancel: cancel}
+	stderr := &limitedOutput{cancel: cancel, trailerBytes: len(p.marker)}
 	cmd := exec.CommandContext(child, p.path, p.args...)
 	cmd.Dir = dir
 	// DWScript's date fixtures use Central European winter and summer
@@ -58,6 +67,16 @@ func (p program) Run(ctx context.Context, dir string) (backend.Result, error) {
 	}
 	result := backend.Result{Output: stdout.text.String()}
 	diagnostic := stderr.text.String()
+	if p.marker != "" {
+		var complete bool
+		diagnostic, complete = strings.CutSuffix(diagnostic, p.marker)
+		if !complete {
+			if err != nil {
+				return backend.Result{}, fmt.Errorf("running %s: %w\n%s", p.label, err, diagnostic)
+			}
+			return backend.Result{}, fmt.Errorf("%s did not complete the generated program", p.label)
+		}
+	}
 	if err == nil {
 		if diagnostic != "" {
 			return result, fmt.Errorf("unexpected %s stderr: %s", p.label, diagnostic)

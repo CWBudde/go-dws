@@ -1,6 +1,7 @@
 package fixture
 
 import (
+	"context"
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/backend"
@@ -11,6 +12,8 @@ import (
 // An executionProfile pairs the upstream compiler configuration with the
 // matching output protocol. All profiles use the same verified backend path.
 type executionProfile struct {
+	js        *fixtureconfig.JavaScriptProfile
+	compile   func(context.Context, *frontend.Result, string) (backend.Program, error)
 	analyze   func(path, source string) *frontend.Result
 	rejection func(string) string
 	render    func([]string, backend.Result) string
@@ -64,4 +67,12 @@ func sameJavaScriptOutput(want, got string) bool {
 		want += "\n"
 	}
 	return want == strings.ReplaceAll(got, "\r\n", "\n")
+}
+
+func (p executionProfile) expected(target, category, path string) (string, bool, error) {
+	if p.js != nil {
+		text, _, err := p.js.Expected(path)
+		return text, true, err
+	}
+	return fixtureconfig.BackendExpected(target, category, path)
 }

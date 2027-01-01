@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"github.com/cwbudde/go-dws/internal/backend"
 	"github.com/cwbudde/go-dws/internal/ir"
@@ -27,12 +28,13 @@ func Target(name string, emit func(*ir.Module) ([]byte, error)) backend.Target {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		return writeProgram(dir, source)
+		return WriteProgram(dir, source)
 	}
 	return backend.Target{Name: name, Compile: compile}
 }
 
-func writeProgram(dir string, source []byte) (backend.Program, error) {
+// WriteProgram stores one standalone artifact without starting Node.js.
+func WriteProgram(dir string, source []byte) (backend.Program, error) {
 	if dir == "" {
 		return nil, errors.New("JavaScript compilation requires a temporary directory")
 	}
@@ -49,5 +51,27 @@ func writeProgram(dir string, source []byte) (backend.Program, error) {
 	if err := errors.Join(writeErr, f.Close()); err != nil {
 		return nil, err
 	}
-	return programexec.Command("Node.js", "node", f.Name()), nil
+	// Require the original file in a fresh process. Only write the completion
+	// marker after its synchronous top-level execution returns to the host.
+	return command("require(process.argv[1]);", f.Name()), nil
+}
+
+func command(script string, args ...string) backend.Program {
+	const marker = "DWS-complete\n"
+	script += "process.stderr.write(" + strconv.Quote(marker) + ");"
+	argv := append([]string{"--input-type=commonjs", "-e", script}, args...)
+	return programexec.CommandWithCompletion("Node.js", "node", marker, argv...)
+}
+
+// CheckRuntime also validates the runtime for execution suites where all
+// sources are rejected by the frontend. Never call it for compilation tests.
+func CheckRuntime(ctx context.Context) error {
+	result, err := command("").Run(ctx, "")
+	if err != nil {
+		return err
+	}
+	if result.Failure != nil || result.Output != "" {
+		return errors.New("unexpected Node.js probe result")
+	}
+	return nil
 }

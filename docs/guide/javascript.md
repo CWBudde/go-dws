@@ -47,3 +47,23 @@ Read left to right, using the first existing file. An empty file requires
 silence, as does a missing expectation. An unreadable file invalidates the
 comparison. Only `SimpleScripts/compare_ints_table` has the optimized override.
 The production `js-dwscript` comparison always uses the ordinary `.txt` file.
+
+## Reading the results
+
+A compilation row lowers the checked program, verifies its intermediate
+representation, emits a nonempty script and parses the generated JavaScript
+with esbuild. It never starts Node. An execution row starts a fresh Node
+process per program and compares the output. Both modes count matching
+frontend rejections separately. A failure identifies the stage that failed.
+
+In execution mode the fixture runner sets `TZ=Europe/Berlin` in the child.
+The default compilation and execution deadline is 20 seconds per driver.
+The host limits stdout and stderr separately to 1 MiB. A normal return to
+the test host confirms completion, even for an empty result. Missing tools,
+a timeout, a truncated run or excess output invalidate the measurement.
+
+The upstream harness wraps compiler messages with `Errors >>>>` and puts
+`Result >>>>` before any executed output. An uncaught exception adds a
+second envelope around the output produced before the exception. Expected
+lines get the final terminator used by DWScript's `TStringList.Text`.
+The comparison normalizes CRLF and preserves spaces, tabs and blank lines.

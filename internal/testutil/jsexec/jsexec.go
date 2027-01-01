@@ -2,9 +2,17 @@
 package jsexec
 
 import (
+	"bytes"
+	"context"
+	"fmt"
+
+	"github.com/evanw/esbuild/pkg/api"
+
 	"github.com/cwbudde/go-dws/internal/backend"
 	"github.com/cwbudde/go-dws/internal/backend/js"
 	"github.com/cwbudde/go-dws/internal/fixtureconfig"
+	"github.com/cwbudde/go-dws/internal/frontend"
+	"github.com/cwbudde/go-dws/internal/lower"
 	"github.com/cwbudde/go-dws/internal/testutil/nodeexec"
 )
 
@@ -16,4 +24,37 @@ func Target() backend.Target {
 // DWScriptTarget runs the same JavaScript emitter as dwscript compile --target js.
 func DWScriptTarget() backend.Target {
 	return nodeexec.Target(fixtureconfig.JSDWScript, js.Emit)
+}
+
+// CompileFixture lowers and emits one checked upstream driver. The two
+// compilation tests require a syntactically valid artifact without Node.js.
+func CompileFixture(ctx context.Context, r *frontend.Result, dir string, p fixtureconfig.JavaScriptProfile) (backend.Program, error) {
+	m, err := lower.Lower(r)
+	if err != nil {
+		return nil, err
+	}
+	code, err := js.EmitForUJSCodeGen(m)
+	if err != nil {
+		return nil, err
+	}
+	if p.CompileOnly {
+		if err := verifyEmission(code); err != nil {
+			return nil, err
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return nodeexec.WriteProgram(dir, code)
+}
+
+func verifyEmission(code []byte) error {
+	if len(bytes.TrimSpace(code)) == 0 {
+		return fmt.Errorf("%w: empty JavaScript emission", backend.ErrUnsupported)
+	}
+	parsed := api.Transform(string(code), api.TransformOptions{Platform: api.PlatformNode, Target: api.ESNext})
+	if len(parsed.Errors) != 0 {
+		return fmt.Errorf("%w: invalid JavaScript: %s", backend.ErrUnsupported, parsed.Errors[0].Text)
+	}
+	return nil
 }

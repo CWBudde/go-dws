@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **18.3**.
+Start with **18.4**.
 Work down one checklist at a time. The dependencies below allow independent
 work on the JavaScript backend, parser tools and embedding API.
 
@@ -84,14 +84,14 @@ inlining is enabled.
   settings scoped to this harness and its units. Test includes, unit lookup,
   pedantic compilation and the strict execution override for Algorithms and
   Functions folders. Verify reversing the profile order gives the same decisions.
-- [x] 18.2 **Select expectations before compilation.** Use the [existing 16 folders](cmd/backend-report/main.go)
+- [x] [18.2](https://github.com/CWBudde/go-dws/commit/a53ec881a36d43b04803f19c774831bfec6ed47c) **Select expectations before compilation.** Use the [existing 16 folders](cmd/backend-report/main.go)
   and 975 drivers, including BuildScripts `.dws` and excluding the three
   `array_element_var` names. Optimized runs use `.optimized.jstxt`, then
   `.jstxt`, then `.txt`. Require 1, 61 and 892 files respectively plus 21
   silent cases. Unoptimized runs use 62, 892 and 21. Check
   `SimpleScripts/compare_ints_table`, the empty `ignore_result.jstxt`, an
   unreadable expectation, whitespace, CRLF and absent files.
-- [ ] 18.3 **Separate compilation from execution.** Extend the [backend runner](internal/backend/fixture/runner.go)
+- [x] 18.3 **Separate compilation from execution.** Extend the [backend runner](internal/backend/fixture/runner.go)
   to report verified emission, execution, matching frontend rejection and
   failure by stage. Prove compile-only never starts Node. In execution retain
   [diagnostic envelopes](internal/backend/fixture/profile.go), partial output,

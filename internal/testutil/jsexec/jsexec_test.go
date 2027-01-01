@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/cwbudde/go-dws/internal/backend"
+	"github.com/cwbudde/go-dws/internal/backend/js"
 	"github.com/cwbudde/go-dws/internal/ir"
 )
 
@@ -66,5 +67,21 @@ func TestCompile_Failure(t *testing.T) {
 	}
 	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
 		t.Fatalf("failed compile left %v, %v", entries, err)
+	}
+}
+
+func TestVerifyEmission(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	for _, src := range []string{"", "  \t\n", "(() => { broken( })();"} {
+		if err := verifyEmission([]byte(src)); err == nil {
+			t.Fatalf("invalid emission %q scored", src)
+		}
+	}
+	src, err := js.EmitForUJSCodeGen(printModule("ok"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyEmission(src); err != nil {
+		t.Fatal(err)
 	}
 }

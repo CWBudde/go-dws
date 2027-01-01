@@ -14,14 +14,18 @@ import (
 	"github.com/cwbudde/go-dws/internal/backend"
 	"github.com/cwbudde/go-dws/internal/encoding"
 	"github.com/cwbudde/go-dws/internal/fixtureconfig"
-	"github.com/cwbudde/go-dws/internal/ir"
+	"github.com/cwbudde/go-dws/internal/frontend"
 	"github.com/cwbudde/go-dws/internal/lower"
+	"github.com/cwbudde/go-dws/internal/testutil/jsexec"
+	"github.com/cwbudde/go-dws/internal/testutil/nodeexec"
 )
 
-// Report separates successful executions from matching compiler diagnostics.
-// Both count towards the upstream score. File names include the source suffix.
+// Report partitions drivers into verified compile-only emissions, matching
+// executions, matching frontend rejections, failures and skipped inputs.
+// File names include the source suffix. No driver appears in two groups.
 type Report struct {
-	Target, Category             string
+	Target, Category, Profile    string
+	Emitted                      []string
 	Passed, Diagnostics, Skipped []string
 	Failed                       []Failure
 }
@@ -33,15 +37,51 @@ type Failure struct {
 
 // Scored returns the denominator for this category.
 func (r Report) Scored() int {
-	return len(r.Passed) + len(r.Diagnostics) + len(r.Failed)
+	return r.Matched() + len(r.Failed)
+}
+
+// Matched counts successes for the selected mode.
+func (r Report) Matched() int {
+	return len(r.Emitted) + len(r.Passed) + len(r.Diagnostics)
 }
 
 // RunCategory evaluates one execution suite in filename order. A backend
 // limitation is scored as a failure. Broken tools, timeouts, missing inputs
 // and invalid graphs invalidate the measurement and return an error.
 func RunCategory(ctx context.Context, root, category string, target backend.Target, timeout time.Duration) (Report, error) {
+	if target.Compile == nil {
+		return Report{}, errors.New("expected a backend compiler")
+	}
+	profile := executionProfileFor(target.Name, category)
+	profile.compile = func(ctx context.Context, r *frontend.Result, dir string) (backend.Program, error) {
+		m, err := lower.Lower(r)
+		if err != nil {
+			return nil, err
+		}
+		return target.Compile(ctx, m, dir)
+	}
+	return runCategory(ctx, root, category, target.Name, timeout, profile)
+}
+
+// RunJavaScriptCategory binds compiler settings, expectations and emission
+// to the same named UJSCodeGenTests row for the entire category.
+func RunJavaScriptCategory(ctx context.Context, root, category, name string, timeout time.Duration) (Report, error) {
+	p, ok := fixtureconfig.JavaScriptProfileByName(name)
+	if !ok {
+		return Report{}, fmt.Errorf("unknown JavaScript profile %q", name)
+	}
+	profile := executionProfileFor(fixtureconfig.JSCodegen, category)
+	profile.js = &p
+	profile.analyze = p.Analyze
+	profile.compile = func(ctx context.Context, r *frontend.Result, dir string) (backend.Program, error) {
+		return jsexec.CompileFixture(ctx, r, dir, p)
+	}
+	return runCategory(ctx, root, category, fixtureconfig.JSCodegen, timeout, profile)
+}
+
+func runCategory(ctx context.Context, root, category, target string, timeout time.Duration, profile executionProfile) (Report, error) {
 	var r Report
-	if target.Name == "" || target.Compile == nil || timeout <= 0 {
+	if target == "" || timeout <= 0 {
 		return r, errors.New("expected a backend and positive timeout")
 	}
 	if !filepath.IsLocal(category) || filepath.Base(category) != category || category == "." || fixtureconfig.CompileOnly(category) {
@@ -52,16 +92,29 @@ func RunCategory(ctx context.Context, root, category string, target backend.Targ
 	if err != nil {
 		return r, err
 	}
-	r.Target, r.Category = target.Name, category
-	profile := executionProfileFor(target.Name, category)
+	r.Target, r.Category = target, category
+	if profile.js != nil {
+		r.Profile = profile.js.Name
+		if !profile.js.CompileOnly {
+			probe, cancel := context.WithTimeout(ctx, timeout)
+			err := nodeexec.CheckRuntime(probe)
+			cancel()
+			if err != nil {
+				return Report{}, err
+			}
+		}
+	}
 	for _, entry := range entries {
 		if entry.IsDir() || !r.isDriver(entry.Name()) {
 			continue
 		}
 		path := filepath.Join(dir, entry.Name())
-		if err := r.score(ctx, target, path, timeout, profile); err != nil {
+		if err := r.score(ctx, path, timeout, profile); err != nil {
 			return Report{}, fmt.Errorf("%s: %w", path, err)
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return Report{}, err
 	}
 	if r.Scored()+len(r.Skipped) == 0 {
 		return Report{}, fmt.Errorf("no fixture sources in %s", dir)
@@ -76,12 +129,12 @@ func (r Report) isDriver(name string) bool {
 	return filepath.Ext(name) == fixtureconfig.SourceExtension(r.Category)
 }
 
-func (r *Report) score(ctx context.Context, target backend.Target, path string, timeout time.Duration, profile executionProfile) error {
+func (r *Report) score(ctx context.Context, path string, timeout time.Duration, profile executionProfile) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	name := filepath.Base(path)
-	want, scored, err := fixtureconfig.BackendExpected(target.Name, r.Category, path)
+	want, scored, err := profile.expected(r.Target, r.Category, path)
 	if err != nil {
 		return err
 	}
@@ -103,22 +156,20 @@ func (r *Report) score(ctx context.Context, target backend.Target, path string, 
 		}
 		return nil
 	}
-	m, err := lower.Lower(result)
-	if err != nil {
-		var gap *lower.UnsupportedError
-		if !errors.As(err, &gap) {
-			return err
-		}
+	ran, err := profile.execute(ctx, result, timeout)
+	var gap *lower.UnsupportedError
+	switch {
+	case errors.As(err, &gap):
 		r.Failed = append(r.Failed, Failure{name, "lower", err.Error()})
 		return nil
-	}
-	ran, err := execute(ctx, target, m, timeout)
-	if errors.Is(err, backend.ErrUnsupported) {
+	case errors.Is(err, backend.ErrUnsupported):
 		r.Failed = append(r.Failed, Failure{name, "backend", err.Error()})
 		return nil
-	}
-	if err != nil {
+	case err != nil:
 		return err
+	case profile.js != nil && profile.js.CompileOnly:
+		r.Emitted = append(r.Emitted, name)
+		return nil
 	}
 	actual := profile.render(result.HintStrings(), ran)
 	if profile.equal(want, actual) {
@@ -135,7 +186,7 @@ func sameOutput(want, got string) bool {
 
 // Each target receives a private directory even if its compilation fails.
 // A context-oblivious target cannot claim success after the deadline.
-func execute(parent context.Context, target backend.Target, m *ir.Module, timeout time.Duration) (result backend.Result, err error) {
+func (p executionProfile) execute(parent context.Context, checked *frontend.Result, timeout time.Duration) (result backend.Result, err error) {
 	dir, err := os.MkdirTemp("", "dws-backend-*")
 	if err != nil {
 		return result, err
@@ -147,7 +198,7 @@ func execute(parent context.Context, target backend.Target, m *ir.Module, timeou
 	}()
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
-	artifact, err := target.Compile(ctx, m, dir)
+	artifact, err := p.compile(ctx, checked, dir)
 	if ctx.Err() != nil {
 		return result, ctx.Err()
 	}
@@ -156,6 +207,9 @@ func execute(parent context.Context, target backend.Target, m *ir.Module, timeou
 	}
 	if artifact == nil {
 		return result, errors.New("backend produced no program")
+	}
+	if p.js != nil && p.js.CompileOnly {
+		return result, nil
 	}
 	result, err = artifact.Run(ctx, dir)
 	if ctx.Err() != nil {

@@ -39,3 +39,26 @@ rejects unreadable files. All nine enumerations agreed on the [driver and
 expectation counts](../guide/javascript.md#selecting-a-fixture-expectation).
 The only excluded ArrayPass names were `array_element_var.pas`,
 `array_element_var2.pas` and `array_element_var3.pas`.
+
+### 18.3. Verified emission and execution
+
+`TestRun_RequiresCompletion` reproduced a false match for a silent process
+that called `process.exit(0)`. `TestJavaScriptExecutionRequiresRuntime`
+also reproduced a diagnostic-only run succeeding without Node. The execution
+runner now probes Node and checks a completion marker outside script output.
+`TestRun_CompletionDoesNotConsumeDiagnosticBudget` caught the marker using
+part of the 1 MiB limit. Full-size stdout and script errors pass and larger
+writes invalidate the run. The same host protocol covers the Wasm shim.
+
+`TestJavaScriptCompilationOnly` emitted a nonterminating script with an
+empty `PATH`. `TestVerifyEmission` rejected empty and malformed artifacts.
+The execution tests matched nested compiler and runtime envelopes with partial
+output, detected trailing whitespace, and discarded partial reports after
+cancellation, timeouts, excess output and unreadable expectations. The timezone
+control retained winter and summer UTC offsets of +1 and +2 hours.
+
+Before adding `asm`, each compilation row produced 957 verified emissions,
+17 matching rejections and a single frontend failure in `SimpleScripts/external`.
+The two errors were `Expression expected before ASM` at 12:1 and
+`Colon ":" expected` at 13:20. These are intermediate measurements before
+the generator transformations.

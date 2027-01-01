@@ -46,7 +46,7 @@ func TestCompile_CanceledDuringEmission(t *testing.T) {
 // Exercise Node outcomes the emitter must never produce.
 func script(t *testing.T, src string) backend.Program {
 	t.Helper()
-	p, err := writeProgram(t.TempDir(), []byte(src))
+	p, err := WriteProgram(t.TempDir(), []byte(src))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,5 +135,31 @@ process.stdout.write(offsets.join(","));
 	}
 	if os.Getenv("TZ") != "UTC" {
 		t.Fatal("runner changed the parent environment")
+	}
+}
+
+func TestRun_RequiresCompletion(t *testing.T) {
+	// Neither a prematurely exiting program nor an executable that ignores
+	// its input may look like a successfully executed silent fixture.
+	for _, code := range []string{"process.exit(0)", "process.stdout.write('partial'); process.exit(0)"} {
+		if got, err := script(t, code).Run(t.Context(), t.TempDir()); err == nil || got.Failure != nil {
+			t.Fatalf("premature exit scored as success: %+v, %v", got, err)
+		}
+	}
+	got, err := script(t, `process.stdout.write("x".repeat(1048576))`).Run(t.Context(), t.TempDir())
+	if err != nil || len(got.Output) != 1048576 {
+		t.Fatalf("full output budget: %d bytes, %v", len(got.Output), err)
+	}
+}
+
+func TestRun_CompletionDoesNotConsumeDiagnosticBudget(t *testing.T) {
+	const code = `
+const fault = { message: "", line: 1, column: 2 };
+fault.message = "x".repeat(1048576 - 1 - JSON.stringify(fault).length);
+process.stderr.write(JSON.stringify(fault) + "\n");
+process.exitCode = 1;`
+	result, err := script(t, code).Run(t.Context(), t.TempDir())
+	if err != nil || result.Failure == nil || result.Failure.Column != 2 || len(result.Failure.Message) != 1048576-len("{\"message\":\"\",\"line\":1,\"column\":2}\n") {
+		t.Fatalf("full diagnostic budget: failure=%t, %v", result.Failure != nil, err)
 	}
 }
