@@ -3,6 +3,8 @@
 package codedom
 
 import (
+	"cmp"
+	"slices"
 	"strings"
 
 	"github.com/cwbudde/go-dws/internal/lexer"
@@ -35,7 +37,7 @@ type piece struct {
 func parseSource(code string) *source {
 	// Both passes disable the preprocessor. Let the language parser see
 	// joined literals and ordinary (comment-free) token boundaries.
-	p := parser.New(lexer.New(code, lexer.WithRawComments(), lexer.WithPreserveComments(false)))
+	p := parser.NewForOutline(code)
 	s := &source{program: p.ParseProgram()}
 	for _, e := range p.Errors() {
 		s.messages = append(s.messages, diagnostic{e.Message, e.Pos})
@@ -65,6 +67,10 @@ func parseSource(code string) *source {
 	for _, e := range l.Errors() {
 		s.messages = append(s.messages, diagnostic{e.Message, e.Pos})
 	}
+	// Keep the parser's order for messages at the same physical position.
+	slices.SortStableFunc(s.messages, func(a, b diagnostic) int {
+		return cmp.Compare(a.pos.Offset, b.pos.Offset)
+	})
 	return s
 }
 

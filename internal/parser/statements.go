@@ -814,19 +814,17 @@ func (p *Parser) parseVarExternalClause(stmt *ast.VarDeclStatement) {
 	}
 }
 
-func (p *Parser) expectSemicolon(context string) bool {
-	if p.cursor.Current().Type == lexer.SEMICOLON {
-		return true
-	}
+// declarationEnd consumes a declaration's semicolon. In a CodeDOM fragment
+// the last declaration can end at EOF. Never invent a token or relax the
+// separator between declarations.
+// PRE: last declaration token. POST: semicolon if present, otherwise unchanged.
+func (p *Parser) declarationEnd() bool {
+	return p.outline && p.peekTokenIs(lexer.EOF) || p.expectPeek(lexer.SEMICOLON)
+}
 
-	nextToken := p.cursor.Peek(1)
-	if nextToken.Type != lexer.SEMICOLON {
-		p.addExpected(lexer.SEMICOLON)
-		return false
-	}
-
-	p.cursor = p.cursor.Advance() // move to semicolon
-	return true
+// CodeDOM's TypeInnerDecl allows the last member to end just before END.
+func (p *Parser) outlineMemberEnd() bool {
+	return p.outline && p.peekTokenIs(lexer.END)
 }
 
 // Assumes we're already positioned at the identifier (or just before it).
@@ -860,7 +858,7 @@ func (p *Parser) parseSingleVarDeclaration() *ast.VarDeclStatement {
 	p.parseVarValue(stmt)
 	p.parseVarExternalClause(stmt)
 
-	if !p.expectSemicolon("variable declaration") {
+	if !p.curTokenIs(lexer.SEMICOLON) && !p.declarationEnd() {
 		return stmt
 	}
 

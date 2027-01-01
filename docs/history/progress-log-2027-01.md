@@ -470,3 +470,22 @@ Attaching the second token now preserves the first token's leading comments.
 `TestFirstDifference` reported node 5 instead of 4 for a comma followed by
 digits inside a string. The comparison skips the delimited token spelling
 when locating mismatches.
+
+### 19.4. Declarations and diagnostics
+
+The first full comparison failed seven verbose and 17 compact cases.
+Ten inline declarations triggered compiler diagnostics about terminators
+or incomplete class bodies. The [fragment parser](../guide/pascal-outlines.md#declarations-and-diagnostics)
+now accepts the [upstream signatures and members](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/SourceUtils/dwsCodeDOMPascalParser.pas#L550-L713).
+`TestOutlineDeclarationEnd` checks the same inputs through the compiler,
+where the original diagnostics remain. Missing values and separators between
+declarations still fail. `TestDeclarationBoundaries` caught a class starting
+with a method rendered as a callable type. The parser's source positions now
+distinguish class headers and routine bodies from standalone signatures.
+
+`TestCodeDOM` matched all 23 verbose pairs and 46 compact assertions, including
+the comments in `const_comment` and `type_section`, indexed properties, record
+constants and forward declarations. `TestMalformedOutline` initially lost the
+message for `a := ;`. Both layouts now start with the expression error at 1:6
+and keep the recovery tokens. `TestOutlineMessages` verifies source order
+across switch and parser diagnostics. Parser coverage rose to 79.9%.

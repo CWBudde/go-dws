@@ -183,21 +183,12 @@ func (p *Parser) parseSingleTypeDeclaration(typeToken lexer.Token) ast.Statement
 
 	// Type alias: type TUserID = Integer; or type TBase = System.TObject;
 	if nextToken.Type == lexer.IDENT {
-		cursor := p.cursor
-		cursor = cursor.Advance() // move past '=' to type name
-		p.cursor = cursor
+		p.nextToken()
 		aliasedType := p.parseTypeExpression()
 
-		// Expect semicolon
-		if p.cursor.Current().Type == lexer.SEMICOLON {
-			cursor = p.cursor
-		} else if p.cursor.Peek(1).Type != lexer.SEMICOLON {
-			p.addExpected(lexer.SEMICOLON)
+		if !p.curTokenIs(lexer.SEMICOLON) && !p.declarationEnd() {
 			return nil
-		} else {
-			cursor = p.cursor.Advance() // move to SEMICOLON
 		}
-		p.cursor = cursor
 
 		typeDecl := &ast.TypeDeclaration{
 			BaseNode: ast.BaseNode{
@@ -405,12 +396,9 @@ func (p *Parser) parseClassTypeKind(nameIdent *ast.Identifier, typeToken lexer.T
 			return nil
 		}
 
-		// Expect semicolon
-		if p.cursor.Peek(1).Type != lexer.SEMICOLON {
-			p.addExpected(lexer.SEMICOLON)
+		if !p.declarationEnd() {
 			return nil
 		}
-		p.cursor = p.cursor.Advance() // move to SEMICOLON
 
 		// Create a type declaration with the metaclass type as an inline type
 		builder := p.StartNode()
@@ -662,8 +650,7 @@ func (p *Parser) parseFunctionPointerTypeDeclaration(nameIdent *ast.Identifier, 
 		p.parseOfObject(funcPtrType)
 	}
 
-	// Expect semicolon
-	if !p.expectPeek(lexer.SEMICOLON) {
+	if !p.declarationEnd() {
 		return nil
 	}
 
@@ -849,13 +836,9 @@ func (p *Parser) parseInterfaceDeclarationBody(nameIdent *ast.Identifier) *ast.I
 		return interfaceDecl
 	}
 
-	// Expect terminating semicolon
-	if cursor.Peek(1).Type != lexer.SEMICOLON {
-		p.addExpected(lexer.SEMICOLON)
+	if !p.declarationEnd() {
 		return nil
 	}
-	cursor = cursor.Advance() // move to SEMICOLON
-	p.cursor = cursor
 
 	decl, _ := builder.Finish(interfaceDecl).(*ast.InterfaceDecl)
 

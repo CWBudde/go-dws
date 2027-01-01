@@ -111,7 +111,17 @@ func (r *reader) reference() *node {
 // PRE: opening ( or [. POST: first token after its matching delimiter.
 func (r *reader) delimited(label string, closeKind token.TokenType) *node {
 	n := group(label, r.take())
-	if !r.at(closeKind) {
+	if label == "Parenthesis" && word(r.kind(0)) && r.kind(1) == token.COLON {
+		tuple := group("NamedTuple")
+		for word(r.kind(0)) && r.kind(1) == token.COLON {
+			tuple.add(r.take(), r.take(), r.expression())
+			if !r.at(token.SEMICOLON) {
+				break
+			}
+			tuple.add(r.take())
+		}
+		n.add(tuple)
+	} else if !r.at(closeKind) {
 		args := r.expressionList()
 		if label == "Parenthesis" {
 			n.add(group("Tuple", args...))

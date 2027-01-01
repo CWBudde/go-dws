@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cwbudde/go-dws/internal/errors"
 	"github.com/cwbudde/go-dws/pkg/ident"
 	"github.com/cwbudde/go-dws/pkg/token"
 )
@@ -20,7 +21,7 @@ func Parse(code string) *Outline {
 	s := parseSource(code)
 	r := newReader(s)
 	root := &node{label: "Main"}
-	root.add(r.statements())
+	root.add(r.main())
 	root.children = append(root.before, root.children...)
 	root.before = nil
 	root.children = append(root.children, r.tail...)
@@ -33,8 +34,20 @@ func (o *Outline) Verbose() string { return o.render(false) }
 // Compact returns the comma-separated outline with decimal depth prefixes.
 func (o *Outline) Compact() string { return o.render(true) }
 
+// ErrorsOnly returns the parser and lexer messages without any tree text.
+// The empty string means the source was accepted.
+func (o *Outline) ErrorsOnly() string {
+	var b strings.Builder
+	for _, m := range o.messages {
+		b.WriteString(errors.FormatDWScriptError(m.text, m.pos.Line, m.pos.Column))
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
 func (o *Outline) render(compact bool) string {
 	var b strings.Builder
+	b.WriteString(o.ErrorsOnly())
 	o.root.walk(0, func(depth int, text string) {
 		if compact {
 			if depth != 0 {

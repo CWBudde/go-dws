@@ -610,6 +610,10 @@ func (p *Parser) parseFunctionDeclarationInContext(context routineDeclarationCon
 	case next.Type == lexer.SEMICOLON:
 		cursor = cursor.Advance()
 		p.cursor = cursor
+	case (p.outline && next.Type == lexer.EOF) || (context == memberRoutineDeclaration && p.outlineMemberEnd()):
+		// CodeDOM also accepts a standalone routine signature.
+		builder.Finish(fn)
+		return fn
 	case context == ordinaryRoutineDeclaration && (next.Type == lexer.BEGIN || next.Type == lexer.VAR || next.Type == lexer.CONST):
 		fn.MissingHeaderSemicolon = true
 	default:
@@ -684,6 +688,10 @@ func (p *Parser) parseFunctionDeclarationInContext(context routineDeclarationCon
 
 	// Forward and external declarations have no body or local declarations.
 	nextTok := cursor.Peek(1)
+	if p.outline && nextTok.Type == lexer.EOF && fn.PreConditions == nil {
+		builder.Finish(fn)
+		return fn
+	}
 	if fn.IsForward || fn.IsExternal || fn.IsEmpty || (context == memberRoutineDeclaration && fn.ClassName == nil && nextTok.Type != lexer.BEGIN && nextTok.Type != lexer.VAR && nextTok.Type != lexer.CONST && nextTok.Type != lexer.REQUIRE) {
 		decl, _ := builder.Finish(fn).(*ast.FunctionDecl)
 		return decl
@@ -761,12 +769,12 @@ func (p *Parser) parseFunctionDeclarationInContext(context routineDeclarationCon
 		}
 	}
 
-	// The JavaScript compiler accepts a final top-level routine at EOF
-	// without a separator (UJSSmartLinkerTests.UnusedRecord).
+	// CodeDOM fragments and the JavaScript compiler accept a final top-level
+	// routine at EOF without a separator (UJSSmartLinkerTests.UnusedRecord).
 	if cursor.Peek(1).Type == lexer.SEMICOLON {
 		cursor = cursor.Advance()
 		p.cursor = cursor
-	} else if !p.filterScript || context != ordinaryRoutineDeclaration || outerRoutine != "" ||
+	} else if (!p.filterScript && !p.outline) || context != ordinaryRoutineDeclaration || outerRoutine != "" ||
 		cursor.Current().Type != lexer.END || cursor.Peek(1).Type != lexer.EOF {
 		p.addExpected(lexer.SEMICOLON)
 		return nil

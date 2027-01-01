@@ -42,6 +42,30 @@ func TestOutlineStatements(t *testing.T) {
 	}
 }
 
+func TestDeclarationBoundaries(t *testing.T) {
+	for _, tc := range []struct{ name, code, want string }{
+		{"local declarations",
+			"procedure P; var x, y: Integer; begin end;",
+			"Main,1StatementList,2FunctionImpl,3FunctionDecl,4Token procedure,4Reference,5Token name <<P>>,3Token ;,3VarSection,4Token var,4VarSection,5VarDeclaration,6NameList,7Token name <<x>>,7Token ,,7Token name <<y>>,6Token :,6Reference,7Token name <<Integer>>,5Token ;,3FunctionBlock,4Token begin,4Token end,2Token ;"},
+		{"separate block",
+			"procedure P; forward; begin end;",
+			"Main,1StatementList,2FunctionDecl,3Token procedure,3Reference,4Token name <<P>>,3FunctionQualifier,4Token ;,4Token forward,2Token ;,2BeginEnd,3Token begin,3Token end,2Token ;"},
+		{"visibility",
+			"type T = class(P) private public X: Integer; end;",
+			"Main,1StatementList,2TypeInline,3Token type,3TypeDecl,4Reference,5Token name <<T>>,4Token =,4ClassDecl,5ClassFwd,6Token class,5Node,6ClassInh,7Token (,7Reference,8Token name <<P>>,7Token ),6ClassBody,7TypeVisibilitySection,8Token private,7TypeVisibilitySection,8Token public,8TypeInnerDecl,9FieldDeclaration,10NameList,11Token name <<X>>,10Token :,10Reference,11Token name <<Integer>>,9Token ;,7Token end,2Token ;"},
+		{"method first",
+			"type T = class procedure P; end;",
+			"Main,1StatementList,2TypeInline,3Token type,3TypeDecl,4Reference,5Token name <<T>>,4Token =,4ClassDecl,5ClassFwd,6Token class,5ClassBody,6TypeInnerDecl,7FunctionDecl,8Token procedure,8Reference,9Token name <<P>>,7Token ;,6Token end,2Token ;"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tree := Parse(tc.code)
+			if got := tree.Compact(); got != tc.want {
+				t.Errorf("got %s\nwant %s", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestOutlineTokenOrder(t *testing.T) {
 	for _, code := range []string{
 		"a := x\n // item\n not in y",
@@ -51,6 +75,11 @@ func TestOutlineTokenOrder(t *testing.T) {
 		"for i in items do begin if a then break else continue end;",
 		"case a of 1, 2: exit; else raise E; end",
 		"{$IFNDEF X}\nX(1);\n{$ELSE}\nX(-1);\n{$ENDIF}",
+		"unit X; interface type A=class; B=class; implementation // local\nvar C: Integer; end.",
+		"type T = class (P, I) private F: Integer; readonly; public property X[Idx: Integer]: Integer read F; default; end;",
+		"const T: record X,Y: Integer end = (X:1; Y:2);",
+		"type T = record procedure P; begin end; end; procedure F(const x: Integer; var y: String); begin end;",
+		"type T = class property X[i: ; end;",
 	} {
 		tree := Parse(code)
 		want := parseSource(code).parts

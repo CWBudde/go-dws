@@ -48,6 +48,9 @@ func (r *reader) statement() *node {
 	case token.USES:
 		return r.uses()
 	default:
+		if d := r.declaration(false); d != nil {
+			return d
+		}
 		return r.expressionStatement()
 	}
 }

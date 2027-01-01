@@ -62,3 +62,23 @@ and the separator. `a.b()` has a dotted reference. In `a().b` the field
 access follows a completed call. The [outline grammar](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/SourceUtils/dwsCodeDOMPascalParser.pas#L356-L406)
 groups repeated binary operators of the same precedence from the right.
 This is a display convention. Evaluation order follows the language parser.
+
+## Declarations and diagnostics
+
+A script declaration such as `type T = class;` produces a `TypeInline`
+node followed by the semicolon. In a unit, `TypeSection` groups successive
+declarations and their separators under the interface or implementation.
+Class members stay in source order, including empty visibility sections.
+In `procedure P; forward;`, the first semicolon belongs to the qualifier
+and the second separates the declaration from the next statement.
+
+The [outline parser](../../internal/parser/parser.go) accepts fragments
+such as `type T = class(Base)` and `type T = class X: Integer end`.
+The last separator can be absent at the end of a fragment or immediately
+before the closing `end` of a class. A missing separator between declarations
+still produces a message. The compiler and formatter retain their usual rules.
+
+Both layouts start with any lexer and parser messages in source order,
+then print the recovered tree. `ErrorsOnly()` returns just the messages.
+For example, `a := ;` reports `Syntax Error: Expression expected [line: 1, column: 6]`.
+An unresolved call such as `Unknown(Missing)` parses without errors.

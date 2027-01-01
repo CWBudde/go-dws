@@ -38,21 +38,8 @@ func TestCodeDOM(t *testing.T) {
 			}
 		}
 	})
-	runExamples(t, "Verbose", statements(inv.verbose))
-	runExamples(t, "Compact", statements(inv.compact))
-}
-
-// PLAN 19.3 covers expressions and statements. Declarations follow in 19.4.
-func statements(in []example) []example {
-	var out []example
-	for _, d := range in {
-		switch strings.Fields(d.source)[0] {
-		case "type", "const", "unit", "procedure", "var":
-			continue
-		}
-		out = append(out, d)
-	}
-	return out
+	runExamples(t, "Verbose", inv.verbose)
+	runExamples(t, "Compact", inv.compact)
 }
 
 func TestVerboseText(t *testing.T) {

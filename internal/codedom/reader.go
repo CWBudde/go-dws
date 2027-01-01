@@ -10,16 +10,28 @@ import (
 // The reader groups physical tokens for display. Only the language parser
 // decides whether a program is well formed.
 type reader struct {
-	literalEnd   map[int]int
-	tokens, tail []*node
+	literalEnd, routineEnd map[int]int
+	classHeaders           map[int]bool
+	tokens, tail           []*node
 }
 
 func newReader(s *source) *reader {
-	r := &reader{literalEnd: make(map[int]int)}
+	r := &reader{
+		literalEnd:   make(map[int]int),
+		routineEnd:   make(map[int]int),
+		classHeaders: make(map[int]bool),
+	}
 	if len(s.messages) == 0 {
 		ast.Inspect(s.program, func(n ast.Node) bool {
-			if lit, ok := n.(*ast.StringLiteral); ok {
-				r.literalEnd[lit.Pos().Offset] = lit.End().Offset
+			switch item := n.(type) {
+			case *ast.StringLiteral:
+				r.literalEnd[item.Pos().Offset] = item.End().Offset
+			case *ast.ClassDecl:
+				r.classHeaders[item.Pos().Offset] = true
+			case *ast.FunctionDecl:
+				if item.Body != nil {
+					r.routineEnd[item.Pos().Offset] = item.End().Offset
+				}
 			}
 			return true
 		})

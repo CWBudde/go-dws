@@ -130,8 +130,6 @@ func (p *Parser) parseEnumDeclaration(nameIdent *ast.Identifier, typeToken lexer
 			return true
 		},
 	})
-	cursor = p.cursor
-
 	// Check if parsing succeeded
 	if count == -1 {
 		// ReadEnumeration checks each initializer before reading the next
@@ -146,16 +144,10 @@ func (p *Parser) parseEnumDeclaration(nameIdent *ast.Identifier, typeToken lexer
 	// Expect semicolon after closing paren, except for an enum synthesized from
 	// an inline `set of (a, b)` in a type position, where the type expression
 	// continues after the closing paren (`= []`, `)`, `;`, …).
-	if !p.parsingInlineEnum {
-		if cursor.Peek(1).Type != lexer.SEMICOLON {
-			p.addExpected(lexer.SEMICOLON)
-			return nil
-		}
-		cursor = cursor.Advance() // move to SEMICOLON
-		p.cursor = cursor
+	if !p.parsingInlineEnum && !p.declarationEnd() {
+		return nil
 	}
 
-	// End position is at the semicolon
 	decl := builder.Finish(enumDecl).(*ast.EnumDecl)
 	return decl
 }

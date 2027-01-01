@@ -300,7 +300,7 @@ parseDirectives:
 		builder.Finish(prop)
 		return prop
 	}
-	if !p.expectPeek(lexer.SEMICOLON) {
+	if !p.outlineMemberEnd() && !p.expectPeek(lexer.SEMICOLON) {
 		builder.Finish(prop)
 		return prop
 	}
@@ -313,7 +313,7 @@ parseDirectives:
 		prop.DefaultPos = p.cursor.Peek(1).Pos
 
 		// Expect another semicolon after 'default'
-		if !p.expectPeek(lexer.SEMICOLON) {
+		if !p.outlineMemberEnd() && !p.expectPeek(lexer.SEMICOLON) {
 			return nil
 		}
 	}

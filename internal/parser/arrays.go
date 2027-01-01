@@ -491,14 +491,9 @@ func (p *Parser) parseArrayDeclaration(nameIdent *ast.Identifier, typeToken lexe
 
 	arrayDecl.ArrayType = arrayType
 
-	// Expect semicolon
-	if cursor.Peek(1).Type != lexer.SEMICOLON {
-		p.addExpected(lexer.SEMICOLON)
+	if !p.declarationEnd() {
 		return nil
 	}
-	cursor = cursor.Advance() // move to ';'
-
-	p.cursor = cursor
 	return arrayDecl
 }
 

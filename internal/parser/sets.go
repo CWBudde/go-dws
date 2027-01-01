@@ -89,13 +89,9 @@ func (p *Parser) parseSetDeclaration(nameIdent *ast.Identifier, typeToken lexer.
 		Name:  currentToken.Literal,
 	}
 
-	// Expect semicolon
-	nextToken = p.cursor.Peek(1)
-	if nextToken.Type != lexer.SEMICOLON {
-		p.addExpected(lexer.SEMICOLON)
+	if !p.declarationEnd() {
 		return nil
 	}
-	p.cursor = p.cursor.Advance() // move to semicolon
 
 	return setDecl
 }

@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **19.4**.
+Start with **19.5**.
 Work down one checklist at a time. The dependencies below allow independent
 work on parser tools and the embedding API.
 
@@ -67,11 +67,11 @@ check alongside the existing formatter tests.
   comments, inactive directives and blank lines. Verify `const_comment`,
   `TailComment` and `Conditionals`. Never read an included file or run semantic
   analysis to produce an outline.
-- [x] 19.3 **Render expressions and statements.** Implement the verbose tree
+- [x] 19.3 ([c87bbf08](https://github.com/CWBudde/go-dws/commit/c87bbf08a5282f8237ad90a9f2a6b97334051063)) **Render expressions and statements.** Implement the verbose tree
   and derive compact depth prefixes from the same nodes. Check `call.add.mult`,
   `call.mult.add`, `array_field`, `call_nested`, `unary`, ranges, dangling
   `else`, `case` and loop bodies. Compare the first differing line or node.
-- [ ] 19.4 **Render declarations.** Exercise `class_decl`, `forward`,
+- [x] 19.4 **Render declarations.** Exercise `class_decl`, `forward`,
   `property_index_decl`, `const_record` and `type_section`. Retain separators,
   visibility, comments and line flags. Prefix genuine parser messages in
   source order and add a malformed control that cannot pass as an empty tree.

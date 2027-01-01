@@ -96,6 +96,7 @@ type BlockContext struct {
 type Parser struct {
 	dwscriptCompatibility bool
 	filterScript          bool
+	outline               bool
 	routineName           string
 	l                     *lexer.Lexer
 	prefixParseFns        map[lexer.TokenType]prefixParseFn
@@ -136,6 +137,14 @@ type ParserState struct {
 // For custom configuration, use NewParserBuilder(l).WithStrictMode(true).Build().
 func New(l *lexer.Lexer) *Parser {
 	return NewParserBuilder(l).Build()
+}
+
+// NewForOutline parses a Pascal source fragment. Both conditional branches
+// are visible, and switches have no effect. Use New for compilation.
+func NewForOutline(code string) *Parser {
+	p := New(lexer.New(code, lexer.WithRawComments(), lexer.WithPreserveComments(false)))
+	p.outline = true
+	return p
 }
 
 // NewCursorParser creates a new Parser (backward compatibility alias for New).

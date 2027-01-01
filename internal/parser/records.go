@@ -63,13 +63,9 @@ func (p *Parser) parseRecordOrHelperDeclaration(nameIdent *ast.Identifier, typeT
 	}
 	recordDecl.EndKeywordPos = cursor.Current().Pos
 
-	// Expect semicolon after 'end'
-	if cursor.Peek(1).Type != lexer.SEMICOLON {
-		p.addExpected(lexer.SEMICOLON)
+	if !p.declarationEnd() {
 		return nil
 	}
-	cursor = cursor.Advance() // move to SEMICOLON
-	p.cursor = cursor
 
 	decl, _ := builder.Finish(recordDecl).(*ast.RecordDecl)
 

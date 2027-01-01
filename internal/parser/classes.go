@@ -509,13 +509,14 @@ func (p *Parser) classBody(nameIdent *ast.Identifier, anonymous bool) *ast.Class
 		builder.Finish(classDecl)
 		return classDecl
 	}
-	cursor = p.cursor
 
-	// Check for forward declaration: type TForward = class;
-	if cursor.Peek(1).Type == lexer.SEMICOLON {
-		cursor = cursor.Advance() // move to semicolon
-		classDecl.CompletionPos = cursor.Current().Pos
-		p.cursor = cursor
+	// A CodeDOM fragment can stop after the class header, including the
+	// parent list. Once a member starts, the closing END is required.
+	if p.peekTokenIs(lexer.SEMICOLON) || (p.outline && p.peekTokenIs(lexer.EOF)) {
+		if p.peekTokenIs(lexer.SEMICOLON) {
+			p.nextToken()
+		}
+		classDecl.CompletionPos = p.cursor.Current().Pos
 		p.parseClassDeprecatedDirective(classDecl)
 		// A bare "class;" with no parent/interfaces is a forward declaration whose
 		// full definition appears later. "class(TParent);" is instead a complete
@@ -562,13 +563,9 @@ func (p *Parser) classBody(nameIdent *ast.Identifier, anonymous bool) *ast.Class
 		return classDecl
 	}
 
-	// Expect terminating semicolon
-	if cursor.Peek(1).Type != lexer.SEMICOLON {
-		p.addExpected(lexer.SEMICOLON)
+	if !p.declarationEnd() {
 		return nil
 	}
-	cursor = cursor.Advance() // move to SEMICOLON
-	p.cursor = cursor
 	p.parseClassDeprecatedDirective(classDecl)
 
 	builder.Finish(classDecl)
@@ -883,15 +880,15 @@ func (p *Parser) parseFieldDeclarations(visibility ast.Visibility) []*ast.FieldD
 		cursor = p.cursor
 	}
 
-	// Expect semicolon
-	if cursor.Peek(1).Type != lexer.SEMICOLON {
-		p.addExpected(lexer.SEMICOLON)
-		return nil
+	end := cursor.Current().End()
+	if !p.outlineMemberEnd() || (fieldType == nil && initValue == nil) {
+		if !p.expectPeek(lexer.SEMICOLON) {
+			return nil
+		}
+		end = p.cursor.Current().Pos
 	}
-	cursor = cursor.Advance() // move to SEMICOLON
-	p.cursor = cursor
 
-	fields := fieldsFromNames(fieldNames, fieldType, initValue, visibility, cursor.Current().Pos)
+	fields := fieldsFromNames(fieldNames, fieldType, initValue, visibility, end)
 	for _, field := range fields {
 		field.ExternalName = externalName
 	}
