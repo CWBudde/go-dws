@@ -25,7 +25,7 @@ func (b *body) signature(d *ast.FunctionDecl) {
 	}
 	fn := b.module.AddFunction(d.Name.Value, ret)
 	if d.IsAsync {
-		if b.browser == nil || d.IsExternal {
+		if b.browser == nil || b.browser.Standalone || d.IsExternal {
 			b.unsupported(d, "async routine")
 			return
 		}

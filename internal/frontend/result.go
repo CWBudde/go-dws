@@ -285,8 +285,8 @@ type Options struct {
 	// VariablesAsVarOnly restricts var parameters to named variable slots
 	// when emulating compilers that cannot forward fields and elements.
 	VariablesAsVarOnly bool
-	// FilterScript enables browser language extensions for pas2js regions
-	// and their units. It is independent of ordinary JS code generation.
+	// FilterScript enables checked JavaScript syntax for pas2js regions
+	// and trusted UJSCodeGenTests inputs, including their imported units.
 	FilterScript bool
 	// AnonymousMain compiles the main source without a logical unit filename,
 	// as in DWScript's CompilationFailure harness. Filename still identifies

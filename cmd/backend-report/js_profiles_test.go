@@ -197,3 +197,24 @@ func TestJavaScriptExpectationPopulation(t *testing.T) {
 		})
 	}
 }
+
+func TestDefaultJSReportBindsASM(t *testing.T) {
+	t.Chdir(t.TempDir())
+	dir := filepath.Join("testdata", "fixtures", "SimpleScripts")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for name, contents := range map[string]string{
+		"bound.pas": "{$ifdef JS_CODEGEN}var i:=1; asm @i++; end; PrintLn(i);{$endif}",
+		"bound.txt": "2\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(contents), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out, diag bytes.Buffer
+	if status := run(t.Context(), []string{"--target", "js", "--list-fails"}, &out, &diag); status != 0 ||
+		!strings.Contains(out.String(), "Passing executions 1") {
+		t.Fatalf("status=%d stdout=%s stderr=%s", status, out.String(), diag.String())
+	}
+}

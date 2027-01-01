@@ -77,7 +77,7 @@ func (e *emitter) claim(names nameSet, prefix, source string) string {
 }
 
 func (e *emitter) script(tree *structure.Module) error {
-	if e.browser == nil {
+	if !e.page() {
 		e.line("(() => {")
 	}
 	e.depth++
@@ -90,7 +90,7 @@ func (e *emitter) script(tree *structure.Module) error {
 		e.globals[g] = name
 		value := e.cell(g.Type)
 		if e.browser != nil && e.browser.Globals[g] != "" {
-			value = e.pageCell(g.Type, e.browser.link(e.browser.Globals[g])+".value")
+			value = e.pageCell(g.Type, e.browser.externalVariable(e.browser.Globals[g]))
 		}
 		e.line("const " + name + " = " + value + ";")
 	}
@@ -107,7 +107,7 @@ func (e *emitter) script(tree *structure.Module) error {
 			}
 		}
 	}
-	if e.browser != nil {
+	if e.page() {
 		// EmitBrowser supplies the host wrapper after linking the body.
 		e.line("return $program();")
 		return nil
@@ -238,6 +238,11 @@ func (e *emitter) instruction(in *ir.Instr) error {
 }
 
 func (e *emitter) emitResult(in *ir.Instr, rhs string) {
+	if e.browser != nil && e.browser.Standalone && e.routine == "" && e.browser.Inline[in.Callee] != nil {
+		// Global cleanup or unit finalization can put top-level asm inside a
+		// try block. Capture that block's lexical declarations for other routines.
+		e.bindImports()
+	}
 	if in.Result != nil {
 		rhs = e.values[in.Result] + " = " + rhs
 	}
@@ -255,6 +260,7 @@ func (e *emitter) emitResult(in *ir.Instr, rhs string) {
 // rethrow, or exception escaping an inner cleanup must all release the frame.
 func (e *emitter) functionBody(fn *structure.Function) error {
 	if fn.Source == e.module.Functions[0] {
+		e.bindImports()
 		return e.seq(fn.Body)
 	}
 	e.line("$enter(" + quoted(e.routine) + ");")

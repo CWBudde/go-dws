@@ -41,10 +41,14 @@ func (e *emitter) prelude() {
 	e.line("    this.trace = $trace(line, column);")
 	e.line("  }")
 	e.line("}")
-	if e.browser == nil {
+	if !e.page() {
 		e.line("function $write(s) { process.stdout.write(s); }")
-	} else {
+	}
+	if e.browser != nil {
 		e.line(browserJS)
+		if e.browser.Standalone {
+			e.line(standaloneBindings)
+		}
 	}
 	for _, source := range []string{runtimeJS, collectionsJS, objectJS, mathlib.Runtime(), stringlib.Runtime(), datelib.Runtime(), variantlib.Runtime(e.nativeVariants)} {
 		for line := range strings.Lines(source) {

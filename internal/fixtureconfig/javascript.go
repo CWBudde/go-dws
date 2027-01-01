@@ -93,6 +93,7 @@ func (p JavaScriptProfile) Analyze(path, source string) *frontend.Result {
 		DWScriptCompatibility: true,
 		VariablesAsVarOnly:    true,
 		AllowClosures:         true,
+		FilterScript:          true,
 		CollectSourceContexts: true,
 		HintsLevel:            hints,
 		Defines:               defines,

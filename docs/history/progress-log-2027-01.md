@@ -62,3 +62,37 @@ Before adding `asm`, each compilation row produced 957 verified emissions,
 The two errors were `Expression expected before ASM` at 12:1 and
 `Colon ":" expected` at 13:20. These are intermediate measurements before
 the generator transformations.
+
+### 18.4. Checked JavaScript bindings
+
+`TestJavaScriptGuardedASM` reproduced the parser errors in
+`SimpleScripts/external` and the inline branch of `FunctionsString/hextoint_err`.
+Enabling parsing alone left both the external declaration and the embedded
+block unsupported in lowering. The named harness and the default `js` report
+now share checked template bindings with a synchronous Node host. A clean
+ordinary frontend still rejects `asm`, even with both defines. Tests cover
+a missing name at 1:14, a callback, unit-local writes, a throwing program
+that releases its global and two former reference errors when a global
+initializer wrote an external or cleanup enclosed a function declaration.
+The shared callback control prints `called 42` then `released`.
+
+For comparison I ran the [upstream console wrapper](../../testdata/fixtures/UJSCodeGenTests.pas#L337-L352)
+in offline Chromium 161.0.8219.4. I inserted the two actual `asm` bodies,
+substituted the bound variable `i` and used the [pinned hexadecimal
+operations](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/JSCodeGen/dwsJSRTL.pas#L901-L906)
+and [inline expression](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/JSCodeGen/dwsJSRTL.pas#L1594).
+This checks framing independently of a Delphi build. Every console result
+was followed by the separate `HF7dGrJxgqfa7VPz` marker. After normalizing
+CRLF, Chromium produced the following results.
+
+| Input | Output |
+| --- | --- |
+| `Dummy(12)` | `Fake: Unhandled call to external symbol "Dummy" from [line: 25, column: 4]\n` |
+| `JKL`, ordinary and inline | `Except\n0\n` |
+| `FF`, ordinary and inline | `255\n` |
+| Boolean, array and null | `True\n[1,2]\nNull\n` |
+
+Node matched the two driver expectations. Its checked conversion throws on
+`JKL` before the JavaScript guard. A separate control verifies writes to `@i`.
+Compilation reached 958 emissions plus 17 rejections. Execution gained
+`external` with no lost matches, reaching 923 executions plus 17 rejections.

@@ -67,3 +67,18 @@ The upstream harness wraps compiler messages with `Errors >>>>` and puts
 second envelope around the output produced before the exception. Expected
 lines get the final terminator used by DWScript's `TStringList.Text`.
 The comparison normalizes CRLF and preserves spaces, tabs and blank lines.
+
+## Embedded JavaScript in the fixture runner
+
+Only trusted code generation fixtures and templates may include JavaScript
+`asm` blocks. In the standalone harness, `@name` refers to a checked
+DWScript variable or callback. Integer bindings convert between DWScript
+integers and JavaScript numbers. An external variable aliases a property of
+`globalThis`. An external routine can refer to a function declared in the
+top-level JavaScript block, even when called indirectly.
+
+Node provides no DOM. The harness supplies `Print` and `PrintLn` for raw
+JavaScript and keeps runtime checks and synchronous cleanup. Async routines
+are unsupported in this host. Embedded code executes with the privileges of
+the Node process. Defining `JS_CODEGEN` in an ordinary script does not enable
+the extension.

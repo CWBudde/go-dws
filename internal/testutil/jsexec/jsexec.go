@@ -29,11 +29,11 @@ func DWScriptTarget() backend.Target {
 // CompileFixture lowers and emits one checked upstream driver. The two
 // compilation tests require a syntactically valid artifact without Node.js.
 func CompileFixture(ctx context.Context, r *frontend.Result, dir string, p fixtureconfig.JavaScriptProfile) (backend.Program, error) {
-	m, err := lower.Lower(r)
+	m, err := lower.JavaScript(r)
 	if err != nil {
 		return nil, err
 	}
-	code, err := js.EmitForUJSCodeGen(m)
+	code, err := js.EmitHarness(m)
 	if err != nil {
 		return nil, err
 	}

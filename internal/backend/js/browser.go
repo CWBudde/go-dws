@@ -130,6 +130,9 @@ func (e *emitter) pageBuiltin(fn *ir.Function, args []string, name string) strin
 	case "browser.await":
 		return e.toPage(fn.Params[0].Type, "(await "+args[0]+")")
 	case "print", "println":
+		if e.browser.Standalone {
+			return ""
+		}
 		if name == "println" {
 			name = "PrintLn"
 		} else {
@@ -289,7 +292,9 @@ var scriptEnd = regexp.MustCompile(`(?i)</script`)
 
 func (e *emitter) inlineScript(block *browser.Block, fn *ir.Function, args []string) string {
 	var code strings.Builder
-	code.WriteString("{\n")
+	if e.page() {
+		code.WriteString("{\n")
+	}
 	for i, arg := range args {
 		code.WriteString(block.Fragments[i])
 		param := fn.Params[i].Type
@@ -304,6 +309,10 @@ func (e *emitter) inlineScript(block *browser.Block, fn *ir.Function, args []str
 		}
 	}
 	code.WriteString(block.Fragments[len(args)])
+	if !e.page() {
+		// Declarations must remain visible to the entry routine's accessors.
+		return code.String() + "\n"
+	}
 	code.WriteString("\n}")
 	// Browsers recognize a closing tag even in a JS string or comment.
 	return scriptEnd.ReplaceAllStringFunc(code.String(), func(tag string) string { return `<\` + tag[1:] })

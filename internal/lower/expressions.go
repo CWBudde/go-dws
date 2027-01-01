@@ -141,7 +141,9 @@ func (b *body) convert(node ast.Node, v *ir.Value, to ir.Type) *ir.Value {
 	if from == to && from != ir.Void {
 		return v
 	}
-	if b.browser != nil {
+	// Only template Variants are raw JavaScript values. Standalone programs
+	// keep checked conversions and interface ownership.
+	if b.browser != nil && !b.browser.Standalone {
 		if value := b.pageConversion(node, v, to); value != nil {
 			return value
 		}

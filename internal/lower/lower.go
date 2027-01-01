@@ -42,11 +42,23 @@ func Lower(result *frontend.Result) (*ir.Module, error) {
 	return lower(result, nil, nil)
 }
 
+// JavaScript lowers a trusted standalone fixture with checked JavaScript
+// bindings. It has no page boundaries or release-mode exemptions.
+func JavaScript(result *frontend.Result) (*browser.Program, error) {
+	bindings := browser.NewProgram()
+	bindings.Standalone = true
+	return lowerJavaScript(result, nil, bindings)
+}
+
 // Browser preserves the points where execution returns to a page
 // between top-level pas2js regions. All regions share one lexical scope.
 func Browser(result *frontend.Result, boundaries []token.Position, release bool) (*browser.Program, error) {
 	page := browser.NewProgram()
 	page.Release = release
+	return lowerJavaScript(result, boundaries, page)
+}
+
+func lowerJavaScript(result *frontend.Result, boundaries []token.Position, page *browser.Program) (*browser.Program, error) {
 	m, err := lower(result, boundaries, page)
 	if err != nil {
 		return nil, err
@@ -92,7 +104,7 @@ func lower(result *frontend.Result, boundaries []token.Position, page *browser.P
 	b.finalizeUnits(finalizers, result.Program)
 	// Page callbacks and pending promises can still reach program globals
 	// after the final script tag. Their lifetime follows the host page.
-	if p.browser == nil {
+	if p.browser == nil || p.browser.Standalone {
 		b.releaseGlobals()
 	}
 	if p.err != nil {

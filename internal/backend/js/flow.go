@@ -82,7 +82,7 @@ func (e *emitter) transfer(stmt structure.Stmt) error {
 }
 
 // Normal cleanup and exceptional rethrows are explicit in the IR.
-// Only the filter language exposes native JS errors to script handlers.
+// Only hosts with JS bindings expose native JS errors to script handlers.
 func (e *emitter) protect(s *structure.Try) error {
 	if err := e.block("try", s.Body); err != nil {
 		return err

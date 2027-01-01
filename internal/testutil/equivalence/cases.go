@@ -60,6 +60,18 @@ Print(N); Print(SizeOf(r.B));`,
 			Output: "32",
 		},
 		Case{
+			Name: "callback/cleanup",
+			Source: `type TNext = function(n: Integer): Integer;
+function Next(n: Integer): Integer; begin Print('called '); Result:=n+1; end;
+var f: TNext := @Next;
+try
+   PrintLn(f(41));
+finally
+   PrintLn('released');
+end;`,
+			Output: "called 42\nreleased\n",
+		},
+		Case{
 			Name: "callback-nil/function",
 			Source: `type T = function: TObject;
 var calls := 0;

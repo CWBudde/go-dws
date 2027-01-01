@@ -74,7 +74,13 @@ func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 	score := func(target backend.Target) int {
 		status := 0
 		for _, category := range suites {
-			report, err := fixture.RunCategory(ctx, "testdata/fixtures", category, target, *timeout)
+			var report fixture.Report
+			var err error
+			if target.Name == "js" {
+				report, err = fixture.RunJavaScriptCategory(ctx, "testdata/fixtures", category, fixtureconfig.DefaultJSProfile, *timeout)
+			} else {
+				report, err = fixture.RunCategory(ctx, "testdata/fixtures", category, target, *timeout)
+			}
 			if err != nil {
 				return fail(diagnostics, 2, err)
 			}

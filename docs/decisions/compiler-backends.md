@@ -364,7 +364,9 @@ fixture runner only. The profile enables
 or index reports the upstream diagnostic except for records, which have
 inline storage. The [JS profiles](../guide/javascript.md#upstream-compiler-profiles)
 also collect lexical contexts and enable captures in the driver and its units.
-Other compatibility checks remain in force.
+The [checked bindings](../guide/javascript.md#embedded-javascript-in-the-fixture-runner)
+connect embedded JavaScript to the standalone Node host. Other compatibility
+checks remain in force.
 
 The initial corpus has 62 `.jstxt` expectations and 892 `.txt` fallbacks.
 An empty override counts. The remaining 21 programs must print nothing.
@@ -403,6 +405,11 @@ The [upstream comparison](#feature-coverage-for-plan-23) and
 separately. The 90% target applies to **each** folder in the production report.
 
 ### Feature coverage for PLAN 2.3
+
+The historical table below describes the checked-in floors. Since then
+`ArrayPass/aliased_array_element` and `SimpleScripts/external` have started
+matching, bringing the default report to 923 executions plus 17 rejections.
+See [Phase 18](../history/progress-log-2027-01.md#184-checked-javascript-bindings).
 
 The [upstream JS floors](../../testdata/backend/js/) protect 921 executions
 and 17 expected compiler diagnostics. The total is 938/975 (96.2%). A folder
@@ -477,8 +484,9 @@ exclusions as `js`. It compiles each one with the evaluator fixture's
 defines, hints, unit paths and diagnostic settings. In particular,
 `JS_CODEGEN` is absent, so a conditional import of `JS_JSON` leaves the
 native JSON parser in use. The verified IR goes to `js.Emit`, the emitter
-called by `dwscript compile --target js`. Only the upstream profile uses
-`js.EmitForUJSCodeGen`. Both retain observable destructor calls.
+called by `dwscript compile --target js`. The upstream profile uses `js.EmitHarness`
+with the Variant conventions of `js.EmitForUJSCodeGen`. Both retain
+observable destructor calls.
 
 The runner reads 952 unmodified `.txt` expectations. All 23 remaining
 drivers require silence, including both BuildScripts drivers without a

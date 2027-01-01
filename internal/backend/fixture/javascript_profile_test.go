@@ -17,14 +17,15 @@ func TestJavaScriptCompilationOnly(t *testing.T) {
 		"b.pas": "PrintLn(bad);", "b.jstxt": "wrong",
 		"b.optimized.jstxt": "Errors >>>>\r\nSyntax Error: Unknown name \"bad\" [line: 1, column: 9]\r\n",
 		"c.pas":             "PrintLn(oops);", "c.txt": "mismatch",
-		"d.pas": "var ext: Integer external;",
+		"d.pas": "async procedure Later; begin PrintLn('late'); end; Later;",
+		"f.pas": "var ext: Integer external;",
 		"e.pas": "while True do begin end;",
 	})
 	t.Setenv("PATH", t.TempDir())
 	for _, profile := range []string{"CompilationNormal", "CompilationWithMapAndSymbols"} {
 		r, err := RunJavaScriptCategory(t.Context(), root, "Algorithms", profile, 5*time.Second)
-		if err != nil || r.Profile != profile || len(r.Passed) != 0 || !slices.Equal(r.Emitted, []string{"a.pas", "e.pas"}) ||
-			!slices.Equal(r.Diagnostics, []string{"b.pas"}) || r.Scored() != 5 || len(r.Skipped) != 0 ||
+		if err != nil || r.Profile != profile || len(r.Passed) != 0 || !slices.Equal(r.Emitted, []string{"a.pas", "e.pas", "f.pas"}) ||
+			!slices.Equal(r.Diagnostics, []string{"b.pas"}) || r.Scored() != 6 || len(r.Skipped) != 0 ||
 			len(r.Failed) != 2 || r.Failed[0].Stage != "frontend" || r.Failed[1].Stage != "lower" {
 			t.Fatalf("%s: report=%+v err=%v", profile, r, err)
 		}
@@ -65,7 +66,9 @@ func TestJavaScriptIncompleteReport(t *testing.T) {
 		timeout               time.Duration
 	}{
 		{"deadline", "while True do begin end;", "deadline exceeded", 300 * time.Millisecond},
-		{"output limit", "while True do PrintLn('abcdefghijklmnopqrstuvwxyz');", "output limit", 10 * time.Second},
+		// One finite write lets Node drain its pipe even under load. A tight
+		// loop of small writes can starve the event loop until the deadline.
+		{"output limit", `asm Print("x".repeat(1048577)); end;`, "output limit", 10 * time.Second},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := fixtures(t, "ArrayPass", map[string]string{"a.pas": "PrintLn(42);", "a.txt": "42", "b.pas": tc.source})

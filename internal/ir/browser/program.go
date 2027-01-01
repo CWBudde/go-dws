@@ -1,12 +1,12 @@
-// Package browser records bindings between verified SSA and a host page.
+// Package browser records bindings between verified SSA and a JavaScript host.
 // The keys are IR identities. Equal source spellings in different classes
 // or units cannot change each other's bindings.
 package browser
 
 import "github.com/cwbudde/go-dws/internal/ir"
 
-// Program is owned by a single browser compilation. Standalone backends
-// never receive the page bindings or the filter language extensions.
+// Program is owned by one template or UJSCodeGenTests compilation.
+// Ordinary standalone targets receive a plain ir.Module instead.
 type Program struct {
 	Module  *ir.Module
 	Globals map[*ir.Global]string
@@ -14,6 +14,9 @@ type Program struct {
 	Classes map[ir.Type]*Class
 	Inline  map[*ir.Function]*Block
 	Async   map[*ir.Function]bool
+	// Standalone binds the trusted JS harness without page sections. Its
+	// globals still have deterministic cleanup on both exit paths.
+	Standalone bool
 	// Release also affects lowering, before the JavaScript transforms run.
 	Release bool
 }

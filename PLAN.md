@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **18.4**.
+Start with **18.5**.
 Work down one checklist at a time. The dependencies below allow independent
 work on the JavaScript backend, parser tools and embedding API.
 
@@ -91,13 +91,13 @@ inlining is enabled.
   silent cases. Unoptimized runs use 62, 892 and 21. Check
   `SimpleScripts/compare_ints_table`, the empty `ignore_result.jstxt`, an
   unreadable expectation, whitespace, CRLF and absent files.
-- [x] 18.3 **Separate compilation from execution.** Extend the [backend runner](internal/backend/fixture/runner.go)
+- [x] [18.3](https://github.com/CWBudde/go-dws/commit/36ce7771b53bd8c8c8d8c6f1b87e808cbdcf7482) **Separate compilation from execution.** Extend the [backend runner](internal/backend/fixture/runner.go)
   to report verified emission, execution, matching frontend rejection and
   failure by stage. Prove compile-only never starts Node. In execution retain
   [diagnostic envelopes](internal/backend/fixture/profile.go), partial output,
   deadlines, output limits and timezone. Invalid tools and incomplete runs
   invalidate the report.
-- [ ] 18.4 **Support the JS harness language settings.** Exercise the guarded
+- [x] 18.4 **Support the JS harness language settings.** Exercise the guarded
   `asm` in `SimpleScripts/external` and `FunctionsString/hextoint_err`.
   Reuse checked JS bindings for `@i`, externals and callbacks without a page
   or a DOM. Compare the Node observation with the upstream Chromium console
