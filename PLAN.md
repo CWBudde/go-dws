@@ -2,13 +2,12 @@
 
 ## Open work
 
-Start with **21.1**.
+Start with **22.1**.
 Work down one checklist at a time. The later library phases build on the
 host capabilities and bindings in phases 20 and 21.
 
 | Phase | Depends on | Completion check |
 | --- | --- | --- |
-| [21. Host units and callbacks](#phase-21-host-units-and-callbacks) | 20 | One External driver, 13 delegate drivers and one offline request |
 | [22. Collections and file helpers](#phase-22-collections-and-file-helpers) | 21 | 12 class, two in-memory INI and two path comparisons |
 | [23. Script attributes and reflection](#phase-23-script-attributes-and-reflection) | 15–16 and 21 | Six script RTTI drivers and both existing attribute failures |
 | [24. Numeric libraries](#phase-24-numeric-libraries) | 21 | Six complex, two vector and 16 arbitrary-precision drivers |
@@ -17,7 +16,7 @@ host capabilities and bindings in phases 20 and 21.
 
 ### Working rules
 
-- Phases 1–20 are complete. See [history](docs/history/), the [documentation
+- Phases 1–21 are complete. See [history](docs/history/), the [documentation
   index](docs/README.md) and [issue tracker](https://github.com/CWBudde/go-dws/issues).
   These checklists describe future work. They leave the [v1.0 target](docs/decisions/v1-compatibility-target.md),
   intentional [divergences](docs/decisions/known-divergences.md) and default engine settings intact.
@@ -39,69 +38,18 @@ host capabilities and bindings in phases 20 and 21.
 - Keep the [two intentional string differences](docs/decisions/known-divergences.md#fixtures-that-cannot-pass-as-written)
   visible in both interpreter runners. Add shared execution cases to [equivalence](internal/testutil/equivalence/cases.go)
   when lowering changes. Keep each backend, outline and optional library report separate.
+- Run [`just host-check`](docs/guide/host-units.md) and
+  `go test -count=1 -race ./pkg/dwscript ./internal/testutil/hosttest`
+  for each new library. Use the public embedding API. Compile each driver once
+  and run it twice with network and host files disabled. Keep support units
+  out of the driver count and preserve the ordinary language reports.
 
 ### Review focus
 
 | Case | What the test must prove |
 | --- | --- |
-| A driver silently drops out (21.1) | Each report fails even if the remaining results match. |
-| A program crosses engines ([20.7](docs/history/progress-log-2027-01.md#207-reusable-programs-and-dwc), 21.6) | The executing engine controls access and owns live handles. |
-
-## Phase 21. Host units and callbacks
-
-Build the opt-in path used by phases 22–26. Keep [host suites](docs/decisions/out-of-scope.md)
-outside the language score. Each library must work through the actual embedding
-API, with its names absent from an engine that did not install it.
-
-- [x] [21.1](https://github.com/CWBudde/go-dws/commit/3a96ac7449a5239601b341ef7087e242ac0bc7b4) **Inventory optional fixtures.** Add a separate runner in
-  `internal/testutil/hosttest`. Inventory the 73 drivers for phases 21–26
-  up front. Report planned suites separately until their phase ships. Map each
-  driver to its upstream setup, units, expected text, allowed services and
-  support files. Distinguish a missing expectation, required silence,
-  compilation failure and unavailable service.
-  Reject duplicate names, absent files and unreported drivers. Keep
-  [interpreter discovery](internal/fixtureconfig/policy.go) unchanged.
-- [x] [21.2](https://github.com/CWBudde/go-dws/commit/727b8e7c75296b3a050eae8636c33ffa6a1e8952) **Register a typed host unit.** Add `func (e *Engine) RegisterUnit(unit HostUnit) error`
-  in `pkg/dwscript`. A `HostUnit` supplies its name, dependencies, visibility,
-  declarations and Go implementations before compilation.
-  Use existing unit resolution, [signature checking](pkg/dwscript/ffi.go) and
-  `pkg/ident`. Check imports, implicit visibility where upstream requires it,
-  duplicate names, private members, dependency order and failed registration
-  without partial installation. Keep ordinary `RegisterFunction` calls working.
-- [x] [21.3](https://github.com/CWBudde/go-dws/commit/85943efd04a1c39c0d59d48d0a12c7facd32072e) **Make host object lifetime explicit.** Bind the required constructors,
-  fields, properties, methods and cleanup through [runtime metadata](internal/interp/runtime/).
-  Test identity, nil, inheritance, failure midway through construction, explicit
-  `Free` and final release. Verify exactly one cleanup and a defined error on
-  later use. Store mutable handles in the execution that owns them.
-- [x] [21.4](https://github.com/CWBudde/go-dws/commit/baff3417ce82e156b15839b13e87d200fdff577d) **Match External.** Reproduce the implicit `Helper` unit and typed
-  bindings in [UExternalFunctionTests](testdata/fixtures/UExternalFunctionTests.pas).
-  Run [simple.pas](testdata/fixtures/External/simple.pas) unchanged. Assert
-  argument order, boxed-string lifetime, both caught exceptions, the integer
-  return of 6 and empty output. A missing or mismatched binding must fail before
-  its first side effect. Keep this special setup out of the default CLI.
-- [x] [21.5](https://github.com/CWBudde/go-dws/commit/4ba2da6bb2ed846737f766e2ba2185cb6150eb03) **Bridge delegate calls.** Use [Test.Delegate](testdata/fixtures/DelegateTestLibModule.pas)
-  with `factory.pas` as a support unit. Exercise `CallEvent`, `CallFunc`,
-  `CallMe`, receiver identity and re-entry with `eventL0` through `eventL2` and
-  the function and method pointer drivers. Check exception propagation and
-  rejection after a callback's lifetime ends.
-- [x] [21.6](https://github.com/CWBudde/go-dws/commit/67dd56909604c33091ce69613bada6ec5e7bdebb) **Retain and release event handlers.** Run the delegate, method,
-  factory, manual-free and automatic-free cases. Replace and clear `TFoo.OnTest`,
-  then release the sender. Test repeated and concurrent runs with separate
-  owners. Keep callback state out of reusable compiled programs.
-- [x] [21.7](https://github.com/CWBudde/go-dws/commit/0d88c388ac6d471ea83b3f2e3e5da762bed4907c) **Supply an in-memory request.** Follow [UdwsWebLibModuleTest](testdata/fixtures/UdwsWebLibModuleTest.pas)
-  for `WebLib/webrequest`. Inject `GET` and the `Hello` header so output is
-  `GET` then `World`. Check absent headers, no configured request and two
-  concurrent requests. This case needs no network service.
-- [x] [21.8](https://github.com/CWBudde/go-dws/commit/e8ffbec8a2faeb86d41f20866bfaebe3e9423a6f) **Gate opt-in runs.** Add `just host-check` to run the inventory and
-  each installed suite in CI. Include a missing result and a disabled library
-  as negative controls. Check the same sources through `Engine.Compile` and
-  repeated `Run` calls. Document library installation and service requirements.
-
-**Exit checks.** Require 1/1 External, 13/13 DelegateLib and the one local
-WebLib request. Verify the support unit is never run as a driver. Run
-`go test -count=1 -race ./pkg/dwscript ./internal/testutil/hosttest`. Apply
-these checks to each subsequent library, with network and host files disabled
-and the ordinary language reports unchanged.
+| A driver silently drops out ([21.1](docs/history/progress-log-2027-01.md#211-optional-fixture-inventory)) | Each report fails even if the remaining results match. |
+| A program crosses engines ([20.7](docs/history/progress-log-2027-01.md#207-reusable-programs-and-dwc), [21.6](docs/history/progress-log-2027-01.md#216-retained-handlers)) | The executing engine controls access and owns live handles. |
 
 ## Phase 22. Collections and file helpers
 
@@ -255,9 +203,10 @@ remaining drivers have their own supported host. Across phases 21–26 verify
 
 The [20 categories excluded from v1](cmd/fixture-report/main.go#L61-L76)
 contain 219 scored fixtures. The [outline check](docs/guide/pascal-outlines.md)
-compares 23 as Pascal syntax trees. Phases 21–26 cover 72 more, plus
-the separately unscored `External/simple.pas`.
-`DelegateLib/factory.pas` supplies a unit. The other 124 scored fixtures and
+compares 23 as Pascal syntax trees. The [host check](docs/guide/host-units.md)
+matches 14 more and the separately unscored `External/simple.pas`.
+`DelegateLib/factory.pas` supplies a unit. Phases 22–26 cover 58 more
+scored drivers. The other 124 scored fixtures and
 the additional work below need a change of target or a specific host contract.
 Keep the [scope decision](docs/decisions/out-of-scope.md) and full inventory intact.
 
@@ -382,3 +331,14 @@ completed checklists are linked below.
   See the [completed checklist and commits](https://github.com/CWBudde/go-dws/blob/9a67665ffb74d7b0fff22e7c117759e03acd5fa3/PLAN.md#phase-20-host-capabilities),
   [review fixes](docs/history/progress-log-2027-01.md#phase-20-review-fixes)
   and [verification results](docs/history/progress-log-2027-01.md#phase-20-verification).
+
+## Phase 21. Host units and callbacks
+
+- [x] **21.1–21.8 complete.** The [host API](docs/guide/host-units.md)
+  registers typed units, lends object handles and supports synchronous
+  callbacks. The executing engine supplies the bindings and grants.
+  `just host-check` matched 1/1 External, 13/13 DelegateLib and 1/1 offline
+  WebLib drivers. The inventory keeps 58 planned drivers separate.
+  See the [completed checklist and commits](https://github.com/CWBudde/go-dws/blob/8d60ee1a4c14ea406bef5d5dc2a70de0be3e6cdd/PLAN.md#phase-21-host-units-and-callbacks),
+  [review fixes](docs/history/progress-log-2027-01.md#phase-21-review-fixes)
+  and [verification results](docs/history/progress-log-2027-01.md#phase-21-verification).

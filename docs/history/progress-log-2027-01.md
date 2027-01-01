@@ -976,3 +976,39 @@ the public embedding API before the fixes.
   now reject both before allocation, including in unchecked scripts using
   `RegisterFunction`. A concrete control still constructs normally. A
   caught `EHost` preserves the factory diagnostic and call position.
+
+### Phase 21 verification
+
+The [eight completed tasks](https://github.com/CWBudde/go-dws/blob/8d60ee1a4c14ea406bef5d5dc2a70de0be3e6cdd/PLAN.md#phase-21-host-units-and-callbacks)
+were checked against `46f8f3b6` on Linux amd64. After the review fixes,
+the checks gave the following results.
+
+- `just host-check` matched 1/1 External, 13/13 DelegateLib and 1/1
+  WebLib. The 15 drivers each ran twice. The other 58 were reported
+  as planned. Four drivers imported Factory, which was never counted as
+  a driver. The default CLI's compile-only mode rejected all 15 sources
+  and accepted a control. A separate Go module combined a typed box
+  with the in-memory request. It printed `GET`, `World` and `42` on
+  separate lines and released the box once on each of two runs.
+- `go test -count=1 -timeout=25m ./...` and `just test-unit` passed all
+  63 packages with tests. The [required race check](../../CONTRIBUTING.md#regression-checks)
+  and `just host-check` passed on Go 1.24.13 and 1.26.8. The focused
+  tests passed five shuffled runs under the race detector. Across the
+  API, WebLib, host, interpreter, runtime and unit packages, statement
+  coverage reached 93.3% in `pkg/dwscript` and 100% in `pkg/dwscript/weblib`.
+- `just fixture-check` passed. Both ordinary interpreter reports kept
+  the same failures by name. The in-scope CLI report was byte-for-byte
+  identical with 1,793 passes, 26 skips and the two [intentional string
+  differences](../decisions/known-divergences.md#fixtures-that-cannot-pass-as-written).
+  The full Go harness retained 1,793 passes, 221 failures and 27 skips.
+  Fixture sources, expectations, status and baselines stayed unchanged.
+- Under Node 22.22.1, the host and WebLib tests passed on js/wasm,
+  `just wasm-test-unit` passed both Wasm packages and 33 API tests and
+  examples, and `just wasm-smoke` passed all five groups. The filter
+  checks matched 10 HTML, 57 ordinary JS, 57 release JS and five
+  diagnostic drivers. The outline checks matched 23 verbose pairs,
+  46 compact assertions and 870 parses. Both in-memory and reloaded
+  bytecode matched 973 of 976 scored drivers, with two unscored.
+- `just check-fmt`, `go vet ./...`, `go build ./...`, `go mod tidy -diff`
+  and `actionlint .github/workflows/test-fixtures.yaml` passed.
+  The lint comparison with `46f8f3b6` reported zero new findings.
