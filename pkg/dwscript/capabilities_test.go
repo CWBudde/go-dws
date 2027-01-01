@@ -2,7 +2,6 @@ package dwscript
 
 import (
 	"bytes"
-	"path/filepath"
 	"slices"
 	"testing"
 )
@@ -34,63 +33,56 @@ func TestCapabilityOutput(t *testing.T) {
 }
 
 func TestCapabilitiesSnapshot(t *testing.T) {
-	first, second := t.TempDir(), t.TempDir()
-	c := Capabilities{SourceRoots: []string{first}, HostCalls: []string{"First"}}
+	checkCapabilitySnapshot(t, nil, nil)
+}
+
+func checkCapabilitySnapshot(t *testing.T, first, second []string) {
+	t.Helper()
+	c := Capabilities{SourceRoots: slices.Clone(first), HostCalls: []string{"First"}}
 	opt := WithCapabilities(c)
 	a, err := New(opt)
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.SourceRoots[0], c.HostCalls[0] = second, "Second"
+	copy(c.SourceRoots, second)
+	c.HostCalls[0] = "Second"
 	b, err := New(opt)
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.SourceRoots[0], c.HostCalls[0] = "", ""
+	clear(c.SourceRoots)
+	clear(c.HostCalls)
 	for _, tc := range []struct {
-		e          *Engine
-		root, call string
-	}{{a, first, "First"}, {b, second, "Second"}} {
+		e     *Engine
+		call  string
+		roots []string
+	}{{a, "First", first}, {b, "Second", second}} {
 		got := tc.e.options.Capabilities
-		if got == nil || !slices.Equal(got.SourceRoots, []string{tc.root}) || !slices.Equal(got.HostCalls, []string{tc.call}) {
+		if got == nil || !slices.Equal(got.SourceRoots, tc.roots) || !slices.Equal(got.HostCalls, []string{tc.call}) {
 			t.Fatalf("policy changed after New: %+v", got)
 		}
 	}
 }
 
-func TestCapabilityConfiguration(t *testing.T) {
-	dir := t.TempDir()
-	file := hostSource(t, dir, "source.pas", "")
-	root := WithCapabilities(Capabilities{SourceRoots: []string{dir}})
-	outside := WithUnitSearchPaths(t.TempDir())
-	for _, tc := range []struct {
-		name string
-		opts []Option
-	}{
-		{"duplicate policy", []Option{root, WithCapabilities(Capabilities{})}},
-		{"empty path", []Option{WithCapabilities(Capabilities{SourceRoots: []string{""}})}},
-		{"missing path", []Option{WithCapabilities(Capabilities{SourceRoots: []string{filepath.Join(dir, "absent")}})}},
-		{"regular file", []Option{WithCapabilities(Capabilities{SourceRoots: []string{file}})}},
-		{"duplicate root", []Option{WithCapabilities(Capabilities{SourceRoots: []string{dir, dir + "/."}})}},
-		{"outside first", []Option{outside, root}},
-		{"outside last", []Option{root, outside}},
-		{"empty unit path", []Option{root, WithUnitSearchPaths("")}},
-		{"no grant", []Option{WithUnitSearchPaths(dir), WithCapabilities(Capabilities{})}},
-		{"empty call", []Option{WithCapabilities(Capabilities{HostCalls: []string{""}})}},
-		{"wildcard", []Option{WithCapabilities(Capabilities{HostCalls: []string{"*"}})}},
-		{"malformed name", []Option{WithCapabilities(Capabilities{HostCalls: []string{"1st"}})}},
-		{"compound name", []Option{WithCapabilities(Capabilities{HostCalls: []string{"Host.Call"}})}},
-		{"duplicate call", []Option{WithCapabilities(Capabilities{HostCalls: []string{"host", "HoSt"}})}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if e, err := New(tc.opts...); e != nil || err == nil {
-				t.Fatalf("invalid policy accepted: %v, %v", e, err)
-			}
-		})
-	}
-	for _, opts := range [][]Option{{WithUnitSearchPaths(dir), root}, {root, WithUnitSearchPaths(dir)}, {WithCapabilities(Capabilities{HostCalls: []string{"_A2", "Δ"}})}} {
-		if _, err := New(opts...); err != nil {
-			t.Fatal(err)
+func rejectPolicy(t *testing.T, name string, opts ...Option) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		if e, err := New(opts...); e != nil || err == nil {
+			t.Fatalf("invalid policy accepted: %v, %v", e, err)
 		}
+	})
+}
+
+func TestCapabilityConfiguration(t *testing.T) {
+	empty := WithCapabilities(Capabilities{})
+	rejectPolicy(t, "duplicate policy", empty, empty)
+	rejectPolicy(t, "no grant", WithUnitSearchPaths("."), empty)
+	rejectPolicy(t, "empty call", hostCalls(""))
+	rejectPolicy(t, "wildcard", hostCalls("*"))
+	rejectPolicy(t, "malformed name", hostCalls("1st"))
+	rejectPolicy(t, "compound name", hostCalls("Host.Call"))
+	rejectPolicy(t, "duplicate call", hostCalls("host", "HoSt"))
+	if _, err := New(hostCalls("_A2", "Δ")); err != nil {
+		t.Fatal(err)
 	}
 }

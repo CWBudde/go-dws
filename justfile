@@ -158,12 +158,15 @@ wasm-test-unit:
     export GOOS=js GOARCH=wasm
     go test -count=1 -exec="$runner" ./pkg/wasm/... ./pkg/platform/wasm/...
 
-    # A missing or skipped test also makes go test -run exit successfully.
-    tests=(TestEngine_DefaultWASMFileSystem TestWASMSourceRoots TestCapabilityFileAccess TestCapabilityOutput)
-    pattern=$(IFS='|'; echo "${tests[*]}")
+    pattern='TestEngine_DefaultWASMFileSystem|TestWASMSourceRoots|TestCapabilit.*|TestImplicitClockReads|TestHostAccess.*|ExampleWithCapabilities_.*'
     log=$(mktemp)
     trap 'rm -f "$log"' EXIT
-    go test -count=1 -exec="$runner" -v -run "^($pattern)$" ./pkg/dwscript | tee "$log"
+    go test -count=1 -exec="$runner" -v -run "^($pattern)$" ./pkg/dwscript >"$log" 2>&1 || { cat "$log"; exit 1; }
+    grep -E '^(--- PASS: |ok[[:space:]])' "$log"
+    # A missing or skipped test also makes go test -run exit successfully.
+    tests=(TestEngine_DefaultWASMFileSystem TestWASMSourceRoots TestCapabilityFileAccess TestCapabilityOutput
+           TestCapabilitiesSnapshot TestCapabilityConfiguration TestCapabilityTime TestCapabilityGlobals
+           TestCapabilityHostIdentity TestCapabilityDWCServices ExampleWithCapabilities_restricted ExampleWithCapabilities_callback)
     for name in "${tests[@]}"; do
         if ! grep -q "^--- PASS: $name " "$log"; then
             echo "$name did not pass under js/wasm" >&2

@@ -98,10 +98,14 @@ func (r *Roots) UnitPaths(paths []string) ([]string, error) {
 	return result, nil
 }
 
-// Anchor interprets relative source identities under the first grant. It
-// never consults the current directory or turns a display name into a path.
+// Anchor interprets relative source identities under the first grant and
+// cleans absolute identities to match paths constructed by unit discovery.
+// The compiler retains the original spelling separately for %MAINFILE%.
 func (r *Roots) Anchor(path string) string {
-	if path == "" || filepath.IsAbs(path) || len(r.dirs) == 0 {
+	if filepath.IsAbs(path) {
+		return filepath.Clean(path)
+	}
+	if path == "" || len(r.dirs) == 0 {
 		return path
 	}
 	return filepath.Join(r.dirs[0].path, path)

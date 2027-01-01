@@ -18,6 +18,30 @@ func sourceGrants(roots ...string) Option {
 	return WithCapabilities(Capabilities{SourceRoots: roots})
 }
 
+func TestSourceGrantsSnapshot(t *testing.T) {
+	checkCapabilitySnapshot(t, []string{t.TempDir()}, []string{t.TempDir()})
+}
+
+func TestSourceGrantsConfiguration(t *testing.T) {
+	dir := t.TempDir()
+	file := hostSource(t, dir, "source.pas", "")
+	root := sourceGrants(dir)
+	outside := WithUnitSearchPaths(t.TempDir())
+	rejectPolicy(t, "empty path", sourceGrants(""))
+	rejectPolicy(t, "missing path", sourceGrants(filepath.Join(dir, "absent")))
+	rejectPolicy(t, "regular file", sourceGrants(file))
+	rejectPolicy(t, "duplicate root", sourceGrants(dir, dir+"/."))
+	rejectPolicy(t, "outside first", outside, root)
+	rejectPolicy(t, "outside last", root, outside)
+	rejectPolicy(t, "empty unit path", root, WithUnitSearchPaths(""))
+	rejectPolicy(t, "no grant", WithUnitSearchPaths(dir), WithCapabilities(Capabilities{}))
+	for _, opts := range [][]Option{{WithUnitSearchPaths(dir), root}, {root, WithUnitSearchPaths(dir)}} {
+		if _, err := New(opts...); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestCapabilityCompiledUnits(t *testing.T) {
 	dir := t.TempDir()
 	hostSource(t, dir, "Lib.pas", "unit Lib; interface implementation initialization Print('compiled'); end.")
@@ -290,6 +314,12 @@ func TestSourceGrantSearch(t *testing.T) {
 	hostSource(t, other, "MAIN.pas", "unit Main; interface implementation initialization Print(2); end.")
 	e := newHostEngine(t, WithOutput(nil), sourceGrants(root, other))
 	runSource(t, e, "Main.dws", "uses Main;", "1")
+	for _, path := range []string{"/Main.dws", "/./Main.dws", "//Main.dws", "/sub/../Main.dws"} {
+		t.Run(path, func(t *testing.T) {
+			name := root + filepath.FromSlash(path)
+			runSource(t, e, name, "uses Main; Print({$I %MAINFILE%});", "1"+name)
+		})
+	}
 	runSource(t, newHostEngine(t, WithOutput(nil), sourceGrants(root, other), WithUnitSearchPaths(other)), "Main.dws", "uses Main;", "2")
 	requireSourceError(t, e, "Main.dws", "uses A;", "Circular")
 	requireSourceError(t, e, "Main.dws", "{$I 'cycle.inc'}", "cyclic")

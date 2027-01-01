@@ -174,8 +174,9 @@ just wasm-smoke
 ```
 
 `wasm-test-unit` runs the Go tests in `pkg/wasm` and `pkg/platform/wasm`
-under Node. It also runs `TestEngine_DefaultWASMFileSystem` separately in
-`pkg/dwscript` to check the lifetime of each engine's virtual files.
+under Node. In `pkg/dwscript` it checks the lifetime of each engine's
+virtual files, the portable [host capability tests and examples](../guide/host-capabilities.md)
+and the rejection of nonempty host source roots on js/wasm.
 Go 1.24 reserves less than 8 KiB for the combined arguments, environment
 and their pointers. The recipe limits the environment passed to the test
 launcher so a large CI environment cannot exhaust that space.
