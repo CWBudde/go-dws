@@ -4,7 +4,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 
+	"github.com/cwbudde/go-dws/internal/encoding"
 	"github.com/cwbudde/go-dws/internal/frontend"
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/internal/semantic"
@@ -112,4 +114,26 @@ func javaScriptIncludes(simpleDir, buildDir string) lexer.IncludeResolver {
 		}
 		return content, path, err
 	}
+}
+
+// JavaScriptDriver applies the same source filter to both JavaScript reports.
+func JavaScriptDriver(category, name string) bool {
+	return filepath.Ext(name) == SourceExtension(category) && !strings.Contains(name, "array_element_var")
+}
+
+// Expected selects one upstream expectation before compilation. An empty
+// suffix denotes a silent driver without a file. An empty file still wins.
+func (p JavaScriptProfile) Expected(source string) (text, suffix string, err error) {
+	stem := strings.TrimSuffix(source, filepath.Ext(source))
+	suffixes := []string{".optimized.jstxt", ".jstxt", ".txt"}
+	if !p.Optimize {
+		suffixes = suffixes[1:]
+	}
+	for _, ext := range suffixes {
+		text, err := encoding.DecodeFile(stem + ext)
+		if !errors.Is(err, os.ErrNotExist) {
+			return text, ext, err
+		}
+	}
+	return "", "", nil
 }

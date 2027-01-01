@@ -70,9 +70,8 @@ func RunCategory(ctx context.Context, root, category string, target backend.Targ
 }
 
 func (r Report) isDriver(name string) bool {
-	// UJSCodeGenTests removes all three variants before counting cases.
-	if fixtureconfig.IsJavaScriptTarget(r.Target) && strings.Contains(name, "array_element_var") {
-		return false
+	if fixtureconfig.IsJavaScriptTarget(r.Target) {
+		return fixtureconfig.JavaScriptDriver(r.Category, name)
 	}
 	return filepath.Ext(name) == fixtureconfig.SourceExtension(r.Category)
 }

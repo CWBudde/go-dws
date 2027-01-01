@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/cwbudde/go-dws/internal/fixtureconfig"
 )
 
 func TestJavaScriptFixtureProfiles(t *testing.T) {
@@ -126,6 +128,71 @@ Result >>>>
 			out.Reset()
 			if code := run(t.Context(), args, &out, &out); code != 2 || !strings.Contains(out.String(), "Node.js") {
 				t.Fatalf("without Node, exit %d: %s", code, out.String())
+			}
+		})
+	}
+}
+
+func TestJavaScriptExpectationPopulation(t *testing.T) {
+	if strings.Join(codegenCorpus, " ") != folders {
+		t.Fatalf("changed upstream folders: %v", codegenCorpus)
+	}
+	for _, p := range fixtureconfig.JavaScriptProfiles() {
+		t.Run(p.Name, func(t *testing.T) {
+			counts := make(map[string]int)
+			var excluded []string
+			drivers, build := 0, 0
+			for _, category := range codegenCorpus {
+				dir := filepath.Join("..", "..", "testdata", "fixtures", category)
+				entries, err := os.ReadDir(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, e := range entries {
+					if e.IsDir() {
+						continue
+					}
+					name := e.Name()
+					if !fixtureconfig.JavaScriptDriver(category, name) {
+						if filepath.Ext(name) == ".pas" && category != "BuildScripts" {
+							excluded = append(excluded, category+"/"+name)
+						}
+						continue
+					}
+					drivers++
+					if category == "BuildScripts" {
+						build++
+						if filepath.Ext(name) != ".dws" {
+							t.Fatalf("unit scored as driver: %s", name)
+						}
+					}
+					text, suffix, err := p.Expected(filepath.Join(dir, name))
+					if err != nil {
+						t.Fatal(err)
+					}
+					counts[suffix]++
+					switch category + "/" + name {
+					case "SimpleScripts/compare_ints_table.pas":
+						if strings.Contains(text, "**** -4294967296, 0 : <>,<,<=,") != p.Optimize || !strings.HasSuffix(suffix, ".jstxt") {
+							t.Fatalf("wrong comparison table: %q, %q", suffix, text)
+						}
+					case "SimpleScripts/ignore_result.pas":
+						if suffix != ".jstxt" || text != "" {
+							t.Fatalf("lost empty override: %q, %q", suffix, text)
+						}
+					}
+				}
+			}
+			const removed = "ArrayPass/array_element_var.pas ArrayPass/array_element_var2.pas ArrayPass/array_element_var3.pas"
+			if drivers != 975 || build != 51 || strings.Join(excluded, " ") != removed {
+				t.Fatalf("drivers=%d BuildScripts=%d excluded=%v", drivers, build, excluded)
+			}
+			overrides := 0
+			if p.Optimize {
+				overrides = 1
+			}
+			if counts[".optimized.jstxt"] != overrides || counts[".jstxt"] != 62-overrides || counts[".txt"] != 892 || counts[""] != 21 {
+				t.Fatalf("expectations: %v", counts)
 			}
 		})
 	}

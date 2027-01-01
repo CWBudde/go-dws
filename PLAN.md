@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **18.2**.
+Start with **18.3**.
 Work down one checklist at a time. The dependencies below allow independent
 work on the JavaScript backend, parser tools and embedding API.
 
@@ -78,13 +78,13 @@ inlining is enabled.
 
 ### Fixture runner
 
-- [x] 18.1 **Model the nine configurations.** Add table-driven controls in
+- [x] [18.1](https://github.com/CWBudde/go-dws/commit/a84c4345f8d089e78326b26221c675b26178026e) **Model the nine configurations.** Add table-driven controls in
   [fixtureconfig](internal/fixtureconfig/javascript.go). Keep `CONDITION`,
   `JS_CODEGEN`, symbol dictionary, context map, closure and variable-argument
   settings scoped to this harness and its units. Test includes, unit lookup,
   pedantic compilation and the strict execution override for Algorithms and
   Functions folders. Verify reversing the profile order gives the same decisions.
-- [ ] 18.2 **Select expectations before compilation.** Use the [existing 16 folders](cmd/backend-report/main.go)
+- [x] 18.2 **Select expectations before compilation.** Use the [existing 16 folders](cmd/backend-report/main.go)
   and 975 drivers, including BuildScripts `.dws` and excluding the three
   `array_element_var` names. Optimized runs use `.optimized.jstxt`, then
   `.jstxt`, then `.txt`. Require 1, 61 and 892 files respectively plus 21

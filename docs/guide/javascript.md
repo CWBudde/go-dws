@@ -30,3 +30,20 @@ adds `INLINE_MAGICS`. Compilation uses pedantic hints in every folder.
 Execution switches to strict hints for Algorithms and the four Functions
 folders. DWScript's verbose setting describes generated text and has no
 effect on the expected console output.
+
+## Selecting a fixture expectation
+
+The sixteen [code generation folders](../../cmd/backend-report/main.go)
+contain 975 eligible drivers. BuildScripts contributes 51 `.dws` programs.
+The other folders use `.pas` and exclude the three `array_element_var`
+drivers. Choose the expectation before compiling the driver.
+
+| Configuration | `.optimized.jstxt` | `.jstxt` | `.txt` | No file |
+| --- | ---: | ---: | ---: | ---: |
+| Optimized | 1 | 61 | 892 | 21 |
+| Unoptimized | 0 | 62 | 892 | 21 |
+
+Read left to right, using the first existing file. An empty file requires
+silence, as does a missing expectation. An unreadable file invalidates the
+comparison. Only `SimpleScripts/compare_ints_table` has the optimized override.
+The production `js-dwscript` comparison always uses the ordinary `.txt` file.

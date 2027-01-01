@@ -61,3 +61,42 @@ func TestNormalizeOutput(t *testing.T) {
 		}
 	}
 }
+
+func TestJavaScriptExpected(t *testing.T) {
+	stem := filepath.Join(t.TempDir(), "with.dots")
+	source := stem + ".dws"
+	write := func(ext, content string) {
+		t.Helper()
+		if err := os.WriteFile(stem+ext, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plain, _ := JavaScriptProfileByName("ExecutionNonOptimizedWithInlineMagics")
+	optimized, _ := JavaScriptProfileByName("CompilationWithMapAndSymbols")
+	check := func(p JavaScriptProfile, want, ext string) {
+		t.Helper()
+		text, suffix, err := p.Expected(source)
+		if err != nil || text != want || suffix != ext {
+			t.Fatalf("%s: got %q (%q), %v, want %q (%q)", p.Name, text, suffix, err, want, ext)
+		}
+	}
+	check(optimized, "", "")
+	write(".txt", "  fallback\t\r\n\r\n")
+	check(optimized, "  fallback\t\r\n\r\n", ".txt")
+	write(".jstxt", "")
+	check(plain, "", ".jstxt")
+	check(optimized, "", ".jstxt")
+	if err := os.Mkdir(stem+".optimized.jstxt", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := optimized.Expected(source); err == nil {
+		t.Fatal("unreadable optimized expectation silently fell back")
+	}
+	check(plain, "", ".jstxt")
+	if err := os.Remove(stem + ".optimized.jstxt"); err != nil {
+		t.Fatal(err)
+	}
+	write(".optimized.jstxt", "\xef\xbb\xbf\tinline\r\n")
+	check(optimized, "\tinline\r\n", ".optimized.jstxt")
+	check(plain, "", ".jstxt")
+}

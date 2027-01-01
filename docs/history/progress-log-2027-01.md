@@ -26,3 +26,16 @@ that compilation.
 in forward and reverse order. It checked the conditional symbols in nested
 includes and a unit, lookup priority, the strict and pedantic hints, captures,
 the context map and rejected array-element `var` storage inside a unit.
+
+### 18.2. Expectation selection
+
+`TestJavaScriptExpectationPopulation` initially selected the unoptimized
+table with `-1` in the second block of `SimpleScripts/compare_ints_table`
+in all seven optimized profiles. `TestJavaScriptExpected` also exposed
+fallback past an unreadable override. Selecting by the row's optimization
+setting before analysis now picks the `-4294967296` table in those profiles,
+preserves empty `ignore_result.jstxt`, whitespace and line endings, and
+rejects unreadable files. All nine enumerations agreed on the [driver and
+expectation counts](../guide/javascript.md#selecting-a-fixture-expectation).
+The only excluded ArrayPass names were `array_element_var.pas`,
+`array_element_var2.pas` and `array_element_var3.pas`.

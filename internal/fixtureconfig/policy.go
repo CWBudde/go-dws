@@ -127,13 +127,12 @@ func ReadExpected(category, path string) (content string, scored bool, err error
 // Both JavaScript reports require silence when their expectation is missing,
 // including for BuildScripts drivers that the interpreter suite skips.
 func BackendExpected(target, category, source string) (string, bool, error) {
-	stem := strings.TrimSuffix(source, filepath.Ext(source))
 	if target == JSCodegen {
-		text, err := encoding.DecodeFile(stem + ".jstxt")
-		if !errors.Is(err, os.ErrNotExist) {
-			return text, true, err
-		}
+		profile, _ := JavaScriptProfileByName(DefaultJSProfile)
+		text, _, err := profile.Expected(source)
+		return text, true, err
 	}
+	stem := strings.TrimSuffix(source, filepath.Ext(source))
 	text, scored, err := ReadExpected(category, stem+".txt")
 	return text, scored || IsJavaScriptTarget(target), err
 }
