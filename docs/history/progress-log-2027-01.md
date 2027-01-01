@@ -1044,3 +1044,28 @@ and `inference` driver compiled once and matched twice. Additional tests
 check CRLF directly, empty fields, doubled quotes, chaining, duplicate
 policies, sorted insertion, missing keys, failed edits and cross-engine
 grants.
+
+### 22.2 Object collections
+
+At `920336a9`, `TestClassesObjects` passed `subclass1`. The other three
+drivers failed to compile on the missing `TList`, `AddObject` and
+`Objects`. The [Classes unit](../guide/host-units.md#objects-and-ownership)
+now keeps object references in managed array slots and pairs strings
+with their objects in a single record. The original `TList`,
+`TStrings_objects`, `subclass1` and `contained` programs matched twice.
+
+Two [smaller tests](../../pkg/dwscript/nil_collection_test.go) reproduced
+the remaining failures after adding the methods. `TChild(obj).Show`
+could not find the method when `obj` was a nil `TObject`. A statically
+typed `TChild` worked. Both bare and explicit calls now use the cast's
+type on nil. A nonvirtual method can inspect `Self` and update a `var`
+parameter. A virtual call still reports `Object not instantiated`.
+Object operators accepted an instance but rejected `nil`. They now match
+a nil argument to a class parameter before falling back to Variant.
+
+[Destructor traces](../../internal/testutil/hosttest/classes_test.go)
+checked every release on both runs. Removing one of several references
+keeps an object live. A destructor reading its replacement saw one entry
+and the new ID. An exception released the last local owner before the
+handler printed `caught`. An item retained until program exit printed
+its destructor marker after the last script statement.

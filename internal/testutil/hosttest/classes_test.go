@@ -69,3 +69,76 @@ Print(s[0]);`, "List index out of bounds (-1)\nList index out of bounds (1)\nLis
 		})
 	}
 }
+
+func TestClassesObjects(t *testing.T) {
+	for _, name := range []string{"subclass1", "TList", "TStrings_objects", "contained"} {
+		t.Run(name, func(t *testing.T) {
+			if got := runClasses(fixture(t, "ClassesLib/"+name)); got.state != matched {
+				t.Fatalf("%s: %s", got.state, got.detail)
+			}
+		})
+	}
+}
+
+const tracedItem = `type TItem=class
+   ID:String;
+   constructor Create(tag:String); begin ID:=tag; end;
+   destructor Destroy; override; begin Print('-'+ID); end;
+   function LabelText:String; virtual; begin Result:=ID; end;
+end;
+type TDerived=class(TItem)
+   function LabelText:String; override; begin Result:='sub'+ID; end;
+end;
+`
+
+func TestClassesObjectLifetime(t *testing.T) {
+	for _, tc := range []struct{ name, source, want string }{
+		{"control", "var a:=TDerived.Create('A'); Print(a.LabelText); a:=nil; Print('done');", "subA-Adone"},
+		{"list ownership", `var a:=TList.Create; a+=TItem.Create('A'); a.Add(TItem.Create('B'));
+ Print(a.Count); a.Delete(0); Print(a.Count); a[0]:=TItem.Create('C'); Print('r');
+ a.Add(a[0]); Print(a.Remove(a[0])); Print(a.Count); a.Clear; Print('c');
+ a+=TItem.Create('D'); Print('end');`, "2-A1-Br01-Ccend-D"},
+		{"list identity", `var a:=TList.Create; var b:=TDerived.Create('B'); var c:=TDerived.Create('B');
+ a.Add(b); a.Insert(0,nil); Print(a[0]=nil); Print(a[1]=b); Print(a.IndexOf(c)); Print(a.Remove(c));
+ Print((a.Items[1] as TItem).LabelText); Print(b in a); Print(c not in a);
+ a[1]:=a[1]; a-=b; Print(a.Count); a.Free; Print('free'); b:=nil; c:=nil;`, "TrueTrue-1-1subBTrueTrue1free-B-B"},
+		{"nil operators", `var a:=TList.Create; a+=nil; Print(nil in a); Print(a.IndexOf(nil)); a-=nil; Print(nil not in a);`, "True0True"},
+		{"strings ownership", `var a:=TStringList.Create; a.AddObject('c',TItem.Create('C')); a.AddObject('b',TDerived.Create('B'));
+ a.Add('a'); a.Sort; Print(a.CommaText); Print(a.IndexOfObject(nil));
+ Print((a.Objects[1] as TItem).LabelText); a.Exchange(1,2); a.Move(1,0); Print(a[0]);
+ a.Objects[0]:=TItem.Create('D'); Print('r'); a.Delete(2); Print('d');
+ a.Text:='next'; Print(a.Objects[0]=nil); a.Objects[0]:=TItem.Create('E'); a.Free; Print('end');`, "a,b,c0subBc-Cr-Bd-DTrue-Eend"},
+		{"sorted objects", `var a:=TStringList.Create; a.Sorted:=True; a.AddObject('a',TItem.Create('A'));
+ a.AddObject('A',TItem.Create('B')); Print((a.Objects[0] as TItem).ID);
+ a.Sorted:=False; a[0]:='b'; Print(a.IndexOfObject(a.Objects[0])); a.Clear; Print('end');`, "-BA0-Aend"},
+		{"shared owners", `var a:=TList.Create; var b:=TStringList.Create;
+ a.Add(TItem.Create('X')); b.AddObject('one',a[0]); b.AddObject('two',a[0]);
+ a.Free; Print('a'); b.Delete(0); Print('b'); b.Objects[0]:=b.Objects[0];
+ Print((b.Objects[0] as TItem).ID); b.Clear; Print('c');`, "abX-Xc"},
+		{"destructor reads replacement", `var a:=TStrings.Create;
+ type TWatcher=class
+    destructor Destroy; override;
+    begin
+       Print(a.Count); Print((a.Objects[0] as TItem).ID);
+    end;
+ end;
+ a.AddObject('old',TWatcher.Create); a.Objects[0]:=TItem.Create('Y');
+ Print('r'); a.Free; Print('end');`, "1Yr-Yend"},
+		{"teardown on exception", `procedure Fail;
+ begin
+   var a:=TList.Create; a+=TItem.Create('F');
+   raise Exception.Create('stop');
+ end;
+ try Fail; except Print('caught'); end;`, "-Fcaught"},
+		{"object bounds", `var a:=TList.Create; var b:=TStrings.Create;
+ try Print(a[0]=nil); except on e:Exception do Print(e.Message); end;
+ try b.Objects[-1]:=nil; except on e:Exception do Print(e.Message); end;
+ Print(a.Count); Print(b.Count);`, "List index out of bounds (0)List index out of bounds (-1)00"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := runClasses(driver{source: tracedItem + tc.source, want: tc.want}); got.state != matched {
+				t.Fatalf("%s: %s", got.state, got.detail)
+			}
+		})
+	}
+}

@@ -272,6 +272,9 @@ func lookupUnambiguousMethodDecl(obj Value, methodName string, argCount int) *as
 // parameters) and only returns declarations that the nil-dispatch path can
 // actually execute (non-virtual instance methods).
 func (e *Evaluator) lookupNilReceiverMethodDecl(obj Value, node *ast.MethodCallExpression, argCount int) *ast.FunctionDecl {
+	if cast, ok := obj.(TypeCastAccessor); ok {
+		obj = castReceiver(cast)
+	}
 	if obj == nil || runtime.KindOf(obj) != runtime.KindNil {
 		return nil
 	}

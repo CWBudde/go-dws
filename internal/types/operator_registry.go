@@ -92,6 +92,19 @@ func SelectClassOperatorOverload[T any](operator string, operands []Type, entrie
 	if actual == nil || !variantOverloadType(actual.TypeKind()) {
 		return selected, false
 	}
+	// A nil object argument fits the declared class before a Variant,
+	// just as when the caller uses the bound method by name.
+	if actual == NIL {
+		for _, entry := range entries {
+			params := signature(entry)
+			if len(params) != 2 {
+				continue
+			}
+			if _, class := GetUnderlyingType(params[arg]).(*ClassType); class && OperatorTypesCompatible(operands[1-arg], params[1-arg]) {
+				return entry, true
+			}
+		}
+	}
 	boxed := [2]Type{operands[0], operands[1]}
 	boxed[arg] = VARIANT
 	return SelectOperatorOverload(boxed[:], entries, signature)

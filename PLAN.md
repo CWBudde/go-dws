@@ -58,7 +58,7 @@ Use [UdwsClassesTests](testdata/fixtures/UdwsClassesTests.pas),
 [UdwsFunctionsTests](testdata/fixtures/UdwsFunctionsTests.pas) to select
 portable operations that work without granting filesystem access.
 
-- [ ] 22.1 **Bind strings and builders.** Cover `TStringBuilder`, `TStrings`,
+- [x] [22.1](https://github.com/CWBudde/go-dws/commit/920336a9f04620529e6074025c4b2142f381389e) **Bind strings and builders.** Cover `TStringBuilder`, `TStrings`,
   `TStrings2`, `TStrings_in`, `TStrings_names` and `inference`. Verify default
   indexing, append, escaping, line endings, lookup, sorting and bounds errors.
 - [ ] 22.2 **Bind object collections.** Use `TList`, `TStrings_objects`,

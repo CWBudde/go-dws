@@ -331,3 +331,26 @@ PrintLn(b.ToString);   // another: 3
   match. `dupAccept` permits duplicates and `dupError` raises an exception.
   Comparisons use the interpreter's `CompareStr` and `CompareText`.
   File loading and saving are unavailable.
+
+### Objects and ownership
+
+`TList` stores `TObject` references, including `nil`. Read and write
+`Items[i]` or `list[i]` with a zero-based index. Use `Add`, `Insert`,
+`Count`, `Delete`, `Clear`, `IndexOf`, `Remove` and `Contains`.
+`IndexOf` and `Remove` return the first matching index or `-1`. Two
+instances with equal fields still have different identities. The same
+rules apply to `+=`, `-=` and `in`.
+
+`TStrings.AddObject` and `InsertObject` store the text and object in
+one entry. The pair stays together during sorting, exchange and moves.
+Plain string insertion supplies a nil object. Use `Objects[i]` to get or
+replace the reference and `IndexOfObject` to find its first occurrence.
+Changing just the string preserves the reference. Replacing `Text` or
+`CommaText` removes the old entries.
+
+Each occupied slot holds a managed script reference. Replacing, removing
+or clearing an entry drops that reference. The last owner releases the
+object. A replacement is already visible to the old object's destructor.
+[The lifetime tests](../../internal/testutil/hosttest/classes_test.go)
+cover shared entries, subclass dispatch, self-assignment, explicit list
+destruction, exception unwinding and end of execution.

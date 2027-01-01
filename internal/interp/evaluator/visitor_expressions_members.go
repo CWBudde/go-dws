@@ -595,7 +595,10 @@ func (e *Evaluator) readResolvedMember(node *ast.MemberAccessExpression, obj Val
 		}
 
 		// Field and property access on wrapped object
-		wrappedValue := typeCastVal.GetWrappedValue()
+		wrappedValue := castReceiver(typeCastVal)
+		if _, nilObject := wrappedValue.(*runtime.NilValue); nilObject {
+			return e.readResolvedMember(node, wrappedValue, ctx)
+		}
 		if objVal, ok := wrappedValue.(ObjectValue); ok {
 			if ident.Equal(memberName, "ClassName") {
 				return classNameValue(objVal.ClassName())

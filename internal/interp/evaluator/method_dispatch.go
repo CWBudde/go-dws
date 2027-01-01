@@ -119,6 +119,17 @@ type MethodCallResult struct {
 	MethodFound bool
 }
 
+// castReceiver keeps the target of an explicit cast on nil references.
+// The original nil may already be typed, e.g. TObject read from a list.
+// Non-nil references keep their dynamic class for virtual dispatch.
+func castReceiver(cast TypeCastAccessor) Value {
+	obj := cast.GetWrappedValue()
+	if _, nilObject := obj.(*runtime.NilValue); nilObject {
+		return &runtime.NilValue{ClassType: cast.GetStaticTypeName()}
+	}
+	return obj
+}
+
 // DispatchMethodCall routes method calls to the appropriate handler based on value type.
 // This is the consolidated entry point for all method dispatch in the evaluator.
 //
@@ -146,14 +157,9 @@ func (e *Evaluator) DispatchMethodCall(obj Value, methodName string, args []Valu
 	// This preserves static type information for class variables while allowing
 	// method calls like TMyClass(o).PrintMyName to dispatch on the actual object.
 	if castVal, ok := obj.(TypeCastAccessor); ok {
-		obj = castVal.GetWrappedValue()
+		obj = castReceiver(castVal)
 		if obj == nil {
 			return e.newError(node, "method call on nil value")
-		}
-		// Preserve the cast's static type on nil receivers so nil-receiver
-		// dispatch (e.g. TObj(nil).Method) can resolve the method statically.
-		if nilVal, isNil := obj.(*runtime.NilValue); isNil && nilVal.GetTypedClassName() == "" {
-			obj = &runtime.NilValue{ClassType: castVal.GetStaticTypeName()}
 		}
 	} else if runtime.KindOf(obj) == runtime.KindTypeCast {
 		return e.newError(node, "internal error: TYPE_CAST value does not implement TypeCastAccessor interface")

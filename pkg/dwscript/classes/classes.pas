@@ -15,10 +15,32 @@ type TStringBuilder = class
    class operator += Variant uses Append;
 end;
 
+type TList = class
+private
+   FItems: array of TObject;
+   procedure CheckIndex(index: Integer);
+public
+   function Add(obj: TObject): Integer;
+   procedure Clear;
+   function Count: Integer;
+   procedure Delete(index: Integer);
+   function GetItems(index: Integer): TObject;
+   procedure SetItems(index: Integer; value: TObject);
+   function IndexOf(obj: TObject): Integer;
+   procedure Insert(index: Integer; obj: TObject);
+   function Remove(obj: TObject): Integer;
+   function Contains(obj: TObject): Boolean;
+   property Items[x: Integer]: TObject read GetItems write SetItems; default;
+   class operator += TObject uses Add;
+   class operator -= TObject uses Remove;
+   class operator in TObject uses Contains;
+end;
+
 type TStrings = class
 private
    type TEntry = record
       Str: String;
+      Obj: TObject;
    end;
    FEntries: array of TEntry;
    procedure CheckIndex(index: Integer);
@@ -34,6 +56,12 @@ protected
    procedure SortEntries;
 public
    function Add(str: String): Integer;
+   function AddObject(s: String; aObject: TObject): Integer;
+   procedure InsertObject(index: Integer; s: String; aObject: TObject);
+   function IndexOfObject(aObject: TObject): Integer;
+   function GetObjects(index: Integer): TObject;
+   procedure SetObjects(index: Integer; value: TObject);
+   property Objects[x: Integer]: TObject read GetObjects write SetObjects;
    procedure Insert(index: Integer; str: String);
    procedure Delete(index: Integer);
    procedure Remove(str: String);
@@ -115,10 +143,76 @@ begin
    Result := ReadBuilder(Self);
 end;
 
+procedure CheckListIndex(index, size: Integer);
+begin
+   if (index < 0) or (index >= size) then
+      raise Exception.Create('List index out of bounds (' + IntToStr(index) + ')');
+end;
+
+procedure TList.CheckIndex(index: Integer);
+begin
+   CheckListIndex(index, FItems.Length);
+end;
+
+function TList.Add(obj: TObject): Integer;
+begin
+   Result := FItems.Length;
+   FItems.Add(obj);
+end;
+
+procedure TList.Clear;
+begin
+   FItems.SetLength(0);
+end;
+
+function TList.Count: Integer;
+begin
+   Result := FItems.Length;
+end;
+
+procedure TList.Delete(index: Integer);
+begin
+   CheckIndex(index);
+   FItems.Delete(index);
+end;
+
+function TList.GetItems(index: Integer): TObject;
+begin
+   CheckIndex(index);
+   Result := FItems[index];
+end;
+
+procedure TList.SetItems(index: Integer; value: TObject);
+begin
+   CheckIndex(index);
+   FItems[index] := value;
+end;
+
+function TList.IndexOf(obj: TObject): Integer;
+begin
+   Result := FItems.IndexOf(obj);
+end;
+
+procedure TList.Insert(index: Integer; obj: TObject);
+begin
+   if index <> FItems.Length then CheckIndex(index);
+   FItems.Insert(index, obj);
+end;
+
+function TList.Remove(obj: TObject): Integer;
+begin
+   Result := Self.IndexOf(obj);
+   if Result >= 0 then Self.Delete(Result);
+end;
+
+function TList.Contains(obj: TObject): Boolean;
+begin
+   Result := Self.IndexOf(obj) >= 0;
+end;
+
 procedure TStrings.CheckIndex(index: Integer);
 begin
-   if (index < 0) or (index >= FEntries.Length) then
-      raise Exception.Create('List index out of bounds (' + IntToStr(index) + ')');
+   CheckListIndex(index, FEntries.Length);
 end;
 
 procedure TStrings.CheckUnsorted;
@@ -161,11 +255,17 @@ end;
 
 function TStrings.Add(str: String): Integer;
 begin
+   Result := AddObject(str, nil);
+end;
+
+function TStrings.AddObject(s: String; aObject: TObject): Integer;
+begin
    var item: TEntry;
-   item.Str := str;
+   item.Str := s;
+   item.Obj := aObject;
    Result := FEntries.Length;
    if FSorted then
-      if Search(str, Result) then begin
+      if Search(s, Result) then begin
          if FDuplicates = dupIgnore then Exit;
          if FDuplicates = dupError then
             raise Exception.Create('List does not allow duplicates');
@@ -175,11 +275,36 @@ end;
 
 procedure TStrings.Insert(index: Integer; str: String);
 begin
+   InsertObject(index, str, nil);
+end;
+
+procedure TStrings.InsertObject(index: Integer; s: String; aObject: TObject);
+begin
    CheckUnsorted;
    if index <> FEntries.Length then CheckIndex(index);
    var item: TEntry;
-   item.Str := str;
+   item.Str := s;
+   item.Obj := aObject;
    FEntries.Insert(index, item);
+end;
+
+function TStrings.IndexOfObject(aObject: TObject): Integer;
+begin
+   for var i := 0 to FEntries.High do
+      if FEntries[i].Obj = aObject then Exit(i);
+   Result := -1;
+end;
+
+function TStrings.GetObjects(index: Integer): TObject;
+begin
+   CheckIndex(index);
+   Result := FEntries[index].Obj;
+end;
+
+procedure TStrings.SetObjects(index: Integer; value: TObject);
+begin
+   CheckIndex(index);
+   FEntries[index].Obj := value;
 end;
 
 procedure TStrings.Delete(index: Integer);
