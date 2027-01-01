@@ -168,3 +168,30 @@ actual registration immediately before calling Go, including on callback
 re-entry. Earlier output and effects can already have occurred. A granted
 Go function retains the host process's authority, including any filesystem
 or other services it calls directly. Review what each registration exposes.
+
+## Reusing a program
+
+`Eval` compiles and runs on one engine. With separate `Compile` and `Run`
+calls you can give those steps different permissions. The same applies
+to `CompileNamed` and `CompileTemplate`. The program keeps compiled units,
+expanded includes, macro values and checked signatures. The compiler
+discards its dependency readers and clock callback. A run never searches
+for additional units. Files can change or disappear after compilation
+without changing the program.
+
+Treat compiled code as carrying **data**. For example, text inserted by an
+include can appear in the output of a run with no file grants. Compile
+with only the sources and clock access you intend to expose to that run.
+
+Each `Run` uses the executing engine's grants, platform, registrations and
+writer, from unit initialization through finalization. A more permissive
+engine can execute a file operation compiled under an empty policy. Moving
+the program in the other direction can deny that operation. Serialize uses
+of a program, including inspection of its AST.
+
+A checked program can be lowered lazily on its first VM execution. Cached
+bytecode and [DWC files](../decisions/bytecode-vm.md) contain no runtime
+grants. Each execution supplies fresh services. Running an artifact with
+the CLI uses the CLI's settings. A Go engine's policy does not travel with
+the file. The experimental VM rejects templates and registered host calls
+even if their names are granted.

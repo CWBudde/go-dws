@@ -108,14 +108,17 @@ func (e *Engine) program(result *frontend.Result, opts frontend.Options, templat
 		return nil, compileErrorFromFrontend(result)
 	}
 
+	// The lazy bytecode compiler also retains result until its first use.
+	if result.UnitRegistry != nil {
+		result.UnitRegistry.Seal()
+	}
 	program := &Program{
-		template:        template,
-		hostCalls:       opts.HostCalls,
-		ast:             result.Program,
-		unitRegistry:    result.UnitRegistry,
-		analyzer:        result.Analyzer,
-		semanticInfo:    result.SemanticInfo,
-		unitSearchPaths: e.options.UnitSearchPaths,
+		template:     template,
+		hostCalls:    opts.HostCalls,
+		ast:          result.Program,
+		unitRegistry: result.UnitRegistry,
+		analyzer:     result.Analyzer,
+		semanticInfo: result.SemanticInfo,
 	}
 	if !template && result.SemanticSuccessful && result.SemanticAttempted {
 		// AST callers can pass a checked program to another engine. Cache the
@@ -420,16 +423,17 @@ func (e *Engine) Eval(source string) (*Result, error) {
 }
 
 // Program represents a compiled DWScript program.
-// It can be executed multiple times without re-compilation.
+// It retains compiled dependencies and checked signatures. Each [Engine.Run]
+// supplies its own permissions, platform, output and Go implementations.
+// Serialize uses of the same program, including [Program.AST] inspection.
 type Program struct {
-	hostCalls       map[*ast.Identifier]*types.FunctionType
-	unitRegistry    *units.UnitRegistry
-	ast             *ast.Program
-	analyzer        *semantic.Analyzer
-	semanticInfo    *ast.SemanticInfo
-	bytecode        func() (*bytecode.Program, error)
-	unitSearchPaths []string
-	template        bool
+	hostCalls    map[*ast.Identifier]*types.FunctionType
+	unitRegistry *units.UnitRegistry
+	ast          *ast.Program
+	analyzer     *semantic.Analyzer
+	semanticInfo *ast.SemanticInfo
+	bytecode     func() (*bytecode.Program, error)
+	template     bool
 }
 
 // AST returns the Abstract Syntax Tree of the compiled program.
@@ -559,12 +563,7 @@ func (e *Engine) SetOutput(w io.Writer) {
 }
 
 func loadProgramUnits(interpreter *interp.Interpreter, program *Program) ([]string, error) {
-	registry := program.unitRegistry
-	if registry != nil {
-		registry = registry.CloneForExecution()
-	} else {
-		registry = units.NewUnitRegistry(program.unitSearchPaths)
-	}
+	registry := program.unitRegistry.CloneForExecution()
 	interpreter.SetUnitRegistry(registry)
 	for _, name := range units.ProgramImports(program.ast) {
 		if _, err := interpreter.LoadUnit(name.Value, nil); err != nil {

@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **20.7**.
+Start with **20.8**.
 Work down one checklist at a time. The later library phases build on the
 host capabilities and bindings in phases 20 and 21.
 
@@ -84,12 +84,12 @@ engine's service calls. A Go callback still has the authority of its host proces
   expiry and [explicit sharing](pkg/dwscript/globalvars.go). A restricted run
   must never fall back to process-wide storage. Verify isolation between two
   engines, two runs and two units under the race detector.
-- [x] 20.6 **Restrict registered calls by identity.** Apply grants to functions,
+- [x] [20.6](https://github.com/CWBudde/go-dws/commit/aa2e995d95ea7fbf05baf7cf36ac5ead8016a8c9) **Restrict registered calls by identity.** Apply grants to functions,
   bound methods, aliases and callback references. Check case-insensitive lookup,
   shadowing, changed signatures, missing registrations and unchecked calls.
   Reuse [host call validation](pkg/dwscript/ffi.go) before initialization for
   checked programs. Enforce grants at invocation on paths without metadata.
-- [ ] 20.7 **Keep grants out of reusable programs.** Compile on one engine and
+- [x] 20.7 **Keep grants out of reusable programs.** Compile on one engine and
   run on a more restricted one, then reverse them. Exercise `Engine.Eval`,
   templates, lazy VM compilation, [VM services](internal/bytecode/services.go)
   and DWC reload. A cached program or artifact must confer no access to the

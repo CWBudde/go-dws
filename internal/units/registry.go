@@ -46,6 +46,7 @@ type UnitRegistry struct {
 	defines               []string
 	dwscriptCompatibility bool
 	filterScript          bool
+	allowDiscovery        bool
 }
 
 // SetSourceLookup configures the unit file suffixes and include callback before
@@ -100,12 +101,13 @@ func NewSourceRegistry(searchPaths []string, roots *sourcefs.Roots) *UnitRegistr
 		searchPaths = []string{"."}
 	}
 	return &UnitRegistry{
-		sources:      roots,
-		units:        ident.NewMap[*Unit](),
-		loading:      make(map[string]bool),
-		loadingChain: make([]string, 0),
-		searchPaths:  searchPaths,
-		cache:        NewUnitCache(),
+		allowDiscovery: true,
+		sources:        roots,
+		units:          ident.NewMap[*Unit](),
+		loading:        make(map[string]bool),
+		loadingChain:   make([]string, 0),
+		searchPaths:    searchPaths,
+		cache:          NewUnitCache(),
 	}
 }
 
@@ -147,17 +149,20 @@ func (r *UnitRegistry) LoadUnit(name string, searchPaths []string) (*Unit, error
 }
 
 func (r *UnitRegistry) loadUnit(name string, searchPaths []string, forAnalysis bool) (*Unit, error) {
-	normalized := ident.Normalize(name)
-
-	// Check if already loaded in registry
 	if unit, exists := r.units.Get(name); exists {
 		if !forAnalysis && unit.RecoveryError != nil {
 			return nil, unit.RecoveryError
 		}
 		return unit, nil
 	}
+	if !r.allowDiscovery {
+		return nil, fmt.Errorf("unit %q is not in the compiled program: %w", name, errUnitNotFound)
+	}
+	return r.discoverUnit(name, searchPaths, forAnalysis)
+}
 
-	// Check for circular dependency
+func (r *UnitRegistry) discoverUnit(name string, searchPaths []string, forAnalysis bool) (*Unit, error) {
+	normalized := ident.Normalize(name)
 	if r.loading[normalized] {
 		// Build the cycle path for better error reporting
 		cyclePath := append(r.loadingChain, name)
@@ -544,16 +549,26 @@ func (r *UnitRegistry) ComputeInitializationOrder() ([]string, error) {
 	return initOrder, nil
 }
 
+// Seal keeps the resolved graph and discards all compiler services, including
+// source readers, clock callbacks and the file-backed parse cache. Both the
+// interpreter and lazy lowering must use exactly this set of dependencies.
+func (r *UnitRegistry) Seal() {
+	*r = UnitRegistry{
+		units:             r.units,
+		registrationOrder: r.registrationOrder,
+		cache:             NewUnitCache(),
+	}
+}
+
 // CloneForExecution shares analyzed ASTs while isolating runtime function tables.
 // Each execution needs its own registry because importing unit implementations
-// fills FunctionSymbols lazily.
+// fills FunctionSymbols lazily. A nil registry yields an empty graph. Neither
+// case allows new imports from the filesystem.
 func (r *UnitRegistry) CloneForExecution() *UnitRegistry {
-	clone := NewSourceRegistry(append([]string(nil), r.searchPaths...), r.sources)
-	clone.SetSourceFile(r.sourceFile)
-	clone.SetSourceLookup(r.extensions, r.includeResolver)
-	clone.SetDefines(r.defines)
-	clone.SetDWScriptCompatibility(r.dwscriptCompatibility)
-	clone.SetFilterScript(r.filterScript)
+	clone := &UnitRegistry{units: ident.NewMap[*Unit](), cache: NewUnitCache()}
+	if r == nil {
+		return clone
+	}
 	clone.registrationOrder = slices.Clone(r.registrationOrder)
 	r.units.Range(func(name string, unit *Unit) bool {
 		executionUnit := *unit

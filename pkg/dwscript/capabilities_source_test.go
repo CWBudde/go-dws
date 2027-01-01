@@ -10,10 +10,101 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/cwbudde/go-dws/internal/units"
 )
 
 func sourceGrants(roots ...string) Option {
 	return WithCapabilities(Capabilities{SourceRoots: roots})
+}
+
+func TestCapabilityCompiledUnits(t *testing.T) {
+	dir := t.TempDir()
+	hostSource(t, dir, "Lib.pas", "unit Lib; interface implementation initialization Print('compiled'); end.")
+	hostSource(t, dir, "Extra.pas", "unit Extra; interface implementation end.")
+	for _, restricted := range []bool{false, true} {
+		opts := []Option{WithUnitSearchPaths(dir)}
+		if restricted {
+			opts = append(opts, sourceGrants(dir))
+		}
+		compiler := newHostEngine(t, opts...)
+		runner := newHostEngine(t, WithOutput(nil), WithCapabilities(Capabilities{}))
+		for _, template := range []bool{false, true} {
+			t.Run(fmt.Sprintf("restricted=%t/template=%t", restricted, template), func(t *testing.T) {
+				var p *Program
+				var err error
+				if template {
+					p, err = compiler.CompileTemplate("<?pas uses Lib; ?>", TemplateOptions{IncludeDir: dir})
+				} else {
+					p, err = compiler.Compile("uses Lib;")
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				checkHostRun(t, runner, p, "compiled")
+				for _, registry := range []*units.UnitRegistry{p.unitRegistry, p.unitRegistry.CloneForExecution()} {
+					if _, err := registry.LoadUnit("lib", nil); err != nil {
+						t.Errorf("compiled dependency unavailable: %v", err)
+					}
+					if u, err := registry.LoadUnit("Extra", []string{dir}); err == nil || u != nil {
+						t.Error("discovered a new dependency after compilation")
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestCapabilityUnitPhaseServices(t *testing.T) {
+	dir := t.TempDir()
+	path := hostSource(t, dir, "Lib.pas", `unit Lib; interface implementation
+		initialization Print({$I %TIMESTAMP%});
+		finalization Print(LoadTextFromFile('data')); end.`)
+	h := testClock()
+	c := Capabilities{SourceRoots: []string{dir}, Clock: true, ReadFiles: true}
+	compiler := newHostEngine(t, WithPlatform(h), WithCapabilities(c))
+	p, err := compiler.Compile("uses Lib; Print('body');")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := compiler.CompileTemplate("<?pas uses Lib; ?>body", TemplateOptions{IncludeDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		program *Program
+		name    string
+		mode    CompileMode
+	}{
+		{p, "AST", CompileModeAST}, {page, "template", CompileModeAST}, {p, "VM", CompileModeBytecode},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			live := testClock()
+			live.fs.files["data"] = []byte("live")
+			e := func(grant bool) *Engine {
+				return newHostEngine(t, WithPlatform(live), WithCompileMode(tc.mode), WithOutput(nil),
+					WithCapabilities(Capabilities{ReadFiles: grant}))
+			}
+			checkDeniedFinalizer(t, e(false), tc.program, live)
+			checkHostRun(t, e(true), tc.program, "42bodylive")
+			if len(live.fs.reads) != 1 || live.reads != 0 || h.reads != 2 || len(h.fs.reads) != 0 {
+				t.Errorf("live clock/files=%d/%v, compiler=%d/%v", live.reads, live.fs.reads, h.reads, h.fs.reads)
+			}
+		})
+	}
+}
+
+func checkDeniedFinalizer(t *testing.T, e *Engine, p *Program, live *clockPlatform) {
+	t.Helper()
+	r, err := e.Run(p)
+	if err == nil || !strings.Contains(err.Error(), "file read access denied") ||
+		!strings.Contains(err.Error(), "finalization") || r == nil || r.Success || r.Output != "42body" ||
+		len(live.fs.reads) != 0 {
+		t.Fatalf("denied finalizer: %+v, %v, reads=%v", r, err, live.fs.reads)
+	}
 }
 
 func TestCapabilityHostUnitPreflight(t *testing.T) {

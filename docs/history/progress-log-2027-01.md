@@ -696,3 +696,27 @@ reported line 2. Validation now selects the earliest failing source offset
 with a deterministic tie break. Host, overload and callback race tests
 passed across the API, shell, evaluator and semantic packages. The host
 tests also passed under Node and in five shuffled native runs.
+
+### 20.7 Reusable programs and DWC
+
+`TestCapabilityCompiledUnits` compiled a script and a template with
+`uses Lib`. Both ran on an engine with no source roots, but the saved unit
+registry and its execution copy could still discover `Extra.pas`. This
+happened with both default and restricted compilers. Sealing the graph
+after a successful compilation drops the source roots, file and include
+readers, macro clock, search paths and parse cache before lazy lowering
+can retain them. Execution can only resolve compiled dependencies.
+`TestSealDropsCompilerServices` checks the compiler hooks and the empty
+graph too.
+
+`TestCapabilityProgramServices` switches grants in both directions for
+reads, writes, shared state, clock and sleep, including the first VM
+run of a checked AST. `TestCapabilityDWCServices` found identical bytes
+for each pair of policies and verified denial, success and denial again
+on the same reloaded artifact. Host counters stayed at zero on denial.
+The [reuse guide](../guide/host-capabilities.md#reusing-a-program) explains
+which values travel with the code. A unit still prints its compile-time
+timestamp after the source disappears. Its finalizer uses the runner's
+file grant and preserves earlier output on denial. A granted Go binding
+works on the AST and in a template. VM `Eval` and lazy lowering both
+reject it before entering Go. Targeted Node and race runs passed.
