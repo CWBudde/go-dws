@@ -84,7 +84,7 @@ API, with its names absent from an engine that did not install it.
   `CallMe`, receiver identity and re-entry with `eventL0` through `eventL2` and
   the function and method pointer drivers. Check exception propagation and
   rejection after a callback's lifetime ends.
-- [ ] 21.6 **Retain and release event handlers.** Run the delegate, method,
+- [x] [21.6](https://github.com/CWBudde/go-dws/commit/67dd56909604c33091ce69613bada6ec5e7bdebb) **Retain and release event handlers.** Run the delegate, method,
   factory, manual-free and automatic-free cases. Replace and clear `TFoo.OnTest`,
   then release the sender. Test repeated and concurrent runs with separate
   owners. Keep callback state out of reusable compiled programs.

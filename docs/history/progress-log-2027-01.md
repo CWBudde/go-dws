@@ -922,3 +922,17 @@ engines. Each engine saw its own state and three releases. No call
 reached the compiling engine or an engine missing the grant.
 `TestHostObjectLiveOwner` checks that even nested runs on one engine
 cannot return another execution's live handle.
+
+### 21.7 In-memory WebLib request
+
+`TestWebRequest` and the public package tests first failed to build
+without the request installer. The [System.Net subset](../../pkg/dwscript/weblib/)
+exposes the [upstream static class](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/SimpleServer/dwsWebLibModule.dfm)
+and its read-only header index. The unchanged [driver](../../testdata/fixtures/WebLib/webrequest.pas)
+ran twice with the method and header from [UdwsWebLibModuleTest](../../testdata/fixtures/UdwsWebLibModuleTest.pas).
+Both runs printed `GET` and `World` on separate lines.
+
+The tests cover an absent header, missing request, protected getter,
+duplicate names, a caller mutating the original map and concurrent GET
+and POST requests using separate engines. Ten race-enabled repetitions
+passed. Neither the request unit nor the comparison needs a network service.

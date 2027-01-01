@@ -226,3 +226,44 @@ show repeated runs with different executing engines. For concurrent
 calls, use separate compiled programs. Serialize uses of each program,
 including AST inspection. Each execution owns its handlers, senders
 and attached state. Synchronize Go state shared by multiple calls.
+
+## WebLib request
+
+Import `github.com/cwbudde/go-dws/pkg/dwscript/weblib` to install the
+read-only request members of `System.Net`. Registration implicitly imports
+the static class `WebRequest`. The two members below need no network,
+file access, server or JSON service.
+
+```go
+engine, err := dwscript.New(
+    dwscript.WithOutput(nil),
+    dwscript.WithCapabilities(dwscript.Capabilities{HostUnits: []string{"System.Net"}}),
+)
+if err != nil {
+    return err
+}
+err = weblib.Register(engine, &weblib.Request{
+    Method:  "GET",
+    Headers: map[string]string{"Hello": "World"},
+})
+if err != nil {
+    return err
+}
+result, err := engine.Eval("PrintLn(WebRequest.Method); PrintLn(WebRequest.Header['Hello']);")
+if err != nil {
+    return err
+}
+fmt.Print(result.Output) // GET and World on separate lines
+```
+
+[Registration](../../pkg/dwscript/weblib/weblib.go) copies the method and
+single-valued headers. Header names are case insensitive. Duplicate names
+fail registration and a missing header reads as the empty string. Only
+headers supplied by the host are visible.
+
+Use `weblib.Register(compiler, nil)` when compiling before a request
+exists. Reading either member without a configured request raises
+`EHost`. Register the actual request on the engine that runs the program.
+Use a separate engine per request and a separate program for each
+concurrent execution. The executing engine must grant `System.Net` under
+an explicit policy. DNS lookups and response APIs are outside this subset.
