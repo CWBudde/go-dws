@@ -61,6 +61,9 @@ func (a *Analyzer) AnalyzeUnitWithDependencies(unit *ast.UnitDeclaration, availa
 // The caller may add peer interfaces to availableUnits before calling finish.
 // CompleteUnitMembers settles missing bodies once the importing program ends.
 func (a *Analyzer) PrepareUnit(unit *ast.UnitDeclaration, availableUnits map[string]*SymbolTable) (finish func() error, err error) {
+	if a.hostCalls != nil {
+		a.hostCalls.unitReferences = make(map[*ast.Identifier]*types.FunctionType)
+	}
 	return a.prepareUnit(unit, availableUnits, true)
 }
 

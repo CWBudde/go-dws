@@ -192,6 +192,9 @@ func analyzeUnits(analyzer *semantic.Analyzer, result *Result, opts Options) err
 			return err
 		}
 	}
+	for _, unitAnalyzer := range result.unitAnalyzers {
+		unitAnalyzer.ResolveUnitHostCalls()
+	}
 	return provideProgramUnits(analyzer, result, available)
 }
 
@@ -294,10 +297,10 @@ func (r *Result) collectUnitDiagnostics(unit *units.Unit, unitAnalyzer *semantic
 	directives = append(directives, parserDiagnostics(unit.SectionErrors)...)
 	unitDiagnostics := dropDiagnosticsAfterStop(append(directives, diagnostics...))
 	setDiagnosticSource(unitDiagnostics, unit.FilePath)
-	if r.unitMemberChecks == nil {
-		r.unitMemberChecks = make(map[*units.Unit]*semantic.Analyzer)
+	if r.unitAnalyzers == nil {
+		r.unitAnalyzers = make(map[*units.Unit]*semantic.Analyzer)
 	}
-	r.unitMemberChecks[unit] = unitAnalyzer
+	r.unitAnalyzers[unit] = unitAnalyzer
 	if recovering {
 		if r.unitRecovery == nil {
 			r.unitRecovery = make(map[*units.Unit][]Diagnostic)
@@ -323,8 +326,8 @@ func (r *Result) mergeUnitDiagnostics(main []Diagnostic, level semantic.HintsLev
 	// Private members are checked after the main table, once per imported
 	// unit. Preserve the first uses spelling without sorting unrelated files
 	// by their declaration coordinates.
-	pending := r.unitMemberChecks
-	r.unitMemberChecks = nil
+	pending := r.unitAnalyzers
+	r.unitAnalyzers = nil
 	var privateHints, missingBodies []Diagnostic
 	var visit func(string)
 	visit = func(name string) {

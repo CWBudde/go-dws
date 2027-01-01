@@ -154,7 +154,7 @@ type Result struct {
 	conditionalDefines        []string
 	deferredLexerDiagnostics  []Diagnostic
 	deferredParserDiagnostics []Diagnostic
-	unitMemberChecks          map[*units.Unit]*semantic.Analyzer
+	unitAnalyzers             map[*units.Unit]*semantic.Analyzer
 	unitRecovery              map[*units.Unit][]Diagnostic
 }
 

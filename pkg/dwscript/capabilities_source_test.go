@@ -206,6 +206,73 @@ func TestCapabilityHostUnitExport(t *testing.T) {
 	}
 }
 
+// B can select the public signature of A.Answer before A's implementation
+// has been analyzed. The selected binding must still participate in preflight.
+func TestCapabilityDeferredHostUnit(t *testing.T) {
+	dir := t.TempDir()
+	hostSource(t, dir, "A.pas", `unit A; interface function Answer: Integer;
+		implementation uses B;
+		function Answer: Integer; external 'GoValue';
+		initialization BeforeRun(); end.`)
+	for _, expr := range []string{"A.Answer()", "Answer()"} {
+		t.Run(expr, func(t *testing.T) {
+			hostSource(t, dir, "B.pas", "unit B; interface uses A; implementation initialization Print("+expr+"); end.")
+			for _, source := range []string{"uses A;", "uses B;"} {
+				t.Run(source, func(t *testing.T) {
+					checkDeferredHostUnit(t, dir, source)
+				})
+			}
+		})
+	}
+
+	hostSource(t, dir, "B.pas", "unit B; interface uses A; implementation initialization Print(7); end.")
+	e := typedHostEngine(t, map[string]any{"BeforeRun": func() {}},
+		WithCapabilities(Capabilities{SourceRoots: []string{dir}, HostCalls: []string{"BeforeRun"}}))
+	runSource(t, e, "", "uses B;", "7")
+}
+
+func checkDeferredHostUnit(t *testing.T, dir, source string) {
+	t.Helper()
+	calls := 0
+	before := func() { calls++ }
+	value := func() int64 { calls++; return 42 }
+	compiler := typedHostEngine(t, map[string]any{"BeforeRun": before}, sourceGrants(dir))
+	p, err := compiler.Compile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		fn   any
+		want string
+	}{
+		{value, "access denied"}, {nil, "not registered"},
+		{func() string { calls++; return "wrong" }, "incompatible signature"},
+	} {
+		names := []string{"BeforeRun"}
+		if tc.want != "access denied" {
+			names = append(names, "GoValue")
+		}
+		denied := typedHostEngine(t, map[string]any{"BeforeRun": before}, hostCalls(names...))
+		if tc.fn != nil {
+			if err := denied.RegisterFunction("GoValue", tc.fn); err != nil {
+				t.Fatal(err)
+			}
+		}
+		calls = 0
+		r, err := denied.Run(p)
+		requireHostError(t, err, "GoValue", tc.want)
+		if r != nil || calls != 0 {
+			t.Errorf("%s: %+v %v, calls=%d", tc.want, r, err, calls)
+		}
+	}
+	calls = 0
+	allowed := typedHostEngine(t, map[string]any{"BeforeRun": before, "GoValue": value}, hostCalls("BeforeRun", "GoValue"))
+	checkHostRun(t, allowed, p, "42")
+	if calls != 2 {
+		t.Errorf("granted calls=%d, want 2", calls)
+	}
+}
+
 func TestDependencyClockGrants(t *testing.T) {
 	root := t.TempDir()
 	const macro = "Print({$I %TIMESTAMP%});"

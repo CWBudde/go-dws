@@ -11,27 +11,62 @@ import (
 	"github.com/cwbudde/go-dws/pkg/token"
 )
 
+type hostCallSet struct {
+	bindings       map[*ast.Identifier]*types.FunctionType
+	unitReferences map[*ast.Identifier]*types.FunctionType
+}
+
 // SetHostFunctions installs the immutable signature snapshot shared by the
 // program and its units. Each analyzer records its lookups in calls.
 func (a *Analyzer) SetHostFunctions(functions map[string]*types.FunctionType, calls map[*ast.Identifier]*types.FunctionType) {
 	a.hostFunctions = functions
-	a.hostCalls = calls
+	a.hostCalls = nil
+	if calls != nil {
+		a.hostCalls = &hostCallSet{bindings: calls}
+	}
 }
 
 // An external declaration resolves as a script routine, so it never goes
 // through hostFunction. Record only the selected declaration at each call
 // or reference. Unused declarations and shadowed names need no grant.
 func (a *Analyzer) recordExternalReference(id *ast.Identifier, typ types.Type) {
-	if fn, ok := typ.(*types.FunctionType); ok && fn.ExternalName != "" && a.hostCalls != nil {
-		// A declared routine passes its final dynamic array as one
-		// argument. Only direct Go calls spread a variadic tail.
-		if fn.IsVariadic {
-			declared := *fn
-			declared.IsVariadic, declared.VariadicType = false, nil
-			fn = &declared
-		}
-		a.hostCalls[id] = fn
+	fn, ok := typ.(*types.FunctionType)
+	if !ok || a.hostCalls == nil {
+		return
 	}
+	if a.hostCalls.unitReferences != nil {
+		// In an implementation cycle the peer's public signature can
+		// acquire its external name after we have selected this overload.
+		a.hostCalls.unitReferences[id] = fn
+		return
+	}
+	a.recordDeclaredHostCall(id, fn)
+}
+
+// ResolveUnitHostCalls publishes selected bindings after every unit body
+// has been linked to its public signature, including implementation cycles.
+func (a *Analyzer) ResolveUnitHostCalls() {
+	if a.hostCalls == nil {
+		return
+	}
+	for id, fn := range a.hostCalls.unitReferences {
+		a.recordDeclaredHostCall(id, fn)
+	}
+	a.hostCalls.unitReferences = nil
+}
+
+func (a *Analyzer) recordDeclaredHostCall(id *ast.Identifier, fn *types.FunctionType) {
+	if fn.ExternalName == "" {
+		return
+	}
+	// A declared routine passes its final dynamic array as one
+	// argument. Only direct Go calls spread a variadic tail.
+	if fn.IsVariadic {
+		declared := *fn
+		declared.IsVariadic, declared.VariadicType = false, nil
+		fn = &declared
+	}
+	a.hostCalls.bindings[id] = fn
 }
 
 // hostFunction follows VisitCallExpression: special calls that prepare their
@@ -60,7 +95,7 @@ func (a *Analyzer) hostFunction(callee *ast.Identifier, argc int) *types.Functio
 	if a.hostCalls != nil {
 		// A miss matters too. A later registration could intercept a
 		// builtin that was selected when this call was checked.
-		a.hostCalls[callee] = sig
+		a.hostCalls.bindings[callee] = sig
 	}
 	return sig
 }
