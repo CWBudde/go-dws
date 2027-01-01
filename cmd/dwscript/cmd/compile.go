@@ -54,6 +54,9 @@ Examples:
   # Compile a script to JavaScript for Node.js
   dwscript compile --target js script.dws
 
+  # Select independent JavaScript transformations
+  dwscript compile --target js --js-optimize --js-inline-magics --js-smart-link --js-obfuscate script.dws
+
   # Compile to WebAssembly and run the generated host script
   dwscript compile --target wasm script.dws
   node script.wasm.js
@@ -73,6 +76,10 @@ func init() {
 
 	compileCmd.Flags().StringVar(&compileTarget, "target", "bytecode", "output format (bytecode, ir, js, wasm or llvm)")
 	compileCmd.Flags().StringVarP(&outputFile, "output", "o", "", "output file (default: replace input extension with .dwc, .ir, .js, .wasm.js or .native)")
+	compileCmd.Flags().Bool("js-optimize", false, "fold constants and simplify syntax (js only)")
+	compileCmd.Flags().Bool("js-inline-magics", false, "inline supported builtins (js only)")
+	compileCmd.Flags().Bool("js-smart-link", false, "omit unreachable declarations (js only)")
+	compileCmd.Flags().Bool("js-obfuscate", false, "shorten private identifiers (js only)")
 	compileCmd.Flags().BoolVar(&skipTypeCheck, "skip-type-check", false, "obsolete (all compile targets require type checking)")
 	compileCmd.Flags().BoolVar(&disassemble, "disassemble", false, "show disassembled bytecode after compilation (bytecode only)")
 	compileCmd.Flags().BoolVarP(&compileVerbose, "verbose", "v", false, "verbose output")
@@ -85,7 +92,43 @@ type compileFormat struct {
 	extension string
 }
 
-func selectCompileFormat() (compileFormat, error) {
+// Read flags per invocation. Even an explicit false is a target-specific
+// option, so validate it before opening the source or output.
+func compileJSOptions(cmd *cobra.Command) (js.Options, error) {
+	var opts js.Options
+	if cmd == nil {
+		return opts, nil
+	}
+	flags := cmd.Flags()
+	for _, opt := range []struct {
+		dst  *bool
+		name string
+	}{
+		{&opts.Optimize, "js-optimize"},
+		{&opts.InlineMagics, "js-inline-magics"},
+		{&opts.SmartLink, "js-smart-link"},
+		{&opts.Obfuscate, "js-obfuscate"},
+	} {
+		if !flags.Changed(opt.name) {
+			continue
+		}
+		if compileTarget != "js" {
+			return js.Options{}, fmt.Errorf("--%s requires --target js", opt.name)
+		}
+		value, err := flags.GetBool(opt.name)
+		if err != nil {
+			return js.Options{}, err
+		}
+		*opt.dst = value
+	}
+	return opts, nil
+}
+
+func selectCompileFormat(cmd *cobra.Command) (compileFormat, error) {
+	opts, err := compileJSOptions(cmd)
+	if err != nil {
+		return compileFormat{}, err
+	}
 	var format compileFormat
 	switch compileTarget {
 	case "bytecode":
@@ -93,7 +136,8 @@ func selectCompileFormat() (compileFormat, error) {
 	case "ir":
 		format = compileFormat{emit: dumpIR, label: "IR", extension: ".ir"}
 	case "js":
-		format = compileFormat{emit: js.Emit, label: "JavaScript", extension: ".js"}
+		emit := func(m *ir.Module) ([]byte, error) { return js.EmitWithOptions(m, opts) }
+		format = compileFormat{emit: emit, label: "JavaScript", extension: ".js"}
 	case "wasm":
 		format = compileFormat{emit: wasm.Emit, label: "WebAssembly", extension: ".wasm.js"}
 	case "llvm":
@@ -118,7 +162,7 @@ func compileScript(cmd *cobra.Command, args []string) error {
 			ctx = cmd.Context()
 		}
 	}
-	format, err := selectCompileFormat()
+	format, err := selectCompileFormat(cmd)
 	if err != nil {
 		return err
 	}

@@ -278,8 +278,12 @@ go test -count=1 ./internal/backend/js ./internal/testutil/jsexec
 `js.Emit` takes the same module as the IR runner. It calls `structure.Build`
 and emits an isolated strict-mode function that works in CommonJS and ES
 modules. Each artifact includes its runtime and needs no imports.
-It calls the entry procedure once. The emitter checks builtin signatures
-even in uncalled functions. An unsupported operation fails compilation.
+It calls the entry procedure once. By default the emitter checks builtin
+signatures even in uncalled functions. An unsupported operation fails
+compilation. The [four CLI switches](../guide/javascript.md#command-line)
+enable transformations independently. With smart linking, only reachable
+operations need emitter support. The whole module must still pass IR
+verification.
 
 The `fn_`, `g_` and `v_` prefixes distinguish routine, global and local
 names from JS keywords and runtime helpers. Repeated names get suffixes.

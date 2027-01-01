@@ -164,6 +164,10 @@ node script.wasm.js
 ./bin/dwscript version
 ```
 
+The [standalone JavaScript compiler](docs/guide/javascript.md#command-line)
+accepts `--js-optimize`, `--js-inline-magics`, `--js-smart-link` and
+`--js-obfuscate` independently with `--target js`. All four are off by default.
+
 The [LLVM target](docs/decisions/compiler-backends.md#native-output)
 requires Go and Clang to build. The resulting executable runs without
 those tools. The experimental emitters handle a checked subset and report

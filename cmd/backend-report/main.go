@@ -50,16 +50,40 @@ func main() {
 	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
 }
 
+type reportOptions struct {
+	profile               string
+	timeout               time.Duration
+	list, snapshot, check bool
+}
+
+func (o *reportOptions) selectProfile(name string) error {
+	if _, ok := fixtureconfig.JavaScriptProfileByName(name); !ok {
+		return fmt.Errorf("unknown JavaScript profile %q", name)
+	}
+	o.profile = name
+	return nil
+}
+
+func profileHelp() string {
+	var names []string
+	for _, p := range fixtureconfig.JavaScriptProfiles() {
+		names = append(names, p.Name)
+	}
+	return "upstream test name for --target js (" + strings.Join(names, ", ") + ")"
+}
+
 func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 	flags := flag.NewFlagSet("backend-report", flag.ContinueOnError)
 	flags.SetOutput(diagnostics)
 	name := flags.String("target", "ir", "backend profile (ir, bytecode, bytecode-reload, js for UJSCodeGen, js-dwscript for production JavaScript, wasm or llvm)")
 	suite := flags.String("category", "SimpleScripts", "execution suite directory name")
 	corpus := flags.Bool("corpus", false, "score all upstream code generation folders in order")
-	check := flags.Bool("check", false, "protect named matches and population per folder, cap js mismatches and require at least 90% for bytecode (including reload), js-dwscript, wasm and llvm")
-	snapshot := flags.Bool("print-floor", false, "print candidate floor JSON instead of the report")
-	list := flags.Bool("list-fails", false, "include the stage and reason for each failure")
-	timeout := flags.Duration("timeout", 20*time.Second, "per-fixture backend compilation and execution deadline")
+	var opts reportOptions
+	flags.Func("js-profile", profileHelp(), opts.selectProfile)
+	flags.BoolVar(&opts.check, "check", false, "protect named matches and population per folder, cap js mismatches and require at least 90% for bytecode (including reload), js-dwscript, wasm and llvm")
+	flags.BoolVar(&opts.snapshot, "print-floor", false, "print candidate floor JSON instead of the report")
+	flags.BoolVar(&opts.list, "list-fails", false, "include the stage and reason for each failure")
+	flags.DurationVar(&opts.timeout, "timeout", 20*time.Second, "per-fixture backend compilation and execution deadline")
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
@@ -67,35 +91,61 @@ func run(ctx context.Context, args []string, out, diagnostics io.Writer) int {
 		return 2
 	}
 	suites := selectedCategories(flags, *suite, *corpus)
-	if flags.NArg() != 0 || len(suites) == 0 || *snapshot && (*check || *list || *corpus) {
+	if flags.NArg() != 0 || len(suites) == 0 || opts.snapshot && (opts.check || opts.list || *corpus) {
 		flags.Usage()
 		return 2
 	}
+	if err := opts.validateProfile(*name); err != nil {
+		return fail(diagnostics, 2, err)
+	}
 	score := func(target backend.Target) int {
-		status := 0
-		for _, category := range suites {
-			var report fixture.Report
-			var err error
-			if target.Name == "js" {
-				report, err = fixture.RunJavaScriptCategory(ctx, "testdata/fixtures", category, fixtureconfig.DefaultJSProfile, *timeout)
-			} else {
-				report, err = fixture.RunCategory(ctx, "testdata/fixtures", category, target, *timeout)
-			}
-			if err != nil {
-				return fail(diagnostics, 2, err)
-			}
-			status = max(status, writeReport(out, diagnostics, report, *list, *snapshot, *check))
-			if status == 2 {
-				return status
-			}
-		}
-		return status
+		return opts.score(ctx, target, suites, out, diagnostics)
 	}
 	status := withTarget(ctx, *name, diagnostics, score)
-	if *check && *name == "bytecode" && status != 2 {
+	if opts.check && *name == "bytecode" && status != 2 {
 		status = max(status, score(bytecode.ReloadTarget()))
 	}
 	return status
+}
+
+func (o reportOptions) validateProfile(name string) error {
+	if o.profile != "" && name != fixtureconfig.JSCodegen {
+		return fmt.Errorf("--js-profile requires --target js")
+	}
+	if o.profile != "" && (o.check || o.snapshot) {
+		return fmt.Errorf("cannot use a generic floor for --js-profile")
+	}
+	return nil
+}
+
+func (o reportOptions) score(ctx context.Context, target backend.Target, suites []string, out, diagnostics io.Writer) int {
+	status := 0
+	for _, category := range suites {
+		report, err := o.category(ctx, target, category)
+		if err != nil {
+			return fail(diagnostics, 2, err)
+		}
+		status = max(status, writeReport(out, diagnostics, report, o.list, o.snapshot, o.check))
+		if status == 2 {
+			break
+		}
+	}
+	return status
+}
+
+func (o reportOptions) category(ctx context.Context, target backend.Target, category string) (fixture.Report, error) {
+	const root = "testdata/fixtures"
+	if target.Name != fixtureconfig.JSCodegen {
+		return fixture.RunCategory(ctx, root, category, target, o.timeout)
+	}
+	profile := o.profile
+	if profile == "" {
+		profile = fixtureconfig.DefaultJSProfile
+	}
+	report, err := fixture.RunJavaScriptCategory(ctx, root, category, profile, o.timeout)
+	// Preserve the historical label and floor when no row was requested.
+	report.Profile = o.profile
+	return report, err
 }
 
 // Share the runtime archive across all categories in one invocation.
@@ -173,9 +223,16 @@ func writeReport(out, diagnostics io.Writer, r fixture.Report, list, snapshot, c
 
 func formatReport(r fixture.Report, list bool) string {
 	w := new(strings.Builder)
-	passed := len(r.Passed) + len(r.Diagnostics)
+	passed := r.Matched()
+	if r.Profile != "" {
+		fmt.Fprintf(w, "JavaScript profile %s\n", r.Profile)
+	}
 	fmt.Fprintf(w, "%s/%s   Total %d   Pass %d   Fail %d   Skip %d   %s\n", r.Target, r.Category, r.Scored()+len(r.Skipped), passed, len(r.Failed), len(r.Skipped), fixtureconfig.FormatPassRate(passed, r.Scored()))
-	fmt.Fprintf(w, "Passing executions %d   Matching compiler diagnostics %d\n", len(r.Passed), len(r.Diagnostics))
+	if p, ok := fixtureconfig.JavaScriptProfileByName(r.Profile); ok && p.CompileOnly {
+		fmt.Fprintf(w, "Verified emissions %d   Matching compiler diagnostics %d\n", len(r.Emitted), len(r.Diagnostics))
+	} else {
+		fmt.Fprintf(w, "Passing executions %d   Matching compiler diagnostics %d\n", len(r.Passed), len(r.Diagnostics))
+	}
 	if list {
 		for _, failure := range r.Failed {
 			fmt.Fprintf(w, "%s/%s [%s] %s\n", r.Category, failure.Name, failure.Stage, failure.Detail)

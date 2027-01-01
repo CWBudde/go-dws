@@ -42,8 +42,8 @@ func llvmCheckFile(t *testing.T, path, want string) {
 }
 
 func TestCompileLLVM_Target(t *testing.T) {
-	llvmCLI(t, "")
-	format, err := selectCompileFormat()
+	cmd := llvmCLI(t, "")
+	format, err := selectCompileFormat(cmd)
 	if err != nil || format.extension != ".native" {
 		t.Fatalf("LLVM extension %q: %v", format.extension, err)
 	}

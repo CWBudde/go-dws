@@ -5,9 +5,44 @@ The [production comparison](../decisions/compiler-backends.md#javascript-fixture
 uses DWScript expectations. The [template compiler](templates.md) has its own
 browser host and release settings.
 
+## Command line
+
+Compile a production program with any combination of the four JavaScript
+flags. This example creates an ES module and runs the artifact in Node.
+
+```sh
+go run ./cmd/dwscript compile --target js --js-optimize --js-inline-magics \
+  --js-smart-link --js-obfuscate -o /tmp/fib.mjs testdata/fixtures/Algorithms/fibonacci.pas
+node /tmp/fib.mjs
+```
+
+| Flag | Effect |
+| --- | --- |
+| `--js-optimize` | Fold checked expressions and simplify JavaScript syntax |
+| `--js-inline-magics` | Expand selected builtins at their call sites |
+| `--js-smart-link` | Drop unreachable functions, data and layouts |
+| `--js-obfuscate` | Shorten private identifiers |
+
+All four default to off. Using one with any other target is an error,
+even with `=false`. A failed transformation leaves an existing output
+untouched. None of the flags adds harness defines, changes Variant ownership
+or disables cleanup. Size reduction and direct calls are separate settings
+in the generator API.
+
 ## Upstream compiler profiles
 
 The `js` fixture target follows [UJSCodeGenTests](../../testdata/fixtures/UJSCodeGenTests.pas).
+Select an exact upstream test name with `--js-profile`. Omitting it selects
+`ExecutionNonOptimized` and keeps the original report format. The option
+requires `--target js`. Use `--category` for one folder or `--corpus` for all
+sixteen.
+
+```sh
+go run ./cmd/backend-report --target js --js-profile CompilationNormal --corpus
+go run ./cmd/backend-report --target js --js-profile ExecutionOptimizedAndSmartLinked \
+  --category Algorithms --list-fails
+```
+
 Each row starts with assertions, a symbol dictionary, lexical contexts,
 closures, and restricted `var` arguments. These options also apply to imported
 units. The driver receives its basename as `%MAINFILE%`. Includes search

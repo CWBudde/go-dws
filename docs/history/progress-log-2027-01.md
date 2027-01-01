@@ -245,3 +245,29 @@ Both obfuscated profiles kept all 923 executions and 17 matching compiler
 diagnostics and reproduced the 35 differing outputs exactly. Neither
 skipped a driver. The focused race tests on Node 22 and all 129 browser
 comparisons passed.
+
+### 18.11. Production flags and upstream profile selection
+
+The [compile command](../../cmd/dwscript/cmd/compile.go) and
+[report command](../../cmd/backend-report/main.go) initially rejected all
+five new options. Each production switch now selects only its own transform.
+The CLI tests inspect generated calls, constants, private names and a dead
+routine, then run each emitted module in Node. Every combination tested
+printed 12341 and 255. Explicit false values preserved the default bytes.
+
+The default Fibonacci output file matched the pre-phase compiler byte for
+byte at 98,076 bytes. The four flags together produced 63,611 bytes. Both
+printed the ten lines from `F2 = 1` through `F11 = 89`. The CLI rejected
+a reachable array of length 4,294,967,296 after linking and left the old
+output intact. A malformed trusted block exercised an esbuild parse error
+through the same output path and also preserved the old file.
+
+`--js-profile` accepts exact upstream names for the `js` target. Unknown
+names, empty names and invalid targets fail before any report. A two-driver
+test distinguishes the optimized expectation from the unoptimized one and
+counts a matching compiler rejection separately in all nine rows.
+
+With Node absent from `PATH`, the CLI scored 958 emissions and 17 matching
+rejections in each of the two full compile-only rows, with no failures or
+skips. All seven execution names also ran both `InnerClassesPass` drivers
+through the CLI.

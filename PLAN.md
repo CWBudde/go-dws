@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **18.11**.
+Start with **18.12**.
 Work down one checklist at a time. The dependencies below allow independent
 work on the JavaScript backend, parser tools and embedding API.
 
@@ -133,12 +133,12 @@ inlining is enabled.
   an override reached through a base, an interface and a metaclass. Assert
   a direct call only in the proven case. Retain nil checks, receiver lifetime
   and evaluation order.
-- [x] 18.10 **Check obfuscation and size separately.** Prove a private
+- [x] [18.10](https://github.com/CWBudde/go-dws/commit/31f8f874c60532ebd55f6c86c31fa8502c61737d) **Check obfuscation and size separately.** Prove a private
   identifier changes while published, external and diagnostic names remain
   usable. Test reserved words, shadowing, captured locals and runtime name
   collisions. Compare byte counts with and without size optimization on a
   fixed sample. Require deterministic, valid CommonJS and ES module output.
-- [ ] 18.11 **Expose explicit CLI choices.** Add `--js-optimize`, `--js-inline-magics`,
+- [x] 18.11 **Expose explicit CLI choices.** Add `--js-optimize`, `--js-inline-magics`,
   `--js-smart-link` and `--js-obfuscate` to [compile](cmd/dwscript/cmd/compile.go).
   Let [backend-report](cmd/backend-report/) select a row by upstream test name
   with `--js-profile`. Reject unknown profiles and invalid target combinations
