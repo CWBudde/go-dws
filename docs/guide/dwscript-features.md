@@ -1369,7 +1369,9 @@ extension. `Invariants` can also name an ordinary field.
 
 ### Attributes
 
-**Test Evidence**: `AttributesFail/`, `internal/frontend/attribute_diagnostics_test.go`
+See [diagnostics](../../internal/frontend/attribute_diagnostics_test.go),
+[member bindings](../../internal/frontend/member_attributes_test.go) and
+[formatter checks](../../pkg/printer/attributes_test.go).
 
 #### DWScript Features
 - Attribute declarations: `[AttributeName]`
@@ -1379,10 +1381,25 @@ extension. `Invariants` can also name an ordinary field.
 - RTTI access to attributes
 
 #### go-dws Status
-- The compiler checks bracketed constructors on type declarations. For
-  example, `[Audit]` can refer to an `AuditAttribute` class derived from
-  `TCustomAttribute`. Missing brackets and dangling attributes are diagnosed.
-- Attribute reflection, member attachment and printer round trips are incomplete.
+A bracketed constructor can precede a type name or a class field, property
+or method. Write the brackets after the visibility keyword and before any
+`class` modifier. The compiler tries `AuditAttribute` for `[Audit]` when it
+derives from `TCustomAttribute`. Repeated attributes keep their order.
+
+```pascal
+type AuditAttribute = class(TCustomAttribute);
+type [Audit] TEntry = class
+   published
+      [Audit][TCustomAttribute()] Value: Integer;
+      [Audit] property Item: Integer read Value;
+end;
+```
+
+The AST stores each list on the declaration's `Identifier.Attributes`.
+Names grouped in a single field declaration share the list. Both formatter
+profiles preserve the brackets. A constant, visibility change or class end
+cannot receive pending attributes. Checking an attribute does not execute
+its constructor.
 
 ---
 

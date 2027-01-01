@@ -12,10 +12,10 @@ import (
 // Member signatures are installed by kind, but a collision names the earlier
 // member in source order. Keep the first field or property for later lookup.
 // A method hidden by a conflicting field or property no longer needs a body.
-func (a *Analyzer) checkClassMemberCollisions(decl *ast.ClassDecl, owner *types.ClassType) map[*ast.Identifier]bool {
+func (a *Analyzer) checkClassMemberCollisions(members []classMemberName, owner *types.ClassType) map[*ast.Identifier]bool {
 	seen := existingClassMembers(owner)
 	var conflicts map[*ast.Identifier]bool
-	for _, current := range classMembersInOrder(decl) {
+	for _, current := range members {
 		key := ident.Normalize(current.name)
 		prev, found := seen[key]
 		if !found && current.kind == "class" {

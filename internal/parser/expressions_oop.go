@@ -130,7 +130,9 @@ func (p *Parser) parseNewExpression() ast.Expression {
 		// treat the dot as part of the type name. Otherwise, leave it for
 		// regular member access parsing.
 		afterIdent := p.cursor.Peek(3)
-		if afterIdent.Type != lexer.DOT && afterIdent.Type != lexer.LPAREN && afterIdent.Type != lexer.LBRACK {
+		// In [Unit.Mark] the bracket ends the constructor itself.
+		attributeEnd := newToken.Type == lexer.LBRACK && afterIdent.Type == lexer.RBRACK
+		if !attributeEnd && afterIdent.Type != lexer.DOT && afterIdent.Type != lexer.LPAREN && afterIdent.Type != lexer.LBRACK {
 			break
 		}
 

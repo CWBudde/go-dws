@@ -271,7 +271,7 @@ func (p *Parser) parseClassMethod(owner *ast.ClassDecl) *ast.FunctionDecl {
 }
 
 // parseClassLevelMember parses class-level members (class var/const/property/method/operator).
-func (p *Parser) parseClassLevelMember(cursor *TokenCursor, classDecl *ast.ClassDecl, currentVisibility ast.Visibility) *TokenCursor {
+func (p *Parser) parseClassLevelMember(cursor *TokenCursor, classDecl *ast.ClassDecl, currentVisibility ast.Visibility, attributes []ast.Expression) *TokenCursor {
 	// Operators can be introduced by either "operator" or "class operator".
 	classToken := cursor.Current()
 	if classToken.Type == lexer.CLASS {
@@ -286,6 +286,7 @@ func (p *Parser) parseClassLevelMember(cursor *TokenCursor, classDecl *ast.Class
 		fields := p.parseFieldDeclarations(currentVisibility)
 		for _, field := range fields {
 			if field != nil {
+				field.Name.Attributes = attributes
 				field.IsClassVar = true // Mark as class variable
 				classDecl.Fields = append(classDecl.Fields, field)
 			}
@@ -302,6 +303,7 @@ func (p *Parser) parseClassLevelMember(cursor *TokenCursor, classDecl *ast.Class
 		// Class property: class property Name: Type read GetName write SetName;
 		property := p.parseClassProperty(classDecl)
 		if property != nil {
+			property.Name.Attributes = attributes
 			property.Visibility = currentVisibility
 			property.IsClassProperty = true // Mark as class property
 			classDecl.Properties = append(classDecl.Properties, property)
@@ -317,6 +319,7 @@ func (p *Parser) parseClassLevelMember(cursor *TokenCursor, classDecl *ast.Class
 		method := p.parseClassMethod(classDecl)
 		if method != nil {
 			method.IsClassMethod = true // Mark as class method
+			method.Name.Attributes = attributes
 			method.Visibility = currentVisibility
 			classDecl.Methods = append(classDecl.Methods, method)
 		}
@@ -328,7 +331,7 @@ func (p *Parser) parseClassLevelMember(cursor *TokenCursor, classDecl *ast.Class
 }
 
 // parseInstanceLevelMember parses instance-level members (regular fields, methods, properties, etc.).
-func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.ClassDecl, currentVisibility ast.Visibility) *TokenCursor {
+func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.ClassDecl, currentVisibility ast.Visibility, attributes []ast.Expression) *TokenCursor {
 	currentType := cursor.Current().Type
 	if classDecl.IsAnonymous && (currentType == lexer.STRING || currentType == lexer.IDENT && cursor.Peek(1).Type == lexer.EQ) {
 		field := p.parseBrowserInitializer()
@@ -354,6 +357,7 @@ func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.Cl
 		// Regular instance method declaration
 		method := p.parseClassMethod(classDecl)
 		if method != nil {
+			method.Name.Attributes = attributes
 			method.Visibility = currentVisibility
 			classDecl.Methods = append(classDecl.Methods, method)
 		}
@@ -363,6 +367,7 @@ func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.Cl
 		method := p.parseClassMethod(classDecl)
 		if method != nil {
 			method.IsConstructor = true
+			method.Name.Attributes = attributes
 			method.Visibility = currentVisibility
 			classDecl.Methods = append(classDecl.Methods, method)
 		}
@@ -372,6 +377,7 @@ func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.Cl
 		method := p.parseClassMethod(classDecl)
 		if method != nil {
 			method.IsDestructor = true
+			method.Name.Attributes = attributes
 			method.Visibility = currentVisibility
 			classDecl.Methods = append(classDecl.Methods, method)
 		}
@@ -380,6 +386,7 @@ func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.Cl
 		// Property declaration
 		property := p.parseClassProperty(classDecl)
 		if property != nil {
+			property.Name.Attributes = attributes
 			property.Visibility = currentVisibility
 			classDecl.Properties = append(classDecl.Properties, property)
 			p.addAutoPropertyBackingField(classDecl, property)
@@ -391,7 +398,7 @@ func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.Cl
 		p.cursor = cursor
 		switch cursor.Peek(1).Type {
 		case lexer.COLON, lexer.COMMA, lexer.ASSIGN, lexer.EQ:
-			p.parseInstanceFields(classDecl, currentVisibility)
+			p.parseInstanceFields(classDecl, currentVisibility, attributes)
 			return p.cursor
 		}
 		if classDecl.Invariants != nil {
@@ -425,7 +432,7 @@ func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.Cl
 				classDecl.Constants = append(classDecl.Constants, constant)
 			}
 		case lexer.COLON, lexer.COMMA, lexer.ASSIGN:
-			p.parseInstanceFields(classDecl, currentVisibility)
+			p.parseInstanceFields(classDecl, currentVisibility, attributes)
 		default:
 			// Unexpected identifier in class body - likely a field missing its type declaration
 			p.addExpected(lexer.COLON)
@@ -448,13 +455,14 @@ func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.Cl
 	return p.cursor
 }
 
-func (p *Parser) parseInstanceFields(decl *ast.ClassDecl, visibility ast.Visibility) {
+func (p *Parser) parseInstanceFields(decl *ast.ClassDecl, visibility ast.Visibility, attributes []ast.Expression) {
 	fields := p.parseFieldDeclarations(visibility)
 	if fields != nil && p.curTokenIs(lexer.SEMICOLON) {
 		p.parseClassFieldQualifiers(fields)
 	}
 	for _, field := range fields {
 		if field != nil {
+			field.Name.Attributes = attributes
 			decl.Fields = append(decl.Fields, field)
 		}
 	}
@@ -530,8 +538,7 @@ func (p *Parser) classBody(nameIdent *ast.Identifier, anonymous bool) *ast.Class
 		return classDecl
 	}
 
-	pendingAttributes, ok := p.classMembers(classDecl)
-	if !ok {
+	if !p.classMembers(classDecl) {
 		builder.Finish(classDecl)
 		annotateDeclaringClass(classDecl)
 		return classDecl
@@ -553,9 +560,6 @@ func (p *Parser) classBody(nameIdent *ast.Identifier, anonymous bool) *ast.Class
 		return classDecl
 	}
 
-	for _, open := range pendingAttributes {
-		p.recordError(NewParserError(open.Pos, open.Length(), "Dangling attribute declaration", ErrInvalidSyntax))
-	}
 	classDecl.CompletionPos = cursor.Current().Pos
 	if anonymous {
 		builder.Finish(classDecl)
@@ -636,7 +640,7 @@ func (p *Parser) classModifiers(classDecl *ast.ClassDecl) {
 	}
 }
 
-func (p *Parser) classMembers(classDecl *ast.ClassDecl) ([]lexer.Token, bool) {
+func (p *Parser) classMembers(classDecl *ast.ClassDecl) bool {
 	// Parse class body (fields and methods) until 'end'
 	cursor := p.cursor.Advance() // move past 'class' or ')' or 'abstract' or 'external' or external name
 	p.cursor = cursor
@@ -649,7 +653,6 @@ func (p *Parser) classMembers(classDecl *ast.ClassDecl) ([]lexer.Token, bool) {
 
 	// Default visibility is public
 	currentVisibility := ast.VisibilityPublic
-	var pendingAttributes []lexer.Token
 
 	for cursor.Current().Type != lexer.END && cursor.Current().Type != lexer.EOF {
 		// Skip semicolons
@@ -659,17 +662,27 @@ func (p *Parser) classMembers(classDecl *ast.ClassDecl) ([]lexer.Token, bool) {
 			continue
 		}
 
-		// A pending attribute without a declaration is diagnosed at class end.
+		var attributes []ast.Expression
 		if cursor.Current().Type == lexer.LBRACK {
-			p.cursor = cursor
-			open := cursor.Current()
-			if p.parseAttribute() == nil {
-				return nil, false
+			var opens []lexer.Token
+			for cursor.Current().Type == lexer.LBRACK {
+				opens = append(opens, cursor.Current())
+				attr := p.parseAttribute()
+				if attr == nil {
+					return false
+				}
+				attributes = append(attributes, attr)
+				cursor = p.cursor.Advance()
+				p.cursor = cursor
 			}
-			pendingAttributes = append(pendingAttributes, open)
-			cursor = p.cursor.Advance()
-			p.cursor = cursor
-			continue
+			// A section boundary or an unsupported declaration consumes the
+			// entire group. Never transfer it to a later member.
+			if !attributeTarget(cursor) {
+				for _, open := range opens {
+					p.recordError(NewParserError(open.Pos, open.Length(), "Dangling attribute declaration", ErrInvalidSyntax))
+				}
+				continue
+			}
 		}
 
 		// Nested type declarations inside the class body
@@ -693,20 +706,20 @@ func (p *Parser) classMembers(classDecl *ast.ClassDecl) ([]lexer.Token, bool) {
 		}
 
 		if cursor.Current().Type == lexer.CLASS || cursor.Current().Type == lexer.OPERATOR {
-			cursor = p.parseClassLevelMember(cursor, classDecl, currentVisibility)
+			cursor = p.parseClassLevelMember(cursor, classDecl, currentVisibility, attributes)
 		} else {
-			cursor = p.parseInstanceLevelMember(cursor, classDecl, currentVisibility)
+			cursor = p.parseInstanceLevelMember(cursor, classDecl, currentVisibility, attributes)
 		}
 
 		if p.stopped() {
-			return nil, false
+			return false
 		}
 
 		cursor = cursor.Advance()
 		p.cursor = cursor
 	}
 
-	return pendingAttributes, true
+	return true
 }
 
 // annotateDeclaringClass records the owning class name on every routine declared

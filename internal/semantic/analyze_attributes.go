@@ -5,9 +5,9 @@ import (
 	"github.com/cwbudde/go-dws/pkg/ast"
 )
 
-// analyzeTypeAttributes uses the same constructor lookup as a new expression.
+// analyzeAttributes uses the same constructor lookup as a new expression.
 // DWScript resolves [Audit] to AuditAttribute first if it is an attribute class.
-func (a *Analyzer) analyzeTypeAttributes(name *ast.Identifier) {
+func (a *Analyzer) analyzeAttributes(name *ast.Identifier) {
 	if name == nil || len(name.Attributes) == 0 {
 		return
 	}
@@ -34,6 +34,14 @@ func (a *Analyzer) analyzeTypeAttributes(name *ast.Identifier) {
 		class, isClass := types.GetUnderlyingType(typ).(*types.ClassType)
 		if !isClass || !types.IsSubclassOf(class, base) {
 			a.addStructuredError(NewGenericError(pos, "Subclass of TCustomAttribute expected"))
+			continue
+		}
+		// The synthetic "new" is local to checking. Bind the real source
+		// node so specializations and imported units keep both the selected
+		// constructor and the spelling used by the formatter.
+		a.semanticInfo.SetResolvedType(expr, class)
+		if binding, ok := a.semanticInfo.GetOverload(&call); ok {
+			a.semanticInfo.SetOverload(expr, binding)
 		}
 	}
 }

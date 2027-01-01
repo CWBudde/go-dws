@@ -614,7 +614,13 @@ func (a *Analyzer) analyzeClassDecl(decl *ast.ClassDecl) {
 		return
 	}
 
-	conflicts := a.checkClassMemberCollisions(decl, classType)
+	members := classMembersInOrder(decl)
+	for _, member := range members {
+		if !member.isType() {
+			a.analyzeAttributes(member.id)
+		}
+	}
+	conflicts := a.checkClassMemberCollisions(members, classType)
 	a.setupNestedTypes(decl, className, conflicts)
 	defer func() { a.currentNestedTypes = nil }()
 

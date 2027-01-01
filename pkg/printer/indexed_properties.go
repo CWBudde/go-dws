@@ -30,6 +30,7 @@ func (p *Printer) printIndexExpression(ie *ast.IndexExpression) {
 }
 
 func (p *Printer) printPropertyDecl(pd *ast.PropertyDecl) {
+	p.printAttributes(pd.Name)
 	if pd.IsClassProperty {
 		p.write("class")
 		p.space()

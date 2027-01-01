@@ -93,7 +93,7 @@ type Identifier struct {
 	// QualifierPos starts a qualified name when Token anchors diagnostics at
 	// the last component, as in new TOuter.TInner(). Nil when Token starts the name.
 	QualifierPos *token.Position
-	// Attributes holds the constructor expressions preceding a declared type name.
+	// Attributes holds the constructor expressions preceding a type or class member, in source order.
 	Attributes []Expression
 	Value      string
 	TypeArgs   []TypeExpression

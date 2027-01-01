@@ -95,30 +95,30 @@ func (a *Analyzer) analyzeStatement(stmt ast.Statement) {
 	case *ast.ReturnStatement:
 		a.analyzeReturn(s)
 	case *ast.ClassDecl:
-		a.analyzeTypeAttributes(s.Name)
+		a.analyzeAttributes(s.Name)
 		a.analyzeClassDecl(s)
 	case *ast.InterfaceDecl:
-		a.analyzeTypeAttributes(s.Name)
+		a.analyzeAttributes(s.Name)
 		a.analyzeInterfaceDecl(s)
 	case *ast.OperatorDecl:
 		a.analyzeOperatorDecl(s)
 	case *ast.EnumDecl:
-		a.analyzeTypeAttributes(s.Name)
+		a.analyzeAttributes(s.Name)
 		a.analyzeEnumDecl(s)
 	case *ast.RecordDecl:
-		a.analyzeTypeAttributes(s.Name)
+		a.analyzeAttributes(s.Name)
 		a.analyzeRecordDecl(s)
 	case *ast.HelperDecl:
-		a.analyzeTypeAttributes(s.Name)
+		a.analyzeAttributes(s.Name)
 		a.analyzeHelperDecl(s)
 	case *ast.SetDecl:
-		a.analyzeTypeAttributes(s.Name)
+		a.analyzeAttributes(s.Name)
 		a.analyzeSetDecl(s)
 	case *ast.ArrayDecl:
-		a.analyzeTypeAttributes(s.Name)
+		a.analyzeAttributes(s.Name)
 		a.analyzeArrayDecl(s)
 	case *ast.TypeDeclaration:
-		a.analyzeTypeAttributes(s.Name)
+		a.analyzeAttributes(s.Name)
 		a.analyzeTypeDeclaration(s)
 	case *ast.RaiseStatement:
 		a.analyzeRaiseStatement(s)

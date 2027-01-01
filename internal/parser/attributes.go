@@ -21,3 +21,23 @@ func (p *Parser) parseAttribute() ast.Expression {
 	p.nextToken()
 	return expr
 }
+
+// attributeTarget recognizes the declarations whose names can own a
+// constructor list. In particular, "N = 1" in a class declares a constant.
+func attributeTarget(cursor *TokenCursor) bool {
+	switch cursor.Current().Type {
+	case lexer.IDENT, lexer.INVARIANTS:
+		switch cursor.Peek(1).Type {
+		case lexer.COLON, lexer.COMMA, lexer.ASSIGN:
+			return true
+		}
+	case lexer.CLASS:
+		switch cursor.Peek(1).Type {
+		case lexer.FUNCTION, lexer.PROCEDURE, lexer.METHOD, lexer.PROPERTY, lexer.VAR:
+			return true
+		}
+	case lexer.FUNCTION, lexer.PROCEDURE, lexer.METHOD, lexer.PROPERTY, lexer.CONSTRUCTOR, lexer.DESTRUCTOR:
+		return true
+	}
+	return false
+}

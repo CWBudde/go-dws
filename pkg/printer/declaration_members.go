@@ -120,8 +120,18 @@ func (p *Printer) printClassMembers(cd *ast.ClassDecl) {
 	for _, constant := range cd.Constants {
 		members.add(constant, func() { p.printConstDecl(constant) })
 	}
-	for _, field := range cd.Fields {
-		members.add(field, func() { p.printMemberField(field, field.IsClassVar, len(cd.VisibilitySections) > 0) })
+	for fields := cd.Fields; len(fields) > 0; {
+		// In a comma group the parser shares one constructor list. Keep
+		// that group intact without merging separately written attributes.
+		first := fields[0]
+		n := 1
+		for n < len(fields) && len(first.Name.Attributes) > 0 && len(fields[n].Name.Attributes) > 0 &&
+			first.Name.Attributes[0] == fields[n].Name.Attributes[0] {
+			n++
+		}
+		rest := fields[1:n]
+		members.add(first, func() { p.printMemberField(first, first.IsClassVar, len(cd.VisibilitySections) > 0, rest...) })
+		fields = fields[n:]
 	}
 	for _, prop := range cd.Properties {
 		members.add(prop, func() { p.printPropertyDecl(prop) })
@@ -140,7 +150,8 @@ func (p *Printer) printClassMembers(cd *ast.ClassDecl) {
 	p.printMembers(members, cd.VisibilitySections, false)
 }
 
-func (p *Printer) printMemberField(field *ast.FieldDecl, classVar, sections bool) {
+func (p *Printer) printMemberField(field *ast.FieldDecl, classVar, sections bool, rest ...*ast.FieldDecl) {
+	p.printAttributes(field.Name)
 	if sections {
 		// The actual section keyword is emitted once at its source position.
 		public := *field
@@ -151,7 +162,7 @@ func (p *Printer) printMemberField(field *ast.FieldDecl, classVar, sections bool
 		p.write("class var")
 		p.requiredSpace()
 	}
-	p.printFieldDecl(field)
+	p.printFieldDecl(field, rest)
 }
 
 func (p *Printer) printRecordBody(rd *ast.RecordDecl) {

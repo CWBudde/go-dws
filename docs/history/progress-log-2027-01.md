@@ -1202,3 +1202,28 @@ corresponding unit granted.
   reports matched the base. Both VM paths kept 973/976 scored matches.
   `just filter-check` passed 10 HTML, 57 ordinary JS, 57 release JS
   and five diagnostic cases after running Chromium outside the sandbox.
+
+## Phase 23. Script attributes and reflection
+
+### 23.1. Attribute attachment
+
+At [6b2785f6](https://github.com/CWBudde/go-dws/commit/6b2785f6c77c9b90034f3be088575f0cb5f8cbfd),
+`TestCompile_MemberAttributes` accepted the type control but reported five
+dangling attributes for five valid constructors on members. A unit containing
+`TBox<T>` failed to parse for the same reason. After attaching the expressions,
+`TestCompile_UnitAttributeBindings` still found no checked constructor on the
+source node. The analyzer had checked a temporary copy. It now retains the
+resolved class and overload on each source expression, including separate
+Integer and String specializations. `TestCompile_QualifiedAttribute` also
+caught the missing closing-bracket case for `[Tags.Mark]` without parentheses.
+
+The [pinned compiler](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L14693-L14765)
+bags constructors for type declarations. Member attachment is the Phase 23
+extension. Constants and visibility boundaries keep the dangling diagnostic.
+Both original `AttributesFail` lists still match, including positions.
+
+`TestMemberAttributeFormatting` first reported parse errors in both profiles.
+Detailed printing then lost the brackets and the static modifier. Both
+profiles now pass token checks, a second formatting pass and AST traversal.
+`TestAttributeGroupFormatting` also covers short classes and shared fields.
+See the [guide](../guide/dwscript-features.md#attributes).

@@ -100,8 +100,10 @@ func (p *Printer) printArrayLiteral(al *ast.ArrayLiteralExpression) {
 }
 
 func (p *Printer) printNewArrayExpression(nae *ast.NewArrayExpression) {
-	p.write("new")
-	p.space()
+	if nae.Token.Type != token.LBRACK {
+		p.write("new")
+		p.space()
+	}
 	p.printDWScript(nae.ElementTypeName)
 	p.write("[")
 	for i, dim := range nae.Dimensions {
@@ -130,7 +132,8 @@ func (p *Printer) printNewExpression(ne *ast.NewExpression) {
 	// The parser represents T.Create(...) and new T(...) with the same
 	// node. Preserve the spelling, including the empty pair on Create().
 	explicit := ne.ConstructorPos.IsValid()
-	if !explicit {
+	attribute := ne.Token.Type == token.LBRACK
+	if !explicit && !attribute {
 		p.write("new")
 		p.space()
 	}
@@ -145,7 +148,7 @@ func (p *Printer) printNewExpression(ne *ast.NewExpression) {
 	if explicit {
 		p.write(".Create")
 	}
-	if explicit || len(ne.Arguments) > 0 {
+	if explicit || len(ne.Arguments) > 0 || (attribute && ne.EndPos.IsValid() && ne.Operand == nil) {
 		p.write("(")
 		for i, arg := range ne.Arguments {
 			p.printDWScript(arg)
@@ -612,6 +615,11 @@ func (p *Printer) printMethodModifiers(fd *ast.FunctionDecl) {
 		p.requiredSpace()
 		p.write("final")
 	}
+	if fd.IsStatic {
+		p.write(";")
+		p.requiredSpace()
+		p.write("static")
+	}
 }
 
 func (p *Printer) printExternalDirective(fd *ast.FunctionDecl) {
@@ -700,6 +708,7 @@ func (p *Printer) printFunctionDirectives(fd *ast.FunctionDecl) bool {
 }
 
 func (p *Printer) printFunctionDecl(fd *ast.FunctionDecl) {
+	p.printAttributes(fd.Name)
 	// Print visibility for class methods (only if not public and part of a class)
 	// Standalone functions don't have visibility modifiers
 	if fd.ClassName != nil && !fd.ClassName.Pos().IsValid() && fd.Visibility != ast.VisibilityPublic {
@@ -802,9 +811,24 @@ func (p *Printer) printParameterGroup(group []*ast.Parameter) {
 	}
 }
 
+// Attributes precede the entire declaration, including "class" on
+// static members, but follow "type" on a type declaration.
+func (p *Printer) printAttributes(name *ast.Identifier) {
+	if name == nil {
+		return
+	}
+	for _, expr := range name.Attributes {
+		p.write("[")
+		p.printDWScript(expr)
+		p.write("]")
+		p.space()
+	}
+}
+
 func (p *Printer) printClassDecl(cd *ast.ClassDecl) {
 	p.write("type")
 	p.space()
+	p.printAttributes(cd.Name)
 	p.printDWScript(cd.Name)
 	p.printTypeParameters(cd.TypeParams)
 	p.space()
@@ -856,6 +880,11 @@ func (p *Printer) printClassDecl(cd *ast.ClassDecl) {
 		}
 	}
 
+	// A parsed short declaration, including "class(TCustomAttribute);",
+	// has no member list. An explicit empty body has a non-nil list.
+	if cd.CompletionPos.IsValid() && cd.Fields == nil {
+		return
+	}
 	p.newline()
 
 	// Print members
@@ -866,7 +895,7 @@ func (p *Printer) printClassDecl(cd *ast.ClassDecl) {
 	p.write("end")
 }
 
-func (p *Printer) printFieldDecl(fd *ast.FieldDecl) {
+func (p *Printer) printFieldDecl(fd *ast.FieldDecl, rest []*ast.FieldDecl) {
 	// Print visibility if not public
 	if fd.Visibility != ast.VisibilityPublic {
 		p.write(fd.Visibility.String())
@@ -874,6 +903,11 @@ func (p *Printer) printFieldDecl(fd *ast.FieldDecl) {
 	}
 
 	p.printDWScript(fd.Name)
+	for _, field := range rest {
+		p.write(",")
+		p.space()
+		p.printDWScript(field.Name)
+	}
 
 	// Handle type inference syntax (Type is nil, only InitValue present)
 	if fd.Type != nil {
@@ -905,6 +939,7 @@ func (p *Printer) printFieldDecl(fd *ast.FieldDecl) {
 func (p *Printer) printRecordDecl(rd *ast.RecordDecl) {
 	p.write("type")
 	p.space()
+	p.printAttributes(rd.Name)
 	p.printDWScript(rd.Name)
 	p.printTypeParameters(rd.TypeParams)
 	p.space()
@@ -916,6 +951,7 @@ func (p *Printer) printRecordDecl(rd *ast.RecordDecl) {
 func (p *Printer) printEnumDecl(ed *ast.EnumDecl) {
 	p.write("type")
 	p.space()
+	p.printAttributes(ed.Name)
 	p.printDWScript(ed.Name)
 	p.space()
 	p.write("=")
@@ -942,6 +978,7 @@ func (p *Printer) printEnumDecl(ed *ast.EnumDecl) {
 func (p *Printer) printArrayDecl(ad *ast.ArrayDecl) {
 	p.write("type")
 	p.space()
+	p.printAttributes(ad.Name)
 	p.printDWScript(ad.Name)
 	p.space()
 	p.write("=")
@@ -956,6 +993,7 @@ func (p *Printer) printArrayDecl(ad *ast.ArrayDecl) {
 func (p *Printer) printSetDecl(sd *ast.SetDecl) {
 	p.write("type")
 	p.space()
+	p.printAttributes(sd.Name)
 	p.printDWScript(sd.Name)
 	p.space()
 	p.write("=")
@@ -970,6 +1008,7 @@ func (p *Printer) printSetDecl(sd *ast.SetDecl) {
 func (p *Printer) printInterfaceDecl(id *ast.InterfaceDecl) {
 	p.write("type")
 	p.space()
+	p.printAttributes(id.Name)
 	p.printDWScript(id.Name)
 	p.space()
 	p.write("=")
@@ -1028,6 +1067,7 @@ func (p *Printer) printInterfaceMethodDecl(imd *ast.InterfaceMethodDecl) {
 func (p *Printer) printTypeDeclaration(td *ast.TypeDeclaration) {
 	p.write("type")
 	p.space()
+	p.printAttributes(td.Name)
 	p.printDWScript(td.Name)
 	p.space()
 	p.write("=")
@@ -1120,6 +1160,7 @@ func (p *Printer) printOldExpression(oe *ast.OldExpression) {
 func (p *Printer) printHelperDecl(hd *ast.HelperDecl) {
 	p.write("type")
 	p.space()
+	p.printAttributes(hd.Name)
 	p.printDWScript(hd.Name)
 	p.space()
 	p.write("=")
