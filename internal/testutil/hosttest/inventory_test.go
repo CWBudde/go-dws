@@ -32,7 +32,7 @@ var manifest = []suite{
 	{phase: 22, folder: "IniFileLib", setup: "UdwsIniFileTests.pas", units: "System.IniFiles", services: "memory only", drivers: []string{"erase_delete", "memory"}},
 	{phase: 22, folder: "FunctionsFile", setup: "UdwsFunctionsTests.pas", units: "System.FilePaths", services: "pure paths (dwsFileFunctions)", drivers: []string{"changefileext", "extract"},
 		excluded: strings.Fields("enum expand fileopen fileread fileseek filesize filetime flush locked read_write_binary readlines rename_copy subdir")},
-	{phase: 23, folder: "FunctionsRTTI", setup: "UdwsFunctionsTests.pas", units: "dwsRTTIFunctions (internal)", services: "script metadata only",
+	{phase: 23, folder: "FunctionsRTTI", setup: "UdwsFunctionsTests.pas", units: "System.RTTI", services: "script metadata only (dwsRTTIFunctions)",
 		drivers: strings.Fields("class_attribs field_enum method_call method_enum property_enum property_event")},
 	{phase: 24, folder: "FunctionsMathComplex", setup: "UdwsFunctionsTests.pas", units: "dwsMathComplexFunctions (internal)", services: "arithmetic", drivers: strings.Fields("abs basic div exp mult neg")},
 	{phase: 24, folder: "FunctionsMath3D", setup: "UdwsFunctionsTests.pas", units: "dwsMath3DFunctions (internal)", services: "arithmetic", drivers: []string{"basic", "death_star"}},

@@ -136,3 +136,83 @@ try Print(m.Call(b,[a])); except on E:Exception do Print(' argument'); end;`)
 		t.Fatalf("got %+v, %v", out, err)
 	}
 }
+
+func TestPrivateEventSignature(t *testing.T) {
+	dir := t.TempDir()
+	for name, src := range map[string]string{
+		"First": `unit First;
+interface
+function MakeSource:TObject;
+function Good:Variant;
+procedure Invoke;
+implementation
+type TItem=class end;
+type TEvent=procedure(item:TItem);
+type TSource=class published Change:TEvent; end;
+var Source:TSource;
+procedure Accept(item:TItem); begin Print('first'); end;
+function Good:Variant; begin Result:=Variant(@Accept); end;
+function MakeSource:TObject; begin Source:=new TSource; Result:=Source; end;
+procedure Invoke; begin Source.Change(new TItem); end;
+end.`,
+		"Second": `unit Second;
+interface
+function Wrong:Variant;
+implementation
+type TItem=class end;
+procedure Other(item:TItem); begin Print('second');end;
+function Wrong:Variant; begin Result:=Variant(@Other);end;
+end.`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name+".pas"), []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	compiler := compilerWithUnits(t, dir)
+	p, err := compiler.Compile(`uses First, Second;
+var x:=MakeSource();
+var rows:=RTTIRawAttributes;
+var p:=RTTIPropertyAttribute(rows[0].A);
+p.Setter(x,Good()); Invoke;
+try p.Setter(x,Wrong()); except on E:Exception do Print('rejected'); end;
+Invoke;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := engine(t, true, "System.RTTI").Run(p)
+	if err != nil || out.Output != "firstrejectedfirst" {
+		t.Fatalf("got %+v, %v", out, err)
+	}
+}
+
+func TestUnitEventBinding(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"First", "Second"} {
+		src := `unit ` + name + `;
+interface
+function ` + name + `Handler:Variant;
+implementation
+procedure Handle(n:Integer); begin Print('` + name + `'); Print(n); end;
+function ` + name + `Handler:Variant; begin Result:=Variant(@Handle);end;
+end.`
+		if err := os.WriteFile(filepath.Join(dir, name+".pas"), []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	compiler := compilerWithUnits(t, dir)
+	p, err := compiler.Compile(`uses First,Second;
+type TEvent=procedure(n:Integer);
+type T=class published Change:TEvent; end;
+var x:=new T;
+var rows:=RTTIRawAttributes;
+var p:=RTTIPropertyAttribute(rows[0].A);
+p.Setter(x,FirstHandler()); x.Change(1);
+p.Setter(x,SecondHandler()); x.Change(2);`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := engine(t, true, "System.RTTI").Run(p)
+	if err != nil || out.Output != "First1Second2" {
+		t.Fatalf("got %+v, %v", out, err)
+	}
+}

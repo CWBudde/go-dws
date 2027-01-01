@@ -231,6 +231,15 @@ func rttiReceiver(value Value, owner runtime.IClassInfo) *runtime.ObjectInstance
 // followed by an explicit check when no conversion applies.
 func (e *Evaluator) rttiArgument(value Value, target types.Type, node ast.Node, ctx *ExecutionContext) Value {
 	inner := unwrapTypeCast(unwrapVariant(value))
+	if signature, ok := types.GetUnderlyingType(target).(*types.FunctionPointerType); ok && !runtime.IsNullish(inner) {
+		// A Variant carries no assignment context. Check the original
+		// signature before a typed store can supply a missing one.
+		handler, valid := inner.(*runtime.FunctionPointerValue)
+		if !valid || handler == nil || !ctx.RTTI.AcceptsHandler(signature, handler.PointerType) {
+			return e.raiseNativeMethodError(fmt.Errorf("incompatible RTTI handler, expected %s", target), node, ctx)
+		}
+		return handler
+	}
 	if converted, ok := e.TryImplicitConversion(inner, target, ctx); ok {
 		return converted
 	}

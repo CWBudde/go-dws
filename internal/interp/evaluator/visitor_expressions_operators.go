@@ -5,7 +5,6 @@ import (
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
-	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
 // This file contains visitor methods for operator expression AST nodes.
@@ -216,9 +215,9 @@ func (e *Evaluator) VisitAddressOfExpression(node *ast.AddressOfExpression, ctx 
 			return e.localRoutinePointer(set, nil, ctx)
 		}
 
-		// Regular function/procedure pointer: @FunctionName
-		funcNameLower := ident.Normalize(operand.Value)
-		overloads := e.FunctionRegistry().Lookup(funcNameLower)
+		// Match an ordinary call's lexical unit. A same-named private
+		// routine from a different unit may be registered first.
+		overloads := e.unqualifiedFunctions(operand, ctx)
 		if len(overloads) == 0 {
 			if pointer, found := e.addressOfImplicitSelfMember(node, operand, ctx); found {
 				return pointer
@@ -249,7 +248,7 @@ func (e *Evaluator) VisitAddressOfExpression(node *ast.AddressOfExpression, ctx 
 			return e.newError(node, "undefined function or procedure: %s", operand.Value)
 		}
 
-		// Untyped addresses retain the first registered declaration.
+		// Untyped addresses retain the first visible declaration.
 		function := overloads[0]
 
 		// Build the function pointer type and create the value

@@ -379,8 +379,11 @@ documents the explicit units, bindings and services.
 - [FunctionsFile/changefileext](FunctionsFile/changefileext.pas) and
   [extract](FunctionsFile/extract.pas) must match without filesystem calls.
   The check lists the 13 file-service drivers separately by name.
+- All six [FunctionsRTTI](FunctionsRTTI/) drivers must match with
+  [System.RTTI](../../docs/guide/host-units.md#script-reflection). The
+  reflected event setter must change the handler between `1` and `4`.
 
-The check requires 31 matches and reports 42 planned drivers. A missing
+The check requires 37 matches and reports 36 planned drivers. A missing
 result or disabled library fails the host check. This check is separate
 from the interpreter scores and their baselines.
 

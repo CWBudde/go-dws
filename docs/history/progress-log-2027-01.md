@@ -1306,3 +1306,28 @@ defaults, conversions, abstract class methods, invalid arguments and
 exception propagation. `TestPrivateMemberOwners` first accepted a second
 unit's private `TItem` as an argument. Both arguments and receivers now
 use their checked script identities. See [published methods](../guide/host-units.md#published-methods).
+
+### 23.5. Event assignment
+
+At [63fac094](https://github.com/CWBudde/go-dws/commit/63fac09404d81c582a2b43394b8175ff795eb03c)
+the [original event driver](../../testdata/fixtures/FunctionsRTTI/property_event.pas)
+already printed `1` then `4` through the reflected setter. The direct
+assignment, `nil`, wrong signature, computed setter and bound method
+lifetime controls also passed. `TestHostSuites` still reported 0/6
+for FunctionsRTTI, with 31 installed drivers and 42 planned.
+
+Two [unit tests](../../pkg/dwscript/rtti/unit_native_test.go) exposed
+separate failures. `TestPrivateEventSignature` printed `firstsecond`.
+The setter accepted a second unit's unrelated `TItem` in the handler
+signature. It now checks the original signature and class identities
+before changing the property, so the result is `firstrejectedfirst`.
+`TestUnitEventBinding` printed `Second1Second2`. Taking `@Handle` now
+uses the same lexical lookup as ordinary calls and prints `First1Second2`.
+
+[Event tests](../../internal/testutil/hosttest/rtti_test.go) verify that
+the binder releases a replaced target and keeps its replacement alive
+until cleared. A rejected handler never enters the setter.
+`TestRTTIEventOwnershipAcrossRuns` checks denial on an engine without
+the grant and independent cleanup on two granted engines. All six
+drivers now run under `just host-check`. The guide's
+[event example](../guide/host-units.md#event-assignment) prints `1` and `4`.

@@ -491,10 +491,11 @@ the loaded units in `Capabilities.HostUnits`. Optional Go packages supply
 [collections and builders](docs/guide/host-units.md#classes),
 [in-memory ZIP and DEFLATE](docs/guide/host-units.md#in-memory-compression),
 [INI documents](docs/guide/host-units.md#in-memory-ini-files),
-[pure path operations](docs/guide/host-units.md#pure-path-operations) and
-[request headers](docs/guide/host-units.md#weblib-request). These packages
-need no filesystem or network access. Run `just host-check` for the
-separate host comparisons.
+[pure path operations](docs/guide/host-units.md#pure-path-operations),
+[request headers](docs/guide/host-units.md#weblib-request) and
+[script reflection](docs/guide/host-units.md#script-reflection).
+These packages need no filesystem or network access. Run `just host-check`
+for the separate host comparisons.
 
 `myPlatform` implements `platform.Platform` (`FS`, `Console`, `Now`, `Sleep`)
 from `pkg/platform`; `pkg/platform/native` is the native implementation and

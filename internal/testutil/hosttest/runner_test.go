@@ -26,7 +26,7 @@ type result struct {
 
 // Raising the phase requires every driver through that phase to have a
 // working installation. Future suites stay visible and earn no passes.
-const activeThrough = 22
+const activeThrough = 23
 
 var installed = map[string]func(driver) result{
 	"External":      runExternal,
@@ -35,6 +35,7 @@ var installed = map[string]func(driver) result{
 	"ClassesLib":    runClasses,
 	"IniFileLib":    runIniFile,
 	"FunctionsFile": runPaths,
+	"FunctionsRTTI": runRTTI,
 }
 
 func compare(drivers []driver, libraries map[string]func(driver) result) []result {

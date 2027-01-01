@@ -41,6 +41,7 @@ func TestHostSuites(t *testing.T) {
 	want := map[string]int{
 		"External": 1, "DelegateLib": 13, "WebLib": 1,
 		"ClassesLib": 12, "IniFileLib": 2, "FunctionsFile": 2,
+		"FunctionsRTTI": 6,
 	}
 	for _, suite := range slices.Sorted(maps.Keys(want)) {
 		t.Logf("%s matched %d/%d", suite, passed[suite], want[suite])
@@ -52,7 +53,7 @@ func TestHostSuites(t *testing.T) {
 	excluded := manifest[files].excluded
 	t.Logf("FunctionsFile excluded %d file-service drivers: %s", len(excluded), strings.Join(excluded, ", "))
 	t.Logf("%d installed drivers and %d planned drivers", len(rows)-future, future)
-	if !maps.Equal(passed, want) || future != 42 || len(installed) != len(want) {
+	if !maps.Equal(passed, want) || future != 36 || len(installed) != len(want) {
 		t.Fatalf("unexpected host coverage %v, %d planned", passed, future)
 	}
 }

@@ -15,12 +15,13 @@ It also checks that a fresh engine without the library rejects the driver.
 | ClassesLib | 12/12 | [Classes](#classes) and [System.Zip](#in-memory-compression) |
 | IniFileLib | 2/2 | [System.IniFiles](#in-memory-ini-files) |
 | FunctionsFile | 2/2 selected paths | [System.FilePaths](#pure-path-operations) |
+| FunctionsRTTI | 6/6 | [System.RTTI](#script-reflection) |
 
 The two upstream test harnesses, External and DelegateLib, live in the
 test package. The public embedding API provides the types and registration
-methods they use. The other four suites use the opt-in packages described
-below. No library is installed by default. The gate requires 31 matches
-and reports 42 planned drivers separately.
+methods they use. The other five suites use the opt-in packages described
+below. No library is installed by default. The gate requires 37 matches
+and reports 36 planned drivers separately.
 
 ## Inventory
 
@@ -576,3 +577,36 @@ defaults and conversions before entering the method. Invalid arity,
 invalid values, an unresolved abstract call or a `var` parameter that
 requires writable storage raises an exception. Script exceptions from
 the body keep their original message.
+
+### Event assignment
+
+A published event uses the same `RTTIPropertyAttribute.Setter` as other
+properties. Pass a routine address in a `Variant`. In this example the
+event is the only published declaration.
+
+```pascal
+type TEvent = procedure(i: Integer);
+type TSource = class
+   private
+      FEvent: TEvent;
+   published
+      property Event: TEvent read FEvent write FEvent;
+end;
+procedure Show(i: Integer); begin PrintLn(i); end;
+procedure DoubleIt(i: Integer); begin PrintLn(2 * i); end;
+
+var x := new TSource;
+x.Event := Show;
+x.Event(1);  // 1
+var rows := RTTIRawAttributes;
+var p := RTTIPropertyAttribute(rows[0].A);
+p.Setter(x, Variant(@DoubleIt));
+x.Event(2);  // 4
+p.Setter(x, nil);
+```
+
+The assignment checks parameter types, passing modes and the return type
+before calling a setter. An incompatible handler raises a script exception
+and leaves the previous handler installed. Bound methods keep their
+receiver alive until the last reference is released. Replacing the handler
+or clearing it with `nil` releases the reference held by the event.

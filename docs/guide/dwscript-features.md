@@ -1516,7 +1516,11 @@ to inspect class attributes through `TypeOf` and `RTTIRawAttributes`.
 - Dynamic method invocation
 
 #### go-dws Status
-- ⏸️ RTTI support
+The opt-in [System.RTTI unit](host-units.md#script-reflection) supports
+all six `FunctionsRTTI` examples. Use `TypeOf` and `RTTIRawAttributes` for
+class attributes, published fields, properties, method calls and event
+assignment. The unit exposes script declarations only. Delphi RTTI and
+reflection over Go objects are outside its scope.
 
 ---
 

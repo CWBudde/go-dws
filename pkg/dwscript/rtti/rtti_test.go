@@ -152,3 +152,47 @@ x.Text:='a'; Print(x.Name());`
 		t.Errorf("method write: %v", err)
 	}
 }
+
+func TestRTTIEventOwnershipAcrossRuns(t *testing.T) {
+	const source = `type TEvent=procedure(n:Integer);
+type TSource=class
+ private
+   F:TEvent;
+ published
+   property Change:TEvent read F write F;
+end;
+type TTarget=class(IInterface)
+   Count:Integer;
+   procedure Hit(n:Integer); begin Count+=n; Print(Count); end;
+   procedure Wrong(s:String); begin Print('unexpected'); end;
+   destructor Destroy;override;begin Print('-'+IntToStr(Count));end;
+end;
+var x:=new TSource;
+var rows:=RTTIRawAttributes;
+var enable:=RTTIPropertyAttribute(rows[0].A);
+var a:=new TTarget;
+enable.Setter(x,Variant(@a.Hit));
+a:=nil;
+x.Change(2);
+var bad:=new TTarget;
+try enable.Setter(x,Variant(@bad.Wrong)); except on E:Exception do Print('rejected'); end;
+bad:=nil;
+x.Change(3);
+enable.Setter(x,enable.Getter(x));
+x.Change(4);
+Print('end');`
+	compiler := engine(t, true)
+	p, err := compiler.Compile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, run := range []*dwscript.Engine{engine(t, true, "System.RTTI"), engine(t, true, "System.RTTI")} {
+		if result, err := compiler.Run(p); err == nil || result != nil || !strings.Contains(err.Error(), "System.RTTI") {
+			t.Fatalf("unprivileged run: %+v, %v", result, err)
+		}
+		out, err := run.Run(p)
+		if err != nil || out.Output != "2rejected-059end-9" {
+			t.Fatalf("got %+v, %v", out, err)
+		}
+	}
+}

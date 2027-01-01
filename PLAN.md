@@ -69,7 +69,7 @@ over Go objects remain excluded.
   `property_enum` for published members, ancestors, types, capabilities and
   direct versus computed accessors. Verify the writes reach the original
   receiver. Exclude hidden members and reject incompatible receivers.
-- [ ] 23.4 **Bind method invocation.** Match `method_enum` and `method_call`
+- [x] [23.4](https://github.com/CWBudde/go-dws/commit/63fac09404d81c582a2b43394b8175ff795eb03c) **Bind method invocation.** Match `method_enum` and `method_call`
   for signatures, overloaded and overridden methods, dispatch slots, static
   methods and inherited order. Check argument conversion, wrong arity,
   abstract calls and exception propagation.

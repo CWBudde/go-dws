@@ -12,12 +12,12 @@ in the full report. The table accounts for all 219 scored fixtures.
 | Fixtures | Comparison |
 | ---: | --- |
 | 23 | The [Pascal outline check](../guide/pascal-outlines.md) compares each source with its verbose tree. |
-| 72 | The [host inventory](../guide/host-units.md#inventory) includes 30 active and 42 planned comparisons through a configured Go host. |
+| 72 | The [host inventory](../guide/host-units.md#inventory) includes 36 active and 36 planned comparisons through a configured Go host. |
 | 124 | [Scope boundaries](../../PLAN.md#scope-boundaries) list the missing host contracts and platform decisions. |
 
 `just host-check` also exercises `External/simple.pas`, which the interpreter
 report skips. It requires silence. `DelegateLib/factory.pas` is a support
-unit. The [31 active comparisons](../guide/host-units.md) run independently
+unit. The [37 active comparisons](../guide/host-units.md) run independently
 of the language score. Installation is always explicit.
 
 ---
@@ -161,9 +161,9 @@ script.RegisterFunction("GetUser", func(id int) User {
 - Not applicable to Go<->DWScript integration
 
 **Alternative**:
-- Use Go's `reflect` package for type introspection in FFI layer
-- Provide minimal RTTI for script types (TypeOf, class name, etc.)
-- Design explicit type bridges rather than automatic reflection
+- Register explicit Go bindings through the [FFI](../guide/ffi.md).
+- Install [System.RTTI](../guide/host-units.md#script-reflection) to inspect
+  script classes. Registered host objects contribute no rows.
 
 ---
 
@@ -268,9 +268,8 @@ drivers require SQLite.
   run under `just host-check`. [Queries over in-memory JSON](../../PLAN.md#phase-25-json-queries)
   are planned for that check. `Linq` requires a database.
 - Both `AttributesFail` scripts match the expected diagnostics.
-  [Attribute reflection and attachment](../guide/dwscript-features.md#attributes)
-  remain incomplete. [Phase 23](../../PLAN.md#phase-23-script-attributes-and-reflection)
-  limits reflection to script declarations.
+  The parser retains [class and member attributes](../guide/dwscript-features.md#attributes).
+  All six `FunctionsRTTI` drivers run in the optional host check.
 - [JSON parsing and serialization](../guide/json-type-mapping.md) are built in.
 - [Go host functions](../guide/ffi.md#registering-functions) registered with
   `Engine.RegisterFunction` are available to scripts without an `external`
@@ -305,7 +304,7 @@ extend the v1.0 compatibility target.
 | Full upstream file library | Host-specific file access policy |
 | Database Access | Security risk, connection management |
 | Graphics/GUI | Use case specific, performance |
-| RTTI Connector | Delphi-specific, use Go reflect |
+| RTTI Connector | Delphi-specific. Use [script reflection](../guide/host-units.md#script-reflection) for script types. |
 | Platform APIs | Portability, information leakage |
 
 ---

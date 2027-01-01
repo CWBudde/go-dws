@@ -352,3 +352,74 @@ Print(m.Call(TSub,[]));`, "Truesub"},
 		t.Run(tc.name, func(t *testing.T) { requireRTTI(t, driver{source: tc.source, want: tc.want}) })
 	}
 }
+
+func TestRTTIEvents(t *testing.T) {
+	const event = `type TEvent=procedure(i:Integer);
+type T=class
+ private
+   F:TEvent;
+ published
+   property Event:TEvent read F write F;
+end;
+procedure Good(i:Integer); begin Print(i); end;
+var x:=new T;
+x.Event:=Good;
+`
+	t.Run("control", func(t *testing.T) {
+		requireRTTI(t, driver{source: event + "x.Event(1); x.Event:=nil; Print(Assigned(x.Event));", want: "1False"})
+	})
+	t.Run("property_event", func(t *testing.T) {
+		d := fixture(t, "FunctionsRTTI/property_event")
+		if d.want != "1\n4\n" {
+			t.Fatalf("property_event expectation changed: %q", d.want)
+		}
+		requireRTTI(t, d)
+	})
+	const prop = `var rows:=RTTIRawAttributes;
+var p:=RTTIPropertyAttribute(rows[0].A);
+`
+	for _, tc := range []struct{ name, source, want string }{
+		{"nil", event + prop + `x.Event(1);
+p.Setter(x,nil); Print(Assigned(x.Event));
+p.Setter(x,Variant(@Good)); x.Event(2);
+p.Setter(x,Variant(nil)); Print(Assigned(x.Event));`, "1False2False"},
+		{"wrong signatures", event + prop + `procedure WrongText(s:String); begin Print('bad');end;
+procedure WrongCount; begin Print('bad');end;
+procedure WrongVar(var i:Integer); begin Inc(i);end;
+function WrongResult(i:Integer):Integer; begin Result:=i;end;
+try p.Setter(x,Variant(@WrongText)); except on E:Exception do Print('text');end;
+try p.Setter(x,Variant(@WrongCount)); except on E:Exception do Print('count');end;
+try p.Setter(x,Variant(@WrongVar)); except on E:Exception do Print('var');end;
+try p.Setter(x,Variant(@WrongResult)); except on E:Exception do Print('result');end;
+try p.Setter(x,42); except on E:Exception do Print('value');end;
+x.Event(9);`, "textcountvarresultvalue9"},
+		{"receiver ownership", event + prop + `type ITarget=interface procedure Run(i:Integer); end;
+type TTarget=class(ITarget)
+ ID:String;
+ procedure Run(i:Integer); begin Print(ID); Print(i);end;
+ destructor Destroy; override; begin Print('-'+ID);end;
+end;
+var a:=new TTarget; a.ID:='a';
+var b:=new TTarget; b.ID:='b';
+x.Event:=@a.Run; a:=nil; x.Event(1);
+p.Setter(x,Variant(@b.Run)); b:=nil;
+Print('live'); x.Event(2);
+p.Setter(x,nil); Print('done');`, "a1-aliveb2-bdone"},
+		{"computed setter", `type TEvent=procedure(i:Integer);
+type T=class
+ private
+   F:TEvent;
+   procedure Install(h:TEvent); begin Print('+'); F:=h;end;
+ published
+   property Event:TEvent read F write Install;
+end;
+procedure Good(i:Integer); begin Print(i);end;
+procedure Bad; begin Print('bad'); end;
+var x:=new T;
+` + prop + `p.Setter(x,Variant(@Good)); x.Event(1);
+try p.Setter(x,Variant(@Bad)); except on E:Exception do Print('bad type'); end;
+x.Event(2); p.Setter(x,nil); Print(Assigned(x.Event));`, "+1bad type2+False"},
+	} {
+		t.Run(tc.name, func(t *testing.T) { requireRTTI(t, driver{source: tc.source, want: tc.want}) })
+	}
+}
