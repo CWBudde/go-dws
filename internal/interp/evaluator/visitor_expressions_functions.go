@@ -10,6 +10,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/ident"
+	"github.com/cwbudde/go-dws/pkg/token"
 )
 
 // This file contains visitor methods for function call and object creation AST nodes.
@@ -1055,6 +1056,16 @@ func (e *Evaluator) resolveNewMetaclass(node *ast.NewExpression, ctx *ExecutionC
 		return nil, "", true, false, e.newError(node.Operand, "'new' requires a class reference")
 
 	case node.ClassName != nil:
+		// Attribute shorthand keeps its written spelling. Construct the exact
+		// class selected by the checker, including for imported specializations.
+		if node.Token.Type == token.LBRACK {
+			if typ, ok := e.resolvedSemanticType(node).(*types.ClassType); ok {
+				if class := e.lookupVisibleClass(typ.Name, ctx); class != nil {
+					return class, typ.Name, true, false, nil
+				}
+			}
+			return nil, "", true, false, e.newError(node, "unknown attribute class %q", node.ClassName.Value)
+		}
 		name := node.ClassName.Value
 		if e.lookupVisibleClass(name, ctx) != nil {
 			return nil, "", false, false, nil // ordinary class name — normal path
@@ -1291,7 +1302,7 @@ func (e *Evaluator) VisitNewExpression(node *ast.NewExpression, ctx *ExecutionCo
 
 	// The "TClass.Create(args)" sugar (node token is the class name, not "new")
 	// can resolve to a class method named Create rather than a constructor.
-	if !ident.Equal(node.Token.Literal, "new") {
+	if node.Token.Type != token.LBRACK && !ident.Equal(node.Token.Literal, "new") {
 		if classOverloads := classInfo.GetClassMethodOverloads("Create"); len(classOverloads) > 0 {
 			if errVal := evalConstructorArgs(); errVal != nil {
 				return errVal

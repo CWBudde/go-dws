@@ -130,6 +130,7 @@ func NewPropertyEvalContext() *PropertyEvalContext {
 //
 //nolint:govet // Keep layout stable and readable; alignment optimization is not worth the churn here.
 type ExecutionContext struct {
+	RTTI                      *ScriptRTTI // Optional metadata for this execution.
 	currentUnit               string
 	program                   *programBindings
 	hosts                     *hostObjects
@@ -535,6 +536,7 @@ func (ctx *ExecutionContext) Clone() *ExecutionContext {
 	copy(oldValuesStackCopy, ctx.oldValuesStack)
 
 	return &ExecutionContext{
+		RTTI:                      ctx.RTTI,
 		currentUnit:               ctx.currentUnit,
 		hosts:                     ctx.hosts,
 		programImports:            ctx.programImports,
@@ -569,6 +571,7 @@ func (ctx *ExecutionContext) Reset() error {
 		err = cleanup
 	}
 	ctx.hosts = &hostObjects{}
+	ctx.RTTI = nil
 	ctx.staticFields = nil
 	ctx.currentUnit = ""
 	ctx.programImports = nil

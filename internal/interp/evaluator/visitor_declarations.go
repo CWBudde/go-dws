@@ -609,6 +609,9 @@ func (e *Evaluator) VisitClassDecl(node *ast.ClassDecl, ctx *ExecutionContext) V
 	classInfo.BuildVirtualMethodTableDirect()
 	e.typeSystem.RegisterClassWithParent(registryKey, classInfo, parentClassName)
 	classInfo.DefineInEnv(savedEnv)
+	if ctx.RTTI != nil && checkedClass && !node.IsExternal && !node.IsAnonymous && ctx.GetCallStack().Depth() == 0 {
+		e.trackScriptClass(node, classInfo, savedEnv, ctx)
+	}
 
 	return &runtime.NilValue{}
 }

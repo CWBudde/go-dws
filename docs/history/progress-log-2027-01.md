@@ -1227,3 +1227,28 @@ Detailed printing then lost the brackets and the static modifier. Both
 profiles now pass token checks, a second formatting pass and AST traversal.
 `TestAttributeGroupFormatting` also covers short classes and shared fields.
 See the [guide](../guide/dwscript-features.md#attributes).
+
+### 23.2. Typed class attributes
+
+At [784945b8](https://github.com/CWBudde/go-dws/commit/784945b871d631138e51a57b8baec11f543f8d5e),
+`TestRTTIAttributes` passed the scalar `TypeOf(42)` control but could
+not compile `class_attribs`. The type identity and raw attribute array
+were missing. With the new declarations alone the checker still rejected
+`=` on the record. Only the installed identity type now has equality.
+`Name()` and implicit `Name` agree. A method result cannot be assigned
+like a field, and `Length(RTTIRawAttributes)` reads the function result.
+
+The [pinned unit](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsRTTIFunctions.pas#L212-L302)
+constructs attributes on first access. The [script unit](../../internal/units/rtti.pas)
+owns those objects for one run and gives callers a shallow array copy.
+The evaluator uses checked class identity and runs each constructor
+in its declaring scope. The original driver now prints `MyAttribute`,
+`TCustomAttribute` and `MyAttribute` on separate lines on both runs.
+
+[Embedding tests](../../pkg/dwscript/rtti/) cover denied and permitted
+cross-engine runs, concurrent programs, imported specializations, an
+attached host object and recursive reads. Two private types named
+`TItem` compare unequal and run the correct private `MarkAttribute`
+constructors in unit initialization order. The [host tests](../../internal/testutil/hosttest/rtti_test.go)
+check overloads, repeated reads and destructor order on success and
+two failed construction attempts. See [script reflection](../guide/host-units.md#script-reflection).

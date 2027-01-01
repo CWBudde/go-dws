@@ -62,6 +62,12 @@ func (i *Interpreter) LoadUnit(name string, searchPaths []string) (*units.Unit, 
 //	interp.SetUnitRegistry(registry)
 func (i *Interpreter) SetUnitRegistry(registry *units.UnitRegistry) {
 	i.engineState.UnitRegistry = registry
+	i.ctx.RTTI = nil
+	if registry != nil {
+		if unit, _ := registry.GetUnit(units.RTTIName); unit.IsScriptRTTI() {
+			i.ctx.RTTI = &runtime.ScriptRTTI{}
+		}
+	}
 }
 
 // SetSource sets the source code and filename for enhanced error messages.

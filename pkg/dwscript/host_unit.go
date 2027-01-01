@@ -91,6 +91,14 @@ func (e *Engine) RegisterUnit(unit HostUnit) error {
 }
 
 func (u HostUnit) checkBindings(unit *units.Unit, info *ast.SemanticInfo) (map[string]interp.ExternalFunctionWrapper, error) {
+	// System.RTTI consumes script values and checked declarations directly
+	// in the evaluator. Its exact source has no Go FFI bindings.
+	if unit.IsScriptRTTI() {
+		if len(u.Bindings) != 0 {
+			return nil, fmt.Errorf("System.RTTI does not accept Go bindings")
+		}
+		return nil, nil
+	}
 	pending := make(map[string]any, len(u.Bindings))
 	for name, fn := range u.Bindings {
 		key := ident.Normalize(name)

@@ -19,7 +19,7 @@ func (a *Analyzer) analyzeLength(args []ast.Expression, callExpr *ast.CallExpres
 		return types.INTEGER
 	}
 	mark := len(a.errors)
-	argType := a.analyzeExpression(args[0])
+	argType := a.applyImplicitCallType(args[0], a.analyzeExpression(args[0]))
 	// Verify it's an array or string. A JSONVariant is accepted and, matching
 	// DWScript, Length() returns the length of its string cast (e.g. "[]" → 2),
 	// not the container element count (that is a.Length()/a.length).

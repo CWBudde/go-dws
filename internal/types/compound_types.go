@@ -252,6 +252,8 @@ type RecordType struct {
 	FieldsWithInit       map[string]bool          // Fields that have default initializers
 	FieldVisibility      map[string]int           // Normalized field name -> ast.Visibility (absent = public)
 	Name                 string
+	// Equatable enables equality for intrinsic value records with a defined identity.
+	Equatable bool
 }
 
 // String returns a string representation of the record type

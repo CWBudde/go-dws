@@ -275,6 +275,15 @@ func prepareUnit(result *Result, analyzer *semantic.Analyzer, unit *units.Unit, 
 	if prepareErr != nil {
 		return nil, complete()
 	}
+	if unit.IsScriptRTTI() {
+		// Register equality on this module's identity record alone. An ordinary
+		// script record with the same spelling does not acquire the operator.
+		info := unitAnalyzer.GetRecords()["trttitypeinfo"]
+		if info == nil {
+			return nil, result.unitFailure(fmt.Errorf("missing RTTI type identity"))
+		}
+		info.Equatable = true
+	}
 	unit.Symbols = unitAnalyzer.GetUnitSymbols(unit.Name)
 	available[ident.Normalize(unit.Name)] = unit.Symbols
 	return complete, nil

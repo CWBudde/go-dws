@@ -56,7 +56,7 @@ Expose only script declarations described by [FunctionsRTTI](testdata/fixtures/F
 Use the engine's own metadata. Direct Delphi RTTI and unrestricted reflection
 over Go objects remain excluded.
 
-- [ ] 23.1 **Preserve attribute attachment.** Extend [attribute checking](internal/semantic/analyze_attributes.go)
+- [x] [23.1](https://github.com/CWBudde/go-dws/commit/784945b871d631138e51a57b8baec11f543f8d5e) **Preserve attribute attachment.** Extend [attribute checking](internal/semantic/analyze_attributes.go)
   from type constructors to supported members. Bind the target declaration,
   argument values and order through specialization and unit import. Check
   short names, invalid targets, repeated attributes, AST traversal and both

@@ -452,3 +452,52 @@ with zero filesystem calls. The [built-in text file operations](../../README.md#
 still use the platform and their own grants. The host report lists the
 other 13 FunctionsFile drivers as excluded. They require a temporary
 directory or host file services.
+
+## Script reflection
+
+Import [pkg/dwscript/rtti](../../pkg/dwscript/rtti/) and register the
+implicit `System.RTTI` unit before compiling. With an explicit capability
+policy, grant the unit on the engine that runs the program. A second
+engine needs the same installation and its own grant.
+
+```go
+e, err := dwscript.New(dwscript.WithOutput(nil),
+    dwscript.WithCapabilities(dwscript.Capabilities{
+        HostUnits: []string{"System.RTTI"},
+    }))
+if err != nil {
+    return err
+}
+if err := rtti.Register(e); err != nil {
+    return err
+}
+out, err := e.Eval(`
+    type AuditAttribute = class(TCustomAttribute);
+    type [Audit] TEntry = class end;
+    var tags := RTTIRawAttributes;
+    if tags[0].T = TypeOf(TEntry) then PrintLn(tags[0].A.ClassName);
+`)
+if err != nil {
+    return err
+}
+fmt.Print(out.Output) // AuditAttribute
+```
+
+`TypeOf` on a class reference returns a `TRTTITypeInfo` with a read-only
+`Name`. Compare the type values themselves with `=` or `<>`. Names alone
+do not establish identity. The empty type has a blank name. Ordinary
+scalar calls such as `TypeOf(42)` still return a string.
+
+`RTTIRawAttributes` returns rows with a declaring type `T` and an
+attribute object `A`. The first read constructs class attributes in
+declaration order using their original lexical scope. Later reads return
+a fresh array with the same objects. An exception discards the partial
+list, and a later read can retry. Recursive construction raises a script
+exception. Unit finalization releases the cached objects at the end of
+the run. No object is cached on the program.
+
+Only checked script classes participate. Registered host units, objects
+attached by Go and native Delphi metadata supply no rows. The
+[attribute syntax](dwscript-features.md#attributes) also retains
+member annotations in the AST. As in the original `FunctionsRTTI`
+drivers, explicit constructor rows describe classes.

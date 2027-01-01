@@ -1399,7 +1399,8 @@ The AST stores each list on the declaration's `Identifier.Attributes`.
 Names grouped in a single field declaration share the list. Both formatter
 profiles preserve the brackets. A constant, visibility change or class end
 cannot receive pending attributes. Checking an attribute does not execute
-its constructor.
+its constructor. Install [script reflection](host-units.md#script-reflection)
+to inspect class attributes through `TypeOf` and `RTTIRawAttributes`.
 
 ---
 

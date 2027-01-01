@@ -192,8 +192,11 @@ func IsComparableType(t Type) bool {
 		return true
 	case "FUNCTION", "VOID":
 		return false
-	case "ARRAY", "RECORD":
-		// Arrays and records have limited comparison support
+	case "RECORD":
+		record, ok := GetUnderlyingType(t).(*RecordType)
+		return ok && record.Equatable
+	case "ARRAY":
+		// Arrays have limited comparison support
 		// For now, we'll say they're not comparable
 		// This can be refined later based on DWScript's actual rules
 		return false

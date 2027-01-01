@@ -813,6 +813,12 @@ func (a *Analyzer) analyzeAssignment(stmt *ast.AssignmentStatement) {
 			if record, meta := recordReceiverType(objectTypeResolved); record != nil {
 				if prop := record.GetProperty(memberName); prop != nil && (!meta || recordPropertyIsStatic(record, prop)) {
 					isCompound = a.checkPropertyAssignmentOperator(stmt)
+				} else if (!meta && record.HasMethod(memberName)) || record.HasClassMethod(memberName) {
+					// A parameterless method may be read like a field, but its
+					// result does not provide storage for an assignment.
+					a.addStructuredError(NewGenericError(stmt.Token.Pos, "Cannot assign a value to the left-side argument"))
+					a.analyzeExpression(stmt.Value)
+					return
 				}
 			}
 			if iface, ok := objectTypeResolved.(*types.InterfaceType); ok {
