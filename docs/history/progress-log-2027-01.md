@@ -936,3 +936,19 @@ The tests cover an absent header, missing request, protected getter,
 duplicate names, a caller mutating the original map and concurrent GET
 and POST requests using separate engines. Ten race-enabled repetitions
 passed. Neither the request unit nor the comparison needs a network service.
+
+### 21.8 Host checks in CI
+
+`just host-check` first reported a missing recipe. The [fixture workflow](../../.github/workflows/test-fixtures.yaml)
+now runs it using the same public embedding API as the package tests.
+`TestHostSuites` requires one result per name. It matched 1/1 External,
+13/13 DelegateLib and 1/1 offline WebLib drivers with the original
+scripts, each compiled once and executed twice. All 58 future drivers
+are reported separately. Factory is imported by four drivers and
+has no result of its own.
+
+`TestHostGateControls` removes the real `eventL1` result and disables
+WebLib in separate comparisons. Both are rejected. All 15 drivers
+failed compilation without their registrations. The runner grants
+only the required units and named functions. Source roots and host
+files are disabled, and the request has no network service.

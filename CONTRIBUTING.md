@@ -259,6 +259,12 @@ func TestParseWhileStatement(t *testing.T) {
    result in [history](docs/history/). For planned work, link the PR beside the
    checked task in [PLAN.md](PLAN.md) and retire the checklist when the group closes.
 
+For [optional host libraries](docs/guide/host-units.md), run `just host-check`
+and `go test -count=1 -race ./pkg/dwscript ./internal/testutil/hosttest`.
+Keep the source inventory, required per-library counts and planned phases
+in sync. Test each installation through the public embedding API with
+network and host files disabled. Never count a support unit as a driver.
+
 For [backend comparisons](docs/decisions/compiler-backends.md#running-backend-fixtures),
 use the AST evaluator as the language reference. If it is wrong, pin the intended
 result in a regression and fix the evaluator before using it to check generated code.

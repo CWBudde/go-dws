@@ -485,6 +485,13 @@ also cover shared state, clock, sleep and registered Go functions.
 elsewhere. A Go callback runs with the host's authority. The policy
 does not govern generated code running outside the engine.
 
+For [typed in-memory units](docs/guide/host-units.md), call
+`Engine.RegisterUnit` before compilation. With an explicit policy, grant
+the loaded units in `Capabilities.HostUnits`. The optional
+[WebLib package](docs/guide/host-units.md#weblib-request) supplies a
+request method and headers in memory. Run `just host-check` for the
+separate host comparisons.
+
 `myPlatform` implements `platform.Platform` (`FS`, `Console`, `Now`, `Sleep`)
 from `pkg/platform`; `pkg/platform/native` is the native implementation and
 `pkg/platform/wasm` the WASM one. `engine.FS()` returns the filesystem in

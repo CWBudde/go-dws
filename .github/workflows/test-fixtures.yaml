@@ -28,6 +28,9 @@ jobs:
       - name: Set up just
         uses: extractions/setup-just@v4
 
+      - name: Check optional host libraries and inventory
+        run: just host-check
+
       - name: Check Pascal outlines and parse-only fixtures
         run: just codedom-check
 

@@ -2,8 +2,22 @@
 
 The [host comparison](../../internal/testutil/hosttest/) inventories the
 original Pascal drivers separately from the interpreter score. Run
-`go test -count=1 -v ./internal/testutil/hosttest` from the repository root.
-A planned driver contributes no passes.
+`just host-check` from the repository root. CI checks the same inventory
+and required counts. For each installed driver the runner compiles the
+original file once and runs the program twice on the checked AST interpreter.
+It also checks that a fresh engine without the library rejects the driver.
+
+| Installed suite | Required matches | Installation |
+| --- | ---: | --- |
+| External | 1/1 | [Helper and typed bindings](#external) |
+| DelegateLib | 13/13 | [Test.Delegate and Factory](#callbacks-and-named-routines) |
+| WebLib | 1/1 offline request | [System.Net](#weblib-request) |
+
+The two upstream test harnesses, External and DelegateLib, live in the
+test package. The public embedding API provides the types and registration
+methods they use. The WebLib subset is a separately importable Go package.
+None of these libraries is installed by default. The other 58 drivers
+remain planned and contribute no passes.
 
 ## Inventory
 

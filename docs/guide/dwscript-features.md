@@ -1225,7 +1225,9 @@ failed property reads, right-hand sides, and compound operations skip the write.
 - Delegate invocation
 
 #### go-dws Status
-- ⏸️ Delegates
+- [Single-handler events](host-units.md#holding-an-event-between-calls)
+  and typed callbacks match all 13 DelegateLib drivers with the optional
+  test host. The comparison does not cover multicast delegates.
 
 ---
 
@@ -1774,7 +1776,8 @@ tests whether a string is nonempty, so `if v then` can differ from `if Boolean(v
 - HTML parsing
 
 #### go-dws Status
-- ⏸️ Web library
+- The [optional request unit](host-units.md#weblib-request) exposes the
+  method and headers of an injected request without network access.
 
 ---
 
@@ -1889,8 +1892,8 @@ See the [measured JavaScript coverage](../decisions/compiler-backends.md#feature
 - ✅ External classes (foundation)
 - Go hosts can [register functions](ffi.md#registering-functions) with
   `Engine.RegisterFunction`. Scripts call registered functions directly
-  without an `external` declaration. The upstream `External` suite requires
-  a separate host setup and remains unscored.
+  without an `external` declaration. [The External comparison](host-units.md#external)
+  uses explicit script declarations and runs separately in `just host-check`.
 
 ---
 

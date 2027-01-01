@@ -88,7 +88,7 @@ API, with its names absent from an engine that did not install it.
   factory, manual-free and automatic-free cases. Replace and clear `TFoo.OnTest`,
   then release the sender. Test repeated and concurrent runs with separate
   owners. Keep callback state out of reusable compiled programs.
-- [ ] 21.7 **Supply an in-memory request.** Follow [UdwsWebLibModuleTest](testdata/fixtures/UdwsWebLibModuleTest.pas)
+- [x] [21.7](https://github.com/CWBudde/go-dws/commit/0d88c388ac6d471ea83b3f2e3e5da762bed4907c) **Supply an in-memory request.** Follow [UdwsWebLibModuleTest](testdata/fixtures/UdwsWebLibModuleTest.pas)
   for `WebLib/webrequest`. Inject `GET` and the `Hello` header so output is
   `GET` then `World`. Check absent headers, no configured request and two
   concurrent requests. This case needs no network service.

@@ -66,7 +66,7 @@ Live per-category pass/skip numbers are generated into [TEST_STATUS.md](TEST_STA
 - **LinqJSON** (6 tests) - LINQ-style JSON queries
 - **Linq** (7 tests) - LINQ-style queries
 - **DOMParser** (23 pairs) - [Pascal source outlines](../../docs/guide/pascal-outlines.md#running-the-checks) run separately with `just codedom-check`
-- **DelegateLib** (13 drivers and one support unit) - [Host callbacks](../../PLAN.md#phase-21-host-units-and-callbacks)
+- **DelegateLib** (13 drivers and one support unit) - [Host callbacks](#optional-host-libraries)
 - **DataBaseLib** (36 tests) - Database operations [requires sqlite3.dll]
 - **COMConnector** (19 tests) - COM interop tests [Windows only]
 - **COMConnectorFailure** (8 tests) - COM error cases [Windows only]
@@ -76,7 +76,7 @@ Live per-category pass/skip numbers are generated into [TEST_STATUS.md](TEST_STA
 - **TimeSeriesLib** (5 tests) - Time series data
 - **SystemInfoLib** (3 tests) - System information [requires external libs]
 - **IniFileLib** (2 tests) - INI file operations
-- **WebLib** (3 tests) - Web/HTTP operations [requires external libs]
+- **WebLib** (3 tests) - [One offline request](#optional-host-libraries) and two excluded DNS drivers
 - **GraphicsLib** (4 tests) - Graphics operations [requires external libs]
 
 ### Advanced Features
@@ -363,15 +363,32 @@ See `TEST_STATUS.md` for detailed pass/fail counts per category and known issues
 
 ## Dependencies
 
+### Optional host libraries
+
+`just host-check` checks the [inventory](../../internal/testutil/hosttest/inventory_test.go)
+of 73 optional drivers. Each installed driver uses `Engine.Compile` followed
+by two calls to `Run`. The [host guide](../../docs/guide/host-units.md)
+documents the explicit units, bindings and services.
+
+- [External](External/simple.pas) must run silently with typed bindings.
+- All 13 DelegateLib drivers must match. Four import
+  [Factory](DelegateLib/factory.pas), which is never executed as a driver.
+- [WebLib/webrequest](WebLib/webrequest.pas) must print `GET` and `World`
+  using an injected request. The scripts need no network or host files.
+
+The other 58 drivers appear as planned. A missing result or disabled
+library fails the host check. This check is separate from the interpreter
+scores and their baselines.
+
 ### External Libraries
 Some test categories require external dependencies:
 
 - **DataBaseLib** - Requires `sqlite3.dll` (Windows) or equivalent shared library
 - **COMConnector** / **COMConnectorFailure** - Windows only (COM interop)
 - **GraphicsLib** - Requires graphics library
-- **WebLib** - Requires HTTP/web library
+- **WebLib** - DNS drivers would need network services
 - **SystemInfoLib** - Platform-specific system information
-- **DelegateLib**, **ClassesLib** - May require additional library implementations
+- **ClassesLib** - Requires an additional library implementation
 
 The full report scores these suites when they have expectations, even when
 the host libraries are unavailable. Use `--in-scope` to omit the host-library
@@ -445,7 +462,8 @@ Three groups remain **unscored when their `.txt` is missing** (27 fixtures):
 - **BuildScripts (2) and AutoFormat (10)** use different upstream runners. BuildScripts
   compares driver execution output; its two drivers without `.txt` expectations remain
   unscored in the exact-output metric.
-- **External (1) and DelegateLib (1)** require host setup excluded from this work.
+- **External (1) and DelegateLib (1)** are the silent driver and the support unit
+  described in [optional host libraries](#optional-host-libraries).
 - **FailureScripts (13)** lack exact diagnostic expectations. Upstream's `CompilationFailure`
   runner (`UScriptTests.pas:344`) requires nonempty diagnostics when a `.txt` is missing; it does
   **not** require silence. These remain skipped in our exact-output metric. The affected names

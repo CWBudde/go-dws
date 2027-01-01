@@ -3,21 +3,22 @@
 This document describes the limits of the language port and the
 responsibilities that stay with the host. Last updated 2027-01-01.
 
-## Planned comparisons outside the language target
+## Comparisons outside the language target
 
 The [v1.0 score](v1-compatibility-target.md#target) excludes
 [20 categories](../../cmd/fixture-report/main.go#L61-L76). They still appear
-in the full report. The roadmap assigns their 219 scored fixtures as follows.
+in the full report. The table accounts for all 219 scored fixtures.
 
 | Fixtures | Comparison |
 | ---: | --- |
 | 23 | The [Pascal outline check](../guide/pascal-outlines.md) compares each source with its verbose tree. |
-| 72 | [Phases 21–26](../../PLAN.md#phase-21-host-units-and-callbacks) compare selected libraries through an explicitly configured Go host. |
+| 72 | The [host inventory](../guide/host-units.md#inventory) includes 14 active and 58 planned comparisons through a configured Go host. |
 | 124 | [Scope boundaries](../../PLAN.md#scope-boundaries) list the missing host contracts and platform decisions. |
 
-The host check will also exercise `External/simple.pas`, which the interpreter
-report skips. `DelegateLib/factory.pas` is a support unit. These plans leave
-the current pass criteria and default library registrations unchanged.
+`just host-check` also exercises `External/simple.pas`, which the interpreter
+report skips. It requires silence. `DelegateLib/factory.pas` is a support
+unit. The [15 active comparisons](../guide/host-units.md) run independently
+of the language score. Installation is always explicit.
 
 ---
 
@@ -213,8 +214,8 @@ through [registered Go functions](../guide/ffi.md#registering-functions).
 The similarly named [DOMParser suite](../../testdata/fixtures/UCodeDOMTests.pas)
 compares Pascal source outlines. [Its CI check](../guide/pascal-outlines.md#running-the-checks)
 also runs the inline assertions and syntax-only corpus.
-The [WebLib request in phase 21](../../PLAN.md#phase-21-host-units-and-callbacks)
-uses an in-memory request with fixed headers.
+The [WebLib comparison](../guide/host-units.md#weblib-request) uses an
+in-memory request with fixed headers.
 
 ---
 
@@ -260,9 +261,9 @@ drivers require SQLite.
 
 - Generic types and lambdas are supported. See [known divergences](known-divergences.md)
   for compatibility details.
-- The [delegate tests](../../PLAN.md#phase-21-host-units-and-callbacks) and
-  [queries over in-memory JSON](../../PLAN.md#phase-25-json-queries) have
-  separate host checks planned. `Linq` requires a database.
+- The [delegate tests](../guide/host-units.md#holding-an-event-between-calls)
+  run under `just host-check`. [Queries over in-memory JSON](../../PLAN.md#phase-25-json-queries)
+  are planned for that check. `Linq` requires a database.
 - Both `AttributesFail` scripts match the expected diagnostics.
   [Attribute reflection and attachment](../guide/dwscript-features.md#attributes)
   remain incomplete. [Phase 23](../../PLAN.md#phase-23-script-attributes-and-reflection)
@@ -270,7 +271,7 @@ drivers require SQLite.
 - [JSON parsing and serialization](../guide/json-type-mapping.md) are built in.
 - [Go host functions](../guide/ffi.md#registering-functions) registered with
   `Engine.RegisterFunction` are available to scripts without an `external`
-  declaration. The upstream `External` fixture requires its own host setup.
+  declaration. The upstream `External` fixture uses [its own host setup](../guide/host-units.md#external).
 
 ---
 

@@ -49,6 +49,10 @@ test-unit:
 fixture-check:
     go test ./internal/interp -run TestDWScriptFixtures
 
+# Compare installed offline libraries separately from the language score
+host-check:
+    go test -count=1 -v ./internal/testutil/hosttest ./pkg/dwscript/weblib
+
 # Check Pascal source outlines and the syntax-only corpus
 codedom-check:
     go test -count=1 -v ./internal/codedom ./internal/testutil/codedom

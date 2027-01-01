@@ -24,6 +24,33 @@ type result struct {
 	detail string
 }
 
+// Raising the phase requires every driver through that phase to have a
+// working installation. Future suites stay visible and earn no passes.
+const activeThrough = 21
+
+var installed = map[string]func(driver) result{
+	"External":    runExternal,
+	"DelegateLib": runDelegate,
+	"WebLib":      runWebRequest,
+}
+
+func compare(drivers []driver, libraries map[string]func(driver) result) []result {
+	rows := make([]result, 0, len(drivers))
+	for _, d := range drivers {
+		suite, _, _ := strings.Cut(d.name, "/")
+		run := libraries[suite]
+		switch {
+		case d.phase > activeThrough:
+			rows = append(rows, result{d.name, planned, d.services})
+		case run == nil:
+			rows = append(rows, result{d.name, unavailable, d.services})
+		default:
+			rows = append(rows, run(d))
+		}
+	}
+	return rows
+}
+
 func execute(d driver, e *dwscript.Engine) result {
 	if e == nil {
 		return result{d.name, unavailable, d.services}
@@ -36,6 +63,9 @@ func execute(d driver, e *dwscript.Engine) result {
 		out, err := e.Run(p)
 		if err != nil {
 			return result{d.name, runFailed, fmt.Sprintf("run %d: %v", i, err)}
+		}
+		if out == nil || !out.Success {
+			return result{d.name, runFailed, fmt.Sprintf("run %d: no successful result", i)}
 		}
 		if got := strings.ReplaceAll(out.Output, "\r\n", "\n"); got != d.want {
 			return result{d.name, mismatch, fmt.Sprintf("run %d: got %q, want %q", i, got, d.want)}

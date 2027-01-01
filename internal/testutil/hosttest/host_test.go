@@ -3,7 +3,6 @@
 package hosttest
 
 import (
-	"os"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -15,11 +14,7 @@ const root = "../../../testdata/fixtures"
 
 func fixture(t *testing.T, name string) driver {
 	t.Helper()
-	ds, err := inventory(os.DirFS(root), manifest)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, d := range ds {
+	for _, d := range allDrivers(t) {
 		if d.name == name {
 			return d
 		}
@@ -29,10 +24,7 @@ func fixture(t *testing.T, name string) driver {
 }
 
 func TestHostInventory(t *testing.T) {
-	drivers, err := inventory(os.DirFS(root), manifest)
-	if err != nil {
-		t.Fatal(err)
-	}
+	drivers := allDrivers(t)
 	counts := map[int]int{}
 	factories := 0
 	for _, d := range drivers {
@@ -49,8 +41,11 @@ func TestHostInventory(t *testing.T) {
 	if factories != 4 || len(drivers) != 73 {
 		t.Fatalf("%d drivers, %d with Factory", len(drivers), factories)
 	}
-	for phase, want := range map[int]int{21: 15, 22: 16, 23: 6, 24: 24, 25: 6, 26: 6} {
-		t.Logf("Planned for phase %d: %d drivers", phase, counts[phase])
+	for i, want := range []int{15, 16, 6, 24, 6, 6} {
+		phase := 21 + i
+		if phase > activeThrough {
+			t.Logf("Planned for phase %d, %d drivers", phase, counts[phase])
+		}
 		if counts[phase] != want {
 			t.Errorf("%d: got %d want %d", phase, counts[phase], want)
 		}
