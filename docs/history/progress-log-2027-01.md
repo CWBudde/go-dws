@@ -748,3 +748,40 @@ uses a temporary native source directory and a separate runner without grants.
 - `go run ./cmd/backend-report --target bytecode --corpus --check` passed
   all 16 folders on both paths. Each matched 973 of 976 scored drivers
   out of 978, as in the [VM baseline](../decisions/bytecode-vm.md#corpus-checks).
+
+### Phase 20 review fixes
+
+The review of 20.1–20.8 found six functional issues. Each reproduced at
+the Go API before the corresponding change.
+
+- [`TestSourceGrantSearch`](https://github.com/CWBudde/go-dws/commit/e8723e930aa4966329207f8f63b85894acf12f20) selected the disk driver as a unit for absolute
+  paths containing `/./`, repeated separators or `/sub/../`. The internal
+  path is now cleaned for comparison. `%MAINFILE%` keeps the supplied name.
+- [`TestCapabilityDeferredHostUnit`](https://github.com/CWBudde/go-dws/commit/665c413f386563db1667b311268107080de9a642) ran an initializer before rejecting a
+  missing or denied external and accepted a changed result type. A unit in
+  an implementation cycle can select a peer's public signature before the
+  peer binds the external name. The compiler now resolves selected unit
+  references after all implementations are bound. The rejected cases
+  enter Go zero times. Both import orders and an unused alias are covered.
+- [`TestCapabilityTemplateClockBranches`](https://github.com/CWBudde/go-dws/commit/79c791bd602ae7396f0e34e1f22b2995af9610c7) found different branches during
+  expansion and parsing. Expansion used zero time and could read an inactive
+  include. The walk now freezes the actual value at each active macro,
+  including in nested sources. `TestCapabilityTemplateClockDenial` checks
+  server, nested and page diagnostics before any dependent file lookup.
+- [`TestCapabilitySnapshotExpiry`](https://github.com/CWBudde/go-dws/commit/e44d9396944bae0874e0c88cff0950b3ad1d29bb) restored a one-second global permanently
+  when saving sampled time at 999 and 1,000 ms. Saving now checks liveness
+  and remaining lifetime at the same instant, for both policies.
+- [`TestCapabilityHostLazyPreflight`](https://github.com/CWBudde/go-dws/commit/9a24867cd90444ebe65bf9d7044260fbcf815b6f) wrote earlier output before an eager
+  Go parameter rejected a lazy argument. Explicit checked bindings now
+  reject that signature before execution. Default resolution is unchanged.
+- [`TestCapabilityHostRecordMaps`](https://github.com/CWBudde/go-dws/commit/9a24867cd90444ebe65bf9d7044260fbcf815b6f) rejected compatible record inputs on
+  declared external routines. Field checks now accept typed, dynamic
+  and nested map parameters by value. Incompatible fields and a changed
+  direct registration remain errors.
+
+`TestCapabilityTemplateUnitSearch` confirms that `IncludeDir` alone
+still permits granted unit roots. The GoDoc now states how to narrow
+the search with `WithUnitSearchPaths`. An expanded Node run also caught
+two configuration tests that assumed native source roots on js/wasm.
+The portable name and option checks run on both platforms. Native tests
+retain the directory checks and Node verifies that host roots are rejected.

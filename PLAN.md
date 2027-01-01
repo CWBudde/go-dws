@@ -2,7 +2,7 @@
 
 ## Open work
 
-Phase 20 is in final verification.
+Phase 20 is complete. Start with **21.1**.
 Work down one checklist at a time. The later library phases build on the
 host capabilities and bindings in phases 20 and 21.
 
@@ -94,7 +94,7 @@ engine's service calls. A Go callback still has the authority of its host proces
   templates, lazy VM compilation, [VM services](internal/bytecode/services.go)
   and DWC reload. A cached program or artifact must confer no access to the
   compiling host. Unsupported host bindings must still fail explicitly.
-- [x] 20.8 **Publish the host contract.** Add runnable examples for a restricted
+- [x] [20.8](https://github.com/CWBudde/go-dws/commit/2ec5c85b844274775cbcb0d177f02f30c82078c8) **Publish the host contract.** Add runnable examples for a restricted
   evaluator, a read-only unit root and an explicitly granted callback. Document
   the default native and Wasm settings, compile-time versus runtime grants,
   output, generated code and the boundary around arbitrary Go code and page JS.
