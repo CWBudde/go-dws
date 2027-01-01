@@ -144,3 +144,16 @@ program have named layout helpers until renaming. Unreachable records,
 classes, globals and their private routines need no generated code. Removing
 a declaration never changes the remaining type IDs or dispatch keys.
 External class tests also retain the native constructor used by `instanceof`.
+
+### Direct calls
+
+`ExecutionOptimizedAndSmartLinked` also enables devirtualization. The generator
+can call an instance method directly when the declaring class binds the
+slot to that method and every other binding agrees. It checks the complete
+module before using this proof. A binding on a subclass alone is insufficient.
+Interface calls, metaclass calls and overridden slots keep dynamic dispatch.
+
+The receiver and arguments are evaluated once in their original order.
+The standalone host checks the receiver at the original call position,
+including when invoking a captured method later. Smart linking alone
+does not enable this transformation.

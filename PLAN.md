@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **18.9**.
+Start with **18.10**.
 Work down one checklist at a time. The dependencies below allow independent
 work on the JavaScript backend, parser tools and embedding API.
 
@@ -123,13 +123,13 @@ inlining is enabled.
   zero, NaN and division by zero. Keep thrown errors, writes, retain/release
   operations and calls in order. Compare output and failure positions with
   unoptimized production code.
-- [x] 18.8 **Smart-link standalone programs.** Port `ClassSimple`, `AliasedRecord`,
+- [x] [18.8](https://github.com/CWBudde/go-dws/commit/c165984908a2925df87de8007262a5d403329fe0) **Smart-link standalone programs.** Port `ClassSimple`, `AliasedRecord`,
   `UnusedRecord` and `AnonymousProc` from [UJSSmartLinkerTests](testdata/fixtures/UJSSmartLinkerTests.pas).
   Check retained and removed functions and type metadata before renaming.
   Preserve entry, unit initialization/finalization, constructors, destructors,
   dispatch tables, callbacks and embedded references. Prove the surviving
   functions execute and a dead function disappears.
-- [ ] 18.9 **Devirtualize only proven targets.** Compare a unique slot with
+- [x] 18.9 **Devirtualize only proven targets.** Compare a unique slot with
   an override reached through a base, an interface and a metaclass. Assert
   a direct call only in the proven case. Retain nil checks, receiver lifetime
   and evaluation order.

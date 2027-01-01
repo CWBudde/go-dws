@@ -60,6 +60,7 @@ func emit(m *ir.Module, nativeVariants bool, browser *browserHost, opts Options)
 }
 
 type emitter struct {
+	direct         map[methodSlot]bool
 	constants      map[*ir.Value]any
 	live           *liveSet
 	browser        *browserHost

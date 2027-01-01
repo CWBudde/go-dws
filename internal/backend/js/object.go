@@ -25,8 +25,8 @@ func (e *emitter) methodKey(fn *ir.Function, slot int) string {
 }
 
 func (e *emitter) classes() error {
-	if e.browser != nil && e.browser.Release {
-		e.browser.direct = directMethods(e.module)
+	if e.options.Devirtualize || e.page() && e.browser.Release {
+		e.direct = directMethods(e.module)
 	}
 	for i, d := range e.module.Types {
 		t := ir.FirstUser + ir.Type(i)
@@ -62,7 +62,7 @@ func (e *emitter) classBindings() error {
 		if !e.keepsType(m.Class) {
 			continue
 		}
-		if e.browser != nil && e.browser.direct[methodSlot{m.Signature, m.Slot}] {
+		if e.direct[methodSlot{m.Signature, m.Slot}] {
 			continue
 		}
 		target, err := e.methodTarget(m.Target)
@@ -92,14 +92,44 @@ func (e *emitter) methodTarget(f *ir.Function) (string, error) {
 	return "(" + strings.Join(params, ", ") + ") => " + body, nil
 }
 
+type methodSlot struct {
+	signature *ir.Function
+	index     int
+}
+
+// The declared receiver itself must bind the slot. A mapping on a descendant
+// alone leaves a call on the base unresolved. Require every override to agree,
+// even if linking removed the overriding class. An interface or metaclass
+// receiver cannot match the class ID of a binding.
+func directMethods(m *ir.Module) map[methodSlot]bool {
+	direct := make(map[methodSlot]bool)
+	for _, binding := range m.Dispatch {
+		key := methodSlot{binding.Signature, binding.Slot}
+		if binding.Target != binding.Signature || binding.Target.Builtin {
+			direct[key] = false
+		} else if _, seen := direct[key]; !seen && binding.Class == binding.Signature.Params[0].Type {
+			direct[key] = true
+		}
+	}
+	return direct
+}
+
 func (e *emitter) methodCall(in *ir.Instr, args []string) string {
-	return e.resolveMethod(in, args[0]) + "(" + strings.Join(args, ", ") + ")"
+	actual := "(" + strings.Join(args, ", ") + ")"
+	if !e.direct[methodSlot{in.Callee, in.Index}] {
+		return e.resolveMethod(in, args[0]) + actual
+	}
+	call := e.routines[in.Callee] + actual
+	if e.page() && e.browser.Release {
+		return call
+	}
+	// The receiver and arguments are already materialized in SSA order.
+	// Retain the same nil and destroyed-object checks as $method at this site.
+	check := checked("$objectState", args[0]+", false, "+quoted(e.routine), in.Pos)
+	return "(" + check + ", " + call + ")"
 }
 
 func (e *emitter) resolveMethod(in *ir.Instr, receiver string) string {
-	if e.browser != nil && e.browser.direct[methodSlot{in.Callee, in.Index}] {
-		return e.routines[in.Callee]
-	}
 	key := e.methodKey(in.Callee, in.Index)
 	classMethod := e.definition(in.Args[0].Type).Kind == ir.ClassRefType
 	return checked("$method", fmt.Sprintf("%s, %s, %t, %t, %s", receiver, key, in.Op == ir.OpInterfaceCall, classMethod, quoted(e.routine)), in.Pos)

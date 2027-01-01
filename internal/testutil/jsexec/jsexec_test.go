@@ -91,9 +91,12 @@ func TestVerifyEmission(t *testing.T) {
 
 func TestCompileFixture_Transforms(t *testing.T) {
 	const code = `
+type TSpeaker = class
+ procedure Speak; virtual; begin Print('voice'); end;
+end;
 procedure Never; begin Print('dead-routine'); end;
 procedure Active; begin PrintLn(12346-5); PrintLn(HexToInt('FF')); end;
-Active;`
+var o:=new TSpeaker; o.Speak; Active;`
 	for _, p := range fixtureconfig.JavaScriptProfiles() {
 		t.Run(p.Name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -110,6 +113,7 @@ Active;`
 				t.Fatal(err)
 			}
 			for needle, want := range map[string]bool{
+				".methods.set(":    !p.Devirtualize,
 				"BigInt(parseInt(": p.InlineMagics,
 				"12341n":           p.Optimize,
 				"dead-routine":     !p.SmartLink,

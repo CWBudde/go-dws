@@ -13,7 +13,6 @@ import (
 
 type browserHost struct {
 	*browser.Program
-	direct    map[methodSlot]bool
 	resume    string
 	links     map[string]string
 	reserved  map[string]bool

@@ -196,3 +196,24 @@ optimized comparison, including the text of the 35 differences. Each
 matched 923 executions and 17 rejections. Neither skipped a driver. Parser
 coverage stayed at 79.5%. Both interpreter runners retained the same two
 intentional differences and Chromium reproduced all 129 template results.
+
+### 18.9. Direct calls with checked receivers
+
+`TestDevirtualize_Slots` initially still found a dynamic lookup in the unique
+case and `TestCompileFixture_Transforms` found its table in
+`ExecutionOptimizedAndSmartLinked`. The [slot proof](../guide/javascript.md#direct-calls)
+now selects the direct implementation only for a complete match on declaration
+identity and slot. The unique call printed `B`. The overridden base,
+interface and metaclass calls retained lookup and each printed `C`. Two
+slots of one declaration printed `BC` in both registration orders.
+
+The receiver lifetime test printed `receiver arg 42 drop end` even though
+the argument cleared the original variable. The captured receiver printed
+`called drop`. Nil and destroyed receivers and a missing base mapping
+preserved the partial output `before` and their errors at 11:7 with and
+without devirtualization. Of the nine artifacts only the requested profile
+removed the single-method table.
+
+The complete 975-driver report for `ExecutionOptimizedAndSmartLinked`
+was byte-identical before and after the change, including all 35 failure
+details. The 129 browser checks also passed.
