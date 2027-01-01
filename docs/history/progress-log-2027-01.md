@@ -904,3 +904,21 @@ The two affected negative fixtures again pass. All 529 scored failure
 scripts matched. The Go and CLI reports retained the same failures by
 name. Lexer coverage was 1,581 of 1,728 statements and parser coverage
 was 5,162 of 6,454, up from 1,580 of 1,727 and 5,155 of 6,446.
+
+### 21.6 Retained handlers
+
+`TestDelegateRetained` initially failed on the missing `TFoo` class.
+The dedicated [delegate unit](../../internal/testutil/hosttest/delegate_test.go)
+now retains `OnTest` in an ordinary managed field and crosses into Go
+on each dispatch. All six remaining drivers matched twice, including
+four using the original Factory unit. Each created and released one
+sender per run. Separate tests replace and clear method receivers,
+disable a failing handler, free a sender during its handler, and
+reject dispatch on a freed sender.
+
+`TestDelegateOwners` synchronizes two independent runs inside the
+event binding, then swaps and repeats the programs on the executing
+engines. Each engine saw its own state and three releases. No call
+reached the compiling engine or an engine missing the grant.
+`TestHostObjectLiveOwner` checks that even nested runs on one engine
+cannot return another execution's live handle.

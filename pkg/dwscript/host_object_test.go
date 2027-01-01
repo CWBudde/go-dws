@@ -278,3 +278,28 @@ func TestHostObjectNil(t *testing.T) {
 		t.Fatal("zero context")
 	}
 }
+
+// A borrowed handle can still be live when a Go host re-enters a
+// second run synchronously. Reject it before the other script sees it.
+func TestHostObjectLiveOwner(t *testing.T) {
+	e := unitEngine(t)
+	var foreign Object
+	if err := e.RegisterFunction("Foreign", func() Object { return foreign }); err != nil {
+		t.Fatal(err)
+	}
+	inner, err := e.Compile("Print(Foreign().ClassName);")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.RegisterFunction("Cross", func(obj Object) (string, error) {
+		foreign = obj
+		r, err := e.Run(inner)
+		if r == nil || r.Output != "" || err == nil || !strings.Contains(err.Error(), "execution") {
+			return "", fmt.Errorf("inner run: %+v %v", r, err)
+		}
+		return obj.ClassName()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	hostOutput(t, e, "var o:=TObject.Create; Print(Cross(o));", "TObject")
+}

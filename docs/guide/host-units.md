@@ -207,3 +207,22 @@ search path or filesystem access. Use `end.` for new units. In this
 upstream file, `end;` follows the finalization code. The compiler accepts
 that terminator with a warning after initialization or finalization.
 After implementation alone, the missing dot remains an error.
+
+## Holding an event between calls
+
+The [delegate library](../../internal/testutil/hosttest/delegate_test.go)
+keeps `TFoo.OnTest` in a private script field of type `TNotifyEvent`.
+A method pointer owns its receiver. Replacing the field or assigning
+`nil` drops that reference. Freeing the sender releases any remaining
+handler, including on automatic destruction.
+
+`TFoo.Test` checks the field and hands the current handler and `Self` to
+`CallEvent`. Go borrows a new callback for this dispatch only. The handler
+can clear itself or free its sender during dispatch. A handler that raises
+is disconnected before the exception propagates.
+
+The [lifetime tests](../../internal/testutil/hosttest/retained_test.go)
+show repeated runs with different executing engines. For concurrent
+calls, use separate compiled programs. Serialize uses of each program,
+including AST inspection. Each execution owns its handlers, senders
+and attached state. Synchronize Go state shared by multiple calls.

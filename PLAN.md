@@ -79,7 +79,7 @@ API, with its names absent from an engine that did not install it.
   argument order, boxed-string lifetime, both caught exceptions, the integer
   return of 6 and empty output. A missing or mismatched binding must fail before
   its first side effect. Keep this special setup out of the default CLI.
-- [ ] 21.5 **Bridge delegate calls.** Use [Test.Delegate](testdata/fixtures/DelegateTestLibModule.pas)
+- [x] [21.5](https://github.com/CWBudde/go-dws/commit/4ba2da6bb2ed846737f766e2ba2185cb6150eb03) **Bridge delegate calls.** Use [Test.Delegate](testdata/fixtures/DelegateTestLibModule.pas)
   with `factory.pas` as a support unit. Exercise `CallEvent`, `CallFunc`,
   `CallMe`, receiver identity and re-entry with `eventL0` through `eventL2` and
   the function and method pointer drivers. Check exception propagation and
