@@ -15,12 +15,21 @@ type ScriptClass struct {
 	Unit  string
 }
 
+// ScriptMember describes an individual published declaration. Owner is the
+// declaring class, even when the receiver is an instance of a subclass.
+type ScriptMember struct {
+	Owner    IClassInfo
+	Property *types.PropertyInfo
+}
+
 // ScriptRTTI belongs to one run and is shared by its call frames. Only
 // installed System.RTTI modules collect declarations. The private unit
 // variable owns the actual attribute objects and releases them at teardown.
 type ScriptRTTI struct {
-	Classes []ScriptClass
+	// Members binds only descriptors issued by RTTIRawAttributes in this run.
+	Members map[*ObjectInstance]ScriptMember
 	ids     map[types.Type]int64
+	Classes []ScriptClass
 }
 
 // TypeID uses nominal type identity even when two units use the same name.

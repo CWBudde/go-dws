@@ -353,30 +353,10 @@ func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.Cl
 			classDecl.Constants = append(classDecl.Constants, constant)
 		}
 
-	case lexer.FUNCTION, lexer.PROCEDURE, lexer.METHOD:
-		// Regular instance method declaration
-		method := p.parseClassMethod(classDecl)
-		if method != nil {
-			method.Name.Attributes = attributes
-			method.Visibility = currentVisibility
-			classDecl.Methods = append(classDecl.Methods, method)
-		}
-
-	case lexer.CONSTRUCTOR:
-		// Constructor declaration
-		method := p.parseClassMethod(classDecl)
-		if method != nil {
-			method.IsConstructor = true
-			method.Name.Attributes = attributes
-			method.Visibility = currentVisibility
-			classDecl.Methods = append(classDecl.Methods, method)
-		}
-
-	case lexer.DESTRUCTOR:
-		// Destructor declaration
-		method := p.parseClassMethod(classDecl)
-		if method != nil {
-			method.IsDestructor = true
+	case lexer.FUNCTION, lexer.PROCEDURE, lexer.METHOD, lexer.CONSTRUCTOR, lexer.DESTRUCTOR:
+		if method := p.parseClassMethod(classDecl); method != nil {
+			method.IsConstructor = currentType == lexer.CONSTRUCTOR
+			method.IsDestructor = currentType == lexer.DESTRUCTOR
 			method.Name.Attributes = attributes
 			method.Visibility = currentVisibility
 			classDecl.Methods = append(classDecl.Methods, method)
@@ -393,50 +373,10 @@ func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.Cl
 		}
 
 	case lexer.INVARIANTS:
-		// ReadClassDecl treats Invariants as a field name. Preserve the
-		// parser-only clause when the next token starts its condition.
-		p.cursor = cursor
-		switch cursor.Peek(1).Type {
-		case lexer.COLON, lexer.COMMA, lexer.ASSIGN, lexer.EQ:
-			p.parseInstanceFields(classDecl, currentVisibility, attributes)
-			return p.cursor
-		}
-		if classDecl.Invariants != nil {
-			p.addError("class already has invariants defined", ErrInvalidSyntax)
-		} else {
-			classDecl.Invariants = p.parseInvariantClause()
-		}
+		p.parseClassInvariants(cursor, classDecl, currentVisibility, attributes)
 
 	case lexer.IDENT:
-		// Check if this is a field declaration or an error
-		nextType := cursor.Peek(1).Type
-		switch nextType {
-		case lexer.EQ:
-			if cursor.Peek(2).Type == lexer.CLASS {
-				// Without "type", ReadFieldsDecl reads an anonymous class
-				// initializer. Consume its body so the outer member loop
-				// resumes after the inner end, even when closures are disabled.
-				p.cursor = cursor.AdvanceN(2)
-				p.addError("Anonymous class not allowed by compiler options", ErrInvalidExpression)
-				body := p.parseClassDeclarationBody(&ast.Identifier{})
-				if body != nil && !body.IsForward && !p.stopped() {
-					p.addError("Constant expression expected", ErrInvalidExpression)
-				}
-				return p.cursor
-			}
-			// Bare "Name = Value;" declares a class constant, same as
-			// "const Name = Value;" (DWScript semantics). Field initializers
-			// use ":=" instead.
-			constant := p.parseClassConstantDeclaration(currentVisibility, false)
-			if constant != nil {
-				classDecl.Constants = append(classDecl.Constants, constant)
-			}
-		case lexer.COLON, lexer.COMMA, lexer.ASSIGN:
-			p.parseInstanceFields(classDecl, currentVisibility, attributes)
-		default:
-			// Unexpected identifier in class body - likely a field missing its type declaration
-			p.addExpected(lexer.COLON)
-		}
+		p.parseNamedClassMember(cursor, classDecl, currentVisibility, attributes)
 
 	case lexer.DOTDOT:
 		// ReadNameList uses the tokenizer's hot position. DWScript's
@@ -453,6 +393,52 @@ func (p *Parser) parseInstanceLevelMember(cursor *TokenCursor, classDecl *ast.Cl
 	}
 
 	return p.cursor
+}
+
+func (p *Parser) parseClassInvariants(cursor *TokenCursor, classDecl *ast.ClassDecl, currentVisibility ast.Visibility, attributes []ast.Expression) {
+	// ReadClassDecl treats Invariants as a field name. Preserve the
+	// parser-only clause when the next token starts its condition.
+	p.cursor = cursor
+	switch cursor.Peek(1).Type {
+	case lexer.COLON, lexer.COMMA, lexer.ASSIGN, lexer.EQ:
+		p.parseInstanceFields(classDecl, currentVisibility, attributes)
+		return
+	}
+	if classDecl.Invariants != nil {
+		p.addError("class already has invariants defined", ErrInvalidSyntax)
+	} else {
+		classDecl.Invariants = p.parseInvariantClause()
+	}
+}
+
+func (p *Parser) parseNamedClassMember(cursor *TokenCursor, classDecl *ast.ClassDecl, currentVisibility ast.Visibility, attributes []ast.Expression) {
+	switch cursor.Peek(1).Type {
+	case lexer.EQ:
+		if cursor.Peek(2).Type == lexer.CLASS {
+			// Without "type", ReadFieldsDecl reads an anonymous class
+			// initializer. Consume its body so the outer member loop
+			// resumes after the inner end, even when closures are disabled.
+			p.cursor = cursor.AdvanceN(2)
+			p.addError("Anonymous class not allowed by compiler options", ErrInvalidExpression)
+			body := p.parseClassDeclarationBody(&ast.Identifier{})
+			if body != nil && !body.IsForward && !p.stopped() {
+				p.addError("Constant expression expected", ErrInvalidExpression)
+			}
+			return
+		}
+		// Bare "Name = Value;" declares a class constant, same as
+		// "const Name = Value;" (DWScript semantics). Field initializers
+		// use ":=" instead.
+		constant := p.parseClassConstantDeclaration(currentVisibility, false)
+		if constant != nil {
+			classDecl.Constants = append(classDecl.Constants, constant)
+		}
+	case lexer.COLON, lexer.COMMA, lexer.ASSIGN:
+		p.parseInstanceFields(classDecl, currentVisibility, attributes)
+	default:
+		// Unexpected identifier in class body - likely a field missing its type declaration
+		p.addExpected(lexer.COLON)
+	}
 }
 
 func (p *Parser) parseInstanceFields(decl *ast.ClassDecl, visibility ast.Visibility, attributes []ast.Expression) {

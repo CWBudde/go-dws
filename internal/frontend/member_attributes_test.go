@@ -73,24 +73,7 @@ end.`
 			t.Fatalf("missing or duplicate owner for %s", c.Name)
 		}
 		owners = append(owners, owner)
-		for _, id := range []*ast.Identifier{c.Name, c.Fields[0].Name, c.Properties[0].Name, c.Methods[0].Name} {
-			for _, a := range id.Attributes {
-				expr := a.(*ast.NewExpression)
-				if expr.ClassName.Value != "Mark" || seen[expr] {
-					t.Fatalf("mutated or shared constructor at %v", expr.Pos())
-				}
-				seen[expr] = true
-				class, ok := r.SemanticInfo.GetResolvedType(expr).(*types.ClassType)
-				if !ok || class.Name != "MarkAttribute" {
-					t.Fatalf("unbound constructor at %v", expr.Pos())
-				}
-				binding, ok := r.SemanticInfo.GetOverload(expr)
-				if !ok || binding.Owner != class || binding.Method == nil || !binding.Method.IsConstructor {
-					t.Fatalf("missing overload at %v", expr.Pos())
-				}
-				args = append(args, id.Value+":"+expr.Arguments[0].TokenLiteral()+":"+binding.Signature.Parameters[0].String())
-			}
-		}
+		args = append(args, checkedAttributeArgs(t, r.SemanticInfo, c, seen)...)
 		return true
 	}
 	ast.Inspect(unit.Declaration, visit)
@@ -104,6 +87,31 @@ end.`
 			t.Errorf("got %v, want %v", args[i:i+5], want)
 		}
 	}
+}
+
+func checkedAttributeArgs(t *testing.T, info *ast.SemanticInfo, c *ast.ClassDecl, seen map[*ast.NewExpression]bool) []string {
+	t.Helper()
+	var args []string
+	for _, id := range []*ast.Identifier{c.Name, c.Fields[0].Name, c.Properties[0].Name, c.Methods[0].Name} {
+		for _, a := range id.Attributes {
+			expr := a.(*ast.NewExpression)
+			if expr.ClassName.Value != "Mark" || seen[expr] {
+				t.Fatalf("mutated or shared constructor at %v", expr.Pos())
+			}
+			seen[expr] = true
+			class, ok := info.GetResolvedType(expr).(*types.ClassType)
+			if !ok || class.Name != "MarkAttribute" {
+				t.Fatalf("unbound constructor at %v", expr.Pos())
+			}
+			binding, ok := info.GetOverload(expr)
+			if !ok || binding.Owner != class || binding.Method == nil || !binding.Method.IsConstructor {
+				t.Fatalf("missing overload at %v", expr.Pos())
+			}
+			args = append(args, id.Value+":"+expr.Arguments[0].TokenLiteral()+":"+binding.Signature.Parameters[0].String())
+		}
+	}
+
+	return args
 }
 
 func TestCompile_SharedFieldAttribute(t *testing.T) {

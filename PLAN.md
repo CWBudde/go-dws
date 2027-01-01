@@ -61,7 +61,7 @@ over Go objects remain excluded.
   argument values and order through specialization and unit import. Check
   short names, invalid targets, repeated attributes, AST traversal and both
   printer profiles. Keep both `AttributesFail` diagnostic lists exact.
-- [ ] 23.2 **Expose typed attribute data.** Match `class_attribs` through
+- [x] [23.2](https://github.com/CWBudde/go-dws/commit/4590b396c33addbf4bf2538af9ed2de1fa7e3f76) **Expose typed attribute data.** Match `class_attribs` through
   `TypeOf` and `RTTIRawAttributes`. Verify `MyAttribute`, `TCustomAttribute`
   and `MyAttribute` in order. Separate immutable type identity from attribute
   instances owned by a run. Check failed constructors and cleanup.

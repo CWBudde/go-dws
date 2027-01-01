@@ -200,16 +200,24 @@ func (e *Evaluator) invokeResolvedProperty(binding *ast.PropertyBinding, owner r
 		}
 	}
 	method = inheritedPropertyGetter(owner, class, method)
+	return e.invokePropertyAccessor(binding.Property, site, class, method, receiver, args, write, ctx)
+}
+
+// invokePropertyAccessor applies the same call and recursion rules to a
+// checked member expression and a published property selected by RTTI.
+func (e *Evaluator) invokePropertyAccessor(prop *types.PropertyInfo, site ast.Node, class runtime.IClassInfo,
+	method *runtime.MethodMetadata, receiver Value, args []Value, write bool, ctx *ExecutionContext,
+) Value {
 	invoke := func() Value {
 		// Scalar class accessors share the class-property frame, which
 		// binds bare class variables to their original storage.
-		if binding.Property.IsClassProperty && !binding.Property.IsIndexed && !binding.Property.HasIndexValue && len(args) <= 1 {
+		if prop.IsClassProperty && !prop.IsIndexed && !prop.HasIndexValue && len(args) <= 1 {
 			return e.executeClassPropertyMethod(class, method, args, site, ctx)
 		}
 		return e.invokePropertyMethod(receiver, class, method, args, site, ctx)
 	}
 	if !write {
-		return e.withResolvedPropertyContext(binding.Property, site, ctx, invoke)
+		return e.withResolvedPropertyContext(prop, site, ctx, invoke)
 	}
 	props := ctx.PropContext()
 	saved := props.InPropertySetter

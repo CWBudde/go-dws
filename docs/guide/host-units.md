@@ -501,3 +501,37 @@ attached by Go and native Delphi metadata supply no rows. The
 [attribute syntax](dwscript-features.md#attributes) also retains
 member annotations in the AST. As in the original `FunctionsRTTI`
 drivers, explicit constructor rows describe classes.
+
+### Published fields and properties
+
+After the explicit class attributes, `RTTIRawAttributes` includes one
+`RTTIPropertyAttribute` per published instance field or scalar property.
+Use `row.T` to identify its declaring class. To include ancestors, repeat
+the comparison for each `ClassParent`. A subclass does not get duplicate
+rows for inherited members. A transition to `public` ends publication.
+
+```pascal
+type TCounter = class
+   published
+      Value: Integer = 3;
+end;
+var x := new TCounter;
+var rows := RTTIRawAttributes;
+for var i := Low(rows) to High(rows) do begin
+   var row := rows[i];
+   if (row.T = TypeOf(TCounter)) and (row.A is RTTIPropertyAttribute) then begin
+      var p := RTTIPropertyAttribute(row.A);
+      PrintLn(p.Name + ' ' + p.Typ.Name);
+      if p.Capabilities = 3 then p.Setter(x, p.Getter(x) + 1);
+   end;
+end;
+PrintLn(x.Value);  // 4
+```
+
+`capReadable` is 1 and `capWriteable` is 2. `Getter` and `Setter` work
+on the supplied instance, including through private accessors, inherited
+storage and virtual overrides. A property with a constant `index`
+directive passes that argument to its accessors. Properties needing
+caller-supplied indices and class storage are outside this interface.
+Invalid receivers, directions and values raise script exceptions before
+any write. Accessor exceptions propagate to the caller.

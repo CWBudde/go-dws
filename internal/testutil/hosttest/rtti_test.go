@@ -83,3 +83,152 @@ Print('done');`, "+-bad+-baddone"},
 		t.Run(tc.name, func(t *testing.T) { requireRTTI(t, driver{source: tc.source, want: tc.want}) })
 	}
 }
+
+func TestRTTIProperties(t *testing.T) {
+	t.Run("control", func(t *testing.T) {
+		requireRTTI(t, driver{source: `type T=class published Value: Integer=1; end;
+var x:=new T; Inc(x.Value); Print(x.Value);`, want: "2"})
+	})
+	for _, name := range []string{"field_enum", "property_enum"} {
+		t.Run(name, func(t *testing.T) { requireRTTI(t, fixture(t, "FunctionsRTTI/"+name)) })
+	}
+	for _, tc := range []struct{ name, source, want string }{
+		{"declarations", `type T=class
+ private
+    F:Integer;
+ protected
+    Hidden:String;
+ public
+    Ignored:Boolean;
+    property PublicProp:Integer read F;
+ published
+    Zed:Integer;
+    property WriteOnly:Integer write F;
+    property ReadOnly:Integer read F;
+    Alpha, Beta: String;
+ public
+    Last: Float;
+end;
+var x:=new T;
+var rows:=RTTIRawAttributes;
+for var i:=Low(rows) to High(rows) do begin
+ var prop:=RTTIPropertyAttribute(rows[i].A);
+ PrintLn(prop.Name()+': '+prop.Typ().Name+' '+IntToStr(prop.Capabilities()));
+ if prop.Capabilities=RTTIPropertyAttribute.capWriteable then prop.Setter(x,123);
+end;
+Print(x.ReadOnly); Print(RTTIPropertyAttribute.capReadable);`,
+			"Alpha: String 3\nBeta: String 3\nReadOnly: Integer 1\nWriteOnly: Integer 2\nZed: Integer 3\n1231"},
+		{"targets", `type T=class published Value:Integer=7; end;
+type Unrelated=class public Value: Integer=33; end;
+var rows:=RTTIRawAttributes;
+var p:=RTTIPropertyAttribute(rows[0].A);
+var x:=new T;
+var y:=new Unrelated;
+try p.Setter(y, 4); except on E:Exception do Print('wrong'); end;
+try Print(p.Getter(nil)); except on E:Exception do Print('nil'); end;
+try p.Setter(x,'invalid'); except on E:Exception do Print('type'); end;
+try var fake:=new RTTIPropertyAttribute; fake.Setter(x,0); except on E:Exception do Print('fake'); end;
+Print(x.Value); Print(y.Value);`, "wrongniltypefake733"},
+		{"access", `type T=class
+ private Field: Integer=8;
+ published
+    property Input: Integer write Field;
+    property Output: Integer read Field;
+end;
+var x:=new T;
+var rows:=RTTIRawAttributes;
+var w:=RTTIPropertyAttribute(rows[0].A);
+var r:=RTTIPropertyAttribute(rows[1].A);
+try Print(w.Getter(x)); except on E: Exception do Print('no read'); end;
+try r.Setter(x, -1); except on E: Exception do Print('no write'); end;
+Print(r.Getter(x)); w.Setter(x,9); Print(x.Output);`, "no readno write89"},
+		{"index directive and alias", `type T=class
+ private
+    F:Integer;
+    function GetAt(k:Integer):Integer; begin Result:=F*k; end;
+    procedure SetAt(k,v:Integer); begin F:=v div k; end;
+ published
+    property Double: Integer index 2 read GetAt write SetAt;
+    property Plain: Integer read F write F;
+    property Other: Integer read Plain write Plain;
+end;
+var x:=new T;
+var rows:=RTTIRawAttributes;
+var p:=RTTIPropertyAttribute(rows[0].A);
+var q:=RTTIPropertyAttribute(rows[1].A);
+p.Setter(x,7); Print(p.Getter(x)); Print(q.Getter(x)); q.Setter(x,7); Print(x.Double);`, "6314"},
+		{"mixed data", `type [TCustomAttribute] T=class
+ published
+    property Counter:Integer;
+end;
+type [TCustomAttribute] U=class published Item: T; end;
+var a:=RTTIRawAttributes;
+for var i:=Low(a) to High(a) do begin
+ Print(a[i].T.Name);
+ if a[i].A is RTTIPropertyAttribute then Print(RTTIPropertyAttribute(a[i].A).Name);
+end;`, "TUTCounterUItem"},
+		{"shadowed fields", `type TBase=class published Value: Integer=1; end;
+type TChild=class(TBase) public Value: Integer=2; end;
+var x:=new TChild;
+var base:TBase:=x;
+var rows:=RTTIRawAttributes;
+Print(Length(rows));
+var p:=RTTIPropertyAttribute(rows[0].A);
+Print(p.Getter(x)); p.Setter(x,7);
+Print(base.Value); Print(x.Value);`, "1172"},
+		{"accessor dispatch", `type TBase=class
+ protected
+   function GetIt:Integer; virtual; begin Result:=1; end;
+   procedure PutIt(v:Integer); virtual; begin Print('base'); end;
+   function GetV:Integer; virtual; begin Result:=2; end;
+   procedure PutV(v:Integer); virtual; begin Print('virt'); end;
+ published
+   property A:Integer read GetIt write PutIt;
+   property B:Integer read GetV write PutV;
+end;
+type TChild=class(TBase)
+ public
+   function GetIt:Integer; reintroduce; begin Result:=3; end;
+   procedure PutIt(v:Integer); reintroduce; begin Print('hidden'); end;
+   function GetV:Integer; override; begin Result:=4; end;
+   procedure PutV(v:Integer); override; begin Print('override'); end;
+end;
+var x:=new TChild;
+var base:TBase:=x;
+Print(base.A); base.A:=1; Print(base.B); base.B:=2;
+var rows:=RTTIRawAttributes;
+for var i:=Low(rows) to High(rows) do begin
+ var p:=RTTIPropertyAttribute(rows[i].A);
+ Print(p.Getter(x)); p.Setter(x,5);
+end;`, "1base4override1base4override"},
+		{"auto property and class field", `type TBase=class end;
+type TSub=class(TBase);
+type T=class published
+ Child:TBase;
+ property Count: Float;
+end;
+var rows:=RTTIRawAttributes;
+Print(Length(rows));
+var p:=RTTIPropertyAttribute(rows[0].A);
+Print(p.Typ=TypeOf(TBase));
+var x:=new T; var child:=new TSub;
+p.Setter(x,child); Print(x.Child=child);
+p.Setter(x,nil); Print(x.Child=nil);
+var q:=RTTIPropertyAttribute(rows[1].A);
+q.Setter(x,3); Print(x.Count=3.0);`, "2TrueTrueTrueTrue"},
+		{"accessor exception", `type T=class
+ private
+    function ReadValue:Integer; begin raise Exception.Create('read!'); end;
+    procedure WriteValue(i:Integer); begin raise Exception.Create('write!'); end;
+ published
+    property Value:Integer read ReadValue write WriteValue;
+end;
+var x:=new T;
+var rows:=RTTIRawAttributes;
+var p:=RTTIPropertyAttribute(rows[0].A);
+try Print(p.Getter(x)); except on E:Exception do Print(E.Message); end;
+try p.Setter(x,2); except on E:Exception do Print(E.Message); end;`, "read!write!"},
+	} {
+		t.Run(tc.name, func(t *testing.T) { requireRTTI(t, driver{source: tc.source, want: tc.want}) })
+	}
+}

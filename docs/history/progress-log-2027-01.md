@@ -1252,3 +1252,32 @@ attached host object and recursive reads. Two private types named
 constructors in unit initialization order. The [host tests](../../internal/testutil/hosttest/rtti_test.go)
 check overloads, repeated reads and destructor order on success and
 two failed construction attempts. See [script reflection](../guide/host-units.md#script-reflection).
+
+### 23.3. Published fields and properties
+
+At [4590b396](https://github.com/CWBudde/go-dws/commit/4590b396c33addbf4bf2538af9ed2de1fa7e3f76),
+`TestRTTIProperties` passed an ordinary field write. Both upstream drivers
+stopped at the unknown `RTTIPropertyAttribute`. With declarations alone,
+each printed just the two class headers, `1` and `hello`. The interpreter
+now collects the checked members of explicit published sections. The
+declaring class and property metadata stay in a per-run table. Constructing
+an object of the same descriptor class gives it no access to that table.
+
+The [pinned property implementation](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsRTTIFunctions.pas#L373-L453)
+uses a two-bit capability mask and the supplied receiver. The original
+`field_enum` now ends with `2` and `hellohello`. In `property_enum` the
+computed getter observes `20` after the direct write. Its setter leaves
+the base value at `4` and the derived string ends at `hellohello`.
+
+A separate inheritance control printed `1base4override` directly but
+`3hidden4override` through the first implementation. Both now start at
+the checked accessor owner and follow the same virtual chain. Other
+[tests](../../internal/testutil/hosttest/rtti_test.go) cover read-only
+and write-only directions, invalid receivers and values, private backing
+fields, constant indices and exceptions. See the [guide](../guide/host-units.md#published-fields-and-properties).
+
+Member parsing now shares the attachment path for all routine kinds.
+[Parser tests](../../internal/parser/attributes_test.go) check the original
+section positions, grouped declarations, interrupted lists and malformed
+brackets. Parser statement coverage rose from 80.0% at the phase base to
+80.7%. Both attribute functions reached 100%.

@@ -1,6 +1,11 @@
 package evaluator
 
 import (
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+
 	"github.com/cwbudde/go-dws/internal/genericname"
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
@@ -18,7 +23,8 @@ func (e *Evaluator) callRTTI(fn *ast.FunctionDecl, args []Value, ctx *ExecutionC
 	if ctx.RTTI == nil {
 		return e.newError(fn, "System.RTTI is not installed")
 	}
-	switch ident.Normalize(fn.Name.Value) {
+	operation := ident.Normalize(fn.Name.Value)
+	switch operation {
 	case "typeof":
 		var typ types.Type
 		if !runtime.IsNullish(args[0]) {
@@ -32,7 +38,15 @@ func (e *Evaluator) callRTTI(fn *ast.FunctionDecl, args []Value, ctx *ExecutionC
 	case "buildattributes":
 		return e.buildAttributes(ctx)
 	default:
-		return e.newError(fn, "unknown RTTI routine %q", fn.Name.Value)
+		if len(args) == 0 {
+			return e.newError(fn, "unknown RTTI routine %q", fn.Name.Value)
+		}
+		attr, isObject := args[0].(*runtime.ObjectInstance)
+		member, ok := ctx.RTTI.Members[attr]
+		if !isObject || !ok || attr.Destroyed {
+			return e.raiseNativeMethodError(fmt.Errorf("invalid RTTI descriptor"), fn, ctx)
+		}
+		return e.callRTTIMember(operation, member, args[1:], fn, ctx)
 	}
 }
 
@@ -85,11 +99,91 @@ func (e *Evaluator) buildAttributes(ctx *ExecutionContext) Value {
 			if statementFailed(instance, scope) {
 				return instance
 			}
-			row := e.rttiRecord("TRTTIRawAttribute")
-			row.SetRecordField("FType", e.rttiType(owner.Class.GetClassType(), ctx))
-			row.SetRecordField("FAttribute", instance)
-			attrs.AppendElement(row)
+			e.appendAttribute(attrs, owner.Class, instance, ctx)
+		}
+	}
+	ctx.RTTI.Members = make(map[*runtime.ObjectInstance]runtime.ScriptMember)
+	for _, owner := range ctx.RTTI.Classes {
+		members := publishedProperties(owner)
+		slices.SortStableFunc(members, func(a, b runtime.ScriptMember) int {
+			return strings.Compare(ident.Normalize(a.Property.Name), ident.Normalize(b.Property.Name))
+		})
+		for _, member := range members {
+			attr := runtime.NewObjectInstance(e.typeSystem.LookupClass("RTTIPropertyAttribute"))
+			ctx.RTTI.Members[attr] = member
+			e.appendAttribute(attrs, owner.Class, attr, ctx)
 		}
 	}
 	return attrs
+}
+
+func (e *Evaluator) appendAttribute(attrs *runtime.ArrayValue, owner runtime.IClassInfo, instance Value, ctx *ExecutionContext) {
+	row := e.rttiRecord("TRTTIRawAttribute")
+	row.SetRecordField("FType", e.rttiType(owner.GetClassType(), ctx))
+	row.SetRecordField("FAttribute", instance)
+	attrs.AppendElement(row)
+}
+
+// "published" grants public access. The parser also retains the original
+// visibility sections, including transitions back to plain "public".
+func isPublished(decl *ast.ClassDecl, name *ast.Identifier, visibility ast.Visibility) bool {
+	if visibility != ast.VisibilityPublic || name == nil {
+		return false
+	}
+	sections := decl.VisibilitySections
+	i := sort.Search(len(sections), func(i int) bool { return sections[i].Pos.Offset > name.Pos().Offset })
+	return i > 0 && sections[i-1].Specifier == "published"
+}
+
+func (e *Evaluator) callRTTIMember(operation string, member runtime.ScriptMember, args []Value, node ast.Node, ctx *ExecutionContext) Value {
+	switch operation {
+	case "symbolname":
+		return &runtime.StringValue{Value: member.Property.Name}
+	case "symboltype":
+		return e.rttiType(member.Property.Type, ctx)
+	case "propertycapabilities":
+		var mask int64
+		if member.Property.ReadKind != types.PropAccessNone {
+			mask |= 1
+		}
+		if member.Property.WriteKind != types.PropAccessNone {
+			mask |= 2
+		}
+		return &runtime.IntegerValue{Value: mask}
+	case "readproperty", "writeproperty":
+		return e.accessRTTIProperty(member, args, node, ctx)
+	default:
+		return e.newError(node, "unknown RTTI operation %q", operation)
+	}
+}
+
+// Compare runtime class identity along the actual inheritance chain. Two
+// units may each declare a private class of the same name.
+func rttiReceiver(value Value, owner runtime.IClassInfo) *runtime.ObjectInstance {
+	obj, ok := unwrapVariant(value).(*runtime.ObjectInstance)
+	if !ok || obj == nil || obj.Destroyed {
+		return nil
+	}
+	for c := obj.Class; c != nil; c = c.GetParent() {
+		if c == owner {
+			return obj
+		}
+	}
+	return nil
+}
+
+// Dynamic calls need the same conversions as statically typed storage,
+// followed by an explicit check when no conversion applies.
+func (e *Evaluator) rttiArgument(value Value, target types.Type, node ast.Node, ctx *ExecutionContext) Value {
+	inner := unwrapVariant(value)
+	if converted, ok := e.TryImplicitConversion(inner, target, ctx); ok {
+		return converted
+	}
+	if ctx.Exception() != nil {
+		return e.nilValue()
+	}
+	if types.IsCompatible(runtime.LanguageType(inner), target) {
+		return inner
+	}
+	return e.raiseNativeMethodError(fmt.Errorf("incompatible RTTI value, expected %s", target), node, ctx)
 }
