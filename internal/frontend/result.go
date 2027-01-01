@@ -354,6 +354,7 @@ func ParseWithOptions(source string, opts Options) *Result {
 	reached, deferred := splitLexerDiagnostics(p.LexerDirectiveDiagnostics(), p.Errors())
 	diags = append(diags, lexerDiagnostics(reached, false)...)
 	diags = append(diags, parserDiagnostics(p.Errors())...)
+	diags = append(diags, parserWarnings(p.Warnings())...)
 	setDiagnosticSource(diags, opts.Filename)
 	deferredLexer := lexerDiagnostics(deferred, false)
 	for i := range deferredLexer {
@@ -1071,6 +1072,18 @@ func lexerSeverity(sev lexer.Severity) Severity {
 	default:
 		return SeverityError
 	}
+}
+
+func parserWarnings(warnings []*parser.ParserError) []Diagnostic {
+	var diags []Diagnostic
+	for _, w := range warnings {
+		diags = append(diags, Diagnostic{
+			Message: w.Message, Code: w.Code, Phase: PhaseParsing, Severity: SeverityWarning,
+			Line: w.Pos.Line, Column: w.Pos.Column, Length: w.Length,
+			Rendered: fmt.Sprintf("Warning: %s [line: %d, column: %d]", w.Message, w.Pos.Line, w.Pos.Column),
+		})
+	}
+	return diags
 }
 
 func parserDiagnostics(errors []*parser.ParserError) []Diagnostic {

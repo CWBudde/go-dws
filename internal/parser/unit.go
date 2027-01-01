@@ -104,8 +104,16 @@ func (p *Parser) parseUnit() *ast.UnitDeclaration {
 		return nil
 	}
 
-	// Expect '.' after 'end'
-	if !p.expectPeek(lexer.DOT) {
+	// DWScript treats a missing dot after lifecycle code as a warning
+	// (DelegateLib/factory.pas). END in the implementation still needs it.
+	lifecycle := unitDecl.InitSection != nil || unitDecl.FinalSection != nil
+	if lifecycle && p.peekTokenIs(lexer.SEMICOLON) && p.cursor.Peek(2).Type == lexer.EOF {
+		p.nextToken()
+		if p.l.WarningsEnabled() {
+			t := p.cursor.Current()
+			p.warnings = append(p.warnings, NewParserError(t.Pos, t.Length(), expectedSentence(lexer.DOT), "W_MISSING_UNIT_DOT"))
+		}
+	} else if !p.expectPeek(lexer.DOT) {
 		return nil
 	}
 

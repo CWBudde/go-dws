@@ -163,3 +163,47 @@ The [driver](../../testdata/fixtures/External/simple.pas) should print
 nothing. The runner also compares the order, arguments and results of
 the Go calls, including two caught exceptions and a single release of
 the boxed string per run. It needs no external services.
+
+## Callbacks and named routines
+
+The [delegate setup](../../internal/testutil/hosttest/delegate_test.go)
+installs `Test.Delegate` implicitly. Its `CallEvent` receives a
+`func(dwscript.Object) error` and passes it the sender. A script method
+keeps its original receiver, even when the sender is a different object.
+`CallFunc` invokes a `func(int64) (string, error)` directly. `CallMe`
+receives the name of a top-level script function and uses the same
+signature to select an overload.
+
+```go
+func callMe(c dwscript.CallContext, name string, n int64) (string, error) {
+    f, err := dwscript.LookupCallback[func(int64) (string, error)](c, name)
+    if err != nil {
+        return "", err
+    }
+    return f(n)
+}
+```
+
+Name lookup checks the main program's declared routines. It rejects
+unchecked scripts, locals, unit names, methods, external registrations
+and incompatible parameter or result types. Pass a method as an explicit
+callback to retain its receiver.
+
+Call callbacks synchronously during the host call. Each nested call has
+its own lifetime. Returning or panicking invalidates all callbacks supplied
+to that call. A Go signature ending in `error` reports a late invocation
+as an error. Without that result, callback failures panic in Go.
+
+A unit binding can return the script callback's error, including an error
+wrapped with `%w`, to propagate the same script exception object to the
+caller. Handling the error in Go consumes the exception. An ordinary Go
+error, an error saved from another call, or an error returned through
+`RegisterFunction` raises `EHost`.
+
+For the four drivers importing `Factory`, install the unchanged
+[factory.pas](../../testdata/fixtures/DelegateLib/factory.pas) as an
+explicit unit named `Factory` and grant it too. This requires no unit
+search path or filesystem access. Use `end.` for new units. In this
+upstream file, `end;` follows the finalization code. The compiler accepts
+that terminator with a warning after initialization or finalization.
+After implementation alone, the missing dot remains an error.

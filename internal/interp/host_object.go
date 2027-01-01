@@ -22,12 +22,15 @@ func HostObjectClass(t reflect.Type) string {
 	return ""
 }
 
-func (i *Interpreter) marshalObject(v Value, target reflect.Type) (any, error) {
+func (c *HostCall) marshalObject(v Value, target reflect.Type) (any, error) {
+	if err := c.active(); err != nil {
+		return nil, err
+	}
 	class := HostObjectClass(target)
-	if class == "" || i == nil {
+	if class == "" {
 		return nil, fmt.Errorf("unsupported object target %s", target)
 	}
-	obj, err := i.ctx.BorrowObject(v, class)
+	obj, err := c.caller.ctx.BorrowObject(v, class)
 	if err != nil {
 		return nil, err
 	}
@@ -60,10 +63,14 @@ func (i *Interpreter) MarshalHostValue(value reflect.Value) (Value, error) {
 
 // NewHostObject constructs a script object on the active call frame. Its
 // first owner is the statement, including when Go returns an error.
-func (i *Interpreter) NewHostObject(name string) (runtime.HostObject, error) {
+func (c *HostCall) NewHostObject(name string) (runtime.HostObject, error) {
+	if err := c.active(); err != nil {
+		return runtime.HostObject{}, err
+	}
+	i := c.caller
 	value := i.evaluatorInstance.ConstructHostObject(name, i.ctx)
-	if exc := i.exceptionValue(); exc != nil {
-		return runtime.HostObject{}, fmt.Errorf("constructor: %s", exc.Message)
+	if err := c.takeException(); err != nil {
+		return runtime.HostObject{}, fmt.Errorf("constructor: %w", err)
 	}
 	if isError(value) {
 		return runtime.HostObject{}, fmt.Errorf("%s", value.String())

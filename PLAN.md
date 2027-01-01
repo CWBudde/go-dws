@@ -73,7 +73,7 @@ API, with its names absent from an engine that did not install it.
   Test identity, nil, inheritance, failure midway through construction, explicit
   `Free` and final release. Verify exactly one cleanup and a defined error on
   later use. Store mutable handles in the execution that owns them.
-- [ ] 21.4 **Match External.** Reproduce the implicit `Helper` unit and typed
+- [x] [21.4](https://github.com/CWBudde/go-dws/commit/baff3417ce82e156b15839b13e87d200fdff577d) **Match External.** Reproduce the implicit `Helper` unit and typed
   bindings in [UExternalFunctionTests](testdata/fixtures/UExternalFunctionTests.pas).
   Run [simple.pas](testdata/fixtures/External/simple.pas) unchanged. Assert
   argument order, boxed-string lifetime, both caught exceptions, the integer

@@ -331,6 +331,7 @@ type externalFunctionWrapper struct {
 	functionType *types.FunctionType
 	goFunc       reflect.Value
 	name         string
+	unit         bool
 }
 
 // Call implements ExternalFunction.Call for calls without script callbacks.
@@ -341,15 +342,15 @@ func (w *externalFunctionWrapper) Call(args []interp.Value) (interp.Value, error
 // CallWithInterpreter binds callbacks to the calling execution. The wrapper is
 // shared by all executions on the engine, so it must not retain the interpreter.
 func (w *externalFunctionWrapper) CallWithInterpreter(caller *interp.Interpreter, args []interp.Value) (interp.Value, error) {
-	goArgs, varParamRefs, err := w.marshalArguments(caller, args)
+	frame := interp.NewHostCall(caller, w.unit)
+	defer frame.Close()
+	goArgs, varParamRefs, err := w.marshalArguments(frame, args)
 	if err != nil {
 		return nil, err
 	}
 
 	offset := contextOffset(w.goFunc.Type())
 	if offset != 0 {
-		frame := &callFrame{caller: caller}
-		defer func() { frame.caller = nil }()
 		goArgs[0] = reflect.ValueOf(CallContext{frame})
 	}
 	// Call the Go function
@@ -384,12 +385,15 @@ func (w *externalFunctionWrapper) CallWithInterpreter(caller *interp.Interpreter
 		}
 	}
 
+	if frame.Propagate(callErr) {
+		return interp.NewNilValue(), nil
+	}
 	return result, callErr
 }
 
 // marshalArguments uses the same caller for fixed and variadic callbacks and
 // keeps references for writing back var parameters after the host call.
-func (w *externalFunctionWrapper) marshalArguments(caller *interp.Interpreter, args []interp.Value) ([]reflect.Value, []referenceArg, error) {
+func (w *externalFunctionWrapper) marshalArguments(caller *interp.HostCall, args []interp.Value) ([]reflect.Value, []referenceArg, error) {
 	fnType := w.goFunc.Type()
 	offset := contextOffset(fnType)
 	fixed := fnType.NumIn() - offset

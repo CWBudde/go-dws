@@ -873,3 +873,34 @@ check both `EHost` messages, the upstream dynamic array mapping and
 the absence of these names on a default engine. With an explicit
 capability policy, missing or mismatched late declarations fail
 before the first print or host call.
+
+### 21.5 Delegate calls
+
+`TestHostCallbackLifetime` initially printed `9live` after the Go
+function returned or panicked. Call frames now invalidate all their
+callback slots and drop references to the interpreter. Nested
+`TestHostCallbackException` originally replaced a script exception
+with two layers of `EHost`. A unit binding can propagate its own
+callback's exception by returning its error. Separate registrations
+retain the established `EHost` behaviour.
+
+`CallMe` initially found the name but lacked a checked signature.
+The analyzer records it on the declaration name, which survives the
+runtime copy for forward defaults. The lookup excludes other scopes,
+incompatible overloads and unchecked scripts. The original support
+unit failed with `Dot "." expected` at 33:4. Allowing a final semicolon
+for every unit lost `end_implementation2` and `end_implementation3`.
+DWScript [warns after lifecycle code](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L2540-L2562)
+and [reports an error after implementation](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsCompiler.pas#L2679-L2688).
+The parser now accepts a trailing semicolon only in the former case,
+issues the warning unless disabled, and rejects more input after it.
+
+All seven direct [delegate drivers](../../testdata/fixtures/DelegateLib/)
+matched twice, including nested receivers, method and function pointer
+calls, and named re-entry. Other tests check exception identity, stale
+errors, nil senders and the support unit's initialization and finalization.
+
+The two affected negative fixtures again pass. All 529 scored failure
+scripts matched. The Go and CLI reports retained the same failures by
+name. Lexer coverage was 1,581 of 1,728 statements and parser coverage
+was 5,162 of 6,454, up from 1,580 of 1,727 and 5,155 of 6,446.

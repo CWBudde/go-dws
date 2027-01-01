@@ -300,6 +300,7 @@ func (r *UnitRegistry) parseUnit(name, filePath, source string, l *lexer.Lexer, 
 	}
 	unit.DirectiveDiagnostics = p.LexerDirectiveDiagnostics()
 	unit.SectionErrors = p.Errors()
+	unit.SectionWarnings = p.Warnings()
 
 	// Extract sections from the parsed AST
 	unit.InterfaceSection = unitDecl.InterfaceSection

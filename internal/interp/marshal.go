@@ -25,12 +25,11 @@ var ErrIntegerOverflow = errors.New("integer out of range")
 //   - RECORD → map[string]T (Go maps with string keys)
 //   - FUNCTION POINTER → func(...)
 //
-// The interp parameter is optional and only required for function pointer marshaling.
-// Pass nil if callbacks are not needed.
-func MarshalToGo(dwsValue Value, targetType reflect.Type, interp *Interpreter) (any, error) {
+// The call frame is required for objects and callbacks.
+func MarshalToGo(dwsValue Value, targetType reflect.Type, call *HostCall) (any, error) {
 	switch targetType.Kind() {
 	case reflect.Struct:
-		return interp.marshalObject(dwsValue, targetType)
+		return call.marshalObject(dwsValue, targetType)
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		goVal, err := GoInt(dwsValue)
 		if err != nil {
@@ -63,85 +62,82 @@ func MarshalToGo(dwsValue Value, targetType reflect.Type, interp *Interpreter) (
 		return reflect.ValueOf(goVal).Convert(targetType).Interface(), nil
 
 	case reflect.Slice:
-		// Convert DWScript array to Go slice
-		if runtime.KindOf(dwsValue) != runtime.KindArray {
-			return nil, fmt.Errorf("expected ARRAY, got %s", dwsValue.Type())
-		}
-		arrayVal, ok := dwsValue.(*ArrayValue)
-		if !ok {
-			return nil, fmt.Errorf("expected ArrayValue, got %T", dwsValue)
-		}
-
-		// Create a slice of the target element type
-		elemType := targetType.Elem()
-		goSlice := reflect.MakeSlice(targetType, len(arrayVal.Elements), len(arrayVal.Elements))
-
-		// Convert each element
-		for i, elem := range arrayVal.Elements {
-			goElem, err := MarshalToGo(elem, elemType, interp)
-			if err != nil {
-				return nil, fmt.Errorf("array element %d: %w", i, err)
-			}
-			goSlice.Index(i).Set(reflect.ValueOf(goElem))
-		}
-
-		return goSlice.Interface(), nil
+		return marshalSliceToGo(dwsValue, targetType, call)
 
 	case reflect.Map:
-		return marshalRecordToGo(dwsValue, targetType, interp)
+		return marshalRecordToGo(dwsValue, targetType, call)
 
 	case reflect.Pointer:
-		// Handle pointer parameters (var parameters)
-		// For pointer types, we need to:
-		// 1. Get the underlying value from the DWScript variable
-		// 2. Marshal it to the pointed-to type
-		// 3. Create a Go pointer to that value
-		// 4. The pointer will be passed to the Go function, which can modify it
-		// 5. After the call, we'll unmarshal the modified value back (handled in Call())
-
-		// Get the pointed-to type
-		elemType := targetType.Elem()
-
-		// Marshal the DWScript value to the pointed-to type
-		elemValue, err := MarshalToGo(dwsValue, elemType, interp)
-		if err != nil {
-			return nil, fmt.Errorf("pointer element: %w", err)
-		}
-
-		// Create a pointer to the marshaled value
-		ptrValue := reflect.New(elemType)
-		ptrValue.Elem().Set(reflect.ValueOf(elemValue))
-
-		return ptrValue.Convert(targetType).Interface(), nil
+		return marshalPointerToGo(dwsValue, targetType, call)
 
 	case reflect.Func:
-		// Marshal DWScript function pointers to Go callbacks
-		// Check if DWScript value is a function pointer
-		funcPtr, ok := dwsValue.(*FunctionPointerValue)
-		if !ok {
-			return nil, fmt.Errorf("expected function pointer, got %s", dwsValue.Type())
-		}
-
-		// Require interpreter for callbacks
-		if interp == nil {
-			return nil, fmt.Errorf("interpreter required for function pointer marshaling")
-		}
-
-		// The host can invoke the callback until it returns, even after a
-		// script clears the variable or array element that supplied it.
-		interp.ctx.HoldTemporary(funcPtr)
-
-		// Create Go wrapper function using reflection
-		// The wrapper will capture the interpreter context and call back into DWScript
-		goWrapper := createGoFunctionWrapper(funcPtr, targetType, interp)
-		return goWrapper, nil
+		return marshalCallbackToGo(dwsValue, targetType, call)
 
 	default:
 		return nil, fmt.Errorf("unsupported target type: %s", targetType)
 	}
 }
 
-func marshalRecordToGo(dwsValue Value, targetType reflect.Type, interp *Interpreter) (any, error) {
+func marshalSliceToGo(dwsValue Value, targetType reflect.Type, call *HostCall) (any, error) {
+	// Convert DWScript array to Go slice
+	if runtime.KindOf(dwsValue) != runtime.KindArray {
+		return nil, fmt.Errorf("expected ARRAY, got %s", dwsValue.Type())
+	}
+	arrayVal, ok := dwsValue.(*ArrayValue)
+	if !ok {
+		return nil, fmt.Errorf("expected ArrayValue, got %T", dwsValue)
+	}
+
+	// Create a slice of the target element type
+	elemType := targetType.Elem()
+	goSlice := reflect.MakeSlice(targetType, len(arrayVal.Elements), len(arrayVal.Elements))
+
+	// Convert each element
+	for i, elem := range arrayVal.Elements {
+		goElem, err := MarshalToGo(elem, elemType, call)
+		if err != nil {
+			return nil, fmt.Errorf("array element %d: %w", i, err)
+		}
+		goSlice.Index(i).Set(reflect.ValueOf(goElem))
+	}
+
+	return goSlice.Interface(), nil
+}
+
+func marshalPointerToGo(dwsValue Value, targetType reflect.Type, call *HostCall) (any, error) {
+	elemType := targetType.Elem()
+
+	// Marshal the DWScript value to the pointed-to type
+	elemValue, err := MarshalToGo(dwsValue, elemType, call)
+	if err != nil {
+		return nil, fmt.Errorf("pointer element: %w", err)
+	}
+
+	// Create a pointer to the marshaled value
+	ptrValue := reflect.New(elemType)
+	ptrValue.Elem().Set(reflect.ValueOf(elemValue))
+
+	return ptrValue.Convert(targetType).Interface(), nil
+}
+
+func marshalCallbackToGo(dwsValue Value, targetType reflect.Type, call *HostCall) (any, error) {
+	funcPtr, ok := dwsValue.(*FunctionPointerValue)
+	if !ok || funcPtr == nil {
+		return nil, fmt.Errorf("expected function pointer, got %T", dwsValue)
+	}
+
+	if err := call.active(); err != nil {
+		return nil, err
+	}
+
+	// The host can invoke the callback until it returns, even after a
+	// script clears the variable or array element that supplied it.
+	call.caller.ctx.HoldTemporary(funcPtr)
+
+	return call.createGoFunctionWrapper(funcPtr, targetType), nil
+}
+
+func marshalRecordToGo(dwsValue Value, targetType reflect.Type, call *HostCall) (any, error) {
 	// Convert DWScript record to Go map[string]T
 	if targetType.Key().Kind() != reflect.String {
 		return nil, fmt.Errorf("only map[string]T is supported")
@@ -169,7 +165,7 @@ func marshalRecordToGo(dwsValue Value, targetType reflect.Type, interp *Interpre
 		if path != nil {
 			goElem, err = marshalDynamicValue(fieldVal, path)
 		} else {
-			goElem, err = MarshalToGo(fieldVal, elemType, interp)
+			goElem, err = MarshalToGo(fieldVal, elemType, call)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("record field %s: %w", key, err)

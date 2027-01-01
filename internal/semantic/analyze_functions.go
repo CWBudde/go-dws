@@ -228,6 +228,16 @@ func (a *Analyzer) registerFunctionSignature(decl *ast.FunctionDecl) (paramTypes
 		}
 	}
 
+	// The declaration's name is shared by the runtime view that restores
+	// forward defaults. Record its checked signature for host callbacks.
+	if decl.Body != nil {
+		signature := funcType
+		if bound, ok := a.semanticInfo.GetResolvedType(decl).(*types.FunctionType); ok {
+			signature = bound
+		}
+		a.semanticInfo.SetResolvedType(decl.Name, signature)
+	}
+
 	if decl.IsDeprecated {
 		a.symbols.MarkDeprecated(decl.Name.Value, decl.DeprecatedMessage)
 	}

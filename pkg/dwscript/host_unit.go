@@ -129,6 +129,7 @@ func (u HostUnit) checkBindings(unit *units.Unit, info *ast.SemanticInfo) (map[s
 			if !matchesHostSignature(&want, wrapper.functionType) {
 				return nil, fmt.Errorf("incompatible signature for %q: declared %s, got %s", name, sig, wrapper.functionType)
 			}
+			wrapper.unit = true
 			bound[key] = wrapper
 			delete(pending, key)
 		}

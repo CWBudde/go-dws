@@ -2,6 +2,7 @@ package frontend
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/cwbudde/go-dws/internal/semantic"
@@ -490,4 +491,26 @@ func TestCompile_RangeOperand(t *testing.T) {
 		"Syntax Error: Expression expected [line: 2, column: 3]",
 	})
 	assertDiagnostics(t, "const c = [0..2, 4];", "range.pas", nil)
+}
+
+// DWScript's ReadRootBlock handles END after initialization/finalization
+// differently from END in the implementation section. DelegateLib/factory.pas
+// relies on the former being only a warning.
+func TestCompile_UnitTerminator(t *testing.T) {
+	for _, tc := range []struct {
+		section, tail string
+		want          []string
+		fatal         bool
+	}{
+		{"implementation", "end;", []string{`Syntax Error: Dot "." expected [line: 3, column: 4]`}, true},
+		{"initialization", "end;", []string{`Warning: Dot "." expected [line: 3, column: 4]`}, false},
+		{"finalization", "end;", []string{`Warning: Dot "." expected [line: 3, column: 4]`}, false},
+		{"finalization", "end.", nil, false},
+		{"finalization {$WARNINGS OFF}", "end;", nil, false},
+	} {
+		r := Compile("unit Factory;\n"+tc.section+"\n"+tc.tail, "factory.pas", semantic.HintsLevelPedantic)
+		if got := r.DiagnosticStrings(); r.HasFatalDiagnostics() != tc.fatal || !slices.Equal(got, tc.want) {
+			t.Errorf("%s %s: %q, fatal=%v", tc.section, tc.tail, got, r.HasFatalDiagnostics())
+		}
+	}
 }

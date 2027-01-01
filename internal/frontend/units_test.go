@@ -499,3 +499,16 @@ Syntax Error: The function "P" was forward declared but not implemented [line: 3
 		t.Fatalf("got\n%s\nwant\n%s", got, want)
 	}
 }
+
+func TestCompile_ImportedUnitTerminator(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "Factory.pas")
+	if err := os.WriteFile(path, []byte("unit Factory; interface implementation\nfinalization\nend;"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r := Compile("uses Factory;", filepath.Join(dir, "Main.pas"), semantic.HintsLevelDisabled)
+	if r.HasFatalDiagnostics() || len(r.Diagnostics) != 1 || r.Diagnostics[0].SourceFile() != path ||
+		r.Diagnostics[0].Severity != SeverityWarning || r.Diagnostics[0].Line != 3 || r.Diagnostics[0].Column != 4 {
+		t.Fatalf("got %+v", r.Diagnostics)
+	}
+}

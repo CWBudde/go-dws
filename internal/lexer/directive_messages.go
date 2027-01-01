@@ -324,3 +324,6 @@ func (l *Lexer) reportUnknownSwitch(name string, pos Position) {
 		Pos:     pos, Severity: SeverityError, Directive: true, UnknownSwitch: true,
 	})
 }
+
+// WarningsEnabled reports the warning switch at the current scanner position.
+func (l *Lexer) WarningsEnabled() bool { return l.severityEnabled(SeverityWarning) }

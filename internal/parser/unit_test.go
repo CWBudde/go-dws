@@ -536,3 +536,24 @@ end;`
 		t.Error("the procedure following the uses clause should still be parsed")
 	}
 }
+
+func TestUnitFinalTerminator(t *testing.T) {
+	// DelegateLib/factory.pas uses a final semicolon. It is still a
+	// terminator, so a semicolon in front of more code cannot end a unit.
+	for _, tc := range []struct {
+		tail  string
+		valid bool
+	}{
+		{"end.", true},
+		{"end;\n", true},
+		{"end; PrintLn('ignored');", false},
+		{"end", false},
+		{"end,", false},
+	} {
+		p := New(lexer.New("unit Factory; interface implementation initialization finalization PrintLn(1); " + tc.tail))
+		program := p.ParseProgram()
+		if (len(p.Errors()) == 0) != tc.valid || tc.valid && len(program.Statements) != 1 {
+			t.Errorf("%q: %v", tc.tail, p.Errors())
+		}
+	}
+}

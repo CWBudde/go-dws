@@ -300,6 +300,7 @@ func (r *Result) collectUnitDiagnostics(unit *units.Unit, unitAnalyzer *semantic
 	// Section errors preserve the declaration tree and do not stop the
 	// compiler. A semantic stop still cuts later messages in this file.
 	directives = append(directives, parserDiagnostics(unit.SectionErrors)...)
+	directives = append(directives, parserWarnings(unit.SectionWarnings)...)
 	unitDiagnostics := dropDiagnosticsAfterStop(append(directives, diagnostics...))
 	setDiagnosticSource(unitDiagnostics, unit.FilePath)
 	if r.unitAnalyzers == nil {

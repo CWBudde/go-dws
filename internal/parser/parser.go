@@ -11,6 +11,7 @@ package parser
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/cwbudde/go-dws/internal/lexer"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -104,6 +105,7 @@ type Parser struct {
 	ctx                   *ParseContext
 	cursor                *TokenCursor
 	errors                []*ParserError
+	warnings              []*ParserError
 	blockStack            []BlockContext
 	pendingTypeDecls      []ast.Statement
 	parsingInlineEnum     bool
@@ -127,6 +129,7 @@ type ParserState struct {
 	ctx                  *ParseContext
 	cursor               *TokenCursor
 	errors               []*ParserError
+	warnings             []*ParserError
 	blockStack           []BlockContext
 	pendingTypeDecls     []ast.Statement
 	lexerState           lexer.LexerState
@@ -156,6 +159,9 @@ func NewCursorParser(l *lexer.Lexer) *Parser {
 func (p *Parser) Errors() []*ParserError {
 	return p.errors
 }
+
+// Warnings returns non-fatal parser diagnostics in source order.
+func (p *Parser) Warnings() []*ParserError { return p.warnings }
 
 // LexerErrors returns all lexer errors accumulated during tokenization.
 // This should be checked in addition to parser errors for complete error reporting.
@@ -479,6 +485,7 @@ func (p *Parser) saveState() ParserState {
 
 	return ParserState{
 		errors:               errorsCopy,
+		warnings:             slices.Clone(p.warnings),
 		lexerState:           p.l.SaveState(),
 		parsingPostCondition: p.parsingPostCondition,
 		blockStack:           blockStackCopy,
@@ -491,6 +498,7 @@ func (p *Parser) saveState() ParserState {
 // restoreState restores parser to a previously saved state (undoes all changes).
 func (p *Parser) restoreState(state ParserState) {
 	p.errors = state.errors
+	p.warnings = state.warnings
 	p.parsingPostCondition = state.parsingPostCondition
 	p.blockStack = state.blockStack
 	p.pendingTypeDecls = state.pendingTypeDecls

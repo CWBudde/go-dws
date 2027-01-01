@@ -44,6 +44,8 @@ type Unit struct {
 	DirectiveDiagnostics []lexer.LexerError
 	// SectionErrors retain recoverable errors for the compile frontend.
 	SectionErrors []*parser.ParserError
+	// SectionWarnings contains non-fatal parser messages for the same source.
+	SectionWarnings []*parser.ParserError
 	// RecoveryError prevents a strict load from reusing a unit kept only for analysis.
 	RecoveryError error
 	// Declaration and Source preserve the exact parsed input for semantic analysis.

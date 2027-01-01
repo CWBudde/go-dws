@@ -100,9 +100,11 @@ function calls back into DWScript, the callback runs in the execution that
 supplied it. Each script sees its own arguments, variables and exceptions.
 Synchronize any mutable Go state that the registered function shares.
 
-Call the script function synchronously during the host call. This guarantee
-does not cover retaining a callback after the call or invoking it from
-another goroutine.
+Call the script function synchronously on the calling goroutine. Returning
+or panicking expires each callback, even while the script is still running.
+Use a trailing `error` result to receive callback errors, including expiry.
+Without that result an error panics in Go. See [named callbacks and unit
+exception handling](host-units.md#callbacks-and-named-routines).
 
 ### Registering Functions
 
@@ -1060,7 +1062,7 @@ func ProcessData(data interface{}) interface{}
 ### Current Limitations
 
 1. **Type support** follows the [mapping table](#type-mapping). Use `map[string]any` for mixed fields and `error` for host failures.
-2. **Synchronous callbacks only**: Callback isolation is not guaranteed when Go retains a callback after the host call or invokes it from another goroutine; see [Synchronous script callbacks](#synchronous-script-callbacks)
+2. **Synchronous callbacks only**. See [callback lifetime](#synchronous-script-callbacks) for expiry and error handling.
 3. **No method calls on Go objects**: Scripts cannot hold a Go object and call its methods; [register each method](#registering-go-methods) as a function instead
 
 ### Future Enhancements

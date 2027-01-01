@@ -1052,3 +1052,11 @@ func TestConditionalConstantRewind(t *testing.T) {
 		l.RestoreState(state)
 	}
 }
+
+func TestWarningStateForUnitEnd(t *testing.T) {
+	l := New("{$WARNINGS OFF} end {$WARNINGS ON} .")
+	if !l.WarningsEnabled() || l.NextToken().Type != END || l.WarningsEnabled() ||
+		l.NextToken().Type != DOT || !l.WarningsEnabled() {
+		t.Fatal("unit terminator warning state must follow the source switches")
+	}
+}

@@ -1,7 +1,6 @@
 package dwscript
 
 import (
-	"errors"
 	"reflect"
 
 	"github.com/cwbudde/go-dws/internal/interp"
@@ -19,8 +18,7 @@ type Object = runtime.HostObject
 // CallContext is an optional first parameter for a registered Go function.
 // The engine supplies it for the duration of the call. Use it synchronously
 // on the calling goroutine, including when calling back into the script.
-type CallContext struct{ frame *callFrame }
-type callFrame struct{ caller *interp.Interpreter }
+type CallContext struct{ frame *interp.HostCall }
 
 func contextOffset(fn reflect.Type) int {
 	if fn.NumIn() > 0 && fn.In(0) == reflect.TypeFor[CallContext]() {
@@ -29,19 +27,8 @@ func contextOffset(fn reflect.Type) int {
 	return 0
 }
 
-func (c CallContext) active() (*interp.Interpreter, error) {
-	if c.frame == nil || c.frame.caller == nil {
-		return nil, errors.New("host call has ended")
-	}
-	return c.frame.caller, nil
-}
-
 // NewObject runs the named class's parameterless Create constructor in the
 // calling execution. Return the handle to the script to transfer ownership.
 func (c CallContext) NewObject(name string) (Object, error) {
-	caller, err := c.active()
-	if err != nil {
-		return Object{}, err
-	}
-	return caller.NewHostObject(name)
+	return c.frame.NewHostObject(name)
 }
