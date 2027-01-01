@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **22.1**.
+Start with **23.1**.
 Work down one checklist at a time. The later library phases build on the
 host capabilities and bindings in phases 20 and 21.
 
@@ -16,7 +16,7 @@ host capabilities and bindings in phases 20 and 21.
 
 ### Working rules
 
-- Phases 1–21 are complete. See [history](docs/history/), the [documentation
+- Phases 1–22 are complete. See [history](docs/history/), the [documentation
   index](docs/README.md) and [issue tracker](https://github.com/CWBudde/go-dws/issues).
   These checklists describe future work. They leave the [v1.0 target](docs/decisions/v1-compatibility-target.md),
   intentional [divergences](docs/decisions/known-divergences.md) and default engine settings intact.
@@ -71,7 +71,7 @@ portable operations that work without granting filesystem access.
 - [x] [22.4](https://github.com/CWBudde/go-dws/commit/f5995f4686e19410bfc3a8dad0c6aa87a3c2847c) **Implement in-memory INI operations.** Match `memory` and
   `erase_delete` for section order, missing keys, updates, key deletion,
   section erasure and exact serialization. Check isolation across instances.
-- [ ] 22.5 **Implement pure path operations.** Match `FunctionsFile/changefileext`
+- [x] [22.5](https://github.com/CWBudde/go-dws/commit/acf367b210454b0dd1e3dbc783a75142a63ca9e4) **Implement pure path operations.** Match `FunctionsFile/changefileext`
   and `extract` for empty names, drive paths, UNC names and trailing separators
   on every host OS. Verify zero filesystem calls, even with access denied.
 
@@ -204,8 +204,8 @@ remaining drivers have their own supported host. Across phases 21–26 verify
 The [20 categories excluded from v1](cmd/fixture-report/main.go#L61-L76)
 contain 219 scored fixtures. The [outline check](docs/guide/pascal-outlines.md)
 compares 23 as Pascal syntax trees. The [host check](docs/guide/host-units.md)
-matches 14 more and the separately unscored `External/simple.pas`.
-`DelegateLib/factory.pas` supplies a unit. Phases 22–26 cover 58 more
+matches 30 more and the separately unscored `External/simple.pas`.
+`DelegateLib/factory.pas` supplies a unit. Phases 23–26 cover 42 more
 scored drivers. The other 124 scored fixtures and
 the additional work below need a change of target or a specific host contract.
 Keep the [scope decision](docs/decisions/out-of-scope.md) and full inventory intact.
@@ -338,7 +338,7 @@ completed checklists are linked below.
   registers typed units, lends object handles and supports synchronous
   callbacks. The executing engine supplies the bindings and grants.
   `just host-check` matched 1/1 External, 13/13 DelegateLib and 1/1 offline
-  WebLib drivers. The inventory keeps 58 planned drivers separate.
+  WebLib drivers. At the end of Phase 21, 58 drivers remained planned.
   See the [completed checklist and commits](https://github.com/CWBudde/go-dws/blob/8d60ee1a4c14ea406bef5d5dc2a70de0be3e6cdd/PLAN.md#phase-21-host-units-and-callbacks),
   [review fixes](docs/history/progress-log-2027-01.md#phase-21-review-fixes)
   and [verification results](docs/history/progress-log-2027-01.md#phase-21-verification).
