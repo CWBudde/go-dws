@@ -19,7 +19,7 @@ func runJSONQuery(d driver) result {
 }
 
 func TestJSONQueryDrivers(t *testing.T) {
-	for _, name := range []string{"base", "where", "order"} {
+	for _, name := range []string{"base", "where", "order", "group", "select"} {
 		t.Run(name, func(t *testing.T) {
 			d := fixture(t, "LinqJSON/"+name)
 			if got := runJSONQuery(d); got.state != matched {

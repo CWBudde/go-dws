@@ -23,7 +23,12 @@ func (a *Analyzer) analyzeJSONQuery(q *ast.JSONQueryExpression) types.Type {
 	for _, key := range q.OrderBy {
 		a.semanticInfo.SetResolvedType(key.Field, types.JSON_VARIANT)
 	}
-	if !a.compileStopped() && (len(q.GroupBy) > 0 || len(q.Select) > 0 || q.Into != nil) {
+	for _, fields := range [][]*ast.Identifier{q.GroupBy, q.Select} {
+		for _, field := range fields {
+			a.semanticInfo.SetResolvedType(field, types.JSON_VARIANT)
+		}
+	}
+	if !a.compileStopped() && q.Into != nil {
 		a.addCompilerStop(NewGenericError(q.Pos(), "Unsupported JSON query clause"))
 	}
 	return types.JSON_VARIANT

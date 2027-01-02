@@ -19,7 +19,8 @@ func (e *Evaluator) VisitJSONQueryExpression(q *ast.JSONQueryExpression, ctx *Ex
 	if data == nil {
 		return e.newError(q.Source, "JSONVariant expected")
 	}
-	if q.Where == nil && (data.Kind() != jsonvalue.KindArray || len(q.OrderBy) == 0) {
+	hasRowClauses := len(q.OrderBy)+len(q.GroupBy)+len(q.Select) > 0
+	if q.Where == nil && (data.Kind() != jsonvalue.KindArray || !hasRowClauses) {
 		return boxJSON(data.Clone())
 	}
 	rows := queryRows(data)
@@ -41,11 +42,7 @@ func (e *Evaluator) VisitJSONQueryExpression(q *ast.JSONQueryExpression, ctx *Ex
 			return compareJSONRows(a, b, q.OrderBy)
 		})
 	}
-	result := jsonvalue.NewArray()
-	for _, row := range rows {
-		result.ArrayAppend(row)
-	}
-	return boxJSON(result)
+	return e.collectJSONRows(q, rows)
 }
 
 // Snapshot every row before evaluating any script operand. A call in a

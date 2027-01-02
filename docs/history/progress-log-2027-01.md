@@ -1680,3 +1680,31 @@ coercion would break transitivity in a sort, so query ordering compares
 kinds before comparing scalar values. An independent stable sort agreed
 with both runs of 250 deterministic arrays using one or two keys,
 including Unicode strings, missing fields and signed 64-bit boundaries.
+
+### 25.3 Group and project
+
+At [44798237](https://github.com/CWBudde/go-dws/commit/4479823751bb1bb0e448bcbb22cc060c4c60a38a)
+`TestJSONQueryDrivers/group` and `/select` stopped at 5:14 with
+`Unsupported JSON query clause`. The first three drivers matched.
+Both new cases now match the [group](../../testdata/fixtures/LinqJSON/group.txt)
+and [projection](../../testdata/fixtures/LinqJSON/select.txt) expectations
+on both runs. The ordered rows first establish groups 2, 1, 0 with IDs
+[5, 2], [4, 1], [3, 0]. Projecting `ID` keeps that structure and those
+values.
+
+The [reference grouper](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/LinqLib/dwsLinqJson.pas#L386-L492)
+uses [immediate string values](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Source/dwsJSON.pas#L2606-L2623)
+for keys and `GROUP_FAIL` for a failed lookup. The
+[reference projection](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/LinqLib/dwsLinqJson.pas#L494-L611)
+matches field names case-insensitively. Two combinations have no upstream
+driver. The pinned array selector loops over an initially empty list
+and the nested grouper treats a successful intermediate lookup as a
+failure. The Go extension consistently projects plain arrays and forms
+nested groups for comma-separated keys. These are local choices.
+
+`TestJSONQueryGroupAndProject` checks duplicates, empty results, missing
+and mixed keys, an empty string key and field order. `TestJSONQueryGroupCollision`
+rejects a conflicting `GROUP_FAIL` object and array in either input order.
+`TestJSONQueryProjectionOwnership` mutates one nested projected row and
+checks the other row and the source. `TestObjectRetainOrderedOwnership`
+checks that discarding fields in one pass detaches only the omitted values.

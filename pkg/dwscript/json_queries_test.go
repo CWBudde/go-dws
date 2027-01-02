@@ -260,3 +260,61 @@ PrintLn(JSON.Stringify(q));`
 	checkQuery(t, e, strings.Replace(src, "{$HINT 'active'}", "", 1), "[{\"V\":2}]\n")
 	checkQuery(t, e, src, "[{\"V\":2}]\n")
 }
+
+func TestJSONQueryGroupAndProject(t *testing.T) {
+	e := queryEngine(t, true)
+	for _, tc := range []struct{ name, rows, clause, want string }{
+		{"duplicate rows", `[{"K":1,"ID":"a"},{"K":1,"ID":"a"},{"K":0,"ID":"b"}]`,
+			"group by K order by ID desc select ID",
+			`{"K":{"0":[{"ID":"b"}],"1":[{"ID":"a"},{"ID":"a"}]}}`},
+		{"typed group keys", `[{"K":1,"ID":3},{"K":"1","ID":2},{"K":true,"ID":1},{"K":false},{"K":null,"ID":0},{"K":1.5,"ID":4},{"K":"","ID":5}]`,
+			"group by K select id",
+			`{"K":{"1":[{"ID":3},{"ID":2}],"true":[{"ID":1}],"false":[{}],"null":[{"ID":0}],"1.5":[{"ID":4}],"":[{"ID":5}]}}`},
+		{"missing and complex keys", `[{"K":[],"ID":1},{"K":"a","ID":2},{"ID":3},{"K":{}},4,null,["v"]]`,
+			"group by K select ID", `{"GROUP_FAIL":[{"ID":1},{"ID":3},{},4,null,["v"]],"K":{"a":[{"ID":2}]}}`},
+		{"nested groups", `[{"A":"x","B":2,"ID":3},{"A":"x","B":1,"ID":2},{"A":"x","ID":1},{"B":2,"ID":0}]`,
+			"group by A, B order by ID desc select ID",
+			`{"A":{"x":{"B":{"2":[{"ID":3}],"1":[{"ID":2}]},"GROUP_FAIL":[{"ID":1}]}},"GROUP_FAIL":[{"ID":0}]}`},
+		{"key case", `[{"k":true,"ID":1},{"K":false,"id":2}]`,
+			"group by K select ID", `{"GROUP_FAIL":[{"ID":1}],"K":{"false":[{"id":2}]}}`},
+		{"projection order", `[{"Label":"x","ID":1,"extra":2,"id":3},{"Label":"y"},{},false]`,
+			"select ID, label, id", `[{"Label":"x","ID":1,"id":3},{"Label":"y"},{},false]`},
+		{"filtered away", `[{"K":1}]`, "where K < 0 group by K select ID", "{}"},
+		{"empty group", "[]", "group by K", "{}"},
+		{"empty projection", "[]", "select K", "[]"},
+		{"marker as key", `[{"GROUP_FAIL":3}]`, "group by GROUP_FAIL", `{"GROUP_FAIL":{"3":[{"GROUP_FAIL":3}]}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "var rows:=JSON.Parse('" + tc.rows + "'); var q:=from rows " + tc.clause +
+				"; PrintLn(JSON.Stringify(q)); PrintLn(JSON.Stringify(rows));"
+			checkQuery(t, e, src, tc.want+"\n"+tc.rows+"\n")
+		})
+	}
+}
+
+func TestJSONQueryProjectionOwnership(t *testing.T) {
+	e := queryEngine(t, true)
+	checkQuery(t, e, `var rows:=JSON.Parse('[{"K":"x","Info":{"ID":1}},{"K":"x","Info":{"ID":1}}]');
+var q:=from rows group by K select Info;
+q.K.x[0].Info.ID:=100;
+PrintLn(JSON.Stringify(q));
+PrintLn(JSON.Stringify(rows));`, `{"K":{"x":[{"Info":{"ID":100}},{"Info":{"ID":1}}]}}
+[{"K":"x","Info":{"ID":1}},{"K":"x","Info":{"ID":1}}]
+`)
+}
+
+func TestJSONQueryGroupCollision(t *testing.T) {
+	e := queryEngine(t, true)
+	for _, rows := range []string{`[{},{"GROUP_FAIL":"x"}]`, `[{"GROUP_FAIL":"x"},{}]`} {
+		p, err := e.Compile("var rows:=JSON.Parse('" + rows + "');\nvar q:=from rows group by GROUP_FAIL;")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			_, err = e.Run(p)
+			if err == nil || !strings.Contains(err.Error(), "GROUP_FAIL") || !strings.Contains(err.Error(), "line: 2, column: 27") {
+				t.Fatalf("group collision: %v", err)
+			}
+		}
+	}
+}

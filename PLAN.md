@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **25.3**.
+Start with **25.4**.
 Work down one checklist at a time. The later library phases build on the
 host capabilities and bindings in phases 20 and 21.
 
@@ -63,11 +63,12 @@ Follow [ULinqJsonTests](testdata/fixtures/ULinqJsonTests.pas) with the
   in row scope, distinguish a missing key from JSON null and check empty
   results. Verify descending output 2 then 1, equal-key order, and a single
   evaluation of the source.
-  [25.2 results](docs/history/progress-log-2027-01.md#252-filter-and-order)
-- [ ] 25.3 **Group and project.** Match `group` and `select` including the
+  [44798237](https://github.com/CWBudde/go-dws/commit/4479823751bb1bb0e448bcbb22cc060c4c60a38a) · [25.2 results](docs/history/progress-log-2027-01.md#252-filter-and-order)
+- [x] 25.3 **Group and project.** Match `group` and `select` including the
   order of keys (2, 1, 0), descending IDs within each group, preservation of
   duplicates and the shape of projected rows. Check a missing field and mixed
   value types.
+  [25.3 results](docs/history/progress-log-2027-01.md#253-group-and-project)
 - [ ] 25.4 **Pass the result to a callback.** Match `into` through the checked
   `@processor` signature. Verify a typed array containing 2 then 1, callback
   count, exception propagation and invalid signatures. Keep database-backed

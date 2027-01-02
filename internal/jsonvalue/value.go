@@ -4,6 +4,7 @@ package jsonvalue
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 )
 
 // ErrCircularReference indicates that adopting a value would create a JSON cycle.
@@ -256,6 +257,22 @@ func (v *Value) ObjectDelete(key string) bool {
 	disown(existing)
 	v.removeKey(key)
 	return true
+}
+
+// ObjectRetain keeps the selected fields in insertion order, detaching
+// discarded values in a single pass. The predicate must not modify v.
+func (v *Value) ObjectRetain(keep func(key string) bool) {
+	if v.Kind() != KindObject {
+		return
+	}
+	v.objKeys = slices.DeleteFunc(v.objKeys, func(key string) bool {
+		if keep(key) {
+			return false
+		}
+		disown(v.objEntries[key])
+		delete(v.objEntries, key)
+		return true
+	})
 }
 
 // ObjectKeys returns the keys of the object in insertion order.

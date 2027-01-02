@@ -133,6 +133,31 @@ keys in either direction. For a stable ordering across types, ascending
 keys sort as null, booleans, numbers and then strings. Numbers sort
 numerically and strings sort lexically.
 
+Write `group by` before `order by`. The interpreter sorts the rows before
+forming groups. The first occurrence of each key fixes its position in
+the result. Each group contains an array in the same row order, including
+duplicates. `select` keeps matching fields on each row after grouping.
+
+```dws
+var rows := JSON.Parse('[{"K":1,"ID":3},{"K":1,"ID":3},{"K":2,"ID":4}]');
+var groups := from rows group by K order by ID desc select ID;
+PrintLn(JSON.Stringify(groups));
+// {"K":{"2":[{"ID":4}],"1":[{"ID":3},{"ID":3}]}}
+```
+
+- Group fields use exact JSON keys. Multiple fields form nested groups.
+  Strings supply their contents as group names. Other scalar values use
+  their JSON spelling, so the number `1` and the string `"1"` share a
+  bucket. A null value groups under `"null"`.
+- A non-object row or a missing, object or array key goes into
+  `GROUP_FAIL` at that level. A real field of that name works unless
+  the query also needs a failure bucket there. That collision raises
+  an error at the field. Grouping an empty array returns `{}`.
+- With or without grouping, `select` matches names case-insensitively
+  and preserves the spelling and order of fields in each object.
+  Missing fields are omitted. An object with no matching fields becomes
+  `{}` and non-object rows pass through unchanged.
+
 For source formatting, set `JSONQueries` on `printer.Options` before
 calling `printer.FormatSource` or `printer.PreviewSource`. The formatter
 checks both the input and the resulting source with the same grammar.

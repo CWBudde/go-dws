@@ -122,3 +122,22 @@ func TestArrayOperations(t *testing.T) {
 		t.Fatalf("ArrayElements should return a copy")
 	}
 }
+
+func TestObjectRetainOrderedOwnership(t *testing.T) {
+	v := NewObject()
+	first, removed, last := NewArray(), NewObject(), NewString("last")
+	v.ObjectSet("B", first)
+	v.ObjectSet("removed", removed)
+	v.ObjectSet("A", last)
+	v.ObjectRetain(func(key string) bool { return key != "removed" })
+	if got := Stringify(v); got != `{"B":[],"A":"last"}` {
+		t.Fatalf("retained keys out of order: %s", got)
+	}
+	if first.Owner() != v || last.Owner() != v || removed.Owner() != nil || v.ObjectGet("removed") != nil {
+		t.Fatal("filtering left inconsistent parent or child links")
+	}
+	v.ObjectRetain(func(string) bool { return false })
+	if got := Stringify(v); got != "{}" || first.Owner() != nil || last.Owner() != nil {
+		t.Fatalf("cleared object still owns children: %s", got)
+	}
+}
