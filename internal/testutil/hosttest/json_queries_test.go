@@ -1,6 +1,9 @@
 package hosttest
 
 import (
+	"fmt"
+	"io/fs"
+	"os"
 	"strings"
 	"testing"
 
@@ -19,7 +22,7 @@ func runJSONQuery(d driver) result {
 }
 
 func TestJSONQueryDrivers(t *testing.T) {
-	for _, name := range []string{"base", "where", "order", "group", "select"} {
+	for _, name := range []string{"base", "where", "order", "group", "select", "into"} {
 		t.Run(name, func(t *testing.T) {
 			d := fixture(t, "LinqJSON/"+name)
 			if got := runJSONQuery(d); got.state != matched {
@@ -78,6 +81,56 @@ func checkQueryFormatting(t *testing.T, d driver, enabled bool) {
 		}
 		if again, err := printer.FormatSource(formatted, opts); err != nil || again != formatted {
 			t.Errorf("%s: %s unstable (%v): %q -> %q", d.name, opts.Style, err, formatted, again)
+		}
+	}
+}
+
+func TestJSONQueryExtraDiagnostic(t *testing.T) {
+	d := fixture(t, "LinqJSON/base")
+	d.source = "{$HINT 'extra'}\n" + d.source
+	if r := runJSONQuery(d); r.state != mismatch || !strings.Contains(r.detail, "extra") {
+		t.Fatalf("unexpected compiler diagnostic should fail the comparison: %+v", r)
+	}
+}
+
+func TestJSONQueryConnectorCompatibility(t *testing.T) {
+	checks := ordinaryControls(t, controlGroup{"JSONConnectorPass", 82}, controlGroup{"JSONConnectorFail", 9})
+	for _, enabled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("enabled=%t", enabled), func(t *testing.T) {
+			// Only global_var uses shared state. Leave host files, units and calls disabled.
+			for _, c := range checks {
+				t.Run(c.name, func(t *testing.T) {
+					e, err := dwscript.New(dwscript.WithDWScriptCompatibility(true), dwscript.WithOutput(nil), dwscript.WithJSONQueries(enabled),
+						dwscript.WithCapabilities(dwscript.Capabilities{SharedState: c.name == "JSONConnectorPass/global_var"}))
+					if err != nil {
+						t.Fatal(err)
+					}
+					c.check(t, e)
+				})
+			}
+		})
+	}
+}
+
+func TestJSONQueryDatabaseExcluded(t *testing.T) {
+	dir := os.DirFS(root)
+	files, err := fs.Glob(dir, "Linq/*.pas")
+	if err != nil || len(files) != 7 {
+		t.Fatalf("database inventory: %v, %v", files, err)
+	}
+	for _, enabled := range []bool{false, true} {
+		e, err := dwscript.New(dwscript.WithDWScriptCompatibility(true), dwscript.WithJSONQueries(enabled), dwscript.WithCapabilities(dwscript.Capabilities{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range files {
+			src, err := read(dir, file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p, err := e.Compile(src); err == nil || p != nil {
+				t.Errorf("%s unexpectedly compiled with queries=%t", file, enabled)
+			}
 		}
 	}
 }

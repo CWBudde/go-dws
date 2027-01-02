@@ -419,7 +419,7 @@ func (a *Analyzer) methodReferenceOverload(id *ast.Identifier, class *types.Clas
 		return nil
 	}
 	for _, method := range a.visibleMethodOverloads(class, id.Value, methods) {
-		if method.IsConstructor || classOnly && !method.IsClassMethod || !methodPointerFromFunctionType(method.Signature).IsCompatibleWith(expected) {
+		if method.IsConstructor || classOnly && !method.IsClassMethod || !referenceMatches(methodPointerFromFunctionType(method.Signature), expected) {
 			continue
 		}
 		a.semanticInfo.SetOverload(id, ast.OverloadBinding{

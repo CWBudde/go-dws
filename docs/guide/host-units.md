@@ -19,12 +19,13 @@ It also checks that a fresh engine without the library rejects the driver.
 | FunctionsMathComplex | 6/6 | [System.MathComplex](#complex-numbers) |
 | FunctionsMath3D | 2/2 | [System.Math3D](#vectors) |
 | BigInteger | 16/16 | [System.BigIntegers](#arbitrary-precision-integers) |
+| LinqJSON | 6/6 | [WithJSONQueries](#in-memory-json-queries) |
 
 The two upstream test harnesses, External and DelegateLib, live in the
 test package. The public embedding API provides the types and registration
-methods they use. The other eight suites use the opt-in packages described
-below. No library is installed by default. The gate requires 61 matches
-and reports 12 planned drivers separately.
+methods they use. Eight suites use the opt-in packages described below.
+LinqJSON uses a compiler option. The gate requires 67 matches and reports
+six planned drivers separately. All installations are explicit.
 
 ## Inventory
 
@@ -56,6 +57,31 @@ runner uses the final line ending supplied by Delphi's `TStringList.Text`
 and compares CRLF and LF alike. Leading, trailing and internal spaces,
 blank lines and extra output matter. An unavailable service, compilation
 error, runtime error, output difference or missing result fails the check.
+
+## In-memory JSON queries
+
+Enable the language extension when you construct the engine.
+
+```go
+engine, err := dwscript.New(
+    dwscript.WithJSONQueries(true),
+    dwscript.WithOutput(nil),
+    dwscript.WithCapabilities(dwscript.Capabilities{}),
+)
+```
+
+No unit registration or host grant is required. See the [query guide](json-type-mapping.md#in-memory-json-queries)
+for the grammar, row fields, grouping and typed callbacks. The option
+applies to the checked AST interpreter. The ordinary CLI and experimental
+bytecode VM do not run this syntax.
+
+The [six LinqJSON drivers](../../testdata/fixtures/LinqJSON/) run with
+the extension enabled. The harness pins the embedding API's additional
+case hints and requires the original output twice. It also checks all
+82 JSONConnectorPass sources and nine JSONConnectorFail diagnostics
+with the extension off and on. Only the separate `global_var` control
+needs shared state. The seven database-backed `Linq` programs remain
+outside this extension.
 
 ## Installing a unit
 

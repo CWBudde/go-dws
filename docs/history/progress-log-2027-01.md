@@ -1708,3 +1708,45 @@ rejects a conflicting `GROUP_FAIL` object and array in either input order.
 `TestJSONQueryProjectionOwnership` mutates one nested projected row and
 checks the other row and the source. `TestObjectRetainOrderedOwnership`
 checks that discarding fields in one pass detaches only the omitted values.
+
+### 25.4 Typed query callbacks
+
+At [cec14723](https://github.com/CWBudde/go-dws/commit/cec1472390086034dcfd10a9f2ab216ea6e1e1e1)
+five original drivers matched. `TestJSONQueryDrivers/into` stopped at
+11:15 with `Unsupported JSON query clause`. Passing the filtered and
+ordered rows to `processor` directly printed 2 then 1. The
+[pinned compiler](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/LinqLib/dwsLinq.pas#L545-L605)
+checks one parameter of the query type. Its
+[JSON evaluator](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/LinqLib/dwsLinqJson.pas#L616-L652)
+materializes the result before the call. The checked Go interpreter
+uses its ordinary address resolver and callback dispatcher. The
+[original program](../../testdata/fixtures/LinqJSON/into.pas) now prints
+`2` and `1` on separate lines on both runs.
+
+- `TestJSONQueryInto` verifies one call on both empty and populated input.
+  A string added to the inferred array fails at 10:9 with an Integer
+  parameter requirement. A grouped projection can also return a string.
+- `TestJSONQueryIntoInvalidSignatures` rejects a procedure, a non-JSON
+  type, an extra or missing parameter, `var` and `lazy` at the address
+  token. Value and `const` parameters receive the completed result.
+- `TestJSONQueryIntoBinding` covers a free overload, bound method and
+  stored function pointer. Originally flipping method declarations
+  either selected the Integer overload or rejected the JSON overload.
+  `TestJSONQueryIntoMethodOverloads` now gets 2 from the JSON overload
+  and −1 from the ordinary integer call in both declaration orders.
+- `TestJSONQueryIntoExceptions` catches the callback failure once and
+  verifies a source failure skips the callback. `TestJSONQueryIntoNil`
+  locates an unassigned pointer at 5:23. `TestJSONQueryIntoEnginePolicy`
+  verifies a second engine uses its own binding, and a denied call
+  reaches neither the compiler's nor the denied engine's Go function.
+
+`TestHostSuites` initially reported 61 installed and 12 planned drivers.
+It now requires 67 matches including LinqJSON 6/6, with six remaining
+in Phase 26. `TestJSONQueryExtraDiagnostic` caught an ignored compiler
+message. The comparison now pins all three extra embedding hints in
+`into` (`result`, `add`, `printLn`) and rejects any change.
+`TestJSONQueryConnectorCompatibility` checks the ordinary connector
+sources and expectations independently in both modes. It pins two
+existing case hints in `as_const_param` and grants shared state only for
+`global_var`. `TestJSONQueryDatabaseExcluded` rejects all seven `Linq`
+scripts with either setting.

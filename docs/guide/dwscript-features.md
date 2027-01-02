@@ -1796,6 +1796,8 @@ tests whether a string is nonempty, so `if v then` can differ from `if Boolean(v
   sealed static class `JSON` cannot be instantiated or used as a variable type.
 - Connector calls check argument counts and types. For example, `v.Add(1, 2)`
   accepts multiple values and `v.Extend(other)` requires one JSONVariant.
+- Enable [queries on JSON values](json-type-mapping.md#in-memory-json-queries)
+  on the checked AST interpreter with `dwscript.WithJSONQueries(true)`.
 - Bare members remain dynamic. Use `v.count := v.count + 1` to update a field.
   Compound assignment such as `v.count += 1` is rejected.
 
@@ -1876,7 +1878,10 @@ compare the 23 outline pairs and 46 inline examples and check 870 parses.
 - Aggregate functions
 
 #### go-dws Status
-- ⏸️ LINQ
+- [In-memory JSON queries](json-type-mapping.md#in-memory-json-queries)
+  support `from`, `where`, `group by`, `order by`, `select` and `into` with
+  `dwscript.WithJSONQueries(true)`. The host check covers all six LinqJSON
+  programs. Database-backed queries and joins require a separate provider.
 
 ---
 

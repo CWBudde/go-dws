@@ -318,3 +318,179 @@ func TestJSONQueryGroupCollision(t *testing.T) {
 		}
 	}
 }
+
+func TestJSONQueryInto(t *testing.T) {
+	e := queryEngine(t, true)
+	const decl = `var calls:=0;
+function Collect(items: JSONVariant): array of Integer;
+begin
+   Inc(calls);
+   for var i:=0 to items.High() do
+      Result.Add(JSON.Stringify(items[i].Value).ToInteger);
+end;
+var rows:=JSON.Parse('[{"Value":0},{"Value":1},{"Value":2}]');
+`
+	const show = `PrintLn(Length(ids));
+for var n in ids do PrintLn(n);
+PrintLn(calls);`
+	checkQuery(t, e, decl+`var ids: array of Integer:=Collect(rows);
+`+show, "3\n0\n1\n2\n1\n")
+	checkQuery(t, e, decl+`var ids: array of Integer:=from rows where Value > 0 order by Value desc into @Collect;
+`+show, "2\n2\n1\n1\n")
+	checkQuery(t, e, decl+`var ids:=from rows where Value > 5 into @Collect;
+`+show, "0\n1\n")
+	checkQueryError(t, e, decl+"var ids:=from rows into @Collect;\nids.Add('wrong');", 10, 9, `"Integer" expected`)
+	checkQuery(t, e, `type Data=JSONVariant;
+function Describe(const items:Data):String;
+begin Result:=JSON.Stringify(items); end;
+var rows:=JSON.Parse('[{"K":"x","V":5}]');
+var text:=from rows group by K select V into @Describe;
+PrintLn(text);`, "{\"K\":{\"x\":[{\"V\":5}]}}\n")
+}
+
+func TestJSONQueryIntoInvalidSignatures(t *testing.T) {
+	e := queryEngine(t, true)
+	for _, tc := range []struct{ name, decl string }{
+		{"no args", "function Wrong:Integer; begin Result:=0; end;"},
+		{"extra args", "function Wrong(a,b:JSONVariant):Integer; begin Result:=0; end;"},
+		{"optional extra", "function Wrong(a:JSONVariant; b:Integer=0):Integer; begin Result:=b; end;"},
+		{"integer", "function Wrong(a:Integer):Integer; begin Result:=a; end;"},
+		{"variant", "function Wrong(a:Variant):Integer; begin Result:=0; end;"},
+		{"procedure", "procedure Wrong(a:JSONVariant); begin PrintLn(a); end;"},
+		{"var", "function Wrong(var a:JSONVariant):Integer; begin Result:=0; end;"},
+		{"lazy", "function Wrong(lazy a:JSONVariant):Integer; begin Result:=0; end;"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkQueryError(t, e, tc.decl+"\nvar rows:=JSON.NewArray;\nvar q:=from rows into @Wrong;", 3, 23, "one JSONVariant parameter")
+		})
+	}
+	checkQueryError(t, e, "var rows:=JSON.NewArray;\nvar q:=from rows into @Missing;", 2, 23, `Unknown name "Missing"`)
+	checkQueryError(t, e, "var rows:=JSON.NewArray;\nvar q:=from rows into Collect;", 2, 23, "Function reference expected")
+}
+
+func TestJSONQueryIntoExceptions(t *testing.T) {
+	e := queryEngine(t, true)
+	checkQuery(t, e, `var calls:=0;
+function Fail(data:JSONVariant):Integer;
+begin
+   Inc(calls);
+   Result:=0;
+   raise Exception.Create('callback failed');
+end;
+function Broken: JSONVariant;
+begin
+   Result:=JSON.NewArray;
+   raise Exception.Create('source failed');
+end;
+var rows:=JSON.NewArray;
+try
+   var first:=from rows into @Fail;
+   PrintLn('unreachable');
+except
+   on E:Exception do PrintLn(E.Message)
+end;
+try
+   var second:=from Broken() into @Fail;
+   PrintLn('unreachable');
+except
+   on E:Exception do PrintLn(E.Message)
+end;
+PrintLn(calls);`, "callback failed\nsource failed\n1\n")
+}
+
+func TestJSONQueryIntoBinding(t *testing.T) {
+	e := queryEngine(t, true)
+	checkQuery(t, e, `function Process(i: Integer):Integer; overload; begin Result:=-1; end;
+function Process(items: JSONVariant):Integer; overload; begin Result:=items.High()+1; end;
+var rows:=JSON.Parse('[1,2]');
+var n:=from rows into @Process;
+PrintLn(n);`, "2\n")
+	checkQuery(t, e, `type Receiver=class
+   Addend: Integer;
+   function Process(items:JSONVariant):Integer;
+   begin Result:=items.High()+Addend; end;
+end;
+var obj:=new Receiver;
+obj.Addend:=23;
+var rows:=JSON.Parse('[1,2]');
+var n:=from rows into @obj.Process;
+PrintLn(n);`, "24\n")
+	checkQuery(t, e, `type TProcess=function(items:JSONVariant):Integer;
+function Process(items:JSONVariant):Integer; begin Result:=items.High(); end;
+var fn:TProcess:=@Process;
+var rows:=JSON.Parse('[0,1,2]');
+var n:=from rows into @fn;
+PrintLn(n);`, "2\n")
+}
+
+func TestJSONQueryIntoMethodOverloads(t *testing.T) {
+	e := queryEngine(t, true)
+	const jsonMethod = `function Process(items:JSONVariant):Integer; overload; begin Result:=items.High(); end;`
+	const intMethod = `function Process(n:Integer):Integer; overload; begin Result:=-1; end;`
+	for _, tc := range []struct{ name, decl string }{
+		{"JSON first", jsonMethod + intMethod},
+		{"JSON last", intMethod + jsonMethod},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkQuery(t, e, "type Receiver=class "+tc.decl+`end;
+var obj:=new Receiver;
+var rows:=JSON.Parse('[0,1,2]');
+var q:=from rows into @obj.Process;
+PrintLn(q);
+PrintLn(obj.Process(42));`, "2\n-1\n")
+		})
+	}
+}
+
+func TestJSONQueryIntoNil(t *testing.T) {
+	checkQuery(t, queryEngine(t, true), `type Handler=function(items:JSONVariant):Integer;
+var fn:Handler;
+var rows:=JSON.NewArray;
+try
+var q:=from rows into @fn;
+except
+   on E:Exception do PrintLn(E.Message)
+end;`, "Function pointer is nil [line: 5, column: 23]\n")
+}
+
+func TestJSONQueryIntoEnginePolicy(t *testing.T) {
+	engine := func(queries, grant bool, result int64, calls *int) *dwscript.Engine {
+		t.Helper()
+		var caps dwscript.Capabilities
+		if grant {
+			caps.HostCalls = []string{"ReadValue"}
+		}
+		e, err := dwscript.New(dwscript.WithOutput(nil), dwscript.WithJSONQueries(queries), dwscript.WithCapabilities(caps))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.RegisterFunction("ReadValue", func() int64 { (*calls)++; return result }); err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	var compilerCalls, runnerCalls, deniedCalls int
+	compiler := engine(true, true, 20, &compilerCalls)
+	p, err := compiler.Compile(`function Process(data:JSONVariant):Integer;
+begin Result:=ReadValue()+Integer(data.High()); end;
+var rows:=JSON.Parse('[0,1]');
+var q:=from rows into @Process;
+PrintLn(q);`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := engine(false, true, 40, &runnerCalls)
+	denied := engine(false, false, 99, &deniedCalls)
+	for range 2 {
+		out, err := runner.Run(p)
+		if err != nil || !out.Success || out.Output != "41\n" {
+			t.Fatalf("allowed: %+v, %v", out, err)
+		}
+		if _, err := denied.Run(p); err == nil || !strings.Contains(err.Error(), "ReadValue") {
+			t.Fatalf("want denied ReadValue, got %v", err)
+		}
+	}
+	if compilerCalls != 0 || deniedCalls != 0 || runnerCalls != 2 {
+		t.Fatalf("calls: compiler %d, denied %d, runner %d", compilerCalls, deniedCalls, runnerCalls)
+	}
+}

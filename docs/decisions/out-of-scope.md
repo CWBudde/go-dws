@@ -12,12 +12,12 @@ in the full report. The table accounts for all 219 scored fixtures.
 | Fixtures | Comparison |
 | ---: | --- |
 | 23 | The [Pascal outline check](../guide/pascal-outlines.md) compares each source with its verbose tree. |
-| 72 | The [host inventory](../guide/host-units.md#inventory) includes 60 active and 12 planned comparisons through a configured Go host. |
+| 72 | The [host inventory](../guide/host-units.md#inventory) includes 66 active and six planned comparisons through a configured Go host. |
 | 124 | [Scope boundaries](../../PLAN.md#scope-boundaries) list the missing host contracts and platform decisions. |
 
 `just host-check` also exercises `External/simple.pas`, which the interpreter
 report skips. It requires silence. `DelegateLib/factory.pas` is a support
-unit. The [61 active comparisons](../guide/host-units.md) run independently
+unit. The [67 active comparisons](../guide/host-units.md) run independently
 of the language score. Installation is always explicit.
 
 ---
@@ -254,8 +254,8 @@ drivers require SQLite.
 - Generic types and lambdas are supported. See [known divergences](known-divergences.md)
   for compatibility details.
 - The [delegate tests](../guide/host-units.md#holding-an-event-between-calls)
-  run under `just host-check`. [Queries over in-memory JSON](../../PLAN.md#phase-25-json-queries)
-  are planned for that check. `Linq` requires a database.
+  and all six [in-memory JSON queries](../guide/host-units.md#in-memory-json-queries)
+  run under `just host-check`. The seven `Linq` scripts require a database.
 - Both `AttributesFail` scripts match the expected diagnostics.
   The parser retains [class and member attributes](../guide/dwscript-features.md#attributes).
   All six `FunctionsRTTI` drivers run in the optional host check.

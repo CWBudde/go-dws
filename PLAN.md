@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **25.4**.
+Run the **Phase 25 exit checks**.
 Work down one checklist at a time. The later library phases build on the
 host capabilities and bindings in phases 20 and 21.
 
@@ -68,11 +68,12 @@ Follow [ULinqJsonTests](testdata/fixtures/ULinqJsonTests.pas) with the
   order of keys (2, 1, 0), descending IDs within each group, preservation of
   duplicates and the shape of projected rows. Check a missing field and mixed
   value types.
-  [25.3 results](docs/history/progress-log-2027-01.md#253-group-and-project)
-- [ ] 25.4 **Pass the result to a callback.** Match `into` through the checked
+  [cec14723](https://github.com/CWBudde/go-dws/commit/cec1472390086034dcfd10a9f2ab216ea6e1e1e1) · [25.3 results](docs/history/progress-log-2027-01.md#253-group-and-project)
+- [x] 25.4 **Pass the result to a callback.** Match `into` through the checked
   `@processor` signature. Verify a typed array containing 2 then 1, callback
   count, exception propagation and invalid signatures. Keep database-backed
   `Linq` queries outside this extension.
+  [25.4 results](docs/history/progress-log-2027-01.md#254-typed-query-callbacks)
 
 **Exit checks.** Require 6/6 in `just host-check` and unchanged JSONConnectorPass
 and JSONConnectorFail results. Run the parser, visitor and formatter tests

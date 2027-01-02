@@ -8,8 +8,8 @@ import (
 	"github.com/cwbudde/go-dws/pkg/ast"
 )
 
-// VisitJSONQueryExpression evaluates the source once and returns a detached
-// tree. Reparenting a result node must never remove it from the input.
+// VisitJSONQueryExpression evaluates the source once, materializes a detached
+// tree and passes that tree to the optional callback exactly once.
 func (e *Evaluator) VisitJSONQueryExpression(q *ast.JSONQueryExpression, ctx *ExecutionContext) Value {
 	source := e.Eval(q.Source, ctx)
 	if isError(source) || ctx.Exception() != nil {
@@ -19,6 +19,21 @@ func (e *Evaluator) VisitJSONQueryExpression(q *ast.JSONQueryExpression, ctx *Ex
 	if data == nil {
 		return e.newError(q.Source, "JSONVariant expected")
 	}
+	result := e.materializeJSONQuery(q, data, ctx)
+	if q.Into == nil || isError(result) || ctx.Exception() != nil {
+		return result
+	}
+	callback := e.Eval(q.Into, ctx)
+	if isError(callback) || ctx.Exception() != nil {
+		return callback
+	}
+	if runtime.KindOf(callback) == runtime.KindNil {
+		return e.raiseNilCallback(q, ctx)
+	}
+	return e.executeFunctionPointerDirect(callback, []Value{result}, q, ctx)
+}
+
+func (e *Evaluator) materializeJSONQuery(q *ast.JSONQueryExpression, data *jsonvalue.Value, ctx *ExecutionContext) Value {
 	hasRowClauses := len(q.OrderBy)+len(q.GroupBy)+len(q.Select) > 0
 	if q.Where == nil && (data.Kind() != jsonvalue.KindArray || !hasRowClauses) {
 		return boxJSON(data.Clone())

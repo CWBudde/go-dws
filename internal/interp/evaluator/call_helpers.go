@@ -21,6 +21,10 @@ func (e *Evaluator) raiseNilCallback(node ast.Node, ctx *ExecutionContext) Value
 		pos = ast.CallbackPosition(n.Expression)
 	case *ast.CallExpression, *ast.MethodCallExpression:
 		pos = ast.CallbackPosition(node)
+	case *ast.JSONQueryExpression:
+		if n.Into != nil {
+			pos = n.Into.Pos()
+		}
 	case ast.Expression:
 		if info := e.SemanticInfo(); info != nil && info.IsImplicitCall(n) {
 			pos = ast.CallbackPosition(n)

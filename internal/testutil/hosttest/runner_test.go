@@ -26,7 +26,7 @@ type result struct {
 
 // Raising the phase requires every driver through that phase to have a
 // working installation. Future suites stay visible and earn no passes.
-const activeThrough = 24
+const activeThrough = 25
 
 var installed = map[string]func(driver) result{
 	"External":             runExternal,
@@ -39,6 +39,7 @@ var installed = map[string]func(driver) result{
 	"FunctionsMathComplex": runNumeric,
 	"FunctionsMath3D":      runNumeric,
 	"BigInteger":           runNumeric,
+	"LinqJSON":             runJSONQuery,
 }
 
 func compare(drivers []driver, libraries map[string]func(driver) result) []result {
@@ -76,9 +77,15 @@ func executeOn(d driver, compiler, runner *dwscript.Engine) result {
 	var prefix string
 	suite, _, _ := strings.Cut(d.name, "/")
 	if _, numeric := numericLibraries[suite]; numeric && d.setup == "UdwsFunctionsTests.pas" {
-		prefix, err = functionDiagnostics(d.name, strings.Join(messages, "\n"))
+		prefix, err = fixtureDiagnostics(d.name, strings.Join(messages, "\n"))
 		if err != nil {
 			return result{d.name, mismatch, err.Error()}
+		}
+	} else if d.setup == "ULinqJsonTests.pas" {
+		// ULinqJsonTests requires a clean compilation, apart from the
+		// embedding API's additional capitalization hints.
+		if got, want := strings.Join(messages, "\n"), embeddingHints[d.name]; got != want {
+			return result{d.name, mismatch, fmt.Sprintf("compiler messages: got %q, want %q", got, want)}
 		}
 	} else if d.setup == "UBigIntegerTests.pas" && len(messages) != 0 {
 		// UBigIntegerTests prepends prog.Msgs.AsInfo to each execution.

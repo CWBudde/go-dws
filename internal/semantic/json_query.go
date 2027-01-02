@@ -1,6 +1,8 @@
 package semantic
 
 import (
+	"slices"
+
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
 	"github.com/cwbudde/go-dws/pkg/token"
@@ -28,10 +30,10 @@ func (a *Analyzer) analyzeJSONQuery(q *ast.JSONQueryExpression) types.Type {
 			a.semanticInfo.SetResolvedType(field, types.JSON_VARIANT)
 		}
 	}
-	if !a.compileStopped() && q.Into != nil {
-		a.addCompilerStop(NewGenericError(q.Pos(), "Unsupported JSON query clause"))
+	if q.Into == nil {
+		return types.JSON_VARIANT
 	}
-	return types.JSON_VARIANT
+	return a.analyzeJSONInto(q)
 }
 
 // Builtin and aliased type names can resolve to JSONVariant in expression
@@ -84,4 +86,35 @@ func (a *Analyzer) analyzeJSONOperand(expr ast.Expression, left bool) {
 	if a.analyzeExpression(expr) == types.VOID {
 		a.addCompilerStop(NewGenericError(expr.Pos(), "Value expected in JSON comparison"))
 	}
+}
+
+// This private signature marks the context where the argument type is
+// known but the result must be inferred from the selected routine. Ordinary
+// delegate contexts retain their usual signature compatibility rules.
+var jsonIntoTarget = types.NewFunctionPointerType([]types.Type{types.JSON_VARIANT}, types.VARIANT)
+
+func validJSONProcessor(ptr *types.FunctionPointerType) bool {
+	return ptr != nil && ptr.IsFunction() && ptr.ReturnType != types.VOID && !ptr.IsConstructor && !ptr.IsDestructor &&
+		len(ptr.Parameters) == 1 && types.IsJSONVariant(ptr.Parameters[0]) &&
+		!slices.Contains(ptr.VarParams, true) && !slices.Contains(ptr.LazyParams, true)
+}
+
+// The query supplies one materialized JSONVariant. Use the normal address
+// resolver for lexical scope and overloads, then retain the selected
+// function's exact result type, including typed dynamic arrays.
+func (a *Analyzer) analyzeJSONInto(q *ast.JSONQueryExpression) types.Type {
+	if _, invalid := q.Into.Operator.(*ast.InvalidExpression); invalid {
+		return nil
+	}
+	target := a.analyzeAddressOfExpression(q.Into, jsonIntoTarget)
+	if target == nil {
+		return nil
+	}
+	ptr, _ := implicitSignature(target)
+	if !validJSONProcessor(ptr) {
+		a.addCompilerStop(NewGenericError(q.Into.Pos(), "into requires a function with one JSONVariant parameter passed by value or const"))
+	}
+	a.semanticInfo.SetResolvedType(q.Into, target)
+	a.bindCallback(q, ptr, 1)
+	return ptr.ReturnType
 }

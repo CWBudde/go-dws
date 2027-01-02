@@ -387,8 +387,12 @@ documents the explicit units, bindings and services.
   [numeric units](../../docs/guide/host-units.md#numeric-libraries) are
   independently selectable. The integer comparison includes the original
   compiler messages and repeats the random cases with controlled sources.
+- All six [LinqJSON](LinqJSON/) programs must match with
+  [JSON queries enabled](../../docs/guide/host-units.md#in-memory-json-queries).
+  Both parser settings must preserve the ordinary JSONConnectorPass and
+  JSONConnectorFail results.
 
-The check requires 61 matches and reports 12 planned drivers. A missing
+The check requires 67 matches and reports six planned drivers. A missing
 result or disabled library fails the host check. This check is separate
 from the interpreter scores and their baselines.
 

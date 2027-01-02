@@ -207,9 +207,20 @@ func (a *Analyzer) unitOverloadReference(member *ast.MemberAccessExpression, exp
 	return pointer
 }
 
+// Both routine and method addresses select the full signature before
+// evaluation. A query infers its result from the chosen overload.
+func referenceMatches(candidate, expected types.Type) bool {
+	if expected == jsonIntoTarget {
+		ptr, _ := implicitSignature(candidate)
+		return validJSONProcessor(ptr)
+	}
+	compatible, _ := types.PointerCompatible(candidate, expected)
+	return compatible
+}
+
 func matchingRoutineReference(candidates []*Symbol, expected types.Type) *Symbol {
 	for _, candidate := range candidates {
-		if sig, ok := candidate.Type.(*types.FunctionType); ok && types.FunctionPointerFromFunctionType(sig).IsCompatibleWith(expected) {
+		if sig, ok := candidate.Type.(*types.FunctionType); ok && referenceMatches(types.FunctionPointerFromFunctionType(sig), expected) {
 			return candidate
 		}
 	}

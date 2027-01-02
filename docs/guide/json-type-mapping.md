@@ -158,6 +158,30 @@ PrintLn(JSON.Stringify(groups));
   Missing fields are omitted. An object with no matching fields becomes
   `{}` and non-object rows pass through unchanged.
 
+An optional final `into @processor` calls a function once with the completed
+result, including an empty array or group object. The function must take
+one `JSONVariant` parameter by value or `const` and return a value. A type
+alias works. The checker rejects procedures, `var` and `lazy` parameters,
+a plain `Variant` and extra parameters, even optional ones.
+
+```dws
+function Extract(items: JSONVariant): array of Integer;
+begin
+   for var i := 0 to items.High() do
+      Result.Add(JSON.Stringify(items[i].Value).ToInteger);
+end;
+
+var rows := JSON.Parse('[{"Value":1},{"Value":0},{"Value":2}]');
+var values := from rows where Value > 0 order by Value desc into @Extract;
+for var n in values do PrintLn(n);  // 2, then 1
+```
+
+The query takes the function's return type. In this example `values` is an
+array of integers. Exceptions propagate through normal `try` and `except`
+handling. An earlier error in the source or predicate skips the callback.
+A bound method or a stored function pointer can also supply the processor.
+The executing engine controls any host calls in that function.
+
 For source formatting, set `JSONQueries` on `printer.Options` before
 calling `printer.FormatSource` or `printer.PreviewSource`. The formatter
 checks both the input and the resulting source with the same grammar.

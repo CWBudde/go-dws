@@ -42,7 +42,7 @@ Status figures are generated, never hand-edited:
 | [`guide/interfaces-guide.md`](guide/interfaces-guide.md) | Interfaces: declaration, implementation, casting, external |
 | [`guide/lambdas.md`](guide/lambdas.md) | Lambdas, anonymous methods, closures |
 | [`guide/operators.md`](guide/operators.md) | Operator overloading behavior mirrored from upstream |
-| [`guide/json-type-mapping.md`](guide/json-type-mapping.md) | JSON ↔ DWScript type mapping |
+| [`guide/json-type-mapping.md`](guide/json-type-mapping.md) | JSON ↔ DWScript type mapping and [in-memory queries](guide/json-type-mapping.md#in-memory-json-queries) |
 | [`guide/encoders.md`](guide/encoders.md) | EncodingLib encoder classes (Base64, Base32, hex, UTF-8/16, URL, HTML) |
 | [`guide/error-messages.md`](guide/error-messages.md) | Error message format, positions, stack traces; DWScript wire format appendix |
 | [`guide/ffi-guide.md`](guide/ffi-guide.md) | Foreign function interface quick start |
