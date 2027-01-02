@@ -493,8 +493,9 @@ the loaded units in `Capabilities.HostUnits`. Optional Go packages supply
 [INI documents](docs/guide/host-units.md#in-memory-ini-files),
 [pure path operations](docs/guide/host-units.md#pure-path-operations),
 [request headers](docs/guide/host-units.md#weblib-request),
-[script reflection](docs/guide/host-units.md#script-reflection) and
-[complex numbers, vectors and arbitrary-precision integers](docs/guide/host-units.md#numeric-libraries).
+[script reflection](docs/guide/host-units.md#script-reflection),
+[complex numbers, vectors and arbitrary-precision integers](docs/guide/host-units.md#numeric-libraries)
+and [time series](docs/guide/host-units.md#time-series).
 These packages need no filesystem or network access. For
 [in-memory JSON queries](docs/guide/json-type-mapping.md#in-memory-json-queries),
 enable `dwscript.WithJSONQueries(true)` on the checked AST interpreter.

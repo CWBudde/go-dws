@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **26.1**.
+Start with **26.2**.
 Work down one checklist at a time. Phase 26 builds on the host
 capabilities and bindings in phases 20 and 21.
 
@@ -53,10 +53,11 @@ Use [UdwsTimeSeriesTests](testdata/fixtures/UdwsTimeSeriesTests.pas) and the
 [standalone table example](testdata/fixtures/TabularLib/newcolumns_compute.pas).
 The other 15 TabularLib programs construct SQLite datasets.
 
-- [ ] 26.1 **Bind `System.Data.TimeSeries`.** Match `basic_unnamed` and `next`
+- [x] 26.1 **Bind `System.Data.TimeSeries`.** Match `basic_unnamed` and `next`
   for empty sequences, out-of-order inserts, gaps, range endpoints and
   `NextTimeStamp` updating its caller. Test duplicate timestamps and unknown
   sequences against the reference.
+  [26.1 results](docs/history/progress-log-2027-01.md#261-time-series-binding)
 - [ ] 26.2 **Preserve samples through optimization.** Match `nans`, `ranges`
   and `rounding` before and after `Optimize`. Compare both returned arrays,
   count, precision, missing samples, `tseoIgnoreNulls` and seeded wide ranges.

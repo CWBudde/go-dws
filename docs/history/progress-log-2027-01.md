@@ -1829,3 +1829,41 @@ on Linux amd64 with Go 1.24.13 and Node 22.22.1.
   and the Linux 386 binaries required execution outside the sandbox.
   The six CI IR reports and both bytecode reports were identical to
   the phase base. Each VM path matched 973/976 scored drivers.
+
+## Phase 26. Time series and tables
+
+At [cba3e0fe](https://github.com/CWBudde/go-dws/commit/cba3e0fe70d86761f250ffca1c04efc9af098948),
+`just host-check` matched 67 installed drivers and listed six pending.
+All six local driver sources have the same Git blob IDs as the
+[pinned DWScript tests](https://github.com/EricGrange/DWScript/tree/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Test).
+The local [time series harness](../../testdata/fixtures/UdwsTimeSeriesTests.pas)
+differs from the pin only in two Delphi unit name prefixes.
+
+### 26.1. Time series binding
+
+`TestTimeSeriesDrivers` passed the JSON array control and failed both
+`basic_unnamed` and `next` with `Unknown unit "System.Data.TimeSeries"`
+at 1:6. With [the unit](../guide/host-units.md#time-series) registered and
+only its host grant, each original script compiled once in compatibility
+mode and matched twice. `TestTimeSeriesCleanCompilation` exposed an
+ignored compiler warning for `--a`. The runner now checks messages as
+well as the entire output for this suite.
+
+The extra expectations come from source inspection at the pin. The
+following measurements used the Go embedding API.
+
+- [StoreSample](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/DatabaseLib/dwsTimeSeries.pas#L748-L790) overwrites an
+  existing pair. `TestTimeSeriesDuplicateTime` stores 8 then 2.5 at time
+  9 in `A` and 3 in `a`. Extracting `A` after inserting time −5 yields
+  two pairs, `[-5,9]` and `[1.5,2.5]`, and `a` still returns 3.
+  [SequenceByName](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/DatabaseLib/dwsTimeSeries.pas#L872-L903) looks up
+  exact names in creation order. The [binding](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/DatabaseLib/dwsTimeSeriesLibModule.pas#L79-L85)
+  raises `Unknown sequence "test"` on write, read and extraction when only
+  `Test` exists. Catching the error leaves both arrays intact.
+- [Extraction](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/DatabaseLib/dwsTimeSeries.pas#L815-L844) appends in an
+  inclusive range. With times 0, 5 and 10, ranges 5…5, 6…9, 5…0 and 0…4
+  add 1, 0, 0 and 1 pairs. An alias sees the updates. An empty series
+  supplies no timestamp and no pairs. [NextTimeStamp](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/DatabaseLib/dwsTimeSeries.pas#L1101-L1136)
+  advances from −5 to −4 and then 10. Starting at 1 in the gap or at
+  the final time returns false without changing the cursor. An indexed
+  argument evaluates its subscript once.

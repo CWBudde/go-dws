@@ -825,3 +825,46 @@ By default it reads from `crypto/rand.Reader`. A platform can implement
 to provide a fresh `io.Reader` for every run. Only the executing engine's
 platform is used. A missing reader or failed read raises a script exception
 when a draw needs bytes.
+
+## Time series
+
+Call [timeseries.Register](../../pkg/dwscript/timeseries/) before compilation.
+Import `System.Data.TimeSeries` in the script. With a capability policy,
+grant that name in the executing engine's `HostUnits`. Each `TimeSeries.Create`
+owns independent sequences on a single timeline of signed Integer timestamps.
+
+```pascal
+uses System.Data.TimeSeries;
+var ts := TimeSeries.Create;
+ts.AddSequence('load', 1);
+ts.StoreSample('load', 9, 2.5);
+ts.StoreSample('load', 3, 1.5);
+var t := 0;
+while ts.NextTimeStamp(t) do
+   PrintLn(t.ToString + ' = ' + ts.GetSample('load', t).ToString);
+```
+
+This prints `3 = 1.5` and `9 = 2.5`. The [unit interface](../../pkg/dwscript/timeseries/timeseries.pas)
+exposes these operations.
+
+- `AddSequence(name, decimals)` returns a zero-based index. `SequenceCount`
+  counts every addition. Names are exact strings. Repeated names resolve
+  to the first sequence. An unknown name raises `EHost`.
+- `StoreSample(name, timestamp, value)` replaces an earlier value for
+  the same name and time. `GetSample(name, timestamp)` returns NaN for
+  a missing sample. The timestamp can exist in another sequence.
+- `NextTimeStamp(var t)` advances from before the first timestamp or
+  from an existing one. An empty timeline, a gap between timestamps and
+  the end of the timeline return `False` and leave `t` unchanged.
+- `ExtractSamples(name, first, last, times, values, options)` includes
+  both endpoints and appends to the two dynamic arrays in time order.
+  Its result counts only the appended pairs. Use `[]` to include missing
+  values or `[tseoIgnoreNulls]` to omit them. The option belongs to
+  `TimeSeriesExtractionOption` and the set to `TimeSeriesExtractionOptions`.
+  Accessing a sequence at an existing timestamp prepares it and the
+  earlier sequences. A later untouched sequence has no rows yet.
+
+The [driver checks](../../internal/testutil/hosttest/timeseries_test.go)
+cover [basic_unnamed](../../testdata/fixtures/TimeSeriesLib/basic_unnamed.pas)
+and [next](../../testdata/fixtures/TimeSeriesLib/next.pas). There is no
+pool, connection, persistence or index-based sample API.
