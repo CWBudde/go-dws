@@ -1561,3 +1561,60 @@ outputs. Each has a regression test that failed before the fix.
   `TestBytecodeVarArguments/nested_record` printed `assigned`, `42`, `done`
   in the evaluator. Following owner slots only for helper receivers restores
   `0`, `assigned`, `done` on all paths.
+
+### Phase 24 verification
+
+Verified on Linux amd64 with Go 1.24.13 and Node 22.22.1, including
+the [review fixes](https://github.com/CWBudde/go-dws/commit/2fc9725830b95f384fb54a226b63c7d255afcde1).
+
+- `just host-check` matched all 61 installed drivers and listed 12 planned.
+  The three [numeric units](../guide/host-units.md#numeric-libraries)
+  accounted for 6/6 complex, 2/2 vector and 16/16 BigInteger matches.
+  Each driver compiled once and ran twice with host files and network
+  disabled. The gate rejected every missing result in the 73-driver
+  inventory and checked compilation without each required library.
+- The 54 ordinary math and operator controls matched in all eight
+  combinations. A separate public API check tried both compatibility
+  settings, each library alone and all six installation orders together.
+  Across 336 programs, 672 authorized executions matched the original
+  outputs. Another 672 executions on ungranted or unregistered engines
+  failed before producing output. All five guide examples passed twice
+  in both modes with separate and combined installations.
+- A separate conversion check used repeated division with the MPIR
+  alphabet to generate expected digits. All 2,013 pairs of 33 signed
+  values and 61 bases converted in both directions twice in each mode.
+  Inputs included zero, both signs of 2^63 and values above 2^213.
+- `just fixture-check` and both ordinary runners kept the counts and
+  failing filenames from [bdb50d24](https://github.com/CWBudde/go-dws/commit/bdb50d247e52daa46ac9b3d9fdbe3c343c537c02).
+  In scope, 1,793 passed, two failed and 26 were skipped. The failures
+  remain `SimpleScripts/for_in_str` and `SimpleScripts/for_in_str2`.
+  The full report kept 1,793 passes, 221 failures and 27 skips. Optional
+  units have their own results. No baseline, expected output or status
+  file changed.
+- The numeric and host packages passed on Linux amd64 and 386 with
+  cgo disabled, on Go 1.27.4 on amd64 and under Node on js/wasm. Windows
+  amd64 and macOS arm64 test binaries cross-compiled without execution.
+  `just wasm-test-unit` and `just wasm-smoke` passed. `just filter-check`
+  passed 10 HTML, 57 ordinary JS, 57 release JS and five diagnostic cases.
+  Chromium and the 386 binaries required execution outside the sandbox.
+- `just check-fmt`, goimports, `go vet ./...`, `go build ./...`,
+  `go mod tidy -diff`, a visitor comparison and the new-issue lint check
+  passed. `just codedom-check` matched 23 verbose and 46 compact outlines
+  and parsed 870 sources. The formatter kept 819/820 stable and
+  equivalent programs, including nine runtime errors.
+- The six CI IR reports and both bytecode reports were identical to the
+  phase base. Each VM path matched 973/976 scored drivers.
+- `go test -count=1 ./...` and `just test-unit` passed all 71 test
+  packages. With the full profile comparisons running concurrently,
+  the initial race run hit the five-second subprocess limit in
+  `TestMonomorphize_OversizedNameIsNotRendered`. It passed five isolated
+  race runs on this revision and three on the phase base. A fresh full
+  run with package parallelism limited to three passed, including that
+  test in 3.44 seconds. The five-second limit is unchanged.
+- `just js-profile-check` passed. All nine upstream profiles and seven
+  production comparisons retained 975 drivers and zero skips. The two
+  compilation profiles emitted 958 programs and matched 17 diagnostics
+  each. Each upstream execution profile matched 923 outputs and 17
+  diagnostics with 35 differences. Each production run matched 935
+  outputs and 13 diagnostics with 27 differences. The conditional
+  `JS_BIGINTEGER` suite remains outside this inventory.

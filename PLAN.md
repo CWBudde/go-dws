@@ -2,19 +2,18 @@
 
 ## Open work
 
-Phase **24** is in final verification.
+Start with **25.1**.
 Work down one checklist at a time. The later library phases build on the
 host capabilities and bindings in phases 20 and 21.
 
 | Phase | Depends on | Completion check |
 | --- | --- | --- |
-| [24. Numeric libraries](#phase-24-numeric-libraries) | 21 | Six complex, two vector and 16 arbitrary-precision drivers |
 | [25. JSON queries](#phase-25-json-queries) | 21 | Six queries over in-memory JSON |
 | [26. Time series and tables](#phase-26-time-series-and-tables) | 21 | Five time series and one database-free table driver |
 
 ### Working rules
 
-- Phases 1–23 are complete. See [history](docs/history/), the [documentation
+- Phases 1–24 are complete. See [history](docs/history/), the [documentation
   index](docs/README.md) and [issue tracker](https://github.com/CWBudde/go-dws/issues).
   These checklists describe future work. They leave the [v1.0 target](docs/decisions/v1-compatibility-target.md),
   intentional [divergences](docs/decisions/known-divergences.md) and default engine settings intact.
@@ -48,49 +47,6 @@ host capabilities and bindings in phases 20 and 21.
 | --- | --- |
 | A driver silently drops out ([21.1](docs/history/progress-log-2027-01.md#211-optional-fixture-inventory)) | Each report fails even if the remaining results match. |
 | A program crosses engines ([20.7](docs/history/progress-log-2027-01.md#207-reusable-programs-and-dwc), [21.6](docs/history/progress-log-2027-01.md#216-retained-handlers)) | The executing engine controls access and owns live handles. |
-
-## Phase 24. Numeric libraries
-
-Keep these libraries independently selectable. Follow the [math runner](testdata/fixtures/UdwsFunctionsTests.pas)
-and [BigInteger runner](testdata/fixtures/UBigIntegerTests.pas). Preserve
-ordinary Integer width, operator resolution and formatting on 386 and amd64.
-
-- [x] 24.1 **Bind complex numbers.** Implement `TComplex` constants, component
-  access, arithmetic, helpers, overloads and output. Match `basic`, `abs`,
-  `neg`, `mult`, `div` and `exp`. Check mixed operands, zero, signed values,
-  formatting precision and the existing scalar `Abs`.
-  [6/6 verified](docs/history/progress-log-2027-01.md#241-complex-numbers),
-  [719ed8d0](https://github.com/CWBudde/go-dws/commit/719ed8d0593317941ffc7183db9aba7b1da322d0).
-- [x] 24.2 **Bind vectors.** Match `FunctionsMath3D/basic` for four components,
-  typed constants, addition, subtraction, scalar multiplication in both
-  directions and the final dot product of 105. Check normalization, record
-  copies and every space and line in `death_star`.
-  [2/2 verified](docs/history/progress-log-2027-01.md#242-vectors),
-  [fc304ad8](https://github.com/CWBudde/go-dws/commit/fc304ad8b322ef2878b1be898ea43122cab56fb4).
-- [x] 24.3 **Represent arbitrary precision values.** Use Go's `math/big` with
-  explicit copy semantics. Cover `basic_add`, `basic_mul_mod`, `negate` and
-  `float_cast`. Test zero values, negative division, truncation, conversion
-  failures, values beyond 64 bits and assignment without shared mutation.
-  [4/4 verified](docs/history/progress-log-2027-01.md#243-arbitrary-precision-values),
-  [206d3c37](https://github.com/CWBudde/go-dws/commit/206d3c3796b8868c4e0c10f771f80c72f1be7c04).
-- [x] 24.4 **Check bit and blob conversions.** Match `bitlength`, `bitset`,
-  `bittest`, `popcnt`, `blob`, `blob_format` and `blob_format2`. Check bit
-  boundaries, leading zeroes, signed values and exact bytes in both directions
-  without requiring a database.
-  [7/7 verified](docs/history/progress-log-2027-01.md#244-bit-and-blob-conversions),
-  [40dd2448](https://github.com/CWBudde/go-dws/commit/40dd24485837255772cb53f7ad78088b45fde9a0).
-- [x] 24.5 **Check the remaining numeric helpers.** Run `modinv`, `modpow`,
-  `isprime`, `rabin_miller` and `random` against their original expectations
-  with standard library operations. Keep random state local to a run. Test
-  invalid inputs and repeat with a controlled source in tests to distinguish
-  an unstable expectation from an incorrect result.
-  [5/5 verified](docs/history/progress-log-2027-01.md#245-remaining-numeric-helpers),
-  [41cdc4a7](https://github.com/CWBudde/go-dws/commit/41cdc4a7237b6e4a8b62ade2c4fd0336f80a16b8).
-
-**Exit checks.** Require `just host-check` to match 6/6 FunctionsMathComplex,
-2/2 FunctionsMath3D and 16/16 BigInteger. Rerun FunctionsMath and both operator
-overload suites with each library enabled and disabled. Keep optional
-`JS_BIGINTEGER` out of the 975-driver JS inventory.
 
 ## Phase 25. JSON queries
 
@@ -312,3 +268,15 @@ completed checklists are linked below.
   See the [completed checklist and commits](https://github.com/CWBudde/go-dws/blob/c9f88b4dfb8860985524daae4aebe2fb19c355cc/PLAN.md#phase-23-script-attributes-and-reflection),
   [review fixes](docs/history/progress-log-2027-01.md#phase-23-review-fixes)
   and [verification results](docs/history/progress-log-2027-01.md#phase-23-verification).
+
+## Phase 24. Numeric libraries
+
+- [x] **24.1–24.5 complete.** The checked interpreter supports independent
+  [complex number, vector and arbitrary-precision integer units](docs/guide/host-units.md#numeric-libraries).
+  `just host-check` matched 6/6 FunctionsMathComplex, 2/2 FunctionsMath3D
+  and 16/16 BigInteger drivers. All 54 ordinary math and overload controls
+  matched under all eight registration combinations. Both ordinary reports
+  and the 975-driver JavaScript inventory stayed unchanged.
+  See the [completed checklist and commits](https://github.com/CWBudde/go-dws/blob/2fc9725830b95f384fb54a226b63c7d255afcde1/PLAN.md#phase-24-numeric-libraries),
+  [review fixes](docs/history/progress-log-2027-01.md#phase-24-review-fixes)
+  and [verification results](docs/history/progress-log-2027-01.md#phase-24-verification).
