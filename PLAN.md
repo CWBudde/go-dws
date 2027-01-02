@@ -2,18 +2,17 @@
 
 ## Open work
 
-Run the **Phase 25 exit checks**.
-Work down one checklist at a time. The later library phases build on the
-host capabilities and bindings in phases 20 and 21.
+Start with **26.1**.
+Work down one checklist at a time. Phase 26 builds on the host
+capabilities and bindings in phases 20 and 21.
 
 | Phase | Depends on | Completion check |
 | --- | --- | --- |
-| [25. JSON queries](#phase-25-json-queries) | 21 | Six queries over in-memory JSON |
 | [26. Time series and tables](#phase-26-time-series-and-tables) | 21 | Five time series and one database-free table driver |
 
 ### Working rules
 
-- Phases 1–24 are complete. See [history](docs/history/), the [documentation
+- Phases 1–25 are complete. See [history](docs/history/), the [documentation
   index](docs/README.md) and [issue tracker](https://github.com/CWBudde/go-dws/issues).
   These checklists describe future work. They leave the [v1.0 target](docs/decisions/v1-compatibility-target.md),
   intentional [divergences](docs/decisions/known-divergences.md) and default engine settings intact.
@@ -47,37 +46,6 @@ host capabilities and bindings in phases 20 and 21.
 | --- | --- |
 | A driver silently drops out ([21.1](docs/history/progress-log-2027-01.md#211-optional-fixture-inventory)) | Each report fails even if the remaining results match. |
 | A program crosses engines ([20.7](docs/history/progress-log-2027-01.md#207-reusable-programs-and-dwc), [21.6](docs/history/progress-log-2027-01.md#216-retained-handlers)) | The executing engine controls access and owns live handles. |
-
-## Phase 25. JSON queries
-
-Follow [ULinqJsonTests](testdata/fixtures/ULinqJsonTests.pas) with the
-[existing JSON model](docs/guide/json-type-mapping.md). All six
-[LinqJSON scripts](testdata/fixtures/LinqJSON/) use local values.
-
-- [x] 25.1 **Parse and bind `from`.** Enable query syntax only for the query
-  extension. Preserve ordinary identifiers and source spans. Add visitor and
-  printer coverage for the new syntax. Match `base`, keep the input unmodified
-  and diagnose missing sources and malformed clauses at the original token.
-  [c4362080](https://github.com/CWBudde/go-dws/commit/c4362080376fc47e7bc2258768b88531bace6b9a) · [25.1 results](docs/history/progress-log-2027-01.md#251-query-source)
-- [x] 25.2 **Filter and order.** Match `where` and `order`. Resolve a field
-  in row scope, distinguish a missing key from JSON null and check empty
-  results. Verify descending output 2 then 1, equal-key order, and a single
-  evaluation of the source.
-  [44798237](https://github.com/CWBudde/go-dws/commit/4479823751bb1bb0e448bcbb22cc060c4c60a38a) · [25.2 results](docs/history/progress-log-2027-01.md#252-filter-and-order)
-- [x] 25.3 **Group and project.** Match `group` and `select` including the
-  order of keys (2, 1, 0), descending IDs within each group, preservation of
-  duplicates and the shape of projected rows. Check a missing field and mixed
-  value types.
-  [cec14723](https://github.com/CWBudde/go-dws/commit/cec1472390086034dcfd10a9f2ab216ea6e1e1e1) · [25.3 results](docs/history/progress-log-2027-01.md#253-group-and-project)
-- [x] 25.4 **Pass the result to a callback.** Match `into` through the checked
-  `@processor` signature. Verify a typed array containing 2 then 1, callback
-  count, exception propagation and invalid signatures. Keep database-backed
-  `Linq` queries outside this extension.
-  [93c43099](https://github.com/CWBudde/go-dws/commit/93c43099318dd5054bcfb260c6dba13867e73bf9) · [25.4 results](docs/history/progress-log-2027-01.md#254-typed-query-callbacks)
-
-**Exit checks.** Require 6/6 in `just host-check` and unchanged JSONConnectorPass
-and JSONConnectorFail results. Run the parser, visitor and formatter tests
-with the extension enabled and disabled.
 
 ## Phase 26. Time series and tables
 
@@ -284,3 +252,16 @@ completed checklists are linked below.
   See the [completed checklist and commits](https://github.com/CWBudde/go-dws/blob/2fc9725830b95f384fb54a226b63c7d255afcde1/PLAN.md#phase-24-numeric-libraries),
   [review fixes](docs/history/progress-log-2027-01.md#phase-24-review-fixes)
   and [verification results](docs/history/progress-log-2027-01.md#phase-24-verification).
+
+## Phase 25. JSON queries
+
+- [x] **25.1–25.4 complete.** The checked AST interpreter supports
+  [opt-in JSON queries](docs/guide/json-type-mapping.md#in-memory-json-queries)
+  over local data, including filtering, stable ordering, grouping,
+  projection and typed callbacks. `just host-check` matched 6/6
+  LinqJSON drivers and 67/67 installed drivers overall. Both settings
+  preserved 82/82 JSONConnectorPass and 9/9 JSONConnectorFail matches.
+  Both ordinary reports stayed unchanged.
+  See the [completed checklist and commits](https://github.com/CWBudde/go-dws/blob/5f34fc07499f3ac431103f642ce36479cf5980bb/PLAN.md#phase-25-json-queries),
+  [review fixes](docs/history/progress-log-2027-01.md#phase-25-review-fixes)
+  and [verification results](docs/history/progress-log-2027-01.md#phase-25-verification).

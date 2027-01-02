@@ -1772,3 +1772,60 @@ found two cases where the query extension changed how a script reads a name.
   `TestJSONQueryImplicitValues` reads one row with `V` equal to 2 and
   counts one source call for explicit calls, implicit calls and a stored
   function pointer. These checks leave ordinary Variant comparisons intact.
+
+### Phase 25 verification
+
+Verified [the reviewed implementation](https://github.com/CWBudde/go-dws/commit/5f34fc07499f3ac431103f642ce36479cf5980bb)
+on Linux amd64 with Go 1.24.13 and Node 22.22.1.
+
+- `just host-check` matched all 67 installed drivers and listed six
+  planned. The six [LinqJSON programs](../../testdata/fixtures/LinqJSON/)
+  compiled once each and matched twice with no host services enabled.
+  Removing any one result from the 73-driver inventory failed the gate.
+  Both settings preserved all 82 JSONConnectorPass outputs and all
+  nine JSONConnectorFail diagnostics.
+- The ordinary Go harness and CLI retained the counts and failing
+  filenames from [c9292df3](https://github.com/CWBudde/go-dws/commit/c9292df3609de3c9025f0eff4255ef0b9507a963).
+  In scope, 1,793 passed, two failed and 26 were skipped.
+  `SimpleScripts/for_in_str` and `SimpleScripts/for_in_str2` remain the
+  intentional failures. The full report kept 1,793 passes, 221 failures
+  and 27 skips. Optional query results are separate. No fixture source,
+  expected result, baseline or status file changed.
+- A separate comparison through the embedding API compiled all 2,041
+  sources in compatibility mode. With the option off, outcomes and
+  diagnostics were identical to the phase base. Enabling it changed
+  only the six successful LinqJSON compilations and the diagnostics
+  of the seven database-backed Linq scripts. All seven still failed.
+- The parser, visitor and printer passed in both settings. A fresh visitor
+  for 90 node types matched the checked-in source. The six drivers ran
+  in four formatter styles on the compiling engine, on an engine with the
+  option off, then on the original engine again. All 72 outputs matched.
+  Each [query guide example](../guide/json-type-mapping.md#in-memory-json-queries)
+  matched twice. The ordinary formatter corpus kept 819/820 stable and
+  equivalent scripts, including nine runtime errors. It still refuses
+  the expression include in `SimpleScripts/include_expr.pas`.
+- Independent checks matched 250 mixed orderings, 160 predicates and
+  160 grouping and projection cases twice each. Two larger cases also
+  matched twice. One grouped 12,000 rows into 43 buckets. The other
+  selected a single field from a 7,002-field object.
+  The strict and default modes each processed 3,042 truncated and
+  generated query inputs without a panic. Registered and source units
+  respected the option, and an unprivileged runner could not use the
+  compiler's host function.
+- `go test -count=1 -p=5 ./...` passed all 71 packages with tests.
+  The full race suite (`just test-unit` with `-p=3`) passed all 71 too.
+  The separate embedding and host race checks passed. The focused
+  tests passed with cgo disabled on Linux amd64 and 386, on Go 1.27.4
+  on amd64 and on js/wasm under Node. The six test packages also
+  cross-compiled for Windows amd64 and macOS arm64 without execution.
+- Formatting, goimports, `go mod tidy -diff`, `go build ./...`,
+  `go vet ./...`, new-issue lint and the JavaScript profile inventory
+  passed. Parser coverage went from 80.7% to 80.8%, AST from 59.3%
+  to 59.8% and printer from 91.7% to 92.6%. `just codedom-check`
+  matched 23 verbose and 46 compact outlines and parsed 870 sources.
+- `just wasm-test-unit` and `just wasm-smoke` passed. `just filter-check`
+  passed 10 HTML, 57 ordinary JS, 57 release JS and five diagnostic cases.
+  Chromium
+  and the Linux 386 binaries required execution outside the sandbox.
+  The six CI IR reports and both bytecode reports were identical to
+  the phase base. Each VM path matched 973/976 scored drivers.
