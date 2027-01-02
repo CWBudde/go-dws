@@ -1991,3 +1991,31 @@ use the checked embedding API in compatibility mode.
   export and private binding calls, a String column and a Float opcode.
   The [guide](../guide/host-units.md#data-isolation-and-limits) describes
   resource costs. The host policy supplies no CPU or memory quota.
+
+### Phase 26 review
+
+An independent review of [26.1 through 26.4](https://github.com/CWBudde/go-dws/compare/cba3e0fe70d86761f250ffca1c04efc9af098948...39b77e8f6fb26549621f39d23a8b9c45feb26c12)
+found no blocking issue. It identified a difference in how optimization
+affects iteration. The following comparison uses the checked Go API
+and the pinned Delphi source. The Delphi outcomes are inferred from
+source, without executing a Delphi binary.
+
+1. Store the integer value `i` at each time `i` from 1 through 500 in
+   sequence `a` with precision 0. Repeat with 501 samples. In Go,
+   `NextTimeStamp` advances from 250 to 251 before and after `Optimize`
+   in both cases.
+2. Add sequence `b` and store 44 at the final timestamp. Over the whole
+   range, `ExtractSamples` with `[]` yields 500 and 501 rows respectively.
+   The first value is NaN and the last is 44. Filtering with
+   `[tseoIgnoreNulls]` yields just the final timestamp and 44 each time.
+3. At 501 samples the [upstream binding](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/DatabaseLib/dwsTimeSeriesLibModule.pas#L198-L203)
+   [splits the original batch](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/DatabaseLib/dwsTimeSeries.pas#L1140-L1196)
+   at the [500-sample threshold](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/DatabaseLib/dwsTimeSeriesLibModule.pas#L69-L70).
+   The [cursor check](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/DatabaseLib/dwsTimeSeries.pas#L1101-L1136)
+   can then return False at 250, and [extraction](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/DatabaseLib/dwsTimeSeries.pas#L815-L844)
+   can omit the first 250 rows for the newly added sequence, leaving 251.
+
+The Go unit keeps the same logical timeline across optimization. Code
+that depends on early termination or missing rows at a Delphi batch
+boundary can observe different results. This comparison adds no fixture
+to the score.

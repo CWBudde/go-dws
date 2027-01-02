@@ -2,7 +2,7 @@
 
 ## Open work
 
-Run the **Phase 26 exit checks**.
+The **Phase 26 exit checks** passed. See the [review notes](docs/history/progress-log-2027-01.md#phase-26-review).
 Work down one checklist at a time. Phase 26 builds on the host
 capabilities and bindings in phases 20 and 21.
 
@@ -71,12 +71,12 @@ The other 15 TabularLib programs construct SQLite datasets.
   tables and release after a failed calculation. Verify the portable cases
   neither load a database driver nor access a host file. Document exactly
   which functions and fixture names the library supports.
-  [26.4 results](docs/history/progress-log-2027-01.md#264-isolation-and-limits)
+  [39b77e8f](https://github.com/CWBudde/go-dws/commit/39b77e8f6fb26549621f39d23a8b9c45feb26c12) · [26.4 results](docs/history/progress-log-2027-01.md#264-isolation-and-limits)
 
-**Exit checks.** Require `just host-check` to match 5/5 TimeSeriesLib and the
-one named TabularLib result. Report 1/16 coverage for TabularLib until the
-remaining drivers have their own supported host. Across phases 21–26 verify
-73 distinct drivers, each with a matching result and no skips.
+**Exit checks passed.** `just host-check` matched 5/5 TimeSeriesLib and
+1/16 TabularLib (`newcolumns_compute`). The 15 SQLite drivers are listed
+separately. Across phases 21–26, all 73 distinct offline drivers matched
+with no skips.
 
 ## Scope boundaries
 
