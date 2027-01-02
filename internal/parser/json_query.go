@@ -25,6 +25,27 @@ func queryClauseInsteadOfName(t, next lexer.Token) bool {
 	return false
 }
 
+// In "to from step 2" the loop owns STEP. It can also name a source,
+// e.g. "to from step[0] into @Count step 2". Prefer the ordinary loop
+// only if what follows STEP really is a complete stride before DO.
+func (p *Parser) querySourceFollows() bool {
+	source := p.cursor.Peek(1)
+	if source.Type != lexer.STEP || !p.ctx.Flags().ParsingForBound {
+		return p.isIdentifierToken(source.Type)
+	}
+	if _, ok := p.prefixParseFns[p.cursor.Peek(2).Type]; !ok {
+		return true
+	}
+	state := p.saveState()
+	defer p.restoreState(state)
+	flags := p.ctx.Flags()
+	flags.ParsingForBound = false
+	p.ctx.SetFlags(flags)
+	p.cursor = p.cursor.AdvanceN(2)
+	p.parseExpression(LOWEST)
+	return len(p.errors) != len(state.errors) || !p.peekTokenIs(lexer.DO)
+}
+
 // The caller has seen "from" followed by a name. Leave the cursor on
 // the last query token so a containing call or statement owns its delimiter.
 func (p *Parser) parseJSONQuery() ast.Expression {

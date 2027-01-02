@@ -87,13 +87,19 @@ Pass `dwscript.WithJSONQueries(true)` to `dwscript.New` to enable `from`
 in the main source and its units. Use the checked AST interpreter. The
 extension needs no database, network, filesystem or registered unit.
 It is off by default. Names such as `from` and `order` remain available
-as identifiers. This is a compilation option. An already checked program
-can run on another engine under that engine's capabilities.
+as identifiers. A bare `from` followed by a name introduces a query.
+If an assignment ends with a variable named `from`, use a semicolon
+before the next statement or write `&from` to make the boundary explicit.
+A loop's `step` still separates its bound and stride.
+
+The option applies during compilation. An already checked program can run
+on another engine under that engine's capabilities.
 
 A query starts with `from` followed by a named `JSONVariant` source.
-The source can include a call, member access or index. A plain query
-returns a deep copy. Changing even a nested field in the result leaves
-the source intact.
+The source can include a call, member access or index. A parameterless
+function or stored callback returning `JSONVariant` also works without
+parentheses. A plain query returns a deep copy. Changing even a nested
+field in the result leaves the source intact.
 
 ```dws
 var rows := JSON.Parse('[{"item":{"id":1}},{"item":null}]');
@@ -106,8 +112,10 @@ PrintLn(JSON.Stringify(rows));      // [{"item":{"id":1}},{"item":null}]
 Use `where` with `=`, `<>`, `<`, `<=`, `>` or `>=`. Combine comparisons
 with `and` or `or`. Each bare name on the left reads a field on the
 current row. On the right a declared name supplies a script value and
-an undeclared name reads another field. The spelling of a JSON key
-matters. Field names never become variables outside the query.
+an undeclared name reads another field. The checker resolves implicit
+calls before checking for a result and rejects procedures and calls
+with missing arguments. The spelling of a JSON key matters. Field names
+never become variables outside the query.
 
 ```dws
 var rows := JSON.Parse('[{"V":0},{"V":1},{"V":2},{},{"V":null}]');
@@ -124,7 +132,9 @@ The interpreter evaluates and snapshots the source once before the first
 comparison. Filtering walks array elements or object values in source
 order. It returns an array, even when no rows match. In a predicate,
 missing fields, explicit nulls and zero are distinct. Neither missing nor
-null values participate in ordered comparisons.
+null values participate in ordered comparisons. Mixed integer and float
+comparisons follow the usual Variant promotion rules. A float can lose
+precision for integers beyond 2^53.
 
 `order by` sorts an array on one or more comma-separated fields. Each
 key defaults to `asc` and accepts `desc`. Equal keys preserve input order.
@@ -156,7 +166,9 @@ PrintLn(JSON.Stringify(groups));
 - With or without grouping, `select` matches names case-insensitively
   and preserves the spelling and order of fields in each object.
   Missing fields are omitted. An object with no matching fields becomes
-  `{}` and non-object rows pass through unchanged.
+  `{}` and non-object rows pass through unchanged. Without `where`,
+  a non-array source passes through as a copy. To project grouped rows,
+  put `select` in the same query as `group by`.
 
 An optional final `into @processor` calls a function once with the completed
 result, including an empty array or group object. The function must take

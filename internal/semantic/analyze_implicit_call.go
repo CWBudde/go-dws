@@ -82,11 +82,17 @@ func (a *Analyzer) readNilOperand(expr ast.Expression, actual types.Type) (types
 	if _, routine := actual.(*types.FunctionType); !routine && !types.IsPointerType(actual) {
 		return actual, false
 	}
-	result := a.readValueOperand(operand, actual, ast.CallbackPosition(operand))
+	return a.readGroupedValueOperand(expr, actual, ast.CallbackPosition(operand)), true
+}
+
+// readGroupedValueOperand records implicit calls on the operand itself
+// and propagates the resulting type through any enclosing parentheses.
+func (a *Analyzer) readGroupedValueOperand(expr ast.Expression, actual types.Type, arityPos token.Position) types.Type {
+	result := a.readValueOperand(ungroupOperand(expr), actual, arityPos)
 	for group, ok := expr.(*ast.GroupedExpression); ok; group, ok = group.Expression.(*ast.GroupedExpression) {
 		a.semanticInfo.SetResolvedType(group, result)
 	}
-	return result, true
+	return result
 }
 
 // checkImplicitCallArity reports a statement that names a routine without an

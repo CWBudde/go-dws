@@ -624,6 +624,16 @@ func (p *Parser) parseExitStatement() *ast.ExitStatement {
 // ============================================================================
 // ============================================================================
 
+// parseForBound reads the expression immediately before an optional STEP.
+func (p *Parser) parseForBound() ast.Expression {
+	flags := p.ctx.Flags()
+	bound := flags
+	bound.ParsingForBound = true
+	p.ctx.SetFlags(bound)
+	defer func() { p.ctx.SetFlags(flags) }()
+	return p.parseExpression(LOWEST)
+}
+
 // Syntax:
 //
 //	for <variable> := <start> to|downto <end> [step <step>] do <statement>
@@ -718,7 +728,7 @@ func (p *Parser) parseForStatement() ast.Statement {
 
 	// Parse the end expression
 	p.cursor = p.cursor.Advance()
-	stmt.EndValue = p.parseExpression(LOWEST)
+	stmt.EndValue = p.parseForBound()
 
 	if stmt.EndValue == nil {
 		// Use structured error
@@ -820,7 +830,7 @@ func (p *Parser) parseForInLoop(forToken lexer.Token, variable *ast.Identifier, 
 
 	// Parse the collection expression
 	p.cursor = p.cursor.Advance()
-	stmt.Collection = p.parseExpression(LOWEST)
+	stmt.Collection = p.parseForBound()
 
 	if stmt.Collection == nil {
 		// Use structured error

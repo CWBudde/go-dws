@@ -12,7 +12,7 @@ import (
 func (a *Analyzer) SetJSONQueries(enabled bool) { a.jsonQueries = enabled }
 
 func (a *Analyzer) analyzeJSONQuery(q *ast.JSONQueryExpression) types.Type {
-	source := a.analyzeExpression(q.Source)
+	source := a.analyzeJSONValue(q.Source)
 	if source == nil {
 		return nil
 	}
@@ -83,9 +83,25 @@ func (a *Analyzer) analyzeJSONOperand(expr ast.Expression, left bool) {
 		a.semanticInfo.SetResolvedType(expr, types.JSON_VARIANT)
 		return
 	}
-	if a.analyzeExpression(expr) == types.VOID {
-		a.addCompilerStop(NewGenericError(expr.Pos(), "Value expected in JSON comparison"))
+	if a.analyzeJSONValue(expr) == types.VOID {
+		a.addCompilerStop(NewGenericError(ungroupOperand(expr).Pos(), "Value expected in JSON comparison"))
 	}
+}
+
+// Query sources and non-field comparison operands are value contexts.
+// Resolve implicit calls before checking their result type so procedures
+// and missing arguments receive the same checks as explicit calls.
+func (a *Analyzer) analyzeJSONValue(expr ast.Expression) types.Type {
+	mark := len(a.errors)
+	actual := a.analyzeExpression(expr)
+	if actual == nil || a.errorsSince(mark) {
+		return nil
+	}
+	value := a.readGroupedValueOperand(expr, actual, ungroupOperand(expr).Pos())
+	if a.errorsSince(mark) {
+		return nil
+	}
+	return value
 }
 
 // This private signature marks the context where the argument type is

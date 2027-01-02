@@ -494,3 +494,84 @@ PrintLn(q);`)
 		t.Fatalf("calls: compiler %d, denied %d, runner %d", compilerCalls, deniedCalls, runnerCalls)
 	}
 }
+
+func TestJSONQueryLoopNames(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		e := queryEngine(t, enabled)
+		for _, tc := range []struct{ name, script, want string }{
+			{"to", "var from:=5; for var i:=1 to from step 2 do PrintLn(i);", "1\n3\n5\n"},
+			{"downto", "var from:=0; for var i:=5 downto 1+from step (2) do PrintLn(i);", "5\n3\n1\n"},
+			{"in", "var from:=[1,2,3,4]; for var i in from step 2 do PrintLn(i);", "1\n3\n"},
+			{"named stride", "var from:=5; var where:=2; for var i:=1 to from step where do PrintLn(i);", "1\n3\n5\n"},
+		} {
+			t.Run(fmt.Sprintf("%s/enabled=%t", tc.name, enabled), func(t *testing.T) { checkQuery(t, e, tc.script, tc.want) })
+		}
+	}
+	e := queryEngine(t, true)
+	checkQuery(t, e, `var step:=JSON.Parse('[1,2]');
+var q:=from step;
+PrintLn(JSON.Stringify(q));
+function Count(items: JSONVariant):Integer;
+begin Result:=items.High()+1;end;
+for var i:=1 to from step into @Count step 1 do PrintLn(i);`, "[1,2]\n1\n2\n")
+}
+
+func TestJSONQueryImplicitValues(t *testing.T) {
+	e := queryEngine(t, true)
+	const init = `var calls:=0;
+function Data: JSONVariant;
+begin
+   Inc(calls);
+   Result:=JSON.Parse('[{"V":1},{"V":2},{}]');
+end;
+function Bound(limit:Integer=2):Integer;
+begin Result:=limit;end;
+`
+	for _, expr := range []string{"from Data() where V = Bound()", "from Data where V = Bound", "from Data where V = ((Bound))"} {
+		t.Run(expr, func(t *testing.T) {
+			checkQuery(t, e, init+"var q:="+expr+"; PrintLn(JSON.Stringify(q)); PrintLn(calls);", "[{\"V\":2}]\n1\n")
+		})
+	}
+	checkQuery(t, e, init+`type TData=function:JSONVariant;
+var source:TData:=@Data;
+var q:=from source where V = 2;
+PrintLn(JSON.Stringify(q));
+PrintLn(calls);`, "[{\"V\":2}]\n1\n")
+}
+
+func TestJSONQueryImplicitCallErrors(t *testing.T) {
+	e := queryEngine(t, true)
+	for _, tc := range []struct{ name, decl, message string }{
+		{"procedure", "procedure Bound; begin PrintLn(123);end;", "Value expected"},
+		{"argument", "function Bound(i:Integer):Integer; begin Result:=i;end;", "More arguments expected"},
+	} {
+		for _, operand := range []string{"Bound()", "Bound", "(Bound)", "((Bound))"} {
+			t.Run(tc.name+"/"+operand, func(t *testing.T) {
+				prefix := "var q:=from rows where V = "
+				src := tc.decl + `
+var rows:=JSON.Parse('[{"V":1},{}]');
+` + prefix + operand + ";"
+				checkQueryError(t, e, src, 3, len(prefix)+strings.Index(operand, "Bound")+1, tc.message)
+			})
+		}
+	}
+	checkQueryError(t, e, `function Data(i:Integer):JSONVariant; begin Result:=JSON.NewArray; end;
+var q:=from Data;`, 2, 13, "More arguments expected")
+}
+
+func TestJSONQueryLoopBound(t *testing.T) {
+	e := queryEngine(t, true)
+	const rows = `var step:=JSON.Parse('[{"V":2},{"V":3}]');
+function Count(items:JSONVariant):Integer;
+begin Result:=items.High()+1;end;
+`
+	for _, bound := range []string{"from step where (V = 3) into @Count", "from step where V > 2 into @Count", "from step where V = 2 into @Count"} {
+		t.Run(bound, func(t *testing.T) {
+			checkQuery(t, e, rows+"for var i:=1 to "+bound+" step 1 do PrintLn(i);", "1\n")
+		})
+	}
+	checkQuery(t, e, `var step:=JSON.Parse('[[1,2]]');
+function Count(items:JSONVariant):Integer;
+begin Result:=items.High()+1;end;
+for var i:=1 to from step[0] into @Count step 1 do PrintLn(i);`, "1\n2\n")
+}

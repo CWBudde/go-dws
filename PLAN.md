@@ -73,7 +73,7 @@ Follow [ULinqJsonTests](testdata/fixtures/ULinqJsonTests.pas) with the
   `@processor` signature. Verify a typed array containing 2 then 1, callback
   count, exception propagation and invalid signatures. Keep database-backed
   `Linq` queries outside this extension.
-  [25.4 results](docs/history/progress-log-2027-01.md#254-typed-query-callbacks)
+  [93c43099](https://github.com/CWBudde/go-dws/commit/93c43099318dd5054bcfb260c6dba13867e73bf9) · [25.4 results](docs/history/progress-log-2027-01.md#254-typed-query-callbacks)
 
 **Exit checks.** Require 6/6 in `just host-check` and unchanged JSONConnectorPass
 and JSONConnectorFail results. Run the parser, visitor and formatter tests
@@ -111,8 +111,8 @@ remaining drivers have their own supported host. Across phases 21–26 verify
 The [20 categories excluded from v1](cmd/fixture-report/main.go#L61-L76)
 contain 219 scored fixtures. The [outline check](docs/guide/pascal-outlines.md)
 compares 23 as Pascal syntax trees. The [host check](docs/guide/host-units.md)
-matches 60 more and the separately unscored `External/simple.pas`.
-`DelegateLib/factory.pas` supplies a unit. Phases 25–26 cover 12 more
+matches 66 more and the separately unscored `External/simple.pas`.
+`DelegateLib/factory.pas` supplies a unit. Phase 26 covers six more
 scored drivers. The other 124 scored fixtures and
 the additional work below need a change of target or a specific host contract.
 Keep the [scope decision](docs/decisions/out-of-scope.md) and full inventory intact.

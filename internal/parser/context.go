@@ -35,6 +35,10 @@ type ContextFlags struct {
 	// is an ordinary soft-keyword identifier.
 	ParsingPreCondition bool
 
+	// ParsingForBound lets an optional step clause end the preceding
+	// expression, including a collection in a for-in statement.
+	ParsingForBound bool
+
 	// Future flag examples (illustrative only, not planned features):
 	// - InLoopBody bool (for break/continue validation)
 	// - InFunctionBody bool (for return statement validation)

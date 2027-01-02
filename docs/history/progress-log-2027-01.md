@@ -1750,3 +1750,25 @@ sources and expectations independently in both modes. It pins two
 existing case hints in `as_const_param` and grants shared state only for
 `global_var`. `TestJSONQueryDatabaseExcluded` rejects all seven `Linq`
 scripts with either setting.
+
+### Phase 25 review fixes
+
+The independent review of [25.1–25.4](https://github.com/CWBudde/go-dws/compare/c9292df3609de3c9025f0eff4255ef0b9507a963...93c43099318dd5054bcfb260c6dba13867e73bf9)
+found two cases where the query extension changed how a script reads a name.
+
+- `TestJSONQueryLoopNames` printed 1, 3, 5 for `to from step 2` with
+  queries off. With queries on, the compiler first reported an unknown
+  `step` at 1:35. The parser now recognizes a complete stride before
+  `do` in both counted loops and collection loops. Both settings produce
+  the same output. `TestJSONQueryLoopBound` checks the other direction.
+  A first lookahead fix rejected a grouped condition and `step[0]` at
+  4:22. The loop can now read either query as its bound.
+- `TestJSONQueryImplicitCallErrors` found that a bare procedure used
+  as a threshold could run once per row. A function requiring an argument
+  could also compile without one. The checker now reads query operands
+  in a value context. It rejects both mistakes before execution, including
+  inside nested parentheses. The same check fixes a valid source that
+  originally failed with `JSONVariant expected` at 9:13.
+  `TestJSONQueryImplicitValues` reads one row with `V` equal to 2 and
+  counts one source call for explicit calls, implicit calls and a stored
+  function pointer. These checks leave ordinary Variant comparisons intact.
