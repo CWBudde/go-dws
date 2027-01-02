@@ -2019,3 +2019,56 @@ The Go unit keeps the same logical timeline across optimization. Code
 that depends on early termination or missing rows at a Delphi batch
 boundary can observe different results. This comparison adds no fixture
 to the score.
+
+### Phase 26 verification
+
+Verified [the data packages and host comparison](https://github.com/CWBudde/go-dws/commit/39b77e8f6fb26549621f39d23a8b9c45feb26c12)
+on Linux amd64 with Go 1.24.13 and Node 22.22.1. The
+[completed checklist](https://github.com/CWBudde/go-dws/blob/0b638a01baaa5fa47d742676832174f130def716/PLAN.md#phase-26-time-series-and-tables)
+links the four implementation commits in order.
+
+- `just host-check` matched 73/73 distinct drivers with no skips.
+  TimeSeriesLib matched 5/5. TabularLib matched 1/16, with
+  `newcolumns_compute` printing `333333000`. Each of the six programs
+  compiled once and ran twice. The other 15 table programs need SQLite.
+- A separate Linux executable embedded the six sources and their
+  expectations and used separate compiling and executing engines.
+  All 12 outputs matched. With cgo disabled, `strace` reported no path
+  or network calls between starting the checks and printing the result.
+  The Go runtime read the system huge-page size before the checks.
+- The ordinary Go harness kept every category count and failing filename.
+  Both CLI reports matched the phase base byte for byte. In scope,
+  1,793 passed, two failed and 26 were skipped. The two intentional
+  failures remain `SimpleScripts/for_in_str` and `SimpleScripts/for_in_str2`.
+  The full report kept 1,793 passes, 221 failures and 27 skips. No fixture
+  source, expected output, baseline or generated status file changed.
+- A separate public API comparison compiled all 2,041 interpreter sources
+  in compatibility mode. With the new packages unregistered, outcomes
+  and diagnostics matched the base. Registering just time series changed
+  the five TimeSeriesLib drivers. Registering just tables changed
+  `newcolumns_compute`. With both units installed, exactly those six
+  programs changed from errors to clean compilations.
+- A three-sequence check with PCG seeds 1234 and 5678 compared 640
+  updates, 192 extraction counts and array pairs, and 192 cursor steps
+  against an independent ordered timeline. Each result matched twice
+  with and without optimization after each group of 80 writes.
+- A separate check generated 200 postfix expressions using Python's
+  `Random(26)`, six named Float columns and 13 rows of small integers.
+  Both the direct sum and the sum of a derived column matched the
+  independent result twice in default and compatibility modes. Both
+  guide examples also matched twice.
+- The focused data and host tests passed on Linux amd64 and 386 with
+  cgo disabled and on Linux amd64 with Go 1.27.4. The three test packages
+  cross-compiled for Windows amd64 and macOS arm64 without execution.
+  The focused data tests also passed on js/wasm under Node, along
+  with `just wasm-test-unit` and `just wasm-smoke`. The 386 test runs
+  and the system call trace ran outside the sandbox.
+- `go test -count=1 -p=5 ./...` passed all 73 packages with tests.
+  The full race suite (`just test-unit` with `-p=3`) also passed all 73.
+  The focused race checks covered the engine, both data packages and
+  the host test package. The isolation tests also passed four shuffled
+  race runs. Package tests covered 92.7% of time series statements
+  and 93.5% of table statements.
+- Formatting, goimports, `go mod tidy -diff`, `go build ./...`,
+  `go vet ./...` and lint on the phase diff passed. `just codedom-check`
+  matched 23 verbose and 46 compact outlines and parsed 870 sources.

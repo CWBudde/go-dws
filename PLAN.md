@@ -2,20 +2,17 @@
 
 ## Open work
 
-The **Phase 26 exit checks** passed. See the [review notes](docs/history/progress-log-2027-01.md#phase-26-review).
-Work down one checklist at a time. Phase 26 builds on the host
-capabilities and bindings in phases 20 and 21.
-
-| Phase | Depends on | Completion check |
-| --- | --- | --- |
-| [26. Time series and tables](#phase-26-time-series-and-tables) | 21 | Five time series and one database-free table driver |
+Phases 1–26 are complete. No checklist is open. See
+[completed work](#completed-work) for results and
+[scope boundaries](#scope-boundaries) for the conditions that would
+justify a new phase.
 
 ### Working rules
 
-- Phases 1–25 are complete. See [history](docs/history/), the [documentation
+- For future work, consult [history](docs/history/), the [documentation
   index](docs/README.md) and [issue tracker](https://github.com/CWBudde/go-dws/issues).
-  These checklists describe future work. They leave the [v1.0 target](docs/decisions/v1-compatibility-target.md),
-  intentional [divergences](docs/decisions/known-divergences.md) and default engine settings intact.
+  Preserve the [v1.0 target](docs/decisions/v1-compatibility-target.md),
+  intentional [divergences](docs/decisions/known-divergences.md) and default engine settings.
 - Follow the [acceptance rules](docs/decisions/v1-compatibility-target.md#accepting-work).
   For each item, add a named failing test and a passing control through the real
   entry point. Record the failure, fix the owning code, rerun the test and run
@@ -29,8 +26,8 @@ capabilities and bindings in phases 20 and 21.
   already agrees, keep the regression test. If evidence is insufficient, record
   the exact missing case and leave the behaviour unchanged. A measured decision
   may close an investigation. It cannot count as a shipped feature or fixture pass.
-- The proposed APIs, flags and check commands below belong to their numbered
-  tasks. Use the linked source and existing commands to establish the baseline.
+- Record proposed APIs, flags and checks with their numbered tasks.
+  Use the linked source and existing commands to establish the baseline.
 - Keep the [two intentional string differences](docs/decisions/known-divergences.md#fixtures-that-cannot-pass-as-written)
   visible in both interpreter runners. Add shared execution cases to [equivalence](internal/testutil/equivalence/cases.go)
   when lowering changes. Keep each backend, outline and optional library report separate.
@@ -46,37 +43,6 @@ capabilities and bindings in phases 20 and 21.
 | --- | --- |
 | A driver silently drops out ([21.1](docs/history/progress-log-2027-01.md#211-optional-fixture-inventory)) | Each report fails even if the remaining results match. |
 | A program crosses engines ([20.7](docs/history/progress-log-2027-01.md#207-reusable-programs-and-dwc), [21.6](docs/history/progress-log-2027-01.md#216-retained-handlers)) | The executing engine controls access and owns live handles. |
-
-## Phase 26. Time series and tables
-
-Use [UdwsTimeSeriesTests](testdata/fixtures/UdwsTimeSeriesTests.pas) and the
-[standalone table example](testdata/fixtures/TabularLib/newcolumns_compute.pas).
-The other 15 TabularLib programs construct SQLite datasets.
-
-- [x] 26.1 **Bind `System.Data.TimeSeries`.** Match `basic_unnamed` and `next`
-  for empty sequences, out-of-order inserts, gaps, range endpoints and
-  `NextTimeStamp` updating its caller. Test duplicate timestamps and unknown
-  sequences against the reference.
-  [631946d3](https://github.com/CWBudde/go-dws/commit/631946d364e0d378408bef19f29848bc8c6aa6c2) · [26.1 results](docs/history/progress-log-2027-01.md#261-time-series-binding)
-- [x] 26.2 **Preserve samples through optimization.** Match `nans`, `ranges`
-  and `rounding` before and after `Optimize`. Compare both returned arrays,
-  count, precision, missing samples, `tseoIgnoreNulls` and seeded wide ranges.
-  [9895c398](https://github.com/CWBudde/go-dws/commit/9895c39841247a6d29a0c9af0064b78d0232cd8a) · [26.2 results](docs/history/progress-log-2027-01.md#262-precision-and-optimization)
-- [x] 26.3 **Evaluate in-memory columns.** For `newcolumns_compute` add a
-  Float column of 1,000 values, derive squared and difference columns, drop
-  the inputs and sum the remaining column. Require `333333000`. Check unknown
-  columns, mismatched lengths, malformed expressions and empty tables.
-  [25f93c2f](https://github.com/CWBudde/go-dws/commit/25f93c2fbc2cda36092765e8cf018ea603e9aa9c) · [26.3 results](docs/history/progress-log-2027-01.md#263-in-memory-columns)
-- [x] 26.4 **Check isolation and limits.** Exercise repeated runs, independent
-  tables and release after a failed calculation. Verify the portable cases
-  neither load a database driver nor access a host file. Document exactly
-  which functions and fixture names the library supports.
-  [39b77e8f](https://github.com/CWBudde/go-dws/commit/39b77e8f6fb26549621f39d23a8b9c45feb26c12) · [26.4 results](docs/history/progress-log-2027-01.md#264-isolation-and-limits)
-
-**Exit checks passed.** `just host-check` matched 5/5 TimeSeriesLib and
-1/16 TabularLib (`newcolumns_compute`). The 15 SQLite drivers are listed
-separately. Across phases 21–26, all 73 distinct offline drivers matched
-with no skips.
 
 ## Scope boundaries
 
@@ -268,3 +234,16 @@ completed checklists are linked below.
   See the [completed checklist and commits](https://github.com/CWBudde/go-dws/blob/5f34fc07499f3ac431103f642ce36479cf5980bb/PLAN.md#phase-25-json-queries),
   [review fixes](docs/history/progress-log-2027-01.md#phase-25-review-fixes)
   and [verification results](docs/history/progress-log-2027-01.md#phase-25-verification).
+
+## Phase 26. Time series and tables
+
+- [x] **26.1–26.4 complete.** The checked AST interpreter supports
+  opt-in [time series](docs/guide/host-units.md#time-series) and
+  [in-memory Float columns](docs/guide/host-units.md#in-memory-tables).
+  `just host-check` matched 5/5 TimeSeriesLib and 1/16 TabularLib.
+  `newcolumns_compute` printed `333333000`. The 15 SQLite drivers
+  still require a database provider. The overall offline result was
+  73/73 with no skips. Both ordinary interpreter reports stayed unchanged.
+  See the [completed checklist and commits](https://github.com/CWBudde/go-dws/blob/0b638a01baaa5fa47d742676832174f130def716/PLAN.md#phase-26-time-series-and-tables),
+  [batch boundary comparison](docs/history/progress-log-2027-01.md#phase-26-review)
+  and [verification results](docs/history/progress-log-2027-01.md#phase-26-verification).
