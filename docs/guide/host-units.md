@@ -16,12 +16,15 @@ It also checks that a fresh engine without the library rejects the driver.
 | IniFileLib | 2/2 | [System.IniFiles](#in-memory-ini-files) |
 | FunctionsFile | 2/2 selected paths | [System.FilePaths](#pure-path-operations) |
 | FunctionsRTTI | 6/6 | [System.RTTI](#script-reflection) |
+| FunctionsMathComplex | 6/6 | [System.MathComplex](#complex-numbers) |
+| FunctionsMath3D | 2/2 | [System.Math3D](#vectors) |
+| BigInteger | 16/16 | [System.BigIntegers](#arbitrary-precision-integers) |
 
 The two upstream test harnesses, External and DelegateLib, live in the
 test package. The public embedding API provides the types and registration
-methods they use. The other five suites use the opt-in packages described
-below. No library is installed by default. The gate requires 37 matches
-and reports 36 planned drivers separately.
+methods they use. The other eight suites use the opt-in packages described
+below. No library is installed by default. The gate requires 61 matches
+and reports 12 planned drivers separately.
 
 ## Inventory
 
@@ -627,6 +630,12 @@ Register the libraries individually before compiling. With an explicit
 checked AST interpreter with both default and DWScript compatibility
 settings. They require no files or network.
 
+The host comparison also runs the numeric drivers across distinct engines.
+It checks all 40 FunctionsMath scripts, eight passing overload scripts and
+six expected compile failures with each of the eight possible library
+combinations. The extra hints from the embedding API are checked separately
+from the ordinary fixture expectations.
+
 ### Complex numbers
 
 Call [`mathcomplex.Register(engine)`](../../pkg/dwscript/mathcomplex/mathcomplex.go)
@@ -742,3 +751,33 @@ character holds one byte, including NUL and FF.
 | 255 | `00 FF` |
 | −255 | `FF FF` |
 | 65,280 | `00 FF 00` |
+
+#### Modular arithmetic and random values
+
+`ModInv` returns the inverse modulo the absolute value of the modulus, or
+zero if none exists. `ModPow` accepts an Integer or BigInteger exponent.
+A negative exponent requires an inverse. A missing inverse for a negative
+power or a zero modulus in either operation raises a script exception.
+
+```pascal
+var a := BigInteger(3);
+var m := BigInteger(11);
+PrintLn(a.ModInv(m));       // 4
+PrintLn(ModPow(a, -2, m));  // 5
+PrintLn(a.IsOdd);           // True
+PrintLn(m.IsPrime);         // True
+```
+
+`Odd(a)` tests the low bit. `IsPrime(a)` runs Go's `math/big.Int.ProbablyPrime`
+with 25 rounds by default. It returns False for values below two. An optional
+round count must be between 0 and 256 inclusive. The bound applies on both
+32-bit and 64-bit hosts. Both functions also have method forms.
+
+`RandomBigInteger(limit)` samples uniformly from zero up to but excluding
+the BigInteger limit. For limits of one or less it returns zero. This
+operation leaves the script's `Random` sequence and `SetRandSeed` alone.
+By default it reads from `crypto/rand.Reader`. A platform can implement
+[`platform.BigIntegerRandomSource`](../../pkg/platform/platform.go)
+to provide a fresh `io.Reader` for every run. Only the executing engine's
+platform is used. A missing reader or failed read raises a script exception
+when a draw needs bytes.

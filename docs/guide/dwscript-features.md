@@ -1575,7 +1575,7 @@ reflection over Go objects are outside its scope.
 
 ### Math Functions
 
-**Test Evidence**: `FunctionsMath/`, `FunctionsMath3D/`, `FunctionsMathComplex/`
+**Test Evidence**: `FunctionsMath/`, `FunctionsMath3D/`, `FunctionsMathComplex/`, `BigInteger/`
 
 #### DWScript Math Functions
 - **Basic**: `Abs`, `Sqrt`, `Sqr` (square), `Power`, `Exp`, `Ln`, `Log10`, `Log2`
@@ -1603,7 +1603,10 @@ reflection over Go objects are outside its scope.
   run starts from the `SetRandSeed(0)` state rather than a random one, so it is reproducible.
 - ✅ Sqr, Power, Log10, Log2, ArcSin, ArcCos, ArcTan, Sinh, Cosh, Tanh
 - ✅ Ceil, Floor, Frac, Int, Min, Max, Sign, DegToRad, RadToDeg
-- ⏸️ 3D math, Complex, Statistics, BigInteger
+- ✅ [Optional numeric units](host-units.md#numeric-libraries) supply
+  four-component vectors, complex arithmetic and arbitrary-precision integers.
+  Each unit requires explicit registration.
+- ⏸️ Matrices and additional statistical functions
 
 ---
 

@@ -36,7 +36,7 @@ var manifest = []suite{
 		drivers: strings.Fields("class_attribs field_enum method_call method_enum property_enum property_event")},
 	{phase: 24, folder: "FunctionsMathComplex", setup: "UdwsFunctionsTests.pas", units: "System.MathComplex", services: "arithmetic (dwsMathComplexFunctions)", drivers: strings.Fields("abs basic div exp mult neg")},
 	{phase: 24, folder: "FunctionsMath3D", setup: "UdwsFunctionsTests.pas", units: "System.Math3D", services: "arithmetic (dwsMath3DFunctions)", drivers: []string{"basic", "death_star"}},
-	{phase: 24, folder: "BigInteger", setup: "UBigIntegerTests.pas", units: "dwsBigIntegerFunctions.GMP (internal)", services: "arithmetic, local random state",
+	{phase: 24, folder: "BigInteger", setup: "UBigIntegerTests.pas", units: "System.BigIntegers", services: "arithmetic, local random state",
 		drivers: strings.Fields("basic_add basic_mul_mod bitlength bitset bittest blob blob_format blob_format2 float_cast isprime modinv modpow negate popcnt rabin_miller random")},
 	{phase: 25, folder: "LinqJSON", setup: "ULinqJsonTests.pas", units: "JSON, TLinqJsonExtension", services: "in-memory queries", drivers: strings.Fields("base group into order select where")},
 	{phase: 26, folder: "TimeSeriesLib", setup: "UdwsTimeSeriesTests.pas", units: "System.Data.TimeSeries, JSON", services: "in-memory sequences, local random state", drivers: strings.Fields("basic_unnamed nans next ranges rounding")},

@@ -1,7 +1,7 @@
 # Out-of-Scope Features for go-dws
 
 This document describes the limits of the language port and the
-responsibilities that stay with the host. Last updated 2027-01-01.
+responsibilities that stay with the host. Last updated 2027-01-02.
 
 ## Comparisons outside the language target
 
@@ -12,12 +12,12 @@ in the full report. The table accounts for all 219 scored fixtures.
 | Fixtures | Comparison |
 | ---: | --- |
 | 23 | The [Pascal outline check](../guide/pascal-outlines.md) compares each source with its verbose tree. |
-| 72 | The [host inventory](../guide/host-units.md#inventory) includes 36 active and 36 planned comparisons through a configured Go host. |
+| 72 | The [host inventory](../guide/host-units.md#inventory) includes 60 active and 12 planned comparisons through a configured Go host. |
 | 124 | [Scope boundaries](../../PLAN.md#scope-boundaries) list the missing host contracts and platform decisions. |
 
 `just host-check` also exercises `External/simple.pas`, which the interpreter
 report skips. It requires silence. `DelegateLib/factory.pas` is a support
-unit. The [37 active comparisons](../guide/host-units.md) run independently
+unit. The [61 active comparisons](../guide/host-units.md) run independently
 of the language score. Installation is always explicit.
 
 ---
@@ -224,22 +224,11 @@ in-memory request with fixed headers.
 
 ### 10. Advanced Math Libraries
 
-**Features**:
-- Complex number arithmetic
-- 3D vector/matrix operations
-- Statistical functions
-- BigInteger (arbitrary precision)
-
-**Why Deferred**:
-- Specialized use cases
-- Go has `math/big`, `math/cmplx` for these
-- Performance-critical, better in Go
-
-[Phase 24](../../PLAN.md#phase-24-numeric-libraries) covers the operations in
-the complex, vector and arbitrary-precision suites. Additional statistical
-and matrix functions need their own reference examples.
-
-**Test Evidence**: `FunctionsMathComplex/`, `FunctionsMath3D/`, `BigInteger/`
+The [numeric host units](../guide/host-units.md#numeric-libraries) cover
+the six `FunctionsMathComplex`, two `FunctionsMath3D` and 16 `BigInteger`
+drivers. Each unit needs explicit registration. The results count only
+in the host comparison. Matrix operations and additional statistical
+functions still need reference examples.
 
 ---
 

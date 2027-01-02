@@ -1,6 +1,8 @@
 package runtime
 
 import (
+	"io"
+
 	"github.com/cwbudde/go-dws/internal/errors"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
@@ -130,6 +132,7 @@ func NewPropertyEvalContext() *PropertyEvalContext {
 //
 //nolint:govet // Keep layout stable and readable; alignment optimization is not worth the churn here.
 type ExecutionContext struct {
+	BigIntegerRandom          io.Reader   // Shared by the call frames of this execution only.
 	RTTI                      *ScriptRTTI // Optional metadata for this execution.
 	currentUnit               string
 	program                   *programBindings
@@ -537,6 +540,7 @@ func (ctx *ExecutionContext) Clone() *ExecutionContext {
 
 	return &ExecutionContext{
 		RTTI:                      ctx.RTTI,
+		BigIntegerRandom:          ctx.BigIntegerRandom,
 		currentUnit:               ctx.currentUnit,
 		hosts:                     ctx.hosts,
 		programImports:            ctx.programImports,
@@ -572,6 +576,7 @@ func (ctx *ExecutionContext) Reset() error {
 	}
 	ctx.hosts = &hostObjects{}
 	ctx.RTTI = nil
+	ctx.BigIntegerRandom = nil
 	ctx.staticFields = nil
 	ctx.currentUnit = ""
 	ctx.programImports = nil

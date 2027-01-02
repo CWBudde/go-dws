@@ -492,8 +492,9 @@ the loaded units in `Capabilities.HostUnits`. Optional Go packages supply
 [in-memory ZIP and DEFLATE](docs/guide/host-units.md#in-memory-compression),
 [INI documents](docs/guide/host-units.md#in-memory-ini-files),
 [pure path operations](docs/guide/host-units.md#pure-path-operations),
-[request headers](docs/guide/host-units.md#weblib-request) and
-[script reflection](docs/guide/host-units.md#script-reflection).
+[request headers](docs/guide/host-units.md#weblib-request),
+[script reflection](docs/guide/host-units.md#script-reflection) and
+[complex numbers, vectors and arbitrary-precision integers](docs/guide/host-units.md#numeric-libraries).
 These packages need no filesystem or network access. Run `just host-check`
 for the separate host comparisons.
 

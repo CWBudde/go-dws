@@ -26,16 +26,19 @@ type result struct {
 
 // Raising the phase requires every driver through that phase to have a
 // working installation. Future suites stay visible and earn no passes.
-const activeThrough = 23
+const activeThrough = 24
 
 var installed = map[string]func(driver) result{
-	"External":      runExternal,
-	"DelegateLib":   runDelegate,
-	"WebLib":        runWebRequest,
-	"ClassesLib":    runClasses,
-	"IniFileLib":    runIniFile,
-	"FunctionsFile": runPaths,
-	"FunctionsRTTI": runRTTI,
+	"External":             runExternal,
+	"DelegateLib":          runDelegate,
+	"WebLib":               runWebRequest,
+	"ClassesLib":           runClasses,
+	"IniFileLib":           runIniFile,
+	"FunctionsFile":        runPaths,
+	"FunctionsRTTI":        runRTTI,
+	"FunctionsMathComplex": runNumeric,
+	"FunctionsMath3D":      runNumeric,
+	"BigInteger":           runNumeric,
 }
 
 func compare(drivers []driver, libraries map[string]func(driver) result) []result {
@@ -56,7 +59,11 @@ func compare(drivers []driver, libraries map[string]func(driver) result) []resul
 }
 
 func execute(d driver, e *dwscript.Engine) result {
-	if e == nil {
+	return executeOn(d, e, e)
+}
+
+func executeOn(d driver, compiler, runner *dwscript.Engine) result {
+	if compiler == nil || runner == nil {
 		return result{d.name, unavailable, d.services}
 	}
 	var prefix strings.Builder
@@ -68,12 +75,12 @@ func execute(d driver, e *dwscript.Engine) result {
 			prefix.WriteByte('\n')
 		}
 	}
-	p, err := e.CompileWithDiagnostics("", d.source, report)
+	p, err := compiler.CompileWithDiagnostics("", d.source, report)
 	if err != nil {
 		return result{d.name, compileFailed, err.Error()}
 	}
 	for i := 1; i <= 2; i++ {
-		out, err := e.Run(p)
+		out, err := runner.Run(p)
 		if err != nil {
 			return result{d.name, runFailed, fmt.Sprintf("run %d: %v", i, err)}
 		}

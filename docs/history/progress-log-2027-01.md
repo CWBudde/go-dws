@@ -1490,3 +1490,35 @@ once. `TestBigIntegerBits/saved_helper` originally left 7 unchanged.
 It now prints 5 after a saved `ClearBit` call. Regression cases cover
 copies, forwarded variables, array indices with side effects, a callback
 outliving its declaring function and rejection of temporary receivers.
+
+### 24.5 Remaining numeric helpers
+
+`TestNumericDrivers/BigInteger` initially failed on the five remaining
+drivers. The first 11 still passed. `TestBigIntegerMath` and
+`TestBigIntegerRandomSource` reproduced the missing operations through
+the public API. The [numeric helpers](../guide/host-units.md#modular-arithmetic-and-random-values)
+now use `math/big` and `crypto/rand.Int`. A signed regression caught
+`(-3)^(-1)` modulo −11 returning 4 on Go 1.24.13. Reducing the base before
+calling `Exp` gives 7 and leaves both operands unchanged.
+
+The optional platform reader is created once per permitted run and shared
+only by its call frames. Tests cover two engines running a program from a
+third, denial before any draw, concurrent reuse, rejected samples, a missing
+reader and exhaustion. `modinv`, `modpow`, `isprime`, `rabin_miller` and
+`random` match their original text. The last two also match with each of
+four independent ChaCha8 seeds (first byte 0, 1, 42 or 255, all others zero).
+Each run starts with a new stream. No statistical threshold changed.
+
+`TestHostSuites` first reported 37 installed and 36 planned drivers against
+the new gate. It now requires 61 matches and lists 12 future drivers. The
+controls omit every result in turn and remove each installed library.
+`TestNumericDrivers` also compiles all 24 numeric programs on an ungranted
+engine and runs each twice on a separate granted one.
+
+`TestNumericCompatibility` checks 40 FunctionsMath, eight OperatorOverloadPass
+and six OperatorOverloadFail scripts under all eight registration combinations.
+The embedding API emitted five extra hints in four scripts with no numeric
+units installed. The same compiler options on [the phase base](https://github.com/CWBudde/go-dws/commit/bdb50d247e52daa46ac9b3d9fdbe3c343c537c02)
+confirmed the case hints in `lcm`, `nans` and `trigonometry` and the unused
+result in `operator_overloading2`. The control checks the exact messages
+alongside the original fixture outputs.

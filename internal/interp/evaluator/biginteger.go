@@ -41,7 +41,7 @@ func (e *Evaluator) evalBigIntegerOp(op string, left, right Value, node ast.Node
 		x.Mul(x, y)
 	case "div", "mod":
 		if y.Sign() == 0 {
-			return e.raiseNativeException("Division by zero", node, ctx)
+			return e.raiseNativeMethodError(errBigIntegerZeroDivisor, node, ctx)
 		}
 		// The upstream library uses mpz_tdiv_q and mpz_mod. Only the
 		// quotient truncates toward zero. The residue is nonnegative.
@@ -123,14 +123,14 @@ func (e *Evaluator) callBigInteger(fn *ast.FunctionDecl, args []Value, ctx *Exec
 	if err := e.HostAccess().CheckHostUnit(units.BigIntegersName); err != nil {
 		return e.newError(fn, "%s", err)
 	}
-	result, err := bigIntegerFunction(ident.Normalize(fn.Name.Value), args)
+	result, err := bigIntegerFunction(ident.Normalize(fn.Name.Value), args, ctx)
 	if err != nil {
 		return e.raiseNativeMethodError(err, fn, ctx)
 	}
 	return result
 }
 
-func bigIntegerFunction(name string, args []Value) (Value, error) {
+func bigIntegerText(name string, args []Value) (Value, error) {
 	base := int64(16)
 	if name == "bigintegertostring" || name == "stringtobiginteger" {
 		baseArg, err := runtime.ToInteger(args[1])
@@ -139,28 +139,43 @@ func bigIntegerFunction(name string, args []Value) (Value, error) {
 		}
 		base = baseArg
 	}
-	switch name {
-	case "stringtobiginteger", "hextobiginteger", "blobfieldtobiginteger":
-		s, ok := unwrapVariant(args[0]).(*runtime.StringValue)
+	if name == "bigintegertostring" || name == "bigintegertohex" {
+		n, ok := bigOperand(args[0])
 		if !ok {
-			return nil, errors.New("String expected")
+			return nil, errors.New("BigInteger expected")
 		}
-		if name == "blobfieldtobiginteger" {
-			return bigIntegerFromBlob(s.Value), nil
-		}
-		return parseBigInteger(s.Value, int(base))
+		return &runtime.StringValue{Value: n.Text(int(base))}, nil
+	}
+	s, ok := unwrapVariant(args[0]).(*runtime.StringValue)
+	if !ok {
+		return nil, errors.New("String expected")
+	}
+	if name == "blobfieldtobiginteger" {
+		return bigIntegerFromBlob(s.Value), nil
+	}
+	return parseBigInteger(s.Value, int(base))
+}
+
+func bigIntegerFunction(name string, args []Value, ctx *ExecutionContext) (Value, error) {
+	switch name {
+	case "stringtobiginteger", "hextobiginteger", "blobfieldtobiginteger", "bigintegertostring", "bigintegertohex":
+		return bigIntegerText(name, args)
 	}
 	n, ok := bigOperand(args[0])
 	if !ok {
 		return nil, errors.New("BigInteger expected")
 	}
 	switch name {
+	case "randombiginteger":
+		return randomBigInteger(n, ctx.BigIntegerRandom)
+	case "bigintegermodinv", "bigintegermodpow":
+		return modularBigInteger(n, args[1:])
+	case "bigintegerisprime":
+		return bigIntegerIsPrime(n, args[1])
 	case "bigintegertoblobparameter":
 		return bigIntegerBlob(n), nil
 	case "bigintegerbitlength", "bigintegerpopcount", "bigintegertestbit", "bigintegerwithbit":
 		return bigIntegerBits(name, n, args[1:])
-	case "bigintegertostring", "bigintegertohex":
-		return &runtime.StringValue{Value: n.Text(int(base))}, nil
 	default:
 		return nil, fmt.Errorf("unknown BigInteger routine %q", name)
 	}

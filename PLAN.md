@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **24.5**.
+Phase **24** is in final verification.
 Work down one checklist at a time. The later library phases build on the
 host capabilities and bindings in phases 20 and 21.
 
@@ -77,12 +77,14 @@ ordinary Integer width, operator resolution and formatting on 386 and amd64.
   `bittest`, `popcnt`, `blob`, `blob_format` and `blob_format2`. Check bit
   boundaries, leading zeroes, signed values and exact bytes in both directions
   without requiring a database.
-  [7/7 verified](docs/history/progress-log-2027-01.md#244-bit-and-blob-conversions).
-- [ ] 24.5 **Check the remaining numeric helpers.** Run `modinv`, `modpow`,
+  [7/7 verified](docs/history/progress-log-2027-01.md#244-bit-and-blob-conversions),
+  [40dd2448](https://github.com/CWBudde/go-dws/commit/40dd24485837255772cb53f7ad78088b45fde9a0).
+- [x] 24.5 **Check the remaining numeric helpers.** Run `modinv`, `modpow`,
   `isprime`, `rabin_miller` and `random` against their original expectations
   with standard library operations. Keep random state local to a run. Test
   invalid inputs and repeat with a controlled source in tests to distinguish
   an unstable expectation from an incorrect result.
+  [5/5 verified](docs/history/progress-log-2027-01.md#245-remaining-numeric-helpers).
 
 **Exit checks.** Require `just host-check` to match 6/6 FunctionsMathComplex,
 2/2 FunctionsMath3D and 16/16 BigInteger. Rerun FunctionsMath and both operator
@@ -148,8 +150,8 @@ remaining drivers have their own supported host. Across phases 21–26 verify
 The [20 categories excluded from v1](cmd/fixture-report/main.go#L61-L76)
 contain 219 scored fixtures. The [outline check](docs/guide/pascal-outlines.md)
 compares 23 as Pascal syntax trees. The [host check](docs/guide/host-units.md)
-matches 36 more and the separately unscored `External/simple.pas`.
-`DelegateLib/factory.pas` supplies a unit. Phases 24–26 cover 36 more
+matches 60 more and the separately unscored `External/simple.pas`.
+`DelegateLib/factory.pas` supplies a unit. Phases 25–26 cover 12 more
 scored drivers. The other 124 scored fixtures and
 the additional work below need a change of target or a specific host contract.
 Keep the [scope decision](docs/decisions/out-of-scope.md) and full inventory intact.

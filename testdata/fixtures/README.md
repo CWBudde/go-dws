@@ -366,8 +366,8 @@ See `TEST_STATUS.md` for detailed pass/fail counts per category and known issues
 ### Optional host libraries
 
 `just host-check` checks the [inventory](../../internal/testutil/hosttest/inventory_test.go)
-of 73 optional drivers. Each installed driver uses `Engine.Compile` followed
-by two calls to `Run`. The [host guide](../../docs/guide/host-units.md)
+of 73 optional drivers. Each installed driver compiles once and runs twice
+through the public embedding API. The [host guide](../../docs/guide/host-units.md)
 documents the explicit units, bindings and services.
 
 - [External](External/simple.pas) must run silently with typed bindings.
@@ -382,8 +382,13 @@ documents the explicit units, bindings and services.
 - All six [FunctionsRTTI](FunctionsRTTI/) drivers must match with
   [System.RTTI](../../docs/guide/host-units.md#script-reflection). The
   reflected event setter must change the handler between `1` and `4`.
+- All six [complex](FunctionsMathComplex/), two [vector](FunctionsMath3D/)
+  and 16 [arbitrary-precision](BigInteger/) drivers must match. The
+  [numeric units](../../docs/guide/host-units.md#numeric-libraries) are
+  independently selectable. The integer comparison includes the original
+  compiler messages and repeats the random cases with controlled sources.
 
-The check requires 37 matches and reports 36 planned drivers. A missing
+The check requires 61 matches and reports 12 planned drivers. A missing
 result or disabled library fails the host check. This check is separate
 from the interpreter scores and their baselines.
 

@@ -19,7 +19,18 @@
 // See docs/plans/2025-10-26-wasm-compilation-design.md for the complete design.
 package platform
 
-import "time"
+import (
+	"io"
+	"time"
+)
+
+// BigIntegerRandomSource optionally supplies a fresh reader for the
+// System.BigIntegers unit on each execution. Platforms without this
+// extension use crypto/rand.Reader. Implementations must support
+// concurrent factory calls and must not share mutable readers across runs.
+type BigIntegerRandomSource interface {
+	NewBigIntegerRandomSource() io.Reader
+}
 
 // FileInfo represents basic information about a file or directory.
 // This is a simplified version of os.FileInfo for cross-platform compatibility.

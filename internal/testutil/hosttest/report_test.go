@@ -41,7 +41,8 @@ func TestHostSuites(t *testing.T) {
 	want := map[string]int{
 		"External": 1, "DelegateLib": 13, "WebLib": 1,
 		"ClassesLib": 12, "IniFileLib": 2, "FunctionsFile": 2,
-		"FunctionsRTTI": 6,
+		"FunctionsRTTI":        6,
+		"FunctionsMathComplex": 6, "FunctionsMath3D": 2, "BigInteger": 16,
 	}
 	for _, suite := range slices.Sorted(maps.Keys(want)) {
 		t.Logf("%s matched %d/%d", suite, passed[suite], want[suite])
@@ -53,17 +54,16 @@ func TestHostSuites(t *testing.T) {
 	excluded := manifest[files].excluded
 	t.Logf("FunctionsFile excluded %d file-service drivers: %s", len(excluded), strings.Join(excluded, ", "))
 	t.Logf("%d installed drivers and %d planned drivers", len(rows)-future, future)
-	if !maps.Equal(passed, want) || future != 36 || len(installed) != len(want) {
+	if !maps.Equal(passed, want) || future != 12 || len(installed) != len(want) {
 		t.Fatalf("unexpected host coverage %v, %d planned", passed, future)
 	}
+	t.Run("gate controls", func(t *testing.T) {
+		checkGateControls(t, ds, rows)
+	})
 }
 
-func TestHostGateControls(t *testing.T) {
-	ds := allDrivers(t)
-	rows := compare(ds, installed)
-	if err := checkReport(ds, rows, activeThrough); err != nil {
-		t.Fatal(err)
-	}
+func checkGateControls(t *testing.T, ds []driver, rows []result) {
+	t.Helper()
 	// Remove one result at a time, keeping all other outcomes intact.
 	for i, row := range rows {
 		missing := slices.Delete(slices.Clone(rows), i, i+1)
@@ -71,10 +71,20 @@ func TestHostGateControls(t *testing.T) {
 			t.Errorf("omitted %s: %v", row.name, err)
 		}
 	}
-	without := maps.Clone(installed)
-	delete(without, "WebLib")
-	if err := checkReport(ds, compare(ds, without), activeThrough); err == nil || !strings.Contains(err.Error(), "service unavailable") {
-		t.Fatalf("disabled WebLib: %v", err)
+	// Re-run the affected comparison with each installation missing.
+	// Reuse every other validated outcome, including expensive drivers.
+	for suite := range installed {
+		i := slices.IndexFunc(ds, func(d driver) bool { return strings.HasPrefix(d.name, suite+"/") })
+		if i < 0 {
+			t.Fatalf("no driver for %s", suite)
+		}
+		without := maps.Clone(installed)
+		delete(without, suite)
+		changed := slices.Clone(rows)
+		changed[i] = compare(ds[i:i+1], without)[0]
+		if err := checkReport(ds, changed, activeThrough); err == nil || !strings.Contains(err.Error(), ds[i].name) || !strings.Contains(err.Error(), string(unavailable)) {
+			t.Errorf("disabled %s: %v", suite, err)
+		}
 	}
 }
 

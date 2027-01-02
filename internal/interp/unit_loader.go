@@ -1,6 +1,7 @@
 package interp
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/units"
 	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/platform"
 	"github.com/cwbudde/go-dws/pkg/token"
 )
 
@@ -63,7 +65,14 @@ func (i *Interpreter) LoadUnit(name string, searchPaths []string) (*units.Unit, 
 func (i *Interpreter) SetUnitRegistry(registry *units.UnitRegistry) {
 	i.engineState.UnitRegistry = registry
 	i.ctx.RTTI = nil
+	i.ctx.BigIntegerRandom = nil
 	if registry != nil {
+		if unit, _ := registry.GetUnit(units.BigIntegersName); unit.IsBigIntegers() {
+			i.ctx.BigIntegerRandom = rand.Reader
+			if p, ok := i.engineState.Platform.(platform.BigIntegerRandomSource); ok {
+				i.ctx.BigIntegerRandom = p.NewBigIntegerRandomSource()
+			}
+		}
 		if unit, _ := registry.GetUnit(units.RTTIName); unit.IsScriptRTTI() {
 			i.ctx.RTTI = &runtime.ScriptRTTI{}
 		}
