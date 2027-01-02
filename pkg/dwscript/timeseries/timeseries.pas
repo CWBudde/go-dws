@@ -9,6 +9,7 @@ type TimeSeries = class
    constructor Create;
    function AddSequence(name: String; decimals: Integer): Integer;
    function SequenceCount: Integer;
+   procedure Optimize;
    procedure StoreSample(sequenceName: String; timestamp: Integer; value: Float);
    function GetSample(sequenceName: String; timestamp: Integer): Float;
    function NextTimeStamp(var timestamp: Integer): Boolean;
@@ -21,6 +22,7 @@ implementation
 procedure InitSeries(ts: TimeSeries); external;
 function AddSeries(ts: TimeSeries; name: String; decimals: Integer): Integer; external;
 function CountSeries(ts: TimeSeries): Integer; external;
+procedure PackSeries(ts: TimeSeries); external;
 procedure WriteSample(ts: TimeSeries; name: String; stamp: Integer; value: Float); external;
 function ReadSample(ts: TimeSeries; name: String; stamp: Integer): Float; external;
 function NextStamp(ts: TimeSeries; var stamp: Integer): Boolean; external;
@@ -40,6 +42,11 @@ end;
 function TimeSeries.SequenceCount: Integer;
 begin
    Result := CountSeries(Self);
+end;
+
+procedure TimeSeries.Optimize;
+begin
+   PackSeries(Self);
 end;
 
 procedure TimeSeries.StoreSample(sequenceName: String; timestamp: Integer; value: Float);

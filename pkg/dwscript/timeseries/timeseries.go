@@ -6,7 +6,6 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
-	"math"
 	"slices"
 
 	"github.com/cwbudde/go-dws/pkg/dwscript"
@@ -26,6 +25,7 @@ func Register(e *dwscript.Engine) error {
 			},
 			"AddSeries":   timeSeries.add,
 			"CountSeries": timeSeries.count,
+			"PackSeries":  timeSeries.optimize,
 			"WriteSample": timeSeries.store,
 			"ReadSample":  timeSeries.get,
 			"NextStamp":   timeSeries.next,
@@ -42,11 +42,6 @@ type series struct {
 	names              map[string]*sequence
 	times              []int64
 	count, initialized int64
-}
-
-type sequence struct {
-	values          map[int64]float64
-	index, decimals int64
 }
 
 func (ts timeSeries) data() (*series, error) {
@@ -66,11 +61,14 @@ func (ts timeSeries) add(name string, decimals int64) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	if decimals < -20 || decimals > 20 {
+		return 0, fmt.Errorf("sequence decimal precision %d outside -20..20", decimals)
+	}
 	// Names are data, compared exactly by DWScript's SequenceByName.
 	// Repeated names get separate indices but lookup finds the first.
 	index := s.count
 	if _, ok := s.names[name]; !ok {
-		s.names[name] = &sequence{index: index, decimals: decimals, values: make(map[int64]float64)}
+		s.names[name] = &sequence{index: index, decimals: int(decimals)}
 	}
 	s.count++
 	return index, nil
@@ -101,22 +99,27 @@ func (ts timeSeries) store(name string, stamp int64, value float64) error {
 	if err != nil {
 		return err
 	}
+	if err := seq.store(stamp, value); err != nil {
+		return err
+	}
 	if n := len(s.times); n == 0 || stamp > s.times[n-1] {
 		s.times = append(s.times, stamp)
 	} else if i, found := slices.BinarySearch(s.times, stamp); !found {
 		s.times = slices.Insert(s.times, i, stamp)
 	}
 	s.initialized = max(s.initialized, seq.index+1)
-	seq.values[stamp] = value
 	return nil
 }
 
-func (seq *sequence) sample(stamp int64) float64 {
-	v, ok := seq.values[stamp]
-	if !ok {
-		return math.NaN()
+func (ts timeSeries) optimize() error {
+	s, err := ts.data()
+	if err != nil {
+		return err
 	}
-	return v
+	for _, seq := range s.names {
+		seq.optimize()
+	}
+	return nil
 }
 
 func (ts timeSeries) get(name string, stamp int64) (float64, error) {
@@ -157,20 +160,14 @@ func (ts timeSeries) extract(name string, first, last int64, ignoreNulls bool, t
 	}
 	// The reference allocates columns through the highest sequence
 	// accessed at an existing timestamp. Later columns have no rows yet.
-	if seq.index >= s.initialized {
+	if first > last || seq.index >= s.initialized {
 		return nil
 	}
 	start, _ := slices.BinarySearch(s.times, first)
-	for _, stamp := range s.times[start:] {
-		if stamp > last {
-			break
-		}
-		v := seq.sample(stamp)
-		if ignoreNulls && math.IsNaN(v) {
-			continue
-		}
-		*times = append(*times, stamp)
-		*values = append(*values, v)
+	end, found := slices.BinarySearch(s.times, last)
+	if found {
+		end++
 	}
+	seq.extract(s.times[start:end], ignoreNulls, times, values)
 	return nil
 }

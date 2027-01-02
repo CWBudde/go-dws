@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **26.2**.
+Start with **26.3**.
 Work down one checklist at a time. Phase 26 builds on the host
 capabilities and bindings in phases 20 and 21.
 
@@ -57,10 +57,11 @@ The other 15 TabularLib programs construct SQLite datasets.
   for empty sequences, out-of-order inserts, gaps, range endpoints and
   `NextTimeStamp` updating its caller. Test duplicate timestamps and unknown
   sequences against the reference.
-  [26.1 results](docs/history/progress-log-2027-01.md#261-time-series-binding)
-- [ ] 26.2 **Preserve samples through optimization.** Match `nans`, `ranges`
+  [631946d3](https://github.com/CWBudde/go-dws/commit/631946d364e0d378408bef19f29848bc8c6aa6c2) · [26.1 results](docs/history/progress-log-2027-01.md#261-time-series-binding)
+- [x] 26.2 **Preserve samples through optimization.** Match `nans`, `ranges`
   and `rounding` before and after `Optimize`. Compare both returned arrays,
   count, precision, missing samples, `tseoIgnoreNulls` and seeded wide ranges.
+  [26.2 results](docs/history/progress-log-2027-01.md#262-precision-and-optimization)
 - [ ] 26.3 **Evaluate in-memory columns.** For `newcolumns_compute` add a
   Float column of 1,000 values, derive squared and difference columns, drop
   the inputs and sum the remaining column. Require `333333000`. Check unknown

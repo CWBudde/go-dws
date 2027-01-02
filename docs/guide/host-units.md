@@ -849,9 +849,14 @@ exposes these operations.
 
 - `AddSequence(name, decimals)` returns a zero-based index. `SequenceCount`
   counts every addition. Names are exact strings. Repeated names resolve
-  to the first sequence. An unknown name raises `EHost`.
+  to the first sequence. An unknown name raises `EHost`. The unit
+  accepts `decimals` from −20 through 20, following the digit range of
+  [RoundTo](https://docwiki.embarcadero.com/Libraries/Alexandria/en/System.Math.RoundTo).
+  An invalid precision raises `EHost` before adding the sequence.
 - `StoreSample(name, timestamp, value)` replaces an earlier value for
-  the same name and time. `GetSample(name, timestamp)` returns NaN for
+  the same name and time. Values round on write to the specified decimal
+  places, with ties going to even. Negative precision rounds to tens,
+  hundreds and larger units. `GetSample(name, timestamp)` returns NaN for
   a missing sample. The timestamp can exist in another sequence.
 - `NextTimeStamp(var t)` advances from before the first timestamp or
   from an existing one. An empty timeline, a gap between timestamps and
@@ -863,8 +868,14 @@ exposes these operations.
   `TimeSeriesExtractionOption` and the set to `TimeSeriesExtractionOptions`.
   Accessing a sequence at an existing timestamp prepares it and the
   earlier sequences. A later untouched sequence has no rows yet.
+- `Optimize` compacts each sequence into a sorted slice of timestamp
+  and Float pairs. A NaN keeps its place in the shared timeline. The
+  next write reopens only the affected sequence. You can optimize an
+  empty series or call the method repeatedly.
 
 The [driver checks](../../internal/testutil/hosttest/timeseries_test.go)
-cover [basic_unnamed](../../testdata/fixtures/TimeSeriesLib/basic_unnamed.pas)
-and [next](../../testdata/fixtures/TimeSeriesLib/next.pas). There is no
-pool, connection, persistence or index-based sample API.
+cover all five [TimeSeriesLib](../../testdata/fixtures/TimeSeriesLib/)
+programs, `basic_unnamed`, `next`, `nans`, `ranges` and `rounding`. There
+is no pool, connection, persistence or index-based sample API. The
+in-memory representation is private. No Delphi packed data is read
+or written.

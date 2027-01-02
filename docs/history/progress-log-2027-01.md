@@ -1867,3 +1867,53 @@ following measurements used the Go embedding API.
   advances from −5 to −4 and then 10. Starting at 1 in the gap or at
   the final time returns false without changing the cursor. An indexed
   argument evaluates its subscript once.
+
+### 26.2. Precision and optimization
+
+The first two drivers and the array control still matched.
+`TestTimeSeriesDrivers` initially rejected the missing `Optimize` in
+`nans` at 30:4, `ranges` at 33:7 and `rounding` at 20:4.
+`TestTimeSeriesPrecision` returned the six inputs unchanged.
+[StoreSample](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/DatabaseLib/dwsTimeSeries.pas#L748-L756)
+uses [RoundTo](https://docwiki.embarcadero.com/Libraries/Alexandria/en/System.Math.RoundTo)
+on write. The new unit checks the supported −20…20 range when adding
+a sequence. Invalid precisions previously consumed indices. Each now
+raises a catchable error before insertion. With precision 0, 1 and −1,
+the pairs (−2.5, 3.5), (1.25, −1.75) and (25, −35) now yield
+(−2, 4), (1.2, −1.8) and (20, −40). The nearest binary Floats to
+1.245 and 2.675 round to 1.25 and 2.67 at two decimal places.
+
+All five drivers now match twice through the public host API.
+
+- [nans](../../testdata/fixtures/TimeSeriesLib/nans.pas) returns 20 pairs
+  with `tseoIgnoreNulls` and 230 with `[]`. Every time, value and JSON
+  null matches before and after compaction.
+- [ranges](../../testdata/fixtures/TimeSeriesLib/ranges.pas) checks the
+  count and all 1,000 pairs at each of six ranges with seed 0. The widest
+  input runs from 0 to 10¹⁵ scaled by tenths. No mismatches printed.
+- [rounding](../../testdata/fixtures/TimeSeriesLib/rounding.pas) keeps
+  `[0,0,0] / [1.2,1.23,1.234]` for 1.2345 at three precisions.
+
+The [reference optimization](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/DatabaseLib/dwsTimeSeriesLibModule.pas#L198-L203)
+splits and packs batches. The Go implementation releases each mutable
+map in favour of sorted, sparse Float samples. It preserves full Integer
+timestamps and handles repeated packing, replacement with NaN, late
+inserts and reads across sequences. `TestTimeSeriesFiniteExtremes` found
+that rescaling a rounded quotient at −20, −12, −7, −6 and −3 changed
+the largest finite Float. Subtracting the IEEE remainder preserved
+both signs at every supported precision, before and after compaction.
+
+Two additional checks used the public engine in compatibility mode.
+
+- At seeds 0, 7, 987654321 and 9999999999999, insert 2,048 timestamps
+  in descending order with values drawn from −10¹⁵…10¹⁵ divided by ten.
+  Times 199…2012 produced the same 1,814 pairs before and after each of
+  two optimizations in both runs. Altering the expected count in memory
+  for the two assertions in `ranges` separately failed at 24:4 and 39:4.
+- A separate heap probe inserted `i + 0.5` at timestamps 0…65535 and
+  `i` at even timestamps in a second sequence. A Go callback ran GC and
+  read `runtime.MemStats.HeapAlloc` after insertion and after compaction.
+  Each of two runs used 1,973,912 fewer live bytes after `Optimize` on
+  Linux amd64 with Go 1.24.13. Extracting 2000…4000 with missing values
+  filtered out still returned the 1,001 even pairs. The heap observation
+  is specific to this workload.

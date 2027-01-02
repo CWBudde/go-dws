@@ -25,7 +25,7 @@ func TestTimeSeriesDrivers(t *testing.T) {
 			t.Fatalf("%s: %s", got.state, got.detail)
 		}
 	})
-	for _, name := range []string{"basic_unnamed", "next"} {
+	for _, name := range []string{"basic_unnamed", "next", "nans", "ranges", "rounding"} {
 		t.Run(name, func(t *testing.T) {
 			if got := runTimeSeries(fixture(t, "TimeSeriesLib/"+name)); got.state != matched {
 				t.Fatalf("%s: %s", got.state, got.detail)
