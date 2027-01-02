@@ -244,6 +244,9 @@ func (e *Evaluator) TryImplicitConversion(value Value, targetType types.Type, ct
 	// the callee uses it. In particular, String parameters must concatenate
 	// even when the caller supplied a boxed number.
 	if isVariantOperand(value) {
+		if target == types.BigInteger {
+			return e.convertBigInteger(value, currentNode(ctx), ctx), true
+		}
 		inner := unwrapVariant(value)
 		switch {
 		case types.OperatorTypesEqual(targetType, types.BOOLEAN):
@@ -383,6 +386,7 @@ func (e *Evaluator) coerceTypedStorageValue(value Value, targetType types.Type, 
 	}
 	_, interfaceTarget := target.(*types.InterfaceType)
 	if !arrayConversion && !rangeConversion && !interfaceTarget && target != types.FLOAT && target != types.VARIANT &&
+		target != types.BigInteger &&
 		!isJSONBoxed(value) && !types.IsJSONVariant(targetType) {
 		return value
 	}

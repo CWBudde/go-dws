@@ -80,6 +80,13 @@ func (e *Evaluator) boundRoutine(binding ast.OverloadBinding, candidates []*ast.
 // captureOverload binds a checked reference once. A qualified unit name
 // identifies a declaration scope and has no receiver value to evaluate.
 func (e *Evaluator) captureOverload(id *ast.Identifier, receiver ast.Expression, binding ast.OverloadBinding, ctx *ExecutionContext) Value {
+	if binding.Builtin {
+		pointer, ok := e.resolvedSemanticType(id).(*types.FunctionPointerType)
+		if !ok {
+			return e.newError(id, "missing checked signature for builtin %q", id.Value)
+		}
+		return &runtime.FunctionPointerValue{BuiltinName: id.Value, PointerType: pointer}
+	}
 	if binding.Method != nil {
 		return e.captureMethodOverload(id, receiver, ctx)
 	}

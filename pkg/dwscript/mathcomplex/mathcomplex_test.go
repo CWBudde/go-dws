@@ -62,3 +62,19 @@ func TestComplexErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestComplexAbsArgumentCount(t *testing.T) {
+	without, err := dwscript.New(dwscript.WithOutput(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	with := engine(t)
+	for _, q := range []string{"Abs()", "Abs(1,2)"} {
+		src := "PrintLn(" + q + ");"
+		_, baseline := without.Compile(src)
+		_, got := with.Compile(src)
+		if baseline == nil || got == nil || got.Error() != baseline.Error() {
+			t.Errorf("%s: %v, want %v", src, got, baseline)
+		}
+	}
+}

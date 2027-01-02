@@ -25,11 +25,46 @@ type numericControl struct {
 // its additional diagnostics separately from the ordinary fixture outputs
 // so even a change confined to a successful compile fails the comparison.
 var embeddingHints = map[string]string{
-	"FunctionsMath/lcm": `Hint: "lcm" does not match case of declaration ("Lcm") [line: 11, column: 9]`,
+	"FunctionsMath3D/death_star": vectorCaseHints(),
+	"FunctionsMath/lcm":          `Hint: "lcm" does not match case of declaration ("Lcm") [line: 11, column: 9]`,
 	"FunctionsMath/nans": `Hint: "IsNan" does not match case of declaration ("IsNaN") [line: 11, column: 9]
 Hint: "IsNan" does not match case of declaration ("IsNaN") [line: 12, column: 9]`,
 	"FunctionsMath/trigonometry":                 `Hint: "PI" does not match case of declaration ("Pi") [line: 2, column: 29]`,
 	"OperatorOverloadPass/operator_overloading2": "Hint: Result is never used [line: 26, column: 1]",
+}
+
+// UdwsFunctionsTests runs with strict hints. The public embedding API
+// additionally reports every lowercase reference to a TVector field.
+func vectorCaseHints() string {
+	var hints []string
+	for _, p := range []struct {
+		field        string
+		line, column int
+	}{
+		{"x", 16, 15}, {"y", 17, 15}, {"z", 21, 16}, {"z", 22, 16},
+		{"y", 34, 23}, {"y", 34, 47}, {"y", 35, 11}, {"x", 36, 28},
+		{"x", 36, 54}, {"x", 37, 14}, {"x", 37, 28}, {"x", 37, 47},
+		{"x", 39, 36}, {"y", 39, 43}, {"x", 44, 38}, {"y", 44, 45},
+	} {
+		hints = append(hints, fmt.Sprintf("Hint: %q does not match case of declaration (%q) [line: %d, column: %d]",
+			p.field, strings.ToUpper(p.field), p.line, p.column))
+	}
+	return strings.Join(hints, "\n")
+}
+
+// Check the complete diagnostics for sources with extra embedding hints.
+// Other messages participate in the original UdwsFunctionsTests envelope.
+func functionDiagnostics(name, messages string) (string, error) {
+	if pinned, ok := embeddingHints[name]; ok {
+		if messages != pinned {
+			return "", fmt.Errorf("compiler messages: got %q, want %q", messages, pinned)
+		}
+		return "", nil
+	}
+	if messages == "" {
+		return "", nil
+	}
+	return "Errors >>>>\n" + messages + "\nResult >>>>\n", nil
 }
 
 // Use the ordinary source ledger independently of the optional inventory.
@@ -69,9 +104,6 @@ func numericControls(t *testing.T) []numericControl {
 			if err != nil || !scored {
 				t.Fatalf("%s: unscored or unreadable: %v", name, err)
 			}
-			if hints, ok := embeddingHints[name]; ok {
-				want = "Errors >>>>\n" + hints + "\nResult >>>>\n" + want
-			}
 			controls = append(controls, numericControl{name, source, fixtureconfig.NormalizeOutput(want), fixtureconfig.CompileOnly(group.name)})
 		}
 		if err := s.checkFiles(dir); err != nil {
@@ -97,9 +129,9 @@ func (c numericControl) check(t *testing.T, e *dwscript.Engine) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prefix := ""
-	if len(messages) > 0 {
-		prefix = "Errors >>>>\n" + diagnostics + "\nResult >>>>\n"
+	prefix, err := functionDiagnostics(c.name, diagnostics)
+	if err != nil {
+		t.Fatal(err)
 	}
 	for i := 1; i <= 2; i++ {
 		r, err := e.Run(p)
@@ -171,6 +203,77 @@ func TestNumericRandomDrivers(t *testing.T) {
 					t.Fatalf("%s: %s", got.state, got.detail)
 				}
 			})
+		}
+	}
+}
+
+func TestNumericRoutineReferences(t *testing.T) {
+	for _, tc := range []struct{ suite, signature, name, input, want string }{
+		{"FunctionsMathComplex", "function(n:Integer):Integer", "Abs", "-3", "3\n"},
+		{"FunctionsMathComplex", "function(n:Float):Float", "Abs", "-0.5", "0.5\n"},
+		{"BigInteger", "function(n:Integer):Boolean", "Odd", "3", "True\n"},
+		{"BigInteger", "function(n:Integer):Boolean", "IsPrime", "29", "True\n"},
+	} {
+		// Odd and IsPrime require @ in the ordinary language.
+		forms := []string{"@"}
+		if tc.suite == "FunctionsMathComplex" {
+			forms = append(forms, "")
+		}
+		for _, addr := range forms {
+			for _, enabled := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s%s_%s_%t", addr, tc.name, tc.signature, enabled), func(t *testing.T) {
+					lib := numericLibraries[tc.suite]
+					e, err := offline([]string{lib.name})
+					if err != nil {
+						t.Fatal(err)
+					}
+					if enabled {
+						if err := lib.register(e); err != nil {
+							t.Fatal(err)
+						}
+					}
+					source := fmt.Sprintf("type F=%s; var fn:F:=%s%s; PrintLn(fn(%s));", tc.signature, addr, tc.name, tc.input)
+					r, err := e.Eval(source)
+					if err != nil || r.Output != tc.want {
+						t.Fatalf("%s: %+v, %v, want %q", source, r, err, tc.want)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestInferredNumericCallbacks(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		e, err := offline([]string{"System.MathComplex", "System.BigIntegers"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if enabled {
+			for _, suite := range []string{"FunctionsMathComplex", "BigInteger"} {
+				if err = numericLibraries[suite].register(e); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		for _, tc := range []struct{ source, want string }{
+			{"var f:=Abs; PrintLn(f(-3));", "3\n"},
+			{"var f:=@Abs; PrintLn(f(-1.5));", "1.5\n"},
+			{"var f:=@Odd; PrintLn(f(5));", "True\n"},
+			{"var f:=@IsPrime; PrintLn(f(13));", "True\n"},
+			{"function Apply(f:function(x:Integer):Integer):Integer; begin Result:=f(-42) end; PrintLn(Apply(Abs));", "42\n"},
+			{"function Abs(n:Integer):Integer; overload; begin Result:=9 end; type F=function(n:Integer):Integer; var cb:F:=@Abs; PrintLn(cb(1));", "9\n"},
+		} {
+			if r, err := e.Eval(tc.source); err != nil || r.Output != tc.want {
+				t.Errorf("enabled=%t %s: %+v, %v, want %q", enabled, tc.source, r, err, tc.want)
+			}
+		}
+		if enabled {
+			const src = `type F=function(n:TComplex):Float; var fn:F:=Abs; PrintLn(fn(Complex(3,4)));
+type G=function(n:BigInteger):Boolean; var test:G:=@Odd; PrintLn(test(BigInteger(5)));`
+			if r, err := e.Eval(src); err != nil || r.Output != "5\nTrue\n" {
+				t.Errorf("script overloads: %+v, %v", r, err)
+			}
 		}
 	}
 }

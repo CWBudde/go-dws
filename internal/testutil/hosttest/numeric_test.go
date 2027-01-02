@@ -120,3 +120,30 @@ func TestNumericGrants(t *testing.T) {
 		})
 	}
 }
+
+func TestNumericMathDiagnostics(t *testing.T) {
+	for _, suite := range []string{"FunctionsMath3D", "FunctionsMathComplex"} {
+		lib := numericLibraries[suite]
+		e, err := lib.engine(0, lib.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := driver{name: suite + "/control", setup: "UdwsFunctionsTests.pas", source: "var a:=1; PrintLn(--a);", want: "1\n"}
+		if got := execute(d, e); got.state != mismatch {
+			t.Errorf("%s unexpected compiler warning ignored: %+v", suite, got)
+		}
+		d.want = "Errors >>>>\nWarning: Operator \"--\" is ambiguous [line: 1, column: 21]\nResult >>>>\n1\n"
+		if got := execute(d, e); got.state != matched {
+			t.Errorf("%s expected compiler warning: %+v", suite, got)
+		}
+		if suite != "FunctionsMath3D" {
+			continue
+		}
+		d.name = "FunctionsMath3D/death_star"
+		d.source = "PrintLn(1);"
+		d.want = "1\n"
+		if got := execute(d, e); got.state != mismatch {
+			t.Errorf("missing embedding hints: %+v", got)
+		}
+	}
+}

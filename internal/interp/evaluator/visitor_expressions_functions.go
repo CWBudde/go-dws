@@ -554,9 +554,8 @@ func (e *Evaluator) prepareByRefArgument(arg ast.Expression, ctx *ExecutionConte
 		}
 	}
 
-	// Field of a value that is itself a var parameter (e.g. r.y where r is a
-	// byref array element): chain through the base reference so staleness of
-	// the base is observed on each access.
+	// When the receiver is a forwarded var parameter, re-read its slot
+	// on each access so that a stale array index is detected.
 	if memberExpr, ok := arg.(*ast.MemberAccessExpression); ok {
 		if ref, handled, err := e.prepareMemberFieldReference(memberExpr, ctx); handled {
 			return ref, err
@@ -713,6 +712,33 @@ func (e *Evaluator) bindArrayElementReference(arr *runtime.ArrayValue, index int
 	return arr.Elements[physical], runtime.NewStorageReference(idxExpr.String(), getter, setter).WithOwner(arr), nil
 }
 
+// prepareVarHelperReceiver keeps the address of a helper's receiver across
+// argument evaluation or later callback invocations. Follow plain record
+// fields through their owner slots so a replacement record is visible.
+// Ordinary var arguments capture their immediate container instead.
+func (e *Evaluator) prepareVarHelperReceiver(expr ast.Expression, ctx *ExecutionContext) (Value, error) {
+	if group, ok := expr.(*ast.GroupedExpression); ok {
+		return e.prepareVarHelperReceiver(group.Expression, ctx)
+	}
+	member, ok := expr.(*ast.MemberAccessExpression)
+	if !ok || member.Member == nil {
+		return e.prepareByRefArgument(expr, ctx)
+	}
+	record, ok := types.GetUnderlyingType(e.resolvedSemanticType(member.Object)).(*types.RecordType)
+	if !ok || record.MapElement != nil || !record.HasField(member.Member.Value) {
+		return e.prepareByRefArgument(expr, ctx)
+	}
+	owner, err := e.prepareVarHelperReceiver(member.Object, ctx)
+	if err != nil {
+		return nil, err
+	}
+	ref, ok := owner.(ReferenceAccessor)
+	if !ok {
+		return nil, fmt.Errorf("cannot reference owner of %s", member.String())
+	}
+	return memberFieldReference(member, ref), nil
+}
+
 // prepareMemberFieldReference builds a live reference for obj.field byref
 // arguments whose base is itself a reference (var parameter). Each access
 // re-dereferences the base, so bound violations of a stale base propagate.
@@ -739,9 +765,12 @@ func (e *Evaluator) prepareMemberFieldReference(memberExpr *ast.MemberAccessExpr
 		return nil, false, nil
 	}
 
-	getter := makeMemberFieldGetter(baseRef, fieldName)
-	setter := makeMemberFieldSetter(baseRef, fieldName)
-	return runtime.NewStorageReference(memberExpr.String(), getter, setter).WithOwner(baseRaw), true, nil
+	return memberFieldReference(memberExpr, baseRef), true, nil
+}
+
+func memberFieldReference(member *ast.MemberAccessExpression, ref ReferenceAccessor) Value {
+	field := member.Member.Value
+	return runtime.NewStorageReference(member.String(), makeMemberFieldGetter(ref, field), makeMemberFieldSetter(ref, field)).WithOwner(ref)
 }
 
 // memberFieldExists reports whether cur is a record/object with a plain field

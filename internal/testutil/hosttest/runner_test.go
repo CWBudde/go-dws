@@ -66,18 +66,23 @@ func executeOn(d driver, compiler, runner *dwscript.Engine) result {
 	if compiler == nil || runner == nil {
 		return result{d.name, unavailable, d.services}
 	}
-	var prefix strings.Builder
-	var report func(dwscript.Diagnostic)
-	if d.setup == "UBigIntegerTests.pas" {
-		// UBigIntegerTests prepends prog.Msgs.AsInfo to each execution.
-		report = func(message dwscript.Diagnostic) {
-			prefix.WriteString(message.Rendered)
-			prefix.WriteByte('\n')
-		}
-	}
-	p, err := compiler.CompileWithDiagnostics("", d.source, report)
+	var messages []string
+	p, err := compiler.CompileWithDiagnostics("", d.source, func(message dwscript.Diagnostic) {
+		messages = append(messages, message.Rendered)
+	})
 	if err != nil {
 		return result{d.name, compileFailed, err.Error()}
+	}
+	var prefix string
+	suite, _, _ := strings.Cut(d.name, "/")
+	if _, numeric := numericLibraries[suite]; numeric && d.setup == "UdwsFunctionsTests.pas" {
+		prefix, err = functionDiagnostics(d.name, strings.Join(messages, "\n"))
+		if err != nil {
+			return result{d.name, mismatch, err.Error()}
+		}
+	} else if d.setup == "UBigIntegerTests.pas" && len(messages) != 0 {
+		// UBigIntegerTests prepends prog.Msgs.AsInfo to each execution.
+		prefix = strings.Join(messages, "\n") + "\n"
 	}
 	for i := 1; i <= 2; i++ {
 		out, err := runner.Run(p)
@@ -87,7 +92,7 @@ func executeOn(d driver, compiler, runner *dwscript.Engine) result {
 		if out == nil || !out.Success {
 			return result{d.name, runFailed, fmt.Sprintf("run %d: no successful result", i)}
 		}
-		if got := strings.ReplaceAll(prefix.String()+out.Output, "\r\n", "\n"); got != d.want {
+		if got := strings.ReplaceAll(prefix+out.Output, "\r\n", "\n"); got != d.want {
 			return result{d.name, mismatch, fmt.Sprintf("run %d: got %q, want %q", i, got, d.want)}
 		}
 	}

@@ -52,7 +52,7 @@ func (e *Evaluator) captureHelperMember(node *ast.MemberAccessExpression, ctx *E
 	var receiver, ref Value
 	if !explicit && helper.Methods[ident.Normalize(node.Member.Value)].HasVarReceiver() {
 		var err error
-		ref, err = e.prepareByRefArgument(node.Object, ctx)
+		ref, err = e.prepareVarHelperReceiver(node.Object, ctx)
 		if err != nil {
 			return e.callPreparationError(node, err), true
 		}

@@ -77,7 +77,7 @@ func (e *Evaluator) VisitMethodCallExpression(node *ast.MethodCallExpression, ct
 	// A function helper's var receiver is its first argument. Capture
 	// that slot before evaluating any of the written arguments.
 	if selected != nil && selected.Method.HasVarReceiver() {
-		ref, err := e.prepareByRefArgument(node.Object, ctx)
+		ref, err := e.prepareVarHelperReceiver(node.Object, ctx)
 		if err != nil {
 			return e.callPreparationError(node, err)
 		}

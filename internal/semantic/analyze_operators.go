@@ -31,6 +31,9 @@ func (a *Analyzer) analyzeOperatorDecl(decl *ast.OperatorDecl) {
 			return
 		}
 		operandTypes[i] = typ
+		// Preserve the imported type's identity for runtime registration.
+		// An opt-in scalar need not exist in the global type registry.
+		a.semanticInfo.SetResolvedType(operand, typ)
 	}
 
 	expectedCount := 2
@@ -58,6 +61,7 @@ func (a *Analyzer) analyzeOperatorDecl(decl *ast.OperatorDecl) {
 			a.addError("unknown return type '%s' in operator declaration at %s", decl.ReturnType.String(), decl.Token.Pos.String())
 			return
 		}
+		a.semanticInfo.SetResolvedType(decl.ReturnType, resultType)
 	}
 
 	if decl.Binding == nil {

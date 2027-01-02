@@ -450,12 +450,12 @@ func (e *Evaluator) coerceElementsToType(arrayType *types.ArrayType, values []Va
 // coerceSingleElement coerces a single array element to the target type.
 func (e *Evaluator) coerceSingleElement(val Value, valueTypes []types.Type, idx int, targetType types.Type, node *ast.ArrayLiteralExpression, ctx *ExecutionContext) (Value, Value) {
 	// Use the same implicit operators and borrowed views as indexed writes.
-	if _, iface := targetType.(*types.InterfaceType); iface || targetType.Equals(types.VARIANT) {
+	if _, iface := targetType.(*types.InterfaceType); iface || targetType.Equals(types.VARIANT) || targetType == types.BigInteger {
 		converted := e.coerceTypedStorageValue(val, targetType, ctx)
 		if statementStopped(converted, ctx) {
 			return nil, converted
 		}
-		if !iface || converted != val {
+		if targetType.Equals(types.VARIANT) || converted != val {
 			return converted, nil
 		}
 	}

@@ -44,7 +44,8 @@ func (a *Analyzer) builtinOverload(id *ast.Identifier, candidates []*Symbol, cou
 		return nil
 	}
 	sig, ok := a.builtinRegistry.GetSignature(id.Value)
-	if !ok || sig.IsVariadic || sig.MaxArgs != len(sig.ParamTypes) || !sig.AcceptsArgCount(count) {
+	if !ok || sig.IsVariadic || sig.MaxArgs != len(sig.ParamTypes) ||
+		!sig.AcceptsArgCount(count) && !overloadedBuiltins[ident.Normalize(id.Value)] {
 		return nil
 	}
 	for _, candidate := range candidates {
@@ -74,6 +75,9 @@ func (a *Analyzer) builtinOverloadWins(builtin *types.FunctionType, candidates [
 		return false
 	}
 	sig, _ := a.builtinRegistry.GetSignature(builtin.Name)
+	if !sig.AcceptsArgCount(len(args)) {
+		return false
+	}
 	for i, arg := range args {
 		if !sig.AcceptsArgument(i, arg) {
 			return false
@@ -123,6 +127,40 @@ func (a *Analyzer) bindOperatorUse(site ast.Node, sig *types.OperatorSignature) 
 	}
 }
 
+// A unit extending a builtin must not steal an existing scalar callback.
+// A typed reference still prefers an exact script overload. Without a
+// receiving signature, keep the usual builtin type unless a local routine
+// shadows it or a bare name denotes an actual zero-argument call.
+func (a *Analyzer) extendedBuiltinReference(id *ast.Identifier, sym *Symbol, expected types.Type, address *ast.AddressOfExpression) types.Type {
+	if !sym.IsOverloadSet && !sym.HasOverloadDirective {
+		return nil
+	}
+	candidates := unitCandidates(sym)
+	typed := types.IsPointerType(expected)
+	if !typed && (sym.unitBody == nil || address == nil && (!a.isBuiltinFunction(id.Value) || overloadSetAcceptsNoArguments(candidates))) {
+		return nil
+	}
+	pointer := a.builtinPointerForContext(id.Value, expected)
+	if pointer == nil || typed && !pointer.IsCompatibleWith(expected) {
+		return nil
+	}
+	builtin := a.builtinOverload(id, candidates, len(pointer.Parameters))
+	if builtin == nil {
+		return nil
+	}
+	if matchingRoutineReference(candidates, expected) != nil {
+		return nil
+	}
+	if address != nil && !typed {
+		sig, _ := a.builtinRegistry.GetSignature(id.Value)
+		pointer = a.buildFunctionPointerTypeFromBuiltin(id.Value, sig, address)
+	}
+	a.semanticInfo.SetUnitRoutine(id, nil)
+	a.semanticInfo.SetResolvedType(id, pointer)
+	a.semanticInfo.SetOverload(id, ast.OverloadBinding{Signature: builtin, Builtin: true, Reference: true})
+	return pointer
+}
+
 // A bare overloaded routine in value position has one call reading when the
 // empty argument list selects a unique signature, including default arguments.
 func (a *Analyzer) bareRoutineOverload(expr ast.Expression, id *ast.Identifier, sym *Symbol, expected types.Type) types.Type {
@@ -131,6 +169,9 @@ func (a *Analyzer) bareRoutineOverload(expr ast.Expression, id *ast.Identifier, 
 	}
 	if a.currentFunction != nil && ident.Equal(a.currentFunction.Name.Value, id.Value) {
 		return nil
+	}
+	if pointer := a.extendedBuiltinReference(id, sym, expected, nil); pointer != nil {
+		return pointer
 	}
 	if types.IsPointerType(expected) {
 		return a.overloadedRoutineReference(id, sym, expected)
@@ -166,26 +207,32 @@ func (a *Analyzer) unitOverloadReference(member *ast.MemberAccessExpression, exp
 	return pointer
 }
 
+func matchingRoutineReference(candidates []*Symbol, expected types.Type) *Symbol {
+	for _, candidate := range candidates {
+		if sig, ok := candidate.Type.(*types.FunctionType); ok && types.FunctionPointerFromFunctionType(sig).IsCompatibleWith(expected) {
+			return candidate
+		}
+	}
+	return nil
+}
+
 // ReadImplicitCall uses the delegate's parameter list only for a reference.
 // Prefer a compatible signature, including parameter modes and result. If
 // none fits, report a bad argument list or let assignment diagnose the
 // selected pointer's incompatible type.
 func (a *Analyzer) overloadedRoutineReference(id *ast.Identifier, sym *Symbol, expected types.Type) types.Type {
-	if !sym.IsOverloadSet {
+	if !sym.IsOverloadSet && !sym.HasOverloadDirective {
 		return nil
 	}
 	target, _ := implicitSignature(expected)
 	if target == nil {
 		return nil
 	}
-	var selected *Symbol
-	for _, candidate := range sym.Overloads {
-		if sig, ok := candidate.Type.(*types.FunctionType); ok && types.FunctionPointerFromFunctionType(sig).IsCompatibleWith(expected) {
-			selected = candidate
-			break
-		}
-	}
+	selected := matchingRoutineReference(unitCandidates(sym), expected)
 	if selected == nil {
+		if !sym.IsOverloadSet {
+			return nil
+		}
 		var err error
 		selected, err = ResolveOverload(sym.Overloads, target.Parameters)
 		if err != nil {

@@ -197,6 +197,12 @@ func (a *Analyzer) routineAddress(target *ast.Identifier, expr *ast.AddressOfExp
 		return nil
 	}
 	a.checkLocalDelegate(target)
+	if found {
+		if pointer := a.extendedBuiltinReference(target, sym, expected, expr); pointer != nil {
+			a.semanticInfo.SetType(expr, &ast.TypeAnnotation{Name: pointer.String()})
+			return pointer
+		}
+	}
 	if found && types.IsPointerType(expected) {
 		if ptr := a.overloadedRoutineReference(target, sym, expected); ptr != nil {
 			a.recordSymbolUsage(target.Value, target.Pos())

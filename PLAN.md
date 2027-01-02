@@ -84,7 +84,8 @@ ordinary Integer width, operator resolution and formatting on 386 and amd64.
   with standard library operations. Keep random state local to a run. Test
   invalid inputs and repeat with a controlled source in tests to distinguish
   an unstable expectation from an incorrect result.
-  [5/5 verified](docs/history/progress-log-2027-01.md#245-remaining-numeric-helpers).
+  [5/5 verified](docs/history/progress-log-2027-01.md#245-remaining-numeric-helpers),
+  [41cdc4a7](https://github.com/CWBudde/go-dws/commit/41cdc4a7237b6e4a8b62ade2c4fd0336f80a16b8).
 
 **Exit checks.** Require `just host-check` to match 6/6 FunctionsMathComplex,
 2/2 FunctionsMath3D and 16/16 BigInteger. Rerun FunctionsMath and both operator

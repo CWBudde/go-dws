@@ -1522,3 +1522,42 @@ units installed. The same compiler options on [the phase base](https://github.co
 confirmed the case hints in `lcm`, `nans` and `trigonometry` and the unused
 result in `operator_overloading2`. The control checks the exact messages
 alongside the original fixture outputs.
+
+### Phase 24 review fixes
+
+An independent review identified six cases outside the original driver
+outputs. Each has a regression test that failed before the fix.
+
+- [TestBigIntegerTextDigits](../../pkg/dwscript/biginteger/biginteger_test.go)
+  caught Go and MPIR assigning opposite values to uppercase and lowercase
+  letters above base 36. For example, `-Za` in base 62 means −2206.
+  Parsing and formatting now follow MPIR's [input](https://github.com/wbhart/mpir/blob/mpir-3.0.0/mpz/set_str.c)
+  and [output](https://github.com/wbhart/mpir/blob/mpir-3.0.0/mpz/get_str.c)
+  digit tables. Grouped digits such as `1 234` also parse.
+- `TestBigIntegerOperatorDeclarations` compiled a user-defined addition
+  but failed to resolve the operand type at runtime. Checked operand and
+  result types now reach the evaluator for binary and conversion operators.
+- `TestBigIntegerVariantStorage` first printed −9223372036854775808 after
+  assigning a boxed `High(Integer)` to a BigInteger and adding one.
+  Converting at the destination gives 9223372036854775808. The same test
+  checks arguments, results, record and class fields, array literals and
+  indexed writes. Bad input leaves the previous value intact.
+- [TestNumericRoutineReferences and TestInferredNumericCallbacks](../../internal/testutil/hosttest/numeric_controls_test.go)
+  caught installed overloads taking over scalar callbacks. The checker
+  keeps scalar signatures for `Abs`, `Odd` and `IsPrime` while preferring
+  an exact script overload for a typed callback. [TestComplexAbsArgumentCount](../../pkg/dwscript/mathcomplex/mathcomplex_test.go)
+  also checks the original diagnostics for zero and two arguments.
+- [TestNumericMathDiagnostics](../../internal/testutil/hosttest/numeric_test.go)
+  showed that a new warning could go unnoticed if the script output matched.
+  The complex and vector drivers now check the [math runner's message framing](../../testdata/fixtures/UdwsFunctionsTests.pas).
+  The public compiler's 16 additional field case hints in `death_star`
+  are checked individually, including their line and column.
+- [TestBigIntegerBits](../../pkg/dwscript/biginteger/bits_test.go) left 7
+  in a replaced record after invoking a saved `ClearBit(0)`. It now reads
+  6. The reference follows the record's storage, including nested fields
+  and indexed records. Index expressions run once. A removed slot raises
+  a catchable script exception. The first implementation held the owner
+  of an ordinary nested record argument too long. The CLI comparison
+  `TestBytecodeVarArguments/nested_record` printed `assigned`, `42`, `done`
+  in the evaluator. Following owner slots only for helper receivers restores
+  `0`, `assigned`, `done` on all paths.

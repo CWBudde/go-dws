@@ -634,7 +634,13 @@ The host comparison also runs the numeric drivers across distinct engines.
 It checks all 40 FunctionsMath scripts, eight passing overload scripts and
 six expected compile failures with each of the eight possible library
 combinations. The extra hints from the embedding API are checked separately
-from the ordinary fixture expectations.
+from the ordinary fixture expectations. The math suites use the reference
+runner's `Errors >>>>` and `Result >>>>` sections when messages are present.
+The BigInteger suite puts messages directly before the output.
+
+Existing scalar calls and callbacks such as `@Abs`, `@Odd` and `@IsPrime`
+keep their signatures. A typed callback can also select an exact script
+overload, such as `function(z: TComplex): Float` for `Abs`.
 
 ### Complex numbers
 
@@ -707,8 +713,15 @@ PrintLn(BigInteger(-17) mod 5);  // 3
 Construct a value from an Integer, a finite Float or a decimal String.
 Use `'ff'.ToBigInteger(16)` or `HexToBigInteger('ff')` for other bases.
 The empty string denotes zero. `ToString` defaults to decimal and accepts
-a base from 2 through 62. `ToHex` uses lowercase letters. The equivalent
-functions are `StringToBigInteger`, `BigIntegerToString` and `BigIntegerToHex`.
+a base from 2 through 62. Up to base 36, letter case is ignored on input
+and output uses lowercase. In bases 37 through 62, `A` through `Z` stand
+for 10 through 35 and `a` through `z` for 36 through 61. Whitespace between
+digits is ignored. The equivalent functions are `StringToBigInteger`,
+`BigIntegerToString` and `BigIntegerToHex`.
+
+A `Variant` assigned to a `BigInteger` variable, argument, field or array
+element undergoes the same conversion as an explicit cast. For arithmetic
+on boxed operands, cast before calculating to select arbitrary precision.
 
 The operators `+`, `-`, `*`, `div`, `mod` and comparisons accept an Integer
 on either side of a BigInteger. The quotient truncates toward zero.
@@ -724,7 +737,12 @@ and zero divisors raise catchable script exceptions.
 `PopCount` zero. `TestBit` uses zero-based indexing with sign extension,
 so negative numbers have a `PopCount` of −1. `SetBit(i)`, `SetBit(i, flag)`
 and `ClearBit(i)` update the chosen variable. Array entries and writable
-fields work too. Negative indices raise an exception. To keep lengths
+fields work too. A saved helper keeps the selected storage location.
+For example, saving `items[i].n.ClearBit` evaluates the index once and
+updates the current record at that index when called. Removing that slot
+makes the call raise an exception.
+
+Negative indices raise an exception. To keep lengths
 representable on 386, writes require an index below 2,147,483,647 on both
 architectures. Larger reads still return the sign bit.
 

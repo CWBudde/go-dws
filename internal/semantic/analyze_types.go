@@ -420,7 +420,6 @@ func evaluateIntegerConstantBinary(operator string, left, right int64) (int64, e
 	}
 }
 
-// evaluateConstantFunction evaluates a compile-time constant function call like High(), Log2(), or Floor().
 // evaluateRecordConstructor checks every component without invoking a
 // script or host binding. Only the exact registered declaration carries a
 // field mapping, including when a qualified name selected the routine.
@@ -448,6 +447,7 @@ func (a *Analyzer) evaluateRecordConstructor(name *ast.Identifier, args []ast.Ex
 	return fields, nil
 }
 
+// evaluateConstantFunction evaluates a compile-time constant function call like High(), Log2(), or Floor().
 func (a *Analyzer) evaluateConstantFunction(call *ast.CallExpression) (interface{}, error) {
 	if call == nil || call.Function == nil {
 		return nil, fmt.Errorf("nil function call")

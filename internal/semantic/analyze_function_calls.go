@@ -745,6 +745,10 @@ func (a *Analyzer) analyzeCallExpression(expr *ast.CallExpression) types.Type {
 		}
 		selected, err := resolveCallOverload(candidates, expr.Arguments, argTypes)
 		if err != nil {
+			if builtin != nil && overloadedBuiltins[ident.Normalize(builtin.Name)] {
+				a.addNoOverloadedVersion(builtin.Name, funcIdent.Pos())
+				return builtin.ReturnType
+			}
 			diagnostic := NewNoOverloadMatchError(funcIdent.Token.Pos, funcIdent.Value)
 			diagnostic.AfterChildren = true
 			a.addStructuredError(diagnostic)

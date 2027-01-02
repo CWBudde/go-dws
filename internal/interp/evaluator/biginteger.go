@@ -73,6 +73,12 @@ func (e *Evaluator) castBigInteger(arg ast.Expression, ctx *ExecutionContext) Va
 	if isError(v) || ctx.Exception() != nil {
 		return v
 	}
+	return e.convertBigInteger(v, arg, ctx)
+}
+
+// Conversions from Variant use the same checked rules as explicit casts.
+// The stored value must be a BigInteger before any arithmetic can use it.
+func (e *Evaluator) convertBigInteger(v Value, node ast.Node, ctx *ExecutionContext) Value {
 	if n, ok := bigOperand(v); ok {
 		return runtime.NewBigInteger(n)
 	}
@@ -85,11 +91,11 @@ func (e *Evaluator) castBigInteger(arg ast.Expression, ctx *ExecutionContext) Va
 	case *runtime.StringValue:
 		n, err := parseBigInteger(x.Value, 10)
 		if err != nil {
-			return e.raiseNativeMethodError(err, arg, ctx)
+			return e.raiseNativeMethodError(err, node, ctx)
 		}
 		return n
 	}
-	return e.raiseNativeException("Invalid conversion to BigInteger", arg, ctx)
+	return e.raiseNativeException("Invalid conversion to BigInteger", node, ctx)
 }
 
 func (e *Evaluator) bigIntegerScalar(n *runtime.BigIntegerValue, target string, node ast.Node, ctx *ExecutionContext) Value {
@@ -107,12 +113,34 @@ func (e *Evaluator) bigIntegerScalar(n *runtime.BigIntegerValue, target string, 
 	return e.raiseNativeMethodError(fmt.Errorf("BigInteger outside %s range", target), node, ctx)
 }
 
+// MPIR assigns A..Z to 10..35 and a..z to 36..61 for bases above 36.
+// Go's math/big uses the opposite order. The translation is its own inverse.
+func bigIntegerDigitOrder(s string, base int) string {
+	if base <= 36 {
+		return s
+	}
+	return strings.Map(func(r rune) rune {
+		if r >= 'A' && r <= 'Z' {
+			return r + ('a' - 'A')
+		}
+		if r >= 'a' && r <= 'z' {
+			return r - ('a' - 'A')
+		}
+		return r
+	}, s)
+}
+
 func parseBigInteger(s string, base int) (Value, error) {
 	// The blob driver builds its first number from an empty digit sequence.
 	if s == "" {
 		return &runtime.BigIntegerValue{}, nil
 	}
-	n, ok := new(big.Int).SetString(strings.TrimSpace(s), base)
+	// mpz_set_str ignores whitespace between digits, including in hex.
+	s = strings.TrimSpace(s)
+	if strings.ContainsAny(s, " \t\r\n\v\f") {
+		s = strings.Join(strings.Fields(s), "")
+	}
+	n, ok := new(big.Int).SetString(bigIntegerDigitOrder(s, base), base)
 	if !ok {
 		return nil, fmt.Errorf("invalid BigInteger in base %d", base)
 	}
@@ -144,7 +172,7 @@ func bigIntegerText(name string, args []Value) (Value, error) {
 		if !ok {
 			return nil, errors.New("BigInteger expected")
 		}
-		return &runtime.StringValue{Value: n.Text(int(base))}, nil
+		return &runtime.StringValue{Value: bigIntegerDigitOrder(n.Text(int(base)), int(base))}, nil
 	}
 	s, ok := unwrapVariant(args[0]).(*runtime.StringValue)
 	if !ok {

@@ -30,6 +30,20 @@ var a:array [0..1] of BigInteger; var calls:=0;
 function Idx:Integer; begin Inc(calls); Result:=0; end;
 var f:P:=a[Idx()].ClearBit;
 a[0]:=BigInteger(7); f(1); PrintLn(a[0]); PrintLn(calls);`, "5\n1\n"},
+		{"saved field", `type R=record n:BigInteger; end; type P=procedure(n:Integer);
+var a:R; a.n:=BigInteger(3); var f:P:=a.n.ClearBit;
+var b:R; b.n:=BigInteger(7); a:=b; f(0); PrintLn(a.n); PrintLn(b.n);`, "6\n7\n"},
+		{"saved nested field", `type R=record n:BigInteger; end; type Rec=record inner:R; end; type P=procedure(n:Integer);
+var a:Rec; var f:P:=a.inner.n.ClearBit; var b:Rec; b.inner.n:=BigInteger(7);
+a:=b; f(1); PrintLn(a.inner.n); PrintLn(b.inner.n);`, "5\n7\n"},
+		{"saved indexed field", `type R=record n:BigInteger; end; type P=procedure(n:Integer);
+var calls:=0; function Idx:Integer; begin Inc(calls); Result:=0; end;
+var a:array of R; a.SetLength(1); a[0].n:=BigInteger(3);
+var f:P:=a[Idx()].n.ClearBit; var b:R; b.n:=BigInteger(7); a[0]:=b; f(0); PrintLn(a[0].n);
+a.SetLength(0); try f(0); except PrintLn('stale'); end; PrintLn(calls);`, "6\nstale\n1\n"},
+		{"direct field replacement", `type R=record n:BigInteger; end; var a,b:R; b.n:=BigInteger(8);
+function Side:Integer; begin a:=b; Result:=0; end;
+a.n.SetBit(Side()); PrintLn(a.n); PrintLn(b.n);`, "9\n8\n"},
 		{"live receiver", `var n:=BigInteger(3);
 function Side:Integer; begin n:=BigInteger(8); Result:=0; end;
 n.SetBit(Side()); PrintLn(n);`, "9\n"},
