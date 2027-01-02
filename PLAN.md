@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **24.4**.
+Start with **24.5**.
 Work down one checklist at a time. The later library phases build on the
 host capabilities and bindings in phases 20 and 21.
 
@@ -71,11 +71,13 @@ ordinary Integer width, operator resolution and formatting on 386 and amd64.
   explicit copy semantics. Cover `basic_add`, `basic_mul_mod`, `negate` and
   `float_cast`. Test zero values, negative division, truncation, conversion
   failures, values beyond 64 bits and assignment without shared mutation.
-  [4/4 verified](docs/history/progress-log-2027-01.md#243-arbitrary-precision-values).
-- [ ] 24.4 **Check bit and blob conversions.** Match `bitlength`, `bitset`,
+  [4/4 verified](docs/history/progress-log-2027-01.md#243-arbitrary-precision-values),
+  [206d3c37](https://github.com/CWBudde/go-dws/commit/206d3c3796b8868c4e0c10f771f80c72f1be7c04).
+- [x] 24.4 **Check bit and blob conversions.** Match `bitlength`, `bitset`,
   `bittest`, `popcnt`, `blob`, `blob_format` and `blob_format2`. Check bit
   boundaries, leading zeroes, signed values and exact bytes in both directions
   without requiring a database.
+  [7/7 verified](docs/history/progress-log-2027-01.md#244-bit-and-blob-conversions).
 - [ ] 24.5 **Check the remaining numeric helpers.** Run `modinv`, `modpow`,
   `isprime`, `rabin_miller` and `random` against their original expectations
   with standard library operations. Keep random state local to a run. Test

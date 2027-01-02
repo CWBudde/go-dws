@@ -140,17 +140,26 @@ func bigIntegerFunction(name string, args []Value) (Value, error) {
 		base = baseArg
 	}
 	switch name {
-	case "stringtobiginteger", "hextobiginteger":
+	case "stringtobiginteger", "hextobiginteger", "blobfieldtobiginteger":
 		s, ok := unwrapVariant(args[0]).(*runtime.StringValue)
 		if !ok {
 			return nil, errors.New("String expected")
 		}
-		return parseBigInteger(s.Value, int(base))
-	case "bigintegertostring", "bigintegertohex":
-		n, ok := bigOperand(args[0])
-		if !ok {
-			return nil, errors.New("BigInteger expected")
+		if name == "blobfieldtobiginteger" {
+			return bigIntegerFromBlob(s.Value), nil
 		}
+		return parseBigInteger(s.Value, int(base))
+	}
+	n, ok := bigOperand(args[0])
+	if !ok {
+		return nil, errors.New("BigInteger expected")
+	}
+	switch name {
+	case "bigintegertoblobparameter":
+		return bigIntegerBlob(n), nil
+	case "bigintegerbitlength", "bigintegerpopcount", "bigintegertestbit", "bigintegerwithbit":
+		return bigIntegerBits(name, n, args[1:])
+	case "bigintegertostring", "bigintegertohex":
 		return &runtime.StringValue{Value: n.Text(int(base))}, nil
 	default:
 		return nil, fmt.Errorf("unknown BigInteger routine %q", name)

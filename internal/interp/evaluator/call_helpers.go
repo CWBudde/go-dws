@@ -55,7 +55,11 @@ func (e *Evaluator) executeFunctionPointerDirect(funcPtr Value, args []Value, no
 		if pointer.explicit {
 			return e.callExplicitHelperMethod(pointer.helper, pointer.method, args, node, ctx)
 		}
-		return e.CallASTHelperMethod(pointer.helper, pointer.method, pointer.SelfObject, args, node, ctx)
+		receiver := pointer.SelfObject
+		if pointer.varReceiver != nil {
+			receiver = pointer.varReceiver
+		}
+		return e.CallASTHelperMethod(pointer.helper, pointer.method, receiver, args, node, ctx)
 	}
 	callable, ok := funcPtr.(FunctionPointerCallable)
 	if !ok {

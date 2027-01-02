@@ -171,7 +171,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 			if pointer, stored := a.storedMemberType(interfaceType, expr.Method); stored {
 				return a.storedMemberCall(expr, expr.Method, expr.Arguments, pointer)
 			}
-			helperMethod, found := a.resolveHelperMethodForCall(objectType, expr.Method, expr.Arguments)
+			helperMethod, found := a.resolveHelperMethodForCall(objectType, expr.Object, expr.Method, expr.Arguments)
 			if !found {
 				a.addCompilerStop(NewAccessibleMemberError(expr.Method.Token.Pos, expr.Method.Value, objectType.String()))
 				return nil
@@ -221,7 +221,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 			if pointer, stored := a.storedMemberType(objectType, expr.Method); stored {
 				return a.storedMemberCall(expr, expr.Method, expr.Arguments, pointer)
 			}
-			method, found := a.resolveHelperMethodForCall(objectType, expr.Method, expr.Arguments)
+			method, found := a.resolveHelperMethodForCall(objectType, expr.Object, expr.Method, expr.Arguments)
 			if !found {
 				a.addCompilerStop(NewAccessibleMemberError(expr.Method.Token.Pos, expr.Method.Value, objectType.String()))
 			}
@@ -284,7 +284,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 		}
 
 		// Check if helpers provide this method for non-class, non-record types
-		helperMethod, found := a.resolveHelperMethodForCall(objectType, expr.Method, expr.Arguments)
+		helperMethod, found := a.resolveHelperMethodForCall(objectType, expr.Object, expr.Method, expr.Arguments)
 		if !found {
 			a.addCompilerStop(NewAccessibleMemberError(expr.Method.Token.Pos, expr.Method.Value, objectType.String()))
 			return nil
@@ -421,7 +421,7 @@ func (a *Analyzer) analyzeMethodCallExpression(expr *ast.MethodCallExpression) t
 		if invalidHelperReceiver {
 			a.addStructuredError(NewClassMethodOrConstructorExpectedError(expr.Method.Token.Pos))
 		}
-		helperMethod, found := a.resolveHelperMethodForCall(objectType, expr.Method, expr.Arguments)
+		helperMethod, found := a.resolveHelperMethodForCall(objectType, expr.Object, expr.Method, expr.Arguments)
 		if invalidHelperReceiver || (found && helperMethod == nil) {
 			return nil
 		}

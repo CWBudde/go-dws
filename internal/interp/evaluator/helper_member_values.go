@@ -7,13 +7,15 @@ import (
 	"github.com/cwbudde/go-dws/internal/interp/runtime"
 	"github.com/cwbudde/go-dws/internal/types"
 	"github.com/cwbudde/go-dws/pkg/ast"
+	"github.com/cwbudde/go-dws/pkg/ident"
 )
 
 // helperMethodPointer retains helper ownership as well as the captured receiver.
 // Calling it reuses helper execution, including helper constants and Self binding.
 type helperMethodPointer struct {
-	helper HelperInfo
-	method *ast.FunctionDecl
+	helper      HelperInfo
+	method      *ast.FunctionDecl
+	varReceiver Value
 	runtime.FunctionPointerValue
 	explicit bool
 }
@@ -47,8 +49,19 @@ func (e *Evaluator) captureHelperMember(node *ast.MemberAccessExpression, ctx *E
 		return e.newError(node, "helper method not found"), true
 	}
 	explicit := e.namedHelperReceiver(node.Object, ctx) != nil
-	var receiver Value
-	if !explicit {
+	var receiver, ref Value
+	if !explicit && helper.Methods[ident.Normalize(node.Member.Value)].HasVarReceiver() {
+		var err error
+		ref, err = e.prepareByRefArgument(node.Object, ctx)
+		if err != nil {
+			return e.callPreparationError(node, err), true
+		}
+		// Keep the owner alive through the normal bound-method lifetime.
+		// The separate alias reads the live slot on each invocation.
+		if alias, ok := ref.(interface{ CaptureOwner() runtime.Value }); ok {
+			receiver = alias.CaptureOwner()
+		}
+	} else if !explicit {
 		receiver = e.normalizeMemberReceiver(e.Eval(node.Object, ctx), node.Object, node, ctx)
 	}
 	if isError(receiver) || ctx.Exception() != nil {
@@ -64,6 +77,7 @@ func (e *Evaluator) captureHelperMember(node *ast.MemberAccessExpression, ctx *E
 		helper:               helper,
 		method:               method.Method,
 		explicit:             explicit,
+		varReceiver:          ref,
 	}, true
 }
 

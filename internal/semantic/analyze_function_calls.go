@@ -919,7 +919,7 @@ func (a *Analyzer) analyzeImplicitHelperCall(member *ast.Identifier, args []ast.
 		return nil, false
 	}
 
-	methodType, found := a.resolveHelperMethodForCall(selfType, member, args)
+	methodType, found := a.resolveHelperMethodForCall(selfType, nil, member, args)
 	if methodType == nil {
 		return nil, found
 	}

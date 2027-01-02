@@ -74,6 +74,19 @@ func (e *Evaluator) VisitMethodCallExpression(node *ast.MethodCallExpression, ct
 		}
 	}
 
+	// A function helper's var receiver is its first argument. Capture
+	// that slot before evaluating any of the written arguments.
+	if selected != nil && selected.Method.HasVarReceiver() {
+		ref, err := e.prepareByRefArgument(node.Object, ctx)
+		if err != nil {
+			return e.callPreparationError(node, err)
+		}
+		if ctx.Exception() != nil {
+			return e.nilValue()
+		}
+		return e.evalSelectedHelperCall(selected, ref, node.Arguments, node, ctx)
+	}
+
 	// Evaluate the object first. A receiver reached through an index is
 	// resolved as an lvalue container: a method may mutate it in place
 	// (`a['x'].Add(y)`), so a missing associative-array key has to be vivified

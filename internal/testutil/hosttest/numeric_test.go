@@ -42,7 +42,9 @@ func TestNumericDrivers(t *testing.T) {
 		}
 		if suite == "BigInteger" {
 			switch d.name {
-			case "BigInteger/basic_add", "BigInteger/basic_mul_mod", "BigInteger/negate", "BigInteger/float_cast":
+			case "BigInteger/basic_add", "BigInteger/basic_mul_mod", "BigInteger/negate", "BigInteger/float_cast",
+				"BigInteger/bitlength", "BigInteger/bitset", "BigInteger/bittest", "BigInteger/popcnt",
+				"BigInteger/blob", "BigInteger/blob_format", "BigInteger/blob_format2":
 			default:
 				continue
 			}

@@ -401,7 +401,7 @@ func (i *Interpreter) importUnitStatement(unit *units.Unit, stmt ast.Statement) 
 			bind(binding.Method.Body)
 		}
 	}
-	if fn, ok := stmt.(*ast.FunctionDecl); ok && fn.ClassName == nil {
+	if fn, ok := stmt.(*ast.FunctionDecl); ok && fn.ClassName == nil && !fn.IsHelper {
 		view := unit.RoutineWithDefaults(fn, i.engineState.SemanticInfo)
 		unit.RegisterFunction(view)
 		if fn.Name != nil {

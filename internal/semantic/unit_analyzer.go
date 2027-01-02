@@ -281,7 +281,11 @@ func (a *Analyzer) publishUnitSymbols(unit *ast.UnitDeclaration, exports *Symbol
 		if helper.Decl == nil || seen[helper] {
 			continue
 		}
-		if local, ok := exports.symbols.Get(helper.Name); ok && local.Type == helper {
+		// Function helpers have a synthetic owner and no ordinary name
+		// in the symbol table. Export only this unit's declarations.
+		_, function := helper.Decl.(*ast.FunctionDecl)
+		local, ok := exports.symbols.Get(helper.Name)
+		if function && a.helperImports[helper] == "" || ok && local.Type == helper {
 			publicSymbols.unitExport.helpers = append(publicSymbols.unitExport.helpers, helper)
 			seen[helper] = true
 		}

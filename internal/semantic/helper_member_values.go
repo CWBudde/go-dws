@@ -99,6 +99,14 @@ func helperInherits(helper, ancestor *types.HelperType) bool {
 	return false
 }
 
+// A function helper omits its first parameter from the written arguments.
+// A var receiver still needs storage, including in a saved callback.
+func (a *Analyzer) checkHelperReceiverStorage(owner *types.HelperType, receiver ast.Expression, typ types.Type) {
+	if decl, ok := owner.Decl.(*ast.FunctionDecl); ok && decl.HasVarReceiver() && receiver != nil {
+		a.checkVarParameter(0, decl.Parameters[0].Name.Value, receiver, typ, owner.TargetType, expressionStart(receiver))
+	}
+}
+
 // analyzeBareHelperMethod selects a compatible reference or one implicit call.
 // Builtin helpers keep their specialized argument readers and existing policy.
 func (a *Analyzer) analyzeBareHelperMethod(expr *ast.MemberAccessExpression, receiver types.Type, signature *types.FunctionType, expected types.Type) types.Type {
@@ -111,6 +119,7 @@ func (a *Analyzer) analyzeBareHelperMethod(expr *ast.MemberAccessExpression, rec
 	}
 	if expected != nil && types.IsPointerType(expected) {
 		if dispatchOwner, reference := a.dispatchHelperReference(receiver, expr.Member.Value, expected); reference != nil {
+			a.checkHelperReceiverStorage(dispatchOwner, expr.Object, receiver)
 			pointer := types.FunctionPointerFromFunctionType(reference)
 			pointer.Name = a.declaredHelperMethodName(receiver, expr.Member.Value)
 			a.annotateMemberPointerType(expr, pointer)
@@ -120,11 +129,13 @@ func (a *Analyzer) analyzeBareHelperMethod(expr *ast.MemberAccessExpression, rec
 		pointer := types.FunctionPointerFromFunctionType(signature)
 		pointer.Name = a.declaredHelperMethodName(receiver, expr.Member.Value)
 		if a.canAssign(pointer, expected) {
+			a.checkHelperReceiverStorage(owner, expr.Object, receiver)
 			a.annotateMemberPointerType(expr, pointer)
 			a.semanticInfo.SetType(expr.Member, &ast.TypeAnnotation{Token: expr.Member.Token, Name: helperMemberAnnotation(owner, expr.Member.Value, signature)})
 			return pointer
 		}
 	}
+	a.checkHelperReceiverStorage(owner, expr.Object, receiver)
 	for _, candidate := range owner.MethodOverloads[ident.Normalize(expr.Member.Value)] {
 		if requiredParamCount(candidate) == 0 {
 			signature = candidate

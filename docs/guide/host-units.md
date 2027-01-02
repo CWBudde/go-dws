@@ -708,3 +708,37 @@ and `*=` on a BigInteger variable. Both directions of Float conversion
 truncate toward zero. `Integer(b)` and `Float(b)` also work as `b.ToInteger`
 and `b.ToFloat`. Invalid digits, unsupported bases, out-of-range conversions
 and zero divisors raise catchable script exceptions.
+
+#### Bits and blobs
+
+`BitLength` counts bits in the absolute value. Zero has length and
+`PopCount` zero. `TestBit` uses zero-based indexing with sign extension,
+so negative numbers have a `PopCount` of −1. `SetBit(i)`, `SetBit(i, flag)`
+and `ClearBit(i)` update the chosen variable. Array entries and writable
+fields work too. Negative indices raise an exception. To keep lengths
+representable on 386, writes require an index below 2,147,483,647 on both
+architectures. Larger reads still return the sign bit.
+
+```pascal
+var a := BigInteger(9);
+var b := a;
+b.SetBit(65);
+PrintLn(b.ToHex);      // 20000000000000009
+PrintLn(b.BitLength);  // 66
+PrintLn(b.PopCount);   // 3
+PrintLn(a);            // 9
+```
+
+`BigIntegerToBlobParameter(b)` and `b.ToBlobParameter` return a Variant
+holding a DWScript data string. `BlobFieldToBigInteger` reverses this
+conversion in memory. The bytes are the big-endian magnitude. A negative
+value starts with a sign byte of FF. Prefix a positive magnitude that
+starts with FF with one 00 byte. Zero uses an empty string. Each data
+character holds one byte, including NUL and FF.
+
+| Integer | Bytes in hexadecimal |
+| ---: | --- |
+| 128 | `80` |
+| 255 | `00 FF` |
+| −255 | `FF FF` |
+| 65,280 | `00 FF 00` |

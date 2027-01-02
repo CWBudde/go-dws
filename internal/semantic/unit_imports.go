@@ -137,12 +137,15 @@ func (a *Analyzer) importUnitTree(name string, symbols *SymbolTable, seen map[*S
 			maps.Copy(a.operatorBindings, u.operators)
 		}
 		for _, helper := range u.helpers {
-			if decl, ok := helper.Decl.(*ast.HelperDecl); ok {
-				if a.helperImports == nil {
-					a.helperImports = make(map[*types.HelperType]string)
-				}
-				a.helperImports[helper] = unitKey
+			if a.helperImports == nil {
+				a.helperImports = make(map[*types.HelperType]string)
+			}
+			a.helperImports[helper] = unitKey
+			switch decl := helper.Decl.(type) {
+			case *ast.HelperDecl:
 				a.registerDeclaredHelper(helper, decl)
+			case *ast.FunctionDecl:
+				a.registerHelper(ident.Normalize(helper.TargetType.String()), helper)
 			}
 		}
 	}

@@ -1298,7 +1298,7 @@ func (a *Analyzer) parameterlessHelperMethod(typ types.Type, member *ast.Identif
 
 // resolveHelperMethodForCall distinguishes an absent member from a found
 // member whose overload set cannot accept the call. The latter owns its error.
-func (a *Analyzer) resolveHelperMethodForCall(typ types.Type, member *ast.Identifier, args []ast.Expression) (*types.FunctionType, bool) {
+func (a *Analyzer) resolveHelperMethodForCall(typ types.Type, receiver ast.Expression, member *ast.Identifier, args []ast.Expression) (*types.FunctionType, bool) {
 	methodName := member.Value
 	key := ident.Normalize(methodName)
 	if helper := a.helperCallOwner(typ, methodName); helper != nil {
@@ -1313,6 +1313,7 @@ func (a *Analyzer) resolveHelperMethodForCall(typ types.Type, member *ast.Identi
 			if method := findMethodCaseInsensitive(helper.Methods, methodName); method != nil {
 				a.addIdentifierCaseHint(member, a.declaredHelperCallName(typ, methodName))
 				a.annotateHelperCall(helper, member, method)
+				a.checkHelperReceiverStorage(helper, receiver, typ)
 				return method, true
 			}
 			return nil, false

@@ -1469,3 +1469,24 @@ compiler messages to each result. `Engine.CompileWithDiagnostics` reports
 these once and keeps them out of `Result.Output`. All four drivers match
 twice, including the ambiguous `--` warning at line 5, column 11 in
 [`negate`](../../testdata/fixtures/BigInteger/negate.txt).
+
+### 24.4 Bit and blob conversions
+
+`TestNumericDrivers/BigInteger` first reported missing bit helpers,
+`BlobFieldToBigInteger` and `ToBlobParameter` on all seven drivers.
+The four arithmetic drivers remained green. The [bit and blob helpers](../guide/host-units.md#bits-and-blobs)
+now match `bitlength`, `bitset`, `bittest`, `popcnt`, `blob`, `blob_format`
+and `blob_format2` twice, without a database. Tests cover signed values,
+indices across word boundaries, reads at 10,000,000,000 and High(Integer),
+and both directions of the exact 00 and FF prefix encoding. The conversion
+uses the existing DWScript byte-to-character mapping, including C2 A9
+as two distinct bytes.
+
+`TestFunctionHelperStorage` first printed 1, 0, 5, 3 instead of 1, 7, 6, 4.
+A local function helper copied its `var` receiver and an imported helper
+could not be found at all. The compiler now exports public function
+helpers and checks writable receivers. Evaluation captures the storage
+once. `TestBigIntegerBits/saved_helper` originally left 7 unchanged.
+It now prints 5 after a saved `ClearBit` call. Regression cases cover
+copies, forwarded variables, array indices with side effects, a callback
+outliving its declaring function and rejection of temporary receivers.

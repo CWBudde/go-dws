@@ -203,6 +203,12 @@ type FunctionDecl struct {
 
 func (fd *FunctionDecl) statementNode() {}
 
+// HasVarReceiver reports whether a function helper takes its receiver
+// by reference as the first declared parameter.
+func (fd *FunctionDecl) HasVarReceiver() bool {
+	return fd != nil && fd.IsHelper && len(fd.Parameters) > 0 && fd.Parameters[0].ByRef
+}
+
 // String returns the function signature.
 // For formatted output, use the printer package.
 func (fd *FunctionDecl) String() string {
