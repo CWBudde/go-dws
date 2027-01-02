@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **26.4**.
+Run the **Phase 26 exit checks**.
 Work down one checklist at a time. Phase 26 builds on the host
 capabilities and bindings in phases 20 and 21.
 
@@ -66,11 +66,12 @@ The other 15 TabularLib programs construct SQLite datasets.
   Float column of 1,000 values, derive squared and difference columns, drop
   the inputs and sum the remaining column. Require `333333000`. Check unknown
   columns, mismatched lengths, malformed expressions and empty tables.
-  [26.3 results](docs/history/progress-log-2027-01.md#263-in-memory-columns)
-- [ ] 26.4 **Check isolation and limits.** Exercise repeated runs, independent
+  [25f93c2f](https://github.com/CWBudde/go-dws/commit/25f93c2fbc2cda36092765e8cf018ea603e9aa9c) · [26.3 results](docs/history/progress-log-2027-01.md#263-in-memory-columns)
+- [x] 26.4 **Check isolation and limits.** Exercise repeated runs, independent
   tables and release after a failed calculation. Verify the portable cases
   neither load a database driver nor access a host file. Document exactly
   which functions and fixture names the library supports.
+  [26.4 results](docs/history/progress-log-2027-01.md#264-isolation-and-limits)
 
 **Exit checks.** Require `just host-check` to match 5/5 TimeSeriesLib and the
 one named TabularLib result. Report 1/16 coverage for TabularLib until the
@@ -82,10 +83,9 @@ remaining drivers have their own supported host. Across phases 21–26 verify
 The [20 categories excluded from v1](cmd/fixture-report/main.go#L61-L76)
 contain 219 scored fixtures. The [outline check](docs/guide/pascal-outlines.md)
 compares 23 as Pascal syntax trees. The [host check](docs/guide/host-units.md)
-matches 66 more and the separately unscored `External/simple.pas`.
-`DelegateLib/factory.pas` supplies a unit. Phase 26 covers six more
-scored drivers. The other 124 scored fixtures and
-the additional work below need a change of target or a specific host contract.
+matches 72 more and the separately unscored `External/simple.pas`.
+`DelegateLib/factory.pas` supplies a unit. The other 124 scored fixtures
+and the additional work below need a change of target or a specific host contract.
 Keep the [scope decision](docs/decisions/out-of-scope.md) and full inventory intact.
 
 | Remaining work | Condition for a new phase |

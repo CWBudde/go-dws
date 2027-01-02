@@ -130,3 +130,35 @@ func TestTabularMalformedExpression(t *testing.T) {
 		})
 	}
 }
+
+// A deep postfix stack is independent of the interpreter's call stack.
+// With an odd number of identical operands the result is the input.
+func TestTabularDeepExpression(t *testing.T) {
+	check(t, `var tab:=new TabularData;
+        tab.AddColumn('v',[2.0,3.0]);
+        var ops:array of String;
+        for var i:=1 to 2049 do ops.Add('"v"');
+        for var i:=1 to 2047 do ops.Add('-');
+        try tab.EvaluateNewColumn('result',ops);
+        except on E:EHost do PrintLn(E.Message); end;
+        ops.Add('-');
+        tab.EvaluateNewColumn('result',ops);
+        PrintLn(tab.EvaluateAggregate('sum',['"result"']));
+        PrintLn(tab.EvaluateAggregate('sum',ops));`, "Unbalanced opcodes\n5\n5\n")
+}
+
+func TestTabularCheckedSurface(t *testing.T) {
+	e := engine(t)
+	for _, call := range []string{
+		"TabularData.CreateFromDataSet(nil);",
+		"TabularData.ConnectToShared('data');",
+		"tab.ExportToSeparated('data.txt');",
+		"tab.AddColumn('v',['text']);",
+		"tab.EvaluateAggregate('sum',[1.5]);",
+		"InitTable(tab);",
+	} {
+		if _, err := e.Compile("var tab:=new TabularData; " + call); err == nil {
+			t.Errorf("compiled %s", call)
+		}
+	}
+}

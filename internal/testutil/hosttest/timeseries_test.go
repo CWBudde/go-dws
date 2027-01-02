@@ -7,14 +7,7 @@ import (
 )
 
 func runTimeSeries(d driver) result {
-	e, err := offline([]string{"System.Data.TimeSeries"})
-	if err != nil {
-		return result{d.name, unavailable, err.Error()}
-	}
-	if err := timeseries.Register(e); err != nil {
-		return result{d.name, unavailable, err.Error()}
-	}
-	return execute(d, e)
+	return runData(d, seriesUnit, timeseries.Register)
 }
 
 func TestTimeSeriesDrivers(t *testing.T) {

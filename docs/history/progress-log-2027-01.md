@@ -1951,3 +1951,43 @@ that check was enabled.
   rules as input names to avoid ambiguous destinations.
   `TestTabularEmpty` sums an empty derived column to 0 and establishes a
   new length after dropping the last column.
+
+### 26.4. Isolation and limits
+
+`TestHostSuites` initially reported 0/5 for time series, 0/16 for tables
+and six pending drivers. `TestHostInventory` still found all 73.
+`TestHostReportRequiresEveryDriver` exposed a second gap. A duplicate
+name in the expected driver list could mask a missing result. The
+[report](../../internal/testutil/hosttest/report_test.go) now rejects
+duplicate names on either side, requires 73 matches with no skips and
+names the 15 excluded SQLite scripts. It checks each omission and
+disabled installation separately.
+
+The [data library checks](../../internal/testutil/hosttest/data_test.go)
+use the checked embedding API in compatibility mode.
+
+- Each of the six portable drivers compiles without a runtime grant and
+  runs twice on a separate engine granted just the required host unit.
+  No SQL driver was registered and neither engine requested the platform
+  filesystem. `go list -deps` for the two packages included no database
+  or SQLite package. File read and write controls failed before lookup.
+  With both units installed, all 15 other table drivers still failed
+  compilation on `DataBase`.
+- A program using both units ran only with both registrations and both
+  grants. Removing just one on the running engine failed before the
+  first print. Across four parallel callers, each running twice, two
+  time series retained their own precisions and two tables retained
+  different lengths. After catching an unbalanced calculation the
+  script reused the destination name, then printed 4, 4.5 and 3.5.
+- During each of two failing runs the executing engine's callback saw
+  live state on a new `TimeSeries` and `TabularData`. The unhandled
+  `Unknown column "missing"` left both class names in the partial output.
+  All borrowed handles reported release after the run. The compiling
+  engine received no calls.
+- `TestTabularDeepExpression` rejected a postfix program with two final
+  values. Adding one subtraction left a single value after 4,097 tokens
+  with a peak depth of 2,049. The computed column and direct sum both
+  returned 5. `TestTabularCheckedSurface` rejected dataset, sharing,
+  export and private binding calls, a String column and a Float opcode.
+  The [guide](../guide/host-units.md#data-isolation-and-limits) describes
+  resource costs. The host policy supplies no CPU or memory quota.

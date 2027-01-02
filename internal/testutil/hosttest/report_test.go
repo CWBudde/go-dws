@@ -43,10 +43,12 @@ func TestHostSuites(t *testing.T) {
 		"ClassesLib": 12, "IniFileLib": 2, "FunctionsFile": 2,
 		"FunctionsRTTI":        6,
 		"FunctionsMathComplex": 6, "FunctionsMath3D": 2, "BigInteger": 16,
-		"LinqJSON": 6,
+		"LinqJSON": 6, "TimeSeriesLib": 5, "TabularLib": 1,
 	}
 	for _, suite := range slices.Sorted(maps.Keys(want)) {
-		t.Logf("%s matched %d/%d", suite, passed[suite], want[suite])
+		if suite != "TabularLib" {
+			t.Logf("%s matched %d/%d", suite, passed[suite], want[suite])
+		}
 	}
 	files := slices.IndexFunc(manifest, func(s suite) bool { return s.folder == "FunctionsFile" })
 	if files < 0 || !slices.Equal(manifest[files].drivers, []string{"changefileext", "extract"}) || len(manifest[files].excluded) != 13 {
@@ -54,10 +56,17 @@ func TestHostSuites(t *testing.T) {
 	}
 	excluded := manifest[files].excluded
 	t.Logf("FunctionsFile excluded %d file-service drivers: %s", len(excluded), strings.Join(excluded, ", "))
-	t.Logf("%d installed drivers and %d planned drivers", len(rows)-future, future)
-	if !maps.Equal(passed, want) || future != 6 || len(installed) != len(want) {
+	tables := slices.IndexFunc(manifest, func(s suite) bool { return s.folder == "TabularLib" })
+	if tables < 0 || !slices.Equal(manifest[tables].drivers, []string{"newcolumns_compute"}) || len(manifest[tables].excluded) != 15 {
+		t.Fatal("TabularLib requires newcolumns_compute and 15 separate SQLite drivers")
+	}
+	excluded = manifest[tables].excluded
+	t.Logf("TabularLib matched %d/%d (newcolumns_compute)", passed["TabularLib"], want["TabularLib"]+len(excluded))
+	t.Logf("TabularLib excluded %d SQLite drivers: %s", len(excluded), strings.Join(excluded, ", "))
+	if !maps.Equal(passed, want) || future != 0 || len(rows) != 73 || len(installed) != len(want) {
 		t.Fatalf("unexpected host coverage %v, %d planned", passed, future)
 	}
+	t.Logf("%d/%d distinct drivers matched, 0 skipped", len(rows), len(ds))
 	t.Run("gate controls", func(t *testing.T) {
 		checkGateControls(t, ds, rows)
 	})

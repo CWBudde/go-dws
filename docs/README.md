@@ -1,7 +1,7 @@
 # go-dws documentation index
 
-Start here. Open work is in [`../PLAN.md`](../PLAN.md); this directory holds everything that
-explains the language, the code, and the decisions behind it.
+See [the work plan](../PLAN.md) for phase results and scope boundaries.
+This directory explains the language, the code and the decisions behind it.
 
 | Directory | What goes there | Maintained? |
 | --- | --- | --- |
@@ -20,6 +20,7 @@ Status figures are generated, never hand-edited:
 - `testdata/fixtures/baselines.json` — the per-category floor CI enforces.
 - [Fixture inventories](../testdata/fixtures/README.md#checking-interpreter-regressions) — CI checks recorded passes and source filenames as well as counts.
 - `just fixture-report` — end-to-end CLI numbers (`cmd/fixture-report`; rebuilds `bin/dwscript`, refuses a stale one).
+- [`just host-check`](guide/host-units.md#inventory) — offline comparisons for the optional host libraries.
 - [`just filter-check`](../testdata/fixtures/README.md#template-filter-checks) — template driver results for HTML, browser JavaScript in two profiles and compiler diagnostics.
 
 ## Guide (language features)
@@ -75,7 +76,7 @@ Status figures are generated, never hand-edited:
 | File | Decision |
 | --- | --- |
 | [`decisions/v1-compatibility-target.md`](decisions/v1-compatibility-target.md) | The v1.0 compatibility target, its scope, the acceptance rules for new work and what lies outside it |
-| [`decisions/out-of-scope.md`](decisions/out-of-scope.md) | Host responsibilities, excluded fixture categories and planned optional library checks |
+| [`decisions/out-of-scope.md`](decisions/out-of-scope.md) | Host responsibilities, excluded fixture categories and optional library checks |
 | [`decisions/known-divergences.md`](decisions/known-divergences.md) | Intentional differences, working controls, open language comparisons and declined refactors |
 | [`decisions/string-encoding.md`](decisions/string-encoding.md) | UTF-8-native strings (intentional divergence from UTF-16 upstream) |
 | [`decisions/refcounting-design.md`](decisions/refcounting-design.md) | Reference counting for interface/object lifetimes in the runtime |

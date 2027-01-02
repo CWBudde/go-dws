@@ -40,7 +40,7 @@ var manifest = []suite{
 		drivers: strings.Fields("basic_add basic_mul_mod bitlength bitset bittest blob blob_format blob_format2 float_cast isprime modinv modpow negate popcnt rabin_miller random")},
 	{phase: 25, folder: "LinqJSON", setup: "ULinqJsonTests.pas", units: "JSON, TLinqJsonExtension", services: "in-memory queries", drivers: strings.Fields("base group into order select where")},
 	{phase: 26, folder: "TimeSeriesLib", setup: "UdwsTimeSeriesTests.pas", units: "System.Data.TimeSeries, JSON", services: "in-memory sequences, local random state", drivers: strings.Fields("basic_unnamed nans next ranges rounding")},
-	{phase: 26, folder: "TabularLib", setup: "UdwsTabularTests.pas", units: "System.Data.Tabular, System.Data", services: "in-memory columns only", drivers: []string{"newcolumns_compute"},
+	{phase: 26, folder: "TabularLib", setup: "UdwsTabularTests.pas", units: "System.Data.Tabular", services: "in-memory columns only", drivers: []string{"newcolumns_compute"},
 		excluded: strings.Fields("basic_batch basic_cmp_jit basic_cmp_nojit basic_columns basic_manyops basic_ops_jit basic_ops_nojit dup evaluate_columns lookup_stress lookupfield numfield_default numfielddef_stress round_floor_ceil smape")},
 }
 

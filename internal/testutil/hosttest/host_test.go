@@ -117,6 +117,9 @@ func TestHostOutcomes(t *testing.T) {
 func TestHostReportRequiresEveryDriver(t *testing.T) {
 	drivers := []driver{{name: "One/a", phase: 21}, {name: "Two/b", phase: 22}}
 	a, b := result{name: "One/a", state: matched}, result{name: "Two/b", state: planned}
+	if err := checkReport([]driver{drivers[0], drivers[0]}, []result{a}, 21); err == nil || !strings.Contains(err.Error(), a.name) {
+		t.Errorf("duplicate driver masked a missing result: %v", err)
+	}
 	for _, tc := range []struct {
 		name string
 		rows []result

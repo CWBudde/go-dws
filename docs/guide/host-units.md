@@ -20,12 +20,14 @@ It also checks that a fresh engine without the library rejects the driver.
 | FunctionsMath3D | 2/2 | [System.Math3D](#vectors) |
 | BigInteger | 16/16 | [System.BigIntegers](#arbitrary-precision-integers) |
 | LinqJSON | 6/6 | [WithJSONQueries](#in-memory-json-queries) |
+| TimeSeriesLib | 5/5 | [System.Data.TimeSeries](#time-series) |
+| TabularLib | 1/16 | [System.Data.Tabular](#in-memory-tables) for `newcolumns_compute` |
 
 The two upstream test harnesses, External and DelegateLib, live in the
 test package. The public embedding API provides the types and registration
-methods they use. Eight suites use the opt-in packages described below.
-LinqJSON uses a compiler option. The gate requires 67 matches and reports
-six planned drivers separately. All installations are explicit.
+methods they use. Ten suites use the opt-in packages described below.
+LinqJSON uses a compiler option. The check requires a matching result
+for each of the 73 distinct offline drivers. All installations are explicit.
 
 ## Inventory
 
@@ -56,7 +58,8 @@ A missing expected file is an inventory error. For text expectations the
 runner uses the final line ending supplied by Delphi's `TStringList.Text`
 and compares CRLF and LF alike. Leading, trailing and internal spaces,
 blank lines and extra output matter. An unavailable service, compilation
-error, runtime error, output difference or missing result fails the check.
+error, runtime error, output difference, duplicate or missing result
+fails the check.
 
 ## In-memory JSON queries
 
@@ -912,8 +915,9 @@ This prints `8`, the sum of 0, 2 and 6. The
 Each expression is an array of strings in postfix order. A double-quoted
 name such as `'"v"'` reads the row's value. `'sqr'` squares the top value.
 `'-'` subtracts the right operand from the left. Supply exactly one final
-value. Names, operations and `'sum'` match case exactly. Use distinct,
-nonempty column names without double quotes.
+value. Names, operations and `'sum'` match case exactly. Column names
+must be distinct and nonempty. The expression syntax cannot reference
+a name containing a double quote.
 
 An unknown column, unequal length, duplicate or empty destination name,
 invalid expression or unsupported aggregate raises `EHost`. A failed
@@ -922,5 +926,26 @@ and a whole-table sum are supported. The unit has no dataset constructor,
 sharing, JIT, file export or database connection.
 
 The [newcolumns_compute driver](../../testdata/fixtures/TabularLib/newcolumns_compute.pas)
-uses 1,000 values and must print `333333000`. The other 15
-[TabularLib drivers](../../testdata/fixtures/TabularLib/) depend on SQLite.
+uses 1,000 values and must print `333333000`. This accounts for 1/16
+[TabularLib drivers](../../testdata/fixtures/TabularLib/). The other 15
+require SQLite and are listed separately in the host report.
+
+### Data isolation and limits
+
+Register the same units on both engines when compiling and running
+separately. The executing engine supplies the grants. Each object owns
+its data until release, even when two objects use the same column or
+sequence names. An unhandled calculation error ends the run and releases
+the remaining handles. A new run starts with fresh objects.
+
+Neither package opens files or registers a database driver. The
+[isolation tests](../../internal/testutil/hosttest/data_test.go) check
+the file and database boundaries, separate engine policies, concurrent
+runs and release after failure.
+
+Host grants control access to services. They impose no CPU or memory
+quota. Allow space for the shared timeline, stored samples and both
+extraction arrays. Out-of-order insertion can move later timestamps.
+For a table, each retained column holds one Float per row. Evaluation
+executes each opcode once per row and reuses a stack sized for the
+deepest point in the expression.

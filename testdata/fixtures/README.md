@@ -72,8 +72,8 @@ Live per-category pass/skip numbers are generated into [TEST_STATUS.md](TEST_STA
 - **COMConnectorFailure** (8 tests) - COM error cases [Windows only]
 - **EncodingLib** (12 tests) - Encoding/decoding functions
 - **CryptoLib** (17 tests) - Cryptographic functions
-- **TabularLib** (16 tests) - Tabular data operations
-- **TimeSeriesLib** (5 tests) - Time series data
+- **TabularLib** (16 tests) - [One in-memory table](#optional-host-libraries) and 15 SQLite drivers
+- **TimeSeriesLib** (5 tests) - [Time series in memory](#optional-host-libraries)
 - **SystemInfoLib** (3 tests) - System information [requires external libs]
 - **IniFileLib** (2 tests) - [In-memory INI operations](#optional-host-libraries)
 - **WebLib** (3 tests) - [One offline request](#optional-host-libraries) and two excluded DNS drivers
@@ -391,15 +391,22 @@ documents the explicit units, bindings and services.
   [JSON queries enabled](../../docs/guide/host-units.md#in-memory-json-queries).
   Both parser settings must preserve the ordinary JSONConnectorPass and
   JSONConnectorFail results.
+- All five [TimeSeriesLib](TimeSeriesLib/) drivers must match with
+  [System.Data.TimeSeries](../../docs/guide/host-units.md#time-series).
+- [TabularLib/newcolumns_compute](TabularLib/newcolumns_compute.pas)
+  must print `333333000` with
+  [System.Data.Tabular](../../docs/guide/host-units.md#in-memory-tables).
+  The check reports 1/16 and lists the 15 SQLite drivers separately.
 
-The check requires 67 matches and reports six planned drivers. A missing
-result or disabled library fails the host check. This check is separate
-from the interpreter scores and their baselines.
+All 73 distinct offline drivers must match, with no skips. Missing or
+duplicate results and disabled libraries fail the check. These results
+stay separate from the interpreter scores and their baselines.
 
 ### External Libraries
 Some test categories require external dependencies:
 
 - **DataBaseLib** - Requires `sqlite3.dll` (Windows) or equivalent shared library
+- **TabularLib** - All drivers except `newcolumns_compute` need SQLite and dataset bindings
 - **COMConnector** / **COMConnectorFailure** - Windows only (COM interop)
 - **GraphicsLib** - Requires graphics library
 - **WebLib** - DNS drivers would need network services

@@ -26,7 +26,7 @@ type result struct {
 
 // Raising the phase requires every driver through that phase to have a
 // working installation. Future suites stay visible and earn no passes.
-const activeThrough = 25
+const activeThrough = 26
 
 var installed = map[string]func(driver) result{
 	"External":             runExternal,
@@ -40,6 +40,8 @@ var installed = map[string]func(driver) result{
 	"FunctionsMath3D":      runNumeric,
 	"BigInteger":           runNumeric,
 	"LinqJSON":             runJSONQuery,
+	"TimeSeriesLib":        runTimeSeries,
+	"TabularLib":           runTabular,
 }
 
 func compare(drivers []driver, libraries map[string]func(driver) result) []result {
@@ -110,6 +112,9 @@ func executeOn(d driver, compiler, runner *dwscript.Engine) result {
 func checkReport(drivers []driver, rows []result, through int) error {
 	pending := make(map[string]status, len(drivers))
 	for _, d := range drivers {
+		if _, ok := pending[d.name]; ok {
+			return fmt.Errorf("duplicate driver %s", d.name)
+		}
 		want := matched
 		if d.phase > through {
 			want = planned

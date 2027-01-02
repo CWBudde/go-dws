@@ -7,14 +7,7 @@ import (
 )
 
 func runTabular(d driver) result {
-	e, err := offline([]string{"System.Data.Tabular"})
-	if err != nil {
-		return result{d.name, unavailable, err.Error()}
-	}
-	if err := tabular.Register(e); err != nil {
-		return result{d.name, unavailable, err.Error()}
-	}
-	return execute(d, e)
+	return runData(d, tableUnit, tabular.Register)
 }
 
 func TestTabularDriver(t *testing.T) {

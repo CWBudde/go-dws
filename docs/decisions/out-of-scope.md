@@ -12,12 +12,12 @@ in the full report. The table accounts for all 219 scored fixtures.
 | Fixtures | Comparison |
 | ---: | --- |
 | 23 | The [Pascal outline check](../guide/pascal-outlines.md) compares each source with its verbose tree. |
-| 72 | The [host inventory](../guide/host-units.md#inventory) includes 66 active and six planned comparisons through a configured Go host. |
+| 72 | The [host inventory](../guide/host-units.md#inventory) checks all 72 through a configured Go host. |
 | 124 | [Scope boundaries](../../PLAN.md#scope-boundaries) list the missing host contracts and platform decisions. |
 
 `just host-check` also exercises `External/simple.pas`, which the interpreter
 report skips. It requires silence. `DelegateLib/factory.pas` is a support
-unit. The [67 active comparisons](../guide/host-units.md) run independently
+unit. The [73 active comparisons](../guide/host-units.md) run independently
 of the language score. Installation is always explicit.
 
 ---
@@ -191,7 +191,7 @@ script.RegisterFunction("GetUser", func(id int) User {
 ## Conditionally Out of Scope
 
 These features remain outside the language target. The following sections
-identify the subsets planned as optional libraries or separate checks.
+identify the subsets covered by optional libraries or separate checks.
 
 ### 8. Running JavaScript inside the Go host
 
@@ -234,18 +234,13 @@ functions still need reference examples.
 
 ### 11. Time Series / Tabular Data
 
-**Features**: Time series operations, tabular data manipulation
-
-**Why Deferred**:
-- Domain-specific (data science)
-- Go has better libraries (gonum, gota)
-- Scripts manipulating large datasets is inefficient
-
-[Phase 26](../../PLAN.md#phase-26-time-series-and-tables) covers five time
-series drivers and `TabularLib/newcolumns_compute`. The other 15 table
-drivers require SQLite.
-
-**Test Evidence**: `TimeSeriesLib/`, `TabularLib/`
+The [time series unit](../guide/host-units.md#time-series) runs all five
+`TimeSeriesLib` drivers in memory. The [table unit](../guide/host-units.md#in-memory-tables)
+runs `TabularLib/newcolumns_compute` with Float columns and postfix
+expressions. These [Phase 26](../../PLAN.md#phase-26-time-series-and-tables)
+comparisons belong to the optional host check. Table coverage is 1/16.
+The other 15 scripts require SQLite. The host supplies no database,
+shared dataset or persistent storage through either unit.
 
 ---
 
