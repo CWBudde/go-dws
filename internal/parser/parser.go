@@ -97,6 +97,7 @@ type BlockContext struct {
 type Parser struct {
 	dwscriptCompatibility bool
 	filterScript          bool
+	jsonQueries           bool
 	outline               bool
 	routineName           string
 	l                     *lexer.Lexer

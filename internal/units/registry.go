@@ -47,6 +47,7 @@ type UnitRegistry struct {
 	defines               []string
 	dwscriptCompatibility bool
 	filterScript          bool
+	jsonQueries           bool
 	allowDiscovery        bool
 }
 
@@ -82,6 +83,11 @@ func (r *UnitRegistry) SetDWScriptCompatibility(enabled bool) {
 // SetFilterScript applies the caller's pas2js grammar to dependencies.
 func (r *UnitRegistry) SetFilterScript(enabled bool) {
 	r.filterScript = enabled
+}
+
+// SetJSONQueries applies the main program's query syntax to imported units.
+func (r *UnitRegistry) SetJSONQueries(enabled bool) {
+	r.jsonQueries = enabled
 }
 
 // SetDefines configures initial conditional symbols for loaded unit sources.
@@ -262,7 +268,8 @@ func (r *UnitRegistry) readUnit(name, filePath string, forAnalysis bool) (*Unit,
 }
 
 func (r *UnitRegistry) parseUnit(name, filePath, source string, l *lexer.Lexer, host, forAnalysis bool) (*Unit, []*ast.Identifier, error) {
-	p := parser.NewParserBuilder(l).WithStrictMode(r.dwscriptCompatibility).WithFilterScript(r.filterScript && !host).Build()
+	p := parser.NewParserBuilder(l).WithStrictMode(r.dwscriptCompatibility).
+		WithFilterScript(r.filterScript && !host).WithJSONQueries(r.jsonQueries).Build()
 	program := p.ParseProgram()
 
 	unit := NewUnit(name, filePath)

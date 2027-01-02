@@ -85,6 +85,7 @@ func loadUnits(result *Result, opts Options) (err error) {
 	registry.SetDefines(opts.Defines)
 	registry.SetDWScriptCompatibility(opts.DWScriptCompatibility)
 	registry.SetFilterScript(opts.FilterScript)
+	registry.SetJSONQueries(opts.JSONQueries)
 	result.UnitRegistry = registry
 	if err := registry.LoadImports(imports); err != nil {
 		var mismatch *units.NameMismatch
@@ -248,6 +249,7 @@ func prepareUnit(result *Result, analyzer *semantic.Analyzer, unit *units.Unit, 
 	unitAnalyzer.SetSymbolDictionaryDiagnostics(!opts.DisableSymbolDictionaryDiagnostics)
 	unitAnalyzer.SetVariablesAsVarOnly(opts.VariablesAsVarOnly)
 	unitAnalyzer.SetFilterScript(opts.FilterScript)
+	unitAnalyzer.SetJSONQueries(opts.JSONQueries)
 	// Upstream initializes the unit symbol tables in the same guarded block as
 	// the program's, so a stop in the main source skips the end-of-compilation
 	// checks of the units too.

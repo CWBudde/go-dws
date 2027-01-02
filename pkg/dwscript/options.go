@@ -55,6 +55,8 @@ type Options struct {
 	Trace bool
 	// DWScriptCompatibility applies upstream restrictions during compilation.
 	DWScriptCompatibility bool
+	// JSONQueries enables the in-memory JSON query extension.
+	JSONQueries bool
 }
 
 // Option is a function that configures an Engine's Options.
@@ -81,10 +83,20 @@ func WithDWScriptCompatibility(enabled bool) Option {
 	}
 }
 
+// WithJSONQueries enables contextual from expressions for JSONVariant data
+// in the parser and checked AST interpreter. It defaults to false. It does
+// not register a database provider or grant access to any host service.
+func WithJSONQueries(enabled bool) Option {
+	return func(opts *Options) error {
+		opts.JSONQueries = enabled
+		return nil
+	}
+}
+
 // WithTypeCheck enables or disables semantic type checking. Compile still
 // resolves unit imports and specializes generic types in either mode.
 // A missing unit therefore fails compilation even with type checking off.
-// Disabling checks is incompatible with [CompileModeBytecode].
+// Both [CompileModeBytecode] and the [WithJSONQueries] extension require checks.
 //
 // Example:
 //

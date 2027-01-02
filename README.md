@@ -495,8 +495,10 @@ the loaded units in `Capabilities.HostUnits`. Optional Go packages supply
 [request headers](docs/guide/host-units.md#weblib-request),
 [script reflection](docs/guide/host-units.md#script-reflection) and
 [complex numbers, vectors and arbitrary-precision integers](docs/guide/host-units.md#numeric-libraries).
-These packages need no filesystem or network access. Run `just host-check`
-for the separate host comparisons.
+These packages need no filesystem or network access. For
+[in-memory JSON queries](docs/guide/json-type-mapping.md#in-memory-json-queries),
+enable `dwscript.WithJSONQueries(true)` on the checked AST interpreter.
+Run `just host-check` for the separate host comparisons.
 
 `myPlatform` implements `platform.Platform` (`FS`, `Console`, `Now`, `Sleep`)
 from `pkg/platform`; `pkg/platform/native` is the native implementation and

@@ -813,6 +813,7 @@ func (p *Parser) parseVarValue(stmt *ast.VarDeclStatement) {
 		return
 	}
 
+	stmt.EqualsInitializer = nextToken.Type == lexer.EQ
 	p.cursor = p.cursor.Advance() // move to assignment operator
 	if stmt.Type == nil {
 		stmt.Inferred = true

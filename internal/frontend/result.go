@@ -284,6 +284,8 @@ type Options struct {
 	// DWScriptCompatibility applies upstream restrictions on closures,
 	// statement lambdas, lazy callbacks and combined property assignments.
 	DWScriptCompatibility bool
+	// JSONQueries enables contextual from expressions over JSONVariant data.
+	JSONQueries bool
 	// AllowClosures enables coAllowClosures without relaxing the other
 	// DWScript compatibility checks.
 	AllowClosures bool
@@ -341,7 +343,8 @@ func ParseWithOptions(source string, opts Options) *Result {
 	}
 	l := lexer.New(source, lexer.WithIncludeResolver(resolver), lexer.WithDefines(opts.Defines...),
 		lexer.WithMainFileName(mainFile), lexer.WithFilterScript(opts.FilterScript), lexer.WithMacroClock(opts.MacroClock))
-	p := parser.NewParserBuilder(l).WithStrictMode(opts.DWScriptCompatibility).WithFilterScript(opts.FilterScript).Build()
+	p := parser.NewParserBuilder(l).WithStrictMode(opts.DWScriptCompatibility).
+		WithFilterScript(opts.FilterScript).WithJSONQueries(opts.JSONQueries).Build()
 	program := p.ParseProgram()
 
 	// Include-resolution failures (e.g. an unresolvable {$INCLUDE}) are otherwise
@@ -443,6 +446,7 @@ func newSourceAnalyzer(result *Result, source string, opts Options) *semantic.An
 	analyzer.SetSymbolDictionaryDiagnostics(!opts.DisableSymbolDictionaryDiagnostics)
 	analyzer.SetVariablesAsVarOnly(opts.VariablesAsVarOnly)
 	analyzer.SetFilterScript(opts.FilterScript)
+	analyzer.SetJSONQueries(opts.JSONQueries)
 	location := opts.Filename
 	if opts.AnonymousMain {
 		location = ""

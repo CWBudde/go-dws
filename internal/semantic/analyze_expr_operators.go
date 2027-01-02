@@ -333,6 +333,11 @@ func (a *Analyzer) analyzeIdentifierWithExpectedType(identifier *ast.Identifier,
 		}
 
 		switch ident.Normalize(identifier.Value) {
+		case "from":
+			// A declared variable or routine named from has already won lookup.
+			if a.jsonQueries {
+				a.addPunctuationStop(identifierLookaheadPos(identifier), "JSON query source expected")
+			}
 		case "system", "internal":
 			a.addError(`Dot "." expected at %s`, identifier.End().String())
 			return nil

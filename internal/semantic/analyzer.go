@@ -82,6 +82,7 @@ type Analyzer struct {
 	dwscriptCompatibility bool
 	allowClosures         bool
 	filterScript          bool
+	jsonQueries           bool
 	enumElements          map[*types.EnumType]map[string]*Symbol
 
 	// currentStatement distinguishes a discarded property from an assignment target.

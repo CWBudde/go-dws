@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **25.1**.
+Start with **25.2**.
 Work down one checklist at a time. The later library phases build on the
 host capabilities and bindings in phases 20 and 21.
 
@@ -54,10 +54,11 @@ Follow [ULinqJsonTests](testdata/fixtures/ULinqJsonTests.pas) with the
 [existing JSON model](docs/guide/json-type-mapping.md). All six
 [LinqJSON scripts](testdata/fixtures/LinqJSON/) use local values.
 
-- [ ] 25.1 **Parse and bind `from`.** Enable query syntax only for the query
+- [x] 25.1 **Parse and bind `from`.** Enable query syntax only for the query
   extension. Preserve ordinary identifiers and source spans. Add visitor and
   printer coverage for the new syntax. Match `base`, keep the input unmodified
   and diagnose missing sources and malformed clauses at the original token.
+  [25.1 results](docs/history/progress-log-2027-01.md#251-query-source)
 - [ ] 25.2 **Filter and order.** Match `where` and `order`. Resolve a field
   in row scope, distinguish a missing key from JSON null and check empty
   results. Verify descending output 2 then 1, equal-key order, and a single

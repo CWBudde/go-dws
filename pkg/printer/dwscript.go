@@ -296,7 +296,11 @@ func (p *Printer) printVarDeclStatement(vds *ast.VarDeclStatement) {
 
 	if vds.Value != nil {
 		p.space()
-		p.write(":=")
+		if vds.EqualsInitializer {
+			p.write("=")
+		} else {
+			p.write(":=")
+		}
 		p.space()
 		p.printDWScript(vds.Value)
 	}

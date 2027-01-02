@@ -94,6 +94,9 @@ type Options struct {
 
 	// IncludeTypes includes type information in output (Tree and JSON formats only).
 	IncludeTypes bool
+
+	// JSONQueries enables in-memory JSON query syntax in FormatSource and PreviewSource.
+	JSONQueries bool
 }
 
 // DefaultOptions returns the default printer options.
@@ -363,6 +366,14 @@ func (p *Printer) printDWScript(node ast.Node) {
 		p.printIfStatement(n)
 	case *ast.IfExpression:
 		p.printIfExpression(n)
+	case *ast.JSONQueryExpression:
+		p.printJSONQuery(n)
+	case *ast.JSONOrderNode:
+		p.printDWScript(n.Field)
+		if n.Direction.Literal != "" {
+			p.requiredSpace()
+			p.write(n.Direction.Literal)
+		}
 	case *ast.WhileStatement:
 		p.printWhileStatement(n)
 	case *ast.RepeatStatement:

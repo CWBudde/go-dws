@@ -81,6 +81,33 @@ and `json_serialize.go`; global-storage conversion is in
 `internal/builtins/globalvars_funcs.go`. Inline record types work as elements
 of static and dynamic arrays, including nested arrays and named array types.
 
+### In-memory JSON queries
+
+Pass `dwscript.WithJSONQueries(true)` to `dwscript.New` to enable `from`
+in the main source and its units. Use the checked AST interpreter. The
+extension needs no database, network, filesystem or registered unit.
+It is off by default. Names such as `from` and `order` remain available
+as identifiers.
+
+A query starts with `from` followed by a named `JSONVariant` source.
+The source can include a call, member access or index. A plain query
+returns a deep copy. Changing even a nested field in the result leaves
+the source intact.
+
+```dws
+var rows := JSON.Parse('[{"item":{"id":1}},{"item":null}]');
+var snapshot := from rows;
+snapshot[0].item.id := 99;
+PrintLn(JSON.Stringify(snapshot));  // [{"item":{"id":99}},{"item":null}]
+PrintLn(JSON.Stringify(rows));      // [{"item":{"id":1}},{"item":null}]
+```
+
+For source formatting, set `JSONQueries` on `printer.Options` before
+calling `printer.FormatSource` or `printer.PreviewSource`. The formatter
+checks both the input and the resulting source with the same grammar.
+The extension does not enable SQL, joins or the database-backed `Linq`
+library.
+
 ### JSONVariant Conversion and Comparison
 
 Declared JSONVariant variables and parameters materialize the JSON representation
@@ -691,7 +718,7 @@ The JSON implementation in go-dws provides a robust, Go-backed JSON parsing and 
 **Limitations**:
 - No NaN/Infinity support (JSON spec limitation)
 - Standalone `ToJSON` and namespace `JSON.Stringify` use different object key ordering
-- No query language or schema validation
+- [In-memory queries](#in-memory-json-queries) are opt-in. There is no schema validator.
 
 **Best Practices**:
 1. Always use `JSONHasField()` before accessing object properties

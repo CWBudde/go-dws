@@ -526,6 +526,8 @@ func (e *Evaluator) evalNode(node ast.Node, ctx *ExecutionContext) Value {
 		return e.VisitAsExpression(n, ctx)
 	case *ast.ImplementsExpression:
 		return e.VisitImplementsExpression(n, ctx)
+	case *ast.JSONQueryExpression:
+		return e.VisitJSONQueryExpression(n, ctx)
 	case *ast.IfExpression:
 		return e.VisitIfExpression(n, ctx)
 	case *ast.OldExpression:

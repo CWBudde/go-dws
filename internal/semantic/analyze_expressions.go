@@ -107,6 +107,8 @@ func (a *Analyzer) analyzeExpression(expr ast.Expression) (resolvedType types.Ty
 		return a.analyzeAsExpression(e)
 	case *ast.ImplementsExpression:
 		return a.analyzeImplementsExpression(e)
+	case *ast.JSONQueryExpression:
+		return a.analyzeJSONQuery(e)
 	case *ast.IfExpression:
 		return a.analyzeIfExpression(e)
 	default:

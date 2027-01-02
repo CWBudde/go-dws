@@ -25,6 +25,8 @@ type VarDeclStatement struct {
 	BaseNode
 	IsExternal bool
 	Inferred   bool
+	// EqualsInitializer records a source "=" so formatting preserves it.
+	EqualsInitializer bool
 }
 
 func (vds *VarDeclStatement) statementNode() {}

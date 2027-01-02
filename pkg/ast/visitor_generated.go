@@ -120,6 +120,10 @@ func Walk(v Visitor, node Node) {
 		walkInvariantClause(n, v)
 	case *IsExpression:
 		walkIsExpression(n, v)
+	case *JSONOrderNode:
+		walkJSONOrderNode(n, v)
+	case *JSONQueryExpression:
+		walkJSONQueryExpression(n, v)
 	case *JavaScriptStatement:
 		walkJavaScriptStatement(n, v)
 	case *LambdaExpression:
@@ -832,6 +836,41 @@ func walkIsExpression(n *IsExpression, v Visitor) {
 	}
 	if n.Right != nil {
 		Walk(v, n.Right)
+	}
+}
+
+// walkJSONOrderNode walks a JSONOrderNode node
+func walkJSONOrderNode(n *JSONOrderNode, v Visitor) {
+	if n.Field != nil {
+		Walk(v, n.Field)
+	}
+}
+
+// walkJSONQueryExpression walks a JSONQueryExpression node
+func walkJSONQueryExpression(n *JSONQueryExpression, v Visitor) {
+	if n.Source != nil {
+		Walk(v, n.Source)
+	}
+	if n.Where != nil {
+		Walk(v, n.Where)
+	}
+	for _, item := range n.GroupBy {
+		if item != nil {
+			Walk(v, item)
+		}
+	}
+	for _, item := range n.OrderBy {
+		if item != nil {
+			Walk(v, item)
+		}
+	}
+	for _, item := range n.Select {
+		if item != nil {
+			Walk(v, item)
+		}
+	}
+	if n.Into != nil {
+		Walk(v, n.Into)
 	}
 }
 

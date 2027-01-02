@@ -17,6 +17,8 @@ type ParserConfig struct {
 	StrictMode bool
 	// FilterScript accepts the JavaScript filter's grammar extensions.
 	FilterScript bool
+	// JSONQueries accepts contextual from expressions for in-memory JSON.
+	JSONQueries bool
 
 	// MaxRecursionDepth sets the maximum recursion depth for expression parsing
 	// to prevent stack overflow on deeply nested expressions (future use)
@@ -76,6 +78,12 @@ func (b *ParserBuilder) WithFilterScript(enabled bool) *ParserBuilder {
 	return b
 }
 
+// WithJSONQueries enables the in-memory JSON query grammar.
+func (b *ParserBuilder) WithJSONQueries(enabled bool) *ParserBuilder {
+	b.config.JSONQueries = enabled
+	return b
+}
+
 // WithReservedKeywordsAsIdentifiers allows or disallows reserved keywords as identifiers.
 func (b *ParserBuilder) WithReservedKeywordsAsIdentifiers(enabled bool) *ParserBuilder {
 	b.config.AllowReservedKeywordsAsIdentifiers = enabled
@@ -95,6 +103,7 @@ func (b *ParserBuilder) Build() *Parser {
 	p := &Parser{
 		dwscriptCompatibility: b.config.StrictMode,
 		filterScript:          b.config.FilterScript,
+		jsonQueries:           b.config.JSONQueries,
 		l:                     b.lexer,
 		errors:                []*ParserError{},
 		prefixParseFns:        make(map[lexer.TokenType]prefixParseFn),

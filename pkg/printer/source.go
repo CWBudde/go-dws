@@ -37,7 +37,7 @@ func formatSourceChecked(source string, opts Options, write bool) (string, error
 	if err != nil {
 		return "", err
 	}
-	program, err := parseFormatSource(source)
+	program, err := parseFormatSource(source, opts.JSONQueries)
 	if err != nil {
 		return "", err
 	}
@@ -53,7 +53,7 @@ func formatSourceChecked(source string, opts Options, write bool) (string, error
 		if _, err := checkFormatTokens(raw, formatted); err != nil {
 			return "", err
 		}
-		if _, err := parseFormatSource(formatted); err != nil {
+		if _, err := parseFormatSource(formatted, opts.JSONQueries); err != nil {
 			return "", fmt.Errorf("invalid formatter output: %w", err)
 		}
 	}
@@ -135,8 +135,8 @@ func restoreTrivia(source, formatted string, active, printed []lexer.Token) stri
 }
 
 // parseFormatSource skips comments because the parser does not accept COMMENT tokens.
-func parseFormatSource(source string) (*ast.Program, error) {
-	p := parser.New(lexer.New(source))
+func parseFormatSource(source string, queries bool) (*ast.Program, error) {
+	p := parser.NewParserBuilder(lexer.New(source)).WithJSONQueries(queries).Build()
 	program := p.ParseProgram()
 
 	// Check for parse errors. Fatal lexer diagnostics (a malformed string constant,
@@ -148,7 +148,7 @@ func parseFormatSource(source string) (*ast.Program, error) {
 			lexErrs = append(lexErrs, diag)
 		}
 	}
-	if len(lexErrs) > 0 || len(p.Errors()) > 0 && !resolvedPropertyGroups(source, p.Errors()) {
+	if len(lexErrs) > 0 || len(p.Errors()) > 0 && !resolvedPropertyGroups(source, p.Errors(), queries) {
 		var errMsg strings.Builder
 		errMsg.WriteString("Parse errors:\n")
 		for _, err := range lexErrs {
@@ -166,7 +166,7 @@ func parseFormatSource(source string) (*ast.Program, error) {
 // Empty [] is a provisional parser error. Only a declared indexed property
 // can consume it. Keep the tree being printed untouched by specialization
 // and semantic analysis, and never resolve includes or units while formatting.
-func resolvedPropertyGroups(source string, stops []*parser.ParserError) (ok bool) {
+func resolvedPropertyGroups(source string, stops []*parser.ParserError, queries bool) (ok bool) {
 	for _, stop := range stops {
 		if stop.DeferredIndex == nil || !stop.DeferredIndex.Empty {
 			return false
@@ -180,7 +180,7 @@ func resolvedPropertyGroups(source string, stops []*parser.ParserError) (ok bool
 		}
 	}()
 	l := lexer.New(source)
-	p := parser.New(l)
+	p := parser.NewParserBuilder(l).WithJSONQueries(queries).Build()
 	program := p.ParseProgram()
 	if program == nil || len(p.Errors()) != len(stops) {
 		return false
@@ -193,6 +193,7 @@ func resolvedPropertyGroups(source string, stops []*parser.ParserError) (ok bool
 		return false
 	}
 	a := semantic.NewAnalyzer()
+	a.SetJSONQueries(queries)
 	a.SetSource(source, "")
 	a.SetParseHadErrors(true)
 	a.SetCompileStopped(true)

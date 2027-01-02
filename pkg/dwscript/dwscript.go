@@ -50,6 +50,9 @@ func New(opts ...Option) (*Engine, error) {
 	if err := engine.configureCapabilities(); err != nil {
 		return nil, err
 	}
+	if engine.options.JSONQueries && !engine.options.TypeCheck {
+		return nil, errors.New("JSON queries require type checking, remove WithTypeCheck(false)")
+	}
 	if engine.options.CompileMode == CompileModeBytecode && !engine.options.TypeCheck {
 		return nil, errors.New("bytecode requires type checking, remove WithTypeCheck(false)")
 	}
@@ -112,6 +115,7 @@ func reportDiagnostics(result *frontend.Result, report func(Diagnostic)) {
 func (e *Engine) sourceOptions(filename string) frontend.Options {
 	opts := frontend.OptionsForFile(filename)
 	opts.DWScriptCompatibility = e.options.DWScriptCompatibility
+	opts.JSONQueries = e.options.JSONQueries
 	if e.access != nil {
 		opts.SourceRoots = e.sources
 		opts.IncludeDir = e.sources.Anchor(opts.IncludeDir)

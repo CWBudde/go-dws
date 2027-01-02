@@ -174,6 +174,9 @@ func (p *Parser) parseNotInIsAs(leftExp ast.Expression) ast.Expression {
 // recognized, or DebugBreak's optional ')' (or '(' on a compiler stop).
 func (p *Parser) parseIdentifier() ast.Expression {
 	currentToken := p.cursor.Current()
+	if p.jsonQueries && queryWord(currentToken, "from") && p.isIdentifierToken(p.cursor.Peek(1).Type) {
+		return p.parseJSONQuery()
+	}
 	// ReadName recognizes this special keyword before symbol lookup upstream.
 	// Member names and declaration names have separate parsing paths.
 	if ident.Equal(currentToken.Literal, "DebugBreak") {

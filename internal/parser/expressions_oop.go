@@ -409,7 +409,7 @@ func (p *Parser) parseDefaultExpression() ast.Expression {
 // DWScript syntax: @variable or @function
 // PRE: cursor is on AT token
 // POST: cursor is on last token of target expression
-func (p *Parser) parseAddressOfExpression() ast.Expression {
+func (p *Parser) parseAddressOfExpression() *ast.AddressOfExpression {
 	builder := p.StartNode()
 	currentToken := p.cursor.Current()
 	expression := &ast.AddressOfExpression{
@@ -422,5 +422,6 @@ func (p *Parser) parseAddressOfExpression() ast.Expression {
 	expression.Operator = p.parseExpression(PREFIX)
 
 	// End at operator expression (FinishWithNode handles nil by falling back to current token)
-	return builder.FinishWithNode(expression, expression.Operator).(ast.Expression)
+	builder.FinishWithNode(expression, expression.Operator)
+	return expression
 }

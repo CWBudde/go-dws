@@ -1618,3 +1618,35 @@ the [review fixes](https://github.com/CWBudde/go-dws/commit/2fc9725830b95f384fb5
   diagnostics with 35 differences. Each production run matched 935
   outputs and 13 diagnostics with 27 differences. The conditional
   `JS_BIGINTEGER` suite remains outside this inventory.
+
+## Phase 25. JSON queries
+
+The [upstream harness](../../testdata/fixtures/ULinqJsonTests.pas) installs
+a separate language extension. At [c9292df3](https://github.com/CWBudde/go-dws/commit/c9292df3609de3c9025f0eff4255ef0b9507a963)
+all six drivers failed in both ordinary reports. JSONConnectorPass matched
+82/82 and JSONConnectorFail matched 9/9. Measurements below use the original
+scripts and expectations, Go 1.24.13 on Linux amd64 and the public checked
+AST interpreter with host files and calls disabled unless noted.
+
+### 25.1 Query source
+
+`TestJSONQueryDrivers/base` originally stopped at 5:14 with
+`Unknown name "from"`. Ordinary identifiers and calls to a function named
+`From` worked. The [pinned parser](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/LinqLib/dwsLinq.pas#L468-L502)
+checks the source and the [JSON extension](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/LinqLib/dwsLinqJson.pas#L196-L224)
+clones it. [WithJSONQueries](../guide/json-type-mapping.md#in-memory-json-queries)
+enables contextual parsing in scripts and units. It requires type checking.
+The Go extension also accepts a JSON-returning source call so evaluation
+count can be checked directly.
+
+`base` now prints `[{"Value":0},{"Value":1},{"Value":2}]` on both runs.
+`TestJSONQueryFrom` changes the nested copy to 99 and reads 1 from the
+original. `TestJSONQuerySourceErrors` rejects missing sources, a bare type,
+a non-JSON variable, missing fields, misplaced clauses and joins at the
+offending tokens. A parameter named `JSONVariant` still binds as a value.
+`TestJSONQueryVisitAndSpans` checks the Unicode source range and visitor
+order. `TestJSONQuerySyntax` parses, visits and reformats all six drivers
+in four styles and checks rejection with the extension off. Initially,
+checked detailed, compact and multiline formatting refused all six because
+the printer substituted `:=` for `=` in the source declaration. The AST
+now retains that choice. The token comparison remains strict.
