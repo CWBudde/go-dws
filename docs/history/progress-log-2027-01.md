@@ -1650,3 +1650,33 @@ in four styles and checks rejection with the extension off. Initially,
 checked detailed, compact and multiline formatting refused all six because
 the printer substituted `:=` for `=` in the source declaration. The AST
 now retains that choice. The token comparison remains strict.
+
+### 25.2 Filter and order
+
+At [c4362080](https://github.com/CWBudde/go-dws/commit/c4362080376fc47e7bc2258768b88531bace6b9a)
+`TestJSONQueryDrivers/where` and `/order` both reported
+`Unsupported JSON query clause` at 5:14. The `base` control passed.
+The [reference filter and sorter](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/LinqLib/dwsLinqJson.pas#L244-L382)
+read fields from the current row. The analyzer records field bindings
+on predicate operands. The evaluator snapshots the source, short-circuits
+comparisons and applies a stable multi-key sort before materialization.
+The two original scripts now produce `[{"Value":1}]` and
+`[{"Value":2},{"Value":1}]` on both runs.
+
+`TestJSONQueryFilterAndOrder` counts one source call, keeps both tied rows
+in their original order and preserves the enclosing variable. A missing
+field matches `Unassigned`, an explicit null matches `Null` and neither
+matches zero. This distinction is local to queries. The ordinary Variant
+comparison rules are unchanged. `TestJSONQueryPredicateScope` catches a
+failure on the second predicate call and rejects a field used outside the
+query. `TestJSONQueryFilterSnapshot` changes the source while filtering
+and still reads the original second row. `TestJSONQueryNonfatalDirective` exposed an early
+return when a source hint was present. A nonfatal compiler message now
+leaves field resolution intact.
+
+`TestJSONQueryOrderKeys` covers an empty input, mixed keys, boolean
+comparisons and adjacent integers above 2⁵³. Pairwise numeric-string
+coercion would break transitivity in a sort, so query ordering compares
+kinds before comparing scalar values. An independent stable sort agreed
+with both runs of 250 deterministic arrays using one or two keys,
+including Unicode strings, missing fields and signed 64-bit boundaries.

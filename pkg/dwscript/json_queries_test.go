@@ -144,3 +144,119 @@ func TestJSONQueryRequiresChecking(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestJSONQueryFilterAndOrder(t *testing.T) {
+	e := queryEngine(t, true)
+	const src = `var calls:=0;
+function Source: JSONVariant;
+begin
+   Inc(calls);
+   Result:=JSON.Parse('[{"V":1,"ID":"a"},{"V":2,"ID":"b"},{"V":0,"ID":"c"},{"V":1,"ID":"d"}]');
+end;
+var V:=99;
+var minimum:=0;
+var q:=from Source() where V > minimum order by V DeSc;
+PrintLn(JSON.Stringify(q));
+PrintLn(calls);
+PrintLn(V);`
+	checkQuery(t, e, src, `[{"V":2,"ID":"b"},{"V":1,"ID":"a"},{"V":1,"ID":"d"}]
+1
+99
+`)
+	const data = `var rows:=JSON.Parse('[{"V":2},{"V":null},{},{"V":0},{"V":-1},{"v":1}]');
+var q:=from rows `
+	for _, tc := range []struct{ clause, want string }{
+		{"where V = Null", `[{"V":null}]`},
+		{"where V = Unassigned", `[{},{"v":1}]`},
+		{"where V = 0", `[{"V":0}]`},
+		{"where V > 0", `[{"V":2}]`},
+		{"where 0 < V", `[{"V":2}]`},
+		{"where (V >= 0) and (V <> 2)", `[{"V":0}]`},
+		{"where (V < 0) or (V = Null)", `[{"V":null},{"V":-1}]`},
+		{"where V <= -1", `[{"V":-1}]`},
+		{"where V > 0 and V < 3", `[{"V":2}]`},
+		{"where V > 2 order by V", `[]`},
+		{"order by V", `[{},{"v":1},{"V":null},{"V":-1},{"V":0},{"V":2}]`},
+		{"order by V DESC", `[{},{"v":1},{"V":2},{"V":0},{"V":-1},{"V":null}]`},
+	} {
+		t.Run(tc.clause, func(t *testing.T) {
+			checkQuery(t, e, data+tc.clause+"; PrintLn(JSON.Stringify(q));", tc.want+"\n")
+		})
+	}
+}
+
+func TestJSONQueryOrderKeys(t *testing.T) {
+	e := queryEngine(t, true)
+	for _, tc := range []struct{ name, rows, clause, want string }{
+		{"empty", "[]", "where V > 0 order by V desc", "[]"},
+		{"two keys", `[{"V":2,"ID":"a"},{"V":1,"ID":"a"},{"V":1,"ID":"b"}]`,
+			"order by V asc, ID desc", `[{"V":1,"ID":"b"},{"V":1,"ID":"a"},{"V":2,"ID":"a"}]`},
+		{"missing and complex", `[{"V":"b"},2,{"V":[]},{"V":"a"},{}]`,
+			"order by V", `[2,{"V":[]},{},{"V":"a"},{"V":"b"}]`},
+		{"integers and floats", `[{"V":9007199254740993},{"V":1.5},{"V":9007199254740992},{"V":-2}]`,
+			"order by V", `[{"V":-2},{"V":1.5},{"V":9007199254740992},{"V":9007199254740993}]`},
+		{"exact mixed keys", `[{"V":9007199254740993},{"V":9007199254740992.0,"ID":1},{"V":9007199254740992,"ID":2}]`,
+			"order by V", `[{"V":9007199254740992,"ID":1},{"V":9007199254740992,"ID":2},{"V":9007199254740993}]`},
+		{"field comparison", `[{"A":1,"B":"01"},{"A":3,"B":2}]`,
+			"where A = B", `[{"A":1,"B":"01"}]`},
+		{"boolean comparison", `[{"Active":false},{"Active":true},{"Active":null},{}]`,
+			"where Active > False", `[{"Active":true}]`},
+		{"mixed", `[{"V":"2"},{"V":3},{"V":"10"},{"V":false},{"V":null},{"V":true}]`,
+			"order by V", `[{"V":null},{"V":false},{"V":true},{"V":3},{"V":"10"},{"V":"2"}]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "var rows:=JSON.Parse('" + tc.rows + "'); var before:=JSON.Stringify(rows); var q:=from rows " + tc.clause +
+				"; PrintLn(JSON.Stringify(q)); PrintLn(JSON.Stringify(rows)=before);"
+			checkQuery(t, e, src, tc.want+"\nTrue\n")
+		})
+	}
+}
+
+func TestJSONQueryPredicateScope(t *testing.T) {
+	e := queryEngine(t, true)
+	const init = `var rows:=JSON.Parse('[{"Item":1}]');
+var q:=from rows where `
+	checkQueryError(t, e, init+"Item;", 2, 24, "Comparison expected")
+	checkQueryError(t, e, init+"Item = 1;\nPrintLn(Item);", 3, 9, `Unknown name "Item"`)
+	checkQuery(t, e, init+"Item = 1;\nPrintLn(q[0].Item);", "1\n")
+	checkQuery(t, e, `var calls:=0;
+function Bound: Integer;
+begin
+   Inc(calls);
+   if calls=2 then raise Exception.Create('stop');
+   Result:=0;
+end;
+var rows:=JSON.Parse('[{"Item":1},{"Item":2},{"Item":3}]');
+try
+   var q:=from rows where Item > Bound();
+   PrintLn(JSON.Stringify(q));
+except
+   on E:Exception do PrintLn(E.Message)
+end;
+PrintLn(calls);`, "stop\n2\n")
+}
+
+func TestJSONQueryFilterSnapshot(t *testing.T) {
+	e := queryEngine(t, true)
+	checkQuery(t, e, `var rows:=JSON.Parse('[{"V":1},{"V":2}]');
+function Minimum:Integer;
+begin
+   rows[1].V:=0;
+   Result:=0;
+end;
+var q:=from rows where V > Minimum() order by V desc;
+PrintLn(JSON.Stringify(q));
+PrintLn(JSON.Stringify(rows));`, "[{\"V\":2},{\"V\":1}]\n[{\"V\":1},{\"V\":0}]\n")
+	checkQuery(t, e, `var rows:=JSON.Parse('{"b":{"V":2},"a":{"V":1}}');
+var q:=from rows where V>0; PrintLn(JSON.Stringify(q));`, "[{\"V\":2},{\"V\":1}]\n")
+}
+
+func TestJSONQueryNonfatalDirective(t *testing.T) {
+	e := queryEngine(t, true)
+	const src = `{$HINT 'active'}
+var rows:=JSON.Parse('[{"V":2}]');
+var q:=from rows where V>0;
+PrintLn(JSON.Stringify(q));`
+	checkQuery(t, e, strings.Replace(src, "{$HINT 'active'}", "", 1), "[{\"V\":2}]\n")
+	checkQuery(t, e, src, "[{\"V\":2}]\n")
+}

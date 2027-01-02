@@ -102,6 +102,7 @@ type SemanticInfo struct {
 	callbacks                 map[Node]CallbackBinding
 	builtinNamespace          map[Expression]string
 	jsonNamespace             map[Expression]bool
+	jsonQueryFields           map[Expression]*Identifier
 	unitReceivers             map[Expression]string
 	unitRoutines              map[*Identifier]*FunctionDecl
 	unitStorage               map[*Identifier]string
@@ -292,6 +293,7 @@ func (si *SemanticInfo) Clear() {
 	si.callbacks = nil
 	si.builtinNamespace = nil
 	si.jsonNamespace = nil
+	si.jsonQueryFields = nil
 	si.implicitRecordWriters = nil
 	si.helperReceivers = nil
 	si.unitReceivers = nil
@@ -571,6 +573,24 @@ func (si *SemanticInfo) IsJSONNamespace(expr Expression) bool {
 	si.mu.RLock()
 	defer si.mu.RUnlock()
 	return si.jsonNamespace[expr]
+}
+
+// SetJSONQueryField resolves a predicate operand to a field on the current row.
+// The binding is local to this occurrence, including any surrounding parentheses.
+func (si *SemanticInfo) SetJSONQueryField(expr Expression, field *Identifier) {
+	si.mu.Lock()
+	defer si.mu.Unlock()
+	if si.jsonQueryFields == nil {
+		si.jsonQueryFields = make(map[Expression]*Identifier)
+	}
+	si.jsonQueryFields[expr] = field
+}
+
+// JSONQueryField returns the bound field, or nil for an ordinary script operand.
+func (si *SemanticInfo) JSONQueryField(expr Expression) *Identifier {
+	si.mu.RLock()
+	defer si.mu.RUnlock()
+	return si.jsonQueryFields[expr]
 }
 
 // SetEnumElementBinding records a constant selected during source lookup.

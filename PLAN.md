@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **25.2**.
+Start with **25.3**.
 Work down one checklist at a time. The later library phases build on the
 host capabilities and bindings in phases 20 and 21.
 
@@ -58,11 +58,12 @@ Follow [ULinqJsonTests](testdata/fixtures/ULinqJsonTests.pas) with the
   extension. Preserve ordinary identifiers and source spans. Add visitor and
   printer coverage for the new syntax. Match `base`, keep the input unmodified
   and diagnose missing sources and malformed clauses at the original token.
-  [25.1 results](docs/history/progress-log-2027-01.md#251-query-source)
-- [ ] 25.2 **Filter and order.** Match `where` and `order`. Resolve a field
+  [c4362080](https://github.com/CWBudde/go-dws/commit/c4362080376fc47e7bc2258768b88531bace6b9a) · [25.1 results](docs/history/progress-log-2027-01.md#251-query-source)
+- [x] 25.2 **Filter and order.** Match `where` and `order`. Resolve a field
   in row scope, distinguish a missing key from JSON null and check empty
   results. Verify descending output 2 then 1, equal-key order, and a single
   evaluation of the source.
+  [25.2 results](docs/history/progress-log-2027-01.md#252-filter-and-order)
 - [ ] 25.3 **Group and project.** Match `group` and `select` including the
   order of keys (2, 1, 0), descending IDs within each group, preservation of
   duplicates and the shape of projected rows. Check a missing field and mixed

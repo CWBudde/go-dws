@@ -87,7 +87,8 @@ Pass `dwscript.WithJSONQueries(true)` to `dwscript.New` to enable `from`
 in the main source and its units. Use the checked AST interpreter. The
 extension needs no database, network, filesystem or registered unit.
 It is off by default. Names such as `from` and `order` remain available
-as identifiers.
+as identifiers. This is a compilation option. An already checked program
+can run on another engine under that engine's capabilities.
 
 A query starts with `from` followed by a named `JSONVariant` source.
 The source can include a call, member access or index. A plain query
@@ -101,6 +102,36 @@ snapshot[0].item.id := 99;
 PrintLn(JSON.Stringify(snapshot));  // [{"item":{"id":99}},{"item":null}]
 PrintLn(JSON.Stringify(rows));      // [{"item":{"id":1}},{"item":null}]
 ```
+
+Use `where` with `=`, `<>`, `<`, `<=`, `>` or `>=`. Combine comparisons
+with `and` or `or`. Each bare name on the left reads a field on the
+current row. On the right a declared name supplies a script value and
+an undeclared name reads another field. The spelling of a JSON key
+matters. Field names never become variables outside the query.
+
+```dws
+var rows := JSON.Parse('[{"V":0},{"V":1},{"V":2},{},{"V":null}]');
+var minimum := 0;
+var kept := from rows where V > minimum order by V desc;
+PrintLn(JSON.Stringify(kept));     // [{"V":2},{"V":1}]
+var missing := from rows where V = Unassigned;
+var empty := from rows where V = Null;
+PrintLn(JSON.Stringify(missing));  // [{}]
+PrintLn(JSON.Stringify(empty));    // [{"V":null}]
+```
+
+The interpreter evaluates and snapshots the source once before the first
+comparison. Filtering walks array elements or object values in source
+order. It returns an array, even when no rows match. In a predicate,
+missing fields, explicit nulls and zero are distinct. Neither missing nor
+null values participate in ordered comparisons.
+
+`order by` sorts an array on one or more comma-separated fields. Each
+key defaults to `asc` and accepts `desc`. Equal keys preserve input order.
+Non-object rows come first. Missing, array and object keys precede scalar
+keys in either direction. For a stable ordering across types, ascending
+keys sort as null, booleans, numbers and then strings. Numbers sort
+numerically and strings sort lexically.
 
 For source formatting, set `JSONQueries` on `printer.Options` before
 calling `printer.FormatSource` or `printer.PreviewSource`. The formatter
