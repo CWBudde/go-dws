@@ -879,3 +879,48 @@ programs, `basic_unnamed`, `next`, `nans`, `ranges` and `rounding`. There
 is no pool, connection, persistence or index-based sample API. The
 in-memory representation is private. No Delphi packed data is read
 or written.
+
+## In-memory tables
+
+Call [tabular.Register](../../pkg/dwscript/tabular/) before compilation.
+It installs `System.Data.Tabular` as an implicit unit so a script can
+use `TabularData` without a `uses` clause. With an explicit policy, grant
+`System.Data.Tabular` in the running engine's `HostUnits`. The standalone
+driver needs no `System.Data` unit or database provider.
+
+```pascal
+var tab := new TabularData;
+tab.AddColumn('v', [1.0, 2.0, 3.0]);
+tab.EvaluateNewColumn('square', ['"v"', 'sqr']);
+tab.EvaluateNewColumn('difference', ['"square"', '"v"', '-']);
+tab.DropColumn('v');
+tab.DropColumn('square');
+PrintLn(tab.EvaluateAggregate('sum', ['"difference"']));
+```
+
+This prints `8`, the sum of 0, 2 and 6. The
+[unit interface](../../pkg/dwscript/tabular/tabular.pas) supports
+`TabularData.Create` and the following methods.
+
+| Method | Behaviour |
+| --- | --- |
+| `AddColumn(name, values)` | Takes a snapshot of a dynamic Float array. The first column fixes the row count, including zero. |
+| `EvaluateNewColumn(name, opcodes)` | Stores one computed value per row. The function returns the default Float value 0. |
+| `DropColumn(name)` | Returns `False` for a missing column. Dropping the last column lets the next one set the row count. |
+| `EvaluateAggregate('sum', opcodes)` | Evaluates the expression for each row and adds the results in row order. A valid expression over zero rows yields 0. |
+
+Each expression is an array of strings in postfix order. A double-quoted
+name such as `'"v"'` reads the row's value. `'sqr'` squares the top value.
+`'-'` subtracts the right operand from the left. Supply exactly one final
+value. Names, operations and `'sum'` match case exactly. Use distinct,
+nonempty column names without double quotes.
+
+An unknown column, unequal length, duplicate or empty destination name,
+invalid expression or unsupported aggregate raises `EHost`. A failed
+calculation leaves the table unchanged. Only the string operations above
+and a whole-table sum are supported. The unit has no dataset constructor,
+sharing, JIT, file export or database connection.
+
+The [newcolumns_compute driver](../../testdata/fixtures/TabularLib/newcolumns_compute.pas)
+uses 1,000 values and must print `333333000`. The other 15
+[TabularLib drivers](../../testdata/fixtures/TabularLib/) depend on SQLite.

@@ -2,7 +2,7 @@
 
 ## Open work
 
-Start with **26.3**.
+Start with **26.4**.
 Work down one checklist at a time. Phase 26 builds on the host
 capabilities and bindings in phases 20 and 21.
 
@@ -61,11 +61,12 @@ The other 15 TabularLib programs construct SQLite datasets.
 - [x] 26.2 **Preserve samples through optimization.** Match `nans`, `ranges`
   and `rounding` before and after `Optimize`. Compare both returned arrays,
   count, precision, missing samples, `tseoIgnoreNulls` and seeded wide ranges.
-  [26.2 results](docs/history/progress-log-2027-01.md#262-precision-and-optimization)
-- [ ] 26.3 **Evaluate in-memory columns.** For `newcolumns_compute` add a
+  [9895c398](https://github.com/CWBudde/go-dws/commit/9895c39841247a6d29a0c9af0064b78d0232cd8a) · [26.2 results](docs/history/progress-log-2027-01.md#262-precision-and-optimization)
+- [x] 26.3 **Evaluate in-memory columns.** For `newcolumns_compute` add a
   Float column of 1,000 values, derive squared and difference columns, drop
   the inputs and sum the remaining column. Require `333333000`. Check unknown
   columns, mismatched lengths, malformed expressions and empty tables.
+  [26.3 results](docs/history/progress-log-2027-01.md#263-in-memory-columns)
 - [ ] 26.4 **Check isolation and limits.** Exercise repeated runs, independent
   tables and release after a failed calculation. Verify the portable cases
   neither load a database driver nor access a host file. Document exactly

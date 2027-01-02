@@ -1917,3 +1917,37 @@ Two additional checks used the public engine in compatibility mode.
   Linux amd64 with Go 1.24.13. Extracting 2000…4000 with missing values
   filtered out still returned the 1,001 even pairs. The heap observation
   is specific to this workload.
+
+### 26.3. In-memory columns
+
+[UdwsTabularTests](../../testdata/fixtures/UdwsTabularTests.pas)
+loads a database provider for the full suite. Only
+[newcolumns_compute](../../testdata/fixtures/TabularLib/newcolumns_compute.pas)
+starts with a standalone `TabularData`. `TestTabularDriver` passed the
+Float array control. The original source failed on `TabularData` at
+2:16 and then `tab` at 8:1. With [the implicit unit](../guide/host-units.md#in-memory-tables)
+and its grant alone, both runs printed exactly `333333000` and a line
+ending. The harness requires an empty diagnostic list.
+`TestTabularCleanCompilation` caught an ignored `--a` warning before
+that check was enabled.
+
+- The [binding](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/DatabaseLib/dwsTabularLibModule.pas#L282-L300)
+  checks names and lengths. [Column lookup](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/DatabaseLib/dwsTabular.pas#L646-L676)
+  compares exact names. `TestTabularColumns` loads `v` and `V` from
+  successive states of one array. Clearing it preserves sums of 1.5
+  and 6.5. After dropping both inputs to the difference column, its
+  sum remains 11.75. A second drop of `v` returns false.
+- The standalone [postfix operations](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/DatabaseLib/dwsTabular.pas#L1010-L1107)
+  are quoted field reads, `sqr` and `-`. The unit resolves the columns
+  and checks stack depth before processing rows. A single scratch
+  stack serves all rows in a call. `TestTabularPostfix` computes
+  (a − (b − a))² as 9 and 4 and sums to 13. The
+  [aggregate](https://github.com/EricGrange/DWScript/blob/1dbf8a90329cc3f2638516e89c0668f916c1ddb9/Libraries/DatabaseLib/dwsTabularLibModule.pas#L334-L369)
+  is the full-table `sum`. The portable interface accepts String tokens.
+- `TestTabularColumnErrors` and `TestTabularMalformedExpression` exercise
+  missing and dropped columns, unequal lengths, bad quoting, unsupported
+  tokens, missing operands and extra values. These fail even when there
+  are no rows. The portable unit checks derived names with the same
+  rules as input names to avoid ambiguous destinations.
+  `TestTabularEmpty` sums an empty derived column to 0 and establishes a
+  new length after dropping the last column.

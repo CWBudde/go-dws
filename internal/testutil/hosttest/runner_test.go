@@ -81,8 +81,8 @@ func executeOn(d driver, compiler, runner *dwscript.Engine) result {
 		if err != nil {
 			return result{d.name, mismatch, err.Error()}
 		}
-	} else if d.setup == "ULinqJsonTests.pas" || d.setup == "UdwsTimeSeriesTests.pas" {
-		// Both harnesses require a clean compilation, apart from the
+	} else if d.setup == "ULinqJsonTests.pas" || d.setup == "UdwsTimeSeriesTests.pas" || d.setup == "UdwsTabularTests.pas" {
+		// These harnesses require a clean compilation, apart from the
 		// embedding API's additional capitalization hints.
 		if got, want := strings.Join(messages, "\n"), embeddingHints[d.name]; got != want {
 			return result{d.name, mismatch, fmt.Sprintf("compiler messages: got %q, want %q", got, want)}
